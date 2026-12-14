@@ -56,12 +56,14 @@ func run(cmd string, args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	opts := server.Options{DataDir: *dataDir, PublicURL: *publicURL}
+	var ts *tsapi.Client
 	if id, secret := os.Getenv("TS_OAUTH_CLIENT_ID"), os.Getenv("TS_OAUTH_CLIENT_SECRET"); id != "" && secret != "" {
 		base := os.Getenv("TS_API_URL")
 		if base == "" {
 			base = tsapi.DefaultBase
 		}
-		opts.Keys = tsapi.New(base, id, secret, nil)
+		ts = tsapi.New(base, id, secret, nil)
+		opts.Keys = ts
 	} else if cmd == "serve" {
 		log.Printf("没有设置 TS_OAUTH_CLIENT_ID / TS_OAUTH_CLIENT_SECRET，设备暂时无法加入")
 	}
@@ -80,6 +82,9 @@ func run(cmd string, args []string) error {
 		return nil
 	}
 
+	if ts != nil {
+		go server.MaintainPolicy(ctx, ts, 10*time.Minute)
+	}
 	srv := &http.Server{Addr: *addr, Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()

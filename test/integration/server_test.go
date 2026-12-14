@@ -118,6 +118,12 @@ func TestRiftServerVersionAndHealth(t *testing.T) {
 		t.Fatalf("devices without credential = %d, want 401", resp.StatusCode)
 	}
 
+	for deadline := time.Now().Add(5 * time.Second); !strings.Contains(string(ts.Policy()), "tag:rift-device"); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("serve did not write the tailnet policy: %s", ts.Policy())
+		}
+	}
+
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
