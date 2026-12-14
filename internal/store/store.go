@@ -1,0 +1,206 @@
+// Package store persists tasks and their event logs in SQLite.
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"rift/internal/protocol"
+
+	_ "modernc.org/sqlite"
+)
+
+var ErrNotFound = errors.New("not found")
+
+// migrations are append-only: entry i moves the schema from user_version i to i+1.
+var migrations = []string{
+	`CREATE TABLE tasks (
+		id TEXT PRIMARY KEY, title TEXT NOT NULL, agent TEXT NOT NULL, workdir TEXT NOT NULL,
+		permission_mode TEXT NOT NULL, status TEXT NOT NULL, agent_session_id TEXT NOT NULL,
+		model TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+		last_seq INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '');
+	CREATE TABLE events (
+		task_id TEXT NOT NULL, seq INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (task_id, seq));
+	CREATE TABLE client_msgs (
+		task_id TEXT NOT NULL, client_msg_id TEXT NOT NULL, PRIMARY KEY (task_id, client_msg_id));`,
+}
+
+type Store struct {
+	db  *sql.DB
+	now func() time.Time
+}
+
+func Open(ctx context.Context, path string) (*Store, error) {
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)")
+	if err != nil {
+		return nil, fmt.Errorf("open %s: %w", path, err)
+	}
+	// One connection serialises writers; riftd's load is a handful of tasks.
+	db.SetMaxOpenConns(1)
+	s := &Store{db: db, now: time.Now}
+	if err := s.migrate(ctx); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+func (s *Store) Close() error { return s.db.Close() }
+
+func (s *Store) migrate(ctx context.Context) error {
+	var v int
+	if err := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
+	if v > len(migrations) {
+		return fmt.Errorf("数据库版本 %d 比这个 riftd 支持的 %d 新，请升级 riftd", v, len(migrations))
+	}
+	for i := v; i < len(migrations); i++ {
+		tx, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return fmt.Errorf("begin migration %d: %w", i+1, err)
+		}
+		if _, err := tx.ExecContext(ctx, migrations[i]); err != nil {
+			tx.Rollback()
+			return fmt.Errorf("migration %d: %w", i+1, err)
+		}
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", i+1)); err != nil {
+			tx.Rollback()
+			return fmt.Errorf("set schema version: %w", err)
+		}
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("commit migration %d: %w", i+1, err)
+		}
+	}
+	return nil
+}
+
+func (s *Store) stamp() string { return s.now().UTC().Format(time.RFC3339Nano) }
+
+const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error`
+
+func scanTask(row interface{ Scan(...any) error }) (protocol.Task, error) {
+	var t protocol.Task
+	err := row.Scan(&t.ID, &t.Title, &t.Agent, &t.Workdir, &t.PermissionMode, &t.Status, &t.AgentSessionID,
+		&t.Model, &t.CreatedAt, &t.UpdatedAt, &t.LastSeq, &t.LastError)
+	return t, err
+}
+
+// CreateTask inserts t, filling in the timestamps; LastSeq starts at 0.
+func (s *Store) CreateTask(ctx context.Context, t protocol.Task) (protocol.Task, error) {
+	t.CreatedAt, t.UpdatedAt, t.LastSeq = s.stamp(), s.stamp(), 0
+	_, err := s.db.ExecContext(ctx, `INSERT INTO tasks (`+taskCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+		t.ID, t.Title, t.Agent, t.Workdir, t.PermissionMode, t.Status, t.AgentSessionID, t.Model, t.CreatedAt, t.UpdatedAt, t.LastSeq, t.LastError)
+	if err != nil {
+		return protocol.Task{}, fmt.Errorf("insert task: %w", err)
+	}
+	return t, nil
+}
+
+// UpdateTask writes the mutable fields; id, timestamps of creation and last_seq are owned by the store.
+func (s *Store) UpdateTask(ctx context.Context, t protocol.Task) (protocol.Task, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE tasks SET title=?, permission_mode=?, status=?, model=?, last_error=?, updated_at=? WHERE id=?`,
+		t.Title, t.PermissionMode, t.Status, t.Model, t.LastError, s.stamp(), t.ID)
+	if err != nil {
+		return protocol.Task{}, fmt.Errorf("update task: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return protocol.Task{}, ErrNotFound
+	}
+	return s.Task(ctx, t.ID)
+}
+
+func (s *Store) Task(ctx context.Context, id string) (protocol.Task, error) {
+	t, err := scanTask(s.db.QueryRowContext(ctx, `SELECT `+taskCols+` FROM tasks WHERE id=?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return protocol.Task{}, ErrNotFound
+	}
+	if err != nil {
+		return protocol.Task{}, fmt.Errorf("read task: %w", err)
+	}
+	return t, nil
+}
+
+func (s *Store) Tasks(ctx context.Context) ([]protocol.Task, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+taskCols+` FROM tasks ORDER BY updated_at DESC, id`)
+	if err != nil {
+		return nil, fmt.Errorf("list tasks: %w", err)
+	}
+	defer rows.Close()
+	out := []protocol.Task{}
+	for rows.Next() {
+		t, err := scanTask(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan task: %w", err)
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// AppendEvent assigns the task's next seq and a timestamp, stores the event and returns it.
+func (s *Store) AppendEvent(ctx context.Context, ev protocol.Event) (protocol.Event, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return protocol.Event{}, fmt.Errorf("begin: %w", err)
+	}
+	defer tx.Rollback()
+	ev.TS = s.stamp()
+	if err := tx.QueryRowContext(ctx, `UPDATE tasks SET last_seq = last_seq + 1, updated_at = ? WHERE id = ? RETURNING last_seq`,
+		ev.TS, ev.TaskID).Scan(&ev.Seq); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return protocol.Event{}, ErrNotFound
+		}
+		return protocol.Event{}, fmt.Errorf("next seq: %w", err)
+	}
+	data, err := json.Marshal(ev)
+	if err != nil {
+		return protocol.Event{}, fmt.Errorf("marshal event: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO events (task_id, seq, data) VALUES (?,?,?)`, ev.TaskID, ev.Seq, string(data)); err != nil {
+		return protocol.Event{}, fmt.Errorf("insert event: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return protocol.Event{}, fmt.Errorf("commit event: %w", err)
+	}
+	return ev, nil
+}
+
+// Events returns the task's events with seq > since, oldest first; limit <= 0 means all.
+func (s *Store) Events(ctx context.Context, taskID string, since int64, limit int) ([]protocol.Event, error) {
+	if limit <= 0 {
+		limit = -1
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT data FROM events WHERE task_id=? AND seq>? ORDER BY seq LIMIT ?`, taskID, since, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list events: %w", err)
+	}
+	defer rows.Close()
+	out := []protocol.Event{}
+	for rows.Next() {
+		var data string
+		if err := rows.Scan(&data); err != nil {
+			return nil, fmt.Errorf("scan event: %w", err)
+		}
+		var ev protocol.Event
+		if err := json.Unmarshal([]byte(data), &ev); err != nil {
+			return nil, fmt.Errorf("decode event: %w", err)
+		}
+		out = append(out, ev)
+	}
+	return out, rows.Err()
+}
+
+// ClaimClientMsg records a client message id; false means it was already seen.
+func (s *Store) ClaimClientMsg(ctx context.Context, taskID, id string) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO client_msgs (task_id, client_msg_id) VALUES (?,?)`, taskID, id)
+	if err != nil {
+		return false, fmt.Errorf("record client message: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n == 1, nil
+}
