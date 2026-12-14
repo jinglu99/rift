@@ -99,7 +99,7 @@
 | 编号 | 结论 |
 |---|---|
 | M1-A1～A4 | 部分验证：参数组合、会话 ID、未登录时的输出和 `initialize` 响应已用真实 CLI 确认；审批往返、中断、`--resume` 未能实测，M2 先用手写素材 `claude-protocol-synthetic.jsonl`，登录后用 `prototypes/claude` 补录 |
-| M1-A5～A7 | 推迟到 M3 开工前 |
+| M1-A5～A7 | M3 中在真实 tailnet 上验证（2026-12-15）：A6 可行，前提是 OAuth 凭证只挂 `tag:rift-server`（决策 0019）；A7 grants 可用，tsnet 成员只提供 7443；A5 与官方客户端共存未验证（测试机都没装）。详见 agent-integration.md 7.4 |
 | M1-B1 | 可行；ACP 没有“总是允许”选项，riftd 自己实现 |
 | M1-B2 | 可行；`session/load` 回放历史后继续 |
 | M1-B3 | 有条件可行；`disableBuiltInTools` 不生效，改用 `.agents/agents/*.md` 的 `excludeDefaultComponents: true` + `--agent` |

@@ -148,7 +148,7 @@ tailnet 用假实现：`internal/tailnet/fake`，只在 `-tags rifttest` 时编�
 
 | 功能点 | 单测 | 集成测试 | e2e / 人工 |
 |---|---|---|---|
-| M3-0 | | | 人工按 m1 方案验证 |
+| M3-0 | | | 人工按 m1 方案验证；结果见 agent-integration.md 7.4 |
 | M3-1/2 | 迁移；私钥文件权限；重复 init 不重复建用户 | `rift-server init` 打印命令 | |
 | M3-3/4 | 加入码一次性、过期、伪造；Tailscale API 出错不作废加入码；只存哈希 | 真实 rift-server + 假 Tailscale API + 两个 riftd（假 tailnet）完成加入 | |
 | M3-5 | 合并 ACL：保留无关规则、补回被删条目、`If-Match` 冲突重试 | | 人工在真实 tailnet 上看一遍 |
@@ -159,7 +159,7 @@ tailnet 用假实现：`internal/tailnet/fake`，只在 `-tags rifttest` 时编�
 | M3-12 | 生成的 plist / unit 内容 | | 人工：Mac 和 Linux 各装一次 |
 | M3-13/14 | 状态归约：多设备任务合并、离线显示 | | e2e + 对照画板 |
 
-发版清单里的“两台真实设备经 tailnet 互相发现”第一次人工通过。
+发版清单里的“两台真实设备经 tailnet 互相发现”第一次人工通过。（2026-12-15 已通过：三台真实设备互相发现，桌面端在开发机上选测试服务器为执行设备，新建任务、审批、完成）
 
 ## 5. 风险与确认项
 
@@ -199,3 +199,4 @@ tailnet 用假实现：`internal/tailnet/fake`，只在 `-tags rifttest` 时编�
 | 2026-12-14 | M3-14：桌面端主进程用 `StreamHub` 为本机和每台在线的其他设备各开一条事件流（远程的经本机 riftd 的 `/v1/devices/{id}/events` 转发），任务按“设备/任务 ID”区分；新建任务的执行设备只列在线设备，工作目录按所选设备实时读取，只有本机能在这里添加目录 |
 | 2026-12-14 | M3-7：真实实现放在 `internal/tailnet/ts`（tsnet，关闭日志上传），用 tailscale.com 的 testcontrol 在进程内测试；访问规则改为 HuJSON 补丁写入。依赖 tailscale.com v1.106.5，Go 版本随之升到 1.27.4 |
 | 2026-12-15 | 真实 Tailscale 联调：签发设备密钥被拒，改为凭证只挂 `tag:rift-server` 并由它管理另外两个标签；rift-server 启动时先同步写访问规则；假 Tailscale API 按真实规则检查签发 |
+| 2026-12-15 | 真实 Tailscale 联调发现两个问题并修复：对方 riftd 重启后第一个转发的写请求复用旧连接失败（写请求改为不复用连接）；新设备白名单为空时 riftd 返回 `null`，桌面端新建任务白屏（改为返回 `[]`）。M3-0 结果写进 agent-integration.md 7.4：A6、A7 通过，A5 与官方客户端共存因测试机没装官方客户端未验证 |

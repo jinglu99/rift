@@ -229,4 +229,16 @@ M2 先用手写的 `claude-protocol-synthetic.jsonl`（按官方文档和 Python
 
 ### 7.3 推迟的验证
 
-tsnet（D1、D2、D4、F1）挪到 M3 开工前，iOS（R1、R6、D3）挪到 M4 开工前，Windows（R8）挪到 M6 开工前（负责人 2026-12-14 确认）。
+tsnet（D1、D2、D4、F1）挪到 M3 开工前，iOS（R1、R6、D3）挪到 M4 开工前，Windows（R8）挪到 M6 开工前（负责人 2026-12-14 确认）。tsnet 的结论见 7.4。
+
+### 7.4 tsnet 实测（2026-12-15，tailscale.com v1.106.5）
+
+在负责人的真实 tailnet 上用三台设备验证：测试服务器（Linux amd64）、测试 Mac 和开发机（macOS arm64），rift-server 跑在测试服务器上。
+
+| 编号 | 结论 |
+|---|---|
+| F1 | 可行。riftd 内嵌 tsnet 加入，状态存在 `~/.rift/tailnet/`，重启不需要再加入；开发机经公司网络也能加入。三台设备互相发现、经 7443 转发任务（新建、审批、事件流）都通 |
+| D2 | 可行，但有前提：OAuth 凭证签发的密钥必须带凭证的全部标签，或只带被凭证标签管理的标签。凭证只挂 `tag:rift-device` 再签发同名密钥被拒（`requested tags are invalid or not permitted`），改为凭证只挂 `tag:rift-server`、由它管理 `tag:rift-device` 和 `tag:rift-client` 后签发成功，设备加入后直接带标签上线，不需要后台批准（决策 0019） |
+| D4 | grants 可写入并生效（经 API 以 HuJSON 补丁写入，原有注释保留）。负责人的规则里本来就有放行全部的 `*` → `*:*`，所以“其他端口不通”无法靠访问规则验证；但 tsnet 成员只提供 riftd 自己监听的端口：从另一台 Rift 设备连测试服务器的 tailnet 地址，7443 能连上，22、80、18080 都被拒绝（该机器本身开着 sshd） |
+| D1 | 未验证：三台机器都没装官方客户端 |
+
