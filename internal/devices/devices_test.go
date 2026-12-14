@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -154,4 +155,67 @@ func TestProxyStreams(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("event was buffered instead of streamed")
 	}
+}
+
+// staleConn mimics a pooled tailnet connection whose peer riftd restarted: reads fail with a reset.
+type staleConn struct {
+	net.Conn
+	dead *bool
+}
+
+func (c staleConn) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	if *c.dead {
+		return 0, syscall.ECONNRESET
+	}
+	return n, err
+}
+
+func TestWritesSurvivePeerRestart(t *testing.T) {
+	var hits int
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		_, _ = io.WriteString(w, "{}")
+	}))
+	defer remote.Close()
+	var conns []*bool
+	d := Dialer{
+		Dial: func(ctx context.Context, _ string, _ int) (net.Conn, error) {
+			c, err := (&net.Dialer{}).DialContext(ctx, "tcp", remote.Listener.Addr().String())
+			dead := new(bool)
+			conns = append(conns, dead)
+			return staleConn{c, dead}, err
+		},
+		Token: func(context.Context) (string, error) { return "tok", nil },
+	}
+	c := &http.Client{Transport: d.Transport()}
+	for _, m := range []string{"GET", "POST"} {
+		resp, err := c.Do(mustReq(t, "GET", "http://nB/v1/info", ""))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		for _, dead := range conns {
+			*dead = true
+		}
+		resp, err = c.Do(mustReq(t, m, "http://nB/v1/tasks", `{"prompt":"x"}`))
+		if err != nil {
+			t.Fatalf("%s after the peer restarted: %v", m, err)
+		}
+		resp.Body.Close()
+	}
+}
+
+func mustReq(t *testing.T, method, url, body string) *http.Request {
+	t.Helper()
+	var r io.Reader
+	if body != "" {
+		r = strings.NewReader(body)
+	}
+	req, err := http.NewRequest(method, url, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return req
 }

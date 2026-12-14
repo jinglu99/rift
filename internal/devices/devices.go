@@ -94,9 +94,11 @@ type Dialer struct {
 }
 
 // tokenTransport sets the identity token on every outgoing request; the token never leaves the tailnet.
+// Writes never reuse a pooled connection: after the peer riftd restarts a pooled connection is dead,
+// and unlike reads, net/http will not resend a POST that failed on it.
 type tokenTransport struct {
-	base  http.RoundTripper
-	token func(ctx context.Context) (string, error)
+	reads, writes http.RoundTripper
+	token         func(ctx context.Context) (string, error)
 }
 
 func (t tokenTransport) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -106,23 +108,24 @@ func (t tokenTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	r = r.Clone(r.Context())
 	r.Header.Set("Authorization", "Rift "+tok)
-	return t.base.RoundTrip(r)
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		return t.reads.RoundTrip(r)
+	}
+	return t.writes.RoundTrip(r)
 }
 
 // Transport dials http://<node id>/ over the tailnet.
 func (d Dialer) Transport() http.RoundTripper {
-	base := &http.Transport{
-		DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
-			host, _, err := net.SplitHostPort(addr)
-			if err != nil {
-				return nil, fmt.Errorf("bad device address %q: %w", addr, err)
-			}
-			return d.Dial(ctx, host, protocol.Port)
-		},
-		IdleConnTimeout:       90 * time.Second,
-		ResponseHeaderTimeout: 30 * time.Second,
+	dial := func(ctx context.Context, _, addr string) (net.Conn, error) {
+		host, _, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, fmt.Errorf("bad device address %q: %w", addr, err)
+		}
+		return d.Dial(ctx, host, protocol.Port)
 	}
-	return tokenTransport{base: base, token: d.Token}
+	reads := &http.Transport{DialContext: dial, IdleConnTimeout: 90 * time.Second, ResponseHeaderTimeout: 30 * time.Second}
+	writes := &http.Transport{DialContext: dial, DisableKeepAlives: true, ResponseHeaderTimeout: 30 * time.Second}
+	return tokenTransport{reads: reads, writes: writes, token: d.Token}
 }
 
 // forwardable lists the remote routes the desktop may reach through this riftd; anything else is 404.
