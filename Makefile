@@ -1,6 +1,8 @@
 # Every command a human or an agent needs. `make check` must pass before a change is called done.
 GO_DIRS := cmd internal test
 PUBLIC_NPM := https://registry.npmjs.org
+VERSION := $(shell cat VERSION)
+LDFLAGS := -X main.version=$(VERSION)
 
 .PHONY: setup build check go-check desktop-check mobile-check e2e fmt dev-riftd dev-desktop dev-mobile clean
 
@@ -9,11 +11,12 @@ setup:
 	cd mobile && npm ci --registry $(PUBLIC_NPM)
 
 build:
-	go build -o bin/ ./cmd/...
+	go build -ldflags "$(LDFLAGS)" -o bin/ ./cmd/...
 
 check: go-check desktop-check mobile-check
 
 go-check:
+	@scripts/version-check.sh
 	@scripts/gofmt-check.sh $(GO_DIRS)
 	go vet ./...
 	go test ./...

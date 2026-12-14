@@ -25,7 +25,8 @@ import (
 	"rift/internal/workdirs"
 )
 
-const version = "0.0.1"
+// version is set by `make build` from the VERSION file.
+var version = "dev"
 
 func main() {
 	if len(os.Args) < 2 {
