@@ -1,7 +1,7 @@
 # M3 多设备 技术方案
 
-> 更新：2026-12-14
-> 状态：进行中（第一阶段：只做本地能验证的部分，见第 5 节第 1 项）
+> 更新：2026-12-15
+> 状态：已完成（Docker 镜像、rift-server 正式部署位置和 HTTPS 推迟到 M7）
 > 里程碑：[milestones.md](../product/milestones.md) 中的 M3
 
 ## 1. 目标与演示场景
@@ -177,7 +177,7 @@ tailnet 用假实现：`internal/tailnet/fake`，只在 `-tags rifttest` 时编�
 | # | 问题 | 级别 | 结论 | 决策记录 |
 |---|---|---|---|---|
 | 1 | tsnet 验证和演示需要负责人的 Tailscale 账号、带“修改访问规则”和“签发密钥”权限的 OAuth client、一台 Linux 服务器 | 重要（外部账号） | 负责人确认（2026-12-14）：先只做本地能验证的部分；同日负责人提供了测试服务器 192.168.0.8、测试 Mac 192.168.2.6 和 OAuth client（凭证只存在测试服务器的 `~/.rift-test/ts-oauth.env`），改为连真实 Tailscale 一起测。访问规则已先备份 | 0017 |
-| 2 | rift-server 部署在哪里、用什么域名和 HTTPS 证书 | 重要（外部服务和费用） | 随第 1 项推迟：第一阶段 rift-server 只在本机以 HTTP 运行，HTTPS 和部署位置以后再定 | — |
+| 2 | rift-server 部署在哪里、用什么域名和 HTTPS 证书 | 重要（外部服务和费用） | 负责人确认（2026-12-15）：推迟到 M7；M3 期间 rift-server 在测试服务器上以 HTTP 运行 | — |
 | 3 | Linux 安装脚本从哪里下载二进制（如 GitHub Releases） | 重要（外部服务） | 负责人确认（2026-12-15）：用 GitHub Releases；rift-server 的正式部署位置和 HTTPS 另行告知 | 0020 |
 | 4 | 新增依赖 `tailscale.com`（tsnet），依赖很多 | 重要（重量级依赖） | 需求文档已定使用 tsnet，不再单独确认 | — |
 | 5 | 身份令牌用自定义的 Ed25519 紧凑格式，不用 JWT 库 | 一般 | 自定：标准库实现，字段少，避免 JWT 的算法混淆问题 | 0013 |
@@ -219,3 +219,4 @@ tailnet 用假实现：`internal/tailnet/fake`，只在 `-tags rifttest` 时编�
 | 2026-12-15 | 新增 `riftd workdir list|add|remove`：Linux 服务器和容器里没有桌面端，主人经本地 socket 管理工作目录（决策 0021） |
 | 2026-12-15 | Docker 镜像推迟到 M7（负责人确认）。草稿思路留给 M7：用 `make dist` 的静态二进制，riftd 镜像基于 node 装 Claude Code、以非 root 用户运行，`CLAUDE_CONFIG_DIR` 指到单独的卷，入口脚本有 `RIFT_JOIN` 时先 `riftd join`；工作目录用 `riftd workdir` 添加。首个 Release v0.1.0 已推送 |
 | 2026-12-15 | v0.1.0 发布验证：GitHub Actions 生成 Release（9 个文件）。测试 Mac 上用真实一行命令升级成功下载并校验，但服务已加载时 `launchctl bootstrap` 紧跟 bootout 会报错 5，已改为重试等待旧进程退出并在测试 Mac 上验证；v0.1.0 的安装脚本在 macOS 升级时仍有这个问题，下个版本修复。测试服务器访问 GitHub 下载不稳定（网络原因），未能在那台机器上用真实一行命令验证 |
+| 2026-12-15 | 发布 v0.1.1，带上 macOS 升级修复。负责人确认 rift-server 的正式部署位置和 HTTPS 推迟到 M7，M3 收尾 |
