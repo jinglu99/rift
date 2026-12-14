@@ -55,8 +55,12 @@ app.whenReady().then(() => {
     riftdRequest('GET', devicePath(String(device ?? ''), '/v1/workdirs')),
   );
   ipcMain.handle('riftd:devices', () => riftdRequest('GET', '/v1/devices'));
-  ipcMain.handle('riftd:join-command', () =>
-    riftdRequest('POST', '/v1/devices/join-command'),
+  ipcMain.handle('riftd:join-command', (_e, kind?: string) =>
+    riftdRequest(
+      'POST',
+      '/v1/devices/join-command',
+      kind ? { kind: String(kind) } : undefined,
+    ),
   );
   ipcMain.handle('rift:copy', (_e, text: string) => {
     clipboard.writeText(String(text));

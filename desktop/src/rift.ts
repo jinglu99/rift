@@ -20,8 +20,8 @@ export type Rift = {
   info(): Promise<Reply<Info>>;
   workdirs(device: string): Promise<Reply<string[]>>;
   devices(): Promise<Reply<Device[]>>;
-  // 409 when this device has not joined Rift yet.
-  joinCommand(): Promise<Reply<JoinCommandResponse>>;
+  // 409 when this device has not joined Rift yet; 'client' asks for a phone link instead of an install command.
+  joinCommand(kind?: 'client'): Promise<Reply<JoinCommandResponse>>;
   copy(text: string): Promise<void>;
   addWorkdir(): Promise<Reply<string[]> | null>;
   // device is '' for this device, otherwise a device ID from devices().

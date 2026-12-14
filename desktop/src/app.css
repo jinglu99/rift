@@ -805,3 +805,17 @@ select.fv {
   overflow-wrap: anywhere;
   user-select: text;
 }
+
+.qr {
+  display: block;
+  width: 168px;
+  height: 168px;
+  margin: 12px 0 0;
+  border-radius: 8px;
+}
+.qr rect {
+  fill: var(--color-on-ink);
+}
+.qr path {
+  fill: var(--color-ink);
+}

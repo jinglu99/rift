@@ -8,6 +8,7 @@ import {
   summary,
 } from './devices';
 import { Icon } from './Icon';
+import { qrPath } from './qr';
 import type { Device, JoinCommandResponse } from './types';
 
 function DeviceCard({ d, now }: { d: Device; now: Date }) {
@@ -123,6 +124,66 @@ function AddDevice({
   );
 }
 
+function AddPhone({
+  join,
+  onRequest,
+  onCopy,
+}: {
+  join: Join;
+  onRequest: () => void;
+  onCopy: (text: string) => void;
+}) {
+  const link = join.state === 'ready' ? (join.cmd.link ?? '') : '';
+  const qr = link ? qrPath(link) : null;
+  return (
+    <section className="dcard join" aria-label="添加手机">
+      <div className="dch">
+        <Icon name="plus" size={16} />
+        <span className="n">添加手机</span>
+      </div>
+      <p className="dsub">
+        安卓手机装好 Rift App 后扫这个码，就能在手机上用你所有的设备。24
+        小时内有效，只能用一次。
+      </p>
+      {qr ? (
+        <>
+          <svg
+            className="qr"
+            role="img"
+            aria-label="手机加入二维码"
+            viewBox={`-4 -4 ${qr.size + 8} ${qr.size + 8}`}
+            shapeRendering="crispEdges"
+          >
+            <rect x={-4} y={-4} width={qr.size + 8} height={qr.size + 8} />
+            <path d={qr.d} />
+          </svg>
+          <div className="cmd">
+            <span className="mono">{link}</span>
+            <button className="btn ghost" onClick={() => onCopy(link)}>
+              {join.state === 'ready' && join.copied ? '已复制' : '复制'}
+            </button>
+          </div>
+        </>
+      ) : (
+        <div className="acts">
+          <button
+            className="btn secondary"
+            disabled={join.state === 'loading'}
+            onClick={onRequest}
+          >
+            生成手机二维码
+          </button>
+        </div>
+      )}
+      {join.state === 'error' && (
+        <div className="form-err" role="alert">
+          {join.message}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function DevicesView({
   devices,
   now,
@@ -131,25 +192,32 @@ export function DevicesView({
   now: Date;
 }) {
   const [join, setJoin] = useState<Join>({ state: 'idle' });
+  const [phone, setPhone] = useState<Join>({ state: 'idle' });
   const list = sortDevices(devices);
 
-  const request = async () => {
-    setJoin({ state: 'loading' });
-    const r = await window.rift.joinCommand();
-    if (r.ok) setJoin({ state: 'ready', cmd: r.data, copied: false });
+  const ask = async (
+    kind: 'client' | undefined,
+    set: (j: Join | ((j: Join) => Join)) => void,
+  ) => {
+    set({ state: 'loading' });
+    const r = await window.rift.joinCommand(kind);
+    if (r.ok) set({ state: 'ready', cmd: r.data, copied: false });
     else
-      setJoin({
+      set({
         state: 'error',
         message:
           r.status === 409
             ? '这台设备还没有加入 Rift，先在终端运行管理员给你的加入命令，再从这里添加其他设备。'
-            : `没能生成加入命令：${r.error}`,
+            : `${kind ? '没能生成手机二维码' : '没能生成加入命令'}：${r.error}`,
       });
   };
-  const copy = async (text: string) => {
-    await window.rift.copy(text);
-    setJoin((j) => (j.state === 'ready' ? { ...j, copied: true } : j));
-  };
+  const request = () => ask(undefined, setJoin);
+  const copyTo =
+    (set: (j: Join | ((j: Join) => Join)) => void) => async (text: string) => {
+      await window.rift.copy(text);
+      set((j) => (j.state === 'ready' ? { ...j, copied: true } : j));
+    };
+  const copy = copyTo(setJoin);
 
   return (
     <main className="main">
@@ -171,6 +239,11 @@ export function DevicesView({
             join={join}
             onRequest={() => void request()}
             onCopy={(t) => void copy(t)}
+          />
+          <AddPhone
+            join={phone}
+            onRequest={() => void ask('client', setPhone)}
+            onCopy={(t) => void copyTo(setPhone)(t)}
           />
         </div>
       </div>
