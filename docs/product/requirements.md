@@ -39,7 +39,7 @@
 | 手机端 | React Native（iOS + Android），复用 Cindy 手机端的组件和样式；tsnet 用 gomobile 编译成原生库（iOS xcframework / Android aar），通过自写的原生模块接入，只在 App 内部走 tailnet，不占用系统 VPN |
 | 桌面端 | 独立的客户端应用，只负责界面；Electron + React，复用 Cindy 桌面端的组件和样式；不内置 tsnet，只连接本机 riftd，由本机 riftd 转发到其他设备（因此装桌面端的电脑必须运行 riftd） |
 | 网络 | Tailscale 官方控制服务器；服务器用带 `tag:riftd` 标签的 auth key 加入；手机用 Tailscale 账号在浏览器里登录，按标签发现设备 |
-| 通信 | WebSocket（事件流）+ REST（操作）；事件带递增序号，断线后可以补拉 |
+| 通信 | SSE（事件流）+ REST（操作）；事件带递增序号，断线后可以补拉（见决策 0009） |
 
 ## 3. 功能需求
 
@@ -163,6 +163,8 @@
 | 服务器安装 | 一行脚本（systemd）和 Docker 镜像都支持 |
 | 记录保留 | 一直保留，手动归档 |
 | 项目名称 | Rift；命令行 `rift`，后台服务 `riftd`。tailnet 权限标识 `rift.jinglu.wang/cap/riftd`；应用 ID（iOS bundle ID、Android 包名、macOS 应用 ID）`wang.jinglu.rift`，Android 包名发布后不能再改 |
+| 事件流 | SSE + REST，不用 WebSocket（2026-12-14 确认，决策 0009） |
+| riftd 的 SQLite 驱动 | modernc.org/sqlite，纯 Go、不用 cgo（2026-12-14 确认，决策 0008） |
 | 开源 | GitHub 仓库公开（jinglu99/rift），但不授予开源许可：不放 LICENSE 文件，`package.json` 的 license 保持 `UNLICENSED` |
 
 只能靠原型实测确定的事项：R1（iOS 后台重连体验）、R6（React Native 接入 tsnet）。R2、R3 已由原型 B 得出结论（agent-integration.md 7.1）。

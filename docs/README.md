@@ -30,6 +30,7 @@
 |---|---|
 | [TEMPLATE.md](plans/TEMPLATE.md) | 迭代技术方案模板 |
 | [m1-prototypes.md](plans/m1-prototypes.md) | M1 原型验证计划 |
+| [m2-local-tasks.md](plans/m2-local-tasks.md) | M2 本机任务技术方案 |
 
 ## decisions
 

@@ -57,3 +57,8 @@
 | [0005](0005-ci-on-linux.md) | CI 跑在 Linux 上 | 生效 |
 | [0006](0006-public-npm-registry.md) | 依赖一律从公网 npm 安装 | 生效 |
 | [0007](0007-prototypes-directory.md) | 原型代码放在 prototypes/ | 生效 |
+| [0008](0008-sqlite-modernc.md) | SQLite 驱动用 modernc.org/sqlite | 生效 |
+| [0009](0009-sse-event-stream.md) | 事件流用 SSE，操作用 REST | 生效 |
+| [0010](0010-fake-claude-in-go.md) | 假 Claude Code 用 Go 编写 | 生效 |
+| [0011](0011-protocol-type-sync-check.md) | Go 与 TS 协议类型用测试比较字段名 | 生效 |
+| [0012](0012-version-file.md) | 版本号统一来源：根目录 VERSION | 生效 |
