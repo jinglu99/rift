@@ -1,13 +1,19 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"reflect"
+	"slices"
+	"strings"
 	"time"
+
+	"github.com/tailscale/hujson"
 
 	"rift/internal/protocol"
 	"rift/internal/server/tsapi"
@@ -31,47 +37,57 @@ var riftGrant = map[string]any{
 	"ip":  []any{fmt.Sprintf("tcp:%d", protocol.Port)},
 }
 
-// mergePolicy adds Rift's tag owners and grant, leaving every other entry untouched.
+// mergePolicy adds Rift's tag owners and grant as a HuJSON patch, keeping every other entry and comment.
 func mergePolicy(raw []byte) ([]byte, bool, error) {
-	var p map[string]any
-	if err := json.Unmarshal(raw, &p); err != nil {
+	if len(bytes.TrimSpace(raw)) == 0 {
+		raw = []byte("{}")
+	}
+	v, err := hujson.Parse(raw)
+	if err != nil {
 		return nil, false, fmt.Errorf("parse tailnet policy: %w", err)
 	}
-	if p == nil {
-		p = map[string]any{}
+	std := v.Clone()
+	std.Standardize()
+	var p map[string]any
+	if err := json.Unmarshal(std.Pack(), &p); err != nil {
+		return nil, false, fmt.Errorf("parse tailnet policy: %w", err)
 	}
-	changed := false
-	owners, _ := p["tagOwners"].(map[string]any)
-	if owners == nil {
-		owners = map[string]any{}
+	type op struct {
+		Op    string `json:"op"`
+		Path  string `json:"path"`
+		Value any    `json:"value"`
 	}
-	for tag, want := range riftTagOwners {
-		if !reflect.DeepEqual(owners[tag], want) {
-			owners[tag] = want
-			changed = true
+	var ops []op
+	if owners, ok := p["tagOwners"].(map[string]any); !ok {
+		ops = append(ops, op{"add", "/tagOwners", riftTagOwners})
+	} else {
+		for _, tag := range slices.Sorted(maps.Keys(riftTagOwners)) {
+			if want := riftTagOwners[tag]; !reflect.DeepEqual(owners[tag], want) {
+				ops = append(ops, op{"add", "/tagOwners/" + pointerEscape(tag), want})
+			}
 		}
 	}
-	p["tagOwners"] = owners
-	grants, _ := p["grants"].([]any)
-	found := false
-	for _, g := range grants {
-		if reflect.DeepEqual(g, riftGrant) {
-			found = true
-			break
-		}
+	if grants, ok := p["grants"].([]any); !ok {
+		ops = append(ops, op{"add", "/grants", []any{riftGrant}})
+	} else if !slices.ContainsFunc(grants, func(g any) bool { return reflect.DeepEqual(g, riftGrant) }) {
+		ops = append(ops, op{"add", "/grants/-", riftGrant})
 	}
-	if !found {
-		p["grants"] = append(grants, riftGrant)
-		changed = true
-	}
-	if !changed {
+	if len(ops) == 0 {
 		return raw, false, nil
 	}
-	out, err := json.Marshal(p)
+	patch, err := json.Marshal(ops)
 	if err != nil {
-		return nil, false, fmt.Errorf("encode tailnet policy: %w", err)
+		return nil, false, fmt.Errorf("encode policy patch: %w", err)
 	}
-	return out, true, nil
+	if err := v.Patch(patch); err != nil {
+		return nil, false, fmt.Errorf("patch tailnet policy: %w", err)
+	}
+	v.Format()
+	return v.Pack(), true, nil
+}
+
+func pointerEscape(s string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(s, "~", "~0"), "/", "~1")
 }
 
 // EnsurePolicy writes Rift's entries if they are missing, retrying when someone else edits concurrently.

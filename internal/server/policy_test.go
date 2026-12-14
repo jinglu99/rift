@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
+
+	"github.com/tailscale/hujson"
 
 	"rift/internal/server/tsapi"
 	"rift/internal/server/tsapi/tsapitest"
@@ -16,6 +19,10 @@ const existing = `{"acls":[{"action":"accept","src":["*"],"dst":["*:*"]}],"tagOw
 func decode(t *testing.T, b []byte) map[string]any {
 	t.Helper()
 	var m map[string]any
+	b, err := hujson.Standardize(b)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := json.Unmarshal(b, &m); err != nil {
 		t.Fatal(err)
 	}
@@ -109,5 +116,45 @@ func TestEnsurePolicyGivesUp(t *testing.T) {
 	_, err := EnsurePolicy(context.Background(), alwaysConflict{tsapi.New(f.URL, tsapitest.ClientID, tsapitest.ClientSecret, nil)})
 	if !errors.Is(err, tsapi.ErrConflict) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+const commented = `// Our tailnet policy.
+{
+	// Only admins may tag.
+	"tagOwners": {
+		"tag:ci": ["alice@example.com"], // CI runners
+	},
+	"grants": [
+		// Engineers reach CI.
+		{"src": ["group:eng"], "dst": ["tag:ci"], "ip": ["*"]},
+	],
+	"ssh": [], // none yet
+}
+`
+
+func TestEnsurePolicyKeepsComments(t *testing.T) {
+	f := tsapitest.New(commented)
+	defer f.Close()
+	c := tsapi.New(f.URL, tsapitest.ClientID, tsapitest.ClientSecret, nil)
+	if changed, err := EnsurePolicy(context.Background(), c); err != nil || !changed {
+		t.Fatalf("ensure = %v %v", changed, err)
+	}
+	got := string(f.Policy())
+	for _, c := range []string{"// Our tailnet policy.", "// Only admins may tag.", "// CI runners", "// Engineers reach CI.", "// none yet"} {
+		if !strings.Contains(got, c) {
+			t.Fatalf("comment %q lost:\n%s", c, got)
+		}
+	}
+	m := decode(t, []byte(got))
+	owners := m["tagOwners"].(map[string]any)
+	if owners["tag:ci"] == nil || owners["tag:rift-device"] == nil || owners["tag:rift-client"] == nil {
+		t.Fatalf("tagOwners = %v", owners)
+	}
+	if g := m["grants"].([]any); len(g) != 2 || !reflect.DeepEqual(g[1], riftGrant) {
+		t.Fatalf("grants = %v", g)
+	}
+	if changed, err := EnsurePolicy(context.Background(), c); err != nil || changed {
+		t.Fatalf("second ensure = %v %v, want no write", changed, err)
 	}
 }

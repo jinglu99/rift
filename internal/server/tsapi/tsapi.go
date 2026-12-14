@@ -147,10 +147,10 @@ func (c *Client) CreateAuthKey(ctx context.Context, tags []string, expiry time.D
 	return out.Key, nil
 }
 
-// Policy returns the tailnet policy as JSON with its ETag.
+// Policy returns the tailnet policy as HuJSON, comments included, with its ETag.
 func (c *Client) Policy(ctx context.Context) ([]byte, string, error) {
 	var raw []byte
-	h, err := c.do(ctx, http.MethodGet, "/api/v2/tailnet/-/acl", nil, http.Header{"Accept": {"application/json"}}, &raw)
+	h, err := c.do(ctx, http.MethodGet, "/api/v2/tailnet/-/acl", nil, http.Header{"Accept": {"application/hujson"}}, &raw)
 	if err != nil {
 		return nil, "", fmt.Errorf("read tailnet policy: %w", err)
 	}
@@ -159,7 +159,7 @@ func (c *Client) Policy(ctx context.Context) ([]byte, string, error) {
 
 // SetPolicy replaces the policy only if it still has the given ETag; otherwise ErrConflict.
 func (c *Client) SetPolicy(ctx context.Context, policy []byte, etag string) error {
-	hdr := http.Header{"Content-Type": {"application/json"}, "If-Match": {etag}}
+	hdr := http.Header{"Content-Type": {"application/hujson"}, "If-Match": {etag}}
 	if _, err := c.do(ctx, http.MethodPost, "/api/v2/tailnet/-/acl", policy, hdr, nil); err != nil {
 		return fmt.Errorf("write tailnet policy: %w", err)
 	}

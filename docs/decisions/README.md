@@ -66,3 +66,5 @@
 | [0014](0014-fake-tailnet-build-tag.md) | 假 tailnet 只在 rifttest 构建标签下编译 | 生效 |
 | [0015](0015-join-command-bootstrap.md) | 设备用加入命令加入，第一台由 rift-server init 生成 | 生效 |
 | [0016](0016-device-load-metrics.md) | 设备负载的取值口径 | 生效 |
+| [0017](0017-tsnet-no-log-upload.md) | tsnet 不上传日志，实现放在 internal/tailnet/ts | 生效 |
+| [0018](0018-policy-hujson-patch.md) | 访问规则以 HuJSON 补丁方式写入 | 生效 |

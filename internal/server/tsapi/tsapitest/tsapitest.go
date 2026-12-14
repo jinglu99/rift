@@ -4,6 +4,7 @@ package tsapitest
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/tailscale/hujson"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -129,7 +130,13 @@ func (s *Server) getPolicy(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	w.Header().Set("ETag", strconv.Quote(strconv.Itoa(s.version)))
-	_, _ = w.Write(s.policy)
+	if r.Header.Get("Accept") == "application/hujson" {
+		_, _ = w.Write(s.policy)
+		return
+	}
+	v, _ := hujson.Parse(s.policy)
+	v.Standardize()
+	_, _ = w.Write(v.Pack())
 }
 
 func (s *Server) setPolicy(w http.ResponseWriter, r *http.Request) {
@@ -140,7 +147,7 @@ func (s *Server) setPolicy(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"message":"precondition failed"}`, http.StatusPreconditionFailed)
 		return
 	}
-	if !json.Valid(body) {
+	if _, err := hujson.Parse(body); err != nil {
 		http.Error(w, `{"message":"invalid policy"}`, http.StatusBadRequest)
 		return
 	}
