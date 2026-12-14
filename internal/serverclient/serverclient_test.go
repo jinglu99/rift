@@ -61,7 +61,7 @@ func (r *rig) code(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, c, _ := strings.Cut(jc.Command, "#")
+	_, c, _ := strings.Cut(strings.TrimSuffix(jc.Command, "'"), "#")
 	return c
 }
 
@@ -111,7 +111,7 @@ func TestJoinRegisterToken(t *testing.T) {
 		t.Fatalf("devices = %+v %v", devs, err)
 	}
 	jc, err := c.JoinCommand(ctx)
-	if err != nil || !strings.Contains(jc.Command, "riftd up --join") {
+	if err != nil || !strings.Contains(jc.Command, "install.sh | sh -s -- --join ") {
 		t.Fatalf("join command = %+v %v", jc, err)
 	}
 }

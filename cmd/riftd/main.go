@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 
@@ -46,6 +47,10 @@ func main() {
 		if err := up(os.Args[2:]); err != nil {
 			log.Fatal(err)
 		}
+	case "join":
+		if err := joinCmd(os.Args[2:]); err != nil {
+			log.Fatal(err)
+		}
 	case "service":
 		if err := svc(os.Args[2:]); err != nil {
 			log.Fatal(err)
@@ -58,8 +63,37 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: riftd up [--join <服务端地址>#<加入码>] [--name 设备名] [--socket path] [--data-dir dir] [--dev-listen addr] | riftd service install|uninstall [--name 设备名] [--dry-run] | riftd version")
+	fmt.Fprintln(os.Stderr, "usage: riftd up [--join <服务端地址>#<加入码>] [--name 设备名] [--socket path] [--data-dir dir] [--dev-listen addr] | riftd join <服务端地址>#<加入码> [--name 设备名] [--data-dir dir] | riftd service install|uninstall [--name 设备名] [--dry-run] | riftd version")
 	os.Exit(2)
+}
+
+// joinCmd joins and exits, so an installer can join first and then register the background service.
+func joinCmd(args []string) error {
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		usage()
+	}
+	fs := flag.NewFlagSet("join", flag.ExitOnError)
+	home, _ := os.UserHomeDir()
+	dataDir := fs.String("data-dir", filepath.Join(home, ".rift"), "where the task database and config live")
+	host, _ := os.Hostname()
+	name := fs.String("name", host, "device name shown to you on other devices")
+	newNetwork := networkFlag(fs)
+	_ = fs.Parse(args[1:])
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := os.MkdirAll(*dataDir, 0o700); err != nil {
+		return fmt.Errorf("create data dir: %w", err)
+	}
+	rm, err := connect(ctx, *dataDir, args[0], *name, newNetwork(filepath.Join(*dataDir, "tailnet")))
+	if err != nil {
+		return err
+	}
+	if err := rm.net.Close(); err != nil {
+		return fmt.Errorf("leave tailnet: %w", err)
+	}
+	fmt.Printf("已加入 Rift，设备名 %s\n", *name)
+	return nil
 }
 
 // remote is everything that exists only after the device has joined.

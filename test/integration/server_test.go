@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"testing"
@@ -20,6 +21,18 @@ import (
 )
 
 const testVersion = "0.0.0-it"
+
+var joinRE = regexp.MustCompile(`--join '([^']+)'`)
+
+// joinArg extracts "<server url>#<code>" from a join command.
+func joinArg(t *testing.T, cmd string) string {
+	t.Helper()
+	m := joinRE.FindStringSubmatch(cmd)
+	if m == nil {
+		t.Fatalf("no join argument in %q", cmd)
+	}
+	return m[1]
+}
 
 func buildVersioned(t *testing.T, pkg, name string) string {
 	t.Helper()
@@ -64,7 +77,11 @@ func TestRiftServerVersionAndHealth(t *testing.T) {
 	if err != nil {
 		t.Fatalf("init: %v\n%s", err, out)
 	}
-	_, code, ok := strings.Cut(strings.TrimSpace(string(out)), "riftd up --join "+base+"#")
+	// A release build points new devices at its own release.
+	if !strings.Contains(string(out), "curl -fsSL https://github.com/jinglu99/rift/releases/download/v"+testVersion+"/install.sh | sh -s -- --join ") {
+		t.Fatalf("init output = %q", out)
+	}
+	_, code, ok := strings.Cut(joinArg(t, string(out)), base+"#")
 	if !ok || code == "" {
 		t.Fatalf("init output = %q", out)
 	}

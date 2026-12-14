@@ -44,7 +44,7 @@ func newRig(t *testing.T) *rig {
 func (r *rig) open(t *testing.T) {
 	t.Helper()
 	s, err := Open(context.Background(), Options{
-		DataDir: r.dir, PublicURL: "http://srv.test/",
+		DataDir: r.dir, PublicURL: "http://srv.test/", DownloadURL: "https://dl.test/v1/",
 		Keys: tsapi.New(r.ts.URL, tsapitest.ClientID, tsapitest.ClientSecret, nil),
 		Now:  func() time.Time { return r.now },
 	})
@@ -57,8 +57,9 @@ func (r *rig) open(t *testing.T) {
 
 func code(t *testing.T, cmd string) string {
 	t.Helper()
-	_, c, ok := strings.Cut(cmd, "#")
-	if !ok || !strings.HasPrefix(cmd, "riftd up --join http://srv.test#") {
+	rest, ok := strings.CutPrefix(cmd, "curl -fsSL https://dl.test/v1/install.sh | sh -s -- --join 'http://srv.test#")
+	c, quoted := strings.CutSuffix(rest, "'")
+	if !ok || !quoted || c == "" || strings.ContainsAny(c, "' ") {
 		t.Fatalf("command = %q", cmd)
 	}
 	return c
@@ -321,7 +322,7 @@ func TestHTTP(t *testing.T) {
 	if st, body := do("GET", "/v1/devices", join.DeviceCredential, nil); st != 200 || !strings.Contains(string(body), `"device_id":"nA"`) {
 		t.Fatalf("devices = %d %s", st, body)
 	}
-	if st, body := do("POST", "/v1/join-codes", join.DeviceCredential, nil); st != 200 || !strings.Contains(string(body), "riftd up --join") {
+	if st, body := do("POST", "/v1/join-codes", join.DeviceCredential, nil); st != 200 || !strings.Contains(string(body), "install.sh | sh -s -- --join") {
 		t.Fatalf("join-codes = %d %s", st, body)
 	}
 	for _, p := range []string{"/v1/devices"} {
@@ -334,5 +335,22 @@ func TestHTTP(t *testing.T) {
 	}
 	if st, body := do("GET", "/v1/pubkey", "", nil); st != 200 || !strings.Contains(string(body), r.s.Pubkey()) {
 		t.Fatalf("pubkey = %d %s", st, body)
+	}
+}
+
+func TestJoinCommandShape(t *testing.T) {
+	cases := []struct{ name, version, want string }{
+		{"release pins its own version", "0.2.0", "https://github.com/jinglu99/rift/releases/download/v0.2.0"},
+		{"dev build uses latest", "dev", "https://github.com/jinglu99/rift/releases/latest/download"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := DefaultDownloadURL(c.version); got != c.want {
+				t.Fatalf("DefaultDownloadURL(%q) = %q", c.version, got)
+			}
+		})
+	}
+	if got := shellQuote("http://a'b#c"); got != `'http://a'\''b#c'` {
+		t.Fatalf("shellQuote = %s", got)
 	}
 }

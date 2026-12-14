@@ -360,7 +360,7 @@ func TestDevicesEndpoints(t *testing.T) {
 	dir := devices.NewDirectory(nil)
 	dir.Offline(protocol.Info{DeviceID: "nB", Name: "box"}, "")
 	h = Handler(self, Services{Devices: dir, JoinCommand: func(context.Context) (protocol.JoinCommandResponse, error) {
-		return protocol.JoinCommandResponse{Command: "riftd up --join x#y"}, nil
+		return protocol.JoinCommandResponse{Command: "curl -fsSL https://dl/install.sh | sh -s -- --join 'x#y'"}, nil
 	}})
 	_, body = call(h, "GET", "/v1/devices")
 	list = nil
@@ -368,7 +368,7 @@ func TestDevicesEndpoints(t *testing.T) {
 	if len(list) != 2 || list[1].Info.DeviceID != "nB" || list[1].Local {
 		t.Fatalf("joined = %s", body)
 	}
-	if code, body := call(h, "POST", "/v1/devices/join-command"); code != 200 || !strings.Contains(body, "riftd up --join") {
+	if code, body := call(h, "POST", "/v1/devices/join-command"); code != 200 || !strings.Contains(body, "--join 'x#y'") {
 		t.Fatalf("join-command = %d %s", code, body)
 	}
 	h = Handler(self, Services{JoinCommand: func(context.Context) (protocol.JoinCommandResponse, error) {

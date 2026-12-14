@@ -37,7 +37,7 @@ func startRiftServer(t *testing.T) (base, join string) {
 	if err != nil {
 		t.Fatalf("init: %v\n%s", err, out)
 	}
-	_, join, _ = strings.Cut(strings.TrimSpace(string(out)), "riftd up --join ")
+	join = joinArg(t, string(out))
 	cmd := exec.Command(bin, "serve", "--addr", addr, "--data-dir", data, "--public-url", base)
 	cmd.Env = append(os.Environ(), "TS_OAUTH_CLIENT_ID="+tsapitest.ClientID, "TS_OAUTH_CLIENT_SECRET="+tsapitest.ClientSecret, "TS_API_URL="+ts.URL)
 	if err := cmd.Start(); err != nil {
@@ -113,10 +113,10 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 	a.extra = []string{"--fake-tailnet", tn, "--name", "desk"}
 
 	var jc protocol.JoinCommandResponse
-	if code := a.do("POST", "/v1/devices/join-command", nil, &jc); code != 200 || !strings.HasPrefix(jc.Command, "riftd up --join "+base+"#") {
+	if code := a.do("POST", "/v1/devices/join-command", nil, &jc); code != 200 || !strings.HasPrefix(joinArg(t, jc.Command), base+"#") {
 		t.Fatalf("join-command = %d %+v", code, jc)
 	}
-	joinB := strings.TrimPrefix(jc.Command, "riftd up --join ")
+	joinB := joinArg(t, jc.Command)
 
 	bd := prepareRiftd(t, b, []string{"--fake-tailnet", tn, "--name", "box", "--join", joinB})
 	bd.start()

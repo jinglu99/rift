@@ -21,8 +21,8 @@ var version = "dev"
 
 func usage() {
 	fmt.Fprintln(os.Stderr, `usage:
-  rift-server init --admin <名字> [--data-dir dir] [--public-url url]
-  rift-server serve [--addr :8080] [--data-dir dir] [--public-url url]
+  rift-server init --admin <名字> [--data-dir dir] [--public-url url] [--download-url url]
+  rift-server serve [--addr :8080] [--data-dir dir] [--public-url url] [--download-url url]
   rift-server version
 
 Tailscale OAuth client 从环境变量 TS_OAUTH_CLIENT_ID、TS_OAUTH_CLIENT_SECRET 读取；TS_API_URL 可改 API 地址。`)
@@ -51,11 +51,12 @@ func run(cmd string, args []string) error {
 	publicURL := fs.String("public-url", "http://localhost:8080", "address devices use to reach this server")
 	addr := fs.String("addr", ":8080", "listen address (serve)")
 	admin := fs.String("admin", "", "admin name (init, first run only)")
+	downloadURL := fs.String("download-url", server.DefaultDownloadURL(version), "release directory new devices download install.sh and riftd from")
 	_ = fs.Parse(args)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	opts := server.Options{DataDir: *dataDir, PublicURL: *publicURL}
+	opts := server.Options{DataDir: *dataDir, PublicURL: *publicURL, DownloadURL: *downloadURL}
 	var ts *tsapi.Client
 	if id, secret := os.Getenv("TS_OAUTH_CLIENT_ID"), os.Getenv("TS_OAUTH_CLIENT_SECRET"); id != "" && secret != "" {
 		base := os.Getenv("TS_API_URL")

@@ -43,7 +43,9 @@ test('a joined device shows up online, and offline after it stops', async () => 
 
   await page.getByRole('button', { name: '添加设备' }).click();
   const add = page.getByRole('region', { name: '添加设备' });
-  await expect(add).toContainText('riftd up --join http://127.0.0.1:');
+  await expect(add).toContainText(
+    "install.sh | sh -s -- --join 'http://127.0.0.1:",
+  );
   await add.getByRole('button', { name: '复制' }).click();
   await expect(add.getByRole('button', { name: '已复制' })).toBeVisible();
 

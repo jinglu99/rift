@@ -47,8 +47,10 @@ type Options struct {
 	DataDir string
 	// PublicURL is how devices reach this server; it goes into join commands.
 	PublicURL string
-	Keys      KeyIssuer
-	Now       func() time.Time
+	// DownloadURL is the release directory install.sh and riftd are fetched from; see DefaultDownloadURL.
+	DownloadURL string
+	Keys        KeyIssuer
+	Now         func() time.Time
 }
 
 type Server struct {
@@ -56,6 +58,7 @@ type Server struct {
 	priv      ed25519.PrivateKey
 	pub       ed25519.PublicKey
 	publicURL string
+	download  string
 	keys      KeyIssuer
 	now       func() time.Time
 }
@@ -71,6 +74,9 @@ func Open(ctx context.Context, o Options) (*Server, error) {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
+	if o.DownloadURL == "" {
+		o.DownloadURL = DefaultDownloadURL("dev")
+	}
 	if err := os.MkdirAll(o.DataDir, 0o700); err != nil {
 		return nil, fmt.Errorf("create data dir: %w", err)
 	}
@@ -83,7 +89,8 @@ func Open(ctx context.Context, o Options) (*Server, error) {
 		return nil, err
 	}
 	return &Server{db: db, priv: priv, pub: priv.Public().(ed25519.PublicKey),
-		publicURL: strings.TrimRight(o.PublicURL, "/"), keys: o.Keys, now: o.Now}, nil
+		publicURL: strings.TrimRight(o.PublicURL, "/"), download: strings.TrimRight(o.DownloadURL, "/"),
+		keys: o.Keys, now: o.Now}, nil
 }
 
 func (s *Server) Close() error { return s.db.Close() }
@@ -152,7 +159,7 @@ func (s *Server) newJoinCode(ctx context.Context, userID string) (protocol.JoinC
 		return protocol.JoinCommandResponse{}, fmt.Errorf("store join code: %w", err)
 	}
 	return protocol.JoinCommandResponse{
-		Command:   fmt.Sprintf("riftd up --join %s#%s", s.publicURL, code),
+		Command:   fmt.Sprintf("curl -fsSL %s/install.sh | sh -s -- --join %s", s.download, shellQuote(s.publicURL+"#"+code)),
 		ExpiresAt: exp.UTC().Format(time.RFC3339),
 	}, nil
 }
@@ -303,4 +310,17 @@ func (s *Server) JoinCommand(ctx context.Context, cred string) (protocol.JoinCom
 		return protocol.JoinCommandResponse{}, err
 	}
 	return s.newJoinCode(ctx, c.userID)
+}
+
+// DefaultDownloadURL pins new devices to the server's own release, so they install a compatible riftd.
+func DefaultDownloadURL(version string) string {
+	const releases = "https://github.com/jinglu99/rift/releases"
+	if version == "" || version == "dev" {
+		return releases + "/latest/download"
+	}
+	return releases + "/download/v" + version
+}
+
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

@@ -8,6 +8,11 @@ import { type Browser, chromium, type Page } from '@playwright/test';
 
 const repo = path.resolve(__dirname, '..', '..');
 
+// Extracts "<server url>#<code>" from a join command.
+export function joinArg(cmd: string): string {
+  return /--join '([^']+)'/.exec(cmd)?.[1] ?? '';
+}
+
 function appExecutable(): string {
   const out = path.join(
     repo,
@@ -153,7 +158,7 @@ async function startNetwork(
     ['init', '--admin', 'jinglu', '--data-dir', data, '--public-url', base],
     { encoding: 'utf8' },
   );
-  const join = init.stdout.trim().split('riftd up --join ')[1];
+  const join = joinArg(init.stdout);
   if (init.status !== 0 || !join)
     throw new Error(`rift-server init: ${init.stdout}${init.stderr}`);
   procs.push(
@@ -195,14 +200,7 @@ async function startNetwork(
       fs.mkdirSync(home);
       return startDevice(
         home,
-        [
-          '--fake-tailnet',
-          tailnet,
-          '--name',
-          name,
-          '--join',
-          cmd.replace('riftd up --join ', ''),
-        ],
+        ['--fake-tailnet', tailnet, '--name', name, '--join', joinArg(cmd)],
         procs,
       );
     },

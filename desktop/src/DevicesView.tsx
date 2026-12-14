@@ -84,8 +84,8 @@ function AddDevice({
       </div>
       <ol className="steps">
         <li>
-          在那台设备上装好 riftd，然后运行下面这条命令加入（24
-          小时内有效，只能用一次）
+          在那台设备的终端里运行下面这条命令，它会装好
+          riftd、加入并在后台常驻（24 小时内有效，只能用一次）
           {join.state === 'ready' ? (
             <div className="cmd">
               <span className="mono">{join.cmd.command}</span>
@@ -114,9 +114,8 @@ function AddDevice({
           )}
         </li>
         <li>
-          加入后按 Ctrl-C 停掉它，运行
-          <span className="mono"> riftd service install </span>
-          让它在后台常驻
+          如果是 Linux
+          服务器，按命令最后的提示再运行一条命令，让它在没人登录时也一直运行
         </li>
         <li>它会自动出现在这里，并检查装好的 Agent</li>
       </ol>
@@ -143,7 +142,7 @@ export function DevicesView({
         state: 'error',
         message:
           r.status === 409
-            ? '这台设备还没有加入 Rift，先在终端用 riftd up --join 加入，再从这里添加其他设备。'
+            ? '这台设备还没有加入 Rift，先在终端运行管理员给你的加入命令，再从这里添加其他设备。'
             : `没能生成加入命令：${r.error}`,
       });
   };
