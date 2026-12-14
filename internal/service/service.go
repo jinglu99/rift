@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 const (
@@ -33,6 +34,8 @@ type Options struct {
 	GOOS string
 	UID  int
 	Run  Runner
+	// Sleep waits between bootstrap retries; nil means time.Sleep.
+	Sleep func(time.Duration)
 }
 
 // Step is one thing Install or Uninstall does, in order; dry runs print them.
@@ -112,12 +115,29 @@ func (o Options) Apply(ctx context.Context, steps []Step) error {
 			}
 		default:
 			err := o.Run(ctx, s.Command[0], s.Command[1:]...)
+			// bootout returns before the old job is gone; bootstrap fails with EIO until it is.
+			for i := 0; err != nil && bootstrapping(s.Command) && i < 10; i++ {
+				o.sleep(500 * time.Millisecond)
+				err = o.Run(ctx, s.Command[0], s.Command[1:]...)
+			}
 			if err != nil && !stopping(s.Command) {
 				return fmt.Errorf("%s: %w", strings.Join(s.Command, " "), err)
 			}
 		}
 	}
 	return nil
+}
+
+func bootstrapping(cmd []string) bool {
+	return cmd[0] == "launchctl" && cmd[1] == "bootstrap"
+}
+
+func (o Options) sleep(d time.Duration) {
+	if o.Sleep == nil {
+		time.Sleep(d)
+		return
+	}
+	o.Sleep(d)
 }
 
 func stopping(cmd []string) bool {

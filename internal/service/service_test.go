@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func plistStrings(t *testing.T, b []byte) []string {
@@ -153,7 +154,7 @@ func TestInstallAndUninstall(t *testing.T) {
 func TestStartFailureIsReported(t *testing.T) {
 	for goos, verb := range map[string]string{"darwin": "launchctl bootstrap", "linux": "systemctl --user enable"} {
 		rec := &recorder{fail: map[string]error{verb: errors.New("boom")}}
-		o := Options{GOOS: goos, UID: 1, Run: rec.run}
+		o := Options{GOOS: goos, UID: 1, Run: rec.run, Sleep: func(time.Duration) {}}
 		steps, _ := o.InstallSteps(Spec{Binary: "/bin/riftd", Home: t.TempDir()})
 		if err := o.Apply(context.Background(), steps); err == nil || !strings.Contains(err.Error(), "boom") {
 			t.Fatalf("%s: %v", goos, err)
@@ -168,5 +169,32 @@ func TestUnsupported(t *testing.T) {
 	}
 	if _, err := o.UninstallSteps(""); !errors.Is(err, ErrUnsupported) {
 		t.Fatal(err)
+	}
+}
+
+// launchd stops the old job asynchronously, so bootstrapping right after bootout fails until it is gone.
+func TestBootstrapWaitsForOldJob(t *testing.T) {
+	failures := 2
+	var calls int
+	var slept time.Duration
+	o := Options{GOOS: "darwin", UID: 501,
+		Sleep: func(d time.Duration) { slept += d },
+		Run: func(_ context.Context, name string, args ...string) error {
+			if name == "launchctl" && args[0] == "bootstrap" {
+				calls++
+				if calls <= failures {
+					return errors.New("Bootstrap failed: 5: Input/output error")
+				}
+			}
+			return nil
+		}}
+	steps, _ := o.InstallSteps(Spec{Binary: "/bin/riftd", Home: t.TempDir()})
+	if err := o.Apply(context.Background(), steps); err != nil || calls != 3 || slept == 0 {
+		t.Fatalf("Apply = %v after %d bootstraps, slept %v", err, calls, slept)
+	}
+
+	calls, failures = 0, 1000
+	if err := o.Apply(context.Background(), steps); err == nil || slept > 30*time.Second {
+		t.Fatalf("Apply with a stuck job = %v after %d bootstraps, slept %v", err, calls, slept)
 	}
 }
