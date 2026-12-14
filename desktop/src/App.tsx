@@ -2,7 +2,7 @@ import { useEffect, useReducer, useState } from 'react';
 import { DevicesView } from './DevicesView';
 import { NewTask } from './NewTask';
 import { Sidebar } from './Sidebar';
-import { initialState, reduce } from './state';
+import { initialState, reduce, taskKey } from './state';
 import { TaskView } from './TaskView';
 import type { Device, Info } from './types';
 
@@ -73,6 +73,18 @@ export function App() {
   };
 
   useEffect(() => {
+    const remote = devices
+      .filter((d) => d.online && !d.local)
+      .map((d) => d.info.device_id);
+    void window.rift.watchDevices(remote);
+  }, [devices]);
+
+  const deviceName = (device: string) =>
+    device
+      ? (devices.find((d) => d.info.device_id === device)?.info.name ?? device)
+      : '本机';
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey && e.key === 'n') {
         e.preventDefault();
@@ -94,21 +106,28 @@ export function App() {
     body = (
       <TaskView
         task={task}
-        events={state.events[task.id] ?? []}
+        deviceName={deviceName(task.device)}
+        events={state.events[task.key] ?? []}
         online={online}
         everConnected={state.everConnected}
       />
     );
   else
     body = (
-      <NewTask info={info} online={online} onCreated={(t) => select(t.id)} />
+      <NewTask
+        info={info}
+        devices={devices}
+        online={online}
+        onCreated={(t, device) => select(taskKey(device, t.id))}
+      />
     );
 
   return (
     <div className="win">
       <Sidebar
         tasks={tasks}
-        selected={task && !devicesOpen ? task.id : null}
+        selected={task && !devicesOpen ? task.key : null}
+        deviceName={deviceName}
         onSelect={select}
         onNew={() => select(null)}
         info={info}

@@ -1,10 +1,18 @@
-import type { Connection, Notice } from './stream';
+import type { DeviceNotice } from './hub';
+import type { Connection } from './stream';
 import type { Event, Task, TaskStatus } from './types';
+
+// A task as the desktop sees it: which device runs it ('' is this one) and its key across devices.
+export type DeviceTask = Task & { device: string; key: string };
+
+export function taskKey(device: string, id: string): string {
+  return device ? `${device}/${id}` : id;
+}
 
 export type State = {
   connection: Connection;
   everConnected: boolean;
-  tasks: Record<string, Task>;
+  tasks: Record<string, DeviceTask>;
   events: Record<string, Event[]>;
 };
 
@@ -16,7 +24,7 @@ export const initialState: State = {
 };
 
 export type Action =
-  | { type: 'notice'; notice: Notice }
+  | { type: 'notice'; notice: DeviceNotice }
   | { type: 'connection'; connection: Connection };
 
 export function reduce(s: State, a: Action): State {
@@ -29,21 +37,26 @@ export function reduce(s: State, a: Action): State {
   }
   const n = a.notice;
   if (n.kind === 'task') {
-    const old = s.tasks[n.task.id];
+    const key = taskKey(n.device, n.task.id);
+    const old = s.tasks[key];
     // A snapshot replayed after a reconnect may be older than one already applied.
     if (old && old.last_seq > n.task.last_seq) return s;
-    return { ...s, tasks: { ...s.tasks, [n.task.id]: n.task } };
+    return {
+      ...s,
+      tasks: { ...s.tasks, [key]: { ...n.task, device: n.device, key } },
+    };
   }
   const ev = n.event;
-  const list = s.events[ev.task_id] ?? [];
+  const key = taskKey(n.device, ev.task_id);
+  const list = s.events[key] ?? [];
   if (list.length > 0 && list[list.length - 1].seq >= ev.seq) return s;
-  return { ...s, events: { ...s.events, [ev.task_id]: [...list, ev] } };
+  return { ...s, events: { ...s.events, [key]: [...list, ev] } };
 }
 
-export type Group = { title: string; tasks: Task[] };
+export type Group<T extends Task = Task> = { title: string; tasks: T[] };
 
 // Tasks grouped the way the sidebar shows them; idle and interrupted count as finished.
-export function groupTasks(tasks: Task[], now: Date): Group[] {
+export function groupTasks<T extends Task>(tasks: T[], now: Date): Group<T>[] {
   const sorted = [...tasks].sort(
     (a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at),
   );
@@ -52,9 +65,9 @@ export function groupTasks(tasks: Task[], now: Date): Group[] {
     now.getMonth(),
     now.getDate(),
   ).getTime();
-  const pick = (f: (t: Task) => boolean) => sorted.filter(f);
+  const pick = (f: (t: T) => boolean) => sorted.filter(f);
   const finished = (s: TaskStatus) => s === 'idle' || s === 'interrupted';
-  const groups: Group[] = [
+  const groups: Group<T>[] = [
     { title: '等你处理', tasks: pick((t) => t.status === 'waiting') },
     { title: '运行中', tasks: pick((t) => t.status === 'running') },
     { title: '出错', tasks: pick((t) => t.status === 'error') },

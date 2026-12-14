@@ -12,6 +12,8 @@ type Options = {
   onNotice: (n: Notice) => void;
   onConnection: (c: Connection) => void;
   socketPath?: string;
+  // Defaults to this device's /v1/events; remote devices go through /v1/devices/{id}/v1/events.
+  path?: string;
   retryMs?: number[];
 };
 
@@ -54,7 +56,9 @@ export class EventStream {
     const q = this.sinceParam();
     const req = http.get({
       socketPath: this.opt.socketPath ?? defaultSocketPath(),
-      path: '/v1/events' + (q ? `?since=${encodeURIComponent(q)}` : ''),
+      path:
+        (this.opt.path ?? '/v1/events') +
+        (q ? `?since=${encodeURIComponent(q)}` : ''),
     });
     this.req = req;
     req.on('response', (res) => {

@@ -3,17 +3,20 @@ import type { Rift } from './rift';
 
 const rift: Rift = {
   info: () => ipcRenderer.invoke('riftd:info'),
-  workdirs: () => ipcRenderer.invoke('riftd:workdirs'),
+  workdirs: (device) => ipcRenderer.invoke('riftd:workdirs', device),
   devices: () => ipcRenderer.invoke('riftd:devices'),
   joinCommand: () => ipcRenderer.invoke('riftd:join-command'),
   copy: (text) => ipcRenderer.invoke('rift:copy', text),
   addWorkdir: () => ipcRenderer.invoke('riftd:add-workdir'),
-  createTask: (req) => ipcRenderer.invoke('riftd:create-task', req),
-  send: (id, req) => ipcRenderer.invoke('riftd:send', id, req),
-  respond: (id, rid, req) => ipcRenderer.invoke('riftd:respond', id, rid, req),
-  interrupt: (id) => ipcRenderer.invoke('riftd:interrupt', id),
-  setPermissionMode: (id, mode) =>
-    ipcRenderer.invoke('riftd:permission-mode', id, mode),
+  createTask: (device, req) =>
+    ipcRenderer.invoke('riftd:create-task', device, req),
+  send: (device, id, req) => ipcRenderer.invoke('riftd:send', device, id, req),
+  respond: (device, id, rid, req) =>
+    ipcRenderer.invoke('riftd:respond', device, id, rid, req),
+  interrupt: (device, id) => ipcRenderer.invoke('riftd:interrupt', device, id),
+  setPermissionMode: (device, id, mode) =>
+    ipcRenderer.invoke('riftd:permission-mode', device, id, mode),
+  watchDevices: (ids) => ipcRenderer.invoke('riftd:watch-devices', ids),
   subscribe: (onNotice, onConnection) => {
     const n = (_e: IpcRendererEvent, v: Parameters<typeof onNotice>[0]) =>
       onNotice(v);

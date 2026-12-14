@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { launch } from './launch';
+import fs from 'node:fs';
+import path from 'node:path';
+import { launch, riftdCall } from './launch';
 
 let close: (() => Promise<void>) | undefined;
 test.afterEach(async () => {
@@ -48,4 +50,44 @@ test('a joined device shows up online, and offline after it stops', async () => 
   await box.stop();
   await expect(card).toContainText('离线', { timeout: 20_000 });
   await expect(page.getByText('2 台设备，1 台在线')).toBeVisible();
+});
+
+test('a task runs on another device, chosen as the execution device', async () => {
+  const rig = await launch({ network: true });
+  close = rig.close;
+  const { page } = rig;
+  const box = await rig.network!.addDevice(rig.socket, 'box');
+  const workdir = path.join(box.home, 'proj');
+  fs.mkdirSync(workdir);
+  const real = fs.realpathSync(workdir);
+  expect(
+    (await riftdCall(box.socket, 'POST', '/v1/workdirs', { path: real }))
+      .status,
+  ).toBe(200);
+
+  await page.getByRole('button', { name: '设备', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'box' })).toContainText(
+    '空闲',
+    { timeout: 20_000 },
+  );
+  await page.getByRole('button', { name: '新建任务' }).click();
+  await page.getByLabel('执行设备').selectOption({ label: 'box' });
+  await expect(page.getByLabel('工作目录')).toHaveValue(real);
+  await page.getByLabel('要做的事').fill('[[bash go test ./...]]');
+  await page.getByLabel('要做的事').press('Enter');
+
+  const waiting = page.getByRole('region', { name: '等你处理' });
+  await expect(waiting).toContainText('box · 等你批准');
+  await expect(page.getByText(`box · ${real}`)).toBeVisible();
+  await page.keyboard.press('Meta+Enter');
+  await expect(page.getByRole('region', { name: '今天完成' })).toContainText(
+    '[[bash go test ./...]]',
+  );
+  await page.getByText('运行 go test ./...').click();
+  await expect(page.getByText('ok: go test ./...')).toBeVisible();
+
+  const onBox = await riftdCall(box.socket, 'GET', '/v1/tasks');
+  const onDesk = await riftdCall(rig.socket, 'GET', '/v1/tasks');
+  expect((onBox.data as unknown[]).length).toBe(1);
+  expect((onDesk.data as unknown[]).length).toBe(0);
 });

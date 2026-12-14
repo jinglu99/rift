@@ -3,6 +3,7 @@ import { agentName, agentShort, modeName } from './format';
 import { Icon, type IconName } from './Icon';
 import {
   changes,
+  type DeviceTask,
   feed,
   type FeedItem,
   pendingRequests,
@@ -10,7 +11,7 @@ import {
   relative,
   toolLabel,
 } from './state';
-import type { Event, PermissionMode, Task } from './types';
+import type { Event, PermissionMode } from './types';
 
 const toolIcon = (tool: string): IconName =>
   tool === 'Bash'
@@ -71,7 +72,9 @@ function requestDetail(ev: Event, workdir: string): string {
 }
 
 export function TaskView(props: {
-  task: Task;
+  task: DeviceTask;
+  // Name of the device running the task; '本机' for this one.
+  deviceName: string;
   events: Event[];
   online: boolean;
   everConnected: boolean;
@@ -125,7 +128,7 @@ export function TaskView(props: {
   ) =>
     req &&
     run(() =>
-      window.rift.respond(task.id, req.request_id ?? '', {
+      window.rift.respond(task.device, task.id, req.request_id ?? '', {
         decision,
         ...extra,
       }),
@@ -137,7 +140,7 @@ export function TaskView(props: {
     const t = text.trim();
     if (!t) return;
     const ok = await run(() =>
-      window.rift.send(task.id, {
+      window.rift.send(task.device, task.id, {
         text: t,
         client_msg_id: crypto.randomUUID(),
       }),
@@ -145,7 +148,8 @@ export function TaskView(props: {
     if (ok) setText('');
   };
 
-  const interrupt = () => run(() => window.rift.interrupt(task.id));
+  const interrupt = () =>
+    run(() => window.rift.interrupt(task.device, task.id));
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing) return;
@@ -185,7 +189,7 @@ export function TaskView(props: {
           <span className="chip">{agentShort[task.agent]}</span>
           <span className="route grow">
             <Icon name="laptop" size={12} />
-            本机 · {task.workdir}
+            {props.deviceName} · {task.workdir}
           </span>
           <button
             className={`hbtn${panel ? ' on' : ''}`}
@@ -305,6 +309,7 @@ export function TaskView(props: {
                   onChange={(e) =>
                     run(() =>
                       window.rift.setPermissionMode(
+                        task.device,
                         task.id,
                         e.target.value as PermissionMode,
                       ),

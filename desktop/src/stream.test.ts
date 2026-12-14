@@ -40,11 +40,12 @@ const ev = (task: string, seq: number) =>
 const task = (id: string) =>
   `event: task\ndata: ${JSON.stringify({ id, status: 'idle' })}\n\n`;
 
-function collect(socket: string) {
+function collect(socket: string, path?: string) {
   const notices: Notice[] = [];
   const conns: Connection[] = [];
   const s = new EventStream({
     socketPath: socket,
+    path,
     retryMs: [20],
     onNotice: (n) => notices.push(n),
     onConnection: (c) => conns.push(c),
@@ -144,6 +145,24 @@ describe('EventStream', () => {
     s.start();
     await until(() => notices.length === 2);
     expect(urls).toEqual(['/v1/events', '/v1/events']);
+  });
+
+  it('follows a remote device through its proxied path', async () => {
+    const socket = socketPath();
+    const urls: string[] = [];
+    await listen(socket, (req, res) => {
+      urls.push(req.url ?? '');
+      res.writeHead(200);
+      res.end(ev('t1', 4));
+    });
+    const { s, notices } = collect(socket, '/v1/devices/nB/v1/events');
+    s.start();
+    await until(() => urls.length === 2);
+    expect(notices).toHaveLength(1);
+    expect(urls).toEqual([
+      '/v1/devices/nB/v1/events',
+      '/v1/devices/nB/v1/events?since=t1%3A4',
+    ]);
   });
 
   it('stays quiet after stop()', async () => {

@@ -1,16 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
+import { sortDevices } from './devices';
 import { agentName, modeName } from './format';
 import { Icon } from './Icon';
-import type { AgentKind, Info, PermissionMode, Task } from './types';
+import type { AgentKind, Device, Info, PermissionMode, Task } from './types';
 
 const ADD = '\u0000add';
 
+// '' is this device; others are addressed by device ID through the local riftd.
+type Choice = { id: string; name: string; info: Info | null };
+
+function choices(info: Info | null, devices: Device[]): Choice[] {
+  const remote = sortDevices(devices)
+    .filter((d) => d.online && !d.local)
+    .map((d) => ({ id: d.info.device_id, name: d.info.name, info: d.info }));
+  return [{ id: '', name: info?.name ?? '本机', info }, ...remote];
+}
+
 export function NewTask(props: {
   info: Info | null;
+  devices: Device[];
   online: boolean;
-  onCreated: (t: Task) => void;
+  onCreated: (t: Task, device: string) => void;
 }) {
   const [prompt, setPrompt] = useState('');
+  const [device, setDevice] = useState('');
   const [workdirs, setWorkdirs] = useState<string[]>([]);
   const [workdir, setWorkdir] = useState('');
   const [mode, setMode] = useState<PermissionMode>('ask');
@@ -23,16 +36,31 @@ export function NewTask(props: {
     ref.current?.focus();
   }, []);
 
+  const options = choices(props.info, props.devices);
+  const chosen = options.find((o) => o.id === device) ?? options[0];
+  const claude = chosen.info?.agents?.find((a) => a.kind === 'claude-code');
+
+  // A device that went offline falls back to this one.
+  const target = chosen.id;
   useEffect(() => {
     if (!props.online) return;
-    void window.rift.workdirs().then((r) => {
-      if (!r.ok) return;
-      setWorkdirs(r.data);
-      setWorkdir((w) => (w && r.data.includes(w) ? w : (r.data[0] ?? '')));
+    let live = true;
+    void window.rift.workdirs(target).then((r) => {
+      if (!live) return;
+      const dirs = r.ok ? r.data : [];
+      setWorkdirs(dirs);
+      setWorkdir((w) => (w && dirs.includes(w) ? w : (dirs[0] ?? '')));
     });
-  }, [props.online]);
+    return () => {
+      live = false;
+    };
+  }, [props.online, target]);
 
-  const claude = props.info?.agents?.find((a) => a.kind === 'claude-code');
+  const pickDevice = (id: string) => {
+    setDevice(id);
+    setWorkdirs([]);
+    setWorkdir('');
+  };
 
   const addWorkdir = async () => {
     const r = await window.rift.addWorkdir();
@@ -55,7 +83,7 @@ export function NewTask(props: {
     }
     setBusy(true);
     setError('');
-    const r = await window.rift.createTask({
+    const r = await window.rift.createTask(chosen.id, {
       workdir,
       agent,
       permission_mode: mode,
@@ -63,7 +91,7 @@ export function NewTask(props: {
       client_msg_id: crypto.randomUUID(),
     });
     setBusy(false);
-    if (r.ok) props.onCreated(r.data);
+    if (r.ok) props.onCreated(r.data, chosen.id);
     else setError(r.error);
   };
 
@@ -76,7 +104,9 @@ export function NewTask(props: {
         <div className="hello">
           要做什么？
           <small>
-            文件和命令都在这台电脑上运行，Agent 使用这台电脑上登录的账号。
+            {chosen.id
+              ? `文件和命令都在 ${chosen.name} 上运行，Agent 使用那台设备上登录的账号。`
+              : '文件和命令都在这台电脑上运行，Agent 使用这台电脑上登录的账号。'}
           </small>
         </div>
         <div className="big">
@@ -104,10 +134,22 @@ export function NewTask(props: {
               }}
             />
             <div className="fields">
-              <div className="fld">
+              <label className="fld">
                 <span className="fl">执行设备</span>
-                <span className="fv mono">{props.info?.name ?? '本机'}</span>
-              </div>
+                <select
+                  className="fv mono"
+                  aria-label="执行设备"
+                  value={chosen.id}
+                  onChange={(e) => pickDevice(e.target.value)}
+                >
+                  {options.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.name}
+                      {o.id ? '' : '（本机）'}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <div className="fld">
                 <span className="fl">Agent 额度</span>
                 <span className="fv">同执行设备</span>
@@ -141,14 +183,18 @@ export function NewTask(props: {
                   }}
                 >
                   {workdirs.length === 0 && (
-                    <option value="">还没有允许的目录</option>
+                    <option value="">
+                      {chosen.id
+                        ? '这台设备还没有允许的目录，请在它上面添加'
+                        : '还没有允许的目录'}
+                    </option>
                   )}
                   {workdirs.map((d) => (
                     <option key={d} value={d}>
                       {d}
                     </option>
                   ))}
-                  <option value={ADD}>添加目录…</option>
+                  {!chosen.id && <option value={ADD}>添加目录…</option>}
                 </select>
               </label>
               <label className="fld">

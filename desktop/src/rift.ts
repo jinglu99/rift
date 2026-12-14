@@ -1,5 +1,6 @@
 import type { Reply } from './riftd';
-import type { Connection, Notice } from './stream';
+import type { DeviceNotice } from './hub';
+import type { Connection } from './stream';
 import type {
   CreateTaskRequest,
   Device,
@@ -12,28 +13,40 @@ import type {
   Task,
 } from './types';
 
-export type { Connection, Notice, Reply };
+export type { Connection, DeviceNotice, Reply };
 
 // The only door from the renderer to riftd; implemented in preload.ts over IPC.
 export type Rift = {
   info(): Promise<Reply<Info>>;
-  workdirs(): Promise<Reply<string[]>>;
+  workdirs(device: string): Promise<Reply<string[]>>;
   devices(): Promise<Reply<Device[]>>;
   // 409 when this device has not joined Rift yet.
   joinCommand(): Promise<Reply<JoinCommandResponse>>;
   copy(text: string): Promise<void>;
   addWorkdir(): Promise<Reply<string[]> | null>;
-  createTask(req: CreateTaskRequest): Promise<Reply<Task>>;
-  send(id: string, req: SendMessageRequest): Promise<Reply<unknown>>;
+  // device is '' for this device, otherwise a device ID from devices().
+  createTask(device: string, req: CreateTaskRequest): Promise<Reply<Task>>;
+  send(
+    device: string,
+    id: string,
+    req: SendMessageRequest,
+  ): Promise<Reply<unknown>>;
   respond(
+    device: string,
     id: string,
     rid: string,
     req: PermissionDecisionRequest,
   ): Promise<Reply<PermissionDecisionResponse>>;
-  interrupt(id: string): Promise<Reply<unknown>>;
-  setPermissionMode(id: string, mode: PermissionMode): Promise<Reply<Task>>;
+  interrupt(device: string, id: string): Promise<Reply<unknown>>;
+  setPermissionMode(
+    device: string,
+    id: string,
+    mode: PermissionMode,
+  ): Promise<Reply<Task>>;
+  // Follow the events of these remote devices too.
+  watchDevices(ids: string[]): Promise<void>;
   subscribe(
-    onNotice: (n: Notice) => void,
+    onNotice: (n: DeviceNotice) => void,
     onConnection: (c: Connection) => void,
   ): () => void;
 };

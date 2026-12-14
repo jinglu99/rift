@@ -42,18 +42,29 @@ describe('reduce', () => {
     const a = ev('user_message');
     const b = ev('text_delta');
     for (const e of [a, b, a, b])
-      s = reduce(s, { type: 'notice', notice: { kind: 'event', event: e } });
+      s = reduce(s, {
+        type: 'notice',
+        notice: { kind: 'event', event: e, device: '' },
+      });
     expect(s.events.t1.map((e) => e.seq)).toEqual([a.seq, b.seq]);
   });
 
   it('keeps the newer task snapshot', () => {
     let s = reduce(initialState, {
       type: 'notice',
-      notice: { kind: 'task', task: task({ last_seq: 5, status: 'idle' }) },
+      notice: {
+        kind: 'task',
+        task: task({ last_seq: 5, status: 'idle' }),
+        device: '',
+      },
     });
     s = reduce(s, {
       type: 'notice',
-      notice: { kind: 'task', task: task({ last_seq: 3, status: 'running' }) },
+      notice: {
+        kind: 'task',
+        task: task({ last_seq: 3, status: 'running' }),
+        device: '',
+      },
     });
     expect(s.tasks.t1.status).toBe('idle');
     s = reduce(s, {
@@ -61,9 +72,28 @@ describe('reduce', () => {
       notice: {
         kind: 'task',
         task: task({ last_seq: 5, permission_mode: 'all' }),
+        device: '',
       },
     });
     expect(s.tasks.t1.permission_mode).toBe('all');
+  });
+
+  it('keeps the same task id on different devices apart', () => {
+    let s = initialState;
+    for (const device of ['', 'nB']) {
+      s = reduce(s, {
+        type: 'notice',
+        notice: { kind: 'task', task: task({ title: device || 'me' }), device },
+      });
+      s = reduce(s, {
+        type: 'notice',
+        notice: { kind: 'event', event: ev('user_message'), device },
+      });
+    }
+    expect(s.tasks.t1).toMatchObject({ title: 'me', device: '', key: 't1' });
+    expect(s.tasks['nB/t1']).toMatchObject({ title: 'nB', device: 'nB' });
+    expect(s.events.t1).toHaveLength(1);
+    expect(s.events['nB/t1']).toHaveLength(1);
   });
 
   it('remembers having been connected', () => {

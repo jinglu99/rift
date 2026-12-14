@@ -1,6 +1,6 @@
 import { agentShort, relativeTime } from './format';
 import { Icon } from './Icon';
-import { groupTasks } from './state';
+import { type DeviceTask, groupTasks } from './state';
 import { sortDevices } from './devices';
 import type { Device, Info, Task } from './types';
 
@@ -55,7 +55,8 @@ function subtitle(t: Task): string {
 }
 
 export function Sidebar(props: {
-  tasks: Task[];
+  tasks: DeviceTask[];
+  deviceName: (device: string) => string;
   selected: string | null;
   onSelect: (id: string) => void;
   onNew: () => void;
@@ -98,12 +99,17 @@ export function Sidebar(props: {
             {g.tasks.map((t) => {
               const finished =
                 t.status === 'idle' || t.status === 'interrupted';
-              const sub = subtitle(t);
+              const sub = [
+                t.device ? props.deviceName(t.device) : '',
+                subtitle(t),
+              ]
+                .filter(Boolean)
+                .join(' · ');
               return (
                 <button
-                  key={t.id}
-                  className={`item${t.id === props.selected ? ' on' : ''}${finished ? ' muted' : ''}`}
-                  onClick={() => props.onSelect(t.id)}
+                  key={t.key}
+                  className={`item${t.key === props.selected ? ' on' : ''}${finished ? ' muted' : ''}`}
+                  onClick={() => props.onSelect(t.key)}
                 >
                   <StatusIcon task={t} />
                   <div style={{ minWidth: 0 }}>
