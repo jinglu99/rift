@@ -97,7 +97,8 @@ func TestInstallAndUninstall(t *testing.T) {
 			[][]string{{"launchctl", "bootout", "gui/501/dev.rift.riftd"}, {"launchctl", "bootstrap", "gui/501", "FILE"}},
 			[][]string{{"launchctl", "bootout", "gui/501/dev.rift.riftd"}}},
 		{"linux", ".config/systemd/user/riftd.service", "systemctl --user disable",
-			[][]string{{"systemctl", "--user", "daemon-reload"}, {"systemctl", "--user", "enable", "--now", "riftd.service"}},
+			// Restart, not enable --now: reinstalling after an upgrade must pick up the new binary.
+			[][]string{{"systemctl", "--user", "daemon-reload"}, {"systemctl", "--user", "enable", "riftd.service"}, {"systemctl", "--user", "restart", "riftd.service"}},
 			[][]string{{"systemctl", "--user", "disable", "--now", "riftd.service"}, {"systemctl", "--user", "daemon-reload"}}},
 	} {
 		t.Run(c.goos, func(t *testing.T) {

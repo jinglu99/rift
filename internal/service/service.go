@@ -70,7 +70,9 @@ func (o Options) InstallSteps(spec Spec) ([]Step, error) {
 		return []Step{
 			{File: unitPath(spec.Home), Content: SystemdUnit(spec)},
 			{Command: []string{"systemctl", "--user", "daemon-reload"}},
-			{Command: []string{"systemctl", "--user", "enable", "--now", unit}},
+			{Command: []string{"systemctl", "--user", "enable", unit}},
+			// restart rather than enable --now, so reinstalling after an upgrade runs the new binary.
+			{Command: []string{"systemctl", "--user", "restart", unit}},
 		}, nil
 	}
 	return nil, ErrUnsupported
