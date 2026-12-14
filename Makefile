@@ -4,7 +4,7 @@ PUBLIC_NPM := https://registry.npmjs.org
 VERSION := $(shell cat VERSION)
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: setup build check go-check desktop-check mobile-check e2e fmt dev-riftd dev-desktop dev-mobile clean
+.PHONY: setup build dist check go-check desktop-check mobile-check e2e fmt dev-riftd dev-desktop dev-mobile clean
 
 setup:
 	cd desktop && npm ci --registry $(PUBLIC_NPM)
@@ -12,6 +12,12 @@ setup:
 
 build:
 	go build -ldflags "$(LDFLAGS)" -o bin/ ./cmd/...
+
+# Release binaries for the platforms we deploy to, in bin/<os>-<arch>/.
+dist:
+	for t in linux/amd64 darwin/arm64; do \
+		GOOS=$${t%/*} GOARCH=$${t#*/} go build -ldflags "$(LDFLAGS)" -o bin/$${t%/*}-$${t#*/}/ ./cmd/riftd ./cmd/rift-server || exit 1; \
+	done
 
 check: go-check desktop-check mobile-check
 
