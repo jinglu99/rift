@@ -1,0 +1,329 @@
+import type { Connection, Notice } from './stream';
+import type { Event, Task, TaskStatus } from './types';
+
+export type State = {
+  connection: Connection;
+  everConnected: boolean;
+  tasks: Record<string, Task>;
+  events: Record<string, Event[]>;
+};
+
+export const initialState: State = {
+  connection: 'connecting',
+  everConnected: false,
+  tasks: {},
+  events: {},
+};
+
+export type Action =
+  | { type: 'notice'; notice: Notice }
+  | { type: 'connection'; connection: Connection };
+
+export function reduce(s: State, a: Action): State {
+  if (a.type === 'connection') {
+    return {
+      ...s,
+      connection: a.connection,
+      everConnected: s.everConnected || a.connection === 'up',
+    };
+  }
+  const n = a.notice;
+  if (n.kind === 'task') {
+    const old = s.tasks[n.task.id];
+    // A snapshot replayed after a reconnect may be older than one already applied.
+    if (old && old.last_seq > n.task.last_seq) return s;
+    return { ...s, tasks: { ...s.tasks, [n.task.id]: n.task } };
+  }
+  const ev = n.event;
+  const list = s.events[ev.task_id] ?? [];
+  if (list.length > 0 && list[list.length - 1].seq >= ev.seq) return s;
+  return { ...s, events: { ...s.events, [ev.task_id]: [...list, ev] } };
+}
+
+export type Group = { title: string; tasks: Task[] };
+
+// Tasks grouped the way the sidebar shows them; idle and interrupted count as finished.
+export function groupTasks(tasks: Task[], now: Date): Group[] {
+  const sorted = [...tasks].sort(
+    (a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at),
+  );
+  const startOfDay = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  ).getTime();
+  const pick = (f: (t: Task) => boolean) => sorted.filter(f);
+  const finished = (s: TaskStatus) => s === 'idle' || s === 'interrupted';
+  const groups: Group[] = [
+    { title: '等你处理', tasks: pick((t) => t.status === 'waiting') },
+    { title: '运行中', tasks: pick((t) => t.status === 'running') },
+    { title: '出错', tasks: pick((t) => t.status === 'error') },
+    {
+      title: '今天完成',
+      tasks: pick(
+        (t) => finished(t.status) && Date.parse(t.updated_at) >= startOfDay,
+      ),
+    },
+    {
+      title: '更早',
+      tasks: pick(
+        (t) => finished(t.status) && Date.parse(t.updated_at) < startOfDay,
+      ),
+    },
+  ];
+  return groups.filter((g) => g.tasks.length > 0);
+}
+
+export type FeedItem =
+  | { kind: 'user'; key: string; text: string }
+  | { kind: 'say'; key: string; text: string; streaming: boolean }
+  | {
+      kind: 'tool';
+      key: string;
+      tool: string;
+      input: Record<string, unknown>;
+      result?: string;
+      isError?: boolean;
+      denied?: string;
+    }
+  | { kind: 'error'; key: string; text: string }
+  | { kind: 'note'; key: string; text: string };
+
+// feed turns the event log into what the conversation pane shows. Streaming deltas build a
+// provisional reply that the final assistant_text replaces, so replay and live look the same.
+export function feed(events: Event[]): FeedItem[] {
+  const items: FeedItem[] = [];
+  const tools = new Map<string, Extract<FeedItem, { kind: 'tool' }>>();
+  const toolOfRequest = new Map<string, string>();
+  let live: Extract<FeedItem, { kind: 'say' }> | null = null;
+  const key = (e: Event) => `${e.seq}`;
+  for (const e of events) {
+    switch (e.type) {
+      case 'user_message':
+        live = null;
+        items.push({ kind: 'user', key: key(e), text: e.text ?? '' });
+        break;
+      case 'text_delta':
+        if (!live) {
+          live = { kind: 'say', key: key(e), text: '', streaming: true };
+          items.push(live);
+        }
+        live.text += e.text ?? '';
+        break;
+      case 'assistant_text':
+        if (live) {
+          live.text = e.text ?? '';
+          live.streaming = false;
+        } else {
+          items.push({
+            kind: 'say',
+            key: key(e),
+            text: e.text ?? '',
+            streaming: false,
+          });
+        }
+        live = null;
+        break;
+      case 'tool_call': {
+        live = null;
+        const item = {
+          kind: 'tool' as const,
+          key: key(e),
+          tool: e.tool ?? '',
+          input: e.input ?? {},
+        };
+        items.push(item);
+        if (e.tool_use_id) tools.set(e.tool_use_id, item);
+        break;
+      }
+      case 'tool_result': {
+        const t = e.tool_use_id ? tools.get(e.tool_use_id) : undefined;
+        if (t) {
+          t.result = e.text ?? '';
+          t.isError = e.is_error;
+        }
+        break;
+      }
+      case 'permission_request':
+        if (e.request_id && e.tool_use_id)
+          toolOfRequest.set(e.request_id, e.tool_use_id);
+        break;
+      case 'permission_resolved': {
+        if (e.decision !== 'deny' || !e.request_id) break;
+        const t = tools.get(toolOfRequest.get(e.request_id) ?? '');
+        if (t) t.denied = denyText(e);
+        break;
+      }
+      case 'turn_done':
+        if (live) live.streaming = false;
+        live = null;
+        break;
+      case 'error':
+        items.push({ kind: 'error', key: key(e), text: e.text ?? '' });
+        break;
+      case 'status':
+        if (e.status === 'interrupted') {
+          items.push({
+            kind: 'note',
+            key: key(e),
+            text: e.text ? `已中断：${e.text}` : '已中断',
+          });
+        }
+        break;
+    }
+  }
+  return items;
+}
+
+function denyText(e: Event): string {
+  switch (e.reason) {
+    case 'auto':
+      return e.text ? `已自动拒绝：${e.text}` : '已自动拒绝';
+    case 'interrupt':
+      return '任务中断，已拒绝';
+    case 'expired':
+      return '审批已作废';
+    case 'cancelled':
+      return 'Agent 撤回了这次请求';
+    default:
+      return '你拒绝了';
+  }
+}
+
+// pendingRequests are permission requests still waiting for an answer, oldest first.
+export function pendingRequests(events: Event[]): Event[] {
+  const open = new Map<string, Event>();
+  for (const e of events) {
+    if (e.type === 'permission_request' && e.request_id)
+      open.set(e.request_id, e);
+    if (e.type === 'permission_resolved' && e.request_id)
+      open.delete(e.request_id);
+  }
+  return [...open.values()];
+}
+
+export type Change = {
+  path: string;
+  added: number;
+  removed: number;
+  lines: DiffLine[];
+};
+export type DiffLine = { sign: '+' | '-' | ' '; text: string };
+
+const editTools = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
+
+// changes lists files the agent edited or wrote, from tool calls that were not denied.
+export function changes(events: Event[], workdir: string): Change[] {
+  const denied = new Set<string>();
+  const reqTool = new Map<string, string>();
+  for (const e of events) {
+    if (e.type === 'permission_request' && e.request_id && e.tool_use_id)
+      reqTool.set(e.request_id, e.tool_use_id);
+    if (
+      e.type === 'permission_resolved' &&
+      e.decision === 'deny' &&
+      e.request_id
+    )
+      denied.add(reqTool.get(e.request_id) ?? '');
+  }
+  const byPath = new Map<string, Change>();
+  for (const e of events) {
+    if (
+      e.type !== 'tool_call' ||
+      !editTools.has(e.tool ?? '') ||
+      denied.has(e.tool_use_id ?? '')
+    )
+      continue;
+    const input = e.input ?? {};
+    const p = String(input.file_path ?? input.notebook_path ?? '');
+    if (!p) continue;
+    const c = byPath.get(p) ?? {
+      path: relative(p, workdir),
+      added: 0,
+      removed: 0,
+      lines: [],
+    };
+    byPath.set(p, c);
+    const add = (sign: '+' | '-', text: unknown) => {
+      for (const line of String(text ?? '').split('\n')) {
+        c.lines.push({ sign, text: line });
+        if (sign === '+') c.added++;
+        else c.removed++;
+      }
+    };
+    if (e.tool === 'Write') add('+', input.content);
+    else if (e.tool === 'MultiEdit' && Array.isArray(input.edits)) {
+      for (const ed of input.edits as Record<string, unknown>[]) {
+        add('-', ed.old_string);
+        add('+', ed.new_string);
+      }
+    } else if (e.tool === 'NotebookEdit') add('+', input.new_source);
+    else {
+      add('-', input.old_string);
+      add('+', input.new_string);
+    }
+  }
+  return [...byPath.values()];
+}
+
+export function relative(p: string, workdir: string): string {
+  const base = workdir.endsWith('/') ? workdir : workdir + '/';
+  return p.startsWith(base) ? p.slice(base.length) : p;
+}
+
+// toolLabel is the one-line description of a tool call in the conversation.
+export function toolLabel(
+  tool: string,
+  input: Record<string, unknown>,
+  workdir: string,
+): string {
+  const s = (k: string) => String(input[k] ?? '');
+  switch (tool) {
+    case 'Bash':
+      return `运行 ${s('command')}`;
+    case 'Read':
+    case 'NotebookRead':
+      return `读取 ${relative(s('file_path') || s('notebook_path'), workdir)}`;
+    case 'Write':
+      return `写入 ${relative(s('file_path'), workdir)}`;
+    case 'Edit':
+    case 'MultiEdit':
+    case 'NotebookEdit':
+      return `编辑 ${relative(s('file_path') || s('notebook_path'), workdir)}`;
+    case 'Glob':
+    case 'Grep':
+      return `搜索 ${s('pattern')}`;
+    case 'LS':
+      return `列出 ${relative(s('path'), workdir) || '工作目录'}`;
+    case 'WebFetch':
+      return `打开网页 ${s('url')}`;
+    case 'WebSearch':
+      return `搜索网页 ${s('query')}`;
+    default:
+      return tool;
+  }
+}
+
+// permissionTitle is the heading of the approval card.
+export function permissionTitle(tool: string): string {
+  switch (tool) {
+    case 'Bash':
+      return '想执行命令';
+    case 'Write':
+    case 'Edit':
+    case 'MultiEdit':
+    case 'NotebookEdit':
+      return '想修改文件';
+    case 'Read':
+    case 'NotebookRead':
+    case 'Glob':
+    case 'Grep':
+    case 'LS':
+      return '想读取文件';
+    case 'WebFetch':
+    case 'WebSearch':
+      return '想访问网络';
+    default:
+      return `想使用 ${tool}`;
+  }
+}

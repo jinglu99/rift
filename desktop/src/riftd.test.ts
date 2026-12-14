@@ -3,7 +3,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { defaultSocketPath, riftdGet } from './riftd';
+import { defaultSocketPath, riftdGet, riftdRequest } from './riftd';
 
 const servers: http.Server[] = [];
 const dirs: string[] = [];
@@ -48,12 +48,66 @@ describe('riftdGet', () => {
 
   it('rejects on a body that is not JSON', async () => {
     const socket = await serve((_req, res) => res.end('<html>'));
-    await expect(riftdGet('/v1/info', socket)).rejects.toThrow(SyntaxError);
+    await expect(riftdGet('/v1/info', socket)).rejects.toThrow(
+      'riftd 200: <html>',
+    );
   });
 
   it('rejects when riftd is not running', async () => {
     const missing = path.join(os.tmpdir(), 'rift-missing.sock');
     await expect(riftdGet('/v1/info', missing)).rejects.toThrow(/ENOENT/);
+  });
+});
+
+describe('riftdRequest', () => {
+  it('sends JSON and returns 2xx data', async () => {
+    const socket = await serve((req, res) => {
+      let body = '';
+      req.on('data', (c) => (body += c));
+      req.on('end', () => {
+        res.statusCode = 202;
+        res.end(
+          JSON.stringify({
+            method: req.method,
+            type: req.headers['content-type'],
+            body: JSON.parse(body),
+          }),
+        );
+      });
+    });
+    await expect(
+      riftdRequest('POST', '/v1/x', { a: 1 }, socket),
+    ).resolves.toEqual({
+      ok: true,
+      status: 202,
+      data: { method: 'POST', type: 'application/json', body: { a: 1 } },
+    });
+  });
+
+  it('returns the error message and body of a 409', async () => {
+    const socket = await serve((_req, res) => {
+      res.statusCode = 409;
+      res.end(
+        JSON.stringify({ error: '这个审批已经处理过了', decision: 'allow' }),
+      );
+    });
+    await expect(riftdRequest('POST', '/v1/x', {}, socket)).resolves.toEqual({
+      ok: false,
+      status: 409,
+      error: '这个审批已经处理过了',
+      data: { error: '这个审批已经处理过了', decision: 'allow' },
+    });
+  });
+
+  it('reports riftd as unreachable with status 0', async () => {
+    const r = await riftdRequest(
+      'GET',
+      '/v1/x',
+      undefined,
+      path.join(os.tmpdir(), 'rift-missing.sock'),
+    );
+    expect(r).toMatchObject({ ok: false, status: 0 });
+    expect(r.ok ? '' : r.error).toMatch(/^连不上本机后台服务 riftd/);
   });
 });
 

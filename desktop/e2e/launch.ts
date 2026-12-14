@@ -1,5 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -45,32 +46,81 @@ async function retry<T>(fn: () => Promise<T>, ms = 15_000): Promise<T> {
   }
 }
 
-export type Rig = { page: Page; close: () => Promise<void> };
+export type Rig = {
+  page: Page;
+  workdir: string;
+  stopRiftd: () => Promise<void>;
+  startRiftd: () => Promise<void>;
+  close: () => Promise<void>;
+};
 
-// Starts riftd (unless withRiftd is false) on a scratch socket with fake agents, then the packaged app.
+function riftdCall(
+  socket: string,
+  method: string,
+  urlPath: string,
+  body: unknown,
+): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      { socketPath: socket, path: urlPath, method },
+      (res) => {
+        res.resume();
+        res.on('end', () => resolve(res.statusCode ?? 0));
+      },
+    );
+    req.on('error', reject);
+    req.end(JSON.stringify(body));
+  });
+}
+
+// Starts riftd (unless withRiftd is false) on a scratch socket with fake agents and one allowed
+// working directory, then the packaged app.
 export async function launch({ withRiftd = true } = {}): Promise<Rig> {
   // Short dir: macOS caps unix socket paths at 104 bytes.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rift'));
   const socket = path.join(dir, 'riftd.sock');
+  const workdir = path.join(dir, 'proj');
+  fs.mkdirSync(workdir);
   const procs: ChildProcess[] = [];
+  let riftd: ChildProcess | null = null;
 
-  if (withRiftd) {
-    const riftd = spawn(
-      path.join(repo, 'bin', 'riftd'),
-      ['up', '--socket', socket],
-      {
-        env: {
-          PATH: `${path.join(repo, 'test', 'fake-agents')}:/usr/bin:/bin`,
-          HOME: dir,
-          USER: 'tester',
-        },
-        stdio: 'inherit',
+  const startRiftd = async () => {
+    fs.rmSync(socket, { force: true });
+    riftd = spawn(path.join(repo, 'bin', 'riftd'), ['up', '--socket', socket], {
+      env: {
+        PATH: [
+          path.join(repo, 'bin', 'fakes'),
+          path.join(repo, 'test', 'fake-agents'),
+          '/usr/bin',
+          '/bin',
+        ].join(':'),
+        HOME: dir,
+        USER: 'tester',
       },
-    );
+      stdio: 'inherit',
+    });
     procs.push(riftd);
     await retry(async () => {
-      if (!fs.existsSync(socket)) throw new Error('riftd socket not ready');
+      if ((await riftdCall(socket, 'GET', '/v1/workdirs', undefined)) !== 200)
+        throw new Error('riftd not ready');
     });
+  };
+  const stopRiftd = async () => {
+    const p = riftd;
+    riftd = null;
+    if (!p || p.exitCode !== null) return;
+    await new Promise((r) => {
+      p.once('exit', r);
+      p.kill('SIGKILL');
+    });
+  };
+
+  if (withRiftd) {
+    await startRiftd();
+    const code = await riftdCall(socket, 'POST', '/v1/workdirs', {
+      path: fs.realpathSync(workdir),
+    });
+    if (code !== 200) throw new Error(`allowlist workdir: ${code}`);
   }
 
   const port = await freePort();
@@ -95,10 +145,27 @@ export async function launch({ withRiftd = true } = {}): Promise<Rig> {
 
   return {
     page,
+    workdir: fs.realpathSync(workdir),
+    stopRiftd,
+    startRiftd,
     close: async () => {
       await browser.close().catch(() => {});
-      for (const p of procs) p.kill();
-      fs.rmSync(dir, { recursive: true, force: true });
+      await Promise.all(
+        procs.map(
+          (p) =>
+            new Promise((r) => {
+              if (p.exitCode !== null || p.signalCode !== null) return r(null);
+              p.once('exit', r);
+              p.kill();
+            }),
+        ),
+      );
+      fs.rmSync(dir, {
+        recursive: true,
+        force: true,
+        maxRetries: 5,
+        retryDelay: 100,
+      });
     },
   };
 }

@@ -1,64 +1,106 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useReducer, useState } from 'react';
+import { NewTask } from './NewTask';
+import { Sidebar } from './Sidebar';
+import { initialState, reduce } from './state';
+import { TaskView } from './TaskView';
 import type { Info } from './types';
 
-const agentName = { 'claude-code': 'Claude Code', agy: 'Antigravity' } as const;
+function useNow(ms: number): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), ms);
+    return () => clearInterval(t);
+  }, [ms]);
+  return now;
+}
+
+function Offline() {
+  return (
+    <main className="main">
+      <div className="head">
+        <span className="title">本机</span>
+      </div>
+      <div className="center">
+        <div className="offline" role="alert">
+          <h2>连不上本机后台服务 riftd</h2>
+          <p>
+            Rift 需要这台电脑上运行
+            riftd。在终端运行下面的命令启动它，启动后这里会自动连上。
+          </p>
+          <div className="code">riftd up</div>
+        </div>
+      </div>
+    </main>
+  );
+}
 
 export function App() {
+  const [state, dispatch] = useReducer(reduce, initialState);
+  const [selected, setSelected] = useState<string | null>(null);
   const [info, setInfo] = useState<Info | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const now = useNow(30_000);
+  const online = state.connection === 'up';
+
+  useEffect(
+    () =>
+      window.rift.subscribe(
+        (notice) => dispatch({ type: 'notice', notice }),
+        (connection) => dispatch({ type: 'connection', connection }),
+      ),
+    [],
+  );
 
   useEffect(() => {
-    window.rift.info().then(setInfo, (e: Error) => setError(e.message));
+    if (!online) return;
+    void window.rift.info().then((r) => r.ok && setInfo(r.data));
+  }, [online]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey && e.key === 'n') {
+        e.preventDefault();
+        setSelected(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const tasks = Object.values(state.tasks);
+  const task = selected ? state.tasks[selected] : undefined;
+
+  let body;
+  if (!state.everConnected && state.connection === 'down') body = <Offline />;
+  else if (task)
+    body = (
+      <TaskView
+        task={task}
+        events={state.events[task.id] ?? []}
+        online={online}
+        everConnected={state.everConnected}
+      />
+    );
+  else
+    body = (
+      <NewTask
+        info={info}
+        online={online}
+        onCreated={(t) => setSelected(t.id)}
+      />
+    );
+
   return (
-    <div className="grid h-full grid-cols-[264px_1fr]">
-      <aside className="border-r border-separator bg-fill/35 px-3 pt-12">
-        <button className="h-9 w-full rounded-lg bg-ink px-3 text-left text-sm font-semibold text-white">
-          新建任务
-        </button>
-      </aside>
-      <main className="p-8">
-        <h1 className="text-[15px] font-semibold">本机</h1>
-        {error && (
-          <p className="mt-4 text-sm text-attention">
-            连不上本机后台服务 riftd：{error}
-          </p>
-        )}
-        {info && (
-          <div className="mt-4 max-w-md rounded-xl border border-separator bg-surface p-4">
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-[15px] font-semibold">
-                {info.name}
-              </span>
-              <span className="size-1.5 rounded-full bg-done" />
-              <span className="ml-auto font-mono text-xs text-ink-3">
-                {info.platform}
-              </span>
-            </div>
-            <div className="mt-3 border-t border-separator pt-1.5">
-              {(info.agents ?? []).map((a) => (
-                <div
-                  key={a.kind}
-                  className="flex h-8 items-center gap-2 text-[13px]"
-                >
-                  {agentName[a.kind]}
-                  <span className="font-mono text-xs text-ink-3">
-                    {a.version}
-                  </span>
-                  <span className="ml-auto text-xs text-ink-3">
-                    {a.installed
-                      ? a.logged_in
-                        ? '已登录'
-                        : '已安装'
-                      : '未安装'}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </main>
+    <div className="win">
+      <Sidebar
+        tasks={tasks}
+        selected={task ? task.id : null}
+        onSelect={setSelected}
+        onNew={() => setSelected(null)}
+        info={info}
+        online={online}
+        now={now}
+      />
+      {body}
     </div>
   );
 }

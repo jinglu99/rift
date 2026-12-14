@@ -8,27 +8,68 @@ export function defaultSocketPath(): string {
   );
 }
 
-export function riftdGet<T>(
+// Crosses IPC as a plain object: Electron drops custom fields from thrown errors.
+export type Reply<T> =
+  | { ok: true; status: number; data: T }
+  | { ok: false; status: number; error: string; data?: unknown };
+
+export function riftdRequest<T>(
+  method: string,
+  urlPath: string,
+  body?: unknown,
+  socketPath = defaultSocketPath(),
+): Promise<Reply<T>> {
+  return new Promise((resolve) => {
+    const payload = body === undefined ? undefined : JSON.stringify(body);
+    const req = http.request(
+      {
+        socketPath,
+        path: urlPath,
+        method,
+        headers: payload ? { 'Content-Type': 'application/json' } : {},
+      },
+      (res) => {
+        let text = '';
+        res.setEncoding('utf8');
+        res.on('data', (c) => (text += c));
+        res.on('end', () => {
+          const status = res.statusCode ?? 0;
+          let data: unknown;
+          try {
+            data = JSON.parse(text);
+          } catch {
+            resolve({
+              ok: false,
+              status,
+              error: `riftd ${status}: ${text.trim()}`,
+            });
+            return;
+          }
+          if (status >= 200 && status < 300) {
+            resolve({ ok: true, status, data: data as T });
+            return;
+          }
+          const msg = (data as { error?: string } | null)?.error;
+          resolve({ ok: false, status, error: msg ?? `riftd ${status}`, data });
+        });
+      },
+    );
+    req.on('error', (e) =>
+      resolve({
+        ok: false,
+        status: 0,
+        error: `连不上本机后台服务 riftd：${e.message}`,
+      }),
+    );
+    req.end(payload);
+  });
+}
+
+export async function riftdGet<T>(
   urlPath: string,
   socketPath = defaultSocketPath(),
 ): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const req = http.get({ socketPath, path: urlPath }, (res) => {
-      let body = '';
-      res.setEncoding('utf8');
-      res.on('data', (c) => (body += c));
-      res.on('end', () => {
-        if (res.statusCode !== 200) {
-          reject(new Error(`riftd ${res.statusCode}: ${body.trim()}`));
-          return;
-        }
-        try {
-          resolve(JSON.parse(body) as T);
-        } catch (e) {
-          reject(e);
-        }
-      });
-    });
-    req.on('error', reject);
-  });
+  const r = await riftdRequest<T>('GET', urlPath, undefined, socketPath);
+  if (!r.ok) throw new Error(r.error);
+  return r.data;
 }

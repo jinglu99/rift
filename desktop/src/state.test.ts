@@ -1,0 +1,256 @@
+import { describe, expect, it } from 'vitest';
+import {
+  changes,
+  feed,
+  groupTasks,
+  initialState,
+  pendingRequests,
+  reduce,
+  toolLabel,
+  type State,
+} from './state';
+import type { Event, Task } from './types';
+
+const task = (over: Partial<Task>): Task => ({
+  id: 't1',
+  title: 't',
+  agent: 'claude-code',
+  workdir: '/w',
+  permission_mode: 'ask',
+  status: 'idle',
+  agent_session_id: 's',
+  model: '',
+  created_at: '2026-12-14T08:00:00Z',
+  updated_at: '2026-12-14T08:00:00Z',
+  last_seq: 0,
+  last_error: '',
+  ...over,
+});
+
+let seq = 0;
+const ev = (type: Event['type'], over: Partial<Event> = {}): Event => ({
+  task_id: 't1',
+  seq: ++seq,
+  ts: '',
+  type,
+  ...over,
+});
+
+describe('reduce', () => {
+  it('appends events in order and ignores replays', () => {
+    let s: State = initialState;
+    const a = ev('user_message');
+    const b = ev('text_delta');
+    for (const e of [a, b, a, b])
+      s = reduce(s, { type: 'notice', notice: { kind: 'event', event: e } });
+    expect(s.events.t1.map((e) => e.seq)).toEqual([a.seq, b.seq]);
+  });
+
+  it('keeps the newer task snapshot', () => {
+    let s = reduce(initialState, {
+      type: 'notice',
+      notice: { kind: 'task', task: task({ last_seq: 5, status: 'idle' }) },
+    });
+    s = reduce(s, {
+      type: 'notice',
+      notice: { kind: 'task', task: task({ last_seq: 3, status: 'running' }) },
+    });
+    expect(s.tasks.t1.status).toBe('idle');
+    s = reduce(s, {
+      type: 'notice',
+      notice: {
+        kind: 'task',
+        task: task({ last_seq: 5, permission_mode: 'all' }),
+      },
+    });
+    expect(s.tasks.t1.permission_mode).toBe('all');
+  });
+
+  it('remembers having been connected', () => {
+    let s = reduce(initialState, { type: 'connection', connection: 'down' });
+    expect(s.everConnected).toBe(false);
+    s = reduce(s, { type: 'connection', connection: 'up' });
+    s = reduce(s, { type: 'connection', connection: 'down' });
+    expect(s).toMatchObject({ connection: 'down', everConnected: true });
+  });
+});
+
+describe('groupTasks', () => {
+  it('groups by status and day, newest first, skipping empty groups', () => {
+    const now = new Date(2026, 11, 14, 12);
+    const today = new Date(2026, 11, 14, 9).toISOString();
+    const later = new Date(2026, 11, 14, 10).toISOString();
+    const yesterday = new Date(2026, 11, 13, 23).toISOString();
+    const groups = groupTasks(
+      [
+        task({ id: 'a', status: 'idle', updated_at: today }),
+        task({ id: 'b', status: 'waiting', updated_at: today }),
+        task({ id: 'c', status: 'interrupted', updated_at: later }),
+        task({ id: 'd', status: 'idle', updated_at: yesterday }),
+        task({ id: 'e', status: 'error', updated_at: today }),
+      ],
+      now,
+    );
+    expect(groups.map((g) => [g.title, g.tasks.map((t) => t.id)])).toEqual([
+      ['等你处理', ['b']],
+      ['出错', ['e']],
+      ['今天完成', ['c', 'a']],
+      ['更早', ['d']],
+    ]);
+  });
+});
+
+describe('feed', () => {
+  it('replaces streamed text with the final reply', () => {
+    const items = feed([
+      ev('user_message', { text: '你好' }),
+      ev('text_delta', { text: '收' }),
+      ev('text_delta', { text: '到' }),
+      ev('assistant_text', { text: '收到：你好' }),
+      ev('turn_done'),
+    ]);
+    expect(items.map((i) => [i.kind, 'text' in i ? i.text : ''])).toEqual([
+      ['user', '你好'],
+      ['say', '收到：你好'],
+    ]);
+  });
+
+  it('shows text still streaming', () => {
+    const items = feed([
+      ev('text_delta', { text: '1\n' }),
+      ev('text_delta', { text: '2\n' }),
+    ]);
+    expect(items).toMatchObject([
+      { kind: 'say', text: '1\n2\n', streaming: true },
+    ]);
+  });
+
+  it('attaches results and denials to tool calls', () => {
+    const items = feed([
+      ev('tool_call', {
+        tool: 'Bash',
+        tool_use_id: 'u1',
+        input: { command: 'make' },
+      }),
+      ev('permission_request', {
+        request_id: 'p1',
+        tool_use_id: 'u1',
+        tool: 'Bash',
+      }),
+      ev('permission_resolved', {
+        request_id: 'p1',
+        decision: 'deny',
+        reason: 'user',
+      }),
+      ev('tool_result', { tool_use_id: 'u1', text: 'denied', is_error: true }),
+      ev('tool_call', {
+        tool: 'Read',
+        tool_use_id: 'u2',
+        input: { file_path: '/etc/hosts' },
+      }),
+      ev('permission_request', {
+        request_id: 'p2',
+        tool_use_id: 'u2',
+        tool: 'Read',
+      }),
+      ev('permission_resolved', {
+        request_id: 'p2',
+        decision: 'deny',
+        reason: 'auto',
+        text: '路径不在工作目录白名单内',
+      }),
+    ]);
+    expect(items).toMatchObject([
+      {
+        kind: 'tool',
+        tool: 'Bash',
+        result: 'denied',
+        isError: true,
+        denied: '你拒绝了',
+      },
+      {
+        kind: 'tool',
+        tool: 'Read',
+        denied: '已自动拒绝：路径不在工作目录白名单内',
+      },
+    ]);
+  });
+
+  it('shows errors and interruptions', () => {
+    const items = feed([
+      ev('error', { text: 'Claude Code 未登录' }),
+      ev('status', { status: 'interrupted', text: 'riftd 重启，任务被中断' }),
+      ev('status', { status: 'idle' }),
+    ]);
+    expect(items).toMatchObject([
+      { kind: 'error', text: 'Claude Code 未登录' },
+      { kind: 'note', text: '已中断：riftd 重启，任务被中断' },
+    ]);
+  });
+});
+
+describe('pendingRequests', () => {
+  it('lists unanswered requests in order', () => {
+    const p = pendingRequests([
+      ev('permission_request', { request_id: 'a' }),
+      ev('permission_request', { request_id: 'b' }),
+      ev('permission_request', { request_id: 'c' }),
+      ev('permission_resolved', { request_id: 'b' }),
+    ]);
+    expect(p.map((e) => e.request_id)).toEqual(['a', 'c']);
+  });
+});
+
+describe('changes', () => {
+  it('collects edits per file, skipping denied ones', () => {
+    const c = changes(
+      [
+        ev('tool_call', {
+          tool: 'Edit',
+          tool_use_id: 'u1',
+          input: { file_path: '/w/a.go', old_string: 'x', new_string: 'y\nz' },
+        }),
+        ev('tool_call', {
+          tool: 'Write',
+          tool_use_id: 'u2',
+          input: { file_path: '/w/b.go', content: 'package b' },
+        }),
+        ev('tool_call', {
+          tool: 'Edit',
+          tool_use_id: 'u3',
+          input: { file_path: '/w/c.go', old_string: 'a', new_string: 'b' },
+        }),
+        ev('permission_request', { request_id: 'p3', tool_use_id: 'u3' }),
+        ev('permission_resolved', { request_id: 'p3', decision: 'deny' }),
+        ev('tool_call', {
+          tool: 'Read',
+          tool_use_id: 'u4',
+          input: { file_path: '/w/d.go' },
+        }),
+      ],
+      '/w',
+    );
+    expect(c.map((x) => [x.path, x.added, x.removed])).toEqual([
+      ['a.go', 2, 1],
+      ['b.go', 1, 0],
+    ]);
+    expect(c[0].lines).toEqual([
+      { sign: '-', text: 'x' },
+      { sign: '+', text: 'y' },
+      { sign: '+', text: 'z' },
+    ]);
+  });
+});
+
+describe('toolLabel', () => {
+  it.each([
+    ['Bash', { command: 'go test ./...' }, '运行 go test ./...'],
+    ['Read', { file_path: '/w/internal/a.go' }, '读取 internal/a.go'],
+    ['Edit', { file_path: '/other/a.go' }, '编辑 /other/a.go'],
+    ['Grep', { pattern: 'last_seq' }, '搜索 last_seq'],
+    ['LS', {}, '列出 工作目录'],
+    ['Mystery', {}, 'Mystery'],
+  ])('%s', (tool, input, want) => {
+    expect(toolLabel(tool, input, '/w')).toBe(want);
+  });
+});
