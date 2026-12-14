@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="../tokens.css" />
+<link rel="stylesheet" href="../app.css" />
+<link rel="stylesheet" href="../detail-body.css" />
+</head>
+<body>
+<ryugi-ios-shell>
+  <div class="screen">
+    <div class="dnav">
+      <span class="icon-btn"><ryugi-icon symbol="chevron.left" name="chevron-left" size="22"></ryugi-icon></span>
+      <div class="t">
+        <div class="t1">修复断线重连后事件重复推送</div>
+        <div class="t2"><span class="chip">CC</span><span class="route"><ryugi-icon name="laptop" size="12"></ryugi-icon>mbp · ~/code/rift</span></div>
+      </div>
+      <span class="icon-btn"><ryugi-icon symbol="ellipsis" name="ellipsis" size="22"></ryugi-icon></span>
+    </div>
+
+    <div class="feed">
+      <div class="me">手机切后台再回来，会收到重复的事件。帮我查一下 replay 逻辑，修完跑相关测试。</div>
+
+      <div class="tool"><ryugi-icon name="file-text" size="14"></ryugi-icon><span class="grow"><span class="n">读取 3 个文件</span> · hub.go, replay.go, store.go</span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
+      <div class="tool"><ryugi-icon name="search" size="14"></ryugi-icon><span class="grow"><span class="n">搜索 last_seq</span> · 7 处</span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
+
+      <div class="say">问题在 replay：客户端带上来的 <code>last_seq</code> 是它已经收到的最后一条，但查询时包含了这一条，所以重连后它会被再推一次。改成从下一条开始查，再补一个测试。</div>
+
+      <div class="tool"><ryugi-icon name="file-pen" size="14"></ryugi-icon><span class="grow"><span class="n">编辑 internal/stream/replay.go</span></span><span class="add tnum">+1</span><span class="del tnum">−1</span><ryugi-icon name="chevron-down" size="14"></ryugi-icon></div>
+      <div class="diff">
+        <div><span class="ln">41</span><span></span><span>func (h *Hub) Replay(sess string, lastSeq int64) {</span></div>
+        <div class="m"><span class="ln">42</span><span class="del">−</span><span>  evs, err := h.store.Since(sess, lastSeq)</span></div>
+        <div class="p"><span class="ln">42</span><span class="add">+</span><span>  evs, err := h.store.Since(sess, lastSeq+1)</span></div>
+        <div><span class="ln">43</span><span></span><span>  if err != nil {</span></div>
+      </div>
+      <div class="tool"><ryugi-icon name="file-plus" size="14"></ryugi-icon><span class="grow"><span class="n">新建 internal/stream/replay_test.go</span></span><span class="add tnum">+41</span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
+
+      <div class="tool"><span class="spinner"></span><span class="grow"><span class="n">运行 go test ./internal/stream/...</span></span><span class="tnum">12s</span></div>
+      <div class="live">=== RUN   TestReplay_NoDuplicate<br>=== RUN   TestReplay_FromZero<br>--- PASS: TestReplay_FromZero (0.01s)</div>
+    </div>
+
+    <div class="composer">
+      <div class="input"><span>插话或追加指令…</span><span class="icon-btn" style="width:36px;height:36px"><ryugi-icon symbol="mic" name="mic" size="18"></ryugi-icon></span></div>
+      <span class="stop" aria-label="中断"><i></i></span>
+    </div>
+  </div>
+</ryugi-ios-shell>
+<script>
+  const a = (window.ryugiProps || {}).appearance;
+  if (a) document.querySelector('ryugi-ios-shell').setAttribute('appearance', a);
+</script>
+</body>
+</html>

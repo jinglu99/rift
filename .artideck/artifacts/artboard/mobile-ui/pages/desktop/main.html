@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="../tokens.css" />
+<link rel="stylesheet" href="../desktop.css" />
+</head>
+<body>
+<div class="win three">
+  <aside class="side" data-active="replay"></aside>
+
+  <main class="main">
+    <div class="head">
+      <span class="title">修复断线重连后事件重复推送</span>
+      <span class="chip">CC</span>
+      <span class="route"><ryugi-icon name="laptop" size="12"></ryugi-icon>mbp · ~/code/rift</span>
+      <span class="grow"></span>
+      <span class="hbtn"><ryugi-icon name="smartphone" size="14"></ryugi-icon>手机上也在看</span>
+      <span class="hbtn line" id="panel-btn"><ryugi-icon name="panel-right" size="14"></ryugi-icon>改动 <span class="tnum">2</span></span>
+      <span class="hbtn line"><ryugi-icon name="square" size="12"></ryugi-icon>中断</span>
+      <span class="hbtn"><ryugi-icon name="ellipsis" size="16"></ryugi-icon></span>
+    </div>
+
+    <div class="feed">
+      <div class="col">
+        <div class="me">手机切后台再回来，会收到重复的事件。帮我查一下 replay 逻辑，修完跑相关测试。</div>
+        <div class="tool"><ryugi-icon name="file-text" size="14"></ryugi-icon><span class="grow"><span class="n">读取 3 个文件</span> · hub.go, replay.go, store.go</span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
+        <div class="tool"><ryugi-icon name="search" size="14"></ryugi-icon><span class="grow"><span class="n">搜索 last_seq</span> · 7 处</span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
+        <div class="say">问题在 replay：客户端带上来的 <code>last_seq</code> 是它已经收到的最后一条，但查询时包含了这一条，所以重连后它会被再推一次。我改成从下一条开始查，并补了一个测试，覆盖“重连后不重复”和“从 0 开始全量补拉”两种情况。</div>
+        <div class="tool"><ryugi-icon name="file-pen" size="14"></ryugi-icon><span class="grow"><span class="n">编辑 internal/stream/replay.go</span></span><span class="add tnum">+1</span><span class="del tnum">−1</span></div>
+        <div class="tool"><ryugi-icon name="file-plus" size="14"></ryugi-icon><span class="grow"><span class="n">新建 internal/stream/replay_test.go</span></span><span class="add tnum">+41</span></div>
+
+      </div>
+    </div>
+
+    <div class="composer">
+      <div class="dock-perm">
+        <span class="ic" style="height:20px"><i class="aw"></i></span>
+        <div style="min-width:0">
+          <div class="h">想执行命令<small>任务暂停中，手机和电脑都可以处理</small></div>
+          <div class="code">go test ./internal/stream/... -run TestReplay -count=1</div>
+          <div class="acts">
+            <button class="btn primary">批准<span class="kbd">⌘↵</span></button>
+            <button class="btn secondary">本任务内总是允许 go test</button>
+            <span style="flex:1"></span>
+            <button class="btn ghost">拒绝并说明…</button>
+          </div>
+        </div>
+      </div>
+      <div class="box attached">
+        <div class="ph">拒绝时可以在这里说明原因，或追加指令…</div>
+        <div class="bar">
+          <span class="pick mono"><ryugi-icon name="laptop" size="13"></ryugi-icon>mbp</span>
+          <span class="pick">Claude Code · Opus 5.5</span>
+          <span class="pick"><ryugi-icon name="shield-check" size="13"></ryugi-icon>每次询问</span>
+          <span class="grow"></span>
+          <span class="send" aria-label="中断"><i></i></span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <aside class="insp">
+    <div class="itabs">
+      <span class="itab on">改动 <span class="tnum" style="color:var(--color-text-tertiary)">2</span></span>
+      <span class="itab">终端</span>
+      <span class="itab">文件</span>
+    </div>
+    <div class="files">
+      <div class="f on"><ryugi-icon name="file-pen" size="13"></ryugi-icon><span class="p">internal/stream/replay.go</span><span class="add tnum">+1</span><span class="del tnum">−1</span></div>
+      <div class="f"><ryugi-icon name="file-plus" size="13"></ryugi-icon><span class="p">internal/stream/replay_test.go</span><span class="add tnum">+41</span></div>
+    </div>
+    <div class="diff">
+      <div class="hunk"><span class="ln"></span><span></span><span>@@ -38,9 +38,9 @@</span></div>
+      <div><span class="ln">38</span><span></span><span>// Replay 补发 lastSeq 之后的事件</span></div>
+      <div><span class="ln">39</span><span></span><span>func (h *Hub) Replay(sess string,</span></div>
+      <div><span class="ln">40</span><span></span><span>    lastSeq int64, w Writer) error {</span></div>
+      <div><span class="ln">41</span><span></span><span>  h.mu.RLock()</span></div>
+      <div class="m"><span class="ln">42</span><span class="del">−</span><span>  evs, err := h.store.Since(sess, lastSeq)</span></div>
+      <div class="p"><span class="ln">42</span><span class="add">+</span><span>  evs, err := h.store.Since(sess, lastSeq+1)</span></div>
+      <div><span class="ln">43</span><span></span><span>  h.mu.RUnlock()</span></div>
+      <div><span class="ln">44</span><span></span><span>  if err != nil {</span></div>
+      <div><span class="ln">45</span><span></span><span>    return err</span></div>
+      <div><span class="ln">46</span><span></span><span>  }</span></div>
+    </div>
+    <div class="ifoot">
+      <button class="btn secondary">在编辑器中打开</button>
+      <button class="btn secondary">提交…</button>
+    </div>
+  </aside>
+</div>
+<script src="../sidebar.js"></script>
+<script>
+  if ((window.ryugiProps || {}).offline) {
+    var b = document.createElement('div');
+    b.className = 'banner-d';
+    b.innerHTML = '<span class="spin"></span><span><b>本机后台服务 riftd 没有响应</b>，正在重启… 任务不受影响，恢复后自动补齐这段时间的输出</span><button class="btn secondary r">重试</button>';
+    document.querySelector('.head').after(b);
+    document.querySelector('.feed').style.opacity = '0.55';
+    document.querySelectorAll('.dock-perm .btn').forEach(function (e) { e.style.opacity = '0.4'; });
+  }
+  if (!(window.ryugiProps || {}).panel) {
+    document.querySelector('.insp').remove();
+    document.querySelector('.win').classList.remove('three');
+  } else {
+    document.getElementById('panel-btn').classList.add('on');
+  }
+</script>
+</body>
+</html>

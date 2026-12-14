@@ -1,0 +1,51 @@
+# 文档索引
+
+| 目录 | 放什么 | 维护规则 |
+|---|---|---|
+| `product/` | 需求、里程碑、决策记录 | 决策变了就更新，决策记录只增不删（推翻时写明原因） |
+| `design/` | 各模块的技术设计 | 和代码保持一致；改了设计同步改这里 |
+| `plans/` | 每个迭代的功能点细化和技术方案，按 `TEMPLATE.md` 写 | 迭代开始前写完；迭代结束后状态改为已完成，不再修改 |
+| `decisions/` | 开发中的技术和流程决策，一条一个文件 | 是开发规范；只增不删，推翻时新写一条并标记旧的已被取代 |
+| `research/` | 调研结论、对外部项目的分析 | 写完即存档，按调研日期理解，不随设计更新 |
+
+## product
+
+| 文档 | 内容 |
+|---|---|
+| [milestones.md](product/milestones.md) | 开发里程碑 M0–M7：范围、演示场景、完成标准 |
+| [requirements.md](product/requirements.md) | 定位、架构、功能需求 F1–F33、非功能需求、风险、迭代计划、决策记录（第 7 节） |
+
+## design
+
+| 文档 | 内容 |
+|---|---|
+| [sharing-and-server.md](design/sharing-and-server.md) | 用户、邀请、分享规则、身份令牌、rift-server 职责 |
+| [device-discovery.md](design/device-discovery.md) | tailnet 加入、访问规则、发现、握手、鉴权 |
+| [subnet-devices.md](design/subnet-devices.md) | 子网服务器作为设备（V1.1） |
+| [testing.md](design/testing.md) | 测试分层、假 Agent、e2e、发版检查清单 |
+
+## plans
+
+| 文档 | 内容 |
+|---|---|
+| [TEMPLATE.md](plans/TEMPLATE.md) | 迭代技术方案模板 |
+
+## decisions
+
+见 [decisions/README.md](decisions/README.md)：确认分级、记录格式和索引。
+
+## research
+
+| 文档 | 内容 |
+|---|---|
+| [agent-integration.md](research/agent-integration.md) | Claude Code、agy、手机端 tsnet 接入可行性 |
+| [cindy-remote-provider.md](research/cindy-remote-provider.md) | Cindy 远程 provider 分析，借用其他设备 Agent 额度的方案来源 |
+
+调研文档里提到的 Flutter 客户端已改为 React Native（Expo）；`tag:riftd` 已改为 `tag:rift-device` / `tag:rift-client`。以 `product/` 和 `design/` 为准。
+
+## 新增文档
+
+- 文件名用英文小写加连字符，放进上面五个目录之一，并在本索引登记。
+- 开头写一行 `> 更新：YYYY-MM-DD`。
+- 文档之间用相对路径链接。
+- 界面稿不放这里，在 `.artideck/artifacts/artboard/mobile-ui/`。

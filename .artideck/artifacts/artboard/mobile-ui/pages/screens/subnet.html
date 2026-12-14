@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="../tokens.css" />
+<link rel="stylesheet" href="../app.css" />
+<link rel="stylesheet" href="../more.css" />
+<style>
+  .sheet.tall { top: 10px; bottom: 0; }
+  .sh { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; height: 44px; margin-bottom: var(--space-sm); }
+  .sh .c { text-align: center; font: var(--type-subtitle); }
+  .sh .l { font: var(--type-body-small); color: var(--color-text-secondary); }
+  .hint { font: var(--type-caption); color: var(--color-text-tertiary); margin-top: var(--space-sm); }
+  .route { display: flex; align-items: center; gap: var(--space-sm); padding: var(--space-md); border-radius: var(--radius-container); background: var(--color-surface); border: 0.5px solid var(--color-separator); font: var(--type-footnote); color: var(--color-text-secondary); white-space: normal; }
+  .route b { color: var(--color-text); font-weight: 600; }
+  .route .ok { margin-left: auto; color: var(--color-done); font-weight: 600; }
+  .go { position: absolute; left: var(--space-lg); right: var(--space-lg); bottom: calc(var(--safe-bottom) + 4px); }
+</style>
+</head>
+<body>
+<ryugi-ios-shell>
+  <div class="screen">
+    <div class="scrim"></div>
+    <div class="sheet tall">
+      <div class="grabber" style="margin-bottom: var(--space-xs)"></div>
+      <div class="sh"><span class="l">取消</span><span class="c">添加子网服务器</span><span style="text-align:right"><span class="tag-v11">V1.1</span></span></div>
+
+      <ryugi-ios-segmented value="riftd" block>
+        <ryugi-ios-segment value="riftd">服务器上装了 riftd</ryugi-ios-segment>
+        <ryugi-ios-segment value="ssh">只能 SSH</ryugi-ios-segment>
+      </ryugi-ios-segmented>
+
+      <div class="field-label">经过的子网路由</div>
+      <div class="route"><ryugi-icon name="router" size="16"></ryugi-icon><div><b class="mono">office-gw</b> · 10.0.8.0/24</div><span class="ok">已连通</span></div>
+
+      <div class="field-label">服务器的内网地址</div>
+      <div class="input mono">10.0.8.21</div>
+
+      <div class="field-label">配对码</div>
+      <div class="codebox"><span>4</span><span>8</span><span>1</span><span class="cur"></span><span></span><span></span></div>
+      <div class="hint">在服务器上运行 <span class="mono">riftd up --lan</span>，终端会显示 6 位配对码。</div>
+
+      <div class="go"><button class="btn primary block">配对并添加</button></div>
+    </div>
+  </div>
+</ryugi-ios-shell>
+</body>
+</html>

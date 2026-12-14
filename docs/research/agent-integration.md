@@ -1,0 +1,197 @@
+# 接入可行性调研报告
+
+调研日期：2026-12-14
+本机版本：Claude Code 2.1.336、agy 1.5.30（均在 `~/.local/bin`）
+标注：**[已核实]** = 官方文档、官方源码或本机 `--help` 输出可直接证实；**[推断]** = 来自社区项目或综合判断，需要动手验证。
+
+---
+
+## 1. Antigravity（agy）
+
+### 1.1 可编程接口
+
+| 能力 | 结论 | 来源 |
+|---|---|---|
+| CLI | 有，`agy` | [已核实] 本机 `agy --help` |
+| Headless 模式 | `agy -p`，支持 `--output-format text/json/stream-json`、`--input-format stream-json`（每行一条 NDJSON 消息，每条触发一轮，要求同时使用 stream-json 输出） | [已核实] 本机 `--help`；[CLI reference](https://antigravity.google/docs/cli/reference/) |
+| ACP | 内置 `agy acp`，stdio JSON-RPC；带 `--process-per-session`、`--login`、`--dangerously-skip-permissions`、`--sandbox` 等参数 | [已核实] 本机 `agy acp --help`；[ACP 页](https://antigravity.google/docs/cli/acp) |
+| 恢复会话 | `--conversation <ID>` / `-r`、`--continue`；`agy conversations list/clean/compact` | [已核实] 本机 `--help` |
+| 执行模式 | `--mode accept-edits / auto / plan`；`auto` 需要终端沙箱，企业账号不可用 | [已核实] CLI reference |
+| SDK | 未发现官方 SDK | [推断] |
+| 其他 | 自带 `agy remote-control`（连接 Google 自家的 Web / 移动端远程控制） | [已核实] 本机 `--help` |
+
+### 1.2 流式事件与权限拦截
+
+- **`-p` 模式无法交给宿主审批**：v1.5.7 起 `agy -p` 默认使用 auto 模式；需要审批的动作会被直接拒绝，只在 stderr 输出提示，进程仍然以 0 退出。文档没有提到类似 Claude Code `can_use_tool` 的宿主回调。[已核实，来源：搜索结果中对 CLI 文档的引用及 [replicas.dev](https://replicas.dev/resources/antigravity-cli)]；stream-json 的消息格式文档没有公开 [已核实]。
+- **ACP 才是能做权限审批的通道**：ACP 协议本身定义了 `session/request_permission`（由 Agent 向客户端请求批准）、`session/update` 流式更新、`session/cancel`、`session/load`。agy 实现了 ACP，并且 Zed、JetBrains 能在 IDE 里弹出审批，因此 agy 大概率实现了 `request_permission`。[推断：agy 官方 ACP 页没有列出方法清单，完整指南在 `/docs/ide/extensions/acp`，本次未能读取]
+- 社区已有基于 stream-json 的 ACP 桥接：[sibbl/google-antigravity-acp](https://github.com/sibbl/google-antigravity-acp)、[agy-agent-acp](https://npm.io/package/agy-agent-acp)，可以作为解析 stream-json 的参考。
+
+### 1.3 Linux 无界面服务器
+
+- `--mode auto` 文档写明支持 “macOS and Linux” → CLI 有 Linux 版本。[已核实，来源同上]
+- 认证方式：
+  - `agy login --no-browser`：打印登录 URL，在别的设备上完成授权后把授权码粘贴回来 [已核实，CLI reference]
+  - `agy acp --login`：交互式 Google 登录后退出 [已核实，本机 `--help`]
+  - `GEMINI_API_KEY` + 设置 `"modelProvider": "gemini"`：直接调用 Gemini API [已核实，CLI reference]
+  - Google Cloud 项目登录（`gcp` 设置）[已核实]
+- 实际在服务器上跑通的情况未验证。[推断：可行]
+
+### 1.4 使用条款风险
+
+- 较早的论坛帖子引用 FAQ：消费者订阅**不支持**把 agy 包装进第三方应用 [来源：[Google AI 论坛](https://discuss.ai.google.dev/t/clarifying-headless-agy-cli-usage-with-gemini-subs-not-api/203835)]
+- 更新的资料（2026-12 上旬）称条款已修订：允许第三方通过 ACP、子 Agent、`agy -p` 等**官方支持的接口**调用未修改的 agy，但不能复用它的 token [来源：[sharkly.ai](https://sharkly.ai/blog/antigravity-third-party-tools-policy/)]
+- [推断] 自用、走 ACP 属于被允许的用法，但应以官方条款原文为准。
+
+### 1.5 PTY 包装
+
+ACP 已经可用，没必要使用 PTY。PTY 的难点在于：TUI 输出需要解析 ANSI 转义序列、审批提示没有结构化格式、版本更新就可能失效。**不建议采用。**
+
+### 1.6 结论
+
+- **Mac**：通过 `agy acp` 接入（riftd 实现一个 ACP 客户端）。权限审批走 `session/request_permission`，恢复会话走 `session/load`。
+- **服务器**：大概率可行。用 `agy acp --login` 或 `agy login --no-browser` 完成一次登录，也可以用 `GEMINI_API_KEY`。需要实际验证。
+- **待验证**：agy ACP 是否实际实现了 `request_permission` 和 `session/load`；`--process-per-session` 是否适合多任务并发。
+
+---
+
+## 2. Claude Code CLI 接入（Go 子进程）
+
+### 2.1 推荐方式：stream-json + 控制协议（也就是官方 SDK 的方式）
+
+官方 Python/TS SDK 本质上就是启动 CLI 子进程并通过 stdin/stdout 交换 NDJSON。Go 可以完全复刻这套协议。
+
+启动参数 [已核实，来源：[claude-agent-sdk-python `subprocess_cli.py`](https://github.com/anthropics/claude-agent-sdk-python/blob/main/src/claude_agent_sdk/_internal/transport/subprocess_cli.py)、`types.py:2584-2600`]：
+
+```
+claude --output-format stream-json --verbose \
+       --input-format stream-json \
+       --permission-prompt-tool stdio \
+       [--include-partial-messages] [--resume <id> | --session-id <uuid>] \
+       [--model ...] [--permission-mode ...]
+```
+
+`--permission-prompt-tool stdio` 是关键：权限请求不再经过 MCP，而是以 `control_request` 的形式直接从 stdout 发给宿主。
+
+**输出事件**（每行一个 JSON）[已核实，[headless 文档](https://code.claude.com/docs/en/headless)]：
+- `system/init`：模型、工具、MCP、`capabilities`（例如 `interrupt_receipt_v1`，可用于检测功能是否支持）
+- `assistant` / `user`：消息，`parent_tool_use_id` 用于区分子 Agent 的消息
+- `stream_event`：逐 token 增量（需要 `--include-partial-messages`）
+- `system/api_retry`、`system/permission_denied` 等
+- `result`：每轮结束一条，带 `session_id`、费用、`permission_denials`
+
+**控制协议** [已核实，来源：[`query.py`](https://github.com/anthropics/claude-agent-sdk-python/blob/main/src/claude_agent_sdk/_internal/query.py)]：
+- 宿主 → CLI：`{"type":"control_request","request_id":"req_1_xxxx","request":{"subtype":"initialize" | "interrupt" | "set_permission_mode" | "set_model" ...}}`
+- CLI → 宿主（权限请求）：`control_request`，`request.subtype = "can_use_tool"`，字段包括 `tool_name`、`input`、`permission_suggestions`、`blocked_path`、`tool_use_id`
+- 宿主回复：
+  ```json
+  {"type":"control_response","response":{"subtype":"success","request_id":"...",
+    "response":{"behavior":"allow","updatedInput":{...}}}}
+  ```
+  拒绝时是 `{"behavior":"deny","message":"...","interrupt":false}`；出错时 `subtype:"error"`
+- CLI 可以发送 `control_cancel_request` 撤销一个未回复的请求，此时宿主不应再回复 [已核实]
+- 用户消息（stdin）：`{"type":"user","message":{"role":"user","content":"..."}}` [推断：按 SDK 的写法，未逐字核对]
+
+**多轮对话**：同一个进程持续向 stdin 写 user 消息即可。[已核实]
+**中断**：发 `interrupt` 控制请求，结束当前这一轮但保留会话；SIGINT 也能结束当前轮；SIGTERM 会让进程退出（退出码 143），未完成的那一轮没有结果。[已核实，headless 文档]
+
+### 2.2 `--permission-prompt-tool <mcp工具>` 方式（备选）
+
+- 工具输入：`{tool_name, input}`；输出为**一个 text 块**，内容是 JSON 字符串：允许 `{"behavior":"allow","updatedInput":{...}}`，拒绝 `{"behavior":"deny","message":"..."}`；不要返回 structuredContent。[推断，来源是社区实测：[issue #1175](https://github.com/anthropics/claude-code/issues/1175)、[pendnt.dev](http://pendnt.dev/guides/permission-prompt-tool)、[claude-code-mcp-permission](https://github.com/UnknownJoe796/claude-code-mcp-permission)]
+- 缺点：需要额外运行一个 MCP server，并通过 `--mcp-config` 注入；协议细节官方没有文档。用 stdio 控制协议就能做到同样的事，所以**不需要**这种方式。
+
+### 2.3 会话恢复
+
+- `--resume <session_id>`：可以跨目录按 ID 找到会话，也可以直接传 `.jsonl` 文件的绝对路径 [已核实，headless 文档]
+- `--session-id <uuid>`：新建会话时由宿主指定 ID，方便 riftd 先在本地落库 [已核实，本机 `--help`]
+- `--fork-session`：恢复时分叉出新 ID [已核实]
+- `CLAUDE_CODE_RESUME_INTERRUPTED_TURN=1`：恢复时继续上次被打断的那一轮 [已核实]
+
+### 2.4 服务器认证
+
+- `claude setup-token`：在有浏览器的机器上生成有效期 1 年的 token（以 `sk-ant-oat01-` 开头），**不会自动续期**；在服务器上设置 `CLAUDE_CODE_OAUTH_TOKEN`。需要 Pro/Max/Team/Enterprise 订阅。[已核实，本机 `--help` 有 `setup-token`；细节来源：[kenimoto.dev](https://kenimoto.dev/blog/claude-code-two-layer-auth-setup-token/)、[useagent.org](https://useagent.org/blog/claude-code-headless-server-login-expires)]
+- `ANTHROPIC_API_KEY`：按量计费；优先级高于 OAuth token。[已核实]
+- 注意：`--bare` 模式**不读** `CLAUDE_CODE_OAUTH_TOKEN`。[已核实，headless 文档]
+- 注意：`-p` 模式不加 `--bare` 时，会执行项目里 `.claude/settings.json` 的 hooks 和 `.mcp.json`，**不会弹出信任确认**。riftd 只对白名单目录开放，可以降低这个风险。[已核实]
+
+### 2.5 Go SDK
+
+- **没有官方 Go SDK**（官方只有 TS 和 Python）。[已核实]
+- 社区实现很多：[spacingmind](https://pkg.go.dev/github.com/spacingmind/claude-agent-sdk-go)（声称按 Python SDK 校验过协议）、[shaharia-lab](https://pkg.go.dev/github.com/shaharia-lab/claude-agent-sdk-go/claude)、[Flohs v3](https://pkg.go.dev/github.com/Flohs/claude-agent-sdk-go/v3)（跟进 Python SDK 的 PR）、[roasbeef](https://pkg.go.dev/github.com/roasbeef/claude-agent-sdk-go)、[panbanda](https://pkg.go.dev/github.com/panbanda/claude-agent-sdk-go/claude)、[ethpandaops](https://pkg.go.dev/github.com/ethpandaops/claude-agent-sdk-go)
+- 对比：
+  - 直接使用社区 SDK：上手快，但 CLI 更新很频繁（几乎每天发版），社区 SDK 可能跟不上，并且有停止维护的风险
+  - **自己实现（推荐）**：需要的协议面很小（启动、NDJSON 收发、`can_use_tool`、`interrupt`、`initialize`），几百行代码；未知字段原样透传给手机端，对 CLI 升级的容忍度更高。可以参考上面的社区实现和 Python SDK 源码。
+
+---
+
+## 3. 手机 App 内嵌 tsnet
+
+### 3.1 能否在用户态运行、不需要 VPN 或 Network Extension
+
+- **Android**：**成熟可行**。[已核实：有多个公开项目]
+  - [jacobtabak/tsnet-android](https://github.com/jacobtabak/tsnet-android)：预编译 AAR，在 App 进程内运行 tsnet，不需要 VPN；处理了 Android 上的几个坑（无法访问 netlink 导致 `net.Interfaces` 失败、没有 `/etc/resolv.conf`、需要 ProGuard 规则防止 R8 删掉 gomobile 生成的类）
+  - [megumiss/tsnet-forwarder](https://github.com/megumiss/tsnet-forwarder)：gomobile AAR，需要调用 `SetAndroidNetworkInterfaces` 传入网卡信息
+  - [protol](https://github.com/GilangPambudi/protol)、[deepseek-api-ui PR #2](https://github.com/TTStick/deepseek-api-ui/pull/2)：常见做法是 tsnet 在本机 127.0.0.1 开一个端口，转发到 tailnet 上的目标
+- **iOS**：**前台可行**。[推断，有实际案例但没有找到通过 App Store 审核的公开证据]
+  - [autobutler-org/quark #3637](https://github.com/autobutler-org/quark/issues/3637)：Flutter + dart:ffi，Go 编译为 `c-archive`（GOOS=ios），再用 clang 重新链接为 dylib；**只在前台运行**，明确不做后台
+  - 只有需要后台常驻或整机路由时才需要 Network Extension；只在 App 内使用的 userspace tsnet 不需要
+  - 能否通过 App Store 审核：[quark #1881](https://github.com/autobutler-org/quark/issues/1881)、[noli-mobile #6](https://github.com/MelonSmasher/noli-mobile/issues/6) 都把它列为待验证项。**自用的话可以通过 TestFlight 或开发者签名安装，绕开审核问题**
+  - 包体积增加约 8–12 MB（quark 的估计）
+
+### 3.2 iOS 退到后台后
+
+- App 被挂起后，socket 会失效（TN2277）；不管用 Flutter 还是 RN，都无法改变这一点。[已核实，来源：[t3code PR #26540](https://github.com/pingdotgg/t3code/pull/26540)]
+- 对策：
+  1. 退到后台时调用 `beginBackgroundTask`，争取约 30 秒的宽限时间
+  2. 回到前台时重新检查 tsnet 状态；如果连接断了，就重新 `Up`（state 目录保留，所以不需要重新登录），然后重连 WebSocket，并按游标补拉漏掉的事件
+  3. 后台通知不依赖 tailnet：以后接 APNs/FCM，或者 ntfy/Bark（这次需求里暂时不做推送）
+- [推断] riftd 必须支持“断线续传”：事件带递增序号，客户端按 `since=seq` 补拉。
+
+### 3.3 首次登录
+
+tsnet 认证优先级：`AuthKey` → OAuth client secret（`TS_CLIENT_SECRET`）→ workload identity → 交互式登录 URL。[已核实，来源：[tsnet.go](https://github.com/tailscale/tailscale/blob/main/tsnet/tsnet.go)、[tsnet.Server 文档](https://tailscale.com/docs/reference/tsnet-server-api)]
+
+- **手机端推荐交互式登录**：`Up()` 会一直阻塞到连接成功，而且不会返回登录 URL；需要轮询 `LocalClient().StatusWithoutPeers()` 拿到 `AuthURL` 和 `BackendState`，然后在系统浏览器中打开 URL 让用户登录 Tailscale 账号。[已核实，来源：[ghostframe PR #95](https://github.com/mountain-reverie/ghostframe/pull/95)]
+- 也可以让用户粘贴 auth key 或扫码，作为备选方式。
+- **服务器端 riftd 推荐使用带 tag 的 auth key**（例如 `tag:riftd`）。tag 在节点第一次加入时就固定下来；使用 OAuth client 时必须设置 `AdvertiseTags`。[已核实，来源：Tailscale 文档、[tssp](https://github.com/drewlyton/tssp)]
+
+### 3.4 Flutter 还是 React Native
+
+| | Flutter | React Native |
+|---|---|---|
+| 接入 Go | dart:ffi + 原生资源；iOS 使用 c-archive→dylib，Android 使用 c-shared `.so`。有 quark 的完整先例 | iOS 和 Android 各写一个原生模块（TurboModule），分别包装 gomobile 的 xcframework 和 AAR |
+| 工作量 | 一套 FFI 绑定，两端共用 | 两端各写一层原生胶水代码 |
+| 公开先例 | quark（Flutter + tsnet，iOS 和 Android 都有） | 只找到 t3code 这类 RN App 处理后台断线的案例，没有找到 RN + tsnet 的先例 |
+
+**推荐 Flutter。** [推断] 另一种思路是：gomobile 产物只暴露 `Start/Stop/Status` 和一个本地端口，UI 通过 `127.0.0.1:port` 访问 riftd。这样 Go 和 UI 之间几乎没有接口，两个框架差别都不大。
+
+### 3.5 节点发现
+
+- `LocalClient().Status(ctx)` 返回 `Peer` 列表，包含 HostName、TailscaleIPs、Online、`Tags`。[已核实，来源：[omgui-netd #505](https://github.com/MrGreenGaming14/omp-gui/issues/505)、tsnet 文档]
+- 推荐：riftd 节点带上 `tag:riftd`，手机端按 tag 过滤并只显示在线节点，再对每个节点请求 `GET /api/info` 确认它确实是 riftd、获取版本和能力。[推断]
+- 手机端登录的是用户本人账号（不带 tag），需要在 ACL 里允许用户访问 `tag:riftd` 的端口。[推断]
+
+---
+
+## 4. 对架构的影响
+
+1. **riftd 使用 Go + tsnet，不变。** Claude Code 通过 stdio 控制协议接入（`--permission-prompt-tool stdio`），**不需要内置 MCP server**，比原方案更简单。
+2. riftd 内部定义统一的 `AgentAdapter`，下面有两种实现：
+   - `claude`：stream-json 加控制协议
+   - `agy`：ACP 客户端（JSON-RPC over stdio）
+   两者的权限审批都能映射为“请求 → 手机端批准或拒绝 → 回复”。
+3. 事件需要持久化并带递增序号，以支持手机端断线后补拉（iOS 挂起后一定会断线）。
+4. 手机端使用 Flutter + FFI 嵌入 tsnet；iOS 只保证前台连接，通知以后另走推送通道。
+5. tailnet 规划：服务器使用 `tag:riftd` 的 auth key，手机用个人账号交互式登录，ACL 只开放 riftd 端口。
+
+## 5. 风险排序
+
+1. **iOS 内嵌 tsnet**（最大风险）：没有找到公开的上架案例；后台必然断线，前台需要每次恢复连接。自用可以通过 TestFlight 绕开审核，但重连体验需要尽早用原型验证。
+2. agy ACP 的权限与恢复能力没有直接核实，条款表述也有变化 → 先做一个 ACP 客户端原型实测。
+3. Claude Code CLI 发版频繁，控制协议可能有小变动 → 解析时宽松处理，用 `capabilities` 检测功能，未知字段原样透传。
+4. `setup-token` 一年后过期且不会自动续期 → riftd 需要提示 token 即将过期。
+
+## 6. 建议的验证原型（按风险排序）
+
+1. Flutter + tsnet（iOS 真机）：登录、发现节点、退到后台再回前台后重连
+2. Go 实现：调用 `claude` stream-json，完成一次 `can_use_tool` 审批往返和一次 `interrupt`
+3. Go 实现：作为 ACP 客户端调用 `agy acp`，验证 `request_permission` 和 `session/load`

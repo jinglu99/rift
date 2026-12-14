@@ -1,0 +1,125 @@
+# Rift 项目规范
+
+Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备跑一个 `riftd`，经 tailnet（内置 tsnet）互相发现；手机和桌面端在任意设备上发起、操作任务；用户可以把设备和 Agent 额度分享给信任的人，或借用别人分享的额度（按 Cindy 的 provider 设计）。
+
+动手前先读和任务相关的设计文档，文档和代码冲突时以文档为准，并在回复里指出冲突：
+
+| 文档 | 内容 |
+|---|---|
+| `docs/README.md` | 文档索引和目录规则 |
+| `docs/product/milestones.md` | 开发里程碑：当前在做哪个、范围和完成标准、迭代流程 |
+| `docs/plans/` | 每个迭代的技术方案（开工前必须写好） |
+| `docs/decisions/` | 开发决策记录，是开发规范的一部分 |
+| `docs/product/requirements.md` | 需求、迭代计划、决策记录（第 7 节是已定事项，不要推翻） |
+| `docs/design/sharing-and-server.md` | 用户、邀请、分享规则、身份令牌、rift-server 职责 |
+| `docs/design/device-discovery.md` | tailnet 加入、访问规则、发现、握手、鉴权 |
+| `docs/design/subnet-devices.md` | 子网服务器（V1.1） |
+| `docs/design/testing.md` | 测试分层、假 Agent、e2e、发版检查清单 |
+| `docs/research/cindy-remote-provider.md` | 借用其他设备的 Agent 额度（方案来源） |
+| `docs/research/agent-integration.md` | Claude Code、agy、tsnet 接入调研 |
+| `.artideck/artifacts/artboard/mobile-ui/` | 已确认的手机端和桌面端界面稿 |
+
+## 目录
+
+| 路径 | 职责 |
+|---|---|
+| `cmd/riftd` | 设备后台服务入口：`riftd up` / `riftd version` |
+| `cmd/rift-server` | 服务端入口 |
+| `internal/protocol` | 所有跨进程、跨设备的数据结构（唯一来源） |
+| `internal/agent` | 引擎无关的 `Adapter` / `Session` 接口；`claude/`、`agy/` 是各引擎实现 |
+| `internal/api` | riftd 的 HTTP API |
+| `internal/auth` | 判断请求来自谁：本地连接 = 设备主人；远程 = tailnet 标签 + 身份令牌 + 分享规则 |
+| `internal/tailnet` | tsnet 接入 |
+| `internal/discovery` | 监听 tailnet 成员和服务端设备列表 |
+| `internal/devices` | 本机设备目录 |
+| `internal/store` | SQLite 持久化 |
+| `internal/serverclient` | riftd 调用 rift-server |
+| `internal/server` | rift-server 的实现 |
+| `desktop/` | Electron Forge + Vite + React + Tailwind |
+| `mobile/` | Expo + expo-router；另见 `mobile/AGENTS.md` |
+| `test/integration` | 集成测试：编译真实 riftd 并经本地 socket 调用 |
+| `test/fake-agents` | 代替真实 `claude` / `agy` 的脚本，供集成测试和 e2e 使用 |
+| `desktop/e2e` | 桌面端 e2e（Playwright） |
+| `scripts/` | Makefile 用到的脚本 |
+
+新代码放进职责对应的包；没有合适的包时先在回复里说明再新建。
+
+## 命令
+
+所有操作走 `Makefile`，不要自己拼等价命令：
+
+| 命令 | 作用 |
+|---|---|
+| `make setup` | 安装桌面端和手机端依赖 |
+| `make check` | gofmt、go vet、go 单测和集成测试；桌面端类型检查、lint、vitest；手机端类型检查、jest |
+| `make e2e` | 编译 riftd、打包桌面端，用 Playwright 跑 e2e（不进 CI） |
+| `make go-check` / `desktop-check` / `mobile-check` | 只检查一部分 |
+| `make fmt` | 自动格式化 Go 和桌面端 |
+| `make build` | 编译 Go 程序到 `bin/` |
+| `make dev-riftd` | 启动本机 riftd（本地 socket `~/.rift/riftd.sock` + 调试端口 `127.0.0.1:17443`） |
+| `make dev-desktop` / `make dev-mobile` | 启动桌面端 / Expo 开发服务器 |
+
+## 开工前
+
+每个迭代（`docs/product/milestones.md` 的里程碑）开始前，必须先按 `docs/plans/TEMPLATE.md` 写好该迭代的技术方案 `docs/plans/m<编号>-<英文名>.md`：细化功能点和验收标准、协议和接口、数据存储、安全、失败情况、测试计划。方案写完才开始写正式代码；开发中方案要变，先改方案再改代码。
+
+## 决策
+
+- 确认项分两级（定义见 `docs/decisions/README.md`）：**重要**的（改动已定决策或里程碑范围、安全红线、外部服务和费用、不兼容的协议改动、不可逆的数据迁移、重量级依赖或换技术栈）先问用户；**一般**的自己判断，直接做并记录，不要停下来等确认。拿不准时按重要处理。
+- 开发中做出的技术和流程决策写进 `docs/decisions/NNNN-*.md` 并登记索引；这些记录是开发规范，写代码前先看相关条目，和代码冲突时以记录为准。
+- 推翻已有决策要新写一条，旧的标记为“已被取代”，不删除。
+
+## 完成标准
+
+一个改动只有满足以下条件才能说“完成”：
+
+1. `make check` 通过（含三端单测和集成测试），并在回复里贴出结果。
+2. 每个功能都要有测试覆盖：正常流程、出错流程、拒绝或越权流程都要测到；只有纯界面靠 e2e 或人工验收，只做参数解析和组装的入口（`cmd/`、Electron `main.ts`）靠集成测试覆盖。测试要亲眼看到它失败过：修 bug 先写一个在旧代码上失败的测试；补测试时把被测代码临时改坏，确认测试会失败。纯文案、样式、配置、重命名不需要新测试。
+3. 改了界面或桌面端与 riftd 之间的链路，跑 `make e2e` 并贴出结果；e2e 覆盖不到的界面，实际启动应用看过；看不了就明说没验证。
+4. 测试不依赖网络、Agent 登录状态或本机已安装的 CLI；需要 Agent 时用 `test/fake-agents/`。
+5. 改了已定的设计或决策，同步更新 `docs/design/` 里对应的文档；新做的技术决策写进 `docs/decisions/`，产品层面的决策写进 `docs/product/requirements.md` 第 7 节；新文档按 `docs/README.md` 的规则放置并登记。
+
+测试分层和发版检查清单见 `docs/design/testing.md`。
+
+## Go 规范
+
+- 只用标准库，除非有明确理由；新增依赖要在回复里说明原因（tsnet 已确定使用）。
+- `context.Context` 作为第一个参数；错误用 `fmt.Errorf("...: %w", err)` 包装，不吞错误。
+- 不用包级可变全局状态；依赖通过构造函数传入。
+- 测试和代码放在同一个包，文件名 `*_test.go`；多个用例时用表驱动。
+- 注释只写“为什么”，不写“做了什么”；导出类型和函数的文档注释保持一行。
+
+## 协议
+
+- 跨进程的数据结构只定义在 `internal/protocol`；JSON 字段用 snake_case。
+- 不兼容的改动要把 `protocol.Version` 加一。
+- `desktop/src/types.ts` 是 `internal/protocol` 的 TypeScript 镜像，改一边必须同步另一边。
+
+## 安全红线
+
+- Agent 的凭证和模型请求不离开所在设备；不设置 `ANTHROPIC_BASE_URL`，不转发 OAuth token。
+- 日志、SQLite、错误信息里不出现任何令牌或凭证。
+- riftd 对外（tailnet）监听的所有接口必须经过 `auth.Remote`；新接口默认拒绝。只有本地 socket 视为设备主人。
+- 文件和命令操作必须检查工作目录白名单和分享规则。
+
+## 桌面端
+
+- 渲染进程不直接访问 Node 或 riftd；一律经 `preload.ts` 暴露的 IPC，由主进程（`src/riftd.ts`）访问本地 socket。
+- 颜色、字体只用 `src/index.css` 的 `@theme` 变量，不写裸色值；界面以画板为准。
+- 格式和 lint 用 oxfmt / oxlint（`make fmt` 自动修复）。
+
+## 手机端
+
+- 遵守 `mobile/AGENTS.md`：Expo API 以当前 SDK 的文档为准，不凭记忆；装包用 `npx expo install`。
+- 装包一律加 `--registry https://registry.npmjs.org`（桌面端也一样，`make setup` 已处理）。本机默认的 npm 源是公司内部镜像，不加的话锁文件会写进内部地址，公开仓库会泄露，CI 也装不上；提交前确认锁文件里的 `resolved` 地址全部以 `https://registry.npmjs.org/` 开头。
+- 颜色、间距、圆角只用 `src/theme/tokens.ts`。
+
+## 界面文案
+
+- 面向用户的文案用中文，按不懂技术的用户来写。
+- 统一用词：设备、执行设备、额度设备、分享、用户、管理员；不说“节点”。
+
+## 提交
+
+- 格式：`<类型>(<范围>): <说明>`，类型用 feat / fix / refactor / test / docs / chore，范围用 riftd / server / protocol / desktop / mobile / docs。例：`feat(riftd): 接入 Claude Code stream-json`。
+- 一个提交只做一件事；提交前必须自己跑 `make check` 并通过（没有本地钩子兜底，CI 会再跑一遍）。

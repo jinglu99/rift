@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="../tokens.css" />
+<link rel="stylesheet" href="../app.css" />
+<style>
+  .node { margin-top: var(--space-lg); }
+  .node-h { display: flex; align-items: center; gap: var(--space-sm); padding: 0 var(--space-xs) var(--space-sm); }
+  .node-name { font: 600 16px/22px var(--font-body); }
+  .node-meta { margin-left: auto; font: var(--type-caption); color: var(--color-text-tertiary); font-variant-numeric: tabular-nums; }
+  .on-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--color-done); }
+  .off-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--color-border-strong); }
+  .offline { padding: var(--space-md) var(--space-lg); font: var(--type-footnote); color: var(--color-text-tertiary); }
+</style>
+</head>
+<body>
+<ryugi-ios-shell>
+  <div class="screen">
+    <div class="nav">
+      <span class="nav-title">任务</span>
+      <span class="glass">
+        <span><ryugi-icon symbol="magnifyingglass" name="search" size="20"></ryugi-icon></span>
+        <span><ryugi-icon symbol="line.3.horizontal.decrease" name="list-filter" size="20"></ryugi-icon></span>
+      </span>
+    </div>
+    <div class="nav-sub">3 台设备在线 · 1 个任务在等你</div>
+
+    <div class="scroll">
+      <div class="node" style="margin-top:4px">
+        <div class="node-h"><ryugi-icon name="laptop" size="16"></ryugi-icon><span class="node-name">mbp</span><span class="on-dot"></span><span class="node-meta">CPU 31% · 2 个任务</span></div>
+        <div class="list">
+          <div class="row">
+            <span class="dot awaiting"><i></i></span>
+            <div style="min-width:0">
+              <div class="row-title">修复断线重连后事件重复推送</div>
+              <div class="row-line">等你批准：go test ./internal/stream/...</div>
+              <div class="row-meta"><span class="chip">CC</span></div>
+            </div>
+            <span class="row-time">刚刚</span>
+          </div>
+          <div class="row">
+            <span class="dot"><span class="spinner"></span></span>
+            <div style="min-width:0">
+              <div class="row-title">Flutter 端接入 tsnet 登录</div>
+              <div class="row-line">正在编辑 lib/net/tailnet_client.dart</div>
+              <div class="row-meta"><span class="chip">agy</span></div>
+            </div>
+            <span class="row-time">6 分钟</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="node">
+        <div class="node-h"><ryugi-icon name="server" size="16"></ryugi-icon><span class="node-name">gpu-box</span><span class="on-dot"></span><span class="node-meta">CPU 88% · 1 个任务</span></div>
+        <div class="list">
+          <div class="row">
+            <span class="dot"><span class="spinner"></span></span>
+            <div style="min-width:0">
+              <div class="row-title">排查 nightly 构建失败</div>
+              <div class="row-line">运行 make build-linux，已输出 1,204 行</div>
+              <div class="row-meta"><span class="chip">CC</span><span class="route"><span class="via">额度 mbp</span></span></div>
+            </div>
+            <span class="row-time">23 分钟</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="node">
+        <div class="node-h"><ryugi-icon name="server" size="16"></ryugi-icon><span class="node-name">dev-sg</span><span class="on-dot"></span><span class="node-meta">CPU 4% · 1 个出错</span></div>
+        <div class="list">
+          <div class="row">
+            <span class="dot error"><ryugi-icon name="circle-alert" size="16"></ryugi-icon></span>
+            <div style="min-width:0">
+              <div class="row-title">升级 Claude Code 后跑回归测试</div>
+              <div class="row-line">CLI 退出：OAuth token 已过期</div>
+              <div class="row-meta"><span class="chip">CC</span></div>
+            </div>
+            <span class="row-time">09:12</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="node">
+        <div class="node-h"><ryugi-icon name="server" size="16"></ryugi-icon><span class="node-name">home-nas</span><span class="off-dot"></span><span class="node-meta">离线 · 3 小时前</span></div>
+        <div class="list"><div class="offline">没有进行中的任务</div></div>
+      </div>
+    </div>
+
+    <div class="dock">
+      <div class="tabs">
+        <span class="tab on"><ryugi-icon name="list-todo" size="18"></ryugi-icon>任务</span>
+        <span class="tab"><ryugi-icon name="server" size="18"></ryugi-icon>设备</span>
+        <span class="tab"><ryugi-icon name="settings" size="18"></ryugi-icon></span>
+      </div>
+      <span class="fab" aria-label="新建任务"><ryugi-icon symbol="plus" name="plus" size="24"></ryugi-icon></span>
+    </div>
+  </div>
+</ryugi-ios-shell>
+</body>
+</html>

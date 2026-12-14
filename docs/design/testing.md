@@ -1,0 +1,77 @@
+# 测试与验收
+
+> 更新：2026-12-14
+
+## 1. 三层测试
+
+| 层 | 命令 | 何时跑 | 依赖 |
+|---|---|---|---|
+| 单测 | `make check` | 每次改动、CI | 无网络、无登录、无真实 Agent |
+| 集成测试 | `make check`（`go test ./test/...`） | 每次改动、CI | 编译出的真实 riftd + `test/fake-agents/` |
+| e2e | `make e2e` | 改了桌面端和 riftd 之间的链路、发版前 | 打包后的桌面端 + 真实 riftd + 假 Agent |
+| 发版检查清单 | 人工 | 发版前 | 真实 Agent、真实 tailnet、真机 |
+
+前三层都不能依赖网络、Agent 登录状态或本机已安装的 CLI，保证任何机器上结果一致。真实环境只在第 5 节的清单里覆盖。
+
+## 2. 单测
+
+| 端 | 框架 | 位置 | 测什么 |
+|---|---|---|---|
+| Go | `testing` | 和代码同包，`*_test.go` | 协议、鉴权、分享规则、Agent 输出解析、状态机 |
+| 桌面端 | vitest | `desktop/src/**/*.test.ts` | 主进程逻辑（riftd 客户端等）、纯函数 |
+| 手机端 | jest-expo | `mobile/src/**/*.test.ts` | 主题、状态归约、协议解析等纯逻辑 |
+
+规则：
+
+- 每个功能都要有测试覆盖，不设覆盖率数字，按以下要求判断够不够：
+  - 正常流程至少一个用例；
+  - 每种出错情况（依赖不可用、输入不合法、超时）各有用例；
+  - 涉及权限的，拒绝和越权流程必须有用例；
+  - 纯界面靠 e2e 或人工验收；只做参数解析和组装的入口（`cmd/`、Electron `main.ts`）由集成测试覆盖，业务逻辑不要写在入口里。
+- 测试必须亲眼看到失败过：修 bug 先写在旧代码上失败的测试；补测试时把被测代码临时改坏，确认测试会失败。
+- `internal/auth` 的拒绝路径必须有测试守住：远程请求默认 403，不能到达业务处理函数。新增接口时把路径加进 `TestRemoteDeniesByDefault`。
+- 多个用例用表驱动（Go）或 `it.each`（TS）。
+- 不测界面细节（像素、样式）；界面看 e2e 和画板。
+
+## 3. 集成测试
+
+`test/integration/` 编译真实的 `cmd/riftd`，在临时目录的 unix socket 上启动，经 HTTP 调用。
+
+- **假 Agent**：`test/fake-agents/claude`、`agy` 是 shell 脚本，代替真实 CLI。启动 riftd 时 `PATH` 只包含假 Agent 目录和系统目录，`HOME` 指向临时目录，避免读到本机真实配置。
+- **socket 路径**：macOS 上 unix socket 路径不能超过 104 字节，`t.TempDir()` 太深，用 `os.MkdirTemp("", "rift")`。
+- **Agent 会话（原型 A、B 起）**：假 Agent 脚本改为回放录好的 stream-json / ACP 消息（放在 `test/fake-agents/fixtures/`），覆盖审批往返、中断、断线补拉。录制来源是真实 CLI 的输出，录制时去掉其中的令牌和个人路径。
+- **tailnet（原型 A 起）**：鉴权逻辑通过注入 WhoIs 结果测试，不在测试里连真实 tailnet。
+
+## 4. e2e
+
+`make e2e`：编译 riftd → 打包桌面端 → Playwright 跑 `desktop/e2e/`。
+
+- 应用以打包后的可执行文件启动，带 `--remote-debugging-port`，Playwright 用 `connectOverCDP` 连接。打包配置关闭了 `--inspect`（Electron fuses），所以不能用 Playwright 自带的 `_electron.launch`。
+- 每个用例独立的 riftd socket 和 `--user-data-dir`，互不影响。
+- 现有用例：本机信息和 Agent 列表正确显示；riftd 未运行时提示连不上。
+- 新功能的主流程（新建任务 → 审批 → 完成）在对应原型完成时补进来。
+- 不进 CI：需要打包，耗时长；macOS 以外的平台还没跑通。
+- 手机端暂无自动化 e2e，靠第 5 节清单。
+
+## 5. 发版检查清单
+
+每次发版前人工过一遍，结果记在发版说明里：
+
+- [ ] 本机 riftd 检测到真实的 Claude Code、agy，版本和登录状态正确
+- [ ] 桌面端用真实 Claude Code 跑一个任务：发消息、审批一次、中断一次
+- [ ] 两台真实设备经 tailnet 互相发现；在 A 上让 B 执行任务
+- [ ] 借用另一台设备的额度跑一个任务（MVP 只要求 Claude Code）
+- [ ] 分享给另一个用户后，对方能看到并使用；取消分享后立即不可用
+- [ ] Windows：双击安装包安装、riftd 作为服务启动、重启电脑后自动运行
+- [ ] iOS 真机（免费账号自签安装）：登录、看到设备、退到后台再回来后自动重连
+- [ ] Android 真机：同上，并确认自动下载新版本后提示安装
+- [ ] riftd 和桌面端自动更新从上一个版本升级成功
+
+## 6. 完成标准对应关系
+
+`AGENTS.md` 的完成标准要求：
+
+1. `make check` 通过（含单测和集成测试）；
+2. 改了行为有测试，并看到它失败过；
+3. 改了界面或桌面端与 riftd 的链路，跑 `make e2e`；e2e 覆盖不到的界面，实际启动看过；
+4. 发版前过一遍第 5 节清单。

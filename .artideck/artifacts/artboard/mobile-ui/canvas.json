@@ -1,0 +1,489 @@
+{
+  "version": 1,
+  "title": "Rift 界面",
+  "activePage": "screens",
+  "pages": [
+    {
+      "id": "screens",
+      "name": "手机界面"
+    },
+    {
+      "id": "desktop",
+      "name": "桌面端"
+    }
+  ],
+  "boards": {
+    "home-status": {
+      "file": "pages/screens/home-status.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "A · 按状态分组（Cindy 式）",
+      "x": 0,
+      "y": 473
+    },
+    "home-node": {
+      "file": "pages/screens/home-node.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "B · 按设备分组（Shioji 式）",
+      "x": 482,
+      "y": 473
+    },
+    "detail": {
+      "file": "pages/screens/detail.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "任务详情",
+      "x": 0,
+      "y": 1779
+    },
+    "approval": {
+      "file": "pages/screens/approval.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "权限审批",
+      "x": 482,
+      "y": 1779
+    },
+    "new-task": {
+      "file": "pages/screens/new-task.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "新建任务",
+      "x": 964,
+      "y": 1779
+    },
+    "nodes": {
+      "file": "pages/screens/nodes.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "设备",
+      "x": 1446,
+      "y": 1779
+    },
+    "home-dark": {
+      "file": "pages/screens/home-status.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "首页 · 深色",
+      "props": {
+        "appearance": "dark"
+      },
+      "x": 0,
+      "y": 3085
+    },
+    "detail-dark": {
+      "file": "pages/screens/detail.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "任务详情 · 深色",
+      "props": {
+        "appearance": "dark"
+      },
+      "x": 482,
+      "y": 3085
+    },
+    "d-main": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 改动面板默认收起",
+      "x": 0,
+      "y": 473
+    },
+    "d-new": {
+      "file": "pages/desktop/new.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "新建任务",
+      "x": 1360,
+      "y": 473
+    },
+    "d-nodes": {
+      "file": "pages/desktop/nodes.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "设备",
+      "x": 0,
+      "y": 1433
+    },
+    "d-main-dark": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 深色",
+      "props": {
+        "appearance": "dark"
+      },
+      "x": 0,
+      "y": 2665
+    },
+    "d-main-open": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 点「改动」展开面板",
+      "props": {
+        "panel": true
+      },
+      "x": 1360,
+      "y": 1433
+    },
+    "welcome": {
+      "file": "pages/screens/welcome.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "首次打开",
+      "x": 0,
+      "y": 4673
+    },
+    "join": {
+      "file": "pages/screens/join.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "点开邀请链接后",
+      "x": 482,
+      "y": 4673
+    },
+    "empty": {
+      "file": "pages/screens/empty.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "新用户的首页（没有任务）",
+      "x": 964,
+      "y": 4673
+    },
+    "share": {
+      "file": "pages/screens/share.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "分享一台设备",
+      "x": 0,
+      "y": 5979
+    },
+    "users": {
+      "file": "pages/screens/users.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "用户（只有管理员能看到）",
+      "x": 482,
+      "y": 5979
+    },
+    "users-invite": {
+      "file": "pages/screens/users.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "邀请一个人",
+      "x": 964,
+      "y": 5979,
+      "props": {
+        "sheet": true
+      }
+    },
+    "settings": {
+      "file": "pages/screens/settings.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "设置",
+      "x": 1446,
+      "y": 5979
+    },
+    "home-offline": {
+      "file": "pages/screens/home-status.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "断线时的首页",
+      "x": 0,
+      "y": 7285,
+      "props": {
+        "offline": true
+      }
+    },
+    "nodes2": {
+      "file": "pages/screens/nodes.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "设备 · 我的 / 别人分享给我",
+      "x": 482,
+      "y": 7285
+    },
+    "subnet": {
+      "file": "pages/screens/subnet.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "添加子网服务器（V1.1）",
+      "x": 964,
+      "y": 7285
+    },
+    "d-install-join": {
+      "file": "pages/desktop/install.html",
+      "page": "desktop",
+      "w": 820,
+      "h": 560,
+      "title": "Windows 安装 · 扫码加入",
+      "x": 0,
+      "y": 4073
+    },
+    "d-install-done": {
+      "file": "pages/desktop/install.html",
+      "page": "desktop",
+      "w": 820,
+      "h": 560,
+      "title": "Windows 安装 · 完成",
+      "x": 900,
+      "y": 4073,
+      "props": {
+        "step": "done"
+      }
+    },
+    "d-empty": {
+      "file": "pages/desktop/empty.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "新用户的主界面（没有任务）",
+      "x": 0,
+      "y": 4733
+    },
+    "d-share": {
+      "file": "pages/desktop/share.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "我分享的设备",
+      "x": 0,
+      "y": 5973
+    },
+    "d-users": {
+      "file": "pages/desktop/users.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "用户 · 邀请一个人",
+      "x": 1360,
+      "y": 5973,
+      "props": {
+        "modal": true
+      }
+    },
+    "d-settings": {
+      "file": "pages/desktop/settings.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "设置",
+      "x": 0,
+      "y": 6853
+    },
+    "d-offline": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "本机后台服务断开",
+      "x": 0,
+      "y": 8093,
+      "props": {
+        "offline": true
+      }
+    },
+    "d-nodes2": {
+      "file": "pages/desktop/nodes.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "设备 · 我的 / 别人分享给我",
+      "x": 1360,
+      "y": 8093
+    },
+    "d-subnet": {
+      "file": "pages/desktop/nodes.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "添加子网服务器（V1.1）",
+      "x": 0,
+      "y": 8973,
+      "props": {
+        "modal": true
+      }
+    }
+  },
+  "groups": {
+    "home": {
+      "title": "首页任务列表怎么组织？",
+      "boards": [
+        "home-status",
+        "home-node"
+      ],
+      "choose": true,
+      "recommend": "home-status"
+    },
+    "core": {
+      "title": "核心界面",
+      "boards": [
+        "detail",
+        "approval",
+        "new-task",
+        "nodes"
+      ]
+    },
+    "dark": {
+      "title": "深色模式",
+      "boards": [
+        "home-dark",
+        "detail-dark"
+      ]
+    },
+    "desktop-core": {
+      "title": "桌面端核心界面",
+      "boards": [
+        "d-main",
+        "d-main-open",
+        "d-new",
+        "d-nodes"
+      ],
+      "columns": 2
+    },
+    "desktop-dark": {
+      "title": "深色模式",
+      "boards": [
+        "d-main-dark"
+      ]
+    },
+    "r2-onboard": {
+      "title": "加入与第一次使用",
+      "boards": [
+        "welcome",
+        "join",
+        "empty"
+      ]
+    },
+    "r2-share": {
+      "title": "分享与用户",
+      "boards": [
+        "share",
+        "users",
+        "users-invite",
+        "settings"
+      ]
+    },
+    "r2-states": {
+      "title": "断线、设备分组和子网服务器",
+      "boards": [
+        "home-offline",
+        "nodes2",
+        "subnet"
+      ]
+    },
+    "d-r2-onboard": {
+      "title": "安装与第一次使用",
+      "boards": [
+        "d-install-join",
+        "d-install-done",
+        "d-empty"
+      ],
+      "columns": 2
+    },
+    "d-r2-share": {
+      "title": "分享、用户和设置",
+      "boards": [
+        "d-share",
+        "d-users",
+        "d-settings"
+      ],
+      "columns": 2
+    },
+    "d-r2-states": {
+      "title": "断线、设备分组和子网服务器",
+      "boards": [
+        "d-offline",
+        "d-nodes2",
+        "d-subnet"
+      ],
+      "columns": 2
+    }
+  },
+  "notes": {
+    "round-one": {
+      "kind": "title",
+      "page": "screens",
+      "text": "手机端 UI · 第 1 轮",
+      "description": "沿用 Cindy 的暖白底、墨黑主色和状态色。只有需要你处理的东西才上色。先选首页的组织方式，其余界面可以直接在画板上评论。",
+      "x": 0,
+      "y": 0
+    },
+    "signature": {
+      "kind": "sticky",
+      "page": "screens",
+      "beside": "core",
+      "text": "路由标签「执行 → 额度」：每个任务都标明文件在哪台设备、用的是哪台设备的 Agent 额度。两者相同时只显示一个设备名。",
+      "x": 1976,
+      "y": 1779
+    },
+    "home-decided": {
+      "kind": "sticky",
+      "page": "screens",
+      "beside": "home",
+      "color": "#E6F4EA",
+      "text": "已定：A 按状态分组。「等你处理」置顶并可在列表内直接批准；按设备查看放在「设备」页。",
+      "x": 1012,
+      "y": 473
+    },
+    "desktop-round": {
+      "kind": "title",
+      "page": "desktop",
+      "text": "桌面端 UI · 第 1 轮",
+      "description": "三栏：左侧按状态分组的任务（与手机端方案 A 一致）、中间对话、右侧改动面板。权限请求直接出现在对话里，手机和桌面谁先处理都行。",
+      "x": 0,
+      "y": 0
+    },
+    "round-two": {
+      "kind": "title",
+      "page": "screens",
+      "text": "手机端 UI · 第 2 轮",
+      "description": "补齐加入、分享、用户管理、设置、空状态、断线和子网服务器。人人都能分享自己的设备，只有你能邀请新用户；附件已移到 V1.1，界面里不再出现。",
+      "x": 0,
+      "y": 4200
+    },
+    "r2-trust": {
+      "kind": "sticky",
+      "page": "screens",
+      "beside": "r2-share",
+      "text": "分享页顶部固定提示：被分享的人能执行任意命令，只分享给信任的人。审批默认由使用者自己做，可按人改成需要你批准。",
+      "x": 1976,
+      "y": 5979
+    },
+    "d-round-two": {
+      "kind": "title",
+      "page": "desktop",
+      "text": "桌面端 UI · 第 2 轮",
+      "description": "Windows 安装后用手机扫码加入；没装 Agent 的电脑也能直接用别人分享的额度。分享、用户、设置与手机端一致。",
+      "x": 0,
+      "y": 3600
+    }
+  }
+}

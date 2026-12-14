@@ -1,0 +1,20 @@
+.DS_Store
+*.log
+
+# Go
+/bin/
+
+# Node
+node_modules/
+
+# Desktop (Electron Forge)
+desktop/.vite/
+desktop/out/
+
+# Local runtime state
+.rift/
+*.sock
+.env
+.env.*
+desktop/test-results/
+desktop/playwright-report/

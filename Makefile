@@ -1,0 +1,45 @@
+# Every command a human or an agent needs. `make check` must pass before a change is called done.
+GO_DIRS := cmd internal test
+PUBLIC_NPM := https://registry.npmjs.org
+
+.PHONY: setup build check go-check desktop-check mobile-check e2e fmt dev-riftd dev-desktop dev-mobile clean
+
+setup:
+	cd desktop && npm ci --registry $(PUBLIC_NPM)
+	cd mobile && npm ci --registry $(PUBLIC_NPM)
+
+build:
+	go build -o bin/ ./cmd/...
+
+check: go-check desktop-check mobile-check
+
+go-check:
+	@scripts/gofmt-check.sh $(GO_DIRS)
+	go vet ./...
+	go test ./...
+
+desktop-check:
+	cd desktop && npm run typecheck && npm run lint && npm test
+
+mobile-check:
+	cd mobile && npx tsc --noEmit && npm test
+
+# Not part of check: packages the desktop app and drives it against a real riftd with fake agents.
+e2e: build
+	cd desktop && npm run package && npm run e2e
+
+fmt:
+	gofmt -w $(GO_DIRS)
+	cd desktop && npm run lint:fix
+
+dev-riftd:
+	go run ./cmd/riftd up --dev-listen 127.0.0.1:17443
+
+dev-desktop:
+	cd desktop && npm start
+
+dev-mobile:
+	cd mobile && npx expo start
+
+clean:
+	rm -rf bin desktop/out desktop/.vite desktop/test-results desktop/playwright-report

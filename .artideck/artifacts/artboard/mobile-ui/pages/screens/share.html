@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="../tokens.css" />
+<link rel="stylesheet" href="../app.css" />
+<link rel="stylesheet" href="../more.css" />
+<style>
+  .back { display: flex; align-items: center; height: 44px; padding: 0 var(--space-sm); font: var(--type-body-small); color: var(--color-text-secondary); }
+  .ttl { padding: 0 var(--space-lg); }
+  .ttl h1 { font: var(--type-title); margin: 0; }
+  .ttl h1 .mono { font-family: var(--font-mono); }
+  .ttl p { font: var(--type-footnote); color: var(--color-text-tertiary); margin: 4px 0 var(--space-lg); }
+  .u { display: grid; grid-template-columns: 36px 1fr auto; gap: var(--space-md); align-items: center; padding: var(--space-md) var(--space-md) var(--space-md) var(--space-lg); }
+  .u + .u, .u + .detail, .detail + .u { border-top: 0.5px solid var(--color-separator); }
+  .u .n { font: 500 16px/22px var(--font-body); }
+  .u .s { font: var(--type-caption); color: var(--color-text-tertiary); }
+  .detail { padding: 0 var(--space-lg) var(--space-lg) 64px; }
+  .detail .k { font: 600 12px/16px var(--font-body); color: var(--color-text-tertiary); margin: var(--space-md) 0 6px; }
+  .chips { display: flex; gap: var(--space-sm); flex-wrap: wrap; }
+  .pk { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 var(--space-md); border-radius: var(--radius-pill); border: 0.5px solid var(--color-separator); font: 500 13px/18px var(--font-body); }
+  .pk.on { background: var(--color-cta); color: var(--color-cta-text); border-color: var(--color-cta); }
+  .dir { display: flex; align-items: center; gap: var(--space-sm); height: 36px; padding: 0 var(--space-md); border-radius: var(--radius-control); background: var(--color-code); font: 400 13px/18px var(--font-mono); }
+  .dir ryugi-icon:last-child { margin-left: auto; color: var(--color-text-tertiary); }
+</style>
+</head>
+<body>
+<ryugi-ios-shell>
+  <div class="screen">
+    <div class="back"><ryugi-icon name="chevron-left" size="20"></ryugi-icon>设备</div>
+    <div class="ttl"><h1>分享 <span class="mono">gpu-box</span></h1><p>别人在这台设备上跑任务，用的是你登录的 Agent 账号</p></div>
+    <div class="scroll">
+      <div class="note"><ryugi-icon name="triangle-alert" size="16"></ryugi-icon><div>被分享的人能在这台电脑上执行任意命令，目录限制挡不住有意的访问。只分享给你信任的人。</div></div>
+
+      <div class="group-h">分享给</div>
+      <div class="group">
+        <div class="u"><span class="avatar">妈</span><div><div class="n">妈妈</div><div class="s">Claude Code · 她自己审批</div></div><ryugi-ios-switch checked size="sm"></ryugi-ios-switch></div>
+        <div class="u"><span class="avatar">林</span><div><div class="n">小林</div><div class="s">正在用 · 1 个任务运行中</div></div><ryugi-ios-switch checked size="sm"></ryugi-ios-switch></div>
+        <div class="detail">
+          <div class="k">可以用的 Agent</div>
+          <div class="chips"><span class="pk on"><ryugi-icon name="check" size="14"></ryugi-icon>Claude Code</span><span class="pk">Antigravity</span></div>
+          <div class="k">可以访问的目录</div>
+          <div class="dir"><ryugi-icon name="folder" size="14"></ryugi-icon>~/Rift/小林<ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
+          <div class="k">命令由谁审批</div>
+          <ryugi-ios-segmented value="self" block size="sm">
+            <ryugi-ios-segment value="self">他自己</ryugi-ios-segment>
+            <ryugi-ios-segment value="me">需要我批准</ryugi-ios-segment>
+          </ryugi-ios-segmented>
+        </div>
+        <div class="u"><span class="avatar">杰</span><div><div class="n">阿杰</div><div class="s">未分享</div></div><ryugi-ios-switch size="sm"></ryugi-ios-switch></div>
+      </div>
+    </div>
+  </div>
+</ryugi-ios-shell>
+</body>
+</html>

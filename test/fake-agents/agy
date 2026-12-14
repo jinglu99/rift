@@ -1,0 +1,3 @@
+#!/bin/sh
+# Stands in for the real agy CLI in integration and e2e tests.
+echo "9.9.8-fake"

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="../tokens.css" />
+<link rel="stylesheet" href="../desktop.css" />
+<style>
+  html, body { height: 560px; background: color-mix(in srgb, var(--color-fill) 60%, var(--color-bg)); }
+  .wwin { position: absolute; inset: 20px; background: var(--color-bg); border: 0.5px solid var(--color-separator); border-radius: 8px; box-shadow: 0 16px 48px rgba(0,0,0,0.16); display: flex; flex-direction: column; overflow: hidden; }
+  .tbar { display: flex; align-items: center; height: 32px; padding-left: 12px; font: 400 12px/16px var(--font-body); color: var(--color-text-secondary); }
+  .tbar .ctl { margin-left: auto; display: flex; }
+  .tbar .ctl span { width: 46px; height: 32px; display: grid; place-items: center; color: var(--color-text-tertiary); }
+  .wbody { flex: 1; display: grid; grid-template-columns: 200px 1fr; min-height: 0; }
+  .steps { padding: 20px 16px; border-right: 0.5px solid var(--color-separator); }
+  .brand { display: flex; align-items: center; gap: 8px; font: 700 16px/22px var(--font-body); margin-bottom: 24px; }
+  .brand i { width: 24px; height: 24px; border-radius: 7px; background: var(--color-cta); color: var(--color-cta-text); display: grid; place-items: center; }
+  .st { display: flex; align-items: center; gap: 10px; height: 36px; font: 400 13px/18px var(--font-body); color: var(--color-text-tertiary); }
+  .st b { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--color-separator); font: 600 11px/16px var(--font-body); }
+  .st.done { color: var(--color-text-secondary); } .st.done b { border: 0; background: var(--color-fill); color: var(--color-done); }
+  .st.cur { color: var(--color-text); font-weight: 600; } .st.cur b { border: 0; background: var(--color-cta); color: var(--color-cta-text); }
+  .cont { padding: 28px 32px; position: relative; }
+  .cont h2 { font: 600 20px/26px var(--font-body); margin: 0 0 6px; }
+  .cont .lead { font: 400 13px/20px var(--font-body); color: var(--color-text-tertiary); margin: 0 0 20px; }
+  .wait { display: flex; align-items: center; gap: 8px; font: 400 13px/18px var(--font-body); color: var(--color-text-secondary); }
+  .foot { position: absolute; left: 32px; right: 32px; bottom: 24px; display: flex; gap: 8px; justify-content: flex-end; }
+  .foot .btn { height: 34px; padding: 0 16px; }
+  .chk { display: flex; align-items: center; gap: 10px; padding: 10px 14px; font: 400 13px/18px var(--font-body); }
+  .chk + .chk { border-top: 0.5px solid var(--color-separator); }
+  .chk .s { margin-left: auto; color: var(--color-text-tertiary); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wwin">
+  <div class="tbar">Rift 安装<span class="ctl"><span>—</span><span>☐</span><span>✕</span></span></div>
+  <div class="wbody">
+    <div class="steps">
+      <div class="brand"><i><ryugi-icon name="split" size="14"></ryugi-icon></i>Rift</div>
+      <div class="st done"><b>✓</b>安装</div>
+      <div class="st" data-s="join"><b>2</b>加入</div>
+      <div class="st" data-s="done"><b>3</b>完成</div>
+    </div>
+
+    <div class="cont" data-step="join">
+      <h2>把这台电脑加进来</h2>
+      <p class="lead">用已经加入 Rift 的手机扫一下，或者粘贴别人发给你的邀请链接。</p>
+      <div style="display:flex;gap:28px;align-items:flex-start">
+        <div class="qr" data-seed="pc-join-31"></div>
+        <div style="flex:1">
+          <div style="font:600 13px/18px var(--font-body);margin-bottom:8px">没有加入过的手机？</div>
+          <div class="inp"><span style="color:var(--color-text-tertiary)">粘贴邀请链接</span></div>
+          <div class="wait" style="margin-top:20px"><span class="spin"></span>正在等待手机确认…</div>
+        </div>
+      </div>
+      <div class="foot"><button class="btn ghost">稍后再说</button></div>
+    </div>
+
+    <div class="cont" data-step="done">
+      <h2>好了，mom-pc 已经加入</h2>
+      <p class="lead">Rift 会在后台运行，开机自动启动，右下角托盘里能看到状态。</p>
+      <div class="grp">
+        <div class="chk"><ryugi-icon name="check" size="14" style="color:var(--color-done)"></ryugi-icon>后台服务 riftd<span class="s">运行中 · 自动更新已开启</span></div>
+        <div class="chk"><ryugi-icon name="check" size="14" style="color:var(--color-done)"></ryugi-icon>可以用的设备<span class="s">gpu-box、mbp（陈屿分享）</span></div>
+        <div class="chk"><ryugi-icon name="minus" size="14" style="color:var(--color-text-tertiary)"></ryugi-icon>这台电脑上的 Agent<span class="s">没有装 · 可以直接用别人分享的额度</span></div>
+      </div>
+      <div class="foot"><button class="btn primary">打开 Rift</button></div>
+    </div>
+  </div>
+</div>
+<script src="../qr.js"></script>
+<script>
+  var step = (window.ryugiProps || {}).step || 'join';
+  document.querySelectorAll('[data-step]').forEach(function (e) { if (e.getAttribute('data-step') !== step) e.remove(); });
+  var st = document.querySelector('.st[data-s="' + step + '"]'); st.classList.add('cur');
+  if (step === 'done') { var j = document.querySelector('.st[data-s="join"]'); j.classList.add('done'); j.querySelector('b').textContent = '✓'; }
+</script>
+</body>
+</html>

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="../tokens.css" />
+<link rel="stylesheet" href="../app.css" />
+<link rel="stylesheet" href="../more.css" />
+</head>
+<body>
+<ryugi-ios-shell>
+  <div class="screen">
+    <div class="nav">
+      <span class="nav-title">任务</span>
+      <span class="glass">
+        <span><ryugi-icon symbol="magnifyingglass" name="search" size="20"></ryugi-icon></span>
+        <span><ryugi-icon symbol="line.3.horizontal.decrease" name="list-filter" size="20"></ryugi-icon></span>
+      </span>
+    </div>
+    <div class="nav-sub">3 台设备在线 · 1 个任务在等你</div>
+
+    <div class="scroll">
+      <div class="section-h" style="margin-top:4px">等你处理 <span class="count tnum">1</span></div>
+      <div class="await">
+        <span class="dot awaiting"><i></i></span>
+        <div>
+          <div class="row-title">修复断线重连后事件重复推送</div>
+          <div class="ask-label">请求执行命令</div>
+          <div class="ask">go test ./internal/stream/... -run TestReplay</div>
+          <div class="actions">
+            <button class="btn primary"><ryugi-icon name="check" size="16"></ryugi-icon>批准</button>
+            <button class="btn secondary">拒绝</button>
+            <button class="btn ghost">查看</button>
+          </div>
+          <div class="row-meta">
+            <span class="chip">CC</span>
+            <span class="route"><ryugi-icon name="laptop" size="12"></ryugi-icon>mbp</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-h">运行中 <span class="count tnum">2</span></div>
+      <div class="list">
+        <div class="row">
+          <span class="dot"><span class="spinner"></span></span>
+          <div style="min-width:0">
+            <div class="row-title">Flutter 端接入 tsnet 登录</div>
+            <div class="row-line">正在编辑 lib/net/tailnet_client.dart</div>
+            <div class="row-meta">
+              <span class="chip">agy</span>
+              <span class="route"><ryugi-icon name="laptop" size="12"></ryugi-icon>mbp</span>
+            </div>
+          </div>
+          <span class="row-time">6 分钟</span>
+        </div>
+        <div class="row">
+          <span class="dot"><span class="spinner"></span></span>
+          <div style="min-width:0">
+            <div class="row-title">排查 nightly 构建失败</div>
+            <div class="row-line">运行 make build-linux，已输出 1,204 行</div>
+            <div class="row-meta">
+              <span class="chip">CC</span>
+              <span class="route"><ryugi-icon name="server" size="12"></ryugi-icon>gpu-box<span class="via">← 额度 mbp</span></span>
+            </div>
+          </div>
+          <span class="row-time">23 分钟</span>
+        </div>
+      </div>
+
+      <div class="section-h">出错 <span class="count tnum">1</span></div>
+      <div class="list">
+        <div class="row">
+          <span class="dot error"><ryugi-icon name="circle-alert" size="16"></ryugi-icon></span>
+          <div style="min-width:0">
+            <div class="row-title">升级 Claude Code 后跑回归测试</div>
+            <div class="row-line">CLI 退出：OAuth token 已过期，请在 dev-sg 上重新执行 setup-token</div>
+            <div class="row-meta">
+              <span class="chip">CC</span>
+              <span class="route"><ryugi-icon name="server" size="12"></ryugi-icon>dev-sg</span>
+            </div>
+          </div>
+          <span class="row-time">09:12</span>
+        </div>
+      </div>
+
+      <div class="section-h">今天完成 <span class="count tnum">3</span></div>
+      <div class="list">
+        <div class="row compact"><span class="dot done"><ryugi-icon name="check" size="16"></ryugi-icon></span><div class="row-title">给 riftd 加 systemd 服务文件</div><span class="row-time">11:40</span></div>
+        <div class="row compact"><span class="dot done"><ryugi-icon name="check" size="16"></ryugi-icon></span><div class="row-title">整理 Claude Code stream-json 事件类型</div><span class="row-time">10:05</span></div>
+        <div class="row compact"><span class="dot done"><ryugi-icon name="check" size="16"></ryugi-icon></span><div class="row-title">SQLite 事件表加递增序号</div><span class="row-time">08:31</span></div>
+      </div>
+    </div>
+
+    <div class="dock">
+      <div class="tabs">
+        <span class="tab on"><ryugi-icon name="list-todo" size="18"></ryugi-icon>任务</span>
+        <span class="tab"><ryugi-icon name="server" size="18"></ryugi-icon>设备</span>
+        <span class="tab"><ryugi-icon name="settings" size="18"></ryugi-icon></span>
+      </div>
+      <span class="fab" aria-label="新建任务"><ryugi-icon symbol="plus" name="plus" size="24"></ryugi-icon></span>
+    </div>
+  </div>
+</ryugi-ios-shell>
+<script>
+  const a = (window.ryugiProps || {}).appearance;
+  if (a) document.querySelector('ryugi-ios-shell').setAttribute('appearance', a);
+  if ((window.ryugiProps || {}).offline) {
+    const sub = document.querySelector('.nav-sub');
+    sub.textContent = '显示的是 2 分钟前的状态';
+    const b = document.createElement('div');
+    b.className = 'banner';
+    b.innerHTML = '<span class="spinner"></span><span><b>网络已断开</b>，正在重连…</span><span class="r">重试</span>';
+    sub.after(b);
+    document.querySelector('.scroll').classList.add('stale');
+  }
+</script>
+</body>
+</html>
