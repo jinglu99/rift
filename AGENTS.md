@@ -23,7 +23,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 
 | 路径 | 职责 |
 |---|---|
-| `cmd/riftd` | 设备后台服务入口：`riftd up` / `riftd version` |
+| `cmd/riftd` | 设备后台服务入口：`riftd up` / `join` / `workdir` / `service` / `version` |
 | `cmd/rift-server` | 服务端入口 |
 | `internal/protocol` | 所有跨进程、跨设备的数据结构（唯一来源） |
 | `internal/agent` | 引擎无关的 `Adapter` / `Session` 接口；`claude/`、`agy/` 是各引擎实现 |
@@ -61,7 +61,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `make go-check` / `desktop-check` / `mobile-check` | 只检查一部分 |
 | `make fmt` | 自动格式化 Go 和桌面端 |
 | `make build` | 编译 Go 程序到 `bin/` |
-| `make dist` | 编译 Linux amd64 和 macOS arm64 的 riftd、rift-server 到 `bin/<系统>-<架构>/`，用于部署 |
+| `make dist` | 编译 Linux amd64、Linux arm64 和 macOS arm64 的 riftd、rift-server 到 `bin/<系统>-<架构>/`，用于部署 |
 | `make release` | 在 `make dist` 基础上把二进制、`install.sh`（固定到当前版本）和 `SHA256SUMS` 整理到 `bin/release/`，推送 `v<版本>` 标签后 GitHub Actions 用它发布 Release |
 | `make dev-riftd` | 启动本机 riftd（本地 socket `~/.rift/riftd.sock` + 调试端口 `127.0.0.1:17443`） |
 | `make dev-desktop` / `make dev-mobile` | 启动桌面端 / Expo 开发服务器 |
