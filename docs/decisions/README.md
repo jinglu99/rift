@@ -56,3 +56,4 @@
 | [0004](0004-no-local-git-hooks.md) | 不使用本地 git 钩子，靠 CI 和规范保证提交质量 | 生效 |
 | [0005](0005-ci-on-linux.md) | CI 跑在 Linux 上 | 生效 |
 | [0006](0006-public-npm-registry.md) | 依赖一律从公网 npm 安装 | 生效 |
+| [0007](0007-prototypes-directory.md) | 原型代码放在 prototypes/ | 生效 |
