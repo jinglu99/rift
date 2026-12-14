@@ -1,6 +1,7 @@
 package workdirs
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -103,4 +104,33 @@ func TestOpenCorrupt(t *testing.T) {
 	if _, err := Open(p); err == nil {
 		t.Fatal("corrupt config accepted")
 	}
+}
+
+// Clients index the list directly, so an empty allowlist must encode as [] rather than null.
+func TestEmptyEncodesAsArray(t *testing.T) {
+	root := t.TempDir()
+	proj := filepath.Join(root, "proj")
+	if err := os.Mkdir(proj, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	l, err := Open(filepath.Join(root, "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(what string, got []string) {
+		t.Helper()
+		if b, _ := json.Marshal(got); string(b) != "[]" {
+			t.Fatalf("%s encodes as %s, want []", what, b)
+		}
+	}
+	check("fresh All", l.All())
+	if _, err := l.Add(proj); err != nil {
+		t.Fatal(err)
+	}
+	got, err := l.Remove(proj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("Remove of last dir", got)
+	check("All after removing last dir", l.All())
 }

@@ -44,7 +44,7 @@ func Open(path string) (*List, error) {
 func (l *List) All() []string {
 	l.mu.RLock()
 	defer l.mu.RUnlock()
-	return slices.Clone(l.dirs)
+	return l.snapshot()
 }
 
 func (l *List) Add(dir string) ([]string, error) {
@@ -67,7 +67,7 @@ func (l *List) Add(dir string) ([]string, error) {
 			return nil, err
 		}
 	}
-	return slices.Clone(l.dirs), nil
+	return l.snapshot(), nil
 }
 
 func (l *List) Remove(dir string) ([]string, error) {
@@ -81,7 +81,12 @@ func (l *List) Remove(dir string) ([]string, error) {
 	if err := l.save(); err != nil {
 		return nil, err
 	}
-	return slices.Clone(l.dirs), nil
+	return l.snapshot(), nil
+}
+
+// snapshot never returns nil: clients index the list, and nil would encode as null.
+func (l *List) snapshot() []string {
+	return append([]string{}, l.dirs...)
 }
 
 func (l *List) save() error {
