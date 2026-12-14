@@ -65,3 +65,4 @@
 | [0013](0013-identity-token-format.md) | 身份令牌用 Ed25519 紧凑格式 | 生效 |
 | [0014](0014-fake-tailnet-build-tag.md) | 假 tailnet 只在 rifttest 构建标签下编译 | 生效 |
 | [0015](0015-join-command-bootstrap.md) | 设备用加入命令加入，第一台由 rift-server init 生成 | 生效 |
+| [0016](0016-device-load-metrics.md) | 设备负载的取值口径 | 生效 |

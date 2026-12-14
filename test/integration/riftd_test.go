@@ -28,6 +28,9 @@ func TestRiftdInfoOverLocalSocket(t *testing.T) {
 	if info.Owner != "tester" || info.Protocol != protocol.Version {
 		t.Fatalf("info = %+v", info)
 	}
+	if l := info.Load; l.MemTotalGB <= 0 || l.MemUsedGB <= 0 || l.Disk <= 0 || l.RunningTasks != 0 {
+		t.Fatalf("load = %+v", l)
+	}
 	want := map[protocol.AgentKind]string{protocol.AgentClaudeCode: "9.9.9-fake", protocol.AgentAntigravity: "9.9.8-fake"}
 	if len(info.Agents) != len(want) {
 		t.Fatalf("agents = %+v", info.Agents)

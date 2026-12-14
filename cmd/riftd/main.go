@@ -25,6 +25,7 @@ import (
 	"rift/internal/protocol"
 	"rift/internal/serverclient"
 	"rift/internal/store"
+	"rift/internal/sysload"
 	"rift/internal/tailnet"
 	"rift/internal/tasks"
 	"rift/internal/workdirs"
@@ -106,6 +107,7 @@ func up(args []string) error {
 		defer rm.net.Close()
 		owner = rm.id.UserName
 	}
+	sampler := sysload.New(*dataDir)
 	info := func(r *http.Request) protocol.Info {
 		in := protocol.Info{
 			Name:         *name,
@@ -114,7 +116,7 @@ func up(args []string) error {
 			RiftdVersion: version,
 			Protocol:     protocol.Version,
 			Workdirs:     wd.All(),
-			Load:         load(r.Context(), tm),
+			Load:         load(r.Context(), tm, sampler),
 		}
 		if rm != nil {
 			in.DeviceID = rm.net.Self().NodeID
@@ -236,8 +238,9 @@ func (rm *remote) serve(ctx context.Context, info api.InfoFunc, svc api.Services
 	return nil
 }
 
-func load(ctx context.Context, tm *tasks.Manager) protocol.Load {
-	var l protocol.Load
+func load(ctx context.Context, tm *tasks.Manager, s *sysload.Sampler) protocol.Load {
+	sys := s.Load(ctx)
+	l := protocol.Load{CPU: sys.CPU, MemUsedGB: sys.MemUsedGB, MemTotalGB: sys.MemTotalGB, Disk: sys.Disk}
 	list, err := tm.Tasks(ctx)
 	if err != nil {
 		return l

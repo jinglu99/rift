@@ -29,6 +29,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `internal/agent` | 引擎无关的 `Adapter` / `Session` 接口；`claude/`、`agy/` 是各引擎实现 |
 | `internal/api` | riftd 的 HTTP API |
 | `internal/token` | rift-server 签发、riftd 校验的身份令牌（决策 0013） |
+| `internal/sysload` | 本机 CPU、内存、磁盘负载（决策 0016） |
 | `internal/auth` | 判断请求来自谁：本地连接 = 设备主人；远程 = tailnet 标签 + 身份令牌 + 分享规则 |
 | `internal/tailnet` | tsnet 接入 |
 | `internal/discovery` | 监听 tailnet 成员和服务端设备列表 |

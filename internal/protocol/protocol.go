@@ -33,6 +33,7 @@ type AgentInfo struct {
 	TokenExpiresAt string    `json:"token_expires_at,omitempty"`
 }
 
+// Load: percentages are 0–100 and memory is in GiB (decision 0016).
 type Load struct {
 	CPU          float64 `json:"cpu"`
 	MemUsedGB    float64 `json:"mem_used"`
