@@ -7,14 +7,20 @@ import (
 	"time"
 )
 
+const defaultVersionTimeout = 5 * time.Second
+
 // CLIVersion runs `<bin> --version` and returns the first version-looking field.
+// The caller's deadline wins; without one it gives up after defaultVersionTimeout.
 func CLIVersion(ctx context.Context, bin string) (string, bool) {
 	path, err := exec.LookPath(bin)
 	if err != nil {
 		return "", false
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, defaultVersionTimeout)
+		defer cancel()
+	}
 	out, err := exec.CommandContext(ctx, path, "--version").Output()
 	if err != nil {
 		return "", true
