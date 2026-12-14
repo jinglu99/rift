@@ -1,0 +1,57 @@
+package protocol
+
+// Tailnet tags (device-discovery.md 3.2).
+const (
+	TagDevice = "tag:rift-device"
+	TagClient = "tag:rift-client"
+)
+
+type JoinRequest struct {
+	Code string `json:"code"`
+}
+
+type JoinResponse struct {
+	AuthKey          string `json:"auth_key"`
+	DeviceCredential string `json:"device_credential"`
+	ServerPubkey     string `json:"server_pubkey"`
+	UserID           string `json:"user_id"`
+	UserName         string `json:"user_name"`
+}
+
+type RegisterDeviceRequest struct {
+	NodeID   string `json:"node_id"`
+	Name     string `json:"name"`
+	Platform string `json:"platform"`
+}
+
+type TokenResponse struct {
+	Token     string `json:"token"`
+	ExpiresAt string `json:"expires_at"`
+}
+
+// ServerDevice is a device as rift-server knows it: who owns it, not whether it is online.
+type ServerDevice struct {
+	DeviceID     string `json:"device_id"`
+	Name         string `json:"name"`
+	OwnerID      string `json:"owner_id"`
+	Platform     string `json:"platform"`
+	RegisteredAt string `json:"registered_at"`
+}
+
+type JoinCommandResponse struct {
+	Command   string `json:"command"`
+	ExpiresAt string `json:"expires_at"`
+}
+
+type PubkeyResponse struct {
+	Pubkey string `json:"pubkey"`
+}
+
+// Device is one entry of a riftd's device directory, including itself.
+type Device struct {
+	Info     Info   `json:"info"`
+	Online   bool   `json:"online"`
+	LastSeen string `json:"last_seen,omitempty"`
+	Local    bool   `json:"local"`
+	Error    string `json:"error,omitempty"`
+}

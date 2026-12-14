@@ -1,7 +1,9 @@
 package integration
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -9,8 +11,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
+
+	"rift/internal/protocol"
+	"rift/internal/server/tsapi/tsapitest"
 )
 
 const testVersion = "0.0.0-it"
@@ -43,14 +49,30 @@ func TestRiftServerVersionAndHealth(t *testing.T) {
 		t.Fatalf("version = %q, want %q", got, testVersion)
 	}
 
+	ts := tsapitest.New(`{}`)
+	defer ts.Close()
+	data := t.TempDir()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	addr := l.Addr().String()
 	l.Close()
-	cmd := exec.Command(bin, "-addr", addr)
-	cmd.Stderr = os.Stderr
+	base := "http://" + addr
+
+	out, err := exec.Command(bin, "init", "--admin", "jinglu", "--data-dir", data, "--public-url", base).CombinedOutput()
+	if err != nil {
+		t.Fatalf("init: %v\n%s", err, out)
+	}
+	_, code, ok := strings.Cut(strings.TrimSpace(string(out)), "riftd up --join "+base+"#")
+	if !ok || code == "" {
+		t.Fatalf("init output = %q", out)
+	}
+
+	cmd := exec.Command(bin, "serve", "--addr", addr, "--data-dir", data, "--public-url", base)
+	cmd.Env = append(os.Environ(), "TS_OAUTH_CLIENT_ID="+tsapitest.ClientID, "TS_OAUTH_CLIENT_SECRET="+tsapitest.ClientSecret, "TS_API_URL="+ts.URL)
+	var logs bytes.Buffer
+	cmd.Stderr = &logs
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +83,7 @@ func TestRiftServerVersionAndHealth(t *testing.T) {
 
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		resp, err := http.Get("http://" + addr + "/healthz")
+		resp, err := http.Get(base + "/healthz")
 		if err == nil {
 			body, _ := io.ReadAll(resp.Body)
 			resp.Body.Close()
@@ -76,13 +98,36 @@ func TestRiftServerVersionAndHealth(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 
-	resp, err := http.Get("http://" + addr + "/v1/anything")
+	resp, err := http.Post(base+"/v1/join", "application/json", strings.NewReader(`{"code":"`+code+`"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var join protocol.JoinResponse
+	_ = json.NewDecoder(resp.Body).Decode(&join)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || join.UserName != "jinglu" || len(ts.Keys()) != 1 {
+		t.Fatalf("join = %d %+v keys=%d", resp.StatusCode, join, len(ts.Keys()))
+	}
+
+	resp, err = http.Get(base + "/v1/devices")
 	if err != nil {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusNotFound {
-		t.Fatalf("unknown path = %d, want 404", resp.StatusCode)
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("devices without credential = %d, want 401", resp.StatusCode)
+	}
+
+	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("rift-server exited with %v after SIGTERM", err)
+	}
+	for _, secret := range []string{code, join.DeviceCredential, join.AuthKey, tsapitest.ClientSecret} {
+		if strings.Contains(logs.String(), secret) {
+			t.Fatalf("rift-server log contains a secret:\n%s", logs.String())
+		}
 	}
 }
 

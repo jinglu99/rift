@@ -126,3 +126,51 @@ export type WorkdirRequest = {
 export type ErrorResponse = {
   error: string;
 };
+
+export type JoinRequest = {
+  code: string;
+};
+
+export type JoinResponse = {
+  auth_key: string;
+  device_credential: string;
+  server_pubkey: string;
+  user_id: string;
+  user_name: string;
+};
+
+export type RegisterDeviceRequest = {
+  node_id: string;
+  name: string;
+  platform: string;
+};
+
+export type TokenResponse = {
+  token: string;
+  expires_at: string;
+};
+
+export type ServerDevice = {
+  device_id: string;
+  name: string;
+  owner_id: string;
+  platform: string;
+  registered_at: string;
+};
+
+export type JoinCommandResponse = {
+  command: string;
+  expires_at: string;
+};
+
+export type PubkeyResponse = {
+  pubkey: string;
+};
+
+export type Device = {
+  info: Info;
+  online: boolean;
+  last_seen?: string;
+  local: boolean;
+  error?: string;
+};

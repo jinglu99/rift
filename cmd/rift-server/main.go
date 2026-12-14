@@ -1,25 +1,95 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"rift/internal/server"
+	"rift/internal/server/tsapi"
 )
 
 // version is set by `make build` from the VERSION file.
 var version = "dev"
 
+func usage() {
+	fmt.Fprintln(os.Stderr, `usage:
+  rift-server init --admin <名字> [--data-dir dir] [--public-url url]
+  rift-server serve [--addr :8080] [--data-dir dir] [--public-url url]
+  rift-server version
+
+Tailscale OAuth client 从环境变量 TS_OAUTH_CLIENT_ID、TS_OAUTH_CLIENT_SECRET 读取；TS_API_URL 可改 API 地址。`)
+	os.Exit(2)
+}
+
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "version" {
-		fmt.Println(version)
-		return
+	if len(os.Args) < 2 {
+		usage()
 	}
-	addr := flag.String("addr", ":8080", "listen address")
-	flag.Parse()
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok\n")) })
+	switch os.Args[1] {
+	case "version":
+		fmt.Println(version)
+	case "init", "serve":
+		if err := run(os.Args[1], os.Args[2:]); err != nil {
+			log.Fatal(err)
+		}
+	default:
+		usage()
+	}
+}
+
+func run(cmd string, args []string) error {
+	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
+	dataDir := fs.String("data-dir", "/var/lib/rift-server", "where the database and signing key live")
+	publicURL := fs.String("public-url", "http://localhost:8080", "address devices use to reach this server")
+	addr := fs.String("addr", ":8080", "listen address (serve)")
+	admin := fs.String("admin", "", "admin name (init, first run only)")
+	_ = fs.Parse(args)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	opts := server.Options{DataDir: *dataDir, PublicURL: *publicURL}
+	if id, secret := os.Getenv("TS_OAUTH_CLIENT_ID"), os.Getenv("TS_OAUTH_CLIENT_SECRET"); id != "" && secret != "" {
+		base := os.Getenv("TS_API_URL")
+		if base == "" {
+			base = tsapi.DefaultBase
+		}
+		opts.Keys = tsapi.New(base, id, secret, nil)
+	} else if cmd == "serve" {
+		log.Printf("没有设置 TS_OAUTH_CLIENT_ID / TS_OAUTH_CLIENT_SECRET，设备暂时无法加入")
+	}
+	s, err := server.Open(ctx, opts)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+
+	if cmd == "init" {
+		jc, err := s.Init(ctx, *admin)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("在第一台设备上运行（%s 前有效，只能用一次）：\n%s\n", jc.ExpiresAt, jc.Command)
+		return nil
+	}
+
+	srv := &http.Server{Addr: *addr, Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		<-ctx.Done()
+		shut, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(shut)
+	}()
 	log.Printf("rift-server %s listening on %s", version, *addr)
-	log.Fatal(http.ListenAndServe(*addr, mux))
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("serve: %w", err)
+	}
+	return nil
 }
