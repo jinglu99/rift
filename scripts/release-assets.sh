@@ -1,0 +1,23 @@
+#!/bin/sh
+# Collects bin/<os>-<arch>/ into the flat file set uploaded to a GitHub Release (decision 0020).
+set -eu
+version="$1"
+out=bin/release
+rm -rf "$out"
+mkdir -p "$out"
+for d in bin/*-*/; do
+	platform="$(basename "$d")"
+	[ "$platform" = release ] && continue
+	for b in riftd rift-server; do
+		cp "$d$b" "$out/$b-$platform"
+	done
+done
+sed "s/^RIFT_VERSION=latest$/RIFT_VERSION=v$version/" deploy/install.sh >"$out/install.sh"
+grep -q "^RIFT_VERSION=v$version$" "$out/install.sh" || { echo "install.sh 里没找到 RIFT_VERSION=latest" >&2; exit 1; }
+cd "$out"
+if command -v sha256sum >/dev/null 2>&1; then
+	sha256sum riftd-* rift-server-* install.sh >SHA256SUMS
+else
+	shasum -a 256 riftd-* rift-server-* install.sh >SHA256SUMS
+fi
+ls -1

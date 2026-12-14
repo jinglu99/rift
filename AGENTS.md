@@ -44,6 +44,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `test/fake-agents` | 代替真实 `claude` / `agy` 的脚本，供集成测试和 e2e 使用 |
 | `test/fake-tsapi` | 假 Tailscale API 程序，供桌面端多设备 e2e 使用 |
 | `desktop/e2e` | 桌面端 e2e（Playwright） |
+| `deploy/` | 一行安装脚本 `install.sh`（随 Release 发布）、Dockerfile |
 | `scripts/` | Makefile 用到的脚本 |
 
 新代码放进职责对应的包；没有合适的包时先在回复里说明再新建。
@@ -61,6 +62,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `make fmt` | 自动格式化 Go 和桌面端 |
 | `make build` | 编译 Go 程序到 `bin/` |
 | `make dist` | 编译 Linux amd64 和 macOS arm64 的 riftd、rift-server 到 `bin/<系统>-<架构>/`，用于部署 |
+| `make release` | 在 `make dist` 基础上把二进制、`install.sh`（固定到当前版本）和 `SHA256SUMS` 整理到 `bin/release/`，推送 `v<版本>` 标签后 GitHub Actions 用它发布 Release |
 | `make dev-riftd` | 启动本机 riftd（本地 socket `~/.rift/riftd.sock` + 调试端口 `127.0.0.1:17443`） |
 | `make dev-desktop` / `make dev-mobile` | 启动桌面端 / Expo 开发服务器 |
 
