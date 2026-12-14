@@ -123,7 +123,7 @@ sequenceDiagram
 | 1 | M4 只做 Android，iOS 等有签名再做（里程碑原写 iOS 和 Android 都过发版清单） | 重要（改里程碑范围） | 待负责人确认 | — |
 | 2 | 手机内嵌 Go 节点 + 回环接口（带每次启动的随机密钥），JS 用和桌面相同的接口 | 重要（安全） | 待负责人确认 | — |
 | 3 | Android release 签名密钥放哪里、APK 怎么分发（建议：密钥只在负责人电脑上，APK 作为 GitHub Release 附件） | 重要（凭证、外部服务） | 待负责人确认 | — |
-| 4 | 加入码分种类，手机用 `tag:rift-client` 且不进设备列表 | 一般 | 自定：按 3.2 实现；字段新增，不升协议版本 | 待写 |
+| 4 | 加入码分种类，手机用 `tag:rift-client` 且不进设备列表 | 一般 | 自定：按 3.2 实现；字段新增，不升协议版本 | 0022 |
 | 5 | 桌面和手机共用纯 TS 代码的方式 | 一般 | 自定：先试 `shared/` 目录（Metro `watchFolders` + Vite 别名）；工具链不配合就改为复制并加一致性检查 | 待写 |
 | 6 | gomobile 需要 `golang.org/x/mobile`；本机访问不到 golang.org | 一般 | 自定：只在 `make mobile-native` 里临时加入 go.mod（同原型做法），不进项目依赖；网络不通时用 `GOPROXY` 环境变量指定镜像 | 待写 |
 | 7 | Android 上 tsnet 需要 `feature/androidbin`，并设置 `TS_LOGS_DIR`、`TMPDIR` | 一般 | 自定：按原型做法 | — |

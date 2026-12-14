@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,6 +20,7 @@ import (
 	"rift/internal/protocol"
 	"rift/internal/server/tsapi"
 	"rift/internal/server/tsapi/tsapitest"
+	"rift/internal/store"
 	"rift/internal/token"
 )
 
@@ -207,7 +209,7 @@ func TestRegisterTokenDevices(t *testing.T) {
 		t.Fatalf("claims = %+v %v", claims, err)
 	}
 
-	jc, err := r.s.JoinCommand(ctx, cred)
+	jc, err := r.s.JoinCommand(ctx, cred, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +247,7 @@ func TestRegisterTokenDevices(t *testing.T) {
 		if _, err := r.s.Token(ctx, bad); !errors.Is(err, ErrUnauthorized) {
 			t.Fatalf("token(%q) err = %v", bad, err)
 		}
-		if _, err := r.s.JoinCommand(ctx, bad); !errors.Is(err, ErrUnauthorized) {
+		if _, err := r.s.JoinCommand(ctx, bad, ""); !errors.Is(err, ErrUnauthorized) {
 			t.Fatalf("join command(%q) err = %v", bad, err)
 		}
 	}
@@ -258,7 +260,7 @@ func TestRegisterRejectsOtherUsersDevice(t *testing.T) {
 	if _, err := r.s.db.Exec(`INSERT INTO users VALUES ('u_other', 'other', 0, 'x')`); err != nil {
 		t.Fatal(err)
 	}
-	jc, _ := r.s.newJoinCode(ctx, "u_other")
+	jc, _ := r.s.newJoinCode(ctx, "u_other", "")
 	other, err := r.s.Join(ctx, code(t, jc.Command))
 	if err != nil {
 		t.Fatal(err)
@@ -325,6 +327,12 @@ func TestHTTP(t *testing.T) {
 	if st, body := do("POST", "/v1/join-codes", join.DeviceCredential, nil); st != 200 || !strings.Contains(string(body), "install.sh | sh -s -- --join") {
 		t.Fatalf("join-codes = %d %s", st, body)
 	}
+	if st, body := do("POST", "/v1/join-codes", join.DeviceCredential, protocol.JoinCommandRequest{Kind: protocol.JoinKindClient}); st != 200 || !strings.Contains(string(body), `"link":"rift://join?`) {
+		t.Fatalf("client join-codes = %d %s", st, body)
+	}
+	if st, _ := do("POST", "/v1/join-codes", join.DeviceCredential, protocol.JoinCommandRequest{Kind: "printer"}); st != 400 {
+		t.Fatalf("unknown kind join-codes = %d", st)
+	}
 	for _, p := range []string{"/v1/devices"} {
 		if st, _ := do("GET", p, "", nil); st != 401 {
 			t.Fatalf("%s without credential = %d", p, st)
@@ -335,6 +343,112 @@ func TestHTTP(t *testing.T) {
 	}
 	if st, body := do("GET", "/v1/pubkey", "", nil); st != 200 || !strings.Contains(string(body), r.s.Pubkey()) {
 		t.Fatalf("pubkey = %d %s", st, body)
+	}
+}
+
+func linkCode(t *testing.T, link string) string {
+	t.Helper()
+	u, err := url.Parse(link)
+	if err != nil || u.Scheme != "rift" || u.Host != "join" || u.Query().Get("server") != "http://srv.test" || u.Query().Get("code") == "" {
+		t.Fatalf("link = %q", link)
+	}
+	return u.Query().Get("code")
+}
+
+func TestClientJoinCode(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	cred := r.joined(t, "nA")
+
+	jc, err := r.s.JoinCommand(ctx, cred, protocol.JoinKindClient)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if jc.Command != "" {
+		t.Fatalf("client join command = %q, want only a link", jc.Command)
+	}
+	join, err := r.s.Join(ctx, linkCode(t, jc.Link))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tags := tsapitest.TagsFromKey(join.AuthKey); !slices.Equal(tags, []string{protocol.TagClient}) {
+		t.Fatalf("client key tags = %v", tags)
+	}
+	// A phone registers to get identity tokens, but it is never offered as a device to run tasks on.
+	if err := r.s.Register(ctx, join.DeviceCredential, protocol.RegisterDeviceRequest{NodeID: "nP", Name: "phone", Platform: "android/arm64"}); err != nil {
+		t.Fatal(err)
+	}
+	tok, err := r.s.Token(ctx, join.DeviceCredential)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := base64.StdEncoding.DecodeString(r.s.Pubkey())
+	if claims, err := token.Verify(ed25519.PublicKey(raw), tok.Token, r.now); err != nil || claims.Device != "nP" {
+		t.Fatalf("phone claims = %+v %v", claims, err)
+	}
+	other, _ := r.s.JoinCommand(ctx, cred, protocol.JoinKindClient)
+	phone2, err := r.s.Join(ctx, linkCode(t, other.Link))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.s.Register(ctx, phone2.DeviceCredential, protocol.RegisterDeviceRequest{NodeID: "nA", Name: "renamed"}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("phone taking over a device err = %v", err)
+	}
+	for _, c := range []string{cred, join.DeviceCredential} {
+		devs, err := r.s.Devices(ctx, c)
+		if err != nil || len(devs) != 1 || devs[0].DeviceID != "nA" {
+			t.Fatalf("devices = %+v %v", devs, err)
+		}
+	}
+
+	dev, err := r.s.JoinCommand(ctx, cred, "")
+	if err != nil || dev.Link != "" {
+		t.Fatalf("default join command = %+v %v", dev, err)
+	}
+	devJoin, err := r.s.Join(ctx, code(t, dev.Command))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tags := tsapitest.TagsFromKey(devJoin.AuthKey); !slices.Equal(tags, []string{protocol.TagDevice}) {
+		t.Fatalf("device key tags = %v", tags)
+	}
+	if _, err := r.s.JoinCommand(ctx, cred, "printer"); !errors.Is(err, ErrBadRequest) {
+		t.Fatalf("unknown kind err = %v", err)
+	}
+}
+
+func TestUpgradeKeepsOldCodesAsDevices(t *testing.T) {
+	ctx := context.Background()
+	ts := tsapitest.New(`{}`)
+	defer ts.Close()
+	if _, err := EnsurePolicy(ctx, tsapi.New(ts.URL, tsapitest.ClientID, tsapitest.ClientSecret, nil)); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	old, err := store.OpenSQLite(ctx, filepath.Join(dir, "server.db"), migrations[:1], "rift-server")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.ExecContext(ctx, `INSERT INTO users VALUES ('u1', 'admin', 1, 'x');
+		INSERT INTO join_codes VALUES (?, 'u1', ?, NULL)`, hash("oldcode"), time.Now().Add(time.Hour).Unix()); err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+
+	r := &rig{ts: ts, dir: dir, now: time.Now()}
+	r.open(t)
+	join, err := r.s.Join(ctx, "oldcode")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tags := tsapitest.TagsFromKey(join.AuthKey); !slices.Equal(tags, []string{protocol.TagDevice}) {
+		t.Fatalf("old code key tags = %v", tags)
+	}
+	if err := r.s.Register(ctx, join.DeviceCredential, protocol.RegisterDeviceRequest{NodeID: "nOld", Name: "old"}); err != nil {
+		t.Fatal(err)
+	}
+	if devs, err := r.s.Devices(ctx, join.DeviceCredential); err != nil || len(devs) != 1 {
+		t.Fatalf("devices after upgrade = %+v %v", devs, err)
 	}
 }
 

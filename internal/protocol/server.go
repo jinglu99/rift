@@ -40,8 +40,21 @@ type ServerDevice struct {
 	RegisteredAt string `json:"registered_at"`
 }
 
+// Join code kinds: a device runs riftd and tasks; a client (the phone app) only operates other devices.
+const (
+	JoinKindDevice = "device"
+	JoinKindClient = "client"
+)
+
+type JoinCommandRequest struct {
+	// Kind defaults to JoinKindDevice.
+	Kind string `json:"kind,omitempty"`
+}
+
+// JoinCommandResponse carries a shell command for devices, or a rift://join link for clients.
 type JoinCommandResponse struct {
 	Command   string `json:"command"`
+	Link      string `json:"link,omitempty"`
 	ExpiresAt string `json:"expires_at"`
 }
 

@@ -13,7 +13,7 @@ var protocolTypes = []any{
 	Info{}, AgentInfo{}, Load{}, Task{}, Event{}, CreateTaskRequest{}, SendMessageRequest{},
 	PermissionDecisionRequest{}, PermissionDecisionResponse{}, SetPermissionModeRequest{},
 	WorkdirRequest{}, ErrorResponse{}, JoinRequest{}, JoinResponse{}, RegisterDeviceRequest{},
-	TokenResponse{}, ServerDevice{}, JoinCommandResponse{}, PubkeyResponse{}, Device{},
+	TokenResponse{}, ServerDevice{}, JoinCommandRequest{}, JoinCommandResponse{}, PubkeyResponse{}, Device{},
 }
 
 var (

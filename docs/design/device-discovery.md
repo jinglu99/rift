@@ -33,7 +33,7 @@ riftd 和手机订阅 tailnet 成员变化（WatchIPNBus），同时从服务端
 |---|---|
 | 电脑（macOS / Windows） | 双击安装包，安装后自动打开邀请页，用已登录的手机扫码确认；服务端签发一次性标签密钥，riftd 以 `tag:rift-device` 加入 |
 | 服务器（Linux / Docker） | `riftd up`，终端打印二维码，用已登录的手机扫码确认；或在桌面端“添加设备”页复制一条带一次性密钥的一行安装命令（24 小时有效）：`curl -fsSL <Release 地址>/install.sh | sh -s -- --join '<服务端地址>#<加入码>'`，下载 riftd、校验、加入并注册后台服务（决策 0020） |
-| 手机 App | 点邀请链接，App 以 `tag:rift-client` 加入；不需要 Tailscale 账号 |
+| 手机 App | 在桌面端“添加手机”拿到一次性链接 `rift://join?server=<服务端地址>&code=<加入码>`（24 小时有效），App 以 `tag:rift-client` 加入；手机不出现在设备列表里（决策 0022）；不需要 Tailscale 账号 |
 | 桌面端 | 不单独加入 tailnet，只连本机 riftd |
 
 加入成功后，riftd / App 用邀请时拿到的令牌向服务端登记自己的 tailnet 设备 ID（StableNodeID），服务端记下“这台设备属于谁”。

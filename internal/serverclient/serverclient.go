@@ -164,9 +164,9 @@ func (c *Client) Devices(ctx context.Context) ([]protocol.ServerDevice, error) {
 	return out, err
 }
 
-func (c *Client) JoinCommand(ctx context.Context) (protocol.JoinCommandResponse, error) {
+func (c *Client) JoinCommand(ctx context.Context, kind string) (protocol.JoinCommandResponse, error) {
 	var out protocol.JoinCommandResponse
-	err := c.do(ctx, http.MethodPost, "/v1/join-codes", nil, &out)
+	err := c.do(ctx, http.MethodPost, "/v1/join-codes", protocol.JoinCommandRequest{Kind: kind}, &out)
 	return out, err
 }
 

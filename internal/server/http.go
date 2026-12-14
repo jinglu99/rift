@@ -42,7 +42,12 @@ func (s *Server) Handler() http.Handler {
 		reply(w, r, resp, err)
 	})
 	mux.HandleFunc("POST /v1/join-codes", func(w http.ResponseWriter, r *http.Request) {
-		resp, err := s.JoinCommand(r.Context(), bearer(r))
+		// An empty body means a device join code, as before kinds existed.
+		var req protocol.JoinCommandRequest
+		if r.ContentLength != 0 && !readJSON(w, r, &req) {
+			return
+		}
+		resp, err := s.JoinCommand(r.Context(), bearer(r), req.Kind)
 		reply(w, r, resp, err)
 	})
 	return mux

@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -359,7 +360,12 @@ func TestDevicesEndpoints(t *testing.T) {
 
 	dir := devices.NewDirectory(nil)
 	dir.Offline(protocol.Info{DeviceID: "nB", Name: "box"}, "")
-	h = Handler(self, Services{Devices: dir, JoinCommand: func(context.Context) (protocol.JoinCommandResponse, error) {
+	var gotKind []string
+	h = Handler(self, Services{Devices: dir, JoinCommand: func(_ context.Context, kind string) (protocol.JoinCommandResponse, error) {
+		gotKind = append(gotKind, kind)
+		if kind == protocol.JoinKindClient {
+			return protocol.JoinCommandResponse{Link: "rift://join?code=y"}, nil
+		}
 		return protocol.JoinCommandResponse{Command: "curl -fsSL https://dl/install.sh | sh -s -- --join 'x#y'"}, nil
 	}})
 	_, body = call(h, "GET", "/v1/devices")
@@ -371,7 +377,20 @@ func TestDevicesEndpoints(t *testing.T) {
 	if code, body := call(h, "POST", "/v1/devices/join-command"); code != 200 || !strings.Contains(body, "--join 'x#y'") {
 		t.Fatalf("join-command = %d %s", code, body)
 	}
-	h = Handler(self, Services{JoinCommand: func(context.Context) (protocol.JoinCommandResponse, error) {
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/devices/join-command", strings.NewReader(`{"kind":"client"}`)))
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"link":"rift://join?code=y"`) {
+		t.Fatalf("phone join-command = %d %s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/devices/join-command", strings.NewReader(`{"kind":`)))
+	if rec.Code != 400 {
+		t.Fatalf("join-command with bad body = %d", rec.Code)
+	}
+	if !slices.Equal(gotKind, []string{"", "client"}) {
+		t.Fatalf("kinds passed on = %q", gotKind)
+	}
+	h = Handler(self, Services{JoinCommand: func(context.Context, string) (protocol.JoinCommandResponse, error) {
 		return protocol.JoinCommandResponse{}, errors.New("server down")
 	}})
 	if code, _ := call(h, "POST", "/v1/devices/join-command"); code != 502 {
@@ -389,7 +408,7 @@ func TestRemoteHandlerHasNoOwnerRoutes(t *testing.T) {
 		Remote: true, Workdirs: wd, Tasks: &tasks.Manager{},
 		Devices: devices.NewDirectory(nil),
 		Proxy:   http.HandlerFunc(func(http.ResponseWriter, *http.Request) { proxied = true }),
-		JoinCommand: func(context.Context) (protocol.JoinCommandResponse, error) {
+		JoinCommand: func(context.Context, string) (protocol.JoinCommandResponse, error) {
 			return protocol.JoinCommandResponse{}, nil
 		},
 	})

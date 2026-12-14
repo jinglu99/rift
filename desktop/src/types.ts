@@ -158,8 +158,13 @@ export type ServerDevice = {
   registered_at: string;
 };
 
+export type JoinCommandRequest = {
+  kind?: string;
+};
+
 export type JoinCommandResponse = {
   command: string;
+  link?: string;
   expires_at: string;
 };
 

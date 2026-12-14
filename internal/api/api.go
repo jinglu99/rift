@@ -31,7 +31,7 @@ type Services struct {
 	Devices *devices.Directory
 	// Proxy forwards /v1/devices/{id}/... to other devices.
 	Proxy       http.Handler
-	JoinCommand func(ctx context.Context) (protocol.JoinCommandResponse, error)
+	JoinCommand func(ctx context.Context, kind string) (protocol.JoinCommandResponse, error)
 	// Remote serves the tailnet listener: no device management, no forwarding, no whitelist edits.
 	Remote bool
 }
@@ -66,7 +66,11 @@ func (s Services) mountDevices(mux *http.ServeMux, info InfoFunc) {
 			writeError(w, http.StatusConflict, "这台设备还没有加入，不能添加其他设备")
 			return
 		}
-		jc, err := s.JoinCommand(r.Context())
+		var req protocol.JoinCommandRequest
+		if r.ContentLength != 0 && !decode(w, r, &req) {
+			return
+		}
+		jc, err := s.JoinCommand(r.Context(), req.Kind)
 		if err != nil {
 			writeError(w, http.StatusBadGateway, "向服务端申请加入命令失败："+err.Error())
 			return

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -36,6 +37,10 @@ var migrations = []string{
 		node_id TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
 	CREATE TABLE devices (node_id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
 		name TEXT NOT NULL, platform TEXT NOT NULL, registered_at TEXT NOT NULL);`,
+	// The kind travels join code -> credential -> device, so a client can never register itself as a device.
+	`ALTER TABLE join_codes ADD COLUMN kind TEXT NOT NULL DEFAULT 'device';
+	ALTER TABLE credentials ADD COLUMN kind TEXT NOT NULL DEFAULT 'device';
+	ALTER TABLE devices ADD COLUMN kind TEXT NOT NULL DEFAULT 'device';`,
 }
 
 // KeyIssuer issues tailnet auth keys; the Tailscale API client in production, a fake in tests.
@@ -149,19 +154,29 @@ func (s *Server) Init(ctx context.Context, admin string) (protocol.JoinCommandRe
 	} else if err != nil {
 		return protocol.JoinCommandResponse{}, fmt.Errorf("find admin: %w", err)
 	}
-	return s.newJoinCode(ctx, id)
+	return s.newJoinCode(ctx, id, protocol.JoinKindDevice)
 }
 
-func (s *Server) newJoinCode(ctx context.Context, userID string) (protocol.JoinCommandResponse, error) {
+func (s *Server) newJoinCode(ctx context.Context, userID, kind string) (protocol.JoinCommandResponse, error) {
+	if kind == "" {
+		kind = protocol.JoinKindDevice
+	}
+	if kind != protocol.JoinKindDevice && kind != protocol.JoinKindClient {
+		return protocol.JoinCommandResponse{}, fmt.Errorf("%w: unknown join kind %q", ErrBadRequest, kind)
+	}
 	code := randomString(16)
 	exp := s.now().Add(JoinCodeTTL)
-	if _, err := s.db.ExecContext(ctx, `INSERT INTO join_codes VALUES (?, ?, ?, NULL)`, hash(code), userID, exp.Unix()); err != nil {
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO join_codes (hash, user_id, expires_at, kind) VALUES (?, ?, ?, ?)`,
+		hash(code), userID, exp.Unix(), kind); err != nil {
 		return protocol.JoinCommandResponse{}, fmt.Errorf("store join code: %w", err)
 	}
-	return protocol.JoinCommandResponse{
-		Command:   fmt.Sprintf("curl -fsSL %s/install.sh | sh -s -- --join %s", s.download, shellQuote(s.publicURL+"#"+code)),
-		ExpiresAt: exp.UTC().Format(time.RFC3339),
-	}, nil
+	out := protocol.JoinCommandResponse{ExpiresAt: exp.UTC().Format(time.RFC3339)}
+	if kind == protocol.JoinKindClient {
+		out.Link = "rift://join?" + url.Values{"server": {s.publicURL}, "code": {code}}.Encode()
+	} else {
+		out.Command = fmt.Sprintf("curl -fsSL %s/install.sh | sh -s -- --join %s", s.download, shellQuote(s.publicURL+"#"+code))
+	}
+	return out, nil
 }
 
 // Join trades a join code for a tailnet key and a device credential; the code is consumed only if both succeed.
@@ -170,10 +185,10 @@ func (s *Server) Join(ctx context.Context, code string) (protocol.JoinResponse, 
 		return protocol.JoinResponse{}, ErrUnauthorized
 	}
 	h := hash(code)
-	var userID string
+	var userID, kind string
 	err := s.db.QueryRowContext(ctx,
-		`UPDATE join_codes SET used_at = ? WHERE hash = ? AND used_at IS NULL AND expires_at > ? RETURNING user_id`,
-		s.now().Unix(), h, s.now().Unix()).Scan(&userID)
+		`UPDATE join_codes SET used_at = ? WHERE hash = ? AND used_at IS NULL AND expires_at > ? RETURNING user_id, kind`,
+		s.now().Unix(), h, s.now().Unix()).Scan(&userID, &kind)
 	if errors.Is(err, sql.ErrNoRows) {
 		return protocol.JoinResponse{}, ErrUnauthorized
 	}
@@ -189,7 +204,11 @@ func (s *Server) Join(ctx context.Context, code string) (protocol.JoinResponse, 
 		release()
 		return protocol.JoinResponse{}, errors.New("服务端没有配置 Tailscale OAuth client")
 	}
-	key, err := s.keys.CreateAuthKey(ctx, []string{protocol.TagDevice}, AuthKeyExpiry)
+	tag := protocol.TagDevice
+	if kind == protocol.JoinKindClient {
+		tag = protocol.TagClient
+	}
+	key, err := s.keys.CreateAuthKey(ctx, []string{tag}, AuthKeyExpiry)
 	if err != nil {
 		release()
 		return protocol.JoinResponse{}, fmt.Errorf("签发 tailnet 加入密钥失败：%w", err)
@@ -200,7 +219,7 @@ func (s *Server) Join(ctx context.Context, code string) (protocol.JoinResponse, 
 		release()
 		return protocol.JoinResponse{}, fmt.Errorf("find user: %w", err)
 	}
-	if _, err := s.db.ExecContext(ctx, `INSERT INTO credentials VALUES (?, ?, '', ?)`, hash(cred), userID, s.stamp()); err != nil {
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO credentials (hash, user_id, node_id, created_at, kind) VALUES (?, ?, '', ?, ?)`, hash(cred), userID, s.stamp(), kind); err != nil {
 		release()
 		return protocol.JoinResponse{}, fmt.Errorf("store credential: %w", err)
 	}
@@ -208,7 +227,7 @@ func (s *Server) Join(ctx context.Context, code string) (protocol.JoinResponse, 
 }
 
 type caller struct {
-	credHash, userID, nodeID string
+	credHash, userID, nodeID, kind string
 }
 
 func (s *Server) authenticate(ctx context.Context, cred string) (caller, error) {
@@ -216,7 +235,7 @@ func (s *Server) authenticate(ctx context.Context, cred string) (caller, error) 
 		return caller{}, ErrUnauthorized
 	}
 	c := caller{credHash: hash(cred)}
-	err := s.db.QueryRowContext(ctx, `SELECT user_id, node_id FROM credentials WHERE hash = ?`, c.credHash).Scan(&c.userID, &c.nodeID)
+	err := s.db.QueryRowContext(ctx, `SELECT user_id, node_id, kind FROM credentials WHERE hash = ?`, c.credHash).Scan(&c.userID, &c.nodeID, &c.kind)
 	if errors.Is(err, sql.ErrNoRows) {
 		return caller{}, ErrUnauthorized
 	}
@@ -243,14 +262,17 @@ func (s *Server) Register(ctx context.Context, cred string, r protocol.RegisterD
 		return fmt.Errorf("begin register: %w", err)
 	}
 	defer tx.Rollback()
-	var owner string
-	err = tx.QueryRowContext(ctx, `SELECT user_id FROM devices WHERE node_id = ?`, r.NodeID).Scan(&owner)
+	var owner, kind string
+	err = tx.QueryRowContext(ctx, `SELECT user_id, kind FROM devices WHERE node_id = ?`, r.NodeID).Scan(&owner, &kind)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		_, err = tx.ExecContext(ctx, `INSERT INTO devices VALUES (?, ?, ?, ?, ?)`, r.NodeID, c.userID, r.Name, r.Platform, s.stamp())
+		_, err = tx.ExecContext(ctx, `INSERT INTO devices (node_id, user_id, name, platform, registered_at, kind) VALUES (?, ?, ?, ?, ?, ?)`,
+			r.NodeID, c.userID, r.Name, r.Platform, s.stamp(), c.kind)
 	case err != nil:
 	case owner != c.userID:
 		return fmt.Errorf("%w: device belongs to another user", ErrConflict)
+	case kind != c.kind:
+		return fmt.Errorf("%w: a %s credential cannot register a %s", ErrConflict, c.kind, kind)
 	default:
 		_, err = tx.ExecContext(ctx, `UPDATE devices SET name = ?, platform = ? WHERE node_id = ?`, r.Name, r.Platform, r.NodeID)
 	}
@@ -287,7 +309,7 @@ func (s *Server) Devices(ctx context.Context, cred string) ([]protocol.ServerDev
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT node_id, name, user_id, platform, registered_at FROM devices WHERE user_id = ? ORDER BY registered_at, node_id`, c.userID)
+	rows, err := s.db.QueryContext(ctx, `SELECT node_id, name, user_id, platform, registered_at FROM devices WHERE user_id = ? AND kind = 'device' ORDER BY registered_at, node_id`, c.userID)
 	if err != nil {
 		return nil, fmt.Errorf("list devices: %w", err)
 	}
@@ -303,13 +325,13 @@ func (s *Server) Devices(ctx context.Context, cred string) ([]protocol.ServerDev
 	return out, rows.Err()
 }
 
-// JoinCommand issues a join command for another device of the caller's user.
-func (s *Server) JoinCommand(ctx context.Context, cred string) (protocol.JoinCommandResponse, error) {
+// JoinCommand issues a join code of the given kind for the caller's user.
+func (s *Server) JoinCommand(ctx context.Context, cred, kind string) (protocol.JoinCommandResponse, error) {
 	c, err := s.authenticate(ctx, cred)
 	if err != nil {
 		return protocol.JoinCommandResponse{}, err
 	}
-	return s.newJoinCode(ctx, c.userID)
+	return s.newJoinCode(ctx, c.userID, kind)
 }
 
 // DefaultDownloadURL pins new devices to the server's own release, so they install a compatible riftd.

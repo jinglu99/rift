@@ -110,9 +110,13 @@ func TestJoinRegisterToken(t *testing.T) {
 	if err != nil || len(devs) != 1 || devs[0].DeviceID != "nA" {
 		t.Fatalf("devices = %+v %v", devs, err)
 	}
-	jc, err := c.JoinCommand(ctx)
+	jc, err := c.JoinCommand(ctx, "")
 	if err != nil || !strings.Contains(jc.Command, "install.sh | sh -s -- --join ") {
 		t.Fatalf("join command = %+v %v", jc, err)
+	}
+	jc, err = c.JoinCommand(ctx, protocol.JoinKindClient)
+	if err != nil || jc.Command != "" || !strings.HasPrefix(jc.Link, "rift://join?") {
+		t.Fatalf("phone join link = %+v %v", jc, err)
 	}
 }
 
