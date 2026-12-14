@@ -2,6 +2,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"rift/internal/devices"
 	"rift/internal/protocol"
 	"rift/internal/tasks"
 	"rift/internal/workdirs"
@@ -24,6 +26,14 @@ type Services struct {
 	Workdirs *workdirs.List
 	// Heartbeat is the SSE keep-alive interval.
 	Heartbeat time.Duration
+
+	// Devices is nil until this device has joined a tailnet.
+	Devices *devices.Directory
+	// Proxy forwards /v1/devices/{id}/... to other devices.
+	Proxy       http.Handler
+	JoinCommand func(ctx context.Context) (protocol.JoinCommandResponse, error)
+	// Remote serves the tailnet listener: no device management, no forwarding, no whitelist edits.
+	Remote bool
 }
 
 func Handler(info InfoFunc, svc Services) http.Handler {
@@ -31,9 +41,9 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 	mux.HandleFunc("GET /v1/info", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, info(r))
 	})
-	mux.HandleFunc("GET /v1/devices", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, []protocol.Info{info(r)})
-	})
+	if !svc.Remote {
+		svc.mountDevices(mux, info)
+	}
 	if svc.Tasks != nil {
 		if svc.Heartbeat == 0 {
 			svc.Heartbeat = 15 * time.Second
@@ -43,12 +53,39 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 	return mux
 }
 
+func (s Services) mountDevices(mux *http.ServeMux, info InfoFunc) {
+	mux.HandleFunc("GET /v1/devices", func(w http.ResponseWriter, r *http.Request) {
+		list := []protocol.Device{{Info: info(r), Online: true, Local: true}}
+		if s.Devices != nil {
+			list = append(list, s.Devices.List()...)
+		}
+		writeJSON(w, http.StatusOK, list)
+	})
+	mux.HandleFunc("POST /v1/devices/join-command", func(w http.ResponseWriter, r *http.Request) {
+		if s.JoinCommand == nil {
+			writeError(w, http.StatusConflict, "这台设备还没有加入，不能添加其他设备")
+			return
+		}
+		jc, err := s.JoinCommand(r.Context())
+		if err != nil {
+			writeError(w, http.StatusBadGateway, "向服务端申请加入命令失败："+err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, jc)
+	})
+	if s.Proxy != nil {
+		mux.Handle("/v1/devices/{id}/{rest...}", s.Proxy)
+	}
+}
+
 func (s Services) mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/workdirs", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, s.Workdirs.All())
 	})
-	mux.HandleFunc("POST /v1/workdirs", s.workdir(s.Workdirs.Add))
-	mux.HandleFunc("DELETE /v1/workdirs", s.workdir(s.Workdirs.Remove))
+	if !s.Remote {
+		mux.HandleFunc("POST /v1/workdirs", s.workdir(s.Workdirs.Add))
+		mux.HandleFunc("DELETE /v1/workdirs", s.workdir(s.Workdirs.Remove))
+	}
 
 	mux.HandleFunc("GET /v1/tasks", func(w http.ResponseWriter, r *http.Request) {
 		list, err := s.Tasks.Tasks(r.Context())

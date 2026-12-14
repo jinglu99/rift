@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 
 	"rift/internal/agent"
 	"rift/internal/agent/claude"
+	"rift/internal/devices"
 	"rift/internal/protocol"
 	"rift/internal/store"
 	"rift/internal/tasks"
@@ -334,5 +336,79 @@ func TestEventStreamRejectsBadSince(t *testing.T) {
 	var got protocol.ErrorResponse
 	if code := e.do(t, "GET", "/v1/events?since=abc", nil, &got); code != 400 || got.Error == "" {
 		t.Fatalf("%d %+v", code, got)
+	}
+}
+
+func TestDevicesEndpoints(t *testing.T) {
+	self := func(*http.Request) protocol.Info { return protocol.Info{DeviceID: "nSelf", Name: "mac"} }
+	call := func(h http.Handler, method, path string) (int, string) {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+		return rec.Code, rec.Body.String()
+	}
+
+	h := Handler(self, Services{})
+	code, body := call(h, "GET", "/v1/devices")
+	var list []protocol.Device
+	if err := json.Unmarshal([]byte(body), &list); code != 200 || err != nil || len(list) != 1 || !list[0].Local || !list[0].Online || list[0].Info.Name != "mac" {
+		t.Fatalf("not joined = %d %s", code, body)
+	}
+	if code, _ := call(h, "POST", "/v1/devices/join-command"); code != 409 {
+		t.Fatalf("join-command before joining = %d", code)
+	}
+
+	dir := devices.NewDirectory(nil)
+	dir.Offline(protocol.Info{DeviceID: "nB", Name: "box"}, "")
+	h = Handler(self, Services{Devices: dir, JoinCommand: func(context.Context) (protocol.JoinCommandResponse, error) {
+		return protocol.JoinCommandResponse{Command: "riftd up --join x#y"}, nil
+	}})
+	_, body = call(h, "GET", "/v1/devices")
+	list = nil
+	_ = json.Unmarshal([]byte(body), &list)
+	if len(list) != 2 || list[1].Info.DeviceID != "nB" || list[1].Local {
+		t.Fatalf("joined = %s", body)
+	}
+	if code, body := call(h, "POST", "/v1/devices/join-command"); code != 200 || !strings.Contains(body, "riftd up --join") {
+		t.Fatalf("join-command = %d %s", code, body)
+	}
+	h = Handler(self, Services{JoinCommand: func(context.Context) (protocol.JoinCommandResponse, error) {
+		return protocol.JoinCommandResponse{}, errors.New("server down")
+	}})
+	if code, _ := call(h, "POST", "/v1/devices/join-command"); code != 502 {
+		t.Fatalf("join-command with server down = %d", code)
+	}
+}
+
+func TestRemoteHandlerHasNoOwnerRoutes(t *testing.T) {
+	proxied := false
+	wd, err := workdirs.Open(filepath.Join(t.TempDir(), "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := Handler(func(*http.Request) protocol.Info { return protocol.Info{} }, Services{
+		Remote: true, Workdirs: wd, Tasks: &tasks.Manager{},
+		Devices: devices.NewDirectory(nil),
+		Proxy:   http.HandlerFunc(func(http.ResponseWriter, *http.Request) { proxied = true }),
+		JoinCommand: func(context.Context) (protocol.JoinCommandResponse, error) {
+			return protocol.JoinCommandResponse{}, nil
+		},
+	})
+	for _, c := range []struct{ method, path string }{
+		{"GET", "/v1/devices"},
+		{"POST", "/v1/devices/join-command"},
+		{"GET", "/v1/devices/nB/v1/info"},
+		{"POST", "/v1/workdirs"},
+		{"DELETE", "/v1/workdirs"},
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(c.method, c.path, strings.NewReader(`{"path":"/tmp"}`)))
+		if rec.Code/100 == 2 || proxied {
+			t.Fatalf("remote %s %s = %d proxied=%v", c.method, c.path, rec.Code, proxied)
+		}
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/v1/workdirs", nil))
+	if rec.Code != 200 {
+		t.Fatalf("remote GET workdirs = %d", rec.Code)
 	}
 }
