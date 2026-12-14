@@ -156,7 +156,7 @@ tailnet 用假实现：`internal/tailnet/fake`，只在 `-tags rifttest` 时编�
 | M3-8 | 无标签、令牌过期、设备 ID 不符、伪造签名、不是主人，全部 403 且响应相同 | 设备 B 用 A 的令牌访问 C 被拒 | |
 | M3-9 | 取交集、上下线、删除、心跳 | 设备 B 上线后 A 的目录 10 秒内出现 B；B 停止后标离线 | |
 | M3-11 | 转发路径解析、离线 502、只转发白名单内的路径 | 经 A 在 B 上建任务、审批、事件流补拉 | e2e：设备页、选另一台设备跑任务 |
-| M3-12 | 生成的 plist / unit 内容 | | 人工：Mac 和 Linux 各装一次 |
+| M3-12 | 生成的 plist / unit 内容 | | 人工：Mac 和 Linux 各装一次（2026-12-15 已通过） |
 | M3-13/14 | 状态归约：多设备任务合并、离线显示 | | e2e + 对照画板 |
 
 发版清单里的“两台真实设备经 tailnet 互相发现”第一次人工通过。（2026-12-15 已通过：三台真实设备互相发现，桌面端在开发机上选测试服务器为执行设备，新建任务、审批、完成）
@@ -200,3 +200,4 @@ tailnet 用假实现：`internal/tailnet/fake`，只在 `-tags rifttest` 时编�
 | 2026-12-14 | M3-7：真实实现放在 `internal/tailnet/ts`（tsnet，关闭日志上传），用 tailscale.com 的 testcontrol 在进程内测试；访问规则改为 HuJSON 补丁写入。依赖 tailscale.com v1.106.5，Go 版本随之升到 1.27.4 |
 | 2026-12-15 | 真实 Tailscale 联调：签发设备密钥被拒，改为凭证只挂 `tag:rift-server` 并由它管理另外两个标签；rift-server 启动时先同步写访问规则；假 Tailscale API 按真实规则检查签发 |
 | 2026-12-15 | 真实 Tailscale 联调发现两个问题并修复：对方 riftd 重启后第一个转发的写请求复用旧连接失败（写请求改为不复用连接）；新设备白名单为空时 riftd 返回 `null`，桌面端新建任务白屏（改为返回 `[]`）。M3-0 结果写进 agent-integration.md 7.4：A6、A7 通过，A5 与官方客户端共存因测试机没装官方客户端未验证 |
+| 2026-12-15 | M3-12 人工验证：测试 Mac 上 `riftd service install` 后由 launchd 运行，强制结束后自动拉起；测试服务器上由 systemd 用户服务运行，强制结束后自动拉起，执行提示的 `loginctl enable-linger` 后未登录也常驻 |
