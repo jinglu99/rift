@@ -68,3 +68,4 @@
 | [0016](0016-device-load-metrics.md) | 设备负载的取值口径 | 生效 |
 | [0017](0017-tsnet-no-log-upload.md) | tsnet 不上传日志，实现放在 internal/tailnet/ts | 生效 |
 | [0018](0018-policy-hujson-patch.md) | 访问规则以 HuJSON 补丁方式写入 | 生效 |
+| [0019](0019-rift-server-owner-tag.md) | OAuth 凭证只挂管理标签 tag:rift-server | 生效 |

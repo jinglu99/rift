@@ -49,8 +49,10 @@ riftd 和手机订阅 tailnet 成员变化（WatchIPNBus），同时从服务端
 ```jsonc
 {
   "tagOwners": {
-    "tag:rift-device": ["autogroup:admin"],
-    "tag:rift-client": ["autogroup:admin"]
+    // 只挂在 rift-server 的 OAuth 凭证上，不挂在任何设备上
+    "tag:rift-server": ["autogroup:admin"],
+    "tag:rift-device": ["autogroup:admin", "tag:rift-server"],
+    "tag:rift-client": ["autogroup:admin", "tag:rift-server"]
   },
   "grants": [
     // 手机和所有 riftd 都能访问 riftd 的端口；其余端口一律不通
@@ -59,6 +61,8 @@ riftd 和手机订阅 tailnet 成员变化（WatchIPNBus），同时从服务端
   ]
 }
 ```
+
+Tailscale 要求 OAuth 凭证签发的密钥带上凭证的全部标签，或只带被凭证标签管理的标签，所以 rift-server 的 OAuth 凭证只挂 `tag:rift-server`，由它管理另外两个标签，才能分别签发设备和手机的密钥（决策 0019）。服务端只补上缺少的管理者，管理员加的其他管理者保留；启动时先同步写一次再开始接受加入请求。
 
 tailnet 层只保证“Rift 的设备之间只能访问 7443 端口”；某个用户能不能用某台设备，由 3.5 的应用层校验决定。
 

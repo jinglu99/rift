@@ -39,6 +39,9 @@ func newRig(t *testing.T) *rig {
 	t.Helper()
 	ts := tsapitest.New(`{}`)
 	t.Cleanup(ts.Close)
+	if _, err := server.EnsurePolicy(context.Background(), tsapi.New(ts.URL, tsapitest.ClientID, tsapitest.ClientSecret, nil)); err != nil {
+		t.Fatal(err)
+	}
 	r := &rig{now: time.Now()}
 	s, err := server.Open(context.Background(), server.Options{DataDir: t.TempDir(), PublicURL: "http://unused",
 		Keys: tsapi.New(ts.URL, tsapitest.ClientID, tsapitest.ClientSecret, nil), Now: func() time.Time { return r.now }})

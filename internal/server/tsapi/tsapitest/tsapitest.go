@@ -4,19 +4,26 @@ package tsapitest
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/tailscale/hujson"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/tailscale/hujson"
+
+	"rift/internal/protocol"
 )
 
 const (
 	ClientID     = "fake-client"
 	ClientSecret = "fake-secret"
 )
+
+// ClientTags are the tags on the fake OAuth client, as an admin sets them up for rift-server.
+var ClientTags = []string{protocol.TagServer}
 
 // Key is an auth key the fake issued.
 type Key struct {
@@ -119,6 +126,10 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := body.Capabilities.Devices.Create
+	if !s.mayIssueLocked(c.Tags) {
+		http.Error(w, fmt.Sprintf(`{"message":"requested tags %v are invalid or not permitted"}`, c.Tags), http.StatusBadRequest)
+		return
+	}
 	// The key encodes its tags so the fake tailnet can tag the device that joins with it.
 	k := Key{Key: fmt.Sprintf("tskey-auth-fake%d-%s", len(s.keys)+1, strings.Join(c.Tags, ",")),
 		Tags: c.Tags, Preauthorized: c.Preauthorized, Reusable: c.Reusable, ExpirySeconds: body.ExpirySeconds}
@@ -163,4 +174,30 @@ func TagsFromKey(key string) []string {
 		return nil
 	}
 	return strings.Split(tags, ",")
+}
+
+// mayIssueLocked mirrors Tailscale: a key carries exactly the client's tags, or only tags the client's tags own.
+func (s *Server) mayIssueLocked(tags []string) bool {
+	if len(tags) == 0 {
+		return false
+	}
+	if len(tags) == len(ClientTags) && !slices.ContainsFunc(tags, func(t string) bool { return !slices.Contains(ClientTags, t) }) {
+		return true
+	}
+	std, err := hujson.Standardize(append([]byte(nil), s.policy...))
+	if err != nil {
+		return false
+	}
+	var p struct {
+		TagOwners map[string][]string `json:"tagOwners"`
+	}
+	if json.Unmarshal(std, &p) != nil {
+		return false
+	}
+	for _, t := range tags {
+		if !slices.ContainsFunc(p.TagOwners[t], func(o string) bool { return slices.Contains(ClientTags, o) }) {
+			return false
+		}
+	}
+	return true
 }

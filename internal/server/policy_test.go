@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tailscale/hujson"
 
@@ -45,8 +46,16 @@ func TestEnsurePolicyKeepsOtherRules(t *testing.T) {
 		t.Fatalf("unrelated sections changed: %s", f.Policy())
 	}
 	owners := got["tagOwners"].(map[string]any)
-	if !reflect.DeepEqual(owners["tag:ci"], []any{"alice@example.com"}) || owners["tag:rift-device"] == nil || owners["tag:rift-client"] == nil {
+	if !reflect.DeepEqual(owners["tag:ci"], []any{"alice@example.com"}) ||
+		!reflect.DeepEqual(owners["tag:rift-server"], []any{"autogroup:admin"}) ||
+		!reflect.DeepEqual(owners["tag:rift-device"], []any{"autogroup:admin", "tag:rift-server"}) ||
+		!reflect.DeepEqual(owners["tag:rift-client"], []any{"autogroup:admin", "tag:rift-server"}) {
 		t.Fatalf("tagOwners = %v", owners)
+	}
+	for _, tag := range []string{"tag:rift-device", "tag:rift-client"} {
+		if _, err := c.CreateAuthKey(ctx, []string{tag}, time.Hour); err != nil {
+			t.Fatalf("key for %s after ensure: %v", tag, err)
+		}
 	}
 	grants := got["grants"].([]any)
 	if len(grants) != 2 || !reflect.DeepEqual(grants[0], before["grants"].([]any)[0]) || !reflect.DeepEqual(grants[1], riftGrant) {
@@ -60,6 +69,19 @@ func TestEnsurePolicyKeepsOtherRules(t *testing.T) {
 	f.EditPolicy(existing)
 	if changed, err := EnsurePolicy(ctx, c); err != nil || !changed {
 		t.Fatalf("after manual removal = %v %v", changed, err)
+	}
+}
+
+func TestEnsurePolicyKeepsAddedOwners(t *testing.T) {
+	f := tsapitest.New(`{"tagOwners":{"tag:rift-device":["autogroup:admin","bob@example.com"]}}`)
+	defer f.Close()
+	c := tsapi.New(f.URL, tsapitest.ClientID, tsapitest.ClientSecret, nil)
+	if _, err := EnsurePolicy(context.Background(), c); err != nil {
+		t.Fatal(err)
+	}
+	owners := decode(t, f.Policy())["tagOwners"].(map[string]any)
+	if want := []any{"autogroup:admin", "bob@example.com", "tag:rift-server"}; !reflect.DeepEqual(owners["tag:rift-device"], want) {
+		t.Fatalf("tag:rift-device owners = %v, want %v", owners["tag:rift-device"], want)
 	}
 }
 

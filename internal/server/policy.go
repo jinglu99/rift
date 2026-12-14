@@ -25,9 +25,11 @@ type PolicyStore interface {
 	SetPolicy(ctx context.Context, policy []byte, etag string) error
 }
 
-var riftTagOwners = map[string]any{
-	protocol.TagDevice: []any{"autogroup:admin"},
-	protocol.TagClient: []any{"autogroup:admin"},
+// riftTagOwners are the owners each Rift tag must have; owners an admin added are kept.
+var riftTagOwners = map[string][]string{
+	protocol.TagServer: {"autogroup:admin"},
+	protocol.TagDevice: {"autogroup:admin", protocol.TagServer},
+	protocol.TagClient: {"autogroup:admin", protocol.TagServer},
 }
 
 // riftGrant lets Rift clients and devices reach riftd's port on Rift devices (device-discovery.md 3.2).
@@ -58,12 +60,20 @@ func mergePolicy(raw []byte) ([]byte, bool, error) {
 		Value any    `json:"value"`
 	}
 	var ops []op
-	if owners, ok := p["tagOwners"].(map[string]any); !ok {
+	owners, ok := p["tagOwners"].(map[string]any)
+	if !ok {
 		ops = append(ops, op{"add", "/tagOwners", riftTagOwners})
 	} else {
 		for _, tag := range slices.Sorted(maps.Keys(riftTagOwners)) {
-			if want := riftTagOwners[tag]; !reflect.DeepEqual(owners[tag], want) {
-				ops = append(ops, op{"add", "/tagOwners/" + pointerEscape(tag), want})
+			have, _ := owners[tag].([]any)
+			next := slices.Clone(have)
+			for _, o := range riftTagOwners[tag] {
+				if !slices.Contains(have, any(o)) {
+					next = append(next, o)
+				}
+			}
+			if len(next) != len(have) || have == nil {
+				ops = append(ops, op{"add", "/tagOwners/" + pointerEscape(tag), next})
 			}
 		}
 	}

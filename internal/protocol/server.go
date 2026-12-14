@@ -4,6 +4,8 @@ package protocol
 const (
 	TagDevice = "tag:rift-device"
 	TagClient = "tag:rift-client"
+	// TagServer is only on rift-server's OAuth client; it owns the other two so the client can issue either key.
+	TagServer = "tag:rift-server"
 )
 
 type JoinRequest struct {

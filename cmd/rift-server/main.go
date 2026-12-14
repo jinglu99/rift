@@ -83,6 +83,10 @@ func run(cmd string, args []string) error {
 	}
 
 	if ts != nil {
+		// Keys for Rift tags can only be issued once the policy says tag:rift-server owns them.
+		if _, err := server.EnsurePolicy(ctx, ts); err != nil {
+			log.Printf("tailnet 访问规则检查失败：%v", err)
+		}
 		go server.MaintainPolicy(ctx, ts, 10*time.Minute)
 	}
 	srv := &http.Server{Addr: *addr, Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}

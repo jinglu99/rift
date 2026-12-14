@@ -33,6 +33,9 @@ func newRig(t *testing.T) *rig {
 	t.Helper()
 	ts := tsapitest.New(`{}`)
 	t.Cleanup(ts.Close)
+	if _, err := EnsurePolicy(context.Background(), tsapi.New(ts.URL, tsapitest.ClientID, tsapitest.ClientSecret, nil)); err != nil {
+		t.Fatal(err)
+	}
 	r := &rig{ts: ts, dir: t.TempDir(), now: time.Unix(1_800_000_000, 0)}
 	r.open(t)
 	return r

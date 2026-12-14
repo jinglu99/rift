@@ -11,8 +11,21 @@ import (
 	"rift/internal/server/tsapi/tsapitest"
 )
 
-func TestCreateAuthKey(t *testing.T) {
+func TestCreateAuthKeyNeedsOwnedTags(t *testing.T) {
 	f := tsapitest.New(`{}`)
+	defer f.Close()
+	c := New(f.URL, tsapitest.ClientID, tsapitest.ClientSecret, nil)
+	_, err := c.CreateAuthKey(context.Background(), []string{"tag:rift-device"}, time.Hour)
+	if err == nil || !strings.Contains(err.Error(), "400") || !strings.Contains(err.Error(), "not permitted") {
+		t.Fatalf("key for a tag the client does not own: err = %v", err)
+	}
+	if len(f.Keys()) != 0 {
+		t.Fatalf("keys = %+v", f.Keys())
+	}
+}
+
+func TestCreateAuthKey(t *testing.T) {
+	f := tsapitest.New(`{"tagOwners":{"tag:rift-device":["tag:rift-server"]}}`)
 	defer f.Close()
 	c := New(f.URL, tsapitest.ClientID, tsapitest.ClientSecret, nil)
 	key, err := c.CreateAuthKey(context.Background(), []string{"tag:rift-device"}, time.Hour)

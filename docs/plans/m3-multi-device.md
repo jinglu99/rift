@@ -174,6 +174,7 @@ tailnet 用假实现：`internal/tailnet/fake`，只在 `-tags rifttest` 时编�
 | 7 | 第一个用户（管理员）的设备如何加入：`rift-server init` 打印加入命令；后续设备由已加入的设备签发加入命令（代替设计文档中的手机扫码，手机在 M4） | 一般 | 自定；M4 加上扫码确认 | 0015 |
 | 10 | Tailscale 的访问规则文件是 HuJSON（可带注释），经 API 以 JSON 读出再写回会丢掉注释和格式 | 重要（会改动负责人的 tailnet 配置） | 改用 HuJSON 补丁，只加缺少的 Rift 条目，注释和其他内容保留；对负责人真实规则文件离线试算确认 | 0018 |
 | 8 | 新增 `internal/token`、`internal/server/tsapi`、`deploy/` | 一般 | 自定，理由见 3.4 | — |
+| 11 | OAuth 凭证签发的密钥必须带上凭证的全部标签，只签设备密钥被拒 | 重要（改动已定的访问规则） | 负责人确认（2026-12-15）：加管理标签 `tag:rift-server` 挂在凭证上，管理另外两个标签 | 0019 |
 | 9 | F8（agy 接入）排期 | 重要（里程碑范围） | 待负责人回复 | — |
 
 ## 6. 对长期文档的影响
@@ -197,3 +198,4 @@ tailnet 用假实现：`internal/tailnet/fake`，只在 `-tags rifttest` 时编�
 | 2026-12-14 | 设备目录改为只放内存，不建 SQLite 表：可随时重建，持久化只多出跨重启的“最后在线”时间，不值得一张表和迁移 |
 | 2026-12-14 | M3-14：桌面端主进程用 `StreamHub` 为本机和每台在线的其他设备各开一条事件流（远程的经本机 riftd 的 `/v1/devices/{id}/events` 转发），任务按“设备/任务 ID”区分；新建任务的执行设备只列在线设备，工作目录按所选设备实时读取，只有本机能在这里添加目录 |
 | 2026-12-14 | M3-7：真实实现放在 `internal/tailnet/ts`（tsnet，关闭日志上传），用 tailscale.com 的 testcontrol 在进程内测试；访问规则改为 HuJSON 补丁写入。依赖 tailscale.com v1.106.5，Go 版本随之升到 1.27.4 |
+| 2026-12-15 | 真实 Tailscale 联调：签发设备密钥被拒，改为凭证只挂 `tag:rift-server` 并由它管理另外两个标签；rift-server 启动时先同步写访问规则；假 Tailscale API 按真实规则检查签发 |
