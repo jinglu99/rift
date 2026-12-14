@@ -22,7 +22,7 @@ desktop-check:
 	cd desktop && npm run typecheck && npm run lint && npm test
 
 mobile-check:
-	cd mobile && npx tsc --noEmit && npm test
+	cd mobile && npx tsc --noEmit && npm run lint && npm test
 
 # Not part of check: packages the desktop app and drives it against a real riftd with fake agents.
 e2e: build
@@ -32,6 +32,7 @@ e2e: build
 fmt:
 	gofmt -w $(GO_DIRS)
 	cd desktop && npm run lint:fix
+	cd mobile && npm run lint:fix
 
 dev-riftd:
 	go run ./cmd/riftd up --dev-listen 127.0.0.1:17443

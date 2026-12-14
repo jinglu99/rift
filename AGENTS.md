@@ -113,6 +113,8 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 - 遵守 `mobile/AGENTS.md`：Expo API 以当前 SDK 的文档为准，不凭记忆；装包用 `npx expo install`。
 - 装包一律加 `--registry https://registry.npmjs.org`（桌面端也一样，`make setup` 已处理）。本机默认的 npm 源是公司内部镜像，不加的话锁文件会写进内部地址，公开仓库会泄露，CI 也装不上；提交前确认锁文件里的 `resolved` 地址全部以 `https://registry.npmjs.org/` 开头。
 - 颜色、间距、圆角只用 `src/theme/tokens.ts`。
+- 格式和 lint 同桌面端用 oxfmt / oxlint。
+- `npx expo install` 透传给 npm 的源要写成 `-- --registry=https://registry.npmjs.org`（带等号，否则参数会被拆错）；它总装进 `dependencies`，开发依赖装完要手动移到 `devDependencies` 再 `npm install` 同步锁文件。
 
 ## 界面文案
 

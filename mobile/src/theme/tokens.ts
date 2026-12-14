@@ -33,6 +33,11 @@ export const colors = {
 } as const;
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
-export const radius = { micro: 4, control: 8, container: 12, pill: 9999 } as const;
+export const radius = {
+  micro: 4,
+  control: 8,
+  container: 12,
+  pill: 9999,
+} as const;
 
 export type Palette = (typeof colors)['light'] | (typeof colors)['dark'];
