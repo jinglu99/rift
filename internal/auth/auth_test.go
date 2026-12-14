@@ -1,39 +1,128 @@
 package auth
 
 import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
+
+	"rift/internal/protocol"
+	"rift/internal/tailnet"
+	"rift/internal/token"
 )
 
-func TestRemoteDeniesByDefault(t *testing.T) {
+var routes = []struct{ method, path string }{
+	{http.MethodGet, "/v1/info"},
+	{http.MethodGet, "/v1/devices"},
+	{http.MethodPost, "/v1/devices/join-command"},
+	{http.MethodGet, "/v1/devices/nB/v1/info"},
+	{http.MethodPost, "/v1/sessions"},
+	{http.MethodGet, "/v1/tasks"},
+	{http.MethodPost, "/v1/tasks"},
+	{http.MethodGet, "/v1/tasks/t_1/events"},
+	{http.MethodPost, "/v1/tasks/t_1/messages"},
+	{http.MethodPost, "/v1/tasks/t_1/permissions/perm_1"},
+	{http.MethodPost, "/v1/tasks/t_1/interrupt"},
+	{http.MethodPut, "/v1/tasks/t_1/permission_mode"},
+	{http.MethodGet, "/v1/events"},
+	{http.MethodGet, "/v1/workdirs"},
+	{http.MethodPost, "/v1/workdirs"},
+	{http.MethodDelete, "/v1/workdirs"},
+	{http.MethodGet, "/v1/not-yet-written"},
+}
+
+func TestRemoteDeniesWithoutTrust(t *testing.T) {
 	reached := false
-	h := Remote(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached = true }))
-	for _, tc := range []struct{ method, path string }{
-		{http.MethodGet, "/v1/info"},
-		{http.MethodGet, "/v1/devices"},
-		{http.MethodPost, "/v1/sessions"},
-		{http.MethodGet, "/v1/tasks"},
-		{http.MethodPost, "/v1/tasks"},
-		{http.MethodGet, "/v1/tasks/t_1/events"},
-		{http.MethodPost, "/v1/tasks/t_1/messages"},
-		{http.MethodPost, "/v1/tasks/t_1/permissions/perm_1"},
-		{http.MethodPost, "/v1/tasks/t_1/interrupt"},
-		{http.MethodPut, "/v1/tasks/t_1/permission_mode"},
-		{http.MethodGet, "/v1/events"},
-		{http.MethodGet, "/v1/workdirs"},
-		{http.MethodPost, "/v1/workdirs"},
-		{http.MethodDelete, "/v1/workdirs"},
-		{http.MethodGet, "/v1/not-yet-written"},
+	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached = true })
+	for _, h := range []http.Handler{
+		Remote(RemoteConfig{}, inner),
+		Remote(RemoteConfig{
+			WhoIs: func(context.Context, string) (tailnet.Peer, error) {
+				return tailnet.Peer{NodeID: "nA", Tags: []string{protocol.TagDevice}}, nil
+			},
+			Trust: func() (Trust, bool) { return Trust{}, false },
+		}, inner),
 	} {
-		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+		for _, tc := range routes {
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, nil))
-			if rec.Code != http.StatusForbidden {
-				t.Fatalf("status = %d, want 403", rec.Code)
+			if rec.Code != http.StatusForbidden || reached {
+				t.Fatalf("%s %s: status = %d reached = %v", tc.method, tc.path, rec.Code, reached)
 			}
-			if reached {
-				t.Fatal("remote request reached the inner handler")
+		}
+	}
+}
+
+func TestRemoteChecks(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	_, otherPriv, _ := ed25519.GenerateKey(rand.Reader)
+	now := time.Unix(1_800_000_000, 0)
+	sign := func(k ed25519.PrivateKey, user, dev string, exp time.Duration) string {
+		return token.Sign(k, token.Claims{User: user, Device: dev, IssuedAt: now.Unix(), Expires: now.Add(exp).Unix()})
+	}
+	peers := map[string]tailnet.Peer{
+		"fake:nA":     {NodeID: "nA", Tags: []string{protocol.TagDevice}},
+		"fake:nPhone": {NodeID: "nPhone", Tags: []string{protocol.TagClient}},
+		"fake:nOther": {NodeID: "nOther", Tags: []string{"tag:ci"}},
+		"fake:nNone":  {NodeID: "nNone"},
+	}
+	cfg := RemoteConfig{
+		WhoIs: func(_ context.Context, addr string) (tailnet.Peer, error) {
+			p, ok := peers[addr]
+			if !ok {
+				return tailnet.Peer{}, errors.New("unknown")
+			}
+			return p, nil
+		},
+		Trust: func() (Trust, bool) { return Trust{Pubkey: pub, Owner: "u_me"}, true },
+		Now:   func() time.Time { return now },
+	}
+	var got Principal
+	h := Remote(cfg, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got, _ = From(r.Context()) }))
+
+	cases := []struct {
+		name, addr, auth string
+		want             int
+	}{
+		{"owner device", "fake:nA", "Rift " + sign(priv, "u_me", "nA", time.Hour), 200},
+		{"owner phone", "fake:nPhone", "Rift " + sign(priv, "u_me", "nPhone", time.Hour), 200},
+		{"no token", "fake:nA", "", 403},
+		{"bearer scheme", "fake:nA", "Bearer " + sign(priv, "u_me", "nA", time.Hour), 403},
+		{"expired", "fake:nA", "Rift " + sign(priv, "u_me", "nA", -time.Hour), 403},
+		{"forged signature", "fake:nA", "Rift " + sign(otherPriv, "u_me", "nA", time.Hour), 403},
+		{"token from another device", "fake:nA", "Rift " + sign(priv, "u_me", "nPhone", time.Hour), 403},
+		{"not the owner", "fake:nA", "Rift " + sign(priv, "u_someone", "nA", time.Hour), 403},
+		{"untagged peer", "fake:nNone", "Rift " + sign(priv, "u_me", "nNone", time.Hour), 403},
+		{"non-rift tag", "fake:nOther", "Rift " + sign(priv, "u_me", "nOther", time.Hour), 403},
+		{"unknown address", "127.0.0.1:5", "Rift " + sign(priv, "u_me", "nA", time.Hour), 403},
+	}
+	var deniedBody string
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got = Principal{}
+			req := httptest.NewRequest(http.MethodGet, "/v1/info", nil)
+			req.RemoteAddr = c.addr
+			if c.auth != "" {
+				req.Header.Set("Authorization", c.auth)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != c.want {
+				t.Fatalf("status = %d, want %d", rec.Code, c.want)
+			}
+			if c.want == 200 && (got.UserID != "u_me" || got.Local || got.Device == "") {
+				t.Fatalf("principal = %+v", got)
+			}
+			if c.want == 403 {
+				if deniedBody == "" {
+					deniedBody = rec.Body.String()
+				} else if rec.Body.String() != deniedBody {
+					t.Fatalf("denials differ: %q vs %q", rec.Body.String(), deniedBody)
+				}
 			}
 		})
 	}
