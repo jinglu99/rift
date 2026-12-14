@@ -26,6 +26,7 @@ mobile-check:
 
 # Not part of check: packages the desktop app and drives it against a real riftd with fake agents.
 e2e: build
+	go build -o bin/fakes/claude ./test/fake-agents/fakeclaude
 	cd desktop && npm run package && npm run e2e
 
 fmt:

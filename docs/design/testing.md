@@ -37,19 +37,18 @@
 
 `test/integration/` 编译真实的 `cmd/riftd`，在临时目录的 unix socket 上启动，经 HTTP 调用。
 
-- **假 Agent**：`test/fake-agents/claude`、`agy` 是 shell 脚本，代替真实 CLI。启动 riftd 时 `PATH` 只包含假 Agent 目录和系统目录，`HOME` 指向临时目录，避免读到本机真实配置。
+- **假 Agent**：假 Claude Code 是 Go 程序 `test/fake-agents/fakeclaude`（决策 0010），测试时编译成名为 `claude` 的可执行文件放在 `PATH` 最前；按消息里的标记模拟审批、流式输出、中断、撤销审批、异常退出、未登录和 `--resume`，标记约定见它的包注释。`agy` 暂时仍是只回答版本号的 shell 脚本 `test/fake-agents/agy`。启动 riftd 时 `PATH` 只包含假 Agent 目录和系统目录，`HOME` 指向临时目录，避免读到本机真实配置。
 - **socket 路径**：macOS 上 unix socket 路径不能超过 104 字节，`t.TempDir()` 太深，用 `os.MkdirTemp("", "rift")`。
-- **Agent 会话（原型 A、B 起）**：假 Agent 脚本改为回放录好的 stream-json / ACP 消息（放在 `test/fake-agents/fixtures/`），覆盖审批往返、中断、断线补拉。录制来源是真实 CLI 的输出，录制时去掉其中的令牌和个人路径。
+- **Agent 会话**：假 Agent 输出的消息格式以 `test/fake-agents/fixtures/` 里的录制和手写素材为准（录制来源是真实 CLI 的输出，录制时去掉其中的令牌和个人路径）；适配器的解析单测直接回放这些素材。
 - **tailnet（原型 A 起）**：鉴权逻辑通过注入 WhoIs 结果测试，不在测试里连真实 tailnet。
 
 ## 4. e2e
 
-`make e2e`：编译 riftd → 打包桌面端 → Playwright 跑 `desktop/e2e/`。
+`make e2e`：编译 riftd 和假 Claude Code（`bin/fakes/claude`）→ 打包桌面端 → Playwright 跑 `desktop/e2e/`。
 
 - 应用以打包后的可执行文件启动，带 `--remote-debugging-port`，Playwright 用 `connectOverCDP` 连接。打包配置关闭了 `--inspect`（Electron fuses），所以不能用 Playwright 自带的 `_electron.launch`。
-- 每个用例独立的 riftd socket 和 `--user-data-dir`，互不影响。
-- 现有用例：本机信息和 Agent 列表正确显示；riftd 未运行时提示连不上。
-- 新功能的主流程（新建任务 → 审批 → 完成）在对应原型完成时补进来。
+- 每个用例独立的 riftd socket、`HOME` 和 `--user-data-dir`，互不影响；启动时预先登记一个允许的工作目录。
+- 现有用例：新建任务页显示本机和 Claude Code；新建任务 → 等审批 → ⌘↵ 批准 → 完成；拒绝并说明、本任务内总是允许某个命令前缀；riftd 被杀掉再启动后自动重连、补齐且不重复；riftd 未运行时提示启动方式；打包后的渲染页带内容安全策略。
 - 不进 CI：需要打包，耗时长；macOS 以外的平台还没跑通。
 - 手机端暂无自动化 e2e，靠第 5 节清单。
 

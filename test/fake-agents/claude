@@ -1,3 +1,0 @@
-#!/bin/sh
-# Stands in for the real claude CLI in integration and e2e tests.
-echo "9.9.9-fake (Claude Code)"

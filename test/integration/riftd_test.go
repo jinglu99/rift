@@ -2,13 +2,8 @@
 package integration
 
 import (
-	"context"
 	"encoding/json"
-	"net"
-	"net/http"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"syscall"
 	"testing"
 	"time"
@@ -17,53 +12,15 @@ import (
 )
 
 func TestRiftdInfoOverLocalSocket(t *testing.T) {
-	bin := filepath.Join(t.TempDir(), "riftd")
-	if out, err := exec.Command("go", "build", "-o", bin, "rift/cmd/riftd").CombinedOutput(); err != nil {
-		t.Fatalf("build riftd: %v\n%s", err, out)
-	}
-
-	// macOS caps unix socket paths at 104 bytes; t.TempDir is too deep.
-	dir, err := os.MkdirTemp("", "rift")
+	r := newRiftd(t)
+	resp, err := r.client.Get("http://riftd/v1/info")
 	if err != nil {
 		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
-	socket := filepath.Join(dir, "riftd.sock")
-
-	fakes, err := filepath.Abs("../fake-agents")
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.Command(bin, "up", "--socket", socket)
-	cmd.Env = []string{"PATH=" + fakes + ":/usr/bin:/bin", "HOME=" + dir, "USER=tester"}
-	cmd.Stderr = os.Stderr
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = cmd.Process.Kill(); _, _ = cmd.Process.Wait() })
-
-	client := &http.Client{Transport: &http.Transport{
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "unix", socket)
-		},
-	}}
-	var resp *http.Response
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		resp, err = client.Get("http://riftd/v1/info")
-		if err == nil || time.Now().After(deadline) {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if err != nil {
-		t.Fatalf("riftd never answered: %v", err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
+	if resp.StatusCode != 200 {
 		t.Fatalf("status = %d", resp.StatusCode)
 	}
-
 	var info protocol.Info
 	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
 		t.Fatal(err)
@@ -81,7 +38,7 @@ func TestRiftdInfoOverLocalSocket(t *testing.T) {
 		}
 	}
 
-	st, err := os.Stat(socket)
+	st, err := os.Stat(r.socket)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,6 +46,8 @@ func TestRiftdInfoOverLocalSocket(t *testing.T) {
 		t.Fatalf("socket mode = %o, want 600", perm)
 	}
 
+	cmd := r.cmd
+	r.cmd = nil
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
@@ -100,6 +59,7 @@ func TestRiftdInfoOverLocalSocket(t *testing.T) {
 			t.Fatalf("riftd exited with %v after SIGTERM", err)
 		}
 	case <-time.After(5 * time.Second):
+		_ = cmd.Process.Kill()
 		t.Fatal("riftd did not exit after SIGTERM")
 	}
 }
