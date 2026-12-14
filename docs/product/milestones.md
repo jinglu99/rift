@@ -22,11 +22,11 @@ M1 原型验证同样要先写方案，内容是验证计划：每个待验证�
 |---|---|---|---|
 | M0 工程骨架 | 能编译、能检查、能测试 | — | — |
 | M1 原型验证 | 把高风险的未知项变成结论 | 原型 A / B / C | M0 |
-| M2 本机任务 | 在自己的 Mac 上用桌面端跑完一个 Claude Code 任务 | F3、F5–F7、F9、F22–F24、F26 | M1-A |
-| M3 多设备 | 在桌面端让另一台自己的设备跑任务 | F1、F1a、F2（macOS/Linux）、F4、F9a、F25；服务端基础 | M2、M1-A |
+| M2 本机任务 | 在自己的 Mac 上用桌面端跑完一个 Claude Code 任务 | F3、F5–F7、F9、F22–F24、F26 | M1-A（Claude Code 部分） |
+| M3 多设备 | 在桌面端让另一台自己的设备跑任务 | F1、F1a、F2（macOS/Linux）、F4、F9a、F25；服务端基础 | M2、M1-A（tsnet 部分，M3 开工前验证） |
 | M4 手机 App | 在手机上查看、审批、发起任意设备上的任务 | F15–F21 | M3、M1-C |
 | M5 借用额度 | 在 A 设备的文件上用 B 设备的 Claude Code 额度 | F10–F13、F14a | M3 |
-| M6 分享 | 把设备分享给家人，对方在 Windows 电脑上也能用 | F14、F2（Windows） | M5 |
+| M6 分享 | 把设备分享给家人，对方在 Windows 电脑上也能用 | F14、F2（Windows） | M5、M1-Windows（M6 开工前验证） |
 | M7 MVP 发布 | 家人能自己装好、自动更新、日常使用 | 自动更新、安装包、发版清单 | M4、M6 |
 
 M4 和 M5 都只依赖 M3，可以调换顺序；按“先让手机能用”的顺序排在前面。
@@ -38,7 +38,9 @@ M4 和 M5 都只依赖 M3，可以调换顺序；按“先让手机能用”的�
 - 手机端（Expo）空壳和主题
 - `make check`（三端单测、集成测试）、`make e2e`、CI、项目规范、文档目录
 
-## M1 原型验证
+## M1 原型验证（已完成，部分推迟）
+
+结论见 [plans/m1-prototypes.md](../plans/m1-prototypes.md) 第 8 节。
 
 目标：在写正式代码前，把会推翻设计的未知项验证掉。原型代码可以丢弃，结论必须写回文档。
 
@@ -48,6 +50,8 @@ M4 和 M5 都只依赖 M3，可以调换顺序；按“先让手机能用”的�
 | B | `agy acp`：权限审批回调、`session/load`、能否关闭内置文件和 shell 工具 | R2、R3 | agent-integration.md、requirements.md 的 F14a |
 | C | React Native 原生模块嵌入 tsnet：iOS 真机登录、发现设备、前后台切换后重连 | R1、R6、D3 | agent-integration.md |
 | Windows | 一台 Windows 电脑上跑 Claude Code、agy 和 riftd 雏形 | R8 | requirements.md 风险表 |
+
+负责人 2026-12-14 确认：原型 A 的 tsnet 部分挪到 M3 开工前、原型 C 挪到 M4 开工前、Windows 挪到 M6 开工前验证；M1 只完成原型 A 的 Claude Code 部分和原型 B。
 
 完成标准：
 

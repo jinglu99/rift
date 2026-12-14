@@ -195,3 +195,38 @@ tsnet 认证优先级：`AuthKey` → OAuth client secret（`TS_CLIENT_SECRET`�
 1. Flutter + tsnet（iOS 真机）：登录、发现节点、退到后台再回前台后重连
 2. Go 实现：调用 `claude` stream-json，完成一次 `can_use_tool` 审批往返和一次 `interrupt`
 3. Go 实现：作为 ACP 客户端调用 `agy acp`，验证 `request_permission` 和 `session/load`
+
+---
+
+## 7. M1 原型结论（2026-12-14）
+
+验证计划见 [plans/m1-prototypes.md](../plans/m1-prototypes.md)；原型代码在 `prototypes/`，录制素材在 `test/fake-agents/fixtures/`。
+
+### 7.1 agy ACP（原型 B，agy 1.5.30）
+
+| 项 | 结论 | 复现 |
+|---|---|---|
+| R3 权限审批回调 | **可行**。执行命令前 Agent 发 `session/request_permission`，`toolCall` 带 `name`（如 `run_command`）、`kind`（`execute`）、`title`、`rawInput`；`options` 只有 `allow_once` / `reject_once` 两项，**没有“总是允许”**，F9 的“总是允许”要由 riftd 自己记住命令前缀并自动回 `allow_once`。拒绝后工具调用以 `tool_call_update`（失败，内容含 `user denied permission`）结束，本轮正常 `end_turn` | `go run ./prototypes/agy` |
+| R3 恢复会话 | **可行**。`initialize` 返回 `agentCapabilities.loadSession: true`，另有 `sessionCapabilities.resume/close/list/fork`；新进程 `session/load` 原 `sessionId` 后会先回放历史 `session/update`，再继续对话且记得上下文 | 同上 |
+| 中断 | **可行**。`session/cancel` 通知后 `session/prompt` 返回 `stopReason: "cancelled"`，进程和会话都保留，可继续发消息 | 同上 |
+| R2 关闭内置文件和 shell 工具 | **有条件可行**。`session/new` 里的 `disableBuiltInTools`（驼峰、蛇形、放 `_meta` 都试过）在 1.5.30 **不生效**；`agy acp` 也不接受 `--settings`。可行做法：在 agy 的工作目录放 `.agents/agents/rift.md`，frontmatter 写 `excludeDefaultComponents: true`，用 `agy acp --agent rift` 启动并经 `session/new.mcpServers` 挂 riftd 的 MCP 工具。之后内置工具只剩 `call_mcp_tool`、`list_resources`、`read_resource`、`manage_task`，读文件和执行命令都走我们的 MCP。frontmatter 里的 `tools:` 白名单不能引用 MCP 工具（报 `tool ... not found in registry`，整轮失败），不要用 | `PROBE_DECISION=allow PROBE_AGENT_FILE=<agent.md> /tmp/agyproto -probe -probe-new '{"mcpServers":[...]}'` |
+| MCP 调用的审批 | MCP 工具调用同样触发 `session/request_permission`（`name: call_mcp_tool`，`rawInput` 含 `ServerName`、`ToolName`、`Arguments`）。借用额度时额度设备上的 riftd 可以对自己的 MCP 工具自动放行，真正的审批放到执行设备 | 同上 |
+| 错误表现 | 偶发的上游错误（第一次运行遇到 `NOT_FOUND (code 404)`）**不是** JSON-RPC 错误，而是一段 `agent_message_chunk` 文本（以 `⚠` 开头），`stopReason` 仍为 `end_turn`；riftd 需要识别并标成出错 | — |
+| 其他 | Agent 发来的请求 `id` 是字符串；MCP 工具参数里的路径是**相对路径**（相对 `session/new.cwd`），执行设备上的 MCP 实现要按任务工作目录解析并检查白名单；`session/new` 返回可用模型列表 | — |
+
+结论：MVP 仍按 F14a 只支持 Claude Code 借用额度（不改范围）；agy 借用额度在 V1.1 按上面的 `--agent` + `excludeDefaultComponents` 方案做，届时用新版本 agy 再确认一次 `disableBuiltInTools` 是否已生效。
+
+### 7.2 Claude Code（原型 A，Claude Code 2.1.336）
+
+本机 Claude Code 未登录，负责人决定暂不登录，**审批往返、中断、`--resume` 尚未用真实 CLI 验证**（R4 仍未关闭）。已经从真实 CLI 确认的：
+
+- `--input-format stream-json --output-format stream-json --verbose --permission-prompt-tool stdio --include-partial-messages --session-id <uuid>` 参数组合被接受；未登录时每轮仍会输出 `system/init`，进程不退出，可以继续收消息。
+- `initialize` 控制请求的响应里有 `account.tokenSource`（未登录为 `"none"`）、`claude_code_version`、`current_permission_mode`、`capabilities` 列表，**riftd 可以用它判断登录状态**，不用真的调一次模型。
+- 认证失败时：`assistant.error = "authentication_failed"`、`api_error = "no_credential"`；`result.subtype` 仍是 `"success"`，要看 `is_error: true`、`terminal_reason: "api_error"`。riftd 判断成败只能看 `is_error`，不能看 `subtype`。
+- 会执行用户全局配置里的 hooks（输出 `system/hook_started`、`hook_response`）。
+
+M2 先用手写的 `claude-protocol-synthetic.jsonl`（按官方文档和 Python SDK 源码）开发假 Agent；登录后用 `go run ./prototypes/claude` 重新录制并替换，核对的差异记进本节。
+
+### 7.3 推迟的验证
+
+tsnet（D1、D2、D4、F1）挪到 M3 开工前，iOS（R1、R6、D3）挪到 M4 开工前，Windows（R8）挪到 M6 开工前（负责人 2026-12-14 确认）。

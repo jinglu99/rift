@@ -111,11 +111,11 @@
 | R1 | iOS 退到后台后 tailnet 连接一定会断，回到前台后的重连速度和体验未知 | 原型 C |
 | R6 | 调研里 tsnet 嵌入手机的成功先例以 Flutter 和原生 Android 为主，React Native 原生模块接入 gomobile 产物没有找到直接先例 | 原型 C 改用 React Native 验证 |
 | R7 | Cindy 的组件和业务代码耦合较紧，拆出来复用需要额外工作量 | 补 UI 前先评估要复用的组件清单 |
-| R2 | agy 能否可靠地关闭内置的文件和 shell 工具，改用我们的 MCP 工具；如果不能，借用额度先只支持 Claude Code | 原型 B |
-| R3 | agy 的 ACP 模式是否支持权限审批回调和恢复会话 | 原型 B |
+| R2 | agy 能否可靠地关闭内置的文件和 shell 工具，改用我们的 MCP 工具；如果不能，借用额度先只支持 Claude Code | 原型 B 结论：有条件可行，用自定义 Agent 的 `excludeDefaultComponents: true`（见 agent-integration.md 7.1）；MVP 范围不变 |
+| R3 | agy 的 ACP 模式是否支持权限审批回调和恢复会话 | 原型 B 结论：可行；ACP 没有“总是允许”选项，由 riftd 自己实现 |
 | R8 | Windows 上的 Agent 支持：Claude Code 在 Windows 上依赖 Git for Windows 提供 shell；agy 是否支持 Windows 未知；借用额度时远程执行的 Bash 命令在 Windows 执行设备上要换成 PowerShell 或 Git Bash | 原型阶段在一台 Windows 机器上实测 |
 | R9 | 子网服务器：tsnet（含手机内置的 tsnet）能否接受子网路由；SSH 托管的长连接稳定性 | V1.1 开发前验证 S1–S3 |
-| R4 | Claude Code CLI 的 stream-json 协议没有稳定性承诺，升级后可能变化 | 固定 CLI 版本，升级前跑回归测试 |
+| R4 | Claude Code CLI 的 stream-json 协议没有稳定性承诺，升级后可能变化 | 固定 CLI 版本，升级前跑回归测试；审批和中断尚未用真实 CLI 录制（本机未登录），登录后补录 |
 
 ## 6. 迭代计划
 
@@ -165,5 +165,5 @@
 | 项目名称 | Rift；命令行 `rift`，后台服务 `riftd`。tailnet 权限标识 `rift.jinglu.wang/cap/riftd`；应用 ID（iOS bundle ID、Android 包名、macOS 应用 ID）`wang.jinglu.rift`，Android 包名发布后不能再改 |
 | 开源 | GitHub 仓库公开（jinglu99/rift），但不授予开源许可：不放 LICENSE 文件，`package.json` 的 license 保持 `UNLICENSED` |
 
-只能靠原型实测确定的事项：R1（iOS 后台重连体验）、R2（agy 能否关闭自带工具）、R3（agy ACP 是否支持审批回调和恢复会话）、R6（React Native 接入 tsnet）。
+只能靠原型实测确定的事项：R1（iOS 后台重连体验）、R6（React Native 接入 tsnet）。R2、R3 已由原型 B 得出结论（agent-integration.md 7.1）。
 

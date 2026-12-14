@@ -29,6 +29,7 @@
 | 文档 | 内容 |
 |---|---|
 | [TEMPLATE.md](plans/TEMPLATE.md) | 迭代技术方案模板 |
+| [m1-prototypes.md](plans/m1-prototypes.md) | M1 原型验证计划 |
 
 ## decisions
 
