@@ -1,0 +1,279 @@
+package integration
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"rift/internal/protocol"
+	"rift/internal/server/tsapi/tsapitest"
+	"rift/internal/serverclient"
+)
+
+// startRiftServer runs init and serve against a fake Tailscale API and returns the base URL and the first join command.
+func startRiftServer(t *testing.T) (base, join string) {
+	t.Helper()
+	bin := buildVersioned(t, "rift/cmd/rift-server", "rift-server")
+	ts := tsapitest.New(`{}`)
+	t.Cleanup(ts.Close)
+	data := t.TempDir()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	l.Close()
+	base = "http://" + addr
+
+	out, err := exec.Command(bin, "init", "--admin", "jinglu", "--data-dir", data, "--public-url", base).CombinedOutput()
+	if err != nil {
+		t.Fatalf("init: %v\n%s", err, out)
+	}
+	_, join, _ = strings.Cut(strings.TrimSpace(string(out)), "riftd up --join ")
+	cmd := exec.Command(bin, "serve", "--addr", addr, "--data-dir", data, "--public-url", base)
+	cmd.Env = append(os.Environ(), "TS_OAUTH_CLIENT_ID="+tsapitest.ClientID, "TS_OAUTH_CLIENT_SECRET="+tsapitest.ClientSecret, "TS_API_URL="+ts.URL)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_, _ = cmd.Process.Wait()
+	})
+	eventually(t, "rift-server answers", func() bool {
+		resp, err := http.Get(base + "/healthz")
+		if err != nil {
+			return false
+		}
+		resp.Body.Close()
+		return resp.StatusCode == 200
+	})
+	return base, join
+}
+
+func eventually(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(15 * time.Second); !ok(); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting: %s", what)
+		}
+	}
+}
+
+// rawRemote speaks to a device's tailnet port directly, announcing itself as from (fake tailnet wire format).
+func rawRemote(t *testing.T, tailnetDir, to, from, method, path, authz, body string) int {
+	t.Helper()
+	c, err := net.Dial("unix", filepath.Join(tailnetDir, to+".sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+	fmt.Fprintf(c, "%s\n%s %s HTTP/1.1\r\nHost: riftd\r\nConnection: close\r\nContent-Length: %d\r\n", from, method, path, len(body))
+	if authz != "" {
+		fmt.Fprintf(c, "Authorization: %s\r\n", authz)
+	}
+	fmt.Fprint(c, "\r\n"+body)
+	resp, err := http.ReadResponse(bufio.NewReader(c), nil)
+	if err != nil {
+		t.Fatalf("raw %s: %v", path, err)
+	}
+	resp.Body.Close()
+	return resp.StatusCode
+}
+
+func device(list []protocol.Device, id string) (protocol.Device, bool) {
+	for _, d := range list {
+		if d.Info.DeviceID == id {
+			return d, true
+		}
+	}
+	return protocol.Device{}, false
+}
+
+func TestTwoDevicesOverFakeTailnet(t *testing.T) {
+	base, join := startRiftServer(t)
+	b := buildRiftd(t, "rifttest")
+	// Short path: the fake tailnet puts unix sockets in here.
+	tn, err := os.MkdirTemp("", "tn")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(tn) })
+
+	a := prepareRiftd(t, b, []string{"--fake-tailnet", tn, "--name", "desk", "--join", join})
+	a.start()
+	a.extra = []string{"--fake-tailnet", tn, "--name", "desk"}
+
+	var jc protocol.JoinCommandResponse
+	if code := a.do("POST", "/v1/devices/join-command", nil, &jc); code != 200 || !strings.HasPrefix(jc.Command, "riftd up --join "+base+"#") {
+		t.Fatalf("join-command = %d %+v", code, jc)
+	}
+	joinB := strings.TrimPrefix(jc.Command, "riftd up --join ")
+
+	bd := prepareRiftd(t, b, []string{"--fake-tailnet", tn, "--name", "box", "--join", joinB})
+	bd.start()
+	bd.extra = []string{"--fake-tailnet", tn, "--name", "box"}
+
+	var aInfo, bInfo protocol.Info
+	a.do("GET", "/v1/info", nil, &aInfo)
+	bd.do("GET", "/v1/info", nil, &bInfo)
+	if aInfo.DeviceID == "" || bInfo.DeviceID == "" || aInfo.Owner != "jinglu" {
+		t.Fatalf("info a=%+v b=%+v", aInfo, bInfo)
+	}
+
+	eventually(t, "A sees B online", func() bool {
+		var list []protocol.Device
+		a.do("GET", "/v1/devices", nil, &list)
+		d, ok := device(list, bInfo.DeviceID)
+		self, _ := device(list, aInfo.DeviceID)
+		return ok && d.Online && !d.Local && d.Info.Name == "box" && self.Local
+	})
+
+	// Workdirs are allowlisted only by the device owner on the device itself.
+	workdir := filepath.Join(bd.home(), "proj")
+	if err := os.Mkdir(workdir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	viaA := "/v1/devices/" + bInfo.DeviceID
+	if code := a.do("POST", viaA+"/v1/workdirs", protocol.WorkdirRequest{Path: workdir}, nil); code < 400 {
+		t.Fatalf("remote workdir add = %d, want refused", code)
+	}
+	if code := bd.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: workdir}, nil); code != 200 {
+		t.Fatalf("add workdir on B: %d", code)
+	}
+
+	stream, cancel := sse(t, a, viaA+"/v1/events")
+	defer cancel()
+
+	var task protocol.Task
+	if code := a.do("POST", viaA+"/v1/tasks", protocol.CreateTaskRequest{Workdir: workdir, Agent: protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAsk, Prompt: "[[bash go test ./...]]", ClientMsgID: "c1"}, &task); code != 200 {
+		t.Fatalf("create via A: %d", code)
+	}
+	bd.wait(task.ID, protocol.TaskWaiting)
+	var evs []protocol.Event
+	if code := a.do("GET", viaA+"/v1/tasks/"+task.ID+"/events", nil, &evs); code != 200 {
+		t.Fatalf("events via A: %d", code)
+	}
+	rid := lastOf(evs, protocol.EventPermissionRequest).RequestID
+	if code := a.do("POST", viaA+"/v1/tasks/"+task.ID+"/permissions/"+rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}, nil); code != 200 {
+		t.Fatalf("approve via A: %d", code)
+	}
+	bd.wait(task.ID, protocol.TaskIdle)
+	waitLine(t, stream, task.ID)
+
+	// Tailnet callers need a valid identity token for their own node.
+	idA, err := serverclient.LoadIdentity(filepath.Join(a.home(), ".rift", "identity.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, err := serverclient.New(idA, nil).Token(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name, from, method, path, authz string
+		want                            int
+	}{
+		{"A with its token", aInfo.DeviceID, "GET", "/v1/info", "Rift " + tok, 200},
+		{"A without a token", aInfo.DeviceID, "GET", "/v1/info", "", 403},
+		{"unknown node with A's token", "nstranger", "GET", "/v1/info", "Rift " + tok, 403},
+		// Owner-only routes do not exist on the tailnet port, even for the owner's own devices.
+		{"remote workdir add", aInfo.DeviceID, "POST", "/v1/workdirs", "Rift " + tok, 404},
+		{"remote device list", aInfo.DeviceID, "GET", "/v1/devices", "Rift " + tok, 404},
+	} {
+		body := ""
+		if c.method == "POST" {
+			body = `{"path":"/"}`
+		}
+		if got := rawRemote(t, tn, bInfo.DeviceID, c.from, c.method, c.path, c.authz, body); got != c.want && !(c.want == 404 && got == 405) {
+			t.Errorf("%s: %d, want %d", c.name, got, c.want)
+		}
+	}
+
+	cmd := exec.Command(b.bin, "up", "--socket", filepath.Join(bd.home(), "again.sock"), "--fake-tailnet", tn, "--join", joinB)
+	cmd.Env = bd.env
+	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "已经加入过") {
+		t.Fatalf("second join: %v\n%s", err, out)
+	}
+	fresh := prepareRiftd(t, b, nil)
+	cmd = exec.Command(b.bin, "up", "--socket", fresh.socket, "--fake-tailnet", tn, "--join", joinB)
+	cmd.Env = fresh.env
+	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "加入失败") {
+		t.Fatalf("reused join code: %v\n%s", err, out)
+	}
+
+	bd.kill()
+	eventually(t, "A sees B offline", func() bool {
+		var list []protocol.Device
+		a.do("GET", "/v1/devices", nil, &list)
+		d, ok := device(list, bInfo.DeviceID)
+		return ok && !d.Online
+	})
+	if code := a.do("GET", viaA+"/v1/tasks", nil, nil); code != http.StatusBadGateway {
+		t.Fatalf("proxy to offline device = %d", code)
+	}
+
+	// B comes back with its saved identity and no join command.
+	bd.start()
+	eventually(t, "A sees B online again", func() bool {
+		var list []protocol.Device
+		a.do("GET", "/v1/devices", nil, &list)
+		d, ok := device(list, bInfo.DeviceID)
+		return ok && d.Online
+	})
+	var tasks []protocol.Task
+	if code := a.do("GET", viaA+"/v1/tasks", nil, &tasks); code != 200 || len(tasks) != 1 || tasks[0].ID != task.ID {
+		t.Fatalf("tasks via A after restart = %d %+v", code, tasks)
+	}
+}
+
+func sse(t *testing.T, r *riftd, path string) (*bufio.Reader, context.CancelFunc) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	req, _ := http.NewRequestWithContext(ctx, "GET", "http://riftd"+path, nil)
+	resp, err := r.client.Do(req)
+	if err != nil {
+		cancel()
+		t.Fatalf("sse: %v", err)
+	}
+	if resp.StatusCode != 200 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") {
+		cancel()
+		t.Fatalf("sse = %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+	return bufio.NewReader(resp.Body), func() { cancel(); resp.Body.Close() }
+}
+
+func waitLine(t *testing.T, r *bufio.Reader, substr string) {
+	t.Helper()
+	found := make(chan bool, 1)
+	go func() {
+		for {
+			line, err := r.ReadString('\n')
+			if strings.Contains(line, substr) {
+				found <- true
+				return
+			}
+			if err != nil {
+				found <- false
+				return
+			}
+		}
+	}()
+	select {
+	case ok := <-found:
+		if !ok {
+			t.Fatalf("event stream ended before %q", substr)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatalf("no event mentioning %q", substr)
+	}
+}

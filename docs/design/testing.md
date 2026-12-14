@@ -7,7 +7,7 @@
 | 层 | 命令 | 何时跑 | 依赖 |
 |---|---|---|---|
 | 单测 | `make check` | 每次改动、CI | 无网络、无登录、无真实 Agent |
-| 集成测试 | `make check`（`go test ./test/...`） | 每次改动、CI | 编译出的真实 riftd + `test/fake-agents/` |
+| 集成测试 | `make check`（`go test -count=1 ./test/integration/...`） | 每次改动、CI | 编译出的真实 riftd + `test/fake-agents/` |
 | e2e | `make e2e` | 改了桌面端和 riftd 之间的链路、发版前 | 打包后的桌面端 + 真实 riftd + 假 Agent |
 | 发版检查清单 | 人工 | 发版前 | 真实 Agent、真实 tailnet、真机 |
 
@@ -35,12 +35,14 @@
 
 ## 3. 集成测试
 
-`test/integration/` 编译真实的 `cmd/riftd`，在临时目录的 unix socket 上启动，经 HTTP 调用。
+`test/integration/` 编译真实的 `cmd/riftd`，在临时目录的 unix socket 上启动，经 HTTP 调用。因为 riftd 是测试运行时才编译的，`go test` 的缓存察觉不到 `cmd/` 的改动，所以集成测试总是加 `-count=1` 跑。
 
 - **假 Agent**：假 Claude Code 是 Go 程序 `test/fake-agents/fakeclaude`（决策 0010），测试时编译成名为 `claude` 的可执行文件放在 `PATH` 最前；按消息里的标记模拟审批、流式输出、中断、撤销审批、异常退出、未登录和 `--resume`，标记约定见它的包注释。`agy` 暂时仍是只回答版本号的 shell 脚本 `test/fake-agents/agy`。启动 riftd 时 `PATH` 只包含假 Agent 目录和系统目录，`HOME` 指向临时目录，避免读到本机真实配置。
 - **socket 路径**：macOS 上 unix socket 路径不能超过 104 字节，`t.TempDir()` 太深，用 `os.MkdirTemp("", "rift")`。
 - **Agent 会话**：假 Agent 输出的消息格式以 `test/fake-agents/fixtures/` 里的录制和手写素材为准（录制来源是真实 CLI 的输出，录制时去掉其中的令牌和个人路径）；适配器的解析单测直接回放这些素材。
-- **tailnet（原型 A 起）**：鉴权逻辑通过注入 WhoIs 结果测试，不在测试里连真实 tailnet。
+- **tailnet**：鉴权逻辑的单测注入 WhoIs 结果。多设备集成测试用 `-tags rifttest` 编译 riftd，经 `--fake-tailnet <目录>` 接入假 tailnet（决策 0014，正式构建不含它，由 `TestReleaseBuildHasNoFakeTailnet` 检查）。
+- **rift-server**：集成测试启动真实的 `rift-server` 二进制，Tailscale API 用 `internal/server/tsapi/tsapitest` 假冒，加入密钥里带着标签，假 tailnet 据此给设备打标签。
+- **多设备**：`TestTwoDevicesOverFakeTailnet` 覆盖两台设备加入、互相发现、经 A 转发在 B 上建任务和审批、事件流、tailnet 端口的令牌和来源检查、重复加入和加入码复用、B 下线与重新上线。不在测试里连真实 tailnet。
 
 ## 4. e2e
 

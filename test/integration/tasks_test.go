@@ -21,26 +21,43 @@ type riftd struct {
 	bin    string
 	env    []string
 	socket string
+	// extra goes after `up --socket <path>` on every start.
+	extra  []string
 	cmd    *exec.Cmd
 	client *http.Client
 }
 
-// newRiftd builds riftd and the Go fake claude; agy still comes from the shell fake.
-func newRiftd(t *testing.T) *riftd {
+type riftdBuild struct{ bin, fakes, shellFakes string }
+
+// buildRiftd builds riftd (with the given build tags) and the Go fake claude.
+func buildRiftd(t *testing.T, tags string) riftdBuild {
 	t.Helper()
-	build := t.TempDir()
-	bin := filepath.Join(build, "riftd")
-	if out, err := exec.Command("go", "build", "-o", bin, "rift/cmd/riftd").CombinedOutput(); err != nil {
+	dir := t.TempDir()
+	b := riftdBuild{bin: filepath.Join(dir, "riftd"), fakes: filepath.Join(dir, "fakes")}
+	if out, err := exec.Command("go", "build", "-tags", tags, "-o", b.bin, "rift/cmd/riftd").CombinedOutput(); err != nil {
 		t.Fatalf("build riftd: %v\n%s", err, out)
 	}
-	fakeDir := filepath.Join(build, "fakes")
-	if out, err := exec.Command("go", "build", "-o", filepath.Join(fakeDir, "claude"), "rift/test/fake-agents/fakeclaude").CombinedOutput(); err != nil {
+	if out, err := exec.Command("go", "build", "-o", filepath.Join(b.fakes, "claude"), "rift/test/fake-agents/fakeclaude").CombinedOutput(); err != nil {
 		t.Fatalf("build fakeclaude: %v\n%s", err, out)
 	}
-	shellFakes, err := filepath.Abs("../fake-agents")
-	if err != nil {
+	var err error
+	if b.shellFakes, err = filepath.Abs("../fake-agents"); err != nil {
 		t.Fatal(err)
 	}
+	return b
+}
+
+// newRiftd builds and starts a plain riftd; agy still comes from the shell fake.
+func newRiftd(t *testing.T) *riftd {
+	t.Helper()
+	r := prepareRiftd(t, buildRiftd(t, ""), nil)
+	r.start()
+	return r
+}
+
+// prepareRiftd gives riftd its own short HOME; it is started with start().
+func prepareRiftd(t *testing.T, b riftdBuild, extra []string) *riftd {
+	t.Helper()
 	// macOS caps unix socket paths at 104 bytes; t.TempDir is too deep.
 	home, err := os.MkdirTemp("", "rift")
 	if err != nil {
@@ -48,12 +65,11 @@ func newRiftd(t *testing.T) *riftd {
 	}
 	t.Cleanup(func() { os.RemoveAll(home) })
 	socket := filepath.Join(home, "riftd.sock")
-	r := &riftd{t: t, bin: bin, socket: socket,
-		env: []string{"PATH=" + fakeDir + ":" + shellFakes + ":/usr/bin:/bin", "HOME=" + home, "USER=tester"},
+	r := &riftd{t: t, bin: b.bin, socket: socket, extra: extra,
+		env: []string{"PATH=" + b.fakes + ":" + b.shellFakes + ":/usr/bin:/bin", "HOME=" + home, "USER=tester"},
 		client: &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", socket)
 		}}}}
-	r.start()
 	t.Cleanup(func() {
 		if r.cmd != nil {
 			_ = r.cmd.Process.Kill()
@@ -67,7 +83,7 @@ func (r *riftd) home() string { return strings.TrimPrefix(r.env[1], "HOME=") }
 
 func (r *riftd) start() {
 	r.t.Helper()
-	r.cmd = exec.Command(r.bin, "up", "--socket", r.socket)
+	r.cmd = exec.Command(r.bin, append([]string{"up", "--socket", r.socket}, r.extra...)...)
 	r.cmd.Env = r.env
 	r.cmd.Stderr = os.Stderr
 	if err := r.cmd.Start(); err != nil {
