@@ -1,7 +1,7 @@
 # M2 本机任务 技术方案
 
 > 更新：2026-12-14
-> 状态：进行中
+> 状态：已完成（用真实 Claude Code 跑任务待负责人登录后人工补验，见第 5 节第 4 项）
 > 里程碑：[milestones.md](../product/milestones.md) 中的 M2
 
 ## 1. 目标与演示场景
@@ -205,3 +205,4 @@ CREATE TABLE client_msgs (task_id TEXT, client_msg_id TEXT, PRIMARY KEY (task_id
 | 2026-12-14 | 初稿 |
 | 2026-12-14 | 负责人确认 SQLite 驱动用 modernc、事件流用 SSE |
 | 2026-12-14 | 实现中细化：按档位自动放行或拒绝的请求也记 `permission_request` + `permission_resolved(reason=auto)`，便于事后查看；一轮以 `is_error` 结束但没有错误文字时，`last_error` 写“这一轮没有正常结束”；SSE 订阅者跟不上时断开，由客户端带 seq 重连；`riftd up` 增加 `--data-dir`（默认 `~/.rift`）；新建任务重复 `client_msg_id` 返回 409 |
+| 2026-12-14 | 完成：CSP 只在打包时由 Vite 插件写入 `index.html`（开发服务器需要内联脚本做热更新）；手机端 lint 用 oxlint / oxfmt；Node 版本由 `.nvmrc` 固定为 26；`VERSION` 定为 0.1.0，rift-server 增加 `rift-server version`。改动面板的真实 Edit 数据只有单测覆盖，假 Claude 不改文件，界面待登录后人工看 |
