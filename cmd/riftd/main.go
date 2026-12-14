@@ -20,6 +20,9 @@ import (
 	"rift/internal/api"
 	"rift/internal/auth"
 	"rift/internal/protocol"
+	"rift/internal/store"
+	"rift/internal/tasks"
+	"rift/internal/workdirs"
 )
 
 const version = "0.0.1"
@@ -48,6 +51,7 @@ func up(args []string) {
 	home, _ := os.UserHomeDir()
 	socket := fs.String("socket", filepath.Join(home, ".rift", "riftd.sock"), "local socket for the desktop app")
 	devListen := fs.String("dev-listen", "", "also serve the API on this TCP address as the local owner (development only)")
+	dataDir := fs.String("data-dir", filepath.Join(home, ".rift"), "where the task database and config live")
 	_ = fs.Parse(args)
 
 	adapters := []agent.Adapter{claude.New(), agy.New()}
@@ -66,10 +70,27 @@ func up(args []string) {
 		}
 		return in
 	}
-	local := auth.Local(owner, api.Handler(info))
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	if err := os.MkdirAll(*dataDir, 0o700); err != nil {
+		log.Fatal(err)
+	}
+	st, err := store.Open(ctx, filepath.Join(*dataDir, "riftd.db"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer st.Close()
+	wd, err := workdirs.Open(filepath.Join(*dataDir, "config.json"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	tm, err := tasks.New(ctx, tasks.Options{Store: st, Workdirs: wd, Adapters: adapters})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer tm.Close()
+	local := auth.Local(owner, api.Handler(info, api.Services{Tasks: tm, Workdirs: wd}))
 
 	if err := os.MkdirAll(filepath.Dir(*socket), 0o700); err != nil {
 		log.Fatal(err)

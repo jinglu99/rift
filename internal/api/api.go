@@ -3,25 +3,274 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
 	"net/http"
+	"strconv"
+	"strings"
+	"time"
 
 	"rift/internal/protocol"
+	"rift/internal/tasks"
+	"rift/internal/workdirs"
 )
 
 type InfoFunc func(r *http.Request) protocol.Info
 
-func Handler(info InfoFunc) http.Handler {
+// Services backs the task endpoints; a nil Tasks leaves them unmounted.
+type Services struct {
+	Tasks    *tasks.Manager
+	Workdirs *workdirs.List
+	// Heartbeat is the SSE keep-alive interval.
+	Heartbeat time.Duration
+}
+
+func Handler(info InfoFunc, svc Services) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/info", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, info(r))
+		writeJSON(w, http.StatusOK, info(r))
 	})
 	mux.HandleFunc("GET /v1/devices", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, []protocol.Info{info(r)})
+		writeJSON(w, http.StatusOK, []protocol.Info{info(r)})
 	})
+	if svc.Tasks != nil {
+		if svc.Heartbeat == 0 {
+			svc.Heartbeat = 15 * time.Second
+		}
+		svc.mount(mux)
+	}
 	return mux
 }
 
-func writeJSON(w http.ResponseWriter, v any) {
+func (s Services) mount(mux *http.ServeMux) {
+	mux.HandleFunc("GET /v1/workdirs", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, s.Workdirs.All())
+	})
+	mux.HandleFunc("POST /v1/workdirs", s.workdir(s.Workdirs.Add))
+	mux.HandleFunc("DELETE /v1/workdirs", s.workdir(s.Workdirs.Remove))
+
+	mux.HandleFunc("GET /v1/tasks", func(w http.ResponseWriter, r *http.Request) {
+		list, err := s.Tasks.Tasks(r.Context())
+		reply(w, http.StatusOK, list, err)
+	})
+	mux.HandleFunc("POST /v1/tasks", func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.CreateTaskRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		t, err := s.Tasks.Create(r.Context(), req)
+		reply(w, http.StatusOK, t, err)
+	})
+	mux.HandleFunc("GET /v1/tasks/{id}", func(w http.ResponseWriter, r *http.Request) {
+		t, err := s.Tasks.Task(r.Context(), r.PathValue("id"))
+		reply(w, http.StatusOK, t, err)
+	})
+	mux.HandleFunc("GET /v1/tasks/{id}/events", func(w http.ResponseWriter, r *http.Request) {
+		since, err1 := intParam(r, "since")
+		limit, err2 := intParam(r, "limit")
+		if err := errors.Join(err1, err2); err != nil {
+			writeError(w, http.StatusBadRequest, "since 和 limit 必须是非负整数")
+			return
+		}
+		evs, err := s.Tasks.Events(r.Context(), r.PathValue("id"), since, int(limit))
+		reply(w, http.StatusOK, evs, err)
+	})
+	mux.HandleFunc("POST /v1/tasks/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.SendMessageRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		reply(w, http.StatusAccepted, struct{}{}, s.Tasks.Send(r.Context(), r.PathValue("id"), req))
+	})
+	mux.HandleFunc("POST /v1/tasks/{id}/permissions/{rid}", func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.PermissionDecisionRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		resp, err := s.Tasks.Respond(r.Context(), r.PathValue("id"), r.PathValue("rid"), req)
+		reply(w, http.StatusOK, resp, err)
+	})
+	mux.HandleFunc("POST /v1/tasks/{id}/interrupt", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, http.StatusAccepted, struct{}{}, s.Tasks.Interrupt(r.Context(), r.PathValue("id")))
+	})
+	mux.HandleFunc("PUT /v1/tasks/{id}/permission_mode", func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.SetPermissionModeRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		t, err := s.Tasks.SetPermissionMode(r.Context(), r.PathValue("id"), req.PermissionMode)
+		reply(w, http.StatusOK, t, err)
+	})
+	mux.HandleFunc("GET /v1/events", s.stream)
+}
+
+func (s Services) workdir(op func(string) ([]string, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.WorkdirRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		list, err := op(req.Path)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, list)
+	}
+}
+
+// stream pushes task snapshots and events over SSE. It subscribes before reading the store, then
+// drops live events it has already replayed, so a reconnect with the last seen seqs misses nothing.
+func (s Services) stream(w http.ResponseWriter, r *http.Request) {
+	since, err := parseSince(r.URL.Query().Get("since"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeError(w, http.StatusInternalServerError, "不支持事件流")
+		return
+	}
+	notices, cancel := s.Tasks.Subscribe(1024)
+	defer cancel()
+
+	ctx := r.Context()
+	list, err := s.Tasks.Tasks(ctx)
+	if err != nil {
+		reply(w, 0, nil, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.WriteHeader(http.StatusOK)
+
+	sent := map[string]int64{}
+	for _, t := range list {
+		if !sse(w, "task", t) {
+			return
+		}
+		evs, err := s.Tasks.Events(ctx, t.ID, since[t.ID], 0)
+		if err != nil {
+			log.Printf("replay %s: %v", t.ID, err)
+			return
+		}
+		sent[t.ID] = since[t.ID]
+		for _, ev := range evs {
+			if !sse(w, "event", ev) {
+				return
+			}
+			sent[t.ID] = ev.Seq
+		}
+	}
+	flusher.Flush()
+
+	tick := time.NewTicker(s.Heartbeat)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {
+				return
+			}
+		case n, ok := <-notices:
+			if !ok {
+				return // fell behind; the client reconnects with its last seqs
+			}
+			switch {
+			case n.Task != nil:
+				if !sse(w, "task", n.Task) {
+					return
+				}
+			case n.Event.Seq > sent[n.Event.TaskID]:
+				if !sse(w, "event", n.Event) {
+					return
+				}
+				sent[n.Event.TaskID] = n.Event.Seq
+			}
+		}
+		flusher.Flush()
+	}
+}
+
+func sse(w http.ResponseWriter, name string, v any) bool {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return false
+	}
+	_, err = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", name, b)
+	return err == nil
+}
+
+// parseSince reads "task_id:seq,task_id:seq"; tasks not listed are replayed from the start.
+func parseSince(raw string) (map[string]int64, error) {
+	out := map[string]int64{}
+	if raw == "" {
+		return out, nil
+	}
+	for part := range strings.SplitSeq(raw, ",") {
+		id, seq, ok := strings.Cut(part, ":")
+		n, err := strconv.ParseInt(seq, 10, 64)
+		if !ok || id == "" || err != nil || n < 0 {
+			return nil, fmt.Errorf("since 格式应为 任务ID:序号,任务ID:序号")
+		}
+		out[id] = n
+	}
+	return out, nil
+}
+
+func intParam(r *http.Request, key string) (int64, error) {
+	v := r.URL.Query().Get(key)
+	if v == "" {
+		return 0, nil
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf("bad %s", key)
+	}
+	return n, nil
+}
+
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(v); err != nil {
+		writeError(w, http.StatusBadRequest, "请求格式不对")
+		return false
+	}
+	return true
+}
+
+func reply(w http.ResponseWriter, status int, v any, err error) {
+	var ue *tasks.UserError
+	var re *tasks.ResolvedError
+	switch {
+	case err == nil:
+		writeJSON(w, status, v)
+	case errors.As(err, &ue):
+		writeError(w, http.StatusBadRequest, ue.Msg)
+	case errors.As(err, &re):
+		writeJSON(w, http.StatusConflict, struct {
+			protocol.PermissionDecisionResponse
+			Error string `json:"error"`
+		}{re.Resp, re.Error()})
+	case errors.Is(err, tasks.ErrNotFound):
+		writeError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, tasks.ErrWaiting), errors.Is(err, tasks.ErrNotRunning), errors.Is(err, tasks.ErrDuplicate):
+		writeError(w, http.StatusConflict, err.Error())
+	default:
+		log.Printf("api: %v", err)
+		writeError(w, http.StatusInternalServerError, "riftd 内部错误")
+	}
+}
+
+func writeError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, protocol.ErrorResponse{Error: msg})
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
 }

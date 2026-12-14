@@ -1,0 +1,228 @@
+package integration
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"rift/internal/protocol"
+)
+
+type riftd struct {
+	t      *testing.T
+	bin    string
+	env    []string
+	socket string
+	cmd    *exec.Cmd
+	client *http.Client
+}
+
+// newRiftd builds riftd and the Go fake claude; agy still comes from the shell fake.
+func newRiftd(t *testing.T) *riftd {
+	t.Helper()
+	build := t.TempDir()
+	bin := filepath.Join(build, "riftd")
+	if out, err := exec.Command("go", "build", "-o", bin, "rift/cmd/riftd").CombinedOutput(); err != nil {
+		t.Fatalf("build riftd: %v\n%s", err, out)
+	}
+	fakeDir := filepath.Join(build, "fakes")
+	if out, err := exec.Command("go", "build", "-o", filepath.Join(fakeDir, "claude"), "rift/test/fake-agents/fakeclaude").CombinedOutput(); err != nil {
+		t.Fatalf("build fakeclaude: %v\n%s", err, out)
+	}
+	shellFakes, err := filepath.Abs("../fake-agents")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// macOS caps unix socket paths at 104 bytes; t.TempDir is too deep.
+	home, err := os.MkdirTemp("", "rift")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(home) })
+	socket := filepath.Join(home, "riftd.sock")
+	r := &riftd{t: t, bin: bin, socket: socket,
+		env: []string{"PATH=" + fakeDir + ":" + shellFakes + ":/usr/bin:/bin", "HOME=" + home, "USER=tester"},
+		client: &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "unix", socket)
+		}}}}
+	r.start()
+	t.Cleanup(func() {
+		if r.cmd != nil {
+			_ = r.cmd.Process.Kill()
+			_, _ = r.cmd.Process.Wait()
+		}
+	})
+	return r
+}
+
+func (r *riftd) home() string { return strings.TrimPrefix(r.env[1], "HOME=") }
+
+func (r *riftd) start() {
+	r.t.Helper()
+	r.cmd = exec.Command(r.bin, "up", "--socket", r.socket)
+	r.cmd.Env = r.env
+	r.cmd.Stderr = os.Stderr
+	if err := r.cmd.Start(); err != nil {
+		r.t.Fatal(err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		resp, err := r.client.Get("http://riftd/v1/info")
+		if err == nil {
+			resp.Body.Close()
+			return
+		}
+		if time.Now().After(deadline) {
+			r.t.Fatalf("riftd never answered: %v", err)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func (r *riftd) kill() {
+	r.t.Helper()
+	_ = r.cmd.Process.Kill()
+	_, _ = r.cmd.Process.Wait()
+	r.cmd = nil
+}
+
+func (r *riftd) do(method, path string, body, out any) int {
+	r.t.Helper()
+	var buf bytes.Buffer
+	if body != nil {
+		_ = json.NewEncoder(&buf).Encode(body)
+	}
+	req, _ := http.NewRequest(method, "http://riftd"+path, &buf)
+	resp, err := r.client.Do(req)
+	if err != nil {
+		r.t.Fatalf("%s %s: %v", method, path, err)
+	}
+	defer resp.Body.Close()
+	if out != nil {
+		if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+			r.t.Fatalf("%s %s: decode: %v", method, path, err)
+		}
+	}
+	return resp.StatusCode
+}
+
+func (r *riftd) wait(id string, want protocol.TaskStatus) protocol.Task {
+	r.t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		var task protocol.Task
+		r.do("GET", "/v1/tasks/"+id, nil, &task)
+		if task.Status == want {
+			return task
+		}
+		if time.Now().After(deadline) {
+			r.t.Fatalf("task %s status %s, want %s", id, task.Status, want)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func (r *riftd) events(id string) []protocol.Event {
+	r.t.Helper()
+	var evs []protocol.Event
+	if code := r.do("GET", "/v1/tasks/"+id+"/events", nil, &evs); code != 200 {
+		r.t.Fatalf("events: %d", code)
+	}
+	return evs
+}
+
+func lastOf(evs []protocol.Event, typ protocol.EventType) protocol.Event {
+	for i := len(evs) - 1; i >= 0; i-- {
+		if evs[i].Type == typ {
+			return evs[i]
+		}
+	}
+	return protocol.Event{}
+}
+
+func TestTaskLifecycleSurvivesRestart(t *testing.T) {
+	r := newRiftd(t)
+	workdir := filepath.Join(r.home(), "proj")
+	if err := os.Mkdir(workdir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	create := func(prompt, cid string) (protocol.Task, int) {
+		var task protocol.Task
+		code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: workdir, Agent: protocol.AgentClaudeCode,
+			PermissionMode: protocol.PermissionAsk, Prompt: prompt, ClientMsgID: cid}, &task)
+		return task, code
+	}
+	send := func(id, text, cid string) {
+		if code := r.do("POST", "/v1/tasks/"+id+"/messages", protocol.SendMessageRequest{Text: text, ClientMsgID: cid}, nil); code != 202 {
+			t.Fatalf("send %q: %d", text, code)
+		}
+	}
+
+	if _, code := create("hi", "c0"); code != 400 {
+		t.Fatalf("create before allowlisting: %d", code)
+	}
+	if code := r.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: workdir}, nil); code != 200 {
+		t.Fatalf("add workdir: %d", code)
+	}
+
+	task, code := create("[[bash go test ./...]]", "c1")
+	if code != 200 {
+		t.Fatalf("create: %d", code)
+	}
+	r.wait(task.ID, protocol.TaskWaiting)
+	rid := lastOf(r.events(task.ID), protocol.EventPermissionRequest).RequestID
+	if code := r.do("POST", "/v1/tasks/"+task.ID+"/permissions/"+rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}, nil); code != 200 {
+		t.Fatalf("approve: %d", code)
+	}
+	r.wait(task.ID, protocol.TaskIdle)
+	if res := lastOf(r.events(task.ID), protocol.EventToolResult); !strings.Contains(res.Text, "ok: go test ./...") {
+		t.Fatalf("tool result %+v", res)
+	}
+
+	send(task.ID, "[[slow]]", "m1")
+	r.wait(task.ID, protocol.TaskRunning)
+	if code := r.do("POST", "/v1/tasks/"+task.ID+"/interrupt", nil, nil); code != 202 {
+		t.Fatalf("interrupt: %d", code)
+	}
+	r.wait(task.ID, protocol.TaskInterrupted)
+	send(task.ID, "记住 42", "m2")
+	r.wait(task.ID, protocol.TaskIdle)
+	before := r.events(task.ID)
+
+	waiting, _ := create("[[bash make deploy]]", "c2")
+	r.wait(waiting.ID, protocol.TaskWaiting)
+
+	r.kill()
+	r.start()
+
+	if got := r.wait(waiting.ID, protocol.TaskInterrupted); got.LastError == "" {
+		t.Fatal("interrupted without a reason")
+	}
+	if res := lastOf(r.events(waiting.ID), protocol.EventPermissionResolved); res.Reason != protocol.ResolvedByExpiry {
+		t.Fatalf("pending approval after restart %+v", res)
+	}
+	after := r.events(task.ID)
+	if len(after) != len(before) || after[len(after)-1].Seq != before[len(before)-1].Seq {
+		t.Fatalf("events changed across restart: %d → %d", len(before), len(after))
+	}
+	send(task.ID, "[[recall]]", "m3")
+	r.wait(task.ID, protocol.TaskIdle)
+	if reply := lastOf(r.events(task.ID), protocol.EventAssistantText); !strings.Contains(reply.Text, "记住 42") {
+		t.Fatalf("resumed reply %q", reply.Text)
+	}
+	argv, _ := os.ReadFile(filepath.Join(r.home(), ".fakeclaude", "argv.log"))
+	if !strings.Contains(string(argv), "--resume "+task.AgentSessionID) {
+		t.Fatalf("argv log:\n%s", argv)
+	}
+	if _, err := os.Stat(filepath.Join(r.home(), ".rift", "riftd.db")); err != nil {
+		t.Fatalf("database: %v", err)
+	}
+}

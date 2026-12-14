@@ -1,18 +1,49 @@
 package api
 
 import (
+	"bufio"
+	"bytes"
+	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
+	"rift/internal/agent"
+	"rift/internal/agent/claude"
 	"rift/internal/protocol"
+	"rift/internal/store"
+	"rift/internal/tasks"
+	"rift/internal/workdirs"
 )
+
+var fakeBin string
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "fakeclaude")
+	if err != nil {
+		panic(err)
+	}
+	fakeBin = filepath.Join(dir, "claude")
+	if out, err := exec.Command("go", "build", "-o", fakeBin, "rift/test/fake-agents/fakeclaude").CombinedOutput(); err != nil {
+		panic(fmt.Sprintf("build fakeclaude: %v\n%s", err, out))
+	}
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
 
 func TestInfoReturnsDeviceInfo(t *testing.T) {
 	h := Handler(func(*http.Request) protocol.Info {
 		return protocol.Info{Name: "gpu-box", Protocol: protocol.Version}
-	})
+	}, Services{})
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/info", nil))
 
@@ -29,10 +60,279 @@ func TestInfoReturnsDeviceInfo(t *testing.T) {
 }
 
 func TestInfoRejectsOtherMethods(t *testing.T) {
-	h := Handler(func(*http.Request) protocol.Info { return protocol.Info{} })
+	h := Handler(func(*http.Request) protocol.Info { return protocol.Info{} }, Services{})
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/info", nil))
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("status = %d, want 405", rec.Code)
+	}
+}
+
+type env struct {
+	srv     *httptest.Server
+	workdir string
+}
+
+func setup(t *testing.T) *env {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	workdir := filepath.Join(home, "proj")
+	os.Mkdir(workdir, 0o700)
+	st, err := store.Open(context.Background(), filepath.Join(home, "riftd.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wd, err := workdirs.Open(filepath.Join(home, "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wd.Add(workdir); err != nil {
+		t.Fatal(err)
+	}
+	m, err := tasks.New(context.Background(), tasks.Options{Store: st, Workdirs: wd, Adapters: []agent.Adapter{&claude.Adapter{Bin: fakeBin}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(Handler(func(*http.Request) protocol.Info { return protocol.Info{} },
+		Services{Tasks: m, Workdirs: wd, Heartbeat: 50 * time.Millisecond}))
+	t.Cleanup(func() { srv.CloseClientConnections(); srv.Close(); m.Close(); st.Close() })
+	return &env{srv: srv, workdir: workdir}
+}
+
+// do sends body (marshalled unless it is already a string) and decodes the reply into out.
+func (e *env) do(t *testing.T, method, path string, body, out any) int {
+	t.Helper()
+	var r io.Reader
+	switch b := body.(type) {
+	case nil:
+	case string:
+		r = strings.NewReader(b)
+	default:
+		j, _ := json.Marshal(b)
+		r = bytes.NewReader(j)
+	}
+	req, _ := http.NewRequest(method, e.srv.URL+path, r)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if out != nil {
+		if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+			t.Fatalf("%s %s: decode: %v", method, path, err)
+		}
+	}
+	return resp.StatusCode
+}
+
+func (e *env) create(t *testing.T, prompt, cid string) protocol.Task {
+	t.Helper()
+	var task protocol.Task
+	if code := e.do(t, "POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: e.workdir, Agent: protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAsk, Prompt: prompt, ClientMsgID: cid}, &task); code != http.StatusOK {
+		t.Fatalf("create: %d", code)
+	}
+	return task
+}
+
+func (e *env) wait(t *testing.T, id string, want protocol.TaskStatus) protocol.Task {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var task protocol.Task
+		e.do(t, "GET", "/v1/tasks/"+id, nil, &task)
+		if task.Status == want {
+			return task
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("status %s, want %s", task.Status, want)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestTaskEndpoints(t *testing.T) {
+	e := setup(t)
+	task := e.create(t, "[[bash go test ./...]]", "c1")
+	e.wait(t, task.ID, protocol.TaskWaiting)
+	var evs []protocol.Event
+	e.do(t, "GET", "/v1/tasks/"+task.ID+"/events", nil, &evs)
+	var rid string
+	for _, ev := range evs {
+		if ev.Type == protocol.EventPermissionRequest {
+			rid = ev.RequestID
+		}
+	}
+	perm := "/v1/tasks/" + task.ID + "/permissions/" + rid
+
+	cases := []struct {
+		name, method, path string
+		body               any
+		want               int
+		errText            string
+	}{
+		{"message while waiting", "POST", "/v1/tasks/" + task.ID + "/messages", protocol.SendMessageRequest{Text: "hi", ClientMsgID: "m1"}, 409, "等待审批"},
+		{"unknown task", "GET", "/v1/tasks/t_nope", nil, 404, "任务不存在"},
+		{"events of unknown task", "GET", "/v1/tasks/t_nope/events", nil, 404, "任务不存在"},
+		{"bad since", "GET", "/v1/tasks/" + task.ID + "/events?since=-1", nil, 400, "since"},
+		{"bad json", "POST", "/v1/tasks", "{", 400, "请求格式"},
+		{"workdir outside allowlist", "POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: "/etc", Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAsk, Prompt: "x", ClientMsgID: "c2"}, 400, "/etc"},
+		{"bad decision", "POST", perm, protocol.PermissionDecisionRequest{Decision: "maybe"}, 400, "decision"},
+		{"unknown request", "POST", "/v1/tasks/" + task.ID + "/permissions/nope", protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}, 404, ""},
+		{"bad mode", "PUT", "/v1/tasks/" + task.ID + "/permission_mode", protocol.SetPermissionModeRequest{PermissionMode: "yolo"}, 400, "档位"},
+		{"relative workdir", "POST", "/v1/workdirs", protocol.WorkdirRequest{Path: "proj"}, 400, ""},
+		{"approve", "POST", perm, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}, 200, ""},
+		{"approve again", "POST", perm, protocol.PermissionDecisionRequest{Decision: protocol.DecisionDeny}, 409, "已经处理过"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got map[string]any
+			if code := e.do(t, tc.method, tc.path, tc.body, &got); code != tc.want {
+				t.Fatalf("status %d, want %d (%v)", code, tc.want, got)
+			}
+			if msg, _ := got["error"].(string); !strings.Contains(msg, tc.errText) {
+				t.Fatalf("error %q, want it to mention %q", msg, tc.errText)
+			}
+		})
+	}
+	var conflict protocol.PermissionDecisionResponse
+	e.do(t, "POST", perm, protocol.PermissionDecisionRequest{Decision: protocol.DecisionDeny}, &conflict)
+	if conflict.Decision != protocol.DecisionAllow || conflict.Reason != protocol.ResolvedByUser {
+		t.Fatalf("409 body %+v", conflict)
+	}
+
+	e.wait(t, task.ID, protocol.TaskIdle)
+	if code := e.do(t, "POST", "/v1/tasks/"+task.ID+"/interrupt", nil, nil); code != 409 {
+		t.Fatalf("interrupt idle: %d", code)
+	}
+	for range 2 {
+		if code := e.do(t, "POST", "/v1/tasks/"+task.ID+"/messages", protocol.SendMessageRequest{Text: "again", ClientMsgID: "dup"}, nil); code != 202 {
+			t.Fatalf("message: %d", code)
+		}
+	}
+	var updated protocol.Task
+	if code := e.do(t, "PUT", "/v1/tasks/"+task.ID+"/permission_mode", protocol.SetPermissionModeRequest{PermissionMode: protocol.PermissionAuto}, &updated); code != 200 || updated.PermissionMode != protocol.PermissionAuto {
+		t.Fatalf("mode: %d %+v", code, updated)
+	}
+	var list []protocol.Task
+	e.do(t, "GET", "/v1/tasks", nil, &list)
+	if len(list) != 1 || list[0].ID != task.ID {
+		t.Fatalf("list %+v", list)
+	}
+	var limited []protocol.Event
+	e.do(t, "GET", "/v1/tasks/"+task.ID+"/events?since=2&limit=3", nil, &limited)
+	if len(limited) != 3 || limited[0].Seq != 3 {
+		t.Fatalf("since/limit %+v", limited)
+	}
+}
+
+func TestWorkdirEndpoints(t *testing.T) {
+	e := setup(t)
+	extra := t.TempDir()
+	var list []string
+	if code := e.do(t, "POST", "/v1/workdirs", protocol.WorkdirRequest{Path: extra}, &list); code != 200 || len(list) != 2 {
+		t.Fatalf("add: %d %v", code, list)
+	}
+	if code := e.do(t, "DELETE", "/v1/workdirs", protocol.WorkdirRequest{Path: extra}, &list); code != 200 || len(list) != 1 {
+		t.Fatalf("remove: %d %v", code, list)
+	}
+	e.do(t, "GET", "/v1/workdirs", nil, &list)
+	if len(list) != 1 {
+		t.Fatalf("list %v", list)
+	}
+}
+
+type sseItem struct {
+	name string
+	data string
+}
+
+func readSSE(t *testing.T, body io.Reader, out chan<- sseItem) {
+	sc := bufio.NewScanner(body)
+	var cur sseItem
+	for sc.Scan() {
+		line := sc.Text()
+		switch {
+		case line == ": ping":
+			out <- sseItem{name: "ping"}
+		case strings.HasPrefix(line, "event: "):
+			cur.name = line[7:]
+		case strings.HasPrefix(line, "data: "):
+			cur.data = line[6:]
+		case line == "" && cur.name != "":
+			out <- cur
+			cur = sseItem{}
+		}
+	}
+	close(out)
+}
+
+func TestEventStreamReplaysThenFollows(t *testing.T) {
+	e := setup(t)
+	task := e.create(t, "hello", "c1")
+	e.wait(t, task.ID, protocol.TaskIdle)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", e.srv.URL+"/v1/events?since="+task.ID+":2", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if ct := resp.Header.Get("Content-Type"); ct != "text/event-stream" {
+		t.Fatalf("content type %q", ct)
+	}
+	items := make(chan sseItem, 1024)
+	go readSSE(t, resp.Body, items)
+
+	var stored []protocol.Event
+	e.do(t, "GET", "/v1/tasks/"+task.ID+"/events", nil, &stored)
+	if code := e.do(t, "POST", "/v1/tasks/"+task.ID+"/messages", protocol.SendMessageRequest{Text: "more", ClientMsgID: "m1"}, nil); code != 202 {
+		t.Fatalf("message %d", code)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	var all []protocol.Event
+	e.do(t, "GET", "/v1/tasks/"+task.ID+"/events", nil, &all)
+
+	var seqs []int64
+	sawTask, sawPing := false, false
+	timeout := time.After(10 * time.Second)
+	for int64(len(seqs)) < all[len(all)-1].Seq-2 || !sawPing {
+		select {
+		case it, ok := <-items:
+			if !ok {
+				t.Fatal("stream ended")
+			}
+			switch it.name {
+			case "ping":
+				sawPing = true
+			case "task":
+				sawTask = true
+			case "event":
+				var ev protocol.Event
+				json.Unmarshal([]byte(it.data), &ev)
+				seqs = append(seqs, ev.Seq)
+			}
+		case <-timeout:
+			t.Fatalf("got seqs %v ping %v", seqs, sawPing)
+		}
+	}
+	for i, s := range seqs {
+		if s != int64(i+3) {
+			t.Fatalf("seqs %v: want 3..%d without gaps or repeats", seqs, all[len(all)-1].Seq)
+		}
+	}
+	if !sawTask || len(stored) >= len(all) {
+		t.Fatalf("task notice %v, stored %d of %d", sawTask, len(stored), len(all))
+	}
+}
+
+func TestEventStreamRejectsBadSince(t *testing.T) {
+	e := setup(t)
+	var got protocol.ErrorResponse
+	if code := e.do(t, "GET", "/v1/events?since=abc", nil, &got); code != 400 || got.Error == "" {
+		t.Fatalf("%d %+v", code, got)
 	}
 }

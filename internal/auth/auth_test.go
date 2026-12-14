@@ -13,6 +13,17 @@ func TestRemoteDeniesByDefault(t *testing.T) {
 		{http.MethodGet, "/v1/info"},
 		{http.MethodGet, "/v1/devices"},
 		{http.MethodPost, "/v1/sessions"},
+		{http.MethodGet, "/v1/tasks"},
+		{http.MethodPost, "/v1/tasks"},
+		{http.MethodGet, "/v1/tasks/t_1/events"},
+		{http.MethodPost, "/v1/tasks/t_1/messages"},
+		{http.MethodPost, "/v1/tasks/t_1/permissions/perm_1"},
+		{http.MethodPost, "/v1/tasks/t_1/interrupt"},
+		{http.MethodPut, "/v1/tasks/t_1/permission_mode"},
+		{http.MethodGet, "/v1/events"},
+		{http.MethodGet, "/v1/workdirs"},
+		{http.MethodPost, "/v1/workdirs"},
+		{http.MethodDelete, "/v1/workdirs"},
 		{http.MethodGet, "/v1/not-yet-written"},
 	} {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {

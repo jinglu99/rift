@@ -97,14 +97,14 @@ sequenceDiagram
 | POST | `/v1/workdirs` | `{"path":"..."}` | 更新后的列表 | 400 不是已存在的绝对目录 |
 | DELETE | `/v1/workdirs` | `{"path":"..."}` | 更新后的列表 | |
 | GET | `/v1/tasks` | — | `[Task]`（按更新时间倒序） | |
-| POST | `/v1/tasks` | `{"workdir","agent","permission_mode","prompt","model?","client_msg_id"}` | `Task` | 400 目录不在白名单、引擎不支持、未安装 |
+| POST | `/v1/tasks` | `{"workdir","agent","permission_mode","prompt","model?","client_msg_id"}` | `Task` | 400 目录不在白名单、引擎不支持、未安装；409 同一 `client_msg_id` 已建过任务 |
 | GET | `/v1/tasks/{id}` | — | `Task` | 404 |
 | GET | `/v1/tasks/{id}/events?since=N&limit=M` | — | `[Event]` | 404 |
 | POST | `/v1/tasks/{id}/messages` | `{"text","client_msg_id"}` | 202 | 404；409 正在等审批 |
 | POST | `/v1/tasks/{id}/permissions/{rid}` | `{"decision":"allow"\|"deny","always_prefix?","message?"}` | `{"decision":...}` | 404；409 已处理（响应体带已生效的决定） |
 | POST | `/v1/tasks/{id}/interrupt` | — | 202 | 404；409 不在运行 |
 | PUT | `/v1/tasks/{id}/permission_mode` | `{"permission_mode"}` | `Task` | 400 |
-| GET | `/v1/events?since=<task_id:seq,...>` | — | SSE：`event: task` / `event: event` | |
+| GET | `/v1/events?since=<task_id:seq,...>` | — | SSE：先推每个任务的 `event: task` 快照和 seq 之后的 `event: event`，再推实时事件；没列出的任务从头补发；每 15 秒 `: ping` | 400 since 格式不对 |
 
 错误统一为 `{"error":"中文说明"}`，不含路径以外的内部信息和任何令牌。
 
@@ -204,3 +204,4 @@ CREATE TABLE client_msgs (task_id TEXT, client_msg_id TEXT, PRIMARY KEY (task_id
 |---|---|
 | 2026-12-14 | 初稿 |
 | 2026-12-14 | 负责人确认 SQLite 驱动用 modernc、事件流用 SSE |
+| 2026-12-14 | 实现中细化：按档位自动放行或拒绝的请求也记 `permission_request` + `permission_resolved(reason=auto)`，便于事后查看；一轮以 `is_error` 结束但没有错误文字时，`last_error` 写“这一轮没有正常结束”；SSE 订阅者跟不上时断开，由客户端带 seq 重连；`riftd up` 增加 `--data-dir`（默认 `~/.rift`）；新建任务重复 `client_msg_id` 返回 409 |
