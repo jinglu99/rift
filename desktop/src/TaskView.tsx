@@ -295,7 +295,7 @@ export function TaskView(props: {
             <div className="bar">
               <span className="pick mono">
                 <Icon name="laptop" size={13} />
-                本机
+                {props.deviceName}
               </span>
               <span className="pick">{agentName[task.agent]}</span>
               <label className="pick">

@@ -79,6 +79,7 @@ test('a task runs on another device, chosen as the execution device', async () =
   const waiting = page.getByRole('region', { name: '等你处理' });
   await expect(waiting).toContainText('box · 等你批准');
   await expect(page.getByText(`box · ${real}`)).toBeVisible();
+  await expect(page.locator('.composer .pick.mono')).toHaveText('box');
   await page.keyboard.press('Meta+Enter');
   await expect(page.getByRole('region', { name: '今天完成' })).toContainText(
     '[[bash go test ./...]]',
