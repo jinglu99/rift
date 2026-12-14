@@ -1,0 +1,171 @@
+package service
+
+import (
+	"bytes"
+	"context"
+	"encoding/xml"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func plistStrings(t *testing.T, b []byte) []string {
+	t.Helper()
+	var out []string
+	d := xml.NewDecoder(bytes.NewReader(b))
+	d.Strict = true
+	in := false
+	for {
+		tok, err := d.Token()
+		if err != nil {
+			if err.Error() == "EOF" {
+				return out
+			}
+			t.Fatalf("plist is not well-formed XML: %v\n%s", err, b)
+		}
+		switch v := tok.(type) {
+		case xml.StartElement:
+			in = v.Name.Local == "string"
+		case xml.EndElement:
+			in = false
+		case xml.CharData:
+			if in {
+				out = append(out, string(v))
+			}
+		}
+	}
+}
+
+func TestLaunchdPlist(t *testing.T) {
+	s := Spec{Binary: "/Users/a b/<rift>&d", Args: []string{"up", "--name", "Tom's Mac"}, Path: "/opt/homebrew/bin:/usr/bin", Home: "/Users/a b"}
+	b := LaunchdPlist(s)
+	got := plistStrings(t, b)
+	want := []string{Label, s.Binary, "up", "--name", "Tom's Mac", s.Path, "/Users/a b/.rift/riftd.log", "/Users/a b/.rift/riftd.log"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("plist strings = %q\nwant %q", got, want)
+	}
+	for _, k := range []string{"<key>RunAtLoad</key>\n\t<true/>", "<key>KeepAlive</key>\n\t<true/>"} {
+		if !strings.Contains(string(b), k) {
+			t.Fatalf("plist missing %q:\n%s", k, b)
+		}
+	}
+	if strings.Count(string(b), "<key>") != 8 {
+		t.Fatalf("unexpected keys (only PATH may be passed through):\n%s", b)
+	}
+}
+
+func TestSystemdUnit(t *testing.T) {
+	u := string(SystemdUnit(Spec{Binary: "/home/u/my bin/riftd", Args: []string{"up", "--name", `50% "box" $HOME`}, Path: "/home/u/.local/bin:/usr/bin"}))
+	for _, line := range []string{
+		`ExecStart="/home/u/my bin/riftd" up --name "50%% \"box\" $$HOME"`,
+		`Environment=PATH=/home/u/.local/bin:/usr/bin`,
+		`WantedBy=default.target`,
+		`Restart=on-failure`,
+	} {
+		if !strings.Contains(u, line+"\n") {
+			t.Errorf("unit missing %q:\n%s", line, u)
+		}
+	}
+}
+
+type recorder struct {
+	calls [][]string
+	fail  map[string]error
+}
+
+func (r *recorder) run(_ context.Context, name string, args ...string) error {
+	cmd := append([]string{name}, args...)
+	r.calls = append(r.calls, cmd)
+	for prefix, err := range r.fail {
+		if strings.HasPrefix(strings.Join(cmd, " "), prefix) {
+			return err
+		}
+	}
+	return nil
+}
+
+func TestInstallAndUninstall(t *testing.T) {
+	spec := Spec{Binary: "/bin/riftd", Args: []string{"up"}, Path: "/usr/bin"}
+	for _, c := range []struct {
+		goos, file, stop   string
+		install, uninstall [][]string
+	}{
+		{"darwin", "Library/LaunchAgents/dev.rift.riftd.plist", "launchctl bootout",
+			[][]string{{"launchctl", "bootout", "gui/501/dev.rift.riftd"}, {"launchctl", "bootstrap", "gui/501", "FILE"}},
+			[][]string{{"launchctl", "bootout", "gui/501/dev.rift.riftd"}}},
+		{"linux", ".config/systemd/user/riftd.service", "systemctl --user disable",
+			[][]string{{"systemctl", "--user", "daemon-reload"}, {"systemctl", "--user", "enable", "--now", "riftd.service"}},
+			[][]string{{"systemctl", "--user", "disable", "--now", "riftd.service"}, {"systemctl", "--user", "daemon-reload"}}},
+	} {
+		t.Run(c.goos, func(t *testing.T) {
+			home := t.TempDir()
+			spec.Home = home
+			file := filepath.Join(home, c.file)
+			rec := &recorder{}
+			o := Options{GOOS: c.goos, UID: 501, Run: rec.run}
+			steps, err := o.InstallSteps(spec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Nothing loaded yet: stopping fails and install still goes on.
+			rec.fail = map[string]error{c.stop: errors.New("no such service")}
+			if err := o.Apply(context.Background(), steps); err != nil {
+				t.Fatal(err)
+			}
+			for i := range c.install {
+				for j, a := range c.install[i] {
+					if a == "FILE" {
+						c.install[i][j] = file
+					}
+				}
+			}
+			if !slices.EqualFunc(rec.calls, c.install, slices.Equal) {
+				t.Fatalf("install calls = %q, want %q", rec.calls, c.install)
+			}
+			st, err := os.Stat(file)
+			if err != nil || st.Mode().Perm() != 0o600 {
+				t.Fatalf("service file: %v %v", st, err)
+			}
+
+			rec.calls = nil
+			steps, _ = o.UninstallSteps(home)
+			if err := o.Apply(context.Background(), steps); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.EqualFunc(rec.calls, c.uninstall, slices.Equal) {
+				t.Fatalf("uninstall calls = %q", rec.calls)
+			}
+			if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("service file still there: %v", err)
+			}
+			// A second uninstall finds nothing to remove and is fine.
+			if err := o.Apply(context.Background(), steps); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestStartFailureIsReported(t *testing.T) {
+	for goos, verb := range map[string]string{"darwin": "launchctl bootstrap", "linux": "systemctl --user enable"} {
+		rec := &recorder{fail: map[string]error{verb: errors.New("boom")}}
+		o := Options{GOOS: goos, UID: 1, Run: rec.run}
+		steps, _ := o.InstallSteps(Spec{Binary: "/bin/riftd", Home: t.TempDir()})
+		if err := o.Apply(context.Background(), steps); err == nil || !strings.Contains(err.Error(), "boom") {
+			t.Fatalf("%s: %v", goos, err)
+		}
+	}
+}
+
+func TestUnsupported(t *testing.T) {
+	o := Options{GOOS: "windows"}
+	if _, err := o.InstallSteps(Spec{}); !errors.Is(err, ErrUnsupported) {
+		t.Fatal(err)
+	}
+	if _, err := o.UninstallSteps(""); !errors.Is(err, ErrUnsupported) {
+		t.Fatal(err)
+	}
+}

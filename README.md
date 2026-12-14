@@ -26,3 +26,14 @@ make dev-riftd    # 本机启动 riftd（本地 socket + 127.0.0.1:17443 调试�
 make dev-desktop  # 启动桌面端（需要先启动 riftd）
 make dev-mobile   # 启动 Expo 开发服务器
 ```
+
+## 把设备加入 Rift
+
+```sh
+riftd up --join <服务端地址>#<加入码>   # 第一次加入；第一条命令由 rift-server init 打印，之后在已加入的设备上“添加设备”获取
+riftd service install                  # 加入后按 Ctrl-C 停掉前台的 riftd，再注册为登录后自动启动的后台服务
+riftd service install --dry-run        # 只看会写哪些文件、运行哪些命令
+riftd service uninstall                # 移除后台服务
+```
+
+macOS 用 launchd（`~/Library/LaunchAgents/dev.rift.riftd.plist`，日志在 `~/.rift/riftd.log`），Linux 用 systemd 用户服务（`~/.config/systemd/user/riftd.service`，日志用 `journalctl --user -u riftd` 看；服务器上没有登录时也要运行，再执行 `loginctl enable-linger $USER`）。后台服务只沿用安装时的 `PATH`（为了找到 `claude` 等 Agent 命令），不带其他环境变量；Agent 的登录状态用的是这台设备上该用户自己的配置。

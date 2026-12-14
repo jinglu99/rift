@@ -26,7 +26,7 @@
 | M3-9 | 发现与设备目录 | F1a、F4 | 订阅 tailnet 成员变化，与服务端“我能用的设备”取交集；新设备握手 `GET /v1/info`；离线标记、保留最后在线时间；在线设备每 60 秒心跳刷新负载；`GET /v1/devices` 返回目录（含本机） |
 | M3-10 | `/v1/info` 补全 | F4 | 返回 device_id、name、platform、Agent 状态、请求者可用的工作目录、负载（CPU、内存、磁盘、运行中任务数） |
 | M3-11 | 转发到其他设备 | F22 | 本地 API `/v1/devices/{id}/...` 把任务相关接口（建任务、发消息、审批、中断、权限、事件流）转发到目标设备，自动带上本机身份令牌；目标离线返回 502 和中文提示 |
-| M3-12 | 部署 | F2 | macOS：`riftd service install` 写 launchd plist 并启动；Linux：一行安装脚本装二进制并注册 systemd 服务（建议非 root 用户）；Docker 镜像（riftd 和 rift-server 各一个），文档写清挂载目录和 Agent 登录状态 |
+| M3-12 | 部署 | F2 | `riftd service install` 注册后台服务并启动：macOS 写 launchd plist，Linux 写 systemd 用户服务（建议非 root 用户）；Linux 一行安装脚本只下载二进制再调用它；Docker 镜像（riftd 和 rift-server 各一个），文档写清挂载目录和 Agent 登录状态 |
 | M3-13 | 桌面端设备管理 | F25 | 设备页：在线状态、最后在线、CPU / 内存 / 磁盘、运行中任务数、Agent 版本和登录状态；“添加设备”向服务端要一条加入命令并可复制；以画板为准 |
 | M3-14 | 桌面端选择执行设备 | F24 | 新建任务的“执行设备”列出目录里在线的设备；任务列表合并各设备的任务并标出设备名；事件流经本机 riftd 转发 |
 
@@ -118,7 +118,8 @@ riftd：
 | `internal/api` | 挂载新接口；`/v1/info` 补全 |
 | `cmd/riftd` | `--join`、`--name`、`service install/uninstall` |
 | `cmd/rift-server` | `init`、`serve`；读取 OAuth client 的环境变量 |
-| `deploy/` | launchd plist 模板、systemd unit、安装脚本、Dockerfile（新目录，登记到 AGENTS.md 目录表） |
+| `internal/service` | 生成 launchd plist 和 systemd unit 并注册（新包，已登记到 AGENTS.md） |
+| `deploy/` | 安装脚本、Dockerfile（推迟；建目录时登记到 AGENTS.md 目录表） |
 | `desktop/src` | 设备页、添加设备、新建任务选设备、按设备合并任务和事件流 |
 
 ### 3.5 安全
@@ -191,4 +192,5 @@ tailnet 用假实现：`internal/tailnet/fake`，只在 `-tags rifttest` 时编�
 | 2026-12-14 | 草稿 |
 | 2026-12-14 | 负责人确认先只做本地能验证的部分；部署位置、下载来源随之推迟 |
 | 2026-12-14 | 第 5 节新增第 10 项：写回访问规则可能丢掉注释 |
+| 2026-12-14 | M3-12：Linux 的 systemd 注册也放进 `riftd service install`（以后的安装脚本只负责下载二进制再调用它），两边共用 `internal/service`；加 `--dry-run` 便于查看和测试。一行安装脚本（需要下载来源）和 Docker 镜像（本机没有 docker 无法验证）随第一阶段推迟 |
 | 2026-12-14 | 设备目录改为只放内存，不建 SQLite 表：可随时重建，持久化只多出跨重启的“最后在线”时间，不值得一张表和迁移 |

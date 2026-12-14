@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -9,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
@@ -24,6 +26,7 @@ import (
 	"rift/internal/discovery"
 	"rift/internal/protocol"
 	"rift/internal/serverclient"
+	"rift/internal/service"
 	"rift/internal/store"
 	"rift/internal/sysload"
 	"rift/internal/tailnet"
@@ -43,6 +46,10 @@ func main() {
 		if err := up(os.Args[2:]); err != nil {
 			log.Fatal(err)
 		}
+	case "service":
+		if err := svc(os.Args[2:]); err != nil {
+			log.Fatal(err)
+		}
 	case "version":
 		fmt.Println(version)
 	default:
@@ -51,7 +58,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: riftd up [--join <服务端地址>#<加入码>] [--name 设备名] [--socket path] [--data-dir dir] [--dev-listen addr] | riftd version")
+	fmt.Fprintln(os.Stderr, "usage: riftd up [--join <服务端地址>#<加入码>] [--name 设备名] [--socket path] [--data-dir dir] [--dev-listen addr] | riftd service install|uninstall [--name 设备名] [--dry-run] | riftd version")
 	os.Exit(2)
 }
 
@@ -235,6 +242,66 @@ func (rm *remote) serve(ctx context.Context, info api.InfoFunc, svc api.Services
 	d := &discovery.Discoverer{Net: rm.net, Server: rm.client, Dir: rm.dir,
 		Client: &http.Client{Transport: rm.dialer.Transport(), Timeout: 30 * time.Second}}
 	go d.Run(ctx)
+	return nil
+}
+
+// svc registers `riftd up` as a per-user background service that starts at login.
+func svc(args []string) error {
+	if len(args) == 0 || args[0] != "install" && args[0] != "uninstall" {
+		usage()
+	}
+	fs := flag.NewFlagSet("service", flag.ExitOnError)
+	name := fs.String("name", "", "device name passed to riftd up")
+	dryRun := fs.Bool("dry-run", false, "print the files and commands instead of changing anything")
+	_ = fs.Parse(args[1:])
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	o := service.Options{GOOS: runtime.GOOS, UID: os.Getuid(), Run: func(ctx context.Context, name string, args ...string) error {
+		if out, err := exec.CommandContext(ctx, name, args...).CombinedOutput(); err != nil {
+			return fmt.Errorf("%w: %s", err, bytes.TrimSpace(out))
+		}
+		return nil
+	}}
+	var steps []service.Step
+	if args[0] == "install" {
+		bin, err := os.Executable()
+		if err == nil {
+			bin, err = filepath.EvalSymlinks(bin)
+		}
+		if err != nil {
+			return fmt.Errorf("find riftd binary: %w", err)
+		}
+		spec := service.Spec{Binary: bin, Args: []string{"up"}, Path: os.Getenv("PATH"), Home: home}
+		if *name != "" {
+			spec.Args = append(spec.Args, "--name", *name)
+		}
+		steps, err = o.InstallSteps(spec)
+	} else {
+		steps, err = o.UninstallSteps(home)
+	}
+	if err != nil {
+		return err
+	}
+	if *dryRun {
+		for _, s := range steps {
+			fmt.Println(s)
+		}
+		return nil
+	}
+	if err := o.Apply(context.Background(), steps); err != nil {
+		return err
+	}
+	switch {
+	case args[0] == "uninstall":
+		fmt.Println("已移除 riftd 后台服务")
+	case runtime.GOOS == "darwin":
+		fmt.Println("riftd 已在后台运行，登录后自动启动；日志在 ~/.rift/riftd.log")
+	default:
+		fmt.Println("riftd 已在后台运行，登录后自动启动；查看日志：journalctl --user -u riftd")
+		fmt.Println("如果要在没有登录时也运行（例如服务器），再执行：loginctl enable-linger " + os.Getenv("USER"))
+	}
 	return nil
 }
 
