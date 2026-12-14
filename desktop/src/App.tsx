@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import type { DeviceInfo } from './types';
+import type { Info } from './types';
 
 const agentName = { 'claude-code': 'Claude Code', agy: 'Antigravity' } as const;
 
 export function App() {
-  const [info, setInfo] = useState<DeviceInfo | null>(null);
+  const [info, setInfo] = useState<Info | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {

@@ -1,0 +1,131 @@
+package protocol
+
+import "encoding/json"
+
+type PermissionMode string
+
+const (
+	PermissionAsk  PermissionMode = "ask"
+	PermissionAuto PermissionMode = "auto"
+	PermissionAll  PermissionMode = "all"
+)
+
+func (m PermissionMode) Valid() bool {
+	return m == PermissionAsk || m == PermissionAuto || m == PermissionAll
+}
+
+type TaskStatus string
+
+const (
+	TaskRunning     TaskStatus = "running"
+	TaskWaiting     TaskStatus = "waiting"
+	TaskIdle        TaskStatus = "idle"
+	TaskError       TaskStatus = "error"
+	TaskInterrupted TaskStatus = "interrupted"
+)
+
+type Task struct {
+	ID             string         `json:"id"`
+	Title          string         `json:"title"`
+	Agent          AgentKind      `json:"agent"`
+	Workdir        string         `json:"workdir"`
+	PermissionMode PermissionMode `json:"permission_mode"`
+	Status         TaskStatus     `json:"status"`
+	AgentSessionID string         `json:"agent_session_id"`
+	Model          string         `json:"model"`
+	CreatedAt      string         `json:"created_at"`
+	UpdatedAt      string         `json:"updated_at"`
+	LastSeq        int64          `json:"last_seq"`
+	LastError      string         `json:"last_error"`
+}
+
+type EventType string
+
+const (
+	EventUserMessage        EventType = "user_message"
+	EventTextDelta          EventType = "text_delta"
+	EventAssistantText      EventType = "assistant_text"
+	EventToolCall           EventType = "tool_call"
+	EventToolResult         EventType = "tool_result"
+	EventPermissionRequest  EventType = "permission_request"
+	EventPermissionResolved EventType = "permission_resolved"
+	EventTurnDone           EventType = "turn_done"
+	EventStatus             EventType = "status"
+	EventError              EventType = "error"
+	EventRaw                EventType = "raw"
+)
+
+type Decision string
+
+const (
+	DecisionAllow Decision = "allow"
+	DecisionDeny  Decision = "deny"
+)
+
+// ResolveReason says who settled a permission request.
+type ResolveReason string
+
+const (
+	ResolvedByUser      ResolveReason = "user"
+	ResolvedByPolicy    ResolveReason = "auto"
+	ResolvedByCancel    ResolveReason = "cancelled"
+	ResolvedByExpiry    ResolveReason = "expired"
+	ResolvedByInterrupt ResolveReason = "interrupt"
+)
+
+// Event is one entry of a task's append-only log; which fields are set depends on Type.
+type Event struct {
+	TaskID          string          `json:"task_id"`
+	Seq             int64           `json:"seq"`
+	TS              string          `json:"ts"`
+	Type            EventType       `json:"type"`
+	Text            string          `json:"text,omitempty"`
+	RequestID       string          `json:"request_id,omitempty"`
+	Tool            string          `json:"tool,omitempty"`
+	ToolUseID       string          `json:"tool_use_id,omitempty"`
+	Input           map[string]any  `json:"input,omitempty"`
+	IsError         bool            `json:"is_error,omitempty"`
+	Decision        Decision        `json:"decision,omitempty"`
+	Reason          ResolveReason   `json:"reason,omitempty"`
+	SuggestedPrefix string          `json:"suggested_prefix,omitempty"`
+	Status          TaskStatus      `json:"status,omitempty"`
+	CostUSD         float64         `json:"cost_usd,omitempty"`
+	Raw             json.RawMessage `json:"raw,omitempty"`
+}
+
+type CreateTaskRequest struct {
+	Workdir        string         `json:"workdir"`
+	Agent          AgentKind      `json:"agent"`
+	PermissionMode PermissionMode `json:"permission_mode"`
+	Prompt         string         `json:"prompt"`
+	Model          string         `json:"model,omitempty"`
+	ClientMsgID    string         `json:"client_msg_id"`
+}
+
+type SendMessageRequest struct {
+	Text        string `json:"text"`
+	ClientMsgID string `json:"client_msg_id"`
+}
+
+type PermissionDecisionRequest struct {
+	Decision     Decision `json:"decision"`
+	AlwaysPrefix string   `json:"always_prefix,omitempty"`
+	Message      string   `json:"message,omitempty"`
+}
+
+type PermissionDecisionResponse struct {
+	Decision Decision      `json:"decision"`
+	Reason   ResolveReason `json:"reason"`
+}
+
+type SetPermissionModeRequest struct {
+	PermissionMode PermissionMode `json:"permission_mode"`
+}
+
+type WorkdirRequest struct {
+	Path string `json:"path"`
+}
+
+type ErrorResponse struct {
+	Error string `json:"error"`
+}

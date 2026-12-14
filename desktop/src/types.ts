@@ -1,12 +1,50 @@
+// Mirror of internal/protocol. Field names are checked by internal/protocol/sync_test.go.
+
+export type AgentKind = 'claude-code' | 'agy';
+export type PermissionMode = 'ask' | 'auto' | 'all';
+export type TaskStatus =
+  | 'running'
+  | 'waiting'
+  | 'idle'
+  | 'error'
+  | 'interrupted';
+export type Decision = 'allow' | 'deny';
+export type ResolveReason =
+  | 'user'
+  | 'auto'
+  | 'cancelled'
+  | 'expired'
+  | 'interrupt';
+export type EventType =
+  | 'user_message'
+  | 'text_delta'
+  | 'assistant_text'
+  | 'tool_call'
+  | 'tool_result'
+  | 'permission_request'
+  | 'permission_resolved'
+  | 'turn_done'
+  | 'status'
+  | 'error'
+  | 'raw';
+
 export type AgentInfo = {
-  kind: 'claude-code' | 'agy';
+  kind: AgentKind;
   installed: boolean;
   version?: string;
   logged_in: boolean;
   token_expires_at?: string;
 };
 
-export type DeviceInfo = {
+export type Load = {
+  cpu: number;
+  mem_used: number;
+  mem_total: number;
+  disk: number;
+  running_tasks: number;
+};
+
+export type Info = {
   device_id: string;
   name: string;
   owner: string;
@@ -15,4 +53,76 @@ export type DeviceInfo = {
   protocol: number;
   agents: AgentInfo[] | null;
   workdirs: string[] | null;
+  load: Load;
+};
+
+export type Task = {
+  id: string;
+  title: string;
+  agent: AgentKind;
+  workdir: string;
+  permission_mode: PermissionMode;
+  status: TaskStatus;
+  agent_session_id: string;
+  model: string;
+  created_at: string;
+  updated_at: string;
+  last_seq: number;
+  last_error: string;
+};
+
+export type Event = {
+  task_id: string;
+  seq: number;
+  ts: string;
+  type: EventType;
+  text?: string;
+  request_id?: string;
+  tool?: string;
+  tool_use_id?: string;
+  input?: Record<string, unknown>;
+  is_error?: boolean;
+  decision?: Decision;
+  reason?: ResolveReason;
+  suggested_prefix?: string;
+  status?: TaskStatus;
+  cost_usd?: number;
+  raw?: unknown;
+};
+
+export type CreateTaskRequest = {
+  workdir: string;
+  agent: AgentKind;
+  permission_mode: PermissionMode;
+  prompt: string;
+  model?: string;
+  client_msg_id: string;
+};
+
+export type SendMessageRequest = {
+  text: string;
+  client_msg_id: string;
+};
+
+export type PermissionDecisionRequest = {
+  decision: Decision;
+  always_prefix?: string;
+  message?: string;
+};
+
+export type PermissionDecisionResponse = {
+  decision: Decision;
+  reason: ResolveReason;
+};
+
+export type SetPermissionModeRequest = {
+  permission_mode: PermissionMode;
+};
+
+export type WorkdirRequest = {
+  path: string;
+};
+
+export type ErrorResponse = {
+  error: string;
 };

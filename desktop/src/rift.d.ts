@@ -1,9 +1,9 @@
-import type { DeviceInfo } from './types';
+import type { Info } from './types';
 
 declare global {
   interface Window {
     rift: {
-      info(): Promise<DeviceInfo>;
+      info(): Promise<Info>;
     };
   }
 }
