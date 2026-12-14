@@ -119,8 +119,18 @@ riftd：
 | `cmd/riftd` | `--join`、`--name`、`service install/uninstall` |
 | `cmd/rift-server` | `init`、`serve`；读取 OAuth client 的环境变量 |
 | `internal/service` | 生成 launchd plist 和 systemd unit 并注册（新包，已登记到 AGENTS.md） |
-| `deploy/` | 安装脚本、Dockerfile（推迟；建目录时登记到 AGENTS.md 目录表） |
+| `deploy/` | 一行安装脚本 `install.sh`、Dockerfile（登记到 AGENTS.md 目录表） |
 | `desktop/src` | 设备页、添加设备、新建任务选设备、按设备合并任务和事件流 |
+
+### 3.4.1 一行安装与发布
+
+下载来源用 GitHub Releases（负责人 2026-12-15 确认，决策 0020）。
+
+- 发布：推送 `v<版本>` 标签后，GitHub Actions 运行 `make release`，把 `riftd`、`rift-server`（linux-amd64、linux-arm64、darwin-arm64）、`install.sh` 和 `SHA256SUMS` 上传到同名 Release。资源名为 `riftd-<系统>-<架构>`。
+- 加入命令改为一行安装：`curl -fsSL <下载地址>/install.sh | sh -s -- --join '<服务端地址>#<加入码>'`。下载地址默认是 rift-server 自己版本对应的 Release（`https://github.com/jinglu99/rift/releases/download/v<版本>`），开发版用 `latest`，可用 `--download-url` 改。这样新设备装的 riftd 和服务端同一版本。
+- `install.sh`（POSIX sh，Linux 和 macOS 通用）：识别系统和架构 → 下载 riftd 和 `SHA256SUMS` → 校验通过才放到 `~/.local/bin/riftd` → 有 `--join` 时运行 `riftd join` → 运行 `riftd service install`。以 root 运行时只提示建议用普通用户，不拒绝。已加入的设备重跑脚本（不带 `--join`）就是升级：替换二进制并重启服务。
+- 新增 `riftd join <服务端地址>#<加入码> [--name 设备名]`：完成加入、接入 tailnet、登记后退出，不常驻；`riftd up --join` 保留。
+- 环境变量 `RIFT_DOWNLOAD_URL`、`RIFT_INSTALL_DIR`、`RIFT_NO_SERVICE` 只用于测试和 Docker，不写进用户文档。
 
 ### 3.5 安全
 
@@ -129,6 +139,7 @@ riftd：
 - 远程接口：tailnet 监听器只挂一个 handler，外面套 `auth.Remote`；新加的远程路由在 `auth_test` 的“默认拒绝”表里登记。转发时本机 riftd 带的是自己的身份令牌，远端照常做四步检查。
 - 白名单：远程建任务仍走执行设备的工作目录白名单；`/v1/info` 只返回请求者可用的目录（M3 只有主人，返回全部）。
 - 服务端 OAuth client 有改访问规则的权限：secret 只从环境变量或 0600 文件读，部署文档写明。
+- 安装脚本只经 HTTPS 下载，校验 `SHA256SUMS` 不通过就不安装；加入码只作为参数传给 `riftd join`，脚本不写进文件或日志。校验和与二进制来自同一 Release，防的是下载损坏和换包不全，防不了 Release 本身被篡改（签名留到 M7 安装包时一起考虑）。
 
 ### 3.6 失败和边界情况
 
@@ -156,7 +167,7 @@ tailnet 用假实现：`internal/tailnet/fake`，只在 `-tags rifttest` 时编�
 | M3-8 | 无标签、令牌过期、设备 ID 不符、伪造签名、不是主人，全部 403 且响应相同 | 设备 B 用 A 的令牌访问 C 被拒 | |
 | M3-9 | 取交集、上下线、删除、心跳 | 设备 B 上线后 A 的目录 10 秒内出现 B；B 停止后标离线 | |
 | M3-11 | 转发路径解析、离线 502、只转发白名单内的路径 | 经 A 在 B 上建任务、审批、事件流补拉 | e2e：设备页、选另一台设备跑任务 |
-| M3-12 | 生成的 plist / unit 内容 | | 人工：Mac 和 Linux 各装一次（2026-12-15 已通过） |
+| M3-12 | 生成的 plist / unit 内容 | 安装脚本：从本地假 Release 下载、校验和不符时不安装、带 `--join` 加入后能上线；`riftd join` 加入后 `riftd up` 直接上线 | 人工：Mac 和 Linux 各装一次（2026-12-15 已通过）；发布后用一行命令在测试服务器上重装一次 |
 | M3-13/14 | 状态归约：多设备任务合并、离线显示 | | e2e + 对照画板 |
 
 发版清单里的“两台真实设备经 tailnet 互相发现”第一次人工通过。（2026-12-15 已通过：三台真实设备互相发现，桌面端在开发机上选测试服务器为执行设备，新建任务、审批、完成）
@@ -167,7 +178,7 @@ tailnet 用假实现：`internal/tailnet/fake`，只在 `-tags rifttest` 时编�
 |---|---|---|---|---|
 | 1 | tsnet 验证和演示需要负责人的 Tailscale 账号、带“修改访问规则”和“签发密钥”权限的 OAuth client、一台 Linux 服务器 | 重要（外部账号） | 负责人确认（2026-12-14）：先只做本地能验证的部分；同日负责人提供了测试服务器 192.168.0.8、测试 Mac 192.168.2.6 和 OAuth client（凭证只存在测试服务器的 `~/.rift-test/ts-oauth.env`），改为连真实 Tailscale 一起测。访问规则已先备份 | 0017 |
 | 2 | rift-server 部署在哪里、用什么域名和 HTTPS 证书 | 重要（外部服务和费用） | 随第 1 项推迟：第一阶段 rift-server 只在本机以 HTTP 运行，HTTPS 和部署位置以后再定 | — |
-| 3 | Linux 安装脚本从哪里下载二进制（如 GitHub Releases） | 重要（外部服务） | 随第 1 项推迟：脚本只安装本地已有的二进制 | — |
+| 3 | Linux 安装脚本从哪里下载二进制（如 GitHub Releases） | 重要（外部服务） | 负责人确认（2026-12-15）：用 GitHub Releases；rift-server 的正式部署位置和 HTTPS 另行告知 | 0020 |
 | 4 | 新增依赖 `tailscale.com`（tsnet），依赖很多 | 重要（重量级依赖） | 需求文档已定使用 tsnet，不再单独确认 | — |
 | 5 | 身份令牌用自定义的 Ed25519 紧凑格式，不用 JWT 库 | 一般 | 自定：标准库实现，字段少，避免 JWT 的算法混淆问题 | 0013 |
 | 6 | tailnet 假实现用构建标签隔离 | 一般 | 自定：`-tags rifttest`，正式构建不含 | 0014 |
@@ -175,7 +186,9 @@ tailnet 用假实现：`internal/tailnet/fake`，只在 `-tags rifttest` 时编�
 | 10 | Tailscale 的访问规则文件是 HuJSON（可带注释），经 API 以 JSON 读出再写回会丢掉注释和格式 | 重要（会改动负责人的 tailnet 配置） | 改用 HuJSON 补丁，只加缺少的 Rift 条目，注释和其他内容保留；对负责人真实规则文件离线试算确认 | 0018 |
 | 8 | 新增 `internal/token`、`internal/server/tsapi`、`deploy/` | 一般 | 自定，理由见 3.4 | — |
 | 11 | OAuth 凭证签发的密钥必须带上凭证的全部标签，只签设备密钥被拒 | 重要（改动已定的访问规则） | 负责人确认（2026-12-15）：加管理标签 `tag:rift-server` 挂在凭证上，管理另外两个标签 | 0019 |
-| 9 | F8（agy 接入）排期 | 重要（里程碑范围） | 待负责人回复 | — |
+| 9 | F8（agy 接入）排期 | 重要（里程碑范围） | 负责人确认（2026-12-15）：放进 M5 | — |
+| 12 | Docker 镜像要在测试服务器上构建，账号没有 Docker 权限 | 重要（改动负责人的机器） | 负责人确认（2026-12-15）：负责人把 jinglu 加进 docker 组后在测试服务器上构建验证 | — |
+| 13 | 与官方 Tailscale 客户端共存（M1-A5） | 重要（在负责人机器上装软件、加入 tailnet） | 负责人确认（2026-12-15）：在测试 Mac 上装官方客户端测试，安装和登录由负责人完成 | — |
 
 ## 6. 对长期文档的影响
 
@@ -201,3 +214,4 @@ tailnet 用假实现：`internal/tailnet/fake`，只在 `-tags rifttest` 时编�
 | 2026-12-15 | 真实 Tailscale 联调：签发设备密钥被拒，改为凭证只挂 `tag:rift-server` 并由它管理另外两个标签；rift-server 启动时先同步写访问规则；假 Tailscale API 按真实规则检查签发 |
 | 2026-12-15 | 真实 Tailscale 联调发现两个问题并修复：对方 riftd 重启后第一个转发的写请求复用旧连接失败（写请求改为不复用连接）；新设备白名单为空时 riftd 返回 `null`，桌面端新建任务白屏（改为返回 `[]`）。M3-0 结果写进 agent-integration.md 7.4：A6、A7 通过，A5 与官方客户端共存因测试机没装官方客户端未验证 |
 | 2026-12-15 | M3-12 人工验证：测试 Mac 上 `riftd service install` 后由 launchd 运行，强制结束后自动拉起；测试服务器上由 systemd 用户服务运行，强制结束后自动拉起，执行提示的 `loginctl enable-linger` 后未登录也常驻 |
+| 2026-12-15 | 负责人确认：安装脚本从 GitHub Releases 下载（新增 3.4.1）；Docker 镜像在测试服务器上验证；在测试 Mac 上验证与官方客户端共存；F8 放进 M5 |
