@@ -51,6 +51,10 @@ func main() {
 		if err := joinCmd(os.Args[2:]); err != nil {
 			log.Fatal(err)
 		}
+	case "workdir":
+		if err := workdirCmd(os.Args[2:]); err != nil {
+			log.Fatal(err)
+		}
 	case "service":
 		if err := svc(os.Args[2:]); err != nil {
 			log.Fatal(err)
@@ -63,7 +67,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: riftd up [--join <服务端地址>#<加入码>] [--name 设备名] [--socket path] [--data-dir dir] [--dev-listen addr] | riftd join <服务端地址>#<加入码> [--name 设备名] [--data-dir dir] | riftd service install|uninstall [--name 设备名] [--dry-run] | riftd version")
+	fmt.Fprintln(os.Stderr, "usage: riftd up [--join <服务端地址>#<加入码>] [--name 设备名] [--socket path] [--data-dir dir] [--dev-listen addr] | riftd join <服务端地址>#<加入码> [--name 设备名] [--data-dir dir] | riftd workdir list|add <目录>|remove <目录> | riftd service install|uninstall [--name 设备名] [--dry-run] | riftd version")
 	os.Exit(2)
 }
 

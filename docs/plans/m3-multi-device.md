@@ -216,3 +216,4 @@ tailnet 用假实现：`internal/tailnet/fake`，只在 `-tags rifttest` 时编�
 | 2026-12-15 | M3-12 人工验证：测试 Mac 上 `riftd service install` 后由 launchd 运行，强制结束后自动拉起；测试服务器上由 systemd 用户服务运行，强制结束后自动拉起，执行提示的 `loginctl enable-linger` 后未登录也常驻 |
 | 2026-12-15 | 负责人确认：安装脚本从 GitHub Releases 下载（新增 3.4.1）；Docker 镜像在测试服务器上验证；在测试 Mac 上验证与官方客户端共存；F8 放进 M5 |
 | 2026-12-15 | M3-12 一行安装：新增 `riftd join`、`deploy/install.sh`、`make release` 和发布工作流；rift-server 的加入命令改为一行安装命令，桌面端“添加设备”说明随之简化；Linux 重装服务改为 restart 以便升级生效。与官方客户端共存负责人决定先不测。已知限制：不带 `--name` 重跑脚本升级时设备名回到主机名 |
+| 2026-12-15 | 新增 `riftd workdir list|add|remove`：Linux 服务器和容器里没有桌面端，主人经本地 socket 管理工作目录（决策 0021） |

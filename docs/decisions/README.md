@@ -70,3 +70,4 @@
 | [0018](0018-policy-hujson-patch.md) | 访问规则以 HuJSON 补丁方式写入 | 生效 |
 | [0019](0019-rift-server-owner-tag.md) | OAuth 凭证只挂管理标签 tag:rift-server | 生效 |
 | [0020](0020-install-from-github-releases.md) | 一行安装脚本从 GitHub Releases 下载 | 生效 |
+| [0021](0021-workdir-cli.md) | 没有桌面端的设备用 riftd workdir 管理工作目录 | 生效 |
