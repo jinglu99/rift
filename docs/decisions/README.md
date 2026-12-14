@@ -62,3 +62,6 @@
 | [0010](0010-fake-claude-in-go.md) | 假 Claude Code 用 Go 编写 | 生效 |
 | [0011](0011-protocol-type-sync-check.md) | Go 与 TS 协议类型用测试比较字段名 | 生效 |
 | [0012](0012-version-file.md) | 版本号统一来源：根目录 VERSION | 生效 |
+| [0013](0013-identity-token-format.md) | 身份令牌用 Ed25519 紧凑格式 | 生效 |
+| [0014](0014-fake-tailnet-build-tag.md) | 假 tailnet 只在 rifttest 构建标签下编译 | 生效 |
+| [0015](0015-join-command-bootstrap.md) | 设备用加入命令加入，第一台由 rift-server init 生成 | 生效 |
