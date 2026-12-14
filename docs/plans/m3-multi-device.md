@@ -187,7 +187,7 @@ tailnet 用假实现：`internal/tailnet/fake`，只在 `-tags rifttest` 时编�
 | 8 | 新增 `internal/token`、`internal/server/tsapi`、`deploy/` | 一般 | 自定，理由见 3.4 | — |
 | 11 | OAuth 凭证签发的密钥必须带上凭证的全部标签，只签设备密钥被拒 | 重要（改动已定的访问规则） | 负责人确认（2026-12-15）：加管理标签 `tag:rift-server` 挂在凭证上，管理另外两个标签 | 0019 |
 | 9 | F8（agy 接入）排期 | 重要（里程碑范围） | 负责人确认（2026-12-15）：放进 M5 | — |
-| 12 | Docker 镜像要在测试服务器上构建，账号没有 Docker 权限 | 重要（改动负责人的机器） | 负责人确认（2026-12-15）：负责人把 jinglu 加进 docker 组后在测试服务器上构建验证 | — |
+| 12 | Docker 镜像要在测试服务器上构建，账号没有 Docker 权限 | 重要（改动负责人的机器） | 负责人确认（2026-12-15）：Docker 镜像推迟到 M7 | — |
 | 13 | 与官方 Tailscale 客户端共存（M1-A5） | 重要（在负责人机器上装软件、加入 tailnet） | 负责人确认（2026-12-15）：先不测，记为未验证 | — |
 
 ## 6. 对长期文档的影响
@@ -217,3 +217,5 @@ tailnet 用假实现：`internal/tailnet/fake`，只在 `-tags rifttest` 时编�
 | 2026-12-15 | 负责人确认：安装脚本从 GitHub Releases 下载（新增 3.4.1）；Docker 镜像在测试服务器上验证；在测试 Mac 上验证与官方客户端共存；F8 放进 M5 |
 | 2026-12-15 | M3-12 一行安装：新增 `riftd join`、`deploy/install.sh`、`make release` 和发布工作流；rift-server 的加入命令改为一行安装命令，桌面端“添加设备”说明随之简化；Linux 重装服务改为 restart 以便升级生效。与官方客户端共存负责人决定先不测。已知限制：不带 `--name` 重跑脚本升级时设备名回到主机名 |
 | 2026-12-15 | 新增 `riftd workdir list|add|remove`：Linux 服务器和容器里没有桌面端，主人经本地 socket 管理工作目录（决策 0021） |
+| 2026-12-15 | Docker 镜像推迟到 M7（负责人确认）。草稿思路留给 M7：用 `make dist` 的静态二进制，riftd 镜像基于 node 装 Claude Code、以非 root 用户运行，`CLAUDE_CONFIG_DIR` 指到单独的卷，入口脚本有 `RIFT_JOIN` 时先 `riftd join`；工作目录用 `riftd workdir` 添加。首个 Release v0.1.0 已推送 |
+| 2026-12-15 | v0.1.0 发布验证：GitHub Actions 生成 Release（9 个文件）。测试 Mac 上用真实一行命令升级成功下载并校验，但服务已加载时 `launchctl bootstrap` 紧跟 bootout 会报错 5，已改为重试等待旧进程退出并在测试 Mac 上验证；v0.1.0 的安装脚本在 macOS 升级时仍有这个问题，下个版本修复。测试服务器访问 GitHub 下载不稳定（网络原因），未能在那台机器上用真实一行命令验证 |
