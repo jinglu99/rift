@@ -1,0 +1,602 @@
+package tasks
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"rift/internal/agent"
+	"rift/internal/agent/claude"
+	"rift/internal/protocol"
+	"rift/internal/store"
+	"rift/internal/workdirs"
+)
+
+var fakeBin string
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "fakeclaude")
+	if err != nil {
+		panic(err)
+	}
+	fakeBin = filepath.Join(dir, "claude")
+	if out, err := exec.Command("go", "build", "-o", fakeBin, "rift/test/fake-agents/fakeclaude").CombinedOutput(); err != nil {
+		panic(fmt.Sprintf("build fakeclaude: %v\n%s", err, out))
+	}
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+type env struct {
+	m       *Manager
+	st      *store.Store
+	wd      *workdirs.List
+	workdir string
+	opt     Options
+}
+
+func setup(t *testing.T, adapters ...agent.Adapter) *env {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	workdir := filepath.Join(home, "proj")
+	if err := os.Mkdir(workdir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(context.Background(), filepath.Join(home, "riftd.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wd, err := workdirs.Open(filepath.Join(home, "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wd.Add(workdir); err != nil {
+		t.Fatal(err)
+	}
+	if len(adapters) == 0 {
+		adapters = []agent.Adapter{&claude.Adapter{Bin: fakeBin}}
+	}
+	e := &env{st: st, wd: wd, workdir: workdir, opt: Options{Store: st, Workdirs: wd, Adapters: adapters, IdleTimeout: time.Minute, InterruptGrace: 300 * time.Millisecond}}
+	e.m = e.newManager(t)
+	t.Cleanup(func() { e.m.Close(); st.Close() })
+	return e
+}
+
+func (e *env) newManager(t *testing.T) *Manager {
+	t.Helper()
+	m, err := New(context.Background(), e.opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+var msgN int
+
+func (e *env) create(t *testing.T, mode protocol.PermissionMode, prompt string) protocol.Task {
+	t.Helper()
+	msgN++
+	task, err := e.m.Create(context.Background(), protocol.CreateTaskRequest{Workdir: e.workdir, Agent: protocol.AgentClaudeCode,
+		PermissionMode: mode, Prompt: prompt, ClientMsgID: fmt.Sprint("c", msgN)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return task
+}
+
+func (e *env) send(t *testing.T, id, text string) {
+	t.Helper()
+	msgN++
+	if err := e.m.Send(context.Background(), id, protocol.SendMessageRequest{Text: text, ClientMsgID: fmt.Sprint("m", msgN)}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (e *env) wait(t *testing.T, id string, want protocol.TaskStatus) protocol.Task {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		task, err := e.m.Task(context.Background(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if task.Status == want {
+			return task
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("status %s, want %s; events %v", task.Status, want, e.types(t, id))
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func (e *env) events(t *testing.T, id string) []protocol.Event {
+	t.Helper()
+	evs, err := e.m.Events(context.Background(), id, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return evs
+}
+
+func (e *env) types(t *testing.T, id string) []string {
+	var out []string
+	for _, ev := range e.events(t, id) {
+		s := string(ev.Type)
+		if ev.Type == protocol.EventStatus {
+			s += ":" + string(ev.Status)
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+func find(evs []protocol.Event, typ protocol.EventType) []protocol.Event {
+	var out []protocol.Event
+	for _, ev := range evs {
+		if ev.Type == typ {
+			out = append(out, ev)
+		}
+	}
+	return out
+}
+
+func waitingRequest(t *testing.T, e *env, id string) string {
+	t.Helper()
+	e.wait(t, id, protocol.TaskWaiting)
+	reqs := find(e.events(t, id), protocol.EventPermissionRequest)
+	if len(reqs) == 0 {
+		t.Fatal("no permission request")
+	}
+	return reqs[len(reqs)-1].RequestID
+}
+
+func TestAskThenAllowAndSecondAnswerConflicts(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	task := e.create(t, protocol.PermissionAsk, "[[bash go test ./...]]")
+	rid := waitingRequest(t, e, task.ID)
+
+	if err := e.m.Send(ctx, task.ID, protocol.SendMessageRequest{Text: "hi", ClientMsgID: "x"}); !errors.Is(err, ErrWaiting) {
+		t.Fatalf("send while waiting: %v", err)
+	}
+	resp, err := e.m.Respond(ctx, task.ID, rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow})
+	if err != nil || resp.Decision != protocol.DecisionAllow {
+		t.Fatalf("respond: %+v %v", resp, err)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+
+	var re *ResolvedError
+	_, err = e.m.Respond(ctx, task.ID, rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionDeny})
+	if !errors.As(err, &re) || re.Resp.Decision != protocol.DecisionAllow || re.Resp.Reason != protocol.ResolvedByUser {
+		t.Fatalf("second answer: %v", err)
+	}
+	if _, err := e.m.Respond(ctx, task.ID, "nope", protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown request: %v", err)
+	}
+	if _, err := e.m.Respond(ctx, "t_nope", rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown task: %v", err)
+	}
+	results := find(e.events(t, task.ID), protocol.EventToolResult)
+	if len(results) != 1 || !strings.Contains(results[0].Text, "ok: go test ./...") {
+		t.Fatalf("tool results %+v", results)
+	}
+	evs := e.events(t, task.ID)
+	for i, ev := range evs {
+		if ev.Seq != int64(i+1) || ev.TaskID != task.ID {
+			t.Fatalf("event %d: %+v", i, ev)
+		}
+	}
+}
+
+func TestDenyIsPassedToAgent(t *testing.T) {
+	e := setup(t)
+	task := e.create(t, protocol.PermissionAsk, "[[bash rm -rf build]]")
+	rid := waitingRequest(t, e, task.ID)
+	if _, err := e.m.Respond(context.Background(), task.ID, rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionDeny, Message: "别删"}); err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	results := find(e.events(t, task.ID), protocol.EventToolResult)
+	if len(results) != 1 || !results[0].IsError {
+		t.Fatalf("tool results %+v", results)
+	}
+}
+
+func TestPolicyOutcomes(t *testing.T) {
+	cases := []struct {
+		name   string
+		mode   protocol.PermissionMode
+		prompt func(workdir string) string
+		want   protocol.Decision
+	}{
+		{"read outside allowlist is denied even in all", protocol.PermissionAll, func(string) string { return "[[read /etc/hosts]]" }, protocol.DecisionDeny},
+		{"read inside is allowed in auto", protocol.PermissionAuto, func(w string) string { return "[[read " + w + "/a.go]]" }, protocol.DecisionAllow},
+		{"bash is allowed in all", protocol.PermissionAll, func(string) string { return "[[bash make]]" }, protocol.DecisionAllow},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := setup(t)
+			task := e.create(t, tc.mode, tc.prompt(e.workdir))
+			e.wait(t, task.ID, protocol.TaskIdle)
+			res := find(e.events(t, task.ID), protocol.EventPermissionResolved)
+			if len(res) != 1 || res[0].Decision != tc.want || res[0].Reason != protocol.ResolvedByPolicy {
+				t.Fatalf("resolved %+v", res)
+			}
+			if slices.Contains(e.types(t, task.ID), "status:waiting") {
+				t.Fatal("asked the user")
+			}
+		})
+	}
+}
+
+func TestAlwaysAllowPrefix(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	task := e.create(t, protocol.PermissionAsk, "[[bash go test ./a]]")
+	rid := waitingRequest(t, e, task.ID)
+	for _, bad := range []string{"rm", "go build"} {
+		var ue *UserError
+		if _, err := e.m.Respond(ctx, task.ID, rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow, AlwaysPrefix: bad}); !errors.As(err, &ue) {
+			t.Fatalf("prefix %q: %v", bad, err)
+		}
+	}
+	if _, err := e.m.Respond(ctx, task.ID, rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow, AlwaysPrefix: "go test"}); err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	e.send(t, task.ID, "[[bash go test ./b]]")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	res := find(e.events(t, task.ID), protocol.EventPermissionResolved)
+	if len(res) != 2 || res[1].Reason != protocol.ResolvedByPolicy || res[1].Decision != protocol.DecisionAllow {
+		t.Fatalf("resolved %+v", res)
+	}
+	e.send(t, task.ID, "[[bash go test ./c; rm -rf /]]")
+	waitingRequest(t, e, task.ID)
+}
+
+func TestInterruptWhileWaiting(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	task := e.create(t, protocol.PermissionAsk, "[[bash make deploy]]")
+	rid := waitingRequest(t, e, task.ID)
+	if err := e.m.Interrupt(ctx, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, task.ID, protocol.TaskInterrupted)
+	res := find(e.events(t, task.ID), protocol.EventPermissionResolved)
+	if len(res) != 1 || res[0].Reason != protocol.ResolvedByInterrupt || res[0].Decision != protocol.DecisionDeny {
+		t.Fatalf("resolved %+v", res)
+	}
+	var re *ResolvedError
+	if _, err := e.m.Respond(ctx, task.ID, rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}); !errors.As(err, &re) || re.Resp.Reason != protocol.ResolvedByInterrupt {
+		t.Fatalf("respond after interrupt: %v", err)
+	}
+	if err := e.m.Interrupt(ctx, task.ID); !errors.Is(err, ErrNotRunning) {
+		t.Fatalf("second interrupt: %v", err)
+	}
+	e.send(t, task.ID, "[[recall]]")
+	e.wait(t, task.ID, protocol.TaskIdle)
+}
+
+func TestInterruptStreamingTurn(t *testing.T) {
+	e := setup(t)
+	task := e.create(t, protocol.PermissionAsk, "[[slow]]")
+	deadline := time.Now().Add(5 * time.Second)
+	for len(find(e.events(t, task.ID), protocol.EventTextDelta)) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("no streaming text")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := e.m.Interrupt(context.Background(), task.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, task.ID, protocol.TaskInterrupted)
+}
+
+func TestCancelledPermission(t *testing.T) {
+	e := setup(t)
+	task := e.create(t, protocol.PermissionAsk, "[[cancelperm]]")
+	if got := e.wait(t, task.ID, protocol.TaskError); got.LastError == "" {
+		t.Fatal("error without a reason")
+	}
+	res := find(e.events(t, task.ID), protocol.EventPermissionResolved)
+	if len(res) != 1 || res[0].Reason != protocol.ResolvedByCancel {
+		t.Fatalf("resolved %+v", res)
+	}
+	var re *ResolvedError
+	if _, err := e.m.Respond(context.Background(), task.ID, res[0].RequestID, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}); !errors.As(err, &re) {
+		t.Fatalf("respond after cancel: %v", err)
+	}
+}
+
+func TestCrashThenResume(t *testing.T) {
+	e := setup(t)
+	task := e.create(t, protocol.PermissionAsk, "记住 42")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	e.send(t, task.ID, "[[crash]]")
+	got := e.wait(t, task.ID, protocol.TaskError)
+	if !strings.Contains(got.LastError, "退出码 3") {
+		t.Fatalf("last error %q", got.LastError)
+	}
+	e.send(t, task.ID, "[[recall]]")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	texts := find(e.events(t, task.ID), protocol.EventAssistantText)
+	if last := texts[len(texts)-1].Text; !strings.Contains(last, "记住 42") {
+		t.Fatalf("resumed reply %q", last)
+	}
+}
+
+func TestIdleProcessIsReapedAndResumed(t *testing.T) {
+	e := setup(t)
+	e.m.Close()
+	e.opt.IdleTimeout = 100 * time.Millisecond
+	e.m = e.newManager(t)
+	task := e.create(t, protocol.PermissionAsk, "记住 42")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		tk, _ := e.m.get(task.ID)
+		tk.mu.Lock()
+		gone := tk.sess == nil
+		tk.mu.Unlock()
+		if gone {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("idle process not reaped")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got, _ := e.m.Task(context.Background(), task.ID); got.Status != protocol.TaskIdle {
+		t.Fatalf("status after reap %s", got.Status)
+	}
+	e.send(t, task.ID, "[[recall]]")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	texts := find(e.events(t, task.ID), protocol.EventAssistantText)
+	if last := texts[len(texts)-1].Text; !strings.Contains(last, "记住 42") {
+		t.Fatalf("resumed reply %q", last)
+	}
+	argv, _ := os.ReadFile(filepath.Join(os.Getenv("HOME"), ".fakeclaude", "argv.log"))
+	if !strings.Contains(string(argv), "--resume "+task.AgentSessionID) {
+		t.Fatalf("argv log:\n%s", argv)
+	}
+}
+
+func TestLoggedOutBecomesError(t *testing.T) {
+	e := setup(t)
+	t.Setenv("FAKE_CLAUDE_LOGGED_OUT", "1")
+	task := e.create(t, protocol.PermissionAsk, "hi")
+	got := e.wait(t, task.ID, protocol.TaskError)
+	if !strings.Contains(got.LastError, "未登录") {
+		t.Fatalf("last error %q", got.LastError)
+	}
+}
+
+func TestDuplicateClientMessages(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	req := protocol.CreateTaskRequest{Workdir: e.workdir, Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAsk, Prompt: "hi", ClientMsgID: "same"}
+	task, err := e.m.Create(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.m.Create(ctx, req); !errors.Is(err, ErrDuplicate) {
+		t.Fatalf("second create: %v", err)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	for range 2 {
+		if err := e.m.Send(ctx, task.ID, protocol.SendMessageRequest{Text: "again", ClientMsgID: "m-same"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	if n := len(find(e.events(t, task.ID), protocol.EventUserMessage)); n != 2 {
+		t.Fatalf("%d user messages, want 2", n)
+	}
+	tasks, _ := e.m.Tasks(ctx)
+	if len(tasks) != 1 {
+		t.Fatalf("%d tasks", len(tasks))
+	}
+}
+
+func TestCreateRejects(t *testing.T) {
+	e := setup(t)
+	outside := t.TempDir()
+	file := filepath.Join(e.workdir, "f")
+	os.WriteFile(file, nil, 0o600)
+	missing := &claude.Adapter{Bin: "rift-no-such-claude"}
+	cases := []struct {
+		name string
+		mut  func(*protocol.CreateTaskRequest)
+		m    *Manager
+	}{
+		{"outside allowlist", func(r *protocol.CreateTaskRequest) { r.Workdir = outside }, nil},
+		{"not a directory", func(r *protocol.CreateTaskRequest) { r.Workdir = file }, nil},
+		{"missing directory", func(r *protocol.CreateTaskRequest) { r.Workdir = filepath.Join(e.workdir, "nope") }, nil},
+		{"dotdot escape", func(r *protocol.CreateTaskRequest) { r.Workdir = e.workdir + "/../" + filepath.Base(outside) }, nil},
+		{"unknown agent", func(r *protocol.CreateTaskRequest) { r.Agent = "gpt" }, nil},
+		{"empty prompt", func(r *protocol.CreateTaskRequest) { r.Prompt = "  " }, nil},
+		{"bad mode", func(r *protocol.CreateTaskRequest) { r.PermissionMode = "yolo" }, nil},
+		{"no client id", func(r *protocol.CreateTaskRequest) { r.ClientMsgID = "" }, nil},
+		{"claude not installed", func(*protocol.CreateTaskRequest) {}, func() *Manager {
+			o := e.opt
+			o.Adapters = []agent.Adapter{missing}
+			m, _ := New(context.Background(), o)
+			return m
+		}()},
+	}
+	for i, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := protocol.CreateTaskRequest{Workdir: e.workdir, Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAsk, Prompt: "hi", ClientMsgID: fmt.Sprint("r", i)}
+			tc.mut(&req)
+			m := e.m
+			if tc.m != nil {
+				m = tc.m
+			}
+			var ue *UserError
+			if _, err := m.Create(context.Background(), req); !errors.As(err, &ue) {
+				t.Fatalf("got %v", err)
+			}
+		})
+	}
+	if tasks, _ := e.m.Tasks(context.Background()); len(tasks) != 0 {
+		t.Fatalf("stored %d tasks", len(tasks))
+	}
+}
+
+func TestRestartMarksUnfinishedTasksInterrupted(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	stuck := protocol.Task{ID: "t_old", Title: "old", Agent: protocol.AgentClaudeCode, Workdir: e.workdir, PermissionMode: protocol.PermissionAsk, Status: protocol.TaskWaiting, AgentSessionID: "s"}
+	if _, err := e.st.CreateTask(ctx, stuck); err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range []protocol.Event{
+		{TaskID: "t_old", Type: protocol.EventPermissionRequest, RequestID: "done", Tool: "Bash"},
+		{TaskID: "t_old", Type: protocol.EventPermissionResolved, RequestID: "done", Decision: protocol.DecisionAllow, Reason: protocol.ResolvedByUser},
+		{TaskID: "t_old", Type: protocol.EventPermissionRequest, RequestID: "open", Tool: "Bash"},
+	} {
+		if _, err := e.st.AppendEvent(ctx, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	idle := stuck
+	idle.ID, idle.Status = "t_idle", protocol.TaskIdle
+	if _, err := e.st.CreateTask(ctx, idle); err != nil {
+		t.Fatal(err)
+	}
+	m := e.newManager(t)
+	got, err := m.Task(ctx, "t_old")
+	if err != nil || got.Status != protocol.TaskInterrupted {
+		t.Fatalf("old task %+v %v", got, err)
+	}
+	evs, _ := m.Events(ctx, "t_old", 0, 0)
+	res := find(evs, protocol.EventPermissionResolved)
+	if len(res) != 2 || res[1].RequestID != "open" || res[1].Reason != protocol.ResolvedByExpiry {
+		t.Fatalf("resolved %+v", res)
+	}
+	if got, _ := m.Task(ctx, "t_idle"); got.Status != protocol.TaskIdle || got.LastSeq != 0 {
+		t.Fatalf("idle task touched: %+v", got)
+	}
+}
+
+func TestSubscribersSeeStoredEventsInOrder(t *testing.T) {
+	e := setup(t)
+	ch, cancel := e.m.Subscribe(1024)
+	defer cancel()
+	task := e.create(t, protocol.PermissionAsk, "hello")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	var seen []protocol.Event
+	sawTask := false
+	for len(seen) < len(e.events(t, task.ID)) {
+		select {
+		case n := <-ch:
+			if n.Task != nil {
+				sawTask = true
+			} else {
+				seen = append(seen, *n.Event)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("saw %d events", len(seen))
+		}
+	}
+	stored := e.events(t, task.ID)
+	for i := range stored {
+		if seen[i].Seq != stored[i].Seq || seen[i].Type != stored[i].Type {
+			t.Fatalf("event %d: pushed %+v stored %+v", i, seen[i], stored[i])
+		}
+	}
+	if !sawTask {
+		t.Fatal("no task notice")
+	}
+}
+
+func TestSlowSubscriberIsDropped(t *testing.T) {
+	e := setup(t)
+	ch, cancel := e.m.Subscribe(1)
+	defer cancel()
+	task := e.create(t, protocol.PermissionAsk, "hello")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	n := 0
+	for range ch {
+		n++
+	}
+	if n != 1 {
+		t.Fatalf("received %d before drop", n)
+	}
+}
+
+func TestSetPermissionMode(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	task := e.create(t, protocol.PermissionAsk, "hi")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	var ue *UserError
+	if _, err := e.m.SetPermissionMode(ctx, task.ID, "yolo"); !errors.As(err, &ue) {
+		t.Fatalf("bad mode: %v", err)
+	}
+	if _, err := e.m.SetPermissionMode(ctx, "t_nope", protocol.PermissionAll); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown task: %v", err)
+	}
+	got, err := e.m.SetPermissionMode(ctx, task.ID, protocol.PermissionAll)
+	if err != nil || got.PermissionMode != protocol.PermissionAll {
+		t.Fatalf("%+v %v", got, err)
+	}
+	e.send(t, task.ID, "[[bash make]]")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	if slices.Contains(e.types(t, task.ID), "status:waiting") {
+		t.Fatal("asked after switching to all")
+	}
+}
+
+// stubAdapter starts sessions that ignore interrupts, to exercise the kill after InterruptGrace.
+type stubAdapter struct{}
+
+func (stubAdapter) Kind() protocol.AgentKind                  { return protocol.AgentClaudeCode }
+func (stubAdapter) Detect(context.Context) protocol.AgentInfo { return protocol.AgentInfo{} }
+func (stubAdapter) Start(context.Context, agent.SessionSpec) (agent.Session, error) {
+	return &stubSession{events: make(chan protocol.Event, 8), done: make(chan struct{})}, nil
+}
+
+type stubSession struct {
+	events chan protocol.Event
+	done   chan struct{}
+	once   sync.Once
+}
+
+func (s *stubSession) Send(context.Context, string) error { return nil }
+func (s *stubSession) Events() <-chan protocol.Event      { return s.events }
+func (s *stubSession) Respond(context.Context, string, protocol.Decision, string) error {
+	return nil
+}
+func (s *stubSession) Interrupt(context.Context) error { return nil }
+func (s *stubSession) Done() <-chan struct{}           { return s.done }
+func (s *stubSession) Close() error {
+	s.once.Do(func() { close(s.events); close(s.done) })
+	return nil
+}
+
+func TestInterruptKillsAgentThatKeepsRunning(t *testing.T) {
+	e := setup(t, stubAdapter{})
+	task := e.create(t, protocol.PermissionAsk, "hi")
+	start := time.Now()
+	if err := e.m.Interrupt(context.Background(), task.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, task.ID, protocol.TaskInterrupted)
+	if d := time.Since(start); d < 250*time.Millisecond {
+		t.Fatalf("killed after %v, before the grace period", d)
+	}
+}

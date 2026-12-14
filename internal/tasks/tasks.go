@@ -1,0 +1,637 @@
+// Package tasks runs agent sessions for tasks: event logging, broadcast, permission handling and recovery.
+package tasks
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"rift/internal/agent"
+	"rift/internal/policy"
+	"rift/internal/protocol"
+	"rift/internal/store"
+	"rift/internal/workdirs"
+)
+
+// UserError carries a message meant for the person using the app (HTTP 400).
+type UserError struct{ Msg string }
+
+func (e *UserError) Error() string { return e.Msg }
+
+var (
+	ErrNotFound   = errors.New("任务不存在")
+	ErrWaiting    = errors.New("任务正在等待审批，请先处理审批")
+	ErrNotRunning = errors.New("任务没有在运行")
+	ErrDuplicate  = errors.New("这个任务已经创建过了")
+)
+
+// ResolvedError reports that a permission request was already settled, and how.
+type ResolvedError struct {
+	Resp protocol.PermissionDecisionResponse
+}
+
+func (e *ResolvedError) Error() string { return "这个审批已经处理过了" }
+
+// Notice is one broadcast item: either a task snapshot or a stored event.
+type Notice struct {
+	Task  *protocol.Task
+	Event *protocol.Event
+}
+
+type Options struct {
+	Store    *store.Store
+	Workdirs *workdirs.List
+	Adapters []agent.Adapter
+	// IdleTimeout closes an agent process that has had nothing to do for this long.
+	IdleTimeout time.Duration
+	// InterruptGrace is how long an interrupted turn may take to wind down before the process is killed.
+	InterruptGrace time.Duration
+}
+
+type Manager struct {
+	opt      Options
+	adapters map[protocol.AgentKind]agent.Adapter
+
+	mu    sync.Mutex
+	tasks map[string]*task
+
+	subMu sync.Mutex
+	subs  map[chan Notice]struct{}
+
+	pumps sync.WaitGroup
+}
+
+type pendingReq struct {
+	tool  string
+	input map[string]any
+}
+
+type task struct {
+	mu           sync.Mutex
+	t            protocol.Task
+	sess         agent.Session
+	started      bool // the agent conversation exists, so later starts must resume it
+	pending      map[string]pendingReq
+	always       []string
+	turnErr      string
+	interrupting bool
+	idle         *time.Timer
+	killer       *time.Timer
+}
+
+// New loads stored tasks; anything left running or waiting by a previous riftd becomes interrupted.
+func New(ctx context.Context, opt Options) (*Manager, error) {
+	if opt.IdleTimeout == 0 {
+		opt.IdleTimeout = 30 * time.Minute
+	}
+	if opt.InterruptGrace == 0 {
+		opt.InterruptGrace = 5 * time.Second
+	}
+	m := &Manager{opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{}}
+	for _, a := range opt.Adapters {
+		m.adapters[a.Kind()] = a
+	}
+	all, err := opt.Store.Tasks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, pt := range all {
+		t := &task{t: pt, started: true, pending: map[string]pendingReq{}}
+		m.tasks[pt.ID] = t
+		if pt.Status != protocol.TaskRunning && pt.Status != protocol.TaskWaiting {
+			continue
+		}
+		open, err := m.openRequests(ctx, pt.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, rid := range open {
+			if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventPermissionResolved, RequestID: rid,
+				Decision: protocol.DecisionDeny, Reason: protocol.ResolvedByExpiry}); err != nil {
+				return nil, err
+			}
+		}
+		if err := m.setStatus(ctx, t, protocol.TaskInterrupted, "riftd 重启，任务被中断"); err != nil {
+			return nil, err
+		}
+	}
+	return m, nil
+}
+
+// openRequests lists permission requests in the log that never got a permission_resolved event.
+func (m *Manager) openRequests(ctx context.Context, id string) ([]string, error) {
+	evs, err := m.opt.Store.Events(ctx, id, 0, 0)
+	if err != nil {
+		return nil, err
+	}
+	var order []string
+	open := map[string]bool{}
+	for _, ev := range evs {
+		switch ev.Type {
+		case protocol.EventPermissionRequest:
+			open[ev.RequestID] = true
+			order = append(order, ev.RequestID)
+		case protocol.EventPermissionResolved:
+			delete(open, ev.RequestID)
+		}
+	}
+	var out []string
+	for _, rid := range order {
+		if open[rid] {
+			out = append(out, rid)
+		}
+	}
+	return out, nil
+}
+
+func (m *Manager) Subscribe(buffer int) (<-chan Notice, func()) {
+	ch := make(chan Notice, buffer)
+	m.subMu.Lock()
+	m.subs[ch] = struct{}{}
+	m.subMu.Unlock()
+	return ch, func() {
+		m.subMu.Lock()
+		defer m.subMu.Unlock()
+		if _, ok := m.subs[ch]; ok {
+			delete(m.subs, ch)
+			close(ch)
+		}
+	}
+}
+
+// broadcast never blocks: a subscriber that falls behind is dropped and has to reconnect with its last seq.
+func (m *Manager) broadcast(n Notice) {
+	m.subMu.Lock()
+	defer m.subMu.Unlock()
+	for ch := range m.subs {
+		select {
+		case ch <- n:
+		default:
+			delete(m.subs, ch)
+			close(ch)
+		}
+	}
+}
+
+// emit stores ev before broadcasting it, so every pushed event can be fetched again. Caller holds t.mu.
+func (m *Manager) emit(ctx context.Context, t *task, ev protocol.Event) error {
+	ev.TaskID = t.t.ID
+	stored, err := m.opt.Store.AppendEvent(ctx, ev)
+	if err != nil {
+		return err
+	}
+	t.t.LastSeq, t.t.UpdatedAt = stored.Seq, stored.TS
+	m.broadcast(Notice{Event: &stored})
+	return nil
+}
+
+// setStatus persists the task and records the change in the log. Caller holds t.mu.
+func (m *Manager) setStatus(ctx context.Context, t *task, s protocol.TaskStatus, lastErr string) error {
+	if t.t.Status == s && t.t.LastError == lastErr {
+		return nil
+	}
+	t.t.Status, t.t.LastError = s, lastErr
+	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventStatus, Status: s, Text: lastErr}); err != nil {
+		return err
+	}
+	return m.saveTask(ctx, t)
+}
+
+func (m *Manager) saveTask(ctx context.Context, t *task) error {
+	saved, err := m.opt.Store.UpdateTask(ctx, t.t)
+	if err != nil {
+		return err
+	}
+	t.t = saved
+	snap := saved
+	m.broadcast(Notice{Task: &snap})
+	return nil
+}
+
+func (m *Manager) get(id string) (*task, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t, ok := m.tasks[id]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	return t, nil
+}
+
+func (m *Manager) Tasks(ctx context.Context) ([]protocol.Task, error) { return m.opt.Store.Tasks(ctx) }
+
+func (m *Manager) Task(ctx context.Context, id string) (protocol.Task, error) {
+	t, err := m.get(id)
+	if err != nil {
+		return protocol.Task{}, err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.t, nil
+}
+
+func (m *Manager) Events(ctx context.Context, id string, since int64, limit int) ([]protocol.Event, error) {
+	if _, err := m.get(id); err != nil {
+		return nil, err
+	}
+	return m.opt.Store.Events(ctx, id, since, limit)
+}
+
+func (m *Manager) Create(ctx context.Context, req protocol.CreateTaskRequest) (protocol.Task, error) {
+	prompt := strings.TrimSpace(req.Prompt)
+	switch {
+	case prompt == "":
+		return protocol.Task{}, &UserError{"请先写下要做的事"}
+	case !req.PermissionMode.Valid():
+		return protocol.Task{}, &UserError{"不认识的权限档位"}
+	case req.ClientMsgID == "":
+		return protocol.Task{}, &UserError{"缺少 client_msg_id"}
+	}
+	if fi, err := os.Stat(req.Workdir); err != nil || !fi.IsDir() || !m.opt.Workdirs.Allowed(req.Workdir, "") {
+		return protocol.Task{}, &UserError{"这个目录不在允许的工作目录里：" + req.Workdir}
+	}
+	ad, ok := m.adapters[req.Agent]
+	if !ok {
+		return protocol.Task{}, &UserError{"不支持这个 Agent"}
+	}
+	fresh, err := m.opt.Store.ClaimClientMsg(ctx, "", req.ClientMsgID)
+	if err != nil {
+		return protocol.Task{}, err
+	}
+	if !fresh {
+		return protocol.Task{}, ErrDuplicate
+	}
+	t := &task{pending: map[string]pendingReq{}, t: protocol.Task{
+		ID: "t_" + randHex(12), Title: title(prompt), Agent: req.Agent, Workdir: req.Workdir,
+		PermissionMode: req.PermissionMode, Status: protocol.TaskRunning, AgentSessionID: newUUID(), Model: req.Model,
+	}}
+	sess, err := ad.Start(ctx, agent.SessionSpec{SessionID: t.t.AgentSessionID, Workdir: t.t.Workdir, Model: t.t.Model})
+	if errors.Is(err, agent.ErrNotImplemented) {
+		return protocol.Task{}, &UserError{"这个 Agent 还不能用来创建任务"}
+	}
+	if err != nil {
+		return protocol.Task{}, &UserError{err.Error()}
+	}
+	created, err := m.opt.Store.CreateTask(ctx, t.t)
+	if err != nil {
+		_ = sess.Close()
+		return protocol.Task{}, err
+	}
+	t.t = created
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	m.mu.Lock()
+	m.tasks[t.t.ID] = t
+	m.mu.Unlock()
+	snap := t.t
+	m.broadcast(Notice{Task: &snap})
+	m.attach(t, sess)
+	if err := m.send(ctx, t, prompt); err != nil {
+		return protocol.Task{}, err
+	}
+	return t.t, nil
+}
+
+// Send delivers a follow-up message, restarting the agent with --resume when its process is gone.
+func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageRequest) error {
+	text := strings.TrimSpace(req.Text)
+	if text == "" {
+		return &UserError{"消息不能为空"}
+	}
+	if req.ClientMsgID == "" {
+		return &UserError{"缺少 client_msg_id"}
+	}
+	t, err := m.get(id)
+	if err != nil {
+		return err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.t.Status == protocol.TaskWaiting {
+		return ErrWaiting
+	}
+	fresh, err := m.opt.Store.ClaimClientMsg(ctx, id, req.ClientMsgID)
+	if err != nil || !fresh {
+		return err
+	}
+	if t.sess == nil {
+		sess, err := m.adapters[t.t.Agent].Start(ctx, agent.SessionSpec{SessionID: t.t.AgentSessionID, Resume: t.started, Workdir: t.t.Workdir, Model: t.t.Model})
+		if err != nil {
+			_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventError, Text: err.Error()})
+			_ = m.setStatus(ctx, t, protocol.TaskError, err.Error())
+			return &UserError{err.Error()}
+		}
+		m.attach(t, sess)
+	}
+	return m.send(ctx, t, text)
+}
+
+// send is called with t.mu held and t.sess set.
+func (m *Manager) send(ctx context.Context, t *task, text string) error {
+	if t.idle != nil {
+		t.idle.Stop()
+	}
+	t.turnErr = ""
+	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventUserMessage, Text: text}); err != nil {
+		return err
+	}
+	if err := m.setStatus(ctx, t, protocol.TaskRunning, ""); err != nil {
+		return err
+	}
+	if err := t.sess.Send(ctx, text); err != nil {
+		return fmt.Errorf("send to agent: %w", err)
+	}
+	t.started = true
+	return nil
+}
+
+func (m *Manager) attach(t *task, sess agent.Session) {
+	t.sess = sess
+	m.pumps.Go(func() { m.pump(t, sess) })
+}
+
+// pump turns agent events into stored events and task state until the process exits.
+func (m *Manager) pump(t *task, sess agent.Session) {
+	ctx := context.Background()
+	for ev := range sess.Events() {
+		t.mu.Lock()
+		if err := m.handle(ctx, t, sess, ev); err != nil {
+			log.Printf("task %s: %v", t.t.ID, err)
+		}
+		t.mu.Unlock()
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.sess != sess {
+		return
+	}
+	t.sess = nil
+	t.pending = map[string]pendingReq{}
+	if t.killer != nil {
+		t.killer.Stop()
+	}
+	if t.idle != nil {
+		t.idle.Stop()
+	}
+	var err error
+	switch {
+	case t.interrupting:
+		t.interrupting = false
+		err = m.setStatus(ctx, t, protocol.TaskInterrupted, "")
+	case t.t.Status != protocol.TaskRunning && t.t.Status != protocol.TaskWaiting:
+	case t.turnErr != "":
+		err = m.setStatus(ctx, t, protocol.TaskError, t.turnErr)
+	default:
+		err = m.setStatus(ctx, t, protocol.TaskInterrupted, "")
+	}
+	if err != nil {
+		log.Printf("task %s: %v", t.t.ID, err)
+	}
+}
+
+func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev protocol.Event) error {
+	switch ev.Type {
+	case protocol.EventPermissionRequest:
+		return m.permissionRequest(ctx, t, sess, ev)
+	case protocol.EventPermissionResolved:
+		if _, ok := t.pending[ev.RequestID]; !ok {
+			return nil
+		}
+		delete(t.pending, ev.RequestID)
+		if err := m.emit(ctx, t, ev); err != nil {
+			return err
+		}
+		if len(t.pending) == 0 && t.t.Status == protocol.TaskWaiting {
+			return m.setStatus(ctx, t, protocol.TaskRunning, "")
+		}
+		return nil
+	case protocol.EventError:
+		t.turnErr = ev.Text
+		return m.emit(ctx, t, ev)
+	case protocol.EventTurnDone:
+		if err := m.emit(ctx, t, ev); err != nil {
+			return err
+		}
+		if t.killer != nil {
+			t.killer.Stop()
+		}
+		next, lastErr := protocol.TaskIdle, ""
+		switch {
+		case t.interrupting:
+			t.interrupting = false
+			next = protocol.TaskInterrupted
+		case ev.IsError || t.turnErr != "":
+			next, lastErr = protocol.TaskError, t.turnErr
+			if lastErr == "" {
+				lastErr = ev.Text
+			}
+			if lastErr == "" {
+				lastErr = "这一轮没有正常结束"
+			}
+		}
+		m.armIdle(t, sess)
+		return m.setStatus(ctx, t, next, lastErr)
+	default:
+		return m.emit(ctx, t, ev)
+	}
+}
+
+func (m *Manager) permissionRequest(ctx context.Context, t *task, sess agent.Session, ev protocol.Event) error {
+	if err := m.emit(ctx, t, ev); err != nil {
+		return err
+	}
+	allowed := func(p string) bool { return m.opt.Workdirs.Allowed(p, t.t.Workdir) }
+	outcome, why := policy.Decide(t.t.PermissionMode, ev.Tool, ev.Input, allowed, t.always)
+	if outcome == policy.Ask {
+		t.pending[ev.RequestID] = pendingReq{tool: ev.Tool, input: ev.Input}
+		return m.setStatus(ctx, t, protocol.TaskWaiting, "")
+	}
+	d := protocol.DecisionAllow
+	if outcome == policy.Deny {
+		d = protocol.DecisionDeny
+	}
+	if err := sess.Respond(ctx, ev.RequestID, d, why); err != nil {
+		return err
+	}
+	return m.emit(ctx, t, protocol.Event{Type: protocol.EventPermissionResolved, RequestID: ev.RequestID, Decision: d, Reason: protocol.ResolvedByPolicy, Text: why})
+}
+
+// armIdle closes the process after IdleTimeout without a new message; the next message resumes it.
+func (m *Manager) armIdle(t *task, sess agent.Session) {
+	if t.idle != nil {
+		t.idle.Stop()
+	}
+	t.idle = time.AfterFunc(m.opt.IdleTimeout, func() {
+		t.mu.Lock()
+		reap := t.sess == sess && t.t.Status != protocol.TaskRunning && t.t.Status != protocol.TaskWaiting
+		t.mu.Unlock()
+		if reap {
+			_ = sess.Close()
+		}
+	})
+}
+
+// Respond settles a pending permission request; the first answer wins, later ones get ResolvedError.
+func (m *Manager) Respond(ctx context.Context, id, rid string, req protocol.PermissionDecisionRequest) (protocol.PermissionDecisionResponse, error) {
+	if req.Decision != protocol.DecisionAllow && req.Decision != protocol.DecisionDeny {
+		return protocol.PermissionDecisionResponse{}, &UserError{"decision 只能是 allow 或 deny"}
+	}
+	t, err := m.get(id)
+	if err != nil {
+		return protocol.PermissionDecisionResponse{}, err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	p, ok := t.pending[rid]
+	if !ok {
+		return protocol.PermissionDecisionResponse{}, m.settled(ctx, id, rid)
+	}
+	if req.AlwaysPrefix != "" {
+		cmd, _ := p.input["command"].(string)
+		if p.tool != "Bash" || req.Decision != protocol.DecisionAllow || !policy.MatchPrefix(cmd, req.AlwaysPrefix) {
+			return protocol.PermissionDecisionResponse{}, &UserError{"“总是允许”只能用于这条命令开头的几个词"}
+		}
+	}
+	if err := t.sess.Respond(ctx, rid, req.Decision, req.Message); err != nil {
+		return protocol.PermissionDecisionResponse{}, err
+	}
+	if req.AlwaysPrefix != "" {
+		t.always = append(t.always, strings.Join(strings.Fields(req.AlwaysPrefix), " "))
+	}
+	delete(t.pending, rid)
+	resp := protocol.PermissionDecisionResponse{Decision: req.Decision, Reason: protocol.ResolvedByUser}
+	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventPermissionResolved, RequestID: rid, Decision: req.Decision, Reason: protocol.ResolvedByUser, Text: req.AlwaysPrefix}); err != nil {
+		return resp, err
+	}
+	if len(t.pending) == 0 {
+		return resp, m.setStatus(ctx, t, protocol.TaskRunning, "")
+	}
+	return resp, nil
+}
+
+func (m *Manager) settled(ctx context.Context, id, rid string) error {
+	evs, err := m.opt.Store.Events(ctx, id, 0, 0)
+	if err != nil {
+		return err
+	}
+	for i := len(evs) - 1; i >= 0; i-- {
+		if evs[i].Type == protocol.EventPermissionResolved && evs[i].RequestID == rid {
+			return &ResolvedError{protocol.PermissionDecisionResponse{Decision: evs[i].Decision, Reason: evs[i].Reason}}
+		}
+	}
+	return ErrNotFound
+}
+
+// Interrupt denies open requests, asks the agent to stop, and kills it if the turn does not end in time.
+func (m *Manager) Interrupt(ctx context.Context, id string) error {
+	t, err := m.get(id)
+	if err != nil {
+		return err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.sess == nil || (t.t.Status != protocol.TaskRunning && t.t.Status != protocol.TaskWaiting) {
+		return ErrNotRunning
+	}
+	for rid := range t.pending {
+		if err := t.sess.Respond(ctx, rid, protocol.DecisionDeny, "用户中断了任务"); err != nil && !errors.Is(err, agent.ErrUnknownRequest) {
+			return err
+		}
+		delete(t.pending, rid)
+		if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventPermissionResolved, RequestID: rid, Decision: protocol.DecisionDeny, Reason: protocol.ResolvedByInterrupt}); err != nil {
+			return err
+		}
+	}
+	if t.interrupting {
+		return nil
+	}
+	t.interrupting = true
+	if err := m.setStatus(ctx, t, protocol.TaskRunning, ""); err != nil {
+		return err
+	}
+	sess := t.sess
+	if err := sess.Interrupt(ctx); err != nil {
+		go sess.Close()
+		return nil
+	}
+	t.killer = time.AfterFunc(m.opt.InterruptGrace, func() {
+		t.mu.Lock()
+		kill := t.sess == sess && t.interrupting
+		t.mu.Unlock()
+		if kill {
+			_ = sess.Close()
+		}
+	})
+	return nil
+}
+
+func (m *Manager) SetPermissionMode(ctx context.Context, id string, mode protocol.PermissionMode) (protocol.Task, error) {
+	if !mode.Valid() {
+		return protocol.Task{}, &UserError{"不认识的权限档位"}
+	}
+	t, err := m.get(id)
+	if err != nil {
+		return protocol.Task{}, err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.t.PermissionMode = mode
+	if err := m.saveTask(ctx, t); err != nil {
+		return protocol.Task{}, err
+	}
+	return t.t, nil
+}
+
+// Close stops every agent process; their tasks end up interrupted.
+func (m *Manager) Close() {
+	m.mu.Lock()
+	var sessions []agent.Session
+	for _, t := range m.tasks {
+		t.mu.Lock()
+		if t.sess != nil {
+			sessions = append(sessions, t.sess)
+		}
+		t.mu.Unlock()
+	}
+	m.mu.Unlock()
+	var wg sync.WaitGroup
+	for _, s := range sessions {
+		wg.Go(func() {
+			_ = s.Close()
+			<-s.Done()
+		})
+	}
+	wg.Wait()
+	m.pumps.Wait()
+}
+
+func title(prompt string) string {
+	line, _, _ := strings.Cut(prompt, "\n")
+	if utf8.RuneCountInString(line) <= 40 {
+		return line
+	}
+	return string([]rune(line)[:40]) + "…"
+}
+
+func randHex(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func newUUID() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	h := hex.EncodeToString(b)
+	return h[0:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
+}
