@@ -1,0 +1,143 @@
+# M4 手机 App 技术方案
+
+> 更新：2026-12-15
+> 状态：草稿（等原型 C 真机结论和第 5 节的重要确认项）
+> 里程碑：[milestones.md](../product/milestones.md) 中的 M4
+
+## 1. 目标与演示场景
+
+手机上能完成桌面端的核心操作：看设备、看任务、审批、对话、新建任务。
+
+演示：桌面端“添加手机”显示二维码 → 手机扫码打开 Rift，几秒内设备页出现自己的所有设备 → 在手机上给 rift-server-test 新建一个任务 → 任务列表“等你处理”里出现一条命令审批，直接在列表里批准 → 桌面端同一张审批卡片同步消失 → 锁屏几分钟后打开 → 自动重连，补齐锁屏期间漏掉的输出。
+
+## 2. 功能点
+
+| 编号 | 功能点 | 对应需求 | 验收标准 |
+|---|---|---|---|
+| M4-0 | 原型 C 结论 | R1、R6、D3 | 真机上加入、发现、回前台 5 秒内能请求到设备；结论写回 m1 方案和 agent-integration.md（模拟器已通过，见 m1 方案 3.7） |
+| M4-1 | 手机加入密钥 | F15 | 服务端加入码分“设备”和“手机”两种；手机加入码签发 `tag:rift-client` 的一次性密钥；手机登记后能取身份令牌，但不出现在任何人的“我能用的设备”里；旧的加入码默认是“设备” |
+| M4-2 | 桌面端“添加手机” | F25 | 设备页新增“添加手机”：向服务端要一个手机加入码，显示二维码和可复制的链接 `rift://join?server=<地址>&code=<加入码>`；加入码 24 小时有效、一次性 |
+| M4-3 | 手机内的 Rift 节点 | F15、F21 | Go 包经 gomobile 打成 Android 库：tsnet 接入、发现（复用 `internal/discovery`）、设备目录和转发（复用 `internal/devices`）；只有 `/v1/devices` 和 `/v1/devices/{id}/v1/...`，没有本机任务 |
+| M4-4 | 本机回环接口 | F15 | 节点在 `127.0.0.1` 随机端口提供 HTTP；每次启动生成随机密钥，只通过原生模块交给 JS，请求不带 `Authorization: Local <密钥>` 一律 401；端口和密钥不写日志 |
+| M4-5 | 加入流程 | F15 | 扫码、点链接或粘贴都能打开加入页；加入成功后保存身份，重启 App 不用重新加入；加入码无效、过期、网络不通各有中文提示 |
+| M4-6 | 设备页 | F15 | 列出在线和离线设备：在线状态、最后在线、CPU / 内存 / 磁盘、运行中任务数、Agent 状态；以画板为准 |
+| M4-7 | 任务列表 | F16 | 合并所有在线设备的任务，按 等你处理 / 运行中 / 出错 / 今天完成 分组；“等你处理”的任务在列表里直接批准或拒绝 |
+| M4-8 | 任务详情 | F17 | 流式输出；工具调用折叠；diff 高亮 |
+| M4-9 | 对话 | F18 | 追加消息、运行中插话、中断 |
+| M4-10 | 审批卡片 | F19 | 显示要执行的命令或修改的文件，一键批准或拒绝；手机和桌面同时审批同一请求只生效一次，后到的一方看到“已被处理” |
+| M4-11 | 新建任务 | F20 | 选执行设备、引擎、模型、工作目录，输入指令；额度设备一栏显示“与执行设备相同”，M5 再开放 |
+| M4-12 | 断线补拉 | F21 | 回到前台后自动恢复：tailnet 重连，事件流按每个任务已知的最后 seq 补拉，不重复、不遗漏；补拉期间界面显示“正在同步” |
+| M4-13 | Android 安装包 | — | `make mobile-apk` 打出 release APK（只含 arm64）；签名方式见第 5 节 |
+
+### 不做的事
+
+- iOS（等有签名再做，见第 5 节）；推送通知；后台常驻连接（Android 也只保证前台在线）。
+- 借用额度（M5）；分享和多人（M6）；自动更新（M7）。
+- 手机端的工作目录白名单管理（只能在设备本机或 `riftd workdir` 管理）。
+
+## 3. 技术方案
+
+### 3.1 整体流程
+
+```mermaid
+sequenceDiagram
+  participant UI as 手机 JS
+  participant N as 手机内 Rift 节点（Go）
+  participant S as rift-server
+  participant D as 设备 riftd
+  UI->>N: start(数据目录)（原生模块）
+  N-->>UI: 回环端口 + 本次密钥
+  UI->>N: POST /v1/join {链接}（首次）
+  N->>S: /v1/join（手机加入码）→ tag:rift-client 密钥 + 凭证
+  N->>N: tsnet 上线、登记、取身份令牌
+  N->>S: GET /v1/devices → 我能用的设备
+  N->>D: GET /v1/info（Rift 令牌）握手
+  UI->>N: GET /v1/devices
+  UI->>N: GET /v1/devices/{id}/v1/events?since=…（SSE）
+  N->>D: 转发并带上身份令牌
+```
+
+手机节点就是“没有本机任务的 riftd”：目录、发现、令牌转发都复用 M3 的包。JS 侧调用的接口和桌面主进程调用本机 riftd 的接口完全相同，只是所有任务都在“其他设备”下。
+
+### 3.2 协议和接口变更
+
+- `JoinCommandRequest{kind: "device" | "client"}`（新类型，缺省 `device`）；`JoinCommandResponse` 新增 `link`（手机加入链接，`kind=client` 时有）。
+- rift-server：`POST /v1/join-codes` 接受上面的请求体；`/v1/join` 按加入码的种类签发对应标签的密钥；`/v1/devices` 只返回 `kind=device` 的登记。
+- riftd 本地接口：`POST /v1/devices/join-command` 透传 `kind`。
+- 手机节点回环接口：`POST /v1/join {link}`、`GET /v1/status`（是否已加入、tailnet 状态）、`GET /v1/devices`、`/v1/devices/{id}/v1/...`（同 riftd）。
+- 都是新增，`protocol.Version` 不变；`desktop/src/types.ts` 同步。
+
+### 3.3 数据存储
+
+- rift-server：`join_codes`、`devices` 各加一列 `kind TEXT NOT NULL DEFAULT 'device'`（迁移只加列，旧数据都是设备）。
+- 手机：App 私有目录下 `rift/identity.json`（0600，同 riftd）和 `rift/tailnet/`。回环密钥和身份令牌只在内存。
+- 任务和事件不在手机落盘：回到前台按 seq 补拉，冷启动全量拉。
+
+### 3.4 模块改动
+
+| 包 / 目录 | 改动 |
+|---|---|
+| `internal/server`、`internal/serverclient` | 加入码种类、手机登记不进设备列表 |
+| `internal/mobilenode` | 新包：手机节点（tsnet + 发现 + 目录 + 转发 + 回环接口和密钥检查）。不放进 `cmd/riftd`，因为没有任务和 Agent；纯 Go，可在桌面上用假 tailnet 测试 |
+| `mobile/native/riftbind` | gomobile 绑定入口，只把 `internal/mobilenode` 包成 `Start/Stop` 和字符串接口（gomobile 不能直接绑定 internal 包） |
+| `mobile/modules/rift-node` | Expo 原生模块（Kotlin），包装 AAR；iOS 留空 |
+| `shared/`（待定，见第 5 节） | 桌面和手机共用的纯 TS：协议类型、状态归约、事件补拉 |
+| `mobile/src` | 加入、设备、任务列表、任务详情、新建任务；以画板为准 |
+| `desktop/src` | “添加手机”二维码 |
+| `Makefile` | `make mobile-native`（gomobile AAR）、`make mobile-apk`；不进 `make check` 和 CI |
+
+### 3.5 安全
+
+- 凭证不离开设备：手机只转发任务接口，Agent 在执行设备上运行。
+- 令牌：设备凭证 0600、身份令牌和回环密钥只在内存；日志不打印令牌、加入码、密钥。
+- 远程接口：手机以 `tag:rift-client` 访问 riftd，照常经 `auth.Remote`（M3 已允许该标签）；手机节点不在 tailnet 上监听任何端口。
+- 回环接口：其他 App 也能连 `127.0.0.1`，所以每个请求都要带本次启动的随机密钥，比较用常量时间；只监听回环地址。
+- 白名单：新建任务的工作目录由执行设备按白名单校验，手机只显示 `/v1/info` 给出的目录。
+
+### 3.6 失败和边界情况
+
+| 情况 | 行为 |
+|---|---|
+| 切到后台 | 事件流断开；回前台时先等 tailnet 恢复（最多 5 秒提示“正在重连”），再按 seq 补拉 |
+| App 被系统杀掉 | 冷启动：自动上线（已加入），全量拉任务 |
+| rift-server 不可用 | 沿用缓存的身份令牌和上次的设备列表直到令牌过期；过期后提示“连不上服务端” |
+| 设备离线 | 设备页显示离线和最后在线；任务列表保留该设备已知的任务并标“设备离线” |
+| 两端同时审批 | riftd 只接受第一次回复，第二次返回 409 并带上第一次的结果（M2 已实现），界面显示“已在其他设备上批准 / 拒绝” |
+| 重复点击发送 | 消息带 `client_msg_id`，riftd 去重（M2 已有） |
+
+## 4. 测试计划
+
+| 功能点 | 单测 | 集成测试 | e2e / 人工 |
+|---|---|---|---|
+| M4-1 | 服务端：手机加入码签发 client 标签、不出现在设备列表、旧请求缺省为设备 | 真实 rift-server + 假 Tailscale API | |
+| M4-3/4 | mobilenode：无密钥 401、错密钥 401、转发带令牌、目录 | 假 tailnet 上起 riftd 和 mobilenode，经回环接口建任务、审批 | 真机 |
+| M4-5~11 | 手机端 jest：状态归约、分组、审批状态、加入链接解析 | | 真机按发版清单走一遍 |
+| M4-10 | 手机端：收到 409 时按返回的结果更新卡片 | 手机节点和本机 riftd 同时审批同一请求，只生效一次 | |
+| M4-12 | 补拉：断开后按 seq 续拉、不重复 | | 真机锁屏 5 分钟 |
+| M4-2 | 桌面：二维码内容 | | 桌面 e2e |
+
+## 5. 风险与确认项
+
+| # | 问题 | 级别 | 结论 | 决策记录 |
+|---|---|---|---|---|
+| 1 | M4 只做 Android，iOS 等有签名再做（里程碑原写 iOS 和 Android 都过发版清单） | 重要（改里程碑范围） | 待负责人确认 | — |
+| 2 | 手机内嵌 Go 节点 + 回环接口（带每次启动的随机密钥），JS 用和桌面相同的接口 | 重要（安全） | 待负责人确认 | — |
+| 3 | Android release 签名密钥放哪里、APK 怎么分发（建议：密钥只在负责人电脑上，APK 作为 GitHub Release 附件） | 重要（凭证、外部服务） | 待负责人确认 | — |
+| 4 | 加入码分种类，手机用 `tag:rift-client` 且不进设备列表 | 一般 | 自定：按 3.2 实现；字段新增，不升协议版本 | 待写 |
+| 5 | 桌面和手机共用纯 TS 代码的方式 | 一般 | 自定：先试 `shared/` 目录（Metro `watchFolders` + Vite 别名）；工具链不配合就改为复制并加一致性检查 | 待写 |
+| 6 | gomobile 需要 `golang.org/x/mobile`；本机访问不到 golang.org | 一般 | 自定：只在 `make mobile-native` 里临时加入 go.mod（同原型做法），不进项目依赖；网络不通时用 `GOPROXY` 环境变量指定镜像 | 待写 |
+| 7 | Android 上 tsnet 需要 `feature/androidbin`，并设置 `TS_LOGS_DIR`、`TMPDIR` | 一般 | 自定：按原型做法 | — |
+
+## 6. 对长期文档的影响
+
+- `docs/design/device-discovery.md`：手机加入方式（加入码种类、链接格式、二维码）。
+- `docs/design/sharing-and-server.md`：`/v1/join-codes` 的种类参数。
+- `docs/research/agent-integration.md`：原型 C 结论。
+- `docs/design/testing.md`：发版清单的手机项。
+- `AGENTS.md`：新目录 `internal/mobilenode`、`mobile/native`、`shared/`，新命令 `make mobile-native`、`make mobile-apk`。
+
+## 7. 变更记录
+
+| 日期 | 变更 |
+|---|---|
+| 2026-12-15 | 草稿 |
