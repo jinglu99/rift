@@ -1,0 +1,127 @@
+package claude
+
+import (
+	"bufio"
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+
+	"rift/internal/protocol"
+)
+
+type fixtureLine struct {
+	Phase string          `json:"phase"`
+	Dir   string          `json:"dir"`
+	Line  json.RawMessage `json:"line"`
+}
+
+// replay parses every CLI output line of a fixture, grouped by phase.
+func replay(t *testing.T, name string) map[string][]protocol.Event {
+	t.Helper()
+	f, err := os.Open("../../../test/fake-agents/fixtures/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	out := map[string][]protocol.Event{}
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 1<<20), 16<<20)
+	for sc.Scan() {
+		var fl fixtureLine
+		if err := json.Unmarshal(sc.Bytes(), &fl); err != nil {
+			t.Fatal(err)
+		}
+		if fl.Dir == "out" {
+			out[fl.Phase] = append(out[fl.Phase], parseLine(fl.Line)...)
+		}
+	}
+	if err := sc.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func types(evs []protocol.Event) string {
+	var s []string
+	for _, e := range evs {
+		s = append(s, string(e.Type))
+	}
+	return strings.Join(s, ",")
+}
+
+func TestParseSyntheticProtocol(t *testing.T) {
+	got := replay(t, "claude-protocol-synthetic.jsonl")
+	for phase, want := range map[string]string{
+		"allow":                "tool_call,permission_request,tool_result,text_delta,text_delta,assistant_text,turn_done",
+		"deny":                 "tool_call,permission_request,tool_result,assistant_text,turn_done",
+		"interrupt":            "text_delta,text_delta,text_delta,text_delta,text_delta,turn_done",
+		"cancelled-permission": "permission_request,permission_resolved,turn_done",
+	} {
+		if g := types(got[phase]); g != want {
+			t.Errorf("%s:\n got  %s\n want %s", phase, g, want)
+		}
+	}
+	perm := got["allow"][1]
+	if perm.RequestID != "perm_1" || perm.Tool != "Bash" || perm.ToolUseID != "toolu_1" || perm.SuggestedPrefix != "" {
+		t.Errorf("permission request %+v", perm)
+	}
+	if perm.Input["command"] != "echo rift-proto > hello.txt && cat hello.txt" {
+		t.Errorf("input %v", perm.Input)
+	}
+	if r := got["deny"][2]; !r.IsError || r.Text != "用户拒绝了这条命令" {
+		t.Errorf("denied tool result %+v", r)
+	}
+	if done := got["interrupt"][5]; !done.IsError {
+		t.Errorf("interrupted turn should be an error result: %+v", done)
+	}
+	if c := got["cancelled-permission"][1]; c.RequestID != "perm_3" || c.Reason != protocol.ResolvedByCancel {
+		t.Errorf("cancel %+v", c)
+	}
+}
+
+func TestParseNotLoggedIn(t *testing.T) {
+	got := replay(t, "claude-not-logged-in.jsonl")
+	if g := types(got["allow"]); g != "error,turn_done" {
+		t.Fatalf("got %s", g)
+	}
+	if e := got["allow"][0]; !strings.Contains(e.Text, "未登录") {
+		t.Errorf("error text %q", e.Text)
+	}
+	if d := got["allow"][1]; !d.IsError || d.Text != "Not logged in · Please run /login" {
+		t.Errorf("turn_done %+v", d)
+	}
+}
+
+func TestParseEdgeCases(t *testing.T) {
+	for _, tc := range []struct {
+		name, line, want string
+	}{
+		{"not json", `garbage`, "raw"},
+		{"unknown type", `{"type":"brand_new"}`, "raw"},
+		{"unknown control request", `{"type":"control_request","request_id":"r","request":{"subtype":"hook_callback"}}`, "raw"},
+		{"quiet system", `{"type":"system","subtype":"init","tools":["Bash"]}`, ""},
+		{"other system", `{"type":"system","subtype":"compact_boundary"}`, "raw"},
+		{"ack", `{"type":"control_response","response":{"subtype":"success","request_id":"req_1"}}`, ""},
+		{"string user content", `{"type":"user","message":{"role":"user","content":"hi"}}`, ""},
+		{"tool result blocks", `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t","content":[{"type":"text","text":"a"},{"type":"text","text":"b"}]}]}}`, "tool_result"},
+		{"non-text delta", `{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"input_json_delta"}}}`, ""},
+		{"bash prefix", `{"type":"control_request","request_id":"p","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"go test ./..."}}}`, "permission_request"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			evs := parseLine([]byte(tc.line))
+			if g := types(evs); g != tc.want {
+				t.Fatalf("got %q want %q", g, tc.want)
+			}
+			if tc.name == "tool result blocks" && evs[0].Text != "ab" {
+				t.Errorf("text %q", evs[0].Text)
+			}
+			if tc.name == "bash prefix" && evs[0].SuggestedPrefix != "go test" {
+				t.Errorf("prefix %q", evs[0].SuggestedPrefix)
+			}
+			if tc.name == "not json" && !json.Valid(evs[0].Raw) {
+				t.Errorf("raw must stay valid JSON: %s", evs[0].Raw)
+			}
+		})
+	}
+}

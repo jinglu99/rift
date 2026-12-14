@@ -1,0 +1,257 @@
+package claude
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"rift/internal/agent"
+	"rift/internal/protocol"
+)
+
+var fakeBin string
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "fakeclaude")
+	if err != nil {
+		panic(err)
+	}
+	fakeBin = filepath.Join(dir, "claude")
+	if out, err := exec.Command("go", "build", "-o", fakeBin, "rift/test/fake-agents/fakeclaude").CombinedOutput(); err != nil {
+		panic(fmt.Sprintf("build fakeclaude: %v\n%s", err, out))
+	}
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+func start(t *testing.T, home string, spec agent.SessionSpec) agent.Session {
+	t.Helper()
+	t.Setenv("HOME", home)
+	if spec.SessionID == "" {
+		spec.SessionID = "sess-1"
+	}
+	if spec.Workdir == "" {
+		spec.Workdir = home
+	}
+	s, err := (&Adapter{Bin: fakeBin}).Start(context.Background(), spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	return s
+}
+
+// until collects events until one of type stop arrives.
+func until(t *testing.T, s agent.Session, stop protocol.EventType) []protocol.Event {
+	t.Helper()
+	var got []protocol.Event
+	timeout := time.After(10 * time.Second)
+	for {
+		select {
+		case ev, ok := <-s.Events():
+			if !ok {
+				t.Fatalf("events closed before %s; got %s", stop, types(got))
+			}
+			got = append(got, ev)
+			if ev.Type == stop {
+				return got
+			}
+		case <-timeout:
+			t.Fatalf("timeout waiting for %s; got %s", stop, types(got))
+		}
+	}
+}
+
+func send(t *testing.T, s agent.Session, text string) {
+	t.Helper()
+	if err := s.Send(context.Background(), text); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPlainTurn(t *testing.T) {
+	s := start(t, t.TempDir(), agent.SessionSpec{})
+	send(t, s, "你好")
+	evs := until(t, s, protocol.EventTurnDone)
+	if g := types(evs); g != "text_delta,text_delta,assistant_text,turn_done" {
+		t.Fatalf("got %s", g)
+	}
+	if evs[2].Text != "收到：你好" || evs[3].IsError {
+		t.Fatalf("%+v", evs)
+	}
+}
+
+func TestPermissionAllowAndDeny(t *testing.T) {
+	s := start(t, t.TempDir(), agent.SessionSpec{})
+	send(t, s, "[[bash go test ./...]]")
+	evs := until(t, s, protocol.EventPermissionRequest)
+	req := evs[len(evs)-1]
+	if req.Tool != "Bash" || req.SuggestedPrefix != "go test" || req.Input["command"] != "go test ./..." {
+		t.Fatalf("request %+v", req)
+	}
+	if err := s.Respond(context.Background(), req.RequestID, protocol.DecisionAllow, ""); err != nil {
+		t.Fatal(err)
+	}
+	evs = until(t, s, protocol.EventTurnDone)
+	if evs[0].Type != protocol.EventToolResult || evs[0].Text != "ok: go test ./..." || evs[0].IsError {
+		t.Fatalf("allowed: %+v", evs[0])
+	}
+	if err := s.Respond(context.Background(), req.RequestID, protocol.DecisionAllow, ""); !errors.Is(err, agent.ErrUnknownRequest) {
+		t.Fatalf("second answer to the same request: %v", err)
+	}
+
+	send(t, s, "[[read /etc/hosts]]")
+	req = until(t, s, protocol.EventPermissionRequest)[1]
+	if err := s.Respond(context.Background(), req.RequestID, protocol.DecisionDeny, "不行"); err != nil {
+		t.Fatal(err)
+	}
+	evs = until(t, s, protocol.EventTurnDone)
+	if evs[0].Type != protocol.EventToolResult || !evs[0].IsError || evs[0].Text != "不行" {
+		t.Fatalf("denied: %+v", evs[0])
+	}
+}
+
+func TestInterruptKeepsSession(t *testing.T) {
+	s := start(t, t.TempDir(), agent.SessionSpec{})
+	send(t, s, "[[slow]]")
+	until(t, s, protocol.EventTextDelta)
+	if err := s.Interrupt(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	evs := until(t, s, protocol.EventTurnDone)
+	if !evs[len(evs)-1].IsError {
+		t.Fatal("interrupted turn should end as error")
+	}
+	send(t, s, "还在吗")
+	if evs := until(t, s, protocol.EventTurnDone); evs[len(evs)-2].Text != "收到：还在吗" {
+		t.Fatalf("after interrupt: %+v", evs)
+	}
+}
+
+func TestCancelledPermission(t *testing.T) {
+	s := start(t, t.TempDir(), agent.SessionSpec{})
+	send(t, s, "[[cancelperm]]")
+	req := until(t, s, protocol.EventPermissionRequest)[1]
+	evs := until(t, s, protocol.EventTurnDone)
+	if evs[0].Type != protocol.EventPermissionResolved || evs[0].Reason != protocol.ResolvedByCancel || evs[0].RequestID != req.RequestID {
+		t.Fatalf("%+v", evs)
+	}
+	if err := s.Respond(context.Background(), req.RequestID, protocol.DecisionAllow, ""); !errors.Is(err, agent.ErrUnknownRequest) {
+		t.Fatalf("answering a withdrawn request: %v", err)
+	}
+}
+
+func TestCrashExpiresPendingAndReportsError(t *testing.T) {
+	s := start(t, t.TempDir(), agent.SessionSpec{})
+	send(t, s, "[[crash]]")
+	evs := until(t, s, protocol.EventError)
+	if !strings.Contains(evs[len(evs)-1].Text, "退出码 3") {
+		t.Fatalf("%+v", evs)
+	}
+	select {
+	case <-s.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("Done not closed after crash")
+	}
+	if err := s.Send(context.Background(), "x"); err == nil {
+		t.Fatal("send after exit should fail")
+	}
+}
+
+func TestCrashWhileWaitingExpiresRequest(t *testing.T) {
+	s := start(t, t.TempDir(), agent.SessionSpec{})
+	send(t, s, "[[bash ls]]")
+	req := until(t, s, protocol.EventPermissionRequest)[1]
+	if err := s.(*session).cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	evs := until(t, s, protocol.EventError)
+	if evs[0].Type != protocol.EventPermissionResolved || evs[0].Reason != protocol.ResolvedByExpiry || evs[0].RequestID != req.RequestID {
+		t.Fatalf("%+v", evs)
+	}
+}
+
+func TestLoggedOut(t *testing.T) {
+	t.Setenv("FAKE_CLAUDE_LOGGED_OUT", "1")
+	s := start(t, t.TempDir(), agent.SessionSpec{})
+	send(t, s, "hi")
+	evs := until(t, s, protocol.EventTurnDone)
+	if types(evs) != "error,turn_done" || !strings.Contains(evs[0].Text, "未登录") || !evs[1].IsError {
+		t.Fatalf("%+v", evs)
+	}
+}
+
+func TestResumeAndArgs(t *testing.T) {
+	home := t.TempDir()
+	s := start(t, home, agent.SessionSpec{SessionID: "abc", Model: "opus"})
+	send(t, s, "记住这句")
+	until(t, s, protocol.EventTurnDone)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case ev, ok := <-s.Events():
+		if ok {
+			t.Fatalf("closing on purpose must not report an error: %+v", ev)
+		}
+	default:
+	}
+
+	s = start(t, home, agent.SessionSpec{SessionID: "abc", Resume: true})
+	send(t, s, "[[recall]]")
+	evs := until(t, s, protocol.EventTurnDone)
+	if evs[len(evs)-2].Text != "上一条：记住这句" {
+		t.Fatalf("%+v", evs)
+	}
+	argv, err := os.ReadFile(filepath.Join(home, ".fakeclaude", "argv.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(argv)), "\n")
+	if !strings.Contains(lines[0], "--session-id abc --model opus") || !strings.Contains(lines[1], "--resume abc") ||
+		!strings.Contains(lines[0], "--permission-prompt-tool stdio") {
+		t.Fatalf("argv:\n%s", argv)
+	}
+}
+
+func TestResumeUnknownSessionFails(t *testing.T) {
+	s := start(t, t.TempDir(), agent.SessionSpec{SessionID: "missing", Resume: true})
+	evs := until(t, s, protocol.EventError)
+	if !strings.Contains(evs[len(evs)-1].Text, "退出码 1") {
+		t.Fatalf("%+v", evs)
+	}
+}
+
+func TestStartNotInstalled(t *testing.T) {
+	_, err := (&Adapter{Bin: filepath.Join(t.TempDir(), "nope")}).Start(context.Background(), agent.SessionSpec{SessionID: "x", Workdir: t.TempDir()})
+	if err == nil || !strings.Contains(err.Error(), "没有安装") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestOversizedLineKillsProcess(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "claude")
+	// One 70 MB line with no newline, then hang: the reader must give up and stop the process.
+	script := "#!/bin/sh\nhead -c 73400320 /dev/zero | tr '\\0' 'a'\nsleep 60\n"
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s, err := (&Adapter{Bin: bin}).Start(context.Background(), agent.SessionSpec{SessionID: "x", Workdir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	select {
+	case <-s.Done():
+	case <-time.After(30 * time.Second):
+		t.Fatal("process not stopped after unreadable output")
+	}
+}

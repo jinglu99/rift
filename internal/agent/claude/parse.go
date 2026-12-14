@@ -1,0 +1,176 @@
+package claude
+
+import (
+	"encoding/json"
+	"strings"
+
+	"rift/internal/policy"
+	"rift/internal/protocol"
+)
+
+// message is the subset of a stream-json line riftd reads; unknown fields are ignored.
+type message struct {
+	Type            string          `json:"type"`
+	Subtype         string          `json:"subtype"`
+	RequestID       string          `json:"request_id"`
+	Request         json.RawMessage `json:"request"`
+	Message         json.RawMessage `json:"message"`
+	Event           json.RawMessage `json:"event"`
+	ParentToolUseID *string         `json:"parent_tool_use_id"`
+	Error           string          `json:"error"`
+	IsError         bool            `json:"is_error"`
+	Result          string          `json:"result"`
+	TotalCostUSD    float64         `json:"total_cost_usd"`
+	SessionID       string          `json:"session_id"`
+}
+
+type permissionRequest struct {
+	Subtype   string         `json:"subtype"`
+	ToolName  string         `json:"tool_name"`
+	Input     map[string]any `json:"input"`
+	ToolUseID string         `json:"tool_use_id"`
+}
+
+type contentBlock struct {
+	Type      string          `json:"type"`
+	Text      string          `json:"text"`
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Input     map[string]any  `json:"input"`
+	ToolUseID string          `json:"tool_use_id"`
+	Content   json.RawMessage `json:"content"`
+	IsError   bool            `json:"is_error"`
+}
+
+type innerMessage struct {
+	Content json.RawMessage `json:"content"`
+}
+
+type streamEvent struct {
+	Type  string `json:"type"`
+	Delta struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	} `json:"delta"`
+}
+
+// quietSystem are system subtypes that carry nothing a client needs; init is also dropped
+// because it enumerates the device's local skills, plugins and MCP servers.
+var quietSystem = map[string]bool{"init": true, "status": true, "hook_started": true, "hook_response": true, "api_retry": true}
+
+// parseLine maps one stdout line to client events. A permission request also returns its input
+// so the reply can echo it as updatedInput.
+func parseLine(line []byte) []protocol.Event {
+	var m message
+	if err := json.Unmarshal(line, &m); err != nil {
+		return []protocol.Event{{Type: protocol.EventRaw, Raw: json.RawMessage(quoteRaw(line))}}
+	}
+	switch m.Type {
+	case "stream_event":
+		var se streamEvent
+		_ = json.Unmarshal(m.Event, &se)
+		if se.Type == "content_block_delta" && se.Delta.Type == "text_delta" && se.Delta.Text != "" {
+			return []protocol.Event{{Type: protocol.EventTextDelta, Text: se.Delta.Text}}
+		}
+		return nil
+	case "assistant":
+		blocks := contentBlocks(m.Message)
+		if m.Error != "" {
+			return []protocol.Event{{Type: protocol.EventError, Text: errorText(m.Error, blocks)}}
+		}
+		var out []protocol.Event
+		for _, b := range blocks {
+			switch b.Type {
+			case "text":
+				out = append(out, protocol.Event{Type: protocol.EventAssistantText, Text: b.Text})
+			case "tool_use":
+				out = append(out, protocol.Event{Type: protocol.EventToolCall, Tool: b.Name, ToolUseID: b.ID, Input: b.Input})
+			}
+		}
+		return out
+	case "user":
+		var out []protocol.Event
+		for _, b := range contentBlocks(m.Message) {
+			if b.Type == "tool_result" {
+				out = append(out, protocol.Event{Type: protocol.EventToolResult, ToolUseID: b.ToolUseID, Text: resultText(b.Content), IsError: b.IsError})
+			}
+		}
+		return out
+	case "result":
+		ev := protocol.Event{Type: protocol.EventTurnDone, IsError: m.IsError, CostUSD: m.TotalCostUSD}
+		if m.IsError {
+			ev.Text = m.Result
+		}
+		return []protocol.Event{ev}
+	case "control_request":
+		var r permissionRequest
+		_ = json.Unmarshal(m.Request, &r)
+		if r.Subtype != "can_use_tool" {
+			return []protocol.Event{{Type: protocol.EventRaw, Raw: line}}
+		}
+		ev := protocol.Event{Type: protocol.EventPermissionRequest, RequestID: m.RequestID, Tool: r.ToolName, ToolUseID: r.ToolUseID, Input: r.Input}
+		if r.ToolName == "Bash" {
+			cmd, _ := r.Input["command"].(string)
+			ev.SuggestedPrefix = policy.SuggestPrefix(cmd)
+		}
+		return []protocol.Event{ev}
+	case "control_cancel_request":
+		return []protocol.Event{{Type: protocol.EventPermissionResolved, RequestID: m.RequestID, Decision: protocol.DecisionDeny, Reason: protocol.ResolvedByCancel}}
+	case "control_response", "keep_alive":
+		return nil
+	case "system":
+		if quietSystem[m.Subtype] {
+			return nil
+		}
+	}
+	return []protocol.Event{{Type: protocol.EventRaw, Raw: line}}
+}
+
+func contentBlocks(raw json.RawMessage) []contentBlock {
+	var im innerMessage
+	if json.Unmarshal(raw, &im) != nil || len(im.Content) == 0 {
+		return nil
+	}
+	var blocks []contentBlock
+	if json.Unmarshal(im.Content, &blocks) == nil {
+		return blocks
+	}
+	var s string
+	if json.Unmarshal(im.Content, &s) == nil {
+		return []contentBlock{{Type: "text", Text: s}}
+	}
+	return nil
+}
+
+func resultText(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	var parts []contentBlock
+	if json.Unmarshal(raw, &parts) == nil {
+		var b strings.Builder
+		for _, p := range parts {
+			b.WriteString(p.Text)
+		}
+		return b.String()
+	}
+	return ""
+}
+
+func errorText(code string, blocks []contentBlock) string {
+	if code == "authentication_failed" {
+		return "Claude Code 未登录，请在终端运行 claude 登录后重试"
+	}
+	for _, b := range blocks {
+		if b.Type == "text" && b.Text != "" {
+			return b.Text
+		}
+	}
+	return "Claude Code 出错：" + code
+}
+
+func quoteRaw(line []byte) []byte {
+	b, _ := json.Marshal(string(line))
+	return b
+}

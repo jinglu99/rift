@@ -2,7 +2,16 @@
 package claude
 
 import (
+	"bufio"
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"os/exec"
+	"sync"
+	"time"
 
 	"rift/internal/agent"
 	"rift/internal/protocol"
@@ -21,8 +30,191 @@ func (a *Adapter) Detect(ctx context.Context) protocol.AgentInfo {
 	return protocol.AgentInfo{Kind: a.Kind(), Installed: ok, Version: v}
 }
 
-// Start will spawn: claude -p --input-format stream-json --output-format stream-json
-// --permission-prompt-tool stdio --session-id/--resume <id>  (prototype A).
+// Args builds the CLI arguments; riftd never sets credentials or ANTHROPIC_BASE_URL, the child inherits riftd's env.
+func Args(spec agent.SessionSpec) []string {
+	args := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+		"--permission-prompt-tool", "stdio", "--include-partial-messages"}
+	if spec.Resume {
+		args = append(args, "--resume", spec.SessionID)
+	} else {
+		args = append(args, "--session-id", spec.SessionID)
+	}
+	if spec.Model != "" {
+		args = append(args, "--model", spec.Model)
+	}
+	return args
+}
+
 func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Session, error) {
-	return nil, agent.ErrNotImplemented
+	path, err := exec.LookPath(a.Bin)
+	if err != nil {
+		return nil, fmt.Errorf("本机没有安装 Claude Code: %w", err)
+	}
+	cmd := exec.Command(path, Args(spec)...)
+	cmd.Dir = spec.Workdir
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, fmt.Errorf("claude stdin: %w", err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, fmt.Errorf("claude stdout: %w", err)
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, fmt.Errorf("start claude: %w", err)
+	}
+	s := &session{
+		cmd:     cmd,
+		stdin:   stdin,
+		events:  make(chan protocol.Event, 256),
+		done:    make(chan struct{}),
+		pending: map[string]map[string]any{},
+	}
+	go s.read(stdout)
+	if err := s.control("initialize", map[string]any{"hooks": nil}); err != nil {
+		_ = s.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+type session struct {
+	cmd    *exec.Cmd
+	stdin  io.WriteCloser
+	events chan protocol.Event
+	done   chan struct{}
+
+	mu      sync.Mutex
+	nextID  int
+	pending map[string]map[string]any // permission request id -> tool input
+	closed  bool
+	exitErr error
+}
+
+func (s *session) Events() <-chan protocol.Event { return s.events }
+func (s *session) Done() <-chan struct{}         { return s.done }
+
+func (s *session) read(stdout io.Reader) {
+	sc := bufio.NewScanner(stdout)
+	sc.Buffer(make([]byte, 1<<20), 64<<20)
+	for sc.Scan() {
+		for _, ev := range parseLine(sc.Bytes()) {
+			s.track(ev)
+			s.events <- ev
+		}
+	}
+	if sc.Err() != nil {
+		// Nobody drains stdout any more, so the CLI would block on its next write.
+		_ = s.cmd.Process.Kill()
+	}
+	err := s.cmd.Wait()
+	s.mu.Lock()
+	closed := s.closed
+	expired := make([]string, 0, len(s.pending))
+	for id := range s.pending {
+		expired = append(expired, id)
+	}
+	s.pending = map[string]map[string]any{}
+	s.mu.Unlock()
+	for _, id := range expired {
+		s.events <- protocol.Event{Type: protocol.EventPermissionResolved, RequestID: id, Decision: protocol.DecisionDeny, Reason: protocol.ResolvedByExpiry}
+	}
+	if !closed {
+		s.events <- protocol.Event{Type: protocol.EventError, Text: exitText(err)}
+	}
+	close(s.events)
+	close(s.done)
+}
+
+func exitText(err error) string {
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		return fmt.Sprintf("Claude Code 意外退出（退出码 %d）", ee.ExitCode())
+	}
+	if err != nil {
+		return "Claude Code 意外退出"
+	}
+	return "Claude Code 已退出"
+}
+
+func (s *session) track(ev protocol.Event) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch ev.Type {
+	case protocol.EventPermissionRequest:
+		s.pending[ev.RequestID] = ev.Input
+	case protocol.EventPermissionResolved:
+		delete(s.pending, ev.RequestID)
+	}
+}
+
+func (s *session) write(v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Errorf("marshal: %w", err)
+	}
+	if _, err := s.stdin.Write(append(b, '\n')); err != nil {
+		return fmt.Errorf("write to claude: %w", agent.ErrClosed)
+	}
+	return nil
+}
+
+func (s *session) control(subtype string, extra map[string]any) error {
+	s.mu.Lock()
+	s.nextID++
+	id := fmt.Sprintf("riftd_%d", s.nextID)
+	s.mu.Unlock()
+	req := map[string]any{"subtype": subtype}
+	maps.Copy(req, extra)
+	return s.write(map[string]any{"type": "control_request", "request_id": id, "request": req})
+}
+
+func (s *session) Send(ctx context.Context, text string) error {
+	return s.write(map[string]any{"type": "user", "session_id": "", "parent_tool_use_id": nil,
+		"message": map[string]any{"role": "user", "content": text}})
+}
+
+func (s *session) Respond(ctx context.Context, requestID string, d protocol.Decision, message string) error {
+	s.mu.Lock()
+	input, ok := s.pending[requestID]
+	delete(s.pending, requestID)
+	s.mu.Unlock()
+	if !ok {
+		return agent.ErrUnknownRequest
+	}
+	resp := map[string]any{"behavior": "deny", "message": message, "interrupt": false}
+	if d == protocol.DecisionAllow {
+		if input == nil {
+			input = map[string]any{}
+		}
+		resp = map[string]any{"behavior": "allow", "updatedInput": input}
+	} else if message == "" {
+		resp["message"] = "用户拒绝了这次操作"
+	}
+	return s.write(map[string]any{"type": "control_response", "response": map[string]any{
+		"subtype": "success", "request_id": requestID, "response": resp}})
+}
+
+func (s *session) Interrupt(ctx context.Context) error {
+	return s.control("interrupt", nil)
+}
+
+// Close ends the process: closing stdin lets the CLI exit, a kill follows if it does not.
+func (s *session) Close() error {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		<-s.done
+		return nil
+	}
+	s.closed = true
+	s.mu.Unlock()
+	_ = s.stdin.Close()
+	select {
+	case <-s.done:
+	case <-time.After(3 * time.Second):
+		_ = s.cmd.Process.Kill()
+		<-s.done
+	}
+	return nil
 }

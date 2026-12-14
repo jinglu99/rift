@@ -8,7 +8,11 @@ import (
 	"rift/internal/protocol"
 )
 
-var ErrNotImplemented = errors.New("not implemented")
+var (
+	ErrNotImplemented = errors.New("not implemented")
+	ErrUnknownRequest = errors.New("no pending permission request with this id")
+	ErrClosed         = errors.New("agent session closed")
+)
 
 type Adapter interface {
 	Kind() protocol.AgentKind
@@ -16,54 +20,22 @@ type Adapter interface {
 	Start(ctx context.Context, spec SessionSpec) (Session, error)
 }
 
-type PermissionMode string
-
-const (
-	PermissionAsk  PermissionMode = "ask"
-	PermissionAuto PermissionMode = "auto"
-	PermissionAll  PermissionMode = "all"
-)
-
 type SessionSpec struct {
-	SessionID  string
-	Resume     bool
-	Workdir    string
-	Model      string
-	Permission PermissionMode
-	Prompt     string
+	// SessionID is the agent-side conversation id; Resume continues it instead of creating it.
+	SessionID string
+	Resume    bool
+	Workdir   string
+	Model     string
 }
 
-type EventType string
-
-const (
-	EventText       EventType = "text"
-	EventToolCall   EventType = "tool_call"
-	EventToolResult EventType = "tool_result"
-	EventPermission EventType = "permission_request"
-	EventDone       EventType = "done"
-	EventError      EventType = "error"
-)
-
-type Event struct {
-	Seq       int64          `json:"seq"`
-	Type      EventType      `json:"type"`
-	Text      string         `json:"text,omitempty"`
-	RequestID string         `json:"request_id,omitempty"`
-	Tool      string         `json:"tool,omitempty"`
-	Input     map[string]any `json:"input,omitempty"`
-}
-
-type PermissionDecision struct {
-	RequestID string `json:"request_id"`
-	Allow     bool   `json:"allow"`
-	Always    bool   `json:"always,omitempty"`
-	Message   string `json:"message,omitempty"`
-}
-
+// Session is one running agent process. Events carry only the type-specific fields;
+// the task manager assigns TaskID, Seq and TS.
 type Session interface {
 	Send(ctx context.Context, text string) error
-	Events() <-chan Event
-	Respond(ctx context.Context, d PermissionDecision) error
+	Events() <-chan protocol.Event
+	Respond(ctx context.Context, requestID string, d protocol.Decision, message string) error
 	Interrupt(ctx context.Context) error
+	// Done is closed once the process has exited and Events has been closed.
+	Done() <-chan struct{}
 	Close() error
 }
