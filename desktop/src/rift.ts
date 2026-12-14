@@ -2,7 +2,9 @@ import type { Reply } from './riftd';
 import type { Connection, Notice } from './stream';
 import type {
   CreateTaskRequest,
+  Device,
   Info,
+  JoinCommandResponse,
   PermissionDecisionRequest,
   PermissionDecisionResponse,
   PermissionMode,
@@ -16,6 +18,10 @@ export type { Connection, Notice, Reply };
 export type Rift = {
   info(): Promise<Reply<Info>>;
   workdirs(): Promise<Reply<string[]>>;
+  devices(): Promise<Reply<Device[]>>;
+  // 409 when this device has not joined Rift yet.
+  joinCommand(): Promise<Reply<JoinCommandResponse>>;
+  copy(text: string): Promise<void>;
   addWorkdir(): Promise<Reply<string[]> | null>;
   createTask(req: CreateTaskRequest): Promise<Reply<Task>>;
   send(id: string, req: SendMessageRequest): Promise<Reply<unknown>>;

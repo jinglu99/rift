@@ -42,6 +42,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `mobile/` | Expo + expo-router；另见 `mobile/AGENTS.md` |
 | `test/integration` | 集成测试：编译真实 riftd 并经本地 socket 调用 |
 | `test/fake-agents` | 代替真实 `claude` / `agy` 的脚本，供集成测试和 e2e 使用 |
+| `test/fake-tsapi` | 假 Tailscale API 程序，供桌面端多设备 e2e 使用 |
 | `desktop/e2e` | 桌面端 e2e（Playwright） |
 | `scripts/` | Makefile 用到的脚本 |
 

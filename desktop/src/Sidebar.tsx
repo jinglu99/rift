@@ -1,7 +1,8 @@
 import { agentShort, relativeTime } from './format';
 import { Icon } from './Icon';
 import { groupTasks } from './state';
-import type { Info, Task } from './types';
+import { sortDevices } from './devices';
+import type { Device, Info, Task } from './types';
 
 export function StatusIcon({ task }: { task: Task }) {
   switch (task.status) {
@@ -60,8 +61,18 @@ export function Sidebar(props: {
   onNew: () => void;
   info: Info | null;
   online: boolean;
+  devices: Device[];
+  devicesOpen: boolean;
+  onDevices: () => void;
   now: Date;
 }) {
+  const devices = props.devices.length
+    ? sortDevices(props.devices).map((d) => ({
+        key: d.info.device_id || 'local',
+        name: d.info.name,
+        on: props.online && d.online,
+      }))
+    : [{ key: 'local', name: props.info?.name ?? '本机', on: props.online }];
   const groups = groupTasks(props.tasks, props.now);
   return (
     <aside className="side">
@@ -110,9 +121,20 @@ export function Sidebar(props: {
       </nav>
       <div className="side-foot">
         <div className="nodes-mini">
-          <i className={`nd${props.online ? '' : ' off'}`} />
-          {props.info?.name ?? '本机'}
+          {devices.map((d) => (
+            <span key={d.key}>
+              <i className={`nd${d.on ? '' : ' off'}`} />
+              {d.name}
+            </span>
+          ))}
         </div>
+        <button
+          className={`foot-row${props.devicesOpen ? ' on' : ''}`}
+          onClick={props.onDevices}
+        >
+          <Icon name="server" />
+          设备
+        </button>
       </div>
     </aside>
   );

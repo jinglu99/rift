@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn } from 'node:child_process';
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -54,73 +54,196 @@ export type Rig = {
   close: () => Promise<void>;
 };
 
-function riftdCall(
+export function riftdCall(
   socket: string,
   method: string,
   urlPath: string,
-  body: unknown,
-): Promise<number> {
+  body?: unknown,
+): Promise<{ status: number; data: unknown }> {
   return new Promise((resolve, reject) => {
     const req = http.request(
       { socketPath: socket, path: urlPath, method },
       (res) => {
-        res.resume();
-        res.on('end', () => resolve(res.statusCode ?? 0));
+        let text = '';
+        res.setEncoding('utf8');
+        res.on('data', (c) => (text += c));
+        res.on('end', () => {
+          let data: unknown = null;
+          try {
+            data = JSON.parse(text);
+          } catch {
+            // Non-JSON bodies are only checked by status.
+          }
+          resolve({ status: res.statusCode ?? 0, data });
+        });
       },
     );
     req.on('error', reject);
-    req.end(JSON.stringify(body));
+    req.end(body === undefined ? undefined : JSON.stringify(body));
   });
 }
 
+const bin = (name: string) => path.join(repo, 'bin', 'e2e', name);
+
+type Device = { socket: string; home: string; stop: () => Promise<void> };
+
+// Starts the e2e riftd with its own HOME and fake agents; extra goes after `up --socket`.
+async function startDevice(
+  dir: string,
+  extra: string[],
+  procs: ChildProcess[],
+): Promise<Device> {
+  const socket = path.join(dir, 'riftd.sock');
+  fs.rmSync(socket, { force: true });
+  const p = spawn(bin('riftd'), ['up', '--socket', socket, ...extra], {
+    env: {
+      PATH: [
+        path.join(repo, 'bin', 'fakes'),
+        path.join(repo, 'test', 'fake-agents'),
+        '/usr/bin',
+        '/bin',
+      ].join(':'),
+      HOME: dir,
+      USER: 'tester',
+    },
+    stdio: 'inherit',
+  });
+  procs.push(p);
+  await retry(async () => {
+    if ((await riftdCall(socket, 'GET', '/v1/workdirs')).status !== 200)
+      throw new Error('riftd not ready');
+  });
+  return {
+    socket,
+    home: dir,
+    stop: () =>
+      new Promise((r) => {
+        if (p.exitCode !== null || p.signalCode !== null) return r();
+        p.once('exit', () => r());
+        p.kill('SIGKILL');
+      }),
+  };
+}
+
+// A rift-server with a fake Tailscale API and a fake tailnet shared by every device in the test.
+export type Network = {
+  tailnet: string;
+  join: string;
+  // Starts another device that joins with a command made by the device at socket.
+  addDevice: (fromSocket: string, name: string) => Promise<Device>;
+};
+
+async function startNetwork(
+  dir: string,
+  procs: ChildProcess[],
+): Promise<Network> {
+  const tsapi = spawn(bin('fake-tsapi'), [], {
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  procs.push(tsapi);
+  const tsURL = await new Promise<string>((resolve, reject) => {
+    tsapi.stdout!.once('data', (b: Buffer) => resolve(b.toString().trim()));
+    tsapi.once('exit', () => reject(new Error('fake-tsapi exited')));
+  });
+  const port = await freePort();
+  const base = `http://127.0.0.1:${port}`;
+  const data = path.join(dir, 'server');
+  const init = spawnSync(
+    bin('rift-server'),
+    ['init', '--admin', 'jinglu', '--data-dir', data, '--public-url', base],
+    { encoding: 'utf8' },
+  );
+  const join = init.stdout.trim().split('riftd up --join ')[1];
+  if (init.status !== 0 || !join)
+    throw new Error(`rift-server init: ${init.stdout}${init.stderr}`);
+  procs.push(
+    spawn(
+      bin('rift-server'),
+      [
+        'serve',
+        '--addr',
+        `127.0.0.1:${port}`,
+        '--data-dir',
+        data,
+        '--public-url',
+        base,
+      ],
+      {
+        env: {
+          ...process.env,
+          TS_OAUTH_CLIENT_ID: 'fake-client',
+          TS_OAUTH_CLIENT_SECRET: 'fake-secret',
+          TS_API_URL: tsURL,
+        },
+        stdio: 'inherit',
+      },
+    ),
+  );
+  await retry(async () => {
+    const r = await fetch(`${base}/healthz`);
+    if (!r.ok) throw new Error('rift-server not ready');
+  });
+  const tailnet = path.join(dir, 'tn');
+  return {
+    tailnet,
+    join,
+    addDevice: async (fromSocket, name) => {
+      const r = await riftdCall(fromSocket, 'POST', '/v1/devices/join-command');
+      const cmd = (r.data as { command?: string } | null)?.command ?? '';
+      if (r.status !== 200) throw new Error(`join-command: ${r.status}`);
+      const home = path.join(dir, name);
+      fs.mkdirSync(home);
+      return startDevice(
+        home,
+        [
+          '--fake-tailnet',
+          tailnet,
+          '--name',
+          name,
+          '--join',
+          cmd.replace('riftd up --join ', ''),
+        ],
+        procs,
+      );
+    },
+  };
+}
+
 // Starts riftd (unless withRiftd is false) on a scratch socket with fake agents and one allowed
-// working directory, then the packaged app.
-export async function launch({ withRiftd = true } = {}): Promise<Rig> {
+// working directory, then the packaged app. With network, this device first joins a fresh rift-server.
+export async function launch({
+  withRiftd = true,
+  network = false,
+} = {}): Promise<Rig & { network?: Network; socket: string }> {
   // Short dir: macOS caps unix socket paths at 104 bytes.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rift'));
   const socket = path.join(dir, 'riftd.sock');
   const workdir = path.join(dir, 'proj');
   fs.mkdirSync(workdir);
   const procs: ChildProcess[] = [];
-  let riftd: ChildProcess | null = null;
+  let riftd: Device | null = null;
+  const net = network ? await startNetwork(dir, procs) : undefined;
+  let extra = net
+    ? ['--fake-tailnet', net.tailnet, '--name', 'desk', '--join', net.join]
+    : [];
 
   const startRiftd = async () => {
-    fs.rmSync(socket, { force: true });
-    riftd = spawn(path.join(repo, 'bin', 'riftd'), ['up', '--socket', socket], {
-      env: {
-        PATH: [
-          path.join(repo, 'bin', 'fakes'),
-          path.join(repo, 'test', 'fake-agents'),
-          '/usr/bin',
-          '/bin',
-        ].join(':'),
-        HOME: dir,
-        USER: 'tester',
-      },
-      stdio: 'inherit',
-    });
-    procs.push(riftd);
-    await retry(async () => {
-      if ((await riftdCall(socket, 'GET', '/v1/workdirs', undefined)) !== 200)
-        throw new Error('riftd not ready');
-    });
+    riftd = await startDevice(dir, extra, procs);
+    // Joining happens once; restarts come back with the saved identity.
+    if (net) extra = ['--fake-tailnet', net.tailnet, '--name', 'desk'];
   };
   const stopRiftd = async () => {
-    const p = riftd;
+    const d = riftd;
     riftd = null;
-    if (!p || p.exitCode !== null) return;
-    await new Promise((r) => {
-      p.once('exit', r);
-      p.kill('SIGKILL');
-    });
+    await d?.stop();
   };
 
   if (withRiftd) {
     await startRiftd();
-    const code = await riftdCall(socket, 'POST', '/v1/workdirs', {
+    const { status } = await riftdCall(socket, 'POST', '/v1/workdirs', {
       path: fs.realpathSync(workdir),
     });
-    if (code !== 200) throw new Error(`allowlist workdir: ${code}`);
+    if (status !== 200) throw new Error(`allowlist workdir: ${status}`);
   }
 
   const port = await freePort();
@@ -145,6 +268,8 @@ export async function launch({ withRiftd = true } = {}): Promise<Rig> {
 
   return {
     page,
+    socket,
+    network: net,
     workdir: fs.realpathSync(workdir),
     stopRiftd,
     startRiftd,

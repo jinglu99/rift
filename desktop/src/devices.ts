@@ -1,0 +1,86 @@
+import { agentName } from './format';
+import type { AgentInfo, Device } from './types';
+
+export function platformName(platform: string): string {
+  const os = platform.split('/')[0];
+  return (
+    { darwin: 'macOS', linux: 'Linux', windows: 'Windows' }[os] ?? platform
+  );
+}
+
+// "x 分钟前" for the offline line; coarser than the sidebar's relativeTime.
+export function ago(iso: string, now: Date): string {
+  const mins = Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000);
+  if (mins < 1) return '刚刚';
+  if (mins < 60) return `${mins} 分钟前`;
+  if (mins < 60 * 24) return `${Math.floor(mins / 60)} 小时前`;
+  return `${Math.floor(mins / 60 / 24)} 天前`;
+}
+
+export function deviceSubtitle(d: Device, now: Date): string {
+  if (!d.online) {
+    const parts = ['离线'];
+    if (d.last_seen) parts.push(`最后在线 ${ago(d.last_seen, now)}`);
+    else if (d.error) parts.push(d.error);
+    return parts.join(' · ');
+  }
+  const parts: string[] = [];
+  if (d.local) parts.push('本机');
+  if (d.info.platform) parts.push(platformName(d.info.platform));
+  const n = d.info.load.running_tasks;
+  parts.push(n > 0 ? `${n} 个任务运行中` : '空闲');
+  return parts.join(' · ');
+}
+
+export type Meter = {
+  label: string;
+  value: string;
+  percent: number;
+  hot: boolean;
+};
+
+const HOT = 80;
+
+export function meters(d: Device): Meter[] {
+  const l = d.info.load;
+  const mem = l.mem_total > 0 ? (l.mem_used / l.mem_total) * 100 : 0;
+  const gb = (v: number) => String(Math.round(v));
+  return [
+    { label: 'CPU', value: `${Math.round(l.cpu)}%`, percent: l.cpu },
+    {
+      label: '内存',
+      value: l.mem_total > 0 ? `${gb(l.mem_used)}/${gb(l.mem_total)}G` : '—',
+      percent: mem,
+    },
+    { label: '磁盘', value: `${Math.round(l.disk)}%`, percent: l.disk },
+  ].map((m) => ({
+    ...m,
+    percent: Math.max(0, Math.min(100, Math.round(m.percent))),
+    hot: m.percent >= HOT,
+  }));
+}
+
+export function agentStatus(a: AgentInfo): { text: string; warn: boolean } {
+  if (!a.installed) return { text: '未安装', warn: false };
+  if (!a.logged_in) return { text: '未登录', warn: true };
+  return { text: '已登录', warn: false };
+}
+
+export function agentLabel(a: AgentInfo): string {
+  return agentName[a.kind];
+}
+
+// Local device first, then online ones, then by name.
+export function sortDevices(list: Device[]): Device[] {
+  return [...list].sort(
+    (a, b) =>
+      Number(b.local) - Number(a.local) ||
+      Number(b.online) - Number(a.online) ||
+      a.info.name.localeCompare(b.info.name),
+  );
+}
+
+export function summary(list: Device[]): string {
+  const on = list.filter((d) => d.online).length;
+  return `${list.length} 台设备，${on} 台在线`;
+}

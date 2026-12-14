@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   ipcMain,
   type WebContents,
@@ -50,6 +51,13 @@ const stream = new EventStream({
 app.whenReady().then(() => {
   ipcMain.handle('riftd:info', () => riftdRequest('GET', '/v1/info'));
   ipcMain.handle('riftd:workdirs', () => riftdRequest('GET', '/v1/workdirs'));
+  ipcMain.handle('riftd:devices', () => riftdRequest('GET', '/v1/devices'));
+  ipcMain.handle('riftd:join-command', () =>
+    riftdRequest('POST', '/v1/devices/join-command'),
+  );
+  ipcMain.handle('rift:copy', (_e, text: string) => {
+    clipboard.writeText(String(text));
+  });
   ipcMain.handle('riftd:add-workdir', async (e) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     const opts = {

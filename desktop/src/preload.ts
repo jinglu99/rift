@@ -4,6 +4,9 @@ import type { Rift } from './rift';
 const rift: Rift = {
   info: () => ipcRenderer.invoke('riftd:info'),
   workdirs: () => ipcRenderer.invoke('riftd:workdirs'),
+  devices: () => ipcRenderer.invoke('riftd:devices'),
+  joinCommand: () => ipcRenderer.invoke('riftd:join-command'),
+  copy: (text) => ipcRenderer.invoke('rift:copy', text),
   addWorkdir: () => ipcRenderer.invoke('riftd:add-workdir'),
   createTask: (req) => ipcRenderer.invoke('riftd:create-task', req),
   send: (id, req) => ipcRenderer.invoke('riftd:send', id, req),

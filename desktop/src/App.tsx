@@ -1,9 +1,10 @@
 import { useEffect, useReducer, useState } from 'react';
+import { DevicesView } from './DevicesView';
 import { NewTask } from './NewTask';
 import { Sidebar } from './Sidebar';
 import { initialState, reduce } from './state';
 import { TaskView } from './TaskView';
-import type { Info } from './types';
+import type { Device, Info } from './types';
 
 function useNow(ms: number): Date {
   const [now, setNow] = useState(() => new Date());
@@ -38,6 +39,8 @@ export function App() {
   const [state, dispatch] = useReducer(reduce, initialState);
   const [selected, setSelected] = useState<string | null>(null);
   const [info, setInfo] = useState<Info | null>(null);
+  const [devicesOpen, setDevicesOpen] = useState(false);
+  const [devices, setDevices] = useState<Device[]>([]);
   const now = useNow(30_000);
   const online = state.connection === 'up';
 
@@ -56,10 +59,25 @@ export function App() {
   }, [online]);
 
   useEffect(() => {
+    if (!online) return;
+    const load = () =>
+      void window.rift.devices().then((r) => r.ok && setDevices(r.data));
+    load();
+    const t = setInterval(load, devicesOpen ? 5_000 : 15_000);
+    return () => clearInterval(t);
+  }, [online, devicesOpen]);
+
+  const select = (id: string | null) => {
+    setSelected(id);
+    setDevicesOpen(false);
+  };
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey && e.key === 'n') {
         e.preventDefault();
         setSelected(null);
+        setDevicesOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -71,6 +89,7 @@ export function App() {
 
   let body;
   if (!state.everConnected && state.connection === 'down') body = <Offline />;
+  else if (devicesOpen) body = <DevicesView devices={devices} now={now} />;
   else if (task)
     body = (
       <TaskView
@@ -82,22 +101,21 @@ export function App() {
     );
   else
     body = (
-      <NewTask
-        info={info}
-        online={online}
-        onCreated={(t) => setSelected(t.id)}
-      />
+      <NewTask info={info} online={online} onCreated={(t) => select(t.id)} />
     );
 
   return (
     <div className="win">
       <Sidebar
         tasks={tasks}
-        selected={task ? task.id : null}
-        onSelect={setSelected}
-        onNew={() => setSelected(null)}
+        selected={task && !devicesOpen ? task.id : null}
+        onSelect={select}
+        onNew={() => select(null)}
         info={info}
         online={online}
+        devices={devices}
+        devicesOpen={devicesOpen}
+        onDevices={() => setDevicesOpen(true)}
         now={now}
       />
       {body}

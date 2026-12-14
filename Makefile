@@ -32,7 +32,11 @@ mobile-check:
 	cd mobile && npx tsc --noEmit && npm run lint && npm test
 
 # Not part of check: packages the desktop app and drives it against a real riftd with fake agents.
-e2e: build
+# riftd is the rifttest build so the multi-device tests can use the fake tailnet (decision 0014).
+e2e:
+	go build -tags rifttest -o bin/e2e/riftd ./cmd/riftd
+	go build -o bin/e2e/rift-server ./cmd/rift-server
+	go build -o bin/e2e/fake-tsapi ./test/fake-tsapi
 	go build -o bin/fakes/claude ./test/fake-agents/fakeclaude
 	cd desktop && npm run package && npm run e2e
 
