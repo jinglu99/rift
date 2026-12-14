@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'rift.mobilenet'
+version = '0.0.0'
+
+expoModule {
+  canBePublished false
+}
+
+android {
+  namespace "rift.mobilenet"
+}
+
+dependencies {
+  // build.sh publishes the gomobile AAR to libs/repo; app.config.js adds that repo to the project.
+  implementation 'rift:mobilenet:0.0.0'
+}

@@ -1,7 +1,7 @@
 # M1 原型验证 技术方案（验证计划）
 
-> 更新：2026-12-14
-> 状态：已完成（A1–A4 只完成了不依赖登录的部分，见第 8 节）
+> 更新：2026-12-15
+> 状态：进行中（原型 C 在 M4 开工前补做，见 3.7；其余已完成）
 > 里程碑：[milestones.md](../product/milestones.md) 中的 M1
 
 ## 1. 目标与演示场景
@@ -24,7 +24,7 @@
 | M1-B1 | agy ACP 权限审批回调 | R3 | ACP 客户端发 `session/prompt` 让其执行命令 | 收到 `session/request_permission`，回复后继续 |
 | M1-B2 | agy ACP 恢复会话 | R3 | `initialize` 能力里是否有 `loadSession`；新进程 `session/load` 原会话 | 能恢复并记得上文 |
 | M1-B3 | agy 能否关闭内置文件和 shell 工具 | R2 | 查找 ACP / CLI / 配置里禁用工具的方式；声明 `clientCapabilities.fs/terminal` 后观察工具是否改走客户端 | 有可靠办法让文件和命令只走我们提供的工具 |
-| M1-C | React Native + tsnet（iOS 真机） | R1、R6、D3 | Expo 原生模块包装 gomobile xcframework，登录、发现、前后台切换 | 回到前台 5 秒内重连并补拉 |
+| M1-C | React Native + tsnet（先 Android 真机，iOS 推迟） | R1、R6、D3 | Expo 原生模块包装 gomobile AAR，加入、发现、前后台切换（见 3.7） | 回到前台 5 秒内重连并能请求到设备 |
 | M1-W | Windows 上的 Claude Code、agy、riftd 雏形 | R8 | 在 Windows 机器上运行 | 三者都能运行，记录差异 |
 
 ### 不做的事
@@ -65,6 +65,16 @@
 
 记录 CLI 异常退出、未登录、协议字段缺失时的真实表现，作为 M2 的错误处理依据。
 
+### 3.7 原型 C（Android）
+
+负责人 2026-12-15 确认：本机和测试 Mac 都没有 iOS 签名，先在负责人的 Android 手机上验证；iOS 的 R1（后台必断、回前台的重连速度）留到有签名时再验证。
+
+- `prototypes/mobilenet`：Go 包，用 gomobile 打成 AAR。直接复用 `internal/serverclient`（加入、取身份令牌）和 `internal/tailnet/ts`（tsnet）。对外只有字符串接口：`Start(dataDir, joinArg, name)` 后台加入并上线；`Status()` 返回状态、本机和带 `tag:rift-device` 的成员；`Info(nodeID)` 取身份令牌后经 tailnet 请求对方 riftd 的 `/v1/info`，返回耗时和结果。
+- `prototypes/mobile-c`：最小的 Expo 应用，本地原生模块（Kotlin）包装 AAR；界面一个输入框（加入命令）、设备列表、每台设备的 `/v1/info` 结果；监听前后台切换，回到前台时记录“从回前台到第一次请求成功”的耗时。不进 `make check`，不复用正式手机端代码。
+- 简化：原型用现有的加入码（签发的是 `tag:rift-device` 密钥），不新增手机专用的 `tag:rift-client` 签发接口，正式的邀请加入留给 M4。服务端只给登记过的设备签身份令牌，所以原型手机会登记（平台 `android/arm64`），在其他设备的列表里显示为一台离线设备，验证完从测试服务端的数据库删掉这一行。
+- 已知坑（来自调研）：Android 不让读 netlink，`net.Interfaces` 会失败，由 Kotlin 读系统网卡传给 Go；R8 可能删掉 gomobile 生成的类，原型用 debug 构建避开。
+- 安装：打出 debug APK 发给负责人手机安装；加入码只在手机上粘贴，不写进日志。
+
 ## 4. 测试计划
 
 原型不写自动化测试；每个结论附复现命令。录制素材在 M2 由假 Agent 回放，覆盖审批、中断、恢复、异常退出。
@@ -76,6 +86,8 @@
 | 1 | 原型代码放在哪里 | 一般 | 自定：放仓库 `prototypes/`，标准库实现，M2 后可删 | 0007 |
 | 2 | M1-A5～A7 需要 Tailscale 账号、OAuth client 和 tailnet 管理权限 | 重要（外部账号） | 负责人确认：本迭代跳过，挪到 M3 开工前验证 | — |
 | 3 | M1-C 需要 iPhone 真机和 Xcode 签名；M1-W 需要 Windows 机器 | 重要（外部设备） | 负责人确认：本迭代跳过；M1-C 挪到 M4 开工前，M1-W 挪到 M6 开工前 | — |
+| 5 | M1-C 没有 iOS 签名，改在哪台手机上验证 | 重要（外部设备） | 负责人确认（2026-12-15）：先用 Android 验证，iOS 推迟 | — |
+| 6 | 原型手机用哪个标签加入 | 一般 | 自定：沿用现有加入码（`tag:rift-device`），手机专用标签的签发在 M4 正式实现 | — |
 | 4 | 原型会消耗真实 Agent 额度 | 一般 | 自定：每个原型只发少量短消息 | — |
 
 ## 6. 对长期文档的影响
@@ -91,6 +103,7 @@
 | 2026-12-14 | 初稿 |
 | 2026-12-14 | 负责人确认 tsnet、iOS、Windows 三项跳过，分别挪到 M3、M4、M6 开工前 |
 | 2026-12-14 | 本机 Claude Code 未登录，负责人决定暂不登录：A1–A4 改为“确认参数和错误表现 + 按文档手写素材”，登录后补录 |
+| 2026-12-15 | 负责人确认原型 C 先用 Android 验证；新增 3.7 |
 
 ## 8. 结论
 
@@ -103,5 +116,5 @@
 | M1-B1 | 可行；ACP 没有“总是允许”选项，riftd 自己实现 |
 | M1-B2 | 可行；`session/load` 回放历史后继续 |
 | M1-B3 | 有条件可行；`disableBuiltInTools` 不生效，改用 `.agents/agents/*.md` 的 `excludeDefaultComponents: true` + `--agent` |
-| M1-C | 推迟到 M4 开工前 |
+| M1-C | M4 开工前在 Android 上验证（进行中），iOS 推迟 |
 | M1-W | 推迟到 M6 开工前 |
