@@ -23,7 +23,8 @@
 | 13 | 侧边抽屉的宽度希望能手动拖拽调整 | 右侧栏（子 agent 抽屉和「改动」面板共用）在 `desktop/src/app.css` 的 `.win:has(> .insp)` 里写死为 360px，没有拖拽把手 | 见下方方案 I | 已修复（4780291、c589949、56f1e00；决策 0034） |
 | 14 | 对话输入框不支持斜杠命令 | 执行本身没问题：riftd 把输入原样交给 Claude Code，实测发 `/cost` 能执行并返回一条本地回复。缺的是输入框这一侧：输入 `/` 不弹命令列表，用户不知道有哪些命令、也没法补全。命令列表 Claude 能给（`control_request` 的 `initialize` 返回 `commands`，含名称、说明、参数提示），但 riftd 没去要，还特意丢掉了带命令名的 `init` 消息（`internal/agent/claude/parse.go` 的 `quietSystem`，因为它列出本机的 skill 和插件） | 见下方方案 J | 修复中（会话「Rift 反馈 #14」，worktree vibrant-hopper） |
 | 15 | agent 输出时没法往上翻看历史，总被拉回底部 | `desktop/src/TaskView.tsx` 里对话区每次内容变化都无条件 `scrollTop = scrollHeight`（主对话第 288 行跟着 `items`，子 agent 抽屉第 184 行跟着 `card`），流式输出每来一个字就触发一次，不管用户是不是已经往上翻了。手机端 `mobile/src/components/task-detail.tsx` 已经按“在底部才跟随”处理，没这个问题 | 见下方方案 K | 修复中（会话「Rift 反馈 #15」，worktree happy-pasteur） |
-| 16 | 运行中的命令和子 agent 要能区分运行中和已完成，要有终止按钮，还要有 Claude Code 里 Ctrl+B 转后台的按钮 | 1）状态只看“有没有收到结果”（`shared/state.ts` 的 `Step.done` / `AgentCard.state`）：转到后台的命令和子 agent 会立刻返回“已在后台启动”这条结果，于是被显示成已完成，实际还在跑；状态也只有一个转圈，没有“已完成 / 出错 / 已终止 / 后台运行中”的文字。2）riftd 只有整轮停止（`POST /v1/tasks/{id}/interrupt`），没有单独终止某一步、转到后台的接口。3）Claude Code 在 stream-json 模式下支持控制请求 `stop_task {task_id}`（终止一个任务）和 `background_tasks {tool_use_id}`（转到后台，即 Ctrl+B），并推送 `task_started`（带 task_id、tool_use_id、是否后台）和 `task_notification`（完成 / 失败 / 已停止）；riftd 目前没解析这些消息 | 见下方方案 L | 方案待确认 |
+| 16 | 运行中的命令和子 agent 要能区分运行中和已完成，要有终止按钮，还要有 Claude Code 里 Ctrl+B 转后台的按钮 | 1）状态只看“有没有收到结果”（`shared/state.ts` 的 `Step.done` / `AgentCard.state`）：转到后台的命令和子 agent 会立刻返回“已在后台启动”这条结果，于是被显示成已完成，实际还在跑；状态也只有一个转圈，没有“已完成 / 出错 / 已终止 / 后台运行中”的文字。2）riftd 只有整轮停止（`POST /v1/tasks/{id}/interrupt`），没有单独终止某一步、转到后台的接口。3）Claude Code 在 stream-json 模式下支持控制请求 `stop_task {task_id}`（终止一个任务）和 `background_tasks {tool_use_id}`（转到后台，即 Ctrl+B），并推送 `task_started`（带 task_id、tool_use_id、是否后台）和 `task_notification`（完成 / 失败 / 已停止）；riftd 目前没解析这些消息 | 见下方方案 L | 修复中（会话「Rift 反馈 #16」，worktree dazzling-hertz） |
+| 17 | 一轮没结束时，希望能选“排队发送”或“插话发送”新提示 | 现在只有一种发法：一轮进行中输入框有字时按钮从“中断”变成“发送”，`internal/tasks/tasks.go` 的 `Send` 把消息立刻写进 Claude 的输入，什么时候被接收由 Claude 自己决定（Claude 在进行中的一轮里会在合适的时机把它收进来）；用户既不能选择，也看不到“已排队”，排着的消息不能改、不能撤回 | 见下方方案 M | 修复中（会话「Rift 反馈 #17」，worktree tranquil-thompson） |
 
 ## 方案（第二版，按“一起装、一起升级，关窗口不停”）
 
@@ -132,6 +133,19 @@
 - **测试**：假 Agent `fakeclaude` 支持发 task_started / task_notification、应答 stop_task / background_tasks（含返回“不支持”的场景）；Go 测解析、接口正常 / 404 / 409 / 远程非主人 403 / Claude 返回错误；vitest 测状态推导（后台结果不算完成、task_finished 三种状态、整轮结束后后台任务仍在运行）；e2e 测按钮出现、点终止后变“已终止”、点转后台后变“后台运行中”、完成后变“已完成”。
 - **真实 Claude 没在测试里验证**：这台机器上 stream-json 模式的 claude 没登录，跑不了真实一轮；控制请求的格式取自 Claude Code 2.1.336 程序本身。合并后需要负责人在实际任务里点一次确认。
 - **只做桌面端和 riftd**；手机端的状态和按钮和 #5 一起做。
+
+### M. 一轮进行中可以选择排队或插话
+
+- **两种发法**：
+  - **排队**：消息先由 riftd 保存，不交给 Claude；这一轮正常结束后自动发出队首一条，作为新的一轮。不依赖 Claude 的内部队列，Claude 和 agy 都能用。
+  - **插话**：立刻交给正在进行的这一轮（就是现在的发法），Claude 会在这一轮里把它收进来，不中断当前步骤。
+- **riftd**：`POST /v1/tasks/{id}/messages` 增加 `mode`（`queue` / `steer`，空值保持现在的行为）。排队消息存进 SQLite（新表，发出后删除），任务事件里追加 `queue` 事件带上当前完整队列，所有设备看到的一致。新增 `PUT` / `DELETE /v1/tasks/{id}/queue/{qid}`（改、撤回）和 `POST .../queue/{qid}/steer`（把排着的一条改成立刻插话）。远程走 `auth.Remote`，和发消息同一条规则。`internal/protocol` 只新增字段和事件，同步 `shared/types.ts`。
+- **什么时候自动发**：这一轮正常结束才发下一条；等你批准权限时不发；你点了中断或这一轮出错时队列暂停，输入框上方提示“排队的消息已暂停”，点“继续”才接着发。riftd 重启后队列还在、保持暂停。
+- **桌面端**：
+  - 一轮进行中输入框有字时，右下角是“排队”主按钮（回车）和旁边的“插话”按钮（⌘/Ctrl + 回车）；没在跑时只有“发送”，和现在一样。输入框为空时仍是“中断”。
+  - 排着的消息显示在输入框上方的一个小列表里，每条可以编辑、撤回、“立即插话”。
+- **测试**：Go 测排队后一轮结束自动发、多条按顺序、等权限时不发、中断和出错后暂停、继续、改、撤回、改成插话、重启后还在、远程非主人被拒、已发出的再改返回 409；vitest 测队列显示和按钮切换；e2e 用假 Agent 测排队后自动发出、插话立刻出现在对话里、撤回后不再发。
+- **只做桌面端和 riftd**；手机端和 #5 一起做。
 
 ### H. 账号密码登录（已作废，被 docs/design/accounts-and-devices.md 取代）
 
