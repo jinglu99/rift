@@ -75,7 +75,7 @@
 | [0023](0023-desktop-qr-library.md) | 桌面端二维码用 qrcode-generator 画成 SVG | 已被取代（0061） |
 | [0024](0024-shared-ts.md) | 桌面和手机共用的纯 TS 放在 shared/ | 生效 |
 | [0025](0025-mobile-embedded-node.md) | 手机内嵌 Go 节点，界面经带密钥的回环接口访问（节点可只走中转，0047） | 生效 |
-| [0026](0026-android-signing.md) | Android 签名密钥只放在负责人电脑上，本地打包 | 生效 |
+| [0026](0026-android-signing.md) | Android 签名密钥只放在负责人电脑上，本地打包 | 部分被 0075 取代 |
 | [0027](0027-gomobile-outside-gomod.md) | gomobile 依赖不进 go.mod，只在打包手机节点时临时加入 | 生效 |
 | [0028](0028-android-version-code.md) | Android versionCode 由 VERSION 推出 | 生效 |
 | [0029](0029-desktop-bundles-riftd.md) | 桌面端自带 riftd 并管理它的后台服务（取代需求 F26） | 生效 |
@@ -123,3 +123,4 @@
 | [0072](0072-cross-user-agent-delegation.md) | 跨人组合的身份委托：发起人登记、服务端签发 5 分钟委托令牌（绑定发起人、执行设备公钥、Agent 设备），撤销随信任快照立即失效 | 生效 |
 | [0073](0073-model-provider-implementation.md) | 模型供应商的实现选择：订阅不入库、home 设备推导默认路由、乐观锁与严格解码、只支持 Claude Code 且只给设备主人、启动时剔除 OAuth、via 只传 ID、改动只走本机 | 生效 |
 | [0074](0074-e2e-lan-fallback.md) | e2e 同时在 Linux 和 macOS 上跑；macOS 分不到机器不阻塞开发分支和 dev，进 main 前必须通过，GitHub 分不到时用局域网测试 Mac 的队列；不用自托管 runner | 生效 |
+| [0075](0075-dev-test-builds.md) | 推送到 dev 后和 CI 同时打测试包（riftd/rift-server、Mac 桌面端、安卓测试版），发布到固定的 `dev-build` 预发布页；安卓测试版独立包名、用调试密钥签（部分取代 0026） | 生效 |

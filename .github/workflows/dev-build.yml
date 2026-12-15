@@ -1,0 +1,88 @@
+name: dev-build
+
+# Every push to dev publishes test packages to the fixed pre-release "dev-build", in parallel with CI
+# (decision 0075). Each package is uploaded as soon as it is built; a newer push replaces the page.
+on:
+  push:
+    branches: [dev]
+    paths-ignore: ['docs/**', '**/*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dev-build
+  cancel-in-progress: true
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  TAG: dev-build
+
+jobs:
+  page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Replace the dev-build pre-release
+        run: |
+          gh release delete "$TAG" --cleanup-tag --yes || true
+          gh release create "$TAG" --prerelease --target "$GITHUB_SHA" --title "dev 测试包" \
+            --notes "dev 分支 ${GITHUB_SHA::7} 的测试包（$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M')），和 CI 同时打出，可能没通过测试。各平台的包打好一个传一个，一时缺的稍后再看。安卓测试版用调试密钥签名，包名和正式版不同，可以同时安装。"
+
+  binaries:
+    needs: page
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make release RELEASE_TAG="$TAG"
+      - run: gh release upload "$TAG" bin/release/* --clobber
+
+  desktop-macos:
+    needs: page
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: make setup-desktop
+      - run: make desktop-package
+      - run: gh release upload "$TAG" desktop/out/make/zip/darwin/arm64/*.zip --clobber
+
+  android:
+    needs: page
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: make setup-mobile
+      - run: go install golang.org/x/mobile/cmd/gomobile@latest && gomobile init
+      - run: make mobile-native
+      - run: make mobile-apk
+        env:
+          RIFT_APP_VARIANT: test
+      - run: gh release upload "$TAG" bin/rift-*-test-android-arm64.apk --clobber

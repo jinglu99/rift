@@ -23,9 +23,9 @@ dist:
 		GOOS=$${t%/*} GOARCH=$${t#*/} go build -ldflags "$(LDFLAGS)" -o bin/$${t%/*}-$${t#*/}/ ./cmd/riftd ./cmd/rift-server || exit 1; \
 	done
 
-# Files for a GitHub Release in bin/release/: binaries, install.sh pinned to VERSION, SHA256SUMS.
+# Files for a GitHub Release in bin/release/: binaries, install.sh pinned to v$(VERSION) (or RELEASE_TAG), SHA256SUMS.
 release: dist
-	scripts/release-assets.sh $(VERSION)
+	scripts/release-assets.sh $(VERSION) $(RELEASE_TAG)
 
 check: go-check desktop-check mobile-check
 
@@ -104,7 +104,7 @@ dev-desktop:
 mobile-native:
 	scripts/mobile-native.sh
 
-# Signed release APK in bin/; the key stays on the owner's computer (decision 0026). Not part of CI.
+# Signed release APK in bin/; the key stays on the owner's computer (decision 0026). CI only builds the debug-signed test variant (decision 0075).
 mobile-apk:
 	scripts/mobile-apk.sh
 

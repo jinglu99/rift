@@ -76,11 +76,11 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `make fmt` | 自动格式化 Go 和桌面端 |
 | `make build` | 编译 Go 程序到 `bin/` |
 | `make dist` | 编译 Linux amd64、Linux arm64 和 macOS arm64 的 riftd、rift-server 到 `bin/<系统>-<架构>/`，用于部署 |
-| `make release` | 在 `make dist` 基础上把二进制、`install.sh`（固定到当前版本）和 `SHA256SUMS` 整理到 `bin/release/`，推送 `v<版本>` 标签后 GitHub Actions 用它发布 Release |
+| `make release` | 在 `make dist` 基础上把二进制、`install.sh`（固定到当前版本）和 `SHA256SUMS` 整理到 `bin/release/`，推送 `v<版本>` 标签后 GitHub Actions 用它发布 Release；`RELEASE_TAG=dev-build` 时 `install.sh` 改从 dev 测试包页面下载 |
 | `make icons` | 按 `scripts/icons.cjs` 里的设计重新生成桌面端（`desktop/assets/`）和手机端（`mobile/assets/images/`）的全部图标，仅 macOS |
 | `make dev-riftd` | 启动本机 riftd（本地 socket `~/.rift/riftd.sock` + 调试端口 `127.0.0.1:17443`） |
 | `make mobile-native` | 用 gomobile 把手机节点打成 AAR（需要 Android SDK/NDK、JDK 17；不进 check 和 CI，下载不通时设 `GOPROXY`） |
-| `make mobile-apk` | 在负责人电脑上打出签名的 Android release 安装包 `bin/rift-<版本>-android-arm64.apk`；签名配置由 `RIFT_ANDROID_SIGNING` 指定（决策 0026），不进 check 和 CI |
+| `make mobile-apk` | 在负责人电脑上打出签名的 Android release 安装包 `bin/rift-<版本>-android-arm64.apk`；签名配置由 `RIFT_ANDROID_SIGNING` 指定（决策 0026），不进 check；`RIFT_APP_VARIANT=test` 时改打用调试密钥签名、包名独立的测试版，只由推送 dev 后的 CI 调用（决策 0075） |
 | `make dev-desktop` / `make dev-mobile` | 启动桌面端 / Expo 开发服务器 |
 
 ## 开工前
@@ -156,7 +156,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 
 1. 在自己的开发分支上完成开发并提交，先变基到最新的 `origin/dev`。
 2. 用 `make e2e-ci`（或推送开发分支）跑完整 CI；全部通过才能进下一步。
-3. 快进推送到远端 `dev`（`git push origin HEAD:dev`，不强推）；`dev` 是专用的集成分支，只接收 CI 已通过的开发分支。
+3. 快进推送到远端 `dev`（`git push origin HEAD:dev`，不强推）；`dev` 是专用的集成分支，只接收 CI 已通过的开发分支。推送后 GitHub Actions 同时把测试包发到 Releases 的 `dev-build` 预发布页（决策 0075）。
 4. `dev` 上的这次推送再跑一遍完整 CI（`make ci-watch BRANCH=dev`），验证合到一起之后的结果。
 5. `dev` 通过后跑完整测试 `make ci-watch BRANCH=dev FULL=1`（要求 macOS e2e 通过，GitHub 超过 15 分钟分不到 Mac 时由局域网测试 Mac 代跑），把结果报告负责人，**负责人确认后**才把 `dev` 快进推送到 `main`；不从开发分支直接推 `main`。
 

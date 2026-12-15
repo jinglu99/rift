@@ -2,6 +2,8 @@
 # Collects bin/<os>-<arch>/ into the flat file set uploaded to a GitHub Release (decision 0020).
 set -eu
 version="$1"
+# The release install.sh downloads from; dev test builds pass their pre-release tag (decision 0075).
+tag="${2:-v$version}"
 out=bin/release
 rm -rf "$out"
 mkdir -p "$out"
@@ -12,8 +14,8 @@ for d in bin/*-*/; do
 		cp "$d$b" "$out/$b-$platform"
 	done
 done
-sed "s/^RIFT_VERSION=latest$/RIFT_VERSION=v$version/" deploy/install.sh >"$out/install.sh"
-grep -q "^RIFT_VERSION=v$version$" "$out/install.sh" || { echo "install.sh 里没找到 RIFT_VERSION=latest" >&2; exit 1; }
+sed "s/^RIFT_VERSION=latest$/RIFT_VERSION=$tag/" deploy/install.sh >"$out/install.sh"
+grep -q "^RIFT_VERSION=$tag$" "$out/install.sh" || { echo "install.sh 里没找到 RIFT_VERSION=latest" >&2; exit 1; }
 cd "$out"
 if command -v sha256sum >/dev/null 2>&1; then
 	sha256sum riftd-* rift-server-* install.sh >SHA256SUMS
