@@ -1004,20 +1004,6 @@ select.pick {
   padding: 0 12px;
   border-bottom: 0.5px solid var(--color-separator);
 }
-.itab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 8px;
-  background: var(--color-fill);
-  font: 500 13px/18px var(--font-sans);
-}
-.files {
-  padding: 8px;
-  border-bottom: 0.5px solid var(--color-separator);
-}
 .f {
   display: flex;
   align-items: center;
@@ -1042,22 +1028,10 @@ select.pick {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.diff {
-  flex: 1;
-  overflow: auto;
-  padding: 8px 0;
-  font: 400 12px/20px var(--font-mono);
-}
-.diff div {
-  display: grid;
-  grid-template-columns: 20px 1fr;
-  padding: 0 8px;
-  white-space: pre;
-}
-.diff .p {
+.diff .hl.p {
   background: var(--color-diff-add);
 }
-.diff .m {
+.diff .hl.m {
   background: var(--color-diff-del);
 }
 .ibtn {

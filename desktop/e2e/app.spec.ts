@@ -166,8 +166,9 @@ test('folds steps, shows a sub-agent as a card and renders Markdown', async () =
     'https://example.com/rift',
   );
 
-  await card.click();
-  const drawer = page.getByRole('complementary', { name: '子 agent' });
+  await card.locator('.open').click();
+  const side = page.getByRole('complementary', { name: '右侧栏' });
+  const drawer = page.getByRole('tabpanel', { name: '子 agent' });
   await expect(drawer.getByLabel('指令')).toHaveText('找到 riftd 的入口');
   await expect(drawer.getByText('运行 ls cmd')).toBeVisible();
   await expect(
@@ -182,20 +183,23 @@ test('folds steps, shows a sub-agent as a card and renders Markdown', async () =
   ).toBeVisible();
 
   await page.keyboard.press('Escape');
-  await expect(drawer).toHaveCount(0);
+  await expect(side).toHaveCount(0);
 
-  await card.click();
+  // The review and sub-agent panels are tabs side by side; clicking a card switches to the sub-agent one.
+  await card.locator('.open').click();
   await expect(drawer).toBeVisible();
-  await page.getByRole('button', { name: /^改动/ }).click();
+  await page.keyboard.press('Meta+d');
   await expect(drawer).toHaveCount(0);
-  await expect(page.getByRole('complementary', { name: '改动' })).toBeVisible();
-  await card.click();
+  await expect(page.getByRole('tabpanel', { name: '审查' })).toBeVisible();
+  await card.locator('.open').click();
   await expect(drawer).toBeVisible();
-  await expect(page.getByRole('complementary', { name: '改动' })).toHaveCount(
-    0,
+  await expect(page.getByRole('tabpanel', { name: '审查' })).toHaveCount(0);
+  await side.getByRole('button', { name: '关闭子 agent' }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: /^审查/ })).toHaveAttribute(
+    'aria-selected',
+    'true',
   );
-  await drawer.getByRole('button', { name: '关闭' }).click();
-  await expect(drawer).toHaveCount(0);
 });
 
 test('opens nested sub-agents in the drawer and marks a failed result', async () => {
@@ -204,8 +208,11 @@ test('opens nested sub-agents in the drawer and marks a failed result', async ()
   await newTask(rig, '[[nested]]');
   await expect(page.getByText('梳理完了')).toBeVisible();
 
-  await page.locator('.agent', { hasText: '梳理入口' }).click();
-  const drawer = page.getByRole('complementary', { name: '子 agent' });
+  await page
+    .locator('.agent', { hasText: '梳理入口' })
+    .locator('.open')
+    .click();
+  const drawer = page.getByRole('tabpanel', { name: '子 agent' });
   await expect(drawer.getByLabel('指令').locator('strong')).toHaveText('riftd');
   await expect(
     drawer.locator('.say code', { hasText: 'cmd/riftd' }),
@@ -213,10 +220,11 @@ test('opens nested sub-agents in the drawer and marks a failed result', async ()
   await expect(drawer.getByRole('button', { name: '返回上一层' })).toHaveCount(
     0,
   );
+  await expect(drawer.getByRole('button', { name: '返回列表' })).toBeVisible();
 
   const inner = drawer.locator('.agent', { hasText: '确认 main 函数' });
   await expect(inner.getByText('出错 · 1 步')).toBeVisible();
-  await inner.click();
+  await inner.locator('.open').click();
   await expect(drawer.getByLabel('指令')).toHaveText('读 cmd/riftd/main.go');
   await expect(drawer.getByText('读取 cmd/riftd/main.go')).toBeVisible();
   await expect(drawer.getByLabel('结果')).toHaveClass(/err/);
@@ -233,8 +241,8 @@ test('drags the side panel wider, keeps it after a reload, double-click restores
   await newTask(rig, '[[subagent]]');
   const card = page.locator('.agent');
   await expect(card.getByText('已完成 · 1 步')).toBeVisible();
-  const changes = page.getByRole('complementary', { name: '改动' });
-  const drawer = page.getByRole('complementary', { name: '子 agent' });
+  const changes = page.getByRole('complementary', { name: '右侧栏' });
+  const drawer = changes;
   const handle = page.getByRole('separator', { name: '调整侧栏宽度' });
   const width = async (panel: typeof changes) =>
     Math.round((await panel.boundingBox())!.width);
@@ -249,13 +257,14 @@ test('drags the side panel wider, keeps it after a reload, double-click restores
     await page.mouse.up();
   };
 
-  await page.getByRole('button', { name: /^改动/ }).click();
+  await page.getByRole('button', { name: '右侧栏' }).click();
   await expect.poll(() => width(changes)).toBe(360);
   await drag(-100);
   await expect.poll(() => width(changes)).toBe(460);
 
-  // The drawer uses the same width.
-  await card.click();
+  // Every panel uses the same width.
+  await card.locator('.open').click();
+  await expect(page.getByRole('tabpanel', { name: '子 agent' })).toBeVisible();
   await expect.poll(() => width(drawer)).toBe(460);
 
   // Dragging past the limit leaves the conversation 420px.
@@ -272,7 +281,6 @@ test('drags the side panel wider, keeps it after a reload, double-click restores
     .getByRole('navigation', { name: '任务' })
     .getByText('[[subagent]]')
     .click();
-  await page.getByRole('button', { name: /^改动/ }).click();
   await expect.poll(() => width(changes)).toBe(460);
 
   await handle.dblclick();
@@ -282,8 +290,163 @@ test('drags the side panel wider, keeps it after a reload, double-click restores
     .getByRole('navigation', { name: '任务' })
     .getByText('[[subagent]]')
     .click();
-  await page.getByRole('button', { name: /^改动/ }).click();
   await expect.poll(() => width(changes)).toBe(360);
+});
+
+test('the add-panel page opens review; unfinished panels are greyed out', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '[[edits]]');
+  await expect(page.getByText('改好了', { exact: true })).toBeVisible();
+
+  const toggle = page.getByRole('button', { name: '右侧栏' });
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  const add = page.getByRole('region', { name: '添加面板' });
+  await expect(add.getByRole('heading', { name: '添加面板' })).toBeVisible();
+  await expect(add.getByText('右侧栏', { exact: true })).toBeVisible();
+  await expect(add.getByText('也可通过顶部 + 按钮选择面板')).toBeVisible();
+  await expect(add.getByRole('button')).toHaveCount(7);
+  for (const name of [
+    '文件浏览器',
+    '后台任务',
+    '新建侧边追问',
+    '浏览器',
+    '终端',
+  ]) {
+    const row = add.getByRole('button', { name: new RegExp(`^${name}`) });
+    await expect(row).toBeDisabled();
+    await expect(row).toContainText('即将推出');
+  }
+  await add.getByRole('button', { name: /^文件浏览器/ }).click({ force: true });
+  await expect(add).toBeVisible();
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  await expect(add.getByRole('button', { name: /^审查/ })).toContainText('⌘D');
+
+  await add.getByRole('button', { name: /^审查/ }).click();
+  const review = page.getByRole('tabpanel', { name: '审查' });
+  await expect(page.getByRole('tab', { name: '审查 2' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  const file = review.getByRole('button', {
+    name: /^internal\/stream\/replay\.go/,
+  });
+  await expect(file).toContainText('+2');
+  await expect(file).toContainText('−2');
+  await expect(
+    review.getByRole('button', { name: /^internal\/stream\/replay_test\.go/ }),
+  ).toContainText('+3');
+  await expect(review.locator('.diff')).toHaveCount(0);
+  await file.click();
+  const diff = review.getByLabel('internal/stream/replay.go 的差异');
+  await expect(diff.locator('.hunk')).toHaveCount(2);
+  await expect(diff.locator('.hl.m').first()).toContainText('h.since(last)');
+  await expect(diff.locator('.hl.p').first()).toContainText(
+    'h.since(last + 1)',
+  );
+  await expect(
+    diff.locator('.hl:not(.p):not(.m)', { hasText: 'return evs' }),
+  ).toBeVisible();
+  await expect(diff.locator('.hl.p').last()).toContainText(
+    '补发 last 之后的事件',
+  );
+  await file.click();
+  await expect(diff).toHaveCount(0);
+
+  // ⌘D opens the review panel from a closed sidebar or the add-panel page.
+  await toggle.click();
+  await expect(review).toHaveCount(0);
+  await page.keyboard.press('Meta+d');
+  await expect(review).toBeVisible();
+  await page.getByRole('button', { name: '添加面板' }).click();
+  await expect(add).toBeVisible();
+  await page.keyboard.press('Meta+d');
+  await expect(review).toBeVisible();
+  await expect(page.getByRole('tab')).toHaveCount(1);
+
+  await page.getByRole('button', { name: '关闭审查' }).click();
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  await expect(add).toBeVisible();
+});
+
+test('the sub-agent panel lists nested sub-agents; a card opens it directly', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '[[nested]]');
+  await expect(page.getByText('梳理完了')).toBeVisible();
+
+  await page.getByRole('button', { name: '右侧栏' }).click();
+  await page
+    .getByRole('region', { name: '添加面板' })
+    .getByRole('button', { name: /^子 agent/ })
+    .click();
+  const panel = page.getByRole('tabpanel', { name: '子 agent' });
+  const rows = panel.locator('button.arow');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText('梳理入口');
+  await expect(rows.nth(0)).toContainText('已完成 · 2 步');
+  await expect(rows.nth(1)).toContainText('确认 main 函数');
+  await expect(rows.nth(1)).toContainText('出错 · 1 步');
+  const indent = async (i: number) =>
+    (await rows.nth(i).boundingBox())!.x +
+    Number.parseFloat(
+      await rows.nth(i).evaluate((el) => getComputedStyle(el).paddingLeft),
+    );
+  expect(await indent(1)).toBeGreaterThan(await indent(0));
+
+  await rows.nth(1).click();
+  await expect(panel.getByLabel('指令')).toHaveText('读 cmd/riftd/main.go');
+  await panel.getByRole('button', { name: '返回上一层' }).click();
+  await expect(panel.getByLabel('指令')).toContainText('找到 riftd 的入口');
+  await panel.getByRole('button', { name: '返回列表' }).click();
+  await expect(rows).toHaveCount(2);
+
+  // Clicking the card in the conversation goes straight into that sub-agent.
+  await page.getByRole('button', { name: '关闭子 agent' }).click();
+  await page.getByRole('button', { name: '右侧栏' }).click();
+  await expect(page.getByRole('complementary', { name: '右侧栏' })).toHaveCount(
+    0,
+  );
+  await page
+    .locator('.agent', { hasText: '梳理入口' })
+    .locator('.open')
+    .click();
+  await expect(panel.getByLabel('指令')).toContainText('找到 riftd 的入口');
+  await expect(page.getByRole('tab', { name: /^子 agent/ })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+});
+
+test('each task keeps its own panels after a reload', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '[[edits]]');
+  await expect(page.getByText('改好了', { exact: true })).toBeVisible();
+  await page.keyboard.press('Meta+d');
+  await page.locator('.agent', { hasText: '补注释' }).locator('.open').click();
+  await expect(page.getByRole('tab')).toHaveCount(2);
+
+  await newTask(rig, '你好');
+  await expect(page.getByText('收到：你好')).toBeVisible();
+  await expect(page.getByRole('complementary', { name: '右侧栏' })).toHaveCount(
+    0,
+  );
+
+  await page.reload();
+  const tasks = page.getByRole('navigation', { name: '任务' });
+  await tasks.getByText('[[edits]]').click();
+  await expect(page.getByRole('tab')).toHaveText(['审查 2', '子 agent 1']);
+  await expect(page.getByRole('tab', { name: /^子 agent/ })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await tasks.getByText('你好').click();
+  await expect(page.getByRole('complementary', { name: '右侧栏' })).toHaveCount(
+    0,
+  );
 });
 
 test('scrolling up stops following output until 回到最新', async () => {
@@ -492,12 +655,12 @@ test('stops a running command on its own and moves a sub-agent to the background
   await expect(card.getByRole('button', { name: '终止' })).toBeVisible();
   await expect(page.getByText('已转到后台', { exact: true })).toBeVisible();
   await card.locator('.open').click();
-  const drawer = page.getByRole('complementary', { name: '子 agent' });
-  await expect(drawer.locator('.itabs').getByText('后台运行中')).toBeVisible();
+  const drawer = page.getByRole('tabpanel', { name: '子 agent' });
+  await expect(drawer.locator('.adhead').getByText('后台运行中')).toBeVisible();
   await expect(card.getByText('已完成 · 0 步')).toBeVisible({
     timeout: 15_000,
   });
-  await expect(drawer.locator('.itabs').getByText('已完成')).toBeVisible();
+  await expect(drawer.locator('.adhead').getByText('已完成')).toBeVisible();
 });
 
 test('a command started in the background keeps running after the turn and can be stopped', async () => {

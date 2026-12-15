@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentCard, Block } from '../../shared/state';
-import {
-  back,
-  currentStep,
-  enterAgent,
-  findAgent,
-  openAgent,
-  toggleChanges,
-} from './drawer';
+import type { AgentCard, Block } from '../../../shared/state';
+import { agentList, currentStep, findAgent } from './agents';
 
 const card = (key: string, items: Block[] = []): AgentCard => ({
   kind: 'agent',
@@ -51,24 +44,32 @@ describe('findAgent', () => {
   });
 });
 
-describe('side panel', () => {
-  it('shows either the changes or one sub-agent', () => {
-    const a = openAgent('1');
-    expect(a).toEqual({ kind: 'agent', path: ['1'] });
-    expect(toggleChanges(a)).toEqual({ kind: 'changes' });
-    expect(toggleChanges({ kind: 'changes' })).toBeNull();
-    expect(toggleChanges(null)).toEqual({ kind: 'changes' });
+describe('agentList', () => {
+  it('lists every sub-agent depth first with the path to open it', () => {
+    const deep = card('3');
+    const inner = card('2', [deep]);
+    const items: Block[] = [
+      { kind: 'user', key: '0', text: 'hi' },
+      card('1', [
+        { kind: 'say', key: '9', text: 'x', streaming: false },
+        inner,
+      ]),
+      { kind: 'say', key: '4', text: 'y', streaming: false },
+      card('5'),
+    ];
+    expect(
+      agentList(items).map((a) => [a.card.key, a.path.join('/'), a.depth]),
+    ).toEqual([
+      ['1', '1', 0],
+      ['2', '1/2', 1],
+      ['3', '1/2/3', 2],
+      ['5', '5', 0],
+    ]);
+    expect(agentList(items)[2].card).toBe(deep);
   });
 
-  it('goes into nested sub-agents and back out', () => {
-    const a = enterAgent(openAgent('1'), '2');
-    expect(a).toEqual({ kind: 'agent', path: ['1', '2'] });
-    expect(back(a)).toEqual({ kind: 'agent', path: ['1'] });
-    expect(back(openAgent('1'))).toBeNull();
-    expect(enterAgent({ kind: 'changes' }, '2')).toEqual({
-      kind: 'agent',
-      path: ['2'],
-    });
+  it('is empty when the task started no sub-agent', () => {
+    expect(agentList([{ kind: 'user', key: '0', text: 'hi' }])).toEqual([]);
   });
 });
 

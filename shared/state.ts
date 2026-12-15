@@ -573,57 +573,9 @@ export function pendingRequests(events: Event[]): Event[] {
   return [...open.values()];
 }
 
-export type Change = {
-  path: string;
-  added: number;
-  removed: number;
-  lines: DiffLine[];
-};
 export type DiffLine = { sign: '+' | '-' | ' '; text: string };
 
 const editTools = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
-
-// changes lists files the agent edited or wrote, from tool calls that were not denied.
-export function changes(events: Event[], workdir: string): Change[] {
-  const denied = new Set<string>();
-  const reqTool = new Map<string, string>();
-  for (const e of events) {
-    if (e.type === 'permission_request' && e.request_id && e.tool_use_id)
-      reqTool.set(e.request_id, e.tool_use_id);
-    if (
-      e.type === 'permission_resolved' &&
-      e.decision === 'deny' &&
-      e.request_id
-    )
-      denied.add(reqTool.get(e.request_id) ?? '');
-  }
-  const byPath = new Map<string, Change>();
-  for (const e of events) {
-    if (
-      e.type !== 'tool_call' ||
-      !editTools.has(e.tool ?? '') ||
-      denied.has(e.tool_use_id ?? '')
-    )
-      continue;
-    const input = e.input ?? {};
-    const p = String(input.file_path ?? input.notebook_path ?? '');
-    if (!p) continue;
-    const lines = editDiff(e.tool ?? '', input) ?? [];
-    const c = byPath.get(p) ?? {
-      path: relative(p, workdir),
-      added: 0,
-      removed: 0,
-      lines: [],
-    };
-    byPath.set(p, c);
-    for (const l of lines) {
-      c.lines.push(l);
-      if (l.sign === '+') c.added++;
-      else c.removed++;
-    }
-  }
-  return [...byPath.values()];
-}
 
 // editDiff is what an edit tool call changes, as removed then added lines; null for other tools.
 export function editDiff(

@@ -1,25 +1,21 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { agentName, agentShort, modeName } from '../../shared/format';
 import { Icon, type IconName } from './Icon';
-import {
-  back,
-  currentStep,
-  enterAgent,
-  findAgent,
-  openAgent,
-  type Side,
-  toggleChanges,
-} from './drawer';
 import { useFollow } from './follow';
 import { Markdown } from './Markdown';
+import { agentList, currentStep, findAgent } from './panels/agents';
+import { SidePanels } from './panels/SidePanels';
+import { showPanel, togglePanels } from './panels/state';
+import { usePanels } from './panels/usePanels';
 import { composerMode, QueueList } from './Queue';
+import { RunStatus } from './RunStatus';
 import { useSideWidth } from './SideHandle';
 import { SlashMenu, useSlash } from './SlashMenu';
 import { TitleEditor } from './TitleEditor';
+import { reviewFiles } from '../../shared/review';
 import {
   type AgentCard,
   type Block,
-  changes,
   conversation,
   type DeviceTask,
   isLive,
@@ -54,19 +50,6 @@ type OnStep = (id: string, action: StepAction) => void;
 // Only commands and sub-agents can be stopped or moved to the background on their own.
 const controllable = (tool: string) =>
   tool === 'Bash' || tool === 'Agent' || tool === 'Task';
-
-function RunStatus({ state }: { state: RunState }) {
-  return (
-    <span className={`run ${state}`}>
-      {isLive(state) ? (
-        <span className="spin" aria-hidden />
-      ) : (
-        state === 'done' && <Icon name="check" size={12} />
-      )}
-      {runText(state)}
-    </span>
-  );
-}
 
 // StepActions are the stop and background buttons of a running command or sub-agent.
 function StepActions(props: {
@@ -178,7 +161,7 @@ function StepsRow({
   );
 }
 
-// AgentRow is a sub-agent call; clicking it opens the sub-agent's conversation in the side drawer.
+// AgentRow is a sub-agent call; clicking it opens the sub-agent's conversation in the sub-agent panel.
 function AgentRow({
   card,
   onOpen,
@@ -276,37 +259,27 @@ function ToLatest(props: { unread: boolean; onClick: () => void }) {
   );
 }
 
-// AgentDrawer shows one sub-agent's whole conversation: its instructions, what it did and said, and
+// AgentDetail shows one sub-agent's whole conversation: its instructions, what it did and said, and
 // the result it handed back.
-function AgentDrawer(props: {
+function AgentDetail(props: {
   card: AgentCard;
   nested: boolean;
   workdir: string;
   onOpen: (key: string) => void;
   onStep: OnStep;
   onBack: () => void;
-  onClose: () => void;
-  width: number;
-  handle: ReactNode;
 }) {
   const { card, workdir } = props;
   const now = isLive(card.state) ? currentStep(card.items) : null;
   const feedRef = useRef<HTMLDivElement>(null);
   const follow = useFollow(feedRef, card, card.key);
   return (
-    <aside
-      className="insp"
-      aria-label="子 agent"
-      style={{ width: props.width }}
-    >
-      {props.handle}
-      <div className="itabs">
-        {props.nested && (
-          <button className="ibtn" onClick={props.onBack}>
-            <Icon name="back" />
-            返回上一层
-          </button>
-        )}
+    <>
+      <div className="adhead">
+        <button className="ibtn" onClick={props.onBack}>
+          <Icon name="back" />
+          {props.nested ? '返回上一层' : '返回列表'}
+        </button>
         <span className="dtitle grow">
           子 agent{card.description ? ` · ${card.description}` : ''}
         </span>
@@ -319,9 +292,6 @@ function AgentDrawer(props: {
           state={card.state}
           onStep={props.onStep}
         />
-        <button className="ibtn icon" aria-label="关闭" onClick={props.onClose}>
-          <Icon name="close" />
-        </button>
       </div>
       <div className="dfeed" ref={feedRef}>
         {card.prompt && (
@@ -366,7 +336,7 @@ function AgentDrawer(props: {
           </span>
         </div>
       )}
-    </aside>
+    </>
   );
 }
 
@@ -384,14 +354,15 @@ export function TaskView(props: {
   const items = useMemo(() => conversation(events), [events]);
   const pending = useMemo(() => pendingRequests(events), [events]);
   const queue = useMemo(() => queueOf(events), [events]);
-  const changed = useMemo(
-    () => changes(events, task.workdir),
+  const files = useMemo(
+    () => reviewFiles(events, task.workdir),
     [events, task.workdir],
   );
-  const [side, setSide] = useState<Side>(null);
+  const agents = useMemo(() => agentList(items), [items]);
+  const [panels, setPanels] = usePanels(task.device, task.id);
+  const [agentPath, setAgentPath] = useState<string[]>([]);
   const sideWidth = useSideWidth();
-  const agent = side?.kind === 'agent' ? findAgent(items, side.path) : null;
-  const [file, setFile] = useState(0);
+  const agent = findAgent(items, agentPath);
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -403,23 +374,36 @@ export function TaskView(props: {
   useEffect(() => {
     setText('');
     setError('');
-    setFile(0);
-    setSide((s) => (s?.kind === 'agent' ? null : s));
+    setAgentPath([]);
     inputRef.current?.focus();
   }, [task.id]);
 
   useEffect(() => {
-    if (side?.kind === 'agent' && !agent) setSide(null);
-  }, [side, agent]);
+    if (agentPath.length > 0 && !agent) setAgentPath([]);
+  }, [agentPath, agent]);
 
   useEffect(() => {
-    if (side?.kind !== 'agent') return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.isComposing) setSide(null);
+      if (e.isComposing || e.defaultPrevented) return;
+      if (e.key === 'd' && e.metaKey && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        setPanels((p) => showPanel(p, 'review'));
+      } else if (
+        e.key === 'Escape' &&
+        !(e.target instanceof HTMLTextAreaElement) &&
+        !(e.target instanceof HTMLInputElement)
+      ) {
+        setPanels((p) => (p.open ? { ...p, open: false } : p));
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [side?.kind]);
+  });
+
+  const openAgent = (path: string[]) => {
+    setAgentPath(path);
+    setPanels((p) => showPanel(p, 'agents'));
+  };
 
   const follow = useFollow(feedRef, items, task.id);
 
@@ -530,7 +514,6 @@ export function TaskView(props: {
   });
 
   const disabled = busy || !online;
-  const current = changed[Math.min(file, changed.length - 1)];
 
   return (
     <>
@@ -558,11 +541,13 @@ export function TaskView(props: {
             {props.deviceName} · {task.workdir}
           </span>
           <button
-            className={`hbtn${side?.kind === 'changes' ? ' on' : ''}`}
-            onClick={() => setSide(toggleChanges)}
+            className={`hbtn icon${panels.open ? ' on' : ''}`}
+            aria-label="右侧栏"
+            aria-pressed={panels.open}
+            title={panels.open ? '收起右侧栏' : '打开右侧栏'}
+            onClick={() => setPanels(togglePanels)}
           >
             <Icon name="panel" />
-            改动 <span className="tnum">{changed.length}</span>
           </button>
           {active && (
             <button className="hbtn" onClick={interrupt} disabled={disabled}>
@@ -586,7 +571,7 @@ export function TaskView(props: {
             <Blocks
               items={items}
               workdir={task.workdir}
-              onOpen={(key) => setSide(openAgent(key))}
+              onOpen={(key) => openAgent([key])}
               onStep={onStep}
             />
           </div>
@@ -747,67 +732,30 @@ export function TaskView(props: {
           </div>
         </div>
       </main>
-      {agent && side?.kind === 'agent' && (
-        <AgentDrawer
-          card={agent}
-          nested={side.path.length > 1}
-          workdir={task.workdir}
-          onOpen={(key) => setSide((s) => enterAgent(s, key))}
-          onStep={onStep}
-          onBack={() => setSide(back)}
-          onClose={() => setSide(null)}
+      {panels.open && (
+        <SidePanels
+          key={task.key}
+          panels={panels}
+          onChange={setPanels}
+          files={files}
+          agents={agents}
+          agentDetail={
+            agent && (
+              <AgentDetail
+                key={agentPath.join('/')}
+                card={agent}
+                nested={agentPath.length > 1}
+                workdir={task.workdir}
+                onOpen={(key) => setAgentPath((p) => [...p, key])}
+                onStep={onStep}
+                onBack={() => setAgentPath((p) => p.slice(0, -1))}
+              />
+            )
+          }
+          onOpenAgent={setAgentPath}
           width={sideWidth.width}
           handle={sideWidth.handle}
         />
-      )}
-      {side?.kind === 'changes' && (
-        <aside
-          className="insp"
-          aria-label="改动"
-          style={{ width: sideWidth.width }}
-        >
-          {sideWidth.handle}
-          <div className="itabs">
-            <span className="itab">
-              改动 <span className="tnum">{changed.length}</span>
-            </span>
-          </div>
-          {changed.length === 0 ? (
-            <div className="insp-empty">这个任务还没有改动文件</div>
-          ) : (
-            <>
-              <div className="files">
-                {changed.map((c, i) => (
-                  <button
-                    key={c.path}
-                    className={`f${c === current ? ' on' : ''}`}
-                    onClick={() => setFile(i)}
-                  >
-                    <Icon name="pen" size={13} />
-                    <span className="p">{c.path}</span>
-                    <span className="add tnum">+{c.added}</span>
-                    {c.removed > 0 && (
-                      <span className="del tnum">−{c.removed}</span>
-                    )}
-                  </button>
-                ))}
-              </div>
-              <div className="diff">
-                {current?.lines.map((l, i) => (
-                  <div
-                    key={i}
-                    className={l.sign === '+' ? 'p' : l.sign === '-' ? 'm' : ''}
-                  >
-                    <span className={l.sign === '+' ? 'add' : 'del'}>
-                      {l.sign === '-' ? '−' : l.sign}
-                    </span>
-                    <span>{l.text}</span>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-        </aside>
       )}
     </>
   );

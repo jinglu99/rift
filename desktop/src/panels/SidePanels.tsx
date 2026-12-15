@@ -1,0 +1,97 @@
+import { type ReactNode, useState } from 'react';
+import type { ReviewFile } from '../../../shared/review';
+import { Icon } from '../Icon';
+import { AddPanel } from './AddPanel';
+import type { AgentEntry } from './agents';
+import { AgentsPanel } from './AgentsPanel';
+import { panelName } from './catalog';
+import { ReviewPanel } from './ReviewPanel';
+import {
+  closePanel,
+  type PanelKind,
+  type Panels,
+  showAdd,
+  showPanel,
+} from './state';
+import './panels.css';
+
+// SidePanels is the right-hand sidebar: tabs for the panels this task opened, a + for more, and the active one.
+export function SidePanels(props: {
+  panels: Panels;
+  onChange: (f: (p: Panels) => Panels) => void;
+  files: ReviewFile[];
+  agents: AgentEntry[];
+  agentDetail: ReactNode;
+  onOpenAgent: (path: string[]) => void;
+  width: number;
+  handle: ReactNode;
+}) {
+  const { panels, onChange } = props;
+  const [openFiles, setOpenFiles] = useState<ReadonlySet<string>>(new Set());
+  const toggleFile = (path: string) =>
+    setOpenFiles((s) => {
+      const next = new Set(s);
+      if (!next.delete(path)) next.add(path);
+      return next;
+    });
+  const count = (kind: PanelKind) =>
+    kind === 'review' ? props.files.length : props.agents.length;
+
+  return (
+    <aside className="insp" aria-label="右侧栏" style={{ width: props.width }}>
+      {props.handle}
+      <div className="itabs">
+        <div className="ptabs" role="tablist" aria-label="面板">
+          {panels.tabs.map((t) => (
+            <div key={t} className={`ptab${panels.active === t ? ' on' : ''}`}>
+              <button
+                role="tab"
+                aria-selected={panels.active === t}
+                onClick={() => onChange((p) => showPanel(p, t))}
+              >
+                {panelName(t)} <span className="tnum">{count(t)}</span>
+              </button>
+              <button
+                className="x"
+                aria-label={`关闭${panelName(t)}`}
+                title="关闭"
+                onClick={() => onChange((p) => closePanel(p, t))}
+              >
+                <Icon name="close" size={12} />
+              </button>
+            </div>
+          ))}
+        </div>
+        <button
+          className={`ibtn icon${panels.active === null ? ' on' : ''}`}
+          aria-label="添加面板"
+          title="添加面板"
+          onClick={() => onChange(showAdd)}
+        >
+          <Icon name="plus" />
+        </button>
+      </div>
+      {panels.active === null && (
+        <AddPanel onPick={(k) => onChange((p) => showPanel(p, k))} />
+      )}
+      {panels.active === 'review' && (
+        <div className="ppanel" role="tabpanel" aria-label="审查">
+          <ReviewPanel
+            files={props.files}
+            open={openFiles}
+            onToggle={toggleFile}
+          />
+        </div>
+      )}
+      {panels.active === 'agents' && (
+        <div className="ppanel" role="tabpanel" aria-label="子 agent">
+          <AgentsPanel
+            agents={props.agents}
+            detail={props.agentDetail}
+            onOpen={props.onOpenAgent}
+          />
+        </div>
+      )}
+    </aside>
+  );
+}

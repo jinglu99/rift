@@ -357,6 +357,19 @@ func (f *fake) turn(text string) {
 		f.reply("梳理完了")
 	case strings.HasPrefix(text, "[[longtask"):
 		f.runLongTask(strings.TrimSuffix(strings.TrimPrefix(text, "[[longtask"), "]]"))
+	case text == "[[edits]]":
+		f.quietTool("", "Edit", map[string]any{"file_path": "internal/stream/replay.go",
+			"old_string": "// Replay\n\tevs := h.since(last)\n\treturn evs", "new_string": "// Replay\n\tevs := h.since(last + 1)\n\treturn evs"}, "ok")
+		f.quietTool("", "Write", map[string]any{"file_path": "internal/stream/replay_test.go",
+			"content": "package stream\n\nfunc TestReplay(t *testing.T) {}\n"}, "ok")
+		agent := f.nextToolID()
+		f.emitAs("", map[string]any{"type": "assistant", "session_id": f.session,
+			"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "tool_use", "id": agent, "name": "Agent",
+				"input": map[string]any{"description": "补注释", "prompt": "给 Replay 补注释"}}}}})
+		f.quietTool(agent, "Edit", map[string]any{"file_path": "internal/stream/replay.go",
+			"old_string": "// Replay", "new_string": "// Replay 补发 last 之后的事件"}, "ok")
+		f.toolResult(agent, "补好了", false)
+		f.reply("改好了")
 	case text == "[[crash]]":
 		f.delta("要崩溃了")
 		os.Exit(3)

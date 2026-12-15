@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  changes,
   conversation,
   editDiff,
   feed,
@@ -231,47 +230,6 @@ describe('pendingRequests', () => {
       ev('permission_resolved', { request_id: 'b' }),
     ]);
     expect(p.map((e) => e.request_id)).toEqual(['a', 'c']);
-  });
-});
-
-describe('changes', () => {
-  it('collects edits per file, skipping denied ones', () => {
-    const c = changes(
-      [
-        ev('tool_call', {
-          tool: 'Edit',
-          tool_use_id: 'u1',
-          input: { file_path: '/w/a.go', old_string: 'x', new_string: 'y\nz' },
-        }),
-        ev('tool_call', {
-          tool: 'Write',
-          tool_use_id: 'u2',
-          input: { file_path: '/w/b.go', content: 'package b' },
-        }),
-        ev('tool_call', {
-          tool: 'Edit',
-          tool_use_id: 'u3',
-          input: { file_path: '/w/c.go', old_string: 'a', new_string: 'b' },
-        }),
-        ev('permission_request', { request_id: 'p3', tool_use_id: 'u3' }),
-        ev('permission_resolved', { request_id: 'p3', decision: 'deny' }),
-        ev('tool_call', {
-          tool: 'Read',
-          tool_use_id: 'u4',
-          input: { file_path: '/w/d.go' },
-        }),
-      ],
-      '/w',
-    );
-    expect(c.map((x) => [x.path, x.added, x.removed])).toEqual([
-      ['a.go', 2, 1],
-      ['b.go', 1, 0],
-    ]);
-    expect(c[0].lines).toEqual([
-      { sign: '-', text: 'x' },
-      { sign: '+', text: 'y' },
-      { sign: '+', text: 'z' },
-    ]);
   });
 });
 
