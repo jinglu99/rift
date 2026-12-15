@@ -74,3 +74,52 @@ func FromHeader(h string) string {
 	}
 	return strings.TrimSpace(tok)
 }
+
+// DelegationTTL bounds how long a delegation outlives a revoked share if the agent device misses the trust push.
+const DelegationTTL = 5 * time.Minute
+
+// delegationDomain separates delegation signatures from identity tokens, so neither can stand in for the other.
+const delegationDomain = "rift-delegation-v1\x00"
+
+// Delegation lets execution device Exec drive agents on device Agent on behalf of User (decision 0065).
+type Delegation struct {
+	User string `json:"uid"`
+	Exec string `json:"exec"`
+	// ExecKey is KeyHash of the execution device's Ed25519 key; only that TLS peer may present the token.
+	ExecKey  string `json:"exec_key"`
+	Agent    string `json:"agent"`
+	IssuedAt int64  `json:"iat"`
+	Expires  int64  `json:"exp"`
+	// IssuedAtMS orders the token against the agent device's trust snapshots, which are often seconds apart.
+	IssuedAtMS int64 `json:"iat_ms"`
+}
+
+func SignDelegation(key ed25519.PrivateKey, d Delegation) string {
+	b, _ := json.Marshal(d)
+	payload := enc.EncodeToString(b)
+	return payload + "." + enc.EncodeToString(ed25519.Sign(key, []byte(delegationDomain+payload)))
+}
+
+func VerifyDelegation(key ed25519.PublicKey, tok string, now time.Time) (Delegation, error) {
+	payload, sig, ok := strings.Cut(tok, ".")
+	if !ok {
+		return Delegation{}, ErrInvalid
+	}
+	rawSig, err := enc.DecodeString(sig)
+	if err != nil || !ed25519.Verify(key, []byte(delegationDomain+payload), rawSig) {
+		return Delegation{}, ErrInvalid
+	}
+	raw, err := enc.DecodeString(payload)
+	if err != nil {
+		return Delegation{}, ErrInvalid
+	}
+	var d Delegation
+	if err := json.Unmarshal(raw, &d); err != nil || d.User == "" || d.Exec == "" || d.ExecKey == "" || d.Agent == "" {
+		return Delegation{}, ErrInvalid
+	}
+	t := now.Unix()
+	if t+int64(Skew/time.Second) < d.IssuedAt || t-int64(Skew/time.Second) > d.Expires {
+		return Delegation{}, ErrInvalid
+	}
+	return d, nil
+}

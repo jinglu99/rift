@@ -42,10 +42,11 @@ type Options struct {
 
 // online is what exists while the phone is logged in.
 type online struct {
-	dir  *devices.Directory
-	rt   http.RoundTripper
-	disc *discovery.Discoverer
-	ctx  context.Context
+	dir      *devices.Directory
+	rt       http.RoundTripper
+	delegate devices.Delegate
+	disc     *discovery.Discoverer
+	ctx      context.Context
 }
 
 type Node struct {
@@ -127,7 +128,7 @@ func (n *Node) online(s *account.Session) error {
 		OnSwitchToDirect: func(string) { closeIdle() },
 	})
 	rt = dialer.Transport(s.Client.Token)
-	o := &online{dir: devices.NewDirectory(nil), rt: rt, ctx: s.Ctx}
+	o := &online{dir: devices.NewDirectory(nil), rt: rt, ctx: s.Ctx, delegate: s.Client.CreateDelegation}
 	o.disc = &discovery.Discoverer{
 		SelfDeviceID: saved.DeviceID,
 		Net:          s.Network,
@@ -201,7 +202,7 @@ func (n *Node) handler() http.Handler {
 			writeJSON(w, http.StatusConflict, protocol.ErrorResponse{Error: "还没有登录"})
 			return
 		}
-		devices.Proxy(o.dir, o.rt).ServeHTTP(w, r)
+		devices.Proxy(o.dir, o.rt, o.delegate).ServeHTTP(w, r)
 	})
 	want := []byte("Local " + n.secret)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

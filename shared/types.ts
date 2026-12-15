@@ -352,6 +352,7 @@ export type Device = {
   local: boolean;
   error?: string;
   kind?: string;
+  owner_id?: string;
   owner_name?: string;
   mine?: boolean;
   path?: ConnectionPath;
@@ -420,6 +421,14 @@ export type Trust = {
   shares: Share[];
   removed_devices: string[];
   disabled_users: string[];
+  /** Who may run agents on this device through which execution device (decision 0065). */
+  delegations: DelegationGrant[];
+  issued_at_ms: number;
+};
+
+export type DelegationGrant = {
+  user_id: string;
+  exec_device_id: string;
 };
 
 export type AccountDevice = {

@@ -100,6 +100,19 @@ func (s *Server) Handler() http.Handler {
 		resp, err := s.AccessibleDevices(r.Context(), bearer(r))
 		reply(w, r, resp, err)
 	})
+	mux.HandleFunc("POST /v1/delegations", func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.CreateDelegationRequest
+		if readJSON(w, r, &req) {
+			reply(w, r, struct{}{}, s.CreateDelegation(r.Context(), bearer(r), req))
+		}
+	})
+	mux.HandleFunc("POST /v1/delegation-token", func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.DelegationTokenRequest
+		if readJSON(w, r, &req) {
+			resp, err := s.DelegationToken(r.Context(), bearer(r), req)
+			reply(w, r, resp, err)
+		}
+	})
 	mux.HandleFunc("POST /v1/login-codes", func(w http.ResponseWriter, r *http.Request) {
 		resp, err := s.LoginCode(r.Context(), bearer(r))
 		reply(w, r, resp, err)

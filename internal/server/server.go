@@ -55,6 +55,10 @@ var migrations = []string{
 	`ALTER TABLE devices ADD COLUMN pubkey TEXT NOT NULL DEFAULT '';
 	ALTER TABLE devices ADD COLUMN protocol INTEGER NOT NULL DEFAULT 0;
 	CREATE TABLE relay_usage (day TEXT NOT NULL, user_id TEXT NOT NULL, bytes_up INTEGER NOT NULL DEFAULT 0, bytes_down INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, user_id));`,
+	`CREATE TABLE delegations (user_id TEXT NOT NULL REFERENCES users(id), exec_device_id TEXT NOT NULL REFERENCES devices(id),
+		agent_device_id TEXT NOT NULL REFERENCES devices(id), created_at TEXT NOT NULL, expires_at INTEGER NOT NULL,
+		PRIMARY KEY (user_id, exec_device_id, agent_device_id));
+	CREATE INDEX delegations_agent ON delegations(agent_device_id);`,
 }
 
 // Tailnet issues auth keys and deletes nodes: the Tailscale API client in production, a fake in tests.

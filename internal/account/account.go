@@ -463,7 +463,10 @@ func (m *Manager) Trust() (auth.Trust, bool) {
 		return auth.Trust{}, false
 	}
 	out := auth.Trust{Pubkey: pub, Owner: s.Account.UserID, Shares: map[string]auth.Share{},
-		Removed: map[string]bool{}, Disabled: map[string]bool{}}
+		Removed: map[string]bool{}, Disabled: map[string]bool{}, Self: s.DeviceID, Delegations: map[string]bool{}, IssuedAtMS: t.IssuedAtMS}
+	for _, g := range t.Delegations {
+		out.Delegations[auth.DelegationKey(g.UserID, g.ExecDeviceID)] = true
+	}
 	for _, sh := range t.Shares {
 		name := sh.DisplayName
 		if name == "" {

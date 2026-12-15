@@ -67,6 +67,9 @@ type Dialer struct {
 	serverTailnet bool
 	localTailnet  bool
 	tryDirect     bool
+	// delegated devices are reachable only because a user delegated them; listed holds what SetTargets last saw.
+	delegated map[string]Target
+	listed    map[string]bool
 
 	// relayConns tracks live relay read connections per device so switching back to tsnet can drop them (decision 0051).
 	connMu     sync.Mutex
@@ -120,11 +123,38 @@ func (d *Dialer) SetTargets(targets []Target, serverTailnet, localTailnet, tryDi
 			}
 		}
 	}
+	d.listed = keep
+	for id, t := range d.delegated {
+		if !keep[id] {
+			keep[id] = true
+			if d.peers[id] == nil {
+				d.peers[id] = &peerState{target: t}
+			}
+		}
+	}
 	for id := range d.peers {
 		if !keep[id] {
 			delete(d.peers, id)
 		}
 	}
+}
+
+// AddDelegated makes a device dialable that this account's device list does not include, because a user delegated it (decision 0065).
+func (d *Dialer) AddDelegated(t Target) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.delegated == nil {
+		d.delegated = map[string]Target{}
+	}
+	d.delegated[t.DeviceID] = t
+	if d.listed[t.DeviceID] {
+		return
+	}
+	if ps := d.peers[t.DeviceID]; ps != nil {
+		ps.target = t
+		return
+	}
+	d.peers[t.DeviceID] = &peerState{target: t}
 }
 
 // Path returns the current active connection path for deviceID, or empty if unknown.

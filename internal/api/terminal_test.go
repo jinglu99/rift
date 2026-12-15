@@ -557,7 +557,7 @@ func TestTerminalThroughForwarding(t *testing.T) {
 		}}, true, true, true)
 		rt := d.Transport(func(context.Context) (string, error) { return trust.token(user), nil })
 		srv := httptest.NewServer(auth.Local(Handler(func(*http.Request) protocol.Info { return protocol.Info{} },
-			Services{Joined: func() Joined { return Joined{Devices: dir, Proxy: devices.Proxy(dir, rt)} }})))
+			Services{Joined: func() Joined { return Joined{Devices: dir, Proxy: devices.Proxy(dir, rt, nil)} }})))
 		t.Cleanup(func() { srv.CloseClientConnections(); srv.Close() })
 		return srv
 	}

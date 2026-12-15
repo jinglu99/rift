@@ -57,8 +57,9 @@ type Device struct {
 	LastSeen string `json:"last_seen,omitempty"`
 	Local    bool   `json:"local"`
 	Error    string `json:"error,omitempty"`
-	// Kind, OwnerName and Mine come from rift-server's accessible-devices list.
+	// Kind, OwnerID, OwnerName and Mine come from rift-server's accessible-devices list.
 	Kind      string         `json:"kind,omitempty"`
+	OwnerID   string         `json:"owner_id,omitempty"`
 	OwnerName string         `json:"owner_name,omitempty"`
 	Mine      bool           `json:"mine"`
 	Path      ConnectionPath `json:"path,omitempty"`

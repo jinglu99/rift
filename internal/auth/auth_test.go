@@ -245,3 +245,76 @@ func TestFromWithoutPrincipal(t *testing.T) {
 		t.Fatal("request without auth middleware must have no principal")
 	}
 }
+
+func TestRemoteDelegation(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	_, otherPriv, _ := ed25519.GenerateKey(rand.Reader)
+	execKey, _ := peerlink.GenerateKey()
+	thiefKey, _ := peerlink.GenerateKey()
+	execPub := execKey.Public().(ed25519.PublicKey)
+	thiefPub := thiefKey.Public().(ed25519.PublicKey)
+	now := time.Unix(1_800_000_000, 0)
+	snapshotAt := now.Add(-time.Minute).UnixMilli()
+	// Execution device E belongs to u_x, who has no access to this device (G) at all.
+	idTok := func(dev string, devPub ed25519.PublicKey) string {
+		return token.Sign(priv, token.Claims{User: "u_x", Device: dev, Key: token.KeyHash(devPub), IssuedAt: now.Unix(), Expires: now.Add(time.Hour).Unix()})
+	}
+	dlg := func(k ed25519.PrivateKey, user, exec string, execPub ed25519.PublicKey, agent string, iat time.Time, ttl time.Duration) string {
+		return token.SignDelegation(k, token.Delegation{User: user, Exec: exec, ExecKey: token.KeyHash(execPub), Agent: agent, IssuedAt: iat.Unix(), Expires: iat.Add(ttl).Unix(), IssuedAtMS: iat.UnixMilli()})
+	}
+	trust := Trust{Pubkey: pub, Owner: "u_y", Self: "d_G",
+		Shares:  map[string]Share{"u_bob": {Name: "Bob", Workdirs: []string{"/home/y/Rift/bob"}}, "u_off": {Name: "Off", Workdirs: []string{"/x"}}},
+		Removed: map[string]bool{}, Disabled: map[string]bool{"u_off": true},
+		Delegations: map[string]bool{DelegationKey("u_y", "d_E"): true, DelegationKey("u_off", "d_E"): true},
+		IssuedAtMS:  snapshotAt}
+	var got Principal
+	h := Remote(RemoteConfig{Trust: func() (Trust, bool) { return trust, true }, Now: func() time.Time { return now }},
+		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got, _ = From(r.Context()) }))
+
+	// old was issued before the snapshot, so only the snapshot's list can admit it; fresh came after it.
+	old, fresh := now.Add(-2*time.Minute), now
+	cases := []struct {
+		name          string
+		method, path  string
+		id, delegated string
+		tls           ed25519.PrivateKey
+		want          int
+		user          string
+		owner         bool
+	}{
+		{"owner delegates, listed", "POST", DelegationPath, idTok("d_E", execPub), dlg(priv, "u_y", "d_E", execPub, "d_G", old, 5*time.Minute), execKey, 200, "u_y", true},
+		{"shared user, issued after snapshot", "POST", DelegationPath, idTok("d_E", execPub), dlg(priv, "u_bob", "d_E", execPub, "d_G", fresh, 5*time.Minute), execKey, 200, "u_bob", false},
+		{"revoked: unlisted in a newer snapshot", "POST", DelegationPath, idTok("d_E", execPub), dlg(priv, "u_bob", "d_E", execPub, "d_G", old, 5*time.Minute), execKey, 403, "", false},
+		{"user who may not use this device", "POST", DelegationPath, idTok("d_E", execPub), dlg(priv, "u_carol", "d_E", execPub, "d_G", fresh, 5*time.Minute), execKey, 403, "", false},
+		{"other API with delegation", "GET", "/v1/tasks", idTok("d_E", execPub), dlg(priv, "u_y", "d_E", execPub, "d_G", fresh, 5*time.Minute), execKey, 403, "", false},
+		{"expired", "POST", DelegationPath, idTok("d_E", execPub), dlg(priv, "u_y", "d_E", execPub, "d_G", now.Add(-10*time.Minute), 5*time.Minute), execKey, 403, "", false},
+		{"replayed by another device", "POST", DelegationPath, idTok("d_T", thiefPub), dlg(priv, "u_y", "d_E", execPub, "d_G", fresh, 5*time.Minute), thiefKey, 403, "", false},
+		{"replayed with exec id but other key", "POST", DelegationPath, idTok("d_E", thiefPub), dlg(priv, "u_y", "d_E", execPub, "d_G", fresh, 5*time.Minute), thiefKey, 403, "", false},
+		{"exec id differs from caller", "POST", DelegationPath, idTok("d_Z", execPub), dlg(priv, "u_y", "d_E", execPub, "d_G", fresh, 5*time.Minute), execKey, 403, "", false},
+		{"for another agent device", "POST", DelegationPath, idTok("d_E", execPub), dlg(priv, "u_y", "d_E", execPub, "d_G2", fresh, 5*time.Minute), execKey, 403, "", false},
+		{"disabled user", "POST", DelegationPath, idTok("d_E", execPub), dlg(priv, "u_off", "d_E", execPub, "d_G", fresh, 5*time.Minute), execKey, 403, "", false},
+		{"forged", "POST", DelegationPath, idTok("d_E", execPub), dlg(otherPriv, "u_y", "d_E", execPub, "d_G", fresh, 5*time.Minute), execKey, 403, "", false},
+		{"identity token as delegation", "POST", DelegationPath, idTok("d_E", execPub), idTok("d_E", execPub), execKey, 403, "", false},
+		{"no delegation, no access", "POST", DelegationPath, idTok("d_E", execPub), "", execKey, 403, "", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got = Principal{}
+			req := httptest.NewRequest(c.method, c.path, nil)
+			req.TLS = makeTLSState(t, c.tls)
+			req = req.WithContext(peerlink.WithSource(req.Context(), peerlink.SourceRelay))
+			req.Header.Set("Authorization", "Rift "+c.id)
+			if c.delegated != "" {
+				req.Header.Set(DelegationHeader, c.delegated)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != c.want {
+				t.Fatalf("status = %d, want %d", rec.Code, c.want)
+			}
+			if c.want == 200 && (got.UserID != c.user || got.Owner != c.owner || !got.Delegated || got.Device != "d_E") {
+				t.Fatalf("principal = %+v", got)
+			}
+		})
+	}
+}

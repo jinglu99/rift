@@ -106,3 +106,43 @@ func TestFromHeader(t *testing.T) {
 		}
 	}
 }
+
+func TestDelegationSignVerifyAndRejects(t *testing.T) {
+	pub, priv := keys(t)
+	_, otherPriv := keys(t)
+	now := time.Unix(1_800_000_000, 0)
+	good := Delegation{User: "uY", Exec: "dE", ExecKey: "kE", Agent: "dG", IssuedAt: now.Unix(), Expires: now.Add(DelegationTTL).Unix()}
+	tok := SignDelegation(priv, good)
+	d, err := VerifyDelegation(pub, tok, now.Add(time.Minute))
+	if err != nil || d != good {
+		t.Fatalf("verify = %+v %v", d, err)
+	}
+	idTok := Sign(priv, Claims{User: "uY", Device: "dE", Key: "kE", IssuedAt: now.Unix(), Expires: now.Add(time.Hour).Unix()})
+	for name, c := range map[string]struct {
+		tok string
+		at  time.Time
+	}{
+		"expired":          {tok, now.Add(DelegationTTL + Skew + time.Second)},
+		"from the future":  {tok, now.Add(-Skew - time.Second)},
+		"other signer":     {SignDelegation(otherPriv, good), now},
+		"identity token":   {idTok, now},
+		"missing exec key": {SignDelegation(priv, Delegation{User: "uY", Exec: "dE", Agent: "dG", IssuedAt: now.Unix(), Expires: now.Add(time.Minute).Unix()}), now},
+		"garbage":          {"x.y", now},
+		"no domain":        {noDomain(priv, good), now},
+	} {
+		if _, err := VerifyDelegation(pub, c.tok, c.at); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+	// A delegation is never accepted as an identity token either.
+	if _, err := Verify(pub, tok, now); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("delegation passed as identity token: %v", err)
+	}
+}
+
+// noDomain signs a delegation payload the way identity tokens are signed, as a server bug or a cross-use attack would.
+func noDomain(priv ed25519.PrivateKey, d Delegation) string {
+	b, _ := json.Marshal(d)
+	payload := enc.EncodeToString(b)
+	return payload + "." + enc.EncodeToString(ed25519.Sign(priv, []byte(payload)))
+}

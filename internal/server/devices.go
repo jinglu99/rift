@@ -151,6 +151,10 @@ func (s *Server) Trust(ctx context.Context, cred string) (protocol.Trust, error)
 	if out.DisabledUsers, err = s.strings(ctx, `SELECT id FROM users WHERE disabled_at IS NOT NULL ORDER BY id`); err != nil {
 		return protocol.Trust{}, err
 	}
+	if out.Delegations, err = s.validDelegations(ctx, c.deviceID); err != nil {
+		return protocol.Trust{}, err
+	}
+	out.IssuedAtMS = s.now().UnixMilli()
 	return out, nil
 }
 
@@ -430,9 +434,14 @@ func (s *Server) DeleteShare(ctx context.Context, cred, deviceID, userID string)
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM shares WHERE device_id = ? AND user_id = ?`, deviceID, userID); err != nil {
 		return fmt.Errorf("delete share: %w", err)
 	}
+	// Agent devices this user reached through the unshared device must drop those delegations now (decision 0065).
+	agents, err := s.agentsDelegatedVia(ctx, userID, deviceID)
+	if err != nil {
+		return err
+	}
 	if s.relay != nil {
 		s.relay.KickShare(deviceID, userID)
-		s.relay.NotifyTrustChanged(deviceID)
+		s.relay.NotifyTrustChanged(append([]string{deviceID}, agents...)...)
 	}
 	return nil
 }
@@ -483,7 +492,11 @@ func (s *Server) authorizeRelayDial(ctx context.Context, c relay.Caller, targetD
 	if err != nil {
 		return "", false, err
 	}
-	return targetOwner, allowed == 1, nil
+	if allowed == 0 {
+		ok, err := s.delegatedDial(ctx, c.DeviceID, targetDeviceID)
+		return targetOwner, ok, err
+	}
+	return targetOwner, true, nil
 }
 
 func (s *Server) recordRelayUsage(ctx context.Context, userID string, up, down int64) error {

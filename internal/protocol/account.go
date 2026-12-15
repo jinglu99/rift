@@ -78,6 +78,35 @@ type Trust struct {
 	// RemovedDevices covers the last token lifetime, so a token of a removed device is rejected until it expires anyway.
 	RemovedDevices []string `json:"removed_devices"`
 	DisabledUsers  []string `json:"disabled_users"`
+	// Delegations lists who may currently run agents on this device through which execution device (decision 0065).
+	Delegations []DelegationGrant `json:"delegations"`
+	// IssuedAtMS is the server's clock (Unix milliseconds) when it built this snapshot.
+	IssuedAtMS int64 `json:"issued_at_ms"`
+}
+
+// DelegationGrant says UserID may drive agents on the agent device through ExecDeviceID.
+type DelegationGrant struct {
+	UserID       string `json:"user_id"`
+	ExecDeviceID string `json:"exec_device_id"`
+}
+
+// CreateDelegationRequest is sent by the user's own device: let ExecDeviceID use AgentDeviceID on my behalf.
+type CreateDelegationRequest struct {
+	ExecDeviceID  string `json:"exec_device_id"`
+	AgentDeviceID string `json:"agent_device_id"`
+}
+
+// DelegationTokenRequest is sent by the execution device to act for UserID on AgentDeviceID.
+type DelegationTokenRequest struct {
+	UserID        string `json:"user_id"`
+	AgentDeviceID string `json:"agent_device_id"`
+}
+
+type DelegationTokenResponse struct {
+	Token     string `json:"token"`
+	ExpiresAt string `json:"expires_at"`
+	// Agent is how to reach and pin the agent device, which the execution device may not otherwise know.
+	Agent AccessibleDevice `json:"agent"`
 }
 
 // AccountDevice is one device logged in to my account.

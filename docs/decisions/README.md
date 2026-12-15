@@ -113,3 +113,4 @@
 | [0062](0062-trust-snapshot-and-forwarding.md) | 信任快照、分享规则与本地转发（令牌校验第一关改为绑定公钥，0049） | 部分被 0049 取代 |
 | [0063](0063-private-network-http.md) | 服务端地址是内网 IP（10/8、172.16/12、192.168/16、fc00::/7）时也接受 http；域名和公网 IP 仍只接受 https | 生效 |
 | [0064](0064-model-providers-and-cross-machine-agent.md) | 模型供应商与跨机本地 Agent 的安全边界和分阶段路线（M4.6 → M5-A → M5-B） | 生效 |
+| [0065](0065-cross-user-agent-delegation.md) | 跨人组合的身份委托：发起人登记、服务端签发 5 分钟委托令牌（绑定发起人、执行设备公钥、Agent 设备），撤销随信任快照立即失效 | 生效 |

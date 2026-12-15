@@ -414,7 +414,7 @@ func serveRemote(s *account.Session, sess *sessionHolder, trust func() (auth.Tru
 	rt = dialer.Transport(s.Client.Token)
 
 	rm := &remote{dir: devices.NewDirectory(nil), multi: multi, dialer: dialer, closeIdle: closeIdle}
-	rm.proxy = devices.Proxy(rm.dir, rt)
+	rm.proxy = devices.Proxy(rm.dir, rt, s.Client.CreateDelegation)
 
 	cfg := auth.RemoteConfig{
 		WhoIs: func(ctx context.Context, addr string) (tailnet.Peer, error) {
