@@ -347,3 +347,70 @@ func TestRelayIdleTimeout(t *testing.T) {
 		t.Fatal("expected stream closed on idle timeout")
 	}
 }
+
+// net/http interrupts its background read with a past deadline on every Hijack, so a deadline must not end the stream.
+func TestRelayStreamSurvivesDeadline(t *testing.T) {
+	hub, srv := testHubServer(t, HubOptions{
+		Authenticate: func(_ context.Context, cred string) (Caller, error) {
+			return map[string]Caller{"credA": {DeviceID: "dA", UserID: "u1"}, "credB": {DeviceID: "dB", UserID: "u1"}}[cred], nil
+		},
+		AuthorizeDial: func(_ context.Context, _ Caller, target string) (string, bool, error) {
+			return "u1", target == "dB", nil
+		},
+	})
+	ln := Listen(context.Background(), ListenerOptions{ServerURL: srv.URL, Credential: "credB", BackoffBase: 10 * time.Millisecond})
+	defer ln.Close()
+	waitUntil(t, "dB online", func() bool { return hub.IsOnline("dB") })
+	accepted := make(chan net.Conn, 1)
+	go func() {
+		if c, err := ln.Accept(); err == nil {
+			accepted <- c
+		}
+	}()
+	cc, err := Dial(context.Background(), nil, srv.URL, "credA", "dB")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cc.Close()
+	sc := <-accepted
+	defer sc.Close()
+	if !peerlink.IsRelayAddr(sc.RemoteAddr()) {
+		t.Fatalf("accepted stream remote addr = %v", sc.RemoteAddr())
+	}
+
+	for _, side := range []struct {
+		name     string
+		mine, to net.Conn
+	}{{"dialer", cc, sc}, {"listener", sc, cc}} {
+		t.Run(side.name, func(t *testing.T) {
+			errc := make(chan error, 1)
+			go func() {
+				var b [1]byte
+				_, err := side.mine.Read(b[:])
+				errc <- err
+			}()
+			time.Sleep(20 * time.Millisecond)
+			_ = side.mine.SetReadDeadline(time.Unix(1, 0))
+			var ne net.Error
+			if err := <-errc; !errors.As(err, &ne) || !ne.Timeout() {
+				t.Fatalf("interrupted read = %v, want a timeout", err)
+			}
+			_ = side.mine.SetReadDeadline(time.Time{})
+			go func() { _, _ = side.to.Write([]byte("ping")) }()
+			got := make([]byte, 4)
+			if _, err := io.ReadFull(side.mine, got); err != nil || string(got) != "ping" {
+				t.Fatalf("after the deadline: %q %v", got, err)
+			}
+			go func() { _, _ = side.mine.Write([]byte("pong")) }()
+			if _, err := io.ReadFull(side.to, got); err != nil || string(got) != "pong" {
+				t.Fatalf("other way after the deadline: %q %v", got, err)
+			}
+		})
+	}
+
+	_ = cc.Close()
+	_ = sc.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := sc.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
+		t.Fatalf("read after the far end closed = %v, want EOF", err)
+	}
+}

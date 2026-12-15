@@ -37,6 +37,22 @@ type addrConn struct {
 
 func (c addrConn) RemoteAddr() net.Addr { return c.remote }
 
+// streamConn gives a relay stream ordinary deadlines: websocket.NetConn closes the stream when a deadline
+// interrupts a read, and net/http sets one in the past on every Hijack (terminal WebSockets).
+func streamConn(ws *websocket.Conn, remote relayAddr) net.Conn {
+	inner := websocket.NetConn(context.Background(), ws, websocket.MessageBinary)
+	near, far := net.Pipe()
+	go func() {
+		_, _ = io.Copy(far, inner)
+		_ = far.Close()
+	}()
+	go func() {
+		_, _ = io.Copy(inner, far)
+		_ = inner.Close()
+	}()
+	return addrConn{Conn: near, remote: remote}
+}
+
 func wsEndpoint(serverURL, path string) string {
 	u := strings.TrimRight(serverURL, "/") + path
 	switch {
@@ -78,8 +94,7 @@ func Dial(ctx context.Context, hc *http.Client, serverURL, cred, targetDeviceID 
 		return nil, err
 	}
 	// Stream lifetime outlives the dial context; the caller closes the returned net.Conn when done.
-	c := websocket.NetConn(context.Background(), ws, websocket.MessageBinary)
-	return addrConn{Conn: c, remote: relayAddr(targetDeviceID)}, nil
+	return streamConn(ws, relayAddr(targetDeviceID)), nil
 }
 
 // ListenerOptions configures the riftd-side relay control connection and inbound stream listener.
@@ -235,7 +250,7 @@ func (l *Listener) acceptStream(streamID string) {
 	if err != nil {
 		return
 	}
-	c := addrConn{Conn: websocket.NetConn(context.Background(), ws, websocket.MessageBinary), remote: relayAddr(streamID)}
+	c := streamConn(ws, relayAddr(streamID))
 	select {
 	case l.ch <- c:
 	case <-l.ctx.Done():
