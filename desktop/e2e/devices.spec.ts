@@ -115,7 +115,7 @@ test('a task runs on another device, chosen as the execution device', async () =
   await page.locator('.head .title').dblclick();
   await page.getByLabel('任务名称').fill('在 box 上跑测试');
   await page.getByLabel('任务名称').press('Enter');
-  await expect(boxList).toContainText('在 box 上跑测试');
+  await expect(boxList.getByText('在 box 上跑测试')).toBeVisible();
   const renamed = await riftdCall(box.socket, 'GET', '/v1/tasks');
   expect((renamed.data as { title: string }[])[0].title).toBe(
     '在 box 上跑测试',
