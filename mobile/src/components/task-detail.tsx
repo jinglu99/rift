@@ -31,7 +31,7 @@ const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export function TaskDetail({ device, id }: { device: string; id: string }) {
   const c = usePalette();
-  const { devices, state, send, interrupt, decide } = useTaskStore();
+  const { devices, state, syncing, send, interrupt, decide } = useTaskStore();
   // Outlives the approval card, which closes as soon as the request is settled anywhere.
   const [notice, setNotice] = useState('');
   const key = taskKey(device, id);
@@ -102,6 +102,7 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
               <Text style={[styles.statusText, { color: c.textTertiary }]}>
                 {statusText[task.status]}
                 {d && !d.online ? ' · 设备离线，显示的是离线前收到的内容' : ''}
+                {syncing.includes(device) ? ' · 正在同步…' : ''}
               </Text>
               {notice !== '' && (
                 <Text

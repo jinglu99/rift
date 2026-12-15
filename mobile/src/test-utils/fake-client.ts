@@ -12,6 +12,7 @@ type Handlers = {
   onNotice(n: Notice): void;
   onConnection(c: Connection): void;
   running: boolean;
+  resumed: number;
 };
 
 // A RiftClient whose device list and event streams the test drives directly.
@@ -25,7 +26,12 @@ export function fakeClient(devices: () => Promise<Device[]>) {
         onNotice: (n: Notice) => void,
         onConnection: (c: Connection) => void,
       ) => {
-        const h: Handlers = { onNotice, onConnection, running: false };
+        const h: Handlers = {
+          onNotice,
+          onConnection,
+          running: false,
+          resumed: 0,
+        };
         streams.set(device, h);
         return {
           start: () => {
@@ -33,6 +39,10 @@ export function fakeClient(devices: () => Promise<Device[]>) {
           },
           stop: () => {
             h.running = false;
+          },
+          resume: () => {
+            h.running = true;
+            h.resumed++;
           },
         };
       },
@@ -68,5 +78,7 @@ export function fakeClient(devices: () => Promise<Device[]>) {
     client,
     stream: (device: string) => streams.get(device),
     emit: (device: string, n: Notice) => streams.get(device)?.onNotice(n),
+    connection: (device: string, c: Connection) =>
+      streams.get(device)?.onConnection(c),
   };
 }

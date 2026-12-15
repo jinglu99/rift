@@ -120,3 +120,29 @@ it('stays quiet after stop', () => {
   expect(xhrs).toHaveLength(1);
   expect(conns).toEqual(['connecting']);
 });
+
+it('resumes after a stop from the last seq without repeating events', () => {
+  const { s, xhrs, notices } = setup();
+  s.start();
+  xhrs[0].answer(200);
+  xhrs[0].push(ev('t1', 1) + ev('t2', 4));
+  s.stop();
+  jest.advanceTimersByTime(10_000);
+  expect(xhrs).toHaveLength(1);
+
+  s.resume();
+  expect(xhrs[1].url).toContain(`?since=${encodeURIComponent('t1:1,t2:4')}`);
+  xhrs[1].answer(200);
+  xhrs[1].push(ev('t1', 1) + ev('t2', 4) + ev('t2', 5));
+  expect(notices).toHaveLength(3);
+});
+
+it('abandons a connection that hangs open when resumed', () => {
+  const { s, xhrs, conns } = setup();
+  s.start();
+  xhrs[0].answer(200);
+  s.resume();
+  expect(xhrs[0].aborted).toBe(true);
+  expect(xhrs).toHaveLength(2);
+  expect(conns).toEqual(['connecting', 'up', 'connecting']);
+});

@@ -15,12 +15,15 @@ import {
 import { RiftError } from './client';
 import { useRiftClient } from './context';
 import { useDevices } from './use-devices';
+import { useResumeGrace } from './use-resume-grace';
 import { useTasks } from './use-tasks';
 
 export type TaskStore = {
   devices: Device[] | null;
   devicesError: string | null;
   state: State;
+  // Devices whose event stream is reconnecting; their tasks may be behind.
+  syncing: string[];
   // Resolves with an error message to show, or null when the answer was accepted.
   decide(
     device: string,
@@ -59,8 +62,9 @@ const TasksContext = createContext<TaskStore | null>(null);
 // One device list and one event stream per device, shared by the task list and task detail screens.
 export function TasksProvider({ children }: { children: ReactNode }) {
   const client = useRiftClient();
-  const { devices, error } = useDevices(client);
-  const state = useTasks(client, devices);
+  const { devices: listed, error } = useDevices(client);
+  const devices = useResumeGrace(listed);
+  const { state, syncing } = useTasks(client, devices);
   const decide = useCallback(
     async (
       device: string,
@@ -90,8 +94,16 @@ export function TasksProvider({ children }: { children: ReactNode }) {
     [client],
   );
   const store = useMemo(
-    () => ({ devices, devicesError: error, state, decide, send, interrupt }),
-    [devices, error, state, decide, send, interrupt],
+    () => ({
+      devices,
+      devicesError: error,
+      state,
+      syncing,
+      decide,
+      send,
+      interrupt,
+    }),
+    [devices, error, state, syncing, decide, send, interrupt],
   );
   return (
     <TasksContext.Provider value={store}>{children}</TasksContext.Provider>

@@ -5,6 +5,7 @@ import { TaskList } from '@/components/task-list';
 import { RiftError } from '@/rift/client';
 import { RiftContext } from '@/rift/context';
 import { TasksProvider } from '@/rift/tasks';
+import { fakeAppState } from '@/test-utils/app-state';
 import { fakeClient } from '@/test-utils/fake-client';
 import { dev, task } from '@/test-utils/fixtures';
 
@@ -103,4 +104,58 @@ it('keeps tasks of a device that went offline and stops its stream', async () =>
   expect(f.stream('nA')?.running).toBe(false);
   expect(screen.getByText('任务 t2')).toBeOnTheScreen();
   expect(screen.getByText('设备离线')).toBeOnTheScreen();
+});
+
+it('closes streams in the background and catches up when back, saying so meanwhile', async () => {
+  const app = fakeAppState();
+  const f = await show();
+  await act(async () => f.connection('nA', 'up'));
+  expect(screen.getByText('1 台设备在线')).toBeOnTheScreen();
+
+  await app.set('background');
+  expect(f.stream('nA')?.running).toBe(false);
+  await app.set('active');
+  expect(f.stream('nA')?.resumed).toBe(1);
+  expect(f.client.events).toHaveBeenCalledTimes(1);
+
+  await act(async () => f.connection('nA', 'connecting'));
+  expect(screen.getByText('1 台设备在线 · 正在同步…')).toBeOnTheScreen();
+  await act(async () => f.connection('nA', 'up'));
+  expect(screen.getByText('1 台设备在线')).toBeOnTheScreen();
+  app.restore();
+});
+
+it('catches up from the last seq when a device comes back online', async () => {
+  const f = await show();
+  f.devices.mockResolvedValue([dev('nA', 'mbp', false)]);
+  await act(async () => jest.advanceTimersByTime(5_000));
+  expect(screen.getByText('0 台设备在线')).toBeOnTheScreen();
+  expect(f.stream('nA')?.running).toBe(false);
+
+  f.devices.mockResolvedValue([dev('nA', 'mbp', true)]);
+  await act(async () => jest.advanceTimersByTime(5_000));
+  expect(f.stream('nA')?.running).toBe(true);
+  expect(f.stream('nA')?.resumed).toBe(1);
+  expect(f.client.events).toHaveBeenCalledTimes(1);
+});
+
+it('keeps devices online for a moment after returning while the network reconnects', async () => {
+  const app = fakeAppState();
+  const f = await show();
+  await act(async () => f.connection('nA', 'up'));
+
+  // The next refresh, 5 s after the first, lands 2 s after the app returns.
+  await act(async () => jest.advanceTimersByTime(3_000));
+  await app.set('background');
+  f.devices.mockResolvedValue([dev('nA', 'mbp', false)]);
+  await app.set('active');
+  await act(async () => f.connection('nA', 'connecting'));
+  await act(async () => jest.advanceTimersByTime(4_000));
+  expect(f.devices).toHaveBeenCalledTimes(2);
+  expect(screen.getByText('1 台设备在线 · 正在同步…')).toBeOnTheScreen();
+  expect(f.stream('nA')?.running).toBe(true);
+
+  await act(async () => jest.advanceTimersByTime(1_000));
+  expect(screen.getByText('0 台设备在线')).toBeOnTheScreen();
+  app.restore();
 });

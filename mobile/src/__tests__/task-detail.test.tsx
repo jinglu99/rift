@@ -191,6 +191,23 @@ it('says when the device is offline or gone', async () => {
   expect(await screen.findByText(/找不到这个任务/)).toBeOnTheScreen();
 });
 
+it('says it is catching up only while its own device reconnects', async () => {
+  const f = await open(
+    [dev('nA', 'mbp', true), dev('nB', 'box', true)],
+    '/task/nA/t1',
+  );
+  await act(async () => {
+    f.emit('nA', { kind: 'task', task: task('t1', 'idle') });
+    f.connection('nA', 'up');
+    f.connection('nB', 'down');
+  });
+  expect(screen.getByText('已完成')).toBeOnTheScreen();
+  await act(async () => f.connection('nA', 'connecting'));
+  expect(screen.getByText('已完成 · 正在同步…')).toBeOnTheScreen();
+  await act(async () => f.connection('nA', 'up'));
+  expect(screen.getByText('已完成')).toBeOnTheScreen();
+});
+
 it('keeps the tail of long tool output', () => {
   const long = Array.from({ length: 50 }, (_, i) => `line ${i + 1}`).join('\n');
   const t = tail(long);

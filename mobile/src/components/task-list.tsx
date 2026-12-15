@@ -13,7 +13,13 @@ import { usePalette } from '@/theme/use-palette';
 // Tasks of every online device, grouped the same way as the desktop sidebar.
 export function TaskList() {
   const c = usePalette();
-  const { devices, devicesError: error, state, decide } = useTaskStore();
+  const {
+    devices,
+    devicesError: error,
+    state,
+    syncing,
+    decide,
+  } = useTaskStore();
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 60_000);
@@ -31,7 +37,7 @@ export function TaskList() {
       <Text style={[styles.sub, { color: c.textTertiary }]}>
         {devices === null
           ? '正在读取设备…'
-          : `${online} 台设备在线${waiting ? ` · ${waiting} 个任务在等你` : ''}`}
+          : `${online} 台设备在线${waiting ? ` · ${waiting} 个任务在等你` : ''}${syncing.length ? ' · 正在同步…' : ''}`}
       </Text>
       {error && (
         <Text

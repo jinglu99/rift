@@ -15,7 +15,8 @@ export type Xhr = {
   abort(): void;
 };
 
-export type Stream = { start(): void; stop(): void };
+// resume reconnects from the last seq per task, unlike start, which replays the full history.
+export type Stream = { start(): void; stop(): void; resume(): void };
 
 type Options = {
   url: string;
@@ -45,6 +46,13 @@ export class EventStream implements Stream {
     this.stop();
     this.stopped = false;
     this.cursor.reset();
+    this.connect();
+  }
+
+  resume() {
+    this.stop();
+    this.stopped = false;
+    this.attempt = 0;
     this.connect();
   }
 

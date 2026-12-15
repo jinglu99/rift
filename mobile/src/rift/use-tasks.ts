@@ -1,18 +1,29 @@
+import type { Connection } from '@shared/notice';
 import { initialState, reduce, type State } from '@shared/state';
 import type { Device } from '@shared/types';
-import { useEffect, useReducer, useRef } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 
 import type { RiftClient } from './client';
 import type { Stream } from './stream';
+
+export type Tasks = {
+  state: State;
+  // Devices whose event stream is (re)connecting, so what is shown may be behind.
+  syncing: string[];
+};
 
 // Follows the event stream of every online device and merges their tasks; tasks of a device that
 // went offline stay in the list.
 export function useTasks(
   client: RiftClient | null,
   devices: Device[] | null,
-): State {
+): Tasks {
   const [state, dispatch] = useReducer(reduce, initialState);
+  const [conns, setConns] = useState<Record<string, Connection>>({});
   const streams = useRef(new Map<string, Stream>());
+  // Streams of devices that went offline keep their last seq per task, to catch up when back.
+  const parked = useRef(new Map<string, Stream>());
   const online = (devices ?? [])
     .filter((d) => d.online && !d.local)
     .map((d) => d.info.device_id)
@@ -26,15 +37,23 @@ export function useTasks(
       if (!want.has(id)) {
         s.stop();
         live.delete(id);
+        parked.current.set(id, s);
       }
     }
     if (!client) return;
     for (const id of want) {
       if (live.has(id)) continue;
+      const p = parked.current.get(id);
+      if (p) {
+        parked.current.delete(id);
+        live.set(id, p);
+        p.resume();
+        continue;
+      }
       const s = client.events(
         id,
         (n) => dispatch({ type: 'notice', notice: { ...n, device: id } }),
-        () => {},
+        (c) => setConns((m) => (m[id] === c ? m : { ...m, [id]: c })),
       );
       live.set(id, s);
       s.start();
@@ -43,11 +62,26 @@ export function useTasks(
 
   useEffect(() => {
     const live = streams.current;
+    const off = parked.current;
     return () => {
       for (const s of live.values()) s.stop();
       live.clear();
+      off.clear();
     };
   }, [client]);
 
-  return state;
+  useEffect(() => {
+    // Android drops connections of a backgrounded app without telling it, so the streams are closed
+    // on the way out and reopened from the last seq on the way back.
+    const sub = AppState.addEventListener('change', (a) => {
+      const live = streams.current;
+      if (a === 'background') for (const s of live.values()) s.stop();
+      else if (a === 'active') for (const s of live.values()) s.resume();
+    });
+    return () => sub.remove();
+  }, []);
+
+  const want = online ? online.split(',') : [];
+  const syncing = want.filter((id) => conns[id] && conns[id] !== 'up');
+  return { state, syncing };
 }
