@@ -4,9 +4,9 @@ import {
   DeviceAccountSection,
   MoreDevicesSection,
   UsersSection,
-  accountDeviceFor,
   useAccountDevices,
 } from './AccountViews';
+import { accountDeviceFor } from './account';
 import { DeviceDetail, DevicesSection } from './Devices';
 import { Icon, type IconName } from './Icon';
 import { type ProjectRef, ProjectSettings, ProjectsSection } from './Projects';

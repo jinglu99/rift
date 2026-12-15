@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  accountDeviceFor,
   banner,
   checkLoginForm,
   checkNewPassword,
@@ -11,7 +12,7 @@ import {
   switchFrom,
 } from './account';
 import { checkServerURL } from '../../shared/serverurl';
-import type { LocalAccount } from '../../shared/types';
+import type { AccountDevice, Device, LocalAccount } from '../../shared/types';
 
 const bad = '服务端地址要以 https:// 开头（局域网地址可以用 http://）';
 
@@ -201,5 +202,34 @@ describe('labels and share directories', () => {
       '~/Rift/amy',
       '/srv/data',
     ]);
+  });
+});
+
+describe('accountDeviceFor', () => {
+  const acct = (id: string, node: string, current = false): AccountDevice => ({
+    device_id: id,
+    name: id,
+    kind: 'computer',
+    platform: 'darwin',
+    node_id: node,
+    created_at: '',
+    last_seen_at: '',
+    current,
+  });
+  const list = [acct('d_desk', 'n1', true), acct('d_box', 'n2')];
+  const dev = (id: string, local = false) =>
+    ({ info: { device_id: id }, local }) as Device;
+
+  it('finds this computer by current', () => {
+    expect(accountDeviceFor(list, dev('d_desk', true))?.device_id).toBe(
+      'd_desk',
+    );
+  });
+  it('finds another device by its server device id', () => {
+    expect(accountDeviceFor(list, dev('d_box'))?.device_id).toBe('d_box');
+  });
+  it('finds nothing for a device not in the account', () => {
+    expect(accountDeviceFor(list, dev('d_other'))).toBeUndefined();
+    expect(accountDeviceFor(null, dev('d_box'))).toBeUndefined();
   });
 });

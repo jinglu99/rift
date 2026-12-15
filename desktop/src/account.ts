@@ -1,4 +1,6 @@
 import type {
+  AccountDevice,
+  Device,
   DeviceKind,
   LocalAccount,
   LocalLoginRequest,
@@ -126,3 +128,10 @@ export function shareDirs(text: string): string[] {
     ),
   ];
 }
+
+// accountDeviceFor finds the account's record of a reachable device; riftd reports devices by their server device ID.
+export const accountDeviceFor = (
+  list: AccountDevice[] | null,
+  d: Device,
+): AccountDevice | undefined =>
+  list?.find((a) => (d.local ? a.current : a.device_id === d.info.device_id));

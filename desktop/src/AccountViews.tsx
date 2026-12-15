@@ -6,6 +6,7 @@ import {
   useState,
 } from 'react';
 import {
+  accountDeviceFor,
   type Banner,
   checkLoginForm,
   checkNewPassword,
@@ -589,13 +590,6 @@ export function useAccountDevices(): AccountDevices {
   }, [reload]);
   return { list, error, reload };
 }
-
-// accountDeviceFor finds the account's record of a reachable device; riftd knows devices by their tailnet node.
-export const accountDeviceFor = (
-  list: AccountDevice[] | null,
-  d: Device,
-): AccountDevice | undefined =>
-  list?.find((a) => (d.local ? a.current : a.node_id === d.info.device_id));
 
 function RemoveDevice({
   device,
