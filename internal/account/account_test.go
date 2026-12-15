@@ -406,3 +406,45 @@ func TestExpandHome(t *testing.T) {
 		}
 	}
 }
+
+// Asking to confirm a switch must not spend the one-time code or invite, so the confirmed retry still works.
+func TestSwitchKeepsCodeAndInvite(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	bob := r.srv.User(t, "bob", "bob password")
+	m := r.open(t)
+	if err := m.Login(ctx, r.login("admin", servertest.AdminPassword)); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Logout(ctx); err != nil {
+		t.Fatal(err)
+	}
+	admin := r.srv.Device(t, servertest.AdminLogin, servertest.AdminPassword, protocol.KindComputer)
+
+	code, err := r.srv.Server.LoginCode(ctx, bob.DeviceCredential)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := asError(t, m.Login(ctx, protocol.LocalLoginRequest{CodeLink: code.Link})); e.Status != http.StatusConflict || e.SwitchFrom != "admin" {
+		t.Fatalf("unconfirmed code switch = %+v", e)
+	}
+	if err := m.Login(ctx, protocol.LocalLoginRequest{CodeLink: code.Link, ConfirmSwitch: true}); err != nil || m.Status().Account.Login != "bob" {
+		t.Fatalf("confirmed code switch = %v", err)
+	}
+	if err := m.Logout(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	inv, err := r.srv.Server.CreateInvite(ctx, admin.DeviceCredential, protocol.CreateInviteRequest{DisplayName: "Carol"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	join := protocol.LocalLoginRequest{InviteLink: inv.Link, Login: "carol", Password: "carol password"}
+	if e := asError(t, m.Login(ctx, join)); e.Status != http.StatusConflict || e.SwitchFrom != "bob" {
+		t.Fatalf("unconfirmed invite switch = %+v", e)
+	}
+	join.ConfirmSwitch = true
+	if err := m.Login(ctx, join); err != nil || m.Status().Account.Login != "carol" {
+		t.Fatalf("confirmed invite switch = %v", err)
+	}
+}

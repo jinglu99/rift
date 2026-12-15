@@ -325,6 +325,7 @@ export type LoginRequest = {
   password?: string;
   code?: string;
   device: LoginDevice;
+  require_user?: string;
 };
 
 export type Account = {

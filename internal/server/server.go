@@ -102,6 +102,7 @@ var (
 	ErrWrongPass    = &Error{http.StatusForbidden, "原密码不对"}
 	ErrNotFound     = &Error{http.StatusNotFound, "找不到这台设备"}
 	ErrLoginTaken   = &Error{http.StatusConflict, "这个登录名已经有人用了"}
+	ErrOtherAccount = &Error{http.StatusConflict, "这是另一个账号的登录"}
 	ErrNodeTaken    = &Error{http.StatusConflict, "这台设备已经属于别的登录"}
 	ErrNotJoined    = &Error{http.StatusConflict, "设备还没有接入 tailnet"}
 	ErrNoTailnet    = &Error{http.StatusServiceUnavailable, "服务端没有配置 Tailscale OAuth client，暂时不能登录设备"}

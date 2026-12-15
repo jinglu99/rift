@@ -20,6 +20,8 @@ type LoginRequest struct {
 	Password string      `json:"password,omitempty"`
 	Code     string      `json:"code,omitempty"`
 	Device   LoginDevice `json:"device"`
+	// RequireUser makes the server refuse with 409, spending nothing, when the login is for another account.
+	RequireUser string `json:"require_user,omitempty"`
 }
 
 type Account struct {

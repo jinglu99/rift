@@ -49,6 +49,9 @@ func (s *Server) Login(ctx context.Context, req protocol.LoginRequest) (protocol
 	if err != nil {
 		return protocol.LoginResponse{}, err
 	}
+	if req.RequireUser != "" && u.id != req.RequireUser {
+		return protocol.LoginResponse{}, ErrOtherAccount
+	}
 	return s.newDevice(ctx, u, req.Device)
 }
 
@@ -109,8 +112,14 @@ func (s *Server) loginWithCode(ctx context.Context, req protocol.LoginRequest) (
 	now := s.now().Unix()
 	var userID string
 	err := s.db.QueryRowContext(ctx,
-		`UPDATE login_codes SET used_at = ? WHERE hash = ? AND used_at IS NULL AND expires_at > ? RETURNING user_id`,
-		now, h, now).Scan(&userID)
+		`UPDATE login_codes SET used_at = ? WHERE hash = ? AND used_at IS NULL AND expires_at > ? AND (? = '' OR user_id = ?) RETURNING user_id`,
+		now, h, now, req.RequireUser, req.RequireUser).Scan(&userID)
+	if errors.Is(err, sql.ErrNoRows) && req.RequireUser != "" {
+		var other int
+		if s.db.QueryRowContext(ctx, `SELECT 1 FROM login_codes WHERE hash = ? AND used_at IS NULL AND expires_at > ?`, h, now).Scan(&other) == nil {
+			return protocol.LoginResponse{}, ErrOtherAccount
+		}
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return protocol.LoginResponse{}, ErrBadCode
 	}

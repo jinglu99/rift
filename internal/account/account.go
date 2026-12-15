@@ -422,12 +422,24 @@ func (m *Manager) Login(ctx context.Context, req protocol.LocalLoginRequest) err
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
 	defer cancel()
 
+	var last lastAccount
+	_ = serverclient.LoadJSON(m.path("last_account.json"), &last)
+	switchErr := &Error{Status: http.StatusConflict, Msg: "这台设备上次登录的是另一个账号，换账号会清空本机的任务记录", SwitchFrom: last.Login}
+	// Without confirmation the server is told which account to expect, so a code or password for another one is refused before anything is spent.
+	var requireUser string
+	if last.UserID != "" && !req.ConfirmSwitch {
+		requireUser = last.UserID
+	}
+
 	var (
 		saved   serverclient.Saved
 		authKey string
 		err     error
 	)
 	switch {
+	case req.InviteLink != "" && requireUser != "":
+		// An invite always creates a new account.
+		return switchErr
 	case req.InviteLink != "":
 		var srv, code string
 		if srv, code, err = serverclient.ParseInviteLink(req.InviteLink); err != nil {
@@ -440,7 +452,7 @@ func (m *Manager) Login(ctx context.Context, req protocol.LocalLoginRequest) err
 			return &Error{Status: http.StatusBadRequest, Msg: err.Error()}
 		}
 		dev.Kind = protocol.KindServer
-		saved, authKey, err = serverclient.Login(ctx, m.opt.HTTP, srv, protocol.LoginRequest{Code: code, Device: dev})
+		saved, authKey, err = serverclient.Login(ctx, m.opt.HTTP, srv, protocol.LoginRequest{Code: code, Device: dev, RequireUser: requireUser})
 	default:
 		var srv string
 		if srv, err = serverclient.CheckServerURL(req.ServerURL); err != nil {
@@ -449,7 +461,11 @@ func (m *Manager) Login(ctx context.Context, req protocol.LocalLoginRequest) err
 		if req.Login == "" || req.Password == "" {
 			return &Error{Status: http.StatusBadRequest, Msg: "请填写登录名和密码"}
 		}
-		saved, authKey, err = serverclient.Login(ctx, m.opt.HTTP, srv, protocol.LoginRequest{Login: req.Login, Password: req.Password, Device: dev})
+		saved, authKey, err = serverclient.Login(ctx, m.opt.HTTP, srv, protocol.LoginRequest{Login: req.Login, Password: req.Password, Device: dev, RequireUser: requireUser})
+	}
+	var se *serverclient.StatusError
+	if requireUser != "" && errors.As(err, &se) && se.Status == http.StatusConflict {
+		return switchErr
 	}
 	if err != nil {
 		return serverError(err)
@@ -461,12 +477,10 @@ func (m *Manager) Login(ctx context.Context, req protocol.LocalLoginRequest) err
 		}
 	}
 
-	var last lastAccount
-	_ = serverclient.LoadJSON(m.path("last_account.json"), &last)
 	switching := last.UserID != "" && last.UserID != saved.Account.UserID
 	if switching && !req.ConfirmSwitch {
 		abandon()
-		return &Error{Status: http.StatusConflict, Msg: "这台设备上次登录的是另一个账号，换账号会清空本机的任务记录", SwitchFrom: last.Login}
+		return switchErr
 	}
 	if _, err := saved.Pubkey(); err != nil {
 		abandon()
