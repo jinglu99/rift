@@ -880,3 +880,19 @@ func TestLoginLockoutConcurrent(t *testing.T) {
 		t.Fatalf("right password after %d parallel guesses: %v, want locked", bad, err)
 	}
 }
+
+// Paths such as /v1/invites/{code}/accept carry secrets, so an unexpected error logs the route pattern instead.
+func TestReplyLogOmitsPath(t *testing.T) {
+	var buf strings.Builder
+	log.SetOutput(&buf)
+	defer log.SetOutput(os.Stderr)
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/invites/{code}/accept", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, r, nil, errors.New("disk full"))
+	})
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest("POST", "/v1/invites/sekrit-code/accept", nil))
+	if w.Code != http.StatusBadGateway || strings.Contains(buf.String(), "sekrit-code") || !strings.Contains(buf.String(), "disk full") {
+		t.Fatalf("status %d, log %q", w.Code, buf.String())
+	}
+}

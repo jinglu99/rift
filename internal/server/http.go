@@ -132,7 +132,7 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 
-// reply logs only unexpected errors, and only the path: request bodies carry passwords and codes.
+// reply logs only unexpected errors, and only the route pattern: bodies and some paths carry passwords and codes.
 func reply(w http.ResponseWriter, r *http.Request, v any, err error) {
 	var e *Error
 	switch {
@@ -141,7 +141,7 @@ func reply(w http.ResponseWriter, r *http.Request, v any, err error) {
 	case errors.As(err, &e):
 		writeJSON(w, e.Status, protocol.ErrorResponse{Error: e.Msg})
 	default:
-		log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
+		log.Printf("%s: %v", r.Pattern, err)
 		writeJSON(w, http.StatusBadGateway, protocol.ErrorResponse{Error: "服务端暂时无法完成，请稍后再试"})
 	}
 }
