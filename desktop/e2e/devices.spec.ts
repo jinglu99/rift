@@ -9,36 +9,26 @@ test.afterEach(async () => {
   close = undefined;
 });
 
-test('settings shows this device and asks to join before adding others', async () => {
+test('settings shows how this device is doing', async () => {
   const rig = await launch();
   close = rig.close;
   const { page } = rig;
   await openSettings(page, '设备');
 
-  const devices = page.getByRole('region', { name: '设备', exact: true });
+  const devices = page.getByRole('region', { name: '设备运行状态' });
   const me = devices.locator('.dcard').first();
   await expect(me).toContainText('本机');
   await expect(me).toContainText('CPU');
   await expect(me).toContainText('Claude Code');
   await expect(page.getByText('1 台设备，1 台在线')).toBeVisible();
-
-  await page
-    .getByRole('region', { name: '添加设备' })
-    .getByRole('button', { name: '生成加入命令' })
-    .click();
-  await expect(
-    page.getByRole('region', { name: '添加设备' }).getByRole('alert'),
-  ).toContainText('还没有加入 Rift');
-  const phone = page.getByRole('region', { name: '添加手机' });
-  await phone.getByRole('button', { name: '生成手机二维码' }).click();
-  await expect(phone.getByRole('alert')).toContainText('还没有加入 Rift');
+  await expect(page.getByText('添加手机')).toHaveCount(0);
 });
 
-test('a joined device shows up online, and offline after it stops', async () => {
-  const rig = await launch({ network: true });
+test('a logged-in device shows up online, and offline after it stops', async () => {
+  const rig = await launch();
   close = rig.close;
   const { page } = rig;
-  const box = await rig.network!.addDevice(rig.socket, 'box');
+  const box = await rig.network!.addDevice('box');
 
   await openSettings(page, '设备');
   const card = page.getByRole('region', { name: 'box' });
@@ -53,36 +43,16 @@ test('a joined device shows up online, and offline after it stops', async () => 
   await expect(page.locator('.nodes-mini')).toContainText('box');
   await openSettings(page, '设备');
 
-  const add = page.getByRole('region', { name: '添加设备' });
-  await add.getByRole('button', { name: '生成加入命令' }).click();
-  await expect(add).toContainText(
-    "install.sh | sh -s -- --join 'http://127.0.0.1:",
-  );
-  await add.getByRole('button', { name: '复制' }).click();
-  await expect(add.getByRole('button', { name: '已复制' })).toBeVisible();
-
-  const phone = page.getByRole('region', { name: '添加手机' });
-  await phone.getByRole('button', { name: '生成手机二维码' }).click();
-  await expect(
-    phone.getByRole('img', { name: '手机加入二维码' }),
-  ).toBeVisible();
-  await expect(phone).toContainText(
-    /rift:\/\/join\?code=[\w-]+&server=http%3A%2F%2F127\.0\.0\.1%3A\d+/,
-  );
-  await expect(phone).not.toContainText('install.sh');
-  await phone.getByRole('button', { name: '复制' }).click();
-  await expect(phone.getByRole('button', { name: '已复制' })).toBeVisible();
-
   await box.stop();
   await expect(card).toContainText('离线', { timeout: 20_000 });
   await expect(page.getByText('2 台设备，1 台在线')).toBeVisible();
 });
 
 test('a task runs on another device, chosen as the execution device', async () => {
-  const rig = await launch({ network: true });
+  const rig = await launch();
   close = rig.close;
   const { page } = rig;
-  const box = await rig.network!.addDevice(rig.socket, 'box');
+  const box = await rig.network!.addDevice('box');
   const workdir = path.join(box.home, 'proj');
   fs.mkdirSync(workdir);
   const real = fs.realpathSync(workdir);

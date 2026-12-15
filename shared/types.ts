@@ -285,18 +285,6 @@ export type ErrorResponse = {
   error: string;
 };
 
-export type JoinRequest = {
-  code: string;
-};
-
-export type JoinResponse = {
-  auth_key: string;
-  device_credential: string;
-  server_pubkey: string;
-  user_id: string;
-  user_name: string;
-};
-
 export type RegisterDeviceRequest = {
   node_id: string;
   name: string;
@@ -305,28 +293,6 @@ export type RegisterDeviceRequest = {
 
 export type TokenResponse = {
   token: string;
-  expires_at: string;
-};
-
-export type ServerDevice = {
-  device_id: string;
-  name: string;
-  owner_id: string;
-  platform: string;
-  registered_at: string;
-};
-
-export type JoinCommandRequest = {
-  kind?: string;
-};
-
-export type JoinServerRequest = {
-  link: string;
-};
-
-export type JoinCommandResponse = {
-  command: string;
-  link?: string;
   expires_at: string;
 };
 

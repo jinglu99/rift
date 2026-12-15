@@ -143,10 +143,10 @@ test('opens a local page in the browser panel: address bar, back, forward, reloa
 });
 
 test('the browser panel of a task on another device says it only opens pages of local tasks', async () => {
-  const r = await launch({ network: true });
+  const r = await launch();
   rig = r;
   const { page } = r;
-  const box = await r.network!.addDevice(r.socket, 'box');
+  const box = await r.network!.addDevice('box');
   const workdir = path.join(box.home, 'proj');
   fs.mkdirSync(workdir);
   const real = fs.realpathSync(workdir);

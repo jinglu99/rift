@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import {
   agentLabel,
   agentStatus,
@@ -8,10 +7,10 @@ import {
   summary,
 } from '../../shared/devices';
 import { Icon } from './Icon';
-import { qrPath } from './qr';
+import type { ReactNode } from 'react';
 import { projectLabels } from '../../shared/projects';
 import { ProjectIcon } from './ProjectIcon';
-import type { Device, JoinCommandResponse, Project } from '../../shared/types';
+import type { Device, Project } from '../../shared/types';
 
 const deviceIcon = (d: Device) =>
   d.info.platform.startsWith('linux') ? 'server' : 'laptop';
@@ -60,7 +59,11 @@ function DeviceCard({
         <span className="grow" />
         <Icon name="chevron" size={12} />
       </button>
-      <div className="dsub">{deviceSubtitle(d, now)}</div>
+      <div className="dsub">
+        {d.mine === false && d.owner_name
+          ? `${d.owner_name}分享 · ${deviceSubtitle(d, now)}`
+          : deviceSubtitle(d, now)}
+      </div>
       {d.online && (
         <>
           <Meters d={d} />
@@ -90,6 +93,8 @@ export function DeviceDetail(props: {
   now: Date;
   projects: Project[] | undefined;
   onProject: (path: string) => void;
+  // Account actions for this device (sharing, removing); absent for devices shared with me.
+  children?: ReactNode;
 }) {
   const { d } = props;
   const list = props.projects ?? [];
@@ -152,194 +157,52 @@ export function DeviceDetail(props: {
           </div>
         </>
       )}
+      {props.children}
     </section>
   );
 }
 
-type Join =
-  | { state: 'idle' }
-  | { state: 'loading' }
-  | { state: 'ready'; cmd: JoinCommandResponse; copied: boolean }
-  | { state: 'error'; message: string };
-
-function AddDevice({
-  join,
-  onRequest,
-  onCopy,
-}: {
-  join: Join;
-  onRequest: () => void;
-  onCopy: (text: string) => void;
-}) {
-  return (
-    <section className="dcard join" aria-label="添加设备">
-      <div className="dch">
-        <Icon name="plus" size={16} />
-        <span className="n">添加设备</span>
-      </div>
-      <ol className="steps">
-        <li>
-          在那台设备的终端里运行下面这条命令，它会装好
-          riftd、加入并在后台常驻（24 小时内有效，只能用一次）
-          {join.state === 'ready' ? (
-            <div className="cmd">
-              <span className="mono">{join.cmd.command}</span>
-              <button
-                className="btn ghost"
-                onClick={() => onCopy(join.cmd.command)}
-              >
-                {join.copied ? '已复制' : '复制'}
-              </button>
-            </div>
-          ) : (
-            <div className="acts">
-              <button
-                className="btn secondary"
-                disabled={join.state === 'loading'}
-                onClick={onRequest}
-              >
-                生成加入命令
-              </button>
-            </div>
-          )}
-          {join.state === 'error' && (
-            <div className="form-err" role="alert">
-              {join.message}
-            </div>
-          )}
-        </li>
-        <li>
-          如果是 Linux
-          服务器，按命令最后的提示再运行一条命令，让它在没人登录时也一直运行
-        </li>
-        <li>它会自动出现在这里，并检查装好的 Agent</li>
-      </ol>
-    </section>
-  );
-}
-
-function AddPhone({
-  join,
-  onRequest,
-  onCopy,
-}: {
-  join: Join;
-  onRequest: () => void;
-  onCopy: (text: string) => void;
-}) {
-  const link = join.state === 'ready' ? (join.cmd.link ?? '') : '';
-  const qr = link ? qrPath(link) : null;
-  return (
-    <section className="dcard join" aria-label="添加手机">
-      <div className="dch">
-        <Icon name="plus" size={16} />
-        <span className="n">添加手机</span>
-      </div>
-      <p className="dsub">
-        安卓手机装好 Rift App 后扫这个码，就能在手机上用你所有的设备。24
-        小时内有效，只能用一次。
-      </p>
-      {qr ? (
-        <>
-          <svg
-            className="qr"
-            role="img"
-            aria-label="手机加入二维码"
-            viewBox={`-4 -4 ${qr.size + 8} ${qr.size + 8}`}
-            shapeRendering="crispEdges"
-          >
-            <rect x={-4} y={-4} width={qr.size + 8} height={qr.size + 8} />
-            <path d={qr.d} />
-          </svg>
-          <div className="cmd">
-            <span className="mono">{link}</span>
-            <button className="btn ghost" onClick={() => onCopy(link)}>
-              {join.state === 'ready' && join.copied ? '已复制' : '复制'}
-            </button>
-          </div>
-        </>
-      ) : (
-        <div className="acts">
-          <button
-            className="btn secondary"
-            disabled={join.state === 'loading'}
-            onClick={onRequest}
-          >
-            生成手机二维码
-          </button>
-        </div>
-      )}
-      {join.state === 'error' && (
-        <div className="form-err" role="alert">
-          {join.message}
-        </div>
-      )}
-    </section>
-  );
-}
-
-// The device list in settings, with ways to add another computer or a phone.
+// The device list in settings: my devices, then the ones shared with me.
 export function DevicesSection({
   devices,
   now,
   onOpen,
+  children,
 }: {
   devices: Device[];
   now: Date;
   // '' is this device.
   onOpen: (device: string) => void;
+  children?: ReactNode;
 }) {
-  const [join, setJoin] = useState<Join>({ state: 'idle' });
-  const [phone, setPhone] = useState<Join>({ state: 'idle' });
   const list = sortDevices(devices);
-
-  const ask = async (
-    kind: 'client' | undefined,
-    set: (j: Join | ((j: Join) => Join)) => void,
-  ) => {
-    set({ state: 'loading' });
-    const r = await window.rift.joinCommand(kind);
-    if (r.ok) set({ state: 'ready', cmd: r.data, copied: false });
-    else
-      set({
-        state: 'error',
-        message:
-          r.status === 409
-            ? '这台设备还没有加入 Rift，先在“账号”里加入，再添加其他设备。'
-            : `${kind ? '没能生成手机二维码' : '没能生成加入命令'}：${r.error}`,
-      });
-  };
-  const copyTo =
-    (set: (j: Join | ((j: Join) => Join)) => void) => async (text: string) => {
-      await window.rift.copy(text);
-      set((j) => (j.state === 'ready' ? { ...j, copied: true } : j));
-    };
-
+  const mine = list.filter((d) => d.mine !== false);
+  const shared = list.filter((d) => d.mine === false);
+  const cards = (ds: Device[]) => (
+    <div className="dgrid">
+      {ds.map((d) => (
+        <DeviceCard
+          key={d.info.device_id || 'local'}
+          d={d}
+          now={now}
+          onOpen={() => onOpen(d.local ? '' : d.info.device_id)}
+        />
+      ))}
+    </div>
+  );
   return (
-    <section aria-label="设备">
+    <section aria-label="设备运行状态">
       <div className="gh">
-        设备<span className="gh-v">{summary(list)}</span>
+        设备运行状态<span className="gh-v">{summary(mine)}</span>
       </div>
-      <div className="dgrid">
-        {list.map((d) => (
-          <DeviceCard
-            key={d.info.device_id || 'local'}
-            d={d}
-            now={now}
-            onOpen={() => onOpen(d.local ? '' : d.info.device_id)}
-          />
-        ))}
-        <AddDevice
-          join={join}
-          onRequest={() => void ask(undefined, setJoin)}
-          onCopy={(t) => void copyTo(setJoin)(t)}
-        />
-        <AddPhone
-          join={phone}
-          onRequest={() => void ask('client', setPhone)}
-          onCopy={(t) => void copyTo(setPhone)(t)}
-        />
-      </div>
+      {cards(mine)}
+      {children}
+      {shared.length > 0 && (
+        <section aria-label="别人分享给我的">
+          <div className="gh">别人分享给我的</div>
+          {cards(shared)}
+        </section>
+      )}
     </section>
   );
 }

@@ -10,7 +10,8 @@ import type {
   DirListing,
   FileContent,
   Info,
-  JoinCommandResponse,
+  LocalAccount,
+  LocalLoginRequest,
   PermissionDecisionRequest,
   PermissionDecisionResponse,
   PermissionMode,
@@ -32,11 +33,17 @@ export type Rift = {
   service(): Promise<ServiceState>;
   retryService(): Promise<ServiceState>;
   info(): Promise<Reply<Info>>;
-  // link is "<server URL>#<join code>"; resolves with the updated info once joined.
-  join(link: string): Promise<Reply<Info>>;
+  account(): Promise<Reply<LocalAccount>>;
+  // A 409 whose data has switch_from asks the user to confirm switching accounts, then retry with confirm_switch.
+  login(req: LocalLoginRequest): Promise<Reply<LocalAccount>>;
+  logout(): Promise<Reply<unknown>>;
+  // Account routes on rift-server via riftd, e.g. ('GET', 'devices'); main refuses anything off its allowlist.
+  server<T>(
+    method: 'GET' | 'PUT' | 'POST' | 'DELETE',
+    rest: string,
+    body?: unknown,
+  ): Promise<Reply<T>>;
   devices(): Promise<Reply<Device[]>>;
-  // 409 when this device has not joined Rift yet; 'client' asks for a phone link instead of an install command.
-  joinCommand(kind?: 'client'): Promise<Reply<JoinCommandResponse>>;
   copy(text: string): Promise<void>;
   // The desktop app's own version, for the About page.
   appVersion(): Promise<string>;

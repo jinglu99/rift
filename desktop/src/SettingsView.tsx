@@ -1,111 +1,26 @@
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import {
-  type FormEvent,
-  type KeyboardEvent,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+  AccountSection,
+  DeviceAccountSection,
+  MoreDevicesSection,
+  UsersSection,
+  accountDeviceFor,
+  useAccountDevices,
+} from './AccountViews';
 import { DeviceDetail, DevicesSection } from './Devices';
 import { Icon, type IconName } from './Icon';
 import { type ProjectRef, ProjectSettings, ProjectsSection } from './Projects';
 import {
   type SettingsAt,
   type SettingsCategory,
-  categories,
+  visibleCategories,
   categoryLabel,
   searchSettings,
 } from './settingsnav';
-import { joinLink } from './join';
 import type { ServiceState } from './rift';
 import { sortDevices } from '../../shared/devices';
 import { projectLabels } from '../../shared/projects';
-import type { Device, Info, Project } from '../../shared/types';
-
-function ServerSection({
-  info,
-  onJoined,
-  onRefresh,
-}: {
-  info: Info | null;
-  onJoined: (info: Info) => void;
-  onRefresh: () => void;
-}) {
-  // The pasted text holds a join code: it lives only in this field and is cleared once used.
-  const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    const link = joinLink(text);
-    if (!link) {
-      setError(
-        '没有找到邀请链接。请粘贴管理员发给你的整条链接，格式是“服务端地址#加入码”。',
-      );
-      return;
-    }
-    setBusy(true);
-    setError('');
-    const r = await window.rift.join(link);
-    setBusy(false);
-    if (r.ok) {
-      setText('');
-      onJoined(r.data);
-      return;
-    }
-    setError(r.error);
-    if (r.status === 409) onRefresh();
-  };
-
-  let body;
-  if (!info) body = <div className="gr meta">正在读取…</div>;
-  else if (info.server_url)
-    body = (
-      <div className="gr">
-        <i className="nd" />
-        <span className="mono">{`${info.server_url} · 已连接`}</span>
-      </div>
-    );
-  else
-    body = (
-      <form className="gr stack" onSubmit={(e) => void submit(e)}>
-        <div className="meta">
-          这台电脑还没有加入
-          Rift。把管理员发给你的邀请链接粘贴到这里，加入后就能在其他设备和手机上用这台电脑。
-        </div>
-        <div className="join-row">
-          <input
-            className="inp mono"
-            aria-label="邀请链接"
-            placeholder="https://服务端地址#加入码"
-            value={text}
-            spellCheck={false}
-            autoComplete="off"
-            onChange={(e) => setText(e.target.value)}
-          />
-          <button
-            type="submit"
-            className="btn primary"
-            disabled={busy || !text.trim()}
-          >
-            {busy ? '正在加入…' : '加入'}
-          </button>
-        </div>
-        {error && (
-          <div className="form-err" role="alert">
-            {error}
-          </div>
-        )}
-      </form>
-    );
-
-  return (
-    <section aria-label="服务端">
-      <div className="gh">服务端</div>
-      <div className="grp">{body}</div>
-    </section>
-  );
-}
+import type { Device, Info, LocalAccount, Project } from '../../shared/types';
 
 function ServiceSection({
   info,
@@ -221,6 +136,7 @@ const icons: Record<SettingsCategory, IconName> = {
   projects: 'folder',
   devices: 'monitor',
   account: 'user',
+  users: 'users',
   about: 'info',
 };
 
@@ -235,8 +151,9 @@ export function SettingsView(props: {
   service: ServiceState;
   devices: Device[];
   now: Date;
-  onJoined: (info: Info) => void;
-  onRefresh: () => void;
+  account: LocalAccount;
+  // Called after logging out: riftd has cleared this account's state.
+  onAccountChanged: () => void;
   projects: Record<string, Project[] | undefined>;
   onProjects: (device: string) => Promise<Project[] | null>;
   // Keys of projects hidden from the task sidebar; settings lists them with a way back.
@@ -246,6 +163,9 @@ export function SettingsView(props: {
   onNotify: (on: boolean) => void;
 }) {
   const { at } = props;
+  const me = props.account.account;
+  const admin = Boolean(me?.is_admin);
+  const acct = useAccountDevices();
   const [query, setQuery] = useState('');
   // In the narrow icon rail the magnifier expands the navigation over the page to search.
   const [expanded, setExpanded] = useState(false);
@@ -273,6 +193,7 @@ export function SettingsView(props: {
       id: d.local ? '' : d.info.device_id,
       name: d.info.name || d.info.device_id,
     })),
+    admin,
   });
 
   const go = (next: SettingsAt) => {
@@ -302,6 +223,8 @@ export function SettingsView(props: {
           at.device ? d.info.device_id === at.device : d.local,
         )
       : undefined;
+
+  const mine = device ? accountDeviceFor(acct.list, device) : undefined;
 
   let crumb: { label: string; to: SettingsAt } | null = null;
   let title = categoryLabel(at.cat);
@@ -334,7 +257,19 @@ export function SettingsView(props: {
         onProject={(path) =>
           props.onGo({ cat: 'projects', project: { device: at.device, path } })
         }
-      />
+      >
+        {me && mine && (
+          <DeviceAccountSection
+            key={mine.device_id}
+            device={mine}
+            me={me}
+            onRemoved={() => {
+              void acct.reload();
+              props.onGo({ cat: 'devices' });
+            }}
+          />
+        )}
+      </DeviceDetail>
     );
   } else if (at.cat === 'general')
     page = (
@@ -365,16 +300,20 @@ export function SettingsView(props: {
         devices={props.devices}
         now={props.now}
         onOpen={(id) => props.onGo({ cat: 'devices', device: id })}
-      />
+      >
+        <MoreDevicesSection
+          acct={acct}
+          devices={props.devices}
+          now={props.now}
+        />
+      </DevicesSection>
     );
   else if (at.cat === 'account')
     page = (
-      <ServerSection
-        info={props.info}
-        onJoined={props.onJoined}
-        onRefresh={props.onRefresh}
-      />
+      <AccountSection acct={props.account} onChanged={props.onAccountChanged} />
     );
+  else if (at.cat === 'users')
+    page = me?.is_admin ? <UsersSection me={me} /> : null;
   else page = <AboutSection info={props.info} />;
 
   const onlineCount = props.devices.filter((d) => d.online).length;
@@ -453,7 +392,7 @@ export function SettingsView(props: {
           </div>
         ) : (
           <nav className="snav-list" aria-label="设置分类">
-            {categories.map((c) => {
+            {visibleCategories(admin).map((c) => {
               const sep = c.group !== group;
               group = c.group;
               return (

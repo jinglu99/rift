@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { categories, firstSettings, searchSettings } from './settingsnav';
+import {
+  firstSettings,
+  searchSettings,
+  visibleCategories,
+} from './settingsnav';
 
 const ctx = {
   projects: [
@@ -15,19 +19,26 @@ const ctx = {
 };
 
 describe('firstSettings', () => {
-  it('opens in general once joined and in account before', () => {
-    expect(firstSettings(true)).toEqual({ cat: 'general' });
-    expect(firstSettings(false)).toEqual({ cat: 'account' });
+  it('opens in general', () => {
+    expect(firstSettings()).toEqual({ cat: 'general' });
   });
 });
 
 describe('categories', () => {
-  it('does not show users before accounts exist', () => {
-    expect(categories.map((c) => c.label)).toEqual([
+  it('shows users only to admins', () => {
+    expect(visibleCategories(false).map((c) => c.label)).toEqual([
       '通用',
       '项目',
       '设备',
       '账号',
+      '关于',
+    ]);
+    expect(visibleCategories(true).map((c) => c.label)).toEqual([
+      '通用',
+      '项目',
+      '设备',
+      '账号',
+      '用户',
       '关于',
     ]);
   });
@@ -39,7 +50,9 @@ describe('searchSettings', () => {
     { query: '通知', labels: ['系统通知'] },
     { query: '提醒', labels: ['系统通知'] },
     { query: '脚本', labels: ['初始化脚本'] },
-    { query: '加入', labels: ['添加设备', '服务端'] },
+    { query: '加入', labels: ['添加服务器'] },
+    { query: '分享', labels: ['分享设备'] },
+    { query: '密码', labels: ['修改密码'] },
     { query: '版本', labels: ['版本'] },
     { query: 'CLAUDE', labels: ['Agent 登录状态'] },
     { query: '网站', labels: ['网站前端'] },
@@ -68,6 +81,13 @@ describe('searchSettings', () => {
       cat: 'devices',
       device: 'd2',
     });
+  });
+
+  it('finds user management only for admins', () => {
+    expect(searchSettings('邀请', ctx).map((r) => r.label)).toEqual([]);
+    expect(
+      searchSettings('邀请', { ...ctx, admin: true }).map((r) => r.label),
+    ).toEqual(['邀请用户']);
   });
 
   it('names the category of a setting', () => {

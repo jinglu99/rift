@@ -3,6 +3,7 @@ export type SettingsCategory =
   | 'projects'
   | 'devices'
   | 'account'
+  | 'users'
   | 'about';
 
 // SettingsAt is where settings is open: a category and, for projects and devices, an optional sub-page.
@@ -20,19 +21,30 @@ export const categories: {
   { id: 'projects', label: '项目', group: 0 },
   { id: 'devices', label: '设备', group: 0 },
   { id: 'account', label: '账号', group: 1 },
+  // Only admins see it.
+  { id: 'users', label: '用户', group: 1 },
   { id: 'about', label: '关于', group: 2 },
 ];
 
 export const categoryLabel = (c: SettingsCategory) =>
   categories.find((x) => x.id === c)!.label;
 
+// visibleCategories hides 用户 from everyone but admins.
+export const visibleCategories = (admin: boolean) =>
+  categories.filter((c) => admin || c.id !== 'users');
+
 // firstSettings is where settings opens before the user has been anywhere in it this run.
-export function firstSettings(joined: boolean): SettingsAt {
-  return { cat: joined ? 'general' : 'account' };
+export function firstSettings(): SettingsAt {
+  return { cat: 'general' };
 }
 
 // Each setting with the words people may type for it.
-const entries: { cat: SettingsCategory; label: string; words: string }[] = [
+const entries: {
+  cat: SettingsCategory;
+  label: string;
+  words: string;
+  admin?: boolean;
+}[] = [
   {
     cat: 'general',
     label: '本机后台服务',
@@ -61,8 +73,13 @@ const entries: { cat: SettingsCategory; label: string; words: string }[] = [
     label: '我的设备',
     words: '设备 电脑 服务器 负载 cpu 内存 磁盘 在线 离线',
   },
-  { cat: 'devices', label: '添加设备', words: '添加 加入命令 安装 新设备' },
-  { cat: 'devices', label: '添加手机', words: '手机 二维码 扫码 安卓 app' },
+  {
+    cat: 'devices',
+    label: '添加服务器',
+    words: '添加 服务器 安装命令 登录码 新设备 加入',
+  },
+  { cat: 'devices', label: '分享设备', words: '分享 共享 家人 目录 撤销' },
+  { cat: 'devices', label: '移除设备', words: '移除 删除 踢出 设备' },
   {
     cat: 'devices',
     label: 'Agent 登录状态',
@@ -71,7 +88,21 @@ const entries: { cat: SettingsCategory; label: string; words: string }[] = [
   {
     cat: 'account',
     label: '服务端',
-    words: '服务端 服务器地址 邀请链接 加入 连接 账号',
+    words: '服务端 服务器地址 连接 账号',
+  },
+  { cat: 'account', label: '修改密码', words: '密码 改密码 账号 安全' },
+  { cat: 'account', label: '退出登录', words: '退出 登出 换账号 切换账号' },
+  {
+    cat: 'users',
+    label: '邀请用户',
+    words: '用户 邀请 家人 注册 链接',
+    admin: true,
+  },
+  {
+    cat: 'users',
+    label: '重置密码和停用',
+    words: '用户 重置密码 停用 恢复 管理员',
+    admin: true,
   },
   { cat: 'about', label: '版本', words: '版本 更新 关于 riftd' },
   { cat: 'about', label: '使用说明', words: '帮助 说明 文档' },
@@ -86,6 +117,7 @@ export function searchSettings(
   ctx: {
     projects: { device: string; path: string; name: string; where: string }[];
     devices: { id: string; name: string }[];
+    admin?: boolean;
   },
 ): SearchResult[] {
   const q = query.trim().toLowerCase();
@@ -93,7 +125,7 @@ export function searchSettings(
   const has = (...s: string[]) => s.some((x) => x.toLowerCase().includes(q));
   const out: SearchResult[] = [];
   for (const e of entries)
-    if (has(e.label, e.words))
+    if ((!e.admin || ctx.admin) && has(e.label, e.words))
       out.push({
         label: e.label,
         detail: categoryLabel(e.cat),

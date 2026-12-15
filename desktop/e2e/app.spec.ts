@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import {
+  admin,
   bundledRiftd,
   launch,
   type Rig,
@@ -26,16 +27,23 @@ async function newTask(rig: Rig, prompt: string, mode?: string) {
   await page.getByLabel('要做的事').press('Enter');
 }
 
-test('a device that has not joined opens in settings; new task offers this device', async () => {
-  rig = await launch();
-  const { page } = rig;
-  await expect(page.locator('.head .title:visible')).toHaveText('账号');
-  await expect(page.getByLabel('邀请链接')).toBeVisible();
-  // Settings takes the place of the task sidebar.
-  await expect(page.getByRole('button', { name: /^新建任务/ })).toHaveCount(0);
+test('a device that is not logged in opens on the login page; after logging in, new task offers this device', async () => {
+  const r = await launch({ loggedIn: false });
+  rig = r;
+  const { page } = r;
+  const form = page.getByRole('form', { name: '登录' });
+  await expect(form).toBeVisible();
+  await expect(page.getByRole('button', { name: '新建任务' })).toHaveCount(0);
 
-  await page.getByRole('button', { name: '返回任务' }).click();
-  await page.getByRole('button', { name: /^新建任务/ }).click();
+  await form.getByLabel('服务端地址').fill(r.network!.url);
+  await form.getByLabel('登录名').fill(admin.login);
+  await form.getByLabel('密码').fill('not the password');
+  await form.getByRole('button', { name: '登录' }).click();
+  await expect(form.getByRole('alert')).not.toBeEmpty();
+  await expect(form.getByLabel('密码')).toHaveValue('');
+  await form.getByLabel('密码').fill(admin.password);
+  await form.getByRole('button', { name: '登录' }).click();
+
   await expect(page.getByText('要做什么？')).toBeVisible();
   await expect(page.getByLabel('引擎')).toHaveValue('claude-code');
   await expect(page.getByText('还没有任务')).toBeVisible();
@@ -590,7 +598,7 @@ test('reconnects after riftd restarts and catches up', async () => {
 });
 
 test('says the background service did not start, never asks for the terminal', async () => {
-  rig = await launch({ withRiftd: false });
+  rig = await launch({ withRiftd: false, loggedIn: false });
   const { page } = rig;
   const alert = page.getByRole('alert');
   await expect(alert).toContainText('后台服务没能启动');
@@ -606,7 +614,7 @@ test('says the background service did not start, never asks for the terminal', a
   await expect(page.getByText('后台服务没能启动')).toHaveCount(0, {
     timeout: 15_000,
   });
-  await expect(page.locator('.head .title:visible')).toHaveText('账号');
+  await expect(page.getByRole('form', { name: '登录' })).toBeVisible();
 });
 
 test('the renderer runs under a content security policy', async () => {

@@ -9,11 +9,6 @@ import { type FakeRiftd, startFakeRiftd } from './fake-riftd';
 
 const repo = path.resolve(__dirname, '..', '..');
 
-// Extracts "<server url>#<code>" from a join command.
-export function joinArg(cmd: string): string {
-  return /--join '([^']+)'/.exec(cmd)?.[1] ?? '';
-}
-
 const out = path.join(
   repo,
   'desktop',
@@ -144,13 +139,29 @@ async function startDevice(
   };
 }
 
+export const admin = { login: 'jinglu', password: 'correct horse' };
+const fastHash = { RIFT_TEST_PASSWORD_ITERATIONS: '1000' };
+// Shares and removals reach other devices within a second instead of a minute.
+const trustRefresh = '--trust-refresh=500ms';
+
 // A rift-server with a fake Tailscale API and a fake tailnet shared by every device in the test.
 export type Network = {
+  url: string;
   tailnet: string;
-  join: string;
-  // Starts another device that joins with a command made by the device at socket.
-  addDevice: (fromSocket: string, name: string) => Promise<Device>;
+  // Starts another device and logs it in, as the admin unless body says otherwise.
+  addDevice: (name: string, body?: Record<string, string>) => Promise<Device>;
 };
+
+async function loginDevice(
+  socket: string,
+  body: Record<string, string>,
+): Promise<void> {
+  const r = await riftdCall(socket, 'POST', '/v1/login', body);
+  if (r.status !== 200)
+    throw new Error(`login: ${r.status} ${JSON.stringify(r.data)}`);
+}
+
+const asAdmin = (url: string) => ({ server_url: url, ...admin });
 
 async function startNetwork(
   dir: string,
@@ -169,11 +180,14 @@ async function startNetwork(
   const data = path.join(dir, 'server');
   const init = spawnSync(
     bin('rift-server'),
-    ['init', '--admin', 'jinglu', '--data-dir', data, '--public-url', base],
-    { encoding: 'utf8' },
+    ['init', '--admin', admin.login, '--data-dir', data, '--public-url', base],
+    {
+      encoding: 'utf8',
+      input: `${admin.password}\n${admin.password}\n`,
+      env: { ...process.env, ...fastHash },
+    },
   );
-  const join = joinArg(init.stdout);
-  if (init.status !== 0 || !join)
+  if (init.status !== 0)
     throw new Error(`rift-server init: ${init.stdout}${init.stderr}`);
   procs.push(
     spawn(
@@ -190,6 +204,7 @@ async function startNetwork(
       {
         env: {
           ...process.env,
+          ...fastHash,
           TS_OAUTH_CLIENT_ID: 'fake-client',
           TS_OAUTH_CLIENT_SECRET: 'fake-secret',
           TS_API_URL: tsURL,
@@ -204,29 +219,28 @@ async function startNetwork(
   });
   const tailnet = path.join(dir, 'tn');
   return {
+    url: base,
     tailnet,
-    join,
-    addDevice: async (fromSocket, name) => {
-      const r = await riftdCall(fromSocket, 'POST', '/v1/devices/join-command');
-      const cmd = (r.data as { command?: string } | null)?.command ?? '';
-      if (r.status !== 200) throw new Error(`join-command: ${r.status}`);
+    addDevice: async (name, body) => {
       const home = path.join(dir, name);
       fs.mkdirSync(home);
-      return startDevice(
+      const d = await startDevice(
         home,
-        ['--fake-tailnet', tailnet, '--name', name, '--join', joinArg(cmd)],
+        ['--fake-tailnet', tailnet, '--name', name, trustRefresh],
         procs,
       );
+      await loginDevice(d.socket, body ?? asAdmin(base));
+      return d;
     },
   };
 }
 
-// Starts riftd (unless withRiftd is false) on a scratch socket with fake agents and one allowed
-// working directory, then the packaged app. With network, this device first joins a fresh rift-server.
-// With fake, a stand-in riftd (fake-riftd.ts) answers on the socket instead.
+// Starts a rift-server and riftd (unless withRiftd is false) on a scratch socket with fake agents and
+// one allowed working directory, then the packaged app. riftd is logged in as the admin on its first
+// start unless loggedIn is false. With fake, a stand-in riftd (fake-riftd.ts) answers on the socket instead.
 export async function launch({
   withRiftd = true,
-  network = false,
+  loggedIn = true,
   fake = false,
 } = {}): Promise<
   Rig & { network?: Network; socket: string; fake?: FakeRiftd }
@@ -238,15 +252,18 @@ export async function launch({
   fs.mkdirSync(workdir);
   const procs: ChildProcess[] = [];
   let riftd: Device | null = null;
-  const net = network ? await startNetwork(dir, procs) : undefined;
-  let extra = net
-    ? ['--fake-tailnet', net.tailnet, '--name', 'desk', '--join', net.join]
-    : [];
+  const net = fake ? undefined : await startNetwork(dir, procs);
+  let first = true;
 
   const startRiftd = async () => {
-    riftd = await startDevice(dir, extra, procs);
-    // Joining happens once; restarts come back with the saved identity.
-    if (net) extra = ['--fake-tailnet', net.tailnet, '--name', 'desk'];
+    riftd = await startDevice(
+      dir,
+      ['--fake-tailnet', net!.tailnet, '--name', 'desk', trustRefresh],
+      procs,
+    );
+    // Logging in happens once; restarts come back with the saved account.
+    if (first && loggedIn) await loginDevice(socket, asAdmin(net!.url));
+    first = false;
   };
   const stopRiftd = async () => {
     const d = riftd;
@@ -286,11 +303,9 @@ export async function launch({
     if (!p) throw new Error('no window yet');
     return p;
   });
-  // A device that has not joined moves to settings once riftd answers; wait so tests start from where it settles.
-  if ((withRiftd && !net) || fake)
-    await page
-      .getByRole('navigation', { name: '设置分类' })
-      .waitFor({ timeout: 30_000 });
+  // The fake riftd starts logged out; wait for the login page so tests start from where it settles.
+  if (fake)
+    await page.getByRole('form', { name: '登录' }).waitFor({ timeout: 30_000 });
 
   return {
     page,
@@ -331,7 +346,7 @@ export async function launch({
   };
 }
 
-// openNewTask opens a blank task from anywhere, settings included (a device that has not joined starts there).
+// openNewTask opens a blank task from anywhere, settings included.
 export async function openNewTask(page: Page) {
   const back = page.getByRole('button', { name: '返回任务' });
   if (await back.isVisible()) await back.click();
@@ -346,8 +361,10 @@ export async function openSettings(page: Page, category: string) {
   await nav.getByRole('button', { name: category, exact: true }).click();
 }
 
-// reloadToTasks reloads the window; a device that has not joined comes back in settings, so it returns to tasks.
+// reloadToTasks reloads the window and waits for the task list to come back.
 export async function reloadToTasks(page: Page) {
   await page.reload();
-  await page.getByRole('button', { name: '返回任务' }).click();
+  await page
+    .getByRole('button', { name: /^新建任务/ })
+    .waitFor({ timeout: 30_000 });
 }

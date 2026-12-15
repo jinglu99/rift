@@ -240,10 +240,10 @@ test('a hidden project leaves the sidebar and comes back from the settings proje
 });
 
 test('the menu of a project on another device cannot open it in Finder', async () => {
-  const r = await launch({ network: true });
+  const r = await launch();
   rig = r;
   const { page } = r;
-  const box = await r.network!.addDevice(r.socket, 'box');
+  const box = await r.network!.addDevice('box');
   const workdir = path.join(box.home, 'proj');
   fs.mkdirSync(workdir);
   const real = fs.realpathSync(workdir);

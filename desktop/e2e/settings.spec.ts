@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { goodLink } from './fake-riftd';
+import { fakePassword, fakeServer } from './fake-riftd';
 import { launch, openNewTask, openSettings, type Rig } from './launch';
 
 let rig: Rig | undefined;
@@ -8,65 +8,241 @@ test.afterEach(async () => {
   rig = undefined;
 });
 
-test('joins a server by pasting the install command into settings', async () => {
+test('the login page reports mistakes, asks before switching accounts, and logs out', async () => {
   const r = await launch({ fake: true });
   rig = r;
   const { page } = r;
-  // A device that has not joined opens in 账号, where it can join.
-  await expect(page.locator('.head .title:visible')).toHaveText('账号');
-  const server = page.getByRole('region', { name: '服务端' });
-  const input = server.getByLabel('邀请链接');
-  await expect(input).toBeVisible();
+  const form = page.getByRole('form', { name: '登录' });
+  await expect(form).toBeVisible();
+  await expect(page.getByRole('navigation', { name: '任务' })).toHaveCount(0);
+
+  await form.getByRole('button', { name: '登录' }).click();
+  await expect(form.getByRole('alert')).toHaveText('请填写服务端地址');
+  await form.getByLabel('服务端地址').fill('http://rift.example.com');
+  await form.getByLabel('登录名').fill('jinglu');
+  await form.getByLabel('密码').fill('wrong');
+  await form.getByRole('button', { name: '登录' }).click();
+  await expect(form.getByRole('alert')).toHaveText(
+    '服务端地址必须以 https:// 开头',
+  );
+  expect(r.fake!.logins).toEqual([]);
+
+  await form.getByLabel('服务端地址').fill(fakeServer);
+  await form.getByRole('button', { name: '登录' }).click();
+  await expect(form.getByRole('alert')).toHaveText('登录名或密码不对');
+  await expect(form.getByLabel('密码')).toHaveValue('');
+
+  await form.getByLabel('密码').fill(fakePassword);
+  await form.getByRole('button', { name: '登录' }).click();
+  await expect(page.getByText('要做什么？')).toBeVisible();
+
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  // Settings opens at 通用; the account is one category down.
+  await expect(page.locator('.head .title:visible')).toHaveText('通用');
+  await expect(
+    page.getByRole('region', { name: '本机后台服务' }),
+  ).toContainText('riftd 0.0.0-fake');
+  await openSettings(page, '账号');
+  const acct = page.getByRole('region', { name: '账号' });
+  await expect(acct).toContainText('jinglu');
+  await expect(acct).toContainText(fakeServer);
+  await acct.getByRole('button', { name: '退出登录' }).click();
+  await acct
+    .getByRole('alertdialog', { name: '退出登录' })
+    .getByRole('button', { name: '退出登录' })
+    .click();
+  await expect(form).toBeVisible();
+
+  await form.getByLabel('服务端地址').fill(fakeServer);
+  await form.getByLabel('登录名').fill('amy');
+  await form.getByLabel('密码').fill(fakePassword);
+  await form.getByRole('button', { name: '登录' }).click();
+  const ask = form.getByRole('alertdialog', { name: '清空并登录' });
+  await expect(ask).toContainText(
+    '这台设备上次登录的是 jinglu，换账号会清空本机的任务记录',
+  );
+  await ask.getByRole('button', { name: '清空并登录' }).click();
+  await expect(page.getByText('要做什么？')).toBeVisible();
+  expect(r.fake!.logins.at(-1)).toEqual({
+    server_url: fakeServer,
+    login: 'amy',
+    password: fakePassword,
+    confirm_switch: true,
+  });
+});
+
+test('an invite link logs in through the invite form; a reset password must be changed first', async () => {
+  const r = await launch({ fake: true });
+  rig = r;
+  const { page } = r;
+  await page.getByRole('button', { name: '我有邀请链接' }).click();
+  const form = page.getByRole('form', { name: '用邀请链接注册' });
+  await form.getByLabel('邀请链接').fill(`${fakeServer}#CODE`);
+  await form.getByLabel('设置登录名').fill('reset');
+  await form.getByLabel('设置密码').fill(fakePassword);
+  await form.getByRole('button', { name: '注册并登录' }).click();
+  await expect(form.getByRole('alert')).toContainText('邀请链接格式不对');
+  await form.getByLabel('邀请链接').fill(`${fakeServer}/invite/CODE`);
+  await form.getByRole('button', { name: '注册并登录' }).click();
+  expect(r.fake!.logins.at(-1)).toEqual({
+    invite_link: `${fakeServer}/invite/CODE`,
+    login: 'reset',
+    password: fakePassword,
+  });
+
+  const pw = page.getByRole('form', { name: '修改密码' });
+  await expect(page.getByText('管理员重置了你的密码')).toBeVisible();
+  await pw.getByLabel('现在的密码', { exact: true }).fill('nope');
+  await pw.getByLabel('新密码', { exact: true }).fill('short');
+  await pw.getByLabel('再输一次新密码').fill('short');
+  await pw.getByRole('button', { name: '保存新密码' }).click();
+  await expect(pw.getByRole('alert')).toHaveText('新密码至少 8 位');
+  await pw.getByLabel('现在的密码', { exact: true }).fill('nope');
+  await pw.getByLabel('新密码', { exact: true }).fill('a new password');
+  await pw.getByLabel('再输一次新密码').fill('a new password');
+  await pw.getByRole('button', { name: '保存新密码' }).click();
+  await expect(pw.getByRole('alert')).toHaveText('现在的密码不对');
+  await pw.getByLabel('现在的密码', { exact: true }).fill(fakePassword);
+  await pw.getByLabel('新密码', { exact: true }).fill('a new password');
+  await pw.getByLabel('再输一次新密码').fill('a new password');
+  await pw.getByRole('button', { name: '保存新密码' }).click();
+  await expect(page.getByText('要做什么？')).toBeVisible();
+});
+
+test('says how long devices keep working while the server is unreachable', async () => {
+  const r = await launch({ fake: true });
+  rig = r;
+  const { page } = r;
+  const form = page.getByRole('form', { name: '登录' });
+  await form.getByLabel('服务端地址').fill(fakeServer);
+  await form.getByLabel('登录名').fill('jinglu');
+  await form.getByLabel('密码').fill(fakePassword);
+  await form.getByRole('button', { name: '登录' }).click();
+  await openSettings(page, '设备');
+  await expect(page.locator('.srv-banner')).toHaveCount(0);
+
+  r.fake!.account.server_online = false;
+  const banner = page
+    .getByRole('status')
+    .filter({ hasText: '服务端暂时连不上' });
+  await expect(banner).toContainText(
+    /已登录的设备还能用到 \d\d:\d\d；现在不能登录新设备、改分享或移除设备/,
+    { timeout: 10_000 },
+  );
+  await expect(page.locator('.srv-banner.warn')).toBeVisible();
+
+  // A failed server call shows riftd's message where the action was taken.
+  const more = page.getByRole('region', { name: '我的其他设备' });
+  await more.getByRole('button', { name: '添加服务器' }).click();
+  await expect(more.getByRole('alert')).toHaveText('服务端暂时连不上');
+});
+
+test('my devices: add a server, share a device with a user, remove it; admins invite and manage users', async () => {
+  const r = await launch();
+  rig = r;
+  const { page } = r;
+  const net = r.network!;
+  await net.addDevice('box');
+  const title = page.locator('.head .title:visible');
 
   await openSettings(page, '设备');
+  await expect(page.getByRole('region', { name: 'desk' })).toContainText(
+    '本机',
+  );
+  const boxCard = page.getByRole('region', { name: 'box' });
+  await expect(boxCard).toContainText('空闲', { timeout: 20_000 });
+
+  const more = page.getByRole('region', { name: '我的其他设备' });
+  await more.getByRole('button', { name: '添加服务器' }).click();
+  const cmd = more.getByLabel('安装命令');
+  await expect(cmd).toContainText(
+    "install.sh | sh -s -- --login 'http://127.0.0.1:",
+  );
+  await expect(more).toContainText('10 分钟内有效，只能用一次');
+  await cmd.getByRole('button', { name: '复制' }).click();
+  await expect(cmd.getByRole('button', { name: '已复制' })).toBeVisible();
+
+  // This device can be shared but not removed from here.
+  await page.getByRole('region', { name: 'desk' }).click();
+  await expect(title).toHaveText('desk');
+  await expect(page.getByLabel('分享 desk', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '移除设备' })).toHaveCount(0);
+
+  await openSettings(page, '用户');
+  const users = page.getByRole('region', { name: '用户' });
+  await users.getByLabel('对方的显示名').fill('Amy');
+  await users.getByRole('button', { name: '邀请' }).click();
+  const link = users.getByLabel('邀请链接');
+  await expect(link).toContainText(`${net.url}/invite/`);
+  await expect(users).toContainText('7 天内有效');
+  const invite = (await link.locator('span').textContent())!.trim();
+
+  // Amy accepts the invite on her own laptop; 用户 shows her once reopened.
+  await net.addDevice('laptop', {
+    invite_link: invite,
+    login: 'amy',
+    password: 'amy password',
+  });
+  await openSettings(page, '账号');
+  await openSettings(page, '用户');
+  const amyRow = users.getByLabel('amy', { exact: true });
+  await expect(amyRow).toContainText('Amy');
+
+  await openSettings(page, '设备');
+  await boxCard.click();
+  await expect(title).toHaveText('box');
+  const share = page.getByLabel('分享 box', { exact: true });
+  await expect(share).toContainText('还没有分享给任何人');
+  await share.getByLabel('分享给').selectOption({ label: 'Amy' });
+  await expect(share.getByLabel('可以访问的目录')).toHaveValue('~/Rift/amy');
+  await share.getByRole('button', { name: '分享', exact: true }).click();
+  const amyShare = share.getByLabel('Amy', { exact: true });
+  await expect(amyShare).toContainText('~/Rift/amy');
+  await amyShare.getByRole('button', { name: '改目录' }).click();
+  await amyShare
+    .getByLabel('可以访问的目录')
+    .fill('~/Rift/amy\n~/data\n~/Rift/amy');
+  await amyShare.getByRole('button', { name: '保存' }).click();
+  await expect(amyShare).toContainText('~/Rift/amy、~/data');
+  await amyShare.getByRole('button', { name: '撤销' }).click();
+  await expect(share).toContainText('还没有分享给任何人');
+
+  await openSettings(page, '用户');
+  await amyRow.getByRole('button', { name: '重置密码' }).click();
+  await expect(users).toContainText('amy 的临时密码，只显示这一次');
+  await expect(users.getByLabel('临时密码').locator('span')).not.toBeEmpty();
+  await amyRow.getByRole('button', { name: '停用' }).click();
+  await expect(amyRow).toContainText('已停用');
+  await amyRow.getByRole('button', { name: '恢复' }).click();
+  await expect(amyRow).not.toContainText('已停用');
   await expect(
-    page.getByRole('region', { name: '设备', exact: true }),
-  ).toContainText('desk');
-  await openSettings(page, '通用');
-  const svc = page.getByRole('region', { name: '本机后台服务' });
-  await expect(svc).toContainText('后台服务运行中');
-  await expect(svc).toContainText('riftd 0.0.0-fake');
+    users.getByLabel('jinglu', { exact: true }).getByRole('button'),
+  ).toHaveCount(0);
 
-  await openSettings(page, '账号');
-  await input.fill('ABCD-1234');
-  await server.getByRole('button', { name: '加入' }).click();
-  await expect(server.getByRole('alert')).toContainText('没有找到邀请链接');
-  expect(r.fake!.joins).toEqual([]);
-
-  await input.fill('https://rift.example.com#WRONG');
-  await server.getByRole('button', { name: '加入' }).click();
-  await expect(server.getByRole('alert')).toContainText('加入码无效');
-
-  await input.fill(
-    `curl -fsSL https://example.com/install.sh | sh -s -- --join '${goodLink}'`,
-  );
-  await server.getByRole('button', { name: '加入' }).click();
-  await expect(server).toContainText('https://rift.example.com · 已连接');
-  await expect(server.getByLabel('邀请链接')).toHaveCount(0);
-  expect(r.fake!.joins).toEqual(['https://rift.example.com#WRONG', goodLink]);
-
-  // Joined devices open on a new task, and settings starts at 通用 after a restart.
-  await page.reload();
-  await expect(page.getByText('要做什么？')).toBeVisible();
-  await page.getByRole('button', { name: '设置', exact: true }).click();
-  await expect(page.locator('.head .title:visible')).toHaveText('通用');
-  await openSettings(page, '账号');
-  await expect(page.getByRole('region', { name: '服务端' })).toContainText(
-    'https://rift.example.com · 已连接',
-  );
+  await openSettings(page, '设备');
+  await boxCard.click();
+  await page.getByRole('button', { name: '移除设备' }).click();
+  await page
+    .getByRole('alertdialog', { name: '移除设备' })
+    .getByRole('button', { name: '移除设备' })
+    .click();
+  await expect(title).toHaveText('设备');
+  await expect(boxCard).toHaveCount(0, { timeout: 20_000 });
 });
 
 test('settings is reached with ⌘, and left with Esc, and remembers where it was', async () => {
   rig = await launch();
   const { page } = rig;
   const title = page.locator('.head .title:visible');
-  await expect(title).toHaveText('账号');
+  await expect(page.getByRole('button', { name: /^新建任务/ })).toBeVisible();
+  await page.keyboard.press('Meta+,');
+  await expect(title).toHaveText('通用');
   await expect(page.getByRole('button', { name: /^新建任务/ })).toHaveCount(0);
 
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: /^新建任务/ })).toBeVisible();
   await page.keyboard.press('Meta+,');
-  await expect(title).toHaveText('账号');
+  await expect(title).toHaveText('通用');
 
   await openSettings(page, '关于');
   const about = page.getByRole('region', { name: '关于' });
@@ -96,7 +272,8 @@ test('search finds settings, projects and devices', async () => {
   rig = await launch();
   const { page } = rig;
   const title = page.locator('.head .title:visible');
-  await expect(title).toHaveText('账号');
+  await page.keyboard.press('Meta+,');
+  await expect(title).toHaveText('通用');
   const search = page.getByRole('textbox', { name: '搜索设置' });
   const results = page.getByRole('list', { name: '搜索结果' });
 

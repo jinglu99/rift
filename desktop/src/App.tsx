@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { banner } from './account';
+import { LoginPage, MustChangePassword, ServerBanner } from './AccountViews';
 import { NewTask } from './NewTask';
 import { SettingsView } from './SettingsView';
 import { type SettingsAt, firstSettings } from './settingsnav';
@@ -25,7 +27,7 @@ import type { ProjectRef } from './Projects';
 import type { ServiceState } from './rift';
 import { projectNamer } from '../../shared/projects';
 import { sortDevices } from '../../shared/devices';
-import type { Device, Info, Project } from '../../shared/types';
+import type { Device, Info, LocalAccount, Project } from '../../shared/types';
 
 function useNow(ms: number): Date {
   const [now, setNow] = useState(() => new Date());
@@ -120,7 +122,7 @@ export function App() {
     scope: SearchScope | null;
   } | null>(null);
   const [focus, setFocus] = useState<{ seq: number; n: number }>();
-  const routed = useRef(false);
+  const [account, setAccount] = useState<LocalAccount | null>(null);
   const now = useNow(30_000);
   const online = state.connection === 'up';
   const ready = service.state === 'ready';
@@ -170,12 +172,26 @@ export function App() {
     if (online) loadInfo();
   }, [online]);
 
-  // A device that has not joined a server yet starts in settings, where it can join.
+  const loadAccount = useCallback(
+    () => void window.rift.account().then((r) => r.ok && setAccount(r.data)),
+    [],
+  );
+
   useEffect(() => {
-    if (!info || routed.current) return;
-    routed.current = true;
-    if (!info.server_url) goSettings({ cat: 'account' });
-  }, [info]);
+    if (!online) return;
+    loadAccount();
+    const t = setInterval(loadAccount, settings ? 5_000 : 15_000);
+    return () => clearInterval(t);
+  }, [online, settings, loadAccount]);
+
+  // Logging in to another account or out clears this device's task history in riftd; reloading drops the stale copy shown here.
+  const accountChanged = (fresh: boolean) => {
+    if (fresh) window.location.reload();
+    else {
+      loadAccount();
+      loadInfo();
+    }
+  };
 
   const retry = async () => {
     setService({ state: 'starting' });
@@ -254,11 +270,7 @@ export function App() {
   // openSettings opens settings where it was left, or at a given place; already open, it stays put.
   const openSettings = (at?: SettingsAt) => {
     if (at) goSettings(at);
-    else
-      setSettings(
-        (s) =>
-          s ?? lastSettings.current ?? firstSettings(Boolean(info?.server_url)),
-      );
+    else setSettings((s) => s ?? lastSettings.current ?? firstSettings());
   };
 
   useEffect(() => {
@@ -353,9 +365,16 @@ export function App() {
     />
   );
 
+  const gate = ready && online && account;
+  if (gate && !account.logged_in)
+    return <LoginPage onDone={(switched) => accountChanged(switched)} />;
+  if (gate && account.account?.must_change_password)
+    return <MustChangePassword onDone={() => accountChanged(false)} />;
+
   return (
     <div className={inSettings ? 'win set' : 'win'}>
-      {inSettings && settings ? (
+      <ServerBanner banner={banner(account, now)} />
+      {inSettings && settings && account ? (
         <SettingsView
           at={settings}
           onGo={goSettings}
@@ -370,11 +389,8 @@ export function App() {
           service={service}
           devices={devices}
           now={now}
-          onJoined={(i) => {
-            setInfo(i);
-            void window.rift.devices().then((r) => r.ok && setDevices(r.data));
-          }}
-          onRefresh={loadInfo}
+          account={account}
+          onAccountChanged={() => window.location.reload()}
           projects={projects}
           onProjects={loadProjects}
         />

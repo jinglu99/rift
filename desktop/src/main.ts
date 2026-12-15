@@ -14,6 +14,7 @@ import started from 'electron-squirrel-startup';
 import { riftdRequest } from './riftd';
 import { externalUrl } from './links';
 import { browserPartition, guardGuest, hardenWebview } from './webview';
+import { loginBody, serverPath } from './server-routes';
 import { devicePath, StreamHub } from './hub';
 import {
   checkNote,
@@ -25,6 +26,7 @@ import { ensureService, type ServiceState, systemDeps } from './service';
 import type {
   CreateTaskRequest,
   Info,
+  LocalLoginRequest,
   PermissionDecisionRequest,
   PermissionMode,
   Project,
@@ -117,18 +119,21 @@ app.whenReady().then(() => {
     return service;
   });
   ipcMain.handle('riftd:info', () => riftdRequest('GET', '/v1/info'));
-  // The link carries a join code: it is passed straight to riftd and never logged or kept here.
-  ipcMain.handle('riftd:join', (_e, link: string) =>
-    riftdRequest('POST', '/v1/join', { link: String(link ?? '') }),
+  ipcMain.handle('riftd:account', () => riftdRequest('GET', '/v1/account'));
+  // The request carries a password: it goes straight to riftd and is never logged or kept here.
+  ipcMain.handle('riftd:login', (_e, req: LocalLoginRequest) =>
+    riftdRequest('POST', '/v1/login', loginBody(req)),
+  );
+  ipcMain.handle('riftd:logout', () => riftdRequest('POST', '/v1/logout'));
+  ipcMain.handle(
+    'riftd:server',
+    (_e, method: unknown, rest: unknown, body?: unknown) => {
+      const p = serverPath(method, rest);
+      if (!p) return { ok: false, status: 400, error: '不支持的操作' } as const;
+      return riftdRequest(String(method), p, body);
+    },
   );
   ipcMain.handle('riftd:devices', () => riftdRequest('GET', '/v1/devices'));
-  ipcMain.handle('riftd:join-command', (_e, kind?: string) =>
-    riftdRequest(
-      'POST',
-      '/v1/devices/join-command',
-      kind ? { kind: String(kind) } : undefined,
-    ),
-  );
   ipcMain.handle('rift:app-version', () => app.getVersion());
   ipcMain.handle('rift:copy', (_e, text: string) => {
     clipboard.writeText(String(text));

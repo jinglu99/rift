@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest';
+import {
+  banner,
+  checkLoginForm,
+  checkNewPassword,
+  checkServerURL,
+  defaultShareDir,
+  emptyLoginForm,
+  kindLabel,
+  loginRequest,
+  shareDirs,
+  switchFrom,
+} from './account';
+import type { LocalAccount } from '../../shared/types';
+
+describe('checkServerURL', () => {
+  it.each([
+    ['https://rift.example.com', null],
+    ['http://localhost:8080', null],
+    ['http://127.0.0.1:9', null],
+    ['http://rift.example.com', '服务端地址必须以 https:// 开头'],
+    ['ftp://rift.example.com', '服务端地址必须以 https:// 开头'],
+    ['rift.example.com', '服务端地址格式不对，应为 https://…'],
+  ])('%s', (url, want) => {
+    expect(checkServerURL(url)).toBe(want);
+  });
+});
+
+describe('login form', () => {
+  const pw = {
+    ...emptyLoginForm,
+    server: 'https://r.example.com',
+    login: ' jinglu ',
+    password: 'secret 12',
+  };
+  const inv = {
+    ...emptyLoginForm,
+    mode: 'invite' as const,
+    link: 'https://r.example.com/invite/ABC',
+    login: 'amy',
+    password: 'pw',
+  };
+
+  it('accepts complete forms', () => {
+    expect(checkLoginForm(pw)).toBeNull();
+    expect(checkLoginForm(inv)).toBeNull();
+  });
+
+  it.each([
+    [{ ...pw, server: '' }, '请填写服务端地址'],
+    [
+      { ...pw, server: 'http://r.example.com' },
+      '服务端地址必须以 https:// 开头',
+    ],
+    [{ ...pw, login: '  ' }, '请填写登录名'],
+    [{ ...pw, password: '' }, '请填写密码'],
+    [
+      { ...inv, link: 'https://r.example.com#CODE' },
+      '邀请链接格式不对，请粘贴管理员发给你的整条链接',
+    ],
+    [
+      { ...inv, link: 'https://r.example.com/invite/' },
+      '邀请链接格式不对，请粘贴管理员发给你的整条链接',
+    ],
+    [
+      { ...inv, link: 'https://r.example.com/invite/ABC/x' },
+      '邀请链接格式不对，请粘贴管理员发给你的整条链接',
+    ],
+  ])('refuses %#', (f, want) => {
+    expect(checkLoginForm(f)).toBe(want);
+  });
+
+  it('builds the request for each mode, with the switch confirmation only when asked', () => {
+    expect(loginRequest(pw)).toEqual({
+      server_url: 'https://r.example.com',
+      login: 'jinglu',
+      password: 'secret 12',
+    });
+    expect(loginRequest(inv, true)).toEqual({
+      invite_link: 'https://r.example.com/invite/ABC',
+      login: 'amy',
+      password: 'pw',
+      confirm_switch: true,
+    });
+  });
+
+  it('reads the previous account from a 409 only', () => {
+    expect(
+      switchFrom({
+        ok: false,
+        status: 409,
+        data: { error: 'x', switch_from: 'bob' },
+      }),
+    ).toBe('bob');
+    expect(
+      switchFrom({ ok: false, status: 409, data: { error: '已经登录' } }),
+    ).toBeNull();
+    expect(
+      switchFrom({ ok: false, status: 401, data: { switch_from: 'bob' } }),
+    ).toBeNull();
+    expect(
+      switchFrom({ ok: true, status: 200, data: { switch_from: 'bob' } }),
+    ).toBeNull();
+  });
+});
+
+describe('checkNewPassword', () => {
+  it('needs 8 characters typed twice the same', () => {
+    expect(checkNewPassword('12345678', '12345678')).toBeNull();
+    expect(checkNewPassword('1234567', '1234567')).toBe('新密码至少 8 位');
+    expect(checkNewPassword('12345678', '12345679')).toBe(
+      '两次输入的新密码不一样',
+    );
+  });
+});
+
+describe('banner', () => {
+  const now = new Date(2026, 11, 15, 10, 0);
+  const offline = (expires?: Date): LocalAccount => ({
+    logged_in: true,
+    server_online: false,
+    token_expires_at: expires?.toISOString(),
+  });
+
+  it('stays quiet while the server answers or the device is logged out', () => {
+    expect(banner(null, now)).toBeNull();
+    expect(banner({ logged_in: true, server_online: true }, now)).toBeNull();
+    expect(banner({ logged_in: false, server_online: false }, now)).toBeNull();
+  });
+
+  it('says until when the devices keep working', () => {
+    expect(banner(offline(new Date(2026, 11, 15, 20, 5)), now)).toEqual({
+      level: 'info',
+      text: '服务端暂时连不上：已登录的设备还能用到 20:05；现在不能登录新设备、改分享或移除设备',
+    });
+    expect(banner(offline(new Date(2026, 11, 16, 9, 30)), now)?.text).toContain(
+      '12月16日 09:30',
+    );
+  });
+
+  it('warns under two hours and once expired', () => {
+    expect(banner(offline(new Date(2026, 11, 15, 11, 59)), now)?.level).toBe(
+      'warn',
+    );
+    expect(banner(offline(new Date(2026, 11, 15, 12, 0)), now)?.level).toBe(
+      'info',
+    );
+    expect(banner(offline(new Date(2026, 11, 15, 9, 0)), now)).toEqual({
+      level: 'warn',
+      text: '服务端暂时连不上：其他设备暂时用不了这台设备；现在不能登录新设备、改分享或移除设备',
+    });
+    expect(banner(offline(), now)?.level).toBe('warn');
+  });
+});
+
+describe('labels and share directories', () => {
+  it('names device kinds', () => {
+    expect([
+      kindLabel('computer'),
+      kindLabel('server'),
+      kindLabel('phone'),
+      kindLabel(undefined),
+    ]).toEqual(['电脑', '服务器', '手机', '电脑']);
+  });
+  it('suggests a directory named after the person', () => {
+    expect(defaultShareDir('amy')).toBe('~/Rift/amy');
+  });
+  it('reads one directory per line', () => {
+    expect(shareDirs(' ~/Rift/amy \n\n/srv/data\n~/Rift/amy')).toEqual([
+      '~/Rift/amy',
+      '/srv/data',
+    ]);
+  });
+});
