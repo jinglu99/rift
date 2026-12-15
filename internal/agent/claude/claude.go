@@ -4,12 +4,16 @@ package claude
 import (
 	"bufio"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"maps"
+	"net/http"
+	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"time"
 
@@ -320,9 +324,101 @@ func (s *session) SetPlanMode(ctx context.Context, on bool) error {
 	return err
 }
 
-func (s *session) Send(ctx context.Context, text string) error {
+const maxInlineImageBytes = 5 << 20
+
+var claudeImageMIMEs = map[string]bool{
+	"image/png":  true,
+	"image/jpeg": true,
+	"image/gif":  true,
+	"image/webp": true,
+}
+
+func (s *session) Send(ctx context.Context, in agent.UserInput) error {
+	content, err := buildUserContent(in)
+	if err != nil {
+		return err
+	}
 	return s.write(map[string]any{"type": "user", "session_id": "", "parent_tool_use_id": nil,
-		"message": map[string]any{"role": "user", "content": text}})
+		"message": map[string]any{"role": "user", "content": content}})
+}
+
+// buildUserContent encodes plain text as a string and multimodal turns as Anthropic content blocks.
+func buildUserContent(in agent.UserInput) (any, error) {
+	if len(in.Attachments) == 0 {
+		return in.Text, nil
+	}
+	var imageBlocks []map[string]any
+	var fileRefs []agent.Attachment
+	for _, att := range in.Attachments {
+		if blk, ok := inlineImageBlock(att); ok {
+			imageBlocks = append(imageBlocks, blk)
+		} else {
+			fileRefs = append(fileRefs, att)
+		}
+	}
+	text := in.Text
+	if len(fileRefs) > 0 {
+		manifest := formatFileManifest(fileRefs)
+		if text != "" {
+			text += "\n\n" + manifest
+		} else {
+			text = manifest
+		}
+	}
+	blocks := make([]map[string]any, 0, len(imageBlocks)+1)
+	if text != "" {
+		blocks = append(blocks, map[string]any{"type": "text", "text": text})
+	}
+	blocks = append(blocks, imageBlocks...)
+	if len(blocks) == 0 {
+		return "", fmt.Errorf("empty user input")
+	}
+	return blocks, nil
+}
+
+// inlineImageBlock reads a supported raster image (<= 5 MiB) into a Claude base64 image block;
+// unsupported formats, oversized files or non-matching magic bytes fall back to path references.
+func inlineImageBlock(att agent.Attachment) (map[string]any, bool) {
+	if !claudeImageMIMEs[att.MIME] || att.Path == "" || att.Size <= 0 || att.Size > maxInlineImageBytes {
+		return nil, false
+	}
+	b, err := os.ReadFile(att.Path)
+	if err != nil || len(b) == 0 || len(b) > maxInlineImageBytes {
+		return nil, false
+	}
+	detected := http.DetectContentType(b)
+	if !claudeImageMIMEs[detected] {
+		return nil, false
+	}
+	return map[string]any{
+		"type": "image",
+		"source": map[string]any{
+			"type":       "base64",
+			"media_type": detected,
+			"data":       base64.StdEncoding.EncodeToString(b),
+		},
+	}, true
+}
+
+func formatFileManifest(files []agent.Attachment) string {
+	var b strings.Builder
+	b.WriteString("[附带文件]\n")
+	for _, f := range files {
+		fmt.Fprintf(&b, "- %s (%s, %s): %s\n", f.Name, f.MIME, formatByteSize(f.Size), f.Path)
+	}
+	b.WriteString("（请按需使用 Read 工具读取上述路径）")
+	return b.String()
+}
+
+func formatByteSize(n int64) string {
+	switch {
+	case n < 1024:
+		return fmt.Sprintf("%d B", n)
+	case n < 1024*1024:
+		return fmt.Sprintf("%.1f KB", float64(n)/1024)
+	default:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1024*1024))
+	}
 }
 
 func (s *session) Respond(ctx context.Context, requestID string, d protocol.Decision, message string, updatedInput map[string]any) error {

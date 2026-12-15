@@ -73,7 +73,7 @@ func until(t *testing.T, s agent.Session, stop protocol.EventType) []protocol.Ev
 
 func send(t *testing.T, s agent.Session, text string) {
 	t.Helper()
-	if err := s.Send(context.Background(), text); err != nil {
+	if err := s.Send(context.Background(), agent.UserInput{Text: text}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -162,7 +162,7 @@ func TestCrashExpiresPendingAndReportsError(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Done not closed after crash")
 	}
-	if err := s.Send(context.Background(), "x"); err == nil {
+	if err := s.Send(context.Background(), agent.UserInput{Text: "x"}); err == nil {
 		t.Fatal("send after exit should fail")
 	}
 }
@@ -486,5 +486,119 @@ func TestArgsTurnOffAutoModeDuringPlan(t *testing.T) {
 		if err := json.Unmarshal([]byte(args[i+1]), &s); err != nil || s["useAutoModeDuringPlan"] != false {
 			t.Fatalf("settings = %q (%v)", args[i+1], err)
 		}
+	}
+}
+
+var tinyPNG = []byte{
+	0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+	0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+	0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+	0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+	0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41,
+	0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00,
+	0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00,
+	0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
+	0x42, 0x60, 0x82,
+}
+
+func TestBuildUserContent(t *testing.T) {
+	dir := t.TempDir()
+	pngPath := filepath.Join(dir, "shot.png")
+	logPath := filepath.Join(dir, "app.log")
+	svgPath := filepath.Join(dir, "icon.svg")
+	fakePNGPath := filepath.Join(dir, "bad.png")
+	for p, b := range map[string][]byte{
+		pngPath:     tinyPNG,
+		logPath:     []byte("error line\n"),
+		svgPath:     []byte("<svg></svg>"),
+		fakePNGPath: []byte("not a png"),
+	} {
+		if err := os.WriteFile(p, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	plain, err := buildUserContent(agent.UserInput{Text: "hello"})
+	if err != nil || plain != "hello" {
+		t.Fatalf("plain = %#v (%v)", plain, err)
+	}
+
+	got, err := buildUserContent(agent.UserInput{
+		Text: "帮我看看",
+		Attachments: []agent.Attachment{
+			{ID: "a_1", Name: "shot.png", MIME: "image/png", Size: int64(len(tinyPNG)), Kind: protocol.AttachmentImage, Path: pngPath},
+			{ID: "a_2", Name: "app.log", MIME: "text/plain", Size: 11, Kind: protocol.AttachmentFile, Path: logPath},
+			{ID: "a_3", Name: "icon.svg", MIME: "image/svg+xml", Size: 11, Kind: protocol.AttachmentImage, Path: svgPath},
+			{ID: "a_4", Name: "bad.png", MIME: "image/png", Size: 9, Kind: protocol.AttachmentImage, Path: fakePNGPath},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocks, ok := got.([]map[string]any)
+	if !ok || len(blocks) != 2 {
+		t.Fatalf("expected 1 text + 1 inline image block, got %#v", got)
+	}
+	text, _ := blocks[0]["text"].(string)
+	for _, want := range []string{"帮我看看", "[附带文件]", logPath, svgPath, fakePNGPath} {
+		if !strings.Contains(text, want) {
+			t.Errorf("text block missing %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, pngPath) {
+		t.Errorf("inlined png should not appear in file manifest:\n%s", text)
+	}
+	if blocks[1]["type"] != "image" {
+		t.Fatalf("block 1 = %#v", blocks[1])
+	}
+	src, _ := blocks[1]["source"].(map[string]any)
+	if src["type"] != "base64" || src["media_type"] != "image/png" || src["data"] == "" {
+		t.Fatalf("image source = %#v", src)
+	}
+
+	// Image-only message produces just the image block with no empty text block.
+	imgOnly, err := buildUserContent(agent.UserInput{
+		Attachments: []agent.Attachment{
+			{ID: "a_1", Name: "shot.png", MIME: "image/png", Size: int64(len(tinyPNG)), Kind: protocol.AttachmentImage, Path: pngPath},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if blks, ok := imgOnly.([]map[string]any); !ok || len(blks) != 1 || blks[0]["type"] != "image" {
+		t.Fatalf("image-only = %#v", imgOnly)
+	}
+}
+
+func TestMultimodalTurnWithFakeClaude(t *testing.T) {
+	home := t.TempDir()
+	pngPath := filepath.Join(home, "shot.png")
+	logPath := filepath.Join(home, "app.log")
+	if err := os.WriteFile(pngPath, tinyPNG, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(logPath, []byte("hello"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := start(t, home, agent.SessionSpec{})
+	if err := s.Send(context.Background(), agent.UserInput{
+		Text: "看图和日志",
+		Attachments: []agent.Attachment{
+			{ID: "a_1", Name: "shot.png", MIME: "image/png", Size: int64(len(tinyPNG)), Kind: protocol.AttachmentImage, Path: pngPath},
+			{ID: "a_2", Name: "app.log", MIME: "text/plain", Size: 5, Kind: protocol.AttachmentFile, Path: logPath},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	evs := until(t, s, protocol.EventTurnDone)
+	var reply string
+	for _, ev := range evs {
+		if ev.Type == protocol.EventAssistantText {
+			reply += ev.Text
+		}
+	}
+	wantImg := fmt.Sprintf("[image:image/png:%dB]", len(tinyPNG))
+	if !strings.Contains(reply, wantImg) || !strings.Contains(reply, logPath) {
+		t.Fatalf("reply = %q, want %q and %q", reply, wantImg, logPath)
 	}
 }

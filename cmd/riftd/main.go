@@ -245,7 +245,7 @@ func up(args []string) error {
 		return auth.Trust{}, false
 	}
 	adapters := []agent.Adapter{claude.New(), agy.New()}
-	tm, err := tasks.New(ctx, tasks.Options{Store: st, Workdirs: wd, Adapters: adapters,
+	tm, err := tasks.New(ctx, tasks.Options{Store: st, Workdirs: wd, Adapters: adapters, DataDir: *dataDir,
 		Shared: func(uid string) ([]string, bool) {
 			t, ok := trust()
 			sh, shared := t.Shares[uid]

@@ -48,6 +48,20 @@ var migrations = []string{
 	`ALTER TABLE tasks ADD COLUMN plan_mode INTEGER NOT NULL DEFAULT 0;`,
 	`ALTER TABLE tasks ADD COLUMN created_by TEXT NOT NULL DEFAULT '';
 	ALTER TABLE tasks ADD COLUMN created_by_name TEXT NOT NULL DEFAULT '';`,
+	`ALTER TABLE queued_msgs ADD COLUMN attachments TEXT NOT NULL DEFAULT '';
+	CREATE TABLE attachments (
+		id TEXT PRIMARY KEY,
+		task_id TEXT NOT NULL DEFAULT '',
+		owner_key TEXT NOT NULL DEFAULT '',
+		name TEXT NOT NULL,
+		mime TEXT NOT NULL,
+		size INTEGER NOT NULL,
+		kind TEXT NOT NULL,
+		disk_name TEXT NOT NULL,
+		created_at TEXT NOT NULL
+	);
+	CREATE INDEX attachments_task ON attachments (task_id);
+	CREATE INDEX attachments_staging ON attachments (task_id, created_at);`,
 }
 
 type Store struct {
@@ -174,7 +188,7 @@ func (s *Store) DeleteAll(ctx context.Context) error {
 		return fmt.Errorf("delete tasks: %w", err)
 	}
 	defer tx.Rollback()
-	for _, q := range []string{`DELETE FROM events`, `DELETE FROM client_msgs`, `DELETE FROM tasks`} {
+	for _, q := range []string{`DELETE FROM events`, `DELETE FROM event_text`, `DELETE FROM client_msgs`, `DELETE FROM queued_msgs`, `DELETE FROM attachments`, `DELETE FROM tasks`} {
 		if _, err := tx.ExecContext(ctx, q); err != nil {
 			return fmt.Errorf("delete tasks: %w", err)
 		}
@@ -271,10 +285,19 @@ func (s *Store) ClaimClientMsg(ctx context.Context, taskID, id string) (bool, er
 }
 
 // Enqueue appends a message to the end of the task's queue.
-func (s *Store) Enqueue(ctx context.Context, taskID, id, text string) (protocol.QueuedMessage, error) {
+func (s *Store) Enqueue(ctx context.Context, taskID, id, text string, attachments ...protocol.AttachmentRef) (protocol.QueuedMessage, error) {
 	q := protocol.QueuedMessage{ID: id, Text: text, CreatedAt: s.stamp()}
-	if _, err := s.db.ExecContext(ctx, `INSERT INTO queued_msgs (id, task_id, text, created_at) VALUES (?,?,?,?)`,
-		q.ID, taskID, q.Text, q.CreatedAt); err != nil {
+	var raw string
+	if len(attachments) > 0 {
+		q.Attachments = append([]protocol.AttachmentRef(nil), attachments...)
+		b, err := json.Marshal(q.Attachments)
+		if err != nil {
+			return protocol.QueuedMessage{}, fmt.Errorf("marshal queue attachments: %w", err)
+		}
+		raw = string(b)
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO queued_msgs (id, task_id, text, created_at, attachments) VALUES (?,?,?,?,?)`,
+		q.ID, taskID, q.Text, q.CreatedAt, raw); err != nil {
 		return protocol.QueuedMessage{}, fmt.Errorf("enqueue: %w", err)
 	}
 	return q, nil
@@ -282,7 +305,7 @@ func (s *Store) Enqueue(ctx context.Context, taskID, id, text string) (protocol.
 
 // Queue lists the task's queued messages, first to be sent first.
 func (s *Store) Queue(ctx context.Context, taskID string) ([]protocol.QueuedMessage, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, text, created_at FROM queued_msgs WHERE task_id=? ORDER BY seq`, taskID)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, text, created_at, attachments FROM queued_msgs WHERE task_id=? ORDER BY seq`, taskID)
 	if err != nil {
 		return nil, fmt.Errorf("list queue: %w", err)
 	}
@@ -290,12 +313,37 @@ func (s *Store) Queue(ctx context.Context, taskID string) ([]protocol.QueuedMess
 	out := []protocol.QueuedMessage{}
 	for rows.Next() {
 		var q protocol.QueuedMessage
-		if err := rows.Scan(&q.ID, &q.Text, &q.CreatedAt); err != nil {
+		var raw string
+		if err := rows.Scan(&q.ID, &q.Text, &q.CreatedAt, &raw); err != nil {
 			return nil, fmt.Errorf("scan queue: %w", err)
+		}
+		if raw != "" {
+			if err := json.Unmarshal([]byte(raw), &q.Attachments); err != nil {
+				return nil, fmt.Errorf("decode queue attachments: %w", err)
+			}
 		}
 		out = append(out, q)
 	}
 	return out, rows.Err()
+}
+
+// Queued returns one queued message by id; ErrNotFound means it is no longer queued.
+func (s *Store) Queued(ctx context.Context, taskID, id string) (protocol.QueuedMessage, error) {
+	q := protocol.QueuedMessage{ID: id}
+	var raw string
+	err := s.db.QueryRowContext(ctx, `SELECT text, created_at, attachments FROM queued_msgs WHERE task_id=? AND id=?`, taskID, id).Scan(&q.Text, &q.CreatedAt, &raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return protocol.QueuedMessage{}, ErrNotFound
+	}
+	if err != nil {
+		return protocol.QueuedMessage{}, fmt.Errorf("read queued: %w", err)
+	}
+	if raw != "" {
+		if err := json.Unmarshal([]byte(raw), &q.Attachments); err != nil {
+			return protocol.QueuedMessage{}, fmt.Errorf("decode queued attachments: %w", err)
+		}
+	}
+	return q, nil
 }
 
 // EditQueued replaces a queued message's text in place; ErrNotFound means it is no longer queued.
@@ -313,12 +361,18 @@ func (s *Store) EditQueued(ctx context.Context, taskID, id, text string) error {
 // Dequeue removes a queued message and returns it; ErrNotFound means it is no longer queued.
 func (s *Store) Dequeue(ctx context.Context, taskID, id string) (protocol.QueuedMessage, error) {
 	q := protocol.QueuedMessage{ID: id}
-	err := s.db.QueryRowContext(ctx, `DELETE FROM queued_msgs WHERE task_id=? AND id=? RETURNING text, created_at`, taskID, id).Scan(&q.Text, &q.CreatedAt)
+	var raw string
+	err := s.db.QueryRowContext(ctx, `DELETE FROM queued_msgs WHERE task_id=? AND id=? RETURNING text, created_at, attachments`, taskID, id).Scan(&q.Text, &q.CreatedAt, &raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return protocol.QueuedMessage{}, ErrNotFound
 	}
 	if err != nil {
 		return protocol.QueuedMessage{}, fmt.Errorf("dequeue: %w", err)
+	}
+	if raw != "" {
+		if err := json.Unmarshal([]byte(raw), &q.Attachments); err != nil {
+			return protocol.QueuedMessage{}, fmt.Errorf("decode dequeued attachments: %w", err)
+		}
 	}
 	return q, nil
 }
@@ -377,4 +431,118 @@ func (s *Store) SideQuestions(ctx context.Context, taskID string) ([]protocol.Si
 		out = append(out, q)
 	}
 	return out, rows.Err()
+}
+
+// AttachmentRecord is one uploaded file stored on disk and tracked in SQLite.
+type AttachmentRecord struct {
+	protocol.AttachmentRef
+	TaskID    string
+	OwnerKey  string
+	DiskName  string
+	CreatedAt string
+}
+
+// CreateAttachment records an uploaded attachment in staging (TaskID == "") or in a task.
+func (s *Store) CreateAttachment(ctx context.Context, r AttachmentRecord) (AttachmentRecord, error) {
+	if r.CreatedAt == "" {
+		r.CreatedAt = s.stamp()
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO attachments (id, task_id, owner_key, name, mime, size, kind, disk_name, created_at)
+		VALUES (?,?,?,?,?,?,?,?,?)`,
+		r.ID, r.TaskID, r.OwnerKey, r.Name, r.MIME, r.Size, r.Kind, r.DiskName, r.CreatedAt)
+	if err != nil {
+		return AttachmentRecord{}, fmt.Errorf("insert attachment: %w", err)
+	}
+	return r, nil
+}
+
+// Attachment loads one attachment record by id.
+func (s *Store) Attachment(ctx context.Context, id string) (AttachmentRecord, error) {
+	var r AttachmentRecord
+	err := s.db.QueryRowContext(ctx, `SELECT id, task_id, owner_key, name, mime, size, kind, disk_name, created_at FROM attachments WHERE id=?`, id).
+		Scan(&r.ID, &r.TaskID, &r.OwnerKey, &r.Name, &r.MIME, &r.Size, &r.Kind, &r.DiskName, &r.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return AttachmentRecord{}, ErrNotFound
+	}
+	if err != nil {
+		return AttachmentRecord{}, fmt.Errorf("read attachment: %w", err)
+	}
+	return r, nil
+}
+
+// AssignAttachments moves staged attachment records into taskID in one transaction.
+func (s *Store) AssignAttachments(ctx context.Context, ids []string, taskID string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin assign attachments: %w", err)
+	}
+	defer tx.Rollback()
+	for _, id := range ids {
+		res, err := tx.ExecContext(ctx, `UPDATE attachments SET task_id=? WHERE id=? AND task_id=''`, taskID, id)
+		if err != nil {
+			return fmt.Errorf("assign attachment %s: %w", id, err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+	}
+	return tx.Commit()
+}
+
+// DeleteAttachment removes one attachment record; deleting an absent id is a no-op.
+func (s *Store) DeleteAttachment(ctx context.Context, id string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM attachments WHERE id=?`, id); err != nil {
+		return fmt.Errorf("delete attachment %s: %w", id, err)
+	}
+	return nil
+}
+
+// ExpiredStagingAttachments lists staging attachments created before cutoff.
+func (s *Store) ExpiredStagingAttachments(ctx context.Context, before time.Time) ([]AttachmentRecord, error) {
+	cutoff := before.UTC().Format(time.RFC3339Nano)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, task_id, owner_key, name, mime, size, kind, disk_name, created_at
+		FROM attachments WHERE task_id='' AND created_at < ?`, cutoff)
+	if err != nil {
+		return nil, fmt.Errorf("list expired staging attachments: %w", err)
+	}
+	defer rows.Close()
+	out := []AttachmentRecord{}
+	for rows.Next() {
+		var r AttachmentRecord
+		if err := rows.Scan(&r.ID, &r.TaskID, &r.OwnerKey, &r.Name, &r.MIME, &r.Size, &r.Kind, &r.DiskName, &r.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scan expired attachment: %w", err)
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// AttachmentReferenced reports whether attID appears in any stored event or remaining queued message of taskID.
+func (s *Store) AttachmentReferenced(ctx context.Context, taskID, attID string) (bool, error) {
+	evs, err := s.Events(ctx, taskID, 0, 0)
+	if err != nil {
+		return false, err
+	}
+	for _, ev := range evs {
+		for _, a := range ev.Attachments {
+			if a.ID == attID {
+				return true, nil
+			}
+		}
+	}
+	q, err := s.Queue(ctx, taskID)
+	if err != nil {
+		return false, err
+	}
+	for _, m := range q {
+		for _, a := range m.Attachments {
+			if a.ID == attID {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }

@@ -41,6 +41,7 @@ package main
 
 import (
 	"bufio"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -127,7 +128,7 @@ func main() {
 	turns := make(chan string, 16)
 	go f.turnLoop(turns)
 	sc := bufio.NewScanner(os.Stdin)
-	sc.Buffer(make([]byte, 1<<20), 16<<20)
+	sc.Buffer(make([]byte, 1<<20), 64<<20)
 	for sc.Scan() {
 		var m map[string]any
 		if json.Unmarshal(sc.Bytes(), &m) != nil {
@@ -179,8 +180,7 @@ func main() {
 			}
 		case "user":
 			msg, _ := m["message"].(map[string]any)
-			text, _ := msg["content"].(string)
-			turns <- text
+			turns <- extractUserContent(msg["content"])
 		}
 	}
 	close(turns)
@@ -385,6 +385,20 @@ func (f *fake) turnLoop(turns chan string) {
 
 func (f *fake) turn(text string) {
 	switch {
+	case strings.HasPrefix(text, "[[read_attachment]]"), strings.HasPrefix(text, "[[write_attachment]]"):
+		tool := "Read"
+		if strings.HasPrefix(text, "[[write_attachment]]") {
+			tool = "Write"
+		}
+		if p := firstAttachmentPath(text); p != "" {
+			in := map[string]any{"file_path": p}
+			if tool == "Write" {
+				in["content"] = "mutated"
+			}
+			f.toolTurn(tool, in, false)
+			return
+		}
+		f.reply("没有附件路径")
 	case strings.HasPrefix(text, "[[bash ") || strings.HasPrefix(text, "[[read "):
 		tool, key := "Bash", "command"
 		if strings.HasPrefix(text, "[[read ") {
@@ -817,4 +831,53 @@ func (f *fake) text(s string) {
 func (f *fake) result(isErr bool, text, subtype string) {
 	f.emit(map[string]any{"type": "result", "subtype": subtype, "is_error": isErr, "session_id": f.session, "result": text,
 		"total_cost_usd": 0.001, "permission_denials": []any{}})
+}
+
+// extractUserContent reads plain text or Anthropic content blocks (text + base64 image) from stdin.
+func extractUserContent(v any) string {
+	if s, ok := v.(string); ok {
+		return s
+	}
+	blocks, ok := v.([]any)
+	if !ok {
+		return ""
+	}
+	var parts []string
+	for _, raw := range blocks {
+		blk, _ := raw.(map[string]any)
+		switch blk["type"] {
+		case "text":
+			if s, _ := blk["text"].(string); s != "" {
+				parts = append(parts, s)
+			}
+		case "image":
+			src, _ := blk["source"].(map[string]any)
+			mt, _ := src["media_type"].(string)
+			data, _ := src["data"].(string)
+			decoded, err := base64.StdEncoding.DecodeString(data)
+			if err != nil {
+				parts = append(parts, fmt.Sprintf("[image:%s:invalid]", mt))
+			} else {
+				parts = append(parts, fmt.Sprintf("[image:%s:%dB]", mt, len(decoded)))
+			}
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+// firstAttachmentPath pulls the first disk path from riftd's "[附带文件]" manifest block.
+func firstAttachmentPath(text string) string {
+	_, rest, ok := strings.Cut(text, "[附带文件]\n")
+	if !ok {
+		return ""
+	}
+	for line := range strings.SplitSeq(rest, "\n") {
+		if !strings.HasPrefix(line, "- ") {
+			break
+		}
+		if _, p, ok := strings.Cut(line, "): "); ok {
+			return strings.TrimSpace(p)
+		}
+	}
+	return ""
 }

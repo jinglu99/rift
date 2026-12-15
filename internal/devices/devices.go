@@ -141,7 +141,8 @@ func (d Dialer) Transport() http.RoundTripper {
 		return d.Dial(ctx, host, protocol.Port)
 	}
 	reads := &http.Transport{DialContext: dial, IdleConnTimeout: 90 * time.Second, ResponseHeaderTimeout: 30 * time.Second}
-	writes := &http.Transport{DialContext: dial, DisableKeepAlives: true, ResponseHeaderTimeout: 30 * time.Second}
+	// Large attachment uploads over tailnet/relay may take longer than 30s before the peer finishes writing to disk.
+	writes := &http.Transport{DialContext: dial, DisableKeepAlives: true, ResponseHeaderTimeout: 2 * time.Minute}
 	return tokenTransport{reads: reads, writes: writes, token: d.Token}
 }
 
@@ -150,6 +151,8 @@ func forwardable(method, path string) bool {
 	switch {
 	case path == "/v1/info", path == "/v1/events", path == "/v1/workdirs", path == "/v1/commands":
 		return method == http.MethodGet
+	case path == "/v1/attachments":
+		return method == http.MethodPost
 	case path == "/v1/projects":
 		return method == http.MethodGet || method == http.MethodPut
 	case path == "/v1/tasks":

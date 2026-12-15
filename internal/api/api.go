@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
+	"mime"
 	"net/http"
 	"strconv"
 	"strings"
@@ -161,6 +163,13 @@ func (s Services) mount(mux *http.ServeMux) {
 		evs, err := s.Tasks.Events(r.Context(), r.PathValue("id"), since, int(limit))
 		reply(w, http.StatusOK, evs, err)
 	}))
+	mux.HandleFunc("POST /v1/attachments", func(w http.ResponseWriter, r *http.Request) {
+		s.uploadAttachment(w, r, "")
+	})
+	mux.HandleFunc("POST /v1/tasks/{id}/attachments", s.task(true, func(w http.ResponseWriter, r *http.Request) {
+		s.uploadAttachment(w, r, r.PathValue("id"))
+	}))
+	mux.HandleFunc("GET /v1/tasks/{id}/attachments/{aid}", s.task(true, s.readAttachment))
 	mux.HandleFunc("POST /v1/tasks/{id}/messages", s.task(true, func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.SendMessageRequest
 		if !decode(w, r, &req) {
@@ -447,6 +456,89 @@ func intParam(r *http.Request, key string) (int64, error) {
 	return n, nil
 }
 
+func (s Services) uploadAttachment(w http.ResponseWriter, r *http.Request, taskID string) {
+	// Independent of decode()'s 1 MiB JSON ceiling; image vs file limits are enforced inside Tasks.
+	r.Body = http.MaxBytesReader(w, r.Body, tasks.MaxFileBytes+(1<<20))
+	p, _ := s.caller(r)
+	by := creator(p)
+
+	var (
+		src        io.Reader
+		filename   string
+		hintedMIME string
+	)
+	ct := r.Header.Get("Content-Type")
+	mediaType, _, _ := mime.ParseMediaType(ct)
+	if mediaType == "multipart/form-data" {
+		mr, err := r.MultipartReader()
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "上传格式不对")
+			return
+		}
+		for {
+			part, err := mr.NextPart()
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if err != nil {
+				var mbe *http.MaxBytesError
+				if errors.As(err, &mbe) {
+					writeError(w, http.StatusRequestEntityTooLarge, "文件不能超过 20 MB")
+					return
+				}
+				writeError(w, http.StatusBadRequest, "上传内容无法读取")
+				return
+			}
+			if part.FormName() == "file" {
+				src = part
+				filename = part.FileName()
+				hintedMIME = part.Header.Get("Content-Type")
+				defer part.Close()
+				break
+			}
+			_ = part.Close()
+		}
+		if src == nil {
+			writeError(w, http.StatusBadRequest, "缺少上传文件")
+			return
+		}
+	} else {
+		src = r.Body
+		filename = r.Header.Get("X-Filename")
+		hintedMIME = ct
+	}
+
+	var (
+		ref protocol.AttachmentRef
+		err error
+	)
+	if taskID == "" {
+		ref, err = s.Tasks.UploadStaging(r.Context(), by, filename, hintedMIME, src)
+	} else {
+		ref, err = s.Tasks.UploadTaskAttachment(r.Context(), taskID, by, filename, hintedMIME, src)
+	}
+	reply(w, http.StatusOK, ref, err)
+}
+
+func (s Services) readAttachment(w http.ResponseWriter, r *http.Request) {
+	ref, rc, err := s.Tasks.OpenAttachment(r.Context(), r.PathValue("id"), r.PathValue("aid"))
+	if err != nil {
+		reply(w, 0, nil, err)
+		return
+	}
+	defer rc.Close()
+	w.Header().Set("Content-Type", ref.MIME)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	w.Header().Set("Content-Length", strconv.FormatInt(ref.Size, 10))
+	if disp := mime.FormatMediaType("inline", map[string]string{"filename": ref.Name}); disp != "" {
+		w.Header().Set("Content-Disposition", disp)
+	}
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.Copy(w, rc)
+}
+
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(v); err != nil {
 		writeError(w, http.StatusBadRequest, "请求格式不对")
@@ -457,6 +549,7 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 
 func reply(w http.ResponseWriter, status int, v any, err error) {
 	var ue *tasks.UserError
+	var te *tasks.TooLargeError
 	var re *tasks.ResolvedError
 	var refused *agent.RefusedError
 	switch {
@@ -464,6 +557,8 @@ func reply(w http.ResponseWriter, status int, v any, err error) {
 		writeJSON(w, status, v)
 	case errors.As(err, &ue):
 		writeError(w, http.StatusBadRequest, ue.Msg)
+	case errors.As(err, &te):
+		writeError(w, http.StatusRequestEntityTooLarge, te.Msg)
 	case errors.As(err, &re):
 		writeJSON(w, http.StatusConflict, struct {
 			protocol.PermissionDecisionResponse
@@ -476,7 +571,7 @@ func reply(w http.ResponseWriter, status int, v any, err error) {
 	case errors.Is(err, tasks.ErrOutsideProject):
 		writeError(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, tasks.ErrNotFound), errors.Is(err, tasks.ErrStepNotFound), errors.Is(err, workdirs.ErrNotProject),
-		errors.Is(err, tasks.ErrFileNotFound):
+		errors.Is(err, tasks.ErrFileNotFound), errors.Is(err, tasks.ErrAttachmentNotFound):
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, tasks.ErrWaiting), errors.Is(err, tasks.ErrNotRunning), errors.Is(err, tasks.ErrDuplicate),
 		errors.Is(err, tasks.ErrQueuedGone), errors.Is(err, tasks.ErrStepFinished), errors.Is(err, tasks.ErrNoProcess),

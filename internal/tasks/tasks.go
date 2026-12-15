@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -65,6 +66,10 @@ type Options struct {
 	InitScriptTimeout time.Duration
 	// SideTimeout is how long a side question may wait for its answer.
 	SideTimeout time.Duration
+	// DataDir holds riftd's data including the attachments/ directory; empty disables attachment storage.
+	DataDir string
+	// StagingTTL is how long unclaimed pre-task uploads remain in _staging/; defaults to 30m.
+	StagingTTL time.Duration
 	// Shared returns the directories this device is currently shared with userID in; nil disables sharing.
 	Shared func(userID string) (workdirs []string, ok bool)
 }
@@ -85,12 +90,15 @@ type Manager struct {
 	subMu sync.Mutex
 	subs  map[chan Notice]struct{}
 
-	pumps sync.WaitGroup
+	pumps   sync.WaitGroup
+	cleanWG sync.WaitGroup
 
 	cmdMu           sync.Mutex
 	cmdCache        map[string]cachedCommands
 	now             func() time.Time
 	commandsTimeout time.Duration
+	stopClean       chan struct{}
+	cleanOnce       sync.Once
 }
 
 type pendingReq struct {
@@ -112,9 +120,11 @@ type task struct {
 	idle   *time.Timer
 	killer *time.Timer
 	steps  map[string]*stepRun // by tool_use_id
-	// firstPrompt is the first message while it waits for the init script; empty once the agent has it.
-	firstPrompt  string
-	scriptCancel context.CancelFunc
+	// firstPrompt and firstAttachments hold the first message while it waits for the init script.
+	firstPending     bool
+	firstPrompt      string
+	firstAttachments []protocol.AttachmentRef
+	scriptCancel     context.CancelFunc
 	// checkInit is set on tasks loaded from the store until restoreInit has looked at their events.
 	checkInit bool
 	// sideBusy is set while the agent answers a side question; one at a time per task.
@@ -173,7 +183,26 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 		opt.SideTimeout = 5 * time.Minute
 	}
 	m := &Manager{opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
-		cmdCache: map[string]cachedCommands{}, now: time.Now, commandsTimeout: commandsTimeout}
+		cmdCache: map[string]cachedCommands{}, now: time.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{})}
+	if opt.DataDir != "" {
+		_, _ = m.CleanStaging(ctx)
+		interval := max(m.stagingTTL()/3, time.Second)
+		if interval > 10*time.Minute {
+			interval = 10 * time.Minute
+		}
+		m.cleanWG.Go(func() {
+			tick := time.NewTicker(interval)
+			defer tick.Stop()
+			for {
+				select {
+				case <-m.stopClean:
+					return
+				case <-tick.C:
+					_, _ = m.CleanStaging(context.Background())
+				}
+			}
+		})
+	}
 	for _, a := range opt.Adapters {
 		m.adapters[a.Kind()] = a
 	}
@@ -360,8 +389,8 @@ func (m *Manager) Create(ctx context.Context, req protocol.CreateTaskRequest) (p
 func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateTaskRequest) (protocol.Task, error) {
 	prompt := strings.TrimSpace(req.Prompt)
 	switch {
-	case prompt == "":
-		return protocol.Task{}, &UserError{"请先写下要做的事"}
+	case prompt == "" && len(req.AttachmentIDs) == 0:
+		return protocol.Task{}, &UserError{"请先写下要做的事或添加附件"}
 	case !req.PermissionMode.Valid():
 		return protocol.Task{}, &UserError{"不认识的权限档位"}
 	case req.ClientMsgID == "":
@@ -374,6 +403,10 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 	if !ok {
 		return protocol.Task{}, &UserError{"不支持这个 Agent"}
 	}
+	staged, err := m.checkStagingAttachments(ctx, by, req.AttachmentIDs)
+	if err != nil {
+		return protocol.Task{}, err
+	}
 	fresh, err := m.opt.Store.ClaimClientMsg(ctx, "", req.ClientMsgID)
 	if err != nil {
 		return protocol.Task{}, err
@@ -382,12 +415,12 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 		return protocol.Task{}, ErrDuplicate
 	}
 	t := &task{pending: map[string]pendingReq{}, t: protocol.Task{
-		ID: "t_" + randHex(12), Title: title(prompt), Agent: req.Agent, Workdir: req.Workdir,
+		ID: "t_" + randHex(12), Title: taskTitle(prompt, staged), Agent: req.Agent, Workdir: req.Workdir,
 		PermissionMode: req.PermissionMode, Status: protocol.TaskRunning, AgentSessionID: newUUID(), Model: req.Model, PlanMode: req.Plan,
 		CreatedBy: by.UserID, CreatedByName: by.Name,
 	}}
 	if proj, script := m.initScript(req.Workdir); script != "" && !req.SkipInitScript {
-		return m.createWithInit(ctx, t, prompt, proj, script)
+		return m.createWithInit(ctx, t, prompt, staged, proj, script)
 	}
 	sess, err := ad.Start(ctx, specOf(t, false))
 	if errors.Is(err, agent.ErrNotImplemented) {
@@ -401,6 +434,11 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 		_ = sess.Close()
 		return protocol.Task{}, err
 	}
+	refs, err := m.claimStagingAttachments(ctx, staged, created.ID)
+	if err != nil {
+		_ = sess.Close()
+		return protocol.Task{}, err
+	}
 	t.t = created
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -410,19 +448,23 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 	snap := t.t
 	m.broadcast(Notice{Task: &snap})
 	m.attach(t, sess)
-	if err := m.send(ctx, t, prompt); err != nil {
+	if err := m.send(ctx, t, prompt, refs); err != nil {
 		return protocol.Task{}, err
 	}
 	return t.t, nil
 }
 
 // createWithInit stores the task and runs the init script; the agent starts once it succeeds.
-func (m *Manager) createWithInit(ctx context.Context, t *task, prompt string, proj protocol.Project, script string) (protocol.Task, error) {
+func (m *Manager) createWithInit(ctx context.Context, t *task, prompt string, staged []store.AttachmentRecord, proj protocol.Project, script string) (protocol.Task, error) {
 	created, err := m.opt.Store.CreateTask(ctx, t.t)
 	if err != nil {
 		return protocol.Task{}, err
 	}
-	t.t, t.firstPrompt = created, prompt
+	refs, err := m.claimStagingAttachments(ctx, staged, created.ID)
+	if err != nil {
+		return protocol.Task{}, err
+	}
+	t.t, t.firstPending, t.firstPrompt, t.firstAttachments = created, true, prompt, refs
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	m.mu.Lock()
@@ -442,7 +484,7 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 	var none protocol.SendMessageResponse
 	text := strings.TrimSpace(req.Text)
 	switch {
-	case text == "":
+	case text == "" && len(req.AttachmentIDs) == 0:
 		return none, &UserError{"消息不能为空"}
 	case req.ClientMsgID == "":
 		return none, &UserError{"缺少 client_msg_id"}
@@ -459,7 +501,7 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 		return none, err
 	}
 	// Before the first message reaches the agent only queueing is possible (decision 0040).
-	initPending := t.firstPrompt != ""
+	initPending := t.firstPending
 	queue := req.Mode == protocol.SendQueue && (active(t) || initPending)
 	if !queue {
 		if err := initBlocked(t); err != nil {
@@ -469,12 +511,16 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 			return none, ErrWaiting
 		}
 	}
+	refs, err := m.resolveTaskAttachments(ctx, id, req.AttachmentIDs)
+	if err != nil {
+		return none, err
+	}
 	fresh, err := m.opt.Store.ClaimClientMsg(ctx, id, req.ClientMsgID)
 	if err != nil || !fresh {
 		return none, err
 	}
 	if queue {
-		q, err := m.opt.Store.Enqueue(ctx, id, "q_"+randHex(8), text)
+		q, err := m.opt.Store.Enqueue(ctx, id, "q_"+randHex(8), text, refs...)
 		if err != nil {
 			return none, err
 		}
@@ -484,7 +530,7 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 		}
 		return protocol.SendMessageResponse{Queued: &q}, m.emitQueue(ctx, t)
 	}
-	return none, m.deliver(ctx, t, text)
+	return none, m.deliver(ctx, t, text, refs)
 }
 
 func specOf(t *task, resume bool) agent.SessionSpec {
@@ -495,8 +541,8 @@ func active(t *task) bool {
 	return t.t.Status == protocol.TaskRunning || t.t.Status == protocol.TaskWaiting
 }
 
-// deliver starts a turn with text, restarting the agent when its process is gone. Caller holds t.mu.
-func (m *Manager) deliver(ctx context.Context, t *task, text string) error {
+// deliver starts a turn with text and attachments, restarting the agent when its process is gone. Caller holds t.mu.
+func (m *Manager) deliver(ctx context.Context, t *task, text string, refs []protocol.AttachmentRef) error {
 	if t.sess == nil {
 		sess, err := m.adapters[t.t.Agent].Start(ctx, specOf(t, t.started))
 		if err != nil {
@@ -506,7 +552,7 @@ func (m *Manager) deliver(ctx context.Context, t *task, text string) error {
 		}
 		m.attach(t, sess)
 	}
-	return m.send(ctx, t, text)
+	return m.send(ctx, t, text, refs)
 }
 
 // emitQueue records the task's current queue; an emptied queue is no longer paused. Caller holds t.mu.
@@ -550,21 +596,27 @@ func (m *Manager) advance(ctx context.Context, t *task) error {
 	if err := m.emitQueue(ctx, t); err != nil {
 		return err
 	}
-	return m.deliver(ctx, t, head.Text)
+	return m.deliver(ctx, t, head.Text, head.Attachments)
 }
 
 // EditQueued replaces the text of a message that is still queued.
 func (m *Manager) EditQueued(ctx context.Context, id, qid, text string) error {
 	text = strings.TrimSpace(text)
-	if text == "" {
-		return &UserError{"消息不能为空"}
-	}
 	t, err := m.get(id)
 	if err != nil {
 		return err
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	q, err := m.opt.Store.Queued(ctx, id, qid)
+	if errors.Is(err, store.ErrNotFound) {
+		return ErrQueuedGone
+	} else if err != nil {
+		return err
+	}
+	if text == "" && len(q.Attachments) == 0 {
+		return &UserError{"消息不能为空"}
+	}
 	if err := m.opt.Store.EditQueued(ctx, id, qid, text); errors.Is(err, store.ErrNotFound) {
 		return ErrQueuedGone
 	} else if err != nil {
@@ -573,7 +625,7 @@ func (m *Manager) EditQueued(ctx context.Context, id, qid, text string) error {
 	return m.emitQueue(ctx, t)
 }
 
-// WithdrawQueued removes a queued message so it is never sent.
+// WithdrawQueued removes a queued message so it is never sent and cleans up any unreferenced attachments.
 func (m *Manager) WithdrawQueued(ctx context.Context, id, qid string) error {
 	t, err := m.get(id)
 	if err != nil {
@@ -581,11 +633,13 @@ func (m *Manager) WithdrawQueued(ctx context.Context, id, qid string) error {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if _, err := m.opt.Store.Dequeue(ctx, id, qid); errors.Is(err, store.ErrNotFound) {
+	q, err := m.opt.Store.Dequeue(ctx, id, qid)
+	if errors.Is(err, store.ErrNotFound) {
 		return ErrQueuedGone
 	} else if err != nil {
 		return err
 	}
+	m.cleanupUnreferencedAttachments(ctx, id, q.Attachments)
 	return m.emitQueue(ctx, t)
 }
 
@@ -615,7 +669,7 @@ func (m *Manager) SteerQueued(ctx context.Context, id, qid string) error {
 	if err := m.emitQueue(ctx, t); err != nil {
 		return err
 	}
-	return m.deliver(ctx, t, q.Text)
+	return m.deliver(ctx, t, q.Text, q.Attachments)
 }
 
 // ResumeQueue lifts the pause; when no turn is running the first queued message goes out now.
@@ -646,18 +700,22 @@ func (m *Manager) ResumeQueue(ctx context.Context, id string) error {
 }
 
 // send is called with t.mu held and t.sess set.
-func (m *Manager) send(ctx context.Context, t *task, text string) error {
+func (m *Manager) send(ctx context.Context, t *task, text string, refs []protocol.AttachmentRef) error {
 	if t.idle != nil {
 		t.idle.Stop()
 	}
 	t.turnErr = ""
-	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventUserMessage, Text: text}); err != nil {
+	atts, err := m.agentAttachments(ctx, t.t.ID, refs)
+	if err != nil {
+		return err
+	}
+	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventUserMessage, Text: text, Attachments: refs}); err != nil {
 		return err
 	}
 	if err := m.setStatus(ctx, t, protocol.TaskRunning, ""); err != nil {
 		return err
 	}
-	if err := t.sess.Send(ctx, text); err != nil {
+	if err := t.sess.Send(ctx, agent.UserInput{Text: text, Attachments: atts}); err != nil {
 		return fmt.Errorf("send to agent: %w", err)
 	}
 	t.started = true
@@ -820,7 +878,12 @@ func (m *Manager) permissionRequest(ctx context.Context, t *task, sess agent.Ses
 	if err := m.emit(ctx, t, ev); err != nil {
 		return err
 	}
-	allowed := func(p string) bool { return m.allowed(t.t.CreatedBy, p, t.t.Workdir) }
+	allowed := func(p string) bool {
+		if m.allowed(t.t.CreatedBy, p, t.t.Workdir) {
+			return true
+		}
+		return ev.Tool == "Read" && m.allowedTaskAttachment(t.t.ID, p, t.t.Workdir)
+	}
 	mode := t.t.PermissionMode
 	// Until the user approves the plan nothing is approved on their behalf (decision 0046).
 	if t.t.PlanMode {
@@ -1169,11 +1232,13 @@ func (m *Manager) SetTitle(ctx context.Context, id, title string) (protocol.Task
 
 // Close stops every agent process; their tasks end up interrupted.
 func (m *Manager) Close() {
+	m.cleanOnce.Do(func() { close(m.stopClean) })
 	m.closeSessions()
 	m.pumps.Wait()
+	m.cleanWG.Wait()
 }
 
-// Purge stops every agent and deletes all tasks, for logging in as another account.
+// Purge stops every agent and deletes all tasks and attachments, for logging in as another account.
 func (m *Manager) Purge(ctx context.Context) error {
 	m.closeSessions()
 	m.pumps.Wait()
@@ -1181,6 +1246,9 @@ func (m *Manager) Purge(ctx context.Context) error {
 	defer m.mu.Unlock()
 	if err := m.opt.Store.DeleteAll(ctx); err != nil {
 		return err
+	}
+	if m.opt.DataDir != "" {
+		_ = os.RemoveAll(filepath.Join(m.opt.DataDir, "attachments"))
 	}
 	for _, t := range m.tasks {
 		t.mu.Lock()
@@ -1218,6 +1286,20 @@ func (m *Manager) closeSessions() {
 		})
 	}
 	wg.Wait()
+}
+
+func taskTitle(prompt string, staged []store.AttachmentRecord) string {
+	if prompt != "" {
+		return title(prompt)
+	}
+	if len(staged) > 0 {
+		prefix := "附件："
+		if staged[0].Kind == protocol.AttachmentImage {
+			prefix = "图片："
+		}
+		return title(prefix + staged[0].Name)
+	}
+	return "新任务"
 }
 
 func title(prompt string) string {
