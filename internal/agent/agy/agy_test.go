@@ -251,3 +251,24 @@ func lastAssistant(evs []protocol.Event) string {
 	}
 	return ""
 }
+
+// agy has no slash commands to list: that is reported as not implemented rather than as an empty list.
+func TestCommandsNotImplemented(t *testing.T) {
+	list, err := New().Commands(context.Background(), t.TempDir())
+	if !errors.Is(err, agent.ErrNotImplemented) || list != nil {
+		t.Fatalf("Commands = %v, %v", list, err)
+	}
+}
+
+// On a machine without agy, starting a session says so instead of failing on a bare lookup.
+func TestStartWithoutAgy(t *testing.T) {
+	ad := New()
+	if ad.Bin != "agy" {
+		t.Fatalf("New().Bin = %q", ad.Bin)
+	}
+	ad.Bin = "rift-test-no-such-agy"
+	s, err := ad.Start(context.Background(), agent.SessionSpec{})
+	if s != nil || !errors.Is(err, exec.ErrNotFound) || !strings.Contains(err.Error(), "本机没有安装 Antigravity (agy)") {
+		t.Fatalf("Start without agy = %v, %v", s, err)
+	}
+}

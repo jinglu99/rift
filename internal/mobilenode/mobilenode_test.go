@@ -152,6 +152,8 @@ func TestLoginListForwardRestartLogout(t *testing.T) {
 		t.Fatalf("url = %q secret len = %d", n.URL(), len(n.Secret()))
 	}
 	auth := "Local " + n.Secret()
+	// Resuming before the first login has nothing to refresh and must not fail.
+	n.Resume()
 	for _, bad := range []string{"", "Local wrong", "Rift " + n.Secret(), auth + "x"} {
 		for _, path := range []string{"/v1/devices", "/v1/account", "/v1/account/server/devices"} {
 			if code, _ := get(t, n.URL()+path, bad); code != http.StatusUnauthorized {
