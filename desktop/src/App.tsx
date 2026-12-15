@@ -222,7 +222,8 @@ export function App() {
     load();
     const t = setInterval(load, settings ? 5_000 : 15_000);
     return () => clearInterval(t);
-  }, [online, settings !== null]);
+    // Logging in reloads at once: the list asked for before login came back empty.
+  }, [online, settings !== null, account?.logged_in]);
 
   const loadProjects = useCallback(async (device: string) => {
     const r = await window.rift.projects(device);
