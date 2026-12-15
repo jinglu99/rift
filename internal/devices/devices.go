@@ -2,8 +2,11 @@
 package devices
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httputil"
 	"slices"
@@ -33,6 +36,7 @@ func (d *Directory) stamp() string { return d.now().UTC().Format(time.RFC3339) }
 // Meta is what rift-server and peerlink say about a device: its kind, ownership and active connection path.
 type Meta struct {
 	Kind      string
+	OwnerID   string
 	OwnerName string
 	Mine      bool
 	Path      protocol.ConnectionPath
@@ -42,7 +46,7 @@ type Meta struct {
 func (d *Directory) Online(info protocol.Info, m Meta) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	dev := protocol.Device{Info: info, Online: true, LastSeen: d.stamp(), Kind: m.Kind, OwnerName: m.OwnerName, Mine: m.Mine, Path: m.Path}
+	dev := protocol.Device{Info: info, Online: true, LastSeen: d.stamp(), Kind: m.Kind, OwnerID: m.OwnerID, OwnerName: m.OwnerName, Mine: m.Mine, Path: m.Path}
 	if info.Protocol != protocol.Version {
 		dev.Error = "这台设备的 riftd 版本不兼容，请把两边都升级到最新版本"
 	}
@@ -57,7 +61,7 @@ func (d *Directory) Offline(fallback protocol.Info, m Meta, reason string) {
 	if !ok {
 		dev.Info = fallback
 	}
-	dev.Kind, dev.OwnerName, dev.Mine = m.Kind, m.OwnerName, m.Mine
+	dev.Kind, dev.OwnerID, dev.OwnerName, dev.Mine = m.Kind, m.OwnerID, m.OwnerName, m.Mine
 	dev.Online = false
 	dev.Path = ""
 	dev.Error = reason
@@ -112,8 +116,15 @@ func forwardable(method, path string) bool {
 	return false
 }
 
+// Delegate records on rift-server that execDeviceID may run agents on agentDeviceID for this device's user.
+type Delegate func(ctx context.Context, execDeviceID, agentDeviceID string) error
+
+// maxCreateBody bounds how much of a forwarded task creation the proxy reads to find its agent device.
+const maxCreateBody = 1 << 20
+
 // Proxy serves /v1/devices/{id}/{rest...} by forwarding to that device's riftd over rt (mutual TLS 1.3).
-func Proxy(dir *Directory, rt http.RoundTripper) http.Handler {
+// A new task on someone else's device whose agent runs elsewhere first gets this user's delegation (decision 0065).
+func Proxy(dir *Directory, rt http.RoundTripper, delegate Delegate) http.Handler {
 	rp := &httputil.ReverseProxy{
 		Transport:     rt,
 		FlushInterval: -1,
@@ -144,9 +155,39 @@ func Proxy(dir *Directory, rt http.RoundTripper) http.Handler {
 		case dev.Error != "":
 			writeError(w, http.StatusBadGateway, dev.Error)
 		default:
+			if !dev.Mine && r.Method == http.MethodPost && r.PathValue("rest") == "v1/tasks" && !delegateCreate(w, r, id, delegate) {
+				return
+			}
 			rp.ServeHTTP(w, r)
 		}
 	})
+}
+
+// delegateCreate reads the creation request, records the delegation it needs and puts the body back; false means it replied.
+func delegateCreate(w http.ResponseWriter, r *http.Request, execID string, delegate Delegate) bool {
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxCreateBody+1))
+	if err != nil || len(body) > maxCreateBody {
+		writeError(w, http.StatusBadRequest, "请求太大或读取失败")
+		return false
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	var req protocol.CreateTaskRequest
+	if json.Unmarshal(body, &req) != nil {
+		return true
+	}
+	agentID := strings.TrimSpace(req.AgentDeviceID)
+	if agentID == "" || agentID == execID {
+		return true
+	}
+	if delegate == nil {
+		writeError(w, http.StatusForbidden, "这台设备不能授权别人的设备使用你的 Agent")
+		return false
+	}
+	if err := delegate(r.Context(), execID, agentID); err != nil {
+		writeError(w, http.StatusForbidden, "没能授权这台设备使用你选的 Agent 设备："+err.Error())
+		return false
+	}
+	return true
 }
 
 func writeError(w http.ResponseWriter, status int, msg string) {

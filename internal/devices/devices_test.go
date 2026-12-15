@@ -3,6 +3,7 @@ package devices
 import (
 	"context"
 	"crypto/ed25519"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -99,7 +100,7 @@ func TestProxy(t *testing.T) {
 	dir.Offline(protocol.Info{DeviceID: "d_Off"}, Meta{}, "")
 	dir.Online(protocol.Info{DeviceID: "d_Old", Protocol: 0}, Meta{})
 	mux := http.NewServeMux()
-	mux.Handle("/v1/devices/{id}/{rest...}", Proxy(dir, rt))
+	mux.Handle("/v1/devices/{id}/{rest...}", Proxy(dir, rt, nil))
 
 	req := httptest.NewRequest(http.MethodPost, "/v1/devices/d_B/v1/tasks?x=1", strings.NewReader(`{"prompt":"hi"}`))
 	req.Header.Set("Authorization", "Rift from-the-desktop")
@@ -140,6 +141,7 @@ func TestProxy(t *testing.T) {
 		{http.MethodPost, "/v1/devices/d_B/v1/commands", 404},
 		{http.MethodPost, "/v1/devices/d_B/v1/projects", 404},
 		{http.MethodDelete, "/v1/devices/d_B/v1/projects", 404},
+		{http.MethodPost, "/v1/devices/d_B/v1/remote-agent", 404},
 	} {
 		seen = nil
 		rec := httptest.NewRecorder()
@@ -156,7 +158,7 @@ func TestProxyDotDotNeverForwarded(t *testing.T) {
 	dir := NewDirectory(nil)
 	dir.Online(protocol.Info{DeviceID: "d_B", Protocol: protocol.Version}, Meta{})
 	mux := http.NewServeMux()
-	mux.Handle("/v1/devices/{id}/{rest...}", Proxy(dir, rt))
+	mux.Handle("/v1/devices/{id}/{rest...}", Proxy(dir, rt, nil))
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/devices/d_B/v1/tasks/../../../v1/devices", nil))
 	if reached || rec.Code/100 == 2 {
@@ -175,7 +177,7 @@ func TestProxyStreams(t *testing.T) {
 	dir := NewDirectory(nil)
 	dir.Online(protocol.Info{DeviceID: "d_B", Protocol: protocol.Version}, Meta{})
 	mux := http.NewServeMux()
-	mux.Handle("/v1/devices/{id}/{rest...}", Proxy(dir, rt))
+	mux.Handle("/v1/devices/{id}/{rest...}", Proxy(dir, rt, nil))
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	defer close(release)
@@ -324,5 +326,53 @@ func TestCloseIdleConnectionsRedials(t *testing.T) {
 	get()
 	if dials != 2 {
 		t.Fatalf("dials after closing idle = %d, want a fresh connection", dials)
+	}
+}
+
+func TestProxyDelegatesForeignTaskWithRemoteAgent(t *testing.T) {
+	var bodies []string
+	rt, _ := remote(t, "d_E", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		bodies = append(bodies, string(b))
+		w.WriteHeader(200)
+	}))
+	type call struct{ exec, agent string }
+	var calls []call
+	refuse := false
+	delegate := func(_ context.Context, exec, agent string) error {
+		calls = append(calls, call{exec, agent})
+		if refuse {
+			return errors.New("你不能使用这台设备")
+		}
+		return nil
+	}
+	dir := NewDirectory(nil)
+	dir.Online(protocol.Info{DeviceID: "d_E", Protocol: protocol.Version}, Meta{OwnerID: "u_x", Mine: false})
+	mux := http.NewServeMux()
+	mux.Handle("/v1/devices/{id}/{rest...}", Proxy(dir, rt, delegate))
+	post := func(body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/devices/d_E/v1/tasks", strings.NewReader(body)))
+		return rec
+	}
+	withAgent := `{"prompt":"hi","agent_device_id":"d_G"}`
+	if rec := post(withAgent); rec.Code != 200 || len(bodies) != 1 || bodies[0] != withAgent {
+		t.Fatalf("forward = %d bodies=%q", rec.Code, bodies)
+	}
+	if len(calls) != 1 || calls[0] != (call{"d_E", "d_G"}) {
+		t.Fatalf("delegations = %+v", calls)
+	}
+	// No agent device, or the execution device itself: nothing to delegate.
+	for _, b := range []string{`{"prompt":"hi"}`, `{"prompt":"hi","agent_device_id":"d_E"}`} {
+		if rec := post(b); rec.Code != 200 {
+			t.Fatalf("%s = %d", b, rec.Code)
+		}
+	}
+	if len(calls) != 1 {
+		t.Fatalf("delegated without a foreign agent: %+v", calls)
+	}
+	refuse = true
+	if rec := post(withAgent); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "你不能使用这台设备") || len(bodies) != 3 {
+		t.Fatalf("refused = %d %s, forwarded %d", rec.Code, rec.Body, len(bodies))
 	}
 }

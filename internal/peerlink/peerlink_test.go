@@ -503,3 +503,27 @@ func twoCertChain(t *testing.T, caKey, leafKey ed25519.PrivateKey) *tls.Certific
 	}
 	return &tls.Certificate{Certificate: [][]byte{leafDER, caDER}, PrivateKey: leafKey}
 }
+
+func TestDelegatedTargetSurvivesDeviceListRefresh(t *testing.T) {
+	srvKey := mustKey(t)
+	var relayed []string
+	d := NewDialer(DialerOptions{
+		Key: mustKey(t),
+		DialRelay: func(_ context.Context, id string) (net.Conn, error) {
+			relayed = append(relayed, id)
+			return nil, errors.New("relay attempted")
+		},
+	})
+	d.AddDelegated(Target{DeviceID: "d_G", Pubkey: EncodePubkey(pubOf(srvKey)), RelayOnline: true})
+	// The account's own list never includes the delegated device; refreshing it must not forget the device.
+	d.SetTargets([]Target{{DeviceID: "d_mine", Pubkey: EncodePubkey(pubOf(mustKey(t))), RelayOnline: true}}, false, false, false)
+	if _, err := d.DialTLSContext(context.Background(), "tcp", "d_G:7443"); err == nil || !strings.Contains(err.Error(), "relay attempted") {
+		t.Fatalf("dial delegated = %v", err)
+	}
+	if _, err := d.DialTLSContext(context.Background(), "tcp", "d_other:7443"); err == nil || !strings.Contains(err.Error(), "未知设备") {
+		t.Fatalf("dial unknown = %v", err)
+	}
+	if len(relayed) != 1 || relayed[0] != "d_G" {
+		t.Fatalf("relayed = %v", relayed)
+	}
+}

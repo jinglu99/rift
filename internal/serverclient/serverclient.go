@@ -305,6 +305,18 @@ func (c *Client) AccessibleDevices(ctx context.Context) ([]protocol.AccessibleDe
 	return out, err
 }
 
+// CreateDelegation lets execDeviceID run agents on agentDeviceID for this device's user (decision 0065).
+func (c *Client) CreateDelegation(ctx context.Context, execDeviceID, agentDeviceID string) error {
+	return c.do(ctx, http.MethodPost, "/v1/delegations", protocol.CreateDelegationRequest{ExecDeviceID: execDeviceID, AgentDeviceID: agentDeviceID}, nil)
+}
+
+// DelegationToken asks for a short-lived token to act for userID on agentDeviceID from this execution device.
+func (c *Client) DelegationToken(ctx context.Context, userID, agentDeviceID string) (protocol.DelegationTokenResponse, error) {
+	var out protocol.DelegationTokenResponse
+	err := c.do(ctx, http.MethodPost, "/v1/delegation-token", protocol.DelegationTokenRequest{UserID: userID, AgentDeviceID: agentDeviceID}, &out)
+	return out, err
+}
+
 // Logout revokes this device's credential on the server.
 func (c *Client) Logout(ctx context.Context) error {
 	return c.do(ctx, http.MethodPost, "/v1/logout", nil, nil)

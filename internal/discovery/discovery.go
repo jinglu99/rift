@@ -143,7 +143,7 @@ func (d *Discoverer) Refresh(ctx context.Context) {
 		}
 		keep[sd.DeviceID] = true
 		fallback := protocol.Info{DeviceID: sd.DeviceID, Name: sd.Name, Owner: sd.OwnerName, Platform: sd.Platform}
-		meta := devices.Meta{Kind: sd.Kind, OwnerName: sd.OwnerName, Mine: sd.Mine}
+		meta := devices.Meta{Kind: sd.Kind, OwnerID: sd.OwnerID, OwnerName: sd.OwnerName, Mine: sd.Mine}
 		if sd.Protocol != 0 && sd.Protocol != protocol.Version {
 			if d.Dialer != nil {
 				d.Dialer.ClearPath(sd.DeviceID)

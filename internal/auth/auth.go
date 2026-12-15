@@ -25,7 +25,15 @@ type Principal struct {
 	Device string
 	// Workdirs limits a shared user to the directories shared with them; unused for the owner.
 	Workdirs []string
+	// Delegated means Device acts for UserID under a rift-server delegation; such callers reach only /v1/remote-agent (decision 0065).
+	Delegated bool
 }
+
+// DelegationHeader carries a delegation token next to the execution device's own identity token.
+const DelegationHeader = "X-Rift-Delegation"
+
+// DelegationPath is the only endpoint a delegated caller may use.
+const DelegationPath = "/v1/remote-agent"
 
 type ctxKey struct{}
 
@@ -57,7 +65,15 @@ type Trust struct {
 	// Removed holds server device IDs whose tokens must no longer be accepted.
 	Removed  map[string]bool
 	Disabled map[string]bool
+	// Self is this device's server ID: the audience of delegation tokens.
+	Self string
+	// Delegations holds DelegationKey(user, exec device) pairs the server currently allows to reach this device.
+	Delegations map[string]bool
+	// IssuedAtMS is the server time of the snapshot; delegation tokens issued after it are trusted until the next one.
+	IssuedAtMS int64
 }
+
+func DelegationKey(userID, execDeviceID string) string { return userID + "\x00" + execDeviceID }
 
 type Share struct {
 	Name string
@@ -123,6 +139,9 @@ func check(cfg RemoteConfig, r *http.Request) (Principal, bool) {
 	if trust.Removed[claims.Device] || trust.Disabled[claims.User] {
 		return Principal{}, false
 	}
+	if dt := r.Header.Get(DelegationHeader); dt != "" {
+		return delegated(trust, r, claims, dt, now())
+	}
 	if claims.User == trust.Owner {
 		return Principal{UserID: claims.User, Owner: true, Device: claims.Device}, true
 	}
@@ -131,4 +150,30 @@ func check(cfg RemoteConfig, r *http.Request) (Principal, bool) {
 		return Principal{}, false
 	}
 	return Principal{UserID: claims.User, Name: sh.Name, Device: claims.Device, Workdirs: sh.Workdirs}, true
+}
+
+// delegated admits the execution device named in a delegation token as the user who delegated to it, on DelegationPath only.
+func delegated(trust Trust, r *http.Request, claims token.Claims, tok string, now time.Time) (Principal, bool) {
+	if r.Method != http.MethodPost || r.URL.Path != DelegationPath || trust.Self == "" {
+		return Principal{}, false
+	}
+	d, err := token.VerifyDelegation(trust.Pubkey, tok, now)
+	if err != nil || d.Agent != trust.Self || d.Exec != claims.Device || subtle.ConstantTimeCompare([]byte(d.ExecKey), []byte(claims.Key)) != 1 {
+		return Principal{}, false
+	}
+	// A snapshot newer than the token is authoritative: a revoked delegation is missing from it.
+	if !trust.Delegations[DelegationKey(d.User, d.Exec)] && d.IssuedAtMS <= trust.IssuedAtMS {
+		return Principal{}, false
+	}
+	if trust.Disabled[d.User] {
+		return Principal{}, false
+	}
+	if d.User == trust.Owner {
+		return Principal{UserID: d.User, Owner: true, Device: claims.Device, Delegated: true}, true
+	}
+	sh, ok := trust.Shares[d.User]
+	if !ok || len(sh.Workdirs) == 0 {
+		return Principal{}, false
+	}
+	return Principal{UserID: d.User, Name: sh.Name, Device: claims.Device, Workdirs: sh.Workdirs, Delegated: true}, true
 }
