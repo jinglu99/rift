@@ -101,6 +101,27 @@ describe('reduce', () => {
     expect(s.events['nB/t1']).toHaveLength(1);
   });
 
+  it('renames the task on a title event and keeps it out of the conversation', () => {
+    let s = reduce(initialState, {
+      type: 'notice',
+      notice: { kind: 'task', task: task({ title: '旧名字' }), device: 'nB' },
+    });
+    const rename = ev('title', { text: '新名字' });
+    s = reduce(s, {
+      type: 'notice',
+      notice: { kind: 'event', event: rename, device: 'nB' },
+    });
+    expect(s.tasks['nB/t1'].title).toBe('新名字');
+    expect(s.events['nB/t1']).toEqual([rename]);
+    expect(feed([rename])).toEqual([]);
+    expect(conversation([rename])).toEqual([]);
+    const orphan = reduce(initialState, {
+      type: 'notice',
+      notice: { kind: 'event', event: ev('title', { text: 'x' }), device: '' },
+    });
+    expect(orphan.tasks).toEqual({});
+  });
+
   it('remembers having been connected', () => {
     let s = reduce(initialState, { type: 'connection', connection: 'down' });
     expect(s.everConnected).toBe(false);

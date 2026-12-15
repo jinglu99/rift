@@ -20,6 +20,8 @@ const rift: Rift = {
   interrupt: (device, id) => ipcRenderer.invoke('riftd:interrupt', device, id),
   setPermissionMode: (device, id, mode) =>
     ipcRenderer.invoke('riftd:permission-mode', device, id, mode),
+  setTitle: (device, id, title) =>
+    ipcRenderer.invoke('riftd:title', device, id, title),
   watchDevices: (ids) => ipcRenderer.invoke('riftd:watch-devices', ids),
   subscribe: (onNotice, onConnection) => {
     const n = (_e: IpcRendererEvent, v: Parameters<typeof onNotice>[0]) =>

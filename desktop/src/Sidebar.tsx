@@ -1,6 +1,7 @@
 import { agentShort, relativeTime } from '../../shared/format';
 import { Icon } from './Icon';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { TitleEditor } from './TitleEditor';
 import { type DeviceTask, groupTasks } from '../../shared/state';
 import { sortDevices } from '../../shared/devices';
 import { loadCollapsed, toggleCollapsed } from './collapse';
@@ -61,6 +62,7 @@ export function Sidebar(props: {
   deviceName: (device: string) => string;
   selected: string | null;
   onSelect: (id: string) => void;
+  onRename: (task: DeviceTask, title: string) => void;
   onNew: () => void;
   info: Info | null;
   online: boolean;
@@ -86,6 +88,12 @@ export function Sidebar(props: {
   const [collapsed, setCollapsed] = useState(() =>
     loadCollapsed(window.localStorage),
   );
+  const [menu, setMenu] = useState<{
+    key: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const toggle = (key: string) =>
     setCollapsed((c) => toggleCollapsed(window.localStorage, c, key));
   return (
@@ -133,15 +141,31 @@ export function Sidebar(props: {
                         {d.name}
                       </GroupHead>
                       {dirOpen &&
-                        d.tasks.map((t) => (
-                          <TaskItem
-                            key={t.key}
-                            task={t}
-                            on={t.key === props.selected}
-                            now={props.now}
-                            onSelect={props.onSelect}
-                          />
-                        ))}
+                        d.tasks.map((t) =>
+                          editing === t.key ? (
+                            <div
+                              key={t.key}
+                              className={`item editing${t.key === props.selected ? ' on' : ''}`}
+                            >
+                              <StatusIcon task={t} />
+                              <TitleEditor
+                                className="t-input"
+                                value={t.title}
+                                onSave={(title) => props.onRename(t, title)}
+                                onClose={() => setEditing(null)}
+                              />
+                            </div>
+                          ) : (
+                            <TaskItem
+                              key={t.key}
+                              task={t}
+                              on={t.key === props.selected}
+                              now={props.now}
+                              onSelect={props.onSelect}
+                              onMenu={(x, y) => setMenu({ key: t.key, x, y })}
+                            />
+                          ),
+                        )}
                     </section>
                   );
                 })}
@@ -149,6 +173,17 @@ export function Sidebar(props: {
           );
         })}
       </nav>
+      {menu && (
+        <TaskMenu
+          x={menu.x}
+          y={menu.y}
+          onRename={() => {
+            setEditing(menu.key);
+            setMenu(null);
+          }}
+          onClose={() => setMenu(null)}
+        />
+      )}
       <div className="side-foot">
         <div className="nodes-mini">
           {devices.map((d) => (
@@ -204,6 +239,7 @@ function TaskItem(props: {
   on: boolean;
   now: Date;
   onSelect: (id: string) => void;
+  onMenu: (x: number, y: number) => void;
 }) {
   const t = props.task;
   const finished = t.status === 'idle' || t.status === 'interrupted';
@@ -212,6 +248,10 @@ function TaskItem(props: {
     <button
       className={`item${props.on ? ' on' : ''}${finished ? ' muted' : ''}`}
       onClick={() => props.onSelect(t.key)}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        props.onMenu(e.clientX, e.clientY);
+      }}
     >
       <StatusIcon task={t} />
       <div style={{ minWidth: 0 }}>
@@ -220,5 +260,51 @@ function TaskItem(props: {
       </div>
       <span className="time">{relativeTime(t.updated_at, props.now)}</span>
     </button>
+  );
+}
+
+// A drawn menu rather than Electron's, so it looks like the rest of the app and e2e can reach it.
+function TaskMenu(props: {
+  x: number;
+  y: number;
+  onRename: () => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const close = useRef(props.onClose);
+  close.current = props.onClose;
+  useEffect(() => {
+    ref.current?.querySelector('button')?.focus();
+    const down = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) close.current();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close.current();
+    };
+    const gone = () => close.current();
+    window.addEventListener('mousedown', down);
+    window.addEventListener('keydown', key);
+    window.addEventListener('blur', gone);
+    window.addEventListener('resize', gone);
+    return () => {
+      window.removeEventListener('mousedown', down);
+      window.removeEventListener('keydown', key);
+      window.removeEventListener('blur', gone);
+      window.removeEventListener('resize', gone);
+    };
+  }, []);
+  return (
+    <div
+      ref={ref}
+      className="ctx-menu"
+      role="menu"
+      aria-label="任务操作"
+      style={{ left: props.x, top: Math.min(props.y, window.innerHeight - 48) }}
+    >
+      <button role="menuitem" onClick={props.onRename}>
+        <Icon name="pen" size={14} />
+        重命名
+      </button>
+    </div>
   );
 }

@@ -156,6 +156,11 @@ app.whenReady().then(() => {
         permission_mode: mode,
       }),
   );
+  ipcMain.handle(
+    'riftd:title',
+    (_e, device: string, id: string, title: string) =>
+      riftdRequest('PUT', `${task(device, id)}/title`, { title }),
+  );
   ipcMain.handle('riftd:watch-devices', (_e, ids: string[]) =>
     stream.watch(Array.isArray(ids) ? ids.map(String) : []),
   );

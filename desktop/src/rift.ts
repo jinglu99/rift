@@ -51,6 +51,7 @@ export type Rift = {
     id: string,
     mode: PermissionMode,
   ): Promise<Reply<Task>>;
+  setTitle(device: string, id: string, title: string): Promise<Reply<Task>>;
   // Follow the events of these remote devices too.
   watchDevices(ids: string[]): Promise<void>;
   subscribe(

@@ -182,6 +182,60 @@ test('opens nested sub-agents in the drawer and marks a failed result', async ()
   await expect(drawer.getByLabel('结果')).not.toHaveClass(/err/);
 });
 
+test('renames a task from its title or the sidebar menu', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '你好');
+  await expect(page.getByText('收到：你好')).toBeVisible();
+  const title = page.locator('.head .title');
+  const side = page.getByRole('navigation', { name: '任务' });
+  const input = page.getByLabel('任务名称');
+  const toast = page.locator('.toast');
+  await expect(title).toHaveText('你好');
+
+  await title.dblclick();
+  await input.fill('跑一遍测试');
+  await input.press('Escape');
+  await expect(input).toHaveCount(0);
+  await expect(title).toHaveText('你好');
+
+  await title.dblclick();
+  await input.fill('   ');
+  await input.press('Enter');
+  await expect(toast).toHaveText('没能改名：任务名称不能为空');
+  await expect(title).toHaveText('你好');
+
+  await title.dblclick();
+  await input.fill('跑一遍测试');
+  await input.press('Enter');
+  await expect(title).toHaveText('跑一遍测试');
+  await expect(side.getByText('跑一遍测试')).toBeVisible();
+  await expect(page.getByText('收到：你好')).toHaveCount(1);
+
+  await page.reload();
+  await side.getByText('跑一遍测试').click();
+  await expect(title).toHaveText('跑一遍测试');
+
+  await side.getByText('跑一遍测试').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: '重命名' }).click();
+  await side.getByLabel('任务名称').fill('从侧边栏改');
+  await side.getByLabel('任务名称').press('Enter');
+  await expect(side.getByText('从侧边栏改')).toBeVisible();
+  await expect(title).toHaveText('从侧边栏改');
+
+  // Clicking away cancels; a rename riftd cannot take keeps the old title and says why.
+  await side.getByText('从侧边栏改').click({ button: 'right' });
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await rig.stopRiftd();
+  await title.dblclick();
+  await input.fill('改不了');
+  await input.press('Enter');
+  await expect(toast).toContainText('没能改名');
+  await expect(title).toHaveText('从侧边栏改');
+  await rig.startRiftd();
+});
+
 test('reconnects after riftd restarts and catches up', async () => {
   rig = await launch();
   const { page } = rig;

@@ -11,6 +11,7 @@ import {
   toggleChanges,
 } from './drawer';
 import { Markdown } from './Markdown';
+import { TitleEditor } from './TitleEditor';
 import {
   type AgentCard,
   type Block,
@@ -242,8 +243,10 @@ export function TaskView(props: {
   events: Event[];
   online: boolean;
   everConnected: boolean;
+  onRename: (title: string) => void;
 }) {
   const { task, events, online } = props;
+  const [editingTitle, setEditingTitle] = useState(false);
   const items = useMemo(() => conversation(events), [events]);
   const pending = useMemo(() => pendingRequests(events), [events]);
   const changed = useMemo(
@@ -364,7 +367,22 @@ export function TaskView(props: {
     <>
       <main className="main">
         <div className="head">
-          <span className="title">{task.title}</span>
+          {editingTitle ? (
+            <TitleEditor
+              className="title-input"
+              value={task.title}
+              onSave={props.onRename}
+              onClose={() => setEditingTitle(false)}
+            />
+          ) : (
+            <span
+              className="title"
+              title="双击改名"
+              onDoubleClick={() => setEditingTitle(true)}
+            >
+              {task.title}
+            </span>
+          )}
           <span className="chip">{agentShort[task.agent]}</span>
           <span className="route grow">
             <Icon name="laptop" size={12} />

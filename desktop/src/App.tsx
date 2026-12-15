@@ -2,7 +2,13 @@ import { useEffect, useReducer, useRef, useState } from 'react';
 import { NewTask } from './NewTask';
 import { SettingsView } from './SettingsView';
 import { Sidebar } from './Sidebar';
-import { initialState, reduce, taskKey } from '../../shared/state';
+import {
+  type DeviceTask,
+  initialState,
+  reduce,
+  taskKey,
+} from '../../shared/state';
+import { checkTitle } from './rename';
 import { TaskView } from './TaskView';
 import type { ServiceState } from './rift';
 import type { Device, Info } from '../../shared/types';
@@ -72,6 +78,7 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [devices, setDevices] = useState<Device[]>([]);
   const [service, setService] = useState<ServiceState>({ state: 'starting' });
+  const [notice, setNotice] = useState('');
   const routed = useRef(false);
   const now = useNow(30_000);
   const online = state.connection === 'up';
@@ -146,6 +153,24 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(''), 5_000);
+    return () => clearTimeout(t);
+  }, [notice]);
+
+  // The title on screen only changes when riftd confirms, so a failed rename leaves the old one.
+  const rename = async (t: DeviceTask, raw: string) => {
+    const c = checkTitle(raw);
+    if ('error' in c) {
+      setNotice(`没能改名：${c.error}`);
+      return;
+    }
+    if (c.title === t.title) return;
+    const r = await window.rift.setTitle(t.device, t.id, c.title);
+    if (!r.ok) setNotice(`没能改名：${r.error}`);
+  };
+
   const tasks = Object.values(state.tasks);
   const task = selected ? state.tasks[selected] : undefined;
 
@@ -180,6 +205,7 @@ export function App() {
         events={state.events[task.key] ?? []}
         online={online}
         everConnected={state.everConnected}
+        onRename={(title) => void rename(task, title)}
       />
     );
   else
@@ -199,6 +225,7 @@ export function App() {
         selected={task && !settingsOpen ? task.key : null}
         deviceName={deviceName}
         onSelect={select}
+        onRename={(t, title) => void rename(t, title)}
         onNew={() => select(null)}
         info={info}
         online={online}
@@ -208,6 +235,11 @@ export function App() {
         now={now}
       />
       {body}
+      {notice && (
+        <div className="toast" role="alert">
+          {notice}
+        </div>
+      )}
     </div>
   );
 }

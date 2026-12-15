@@ -49,7 +49,11 @@ export function reduce(s: State, a: Action): State {
   const key = taskKey(n.device, ev.task_id);
   const list = s.events[key] ?? [];
   if (list.length > 0 && list[list.length - 1].seq >= ev.seq) return s;
-  return { ...s, events: { ...s.events, [key]: [...list, ev] } };
+  const next = { ...s, events: { ...s.events, [key]: [...list, ev] } };
+  const t = s.tasks[key];
+  if (ev.type === 'title' && t && ev.text)
+    next.tasks = { ...s.tasks, [key]: { ...t, title: ev.text } };
+  return next;
 }
 
 export type DirGroup<T extends DeviceTask = DeviceTask> = {
