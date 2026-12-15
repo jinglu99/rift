@@ -31,7 +31,7 @@
 ```markdown
 # NNNN 标题
 
-> 日期：YYYY-MM-DD ｜ 状态：草稿 / 生效 / 已被 NNNN 取代 ｜ 级别：重要（负责人确认）/ 一般（自定）｜ 来源：M? 方案 / 某次开发
+> 日期：YYYY-MM-DD ｜ 状态：生效 / 已被 NNNN 取代 ｜ 级别：重要（负责人确认）/ 一般（自定）｜ 来源：M? 方案 / 某次开发
 
 ## 背景
 为什么要做这个决定，当时的限制是什么。
@@ -62,19 +62,19 @@
 | [0010](0010-fake-claude-in-go.md) | 假 Claude Code 用 Go 编写 | 生效 |
 | [0011](0011-protocol-type-sync-check.md) | Go 与 TS 协议类型用测试比较字段名 | 生效 |
 | [0012](0012-version-file.md) | 版本号统一来源：根目录 VERSION | 生效 |
-| [0013](0013-identity-token-format.md) | 身份令牌用 Ed25519 紧凑格式 | 生效 |
+| [0013](0013-identity-token-format.md) | 身份令牌用 Ed25519 紧凑格式 | 部分被 0049 取代 |
 | [0014](0014-fake-tailnet-build-tag.md) | 假 tailnet 只在 rifttest 构建标签下编译 | 生效 |
 | [0015](0015-join-command-bootstrap.md) | 设备用加入命令加入，第一台由 rift-server init 生成 | 生效 |
 | [0016](0016-device-load-metrics.md) | 设备负载的取值口径 | 生效 |
 | [0017](0017-tsnet-no-log-upload.md) | tsnet 不上传日志，实现放在 internal/tailnet/ts | 生效 |
 | [0018](0018-policy-hujson-patch.md) | 访问规则以 HuJSON 补丁方式写入 | 生效 |
-| [0019](0019-rift-server-owner-tag.md) | OAuth 凭证只挂管理标签 tag:rift-server | 生效 |
+| [0019](0019-rift-server-owner-tag.md) | OAuth 凭证只挂管理标签 tag:rift-server（只在配了 Tailscale 时适用，0047） | 生效 |
 | [0020](0020-install-from-github-releases.md) | 一行安装脚本从 GitHub Releases 下载 | 生效 |
 | [0021](0021-workdir-cli.md) | 没有桌面端的设备用 riftd workdir 管理工作目录 | 生效 |
 | [0022](0022-join-code-kind.md) | 加入码分设备和手机两种 | 生效 |
 | [0023](0023-desktop-qr-library.md) | 桌面端二维码用 qrcode-generator 画成 SVG | 生效 |
 | [0024](0024-shared-ts.md) | 桌面和手机共用的纯 TS 放在 shared/ | 生效 |
-| [0025](0025-mobile-embedded-node.md) | 手机内嵌 Go 节点，界面经带密钥的回环接口访问 | 生效 |
+| [0025](0025-mobile-embedded-node.md) | 手机内嵌 Go 节点，界面经带密钥的回环接口访问（节点可只走中转，0047） | 生效 |
 | [0026](0026-android-signing.md) | Android 签名密钥只放在负责人电脑上，本地打包 | 生效 |
 | [0027](0027-gomobile-outside-gomod.md) | gomobile 依赖不进 go.mod，只在打包手机节点时临时加入 | 生效 |
 | [0028](0028-android-version-code.md) | Android versionCode 由 VERSION 推出 | 生效 |
@@ -94,9 +94,9 @@
 | [0042](0042-app-icon.md) | 应用图标由 scripts/icons.cjs 一处生成 | 生效 |
 | [0043](0043-background-and-side-question-panels.md) | 后台任务面板（经 Claude 读后台命令输出）和侧边追问面板（查询接口、问答存 SQLite） | 生效 |
 | [0045](0045-sidebar-project-menu.md) | 左侧栏项目分组的悬停按钮和“更多操作”菜单；隐藏项目只存在桌面端 localStorage | 生效 |
-| [0047](0047-server-relay-optional-tailnet.md) | 服务端中转，tsnet 变成可选 | 草稿 |
-| [0048](0048-device-key-mutual-tls.md) | 设备密钥与端到端双向 TLS | 草稿 |
-| [0049](0049-token-binds-device-key.md) | 身份令牌绑定设备公钥 | 草稿 |
-| [0050](0050-relay-wire-protocol.md) | 中转协议：控制连接 + 每条流一条 WebSocket | 草稿 |
-| [0051](0051-path-selection.md) | 选路、切换和设备目录以服务端为准 | 草稿 |
-| [0052](0052-relay-limits.md) | 中转的鉴权、限额和用量统计 | 草稿 |
+| [0047](0047-server-relay-optional-tailnet.md) | 服务端中转，tsnet 变成可选 | 生效 |
+| [0048](0048-device-key-mutual-tls.md) | 设备密钥与端到端双向 TLS 1.3（含加固项） | 生效 |
+| [0049](0049-token-binds-device-key.md) | 身份令牌绑定设备公钥 | 生效 |
+| [0050](0050-relay-wire-protocol.md) | 中转协议：控制连接 + 每条流一条 WebSocket | 生效 |
+| [0051](0051-path-selection.md) | 选路、切换和设备目录以服务端为准 | 生效 |
+| [0052](0052-relay-limits.md) | 中转默认开启、不限流量，防滥用上限和按天统计 | 生效 |

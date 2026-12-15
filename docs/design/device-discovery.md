@@ -1,9 +1,12 @@
 # 设备自动发现与零配置组网
 
-> 更新：2026-12-15（已按多人分享方案改写，服务端设计见 [sharing-and-server.md](./sharing-and-server.md)；子网服务器见 [subnet-devices.md](./subnet-devices.md)）
+> 更新：2026-12-15（标注被 relay-and-connectivity.md 取代的部分；此前已按多人分享方案改写，服务端设计见 [sharing-and-server.md](./sharing-and-server.md)；子网服务器见 [subnet-devices.md](./subnet-devices.md)）
+> **部分已被取代（2026-12-15）**：第 1 节的设计原则和 3.2–3.6 节（tailnet 是唯一的连接层、鉴权第一关是 tailnet 标签、设备目录取 tailnet 与服务端的交集）已被 [relay-and-connectivity.md](./relay-and-connectivity.md) 取代：设备之间先试 tsnet、不通经服务端中转；每条连接跑 TLS 1.3 双向认证，鉴权第一关是对端公钥和令牌里的公钥哈希；设备目录以服务端为准；tsnet 和访问规则只在服务端配了 Tailscale 凭证时存在（决策 0047–0051）。登录和加入部分另见 accounts-and-devices.md。下面正文保留作历史。
 > 目标：一台设备加入之后，自动发现并连上其他设备；不需要在任何设备上手动填写其他设备的地址、端口或密钥。
 
 ## 1. 设计原则
+
+> 已被取代，见 [relay-and-connectivity.md](./relay-and-connectivity.md) 第 3 节。
 
 - **tailnet 负责“怎么连”**：地址分配、NAT 穿透、中继兜底、加密，全部由 tailnet 完成。我们不保存任何 IP 或端口配置。
 - **服务端负责“谁能用哪台”**：设备归属和分享规则存在 Rift 服务端；tailnet 只区分“是不是 Rift 的设备”。
@@ -44,6 +47,8 @@ riftd 和手机订阅 tailnet 成员变化（WatchIPNBus），同时从服务端
 
 ### 3.2 tailnet 访问规则（服务端自动写入）
 
+> 只在服务端配了 Tailscale 凭证时适用（决策 0047）。
+
 由 Rift 服务端通过 Tailscale API 自动写入并维护（已定），用户不用手动操作。示意：
 
 ```jsonc
@@ -68,6 +73,8 @@ Rift 的设备在 tailnet 上只提供 7443：riftd 内嵌的 tsnet 成员只提
 
 ### 3.3 发现：监听成员变化，而不是定期扫描
 
+> 已被取代：设备目录以服务端为准，tailnet 成员列表只用来判断能不能走 tsnet（relay-and-connectivity.md 第 7 节，决策 0051）。
+
 - 每个 riftd 和手机 App 订阅 `WatchIPNBus`，从 `Status().Peer` 中筛选出 `Tags` 包含 `tag:rift-device` 的成员。
 - 同时从服务端拉取“我能用的设备”（自己的设备 + 别人分享给我的设备 + 子网服务器），分享规则变化时服务端通知客户端重新拉取。
 - 两份结果取交集，与本机目录对比：
@@ -77,6 +84,8 @@ Rift 的设备在 tailnet 上只提供 7443：riftd 内嵌的 tsnet 成员只提
 - 兜底：每 60 秒对在线设备做一次 `/v1/info` 心跳，刷新负载和 Agent 登录状态。
 
 ### 3.4 握手：固定端口 + 自描述接口
+
+> 部分已被取代：7443 上先做 TLS 1.3 双向握手；`device_id` 是服务端设备 ID（relay-and-connectivity.md 第 5、9 节）。
 
 每个 riftd 在 tailnet 地址上监听固定端口 `7443`，提供：
 
@@ -103,6 +112,8 @@ GET /v1/info
 
 ### 3.5 授权：tailnet 标签 + 身份令牌
 
+> 已被取代，见 relay-and-connectivity.md 5.1 节（决策 0048、0049）。
+
 riftd 收到任何请求时：
 1. 用 `LocalClient.WhoIs(remoteAddr)` 查出对方的 tailnet 设备 ID 和标签，必须带 `tag:rift-client` 或 `tag:rift-device`
 2. 校验请求带的身份令牌：用服务端公钥验签、未过期；令牌里绑定了签发时的设备 ID，必须和第 1 步查到的一致（令牌被拷到别的设备上也用不了）
@@ -112,6 +123,8 @@ riftd 收到任何请求时：
 本机桌面端走只有当前系统用户能访问的本地连接（Unix socket 权限 0600；Windows 上用命名管道），视为设备主人本人。
 
 ### 3.6 设备目录
+
+> 已被取代：目录来自服务端 `accessible-devices`，每台设备带当前连接方式；服务端不可用时的行为见 relay-and-connectivity.md 8.3 节。
 
 - 每个 riftd 在本机 SQLite 里维护设备目录，数据来自 tailnet、服务端和各设备的 `/v1/info`，可以随时重建。
 - 手机端在内存里维护目录，回到前台时重新拉一次。

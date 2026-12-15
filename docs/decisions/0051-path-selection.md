@@ -1,6 +1,6 @@
 # 0051 选路、切换和设备目录以服务端为准
 
-> 日期：2026-12-15 ｜ 状态：草稿（随设计批准生效）｜ 级别：一般（自定）｜ 来源：设计 [relay-and-connectivity.md](../design/relay-and-connectivity.md) 第 7 节
+> 日期：2026-12-15 ｜ 状态：生效 ｜ 级别：一般（自定）｜ 来源：设计 [relay-and-connectivity.md](../design/relay-and-connectivity.md) 第 7 节
 
 ## 决定
 

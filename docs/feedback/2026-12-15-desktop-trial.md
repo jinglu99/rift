@@ -35,7 +35,7 @@
 | 25 | 左侧栏项目菜单里没有“搜索任务” | Rift 没有任务搜索，左侧栏只能翻 | 待定：按标题和对话内容搜索本机和其他设备的任务，项目菜单里的入口预先限定在这个项目 | 待做 |
 | 26 | 左侧栏项目菜单里没有“归档所有任务” | Rift 任务没有归档状态，结束的任务一直留在左侧栏 | 待定：任务增加归档（riftd 存状态，左侧栏默认不显示，可查看已归档），项目菜单可一次归档这个项目的全部已结束任务 | 待做 |
 | 27 | 没有“先出计划”的入口；Claude 进入计划模式（EnterPlanMode）时也没有专门的确认卡片 | #20 只做了计划写好后的审批（ExitPlanMode），EnterPlanMode 仍是通用审批卡片；新建任务和输入框都没法让 Claude 先出计划 | 见下方方案 R（负责人已确认协议改动和计划期间降为每次询问） | 计划模式自动放行命令的漏洞已修复（db8eb22）；其余修复中（会话「Rift 反馈 #20」） |
-| 28 | 希望 server 做成中继服务，设备之间不能直连时走中继；tsnet 可选，加入了就先试 tsnet，不行再退回中继 | 设备之间只能经 tailnet 互连（`internal/devices` 的 `Dialer` 只经 tsnet 拨号），服务端必须配 Tailscale OAuth 凭证；鉴权第一关是 tailnet WhoIs 标签（`internal/auth`），离开 tailnet 就没有身份；网络屏蔽 UDP / DERP 时设备之间彻底不通 | 见 [relay-and-connectivity.md](../design/relay-and-connectivity.md)：服务端中转 + 设备密钥双向 TLS + 令牌绑定公钥，tsnet 优先、不通退回中转；决策草稿 0047–0052；建议新开里程碑 M4.6，排在 M4.5 之后 | 设计中 |
+| 28 | 希望 server 做成中继服务，设备之间不能直连时走中继；tsnet 可选，加入了就先试 tsnet，不行再退回中继 | 设备之间只能经 tailnet 互连（`internal/devices` 的 `Dialer` 只经 tsnet 拨号），服务端必须配 Tailscale OAuth 凭证；鉴权第一关是 tailnet WhoIs 标签（`internal/auth`），离开 tailnet 就没有身份；网络屏蔽 UDP / DERP 时设备之间彻底不通 | 见 [relay-and-connectivity.md](../design/relay-and-connectivity.md)：服务端中转 + 设备密钥双向 TLS + 令牌绑定公钥，tsnet 优先、不通退回中转；决策 0047–0052（负责人 2026-12-15 确认）；新开里程碑 M4.6，排在 M4.5 之后 | 设计已确认，待 M4.5 合入后开工（M4.6） |
 
 ## 方案（第二版，按“一起装、一起升级，关窗口不停”）
 

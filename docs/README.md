@@ -24,7 +24,7 @@
 | [sharing-and-server.md](design/sharing-and-server.md) | 用户、邀请、分享规则、身份令牌、rift-server 职责 |
 | [device-discovery.md](design/device-discovery.md) | tailnet 加入、访问规则、发现、握手、鉴权 |
 | [subnet-devices.md](design/subnet-devices.md) | 子网服务器作为设备（V1.1） |
-| [relay-and-connectivity.md](design/relay-and-connectivity.md) | 设备连接：服务端中转、可选 tailnet、设备密钥和端到端加密、选路（设计中，反馈 #28） |
+| [relay-and-connectivity.md](design/relay-and-connectivity.md) | 设备连接：服务端中转、可选 tailnet、设备密钥和端到端加密、选路（2026-12-15 确认，反馈 #28，实现在 M4.6） |
 | [testing.md](design/testing.md) | 测试分层、假 Agent、e2e、发版检查清单 |
 
 ## plans
