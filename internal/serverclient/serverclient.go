@@ -337,9 +337,24 @@ func forwardable(method, rest string) bool {
 	return false
 }
 
+// plainPath allows only letters, digits, '_', '-' and single '/' separators, so nothing can be re-decoded into "..", a query or another route.
+func plainPath(rest string) bool {
+	for _, seg := range strings.Split(rest, "/") {
+		if seg == "" {
+			return false
+		}
+		for _, c := range seg {
+			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // Forward relays one whitelisted account request to rift-server /v1/<rest> with this device's credential.
 func (c *Client) Forward(w http.ResponseWriter, r *http.Request, rest string) {
-	if strings.Contains(rest, "..") || !forwardable(r.Method, rest) {
+	if !plainPath(rest) || !forwardable(r.Method, rest) {
 		writeError(w, http.StatusNotFound, "不支持转发这个请求")
 		return
 	}

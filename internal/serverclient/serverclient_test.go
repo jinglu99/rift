@@ -232,6 +232,9 @@ func TestForward(t *testing.T) {
 		{"GET", "password", false},
 		{"POST", "admin/users/u1/delete", false},
 		{"GET", "devices/../token", false},
+		{"DELETE", "devices/%2e%2e%2ftrust", false},
+		{"DELETE", "devices/d1?x=", false},
+		{"POST", "admin/users/u 1/disable", false},
 	} {
 		got = nil
 		req := httptest.NewRequest(tc.method, "/x?user_id=u2", strings.NewReader(`{}`))
