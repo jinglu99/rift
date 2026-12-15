@@ -28,19 +28,4 @@ git push -q origin "$commit:refs/heads/$ref"
 trap 'rm -f "$index"; git push -q origin --delete "$ref" || true' EXIT
 echo "已推送 $ref（$commit），等待 CI 开始…"
 
-run=""
-for _ in $(seq 1 60); do
-  run="$(gh run list --workflow ci --branch "$ref" --commit "$commit" --limit 1 --json databaseId -q '.[0].databaseId')"
-  [ -n "$run" ] && break
-  sleep 5
-done
-[ -n "$run" ] || { echo "5 分钟内没有等到 CI 运行" >&2; exit 1; }
-
-gh run view "$run" --json url -q .url
-status=0
-gh run watch "$run" --exit-status --interval 30 >/dev/null || status=$?
-gh run view "$run"
-if [ "$status" -ne 0 ]; then
-  gh run view "$run" --log-failed | tail -200
-fi
-exit "$status"
+"$(dirname "$0")/ci-watch.sh" "$ref" "$commit"

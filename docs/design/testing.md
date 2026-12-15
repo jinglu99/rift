@@ -8,7 +8,7 @@
 |---|---|---|---|
 | 单测 | `make check` | 每次改动、CI | 无网络、无登录、无真实 Agent |
 | 集成测试 | `make check`（`go test -count=1 ./test/integration/...`） | 每次改动、CI | 编译出的真实 riftd + `test/fake-agents/` |
-| e2e | `make e2e`（只在 CI 的 macOS runner 上跑；提交前用 `make e2e-ci`） | 每次推送、PR | 打包后的桌面端 + 真实 riftd + 假 Agent |
+| e2e | `make e2e`（只在 CI 的 Linux 和 macOS runner 上跑；提交前用 `make e2e-ci`） | 每次推送、PR | 打包后的桌面端 + 真实 riftd + 假 Agent |
 | 发版检查清单 | 人工 | 发版前 | 真实 Agent、真实 tailnet、真机 |
 
 前三层都不能依赖网络、Agent 登录状态或本机已安装的 CLI，保证任何机器上结果一致。真实环境只在第 5 节的清单里覆盖。
@@ -52,8 +52,10 @@
 - 打包的应用经 `RIFTD_SOCKET` 连到用例自己的 riftd，跳过后台服务注册（决策 0029），不碰跑测试那台电脑的 launchd / systemd。
 - 每个用例独立的 riftd socket、`HOME` 和 `--user-data-dir`，互不影响；启动时预先登记一个项目（允许的工作目录）。
 - 现有用例：没加入服务端时打开就进设置页，新建任务页显示本机和 Claude Code；安装包里的 riftd 版本和 `VERSION` 一致；新建任务 → 等审批 → ⌘↵ 批准 → 完成；拒绝并说明、本任务内总是允许某个命令前缀；riftd 被杀掉再启动后自动重连、补齐且不重复；riftd 未运行时显示“后台服务没能启动”和重试，不提示终端命令；打包后的渲染页带内容安全策略；设置页的设备一节显示本机负载和 Agent，未加入时“添加设备”提示先加入；设置页粘贴整条安装命令加入服务端（`launch({ fake: true })` 用 `e2e/fake-riftd.ts` 代替 riftd，校验链接提取、错误提示、加入后显示“<地址> · 已连接”，重新打开后进新建任务）；多设备：经 `launch({ network: true })` 启动 rift-server、假 Tailscale API 和假 tailnet，第二台设备加入后在设备页显示在线、复制加入命令、停掉后显示离线；在新建任务里选另一台设备为执行设备，任务在那台设备上运行，经本机批准并完成，侧栏标出设备名，它的终端在那台设备的项目目录里打开。终端面板：`pwd` 显示项目目录，切到别的任务再回来 shell 和输出都还在，关标签后再开是新的 shell；项目目录移出白名单时显示原因，加回后「重试」能打开。设置页（决策 0044）：没加入时进“账号”，加入后重开进“通用”；⌘, 打开、Esc 返回（输入框里不返回）、本次运行内回到上次的位置；搜索设置项和项目、回车跳转、Esc 清空；新建任务“管理项目…”打开“项目”且草稿保留；单台设备子页跳到项目子页；有任务等待时“返回任务”显示数量；窗口变窄后导航收成图标、放大镜展开搜索。
-- 只在 GitHub Actions 上跑（决策 0068）：`.github/workflows/ci.yml` 的 `e2e` 任务在 `macos-latest` 上执行 `make e2e`，和 Linux 上的 `go`、`desktop`、`mobile` 三个检查任务并行；每次推送和 PR 都跑，只改文档时跳过。macOS 以外的平台还没跑通。
-- 不在本机或测试 Mac 上跑 e2e（窗口会弹出、抢焦点）。提交前要看结果时用 `make e2e-ci`：把当前工作区（含未提交改动）做成快照推到临时分支 `ci-e2e/…`，等 CI 结束打印结果和失败日志，然后删掉临时分支；当前分支、index、stash 都不动。需要已登录的 `gh`。失败时运行页的 `e2e-results` 附件里有 `desktop/test-results`。
+- 只在 GitHub Actions 上跑（决策 0068、0074）：`.github/workflows/ci.yml` 的 `e2e-linux`（ubuntu，用 xvfb 虚拟屏幕）和 `e2e-macos`（`macos-latest`）都执行 `make e2e`，和 `go`、`desktop`、`mobile` 三个检查任务并行；每次推送和 PR 都跑，只改文档时跳过。
+- 同一分支（例如 `dev`）连续推送时只保留最新的一轮 CI，旧的被取消；`make ci-watch` 会改等包含它的新提交那一轮（决策 0074）。
+- 不在本机跑 e2e（窗口会弹出、抢焦点）。提交前要看结果时用 `make e2e-ci`：把当前工作区（含未提交改动）做成快照推到临时分支 `ci-e2e/…`，等 CI 结束打印结果和失败日志，然后删掉临时分支；当前分支、index、stash 都不动。需要已登录的 `gh`。失败时运行页的 `e2e-linux-results` / `e2e-macos-results` 附件里有 `desktop/test-results`。
+- GitHub 的 macOS arm64 机器常排不上队（决策 0074）：开发分支和 `dev` 上，`make e2e-ci`、`make ci-watch BRANCH=<分支>` 只要求 Linux e2e 通过；`e2e-macos` 分到了机器就等它、失败算失败，其他任务结束时还在排队就不等，报告“未跑”。进 `main` 前跑 `make ci-watch BRANCH=dev FULL=1`，macOS e2e 必须通过：排队超过 15 分钟（`RIFT_E2E_QUEUE_MINUTES` 可改）或没开始就被结束时，用 `scripts/e2e-lan.sh` 把同一个提交 `git archive` 交给局域网测试 Mac（默认 `jinglu@192.168.2.6`，`RIFT_E2E_HOST`、`RIFT_E2E_KEY` 可改）上的 e2e 队列跑 `make e2e`，结果代替 GitHub 上的 macOS e2e，报告里注明代跑。队列由 `make lan-ci-install` 装在测试 Mac 上（LaunchAgent `dev.rift.lan-ci`，目录 `~/rift-e2e/ci`），多个任务按先后排队、一次跑一个，每个限时 40 分钟。测试 Mac 需要 `~/rift-e2e/tools/go` 和 `~/rift-e2e/tools/node`（版本和 `go.mod`、`.nvmrc` 一致）；`desktop/node_modules` 留在那边，锁文件变了才重装。也可以手动 `make e2e-lan COMMIT=<提交>`。
 - 手机端暂无自动化 e2e，靠第 5 节清单。
 
 ## 5. 发版检查清单
@@ -81,4 +83,4 @@
 3. 改了界面或桌面端与 riftd 的链路，CI 上的 e2e 通过（提交前用 `make e2e-ci`）；e2e 覆盖不到的界面，实际启动看过；
 4. 发版前过一遍第 5 节清单。
 
-集成流程（决策 0069）：开发分支 CI 全绿 → 快进推送到 `dev` → `dev` 上完整 CI 再跑一遍 → 负责人确认后快进推送到 `main`。详见 `AGENTS.md`「分支与集成」。
+集成流程（决策 0069）：开发分支 CI 全绿 → 快进推送到 `dev` → `dev` 上 CI 再跑一遍 → `make ci-watch BRANCH=dev FULL=1` 补齐 macOS e2e → 负责人确认后快进推送到 `main`。详见 `AGENTS.md`「分支与集成」。

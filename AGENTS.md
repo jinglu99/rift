@@ -65,8 +65,11 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 |---|---|
 | `make setup` | 安装桌面端和手机端依赖（`setup-desktop` / `setup-mobile` 只装一端，CI 用） |
 | `make check` | gofmt、go vet、go 单测和集成测试；桌面端类型检查、lint、vitest；手机端类型检查、jest |
-| `make e2e` | 编译 riftd、打包桌面端，用 Playwright 跑 e2e；只由 CI 的 macOS 任务调用，不在本机跑（决策 0068） |
-| `make e2e-ci` | 把当前工作区（含未提交改动）推到临时分支，等 GitHub Actions 跑完 check 和 e2e 后打印结果并删分支 |
+| `make e2e` | 编译 riftd、打包桌面端，用 Playwright 跑 e2e；只由 CI 的 Linux 和 macOS e2e 任务调用，不在本机跑（决策 0068、0074） |
+| `make e2e-ci` | 把当前工作区（含未提交改动）推到临时分支，等 GitHub Actions 跑完 check 和 e2e 后打印结果并删分支；macOS e2e 没分到机器不阻塞（决策 0074） |
+| `make ci-watch BRANCH=<分支>` | 等某个分支（默认 `dev`）最新提交的 CI；加 `FULL=1` 还要求 macOS e2e 通过，GitHub 分不到 Mac 时改由局域网测试 Mac 跑（进 main 前用） |
+| `make e2e-lan COMMIT=<提交>` | 在局域网测试 Mac 上的 e2e 队列里排队跑某个提交的 e2e（默认 `HEAD`），只作进 main 前 GitHub 分不到 Mac 时的后备 |
+| `make lan-ci-install` | 在测试 Mac 上安装或更新 e2e 队列（多个任务同时要跑时按先后排队，决策 0074） |
 | `make desktop-riftd` | 按 `VERSION` 编译要放进桌面端安装包的 riftd 到 `bin/app/riftd`（决策 0029） |
 | `make desktop-package` | 编好 riftd 后打出桌面端安装包到 `desktop/out/make/` |
 | `make go-check` / `desktop-check` / `mobile-check` | 只检查一部分 |
@@ -96,7 +99,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 
 1. `make check` 通过（含三端单测和集成测试），并在回复里贴出结果。
 2. 每个功能都要有测试覆盖：正常流程、出错流程、拒绝或越权流程都要测到；只有纯界面靠 e2e 或人工验收，只做参数解析和组装的入口（`cmd/`、Electron `main.ts`）靠集成测试覆盖。测试要亲眼看到它失败过：修 bug 先写一个在旧代码上失败的测试；补测试时把被测代码临时改坏，确认测试会失败。纯文案、样式、配置、重命名不需要新测试。
-3. 改了界面或桌面端与 riftd 之间的链路，用 `make e2e-ci`（或推送后看 CI）确认 GitHub Actions 上的 e2e 通过并贴出结果，不在本机跑 e2e；e2e 覆盖不到的界面，实际启动应用看过；看不了就明说没验证。
+3. 改了界面或桌面端与 riftd 之间的链路，用 `make e2e-ci`（或推送后看 CI）确认 GitHub Actions 上的 e2e 通过并贴出结果（写明 macOS e2e 是否跑了），不在本机跑 e2e；e2e 覆盖不到的界面，实际启动应用看过；看不了就明说没验证。
 4. 测试不依赖网络、Agent 登录状态或本机已安装的 CLI；需要 Agent 时用 `test/fake-agents/`。
 5. 改了已定的设计或决策，同步更新 `docs/design/` 里对应的文档；新做的技术决策写进 `docs/decisions/`，产品层面的决策写进 `docs/product/requirements.md` 第 7 节；新文档按 `docs/README.md` 的规则放置并登记。
 
@@ -149,12 +152,12 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 
 ## 分支与集成（决策 0069）
 
-开发分支 → `dev` → `main`，每一步都要 CI 全绿（Go / 桌面端 / 手机端检查 + macOS e2e）：
+开发分支 → `dev` → `main`，每一步都要 CI 全绿（Go / 桌面端 / 手机端检查 + Linux e2e；macOS e2e 分到机器就要通过，分不到不阻塞，只有进 `main` 前必须通过，决策 0074）：
 
 1. 在自己的开发分支上完成开发并提交，先变基到最新的 `origin/dev`。
 2. 用 `make e2e-ci`（或推送开发分支）跑完整 CI；全部通过才能进下一步。
 3. 快进推送到远端 `dev`（`git push origin HEAD:dev`，不强推）；`dev` 是专用的集成分支，只接收 CI 已通过的开发分支。
-4. `dev` 上的这次推送再跑一遍完整 CI，验证合到一起之后的结果。
-5. `dev` 通过后把结果报告负责人，**负责人确认后**才把 `dev` 快进推送到 `main`；不从开发分支直接推 `main`。
+4. `dev` 上的这次推送再跑一遍完整 CI（`make ci-watch BRANCH=dev`），验证合到一起之后的结果。
+5. `dev` 通过后跑完整测试 `make ci-watch BRANCH=dev FULL=1`（要求 macOS e2e 通过，GitHub 超过 15 分钟分不到 Mac 时由局域网测试 Mac 代跑），把结果报告负责人，**负责人确认后**才把 `dev` 快进推送到 `main`；不从开发分支直接推 `main`。
 
 任一步 CI 失败：在开发分支上修好，从第 1 步重来；不在 `dev` 或 `main` 上直接改。

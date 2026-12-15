@@ -49,8 +49,35 @@ jobs:
       - run: make setup-mobile
       - run: make mobile-check
 
-  # Packaged app + real riftd + fake agents; macOS because that is the platform e2e supports (decision 0068).
-  e2e:
+  # Packaged app + real riftd + fake agents (decision 0074): Linux must pass; the macOS job often waits
+  # for a runner, so scripts/ci-watch.sh only requires it on the way into main.
+  e2e-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: make setup-desktop
+      - run: sudo apt-get update && sudo apt-get install -y xvfb
+      # Ubuntu 24.04 blocks the unprivileged user namespaces Chromium's sandbox needs.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: xvfb-run -a -s "-screen 0 1920x1080x24" make e2e
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-linux-results
+          path: desktop/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+  e2e-macos:
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -68,7 +95,7 @@ jobs:
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-results
+          name: e2e-macos-results
           path: desktop/test-results
           if-no-files-found: ignore
           retention-days: 7

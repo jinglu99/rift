@@ -4,7 +4,7 @@ PUBLIC_NPM := https://registry.npmjs.org
 VERSION := $(shell cat VERSION)
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: setup setup-desktop setup-mobile build dist release check go-check desktop-check mobile-check mobile-native mobile-apk e2e e2e-ci desktop-riftd desktop-package icons fmt dev-riftd dev-desktop dev-mobile clean
+.PHONY: setup setup-desktop setup-mobile build dist release check go-check desktop-check mobile-check mobile-native mobile-apk e2e e2e-ci e2e-lan lan-ci-install ci-watch desktop-riftd desktop-package icons fmt dev-riftd dev-desktop dev-mobile clean
 
 setup: setup-desktop setup-mobile
 
@@ -56,7 +56,7 @@ desktop-riftd:
 desktop-package: desktop-riftd
 	cd desktop && npm run make
 
-# Run by GitHub Actions on macOS, not locally (decision 0068): packages the desktop app and drives it
+# Run by GitHub Actions on Linux and macOS, not locally (decisions 0068, 0074): packages the desktop app and drives it
 # against a real riftd with fake agents. riftd is the rifttest build so the multi-device tests can use the fake tailnet (decision 0014).
 e2e: desktop-riftd
 	go build -tags rifttest -o bin/e2e/riftd ./cmd/riftd
@@ -68,6 +68,19 @@ e2e: desktop-riftd
 # Runs CI (check + e2e) on a snapshot of the working tree via a temporary branch, then deletes the branch.
 e2e-ci:
 	scripts/e2e-ci.sh
+
+# Queues e2e for COMMIT (default HEAD) on the LAN test Mac and waits; the fallback when GitHub has no macOS runner (decision 0074).
+e2e-lan:
+	scripts/e2e-lan.sh $(or $(COMMIT),HEAD)
+
+# Installs or updates the e2e queue on the LAN test Mac.
+lan-ci-install:
+	scripts/lan-ci/install.sh
+
+# Waits for the CI run of BRANCH (default dev) at origin/BRANCH; FULL=1 (before main) also requires macOS e2e.
+ci-watch:
+	git fetch -q origin
+	RIFT_CI_FULL=$(if $(FULL),1,0) scripts/ci-watch.sh $(or $(BRANCH),dev)
 
 # App icons for desktop and mobile from the design in scripts/icons.cjs; macOS only (iconutil).
 icons:
