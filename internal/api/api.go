@@ -39,6 +39,8 @@ type Services struct {
 	TerminalPing time.Duration
 	// Remote serves the tailnet listener: no device management, no forwarding, no whitelist edits, no account.
 	Remote bool
+	// RemoteAgent serves POST /v1/remote-agent for other devices' tasks; mounted only when Remote.
+	RemoteAgent http.Handler
 }
 
 // Joined is what exists only after this device has logged in; the zero value means logged out.
@@ -64,6 +66,9 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 		}
 		writeJSON(w, http.StatusOK, in)
 	})
+	if svc.Remote && svc.RemoteAgent != nil {
+		mux.Handle("POST /v1/remote-agent", svc.RemoteAgent)
+	}
 	if !svc.Remote {
 		svc.mountDevices(mux, info)
 		if svc.Account != nil {
@@ -240,6 +245,14 @@ func (s Services) mount(mux *http.ServeMux) {
 			return
 		}
 		t, err := s.Tasks.SetPlanMode(r.Context(), r.PathValue("id"), req.Plan)
+		reply(w, http.StatusOK, t, err)
+	}))
+	mux.HandleFunc("PUT /v1/tasks/{id}/model", s.task(true, func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.SetModelRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		t, err := s.Tasks.SetModel(r.Context(), r.PathValue("id"), req.Model)
 		reply(w, http.StatusOK, t, err)
 	}))
 	mux.HandleFunc("PUT /v1/tasks/{id}/title", s.task(true, func(w http.ResponseWriter, r *http.Request) {

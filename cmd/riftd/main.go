@@ -33,6 +33,7 @@ import (
 	"rift/internal/prompt"
 	"rift/internal/protocol"
 	"rift/internal/relay"
+	"rift/internal/remoteagent"
 	"rift/internal/serverclient"
 	"rift/internal/service"
 	"rift/internal/store"
@@ -87,6 +88,30 @@ type remote struct {
 	multi     *peerlink.MultiListener
 	dialer    *peerlink.Dialer
 	closeIdle func()
+	// agents talks to other devices' /v1/remote-agent; no client timeout because polls are long-lived.
+	agents *http.Client
+	client *serverclient.Client
+}
+
+// delegatedAgent reaches deviceID for a shared user through a rift-server delegation, failing unless the server vouches for it now.
+func (rm *remote) delegatedAgent(ctx context.Context, deviceID string, kind protocol.AgentKind, userID string) (agent.Adapter, error) {
+	serverPub, err := rm.client.Saved().Pubkey()
+	if err != nil {
+		return nil, err
+	}
+	d := &remoteagent.Delegation{User: userID, Agent: deviceID, ServerPubkey: serverPub, Fetch: rm.client.DelegationToken,
+		Reach: func(dev protocol.AccessibleDevice) error {
+			if _, err := rm.dialer.CheckPin(dev.DeviceID, dev.Pubkey); err != nil {
+				return err
+			}
+			rm.dialer.AddDelegated(peerlink.Target{DeviceID: dev.DeviceID, Pubkey: dev.Pubkey, NodeID: dev.NodeID,
+				TailnetOnline: dev.NodeID != "", RelayOnline: dev.RelayOnline})
+			return nil
+		}}
+	if _, err := d.Token(ctx); err != nil {
+		return nil, err
+	}
+	return &remoteagent.Adapter{Client: rm.agents, DeviceID: deviceID, Engine: kind, Delegation: d}, nil
 }
 
 // sessionHolder holds the remote half, which appears and disappears as the device logs in and out.
@@ -252,11 +277,41 @@ func up(args []string) error {
 		return auth.Trust{}, false
 	}
 	adapters := []agent.Adapter{claude.New(), agy.New()}
+	agentHost := remoteagent.NewHost(remoteagent.HostOptions{DataDir: *dataDir, Home: home, Adapters: adapters})
+	defer agentHost.Close()
+	selfID := func() string {
+		if m := acct.Load(); m != nil {
+			if s := m.Session(); s != nil {
+				return s.Client.Saved().DeviceID
+			}
+		}
+		return ""
+	}
 	tm, err := tasks.New(ctx, tasks.Options{Store: st, Workdirs: wd, Adapters: adapters,
 		Shared: func(uid string) ([]string, bool) {
 			t, ok := trust()
 			sh, shared := t.Shares[uid]
 			return sh.Workdirs, ok && shared && !t.Disabled[uid]
+		},
+		SelfDeviceID: selfID,
+		RemoteAgent: func(ctx context.Context, deviceID string, kind protocol.AgentKind, onBehalfOf string) (agent.Adapter, error) {
+			rm := sess.cur.Load()
+			if rm == nil {
+				return nil, errors.New("这台设备还没有登录，不能使用其他设备上的 Agent")
+			}
+			if onBehalfOf != "" {
+				return rm.delegatedAgent(ctx, deviceID, kind, onBehalfOf)
+			}
+			dev, ok := rm.dir.Get(deviceID)
+			switch {
+			case !ok:
+				return nil, errors.New("找不到这台 Agent 设备，或者你不能使用它")
+			case !dev.Online:
+				return nil, errors.New("Agent 设备现在离线，请稍后再试或改用本机的 Agent")
+			case dev.Error != "":
+				return nil, errors.New(dev.Error)
+			}
+			return &remoteagent.Adapter{Client: rm.agents, DeviceID: deviceID, Engine: kind}, nil
 		}})
 	if err != nil {
 		return err
@@ -265,7 +320,7 @@ func up(args []string) error {
 	terms := terminal.New(terminal.Options{})
 	defer terms.Close()
 
-	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true}
+	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true, RemoteAgent: agentHost.Handler()}
 	sampler := sysload.New(*dataDir)
 	info := func(r *http.Request) protocol.Info {
 		in := protocol.Info{
@@ -320,6 +375,7 @@ func up(args []string) error {
 		Stopped: func(bool) {
 			sess.cur.Store(nil)
 			tm.InterruptOthers(context.Background(), func(string) bool { return true })
+			agentHost.Revalidate(func(string, string, bool) bool { return false })
 		},
 		TrustChanged: func(_, now protocol.Trust) {
 			keep := map[string]bool{}
@@ -330,6 +386,20 @@ func up(args []string) error {
 				delete(keep, id)
 			}
 			tm.InterruptOthers(context.Background(), func(uid string) bool { return !keep[uid] })
+			delegated := map[string]bool{}
+			for _, g := range now.Delegations {
+				delegated[auth.DelegationKey(g.UserID, g.ExecDeviceID)] = true
+			}
+			disabled := map[string]bool{}
+			for _, id := range now.DisabledUsers {
+				disabled[id] = true
+			}
+			agentHost.Revalidate(func(uid, device string, viaDelegation bool) bool {
+				if viaDelegation && !delegated[auth.DelegationKey(uid, device)] {
+					return false
+				}
+				return uid == now.OwnerID && !disabled[uid] || keep[uid]
+			})
 		},
 		Start: func(s *account.Session) error {
 			return serveRemote(s, &sess, trust, info, remoteSvc, *refresh)
@@ -413,7 +483,7 @@ func serveRemote(s *account.Session, sess *sessionHolder, trust func() (auth.Tru
 	})
 	rt = dialer.Transport(s.Client.Token)
 
-	rm := &remote{dir: devices.NewDirectory(nil), multi: multi, dialer: dialer, closeIdle: closeIdle}
+	rm := &remote{dir: devices.NewDirectory(nil), multi: multi, dialer: dialer, closeIdle: closeIdle, agents: &http.Client{Transport: rt}, client: s.Client}
 	rm.proxy = devices.Proxy(rm.dir, rt, s.Client.CreateDelegation)
 
 	cfg := auth.RemoteConfig{

@@ -128,7 +128,11 @@ func main() {
 					Headers map[string]string `json:"headers"`
 				} `json:"mcpServers"`
 			}
-			if json.Unmarshal([]byte(os.Args[i+1]), &cfg) == nil {
+			raw := []byte(os.Args[i+1])
+			if !strings.HasPrefix(os.Args[i+1], "{") {
+				raw, _ = os.ReadFile(os.Args[i+1])
+			}
+			if json.Unmarshal(raw, &cfg) == nil {
 				if srv, ok := cfg.MCPServers["rift_exec"]; ok {
 					f.mcpURL = srv.URL
 					f.mcpHeaders = srv.Headers
@@ -431,10 +435,17 @@ func (f *fake) turnLoop(turns chan string) {
 	}
 }
 
+// callMCP asks permission for the MCP tool like the real CLI does, then calls the rift_exec server over HTTP.
 func (f *fake) callMCP(tool string, args map[string]any) (string, bool) {
-	id := f.nextToolID()
-	f.emit(map[string]any{"type": "assistant", "session_id": f.session, "parent_tool_use_id": nil,
-		"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "tool_use", "id": id, "name": "mcp__rift_exec__" + tool, "input": args}}}})
+	id, resp := f.askPermission("mcp__rift_exec__"+tool, args)
+	if resp == nil {
+		return "interrupted", true
+	}
+	if resp["behavior"] != "allow" {
+		msg, _ := resp["message"].(string)
+		f.toolResult(id, msg, true)
+		return msg, true
+	}
 	body, _ := json.Marshal(map[string]any{
 		"jsonrpc": "2.0",
 		"id":      id,
@@ -450,15 +461,15 @@ func (f *fake) callMCP(tool string, args map[string]any) (string, bool) {
 	for k, v := range f.mcpHeaders {
 		req.Header.Set(k, v)
 	}
-	resp, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
+	hresp, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
 	if err != nil {
 		f.toolResult(id, err.Error(), true)
 		return err.Error(), true
 	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-	if resp.StatusCode != http.StatusOK {
-		msg := fmt.Sprintf("mcp http %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+	defer hresp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(hresp.Body, 4<<20))
+	if hresp.StatusCode != http.StatusOK {
+		msg := fmt.Sprintf("mcp http %d: %s", hresp.StatusCode, strings.TrimSpace(string(raw)))
 		f.toolResult(id, msg, true)
 		return msg, true
 	}
@@ -507,6 +518,9 @@ func (f *fake) turn(text string) {
 		} else {
 			f.reply("影子内容：" + strings.TrimSpace(string(b)))
 		}
+	case strings.HasPrefix(text, "[[builtin read "):
+		arg := strings.TrimSuffix(strings.TrimPrefix(text, "[[builtin read "), "]]")
+		f.toolTurn("Read", map[string]any{"file_path": arg}, false)
 	case f.mcpURL != "" && strings.HasPrefix(text, "[[mcp "):
 		rest := strings.TrimSuffix(strings.TrimPrefix(text, "[[mcp "), "]]")
 		tool, rawJSON, _ := strings.Cut(rest, " ")

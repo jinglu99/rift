@@ -34,7 +34,7 @@ type SessionSpec struct {
 	Plan bool
 	// DisallowedTools disables built-in CLI tools (used when tools execute remotely via MCP).
 	DisallowedTools []string
-	// MCPConfig is a JSON config string passed via --mcp-config (e.g. local loopback rift_exec tunnel).
+	// MCPConfig is passed via --mcp-config: a JSON string or the path of a JSON file (e.g. the loopback rift_exec tunnel).
 	MCPConfig string
 	// StrictMCPConfig loads only servers declared in MCPConfig.
 	StrictMCPConfig bool

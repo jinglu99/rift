@@ -1,7 +1,7 @@
 # M5 跨机本地 Agent 与统一模型供应商 技术方案
 
 > 更新：2026-12-15
-> 状态：草稿（待 M4.6 验收后启动）
+> 状态：M5-A 已实现（2026-12-15）；M5-B 待启动
 > 里程碑：[milestones.md](../product/milestones.md) 中的 M5（拆分为 M5-A 与 M5-B）
 > 决策依据：[0064-model-providers-and-cross-machine-agent.md](../decisions/0064-model-providers-and-cross-machine-agent.md)、[cindy-remote-provider.md](../research/cindy-remote-provider.md)、[accounts-and-devices.md](../design/accounts-and-devices.md) §4.6
 
@@ -68,8 +68,13 @@ sequenceDiagram
   - `Task` & `CreateTaskRequest` 新增 `agent_device_id?: string`、`provider_id?: string`；
   - 新增 `SetModelRequest`（`PUT /v1/tasks/{id}/model`）；
   - 新增 `ProviderConfig`（`id, kind, name, base_url, models, home_device_id, revision, updated_at`）、`ProviderDeviceRoute`（`provider_id, device_id, mode, via_device_id, updated_at`）、`ProviderView`；
-  - 新增 `RemoteAgentRequest` / `RemoteAgentResponse`（仅 Go 间协议，不暴露给前端）。
-- `rift-server` 新增接口（需设备凭证、按账号隔离）：
+  - 新增 `RemoteAgentRequest` / `RemoteAgentResponse`（仅 Go 间协议，不暴露给前端，定义在 `internal/remoteagent/wire.go`，只在两台 riftd 之间使用）；
+  - `Event` 新增 `model` 类型（运行中切模型的记录）；`Device` 新增 `owner_id`；`Trust` 新增 `delegations`、`issued_at_ms`；新增 `CreateDelegationRequest`、`DelegationTokenRequest`、`DelegationTokenResponse`（决策 0065）。
+- `POST /v1/remote-agent` 的操作：`caps`（宿主能托管的引擎）、`open`（按 `run_id` 幂等）、`call`（`send` / `interrupt` / `set_model` / `set_plan_mode` / `respond_permission`，按 `call_id` 幂等，重试会等待并复用第一次的结果）、`poll`（按字节偏移长轮询 NDJSON 事件日志，最长 25 秒）、`reply`（回填反向 MCP 请求，按 `request_id` 幂等）、`close`。B→A 方向的反向 MCP 请求作为事件日志里的 `mcp_request` 条目随 `poll` 下发，因此不需要单独的 `push` 操作。
+- `rift-server` 新增接口（M5-A，决策 0065）：
+  - `POST /v1/delegations`：发起人的设备登记“允许执行设备代我使用 Agent 设备”；
+  - `POST /v1/delegation-token`：执行设备领取 5 分钟委托令牌，每次重新校验登记与分享，并返回 Agent 设备的公钥和拨号信息。
+- `rift-server` 新增接口（M5-B，需设备凭证、按账号隔离）：
   - `GET/PUT/DELETE /v1/providers`
   - `GET/PUT /v1/provider-routes`
 - `riftd` 接口：
@@ -78,14 +83,16 @@ sequenceDiagram
 
 ### 3.3 数据存储
 
-- **`rift-server` SQLite**：
+- **`rift-server` SQLite（M5-A）**：`delegations(user_id, exec_device_id, agent_device_id, created_at, expires_at, PRIMARY KEY(user_id, exec_device_id, agent_device_id))`，登记有效 30 天，不存任何令牌。
+- **`rift-server` SQLite（M5-B）**：
   - `account_providers(user_id, id, kind, name, base_url, models_json, home_device_id, revision, updated_at, deleted_at, PRIMARY KEY(user_id, id))`
   - `provider_device_routes(user_id, provider_id, device_id, mode, via_device_id, updated_at, PRIMARY KEY(user_id, provider_id, device_id))`
   - 严禁存储任何 API Key、自定义鉴权头或 OAuth 令牌。
 - **`riftd` 本地存储**：
   - SQLite `tasks` 表新增 `agent_device_id TEXT NOT NULL DEFAULT ''`、`provider_id TEXT NOT NULL DEFAULT ''`；
   - `~/.rift/provider-secrets.json`（权限 `0600`，退出登录或换账号时按策略清理，绝不入 SQLite/日志）；
-  - B 端被他人借用时的隔离会话目录：`~/Rift/<login>/.agent/`（不触碰 B 的项目目录）。
+  - B 端被他人借用时的隔离会话目录：`~/Rift/<用户 ID>/.agent/<会话 ID>/`（用不会变的用户 ID，不用可改的登录名）；同账号设备用 `~/.rift/remote-runs/owner/<会话 ID>/`。影子目录按会话 ID 固定，`--resume` 才能找回同一会话；
+  - 每次托管运行的事件日志 `~/.rift/remote-runs/logs/<run_id>.ndjson` 与 MCP 配置 `<run_id>.mcp.json`（均 0600，放在影子工作区之外，Agent 读不到；运行结束即删除）。隧道令牌写在 0600 文件里、只把路径传给 `--mcp-config`，避免出现在 B 的进程参数里被其他本机用户看到。
 
 ### 3.4 模块改动
 
@@ -103,8 +110,9 @@ sequenceDiagram
 
 1. **OAuth 订阅红线**：订阅任务构造 `exec.Cmd` 时显式校验未设置 `ANTHROPIC_BASE_URL` / `ANTHROPIC_API_KEY`，且用单测硬校验防止回归（决策 0064 #1）。
 2. **零服务端密钥**：`rift-server` 接口拒绝携带密钥字段，URL 校验禁止内嵌 `userinfo`（`user:pass@host`）。
-3. **跨机与分享隔离**：`POST /v1/remote-agent` 必须经过双向 TLS 1.3 + `auth.Remote`；执行设备 A 的 `exec` 工具一律经 `internal/policy` 校验，被分享用户严格遵循 `policy.Confined` 拒绝 Bash 与越界路径；撤销分享或停用账号时 B 端立即终止在途 run。
-4. **本地模型边界**：`local_model` 仅允许 loopback 地址（`127.0.0.1` / `localhost` / `::1`），防止通过无认证模式 SSRF 访问内网其他服务。
+3. **跨人组合的身份委托（决策 0065）**：执行设备代被分享用户使用其 Agent 设备时，必须携带 rift-server 签发、绑定发起人 / 执行设备公钥 / Agent 设备的 5 分钟委托令牌；Agent 设备只在 `POST /v1/remote-agent` 上接受委托，按真实发起人判断权限与隔离目录，撤销随信任快照推送立即失效。
+4. **跨机与分享隔离**：`POST /v1/remote-agent` 必须经过双向 TLS 1.3 + `auth.Remote`；执行设备 A 的 `exec` 工具一律经 `internal/policy` 校验，被分享用户严格遵循 `policy.Confined` 拒绝 Bash 与越界路径；撤销分享或停用账号时 B 端立即终止在途 run。
+5. **本地模型边界**：`local_model` 仅允许 loopback 地址（`127.0.0.1` / `localhost` / `::1`），防止通过无认证模式 SSRF 访问内网其他服务。
 
 ### 3.6 失败和边界情况
 
@@ -112,6 +120,8 @@ sequenceDiagram
 - B 离线或 run 空闲超时回收：A 端任务收到清晰错误并可重试或切换回本机；
 - 乐观锁冲突（`revision` 不一致）：客户端拉取最新文档合并重试；
 - `rift_exec` 隧道握手超时或未就绪：直接失败返回明确提示，不降级到 B 本地工具。
+- 宿主运行已不存在（B 重启、空闲回收）：A 的 `poll` 收到 404 后立即结束并报“Agent 设备上的会话已结束”，下一条消息重新 `open` 并以 `--resume` 接上原会话。
+- 委托领取失败（未登记、分享已收回、设备已移除、账号已停用）：新建任务或恢复会话直接失败，提示发起人没有授权或已经不能使用那台设备。
 
 ## 4. 测试计划
 
@@ -140,3 +150,4 @@ M5 完成后更新 `docs/product/milestones.md`、`docs/product/requirements.md`
 | 日期 | 变更 |
 |---|---|
 | 2026-12-15 | 按负责人已拍板的 5 项决策（0064）落盘初版方案 |
+| 2026-12-15 | M5-A 实现：补充跨人组合的身份委托（决策 0065，负责人否决“被分享用户只能用执行设备本机 Agent”的收窄方案）；补充 `remote-agent` 各操作的幂等约定、事件日志与 MCP 配置的存放位置；说明不需要单独的 `push` 操作 |
