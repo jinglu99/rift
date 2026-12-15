@@ -79,6 +79,9 @@ func ParseJoinLink(s string) (serverURL, code string, err error) {
 	return ParseJoin(u.Query().Get("server") + "#" + u.Query().Get("code"))
 }
 
+// ErrUnreachable means rift-server did not answer at all.
+var ErrUnreachable = errors.New("连不上服务端")
+
 // StatusError is a non-2xx answer from rift-server, carrying its user-facing message.
 type StatusError struct {
 	Status  int
@@ -123,7 +126,7 @@ func call(ctx context.Context, hc *http.Client, method, url, cred string, body, 
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return fmt.Errorf("连不上服务端：%w", err)
+		return fmt.Errorf("%w：%w", ErrUnreachable, err)
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))

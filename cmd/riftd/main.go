@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -107,6 +109,44 @@ type remote struct {
 	id     serverclient.Identity
 	dir    *devices.Directory
 	dialer devices.Dialer
+	proxy  http.Handler
+}
+
+// joinState holds the remote half, which may appear while riftd runs (POST /v1/join).
+type joinState struct {
+	// joining serialises joins so two concurrent requests cannot both join.
+	joining sync.Mutex
+	cur     atomic.Pointer[remote]
+}
+
+func (s *joinState) get() *remote { return s.cur.Load() }
+
+func (s *joinState) services() api.Joined {
+	rm := s.get()
+	if rm == nil {
+		return api.Joined{}
+	}
+	return api.Joined{Devices: rm.dir, Proxy: rm.proxy, JoinCommand: rm.client.JoinCommand}
+}
+
+func (s *joinState) join(connect func() (*remote, error)) error {
+	s.joining.Lock()
+	defer s.joining.Unlock()
+	if rm := s.get(); rm != nil {
+		return &api.AlreadyJoinedError{ServerURL: rm.id.ServerURL}
+	}
+	rm, err := connect()
+	if err != nil {
+		return err
+	}
+	s.cur.Store(rm)
+	return nil
+}
+
+func (s *joinState) close() {
+	if rm := s.get(); rm != nil {
+		rm.net.Close()
+	}
 }
 
 func up(args []string) error {
@@ -143,15 +183,17 @@ func up(args []string) error {
 	}
 	defer tm.Close()
 
-	rm, err := connect(ctx, *dataDir, *join, *name, newNetwork(filepath.Join(*dataDir, "tailnet")))
+	tailnetDir := filepath.Join(*dataDir, "tailnet")
+	rm, err := connect(ctx, *dataDir, *join, *name, newNetwork(tailnetDir))
 	if err != nil {
 		return err
 	}
 	owner := os.Getenv("USER")
 	if rm != nil {
-		defer rm.net.Close()
 		owner = rm.id.UserName
 	}
+	var js joinState
+	defer js.close()
 	sampler := sysload.New(*dataDir)
 	info := func(r *http.Request) protocol.Info {
 		in := protocol.Info{
@@ -163,24 +205,44 @@ func up(args []string) error {
 			Workdirs:     wd.All(),
 			Load:         load(r.Context(), tm, sampler),
 		}
-		if rm != nil {
+		if rm := js.get(); rm != nil {
 			in.DeviceID = rm.net.Self().NodeID
+			in.ServerURL = rm.id.ServerURL
+			in.Owner = rm.id.UserName
 		}
 		for _, a := range adapters {
 			in.Agents = append(in.Agents, a.Detect(r.Context()))
 		}
 		return in
 	}
-
-	svc := api.Services{Tasks: tm, Workdirs: wd}
+	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Remote: true}
 	if rm != nil {
-		svc.Devices = rm.dir
-		svc.Proxy = devices.Proxy(rm.dir, rm.dialer.Transport())
-		svc.JoinCommand = rm.client.JoinCommand
-		if err := rm.serve(ctx, info, api.Services{Tasks: tm, Workdirs: wd, Remote: true}); err != nil {
+		if err := rm.serve(ctx, info, remoteSvc); err != nil {
+			rm.net.Close()
 			return err
 		}
+		js.cur.Store(rm)
 	}
+
+	svc := api.Services{Tasks: tm, Workdirs: wd, Joined: js.services,
+		Join: func(rctx context.Context, link string) error {
+			// The join code is spent once the server answers, so a client that hangs up must not abort the rest.
+			jctx, cancel := context.WithTimeout(context.WithoutCancel(rctx), 2*time.Minute)
+			defer cancel()
+			return js.join(func() (*remote, error) {
+				rm, err := connect(jctx, *dataDir, link, *name, newNetwork(tailnetDir))
+				if err != nil {
+					return nil, err
+				}
+				if err := rm.serve(ctx, info, remoteSvc); err != nil {
+					rm.net.Close()
+					// Without the identity a retry with a new code starts clean.
+					_ = os.Remove(filepath.Join(*dataDir, "identity.json"))
+					return nil, err
+				}
+				return rm, nil
+			})
+		}}
 	local := auth.Local(owner, api.Handler(info, svc))
 
 	if err := os.MkdirAll(filepath.Dir(*socket), 0o700); err != nil {
@@ -218,7 +280,7 @@ func connect(ctx context.Context, dataDir, join, name string, nw tailnet.Network
 		return nil, err
 	}
 	if join != "" && joined {
-		return nil, fmt.Errorf("这台设备已经加入过（%s）；如需重新加入，先删除 %s 和 %s", id.ServerURL, idPath, filepath.Join(dataDir, "tailnet"))
+		return nil, fmt.Errorf("%w；如需重新加入，先删除 %s 和 %s", &api.AlreadyJoinedError{ServerURL: id.ServerURL}, idPath, filepath.Join(dataDir, "tailnet"))
 	}
 	if join == "" && !joined {
 		return nil, nil
@@ -237,6 +299,7 @@ func connect(ctx context.Context, dataDir, join, name string, nw tailnet.Network
 		}
 	}
 	if err := nw.Up(ctx, authKey, name); err != nil {
+		nw.Close()
 		return nil, fmt.Errorf("接入 tailnet 失败：%w", err)
 	}
 	client := serverclient.New(id, nil)
@@ -255,11 +318,13 @@ func connect(ctx context.Context, dataDir, join, name string, nw tailnet.Network
 		}
 		log.Printf("已加入，设备 ID %s", reg.NodeID)
 	}
-	return &remote{
+	rm := &remote{
 		net: nw, client: client, id: id,
 		dir:    devices.NewDirectory(nil),
 		dialer: devices.Dialer{Dial: nw.Dial, Token: client.Token},
-	}, nil
+	}
+	rm.proxy = devices.Proxy(rm.dir, rm.dialer.Transport())
+	return rm, nil
 }
 
 // serve starts discovery and the tailnet listener; every tailnet request goes through auth.Remote.

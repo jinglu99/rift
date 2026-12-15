@@ -14,6 +14,7 @@ import (
 
 	"rift/internal/devices"
 	"rift/internal/protocol"
+	"rift/internal/serverclient"
 	"rift/internal/tasks"
 	"rift/internal/workdirs"
 )
@@ -27,13 +28,32 @@ type Services struct {
 	// Heartbeat is the SSE keep-alive interval.
 	Heartbeat time.Duration
 
-	// Devices is nil until this device has joined a tailnet.
+	// Joined is read on every request because the device can join while running; nil means never joined.
+	Joined func() Joined
+	// Join joins a rift-server while running; nil leaves POST /v1/join unmounted.
+	Join func(ctx context.Context, link string) error
+	// Remote serves the tailnet listener: no device management, no forwarding, no whitelist edits, no joining.
+	Remote bool
+}
+
+// Joined is what exists only after this device has joined a rift-server; the zero value means not joined.
+type Joined struct {
 	Devices *devices.Directory
 	// Proxy forwards /v1/devices/{id}/... to other devices.
 	Proxy       http.Handler
 	JoinCommand func(ctx context.Context, kind string) (protocol.JoinCommandResponse, error)
-	// Remote serves the tailnet listener: no device management, no forwarding, no whitelist edits.
-	Remote bool
+}
+
+// AlreadyJoinedError means this device has already joined ServerURL.
+type AlreadyJoinedError struct{ ServerURL string }
+
+func (e *AlreadyJoinedError) Error() string { return "这台设备已经加入过 " + e.ServerURL }
+
+func (s Services) joined() Joined {
+	if s.Joined == nil {
+		return Joined{}
+	}
+	return s.Joined()
 }
 
 func Handler(info InfoFunc, svc Services) http.Handler {
@@ -56,13 +76,14 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 func (s Services) mountDevices(mux *http.ServeMux, info InfoFunc) {
 	mux.HandleFunc("GET /v1/devices", func(w http.ResponseWriter, r *http.Request) {
 		list := []protocol.Device{{Info: info(r), Online: true, Local: true}}
-		if s.Devices != nil {
-			list = append(list, s.Devices.List()...)
+		if d := s.joined().Devices; d != nil {
+			list = append(list, d.List()...)
 		}
 		writeJSON(w, http.StatusOK, list)
 	})
 	mux.HandleFunc("POST /v1/devices/join-command", func(w http.ResponseWriter, r *http.Request) {
-		if s.JoinCommand == nil {
+		joinCommand := s.joined().JoinCommand
+		if joinCommand == nil {
 			writeError(w, http.StatusConflict, "这台设备还没有加入，不能添加其他设备")
 			return
 		}
@@ -70,15 +91,62 @@ func (s Services) mountDevices(mux *http.ServeMux, info InfoFunc) {
 		if r.ContentLength != 0 && !decode(w, r, &req) {
 			return
 		}
-		jc, err := s.JoinCommand(r.Context(), req.Kind)
+		jc, err := joinCommand(r.Context(), req.Kind)
 		if err != nil {
 			writeError(w, http.StatusBadGateway, "向服务端申请加入命令失败："+err.Error())
 			return
 		}
 		writeJSON(w, http.StatusOK, jc)
 	})
-	if s.Proxy != nil {
-		mux.Handle("/v1/devices/{id}/{rest...}", s.Proxy)
+	mux.HandleFunc("/v1/devices/{id}/{rest...}", func(w http.ResponseWriter, r *http.Request) {
+		proxy := s.joined().Proxy
+		if proxy == nil {
+			writeError(w, http.StatusNotFound, "这台设备还没有加入，不能访问其他设备")
+			return
+		}
+		proxy.ServeHTTP(w, r)
+	})
+	if s.Join != nil {
+		mux.HandleFunc("POST /v1/join", func(w http.ResponseWriter, r *http.Request) {
+			var req protocol.JoinServerRequest
+			if !decode(w, r, &req) {
+				return
+			}
+			serverURL, _, err := serverclient.ParseJoin(req.Link)
+			if err != nil {
+				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			if err := s.Join(r.Context(), req.Link); err != nil {
+				status, msg := joinFailure(serverURL, err)
+				writeError(w, status, msg)
+				return
+			}
+			writeJSON(w, http.StatusOK, info(r))
+		})
+	}
+}
+
+// joinFailure turns a join error into a status and a message for the user; neither may carry the join code or any credential.
+func joinFailure(serverURL string, err error) (int, string) {
+	var aj *AlreadyJoinedError
+	var se *serverclient.StatusError
+	switch {
+	case errors.As(err, &aj):
+		return http.StatusConflict, aj.Error()
+	case errors.As(err, &se) && se.Status == http.StatusUnauthorized:
+		return http.StatusUnprocessableEntity, "加入码无效或已过期，请重新生成"
+	case errors.As(err, &se):
+		msg := se.Message
+		if msg == "" {
+			msg = http.StatusText(se.Status)
+		}
+		return http.StatusBadGateway, "服务端拒绝了加入：" + msg
+	case errors.Is(err, serverclient.ErrUnreachable):
+		return http.StatusBadGateway, "连不上服务端 " + serverURL + "，请检查地址和网络"
+	default:
+		log.Printf("join: %v", err)
+		return http.StatusInternalServerError, "加入失败：" + err.Error()
 	}
 }
 

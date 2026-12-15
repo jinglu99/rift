@@ -22,6 +22,7 @@ import (
 	"rift/internal/agent/claude"
 	"rift/internal/devices"
 	"rift/internal/protocol"
+	"rift/internal/serverclient"
 	"rift/internal/store"
 	"rift/internal/tasks"
 	"rift/internal/workdirs"
@@ -361,13 +362,13 @@ func TestDevicesEndpoints(t *testing.T) {
 	dir := devices.NewDirectory(nil)
 	dir.Offline(protocol.Info{DeviceID: "nB", Name: "box"}, "")
 	var gotKind []string
-	h = Handler(self, Services{Devices: dir, JoinCommand: func(_ context.Context, kind string) (protocol.JoinCommandResponse, error) {
+	h = Handler(self, Services{Joined: fixed(Joined{Devices: dir, JoinCommand: func(_ context.Context, kind string) (protocol.JoinCommandResponse, error) {
 		gotKind = append(gotKind, kind)
 		if kind == protocol.JoinKindClient {
 			return protocol.JoinCommandResponse{Link: "rift://join?code=y"}, nil
 		}
 		return protocol.JoinCommandResponse{Command: "curl -fsSL https://dl/install.sh | sh -s -- --join 'x#y'"}, nil
-	}})
+	}})})
 	_, body = call(h, "GET", "/v1/devices")
 	list = nil
 	_ = json.Unmarshal([]byte(body), &list)
@@ -390,9 +391,9 @@ func TestDevicesEndpoints(t *testing.T) {
 	if !slices.Equal(gotKind, []string{"", "client"}) {
 		t.Fatalf("kinds passed on = %q", gotKind)
 	}
-	h = Handler(self, Services{JoinCommand: func(context.Context, string) (protocol.JoinCommandResponse, error) {
+	h = Handler(self, Services{Joined: fixed(Joined{JoinCommand: func(context.Context, string) (protocol.JoinCommandResponse, error) {
 		return protocol.JoinCommandResponse{}, errors.New("server down")
-	}})
+	}})})
 	if code, _ := call(h, "POST", "/v1/devices/join-command"); code != 502 {
 		t.Fatalf("join-command with server down = %d", code)
 	}
@@ -406,11 +407,14 @@ func TestRemoteHandlerHasNoOwnerRoutes(t *testing.T) {
 	}
 	h := Handler(func(*http.Request) protocol.Info { return protocol.Info{} }, Services{
 		Remote: true, Workdirs: wd, Tasks: &tasks.Manager{},
-		Devices: devices.NewDirectory(nil),
-		Proxy:   http.HandlerFunc(func(http.ResponseWriter, *http.Request) { proxied = true }),
-		JoinCommand: func(context.Context, string) (protocol.JoinCommandResponse, error) {
-			return protocol.JoinCommandResponse{}, nil
-		},
+		Joined: fixed(Joined{
+			Devices: devices.NewDirectory(nil),
+			Proxy:   http.HandlerFunc(func(http.ResponseWriter, *http.Request) { proxied = true }),
+			JoinCommand: func(context.Context, string) (protocol.JoinCommandResponse, error) {
+				return protocol.JoinCommandResponse{}, nil
+			},
+		}),
+		Join: func(context.Context, string) error { proxied = true; return nil },
 	})
 	for _, c := range []struct{ method, path string }{
 		{"GET", "/v1/devices"},
@@ -418,6 +422,7 @@ func TestRemoteHandlerHasNoOwnerRoutes(t *testing.T) {
 		{"GET", "/v1/devices/nB/v1/info"},
 		{"POST", "/v1/workdirs"},
 		{"DELETE", "/v1/workdirs"},
+		{"POST", "/v1/join"},
 	} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(c.method, c.path, strings.NewReader(`{"path":"/tmp"}`)))
@@ -429,5 +434,92 @@ func TestRemoteHandlerHasNoOwnerRoutes(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/v1/workdirs", nil))
 	if rec.Code != 200 {
 		t.Fatalf("remote GET workdirs = %d", rec.Code)
+	}
+}
+
+func fixed(j Joined) func() Joined { return func() Joined { return j } }
+
+func TestJoinEndpoint(t *testing.T) {
+	const link = "http://srv:8080#secret-code"
+	cases := []struct {
+		name     string
+		body     string
+		err      error
+		status   int
+		contains string
+	}{
+		{"joins", `{"link":"` + link + `"}`, nil, 200, `"server_url":"http://srv:8080"`},
+		{"bad body", `{"link":`, nil, 400, "请求格式不对"},
+		{"no code", `{"link":"http://srv:8080"}`, nil, 400, "格式不对"},
+		{"not a url", `{"link":"srv#code"}`, nil, 400, "格式不对"},
+		{"already joined", `{"link":"` + link + `"}`, fmt.Errorf("wrapped: %w", &AlreadyJoinedError{ServerURL: "http://old"}), 409, "这台设备已经加入过 http://old"},
+		{"code rejected", `{"link":"` + link + `"}`, fmt.Errorf("加入失败：%w", &serverclient.StatusError{Status: 401, Message: "加入码或设备凭证无效"}), 422, "加入码无效或已过期，请重新生成"},
+		{"server refuses", `{"link":"` + link + `"}`, &serverclient.StatusError{Status: 409, Message: "这台设备已经属于别的用户或别的凭证"}, 502, "服务端拒绝了加入：这台设备已经属于别的用户"},
+		{"server down", `{"link":"` + link + `"}`, fmt.Errorf("加入失败：%w：%w", serverclient.ErrUnreachable, errors.New("dial tcp: refused")), 502, "连不上服务端 http://srv:8080"},
+		{"tailnet fails", `{"link":"` + link + `"}`, errors.New("接入 tailnet 失败：boom"), 500, "加入失败：接入 tailnet 失败：boom"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var gotLink string
+			joined := false
+			h := Handler(func(*http.Request) protocol.Info {
+				if joined {
+					return protocol.Info{ServerURL: "http://srv:8080"}
+				}
+				return protocol.Info{}
+			}, Services{Join: func(_ context.Context, l string) error {
+				gotLink = l
+				joined = c.err == nil
+				return c.err
+			}})
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/join", strings.NewReader(c.body)))
+			body := rec.Body.String()
+			if rec.Code != c.status || !strings.Contains(body, c.contains) {
+				t.Fatalf("= %d %s, want %d containing %q", rec.Code, body, c.status, c.contains)
+			}
+			if strings.Contains(body, "secret-code") {
+				t.Fatalf("reply leaks the join code: %s", body)
+			}
+			if c.status != 400 && gotLink != link {
+				t.Fatalf("join called with %q", gotLink)
+			}
+			if c.status == 400 && gotLink != "" {
+				t.Fatalf("bad link reached join: %q", gotLink)
+			}
+		})
+	}
+}
+
+func TestJoinEndpointNeedsJoinFunc(t *testing.T) {
+	h := Handler(func(*http.Request) protocol.Info { return protocol.Info{} }, Services{})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/join", strings.NewReader(`{"link":"http://a#b"}`)))
+	if rec.Code != 404 {
+		t.Fatalf("= %d, want 404", rec.Code)
+	}
+}
+
+func TestJoinedIsReadPerRequest(t *testing.T) {
+	var cur Joined
+	h := Handler(func(*http.Request) protocol.Info { return protocol.Info{} }, Services{Joined: func() Joined { return cur }})
+	call := func(method, path string) int {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+		return rec.Code
+	}
+	if c1, c2 := call("POST", "/v1/devices/join-command"), call("GET", "/v1/devices/nB/v1/info"); c1 != 409 || c2 != 404 {
+		t.Fatalf("before joining: join-command %d, proxy %d", c1, c2)
+	}
+	proxied := false
+	cur = Joined{
+		Devices: devices.NewDirectory(nil),
+		Proxy:   http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { proxied = true; w.WriteHeader(204) }),
+		JoinCommand: func(context.Context, string) (protocol.JoinCommandResponse, error) {
+			return protocol.JoinCommandResponse{Command: "x"}, nil
+		},
+	}
+	if c1, c2 := call("POST", "/v1/devices/join-command"), call("GET", "/v1/devices/nB/v1/info"); c1 != 200 || c2 != 204 || !proxied {
+		t.Fatalf("after joining: join-command %d, proxy %d proxied=%v", c1, c2, proxied)
 	}
 }
