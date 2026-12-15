@@ -607,10 +607,17 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 	if err != nil || !fresh {
 		return none, err
 	}
+	// A message the task did not take frees its client_msg_id, so sending it again is not taken for a duplicate.
+	untaken := func(err error) error {
+		if err == nil {
+			return nil
+		}
+		return errors.Join(err, m.opt.Store.ReleaseClientMsg(ctx, id, req.ClientMsgID))
+	}
 	if queue {
 		q, err := m.opt.Store.Enqueue(ctx, id, "q_"+randHex(8), text, refs...)
 		if err != nil {
-			return none, err
+			return none, untaken(err)
 		}
 		// A failed or interrupted init script holds the queue until it is rerun.
 		if initPending && !active(t) {
@@ -618,7 +625,7 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 		}
 		return protocol.SendMessageResponse{Queued: &q}, m.emitQueue(ctx, t)
 	}
-	return none, m.deliver(ctx, t, text, refs)
+	return none, untaken(m.deliver(ctx, t, text, refs))
 }
 
 // adapterOf picks the local adapter, or one that hosts the agent on deviceID.
@@ -783,14 +790,20 @@ func (m *Manager) advance(ctx context.Context, t *task) error {
 	if err != nil || len(q) == 0 {
 		return err
 	}
-	head, err := m.opt.Store.Dequeue(ctx, t.t.ID, q[0].ID)
-	if err != nil {
+	return m.deliverQueued(ctx, t, q[0])
+}
+
+// deliverQueued hands a queued message to the agent and takes it out of the queue once the agent has it: one the
+// agent does not take stays where it was, and the queue is paused as after any turn that did not end well.
+// Caller holds t.mu.
+func (m *Manager) deliverQueued(ctx context.Context, t *task, q protocol.QueuedMessage) error {
+	if err := m.deliver(ctx, t, q.Text, q.Attachments); err != nil {
+		return errors.Join(err, m.pauseQueue(ctx, t))
+	}
+	if _, err := m.opt.Store.Dequeue(ctx, t.t.ID, q.ID); err != nil {
 		return err
 	}
-	if err := m.emitQueue(ctx, t); err != nil {
-		return err
-	}
-	return m.deliver(ctx, t, head.Text, head.Attachments)
+	return m.emitQueue(ctx, t)
 }
 
 // EditQueued replaces the text of a message that is still queued.
@@ -857,16 +870,13 @@ func (m *Manager) SteerQueued(ctx context.Context, id, qid string) error {
 	if t.t.Status == protocol.TaskWaiting {
 		return ErrWaiting
 	}
-	q, err := m.opt.Store.Dequeue(ctx, id, qid)
+	q, err := m.opt.Store.Queued(ctx, id, qid)
 	if errors.Is(err, store.ErrNotFound) {
 		return ErrQueuedGone
 	} else if err != nil {
 		return err
 	}
-	if err := m.emitQueue(ctx, t); err != nil {
-		return err
-	}
-	return m.deliver(ctx, t, q.Text, q.Attachments)
+	return m.deliverQueued(ctx, t, q)
 }
 
 // ResumeQueue lifts the pause; when no turn is running the first queued message goes out now.
