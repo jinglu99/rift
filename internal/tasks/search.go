@@ -15,7 +15,7 @@ const (
 )
 
 // Search finds tasks whose title or conversation contains q; workdir "" searches every project, limit 0 means the default.
-func (m *Manager) Search(ctx context.Context, q, workdir string, limit int) ([]protocol.TaskSearchHit, error) {
+func (m *Manager) Search(ctx context.Context, by Creator, q, workdir string, limit int) ([]protocol.TaskSearchHit, error) {
 	q = strings.TrimSpace(q)
 	switch {
 	case q == "":
@@ -27,5 +27,5 @@ func (m *Manager) Search(ctx context.Context, q, workdir string, limit int) ([]p
 	case limit == 0:
 		limit = SearchDefaultLimit
 	}
-	return m.opt.Store.SearchTasks(ctx, q, workdir, limit)
+	return m.opt.Store.SearchTasks(ctx, by.UserID, q, workdir, limit)
 }

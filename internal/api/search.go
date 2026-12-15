@@ -8,8 +8,8 @@ import (
 	"rift/internal/protocol"
 )
 
-// search answers only the device owner: tasks record no creator until sharing (M6), so anyone else
-// gets an empty list, which also hides whether anything matched (decision 0054).
+// search finds only the caller's own tasks, because hits show conversation text (decisions 0054, 0062);
+// a caller without an identity gets an empty list, which also hides whether anything matched.
 func (s Services) search(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit := 0
@@ -21,10 +21,11 @@ func (s Services) search(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = n
 	}
-	if p, ok := auth.From(r.Context()); !ok || !p.Owner {
+	p, ok := auth.From(r.Context())
+	if !ok || !p.Owner && p.UserID == "" {
 		writeJSON(w, http.StatusOK, []protocol.TaskSearchHit{})
 		return
 	}
-	hits, err := s.Tasks.Search(r.Context(), q.Get("q"), q.Get("workdir"), limit)
+	hits, err := s.Tasks.Search(r.Context(), creator(p), q.Get("q"), q.Get("workdir"), limit)
 	reply(w, http.StatusOK, hits, err)
 }

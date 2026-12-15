@@ -70,7 +70,7 @@ func TestSearchTasks(t *testing.T) {
 		{"tool output is not searched", "secret-output", "", []string{}},
 		{"sub-agent text is not searched", "子 agent", "", []string{}},
 	} {
-		hits, err := s.SearchTasks(ctx, c.q, c.workdir, 50)
+		hits, err := s.SearchTasks(ctx, "", c.q, c.workdir, 50)
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
@@ -79,16 +79,16 @@ func TestSearchTasks(t *testing.T) {
 		}
 	}
 
-	hits, _ := s.SearchTasks(ctx, "登录", "/a", 50)
+	hits, _ := s.SearchTasks(ctx, "", "登录", "/a", 50)
 	h := hits[1]
 	if !h.TitleMatch || h.Seq != 2 || h.Matches != 1 || h.Snippet != "已经实现登录功能，测试通过" {
 		t.Fatalf("hit %+v", h)
 	}
-	hits, _ = s.SearchTasks(ctx, "修复", "", 50)
+	hits, _ = s.SearchTasks(ctx, "", "修复", "", 50)
 	if h := hits[0]; !h.TitleMatch || h.Seq != 0 || h.Snippet != "" {
 		t.Fatalf("title hit %+v", h)
 	}
-	if hits, _ := s.SearchTasks(ctx, "登录", "", 1); len(hits) != 1 {
+	if hits, _ := s.SearchTasks(ctx, "", "登录", "", 1); len(hits) != 1 {
 		t.Fatalf("limit: %v", ids(hits))
 	}
 }
@@ -129,7 +129,7 @@ func TestSearchIndexBackfillsOldEvents(t *testing.T) {
 	db.Close()
 
 	s := open(t, path)
-	hits, err := s.SearchTasks(ctx, "很早以前", "", 50)
+	hits, err := s.SearchTasks(ctx, "", "很早以前", "", 50)
 	if err != nil {
 		t.Fatal(err)
 	}

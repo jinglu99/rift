@@ -27,15 +27,15 @@ func likePattern(q string) (pattern, escape string) {
 }
 
 // SearchTasks finds tasks whose title or conversation contains q, newest first; workdir "" means every project.
-func (s *Store) SearchTasks(ctx context.Context, q, workdir string, limit int) ([]protocol.TaskSearchHit, error) {
+func (s *Store) SearchTasks(ctx context.Context, createdBy, q, workdir string, limit int) ([]protocol.TaskSearchHit, error) {
 	pattern, esc := likePattern(q)
 	cols := "t." + strings.ReplaceAll(taskCols, ", ", ", t.")
 	rows, err := s.db.QueryContext(ctx, `SELECT `+cols+`, t.title LIKE ?1`+esc+`, coalesce(h.seq, 0), coalesce(h.text, ''), coalesce(h.n, 0)
 		FROM tasks t LEFT JOIN (
 			SELECT task_id, min(seq) AS seq, text, count(*) AS n FROM event_text WHERE text LIKE ?1`+esc+` GROUP BY task_id
 		) h ON h.task_id = t.id
-		WHERE (t.title LIKE ?1`+esc+` OR h.task_id IS NOT NULL) AND (?2 = '' OR t.workdir = ?2)
-		ORDER BY t.updated_at DESC, t.id LIMIT ?3`, pattern, workdir, limit)
+		WHERE (t.title LIKE ?1`+esc+` OR h.task_id IS NOT NULL) AND (?2 = '' OR t.workdir = ?2) AND t.created_by = ?4
+		ORDER BY t.updated_at DESC, t.id LIMIT ?3`, pattern, workdir, limit, createdBy)
 	if err != nil {
 		return nil, fmt.Errorf("search tasks: %w", err)
 	}

@@ -194,9 +194,50 @@ func TestSharedUserAccess(t *testing.T) {
 		{"owner renames amy's task", "owner", "PUT", "/v1/tasks/" + amys.ID + "/title", protocol.SetTitleRequest{Title: "x"}, 403},
 		{"amy lists commands in the owner's directory", "amy", "GET", "/v1/commands?" + url.Values{"agent": {"claude-code"}, "workdir": {r.workdir}}.Encode(), nil, 400},
 		{"amy lists commands in her directory", "amy", "GET", "/v1/commands?" + url.Values{"agent": {"claude-code"}, "workdir": {r.share}}.Encode(), nil, 200},
+		// Routes added after sharing follow the same rules.
+		{"amy edits the owner's queue", "amy", "PUT", "/v1/tasks/" + mine.ID + "/queue/q1", protocol.EditQueuedRequest{Text: "x"}, 404},
+		{"owner edits amy's queue", "owner", "PUT", "/v1/tasks/" + amys.ID + "/queue/q1", protocol.EditQueuedRequest{Text: "x"}, 403},
+		{"owner withdraws amy's queued message", "owner", "DELETE", "/v1/tasks/" + amys.ID + "/queue/q1", nil, 403},
+		{"owner steers amy's queued message", "owner", "POST", "/v1/tasks/" + amys.ID + "/queue/q1/steer", nil, 403},
+		{"owner resumes amy's queue", "owner", "POST", "/v1/tasks/" + amys.ID + "/queue/resume", nil, 403},
+		{"owner reads amy's step output", "owner", "GET", "/v1/tasks/" + amys.ID + "/steps/toolu_1/output", nil, 403},
+		{"owner backgrounds amy's step", "owner", "POST", "/v1/tasks/" + amys.ID + "/steps/toolu_1/background", nil, 403},
+		{"amy stops the owner's step", "amy", "POST", "/v1/tasks/" + mine.ID + "/steps/toolu_1/stop", nil, 404},
+		{"owner reads amy's side questions", "owner", "GET", "/v1/tasks/" + amys.ID + "/side-questions", nil, 403},
+		{"owner asks aside in amy's task", "owner", "POST", "/v1/tasks/" + amys.ID + "/side-questions", protocol.AskSideQuestionRequest{Question: "x"}, 403},
+		{"owner switches amy's plan mode", "owner", "POST", "/v1/tasks/" + amys.ID + "/plan", protocol.SetPlanModeRequest{Plan: true}, 403},
+		{"amy browses files", "amy", "GET", "/v1/tasks/" + amys.ID + "/files", nil, 403},
+		{"amy reads a file", "amy", "GET", "/v1/tasks/" + amys.ID + "/files/content?path=x", nil, 403},
+		{"amy archives the owner's task", "amy", "POST", "/v1/tasks/" + mine.ID + "/archive", nil, 404},
+		{"amy archives a whole project", "amy", "POST", "/v1/tasks/archive", protocol.ArchiveTasksRequest{Workdir: r.share}, 403},
+		{"amy reads projects", "amy", "GET", "/v1/projects", nil, 403},
+		{"amy retries an init script", "amy", "POST", "/v1/tasks/" + amys.ID + "/init-script/retry", nil, 403},
 	} {
 		if got := r.do(t, c.as, c.method, c.path, c.body, nil); got != c.want {
 			t.Errorf("%s: %d, want %d", c.name, got, c.want)
+		}
+	}
+
+	// Search results show conversation text, so everyone finds only their own tasks.
+	for _, c := range []struct {
+		as, q string
+		want  []string
+	}{
+		{"amy", "slow", []string{amys.ID}},
+		{"amy", "hi", nil},
+		{"owner", "hi", []string{mine.ID}},
+		{"owner", "slow", nil},
+	} {
+		var hits []protocol.TaskSearchHit
+		if code := r.do(t, c.as, "GET", "/v1/tasks/search?q="+c.q, nil, &hits); code != 200 {
+			t.Fatalf("%s searches %q = %d", c.as, c.q, code)
+		}
+		var got []string
+		for _, h := range hits {
+			got = append(got, h.Task.ID)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s searches %q = %v, want %v", c.as, c.q, got, c.want)
 		}
 	}
 
