@@ -1,3 +1,4 @@
+import { askTool, planTool } from '@shared/ask';
 import { agentShort } from '@shared/format';
 import {
   conversation,
@@ -6,6 +7,7 @@ import {
   queueOf,
   taskKey,
 } from '@shared/state';
+import type { PermissionDecisionRequest } from '@shared/types';
 import { router } from 'expo-router';
 import { type ComponentRef, useMemo, useRef, useState } from 'react';
 import {
@@ -19,6 +21,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApprovalCard } from '@/components/approval-card';
+import { AskCard, PlanCard } from '@/components/ask-card';
 import { Composer } from '@/components/composer';
 import { Blocks } from '@/components/feed-row';
 import { QueueList } from '@/components/queue-list';
@@ -56,7 +59,8 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
   const task = state.tasks[key];
   const events = state.events[key];
   const items = useMemo(() => conversation(events ?? []), [events]);
-  const ask = useMemo(() => pendingRequests(events ?? [])[0], [events]);
+  const pending = useMemo(() => pendingRequests(events ?? []), [events]);
+  const ask = pending[0];
   const queue = useMemo(() => queueOf(events ?? []), [events]);
   const firstPending = useMemo(() => initPending(events ?? []), [events]);
   const step = useStepAction(device, id);
@@ -68,6 +72,11 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
   const missing = devices !== null && !d;
   const active = task?.status === 'running' || task?.status === 'waiting';
   const blocked = d && !d.online ? '设备离线' : null;
+  const respond = async (req: PermissionDecisionRequest) => {
+    const err = await decide(device, id, ask?.request_id ?? '', req);
+    setNotice(err ?? '');
+    return err;
+  };
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]}>
@@ -175,24 +184,33 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
               )}
             </ScrollView>
             {ask?.request_id ? (
-              <ApprovalCard
-                key={ask.request_id}
-                request={ask}
-                agent={task.agent}
-                deviceName={d?.info.name ?? device}
-                workdir={task.workdir}
-                online={!blocked}
-                onRespond={async (req) => {
-                  const err = await decide(
-                    device,
-                    id,
-                    ask.request_id ?? '',
-                    req,
-                  );
-                  setNotice(err ?? '');
-                  return err;
-                }}
-              />
+              ask.tool === askTool ? (
+                <AskCard
+                  key={ask.request_id}
+                  input={ask.input ?? {}}
+                  more={pending.length - 1}
+                  online={!blocked}
+                  onRespond={respond}
+                />
+              ) : ask.tool === planTool ? (
+                <PlanCard
+                  key={ask.request_id}
+                  input={ask.input ?? {}}
+                  more={pending.length - 1}
+                  online={!blocked}
+                  onRespond={respond}
+                />
+              ) : (
+                <ApprovalCard
+                  key={ask.request_id}
+                  request={ask}
+                  agent={task.agent}
+                  deviceName={d?.info.name ?? device}
+                  workdir={task.workdir}
+                  online={!blocked}
+                  onRespond={respond}
+                />
+              )
             ) : (
               <>
                 <QueueList

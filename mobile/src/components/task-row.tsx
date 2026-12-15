@@ -1,3 +1,4 @@
+import { askTool, planTool } from '@shared/ask';
 import { agentShort, relativeTime } from '@shared/format';
 import {
   type DeviceTask,
@@ -43,6 +44,13 @@ export function TaskRow({
   const c = usePalette();
   const ask =
     task.status === 'waiting' ? pendingRequests(events)[0] : undefined;
+  // Questions and plans need the whole card to answer, so the list only leads there.
+  const talk =
+    ask?.tool === askTool
+      ? { title: 'Claude 有问题想问你', action: '去回答' }
+      : ask?.tool === planTool
+        ? { title: '计划已写好，等你确认', action: '去确认' }
+        : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -91,38 +99,56 @@ export function TaskRow({
         {ask && (
           <>
             <Text style={[styles.askLabel, { color: c.textSecondary }]}>
-              {permissionTitle(ask.tool ?? '')}
+              {talk ? talk.title : permissionTitle(ask.tool ?? '')}
             </Text>
-            <Text
-              numberOfLines={3}
-              style={[styles.ask, { color: c.text, backgroundColor: c.code }]}
-            >
-              {toolLabel(ask.tool ?? '', ask.input ?? {}, task.workdir)}
-            </Text>
-            <View style={styles.actions}>
-              <Pressable
-                accessibilityRole="button"
-                disabled={busy || !deviceOnline}
-                onPress={() => decide('allow')}
-                style={[
-                  styles.btn,
-                  { backgroundColor: c.cta, opacity: busy ? 0.6 : 1 },
-                ]}
+            {!talk && (
+              <Text
+                numberOfLines={3}
+                style={[styles.ask, { color: c.text, backgroundColor: c.code }]}
               >
-                <Text style={[styles.btnText, { color: c.ctaText }]}>批准</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                disabled={busy || !deviceOnline}
-                onPress={() => decide('deny')}
-                style={[
-                  styles.btn,
-                  { borderColor: c.borderStrong, borderWidth: 1 },
-                ]}
-              >
-                <Text style={[styles.btnText, { color: c.text }]}>拒绝</Text>
-              </Pressable>
-            </View>
+                {toolLabel(ask.tool ?? '', ask.input ?? {}, task.workdir)}
+              </Text>
+            )}
+            {talk ? (
+              <View style={styles.actions}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={onOpen}
+                  style={[styles.btn, { backgroundColor: c.cta }]}
+                >
+                  <Text style={[styles.btnText, { color: c.ctaText }]}>
+                    {talk.action}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : (
+              <View style={styles.actions}>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={busy || !deviceOnline}
+                  onPress={() => decide('allow')}
+                  style={[
+                    styles.btn,
+                    { backgroundColor: c.cta, opacity: busy ? 0.6 : 1 },
+                  ]}
+                >
+                  <Text style={[styles.btnText, { color: c.ctaText }]}>
+                    批准
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={busy || !deviceOnline}
+                  onPress={() => decide('deny')}
+                  style={[
+                    styles.btn,
+                    { borderColor: c.borderStrong, borderWidth: 1 },
+                  ]}
+                >
+                  <Text style={[styles.btnText, { color: c.text }]}>拒绝</Text>
+                </Pressable>
+              </View>
+            )}
             {error !== '' && (
               <Text
                 accessibilityRole="alert"

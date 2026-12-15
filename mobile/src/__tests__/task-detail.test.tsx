@@ -661,3 +661,147 @@ describe('queue and steer', () => {
     expect(screen.queryByLabelText('消息内容')).toBeNull();
   });
 });
+
+describe('questions and plans', () => {
+  const questions = {
+    questions: [
+      {
+        question: '用哪个库？',
+        header: '库',
+        multiSelect: false,
+        options: [
+          { label: 'zod', description: '运行时校验' },
+          { label: 'yup', description: '' },
+        ],
+      },
+      {
+        question: '要哪些平台？',
+        header: '',
+        multiSelect: true,
+        options: [{ label: 'Android' }, { label: 'iOS' }],
+      },
+    ],
+  };
+
+  async function asking(tool: string, input: Record<string, unknown>) {
+    const f = await open(undefined, '/task/nA/t1');
+    await act(async () => {
+      f.emit('nA', { kind: 'task', task: task('t1', 'waiting') });
+      f.emit('nA', {
+        kind: 'event',
+        event: ev({ type: 'tool_call', tool, tool_use_id: 'u1', input }),
+      });
+      f.emit('nA', {
+        kind: 'event',
+        event: ev({
+          type: 'permission_request',
+          request_id: 'r1',
+          tool_use_id: 'u1',
+          tool,
+          input,
+        }),
+      });
+    });
+    return f;
+  }
+
+  it('answers single, multiple and own-words questions', async () => {
+    const f = await asking('AskUserQuestion', questions);
+    expect(screen.getByText('Claude 有问题想问你')).toBeOnTheScreen();
+    expect(screen.queryByText('批准这一次')).toBeNull();
+    const submit = screen.getByRole('button', { name: '提交回答' });
+    expect(submit).toBeDisabled();
+    await fireEvent.press(screen.getByLabelText('yup'));
+    await fireEvent.press(screen.getByLabelText('zod'));
+    expect(screen.getByLabelText('zod')).toBeChecked();
+    expect(screen.getByLabelText('yup')).not.toBeChecked();
+    await fireEvent.press(screen.getByLabelText('Android'));
+    await fireEvent.press(screen.getAllByLabelText('其他')[1]);
+    expect(submit).toBeDisabled();
+    await fireEvent.changeText(
+      screen.getByLabelText('其他：要哪些平台？'),
+      ' 网页 ',
+    );
+    await fireEvent.press(submit);
+    expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
+      decision: 'allow',
+      answers: { '用哪个库？': 'zod', '要哪些平台？': ['Android', '网页'] },
+    });
+  });
+
+  it('skips the questions, with a note when given', async () => {
+    const f = await asking('AskUserQuestion', questions);
+    await fireEvent.changeText(
+      screen.getByLabelText('跳过时的补充说明'),
+      '你定',
+    );
+    await fireEvent.press(screen.getByText('跳过'));
+    expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
+      decision: 'deny',
+      message: expect.stringMatching(/用户跳过了这些问题.*用户补充：你定$/),
+    });
+  });
+
+  it('shows the question step and what was answered in the conversation', async () => {
+    const f = await asking('AskUserQuestion', questions);
+    expect(screen.getByText('等你回答')).toBeOnTheScreen();
+    await act(async () =>
+      f.emit('nA', {
+        kind: 'event',
+        event: ev({
+          type: 'permission_resolved',
+          request_id: 'r1',
+          decision: 'allow',
+          reason: 'user',
+          answers: { '用哪个库？': 'zod', '要哪些平台？': ['iOS'] },
+        }),
+      }),
+    );
+    expect(screen.getByText('已回答')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('提问'));
+    expect(screen.getByText('zod')).toBeOnTheScreen();
+  });
+
+  it('approves a plan or sends it back with what to change', async () => {
+    const f = await asking('ExitPlanMode', { plan: '## 计划\n\n1. 改重连' });
+    expect(screen.getByText('计划已写好，等你确认')).toBeOnTheScreen();
+    expect(screen.getByLabelText('计划')).toHaveTextContent(/改重连/);
+    await fireEvent.press(screen.getByText('继续完善'));
+    expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
+      decision: 'deny',
+      message: '用户希望继续完善这个计划，请改进后再提交。',
+    });
+    await fireEvent.changeText(screen.getByLabelText('修改意见'), '先写测试');
+    await fireEvent.press(screen.getByText('继续完善'));
+    expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
+      decision: 'deny',
+      message: '先写测试',
+    });
+    await fireEvent.press(screen.getByText('批准并开始'));
+    expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
+      decision: 'allow',
+    });
+  });
+
+  it('leads from the task list to the card instead of approving blindly', async () => {
+    const f = await open();
+    await screen.findByText(/台设备在线/);
+    await act(async () => {
+      f.emit('nA', { kind: 'task', task: task('t1', 'waiting') });
+      f.emit('nA', {
+        kind: 'event',
+        event: ev({
+          type: 'permission_request',
+          request_id: 'r1',
+          tool: 'ExitPlanMode',
+          input: { plan: 'x' },
+        }),
+      });
+    });
+    expect(screen.queryByText('批准')).toBeNull();
+    await fireEvent.press(screen.getByText('去确认'));
+    expect(screen).toHavePathname('/task/nA/t1');
+    expect(screen.getByText('批准并开始')).toBeOnTheScreen();
+    expect(f.client.respond).not.toHaveBeenCalled();
+  });
+});
