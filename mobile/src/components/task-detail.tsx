@@ -1,7 +1,9 @@
 import { askTool, planTool } from '@shared/ask';
 import { agentShort } from '@shared/format';
+import { projectLabels } from '@shared/projects';
 import {
   conversation,
+  dirName,
   initPending,
   pendingRequests,
   queueOf,
@@ -53,12 +55,17 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
     decide,
     queued,
     resumeQueue,
+    projects,
   } = useTaskStore();
   // Outlives the approval card, which closes as soon as the request is settled anywhere.
   const [notice, setNotice] = useState('');
   const [renaming, setRenaming] = useState(false);
   const key = taskKey(device, id);
   const task = state.tasks[key];
+  const project = task
+    ? (projectLabels(projects[device] ?? []).get(task.workdir) ??
+      dirName(task.workdir))
+    : '';
   const events = state.events[key];
   const items = useMemo(() => conversation(events ?? []), [events]);
   const pending = useMemo(() => pendingRequests(events ?? []), [events]);
@@ -114,10 +121,9 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
                 </Text>
                 <Text
                   numberOfLines={1}
-                  ellipsizeMode="head"
                   style={[styles.route, { color: c.textTertiary }]}
                 >
-                  {d?.info.name ?? device} · {task.workdir}
+                  {d?.info.name ?? device} · {project}
                 </Text>
               </View>
             )}
@@ -214,6 +220,7 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
                   agent={task.agent}
                   deviceName={d?.info.name ?? device}
                   workdir={task.workdir}
+                  project={project}
                   online={!blocked}
                   onRespond={respond}
                 />

@@ -1,10 +1,12 @@
 import { sortDevices } from '@shared/devices';
+import { projectNamer } from '@shared/projects';
 import { type DeviceTask, groupTasks } from '@shared/state';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { router } from 'expo-router';
 
+import { ProjectIcon } from '@/components/project-icon';
 import { RenameTask, TaskMenu } from '@/components/rename-task';
 import { TaskRow } from '@/components/task-row';
 import { useCollapsed } from '@/rift/collapsed';
@@ -22,6 +24,7 @@ export function TaskList() {
     state,
     syncing,
     decide,
+    projects,
   } = useTaskStore();
   const [now, setNow] = useState(() => new Date());
   const { folded, toggle } = useCollapsed();
@@ -38,6 +41,7 @@ export function TaskList() {
     tasks,
     sortDevices(devices ?? []).map((d) => d.info.device_id),
     (id) => byId.get(id)?.info.name ?? id,
+    projectNamer(projects),
   );
   const online = (devices ?? []).filter((d) => d.online).length;
   const waiting = tasks.filter((t) => t.status === 'waiting').length;
@@ -84,12 +88,15 @@ export function TaskList() {
                     waiting={d.waiting}
                     onToggle={() => toggle(d.key)}
                   >
-                    <Text
-                      numberOfLines={1}
-                      style={[styles.section, { color: c.textSecondary }]}
-                    >
-                      {d.name}
-                    </Text>
+                    <View style={styles.project}>
+                      <ProjectIcon name={d.name} size={16} />
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.section, { color: c.textSecondary }]}
+                      >
+                        {d.name}
+                      </Text>
+                    </View>
                   </GroupHead>
                   {!folded.has(d.key) &&
                     d.tasks.map((t) => {
@@ -185,6 +192,7 @@ const styles = StyleSheet.create({
     minHeight: 32,
   },
   headText: { flex: 1, minWidth: 0 },
+  project: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   chev: { fontSize: 13, lineHeight: 18, width: 12 },
   device: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
   section: { fontSize: 13, lineHeight: 18, fontWeight: '600' },

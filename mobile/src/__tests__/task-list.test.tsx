@@ -22,11 +22,12 @@ const ask: Event = {
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
-async function show() {
+async function show(prep?: (f: ReturnType<typeof fakeClient>) => void) {
   const devices = jest
     .fn<Promise<Device[]>, []>()
     .mockResolvedValue([dev('nA', 'mbp', true), dev('nB', 'box', false)]);
   const f = fakeClient(devices);
+  prep?.(f);
   await render(
     <RiftContext.Provider value={f.client}>
       <TasksProvider>
@@ -263,4 +264,35 @@ it('keeps the rename dialog open with the reason when renaming fails', async () 
 
   await fireEvent.press(screen.getByRole('button', { name: '取消' }));
   expect(screen.queryByLabelText('任务名称')).toBeNull();
+});
+
+it('names directory groups after their projects', async () => {
+  const f = await show((g) =>
+    g.client.projects.mockResolvedValue([
+      {
+        path: '/src/rift',
+        name: 'Rift 仓库',
+        default_name: false,
+        init_script: '',
+      },
+    ]),
+  );
+  await act(async () => {
+    f.emit('nA', {
+      kind: 'task',
+      task: task('t1', 'idle', { workdir: '/src/rift' }),
+    });
+    f.emit('nA', {
+      kind: 'task',
+      task: task('t2', 'idle', { workdir: '/src/web' }),
+    });
+  });
+  expect(
+    screen.getByRole('button', { name: 'Rift 仓库，/src/rift' }),
+  ).toBeOnTheScreen();
+  expect(
+    screen.getByRole('button', { name: 'web，/src/web' }),
+  ).toBeOnTheScreen();
+  expect(f.client.projects).toHaveBeenCalledWith('nA');
+  expect(f.client.projects).not.toHaveBeenCalledWith('nB');
 });

@@ -13,6 +13,7 @@ export const colors = {
     ctaText: '#FFFFFF',
     diffAdd: '#E0F0E3',
     diffDel: '#F6E3E3',
+    onTone: '#FFFFFF',
   },
   dark: {
     bg: '#121212',
@@ -28,6 +29,7 @@ export const colors = {
     ctaText: '#121212',
     diffAdd: '#162E1F',
     diffDel: '#361419',
+    onTone: '#121212',
   },
   status: {
     awaiting: '#19D2C1',

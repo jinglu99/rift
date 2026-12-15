@@ -1,8 +1,10 @@
 import { sortDevices } from '@shared/devices';
 import { agentName, modeName } from '@shared/format';
-import type { AgentKind, PermissionMode } from '@shared/types';
+import { projectLabels, sortProjects } from '@shared/projects';
+import { dirName } from '@shared/state';
+import type { AgentKind, PermissionMode, Project } from '@shared/types';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -14,6 +16,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PrimaryButton } from '@/components/primary-button';
+import { ProjectIcon } from '@/components/project-icon';
+import { type RiftClient } from '@/rift/client';
 import { useRiftClient } from '@/rift/context';
 import { taskHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
@@ -24,9 +28,28 @@ import { usePalette } from '@/theme/use-palette';
 const msgId = () =>
   `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
+// Older riftd has no projects; its allowlisted directories then show by directory name.
+async function readProjects(
+  client: RiftClient,
+  device: string,
+): Promise<Project[]> {
+  try {
+    return sortProjects(await client.projects(device));
+  } catch {
+    const dirs = await client.workdirs(device);
+    return dirs.map((path) => ({
+      path,
+      name: dirName(path),
+      default_name: true,
+      init_script: '',
+    }));
+  }
+}
+
 function Chip(props: {
   label: string;
   sub?: string;
+  icon?: ReactNode;
   on: boolean;
   disabled?: boolean;
   onPress(): void;
@@ -35,6 +58,7 @@ function Chip(props: {
   return (
     <Pressable
       accessibilityRole="radio"
+      accessibilityLabel={props.icon ? props.label : undefined}
       accessibilityState={{ selected: props.on, disabled: !!props.disabled }}
       disabled={props.disabled}
       onPress={props.onPress}
@@ -47,6 +71,7 @@ function Chip(props: {
         },
       ]}
     >
+      {props.icon}
       <Text style={[styles.chipText, { color: props.on ? c.ctaText : c.text }]}>
         {props.label}
         {props.sub ? (
@@ -63,7 +88,7 @@ function Chip(props: {
 export function NewTask() {
   const c = usePalette();
   const client = useRiftClient();
-  const { devices } = useTaskStore();
+  const { devices, reloadProjects } = useTaskStore();
   const list = sortDevices((devices ?? []).filter((d) => !d.local));
   const [picked, setPicked] = useState('');
   const chosen =
@@ -74,7 +99,7 @@ export function NewTask() {
   const [prompt, setPrompt] = useState('');
   const [agent] = useState<AgentKind>('claude-code');
   const [mode, setMode] = useState<PermissionMode>('auto');
-  const [workdirs, setWorkdirs] = useState<string[] | null>(null);
+  const [projects, setProjects] = useState<Project[] | null>(null);
   const [workdir, setWorkdir] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -82,16 +107,18 @@ export function NewTask() {
   useEffect(() => {
     if (!client || !device) return;
     let live = true;
-    setWorkdirs(null);
-    client.workdirs(device).then(
-      (dirs) => {
+    setProjects(null);
+    readProjects(client, device).then(
+      (list) => {
         if (!live) return;
-        setWorkdirs(dirs);
-        setWorkdir((w) => (dirs.includes(w) ? w : (dirs[0] ?? '')));
+        setProjects(list);
+        setWorkdir((w) =>
+          list.some((p) => p.path === w) ? w : (list[0]?.path ?? ''),
+        );
       },
       (e: unknown) => {
         if (!live) return;
-        setWorkdirs([]);
+        setProjects([]);
         setError(e instanceof Error ? e.message : String(e));
       },
     );
@@ -100,12 +127,13 @@ export function NewTask() {
     };
   }, [client, device]);
 
+  const names = projectLabels(projects ?? []);
   const claude = chosen?.info.agents?.find((a) => a.kind === 'claude-code');
   const start = async () => {
     const p = prompt.trim();
     if (!client || !device || busy) return;
     if (!p) return setError('先写下要做的事');
-    if (!workdir) return setError('先选一个工作目录');
+    if (!workdir) return setError('先选一个项目');
     setBusy(true);
     setError('');
     try {
@@ -116,6 +144,7 @@ export function NewTask() {
         prompt: p,
         client_msg_id: msgId(),
       });
+      reloadProjects(device);
       router.replace(taskHref(device, t.id));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -208,27 +237,38 @@ export function NewTask() {
           />
         </View>
 
-        {label('工作目录')}
-        {chosen && workdirs === null ? (
+        {label('项目')}
+        {chosen && projects === null ? (
           <Text style={[styles.hint, { color: c.textTertiary }]}>
             正在读取…
           </Text>
-        ) : chosen && workdirs?.length === 0 ? (
+        ) : chosen && projects?.length === 0 ? (
           <Text style={[styles.hint, { color: c.textTertiary }]}>
-            {chosen.info.name} 还没有允许 Agent 使用的目录。请在那台设备上运行
-            riftd workdir add 目录。
+            {chosen.info.name} 还没有项目。请在那台设备的 Rift 设置里添加项目。
           </Text>
         ) : (
-          <View style={styles.chips}>
-            {(workdirs ?? []).map((w) => (
-              <Chip
-                key={w}
-                label={w}
-                on={w === workdir}
-                onPress={() => setWorkdir(w)}
-              />
-            ))}
-          </View>
+          <>
+            <View style={styles.chips}>
+              {(projects ?? []).map((p) => (
+                <Chip
+                  key={p.path}
+                  label={names.get(p.path) ?? p.name}
+                  icon={<ProjectIcon name={p.name} size={16} />}
+                  on={p.path === workdir}
+                  onPress={() => setWorkdir(p.path)}
+                />
+              ))}
+            </View>
+            {workdir !== '' && (
+              <Text
+                numberOfLines={1}
+                ellipsizeMode="head"
+                style={[styles.hint, { color: c.textTertiary }]}
+              >
+                {workdir}
+              </Text>
+            )}
+          </>
         )}
 
         {label('权限')}
@@ -282,6 +322,9 @@ const styles = StyleSheet.create({
   label: { fontSize: 12, lineHeight: 16, marginTop: space.md },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.pill,
     paddingHorizontal: space.md,

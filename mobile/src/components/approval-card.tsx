@@ -30,6 +30,8 @@ type Props = {
   agent: AgentKind;
   deviceName: string;
   workdir: string;
+  // Name of the project the directory belongs to; the directory name when it is not one.
+  project: string;
   online: boolean;
   // Resolves with a message to show (an error, or how someone else settled it), or null on success.
   onRespond(req: PermissionDecisionRequest): Promise<string | null>;
@@ -40,6 +42,7 @@ export function ApprovalCard({
   agent,
   deviceName,
   workdir,
+  project,
   online,
   onRespond,
 }: Props) {
@@ -120,14 +123,19 @@ export function ApprovalCard({
           <Text style={[styles.v, { color: c.text }]}>{deviceName}</Text>
         </View>
         <View style={styles.kv}>
-          <Text style={[styles.k, { color: c.textTertiary }]}>工作目录</Text>
-          <Text
-            numberOfLines={1}
-            ellipsizeMode="head"
-            style={[styles.v, { color: c.text }]}
-          >
-            {workdir}
-          </Text>
+          <Text style={[styles.k, { color: c.textTertiary }]}>项目</Text>
+          <View style={styles.vbox}>
+            <Text numberOfLines={1} style={[styles.v, { color: c.text }]}>
+              {project}
+            </Text>
+            <Text
+              numberOfLines={1}
+              ellipsizeMode="head"
+              style={[styles.path, { color: c.textTertiary }]}
+            >
+              {workdir}
+            </Text>
+          </View>
         </View>
       </ScrollView>
       {error !== '' && (
@@ -233,7 +241,9 @@ const styles = StyleSheet.create({
   },
   kv: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md },
   k: { fontSize: 13, lineHeight: 20 },
-  v: { fontSize: 13, lineHeight: 20, flexShrink: 1 },
+  v: { fontSize: 13, lineHeight: 20, flexShrink: 1, textAlign: 'right' },
+  vbox: { flexShrink: 1, alignItems: 'flex-end' },
+  path: { fontSize: 12, lineHeight: 16 },
   err: { fontSize: 13, lineHeight: 18 },
   btn: {
     height: 48,

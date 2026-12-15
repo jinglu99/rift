@@ -33,8 +33,10 @@ beforeEach(() => {
 async function open(
   devices: Device[] = [dev('nA', 'mbp', true)],
   initialUrl = '/',
+  prep?: (f: ReturnType<typeof fakeClient>) => void,
 ) {
   const f = fakeClient(() => Promise.resolve(devices));
+  prep?.(f);
   const Layout = () => (
     <RiftContext.Provider value={f.client}>
       <TasksProvider>
@@ -63,7 +65,7 @@ it('opens a task from the list and goes back', async () => {
   await fireEvent.press(screen.getByText('任务 t1'));
   expect(screen).toHavePathname('/task/nA/t1');
   expect(screen.getByText('任务 t1')).toBeOnTheScreen();
-  expect(screen.getByText('mbp · /w')).toBeOnTheScreen();
+  expect(screen.getByText('mbp · w')).toBeOnTheScreen();
   expect(screen.getByText('已完成')).toBeOnTheScreen();
   await fireEvent.press(screen.getByLabelText('返回'));
   expect(screen).toHavePathname('/');
@@ -822,4 +824,28 @@ it('renames the task by long-pressing its title and shows the new name from the 
     }),
   );
   expect(screen.getByText('修登录')).toBeOnTheScreen();
+});
+
+it('shows the project name of the task and in its approval card', async () => {
+  const f = await open(undefined, '/task/nA/t1', (g) =>
+    g.client.projects.mockResolvedValue([
+      { path: '/w', name: 'Rift 仓库', default_name: false, init_script: '' },
+    ]),
+  );
+  await act(async () => {
+    f.emit('nA', { kind: 'task', task: task('t1', 'waiting') });
+    f.emit('nA', {
+      kind: 'event',
+      event: ev({
+        type: 'permission_request',
+        request_id: 'r1',
+        tool: 'Bash',
+        input: { command: 'ls' },
+      }),
+    });
+  });
+  expect(screen.getByText('mbp · Rift 仓库')).toBeOnTheScreen();
+  expect(screen.getByText('项目')).toBeOnTheScreen();
+  expect(screen.getByText('Rift 仓库')).toBeOnTheScreen();
+  expect(screen.getByText('/w')).toBeOnTheScreen();
 });
