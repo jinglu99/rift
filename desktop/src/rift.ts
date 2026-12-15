@@ -19,6 +19,10 @@ import type {
   PermissionDecisionResponse,
   PermissionMode,
   Project,
+  ProviderDeviceRoute,
+  ProviderView,
+  ProvidersView,
+  SaveProviderRequest,
   SendMessageRequest,
   SideQuestion,
   SlashCommand,
@@ -63,6 +67,20 @@ export type Rift = {
   ): Promise<Reply<Project>>;
   // Reveals a project of this device in Finder; any other path is ignored.
   showInFolder(path: string): Promise<void>;
+  // Model providers as that device sees them; '' is this device.
+  providers(device: string): Promise<Reply<ProvidersView>>;
+  // Provider edits go to this device's riftd only; keys typed here stay on this device.
+  createProvider(req: SaveProviderRequest): Promise<Reply<ProviderView>>;
+  updateProvider(
+    id: string,
+    req: SaveProviderRequest,
+  ): Promise<Reply<ProviderView>>;
+  deleteProvider(id: string, revision: number): Promise<Reply<unknown>>;
+  // An empty mode goes back to the automatic route for that device.
+  setProviderRoute(
+    id: string,
+    route: ProviderDeviceRoute,
+  ): Promise<Reply<ProviderView>>;
   // device is '' for this device, otherwise a device ID from devices().
   createTask(device: string, req: CreateTaskRequest): Promise<Reply<Task>>;
   send(

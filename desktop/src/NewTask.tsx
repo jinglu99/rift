@@ -6,6 +6,7 @@ import {
   modelsOf,
 } from '../../shared/agentchoice';
 import { sortDevices } from '../../shared/devices';
+import { providerTaskFields, quotaChoices } from '../../shared/providers';
 import { agentName, modeName } from '../../shared/format';
 import { DraftStrip, useDraftAttachments } from './AttachmentViews';
 import {
@@ -25,6 +26,7 @@ import type {
   Info,
   PermissionMode,
   Project,
+  ProvidersView,
   Task,
 } from '../../shared/types';
 
@@ -162,6 +164,8 @@ export function NewTask(props: {
   info: Info | null;
   devices: Device[];
   online: boolean;
+  // False while settings covers it; providers are read again when it comes back, as they may have changed there.
+  shown: boolean;
   // Projects per device ('' is this one), loaded by App; onProjects reloads one device.
   projects: Record<string, Project[] | undefined>;
   // All known tasks, for defaulting to "对话" when the device's latest new task was one.
@@ -183,6 +187,8 @@ export function NewTask(props: {
   const [agent, setAgent] = useState<AgentKind>('claude-code');
   const [agentHostId, setAgentHostId] = useState('');
   const [model, setModel] = useState('');
+  const [quotaId, setQuotaId] = useState('');
+  const [providers, setProviders] = useState<ProvidersView | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -200,12 +206,31 @@ export function NewTask(props: {
   const engine = engineList.find((e) => e.kind === agent && e.enabled)
     ? agent
     : 'claude-code';
-  const models = modelsOf(host.info, engine);
-  const pickedModel = models.some((m) => m.id === model) ? model : '';
   const att = useDraftAttachments(chosen.id, '', setError);
 
   // A device that went offline falls back to this one.
   const target = chosen.id;
+  // Providers as the execution device sees them: its keys and routes decide what it can use.
+  useEffect(() => {
+    let live = true;
+    setProviders(null);
+    if (props.online && props.shown)
+      void window.rift.providers(target).then((r) => {
+        if (live) setProviders(r.ok ? r.data : null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [props.online, props.shown, target]);
+  const quotas = quotaChoices(providers);
+  const quota = quotas.find((q) => q.id === quotaId && q.enabled) ?? quotas[0];
+  const models = quota.id ? quota.models : modelsOf(host.info, engine);
+  const pickedModel = models.some((m) => m.id === model)
+    ? model
+    : quota.id
+      ? (models[0]?.id ?? '')
+      : '';
+
   const projects = props.projects[target] ?? NONE;
   const { onProjects } = props;
   useEffect(() => {
@@ -245,6 +270,7 @@ export function NewTask(props: {
     setPicked(false);
     setAgentHostId('');
     setModel('');
+    setQuotaId('');
   };
 
   const addProject = async () => {
@@ -278,10 +304,14 @@ export function NewTask(props: {
     const r = await window.rift.createTask(chosen.id, {
       workdir: chat ? '' : workdir,
       ...(chat ? { chat: true } : {}),
-      agent: engine,
       permission_mode: mode,
-      ...(host.id ? { agent_device_id: host.id } : {}),
-      ...(pickedModel ? { model: pickedModel } : {}),
+      ...(quota.id
+        ? providerTaskFields(quota, pickedModel)
+        : {
+            agent: engine,
+            ...(host.id ? { agent_device_id: host.id } : {}),
+            ...(pickedModel ? { model: pickedModel } : {}),
+          }),
       prompt: p,
       client_msg_id: crypto.randomUUID(),
       ...(hasScript && !runInit ? { skip_init_script: true } : {}),
@@ -304,11 +334,13 @@ export function NewTask(props: {
         <div className="hello">
           要做什么？
           <small>
-            {host.id
-              ? `文件和命令都在 ${chosen.id ? chosen.name : '这台电脑'} 上运行，Agent 在 ${host.name} 上运行，用那台设备上登录的账号。`
-              : chosen.id
-                ? `文件和命令都在 ${chosen.name} 上运行，Agent 使用那台设备上登录的账号。`
-                : '文件和命令都在这台电脑上运行，Agent 使用这台电脑上登录的账号。'}
+            {quota.id
+              ? `文件和命令都在 ${chosen.id ? chosen.name : '这台电脑'} 上运行，Agent 使用模型供应商「${quota.name}」。`
+              : host.id
+                ? `文件和命令都在 ${chosen.id ? chosen.name : '这台电脑'} 上运行，Agent 在 ${host.name} 上运行，用那台设备上登录的账号。`
+                : chosen.id
+                  ? `文件和命令都在 ${chosen.name} 上运行，Agent 使用那台设备上登录的账号。`
+                  : '文件和命令都在这台电脑上运行，Agent 使用这台电脑上登录的账号。'}
           </small>
         </div>
         <div className="big">
@@ -367,43 +399,72 @@ export function NewTask(props: {
                   ))}
                 </select>
               </label>
-              <label className="fld">
-                <span className="fl">Agent 设备</span>
-                <select
-                  className="fv mono"
-                  aria-label="Agent 设备"
-                  value={host.id}
-                  onChange={(e) => {
-                    setAgentHostId(e.target.value);
-                    setModel('');
-                  }}
-                >
-                  {hosts.map((h) => (
-                    <option key={h.id} value={h.id}>
-                      {h.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="fld">
-                <span className="fl">引擎</span>
-                <select
-                  className="fv"
-                  aria-label="引擎"
-                  value={engine}
-                  onChange={(e) => {
-                    setAgent(e.target.value as AgentKind);
-                    setModel('');
-                  }}
-                >
-                  {engineList.map((e) => (
-                    <option key={e.kind} value={e.kind} disabled={!e.enabled}>
-                      {agentName[e.kind]}
-                      {e.note ? `（${e.note}）` : ''}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {quotas.length > 1 && (
+                <label className="fld">
+                  <span className="fl">额度</span>
+                  <select
+                    className="fv"
+                    aria-label="额度"
+                    value={quota.id}
+                    onChange={(e) => {
+                      setQuotaId(e.target.value);
+                      setModel('');
+                    }}
+                  >
+                    {quotas.map((q) => (
+                      <option key={q.id} value={q.id} disabled={!q.enabled}>
+                        {q.name}
+                        {q.note ? `（${q.note}）` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {!quota.id && (
+                <>
+                  <label className="fld">
+                    <span className="fl">Agent 设备</span>
+                    <select
+                      className="fv mono"
+                      aria-label="Agent 设备"
+                      value={host.id}
+                      onChange={(e) => {
+                        setAgentHostId(e.target.value);
+                        setModel('');
+                      }}
+                    >
+                      {hosts.map((h) => (
+                        <option key={h.id} value={h.id}>
+                          {h.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="fld">
+                    <span className="fl">引擎</span>
+                    <select
+                      className="fv"
+                      aria-label="引擎"
+                      value={engine}
+                      onChange={(e) => {
+                        setAgent(e.target.value as AgentKind);
+                        setModel('');
+                      }}
+                    >
+                      {engineList.map((e) => (
+                        <option
+                          key={e.kind}
+                          value={e.kind}
+                          disabled={!e.enabled}
+                        >
+                          {agentName[e.kind]}
+                          {e.note ? `（${e.note}）` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </>
+              )}
               {models.length > 0 && (
                 <label className="fld">
                   <span className="fl">模型</span>
@@ -413,7 +474,7 @@ export function NewTask(props: {
                     value={pickedModel}
                     onChange={(e) => setModel(e.target.value)}
                   >
-                    <option value="">默认</option>
+                    {!quota.id && <option value="">默认</option>}
                     {models.map((m) => (
                       <option key={m.id} value={m.id}>
                         {modelLabel(m)}

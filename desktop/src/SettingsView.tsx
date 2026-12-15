@@ -10,6 +10,7 @@ import {
 import { DeviceDetail, DevicesSection } from './Devices';
 import { Icon, type IconName } from './Icon';
 import { type ProjectRef, ProjectSettings, ProjectsSection } from './Projects';
+import { ProvidersSection } from './Providers';
 import {
   type SettingsAt,
   type SettingsCategory,
@@ -135,6 +136,7 @@ const icons: Record<SettingsCategory, IconName> = {
   general: 'settings',
   projects: 'folder',
   devices: 'monitor',
+  providers: 'bot',
   account: 'user',
   users: 'users',
   about: 'info',
@@ -308,6 +310,8 @@ export function SettingsView(props: {
         />
       </DevicesSection>
     );
+  else if (at.cat === 'providers')
+    page = <ProvidersSection info={props.info} devices={props.devices} />;
   else if (at.cat === 'account')
     page = (
       <AccountSection acct={props.account} onChanged={props.onAccountChanged} />

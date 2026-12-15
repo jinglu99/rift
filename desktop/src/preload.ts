@@ -23,6 +23,14 @@ const rift: Rift = {
   updateProject: (device, req) =>
     ipcRenderer.invoke('riftd:update-project', device, req),
   showInFolder: (path) => ipcRenderer.invoke('rift:show-in-folder', path),
+  providers: (device) => ipcRenderer.invoke('riftd:providers', device),
+  createProvider: (req) => ipcRenderer.invoke('riftd:create-provider', req),
+  updateProvider: (id, req) =>
+    ipcRenderer.invoke('riftd:update-provider', id, req),
+  deleteProvider: (id, revision) =>
+    ipcRenderer.invoke('riftd:delete-provider', id, revision),
+  setProviderRoute: (id, route) =>
+    ipcRenderer.invoke('riftd:provider-route', id, route),
   createTask: (device, req) =>
     ipcRenderer.invoke('riftd:create-task', device, req),
   send: (device, id, req) => ipcRenderer.invoke('riftd:send', device, id, req),

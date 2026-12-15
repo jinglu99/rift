@@ -2,6 +2,7 @@ export type SettingsCategory =
   | 'general'
   | 'projects'
   | 'devices'
+  | 'providers'
   | 'account'
   | 'users'
   | 'about';
@@ -20,6 +21,7 @@ export const categories: {
   { id: 'general', label: '通用', group: 0 },
   { id: 'projects', label: '项目', group: 0 },
   { id: 'devices', label: '设备', group: 0 },
+  { id: 'providers', label: '模型供应商', group: 0 },
   { id: 'account', label: '账号', group: 1 },
   // Only admins see it.
   { id: 'users', label: '用户', group: 1 },
@@ -84,6 +86,16 @@ const entries: {
     cat: 'devices',
     label: 'Agent 登录状态',
     words: 'agent claude code 登录 token 过期 额度',
+  },
+  {
+    cat: 'providers',
+    label: '模型供应商',
+    words: '模型 供应商 api key 密钥 第三方 网关 中转 ollama 本地模型 额度',
+  },
+  {
+    cat: 'providers',
+    label: '设备怎么使用供应商',
+    words: '直接连接 借用 不使用 路由 其他设备',
   },
   {
     cat: 'account',

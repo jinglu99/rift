@@ -30,6 +30,7 @@ describe('categories', () => {
       '通用',
       '项目',
       '设备',
+      '模型供应商',
       '账号',
       '关于',
     ]);
@@ -37,6 +38,7 @@ describe('categories', () => {
       '通用',
       '项目',
       '设备',
+      '模型供应商',
       '账号',
       '用户',
       '关于',
@@ -47,6 +49,7 @@ describe('categories', () => {
 describe('searchSettings', () => {
   const tests: { query: string; labels: string[] }[] = [
     { query: '开机', labels: ['开机自动启动'] },
+    { query: 'ollama', labels: ['模型供应商'] },
     { query: '通知', labels: ['系统通知'] },
     { query: '提醒', labels: ['系统通知'] },
     { query: '脚本', labels: ['初始化脚本'] },

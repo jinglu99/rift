@@ -443,6 +443,7 @@ export function App() {
             info={info}
             devices={devices}
             online={online}
+            shown={!inSettings}
             projects={projects}
             tasks={tasks}
             onProjects={loadProjects}

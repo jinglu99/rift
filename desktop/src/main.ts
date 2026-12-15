@@ -45,6 +45,8 @@ import type {
   PermissionDecisionRequest,
   PermissionMode,
   Project,
+  ProviderDeviceRoute,
+  SaveProviderRequest,
   SendMessageRequest,
   UpdateProjectRequest,
 } from '../../shared/types';
@@ -78,6 +80,9 @@ const createWindow = () => {
     );
   }
 };
+
+const provider = (id: string) =>
+  `/v1/providers/${encodeURIComponent(String(id ?? ''))}`;
 
 const task = (device: string, id: string) =>
   devicePath(device, `/v1/tasks/${encodeURIComponent(id)}`);
@@ -210,6 +215,29 @@ app.whenReady().then(() => {
     if (r.ok && r.data.some((p) => p.path === dir))
       shell.showItemInFolder(String(dir));
   });
+  ipcMain.handle('riftd:providers', (_e, device: string) =>
+    riftdRequest('GET', devicePath(String(device ?? ''), '/v1/providers')),
+  );
+  // Edits stay on the local socket: a request may carry a key, and riftd keeps keys on this device only.
+  ipcMain.handle('riftd:create-provider', (_e, req: SaveProviderRequest) =>
+    riftdRequest('POST', '/v1/providers', req),
+  );
+  ipcMain.handle(
+    'riftd:update-provider',
+    (_e, id: string, req: SaveProviderRequest) =>
+      riftdRequest('PUT', provider(id), req),
+  );
+  ipcMain.handle('riftd:delete-provider', (_e, id: string, revision: number) =>
+    riftdRequest(
+      'DELETE',
+      `${provider(id)}?revision=${Math.trunc(Number(revision) || 0)}`,
+    ),
+  );
+  ipcMain.handle(
+    'riftd:provider-route',
+    (_e, id: string, route: ProviderDeviceRoute) =>
+      riftdRequest('PUT', `${provider(id)}/route`, route),
+  );
   ipcMain.handle(
     'riftd:create-task',
     (_e, device: string, req: CreateTaskRequest) =>
