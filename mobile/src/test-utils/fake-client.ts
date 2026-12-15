@@ -7,6 +7,7 @@ import type {
   LocalLoginRequest,
   PermissionDecisionResponse,
   Project,
+  ProvidersView,
   Task,
 } from '@shared/types';
 
@@ -91,6 +92,10 @@ export function fakeClient(devices: () => Promise<Device[]>) {
     ),
     projects: jest.fn(
       (_device: string): Promise<Project[]> => Promise.resolve([]),
+    ),
+    providers: jest.fn(
+      (_device: string): Promise<ProvidersView> =>
+        Promise.resolve({ providers: [], synced: true }),
     ),
     setTitle: jest.fn(
       (_device: string, id: string, title: string): Promise<Task> =>

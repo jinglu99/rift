@@ -3,8 +3,14 @@ import { agentHosts, engines, modelLabel, modelsOf } from '@shared/agentchoice';
 import { sortDevices } from '@shared/devices';
 import { agentName, modeName } from '@shared/format';
 import { projectLabels, sortProjects } from '@shared/projects';
+import { providerTaskFields, quotaChoices } from '@shared/providers';
 import { dirName } from '@shared/state';
-import type { AgentKind, PermissionMode, Project } from '@shared/types';
+import type {
+  AgentKind,
+  PermissionMode,
+  Project,
+  ProvidersView,
+} from '@shared/types';
 import { router } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
@@ -112,6 +118,8 @@ export function NewTask() {
   // Read when projects arrive, without refetching them on every task update.
   const latest = useRef({ touched, canChat, tasks: state.tasks });
   latest.current = { touched, canChat, tasks: state.tasks };
+  const [quotaId, setQuotaId] = useState('');
+  const [providers, setProviders] = useState<ProvidersView | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -146,6 +154,20 @@ export function NewTask() {
   }, [client, device]);
   const chat = workdir === CHAT;
 
+  // A device that cannot list providers (older riftd, not logged in, shared with me) offers only its own sign-in.
+  useEffect(() => {
+    if (!client || !device) return;
+    let live = true;
+    setProviders(null);
+    client.providers(device).then(
+      (v) => live && setProviders(v),
+      () => live && setProviders(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [client, device]);
+
   const names = projectLabels(projects ?? []);
   // The phone never runs tasks itself, so the execution device is always addressed by ID.
   const hosts = agentHosts(device, null, devices ?? []);
@@ -154,12 +176,19 @@ export function NewTask() {
   const engine = engineList.find((e) => e.kind === agent && e.enabled)
     ? agent
     : 'claude-code';
-  const models = modelsOf(host.info, engine);
-  const pickedModel = models.some((m) => m.id === model) ? model : '';
+  const quotas = quotaChoices(providers);
+  const quota = quotas.find((q) => q.id === quotaId && q.enabled) ?? quotas[0];
+  const models = quota.id ? quota.models : modelsOf(host.info, engine);
+  const pickedModel = models.some((m) => m.id === model)
+    ? model
+    : quota.id
+      ? (models[0]?.id ?? '')
+      : '';
   const pickDevice = (id: string) => {
     setPicked(id);
     setHostPick('');
     setModel('');
+    setQuotaId('');
   };
   const start = async () => {
     const p = prompt.trim();
@@ -172,12 +201,16 @@ export function NewTask() {
       const t = await client.createTask(device, {
         workdir: chat ? '' : workdir,
         ...(chat ? { chat: true } : {}),
-        agent: engine,
         permission_mode: mode,
         prompt: p,
         client_msg_id: msgId(),
-        ...(host.id ? { agent_device_id: host.id } : {}),
-        ...(pickedModel ? { model: pickedModel } : {}),
+        ...(quota.id
+          ? providerTaskFields(quota, pickedModel)
+          : {
+              agent: engine,
+              ...(host.id ? { agent_device_id: host.id } : {}),
+              ...(pickedModel ? { model: pickedModel } : {}),
+            }),
       });
       reloadProjects(device);
       router.replace(taskHref(device, t.id));
@@ -247,52 +280,85 @@ export function NewTask() {
           </View>
         )}
 
-        {label('Agent 设备 · Agent 在这里运行')}
-        <View style={styles.chips}>
-          {hosts.map((h) => (
-            <Chip
-              key={h.id}
-              label={h.name}
-              on={h.id === host.id}
-              onPress={() => {
-                setHostPick(h.id);
-                setModel('');
-              }}
-            />
-          ))}
-        </View>
-        <Text style={[styles.hint, { color: c.textTertiary }]}>
-          {host.id
-            ? `Agent 用 ${host.name} 上登录的账号，文件和命令仍在执行设备上。`
-            : 'Agent 使用执行设备上登录的账号。'}
-        </Text>
+        {quotas.length > 1 && (
+          <>
+            {label('额度')}
+            <View style={styles.chips}>
+              {quotas.map((q) => (
+                <Chip
+                  key={q.id}
+                  label={q.name}
+                  sub={q.note || undefined}
+                  on={q.id === quota.id}
+                  disabled={!q.enabled}
+                  onPress={() => {
+                    setQuotaId(q.id);
+                    setModel('');
+                  }}
+                />
+              ))}
+            </View>
+            {quota.id !== '' && (
+              <Text style={[styles.hint, { color: c.textTertiary }]}>
+                Agent 使用模型供应商「{quota.name}」，由它决定 Agent
+                在哪台设备上运行。
+              </Text>
+            )}
+          </>
+        )}
 
-        {label('引擎')}
-        <View style={styles.chips}>
-          {engineList.map((e) => (
-            <Chip
-              key={e.kind}
-              label={agentName[e.kind]}
-              sub={e.note || undefined}
-              on={e.kind === engine}
-              disabled={!e.enabled}
-              onPress={() => {
-                setAgent(e.kind);
-                setModel('');
-              }}
-            />
-          ))}
-        </View>
+        {quota.id === '' && (
+          <>
+            {label('Agent 设备 · Agent 在这里运行')}
+            <View style={styles.chips}>
+              {hosts.map((h) => (
+                <Chip
+                  key={h.id}
+                  label={h.name}
+                  on={h.id === host.id}
+                  onPress={() => {
+                    setHostPick(h.id);
+                    setModel('');
+                  }}
+                />
+              ))}
+            </View>
+            <Text style={[styles.hint, { color: c.textTertiary }]}>
+              {host.id
+                ? `Agent 用 ${host.name} 上登录的账号，文件和命令仍在执行设备上。`
+                : 'Agent 使用执行设备上登录的账号。'}
+            </Text>
+
+            {label('引擎')}
+            <View style={styles.chips}>
+              {engineList.map((e) => (
+                <Chip
+                  key={e.kind}
+                  label={agentName[e.kind]}
+                  sub={e.note || undefined}
+                  on={e.kind === engine}
+                  disabled={!e.enabled}
+                  onPress={() => {
+                    setAgent(e.kind);
+                    setModel('');
+                  }}
+                />
+              ))}
+            </View>
+          </>
+        )}
 
         {models.length > 0 && (
           <>
             {label('模型')}
             <View style={styles.chips}>
-              <Chip
-                label="默认"
-                on={pickedModel === ''}
-                onPress={() => setModel('')}
-              />
+              {quota.id === '' && (
+                <Chip
+                  label="默认"
+                  on={pickedModel === ''}
+                  onPress={() => setModel('')}
+                />
+              )}
               {models.map((m) => (
                 <Chip
                   key={m.id}

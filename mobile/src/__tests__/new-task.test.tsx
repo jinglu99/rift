@@ -1,4 +1,4 @@
-import type { Device, Project } from '@shared/types';
+import type { Device, Project, ProvidersView } from '@shared/types';
 import { Stack } from 'expo-router';
 import {
   act,
@@ -261,4 +261,77 @@ it('runs the agent on another device with a chosen model', async () => {
     agent_device_id: 'nA',
     model: 'claude-opus-4-6',
   });
+});
+
+const gateway = (ready: boolean): ProvidersView => ({
+  synced: true,
+  providers: [
+    {
+      provider: {
+        id: 'p_gw',
+        kind: 'api_anthropic',
+        name: '公司网关',
+        base_url: 'https://gw.example.com',
+        models: [{ id: 'gw-sonnet' }, { id: 'gw-opus' }],
+        home_device_id: 'nA',
+        revision: 1,
+      },
+      has_key: false,
+      self: {
+        device_id: 'nB',
+        mode: 'via',
+        via_device_id: 'nA',
+        explicit: false,
+        ready,
+        ...(ready ? {} : { reason: '借用的设备已不在你的设备里' }),
+      },
+      devices: [],
+    },
+  ],
+});
+
+it('runs on a model provider the execution device can use', async () => {
+  const f = await open(
+    [dev('nB', 'box', true), dev('nA', 'mbp', true)],
+    { nB: [proj('/srv/app', 'App')] },
+    (f) => f.client.providers.mockResolvedValue(gateway(true)),
+  );
+  await screen.findByText('App');
+  expect(f.client.providers).toHaveBeenCalledWith('nB');
+  await fireEvent.press(await screen.findByText('公司网关'));
+  // The provider decides where the agent runs, so those choices go away.
+  expect(screen.queryByText('Agent 设备 · Agent 在这里运行')).toBeNull();
+  expect(screen.queryByRole('radio', { name: '默认' })).toBeNull();
+  await fireEvent.press(screen.getByText('gw-opus'));
+  await fireEvent.changeText(screen.getByLabelText('要做的事'), '修复重连');
+  await fireEvent.press(screen.getByText('开始'));
+  expect(f.client.createTask).toHaveBeenCalledWith('nB', {
+    workdir: '/srv/app',
+    permission_mode: 'auto',
+    prompt: '修复重连',
+    client_msg_id: expect.any(String),
+    provider_id: 'p_gw',
+    agent: 'claude-code',
+    model: 'gw-opus',
+  });
+});
+
+it('shows why a provider cannot be used', async () => {
+  await open([dev('nB', 'box', true)], { nB: [proj('/srv/app', 'App')] }, (f) =>
+    f.client.providers.mockResolvedValue(gateway(false)),
+  );
+  expect(await screen.findByRole('radio', { name: /公司网关/ })).toBeDisabled();
+  expect(screen.getByText(/借用的设备已不在你的设备里/)).toBeOnTheScreen();
+});
+
+it('offers only the sign-in when the device cannot list providers', async () => {
+  await open([dev('nB', 'box', true)], { nB: [proj('/srv/app', 'App')] }, (f) =>
+    f.client.providers.mockRejectedValue(
+      new RiftError(403, '只有设备主人能查看'),
+    ),
+  );
+  await screen.findByText('App');
+  expect(screen.queryByText('额度')).toBeNull();
+  expect(screen.queryByText('只有设备主人能查看')).toBeNull();
+  expect(screen.getByText('Agent 设备 · Agent 在这里运行')).toBeOnTheScreen();
 });

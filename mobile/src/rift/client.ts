@@ -10,6 +10,7 @@ import type {
   PermissionDecisionRequest,
   PermissionDecisionResponse,
   Project,
+  ProvidersView,
   SendMessageRequest,
   Task,
 } from '@shared/types';
@@ -35,6 +36,8 @@ export type RiftClient = {
   workdirs(device: string): Promise<string[]>;
   // Older riftd has no projects; callers fall back to workdirs on a 404.
   projects(device: string): Promise<Project[]>;
+  // Model providers as that device sees them; read only, keys are typed in on a computer.
+  providers(device: string): Promise<ProvidersView>;
   createTask(device: string, req: CreateTaskRequest): Promise<Task>;
   setTitle(device: string, taskId: string, title: string): Promise<Task>;
   archive(device: string, taskId: string): Promise<Task>;
@@ -154,6 +157,8 @@ export function httpClient(
       call<string[]>('GET', devicePath(device, '/v1/workdirs')),
     projects: (device) =>
       call<Project[]>('GET', devicePath(device, '/v1/projects')),
+    providers: (device) =>
+      call<ProvidersView>('GET', devicePath(device, '/v1/providers')),
     createTask: (device, req) =>
       call<Task>('POST', devicePath(device, '/v1/tasks'), req),
     setTitle: (device, taskId, title) =>
