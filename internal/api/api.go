@@ -574,6 +574,7 @@ func reply(w http.ResponseWriter, status int, v any, err error) {
 	var te *tasks.TooLargeError
 	var re *tasks.ResolvedError
 	var refused *agent.RefusedError
+	var folder *tasks.ChatFolderError
 	switch {
 	case err == nil:
 		writeJSON(w, status, v)
@@ -590,8 +591,11 @@ func reply(w http.ResponseWriter, status int, v any, err error) {
 		writeError(w, http.StatusBadGateway, refused.Msg)
 	case errors.Is(err, tasks.ErrCommandsUnavailable):
 		writeError(w, http.StatusBadGateway, tasks.ErrCommandsUnavailable.Error())
-	case errors.Is(err, tasks.ErrOutsideProject):
+	case errors.Is(err, tasks.ErrOutsideProject), errors.Is(err, tasks.ErrChatOwnerOnly):
 		writeError(w, http.StatusForbidden, err.Error())
+	case errors.As(err, &folder):
+		log.Printf("api: %v", err)
+		writeError(w, http.StatusInternalServerError, folder.Error())
 	case errors.Is(err, tasks.ErrNotFound), errors.Is(err, tasks.ErrStepNotFound), errors.Is(err, workdirs.ErrNotProject),
 		errors.Is(err, tasks.ErrFileNotFound), errors.Is(err, tasks.ErrAttachmentNotFound):
 		writeError(w, http.StatusNotFound, err.Error())

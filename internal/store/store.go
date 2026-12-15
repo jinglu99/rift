@@ -285,6 +285,14 @@ func (s *Store) ClaimClientMsg(ctx context.Context, taskID, id string) (bool, er
 	return n == 1, nil
 }
 
+// ReleaseClientMsg forgets a client message id whose request did not go through, so it can be retried.
+func (s *Store) ReleaseClientMsg(ctx context.Context, taskID, id string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM client_msgs WHERE task_id=? AND client_msg_id=?`, taskID, id); err != nil {
+		return fmt.Errorf("release client message: %w", err)
+	}
+	return nil
+}
+
 // Enqueue appends a message to the end of the task's queue.
 func (s *Store) Enqueue(ctx context.Context, taskID, id, text string, attachments ...protocol.AttachmentRef) (protocol.QueuedMessage, error) {
 	q := protocol.QueuedMessage{ID: id, Text: text, CreatedAt: s.stamp()}

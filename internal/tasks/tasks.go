@@ -74,6 +74,8 @@ type Options struct {
 	Shared func(userID string) (workdirs []string, ok bool)
 	// AgentTools gives agents riftd's MCP tools; nil (or no DataDir) starts them without.
 	AgentTools *AgentTools
+	// ChatRoot holds one folder per chat task (decision 0064); empty means this device makes no chats.
+	ChatRoot string
 }
 
 // Creator is who asks for a task: the zero value is the device owner, otherwise a user the device is shared with.
@@ -406,7 +408,16 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 	case req.ClientMsgID == "":
 		return protocol.Task{}, &UserError{"缺少 client_msg_id"}
 	}
-	if fi, err := os.Stat(req.Workdir); err != nil || !fi.IsDir() || !m.allowed(by.UserID, req.Workdir, "") {
+	if req.Chat {
+		switch {
+		case req.Workdir != "":
+			return protocol.Task{}, &UserError{"对话不需要选择项目"}
+		case by.UserID != "":
+			return protocol.Task{}, ErrChatOwnerOnly
+		case m.opt.ChatRoot == "":
+			return protocol.Task{}, &UserError{"这台设备不支持对话"}
+		}
+	} else if fi, err := os.Stat(req.Workdir); err != nil || !fi.IsDir() || !m.allowed(by.UserID, req.Workdir, "") {
 		return protocol.Task{}, &UserError{"这个目录不在允许的工作目录里：" + req.Workdir}
 	}
 	ad, ok := m.adapters[req.Agent]
@@ -429,10 +440,23 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 		PermissionMode: req.PermissionMode, Status: protocol.TaskRunning, AgentSessionID: newUUID(), Model: req.Model, PlanMode: req.Plan,
 		CreatedBy: by.UserID, CreatedByName: by.Name,
 	}}
-	if proj, script := m.initScript(req.Workdir); script != "" && !req.SkipInitScript {
+	if req.Chat {
+		dir, err := m.makeChatDir(t.t.ID)
+		if err != nil {
+			// The request never became a task, so the same client_msg_id may try again.
+			if rerr := m.opt.Store.ReleaseClientMsg(ctx, "", req.ClientMsgID); rerr != nil {
+				return protocol.Task{}, errors.Join(err, rerr)
+			}
+			return protocol.Task{}, err
+		}
+		t.t.Workdir, t.t.Chat = dir, true
+	} else if proj, script := m.initScript(req.Workdir); script != "" && !req.SkipInitScript {
 		return m.createWithInit(ctx, t, prompt, staged, proj, script)
 	}
 	sess, err := ad.Start(ctx, m.specOf(t, false))
+	if err != nil && t.t.Chat {
+		_ = os.Remove(t.t.Workdir)
+	}
 	if errors.Is(err, agent.ErrNotImplemented) {
 		return protocol.Task{}, &UserError{"这个 Agent 还不能用来创建任务"}
 	}

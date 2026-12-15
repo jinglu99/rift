@@ -56,7 +56,7 @@ func newSharedRig(t *testing.T) *sharedRig {
 		t.Fatal(err)
 	}
 	m, err := tasks.New(context.Background(), tasks.Options{Store: st, Workdirs: wd, Adapters: []agent.Adapter{&claude.Adapter{Bin: fakeBin}},
-		InterruptGrace: 300 * time.Millisecond,
+		InterruptGrace: 300 * time.Millisecond, ChatRoot: filepath.Join(home, "Rift", "对话"),
 		Shared: func(uid string) ([]string, bool) {
 			if uid == "u_amy" {
 				return []string{r.share}, true
@@ -257,5 +257,23 @@ func TestSharedUserAccess(t *testing.T) {
 
 	if code := r.do(t, "owner", "POST", "/v1/tasks/"+amys.ID+"/interrupt", nil, nil); code != http.StatusAccepted {
 		t.Fatalf("owner interrupts amy's task = %d", code)
+	}
+}
+
+func TestChatOwnerOnly(t *testing.T) {
+	r := newSharedRig(t)
+	req := func(cid string) protocol.CreateTaskRequest {
+		return protocol.CreateTaskRequest{Chat: true, Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAsk, Prompt: "hi", ClientMsgID: cid}
+	}
+	var task protocol.Task
+	if code := r.do(t, "owner", "POST", "/v1/tasks", req("c1"), &task); code != http.StatusOK || !task.Chat {
+		t.Fatalf("owner chat: %d %+v", code, task)
+	}
+	var e protocol.ErrorResponse
+	if code := r.do(t, "amy", "POST", "/v1/tasks", req("c2"), &e); code != http.StatusForbidden || e.Error != "对话只有设备主人能开" {
+		t.Fatalf("shared user chat: %d %+v", code, e)
+	}
+	if code := r.do(t, "blank", "POST", "/v1/tasks", req("c3"), nil); code != http.StatusForbidden {
+		t.Fatalf("no identity: %d", code)
 	}
 }
