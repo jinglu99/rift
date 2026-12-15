@@ -442,6 +442,12 @@ export type TailnetKeyResponse = {
   auth_key: string;
 };
 
+/** Message on the control connection between a device and rift-server. */
+export type RelayControl = {
+  type: string;
+  stream?: string;
+};
+
 export type Device = {
   info: Info;
   online: boolean;
@@ -526,6 +532,22 @@ export type Trust = {
 export type DelegationGrant = {
   user_id: string;
   exec_device_id: string;
+};
+
+export type CreateDelegationRequest = {
+  exec_device_id: string;
+  agent_device_id: string;
+};
+
+export type DelegationTokenRequest = {
+  user_id: string;
+  agent_device_id: string;
+};
+
+export type DelegationTokenResponse = {
+  token: string;
+  expires_at: string;
+  agent: AccessibleDevice;
 };
 
 export type AccountDevice = {
