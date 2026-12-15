@@ -3,6 +3,7 @@ package integration
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"io"
 	"net"
@@ -15,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"rift/internal/peerlink"
 	"rift/internal/protocol"
 	"rift/internal/server/tsapi/tsapitest"
 )
@@ -102,8 +104,13 @@ func TestRiftServerVersionAndHealth(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 
+	k, err := peerlink.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
 	body, _ := json.Marshal(protocol.LoginRequest{Login: "jinglu", Password: "correct horse",
-		Device: protocol.LoginDevice{Name: "mac", Kind: protocol.KindComputer, Platform: "darwin/arm64"}})
+		Device: protocol.LoginDevice{Name: "mac", Kind: protocol.KindComputer, Platform: "darwin/arm64",
+			Pubkey: peerlink.EncodePubkey(k.Public().(ed25519.PublicKey))}})
 	resp, err := http.Post(base+"/v1/login", "application/json", bytes.NewReader(body))
 	if err != nil {
 		t.Fatal(err)

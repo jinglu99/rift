@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"rift/internal/protocol"
@@ -14,6 +15,9 @@ import (
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok\n")) })
+	mux.HandleFunc("GET /v1/server-info", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, s.ServerInfo())
+	})
 	mux.HandleFunc("GET /v1/pubkey", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, protocol.PubkeyResponse{Pubkey: s.Pubkey()})
 	})
@@ -41,9 +45,19 @@ func (s *Server) Handler() http.Handler {
 		}
 	})
 	mux.HandleFunc("POST /v1/token", func(w http.ResponseWriter, r *http.Request) {
-		resp, err := s.Token(r.Context(), bearer(r))
+		protoVer, _ := strconv.Atoi(r.Header.Get("X-Rift-Protocol"))
+		resp, err := s.TokenWithProtocol(r.Context(), bearer(r), protoVer)
 		reply(w, r, resp, err)
 	})
+	mux.HandleFunc("POST /v1/devices/self/tailnet-key", func(w http.ResponseWriter, r *http.Request) {
+		resp, err := s.TailnetKey(r.Context(), bearer(r))
+		reply(w, r, resp, err)
+	})
+	if s.relay != nil {
+		mux.HandleFunc("GET /v1/relay/listen", s.relay.ServeListen)
+		mux.HandleFunc("GET /v1/relay/dial", s.relay.ServeDial)
+		mux.HandleFunc("GET /v1/relay/accept", s.relay.ServeAccept)
+	}
 	mux.HandleFunc("GET /v1/trust", func(w http.ResponseWriter, r *http.Request) {
 		resp, err := s.Trust(r.Context(), bearer(r))
 		reply(w, r, resp, err)

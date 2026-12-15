@@ -19,7 +19,7 @@ var protocolTypes = []any{
 	LoginDevice{}, LoginRequest{}, Account{}, LoginResponse{}, AcceptInviteRequest{}, AcceptInviteResponse{}, Share{}, PutShareRequest{},
 	Trust{}, AccountDevice{}, AccessibleDevice{}, ChangePasswordRequest{}, LoginCodeResponse{}, UserSummary{}, AdminUser{},
 	CreateInviteRequest{}, InviteResponse{}, ResetPasswordResponse{}, LocalLoginRequest{}, LocalAccount{}, SwitchAccountResponse{},
-	TerminalMessage{},
+	TerminalMessage{}, ServerInfo{}, TailnetKeyResponse{}, SetDirectRequest{},
 }
 
 var (

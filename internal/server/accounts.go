@@ -150,23 +150,31 @@ func validDevice(d protocol.LoginDevice) error {
 	}
 	switch d.Kind {
 	case protocol.KindComputer, protocol.KindServer, protocol.KindPhone:
-		return nil
+	default:
+		return badRequest("设备类型不对")
 	}
-	return badRequest("设备类型不对")
+	if _, err := verifyDevicePubkey(d.Pubkey); err != nil {
+		return err
+	}
+	return nil
 }
 
-// newDevice issues the tailnet key first: if that fails nothing is stored, and an unused key simply expires.
+// newDevice issues a tailnet key when Tailscale is configured; otherwise devices connect through the relay (decision 0047).
 func (s *Server) newDevice(ctx context.Context, u user, d protocol.LoginDevice) (protocol.LoginResponse, error) {
-	if s.tailnet == nil {
-		return protocol.LoginResponse{}, ErrNoTailnet
+	if s.tailnet == nil && s.relay == nil {
+		return protocol.LoginResponse{}, ErrNoTransport
 	}
-	tag := protocol.TagDevice
-	if d.Kind == protocol.KindPhone {
-		tag = protocol.TagClient
-	}
-	key, err := s.tailnet.CreateAuthKey(ctx, []string{tag}, AuthKeyExpiry)
-	if err != nil {
-		return protocol.LoginResponse{}, fmt.Errorf("签发 tailnet 加入密钥失败：%w", err)
+	var key string
+	if s.tailnet != nil {
+		tag := protocol.TagDevice
+		if d.Kind == protocol.KindPhone {
+			tag = protocol.TagClient
+		}
+		var err error
+		key, err = s.tailnet.CreateAuthKey(ctx, []string{tag}, AuthKeyExpiry)
+		if err != nil {
+			return protocol.LoginResponse{}, fmt.Errorf("签发 tailnet 加入密钥失败：%w", err)
+		}
 	}
 	id := "d_" + randomString(9)
 	cred := randomString(32)
@@ -175,8 +183,8 @@ func (s *Server) newDevice(ctx context.Context, u user, d protocol.LoginDevice) 
 		return protocol.LoginResponse{}, fmt.Errorf("begin login: %w", err)
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO devices (id, user_id, name, kind, platform, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		id, u.id, strings.TrimSpace(d.Name), d.Kind, d.Platform, s.stamp(), s.stamp()); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO devices (id, user_id, name, kind, platform, pubkey, protocol, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, u.id, strings.TrimSpace(d.Name), d.Kind, d.Platform, d.Pubkey, protocol.Version, s.stamp(), s.stamp()); err != nil {
 		return protocol.LoginResponse{}, fmt.Errorf("store device: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO credentials (hash, device_id, created_at) VALUES (?, ?, ?)`, hash(cred), id, s.stamp()); err != nil {
@@ -401,6 +409,10 @@ func (s *Server) SetDisabled(ctx context.Context, cred, userID string, disabled 
 		if err := s.removeDevice(ctx, id); err != nil {
 			return err
 		}
+	}
+	if s.relay != nil {
+		s.relay.KickUser(userID)
+		s.relay.NotifyTrustChanged()
 	}
 	return nil
 }

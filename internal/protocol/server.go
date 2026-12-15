@@ -23,6 +23,33 @@ type PubkeyResponse struct {
 	Pubkey string `json:"pubkey"`
 }
 
+// ConnectionPath reports how this device currently reaches another device (decision 0051).
+type ConnectionPath string
+
+const (
+	PathDirect       ConnectionPath = "direct"
+	PathTailnetRelay ConnectionPath = "tailnet_relay"
+	PathServerRelay  ConnectionPath = "server_relay"
+)
+
+// ServerInfo is returned by GET /v1/server-info so clients know which transports the server supports.
+type ServerInfo struct {
+	Protocol int  `json:"protocol"`
+	Tailnet  bool `json:"tailnet"`
+	Relay    bool `json:"relay"`
+}
+
+// TailnetKeyResponse carries a single-use tailnet auth key issued after the server gained Tailscale credentials.
+type TailnetKeyResponse struct {
+	AuthKey string `json:"auth_key"`
+}
+
+// RelayControl is a JSON text frame sent from rift-server to riftd on GET /v1/relay/listen (decision 0050).
+type RelayControl struct {
+	Type   string `json:"type"`
+	Stream string `json:"stream,omitempty"`
+}
+
 // Device is one entry of a riftd's device directory, including itself.
 type Device struct {
 	Info     Info   `json:"info"`
@@ -31,7 +58,8 @@ type Device struct {
 	Local    bool   `json:"local"`
 	Error    string `json:"error,omitempty"`
 	// Kind, OwnerName and Mine come from rift-server's accessible-devices list.
-	Kind      string `json:"kind,omitempty"`
-	OwnerName string `json:"owner_name,omitempty"`
-	Mine      bool   `json:"mine"`
+	Kind      string         `json:"kind,omitempty"`
+	OwnerName string         `json:"owner_name,omitempty"`
+	Mine      bool           `json:"mine"`
+	Path      ConnectionPath `json:"path,omitempty"`
 }

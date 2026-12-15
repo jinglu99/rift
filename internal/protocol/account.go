@@ -12,6 +12,8 @@ type LoginDevice struct {
 	Name     string `json:"name"`
 	Kind     string `json:"kind"`
 	Platform string `json:"platform"`
+	// Pubkey is the base64url Ed25519 device public key; set once at login (decision 0048).
+	Pubkey string `json:"pubkey"`
 }
 
 // LoginRequest carries a login and password, or a one-time login code instead.
@@ -32,11 +34,11 @@ type Account struct {
 	MustChangePassword bool   `json:"must_change_password"`
 }
 
-// LoginResponse is the same for every kind of device; the auth key is single-use.
+// LoginResponse is the same for every kind of device; AuthKey is empty when the server has no tailnet.
 type LoginResponse struct {
 	DeviceID         string  `json:"device_id"`
 	DeviceCredential string  `json:"device_credential"`
-	AuthKey          string  `json:"auth_key"`
+	AuthKey          string  `json:"auth_key,omitempty"`
 	ServerPubkey     string  `json:"server_pubkey"`
 	Account          Account `json:"account"`
 }
@@ -92,15 +94,18 @@ type AccountDevice struct {
 
 // AccessibleDevice is a device I can run tasks on: mine, or shared with me (then Workdirs is my access).
 type AccessibleDevice struct {
-	DeviceID  string   `json:"device_id"`
-	Name      string   `json:"name"`
-	Kind      string   `json:"kind"`
-	Platform  string   `json:"platform"`
-	NodeID    string   `json:"node_id"`
-	OwnerID   string   `json:"owner_id"`
-	OwnerName string   `json:"owner_name"`
-	Mine      bool     `json:"mine"`
-	Workdirs  []string `json:"workdirs"`
+	DeviceID    string   `json:"device_id"`
+	Name        string   `json:"name"`
+	Kind        string   `json:"kind"`
+	Platform    string   `json:"platform"`
+	NodeID      string   `json:"node_id"`
+	Pubkey      string   `json:"pubkey"`
+	Protocol    int      `json:"protocol"`
+	RelayOnline bool     `json:"relay_online"`
+	OwnerID     string   `json:"owner_id"`
+	OwnerName   string   `json:"owner_name"`
+	Mine        bool     `json:"mine"`
+	Workdirs    []string `json:"workdirs"`
 }
 
 type ChangePasswordRequest struct {
@@ -169,6 +174,18 @@ type LocalAccount struct {
 	ServerOnline       bool     `json:"server_online"`
 	ServerOfflineSince string   `json:"server_offline_since,omitempty"`
 	TokenExpiresAt     string   `json:"token_expires_at,omitempty"`
+	// Tailnet is true when this device has joined the server's tailnet (decision 0047).
+	Tailnet bool `json:"tailnet,omitempty"`
+	// RelayOnline is true while this device holds an active relay control connection to rift-server.
+	RelayOnline   bool `json:"relay_online,omitempty"`
+	ServerTailnet bool `json:"server_tailnet,omitempty"`
+	ServerRelay   bool `json:"server_relay,omitempty"`
+	TryDirect     bool `json:"try_direct,omitempty"`
+}
+
+// SetDirectRequest toggles whether this device tries direct tailnet connections (decision 0047).
+type SetDirectRequest struct {
+	TryDirect bool `json:"try_direct"`
 }
 
 // SwitchAccountResponse is the 409 body when logging in as a different account needs confirmation.

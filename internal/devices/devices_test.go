@@ -2,6 +2,7 @@ package devices
 
 import (
 	"context"
+	"crypto/ed25519"
 	"io"
 	"net"
 	"net/http"
@@ -11,59 +12,82 @@ import (
 	"testing"
 	"time"
 
+	"rift/internal/peerlink"
 	"rift/internal/protocol"
 )
 
 func TestDirectory(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	d := NewDirectory(func() time.Time { return now })
-	d.Offline(protocol.Info{DeviceID: "nB", Name: "box"}, Meta{}, "")
-	if dev, _ := d.Get("nB"); dev.Online || dev.Info.Name != "box" || dev.LastSeen != "" {
+	d.Offline(protocol.Info{DeviceID: "d_B", Name: "box"}, Meta{}, "")
+	if dev, _ := d.Get("d_B"); dev.Online || dev.Info.Name != "box" || dev.LastSeen != "" || dev.Path != "" {
 		t.Fatalf("never seen = %+v", dev)
 	}
-	d.Online(protocol.Info{DeviceID: "nB", Name: "box", Protocol: protocol.Version, Load: protocol.Load{RunningTasks: 2}}, Meta{Kind: "server", OwnerName: "Bob"})
-	if dev, _ := d.Get("nB"); dev.Kind != "server" || dev.OwnerName != "Bob" || dev.Mine {
+	d.Online(protocol.Info{DeviceID: "d_B", Name: "box", Protocol: protocol.Version, Load: protocol.Load{RunningTasks: 2}},
+		Meta{Kind: "server", OwnerName: "Bob", Path: protocol.PathServerRelay})
+	if dev, _ := d.Get("d_B"); dev.Kind != "server" || dev.OwnerName != "Bob" || dev.Mine || dev.Path != protocol.PathServerRelay {
 		t.Fatalf("meta = %+v", dev)
 	}
 	now = now.Add(time.Minute)
-	d.Offline(protocol.Info{DeviceID: "nB", Name: "renamed"}, Meta{}, "连不上")
-	dev, _ := d.Get("nB")
-	if dev.Online || dev.Info.Load.RunningTasks != 2 || dev.LastSeen != "2027-01-15T08:00:00Z" || dev.Error != "连不上" || dev.Kind != "" || dev.OwnerName != "" {
+	d.Offline(protocol.Info{DeviceID: "d_B", Name: "renamed"}, Meta{}, "连不上")
+	dev, _ := d.Get("d_B")
+	if dev.Online || dev.Path != "" || dev.Info.Load.RunningTasks != 2 || dev.LastSeen != "2027-01-15T08:00:00Z" || dev.Error != "连不上" || dev.Kind != "" || dev.OwnerName != "" {
 		t.Fatalf("went offline = %+v", dev)
 	}
-	d.Online(protocol.Info{DeviceID: "nC", Name: "old", Protocol: protocol.Version + 1}, Meta{})
-	if dev, _ := d.Get("nC"); !dev.Online || dev.Error == "" {
+	d.Online(protocol.Info{DeviceID: "d_C", Name: "old", Protocol: protocol.Version + 1}, Meta{Path: protocol.PathDirect})
+	if dev, _ := d.Get("d_C"); !dev.Online || dev.Error == "" || dev.Path != protocol.PathDirect {
 		t.Fatalf("incompatible = %+v", dev)
 	}
 	if l := d.List(); len(l) != 2 || l[0].Info.Name != "box" {
 		t.Fatalf("list = %+v", l)
 	}
-	d.Retain(map[string]bool{"nC": true})
-	if _, ok := d.Get("nB"); ok || len(d.List()) != 1 {
+	d.Retain(map[string]bool{"d_C": true})
+	if _, ok := d.Get("d_B"); ok || len(d.List()) != 1 {
 		t.Fatal("retain kept a removed device")
 	}
 }
 
-// remote is another device's riftd reachable through a fake dialer.
-func remote(t *testing.T, h http.Handler) (Dialer, *string) {
+// remote starts a mutual-TLS-1.3 peer server and returns a peerlink Transport pointing at it.
+func remote(t *testing.T, deviceID string, h http.Handler) (http.RoundTripper, *string) {
 	t.Helper()
-	srv := httptest.NewServer(h)
-	t.Cleanup(srv.Close)
+	srvKey, err := peerlink.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cliKey, err := peerlink.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tlsLn := peerlink.NewTLSListener(rawLn, peerlink.ServerTLS(srvKey, nil))
+	srv := &http.Server{Handler: h, ConnContext: peerlink.ConnContext}
+	go func() { _ = srv.Serve(tlsLn) }()
+	t.Cleanup(func() { _ = srv.Close() })
+
 	dialed := new(string)
-	return Dialer{
-		Dial: func(ctx context.Context, nodeID string, port int) (net.Conn, error) {
-			*dialed = nodeID
-			var d net.Dialer
-			return d.DialContext(ctx, "tcp", strings.TrimPrefix(srv.URL, "http://"))
+	d := peerlink.NewDialer(peerlink.DialerOptions{
+		Key: cliKey,
+		DialRelay: func(ctx context.Context, id string) (net.Conn, error) {
+			*dialed = id
+			var nd net.Dialer
+			return nd.DialContext(ctx, "tcp", rawLn.Addr().String())
 		},
-		Token: func(context.Context) (string, error) { return "tok-1", nil },
-	}, dialed
+	})
+	d.SetTargets([]peerlink.Target{{
+		DeviceID:    deviceID,
+		Pubkey:      peerlink.EncodePubkey(srvKey.Public().(ed25519.PublicKey)),
+		RelayOnline: true,
+	}}, false, false, false)
+	return d.Transport(func(context.Context) (string, error) { return "tok-1", nil }), dialed
 }
 
 func TestProxy(t *testing.T) {
 	var seen *http.Request
 	var body string
-	dialer, dialed := remote(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	rt, dialed := remote(t, "d_B", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen = r
 		b, _ := io.ReadAll(r.Body)
 		body = string(b)
@@ -71,32 +95,32 @@ func TestProxy(t *testing.T) {
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	}))
 	dir := NewDirectory(nil)
-	dir.Online(protocol.Info{DeviceID: "nB", Protocol: protocol.Version}, Meta{})
-	dir.Offline(protocol.Info{DeviceID: "nOff"}, Meta{}, "")
-	dir.Online(protocol.Info{DeviceID: "nOld", Protocol: 0}, Meta{})
+	dir.Online(protocol.Info{DeviceID: "d_B", Protocol: protocol.Version}, Meta{Path: protocol.PathServerRelay})
+	dir.Offline(protocol.Info{DeviceID: "d_Off"}, Meta{}, "")
+	dir.Online(protocol.Info{DeviceID: "d_Old", Protocol: 0}, Meta{})
 	mux := http.NewServeMux()
-	mux.Handle("/v1/devices/{id}/{rest...}", Proxy(dir, dialer.Transport()))
+	mux.Handle("/v1/devices/{id}/{rest...}", Proxy(dir, rt))
 
-	req := httptest.NewRequest(http.MethodPost, "/v1/devices/nB/v1/tasks?x=1", strings.NewReader(`{"prompt":"hi"}`))
+	req := httptest.NewRequest(http.MethodPost, "/v1/devices/d_B/v1/tasks?x=1", strings.NewReader(`{"prompt":"hi"}`))
 	req.Header.Set("Authorization", "Rift from-the-desktop")
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	if rec.Code != 201 || rec.Body.String() != `{"ok":true}` {
 		t.Fatalf("forward = %d %s", rec.Code, rec.Body)
 	}
-	if *dialed != "nB" || seen.URL.Path != "/v1/tasks" || seen.URL.RawQuery != "x=1" || body != `{"prompt":"hi"}` || seen.Header.Get("Authorization") != "Rift tok-1" {
+	if *dialed != "d_B" || seen.URL.Path != "/v1/tasks" || seen.URL.RawQuery != "x=1" || body != `{"prompt":"hi"}` || seen.Header.Get("Authorization") != "Rift tok-1" {
 		t.Fatalf("remote saw %s %s?%s auth=%q body=%q dialed=%s", seen.Method, seen.URL.Path, seen.URL.RawQuery, seen.Header.Get("Authorization"), body, *dialed)
 	}
 
 	rec = httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/devices/nB/v1/commands?agent=claude-code&workdir=%2Fp", nil))
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/devices/d_B/v1/commands?agent=claude-code&workdir=%2Fp", nil))
 	if rec.Code != 201 || seen.URL.Path != "/v1/commands" || seen.URL.Query().Get("workdir") != "/p" {
 		t.Fatalf("commands forward = %d, remote saw %s?%s", rec.Code, seen.URL.Path, seen.URL.RawQuery)
 	}
 
 	for _, method := range []string{http.MethodGet, http.MethodPut} {
 		rec = httptest.NewRecorder()
-		mux.ServeHTTP(rec, httptest.NewRequest(method, "/v1/devices/nB/v1/projects", strings.NewReader(`{}`)))
+		mux.ServeHTTP(rec, httptest.NewRequest(method, "/v1/devices/d_B/v1/projects", strings.NewReader(`{}`)))
 		if rec.Code != 201 || seen.URL.Path != "/v1/projects" || seen.Method != method {
 			t.Fatalf("projects %s forward = %d, remote saw %s %s", method, rec.Code, seen.Method, seen.URL.Path)
 		}
@@ -106,16 +130,16 @@ func TestProxy(t *testing.T) {
 		method, path string
 		want         int
 	}{
-		{http.MethodGet, "/v1/devices/nOff/v1/info", 502},
-		{http.MethodGet, "/v1/devices/nOld/v1/info", 502},
-		{http.MethodGet, "/v1/devices/nNope/v1/info", 404},
-		{http.MethodPost, "/v1/devices/nB/v1/workdirs", 404},
-		{http.MethodDelete, "/v1/devices/nB/v1/workdirs", 404},
-		{http.MethodGet, "/v1/devices/nB/v1/devices", 404},
-		{http.MethodPost, "/v1/devices/nB/v1/devices/join-command", 404},
-		{http.MethodPost, "/v1/devices/nB/v1/commands", 404},
-		{http.MethodPost, "/v1/devices/nB/v1/projects", 404},
-		{http.MethodDelete, "/v1/devices/nB/v1/projects", 404},
+		{http.MethodGet, "/v1/devices/d_Off/v1/info", 502},
+		{http.MethodGet, "/v1/devices/d_Old/v1/info", 502},
+		{http.MethodGet, "/v1/devices/d_Nope/v1/info", 404},
+		{http.MethodPost, "/v1/devices/d_B/v1/workdirs", 404},
+		{http.MethodDelete, "/v1/devices/d_B/v1/workdirs", 404},
+		{http.MethodGet, "/v1/devices/d_B/v1/devices", 404},
+		{http.MethodPost, "/v1/devices/d_B/v1/devices/join-command", 404},
+		{http.MethodPost, "/v1/devices/d_B/v1/commands", 404},
+		{http.MethodPost, "/v1/devices/d_B/v1/projects", 404},
+		{http.MethodDelete, "/v1/devices/d_B/v1/projects", 404},
 	} {
 		seen = nil
 		rec := httptest.NewRecorder()
@@ -128,13 +152,13 @@ func TestProxy(t *testing.T) {
 
 func TestProxyDotDotNeverForwarded(t *testing.T) {
 	reached := false
-	dialer, _ := remote(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached = true }))
+	rt, _ := remote(t, "d_B", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached = true }))
 	dir := NewDirectory(nil)
-	dir.Online(protocol.Info{DeviceID: "nB", Protocol: protocol.Version}, Meta{})
+	dir.Online(protocol.Info{DeviceID: "d_B", Protocol: protocol.Version}, Meta{})
 	mux := http.NewServeMux()
-	mux.Handle("/v1/devices/{id}/{rest...}", Proxy(dir, dialer.Transport()))
+	mux.Handle("/v1/devices/{id}/{rest...}", Proxy(dir, rt))
 	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/devices/nB/v1/tasks/../../../v1/devices", nil))
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/devices/d_B/v1/tasks/../../../v1/devices", nil))
 	if reached || rec.Code/100 == 2 {
 		t.Fatalf("status %d, reached remote %v", rec.Code, reached)
 	}
@@ -142,21 +166,21 @@ func TestProxyDotDotNeverForwarded(t *testing.T) {
 
 func TestProxyStreams(t *testing.T) {
 	release := make(chan struct{})
-	dialer, _ := remote(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	rt, _ := remote(t, "d_B", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = w.Write([]byte("data: first\n\n"))
 		w.(http.Flusher).Flush()
 		<-release
 	}))
 	dir := NewDirectory(nil)
-	dir.Online(protocol.Info{DeviceID: "nB", Protocol: protocol.Version}, Meta{})
+	dir.Online(protocol.Info{DeviceID: "d_B", Protocol: protocol.Version}, Meta{})
 	mux := http.NewServeMux()
-	mux.Handle("/v1/devices/{id}/{rest...}", Proxy(dir, dialer.Transport()))
+	mux.Handle("/v1/devices/{id}/{rest...}", Proxy(dir, rt))
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	defer close(release)
 
-	resp, err := http.Get(srv.URL + "/v1/devices/nB/v1/events")
+	resp, err := http.Get(srv.URL + "/v1/devices/d_B/v1/events")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +201,7 @@ func TestProxyStreams(t *testing.T) {
 	}
 }
 
-// staleConn mimics a pooled tailnet connection whose peer riftd restarted: reads fail with a reset.
+// staleConn mimics a pooled connection whose peer riftd restarted: reads fail with a reset.
 type staleConn struct {
 	net.Conn
 	dead *bool
@@ -192,25 +216,40 @@ func (c staleConn) Read(b []byte) (int, error) {
 }
 
 func TestWritesSurvivePeerRestart(t *testing.T) {
-	var hits int
-	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits++
+	srvKey, _ := peerlink.GenerateKey()
+	cliKey, _ := peerlink.GenerateKey()
+	rawLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, "{}")
-	}))
-	defer remote.Close()
+	})}
+	go func() { _ = srv.Serve(peerlink.NewTLSListener(rawLn, peerlink.ServerTLS(srvKey, nil))) }()
+	t.Cleanup(func() { _ = srv.Close() })
+
 	var conns []*bool
-	d := Dialer{
-		Dial: func(ctx context.Context, _ string, _ int) (net.Conn, error) {
-			c, err := (&net.Dialer{}).DialContext(ctx, "tcp", remote.Listener.Addr().String())
+	d := peerlink.NewDialer(peerlink.DialerOptions{
+		Key: cliKey,
+		DialRelay: func(ctx context.Context, _ string) (net.Conn, error) {
+			c, err := (&net.Dialer{}).DialContext(ctx, "tcp", rawLn.Addr().String())
+			if err != nil {
+				return nil, err
+			}
 			dead := new(bool)
 			conns = append(conns, dead)
-			return staleConn{c, dead}, err
+			return staleConn{c, dead}, nil
 		},
-		Token: func(context.Context) (string, error) { return "tok", nil },
-	}
-	c := &http.Client{Transport: d.Transport()}
+	})
+	d.SetTargets([]peerlink.Target{{
+		DeviceID:    "d_B",
+		Pubkey:      peerlink.EncodePubkey(srvKey.Public().(ed25519.PublicKey)),
+		RelayOnline: true,
+	}}, false, false, false)
+
+	c := &http.Client{Transport: d.Transport(func(context.Context) (string, error) { return "tok", nil })}
 	for _, m := range []string{"GET", "POST"} {
-		resp, err := c.Do(mustReq(t, "GET", "http://nB/v1/info", ""))
+		resp, err := c.Do(mustReq(t, "GET", "https://d_B/v1/info", ""))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -219,7 +258,7 @@ func TestWritesSurvivePeerRestart(t *testing.T) {
 		for _, dead := range conns {
 			*dead = true
 		}
-		resp, err = c.Do(mustReq(t, m, "http://nB/v1/tasks", `{"prompt":"x"}`))
+		resp, err = c.Do(mustReq(t, m, "https://d_B/v1/tasks", `{"prompt":"x"}`))
 		if err != nil {
 			t.Fatalf("%s after the peer restarted: %v", m, err)
 		}
@@ -241,21 +280,35 @@ func mustReq(t *testing.T, method, url, body string) *http.Request {
 }
 
 func TestCloseIdleConnectionsRedials(t *testing.T) {
-	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.WriteString(w, "{}")
-	}))
-	defer remote.Close()
-	dials := 0
-	d := Dialer{
-		Dial: func(ctx context.Context, _ string, _ int) (net.Conn, error) {
-			dials++
-			return (&net.Dialer{}).DialContext(ctx, "tcp", remote.Listener.Addr().String())
-		},
-		Token: func(context.Context) (string, error) { return "tok", nil },
+	srvKey, _ := peerlink.GenerateKey()
+	cliKey, _ := peerlink.GenerateKey()
+	rawLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
 	}
-	c := &http.Client{Transport: d.Transport()}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "{}")
+	})}
+	go func() { _ = srv.Serve(peerlink.NewTLSListener(rawLn, peerlink.ServerTLS(srvKey, nil))) }()
+	t.Cleanup(func() { _ = srv.Close() })
+
+	dials := 0
+	d := peerlink.NewDialer(peerlink.DialerOptions{
+		Key: cliKey,
+		DialRelay: func(ctx context.Context, _ string) (net.Conn, error) {
+			dials++
+			return (&net.Dialer{}).DialContext(ctx, "tcp", rawLn.Addr().String())
+		},
+	})
+	d.SetTargets([]peerlink.Target{{
+		DeviceID:    "d_B",
+		Pubkey:      peerlink.EncodePubkey(srvKey.Public().(ed25519.PublicKey)),
+		RelayOnline: true,
+	}}, false, false, false)
+
+	c := &http.Client{Transport: d.Transport(func(context.Context) (string, error) { return "tok", nil })}
 	get := func() {
-		resp, err := c.Do(mustReq(t, "GET", "http://nB/v1/info", ""))
+		resp, err := c.Do(mustReq(t, "GET", "https://d_B/v1/info", ""))
 		if err != nil {
 			t.Fatal(err)
 		}

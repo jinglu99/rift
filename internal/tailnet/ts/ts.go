@@ -91,7 +91,7 @@ func (n *Network) setSelf(st *ipnstate.Status) {
 }
 
 func peer(ps *ipnstate.PeerStatus) tailnet.Peer {
-	p := tailnet.Peer{NodeID: string(ps.ID), Name: ps.HostName, Online: ps.Online}
+	p := tailnet.Peer{NodeID: string(ps.ID), Name: ps.HostName, Online: ps.Online, Direct: ps.CurAddr != ""}
 	if ps.Tags != nil {
 		p.Tags = ps.Tags.AsSlice()
 	}

@@ -1,9 +1,11 @@
-// Package discovery finds the devices this riftd may use: tailnet members that rift-server lists as accessible.
+// Package discovery finds the devices this riftd may use: devices rift-server lists as accessible,
+// reached over tailnet and/or the server relay with mutual TLS 1.3 (decisions 0048, 0051).
 package discovery
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -11,18 +13,30 @@ import (
 	"time"
 
 	"rift/internal/devices"
+	"rift/internal/peerlink"
 	"rift/internal/protocol"
 	"rift/internal/tailnet"
 )
+
+const incompatibleVersionMsg = "这台设备的 riftd 版本不兼容，请把两边都升级到最新版本"
 
 type Server interface {
 	AccessibleDevices(ctx context.Context) ([]protocol.AccessibleDevice, error)
 }
 
 type Discoverer struct {
-	Net    tailnet.Network
+	// SelfDeviceID is this device's server device ID, excluded from remote discovery.
+	SelfDeviceID string
+	// Net returns the active tailnet network, or nil when running relay-only.
+	Net func() tailnet.Network
+	// ServerCapabilities reports whether the server offers tailnet and whether this device tries direct connections.
+	ServerCapabilities func() (serverTailnet, tryDirect bool)
+	// Changes optionally signals connectivity changes (tailnet attach/detach, relay state).
+	Changes <-chan struct{}
+
 	Server Server
-	// Client reaches other riftds over the tailnet with this device's identity token.
+	Dialer *peerlink.Dialer
+	// Client reaches other riftds over Dialer's TLS 1.3 transport with this device's identity token.
 	Client    *http.Client
 	Dir       *devices.Directory
 	Heartbeat time.Duration
@@ -31,7 +45,21 @@ type Discoverer struct {
 	cache []protocol.AccessibleDevice
 }
 
-// Run refreshes on every tailnet change and on each heartbeat until ctx ends.
+func (d *Discoverer) net() tailnet.Network {
+	if d.Net == nil {
+		return nil
+	}
+	return d.Net()
+}
+
+func (d *Discoverer) capabilities() (serverTailnet, tryDirect bool) {
+	if d.ServerCapabilities == nil {
+		return d.net() != nil, d.net() != nil
+	}
+	return d.ServerCapabilities()
+}
+
+// Run refreshes on connectivity changes and on each heartbeat until ctx ends.
 func (d *Discoverer) Run(ctx context.Context) {
 	hb := d.Heartbeat
 	if hb == 0 {
@@ -41,10 +69,15 @@ func (d *Discoverer) Run(ctx context.Context) {
 	defer t.Stop()
 	for {
 		d.Refresh(ctx)
+		var netCh <-chan struct{}
+		if nw := d.net(); nw != nil {
+			netCh = nw.Changes()
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-d.Net.Changes():
+		case <-netCh:
+		case <-d.Changes:
 		case <-t.C:
 		}
 	}
@@ -64,40 +97,102 @@ func (d *Discoverer) serverDevices(ctx context.Context) []protocol.AccessibleDev
 }
 
 func (d *Discoverer) Refresh(ctx context.Context) {
-	peers, err := d.Net.Peers(ctx)
-	if err != nil {
-		log.Printf("读取 tailnet 成员失败：%v", err)
-		return
+	byNode := map[string]tailnet.Peer{}
+	localTailnet := false
+	if nw := d.net(); nw != nil {
+		peers, err := nw.Peers(ctx)
+		if err != nil {
+			log.Printf("读取 tailnet 成员失败：%v", err)
+		} else {
+			localTailnet = true
+			for _, p := range peers {
+				byNode[p.NodeID] = p
+			}
+		}
 	}
-	byID := map[string]tailnet.Peer{}
-	for _, p := range peers {
-		byID[p.NodeID] = p
-	}
-	self := d.Net.Self().NodeID
-	keep := map[string]bool{}
-	var wg sync.WaitGroup
-	for _, sd := range d.serverDevices(ctx) {
-		// The directory is keyed by tailnet node ID: that is what other devices are dialled by.
-		if sd.NodeID == "" || sd.NodeID == self {
+	serverTailnet, tryDirect := d.capabilities()
+	list := d.serverDevices(ctx)
+
+	targets := make([]peerlink.Target, 0, len(list))
+	tsOnlineByDev := make(map[string]bool, len(list))
+	for _, sd := range list {
+		if sd.DeviceID == "" || sd.DeviceID == d.SelfDeviceID {
 			continue
 		}
-		keep[sd.NodeID] = true
-		fallback := protocol.Info{DeviceID: sd.NodeID, Name: sd.Name, Owner: sd.OwnerName, Platform: sd.Platform}
+		p, ok := byNode[sd.NodeID]
+		tsOnline := ok && sd.NodeID != "" && p.Online && p.HasTag(protocol.TagDevice)
+		tsOnlineByDev[sd.DeviceID] = tsOnline
+		targets = append(targets, peerlink.Target{
+			DeviceID:      sd.DeviceID,
+			Pubkey:        sd.Pubkey,
+			NodeID:        sd.NodeID,
+			TailnetOnline: tsOnline,
+			TailnetDirect: tsOnline && p.Direct,
+			RelayOnline:   sd.RelayOnline,
+		})
+	}
+	if d.Dialer != nil {
+		d.Dialer.SetTargets(targets, serverTailnet, localTailnet, tryDirect)
+	}
+
+	keep := map[string]bool{}
+	var wg sync.WaitGroup
+	for _, sd := range list {
+		if sd.DeviceID == "" || sd.DeviceID == d.SelfDeviceID {
+			continue
+		}
+		keep[sd.DeviceID] = true
+		fallback := protocol.Info{DeviceID: sd.DeviceID, Name: sd.Name, Owner: sd.OwnerName, Platform: sd.Platform}
 		meta := devices.Meta{Kind: sd.Kind, OwnerName: sd.OwnerName, Mine: sd.Mine}
-		p, ok := byID[sd.NodeID]
-		if !ok || !p.Online || !p.HasTag(protocol.TagDevice) {
+		if sd.Protocol != 0 && sd.Protocol != protocol.Version {
+			if d.Dialer != nil {
+				d.Dialer.ClearPath(sd.DeviceID)
+			}
+			d.Dir.Offline(fallback, meta, incompatibleVersionMsg)
+			continue
+		}
+		tsReachable := serverTailnet && localTailnet && tryDirect && tsOnlineByDev[sd.DeviceID]
+		if !tsReachable && !sd.RelayOnline {
+			if d.Dialer != nil {
+				d.Dialer.ClearPath(sd.DeviceID)
+			}
 			d.Dir.Offline(fallback, meta, "")
 			continue
 		}
+		if sd.Pubkey == "" {
+			d.Dir.Offline(fallback, meta, incompatibleVersionMsg)
+			continue
+		}
+		if d.Dialer != nil {
+			if _, err := d.Dialer.CheckPin(sd.DeviceID, sd.Pubkey); err != nil {
+				d.Dialer.ClearPath(sd.DeviceID)
+				d.Dir.Offline(fallback, meta, err.Error())
+				continue
+			}
+		}
+		sd := sd
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			info, err := d.handshake(ctx, sd.NodeID)
+			if d.Dialer != nil && tsReachable && d.Dialer.Path(sd.DeviceID) == protocol.PathServerRelay {
+				d.Dialer.ProbeDirect(ctx, sd.DeviceID)
+			}
+			info, err := d.handshake(ctx, sd.DeviceID)
 			if err != nil {
-				d.Dir.Offline(fallback, meta, err.Error())
+				reason := err.Error()
+				switch {
+				case errors.Is(err, peerlink.ErrIdentityChanged):
+					reason = peerlink.ErrIdentityChanged.Error()
+				case peerlink.IsALPNError(err):
+					reason = incompatibleVersionMsg
+				}
+				d.Dir.Offline(fallback, meta, reason)
 				return
 			}
-			info.DeviceID = sd.NodeID
+			info.DeviceID = sd.DeviceID
+			if d.Dialer != nil {
+				meta.Path = d.Dialer.Path(sd.DeviceID)
+			}
 			d.Dir.Online(info, meta)
 		}()
 	}
@@ -105,10 +200,10 @@ func (d *Discoverer) Refresh(ctx context.Context) {
 	d.Dir.Retain(keep)
 }
 
-func (d *Discoverer) handshake(ctx context.Context, nodeID string) (protocol.Info, error) {
+func (d *Discoverer) handshake(ctx context.Context, deviceID string) (protocol.Info, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://%s:%d/v1/info", nodeID, protocol.Port), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("https://%s:%d/v1/info", deviceID, protocol.Port), nil)
 	if err != nil {
 		return protocol.Info{}, fmt.Errorf("handshake request: %w", err)
 	}

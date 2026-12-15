@@ -457,6 +457,12 @@ func (f *fakeAccount) Logout(context.Context) error {
 	}
 	return f.err
 }
+func (f *fakeAccount) SetTryDirect(_ context.Context, on bool) error {
+	if f.err == nil {
+		f.status.TryDirect = on
+	}
+	return f.err
+}
 func (f *fakeAccount) Forward(w http.ResponseWriter, r *http.Request, rest string) {
 	f.forwards = append(f.forwards, r.Method+" "+rest)
 	w.WriteHeader(http.StatusAccepted)
@@ -514,6 +520,13 @@ func TestAccountEndpoints(t *testing.T) {
 	}
 	if code, _ := call(h, "DELETE", "/v1/account/server/devices/d1", ""); code != 202 || !slices.Equal(a.forwards, []string{"DELETE devices/d1"}) {
 		t.Fatalf("forward = %d %v", code, a.forwards)
+	}
+	a.err = nil
+	if code, body := call(h, "PUT", "/v1/account/direct", `{"try_direct":true}`); code != 200 || !strings.Contains(body, `"try_direct":true`) {
+		t.Fatalf("direct on = %d %s", code, body)
+	}
+	if code, body := call(h, "PUT", "/v1/account/direct", `{"try_direct":false}`); code != 200 || a.status.TryDirect || strings.Contains(body, `"try_direct":true`) {
+		t.Fatalf("direct off = %d %s", code, body)
 	}
 
 	if code, _ := call(Handler(info, Services{}), "POST", "/v1/login", `{}`); code != 404 {

@@ -194,7 +194,7 @@ func TestLoginAndLogout(t *testing.T) {
 	if len(r.stopped) != 1 || r.stopped[0] {
 		t.Fatalf("stopped = %v", r.stopped)
 	}
-	for _, f := range []string{"account.json", "trust.json", "tailnet"} {
+	for _, f := range []string{"account.json", "trust.json", "device.key", "peers.json", "tailnet"} {
 		if _, err := os.Stat(filepath.Join(r.dir, f)); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("%s kept after logout", f)
 		}
@@ -216,6 +216,7 @@ func TestLoginAndLogout(t *testing.T) {
 
 func TestLoginFailureRevokesCredential(t *testing.T) {
 	r := newRig(t)
+	r.srv = servertest.NewTailnetOnly(t)
 	m := r.open(t)
 	r.fail = true
 	e := asError(t, m.Login(context.Background(), r.login("admin", servertest.AdminPassword)))
@@ -232,6 +233,160 @@ func TestLoginFailureRevokesCredential(t *testing.T) {
 	if err := m.Login(context.Background(), r.login("admin", servertest.AdminPassword)); err != nil {
 		t.Fatalf("retry = %v", err)
 	}
+}
+
+func TestTailnetFailureFallsBackToRelay(t *testing.T) {
+	r := newRig(t)
+	r.fail = true
+	m := r.open(t)
+	if err := m.Login(context.Background(), r.login("admin", servertest.AdminPassword)); err != nil {
+		t.Fatalf("login should fall back to relay: %v", err)
+	}
+	st := m.Status()
+	if !st.LoggedIn || st.Tailnet || !st.ServerRelay || !st.ServerTailnet {
+		t.Fatalf("status = %+v", st)
+	}
+	if m.Session().Network() != nil {
+		t.Fatal("network should be nil after tailnet failure")
+	}
+}
+
+func TestRelayOnlyServerLoginAndReopen(t *testing.T) {
+	srv := servertest.NewRelayOnly(t)
+	dir := t.TempDir()
+	opt := Options{DataDir: dir, Name: "mac", Platform: "darwin/arm64", Refresh: time.Hour}
+	m, err := Open(context.Background(), opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if err := m.Login(context.Background(), protocol.LocalLoginRequest{ServerURL: srv.URL, Login: "admin", Password: servertest.AdminPassword}); err != nil {
+		t.Fatalf("relay-only login: %v", err)
+	}
+	st := m.Status()
+	if !st.LoggedIn || st.Tailnet || st.ServerTailnet || !st.ServerRelay {
+		t.Fatalf("status = %+v", st)
+	}
+	if fi, err := os.Stat(filepath.Join(dir, "device.key")); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("device.key = %v %v", fi, err)
+	}
+	// Wait for relay listener to come online.
+	deadline := time.Now().Add(3 * time.Second)
+	for !m.Status().RelayOnline && time.Now().Before(deadline) {
+		time.Sleep(15 * time.Millisecond)
+	}
+	if !m.Status().RelayOnline {
+		t.Fatal("relay listener never came online")
+	}
+	id := st.DeviceID
+	m.Close()
+
+	m2, err := Open(context.Background(), opt)
+	if err != nil {
+		t.Fatalf("relay-only reopen: %v", err)
+	}
+	defer m2.Close()
+	if st2 := m2.Status(); !st2.LoggedIn || st2.DeviceID != id || st2.Tailnet || !st2.ServerRelay {
+		t.Fatalf("reopened status = %+v", st2)
+	}
+}
+
+func TestOldLoginWithoutDeviceKeyCleared(t *testing.T) {
+	r := newRig(t)
+	m := r.open(t)
+	if err := m.Login(context.Background(), r.login("admin", servertest.AdminPassword)); err != nil {
+		t.Fatal(err)
+	}
+	m.Close()
+	if err := os.Remove(filepath.Join(r.dir, "device.key")); err != nil {
+		t.Fatal(err)
+	}
+	m2 := r.open(t)
+	if m2.Status().LoggedIn {
+		t.Fatal("old login without device.key should be cleared")
+	}
+	if _, err := os.Stat(filepath.Join(r.dir, "account.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("account.json should have been removed")
+	}
+}
+
+func TestSetTryDirectAndNoTailnet(t *testing.T) {
+	r := newRig(t)
+	var attached int
+	r.opt.OnTailnetUp = func(tailnet.Network) { attached++ }
+	m := r.open(t)
+	ctx := context.Background()
+	if err := m.Login(ctx, r.login("admin", servertest.AdminPassword)); err != nil {
+		t.Fatal(err)
+	}
+	if st := m.Status(); !st.Tailnet || !st.TryDirect {
+		t.Fatalf("initial status = %+v", st)
+	}
+	if err := m.SetTryDirect(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if st := m.Status(); st.Tailnet || st.TryDirect {
+		t.Fatalf("after direct off = %+v", st)
+	}
+	if err := m.SetTryDirect(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if st := m.Status(); !st.Tailnet || !st.TryDirect || attached != 1 {
+		t.Fatalf("after direct on = %+v attached=%d", st, attached)
+	}
+
+	r2 := newRig(t)
+	r2.opt.NoTailnet = true
+	m2 := r2.open(t)
+	if err := m2.Login(ctx, r2.login("admin", servertest.AdminPassword)); err != nil {
+		t.Fatal(err)
+	}
+	if st := m2.Status(); st.Tailnet || st.TryDirect {
+		t.Fatalf("no-tailnet status = %+v", st)
+	}
+	if e := asError(t, m2.SetTryDirect(ctx, true)); e.Status != http.StatusConflict {
+		t.Fatalf("no-tailnet enable = %+v", e)
+	}
+}
+
+func TestRelayTrustChangedTriggersImmediateRefresh(t *testing.T) {
+	r := newRig(t)
+	r.srv = servertest.NewRelayOnly(t)
+	r.opt.NewNetwork = nil
+	r.opt.Refresh = time.Hour
+	bob := r.srv.User(t, "bob", "bob password")
+	m := r.open(t)
+	ctx := context.Background()
+	if err := m.Login(ctx, r.login("admin", servertest.AdminPassword)); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for !m.Status().RelayOnline && time.Now().Before(deadline) {
+		time.Sleep(15 * time.Millisecond)
+	}
+	if !m.Status().RelayOnline {
+		t.Fatal("relay not online")
+	}
+	admin := r.srv.Device(t, servertest.AdminLogin, servertest.AdminPassword, protocol.KindServer)
+	if _, err := r.srv.Server.PutShare(ctx, admin.DeviceCredential, m.Status().DeviceID, protocol.PutShareRequest{UserID: bob.Account.UserID}); err != nil {
+		t.Fatal(err)
+	}
+	m.RefreshNow(m.Session())
+	if tr, _ := m.Trust(); len(tr.Shares) != 1 {
+		t.Fatalf("shares before revoke = %+v", tr.Shares)
+	}
+	// DeleteShare pushes trust_changed over the relay control channel; manager refreshes immediately.
+	if err := r.srv.Server.DeleteShare(ctx, admin.DeviceCredential, m.Status().DeviceID, bob.Account.UserID); err != nil {
+		t.Fatal(err)
+	}
+	deadline = time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if tr, _ := m.Trust(); len(tr.Shares) == 0 {
+			return
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	t.Fatal("trust did not refresh promptly after relay trust_changed push")
 }
 
 func TestReopen(t *testing.T) {

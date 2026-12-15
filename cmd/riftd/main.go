@@ -29,8 +29,10 @@ import (
 	"rift/internal/auth"
 	"rift/internal/devices"
 	"rift/internal/discovery"
+	"rift/internal/peerlink"
 	"rift/internal/prompt"
 	"rift/internal/protocol"
+	"rift/internal/relay"
 	"rift/internal/serverclient"
 	"rift/internal/service"
 	"rift/internal/store"
@@ -74,14 +76,17 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: riftd up [--name 设备名] [--socket path] [--data-dir dir] [--dev-listen addr] | riftd login <服务端地址> | riftd login <服务端地址>#<登录码> [--switch] [--name 设备名] [--data-dir dir] | riftd workdir list|add <目录>|remove <目录> | riftd service install|uninstall [--name 设备名] [--dry-run] | riftd version")
+	fmt.Fprintln(os.Stderr, "usage: riftd up [--name 设备名] [--socket path] [--data-dir dir] [--dev-listen addr] [--no-tailnet] | riftd login <服务端地址> | riftd login <服务端地址>#<登录码> [--switch] [--name 设备名] [--data-dir dir] [--no-tailnet] | riftd workdir list|add <目录>|remove <目录> | riftd service install|uninstall [--name 设备名] [--dry-run] | riftd version")
 	os.Exit(2)
 }
 
 // remote is what exists only while the device is logged in.
 type remote struct {
-	dir   *devices.Directory
-	proxy http.Handler
+	dir       *devices.Directory
+	proxy     http.Handler
+	multi     *peerlink.MultiListener
+	dialer    *peerlink.Dialer
+	closeIdle func()
 }
 
 // sessionHolder holds the remote half, which appears and disappears as the device logs in and out.
@@ -107,6 +112,7 @@ func loginCmd(args []string) error {
 	host, _ := os.Hostname()
 	name := fs.String("name", host, "device name shown to you on other devices")
 	confirm := fs.Bool("switch", false, "log in as another account than last time, clearing this device's task history")
+	noTailnet := fs.Bool("no-tailnet", false, "do not join tailnet; use server relay only")
 	newNetwork := networkFlag(fs)
 	var target string
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
@@ -141,7 +147,7 @@ func loginCmd(args []string) error {
 	defer stop()
 	st, err := loginViaSocket(ctx, *socket, req)
 	if errors.Is(err, errNoRiftd) {
-		st, err = loginAlone(ctx, *dataDir, *name, newNetwork, req)
+		st, err = loginAlone(ctx, *dataDir, *name, *noTailnet, newNetwork, req)
 	}
 	var e *account.Error
 	if errors.As(err, &e) && e.SwitchFrom != "" {
@@ -185,7 +191,7 @@ func loginViaSocket(ctx context.Context, socket string, req protocol.LocalLoginR
 	return st, nil
 }
 
-func loginAlone(ctx context.Context, dataDir, name string, newNetwork func(string) tailnet.Network, req protocol.LocalLoginRequest) (protocol.LocalAccount, error) {
+func loginAlone(ctx context.Context, dataDir, name string, noTailnet bool, newNetwork func(string) tailnet.Network, req protocol.LocalLoginRequest) (protocol.LocalAccount, error) {
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return protocol.LocalAccount{}, fmt.Errorf("create data dir: %w", err)
 	}
@@ -196,7 +202,7 @@ func loginAlone(ctx context.Context, dataDir, name string, newNetwork func(strin
 	defer st.Close()
 	home, _ := os.UserHomeDir()
 	m, err := account.Open(ctx, account.Options{DataDir: dataDir, Name: name, Platform: platform(), Kind: protocol.KindServer,
-		Home: home, NewNetwork: newNetwork, Switch: st.DeleteAll})
+		Home: home, NewNetwork: newNetwork, NoTailnet: noTailnet, NoRelayListen: true, Switch: st.DeleteAll})
 	if err != nil {
 		return protocol.LocalAccount{}, err
 	}
@@ -215,6 +221,7 @@ func up(args []string) error {
 	dataDir := fs.String("data-dir", filepath.Join(home, ".rift"), "where the task database and config live")
 	host, _ := os.Hostname()
 	name := fs.String("name", host, "device name shown to you on other devices")
+	noTailnet := fs.Bool("no-tailnet", false, "do not join tailnet; use server relay only")
 	newNetwork := networkFlag(fs)
 	refresh := refreshFlag(fs)
 	_ = fs.Parse(args)
@@ -273,7 +280,7 @@ func up(args []string) error {
 		if m := acct.Load(); m != nil {
 			if s := m.Session(); s != nil {
 				saved := s.Client.Saved()
-				in.DeviceID = s.Net.Self().NodeID
+				in.DeviceID = saved.DeviceID
 				in.ServerURL = saved.ServerURL
 				in.Owner = saved.Account.DisplayName
 				if in.Owner == "" {
@@ -288,8 +295,28 @@ func up(args []string) error {
 	}
 	m, err := account.Open(ctx, account.Options{
 		DataDir: *dataDir, Name: *name, Platform: platform(), Kind: protocol.KindComputer, Home: home,
-		NewNetwork: newNetwork, Refresh: *refresh,
+		NewNetwork: newNetwork, NoTailnet: *noTailnet, Refresh: *refresh,
 		Switch: tm.Purge,
+		OnTailnetUp: func(nw tailnet.Network) {
+			rm := sess.cur.Load()
+			if rm == nil {
+				return
+			}
+			if rm.multi != nil {
+				if ln, err := nw.Listen(protocol.Port); err == nil {
+					rm.multi.Add(ln)
+				} else {
+					log.Printf("监听 tailnet 失败：%v", err)
+				}
+			}
+			if rm.dialer != nil {
+				rm.dialer.ResetCooldowns()
+				rm.dialer.CloseAllRelayConns()
+			}
+			if rm.closeIdle != nil {
+				rm.closeIdle()
+			}
+		},
 		Stopped: func(bool) {
 			sess.cur.Store(nil)
 			tm.InterruptOthers(context.Background(), func(string) bool { return true })
@@ -343,19 +370,87 @@ func up(args []string) error {
 	return nil
 }
 
-// serveRemote starts discovery and the tailnet listener for a session; every tailnet request goes through auth.Remote.
+// serveRemote starts discovery and the mutual-TLS-1.3 listener (tailnet + relay) for a session; every remote request goes through auth.Remote.
 func serveRemote(s *account.Session, sess *sessionHolder, trust func() (auth.Trust, bool), info api.InfoFunc, svc api.Services, heartbeat time.Duration) error {
-	ln, err := s.Net.Listen(protocol.Port)
-	if err != nil {
-		return fmt.Errorf("listen on tailnet: %w", err)
+	multi := peerlink.NewMultiListener()
+	if nw := s.Network(); nw != nil {
+		ln, err := nw.Listen(protocol.Port)
+		if err != nil {
+			_ = multi.Close()
+			return fmt.Errorf("listen on tailnet: %w", err)
+		}
+		multi.Add(ln)
 	}
-	rm := &remote{dir: devices.NewDirectory(nil)}
-	dialer := devices.Dialer{Dial: s.Net.Dial, Token: s.Client.Token}
-	rm.proxy = devices.Proxy(rm.dir, dialer.Transport())
-	cfg := auth.RemoteConfig{WhoIs: s.Net.WhoIs, Trust: trust}
-	go serve(s.Ctx, ln, auth.Remote(cfg, api.Handler(info, svc)))
-	d := &discovery.Discoverer{Net: s.Net, Server: s.Client, Dir: rm.dir, Heartbeat: heartbeat,
-		Client: &http.Client{Transport: dialer.Transport(), Timeout: 30 * time.Second}}
+	if s.Relay != nil {
+		multi.Add(s.Relay)
+	}
+	tlsLn := peerlink.NewTLSListener(multi, peerlink.ServerTLS(s.Key, nil))
+
+	saved := s.Client.Saved()
+	var rt http.RoundTripper
+	closeIdle := func() {
+		if c, ok := rt.(interface{ CloseIdleConnections() }); ok {
+			c.CloseIdleConnections()
+		}
+	}
+	dialer := peerlink.NewDialer(peerlink.DialerOptions{
+		Key:  s.Key,
+		Pins: s.Pins,
+		DialTailnet: func(ctx context.Context, nodeID string, port int) (net.Conn, error) {
+			nw := s.Network()
+			if nw == nil {
+				return nil, errors.New("tailnet 未连接")
+			}
+			return nw.Dial(ctx, nodeID, port)
+		},
+		DialRelay: func(ctx context.Context, deviceID string) (net.Conn, error) {
+			if !s.ServerInfo().Relay {
+				return nil, errors.New("服务端未开启中转")
+			}
+			return relay.Dial(ctx, s.Client.HTTP(), saved.ServerURL, saved.DeviceCredential, deviceID)
+		},
+		OnSwitchToDirect: func(string) { closeIdle() },
+	})
+	rt = dialer.Transport(s.Client.Token)
+
+	rm := &remote{dir: devices.NewDirectory(nil), multi: multi, dialer: dialer, closeIdle: closeIdle}
+	rm.proxy = devices.Proxy(rm.dir, rt)
+
+	cfg := auth.RemoteConfig{
+		WhoIs: func(ctx context.Context, addr string) (tailnet.Peer, error) {
+			nw := s.Network()
+			if nw == nil {
+				return tailnet.Peer{}, errors.New("tailnet 未连接")
+			}
+			return nw.WhoIs(ctx, addr)
+		},
+		Trust: trust,
+	}
+	srv := &http.Server{Handler: auth.Remote(cfg, api.Handler(info, svc)), ConnContext: peerlink.ConnContext, ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		<-s.Ctx.Done()
+		_ = srv.Close()
+		_ = multi.Close()
+	}()
+	go func() {
+		if err := srv.Serve(tlsLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Print(err)
+		}
+	}()
+
+	d := &discovery.Discoverer{
+		SelfDeviceID: saved.DeviceID,
+		Net:          s.Network,
+		ServerCapabilities: func() (bool, bool) {
+			return s.ServerInfo().Tailnet, s.TryDirect()
+		},
+		Changes:   s.Changes(),
+		Server:    s.Client,
+		Dialer:    dialer,
+		Dir:       rm.dir,
+		Heartbeat: heartbeat,
+		Client:    &http.Client{Transport: rt, Timeout: 30 * time.Second},
+	}
 	go d.Run(s.Ctx)
 	sess.cur.Store(rm)
 	return nil

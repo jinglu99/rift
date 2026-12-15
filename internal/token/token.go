@@ -1,8 +1,9 @@
-// Package token signs and verifies the short-lived identity tokens issued by rift-server (decision 0013).
+// Package token signs and verifies the short-lived identity tokens issued by rift-server (decisions 0013, 0049).
 package token
 
 import (
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -19,13 +20,21 @@ var ErrInvalid = errors.New("invalid identity token")
 type Claims struct {
 	User   string `json:"uid"`
 	Device string `json:"dev"`
-	// Node is the device's tailnet node ID, so a token only works from the device it was issued to.
-	Node     string `json:"node"`
+	// Key is base64url(SHA-256(device Ed25519 pubkey)), binding the token to the TLS peer key (decision 0049).
+	Key string `json:"key"`
+	// Node is optional: present when the device has joined the tailnet.
+	Node     string `json:"node,omitempty"`
 	IssuedAt int64  `json:"iat"`
 	Expires  int64  `json:"exp"`
 }
 
 var enc = base64.RawURLEncoding
+
+// KeyHash returns the base64url SHA-256 digest of a device's Ed25519 public key.
+func KeyHash(pub ed25519.PublicKey) string {
+	h := sha256.Sum256(pub)
+	return enc.EncodeToString(h[:])
+}
 
 func Sign(key ed25519.PrivateKey, c Claims) string {
 	b, _ := json.Marshal(c)
@@ -47,7 +56,7 @@ func Verify(key ed25519.PublicKey, tok string, now time.Time) (Claims, error) {
 		return Claims{}, ErrInvalid
 	}
 	var c Claims
-	if err := json.Unmarshal(raw, &c); err != nil || c.User == "" || c.Device == "" || c.Node == "" {
+	if err := json.Unmarshal(raw, &c); err != nil || c.User == "" || c.Device == "" || c.Key == "" {
 		return Claims{}, ErrInvalid
 	}
 	t := now.Unix()

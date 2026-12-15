@@ -1,8 +1,9 @@
-// Package account keeps a device's login to rift-server: login, logout, removal, account switch and the trust snapshot.
+// Package account keeps a device's login to rift-server: login, logout, removal, account switch, device key, relay listener and trust snapshot.
 package account
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"log"
@@ -14,7 +15,9 @@ import (
 	"time"
 
 	"rift/internal/auth"
+	"rift/internal/peerlink"
 	"rift/internal/protocol"
+	"rift/internal/relay"
 	"rift/internal/serverclient"
 	"rift/internal/tailnet"
 )
@@ -23,8 +26,80 @@ import (
 type Session struct {
 	// Ctx ends when the session does (logout, removal, shutdown).
 	Ctx    context.Context
-	Net    tailnet.Network
+	Key    ed25519.PrivateKey
+	Pins   *peerlink.PinStore
 	Client *serverclient.Client
+	// Relay accepts incoming relayed connections on computer/server devices when the server supports relay.
+	Relay *relay.Listener
+
+	mu        sync.RWMutex
+	net       tailnet.Network
+	info      protocol.ServerInfo
+	tryDirect bool
+	changes   chan struct{}
+}
+
+// TryDirect reports whether direct tailnet connections are currently preferred.
+func (s *Session) TryDirect() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.tryDirect
+}
+
+func (s *Session) setTryDirect(on bool) {
+	s.mu.Lock()
+	changed := s.tryDirect != on
+	s.tryDirect = on
+	s.mu.Unlock()
+	if changed {
+		s.notifyChange()
+	}
+}
+
+// Network returns the active tailnet network, or nil when running relay-only.
+func (s *Session) Network() tailnet.Network {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.net
+}
+
+func (s *Session) setNetwork(nw tailnet.Network) {
+	s.mu.Lock()
+	s.net = nw
+	s.mu.Unlock()
+	s.notifyChange()
+}
+
+// ServerInfo returns the latest connectivity capabilities advertised by rift-server.
+func (s *Session) ServerInfo() protocol.ServerInfo {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.info
+}
+
+func (s *Session) setServerInfo(si protocol.ServerInfo) {
+	s.mu.Lock()
+	changed := s.info != si
+	s.info = si
+	s.mu.Unlock()
+	if changed {
+		s.notifyChange()
+	}
+}
+
+// RelayOnline reports whether the incoming relay control connection is up.
+func (s *Session) RelayOnline() bool {
+	return s.Relay != nil && s.Relay.Online()
+}
+
+// Changes signals when the session's connectivity (tailnet attachment, server capabilities, relay state) changes.
+func (s *Session) Changes() <-chan struct{} { return s.changes }
+
+func (s *Session) notifyChange() {
+	select {
+	case s.changes <- struct{}{}:
+	default:
+	}
 }
 
 type Options struct {
@@ -35,17 +110,23 @@ type Options struct {
 	Kind string
 	// Home expands "~/" in shared workdirs.
 	Home string
-	// NewNetwork returns a fresh tailnet whose state lives in stateDir.
+	// NewNetwork returns a fresh tailnet whose state lives in stateDir; may be nil for relay-only runs.
 	NewNetwork func(stateDir string) tailnet.Network
-	HTTP       *http.Client
-	Now        func() time.Time
+	// NoTailnet disables tailnet for this run (--no-tailnet).
+	NoTailnet bool
+	// NoRelayListen skips opening the incoming relay control channel (used by short-lived CLI login).
+	NoRelayListen bool
+	HTTP          *http.Client
+	Now           func() time.Time
 	// Refresh is how often the trust snapshot is fetched; default one minute.
 	Refresh time.Duration
 	// OfflineAfter is how long rift-server may be unreachable before the status says offline; default one minute.
 	OfflineAfter time.Duration
 
-	// Start runs once the session is up (tailnet listener, discovery); an error aborts the login.
+	// Start runs once the session is up (listeners, discovery); an error aborts the login.
 	Start func(s *Session) error
+	// OnTailnetUp runs when tailnet attaches dynamically after the session has already started.
+	OnTailnetUp func(nw tailnet.Network)
 	// Stopped runs after the session ends; removed is true when rift-server revoked this device.
 	Stopped func(removed bool)
 	// TrustChanged runs after a new trust snapshot replaces the old one.
@@ -54,7 +135,7 @@ type Options struct {
 	Switch func(ctx context.Context) error
 }
 
-// Error is a login failure with the HTTP status the local API should answer with.
+// Error is a login or account failure with the HTTP status the local API should answer with.
 type Error struct {
 	Status int
 	Msg    string
@@ -75,10 +156,14 @@ type lastAccount struct {
 	Login  string `json:"login"`
 }
 
+type directPref struct {
+	TryDirect bool `json:"try_direct"`
+}
+
 type Manager struct {
 	opt Options
 
-	// op serialises login and logout.
+	// op serialises login, logout and direct-mode switches.
 	op sync.Mutex
 
 	mu           sync.Mutex
@@ -88,6 +173,7 @@ type Manager struct {
 	trust        protocol.Trust
 	registered   bool
 	offlineSince time.Time
+	tryDirect    bool
 }
 
 func (m *Manager) path(name string) string { return filepath.Join(m.opt.DataDir, name) }
@@ -106,7 +192,14 @@ func Open(ctx context.Context, opt Options) (*Manager, error) {
 	if opt.Kind == "" {
 		opt.Kind = protocol.KindComputer
 	}
-	m := &Manager{opt: opt}
+	tryDirect := !opt.NoTailnet
+	if !opt.NoTailnet {
+		var pref directPref
+		if err := serverclient.LoadJSON(filepath.Join(opt.DataDir, "direct.json"), &pref); err == nil {
+			tryDirect = pref.TryDirect
+		}
+	}
+	m := &Manager{opt: opt, tryDirect: tryDirect}
 	if _, err := os.Stat(m.path("identity.json")); err == nil {
 		log.Printf("发现旧版本的加入信息 identity.json，这个版本不再使用，请重新登录")
 	}
@@ -121,6 +214,19 @@ func Open(ctx context.Context, opt Options) (*Manager, error) {
 	if _, err := s.Pubkey(); err != nil {
 		return nil, err
 	}
+	key, err := peerlink.LoadKey(m.path("device.key"))
+	if errors.Is(err, os.ErrNotExist) {
+		log.Printf("发现旧版本的登录信息（缺少设备密钥），已清除登录，请重新登录")
+		m.clearFiles()
+		return m, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	pins, err := peerlink.OpenPins(m.path("peers.json"))
+	if err != nil {
+		return nil, err
+	}
 	var trust protocol.Trust
 	if err := serverclient.LoadJSON(m.path("trust.json"), &trust); err != nil && !errors.Is(err, os.ErrNotExist) {
 		log.Printf("读取信任缓存失败，等待服务端：%v", err)
@@ -128,37 +234,95 @@ func Open(ctx context.Context, opt Options) (*Manager, error) {
 	if trust.OwnerID == "" {
 		trust.OwnerID = s.Account.UserID
 	}
-	nw := m.network()
-	if nw == nil {
-		return nil, errors.New("这个版本的 riftd 还不能接入 tailnet")
-	}
-	if err := nw.Up(ctx, "", m.opt.Name); err != nil {
-		nw.Close()
-		return nil, fmt.Errorf("接入 tailnet 失败：%w", err)
-	}
 	client := m.client(s)
-	registered := client.Register(ctx, nw.Self().NodeID) == nil
-	if !registered {
-		log.Printf("向服务端登记设备失败，稍后重试")
+	sctx, scancel := context.WithTimeout(ctx, 5*time.Second)
+	si, siErr := client.ServerInfo(sctx)
+	scancel()
+	if siErr != nil {
+		_, statErr := os.Stat(m.path("tailnet"))
+		si = protocol.ServerInfo{Tailnet: statErr == nil, Relay: true}
 	}
-	if err := m.start(nw, client, trust, registered); err != nil {
+
+	var nw tailnet.Network
+	registered := false
+	if si.Tailnet && m.wantTailnet() {
+		nw = m.network()
+	}
+	if nw != nil {
+		err := nw.Up(ctx, "", m.opt.Name)
+		if err != nil {
+			_ = nw.Close()
+			nw = nil
+			// If this device logged in while tailnet was off, fetch a one-time key to join now.
+			if k, kerr := client.TailnetKey(ctx); kerr == nil && k != "" {
+				if nw2 := m.network(); nw2 != nil {
+					err = nw2.Up(ctx, k, m.opt.Name)
+					if err != nil {
+						_ = nw2.Close()
+					} else {
+						nw = nw2
+					}
+				}
+			}
+		}
+		if err != nil {
+			if !si.Relay {
+				return nil, fmt.Errorf("接入 tailnet 失败：%w", err)
+			}
+			log.Printf("接入 tailnet 失败，将先通过服务端中转：%v", err)
+		} else {
+			registered = client.Register(ctx, nw.Self().NodeID) == nil
+			if !registered {
+				log.Printf("向服务端登记设备失败，稍后重试")
+			}
+		}
+	}
+	if err := m.start(key, pins, nw, client, trust, si, registered); err != nil {
 		return nil, err
 	}
 	return m, nil
 }
 
+func (m *Manager) wantTailnet() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return !m.opt.NoTailnet && m.tryDirect
+}
+
 func (m *Manager) network() tailnet.Network {
+	if m.opt.NewNetwork == nil {
+		return nil
+	}
 	return m.opt.NewNetwork(m.path("tailnet"))
 }
 
 func (m *Manager) client(s serverclient.Saved) *serverclient.Client {
-	c := serverclient.New(s, m.opt.HTTP)
-	return c
+	return serverclient.New(s, m.opt.HTTP)
 }
 
-func (m *Manager) start(nw tailnet.Network, client *serverclient.Client, trust protocol.Trust, registered bool) error {
+func (m *Manager) start(key ed25519.PrivateKey, pins *peerlink.PinStore, nw tailnet.Network, client *serverclient.Client, trust protocol.Trust, si protocol.ServerInfo, registered bool) error {
 	ctx, cancel := context.WithCancel(context.Background())
-	sess := &Session{Ctx: ctx, Net: nw, Client: client}
+	sess := &Session{
+		Ctx:       ctx,
+		Key:       key,
+		Pins:      pins,
+		Client:    client,
+		net:       nw,
+		info:      si,
+		tryDirect: m.wantTailnet(),
+		changes:   make(chan struct{}, 1),
+	}
+	if m.opt.Kind != protocol.KindPhone && !m.opt.NoRelayListen && si.Relay {
+		saved := client.Saved()
+		sess.Relay = relay.Listen(ctx, relay.ListenerOptions{
+			ServerURL:      saved.ServerURL,
+			Credential:     saved.DeviceCredential,
+			HTTP:           m.opt.HTTP,
+			OnOnline:       func(bool) { sess.notifyChange() },
+			OnTrustChanged: func() { go m.RefreshNow(sess) },
+			OnUnauthorized: func() { go m.removed(sess) },
+		})
+	}
 	m.mu.Lock()
 	m.sess, m.cancel, m.trust, m.registered, m.offlineSince = sess, cancel, trust, registered, time.Time{}
 	m.done = make(chan struct{})
@@ -171,7 +335,12 @@ func (m *Manager) start(nw tailnet.Network, client *serverclient.Client, trust p
 			m.mu.Lock()
 			m.sess = nil
 			m.mu.Unlock()
-			nw.Close()
+			if sess.Relay != nil {
+				_ = sess.Relay.Close()
+			}
+			if nw != nil {
+				_ = nw.Close()
+			}
 			return err
 		}
 	}
@@ -184,6 +353,100 @@ func (m *Manager) Session() *Session {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.sess
+}
+
+// TryDirect reports whether direct tailnet connections are currently preferred.
+func (m *Manager) TryDirect() bool {
+	return m.wantTailnet()
+}
+
+// SetTryDirect updates whether this device tries direct tailnet connections and applies the change to any active session.
+func (m *Manager) SetTryDirect(ctx context.Context, on bool) error {
+	m.op.Lock()
+	defer m.op.Unlock()
+	if m.opt.NoTailnet && on {
+		return &Error{Status: http.StatusConflict, Msg: "当前启动参数已关闭直连（--no-tailnet）"}
+	}
+	if err := serverclient.SaveJSON(m.path("direct.json"), directPref{TryDirect: on}); err != nil {
+		return &Error{Status: http.StatusInternalServerError, Msg: "保存直连设置失败"}
+	}
+	m.mu.Lock()
+	m.tryDirect = on
+	sess := m.sess
+	m.mu.Unlock()
+	if sess == nil {
+		return nil
+	}
+	sess.setTryDirect(on)
+	if !on {
+		if nw := sess.Network(); nw != nil {
+			sess.setNetwork(nil)
+			if err := nw.Close(); err != nil {
+				log.Printf("断开 tailnet 失败：%v", err)
+			}
+		} else {
+			sess.notifyChange()
+		}
+		return nil
+	}
+	if sess.Network() == nil && sess.ServerInfo().Tailnet && m.opt.NewNetwork != nil {
+		if err := m.attachTailnet(ctx, sess); err != nil {
+			log.Printf("开启直连后接入 tailnet 失败，稍后重试：%v", err)
+		}
+	} else {
+		sess.notifyChange()
+	}
+	return nil
+}
+
+func (m *Manager) attachTailnet(ctx context.Context, sess *Session) error {
+	nw := m.network()
+	if nw == nil {
+		return nil
+	}
+	tctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	var authKey string
+	if _, err := os.Stat(m.path("tailnet")); errors.Is(err, os.ErrNotExist) {
+		k, err := sess.Client.TailnetKey(tctx)
+		if err != nil {
+			_ = nw.Close()
+			return err
+		}
+		authKey = k
+	}
+	if err := nw.Up(tctx, authKey, m.opt.Name); err != nil {
+		_ = nw.Close()
+		if authKey == "" {
+			_ = os.RemoveAll(m.path("tailnet"))
+			k, kerr := sess.Client.TailnetKey(tctx)
+			if kerr != nil {
+				return err
+			}
+			nw = m.network()
+			if nw == nil {
+				return err
+			}
+			if err2 := nw.Up(tctx, k, m.opt.Name); err2 != nil {
+				_ = nw.Close()
+				return err2
+			}
+		} else {
+			return err
+		}
+	}
+	if err := sess.Client.Register(tctx, nw.Self().NodeID); err == nil {
+		m.mu.Lock()
+		if m.sess == sess {
+			m.registered = true
+		}
+		m.mu.Unlock()
+	}
+	sess.setNetwork(nw)
+	if m.opt.OnTailnetUp != nil {
+		m.opt.OnTailnetUp(nw)
+	}
+	return nil
 }
 
 // Trust is the current trust snapshot for auth.Remote; ok is false while logged out.
@@ -232,14 +495,26 @@ func ExpandHome(p, home string) string {
 // Status is the login state the desktop and app show.
 func (m *Manager) Status() protocol.LocalAccount {
 	m.mu.Lock()
-	sess, since := m.sess, m.offlineSince
+	sess, since, tryDirect := m.sess, m.offlineSince, !m.opt.NoTailnet && m.tryDirect
 	m.mu.Unlock()
 	if sess == nil {
-		return protocol.LocalAccount{ServerOnline: true}
+		return protocol.LocalAccount{ServerOnline: true, TryDirect: tryDirect}
 	}
 	s := sess.Client.Saved()
 	a := s.Account
-	out := protocol.LocalAccount{LoggedIn: true, ServerURL: s.ServerURL, Account: &a, DeviceID: s.DeviceID, ServerOnline: true}
+	si := sess.ServerInfo()
+	out := protocol.LocalAccount{
+		LoggedIn:      true,
+		ServerURL:     s.ServerURL,
+		Account:       &a,
+		DeviceID:      s.DeviceID,
+		ServerOnline:  true,
+		Tailnet:       sess.Network() != nil,
+		RelayOnline:   sess.RelayOnline(),
+		ServerTailnet: si.Tailnet,
+		ServerRelay:   si.Relay,
+		TryDirect:     tryDirect,
+	}
 	if !since.IsZero() && m.opt.Now().Sub(since) >= m.opt.OfflineAfter {
 		out.ServerOnline = false
 		out.ServerOfflineSince = since.UTC().Format(time.RFC3339)
@@ -264,21 +539,36 @@ func (m *Manager) loop(sess *Session, done chan struct{}) {
 	}
 }
 
-// RefreshNow fetches the trust snapshot once; a rejected credential ends the session as removed.
+// RefreshNow fetches server capabilities and the trust snapshot once; a rejected credential ends the session as removed.
 func (m *Manager) RefreshNow(sess *Session) {
 	ctx, cancel := context.WithTimeout(sess.Ctx, 30*time.Second)
 	defer cancel()
 	m.mu.Lock()
 	registered := m.registered
 	m.mu.Unlock()
-	if !registered {
-		if err := sess.Client.Register(ctx, sess.Net.Self().NodeID); err == nil {
+	if nw := sess.Network(); nw != nil && !registered {
+		if err := sess.Client.Register(ctx, nw.Self().NodeID); err == nil {
 			m.mu.Lock()
-			m.registered = true
+			if m.sess == sess {
+				m.registered = true
+			}
 			m.mu.Unlock()
 		} else if serverclient.IsUnauthorized(err) {
 			go m.removed(sess)
 			return
+		}
+	}
+	if si, err := sess.Client.ServerInfo(ctx); err == nil {
+		sess.setServerInfo(si)
+		if !si.Tailnet {
+			if nw := sess.Network(); nw != nil {
+				sess.setNetwork(nil)
+				_ = nw.Close()
+			}
+		} else if sess.Network() == nil && m.wantTailnet() && m.opt.NewNetwork != nil {
+			if err := m.attachTailnet(ctx, sess); err != nil {
+				log.Printf("服务端已开启直连，尝试接入 tailnet 失败，稍后重试：%v", err)
+			}
 		}
 	}
 	trust, err := sess.Client.Trust(ctx)
@@ -330,7 +620,7 @@ func (m *Manager) removed(sess *Session) {
 	m.stop(true)
 }
 
-// stop ends the session and clears everything that belonged to it except the task history and last account.
+// stop ends the session and clears everything that belonged to it except the task history, direct preference and last account.
 func (m *Manager) stop(removed bool) {
 	m.mu.Lock()
 	sess, cancel, done := m.sess, m.cancel, m.done
@@ -343,8 +633,13 @@ func (m *Manager) stop(removed bool) {
 	if m.opt.Stopped != nil {
 		m.opt.Stopped(removed)
 	}
-	if err := sess.Net.Close(); err != nil {
-		log.Printf("断开 tailnet 失败：%v", err)
+	if sess.Relay != nil {
+		_ = sess.Relay.Close()
+	}
+	if nw := sess.Network(); nw != nil {
+		if err := nw.Close(); err != nil {
+			log.Printf("断开 tailnet 失败：%v", err)
+		}
 	}
 	// The refresh loop may itself be calling stop through removed; it never waits on itself.
 	if done != nil {
@@ -357,7 +652,7 @@ func (m *Manager) stop(removed bool) {
 }
 
 func (m *Manager) clearFiles() {
-	for _, f := range []string{"account.json", "trust.json"} {
+	for _, f := range []string{"account.json", "trust.json", "device.key", "peers.json"} {
 		if err := os.Remove(m.path(f)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			log.Printf("删除 %s 失败：%v", f, err)
 		}
@@ -396,11 +691,16 @@ func (m *Manager) Close() {
 		return
 	}
 	cancel()
+	if sess.Relay != nil {
+		_ = sess.Relay.Close()
+	}
 	<-done
-	sess.Net.Close()
+	if nw := sess.Network(); nw != nil {
+		_ = nw.Close()
+	}
 }
 
-// Login signs in with a password, an invite link or a login link, joins the tailnet and starts the session.
+// Login signs in with a password, an invite link or a login link, generates the device key and starts the session.
 func (m *Manager) Login(ctx context.Context, req protocol.LocalLoginRequest) error {
 	m.op.Lock()
 	defer m.op.Unlock()
@@ -417,7 +717,12 @@ func (m *Manager) Login(ctx context.Context, req protocol.LocalLoginRequest) err
 	default:
 		return &Error{Status: http.StatusBadRequest, Msg: "不认识的设备类型"}
 	}
-	dev := protocol.LoginDevice{Name: m.opt.Name, Kind: kind, Platform: m.opt.Platform}
+	key, err := peerlink.GenerateKey()
+	if err != nil {
+		return &Error{Status: http.StatusInternalServerError, Msg: "生成设备密钥失败"}
+	}
+	pub := peerlink.EncodePubkey(key.Public().(ed25519.PublicKey))
+	dev := protocol.LoginDevice{Name: m.opt.Name, Kind: kind, Platform: m.opt.Platform, Pubkey: pub}
 	// The server spends the password attempt, invite or code once it answers, so a client hanging up must not abort the rest.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
 	defer cancel()
@@ -434,7 +739,6 @@ func (m *Manager) Login(ctx context.Context, req protocol.LocalLoginRequest) err
 	var (
 		saved   serverclient.Saved
 		authKey string
-		err     error
 	)
 	switch {
 	case req.InviteLink != "" && requireUser != "":
@@ -487,25 +791,61 @@ func (m *Manager) Login(ctx context.Context, req protocol.LocalLoginRequest) err
 		return &Error{Status: http.StatusBadGateway, Msg: err.Error()}
 	}
 
-	m.clearFiles()
-	nw := m.network()
-	if nw == nil {
-		abandon()
-		return &Error{Status: http.StatusInternalServerError, Msg: "这个版本的 riftd 还不能接入 tailnet"}
+	si, siErr := client.ServerInfo(ctx)
+	if siErr != nil {
+		si = protocol.ServerInfo{Tailnet: authKey != "", Relay: authKey == ""}
 	}
+
+	m.clearFiles()
+	if err := peerlink.SaveKey(m.path("device.key"), key); err != nil {
+		abandon()
+		return &Error{Status: http.StatusInternalServerError, Msg: "保存设备密钥失败"}
+	}
+	pins, err := peerlink.OpenPins(m.path("peers.json"))
+	if err != nil {
+		m.clearFiles()
+		abandon()
+		return &Error{Status: http.StatusInternalServerError, Msg: "初始化设备密钥记录失败"}
+	}
+
+	var nw tailnet.Network
 	fail := func(msg string, err error) error {
-		nw.Close()
+		if nw != nil {
+			_ = nw.Close()
+		}
 		m.clearFiles()
 		abandon()
 		log.Printf("%s：%v", msg, err)
 		return &Error{Status: http.StatusBadGateway, Msg: msg}
 	}
-	if err := nw.Up(ctx, authKey, m.opt.Name); err != nil {
-		return fail("接入 tailnet 失败，请稍后重试", err)
+
+	if authKey != "" && m.wantTailnet() {
+		nw = m.network()
 	}
-	if err := client.Register(ctx, nw.Self().NodeID); err != nil {
-		return fail("向服务端登记设备失败，请稍后重试", err)
+	if nw == nil && !si.Relay {
+		return fail("服务端未开启中转，且这台设备无法使用直连", errors.New("no transport available"))
 	}
+	registered := false
+	if nw != nil {
+		if err := nw.Up(ctx, authKey, m.opt.Name); err != nil {
+			_ = nw.Close()
+			nw = nil
+			if !si.Relay {
+				return fail("接入 tailnet 失败，请稍后重试", err)
+			}
+			log.Printf("接入 tailnet 失败，将先通过服务端中转：%v", err)
+		} else {
+			if err := client.Register(ctx, nw.Self().NodeID); err != nil {
+				if !si.Relay {
+					return fail("向服务端登记设备失败，请稍后重试", err)
+				}
+				log.Printf("向服务端登记 tailnet 节点失败，稍后重试：%v", err)
+			} else {
+				registered = true
+			}
+		}
+	}
+
 	if switching && m.opt.Switch != nil {
 		if err := m.opt.Switch(ctx); err != nil {
 			return fail("清空原账号的任务记录失败", err)
@@ -521,7 +861,7 @@ func (m *Manager) Login(ctx context.Context, req protocol.LocalLoginRequest) err
 	if t, err := client.Trust(ctx); err == nil {
 		trust = t
 	}
-	if err := m.start(nw, client, trust, true); err != nil {
+	if err := m.start(key, pins, nw, client, trust, si, registered); err != nil {
 		m.clearFiles()
 		abandon()
 		log.Printf("启动登录后的服务失败：%v", err)

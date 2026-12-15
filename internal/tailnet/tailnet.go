@@ -16,6 +16,8 @@ type Peer struct {
 	Name   string
 	Tags   []string
 	Online bool
+	// Direct is true when tsnet reports a direct peer-to-peer address (CurAddr != "") rather than DERP.
+	Direct bool
 }
 
 // HasTag reports whether the peer carries any of the tags.

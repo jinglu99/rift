@@ -1,13 +1,15 @@
 // Package auth decides who a request comes from: the local owner over the
-// local socket, or a remote user via tailnet tags + a server-signed identity token.
+// local socket, or a remote user via mutual TLS 1.3 device key + server-signed identity token (decisions 0048, 0049).
 package auth
 
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/subtle"
 	"net/http"
 	"time"
 
+	"rift/internal/peerlink"
 	"rift/internal/protocol"
 	"rift/internal/tailnet"
 	"rift/internal/token"
@@ -19,7 +21,7 @@ type Principal struct {
 	Local  bool
 	// Owner is true for the device owner: the local socket, or any device of the same account.
 	Owner bool
-	// Device is the caller's tailnet node ID; empty for local requests.
+	// Device is the caller's server device ID; empty for local requests.
 	Device string
 	// Workdirs limits a shared user to the directories shared with them; unused for the owner.
 	Workdirs []string
@@ -64,14 +66,15 @@ type Share struct {
 }
 
 type RemoteConfig struct {
+	// WhoIs is optional on relay-only devices; used when a request arrives over tsnet.
 	WhoIs func(ctx context.Context, remoteAddr string) (tailnet.Peer, error)
 	Trust func() (Trust, bool)
 	Now   func() time.Time
 }
 
-// Remote admits a request only if the tailnet peer is tagged as Rift, the identity token verifies,
-// the token is bound to that same peer, its device was not removed, its user is not disabled,
-// and the user owns this device or has it shared with them.
+// Remote admits a request only if mutual TLS 1.3 completed with a verified Ed25519 device key,
+// the identity token verifies and binds to that exact key, tailnet requests also pass WhoIs tag checks,
+// the device is not removed, its user is not disabled, and the user owns this device or has it shared with them.
 // Every failure gets the same 403 so callers cannot probe which check failed.
 func Remote(cfg RemoteConfig, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -85,15 +88,15 @@ func Remote(cfg RemoteConfig, next http.Handler) http.Handler {
 }
 
 func check(cfg RemoteConfig, r *http.Request) (Principal, bool) {
-	if cfg.WhoIs == nil || cfg.Trust == nil {
+	if cfg.Trust == nil {
 		return Principal{}, false
 	}
 	trust, ok := cfg.Trust()
 	if !ok || len(trust.Pubkey) != ed25519.PublicKeySize || trust.Owner == "" {
 		return Principal{}, false
 	}
-	peer, err := cfg.WhoIs(r.Context(), r.RemoteAddr)
-	if err != nil || peer.NodeID == "" || !peer.HasTag(protocol.TagDevice, protocol.TagClient) {
+	peerPub, ok := peerlink.PeerPubkey(r.TLS)
+	if !ok {
 		return Principal{}, false
 	}
 	now := time.Now
@@ -101,15 +104,31 @@ func check(cfg RemoteConfig, r *http.Request) (Principal, bool) {
 		now = cfg.Now
 	}
 	claims, err := token.Verify(trust.Pubkey, token.FromHeader(r.Header.Get("Authorization")), now())
-	if err != nil || claims.Node != peer.NodeID || trust.Removed[claims.Device] || trust.Disabled[claims.User] {
+	if err != nil || subtle.ConstantTimeCompare([]byte(claims.Key), []byte(token.KeyHash(peerPub))) != 1 {
+		return Principal{}, false
+	}
+	// Requests arriving over tsnet additionally check tailnet tags and optional node ID binding (decision 0048).
+	if peerlink.SourceFromContext(r.Context()) != peerlink.SourceRelay {
+		if cfg.WhoIs == nil {
+			return Principal{}, false
+		}
+		peer, err := cfg.WhoIs(r.Context(), r.RemoteAddr)
+		if err != nil || peer.NodeID == "" || !peer.HasTag(protocol.TagDevice, protocol.TagClient) {
+			return Principal{}, false
+		}
+		if claims.Node != "" && claims.Node != peer.NodeID {
+			return Principal{}, false
+		}
+	}
+	if trust.Removed[claims.Device] || trust.Disabled[claims.User] {
 		return Principal{}, false
 	}
 	if claims.User == trust.Owner {
-		return Principal{UserID: claims.User, Owner: true, Device: peer.NodeID}, true
+		return Principal{UserID: claims.User, Owner: true, Device: claims.Device}, true
 	}
 	sh, ok := trust.Shares[claims.User]
 	if !ok || len(sh.Workdirs) == 0 {
 		return Principal{}, false
 	}
-	return Principal{UserID: claims.User, Name: sh.Name, Device: peer.NodeID, Workdirs: sh.Workdirs}, true
+	return Principal{UserID: claims.User, Name: sh.Name, Device: claims.Device, Workdirs: sh.Workdirs}, true
 }

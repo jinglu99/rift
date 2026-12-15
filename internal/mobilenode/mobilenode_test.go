@@ -4,6 +4,7 @@ package mobilenode
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"io"
@@ -15,7 +16,9 @@ import (
 	"testing"
 	"time"
 
+	"rift/internal/peerlink"
 	"rift/internal/protocol"
+	"rift/internal/relay"
 	"rift/internal/server/servertest"
 	"rift/internal/tailnet"
 	"rift/internal/tailnet/fake"
@@ -54,14 +57,27 @@ func newRig(t *testing.T) *rig {
 	t.Cleanup(func() { os.RemoveAll(tn) })
 	r := &rig{srv: srv, tailnet: tn, auth: make(chan string, 16)}
 
-	login := srv.Device(t, servertest.AdminLogin, servertest.AdminPassword, protocol.KindComputer)
+	deskKey, err := peerlink.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	login, err := srv.Server.Login(ctx, protocol.LoginRequest{
+		Login: servertest.AdminLogin, Password: servertest.AdminPassword,
+		Device: protocol.LoginDevice{
+			Name: "mac", Kind: protocol.KindComputer, Platform: "darwin/arm64",
+			Pubkey: peerlink.EncodePubkey(deskKey.Public().(ed25519.PublicKey)),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	nw := fake.New(r.tailnet, t.TempDir())
 	if err := nw.Up(ctx, login.AuthKey, "mac"); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { nw.Close() })
-	r.desktop = nw.Self().NodeID
-	if err := srv.Server.Register(ctx, login.DeviceCredential, protocol.RegisterDeviceRequest{NodeID: r.desktop}); err != nil {
+	r.desktop = login.DeviceID
+	if err := srv.Server.Register(ctx, login.DeviceCredential, protocol.RegisterDeviceRequest{NodeID: nw.Self().NodeID}); err != nil {
 		t.Fatal(err)
 	}
 	ln, err := nw.Listen(protocol.Port)
@@ -76,8 +92,8 @@ func newRig(t *testing.T) *rig {
 		r.auth <- req.Header.Get("Authorization")
 		_, _ = io.WriteString(w, "[]")
 	})
-	desk := &http.Server{Handler: mux}
-	go func() { _ = desk.Serve(ln) }()
+	desk := &http.Server{Handler: mux, ConnContext: peerlink.ConnContext}
+	go func() { _ = desk.Serve(peerlink.NewTLSListener(ln, peerlink.ServerTLS(deskKey, nil))) }()
 	t.Cleanup(func() { desk.Close() })
 	return r
 }
@@ -182,7 +198,12 @@ func TestLoginListForwardRestartLogout(t *testing.T) {
 	}
 
 	waitDevices(t, n, auth, func(l []protocol.Device) bool {
-		return len(l) == 1 && l[0].Info.DeviceID == r.desktop && l[0].Online && l[0].Mine
+		for _, d := range l {
+			if d.Info.DeviceID == r.desktop && d.Online && d.Mine && d.Path == protocol.PathDirect {
+				return true
+			}
+		}
+		return false
 	})
 	if c, body := get(t, n.URL()+"/v1/devices/"+r.desktop+"/v1/tasks", auth); c != http.StatusOK || body != "[]" {
 		t.Fatalf("forward = %d %s", c, body)
@@ -215,7 +236,14 @@ func TestLoginListForwardRestartLogout(t *testing.T) {
 	if c, body := get(t, n.URL()+"/v1/account", auth); c != 200 || !strings.Contains(body, `"logged_in":true`) {
 		t.Fatalf("account after restart = %d %s", c, body)
 	}
-	waitDevices(t, n, auth, func(l []protocol.Device) bool { return len(l) == 1 && l[0].Online })
+	waitDevices(t, n, auth, func(l []protocol.Device) bool {
+		for _, d := range l {
+			if d.Info.DeviceID == r.desktop && d.Online {
+				return true
+			}
+		}
+		return false
+	})
 
 	if c, body := call(t, "POST", n.URL()+"/v1/logout", auth, ""); c != 200 || !strings.Contains(body, `"logged_in":false`) {
 		t.Fatalf("logout = %d %s", c, body)
@@ -228,5 +256,61 @@ func TestLoginListForwardRestartLogout(t *testing.T) {
 	}
 	if nw.listens.Load() != 0 {
 		t.Fatalf("listened on tailnet %d times", nw.listens.Load())
+	}
+}
+
+func TestPhonePureRelayWithoutTailnet(t *testing.T) {
+	ctx := context.Background()
+	srv := servertest.NewRelayOnly(t)
+	deskKey, err := peerlink.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	login, err := srv.Server.Login(ctx, protocol.LoginRequest{
+		Login: servertest.AdminLogin, Password: servertest.AdminPassword,
+		Device: protocol.LoginDevice{
+			Name: "mac-relay", Kind: protocol.KindComputer, Platform: "darwin/arm64",
+			Pubkey: peerlink.EncodePubkey(deskKey.Public().(ed25519.PublicKey)),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rl := relay.Listen(ctx, relay.ListenerOptions{ServerURL: srv.URL, Credential: login.DeviceCredential})
+	t.Cleanup(func() { _ = rl.Close() })
+	deadline := time.Now().Add(3 * time.Second)
+	for !rl.Online() && time.Now().Before(deadline) {
+		time.Sleep(15 * time.Millisecond)
+	}
+	if !rl.Online() {
+		t.Fatal("desktop relay listener did not come online")
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/info", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(protocol.Info{Name: "mac-relay", Platform: "darwin/arm64", Protocol: protocol.Version})
+	})
+	mux.HandleFunc("GET /v1/tasks", func(w http.ResponseWriter, req *http.Request) {
+		_, _ = io.WriteString(w, `[{"id":"t1"}]`)
+	})
+	desk := &http.Server{Handler: mux, ConnContext: peerlink.ConnContext}
+	go func() { _ = desk.Serve(peerlink.NewTLSListener(rl, peerlink.ServerTLS(deskKey, nil))) }()
+	t.Cleanup(func() { _ = desk.Close() })
+
+	// Phone starts with NewNetwork: nil (no tailnet at all).
+	n, err := Start(ctx, Options{DataDir: t.TempDir(), Name: "phone", Platform: "android/arm64"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.Close()
+	auth := "Local " + n.Secret()
+	body := `{"server_url":"` + srv.URL + `","login":"admin","password":"` + servertest.AdminPassword + `"}`
+	if c, b := call(t, "POST", n.URL()+"/v1/login", auth, body); c != 200 || !strings.Contains(b, `"logged_in":true`) {
+		t.Fatalf("phone login = %d %s", c, b)
+	}
+	waitDevices(t, n, auth, func(l []protocol.Device) bool {
+		return len(l) == 1 && l[0].Info.DeviceID == login.DeviceID && l[0].Online && l[0].Path == protocol.PathServerRelay
+	})
+	if c, b := get(t, n.URL()+"/v1/devices/"+login.DeviceID+"/v1/tasks", auth); c != 200 || b != `[{"id":"t1"}]` {
+		t.Fatalf("relay forward = %d %s", c, b)
 	}
 }

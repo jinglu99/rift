@@ -3,6 +3,8 @@ package integration
 import (
 	"bufio"
 	"context"
+	"crypto/ed25519"
+	"crypto/tls"
 	"fmt"
 	"net"
 	"net/http"
@@ -15,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"rift/internal/peerlink"
 	"rift/internal/protocol"
 	"rift/internal/server/tsapi/tsapitest"
 	"rift/internal/serverclient"
@@ -100,16 +103,49 @@ func eventually(t *testing.T, what string, ok func() bool) {
 	}
 }
 
-// rawRemote speaks to a device's tailnet port directly, announcing itself as from (fake tailnet wire format).
-func rawRemote(t *testing.T, tailnetDir, to, from, method, path, authz, body string) int {
+// deviceKey reads r's saved Ed25519 device private key.
+func deviceKey(t *testing.T, r *riftd) ed25519.PrivateKey {
 	t.Helper()
-	c, err := net.Dial("unix", filepath.Join(tailnetDir, to+".sock"))
+	k, err := peerlink.LoadKey(filepath.Join(r.home(), ".rift", "device.key"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
-	fmt.Fprintf(c, "%s\n%s %s HTTP/1.1\r\nHost: riftd\r\nConnection: close\r\nContent-Length: %d\r\n", from, method, path, len(body))
+	return k
+}
+
+// nodeIDOf asks rift-server (via r) for targetDeviceID's registered tailnet node ID.
+func nodeIDOf(t *testing.T, r *riftd, targetDeviceID string) string {
+	t.Helper()
+	var devs []protocol.AccountDevice
+	if code := r.do("GET", "/v1/account/server/devices", nil, &devs); code != 200 {
+		t.Fatalf("list devices = %d", code)
+	}
+	for _, d := range devs {
+		if d.DeviceID == targetDeviceID {
+			return d.NodeID
+		}
+	}
+	t.Fatalf("device %s not found in %+v", targetDeviceID, devs)
+	return ""
+}
+
+// rawRemoteTLS speaks mutual TLS 1.3 to a device's fake-tailnet port directly.
+func rawRemoteTLS(t *testing.T, tailnetDir, toNodeID string, toPub ed25519.PublicKey, fromNodeID string, fromKey ed25519.PrivateKey, method, path, authz, body string) int {
+	t.Helper()
+	raw, err := net.Dial("unix", filepath.Join(tailnetDir, toNodeID+".sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	_ = raw.SetDeadline(time.Now().Add(10 * time.Second))
+	if _, err := fmt.Fprintf(raw, "%s\n", fromNodeID); err != nil {
+		t.Fatal(err)
+	}
+	c := tls.Client(raw, peerlink.ClientTLS(fromKey, toPub, nil))
+	if err := c.Handshake(); err != nil {
+		t.Fatalf("raw TLS %s: %v", path, err)
+	}
+	fmt.Fprintf(c, "%s %s HTTP/1.1\r\nHost: riftd\r\nConnection: close\r\nContent-Length: %d\r\n", method, path, len(body))
 	if authz != "" {
 		fmt.Fprintf(c, "Authorization: %s\r\n", authz)
 	}
@@ -336,55 +372,68 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		t.Fatalf("climb out via A: %d, want 403", code)
 	}
 
-	// Tailnet callers need a valid identity token for their own node.
+	// Tailnet callers need mutual TLS 1.3 and a valid identity token for their own key and node.
 	tok := savedToken(t, a)
+	aKey := deviceKey(t, a)
+	bPub := deviceKey(t, bd).Public().(ed25519.PublicKey)
+	aNode := nodeIDOf(t, a, aInfo.DeviceID)
+	bNode := nodeIDOf(t, a, bInfo.DeviceID)
+	// Plaintext HTTP on the remote port must never be accepted.
+	if rawPlain, err := net.Dial("unix", filepath.Join(tn, bNode+".sock")); err == nil {
+		_ = rawPlain.SetDeadline(time.Now().Add(2 * time.Second))
+		_, _ = fmt.Fprintf(rawPlain, "%s\nGET /v1/info HTTP/1.1\r\nHost: riftd\r\nAuthorization: Rift %s\r\n\r\n", aNode, tok)
+		if resp, rerr := http.ReadResponse(bufio.NewReader(rawPlain), nil); rerr == nil && resp.StatusCode == 200 {
+			t.Fatal("plaintext HTTP accepted on remote port")
+		}
+		_ = rawPlain.Close()
+	}
 	for _, c := range []struct {
 		name, from, method, path, authz string
 		want                            int
 	}{
-		{"A with its token", aInfo.DeviceID, "GET", "/v1/info", "Rift " + tok, 200},
-		{"A without a token", aInfo.DeviceID, "GET", "/v1/info", "", 403},
+		{"A with its token", aNode, "GET", "/v1/info", "Rift " + tok, 200},
+		{"A without a token", aNode, "GET", "/v1/info", "", 403},
 		{"unknown node with A's token", "nstranger", "GET", "/v1/info", "Rift " + tok, 403},
 		// Owner-only routes do not exist on the tailnet port, even for the owner's own devices.
-		{"rename with its token", aInfo.DeviceID, "PUT", "/v1/tasks/" + task.ID + "/title", "Rift " + tok, 200},
-		{"rename without a token", aInfo.DeviceID, "PUT", "/v1/tasks/" + task.ID + "/title", "", 403},
+		{"rename with its token", aNode, "PUT", "/v1/tasks/" + task.ID + "/title", "Rift " + tok, 200},
+		{"rename without a token", aNode, "PUT", "/v1/tasks/" + task.ID + "/title", "", 403},
 		{"rename from unknown node", "nstranger", "PUT", "/v1/tasks/" + task.ID + "/title", "Rift " + tok, 403},
-		{"unarchive with its token", aInfo.DeviceID, "POST", "/v1/tasks/" + task.ID + "/unarchive", "Rift " + tok, 200},
-		{"archive without a token", aInfo.DeviceID, "POST", "/v1/tasks/" + task.ID + "/archive", "", 403},
+		{"unarchive with its token", aNode, "POST", "/v1/tasks/" + task.ID + "/unarchive", "Rift " + tok, 200},
+		{"archive without a token", aNode, "POST", "/v1/tasks/" + task.ID + "/archive", "", 403},
 		{"archive from unknown node", "nstranger", "POST", "/v1/tasks/" + task.ID + "/archive", "Rift " + tok, 403},
-		{"unarchive without a token", aInfo.DeviceID, "POST", "/v1/tasks/" + task.ID + "/unarchive", "", 403},
-		{"archive project with its token", aInfo.DeviceID, "POST", "/v1/tasks/archive", "Rift " + tok, 400},
-		{"archive project without a token", aInfo.DeviceID, "POST", "/v1/tasks/archive", "", 403},
+		{"unarchive without a token", aNode, "POST", "/v1/tasks/" + task.ID + "/unarchive", "", 403},
+		{"archive project with its token", aNode, "POST", "/v1/tasks/archive", "Rift " + tok, 400},
+		{"archive project without a token", aNode, "POST", "/v1/tasks/archive", "", 403},
 		{"archive project from unknown node", "nstranger", "POST", "/v1/tasks/archive", "Rift " + tok, 403},
-		{"commands with its token", aInfo.DeviceID, "GET", cmdsOn(workdir), "Rift " + tok, 200},
-		{"commands without a token", aInfo.DeviceID, "GET", cmdsOn(workdir), "", 403},
+		{"commands with its token", aNode, "GET", cmdsOn(workdir), "Rift " + tok, 200},
+		{"commands without a token", aNode, "GET", cmdsOn(workdir), "", 403},
 		{"commands from unknown node", "nstranger", "GET", cmdsOn(workdir), "Rift " + tok, 403},
-		{"withdraw queued with its token", aInfo.DeviceID, "DELETE", "/v1/tasks/" + task.ID + "/queue/q_x", "Rift " + tok, 409},
-		{"withdraw queued without a token", aInfo.DeviceID, "DELETE", "/v1/tasks/" + task.ID + "/queue/q_x", "", 403},
+		{"withdraw queued with its token", aNode, "DELETE", "/v1/tasks/" + task.ID + "/queue/q_x", "Rift " + tok, 409},
+		{"withdraw queued without a token", aNode, "DELETE", "/v1/tasks/" + task.ID + "/queue/q_x", "", 403},
 		{"queue from unknown node", "nstranger", "POST", "/v1/tasks/" + task.ID + "/queue/resume", "Rift " + tok, 403},
-		{"stop a step with its token", aInfo.DeviceID, "POST", "/v1/tasks/" + task.ID + "/steps/toolu_nope/stop", "Rift " + tok, 404},
-		{"stop a step without a token", aInfo.DeviceID, "POST", "/v1/tasks/" + task.ID + "/steps/toolu_nope/stop", "", 403},
-		{"projects with its token", aInfo.DeviceID, "GET", "/v1/projects", "Rift " + tok, 200},
-		{"projects without a token", aInfo.DeviceID, "GET", "/v1/projects", "", 403},
+		{"stop a step with its token", aNode, "POST", "/v1/tasks/" + task.ID + "/steps/toolu_nope/stop", "Rift " + tok, 404},
+		{"stop a step without a token", aNode, "POST", "/v1/tasks/" + task.ID + "/steps/toolu_nope/stop", "", 403},
+		{"projects with its token", aNode, "GET", "/v1/projects", "Rift " + tok, 200},
+		{"projects without a token", aNode, "GET", "/v1/projects", "", 403},
 		{"projects from unknown node", "nstranger", "GET", "/v1/projects", "Rift " + tok, 403},
-		{"project edit without a token", aInfo.DeviceID, "PUT", "/v1/projects", "", 403},
-		{"retry without a token", aInfo.DeviceID, "POST", "/v1/tasks/" + task.ID + "/init-script/retry", "", 403},
-		{"read output with its token", aInfo.DeviceID, "GET", "/v1/tasks/" + bgTask.ID + "/steps/" + bgStep.ToolUseID + "/output", "Rift " + tok, 200},
-		{"read output without a token", aInfo.DeviceID, "GET", "/v1/tasks/" + bgTask.ID + "/steps/" + bgStep.ToolUseID + "/output", "", 403},
+		{"project edit without a token", aNode, "PUT", "/v1/projects", "", 403},
+		{"retry without a token", aNode, "POST", "/v1/tasks/" + task.ID + "/init-script/retry", "", 403},
+		{"read output with its token", aNode, "GET", "/v1/tasks/" + bgTask.ID + "/steps/" + bgStep.ToolUseID + "/output", "Rift " + tok, 200},
+		{"read output without a token", aNode, "GET", "/v1/tasks/" + bgTask.ID + "/steps/" + bgStep.ToolUseID + "/output", "", 403},
 		{"output from unknown node", "nstranger", "GET", "/v1/tasks/" + bgTask.ID + "/steps/" + bgStep.ToolUseID + "/output", "Rift " + tok, 403},
-		{"side questions with its token", aInfo.DeviceID, "GET", "/v1/tasks/" + bgTask.ID + "/side-questions", "Rift " + tok, 200},
-		{"side questions without a token", aInfo.DeviceID, "GET", "/v1/tasks/" + bgTask.ID + "/side-questions", "", 403},
-		{"ask aside without a token", aInfo.DeviceID, "POST", "/v1/tasks/" + bgTask.ID + "/side-questions", "", 403},
-		{"files with its token", aInfo.DeviceID, "GET", "/v1/tasks/" + bgTask.ID + "/files/content?path=notes.md", "Rift " + tok, 200},
-		{"files without a token", aInfo.DeviceID, "GET", "/v1/tasks/" + bgTask.ID + "/files?path=", "", 403},
-		{"file content without a token", aInfo.DeviceID, "GET", "/v1/tasks/" + bgTask.ID + "/files/content?path=notes.md", "", 403},
+		{"side questions with its token", aNode, "GET", "/v1/tasks/" + bgTask.ID + "/side-questions", "Rift " + tok, 200},
+		{"side questions without a token", aNode, "GET", "/v1/tasks/" + bgTask.ID + "/side-questions", "", 403},
+		{"ask aside without a token", aNode, "POST", "/v1/tasks/" + bgTask.ID + "/side-questions", "", 403},
+		{"files with its token", aNode, "GET", "/v1/tasks/" + bgTask.ID + "/files/content?path=notes.md", "Rift " + tok, 200},
+		{"files without a token", aNode, "GET", "/v1/tasks/" + bgTask.ID + "/files?path=", "", 403},
+		{"file content without a token", aNode, "GET", "/v1/tasks/" + bgTask.ID + "/files/content?path=notes.md", "", 403},
 		{"files from unknown node", "nstranger", "GET", "/v1/tasks/" + bgTask.ID + "/files?path=", "Rift " + tok, 403},
-		{"files of an unknown task", aInfo.DeviceID, "GET", "/v1/tasks/t_nope/files?path=", "Rift " + tok, 404},
-		{"search with its token", aInfo.DeviceID, "GET", searchOn("远程"), "Rift " + tok, 200},
-		{"search without a token", aInfo.DeviceID, "GET", searchOn("远程"), "", 403},
+		{"files of an unknown task", aNode, "GET", "/v1/tasks/t_nope/files?path=", "Rift " + tok, 404},
+		{"search with its token", aNode, "GET", searchOn("远程"), "Rift " + tok, 200},
+		{"search without a token", aNode, "GET", searchOn("远程"), "", 403},
 		{"search from unknown node", "nstranger", "GET", searchOn("远程"), "Rift " + tok, 403},
-		{"remote workdir add", aInfo.DeviceID, "POST", "/v1/workdirs", "Rift " + tok, 404},
-		{"remote device list", aInfo.DeviceID, "GET", "/v1/devices", "Rift " + tok, 404},
+		{"remote workdir add", aNode, "POST", "/v1/workdirs", "Rift " + tok, 404},
+		{"remote device list", aNode, "GET", "/v1/devices", "Rift " + tok, 404},
 	} {
 		body := ""
 		switch c.method {
@@ -393,7 +442,7 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		case "PUT":
 			body = `{"title":"直接改名"}`
 		}
-		if got := rawRemote(t, tn, bInfo.DeviceID, c.from, c.method, c.path, c.authz, body); got != c.want && !(c.want == 404 && got == 405) {
+		if got := rawRemoteTLS(t, tn, bNode, bPub, c.from, aKey, c.method, c.path, c.authz, body); got != c.want && !(c.want == 404 && got == 405) {
 			t.Errorf("%s: %d, want %d", c.name, got, c.want)
 		}
 	}

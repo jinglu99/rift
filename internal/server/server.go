@@ -18,6 +18,9 @@ import (
 	"strings"
 	"time"
 
+	"rift/internal/peerlink"
+	"rift/internal/protocol"
+	"rift/internal/relay"
 	"rift/internal/store"
 )
 
@@ -49,6 +52,9 @@ var migrations = []string{
 		workdirs TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (device_id, user_id));
 	CREATE TABLE login_failures (login TEXT PRIMARY KEY COLLATE NOCASE, failed_count INTEGER NOT NULL, locked_until INTEGER NOT NULL);
 	CREATE TABLE node_deletions (node_id TEXT PRIMARY KEY, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '');`,
+	`ALTER TABLE devices ADD COLUMN pubkey TEXT NOT NULL DEFAULT '';
+	ALTER TABLE devices ADD COLUMN protocol INTEGER NOT NULL DEFAULT 0;
+	CREATE TABLE relay_usage (day TEXT NOT NULL, user_id TEXT NOT NULL, bytes_up INTEGER NOT NULL DEFAULT 0, bytes_down INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, user_id));`,
 }
 
 // Tailnet issues auth keys and deletes nodes: the Tailscale API client in production, a fake in tests.
@@ -67,6 +73,10 @@ type Options struct {
 	Now         func() time.Time
 	// PasswordIterations overrides PasswordIterations; only tests lower it.
 	PasswordIterations int
+	// RelayDisabled turns off rift-server's WebSocket relay (default false = relay enabled, decision 0052).
+	RelayDisabled bool
+	// RelayOptions customizes relay hub limits or timeouts (tests only).
+	RelayOptions func(*relay.HubOptions)
 }
 
 type Server struct {
@@ -76,6 +86,7 @@ type Server struct {
 	publicURL string
 	download  string
 	tailnet   Tailnet
+	relay     *relay.Hub
 	now       func() time.Time
 	iter      int
 	// dummyHash is checked when a login does not exist, so that answer takes as long as a wrong password.
@@ -105,7 +116,8 @@ var (
 	ErrOtherAccount = &Error{http.StatusConflict, "这是另一个账号的登录"}
 	ErrNodeTaken    = &Error{http.StatusConflict, "这台设备已经属于别的登录"}
 	ErrNotJoined    = &Error{http.StatusConflict, "设备还没有接入 tailnet"}
-	ErrNoTailnet    = &Error{http.StatusServiceUnavailable, "服务端没有配置 Tailscale OAuth client，暂时不能登录设备"}
+	ErrNoTailnet    = &Error{http.StatusServiceUnavailable, "服务端没有配置 Tailscale OAuth client"}
+	ErrNoTransport  = &Error{http.StatusServiceUnavailable, "服务端既没有启用中转也没有配置 Tailscale，无法登录设备"}
 )
 
 func badRequest(msg string) error { return &Error{http.StatusBadRequest, msg} }
@@ -135,12 +147,59 @@ func Open(ctx context.Context, o Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Server{db: db, priv: priv, pub: priv.Public().(ed25519.PublicKey),
+	s := &Server{db: db, priv: priv, pub: priv.Public().(ed25519.PublicKey),
 		publicURL: strings.TrimRight(o.PublicURL, "/"), download: strings.TrimRight(o.DownloadURL, "/"),
-		tailnet: o.Tailnet, now: o.Now, iter: o.PasswordIterations, dummyHash: dummy, checkPass: checkPassword}, nil
+		tailnet: o.Tailnet, now: o.Now, iter: o.PasswordIterations, dummyHash: dummy, checkPass: checkPassword}
+	if !o.RelayDisabled {
+		ropt := relay.HubOptions{
+			Authenticate: func(ctx context.Context, cred string) (relay.Caller, error) {
+				c, err := s.authenticate(ctx, cred)
+				if err != nil {
+					return relay.Caller{}, err
+				}
+				return relay.Caller{DeviceID: c.deviceID, UserID: c.userID, Kind: c.kind}, nil
+			},
+			AuthorizeDial: s.authorizeRelayDial,
+			RecordUsage: func(userID string, up, down int64) {
+				_ = s.recordRelayUsage(context.Background(), userID, up, down)
+			},
+			Now: o.Now,
+		}
+		if o.RelayOptions != nil {
+			o.RelayOptions(&ropt)
+		}
+		s.relay = relay.NewHub(ropt)
+	}
+	return s, nil
 }
 
-func (s *Server) Close() error { return s.db.Close() }
+func (s *Server) Close() error {
+	if s.relay != nil {
+		s.relay.Close()
+	}
+	return s.db.Close()
+}
+
+// ServerInfo reports which transports this rift-server supports (decision 0047).
+func (s *Server) ServerInfo() protocol.ServerInfo {
+	return protocol.ServerInfo{
+		Protocol: protocol.Version,
+		Tailnet:  s.tailnet != nil,
+		Relay:    s.relay != nil,
+	}
+}
+
+// RelayHub exposes the relay hub for tests.
+func (s *Server) RelayHub() *relay.Hub { return s.relay }
+
+// verifyDevicePubkey validates that pub is a base64url Ed25519 public key.
+func verifyDevicePubkey(pub string) (ed25519.PublicKey, error) {
+	k, err := peerlink.DecodePubkey(pub)
+	if err != nil {
+		return nil, badRequest("缺少有效的设备公钥")
+	}
+	return k, nil
+}
 
 // loadKey reads the signing key, creating it on first start; the file is the only copy of the private key.
 func loadKey(path string) (ed25519.PrivateKey, error) {
