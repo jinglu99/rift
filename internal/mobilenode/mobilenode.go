@@ -80,7 +80,7 @@ func Start(ctx context.Context, o Options, link string) (*Node, error) {
 			return nil, err
 		}
 		if id, authKey, err = serverclient.Join(ctx, o.HTTP, serverURL, code); err != nil {
-			return nil, fmt.Errorf("加入失败：%w", err)
+			return nil, joinError(serverURL, err)
 		}
 	}
 	if err := o.Network.Up(ctx, authKey, o.Name); err != nil {
@@ -134,6 +134,19 @@ func Start(ctx context.Context, o Options, link string) (*Node, error) {
 	go func() { _ = n.srv.Serve(ln) }()
 	go n.disc.Run(runCtx)
 	return n, nil
+}
+
+// joinError turns join failures into messages for the join screen; the server does not say whether a code was wrong, used or expired.
+func joinError(serverURL string, err error) error {
+	var se *serverclient.StatusError
+	switch {
+	case errors.As(err, &se) && se.Status == http.StatusUnauthorized:
+		return errors.New("加入码无效或已过期（24 小时内有效，只能用一次），请在电脑上重新生成二维码")
+	case errors.As(err, &se):
+		return fmt.Errorf("服务端拒绝了加入：%s", se.Message)
+	default:
+		return fmt.Errorf("连不上服务端 %s，请确认手机能上网后重试", serverURL)
+	}
 }
 
 func newSecret() (string, error) {

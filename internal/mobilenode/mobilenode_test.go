@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"sync/atomic"
@@ -220,14 +221,18 @@ func TestJoinListForwardAndRestart(t *testing.T) {
 	}
 }
 
-func TestRegisterFailureLeavesPhoneUnjoined(t *testing.T) {
+func TestJoinFailuresLeavePhoneUnjoined(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
 	dataDir := t.TempDir()
 	_, opts := r.phone(t, dataDir)
 	link := r.phoneLink()
-	if _, err := Start(ctx, opts, strings.Replace(link, "code=", "code=x", 1)); err == nil {
-		t.Fatal("forged code accepted")
+	if _, err := Start(ctx, opts, strings.Replace(link, "code=", "code=x", 1)); err == nil || !strings.Contains(err.Error(), "加入码无效或已过期") {
+		t.Fatalf("forged code err = %v", err)
+	}
+	down := strings.Replace(link, url.QueryEscape(r.url), url.QueryEscape("http://127.0.0.1:1"), 1)
+	if _, err := Start(ctx, opts, down); err == nil || !strings.Contains(err.Error(), "连不上服务端 http://127.0.0.1:1") {
+		t.Fatalf("server down err = %v", err)
 	}
 	if Joined(dataDir) {
 		t.Fatal("identity saved after failed join")
