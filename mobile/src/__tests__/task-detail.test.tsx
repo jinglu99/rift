@@ -243,24 +243,6 @@ describe('conversation', () => {
     expect(f.client.interrupt).toHaveBeenCalledWith('nA', 't1');
   });
 
-  it('holds messages while a permission request is open', async () => {
-    const f = await open(undefined, '/task/nA/t1');
-    await act(async () => {
-      f.emit('nA', { kind: 'task', task: task('t1', 'waiting') });
-      f.emit('nA', {
-        kind: 'event',
-        event: ev({
-          type: 'permission_request',
-          request_id: 'r1',
-          tool: 'Bash',
-          input: {},
-        }),
-      });
-    });
-    expect(screen.getByLabelText('消息')).toHaveProp('editable', false);
-    expect(screen.getByPlaceholderText('先处理审批请求')).toBeOnTheScreen();
-  });
-
   it('locks the input when the device goes offline', async () => {
     jest.useFakeTimers();
     try {
@@ -274,6 +256,136 @@ describe('conversation', () => {
       });
       expect(screen.getByPlaceholderText('设备离线')).toBeOnTheScreen();
       expect(screen.getByLabelText('中断')).toBeDisabled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
+
+describe('approval card', () => {
+  async function waiting(
+    input: Record<string, unknown>,
+    over: Partial<Event> = {},
+    devices?: Device[],
+  ) {
+    const f = await open(devices, '/task/nA/t1');
+    await act(async () => {
+      f.emit('nA', {
+        kind: 'task',
+        task: task('t1', 'waiting', { workdir: '/w/rift' }),
+      });
+      f.emit('nA', {
+        kind: 'event',
+        event: ev({
+          type: 'permission_request',
+          request_id: 'r1',
+          tool: 'Bash',
+          input,
+          ...over,
+        }),
+      });
+    });
+    return f;
+  }
+
+  it('shows what the agent wants to run and where, instead of the message box', async () => {
+    const f = await waiting(
+      { command: 'go test ./...' },
+      { suggested_prefix: 'go test' },
+    );
+    expect(screen.getByText('Claude Code 想执行命令')).toBeOnTheScreen();
+    expect(screen.getByText('命令')).toBeOnTheScreen();
+    expect(screen.getByText('go test ./...')).toBeOnTheScreen();
+    expect(screen.getAllByText('mbp').length).toBeGreaterThan(0);
+    expect(screen.getByText('/w/rift')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('消息')).toBeNull();
+
+    await fireEvent.press(screen.getByText('批准这一次'));
+    expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
+      decision: 'allow',
+    });
+    await fireEvent.press(screen.getByText('本任务内总是允许 go test'));
+    expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
+      decision: 'allow',
+      always_prefix: 'go test',
+    });
+  });
+
+  it('denies with or without a reason', async () => {
+    const f = await waiting({ command: 'rm -rf build' });
+    expect(screen.queryByText(/总是允许/)).toBeNull();
+    await fireEvent.press(screen.getByText('拒绝'));
+    expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
+      decision: 'deny',
+    });
+    await fireEvent.changeText(
+      screen.getByLabelText('拒绝理由'),
+      ' 别删构建目录 ',
+    );
+    await fireEvent.press(screen.getByText('拒绝'));
+    expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
+      decision: 'deny',
+      message: '别删构建目录',
+    });
+  });
+
+  it('shows the edit it asks to make', async () => {
+    await waiting(
+      { file_path: '/w/rift/replay.go', old_string: 'a', new_string: 'b' },
+      { tool: 'Edit' },
+    );
+    expect(screen.getByText('Claude Code 想修改文件')).toBeOnTheScreen();
+    expect(screen.getByText('replay.go')).toBeOnTheScreen();
+    expect(screen.getByText('− a')).toBeOnTheScreen();
+    expect(screen.getByText('+ b')).toBeOnTheScreen();
+  });
+
+  it('tells how a request settled elsewhere was decided, after the card closes', async () => {
+    const f = await waiting({ command: 'go test' });
+    f.client.respond.mockRejectedValueOnce(
+      new RiftError(409, '这个审批已经处理过了', {
+        decision: 'deny',
+        reason: 'user',
+        error: '这个审批已经处理过了',
+      }),
+    );
+    await fireEvent.press(screen.getByText('批准这一次'));
+    await act(async () => {
+      f.emit('nA', {
+        kind: 'event',
+        event: ev({
+          type: 'permission_resolved',
+          request_id: 'r1',
+          decision: 'deny',
+          reason: 'user',
+        }),
+      });
+      f.emit('nA', {
+        kind: 'task',
+        task: task('t1', 'running', { last_seq: 9 }),
+      });
+    });
+    expect(screen.queryByText('批准这一次')).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '这个请求已经在别处拒绝了',
+    );
+    expect(screen.getByLabelText('消息')).toBeOnTheScreen();
+  });
+
+  it('cannot be answered while the device is offline', async () => {
+    jest.useFakeTimers();
+    try {
+      const f = await waiting({ command: 'go test' });
+      f.client.devices.mockResolvedValue([dev('nA', 'mbp', false)]);
+      await act(async () => {
+        jest.advanceTimersByTime(5_000);
+      });
+      expect(
+        screen.getByText('设备离线，重新上线后才能处理'),
+      ).toBeOnTheScreen();
+      expect(screen.getByRole('button', { name: '批准这一次' })).toBeDisabled();
+      await fireEvent.press(screen.getByText('批准这一次'));
+      expect(f.client.respond).not.toHaveBeenCalled();
     } finally {
       jest.useRealTimers();
     }

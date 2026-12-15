@@ -64,7 +64,9 @@ export function TaskList() {
                   deviceName={d?.info.name ?? t.device}
                   deviceOnline={d?.online ?? false}
                   now={now}
-                  onDecide={(rid, dec) => decide(t.device, t.id, rid, dec)}
+                  onDecide={(rid, decision) =>
+                    decide(t.device, t.id, rid, { decision })
+                  }
                   onOpen={() => router.push(taskHref(t.device, t.id))}
                 />
               );

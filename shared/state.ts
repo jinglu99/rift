@@ -1,5 +1,10 @@
 import type { Connection, DeviceNotice } from './notice';
-import type { Event, Task, TaskStatus } from './types';
+import type {
+  Event,
+  PermissionDecisionResponse,
+  Task,
+  TaskStatus,
+} from './types';
 
 // A task as the desktop sees it: which device runs it ('' is this one) and its key across devices.
 export type DeviceTask = Task & { device: string; key: string };
@@ -350,5 +355,44 @@ export function permissionTitle(tool: string): string {
       return '想访问网络';
     default:
       return `想使用 ${tool}`;
+  }
+}
+
+// requestField names what the approval card shows for a tool.
+export function requestField(tool: string): string {
+  if (tool === 'Bash') return '命令';
+  if (
+    editTools.has(tool) ||
+    ['Read', 'NotebookRead', 'Glob', 'Grep', 'LS'].includes(tool)
+  )
+    return '文件';
+  if (tool === 'WebFetch' || tool === 'WebSearch') return '网址';
+  return '参数';
+}
+
+// requestDetail is the command, path or address a permission request is about.
+export function requestDetail(ev: Event, workdir: string): string {
+  const input = ev.input ?? {};
+  if (ev.tool === 'Bash') return String(input.command ?? '');
+  const p = input.file_path ?? input.notebook_path ?? input.path;
+  if (typeof p === 'string') return relative(p, workdir);
+  if (typeof input.url === 'string') return input.url;
+  return JSON.stringify(input, null, 2);
+}
+
+// resolvedText explains an answer that came too late because the request was already settled.
+export function resolvedText(r: PermissionDecisionResponse): string {
+  const verb = r.decision === 'allow' ? '批准' : '拒绝';
+  switch (r.reason) {
+    case 'auto':
+      return `这个请求已经自动${verb}了`;
+    case 'interrupt':
+      return '任务已中断，这个请求已作废';
+    case 'expired':
+      return '这个请求已经过期作废了';
+    case 'cancelled':
+      return 'Agent 撤回了这个请求';
+    default:
+      return `这个请求已经在别处${verb}了`;
   }
 }

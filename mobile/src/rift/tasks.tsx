@@ -1,5 +1,9 @@
-import type { State } from '@shared/state';
-import type { Decision, Device } from '@shared/types';
+import { resolvedText, type State } from '@shared/state';
+import type {
+  Device,
+  PermissionDecisionRequest,
+  PermissionDecisionResponse,
+} from '@shared/types';
 import {
   createContext,
   type ReactNode,
@@ -8,6 +12,7 @@ import {
   useMemo,
 } from 'react';
 
+import { RiftError } from './client';
 import { useRiftClient } from './context';
 import { useDevices } from './use-devices';
 import { useTasks } from './use-tasks';
@@ -21,7 +26,7 @@ export type TaskStore = {
     device: string,
     taskId: string,
     requestId: string,
-    decision: Decision,
+    req: PermissionDecisionRequest,
   ): Promise<string | null>;
   send(device: string, taskId: string, text: string): Promise<string | null>;
   interrupt(device: string, taskId: string): Promise<string | null>;
@@ -37,6 +42,14 @@ async function attempt(fn: () => Promise<unknown>): Promise<string | null> {
     await fn();
     return null;
   } catch (e) {
+    // A late answer gets back the decision that won, which says more than "already handled".
+    if (
+      e instanceof RiftError &&
+      e.status === 409 &&
+      (e.body as PermissionDecisionResponse)?.decision
+    ) {
+      return resolvedText(e.body as PermissionDecisionResponse);
+    }
     return e instanceof Error ? e.message : String(e);
   }
 }
@@ -53,10 +66,10 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       device: string,
       taskId: string,
       requestId: string,
-      decision: Decision,
+      req: PermissionDecisionRequest,
     ) =>
       client
-        ? attempt(() => client.respond(device, taskId, requestId, { decision }))
+        ? attempt(() => client.respond(device, taskId, requestId, req))
         : '还没有连上 Rift',
     [client],
   );

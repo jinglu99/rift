@@ -1,7 +1,7 @@
 import { agentShort } from '@shared/format';
-import { feed, permissionTitle, pendingRequests, taskKey } from '@shared/state';
+import { feed, pendingRequests, taskKey } from '@shared/state';
 import { router } from 'expo-router';
-import { type ComponentRef, useMemo, useRef } from 'react';
+import { type ComponentRef, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Pressable,
@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ApprovalCard } from '@/components/approval-card';
 import { Composer } from '@/components/composer';
 import { FeedRow } from '@/components/feed-row';
 import { useTaskStore } from '@/rift/tasks';
@@ -30,7 +31,9 @@ const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export function TaskDetail({ device, id }: { device: string; id: string }) {
   const c = usePalette();
-  const { devices, state, send, interrupt } = useTaskStore();
+  const { devices, state, send, interrupt, decide } = useTaskStore();
+  // Outlives the approval card, which closes as soon as the request is settled anywhere.
+  const [notice, setNotice] = useState('');
   const key = taskKey(device, id);
   const task = state.tasks[key];
   const events = state.events[key];
@@ -43,8 +46,7 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
   const d = devices?.find((x) => x.info.device_id === device);
   const missing = devices !== null && !d;
   const active = task?.status === 'running' || task?.status === 'waiting';
-  // An open permission request is answered first; the desktop also holds messages back until then.
-  const blocked = d && !d.online ? '设备离线' : ask ? '先处理审批请求' : null;
+  const blocked = d && !d.online ? '设备离线' : null;
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]}>
@@ -101,11 +103,15 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
                 {statusText[task.status]}
                 {d && !d.online ? ' · 设备离线，显示的是离线前收到的内容' : ''}
               </Text>
-              {ask && (
+              {notice !== '' && (
                 <Text
-                  style={[styles.statusText, { color: colors.status.awaiting }]}
+                  accessibilityRole="alert"
+                  style={[
+                    styles.statusText,
+                    { color: colors.status.attention },
+                  ]}
                 >
-                  {permissionTitle(ask.tool ?? '')}，可以回到任务列表批准或拒绝
+                  {notice}
                 </Text>
               )}
             </View>
@@ -147,12 +153,33 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
                 </Text>
               )}
             </ScrollView>
-            <Composer
-              active={active}
-              blocked={blocked}
-              onSend={(text) => send(device, id, text)}
-              onInterrupt={() => interrupt(device, id)}
-            />
+            {ask?.request_id ? (
+              <ApprovalCard
+                key={ask.request_id}
+                request={ask}
+                agent={task.agent}
+                deviceName={d?.info.name ?? device}
+                workdir={task.workdir}
+                online={!blocked}
+                onRespond={async (req) => {
+                  const err = await decide(
+                    device,
+                    id,
+                    ask.request_id ?? '',
+                    req,
+                  );
+                  setNotice(err ?? '');
+                  return err;
+                }}
+              />
+            ) : (
+              <Composer
+                active={active}
+                blocked={blocked}
+                onSend={(text) => send(device, id, text)}
+                onInterrupt={() => interrupt(device, id)}
+              />
+            )}
           </>
         )}
       </KeyboardAvoidingView>

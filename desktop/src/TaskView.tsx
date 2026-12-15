@@ -8,7 +8,7 @@ import {
   type FeedItem,
   pendingRequests,
   permissionTitle,
-  relative,
+  requestDetail,
   toolLabel,
 } from '../../shared/state';
 import type { Event, PermissionMode } from '../../shared/types';
@@ -60,15 +60,6 @@ function FeedRow({ item, workdir }: { item: FeedItem; workdir: string }) {
         </details>
       );
   }
-}
-
-function requestDetail(ev: Event, workdir: string): string {
-  const input = ev.input ?? {};
-  if (ev.tool === 'Bash') return String(input.command ?? '');
-  const p = input.file_path ?? input.notebook_path ?? input.path;
-  if (typeof p === 'string') return relative(p, workdir);
-  if (typeof input.url === 'string') return input.url;
-  return JSON.stringify(input, null, 2);
 }
 
 export function TaskView(props: {

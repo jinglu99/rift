@@ -7,6 +7,9 @@ import {
   initialState,
   pendingRequests,
   reduce,
+  requestDetail,
+  requestField,
+  resolvedText,
   toolLabel,
   type State,
 } from '../../shared/state';
@@ -270,6 +273,56 @@ describe('changes', () => {
       { sign: '+', text: 'y' },
       { sign: '+', text: 'z' },
     ]);
+  });
+});
+
+describe('approval card', () => {
+  const req = (tool: string, input: Record<string, unknown>) =>
+    ({
+      task_id: 't',
+      seq: 1,
+      ts: '',
+      type: 'permission_request',
+      tool,
+      input,
+    }) as const;
+
+  it('names what the agent wants to touch', () => {
+    expect([
+      requestField('Bash'),
+      requestDetail(req('Bash', { command: 'go test' }), '/w'),
+    ]).toEqual(['命令', 'go test']);
+    expect([
+      requestField('Edit'),
+      requestDetail(req('Edit', { file_path: '/w/a.go' }), '/w'),
+    ]).toEqual(['文件', 'a.go']);
+    expect([
+      requestField('WebFetch'),
+      requestDetail(req('WebFetch', { url: 'https://x' }), '/w'),
+    ]).toEqual(['网址', 'https://x']);
+    expect(requestField('mcp__x')).toBe('参数');
+    expect(requestDetail(req('mcp__x', { a: 1 }), '/w')).toBe('{\n  "a": 1\n}');
+  });
+
+  it('says how a request was settled by someone else', () => {
+    expect(resolvedText({ decision: 'allow', reason: 'user' })).toBe(
+      '这个请求已经在别处批准了',
+    );
+    expect(resolvedText({ decision: 'deny', reason: 'user' })).toBe(
+      '这个请求已经在别处拒绝了',
+    );
+    expect(resolvedText({ decision: 'allow', reason: 'auto' })).toBe(
+      '这个请求已经自动批准了',
+    );
+    expect(resolvedText({ decision: 'deny', reason: 'interrupt' })).toBe(
+      '任务已中断，这个请求已作废',
+    );
+    expect(resolvedText({ decision: 'deny', reason: 'expired' })).toBe(
+      '这个请求已经过期作废了',
+    );
+    expect(resolvedText({ decision: 'deny', reason: 'cancelled' })).toBe(
+      'Agent 撤回了这个请求',
+    );
   });
 });
 
