@@ -30,6 +30,19 @@ type SessionSpec struct {
 	Model     string
 }
 
+// StepController is implemented by sessions that can stop or background one running step.
+type StepController interface {
+	// StopTask stops the agent task with this id.
+	StopTask(ctx context.Context, taskID string) error
+	// BackgroundTask moves the running tool call to the background; false means the agent did not move it.
+	BackgroundTask(ctx context.Context, toolUseID string) (bool, error)
+}
+
+// RefusedError carries the agent's own reason for rejecting a control request.
+type RefusedError struct{ Msg string }
+
+func (e *RefusedError) Error() string { return e.Msg }
+
 // Session is one running agent process. Events carry only the type-specific fields;
 // the task manager assigns TaskID, Seq and TS.
 type Session interface {

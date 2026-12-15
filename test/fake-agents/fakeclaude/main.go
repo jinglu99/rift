@@ -12,6 +12,11 @@
 //	[[steps]]           runs a few tools without asking, then replies in Markdown
 //	[[subagent]]        runs an Agent call whose sub-agent runs a command and reports back
 //	[[nested]]          runs a sub-agent that starts its own sub-agent, which fails
+//	[[longtask <kind> <ms> <flags>]]
+//	                    starts a Bash (kind bash) or Agent (kind agent) step announced by task_started that
+//	                    finishes after <ms>; stop_task ends it as stopped, background_tasks moves it to the
+//	                    background and ends the turn. Flags: bg starts it in the background, fail ends it
+//	                    as failed, nocontrol answers both control requests with Claude's "not supported" error
 //
 // initialize answers with the fixed command list fakeCommands; FAKE_CLAUDE_INIT=error answers it with an
 // error and FAKE_CLAUDE_INIT=hang never answers it. FAKE_CLAUDE_LOGGED_OUT=1 makes every turn fail like a logged-out CLI. Each invocation's arguments
@@ -46,6 +51,16 @@ type fake struct {
 	responses map[string]chan map[string]any
 	interrupt chan struct{}
 	permSeq   int
+	tasks     map[string]*longTask
+}
+
+// longTask is a step that runs until it finishes, is stopped, or is moved to the background.
+type longTask struct {
+	id, toolUseID string
+	refuse        bool
+	background    bool
+	stop          chan struct{}
+	bg            chan struct{}
 }
 
 func main() {
@@ -60,7 +75,7 @@ func main() {
 		fmt.Fprintln(f, strings.Join(os.Args[1:], " "))
 		f.Close()
 	}
-	f := &fake{out: json.NewEncoder(os.Stdout), responses: map[string]chan map[string]any{}, interrupt: make(chan struct{}, 1)}
+	f := &fake{out: json.NewEncoder(os.Stdout), responses: map[string]chan map[string]any{}, tasks: map[string]*longTask{}, interrupt: make(chan struct{}, 1)}
 	resume := false
 	for i, a := range os.Args {
 		if (a == "--session-id" || a == "--resume") && i+1 < len(os.Args) {
@@ -107,6 +122,8 @@ func main() {
 				default:
 				}
 				f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": m["request_id"], "response": map[string]any{}}})
+			case "stop_task", "background_tasks":
+				f.control(m["request_id"], req)
 			}
 		case "control_response":
 			resp, _ := m["response"].(map[string]any)
@@ -127,6 +144,114 @@ func main() {
 	}
 	close(turns)
 	time.Sleep(50 * time.Millisecond)
+}
+
+// control answers stop_task and background_tasks the way Claude Code does.
+func (f *fake) control(id any, req map[string]any) {
+	subtype, _ := req["subtype"].(string)
+	f.mu.Lock()
+	var lt *longTask
+	for _, t := range f.tasks {
+		if (subtype == "stop_task" && t.id == req["task_id"]) || (subtype == "background_tasks" && t.toolUseID == req["tool_use_id"]) {
+			lt = t
+		}
+	}
+	backgrounded := false
+	var errText string
+	switch {
+	case lt == nil && subtype == "stop_task":
+		errText = fmt.Sprintf("No task found with ID: %v", req["task_id"])
+	case lt != nil && lt.refuse:
+		errText = subtype + " is not supported in this context (callback not registered)"
+	case lt != nil && subtype == "stop_task":
+		close(lt.stop)
+		delete(f.tasks, lt.id)
+	case lt != nil && !lt.background:
+		lt.background, backgrounded = true, true
+		close(lt.bg)
+	}
+	f.mu.Unlock()
+	if errText != "" {
+		f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "error", "request_id": id, "error": errText}})
+		return
+	}
+	resp := map[string]any{}
+	if subtype == "background_tasks" {
+		resp["backgrounded"] = backgrounded
+	}
+	f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": id, "response": resp}})
+}
+
+func (f *fake) runLongTask(spec string) {
+	fields := strings.Fields(spec)
+	kind, ms := "bash", 3000
+	if len(fields) > 0 {
+		kind = fields[0]
+	}
+	if len(fields) > 1 {
+		fmt.Sscan(fields[1], &ms)
+	}
+	flags := map[string]bool{}
+	for _, fl := range fields[min(2, len(fields)):] {
+		flags[fl] = true
+	}
+	id := f.nextToolID()
+	lt := &longTask{id: "task_" + id, toolUseID: id, refuse: flags["nocontrol"], background: flags["bg"], stop: make(chan struct{}), bg: make(chan struct{})}
+	tool, input, taskType := "Bash", map[string]any{"command": "sleep 30", "run_in_background": flags["bg"]}, "local_bash"
+	if kind == "agent" {
+		tool, input, taskType = "Agent", map[string]any{"description": "长时间检查", "prompt": "检查所有测试"}, "local_agent"
+	}
+	f.emit(map[string]any{"type": "assistant", "session_id": f.session, "parent_tool_use_id": nil,
+		"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "tool_use", "id": id, "name": tool, "input": input}}}})
+	f.mu.Lock()
+	f.tasks[lt.id] = lt
+	f.mu.Unlock()
+	f.emit(map[string]any{"type": "system", "subtype": "task_started", "session_id": f.session, "task_id": lt.id, "tool_use_id": id,
+		"description": "长时间任务", "task_type": taskType, "is_backgrounded": lt.background})
+	end := "completed"
+	if flags["fail"] {
+		end = "failed"
+	}
+	finish := func(status string) {
+		f.mu.Lock()
+		delete(f.tasks, lt.id)
+		f.mu.Unlock()
+		f.emit(map[string]any{"type": "system", "subtype": "task_notification", "session_id": f.session, "task_id": lt.id, "tool_use_id": id,
+			"status": status, "summary": "长时间任务" + status, "output_file": "/tmp/fakeclaude/" + lt.id + ".output"})
+	}
+	later := func() {
+		select {
+		case <-lt.stop:
+			finish("stopped")
+		case <-time.After(time.Duration(ms) * time.Millisecond):
+			finish(end)
+		}
+	}
+	if lt.background {
+		f.toolResult(id, "已在后台运行，ID："+lt.id, false)
+		go later()
+		f.reply("已在后台启动")
+		return
+	}
+	select {
+	case <-lt.stop:
+		f.toolResult(id, "已终止", true)
+		finish("stopped")
+		f.reply("这一步被终止了")
+	case <-lt.bg:
+		f.toolResult(id, "已转到后台运行，ID："+lt.id, false)
+		go later()
+		f.reply("已转到后台")
+	case <-f.interrupt:
+		f.mu.Lock()
+		delete(f.tasks, lt.id)
+		f.mu.Unlock()
+		f.result(true, "", "error_during_execution")
+	case <-time.After(time.Duration(ms) * time.Millisecond):
+		f.toolResult(id, "完成", flags["fail"])
+		finish(end)
+		f.reply("做完了")
+	}
 }
 
 func (f *fake) emit(v map[string]any) {
@@ -230,6 +355,8 @@ func (f *fake) turn(text string) {
 			"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "text", "text": "入口在 `cmd/riftd`"}}}})
 		f.toolResult(outer, "入口在 cmd/riftd，main 函数没确认", false)
 		f.reply("梳理完了")
+	case strings.HasPrefix(text, "[[longtask"):
+		f.runLongTask(strings.TrimSuffix(strings.TrimPrefix(text, "[[longtask"), "]]"))
 	case text == "[[crash]]":
 		f.delta("要崩溃了")
 		os.Exit(3)

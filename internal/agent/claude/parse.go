@@ -22,6 +22,31 @@ type message struct {
 	Result          string          `json:"result"`
 	TotalCostUSD    float64         `json:"total_cost_usd"`
 	SessionID       string          `json:"session_id"`
+	// task_started / task_notification; output_file is a local path and is not read.
+	TaskID         string `json:"task_id"`
+	ToolUseID      string `json:"tool_use_id"`
+	IsBackgrounded bool   `json:"is_backgrounded"`
+	Status         string `json:"status"`
+	Summary        string `json:"summary"`
+}
+
+// controlReply is Claude's answer to a control request riftd sent.
+type controlReply struct {
+	Subtype   string          `json:"subtype"`
+	RequestID string          `json:"request_id"`
+	Response  json.RawMessage `json:"response"`
+	Error     string          `json:"error"`
+}
+
+func parseControlReply(line []byte) (string, controlReply, bool) {
+	var m struct {
+		Type     string       `json:"type"`
+		Response controlReply `json:"response"`
+	}
+	if json.Unmarshal(line, &m) != nil || m.Type != "control_response" || m.Response.RequestID == "" {
+		return "", controlReply{}, false
+	}
+	return m.Response.RequestID, m.Response, true
 }
 
 type permissionRequest struct {
@@ -56,7 +81,8 @@ type streamEvent struct {
 
 // quietSystem are system subtypes that carry nothing a client needs; init is also dropped
 // because it enumerates the device's local skills, plugins and MCP servers.
-var quietSystem = map[string]bool{"init": true, "status": true, "hook_started": true, "hook_response": true, "api_retry": true}
+var quietSystem = map[string]bool{"init": true, "status": true, "hook_started": true, "hook_response": true, "api_retry": true,
+	"task_progress": true, "task_updated": true}
 
 // parseLine maps one stdout line to client events. A permission request also returns its input
 // so the reply can echo it as updatedInput.
@@ -130,11 +156,27 @@ func parseMessage(m message, line []byte) []protocol.Event {
 	case "control_response", "keep_alive":
 		return nil
 	case "system":
-		if quietSystem[m.Subtype] {
+		switch {
+		case quietSystem[m.Subtype]:
 			return nil
+		case m.Subtype == "task_started":
+			return []protocol.Event{{Type: protocol.EventTaskStarted, ToolUseID: m.ToolUseID, AgentTaskID: m.TaskID, Background: m.IsBackgrounded}}
+		case m.Subtype == "task_notification":
+			return []protocol.Event{{Type: protocol.EventTaskFinished, ToolUseID: m.ToolUseID, AgentTaskID: m.TaskID, StepStatus: stepStatus(m.Status), Text: m.Summary}}
 		}
 	}
 	return []protocol.Event{{Type: protocol.EventRaw, Raw: line}}
+}
+
+func stepStatus(s string) protocol.StepStatus {
+	switch s {
+	case "completed":
+		return protocol.StepCompleted
+	case "stopped", "killed", "cancelled":
+		return protocol.StepStopped
+	default:
+		return protocol.StepFailed
+	}
 }
 
 func contentBlocks(raw json.RawMessage) []contentBlock {

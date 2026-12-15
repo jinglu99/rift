@@ -148,3 +148,39 @@ func TestParseSubagentParent(t *testing.T) {
 		})
 	}
 }
+
+func TestParseTaskMessages(t *testing.T) {
+	for _, tc := range []struct {
+		name, line string
+		want       []protocol.Event
+	}{
+		{"started in foreground", `{"type":"system","subtype":"task_started","task_id":"b1","tool_use_id":"toolu_1","description":"sleep","task_type":"local_bash","is_backgrounded":false,"session_id":"s"}`,
+			[]protocol.Event{{Type: protocol.EventTaskStarted, ToolUseID: "toolu_1", AgentTaskID: "b1"}}},
+		{"started in background", `{"type":"system","subtype":"task_started","task_id":"a2","tool_use_id":"toolu_2","subagent_type":"general-purpose","is_backgrounded":true,"parent_tool_use_id":"toolu_0"}`,
+			[]protocol.Event{{Type: protocol.EventTaskStarted, ToolUseID: "toolu_2", AgentTaskID: "a2", Background: true, ParentToolUseID: "toolu_0"}}},
+		{"completed", `{"type":"system","subtype":"task_notification","task_id":"b1","tool_use_id":"toolu_1","status":"completed","summary":"做完了","output_file":"/tmp/secret/out.txt"}`,
+			[]protocol.Event{{Type: protocol.EventTaskFinished, ToolUseID: "toolu_1", AgentTaskID: "b1", StepStatus: protocol.StepCompleted, Text: "做完了"}}},
+		{"failed", `{"type":"system","subtype":"task_notification","task_id":"b1","status":"failed","summary":"exit 1"}`,
+			[]protocol.Event{{Type: protocol.EventTaskFinished, AgentTaskID: "b1", StepStatus: protocol.StepFailed, Text: "exit 1"}}},
+		{"stopped", `{"type":"system","subtype":"task_notification","task_id":"b1","tool_use_id":"toolu_1","status":"stopped"}`,
+			[]protocol.Event{{Type: protocol.EventTaskFinished, ToolUseID: "toolu_1", AgentTaskID: "b1", StepStatus: protocol.StepStopped}}},
+		{"killed counts as stopped", `{"type":"system","subtype":"task_notification","task_id":"b1","status":"killed"}`,
+			[]protocol.Event{{Type: protocol.EventTaskFinished, AgentTaskID: "b1", StepStatus: protocol.StepStopped}}},
+		{"progress is dropped", `{"type":"system","subtype":"task_progress","task_id":"b1","tool_use_id":"toolu_1"}`, nil},
+		{"update is dropped", `{"type":"system","subtype":"task_updated","task_id":"b1","patch":{"is_backgrounded":true}}`, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := parseLine([]byte(tc.line))
+			if len(got) != len(tc.want) {
+				t.Fatalf("got %+v, want %+v", got, tc.want)
+			}
+			for i := range got {
+				if got[i].Raw != nil || got[i].Type != tc.want[i].Type || got[i].ToolUseID != tc.want[i].ToolUseID ||
+					got[i].AgentTaskID != tc.want[i].AgentTaskID || got[i].Background != tc.want[i].Background ||
+					got[i].StepStatus != tc.want[i].StepStatus || got[i].Text != tc.want[i].Text || got[i].ParentToolUseID != tc.want[i].ParentToolUseID {
+					t.Fatalf("got %+v, want %+v", got[i], tc.want[i])
+				}
+			}
+		})
+	}
+}

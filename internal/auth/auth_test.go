@@ -27,6 +27,8 @@ var routes = []struct{ method, path string }{
 	{http.MethodPost, "/v1/tasks/t_1/messages"},
 	{http.MethodPost, "/v1/tasks/t_1/permissions/perm_1"},
 	{http.MethodPost, "/v1/tasks/t_1/interrupt"},
+	{http.MethodPost, "/v1/tasks/t_1/steps/toolu_1/stop"},
+	{http.MethodPost, "/v1/tasks/t_1/steps/toolu_1/background"},
 	{http.MethodPut, "/v1/tasks/t_1/permission_mode"},
 	{http.MethodPut, "/v1/tasks/t_1/title"},
 	{http.MethodPut, "/v1/devices/nB/v1/tasks/t_1/title"},
@@ -87,6 +89,7 @@ func TestRemoteChecks(t *testing.T) {
 	h := Remote(cfg, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got, _ = From(r.Context()) }))
 
 	rename := "/v1/tasks/t_1/title"
+	stopStep := "/v1/tasks/t_1/steps/toolu_1/stop"
 	cases := []struct {
 		name, addr, auth string
 		want             int
@@ -107,6 +110,10 @@ func TestRemoteChecks(t *testing.T) {
 		{"owner renames", "fake:nPhone", "Rift " + sign(priv, "u_me", "nPhone", time.Hour), 200, rename},
 		{"other user renames", "fake:nPhone", "Rift " + sign(priv, "u_someone", "nPhone", time.Hour), 403, rename},
 		{"anonymous rename", "fake:nPhone", "", 403, rename},
+		// Stopping or backgrounding one step is gated like interrupting the whole turn.
+		{"owner stops a step", "fake:nA", "Rift " + sign(priv, "u_me", "nA", time.Hour), 200, stopStep},
+		{"other user stops a step", "fake:nA", "Rift " + sign(priv, "u_someone", "nA", time.Hour), 403, stopStep},
+		{"other user backgrounds a step", "fake:nPhone", "Rift " + sign(priv, "u_someone", "nPhone", time.Hour), 403, "/v1/tasks/t_1/steps/toolu_1/background"},
 	}
 	var deniedBody string
 	for _, c := range cases {

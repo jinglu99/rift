@@ -57,6 +57,20 @@ const (
 	EventTitle EventType = "title"
 	// EventQueue carries the task's whole message queue after every change.
 	EventQueue EventType = "queue"
+	// EventTaskStarted says a tool call (ToolUseID) runs as agent task AgentTaskID; it is sent
+	// again with Background set when the step moves to the background.
+	EventTaskStarted EventType = "task_started"
+	// EventTaskFinished ends an agent task with StepStatus; Text is the agent's summary.
+	EventTaskFinished EventType = "task_finished"
+)
+
+// StepStatus is how an agent task ended.
+type StepStatus string
+
+const (
+	StepCompleted StepStatus = "completed"
+	StepFailed    StepStatus = "failed"
+	StepStopped   StepStatus = "stopped"
 )
 
 type Decision string
@@ -95,6 +109,9 @@ type Event struct {
 	// ParentToolUseID is set on events a sub-agent produced: the Agent tool call they belong to.
 	ParentToolUseID string          `json:"parent_tool_use_id,omitempty"`
 	Status          TaskStatus      `json:"status,omitempty"`
+	AgentTaskID     string          `json:"agent_task_id,omitempty"`
+	Background      bool            `json:"background,omitempty"`
+	StepStatus      StepStatus      `json:"step_status,omitempty"`
 	CostUSD         float64         `json:"cost_usd,omitempty"`
 	Raw             json.RawMessage `json:"raw,omitempty"`
 	// Queue and QueuePaused are set on queue events; an empty queue is omitted.

@@ -638,3 +638,70 @@ func TestQueueEndpoints(t *testing.T) {
 		t.Fatalf("sent %q", sent)
 	}
 }
+
+func (e *env) startedStep(t *testing.T, id string) protocol.Event {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var evs []protocol.Event
+		e.do(t, "GET", "/v1/tasks/"+id+"/events", nil, &evs)
+		for _, ev := range evs {
+			if ev.Type == protocol.EventTaskStarted {
+				return ev
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no task_started")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestStepEndpoints(t *testing.T) {
+	e := setup(t)
+	running := e.create(t, "[[longtask bash 10000]]", "c1")
+	step := e.startedStep(t, running.ID)
+	refusing := e.create(t, "[[longtask agent 10000 nocontrol]]", "c2")
+	refused := e.startedStep(t, refusing.ID)
+	base := "/v1/tasks/" + running.ID + "/steps/"
+	cases := []struct {
+		name, path string
+		want       int
+		errText    string
+	}{
+		{"unknown task", "/v1/tasks/t_nope/steps/" + step.ToolUseID + "/stop", 404, "任务不存在"},
+		{"unknown step", base + "toolu_nope/stop", 404, "找不到这一步"},
+		{"unknown step background", base + "toolu_nope/background", 404, "找不到这一步"},
+		{"claude refuses stop", "/v1/tasks/" + refusing.ID + "/steps/" + refused.ToolUseID + "/stop", 502, "stop_task is not supported"},
+		{"claude refuses background", "/v1/tasks/" + refusing.ID + "/steps/" + refused.ToolUseID + "/background", 502, "background_tasks is not supported"},
+		{"background", base + step.ToolUseID + "/background", 200, ""},
+		{"background again", base + step.ToolUseID + "/background", 400, "已经在后台"},
+		{"stop", base + step.ToolUseID + "/stop", 200, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got map[string]any
+			if code := e.do(t, "POST", tc.path, nil, &got); code != tc.want {
+				t.Fatalf("status %d, want %d (%v)", code, tc.want, got)
+			}
+			if msg, _ := got["error"].(string); !strings.Contains(msg, tc.errText) {
+				t.Fatalf("error %q, want it to mention %q", msg, tc.errText)
+			}
+		})
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var got map[string]any
+		code := e.do(t, "POST", base+step.ToolUseID+"/stop", nil, &got)
+		if code == 409 {
+			if msg, _ := got["error"].(string); !strings.Contains(msg, "已经结束") {
+				t.Fatalf("409 error %q", msg)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("stop of a stopped step: %d %v", code, got)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}

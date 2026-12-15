@@ -33,6 +33,9 @@ var (
 	ErrDuplicate  = errors.New("这个任务已经创建过了")
 	// ErrQueuedGone covers both sent and withdrawn: riftd keeps no record of either.
 	ErrQueuedGone = errors.New("这条消息已经发出或撤回了")
+
+	ErrStepNotFound = errors.New("找不到这一步")
+	ErrStepFinished = errors.New("这一步已经结束了")
 )
 
 // ResolvedError reports that a permission request was already settled, and how.
@@ -56,6 +59,8 @@ type Options struct {
 	IdleTimeout time.Duration
 	// InterruptGrace is how long an interrupted turn may take to wind down before the process is killed.
 	InterruptGrace time.Duration
+	// StepTimeout is how long a stop or background request waits for the agent's answer.
+	StepTimeout time.Duration
 }
 
 type Manager struct {
@@ -94,6 +99,41 @@ type task struct {
 	paused bool
 	idle   *time.Timer
 	killer *time.Timer
+	steps  map[string]*stepRun // by tool_use_id
+}
+
+// stepRun is what riftd knows about one tool call of the running agent.
+type stepRun struct {
+	agentTaskID string
+	background  bool
+	resulted    bool // got a tool_result; a backgrounded step returns one at once and keeps running
+	notified    bool // got task_finished
+	ended       bool // its turn or process ended
+}
+
+func (s *stepRun) finished() bool {
+	return s.notified || ((s.resulted || s.ended) && !s.background)
+}
+
+func (t *task) step(id string) *stepRun {
+	if t.steps == nil {
+		t.steps = map[string]*stepRun{}
+	}
+	s := t.steps[id]
+	if s == nil {
+		s = &stepRun{}
+		t.steps[id] = s
+	}
+	return s
+}
+
+func (t *task) backgroundRunning() bool {
+	for _, s := range t.steps {
+		if s.background && !s.finished() {
+			return true
+		}
+	}
+	return false
 }
 
 // New loads stored tasks; anything left running or waiting by a previous riftd becomes interrupted.
@@ -103,6 +143,9 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	}
 	if opt.InterruptGrace == 0 {
 		opt.InterruptGrace = 5 * time.Second
+	}
+	if opt.StepTimeout == 0 {
+		opt.StepTimeout = 10 * time.Second
 	}
 	m := &Manager{opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
 		cmdCache: map[string]cachedCommands{}, now: time.Now, commandsTimeout: commandsTimeout}
@@ -540,6 +583,9 @@ func (m *Manager) pump(t *task, sess agent.Session) {
 	}
 	t.sess = nil
 	t.pending = map[string]pendingReq{}
+	if err := m.endSteps(ctx, t); err != nil {
+		log.Printf("task %s: %v", t.t.ID, err)
+	}
 	if t.killer != nil {
 		t.killer.Stop()
 	}
@@ -562,8 +608,55 @@ func (m *Manager) pump(t *task, sess agent.Session) {
 	}
 }
 
+// endSteps closes every step of an exited process; background ones get a task_finished so clients stop showing them as running.
+func (m *Manager) endSteps(ctx context.Context, t *task) error {
+	for id, s := range t.steps {
+		if s.finished() {
+			continue
+		}
+		s.ended = true
+		if s.background {
+			s.notified = true
+			if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventTaskFinished, ToolUseID: id, AgentTaskID: s.agentTaskID,
+				StepStatus: protocol.StepStopped, Text: "Claude Code 已退出，后台任务随之结束"}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev protocol.Event) error {
 	switch ev.Type {
+	case protocol.EventToolCall:
+		if ev.ToolUseID != "" {
+			t.step(ev.ToolUseID)
+		}
+		return m.emit(ctx, t, ev)
+	case protocol.EventToolResult:
+		if s := t.steps[ev.ToolUseID]; s != nil {
+			s.resulted = true
+		}
+		return m.emit(ctx, t, ev)
+	case protocol.EventTaskStarted:
+		if ev.ToolUseID != "" {
+			s := t.step(ev.ToolUseID)
+			s.agentTaskID = ev.AgentTaskID
+			s.background = s.background || ev.Background
+		}
+		return m.emit(ctx, t, ev)
+	case protocol.EventTaskFinished:
+		if ev.ToolUseID == "" {
+			for id, s := range t.steps {
+				if s.agentTaskID == ev.AgentTaskID {
+					ev.ToolUseID = id
+				}
+			}
+		}
+		if s := t.steps[ev.ToolUseID]; s != nil {
+			s.notified = true
+		}
+		return m.emit(ctx, t, ev)
 	case protocol.EventPermissionRequest:
 		return m.permissionRequest(ctx, t, sess, ev)
 	case protocol.EventPermissionResolved:
@@ -582,6 +675,9 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		t.turnErr = ev.Text
 		return m.emit(ctx, t, ev)
 	case protocol.EventTurnDone:
+		for _, s := range t.steps {
+			s.ended = true
+		}
 		if err := m.emit(ctx, t, ev); err != nil {
 			return err
 		}
@@ -642,7 +738,12 @@ func (m *Manager) armIdle(t *task, sess agent.Session) {
 	}
 	t.idle = time.AfterFunc(m.opt.IdleTimeout, func() {
 		t.mu.Lock()
-		reap := t.sess == sess && t.t.Status != protocol.TaskRunning && t.t.Status != protocol.TaskWaiting
+		quiet := t.sess == sess && t.t.Status != protocol.TaskRunning && t.t.Status != protocol.TaskWaiting
+		// Closing the process would also kill the steps still running in the background.
+		reap := quiet && !t.backgroundRunning()
+		if quiet && !reap {
+			m.armIdle(t, sess)
+		}
 		t.mu.Unlock()
 		if reap {
 			_ = sess.Close()
@@ -742,6 +843,85 @@ func (m *Manager) Interrupt(ctx context.Context, id string) error {
 		}
 	})
 	return nil
+}
+
+// StopStep asks the agent to stop one running step, identified by its tool_use_id.
+func (m *Manager) StopStep(ctx context.Context, id, toolUseID string) error {
+	sc, s, err := m.stepControl(id, toolUseID)
+	if err != nil {
+		return err
+	}
+	if s.agentTaskID == "" {
+		return &UserError{"这一步不能单独终止，可以停止整轮"}
+	}
+	ctx, cancel := context.WithTimeout(ctx, m.opt.StepTimeout)
+	defer cancel()
+	return stepErr(sc.StopTask(ctx, s.agentTaskID))
+}
+
+// BackgroundStep asks the agent to move a running step to the background, like Ctrl+B in Claude Code.
+func (m *Manager) BackgroundStep(ctx context.Context, id, toolUseID string) error {
+	sc, s, err := m.stepControl(id, toolUseID)
+	if err != nil {
+		return err
+	}
+	if s.background {
+		return &UserError{"这一步已经在后台运行"}
+	}
+	ctx, cancel := context.WithTimeout(ctx, m.opt.StepTimeout)
+	defer cancel()
+	ok, err := sc.BackgroundTask(ctx, toolUseID)
+	if err != nil {
+		return stepErr(err)
+	}
+	if !ok {
+		return &agent.RefusedError{Msg: "Claude Code 没有把这一步转到后台"}
+	}
+	t, err := m.get(id)
+	if err != nil {
+		return err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	run := t.step(toolUseID)
+	if run.background || run.notified {
+		return nil
+	}
+	run.background = true
+	return m.emit(ctx, t, protocol.Event{Type: protocol.EventTaskStarted, ToolUseID: toolUseID, AgentTaskID: run.agentTaskID, Background: true})
+}
+
+// stepControl checks that a step can be controlled and returns a copy of its state; the agent is
+// asked without holding the task lock, because its answer arrives through the event pump.
+func (m *Manager) stepControl(id, toolUseID string) (agent.StepController, stepRun, error) {
+	t, err := m.get(id)
+	if err != nil {
+		return nil, stepRun{}, err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	sc, ok := t.sess.(agent.StepController)
+	if t.sess != nil && !ok {
+		return nil, stepRun{}, &UserError{"这个 Agent 不支持单独终止或转到后台"}
+	}
+	s := t.steps[toolUseID]
+	switch {
+	case s == nil:
+		return nil, stepRun{}, ErrStepNotFound
+	case s.finished() || t.sess == nil:
+		return nil, stepRun{}, ErrStepFinished
+	}
+	return sc, *s, nil
+}
+
+func stepErr(err error) error {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return &agent.RefusedError{Msg: "Claude Code 10 秒内没有应答"}
+	case errors.Is(err, agent.ErrClosed):
+		return &agent.RefusedError{Msg: "Claude Code 已退出"}
+	}
+	return err
 }
 
 func (m *Manager) SetPermissionMode(ctx context.Context, id string, mode protocol.PermissionMode) (protocol.Task, error) {

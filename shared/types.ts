@@ -28,8 +28,12 @@ export type EventType =
   | 'error'
   | 'raw'
   | 'title'
-  | 'queue';
+  | 'queue'
+  | 'task_started'
+  | 'task_finished';
 export type SendMode = 'queue' | 'steer';
+
+export type StepStatus = 'completed' | 'failed' | 'stopped';
 
 export type AgentInfo = {
   kind: AgentKind;
@@ -92,6 +96,11 @@ export type Event = {
   // Set on events a sub-agent produced: the Agent tool call they belong to.
   parent_tool_use_id?: string;
   status?: TaskStatus;
+  // Agent-side task id of a step (task_started / task_finished).
+  agent_task_id?: string;
+  // task_started: the step runs in the background.
+  background?: boolean;
+  step_status?: StepStatus;
   cost_usd?: number;
   raw?: unknown;
   // Set on queue events: the whole queue after the change; missing means empty.

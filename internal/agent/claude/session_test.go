@@ -311,3 +311,84 @@ func TestCommands(t *testing.T) {
 		})
 	}
 }
+
+func steps(t *testing.T, s agent.Session) agent.StepController {
+	t.Helper()
+	sc, ok := s.(agent.StepController)
+	if !ok {
+		t.Fatal("claude session does not implement agent.StepController")
+	}
+	return sc
+}
+
+func TestStopTask(t *testing.T) {
+	s := start(t, t.TempDir(), agent.SessionSpec{})
+	send(t, s, "[[longtask bash 10000]]")
+	started := until(t, s, protocol.EventTaskStarted)
+	ts := started[len(started)-1]
+	if ts.AgentTaskID == "" || ts.ToolUseID == "" || ts.Background {
+		t.Fatalf("task_started = %+v", ts)
+	}
+	if err := steps(t, s).StopTask(context.Background(), ts.AgentTaskID); err != nil {
+		t.Fatal(err)
+	}
+	got := until(t, s, protocol.EventTurnDone)
+	fin := find(got, protocol.EventTaskFinished)
+	if len(fin) != 1 || fin[0].StepStatus != protocol.StepStopped || fin[0].ToolUseID != ts.ToolUseID {
+		t.Fatalf("events %s, finished %+v", types(got), fin)
+	}
+}
+
+func TestBackgroundTask(t *testing.T) {
+	s := start(t, t.TempDir(), agent.SessionSpec{})
+	send(t, s, "[[longtask agent 300]]")
+	started := until(t, s, protocol.EventTaskStarted)
+	ts := started[len(started)-1]
+	ok, err := steps(t, s).BackgroundTask(context.Background(), ts.ToolUseID)
+	if err != nil || !ok {
+		t.Fatalf("background = %v, %v", ok, err)
+	}
+	until(t, s, protocol.EventTurnDone)
+	fin := until(t, s, protocol.EventTaskFinished)
+	if last := fin[len(fin)-1]; last.StepStatus != protocol.StepCompleted {
+		t.Fatalf("finished %+v", last)
+	}
+	ok, err = steps(t, s).BackgroundTask(context.Background(), ts.ToolUseID)
+	if err != nil || ok {
+		t.Fatalf("background of a finished step = %v, %v", ok, err)
+	}
+}
+
+func TestStepControlRefused(t *testing.T) {
+	s := start(t, t.TempDir(), agent.SessionSpec{})
+	send(t, s, "[[longtask bash 10000 nocontrol]]")
+	started := until(t, s, protocol.EventTaskStarted)
+	ts := started[len(started)-1]
+	var re *agent.RefusedError
+	err := steps(t, s).StopTask(context.Background(), ts.AgentTaskID)
+	if !errors.As(err, &re) || !strings.Contains(re.Msg, "stop_task is not supported") {
+		t.Fatalf("stop = %v", err)
+	}
+	_, err = steps(t, s).BackgroundTask(context.Background(), ts.ToolUseID)
+	if !errors.As(err, &re) || !strings.Contains(re.Msg, "background_tasks is not supported") {
+		t.Fatalf("background = %v", err)
+	}
+	if err := steps(t, s).StopTask(context.Background(), "task_missing"); !errors.As(err, &re) {
+		t.Fatalf("stop unknown task = %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := steps(t, s).StopTask(ctx, ts.AgentTaskID); !errors.Is(err, context.Canceled) {
+		t.Fatalf("stop with a cancelled context = %v", err)
+	}
+}
+
+func find(evs []protocol.Event, typ protocol.EventType) []protocol.Event {
+	var out []protocol.Event
+	for _, e := range evs {
+		if e.Type == typ {
+			out = append(out, e)
+		}
+	}
+	return out
+}

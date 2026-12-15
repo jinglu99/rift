@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"rift/internal/agent"
 	"rift/internal/devices"
 	"rift/internal/protocol"
 	"rift/internal/serverclient"
@@ -220,6 +221,12 @@ func (s Services) mount(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/tasks/{id}/interrupt", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusAccepted, struct{}{}, s.Tasks.Interrupt(r.Context(), r.PathValue("id")))
 	})
+	mux.HandleFunc("POST /v1/tasks/{id}/steps/{step}/stop", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, http.StatusOK, struct{}{}, s.Tasks.StopStep(r.Context(), r.PathValue("id"), r.PathValue("step")))
+	})
+	mux.HandleFunc("POST /v1/tasks/{id}/steps/{step}/background", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, http.StatusOK, struct{}{}, s.Tasks.BackgroundStep(r.Context(), r.PathValue("id"), r.PathValue("step")))
+	})
 	mux.HandleFunc("PUT /v1/tasks/{id}/permission_mode", func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.SetPermissionModeRequest
 		if !decode(w, r, &req) {
@@ -384,6 +391,7 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 func reply(w http.ResponseWriter, status int, v any, err error) {
 	var ue *tasks.UserError
 	var re *tasks.ResolvedError
+	var refused *agent.RefusedError
 	switch {
 	case err == nil:
 		writeJSON(w, status, v)
@@ -394,12 +402,14 @@ func reply(w http.ResponseWriter, status int, v any, err error) {
 			protocol.PermissionDecisionResponse
 			Error string `json:"error"`
 		}{re.Resp, re.Error()})
+	case errors.As(err, &refused):
+		writeError(w, http.StatusBadGateway, refused.Msg)
 	case errors.Is(err, tasks.ErrCommandsUnavailable):
 		writeError(w, http.StatusBadGateway, tasks.ErrCommandsUnavailable.Error())
-	case errors.Is(err, tasks.ErrNotFound):
+	case errors.Is(err, tasks.ErrNotFound), errors.Is(err, tasks.ErrStepNotFound):
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, tasks.ErrWaiting), errors.Is(err, tasks.ErrNotRunning), errors.Is(err, tasks.ErrDuplicate),
-		errors.Is(err, tasks.ErrQueuedGone):
+		errors.Is(err, tasks.ErrQueuedGone), errors.Is(err, tasks.ErrStepFinished):
 		writeError(w, http.StatusConflict, err.Error())
 	default:
 		log.Printf("api: %v", err)

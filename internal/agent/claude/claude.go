@@ -69,6 +69,7 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 		events:  make(chan protocol.Event, 256),
 		done:    make(chan struct{}),
 		pending: map[string]map[string]any{},
+		replies: map[string]chan controlReply{},
 	}
 	go s.read(stdout)
 	if err := s.control("initialize", map[string]any{"hooks": nil}); err != nil {
@@ -87,6 +88,7 @@ type session struct {
 	mu      sync.Mutex
 	nextID  int
 	pending map[string]map[string]any // permission request id -> tool input
+	replies map[string]chan controlReply
 	closed  bool
 	exitErr error
 }
@@ -98,6 +100,10 @@ func (s *session) read(stdout io.Reader) {
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 1<<20), 64<<20)
 	for sc.Scan() {
+		if id, r, ok := parseControlReply(sc.Bytes()); ok {
+			s.deliver(id, r)
+			continue
+		}
 		for _, ev := range parseLine(sc.Bytes()) {
 			s.track(ev)
 			s.events <- ev
@@ -167,6 +173,70 @@ func (s *session) control(subtype string, extra map[string]any) error {
 	req := map[string]any{"subtype": subtype}
 	maps.Copy(req, extra)
 	return s.write(map[string]any{"type": "control_request", "request_id": id, "request": req})
+}
+
+// request sends a control request and waits for Claude's reply; an error reply becomes agent.RefusedError.
+func (s *session) request(ctx context.Context, subtype string, extra map[string]any) (json.RawMessage, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	ch := make(chan controlReply, 1)
+	s.mu.Lock()
+	s.nextID++
+	id := fmt.Sprintf("riftd_%d", s.nextID)
+	s.replies[id] = ch
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		delete(s.replies, id)
+		s.mu.Unlock()
+	}()
+	req := map[string]any{"subtype": subtype}
+	maps.Copy(req, extra)
+	if err := s.write(map[string]any{"type": "control_request", "request_id": id, "request": req}); err != nil {
+		return nil, err
+	}
+	select {
+	case r := <-ch:
+		if r.Subtype != "success" {
+			msg := r.Error
+			if msg == "" {
+				msg = "Claude Code 拒绝了这个请求"
+			}
+			return nil, &agent.RefusedError{Msg: msg}
+		}
+		return r.Response, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-s.done:
+		return nil, agent.ErrClosed
+	}
+}
+
+func (s *session) deliver(id string, r controlReply) {
+	s.mu.Lock()
+	ch := s.replies[id]
+	s.mu.Unlock()
+	if ch != nil {
+		ch <- r
+	}
+}
+
+func (s *session) StopTask(ctx context.Context, taskID string) error {
+	_, err := s.request(ctx, "stop_task", map[string]any{"task_id": taskID})
+	return err
+}
+
+func (s *session) BackgroundTask(ctx context.Context, toolUseID string) (bool, error) {
+	raw, err := s.request(ctx, "background_tasks", map[string]any{"tool_use_id": toolUseID})
+	if err != nil {
+		return false, err
+	}
+	var r struct {
+		Backgrounded bool `json:"backgrounded"`
+	}
+	_ = json.Unmarshal(raw, &r)
+	return r.Backgrounded, nil
 }
 
 func (s *session) Send(ctx context.Context, text string) error {

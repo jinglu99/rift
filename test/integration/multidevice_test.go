@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -205,6 +206,31 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		t.Fatalf("commands via A for A's dir: %d, want 400", code)
 	}
 
+	// Stopping one step goes through the forward like every task route.
+	var long protocol.Task
+	if code := a.do("POST", viaA+"/v1/tasks", protocol.CreateTaskRequest{Workdir: workdir, Agent: protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAll, Prompt: "[[longtask bash 10000]]", ClientMsgID: "c-long"}, &long); code != 200 {
+		t.Fatalf("create long task via A: %d", code)
+	}
+	var started protocol.Event
+	eventually(t, "the long step starts", func() bool {
+		var evs []protocol.Event
+		a.do("GET", viaA+"/v1/tasks/"+long.ID+"/events", nil, &evs)
+		started = lastOf(evs, protocol.EventTaskStarted)
+		return started.ToolUseID != ""
+	})
+	stepPath := viaA + "/v1/tasks/" + long.ID + "/steps/" + started.ToolUseID
+	if code := a.do("POST", stepPath+"/stop", nil, nil); code != 200 {
+		t.Fatalf("stop step via A: %d", code)
+	}
+	bd.wait(long.ID, protocol.TaskIdle)
+	eventually(t, "the stopped step reports 409", func() bool {
+		return a.do("POST", stepPath+"/stop", nil, nil) == http.StatusConflict
+	})
+	if code := a.do("POST", viaA+"/v1/tasks/"+long.ID+"/steps/toolu_nope/background", nil, nil); code != 404 {
+		t.Fatalf("background unknown step via A: %d", code)
+	}
+
 	// Tailnet callers need a valid identity token for their own node.
 	idA, err := serverclient.LoadIdentity(filepath.Join(a.home(), ".rift", "identity.json"))
 	if err != nil {
@@ -231,6 +257,8 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		{"withdraw queued with its token", aInfo.DeviceID, "DELETE", "/v1/tasks/" + task.ID + "/queue/q_x", "Rift " + tok, 409},
 		{"withdraw queued without a token", aInfo.DeviceID, "DELETE", "/v1/tasks/" + task.ID + "/queue/q_x", "", 403},
 		{"queue from unknown node", "nstranger", "POST", "/v1/tasks/" + task.ID + "/queue/resume", "Rift " + tok, 403},
+		{"stop a step with its token", aInfo.DeviceID, "POST", "/v1/tasks/" + task.ID + "/steps/toolu_nope/stop", "Rift " + tok, 404},
+		{"stop a step without a token", aInfo.DeviceID, "POST", "/v1/tasks/" + task.ID + "/steps/toolu_nope/stop", "", 403},
 		{"remote workdir add", aInfo.DeviceID, "POST", "/v1/workdirs", "Rift " + tok, 404},
 		{"remote device list", aInfo.DeviceID, "GET", "/v1/devices", "Rift " + tok, 404},
 	} {
@@ -278,7 +306,7 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		return ok && d.Online
 	})
 	var tasks []protocol.Task
-	if code := a.do("GET", viaA+"/v1/tasks", nil, &tasks); code != 200 || len(tasks) != 1 || tasks[0].ID != task.ID {
+	if code := a.do("GET", viaA+"/v1/tasks", nil, &tasks); code != 200 || len(tasks) != 2 || !slices.ContainsFunc(tasks, func(x protocol.Task) bool { return x.ID == task.ID }) {
 		t.Fatalf("tasks via A after restart = %d %+v", code, tasks)
 	}
 }

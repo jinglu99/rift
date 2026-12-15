@@ -742,3 +742,137 @@ func TestCommandsUnsupportedEngineIsEmpty(t *testing.T) {
 		t.Fatalf("%#v %v", got, err)
 	}
 }
+
+// waitEvent waits until the task log has an event matching ok and returns it.
+func (e *env) waitEvent(t *testing.T, id string, what string, ok func(protocol.Event) bool) protocol.Event {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		for _, ev := range e.events(t, id) {
+			if ok(ev) {
+				return ev
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no %s; events %v", what, e.types(t, id))
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func isType(typ protocol.EventType) func(protocol.Event) bool {
+	return func(ev protocol.Event) bool { return ev.Type == typ }
+}
+
+func finished(status protocol.StepStatus) func(protocol.Event) bool {
+	return func(ev protocol.Event) bool { return ev.Type == protocol.EventTaskFinished && ev.StepStatus == status }
+}
+
+func TestStopStep(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	task := e.create(t, protocol.PermissionAll, "[[longtask bash 10000]]")
+	started := e.waitEvent(t, task.ID, "task_started", isType(protocol.EventTaskStarted))
+	if err := e.m.StopStep(ctx, task.ID, "toolu_missing"); !errors.Is(err, ErrStepNotFound) {
+		t.Fatalf("stop unknown step = %v", err)
+	}
+	if err := e.m.StopStep(ctx, "t_missing", started.ToolUseID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("stop in unknown task = %v", err)
+	}
+	if err := e.m.StopStep(ctx, task.ID, started.ToolUseID); err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	fin := e.waitEvent(t, task.ID, "task_finished", finished(protocol.StepStopped))
+	if fin.ToolUseID != started.ToolUseID || fin.AgentTaskID != started.AgentTaskID {
+		t.Fatalf("finished %+v for %+v", fin, started)
+	}
+	if err := e.m.StopStep(ctx, task.ID, started.ToolUseID); !errors.Is(err, ErrStepFinished) {
+		t.Fatalf("stop finished step = %v", err)
+	}
+	if err := e.m.BackgroundStep(ctx, task.ID, started.ToolUseID); !errors.Is(err, ErrStepFinished) {
+		t.Fatalf("background finished step = %v", err)
+	}
+}
+
+func TestBackgroundStepOutlivesTheTurn(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	task := e.create(t, protocol.PermissionAll, "[[longtask agent 800]]")
+	started := e.waitEvent(t, task.ID, "task_started", isType(protocol.EventTaskStarted))
+	if err := e.m.BackgroundStep(ctx, task.ID, started.ToolUseID); err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	bg := e.waitEvent(t, task.ID, "task_started in background", func(ev protocol.Event) bool {
+		return ev.Type == protocol.EventTaskStarted && ev.Background
+	})
+	if bg.ToolUseID != started.ToolUseID || bg.AgentTaskID != started.AgentTaskID {
+		t.Fatalf("background event %+v for %+v", bg, started)
+	}
+	if err := e.m.BackgroundStep(ctx, task.ID, started.ToolUseID); err == nil || !strings.Contains(err.Error(), "已经在后台") {
+		t.Fatalf("background twice = %v", err)
+	}
+	e.waitEvent(t, task.ID, "task_finished", finished(protocol.StepCompleted))
+	if err := e.m.StopStep(ctx, task.ID, started.ToolUseID); !errors.Is(err, ErrStepFinished) {
+		t.Fatalf("stop after it finished = %v", err)
+	}
+}
+
+func TestStopStepStartedInBackground(t *testing.T) {
+	e := setup(t)
+	e.opt.IdleTimeout = 100 * time.Millisecond
+	e.m.Close()
+	e.m = e.newManager(t)
+	ctx := context.Background()
+	task := e.create(t, protocol.PermissionAll, "[[longtask bash 10000 bg]]")
+	started := e.waitEvent(t, task.ID, "task_started", isType(protocol.EventTaskStarted))
+	e.wait(t, task.ID, protocol.TaskIdle)
+	// The idle reaper must leave a process alone while one of its steps still runs in the background.
+	time.Sleep(400 * time.Millisecond)
+	if err := e.m.StopStep(ctx, task.ID, started.ToolUseID); err != nil {
+		t.Fatalf("stop after the turn and the idle timeout: %v", err)
+	}
+	e.waitEvent(t, task.ID, "task_finished", finished(protocol.StepStopped))
+}
+
+func TestBackgroundStepEndsWithTheProcess(t *testing.T) {
+	e := setup(t)
+	task := e.create(t, protocol.PermissionAll, "[[longtask bash 10000 bg]]")
+	started := e.waitEvent(t, task.ID, "task_started", isType(protocol.EventTaskStarted))
+	e.wait(t, task.ID, protocol.TaskIdle)
+	e.send(t, task.ID, "[[crash]]")
+	fin := e.waitEvent(t, task.ID, "task_finished", finished(protocol.StepStopped))
+	if fin.ToolUseID != started.ToolUseID {
+		t.Fatalf("finished %+v", fin)
+	}
+	if err := e.m.StopStep(context.Background(), task.ID, started.ToolUseID); !errors.Is(err, ErrStepFinished) {
+		t.Fatalf("stop after the process exited = %v", err)
+	}
+}
+
+func TestStepControlRefusedByAgent(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	task := e.create(t, protocol.PermissionAll, "[[longtask bash 10000 nocontrol]]")
+	started := e.waitEvent(t, task.ID, "task_started", isType(protocol.EventTaskStarted))
+	var re *agent.RefusedError
+	if err := e.m.StopStep(ctx, task.ID, started.ToolUseID); !errors.As(err, &re) || !strings.Contains(re.Msg, "not supported") {
+		t.Fatalf("stop = %v", err)
+	}
+	if err := e.m.BackgroundStep(ctx, task.ID, started.ToolUseID); !errors.As(err, &re) || !strings.Contains(re.Msg, "not supported") {
+		t.Fatalf("background = %v", err)
+	}
+}
+
+func TestStepControlUnsupportedAgent(t *testing.T) {
+	e := setup(t, stubAdapter{})
+	task := e.create(t, protocol.PermissionAsk, "hi")
+	var ue *UserError
+	if err := e.m.StopStep(context.Background(), task.ID, "toolu_1"); !errors.As(err, &ue) || !strings.Contains(ue.Msg, "不支持") {
+		t.Fatalf("stop = %v", err)
+	}
+	if err := e.m.BackgroundStep(context.Background(), task.ID, "toolu_1"); !errors.As(err, &ue) {
+		t.Fatalf("background = %v", err)
+	}
+}
