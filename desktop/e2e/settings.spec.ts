@@ -125,8 +125,9 @@ test('says how long devices keep working while the server is unreachable', async
   const banner = page
     .getByRole('status')
     .filter({ hasText: '服务端暂时连不上' });
+  // The fake's token expires in an hour, so near midnight the banner shows the next day's date too.
   await expect(banner).toContainText(
-    /已登录的设备还能用到 \d\d:\d\d；现在不能登录新设备、改分享或移除设备/,
+    /已登录的设备还能用到 (\d+月\d+日 )?\d\d:\d\d；现在不能登录新设备、改分享或移除设备/,
     { timeout: 10_000 },
   );
   await expect(page.locator('.srv-banner.warn')).toBeVisible();
