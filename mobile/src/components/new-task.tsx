@@ -1,4 +1,5 @@
 import { CHAT, defaultPick } from '@shared/chat';
+import { agentHosts, engines, modelLabel, modelsOf } from '@shared/agentchoice';
 import { sortDevices } from '@shared/devices';
 import { agentName, modeName } from '@shared/format';
 import { projectLabels, sortProjects } from '@shared/projects';
@@ -100,7 +101,9 @@ export function NewTask() {
   const canChat = chosen?.mine !== false;
 
   const [prompt, setPrompt] = useState('');
-  const [agent] = useState<AgentKind>('claude-code');
+  const [agent, setAgent] = useState<AgentKind>('claude-code');
+  const [hostPick, setHostPick] = useState('');
+  const [model, setModel] = useState('');
   const [mode, setMode] = useState<PermissionMode>('auto');
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [workdir, setWorkdir] = useState('');
@@ -144,7 +147,20 @@ export function NewTask() {
   const chat = workdir === CHAT;
 
   const names = projectLabels(projects ?? []);
-  const claude = chosen?.info.agents?.find((a) => a.kind === 'claude-code');
+  // The phone never runs tasks itself, so the execution device is always addressed by ID.
+  const hosts = agentHosts(device, null, devices ?? []);
+  const host = hosts.find((h) => h.id === hostPick) ?? hosts[0];
+  const engineList = engines(host);
+  const engine = engineList.find((e) => e.kind === agent && e.enabled)
+    ? agent
+    : 'claude-code';
+  const models = modelsOf(host.info, engine);
+  const pickedModel = models.some((m) => m.id === model) ? model : '';
+  const pickDevice = (id: string) => {
+    setPicked(id);
+    setHostPick('');
+    setModel('');
+  };
   const start = async () => {
     const p = prompt.trim();
     if (!client || !device || busy) return;
@@ -156,10 +172,12 @@ export function NewTask() {
       const t = await client.createTask(device, {
         workdir: chat ? '' : workdir,
         ...(chat ? { chat: true } : {}),
-        agent,
+        agent: engine,
         permission_mode: mode,
         prompt: p,
         client_msg_id: msgId(),
+        ...(host.id ? { agent_device_id: host.id } : {}),
+        ...(pickedModel ? { model: pickedModel } : {}),
       });
       reloadProjects(device);
       router.replace(taskHref(device, t.id));
@@ -223,36 +241,69 @@ export function NewTask() {
                 sub={d.online ? undefined : '离线'}
                 on={d.info.device_id === device}
                 disabled={!d.online}
-                onPress={() => setPicked(d.info.device_id)}
+                onPress={() => pickDevice(d.info.device_id)}
               />
             ))}
           </View>
         )}
 
-        {label('Agent 额度 · Agent 在这里运行')}
+        {label('Agent 设备 · Agent 在这里运行')}
         <View style={styles.chips}>
-          <Chip label="同执行设备" on onPress={() => {}} />
+          {hosts.map((h) => (
+            <Chip
+              key={h.id}
+              label={h.name}
+              on={h.id === host.id}
+              onPress={() => {
+                setHostPick(h.id);
+                setModel('');
+              }}
+            />
+          ))}
         </View>
         <Text style={[styles.hint, { color: c.textTertiary }]}>
-          Agent 使用执行设备上登录的账号。借用其他设备的额度会在之后的版本开放。
+          {host.id
+            ? `Agent 用 ${host.name} 上登录的账号，文件和命令仍在执行设备上。`
+            : 'Agent 使用执行设备上登录的账号。'}
         </Text>
 
         {label('引擎')}
         <View style={styles.chips}>
-          <Chip
-            label={agentName['claude-code']}
-            sub={claude && !claude.installed ? '未安装' : undefined}
-            on={agent === 'claude-code'}
-            onPress={() => {}}
-          />
-          <Chip
-            label={agentName.agy}
-            sub="暂不支持"
-            on={false}
-            disabled
-            onPress={() => {}}
-          />
+          {engineList.map((e) => (
+            <Chip
+              key={e.kind}
+              label={agentName[e.kind]}
+              sub={e.note || undefined}
+              on={e.kind === engine}
+              disabled={!e.enabled}
+              onPress={() => {
+                setAgent(e.kind);
+                setModel('');
+              }}
+            />
+          ))}
         </View>
+
+        {models.length > 0 && (
+          <>
+            {label('模型')}
+            <View style={styles.chips}>
+              <Chip
+                label="默认"
+                on={pickedModel === ''}
+                onPress={() => setModel('')}
+              />
+              {models.map((m) => (
+                <Chip
+                  key={m.id}
+                  label={modelLabel(m)}
+                  on={m.id === pickedModel}
+                  onPress={() => setModel(m.id)}
+                />
+              ))}
+            </View>
+          </>
+        )}
 
         {label('项目')}
         {canChat && chosen && projects !== null && (

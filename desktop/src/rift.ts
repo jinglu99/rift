@@ -150,6 +150,8 @@ export type Rift = {
   // Plan mode: the agent writes a plan and waits for approval before changing anything.
   setPlanMode(device: string, id: string, plan: boolean): Promise<Reply<Task>>;
   setTitle(device: string, id: string, title: string): Promise<Reply<Task>>;
+  // Switches the model, also while the agent is running.
+  setModel(device: string, id: string, model: string): Promise<Reply<Task>>;
   setArchived(
     device: string,
     id: string,

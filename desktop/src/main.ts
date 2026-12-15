@@ -439,6 +439,13 @@ app.whenReady().then(() => {
       riftdRequest('PUT', `${task(device, id)}/title`, { title }),
   );
   ipcMain.handle(
+    'riftd:model',
+    (_e, device: string, id: string, model: string) =>
+      riftdRequest('PUT', `${task(device, id)}/model`, {
+        model: String(model ?? ''),
+      }),
+  );
+  ipcMain.handle(
     'riftd:archive',
     (_e, device: string, id: string, archived: boolean) =>
       // The app asks before archiving a chat, so it always confirms deleting the chat's folder.

@@ -70,7 +70,7 @@ it('starts a task in the chosen project and opens it', async () => {
   expect(screen.getByText('/srv/app')).toBeOnTheScreen();
   expect(screen.getByRole('radio', { name: /nas/ })).toBeDisabled();
 
-  await fireEvent.press(screen.getByText('mbp'));
+  await fireEvent.press(screen.getAllByText('mbp')[0]);
   expect(await screen.findByText('官网')).toBeOnTheScreen();
   expect(f.client.projects).toHaveBeenLastCalledWith('nA');
   expect(
@@ -227,5 +227,38 @@ describe('chats', () => {
     );
     await screen.findByText('Rift');
     expect(screen.getByRole('radio', { name: /^对话/ })).toBeSelected();
+  });
+});
+
+it('runs the agent on another device with a chosen model', async () => {
+  const withModels = dev('nA', 'mbp', true);
+  withModels.info.agents = [
+    {
+      kind: 'claude-code',
+      installed: true,
+      logged_in: true,
+      models: [{ id: 'claude-opus-4-6', name: 'Opus' }],
+    },
+    { kind: 'agy', installed: true, logged_in: true },
+  ];
+  const f = await open([dev('nB', 'box', true), withModels], {
+    nB: [proj('/srv/app', 'App')],
+  });
+  await screen.findByText('App');
+  // box executes; agy may run there but not on mbp, and mbp's models appear once it hosts the agent.
+  expect(screen.getByRole('radio', { name: /Antigravity|agy/ })).toBeDisabled();
+  await fireEvent.press(screen.getAllByText('mbp')[1]);
+  expect(screen.getByRole('radio', { name: /Antigravity|agy/ })).toBeDisabled();
+  await fireEvent.press(screen.getByText('Opus'));
+  await fireEvent.changeText(screen.getByLabelText('要做的事'), '修复重连');
+  await fireEvent.press(screen.getByText('开始'));
+  expect(f.client.createTask).toHaveBeenCalledWith('nB', {
+    workdir: '/srv/app',
+    agent: 'claude-code',
+    permission_mode: 'auto',
+    prompt: '修复重连',
+    client_msg_id: expect.any(String),
+    agent_device_id: 'nA',
+    model: 'claude-opus-4-6',
   });
 });

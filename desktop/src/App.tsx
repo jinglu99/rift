@@ -28,6 +28,7 @@ import {
 import type { ProjectRef } from './Projects';
 import type { ServiceState } from './rift';
 import { projectNamer } from '../../shared/projects';
+import { taskAgentHost } from '../../shared/agentchoice';
 import { sortDevices } from '../../shared/devices';
 import type { Device, Info, LocalAccount, Project } from '../../shared/types';
 
@@ -425,6 +426,7 @@ export function App() {
         <TaskView
           task={task}
           deviceName={deviceName(task.device)}
+          agentHost={taskAgentHost(task, info, devices)}
           events={state.events[task.key] ?? []}
           online={online}
           everConnected={state.everConnected}
