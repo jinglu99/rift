@@ -15,5 +15,6 @@ module.exports = ({ config }) => ({
         },
       },
     ],
+    './plugins/with-loopback-cleartext',
   ],
 });
