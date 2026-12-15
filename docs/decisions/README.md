@@ -78,3 +78,4 @@
 | [0026](0026-android-signing.md) | Android 签名密钥只放在负责人电脑上，本地打包 | 生效 |
 | [0027](0027-gomobile-outside-gomod.md) | gomobile 依赖不进 go.mod，只在打包手机节点时临时加入 | 生效 |
 | [0028](0028-android-version-code.md) | Android versionCode 由 VERSION 推出 | 生效 |
+| [0030](0030-join-while-running.md) | riftd 运行中经本地接口加入服务端 | 生效 |

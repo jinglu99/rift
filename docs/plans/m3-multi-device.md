@@ -81,7 +81,7 @@ rift-server 接口（HTTPS；设备凭证放 `Authorization: Bearer`）：
 | GET | `/v1/devices` | 设备凭证 | 我能用的设备（M3：自己的） |
 | POST | `/v1/join-codes` | 设备凭证 | 为同一用户签发新加入码，返回完整加入命令 |
 
-riftd 新增本地接口：`GET /v1/devices`、`POST /v1/devices/join-command`（向服务端要命令）、`/v1/devices/{id}/v1/...` 转发。tailnet 监听：`GET /v1/info` 和任务接口，全部经 `auth.Remote`。
+riftd 新增本地接口：`GET /v1/devices`、`POST /v1/devices/join-command`（向服务端要命令）、`/v1/devices/{id}/v1/...` 转发。M3 之后又加了只在本地 socket 上的 `POST /v1/join`（运行中加入，见 device-discovery.md 3.7、决策 0030）。tailnet 监听：`GET /v1/info` 和任务接口，全部经 `auth.Remote`。
 
 身份令牌格式：`base64url(payload).base64url(ed25519 签名)`，payload 为 JSON `{"uid","dev","iat","exp"}`。用标准库实现，不引入 JWT 库。请求头 `Authorization: Rift <token>`。
 
@@ -220,3 +220,4 @@ tailnet 用假实现：`internal/tailnet/fake`，只在 `-tags rifttest` 时编�
 | 2026-12-15 | Docker 镜像推迟到 M7（负责人确认）。草稿思路留给 M7：用 `make dist` 的静态二进制，riftd 镜像基于 node 装 Claude Code、以非 root 用户运行，`CLAUDE_CONFIG_DIR` 指到单独的卷，入口脚本有 `RIFT_JOIN` 时先 `riftd join`；工作目录用 `riftd workdir` 添加。首个 Release v0.1.0 已推送 |
 | 2026-12-15 | v0.1.0 发布验证：GitHub Actions 生成 Release（9 个文件）。测试 Mac 上用真实一行命令升级成功下载并校验，但服务已加载时 `launchctl bootstrap` 紧跟 bootout 会报错 5，已改为重试等待旧进程退出并在测试 Mac 上验证；v0.1.0 的安装脚本在 macOS 升级时仍有这个问题，下个版本修复。测试服务器访问 GitHub 下载不稳定（网络原因），未能在那台机器上用真实一行命令验证 |
 | 2026-12-15 | 发布 v0.1.1，带上 macOS 升级修复。负责人确认 rift-server 的正式部署位置和 HTTPS 推迟到 M7，M3 收尾 |
+| 2026-12-15 | 桌面端体验反馈 2：新增本地接口 `POST /v1/join`，riftd 运行中加入服务端，不用重启（决策 0030） |
