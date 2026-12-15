@@ -670,26 +670,29 @@ func TestQueueEndpoints(t *testing.T) {
 	if code := e.do(t, "POST", base+"/permissions/"+rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}, nil); code != 200 {
 		t.Fatalf("approve: %d", code)
 	}
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		var got map[string]any
-		if code := e.do(t, "PUT", base+"/queue/"+a, protocol.EditQueuedRequest{Text: "too late"}, &got); code == 409 {
-			break
+	// Poll the events, not the queue: an edit that lands before the send would change what gets sent.
+	sentTexts := func() []string {
+		e.do(t, "GET", base+"/events", nil, &evs)
+		var sent []string
+		for _, ev := range evs {
+			if ev.Type == protocol.EventUserMessage {
+				sent = append(sent, ev.Text)
+			}
 		}
+		return sent
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for len(sentTexts()) < 2 {
 		if time.Now().After(deadline) {
 			t.Fatal("queued message never sent")
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	e.wait(t, task.ID, protocol.TaskIdle)
-	e.do(t, "GET", base+"/events", nil, &evs)
-	var sent []string
-	for _, ev := range evs {
-		if ev.Type == protocol.EventUserMessage {
-			sent = append(sent, ev.Text)
-		}
+	if code := e.do(t, "PUT", base+"/queue/"+a, protocol.EditQueuedRequest{Text: "too late"}, nil); code != 409 {
+		t.Fatalf("edit after send: %d, want 409", code)
 	}
-	if !slices.Equal(sent, []string{"[[bash ls]]", "a2"}) {
+	e.wait(t, task.ID, protocol.TaskIdle)
+	if sent := sentTexts(); !slices.Equal(sent, []string{"[[bash ls]]", "a2"}) {
 		t.Fatalf("sent %q", sent)
 	}
 }

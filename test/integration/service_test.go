@@ -37,7 +37,7 @@ func TestServiceInstallDryRun(t *testing.T) {
 		"darwin": {"写入 " + filepath.Join(home, "Library/LaunchAgents/dev.rift.riftd.plist"), "<string>" + bin + "</string>",
 			"<string>up</string>\n\t\t<string>--name</string>\n\t\t<string>box</string>", "<string>/agents/bin:/usr/bin:/bin</string>", "运行 launchctl bootstrap gui/"},
 		"linux": {"写入 " + filepath.Join(home, ".config/systemd/user/riftd.service"), "ExecStart=" + bin + " up --name box",
-			"Environment=PATH=/agents/bin:/usr/bin:/bin", "运行 systemctl --user enable --now riftd.service"},
+			"Environment=PATH=/agents/bin:/usr/bin:/bin", "运行 systemctl --user enable riftd.service\n运行 systemctl --user restart riftd.service"},
 	}[runtime.GOOS]
 	for _, w := range want {
 		if !strings.Contains(out, w) {
