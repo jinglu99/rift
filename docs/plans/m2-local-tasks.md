@@ -87,7 +87,7 @@ sequenceDiagram
  "suggested_prefix":"go test"}
 ```
 
-事件类型：`user_message`、`text_delta`、`assistant_text`、`tool_call`、`tool_result`、`permission_request`、`permission_resolved`（带 `decision`、`by`、`reason`：`user` / `auto` / `cancelled` / `expired`）、`turn_done`（带 `is_error`、费用）、`status`（任务状态变化）、`error`、`raw`（不认识的消息，原样保留）、`title`（任务改名，`text` 为新标题；决策 0033 追加，客户端不认识的类型一律忽略）。
+事件类型：`user_message`、`text_delta`、`assistant_text`、`tool_call`、`tool_result`、`permission_request`、`permission_resolved`（带 `decision`、`by`、`reason`：`user` / `auto` / `cancelled` / `expired`）、`turn_done`（带 `is_error`、费用）、`status`（任务状态变化）、`error`、`raw`（不认识的消息，原样保留）、`title`（任务改名，`text` 为新标题；决策 0033 追加，客户端不认识的类型一律忽略）、`queue`（排队消息有变化，`queue` 为当前完整队列、空队列省略，`queue_paused` 为是否暂停；决策 0037 追加）。
 
 本地接口（只在本地 socket 和 `--dev-listen` 上提供；tailnet 接口仍全部经 `auth.Remote` 拒绝，新路径加进 `TestRemoteDeniesByDefault`）：
 
@@ -100,7 +100,11 @@ sequenceDiagram
 | POST | `/v1/tasks` | `{"workdir","agent","permission_mode","prompt","model?","client_msg_id"}` | `Task` | 400 目录不在白名单、引擎不支持、未安装；409 同一 `client_msg_id` 已建过任务 |
 | GET | `/v1/tasks/{id}` | — | `Task` | 404 |
 | GET | `/v1/tasks/{id}/events?since=N&limit=M` | — | `[Event]` | 404 |
-| POST | `/v1/tasks/{id}/messages` | `{"text","client_msg_id"}` | 202 | 404；409 正在等审批 |
+| POST | `/v1/tasks/{id}/messages` | `{"text","client_msg_id","mode?"}`；`mode` 为 `queue` / `steer`，空值同 `steer`（决策 0037 追加） | 202；排队时 `{"queued":{"id","text","created_at"}}` | 400 mode 不认识；404；409 正在等审批（排队不受限） |
+| PUT | `/v1/tasks/{id}/queue/{qid}` | `{"text"}` | 200（追加 `queue` 事件） | 400 空文本；404 任务不存在；409 已发出或撤回（决策 0037 追加） |
+| DELETE | `/v1/tasks/{id}/queue/{qid}` | — | 200 | 404；409 已发出或撤回（决策 0037 追加） |
+| POST | `/v1/tasks/{id}/queue/{qid}/steer` | — | 202（从队列取出，立刻交给 Agent） | 404；409 正在等审批、已发出或撤回（决策 0037 追加） |
+| POST | `/v1/tasks/{id}/queue/resume` | — | 202（继续暂停的队列，没在跑时立刻发出队首） | 404（决策 0037 追加） |
 | POST | `/v1/tasks/{id}/permissions/{rid}` | `{"decision":"allow"\|"deny","always_prefix?","message?"}` | `{"decision":...}` | 404；409 已处理（响应体带已生效的决定） |
 | POST | `/v1/tasks/{id}/interrupt` | — | 202 | 404；409 不在运行 |
 | PUT | `/v1/tasks/{id}/permission_mode` | `{"permission_mode"}` | `Task` | 400 |
@@ -121,6 +125,10 @@ CREATE TABLE tasks (id TEXT PRIMARY KEY, title TEXT, agent TEXT, workdir TEXT, p
 CREATE TABLE events (task_id TEXT, seq INTEGER, ts TEXT, type TEXT, data TEXT,
   PRIMARY KEY (task_id, seq));
 CREATE TABLE client_msgs (task_id TEXT, client_msg_id TEXT, PRIMARY KEY (task_id, client_msg_id));
+-- 迁移 2（决策 0037）：排队消息，发出或撤回时删除
+CREATE TABLE queued_msgs (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
+  task_id TEXT NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE INDEX queued_msgs_task ON queued_msgs (task_id, seq);
 ```
 
 不落盘：任何令牌、环境变量；“总是允许”的前缀只在内存。工作目录白名单在 `~/.rift/config.json`（权限 0600）。
@@ -163,6 +171,7 @@ CREATE TABLE client_msgs (task_id TEXT, client_msg_id TEXT, PRIMARY KEY (task_id
 | 中断 | 发 `interrupt` 控制请求；有未处理的审批先以 deny 回复；5 秒内没有 `result` 则结束进程，任务状态 interrupted |
 | SSE 断线 | 客户端带每个任务已知的最后 seq 重连，服务端先补发再推实时事件 |
 | 重复发消息 | 同一 `client_msg_id` 第二次返回 202，不再转发 |
+| 排队的消息（决策 0037） | 这一轮正常结束才发队首一条；等审批时不发；中断、出错、进程退出后队列暂停，`queue/resume` 才继续；riftd 重启后队列还在且保持暂停 |
 
 ## 4. 测试计划
 
