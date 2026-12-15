@@ -290,6 +290,9 @@ export type Step = {
   // What the user said when denying, e.g. how a plan should change.
   note?: string;
   deniedBy?: ResolveReason;
+  // Set when it ran in the background at some point, with the time its call arrived.
+  background?: boolean;
+  startedAt?: string;
 };
 
 // AgentCard is a sub-agent call holding everything the sub-agent did and said.
@@ -306,6 +309,8 @@ export type AgentCard = {
   denied?: string;
   state: RunState;
   taskId?: string;
+  background?: boolean;
+  startedAt?: string;
   steps: number;
   items: Block[];
 };
@@ -440,7 +445,11 @@ export function conversation(events: Event[]): Block[] {
           if (id) {
             boxes.set(id, { items: card.items, live: null });
             calls.set(id, card);
-            runs.set(id, { parent: e.parent_tool_use_id, ended: false });
+            runs.set(id, {
+              parent: e.parent_tool_use_id,
+              ended: false,
+              ts: e.ts,
+            });
           }
         } else {
           const step: Step = {
@@ -461,7 +470,11 @@ export function conversation(events: Event[]): Block[] {
           else b.items.push({ kind: 'steps', key: key(e), steps: [step] });
           if (id) {
             calls.set(id, step);
-            runs.set(id, { parent: e.parent_tool_use_id, ended: false });
+            runs.set(id, {
+              parent: e.parent_tool_use_id,
+              ended: false,
+              ts: e.ts,
+            });
           }
         }
         const owner = e.parent_tool_use_id
@@ -537,6 +550,10 @@ export function conversation(events: Event[]): Block[] {
     );
     if (c.state === 'background' || (r.parent && shielded.has(r.parent)))
       shielded.add(id);
+    if (r.background) {
+      c.background = true;
+      c.startedAt = r.ts;
+    }
   }
   return main.items;
 }
@@ -545,6 +562,7 @@ type Run = {
   parent?: string;
   // Its turn ended, or the process stopped, while it had no result.
   ended: boolean;
+  ts: string;
   background?: boolean;
   finished?: StepStatus;
 };

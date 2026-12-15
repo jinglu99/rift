@@ -34,6 +34,12 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:step', device, id, toolUseId, action),
   retryInitScript: (device, id) =>
     ipcRenderer.invoke('riftd:retry-init-script', device, id),
+  stepOutput: (device, id, toolUseId) =>
+    ipcRenderer.invoke('riftd:step-output', device, id, toolUseId),
+  sideQuestions: (device, id) =>
+    ipcRenderer.invoke('riftd:side-questions', device, id),
+  askSide: (device, id, question) =>
+    ipcRenderer.invoke('riftd:side-ask', device, id, question),
   setPermissionMode: (device, id, mode) =>
     ipcRenderer.invoke('riftd:permission-mode', device, id, mode),
   setTitle: (device, id, title) =>

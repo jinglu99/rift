@@ -1,6 +1,11 @@
 // Which right-hand panels a task has open, kept in localStorage per device and task.
-export type PanelKind = 'review' | 'agents';
-const kinds: readonly string[] = ['review', 'agents'] satisfies PanelKind[];
+export type PanelKind = 'review' | 'agents' | 'background' | 'side';
+const kinds: readonly string[] = [
+  'review',
+  'agents',
+  'background',
+  'side',
+] satisfies PanelKind[];
 
 // active null shows the add-panel page.
 export type Panels = {

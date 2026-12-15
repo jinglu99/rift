@@ -12,6 +12,7 @@ import { Icon, type IconName } from './Icon';
 import { useFollow } from './follow';
 import { Markdown } from './Markdown';
 import { agentList, currentStep, findAgent } from './panels/agents';
+import { backgroundList } from './panels/background';
 import { SidePanels } from './panels/SidePanels';
 import { showPanel, togglePanels } from './panels/state';
 import { usePanels } from './panels/usePanels';
@@ -437,6 +438,7 @@ export function TaskView(props: {
     [events, task.workdir],
   );
   const agents = useMemo(() => agentList(items), [items]);
+  const background = useMemo(() => backgroundList(items), [items]);
   const [panels, setPanels] = usePanels(task.device, task.id);
   const [agentPath, setAgentPath] = useState<string[]>([]);
   const sideWidth = useSideWidth();
@@ -892,6 +894,11 @@ export function TaskView(props: {
             )
           }
           onOpenAgent={setAgentPath}
+          background={background}
+          onStop={(id) => void onStep(id, 'stop')}
+          onShowAgent={openAgent}
+          device={task.device}
+          taskId={task.id}
           width={sideWidth.width}
           handle={sideWidth.handle}
         />

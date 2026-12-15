@@ -583,6 +583,39 @@ describe('conversation', () => {
     ]);
   });
 
+  it('remembers that a step or sub-agent ran in the background after it ends, and when it started', () => {
+    const b = conversation([
+      {
+        ...call('u1', 'Bash', { command: 'sleep 30' }),
+        ts: '2026-12-15T08:00:00Z',
+      },
+      ev('task_started', {
+        tool_use_id: 'u1',
+        agent_task_id: 'b1',
+        background: true,
+      }),
+      ev('task_finished', { tool_use_id: 'u1', step_status: 'completed' }),
+      call('u2', 'Bash', { command: 'ls' }),
+      result('u2', 'ok'),
+      call('a1', 'Agent', { description: '检查' }),
+      ev('task_started', {
+        tool_use_id: 'a1',
+        agent_task_id: 'b2',
+        background: true,
+      }),
+    ]);
+    const g = b[0] as Extract<(typeof b)[number], { kind: 'steps' }>;
+    expect(g.steps.map((s) => [s.state, s.background, s.startedAt])).toEqual([
+      ['done', true, '2026-12-15T08:00:00Z'],
+      ['done', undefined, undefined],
+    ]);
+    expect(b[1]).toMatchObject({
+      kind: 'agent',
+      state: 'background',
+      background: true,
+    });
+  });
+
   it('moves a running step to the background when task_started says so again', () => {
     const b = conversation([
       call('u1', 'Bash', { command: 'sleep 30' }),

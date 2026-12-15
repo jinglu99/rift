@@ -201,6 +201,24 @@ app.whenReady().then(() => {
     riftdRequest('POST', `${task(device, id)}/init-script/retry`),
   );
   ipcMain.handle(
+    'riftd:step-output',
+    (_e, device: string, id: string, toolUseId: string) =>
+      riftdRequest(
+        'GET',
+        `${task(device, id)}/steps/${encodeURIComponent(toolUseId)}/output`,
+      ),
+  );
+  ipcMain.handle('riftd:side-questions', (_e, device: string, id: string) =>
+    riftdRequest('GET', `${task(device, id)}/side-questions`),
+  );
+  ipcMain.handle(
+    'riftd:side-ask',
+    (_e, device: string, id: string, question: string) =>
+      riftdRequest('POST', `${task(device, id)}/side-questions`, {
+        question: String(question ?? ''),
+      }),
+  );
+  ipcMain.handle(
     'riftd:permission-mode',
     (_e, device: string, id: string, mode: PermissionMode) =>
       riftdRequest('PUT', `${task(device, id)}/permission_mode`, {

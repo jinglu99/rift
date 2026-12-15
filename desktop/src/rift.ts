@@ -13,7 +13,9 @@ import type {
   PermissionMode,
   Project,
   SendMessageRequest,
+  SideQuestion,
   SlashCommand,
+  StepOutput,
   Task,
   UpdateProjectRequest,
 } from '../../shared/types';
@@ -80,6 +82,19 @@ export type Rift = {
     action: 'stop' | 'background',
   ): Promise<Reply<unknown>>;
   retryInitScript(device: string, id: string): Promise<Reply<unknown>>;
+  // stepOutput is the latest output of a background command, read through the agent.
+  stepOutput(
+    device: string,
+    id: string,
+    toolUseId: string,
+  ): Promise<Reply<StepOutput>>;
+  sideQuestions(device: string, id: string): Promise<Reply<SideQuestion[]>>;
+  // askSide starts a side question; the answer arrives later in sideQuestions.
+  askSide(
+    device: string,
+    id: string,
+    question: string,
+  ): Promise<Reply<SideQuestion>>;
   setPermissionMode(
     device: string,
     id: string,

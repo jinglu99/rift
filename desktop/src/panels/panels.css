@@ -214,3 +214,98 @@
   justify-content: center;
   padding: 0;
 }
+
+.brow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.brow .arow {
+  flex: 1;
+  min-width: 0;
+}
+.bout {
+  margin: 0;
+  padding: 8px 10px;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 8px;
+  background: var(--color-code);
+  font: 400 12px/18px var(--font-mono);
+  color: var(--color-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pnote {
+  margin: 0 2px 6px;
+  font: 400 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.perr {
+  margin: 0 2px 6px;
+  font: 400 12px/17px var(--font-sans);
+  color: var(--color-error);
+}
+
+.sq {
+  padding: 12px;
+}
+.sqitem + .sqitem {
+  margin-top: 16px;
+}
+.sqitem .me {
+  margin-left: auto;
+  max-width: 85%;
+  width: fit-content;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--color-fill);
+  font: 400 13px/19px var(--font-sans);
+  color: var(--color-ink);
+  white-space: pre-wrap;
+}
+.sqitem .say,
+.sqitem .sqwait,
+.sqitem .perr {
+  margin-top: 8px;
+}
+.sqwait {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 400 13px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.sqwait .spin {
+  width: 10px;
+  height: 10px;
+}
+.sqask {
+  flex: none;
+  padding: 8px 12px 12px;
+  border-top: 0.5px solid var(--color-separator);
+}
+.sqbox {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--color-separator);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+.sqbox textarea {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  font: 400 13px/19px var(--font-sans);
+  color: var(--color-ink);
+}
+.sqbox .send:disabled {
+  opacity: 0.4;
+}
+.sqask .perr {
+  margin: 6px 2px 0;
+}

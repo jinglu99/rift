@@ -335,13 +335,7 @@ test('the add-panel page opens review; unfinished panels are greyed out', async 
   await expect(add.getByText('右侧栏', { exact: true })).toBeVisible();
   await expect(add.getByText('也可通过顶部 + 按钮选择面板')).toBeVisible();
   await expect(add.getByRole('button')).toHaveCount(7);
-  for (const name of [
-    '文件浏览器',
-    '后台任务',
-    '新建侧边追问',
-    '浏览器',
-    '终端',
-  ]) {
+  for (const name of ['文件浏览器', '浏览器', '终端']) {
     const row = add.getByRole('button', { name: new RegExp(`^${name}`) });
     await expect(row).toBeDisabled();
     await expect(row).toContainText('即将推出');
@@ -350,6 +344,10 @@ test('the add-panel page opens review; unfinished panels are greyed out', async 
   await expect(add).toBeVisible();
   await expect(page.getByRole('tab')).toHaveCount(0);
   await expect(add.getByRole('button', { name: /^审查/ })).toContainText('⌘D');
+  for (const name of ['后台任务', '侧边追问'])
+    await expect(
+      add.getByRole('button', { name: new RegExp(`^${name}`) }),
+    ).toBeEnabled();
 
   await add.getByRole('button', { name: /^审查/ }).click();
   const review = page.getByRole('tabpanel', { name: '审查' });
@@ -716,4 +714,137 @@ test('shows why a step could not be stopped or moved to the background', async (
     '没能转到后台：background_tasks is not supported in this context',
   );
   await expect(step.locator('summary .run')).toHaveText('运行中');
+});
+
+async function openPanel(rig: Rig, name: string) {
+  const { page } = rig;
+  await page.getByRole('button', { name: '右侧栏' }).click();
+  await page
+    .getByRole('region', { name: '添加面板' })
+    .getByRole('button', { name: new RegExp(`^${name}`) })
+    .click();
+  return page.getByRole('tabpanel', { name });
+}
+
+test("the background panel follows a background command's output and stops it", async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '[[longtask bash 60000 bg]]');
+  await expect(page.getByText('已在后台启动')).toBeVisible();
+  const panel = await openPanel(rig, '后台任务');
+  await expect(page.getByRole('tab', { name: '后台任务 1' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  const row = panel.locator('.brow', { hasText: 'sleep 30' });
+  await expect(row.locator('.run')).toHaveText('后台运行中');
+  await expect(row).toContainText(/\d\d:\d\d 开始/);
+
+  await row.locator('.arow').click();
+  const out = panel.getByLabel('后台输出').locator('.bout');
+  await expect(out).toContainText('第 1 行');
+  // Still running, so the panel keeps reading newer output.
+  await expect(out).toContainText('第 40 行', { timeout: 10_000 });
+  await panel.locator('.adhead').getByRole('button', { name: '终止' }).click();
+  await expect(panel.locator('.adhead .run')).toHaveText('已终止');
+  await expect(panel.locator('.adhead').getByRole('button')).toHaveCount(1);
+  const last = await out.textContent();
+  await page.waitForTimeout(2500);
+  await expect(out).toHaveText(last ?? '');
+
+  await panel.getByRole('button', { name: '返回列表' }).click();
+  await expect(row.locator('.run')).toHaveText('已终止');
+  await expect(
+    row.getByRole('button', { name: '终止', exact: true }),
+  ).toHaveCount(0);
+});
+
+test('the background panel says why output cannot be read and opens background sub-agents', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '[[longtask bash 60000 bg nocontrol]]');
+  await expect(page.getByText('已在后台启动')).toBeVisible();
+  const panel = await openPanel(rig, '后台任务');
+  await panel
+    .locator('.brow', { hasText: 'sleep 30' })
+    .locator('.arow')
+    .click();
+  await expect(panel.getByRole('alert')).toHaveText(
+    '读不到输出：get_task_output is not available on this connection',
+  );
+
+  await page.getByLabel('消息').fill('[[longtask agent 4000 bg]]');
+  await page.getByLabel('消息').press('Enter');
+  await panel.getByRole('button', { name: '返回列表' }).click();
+  const agentRow = panel.locator('.brow', { hasText: '长时间检查' });
+  await expect(agentRow.locator('.run')).toHaveText('后台运行中');
+  await agentRow.locator('.arow').click();
+  const drawer = page.getByRole('tabpanel', { name: '子 agent' });
+  await expect(drawer.locator('.adhead')).toContainText('长时间检查');
+});
+
+test('side questions answer in the panel only, survive a reload and say when the task is idle', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '[[longtask bash 60000 bg]]');
+  await expect(page.getByText('已在后台启动')).toBeVisible();
+  const side = await openPanel(rig, '侧边追问');
+  await expect(page.getByRole('tab', { name: '侧边追问' })).toHaveText(
+    '侧边追问',
+  );
+  const reopen = () =>
+    page
+      .getByRole('navigation', { name: '任务' })
+      .getByText('[[longtask bash 60000 bg]]')
+      .click();
+  const ask = async (q: string) => {
+    await side.getByRole('textbox', { name: '追问' }).fill(q);
+    await side.getByRole('textbox', { name: '追问' }).press('Enter');
+  };
+  await ask('[[slowanswer]] 现在在做什么');
+  await expect(side.getByText('思考中')).toBeVisible();
+  await expect(side.getByRole('button', { name: '提问' })).toBeDisabled();
+  await expect(
+    side.getByText('侧边回答：[[slowanswer]] 现在在做什么（带着 0 条历史）'),
+  ).toBeVisible({ timeout: 15_000 });
+  await ask('还有呢');
+  await expect(
+    side.getByText('侧边回答：还有呢（带着 1 条历史）'),
+  ).toBeVisible();
+  await ask('[[refuse]] 再问');
+  await expect(
+    side.getByText(/^没有回答：side_question is not supported/),
+  ).toBeVisible();
+
+  const feed = page.locator('main');
+  await expect(feed.getByText(/侧边回答/)).toHaveCount(0);
+  await expect(feed.getByText('现在在做什么')).toHaveCount(0);
+  await expect(
+    page
+      .locator('details.tool', { hasText: '运行 sleep 30' })
+      .locator('summary .run'),
+  ).toHaveText('后台运行中');
+
+  await page.reload();
+  await reopen();
+  await expect(
+    side.getByText('侧边回答：还有呢（带着 1 条历史）'),
+  ).toBeVisible();
+
+  // After a restart Claude Code is not running; asking says so and starts nothing.
+  await rig.stopRiftd();
+  await rig.startRiftd();
+  await page.reload();
+  await reopen();
+  await expect(side.getByText('侧边回答：还有呢（带着 1 条历史）')).toBeVisible(
+    {
+      timeout: 15_000,
+    },
+  );
+  await ask('现在呢');
+  await expect(side.getByRole('alert')).toContainText('任务空闲时无法追问');
+  await expect(side.getByRole('textbox', { name: '追问' })).toHaveValue(
+    '现在呢',
+  );
+  await expect(side.locator('.sqitem')).toHaveCount(3);
 });

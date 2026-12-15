@@ -4,8 +4,11 @@ import { Icon } from '../Icon';
 import { AddPanel } from './AddPanel';
 import type { AgentEntry } from './agents';
 import { AgentsPanel } from './AgentsPanel';
+import type { BackgroundEntry } from './background';
+import { BackgroundPanel } from './BackgroundPanel';
 import { panelName } from './catalog';
 import { ReviewPanel } from './ReviewPanel';
+import { SideQuestionPanel } from './SideQuestionPanel';
 import {
   closePanel,
   type PanelKind,
@@ -23,6 +26,11 @@ export function SidePanels(props: {
   agents: AgentEntry[];
   agentDetail: ReactNode;
   onOpenAgent: (path: string[]) => void;
+  background: BackgroundEntry[];
+  onStop: (toolUseId: string) => void;
+  onShowAgent: (path: string[]) => void;
+  device: string;
+  taskId: string;
   width: number;
   handle: ReactNode;
 }) {
@@ -34,8 +42,12 @@ export function SidePanels(props: {
       if (!next.delete(path)) next.add(path);
       return next;
     });
-  const count = (kind: PanelKind) =>
-    kind === 'review' ? props.files.length : props.agents.length;
+  const counts: Record<PanelKind, number | null> = {
+    review: props.files.length,
+    agents: props.agents.length,
+    background: props.background.length,
+    side: null,
+  };
 
   return (
     <aside className="insp" aria-label="右侧栏" style={{ width: props.width }}>
@@ -49,7 +61,10 @@ export function SidePanels(props: {
                 aria-selected={panels.active === t}
                 onClick={() => onChange((p) => showPanel(p, t))}
               >
-                {panelName(t)} <span className="tnum">{count(t)}</span>
+                {panelName(t)}{' '}
+                {counts[t] !== null && (
+                  <span className="tnum">{counts[t]}</span>
+                )}
               </button>
               <button
                 className="x"
@@ -90,6 +105,22 @@ export function SidePanels(props: {
             detail={props.agentDetail}
             onOpen={props.onOpenAgent}
           />
+        </div>
+      )}
+      {panels.active === 'background' && (
+        <div className="ppanel" role="tabpanel" aria-label="后台任务">
+          <BackgroundPanel
+            device={props.device}
+            taskId={props.taskId}
+            entries={props.background}
+            onStop={props.onStop}
+            onOpenAgent={props.onShowAgent}
+          />
+        </div>
+      )}
+      {panels.active === 'side' && (
+        <div className="ppanel" role="tabpanel" aria-label="侧边追问">
+          <SideQuestionPanel device={props.device} taskId={props.taskId} />
         </div>
       )}
     </aside>
