@@ -491,6 +491,45 @@ describe('conversation', () => {
     });
   });
 
+  it('keeps the prompt the main agent gave a sub-agent', () => {
+    const b = conversation([
+      call('a1', 'Agent', {
+        description: '查找入口',
+        prompt: '找到 **riftd** 入口',
+      }),
+      call('a2', 'Task', { description: '跑测试' }),
+    ]);
+    expect(b[0]).toMatchObject({
+      kind: 'agent',
+      prompt: '找到 **riftd** 入口',
+    });
+    expect(b[1]).toMatchObject({ kind: 'agent', prompt: '' });
+  });
+
+  it('nests a sub-agent started by another sub-agent inside its card', () => {
+    const b = conversation([
+      call('a1', 'Agent', { description: '外层', prompt: '查' }),
+      call('a2', 'Agent', { description: '内层', prompt: '细查' }, 'a1'),
+      call('s1', 'Bash', { command: 'ls' }, 'a2'),
+      result('s1', 'x', 'a2'),
+      result('a2', '内层出错了', 'a1'),
+      ev('assistant_text', { text: '外层结论', parent_tool_use_id: 'a1' }),
+    ]);
+    expect(b).toHaveLength(1);
+    const outer = b[0] as Extract<(typeof b)[number], { kind: 'agent' }>;
+    expect(outer.items.map((x) => x.kind)).toEqual(['agent', 'say']);
+    expect(outer.steps).toBe(1);
+    const inner = outer.items[0] as typeof outer;
+    expect(inner).toMatchObject({
+      description: '内层',
+      prompt: '细查',
+      state: 'done',
+      result: '内层出错了',
+      steps: 1,
+    });
+    expect(inner.items.map((x) => x.kind)).toEqual(['steps']);
+  });
+
   it('stops a sub-agent card when the turn ends without its result', () => {
     const b = conversation([
       call('a1', 'Agent', { description: '查找入口' }),

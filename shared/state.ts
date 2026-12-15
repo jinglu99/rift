@@ -268,6 +268,8 @@ export type AgentCard = {
   id: string;
   tool: string;
   description: string;
+  // What the main agent told the sub-agent to do (input.prompt).
+  prompt: string;
   result?: string;
   isError?: boolean;
   denied?: string;
@@ -349,6 +351,7 @@ export function conversation(events: Event[]): Block[] {
             id,
             tool,
             description: String(input.description ?? ''),
+            prompt: String(input.prompt ?? ''),
             state: 'running',
             steps: 0,
             items: [],

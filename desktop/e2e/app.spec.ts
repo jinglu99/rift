@@ -112,23 +112,74 @@ test('folds steps, shows a sub-agent as a card and renders Markdown', async () =
 
   await page.getByLabel('消息').fill('[[subagent]]');
   await page.getByLabel('消息').press('Enter');
-  const card = page.locator('details.agent');
+  const card = page.locator('button.agent');
   await expect(card.getByText('子 agent · 查找入口')).toBeVisible();
   await expect(card.getByText('已完成 · 1 步')).toBeVisible();
   await expect(page.getByText('运行 ls cmd')).toBeHidden();
-  await expect(
-    page.getByText('入口在 cmd/riftd', { exact: true }),
-  ).toBeHidden();
-  await card.locator('summary').first().click();
-  await expect(card.getByText('运行 ls cmd')).toBeVisible();
-  await expect(
-    card.getByText('入口在 cmd/riftd', { exact: true }),
-  ).toBeVisible();
-  await expect(card.getByText('入口在 cmd/riftd/main.go')).toBeVisible();
   await expect(page.getByRole('link', { name: '说明' })).toHaveAttribute(
     'href',
     'https://example.com/rift',
   );
+
+  await card.click();
+  const drawer = page.getByRole('complementary', { name: '子 agent' });
+  await expect(drawer.getByLabel('指令')).toHaveText('找到 riftd 的入口');
+  await expect(drawer.getByText('运行 ls cmd')).toBeVisible();
+  await expect(
+    drawer.getByText('入口在 cmd/riftd', { exact: true }),
+  ).toBeVisible();
+  await expect(drawer.getByLabel('结果')).toContainText(
+    '入口在 cmd/riftd/main.go',
+  );
+  await drawer.getByText('运行 ls cmd').click();
+  await expect(
+    drawer.locator('pre', { hasText: 'riftd' }).last(),
+  ).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(drawer).toHaveCount(0);
+
+  await card.click();
+  await expect(drawer).toBeVisible();
+  await page.getByRole('button', { name: /^改动/ }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(page.getByRole('complementary', { name: '改动' })).toBeVisible();
+  await card.click();
+  await expect(drawer).toBeVisible();
+  await expect(page.getByRole('complementary', { name: '改动' })).toHaveCount(
+    0,
+  );
+  await drawer.getByRole('button', { name: '关闭' }).click();
+  await expect(drawer).toHaveCount(0);
+});
+
+test('opens nested sub-agents in the drawer and marks a failed result', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '[[nested]]');
+  await expect(page.getByText('梳理完了')).toBeVisible();
+
+  await page.locator('button.agent', { hasText: '梳理入口' }).click();
+  const drawer = page.getByRole('complementary', { name: '子 agent' });
+  await expect(drawer.getByLabel('指令').locator('strong')).toHaveText('riftd');
+  await expect(
+    drawer.locator('.say code', { hasText: 'cmd/riftd' }),
+  ).toBeVisible();
+  await expect(drawer.getByRole('button', { name: '返回上一层' })).toHaveCount(
+    0,
+  );
+
+  const inner = drawer.locator('button.agent', { hasText: '确认 main 函数' });
+  await expect(inner.getByText('出错 · 1 步')).toBeVisible();
+  await inner.click();
+  await expect(drawer.getByLabel('指令')).toHaveText('读 cmd/riftd/main.go');
+  await expect(drawer.getByText('读取 cmd/riftd/main.go')).toBeVisible();
+  await expect(drawer.getByLabel('结果')).toHaveClass(/err/);
+  await expect(drawer.getByLabel('结果')).toContainText('没找到 main 函数');
+
+  await drawer.getByRole('button', { name: '返回上一层' }).click();
+  await expect(drawer.getByLabel('指令')).toContainText('找到 riftd 的入口');
+  await expect(drawer.getByLabel('结果')).not.toHaveClass(/err/);
 });
 
 test('reconnects after riftd restarts and catches up', async () => {

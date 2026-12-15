@@ -10,6 +10,7 @@
 //	[[recall]]          replies with the previous user message of this session (proves --resume)
 //	[[steps]]           runs a few tools without asking, then replies in Markdown
 //	[[subagent]]        runs an Agent call whose sub-agent runs a command and reports back
+//	[[nested]]          runs a sub-agent that starts its own sub-agent, which fails
 //
 // FAKE_CLAUDE_LOGGED_OUT=1 makes every turn fail like a logged-out CLI. Each invocation's arguments
 // are appended to $HOME/.fakeclaude/argv.log; conversations persist in $HOME/.fakeclaude/<session>.
@@ -177,6 +178,23 @@ func (f *fake) turn(text string) {
 			"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "text", "text": "入口在 cmd/riftd"}}}})
 		f.toolResult(agent, "入口在 cmd/riftd/main.go", false)
 		f.reply("子 agent 找到了**入口**，见[说明](https://example.com/rift)")
+	case text == "[[nested]]":
+		outer := f.nextToolID()
+		f.emitAs("", map[string]any{"type": "assistant", "session_id": f.session,
+			"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "tool_use", "id": outer, "name": "Agent",
+				"input": map[string]any{"description": "梳理入口", "prompt": "找到 **riftd** 的入口，再确认 main 函数"}}}}})
+		f.quietTool(outer, "Bash", map[string]any{"command": "ls cmd"}, "riftd")
+		inner := f.nextToolID()
+		f.emitAs(outer, map[string]any{"type": "assistant", "session_id": f.session,
+			"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "tool_use", "id": inner, "name": "Agent",
+				"input": map[string]any{"description": "确认 main 函数", "prompt": "读 cmd/riftd/main.go"}}}}})
+		f.quietTool(inner, "Read", map[string]any{"file_path": "cmd/riftd/main.go"}, "package main")
+		f.emitAs(outer, map[string]any{"type": "user", "session_id": f.session,
+			"message": map[string]any{"role": "user", "content": []map[string]any{{"type": "tool_result", "tool_use_id": inner, "content": "没找到 main 函数", "is_error": true}}}})
+		f.emitAs(outer, map[string]any{"type": "assistant", "session_id": f.session,
+			"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "text", "text": "入口在 `cmd/riftd`"}}}})
+		f.toolResult(outer, "入口在 cmd/riftd，main 函数没确认", false)
+		f.reply("梳理完了")
 	case text == "[[crash]]":
 		f.delta("要崩溃了")
 		os.Exit(3)

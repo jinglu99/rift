@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { agentName, agentShort, modeName } from '../../shared/format';
 import { Icon, type IconName } from './Icon';
+import {
+  back,
+  currentStep,
+  enterAgent,
+  findAgent,
+  openAgent,
+  type Side,
+  toggleChanges,
+} from './drawer';
 import { Markdown } from './Markdown';
 import {
   type AgentCard,
@@ -93,34 +102,36 @@ const agentState = (c: AgentCard) =>
         ? '出错'
         : '已完成';
 
-function AgentRow({ card, workdir }: { card: AgentCard; workdir: string }) {
+// AgentRow is a sub-agent call; clicking it opens the sub-agent's conversation in the side drawer.
+function AgentRow({
+  card,
+  onOpen,
+}: {
+  card: AgentCard;
+  onOpen: (key: string) => void;
+}) {
   return (
-    <details className="agent">
-      <summary>
-        <Icon name="tool" />
-        <span className="n grow">
-          子 agent{card.description ? ` · ${card.description}` : ''}
-        </span>
-        <span className="st tnum">
-          {agentState(card)} · {card.steps} 步
-        </span>
-        {card.state === 'running' && <span className="spin" />}
-        <Icon name="chevron" />
-      </summary>
-      <div className="body">
-        <Blocks items={card.items} workdir={workdir} />
-        {card.denied && <div className="denied">{card.denied}</div>}
-        {card.result !== undefined && (
-          <div className={`say result${card.isError ? ' err' : ''}`}>
-            <Markdown text={card.result || '（没有输出）'} />
-          </div>
-        )}
-      </div>
-    </details>
+    <button className="agent" onClick={() => onOpen(card.key)}>
+      <Icon name="tool" />
+      <span className="n grow">
+        子 agent{card.description ? ` · ${card.description}` : ''}
+      </span>
+      <span className="st tnum">
+        {agentState(card)} · {card.steps} 步
+      </span>
+      {card.state === 'running' && <span className="spin" />}
+      <Icon name="chevron" />
+    </button>
   );
 }
 
-function Blocks({ items, workdir }: { items: Block[]; workdir: string }) {
+type BlocksProps = {
+  items: Block[];
+  workdir: string;
+  onOpen: (key: string) => void;
+};
+
+function Blocks({ items, workdir, onOpen }: BlocksProps) {
   return items.map((b) => {
     switch (b.kind) {
       case 'user':
@@ -151,9 +162,77 @@ function Blocks({ items, workdir }: { items: Block[]; workdir: string }) {
       case 'steps':
         return <StepsRow key={b.key} steps={b.steps} workdir={workdir} />;
       case 'agent':
-        return <AgentRow key={b.key} card={b} workdir={workdir} />;
+        return <AgentRow key={b.key} card={b} onOpen={onOpen} />;
     }
   });
+}
+
+// AgentDrawer shows one sub-agent's whole conversation: its instructions, what it did and said, and
+// the result it handed back.
+function AgentDrawer(props: {
+  card: AgentCard;
+  nested: boolean;
+  workdir: string;
+  onOpen: (key: string) => void;
+  onBack: () => void;
+  onClose: () => void;
+}) {
+  const { card, workdir } = props;
+  const now = card.state === 'running' ? currentStep(card.items) : null;
+  const feedRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = feedRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [card]);
+  return (
+    <aside className="insp" aria-label="子 agent">
+      <div className="itabs">
+        {props.nested && (
+          <button className="ibtn" onClick={props.onBack}>
+            <Icon name="back" />
+            返回上一层
+          </button>
+        )}
+        <span className="dtitle grow">
+          子 agent{card.description ? ` · ${card.description}` : ''}
+        </span>
+        <span className="dstate tnum">{agentState(card)}</span>
+        <button className="ibtn icon" aria-label="关闭" onClick={props.onClose}>
+          <Icon name="close" />
+        </button>
+      </div>
+      <div className="dfeed" ref={feedRef}>
+        {card.prompt && (
+          <div className="me md" aria-label="指令">
+            <Markdown text={card.prompt} />
+          </div>
+        )}
+        <Blocks items={card.items} workdir={workdir} onOpen={props.onOpen} />
+        {card.denied && <div className="denied">{card.denied}</div>}
+        {card.result !== undefined && (
+          <div
+            className={`result${card.isError ? ' err' : ''}`}
+            aria-label="结果"
+          >
+            <div className="lbl">
+              {card.isError ? '出错，交回主 agent' : '交回主 agent 的结果'}
+            </div>
+            <div className="say md">
+              <Markdown text={card.result || '（没有输出）'} />
+            </div>
+          </div>
+        )}
+      </div>
+      {card.state === 'running' && (
+        <div className="dnow" role="status">
+          <span className="spin" />
+          <span className="n">
+            {now ? toolLabel(now.tool, now.input, workdir) : '进行中'}
+          </span>
+        </div>
+      )}
+    </aside>
+  );
 }
 
 export function TaskView(props: {
@@ -171,7 +250,8 @@ export function TaskView(props: {
     () => changes(events, task.workdir),
     [events, task.workdir],
   );
-  const [panel, setPanel] = useState(false);
+  const [side, setSide] = useState<Side>(null);
+  const agent = side?.kind === 'agent' ? findAgent(items, side.path) : null;
   const [file, setFile] = useState(0);
   const [text, setText] = useState('');
   const [error, setError] = useState('');
@@ -185,8 +265,22 @@ export function TaskView(props: {
     setText('');
     setError('');
     setFile(0);
+    setSide((s) => (s?.kind === 'agent' ? null : s));
     inputRef.current?.focus();
   }, [task.id]);
+
+  useEffect(() => {
+    if (side?.kind === 'agent' && !agent) setSide(null);
+  }, [side, agent]);
+
+  useEffect(() => {
+    if (side?.kind !== 'agent') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.isComposing) setSide(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [side?.kind]);
 
   useEffect(() => {
     const el = feedRef.current;
@@ -277,8 +371,8 @@ export function TaskView(props: {
             {props.deviceName} · {task.workdir}
           </span>
           <button
-            className={`hbtn${panel ? ' on' : ''}`}
-            onClick={() => setPanel(!panel)}
+            className={`hbtn${side?.kind === 'changes' ? ' on' : ''}`}
+            onClick={() => setSide(toggleChanges)}
           >
             <Icon name="panel" />
             改动 <span className="tnum">{changed.length}</span>
@@ -302,7 +396,11 @@ export function TaskView(props: {
         )}
         <div className={`feed${online ? '' : ' dim'}`} ref={feedRef}>
           <div className="col">
-            <Blocks items={items} workdir={task.workdir} />
+            <Blocks
+              items={items}
+              workdir={task.workdir}
+              onOpen={(key) => setSide(openAgent(key))}
+            />
           </div>
         </div>
         <div className="composer">
@@ -430,7 +528,17 @@ export function TaskView(props: {
           </div>
         </div>
       </main>
-      {panel && (
+      {agent && side?.kind === 'agent' && (
+        <AgentDrawer
+          card={agent}
+          nested={side.path.length > 1}
+          workdir={task.workdir}
+          onOpen={(key) => setSide((s) => enterAgent(s, key))}
+          onBack={() => setSide(back)}
+          onClose={() => setSide(null)}
+        />
+      )}
+      {side?.kind === 'changes' && (
         <aside className="insp" aria-label="改动">
           <div className="itabs">
             <span className="itab">
