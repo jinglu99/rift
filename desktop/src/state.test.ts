@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   changes,
+  editDiff,
   feed,
   groupTasks,
   initialState,
@@ -269,6 +270,34 @@ describe('changes', () => {
       { sign: '+', text: 'y' },
       { sign: '+', text: 'z' },
     ]);
+  });
+});
+
+describe('editDiff', () => {
+  it('shows an edit as removed then added lines', () => {
+    expect(editDiff('Edit', { old_string: 'a\nb', new_string: 'c' })).toEqual([
+      { sign: '-', text: 'a' },
+      { sign: '-', text: 'b' },
+      { sign: '+', text: 'c' },
+    ]);
+  });
+
+  it('covers every edit of a MultiEdit and a whole written file', () => {
+    expect(
+      editDiff('MultiEdit', {
+        edits: [
+          { old_string: 'x', new_string: 'y' },
+          { old_string: 'p', new_string: 'q' },
+        ],
+      })?.map((l) => l.sign + l.text),
+    ).toEqual(['-x', '+y', '-p', '+q']);
+    expect(editDiff('Write', { content: 'hi' })).toEqual([
+      { sign: '+', text: 'hi' },
+    ]);
+  });
+
+  it('has nothing for tools that do not edit', () => {
+    expect(editDiff('Bash', { command: 'ls' })).toBeNull();
   });
 });
 

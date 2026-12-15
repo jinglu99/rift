@@ -11,6 +11,8 @@ export const colors = {
     textTertiary: '#686864',
     cta: '#0F0F0F',
     ctaText: '#FFFFFF',
+    diffAdd: '#E0F0E3',
+    diffDel: '#F6E3E3',
   },
   dark: {
     bg: '#121212',
@@ -24,6 +26,8 @@ export const colors = {
     textTertiary: '#999999',
     cta: '#EDEDED',
     ctaText: '#121212',
+    diffAdd: '#162E1F',
+    diffDel: '#361419',
   },
   status: {
     awaiting: '#19D2C1',

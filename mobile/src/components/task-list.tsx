@@ -1,21 +1,19 @@
 import { groupTasks } from '@shared/state';
-import type { Decision } from '@shared/types';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { router } from 'expo-router';
+
 import { TaskRow } from '@/components/task-row';
-import { useRiftClient } from '@/rift/context';
-import { useDevices } from '@/rift/use-devices';
-import { useTasks } from '@/rift/use-tasks';
+import { taskHref } from '@/rift/routes';
+import { useTaskStore } from '@/rift/tasks';
 import { colors, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
 // Tasks of every online device, grouped the same way as the desktop sidebar.
 export function TaskList() {
   const c = usePalette();
-  const client = useRiftClient();
-  const { devices, error } = useDevices(client);
-  const state = useTasks(client, devices);
+  const { devices, devicesError: error, state, decide } = useTaskStore();
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 60_000);
@@ -27,21 +25,6 @@ export function TaskList() {
   const groups = groupTasks(tasks, now);
   const online = (devices ?? []).filter((d) => d.online).length;
   const waiting = tasks.filter((t) => t.status === 'waiting').length;
-
-  const decide = async (
-    device: string,
-    taskId: string,
-    requestId: string,
-    decision: Decision,
-  ): Promise<string | null> => {
-    if (!client) return '还没有连上 Rift';
-    try {
-      await client.respond(device, taskId, requestId, { decision });
-      return null;
-    } catch (e) {
-      return e instanceof Error ? e.message : String(e);
-    }
-  };
 
   return (
     <>
@@ -82,6 +65,7 @@ export function TaskList() {
                   deviceOnline={d?.online ?? false}
                   now={now}
                   onDecide={(rid, dec) => decide(t.device, t.id, rid, dec)}
+                  onOpen={() => router.push(taskHref(t.device, t.id))}
                 />
               );
             })}

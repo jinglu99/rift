@@ -1,51 +1,12 @@
-import type { Device, Event, Task } from '@shared/types';
+import type { Device, Event } from '@shared/types';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { TaskList } from '@/components/task-list';
 import { RiftError } from '@/rift/client';
 import { RiftContext } from '@/rift/context';
+import { TasksProvider } from '@/rift/tasks';
 import { fakeClient } from '@/test-utils/fake-client';
-
-function dev(id: string, name: string, online: boolean): Device {
-  return {
-    online,
-    local: false,
-    info: {
-      device_id: id,
-      name,
-      owner: 'u',
-      platform: 'darwin/arm64',
-      riftd_version: '0.1.1',
-      protocol: 1,
-      agents: [],
-      workdirs: [],
-      load: { cpu: 0, mem_used: 0, mem_total: 0, disk: 0, running_tasks: 0 },
-    },
-  };
-}
-
-function task(
-  id: string,
-  status: Task['status'],
-  over: Partial<Task> = {},
-): Task {
-  const now = new Date().toISOString();
-  return {
-    id,
-    title: `任务 ${id}`,
-    agent: 'claude-code',
-    workdir: '/w',
-    permission_mode: 'ask',
-    status,
-    agent_session_id: '',
-    model: '',
-    created_at: now,
-    updated_at: now,
-    last_seq: 1,
-    last_error: '',
-    ...over,
-  };
-}
+import { dev, task } from '@/test-utils/fixtures';
 
 const ask: Event = {
   task_id: 't1',
@@ -67,7 +28,9 @@ async function show() {
   const f = fakeClient(devices);
   await render(
     <RiftContext.Provider value={f.client}>
-      <TaskList />
+      <TasksProvider>
+        <TaskList />
+      </TasksProvider>
     </RiftContext.Provider>,
   );
   await screen.findByText(/台设备在线/);

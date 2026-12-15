@@ -9,6 +9,7 @@ import WelcomeScreen from '@/app/welcome';
 import type { Fetch } from '@/rift/client';
 import type { NodeAddress, RiftNode } from '@/rift/node';
 import { RiftProvider } from '@/rift/session';
+import { TasksProvider } from '@/rift/tasks';
 
 jest.mock('react-native-safe-area-context', () => {
   const actual = jest.requireActual('react-native-safe-area-context');
@@ -31,7 +32,9 @@ function fakeNode(joined: boolean) {
 async function open(node: RiftNode, initialUrl = '/') {
   const Layout = () => (
     <RiftProvider node={node} fetch={noFetch}>
-      <Stack screenOptions={{ headerShown: false }} />
+      <TasksProvider>
+        <Stack screenOptions={{ headerShown: false }} />
+      </TasksProvider>
     </RiftProvider>
   );
   await renderRouter(

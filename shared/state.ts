@@ -249,6 +249,7 @@ export function changes(events: Event[], workdir: string): Change[] {
     const input = e.input ?? {};
     const p = String(input.file_path ?? input.notebook_path ?? '');
     if (!p) continue;
+    const lines = editDiff(e.tool ?? '', input) ?? [];
     const c = byPath.get(p) ?? {
       path: relative(p, workdir),
       added: 0,
@@ -256,26 +257,38 @@ export function changes(events: Event[], workdir: string): Change[] {
       lines: [],
     };
     byPath.set(p, c);
-    const add = (sign: '+' | '-', text: unknown) => {
-      for (const line of String(text ?? '').split('\n')) {
-        c.lines.push({ sign, text: line });
-        if (sign === '+') c.added++;
-        else c.removed++;
-      }
-    };
-    if (e.tool === 'Write') add('+', input.content);
-    else if (e.tool === 'MultiEdit' && Array.isArray(input.edits)) {
-      for (const ed of input.edits as Record<string, unknown>[]) {
-        add('-', ed.old_string);
-        add('+', ed.new_string);
-      }
-    } else if (e.tool === 'NotebookEdit') add('+', input.new_source);
-    else {
-      add('-', input.old_string);
-      add('+', input.new_string);
+    for (const l of lines) {
+      c.lines.push(l);
+      if (l.sign === '+') c.added++;
+      else c.removed++;
     }
   }
   return [...byPath.values()];
+}
+
+// editDiff is what an edit tool call changes, as removed then added lines; null for other tools.
+export function editDiff(
+  tool: string,
+  input: Record<string, unknown>,
+): DiffLine[] | null {
+  if (!editTools.has(tool)) return null;
+  const lines: DiffLine[] = [];
+  const add = (sign: '+' | '-', text: unknown) => {
+    for (const line of String(text ?? '').split('\n'))
+      lines.push({ sign, text: line });
+  };
+  if (tool === 'Write') add('+', input.content);
+  else if (tool === 'MultiEdit' && Array.isArray(input.edits)) {
+    for (const ed of input.edits as Record<string, unknown>[]) {
+      add('-', ed.old_string);
+      add('+', ed.new_string);
+    }
+  } else if (tool === 'NotebookEdit') add('+', input.new_source);
+  else {
+    add('-', input.old_string);
+    add('+', input.new_string);
+  }
+  return lines;
 }
 
 export function relative(p: string, workdir: string): string {

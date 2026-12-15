@@ -20,6 +20,7 @@ type Props = {
   now: Date;
   // Resolves with an error message to show, or null when the answer was accepted.
   onDecide(requestId: string, decision: Decision): Promise<string | null>;
+  onOpen(): void;
 };
 
 const dotColor = {
@@ -37,6 +38,7 @@ export function TaskRow({
   deviceOnline,
   now,
   onDecide,
+  onOpen,
 }: Props) {
   const c = usePalette();
   const ask =
@@ -55,8 +57,12 @@ export function TaskRow({
 
   const line =
     task.status === 'error' ? task.last_error : !deviceOnline ? '设备离线' : '';
+  // The whole card opens the task; it stays out of the accessibility tree so the approve and deny
+  // buttons remain separately reachable, and the title carries the link for screen readers.
   return (
-    <View
+    <Pressable
+      accessible={false}
+      onPress={onOpen}
       style={[
         styles.row,
         { backgroundColor: c.surface, borderColor: c.separator },
@@ -70,7 +76,12 @@ export function TaskRow({
       />
       <View style={styles.main}>
         <View style={styles.head}>
-          <Text numberOfLines={2} style={[styles.title, { color: c.text }]}>
+          <Text
+            accessibilityRole="link"
+            onPress={onOpen}
+            numberOfLines={2}
+            style={[styles.title, { color: c.text }]}
+          >
             {task.title || '未命名任务'}
           </Text>
           <Text style={[styles.time, { color: c.textTertiary }]}>
@@ -152,7 +163,7 @@ export function TaskRow({
           </Text>
         </View>
       </View>
-    </View>
+    </Pressable>
   );
 }
 

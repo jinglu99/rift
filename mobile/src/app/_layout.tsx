@@ -4,13 +4,16 @@ import { useState } from 'react';
 
 import { nativeNode } from '@/rift/node';
 import { RiftProvider } from '@/rift/session';
+import { TasksProvider } from '@/rift/tasks';
 
 export default function RootLayout() {
   const [node] = useState(nativeNode);
   return (
     <RiftProvider node={node}>
-      <StatusBar style="auto" />
-      <Stack screenOptions={{ headerShown: false }} />
+      <TasksProvider>
+        <StatusBar style="auto" />
+        <Stack screenOptions={{ headerShown: false }} />
+      </TasksProvider>
     </RiftProvider>
   );
 }
