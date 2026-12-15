@@ -272,6 +272,7 @@ test('search finds settings, projects and devices', async () => {
   rig = await launch();
   const { page } = rig;
   const title = page.locator('.head .title:visible');
+  await expect(page.getByRole('button', { name: /^新建任务/ })).toBeVisible();
   await page.keyboard.press('Meta+,');
   await expect(title).toHaveText('通用');
   const search = page.getByRole('textbox', { name: '搜索设置' });

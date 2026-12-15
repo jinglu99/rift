@@ -76,7 +76,7 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 
 func (s Services) mountDevices(mux *http.ServeMux, info InfoFunc) {
 	mux.HandleFunc("GET /v1/devices", func(w http.ResponseWriter, r *http.Request) {
-		list := []protocol.Device{{Info: info(r), Online: true, Local: true}}
+		list := []protocol.Device{{Info: info(r), Online: true, Local: true, Mine: true}}
 		if d := s.joined().Devices; d != nil {
 			list = append(list, d.List()...)
 		}

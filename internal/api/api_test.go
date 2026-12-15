@@ -419,7 +419,7 @@ func TestDevicesEndpoints(t *testing.T) {
 	h := Handler(self, Services{})
 	code, body := call(h, "GET", "/v1/devices")
 	var list []protocol.Device
-	if err := json.Unmarshal([]byte(body), &list); code != 200 || err != nil || len(list) != 1 || !list[0].Local || !list[0].Online || list[0].Info.Name != "mac" {
+	if err := json.Unmarshal([]byte(body), &list); code != 200 || err != nil || len(list) != 1 || !list[0].Local || !list[0].Mine || !list[0].Online || list[0].Info.Name != "mac" {
 		t.Fatalf("logged out = %d %s", code, body)
 	}
 
