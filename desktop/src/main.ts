@@ -170,6 +170,14 @@ app.whenReady().then(() => {
     riftdRequest('POST', `${task(device, id)}/queue/resume`),
   );
   ipcMain.handle(
+    'riftd:step',
+    (_e, device: string, id: string, toolUseId: string, action: string) =>
+      riftdRequest(
+        'POST',
+        `${task(device, id)}/steps/${encodeURIComponent(toolUseId)}/${action === 'background' ? 'background' : 'stop'}`,
+      ),
+  );
+  ipcMain.handle(
     'riftd:permission-mode',
     (_e, device: string, id: string, mode: PermissionMode) =>
       riftdRequest('PUT', `${task(device, id)}/permission_mode`, {

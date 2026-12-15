@@ -157,7 +157,7 @@ test('folds steps, shows a sub-agent as a card and renders Markdown', async () =
 
   await page.getByLabel('消息').fill('[[subagent]]');
   await page.getByLabel('消息').press('Enter');
-  const card = page.locator('button.agent');
+  const card = page.locator('.agent');
   await expect(card.getByText('子 agent · 查找入口')).toBeVisible();
   await expect(card.getByText('已完成 · 1 步')).toBeVisible();
   await expect(page.getByText('运行 ls cmd')).toBeHidden();
@@ -204,7 +204,7 @@ test('opens nested sub-agents in the drawer and marks a failed result', async ()
   await newTask(rig, '[[nested]]');
   await expect(page.getByText('梳理完了')).toBeVisible();
 
-  await page.locator('button.agent', { hasText: '梳理入口' }).click();
+  await page.locator('.agent', { hasText: '梳理入口' }).click();
   const drawer = page.getByRole('complementary', { name: '子 agent' });
   await expect(drawer.getByLabel('指令').locator('strong')).toHaveText('riftd');
   await expect(
@@ -214,7 +214,7 @@ test('opens nested sub-agents in the drawer and marks a failed result', async ()
     0,
   );
 
-  const inner = drawer.locator('button.agent', { hasText: '确认 main 函数' });
+  const inner = drawer.locator('.agent', { hasText: '确认 main 函数' });
   await expect(inner.getByText('出错 · 1 步')).toBeVisible();
   await inner.click();
   await expect(drawer.getByLabel('指令')).toHaveText('读 cmd/riftd/main.go');
@@ -231,7 +231,7 @@ test('drags the side panel wider, keeps it after a reload, double-click restores
   rig = await launch();
   const { page } = rig;
   await newTask(rig, '[[subagent]]');
-  const card = page.locator('button.agent');
+  const card = page.locator('.agent');
   await expect(card.getByText('已完成 · 1 步')).toBeVisible();
   const changes = page.getByRole('complementary', { name: '改动' });
   const drawer = page.getByRole('complementary', { name: '子 agent' });
@@ -468,4 +468,62 @@ test('during a turn, queued messages wait for it and steered ones go in at once'
   });
   await expect(mine.filter({ hasText: '撤回这条' })).toHaveCount(0);
   await expect(mine).toHaveCount(3);
+});
+
+test('stops a running command on its own and moves a sub-agent to the background', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '[[longtask bash 60000]]');
+  const step = page.locator('details.tool', { hasText: '运行 sleep 30' });
+  await expect(step.locator('summary .run')).toHaveText('运行中');
+  await expect(step.getByRole('button', { name: '转到后台' })).toBeVisible();
+  await step.getByRole('button', { name: '终止' }).click();
+  await expect(step.locator('summary .run')).toHaveText('已终止');
+  await expect(step.getByRole('button', { name: '终止' })).toHaveCount(0);
+  await expect(page.getByText('这一步被终止了')).toBeVisible();
+
+  await page.getByLabel('消息').fill('[[longtask agent 4000]]');
+  await page.getByLabel('消息').press('Enter');
+  const card = page.locator('.agent', { hasText: '长时间检查' });
+  await expect(card.getByText('运行中 · 0 步')).toBeVisible();
+  await card.getByRole('button', { name: '转到后台' }).click();
+  await expect(card.getByText('后台运行中 · 0 步')).toBeVisible();
+  await expect(card.getByRole('button', { name: '转到后台' })).toHaveCount(0);
+  await expect(card.getByRole('button', { name: '终止' })).toBeVisible();
+  await expect(page.getByText('已转到后台', { exact: true })).toBeVisible();
+  await card.locator('.open').click();
+  const drawer = page.getByRole('complementary', { name: '子 agent' });
+  await expect(drawer.locator('.itabs').getByText('后台运行中')).toBeVisible();
+  await expect(card.getByText('已完成 · 0 步')).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(drawer.locator('.itabs').getByText('已完成')).toBeVisible();
+});
+
+test('a command started in the background keeps running after the turn and can be stopped', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '[[longtask bash 60000 bg]]');
+  await expect(page.getByText('已在后台启动')).toBeVisible();
+  const step = page.locator('details.tool', { hasText: '运行 sleep 30' });
+  await expect(step.locator('summary .run')).toHaveText('后台运行中');
+  await expect(step.getByRole('button', { name: '转到后台' })).toHaveCount(0);
+  await step.getByRole('button', { name: '终止' }).click();
+  await expect(step.locator('summary .run')).toHaveText('已终止');
+});
+
+test('shows why a step could not be stopped or moved to the background', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '[[longtask bash 60000 nocontrol]]');
+  const step = page.locator('details.tool', { hasText: '运行 sleep 30' });
+  await step.getByRole('button', { name: '终止' }).click();
+  await expect(page.getByRole('alert')).toContainText(
+    '没能终止：stop_task is not supported in this context',
+  );
+  await step.getByRole('button', { name: '转到后台' }).click();
+  await expect(page.getByRole('alert')).toContainText(
+    '没能转到后台：background_tasks is not supported in this context',
+  );
+  await expect(step.locator('summary .run')).toHaveText('运行中');
 });

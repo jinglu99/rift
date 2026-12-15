@@ -79,7 +79,7 @@ describe('currentStep', () => {
     id: key,
     tool: 'Bash',
     input: { command: `run ${key}` },
-    done,
+    state: done ? ('done' as const) : ('running' as const),
   });
 
   it('is the unfinished last step', () => {

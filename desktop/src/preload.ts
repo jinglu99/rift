@@ -26,6 +26,8 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:queue-steer', device, id, qid),
   resumeQueue: (device, id) =>
     ipcRenderer.invoke('riftd:queue-resume', device, id),
+  stepAction: (device, id, toolUseId, action) =>
+    ipcRenderer.invoke('riftd:step', device, id, toolUseId, action),
   setPermissionMode: (device, id, mode) =>
     ipcRenderer.invoke('riftd:permission-mode', device, id, mode),
   setTitle: (device, id, title) =>

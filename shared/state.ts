@@ -3,6 +3,7 @@ import type {
   Event,
   PermissionDecisionResponse,
   QueuedMessage,
+  StepStatus,
   Task,
 } from './types';
 
@@ -257,7 +258,12 @@ function denyText(e: Event): string {
   }
 }
 
-// Step is one tool call in the conversation; done once it has a result, was denied or its turn ended.
+// RunState is how a step or sub-agent is doing: running in the foreground or in the background,
+// or how it ended.
+export type RunState = 'running' | 'background' | 'done' | 'error' | 'stopped';
+
+// Step is one tool call in the conversation. A step the agent announced as a task (task_started)
+// ends with its task_finished; any other step ends with its result, a denial or the end of its turn.
 export type Step = {
   kind: 'tool';
   key: string;
@@ -267,7 +273,9 @@ export type Step = {
   result?: string;
   isError?: boolean;
   denied?: string;
-  done: boolean;
+  state: RunState;
+  // The agent-side task id, needed to stop this step on its own.
+  taskId?: string;
 };
 
 // AgentCard is a sub-agent call holding everything the sub-agent did and said.
@@ -282,7 +290,8 @@ export type AgentCard = {
   result?: string;
   isError?: boolean;
   denied?: string;
-  state: 'running' | 'done' | 'stopped';
+  state: RunState;
+  taskId?: string;
   steps: number;
   items: Block[];
 };
@@ -301,6 +310,7 @@ export function conversation(events: Event[]): Block[] {
   const main: Box = { items: [], live: null };
   const boxes = new Map<string, Box>();
   const calls = new Map<string, Step | AgentCard>();
+  const runs = new Map<string, Run>();
   const toolOfRequest = new Map<string, string>();
   const key = (e: Event) => `${e.seq}`;
   const boxOf = (e: Event) =>
@@ -311,10 +321,7 @@ export function conversation(events: Event[]): Block[] {
       if (b.live) b.live.streaming = false;
       b.live = null;
     }
-    for (const c of calls.values()) {
-      if (c.kind === 'tool') c.done = true;
-      else if (c.state === 'running') c.state = 'stopped';
-    }
+    for (const r of runs.values()) r.ended = true;
   };
   for (const e of events) {
     switch (e.type) {
@@ -369,6 +376,7 @@ export function conversation(events: Event[]): Block[] {
           if (id) {
             boxes.set(id, { items: card.items, live: null });
             calls.set(id, card);
+            runs.set(id, { parent: e.parent_tool_use_id, ended: false });
           }
         } else {
           const step: Step = {
@@ -377,12 +385,15 @@ export function conversation(events: Event[]): Block[] {
             id,
             tool,
             input,
-            done: false,
+            state: 'running',
           };
           const last = b.items[b.items.length - 1];
           if (last?.kind === 'steps') last.steps.push(step);
           else b.items.push({ kind: 'steps', key: key(e), steps: [step] });
-          if (id) calls.set(id, step);
+          if (id) {
+            calls.set(id, step);
+            runs.set(id, { parent: e.parent_tool_use_id, ended: false });
+          }
         }
         const owner = e.parent_tool_use_id
           ? calls.get(e.parent_tool_use_id)
@@ -395,8 +406,19 @@ export function conversation(events: Event[]): Block[] {
         if (!c) break;
         c.result = e.text ?? '';
         c.isError = e.is_error;
-        if (c.kind === 'tool') c.done = true;
-        else c.state = 'done';
+        break;
+      }
+      case 'task_started': {
+        const c = calls.get(e.tool_use_id ?? '');
+        const r = runs.get(e.tool_use_id ?? '');
+        if (!c || !r) break;
+        if (e.agent_task_id) c.taskId = e.agent_task_id;
+        if (e.background) r.background = true;
+        break;
+      }
+      case 'task_finished': {
+        const r = runs.get(e.tool_use_id ?? '');
+        if (r && e.step_status) r.finished = e.step_status;
         break;
       }
       case 'permission_request':
@@ -408,7 +430,6 @@ export function conversation(events: Event[]): Block[] {
         const c = calls.get(toolOfRequest.get(e.request_id) ?? '');
         if (!c) break;
         c.denied = denyText(e);
-        if (c.kind === 'tool') c.done = true;
         break;
       }
       case 'turn_done':
@@ -429,7 +450,72 @@ export function conversation(events: Event[]): Block[] {
         break;
     }
   }
+  // Parents come before their children in the map, so a sub-agent's state is known for its steps.
+  const shielded = new Set<string>();
+  for (const [id, c] of calls) {
+    const r = runs.get(id)!;
+    const parent = r.parent ? calls.get(r.parent) : undefined;
+    c.state = runState(
+      c,
+      r,
+      parent?.state,
+      !!r.parent && shielded.has(r.parent),
+    );
+    if (c.state === 'background' || (r.parent && shielded.has(r.parent)))
+      shielded.add(id);
+  }
   return main.items;
+}
+
+type Run = {
+  parent?: string;
+  // Its turn ended, or the process stopped, while it had no result.
+  ended: boolean;
+  background?: boolean;
+  finished?: StepStatus;
+};
+
+const finishedState: Record<StepStatus, RunState> = {
+  completed: 'done',
+  failed: 'error',
+  stopped: 'stopped',
+};
+
+// runState: a task's own ending wins; a background result only says it was moved there; steps
+// inside a sub-agent that runs in the background outlive the turn that started it.
+function runState(
+  c: Step | AgentCard,
+  r: Run,
+  parent: RunState | undefined,
+  inBackground: boolean,
+): RunState {
+  if (r.finished) return finishedState[r.finished];
+  if (r.background) return 'background';
+  if (c.result !== undefined) return c.isError ? 'error' : 'done';
+  if (c.denied) return 'done';
+  if (parent && parent !== 'running' && parent !== 'background')
+    return 'stopped';
+  if (r.ended && !inBackground) return 'stopped';
+  return 'running';
+}
+
+// isLive says a step or sub-agent is still running, in the foreground or the background.
+export const isLive = (s: RunState) => s === 'running' || s === 'background';
+
+// runText is the status a step or sub-agent card shows.
+export function runText(s: RunState): string {
+  switch (s) {
+    case 'running':
+      return '运行中';
+    case 'background':
+      return '后台运行中';
+    case 'done':
+      return '已完成';
+    case 'error':
+      return '出错';
+    case 'stopped':
+      return '已终止';
+  }
 }
 
 const stepKinds: [(tool: string) => boolean, (n: number) => string][] = [

@@ -44,5 +44,5 @@ export function currentStep(items: Block[]): Step | null {
   const last = items[items.length - 1];
   if (last?.kind !== 'steps') return null;
   const step = last.steps[last.steps.length - 1];
-  return step.done ? null : step;
+  return step.state === 'running' ? step : null;
 }

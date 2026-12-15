@@ -22,10 +22,13 @@ import {
   changes,
   conversation,
   type DeviceTask,
+  isLive,
   pendingRequests,
   permissionTitle,
   queueOf,
   requestDetail,
+  type RunState,
+  runText,
   type Step,
   stepsSummary,
   toolLabel,
@@ -45,7 +48,64 @@ const toolIcon = (tool: string): IconName =>
             ? 'file'
             : 'tool';
 
-function StepRow({ step, workdir }: { step: Step; workdir: string }) {
+export type StepAction = 'stop' | 'background';
+type OnStep = (id: string, action: StepAction) => void;
+
+// Only commands and sub-agents can be stopped or moved to the background on their own.
+const controllable = (tool: string) =>
+  tool === 'Bash' || tool === 'Agent' || tool === 'Task';
+
+function RunStatus({ state }: { state: RunState }) {
+  return (
+    <span className={`run ${state}`}>
+      {isLive(state) ? (
+        <span className="spin" aria-hidden />
+      ) : (
+        state === 'done' && <Icon name="check" size={12} />
+      )}
+      {runText(state)}
+    </span>
+  );
+}
+
+// StepActions are the stop and background buttons of a running command or sub-agent.
+function StepActions(props: {
+  id: string;
+  tool: string;
+  state: RunState;
+  onStep: OnStep;
+}) {
+  if (!props.id || !controllable(props.tool) || !isLive(props.state))
+    return null;
+  const act = (action: StepAction) => (e: React.MouseEvent) => {
+    // The buttons sit inside a <summary>; a click must not fold the row.
+    e.preventDefault();
+    e.stopPropagation();
+    props.onStep(props.id, action);
+  };
+  return (
+    <span className="step-acts">
+      <button className="sbtn" onClick={act('stop')}>
+        终止
+      </button>
+      {props.state === 'running' && (
+        <button className="sbtn" onClick={act('background')}>
+          转到后台
+        </button>
+      )}
+    </span>
+  );
+}
+
+function StepRow({
+  step,
+  workdir,
+  onStep,
+}: {
+  step: Step;
+  workdir: string;
+  onStep: OnStep;
+}) {
   const command = step.tool === 'Bash' ? String(step.input.command ?? '') : '';
   return (
     <details className="tool">
@@ -54,8 +114,17 @@ function StepRow({ step, workdir }: { step: Step; workdir: string }) {
         <span className="n grow">
           {toolLabel(step.tool, step.input, workdir)}
         </span>
-        {step.denied && <span className="denied">{step.denied}</span>}
-        {!step.done && <span className="spin" aria-label="进行中" />}
+        {step.denied ? (
+          <span className="denied">{step.denied}</span>
+        ) : (
+          <RunStatus state={step.state} />
+        )}
+        <StepActions
+          id={step.id}
+          tool={step.tool}
+          state={step.state}
+          onStep={onStep}
+        />
         <Icon name="chevron" />
       </summary>
       {command && <pre className="full">{command}</pre>}
@@ -69,22 +138,32 @@ function StepRow({ step, workdir }: { step: Step; workdir: string }) {
 }
 
 // StepsRow folds consecutive tool calls into one line; a lone step is shown as itself.
-function StepsRow({ steps, workdir }: { steps: Step[]; workdir: string }) {
-  if (steps.length === 1) return <StepRow step={steps[0]} workdir={workdir} />;
+function StepsRow({
+  steps,
+  workdir,
+  onStep,
+}: {
+  steps: Step[];
+  workdir: string;
+  onStep: OnStep;
+}) {
+  if (steps.length === 1)
+    return <StepRow step={steps[0]} workdir={workdir} onStep={onStep} />;
   const current = steps[steps.length - 1];
   const tools = new Set(steps.map((s) => s.tool));
+  const live = steps.filter((s) => isLive(s.state)).length;
   return (
     <details className="tool tool-group">
       <summary>
         <Icon name={tools.size === 1 ? toolIcon(current.tool) : 'tool'} />
         <span className="n grow">
-          {current.done
-            ? stepsSummary(steps)
-            : toolLabel(current.tool, current.input, workdir)}
+          {current.state === 'running'
+            ? toolLabel(current.tool, current.input, workdir)
+            : stepsSummary(steps)}
         </span>
-        {!current.done && (
+        {live > 0 && (
           <>
-            <span className="cnt tnum">第 {steps.length} 步</span>
+            <span className="cnt tnum">{live} 个运行中</span>
             <span className="spin" aria-label="进行中" />
           </>
         )}
@@ -92,42 +171,43 @@ function StepsRow({ steps, workdir }: { steps: Step[]; workdir: string }) {
       </summary>
       <div className="sub">
         {steps.map((s) => (
-          <StepRow key={s.key} step={s} workdir={workdir} />
+          <StepRow key={s.key} step={s} workdir={workdir} onStep={onStep} />
         ))}
       </div>
     </details>
   );
 }
 
-const agentState = (c: AgentCard) =>
-  c.state === 'running'
-    ? '进行中'
-    : c.state === 'stopped'
-      ? '已停止'
-      : c.isError
-        ? '出错'
-        : '已完成';
-
 // AgentRow is a sub-agent call; clicking it opens the sub-agent's conversation in the side drawer.
 function AgentRow({
   card,
   onOpen,
+  onStep,
 }: {
   card: AgentCard;
   onOpen: (key: string) => void;
+  onStep: OnStep;
 }) {
   return (
-    <button className="agent" onClick={() => onOpen(card.key)}>
-      <Icon name="tool" />
-      <span className="n grow">
-        子 agent{card.description ? ` · ${card.description}` : ''}
-      </span>
-      <span className="st tnum">
-        {agentState(card)} · {card.steps} 步
-      </span>
-      {card.state === 'running' && <span className="spin" />}
-      <Icon name="chevron" />
-    </button>
+    <div className="agent">
+      <button className="open" onClick={() => onOpen(card.key)}>
+        <Icon name="tool" />
+        <span className="n grow">
+          子 agent{card.description ? ` · ${card.description}` : ''}
+        </span>
+        <span className="st tnum">
+          {runText(card.state)} · {card.steps} 步
+        </span>
+        {isLive(card.state) && <span className="spin" />}
+        <Icon name="chevron" />
+      </button>
+      <StepActions
+        id={card.id}
+        tool={card.tool}
+        state={card.state}
+        onStep={onStep}
+      />
+    </div>
   );
 }
 
@@ -135,9 +215,10 @@ type BlocksProps = {
   items: Block[];
   workdir: string;
   onOpen: (key: string) => void;
+  onStep: OnStep;
 };
 
-function Blocks({ items, workdir, onOpen }: BlocksProps) {
+function Blocks({ items, workdir, onOpen, onStep }: BlocksProps) {
   return items.map((b) => {
     switch (b.kind) {
       case 'user':
@@ -166,9 +247,18 @@ function Blocks({ items, workdir, onOpen }: BlocksProps) {
           </div>
         );
       case 'steps':
-        return <StepsRow key={b.key} steps={b.steps} workdir={workdir} />;
+        return (
+          <StepsRow
+            key={b.key}
+            steps={b.steps}
+            workdir={workdir}
+            onStep={onStep}
+          />
+        );
       case 'agent':
-        return <AgentRow key={b.key} card={b} onOpen={onOpen} />;
+        return (
+          <AgentRow key={b.key} card={b} onOpen={onOpen} onStep={onStep} />
+        );
     }
   });
 }
@@ -193,13 +283,14 @@ function AgentDrawer(props: {
   nested: boolean;
   workdir: string;
   onOpen: (key: string) => void;
+  onStep: OnStep;
   onBack: () => void;
   onClose: () => void;
   width: number;
   handle: ReactNode;
 }) {
   const { card, workdir } = props;
-  const now = card.state === 'running' ? currentStep(card.items) : null;
+  const now = isLive(card.state) ? currentStep(card.items) : null;
   const feedRef = useRef<HTMLDivElement>(null);
   const follow = useFollow(feedRef, card, card.key);
   return (
@@ -219,7 +310,15 @@ function AgentDrawer(props: {
         <span className="dtitle grow">
           子 agent{card.description ? ` · ${card.description}` : ''}
         </span>
-        <span className="dstate tnum">{agentState(card)}</span>
+        <span className="dstate tnum">
+          <RunStatus state={card.state} />
+        </span>
+        <StepActions
+          id={card.id}
+          tool={card.tool}
+          state={card.state}
+          onStep={props.onStep}
+        />
         <button className="ibtn icon" aria-label="关闭" onClick={props.onClose}>
           <Icon name="close" />
         </button>
@@ -230,7 +329,12 @@ function AgentDrawer(props: {
             <Markdown text={card.prompt} />
           </div>
         )}
-        <Blocks items={card.items} workdir={workdir} onOpen={props.onOpen} />
+        <Blocks
+          items={card.items}
+          workdir={workdir}
+          onOpen={props.onOpen}
+          onStep={props.onStep}
+        />
         {card.denied && <div className="denied">{card.denied}</div>}
         {card.result !== undefined && (
           <div
@@ -252,11 +356,13 @@ function AgentDrawer(props: {
           />
         )}
       </div>
-      {card.state === 'running' && (
+      {isLive(card.state) && (
         <div className="dnow" role="status">
           <span className="spin" />
           <span className="n">
-            {now ? toolLabel(now.tool, now.input, workdir) : '进行中'}
+            {now
+              ? toolLabel(now.tool, now.input, workdir)
+              : runText(card.state)}
           </span>
         </div>
       )}
@@ -384,6 +490,15 @@ export function TaskView(props: {
   const mode =
     req && text.trim() ? 'send' : composerMode(active, !!text.trim());
 
+  const onStep: OnStep = async (id, action) => {
+    setError('');
+    const r = await window.rift.stepAction(task.device, task.id, id, action);
+    if (!r.ok)
+      setError(
+        `${action === 'stop' ? '没能终止' : '没能转到后台'}：${r.error ?? '操作失败'}`,
+      );
+  };
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing || slash.onKeyDown(e)) return;
     if (e.key === 'Enter' && e.metaKey && req) {
@@ -472,6 +587,7 @@ export function TaskView(props: {
               items={items}
               workdir={task.workdir}
               onOpen={(key) => setSide(openAgent(key))}
+              onStep={onStep}
             />
           </div>
           {follow.away && (
@@ -637,6 +753,7 @@ export function TaskView(props: {
           nested={side.path.length > 1}
           workdir={task.workdir}
           onOpen={(key) => setSide((s) => enterAgent(s, key))}
+          onStep={onStep}
           onBack={() => setSide(back)}
           onClose={() => setSide(null)}
           width={sideWidth.width}

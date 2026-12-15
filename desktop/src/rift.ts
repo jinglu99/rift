@@ -62,6 +62,13 @@ export type Rift = {
   ): Promise<Reply<unknown>>;
   steerQueued(device: string, id: string, qid: string): Promise<Reply<unknown>>;
   resumeQueue(device: string, id: string): Promise<Reply<unknown>>;
+  // stepAction stops one running step or moves it to the background, by its tool_use_id.
+  stepAction(
+    device: string,
+    id: string,
+    toolUseId: string,
+    action: 'stop' | 'background',
+  ): Promise<Reply<unknown>>;
   setPermissionMode(
     device: string,
     id: string,

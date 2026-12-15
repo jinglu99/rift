@@ -13,6 +13,8 @@ import {
   stepsSummary,
   toolLabel,
   type State,
+  type AgentCard,
+  type Block,
 } from '../../shared/state';
 import type { Event, Task } from '../../shared/types';
 
@@ -406,10 +408,10 @@ describe('conversation', () => {
     ]);
     expect(b.map((x) => x.kind)).toEqual(['user', 'steps', 'say', 'steps']);
     const g = b[1] as Extract<(typeof b)[number], { kind: 'steps' }>;
-    expect(g.steps.map((s) => [s.tool, s.result, s.done])).toEqual([
-      ['Bash', 'ok', true],
-      ['Bash', 'ok', true],
-      ['Read', 'package a', true],
+    expect(g.steps.map((s) => [s.tool, s.result, s.state])).toEqual([
+      ['Bash', 'ok', 'done'],
+      ['Bash', 'ok', 'done'],
+      ['Read', 'package a', 'done'],
     ]);
     expect(stepsSummary(g.steps)).toBe('运行了 2 条命令，读取 1 个文件');
   });
@@ -429,7 +431,7 @@ describe('conversation', () => {
     );
   });
 
-  it('marks only the step still running, until the turn ends', () => {
+  it('marks only the step still running; the turn ending stops it', () => {
     const events = [
       call('u1', 'Bash', { command: 'go vet' }),
       result('u1', 'ok'),
@@ -439,14 +441,14 @@ describe('conversation', () => {
       ReturnType<typeof conversation>[number],
       { kind: 'steps' }
     >;
-    expect(live.steps.map((s) => s.done)).toEqual([true, false]);
+    expect(live.steps.map((s) => s.state)).toEqual(['done', 'running']);
     const ended = conversation([...events, ev('turn_done')])[0] as typeof live;
-    expect(ended.steps.map((s) => s.done)).toEqual([true, true]);
+    expect(ended.steps.map((s) => s.state)).toEqual(['done', 'stopped']);
     const stopped = conversation([
       ...events,
       ev('status', { status: 'interrupted' }),
     ])[0] as typeof live;
-    expect(stopped.steps.map((s) => s.done)).toEqual([true, true]);
+    expect(stopped.steps.map((s) => s.state)).toEqual(['done', 'stopped']);
   });
 
   it('keeps denied steps visible and counts them', () => {
@@ -462,8 +464,8 @@ describe('conversation', () => {
       call('u2', 'Bash', { command: 'ls' }),
     ]);
     const g = b[0] as Extract<(typeof b)[number], { kind: 'steps' }>;
-    expect(g.steps[0]).toMatchObject({ denied: '你拒绝了', done: true });
-    expect(g.steps[1].done).toBe(false);
+    expect(g.steps[0]).toMatchObject({ denied: '你拒绝了', state: 'done' });
+    expect(g.steps[1].state).toBe('running');
     expect(stepsSummary(g.steps)).toBe('运行了 2 条命令，1 步被拒绝');
   });
 
@@ -557,6 +559,99 @@ describe('conversation', () => {
       ev('status', { status: 'interrupted' }),
     ]);
     expect(b[0]).toMatchObject({ kind: 'agent', state: 'stopped' });
+  });
+
+  it('treats a result as finished only for steps not in the background', () => {
+    const started = (id: string, background = false) =>
+      ev('task_started', {
+        tool_use_id: id,
+        agent_task_id: `t_${id}`,
+        background,
+      });
+    const b = conversation([
+      call('u1', 'Bash', { command: 'sleep 30', run_in_background: true }),
+      started('u1', true),
+      result('u1', '已在后台运行'),
+      call('u2', 'Bash', { command: 'go test' }),
+      started('u2'),
+      result('u2', 'ok'),
+      call('u3', 'Bash', { command: 'make' }),
+      started('u3'),
+      ev('turn_done'),
+    ]);
+    const g = b[0] as Extract<(typeof b)[number], { kind: 'steps' }>;
+    expect(g.steps.map((s) => [s.state, s.taskId])).toEqual([
+      ['background', 't_u1'],
+      ['done', 't_u2'],
+      ['stopped', 't_u3'],
+    ]);
+  });
+
+  it('moves a running step to the background when task_started says so again', () => {
+    const b = conversation([
+      call('u1', 'Bash', { command: 'sleep 30' }),
+      ev('task_started', { tool_use_id: 'u1', agent_task_id: 'b1' }),
+      result('u1', '已转到后台运行'),
+      ev('task_started', {
+        tool_use_id: 'u1',
+        agent_task_id: 'b1',
+        background: true,
+      }),
+      ev('turn_done'),
+    ]);
+    const g = b[0] as Extract<(typeof b)[number], { kind: 'steps' }>;
+    expect(g.steps[0].state).toBe('background');
+  });
+
+  it('ends steps by task_finished: completed, failed or stopped', () => {
+    const finished = (id: string, step_status: Event['step_status']) =>
+      ev('task_finished', { tool_use_id: id, step_status, text: '摘要' });
+    const events = [
+      call('u1', 'Bash', { command: 'a', run_in_background: true }),
+      ev('task_started', { tool_use_id: 'u1', background: true }),
+      result('u1', '已在后台运行'),
+      call('u2', 'Bash', { command: 'b', run_in_background: true }),
+      ev('task_started', { tool_use_id: 'u2', background: true }),
+      result('u2', '已在后台运行'),
+      call('a1', 'Agent', { description: '后台检查' }),
+      ev('task_started', { tool_use_id: 'a1', background: true }),
+      result('a1', '已在后台启动'),
+      ev('turn_done'),
+    ];
+    const before = conversation(events);
+    expect((before[1] as AgentCard).state).toBe('background');
+    const b = conversation([
+      ...events,
+      finished('u1', 'completed'),
+      finished('u2', 'failed'),
+      finished('a1', 'stopped'),
+    ]);
+    const g = b[0] as Extract<(typeof b)[number], { kind: 'steps' }>;
+    expect(g.steps.map((s) => s.state)).toEqual(['done', 'error']);
+    expect(b[1]).toMatchObject({ kind: 'agent', state: 'stopped' });
+  });
+
+  it('keeps a background sub-agent and its steps running after the turn ends', () => {
+    const events = [
+      call('a1', 'Agent', { description: '后台检查' }),
+      ev('task_started', { tool_use_id: 'a1', background: true }),
+      result('a1', '已在后台启动'),
+      call('s1', 'Bash', { command: 'go test' }, 'a1'),
+      ev('turn_done'),
+      ev('status', { status: 'idle' }),
+      call('s2', 'Read', { file_path: '/w/a.go' }, 'a1'),
+    ];
+    const card = conversation(events)[0] as AgentCard;
+    expect(card.state).toBe('background');
+    const inner = card.items[0] as Extract<Block, { kind: 'steps' }>;
+    expect(inner.steps.map((s) => s.state)).toEqual(['running', 'running']);
+    const after = conversation([
+      ...events,
+      ev('task_finished', { tool_use_id: 'a1', step_status: 'completed' }),
+    ])[0] as AgentCard;
+    expect(after.state).toBe('done');
+    const steps = (after.items[0] as Extract<Block, { kind: 'steps' }>).steps;
+    expect(steps.map((s) => s.state)).toEqual(['stopped', 'stopped']);
   });
 
   it('streams replies and keeps notes like feed', () => {
