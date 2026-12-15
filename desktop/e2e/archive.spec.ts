@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { launch, type Rig } from './launch';
+import { launch, openNewTask, reloadToTasks, type Rig } from './launch';
 
 let rig: Rig | undefined;
 test.afterEach(async () => {
@@ -9,7 +9,7 @@ test.afterEach(async () => {
 
 async function newTask(rig: Rig, prompt: string, mode?: string) {
   const { page } = rig;
-  await page.getByRole('button', { name: /^新建任务/ }).click();
+  await openNewTask(page);
   await expect(
     page.getByRole('button', { name: '项目', exact: true }),
   ).toHaveAttribute('title', rig.workdir);
@@ -42,7 +42,7 @@ test('archives a finished task from its menu, finds it under 已归档 and bring
   await expect(archivedButton(page)).toContainText('1');
 
   // riftd keeps the flag, so a reload still hides it.
-  await page.reload();
+  await reloadToTasks(page);
   await expect(tasks(page)).toContainText('还没有任务');
 
   await archivedButton(page).click();

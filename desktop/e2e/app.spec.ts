@@ -832,7 +832,7 @@ test('side questions answer in the panel only, survive a reload and say when the
       .locator('summary .run'),
   ).toHaveText('后台运行中');
 
-  await page.reload();
+  await reloadToTasks(page);
   await reopen();
   await expect(
     side.getByText('侧边回答：还有呢（带着 1 条历史）'),
@@ -841,7 +841,7 @@ test('side questions answer in the panel only, survive a reload and say when the
   // After a restart Claude Code is not running; asking says so and starts nothing.
   await rig.stopRiftd();
   await rig.startRiftd();
-  await page.reload();
+  await reloadToTasks(page);
   await reopen();
   await expect(side.getByText('侧边回答：还有呢（带着 1 条历史）')).toBeVisible(
     {
