@@ -26,7 +26,7 @@
 | 16 | 运行中的命令和子 agent 要能区分运行中和已完成，要有终止按钮，还要有 Claude Code 里 Ctrl+B 转后台的按钮 | 1）状态只看“有没有收到结果”（`shared/state.ts` 的 `Step.done` / `AgentCard.state`）：转到后台的命令和子 agent 会立刻返回“已在后台启动”这条结果，于是被显示成已完成，实际还在跑；状态也只有一个转圈，没有“已完成 / 出错 / 已终止 / 后台运行中”的文字。2）riftd 只有整轮停止（`POST /v1/tasks/{id}/interrupt`），没有单独终止某一步、转到后台的接口。3）Claude Code 在 stream-json 模式下支持控制请求 `stop_task {task_id}`（终止一个任务）和 `background_tasks {tool_use_id}`（转到后台，即 Ctrl+B），并推送 `task_started`（带 task_id、tool_use_id、是否后台）和 `task_notification`（完成 / 失败 / 已停止）；riftd 目前没解析这些消息 | 见下方方案 L | 已修复（dfc61c7、ac781ec、1efd603；决策 0038；真实 Claude 下的控制请求格式待实测）；手机端已修复（66e9fe3；决策 0059） |
 | 17 | 一轮没结束时，希望能选“排队发送”或“插话发送”新提示 | 现在只有一种发法：一轮进行中输入框有字时按钮从“中断”变成“发送”，`internal/tasks/tasks.go` 的 `Send` 把消息立刻写进 Claude 的输入，什么时候被接收由 Claude 自己决定（Claude 在进行中的一轮里会在合适的时机把它收进来）；用户既不能选择，也看不到“已排队”，排着的消息不能改、不能撤回 | 见下方方案 M | 已修复（aa860e3、6755b6b、058fca7、c909f83；决策 0037；真实 Claude 下插话是否并入当前一轮待实测）；手机端已修复（66e9fe3；决策 0059） |
 | 18 | 新建任务的“工作目录”下拉显示完整路径；希望改叫“项目”，在设置页给每个项目配名称、初始化脚本等 | 下拉框（`desktop/src/NewTask.tsx`）直接把白名单路径当选项文字。riftd 的工作目录白名单只存路径（`internal/workdirs`，`GET/POST/DELETE /v1/workdirs`，`protocol.WorkdirRequest` 只有 `path`），没有名称或其他设置；侧边栏分组用 `shared/state.ts` 的 `dirName` 取路径最后一段 | 见下方方案 N | 已修复（b21b26b、a932b5e、f076f83、3632a28；决策 0040）；手机端已修复（6da93bc；决策 0059） |
-| 19 | 右侧栏要像 Cindy 一样能“添加面板”：文件浏览器、审查、Subagent、后台任务、侧边追问、浏览器、终端 | 右侧栏现在只能放两样东西之一：「改动」面板（文件列表，`desktop/src/TaskView.tsx`）或点子 agent 卡片打开的抽屉；没有面板选择页，也没有其余几种面板。其中“浏览文件”是需求 F28，排在 V1.1；后台任务的数据要等 #16 解析 Claude 的任务事件 | 见下方方案 O（分批）；第 3 批见方案 T；第 4 批（浏览器）见方案 V | 第 1 批已修复（58a3e4b、d57a31f；决策 0039：面板框架、审查、子 agent）；第 2 批已修复（bc9d060、6344eab、d9f441c；决策 0043：后台任务、侧边追问；真实 Claude 待体验）；第 3 批已修复（2c362ca、c4b2465；决策 0056：文件浏览器）；第 4 批已修复（dca2ca3；决策 0057：浏览器面板，只开本机任务的网页），第 5 批待做 |
+| 19 | 右侧栏要像 Cindy 一样能“添加面板”：文件浏览器、审查、Subagent、后台任务、侧边追问、浏览器、终端 | 右侧栏现在只能放两样东西之一：「改动」面板（文件列表，`desktop/src/TaskView.tsx`）或点子 agent 卡片打开的抽屉；没有面板选择页，也没有其余几种面板。其中“浏览文件”是需求 F28，排在 V1.1；后台任务的数据要等 #16 解析 Claude 的任务事件 | 见下方方案 O（分批）；第 3 批见方案 T；第 4 批（浏览器）见方案 V；第 5 批（终端）见方案 Y | 第 1 批已修复（58a3e4b、d57a31f；决策 0039：面板框架、审查、子 agent）；第 2 批已修复（bc9d060、6344eab、d9f441c；决策 0043：后台任务、侧边追问；真实 Claude 待体验）；第 3 批已修复（2c362ca、c4b2465；决策 0056：文件浏览器）；第 4 批已修复（dca2ca3；决策 0057：浏览器面板，只开本机任务的网页）；第 5 批已修复（决策 0058：终端，e2e 待合并后统一跑） |
 | 20 | Claude 用 AskUserQuestion 提问时，没有组件展示问题和选项，也没法作答；计划审批（ExitPlanMode）同样只是通用卡片 | riftd 把 AskUserQuestion 当成普通的工具审批（`can_use_tool`）原样交给桌面端：卡片标题是“想使用 AskUserQuestion”，下面直接显示 JSON，只有“批准 / 拒绝”。点“批准”时 riftd 把原输入原样回给 Claude（`internal/agent/claude/claude.go` 的 `Respond`），里面没有回答，Claude 拿不到用户的选择；“全部允许”模式下更是自动批准、用户根本看不到问题（`internal/policy/policy.go`）。Claude Code 2.1.336 收回答的方式是：批准时在 `updatedInput` 里带上 `answers`（键是问题原文，值是选中的选项文字，多选为数组），可选 `annotations` 标“跳过”等 | 见下方方案 P（含计划审批） | 已修复（ff312e0、5fd3106、49d69bf；决策 0041；真实 Claude 下的回答和计划审批待体验）；手机端已修复（6d738f9；决策 0059） |
 | 21 | 设置页找不到项目管理；希望设置页改成左侧导航、右侧设置项 | #18 已把“项目”放进设置页，但设置页是一整页从上往下排（`desktop/src/SettingsView.tsx`：服务端、本机后台服务、项目、设备），项目排第三节，要往下滚才看得到；节越来越多（后面还有 M4.5 的账户和设备），一页排下去不好找 | 先出设计：左侧导航 + 右侧设置项，界面稿确认后再定实现方案 | 设计已确认（替换任务侧边栏；通用 / 项目 / 设备｜账号 / 用户｜关于六类，分享放在单台设备里；默认进“通用”；本次运行内记住上次的分类；窄于 860px 收成图标并设窗口最小宽度；加“搜索设置”）；已修复（69cb5b1；决策 0044；#24 的系统通知开关已并进“通用”） |
 | 22 | 左侧栏的项目分组标题没有快捷按钮和“更多操作”菜单（参考 Cindy：悬停出现 ⋯ 和新建任务，菜单有项目设置、新建任务、在访达中打开等） | 左侧栏（`desktop/src/Sidebar.tsx`）的分组标题 `GroupHead` 只能点击展开和收起，没有任何操作；任务行的菜单 `TaskMenu` 也只有“重命名”。Cindy 菜单里的几项 Rift 还没有对应功能：消息通知（桌面端没有通知）、搜索任务、归档任务、任务文件浏览（#19 第 3 批） | 见下方方案 Q | 已修复（84785dd、0837bc9；决策 0045） |
@@ -232,13 +232,6 @@
 5. 终端（先单独确认依赖和安全）
 
 每批一个会话，各自写决策、测试、e2e；只做桌面端和 riftd，手机端以后再说。
-
-**第 5 批：终端（方案草稿，等负责人确认后再写代码）**。完整技术方案见 [plans/f19-terminal-panel.md](../plans/f19-terminal-panel.md)，决策草稿 [0058](../decisions/0058-terminal-panel.md)。要点：
-- **依赖**：riftd 加 `creack/pty`（MIT，纯 Go 零依赖，已在 go.sum，由 tailscale 固定版本）；WebSocket 复用 #28 决策 0050 已确认的 `coder/websocket`（已经链接进 riftd，不增加成本）。桌面端渲染进程加 `@xterm/xterm` + `@xterm/addon-fit`（MIT，xterm.js 官方维护，VS Code 在用，打包后 gzip 约 88 KB + 20 KB），主进程加 `ws`（MIT，零依赖，157 KB；Electron 自带的 WebSocket 连不了 Unix socket）。只用标准库也能做伪终端（自己发 ioctl），但等于分平台重写 creack/pty，不推荐。
-- **安全**：只给设备主人，在 riftd 接口里用 `ownerOnly` 强制，远程先经 `auth.Remote`，被分享的用户一律 403、不启动进程；起始目录固定为任务项目目录并重新检查白名单——但终端本质是远程执行任意命令，白名单拦不住 `cd`，所以只给主人；终端内容只在内存里留最近 256 KiB 用于重连，不写日志、SQLite、任务事件。
-- **传输**：`GET /v1/tasks/{id}/terminal` 升级为 WebSocket，二进制消息是终端字节，文本消息是 `resize` / `close` / `hello` / `exit`；本机经本地 socket，跨设备沿用 `/v1/devices/{id}/…` 转发（ReverseProxy 原生支持升级），#28 之后在端到端加密的中转隧道里透明通过；riftd 每 25 秒 ping，避免中转“10 分钟没字节就断”；断线按偏移重连补发。窗口尺寸变化由 xterm 的 fit 插件算出行列，经 `resize` 消息设到伪终端。不用 SSE + 每键 POST：转发写请求不复用连接，打字会卡。
-- **生命周期**：每任务 1 个、每设备 8 个；切任务、断网不关闭；关标签、shell 退出、30 分钟没人接、riftd 停止、任务删除或归档时关闭（SIGHUP，2 秒后 SIGKILL）；`nohup` / tmux 脱离终端的进程不追杀，和普通终端一致。
-- **要负责人确认**：① 上面 4 个新增依赖；② 终端 = 设备主人远程执行任意命令、只给主人；③ 传输用 WebSocket。
 
 ### P. AskUserQuestion 提问卡片（#20）
 
@@ -449,6 +442,15 @@
 **10. 需要人工验收**：对话页的折叠和 Markdown 排版、子 agent 页面和返回手势、长按菜单和改名弹层、提问 / 计划卡片在键盘弹起时的布局、排队列表、字母图标颜色（浅色 / 深色）、重启 App 后折叠状态保留（需要重新打包，async-storage 有原生代码）。
 
 **11. 我替你定的**：Markdown 自己写解析器而不新增库；插话和转后台一起做；手机端不做初始化脚本开关和重跑按钮；子 agent 用单独页面而不是弹层。以上都不属于“重要”级别，直接做。
+### Y. 右侧栏的“终端”面板（#19 第 5 批）
+
+完整技术方案见 [plans/f19-terminal-panel.md](../plans/f19-terminal-panel.md)，决策 [0058](../decisions/0058-terminal-panel.md)。
+
+- **依赖**：riftd 加 `creack/pty`（MIT，纯 Go 零依赖，已在 go.sum，由 tailscale 固定版本）；WebSocket 复用 #28 决策 0050 已确认的 `coder/websocket`（已经链接进 riftd，不增加成本）。桌面端渲染进程加 `@xterm/xterm` + `@xterm/addon-fit`（MIT，xterm.js 官方维护，VS Code 在用，打包后 gzip 约 88 KB + 20 KB），主进程加 `ws`（MIT，零依赖，157 KB；Electron 自带的 WebSocket 连不了 Unix socket）。只用标准库也能做伪终端（自己发 ioctl），但等于分平台重写 creack/pty，不推荐。
+- **安全**：只给设备主人，在 riftd 接口里用 `ownerGuard` 强制，远程先经 `auth.Remote`，被分享的用户一律 403、不启动进程；起始目录固定为任务项目目录并重新检查白名单——但终端本质是远程执行任意命令，白名单拦不住 `cd`，所以只给主人；终端内容只在内存里留最近 256 KiB 用于重连，不写日志、SQLite、任务事件。
+- **传输**：`GET /v1/tasks/{id}/terminal` 升级为 WebSocket，二进制消息是终端字节，文本消息是 `resize` / `close` / `hello` / `exit`；本机经本地 socket，跨设备沿用 `/v1/devices/{id}/…` 转发（ReverseProxy 原生支持升级），#28 之后在端到端加密的中转隧道里透明通过；riftd 每 25 秒 ping，避免中转“10 分钟没字节就断”；断线按偏移重连补发。窗口尺寸变化由 xterm 的 fit 插件算出行列，经 `resize` 消息设到伪终端。不用 SSE + 每键 POST：转发写请求不复用连接，打字会卡。
+- **生命周期**：每任务 1 个、每设备 8 个；切任务、断网不关闭；关标签、shell 退出、30 分钟没人接、riftd 停止、任务归档（单个或按项目批量）时关闭（SIGHUP，2 秒后 SIGKILL）；Rift 还没有删除任务；`nohup` / tmux 脱离终端的进程不追杀，和普通终端一致。
+- **已确认**（2026-12-15 负责人）：① 上面 4 个新增依赖；② 终端 = 设备主人远程执行任意命令、只给主人；③ 传输用 WebSocket。
 
 ### Z. 局域网地址允许用 http 登录（#29）
 
