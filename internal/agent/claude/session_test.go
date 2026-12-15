@@ -773,3 +773,19 @@ func TestArgsPinProviderEndpointInSettings(t *testing.T) {
 		t.Fatalf("subscription run sets env in settings: %v", s)
 	}
 }
+
+func TestAgentSeesWorkdirAsGiven(t *testing.T) {
+	real := t.TempDir()
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	// A stale PWD makes the agent resolve the symlink, and paths it reports stop matching the task's workdir.
+	s := start(t, t.TempDir(), agent.SessionSpec{Workdir: link})
+	send(t, s, "[[pwd]]")
+	for _, ev := range until(t, s, protocol.EventTurnDone) {
+		if ev.Type == protocol.EventAssistantText && ev.Text != "cwd: "+link {
+			t.Fatalf("agent cwd = %q, want %q", ev.Text, "cwd: "+link)
+		}
+	}
+}

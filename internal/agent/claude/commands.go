@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 
 	"rift/internal/agent"
@@ -55,12 +54,12 @@ func (a *Adapter) probeInit(ctx context.Context, workdir string) (initProbeResul
 	if err != nil {
 		return initProbeResult{}, fmt.Errorf("本机没有安装 Claude Code: %w", err)
 	}
-	env, err := BuildEnv(os.Environ(), agent.SessionSpec{})
+	cmd := exec.CommandContext(ctx, path, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
+	cmd.Dir = workdir
+	env, err := BuildEnv(cmd.Environ(), agent.SessionSpec{})
 	if err != nil {
 		return initProbeResult{}, err
 	}
-	cmd := exec.CommandContext(ctx, path, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
-	cmd.Dir = workdir
 	cmd.Env = env
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

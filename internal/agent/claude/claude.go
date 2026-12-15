@@ -175,12 +175,13 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 	if err != nil {
 		return nil, fmt.Errorf("本机没有安装 Claude Code: %w", err)
 	}
-	env, err := BuildEnv(os.Environ(), spec)
+	cmd := exec.Command(path, Args(spec)...)
+	cmd.Dir = spec.Workdir
+	// cmd.Environ, unlike os.Environ, points PWD at Dir, which an explicit cmd.Env would otherwise leave stale.
+	env, err := BuildEnv(cmd.Environ(), spec)
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(path, Args(spec)...)
-	cmd.Dir = spec.Workdir
 	cmd.Env = env
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
