@@ -1,0 +1,116 @@
+.dock-card .card-body {
+  max-height: 360px;
+  overflow: auto;
+  margin-top: 10px;
+  padding: 1px 2px 1px 1px;
+}
+.dock-card .card-body.plan {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--color-bg);
+  border: 0.5px solid var(--color-separator);
+  font: 400 13px/20px var(--font-sans);
+}
+.ask-q + .ask-q {
+  margin-top: 14px;
+}
+.ask-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.ask-tag {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--color-fill);
+  font: 500 11px/18px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.ask-text {
+  font: 500 13px/20px var(--font-sans);
+  color: var(--color-ink);
+}
+.ask-head small {
+  font: 400 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.ask-opts {
+  display: grid;
+  gap: 4px;
+}
+.ask-opt {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 8px;
+  background: var(--color-surface);
+  text-align: left;
+  font: 400 13px/18px var(--font-sans);
+  color: var(--color-ink);
+}
+.ask-opt.on {
+  border-color: var(--color-ink);
+  box-shadow: inset 0 0 0 0.5px var(--color-ink);
+}
+.ask-opt i {
+  flex: none;
+  position: relative;
+  top: 2px;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 50%;
+}
+.ask-opt i.sq {
+  border-radius: 3px;
+}
+.ask-opt.on i {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+  box-shadow: inset 0 0 0 2px var(--color-surface);
+}
+.ask-opt .l {
+  font-weight: 500;
+}
+.ask-opt .d {
+  color: var(--color-ink-3);
+}
+.ask-own {
+  height: 30px;
+  padding: 0 10px;
+  border: 0.5px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+  font: 400 13px/18px var(--font-sans);
+  color: var(--color-ink);
+}
+.step-qa,
+.step-plan {
+  margin: 6px 0 0 22px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--color-code);
+}
+.step-plan {
+  max-height: 360px;
+  overflow: auto;
+}
+.step-qa .qa + .qa {
+  margin-top: 8px;
+}
+.step-qa .q {
+  color: var(--color-ink-3);
+}
+.step-qa .a {
+  color: var(--color-ink);
+  font-weight: 500;
+}
+.step-plan .note {
+  margin-top: 8px;
+  color: var(--color-ink-2);
+}

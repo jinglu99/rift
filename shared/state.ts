@@ -1,8 +1,11 @@
+import { askTool, planTool } from './ask';
 import type { Connection, DeviceNotice } from './notice';
 import type {
+  Answers,
   Event,
   PermissionDecisionResponse,
   QueuedMessage,
+  ResolveReason,
   StepStatus,
   Task,
 } from './types';
@@ -282,6 +285,11 @@ export type Step = {
   state: RunState;
   // The agent-side task id, needed to stop this step on its own.
   taskId?: string;
+  // What the user answered an AskUserQuestion with.
+  answers?: Answers;
+  // What the user said when denying, e.g. how a plan should change.
+  note?: string;
+  deniedBy?: ResolveReason;
 };
 
 // AgentCard is a sub-agent call holding everything the sub-agent did and said.
@@ -328,6 +336,9 @@ export function initPending(events: Event[]): boolean {
 }
 
 const agentTools = new Set(['Agent', 'Task']);
+
+// Questions and plans are conversations with the user, so they never fold into a group of steps.
+const standalone = (tool: string) => tool === askTool || tool === planTool;
 
 // conversation is feed with consecutive tool calls folded into groups and each sub-agent's
 // events (marked by parent_tool_use_id) moved into its card, the way the desktop shows them.
@@ -441,7 +452,12 @@ export function conversation(events: Event[]): Block[] {
             state: 'running',
           };
           const last = b.items[b.items.length - 1];
-          if (last?.kind === 'steps') last.steps.push(step);
+          if (
+            last?.kind === 'steps' &&
+            !standalone(tool) &&
+            !standalone(last.steps[last.steps.length - 1].tool)
+          )
+            last.steps.push(step);
           else b.items.push({ kind: 'steps', key: key(e), steps: [step] });
           if (id) {
             calls.set(id, step);
@@ -479,10 +495,15 @@ export function conversation(events: Event[]): Block[] {
           toolOfRequest.set(e.request_id, e.tool_use_id);
         break;
       case 'permission_resolved': {
-        if (e.decision !== 'deny' || !e.request_id) break;
+        if (!e.request_id) break;
         const c = calls.get(toolOfRequest.get(e.request_id) ?? '');
         if (!c) break;
+        if (c.kind === 'tool' && e.answers) c.answers = e.answers;
+        if (e.decision !== 'deny') break;
         c.denied = denyText(e);
+        if (c.kind !== 'tool') break;
+        c.deniedBy = e.reason;
+        if (e.reason === 'user' && e.text) c.note = e.text;
         break;
       }
       case 'turn_done':
@@ -690,6 +711,10 @@ export function toolLabel(
       return `搜索网页 ${s('query')}`;
     case 'Skill':
       return `使用技能 ${s('skill')}`;
+    case askTool:
+      return '提问';
+    case planTool:
+      return '计划';
     case 'Agent':
     case 'Task':
       return `子 agent · ${s('description')}`;

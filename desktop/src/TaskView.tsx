@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  askTool,
+  planTool,
+  reviseMessage,
+  skipMessage,
+  userStepStatus,
+} from '../../shared/ask';
 import { agentName, agentShort, modeName } from '../../shared/format';
+import { AskCard, AskStepBody } from './AskCard';
 import { Icon, type IconName } from './Icon';
 import { useFollow } from './follow';
 import { Markdown } from './Markdown';
@@ -7,6 +15,7 @@ import { agentList, currentStep, findAgent } from './panels/agents';
 import { SidePanels } from './panels/SidePanels';
 import { showPanel, togglePanels } from './panels/state';
 import { usePanels } from './panels/usePanels';
+import { PlanCard, PlanStepBody } from './PlanCard';
 import { composerMode, QueueList } from './Queue';
 import { RunStatus } from './RunStatus';
 import { useSideWidth } from './SideHandle';
@@ -31,7 +40,12 @@ import {
   stepsSummary,
   toolLabel,
 } from '../../shared/state';
-import type { Event, PermissionMode, SendMode } from '../../shared/types';
+import type {
+  Answers,
+  Event,
+  PermissionMode,
+  SendMode,
+} from '../../shared/types';
 
 const toolIcon = (tool: string): IconName =>
   tool === 'Bash'
@@ -92,6 +106,24 @@ function StepRow({
   onStep: OnStep;
 }) {
   const command = step.tool === 'Bash' ? String(step.input.command ?? '') : '';
+  if (step.tool === askTool || step.tool === planTool)
+    return (
+      <details className="tool">
+        <summary>
+          <Icon name="tool" />
+          <span className="n grow">
+            {toolLabel(step.tool, step.input, workdir)}
+          </span>
+          <span className="st">{userStepStatus(step)}</span>
+          <Icon name="chevron" />
+        </summary>
+        {step.tool === askTool ? (
+          <AskStepBody step={step} />
+        ) : (
+          <PlanStepBody step={step} />
+        )}
+      </details>
+    );
   return (
     <details className="tool">
       <summary>
@@ -415,6 +447,8 @@ export function TaskView(props: {
   const feedRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const req = pending[0];
+  const card =
+    req?.tool === askTool ? 'ask' : req?.tool === planTool ? 'plan' : 'perm';
   const active = task.status === 'running' || task.status === 'waiting';
   // Until the first message reaches the agent only queueing works (decision 0040).
   const firstPending = useMemo(() => initPending(events), [events]);
@@ -472,7 +506,7 @@ export function TaskView(props: {
 
   const respond = (
     decision: 'allow' | 'deny',
-    extra: { always_prefix?: string; message?: string } = {},
+    extra: { always_prefix?: string; message?: string; answers?: Answers } = {},
   ) =>
     req &&
     run(() =>
@@ -540,7 +574,8 @@ export function TaskView(props: {
     if (e.nativeEvent.isComposing || slash.onKeyDown(e)) return;
     if (e.key === 'Enter' && e.metaKey && req) {
       e.preventDefault();
-      void respond('allow');
+      // The question card submits itself once every question is answered.
+      if (card !== 'ask') void respond('allow');
     } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !req) {
       e.preventDefault();
       if (mode === 'queue' && !firstPending) void send('steer');
@@ -551,7 +586,7 @@ export function TaskView(props: {
   };
 
   useEffect(() => {
-    if (!req) return;
+    if (!req || card === 'ask') return;
     const onKey = (e: KeyboardEvent) => {
       if (
         e.key === 'Enter' &&
@@ -656,7 +691,34 @@ export function TaskView(props: {
             </div>
           )}
           <QueueList queue={queue} disabled={disabled} actions={queueActions} />
-          {req && (
+          {req && card === 'ask' && (
+            <AskCard
+              key={req.request_id}
+              input={req.input ?? {}}
+              more={pending.length - 1}
+              disabled={disabled}
+              onSubmit={(answers) => void respond('allow', { answers })}
+              onSkip={() =>
+                void respond('deny', {
+                  message: text.trim()
+                    ? `${skipMessage}用户补充：${text.trim()}`
+                    : skipMessage,
+                })
+              }
+            />
+          )}
+          {req && card === 'plan' && (
+            <PlanCard
+              input={req.input ?? {}}
+              more={pending.length - 1}
+              disabled={disabled}
+              onApprove={() => void respond('allow')}
+              onRevise={() =>
+                void respond('deny', { message: text.trim() || reviseMessage })
+              }
+            />
+          )}
+          {req && card === 'perm' && (
             <div className="dock-perm" role="region" aria-label="权限确认">
               <span className="ic" style={{ height: 20 }}>
                 <i className="aw" />
@@ -720,7 +782,15 @@ export function TaskView(props: {
               ref={inputRef}
               value={text}
               rows={req ? 1 : 2}
-              placeholder={req ? '拒绝时可以在这里说明原因' : '追加指令…'}
+              placeholder={
+                card === 'ask'
+                  ? '跳过时可以在这里补充说明'
+                  : card === 'plan'
+                    ? '想怎么改计划写在这里，再点「继续完善」'
+                    : req
+                      ? '拒绝时可以在这里说明原因'
+                      : '追加指令…'
+              }
               aria-label="消息"
               onChange={(e) => setText(e.target.value)}
               onKeyDown={onKeyDown}

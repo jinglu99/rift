@@ -350,6 +350,44 @@ describe('conversation', () => {
   const result = (id: string, text: string, parent?: string) =>
     ev('tool_result', { tool_use_id: id, text, parent_tool_use_id: parent });
 
+  it('shows questions and plans on their own with the answer or the note', () => {
+    const b = conversation([
+      call('u1', 'Bash', { command: 'ls' }),
+      result('u1', 'a'),
+      call('u2', 'AskUserQuestion', { questions: [] }),
+      ev('permission_request', { request_id: 'r2', tool_use_id: 'u2' }),
+      ev('permission_resolved', {
+        request_id: 'r2',
+        decision: 'allow',
+        reason: 'user',
+        answers: { '用哪种？': 'SQLite' },
+      }),
+      result('u2', 'User has answered'),
+      call('u3', 'Bash', { command: 'make' }),
+      call('u4', 'ExitPlanMode', { plan: '## 计划' }),
+      ev('permission_request', { request_id: 'r4', tool_use_id: 'u4' }),
+      ev('permission_resolved', {
+        request_id: 'r4',
+        decision: 'deny',
+        reason: 'user',
+        text: '加上回滚',
+      }),
+      ev('turn_done'),
+    ]);
+    const steps = b.map((x) => (x.kind === 'steps' ? x.steps : []));
+    expect(steps.map((s) => s.map((x) => x.tool))).toEqual([
+      ['Bash'],
+      ['AskUserQuestion'],
+      ['Bash'],
+      ['ExitPlanMode'],
+    ]);
+    expect(steps[1][0].answers).toEqual({ '用哪种？': 'SQLite' });
+    expect(steps[3][0].denied).toBe('你拒绝了');
+    expect(steps[3][0].note).toBe('加上回滚');
+    expect(toolLabel('AskUserQuestion', {}, '/w')).toBe('提问');
+    expect(toolLabel('ExitPlanMode', {}, '/w')).toBe('计划');
+  });
+
   it('folds consecutive steps between replies into one group', () => {
     const b = conversation([
       ev('user_message', { text: '检查一下' }),
