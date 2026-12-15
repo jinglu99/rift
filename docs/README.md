@@ -7,6 +7,7 @@
 | `plans/` | 每个迭代的功能点细化和技术方案，按 `TEMPLATE.md` 写 | 迭代开始前写完；迭代结束后状态改为已完成，不再修改 |
 | `decisions/` | 开发中的技术和流程决策，一条一个文件 | 是开发规范；只增不删，推翻时新写一条并标记旧的已被取代 |
 | `research/` | 调研结论、对外部项目的分析 | 写完即存档，按调研日期理解，不随设计更新 |
+| `feedback/` | 负责人体验时发现的问题，一次体验一个文件 | 记录现象、原因、方案和处理结果；问题处理完后状态写明提交或不改的原因 |
 
 ## product
 
@@ -34,6 +35,12 @@
 | [m3-multi-device.md](plans/m3-multi-device.md) | M3 多设备技术方案（已完成） |
 | [m4-mobile-app.md](plans/m4-mobile-app.md) | M4 手机 App 技术方案（草稿） |
 
+## feedback
+
+| 文档 | 内容 |
+|---|---|
+| [2026-12-15-desktop-trial.md](feedback/2026-12-15-desktop-trial.md) | 清空本机数据后从头体验桌面端 |
+
 ## decisions
 
 见 [decisions/README.md](decisions/README.md)：确认分级、记录格式和索引。
@@ -49,7 +56,7 @@
 
 ## 新增文档
 
-- 文件名用英文小写加连字符，放进上面五个目录之一，并在本索引登记。
+- 文件名用英文小写加连字符，放进上面六个目录之一，并在本索引登记。
 - 开头写一行 `> 更新：YYYY-MM-DD`。
 - 文档之间用相对路径链接。
 - 界面稿不放这里，在 `.artideck/artifacts/artboard/mobile-ui/`。
