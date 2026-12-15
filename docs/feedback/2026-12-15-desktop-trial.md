@@ -20,9 +20,10 @@
 | 10 | 手机端不能重命名任务 | 同 #9，手机端没有入口 | 等 #9 做完，手机端长按任务弹出“重命名”，复用 #9 的接口和 `title` 事件；和 #5 一起统一改 | 待做 |
 | 11 | 需要登录功能：新设备登录同一个账号，就能和已有设备一起管理 | 现在定的是“轻量账号、邀请制、无密码”（`docs/design/sharing-and-server.md` 第 2 节、需求第 7 节）：新设备只能靠管理员或本人已登录设备再发一次邀请 / 加入码加入，没有“登录”这一步，也没有账号密码 | 负责人要求从头设计，见 [accounts-and-devices.md](../design/accounts-and-devices.md)，方案 H 作废 | 已转为里程碑 M4.5 |
 | 12 | 手机端登录 | 同 #11 | 并入 M4.5（设计第 8 节） | 已转为里程碑 M4.5 |
-| 13 | 侧边抽屉的宽度希望能手动拖拽调整 | 右侧栏（子 agent 抽屉和「改动」面板共用）在 `desktop/src/app.css` 的 `.win:has(> .insp)` 里写死为 360px，没有拖拽把手 | 见下方方案 I | 修复中（会话「Rift 反馈 #13」，worktree thoughtful-hodgkin） |
+| 13 | 侧边抽屉的宽度希望能手动拖拽调整 | 右侧栏（子 agent 抽屉和「改动」面板共用）在 `desktop/src/app.css` 的 `.win:has(> .insp)` 里写死为 360px，没有拖拽把手 | 见下方方案 I | 已修复（4780291、c589949、56f1e00；决策 0034） |
 | 14 | 对话输入框不支持斜杠命令 | 执行本身没问题：riftd 把输入原样交给 Claude Code，实测发 `/cost` 能执行并返回一条本地回复。缺的是输入框这一侧：输入 `/` 不弹命令列表，用户不知道有哪些命令、也没法补全。命令列表 Claude 能给（`control_request` 的 `initialize` 返回 `commands`，含名称、说明、参数提示），但 riftd 没去要，还特意丢掉了带命令名的 `init` 消息（`internal/agent/claude/parse.go` 的 `quietSystem`，因为它列出本机的 skill 和插件） | 见下方方案 J | 修复中（会话「Rift 反馈 #14」，worktree vibrant-hopper） |
 | 15 | agent 输出时没法往上翻看历史，总被拉回底部 | `desktop/src/TaskView.tsx` 里对话区每次内容变化都无条件 `scrollTop = scrollHeight`（主对话第 288 行跟着 `items`，子 agent 抽屉第 184 行跟着 `card`），流式输出每来一个字就触发一次，不管用户是不是已经往上翻了。手机端 `mobile/src/components/task-detail.tsx` 已经按“在底部才跟随”处理，没这个问题 | 见下方方案 K | 修复中（会话「Rift 反馈 #15」，worktree happy-pasteur） |
+| 16 | 运行中的命令和子 agent 要能区分运行中和已完成，要有终止按钮，还要有 Claude Code 里 Ctrl+B 转后台的按钮 | 1）状态只看“有没有收到结果”（`shared/state.ts` 的 `Step.done` / `AgentCard.state`）：转到后台的命令和子 agent 会立刻返回“已在后台启动”这条结果，于是被显示成已完成，实际还在跑；状态也只有一个转圈，没有“已完成 / 出错 / 已终止 / 后台运行中”的文字。2）riftd 只有整轮停止（`POST /v1/tasks/{id}/interrupt`），没有单独终止某一步、转到后台的接口。3）Claude Code 在 stream-json 模式下支持控制请求 `stop_task {task_id}`（终止一个任务）和 `background_tasks {tool_use_id}`（转到后台，即 Ctrl+B），并推送 `task_started`（带 task_id、tool_use_id、是否后台）和 `task_notification`（完成 / 失败 / 已停止）；riftd 目前没解析这些消息 | 见下方方案 L | 方案待确认 |
 
 ## 方案（第二版，按“一起装、一起升级，关窗口不停”）
 
@@ -120,6 +121,17 @@
 - 打开任务、切换任务、打开子 agent 抽屉时从底部开始；自己发出消息后跳到底部并恢复跟随。
 - “是否在底部、该不该跟随”的判断抽成纯函数，vitest 测在底部、离底部差一点、翻上去三种情况；e2e 用假 Agent 持续输出，验证往上翻后位置不变、“回到最新”出现、点了回到底部并继续跟随。
 - 只改桌面端；手机端已经是这样处理的。
+
+### L. 命令和子 agent 的运行状态、终止、转后台
+
+- **riftd 解析任务事件**：Claude 的 `task_started` 转成新事件 `task_started`（task_id、tool_use_id、是否后台）；`task_notification` 转成新事件 `task_finished`（task_id、tool_use_id、状态 completed / failed / stopped、摘要）。`internal/protocol` 只新增事件类型和字段，同步 `shared/types.ts`，不升 `protocol.Version`。
+- **两个新接口**：`POST /v1/tasks/{id}/steps/{tool_use_id}/stop` 和 `.../background`。riftd 用 tool_use_id 找到 task_id，向 Claude 发 `stop_task` / `background_tasks`，把 Claude 的应答（成功或它给的原因）返回。远程走 `auth.Remote`，和整轮停止同一条规则（目前只有设备主人）；找不到这一步返回 404，这一步已结束返回 409。
+- **状态以任务事件为准**：步骤和子 agent 卡片的状态改成 运行中 / 后台运行中 / 已完成 / 出错 / 已终止。收到“已在后台启动”的结果不再算完成，等 `task_finished` 才结束；整轮结束时仍在后台跑的不再被标成已停止。Claude 没有给任务事件的步骤（比如很快跑完的命令）照旧按“有结果即完成”。
+- **界面**：每个步骤行、子 agent 卡片、抽屉顶部都显示状态文字（运行中带转圈，已完成打勾，出错 / 已终止用对应颜色）。运行中的那一行右侧有两个小按钮：“终止”和“转到后台”（只在前台运行的命令和子 agent 上出现；已经在后台的只有“终止”）。折叠的步骤组里有运行中的，组标题显示“N 个运行中”。失败时底部提示“没能终止：原因” / “没能转到后台：原因”。
+- **整轮停止按钮保留**，行为不变。
+- **测试**：假 Agent `fakeclaude` 支持发 task_started / task_notification、应答 stop_task / background_tasks（含返回“不支持”的场景）；Go 测解析、接口正常 / 404 / 409 / 远程非主人 403 / Claude 返回错误；vitest 测状态推导（后台结果不算完成、task_finished 三种状态、整轮结束后后台任务仍在运行）；e2e 测按钮出现、点终止后变“已终止”、点转后台后变“后台运行中”、完成后变“已完成”。
+- **真实 Claude 没在测试里验证**：这台机器上 stream-json 模式的 claude 没登录，跑不了真实一轮；控制请求的格式取自 Claude Code 2.1.336 程序本身。合并后需要负责人在实际任务里点一次确认。
+- **只做桌面端和 riftd**；手机端的状态和按钮和 #5 一起做。
 
 ### H. 账号密码登录（已作废，被 docs/design/accounts-and-devices.md 取代）
 
