@@ -167,6 +167,10 @@ func TestPasswordHash(t *testing.T) {
 		strings.Join([]string{"md5", parts[1], parts[2], parts[3]}, "$"),
 		strings.Join([]string{parts[0], "999", parts[2], parts[3]}, "$"),
 		strings.Join([]string{parts[0], "x", parts[2], parts[3]}, "$"),
+		strings.Join([]string{parts[0], parts[1], "not base64!", parts[3]}, "$"),
+		strings.Join([]string{parts[0], parts[1], parts[2], "not base64!"}, "$"),
+		parts[0] + "$" + parts[1] + "$" + parts[2] + "$",
+		parts[0] + "$" + parts[1] + "$" + parts[2],
 		"garbage",
 	} {
 		if checkPassword(bad, "hunter22") {
