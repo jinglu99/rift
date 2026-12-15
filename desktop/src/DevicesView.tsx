@@ -6,10 +6,10 @@ import {
   meters,
   sortDevices,
   summary,
-} from './devices';
+} from '../../shared/devices';
 import { Icon } from './Icon';
 import { qrPath } from './qr';
-import type { Device, JoinCommandResponse } from './types';
+import type { Device, JoinCommandResponse } from '../../shared/types';
 
 function DeviceCard({ d, now }: { d: Device; now: Date }) {
   const icon = d.info.platform.startsWith('linux') ? 'server' : 'laptop';

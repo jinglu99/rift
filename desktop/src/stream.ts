@@ -1,12 +1,9 @@
 import http from 'node:http';
 import { defaultSocketPath } from './riftd';
-import type { Event, Task } from './types';
+import type { Connection, Notice } from '../../shared/notice';
+import type { Event, Task } from '../../shared/types';
 
-export type Notice =
-  | { kind: 'task'; task: Task }
-  | { kind: 'event'; event: Event };
-
-export type Connection = 'connecting' | 'up' | 'down';
+export type { Connection, Notice };
 
 type Options = {
   onNotice: (n: Notice) => void;

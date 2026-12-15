@@ -65,7 +65,7 @@ sequenceDiagram
 - rift-server：`POST /v1/join-codes` 接受上面的请求体；`/v1/join` 按加入码的种类签发对应标签的密钥；`/v1/devices` 只返回 `kind=device` 的登记。
 - riftd 本地接口：`POST /v1/devices/join-command` 透传 `kind`。
 - 手机节点回环接口：`POST /v1/join {link}`、`GET /v1/status`（是否已加入、tailnet 状态）、`GET /v1/devices`、`/v1/devices/{id}/v1/...`（同 riftd）。
-- 都是新增，`protocol.Version` 不变；`desktop/src/types.ts` 同步。
+- 都是新增，`protocol.Version` 不变；`shared/types.ts`（原 `desktop/src/types.ts`，决策 0024）同步。
 
 ### 3.3 数据存储
 
@@ -81,7 +81,7 @@ sequenceDiagram
 | `internal/mobilenode` | 新包：手机节点（tsnet + 发现 + 目录 + 转发 + 回环接口和密钥检查）。不放进 `cmd/riftd`，因为没有任务和 Agent；纯 Go，可在桌面上用假 tailnet 测试 |
 | `mobile/native/riftbind` | gomobile 绑定入口，只把 `internal/mobilenode` 包成 `Start/Stop` 和字符串接口（gomobile 不能直接绑定 internal 包） |
 | `mobile/modules/rift-node` | Expo 原生模块（Kotlin），包装 AAR；iOS 留空 |
-| `shared/`（待定，见第 5 节） | 桌面和手机共用的纯 TS：协议类型、状态归约、事件补拉 |
+| `shared/` | 桌面和手机共用的纯 TS：协议类型、状态归约、事件补拉 |
 | `mobile/src` | 加入、设备、任务列表、任务详情、新建任务；以画板为准 |
 | `desktop/src` | “添加手机”二维码 |
 | `Makefile` | `make mobile-native`（gomobile AAR）、`make mobile-apk`；不进 `make check` 和 CI |
@@ -124,7 +124,7 @@ sequenceDiagram
 | 2 | 手机内嵌 Go 节点 + 回环接口（带每次启动的随机密钥），JS 用和桌面相同的接口 | 重要（安全） | 待负责人确认 | — |
 | 3 | Android release 签名密钥放哪里、APK 怎么分发（建议：密钥只在负责人电脑上，APK 作为 GitHub Release 附件） | 重要（凭证、外部服务） | 待负责人确认 | — |
 | 4 | 加入码分种类，手机用 `tag:rift-client` 且不进设备列表 | 一般 | 自定：按 3.2 实现；字段新增，不升协议版本 | 0022 |
-| 5 | 桌面和手机共用纯 TS 代码的方式 | 一般 | 自定：先试 `shared/` 目录（Metro `watchFolders` + Vite 别名）；工具链不配合就改为复制并加一致性检查 | 待写 |
+| 5 | 桌面和手机共用纯 TS 代码的方式 | 一般 | 自定：`shared/` 目录，桌面用相对路径、手机用 `@shared/*`（Metro `watchFolders`） | 0024 |
 | 6 | gomobile 需要 `golang.org/x/mobile`；本机访问不到 golang.org | 一般 | 自定：只在 `make mobile-native` 里临时加入 go.mod（同原型做法），不进项目依赖；网络不通时用 `GOPROXY` 环境变量指定镜像 | 待写 |
 | 7 | Android 上 tsnet 需要 `feature/androidbin`，并设置 `TS_LOGS_DIR`、`TMPDIR` | 一般 | 自定：按原型做法 | — |
 

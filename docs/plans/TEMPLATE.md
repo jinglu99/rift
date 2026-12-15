@@ -30,7 +30,7 @@
 
 - `internal/protocol` 新增或修改的类型（JSON 示例），是否需要 `protocol.Version` 加一
 - riftd / rift-server 新增的 HTTP 接口：方法、路径、请求、响应、错误码、鉴权要求
-- `desktop/src/types.ts` 同步改动
+- `shared/types.ts` 同步改动
 
 ### 3.3 数据存储
 

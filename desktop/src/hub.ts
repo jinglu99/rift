@@ -1,7 +1,9 @@
 import { type Connection, EventStream, type Notice } from './stream';
 
 // A notice tagged with the device it came from; '' is this device.
-export type DeviceNotice = Notice & { device: string };
+import type { DeviceNotice } from '../../shared/notice';
+
+export type { DeviceNotice };
 
 type Stream = { start(): void; stop(): void };
 

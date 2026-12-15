@@ -73,3 +73,4 @@
 | [0021](0021-workdir-cli.md) | 没有桌面端的设备用 riftd workdir 管理工作目录 | 生效 |
 | [0022](0022-join-code-kind.md) | 加入码分设备和手机两种 | 生效 |
 | [0023](0023-desktop-qr-library.md) | 桌面端二维码用 qrcode-generator 画成 SVG | 生效 |
+| [0024](0024-shared-ts.md) | 桌面和手机共用的纯 TS 放在 shared/ | 生效 |

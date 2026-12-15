@@ -37,6 +37,7 @@ go-check:
 
 desktop-check:
 	cd desktop && npm run typecheck && npm run lint && npm test
+	cd shared && ../desktop/node_modules/.bin/oxlint && ../desktop/node_modules/.bin/oxfmt --check .
 
 mobile-check:
 	cd mobile && npx tsc --noEmit && npm run lint && npm test
@@ -53,6 +54,7 @@ e2e:
 fmt:
 	gofmt -w $(GO_DIRS)
 	cd desktop && npm run lint:fix
+	cd shared && ../desktop/node_modules/.bin/oxlint --fix && ../desktop/node_modules/.bin/oxfmt --write .
 	cd mobile && npm run lint:fix
 
 dev-riftd:

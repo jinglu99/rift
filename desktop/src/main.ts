@@ -15,7 +15,7 @@ import type {
   PermissionDecisionRequest,
   PermissionMode,
   SendMessageRequest,
-} from './types';
+} from '../../shared/types';
 
 if (started) {
   app.quit();

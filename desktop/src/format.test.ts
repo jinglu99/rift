@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { relativeTime } from './format';
+import { relativeTime } from '../../shared/format';
 
 describe('relativeTime', () => {
   const now = new Date(2026, 11, 14, 12, 0);

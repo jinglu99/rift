@@ -47,7 +47,7 @@ func parseTS(src string) map[string][]string {
 }
 
 func TestDesktopTypesMirrorProtocol(t *testing.T) {
-	src, err := os.ReadFile("../../desktop/src/types.ts")
+	src, err := os.ReadFile("../../shared/types.ts")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestDesktopTypesMirrorProtocol(t *testing.T) {
 		rt := reflect.TypeOf(v)
 		got, ok := ts[rt.Name()]
 		if !ok {
-			t.Errorf("desktop/src/types.ts has no `export type %s`", rt.Name())
+			t.Errorf("shared/types.ts has no `export type %s`", rt.Name())
 			continue
 		}
 		if want := jsonFields(rt); !slices.Equal(got, want) {

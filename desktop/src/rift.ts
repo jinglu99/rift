@@ -11,7 +11,7 @@ import type {
   PermissionMode,
   SendMessageRequest,
   Task,
-} from './types';
+} from '../../shared/types';
 
 export type { Connection, DeviceNotice, Reply };
 

@@ -5,8 +5,8 @@ import {
   meters,
   sortDevices,
   summary,
-} from './devices';
-import type { Device } from './types';
+} from '../../shared/devices';
+import type { Device } from '../../shared/types';
 
 const now = new Date('2026-12-14T12:00:00Z');
 

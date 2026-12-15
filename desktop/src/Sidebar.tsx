@@ -1,8 +1,8 @@
-import { agentShort, relativeTime } from './format';
+import { agentShort, relativeTime } from '../../shared/format';
 import { Icon } from './Icon';
-import { type DeviceTask, groupTasks } from './state';
-import { sortDevices } from './devices';
-import type { Device, Info, Task } from './types';
+import { type DeviceTask, groupTasks } from '../../shared/state';
+import { sortDevices } from '../../shared/devices';
+import type { Device, Info, Task } from '../../shared/types';
 
 export function StatusIcon({ task }: { task: Task }) {
   switch (task.status) {

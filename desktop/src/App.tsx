@@ -2,9 +2,9 @@ import { useEffect, useReducer, useState } from 'react';
 import { DevicesView } from './DevicesView';
 import { NewTask } from './NewTask';
 import { Sidebar } from './Sidebar';
-import { initialState, reduce, taskKey } from './state';
+import { initialState, reduce, taskKey } from '../../shared/state';
 import { TaskView } from './TaskView';
-import type { Device, Info } from './types';
+import type { Device, Info } from '../../shared/types';
 
 function useNow(ms: number): Date {
   const [now, setNow] = useState(() => new Date());

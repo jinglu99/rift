@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { agentName, agentShort, modeName } from './format';
+import { agentName, agentShort, modeName } from '../../shared/format';
 import { Icon, type IconName } from './Icon';
 import {
   changes,
@@ -10,8 +10,8 @@ import {
   permissionTitle,
   relative,
   toolLabel,
-} from './state';
-import type { Event, PermissionMode } from './types';
+} from '../../shared/state';
+import type { Event, PermissionMode } from '../../shared/types';
 
 const toolIcon = (tool: string): IconName =>
   tool === 'Bash'

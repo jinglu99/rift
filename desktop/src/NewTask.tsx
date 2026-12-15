@@ -1,8 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { sortDevices } from './devices';
-import { agentName, modeName } from './format';
+import { sortDevices } from '../../shared/devices';
+import { agentName, modeName } from '../../shared/format';
 import { Icon } from './Icon';
-import type { AgentKind, Device, Info, PermissionMode, Task } from './types';
+import type {
+  AgentKind,
+  Device,
+  Info,
+  PermissionMode,
+  Task,
+} from '../../shared/types';
 
 const ADD = '\u0000add';
 

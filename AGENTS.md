@@ -40,6 +40,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `internal/server` | rift-server 的实现 |
 | `desktop/` | Electron Forge + Vite + React + Tailwind |
 | `mobile/` | Expo + expo-router；另见 `mobile/AGENTS.md` |
+| `shared/` | 桌面和手机共用的纯 TS：协议类型、状态归约、格式化；不能引用 Node、Electron、React Native 或任何 npm 包（决策 0024） |
 | `test/integration` | 集成测试：编译真实 riftd 并经本地 socket 调用 |
 | `test/fake-agents` | 代替真实 `claude` / `agy` 的脚本，供集成测试和 e2e 使用 |
 | `test/fake-tsapi` | 假 Tailscale API 程序，供桌面端多设备 e2e 使用 |
@@ -100,7 +101,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 
 - 跨进程的数据结构只定义在 `internal/protocol`；JSON 字段用 snake_case。
 - 不兼容的改动要把 `protocol.Version` 加一。
-- `desktop/src/types.ts` 是 `internal/protocol` 的 TypeScript 镜像，改一边必须同步另一边。
+- `shared/types.ts` 是 `internal/protocol` 的 TypeScript 镜像，改一边必须同步另一边。
 
 ## 安全红线
 

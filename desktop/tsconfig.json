@@ -13,5 +13,5 @@
     "strict": true,
     "types": ["node"]
   },
-  "include": ["src/**/*", "*.ts", "*.mts", "e2e/**/*"]
+  "include": ["src/**/*", "../shared/**/*", "*.ts", "*.mts", "e2e/**/*"]
 }

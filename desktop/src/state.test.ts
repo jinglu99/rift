@@ -8,8 +8,8 @@ import {
   reduce,
   toolLabel,
   type State,
-} from './state';
-import type { Event, Task } from './types';
+} from '../../shared/state';
+import type { Event, Task } from '../../shared/types';
 
 const task = (over: Partial<Task>): Task => ({
   id: 't1',

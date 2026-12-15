@@ -1,5 +1,4 @@
-import type { DeviceNotice } from './hub';
-import type { Connection } from './stream';
+import type { Connection, DeviceNotice } from './notice';
 import type { Event, Task, TaskStatus } from './types';
 
 // A task as the desktop sees it: which device runs it ('' is this one) and its key across devices.

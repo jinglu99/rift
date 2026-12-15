@@ -1,4 +1,5 @@
-import { defineConfig, type Plugin } from 'vite';
+import path from 'node:path';
+import { defineConfig, searchForWorkspaceRoot, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
@@ -21,4 +22,13 @@ const csp: Plugin = {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), csp],
+  // shared/ sits outside the desktop project; the dev server refuses it otherwise.
+  server: {
+    fs: {
+      allow: [
+        searchForWorkspaceRoot(process.cwd()),
+        path.resolve(import.meta.dirname, '../shared'),
+      ],
+    },
+  },
 });
