@@ -15,7 +15,7 @@
 | 5 | 手机端任务对话页有和 #4 一样的问题（命令不折叠、子 agent 平铺、Markdown 不渲染） | 手机端 `mobile/src/components/feed-row.tsx` 同样逐条渲染工具调用、纯文本显示回答 | 等 #4 桌面端做完，按方案 D 统一改手机端 | 待做 |
 | 6 | 侧边栏会话需要按工作目录分组 | 需求 F22 / F16 定的是按状态分组（等你处理 / 运行中 / 出错 / 今天完成 / 更早），`shared/state.ts` 的 `groupTasks` 照此实现 | 见下方方案 E（第二版） | 已修复（00dc7ed、66cb3af）；手机端折叠状态持久化见 #7 |
 | 7 | 手机端任务列表的折叠状态重启 App 后丢失 | #6 做手机端分组时，手机端没有本地存储库，按“不新增依赖”只在内存里记住 | 用 `npx expo install @react-native-async-storage/async-storage`（加公开源）装上存储库，把设备组、目录组的折叠状态存进去，App 启动时读回；读写出错时照常可折叠，不影响列表 | 待做 |
-| 8 | 看不到子 agent 的完整输出；希望点子 agent 卡片打开侧边抽屉，展示它的对话 | #4 把子 agent 做成对话里可展开的卡片（`desktop/src/TaskView.tsx` 的 `AgentRow`），展开后挤在主对话里；卡片数据 `AgentCard` 也没保留主 agent 交给它的指令（`input.prompt`） | 见下方方案 F | 已修复，待合并（分支 `cindy/wise-mendel`：ad776c6、9b984ab；决策 0032） |
+| 8 | 看不到子 agent 的完整输出；希望点子 agent 卡片打开侧边抽屉，展示它的对话 | #4 把子 agent 做成对话里可展开的卡片（`desktop/src/TaskView.tsx` 的 `AgentRow`），展开后挤在主对话里；卡片数据 `AgentCard` 也没保留主 agent 交给它的指令（`input.prompt`） | 见下方方案 F | 已修复（9fa0b55、dd0013e；决策 0032） |
 | 9 | 不能重命名任务（会话） | 任务标题在新建时取第一条消息（`internal/tasks/tasks.go` 的 `title(prompt)`），之后没有修改接口；桌面端和手机端也没有入口 | 见下方方案 G | 修复中 |
 | 10 | 手机端不能重命名任务 | 同 #9，手机端没有入口 | 等 #9 做完，手机端长按任务弹出“重命名”，复用 #9 的接口和 `title` 事件；和 #5 一起统一改 | 待做 |
 | 11 | 需要登录功能：新设备登录同一个账号，就能和已有设备一起管理 | 现在定的是“轻量账号、邀请制、无密码”（`docs/design/sharing-and-server.md` 第 2 节、需求第 7 节）：新设备只能靠管理员或本人已登录设备再发一次邀请 / 加入码加入，没有“登录”这一步，也没有账号密码 | 负责人要求从头设计，见 [accounts-and-devices.md](../design/accounts-and-devices.md)，方案 H 作废 | 已转为里程碑 M4.5 |
