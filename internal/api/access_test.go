@@ -277,3 +277,69 @@ func TestChatOwnerOnly(t *testing.T) {
 		t.Fatalf("no identity: %d", code)
 	}
 }
+
+// What other people's tasks do while a shared user is watching never reaches that user; their own tasks do.
+func TestSharedStreamIgnoresLiveActivityOfOthers(t *testing.T) {
+	r := newSharedRig(t)
+	mine, code := r.create(t, "owner", r.workdir, "hi", "live-1")
+	if code != 200 {
+		t.Fatalf("owner create = %d", code)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", r.srv.URL+"/v1/events", nil)
+	req.Header.Set("X-Test-As", "amy")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	view := &signalWriter{pinged: make(chan struct{})}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = io.Copy(view, resp.Body)
+	}()
+	// The first heartbeat means everything stored so far has already been sent.
+	select {
+	case <-view.pinged:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("amy's stream sent nothing:\n%s", view.String())
+	}
+
+	r.do(t, "owner", "POST", "/v1/tasks/"+mine.ID+"/messages", protocol.SendMessageRequest{Text: "再来一句", ClientMsgID: "m-live"}, nil)
+	newer, code := r.create(t, "owner", r.workdir, "新的", "live-2")
+	if code != 200 {
+		t.Fatalf("owner create = %d", code)
+	}
+	amys, code := r.create(t, "amy", r.share, "我自己的", "live-3")
+	if code != 200 {
+		t.Fatalf("amy create = %d", code)
+	}
+	for _, id := range []string{mine.ID, newer.ID, amys.ID} {
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			var task protocol.Task
+			r.do(t, "owner", "GET", "/v1/tasks/"+id, nil, &task)
+			if task.Status == protocol.TaskIdle || time.Now().After(deadline) {
+				if task.Status != protocol.TaskIdle {
+					t.Fatalf("task %s is %s: %s", id, task.Status, task.LastError)
+				}
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	cancel()
+	<-done
+
+	got := view.String()
+	for _, id := range []string{mine.ID, newer.ID} {
+		if strings.Contains(got, id) {
+			t.Fatalf("amy's stream mentions the owner's task %s:\n%s", id, got)
+		}
+	}
+	if !strings.Contains(got, `"id":"`+amys.ID+`"`) || !strings.Contains(got, `"task_id":"`+amys.ID+`"`) {
+		t.Fatalf("amy's own task did not arrive live:\n%s", got)
+	}
+}

@@ -633,3 +633,139 @@ func TestTerminalEndsWhenTaskIsArchived(t *testing.T) {
 	waitGone(t, sh2)
 	waitGone(t, job2)
 }
+
+// pump reads a terminal connection without pause, as the desktop app does, so heartbeats get answered.
+type pump struct {
+	mu    sync.Mutex
+	out   bytes.Buffer
+	ended error
+}
+
+func (p *pump) run(c *websocket.Conn) {
+	for {
+		typ, data, err := c.Read(context.Background())
+		p.mu.Lock()
+		if err != nil {
+			p.ended = err
+			p.mu.Unlock()
+			return
+		}
+		if typ == websocket.MessageBinary {
+			p.out.Write(data)
+		}
+		p.mu.Unlock()
+	}
+}
+
+func (p *pump) await(t *testing.T, re string) {
+	t.Helper()
+	rx := regexp.MustCompile(re)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		p.mu.Lock()
+		found, ended, out := rx.MatchString(p.out.String()), p.ended, p.out.String()
+		p.mu.Unlock()
+		if found {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("nothing matches %q; output %q, ended %v", re, out, ended)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// A client that keeps reading answers the heartbeats and keeps its terminal; one that stops reading is closed.
+func TestTerminalHeartbeat(t *testing.T) {
+	r := newTermRig(t, terminal.Options{})
+	r.svc.TerminalPing = 30 * time.Millisecond
+	id := r.task(t)
+	srv := r.server(t, local)
+	url := srv.URL + "/v1/tasks/" + id + "/terminal"
+
+	healthy, _, err := dialTerm(t, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hp := &pump{}
+	go hp.run(healthy.c)
+	healthy.send(t, "echo READY\n")
+	hp.await(t, `READY`)
+	time.Sleep(300 * time.Millisecond)
+	healthy.send(t, "echo STILL\"\"_HERE\n")
+	hp.await(t, `STILL_HERE`)
+	hp.mu.Lock()
+	ended := hp.ended
+	hp.mu.Unlock()
+	if ended != nil {
+		t.Fatalf("a client that answered the heartbeats was closed: %v", ended)
+	}
+	healthy.c.Close(websocket.StatusNormalClosure, "")
+
+	quiet, _, err := dialTerm(t, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !quiet.next(t) || quiet.ctrl[0].Type != protocol.TerminalHello {
+		t.Fatalf("first message = %+v", quiet.ctrl)
+	}
+	// Nothing is read from here on, so the heartbeats go unanswered and riftd lets the connection go.
+	time.Sleep(500 * time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	readErr := error(nil)
+	for readErr == nil {
+		_, _, readErr = quiet.c.Read(ctx)
+	}
+	// Reading again cannot bring it back: answering the missed heartbeats now finds the connection gone.
+	if errors.Is(readErr, context.DeadlineExceeded) {
+		t.Fatal("a client that stopped reading kept its terminal")
+	}
+}
+
+// Control messages the terminal cannot use are ignored, and it still works afterwards.
+func TestTerminalIgnoresUnusableMessages(t *testing.T) {
+	r := newTermRig(t, terminal.Options{})
+	id := r.task(t)
+	srv := r.server(t, local)
+	w, _, err := dialTerm(t, srv.URL+"/v1/tasks/"+id+"/terminal?cols=100&rows=30", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []protocol.TerminalMessage{
+		{Type: protocol.TerminalResize, Cols: 0, Rows: 10},
+		{Type: protocol.TerminalResize, Cols: 100000, Rows: 10},
+		{Type: "nonsense", Cols: 50, Rows: 10},
+	} {
+		w.control(t, m)
+	}
+	if err := w.c.Write(context.Background(), websocket.MessageText, []byte("not json")); err != nil {
+		t.Fatal(err)
+	}
+	w.send(t, "echo S=$(stty size) OK\n")
+	w.until(t, `S=30 100 OK`)
+}
+
+func TestTerminalReportsAShellThatCannotStart(t *testing.T) {
+	r := newTermRig(t, terminal.Options{})
+	broken := terminal.New(terminal.Options{Shell: filepath.Join(t.TempDir(), "no-such-shell")})
+	t.Cleanup(broken.Close)
+	r.svc.Terminals = broken
+	id := r.task(t)
+	srv := r.server(t, local)
+	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/v1/tasks/"+id+"/terminal", nil)
+	req.Header = http.Header{"Connection": {"Upgrade"}, "Upgrade": {"websocket"}, "Sec-Websocket-Version": {"13"}, "Sec-Websocket-Key": {"dGhlIHNhbXBsZSBub25jZQ=="}}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var e protocol.ErrorResponse
+	_ = json.NewDecoder(resp.Body).Decode(&e)
+	if resp.StatusCode != http.StatusInternalServerError || !strings.Contains(e.Error, "no-such-shell") {
+		t.Fatalf("shell that cannot start = %d %q", resp.StatusCode, e.Error)
+	}
+	if n := r.starts.Load(); n != 0 {
+		t.Fatalf("started %d shells", n)
+	}
+}
