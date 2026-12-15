@@ -34,7 +34,7 @@
 | 24 | 左侧栏项目菜单里没有“消息免打扰” | 桌面端还没有任何系统通知（任务完成、等审批都不提醒），免打扰无从谈起 | 待定：先做桌面端通知（任务等审批、完成、失败时发系统通知），再在项目菜单加“消息免打扰” | 待做 |
 | 25 | 左侧栏项目菜单里没有“搜索任务” | Rift 没有任务搜索，左侧栏只能翻 | 待定：按标题和对话内容搜索本机和其他设备的任务，项目菜单里的入口预先限定在这个项目 | 待做 |
 | 26 | 左侧栏项目菜单里没有“归档所有任务” | Rift 任务没有归档状态，结束的任务一直留在左侧栏 | 待定：任务增加归档（riftd 存状态，左侧栏默认不显示，可查看已归档），项目菜单可一次归档这个项目的全部已结束任务 | 待做 |
-| 27 | 没有“先出计划”的入口；Claude 进入计划模式（EnterPlanMode）时也没有专门的确认卡片 | #20 只做了计划写好后的审批（ExitPlanMode），EnterPlanMode 仍是通用审批卡片；新建任务和输入框都没法让 Claude 先出计划 | 负责人确认要做：新建任务和输入框可选“先出计划”（`--permission-mode plan` 或 `set_permission_mode`），EnterPlanMode 显示专门的确认卡片；具体方案由修复会话先查清再回报 | 修复中（会话「Rift 反馈 #20」） |
+| 27 | 没有“先出计划”的入口；Claude 进入计划模式（EnterPlanMode）时也没有专门的确认卡片 | #20 只做了计划写好后的审批（ExitPlanMode），EnterPlanMode 仍是通用审批卡片；新建任务和输入框都没法让 Claude 先出计划 | 负责人确认要做：新建任务和输入框可选“先出计划”（`--permission-mode plan` 或 `set_permission_mode`），EnterPlanMode 显示专门的确认卡片；具体方案由修复会话先查清再回报 | 见下方方案 R；要加协议字段，待确认方案（会话「Rift 反馈 #20」） |
 
 ## 方案（第二版，按“一起装、一起升级，关窗口不停”）
 
@@ -254,6 +254,46 @@
 - **键盘和无障碍**：菜单可用方向键和回车操作，Esc 关闭；按钮有中文 aria-label。
 - **只改桌面端**；“隐藏项目”只存在桌面端本地，不进 riftd。
 - **测试**：vitest 测隐藏状态读写（含损坏回到空）；e2e 测悬停出现按钮、新建任务预选项目、项目设置跳转、隐藏后再在设置页取消隐藏、远程项目“在访达中打开”置灰。
+
+### R. 先出计划和进入计划模式的确认卡片（#27）
+
+**实测**（真实 Claude Code 2.1.336，stream-json，`--permission-prompt-tool stdio`，和 riftd 的启动参数相同）：
+
+1. **`--permission-mode plan` 启动**：`init` 的 `permissionMode` 为 `plan`。Claude 先把计划写进 `~/.claude/plans/<名字>.md`（这一步不发审批），再调用 ExitPlanMode，发 `can_use_tool`，输入带 `plan` 和 `planFilePath`。批准后推送 `system/status`（`permissionMode: "default"`），接着正常干活，改文件照常走审批。拒绝时带上意见，Claude 会改计划再提一次 ExitPlanMode，期间一直是 `plan`。
+2. **中途 `set_permission_mode {"mode":"plan"}`**：回 `control_response {"mode":"plan"}`，同时推送 `system/status`（`permissionMode: "plan"`）。在一轮进行中发也有效：Claude 跑完手上那条命令后，就改成写计划、提交审批。发 `{"mode":"default"}` 立即退出计划模式。
+3. **EnterPlanMode**：Claude 自己调用时**不发** `can_use_tool`，直接进入计划模式（推送 `status: plan`），所以现在 Rift 根本没有机会确认。在 `initialize` 里注册 PreToolUse 钩子（`matcher: "EnterPlanMode"`），钩子回调返回 `permissionDecision: "ask"` 后，Claude 改为发 `can_use_tool`，这就成了真正的确认点：批准后进入计划模式；拒绝时带上说明，Claude 不进计划模式，直接开始做。
+4. **计划模式随会话保存**：`--resume` 不带任何参数时，`init` 仍是 `plan`。
+5. **现有的安全问题**：计划模式下 Claude 默认开着“计划时使用自动模式”（设置项 `useAutoModeDuringPlan`），由 Claude 自己判断命令能不能跑，不发 `can_use_tool`。实测 `touch` 和 `curl` 都没经过 Rift 就执行了，“每次询问”被绕过。今天 Claude 只要自己调用一次 EnterPlanMode 就会出现这种情况。启动时加 `--settings '{"useAutoModeDuringPlan":false}'` 后，这些命令重新走 Rift 审批（已实测）。
+6. **计划模式下改项目文件仍会发 `can_use_tool`**：Rift 在“自动”和“全部允许”两档会自动批准，计划还没批就把文件改了（实测 Write 被批准后文件写成）。
+7. **计划文件写在 `~/.claude/plans/`**：不走审批，也不在项目白名单内。这是 Claude 自己的数据目录，和会话记录一样，Rift 不拦。
+
+**和 ask / auto / all 三档怎么叠加**：
+
+- Claude 这边 Rift 只用两种模式：`default` 和 `plan`。三档权限是 Rift 自己在 `can_use_tool` 上做的判断，和 Claude 的模式互不影响。
+- **计划中**：不管任务是哪一档，交到 Rift 的审批一律按“每次询问”处理，“自动”和“全部允许”不替用户批准，免得计划没批就改了东西。工作目录白名单的拒绝照旧，用户点过“总是允许”的命令前缀照旧放行。Claude 自己判断为只读的工具（读文件、搜索、只读命令）本来就不发审批，照常运行。
+- **EnterPlanMode**：按普通工具走 Rift 的规则。“每次询问”和“自动”两档显示专门的确认卡片；“全部允许”自动批准，因为进入计划模式只会让 Claude 更谨慎。
+- **批准计划后**：Claude 自己回到 `default`，Rift 回到任务当前那一档，也就是新建时选的那一档；计划期间改过档位的，用改后的那一档。点“继续完善”是拒绝，仍留在计划中。
+
+**方案**：
+
+- **riftd 启动 Claude**：始终加 `--settings '{"useAutoModeDuringPlan":false}'`，修掉第 5 条。新建任务选了“先出计划”时加 `--permission-mode plan`；恢复会话时不加，以 Claude `init` 报的模式为准。`initialize` 注册 EnterPlanMode 的 PreToolUse 钩子，回调一律回 `ask`，交给 `can_use_tool` 和 Rift 的规则决定。
+- **riftd 跟踪模式**：从 `init` 和 `system/status` 读 `permissionMode`，变化时更新任务并存库。`policy.Decide` 增加“计划中”这个输入。
+- **协议（只增不改，不升 `protocol.Version`，`shared/types.ts` 同步）**：
+  - `CreateTaskRequest.plan`（可选，先出计划）。
+  - `Task.plan_mode`（Claude 当前是否在计划中）。
+  - 新事件 `plan_mode`（`plan_mode` 为新值，客户端不认识的事件照旧忽略）。
+  - 新接口 `POST /v1/tasks/{id}/plan`，请求体 `{"plan": true|false}`，riftd 发 `set_permission_mode`。远程调用照常经过 `auth.Remote`，和改权限档位的规则一样；任务不是 Claude 时返回 400“这个 Agent 不支持计划模式”。
+- **桌面端**：
+  - 新建任务在权限档位旁边加“先出计划”开关。
+  - 输入框工具栏加同样的开关，显示任务当前是否在计划中；打开就进入计划模式，计划中关掉就退出、直接开始做。一轮进行中也能切换，从下一步开始生效。
+  - EnterPlanMode 的确认卡片：标题“Claude 想先出计划”，说明“计划写好后会交给你确认，确认前不改文件”，按钮“好，先出计划”（⌘↵）和“不用，直接做”。“不用，直接做”是拒绝，把输入框里的话一起带给 Claude。
+  - 对话里这一步显示成“进入计划模式”。
+- **手机端**：不改，跟 #5 一起做。
+- **测试**：
+  - 假 Claude 支持 `--permission-mode plan`、`set_permission_mode`、`status` 推送、PreToolUse 钩子回调，以及“自己进入计划模式”的场景。
+  - riftd 测：启动参数带 `--settings`；计划中“全部允许”和“自动”也要等用户；批准计划后回到原档位；恢复会话后模式取自 `init`；EnterPlanMode 在“全部允许”下自动批准、在“每次询问”下等用户；`/plan` 接口的正常、400、404 和远程越权。
+  - 桌面端 vitest 测开关状态和卡片；e2e 测新建时先出计划、输入框中途切换、EnterPlanMode 卡片批准和拒绝。
+- **文档**：决策 0046；M2 接口表补 `/plan` 接口和 `plan_mode` 事件；需求 F9 注明计划模式和三档的叠加关系；界面稿加“先出计划”开关和 EnterPlanMode 卡片。
 
 ### H. 账号密码登录（已作废，被 docs/design/accounts-and-devices.md 取代）
 
