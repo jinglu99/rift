@@ -900,9 +900,13 @@ test('the terminal runs commands in the project directory, keeps its shell while
   await expect(screen(back)).toContainText('again[kept]');
 
   // Closing the tab ends the shell; the next terminal is a fresh one.
+  // The sidebar stays open on the add-panel page, so 终端 is picked there rather than through the toggle.
   await page.getByRole('button', { name: '关闭终端' }).click();
   await expect(page.getByRole('tab', { name: '终端' })).toHaveCount(0);
-  const fresh = await openPanel(rig, '终端');
+  const add = page.getByRole('region', { name: '添加面板' });
+  await expect(add).toBeVisible();
+  await add.getByRole('button', { name: /^终端/ }).click();
+  const fresh = page.getByRole('tabpanel', { name: '终端' });
   await expect(fresh.getByRole('status')).toHaveCount(0, { timeout: 15_000 });
   await run(rig, fresh, 'echo "fresh[$MARK]"');
   await expect(screen(fresh)).toContainText('fresh[]');

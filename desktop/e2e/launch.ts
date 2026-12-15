@@ -74,9 +74,18 @@ export function riftdCall(
   urlPath: string,
   body?: unknown,
 ): Promise<{ status: number; data: unknown }> {
+  // Node sends a DELETE body without chunking, so its length must be given or riftd reads no body.
+  const data = body === undefined ? undefined : JSON.stringify(body);
+  const headers =
+    data === undefined
+      ? {}
+      : {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(data),
+        };
   return new Promise((resolve, reject) => {
     const req = http.request(
-      { socketPath: socket, path: urlPath, method },
+      { socketPath: socket, path: urlPath, method, headers },
       (res) => {
         let text = '';
         res.setEncoding('utf8');
@@ -93,7 +102,7 @@ export function riftdCall(
       },
     );
     req.on('error', reject);
-    req.end(body === undefined ? undefined : JSON.stringify(body));
+    req.end(data);
   });
 }
 
