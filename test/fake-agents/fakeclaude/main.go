@@ -42,7 +42,8 @@
 // goes through [[plan]], and an approved plan returns to default.
 //
 // initialize answers with the fixed command list fakeCommands; FAKE_CLAUDE_INIT=error answers it with an
-// error and FAKE_CLAUDE_INIT=hang never answers it. FAKE_CLAUDE_LOGGED_OUT=1 makes every turn fail like a logged-out CLI. Each invocation's arguments
+// error and FAKE_CLAUDE_INIT=hang never answers it. FAKE_CLAUDE_LOGGED_OUT=1 makes every turn fail like a logged-out CLI.
+// FAKE_CLAUDE_LINGER=1 keeps the process running after its input closes, until it is killed. Each invocation's arguments
 // are appended to $HOME/.fakeclaude/argv.log; conversations persist in $HOME/.fakeclaude/<session>.
 package main
 
@@ -250,6 +251,10 @@ func main() {
 		}
 	}
 	close(turns)
+	// Like a CLI that ignores its input closing, FAKE_CLAUDE_LINGER keeps the process running until it is killed.
+	if os.Getenv("FAKE_CLAUDE_LINGER") != "" {
+		time.Sleep(time.Minute)
+	}
 	time.Sleep(50 * time.Millisecond)
 }
 
