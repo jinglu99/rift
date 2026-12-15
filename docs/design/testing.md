@@ -42,6 +42,7 @@
 - **Agent 会话**：假 Agent 输出的消息格式以 `test/fake-agents/fixtures/` 里的录制和手写素材为准（录制来源是真实 CLI 的输出，录制时去掉其中的令牌和个人路径）；适配器的解析单测直接回放这些素材。
 - **tailnet**：鉴权逻辑的单测注入 WhoIs 结果。多设备集成测试用 `-tags rifttest` 编译 riftd，经 `--fake-tailnet <目录>` 接入假 tailnet（决策 0014，正式构建不含它，由 `TestReleaseBuildHasNoFakeTailnet` 检查）。
 - **rift-server**：集成测试启动真实的 `rift-server` 二进制（`init` 从标准输入读两次管理员密码），Tailscale API 用 `internal/server/tsapi/tsapitest` 假冒，加入密钥里带着标签，假 tailnet 据此给设备打标签。`RIFT_TEST_PASSWORD_ITERATIONS` 降低密码哈希次数；riftd 的 `--trust-refresh`（只在 `rifttest` 构建里）缩短拉信任快照和设备列表的间隔（决策 0061）。Go 单测用 `internal/server/servertest` 在进程内起服务端。
+- **网页版**：`TestWebGateway` 起真实 rift-server 和 riftd，像浏览器一样带 Cookie、`Origin` 和 `X-Rift-Web` 调 `/web/api/`：登录、设备在线、事件流、建任务和审批、终端 WebSocket（没有 `Origin` 被拒）、分享用户只能用分享目录、撤销分享后断开、退出后 401。服务端单测（`internal/server/web_test.go`）覆盖会话、防跨站、转发白名单、网关令牌和网页托管。
 - **多设备**：`TestTwoDevicesOverFakeTailnet` 覆盖同一账号两台设备登录、互相发现、经 A 转发在 B 上建任务和审批、事件流、tailnet 端口的令牌和来源检查、重复登录、B 下线与重新上线。`TestLoginCLI` / `TestLoginWhileRunning` 覆盖命令行和本地接口登录（登录码、错误密码、http 地址、并发登录、重启后保持、退出保留任务）；`TestSharedDevice` 覆盖邀请注册、分享设备、分享目录限制、主人看不到别人任务的事件、撤销后中断任务并拒绝访问。不在测试里连真实 tailnet。
 
 ## 4. e2e
@@ -52,6 +53,7 @@
 - 打包的应用经 `RIFTD_SOCKET` 连到用例自己的 riftd，跳过后台服务注册（决策 0029），不碰跑测试那台电脑的 launchd / systemd。
 - 每个用例独立的 riftd socket、`HOME` 和 `--user-data-dir`，互不影响；启动时预先登记一个项目（允许的工作目录）。
 - 现有用例：没加入服务端时打开就进设置页，新建任务页显示本机和 Claude Code；安装包里的 riftd 版本和 `VERSION` 一致；新建任务 → 等审批 → ⌘↵ 批准 → 完成；拒绝并说明、本任务内总是允许某个命令前缀；riftd 被杀掉再启动后自动重连、补齐且不重复；riftd 未运行时显示“后台服务没能启动”和重试，不提示终端命令；打包后的渲染页带内容安全策略；设置页的设备一节显示本机负载和 Agent，未加入时“添加设备”提示先加入；设置页粘贴整条安装命令加入服务端（`launch({ fake: true })` 用 `e2e/fake-riftd.ts` 代替 riftd，校验链接提取、错误提示、加入后显示“<地址> · 已连接”，重新打开后进新建任务）；多设备：经 `launch({ network: true })` 启动 rift-server、假 Tailscale API 和假 tailnet，第二台设备加入后在设备页显示在线、复制加入命令、停掉后显示离线；在新建任务里选另一台设备为执行设备，任务在那台设备上运行，经本机批准并完成，侧栏标出设备名，它的终端在那台设备的项目目录里打开。终端面板：`pwd` 显示项目目录，切到别的任务再回来 shell 和输出都还在，关标签后再开是新的 shell；项目目录移出白名单时显示原因，加回后「重试」能打开。设置页（决策 0044）：没加入时进“账号”，加入后重开进“通用”；⌘, 打开、Esc 返回（输入框里不返回）、本次运行内回到上次的位置；搜索设置项和项目、回车跳转、Esc 清空；新建任务“管理项目…”打开“项目”且草稿保留；单台设备子页跳到项目子页；有任务等待时“返回任务”显示数量；窗口变窄后导航收成图标、放大镜展开搜索。
+- 网页版（`e2e/web.spec.ts`）：`make e2e` 先 `make web` 把网页打进 rift-server；`launchWeb()` 起 rift-server、一台登录了的设备 box，再用 `desktop/node_modules` 里的 Electron 开一个不带 preload 的普通窗口（`e2e/webshell.cjs`）当浏览器，同样经 `connectOverCDP` 连接，不需要另装 Chromium。覆盖登录页没有服务端地址、密码错误、在 box 上建任务并批准、终端在 box 的项目目录里打开、设置里没有本机后台服务、退出后刷新仍是登录页；没有在线设备时新建任务给出提示。
 - 只在 GitHub Actions 上跑（决策 0068、0074）：`.github/workflows/ci.yml` 的 `e2e-linux`（ubuntu，用 xvfb 虚拟屏幕）和 `e2e-macos`（`macos-latest`）都执行 `make e2e`，和 `go`、`desktop`、`mobile` 三个检查任务并行；每次推送和 PR 都跑，只改文档时跳过。
 - 同一分支（例如 `dev`）连续推送时只保留最新的一轮 CI，旧的被取消；`make ci-watch` 会改等包含它的新提交那一轮（决策 0074）。
 - 不在本机跑 e2e（窗口会弹出、抢焦点）。提交前要看结果时用 `make e2e-ci`：把当前工作区（含未提交改动）做成快照推到临时分支 `ci-e2e/…`，等 CI 结束打印结果和失败日志，然后删掉临时分支；当前分支、index、stash 都不动。需要已登录的 `gh`。失败时运行页的 `e2e-linux-results` / `e2e-macos-results` 附件里有 `desktop/test-results`。

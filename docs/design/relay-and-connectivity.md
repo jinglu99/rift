@@ -221,7 +221,18 @@ sequenceDiagram
 
 - 目标 riftd 把中转来的流包装成 `net.Conn`，放进一个进程内的监听器（`Accept` 返回这些连接），和 tsnet 的 7443 监听器一起交给**同一个** `http.Server` + TLS 配置 + `auth.Remote`。
 - 请求的那一层用 `http.Transport.DialTLSContext`：按第 7 节选路，拿到底层连接后做 TLS 握手、校验目标公钥，再交给 HTTP。地址写成 `https://<设备 ID>/`。
+- 中转流在 riftd 里包一层 `net.Pipe`：读写超时只打断正在等的那次调用，不关掉流。`websocket.NetConn` 遇到超时会直接关连接，而 Go 的 HTTP 服务在每次 Hijack（终端 WebSocket）前都会设一个已过期的读超时，不包这一层的话经中转打开的终端一连上就断（决策 0077）。
 - 新包（我的判断，开工时在回复里说明）：`internal/relay`（服务端拼接中心 + 客户端 listen/dial，rift-server、riftd、手机节点共用）、`internal/peerlink`（设备密钥、TLS 配置、选路拨号、监听合并）。`internal/devices`、`internal/discovery` 改为依赖 `peerlink`，不再直接依赖 `tailnet`。
+
+### 6.6 网页网关（网页版，决策 0076、0077）
+
+网页版的浏览器不是设备，由 rift-server 里的网页网关替它连设备：
+
+- 网关是一台隐藏的发起设备：固定 ID `web-gateway`，Ed25519 密钥只在进程内存、每次启动重新生成，不写进 `devices` 表，所以不出现在任何人的“我的设备”和信任快照里。
+- 拨号用中转中心的进程内 `Hub.DialInternal`：和 `ServeDial` 同一套权限、频率、连接数检查，只是发起方不建 WebSocket；流登记在活动流表里，撤销分享、移除设备、停用账号时照样立即断开，流量记在该用户名下。
+- 令牌 `{uid: 网页会话的用户, dev: "web-gateway", key: SHA-256(网关公钥)}` 由服务端签名密钥直接签，10 分钟有效。执行设备上的 `auth.Remote` 照常校验 TLS 对端公钥、令牌、分享规则，**设备端不需要任何改动**。
+- 每个有活跃网页会话的用户一份设备目录 + 发现 + 只走中转的拨号器，30 分钟没有请求就释放。对端公钥直接取服务端设备表，不另做公钥固定。
+- 信任边界：经网关的流量在服务端解密，**服务端能看到网页版的操作内容**；桌面端和 App 之间的流量不变。服务端被入侵时可以经网关以任何用户的身份访问设备，且不会出现在“我的设备”里（负责人已接受，见 plans/web.md 3.6）。`rift-server serve --web=off` 关掉整个网页版。
 
 ## 7. 选路和切换
 

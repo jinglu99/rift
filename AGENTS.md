@@ -43,7 +43,9 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `internal/store` | SQLite 持久化 |
 | `internal/serverclient` | riftd 调用 rift-server |
 | `internal/server` | rift-server 的实现 |
+| `internal/server/web` | 嵌进 rift-server 的网页版静态文件（`dist/` 由 `make web` 生成，仓库只放占位，决策 0077） |
 | `desktop/` | Electron Forge + Vite + React + Tailwind |
+| `desktop/src/web` | 网页版的 `window.rift` 实现（fetch、事件流、终端 WebSocket、浏览器通知），界面复用桌面端渲染进程代码（决策 0076、0077） |
 | `mobile/` | Expo + expo-router；另见 `mobile/AGENTS.md` |
 | `mobile/native/riftbind` | gomobile 绑定入口，把 `internal/mobilenode` 包成 Android 库（决策 0027） |
 | `shared/` | 桌面和手机共用的纯 TS：协议类型、状态归约、格式化；不能引用 Node、Electron、React Native 或任何 npm 包（决策 0024） |
@@ -65,7 +67,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 |---|---|
 | `make setup` | 安装桌面端和手机端依赖（`setup-desktop` / `setup-mobile` 只装一端，CI 用） |
 | `make check` | gofmt、go vet、go 单测和集成测试；桌面端类型检查、lint、vitest；手机端类型检查、jest |
-| `make e2e` | 编译 riftd、打包桌面端，用 Playwright 跑 e2e；只由 CI 的 Linux 和 macOS e2e 任务调用，不在本机跑（决策 0068、0074） |
+| `make e2e` | 编译 riftd 和带网页的 rift-server、打包桌面端，用 Playwright 跑 e2e（含网页版）；只由 CI 的 Linux 和 macOS e2e 任务调用，不在本机跑（决策 0068、0074） |
 | `make e2e-ci` | 把当前工作区（含未提交改动）推到临时分支，等 GitHub Actions 跑完 check 和 e2e 后打印结果并删分支；macOS e2e 没分到机器不阻塞（决策 0074） |
 | `make ci-watch BRANCH=<分支>` | 等某个分支（默认 `dev`）最新提交的 CI；加 `FULL=1` 还要求 macOS e2e 通过，GitHub 分不到 Mac 时改由局域网测试 Mac 跑（进 main 前用） |
 | `make e2e-lan COMMIT=<提交>` | 在局域网测试 Mac 上的 e2e 队列里排队跑某个提交的 e2e（默认 `HEAD`），只作进 main 前 GitHub 分不到 Mac 时的后备 |
@@ -76,6 +78,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `make go-check` / `desktop-check` / `mobile-check` | 只检查一部分 |
 | `make fmt` | 自动格式化 Go 和桌面端 |
 | `make build` | 编译 Go 程序到 `bin/` |
+| `make web` | 构建网页版并拷进 `internal/server/web/dist`，之后编译的 rift-server 就带网页；`make dist`、`make e2e` 会先跑它 |
 | `make dist` | 编译 Linux amd64、Linux arm64 和 macOS arm64 的 riftd、rift-server 到 `bin/<系统>-<架构>/`，用于部署 |
 | `make release` | 在 `make dist` 基础上把二进制、`install.sh`（固定到当前版本）和 `SHA256SUMS` 整理到 `bin/release/`，推送 `v<版本>` 标签后 GitHub Actions 用它发布 Release；`RELEASE_TAG=dev-build` 时 `install.sh` 改从 dev 测试包页面下载 |
 | `make icons` | 按 `scripts/icons.cjs` 里的设计重新生成桌面端（`desktop/assets/`）和手机端（`mobile/assets/images/`）的全部图标，仅 macOS |
