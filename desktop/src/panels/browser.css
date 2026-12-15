@@ -1,0 +1,57 @@
+/* Browser panel (decision 0057): toolbar with the address bar, and the web page below. */
+.bbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px;
+  border-bottom: 0.5px solid var(--color-separator);
+}
+.bbar .ibtn:disabled {
+  cursor: default;
+  opacity: 0.4;
+  background: transparent;
+}
+.baddr {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  margin: 0 4px;
+  padding: 0 10px;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 8px;
+  background: var(--color-surface);
+  font: 400 13px/18px var(--font-sans);
+  color: var(--color-ink);
+}
+.baddr:focus {
+  outline: none;
+  border-color: var(--color-border-strong);
+}
+.bmsg {
+  margin: 6px 10px 0;
+}
+.bview {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  background: var(--color-surface);
+}
+.bnote-title {
+  margin-bottom: 4px;
+  font: 500 14px/20px var(--font-sans);
+  color: var(--color-ink);
+}
+.blink {
+  display: block;
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: 400 13px/19px var(--font-mono);
+  color: var(--color-auto);
+  cursor: pointer;
+}
+.blink:hover {
+  text-decoration: underline;
+}

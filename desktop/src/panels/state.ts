@@ -1,11 +1,18 @@
 // Which right-hand panels a task has open, kept in localStorage per device and task.
-export type PanelKind = 'files' | 'review' | 'agents' | 'background' | 'side';
+export type PanelKind =
+  | 'files'
+  | 'review'
+  | 'agents'
+  | 'background'
+  | 'side'
+  | 'browser';
 const kinds: readonly string[] = [
   'files',
   'review',
   'agents',
   'background',
   'side',
+  'browser',
 ] satisfies PanelKind[];
 
 // active null shows the add-panel page.

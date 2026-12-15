@@ -42,7 +42,7 @@ export const catalog: CatalogItem[] = [
     desc: '基于主任务上下文独立提问',
     icon: 'message',
   },
-  { name: '浏览器', desc: '在面板中浏览网页', icon: 'globe' },
+  { kind: 'browser', name: '浏览器', desc: '在面板中浏览网页', icon: 'globe' },
   { name: '终端', desc: '运行命令，查看输出', icon: 'terminal' },
 ];
 

@@ -7,6 +7,7 @@ import { AgentsPanel } from './AgentsPanel';
 import type { BackgroundEntry } from './background';
 import { BackgroundPanel } from './BackgroundPanel';
 import { FilesPanel } from './FilesPanel';
+import { BrowserPanel } from './BrowserPanel';
 import { panelName } from './catalog';
 import { ReviewPanel } from './ReviewPanel';
 import { SideQuestionPanel } from './SideQuestionPanel';
@@ -49,6 +50,7 @@ export function SidePanels(props: {
     agents: props.agents.length,
     background: props.background.length,
     side: null,
+    browser: null,
   };
 
   return (
@@ -132,6 +134,11 @@ export function SidePanels(props: {
       {panels.active === 'side' && (
         <div className="ppanel" role="tabpanel" aria-label="侧边追问">
           <SideQuestionPanel device={props.device} taskId={props.taskId} />
+        </div>
+      )}
+      {panels.active === 'browser' && (
+        <div className="ppanel" role="tabpanel" aria-label="浏览器">
+          <BrowserPanel device={props.device} taskId={props.taskId} />
         </div>
       )}
     </aside>

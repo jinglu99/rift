@@ -103,3 +103,4 @@
 | [0053](0053-desktop-notifications.md) | 桌面端系统通知：渲染进程判断、主进程发送；项目免打扰和总开关只存在桌面端 localStorage | 生效 |
 | [0055](0055-task-archive.md) | 任务归档：状态存在 riftd，只归档已结束的任务，项目可一次归档全部已结束任务 | 生效 |
 | [0056](0056-file-browser-panel.md) | 文件浏览器面板：只读浏览任务所在项目（`GET /v1/tasks/{id}/files`、`/files/content`），只给设备主人 | 生效 |
+| [0057](0057-browser-panel.md) | 右侧栏的浏览器面板：带隔离的 webview（主进程强制去掉 preload、独立分区），第一版只开本机任务的网页 | 生效 |

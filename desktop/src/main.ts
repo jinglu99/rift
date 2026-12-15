@@ -5,6 +5,7 @@ import {
   dialog,
   ipcMain,
   Notification,
+  session,
   shell,
   type WebContents,
 } from 'electron';
@@ -12,6 +13,7 @@ import path from 'node:path';
 import started from 'electron-squirrel-startup';
 import { riftdRequest } from './riftd';
 import { externalUrl } from './links';
+import { browserPartition, guardGuest, hardenWebview } from './webview';
 import { devicePath, StreamHub } from './hub';
 import {
   checkNote,
@@ -41,7 +43,12 @@ const createWindow = () => {
     titleBarStyle: 'hiddenInset',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
+      // Only for the browser panel; every guest is locked down in will-attach-webview (decision 0057).
+      webviewTag: true,
     },
+  });
+  mainWindow.webContents.on('will-attach-webview', (e, prefs, params) => {
+    if (!hardenWebview(prefs, params)) e.preventDefault();
   });
 
   if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
@@ -90,7 +97,14 @@ const startService = () => {
   return ensuring;
 };
 
+app.on('web-contents-created', (_e, wc) => {
+  if (wc.getType() === 'webview') guardGuest(wc);
+});
+
 app.whenReady().then(() => {
+  const browser = session.fromPartition(browserPartition);
+  browser.setPermissionRequestHandler((_wc, _p, done) => done(false));
+  browser.setPermissionCheckHandler(() => false);
   void startService();
   ipcMain.handle('rift:service', async () => {
     await ensuring;
