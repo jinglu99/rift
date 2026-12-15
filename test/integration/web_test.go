@@ -107,7 +107,10 @@ func TestWebGateway(t *testing.T) {
 		t.Fatalf("devices before login = %d", code)
 	}
 	web.login(adminLogin, adminPassword)
-	eventually(t, "web sees box online", func() bool { return web.online(boxInfo.DeviceID) })
+	// The page asks once right after login, then only every 15 seconds; that first answer must already be complete.
+	if !web.online(boxInfo.DeviceID) {
+		t.Fatal("box is not online in the first device list after login")
+	}
 	var mine []protocol.AccountDevice
 	web.do("GET", "/v1/account/server/devices", nil, &mine)
 	if len(mine) != 1 {

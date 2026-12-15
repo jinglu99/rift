@@ -54,10 +54,13 @@ func (s *Server) webAPI(api http.Handler) http.Handler {
 		api.ServeHTTP(w, in)
 	}))
 	mux.Handle("GET /web/api/v1/devices", s.withWebSession(func(w http.ResponseWriter, r *http.Request, c caller) {
-		writeJSON(w, http.StatusOK, s.gateway.user(c).dir.List())
+		u := s.gateway.user(c)
+		u.waitReady(r.Context())
+		writeJSON(w, http.StatusOK, u.dir.List())
 	}))
 	mux.Handle("/web/api/v1/devices/{id}/{rest...}", s.withWebSession(func(w http.ResponseWriter, r *http.Request, c caller) {
 		u := s.gateway.user(c)
+		u.waitReady(r.Context())
 		// The device must see neither the browser's session nor its origin (riftd's WebSockets check Origin against their own host).
 		for _, h := range []string{"Cookie", "Origin", "Referer", webHeader} {
 			r.Header.Del(h)
@@ -120,6 +123,7 @@ func (s *Server) webLogin(w http.ResponseWriter, r *http.Request) {
 		reply(w, r, nil, err)
 		return
 	}
+	s.gateway.user(c) // start finding the user's devices while the page loads
 	http.SetCookie(w, s.sessionCookie(r, secret, int(WebSessionTTL.Seconds())))
 	s.writeWebAccount(w, r, c)
 }

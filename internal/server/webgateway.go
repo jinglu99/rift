@@ -22,6 +22,8 @@ const (
 	gatewayTokenTTL  = 10 * time.Minute
 	gatewayIdle      = 30 * time.Minute
 	gatewayHeartbeat = 20 * time.Second
+	// gatewayFirstWait bounds how long a fresh user's first request waits for the first discovery round.
+	gatewayFirstWait = 10 * time.Second
 )
 
 // gateway reaches devices for browser users: per active user it keeps the same directory, discovery and
@@ -40,6 +42,8 @@ type gatewayUser struct {
 	disc    *discovery.Discoverer
 	cancel  context.CancelFunc
 	lastUse time.Time
+	// ready closes after the first discovery round, so a fresh session's device list is not empty.
+	ready chan struct{}
 
 	tokMu  sync.Mutex
 	tok    string
@@ -63,7 +67,7 @@ func (g *gateway) user(c caller) *gatewayUser {
 		return u
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	u := &gatewayUser{dir: devices.NewDirectory(g.s.now), cancel: cancel, lastUse: g.s.now()}
+	u := &gatewayUser{dir: devices.NewDirectory(g.s.now), cancel: cancel, lastUse: g.s.now(), ready: make(chan struct{})}
 	rc := relay.Caller{DeviceID: GatewayDeviceID, UserID: c.userID, Kind: kindWeb}
 	dialer := peerlink.NewDialer(peerlink.DialerOptions{
 		Key: g.key,
@@ -87,8 +91,23 @@ func (g *gateway) user(c caller) *gatewayUser {
 		Heartbeat:          gatewayHeartbeat,
 	}
 	g.users[c.userID] = u
-	go u.disc.Run(ctx)
+	go func() {
+		u.disc.Refresh(ctx)
+		close(u.ready)
+		u.disc.Run(ctx)
+	}()
 	return u
+}
+
+// waitReady waits for the first discovery round, at most gatewayFirstWait.
+func (u *gatewayUser) waitReady(ctx context.Context) {
+	t := time.NewTimer(gatewayFirstWait)
+	defer t.Stop()
+	select {
+	case <-u.ready:
+	case <-t.C:
+	case <-ctx.Done():
+	}
 }
 
 // token signs a short identity token for userID bound to the gateway key; only this process ever holds it.
