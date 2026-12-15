@@ -312,6 +312,8 @@ export async function launch({
     if (!p) throw new Error('no window yet');
     return p;
   });
+  // CI Macs have a 1024-wide screen that shrinks the window; pin the app's default size so layouts match.
+  await page.setViewportSize({ width: 1280, height: 800 });
   // The fake riftd starts logged out; wait for the login page so tests start from where it settles.
   if (fake)
     await page.getByRole('form', { name: '登录' }).waitFor({ timeout: 30_000 });

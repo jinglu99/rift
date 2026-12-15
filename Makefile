@@ -4,10 +4,14 @@ PUBLIC_NPM := https://registry.npmjs.org
 VERSION := $(shell cat VERSION)
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: setup build dist release check go-check desktop-check mobile-check mobile-native mobile-apk e2e e2e-remote desktop-riftd desktop-package icons fmt dev-riftd dev-desktop dev-mobile clean
+.PHONY: setup setup-desktop setup-mobile build dist release check go-check desktop-check mobile-check mobile-native mobile-apk e2e e2e-ci desktop-riftd desktop-package icons fmt dev-riftd dev-desktop dev-mobile clean
 
-setup:
+setup: setup-desktop setup-mobile
+
+setup-desktop:
 	cd desktop && npm ci --registry $(PUBLIC_NPM)
+
+setup-mobile:
 	cd mobile && npm ci --registry $(PUBLIC_NPM)
 
 build:
@@ -52,8 +56,8 @@ desktop-riftd:
 desktop-package: desktop-riftd
 	cd desktop && npm run make
 
-# Not part of check: packages the desktop app and drives it against a real riftd with fake agents.
-# riftd is the rifttest build so the multi-device tests can use the fake tailnet (decision 0014).
+# Run by GitHub Actions on macOS, not locally (decision 0068): packages the desktop app and drives it
+# against a real riftd with fake agents. riftd is the rifttest build so the multi-device tests can use the fake tailnet (decision 0014).
 e2e: desktop-riftd
 	go build -tags rifttest -o bin/e2e/riftd ./cmd/riftd
 	go build -o bin/e2e/rift-server ./cmd/rift-server
@@ -61,9 +65,9 @@ e2e: desktop-riftd
 	go build -o bin/fakes/claude ./test/fake-agents/fakeclaude
 	cd desktop && npm run package && npm run e2e
 
-# Same as e2e, but on the Mac at RIFT_E2E_HOST so this one stays free; syncs the working tree first.
-e2e-remote:
-	scripts/e2e-remote.sh
+# Runs CI (check + e2e) on a snapshot of the working tree via a temporary branch, then deletes the branch.
+e2e-ci:
+	scripts/e2e-ci.sh
 
 # App icons for desktop and mobile from the design in scripts/icons.cjs; macOS only (iconutil).
 icons:

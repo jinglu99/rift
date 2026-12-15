@@ -51,10 +51,10 @@
 | 编号 | 标题 | 状态 |
 |---|---|---|
 | [0001](0001-iteration-plan-and-confirmation.md) | 迭代先写技术方案，确认分级 | 生效 |
-| [0002](0002-test-layers-and-fake-agents.md) | 测试分层，用假 Agent，不设覆盖率数字 | 生效 |
+| [0002](0002-test-layers-and-fake-agents.md) | 测试分层，用假 Agent，不设覆盖率数字 | 部分被 0068 取代 |
 | [0003](0003-desktop-e2e-over-cdp.md) | 桌面端 e2e 通过 CDP 连接打包后的应用 | 生效 |
 | [0004](0004-no-local-git-hooks.md) | 不使用本地 git 钩子，靠 CI 和规范保证提交质量 | 生效 |
-| [0005](0005-ci-on-linux.md) | CI 跑在 Linux 上 | 生效 |
+| [0005](0005-ci-on-linux.md) | CI 跑在 Linux 上 | 部分被 0068 取代 |
 | [0006](0006-public-npm-registry.md) | 依赖一律从公网 npm 安装 | 生效 |
 | [0007](0007-prototypes-directory.md) | 原型代码放在 prototypes/ | 生效 |
 | [0008](0008-sqlite-modernc.md) | SQLite 驱动用 modernc.org/sqlite | 生效 |
@@ -116,3 +116,4 @@
 | [0065](0065-agent-images.md) | 对话页显示 Agent 返回的图片：工具结果图片落盘进任务附件、回答里的项目内图片经文件接口显示，网络图片仍不加载（部分取代 0031） | 生效 |
 | [0066](0066-agent-send-image.md) | Agent 经 MCP 工具 `send_image` 把图片交付给用户：riftd 自带 MCP 服务、本地 socket + 任务令牌回调、存成附件返回 `rift-attachment://` 地址 | 生效 |
 | [0067](0067-clickable-paths-and-urls.md) | 回答里的文件路径和网址可点击：确认存在的路径打开文件浏览器，本机网址打开内置浏览器 | 生效 |
+| [0068](0068-e2e-in-github-actions.md) | e2e 只在 GitHub Actions（macOS）上跑，CI 拆成并行任务，`make e2e-ci` 用临时分支跑当前工作区（部分取代 0002、0005） | 生效 |

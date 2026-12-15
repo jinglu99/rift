@@ -59,9 +59,10 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 
 | 命令 | 作用 |
 |---|---|
-| `make setup` | 安装桌面端和手机端依赖 |
+| `make setup` | 安装桌面端和手机端依赖（`setup-desktop` / `setup-mobile` 只装一端，CI 用） |
 | `make check` | gofmt、go vet、go 单测和集成测试；桌面端类型检查、lint、vitest；手机端类型检查、jest |
-| `make e2e` | 编译 riftd、打包桌面端，用 Playwright 跑 e2e（不进 CI） |
+| `make e2e` | 编译 riftd、打包桌面端，用 Playwright 跑 e2e；只由 CI 的 macOS 任务调用，不在本机跑（决策 0068） |
+| `make e2e-ci` | 把当前工作区（含未提交改动）推到临时分支，等 GitHub Actions 跑完 check 和 e2e 后打印结果并删分支 |
 | `make desktop-riftd` | 按 `VERSION` 编译要放进桌面端安装包的 riftd 到 `bin/app/riftd`（决策 0029） |
 | `make desktop-package` | 编好 riftd 后打出桌面端安装包到 `desktop/out/make/` |
 | `make go-check` / `desktop-check` / `mobile-check` | 只检查一部分 |
@@ -91,7 +92,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 
 1. `make check` 通过（含三端单测和集成测试），并在回复里贴出结果。
 2. 每个功能都要有测试覆盖：正常流程、出错流程、拒绝或越权流程都要测到；只有纯界面靠 e2e 或人工验收，只做参数解析和组装的入口（`cmd/`、Electron `main.ts`）靠集成测试覆盖。测试要亲眼看到它失败过：修 bug 先写一个在旧代码上失败的测试；补测试时把被测代码临时改坏，确认测试会失败。纯文案、样式、配置、重命名不需要新测试。
-3. 改了界面或桌面端与 riftd 之间的链路，跑 `make e2e` 并贴出结果；e2e 覆盖不到的界面，实际启动应用看过；看不了就明说没验证。
+3. 改了界面或桌面端与 riftd 之间的链路，用 `make e2e-ci`（或推送后看 CI）确认 GitHub Actions 上的 e2e 通过并贴出结果，不在本机跑 e2e；e2e 覆盖不到的界面，实际启动应用看过；看不了就明说没验证。
 4. 测试不依赖网络、Agent 登录状态或本机已安装的 CLI；需要 Agent 时用 `test/fake-agents/`。
 5. 改了已定的设计或决策，同步更新 `docs/design/` 里对应的文档；新做的技术决策写进 `docs/decisions/`，产品层面的决策写进 `docs/product/requirements.md` 第 7 节；新文档按 `docs/README.md` 的规则放置并登记。
 
