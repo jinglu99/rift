@@ -44,6 +44,8 @@ type Task struct {
 	// CreatedBy is the user ID of whoever this device was shared with; empty for the device owner.
 	CreatedBy     string `json:"created_by,omitempty"`
 	CreatedByName string `json:"created_by_name,omitempty"`
+	// Chat tasks run in a folder riftd made for them instead of a project (decision 0064).
+	Chat bool `json:"chat,omitempty"`
 }
 
 type EventType string
@@ -210,6 +212,8 @@ type CreateTaskRequest struct {
 	Plan bool `json:"plan,omitempty"`
 	// AttachmentIDs claims staging attachments previously uploaded to POST /v1/attachments.
 	AttachmentIDs []string `json:"attachment_ids,omitempty"`
+	// Chat starts a conversation in a new folder of its own; Workdir must then be empty.
+	Chat bool `json:"chat,omitempty"`
 }
 
 type SendMessageRequest struct {

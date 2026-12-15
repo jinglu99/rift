@@ -35,6 +35,11 @@ func TestTaskAndEventsSurviveReopen(t *testing.T) {
 	if _, err := s.CreateTask(ctx, shared); err != nil {
 		t.Fatal(err)
 	}
+	chat := newTask("c")
+	chat.Chat = true
+	if _, err := s.CreateTask(ctx, chat); err != nil {
+		t.Fatal(err)
+	}
 	for i := range 3 {
 		ev, err := s.AppendEvent(ctx, protocol.Event{TaskID: "a", Type: protocol.EventTextDelta, Text: fmt.Sprint(i)})
 		if err != nil {
@@ -50,6 +55,12 @@ func TestTaskAndEventsSurviveReopen(t *testing.T) {
 	task, err := s.Task(ctx, "a")
 	if err != nil || task.LastSeq != 3 || task.AgentSessionID != "s-a" || task.CreatedBy != "u_amy" || task.CreatedByName != "Amy" {
 		t.Fatalf("task %+v err %v", task, err)
+	}
+	if task.Chat {
+		t.Fatalf("project task came back as a chat: %+v", task)
+	}
+	if c, err := s.Task(ctx, "c"); err != nil || !c.Chat {
+		t.Fatalf("chat %+v err %v", c, err)
 	}
 	evs, err := s.Events(ctx, "a", 1, 0)
 	if err != nil || len(evs) != 2 || evs[0].Seq != 2 || evs[1].Text != "2" || evs[0].TaskID != "a" {

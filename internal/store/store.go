@@ -62,6 +62,7 @@ var migrations = []string{
 	);
 	CREATE INDEX attachments_task ON attachments (task_id);
 	CREATE INDEX attachments_staging ON attachments (task_id, created_at);`,
+	`ALTER TABLE tasks ADD COLUMN chat INTEGER NOT NULL DEFAULT 0;`,
 }
 
 type Store struct {
@@ -124,21 +125,21 @@ func migrate(ctx context.Context, db *sql.DB, migrations []string, program strin
 
 func (s *Store) stamp() string { return s.now().UTC().Format(time.RFC3339Nano) }
 
-const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived, plan_mode, created_by, created_by_name`
+const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived, plan_mode, created_by, created_by_name, chat`
 
 func scanTask(row interface{ Scan(...any) error }) (protocol.Task, error) {
 	var t protocol.Task
 	err := row.Scan(&t.ID, &t.Title, &t.Agent, &t.Workdir, &t.PermissionMode, &t.Status, &t.AgentSessionID,
-		&t.Model, &t.CreatedAt, &t.UpdatedAt, &t.LastSeq, &t.LastError, &t.Archived, &t.PlanMode, &t.CreatedBy, &t.CreatedByName)
+		&t.Model, &t.CreatedAt, &t.UpdatedAt, &t.LastSeq, &t.LastError, &t.Archived, &t.PlanMode, &t.CreatedBy, &t.CreatedByName, &t.Chat)
 	return t, err
 }
 
 // CreateTask inserts t, filling in the timestamps; LastSeq starts at 0.
 func (s *Store) CreateTask(ctx context.Context, t protocol.Task) (protocol.Task, error) {
 	t.CreatedAt, t.UpdatedAt, t.LastSeq = s.stamp(), s.stamp(), 0
-	_, err := s.db.ExecContext(ctx, `INSERT INTO tasks (`+taskCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	_, err := s.db.ExecContext(ctx, `INSERT INTO tasks (`+taskCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		t.ID, t.Title, t.Agent, t.Workdir, t.PermissionMode, t.Status, t.AgentSessionID, t.Model, t.CreatedAt, t.UpdatedAt, t.LastSeq, t.LastError, t.Archived, t.PlanMode,
-		t.CreatedBy, t.CreatedByName)
+		t.CreatedBy, t.CreatedByName, t.Chat)
 	if err != nil {
 		return protocol.Task{}, fmt.Errorf("insert task: %w", err)
 	}
