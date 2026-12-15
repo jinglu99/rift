@@ -88,7 +88,7 @@ export type Task = {
   /** Set when someone this device is shared with created the task; empty for the owner. */
   created_by?: string;
   created_by_name?: string;
-  // A conversation in a folder riftd made for it, not in a project (decision 0064).
+  // A conversation in a folder riftd made for it, not in a project (decision 0070).
   chat?: boolean;
 };
 

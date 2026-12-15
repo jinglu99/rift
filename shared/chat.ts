@@ -63,7 +63,7 @@ export function chatArchivePrompt(folder: string): string {
   return `归档会删除这个对话的文件夹（${folder}），Agent 做出来的文件会一起删掉。归档后只能查看聊天记录，不能再发消息。`;
 }
 
-// riftd refuses messages to an archived chat and never unarchives one (decision 0064).
+// riftd refuses messages to an archived chat and never unarchives one (decision 0070).
 export function chatReadOnly(t: Task): boolean {
   return Boolean(t.chat && t.archived);
 }

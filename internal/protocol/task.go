@@ -44,7 +44,7 @@ type Task struct {
 	// CreatedBy is the user ID of whoever this device was shared with; empty for the device owner.
 	CreatedBy     string `json:"created_by,omitempty"`
 	CreatedByName string `json:"created_by_name,omitempty"`
-	// Chat tasks run in a folder riftd made for them instead of a project (decision 0064).
+	// Chat tasks run in a folder riftd made for them instead of a project (decision 0070).
 	Chat bool `json:"chat,omitempty"`
 }
 

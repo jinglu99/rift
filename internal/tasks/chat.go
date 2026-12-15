@@ -10,10 +10,10 @@ import (
 	"strings"
 )
 
-// ErrChatOwnerOnly refuses a chat for someone this device is only shared with (decision 0064).
+// ErrChatOwnerOnly refuses a chat for someone this device is only shared with (decision 0070).
 var ErrChatOwnerOnly = errors.New("对话只有设备主人能开")
 
-// ErrChatArchived refuses anything that would carry on an archived chat: its folder is gone (decision 0064).
+// ErrChatArchived refuses anything that would carry on an archived chat: its folder is gone (decision 0070).
 var ErrChatArchived = errors.New("对话已归档，只能查看")
 
 // chatArchived reports whether t is a chat that may only be read now. Caller holds t.mu.

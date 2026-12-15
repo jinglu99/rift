@@ -74,7 +74,7 @@ type Options struct {
 	Shared func(userID string) (workdirs []string, ok bool)
 	// AgentTools gives agents riftd's MCP tools; nil (or no DataDir) starts them without.
 	AgentTools *AgentTools
-	// ChatRoot holds one folder per chat task (decision 0064); empty means this device makes no chats.
+	// ChatRoot holds one folder per chat task (decision 0070); empty means this device makes no chats.
 	ChatRoot string
 }
 
