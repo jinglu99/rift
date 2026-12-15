@@ -39,6 +39,7 @@
 | [m4-mobile-app.md](plans/m4-mobile-app.md) | M4 手机 App 技术方案（开发中，M4.5 期间暂停） |
 | [m4.5-accounts.md](plans/m4.5-accounts.md) | M4.5 账号与多设备技术方案（进行中） |
 | [f19-terminal-panel.md](plans/f19-terminal-panel.md) | 反馈 #19 第 5 批：右侧栏终端面板技术方案（已确认） |
+| [agent-images.md](plans/agent-images.md) | 对话页显示 Agent 返回的图片：工具结果图片和回答里的本地图片（决策 0065，已完成） |
 
 ## feedback
 

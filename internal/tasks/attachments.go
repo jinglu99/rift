@@ -1,11 +1,13 @@
 package tasks
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"mime"
 	"net/http"
 	"os"
@@ -333,6 +335,34 @@ func (m *Manager) saveAttachment(ctx context.Context, taskID string, by Creator,
 		return protocol.AttachmentRef{}, err
 	}
 	return rec.AttachmentRef, nil
+}
+
+var rasterExts = map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}
+
+// saveResultImages stores the raster images of a tool result in the task's attachment folder;
+// unsupported, oversized or surplus images are skipped because the agent already has them.
+func (m *Manager) saveResultImages(ctx context.Context, t *task, imgs []protocol.InlineImage) []protocol.AttachmentRef {
+	if m.opt.DataDir == "" {
+		return nil
+	}
+	var refs []protocol.AttachmentRef
+	for _, img := range imgs {
+		if len(refs) == MaxMessageAttachments {
+			break
+		}
+		ext, ok := rasterExts[cleanMIME(http.DetectContentType(img.Data))]
+		if !ok || int64(len(img.Data)) > MaxImageBytes {
+			continue
+		}
+		name := fmt.Sprintf("image-%d%s", len(refs)+1, ext)
+		ref, err := m.saveAttachment(ctx, t.t.ID, Creator{UserID: t.t.CreatedBy}, name, "", bytes.NewReader(img.Data))
+		if err != nil {
+			log.Printf("task %s: save tool result image: %v", t.t.ID, err)
+			continue
+		}
+		refs = append(refs, ref)
+	}
+	return refs
 }
 
 func validateAttachmentIDs(ids []string) error {

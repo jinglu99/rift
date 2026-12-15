@@ -120,7 +120,7 @@ export type Event = {
   // Set on queue events: the whole queue after the change; missing means empty.
   queue?: QueuedMessage[];
   queue_paused?: boolean;
-  // Lightweight metadata on user_message and init_script_start events; bytes are fetched on demand.
+  // Lightweight metadata on user_message, init_script_start and tool_result events; bytes are fetched on demand.
   attachments?: AttachmentRef[];
 };
 

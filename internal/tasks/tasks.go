@@ -798,6 +798,10 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		if s := t.steps[ev.ToolUseID]; s != nil {
 			s.resulted = true
 		}
+		if len(ev.Images) > 0 {
+			ev.Attachments = m.saveResultImages(ctx, t, ev.Images)
+			ev.Images = nil
+		}
 		return m.emit(ctx, t, ev)
 	case protocol.EventTaskStarted:
 		if ev.ToolUseID != "" {

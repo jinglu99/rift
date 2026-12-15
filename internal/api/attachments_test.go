@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"rift/internal/agent"
 	"rift/internal/agent/claude"
@@ -208,5 +209,41 @@ func TestAttachmentShareIsolationAPI(t *testing.T) {
 	}
 	if rec := as(owner, multipartUpload(t, "/v1/tasks/"+aTask.ID+"/attachments", "file", "x.txt", []byte("x"))); rec.Code != 403 {
 		t.Fatalf("owner uploading to alice = %d, want 403", rec.Code)
+	}
+
+	// Images the agent returned in Alice's task follow the same rules (decision 0065).
+	imgTask, err := m.CreateAs(context.Background(), tasks.Creator{UserID: "u_alice", Name: "Alice"}, protocol.CreateTaskRequest{
+		Workdir: sharedDir, Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAuto,
+		ClientMsgID: "a-2", Prompt: "[[image_result png]]",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var resultImg protocol.AttachmentRef
+	deadline := time.Now().Add(10 * time.Second)
+	for resultImg.ID == "" {
+		evs, err := m.Events(context.Background(), imgTask.ID, 0, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, ev := range evs {
+			if ev.Type == protocol.EventToolResult && len(ev.Attachments) == 1 {
+				resultImg = ev.Attachments[0]
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no tool result image in %+v", evs)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	path := "/v1/tasks/" + imgTask.ID + "/attachments/" + resultImg.ID
+	if rec := as(alice, httptest.NewRequest("GET", path, nil)); rec.Code != 200 || rec.Header().Get("Content-Type") != "image/png" {
+		t.Fatalf("alice result image = %d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	if rec := as(bob, httptest.NewRequest("GET", path, nil)); rec.Code != 404 {
+		t.Fatalf("bob result image = %d, want 404", rec.Code)
+	}
+	if rec := as(owner, httptest.NewRequest("GET", path, nil)); rec.Code != 403 {
+		t.Fatalf("owner result image = %d, want 403", rec.Code)
 	}
 }

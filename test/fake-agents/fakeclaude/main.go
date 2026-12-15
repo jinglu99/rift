@@ -17,6 +17,8 @@
 //	[[steps]]           runs a few tools without asking, then replies in Markdown
 //	[[subagent]]        runs an Agent call whose sub-agent runs a command and reports back
 //	[[nested]]          runs a sub-agent that starts its own sub-agent, which fails
+//	[[image_result <kinds>]]
+//	                    a Read whose result carries images: png, svg, big (over 5 MiB) or bad (broken base64), comma separated
 //	[[longtask <kind> <ms> <flags>]]
 //	                    starts a Bash (kind bash) or Agent (kind agent) step announced by task_started that
 //	                    finishes after <ms>; stop_task ends it as stopped, background_tasks moves it to the
@@ -473,6 +475,8 @@ func (f *fake) turn(text string) {
 			"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "text", "text": "入口在 `cmd/riftd`"}}}})
 		f.toolResult(outer, "入口在 cmd/riftd，main 函数没确认", false)
 		f.reply("梳理完了")
+	case strings.HasPrefix(text, "[[image_result "):
+		f.imageResult(strings.Split(strings.TrimSuffix(strings.TrimPrefix(text, "[[image_result "), "]]"), ","))
 	case strings.HasPrefix(text, "[[longtask"):
 		f.runLongTask(strings.TrimSuffix(strings.TrimPrefix(text, "[[longtask"), "]]"))
 	case text == "[[edits]]":
@@ -811,6 +815,34 @@ func (f *fake) planTurn() {
 	}
 	f.toolResult(id, "User has approved your plan. You can now start coding.", false)
 	f.reply("开始按计划做")
+}
+
+// fakePNG is a valid 1x1 PNG.
+var fakePNG, _ = base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+
+// imageResult runs a Read whose result carries one image block per kind: png (valid), svg (not a
+// raster image), big (a PNG over 5 MiB), bad (invalid base64).
+func (f *fake) imageResult(kinds []string) {
+	id := f.nextToolID()
+	f.emitAs("", map[string]any{"type": "assistant", "session_id": f.session,
+		"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "tool_use", "id": id, "name": "Read",
+			"input": map[string]any{"file_path": "shot.png"}}}}})
+	content := []map[string]any{{"type": "text", "text": "截图"}}
+	for _, k := range kinds {
+		mt, data := "image/png", base64.StdEncoding.EncodeToString(fakePNG)
+		switch strings.TrimSpace(k) {
+		case "svg":
+			mt, data = "image/svg+xml", base64.StdEncoding.EncodeToString([]byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`))
+		case "big":
+			data = base64.StdEncoding.EncodeToString(append(append([]byte{}, fakePNG...), make([]byte, 5<<20)...))
+		case "bad":
+			data = "!!!"
+		}
+		content = append(content, map[string]any{"type": "image", "source": map[string]any{"type": "base64", "media_type": mt, "data": data}})
+	}
+	f.emitAs("", map[string]any{"type": "user", "session_id": f.session,
+		"message": map[string]any{"role": "user", "content": []map[string]any{{"type": "tool_result", "tool_use_id": id, "content": content, "is_error": false}}}})
+	f.reply("看完了")
 }
 
 func (f *fake) toolResult(id, content string, isErr bool) {

@@ -442,3 +442,58 @@ func TestAttachmentInitScriptRestoreAndQueueWithdrawAndPurge(t *testing.T) {
 		t.Fatalf("attachment row still present after Purge: %v", err)
 	}
 }
+
+func TestToolResultImagesStoredAsAttachments(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	// 7 valid PNGs plus an SVG, an oversized PNG and broken base64: only the first 5 PNGs are kept.
+	task := e.create(t, protocol.PermissionAuto, "[[image_result png,svg,big,bad,png,png,png,png,png,png]]")
+	e.wait(t, task.ID, protocol.TaskIdle)
+
+	results := find(e.events(t, task.ID), protocol.EventToolResult)
+	if len(results) != 1 {
+		t.Fatalf("tool results: %+v", results)
+	}
+	res := results[0]
+	if res.Text != "截图" || res.Images != nil {
+		t.Fatalf("result text %q images %d", res.Text, len(res.Images))
+	}
+	if len(res.Attachments) != MaxMessageAttachments {
+		t.Fatalf("attachments = %+v", res.Attachments)
+	}
+	for i, a := range res.Attachments {
+		if a.Kind != protocol.AttachmentImage || a.MIME != "image/png" || a.Name != fmt.Sprintf("image-%d.png", i+1) {
+			t.Fatalf("attachment %d: %+v", i, a)
+		}
+		_, rc, err := e.m.OpenAttachment(ctx, task.ID, a.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(rc)
+		rc.Close()
+		if len(b) != int(a.Size) || !bytes.HasPrefix(b, []byte("\x89PNG")) {
+			t.Fatalf("attachment %d bytes: %d", i, len(b))
+		}
+	}
+	// Another task cannot open these images.
+	other := e.create(t, protocol.PermissionAuto, "hi")
+	if _, _, err := e.m.OpenAttachment(ctx, other.ID, res.Attachments[0].ID); !errors.Is(err, ErrAttachmentNotFound) {
+		t.Fatalf("cross-task open: %v", err)
+	}
+	if ents, _ := os.ReadDir(e.workdir); len(ents) != 0 {
+		t.Fatalf("workdir polluted: %v", ents)
+	}
+}
+
+func TestToolResultWithoutValidImagesHasNoAttachments(t *testing.T) {
+	e := setup(t)
+	task := e.create(t, protocol.PermissionAuto, "[[image_result svg,bad]]")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	results := find(e.events(t, task.ID), protocol.EventToolResult)
+	if len(results) != 1 || len(results[0].Attachments) != 0 || results[0].Text != "截图" {
+		t.Fatalf("tool results: %+v", results)
+	}
+	if _, err := os.Stat(filepath.Join(e.opt.DataDir, "attachments", task.ID)); !os.IsNotExist(err) {
+		t.Fatalf("attachment dir created: %v", err)
+	}
+}

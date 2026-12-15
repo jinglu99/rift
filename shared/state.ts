@@ -163,6 +163,7 @@ export type FeedItem =
       result?: string;
       isError?: boolean;
       denied?: string;
+      attachments?: AttachmentRef[];
     }
   | { kind: 'error'; key: string; text: string }
   | { kind: 'note'; key: string; text: string };
@@ -224,6 +225,7 @@ export function feed(events: Event[]): FeedItem[] {
         if (t) {
           t.result = e.text ?? '';
           t.isError = e.is_error;
+          if (e.attachments?.length) t.attachments = e.attachments;
         }
         break;
       }
@@ -288,6 +290,8 @@ export type Step = {
   result?: string;
   isError?: boolean;
   denied?: string;
+  // Images the tool returned, stored by riftd as task attachments (decision 0065).
+  attachments?: AttachmentRef[];
   state: RunState;
   // The agent-side task id, needed to stop this step on its own.
   taskId?: string;
@@ -500,6 +504,8 @@ export function conversation(events: Event[]): Block[] {
         if (!c) break;
         c.result = e.text ?? '';
         c.isError = e.is_error;
+        if (c.kind === 'tool' && e.attachments?.length)
+          c.attachments = e.attachments;
         break;
       }
       case 'task_started': {

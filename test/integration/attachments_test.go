@@ -179,3 +179,58 @@ func TestAttachmentsForwardedAcrossDevices(t *testing.T) {
 		t.Fatalf("workdir on B polluted: %v", ents)
 	}
 }
+
+func TestToolResultImagesServedAsAttachments(t *testing.T) {
+	r := newRiftd(t)
+	workdir := filepath.Join(r.home(), "proj")
+	if err := os.Mkdir(workdir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if code := r.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: workdir}, nil); code != 200 {
+		t.Fatalf("add workdir: %d", code)
+	}
+	var task protocol.Task
+	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: workdir, Agent: protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAuto, Prompt: "[[image_result png,svg]]", ClientMsgID: "img-1"}, &task); code != 200 {
+		t.Fatalf("create: %d", code)
+	}
+	r.wait(task.ID, protocol.TaskIdle)
+
+	resp, err := r.client.Get("http://riftd/v1/tasks/" + task.ID + "/events")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if strings.Contains(string(raw), "iVBORw0KGgo") {
+		t.Fatal("event log carries base64 image data")
+	}
+	var evs []protocol.Event
+	if err := json.Unmarshal(raw, &evs); err != nil {
+		t.Fatal(err)
+	}
+	var img protocol.AttachmentRef
+	for _, ev := range evs {
+		if ev.Type == protocol.EventToolResult {
+			if len(ev.Attachments) != 1 {
+				t.Fatalf("tool result attachments: %+v", ev.Attachments)
+			}
+			img = ev.Attachments[0]
+		}
+	}
+	if img.Kind != protocol.AttachmentImage || img.MIME != "image/png" {
+		t.Fatalf("image ref: %+v", img)
+	}
+	resp, err = r.client.Get("http://riftd/v1/tasks/" + task.ID + "/attachments/" + img.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "image/png" || int64(len(body)) != img.Size || !bytes.HasPrefix(body, []byte("\x89PNG")) {
+		t.Fatalf("download = %d %q %d bytes", resp.StatusCode, resp.Header.Get("Content-Type"), len(body))
+	}
+	if ents, _ := os.ReadDir(workdir); len(ents) != 0 {
+		t.Fatalf("workdir polluted: %v", ents)
+	}
+}

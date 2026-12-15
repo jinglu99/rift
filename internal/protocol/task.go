@@ -135,8 +135,17 @@ type Event struct {
 	// Queue and QueuePaused are set on queue events; an empty queue is omitted.
 	Queue       []QueuedMessage `json:"queue,omitempty"`
 	QueuePaused bool            `json:"queue_paused,omitempty"`
-	// Attachments carries lightweight metadata on user_message and init_script_start events.
+	// Attachments carries lightweight metadata on user_message, init_script_start and tool_result events.
 	Attachments []AttachmentRef `json:"attachments,omitempty"`
+	// Images hands a tool result's images from the agent adapter to the task manager, which stores
+	// them as attachments; never serialized (decision 0065).
+	Images []InlineImage `json:"-"`
+}
+
+// InlineImage is one decoded image an agent returned inside a tool result.
+type InlineImage struct {
+	MIME string
+	Data []byte
 }
 
 // AttachmentKind distinguishes images from other files attached to a message.

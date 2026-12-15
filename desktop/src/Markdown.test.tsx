@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { Markdown, MdLink } from './Markdown';
+import { Markdown, MdImages, MdLink } from './Markdown';
+import type { ImageLoader } from './mdimage';
 
 const html = (text: string) =>
   renderToStaticMarkup(<Markdown text={text} open={() => {}} />);
@@ -37,6 +38,40 @@ describe('Markdown', () => {
     expect(out).toContain('href="https://example.com/d"');
     expect(out).not.toContain('javascript:');
     expect(out).toContain('坏');
+  });
+});
+
+describe('Markdown images', () => {
+  const url = 'data:image/png;base64,AAA=';
+  const loader: ImageLoader = {
+    peek: (rel) => (rel === 'out/a.png' ? url : undefined),
+    load: async () => null,
+  };
+  const withImages = (text: string) =>
+    renderToStaticMarkup(
+      <MdImages.Provider value={{ workdir: '/w', loader }}>
+        <Markdown text={text} open={() => {}} />
+      </MdImages.Provider>,
+    );
+
+  it('shows project images that have been read', () => {
+    for (const src of ['./out/a.png', '/w/out/a.png', 'file:///w/out/a.png']) {
+      const out = withImages(`![效果](${src})`);
+      expect(out).toContain(`<img class="md-img" src="${url}" alt="效果"`);
+    }
+  });
+
+  it('shows the alt text for network images, outside paths and images not read yet', () => {
+    for (const src of ['https://x/out/a.png', '/etc/a.png', 'out/b.png']) {
+      const out = withImages(`![效果](${src})`);
+      expect(out).not.toContain('<img');
+      expect(out).toContain('效果');
+    }
+  });
+
+  it('keeps file links as text', () => {
+    const out = withImages('[看](file:///w/out/a.png)');
+    expect(out).not.toContain('href');
   });
 });
 

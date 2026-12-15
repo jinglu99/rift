@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { launch, openNewTask, type Rig } from './launch';
 
@@ -132,4 +134,47 @@ test('new task and follow-up support drag-drop, paste, image lightbox and text f
   await expect(page.locator('.form-err')).toContainText(
     '最多只能附带 5 个附件',
   );
+});
+
+test('shows images the agent returned: tool results and project images in replies', async () => {
+  rig = await launch();
+  const { page, workdir } = rig;
+  fs.writeFileSync(
+    path.join(workdir, 'shot.png'),
+    Buffer.from(onePixelBase64, 'base64'),
+  );
+
+  // 1. A tool result with an image: expand the step, see the thumbnail, open the lightbox.
+  await openNewTask(page);
+  await page.getByLabel('要做的事').fill('[[image_result png,svg]]');
+  await page.getByRole('button', { name: '开始' }).click();
+  await expect(page.locator('.say')).toContainText('看完了');
+  await page.locator('.feed details.tool summary').first().click();
+  const thumb = page.getByRole('button', { name: '预览 image-1.png' });
+  await expect(thumb.locator('img')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^预览 image-2/ })).toHaveCount(
+    0,
+  );
+  await thumb.click();
+  const dialog = page.getByRole('dialog', { name: '附件预览：image-1.png' });
+  expect(
+    await dialog
+      .locator('img')
+      .evaluate((el: HTMLImageElement) => el.naturalWidth),
+  ).toBe(1);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  // 2. A reply with a project image and a network image: only the project one loads.
+  await page
+    .getByLabel('消息')
+    .fill('![效果图](shot.png) ![网图](https://example.com/a.png)');
+  await page.getByRole('button', { name: '发送' }).click();
+  const shown = page.locator('.say img.md-img[alt="效果图"]');
+  await expect(shown).toBeVisible();
+  expect(await shown.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(
+    1,
+  );
+  await expect(page.locator('.say').last()).toContainText('网图');
+  await expect(page.locator('.say img[alt="网图"]')).toHaveCount(0);
 });
