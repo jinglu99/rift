@@ -416,6 +416,18 @@
       },
       "x": 8160,
       "y": 2665
+    },
+    "d-main-steps": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 命令和子 agent 的运行状态，运行中可以单独终止、转到后台",
+      "props": {
+        "steps": true
+      },
+      "x": 2720,
+      "y": 473
     }
   },
   "groups": {

@@ -48,6 +48,16 @@
   .slash .sn { font: 400 12.5px/20px var(--font-mono); color: var(--color-text); }
   .slash .sh { font: 400 12px/20px var(--font-mono); color: var(--color-text-tertiary); }
   .slash .sd { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--color-text-secondary); }
+  /* 步骤和子 agent 的运行状态、单独终止和转到后台（决策 0038） */
+  .run { display: inline-flex; align-items: center; gap: 4px; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); white-space: nowrap; }
+  .run.bg { color: var(--color-auto); }
+  .run.done { color: var(--color-done); }
+  .run.err { color: var(--color-error); }
+  .run.stopped { color: var(--color-attention); }
+  .sacts { display: inline-flex; gap: 4px; }
+  .sbtn { height: 22px; padding: 0 8px; border: 0.5px solid var(--color-separator); border-radius: 6px; background: var(--color-surface); font: 500 12px/20px var(--font-body); color: var(--color-text-secondary); white-space: nowrap; }
+  .sbtn.hover { border-color: var(--color-border-strong); color: var(--color-text); }
+  .form-err { max-width: 720px; margin: 0 auto; font: 400 12px/16px var(--font-body); color: var(--color-error); padding: 0 4px 6px; }
   .spin { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--color-separator); border-top-color: var(--color-text-tertiary); }
   /* 一轮进行中的排队与插话（决策 0037） */
   .queue { max-width: 720px; margin: 0 auto 8px; padding: 6px 6px 6px 12px; border: 0.5px solid var(--color-separator); border-radius: 12px; background: var(--color-surface); }
@@ -263,6 +273,32 @@
     a.prepend(h);
   });
   if (props.resize) document.querySelector('.win').style.gridTemplateColumns = '264px 1fr 440px';
+  if (props.steps) {
+    var col = document.querySelector('.feed .col');
+    var last = col.lastElementChild;
+    var acts = function (bg) { return '<span class="sacts"><span class="sbtn hover">终止</span>' + (bg ? '' : '<span class="sbtn">转到后台</span>') + '</span>'; };
+    var row = function (icon, label, state, extra) { return '<div class="tool"><ryugi-icon name="' + icon + '" size="14"></ryugi-icon><span class="grow"><span class="n">' + label + '</span></span>' + state + (extra || '') + '<ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>'; };
+    var html = ''
+      + row('wrench', '运行了 3 条命令', '<span class="st">2 个运行中</span><i class="spin"></i>').replace('chevron-right', 'chevron-down')
+      + '<div class="sub">'
+      + row('terminal', '运行 go build ./...', '<span class="run done"><ryugi-icon name="check" size="12"></ryugi-icon>已完成</span>')
+      + row('terminal', '运行 npm run dev', '<span class="run bg"><i class="spin"></i>后台运行中</span>', acts(true))
+      + row('terminal', '运行 go test ./internal/stream/... -run TestReplay -count=1', '<span class="run"><i class="spin"></i>运行中</span>', acts(false))
+      + '</div>'
+      + '<div class="agent"><div class="ah"><ryugi-icon name="bot" size="14"></ryugi-icon><span class="grow"><span class="n">子 agent · 检查其他调用方</span></span><span class="st">运行中 · 3 步</span><i class="spin"></i><ryugi-icon name="chevron-right" size="14"></ryugi-icon>' + acts(false) + '</div></div>'
+      + '<div class="agent"><div class="ah"><ryugi-icon name="bot" size="14"></ryugi-icon><span class="grow"><span class="n">子 agent · 跑完整测试</span></span><span class="st">已终止 · 7 步</span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div></div>'
+      + row('terminal', '运行 make lint', '<span class="run err">出错</span>');
+    last.outerHTML = html;
+    var comp = document.querySelector('.composer');
+    var perm = comp.querySelector('.dock-perm');
+    if (perm) perm.remove();
+    comp.querySelector('.box').classList.remove('attached');
+    comp.querySelector('.box .ph').textContent = '追加指令…';
+    var err = document.createElement('div');
+    err.className = 'form-err';
+    err.textContent = '没能转到后台：background_tasks is not supported in this context (callback not registered)';
+    comp.prepend(err);
+  }
   if (props.agent) {
     changes.remove();
     document.getElementById('agent-card').classList.add('on');

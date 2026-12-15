@@ -87,7 +87,7 @@ sequenceDiagram
  "suggested_prefix":"go test"}
 ```
 
-事件类型：`user_message`、`text_delta`、`assistant_text`、`tool_call`、`tool_result`、`permission_request`、`permission_resolved`（带 `decision`、`by`、`reason`：`user` / `auto` / `cancelled` / `expired`）、`turn_done`（带 `is_error`、费用）、`status`（任务状态变化）、`error`、`raw`（不认识的消息，原样保留）、`title`（任务改名，`text` 为新标题；决策 0033 追加，客户端不认识的类型一律忽略）、`queue`（排队消息有变化，`queue` 为当前完整队列、空队列省略，`queue_paused` 为是否暂停；决策 0037 追加）。
+事件类型：`user_message`、`text_delta`、`assistant_text`、`tool_call`、`tool_result`、`permission_request`、`permission_resolved`（带 `decision`、`by`、`reason`：`user` / `auto` / `cancelled` / `expired`）、`turn_done`（带 `is_error`、费用）、`status`（任务状态变化）、`error`、`raw`（不认识的消息，原样保留）、`title`（任务改名，`text` 为新标题；决策 0033 追加，客户端不认识的类型一律忽略）、`queue`（排队消息有变化，`queue` 为当前完整队列、空队列省略，`queue_paused` 为是否暂停；决策 0037 追加）、`task_started`（某个工具调用作为 Agent 任务运行：`tool_use_id`、`agent_task_id`、`background`；转到后台后再发一次带 `background: true`；决策 0038 追加）、`task_finished`（`tool_use_id`、`agent_task_id`、`step_status`：`completed` / `failed` / `stopped`，`text` 为摘要；决策 0038 追加）。
 
 本地接口（只在本地 socket 和 `--dev-listen` 上提供；tailnet 接口仍全部经 `auth.Remote` 拒绝，新路径加进 `TestRemoteDeniesByDefault`）：
 
@@ -107,6 +107,8 @@ sequenceDiagram
 | POST | `/v1/tasks/{id}/queue/resume` | — | 202（继续暂停的队列，没在跑时立刻发出队首） | 404（决策 0037 追加） |
 | POST | `/v1/tasks/{id}/permissions/{rid}` | `{"decision":"allow"\|"deny","always_prefix?","message?"}` | `{"decision":...}` | 404；409 已处理（响应体带已生效的决定） |
 | POST | `/v1/tasks/{id}/interrupt` | — | 202 | 404；409 不在运行 |
+| POST | `/v1/tasks/{id}/steps/{tool_use_id}/stop` | — | `{}`（Claude 应答后返回，最多等 10 秒） | 400 Agent 不支持、这一步没有 task_id；404 任务或这一步不存在；409 这一步已结束；502 Claude 拒绝或超时，带 Claude 的原因（决策 0038 追加） |
+| POST | `/v1/tasks/{id}/steps/{tool_use_id}/background` | — | `{}`（同时追加 `task_started`，`background: true`） | 400 Agent 不支持、已经在后台；404；409；502 同上（决策 0038 追加） |
 | PUT | `/v1/tasks/{id}/permission_mode` | `{"permission_mode"}` | `Task` | 400 |
 | PUT | `/v1/tasks/{id}/title` | `{"title"}` | `Task`（同时追加 `title` 事件） | 400 去掉首尾空白后为空、超过 100 字；404（决策 0033 追加） |
 | GET | `/v1/commands?agent=claude-code&workdir=<目录>` | — | `[SlashCommand]`（`name` 不带斜杠、`description`、`argument_hint`；不支持的引擎返回 `[]`） | 400 目录不在白名单、不是绝对路径、引擎不认识；502 取不到（没装、没登录、10 秒超时）（决策 0036 追加） |
@@ -217,3 +219,4 @@ CREATE INDEX queued_msgs_task ON queued_msgs (task_id, seq);
 | 2026-12-14 | 负责人确认 SQLite 驱动用 modernc、事件流用 SSE |
 | 2026-12-14 | 实现中细化：按档位自动放行或拒绝的请求也记 `permission_request` + `permission_resolved(reason=auto)`，便于事后查看；一轮以 `is_error` 结束但没有错误文字时，`last_error` 写“这一轮没有正常结束”；SSE 订阅者跟不上时断开，由客户端带 seq 重连；`riftd up` 增加 `--data-dir`（默认 `~/.rift`）；新建任务重复 `client_msg_id` 返回 409 |
 | 2026-12-14 | 完成：CSP 只在打包时由 Vite 插件写入 `index.html`（开发服务器需要内联脚本做热更新）；手机端 lint 用 oxlint / oxfmt；Node 版本由 `.nvmrc` 固定为 26；`VERSION` 定为 0.1.0，rift-server 增加 `rift-server version`。改动面板的真实 Edit 数据只有单测覆盖，假 Claude 不改文件，界面待登录后人工看 |
+| 2026-12-15 | 反馈 #16（决策 0038）：新增 `task_started` / `task_finished` 事件和单步终止、转到后台两个接口；有后台步骤在跑时不做空闲回收，进程退出时给后台步骤补 `task_finished` |

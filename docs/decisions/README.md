@@ -87,3 +87,4 @@
 | [0035](0035-follow-at-bottom.md) | 对话区只在底部时跟随新输出，往上翻后浮出“回到最新” | 生效 |
 | [0036](0036-slash-commands.md) | 输入框斜杠命令：riftd 向 Claude Code 要命令列表（`GET /v1/commands`），桌面端输入 `/` 弹出补全 | 生效 |
 | [0037](0037-queue-and-steer.md) | 一轮进行中可以排队或插话；排队消息存在 riftd，可改、撤回、转插话 | 生效 |
+| [0038](0038-step-run-state-stop-background.md) | 命令和子 agent 显示运行状态，可以单独终止、转到后台 | 生效 |
