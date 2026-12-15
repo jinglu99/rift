@@ -973,6 +973,55 @@ func TestPlanWaitsThenReviseAndApprove(t *testing.T) {
 	}
 }
 
+// A request that never became a task must not keep its client_msg_id, or a retry is mistaken for a duplicate.
+// unfinishedAdapter stands for an engine riftd knows but cannot run tasks with yet.
+type unfinishedAdapter struct{ stubAdapter }
+
+func (unfinishedAdapter) Start(context.Context, agent.SessionSpec) (agent.Session, error) {
+	return nil, agent.ErrNotImplemented
+}
+
+func TestFailedCreateCanBeRetried(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ad   agent.Adapter
+		want string
+	}{
+		{"agent that cannot start tasks", unfinishedAdapter{}, "还不能用来创建任务"},
+		{"agent that fails to start", &claude.Adapter{Bin: "rift-no-such-claude"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := setup(t)
+			ctx := context.Background()
+			o := e.opt
+			o.Adapters = []agent.Adapter{tc.ad}
+			broken, err := New(ctx, o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(broken.Close)
+			req := protocol.CreateTaskRequest{Workdir: e.workdir, Agent: tc.ad.Kind(), PermissionMode: protocol.PermissionAsk, Prompt: "hi", ClientMsgID: "retry-me"}
+			var ue *UserError
+			if _, err := broken.Create(ctx, req); !errors.As(err, &ue) || !strings.Contains(ue.Msg, tc.want) {
+				t.Fatalf("create = %v", err)
+			}
+			if tasks, _ := e.st.Tasks(ctx); len(tasks) != 0 {
+				t.Fatalf("stored %d tasks", len(tasks))
+			}
+			// The same request goes through once the agent can start.
+			req.Agent = protocol.AgentClaudeCode
+			task, err := e.m.Create(ctx, req)
+			if err != nil {
+				t.Fatalf("retry = %v", err)
+			}
+			e.wait(t, task.ID, protocol.TaskIdle)
+			if tasks, _ := e.st.Tasks(ctx); len(tasks) != 1 {
+				t.Fatalf("%d tasks after the retry, want 1", len(tasks))
+			}
+		})
+	}
+}
+
 func TestSetTitleToTheSameNameChangesNothing(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()

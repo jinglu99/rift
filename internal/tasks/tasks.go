@@ -478,6 +478,10 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 	if !fresh {
 		return protocol.Task{}, ErrDuplicate
 	}
+	// abandon fails a request that never became a task: the same client_msg_id may try again.
+	abandon := func(err error) (protocol.Task, error) {
+		return protocol.Task{}, errors.Join(err, m.opt.Store.ReleaseClientMsg(ctx, "", req.ClientMsgID))
+	}
 	t := &task{pending: map[string]pendingReq{}, t: protocol.Task{
 		ID: "t_" + randHex(12), Title: taskTitle(prompt, staged), Agent: req.Agent, Workdir: req.Workdir,
 		PermissionMode: req.PermissionMode, Status: protocol.TaskRunning, AgentSessionID: newUUID(), Model: req.Model, PlanMode: req.Plan,
@@ -486,15 +490,11 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 	if req.Chat {
 		dir, err := m.makeChatDir(t.t.ID)
 		if err != nil {
-			// The request never became a task, so the same client_msg_id may try again.
-			if rerr := m.opt.Store.ReleaseClientMsg(ctx, "", req.ClientMsgID); rerr != nil {
-				return protocol.Task{}, errors.Join(err, rerr)
-			}
-			return protocol.Task{}, err
+			return abandon(err)
 		}
 		t.t.Workdir, t.t.Chat = dir, true
 	} else if proj, script := m.initScript(req.Workdir); script != "" && !req.SkipInitScript {
-		return m.createWithInit(ctx, t, prompt, staged, proj, script)
+		return m.createWithInit(ctx, t, prompt, staged, proj, script, abandon)
 	}
 	spec, err := m.spec(ctx, t, false)
 	if err != nil {
@@ -508,16 +508,16 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 		_ = os.Remove(t.t.Workdir)
 	}
 	if errors.Is(err, agent.ErrNotImplemented) {
-		return protocol.Task{}, &UserError{"这个 Agent 还不能用来创建任务"}
+		return abandon(&UserError{"这个 Agent 还不能用来创建任务"})
 	}
 	if err != nil {
-		return protocol.Task{}, &UserError{err.Error()}
+		return abandon(&UserError{err.Error()})
 	}
 	adoptSessionID(t, sess)
 	created, err := m.opt.Store.CreateTask(ctx, t.t)
 	if err != nil {
 		_ = sess.Close()
-		return protocol.Task{}, err
+		return abandon(err)
 	}
 	refs, err := m.claimStagingAttachments(ctx, staged, created.ID)
 	if err != nil {
@@ -540,10 +540,10 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 }
 
 // createWithInit stores the task and runs the init script; the agent starts once it succeeds.
-func (m *Manager) createWithInit(ctx context.Context, t *task, prompt string, staged []store.AttachmentRecord, proj protocol.Project, script string) (protocol.Task, error) {
+func (m *Manager) createWithInit(ctx context.Context, t *task, prompt string, staged []store.AttachmentRecord, proj protocol.Project, script string, abandon func(error) (protocol.Task, error)) (protocol.Task, error) {
 	created, err := m.opt.Store.CreateTask(ctx, t.t)
 	if err != nil {
-		return protocol.Task{}, err
+		return abandon(err)
 	}
 	refs, err := m.claimStagingAttachments(ctx, staged, created.ID)
 	if err != nil {
