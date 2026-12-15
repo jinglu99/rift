@@ -53,6 +53,7 @@
 - 每个用例独立的 riftd socket、`HOME` 和 `--user-data-dir`，互不影响；启动时预先登记一个允许的工作目录。
 - 现有用例：没加入服务端时打开就进设置页，新建任务页显示本机和 Claude Code；安装包里的 riftd 版本和 `VERSION` 一致；新建任务 → 等审批 → ⌘↵ 批准 → 完成；拒绝并说明、本任务内总是允许某个命令前缀；riftd 被杀掉再启动后自动重连、补齐且不重复；riftd 未运行时显示“后台服务没能启动”和重试，不提示终端命令；打包后的渲染页带内容安全策略；设置页的设备一节显示本机负载和 Agent，未加入时“添加设备”提示先加入；设置页粘贴整条安装命令加入服务端（`launch({ fake: true })` 用 `e2e/fake-riftd.ts` 代替 riftd，校验链接提取、错误提示、加入后显示“<地址> · 已连接”，重新打开后进新建任务）；多设备：经 `launch({ network: true })` 启动 rift-server、假 Tailscale API 和假 tailnet，第二台设备加入后在设备页显示在线、复制加入命令、停掉后显示离线；在新建任务里选另一台设备为执行设备，任务在那台设备上运行，经本机批准并完成，侧栏标出设备名。
 - 不进 CI：需要打包，耗时长；macOS 以外的平台还没跑通。
+- 负责人在本机体验时不要在本机跑 e2e（窗口会弹出、抢焦点），改用 `make e2e-remote`：把当前目录同步到测试 Mac（默认 `jinglu@192.168.2.6`，用 `RIFT_E2E_HOST`、`RIFT_E2E_KEY` 改），在那里跑 `make e2e`，输出回传本机。测试 Mac 需要 `~/rift-e2e/tools/go` 和 `~/rift-e2e/tools/node`（Go、Node 版本和 `go.mod`、`desktop/package.json` 一致）；`desktop/node_modules` 留在测试 Mac 上，锁文件变了才重装。
 - 手机端暂无自动化 e2e，靠第 5 节清单。
 
 ## 5. 发版检查清单

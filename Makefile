@@ -4,7 +4,7 @@ PUBLIC_NPM := https://registry.npmjs.org
 VERSION := $(shell cat VERSION)
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: setup build dist release check go-check desktop-check mobile-check mobile-native mobile-apk e2e desktop-riftd desktop-package fmt dev-riftd dev-desktop dev-mobile clean
+.PHONY: setup build dist release check go-check desktop-check mobile-check mobile-native mobile-apk e2e e2e-remote desktop-riftd desktop-package fmt dev-riftd dev-desktop dev-mobile clean
 
 setup:
 	cd desktop && npm ci --registry $(PUBLIC_NPM)
@@ -60,6 +60,10 @@ e2e: desktop-riftd
 	go build -o bin/e2e/fake-tsapi ./test/fake-tsapi
 	go build -o bin/fakes/claude ./test/fake-agents/fakeclaude
 	cd desktop && npm run package && npm run e2e
+
+# Same as e2e, but on the Mac at RIFT_E2E_HOST so this one stays free; syncs the working tree first.
+e2e-remote:
+	scripts/e2e-remote.sh
 
 fmt:
 	gofmt -w $(GO_DIRS)
