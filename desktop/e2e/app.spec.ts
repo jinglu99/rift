@@ -182,6 +182,65 @@ test('opens nested sub-agents in the drawer and marks a failed result', async ()
   await expect(drawer.getByLabel('结果')).not.toHaveClass(/err/);
 });
 
+test('drags the side panel wider, keeps it after a reload, double-click restores it', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '[[subagent]]');
+  const card = page.locator('button.agent');
+  await expect(card.getByText('已完成 · 1 步')).toBeVisible();
+  const changes = page.getByRole('complementary', { name: '改动' });
+  const drawer = page.getByRole('complementary', { name: '子 agent' });
+  const handle = page.getByRole('separator', { name: '调整侧栏宽度' });
+  const width = async (panel: typeof changes) =>
+    Math.round((await panel.boundingBox())!.width);
+  const drag = async (dx: number) => {
+    const b = (await handle.boundingBox())!;
+    const x = b.x + b.width / 2;
+    const y = b.y + 200;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx / 2, y, { steps: 4 });
+    await page.mouse.move(x + dx, y, { steps: 4 });
+    await page.mouse.up();
+  };
+
+  await page.getByRole('button', { name: /^改动/ }).click();
+  await expect.poll(() => width(changes)).toBe(360);
+  await drag(-100);
+  await expect.poll(() => width(changes)).toBe(460);
+
+  // The drawer uses the same width.
+  await card.click();
+  await expect.poll(() => width(drawer)).toBe(460);
+
+  // Dragging past the limit leaves the conversation 420px.
+  const max = (await page.evaluate(() => window.innerWidth)) - 264 - 420;
+  await drag(-400);
+  await expect.poll(() => width(drawer)).toBe(max);
+  await drag(1000);
+  await expect.poll(() => width(drawer)).toBe(280);
+  await drag(-180);
+  await expect.poll(() => width(drawer)).toBe(460);
+
+  await page.reload();
+  await page
+    .getByRole('navigation', { name: '任务' })
+    .getByText('[[subagent]]')
+    .click();
+  await page.getByRole('button', { name: /^改动/ }).click();
+  await expect.poll(() => width(changes)).toBe(460);
+
+  await handle.dblclick();
+  await expect.poll(() => width(changes)).toBe(360);
+  await page.reload();
+  await page
+    .getByRole('navigation', { name: '任务' })
+    .getByText('[[subagent]]')
+    .click();
+  await page.getByRole('button', { name: /^改动/ }).click();
+  await expect.poll(() => width(changes)).toBe(360);
+});
+
 test('renames a task from its title or the sidebar menu', async () => {
   rig = await launch();
   const { page } = rig;
