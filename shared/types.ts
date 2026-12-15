@@ -351,6 +351,18 @@ export type PubkeyResponse = {
   pubkey: string;
 };
 
+export type ConnectionPath = 'direct' | 'tailnet_relay' | 'server_relay';
+
+export type ServerInfo = {
+  protocol: number;
+  tailnet: boolean;
+  relay: boolean;
+};
+
+export type TailnetKeyResponse = {
+  auth_key: string;
+};
+
 export type Device = {
   info: Info;
   online: boolean;
@@ -360,6 +372,7 @@ export type Device = {
   kind?: string;
   owner_name?: string;
   mine?: boolean;
+  path?: ConnectionPath;
 };
 
 // Accounts (internal/protocol/account.go, accounts-and-devices.md).
@@ -369,6 +382,7 @@ export type LoginDevice = {
   name: string;
   kind: DeviceKind;
   platform: string;
+  pubkey?: string;
 };
 
 export type LoginRequest = {
@@ -390,7 +404,7 @@ export type Account = {
 export type LoginResponse = {
   device_id: string;
   device_credential: string;
-  auth_key: string;
+  auth_key?: string;
   server_pubkey: string;
   account: Account;
 };
@@ -443,6 +457,9 @@ export type AccessibleDevice = {
   kind: DeviceKind;
   platform: string;
   node_id: string;
+  pubkey?: string;
+  protocol?: number;
+  relay_online?: boolean;
   owner_id: string;
   owner_name: string;
   mine?: boolean;
@@ -508,6 +525,15 @@ export type LocalAccount = {
   server_online: boolean;
   server_offline_since?: string;
   token_expires_at?: string;
+  tailnet?: boolean;
+  relay_online?: boolean;
+  server_tailnet?: boolean;
+  server_relay?: boolean;
+  try_direct?: boolean;
+};
+
+export type SetDirectRequest = {
+  try_direct: boolean;
 };
 
 export type SwitchAccountResponse = {

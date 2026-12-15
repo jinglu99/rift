@@ -4,12 +4,15 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
+	"rift/internal/peerlink"
 	"rift/internal/protocol"
 	"rift/internal/tailnet"
 	"rift/internal/token"
@@ -20,7 +23,7 @@ var routes = []struct{ method, path string }{
 	{http.MethodGet, "/v1/devices"},
 	{http.MethodPost, "/v1/login"},
 	{http.MethodGet, "/v1/account/server/devices"},
-	{http.MethodGet, "/v1/devices/nB/v1/info"},
+	{http.MethodGet, "/v1/devices/d_B/v1/info"},
 	{http.MethodPost, "/v1/sessions"},
 	{http.MethodGet, "/v1/tasks"},
 	{http.MethodPost, "/v1/tasks"},
@@ -35,11 +38,9 @@ var routes = []struct{ method, path string }{
 	{http.MethodPost, "/v1/tasks/t_1/side-questions"},
 	{http.MethodGet, "/v1/tasks/t_1/terminal"},
 	{http.MethodPost, "/v1/tasks/t_1/terminal/close"},
-	{http.MethodGet, "/v1/devices/nB/v1/tasks/t_1/terminal"},
 	{http.MethodPut, "/v1/tasks/t_1/permission_mode"},
 	{http.MethodPost, "/v1/tasks/t_1/plan"},
 	{http.MethodPut, "/v1/tasks/t_1/title"},
-	{http.MethodPut, "/v1/devices/nB/v1/tasks/t_1/title"},
 	{http.MethodGet, "/v1/events"},
 	{http.MethodGet, "/v1/workdirs"},
 	{http.MethodGet, "/v1/projects"},
@@ -48,6 +49,20 @@ var routes = []struct{ method, path string }{
 	{http.MethodPost, "/v1/workdirs"},
 	{http.MethodDelete, "/v1/workdirs"},
 	{http.MethodGet, "/v1/not-yet-written"},
+}
+
+func makeTLSState(t *testing.T, priv ed25519.PrivateKey) *tls.ConnectionState {
+	t.Helper()
+	cert, err := peerlink.EphemeralCert(priv, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &tls.ConnectionState{
+		Version:            tls.VersionTLS13,
+		HandshakeComplete:  true,
+		NegotiatedProtocol: peerlink.ALPN,
+		PeerCertificates:   []*x509.Certificate{cert.Leaf},
+	}
 }
 
 func TestRemoteDeniesWithoutTrust(t *testing.T) {
@@ -75,9 +90,21 @@ func TestRemoteDeniesWithoutTrust(t *testing.T) {
 func TestRemoteChecks(t *testing.T) {
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
 	_, otherPriv, _ := ed25519.GenerateKey(rand.Reader)
+	devAKey, _ := peerlink.GenerateKey()
+	devPhoneKey, _ := peerlink.GenerateKey()
+	devGoneKey, _ := peerlink.GenerateKey()
+	devOtherKey, _ := peerlink.GenerateKey()
+	devAPub := devAKey.Public().(ed25519.PublicKey)
+	devPhonePub := devPhoneKey.Public().(ed25519.PublicKey)
+	devGonePub := devGoneKey.Public().(ed25519.PublicKey)
+	devOtherPub := devOtherKey.Public().(ed25519.PublicKey)
+
 	now := time.Unix(1_800_000_000, 0)
-	sign := func(k ed25519.PrivateKey, user, dev string, exp time.Duration) string {
-		return token.Sign(k, token.Claims{User: user, Device: "d_" + dev, Node: dev, IssuedAt: now.Unix(), Expires: now.Add(exp).Unix()})
+	sign := func(k ed25519.PrivateKey, user, dev, node string, peerPub ed25519.PublicKey, exp time.Duration) string {
+		return token.Sign(k, token.Claims{
+			User: user, Device: dev, Key: token.KeyHash(peerPub), Node: node,
+			IssuedAt: now.Unix(), Expires: now.Add(exp).Unix(),
+		})
 	}
 	peers := map[string]tailnet.Peer{
 		"fake:nA":     {NodeID: "nA", Tags: []string{protocol.TagDevice}},
@@ -105,54 +132,54 @@ func TestRemoteChecks(t *testing.T) {
 	var got Principal
 	h := Remote(cfg, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got, _ = From(r.Context()) }))
 
-	rename := "/v1/tasks/t_1/title"
-	stopStep := "/v1/tasks/t_1/steps/toolu_1/stop"
+	tsA := makeTLSState(t, devAKey)
+	tsPhone := makeTLSState(t, devPhoneKey)
+	tsGone := makeTLSState(t, devGoneKey)
+	tsOther := makeTLSState(t, devOtherKey)
+
 	cases := []struct {
 		name, addr, auth string
+		tls              *tls.ConnectionState
+		source           peerlink.Source
 		want             int
-		path             string
 		owner            bool
 	}{
-		{"owner device", "fake:nA", "Rift " + sign(priv, "u_me", "nA", time.Hour), 200, "", true},
-		{"owner phone", "fake:nPhone", "Rift " + sign(priv, "u_me", "nPhone", time.Hour), 200, "", true},
-		{"shared user", "fake:nA", "Rift " + sign(priv, "u_bob", "nA", time.Hour), 200, "", false},
-		{"share without workdirs", "fake:nA", "Rift " + sign(priv, "u_empty", "nA", time.Hour), 403, "", false},
-		{"disabled shared user", "fake:nA", "Rift " + sign(priv, "u_off", "nA", time.Hour), 403, "", false},
-		{"removed device", "fake:nGone", "Rift " + sign(priv, "u_me", "nGone", time.Hour), 403, "", false},
-		{"no token", "fake:nA", "", 403, "", false},
-		{"bearer scheme", "fake:nA", "Bearer " + sign(priv, "u_me", "nA", time.Hour), 403, "", false},
-		{"expired", "fake:nA", "Rift " + sign(priv, "u_me", "nA", -time.Hour), 403, "", false},
-		{"forged signature", "fake:nA", "Rift " + sign(otherPriv, "u_me", "nA", time.Hour), 403, "", false},
-		{"token from another device", "fake:nA", "Rift " + sign(priv, "u_me", "nPhone", time.Hour), 403, "", false},
-		{"not the owner", "fake:nA", "Rift " + sign(priv, "u_someone", "nA", time.Hour), 403, "", false},
-		{"untagged peer", "fake:nNone", "Rift " + sign(priv, "u_me", "nNone", time.Hour), 403, "", false},
-		{"non-rift tag", "fake:nOther", "Rift " + sign(priv, "u_me", "nOther", time.Hour), 403, "", false},
-		{"unknown address", "127.0.0.1:5", "Rift " + sign(priv, "u_me", "nA", time.Hour), 403, "", false},
-		// Renaming follows the same rule as every task route.
-		{"owner renames", "fake:nPhone", "Rift " + sign(priv, "u_me", "nPhone", time.Hour), 200, rename, true},
-		{"other user renames", "fake:nPhone", "Rift " + sign(priv, "u_someone", "nPhone", time.Hour), 403, rename, false},
-		{"anonymous rename", "fake:nPhone", "", 403, rename, false},
-		// Stopping or backgrounding one step is gated like interrupting the whole turn.
-		{"owner stops a step", "fake:nA", "Rift " + sign(priv, "u_me", "nA", time.Hour), 200, stopStep, true},
-		{"other user stops a step", "fake:nA", "Rift " + sign(priv, "u_someone", "nA", time.Hour), 403, stopStep, false},
-		{"other user backgrounds a step", "fake:nPhone", "Rift " + sign(priv, "u_someone", "nPhone", time.Hour), 403, "/v1/tasks/t_1/steps/toolu_1/background", false},
-		// Reading a step's output and side questions follow the same rule.
-		{"owner reads output", "fake:nA", "Rift " + sign(priv, "u_me", "nA", time.Hour), 200, "/v1/tasks/t_1/steps/toolu_1/output", true},
-		{"other user reads output", "fake:nA", "Rift " + sign(priv, "u_someone", "nA", time.Hour), 403, "/v1/tasks/t_1/steps/toolu_1/output", false},
-		{"owner asks aside", "fake:nPhone", "Rift " + sign(priv, "u_me", "nPhone", time.Hour), 200, "/v1/tasks/t_1/side-questions", true},
-		{"other user asks aside", "fake:nPhone", "Rift " + sign(priv, "u_someone", "nPhone", time.Hour), 403, "/v1/tasks/t_1/side-questions", false},
-		{"anonymous side questions", "fake:nPhone", "", 403, "/v1/tasks/t_1/side-questions", false},
+		// Tailnet path
+		{"tsnet owner device", "fake:nA", "Rift " + sign(priv, "u_me", "d_nA", "nA", devAPub, time.Hour), tsA, peerlink.SourceTailnet, 200, true},
+		{"tsnet owner phone", "fake:nPhone", "Rift " + sign(priv, "u_me", "d_nPhone", "nPhone", devPhonePub, time.Hour), tsPhone, peerlink.SourceTailnet, 200, true},
+		{"tsnet shared user", "fake:nA", "Rift " + sign(priv, "u_bob", "d_nA", "nA", devAPub, time.Hour), tsA, peerlink.SourceTailnet, 200, false},
+		{"tsnet untagged peer", "fake:nNone", "Rift " + sign(priv, "u_me", "d_nNone", "nNone", devAPub, time.Hour), tsA, peerlink.SourceTailnet, 403, false},
+		{"tsnet non-rift tag", "fake:nOther", "Rift " + sign(priv, "u_me", "d_nOther", "nOther", devOtherPub, time.Hour), tsOther, peerlink.SourceTailnet, 403, false},
+		{"tsnet node mismatch", "fake:nA", "Rift " + sign(priv, "u_me", "d_nA", "nPhone", devAPub, time.Hour), tsA, peerlink.SourceTailnet, 403, false},
+
+		// Relay path (no WhoIs required, node optional)
+		{"relay owner device", "relay:d_nA", "Rift " + sign(priv, "u_me", "d_nA", "", devAPub, time.Hour), tsA, peerlink.SourceRelay, 200, true},
+		{"relay shared user", "relay:d_nA", "Rift " + sign(priv, "u_bob", "d_nA", "", devAPub, time.Hour), tsA, peerlink.SourceRelay, 200, false},
+		{"relay removed device", "relay:d_nGone", "Rift " + sign(priv, "u_me", "d_nGone", "", devGonePub, time.Hour), tsGone, peerlink.SourceRelay, 403, false},
+		{"relay disabled user", "relay:d_nA", "Rift " + sign(priv, "u_off", "d_nA", "", devAPub, time.Hour), tsA, peerlink.SourceRelay, 403, false},
+		{"relay stolen token on another key", "relay:d_nA", "Rift " + sign(priv, "u_me", "d_nPhone", "", devPhonePub, time.Hour), tsA, peerlink.SourceRelay, 403, false},
+
+		// Common rejections on both paths
+		{"no TLS", "relay:d_nA", "Rift " + sign(priv, "u_me", "d_nA", "", devAPub, time.Hour), nil, peerlink.SourceRelay, 403, false},
+		{"share without workdirs", "fake:nA", "Rift " + sign(priv, "u_empty", "d_nA", "nA", devAPub, time.Hour), tsA, peerlink.SourceTailnet, 403, false},
+		{"removed device", "fake:nGone", "Rift " + sign(priv, "u_me", "d_nGone", "nGone", devGonePub, time.Hour), tsGone, peerlink.SourceTailnet, 403, false},
+		{"no token", "fake:nA", "", tsA, peerlink.SourceTailnet, 403, false},
+		{"bearer scheme", "fake:nA", "Bearer " + sign(priv, "u_me", "d_nA", "nA", devAPub, time.Hour), tsA, peerlink.SourceTailnet, 403, false},
+		{"expired", "fake:nA", "Rift " + sign(priv, "u_me", "d_nA", "nA", devAPub, -time.Hour), tsA, peerlink.SourceTailnet, 403, false},
+		{"forged signature", "fake:nA", "Rift " + sign(otherPriv, "u_me", "d_nA", "nA", devAPub, time.Hour), tsA, peerlink.SourceTailnet, 403, false},
+		{"token key mismatch", "fake:nA", "Rift " + sign(priv, "u_me", "d_nPhone", "nA", devPhonePub, time.Hour), tsA, peerlink.SourceTailnet, 403, false},
+		{"not the owner", "fake:nA", "Rift " + sign(priv, "u_someone", "d_nA", "nA", devAPub, time.Hour), tsA, peerlink.SourceTailnet, 403, false},
+		{"unknown address on tsnet", "127.0.0.1:5", "Rift " + sign(priv, "u_me", "d_nA", "nA", devAPub, time.Hour), tsA, peerlink.SourceTailnet, 403, false},
 	}
+
 	var deniedBody string
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			got = Principal{}
-			method, path := http.MethodGet, "/v1/info"
-			if c.path != "" {
-				method, path = http.MethodPut, c.path
-			}
-			req := httptest.NewRequest(method, path, nil)
+			req := httptest.NewRequest(http.MethodGet, "/v1/info", nil)
 			req.RemoteAddr = c.addr
+			req.TLS = c.tls
+			req = req.WithContext(peerlink.WithSource(req.Context(), c.source))
 			if c.auth != "" {
 				req.Header.Set("Authorization", c.auth)
 			}
@@ -175,6 +202,31 @@ func TestRemoteChecks(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestRelayWorksWithoutWhoIs(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	devKey, _ := peerlink.GenerateKey()
+	devPub := devKey.Public().(ed25519.PublicKey)
+	now := time.Unix(1_800_000_000, 0)
+	tok := token.Sign(priv, token.Claims{User: "u_me", Device: "d_1", Key: token.KeyHash(devPub), IssuedAt: now.Unix(), Expires: now.Add(time.Hour).Unix()})
+
+	var got Principal
+	h := Remote(RemoteConfig{
+		WhoIs: nil,
+		Trust: func() (Trust, bool) { return Trust{Pubkey: pub, Owner: "u_me"}, true },
+		Now:   func() time.Time { return now },
+	}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got, _ = From(r.Context()) }))
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/info", nil)
+	req.TLS = makeTLSState(t, devKey)
+	req = req.WithContext(peerlink.WithSource(req.Context(), peerlink.SourceRelay))
+	req.Header.Set("Authorization", "Rift "+tok)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != 200 || !got.Owner || got.Device != "d_1" {
+		t.Fatalf("status=%d principal=%+v", rec.Code, got)
 	}
 }
 

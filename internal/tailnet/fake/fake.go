@@ -112,7 +112,7 @@ func (n *Network) Self() tailnet.Peer {
 }
 
 func toPeer(x node, online bool) tailnet.Peer {
-	return tailnet.Peer{NodeID: x.NodeID, Name: x.Name, Tags: x.Tags, Online: online}
+	return tailnet.Peer{NodeID: x.NodeID, Name: x.Name, Tags: x.Tags, Online: online, Direct: true}
 }
 
 type listener struct {
@@ -167,7 +167,20 @@ func (n *Network) Listen(port int) (net.Listener, error) {
 	return &listener{Listener: ln, path: path}, nil
 }
 
+func (n *Network) blocked(nodeID string) bool {
+	if _, err := os.Stat(filepath.Join(n.dir, "blocked")); err == nil {
+		return true
+	}
+	if _, err := os.Stat(filepath.Join(n.dir, "block-"+nodeID)); err == nil {
+		return true
+	}
+	return false
+}
+
 func (n *Network) Dial(ctx context.Context, nodeID string, port int) (net.Conn, error) {
+	if n.blocked(nodeID) {
+		return nil, fmt.Errorf("dial %s: fake tailnet unreachable", nodeID)
+	}
 	var d net.Dialer
 	c, err := d.DialContext(ctx, "unix", n.sockPath(nodeID))
 	if err != nil {

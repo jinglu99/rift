@@ -20,7 +20,9 @@ import (
 	"testing"
 	"time"
 
+	"rift/internal/peerlink"
 	"rift/internal/protocol"
+	"rift/internal/relay"
 	"rift/internal/server/tsapi"
 	"rift/internal/server/tsapi/tsapitest"
 	"rift/internal/token"
@@ -66,7 +68,8 @@ func (r *rig) open(t *testing.T) {
 }
 
 func dev(kind string) protocol.LoginDevice {
-	return protocol.LoginDevice{Name: "my " + kind, Kind: kind, Platform: "darwin/arm64"}
+	k, _ := peerlink.GenerateKey()
+	return protocol.LoginDevice{Name: "my " + kind, Kind: kind, Platform: "darwin/arm64", Pubkey: peerlink.EncodePubkey(k.Public().(ed25519.PublicKey))}
 }
 
 // device logs in and registers a tailnet node, returning the login response.
@@ -387,13 +390,22 @@ func TestLoginCodeKeptWhenTailnetFails(t *testing.T) {
 func TestTokenAndRegister(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
-	resp, err := r.s.Login(ctx, protocol.LoginRequest{Login: "admin", Password: adminPass, Device: dev(protocol.KindComputer)})
+	d := dev(protocol.KindComputer)
+	resp, err := r.s.Login(ctx, protocol.LoginRequest{Login: "admin", Password: adminPass, Device: d})
 	if err != nil {
 		t.Fatal(err)
 	}
 	cred := resp.DeviceCredential
-	if _, err := r.s.Token(ctx, cred); err != ErrNotJoined {
+	// Token is available immediately after login (bound to device pubkey, optional tailnet node, decision 0049).
+	trBefore, err := r.s.Token(ctx, cred)
+	if err != nil {
 		t.Fatalf("token before register: %v", err)
+	}
+	srvPub, _ := base64.StdEncoding.DecodeString(r.s.Pubkey())
+	devPub, _ := peerlink.DecodePubkey(d.Pubkey)
+	cBefore, err := token.Verify(ed25519.PublicKey(srvPub), trBefore.Token, r.now)
+	if err != nil || cBefore.Key != token.KeyHash(devPub) || cBefore.Node != "" {
+		t.Fatalf("claims before register = %+v err=%v", cBefore, err)
 	}
 	if err := r.s.Register(ctx, cred, protocol.RegisterDeviceRequest{NodeID: "nA"}); err != nil {
 		t.Fatal(err)
@@ -414,7 +426,7 @@ func TestTokenAndRegister(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.User != resp.Account.UserID || c.Device != resp.DeviceID || c.Node != "nA" || c.Expires-c.IssuedAt != int64(TokenTTL/time.Second) {
+	if c.User != resp.Account.UserID || c.Device != resp.DeviceID || c.Key != token.KeyHash(devPub) || c.Node != "nA" || c.Expires-c.IssuedAt != int64(TokenTTL/time.Second) {
 		t.Fatalf("claims = %+v", c)
 	}
 	if _, err := r.s.Token(ctx, "forged"); err != ErrUnauthorized {
@@ -894,5 +906,107 @@ func TestReplyLogOmitsPath(t *testing.T) {
 	mux.ServeHTTP(w, httptest.NewRequest("POST", "/v1/invites/sekrit-code/accept", nil))
 	if w.Code != http.StatusBadGateway || strings.Contains(buf.String(), "sekrit-code") || !strings.Contains(buf.String(), "disk full") {
 		t.Fatalf("status %d, log %q", w.Code, buf.String())
+	}
+}
+
+func TestRelayOnlyServerAndInfo(t *testing.T) {
+	ctx := context.Background()
+	now := time.Unix(1_800_000_000, 0)
+	s, err := Open(ctx, Options{
+		DataDir: t.TempDir(), PublicURL: "https://srv.test",
+		Now: func() time.Time { return now }, PasswordIterations: 1000,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.Init(ctx, "admin", adminPass); err != nil {
+		t.Fatal(err)
+	}
+
+	// Server without Tailscale OAuth reports tailnet=false, relay=true.
+	hs := httptest.NewServer(s.Handler())
+	defer hs.Close()
+	resp, err := http.Get(hs.URL + "/v1/server-info")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var info protocol.ServerInfo
+	_ = json.NewDecoder(resp.Body).Decode(&info)
+	resp.Body.Close()
+	if info.Protocol != protocol.Version || info.Tailnet || !info.Relay {
+		t.Fatalf("server-info = %+v", info)
+	}
+
+	// Devices log in without needing Tailscale credentials; auth_key is empty.
+	a, err := s.Login(ctx, protocol.LoginRequest{Login: "admin", Password: adminPass, Device: dev(protocol.KindComputer)})
+	if err != nil || a.AuthKey != "" {
+		t.Fatalf("relay-only login: %+v err=%v", a, err)
+	}
+	b, err := s.Login(ctx, protocol.LoginRequest{Login: "admin", Password: adminPass, Device: dev(protocol.KindServer)})
+	if err != nil || b.AuthKey != "" {
+		t.Fatalf("relay-only login b: %+v err=%v", b, err)
+	}
+	phone, err := s.Login(ctx, protocol.LoginRequest{Login: "admin", Password: adminPass, Device: dev(protocol.KindPhone)})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// TailnetKey fails cleanly when server has no tailnet.
+	if _, err := s.TailnetKey(ctx, a.DeviceCredential); err != ErrNoTailnet {
+		t.Fatalf("TailnetKey without tailnet = %v", err)
+	}
+
+	// Relay authorization: owner can dial computer/server, cannot dial phone, cannot dial other user's unshared device.
+	if _, ok, _ := s.authorizeRelayDial(ctx, relay.Caller{DeviceID: a.DeviceID, UserID: a.Account.UserID}, b.DeviceID); !ok {
+		t.Fatal("owner should be allowed to dial own server")
+	}
+	if _, ok, _ := s.authorizeRelayDial(ctx, relay.Caller{DeviceID: a.DeviceID, UserID: a.Account.UserID}, phone.DeviceID); ok {
+		t.Fatal("dialing a phone must be denied")
+	}
+
+	// Control connection reflects in AccessibleDevices.RelayOnline.
+	ln := relay.Listen(ctx, relay.ListenerOptions{ServerURL: hs.URL, Credential: b.DeviceCredential, BackoffBase: 10 * time.Millisecond})
+	defer ln.Close()
+	for deadline := time.Now().Add(3 * time.Second); !s.RelayHub().IsOnline(b.DeviceID); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("b never came online on relay")
+		}
+	}
+	list, err := s.AccessibleDevices(ctx, a.DeviceCredential)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundOnline := false
+	for _, item := range list {
+		if item.DeviceID == b.DeviceID && item.RelayOnline && item.Pubkey != "" {
+			foundOnline = true
+		}
+	}
+	if !foundOnline {
+		t.Fatalf("expected b relay_online=true with pubkey in %+v", list)
+	}
+
+	// Daily relay usage accumulation.
+	if err := s.recordRelayUsage(ctx, a.Account.UserID, 1200, 3400); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.recordRelayUsage(ctx, a.Account.UserID, 800, 600); err != nil {
+		t.Fatal(err)
+	}
+	up, down, err := s.RelayUsage(ctx, now.UTC().Format("2006-01-02"), a.Account.UserID)
+	if err != nil || up != 2000 || down != 4000 {
+		t.Fatalf("usage = (%d, %d, %v), want (2000, 4000)", up, down, err)
+	}
+
+	// Disabling both relay and tailnet refuses login.
+	sOff, err := Open(ctx, Options{DataDir: t.TempDir(), PublicURL: "https://srv.test", RelayDisabled: true, PasswordIterations: 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sOff.Close()
+	_ = sOff.Init(ctx, "admin", adminPass)
+	if _, err := sOff.Login(ctx, protocol.LoginRequest{Login: "admin", Password: adminPass, Device: dev(protocol.KindComputer)}); err != ErrNoTransport {
+		t.Fatalf("no-transport login = %v, want ErrNoTransport", err)
 	}
 }

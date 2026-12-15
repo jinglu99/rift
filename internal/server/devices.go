@@ -11,13 +11,15 @@ import (
 	"strings"
 	"time"
 
+	"rift/internal/peerlink"
 	"rift/internal/protocol"
+	"rift/internal/relay"
 	"rift/internal/token"
 )
 
 type caller struct {
-	deviceID, userID, nodeID, kind string
-	admin                          bool
+	deviceID, userID, nodeID, kind, pubkey string
+	admin                                  bool
 }
 
 // authenticate accepts a credential only while it is unrevoked, its device unremoved and its account enabled.
@@ -26,10 +28,10 @@ func (s *Server) authenticate(ctx context.Context, cred string) (caller, error) 
 		return caller{}, ErrUnauthorized
 	}
 	var c caller
-	err := s.db.QueryRowContext(ctx, `SELECT d.id, d.user_id, d.tailnet_node_id, d.kind, u.is_admin
+	err := s.db.QueryRowContext(ctx, `SELECT d.id, d.user_id, d.tailnet_node_id, d.kind, d.pubkey, u.is_admin
 		FROM credentials c JOIN devices d ON d.id = c.device_id JOIN users u ON u.id = d.user_id
 		WHERE c.hash = ? AND c.revoked_at IS NULL AND d.removed_at IS NULL AND u.disabled_at IS NULL`, hash(cred)).
-		Scan(&c.deviceID, &c.userID, &c.nodeID, &c.kind, &c.admin)
+		Scan(&c.deviceID, &c.userID, &c.nodeID, &c.kind, &c.pubkey, &c.admin)
 	if errors.Is(err, sql.ErrNoRows) {
 		return caller{}, ErrUnauthorized
 	}
@@ -77,20 +79,58 @@ func (s *Server) Register(ctx context.Context, cred string, r protocol.RegisterD
 	return nil
 }
 
-// Token signs a 24-hour identity token bound to the caller's device and tailnet node.
+// Token signs a 24-hour identity token bound to the caller's device public key (decision 0049).
 func (s *Server) Token(ctx context.Context, cred string) (protocol.TokenResponse, error) {
+	return s.TokenWithProtocol(ctx, cred, 0)
+}
+
+// TokenWithProtocol signs a token and optionally records the caller's reported protocol version.
+func (s *Server) TokenWithProtocol(ctx context.Context, cred string, protoVer int) (protocol.TokenResponse, error) {
 	c, err := s.authenticate(ctx, cred)
 	if err != nil {
 		return protocol.TokenResponse{}, err
 	}
-	if c.nodeID == "" {
-		return protocol.TokenResponse{}, ErrNotJoined
+	pub, err := peerlink.DecodePubkey(c.pubkey)
+	if err != nil {
+		// Pre-M4.6 device records without a pubkey cannot obtain tokens (relay-and-connectivity.md 9.4).
+		return protocol.TokenResponse{}, ErrUnauthorized
 	}
-	s.touch(ctx, c.deviceID)
+	if protoVer > 0 {
+		_, _ = s.db.ExecContext(ctx, `UPDATE devices SET last_seen_at = ?, protocol = ? WHERE id = ?`, s.stamp(), protoVer, c.deviceID)
+	} else {
+		s.touch(ctx, c.deviceID)
+	}
 	now := s.now()
 	exp := now.Add(TokenTTL)
-	tok := token.Sign(s.priv, token.Claims{User: c.userID, Device: c.deviceID, Node: c.nodeID, IssuedAt: now.Unix(), Expires: exp.Unix()})
+	tok := token.Sign(s.priv, token.Claims{
+		User:     c.userID,
+		Device:   c.deviceID,
+		Key:      token.KeyHash(pub),
+		Node:     c.nodeID,
+		IssuedAt: now.Unix(),
+		Expires:  exp.Unix(),
+	})
 	return protocol.TokenResponse{Token: tok, ExpiresAt: exp.UTC().Format(time.RFC3339)}, nil
+}
+
+// TailnetKey issues a single-use auth key for an already logged-in device when the server supports tailnet (decision 0047).
+func (s *Server) TailnetKey(ctx context.Context, cred string) (protocol.TailnetKeyResponse, error) {
+	c, err := s.authenticate(ctx, cred)
+	if err != nil {
+		return protocol.TailnetKeyResponse{}, err
+	}
+	if s.tailnet == nil {
+		return protocol.TailnetKeyResponse{}, ErrNoTailnet
+	}
+	tag := protocol.TagDevice
+	if c.kind == protocol.KindPhone {
+		tag = protocol.TagClient
+	}
+	key, err := s.tailnet.CreateAuthKey(ctx, []string{tag}, AuthKeyExpiry)
+	if err != nil {
+		return protocol.TailnetKeyResponse{}, fmt.Errorf("签发 tailnet 加入密钥失败：%w", err)
+	}
+	return protocol.TailnetKeyResponse{AuthKey: key}, nil
 }
 
 // Trust is the snapshot a device checks remote requests against.
@@ -208,6 +248,10 @@ func (s *Server) removeDevice(ctx context.Context, deviceID string) error {
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit remove: %w", err)
+	}
+	if s.relay != nil {
+		s.relay.KickDevice(deviceID)
+		s.relay.NotifyTrustChanged()
 	}
 	if node != "" {
 		s.DeleteNodes(context.WithoutCancel(ctx))
@@ -340,6 +384,9 @@ func (s *Server) PutShare(ctx context.Context, cred, deviceID string, req protoc
 	if err != nil {
 		return protocol.Share{}, err
 	}
+	if s.relay != nil {
+		s.relay.NotifyTrustChanged(deviceID)
+	}
 	for _, sh := range list {
 		if sh.UserID == u.id {
 			return sh, nil
@@ -383,6 +430,10 @@ func (s *Server) DeleteShare(ctx context.Context, cred, deviceID, userID string)
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM shares WHERE device_id = ? AND user_id = ?`, deviceID, userID); err != nil {
 		return fmt.Errorf("delete share: %w", err)
 	}
+	if s.relay != nil {
+		s.relay.KickShare(deviceID, userID)
+		s.relay.NotifyTrustChanged(deviceID)
+	}
 	return nil
 }
 
@@ -392,7 +443,7 @@ func (s *Server) AccessibleDevices(ctx context.Context, cred string) ([]protocol
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT d.id, d.name, d.kind, d.platform, d.tailnet_node_id, u.id, u.display_name, d.user_id = ?, COALESCE(s.workdirs, '[]')
+	rows, err := s.db.QueryContext(ctx, `SELECT d.id, d.name, d.kind, d.platform, d.tailnet_node_id, d.pubkey, d.protocol, u.id, u.display_name, d.user_id = ?, COALESCE(s.workdirs, '[]')
 		FROM devices d JOIN users u ON u.id = d.user_id LEFT JOIN shares s ON s.device_id = d.id AND s.user_id = ?
 		WHERE d.removed_at IS NULL AND d.kind != 'phone' AND u.disabled_at IS NULL AND (d.user_id = ? OR s.user_id IS NOT NULL)
 		ORDER BY d.user_id != ?, d.created_at, d.rowid`, c.userID, c.userID, c.userID, c.userID)
@@ -404,13 +455,50 @@ func (s *Server) AccessibleDevices(ctx context.Context, cred string) ([]protocol
 	for rows.Next() {
 		var d protocol.AccessibleDevice
 		var wd string
-		if err := rows.Scan(&d.DeviceID, &d.Name, &d.Kind, &d.Platform, &d.NodeID, &d.OwnerID, &d.OwnerName, &d.Mine, &wd); err != nil {
+		if err := rows.Scan(&d.DeviceID, &d.Name, &d.Kind, &d.Platform, &d.NodeID, &d.Pubkey, &d.Protocol, &d.OwnerID, &d.OwnerName, &d.Mine, &wd); err != nil {
 			return nil, fmt.Errorf("scan device: %w", err)
 		}
 		if err := json.Unmarshal([]byte(wd), &d.Workdirs); err != nil {
 			return nil, fmt.Errorf("parse share workdirs: %w", err)
 		}
+		if s.relay != nil {
+			d.RelayOnline = s.relay.IsOnline(d.DeviceID)
+		}
 		out = append(out, d)
 	}
 	return out, rows.Err()
+}
+
+func (s *Server) authorizeRelayDial(ctx context.Context, c relay.Caller, targetDeviceID string) (string, bool, error) {
+	var targetOwner string
+	var allowed int
+	err := s.db.QueryRowContext(ctx, `SELECT d.user_id,
+		CASE WHEN d.user_id = ? OR EXISTS(SELECT 1 FROM shares s WHERE s.device_id = d.id AND s.user_id = ?) THEN 1 ELSE 0 END
+		FROM devices d JOIN users u ON u.id = d.user_id
+		WHERE d.id = ? AND d.removed_at IS NULL AND d.kind != 'phone' AND u.disabled_at IS NULL`,
+		c.UserID, c.UserID, targetDeviceID).Scan(&targetOwner, &allowed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return targetOwner, allowed == 1, nil
+}
+
+func (s *Server) recordRelayUsage(ctx context.Context, userID string, up, down int64) error {
+	day := s.now().UTC().Format("2006-01-02")
+	_, err := s.db.ExecContext(ctx, `INSERT INTO relay_usage (day, user_id, bytes_up, bytes_down) VALUES (?, ?, ?, ?)
+		ON CONFLICT(day, user_id) DO UPDATE SET bytes_up = bytes_up + excluded.bytes_up, bytes_down = bytes_down + excluded.bytes_down`,
+		day, userID, up, down)
+	return err
+}
+
+// RelayUsage returns the accumulated daily relayed bytes for userID on day (YYYY-MM-DD).
+func (s *Server) RelayUsage(ctx context.Context, day, userID string) (up, down int64, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT bytes_up, bytes_down FROM relay_usage WHERE day = ? AND user_id = ?`, day, userID).Scan(&up, &down)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, 0, nil
+	}
+	return up, down, err
 }

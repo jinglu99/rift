@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -151,6 +152,10 @@ func do(hc *http.Client, req *http.Request) (*http.Response, error) {
 }
 
 func call(ctx context.Context, hc *http.Client, method, url, cred string, body, out any) error {
+	return callHeaders(ctx, hc, method, url, cred, nil, body, out)
+}
+
+func callHeaders(ctx context.Context, hc *http.Client, method, url, cred string, headers map[string]string, body, out any) error {
 	var r io.Reader
 	if body != nil {
 		b, _ := json.Marshal(body)
@@ -162,6 +167,9 @@ func call(ctx context.Context, hc *http.Client, method, url, cred string, body, 
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
 	}
 	resp, err := do(hc, req)
 	if err != nil {
@@ -192,6 +200,13 @@ func defaultHTTP(hc *http.Client) *http.Client {
 func saved(serverURL string, resp protocol.LoginResponse) Saved {
 	return Saved{ServerURL: serverURL, DeviceID: resp.DeviceID, DeviceCredential: resp.DeviceCredential,
 		ServerPubkey: resp.ServerPubkey, Account: resp.Account}
+}
+
+// ServerInfo asks rift-server which connectivity capabilities (tailnet, relay) it provides.
+func ServerInfo(ctx context.Context, hc *http.Client, serverURL string) (protocol.ServerInfo, error) {
+	var out protocol.ServerInfo
+	err := call(ctx, defaultHTTP(hc), http.MethodGet, serverURL+"/v1/server-info", "", nil, &out)
+	return out, err
 }
 
 // Login signs this device in; the caller uses the auth key once and saves the result only after tailnet is up.
@@ -233,6 +248,9 @@ func New(s Saved, hc *http.Client) *Client {
 	return &Client{saved: s, hc: hc, now: time.Now}
 }
 
+// HTTP returns the client's underlying HTTP client.
+func (c *Client) HTTP() *http.Client { return c.hc }
+
 func (c *Client) Saved() Saved {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -252,6 +270,21 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 
 func (c *Client) Register(ctx context.Context, nodeID string) error {
 	return c.do(ctx, http.MethodPost, "/v1/devices/register", protocol.RegisterDeviceRequest{NodeID: nodeID}, nil)
+}
+
+// ServerInfo fetches the server's advertised connectivity capabilities.
+func (c *Client) ServerInfo(ctx context.Context) (protocol.ServerInfo, error) {
+	s := c.Saved()
+	return ServerInfo(ctx, c.hc, s.ServerURL)
+}
+
+// TailnetKey requests a fresh one-time tailnet auth key for this already-logged-in device.
+func (c *Client) TailnetKey(ctx context.Context) (string, error) {
+	var out protocol.TailnetKeyResponse
+	if err := c.do(ctx, http.MethodPost, "/v1/devices/self/tailnet-key", nil, &out); err != nil {
+		return "", err
+	}
+	return out.AuthKey, nil
 }
 
 func (c *Client) Trust(ctx context.Context) (protocol.Trust, error) {
@@ -288,7 +321,9 @@ func (c *Client) Token(ctx context.Context) (string, error) {
 		return tok, nil
 	}
 	var resp protocol.TokenResponse
-	err := c.do(ctx, http.MethodPost, "/v1/token", nil, &resp)
+	s := c.Saved()
+	err := callHeaders(ctx, c.hc, http.MethodPost, s.ServerURL+"/v1/token", s.DeviceCredential,
+		map[string]string{"X-Rift-Protocol": strconv.Itoa(protocol.Version)}, nil, &resp)
 	if err == nil {
 		var t time.Time
 		t, err = time.Parse(time.RFC3339, resp.ExpiresAt)

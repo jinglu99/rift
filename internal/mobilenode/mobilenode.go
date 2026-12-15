@@ -8,6 +8,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -19,7 +20,9 @@ import (
 	"rift/internal/api"
 	"rift/internal/devices"
 	"rift/internal/discovery"
+	"rift/internal/peerlink"
 	"rift/internal/protocol"
+	"rift/internal/relay"
 	"rift/internal/tailnet"
 )
 
@@ -96,18 +99,47 @@ func (n *Node) get() *online {
 }
 
 func (n *Node) online(s *account.Session) error {
-	dialer := devices.Dialer{
-		Dial: func(ctx context.Context, nodeID string, port int) (net.Conn, error) {
+	saved := s.Client.Saved()
+	var rt http.RoundTripper
+	closeIdle := func() {
+		if c, ok := rt.(interface{ CloseIdleConnections() }); ok {
+			c.CloseIdleConnections()
+		}
+	}
+	dialer := peerlink.NewDialer(peerlink.DialerOptions{
+		Key:  s.Key,
+		Pins: s.Pins,
+		DialTailnet: func(ctx context.Context, nodeID string, port int) (net.Conn, error) {
+			nw := s.Network()
+			if nw == nil {
+				return nil, errors.New("tailnet 未连接")
+			}
 			ctx, cancel := context.WithTimeout(ctx, dialTimeout)
 			defer cancel()
-			return s.Net.Dial(ctx, nodeID, port)
+			return nw.Dial(ctx, nodeID, port)
 		},
-		Token: s.Client.Token,
-	}
-	rt := dialer.Transport()
+		DialRelay: func(ctx context.Context, deviceID string) (net.Conn, error) {
+			if !s.ServerInfo().Relay {
+				return nil, errors.New("服务端未开启中转")
+			}
+			return relay.Dial(ctx, s.Client.HTTP(), saved.ServerURL, saved.DeviceCredential, deviceID)
+		},
+		OnSwitchToDirect: func(string) { closeIdle() },
+	})
+	rt = dialer.Transport(s.Client.Token)
 	o := &online{dir: devices.NewDirectory(nil), rt: rt, ctx: s.Ctx}
-	o.disc = &discovery.Discoverer{Net: s.Net, Server: s.Client, Dir: o.dir,
-		Client: &http.Client{Transport: rt, Timeout: 30 * time.Second}}
+	o.disc = &discovery.Discoverer{
+		SelfDeviceID: saved.DeviceID,
+		Net:          s.Network,
+		ServerCapabilities: func() (bool, bool) {
+			return s.ServerInfo().Tailnet, s.TryDirect()
+		},
+		Changes: s.Changes(),
+		Server:  s.Client,
+		Dialer:  dialer,
+		Dir:     o.dir,
+		Client:  &http.Client{Transport: rt, Timeout: 30 * time.Second},
+	}
 	n.set(o)
 	go o.disc.Run(s.Ctx)
 	return nil

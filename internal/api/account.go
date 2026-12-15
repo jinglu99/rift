@@ -15,6 +15,7 @@ type Account interface {
 	Status() protocol.LocalAccount
 	Login(ctx context.Context, req protocol.LocalLoginRequest) error
 	Logout(ctx context.Context) error
+	SetTryDirect(ctx context.Context, on bool) error
 	// Forward relays a whitelisted request to rift-server's /v1/<rest> with the device credential.
 	Forward(w http.ResponseWriter, r *http.Request, rest string)
 }
@@ -37,6 +38,17 @@ func MountAccount(mux *http.ServeMux, a Account) {
 	})
 	mux.HandleFunc("POST /v1/logout", func(w http.ResponseWriter, r *http.Request) {
 		if err := a.Logout(r.Context()); err != nil {
+			accountFailure(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, a.Status())
+	})
+	mux.HandleFunc("PUT /v1/account/direct", func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.SetDirectRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		if err := a.SetTryDirect(r.Context(), req.TryDirect); err != nil {
 			accountFailure(w, err)
 			return
 		}

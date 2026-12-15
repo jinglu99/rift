@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,6 +31,7 @@ import (
 	"rift/internal/agent/claude"
 	"rift/internal/auth"
 	"rift/internal/devices"
+	"rift/internal/peerlink"
 	"rift/internal/protocol"
 	"rift/internal/store"
 	"rift/internal/tailnet"
@@ -117,6 +119,21 @@ func (r *termRig) server(t *testing.T, wrap func(http.Handler) http.Handler) *ht
 	return srv
 }
 
+func (r *termRig) tlsServer(t *testing.T, srvKey ed25519.PrivateKey, wrap func(http.Handler) http.Handler) string {
+	t.Helper()
+	rawLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{
+		Handler:     wrap(Handler(func(*http.Request) protocol.Info { return protocol.Info{} }, r.svc)),
+		ConnContext: peerlink.ConnContext,
+	}
+	go func() { _ = srv.Serve(peerlink.NewTLSListener(rawLn, peerlink.ServerTLS(srvKey, nil))) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	return rawLn.Addr().String()
+}
+
 func (r *termRig) logText() string {
 	r.logMu.Lock()
 	defer r.logMu.Unlock()
@@ -134,10 +151,16 @@ type wsConn struct {
 }
 
 func dialTerm(t *testing.T, url string, h http.Header) (*wsConn, *http.Response, error) {
+	return dialTermWithClient(t, url, h, nil)
+}
+
+func dialTermWithClient(t *testing.T, url string, h http.Header, hc *http.Client) (*wsConn, *http.Response, error) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	c, resp, err := websocket.Dial(ctx, strings.Replace(url, "http://", "ws://", 1), &websocket.DialOptions{HTTPHeader: h})
+	wsURL := strings.Replace(url, "https://", "wss://", 1)
+	wsURL = strings.Replace(wsURL, "http://", "ws://", 1)
+	c, resp, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{HTTPHeader: h, HTTPClient: hc})
 	if err != nil {
 		return nil, resp, err
 	}
@@ -408,9 +431,11 @@ func TestTerminalDeniedToNonOwner(t *testing.T) {
 }
 
 type remoteTrust struct {
-	pub  ed25519.PublicKey
-	priv ed25519.PrivateKey
-	cfg  auth.RemoteConfig
+	pub    ed25519.PublicKey
+	priv   ed25519.PrivateKey
+	srvKey ed25519.PrivateKey
+	cliKey ed25519.PrivateKey
+	cfg    auth.RemoteConfig
 }
 
 // newRemoteTrust trusts u_owner as the owner and shares workdir with u_shared.
@@ -420,7 +445,15 @@ func newRemoteTrust(t *testing.T, workdir string) remoteTrust {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return remoteTrust{pub: pub, priv: priv, cfg: auth.RemoteConfig{
+	srvKey, err := peerlink.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cliKey, err := peerlink.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return remoteTrust{pub: pub, priv: priv, srvKey: srvKey, cliKey: cliKey, cfg: auth.RemoteConfig{
 		WhoIs: func(context.Context, string) (tailnet.Peer, error) {
 			return tailnet.Peer{NodeID: "nA", Tags: []string{protocol.TagDevice}}, nil
 		},
@@ -433,7 +466,14 @@ func newRemoteTrust(t *testing.T, workdir string) remoteTrust {
 
 func (rt remoteTrust) token(user string) string {
 	now := time.Now()
-	return token.Sign(rt.priv, token.Claims{User: user, Device: "d_" + user, Node: "nA", IssuedAt: now.Unix(), Expires: now.Add(time.Hour).Unix()})
+	return token.Sign(rt.priv, token.Claims{
+		User:     user,
+		Device:   "d_" + user,
+		Node:     "nA",
+		Key:      token.KeyHash(rt.cliKey.Public().(ed25519.PublicKey)),
+		IssuedAt: now.Unix(),
+		Expires:  now.Add(time.Hour).Unix(),
+	})
 }
 
 func TestTerminalOnTailnetNeedsOwnerToken(t *testing.T) {
@@ -441,8 +481,22 @@ func TestTerminalOnTailnetNeedsOwnerToken(t *testing.T) {
 	id := r.task(t)
 	trust := newRemoteTrust(t, r.workdir)
 	r.svc.Remote = true
-	srv := r.server(t, func(h http.Handler) http.Handler { return auth.Remote(trust.cfg, h) })
-	url := srv.URL + "/v1/tasks/" + id + "/terminal"
+	addr := r.tlsServer(t, trust.srvKey, func(h http.Handler) http.Handler { return auth.Remote(trust.cfg, h) })
+	hc := &http.Client{Transport: &http.Transport{
+		DialTLSContext: func(ctx context.Context, network, a string) (net.Conn, error) {
+			raw, err := (&net.Dialer{}).DialContext(ctx, network, a)
+			if err != nil {
+				return nil, err
+			}
+			tc := tls.Client(raw, peerlink.ClientTLS(trust.cliKey, trust.srvKey.Public().(ed25519.PublicKey), nil))
+			if err := tc.HandshakeContext(ctx); err != nil {
+				_ = raw.Close()
+				return nil, err
+			}
+			return tc, nil
+		},
+	}}
+	url := "https://" + addr + "/v1/tasks/" + id + "/terminal"
 
 	for name, h := range map[string]http.Header{
 		"no token":   nil,
@@ -451,12 +505,12 @@ func TestTerminalOnTailnetNeedsOwnerToken(t *testing.T) {
 		// A shared user passes auth.Remote for the shared project, but the terminal is the owner's only.
 		"shared user": {"Authorization": {"Rift " + trust.token("u_shared")}},
 	} {
-		if _, resp, err := dialTerm(t, url, h); err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
+		if _, resp, err := dialTermWithClient(t, url, h, hc); err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
 			t.Fatalf("%s: %v %v", name, resp, err)
 		}
 		post, _ := http.NewRequest(http.MethodPost, url+"/close", nil)
 		post.Header = h.Clone()
-		resp, err := http.DefaultClient.Do(post)
+		resp, err := hc.Do(post)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -469,7 +523,7 @@ func TestTerminalOnTailnetNeedsOwnerToken(t *testing.T) {
 		t.Fatalf("rejected callers started %d shells", n)
 	}
 
-	w, _, err := dialTerm(t, url, http.Header{"Authorization": {"Rift " + trust.token("u_owner")}})
+	w, _, err := dialTermWithClient(t, url, http.Header{"Authorization": {"Rift " + trust.token("u_owner")}}, hc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -483,19 +537,27 @@ func TestTerminalThroughForwarding(t *testing.T) {
 	id := remote.task(t)
 	trust := newRemoteTrust(t, remote.workdir)
 	remote.svc.Remote = true
-	rsrv := remote.server(t, func(h http.Handler) http.Handler { return auth.Remote(trust.cfg, h) })
+	addr := remote.tlsServer(t, trust.srvKey, func(h http.Handler) http.Handler { return auth.Remote(trust.cfg, h) })
 
 	forward := func(t *testing.T, user string) *httptest.Server {
 		dir := devices.NewDirectory(nil)
-		dir.Online(protocol.Info{DeviceID: "nB", Protocol: protocol.Version}, devices.Meta{Mine: true})
-		d := devices.Dialer{
-			Dial: func(ctx context.Context, _ string, _ int) (net.Conn, error) {
-				return (&net.Dialer{}).DialContext(ctx, "tcp", rsrv.Listener.Addr().String())
+		dir.Online(protocol.Info{DeviceID: "d_B", Protocol: protocol.Version}, devices.Meta{Mine: true, Path: protocol.PathDirect})
+		d := peerlink.NewDialer(peerlink.DialerOptions{
+			Key: trust.cliKey,
+			DialTailnet: func(ctx context.Context, _ string, _ int) (net.Conn, error) {
+				return (&net.Dialer{}).DialContext(ctx, "tcp", addr)
 			},
-			Token: func(context.Context) (string, error) { return trust.token(user), nil },
-		}
+		})
+		d.SetTargets([]peerlink.Target{{
+			DeviceID:      "d_B",
+			Pubkey:        peerlink.EncodePubkey(trust.srvKey.Public().(ed25519.PublicKey)),
+			NodeID:        "nB",
+			TailnetOnline: true,
+			TailnetDirect: true,
+		}}, true, true, true)
+		rt := d.Transport(func(context.Context) (string, error) { return trust.token(user), nil })
 		srv := httptest.NewServer(auth.Local(Handler(func(*http.Request) protocol.Info { return protocol.Info{} },
-			Services{Joined: func() Joined { return Joined{Devices: dir, Proxy: devices.Proxy(dir, d.Transport())} }})))
+			Services{Joined: func() Joined { return Joined{Devices: dir, Proxy: devices.Proxy(dir, rt)} }})))
 		t.Cleanup(func() { srv.CloseClientConnections(); srv.Close() })
 		return srv
 	}
@@ -503,7 +565,7 @@ func TestTerminalThroughForwarding(t *testing.T) {
 	// The desktop's own Authorization header is dropped; only this riftd's token for a non-owner reaches the device.
 	lsrv := forward(t, "u_shared")
 	h := http.Header{"Authorization": {"Rift " + trust.token("u_owner")}}
-	if _, resp, err := dialTerm(t, lsrv.URL+"/v1/devices/nB/v1/tasks/"+id+"/terminal", h); err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
+	if _, resp, err := dialTerm(t, lsrv.URL+"/v1/devices/d_B/v1/tasks/"+id+"/terminal", h); err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("forwarded with a non-owner token: %v %v", resp, err)
 	}
 	if n := remote.starts.Load(); n != 0 {
@@ -511,7 +573,7 @@ func TestTerminalThroughForwarding(t *testing.T) {
 	}
 
 	lsrv = forward(t, "u_owner")
-	w, _, err := dialTerm(t, lsrv.URL+"/v1/devices/nB/v1/tasks/"+id+"/terminal?cols=90&rows=20", nil)
+	w, _, err := dialTerm(t, lsrv.URL+"/v1/devices/d_B/v1/tasks/"+id+"/terminal?cols=90&rows=20", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

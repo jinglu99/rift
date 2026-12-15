@@ -1,6 +1,7 @@
 package integration
 
 import (
+	"crypto/ed25519"
 	"os"
 	"path/filepath"
 	"slices"
@@ -42,7 +43,11 @@ func TestSharedDevice(t *testing.T) {
 	var boxInfo, laptopInfo protocol.Info
 	box.do("GET", "/v1/info", nil, &boxInfo)
 	laptop.do("GET", "/v1/info", nil, &laptopInfo)
-	if got := rawRemote(t, tn, boxInfo.DeviceID, laptopInfo.DeviceID, "GET", "/v1/info", "Rift "+savedToken(t, laptop), ""); got != 403 {
+	boxPub := deviceKey(t, box).Public().(ed25519.PublicKey)
+	laptopKey := deviceKey(t, laptop)
+	boxNode := nodeIDOf(t, desk, boxInfo.DeviceID)
+	laptopNode := nodeIDOf(t, laptop, laptopInfo.DeviceID)
+	if got := rawRemoteTLS(t, tn, boxNode, boxPub, laptopNode, laptopKey, "GET", "/v1/info", "Rift "+savedToken(t, laptop), ""); got != 403 {
 		t.Fatalf("amy reaches the box before it is shared: %d", got)
 	}
 
@@ -125,6 +130,6 @@ func TestSharedDevice(t *testing.T) {
 	}
 	box.wait(amys.ID, protocol.TaskInterrupted)
 	eventually(t, "amy is refused after the revoke", func() bool {
-		return rawRemote(t, tn, boxInfo.DeviceID, laptopInfo.DeviceID, "GET", "/v1/tasks", "Rift "+savedToken(t, laptop), "") == 403
+		return rawRemoteTLS(t, tn, boxNode, boxPub, laptopNode, laptopKey, "GET", "/v1/tasks", "Rift "+savedToken(t, laptop), "") == 403
 	})
 }

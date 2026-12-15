@@ -24,7 +24,7 @@ var version = "dev"
 func usage() {
 	fmt.Fprintln(os.Stderr, `usage:
   rift-server init --admin <登录名> [--data-dir dir]       创建管理员账号，在终端里设置密码
-  rift-server serve [--addr :8080] [--data-dir dir] [--public-url url] [--download-url url]
+  rift-server serve [--addr :8080] [--data-dir dir] [--public-url url] [--download-url url] [--relay on|off]
   rift-server version
 
 Tailscale OAuth client 从环境变量 TS_OAUTH_CLIENT_ID、TS_OAUTH_CLIENT_SECRET 读取；TS_API_URL 可改 API 地址。`)
@@ -54,11 +54,16 @@ func run(cmd string, args []string) error {
 	addr := fs.String("addr", ":8080", "listen address (serve)")
 	admin := fs.String("admin", "", "admin login name (init)")
 	downloadURL := fs.String("download-url", server.DefaultDownloadURL(version), "release directory new devices download install.sh and riftd from")
+	relayMode := fs.String("relay", "on", "enable server relay (on or off)")
 	_ = fs.Parse(args)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	opts := server.Options{DataDir: *dataDir, PublicURL: *publicURL, DownloadURL: *downloadURL}
+	relayOff := *relayMode == "off"
+	if *relayMode != "on" && *relayMode != "off" {
+		return fmt.Errorf("--relay 只能是 on 或 off，收到 %q", *relayMode)
+	}
+	opts := server.Options{DataDir: *dataDir, PublicURL: *publicURL, DownloadURL: *downloadURL, RelayDisabled: relayOff}
 	if v := os.Getenv("RIFT_TEST_PASSWORD_ITERATIONS"); v != "" {
 		// Integration tests only: 600k iterations per login would make them slow.
 		n, err := strconv.Atoi(v)
@@ -76,7 +81,11 @@ func run(cmd string, args []string) error {
 		ts = tsapi.New(base, id, secret, nil)
 		opts.Tailnet = ts
 	} else if cmd == "serve" {
-		log.Printf("没有设置 TS_OAUTH_CLIENT_ID / TS_OAUTH_CLIENT_SECRET，设备暂时无法登录")
+		if relayOff {
+			log.Printf("没有设置 TS_OAUTH_CLIENT_ID / TS_OAUTH_CLIENT_SECRET 且已关闭中转，设备暂时无法登录")
+		} else {
+			log.Printf("没有设置 TS_OAUTH_CLIENT_ID / TS_OAUTH_CLIENT_SECRET，设备将只经服务端中转连接")
+		}
 	}
 	s, err := server.Open(ctx, opts)
 	if err != nil {

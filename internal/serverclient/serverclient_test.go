@@ -2,6 +2,9 @@ package serverclient
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -74,7 +77,11 @@ func TestParseLinks(t *testing.T) {
 }
 
 func device(kind string) protocol.LoginDevice {
-	return protocol.LoginDevice{Name: "mac", Kind: kind, Platform: "darwin/arm64"}
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		panic(err)
+	}
+	return protocol.LoginDevice{Name: "mac", Kind: kind, Platform: "darwin/arm64", Pubkey: base64.RawURLEncoding.EncodeToString(pub)}
 }
 
 func TestLoginRegisterTokenTrustLogout(t *testing.T) {
@@ -107,17 +114,28 @@ func TestLoginRegisterTokenTrustLogout(t *testing.T) {
 
 	c := New(loaded, nil)
 	c.now = r.Now
-	if _, err := c.Token(ctx); err == nil {
-		t.Fatal("token issued before register")
+	si, err := c.ServerInfo(ctx)
+	if err != nil || !si.Tailnet || !si.Relay {
+		t.Fatalf("server-info = %+v %v", si, err)
+	}
+	if tk, err := c.TailnetKey(ctx); err != nil || tk == "" {
+		t.Fatalf("tailnet-key = %q %v", tk, err)
+	}
+	// Token works even before tailnet registration (relay-only devices have no nodeID).
+	if tok0, err := c.Token(ctx); err != nil {
+		t.Fatalf("token before register: %v", err)
+	} else if cl, err := token.Verify(pub, tok0, r.Now()); err != nil || cl.Key == "" || cl.Node != "" {
+		t.Fatalf("pre-register claims = %+v %v", cl, err)
 	}
 	if err := c.Register(ctx, "nA"); err != nil {
 		t.Fatal(err)
 	}
+	r.Advance(13 * time.Hour)
 	tok, err := c.Token(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cl, err := token.Verify(pub, tok, r.Now()); err != nil || cl.Node != "nA" || cl.Device != s.DeviceID || cl.User != s.Account.UserID {
+	if cl, err := token.Verify(pub, tok, r.Now()); err != nil || cl.Node != "nA" || cl.Key == "" || cl.Device != s.DeviceID || cl.User != s.Account.UserID {
 		t.Fatalf("claims = %+v %v", cl, err)
 	}
 	if exp := c.TokenExpiry(); exp.Sub(r.Now()) < 23*time.Hour {
@@ -131,7 +149,7 @@ func TestLoginRegisterTokenTrustLogout(t *testing.T) {
 		t.Fatalf("account = %+v %v", a, err)
 	}
 	devs, err := c.AccessibleDevices(ctx)
-	if err != nil || len(devs) != 1 || devs[0].NodeID != "nA" || !devs[0].Mine {
+	if err != nil || len(devs) != 1 || devs[0].NodeID != "nA" || !devs[0].Mine || devs[0].Protocol != protocol.Version {
 		t.Fatalf("accessible = %+v %v", devs, err)
 	}
 	if err := c.Logout(ctx); err != nil {

@@ -1,0 +1,675 @@
+// Package relay implements rift-server's opaque WebSocket byte relay and riftd's relay client (decisions 0050, 0052).
+package relay
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"log"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"rift/internal/protocol"
+)
+
+const (
+	DefaultMaxCallerStreams    = 256
+	DefaultMaxTargetStreams    = 512
+	DefaultMaxPendingPerTarget = 32
+	DefaultDialRatePerSec      = 50.0
+	DefaultDialBurst           = 200.0
+	DefaultAcceptTimeout       = 5 * time.Second
+	DefaultPingInterval        = 25 * time.Second
+	DefaultPingTimeout         = 10 * time.Second
+	DefaultIdleTimeout         = 10 * time.Minute
+	DefaultMaxStreamLifetime   = 24 * time.Hour
+)
+
+// Caller is the authenticated device behind a relay HTTP request.
+type Caller struct {
+	DeviceID string
+	UserID   string
+	Kind     string
+}
+
+// HubOptions configures the server-side relay hub.
+type HubOptions struct {
+	// Authenticate validates the Bearer device credential before upgrading to WebSocket.
+	Authenticate func(ctx context.Context, cred string) (Caller, error)
+	// AuthorizeDial checks whether caller may open a relay stream to targetDeviceID; returns targetOwnerID and allowed.
+	AuthorizeDial func(ctx context.Context, caller Caller, targetDeviceID string) (targetOwnerID string, allowed bool, err error)
+	// RecordUsage records bidirectional relayed bytes for callerUserID (optional).
+	RecordUsage func(userID string, bytesUp, bytesDown int64)
+	Now         func() time.Time
+
+	MaxCallerStreams    int
+	MaxTargetStreams    int
+	MaxPendingPerTarget int
+	DialRatePerSec      float64
+	DialBurst           float64
+	AcceptTimeout       time.Duration
+	PingInterval        time.Duration
+	PingTimeout         time.Duration
+	IdleTimeout         time.Duration
+	MaxStreamLifetime   time.Duration
+	// ObserveRelayed is an optional test hook called with every relayed byte slice (to verify only ciphertext passes).
+	ObserveRelayed func([]byte)
+}
+
+type controlConn struct {
+	deviceID string
+	userID   string
+	ws       *websocket.Conn
+	cancel   context.CancelFunc
+	writeMu  sync.Mutex
+}
+
+func (c *controlConn) send(ctx context.Context, msg protocol.RelayControl) error {
+	b, _ := json.Marshal(msg)
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+	wctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return c.ws.Write(wctx, websocket.MessageText, b)
+}
+
+type pendingStream struct {
+	id             string
+	targetDeviceID string
+	expiresAt      time.Time
+	claimed        bool
+	accepted       chan net.Conn
+	done           chan struct{}
+}
+
+type activeStream struct {
+	id             string
+	callerDeviceID string
+	callerUserID   string
+	targetDeviceID string
+	targetOwnerID  string
+	close          func()
+}
+
+type rateBucket struct {
+	tokens float64
+	last   time.Time
+}
+
+// Hub manages control connections and opaque WebSocket byte splices between devices.
+type Hub struct {
+	opt HubOptions
+
+	mu           sync.Mutex
+	controls     map[string]*controlConn // deviceID -> active control conn
+	pending      map[string]*pendingStream
+	pendingCount map[string]int // targetDeviceID -> count
+	streams      map[string]*activeStream
+	callerCount  map[string]int
+	targetCount  map[string]int
+	rates        map[string]*rateBucket
+	closed       bool
+}
+
+func NewHub(opt HubOptions) *Hub {
+	if opt.Now == nil {
+		opt.Now = time.Now
+	}
+	if opt.MaxCallerStreams == 0 {
+		opt.MaxCallerStreams = DefaultMaxCallerStreams
+	}
+	if opt.MaxTargetStreams == 0 {
+		opt.MaxTargetStreams = DefaultMaxTargetStreams
+	}
+	if opt.MaxPendingPerTarget == 0 {
+		opt.MaxPendingPerTarget = DefaultMaxPendingPerTarget
+	}
+	if opt.DialRatePerSec == 0 {
+		opt.DialRatePerSec = DefaultDialRatePerSec
+	}
+	if opt.DialBurst == 0 {
+		opt.DialBurst = DefaultDialBurst
+	}
+	if opt.AcceptTimeout == 0 {
+		opt.AcceptTimeout = DefaultAcceptTimeout
+	}
+	if opt.PingInterval == 0 {
+		opt.PingInterval = DefaultPingInterval
+	}
+	if opt.PingTimeout == 0 {
+		opt.PingTimeout = DefaultPingTimeout
+	}
+	if opt.IdleTimeout == 0 {
+		opt.IdleTimeout = DefaultIdleTimeout
+	}
+	if opt.MaxStreamLifetime == 0 {
+		opt.MaxStreamLifetime = DefaultMaxStreamLifetime
+	}
+	return &Hub{
+		opt:          opt,
+		controls:     map[string]*controlConn{},
+		pending:      map[string]*pendingStream{},
+		pendingCount: map[string]int{},
+		streams:      map[string]*activeStream{},
+		callerCount:  map[string]int{},
+		targetCount:  map[string]int{},
+		rates:        map[string]*rateBucket{},
+	}
+}
+
+func bearerToken(r *http.Request) string {
+	v, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	return strings.TrimSpace(v)
+}
+
+func writeJSONError(w http.ResponseWriter, status int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(protocol.ErrorResponse{Error: msg})
+}
+
+func newStreamID() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
+}
+
+// IsOnline reports whether deviceID currently holds an active control connection.
+func (h *Hub) IsOnline(deviceID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	_, ok := h.controls[deviceID]
+	return ok
+}
+
+// ServeListen handles GET /v1/relay/listen for computers and servers.
+func (h *Hub) ServeListen(w http.ResponseWriter, r *http.Request) {
+	caller, err := h.opt.Authenticate(r.Context(), bearerToken(r))
+	if err != nil {
+		writeJSONError(w, http.StatusUnauthorized, "这台设备的登录已失效，请重新登录")
+		return
+	}
+	if caller.Kind == protocol.KindPhone {
+		writeJSONError(w, http.StatusForbidden, "手机不接受中转连接")
+		return
+	}
+	ws, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(r.Context())
+	cc := &controlConn{deviceID: caller.DeviceID, userID: caller.UserID, ws: ws, cancel: cancel}
+
+	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		cancel()
+		_ = ws.Close(websocket.StatusGoingAway, "server closing")
+		return
+	}
+	old := h.controls[caller.DeviceID]
+	h.controls[caller.DeviceID] = cc
+	h.mu.Unlock()
+
+	if old != nil {
+		_ = old.send(context.Background(), protocol.RelayControl{Type: "replaced"})
+		old.cancel()
+		_ = old.ws.Close(websocket.StatusNormalClosure, "replaced")
+	}
+
+	defer func() {
+		cancel()
+		_ = ws.Close(websocket.StatusNormalClosure, "")
+		h.mu.Lock()
+		if h.controls[caller.DeviceID] == cc {
+			delete(h.controls, caller.DeviceID)
+		}
+		h.mu.Unlock()
+	}()
+
+	// Drain client messages so Ping/Pong control frames are processed by coder/websocket.
+	readDone := make(chan struct{})
+	go func() {
+		defer close(readDone)
+		for {
+			if _, _, err := ws.Read(ctx); err != nil {
+				cancel()
+				return
+			}
+		}
+	}()
+
+	ticker := time.NewTicker(h.opt.PingInterval)
+	defer ticker.Stop()
+	missed := 0
+	for {
+		select {
+		case <-ctx.Done():
+			<-readDone
+			return
+		case <-ticker.C:
+			pctx, pcancel := context.WithTimeout(ctx, h.opt.PingTimeout)
+			err := ws.Ping(pctx)
+			pcancel()
+			if err != nil {
+				missed++
+				if missed >= 2 || ctx.Err() != nil {
+					cancel()
+					_ = ws.Close(websocket.StatusGoingAway, "ping timeout")
+					<-readDone
+					return
+				}
+			} else {
+				missed = 0
+			}
+		}
+	}
+}
+
+func (h *Hub) allowDialRateLocked(deviceID string) bool {
+	now := h.opt.Now()
+	b := h.rates[deviceID]
+	if b == nil {
+		b = &rateBucket{tokens: h.opt.DialBurst, last: now}
+		h.rates[deviceID] = b
+	}
+	elapsed := now.Sub(b.last).Seconds()
+	if elapsed > 0 {
+		b.tokens += elapsed * h.opt.DialRatePerSec
+		if b.tokens > h.opt.DialBurst {
+			b.tokens = h.opt.DialBurst
+		}
+		b.last = now
+	}
+	if b.tokens < 1 {
+		return false
+	}
+	b.tokens -= 1
+	return true
+}
+
+// ServeDial handles GET /v1/relay/dial?device=<id>, notifying the target and splicing both WebSockets.
+func (h *Hub) ServeDial(w http.ResponseWriter, r *http.Request) {
+	caller, err := h.opt.Authenticate(r.Context(), bearerToken(r))
+	if err != nil {
+		writeJSONError(w, http.StatusUnauthorized, "这台设备的登录已失效，请重新登录")
+		return
+	}
+	targetID := r.URL.Query().Get("device")
+	if targetID == "" {
+		writeJSONError(w, http.StatusForbidden, "没有权限访问这台设备")
+		return
+	}
+	targetOwner, allowed, err := h.opt.AuthorizeDial(r.Context(), caller, targetID)
+	if err != nil || !allowed {
+		writeJSONError(w, http.StatusForbidden, "没有权限访问这台设备")
+		return
+	}
+
+	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		writeJSONError(w, http.StatusServiceUnavailable, "中转服务正在关闭")
+		return
+	}
+	if !h.allowDialRateLocked(caller.DeviceID) {
+		h.mu.Unlock()
+		writeJSONError(w, http.StatusTooManyRequests, "中转连接太频繁，请稍后再试")
+		return
+	}
+	ctrl := h.controls[targetID]
+	if ctrl == nil {
+		h.mu.Unlock()
+		writeJSONError(w, http.StatusNotFound, "这台设备现在不在线")
+		return
+	}
+	if h.callerCount[caller.DeviceID] >= h.opt.MaxCallerStreams ||
+		h.targetCount[targetID] >= h.opt.MaxTargetStreams ||
+		h.pendingCount[targetID] >= h.opt.MaxPendingPerTarget {
+		h.mu.Unlock()
+		writeJSONError(w, http.StatusTooManyRequests, "中转连接数已达上限，请稍后再试")
+		return
+	}
+	sid := newStreamID()
+	ps := &pendingStream{
+		id:             sid,
+		targetDeviceID: targetID,
+		expiresAt:      h.opt.Now().Add(h.opt.AcceptTimeout),
+		accepted:       make(chan net.Conn, 1),
+		done:           make(chan struct{}),
+	}
+	h.pending[sid] = ps
+	h.pendingCount[targetID]++
+	h.mu.Unlock()
+
+	cleanupPending := func() {
+		h.mu.Lock()
+		if _, ok := h.pending[sid]; ok {
+			delete(h.pending, sid)
+			h.pendingCount[targetID]--
+		}
+		h.mu.Unlock()
+	}
+
+	if err := ctrl.send(r.Context(), protocol.RelayControl{Type: "incoming", Stream: sid}); err != nil {
+		cleanupPending()
+		writeJSONError(w, http.StatusNotFound, "这台设备现在不在线")
+		return
+	}
+
+	var targetConn net.Conn
+	timer := time.NewTimer(h.opt.AcceptTimeout)
+	select {
+	case targetConn = <-ps.accepted:
+		timer.Stop()
+	case <-timer.C:
+		cleanupPending()
+		writeJSONError(w, http.StatusGatewayTimeout, "这台设备没有响应")
+		return
+	case <-r.Context().Done():
+		timer.Stop()
+		cleanupPending()
+		return
+	}
+
+	// Target accepted; upgrade caller and splice.
+	callerWS, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		_ = targetConn.Close()
+		close(ps.done)
+		return
+	}
+	sctx, scancel := context.WithTimeout(context.Background(), h.opt.MaxStreamLifetime)
+	callerConn := websocket.NetConn(sctx, callerWS, websocket.MessageBinary)
+
+	var closeOnce sync.Once
+	closeBoth := func() {
+		closeOnce.Do(func() {
+			scancel()
+			_ = callerConn.Close()
+			_ = targetConn.Close()
+		})
+	}
+
+	as := &activeStream{
+		id:             sid,
+		callerDeviceID: caller.DeviceID,
+		callerUserID:   caller.UserID,
+		targetDeviceID: targetID,
+		targetOwnerID:  targetOwner,
+		close:          closeBoth,
+	}
+	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		closeBoth()
+		close(ps.done)
+		return
+	}
+	h.streams[sid] = as
+	h.callerCount[caller.DeviceID]++
+	h.targetCount[targetID]++
+	h.mu.Unlock()
+
+	defer func() {
+		closeBoth()
+		close(ps.done)
+		h.mu.Lock()
+		delete(h.streams, sid)
+		h.callerCount[caller.DeviceID]--
+		if h.callerCount[caller.DeviceID] <= 0 {
+			delete(h.callerCount, caller.DeviceID)
+		}
+		h.targetCount[targetID]--
+		if h.targetCount[targetID] <= 0 {
+			delete(h.targetCount, targetID)
+		}
+		h.mu.Unlock()
+	}()
+
+	up, down := h.splice(sctx, callerConn, targetConn, closeBoth)
+	if h.opt.RecordUsage != nil && (up > 0 || down > 0) {
+		h.opt.RecordUsage(caller.UserID, up, down)
+	}
+	log.Printf("relay stream %s -> %s closed (%d up, %d down)", caller.DeviceID, targetID, up, down)
+}
+
+// ServeAccept handles GET /v1/relay/accept?stream=<id> from the target riftd.
+func (h *Hub) ServeAccept(w http.ResponseWriter, r *http.Request) {
+	caller, err := h.opt.Authenticate(r.Context(), bearerToken(r))
+	if err != nil {
+		writeJSONError(w, http.StatusUnauthorized, "这台设备的登录已失效，请重新登录")
+		return
+	}
+	sid := r.URL.Query().Get("stream")
+	if sid == "" {
+		writeJSONError(w, http.StatusNotFound, "中转流不存在或已过期")
+		return
+	}
+
+	h.mu.Lock()
+	ps := h.pending[sid]
+	if ps == nil || ps.claimed || ps.targetDeviceID != caller.DeviceID || h.opt.Now().After(ps.expiresAt) {
+		h.mu.Unlock()
+		writeJSONError(w, http.StatusNotFound, "中转流不存在或已过期")
+		return
+	}
+	ps.claimed = true
+	delete(h.pending, sid)
+	h.pendingCount[caller.DeviceID]--
+	h.mu.Unlock()
+
+	ws, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return
+	}
+	tctx, tcancel := context.WithTimeout(context.Background(), h.opt.MaxStreamLifetime)
+	conn := websocket.NetConn(tctx, ws, websocket.MessageBinary)
+	select {
+	case ps.accepted <- conn:
+		<-ps.done
+		tcancel()
+	default:
+		tcancel()
+		_ = conn.Close()
+	}
+}
+
+func (h *Hub) splice(ctx context.Context, a, b net.Conn, closeBoth func()) (up, down int64) {
+	var lastAct atomic.Int64
+	lastAct.Store(h.opt.Now().UnixNano())
+
+	stopIdle := make(chan struct{})
+	if h.opt.IdleTimeout > 0 {
+		go func() {
+			checkEvery := h.opt.IdleTimeout / 4
+			if checkEvery < 10*time.Millisecond {
+				checkEvery = 10 * time.Millisecond
+			}
+			if checkEvery > 15*time.Second {
+				checkEvery = 15 * time.Second
+			}
+			t := time.NewTicker(checkEvery)
+			defer t.Stop()
+			for {
+				select {
+				case <-stopIdle:
+					return
+				case <-ctx.Done():
+					closeBoth()
+					return
+				case <-t.C:
+					last := time.Unix(0, lastAct.Load())
+					if h.opt.Now().Sub(last) >= h.opt.IdleTimeout {
+						closeBoth()
+						return
+					}
+				}
+			}
+		}()
+	}
+
+	copyDir := func(dst, src net.Conn, counter *int64) {
+		buf := make([]byte, 32*1024)
+		for {
+			n, rerr := src.Read(buf)
+			if n > 0 {
+				lastAct.Store(h.opt.Now().UnixNano())
+				if h.opt.ObserveRelayed != nil {
+					cp := make([]byte, n)
+					copy(cp, buf[:n])
+					h.opt.ObserveRelayed(cp)
+				}
+				wn, werr := dst.Write(buf[:n])
+				atomic.AddInt64(counter, int64(wn))
+				if werr != nil {
+					closeBoth()
+					return
+				}
+			}
+			if rerr != nil {
+				closeBoth()
+				return
+			}
+		}
+	}
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() { defer wg.Done(); copyDir(b, a, &up) }()
+	go func() { defer wg.Done(); copyDir(a, b, &down) }()
+	wg.Wait()
+	close(stopIdle)
+	return atomic.LoadInt64(&up), atomic.LoadInt64(&down)
+}
+
+// NotifyTrustChanged tells the listed online devices (or all online devices if empty) to refresh their trust snapshot.
+func (h *Hub) NotifyTrustChanged(deviceIDs ...string) {
+	h.mu.Lock()
+	var targets []*controlConn
+	if len(deviceIDs) == 0 {
+		for _, c := range h.controls {
+			targets = append(targets, c)
+		}
+	} else {
+		for _, id := range deviceIDs {
+			if c := h.controls[id]; c != nil {
+				targets = append(targets, c)
+			}
+		}
+	}
+	h.mu.Unlock()
+	for _, c := range targets {
+		go func(cc *controlConn) {
+			_ = cc.send(context.Background(), protocol.RelayControl{Type: "trust_changed"})
+		}(c)
+	}
+}
+
+// KickDevice immediately closes deviceID's control connection and any active streams involving it (decision 0052).
+func (h *Hub) KickDevice(deviceID string) {
+	h.mu.Lock()
+	ctrl := h.controls[deviceID]
+	delete(h.controls, deviceID)
+	var toClose []func()
+	for _, s := range h.streams {
+		if s.callerDeviceID == deviceID || s.targetDeviceID == deviceID {
+			toClose = append(toClose, s.close)
+		}
+	}
+	h.mu.Unlock()
+	if ctrl != nil {
+		ctrl.cancel()
+		_ = ctrl.ws.Close(websocket.StatusPolicyViolation, "device removed")
+	}
+	for _, fn := range toClose {
+		fn()
+	}
+}
+
+// KickUser immediately closes all control connections and active streams belonging to userID.
+func (h *Hub) KickUser(userID string) {
+	h.mu.Lock()
+	var ctrls []*controlConn
+	for id, c := range h.controls {
+		if c.userID == userID {
+			ctrls = append(ctrls, c)
+			delete(h.controls, id)
+		}
+	}
+	var toClose []func()
+	for _, s := range h.streams {
+		if s.callerUserID == userID || s.targetOwnerID == userID {
+			toClose = append(toClose, s.close)
+		}
+	}
+	h.mu.Unlock()
+	for _, c := range ctrls {
+		c.cancel()
+		_ = c.ws.Close(websocket.StatusPolicyViolation, "user disabled")
+	}
+	for _, fn := range toClose {
+		fn()
+	}
+}
+
+// KickShare immediately closes active streams from guestUserID to targetDeviceID when a share is revoked.
+func (h *Hub) KickShare(targetDeviceID, guestUserID string) {
+	h.mu.Lock()
+	var toClose []func()
+	for _, s := range h.streams {
+		if s.targetDeviceID == targetDeviceID && s.callerUserID == guestUserID {
+			toClose = append(toClose, s.close)
+		}
+	}
+	h.mu.Unlock()
+	for _, fn := range toClose {
+		fn()
+	}
+}
+
+// Close shuts down all control connections and active streams cleanly.
+func (h *Hub) Close() {
+	h.mu.Lock()
+	h.closed = true
+	ctrls := make([]*controlConn, 0, len(h.controls))
+	for _, c := range h.controls {
+		ctrls = append(ctrls, c)
+	}
+	h.controls = map[string]*controlConn{}
+	toClose := make([]func(), 0, len(h.streams))
+	for _, s := range h.streams {
+		toClose = append(toClose, s.close)
+	}
+	h.mu.Unlock()
+	for _, c := range ctrls {
+		c.cancel()
+		_ = c.ws.Close(websocket.StatusGoingAway, "shutdown")
+	}
+	for _, fn := range toClose {
+		fn()
+	}
+}
+
+// StatusError carries a non-101 HTTP status returned by the relay endpoint before upgrade.
+type StatusError struct {
+	Status  int
+	Message string
+}
+
+func (e *StatusError) Error() string {
+	if e.Message != "" {
+		return e.Message
+	}
+	return http.StatusText(e.Status)
+}
+
+var ErrUnauthorized = errors.New("relay unauthorized")
