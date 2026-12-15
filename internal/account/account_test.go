@@ -3,6 +3,7 @@ package account
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -601,5 +602,46 @@ func TestSwitchKeepsCodeAndInvite(t *testing.T) {
 	join.ConfirmSwitch = true
 	if err := m.Login(ctx, join); err != nil || m.Status().Account.Login != "carol" {
 		t.Fatalf("confirmed invite switch = %v", err)
+	}
+}
+
+func TestConcurrentTailnetAttachJoinsOnce(t *testing.T) {
+	r := newRig(t)
+	var mu sync.Mutex
+	var nets []*memNet
+	attached := 0
+	r.opt.NewNetwork = func(string) tailnet.Network {
+		mu.Lock()
+		defer mu.Unlock()
+		n := &memNet{id: fmt.Sprintf("node%d", len(nets)), keys: new([]string)}
+		nets = append(nets, n)
+		return n
+	}
+	r.opt.OnTailnetUp = func(tailnet.Network) { mu.Lock(); attached++; mu.Unlock() }
+	m := r.open(t)
+	ctx := context.Background()
+	if err := m.Login(ctx, r.login("admin", servertest.AdminPassword)); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SetTryDirect(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	before := len(nets)
+	mu.Unlock()
+
+	// Turning direct back on races the background refresh; both see no tailnet and must not both join.
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(2)
+		go func() { defer wg.Done(); _ = m.SetTryDirect(ctx, true) }()
+		go func() { defer wg.Done(); m.RefreshNow(m.Session()) }()
+	}
+	wg.Wait()
+
+	mu.Lock()
+	defer mu.Unlock()
+	if created := len(nets) - before; created != 1 || attached != 1 {
+		t.Fatalf("created %d networks, attached %d times; want 1 and 1", created, attached)
 	}
 }

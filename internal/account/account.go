@@ -32,6 +32,8 @@ type Session struct {
 	// Relay accepts incoming relayed connections on computer/server devices when the server supports relay.
 	Relay *relay.Listener
 
+	// attachMu serializes tailnet attach so a direct-on and a background refresh cannot both join.
+	attachMu  sync.Mutex
 	mu        sync.RWMutex
 	net       tailnet.Network
 	info      protocol.ServerInfo
@@ -400,6 +402,11 @@ func (m *Manager) SetTryDirect(ctx context.Context, on bool) error {
 }
 
 func (m *Manager) attachTailnet(ctx context.Context, sess *Session) error {
+	sess.attachMu.Lock()
+	defer sess.attachMu.Unlock()
+	if sess.Network() != nil {
+		return nil
+	}
 	nw := m.network()
 	if nw == nil {
 		return nil
