@@ -41,10 +41,12 @@ function useNow(ms: number): Date {
   return now;
 }
 
+// The new-task box stays mounted but hidden behind settings, and can keep focus for a moment after hiding.
 const typing = (e: KeyboardEvent) =>
   e.target instanceof HTMLElement &&
   (e.target.isContentEditable ||
-    ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName));
+    ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) &&
+  e.target.checkVisibility();
 
 function Starting() {
   return (
