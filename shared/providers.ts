@@ -162,6 +162,26 @@ export function quotaChoices(view: ProvidersView | null): QuotaChoice[] {
   return out;
 }
 
+// pickQuota keeps a chosen provider chosen even when it is not usable right now, so a task never silently falls back to the sign-in.
+export function pickQuota(quotas: QuotaChoice[], id: string): QuotaChoice {
+  const q = quotas.find((x) => x.id === id);
+  if (q) return q;
+  if (!id) return quotas[0];
+  return {
+    id,
+    name: '选的模型供应商',
+    models: [],
+    enabled: false,
+    note: '它已不在列表里，或者还没读到',
+  };
+}
+
+// quotaProblem is why a task cannot start with q; '' when it can.
+export function quotaProblem(q: QuotaChoice): string {
+  if (!q.id || q.enabled) return '';
+  return `「${q.name}」现在用不了：${q.note || '请换一个'}`;
+}
+
 // providerTaskFields replaces the agent device and engine choice: the provider's route decides where the agent runs.
 export function providerTaskFields(
   q: QuotaChoice,

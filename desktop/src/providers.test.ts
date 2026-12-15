@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   checkProviderForm,
   emptyProviderForm,
+  pickQuota,
+  quotaProblem,
   formOf,
   type ProviderForm,
   providerRequest,
@@ -179,5 +181,45 @@ describe('new task quota', () => {
       model: 'claude-opus',
     });
     expect(providerTaskFields(q, 'gpt-x').model).toBe('claude-sonnet');
+  });
+});
+
+describe('a chosen provider that stops being usable', () => {
+  const ready: ProvidersView = {
+    synced: true,
+    providers: [view()],
+  };
+  const broken: ProvidersView = {
+    synced: true,
+    providers: [
+      view({
+        self: {
+          device_id: 'd_a',
+          mode: 'off',
+          explicit: true,
+          ready: false,
+          reason: '这台设备已关闭这个供应商',
+        },
+      }),
+    ],
+  };
+
+  it('stays chosen and blocks starting instead of falling back to the sign-in', () => {
+    expect(pickQuota(quotaChoices(ready), 'p_1').id).toBe('p_1');
+    expect(quotaProblem(pickQuota(quotaChoices(ready), 'p_1'))).toBe('');
+    const off = pickQuota(quotaChoices(broken), 'p_1');
+    expect(off.id).toBe('p_1');
+    expect(quotaProblem(off)).toBe(
+      '「公司网关」现在用不了：这台设备已关闭这个供应商',
+    );
+    // Gone from the list, or not read yet.
+    const gone = pickQuota(quotaChoices(null), 'p_1');
+    expect(gone.id).toBe('p_1');
+    expect(quotaProblem(gone)).toContain('用不了');
+  });
+
+  it('nothing chosen is the sign-in', () => {
+    expect(pickQuota(quotaChoices(broken), '').id).toBe('');
+    expect(quotaProblem(pickQuota(quotaChoices(broken), ''))).toBe('');
   });
 });

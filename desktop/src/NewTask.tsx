@@ -6,7 +6,12 @@ import {
   modelsOf,
 } from '../../shared/agentchoice';
 import { sortDevices } from '../../shared/devices';
-import { providerTaskFields, quotaChoices } from '../../shared/providers';
+import {
+  pickQuota,
+  providerTaskFields,
+  quotaChoices,
+  quotaProblem,
+} from '../../shared/providers';
 import { agentName, modeName } from '../../shared/format';
 import { DraftStrip, useDraftAttachments } from './AttachmentViews';
 import {
@@ -223,7 +228,7 @@ export function NewTask(props: {
     };
   }, [props.online, props.shown, target]);
   const quotas = quotaChoices(providers);
-  const quota = quotas.find((q) => q.id === quotaId && q.enabled) ?? quotas[0];
+  const quota = pickQuota(quotas, quotaId);
   const models = quota.id ? quota.models : modelsOf(host.info, engine);
   const pickedModel = models.some((m) => m.id === model)
     ? model
@@ -297,6 +302,11 @@ export function NewTask(props: {
     if (busy || hasUploading(att.drafts) || (!p && ids.length === 0)) return;
     if (!workdir) {
       setError('先选一个项目');
+      return;
+    }
+    const problem = quotaProblem(quota);
+    if (problem) {
+      setError(problem);
       return;
     }
     setBusy(true);
@@ -399,7 +409,7 @@ export function NewTask(props: {
                   ))}
                 </select>
               </label>
-              {quotas.length > 1 && (
+              {(quotas.length > 1 || quota.id !== '') && (
                 <label className="fld">
                   <span className="fl">额度</span>
                   <select
@@ -411,6 +421,11 @@ export function NewTask(props: {
                       setModel('');
                     }}
                   >
+                    {!quotas.includes(quota) && (
+                      <option value={quota.id} disabled>
+                        {quota.name}（{quota.note}）
+                      </option>
+                    )}
                     {quotas.map((q) => (
                       <option key={q.id} value={q.id} disabled={!q.enabled}>
                         {q.name}

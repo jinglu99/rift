@@ -43,7 +43,11 @@ test('add a model provider in settings, then run a new task on it', async () => 
   await expect(edit.getByLabel(/^密钥/)).toHaveValue('');
   await edit.getByRole('button', { name: '取消' }).click();
 
+  await openNewTask(page);
+  await page.getByLabel('额度').selectOption({ label: '公司网关' });
+
   // Turning it off on this device makes it unavailable for new tasks here.
+  await openSettings(page, '模型供应商');
   await saved.getByLabel('desk（本机） 怎么使用').selectOption('off');
   await expect(saved.getByLabel('desk（本机） 的连接方式')).toContainText(
     '不使用',
@@ -52,6 +56,10 @@ test('add a model provider in settings, then run a new task on it', async () => 
   await expect(
     page.getByLabel('额度').locator('option', { hasText: '公司网关' }),
   ).toBeDisabled();
+  // A choice that went away is not silently swapped for the device's own sign-in.
+  await page.getByLabel('要做的事').fill('不该开始');
+  await page.getByLabel('要做的事').press('Enter');
+  await expect(page.getByText(/「公司网关」现在用不了/)).toBeVisible();
 
   await openSettings(page, '模型供应商');
   await saved.getByLabel('desk（本机） 怎么使用').selectOption('');
