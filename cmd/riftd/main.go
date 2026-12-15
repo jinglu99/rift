@@ -33,6 +33,7 @@ import (
 	"rift/internal/peerlink"
 	"rift/internal/prompt"
 	"rift/internal/protocol"
+	"rift/internal/providers"
 	"rift/internal/relay"
 	"rift/internal/remoteagent"
 	"rift/internal/serverclient"
@@ -311,6 +312,26 @@ func up(args []string) error {
 		}
 		return auth.Trust{}, false
 	}
+	provSvc := &providers.Service{Secrets: providers.NewSecrets(filepath.Join(*dataDir, "provider-secrets.json")),
+		Account: func() (providers.Backend, string, []string, bool) {
+			m := acct.Load()
+			if m == nil {
+				return nil, "", nil, false
+			}
+			s := m.Session()
+			if s == nil {
+				return nil, "", nil, false
+			}
+			var own []string
+			if rm := sess.cur.Load(); rm != nil {
+				for _, d := range rm.dir.List() {
+					if d.Mine && d.Kind != protocol.KindPhone {
+						own = append(own, d.Info.DeviceID)
+					}
+				}
+			}
+			return s.Client, s.Client.Saved().DeviceID, own, true
+		}}
 	adapters := []agent.Adapter{claude.New(), agy.New()}
 	agentHost := remoteagent.NewHost(remoteagent.HostOptions{DataDir: *dataDir, Home: home, Adapters: adapters})
 	defer agentHost.Close()
@@ -355,7 +376,7 @@ func up(args []string) error {
 	terms := terminal.New(terminal.Options{})
 	defer terms.Close()
 
-	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true, RemoteAgent: agentHost.Handler()}
+	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true, RemoteAgent: agentHost.Handler(), Providers: provSvc}
 	sampler := sysload.New(*dataDir)
 	info := func(r *http.Request) protocol.Info {
 		in := protocol.Info{
@@ -386,7 +407,9 @@ func up(args []string) error {
 	m, err := account.Open(ctx, account.Options{
 		DataDir: *dataDir, Name: *name, Platform: platform(), Kind: protocol.KindComputer, Home: home,
 		NewNetwork: newNetwork, NoTailnet: *noTailnet, Refresh: *refresh,
-		Switch: tm.Purge,
+		Switch: func(ctx context.Context) error {
+			return errors.Join(tm.Purge(ctx), provSvc.Forget())
+		},
 		OnTailnetUp: func(nw tailnet.Network) {
 			rm := sess.cur.Load()
 			if rm == nil {
@@ -409,6 +432,10 @@ func up(args []string) error {
 		},
 		Stopped: func(bool) {
 			sess.cur.Store(nil)
+			// Keys belong to the account that typed them in; logout and removal drop them with the login.
+			if err := provSvc.Forget(); err != nil {
+				log.Printf("清除模型供应商密钥失败：%v", err)
+			}
 			tm.InterruptOthers(context.Background(), func(string) bool { return true })
 			agentHost.Revalidate(func(string, string, bool) bool { return false })
 		},
@@ -446,7 +473,7 @@ func up(args []string) error {
 	acct.Store(m)
 	defer m.Close()
 
-	svc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Joined: sess.services, Account: m}
+	svc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Joined: sess.services, Account: m, Providers: provSvc}
 	local := auth.Local(api.Handler(info, svc))
 
 	if err := os.MkdirAll(filepath.Dir(*socket), 0o700); err != nil {

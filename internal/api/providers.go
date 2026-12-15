@@ -1,0 +1,91 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"strconv"
+
+	"rift/internal/protocol"
+	"rift/internal/providers"
+)
+
+// Providers is the account's model providers as this device manages them (decision 0064).
+type Providers interface {
+	List(ctx context.Context) (protocol.ProvidersView, error)
+	Create(ctx context.Context, req protocol.SaveProviderRequest) (protocol.ProviderView, error)
+	Update(ctx context.Context, id string, req protocol.SaveProviderRequest) (protocol.ProviderView, error)
+	Delete(ctx context.Context, id string, revision int64) error
+	SetRoute(ctx context.Context, id string, r protocol.ProviderDeviceRoute) (protocol.ProviderView, error)
+}
+
+const providersOwnerOnly = "只有设备主人能查看和修改模型供应商"
+
+// mountProviders serves the list to the owner everywhere (the phone reads it remotely) and edits only on the local socket, where keys may be typed in.
+func (s Services) mountProviders(mux *http.ServeMux) {
+	p := s.Providers
+	mux.Handle("GET /v1/providers", ownerGuard(providersOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		v, err := p.List(r.Context())
+		providerReply(w, v, err)
+	}))
+	if s.Remote {
+		return
+	}
+	mux.Handle("POST /v1/providers", ownerGuard(providersOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.SaveProviderRequest
+		if decode(w, r, &req) {
+			v, err := p.Create(r.Context(), req)
+			providerReply(w, v, err)
+		}
+	}))
+	mux.Handle("PUT /v1/providers/{id}", ownerGuard(providersOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.SaveProviderRequest
+		if decode(w, r, &req) {
+			v, err := p.Update(r.Context(), r.PathValue("id"), req)
+			providerReply(w, v, err)
+		}
+	}))
+	mux.Handle("DELETE /v1/providers/{id}", ownerGuard(providersOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		rev, err := strconv.ParseInt(r.URL.Query().Get("revision"), 10, 64)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "缺少 revision")
+			return
+		}
+		providerReply(w, struct{}{}, p.Delete(r.Context(), r.PathValue("id"), rev))
+	}))
+	mux.Handle("PUT /v1/providers/{id}/route", ownerGuard(providersOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.ProviderDeviceRoute
+		if decode(w, r, &req) {
+			v, err := p.SetRoute(r.Context(), r.PathValue("id"), req)
+			providerReply(w, v, err)
+		}
+	}))
+}
+
+// providerReply passes on user-facing reasons (ours and rift-server's) and hides everything else: a request may carry a key.
+func providerReply(w http.ResponseWriter, v any, err error) {
+	var (
+		se  *providers.ServiceError
+		ve  *providers.ValidationError
+		srv interface {
+			HTTPStatus() int
+			UserMessage() string
+		}
+	)
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, v)
+	case errors.As(err, &se):
+		writeError(w, se.Status, se.Msg)
+	case errors.As(err, &ve):
+		writeError(w, http.StatusBadRequest, ve.Msg)
+	case errors.As(err, &srv) && srv.HTTPStatus() == http.StatusUnauthorized:
+		writeError(w, http.StatusConflict, "这台设备的登录已失效，请重新登录")
+	case errors.As(err, &srv) && srv.UserMessage() != "":
+		writeError(w, srv.HTTPStatus(), srv.UserMessage())
+	default:
+		log.Printf("providers: %v", err)
+		writeError(w, http.StatusBadGateway, "暂时连不上服务端，请稍后再试")
+	}
+}

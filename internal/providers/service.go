@@ -1,0 +1,343 @@
+package providers
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+
+	"rift/internal/protocol"
+)
+
+// Backend is rift-server as the provider service needs it (serverclient.Client in production).
+type Backend interface {
+	Providers(ctx context.Context) (protocol.ProvidersResponse, error)
+	PutProvider(ctx context.Context, p protocol.ProviderConfig) (protocol.ProviderConfig, error)
+	DeleteProvider(ctx context.Context, id string, revision int64) error
+	PutProviderRoute(ctx context.Context, r protocol.ProviderDeviceRoute) error
+}
+
+// Account is what the service needs from the current login; ok is false while logged out.
+type Account func() (b Backend, selfDeviceID string, ownDevices []string, ok bool)
+
+// ServiceError is a user-facing failure with the HTTP status the local API should answer with.
+type ServiceError struct {
+	Status int
+	Msg    string
+}
+
+func (e *ServiceError) Error() string { return e.Msg }
+
+var (
+	ErrNotLoggedIn = &ServiceError{409, "这台设备还没有登录，不能配置模型供应商"}
+	ErrNotFound    = &ServiceError{404, "找不到这个模型供应商"}
+	ErrOff         = &ServiceError{409, "这台设备已关闭这个模型供应商"}
+)
+
+// Service keeps the account's providers in sync with rift-server and this device's keys in Secrets.
+type Service struct {
+	Secrets *Secrets
+	Account Account
+
+	mu     sync.Mutex
+	cache  protocol.ProvidersResponse
+	cached bool
+}
+
+// Launch is how a task on this device reaches a provider.
+type Launch struct {
+	Provider protocol.ProviderConfig
+	Mode     protocol.RouteMode
+	// ViaDeviceID hosts the agent when Mode is via.
+	ViaDeviceID string
+	// Env is set when Mode is direct.
+	Env []string
+}
+
+func (s *Service) account() (Backend, string, []string, error) {
+	if s.Account == nil {
+		return nil, "", nil, ErrNotLoggedIn
+	}
+	b, self, own, ok := s.Account()
+	if !ok {
+		return nil, "", nil, ErrNotLoggedIn
+	}
+	return b, self, own, nil
+}
+
+// fetch reads the server's copy, falling back to the last one when it is unreachable; synced says which.
+func (s *Service) fetch(ctx context.Context, b Backend) (protocol.ProvidersResponse, bool, error) {
+	resp, err := b.Providers(ctx)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err == nil {
+		s.cache, s.cached = resp, true
+		return resp, true, nil
+	}
+	if !s.cached || serverRefused(err) {
+		return protocol.ProvidersResponse{}, false, err
+	}
+	return s.cache, false, nil
+}
+
+// serverRefused tells a server answer (stale login, bad request) from an outage, so only an outage uses the cache.
+func serverRefused(err error) bool {
+	var st interface{ HTTPStatus() int }
+	return errors.As(err, &st) && st.HTTPStatus() > 0
+}
+
+// Forget drops the cached copy and every key, for logout or another account signing in.
+func (s *Service) Forget() error {
+	s.mu.Lock()
+	s.cache, s.cached = protocol.ProvidersResponse{}, false
+	s.mu.Unlock()
+	return s.Secrets.Clear()
+}
+
+// List is every provider of the account as this device sees it.
+func (s *Service) List(ctx context.Context) (protocol.ProvidersView, error) {
+	b, self, own, err := s.account()
+	if err != nil {
+		return protocol.ProvidersView{}, err
+	}
+	resp, synced, err := s.fetch(ctx, b)
+	if err != nil {
+		return protocol.ProvidersView{}, err
+	}
+	has, err := s.Secrets.Has()
+	if err != nil {
+		return protocol.ProvidersView{}, err
+	}
+	out := protocol.ProvidersView{Providers: []protocol.ProviderView{}, Synced: synced, SelfDeviceID: self}
+	for _, p := range resp.Providers {
+		out.Providers = append(out.Providers, view(p, resp.Routes, self, own, has[p.ID]))
+	}
+	return out, nil
+}
+
+// view resolves p for every own device; readiness is only known for this device, which alone knows its keys.
+func view(p protocol.ProviderConfig, routes []protocol.ProviderDeviceRoute, self string, own []string, hasKey bool) protocol.ProviderView {
+	v := protocol.ProviderView{Provider: p, HasKey: hasKey, Devices: []protocol.ProviderDeviceState{}}
+	v.Self = Resolve(p, routes, self)
+	v.Self.Ready, v.Self.Reason = ready(p, v.Self, self, own, hasKey)
+	ids := append([]string{self}, own...)
+	for i, id := range ids {
+		if id == "" || slices.Contains(ids[:i], id) {
+			continue
+		}
+		if id == self {
+			v.Devices = append(v.Devices, v.Self)
+			continue
+		}
+		v.Devices = append(v.Devices, Resolve(p, routes, id))
+	}
+	return v
+}
+
+func ready(p protocol.ProviderConfig, st protocol.ProviderDeviceState, self string, own []string, hasKey bool) (bool, string) {
+	switch st.Mode {
+	case protocol.RouteOff:
+		return false, "这台设备已关闭这个供应商"
+	case protocol.RouteDirect:
+		if p.Kind == protocol.ProviderAnthropic && !hasKey {
+			return false, "这台设备还没有填写密钥"
+		}
+		return true, ""
+	}
+	if st.ViaDeviceID == "" || st.ViaDeviceID == self || !slices.Contains(own, st.ViaDeviceID) {
+		return false, "借用的设备已不在你的设备里"
+	}
+	return true, ""
+}
+
+func (s *Service) find(ctx context.Context, b Backend, id string) (protocol.ProviderConfig, []protocol.ProviderDeviceRoute, error) {
+	resp, _, err := s.fetch(ctx, b)
+	if err != nil {
+		return protocol.ProviderConfig{}, nil, err
+	}
+	for _, p := range resp.Providers {
+		if p.ID == id {
+			return p, resp.Routes, nil
+		}
+	}
+	return protocol.ProviderConfig{}, nil, ErrNotFound
+}
+
+func configOf(id, home string, req protocol.SaveProviderRequest) protocol.ProviderConfig {
+	return protocol.ProviderConfig{ID: id, Kind: req.Kind, Name: strings.TrimSpace(req.Name), BaseURL: strings.TrimSpace(req.BaseURL),
+		Models: req.Models, HomeDeviceID: home, Revision: req.Revision}
+}
+
+// Create sets up a provider with this device as its home; an API provider needs its key here.
+func (s *Service) Create(ctx context.Context, req protocol.SaveProviderRequest) (protocol.ProviderView, error) {
+	b, self, own, err := s.account()
+	if err != nil {
+		return protocol.ProviderView{}, err
+	}
+	p := configOf("p_"+randHex(8), self, req)
+	p.Revision = 0
+	if err := Validate(p); err != nil {
+		return protocol.ProviderView{}, err
+	}
+	key := strings.TrimSpace(req.APIKey)
+	if p.Kind == protocol.ProviderAnthropic && key == "" {
+		return protocol.ProviderView{}, &ValidationError{"请填写密钥"}
+	}
+	// Key first: a provider whose home has no key would be unusable everywhere.
+	if key != "" {
+		if err := s.Secrets.Set(p.ID, key); err != nil {
+			return protocol.ProviderView{}, err
+		}
+	}
+	stored, err := b.PutProvider(ctx, p)
+	if err != nil {
+		_ = s.Secrets.Delete(p.ID)
+		return protocol.ProviderView{}, err
+	}
+	return view(stored, nil, self, own, key != ""), nil
+}
+
+// Update edits the shared config at the revision read; a key given here makes this device reach the provider directly.
+func (s *Service) Update(ctx context.Context, id string, req protocol.SaveProviderRequest) (protocol.ProviderView, error) {
+	b, self, own, err := s.account()
+	if err != nil {
+		return protocol.ProviderView{}, err
+	}
+	cur, routes, err := s.find(ctx, b, id)
+	if err != nil {
+		return protocol.ProviderView{}, err
+	}
+	p := configOf(id, cur.HomeDeviceID, req)
+	if err := Validate(p); err != nil {
+		return protocol.ProviderView{}, err
+	}
+	stored, err := b.PutProvider(ctx, p)
+	if err != nil {
+		return protocol.ProviderView{}, err
+	}
+	key := strings.TrimSpace(req.APIKey)
+	switch {
+	case key != "":
+		if err := s.Secrets.Set(id, key); err != nil {
+			return protocol.ProviderView{}, err
+		}
+		if self != stored.HomeDeviceID {
+			if err := s.setRoute(ctx, b, protocol.ProviderDeviceRoute{ProviderID: id, DeviceID: self, Mode: protocol.RouteDirect}); err != nil {
+				return protocol.ProviderView{}, err
+			}
+		}
+	case req.ClearKey:
+		if err := s.Secrets.Delete(id); err != nil {
+			return protocol.ProviderView{}, err
+		}
+		if st := Resolve(stored, routes, self); st.Explicit && st.Mode == protocol.RouteDirect && self != stored.HomeDeviceID {
+			if err := s.setRoute(ctx, b, protocol.ProviderDeviceRoute{ProviderID: id, DeviceID: self}); err != nil {
+				return protocol.ProviderView{}, err
+			}
+		}
+	}
+	return s.viewOf(ctx, b, id, self, own)
+}
+
+func (s *Service) viewOf(ctx context.Context, b Backend, id, self string, own []string) (protocol.ProviderView, error) {
+	p, routes, err := s.find(ctx, b, id)
+	if err != nil {
+		return protocol.ProviderView{}, err
+	}
+	_, hasKey, err := s.Secrets.Get(id)
+	if err != nil {
+		return protocol.ProviderView{}, err
+	}
+	return view(p, routes, self, own, hasKey), nil
+}
+
+// Delete removes the provider for the whole account and this device's key for it.
+func (s *Service) Delete(ctx context.Context, id string, revision int64) error {
+	b, _, _, err := s.account()
+	if err != nil {
+		return err
+	}
+	if err := b.DeleteProvider(ctx, id, revision); err != nil {
+		return err
+	}
+	return s.Secrets.Delete(id)
+}
+
+// SetRoute chooses how one of the account's devices reaches a provider; an empty mode returns to the default.
+func (s *Service) SetRoute(ctx context.Context, id string, r protocol.ProviderDeviceRoute) (protocol.ProviderView, error) {
+	b, self, own, err := s.account()
+	if err != nil {
+		return protocol.ProviderView{}, err
+	}
+	r.ProviderID = id
+	if err := s.setRoute(ctx, b, r); err != nil {
+		return protocol.ProviderView{}, err
+	}
+	return s.viewOf(ctx, b, id, self, own)
+}
+
+func (s *Service) setRoute(ctx context.Context, b Backend, r protocol.ProviderDeviceRoute) error {
+	return b.PutProviderRoute(ctx, r)
+}
+
+// Launch resolves how a task on this device reaches provider id right now.
+func (s *Service) Launch(ctx context.Context, id string) (Launch, error) {
+	b, self, own, err := s.account()
+	if err != nil {
+		return Launch{}, err
+	}
+	p, routes, err := s.find(ctx, b, id)
+	if err != nil {
+		return Launch{}, err
+	}
+	st := Resolve(p, routes, self)
+	switch st.Mode {
+	case protocol.RouteOff:
+		return Launch{}, ErrOff
+	case protocol.RouteVia:
+		if ok, reason := ready(p, st, self, own, false); !ok {
+			return Launch{}, &ServiceError{409, reason}
+		}
+		return Launch{Provider: p, Mode: st.Mode, ViaDeviceID: st.ViaDeviceID}, nil
+	}
+	env, err := s.directEnv(p)
+	if err != nil {
+		return Launch{}, err
+	}
+	return Launch{Provider: p, Mode: protocol.RouteDirect, Env: env}, nil
+}
+
+// DirectEnv is for hosting a run another device sent here via this one: it needs this device's own key, whatever its own route says.
+func (s *Service) DirectEnv(ctx context.Context, id string) (protocol.ProviderConfig, []string, error) {
+	b, _, _, err := s.account()
+	if err != nil {
+		return protocol.ProviderConfig{}, nil, err
+	}
+	p, _, err := s.find(ctx, b, id)
+	if err != nil {
+		return protocol.ProviderConfig{}, nil, err
+	}
+	env, err := s.directEnv(p)
+	return p, env, err
+}
+
+func (s *Service) directEnv(p protocol.ProviderConfig) ([]string, error) {
+	key, _, err := s.Secrets.Get(p.ID)
+	if err != nil {
+		return nil, err
+	}
+	env, err := Env(p, key)
+	if errors.Is(err, ErrNoKey) {
+		return nil, &ServiceError{409, ErrNoKey.Error()}
+	}
+	return env, err
+}
+
+func randHex(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}

@@ -1,0 +1,248 @@
+package providers
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"rift/internal/protocol"
+)
+
+// fakeBackend keeps what rift-server would, and records every request body so tests can look for leaked keys.
+type fakeBackend struct {
+	mu     sync.Mutex
+	resp   protocol.ProvidersResponse
+	down   bool
+	bodies []string
+}
+
+type statusErr int
+
+func (e statusErr) Error() string   { return "status" }
+func (e statusErr) HTTPStatus() int { return int(e) }
+
+func (f *fakeBackend) record(v any) {
+	b, _ := json.Marshal(v)
+	f.bodies = append(f.bodies, string(b))
+}
+
+func (f *fakeBackend) Providers(context.Context) (protocol.ProvidersResponse, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.down {
+		return protocol.ProvidersResponse{}, errors.New("连不上服务端")
+	}
+	b, _ := json.Marshal(f.resp)
+	var out protocol.ProvidersResponse
+	_ = json.Unmarshal(b, &out)
+	return out, nil
+}
+
+func (f *fakeBackend) PutProvider(_ context.Context, p protocol.ProviderConfig) (protocol.ProviderConfig, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.record(p)
+	for i, cur := range f.resp.Providers {
+		if cur.ID == p.ID {
+			if cur.Revision != p.Revision {
+				return protocol.ProviderConfig{}, statusErr(409)
+			}
+			p.Revision++
+			f.resp.Providers[i] = p
+			return p, nil
+		}
+	}
+	if p.Revision != 0 {
+		return protocol.ProviderConfig{}, statusErr(404)
+	}
+	p.Revision = 1
+	f.resp.Providers = append(f.resp.Providers, p)
+	return p, nil
+}
+
+func (f *fakeBackend) DeleteProvider(_ context.Context, id string, rev int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.resp.Providers = slices.DeleteFunc(f.resp.Providers, func(p protocol.ProviderConfig) bool { return p.ID == id })
+	return nil
+}
+
+func (f *fakeBackend) PutProviderRoute(_ context.Context, r protocol.ProviderDeviceRoute) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.record(r)
+	f.resp.Routes = slices.DeleteFunc(f.resp.Routes, func(x protocol.ProviderDeviceRoute) bool {
+		return x.ProviderID == r.ProviderID && x.DeviceID == r.DeviceID
+	})
+	if r.Mode != "" {
+		f.resp.Routes = append(f.resp.Routes, r)
+	}
+	return nil
+}
+
+// twoDevices returns services for devices A and B of one account sharing one server.
+func twoDevices(t *testing.T) (a, b *Service, srv *fakeBackend) {
+	t.Helper()
+	srv = &fakeBackend{}
+	own := []string{"dev_a", "dev_b"}
+	mk := func(self string) *Service {
+		return &Service{Secrets: NewSecrets(filepath.Join(t.TempDir(), "provider-secrets.json")),
+			Account: func() (Backend, string, []string, bool) { return srv, self, own, true }}
+	}
+	return mk("dev_a"), mk("dev_b"), srv
+}
+
+var gateway = protocol.SaveProviderRequest{Kind: protocol.ProviderAnthropic, Name: "网关", BaseURL: "https://api.example.com",
+	Models: []protocol.ModelInfo{{ID: "claude-sonnet"}}, APIKey: "sk-secret"}
+
+func TestServiceCreateRoutesOtherDevicesViaHome(t *testing.T) {
+	ctx := context.Background()
+	a, b, srv := twoDevices(t)
+	created, err := a.Create(ctx, gateway)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := created.Provider.ID
+	if !strings.HasPrefix(id, "p_") || created.Provider.HomeDeviceID != "dev_a" || !created.HasKey || !created.Self.Ready {
+		t.Fatalf("created = %+v", created)
+	}
+	for _, body := range srv.bodies {
+		if strings.Contains(body, "sk-secret") {
+			t.Fatalf("the key reached the server: %s", body)
+		}
+	}
+
+	la, err := a.Launch(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if la.Mode != protocol.RouteDirect || !slices.Contains(la.Env, "ANTHROPIC_API_KEY=sk-secret") {
+		t.Fatalf("A launch = %+v", la)
+	}
+	lb, err := b.Launch(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lb.Mode != protocol.RouteVia || lb.ViaDeviceID != "dev_a" || lb.Env != nil {
+		t.Fatalf("B launch = %+v", lb)
+	}
+	view, err := b.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(view.Providers) != 1 || view.Providers[0].HasKey || view.Providers[0].Self.Mode != protocol.RouteVia || len(view.Providers[0].Devices) != 2 {
+		t.Fatalf("B view = %+v", view)
+	}
+	// B hosting a run sent via it has no key of its own.
+	if _, _, err := b.DirectEnv(ctx, id); err == nil {
+		t.Fatal("B must not go direct without its own key")
+	}
+}
+
+func TestServiceKeyOnAnotherDeviceSwitchesItDirect(t *testing.T) {
+	ctx := context.Background()
+	a, b, srv := twoDevices(t)
+	created, err := a.Create(ctx, gateway)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := created.Provider.ID
+	edit := gateway
+	edit.APIKey, edit.Revision = "sk-b", created.Provider.Revision
+	v, err := b.Update(ctx, id, edit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Self.Mode != protocol.RouteDirect || !v.Self.Explicit || !v.Self.Ready || v.Provider.HomeDeviceID != "dev_a" {
+		t.Fatalf("B after its own key = %+v", v.Self)
+	}
+	l, _ := b.Launch(ctx, id)
+	if !slices.Contains(l.Env, "ANTHROPIC_API_KEY=sk-b") {
+		t.Fatalf("B launch env %v", l.Env)
+	}
+	clear := protocol.SaveProviderRequest{Kind: edit.Kind, Name: edit.Name, BaseURL: edit.BaseURL, Models: edit.Models, ClearKey: true, Revision: v.Provider.Revision}
+	v, err = b.Update(ctx, id, clear)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.HasKey || v.Self.Mode != protocol.RouteVia || v.Self.Explicit {
+		t.Fatalf("B after clearing its key = %+v", v)
+	}
+	for _, body := range srv.bodies {
+		if strings.Contains(body, "sk-") {
+			t.Fatalf("a key reached the server: %s", body)
+		}
+	}
+	// A's edit at the old revision lost the race.
+	edit.APIKey, edit.Revision = "", created.Provider.Revision
+	if _, err := a.Update(ctx, id, edit); err == nil {
+		t.Fatal("stale revision must fail")
+	}
+}
+
+func TestServiceRefusals(t *testing.T) {
+	ctx := context.Background()
+	a, _, srv := twoDevices(t)
+	noKey := gateway
+	noKey.APIKey = ""
+	if _, err := a.Create(ctx, noKey); err == nil {
+		t.Fatal("an API provider needs its key where it is set up")
+	}
+	bad := gateway
+	bad.BaseURL = "https://u:sk-secret@api.example.com"
+	if _, err := a.Create(ctx, bad); err == nil {
+		t.Fatal("key in the URL accepted")
+	}
+	if len(srv.bodies) != 0 {
+		t.Fatalf("refused configs reached the server: %v", srv.bodies)
+	}
+	if has, _ := a.Secrets.Has(); len(has) != 0 {
+		t.Fatalf("refused configs left keys behind: %v", has)
+	}
+
+	created, _ := a.Create(ctx, gateway)
+	if _, err := a.SetRoute(ctx, created.Provider.ID, protocol.ProviderDeviceRoute{DeviceID: "dev_a", Mode: protocol.RouteOff}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Launch(ctx, created.Provider.ID); !errors.Is(err, ErrOff) {
+		t.Fatalf("off launch err = %v", err)
+	}
+	if _, err := a.Launch(ctx, "p_missing"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing launch err = %v", err)
+	}
+	out := &Service{Secrets: a.Secrets, Account: func() (Backend, string, []string, bool) { return nil, "", nil, false }}
+	if _, err := out.List(ctx); !errors.Is(err, ErrNotLoggedIn) {
+		t.Fatalf("logged out err = %v", err)
+	}
+}
+
+func TestServiceOutageUsesLastCopy(t *testing.T) {
+	ctx := context.Background()
+	a, _, srv := twoDevices(t)
+	created, _ := a.Create(ctx, gateway)
+	if v, err := a.List(ctx); err != nil || !v.Synced {
+		t.Fatalf("list = %+v %v", v, err)
+	}
+	srv.down = true
+	v, err := a.List(ctx)
+	if err != nil || v.Synced || len(v.Providers) != 1 {
+		t.Fatalf("offline list = %+v %v", v, err)
+	}
+	if _, err := a.Launch(ctx, created.Provider.ID); err != nil {
+		t.Fatalf("offline launch: %v", err)
+	}
+	if err := a.Forget(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.List(ctx); err == nil {
+		t.Fatal("after Forget there is no copy to fall back on")
+	}
+	if has, _ := a.Secrets.Has(); len(has) != 0 {
+		t.Fatal("Forget kept keys")
+	}
+}

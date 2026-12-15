@@ -43,6 +43,8 @@ type Services struct {
 	Remote bool
 	// RemoteAgent serves POST /v1/remote-agent for other devices' tasks; mounted only when Remote.
 	RemoteAgent http.Handler
+	// Providers serves /v1/providers; nil leaves it unmounted. Remotely it is read-only.
+	Providers Providers
 }
 
 // Joined is what exists only after this device has logged in; the zero value means logged out.
@@ -76,6 +78,9 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 		if svc.Account != nil {
 			MountAccount(mux, svc.Account)
 		}
+	}
+	if svc.Providers != nil {
+		svc.mountProviders(mux)
 	}
 	if svc.Tasks != nil {
 		if svc.Heartbeat == 0 {
