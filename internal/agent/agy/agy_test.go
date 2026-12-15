@@ -38,7 +38,10 @@ func TestDetect(t *testing.T) {
 	if err := os.WriteFile(bin, []byte("#!/bin/sh\necho 1.5.30\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	got := (&Adapter{Bin: bin}).Detect(context.Background())
+	// A freshly written script can take seconds to start the first time on a loaded macOS machine.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	got := (&Adapter{Bin: bin}).Detect(ctx)
 	want := protocol.AgentInfo{Kind: protocol.AgentAntigravity, Installed: true, Version: "1.5.30"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("installed: %+v, want %+v", got, want)
