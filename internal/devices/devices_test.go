@@ -3,6 +3,7 @@ package devices
 import (
 	"context"
 	"crypto/ed25519"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -394,5 +395,59 @@ func TestProxyDelegatesForeignTaskWithRemoteAgent(t *testing.T) {
 	refuse = true
 	if rec := post(withAgent); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "你不能使用这台设备") || len(bodies) != 3 {
 		t.Fatalf("refused = %d %s, forwarded %d", rec.Code, rec.Body, len(bodies))
+	}
+}
+
+// The reason a request did not go through is in the answer, in words the desktop can show as they are.
+func TestProxySaysWhy(t *testing.T) {
+	rt, dialed := remote(t, "d_B", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) }))
+	dir := NewDirectory(nil)
+	// A device whose handshake failed is offline as far as forwarding goes; why is for the device list to show.
+	dir.Offline(protocol.Info{DeviceID: "d_Off", Protocol: protocol.Version}, Meta{}, "")
+	dir.Offline(protocol.Info{DeviceID: "d_Refused", Protocol: protocol.Version}, Meta{}, "对方拒绝了请求（403）")
+	dir.Online(protocol.Info{DeviceID: "d_Old", Protocol: protocol.Version - 1}, Meta{})
+	mux := http.NewServeMux()
+	mux.Handle("/v1/devices/{id}/{rest...}", Proxy(dir, rt, nil))
+	for _, c := range []struct{ method, path, want string }{
+		{http.MethodGet, "/v1/devices/d_Off/v1/info", "这台设备现在离线"},
+		{http.MethodGet, "/v1/devices/d_Refused/v1/info", "这台设备现在离线"},
+		{http.MethodGet, "/v1/devices/d_Old/v1/info", "这台设备的 riftd 版本不兼容"},
+		{http.MethodGet, "/v1/devices/d_Nope/v1/info", "没有这台设备"},
+		{http.MethodPost, "/v1/devices/d_Off/v1/workdirs", "不支持转发这个请求"},
+	} {
+		*dialed = ""
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(c.method, c.path, nil))
+		var e protocol.ErrorResponse
+		_ = json.Unmarshal(rec.Body.Bytes(), &e)
+		if rec.Code != http.StatusNotFound && rec.Code != http.StatusBadGateway || !strings.Contains(e.Error, c.want) || *dialed != "" {
+			t.Errorf("%s %s = %d %q, want %q and no dial", c.method, c.path, rec.Code, e.Error, c.want)
+		}
+	}
+}
+
+// A device that was online a moment ago may be gone now; the answer says that it could not be reached.
+func TestProxyReportsAPeerThatIsGone(t *testing.T) {
+	key, err := peerlink.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := peerlink.NewDialer(peerlink.DialerOptions{
+		Key: key,
+		DialRelay: func(context.Context, string) (net.Conn, error) {
+			return nil, syscall.ECONNREFUSED
+		},
+	})
+	d.SetTargets([]peerlink.Target{{DeviceID: "d_Gone", Pubkey: peerlink.EncodePubkey(key.Public().(ed25519.PublicKey)), RelayOnline: true}}, false, false, false)
+	dir := NewDirectory(nil)
+	dir.Online(protocol.Info{DeviceID: "d_Gone", Protocol: protocol.Version}, Meta{Path: protocol.PathServerRelay})
+	mux := http.NewServeMux()
+	mux.Handle("/v1/devices/{id}/{rest...}", Proxy(dir, d.Transport(func(context.Context) (string, error) { return "tok", nil }), nil))
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/devices/d_Gone/v1/info", nil))
+	var e protocol.ErrorResponse
+	_ = json.Unmarshal(rec.Body.Bytes(), &e)
+	if rec.Code != http.StatusBadGateway || !strings.HasPrefix(e.Error, "连不上这台设备：") || e.Error == "连不上这台设备：" {
+		t.Fatalf("gone peer = %d %q", rec.Code, e.Error)
 	}
 }

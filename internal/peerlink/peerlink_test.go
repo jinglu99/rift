@@ -18,6 +18,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -525,5 +526,23 @@ func TestDelegatedTargetSurvivesDeviceListRefresh(t *testing.T) {
 	}
 	if len(relayed) != 1 || relayed[0] != "d_G" {
 		t.Fatalf("relayed = %v", relayed)
+	}
+}
+
+// Without an identity token nothing is sent: the peer would only refuse it.
+func TestTransportStopsWithoutAToken(t *testing.T) {
+	dialed := false
+	d := NewDialer(DialerOptions{
+		Key: mustKey(t),
+		DialRelay: func(context.Context, string) (net.Conn, error) {
+			dialed = true
+			return nil, errors.New("dialed")
+		},
+	})
+	d.SetTargets([]Target{{DeviceID: "d_B", Pubkey: EncodePubkey(pubOf(mustKey(t))), RelayOnline: true}}, false, false, false)
+	_, err := d.Transport(func(context.Context) (string, error) { return "", errors.New("拿不到身份令牌") }).
+		RoundTrip(httptest.NewRequest(http.MethodGet, "https://d_B:7443/v1/info", nil))
+	if err == nil || !strings.Contains(err.Error(), "身份令牌") || dialed {
+		t.Fatalf("request without a token = %v, dialed = %v", err, dialed)
 	}
 }
