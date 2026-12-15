@@ -292,6 +292,11 @@ export type SetTitleRequest = {
   title: string;
 };
 
+// Optional body of POST /v1/tasks/{id}/archive; riftd archives a chat only with delete_chat_folder.
+export type ArchiveTaskRequest = {
+  delete_chat_folder?: boolean;
+};
+
 export type ArchiveTasksRequest = {
   workdir: string;
 };

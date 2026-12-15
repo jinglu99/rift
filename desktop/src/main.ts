@@ -436,10 +436,12 @@ app.whenReady().then(() => {
   ipcMain.handle(
     'riftd:archive',
     (_e, device: string, id: string, archived: boolean) =>
-      riftdRequest(
-        'POST',
-        `${task(device, id)}/${archived === true ? 'archive' : 'unarchive'}`,
-      ),
+      // The app asks before archiving a chat, so it always confirms deleting the chat's folder.
+      archived === true
+        ? riftdRequest('POST', `${task(device, id)}/archive`, {
+            delete_chat_folder: true,
+          })
+        : riftdRequest('POST', `${task(device, id)}/unarchive`),
   );
   ipcMain.handle(
     'riftd:archive-project',

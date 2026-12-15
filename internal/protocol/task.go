@@ -257,6 +257,12 @@ type SetTitleRequest struct {
 	Title string `json:"title"`
 }
 
+// ArchiveTaskRequest is the optional body of POST /v1/tasks/{id}/archive. A chat is archived only with
+// DeleteChatFolder, so a client that does not know archiving deletes the chat's folder cannot do it unasked.
+type ArchiveTaskRequest struct {
+	DeleteChatFolder bool `json:"delete_chat_folder,omitempty"`
+}
+
 // ArchiveTasksRequest archives every finished task in one project (POST /v1/tasks/archive).
 type ArchiveTasksRequest struct {
 	Workdir string `json:"workdir"`

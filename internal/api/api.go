@@ -264,14 +264,20 @@ func (s Services) mount(mux *http.ServeMux) {
 		reply(w, http.StatusOK, t, err)
 	}))
 	mux.HandleFunc("POST /v1/tasks/{id}/archive", s.task(false, func(w http.ResponseWriter, r *http.Request) {
-		t, err := s.Tasks.SetArchived(r.Context(), r.PathValue("id"), true)
+		// Older clients send no body.
+		var req protocol.ArchiveTaskRequest
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+			writeError(w, http.StatusBadRequest, "请求格式不对")
+			return
+		}
+		t, err := s.Tasks.SetArchived(r.Context(), r.PathValue("id"), true, req.DeleteChatFolder)
 		if err == nil {
 			s.closeTerminals(t.ID)
 		}
 		reply(w, http.StatusOK, t, err)
 	}))
 	mux.HandleFunc("POST /v1/tasks/{id}/unarchive", s.task(false, func(w http.ResponseWriter, r *http.Request) {
-		t, err := s.Tasks.SetArchived(r.Context(), r.PathValue("id"), false)
+		t, err := s.Tasks.SetArchived(r.Context(), r.PathValue("id"), false, false)
 		reply(w, http.StatusOK, t, err)
 	}))
 	mux.Handle("POST /v1/tasks/archive", ownerGuard("只有设备主人能一次归档整个项目的任务", func(w http.ResponseWriter, r *http.Request) {
@@ -603,7 +609,8 @@ func reply(w http.ResponseWriter, status int, v any, err error) {
 		errors.Is(err, tasks.ErrQueuedGone), errors.Is(err, tasks.ErrStepFinished), errors.Is(err, tasks.ErrNoProcess),
 		errors.Is(err, tasks.ErrInitRunning), errors.Is(err, tasks.ErrInitPending), errors.Is(err, tasks.ErrInitDelivered),
 		errors.Is(err, tasks.ErrSideIdle), errors.Is(err, tasks.ErrSideBusy),
-		errors.Is(err, tasks.ErrArchiveRunning), errors.Is(err, tasks.ErrArchiveWaiting), errors.Is(err, tasks.ErrChatArchived):
+		errors.Is(err, tasks.ErrArchiveRunning), errors.Is(err, tasks.ErrArchiveWaiting), errors.Is(err, tasks.ErrChatArchived),
+		errors.Is(err, tasks.ErrChatArchiveOld):
 		writeError(w, http.StatusConflict, err.Error())
 	default:
 		log.Printf("api: %v", err)

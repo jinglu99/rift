@@ -17,21 +17,21 @@ func TestArchiveAndUnarchive(t *testing.T) {
 	task := e.create(t, protocol.PermissionAsk, "hi")
 	before := e.wait(t, task.ID, protocol.TaskIdle)
 
-	got, err := e.m.SetArchived(ctx, task.ID, true)
+	got, err := e.m.SetArchived(ctx, task.ID, true, false)
 	if err != nil || !got.Archived {
 		t.Fatalf("archive: %+v %v", got, err)
 	}
 	if got.UpdatedAt != before.UpdatedAt {
 		t.Fatalf("archiving moved updated_at %s → %s", before.UpdatedAt, got.UpdatedAt)
 	}
-	if again, err := e.m.SetArchived(ctx, task.ID, true); err != nil || !again.Archived {
+	if again, err := e.m.SetArchived(ctx, task.ID, true, false); err != nil || !again.Archived {
 		t.Fatalf("archive twice: %+v %v", again, err)
 	}
 	list, _ := e.m.Tasks(ctx)
 	if len(list) != 1 || !list[0].Archived {
 		t.Fatalf("list %+v", list)
 	}
-	if _, err := e.m.SetArchived(ctx, "t_nope", true); !errors.Is(err, ErrNotFound) {
+	if _, err := e.m.SetArchived(ctx, "t_nope", true, false); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown task: %v", err)
 	}
 
@@ -40,7 +40,7 @@ func TestArchiveAndUnarchive(t *testing.T) {
 		t.Fatalf("after restart %+v %v", got, err)
 	}
 
-	got, err = e.m.SetArchived(ctx, task.ID, false)
+	got, err = e.m.SetArchived(ctx, task.ID, false, false)
 	if err != nil || got.Archived || got.UpdatedAt != before.UpdatedAt {
 		t.Fatalf("unarchive: %+v %v", got, err)
 	}
@@ -51,12 +51,12 @@ func TestArchiveRefusesActiveTasks(t *testing.T) {
 	ctx := context.Background()
 	waiting := e.create(t, protocol.PermissionAsk, "[[bash make deploy]]")
 	e.wait(t, waiting.ID, protocol.TaskWaiting)
-	if _, err := e.m.SetArchived(ctx, waiting.ID, true); !errors.Is(err, ErrArchiveWaiting) {
+	if _, err := e.m.SetArchived(ctx, waiting.ID, true, false); !errors.Is(err, ErrArchiveWaiting) {
 		t.Fatalf("waiting: %v", err)
 	}
 	running := e.create(t, protocol.PermissionAsk, "[[slow]]")
 	e.wait(t, running.ID, protocol.TaskRunning)
-	if _, err := e.m.SetArchived(ctx, running.ID, true); !errors.Is(err, ErrArchiveRunning) {
+	if _, err := e.m.SetArchived(ctx, running.ID, true, false); !errors.Is(err, ErrArchiveRunning) {
 		t.Fatalf("running: %v", err)
 	}
 	for _, id := range []string{waiting.ID, running.ID} {
@@ -75,7 +75,7 @@ func TestSendingUnarchives(t *testing.T) {
 	ctx := context.Background()
 	task := e.create(t, protocol.PermissionAsk, "hi")
 	e.wait(t, task.ID, protocol.TaskIdle)
-	if _, err := e.m.SetArchived(ctx, task.ID, true); err != nil {
+	if _, err := e.m.SetArchived(ctx, task.ID, true, false); err != nil {
 		t.Fatal(err)
 	}
 	e.send(t, task.ID, "again")

@@ -33,8 +33,17 @@ func TestChatTaskLifecycle(t *testing.T) {
 		t.Fatalf("files: %d %+v", code, list)
 	}
 
+	// A client that does not know chats archives without asking; the folder must survive that.
+	var old protocol.ErrorResponse
+	if code := r.do("POST", "/v1/tasks/"+task.ID+"/archive", nil, &old); code != 409 || old.Error != "归档对话会删除它的文件夹，请先把 Rift 更新到最新版本" {
+		t.Fatalf("archive without confirming: %d %+v", code, old)
+	}
+	if _, err := os.Stat(filepath.Join(task.Workdir, "out.txt")); err != nil {
+		t.Fatalf("folder after refused archive: %v", err)
+	}
+
 	var archived protocol.Task
-	if code := r.do("POST", "/v1/tasks/"+task.ID+"/archive", nil, &archived); code != 200 || !archived.Archived {
+	if code := r.do("POST", "/v1/tasks/"+task.ID+"/archive", protocol.ArchiveTaskRequest{DeleteChatFolder: true}, &archived); code != 200 || !archived.Archived {
 		t.Fatalf("archive: %d %+v", code, archived)
 	}
 	if _, err := os.Stat(task.Workdir); !os.IsNotExist(err) {

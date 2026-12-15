@@ -12,10 +12,12 @@ import (
 var (
 	ErrArchiveRunning = errors.New("任务正在运行，等它做完或先停下再归档")
 	ErrArchiveWaiting = errors.New("任务在等你处理，处理完再归档")
+	ErrChatArchiveOld = errors.New("归档对话会删除它的文件夹，请先把 Rift 更新到最新版本")
 )
 
 // SetArchived archives or unarchives one task; a task that is running or waiting cannot be archived.
-func (m *Manager) SetArchived(ctx context.Context, id string, archived bool) (protocol.Task, error) {
+// A chat is archived only when deleteChatFolder confirms that its folder goes with it.
+func (m *Manager) SetArchived(ctx context.Context, id string, archived, deleteChatFolder bool) (protocol.Task, error) {
 	t, err := m.get(id)
 	if err != nil {
 		return protocol.Task{}, err
@@ -27,6 +29,10 @@ func (m *Manager) SetArchived(ctx context.Context, id string, archived bool) (pr
 			return protocol.Task{}, ErrChatArchived
 		}
 		return m.saveArchived(ctx, t, false)
+	}
+	if t.t.Chat && !t.t.Archived && !deleteChatFolder {
+		t.mu.Unlock()
+		return protocol.Task{}, ErrChatArchiveOld
 	}
 	if err := archivable(t); err != nil || !t.t.Chat || t.t.Archived {
 		defer t.mu.Unlock()

@@ -289,11 +289,26 @@ func TestChatFolderRecreated(t *testing.T) {
 
 func (e *env) archiveChat(t *testing.T, id string) protocol.Task {
 	t.Helper()
-	task, err := e.m.SetArchived(context.Background(), id, true)
+	task, err := e.m.SetArchived(context.Background(), id, true, true)
 	if err != nil || !task.Archived {
 		t.Fatalf("archive: %+v %v", task, err)
 	}
 	return task
+}
+
+func TestArchiveChatNeedsConfirming(t *testing.T) {
+	e, _ := chatEnv(t)
+	task := e.createChat(t, "[[pwd]]")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	if _, err := e.m.SetArchived(context.Background(), task.ID, true, false); !errors.Is(err, ErrChatArchiveOld) {
+		t.Fatalf("archive without confirming: %v", err)
+	}
+	if _, err := os.Stat(task.Workdir); err != nil {
+		t.Fatalf("folder after refused archive: %v", err)
+	}
+	if got, _ := e.m.Task(context.Background(), task.ID); got.Archived {
+		t.Fatal("chat archived without confirming")
+	}
 }
 
 func TestArchiveChatDeletesFolder(t *testing.T) {
@@ -341,7 +356,7 @@ func TestArchiveChatBusyKeepsFolder(t *testing.T) {
 	e, _ := chatEnv(t)
 	task := e.createChat(t, "[[bash ls]]")
 	e.wait(t, task.ID, protocol.TaskWaiting)
-	if _, err := e.m.SetArchived(context.Background(), task.ID, true); !errors.Is(err, ErrArchiveWaiting) {
+	if _, err := e.m.SetArchived(context.Background(), task.ID, true, true); !errors.Is(err, ErrArchiveWaiting) {
 		t.Fatalf("archive waiting chat: %v", err)
 	}
 	if _, err := os.Stat(task.Workdir); err != nil {
@@ -402,7 +417,7 @@ func TestArchivedChatIsReadOnly(t *testing.T) {
 			t.Fatalf("send %q: %v", mode, err)
 		}
 	}
-	if _, err := e.m.SetArchived(ctx, task.ID, false); !errors.Is(err, ErrChatArchived) {
+	if _, err := e.m.SetArchived(ctx, task.ID, false, false); !errors.Is(err, ErrChatArchived) {
 		t.Fatalf("unarchive: %v", err)
 	}
 	if err := e.m.ResumeQueue(ctx, task.ID); !errors.Is(err, ErrChatArchived) {
@@ -427,10 +442,10 @@ func TestArchivedChatIsReadOnly(t *testing.T) {
 
 	proj := e.create(t, protocol.PermissionAsk, "hi")
 	e.wait(t, proj.ID, protocol.TaskIdle)
-	if _, err := e.m.SetArchived(ctx, proj.ID, true); err != nil {
+	if _, err := e.m.SetArchived(ctx, proj.ID, true, false); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := e.m.SetArchived(ctx, proj.ID, false); err != nil || got.Archived {
+	if got, err := e.m.SetArchived(ctx, proj.ID, false, false); err != nil || got.Archived {
 		t.Fatalf("project task unarchive: %+v %v", got, err)
 	}
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CHAT,
   chatArchivePrompt,
+  chatDevice,
   chatGroup,
   chatReadOnly,
   defaultPick,
@@ -9,7 +10,7 @@ import {
 } from '../../shared/chat';
 import { archivableIn } from '../../shared/archive';
 import { groupTasks, type DeviceTask } from '../../shared/state';
-import type { Project, Task } from '../../shared/types';
+import type { Device, Project, Task } from '../../shared/types';
 
 const task = (
   device: string,
@@ -149,5 +150,23 @@ describe('taskPlace', () => {
     expect(taskPlace(task('', 't', '/w/other', '08:00'), name)).toBe(
       '本机 · other',
     );
+  });
+});
+
+describe('chatDevice', () => {
+  const device = (id: string, mine?: boolean): Device =>
+    ({
+      info: { device_id: id, name: id },
+      online: true,
+      local: false,
+      ...(mine === undefined ? {} : { mine }),
+    }) as Device;
+  it('keeps the last device when it is mine', () => {
+    expect(chatDevice('nA', [device('nA', true)])).toBe('nA');
+    expect(chatDevice('nA', [device('nA')])).toBe('nA');
+    expect(chatDevice('', [])).toBe('');
+  });
+  it("falls back to this device when the last one is someone else's", () => {
+    expect(chatDevice('nB', [device('nB', false)])).toBe('');
   });
 });

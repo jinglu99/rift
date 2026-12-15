@@ -1,6 +1,7 @@
 import type { Connection, Notice } from '@shared/notice';
 import type {
   AccountDevice,
+  ArchiveTaskRequest,
   CreateTaskRequest,
   Device,
   ErrorResponse,
@@ -163,6 +164,7 @@ export function httpClient(
       call<Task>(
         'POST',
         devicePath(device, `/v1/tasks/${enc(taskId)}/archive`),
+        { delete_chat_folder: true } satisfies ArchiveTaskRequest,
       ),
     stepAction: async (device, taskId, toolUseId, action) => {
       await call(

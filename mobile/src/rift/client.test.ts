@@ -98,7 +98,7 @@ describe('httpClient', () => {
       [`${t}/queue/q1`, 'DELETE', undefined],
       [`${t}/queue/resume`, 'POST', undefined],
       ['http://x/v1/devices/nA/v1/projects', 'GET', undefined],
-      [`${t}/archive`, 'POST', undefined],
+      [`${t}/archive`, 'POST', '{"delete_chat_folder":true}'],
     ]);
   });
 

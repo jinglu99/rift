@@ -1,4 +1,4 @@
-import { CHAT } from '../../shared/chat';
+import { CHAT, chatDevice } from '../../shared/chat';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { banner } from './account';
 import { LoginPage, MustChangePassword, ServerBanner } from './AccountViews';
@@ -257,7 +257,11 @@ export function App() {
   };
 
   const newChat = () => {
-    setDraft((d) => ({ n: d.n + 1, device: lastDevice, workdir: CHAT }));
+    setDraft((d) => ({
+      n: d.n + 1,
+      device: chatDevice(lastDevice, devices),
+      workdir: CHAT,
+    }));
     select(null);
   };
 
