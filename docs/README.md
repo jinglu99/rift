@@ -36,6 +36,7 @@
 | [m2-local-tasks.md](plans/m2-local-tasks.md) | M2 本机任务技术方案 |
 | [m3-multi-device.md](plans/m3-multi-device.md) | M3 多设备技术方案（已完成） |
 | [m4-mobile-app.md](plans/m4-mobile-app.md) | M4 手机 App 技术方案（草稿） |
+| [settings-nav.md](plans/settings-nav.md) | 桌面端设置页改版：左侧导航 + 右侧设置项（反馈 #21，设计待确认） |
 
 ## feedback
 

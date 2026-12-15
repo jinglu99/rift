@@ -70,6 +70,7 @@
           <div><span class="pico t2">A</span>api · old/api</div>
           <div><span class="pico t4">d</span>docs</div>
           <div class="add">添加项目…</div>
+          <div class="add" id="pmanage"><ryugi-icon name="settings" size="13"></ryugi-icon>管理项目…</div>
         </div>
         <div class="tip" id="ptip">/Users/chen/code/rift</div>
         <div class="menu" id="amenu">
@@ -101,6 +102,7 @@
     document.getElementById('pfld').classList.add('open');
   } else document.getElementById('pmenu').remove();
   if (!props.tip) document.getElementById('ptip').remove();
+  if (props.project && !props.manage) document.getElementById('pmanage').remove();
 </script>
 </body>
 </html>

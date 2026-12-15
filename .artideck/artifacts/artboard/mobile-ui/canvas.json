@@ -355,9 +355,9 @@
       "page": "desktop",
       "w": 1280,
       "h": 800,
-      "title": "设置",
+      "title": "旧版 · 设置（一整页从上往下排）",
       "x": 0,
-      "y": 6853
+      "y": 6933
     },
     "d-offline": {
       "file": "pages/desktop/main.html",
@@ -366,7 +366,7 @@
       "h": 800,
       "title": "本机后台服务断开",
       "x": 0,
-      "y": 8093,
+      "y": 9053,
       "props": {
         "offline": true
       }
@@ -378,7 +378,7 @@
       "h": 800,
       "title": "设备 · 我的 / 别人分享给我",
       "x": 1360,
-      "y": 8093
+      "y": 9053
     },
     "d-subnet": {
       "file": "pages/desktop/nodes.html",
@@ -387,7 +387,7 @@
       "h": 800,
       "title": "添加子网服务器（V1.1）",
       "x": 0,
-      "y": 8973,
+      "y": 9933,
       "props": {
         "modal": true
       }
@@ -471,21 +471,21 @@
       "page": "desktop",
       "w": 1280,
       "h": 800,
-      "title": "设置 · 项目（按设备分组，本机在前）",
-      "x": 1360,
-      "y": 6853
+      "title": "旧版 · 设置 · 项目（按设备分组，本机在前）",
+      "x": 0,
+      "y": 18199
     },
     "d-project-edit": {
       "file": "pages/desktop/projects.html",
       "page": "desktop",
       "w": 1280,
       "h": 800,
-      "title": "项目设置 · 名称、图标、路径、初始化脚本",
+      "title": "旧版 · 项目设置 · 名称、图标、路径、初始化脚本",
       "props": {
         "edit": true
       },
       "x": 2720,
-      "y": 6853
+      "y": 7813
     },
     "d-main-ask": {
       "file": "pages/desktop/main.html",
@@ -497,7 +497,7 @@
         "ask": true
       },
       "x": 0,
-      "y": 9853
+      "y": 10813
     },
     "d-main-plan": {
       "file": "pages/desktop/main.html",
@@ -509,7 +509,7 @@
         "plan": true
       },
       "x": 1360,
-      "y": 9853
+      "y": 10813
     },
     "d-main-project-menu": {
       "file": "pages/desktop/main.html",
@@ -636,6 +636,168 @@
       },
       "x": 5440,
       "y": 9853
+    },
+    "d-set-general": {
+      "file": "pages/desktop/settings-nav.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "通用（第一次打开设置时的默认分类）",
+      "props": {
+        "cat": "general"
+      },
+      "x": 0,
+      "y": 12263
+    },
+    "d-set-about": {
+      "file": "pages/desktop/settings-nav.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "关于：版本、更新、帮助",
+      "props": {
+        "cat": "about"
+      },
+      "x": 1360,
+      "y": 12263
+    },
+    "d-new-manage": {
+      "file": "pages/desktop/new.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "新建任务 · 项目下拉最后多一项“管理项目…”，直达设置的项目分类",
+      "props": {
+        "project": true,
+        "manage": true
+      },
+      "x": 0,
+      "y": 13495
+    },
+    "d-set-projects": {
+      "file": "pages/desktop/settings-nav.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "项目：按设备分组，本机在前，离线设备显示一行提示",
+      "props": {
+        "cat": "projects"
+      },
+      "x": 1360,
+      "y": 13495
+    },
+    "d-set-project": {
+      "file": "pages/desktop/settings-nav.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "项目子页：左上角“‹ 项目”返回，左侧导航仍停在“项目”",
+      "props": {
+        "cat": "project"
+      },
+      "x": 2720,
+      "y": 13495
+    },
+    "d-set-devices": {
+      "file": "pages/desktop/settings-nav.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "设备：我的设备卡片，点卡片进单台设备",
+      "props": {
+        "cat": "devices"
+      },
+      "x": 0,
+      "y": 14727
+    },
+    "d-set-device": {
+      "file": "pages/desktop/settings-nav.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "单台设备：状态、Agent、它的项目、分享（M4.5）、移除",
+      "props": {
+        "cat": "device"
+      },
+      "x": 1360,
+      "y": 14727
+    },
+    "d-set-account-now": {
+      "file": "pages/desktop/settings-nav.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "账号 · 现在（M4.5 前）：原“服务端”一节搬到这里",
+      "props": {
+        "cat": "account-now",
+        "beforeM45": true
+      },
+      "x": 0,
+      "y": 15959
+    },
+    "d-set-account": {
+      "file": "pages/desktop/settings-nav.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "账号 · M4.5：显示名、登录名、服务端、修改密码、退出登录",
+      "props": {
+        "cat": "account"
+      },
+      "x": 1360,
+      "y": 15959
+    },
+    "d-set-users": {
+      "file": "pages/desktop/settings-nav.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "用户（只有管理员看得到，M4.5）",
+      "props": {
+        "cat": "users"
+      },
+      "x": 2720,
+      "y": 15959
+    },
+    "d-set-projects-dark": {
+      "file": "pages/desktop/settings-nav.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "项目 · 深色",
+      "props": {
+        "cat": "projects",
+        "appearance": "dark"
+      },
+      "x": 0,
+      "y": 17191
+    },
+    "d-set-project-dark": {
+      "file": "pages/desktop/settings-nav.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "项目子页 · 深色",
+      "props": {
+        "cat": "project",
+        "appearance": "dark"
+      },
+      "x": 1360,
+      "y": 17191
+    },
+    "d-set-narrow": {
+      "file": "pages/desktop/settings-nav.html",
+      "page": "desktop",
+      "w": 720,
+      "h": 800,
+      "title": "窗口窄于 860px：导航收成图标栏，悬停显示名称",
+      "props": {
+        "cat": "devices",
+        "narrow": true
+      },
+      "fit": false,
+      "x": 2720,
+      "y": 17191
     }
   },
   "groups": {
@@ -746,6 +908,44 @@
         "devices-path",
         "devices-path-detail"
       ]
+    },
+    "d-set-misc": {
+      "title": "通用和关于",
+      "boards": [
+        "d-set-general",
+        "d-set-about"
+      ]
+    },
+    "d-set-proj": {
+      "title": "项目：从新建任务直达，列表和单个项目",
+      "boards": [
+        "d-new-manage",
+        "d-set-projects",
+        "d-set-project"
+      ]
+    },
+    "d-set-dev": {
+      "title": "设备：列表和单台设备（分享放在单台设备里）",
+      "boards": [
+        "d-set-devices",
+        "d-set-device"
+      ]
+    },
+    "d-set-acct": {
+      "title": "账号和用户",
+      "boards": [
+        "d-set-account-now",
+        "d-set-account",
+        "d-set-users"
+      ]
+    },
+    "d-set-states": {
+      "title": "深色和窄窗口",
+      "boards": [
+        "d-set-projects-dark",
+        "d-set-project-dark",
+        "d-set-narrow"
+      ]
     }
   },
   "notes": {
@@ -805,6 +1005,14 @@
       "description": "Windows 安装后用手机扫码加入；没装 Agent 的电脑也能直接用别人分享的额度。分享、用户、设置与手机端一致。",
       "x": 0,
       "y": 3600
+    },
+    "d-round-settings": {
+      "kind": "title",
+      "page": "desktop",
+      "text": "桌面端 UI · 设置页改版（反馈 #21）",
+      "description": "点设置后，左侧任务栏换成设置导航（顶部“返回任务”，Esc 返回），右侧是当前分类。分类：通用、项目、设备｜账号、用户（管理员）｜关于。子页面在右侧打开，左上角返回。上面第 2 轮的设置三张画板是旧版。",
+      "x": 0,
+      "y": 11733
     }
   }
 }
