@@ -35,6 +35,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `internal/tailnet` | tailnet 接口；`ts/` 是 tsnet 实现，`fake/` 是测试用假实现 |
 | `internal/discovery` | 监听 tailnet 成员和服务端设备列表 |
 | `internal/devices` | 本机设备目录 |
+| `internal/mobilenode` | 手机里的 Rift 节点：加入、发现、转发，经带密钥的回环接口给 App 用（决策 0025） |
 | `internal/store` | SQLite 持久化 |
 | `internal/serverclient` | riftd 调用 rift-server |
 | `internal/server` | rift-server 的实现 |

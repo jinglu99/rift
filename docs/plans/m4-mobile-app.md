@@ -1,7 +1,7 @@
 # M4 手机 App 技术方案
 
 > 更新：2026-12-15
-> 状态：草稿（等原型 C 真机结论和第 5 节的重要确认项）
+> 状态：开发中（第 5 节的重要确认项都已确认）
 > 里程碑：[milestones.md](../product/milestones.md) 中的 M4
 
 ## 1. 目标与演示场景
@@ -45,11 +45,11 @@ sequenceDiagram
   participant N as 手机内 Rift 节点（Go）
   participant S as rift-server
   participant D as 设备 riftd
-  UI->>N: start(数据目录)（原生模块）
-  N-->>UI: 回环端口 + 本次密钥
-  UI->>N: POST /v1/join {链接}（首次）
-  N->>S: /v1/join（手机加入码）→ tag:rift-client 密钥 + 凭证
-  N->>N: tsnet 上线、登记、取身份令牌
+  UI->>N: joined(数据目录)（原生模块）→ 是否加入过
+  UI->>N: start(数据目录, 链接)（原生模块；首次带扫到的链接，之后为空）
+  N->>S: /v1/join（手机加入码）→ tag:rift-client 密钥 + 凭证（仅首次）
+  N->>N: tsnet 上线、登记（仅首次）、取身份令牌
+  N-->>UI: 回环地址 + 本次密钥
   N->>S: GET /v1/devices → 我能用的设备
   N->>D: GET /v1/info（Rift 令牌）握手
   UI->>N: GET /v1/devices
@@ -64,7 +64,7 @@ sequenceDiagram
 - `JoinCommandRequest{kind: "device" | "client"}`（新类型，缺省 `device`）；`JoinCommandResponse` 新增 `link`（手机加入链接，`kind=client` 时有）。
 - rift-server：`POST /v1/join-codes` 接受上面的请求体；`/v1/join` 按加入码的种类签发对应标签的密钥；`/v1/devices` 只返回 `kind=device` 的登记。
 - riftd 本地接口：`POST /v1/devices/join-command` 透传 `kind`。
-- 手机节点回环接口：`POST /v1/join {link}`、`GET /v1/status`（是否已加入、tailnet 状态）、`GET /v1/devices`、`/v1/devices/{id}/v1/...`（同 riftd）。
+- 手机节点回环接口：只有 `GET /v1/devices` 和 `/v1/devices/{id}/v1/...`（同 riftd）。加入和“是否已加入”走原生模块的 `start(数据目录, 链接)` / `joined(数据目录)`：加入前节点还没上线，没有回环端口可调。
 - 都是新增，`protocol.Version` 不变；`shared/types.ts`（原 `desktop/src/types.ts`，决策 0024）同步。
 
 ### 3.3 数据存储
@@ -144,3 +144,4 @@ sequenceDiagram
 | 2026-12-15 | 负责人确认 M4 只做 Android（风险 #1） |
 | 2026-12-15 | 负责人确认手机内嵌 Go 节点 + 带密钥的回环接口（风险 #2） |
 | 2026-12-15 | 负责人确认签名密钥只放在负责人电脑上、本地打包（风险 #3） |
+| 2026-12-15 | 加入和“是否已加入”从回环接口改到原生模块的 `start` / `joined`（加入前没有回环端口）；回环接口只剩设备列表和转发 |
