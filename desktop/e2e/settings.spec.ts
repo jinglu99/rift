@@ -109,6 +109,15 @@ test('search finds settings, projects and devices', async () => {
     page.getByRole('navigation', { name: '设置分类' }),
   ).toBeVisible();
 
+  await search.fill('通知');
+  await expect(results.getByRole('listitem')).toHaveText(['系统通知通用']);
+  await results.getByRole('listitem').click();
+  await expect(
+    page
+      .getByRole('region', { name: '通用' })
+      .getByRole('checkbox', { name: '系统通知' }),
+  ).toBeVisible();
+
   await search.fill('proj');
   await results.getByRole('listitem').filter({ hasText: '项目 ·' }).click();
   await expect(title).toHaveText('proj');
