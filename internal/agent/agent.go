@@ -32,6 +32,8 @@ type SessionSpec struct {
 	Model     string
 	// Plan starts the agent in plan mode; false starts it in its normal mode, also when resuming.
 	Plan bool
+	// ToolsConfig is an MCP config file with riftd's agent tools; empty starts the agent without them.
+	ToolsConfig string
 }
 
 // PlanController is implemented by sessions that can enter and leave plan mode while running.

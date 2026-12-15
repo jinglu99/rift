@@ -489,6 +489,17 @@ func TestArgsTurnOffAutoModeDuringPlan(t *testing.T) {
 	}
 }
 
+func TestArgsToolsConfig(t *testing.T) {
+	if args := Args(agent.SessionSpec{SessionID: "a"}); slices.Contains(args, "--mcp-config") {
+		t.Fatalf("no tools: %v", args)
+	}
+	args := Args(agent.SessionSpec{SessionID: "a", ToolsConfig: "/d/agent-tools/t.json"})
+	i := slices.Index(args, "--mcp-config")
+	if i < 0 || i+1 >= len(args) || args[i+1] != "/d/agent-tools/t.json" || strings.HasPrefix(args[i+2], "/") {
+		t.Fatalf("args = %v", args)
+	}
+}
+
 var tinyPNG = []byte{
 	0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
 	0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,

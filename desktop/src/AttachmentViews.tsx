@@ -31,7 +31,7 @@ function readAsDataURL(file: File): Promise<string | undefined> {
   });
 }
 
-async function fetchAttachment(
+export async function fetchAttachment(
   device: string,
   taskId: string,
   att: AttachmentRef,
@@ -457,7 +457,9 @@ export function AttachmentLightbox(props: {
           <span className="lb-title grow" title={att.name}>
             {att.name}
           </span>
-          <span className="lb-size tnum">{sizeText(att.size)}</span>
+          {att.size > 0 && (
+            <span className="lb-size tnum">{sizeText(att.size)}</span>
+          )}
           <button
             type="button"
             className="ibtn"

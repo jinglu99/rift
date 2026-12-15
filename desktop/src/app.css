@@ -2289,3 +2289,6 @@ button.dch > svg:last-child {
   border: 0.5px solid var(--color-separator);
   border-radius: 8px;
 }
+.md-img.zoom {
+  cursor: zoom-in;
+}

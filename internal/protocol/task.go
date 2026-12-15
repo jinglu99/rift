@@ -165,6 +165,20 @@ type AttachmentRef struct {
 	Kind AttachmentKind `json:"kind"`
 }
 
+// PublishImageRequest is sent by riftd's agent tool to hand an image file to the user.
+type PublishImageRequest struct {
+	Path string `json:"path"`
+}
+
+// PublishImageResponse gives the address the agent embeds in its reply (decision 0066).
+type PublishImageResponse struct {
+	URL        string        `json:"url"`
+	Attachment AttachmentRef `json:"attachment"`
+}
+
+// AttachmentURLPrefix starts the address of an image an agent published to its task.
+const AttachmentURLPrefix = "rift-attachment://"
+
 // QueuedMessage is a message riftd holds until the current turn ends.
 type QueuedMessage struct {
 	ID          string          `json:"id"`

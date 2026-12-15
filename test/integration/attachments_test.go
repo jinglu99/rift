@@ -9,8 +9,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"rift/internal/protocol"
 )
@@ -232,5 +234,53 @@ func TestToolResultImagesServedAsAttachments(t *testing.T) {
 	}
 	if ents, _ := os.ReadDir(workdir); len(ents) != 0 {
 		t.Fatalf("workdir polluted: %v", ents)
+	}
+}
+
+// The agent delivers an image through riftd's own MCP server (riftd mcp), without asking, and the reply's URL reads back the file.
+func TestAgentSendsImageThroughMCP(t *testing.T) {
+	r := newRiftd(t)
+	workdir := filepath.Join(r.home(), "proj")
+	if err := os.MkdirAll(filepath.Join(workdir, "out"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDRfake")
+	if err := os.WriteFile(filepath.Join(workdir, "out", "chart.png"), png, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code := r.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: workdir}, nil); code != 200 {
+		t.Fatalf("add workdir: %d", code)
+	}
+	var task protocol.Task
+	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: workdir, Agent: protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAsk, Prompt: "[[send_image out/chart.png]]", ClientMsgID: "send-1"}, &task); code != 200 {
+		t.Fatalf("create: %d", code)
+	}
+	r.wait(task.ID, protocol.TaskIdle)
+	reply := lastOf(r.events(task.ID), protocol.EventAssistantText).Text
+	url := regexp.MustCompile(`rift-attachment://([A-Za-z0-9_]+)`).FindStringSubmatch(reply)
+	if url == nil {
+		t.Fatalf("reply = %q", reply)
+	}
+	resp, err := r.client.Get("http://riftd/v1/tasks/" + task.ID + "/attachments/" + url[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "image/png" || !bytes.Equal(body, png) {
+		t.Fatalf("download = %d %q %q", resp.StatusCode, resp.Header.Get("Content-Type"), body)
+	}
+
+	// A file outside the project is refused and the agent is told why.
+	if code := r.do("POST", "/v1/tasks/"+task.ID+"/messages", protocol.SendMessageRequest{Text: "[[send_image /etc/hosts]]", ClientMsgID: "send-2"}, nil); code != 202 {
+		t.Fatalf("send: %d", code)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for !strings.Contains(lastOf(r.events(task.ID), protocol.EventAssistantText).Text, "没能交付图片") && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if reply := lastOf(r.events(task.ID), protocol.EventAssistantText).Text; !strings.Contains(reply, "只能交付项目目录或临时目录里的图片") {
+		t.Fatalf("refusal = %q", reply)
 	}
 }

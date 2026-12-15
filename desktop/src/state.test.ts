@@ -324,6 +324,12 @@ describe('toolLabel', () => {
     ['Task', { description: '跑测试' }, '子 agent · 跑测试'],
     ['mcp__gh__search', { query: 'rift', path: 'x' }, 'mcp__gh__search rift'],
     [
+      'mcp__rift__send_image',
+      { path: 'out/chart.png', alt: '图' },
+      '发送图片 out/chart.png',
+    ],
+    ['mcp__rift__send_image', { path: '/w/out/a.png' }, '发送图片 out/a.png'],
+    [
       'Mystery',
       { n: 1, description: 'x'.repeat(100) },
       `Mystery ${'x'.repeat(60)}…`,

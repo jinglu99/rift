@@ -13,7 +13,7 @@ import ReactMarkdown, {
 } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { externalUrl } from './links';
-import { type ImageLoader, projectImagePath } from './mdimage';
+import { attachmentId, type ImageLoader, projectImagePath } from './mdimage';
 
 type Open = (url: string) => void;
 
@@ -39,16 +39,21 @@ export function MdLink(props: {
   );
 }
 
-// MdImages lets a task's conversation show images from its project (decision 0065).
+// MdImages lets a task's conversation show images from its project (decision 0065) and the images
+// its agent delivered as attachments (decision 0066).
 export const MdImages = createContext<{
   workdir: string;
   loader: ImageLoader;
+  attachments?: ImageLoader;
+  openAttachment?: (id: string, alt: string) => void;
 } | null>(null);
 
 function MdImage(props: { src?: string; alt?: string }) {
   const ctx = useContext(MdImages);
-  const loader = ctx?.loader;
-  const key = ctx ? projectImagePath(props.src ?? '', ctx.workdir) : '';
+  const src = props.src ?? '';
+  const aid = attachmentId(src);
+  const loader = aid ? ctx?.attachments : ctx?.loader;
+  const key = !ctx ? '' : aid || projectImagePath(src, ctx.workdir);
   const [url, setUrl] = useState(() => (key ? loader?.peek(key) : null));
   useEffect(() => {
     if (!key || !loader) {
@@ -65,15 +70,23 @@ function MdImage(props: { src?: string; alt?: string }) {
     };
   }, [key, loader]);
   if (!url) return <span>{props.alt}</span>;
-  return <img className="md-img" src={url} alt={props.alt ?? ''} />;
+  const open = aid ? ctx?.openAttachment : undefined;
+  return (
+    <img
+      className={open ? 'md-img zoom' : 'md-img'}
+      src={url}
+      alt={props.alt ?? ''}
+      onClick={open ? () => open(aid, props.alt ?? '') : undefined}
+    />
+  );
 }
 
 // Image addresses reach MdImage unchanged: it only ever puts data: URLs into the page.
 const urlTransform: UrlTransform = (url, key, node) =>
   node.tagName === 'img' && key === 'src' ? url : defaultUrlTransform(url);
 
-// Markdown renders an agent reply; raw HTML is dropped. Images load only from the task's project,
-// never from the network.
+// Markdown renders an agent reply; raw HTML is dropped. Images load only from the task's project or
+// its attachments, never from the network.
 export function Markdown(props: { text: string; open?: Open }) {
   const open =
     props.open ?? ((url: string) => void window.rift.openExternal(url));

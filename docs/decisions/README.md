@@ -114,3 +114,4 @@
 | [0063](0063-private-network-http.md) | 服务端地址是内网 IP（10/8、172.16/12、192.168/16、fc00::/7）时也接受 http；域名和公网 IP 仍只接受 https | 生效 |
 | [0064](0064-input-attachments.md) | 输入框支持图片和文件附件（第一期：后端与桌面端；双轨透传与任务级只读例外） | 生效 |
 | [0065](0065-agent-images.md) | 对话页显示 Agent 返回的图片：工具结果图片落盘进任务附件、回答里的项目内图片经文件接口显示，网络图片仍不加载（部分取代 0031） | 生效 |
+| [0066](0066-agent-send-image.md) | Agent 经 MCP 工具 `send_image` 把图片交付给用户：riftd 自带 MCP 服务、本地 socket + 任务令牌回调、存成附件返回 `rift-attachment://` 地址 | 生效 |

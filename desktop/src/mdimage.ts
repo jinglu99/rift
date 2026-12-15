@@ -1,4 +1,4 @@
-import type { FileContent } from '../../shared/types';
+import { attachmentUrlPrefix, type FileContent } from '../../shared/types';
 
 // projectImagePath maps a Markdown image address to a path relative to the project root, or ''
 // for anything outside the project or not a local path. riftd checks the boundary again.
@@ -74,4 +74,11 @@ export function imageLoader(read: Read): ImageLoader {
         : null,
     ),
   );
+}
+
+// attachmentId returns the id of a rift-attachment:// address (decision 0066), or ''.
+export function attachmentId(src: string): string {
+  if (!src.startsWith(attachmentUrlPrefix)) return '';
+  const id = src.slice(attachmentUrlPrefix.length);
+  return /^[A-Za-z0-9_-]{1,64}$/.test(id) ? id : '';
 }

@@ -178,3 +178,31 @@ test('shows images the agent returned: tool results and project images in replie
   await expect(page.locator('.say').last()).toContainText('网图');
   await expect(page.locator('.say img[alt="网图"]')).toHaveCount(0);
 });
+
+test('shows an image the agent delivered with send_image and opens it large', async () => {
+  rig = await launch();
+  const { page, workdir } = rig;
+  fs.mkdirSync(path.join(workdir, 'out'));
+  fs.writeFileSync(
+    path.join(workdir, 'out', 'chart.png'),
+    Buffer.from(onePixelBase64, 'base64'),
+  );
+  await openNewTask(page);
+  await page.getByLabel('要做的事').fill('[[send_image out/chart.png]]');
+  await page.getByRole('button', { name: '开始' }).click();
+  await expect(page.getByText('发送图片 out/chart.png')).toBeVisible();
+  const shown = page.locator('.say img.md-img.zoom[alt="截图"]');
+  await expect(shown).toBeVisible();
+  expect(await shown.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(
+    1,
+  );
+  await shown.click();
+  const dialog = page.getByRole('dialog', { name: '附件预览：截图' });
+  expect(
+    await dialog
+      .locator('img')
+      .evaluate((el: HTMLImageElement) => el.naturalWidth),
+  ).toBe(1);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});

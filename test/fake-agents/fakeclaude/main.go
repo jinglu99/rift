@@ -19,6 +19,9 @@
 //	[[nested]]          runs a sub-agent that starts its own sub-agent, which fails
 //	[[image_result <kinds>]]
 //	                    a Read whose result carries images: png, svg, big (over 5 MiB) or bad (broken base64), comma separated
+//	[[send_image <path>]]
+//	                    asks for mcp__rift__send_image, then calls it on the MCP server named rift in --mcp-config
+//	                    (started like Claude does: command, args, env) and replies with the returned image in Markdown
 //	[[longtask <kind> <ms> <flags>]]
 //	                    starts a Bash (kind bash) or Agent (kind agent) step announced by task_started that
 //	                    finishes after <ms>; stop_task ends it as stopped, background_tasks moves it to the
@@ -47,7 +50,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -65,6 +70,7 @@ type fake struct {
 	mu        sync.Mutex
 	out       *json.Encoder
 	session   string
+	mcpConfig string
 	store     string
 	history   []string
 	responses map[string]chan map[string]any
@@ -108,6 +114,9 @@ func main() {
 		}
 		if a == "--permission-mode" && i+1 < len(os.Args) {
 			mode = os.Args[i+1]
+		}
+		if a == "--mcp-config" && i+1 < len(os.Args) {
+			f.mcpConfig = os.Args[i+1]
 		}
 	}
 	f.store = filepath.Join(dir, f.session)
@@ -475,6 +484,8 @@ func (f *fake) turn(text string) {
 			"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "text", "text": "入口在 `cmd/riftd`"}}}})
 		f.toolResult(outer, "入口在 cmd/riftd，main 函数没确认", false)
 		f.reply("梳理完了")
+	case strings.HasPrefix(text, "[[send_image "):
+		f.sendImage(strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(text, "[[send_image "), "]]")))
 	case strings.HasPrefix(text, "[[image_result "):
 		f.imageResult(strings.Split(strings.TrimSuffix(strings.TrimPrefix(text, "[[image_result "), "]]"), ","))
 	case strings.HasPrefix(text, "[[longtask"):
@@ -843,6 +854,89 @@ func (f *fake) imageResult(kinds []string) {
 	f.emitAs("", map[string]any{"type": "user", "session_id": f.session,
 		"message": map[string]any{"role": "user", "content": []map[string]any{{"type": "tool_result", "tool_use_id": id, "content": content, "is_error": false}}}})
 	f.reply("看完了")
+}
+
+var attachmentURL = regexp.MustCompile(`rift-attachment://[A-Za-z0-9_]+`)
+
+func (f *fake) sendImage(path string) {
+	input := map[string]any{"path": path, "alt": "截图"}
+	id, resp := f.askPermission("mcp__rift__send_image", input)
+	if resp == nil {
+		return
+	}
+	if resp["behavior"] != "allow" {
+		msg, _ := resp["message"].(string)
+		f.toolResult(id, msg, true)
+		f.reply("已被拒绝")
+		return
+	}
+	out, isErr := f.callMCP("rift", "send_image", input)
+	f.toolResult(id, out, isErr)
+	if u := attachmentURL.FindString(out); u != "" && !isErr {
+		f.reply("这是生成的图：\n\n![截图](" + u + ")")
+		return
+	}
+	f.reply("没能交付图片：" + out)
+}
+
+// callMCP starts the named server from --mcp-config, initializes it and calls one tool, as Claude Code does.
+func (f *fake) callMCP(server, tool string, args map[string]any) (string, bool) {
+	if f.mcpConfig == "" {
+		return "No such tool available: mcp__" + server + "__" + tool, true
+	}
+	var cfg struct {
+		MCPServers map[string]struct {
+			Command string            `json:"command"`
+			Args    []string          `json:"args"`
+			Env     map[string]string `json:"env"`
+		} `json:"mcpServers"`
+	}
+	b, err := os.ReadFile(f.mcpConfig)
+	if err != nil || json.Unmarshal(b, &cfg) != nil {
+		return "bad mcp config", true
+	}
+	sc, ok := cfg.MCPServers[server]
+	if !ok {
+		return "No such tool available: mcp__" + server + "__" + tool, true
+	}
+	cmd := exec.Command(sc.Command, sc.Args...)
+	cmd.Env = os.Environ()
+	for k, v := range sc.Env {
+		cmd.Env = append(cmd.Env, k+"="+v)
+	}
+	stdin, _ := cmd.StdinPipe()
+	stdout, _ := cmd.StdoutPipe()
+	if err := cmd.Start(); err != nil {
+		return "MCP server failed to start: " + err.Error(), true
+	}
+	defer func() { _ = stdin.Close(); _ = cmd.Wait() }()
+	enc, dec := json.NewEncoder(stdin), json.NewDecoder(stdout)
+	call := func(id int, method string, params any) map[string]any {
+		_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+		var r map[string]any
+		if dec.Decode(&r) != nil {
+			return nil
+		}
+		return r
+	}
+	if r := call(1, "initialize", map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{},
+		"clientInfo": map[string]any{"name": "fakeclaude"}}); r == nil || r["result"] == nil {
+		return "MCP initialize failed", true
+	}
+	_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "method": "notifications/initialized"})
+	r := call(2, "tools/call", map[string]any{"name": tool, "arguments": args})
+	res, _ := r["result"].(map[string]any)
+	if res == nil {
+		return fmt.Sprint("MCP error: ", r["error"]), true
+	}
+	content, _ := res["content"].([]any)
+	var texts []string
+	for _, c := range content {
+		if m, ok := c.(map[string]any); ok {
+			texts = append(texts, fmt.Sprint(m["text"]))
+		}
+	}
+	return strings.Join(texts, "\n"), res["isError"] == true
 }
 
 func (f *fake) toolResult(id, content string, isErr bool) {

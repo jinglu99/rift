@@ -77,6 +77,10 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 			svc.Heartbeat = 15 * time.Second
 		}
 		svc.mount(mux)
+		if !svc.Remote {
+			// Agents' MCP servers call back here; the tailnet never gets this route.
+			mux.HandleFunc("POST /v1/agent/images", svc.publishImage)
+		}
 	}
 	return svc.requireCaller(mux)
 }
@@ -537,6 +541,24 @@ func (s Services) readAttachment(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusOK)
 	_, _ = io.Copy(w, rc)
+}
+
+func (s Services) publishImage(w http.ResponseWriter, r *http.Request) {
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok || token == "" {
+		writeError(w, http.StatusNotFound, tasks.ErrAgentToken.Error())
+		return
+	}
+	var req protocol.PublishImageRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	out, err := s.Tasks.PublishImage(r.Context(), token, req.Path)
+	if errors.Is(err, tasks.ErrAgentToken) {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	reply(w, http.StatusOK, out, err)
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {

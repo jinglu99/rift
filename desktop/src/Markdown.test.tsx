@@ -69,6 +69,32 @@ describe('Markdown images', () => {
     }
   });
 
+  it('shows images the agent delivered from its own attachments', () => {
+    const attachments: ImageLoader = {
+      peek: (id) => (id === 'a_1' ? url : undefined),
+      load: async () => null,
+    };
+    const render = (text: string, open?: () => void) =>
+      renderToStaticMarkup(
+        <MdImages.Provider
+          value={{ workdir: '/w', loader, attachments, openAttachment: open }}
+        >
+          <Markdown text={text} open={() => {}} />
+        </MdImages.Provider>,
+      );
+    expect(render('![图](rift-attachment://a_1)', () => {})).toContain(
+      `<img class="md-img zoom" src="${url}" alt="图"`,
+    );
+    expect(render('![图](rift-attachment://a_1)')).toContain(
+      `<img class="md-img" src="${url}"`,
+    );
+    for (const src of ['rift-attachment://a_2', 'rift-attachment://../x']) {
+      expect(render(`![图](${src})`)).not.toContain('<img');
+    }
+    // A project loader never answers for an attachment address.
+    expect(withImages('![图](rift-attachment://a_1)')).not.toContain('<img');
+  });
+
   it('keeps file links as text', () => {
     const out = withImages('[看](file:///w/out/a.png)');
     expect(out).not.toContain('href');

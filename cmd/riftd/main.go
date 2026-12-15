@@ -25,6 +25,7 @@ import (
 	"rift/internal/agent"
 	"rift/internal/agent/agy"
 	"rift/internal/agent/claude"
+	"rift/internal/agenttools"
 	"rift/internal/api"
 	"rift/internal/auth"
 	"rift/internal/devices"
@@ -66,6 +67,10 @@ func main() {
 		if err := svc(os.Args[2:]); err != nil {
 			log.Fatal(err)
 		}
+	case "mcp":
+		if err := mcpCmd(os.Args[2:]); err != nil {
+			log.Fatal(err)
+		}
 	case "version":
 		fmt.Println(version)
 	default:
@@ -74,7 +79,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: riftd up [--name 设备名] [--socket path] [--data-dir dir] [--dev-listen addr] | riftd login <服务端地址> | riftd login <服务端地址>#<登录码> [--switch] [--name 设备名] [--data-dir dir] | riftd workdir list|add <目录>|remove <目录> | riftd service install|uninstall [--name 设备名] [--dry-run] | riftd version")
+	fmt.Fprintln(os.Stderr, "usage: riftd up [--name 设备名] [--socket path] [--data-dir dir] [--dev-listen addr] | riftd login <服务端地址> | riftd login <服务端地址>#<登录码> [--switch] [--name 设备名] [--data-dir dir] | riftd workdir list|add <目录>|remove <目录> | riftd service install|uninstall [--name 设备名] [--dry-run] | riftd mcp [--socket path] | riftd version")
 	os.Exit(2)
 }
 
@@ -155,6 +160,36 @@ func loginCmd(args []string) error {
 }
 
 var errNoRiftd = errors.New("riftd is not running")
+
+// agentTools points agents at this binary's mcp subcommand; without a usable path they simply run without Rift's tools.
+func agentTools(socket string) *tasks.AgentTools {
+	exe, err := os.Executable()
+	if err != nil {
+		log.Printf("agent tools off: %v", err)
+		return nil
+	}
+	abs, err := filepath.Abs(socket)
+	if err != nil {
+		log.Printf("agent tools off: %v", err)
+		return nil
+	}
+	return &tasks.AgentTools{Command: exe, Socket: abs}
+}
+
+// mcpCmd is the MCP server an agent starts over stdio; it reaches riftd through the local socket with its task's token.
+func mcpCmd(args []string) error {
+	fs := flag.NewFlagSet("mcp", flag.ExitOnError)
+	home, _ := os.UserHomeDir()
+	socket := fs.String("socket", filepath.Join(home, ".rift", "riftd.sock"), "local socket of the running riftd")
+	_ = fs.Parse(args)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	publish := agenttools.SocketPublisher(*socket, os.Getenv(agenttools.TokenEnv))
+	if err := agenttools.Serve(ctx, os.Stdin, os.Stdout, publish); err != nil && !errors.Is(err, context.Canceled) {
+		return err
+	}
+	return nil
+}
 
 func loginViaSocket(ctx context.Context, socket string, req protocol.LocalLoginRequest) (protocol.LocalAccount, error) {
 	hc := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -245,7 +280,7 @@ func up(args []string) error {
 		return auth.Trust{}, false
 	}
 	adapters := []agent.Adapter{claude.New(), agy.New()}
-	tm, err := tasks.New(ctx, tasks.Options{Store: st, Workdirs: wd, Adapters: adapters, DataDir: *dataDir,
+	tm, err := tasks.New(ctx, tasks.Options{Store: st, Workdirs: wd, Adapters: adapters, DataDir: *dataDir, AgentTools: agentTools(*socket),
 		Shared: func(uid string) ([]string, bool) {
 			t, ok := trust()
 			sh, shared := t.Shares[uid]

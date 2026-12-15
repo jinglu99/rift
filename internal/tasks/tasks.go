@@ -72,6 +72,8 @@ type Options struct {
 	StagingTTL time.Duration
 	// Shared returns the directories this device is currently shared with userID in; nil disables sharing.
 	Shared func(userID string) (workdirs []string, ok bool)
+	// AgentTools gives agents riftd's MCP tools; nil (or no DataDir) starts them without.
+	AgentTools *AgentTools
 }
 
 // Creator is who asks for a task: the zero value is the device owner, otherwise a user the device is shared with.
@@ -99,6 +101,11 @@ type Manager struct {
 	commandsTimeout time.Duration
 	stopClean       chan struct{}
 	cleanOnce       sync.Once
+
+	tokMu  sync.Mutex
+	tokens map[string]*task // agent tool token -> task
+	// agentTemp are the scratch directories an owner's agent may deliver images from.
+	agentTemp []string
 }
 
 type pendingReq struct {
@@ -129,6 +136,8 @@ type task struct {
 	checkInit bool
 	// sideBusy is set while the agent answers a side question; one at a time per task.
 	sideBusy bool
+	// toolToken authenticates this task's MCP server to riftd; only in memory and the 0600 config file.
+	toolToken string
 }
 
 // stepRun is what riftd knows about one tool call of the running agent.
@@ -183,7 +192,8 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 		opt.SideTimeout = 5 * time.Minute
 	}
 	m := &Manager{opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
-		cmdCache: map[string]cachedCommands{}, now: time.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{})}
+		cmdCache: map[string]cachedCommands{}, now: time.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{}),
+		tokens: map[string]*task{}, agentTemp: claudeTempDirs()}
 	if opt.DataDir != "" {
 		_, _ = m.CleanStaging(ctx)
 		interval := max(m.stagingTTL()/3, time.Second)
@@ -422,7 +432,7 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 	if proj, script := m.initScript(req.Workdir); script != "" && !req.SkipInitScript {
 		return m.createWithInit(ctx, t, prompt, staged, proj, script)
 	}
-	sess, err := ad.Start(ctx, specOf(t, false))
+	sess, err := ad.Start(ctx, m.specOf(t, false))
 	if errors.Is(err, agent.ErrNotImplemented) {
 		return protocol.Task{}, &UserError{"这个 Agent 还不能用来创建任务"}
 	}
@@ -533,8 +543,9 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 	return none, m.deliver(ctx, t, text, refs)
 }
 
-func specOf(t *task, resume bool) agent.SessionSpec {
-	return agent.SessionSpec{SessionID: t.t.AgentSessionID, Resume: resume, Workdir: t.t.Workdir, Model: t.t.Model, Plan: t.t.PlanMode}
+func (m *Manager) specOf(t *task, resume bool) agent.SessionSpec {
+	return agent.SessionSpec{SessionID: t.t.AgentSessionID, Resume: resume, Workdir: t.t.Workdir, Model: t.t.Model, Plan: t.t.PlanMode,
+		ToolsConfig: m.toolsConfig(t)}
 }
 
 func active(t *task) bool {
@@ -544,7 +555,7 @@ func active(t *task) bool {
 // deliver starts a turn with text and attachments, restarting the agent when its process is gone. Caller holds t.mu.
 func (m *Manager) deliver(ctx context.Context, t *task, text string, refs []protocol.AttachmentRef) error {
 	if t.sess == nil {
-		sess, err := m.adapters[t.t.Agent].Start(ctx, specOf(t, t.started))
+		sess, err := m.adapters[t.t.Agent].Start(ctx, m.specOf(t, t.started))
 		if err != nil {
 			_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventError, Text: err.Error()})
 			_ = m.setStatus(ctx, t, protocol.TaskError, err.Error())
@@ -1253,6 +1264,7 @@ func (m *Manager) Purge(ctx context.Context) error {
 	}
 	if m.opt.DataDir != "" {
 		_ = os.RemoveAll(filepath.Join(m.opt.DataDir, "attachments"))
+		_ = os.RemoveAll(filepath.Join(m.opt.DataDir, "agent-tools"))
 	}
 	for _, t := range m.tasks {
 		t.mu.Lock()
@@ -1265,6 +1277,9 @@ func (m *Manager) Purge(ctx context.Context) error {
 		t.mu.Unlock()
 	}
 	m.tasks = map[string]*task{}
+	m.tokMu.Lock()
+	m.tokens = map[string]*task{}
+	m.tokMu.Unlock()
 	return nil
 }
 

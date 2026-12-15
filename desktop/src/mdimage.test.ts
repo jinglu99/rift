@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FileContent } from '../../shared/types';
-import { imageLoader, projectImagePath } from './mdimage';
+import { attachmentId, imageLoader, projectImagePath } from './mdimage';
 
 describe('projectImagePath', () => {
   it.each([
@@ -75,5 +75,18 @@ describe('imageLoader', () => {
       throw new Error('offline');
     });
     expect(await l.load('a.png')).toBeNull();
+  });
+});
+
+describe('attachmentId', () => {
+  it.each([
+    ['rift-attachment://a_12ab', 'a_12ab'],
+    ['rift-attachment://', ''],
+    ['rift-attachment://a/../b', ''],
+    ['rift-attachment://a?x=1', ''],
+    ['https://rift-attachment://a_1', ''],
+    ['a_1', ''],
+  ])('%s → %s', (src, want) => {
+    expect(attachmentId(src)).toBe(want);
   });
 });

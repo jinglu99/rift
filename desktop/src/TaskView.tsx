@@ -19,6 +19,7 @@ import { agentName, agentShort, modeName } from '../../shared/format';
 import { AskCard, AskStepBody } from './AskCard';
 import {
   AttachmentLightbox,
+  fetchAttachment,
   DraftStrip,
   MessageAttachments,
   useDraftAttachments,
@@ -33,7 +34,7 @@ import { Icon, type IconName } from './Icon';
 import { useFollow } from './follow';
 import { jumpTarget } from './search';
 import { Markdown, MdImages } from './Markdown';
-import { imageLoader } from './mdimage';
+import { cachedLoader, imageLoader } from './mdimage';
 import { agentList, currentStep, findAgent } from './panels/agents';
 import { backgroundList } from './panels/background';
 import { SidePanels } from './panels/SidePanels';
@@ -96,6 +97,15 @@ const StepMedia = createContext<{
 } | null>(null);
 
 // Only commands and sub-agents can be stopped or moved to the background on their own.
+// An image the agent delivered is known only by its id until riftd sends it.
+const deliveredImage = (id: string, alt: string): AttachmentRef => ({
+  id,
+  name: alt || '图片',
+  mime: '',
+  size: 0,
+  kind: 'image',
+});
+
 const controllable = (tool: string) =>
   tool === 'Bash' || tool === 'Agent' || tool === 'Task';
 
@@ -519,6 +529,13 @@ export function TaskView(props: {
       loader: imageLoader((rel) =>
         window.rift.readFile(task.device, task.id, rel),
       ),
+      attachments: cachedLoader((aid) =>
+        fetchAttachment(task.device, task.id, deliveredImage(aid, '')).then(
+          (r) => (r.data?.kind === 'image' ? r.data.src : null),
+        ),
+      ),
+      openAttachment: (aid: string, alt: string) =>
+        setPreviewAtt(deliveredImage(aid, alt)),
     }),
     [task.device, task.id, task.workdir],
   );

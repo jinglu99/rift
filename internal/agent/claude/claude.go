@@ -48,6 +48,9 @@ func Args(spec agent.SessionSpec) []string {
 	if spec.Model != "" {
 		args = append(args, "--model", spec.Model)
 	}
+	if spec.ToolsConfig != "" {
+		args = append(args, "--mcp-config", spec.ToolsConfig)
+	}
 	// Claude keeps the mode with the conversation; riftd's stored mode wins on resume.
 	mode := "default"
 	if spec.Plan {

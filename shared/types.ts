@@ -134,6 +134,19 @@ export type AttachmentRef = {
   kind: AttachmentKind;
 };
 
+// Sent by riftd's agent tool to hand an image file to the user (decision 0066).
+export type PublishImageRequest = {
+  path: string;
+};
+
+export type PublishImageResponse = {
+  url: string;
+  attachment: AttachmentRef;
+};
+
+// Starts the address of an image an agent published to its task.
+export const attachmentUrlPrefix = 'rift-attachment://';
+
 export type QueuedMessage = {
   id: string;
   text: string;

@@ -12,6 +12,9 @@ const (
 	ExitPlanMode    = "ExitPlanMode"
 )
 
+// SendImage is riftd's own MCP tool; it only publishes a file riftd itself checks, so no mode needs to ask.
+const SendImage = "mcp__rift__send_image"
+
 // MaxAnswerLen bounds one answer, in characters.
 const MaxAnswerLen = 2000
 
