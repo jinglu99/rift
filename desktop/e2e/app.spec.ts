@@ -1,6 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
-import { bundledRiftd, launch, type Rig, repoVersion } from './launch';
+import {
+  bundledRiftd,
+  launch,
+  type Rig,
+  repoVersion,
+  openNewTask,
+  reloadToTasks,
+} from './launch';
 
 let rig: Rig | undefined;
 test.afterEach(async () => {
@@ -10,7 +17,7 @@ test.afterEach(async () => {
 
 async function newTask(rig: Rig, prompt: string, mode?: string) {
   const { page } = rig;
-  await page.getByRole('button', { name: /^新建任务/ }).click();
+  await openNewTask(page);
   await expect(
     page.getByRole('button', { name: '项目', exact: true }),
   ).toHaveAttribute('title', rig.workdir);
@@ -22,12 +29,12 @@ async function newTask(rig: Rig, prompt: string, mode?: string) {
 test('a device that has not joined opens in settings; new task offers this device', async () => {
   rig = await launch();
   const { page } = rig;
-  await expect(page.locator('.head .title')).toHaveText('设置');
+  await expect(page.locator('.head .title:visible')).toHaveText('账号');
   await expect(page.getByLabel('邀请链接')).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: '设备', exact: true }),
-  ).toHaveCount(0);
+  // Settings takes the place of the task sidebar.
+  await expect(page.getByRole('button', { name: /^新建任务/ })).toHaveCount(0);
 
+  await page.getByRole('button', { name: '返回任务' }).click();
   await page.getByRole('button', { name: /^新建任务/ }).click();
   await expect(page.getByText('要做什么？')).toBeVisible();
   await expect(page.getByLabel('引擎')).toHaveValue('claude-code');
@@ -63,7 +70,7 @@ test('new task waits for approval, ⌘↵ approves, and it finishes', async () =
   await local.getByRole('button', { name: '本机' }).click();
   await expect(dir).toHaveCount(0);
   await expect(local.getByLabel('1 个等你处理')).toBeVisible();
-  await page.reload();
+  await reloadToTasks(page);
   await expect(local.getByLabel('1 个等你处理')).toBeVisible();
   await local.getByRole('button', { name: '本机' }).click();
   await expect(dir).toContainText('[[bash go test ./...]]');
@@ -79,7 +86,7 @@ test('new task waits for approval, ⌘↵ approves, and it finishes', async () =
 test('new tasks default to 自动: reading a file goes through, a command still asks', async () => {
   rig = await launch();
   const { page } = rig;
-  await page.getByRole('button', { name: /^新建任务/ }).click();
+  await openNewTask(page);
   await expect(page.getByLabel('权限')).toHaveValue('auto');
   await expect(page.getByLabel('权限').locator('option:checked')).toHaveText(
     '自动',
@@ -101,7 +108,7 @@ test('new tasks default to 自动: reading a file goes through, a command still 
 test('typing / lists Claude commands, picks one and sends it as typed', async () => {
   rig = await launch();
   const { page } = rig;
-  await page.getByRole('button', { name: /^新建任务/ }).click();
+  await openNewTask(page);
   await expect(
     page.getByRole('button', { name: '项目', exact: true }),
   ).toHaveAttribute('title', rig.workdir);
@@ -303,7 +310,7 @@ test('drags the side panel wider, keeps it after a reload, double-click restores
   await drag(-180);
   await expect.poll(() => width(drawer)).toBe(460);
 
-  await page.reload();
+  await reloadToTasks(page);
   await page
     .getByRole('navigation', { name: '任务' })
     .getByText('[[subagent]]')
@@ -312,7 +319,7 @@ test('drags the side panel wider, keeps it after a reload, double-click restores
 
   await handle.dblclick();
   await expect.poll(() => width(changes)).toBe(360);
-  await page.reload();
+  await reloadToTasks(page);
   await page
     .getByRole('navigation', { name: '任务' })
     .getByText('[[subagent]]')
@@ -460,7 +467,7 @@ test('each task keeps its own panels after a reload', async () => {
     0,
   );
 
-  await page.reload();
+  await reloadToTasks(page);
   const tasks = page.getByRole('navigation', { name: '任务' });
   await tasks.getByText('[[edits]]').click();
   await expect(page.getByRole('tab')).toHaveText(['审查 2', '子 agent 1']);
@@ -514,7 +521,7 @@ test('renames a task from its title or the sidebar menu', async () => {
   const { page } = rig;
   await newTask(rig, '你好');
   await expect(page.getByText('收到：你好')).toBeVisible();
-  const title = page.locator('.head .title');
+  const title = page.locator('.head .title:visible');
   const side = page.getByRole('navigation', { name: '任务' });
   const input = page.getByLabel('任务名称');
   const toast = page.locator('.toast');
@@ -539,7 +546,7 @@ test('renames a task from its title or the sidebar menu', async () => {
   await expect(side.getByText('跑一遍测试')).toBeVisible();
   await expect(page.getByText('收到：你好')).toHaveCount(1);
 
-  await page.reload();
+  await reloadToTasks(page);
   await side.getByText('跑一遍测试').click();
   await expect(title).toHaveText('跑一遍测试');
 
@@ -599,7 +606,7 @@ test('says the background service did not start, never asks for the terminal', a
   await expect(page.getByText('后台服务没能启动')).toHaveCount(0, {
     timeout: 15_000,
   });
-  await expect(page.locator('.head .title')).toHaveText('设置');
+  await expect(page.locator('.head .title:visible')).toHaveText('账号');
 });
 
 test('the renderer runs under a content security policy', async () => {

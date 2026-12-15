@@ -40,6 +40,8 @@ const createWindow = () => {
   const mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
+    minWidth: 720,
+    minHeight: 500,
     titleBarStyle: 'hiddenInset',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -127,6 +129,7 @@ app.whenReady().then(() => {
       kind ? { kind: String(kind) } : undefined,
     ),
   );
+  ipcMain.handle('rift:app-version', () => app.getVersion());
   ipcMain.handle('rift:copy', (_e, text: string) => {
     clipboard.writeText(String(text));
   });

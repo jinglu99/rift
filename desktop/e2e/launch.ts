@@ -286,6 +286,11 @@ export async function launch({
     if (!p) throw new Error('no window yet');
     return p;
   });
+  // A device that has not joined moves to settings once riftd answers; wait so tests start from where it settles.
+  if ((withRiftd && !net) || fake)
+    await page
+      .getByRole('navigation', { name: '设置分类' })
+      .waitFor({ timeout: 30_000 });
 
   return {
     page,
@@ -324,4 +329,25 @@ export async function launch({
       });
     },
   };
+}
+
+// openNewTask opens a blank task from anywhere, settings included (a device that has not joined starts there).
+export async function openNewTask(page: Page) {
+  const back = page.getByRole('button', { name: '返回任务' });
+  if (await back.isVisible()) await back.click();
+  await page.getByRole('button', { name: /^新建任务/ }).click();
+}
+
+// openSettings opens one settings category from anywhere.
+export async function openSettings(page: Page, category: string) {
+  const nav = page.getByRole('navigation', { name: '设置分类' });
+  if (!(await nav.isVisible()))
+    await page.getByRole('button', { name: '设置', exact: true }).click();
+  await nav.getByRole('button', { name: category, exact: true }).click();
+}
+
+// reloadToTasks reloads the window; a device that has not joined comes back in settings, so it returns to tasks.
+export async function reloadToTasks(page: Page) {
+  await page.reload();
+  await page.getByRole('button', { name: '返回任务' }).click();
 }

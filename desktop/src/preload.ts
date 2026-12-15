@@ -9,6 +9,7 @@ const rift: Rift = {
   devices: () => ipcRenderer.invoke('riftd:devices'),
   joinCommand: (kind) => ipcRenderer.invoke('riftd:join-command', kind),
   copy: (text) => ipcRenderer.invoke('rift:copy', text),
+  appVersion: () => ipcRenderer.invoke('rift:app-version'),
   openExternal: (url) => ipcRenderer.invoke('rift:open-external', url),
   addWorkdir: () => ipcRenderer.invoke('riftd:add-workdir'),
   removeWorkdir: (path) => ipcRenderer.invoke('riftd:remove-workdir', path),

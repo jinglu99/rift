@@ -26,10 +26,14 @@ export function ProjectsSection(props: {
   onUnhide: (p: ProjectRef) => void;
 }) {
   const [error, setError] = useState('');
-  const remote = sortDevices(props.devices).filter((d) => d.online && !d.local);
+  const remote = sortDevices(props.devices).filter((d) => !d.local);
   const groups = [
-    { id: '', name: props.info?.name ?? '本机' },
-    ...remote.map((d) => ({ id: d.info.device_id, name: d.info.name })),
+    { id: '', name: props.info?.name ?? '本机', online: true },
+    ...remote.map((d) => ({
+      id: d.info.device_id,
+      name: d.info.name,
+      online: d.online,
+    })),
   ];
 
   const add = async () => {
@@ -45,9 +49,10 @@ export function ProjectsSection(props: {
 
   return (
     <section aria-label="项目">
-      <div className="gh">
-        项目
-        <span className="grow" />
+      <div className="lead">
+        <span className="grow">
+          项目是允许 Agent 读写的目录，新建任务时从这里选。
+        </span>
         <button className="btn secondary" onClick={() => void add()}>
           添加项目…
         </button>
@@ -58,7 +63,7 @@ export function ProjectsSection(props: {
         </div>
       )}
       {groups.map((g) => {
-        const list = props.projects[g.id] ?? [];
+        const list = g.online ? (props.projects[g.id] ?? []) : [];
         const labels = projectLabels(list);
         return (
           <div
@@ -66,12 +71,17 @@ export function ProjectsSection(props: {
             role="group"
             aria-label={`${g.name} 的项目`}
           >
-            <div className="gh-sub meta">
+            <div className="gh-sub">
+              <Icon name={g.id ? 'server' : 'laptop'} size={14} />
               {g.name}
-              {g.id ? '' : '（本机）'}
+              {!g.id && <span className="meta">本机</span>}
+              {!g.online && <span className="meta">离线</span>}
             </div>
             <div className="grp">
-              {list.length === 0 && (
+              {!g.online && (
+                <div className="gr meta">设备上线后才能看到它的项目</div>
+              )}
+              {g.online && list.length === 0 && (
                 <div className="gr meta">
                   {g.id ? '这台设备还没有项目，请在它上面添加' : '还没有项目'}
                 </div>
@@ -127,8 +137,7 @@ export function ProjectsSection(props: {
         );
       })}
       <div className="gh-note">
-        项目是允许 Agent
-        读写的目录。每台设备管理自己的项目；添加和移除只能在那台设备上做。
+        每台设备管理自己的项目：添加和移除只能在那台设备上做；名称和初始化脚本在这里就能改。
       </div>
     </section>
   );
@@ -137,7 +146,6 @@ export function ProjectsSection(props: {
 export function ProjectSettings(props: {
   project: Project;
   device: string;
-  deviceName: string;
   onProjects: (device: string) => Promise<Project[] | null>;
   onBack: () => void;
 }) {
@@ -185,13 +193,6 @@ export function ProjectSettings(props: {
 
   return (
     <section aria-label="项目设置">
-      <div className="gh">
-        <button className="btn ghost" onClick={props.onBack}>
-          <Icon name="back" size={14} />
-          项目
-        </button>
-        <span className="gh-v">{props.deviceName}</span>
-      </div>
       <div className="grp">
         <div className="gr stack">
           <div className="pfield">

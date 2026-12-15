@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { launch, riftdCall } from './launch';
+import { launch, riftdCall, openNewTask, openSettings } from './launch';
 
 let close: (() => Promise<void>) | undefined;
 test.afterEach(async () => {
@@ -13,7 +13,7 @@ test('settings shows this device and asks to join before adding others', async (
   const rig = await launch();
   close = rig.close;
   const { page } = rig;
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, '设备');
 
   const devices = page.getByRole('region', { name: '设备', exact: true });
   const me = devices.locator('.dcard').first();
@@ -40,7 +40,7 @@ test('a joined device shows up online, and offline after it stops', async () => 
   const { page } = rig;
   const box = await rig.network!.addDevice(rig.socket, 'box');
 
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, '设备');
   const card = page.getByRole('region', { name: 'box' });
   await expect(card).toContainText('空闲', { timeout: 20_000 });
   await expect(card).toContainText('Claude Code');
@@ -48,7 +48,10 @@ test('a joined device shows up online, and offline after it stops', async () => 
     '本机',
   );
   await expect(page.getByText('2 台设备，2 台在线')).toBeVisible();
+  // The sidebar's device list is back once settings is left.
+  await page.getByRole('button', { name: '返回任务' }).click();
   await expect(page.locator('.nodes-mini')).toContainText('box');
+  await openSettings(page, '设备');
 
   const add = page.getByRole('region', { name: '添加设备' });
   await add.getByRole('button', { name: '生成加入命令' }).click();
@@ -88,12 +91,30 @@ test('a task runs on another device, chosen as the execution device', async () =
       .status,
   ).toBe(200);
 
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, '设备');
   await expect(page.getByRole('region', { name: 'box' })).toContainText(
     '空闲',
     { timeout: 20_000 },
   );
-  await page.getByRole('button', { name: /^新建任务/ }).click();
+
+  // A device opens its own page, and its projects lead to the project page.
+  await page.getByRole('button', { name: '打开 box' }).click();
+  await expect(page.locator('.head .title:visible')).toHaveText('box');
+  const detail = page.getByRole('region', { name: '设备详情' });
+  await expect(detail).toContainText('在线');
+  await expect(detail).toContainText('Claude Code');
+  await detail.getByRole('button', { name: /^proj/ }).click();
+  await expect(page.locator('.head .title:visible')).toHaveText('proj');
+  await expect(page.locator('.head .head-sub')).toHaveText('box');
+  await expect(page.getByRole('button', { name: '在访达中显示' })).toHaveCount(
+    0,
+  );
+  await page.getByRole('button', { name: '返回项目' }).click();
+  await expect(page.getByRole('group', { name: 'box 的项目' })).toContainText(
+    'proj',
+  );
+
+  await openNewTask(page);
   await page.getByLabel('执行设备').selectOption({ label: 'box' });
   await expect(
     page.getByRole('button', { name: '项目', exact: true }),
@@ -115,7 +136,7 @@ test('a task runs on another device, chosen as the execution device', async () =
   await page.getByText('运行 go test ./...').click();
   await expect(page.getByText('ok: go test ./...')).toBeVisible();
 
-  await page.locator('.head .title').dblclick();
+  await page.locator('.head .title:visible').dblclick();
   await page.getByLabel('任务名称').fill('在 box 上跑测试');
   await page.getByLabel('任务名称').press('Enter');
   await expect(boxList.getByText('在 box 上跑测试')).toBeVisible();

@@ -1,7 +1,13 @@
 import { expect, type Page, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { launch, riftdCall, type Rig } from './launch';
+import {
+  launch,
+  openNewTask,
+  openSettings,
+  riftdCall,
+  type Rig,
+} from './launch';
 
 let rig: Rig | undefined;
 test.afterEach(async () => {
@@ -10,12 +16,12 @@ test.afterEach(async () => {
 });
 
 async function openProject(page: Page, name: string) {
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, '项目');
   await page
     .getByRole('region', { name: '项目', exact: true })
     .getByRole('button', { name: new RegExp(`^${name}`) })
     .click();
-  await expect(page.locator('.head .title')).toHaveText('项目设置');
+  await expect(page.getByRole('region', { name: '项目设置' })).toBeVisible();
 }
 
 async function setScript(page: Page, script: string) {
@@ -25,7 +31,7 @@ async function setScript(page: Page, script: string) {
 }
 
 async function startTask(page: Page, prompt: string) {
-  await page.getByRole('button', { name: /^新建任务/ }).click();
+  await openNewTask(page);
   await page.getByLabel('要做的事').fill(prompt);
   await page.getByLabel('要做的事').press('Enter');
 }
@@ -40,14 +46,14 @@ test('a renamed project shows its name in new task and the sidebar, and can go b
   await page.getByRole('button', { name: '保存' }).click();
   await expect(page.getByText('已保存')).toBeVisible();
 
-  await page.getByRole('button', { name: /^新建任务/ }).click();
+  await openNewTask(page);
   const picker = page.getByRole('button', { name: '项目', exact: true });
   await expect(picker).toContainText('网站前端');
   await expect(picker).toHaveAttribute('title', rig.workdir);
   await picker.click();
   await expect(
     page.getByRole('listbox', { name: '选择项目' }).getByRole('option'),
-  ).toContainText(['网站前端', '添加项目…']);
+  ).toContainText(['网站前端', '添加项目…', '管理项目…']);
   await page.getByRole('option', { name: '网站前端' }).click();
   await page.getByLabel('要做的事').fill('你好');
   await page.getByLabel('要做的事').press('Enter');
@@ -63,6 +69,8 @@ test('a renamed project shows its name in new task and the sidebar, and can go b
   await page.getByRole('button', { name: '恢复默认' }).click();
   await expect(page.getByText('已保存')).toBeVisible();
   await expect(page.getByLabel('名称')).toHaveValue('');
+  await expect(page.locator('.head .title:visible')).toHaveText('proj');
+  await page.getByRole('button', { name: '返回任务' }).click();
   await expect(dir.getByRole('button', { name: 'proj' })).toBeVisible();
 });
 
@@ -90,6 +98,7 @@ test('a failing init script stops the task with its output; fixed and rerun, the
 
   await openProject(page, 'proj');
   await setScript(page, 'echo 依赖装好了');
+  await page.getByRole('button', { name: '返回任务' }).click();
   await tasks(page).getByText('开始干活').click();
   await rerun.click();
   await expect(init).toContainText('已完成');
@@ -106,7 +115,7 @@ test('turning off the init script switch starts the task without running it', as
   await openProject(page, 'proj');
   await setScript(page, 'touch ran-init');
 
-  await page.getByRole('button', { name: /^新建任务/ }).click();
+  await openNewTask(page);
   const run = page.getByRole('checkbox', { name: '运行初始化脚本' });
   await expect(run).toBeChecked();
   await run.uncheck();
@@ -160,7 +169,7 @@ test('a project group shows its buttons on hover: new task starts there, the men
   // site was used last, so landing on proj proves the button chose it.
   await dir.getByRole('button', { name: 'proj', exact: true }).hover();
   await newIn.click();
-  await expect(page.locator('.head .title')).toHaveText('新建任务');
+  await expect(page.locator('.head .title:visible')).toHaveText('新建任务');
   const picker = page.getByRole('button', { name: '项目', exact: true });
   await expect(picker).toHaveAttribute('title', r.workdir);
   await expect(page.getByLabel('执行设备')).toHaveValue('');
@@ -193,7 +202,14 @@ test('a project group shows its buttons on hover: new task starts there, the men
   await more.click();
   await expect(menu.getByRole('menuitem', { name: '项目设置' })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.locator('.head .title')).toHaveText('项目设置');
+  // The project's own page opens in settings, with 项目 picked in the navigation.
+  await expect(
+    page
+      .getByRole('navigation', { name: '设置分类' })
+      .getByRole('button', { name: '项目', exact: true }),
+  ).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('.head .title:visible')).toHaveText('proj');
+  await expect(page.getByRole('region', { name: '项目设置' })).toBeVisible();
   await expect(page.getByLabel('项目路径')).toHaveText(r.workdir);
   expect(site).not.toBe(r.workdir);
 });
@@ -211,11 +227,12 @@ test('a hidden project leaves the sidebar and comes back from the settings proje
   await expect(dir).toHaveCount(0);
   await expect(tasks(page).getByText('你好')).toHaveCount(0);
 
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, '项目');
   const projects = page.getByRole('region', { name: '项目', exact: true });
   await expect(projects).toContainText('已从左侧栏隐藏');
   await projects.getByRole('button', { name: '取消隐藏 proj' }).click();
   await expect(projects).not.toContainText('已从左侧栏隐藏');
+  await page.getByRole('button', { name: '返回任务' }).click();
   await expect(
     dir.getByRole('button', { name: 'proj', exact: true }),
   ).toBeVisible();
@@ -234,12 +251,12 @@ test('the menu of a project on another device cannot open it in Finder', async (
     (await riftdCall(box.socket, 'POST', '/v1/workdirs', { path: real }))
       .status,
   ).toBe(200);
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, '设备');
   await expect(page.getByRole('region', { name: 'box' })).toContainText(
     '空闲',
     { timeout: 20_000 },
   );
-  await page.getByRole('button', { name: /^新建任务/ }).click();
+  await openNewTask(page);
   await page.getByLabel('执行设备').selectOption({ label: 'box' });
   await expect(
     page.getByRole('button', { name: '项目', exact: true }),

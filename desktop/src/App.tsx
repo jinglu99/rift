@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { NewTask } from './NewTask';
 import { SettingsView } from './SettingsView';
+import { type SettingsAt, firstSettings } from './settingsnav';
 import { Sidebar } from './Sidebar';
 import {
   type DeviceTask,
@@ -34,6 +35,11 @@ function useNow(ms: number): Date {
   }, [ms]);
   return now;
 }
+
+const typing = (e: KeyboardEvent) =>
+  e.target instanceof HTMLElement &&
+  (e.target.isContentEditable ||
+    ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName));
 
 function Starting() {
   return (
@@ -88,7 +94,9 @@ export function App() {
   const [state, dispatch] = useReducer(reduce, initialState);
   const [selected, setSelected] = useState<string | null>(null);
   const [info, setInfo] = useState<Info | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settings, setSettings] = useState<SettingsAt | null>(null);
+  // Where settings was last left this run, so opening it again goes back there.
+  const lastSettings = useRef<SettingsAt | null>(null);
   const [devices, setDevices] = useState<Device[]>([]);
   const [service, setService] = useState<ServiceState>({ state: 'starting' });
   const [notice, setNotice] = useState('');
@@ -106,10 +114,6 @@ export function App() {
     device: string;
     workdir?: string;
   }>({ n: 0, device: '' });
-  const [opening, setOpening] = useState<{
-    n: number;
-    project: ProjectRef | null;
-  }>({ n: 0, project: null });
   // n remounts the dialog so each opening starts empty with its own scope.
   const [search, setSearch] = useState<{
     n: number;
@@ -122,7 +126,7 @@ export function App() {
   const ready = service.state === 'ready';
 
   const viewing =
-    selected && !settingsOpen && state.tasks[selected] ? selected : null;
+    selected && settings === null && state.tasks[selected] ? selected : null;
   const notifyCtx = useRef<Omit<Context, 'focused'>>({
     enabled: notifyOn,
     muted,
@@ -154,7 +158,7 @@ export function App() {
     () =>
       window.rift.onOpenTask((key) => {
         setSelected(key);
-        setSettingsOpen(false);
+        setSettings(null);
       }),
     [],
   );
@@ -170,7 +174,7 @@ export function App() {
   useEffect(() => {
     if (!info || routed.current) return;
     routed.current = true;
-    if (!info.server_url) setSettingsOpen(true);
+    if (!info.server_url) goSettings({ cat: 'account' });
   }, [info]);
 
   const retry = async () => {
@@ -183,9 +187,9 @@ export function App() {
     const load = () =>
       void window.rift.devices().then((r) => r.ok && setDevices(r.data));
     load();
-    const t = setInterval(load, settingsOpen ? 5_000 : 15_000);
+    const t = setInterval(load, settings ? 5_000 : 15_000);
     return () => clearInterval(t);
-  }, [online, settingsOpen]);
+  }, [online, settings !== null]);
 
   const loadProjects = useCallback(async (device: string) => {
     const r = await window.rift.projects(device);
@@ -207,7 +211,7 @@ export function App() {
 
   const select = (id: string | null) => {
     setSelected(id);
-    setSettingsOpen(false);
+    setSettings(null);
   };
 
   const hide = (p: ProjectRef, h: boolean) =>
@@ -229,11 +233,6 @@ export function App() {
     select(null);
   };
 
-  const openSettings = (project: ProjectRef | null = null) => {
-    setOpening((o) => ({ n: project ? o.n + 1 : o.n, project }));
-    setSettingsOpen(true);
-  };
-
   useEffect(() => {
     const remote = devices
       .filter((d) => d.online && !d.local)
@@ -248,6 +247,19 @@ export function App() {
 
   const openSearch = (scope: SearchScope | null = null) =>
     setSearch((s) => ({ n: (s?.n ?? 0) + 1, scope }));
+  const goSettings = (at: SettingsAt) => {
+    lastSettings.current = at;
+    setSettings(at);
+  };
+  // openSettings opens settings where it was left, or at a given place; already open, it stays put.
+  const openSettings = (at?: SettingsAt) => {
+    if (at) goSettings(at);
+    else
+      setSettings(
+        (s) =>
+          s ?? lastSettings.current ?? firstSettings(Boolean(info?.server_url)),
+      );
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -259,12 +271,16 @@ export function App() {
         e.preventDefault();
         setDraft((d) => ({ ...d, device: '', workdir: undefined }));
         setSelected(null);
-        setSettingsOpen(false);
-      }
+        setSettings(null);
+      } else if (e.metaKey && e.key === ',') {
+        e.preventDefault();
+        openSettings();
+      } else if (e.key === 'Escape' && !e.defaultPrevented && !typing(e))
+        setSettings(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  });
 
   useEffect(() => {
     if (!notice) return;
@@ -296,93 +312,106 @@ export function App() {
   const tasks = Object.values(state.tasks);
   const task = selected ? state.tasks[selected] : undefined;
 
-  let body;
-  if (service.state === 'starting') body = <Starting />;
+  const waiting = tasks.filter((t) => t.status === 'waiting').length;
+
+  let down;
+  if (service.state === 'starting') down = <Starting />;
   else if (service.state === 'failed')
-    body = <Offline message={service.message} onRetry={retry} />;
+    down = <Offline message={service.message} onRetry={retry} />;
   else if (!state.everConnected && state.connection === 'down')
-    body = (
+    down = (
       <Offline message="现在连不上它，Rift 会自动重连。" onRetry={retry} />
     );
-  else if (settingsOpen)
-    body = (
-      <SettingsView
-        key={opening.n}
-        initialProject={opening.project}
-        hidden={hidden}
-        onUnhide={(p) => hide(p, false)}
-        notify={notifyOn}
-        onNotify={(on) => setNotifyOn(saveEnabled(window.localStorage, on))}
-        info={info}
-        online={online}
-        service={service}
-        devices={devices}
-        now={now}
-        onJoined={(i) => {
-          setInfo(i);
-          void window.rift.devices().then((r) => r.ok && setDevices(r.data));
-        }}
-        onRefresh={loadInfo}
-        projects={projects}
-        onProjects={loadProjects}
-      />
-    );
-  else if (task)
-    body = (
-      <TaskView
-        task={task}
-        deviceName={deviceName(task.device)}
-        events={state.events[task.key] ?? []}
-        online={online}
-        everConnected={state.everConnected}
-        onRename={(title) => void rename(task, title)}
-        focus={focus}
-      />
-    );
-  else
-    body = (
-      <NewTask
-        key={draft.n}
-        initial={draft}
-        info={info}
-        devices={devices}
-        online={online}
-        projects={projects}
-        onProjects={loadProjects}
-        onCreated={(t, device) => {
-          void loadProjects(device);
-          select(taskKey(device, t.id));
-        }}
-      />
-    );
+  const inSettings = !down && settings !== null;
+
+  const sidebar = (
+    <Sidebar
+      tasks={tasks}
+      selected={task ? task.key : null}
+      deviceName={deviceName}
+      projectName={projectNamer(projects)}
+      onSelect={select}
+      onRename={(t, title) => void rename(t, title)}
+      onNew={() => newTask()}
+      onNewIn={newTask}
+      onProjectSettings={(device, path) =>
+        openSettings({ cat: 'projects', project: { device, path } })
+      }
+      onSearch={(scope) => openSearch(scope ?? null)}
+      hidden={hidden}
+      onHide={(device, path) => hide({ device, path }, true)}
+      onArchive={(t, archived) => void archive(t, archived)}
+      onArchiveProject={(device, path) => void archiveProject(device, path)}
+      muted={muted}
+      onMute={mute}
+      info={info}
+      online={online}
+      devices={devices}
+      settingsOpen={false}
+      onSettings={() => openSettings()}
+      now={now}
+    />
+  );
 
   return (
-    <div className="win">
-      <Sidebar
-        tasks={tasks}
-        selected={task && !settingsOpen ? task.key : null}
-        deviceName={deviceName}
-        projectName={projectNamer(projects)}
-        onSelect={select}
-        onRename={(t, title) => void rename(t, title)}
-        onNew={() => newTask()}
-        onNewIn={newTask}
-        onProjectSettings={(device, path) => openSettings({ device, path })}
-        onSearch={(scope) => openSearch(scope ?? null)}
-        hidden={hidden}
-        onHide={(device, path) => hide({ device, path }, true)}
-        onArchive={(t, archived) => void archive(t, archived)}
-        onArchiveProject={(device, path) => void archiveProject(device, path)}
-        muted={muted}
-        onMute={mute}
-        info={info}
-        online={online}
-        devices={devices}
-        settingsOpen={settingsOpen}
-        onSettings={() => openSettings()}
-        now={now}
-      />
-      {body}
+    <div className={inSettings ? 'win set' : 'win'}>
+      {inSettings && settings ? (
+        <SettingsView
+          at={settings}
+          onGo={goSettings}
+          onBack={() => setSettings(null)}
+          waiting={waiting}
+          hidden={hidden}
+          onUnhide={(p) => hide(p, false)}
+          notify={notifyOn}
+          onNotify={(on) => setNotifyOn(saveEnabled(window.localStorage, on))}
+          info={info}
+          online={online}
+          service={service}
+          devices={devices}
+          now={now}
+          onJoined={(i) => {
+            setInfo(i);
+            void window.rift.devices().then((r) => r.ok && setDevices(r.data));
+          }}
+          onRefresh={loadInfo}
+          projects={projects}
+          onProjects={loadProjects}
+        />
+      ) : (
+        sidebar
+      )}
+      {down}
+      {!down && task && !inSettings && (
+        <TaskView
+          task={task}
+          deviceName={deviceName(task.device)}
+          events={state.events[task.key] ?? []}
+          online={online}
+          everConnected={state.everConnected}
+          onRename={(title) => void rename(task, title)}
+          focus={focus}
+        />
+      )}
+      {/* Kept mounted behind settings so a draft survives a trip to "管理项目…". */}
+      {!down && !task && (
+        <div style={{ display: inSettings ? 'none' : 'contents' }}>
+          <NewTask
+            key={draft.n}
+            initial={draft}
+            info={info}
+            devices={devices}
+            online={online}
+            projects={projects}
+            onProjects={loadProjects}
+            onCreated={(t, device) => {
+              void loadProjects(device);
+              select(taskKey(device, t.id));
+            }}
+            onManageProjects={() => openSettings({ cat: 'projects' })}
+          />
+        </div>
+      )}
       {search && (
         <SearchDialog
           key={search.n}

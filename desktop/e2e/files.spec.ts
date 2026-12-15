@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { launch, type Rig } from './launch';
+import { launch, openNewTask, type Rig } from './launch';
 
 let rig: Rig | undefined;
 test.afterEach(async () => {
@@ -31,10 +31,10 @@ test('the file browser expands folders and previews code, images and Markdown', 
   rig = await launch();
   const { page } = rig;
   fill(rig.workdir);
-  await page.getByRole('button', { name: /^新建任务/ }).click();
+  await openNewTask(page);
   await page.getByLabel('要做的事').fill('看看项目');
   await page.getByLabel('要做的事').press('Enter');
-  await expect(page.locator('.head .title')).toHaveText('看看项目');
+  await expect(page.locator('.head .title:visible')).toHaveText('看看项目');
 
   await page.getByRole('button', { name: '右侧栏' }).click();
   await page

@@ -33,6 +33,7 @@ function ProjectPicker(props: {
   empty: string;
   onPick: (path: string) => void;
   onAdd?: () => void;
+  onManage: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -104,6 +105,14 @@ function ProjectPicker(props: {
               <span className="slash-hint">添加项目…</span>
             </div>
           )}
+          <div
+            role="option"
+            aria-selected={false}
+            className="slash-row"
+            onClick={() => pick(props.onManage)}
+          >
+            <span className="slash-hint">管理项目…</span>
+          </div>
         </div>
       )}
     </div>
@@ -120,6 +129,7 @@ export function NewTask(props: {
   onCreated: (t: Task, device: string) => void;
   // Device and project chosen up front, e.g. from a sidebar group's new task button.
   initial?: { device: string; workdir?: string };
+  onManageProjects: () => void;
 }) {
   const [prompt, setPrompt] = useState('');
   const [device, setDevice] = useState(props.initial?.device ?? '');
@@ -303,6 +313,7 @@ export function NewTask(props: {
                 }
                 onPick={pickProject}
                 onAdd={chosen.id ? undefined : () => void addProject()}
+                onManage={props.onManageProjects}
               />
               <label className="fld">
                 <span className="fl">权限</span>

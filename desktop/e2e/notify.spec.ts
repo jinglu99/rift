@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { launch, riftdCall } from './launch';
+import { launch, openSettings, reloadToTasks, riftdCall } from './launch';
 import type { Task } from '../../shared/types';
 
 type Rig = Awaited<ReturnType<typeof launch>>;
@@ -59,7 +59,8 @@ test('muting a project from its menu stops its notifications, other projects sti
   const dir = tasks(page).getByRole('region', { name: r.workdir });
   const icon = dir.getByRole('img', { name: '已开启消息免打扰' });
   // Tasks created before the window is up count as old ones, which are not news.
-  await expect(page.locator('.head .title')).toHaveText('设置');
+  await expect(page.locator('.head .title:visible')).toHaveText('账号');
+  await page.getByRole('button', { name: '返回任务' }).click();
 
   const first = await waitingTask(r, r.workdir, 'echo first');
   await expect
@@ -83,7 +84,7 @@ test('muting a project from its menu stops its notifications, other projects sti
   await menu.getByRole('menuitem', { name: '消息免打扰' }).click();
   await expect(icon).toBeVisible();
 
-  await page.reload();
+  await reloadToTasks(page);
   await expect(icon).toBeVisible();
   menu = await projectMenu(page, r.workdir, 'proj');
   await expect(
@@ -108,18 +109,20 @@ test('the notification switch in settings turns every notification off and stays
   const r = await launch();
   rig = r;
   const { page } = r;
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, '通用');
   const box = page
     .getByRole('region', { name: '通用' })
     .getByRole('checkbox', { name: '系统通知' });
   await expect(box).toBeChecked();
   await box.uncheck();
   await page.reload();
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, '通用');
   await expect(box).not.toBeChecked();
 
   const quiet = await waitingTask(r, r.workdir, 'echo quiet');
+  await page.getByRole('button', { name: '返回任务' }).click();
   await expect(tasks(page)).toContainText('[[bash echo quiet]]');
+  await openSettings(page, '通用');
   await box.check();
   const loud = await waitingTask(r, r.workdir, 'echo loud');
   await expect.poll(() => r.notes().map((n) => n.key)).toContain(loud);

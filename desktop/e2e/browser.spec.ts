@@ -3,7 +3,14 @@ import fs from 'node:fs';
 import http from 'node:http';
 import type net from 'node:net';
 import path from 'node:path';
-import { launch, riftdCall, type Rig } from './launch';
+import {
+  launch,
+  openNewTask,
+  openSettings,
+  reloadToTasks,
+  riftdCall,
+  type Rig,
+} from './launch';
 
 let rig: Rig | undefined;
 let site: http.Server | undefined;
@@ -57,7 +64,7 @@ test('opens a local page in the browser panel: address bar, back, forward, reloa
   const host = await startSite();
   rig = await launch();
   const { page } = rig;
-  await page.getByRole('button', { name: /^新建任务/ }).click();
+  await openNewTask(page);
   await page.getByLabel('要做的事').fill('预览');
   await page.getByLabel('要做的事').press('Enter');
   await expect(page.getByText('收到：预览')).toBeVisible();
@@ -117,7 +124,7 @@ test('opens a local page in the browser panel: address bar, back, forward, reloa
   await expect.poll(pageText(page)).toContain(`访问 ${before + 1} 次`);
 
   // A task the browser was never opened in starts empty; the first one comes back to its page.
-  await page.getByRole('button', { name: /^新建任务/ }).click();
+  await openNewTask(page);
   await page.getByLabel('要做的事').fill('别的');
   await page.getByLabel('要做的事').press('Enter');
   await expect(page.getByText('收到：别的')).toBeVisible();
@@ -125,7 +132,7 @@ test('opens a local page in the browser panel: address bar, back, forward, reloa
   await expect(other.getByLabel('地址')).toHaveValue('');
   await expect(other.locator('webview')).toHaveCount(0);
 
-  await page.reload();
+  await reloadToTasks(page);
   await page
     .getByRole('navigation', { name: '任务' })
     .getByText('预览')
@@ -147,12 +154,12 @@ test('the browser panel of a task on another device says it only opens pages of 
     (await riftdCall(box.socket, 'POST', '/v1/workdirs', { path: real }))
       .status,
   ).toBe(200);
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, '设备');
   await expect(page.getByRole('region', { name: 'box' })).toContainText(
     '空闲',
     { timeout: 20_000 },
   );
-  await page.getByRole('button', { name: /^新建任务/ }).click();
+  await openNewTask(page);
   await page.getByLabel('执行设备').selectOption({ label: 'box' });
   await expect(
     page.getByRole('button', { name: '项目', exact: true }),

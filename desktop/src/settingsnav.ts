@@ -1,0 +1,117 @@
+export type SettingsCategory =
+  | 'general'
+  | 'projects'
+  | 'devices'
+  | 'account'
+  | 'about';
+
+// SettingsAt is where settings is open: a category and, for projects and devices, an optional sub-page.
+export type SettingsAt =
+  | { cat: SettingsCategory }
+  | { cat: 'projects'; project: { device: string; path: string } }
+  | { cat: 'devices'; device: string };
+
+export const categories: {
+  id: SettingsCategory;
+  label: string;
+  group: number;
+}[] = [
+  { id: 'general', label: '通用', group: 0 },
+  { id: 'projects', label: '项目', group: 0 },
+  { id: 'devices', label: '设备', group: 0 },
+  { id: 'account', label: '账号', group: 1 },
+  { id: 'about', label: '关于', group: 2 },
+];
+
+export const categoryLabel = (c: SettingsCategory) =>
+  categories.find((x) => x.id === c)!.label;
+
+// firstSettings is where settings opens before the user has been anywhere in it this run.
+export function firstSettings(joined: boolean): SettingsAt {
+  return { cat: joined ? 'general' : 'account' };
+}
+
+// Each setting with the words people may type for it.
+const entries: { cat: SettingsCategory; label: string; words: string }[] = [
+  {
+    cat: 'general',
+    label: '本机后台服务',
+    words: 'riftd 后台 服务 运行 状态 守护',
+  },
+  {
+    cat: 'general',
+    label: '系统通知',
+    words: '通知 提醒 消息 免打扰 弹窗 声音',
+  },
+  { cat: 'general', label: '开机自动启动', words: '开机 启动 登录 自动' },
+  {
+    cat: 'projects',
+    label: '添加项目',
+    words: '项目 目录 文件夹 工作目录 添加 新增',
+  },
+  { cat: 'projects', label: '项目名称', words: '名称 改名 重命名 别名' },
+  {
+    cat: 'projects',
+    label: '初始化脚本',
+    words: '脚本 初始化 依赖 安装 npm',
+  },
+  { cat: 'projects', label: '移除项目', words: '删除 移除 项目' },
+  {
+    cat: 'devices',
+    label: '我的设备',
+    words: '设备 电脑 服务器 负载 cpu 内存 磁盘 在线 离线',
+  },
+  { cat: 'devices', label: '添加设备', words: '添加 加入命令 安装 新设备' },
+  { cat: 'devices', label: '添加手机', words: '手机 二维码 扫码 安卓 app' },
+  {
+    cat: 'devices',
+    label: 'Agent 登录状态',
+    words: 'agent claude code 登录 token 过期 额度',
+  },
+  {
+    cat: 'account',
+    label: '服务端',
+    words: '服务端 服务器地址 邀请链接 加入 连接 账号',
+  },
+  { cat: 'about', label: '版本', words: '版本 更新 关于 riftd' },
+  { cat: 'about', label: '使用说明', words: '帮助 说明 文档' },
+  { cat: 'about', label: '反馈问题', words: '反馈 问题 bug' },
+];
+
+export type SearchResult = { label: string; detail: string; at: SettingsAt };
+
+// searchSettings finds settings, projects and devices whose name or words contain the query.
+export function searchSettings(
+  query: string,
+  ctx: {
+    projects: { device: string; path: string; name: string; where: string }[];
+    devices: { id: string; name: string }[];
+  },
+): SearchResult[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const has = (...s: string[]) => s.some((x) => x.toLowerCase().includes(q));
+  const out: SearchResult[] = [];
+  for (const e of entries)
+    if (has(e.label, e.words))
+      out.push({
+        label: e.label,
+        detail: categoryLabel(e.cat),
+        at: { cat: e.cat },
+      });
+  for (const p of ctx.projects)
+    if (has(p.name, p.path))
+      out.push({
+        label: p.name,
+        detail: `项目 · ${p.where}`,
+        at: { cat: 'projects', project: { device: p.device, path: p.path } },
+      });
+  for (const d of ctx.devices)
+    if (has(d.name))
+      out.push({
+        label: d.name,
+        detail: '设备',
+        at: { cat: 'devices', device: d.id },
+      });
+  return out;
+}

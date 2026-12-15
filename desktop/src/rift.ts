@@ -38,6 +38,8 @@ export type Rift = {
   // 409 when this device has not joined Rift yet; 'client' asks for a phone link instead of an install command.
   joinCommand(kind?: 'client'): Promise<Reply<JoinCommandResponse>>;
   copy(text: string): Promise<void>;
+  // The desktop app's own version, for the About page.
+  appVersion(): Promise<string>;
   // Opens an http or https address in the default browser; other addresses are ignored.
   openExternal(url: string): Promise<void>;
   addWorkdir(): Promise<Reply<string[]> | null>;
