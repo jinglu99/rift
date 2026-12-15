@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"rift/internal/agent"
+	"rift/internal/auth"
 	"rift/internal/devices"
 	"rift/internal/protocol"
 	"rift/internal/serverclient"
@@ -160,6 +161,22 @@ func (s Services) mount(mux *http.ServeMux) {
 		mux.HandleFunc("DELETE /v1/workdirs", s.workdir(s.Workdirs.Remove))
 	}
 
+	mux.Handle("GET /v1/projects", ownerOnly(func(w http.ResponseWriter, r *http.Request) {
+		list, err := s.Tasks.Projects(r.Context())
+		reply(w, http.StatusOK, list, err)
+	}))
+	mux.Handle("PUT /v1/projects", ownerOnly(func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.UpdateProjectRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		p, err := s.Tasks.UpdateProject(r.Context(), req)
+		reply(w, http.StatusOK, p, err)
+	}))
+	mux.Handle("POST /v1/tasks/{id}/init-script/retry", ownerOnly(func(w http.ResponseWriter, r *http.Request) {
+		reply(w, http.StatusAccepted, struct{}{}, s.Tasks.RetryInitScript(r.Context(), r.PathValue("id")))
+	}))
+
 	mux.HandleFunc("GET /v1/tasks", func(w http.ResponseWriter, r *http.Request) {
 		list, err := s.Tasks.Tasks(r.Context())
 		reply(w, http.StatusOK, list, err)
@@ -249,6 +266,17 @@ func (s Services) mount(mux *http.ServeMux) {
 		reply(w, http.StatusOK, list, err)
 	})
 	mux.HandleFunc("GET /v1/events", s.stream)
+}
+
+// ownerOnly guards routes that read init scripts or change project settings: running a script is running a command.
+func ownerOnly(h http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if p, ok := auth.From(r.Context()); !ok || !p.Owner {
+			writeError(w, http.StatusForbidden, "只有设备主人能查看和修改项目设置")
+			return
+		}
+		h(w, r)
+	})
 }
 
 func (s Services) workdir(op func(string) ([]string, error)) http.HandlerFunc {
@@ -406,10 +434,11 @@ func reply(w http.ResponseWriter, status int, v any, err error) {
 		writeError(w, http.StatusBadGateway, refused.Msg)
 	case errors.Is(err, tasks.ErrCommandsUnavailable):
 		writeError(w, http.StatusBadGateway, tasks.ErrCommandsUnavailable.Error())
-	case errors.Is(err, tasks.ErrNotFound), errors.Is(err, tasks.ErrStepNotFound):
+	case errors.Is(err, tasks.ErrNotFound), errors.Is(err, tasks.ErrStepNotFound), errors.Is(err, workdirs.ErrNotProject):
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, tasks.ErrWaiting), errors.Is(err, tasks.ErrNotRunning), errors.Is(err, tasks.ErrDuplicate),
-		errors.Is(err, tasks.ErrQueuedGone), errors.Is(err, tasks.ErrStepFinished):
+		errors.Is(err, tasks.ErrQueuedGone), errors.Is(err, tasks.ErrStepFinished),
+		errors.Is(err, tasks.ErrInitRunning), errors.Is(err, tasks.ErrInitPending), errors.Is(err, tasks.ErrInitDelivered):
 		writeError(w, http.StatusConflict, err.Error())
 	default:
 		log.Printf("api: %v", err)

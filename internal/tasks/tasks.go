@@ -61,6 +61,8 @@ type Options struct {
 	InterruptGrace time.Duration
 	// StepTimeout is how long a stop or background request waits for the agent's answer.
 	StepTimeout time.Duration
+	// InitScriptTimeout stops a project init script that runs longer than this.
+	InitScriptTimeout time.Duration
 }
 
 type Manager struct {
@@ -100,6 +102,11 @@ type task struct {
 	idle   *time.Timer
 	killer *time.Timer
 	steps  map[string]*stepRun // by tool_use_id
+	// firstPrompt is the first message while it waits for the init script; empty once the agent has it.
+	firstPrompt  string
+	scriptCancel context.CancelFunc
+	// checkInit is set on tasks loaded from the store until restoreInit has looked at their events.
+	checkInit bool
 }
 
 // stepRun is what riftd knows about one tool call of the running agent.
@@ -147,6 +154,9 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	if opt.StepTimeout == 0 {
 		opt.StepTimeout = 10 * time.Second
 	}
+	if opt.InitScriptTimeout == 0 {
+		opt.InitScriptTimeout = initScriptTimeout
+	}
 	m := &Manager{opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
 		cmdCache: map[string]cachedCommands{}, now: time.Now, commandsTimeout: commandsTimeout}
 	for _, a := range opt.Adapters {
@@ -157,7 +167,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 		return nil, err
 	}
 	for _, pt := range all {
-		t := &task{t: pt, started: true, pending: map[string]pendingReq{}}
+		t := &task{t: pt, started: true, checkInit: true, pending: map[string]pendingReq{}}
 		m.tasks[pt.ID] = t
 		q, err := opt.Store.Queue(ctx, pt.ID)
 		if err != nil {
@@ -336,6 +346,9 @@ func (m *Manager) Create(ctx context.Context, req protocol.CreateTaskRequest) (p
 		ID: "t_" + randHex(12), Title: title(prompt), Agent: req.Agent, Workdir: req.Workdir,
 		PermissionMode: req.PermissionMode, Status: protocol.TaskRunning, AgentSessionID: newUUID(), Model: req.Model,
 	}}
+	if proj, script := m.initScript(req.Workdir); script != "" && !req.SkipInitScript {
+		return m.createWithInit(ctx, t, prompt, proj, script)
+	}
 	sess, err := ad.Start(ctx, agent.SessionSpec{SessionID: t.t.AgentSessionID, Workdir: t.t.Workdir, Model: t.t.Model})
 	if errors.Is(err, agent.ErrNotImplemented) {
 		return protocol.Task{}, &UserError{"这个 Agent 还不能用来创建任务"}
@@ -363,6 +376,26 @@ func (m *Manager) Create(ctx context.Context, req protocol.CreateTaskRequest) (p
 	return t.t, nil
 }
 
+// createWithInit stores the task and runs the init script; the agent starts once it succeeds.
+func (m *Manager) createWithInit(ctx context.Context, t *task, prompt string, proj protocol.Project, script string) (protocol.Task, error) {
+	created, err := m.opt.Store.CreateTask(ctx, t.t)
+	if err != nil {
+		return protocol.Task{}, err
+	}
+	t.t, t.firstPrompt = created, prompt
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	m.mu.Lock()
+	m.tasks[t.t.ID] = t
+	m.mu.Unlock()
+	snap := t.t
+	m.broadcast(Notice{Task: &snap})
+	if err := m.startInit(ctx, t, proj, script); err != nil {
+		return protocol.Task{}, err
+	}
+	return t.t, nil
+}
+
 // Send delivers a follow-up message, restarting the agent with --resume when its process is gone.
 // In queue mode during a turn the message is held instead and sent when the turn ends normally.
 func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageRequest) (protocol.SendMessageResponse, error) {
@@ -382,9 +415,19 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	queue := req.Mode == protocol.SendQueue && active(t)
-	if t.t.Status == protocol.TaskWaiting && !queue {
-		return none, ErrWaiting
+	if err := m.restoreInit(ctx, t); err != nil {
+		return none, err
+	}
+	// Before the first message reaches the agent only queueing is possible (decision 0040).
+	initPending := t.firstPrompt != ""
+	queue := req.Mode == protocol.SendQueue && (active(t) || initPending)
+	if !queue {
+		if err := initBlocked(t); err != nil {
+			return none, err
+		}
+		if t.t.Status == protocol.TaskWaiting {
+			return none, ErrWaiting
+		}
 	}
 	fresh, err := m.opt.Store.ClaimClientMsg(ctx, id, req.ClientMsgID)
 	if err != nil || !fresh {
@@ -394,6 +437,10 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 		q, err := m.opt.Store.Enqueue(ctx, id, "q_"+randHex(8), text)
 		if err != nil {
 			return none, err
+		}
+		// A failed or interrupted init script holds the queue until it is rerun.
+		if initPending && !active(t) {
+			t.paused = true
 		}
 		return protocol.SendMessageResponse{Queued: &q}, m.emitQueue(ctx, t)
 	}
@@ -506,6 +553,12 @@ func (m *Manager) SteerQueued(ctx context.Context, id, qid string) error {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if err := m.restoreInit(ctx, t); err != nil {
+		return err
+	}
+	if err := initBlocked(t); err != nil {
+		return err
+	}
 	if t.t.Status == protocol.TaskWaiting {
 		return ErrWaiting
 	}
@@ -529,6 +582,12 @@ func (m *Manager) ResumeQueue(ctx context.Context, id string) error {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if err := m.restoreInit(ctx, t); err != nil {
+		return err
+	}
+	if err := initBlocked(t); err != nil {
+		return err
+	}
 	if !t.paused {
 		return nil
 	}
@@ -810,6 +869,10 @@ func (m *Manager) Interrupt(ctx context.Context, id string) error {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if t.scriptCancel != nil {
+		t.scriptCancel()
+		return nil
+	}
 	if t.sess == nil || (t.t.Status != protocol.TaskRunning && t.t.Status != protocol.TaskWaiting) {
 		return ErrNotRunning
 	}
@@ -980,6 +1043,9 @@ func (m *Manager) Close() {
 		t.mu.Lock()
 		if t.sess != nil {
 			sessions = append(sessions, t.sess)
+		}
+		if t.scriptCancel != nil {
+			t.scriptCancel()
 		}
 		t.mu.Unlock()
 	}

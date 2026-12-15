@@ -91,6 +91,14 @@ func TestProxy(t *testing.T) {
 		t.Fatalf("commands forward = %d, remote saw %s?%s", rec.Code, seen.URL.Path, seen.URL.RawQuery)
 	}
 
+	for _, method := range []string{http.MethodGet, http.MethodPut} {
+		rec = httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(method, "/v1/devices/nB/v1/projects", strings.NewReader(`{}`)))
+		if rec.Code != 201 || seen.URL.Path != "/v1/projects" || seen.Method != method {
+			t.Fatalf("projects %s forward = %d, remote saw %s %s", method, rec.Code, seen.Method, seen.URL.Path)
+		}
+	}
+
 	for _, c := range []struct {
 		method, path string
 		want         int
@@ -103,6 +111,8 @@ func TestProxy(t *testing.T) {
 		{http.MethodGet, "/v1/devices/nB/v1/devices", 404},
 		{http.MethodPost, "/v1/devices/nB/v1/devices/join-command", 404},
 		{http.MethodPost, "/v1/devices/nB/v1/commands", 404},
+		{http.MethodPost, "/v1/devices/nB/v1/projects", 404},
+		{http.MethodDelete, "/v1/devices/nB/v1/projects", 404},
 	} {
 		seen = nil
 		rec := httptest.NewRecorder()

@@ -194,6 +194,18 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 	if code := a.do("GET", viaA+cmdsOn(workdir), nil, &cmds); code != 200 || len(cmds) == 0 || cmds[0].Name != "compact" {
 		t.Fatalf("commands via A: %d %+v", code, cmds)
 	}
+	// The owner edits B's project from A; B keeps the settings.
+	var proj protocol.Project
+	if code := a.do("PUT", viaA+"/v1/projects", protocol.UpdateProjectRequest{Path: workdir, Name: "盒子上的项目", InitScript: "echo hi"}, &proj); code != 200 || proj.Name != "盒子上的项目" {
+		t.Fatalf("update project via A: %d %+v", code, proj)
+	}
+	var projs []protocol.Project
+	if code := bd.do("GET", "/v1/projects", nil, &projs); code != 200 || len(projs) != 1 || projs[0].InitScript != "echo hi" {
+		t.Fatalf("projects on B: %d %+v", code, projs)
+	}
+	if code := a.do("GET", viaA+"/v1/projects", nil, &projs); code != 200 || projs[0].Name != "盒子上的项目" {
+		t.Fatalf("projects via A: %d %+v", code, projs)
+	}
 	// B checks the directory against its own whitelist, not A's.
 	aDir := filepath.Join(a.home(), "proj")
 	if err := os.Mkdir(aDir, 0o700); err != nil {
@@ -259,6 +271,11 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		{"queue from unknown node", "nstranger", "POST", "/v1/tasks/" + task.ID + "/queue/resume", "Rift " + tok, 403},
 		{"stop a step with its token", aInfo.DeviceID, "POST", "/v1/tasks/" + task.ID + "/steps/toolu_nope/stop", "Rift " + tok, 404},
 		{"stop a step without a token", aInfo.DeviceID, "POST", "/v1/tasks/" + task.ID + "/steps/toolu_nope/stop", "", 403},
+		{"projects with its token", aInfo.DeviceID, "GET", "/v1/projects", "Rift " + tok, 200},
+		{"projects without a token", aInfo.DeviceID, "GET", "/v1/projects", "", 403},
+		{"projects from unknown node", "nstranger", "GET", "/v1/projects", "Rift " + tok, 403},
+		{"project edit without a token", aInfo.DeviceID, "PUT", "/v1/projects", "", 403},
+		{"retry without a token", aInfo.DeviceID, "POST", "/v1/tasks/" + task.ID + "/init-script/retry", "", 403},
 		{"remote workdir add", aInfo.DeviceID, "POST", "/v1/workdirs", "Rift " + tok, 404},
 		{"remote device list", aInfo.DeviceID, "GET", "/v1/devices", "Rift " + tok, 404},
 	} {

@@ -18,6 +18,8 @@ type Principal struct {
 	Local  bool
 	// Device is the caller's tailnet node ID; empty for local requests.
 	Device string
+	// Owner is set for the device owner; owner-only routes check it (decision 0040).
+	Owner bool
 }
 
 type ctxKey struct{}
@@ -30,7 +32,7 @@ func From(ctx context.Context) (Principal, bool) {
 // Local marks every request on this listener as the device owner.
 func Local(owner string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx := context.WithValue(r.Context(), ctxKey{}, Principal{UserID: owner, Local: true})
+		ctx := context.WithValue(r.Context(), ctxKey{}, Principal{UserID: owner, Local: true, Owner: true})
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
@@ -82,5 +84,5 @@ func check(cfg RemoteConfig, r *http.Request) (Principal, bool) {
 	if err != nil || claims.Device != peer.NodeID || claims.User != trust.Owner {
 		return Principal{}, false
 	}
-	return Principal{UserID: claims.User, Device: peer.NodeID}, true
+	return Principal{UserID: claims.User, Device: peer.NodeID, Owner: claims.User == trust.Owner}, true
 }

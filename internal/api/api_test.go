@@ -21,6 +21,7 @@ import (
 
 	"rift/internal/agent"
 	"rift/internal/agent/claude"
+	"rift/internal/auth"
 	"rift/internal/devices"
 	"rift/internal/protocol"
 	"rift/internal/serverclient"
@@ -99,8 +100,8 @@ func setup(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(Handler(func(*http.Request) protocol.Info { return protocol.Info{} },
-		Services{Tasks: m, Workdirs: wd, Heartbeat: 50 * time.Millisecond}))
+	srv := httptest.NewServer(auth.Local("me", Handler(func(*http.Request) protocol.Info { return protocol.Info{} },
+		Services{Tasks: m, Workdirs: wd, Heartbeat: 50 * time.Millisecond})))
 	t.Cleanup(func() { srv.CloseClientConnections(); srv.Close(); m.Close(); st.Close() })
 	return &env{srv: srv, workdir: workdir}
 }
@@ -703,5 +704,86 @@ func TestStepEndpoints(t *testing.T) {
 			t.Fatalf("stop of a stopped step: %d %v", code, got)
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestProjectEndpoints(t *testing.T) {
+	e := setup(t)
+	t.Setenv("SHELL", "/bin/sh")
+	real, _ := filepath.EvalSymlinks(e.workdir)
+	var list []protocol.Project
+	if code := e.do(t, "GET", "/v1/projects", nil, &list); code != 200 || len(list) != 1 || list[0].Name != "proj" || !list[0].DefaultName {
+		t.Fatalf("list %d %+v", code, list)
+	}
+	var p protocol.Project
+	if code := e.do(t, "PUT", "/v1/projects", protocol.UpdateProjectRequest{Path: e.workdir, Name: "网站", InitScript: "exit 4"}, &p); code != 200 || p.Name != "网站" || p.Path != real {
+		t.Fatalf("update %d %+v", code, p)
+	}
+	for _, c := range []struct {
+		name string
+		req  protocol.UpdateProjectRequest
+		want int
+	}{
+		{"blank name", protocol.UpdateProjectRequest{Path: e.workdir, Name: "  "}, 400},
+		{"long name", protocol.UpdateProjectRequest{Path: e.workdir, Name: strings.Repeat("字", 41)}, 400},
+		{"not a project", protocol.UpdateProjectRequest{Path: filepath.Dir(e.workdir), Name: "x"}, 404},
+	} {
+		var er protocol.ErrorResponse
+		if code := e.do(t, "PUT", "/v1/projects", c.req, &er); code != c.want || er.Error == "" {
+			t.Errorf("%s: %d %+v", c.name, code, er)
+		}
+	}
+	if code := e.do(t, "PUT", "/v1/projects", "{", nil); code != 400 {
+		t.Fatalf("bad body %d", code)
+	}
+
+	task := e.create(t, "先跑脚本", "p1")
+	got := e.wait(t, task.ID, protocol.TaskError)
+	var er protocol.ErrorResponse
+	if code := e.do(t, "POST", "/v1/tasks/"+task.ID+"/messages", protocol.SendMessageRequest{Text: "hi", ClientMsgID: "p2"}, &er); code != 409 {
+		t.Fatalf("send before retry %d %+v", code, er)
+	}
+	if strings.Contains(got.LastError, "exit 4") {
+		t.Fatalf("script leaked into last_error: %q", got.LastError)
+	}
+	e.do(t, "PUT", "/v1/projects", protocol.UpdateProjectRequest{Path: e.workdir, Name: "", InitScript: "true"}, &p)
+	if !p.DefaultName {
+		t.Fatalf("restore default %+v", p)
+	}
+	if code := e.do(t, "POST", "/v1/tasks/"+task.ID+"/init-script/retry", nil, nil); code != 202 {
+		t.Fatalf("retry %d", code)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	if code := e.do(t, "POST", "/v1/tasks/"+task.ID+"/init-script/retry", nil, &er); code != 409 {
+		t.Fatalf("second retry %d", code)
+	}
+	if code := e.do(t, "POST", "/v1/tasks/t_nope/init-script/retry", nil, &er); code != 404 {
+		t.Fatalf("missing task retry %d", code)
+	}
+	e.do(t, "GET", "/v1/projects", nil, &list)
+	if list[0].LastUsedAt == "" {
+		t.Fatalf("last used %+v", list)
+	}
+}
+
+// Without a principal (a listener that skipped auth) the owner-only routes refuse.
+func TestProjectRoutesNeedTheOwner(t *testing.T) {
+	wd, err := workdirs.Open(filepath.Join(t.TempDir(), "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, remote := range []bool{false, true} {
+		h := Handler(func(*http.Request) protocol.Info { return protocol.Info{} }, Services{Remote: remote, Workdirs: wd, Tasks: &tasks.Manager{}})
+		for _, c := range []struct{ method, path string }{
+			{"GET", "/v1/projects"},
+			{"PUT", "/v1/projects"},
+			{"POST", "/v1/tasks/t_1/init-script/retry"},
+		} {
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequest(c.method, c.path, strings.NewReader(`{"path":"/tmp","name":"x"}`)))
+			if rec.Code != http.StatusForbidden {
+				t.Fatalf("remote=%v %s %s = %d", remote, c.method, c.path, rec.Code)
+			}
+		}
 	}
 }

@@ -2,9 +2,11 @@ package workdirs
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -133,4 +135,139 @@ func TestEmptyEncodesAsArray(t *testing.T) {
 	}
 	check("Remove of last dir", got)
 	check("All after removing last dir", l.All())
+}
+
+func TestProjectsReadOldConfig(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "rift")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cfg := filepath.Join(root, "config.json")
+	if err := os.WriteFile(cfg, []byte(`{"workdirs":["`+dir+`"]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := l.Projects()
+	if len(got) != 1 || got[0].Path != dir || got[0].Name != "rift" || !got[0].DefaultName || got[0].InitScript != "" {
+		t.Fatalf("projects = %+v", got)
+	}
+}
+
+func TestUpdateProject(t *testing.T) {
+	root, l := setup(t)
+	proj := filepath.Join(root, "proj")
+	cfg := filepath.Join(root, "cfg", "config.json")
+
+	p, err := l.UpdateProject(proj, "  我的项目 ", "npm ci\necho ok")
+	if err != nil || p.Name != "我的项目" || p.DefaultName || p.InitScript != "npm ci\necho ok" {
+		t.Fatalf("update = %+v, %v", p, err)
+	}
+	reopened, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := reopened.Projects(); len(got) != 1 || got[0] != p {
+		t.Fatalf("after reopen %+v, want %+v", got, p)
+	}
+	var raw struct {
+		Workdirs []string                  `json:"workdirs"`
+		Projects map[string]map[string]any `json:"projects"`
+	}
+	b, _ := os.ReadFile(cfg)
+	if err := json.Unmarshal(b, &raw); err != nil || !slices.Equal(raw.Workdirs, []string{proj}) || raw.Projects[proj]["name"] != "我的项目" {
+		t.Fatalf("config file = %s (%v)", b, err)
+	}
+
+	p, err = l.UpdateProject(proj, "", "npm ci\necho ok")
+	if err != nil || p.Name != "proj" || !p.DefaultName || p.InitScript == "" {
+		t.Fatalf("restore default = %+v, %v", p, err)
+	}
+	p, err = l.UpdateProject(proj, "", "")
+	if err != nil || p.InitScript != "" {
+		t.Fatalf("clear = %+v, %v", p, err)
+	}
+	if b, _ := os.ReadFile(cfg); strings.Contains(string(b), proj+`":`) {
+		t.Fatalf("empty settings still stored: %s", b)
+	}
+}
+
+func TestUpdateProjectRejects(t *testing.T) {
+	root, l := setup(t)
+	proj := filepath.Join(root, "proj")
+	for _, tc := range []struct {
+		name, path, title string
+		notAllowed        bool
+	}{
+		{"blank name", proj, "   ", false},
+		{"name too long", proj, strings.Repeat("项", MaxNameLen+1), false},
+		{"not in the list", filepath.Join(root, "outside"), "x", true},
+		{"subdir is not a project", filepath.Join(proj, "sub"), "x", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := l.UpdateProject(tc.path, tc.title, "")
+			var ue *NameError
+			switch {
+			case err == nil:
+				t.Fatal("accepted")
+			case tc.notAllowed && !errors.Is(err, ErrNotProject):
+				t.Fatalf("err = %v, want ErrNotProject", err)
+			case !tc.notAllowed && !errors.As(err, &ue):
+				t.Fatalf("err = %v, want NameError", err)
+			}
+		})
+	}
+	if p, err := l.UpdateProject(proj, strings.Repeat("项", MaxNameLen), ""); err != nil || p.DefaultName {
+		t.Fatalf("40 chars = %+v %v", p, err)
+	}
+}
+
+func TestRemoveDropsProjectSettings(t *testing.T) {
+	root, l := setup(t)
+	proj := filepath.Join(root, "proj")
+	if _, err := l.UpdateProject(proj, "别名", "make"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Remove(proj); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Add(proj); err != nil {
+		t.Fatal(err)
+	}
+	if got := l.Projects(); got[0].Name != "proj" || got[0].InitScript != "" {
+		t.Fatalf("re-added project kept settings: %+v", got)
+	}
+}
+
+func TestProjectFor(t *testing.T) {
+	root, l := setup(t)
+	proj := filepath.Join(root, "proj")
+	inner := filepath.Join(proj, "sub")
+	if _, err := l.Add(inner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.UpdateProject(proj, "outer", "a"); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ dir, want string }{
+		{proj, proj},
+		{filepath.Join(proj, "escape"), ""},
+		{inner, inner},
+		{filepath.Join(inner, "deeper"), inner},
+		{filepath.Join(root, "outside"), ""},
+	} {
+		p, ok := l.ProjectFor(tc.dir)
+		if ok != (tc.want != "") || p.Path != tc.want {
+			t.Errorf("ProjectFor(%s) = %+v %v, want %q", tc.dir, p, ok, tc.want)
+		}
+	}
+	if p, _ := l.ProjectFor(proj); p.InitScript != "a" || p.Name != "outer" {
+		t.Fatalf("settings missing: %+v", p)
+	}
 }

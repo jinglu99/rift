@@ -30,7 +30,10 @@ export type EventType =
   | 'title'
   | 'queue'
   | 'task_started'
-  | 'task_finished';
+  | 'task_finished'
+  | 'init_script_start'
+  | 'init_script_output'
+  | 'init_script_done';
 export type SendMode = 'queue' | 'steer';
 
 export type StepStatus = 'completed' | 'failed' | 'stopped';
@@ -121,6 +124,7 @@ export type CreateTaskRequest = {
   prompt: string;
   model?: string;
   client_msg_id: string;
+  skip_init_script?: boolean;
 };
 
 export type SendMessageRequest = {
@@ -161,6 +165,22 @@ export type SlashCommand = {
   name: string;
   description: string;
   argument_hint: string;
+};
+
+// Project is an allowlisted directory with its settings (decision 0040).
+export type Project = {
+  path: string;
+  name: string;
+  default_name: boolean;
+  init_script: string;
+  last_used_at?: string;
+};
+
+// An empty name restores the default.
+export type UpdateProjectRequest = {
+  path: string;
+  name: string;
+  init_script: string;
 };
 
 export type WorkdirRequest = {

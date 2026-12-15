@@ -1,0 +1,282 @@
+package tasks
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"os/exec"
+	"strings"
+	"syscall"
+	"time"
+
+	"rift/internal/agent"
+	"rift/internal/protocol"
+	"rift/internal/workdirs"
+)
+
+var (
+	ErrInitRunning   = errors.New("初始化脚本正在运行，请等它结束")
+	ErrInitPending   = errors.New("初始化脚本还没有成功，请先重新运行初始化脚本")
+	ErrInitDelivered = errors.New("这个任务已经开始了，不用再运行初始化脚本")
+)
+
+const initScriptTimeout = 10 * time.Minute
+
+// Projects lists the allowlisted directories with their settings and when each last got a new task.
+func (m *Manager) Projects(ctx context.Context) ([]protocol.Project, error) {
+	list := m.opt.Workdirs.Projects()
+	all, err := m.opt.Store.Tasks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	last := map[string]string{}
+	owner := map[string]string{}
+	for _, t := range all {
+		path, seen := owner[t.Workdir]
+		if !seen {
+			p, _ := m.opt.Workdirs.ProjectFor(t.Workdir)
+			path, owner[t.Workdir] = p.Path, p.Path
+		}
+		if path != "" && t.CreatedAt > last[path] {
+			last[path] = t.CreatedAt
+		}
+	}
+	for i := range list {
+		list[i].LastUsedAt = last[list[i].Path]
+	}
+	return list, nil
+}
+
+func (m *Manager) UpdateProject(ctx context.Context, req protocol.UpdateProjectRequest) (protocol.Project, error) {
+	p, err := m.opt.Workdirs.UpdateProject(req.Path, req.Name, req.InitScript)
+	var ne *workdirs.NameError
+	if errors.As(err, &ne) {
+		return protocol.Project{}, &UserError{ne.Msg}
+	}
+	if err != nil {
+		return protocol.Project{}, err
+	}
+	all, err := m.Projects(ctx)
+	if err != nil {
+		return protocol.Project{}, err
+	}
+	for _, q := range all {
+		if q.Path == p.Path {
+			return q, nil
+		}
+	}
+	return p, nil
+}
+
+// initScript returns the script a new task in workdir runs first, and the project it belongs to.
+func (m *Manager) initScript(workdir string) (protocol.Project, string) {
+	p, ok := m.opt.Workdirs.ProjectFor(workdir)
+	if !ok || strings.TrimSpace(p.InitScript) == "" {
+		return p, ""
+	}
+	return p, p.InitScript
+}
+
+// restoreInit finds out, once per task loaded from the store, whether its first message is still
+// waiting for an init script: there is an init_script_start and no user_message. Caller holds t.mu.
+func (m *Manager) restoreInit(ctx context.Context, t *task) error {
+	if !t.checkInit {
+		return nil
+	}
+	evs, err := m.opt.Store.Events(ctx, t.t.ID, 0, 0)
+	if err != nil {
+		return err
+	}
+	t.checkInit = false
+	prompt := ""
+	for _, ev := range evs {
+		switch ev.Type {
+		case protocol.EventUserMessage:
+			return nil
+		case protocol.EventInitScriptStart:
+			prompt = ev.Text
+		}
+	}
+	if prompt != "" {
+		t.firstPrompt, t.started = prompt, false
+	}
+	return nil
+}
+
+// initBlocked refuses messages that would reach the agent before the first one. Caller holds t.mu.
+func initBlocked(t *task) error {
+	if t.scriptCancel != nil {
+		return ErrInitRunning
+	}
+	if t.firstPrompt != "" {
+		return ErrInitPending
+	}
+	return nil
+}
+
+// RetryInitScript runs the project's current init script again for a task whose first message never reached the agent.
+func (m *Manager) RetryInitScript(ctx context.Context, id string) error {
+	t, err := m.get(id)
+	if err != nil {
+		return err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.scriptCancel != nil {
+		return ErrInitRunning
+	}
+	if err := m.restoreInit(ctx, t); err != nil {
+		return err
+	}
+	if t.firstPrompt == "" || t.sess != nil {
+		return ErrInitDelivered
+	}
+	// Rerunning is the user carrying on, so a queue held by the failed run goes again once the first turn ends.
+	if t.paused {
+		t.paused = false
+		if err := m.emitQueue(ctx, t); err != nil {
+			return err
+		}
+	}
+	proj, script := m.initScript(t.t.Workdir)
+	if script == "" {
+		return m.deliverFirst(ctx, t)
+	}
+	return m.startInit(ctx, t, proj, script)
+}
+
+// startInit logs the start of a run and launches the script. Caller holds t.mu; t.firstPrompt is set.
+func (m *Manager) startInit(ctx context.Context, t *task, proj protocol.Project, script string) error {
+	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventInitScriptStart, Text: t.firstPrompt}); err != nil {
+		return err
+	}
+	if err := m.setStatus(ctx, t, protocol.TaskRunning, ""); err != nil {
+		return err
+	}
+	rctx, cancel := context.WithTimeout(context.Background(), m.opt.InitScriptTimeout)
+	t.scriptCancel = cancel
+	m.pumps.Go(func() { m.runInit(rctx, cancel, t, proj, script) })
+	return nil
+}
+
+// runInit runs the script in its own process group so a timeout or interrupt also kills what it started.
+func (m *Manager) runInit(ctx context.Context, cancel context.CancelFunc, t *task, proj protocol.Project, script string) {
+	defer cancel()
+	shell := os.Getenv("SHELL")
+	if shell == "" {
+		shell = "/bin/sh"
+	}
+	cmd := exec.Command(shell, "-lc", script)
+	cmd.Dir = proj.Path
+	cmd.Env = append(os.Environ(), "RIFT_PROJECT_PATH="+proj.Path, "RIFT_TASK_ID="+t.t.ID)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+
+	outcome := "初始化脚本没能启动"
+	stopped := ""
+	pr, pw, err := os.Pipe()
+	if err == nil {
+		cmd.Stdout, cmd.Stderr = pw, pw
+		err = cmd.Start()
+		pw.Close()
+	}
+	if err == nil {
+		read := make(chan struct{})
+		go func() {
+			defer close(read)
+			buf := make([]byte, 4096)
+			for {
+				n, err := pr.Read(buf)
+				if n > 0 {
+					t.mu.Lock()
+					if err := m.emit(context.Background(), t, protocol.Event{Type: protocol.EventInitScriptOutput, Text: string(buf[:n])}); err != nil {
+						log.Printf("task %s: %v", t.t.ID, err)
+					}
+					t.mu.Unlock()
+				}
+				if err != nil {
+					return
+				}
+			}
+		}()
+		waited := make(chan error, 1)
+		go func() { waited <- cmd.Wait() }()
+		var werr error
+		select {
+		case werr = <-waited:
+		case <-ctx.Done():
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			werr = <-waited
+			stopped = "初始化脚本超时"
+			if errors.Is(ctx.Err(), context.Canceled) {
+				stopped = "初始化脚本被中断"
+			}
+		}
+		// A background child may keep the pipe open after the script exits; stop reading after a moment.
+		select {
+		case <-read:
+		case <-time.After(2 * time.Second):
+			pr.Close()
+			<-read
+		}
+		var ee *exec.ExitError
+		switch {
+		case stopped != "":
+			outcome = stopped
+		case werr == nil:
+			outcome = ""
+		case errors.As(werr, &ee) && ee.ExitCode() >= 0:
+			outcome = fmt.Sprintf("初始化脚本失败（退出码 %d）", ee.ExitCode())
+		default:
+			outcome = "初始化脚本异常退出"
+		}
+	}
+	if pr != nil {
+		pr.Close()
+	}
+
+	bg := context.Background()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.scriptCancel = nil
+	if err := m.finishInit(bg, t, outcome, stopped == "初始化脚本被中断"); err != nil {
+		log.Printf("task %s: %v", t.t.ID, err)
+	}
+}
+
+// finishInit records how the script ended and, on success, hands the first message to the agent. Caller holds t.mu.
+func (m *Manager) finishInit(ctx context.Context, t *task, failure string, interrupted bool) error {
+	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventInitScriptDone, IsError: failure != "", Text: failure}); err != nil {
+		return err
+	}
+	if failure != "" {
+		if err := m.pauseQueue(ctx, t); err != nil {
+			return err
+		}
+	}
+	switch {
+	case interrupted:
+		return m.setStatus(ctx, t, protocol.TaskInterrupted, "")
+	case failure != "":
+		return m.setStatus(ctx, t, protocol.TaskError, failure)
+	}
+	return m.deliverFirst(ctx, t)
+}
+
+// deliverFirst starts the agent and sends the first message. Caller holds t.mu.
+func (m *Manager) deliverFirst(ctx context.Context, t *task) error {
+	sess, err := m.adapters[t.t.Agent].Start(ctx, agent.SessionSpec{SessionID: t.t.AgentSessionID, Workdir: t.t.Workdir, Model: t.t.Model})
+	if err != nil {
+		msg := err.Error()
+		if errors.Is(err, agent.ErrNotImplemented) {
+			msg = "这个 Agent 还不能用来创建任务"
+		}
+		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventError, Text: msg})
+		return m.setStatus(ctx, t, protocol.TaskError, msg)
+	}
+	m.attach(t, sess)
+	prompt := t.firstPrompt
+	t.firstPrompt = ""
+	return m.send(ctx, t, prompt)
+}

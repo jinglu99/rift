@@ -34,6 +34,9 @@ var routes = []struct{ method, path string }{
 	{http.MethodPut, "/v1/devices/nB/v1/tasks/t_1/title"},
 	{http.MethodGet, "/v1/events"},
 	{http.MethodGet, "/v1/workdirs"},
+	{http.MethodGet, "/v1/projects"},
+	{http.MethodPut, "/v1/projects"},
+	{http.MethodPost, "/v1/tasks/t_1/init-script/retry"},
 	{http.MethodPost, "/v1/workdirs"},
 	{http.MethodDelete, "/v1/workdirs"},
 	{http.MethodGet, "/v1/not-yet-written"},
@@ -133,7 +136,7 @@ func TestRemoteChecks(t *testing.T) {
 			if rec.Code != c.want {
 				t.Fatalf("status = %d, want %d", rec.Code, c.want)
 			}
-			if c.want == 200 && (got.UserID != "u_me" || got.Local || got.Device == "") {
+			if c.want == 200 && (got.UserID != "u_me" || got.Local || got.Device == "" || !got.Owner) {
 				t.Fatalf("principal = %+v", got)
 			}
 			if c.want == 403 {
@@ -152,7 +155,7 @@ func TestLocalIsOwner(t *testing.T) {
 	var ok bool
 	h := Local("alice", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got, ok = From(r.Context()) }))
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/v1/info", nil))
-	if !ok || got != (Principal{UserID: "alice", Local: true}) {
+	if !ok || got != (Principal{UserID: "alice", Local: true, Owner: true}) {
 		t.Fatalf("principal = %+v, %v", got, ok)
 	}
 }

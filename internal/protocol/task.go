@@ -62,6 +62,12 @@ const (
 	EventTaskStarted EventType = "task_started"
 	// EventTaskFinished ends an agent task with StepStatus; Text is the agent's summary.
 	EventTaskFinished EventType = "task_finished"
+	// EventInitScriptStart opens a project init script run; Text is the first message waiting for the agent.
+	EventInitScriptStart EventType = "init_script_start"
+	// EventInitScriptOutput carries a chunk of the script's combined stdout and stderr in Text.
+	EventInitScriptOutput EventType = "init_script_output"
+	// EventInitScriptDone ends the run; on failure IsError is set and Text says why.
+	EventInitScriptDone EventType = "init_script_done"
 )
 
 // StepStatus is how an agent task ended.
@@ -143,6 +149,8 @@ type CreateTaskRequest struct {
 	Prompt         string         `json:"prompt"`
 	Model          string         `json:"model,omitempty"`
 	ClientMsgID    string         `json:"client_msg_id"`
+	// SkipInitScript starts the agent without running the project's init script.
+	SkipInitScript bool `json:"skip_init_script,omitempty"`
 }
 
 type SendMessageRequest struct {
@@ -184,6 +192,24 @@ type SlashCommand struct {
 	Name         string `json:"name"`
 	Description  string `json:"description"`
 	ArgumentHint string `json:"argument_hint"`
+}
+
+// Project is an allowlisted directory with its settings (decision 0040).
+type Project struct {
+	Path string `json:"path"`
+	// Name is the alias, or the last path segment when DefaultName is set.
+	Name        string `json:"name"`
+	DefaultName bool   `json:"default_name"`
+	InitScript  string `json:"init_script"`
+	// LastUsedAt is when the latest task in this directory was created; empty if none.
+	LastUsedAt string `json:"last_used_at,omitempty"`
+}
+
+// UpdateProjectRequest replaces a project's settings; an empty Name restores the default.
+type UpdateProjectRequest struct {
+	Path       string `json:"path"`
+	Name       string `json:"name"`
+	InitScript string `json:"init_script"`
 }
 
 type WorkdirRequest struct {

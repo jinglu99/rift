@@ -142,6 +142,8 @@ func forwardable(method, path string) bool {
 	switch {
 	case path == "/v1/info", path == "/v1/events", path == "/v1/workdirs", path == "/v1/commands":
 		return method == http.MethodGet
+	case path == "/v1/projects":
+		return method == http.MethodGet || method == http.MethodPut
 	case path == "/v1/tasks":
 		return method == http.MethodGet || method == http.MethodPost
 	case strings.HasPrefix(path, "/v1/tasks/"):

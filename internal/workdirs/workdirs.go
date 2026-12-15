@@ -11,21 +11,42 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode/utf8"
+
+	"rift/internal/protocol"
 )
 
-type config struct {
-	Workdirs []string `json:"workdirs"`
+// MaxNameLen is the longest project name, in characters.
+const MaxNameLen = 40
+
+// ErrNotProject means the path is not an allowlisted directory.
+var ErrNotProject = errors.New("这个目录不是项目")
+
+// NameError is a project name the user has to fix.
+type NameError struct{ Msg string }
+
+func (e *NameError) Error() string { return e.Msg }
+
+type settings struct {
+	Name       string `json:"name,omitempty"`
+	InitScript string `json:"init_script,omitempty"`
 }
 
-// List is the allowlist persisted in riftd's config file.
+type config struct {
+	Workdirs []string            `json:"workdirs"`
+	Projects map[string]settings `json:"projects,omitempty"`
+}
+
+// List is the allowlist persisted in riftd's config file, with each directory's project settings.
 type List struct {
-	path string
-	mu   sync.RWMutex
-	dirs []string
+	path     string
+	mu       sync.RWMutex
+	dirs     []string
+	projects map[string]settings
 }
 
 func Open(path string) (*List, error) {
-	l := &List{path: path}
+	l := &List{path: path, projects: map[string]settings{}}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return l, nil
@@ -38,6 +59,9 @@ func Open(path string) (*List, error) {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
 	l.dirs = c.Workdirs
+	if c.Projects != nil {
+		l.projects = c.Projects
+	}
 	return l, nil
 }
 
@@ -78,6 +102,8 @@ func (l *List) Remove(dir string) ([]string, error) {
 		real = filepath.Clean(dir)
 	}
 	l.dirs = slices.DeleteFunc(l.dirs, func(d string) bool { return d == real || d == filepath.Clean(dir) })
+	delete(l.projects, real)
+	delete(l.projects, filepath.Clean(dir))
 	if err := l.save(); err != nil {
 		return nil, err
 	}
@@ -93,7 +119,7 @@ func (l *List) save() error {
 	if err := os.MkdirAll(filepath.Dir(l.path), 0o700); err != nil {
 		return fmt.Errorf("create config dir: %w", err)
 	}
-	b, err := json.MarshalIndent(config{Workdirs: l.dirs}, "", "  ")
+	b, err := json.MarshalIndent(config{Workdirs: l.dirs, Projects: l.projects}, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal config: %w", err)
 	}
@@ -105,6 +131,78 @@ func (l *List) save() error {
 		return fmt.Errorf("replace config: %w", err)
 	}
 	return nil
+}
+
+// Projects lists every allowlisted directory with its settings, in list order.
+func (l *List) Projects() []protocol.Project {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	out := make([]protocol.Project, 0, len(l.dirs))
+	for _, d := range l.dirs {
+		out = append(out, l.project(d))
+	}
+	return out
+}
+
+// ProjectFor returns the project containing dir: the longest allowlisted directory it resolves into.
+func (l *List) ProjectFor(dir string) (protocol.Project, bool) {
+	real, ok := resolve(dir)
+	if !ok {
+		return protocol.Project{}, false
+	}
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	best := ""
+	for _, d := range l.dirs {
+		if (real == d || strings.HasPrefix(real, d+string(filepath.Separator))) && len(d) > len(best) {
+			best = d
+		}
+	}
+	if best == "" {
+		return protocol.Project{}, false
+	}
+	return l.project(best), true
+}
+
+// UpdateProject replaces the settings of an allowlisted directory; an empty name restores the default.
+func (l *List) UpdateProject(dir, name, script string) (protocol.Project, error) {
+	if name != "" {
+		name = strings.TrimSpace(name)
+		switch {
+		case name == "":
+			return protocol.Project{}, &NameError{"名称不能为空"}
+		case utf8.RuneCountInString(name) > MaxNameLen:
+			return protocol.Project{}, &NameError{fmt.Sprintf("名称最长 %d 个字", MaxNameLen)}
+		}
+	}
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		real = filepath.Clean(dir)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !slices.Contains(l.dirs, real) {
+		return protocol.Project{}, ErrNotProject
+	}
+	if s := (settings{Name: name, InitScript: script}); s == (settings{}) {
+		delete(l.projects, real)
+	} else {
+		l.projects[real] = s
+	}
+	if err := l.save(); err != nil {
+		return protocol.Project{}, err
+	}
+	return l.project(real), nil
+}
+
+// project is called with l.mu held.
+func (l *List) project(dir string) protocol.Project {
+	s := l.projects[dir]
+	p := protocol.Project{Path: dir, Name: s.Name, InitScript: s.InitScript}
+	if p.Name == "" {
+		p.Name, p.DefaultName = filepath.Base(dir), true
+	}
+	return p
 }
 
 // Allowed reports whether p (relative paths are taken from base) resolves inside an allowlisted directory.
