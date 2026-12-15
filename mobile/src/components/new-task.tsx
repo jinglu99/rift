@@ -3,7 +3,12 @@ import { agentHosts, engines, modelLabel, modelsOf } from '@shared/agentchoice';
 import { sortDevices } from '@shared/devices';
 import { agentName, modeName } from '@shared/format';
 import { projectLabels, sortProjects } from '@shared/projects';
-import { providerTaskFields, quotaChoices } from '@shared/providers';
+import {
+  pickQuota,
+  providerTaskFields,
+  quotaChoices,
+  quotaProblem,
+} from '@shared/providers';
 import { dirName } from '@shared/state';
 import type {
   AgentKind,
@@ -177,7 +182,7 @@ export function NewTask() {
     ? agent
     : 'claude-code';
   const quotas = quotaChoices(providers);
-  const quota = quotas.find((q) => q.id === quotaId && q.enabled) ?? quotas[0];
+  const quota = pickQuota(quotas, quotaId);
   const models = quota.id ? quota.models : modelsOf(host.info, engine);
   const pickedModel = models.some((m) => m.id === model)
     ? model
@@ -195,6 +200,8 @@ export function NewTask() {
     if (!client || !device || busy) return;
     if (!p) return setError('先写下要做的事');
     if (!workdir) return setError('先选一个项目');
+    const problem = quotaProblem(quota);
+    if (problem) return setError(problem);
     setBusy(true);
     setError('');
     try {
@@ -280,10 +287,19 @@ export function NewTask() {
           </View>
         )}
 
-        {quotas.length > 1 && (
+        {(quotas.length > 1 || quota.id !== '') && (
           <>
             {label('额度')}
             <View style={styles.chips}>
+              {!quotas.includes(quota) && (
+                <Chip
+                  label={quota.name}
+                  sub={quota.note}
+                  on
+                  disabled
+                  onPress={() => {}}
+                />
+              )}
               {quotas.map((q) => (
                 <Chip
                   key={q.id}
