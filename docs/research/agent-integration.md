@@ -242,3 +242,16 @@ tsnet（D1、D2、D4、F1）挪到 M3 开工前，iOS（R1、R6、D3）挪到 M4
 | D4 | grants 可写入并生效（经 API 以 HuJSON 补丁写入，原有注释保留）。负责人的规则里本来就有放行全部的 `*` → `*:*`，所以“其他端口不通”无法靠访问规则验证；但 tsnet 成员只提供 riftd 自己监听的端口：从另一台 Rift 设备连测试服务器的 tailnet 地址，7443 能连上，22、80、18080 都被拒绝（该机器本身开着 sshd） |
 | D1 | 未验证：三台机器都没装官方客户端 |
 
+### 7.5 手机内嵌 tsnet 实测（原型 C，2026-12-15，Android）
+
+`prototypes/mobilenet`（gomobile AAR）+ `prototypes/mobile-c`（Expo 原生模块），先在 Android 15 模拟器（arm64）上跑，再装到负责人的 Android 真机上。
+
+| 项 | 结论 |
+|---|---|
+| 加入和发现 | 可行。粘贴加入命令后几秒内上线，列出测试服务器、测试 Mac、开发机；重启 App 不用重新加入（tsnet 状态在 App 私有目录） |
+| 请求设备 | 可行。经 tailnet 请求各设备 riftd 的 `/v1/info`（`Authorization: Rift <令牌>`）都成功，模拟器上 39～169 ms，真机重连后 184～335 ms |
+| 回前台重连 | 模拟器：后台 60 秒后 2.1 秒、强制深度休眠 180 秒后 0.6 秒。真机：后台 5～6 秒，三次里两次 0.25 秒和 1.5 秒；另一次第一个请求一直挂着，等满原型的 15 秒超时才重试成功（回前台后 17 秒）。推测是请求走了后台前的旧连接，App 被挂起期间连接已断 |
+| Android 上的坑 | 必须引入 `tailscale.com/feature/androidbin`（网卡、DNS、根证书）；必须把 `TS_LOGS_DIR`、`TMPDIR` 设到 App 目录，否则 tsnet 启动时 panic（`no safe place found to store log state`）；Gradle 库模块不能直接依赖本地 AAR，改成本地 maven 仓库 |
+| 未验证 | 真机 5 分钟以上的后台；iOS（没有签名） |
+
+对 M4 的要求：回前台后的请求单次超时设短（3 秒）并重试，而不是一次等很久；界面在重试期间显示“正在重连”。复现：`prototypes/mobile-c/build.sh` 打 release APK，测试服务器生成加入命令后在 App 里粘贴。
