@@ -6,6 +6,7 @@ import type { AgentEntry } from './agents';
 import { AgentsPanel } from './AgentsPanel';
 import type { BackgroundEntry } from './background';
 import { BackgroundPanel } from './BackgroundPanel';
+import { FilesPanel } from './FilesPanel';
 import { panelName } from './catalog';
 import { ReviewPanel } from './ReviewPanel';
 import { SideQuestionPanel } from './SideQuestionPanel';
@@ -43,6 +44,7 @@ export function SidePanels(props: {
       return next;
     });
   const counts: Record<PanelKind, number | null> = {
+    files: null,
     review: props.files.length,
     agents: props.agents.length,
     background: props.background.length,
@@ -88,6 +90,15 @@ export function SidePanels(props: {
       </div>
       {panels.active === null && (
         <AddPanel onPick={(k) => onChange((p) => showPanel(p, k))} />
+      )}
+      {panels.active === 'files' && (
+        <div className="ppanel" role="tabpanel" aria-label="文件浏览器">
+          <FilesPanel
+            key={`${props.device}/${props.taskId}`}
+            device={props.device}
+            taskId={props.taskId}
+          />
+        </div>
       )}
       {panels.active === 'review' && (
         <div className="ppanel" role="tabpanel" aria-label="审查">

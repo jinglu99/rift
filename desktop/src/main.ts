@@ -208,6 +208,18 @@ app.whenReady().then(() => {
         `${task(device, id)}/steps/${encodeURIComponent(toolUseId)}/output`,
       ),
   );
+  ipcMain.handle('riftd:files', (_e, device: string, id: string, rel: string) =>
+    riftdRequest(
+      'GET',
+      `${task(device, id)}/files?path=${encodeURIComponent(String(rel ?? ''))}`,
+    ),
+  );
+  ipcMain.handle('riftd:file', (_e, device: string, id: string, rel: string) =>
+    riftdRequest(
+      'GET',
+      `${task(device, id)}/files/content?path=${encodeURIComponent(String(rel ?? ''))}`,
+    ),
+  );
   ipcMain.handle('riftd:side-questions', (_e, device: string, id: string) =>
     riftdRequest('GET', `${task(device, id)}/side-questions`),
   );

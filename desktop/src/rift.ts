@@ -7,6 +7,8 @@ import type {
   ArchiveTasksResponse,
   CreateTaskRequest,
   Device,
+  DirListing,
+  FileContent,
   Info,
   JoinCommandResponse,
   PermissionDecisionRequest,
@@ -89,6 +91,17 @@ export type Rift = {
     id: string,
     toolUseId: string,
   ): Promise<Reply<StepOutput>>;
+  // listFiles and readFile browse the task's project read-only; rel is relative to the project root.
+  listFiles(
+    device: string,
+    id: string,
+    rel: string,
+  ): Promise<Reply<DirListing>>;
+  readFile(
+    device: string,
+    id: string,
+    rel: string,
+  ): Promise<Reply<FileContent>>;
   sideQuestions(device: string, id: string): Promise<Reply<SideQuestion[]>>;
   // askSide starts a side question; the answer arrives later in sideQuestions.
   askSide(

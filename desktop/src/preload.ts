@@ -36,6 +36,10 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:retry-init-script', device, id),
   stepOutput: (device, id, toolUseId) =>
     ipcRenderer.invoke('riftd:step-output', device, id, toolUseId),
+  listFiles: (device, id, rel) =>
+    ipcRenderer.invoke('riftd:files', device, id, rel),
+  readFile: (device, id, rel) =>
+    ipcRenderer.invoke('riftd:file', device, id, rel),
   sideQuestions: (device, id) =>
     ipcRenderer.invoke('riftd:side-questions', device, id),
   askSide: (device, id, question) =>

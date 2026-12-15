@@ -309,3 +309,62 @@
 .sqask .perr {
   margin: 6px 2px 0;
 }
+
+.ftree .frow {
+  height: 28px;
+  gap: 6px;
+}
+.ftree .frow:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.ftree .frow .n {
+  font-weight: 400;
+}
+.ftree .frow-note {
+  margin: 0;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.fchev {
+  display: inline-flex;
+  flex: none;
+  width: 12px;
+  transition: transform 0.15s;
+}
+.fchev.on {
+  transform: rotate(90deg);
+}
+.fcode {
+  display: flex;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 8px;
+  background: var(--color-code);
+  overflow: auto;
+}
+.fcode pre {
+  margin: 0;
+  padding: 8px 10px;
+  font: 400 12px/18px var(--font-mono);
+  white-space: pre;
+}
+.fln {
+  flex: none;
+  text-align: right;
+  color: var(--color-ink-3);
+  user-select: none;
+  border-right: 0.5px solid var(--color-separator);
+}
+.fsrc {
+  flex: 1;
+  color: var(--color-ink);
+}
+.fmd {
+  padding: 4px 6px;
+}
+.fimg {
+  display: block;
+  max-width: 100%;
+  margin: 0 auto;
+  border-radius: 8px;
+}

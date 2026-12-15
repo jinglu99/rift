@@ -335,16 +335,16 @@ test('the add-panel page opens review; unfinished panels are greyed out', async 
   await expect(add.getByText('右侧栏', { exact: true })).toBeVisible();
   await expect(add.getByText('也可通过顶部 + 按钮选择面板')).toBeVisible();
   await expect(add.getByRole('button')).toHaveCount(7);
-  for (const name of ['文件浏览器', '浏览器', '终端']) {
+  for (const name of ['浏览器', '终端']) {
     const row = add.getByRole('button', { name: new RegExp(`^${name}`) });
     await expect(row).toBeDisabled();
     await expect(row).toContainText('即将推出');
   }
-  await add.getByRole('button', { name: /^文件浏览器/ }).click({ force: true });
+  await add.getByRole('button', { name: /^浏览器/ }).click({ force: true });
   await expect(add).toBeVisible();
   await expect(page.getByRole('tab')).toHaveCount(0);
   await expect(add.getByRole('button', { name: /^审查/ })).toContainText('⌘D');
-  for (const name of ['后台任务', '侧边追问'])
+  for (const name of ['文件浏览器', '后台任务', '侧边追问'])
     await expect(
       add.getByRole('button', { name: new RegExp(`^${name}`) }),
     ).toBeEnabled();

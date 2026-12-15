@@ -11,7 +11,12 @@ export type CatalogItem = {
 };
 
 export const catalog: CatalogItem[] = [
-  { name: '文件浏览器', desc: '浏览项目中的文件', icon: 'folder' },
+  {
+    kind: 'files',
+    name: '文件浏览器',
+    desc: '浏览项目中的文件',
+    icon: 'folder',
+  },
   {
     kind: 'review',
     name: '审查',
