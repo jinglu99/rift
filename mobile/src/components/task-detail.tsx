@@ -1,5 +1,11 @@
 import { agentShort } from '@shared/format';
-import { feed, pendingRequests, taskKey } from '@shared/state';
+import {
+  conversation,
+  initPending,
+  pendingRequests,
+  queueOf,
+  taskKey,
+} from '@shared/state';
 import { router } from 'expo-router';
 import { type ComponentRef, useMemo, useRef, useState } from 'react';
 import {
@@ -14,8 +20,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApprovalCard } from '@/components/approval-card';
 import { Composer } from '@/components/composer';
-import { FeedRow } from '@/components/feed-row';
+import { Blocks } from '@/components/feed-row';
+import { QueueList } from '@/components/queue-list';
+import { agentHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
+import { useStepAction } from '@/rift/use-step-action';
 import { colors, radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
@@ -31,14 +40,26 @@ const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export function TaskDetail({ device, id }: { device: string; id: string }) {
   const c = usePalette();
-  const { devices, state, syncing, send, interrupt, decide } = useTaskStore();
+  const {
+    devices,
+    state,
+    syncing,
+    send,
+    interrupt,
+    decide,
+    queued,
+    resumeQueue,
+  } = useTaskStore();
   // Outlives the approval card, which closes as soon as the request is settled anywhere.
   const [notice, setNotice] = useState('');
   const key = taskKey(device, id);
   const task = state.tasks[key];
   const events = state.events[key];
-  const items = useMemo(() => feed(events ?? []), [events]);
+  const items = useMemo(() => conversation(events ?? []), [events]);
   const ask = useMemo(() => pendingRequests(events ?? [])[0], [events]);
+  const queue = useMemo(() => queueOf(events ?? []), [events]);
+  const firstPending = useMemo(() => initPending(events ?? []), [events]);
+  const step = useStepAction(device, id);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   // Follow new output only while the reader is at the bottom, so scrolling up to read stays put.
   const atBottom = useRef(true);
@@ -104,17 +125,18 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
                 {d && !d.online ? ' · 设备离线，显示的是离线前收到的内容' : ''}
                 {syncing.includes(device) ? ' · 正在同步…' : ''}
               </Text>
-              {notice !== '' && (
+              {[notice, step.notice].filter(Boolean).map((n) => (
                 <Text
+                  key={n}
                   accessibilityRole="alert"
                   style={[
                     styles.statusText,
                     { color: colors.status.attention },
                   ]}
                 >
-                  {notice}
+                  {n}
                 </Text>
-              )}
+              ))}
             </View>
             <ScrollView
               ref={scroll}
@@ -137,14 +159,12 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
                   还没有内容。
                 </Text>
               )}
-              {items.map((it) => (
-                <FeedRow
-                  key={it.key}
-                  item={it}
-                  workdir={task.workdir}
-                  running={active}
-                />
-              ))}
+              <Blocks
+                items={items}
+                workdir={task.workdir}
+                onOpenAgent={(k) => router.push(agentHref(device, id, [k]))}
+                onStep={step.run}
+              />
               {task.status === 'error' && task.last_error !== '' && (
                 <Text
                   accessibilityRole="alert"
@@ -174,12 +194,27 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
                 }}
               />
             ) : (
-              <Composer
-                active={active}
-                blocked={blocked}
-                onSend={(text) => send(device, id, text)}
-                onInterrupt={() => interrupt(device, id)}
-              />
+              <>
+                <QueueList
+                  queue={queue}
+                  disabled={!!blocked}
+                  onOp={async (qid, op) => {
+                    const err = await queued(device, id, qid, op);
+                    setNotice(err ?? '');
+                    return err;
+                  }}
+                  onResume={() =>
+                    void resumeQueue(device, id).then((e) => setNotice(e ?? ''))
+                  }
+                />
+                <Composer
+                  active={active}
+                  blocked={blocked}
+                  firstPending={firstPending}
+                  onSend={(text, mode) => send(device, id, text, mode)}
+                  onInterrupt={() => interrupt(device, id)}
+                />
+              </>
             )}
           </>
         )}

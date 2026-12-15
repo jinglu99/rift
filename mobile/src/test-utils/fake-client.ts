@@ -3,6 +3,7 @@ import type {
   CreateTaskRequest,
   Device,
   PermissionDecisionResponse,
+  Project,
   Task,
 } from '@shared/types';
 
@@ -13,6 +14,21 @@ type Handlers = {
   onConnection(c: Connection): void;
   running: boolean;
   resumed: number;
+};
+
+const blankTask: Task = {
+  id: '',
+  title: '',
+  agent: 'claude-code',
+  workdir: '',
+  permission_mode: 'ask',
+  status: 'running',
+  agent_session_id: '',
+  model: '',
+  created_at: '',
+  updated_at: '',
+  last_seq: 0,
+  last_error: '',
 };
 
 // A RiftClient whose device list and event streams the test drives directly.
@@ -56,21 +72,25 @@ export function fakeClient(devices: () => Promise<Device[]>) {
     workdirs: jest.fn(
       (_device: string): Promise<string[]> => Promise.resolve([]),
     ),
+    projects: jest.fn(
+      (_device: string): Promise<Project[]> => Promise.resolve([]),
+    ),
+    setTitle: jest.fn(
+      (_device: string, id: string, title: string): Promise<Task> =>
+        Promise.resolve({ ...blankTask, id, title }),
+    ),
+    stepAction: jest.fn((): Promise<void> => Promise.resolve()),
+    queued: jest.fn((): Promise<void> => Promise.resolve()),
+    resumeQueue: jest.fn((): Promise<void> => Promise.resolve()),
     createTask: jest.fn(
       (_device: string, req: CreateTaskRequest): Promise<Task> =>
         Promise.resolve({
+          ...blankTask,
           id: 'tnew',
           title: req.prompt,
           agent: req.agent,
           workdir: req.workdir,
           permission_mode: req.permission_mode,
-          status: 'running',
-          agent_session_id: '',
-          model: '',
-          created_at: '',
-          updated_at: '',
-          last_seq: 0,
-          last_error: '',
         }),
     ),
   } satisfies RiftClient;

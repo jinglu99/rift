@@ -3,6 +3,8 @@ import type {
   Device,
   PermissionDecisionRequest,
   PermissionDecisionResponse,
+  Project,
+  SendMode,
 } from '@shared/types';
 import {
   createContext,
@@ -12,11 +14,15 @@ import {
   useMemo,
 } from 'react';
 
-import { RiftError } from './client';
+import { type QueueOp, RiftError, type StepAction } from './client';
 import { useRiftClient } from './context';
 import { useDevices } from './use-devices';
+import { useProjects } from './use-projects';
 import { useResumeGrace } from './use-resume-grace';
 import { useTasks } from './use-tasks';
+
+// Each action resolves with an error message to show, or null when it was accepted.
+type Done = Promise<string | null>;
 
 export type TaskStore = {
   devices: Device[] | null;
@@ -24,15 +30,26 @@ export type TaskStore = {
   state: State;
   // Devices whose event stream is reconnecting; their tasks may be behind.
   syncing: string[];
-  // Resolves with an error message to show, or null when the answer was accepted.
+  // Projects per device; missing while unknown or when the device's riftd has none to offer.
+  projects: Record<string, Project[] | undefined>;
+  reloadProjects(device: string): void;
   decide(
     device: string,
     taskId: string,
     requestId: string,
     req: PermissionDecisionRequest,
-  ): Promise<string | null>;
-  send(device: string, taskId: string, text: string): Promise<string | null>;
-  interrupt(device: string, taskId: string): Promise<string | null>;
+  ): Done;
+  send(device: string, taskId: string, text: string, mode?: SendMode): Done;
+  interrupt(device: string, taskId: string): Done;
+  rename(device: string, taskId: string, title: string): Done;
+  stepAction(
+    device: string,
+    taskId: string,
+    toolUseId: string,
+    action: StepAction,
+  ): Done;
+  queued(device: string, taskId: string, qid: string, op: QueueOp): Done;
+  resumeQueue(device: string, taskId: string): Done;
 };
 
 // Only has to tell retries of one message apart from other messages, so it need not be secret.
@@ -40,7 +57,7 @@ function msgId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-async function attempt(fn: () => Promise<unknown>): Promise<string | null> {
+async function attempt(fn: () => Promise<unknown>): Done {
   try {
     await fn();
     return null;
@@ -65,45 +82,41 @@ export function TasksProvider({ children }: { children: ReactNode }) {
   const { devices: listed, error } = useDevices(client);
   const devices = useResumeGrace(listed);
   const { state, syncing } = useTasks(client, devices);
-  const decide = useCallback(
-    async (
-      device: string,
-      taskId: string,
-      requestId: string,
-      req: PermissionDecisionRequest,
-    ) =>
-      client
-        ? attempt(() => client.respond(device, taskId, requestId, req))
-        : '还没有连上 Rift',
-    [client],
-  );
-  const send = useCallback(
-    async (device: string, taskId: string, text: string) =>
-      client
-        ? attempt(() =>
-            client.send(device, taskId, { text, client_msg_id: msgId() }),
-          )
-        : '还没有连上 Rift',
-    [client],
-  );
-  const interrupt = useCallback(
-    async (device: string, taskId: string) =>
-      client
-        ? attempt(() => client.interrupt(device, taskId))
-        : '还没有连上 Rift',
+  const { projects, reload: reloadProjects } = useProjects(client, devices);
+  const with_ = useCallback(
+    (fn: (c: NonNullable<typeof client>) => Promise<unknown>): Done =>
+      client ? attempt(() => fn(client)) : Promise.resolve('还没有连上 Rift'),
     [client],
   );
   const store = useMemo(
-    () => ({
+    (): TaskStore => ({
       devices,
       devicesError: error,
       state,
       syncing,
-      decide,
-      send,
-      interrupt,
+      projects,
+      reloadProjects,
+      decide: (device, taskId, requestId, req) =>
+        with_((c) => c.respond(device, taskId, requestId, req)),
+      send: (device, taskId, text, mode) =>
+        with_((c) =>
+          c.send(device, taskId, {
+            text,
+            client_msg_id: msgId(),
+            ...(mode ? { mode } : {}),
+          }),
+        ),
+      interrupt: (device, taskId) => with_((c) => c.interrupt(device, taskId)),
+      rename: (device, taskId, title) =>
+        with_((c) => c.setTitle(device, taskId, title)),
+      stepAction: (device, taskId, toolUseId, action) =>
+        with_((c) => c.stepAction(device, taskId, toolUseId, action)),
+      queued: (device, taskId, qid, op) =>
+        with_((c) => c.queued(device, taskId, qid, op)),
+      resumeQueue: (device, taskId) =>
+        with_((c) => c.resumeQueue(device, taskId)),
     }),
-    [devices, error, state, syncing, decide, send, interrupt],
+    [devices, error, state, syncing, projects, reloadProjects, with_],
   );
   return (
     <TasksContext.Provider value={store}>{children}</TasksContext.Provider>

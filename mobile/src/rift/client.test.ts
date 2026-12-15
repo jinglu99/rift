@@ -76,6 +76,30 @@ describe('httpClient', () => {
     ]);
   });
 
+  it('renames, controls steps and manages the queue of a task on its device', async () => {
+    const f = reply(200, '{}');
+    const c = httpClient('http://x', 's', f);
+    await c.setTitle('nA', 't1', '新名字');
+    await c.stepAction('nA', 't1', 'u/1', 'stop');
+    await c.stepAction('nA', 't1', 'u1', 'background');
+    await c.queued('nA', 't1', 'q1', { edit: '改过' });
+    await c.queued('nA', 't1', 'q1', 'steer');
+    await c.queued('nA', 't1', 'q1', 'withdraw');
+    await c.resumeQueue('nA', 't1');
+    await c.projects('nA');
+    const t = 'http://x/v1/devices/nA/v1/tasks/t1';
+    expect(f.mock.calls.map((x) => [x[0], x[1]?.method, x[1]?.body])).toEqual([
+      [`${t}/title`, 'PUT', '{"title":"新名字"}'],
+      [`${t}/steps/u%2F1/stop`, 'POST', undefined],
+      [`${t}/steps/u1/background`, 'POST', undefined],
+      [`${t}/queue/q1`, 'PUT', '{"text":"改过"}'],
+      [`${t}/queue/q1/steer`, 'POST', undefined],
+      [`${t}/queue/q1`, 'DELETE', undefined],
+      [`${t}/queue/resume`, 'POST', undefined],
+      ['http://x/v1/devices/nA/v1/projects', 'GET', undefined],
+    ]);
+  });
+
   it('reads workdirs and creates a task on the chosen device', async () => {
     const f = jest
       .fn<Promise<Response>, Parameters<Fetch>>()

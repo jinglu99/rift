@@ -7,6 +7,7 @@ import {
   screen,
 } from 'expo-router/testing-library';
 
+import AgentScreen from '@/app/agent/[device]/[id]';
 import TaskScreen from '@/app/task/[device]/[id]';
 import { TaskList } from '@/components/task-list';
 import { tail } from '@/components/feed-row';
@@ -42,7 +43,12 @@ async function open(
     </RiftContext.Provider>
   );
   await renderRouter(
-    { _layout: Layout, index: TaskList, 'task/[device]/[id]': TaskScreen },
+    {
+      _layout: Layout,
+      index: TaskList,
+      'task/[device]/[id]': TaskScreen,
+      'agent/[device]/[id]': AgentScreen,
+    },
     { initialUrl },
   );
   return f;
@@ -128,6 +134,8 @@ it('folds tool calls and shows an edit as a diff', async () => {
       }),
     });
   });
+  expect(screen.queryByText('编辑 replay.go')).toBeNull();
+  await fireEvent.press(screen.getByText('运行了 1 条命令，编辑 1 处'));
   expect(screen.getByText('编辑 replay.go')).toBeOnTheScreen();
   expect(screen.queryByText('− since(last)')).toBeNull();
   await fireEvent.press(screen.getByText('编辑 replay.go'));
@@ -406,5 +414,250 @@ describe('approval card', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+describe('folded conversation', () => {
+  async function running(events: Partial<Event>[]) {
+    const f = await open(undefined, '/task/nA/t1');
+    await act(async () => {
+      f.emit('nA', { kind: 'task', task: task('t1', 'running') });
+      for (const e of events) f.emit('nA', { kind: 'event', event: ev(e) });
+    });
+    return f;
+  }
+
+  it('renders replies as Markdown', async () => {
+    await running([{ type: 'assistant_text', text: '## 结论\n\n- **一**' }]);
+    expect(screen.getByRole('header')).toHaveTextContent('结论');
+    expect(screen.getByText('一')).toBeOnTheScreen();
+  });
+
+  it('shows each step state and stops or backgrounds a running command', async () => {
+    const f = await running([
+      {
+        type: 'tool_call',
+        tool: 'Bash',
+        tool_use_id: 'u1',
+        input: { command: 'npm test' },
+      },
+    ]);
+    // The task's own status line and the step both say so.
+    expect(screen.getAllByText('运行中')).toHaveLength(2);
+    await fireEvent.press(screen.getByText('转到后台'));
+    expect(f.client.stepAction).toHaveBeenLastCalledWith(
+      'nA',
+      't1',
+      'u1',
+      'background',
+    );
+    await act(async () =>
+      f.emit('nA', {
+        kind: 'event',
+        event: ev({
+          type: 'task_started',
+          tool_use_id: 'u1',
+          agent_task_id: 'k1',
+          background: true,
+        }),
+      }),
+    );
+    expect(screen.getByText('后台运行中')).toBeOnTheScreen();
+    expect(screen.queryByText('转到后台')).toBeNull();
+    f.client.stepAction.mockRejectedValueOnce(
+      new RiftError(409, '这一步已经结束了'),
+    );
+    await fireEvent.press(screen.getByText('终止'));
+    expect(f.client.stepAction).toHaveBeenLastCalledWith(
+      'nA',
+      't1',
+      'u1',
+      'stop',
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '没能终止：这一步已经结束了',
+    );
+    await act(async () =>
+      f.emit('nA', {
+        kind: 'event',
+        event: ev({
+          type: 'task_finished',
+          tool_use_id: 'u1',
+          step_status: 'stopped',
+        }),
+      }),
+    );
+    expect(screen.getByText('已终止')).toBeOnTheScreen();
+    expect(screen.queryByText('终止')).toBeNull();
+  });
+
+  it('counts running steps on a folded group', async () => {
+    await running([
+      {
+        type: 'tool_call',
+        tool: 'Read',
+        tool_use_id: 'u1',
+        input: { file_path: '/w/a.go' },
+      },
+      { type: 'tool_result', tool_use_id: 'u1', text: 'x' },
+      {
+        type: 'tool_call',
+        tool: 'Bash',
+        tool_use_id: 'u2',
+        input: { command: 'go vet' },
+      },
+    ]);
+    expect(screen.getByText('运行 go vet')).toBeOnTheScreen();
+    expect(screen.getByText('1 个运行中')).toBeOnTheScreen();
+  });
+
+  it('opens a sub-agent with its instructions, steps and result, and nested ones below it', async () => {
+    const f = await running([
+      {
+        type: 'tool_call',
+        tool: 'Agent',
+        tool_use_id: 'a1',
+        input: { description: '查日志', prompt: '找出**超时**的原因' },
+      },
+      {
+        type: 'tool_call',
+        tool: 'Grep',
+        tool_use_id: 'g1',
+        parent_tool_use_id: 'a1',
+        input: { pattern: 'timeout' },
+      },
+      {
+        type: 'tool_call',
+        tool: 'Task',
+        tool_use_id: 'a2',
+        parent_tool_use_id: 'a1',
+        input: { description: '再细查', prompt: '看 dial' },
+      },
+    ]);
+    // Steps of the sub-agent stay inside its card.
+    expect(screen.queryByText('搜索 timeout')).toBeNull();
+    expect(screen.getByText('2 步 ›')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('子 agent · 查日志'));
+    expect(screen).toHavePathname('/agent/nA/t1');
+    expect(screen.getByLabelText('指令')).toHaveTextContent('找出超时的原因');
+    expect(screen.getByText('搜索 timeout')).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByText('子 agent · 再细查'));
+    expect(screen.getByText('看 dial')).toBeOnTheScreen();
+    expect(screen.getByLabelText('返回上一层')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByLabelText('返回上一层'));
+    expect(screen.getByText('搜索 timeout')).toBeOnTheScreen();
+
+    await act(async () =>
+      f.emit('nA', {
+        kind: 'event',
+        event: ev({
+          type: 'tool_result',
+          tool_use_id: 'a1',
+          text: '是 **DNS**',
+          is_error: true,
+        }),
+      }),
+    );
+    expect(screen.getByText('出错，交回主 agent')).toBeOnTheScreen();
+    expect(screen.getByLabelText('结果')).toHaveTextContent(/是 DNS/);
+  });
+
+  it('shows the init script run before the first message', async () => {
+    await running([
+      { type: 'init_script_start' },
+      { type: 'init_script_output', text: 'npm ci\n' },
+      {
+        type: 'init_script_done',
+        is_error: true,
+        text: '初始化脚本失败（退出码 1）',
+      },
+    ]);
+    expect(screen.getByText('初始化脚本失败（退出码 1）')).toBeOnTheScreen();
+    expect(screen.getByText(/npm ci/)).toBeOnTheScreen();
+  });
+});
+
+describe('queue and steer', () => {
+  it('queues or steers a message during a turn', async () => {
+    const f = await open(undefined, '/task/nA/t1');
+    await act(async () =>
+      f.emit('nA', { kind: 'task', task: task('t1', 'running') }),
+    );
+    expect(screen.getByLabelText('中断')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('排队')).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText('消息'), '顺便改文档');
+    expect(screen.queryByLabelText('中断')).toBeNull();
+    expect(screen.queryByLabelText('发送')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('排队'));
+    expect(f.client.send).toHaveBeenLastCalledWith('nA', 't1', {
+      text: '顺便改文档',
+      client_msg_id: expect.any(String),
+      mode: 'queue',
+    });
+    await fireEvent.changeText(screen.getByLabelText('消息'), '先别跑测试');
+    await fireEvent.press(screen.getByLabelText('插话'));
+    expect(f.client.send).toHaveBeenLastCalledWith('nA', 't1', {
+      text: '先别跑测试',
+      client_msg_id: expect.any(String),
+      mode: 'steer',
+    });
+  });
+
+  it('only queues while the first message waits for the init script', async () => {
+    const f = await open(undefined, '/task/nA/t1');
+    await act(async () => {
+      f.emit('nA', { kind: 'task', task: task('t1', 'error') });
+      f.emit('nA', { kind: 'event', event: ev({ type: 'init_script_start' }) });
+    });
+    await fireEvent.changeText(screen.getByLabelText('消息'), '再加一条');
+    expect(screen.queryByLabelText('插话')).toBeNull();
+    expect(screen.getByLabelText('排队')).toBeOnTheScreen();
+  });
+
+  it('edits, withdraws, steers and resumes queued messages', async () => {
+    const f = await open(undefined, '/task/nA/t1');
+    await act(async () => {
+      f.emit('nA', { kind: 'task', task: task('t1', 'running') });
+      f.emit('nA', {
+        kind: 'event',
+        event: ev({
+          type: 'queue',
+          queue: [{ id: 'q1', text: '改文档', created_at: '' }],
+          queue_paused: true,
+        }),
+      });
+    });
+    expect(screen.getByText('排队的消息已暂停')).toBeOnTheScreen();
+    expect(screen.getByText('1. 改文档')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByLabelText('继续'));
+    expect(f.client.resumeQueue).toHaveBeenCalledWith('nA', 't1');
+    await fireEvent.press(screen.getByLabelText('立即插话'));
+    expect(f.client.queued).toHaveBeenLastCalledWith('nA', 't1', 'q1', 'steer');
+    f.client.queued.mockRejectedValueOnce(
+      new RiftError(409, '这条消息已经发出了'),
+    );
+    await fireEvent.press(screen.getByLabelText('撤回'));
+    expect(f.client.queued).toHaveBeenLastCalledWith(
+      'nA',
+      't1',
+      'q1',
+      'withdraw',
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('这条消息已经发出了');
+
+    await fireEvent.press(screen.getByLabelText('编辑'));
+    await fireEvent.changeText(screen.getByLabelText('消息内容'), '  ');
+    await fireEvent.press(screen.getByText('保存'));
+    expect(screen.getByText('消息不能为空')).toBeOnTheScreen();
+    await fireEvent.changeText(
+      screen.getByLabelText('消息内容'),
+      ' 改 README ',
+    );
+    await fireEvent.press(screen.getByText('保存'));
+    expect(f.client.queued).toHaveBeenLastCalledWith('nA', 't1', 'q1', {
+      edit: '改 README',
+    });
+    expect(screen.queryByLabelText('消息内容')).toBeNull();
   });
 });

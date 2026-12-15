@@ -1,3 +1,4 @@
+import type { SendMode } from '@shared/types';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -9,12 +10,30 @@ type Props = {
   active: boolean;
   // Why nothing can be sent right now; replaces the placeholder and locks the input.
   blocked: string | null;
+  // The first message still waits for the init script, so text can only be queued.
+  firstPending?: boolean;
   // Each resolves with an error message to show, or null on success.
-  onSend(text: string): Promise<string | null>;
+  onSend(text: string, mode?: SendMode): Promise<string | null>;
   onInterrupt(): Promise<string | null>;
 };
 
-export function Composer({ active, blocked, onSend, onInterrupt }: Props) {
+// What the buttons do: during a turn an empty box stops it and text is queued or steered in;
+// otherwise text is simply sent.
+export function composerMode(
+  active: boolean,
+  hasText: boolean,
+): 'interrupt' | 'send' | 'queue' {
+  if (!active) return 'send';
+  return hasText ? 'queue' : 'interrupt';
+}
+
+export function Composer({
+  active,
+  blocked,
+  firstPending = false,
+  onSend,
+  onInterrupt,
+}: Props) {
   const c = usePalette();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -29,13 +48,15 @@ export function Composer({ active, blocked, onSend, onInterrupt }: Props) {
     return err === null;
   };
 
-  const send = async () => {
+  const send = async (mode?: SendMode) => {
     const t = text.trim();
     if (!t || busy || blocked) return;
-    if (await run(() => onSend(t))) setText('');
+    if (await run(() => onSend(t, mode))) setText('');
   };
 
-  const canSend = text.trim() !== '' && !busy && !blocked;
+  const hasText = text.trim() !== '';
+  const mode = composerMode(active || (firstPending && hasText), hasText);
+  const canSend = hasText && !busy && !blocked;
   return (
     <View style={styles.wrap}>
       {error !== '' && (
@@ -63,18 +84,50 @@ export function Composer({ active, blocked, onSend, onInterrupt }: Props) {
             placeholderTextColor={c.textTertiary}
             style={[styles.field, { color: c.text }]}
           />
-          {canSend && (
+          {canSend && mode === 'send' && (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="发送"
-              onPress={send}
+              onPress={() => send()}
               style={[styles.send, { backgroundColor: c.cta }]}
             >
               <Text style={[styles.sendText, { color: c.ctaText }]}>↑</Text>
             </Pressable>
           )}
         </View>
-        {active && (
+        {mode === 'queue' && (
+          <View style={styles.pair}>
+            {!firstPending && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="插话"
+                accessibilityHint="立刻交给正在进行的这一轮"
+                disabled={!canSend}
+                onPress={() => send('steer')}
+                style={[
+                  styles.pill,
+                  { backgroundColor: c.fill, opacity: canSend ? 1 : 0.5 },
+                ]}
+              >
+                <Text style={[styles.pillText, { color: c.text }]}>插话</Text>
+              </Pressable>
+            )}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="排队"
+              accessibilityHint="这一轮结束后再发"
+              disabled={!canSend}
+              onPress={() => send('queue')}
+              style={[
+                styles.pill,
+                { backgroundColor: c.cta, opacity: canSend ? 1 : 0.5 },
+              ]}
+            >
+              <Text style={[styles.pillText, { color: c.ctaText }]}>排队</Text>
+            </Pressable>
+          </View>
+        )}
+        {mode === 'interrupt' && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="中断"
@@ -131,4 +184,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   square: { width: 14, height: 14, borderRadius: 3 },
+  pair: { flexDirection: 'row', gap: space.xs },
+  pill: {
+    height: 48,
+    paddingHorizontal: space.md,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pillText: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
 });

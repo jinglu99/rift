@@ -5,6 +5,7 @@ import type {
   ErrorResponse,
   PermissionDecisionRequest,
   PermissionDecisionResponse,
+  Project,
   SendMessageRequest,
   Task,
 } from '@shared/types';
@@ -28,8 +29,29 @@ export type RiftClient = {
   send(device: string, taskId: string, req: SendMessageRequest): Promise<void>;
   interrupt(device: string, taskId: string): Promise<void>;
   workdirs(device: string): Promise<string[]>;
+  // Older riftd has no projects; callers fall back to workdirs on a 404.
+  projects(device: string): Promise<Project[]>;
   createTask(device: string, req: CreateTaskRequest): Promise<Task>;
+  setTitle(device: string, taskId: string, title: string): Promise<Task>;
+  // Stops one running command or sub-agent, or moves it to the background, by its tool_use_id.
+  stepAction(
+    device: string,
+    taskId: string,
+    toolUseId: string,
+    action: StepAction,
+  ): Promise<void>;
+  // 409 on the queue calls means the message was already sent or withdrawn.
+  queued(
+    device: string,
+    taskId: string,
+    qid: string,
+    op: QueueOp,
+  ): Promise<void>;
+  resumeQueue(device: string, taskId: string): Promise<void>;
 };
+
+export type StepAction = 'stop' | 'background';
+export type QueueOp = { edit: string } | 'withdraw' | 'steer';
 
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -120,8 +142,38 @@ export function httpClient(
     },
     workdirs: (device) =>
       call<string[]>('GET', devicePath(device, '/v1/workdirs')),
+    projects: (device) =>
+      call<Project[]>('GET', devicePath(device, '/v1/projects')),
     createTask: (device, req) =>
       call<Task>('POST', devicePath(device, '/v1/tasks'), req),
+    setTitle: (device, taskId, title) =>
+      call<Task>('PUT', devicePath(device, `/v1/tasks/${enc(taskId)}/title`), {
+        title,
+      }),
+    stepAction: async (device, taskId, toolUseId, action) => {
+      await call(
+        'POST',
+        devicePath(
+          device,
+          `/v1/tasks/${enc(taskId)}/steps/${enc(toolUseId)}/${action}`,
+        ),
+      );
+    },
+    queued: async (device, taskId, qid, op) => {
+      const path = devicePath(
+        device,
+        `/v1/tasks/${enc(taskId)}/queue/${enc(qid)}`,
+      );
+      if (op === 'withdraw') await call('DELETE', path);
+      else if (op === 'steer') await call('POST', `${path}/steer`);
+      else await call('PUT', path, { text: op.edit });
+    },
+    resumeQueue: async (device, taskId) => {
+      await call(
+        'POST',
+        devicePath(device, `/v1/tasks/${enc(taskId)}/queue/resume`),
+      );
+    },
     interrupt: async (device, taskId) => {
       await call(
         'POST',
