@@ -116,6 +116,8 @@ sequenceDiagram
 | GET | `/v1/tasks/{id}/steps/{tool_use_id}/output` | — | `StepOutput`：`{"output","total_bytes","truncated"}`，命令最后 8 KiB 的输出（经 Claude 的 `get_task_output`，最多等 10 秒；不读 `output_file`） | 400 Agent 不支持、这一步没有 task_id；404 任务或这一步不存在；409 Claude Code 已退出；502 Claude 拒绝（如子 agent）或超时（决策 0043 追加） |
 | GET | `/v1/tasks/{id}/side-questions` | — | `[SideQuestion]`（`id`、`question`、`answer`、`status`：`pending` / `answered` / `failed`、`error`、`created_at`、`answered_at`，最早的在前） | 404（决策 0043 追加） |
 | POST | `/v1/tasks/{id}/side-questions` | `{"question"}` | 202 `SideQuestion`（`pending`；riftd 在后台发 `side_question`，最多等 5 分钟，结果写回记录） | 400 空问题、Agent 不支持；404；409 Claude Code 没在运行、上一个追问还没答完（决策 0043 追加） |
+| GET | `/v1/tasks/{id}/files?path=<相对路径>` | — | `DirListing`：`{"path","entries":[{"name","kind":"dir/file/other","size"}],"truncated"}`，任务所在项目里的一个文件夹，文件夹在前，最多 500 项，不列 `.git` | 400 不是文件夹；403 不是设备主人、绝对路径或含 `..` / `.` / 空段、链接跳出项目；404 任务、文件不存在、在 `.git` 里、项目已移出白名单（决策 0056 追加） |
+| GET | `/v1/tasks/{id}/files/content?path=<相对路径>` | — | `FileContent`：`{"path","size","kind":"text/image/binary/too_large","text","mime","data"}`；文本超过 1 MiB、图片超过 5 MiB 回 `too_large` 不读内容，图片 `data` 是 base64 | 400 空路径、是文件夹、不是普通文件；403、404 同上（决策 0056 追加） |
 | PUT | `/v1/tasks/{id}/permission_mode` | `{"permission_mode"}` | `Task` | 400 |
 | PUT | `/v1/tasks/{id}/title` | `{"title"}` | `Task`（同时追加 `title` 事件） | 400 去掉首尾空白后为空、超过 100 字；404（决策 0033 追加） |
 | POST | `/v1/tasks/{id}/archive` | — | `Task`（`archived: true`；不改 `updated_at`，不产生事件，只广播任务快照） | 404；409 任务正在运行或等你处理（决策 0055 追加） |
