@@ -452,6 +452,40 @@
       },
       "x": 5440,
       "y": 1433
+    },
+    "d-new-project": {
+      "file": "pages/desktop/new.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "新建任务 · 选项目（图标 + 名称，最近用过的在前；有脚本时显示“运行初始化脚本”）",
+      "props": {
+        "project": true,
+        "tip": true
+      },
+      "x": 4080,
+      "y": 473
+    },
+    "d-settings-projects": {
+      "file": "pages/desktop/projects.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "设置 · 项目（按设备分组，本机在前）",
+      "x": 1360,
+      "y": 6853
+    },
+    "d-project-edit": {
+      "file": "pages/desktop/projects.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "项目设置 · 名称、图标、路径、初始化脚本",
+      "props": {
+        "edit": true
+      },
+      "x": 2720,
+      "y": 6853
     }
   },
   "groups": {
