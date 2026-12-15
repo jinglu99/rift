@@ -1,6 +1,6 @@
 # 开发决策记录
 
-> 更新：2026-12-14
+> 更新：2026-12-15
 
 开发过程中做出的技术和工程决策，一条一个文件，作为以后开发的规范。和代码冲突时以这里为准；要推翻某条决策，新写一条并在旧的那条里把状态改为“已被 NNNN 取代”，不删除旧记录。
 
@@ -78,4 +78,5 @@
 | [0026](0026-android-signing.md) | Android 签名密钥只放在负责人电脑上，本地打包 | 生效 |
 | [0027](0027-gomobile-outside-gomod.md) | gomobile 依赖不进 go.mod，只在打包手机节点时临时加入 | 生效 |
 | [0028](0028-android-version-code.md) | Android versionCode 由 VERSION 推出 | 生效 |
+| [0029](0029-desktop-bundles-riftd.md) | 桌面端自带 riftd 并管理它的后台服务（取代需求 F26） | 生效 |
 | [0030](0030-join-while-running.md) | riftd 运行中经本地接口加入服务端 | 生效 |

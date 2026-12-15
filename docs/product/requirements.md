@@ -1,6 +1,6 @@
 # Rift 需求文档
 
-> 更新：2026-12-14
+> 更新：2026-12-15
 > 相关文档：[agent-integration.md](../research/agent-integration.md)（接入可行性调研）、[cindy-remote-provider.md](../research/cindy-remote-provider.md)（Cindy 借用额度方案）
 
 ## 1. 定位
@@ -73,7 +73,7 @@
 - F23 权限确认贴在输入框正上方，和输入框连成一体；⌘↵ 批准；手机和桌面谁先处理都行，另一端同步更新
 - F24 新建任务：输入框下方一排字段，依次是执行设备 / Agent 额度 / 引擎 / 工作目录 / 权限
 - F25 设备管理：资源占用、Agent 版本和登录状态、token 过期时给出重新登录入口、添加服务器的步骤
-- F26 riftd 未运行时，桌面端提示启动方式，不自动接管 riftd 的生命周期
+- F26 riftd 未运行时，桌面端提示启动方式，不自动接管 riftd 的生命周期（已被[决策 0029](../decisions/0029-desktop-bundles-riftd.md)取代：桌面端自带 riftd，启动时注册、升级它的后台服务，关窗口不停）
 
 ### 3.5 手机 App
 - F15 设备列表：在线状态、资源情况
@@ -165,6 +165,7 @@
 | 项目名称 | Rift；命令行 `rift`，后台服务 `riftd`。tailnet 权限标识 `rift.jinglu.wang/cap/riftd`；应用 ID（iOS bundle ID、Android 包名、macOS 应用 ID）`wang.jinglu.rift`，Android 包名发布后不能再改 |
 | 事件流 | SSE + REST，不用 WebSocket（2026-12-14 确认，决策 0009） |
 | riftd 的 SQLite 驱动 | modernc.org/sqlite，纯 Go、不用 cgo（2026-12-14 确认，决策 0008） |
+| 桌面端和 riftd | 一起装、一起升级，关窗口不停：安装包自带同版本 riftd，桌面端启动时注册成开机自动启动的后台服务，版本不同就重装；首次打开没加入服务端时直接进设置页加入；设备列表放进设置页（2026-12-15 确认，决策 0029，取代 F26） |
 | 开源 | GitHub 仓库公开（jinglu99/rift），但不授予开源许可：不放 LICENSE 文件，`package.json` 的 license 保持 `UNLICENSED` |
 
 只能靠原型实测确定的事项：R1（iOS 后台重连体验）、R6（React Native 接入 tsnet）。R2、R3 已由原型 B 得出结论（agent-integration.md 7.1）。
