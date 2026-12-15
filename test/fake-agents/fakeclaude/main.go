@@ -41,8 +41,11 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -58,19 +61,28 @@ var fakeCommands = []map[string]any{
 	{"name": "context", "description": "Visualize current context usage"},
 }
 
+var fakeModels = []map[string]any{
+	{"value": "claude-sonnet-4-6", "displayName": "Claude Sonnet 4.6", "description": "日常开发默认模型"},
+	{"value": "claude-opus-4-6", "displayName": "Claude Opus 4.6", "description": "复杂推理与架构设计"},
+	{"value": "claude-haiku-4-5", "displayName": "Claude Haiku 4.5", "description": "轻量快速响应"},
+}
+
 type fake struct {
-	mu        sync.Mutex
-	out       *json.Encoder
-	session   string
-	store     string
-	history   []string
-	responses map[string]chan map[string]any
-	interrupt chan struct{}
-	permSeq   int
-	tasks     map[string]*longTask
-	ended     map[string]*longTask
-	mode      string
-	enterHook string
+	mu         sync.Mutex
+	out        *json.Encoder
+	session    string
+	store      string
+	history    []string
+	responses  map[string]chan map[string]any
+	interrupt  chan struct{}
+	permSeq    int
+	tasks      map[string]*longTask
+	ended      map[string]*longTask
+	mode       string
+	model      string
+	enterHook  string
+	mcpURL     string
+	mcpHeaders map[string]string
 }
 
 // longTask is a step that runs until it finishes, is stopped, or is moved to the background.
@@ -106,6 +118,26 @@ func main() {
 		if a == "--permission-mode" && i+1 < len(os.Args) {
 			mode = os.Args[i+1]
 		}
+		if a == "--model" && i+1 < len(os.Args) {
+			f.model = os.Args[i+1]
+		}
+		if a == "--mcp-config" && i+1 < len(os.Args) {
+			var cfg struct {
+				MCPServers map[string]struct {
+					URL     string            `json:"url"`
+					Headers map[string]string `json:"headers"`
+				} `json:"mcpServers"`
+			}
+			if json.Unmarshal([]byte(os.Args[i+1]), &cfg) == nil {
+				if srv, ok := cfg.MCPServers["rift_exec"]; ok {
+					f.mcpURL = srv.URL
+					f.mcpHeaders = srv.Headers
+				}
+			}
+		}
+	}
+	if f.model == "" {
+		f.model = "claude-sonnet-4-6"
 	}
 	f.store = filepath.Join(dir, f.session)
 	f.mode = "default"
@@ -145,8 +177,24 @@ func main() {
 						"error": "initialize failed"}})
 				default:
 					f.enterHook = enterPlanHook(req)
+					acct := map[string]any{"tokenSource": "claude.ai"}
+					if os.Getenv("FAKE_CLAUDE_LOGGED_OUT") == "1" {
+						acct = map[string]any{"tokenSource": "none"}
+					}
 					f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": m["request_id"],
-						"response": map[string]any{"commands": fakeCommands, "account": map[string]any{"tokenSource": "claude.ai"}, "claude_code_version": "9.9.9-fake"}}})
+						"response": map[string]any{"commands": fakeCommands, "models": fakeModels, "account": acct, "claude_code_version": "9.9.9-fake"}}})
+				}
+			case "set_model":
+				model, _ := req["model"].(string)
+				if model == "" || model == "bad-model" {
+					f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "error", "request_id": m["request_id"],
+						"error": "unknown model"}})
+				} else {
+					f.mu.Lock()
+					f.model = model
+					f.mu.Unlock()
+					f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": m["request_id"],
+						"response": map[string]any{"model": model}}})
 				}
 			case "set_permission_mode":
 				mode, _ := req["mode"].(string)
@@ -383,8 +431,107 @@ func (f *fake) turnLoop(turns chan string) {
 	}
 }
 
+func (f *fake) callMCP(tool string, args map[string]any) (string, bool) {
+	id := f.nextToolID()
+	f.emit(map[string]any{"type": "assistant", "session_id": f.session, "parent_tool_use_id": nil,
+		"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "tool_use", "id": id, "name": "mcp__rift_exec__" + tool, "input": args}}}})
+	body, _ := json.Marshal(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      id,
+		"method":  "tools/call",
+		"params":  map[string]any{"name": tool, "arguments": args},
+	})
+	req, err := http.NewRequest(http.MethodPost, f.mcpURL, bytes.NewReader(body))
+	if err != nil {
+		f.toolResult(id, err.Error(), true)
+		return err.Error(), true
+	}
+	req.Header.Set("Content-Type", "application/json")
+	for k, v := range f.mcpHeaders {
+		req.Header.Set(k, v)
+	}
+	resp, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
+	if err != nil {
+		f.toolResult(id, err.Error(), true)
+		return err.Error(), true
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if resp.StatusCode != http.StatusOK {
+		msg := fmt.Sprintf("mcp http %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+		f.toolResult(id, msg, true)
+		return msg, true
+	}
+	var rpc struct {
+		Result struct {
+			Content []struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			} `json:"content"`
+			IsError bool `json:"isError"`
+		} `json:"result"`
+		Error *struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(raw, &rpc); err != nil {
+		f.toolResult(id, err.Error(), true)
+		return err.Error(), true
+	}
+	if rpc.Error != nil {
+		f.toolResult(id, rpc.Error.Message, true)
+		return rpc.Error.Message, true
+	}
+	var texts []string
+	for _, c := range rpc.Result.Content {
+		if c.Text != "" {
+			texts = append(texts, c.Text)
+		}
+	}
+	out := strings.Join(texts, "\n")
+	f.toolResult(id, out, rpc.Result.IsError)
+	return out, rpc.Result.IsError
+}
+
 func (f *fake) turn(text string) {
 	switch {
+	case text == "[[model]]":
+		f.mu.Lock()
+		m := f.model
+		f.mu.Unlock()
+		f.reply("模型：" + m)
+	case text == "[[shadow]]":
+		b, err := os.ReadFile("CLAUDE.md")
+		if err != nil {
+			f.reply("影子缺失：" + err.Error())
+		} else {
+			f.reply("影子内容：" + strings.TrimSpace(string(b)))
+		}
+	case f.mcpURL != "" && strings.HasPrefix(text, "[[mcp "):
+		rest := strings.TrimSuffix(strings.TrimPrefix(text, "[[mcp "), "]]")
+		tool, rawJSON, _ := strings.Cut(rest, " ")
+		args := map[string]any{}
+		if rawJSON != "" {
+			_ = json.Unmarshal([]byte(rawJSON), &args)
+		}
+		out, isErr := f.callMCP(tool, args)
+		if isErr {
+			f.reply("MCP错误：" + out)
+		} else {
+			f.reply("MCP结果：" + out)
+		}
+	case f.mcpURL != "" && (strings.HasPrefix(text, "[[bash ") || strings.HasPrefix(text, "[[read ")):
+		tool, key := "Bash", "command"
+		if strings.HasPrefix(text, "[[read ") {
+			tool, key = "Read", "file_path"
+		}
+		arg := strings.TrimSuffix(strings.TrimPrefix(text[7:], " "), "]]")
+		out, isErr := f.callMCP(tool, map[string]any{key: arg})
+		if isErr {
+			f.reply("MCP错误：" + out)
+		} else {
+			f.reply("MCP结果：" + out)
+		}
 	case strings.HasPrefix(text, "[[bash ") || strings.HasPrefix(text, "[[read "):
 		tool, key := "Bash", "command"
 		if strings.HasPrefix(text, "[[read ") {

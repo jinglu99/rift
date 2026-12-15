@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,18 +21,88 @@ import (
 
 type Adapter struct {
 	Bin string
+
+	detectMu    sync.Mutex
+	detectCache protocol.AgentInfo
+	detectAt    time.Time
+	detectKey   string
 }
 
 func New() *Adapter { return &Adapter{Bin: "claude"} }
 
 func (a *Adapter) Kind() protocol.AgentKind { return protocol.AgentClaudeCode }
 
+const detectTTL = 30 * time.Second
+
 func (a *Adapter) Detect(ctx context.Context) protocol.AgentInfo {
 	v, ok := agent.CLIVersion(ctx, a.Bin)
-	return protocol.AgentInfo{Kind: a.Kind(), Installed: ok, Version: v}
+	if !ok {
+		return protocol.AgentInfo{Kind: a.Kind(), Installed: false}
+	}
+	path, _ := exec.LookPath(a.Bin)
+	cacheKey := path + "|" + v + "|" + os.Getenv("FAKE_CLAUDE_LOGGED_OUT") + "|" + os.Getenv("FAKE_CLAUDE_INIT")
+	a.detectMu.Lock()
+	if a.detectKey == cacheKey && time.Since(a.detectAt) < detectTTL {
+		cached := a.detectCache
+		a.detectMu.Unlock()
+		return cached
+	}
+	a.detectMu.Unlock()
+
+	info := protocol.AgentInfo{Kind: a.Kind(), Installed: true, Version: v}
+	pctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	if res, err := a.probeInit(pctx, ""); err == nil {
+		info.LoggedIn = res.LoggedIn
+		info.Models = res.Models
+	}
+
+	a.detectMu.Lock()
+	a.detectKey = cacheKey
+	a.detectCache = info
+	a.detectAt = time.Now()
+	a.detectMu.Unlock()
+	return info
 }
 
-// Args builds the CLI arguments; riftd never sets credentials or ANTHROPIC_BASE_URL, the child inherits riftd's env.
+// BuildEnv constructs cmd.Env for Claude Code.
+// On OAuth subscription runs (!spec.CustomProvider), ANTHROPIC_BASE_URL is strictly forbidden (decision 0064).
+func BuildEnv(base []string, spec agent.SessionSpec) ([]string, error) {
+	if !spec.CustomProvider {
+		for _, kv := range spec.Env {
+			k, _, _ := strings.Cut(kv, "=")
+			switch strings.ToUpper(k) {
+			case "ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN":
+				return nil, fmt.Errorf("OAuth 订阅模式禁止设置 %s", k)
+			}
+		}
+		out := make([]string, 0, len(base)+len(spec.Env))
+		for _, kv := range base {
+			k, _, _ := strings.Cut(kv, "=")
+			if strings.EqualFold(k, "ANTHROPIC_BASE_URL") {
+				continue
+			}
+			out = append(out, kv)
+		}
+		return append(out, spec.Env...), nil
+	}
+	overrides := map[string]string{}
+	for _, kv := range spec.Env {
+		k, _, _ := strings.Cut(kv, "=")
+		overrides[strings.ToUpper(k)] = kv
+	}
+	out := make([]string, 0, len(base)+len(spec.Env))
+	for _, kv := range base {
+		k, _, _ := strings.Cut(kv, "=")
+		if _, replaced := overrides[strings.ToUpper(k)]; replaced {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return append(out, spec.Env...), nil
+}
+
+// Args builds the CLI arguments for Claude Code stream-json mode.
 func Args(spec agent.SessionSpec) []string {
 	args := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
 		"--permission-prompt-tool", "stdio", "--include-partial-messages",
@@ -43,6 +115,15 @@ func Args(spec agent.SessionSpec) []string {
 	}
 	if spec.Model != "" {
 		args = append(args, "--model", spec.Model)
+	}
+	if len(spec.DisallowedTools) > 0 {
+		args = append(args, "--disallowedTools", strings.Join(spec.DisallowedTools, ","))
+	}
+	if spec.MCPConfig != "" {
+		args = append(args, "--mcp-config", spec.MCPConfig)
+	}
+	if spec.StrictMCPConfig {
+		args = append(args, "--strict-mcp-config")
 	}
 	// Claude keeps the mode with the conversation; riftd's stored mode wins on resume.
 	mode := "default"
@@ -57,8 +138,13 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 	if err != nil {
 		return nil, fmt.Errorf("本机没有安装 Claude Code: %w", err)
 	}
+	env, err := BuildEnv(os.Environ(), spec)
+	if err != nil {
+		return nil, err
+	}
 	cmd := exec.Command(path, Args(spec)...)
 	cmd.Dir = spec.Workdir
+	cmd.Env = env
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, fmt.Errorf("claude stdin: %w", err)
@@ -317,6 +403,11 @@ func (s *session) SetPlanMode(ctx context.Context, on bool) error {
 		mode = "plan"
 	}
 	_, err := s.request(ctx, "set_permission_mode", map[string]any{"mode": mode})
+	return err
+}
+
+func (s *session) SetModel(ctx context.Context, model string) error {
+	_, err := s.request(ctx, "set_model", map[string]any{"model": model})
 	return err
 }
 

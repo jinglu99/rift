@@ -44,6 +44,10 @@ type Task struct {
 	// CreatedBy is the user ID of whoever this device was shared with; empty for the device owner.
 	CreatedBy     string `json:"created_by,omitempty"`
 	CreatedByName string `json:"created_by_name,omitempty"`
+	// AgentDeviceID is the server device ID hosting the agent process; empty means this execution device.
+	AgentDeviceID string `json:"agent_device_id,omitempty"`
+	// ProviderID selects a model provider (reserved for M5-B); empty uses the agent's default login.
+	ProviderID string `json:"provider_id,omitempty"`
 }
 
 type EventType string
@@ -77,6 +81,8 @@ const (
 	EventInitScriptDone EventType = "init_script_done"
 	// EventPlanMode says the agent entered or left plan mode; PlanMode is the new state.
 	EventPlanMode EventType = "plan_mode"
+	// EventModel records a runtime model switch; Model is the new model ID.
+	EventModel EventType = "model"
 )
 
 // StepStatus is how an agent task ended.
@@ -124,6 +130,7 @@ type Event struct {
 	// Answers is set on a permission_resolved that answered AskUserQuestion.
 	Answers  map[string]any `json:"answers,omitempty"`
 	PlanMode bool           `json:"plan_mode,omitempty"`
+	Model    string         `json:"model,omitempty"`
 	// ParentToolUseID is set on events a sub-agent produced: the Agent tool call they belong to.
 	ParentToolUseID string          `json:"parent_tool_use_id,omitempty"`
 	Status          TaskStatus      `json:"status,omitempty"`
@@ -165,6 +172,10 @@ type CreateTaskRequest struct {
 	SkipInitScript bool `json:"skip_init_script,omitempty"`
 	// Plan starts the agent in plan mode: it writes a plan for the user to approve before changing anything.
 	Plan bool `json:"plan,omitempty"`
+	// AgentDeviceID asks another device to host the agent process while files and commands stay here.
+	AgentDeviceID string `json:"agent_device_id,omitempty"`
+	// ProviderID selects a model provider (reserved for M5-B).
+	ProviderID string `json:"provider_id,omitempty"`
 }
 
 type SendMessageRequest struct {
@@ -201,6 +212,10 @@ type SetPermissionModeRequest struct {
 
 type SetPlanModeRequest struct {
 	Plan bool `json:"plan"`
+}
+
+type SetModelRequest struct {
+	Model string `json:"model"`
 }
 
 type SetTitleRequest struct {
