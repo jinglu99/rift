@@ -145,8 +145,9 @@ export class TerminalClient {
           // keep the status-only message
         }
         this.deps.onEvent({ type: 'error', error });
+        // Only after the body is in: terminating earlier drops riftd's reason.
+        sock.terminate();
       });
-      sock.terminate();
     });
     sock.on('error', () => {
       // 'close' follows and decides what happens next.

@@ -149,7 +149,9 @@ describe('TerminalClient', () => {
         on: res.on.bind(res),
       },
     );
-    res.emit('data', Buffer.from('{"error":"只有设备主人能使用终端"}'));
+    // ws drops the rest of the response once the socket is terminated.
+    if (!socks[0].closed)
+      res.emit('data', Buffer.from('{"error":"只有设备主人能使用终端"}'));
     res.emit('end');
     socks[0].emit('close', 1006);
     expect(events.at(-1)).toEqual({
@@ -172,7 +174,7 @@ describe('TerminalClient', () => {
         on: res.on.bind(res),
       },
     );
-    res.emit('data', Buffer.from('bad gateway'));
+    if (!socks[0].closed) res.emit('data', Buffer.from('bad gateway'));
     res.emit('end');
     expect(events.at(-1)).toEqual({
       type: 'error',
