@@ -1,3 +1,5 @@
+import { archiveBlocker } from '@shared/archive';
+import { chatGroup } from '@shared/chat';
 import { sortDevices } from '@shared/devices';
 import { projectNamer } from '@shared/projects';
 import { type DeviceTask, groupTasks } from '@shared/state';
@@ -7,7 +9,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { ProjectIcon } from '@/components/project-icon';
-import { RenameTask, TaskMenu } from '@/components/rename-task';
+import { ArchiveChat, RenameTask, TaskMenu } from '@/components/rename-task';
 import { TaskRow } from '@/components/task-row';
 import { useCollapsed } from '@/rift/collapsed';
 import { taskHref } from '@/rift/routes';
@@ -30,6 +32,7 @@ export function TaskList() {
   const { folded, toggle } = useCollapsed();
   const [menu, setMenu] = useState<DeviceTask | null>(null);
   const [renaming, setRenaming] = useState<DeviceTask | null>(null);
+  const [archiving, setArchiving] = useState<DeviceTask | null>(null);
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(t);
@@ -43,7 +46,24 @@ export function TaskList() {
     (id) => byId.get(id)?.info.name ?? id,
     projectNamer(projects),
   );
+  const chats = chatGroup(tasks, (id) => byId.get(id)?.info.name ?? id);
   const online = (devices ?? []).filter((d) => d.online).length;
+  const row = (t: DeviceTask) => {
+    const dev = byId.get(t.device);
+    return (
+      <TaskRow
+        key={t.key}
+        task={t}
+        events={state.events[t.key] ?? []}
+        deviceName={dev?.info.name ?? t.device}
+        deviceOnline={dev?.online ?? false}
+        now={now}
+        onDecide={(rid, decision) => decide(t.device, t.id, rid, { decision })}
+        onOpen={() => router.push(taskHref(t.device, t.id))}
+        onLongPress={() => setMenu(t)}
+      />
+    );
+  };
   const waiting = tasks.filter((t) => t.status === 'waiting').length;
 
   return (
@@ -68,6 +88,21 @@ export function TaskList() {
               ? '还没有任务。在电脑上新建一个任务后，它会出现在这里。'
               : '没有在线的设备。电脑开机并运行 Rift 后，这里会列出它上面的任务。'}
           </Text>
+        )}
+        {chats && (
+          <View style={styles.group}>
+            <GroupHead
+              label={chats.name}
+              open={!folded.has(chats.key)}
+              waiting={chats.waiting}
+              onToggle={() => toggle(chats.key)}
+            >
+              <Text style={[styles.device, { color: c.text }]}>
+                {chats.name}
+              </Text>
+            </GroupHead>
+            {!folded.has(chats.key) && chats.tasks.map(row)}
+          </View>
         )}
         {groups.map((g) => (
           <View key={g.key} style={styles.group}>
@@ -98,25 +133,7 @@ export function TaskList() {
                       </Text>
                     </View>
                   </GroupHead>
-                  {!folded.has(d.key) &&
-                    d.tasks.map((t) => {
-                      const dev = byId.get(t.device);
-                      return (
-                        <TaskRow
-                          key={t.key}
-                          task={t}
-                          events={state.events[t.key] ?? []}
-                          deviceName={dev?.info.name ?? t.device}
-                          deviceOnline={dev?.online ?? false}
-                          now={now}
-                          onDecide={(rid, decision) =>
-                            decide(t.device, t.id, rid, { decision })
-                          }
-                          onOpen={() => router.push(taskHref(t.device, t.id))}
-                          onLongPress={() => setMenu(t)}
-                        />
-                      );
-                    })}
+                  {!folded.has(d.key) && d.tasks.map(row)}
                 </View>
               ))}
           </View>
@@ -129,7 +146,25 @@ export function TaskList() {
             setRenaming(menu);
             setMenu(null);
           }}
+          {...(menu.chat && !menu.archived
+            ? {
+                onArchive: () => {
+                  setArchiving(menu);
+                  setMenu(null);
+                },
+                archiveBlocked: archiveBlocker(menu.status),
+              }
+            : {})}
           onClose={() => setMenu(null)}
+        />
+      )}
+      {archiving && (
+        <ArchiveChat
+          device={archiving.device}
+          id={archiving.id}
+          title={archiving.title || '未命名任务'}
+          folder={archiving.workdir}
+          onClose={() => setArchiving(null)}
         />
       )}
       {renaming && (

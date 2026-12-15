@@ -36,6 +36,7 @@ export type RiftClient = {
   projects(device: string): Promise<Project[]>;
   createTask(device: string, req: CreateTaskRequest): Promise<Task>;
   setTitle(device: string, taskId: string, title: string): Promise<Task>;
+  archive(device: string, taskId: string): Promise<Task>;
   // Stops one running command or sub-agent, or moves it to the background, by its tool_use_id.
   stepAction(
     device: string,
@@ -158,6 +159,11 @@ export function httpClient(
       call<Task>('PUT', devicePath(device, `/v1/tasks/${enc(taskId)}/title`), {
         title,
       }),
+    archive: (device, taskId) =>
+      call<Task>(
+        'POST',
+        devicePath(device, `/v1/tasks/${enc(taskId)}/archive`),
+      ),
     stepAction: async (device, taskId, toolUseId, action) => {
       await call(
         'POST',

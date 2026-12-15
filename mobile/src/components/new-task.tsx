@@ -1,10 +1,11 @@
+import { CHAT, defaultPick } from '@shared/chat';
 import { sortDevices } from '@shared/devices';
 import { agentName, modeName } from '@shared/format';
 import { projectLabels, sortProjects } from '@shared/projects';
 import { dirName } from '@shared/state';
 import type { AgentKind, PermissionMode, Project } from '@shared/types';
 import { router } from 'expo-router';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -88,19 +89,26 @@ function Chip(props: {
 export function NewTask() {
   const c = usePalette();
   const client = useRiftClient();
-  const { devices, reloadProjects } = useTaskStore();
+  const { devices, reloadProjects, state } = useTaskStore();
   const list = sortDevices((devices ?? []).filter((d) => !d.local));
   const [picked, setPicked] = useState('');
   const chosen =
     list.find((d) => d.online && d.info.device_id === picked) ??
     list.find((d) => d.online);
   const device = chosen?.info.device_id ?? '';
+  // riftd only opens chats for the device's owner, not for users it is shared with.
+  const canChat = chosen?.mine !== false;
 
   const [prompt, setPrompt] = useState('');
   const [agent] = useState<AgentKind>('claude-code');
   const [mode, setMode] = useState<PermissionMode>('auto');
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [workdir, setWorkdir] = useState('');
+  // Once the user picks, the choice is kept instead of following the default.
+  const [touched, setTouched] = useState(false);
+  // Read when projects arrive, without refetching them on every task update.
+  const latest = useRef({ touched, canChat, tasks: state.tasks });
+  latest.current = { touched, canChat, tasks: state.tasks };
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -112,9 +120,16 @@ export function NewTask() {
       (list) => {
         if (!live) return;
         setProjects(list);
-        setWorkdir((w) =>
-          list.some((p) => p.path === w) ? w : (list[0]?.path ?? ''),
-        );
+        const { touched, canChat, tasks } = latest.current;
+        setWorkdir((w) => {
+          if (
+            touched &&
+            (w === CHAT ? canChat : list.some((p) => p.path === w))
+          )
+            return w;
+          const d = defaultPick(Object.values(tasks), device, list);
+          return d === CHAT && !canChat ? (list[0]?.path ?? '') : d;
+        });
       },
       (e: unknown) => {
         if (!live) return;
@@ -126,6 +141,7 @@ export function NewTask() {
       live = false;
     };
   }, [client, device]);
+  const chat = workdir === CHAT;
 
   const names = projectLabels(projects ?? []);
   const claude = chosen?.info.agents?.find((a) => a.kind === 'claude-code');
@@ -138,7 +154,8 @@ export function NewTask() {
     setError('');
     try {
       const t = await client.createTask(device, {
-        workdir,
+        workdir: chat ? '' : workdir,
+        ...(chat ? { chat: true } : {}),
         agent,
         permission_mode: mode,
         prompt: p,
@@ -238,6 +255,19 @@ export function NewTask() {
         </View>
 
         {label('项目')}
+        {canChat && chosen && projects !== null && (
+          <View style={styles.chips}>
+            <Chip
+              label="对话"
+              sub="不用选项目"
+              on={chat}
+              onPress={() => {
+                setWorkdir(CHAT);
+                setTouched(true);
+              }}
+            />
+          </View>
+        )}
         {chosen && projects === null ? (
           <Text style={[styles.hint, { color: c.textTertiary }]}>
             正在读取…
@@ -255,11 +285,14 @@ export function NewTask() {
                   label={names.get(p.path) ?? p.name}
                   icon={<ProjectIcon name={p.name} size={16} />}
                   on={p.path === workdir}
-                  onPress={() => setWorkdir(p.path)}
+                  onPress={() => {
+                    setWorkdir(p.path);
+                    setTouched(true);
+                  }}
                 />
               ))}
             </View>
-            {workdir !== '' && (
+            {workdir !== '' && !chat && (
               <Text
                 numberOfLines={1}
                 ellipsizeMode="head"

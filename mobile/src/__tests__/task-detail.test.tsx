@@ -849,3 +849,34 @@ it('shows the project name of the task and in its approval card', async () => {
   expect(screen.getByText('Rift 仓库')).toBeOnTheScreen();
   expect(screen.getByText('/w')).toBeOnTheScreen();
 });
+
+it('shows an archived chat read-only, without the message box', async () => {
+  const f = await open(undefined, '/task/nA/t1');
+  await act(async () =>
+    f.emit('nA', {
+      kind: 'task',
+      task: task('t1', 'idle', {
+        chat: true,
+        archived: true,
+        workdir: '/u/Rift/对话/x',
+      }),
+    }),
+  );
+  expect(
+    screen.getByText('这个对话已归档，文件夹已删除，只能查看'),
+  ).toBeOnTheScreen();
+  expect(screen.queryByLabelText('消息')).toBeNull();
+  expect(screen.getByText('mbp · 对话')).toBeOnTheScreen();
+});
+
+it('keeps the message box for a chat that is not archived', async () => {
+  const f = await open(undefined, '/task/nA/t1');
+  await act(async () =>
+    f.emit('nA', {
+      kind: 'task',
+      task: task('t1', 'idle', { chat: true, workdir: '/u/Rift/对话/x' }),
+    }),
+  );
+  expect(screen.getByLabelText('消息')).toBeOnTheScreen();
+  expect(screen.queryByText(/只能查看/)).toBeNull();
+});

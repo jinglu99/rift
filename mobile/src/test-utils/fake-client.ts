@@ -96,6 +96,10 @@ export function fakeClient(devices: () => Promise<Device[]>) {
       (_device: string, id: string, title: string): Promise<Task> =>
         Promise.resolve({ ...blankTask, id, title }),
     ),
+    archive: jest.fn(
+      (_device: string, id: string): Promise<Task> =>
+        Promise.resolve({ ...blankTask, id, archived: true }),
+    ),
     stepAction: jest.fn((): Promise<void> => Promise.resolve()),
     queued: jest.fn((): Promise<void> => Promise.resolve()),
     resumeQueue: jest.fn((): Promise<void> => Promise.resolve()),

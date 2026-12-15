@@ -42,6 +42,7 @@ export type TaskStore = {
   send(device: string, taskId: string, text: string, mode?: SendMode): Done;
   interrupt(device: string, taskId: string): Done;
   rename(device: string, taskId: string, title: string): Done;
+  archive(device: string, taskId: string): Done;
   stepAction(
     device: string,
     taskId: string,
@@ -109,6 +110,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       interrupt: (device, taskId) => with_((c) => c.interrupt(device, taskId)),
       rename: (device, taskId, title) =>
         with_((c) => c.setTitle(device, taskId, title)),
+      archive: (device, taskId) => with_((c) => c.archive(device, taskId)),
       stepAction: (device, taskId, toolUseId, action) =>
         with_((c) => c.stepAction(device, taskId, toolUseId, action)),
       queued: (device, taskId, qid, op) =>

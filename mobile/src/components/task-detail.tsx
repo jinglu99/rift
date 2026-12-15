@@ -1,4 +1,5 @@
 import { askTool, planTool } from '@shared/ask';
+import { chatReadOnly, chatReadOnlyNote } from '@shared/chat';
 import { agentShort } from '@shared/format';
 import { projectLabels } from '@shared/projects';
 import {
@@ -62,10 +63,12 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
   const [renaming, setRenaming] = useState(false);
   const key = taskKey(device, id);
   const task = state.tasks[key];
-  const project = task
-    ? (projectLabels(projects[device] ?? []).get(task.workdir) ??
-      dirName(task.workdir))
-    : '';
+  const project = task?.chat
+    ? '对话'
+    : task
+      ? (projectLabels(projects[device] ?? []).get(task.workdir) ??
+        dirName(task.workdir))
+      : '';
   const events = state.events[key];
   const items = useMemo(() => conversation(events ?? []), [events]);
   const pending = useMemo(() => pendingRequests(events ?? []), [events]);
@@ -225,6 +228,10 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
                   onRespond={respond}
                 />
               )
+            ) : chatReadOnly(task) ? (
+              <Text style={[styles.readOnly, { color: c.textTertiary }]}>
+                {chatReadOnlyNote}
+              </Text>
             ) : (
               <>
                 <QueueList
@@ -265,6 +272,12 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  readOnly: {
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+    padding: space.lg,
+  },
   nav: {
     flexDirection: 'row',
     alignItems: 'center',

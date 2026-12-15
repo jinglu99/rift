@@ -296,3 +296,87 @@ it('names directory groups after their projects', async () => {
   expect(f.client.projects).toHaveBeenCalledWith('nA');
   expect(f.client.projects).not.toHaveBeenCalledWith('nB');
 });
+
+describe('chats', () => {
+  const chat = (id: string, status: Parameters<typeof task>[1], over = {}) =>
+    task(id, status, {
+      chat: true,
+      workdir: `/u/Rift/对话/${id}`,
+      ...over,
+    });
+
+  it('gathers chats in a top group with their device, out of the project groups', async () => {
+    const f = await show();
+    await act(async () => {
+      f.emit('nA', { kind: 'task', task: task('t1', 'idle') });
+      f.emit('nA', { kind: 'task', task: chat('c1', 'idle') });
+    });
+    const heads = screen
+      .getAllByRole('button')
+      .map((b) => b.props.accessibilityLabel)
+      .filter(Boolean);
+    expect(heads).toEqual(['对话', 'mbp', 'w，/w']);
+    expect(screen.getByText('任务 c1')).toBeOnTheScreen();
+    expect(screen.getAllByText('mbp')).toHaveLength(3);
+  });
+
+  it('archives a chat from its long-press menu only after confirming', async () => {
+    const f = await show();
+    await act(async () =>
+      f.emit('nA', { kind: 'task', task: chat('c1', 'idle') }),
+    );
+    await fireEvent(screen.getByText('任务 c1'), 'longPress');
+    await fireEvent.press(screen.getByRole('button', { name: '归档' }));
+    expect(
+      screen.getByText(
+        '归档会删除这个对话的文件夹（/u/Rift/对话/c1），Agent 做出来的文件会一起删掉。归档后只能查看聊天记录，不能再发消息。',
+      ),
+    ).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: '取消' }));
+    expect(f.client.archive).not.toHaveBeenCalled();
+
+    await fireEvent(screen.getByText('任务 c1'), 'longPress');
+    await fireEvent.press(screen.getByRole('button', { name: '归档' }));
+    await fireEvent.press(screen.getByRole('button', { name: '归档并删除' }));
+    expect(f.client.archive).toHaveBeenCalledWith('nA', 'c1');
+    expect(screen.queryByText(/归档会删除/)).toBeNull();
+  });
+
+  it('keeps the confirmation open with the reason when the device refuses', async () => {
+    const f = await show((g) =>
+      g.client.archive.mockRejectedValue(
+        new RiftError(409, '任务正在运行，不能归档'),
+      ),
+    );
+    await act(async () =>
+      f.emit('nA', { kind: 'task', task: chat('c1', 'idle') }),
+    );
+    await fireEvent(screen.getByText('任务 c1'), 'longPress');
+    await fireEvent.press(screen.getByRole('button', { name: '归档' }));
+    await fireEvent.press(screen.getByRole('button', { name: '归档并删除' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '任务正在运行，不能归档',
+    );
+  });
+
+  it('offers no archive for a running chat, an archived chat or a project task', async () => {
+    const f = await show();
+    await act(async () => {
+      f.emit('nA', { kind: 'task', task: chat('c1', 'running') });
+      f.emit('nA', {
+        kind: 'task',
+        task: chat('c2', 'idle', { archived: true }),
+      });
+      f.emit('nA', { kind: 'task', task: task('t1', 'idle') });
+    });
+    await fireEvent(screen.getByText('任务 c1'), 'longPress');
+    expect(screen.getByRole('button', { name: '归档' })).toBeDisabled();
+    expect(screen.getByText('归档（正在运行，不能归档）')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: '取消' }));
+    await fireEvent(screen.getByText('任务 c2'), 'longPress');
+    expect(screen.queryByRole('button', { name: '归档' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: '取消' }));
+    await fireEvent(screen.getByText('任务 t1'), 'longPress');
+    expect(screen.queryByRole('button', { name: '归档' })).toBeNull();
+  });
+});

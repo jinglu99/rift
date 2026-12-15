@@ -1,6 +1,11 @@
 import type { Device, Project } from '@shared/types';
 import { Stack } from 'expo-router';
-import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import {
+  act,
+  fireEvent,
+  renderRouter,
+  screen,
+} from 'expo-router/testing-library';
 
 import NewTaskScreen from '@/app/new';
 import TaskScreen from '@/app/task/[device]/[id]';
@@ -8,7 +13,7 @@ import { RiftError } from '@/rift/client';
 import { RiftContext } from '@/rift/context';
 import { TasksProvider } from '@/rift/tasks';
 import { fakeClient } from '@/test-utils/fake-client';
-import { dev } from '@/test-utils/fixtures';
+import { dev, task } from '@/test-utils/fixtures';
 
 const proj = (path: string, name: string, last?: string): Project => ({
   path,
@@ -132,12 +137,15 @@ it('can still start a task that asks every time', async () => {
 });
 
 it('asks for the missing pieces before starting', async () => {
-  const f = await open([dev('nA', 'mbp', true)], {});
+  const shared = { ...dev('nA', 'mbp', true), mine: false };
+  const f = await open([shared], {});
   expect(
     await screen.findByText(
       /mbp 还没有项目。请在那台设备的 Rift 设置里添加项目/,
     ),
   ).toBeOnTheScreen();
+  // A device shared by someone else cannot hold chats.
+  expect(screen.queryByRole('radio', { name: /^对话/ })).toBeNull();
   await fireEvent.press(screen.getByText('开始'));
   expect(screen.getByRole('alert')).toHaveTextContent('先写下要做的事');
   await fireEvent.changeText(screen.getByLabelText('要做的事'), '修复重连');
@@ -164,4 +172,60 @@ it('explains when no device is online', async () => {
   await open([dev('nC', 'nas', false)], {});
   expect(await screen.findByRole('radio', { name: /nas/ })).toBeDisabled();
   expect(screen.getByText('项目')).toBeOnTheScreen();
+});
+
+describe('chats', () => {
+  it('offers 对话 first and starts a chat without a project', async () => {
+    const f = await open([dev('nA', 'mbp', true)], {
+      nA: [proj('/w/rift', 'Rift')],
+    });
+    await screen.findByText('Rift');
+    expect(screen.getByRole('radio', { name: /^Rift$/ })).toBeSelected();
+    await fireEvent.press(screen.getByRole('radio', { name: /^对话/ }));
+    expect(screen.queryByText('/w/rift')).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText('要做的事'), '聊聊');
+    await fireEvent.press(screen.getByText('开始'));
+    expect(f.client.createTask).toHaveBeenCalledWith('nA', {
+      workdir: '',
+      chat: true,
+      agent: 'claude-code',
+      permission_mode: 'auto',
+      prompt: '聊聊',
+      client_msg_id: expect.any(String),
+    });
+  });
+
+  it('defaults to 对话 on a device without projects', async () => {
+    const f = await open([dev('nA', 'mbp', true)], {});
+    await screen.findByText(/mbp 还没有项目/);
+    await fireEvent.changeText(screen.getByLabelText('要做的事'), '聊聊');
+    await fireEvent.press(screen.getByText('开始'));
+    expect(f.client.createTask).toHaveBeenCalledWith(
+      'nA',
+      expect.objectContaining({ workdir: '', chat: true }),
+    );
+  });
+
+  it('defaults to 对话 when the device last started a chat', async () => {
+    let release = (_: Project[]) => {};
+    const f = await open([dev('nA', 'mbp', true)], {}, (g) =>
+      g.client.projects.mockReturnValue(
+        new Promise<Project[]>((r) => (release = r)),
+      ),
+    );
+    await act(async () =>
+      f.emit('nA', {
+        kind: 'task',
+        task: task('c1', 'idle', {
+          chat: true,
+          created_at: '2026-12-14T10:00:00Z',
+        }),
+      }),
+    );
+    await act(async () =>
+      release([proj('/w/rift', 'Rift', '2026-12-14T09:00:00Z')]),
+    );
+    await screen.findByText('Rift');
+    expect(screen.getByRole('radio', { name: /^对话/ })).toBeSelected();
+  });
 });
