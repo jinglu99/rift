@@ -87,7 +87,7 @@ sequenceDiagram
  "suggested_prefix":"go test"}
 ```
 
-事件类型：`user_message`、`text_delta`、`assistant_text`、`tool_call`、`tool_result`、`permission_request`、`permission_resolved`（带 `decision`、`by`、`reason`：`user` / `auto` / `cancelled` / `expired`）、`turn_done`（带 `is_error`、费用）、`status`（任务状态变化）、`error`、`raw`（不认识的消息，原样保留）、`title`（任务改名，`text` 为新标题；决策 0033 追加，客户端不认识的类型一律忽略）、`queue`（排队消息有变化，`queue` 为当前完整队列、空队列省略，`queue_paused` 为是否暂停；决策 0037 追加）、`task_started`（某个工具调用作为 Agent 任务运行：`tool_use_id`、`agent_task_id`、`background`；转到后台后再发一次带 `background: true`；决策 0038 追加）、`task_finished`（`tool_use_id`、`agent_task_id`、`step_status`：`completed` / `failed` / `stopped`，`text` 为摘要；决策 0038 追加）。
+事件类型：`user_message`、`text_delta`、`assistant_text`、`tool_call`、`tool_result`、`permission_request`、`permission_resolved`（带 `decision`、`by`、`reason`：`user` / `auto` / `cancelled` / `expired`）、`turn_done`（带 `is_error`、费用）、`status`（任务状态变化）、`error`、`raw`（不认识的消息，原样保留）、`title`（任务改名，`text` 为新标题；决策 0033 追加，客户端不认识的类型一律忽略）、`queue`（排队消息有变化，`queue` 为当前完整队列、空队列省略，`queue_paused` 为是否暂停；决策 0037 追加）、`task_started`（某个工具调用作为 Agent 任务运行：`tool_use_id`、`agent_task_id`、`background`；转到后台后再发一次带 `background: true`；决策 0038 追加）、`task_finished`（`tool_use_id`、`agent_task_id`、`step_status`：`completed` / `failed` / `stopped`，`text` 为摘要；决策 0038 追加）、`init_script_start`（`text` 为要交给 Agent 的第一条消息）、`init_script_output`（`text` 为一段输出）、`init_script_done`（`is_error`、`text` 为失败原因）（后三个决策 0040 追加）。
 
 本地接口（只在本地 socket 和 `--dev-listen` 上提供；tailnet 接口仍全部经 `auth.Remote` 拒绝，新路径加进 `TestRemoteDeniesByDefault`）：
 
@@ -96,19 +96,22 @@ sequenceDiagram
 | GET | `/v1/workdirs` | — | `["/Users/me/code"]` | |
 | POST | `/v1/workdirs` | `{"path":"..."}` | 更新后的列表 | 400 不是已存在的绝对目录 |
 | DELETE | `/v1/workdirs` | `{"path":"..."}` | 更新后的列表 | |
+| GET | `/v1/projects` | — | `[Project]`（`path`、`name`、`default_name`、`init_script`、`last_used_at?`；只给设备主人） | 403 不是设备主人（决策 0040 追加） |
+| PUT | `/v1/projects` | `{"path","name","init_script"}` | `Project` | 400 名称只有空白、超过 40 字；403 不是设备主人；404 路径不在白名单（`name` 为空 = 恢复默认；决策 0040 追加） |
 | GET | `/v1/tasks` | — | `[Task]`（按更新时间倒序） | |
-| POST | `/v1/tasks` | `{"workdir","agent","permission_mode","prompt","model?","client_msg_id"}` | `Task` | 400 目录不在白名单、引擎不支持、未安装；409 同一 `client_msg_id` 已建过任务 |
+| POST | `/v1/tasks` | `{"workdir","agent","permission_mode","prompt","model?","client_msg_id","skip_init_script?"}`（项目有初始化脚本时先跑脚本再启动 Agent，决策 0040） | `Task` | 400 目录不在白名单、引擎不支持、未安装；409 同一 `client_msg_id` 已建过任务 |
 | GET | `/v1/tasks/{id}` | — | `Task` | 404 |
 | GET | `/v1/tasks/{id}/events?since=N&limit=M` | — | `[Event]` | 404 |
-| POST | `/v1/tasks/{id}/messages` | `{"text","client_msg_id","mode?"}`；`mode` 为 `queue` / `steer`，空值同 `steer`（决策 0037 追加） | 202；排队时 `{"queued":{"id","text","created_at"}}` | 400 mode 不认识；404；409 正在等审批（排队不受限） |
+| POST | `/v1/tasks/{id}/messages` | `{"text","client_msg_id","mode?"}`；`mode` 为 `queue` / `steer`，空值同 `steer`（决策 0037 追加） | 202；排队时 `{"queued":{"id","text","created_at"}}` | 400 mode 不认识；404；409 正在等审批（排队不受限）；初始化脚本正在运行或第一条消息还没交给 Agent 时插话 409、排队照常（决策 0040） |
 | PUT | `/v1/tasks/{id}/queue/{qid}` | `{"text"}` | 200（追加 `queue` 事件） | 400 空文本；404 任务不存在；409 已发出或撤回（决策 0037 追加） |
 | DELETE | `/v1/tasks/{id}/queue/{qid}` | — | 200 | 404；409 已发出或撤回（决策 0037 追加） |
-| POST | `/v1/tasks/{id}/queue/{qid}/steer` | — | 202（从队列取出，立刻交给 Agent） | 404；409 正在等审批、已发出或撤回（决策 0037 追加） |
-| POST | `/v1/tasks/{id}/queue/resume` | — | 202（继续暂停的队列，没在跑时立刻发出队首） | 404（决策 0037 追加） |
+| POST | `/v1/tasks/{id}/queue/{qid}/steer` | — | 202（从队列取出，立刻交给 Agent） | 404；409 正在等审批、已发出或撤回、初始化脚本正在运行或第一条消息还没交给 Agent（决策 0037 追加，0040 补充） |
+| POST | `/v1/tasks/{id}/queue/resume` | — | 202（继续暂停的队列，没在跑时立刻发出队首） | 404；409 初始化脚本正在运行或第一条消息还没交给 Agent（决策 0037 追加，0040 补充） |
 | POST | `/v1/tasks/{id}/permissions/{rid}` | `{"decision":"allow"\|"deny","always_prefix?","message?"}` | `{"decision":...}` | 404；409 已处理（响应体带已生效的决定） |
 | POST | `/v1/tasks/{id}/interrupt` | — | 202 | 404；409 不在运行 |
 | POST | `/v1/tasks/{id}/steps/{tool_use_id}/stop` | — | `{}`（Claude 应答后返回，最多等 10 秒） | 400 Agent 不支持、这一步没有 task_id；404 任务或这一步不存在；409 这一步已结束；502 Claude 拒绝或超时，带 Claude 的原因（决策 0038 追加） |
 | POST | `/v1/tasks/{id}/steps/{tool_use_id}/background` | — | `{}`（同时追加 `task_started`，`background: true`） | 400 Agent 不支持、已经在后台；404；409；502 同上（决策 0038 追加） |
+| POST | `/v1/tasks/{id}/init-script/retry` | — | 202（重跑当前的初始化脚本，成功后把第一条消息交给 Agent） | 403 不是设备主人；404；409 脚本正在运行、第一条消息已交给 Agent（决策 0040 追加） |
 | PUT | `/v1/tasks/{id}/permission_mode` | `{"permission_mode"}` | `Task` | 400 |
 | PUT | `/v1/tasks/{id}/title` | `{"title"}` | `Task`（同时追加 `title` 事件） | 400 去掉首尾空白后为空、超过 100 字；404（决策 0033 追加） |
 | GET | `/v1/commands?agent=claude-code&workdir=<目录>` | — | `[SlashCommand]`（`name` 不带斜杠、`description`、`argument_hint`；不支持的引擎返回 `[]`） | 400 目录不在白名单、不是绝对路径、引擎不认识；502 取不到（没装、没登录、10 秒超时）（决策 0036 追加） |
@@ -174,6 +177,8 @@ CREATE INDEX queued_msgs_task ON queued_msgs (task_id, seq);
 | SSE 断线 | 客户端带每个任务已知的最后 seq 重连，服务端先补发再推实时事件 |
 | 重复发消息 | 同一 `client_msg_id` 第二次返回 202，不再转发 |
 | 排队的消息（决策 0037） | 这一轮正常结束才发队首一条；等审批时不发；中断、出错、进程退出后队列暂停，`queue/resume` 才继续；riftd 重启后队列还在且保持暂停 |
+| 初始化脚本退出码非 0 / 超过 10 分钟 | 任务 error，`last_error` 为“初始化脚本失败（退出码 N）”/“初始化脚本超时”，不启动 Agent；重跑接口读当前脚本再跑（决策 0040） |
+| 初始化脚本运行中点中断 / riftd 重启 | 整个进程组被杀，任务 interrupted；第一条消息留在 `init_script_start` 里，重跑后照常交给 Agent |
 
 ## 4. 测试计划
 

@@ -89,3 +89,4 @@
 | [0037](0037-queue-and-steer.md) | 一轮进行中可以排队或插话；排队消息存在 riftd，可改、撤回、转插话 | 生效 |
 | [0038](0038-step-run-state-stop-background.md) | 命令和子 agent 显示运行状态，可以单独终止、转到后台 | 生效 |
 | [0039](0039-side-panels.md) | 右侧栏改成面板容器：添加面板页、审查面板（前端生成差异，⌘D）、子 agent 面板；按任务记住打开的面板 | 生效 |
+| [0040](0040-projects.md) | 工作目录改叫“项目”：名称、字母图标和初始化脚本（`GET/PUT /v1/projects`、重跑接口、`init_script_*` 事件） | 生效 |
