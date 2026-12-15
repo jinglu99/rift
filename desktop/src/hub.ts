@@ -1,4 +1,5 @@
 import { type Connection, EventStream, type Notice } from './stream';
+import { devicePath } from './routes';
 
 // A notice tagged with the device it came from; '' is this device.
 import type { DeviceNotice } from '../../shared/notice';
@@ -18,9 +19,7 @@ type Options = {
   ) => Stream;
 };
 
-export function devicePath(device: string, path: string): string {
-  return device ? `/v1/devices/${encodeURIComponent(device)}${path}` : path;
-}
+export { devicePath };
 
 // Follows this device's events plus those of every watched remote device, through the local riftd.
 export class StreamHub {

@@ -5,7 +5,7 @@ type Handlers = Record<string, ((...a: never[]) => void)[]>;
 
 class FakeSocket {
   h: Handlers = {};
-  sent: (Buffer | string)[] = [];
+  sent: (Uint8Array | string)[] = [];
   closed = false;
   constructor(readonly path: string) {}
   on(ev: string, f: (...a: never[]) => void) {
@@ -14,7 +14,7 @@ class FakeSocket {
   emit(ev: string, ...a: unknown[]) {
     for (const f of this.h[ev] ?? []) (f as (...a: unknown[]) => void)(...a);
   }
-  send(d: Buffer | string) {
+  send(d: Uint8Array | string) {
     this.sent.push(d);
   }
   close() {
@@ -75,7 +75,7 @@ describe('TerminalClient', () => {
     ]);
     c.write('ls\r');
     c.resize(100, 30);
-    expect(socks[0].sent[0]).toEqual(Buffer.from('ls\r'));
+    expect(socks[0].sent[0]).toEqual(new TextEncoder().encode('ls\r'));
     expect(JSON.parse(String(socks[0].sent[1]))).toEqual({
       type: 'resize',
       cols: 100,

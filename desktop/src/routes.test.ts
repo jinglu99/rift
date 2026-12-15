@@ -1,0 +1,144 @@
+import { describe, expect, it } from 'vitest';
+import { type Route, routes } from './routes';
+
+const T = '/v1/devices/n%2F1/v1/tasks/t%201';
+
+describe('routes', () => {
+  const cases: [string, Route | string | null, Route | string | null][] = [
+    ['info', routes.info(), { method: 'GET', path: '/v1/info' }],
+    [
+      'login keeps only login fields',
+      routes.login({
+        login: 'a',
+        password: 'p',
+        extra: 1,
+      } as unknown as Parameters<typeof routes.login>[0]),
+      {
+        method: 'POST',
+        path: '/v1/login',
+        body: { login: 'a', password: 'p' },
+      },
+    ],
+    [
+      'try direct',
+      routes.setTryDirect('yes'),
+      { method: 'PUT', path: '/v1/account/direct', body: { try_direct: true } },
+    ],
+    [
+      'server allowlisted',
+      routes.server('DELETE', 'devices/d_1'),
+      { method: 'DELETE', path: '/v1/account/server/devices/d_1' },
+    ],
+    ['server refused', routes.server('POST', 'token'), null],
+    [
+      'server traversal refused',
+      routes.server('GET', 'devices/../trust'),
+      null,
+    ],
+    [
+      'local projects',
+      routes.projects(''),
+      { method: 'GET', path: '/v1/projects' },
+    ],
+    [
+      'remote project update',
+      routes.updateProject('n/1', {
+        path: '/p',
+        name: 'n',
+      } as Parameters<typeof routes.updateProject>[1]),
+      {
+        method: 'PUT',
+        path: '/v1/devices/n%2F1/v1/projects',
+        body: { path: '/p', name: 'n', init_script: '' },
+      },
+    ],
+    [
+      'delete provider',
+      routes.deleteProvider('a/b', '3.7'),
+      { method: 'DELETE', path: '/v1/providers/a%2Fb?revision=3' },
+    ],
+    [
+      'send',
+      routes.send('n/1', 't 1', { text: 'hi', client_msg_id: 'm' }),
+      {
+        method: 'POST',
+        path: `${T}/messages`,
+        body: { text: 'hi', client_msg_id: 'm' },
+      },
+    ],
+    [
+      'upload to task',
+      routes.attachmentUpload('n/1', 't 1'),
+      `${T}/attachments`,
+    ],
+    [
+      'upload to staging',
+      routes.attachmentUpload('n/1', ''),
+      '/v1/devices/n%2F1/v1/attachments',
+    ],
+    [
+      'read attachment',
+      routes.readAttachment('n/1', 't 1', 'a/1'),
+      { method: 'GET', path: `${T}/attachments/a%2F1` },
+    ],
+    [
+      'respond',
+      routes.respond('n/1', 't 1', 'r 1', { decision: 'allow' } as never),
+      {
+        method: 'POST',
+        path: `${T}/permissions/r%201`,
+        body: { decision: 'allow' },
+      },
+    ],
+    [
+      'steer',
+      routes.steerQueued('n/1', 't 1', 'q/1'),
+      { method: 'POST', path: `${T}/queue/q%2F1/steer` },
+    ],
+    [
+      'step anything but background stops',
+      routes.stepAction('n/1', 't 1', 'u1', 'rm -rf'),
+      { method: 'POST', path: `${T}/steps/u1/stop` },
+    ],
+    [
+      'files',
+      routes.listFiles('n/1', 't 1', 'a b/c'),
+      { method: 'GET', path: `${T}/files?path=a%20b%2Fc` },
+    ],
+    [
+      'plan only on true',
+      routes.setPlanMode('n/1', 't 1', 'true'),
+      { method: 'POST', path: `${T}/plan`, body: { plan: false } },
+    ],
+    [
+      'archive confirms chat folder',
+      routes.setArchived('n/1', 't 1', true),
+      {
+        method: 'POST',
+        path: `${T}/archive`,
+        body: { delete_chat_folder: true },
+      },
+    ],
+    [
+      'unarchive',
+      routes.setArchived('n/1', 't 1', false),
+      { method: 'POST', path: `${T}/unarchive` },
+    ],
+    [
+      'commands',
+      routes.commands('', 'claude', '/w d'),
+      { method: 'GET', path: '/v1/commands?agent=claude&workdir=%2Fw+d' },
+    ],
+    [
+      'search in project',
+      routes.search('n/1', 'x y', '/w'),
+      {
+        method: 'GET',
+        path: '/v1/devices/n%2F1/v1/tasks/search?q=x+y&workdir=%2Fw',
+      },
+    ],
+    ['terminal', routes.terminal('n/1', 't 1'), `${T}/terminal`],
+    ['events', routes.events('n/1'), '/v1/devices/n%2F1/v1/events'],
+  ];
+  it.each(cases)('%s', (_name, got, want) => expect(got).toEqual(want));
+});

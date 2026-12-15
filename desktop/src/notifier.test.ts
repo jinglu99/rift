@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { checkNote, electronNotifier, fileNotifier } from './notifier';
+import { checkNote, electronNotifier } from './notifier';
+import { fileNotifier } from './filenotifier';
 
 const note = { key: 'nB/t1', title: '修登录页', body: '已完成' };
 

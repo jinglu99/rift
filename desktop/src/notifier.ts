@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import type { Note } from './notify';
 
 // Shows one system notification; onClick runs when the user clicks it.
@@ -36,12 +35,5 @@ export function electronNotifier(
     });
     n.on('close', () => live.delete(n));
     n.show();
-  };
-}
-
-// fileNotifier appends each notification as a JSON line instead of showing it, for e2e.
-export function fileNotifier(file: string): Notifier {
-  return (note) => {
-    fs.appendFileSync(file, `${JSON.stringify(note)}\n`);
   };
 }

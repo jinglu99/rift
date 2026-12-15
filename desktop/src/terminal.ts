@@ -13,7 +13,7 @@ export type TerminalEvent =
 // The slice of a `ws` WebSocket this client uses; tests pass a fake.
 export type Socket = {
   on(ev: 'open', f: () => void): void;
-  on(ev: 'message', f: (data: Buffer, isBinary: boolean) => void): void;
+  on(ev: 'message', f: (data: Uint8Array, isBinary: boolean) => void): void;
   on(ev: 'close', f: (code: number) => void): void;
   on(ev: 'error', f: (err: Error) => void): void;
   on(
@@ -22,12 +22,12 @@ export type Socket = {
       req: unknown,
       res: {
         statusCode?: number;
-        on(ev: 'data', f: (c: Buffer) => void): void;
+        on(ev: 'data', f: (c: Uint8Array) => void): void;
         on(ev: 'end', f: () => void): void;
       },
     ) => void,
   ): void;
-  send(data: Buffer | string): void;
+  send(data: Uint8Array | string): void;
   close(): void;
   terminate(): void;
 };
@@ -41,6 +41,8 @@ export type TerminalDeps = {
 };
 
 const statusReplaced = 4000;
+const utf8 = new TextEncoder();
+const utf8d = new TextDecoder();
 const maxBackoff = 30_000;
 
 // TerminalClient keeps one panel attached to its task's terminal, reconnecting from the last offset it saw.
@@ -68,7 +70,7 @@ export class TerminalClient {
   }
 
   write(text: string): void {
-    this.sock?.send(Buffer.from(text, 'utf8'));
+    this.sock?.send(utf8.encode(text));
   }
 
   resize(cols: number, rows: number): void {
@@ -113,7 +115,7 @@ export class TerminalClient {
       }
       let m: TerminalMessage;
       try {
-        m = JSON.parse(data.toString('utf8')) as TerminalMessage;
+        m = JSON.parse(utf8d.decode(data)) as TerminalMessage;
       } catch {
         return;
       }
@@ -135,7 +137,7 @@ export class TerminalClient {
       // riftd refused before upgrading (not owner, project gone, too many, device offline): show why, do not retry.
       this.ended = true;
       let body = '';
-      res.on('data', (c) => (body += c.toString('utf8')));
+      res.on('data', (c) => (body += utf8d.decode(c)));
       res.on('end', () => {
         let error = `终端打不开（${res.statusCode ?? 0}）`;
         try {

@@ -1,0 +1,163 @@
+import { loginBody, serverPath } from './server-routes';
+import type {
+  CreateTaskRequest,
+  LocalLoginRequest,
+  PermissionDecisionRequest,
+  PermissionMode,
+  ProviderDeviceRoute,
+  SaveProviderRequest,
+  SendMessageRequest,
+  UpdateProjectRequest,
+} from '../../shared/types';
+
+// How each Rift call reaches riftd; the desktop main process and the web app both build requests here,
+// so the two cannot drift apart (decision 0077). Pure: no Node, no DOM.
+
+export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
+export type Route = { method: Method; path: string; body?: unknown };
+
+const s = (v: unknown) => String(v ?? '');
+const enc = (v: unknown) => encodeURIComponent(s(v));
+
+export function devicePath(device: string, path: string): string {
+  return device ? `/v1/devices/${encodeURIComponent(device)}${path}` : path;
+}
+
+export const taskPath = (device: unknown, id: unknown) =>
+  devicePath(s(device), `/v1/tasks/${enc(id)}`);
+
+const provider = (id: unknown) => `/v1/providers/${enc(id)}`;
+const queued = (device: unknown, id: unknown, qid: unknown) =>
+  `${taskPath(device, id)}/queue/${enc(qid)}`;
+
+const r = (method: Method, path: string, body?: unknown): Route =>
+  body === undefined ? { method, path } : { method, path, body };
+
+export const routes = {
+  info: () => r('GET', '/v1/info'),
+  account: () => r('GET', '/v1/account'),
+  // The request carries a password: it goes straight to riftd and is never logged or kept on the way.
+  login: (req: LocalLoginRequest) => r('POST', '/v1/login', loginBody(req)),
+  logout: () => r('POST', '/v1/logout'),
+  setTryDirect: (tryDirect: unknown) =>
+    r('PUT', '/v1/account/direct', { try_direct: Boolean(tryDirect) }),
+  // null when the route is off the account allowlist.
+  server: (method: unknown, rest: unknown, body?: unknown): Route | null => {
+    const p = serverPath(method, rest);
+    return p ? r(method as Method, p, body) : null;
+  },
+  devices: () => r('GET', '/v1/devices'),
+  addWorkdir: (path: string) => r('POST', '/v1/workdirs', { path }),
+  removeWorkdir: (path: unknown) =>
+    r('DELETE', '/v1/workdirs', { path: s(path) }),
+  projects: (device: unknown) =>
+    r('GET', devicePath(s(device), '/v1/projects')),
+  updateProject: (device: unknown, req: UpdateProjectRequest) =>
+    r('PUT', devicePath(s(device), '/v1/projects'), {
+      path: s(req?.path),
+      name: s(req?.name),
+      init_script: s(req?.init_script),
+    }),
+  providers: (device: unknown) =>
+    r('GET', devicePath(s(device), '/v1/providers')),
+  createProvider: (req: SaveProviderRequest) => r('POST', '/v1/providers', req),
+  updateProvider: (id: unknown, req: SaveProviderRequest) =>
+    r('PUT', provider(id), req),
+  deleteProvider: (id: unknown, revision: unknown) =>
+    r(
+      'DELETE',
+      `${provider(id)}?revision=${Math.trunc(Number(revision) || 0)}`,
+    ),
+  setProviderRoute: (id: unknown, route: ProviderDeviceRoute) =>
+    r('PUT', `${provider(id)}/route`, route),
+  createTask: (device: unknown, req: CreateTaskRequest) =>
+    r('POST', devicePath(s(device), '/v1/tasks'), req),
+  send: (device: unknown, id: unknown, req: SendMessageRequest) =>
+    r('POST', `${taskPath(device, id)}/messages`, req),
+  // Uploads go to task id, or to staging when id is ''.
+  attachmentUpload: (device: unknown, id: unknown) =>
+    s(id)
+      ? `${taskPath(device, id)}/attachments`
+      : devicePath(s(device), '/v1/attachments'),
+  readAttachment: (device: unknown, id: unknown, aid: unknown) =>
+    r('GET', `${taskPath(device, id)}/attachments/${enc(aid)}`),
+  respond: (
+    device: unknown,
+    id: unknown,
+    rid: unknown,
+    req: PermissionDecisionRequest,
+  ) => r('POST', `${taskPath(device, id)}/permissions/${enc(rid)}`, req),
+  interrupt: (device: unknown, id: unknown) =>
+    r('POST', `${taskPath(device, id)}/interrupt`),
+  editQueued: (device: unknown, id: unknown, qid: unknown, text: unknown) =>
+    r('PUT', queued(device, id, qid), { text }),
+  withdrawQueued: (device: unknown, id: unknown, qid: unknown) =>
+    r('DELETE', queued(device, id, qid)),
+  steerQueued: (device: unknown, id: unknown, qid: unknown) =>
+    r('POST', `${queued(device, id, qid)}/steer`),
+  resumeQueue: (device: unknown, id: unknown) =>
+    r('POST', `${taskPath(device, id)}/queue/resume`),
+  stepAction: (
+    device: unknown,
+    id: unknown,
+    toolUseId: unknown,
+    action: unknown,
+  ) =>
+    r(
+      'POST',
+      `${taskPath(device, id)}/steps/${enc(toolUseId)}/${action === 'background' ? 'background' : 'stop'}`,
+    ),
+  retryInitScript: (device: unknown, id: unknown) =>
+    r('POST', `${taskPath(device, id)}/init-script/retry`),
+  stepOutput: (device: unknown, id: unknown, toolUseId: unknown) =>
+    r('GET', `${taskPath(device, id)}/steps/${enc(toolUseId)}/output`),
+  listFiles: (device: unknown, id: unknown, rel: unknown) =>
+    r('GET', `${taskPath(device, id)}/files?path=${enc(rel)}`),
+  readFile: (device: unknown, id: unknown, rel: unknown) =>
+    r('GET', `${taskPath(device, id)}/files/content?path=${enc(rel)}`),
+  sideQuestions: (device: unknown, id: unknown) =>
+    r('GET', `${taskPath(device, id)}/side-questions`),
+  askSide: (device: unknown, id: unknown, question: unknown) =>
+    r('POST', `${taskPath(device, id)}/side-questions`, {
+      question: s(question),
+    }),
+  setPermissionMode: (device: unknown, id: unknown, mode: PermissionMode) =>
+    r('PUT', `${taskPath(device, id)}/permission_mode`, {
+      permission_mode: mode,
+    }),
+  setPlanMode: (device: unknown, id: unknown, plan: unknown) =>
+    r('POST', `${taskPath(device, id)}/plan`, { plan: plan === true }),
+  setTitle: (device: unknown, id: unknown, title: unknown) =>
+    r('PUT', `${taskPath(device, id)}/title`, { title }),
+  setModel: (device: unknown, id: unknown, model: unknown) =>
+    r('PUT', `${taskPath(device, id)}/model`, { model: s(model) }),
+  // The app asks before archiving a chat, so it always confirms deleting the chat's folder.
+  setArchived: (device: unknown, id: unknown, archived: unknown) =>
+    archived === true
+      ? r('POST', `${taskPath(device, id)}/archive`, {
+          delete_chat_folder: true,
+        })
+      : r('POST', `${taskPath(device, id)}/unarchive`),
+  archiveProject: (device: unknown, workdir: unknown) =>
+    r('POST', devicePath(s(device), '/v1/tasks/archive'), {
+      workdir: s(workdir),
+    }),
+  commands: (device: unknown, agent: unknown, workdir: unknown) =>
+    r(
+      'GET',
+      devicePath(
+        s(device),
+        `/v1/commands?${new URLSearchParams({ agent: s(agent), workdir: s(workdir) })}`,
+      ),
+    ),
+  search: (device: unknown, q: unknown, workdir?: unknown) => {
+    const params = new URLSearchParams({ q: s(q) });
+    if (workdir) params.set('workdir', s(workdir));
+    return r('GET', devicePath(s(device), `/v1/tasks/search?${params}`));
+  },
+  terminal: (device: unknown, id: unknown) =>
+    `${taskPath(device, id)}/terminal`,
+  closeTerminal: (device: unknown, id: unknown) =>
+    r('POST', `${taskPath(device, id)}/terminal/close`),
+  events: (device: string) => devicePath(device, '/v1/events'),
+};

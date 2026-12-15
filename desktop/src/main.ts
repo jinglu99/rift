@@ -28,14 +28,10 @@ import {
 import { type Socket, TerminalClient } from './terminal';
 import { externalUrl } from './links';
 import { browserPartition, guardGuest, hardenWebview } from './webview';
-import { loginBody, serverPath } from './server-routes';
-import { devicePath, StreamHub } from './hub';
-import {
-  checkNote,
-  electronNotifier,
-  fileNotifier,
-  type Notifier,
-} from './notifier';
+import { StreamHub } from './hub';
+import { type Route, routes } from './routes';
+import { checkNote, electronNotifier, type Notifier } from './notifier';
+import { fileNotifier } from './filenotifier';
 import { ensureService, type ServiceState, systemDeps } from './service';
 import type {
   AttachmentRef,
@@ -81,11 +77,7 @@ const createWindow = () => {
   }
 };
 
-const provider = (id: string) =>
-  `/v1/providers/${encodeURIComponent(String(id ?? ''))}`;
-
-const task = (device: string, id: string) =>
-  devicePath(device, `/v1/tasks/${encodeURIComponent(id)}`);
+const call = (r: Route) => riftdRequest(r.method, r.path, r.body);
 
 // Open terminal panels by renderer-chosen handle; closing a window only detaches them (decision 0058).
 const terminals = new Map<
@@ -123,7 +115,7 @@ const startService = () => {
         ? path.join(process.resourcesPath, 'riftd')
         : null,
       appVersion: app.getVersion(),
-      info: () => riftdRequest<Info>('GET', '/v1/info'),
+      info: () => riftdRequest<Info>('GET', routes.info().path),
     }),
   )
     .then((s) => {
@@ -153,27 +145,24 @@ app.whenReady().then(() => {
     await startService();
     return service;
   });
-  ipcMain.handle('riftd:info', () => riftdRequest('GET', '/v1/info'));
-  ipcMain.handle('riftd:account', () => riftdRequest('GET', '/v1/account'));
-  // The request carries a password: it goes straight to riftd and is never logged or kept here.
+  ipcMain.handle('riftd:info', () => call(routes.info()));
+  ipcMain.handle('riftd:account', () => call(routes.account()));
   ipcMain.handle('riftd:login', (_e, req: LocalLoginRequest) =>
-    riftdRequest('POST', '/v1/login', loginBody(req)),
+    call(routes.login(req)),
   );
-  ipcMain.handle('riftd:logout', () => riftdRequest('POST', '/v1/logout'));
+  ipcMain.handle('riftd:logout', () => call(routes.logout()));
   ipcMain.handle('riftd:set-direct', (_e, tryDirect: unknown) =>
-    riftdRequest('PUT', '/v1/account/direct', {
-      try_direct: Boolean(tryDirect),
-    }),
+    call(routes.setTryDirect(tryDirect)),
   );
   ipcMain.handle(
     'riftd:server',
     (_e, method: unknown, rest: unknown, body?: unknown) => {
-      const p = serverPath(method, rest);
-      if (!p) return { ok: false, status: 400, error: '不支持的操作' } as const;
-      return riftdRequest(String(method), p, body);
+      const r = routes.server(method, rest, body);
+      if (!r) return { ok: false, status: 400, error: '不支持的操作' } as const;
+      return call(r);
     },
   );
-  ipcMain.handle('riftd:devices', () => riftdRequest('GET', '/v1/devices'));
+  ipcMain.handle('riftd:devices', () => call(routes.devices()));
   ipcMain.handle('rift:app-version', () => app.getVersion());
   ipcMain.handle('rift:copy', (_e, text: string) => {
     clipboard.writeText(String(text));
@@ -192,66 +181,55 @@ app.whenReady().then(() => {
       ? await dialog.showOpenDialog(win, opts)
       : await dialog.showOpenDialog(opts);
     if (r.canceled || r.filePaths.length === 0) return null;
-    return riftdRequest('POST', '/v1/workdirs', { path: r.filePaths[0] });
+    return call(routes.addWorkdir(r.filePaths[0]));
   });
   ipcMain.handle('riftd:remove-workdir', (_e, dir: string) =>
-    riftdRequest('DELETE', '/v1/workdirs', { path: String(dir ?? '') }),
+    call(routes.removeWorkdir(dir)),
   );
   ipcMain.handle('riftd:projects', (_e, device: string) =>
-    riftdRequest('GET', devicePath(String(device ?? ''), '/v1/projects')),
+    call(routes.projects(device)),
   );
   ipcMain.handle(
     'riftd:update-project',
     (_e, device: string, req: UpdateProjectRequest) =>
-      riftdRequest('PUT', devicePath(String(device ?? ''), '/v1/projects'), {
-        path: String(req?.path ?? ''),
-        name: String(req?.name ?? ''),
-        init_script: String(req?.init_script ?? ''),
-      }),
+      call(routes.updateProject(device, req)),
   );
   // Only paths riftd lists as this device's projects, so the renderer cannot point Finder anywhere.
   ipcMain.handle('rift:show-in-folder', async (_e, dir: unknown) => {
-    const r = await riftdRequest<Project[]>('GET', '/v1/projects');
+    const r = await riftdRequest<Project[]>('GET', routes.projects('').path);
     if (r.ok && r.data.some((p) => p.path === dir))
       shell.showItemInFolder(String(dir));
   });
   ipcMain.handle('riftd:providers', (_e, device: string) =>
-    riftdRequest('GET', devicePath(String(device ?? ''), '/v1/providers')),
+    call(routes.providers(device)),
   );
   // Edits stay on the local socket: a request may carry a key, and riftd keeps keys on this device only.
   ipcMain.handle('riftd:create-provider', (_e, req: SaveProviderRequest) =>
-    riftdRequest('POST', '/v1/providers', req),
+    call(routes.createProvider(req)),
   );
   ipcMain.handle(
     'riftd:update-provider',
     (_e, id: string, req: SaveProviderRequest) =>
-      riftdRequest('PUT', provider(id), req),
+      call(routes.updateProvider(id, req)),
   );
   ipcMain.handle('riftd:delete-provider', (_e, id: string, revision: number) =>
-    riftdRequest(
-      'DELETE',
-      `${provider(id)}?revision=${Math.trunc(Number(revision) || 0)}`,
-    ),
+    call(routes.deleteProvider(id, revision)),
   );
   ipcMain.handle(
     'riftd:provider-route',
     (_e, id: string, route: ProviderDeviceRoute) =>
-      riftdRequest('PUT', `${provider(id)}/route`, route),
+      call(routes.setProviderRoute(id, route)),
   );
   ipcMain.handle(
     'riftd:create-task',
     (_e, device: string, req: CreateTaskRequest) =>
-      riftdRequest('POST', devicePath(device, '/v1/tasks'), req),
+      call(routes.createTask(device, req)),
   );
   ipcMain.handle(
     'riftd:send',
     (_e, device: string, id: string, req: SendMessageRequest) =>
-      riftdRequest('POST', `${task(device, id)}/messages`, req),
+      call(routes.send(device, id, req)),
   );
-  const attachmentUploadPath = (device: string, id: string) =>
-    id
-      ? `${task(String(device ?? ''), String(id))}/attachments`
-      : devicePath(String(device ?? ''), '/v1/attachments');
   ipcMain.handle(
     'riftd:pick-attachments',
     async (e, device: string, id: string, maxCount: number) => {
@@ -279,7 +257,7 @@ app.whenReady().then(() => {
           `单条消息最多只能附带 ${MAX_ATTACHMENTS} 个附件，已忽略超出部分`,
         );
       }
-      const uploadPath = attachmentUploadPath(device, id);
+      const uploadPath = routes.attachmentUpload(device, id);
       for (const filePath of chosen) {
         const name = path.basename(filePath);
         let st: fs.Stats;
@@ -340,7 +318,7 @@ app.whenReady().then(() => {
       const bad = validateFileInput(name, buf.byteLength, mime);
       if (bad) return { ok: false, status: 400, error: bad } as const;
       const r = await riftdUpload<AttachmentRef>(
-        attachmentUploadPath(device, id),
+        routes.attachmentUpload(device, id),
         { name, mime: mime || undefined, data: buf },
       );
       if (!r.ok && r.status === 404) {
@@ -356,7 +334,7 @@ app.whenReady().then(() => {
     'riftd:read-attachment',
     async (_e, device: string, id: string, aid: string, name: string) => {
       const r = await riftdDownload(
-        `${task(String(device ?? ''), String(id))}/attachments/${encodeURIComponent(String(aid ?? ''))}`,
+        routes.readAttachment(device, id, aid).path,
       );
       if (!r.ok) return r;
       return {
@@ -378,130 +356,90 @@ app.whenReady().then(() => {
       id: string,
       rid: string,
       req: PermissionDecisionRequest,
-    ) =>
-      riftdRequest(
-        'POST',
-        `${task(device, id)}/permissions/${encodeURIComponent(rid)}`,
-        req,
-      ),
+    ) => call(routes.respond(device, id, rid, req)),
   );
   ipcMain.handle('riftd:interrupt', (_e, device: string, id: string) =>
-    riftdRequest('POST', `${task(device, id)}/interrupt`),
+    call(routes.interrupt(device, id)),
   );
-  const queued = (device: string, id: string, qid: string) =>
-    `${task(device, id)}/queue/${encodeURIComponent(qid)}`;
   ipcMain.handle(
     'riftd:queue-edit',
     (_e, device: string, id: string, qid: string, text: string) =>
-      riftdRequest('PUT', queued(device, id, qid), { text }),
+      call(routes.editQueued(device, id, qid, text)),
   );
   ipcMain.handle(
     'riftd:queue-withdraw',
     (_e, device: string, id: string, qid: string) =>
-      riftdRequest('DELETE', queued(device, id, qid)),
+      call(routes.withdrawQueued(device, id, qid)),
   );
   ipcMain.handle(
     'riftd:queue-steer',
     (_e, device: string, id: string, qid: string) =>
-      riftdRequest('POST', `${queued(device, id, qid)}/steer`),
+      call(routes.steerQueued(device, id, qid)),
   );
   ipcMain.handle('riftd:queue-resume', (_e, device: string, id: string) =>
-    riftdRequest('POST', `${task(device, id)}/queue/resume`),
+    call(routes.resumeQueue(device, id)),
   );
   ipcMain.handle(
     'riftd:step',
     (_e, device: string, id: string, toolUseId: string, action: string) =>
-      riftdRequest(
-        'POST',
-        `${task(device, id)}/steps/${encodeURIComponent(toolUseId)}/${action === 'background' ? 'background' : 'stop'}`,
-      ),
+      call(routes.stepAction(device, id, toolUseId, action)),
   );
   ipcMain.handle('riftd:retry-init-script', (_e, device: string, id: string) =>
-    riftdRequest('POST', `${task(device, id)}/init-script/retry`),
+    call(routes.retryInitScript(device, id)),
   );
   ipcMain.handle(
     'riftd:step-output',
     (_e, device: string, id: string, toolUseId: string) =>
-      riftdRequest(
-        'GET',
-        `${task(device, id)}/steps/${encodeURIComponent(toolUseId)}/output`,
-      ),
+      call(routes.stepOutput(device, id, toolUseId)),
   );
   ipcMain.handle('riftd:files', (_e, device: string, id: string, rel: string) =>
-    riftdRequest(
-      'GET',
-      `${task(device, id)}/files?path=${encodeURIComponent(String(rel ?? ''))}`,
-    ),
+    call(routes.listFiles(device, id, rel)),
   );
   ipcMain.handle('riftd:file', (_e, device: string, id: string, rel: string) =>
-    riftdRequest(
-      'GET',
-      `${task(device, id)}/files/content?path=${encodeURIComponent(String(rel ?? ''))}`,
-    ),
+    call(routes.readFile(device, id, rel)),
   );
   ipcMain.handle('riftd:side-questions', (_e, device: string, id: string) =>
-    riftdRequest('GET', `${task(device, id)}/side-questions`),
+    call(routes.sideQuestions(device, id)),
   );
   ipcMain.handle(
     'riftd:side-ask',
     (_e, device: string, id: string, question: string) =>
-      riftdRequest('POST', `${task(device, id)}/side-questions`, {
-        question: String(question ?? ''),
-      }),
+      call(routes.askSide(device, id, question)),
   );
   ipcMain.handle(
     'riftd:permission-mode',
     (_e, device: string, id: string, mode: PermissionMode) =>
-      riftdRequest('PUT', `${task(device, id)}/permission_mode`, {
-        permission_mode: mode,
-      }),
+      call(routes.setPermissionMode(device, id, mode)),
   );
   ipcMain.handle(
     'riftd:plan',
     (_e, device: string, id: string, plan: boolean) =>
-      riftdRequest('POST', `${task(device, id)}/plan`, { plan: plan === true }),
+      call(routes.setPlanMode(device, id, plan)),
   );
   ipcMain.handle(
     'riftd:title',
     (_e, device: string, id: string, title: string) =>
-      riftdRequest('PUT', `${task(device, id)}/title`, { title }),
+      call(routes.setTitle(device, id, title)),
   );
   ipcMain.handle(
     'riftd:model',
     (_e, device: string, id: string, model: string) =>
-      riftdRequest('PUT', `${task(device, id)}/model`, {
-        model: String(model ?? ''),
-      }),
+      call(routes.setModel(device, id, model)),
   );
   ipcMain.handle(
     'riftd:archive',
     (_e, device: string, id: string, archived: boolean) =>
-      // The app asks before archiving a chat, so it always confirms deleting the chat's folder.
-      archived === true
-        ? riftdRequest('POST', `${task(device, id)}/archive`, {
-            delete_chat_folder: true,
-          })
-        : riftdRequest('POST', `${task(device, id)}/unarchive`),
+      call(routes.setArchived(device, id, archived)),
   );
   ipcMain.handle(
     'riftd:archive-project',
     (_e, device: string, workdir: string) =>
-      riftdRequest(
-        'POST',
-        devicePath(String(device ?? ''), '/v1/tasks/archive'),
-        { workdir: String(workdir ?? '') },
-      ),
+      call(routes.archiveProject(device, workdir)),
   );
   ipcMain.handle(
     'riftd:commands',
     (_e, device: string, agent: string, workdir: string) =>
-      riftdRequest(
-        'GET',
-        devicePath(
-          String(device ?? ''),
-          `/v1/commands?${new URLSearchParams({ agent: String(agent), workdir: String(workdir) })}`,
-        ),
-      ),
+      call(routes.commands(device, agent, workdir)),
   );
   ipcMain.handle('rift:notify', (e, v: unknown) => {
     const note = checkNote(v);
@@ -518,14 +456,8 @@ app.whenReady().then(() => {
   });
   ipcMain.handle(
     'riftd:search',
-    (_e, device: string, q: string, workdir?: string) => {
-      const params = new URLSearchParams({ q: String(q) });
-      if (workdir) params.set('workdir', String(workdir));
-      return riftdRequest(
-        'GET',
-        devicePath(String(device ?? ''), `/v1/tasks/search?${params}`),
-      );
-    },
+    (_e, device: string, q: string, workdir?: string) =>
+      call(routes.search(device, q, workdir)),
   );
   ipcMain.handle(
     'rift:terminal-open',
@@ -549,7 +481,7 @@ app.whenReady().then(() => {
         });
       }
       const client = new TerminalClient(
-        `${task(String(device ?? ''), String(id))}/terminal`,
+        routes.terminal(device, id),
         String(session ?? ''),
         size(cols, 80),
         size(rows, 24),
@@ -584,10 +516,7 @@ app.whenReady().then(() => {
     detachTerminal(String(handle)),
   );
   ipcMain.handle('riftd:terminal-close', (_e, device: string, id: string) =>
-    riftdRequest(
-      'POST',
-      `${task(String(device ?? ''), String(id))}/terminal/close`,
-    ),
+    call(routes.closeTerminal(device, id)),
   );
   ipcMain.handle('riftd:watch-devices', (_e, ids: string[]) =>
     stream.watch(Array.isArray(ids) ? ids.map(String) : []),
