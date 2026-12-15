@@ -48,7 +48,7 @@ test('a logged-in device shows up online, and offline after it stops', async () 
   await expect(page.getByText('2 台设备，1 台在线')).toBeVisible();
 });
 
-test('a task runs on another device, chosen as the execution device', async () => {
+test('a task runs on another device, chosen as the execution device, and its terminal opens there', async () => {
   const rig = await launch();
   close = rig.close;
   const { page } = rig;
@@ -114,6 +114,19 @@ test('a task runs on another device, chosen as the execution device', async () =
   expect((renamed.data as { title: string }[])[0].title).toBe(
     '在 box 上跑测试',
   );
+
+  // The terminal opens on the execution device, in its project directory.
+  await page.getByRole('button', { name: '右侧栏' }).click();
+  await page
+    .getByRole('region', { name: '添加面板' })
+    .getByRole('button', { name: /^终端/ })
+    .click();
+  const term = page.getByRole('tabpanel', { name: '终端' });
+  await expect(term.getByRole('status')).toHaveCount(0, { timeout: 15_000 });
+  await term.locator('.term-box').click();
+  await page.keyboard.type('pwd');
+  await page.keyboard.press('Enter');
+  await expect(term.locator('.xterm-rows')).toContainText(real);
 
   const onBox = await riftdCall(box.socket, 'GET', '/v1/tasks');
   const onDesk = await riftdCall(rig.socket, 'GET', '/v1/tasks');

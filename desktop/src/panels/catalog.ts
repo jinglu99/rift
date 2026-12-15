@@ -43,7 +43,12 @@ export const catalog: CatalogItem[] = [
     icon: 'message',
   },
   { kind: 'browser', name: '浏览器', desc: '在面板中浏览网页', icon: 'globe' },
-  { name: '终端', desc: '运行命令，查看输出', icon: 'terminal' },
+  {
+    name: '终端',
+    desc: '运行命令，查看输出',
+    icon: 'terminal',
+    kind: 'terminal',
+  },
 ];
 
 export const panelName = (kind: PanelKind) =>

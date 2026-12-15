@@ -99,6 +99,16 @@ describe('riftdRequest', () => {
     });
   });
 
+  it('treats an empty 204 as success', async () => {
+    const socket = await serve((_req, res) => {
+      res.statusCode = 204;
+      res.end();
+    });
+    await expect(
+      riftdRequest('POST', '/v1/tasks/t_1/terminal/close', undefined, socket),
+    ).resolves.toEqual({ ok: true, status: 204, data: undefined });
+  });
+
   it('reports riftd as unreachable with status 0', async () => {
     const r = await riftdRequest(
       'GET',

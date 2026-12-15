@@ -5,7 +5,8 @@ export type PanelKind =
   | 'agents'
   | 'background'
   | 'side'
-  | 'browser';
+  | 'browser'
+  | 'terminal';
 const kinds: readonly string[] = [
   'files',
   'review',
@@ -13,6 +14,7 @@ const kinds: readonly string[] = [
   'background',
   'side',
   'browser',
+  'terminal',
 ] satisfies PanelKind[];
 
 // active null shows the add-panel page.

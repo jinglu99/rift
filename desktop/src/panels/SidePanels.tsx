@@ -11,6 +11,7 @@ import { BrowserPanel } from './BrowserPanel';
 import { panelName } from './catalog';
 import { ReviewPanel } from './ReviewPanel';
 import { SideQuestionPanel } from './SideQuestionPanel';
+import { forgetTerminal, TerminalPanel } from './TerminalPanel';
 import {
   closePanel,
   type PanelKind,
@@ -51,6 +52,14 @@ export function SidePanels(props: {
     background: props.background.length,
     side: null,
     browser: null,
+    terminal: null,
+  };
+  const close = (t: PanelKind) => {
+    if (t === 'terminal') {
+      forgetTerminal(props.device, props.taskId);
+      void window.rift.closeTerminal(props.device, props.taskId);
+    }
+    onChange((p) => closePanel(p, t));
   };
 
   return (
@@ -74,7 +83,7 @@ export function SidePanels(props: {
                 className="x"
                 aria-label={`关闭${panelName(t)}`}
                 title="关闭"
-                onClick={() => onChange((p) => closePanel(p, t))}
+                onClick={() => close(t)}
               >
                 <Icon name="close" size={12} />
               </button>
@@ -139,6 +148,11 @@ export function SidePanels(props: {
       {panels.active === 'browser' && (
         <div className="ppanel" role="tabpanel" aria-label="浏览器">
           <BrowserPanel device={props.device} taskId={props.taskId} />
+        </div>
+      )}
+      {panels.active === 'terminal' && (
+        <div className="ppanel" role="tabpanel" aria-label="终端">
+          <TerminalPanel device={props.device} taskId={props.taskId} />
         </div>
       )}
     </aside>

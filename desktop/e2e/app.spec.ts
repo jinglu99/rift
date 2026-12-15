@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, test } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import {
   admin,
@@ -8,6 +8,7 @@ import {
   repoVersion,
   openNewTask,
   reloadToTasks,
+  riftdCall,
 } from './launch';
 
 let rig: Rig | undefined;
@@ -335,7 +336,7 @@ test('drags the side panel wider, keeps it after a reload, double-click restores
   await expect.poll(() => width(changes)).toBe(360);
 });
 
-test('the add-panel page opens review; unfinished panels are greyed out', async () => {
+test('the add-panel page lists every panel as available and opens review', async () => {
   rig = await launch();
   const { page } = rig;
   await newTask(rig, '[[edits]]');
@@ -350,16 +351,16 @@ test('the add-panel page opens review; unfinished panels are greyed out', async 
   await expect(add.getByText('右侧栏', { exact: true })).toBeVisible();
   await expect(add.getByText('也可通过顶部 + 按钮选择面板')).toBeVisible();
   await expect(add.getByRole('button')).toHaveCount(7);
-  for (const name of ['终端']) {
-    const row = add.getByRole('button', { name: new RegExp(`^${name}`) });
-    await expect(row).toBeDisabled();
-    await expect(row).toContainText('即将推出');
-  }
-  await add.getByRole('button', { name: /^终端/ }).click({ force: true });
-  await expect(add).toBeVisible();
-  await expect(page.getByRole('tab')).toHaveCount(0);
+  await expect(add.getByText('即将推出')).toHaveCount(0);
   await expect(add.getByRole('button', { name: /^审查/ })).toContainText('⌘D');
-  for (const name of ['文件浏览器', '后台任务', '侧边追问', '浏览器'])
+  for (const name of [
+    '文件浏览器',
+    '子 agent',
+    '后台任务',
+    '侧边追问',
+    '浏览器',
+    '终端',
+  ])
     await expect(
       add.getByRole('button', { name: new RegExp(`^${name}`) }),
     ).toBeEnabled();
@@ -862,4 +863,73 @@ test('side questions answer in the panel only, survive a reload and say when the
     '现在呢',
   );
   await expect(side.locator('.sqitem')).toHaveCount(3);
+});
+
+// What the terminal panel shows; xterm draws its rows as DOM text.
+const screen = (panel: Locator) => panel.locator('.xterm-rows');
+
+async function run(rig: Rig, panel: Locator, cmd: string) {
+  await panel.locator('.term-box').click();
+  await rig.page.keyboard.type(cmd);
+  await rig.page.keyboard.press('Enter');
+}
+
+test('the terminal runs commands in the project directory, keeps its shell while away, and closing the tab ends it', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '[[edits]]');
+  await expect(page.getByText('改好了', { exact: true })).toBeVisible();
+  const term = await openPanel(rig, '终端');
+  await expect(term.getByRole('status')).toHaveCount(0, { timeout: 15_000 });
+  await run(rig, term, 'pwd');
+  await expect(screen(term)).toContainText(rig.workdir);
+  await run(rig, term, 'export MARK=kept; echo "[$MARK]"');
+  await expect(screen(term)).toContainText('[kept]');
+
+  // Another task has its own panels; coming back finds the same shell and its output.
+  await newTask(rig, '[[subagent]]');
+  await expect(page.locator('.agent').getByText('已完成 · 1 步')).toBeVisible();
+  await expect(page.getByRole('tabpanel', { name: '终端' })).toHaveCount(0);
+  await page
+    .getByRole('navigation', { name: '任务' })
+    .getByText('[[edits]]')
+    .click();
+  const back = page.getByRole('tabpanel', { name: '终端' });
+  await expect(screen(back)).toContainText('[kept]');
+  await run(rig, back, 'echo "again[$MARK]"');
+  await expect(screen(back)).toContainText('again[kept]');
+
+  // Closing the tab ends the shell; the next terminal is a fresh one.
+  await page.getByRole('button', { name: '关闭终端' }).click();
+  await expect(page.getByRole('tab', { name: '终端' })).toHaveCount(0);
+  const fresh = await openPanel(rig, '终端');
+  await expect(fresh.getByRole('status')).toHaveCount(0, { timeout: 15_000 });
+  await run(rig, fresh, 'echo "fresh[$MARK]"');
+  await expect(screen(fresh)).toContainText('fresh[]');
+  await expect(screen(fresh)).not.toContainText('[kept]');
+});
+
+test('the terminal says why it cannot open and opens after 重试', async () => {
+  const r = await launch();
+  rig = r;
+  const { page } = r;
+  await newTask(rig, '[[edits]]');
+  await expect(page.getByText('改好了', { exact: true })).toBeVisible();
+  const off = await riftdCall(r.socket, 'DELETE', '/v1/workdirs', {
+    path: rig.workdir,
+  });
+  expect(off.status).toBe(200);
+  const term = await openPanel(rig, '终端');
+  await expect(term.getByRole('status')).toContainText(
+    '项目目录已不在允许的工作目录里',
+  );
+
+  const on = await riftdCall(r.socket, 'POST', '/v1/workdirs', {
+    path: rig.workdir,
+  });
+  expect(on.status).toBe(200);
+  await term.getByRole('button', { name: '重试' }).click();
+  await expect(term.getByRole('status')).toHaveCount(0, { timeout: 15_000 });
+  await run(rig, term, 'pwd');
+  await expect(screen(term)).toContainText(rig.workdir);
 });

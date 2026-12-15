@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { Rift } from './rift';
+import type { TerminalEvent } from './terminal';
 
 const rift: Rift = {
   service: () => ipcRenderer.invoke('rift:service'),
@@ -62,6 +63,31 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:commands', device, agent, workdir),
   search: (device, q, workdir) =>
     ipcRenderer.invoke('riftd:search', device, q, workdir),
+  openTerminal: (handle, device, id, cols, rows, session) =>
+    ipcRenderer.invoke(
+      'rift:terminal-open',
+      handle,
+      device,
+      id,
+      cols,
+      rows,
+      session,
+    ),
+  terminalInput: (handle, text) =>
+    ipcRenderer.send('rift:terminal-input', handle, text),
+  resizeTerminal: (handle, cols, rows) =>
+    ipcRenderer.send('rift:terminal-resize', handle, cols, rows),
+  detachTerminal: (handle) =>
+    ipcRenderer.invoke('rift:terminal-detach', handle),
+  closeTerminal: (device, id) =>
+    ipcRenderer.invoke('riftd:terminal-close', device, id),
+  onTerminal: (handle, f) => {
+    const l = (_e: IpcRendererEvent, h: string, ev: TerminalEvent) => {
+      if (h === handle) f(ev);
+    };
+    ipcRenderer.on('rift:terminal-event', l);
+    return () => ipcRenderer.off('rift:terminal-event', l);
+  },
   watchDevices: (ids) => ipcRenderer.invoke('riftd:watch-devices', ids),
   notify: (note) => ipcRenderer.invoke('rift:notify', note),
   onOpenTask: (fn) => {

@@ -34,6 +34,10 @@ export function riftdRequest<T>(
         res.on('data', (c) => (text += c));
         res.on('end', () => {
           const status = res.statusCode ?? 0;
+          if (status === 204) {
+            resolve({ ok: true, status, data: undefined as T });
+            return;
+          }
           let data: unknown;
           try {
             data = JSON.parse(text);

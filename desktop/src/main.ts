@@ -11,7 +11,9 @@ import {
 } from 'electron';
 import path from 'node:path';
 import started from 'electron-squirrel-startup';
-import { riftdRequest } from './riftd';
+import WebSocket from 'ws';
+import { defaultSocketPath, riftdRequest } from './riftd';
+import { type Socket, TerminalClient } from './terminal';
 import { externalUrl } from './links';
 import { browserPartition, guardGuest, hardenWebview } from './webview';
 import { loginBody, serverPath } from './server-routes';
@@ -66,6 +68,21 @@ const createWindow = () => {
 
 const task = (device: string, id: string) =>
   devicePath(device, `/v1/tasks/${encodeURIComponent(id)}`);
+
+// Open terminal panels by renderer-chosen handle; closing a window only detaches them (decision 0058).
+const terminals = new Map<
+  string,
+  { client: TerminalClient; sender: WebContents }
+>();
+const watchedSenders = new WeakSet<WebContents>();
+const detachTerminal = (handle: string) => {
+  terminals.get(handle)?.client.detach();
+  terminals.delete(handle);
+};
+const size = (v: unknown, fallback: number) => {
+  const n = Math.floor(Number(v));
+  return n >= 1 && n <= 1000 ? n : fallback;
+};
 
 let target: WebContents | null = null;
 const stream = new StreamHub({
@@ -332,6 +349,68 @@ app.whenReady().then(() => {
         devicePath(String(device ?? ''), `/v1/tasks/search?${params}`),
       );
     },
+  );
+  ipcMain.handle(
+    'rift:terminal-open',
+    (
+      e,
+      handle: string,
+      device: string,
+      id: string,
+      cols: number,
+      rows: number,
+      session: string,
+    ) => {
+      const key = String(handle);
+      detachTerminal(key);
+      const sender = e.sender;
+      if (!watchedSenders.has(sender)) {
+        watchedSenders.add(sender);
+        sender.once('destroyed', () => {
+          for (const [k, t] of terminals)
+            if (t.sender === sender) detachTerminal(k);
+        });
+      }
+      const client = new TerminalClient(
+        `${task(String(device ?? ''), String(id))}/terminal`,
+        String(session ?? ''),
+        size(cols, 80),
+        size(rows, 24),
+        {
+          connect: (p) =>
+            new WebSocket(
+              `ws+unix://${defaultSocketPath()}:${p}`,
+            ) as unknown as Socket,
+          onEvent: (ev) => {
+            if (!sender.isDestroyed())
+              sender.send('rift:terminal-event', key, ev);
+          },
+          setTimeout: (f, ms) => setTimeout(f, ms),
+          clearTimeout: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
+        },
+      );
+      terminals.set(key, { client, sender });
+      client.open();
+    },
+  );
+  ipcMain.on('rift:terminal-input', (_e, handle: string, text: string) =>
+    terminals.get(String(handle))?.client.write(String(text)),
+  );
+  ipcMain.on(
+    'rift:terminal-resize',
+    (_e, handle: string, cols: number, rows: number) =>
+      terminals
+        .get(String(handle))
+        ?.client.resize(size(cols, 80), size(rows, 24)),
+  );
+  ipcMain.handle('rift:terminal-detach', (_e, handle: string) =>
+    detachTerminal(String(handle)),
+  );
+  ipcMain.handle('riftd:terminal-close', (_e, device: string, id: string) =>
+    riftdRequest(
+      'POST',
+      `${task(String(device ?? ''), String(id))}/terminal/close`,
+    ),
   );
   ipcMain.handle('riftd:watch-devices', (_e, ids: string[]) =>
     stream.watch(Array.isArray(ids) ? ids.map(String) : []),

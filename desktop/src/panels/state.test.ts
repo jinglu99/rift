@@ -79,8 +79,8 @@ describe('loadPanels / savePanels', () => {
     const s = store();
     const p: Panels = {
       open: true,
-      tabs: ['agents', 'review', 'background', 'side'],
-      active: 'side',
+      tabs: ['agents', 'review', 'background', 'side', 'terminal'],
+      active: 'terminal',
     };
     savePanels(s, panelsKey('', 't1'), p);
     expect(loadPanels(s, panelsKey('', 't1'))).toEqual(p);

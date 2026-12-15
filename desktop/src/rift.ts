@@ -2,6 +2,7 @@ import type { Reply } from './riftd';
 import type { DeviceNotice } from './hub';
 import type { Connection } from './stream';
 import type { ServiceState } from './service';
+import type { TerminalEvent } from './terminal';
 import type {
   AgentKind,
   ArchiveTasksResponse,
@@ -25,7 +26,7 @@ import type {
   UpdateProjectRequest,
 } from '../../shared/types';
 
-export type { Connection, DeviceNotice, Reply, ServiceState };
+export type { Connection, DeviceNotice, Reply, ServiceState, TerminalEvent };
 
 // The only door from the renderer to riftd; implemented in preload.ts over IPC.
 export type Rift = {
@@ -149,6 +150,22 @@ export type Rift = {
     q: string,
     workdir?: string,
   ): Promise<Reply<TaskSearchHit[]>>;
+  // openTerminal attaches the panel identified by handle to the task's terminal on its device; events go to onTerminal.
+  openTerminal(
+    handle: string,
+    device: string,
+    id: string,
+    cols: number,
+    rows: number,
+    session: string,
+  ): Promise<void>;
+  terminalInput(handle: string, text: string): void;
+  resizeTerminal(handle: string, cols: number, rows: number): void;
+  // detachTerminal disconnects the panel; the shell keeps running.
+  detachTerminal(handle: string): Promise<void>;
+  // closeTerminal ends the task's terminal and everything running in it.
+  closeTerminal(device: string, id: string): Promise<Reply<unknown>>;
+  onTerminal(handle: string, f: (ev: TerminalEvent) => void): () => void;
   // Follow the events of these remote devices too.
   watchDevices(ids: string[]): Promise<void>;
   // Shows a system notification; clicking it comes back through onOpenTask with its key.
