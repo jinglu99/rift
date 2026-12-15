@@ -164,7 +164,9 @@ func TestResize(t *testing.T) {
 	m, _ := newManager(t, Options{})
 	a, _, r := attach(t, m, "t_1", dir(t))
 	write(t, a, "echo S=$(stty size)\n")
-	r.until(t, `S=24 80`)
+	// Wait for the prompt as well: in the instant between such a command's output and its prompt, macOS
+	// (with bash's job control on) puts a size change straight back to the old one.
+	r.until(t, `(?s)S=24 80.*\$ $`)
 	if err := a.Resize(120, 40); err != nil {
 		t.Fatal(err)
 	}
