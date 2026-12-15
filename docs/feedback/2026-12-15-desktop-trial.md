@@ -27,6 +27,7 @@
 | 17 | 一轮没结束时，希望能选“排队发送”或“插话发送”新提示 | 现在只有一种发法：一轮进行中输入框有字时按钮从“中断”变成“发送”，`internal/tasks/tasks.go` 的 `Send` 把消息立刻写进 Claude 的输入，什么时候被接收由 Claude 自己决定（Claude 在进行中的一轮里会在合适的时机把它收进来）；用户既不能选择，也看不到“已排队”，排着的消息不能改、不能撤回 | 见下方方案 M | 已修复（aa860e3、6755b6b、058fca7、c909f83；决策 0037；真实 Claude 下插话是否并入当前一轮待实测） |
 | 18 | 新建任务的“工作目录”下拉显示完整路径；希望改叫“项目”，在设置页给每个项目配名称、初始化脚本等 | 下拉框（`desktop/src/NewTask.tsx`）直接把白名单路径当选项文字。riftd 的工作目录白名单只存路径（`internal/workdirs`，`GET/POST/DELETE /v1/workdirs`，`protocol.WorkdirRequest` 只有 `path`），没有名称或其他设置；侧边栏分组用 `shared/state.ts` 的 `dirName` 取路径最后一段 | 见下方方案 N | 修复中（会话「Rift 反馈 #18」，worktree fierce-wozniak） |
 | 19 | 右侧栏要像 Cindy 一样能“添加面板”：文件浏览器、审查、Subagent、后台任务、侧边追问、浏览器、终端 | 右侧栏现在只能放两样东西之一：「改动」面板（文件列表，`desktop/src/TaskView.tsx`）或点子 agent 卡片打开的抽屉；没有面板选择页，也没有其余几种面板。其中“浏览文件”是需求 F28，排在 V1.1；后台任务的数据要等 #16 解析 Claude 的任务事件 | 见下方方案 O（分批） | 第 1 批修复中（会话「Rift 反馈 #19 第 1 批」） |
+| 20 | Claude 用 AskUserQuestion 提问时，没有组件展示问题和选项，也没法作答；计划审批（ExitPlanMode）同样只是通用卡片 | riftd 把 AskUserQuestion 当成普通的工具审批（`can_use_tool`）原样交给桌面端：卡片标题是“想使用 AskUserQuestion”，下面直接显示 JSON，只有“批准 / 拒绝”。点“批准”时 riftd 把原输入原样回给 Claude（`internal/agent/claude/claude.go` 的 `Respond`），里面没有回答，Claude 拿不到用户的选择；“全部允许”模式下更是自动批准、用户根本看不到问题（`internal/policy/policy.go`）。Claude Code 2.1.336 收回答的方式是：批准时在 `updatedInput` 里带上 `answers`（键是问题原文，值是选中的选项文字，多选为数组），可选 `annotations` 标“跳过”等 | 见下方方案 P（含计划审批） | 修复中（会话「Rift 反馈 #20」） |
 
 ## 方案（第二版，按“一起装、一起升级，关窗口不停”）
 
@@ -222,6 +223,16 @@
 5. 终端（先单独确认依赖和安全）
 
 每批一个会话，各自写决策、测试、e2e；只做桌面端和 riftd，手机端以后再说。
+
+### P. AskUserQuestion 提问卡片（#20）
+
+- **riftd**：AskUserQuestion 永远不自动批准，任何权限模式下都交给用户（它本来就是问用户的，不是危险操作）；`POST /v1/tasks/{id}/permissions/{rid}` 增加可选的 `answers`（问题原文 → 选项文字，多选为数组），批准时 riftd 把它合进 `updatedInput` 回给 Claude。`answers` 只能回答输入里有的问题，riftd 校验后再交出去；没带 `answers` 的批准对 AskUserQuestion 返回 400，避免再出现“批准了但 Claude 拿不到回答”。协议只增不改，不升 `protocol.Version`，`shared/types.ts` 同步。
+- **桌面端**：输入框上方原来的审批区换成提问卡片：每个问题显示标题（`header`）和问题，选项显示文字和说明；单选点一下就选中，多选可以勾多个；每题都可以选“其他”自己填一句。问题都答完后“提交回答”才能点（⌘↵）。“跳过”走拒绝，并告诉 Claude 用户没回答，Claude 会自己接着往下走。有多个问题时一张卡片里依次排开，不分页。
+- **对话里**：这一步在对话里显示成“提问”，展开能看到问题和用户选了什么，不再显示原始 JSON。
+- **审批卡片**：不再显示“想使用 AskUserQuestion”的通用卡片。
+- **手机端**：这次不改，跟 #5 一起做；在手机上看到的仍是通用审批卡片，但因为 riftd 要求带 `answers`，手机端点“批准”会提示“请在电脑上回答”，不会让 Claude 收到空回答。
+- **测试**：假 Claude 加一个会发 AskUserQuestion 的场景；riftd 测“全部允许下也要等用户”“回答合进 updatedInput”“不存在的问题、多选给了单选题、没带回答 → 400”“跳过 → 拒绝”；桌面端 vitest 测卡片的选中和提交条件，e2e 测单选、多选、其他、跳过四条路。决策写下一个空号。
+- **计划审批（负责人确认一起做）**：ExitPlanMode 同样不自动批准；卡片标题“计划已写好，等你确认”，正文按 Markdown 渲染 `plan`（长了可以滚动），按钮“批准并开始”（⌘↵）和“继续完善”（把输入框里的话作为修改意见拒绝给 Claude，Claude 会改计划再来）。对话里这一步显示成“计划”，展开看全文和结果。Rift 现在有没有进入计划模式的入口、真实 Claude 在 stream-json 下怎么发 ExitPlanMode，由修复会话先查清；如果需要加入口（例如新建任务时选“先出计划”），先在回报里说明，不自己加。
 
 ### H. 账号密码登录（已作废，被 docs/design/accounts-and-devices.md 取代）
 
