@@ -16,10 +16,11 @@
         <span><ryugi-icon symbol="line.3.horizontal.decrease" name="list-filter" size="20"></ryugi-icon></span>
       </span>
     </div>
-    <div class="nav-sub">3 台设备在线 · 1 个任务在等你</div>
+    <div class="nav-sub">3 台设备在线 · 2 个任务在等你</div>
 
     <div class="scroll">
-      <div class="section-h" style="margin-top:4px">等你处理 <span class="count tnum">1</span></div>
+      <div class="section-h" style="margin-top:4px;color:var(--color-text);font:600 15px/20px var(--font-body)"><ryugi-icon name="chevron-down" size="14"></ryugi-icon>mbp</div>
+      <div class="section-h" title="/Users/jinglu/code/rift" style="margin-top:var(--space-sm);font-weight:500"><ryugi-icon name="chevron-down" size="14"></ryugi-icon>rift</div>
       <div class="await">
         <span class="dot awaiting"><i></i></span>
         <div>
@@ -38,7 +39,13 @@
         </div>
       </div>
 
-      <div class="section-h">运行中 <span class="count tnum">2</span></div>
+      <div class="list" style="margin-top:var(--space-sm)">
+        <div class="row compact"><span class="dot done"><ryugi-icon name="check" size="16"></ryugi-icon></span><div class="row-title">给 riftd 加 systemd 服务文件</div><span class="row-time">11:40</span></div>
+        <div class="row compact"><span class="dot done"><ryugi-icon name="check" size="16"></ryugi-icon></span><div class="row-title">整理 Claude Code stream-json 事件类型</div><span class="row-time">10:05</span></div>
+        <div class="row compact"><span class="dot done"><ryugi-icon name="check" size="16"></ryugi-icon></span><div class="row-title">SQLite 事件表加递增序号</div><span class="row-time">08:31</span></div>
+      </div>
+
+      <div class="section-h" title="/Users/jinglu/code/rift-flutter" style="margin-top:var(--space-sm);font-weight:500"><ryugi-icon name="chevron-down" size="14"></ryugi-icon>rift-flutter</div>
       <div class="list">
         <div class="row">
           <span class="dot"><span class="spinner"></span></span>
@@ -52,6 +59,11 @@
           </div>
           <span class="row-time">6 分钟</span>
         </div>
+      </div>
+
+      <div class="section-h" style="color:var(--color-text);font:600 15px/20px var(--font-body)"><ryugi-icon name="chevron-down" size="14"></ryugi-icon>gpu-box</div>
+      <div class="section-h" title="/home/jinglu/rift" style="margin-top:var(--space-sm);font-weight:500"><ryugi-icon name="chevron-down" size="14"></ryugi-icon>rift</div>
+      <div class="list">
         <div class="row">
           <span class="dot"><span class="spinner"></span></span>
           <div style="min-width:0">
@@ -66,7 +78,8 @@
         </div>
       </div>
 
-      <div class="section-h">出错 <span class="count tnum">1</span></div>
+      <div class="section-h" style="color:var(--color-text);font:600 15px/20px var(--font-body)"><ryugi-icon name="chevron-down" size="14"></ryugi-icon>dev-sg</div>
+      <div class="section-h" title="/srv/regress" style="margin-top:var(--space-sm);font-weight:500"><ryugi-icon name="chevron-down" size="14"></ryugi-icon>regress</div>
       <div class="list">
         <div class="row">
           <span class="dot error"><ryugi-icon name="circle-alert" size="16"></ryugi-icon></span>
@@ -82,12 +95,7 @@
         </div>
       </div>
 
-      <div class="section-h">今天完成 <span class="count tnum">3</span></div>
-      <div class="list">
-        <div class="row compact"><span class="dot done"><ryugi-icon name="check" size="16"></ryugi-icon></span><div class="row-title">给 riftd 加 systemd 服务文件</div><span class="row-time">11:40</span></div>
-        <div class="row compact"><span class="dot done"><ryugi-icon name="check" size="16"></ryugi-icon></span><div class="row-title">整理 Claude Code stream-json 事件类型</div><span class="row-time">10:05</span></div>
-        <div class="row compact"><span class="dot done"><ryugi-icon name="check" size="16"></ryugi-icon></span><div class="row-title">SQLite 事件表加递增序号</div><span class="row-time">08:31</span></div>
-      </div>
+      <div class="section-h" style="color:var(--color-text);font:600 15px/20px var(--font-body)"><ryugi-icon name="chevron-right" size="14"></ryugi-icon>lin-mbp <span class="count tnum" style="margin-left:auto;padding:0 8px;border-radius:9999px;background:var(--color-awaiting);color:#fff">等你处理 1</span></div>
     </div>
 
     <div class="dock">
