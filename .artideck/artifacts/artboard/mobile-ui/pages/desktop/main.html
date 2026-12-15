@@ -179,6 +179,7 @@
           <span class="pick mono"><ryugi-icon name="laptop" size="13"></ryugi-icon>mbp</span>
           <span class="pick">Claude Code · Opus 5.5</span>
           <span class="pick"><ryugi-icon name="shield-check" size="13"></ryugi-icon>每次询问</span>
+          <span class="pick" id="plan-pick">先出计划</span>
           <span class="grow"></span>
           <span class="send" aria-label="中断"><i></i></span>
         </div>
@@ -354,7 +355,7 @@
       box.querySelector('.send').outerHTML = '<button class="btn secondary sm">插话<span class="kbd">⌘↵</span></button><button class="btn primary sm">排队<span class="kbd">↵</span></button>';
     }
   }
-  if (props.ask || props.plan) {
+  if (props.ask || props.plan || props.enter) {
     var st = document.createElement('style');
     st.textContent = ''
       + '.card-body{max-height:300px;overflow:auto;margin-top:10px;padding:1px 2px 1px 1px}'
@@ -387,8 +388,17 @@
         + '<div class="ask-own">手机切后台再回来<span style="border-left:1px solid var(--color-text);margin-left:1px;height:14px"></span></div></div></div>'
         + '</div><div class="acts"><button class="btn primary">提交回答<span class="kbd">⌘↵</span></button><span style="flex:1"></span><button class="btn ghost">跳过</button></div></div>';
       box.textContent = '跳过时可以在这里补充说明';
+    } else if (props.enter) {
+      col.lastElementChild.outerHTML = stepRow('进入计划模式', '等你确认');
+      perm.innerHTML = '<span class="ic" style="height:20px"><i class="aw"></i></span><div style="min-width:0">'
+        + '<div class="h">Claude 想先出计划<small>计划写好后会交给你确认，确认前不改文件</small></div>'
+        + '<div class="acts"><button class="btn primary">好，先出计划<span class="kbd">⌘↵</span></button><span style="flex:1"></span><button class="btn ghost">不用，直接做</button></div></div>';
+      box.textContent = '不用计划时可以在这里补充说明';
     } else {
       col.lastElementChild.outerHTML = stepRow('计划', '等你确认');
+      var pp = document.getElementById('plan-pick');
+      pp.textContent = '计划中';
+      pp.style.cssText = 'background:var(--color-fill);color:var(--color-text)';
       perm.innerHTML = '<span class="ic" style="height:20px"><i class="aw"></i></span><div style="min-width:0">'
         + '<div class="h">计划已写好，等你确认<small>批准后开始动手</small></div>'
         + '<div class="card-body plan"><h3>修复重连后事件重复推送</h3><ol>'

@@ -79,7 +79,7 @@ sequenceDiagram
 {"id":"t_01J...","title":"修复断线重连","agent":"claude-code","workdir":"/Users/me/code/rift",
  "permission_mode":"ask","status":"waiting","agent_session_id":"<uuid>","model":"",
  "created_at":"2026-12-14T12:00:00Z","updated_at":"...","last_seq":42,"last_error":"",
- "archived":false} // archived 决策 0055 追加：已归档的任务默认不在列表里显示
+ "archived":false,"plan_mode":false} // archived 决策 0055 追加：已归档的任务默认不在列表里显示；plan_mode 决策 0046 追加：Claude 是否在计划模式
 // status: running | waiting（等审批）| idle（本轮结束，等你发消息）| error | interrupted
 
 // Event
@@ -88,7 +88,7 @@ sequenceDiagram
  "suggested_prefix":"go test"}
 ```
 
-事件类型：`user_message`、`text_delta`、`assistant_text`、`tool_call`、`tool_result`、`permission_request`、`permission_resolved`（带 `decision`、`by`、`reason`：`user` / `auto` / `cancelled` / `expired`；批准提问时带 `answers`，用户拒绝时 `text` 为拒绝说明，决策 0041 追加）、`turn_done`（带 `is_error`、费用）、`status`（任务状态变化）、`error`、`raw`（不认识的消息，原样保留）、`title`（任务改名，`text` 为新标题；决策 0033 追加，客户端不认识的类型一律忽略）、`queue`（排队消息有变化，`queue` 为当前完整队列、空队列省略，`queue_paused` 为是否暂停；决策 0037 追加）、`task_started`（某个工具调用作为 Agent 任务运行：`tool_use_id`、`agent_task_id`、`background`；转到后台后再发一次带 `background: true`；决策 0038 追加）、`task_finished`（`tool_use_id`、`agent_task_id`、`step_status`：`completed` / `failed` / `stopped`，`text` 为摘要；决策 0038 追加）、`init_script_start`（`text` 为要交给 Agent 的第一条消息）、`init_script_output`（`text` 为一段输出）、`init_script_done`（`is_error`、`text` 为失败原因）（后三个决策 0040 追加）。侧边追问和后台输出不产生事件（决策 0043）；Claude 推的 `control_request_progress` 当作静默消息丢弃。
+事件类型：`user_message`、`text_delta`、`assistant_text`、`tool_call`、`tool_result`、`permission_request`、`permission_resolved`（带 `decision`、`by`、`reason`：`user` / `auto` / `cancelled` / `expired`；批准提问时带 `answers`，用户拒绝时 `text` 为拒绝说明，决策 0041 追加）、`turn_done`（带 `is_error`、费用）、`status`（任务状态变化）、`error`、`raw`（不认识的消息，原样保留）、`title`（任务改名，`text` 为新标题；决策 0033 追加，客户端不认识的类型一律忽略）、`queue`（排队消息有变化，`queue` 为当前完整队列、空队列省略，`queue_paused` 为是否暂停；决策 0037 追加）、`task_started`（某个工具调用作为 Agent 任务运行：`tool_use_id`、`agent_task_id`、`background`；转到后台后再发一次带 `background: true`；决策 0038 追加）、`task_finished`（`tool_use_id`、`agent_task_id`、`step_status`：`completed` / `failed` / `stopped`，`text` 为摘要；决策 0038 追加）、`init_script_start`（`text` 为要交给 Agent 的第一条消息）、`init_script_output`（`text` 为一段输出）、`init_script_done`（`is_error`、`text` 为失败原因）（后三个决策 0040 追加）、`plan_mode`（Claude 进入或离开计划模式，`plan_mode` 为当前是否在计划中；决策 0046 追加）。侧边追问和后台输出不产生事件（决策 0043）；Claude 推的 `control_request_progress` 当作静默消息丢弃。
 
 本地接口（只在本地 socket 和 `--dev-listen` 上提供；tailnet 接口仍全部经 `auth.Remote` 拒绝，新路径加进 `TestRemoteDeniesByDefault`）：
 
@@ -100,7 +100,7 @@ sequenceDiagram
 | GET | `/v1/projects` | — | `[Project]`（`path`、`name`、`default_name`、`init_script`、`last_used_at?`；只给设备主人） | 403 不是设备主人（决策 0040 追加） |
 | PUT | `/v1/projects` | `{"path","name","init_script"}` | `Project` | 400 名称只有空白、超过 40 字；403 不是设备主人；404 路径不在白名单（`name` 为空 = 恢复默认；决策 0040 追加） |
 | GET | `/v1/tasks` | — | `[Task]`（按更新时间倒序） | |
-| POST | `/v1/tasks` | `{"workdir","agent","permission_mode","prompt","model?","client_msg_id","skip_init_script?"}`（项目有初始化脚本时先跑脚本再启动 Agent，决策 0040） | `Task` | 400 目录不在白名单、引擎不支持、未安装；409 同一 `client_msg_id` 已建过任务 |
+| POST | `/v1/tasks` | `{"workdir","agent","permission_mode","prompt","model?","client_msg_id","skip_init_script?","plan?"}`（项目有初始化脚本时先跑脚本再启动 Agent，决策 0040；`plan` 为先出计划，决策 0046） | `Task` | 400 目录不在白名单、引擎不支持、未安装；409 同一 `client_msg_id` 已建过任务 |
 | GET | `/v1/tasks/search?q=&workdir=&limit=` | — | `[TaskSearchHit]`：`task`、`title_match`、`seq`（第一处命中的消息，只命中标题为 0）、`snippet`、`matches`；按更新时间倒序，默认 50 条、最多 100；不是设备主人返回 `[]` | 400 关键词为空或超过 200 字、limit 不在 1–100（决策 0054 追加） |
 | GET | `/v1/tasks/{id}` | — | `Task` | 404 |
 | GET | `/v1/tasks/{id}/events?since=N&limit=M` | — | `[Event]` | 404 |
@@ -119,6 +119,7 @@ sequenceDiagram
 | POST | `/v1/tasks/{id}/side-questions` | `{"question"}` | 202 `SideQuestion`（`pending`；riftd 在后台发 `side_question`，最多等 5 分钟，结果写回记录） | 400 空问题、Agent 不支持；404；409 Claude Code 没在运行、上一个追问还没答完（决策 0043 追加） |
 | GET | `/v1/tasks/{id}/files?path=<相对路径>` | — | `DirListing`：`{"path","entries":[{"name","kind":"dir/file/other","size"}],"truncated"}`，任务所在项目里的一个文件夹，文件夹在前，最多 500 项，不列 `.git` | 400 不是文件夹；403 不是设备主人、绝对路径或含 `..` / `.` / 空段、链接跳出项目；404 任务、文件不存在、在 `.git` 里、项目已移出白名单（决策 0056 追加） |
 | GET | `/v1/tasks/{id}/files/content?path=<相对路径>` | — | `FileContent`：`{"path","size","kind":"text/image/binary/too_large","text","mime","data"}`；文本超过 1 MiB、图片超过 5 MiB 回 `too_large` 不读内容，图片 `data` 是 base64 | 400 空路径、是文件夹、不是普通文件；403、404 同上（决策 0056 追加） |
+| POST | `/v1/tasks/{id}/plan` | `{"plan"}` | `Task`（模式变化时追加 `plan_mode` 事件；Claude 没在运行时只记下，下次启动带上） | 400 Agent 不支持计划模式、请求体不对；404（决策 0046 追加） |
 | PUT | `/v1/tasks/{id}/permission_mode` | `{"permission_mode"}` | `Task` | 400 |
 | PUT | `/v1/tasks/{id}/title` | `{"title"}` | `Task`（同时追加 `title` 事件） | 400 去掉首尾空白后为空、超过 100 字；404（决策 0033 追加） |
 | POST | `/v1/tasks/{id}/archive` | — | `Task`（`archived: true`；不改 `updated_at`，不产生事件，只广播任务快照） | 404；409 任务正在运行或等你处理（决策 0055 追加） |
@@ -154,6 +155,8 @@ CREATE INDEX side_questions_task ON side_questions (task_id, seq);
 ALTER TABLE tasks ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
 -- 迁移 5（决策 0054）：搜索任务用的对话文字索引，从已有 events 补齐（只取主对话里的用户消息和回复）
 CREATE VIRTUAL TABLE event_text USING fts5(text, task_id UNINDEXED, seq UNINDEXED, tokenize='trigram');
+-- 迁移 6（决策 0046）：任务是否在计划模式
+ALTER TABLE tasks ADD COLUMN plan_mode INTEGER NOT NULL DEFAULT 0;
 ```
 
 不落盘：任何令牌、环境变量；“总是允许”的前缀只在内存。工作目录白名单在 `~/.rift/config.json`（权限 0600）。
@@ -248,3 +251,4 @@ CREATE VIRTUAL TABLE event_text USING fts5(text, task_id UNINDEXED, seq UNINDEXE
 | 2026-12-15 | 反馈 #16（决策 0038）：新增 `task_started` / `task_finished` 事件和单步终止、转到后台两个接口；有后台步骤在跑时不做空闲回收，进程退出时给后台步骤补 `task_finished` |
 | 2026-12-15 | 反馈 #19 第 2 批（决策 0043）：新增读后台输出、侧边追问两组接口和 `side_questions` 表；没有新事件类型 |
 | 2026-12-15 | 反馈 #25（决策 0054）：新增 `GET /v1/tasks/search` 和 FTS5 表 `event_text`；没有新事件类型 |
+| 2026-12-15 | 反馈 #27（决策 0046）：新建任务和输入框可以先出计划；新增 `Task.plan_mode`、`CreateTaskRequest.plan`、`plan_mode` 事件、`POST /v1/tasks/{id}/plan`，`tasks` 表加 `plan_mode` 列；计划中按每次询问处理 |

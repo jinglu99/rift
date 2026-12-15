@@ -34,7 +34,7 @@
 | 24 | 左侧栏项目菜单里没有“消息免打扰” | 桌面端还没有任何系统通知（任务完成、等审批都不提醒），免打扰无从谈起 | 见下方方案 U | 已修复（321541e；决策 0053；未跑远程 e2e，系统通知本身和点通知打开任务待在真机上看） |
 | 25 | 左侧栏项目菜单里没有“搜索任务” | Rift 没有任务搜索，左侧栏只能翻 | 见下方方案 W | 已修复（2b5e867、088da9b；决策 0054；对话内容按设备各自搜，子 agent 里的内容不进索引；手机端以后做） |
 | 26 | 左侧栏项目菜单里没有“归档所有任务” | Rift 任务没有归档状态，结束的任务一直留在左侧栏 | 见下方方案 S | 已修复（9a34427、15a16a9、834ec13；决策 0055；手机端以后做） |
-| 27 | 没有“先出计划”的入口；Claude 进入计划模式（EnterPlanMode）时也没有专门的确认卡片 | #20 只做了计划写好后的审批（ExitPlanMode），EnterPlanMode 仍是通用审批卡片；新建任务和输入框都没法让 Claude 先出计划 | 见下方方案 R（负责人已确认协议改动和计划期间降为每次询问） | 计划模式自动放行命令的漏洞已修复（db8eb22）；其余修复中（会话「Rift 反馈 #20」） |
+| 27 | 没有“先出计划”的入口；Claude 进入计划模式（EnterPlanMode）时也没有专门的确认卡片 | #20 只做了计划写好后的审批（ExitPlanMode），EnterPlanMode 仍是通用审批卡片；新建任务和输入框都没法让 Claude 先出计划 | 见下方方案 R（负责人已确认协议改动和计划期间降为每次询问） | 方案 R 已实现（决策 0046），待合并；计划模式自动放行命令的漏洞已修复（db8eb22）；手机端跟 #5 一起做（会话「Rift 反馈 #20」） |
 | 28 | 希望 server 做成中继服务，设备之间不能直连时走中继；tsnet 可选，加入了就先试 tsnet，不行再退回中继 | 设备之间只能经 tailnet 互连（`internal/devices` 的 `Dialer` 只经 tsnet 拨号），服务端必须配 Tailscale OAuth 凭证；鉴权第一关是 tailnet WhoIs 标签（`internal/auth`），离开 tailnet 就没有身份；网络屏蔽 UDP / DERP 时设备之间彻底不通 | 见 [relay-and-connectivity.md](../design/relay-and-connectivity.md)：服务端中转 + 设备密钥双向 TLS + 令牌绑定公钥，tsnet 优先、不通退回中转；决策 0047–0052（负责人 2026-12-15 确认）；新开里程碑 M4.6，排在 M4.5 之后 | 设计已确认，待 M4.5 合入后开工（M4.6） |
 
 ## 方案（第二版，按“一起装、一起升级，关窗口不停”）
@@ -277,7 +277,7 @@
 
 **方案**：
 
-- **riftd 启动 Claude**：始终加 `--settings '{"useAutoModeDuringPlan":false}'`，修掉第 5 条。新建任务选了“先出计划”时加 `--permission-mode plan`；恢复会话时不加，以 Claude `init` 报的模式为准。`initialize` 注册 EnterPlanMode 的 PreToolUse 钩子，回调一律回 `ask`，交给 `can_use_tool` 和 Rift 的规则决定。
+- **riftd 启动 Claude**：始终加 `--settings '{"useAutoModeDuringPlan":false}'`，修掉第 5 条。每次启动（含恢复会话）都按任务记下的模式加 `--permission-mode plan|default`，以 riftd 存的为准（实现时定；Claude `init`、`status` 报的模式照样同步回任务）。`initialize` 注册 EnterPlanMode 的 PreToolUse 钩子，回调一律回 `ask`，交给 `can_use_tool` 和 Rift 的规则决定。
 - **riftd 跟踪模式**：从 `init` 和 `system/status` 读 `permissionMode`，变化时更新任务并存库。`policy.Decide` 增加“计划中”这个输入。
 - **协议（只增不改，不升 `protocol.Version`，`shared/types.ts` 同步）**：
   - `CreateTaskRequest.plan`（可选，先出计划）。
