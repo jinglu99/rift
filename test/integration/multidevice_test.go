@@ -234,6 +234,17 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 	if code := a.do("PUT", qpath, protocol.EditQueuedRequest{Text: "远程排队"}, nil); code != 200 {
 		t.Fatalf("edit queued via A: %d", code)
 	}
+	// Withdrawing goes through A as well (decision 0037: the whole queue works over the forward).
+	var second protocol.SendMessageResponse
+	if code := a.do("POST", viaA+"/v1/tasks/"+task.ID+"/messages", protocol.SendMessageRequest{Text: "撤回我", ClientMsgID: "q2", Mode: protocol.SendQueue}, &second); code != 202 || second.Queued == nil {
+		t.Fatalf("queue a second message via A: %d %+v", code, second)
+	}
+	if code := a.do("DELETE", viaA+"/v1/tasks/"+task.ID+"/queue/"+second.Queued.ID, nil, nil); code != 200 {
+		t.Fatalf("withdraw queued via A: %d", code)
+	}
+	if code := a.do("PUT", viaA+"/v1/tasks/"+task.ID+"/queue/"+second.Queued.ID, protocol.EditQueuedRequest{Text: "太晚了"}, nil); code != 409 {
+		t.Fatalf("edit a withdrawn message via A: %d", code)
+	}
 	if code := a.do("POST", viaA+"/v1/tasks/"+task.ID+"/permissions/"+rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}, nil); code != 200 {
 		t.Fatalf("approve via A: %d", code)
 	}

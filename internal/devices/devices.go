@@ -111,7 +111,8 @@ func forwardable(method, path string) bool {
 	case path == "/v1/tasks":
 		return method == http.MethodGet || method == http.MethodPost
 	case strings.HasPrefix(path, "/v1/tasks/"):
-		return method == http.MethodGet || method == http.MethodPost || method == http.MethodPut
+		// DELETE is withdrawing a queued message (decision 0037); the peer has no other DELETE under tasks.
+		return method == http.MethodGet || method == http.MethodPost || method == http.MethodPut || method == http.MethodDelete
 	}
 	return false
 }

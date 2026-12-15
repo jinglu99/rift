@@ -127,6 +127,13 @@ func TestProxy(t *testing.T) {
 		}
 	}
 
+	// Withdrawing a queued message is the one DELETE under /v1/tasks that exists.
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/v1/devices/d_B/v1/tasks/t_1/queue/q_1", nil))
+	if rec.Code != 201 || seen.Method != http.MethodDelete || seen.URL.Path != "/v1/tasks/t_1/queue/q_1" {
+		t.Fatalf("withdraw forward = %d, remote saw %s %s", rec.Code, seen.Method, seen.URL.Path)
+	}
+
 	for _, c := range []struct {
 		method, path string
 		want         int
@@ -142,6 +149,10 @@ func TestProxy(t *testing.T) {
 		{http.MethodPost, "/v1/devices/d_B/v1/projects", 404},
 		{http.MethodDelete, "/v1/devices/d_B/v1/projects", 404},
 		{http.MethodPost, "/v1/devices/d_B/v1/remote-agent", 404},
+
+		{http.MethodDelete, "/v1/devices/d_B/v1/workdirs/x", 404},
+		{http.MethodDelete, "/v1/devices/d_B/v1/events", 404},
+		{http.MethodPatch, "/v1/devices/d_B/v1/tasks/t_1/queue/q_1", 404},
 	} {
 		seen = nil
 		rec := httptest.NewRecorder()
