@@ -45,6 +45,8 @@ type Service struct {
 	mu     sync.Mutex
 	cache  protocol.ProvidersResponse
 	cached bool
+	// creating holds IDs whose key is saved before the server has the provider, so a sync in between keeps the key.
+	creating map[string]bool
 }
 
 // Launch is how a task on this device reaches a provider.
@@ -75,12 +77,31 @@ func (s *Service) fetch(ctx context.Context, b Backend) (protocol.ProvidersRespo
 	defer s.mu.Unlock()
 	if err == nil {
 		s.cache, s.cached = resp, true
+		if err := s.dropDeletedKeys(resp); err != nil {
+			return protocol.ProvidersResponse{}, false, err
+		}
 		return resp, true, nil
 	}
 	if !s.cached || serverRefused(err) {
 		return protocol.ProvidersResponse{}, false, err
 	}
 	return s.cache, false, nil
+}
+
+// dropDeletedKeys removes keys of providers the account no longer has; deleted IDs are never reused. Caller holds s.mu.
+func (s *Service) dropDeletedKeys(resp protocol.ProvidersResponse) error {
+	has, err := s.Secrets.Has()
+	if err != nil {
+		return err
+	}
+	for id := range has {
+		if !s.creating[id] && !slices.ContainsFunc(resp.Providers, func(p protocol.ProviderConfig) bool { return p.ID == id }) {
+			if err := s.Secrets.Delete(id); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // serverRefused tells a server answer (stale login, bad request) from an outage, so only an outage uses the cache.
@@ -188,6 +209,17 @@ func (s *Service) Create(ctx context.Context, req protocol.SaveProviderRequest) 
 	}
 	// Key first: a provider whose home has no key would be unusable everywhere.
 	if key != "" {
+		s.mu.Lock()
+		if s.creating == nil {
+			s.creating = map[string]bool{}
+		}
+		s.creating[p.ID] = true
+		s.mu.Unlock()
+		defer func() {
+			s.mu.Lock()
+			delete(s.creating, p.ID)
+			s.mu.Unlock()
+		}()
 		if err := s.Secrets.Set(p.ID, key); err != nil {
 			return protocol.ProviderView{}, err
 		}

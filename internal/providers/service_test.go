@@ -246,3 +246,30 @@ func TestServiceOutageUsesLastCopy(t *testing.T) {
 		t.Fatal("Forget kept keys")
 	}
 }
+
+// Deleting a provider anywhere removes its key from every device at that device's next sync.
+func TestServiceDropsKeysOfDeletedProviders(t *testing.T) {
+	a, b, _ := twoDevices(t)
+	ctx := context.Background()
+	v, err := a.Create(ctx, gateway)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keep, err := a.Create(ctx, gateway)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Delete(ctx, v.Provider.ID, v.Provider.Revision); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.List(ctx); err != nil {
+		t.Fatal(err)
+	}
+	has, err := a.Secrets.Has()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if has[v.Provider.ID] || !has[keep.Provider.ID] {
+		t.Fatalf("keys left on A = %v", has)
+	}
+}
