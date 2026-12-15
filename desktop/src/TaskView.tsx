@@ -10,6 +10,7 @@ import {
   type Side,
   toggleChanges,
 } from './drawer';
+import { useFollow } from './follow';
 import { Markdown } from './Markdown';
 import { useSideWidth } from './SideHandle';
 import { TitleEditor } from './TitleEditor';
@@ -169,6 +170,19 @@ function Blocks({ items, workdir, onOpen }: BlocksProps) {
   });
 }
 
+// ToLatest floats at the bottom of a feed the reader has scrolled up in.
+function ToLatest(props: { unread: boolean; onClick: () => void }) {
+  return (
+    <div className="tolatest">
+      <button className="tolatest-btn" onClick={props.onClick}>
+        <Icon name="down" size={13} />
+        回到最新
+        {props.unread && <i className="dot" aria-label="有新输出" />}
+      </button>
+    </div>
+  );
+}
+
 // AgentDrawer shows one sub-agent's whole conversation: its instructions, what it did and said, and
 // the result it handed back.
 function AgentDrawer(props: {
@@ -184,10 +198,7 @@ function AgentDrawer(props: {
   const { card, workdir } = props;
   const now = card.state === 'running' ? currentStep(card.items) : null;
   const feedRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = feedRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [card]);
+  const follow = useFollow(feedRef, card, card.key);
   return (
     <aside
       className="insp"
@@ -230,6 +241,12 @@ function AgentDrawer(props: {
               <Markdown text={card.result || '（没有输出）'} />
             </div>
           </div>
+        )}
+        {follow.away && (
+          <ToLatest
+            unread={follow.unread}
+            onClick={() => follow.toBottom(true)}
+          />
         )}
       </div>
       {card.state === 'running' && (
@@ -294,10 +311,7 @@ export function TaskView(props: {
     return () => window.removeEventListener('keydown', onKey);
   }, [side?.kind]);
 
-  useEffect(() => {
-    const el = feedRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [items]);
+  const follow = useFollow(feedRef, items, task.id);
 
   const run = async (
     fn: () => Promise<{ ok: boolean; error?: string } | null>,
@@ -336,7 +350,10 @@ export function TaskView(props: {
         client_msg_id: crypto.randomUUID(),
       }),
     );
-    if (ok) setText('');
+    if (ok) {
+      setText('');
+      follow.toBottom();
+    }
   };
 
   const interrupt = () =>
@@ -429,6 +446,12 @@ export function TaskView(props: {
               onOpen={(key) => setSide(openAgent(key))}
             />
           </div>
+          {follow.away && (
+            <ToLatest
+              unread={follow.unread}
+              onClick={() => follow.toBottom(true)}
+            />
+          )}
         </div>
         <div className="composer">
           {error && (

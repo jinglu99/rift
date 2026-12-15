@@ -241,6 +241,41 @@ test('drags the side panel wider, keeps it after a reload, double-click restores
   await expect.poll(() => width(changes)).toBe(360);
 });
 
+test('scrolling up stops following output until 回到最新', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '[[stream]]');
+  await expect(page.getByText('第 60 段', { exact: true })).toBeVisible();
+
+  const feed = page.locator('.feed');
+  const gap = () =>
+    feed.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+  const top = () => feed.evaluate((el) => el.scrollTop);
+  const height = () => feed.evaluate((el) => el.scrollHeight);
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+  const latest = page.getByRole('button', { name: '回到最新' });
+  await expect(latest).toHaveCount(0);
+
+  await feed.hover();
+  await page.mouse.wheel(0, -600);
+  await expect.poll(gap).toBeGreaterThan(48);
+  await expect(latest).toBeVisible();
+  const held = await top();
+  const before = await height();
+  await expect.poll(height).toBeGreaterThan(before + 100);
+  expect(await top()).toBe(held);
+  await expect(latest.getByLabel('有新输出')).toBeVisible();
+
+  await latest.click();
+  await expect(latest).toHaveCount(0);
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+  const after = await height();
+  await expect.poll(height).toBeGreaterThan(after + 100);
+  expect(await gap()).toBeLessThanOrEqual(1);
+
+  await page.getByRole('button', { name: '中断' }).first().click();
+});
+
 test('renames a task from its title or the sidebar menu', async () => {
   rig = await launch();
   const { page } = rig;

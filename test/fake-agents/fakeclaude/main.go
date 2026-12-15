@@ -5,6 +5,7 @@
 //	[[bash <command>]]  asks to run Bash; allow → result "ok: <command>", deny → denied result
 //	[[read <path>]]     asks to Read the path, same as bash
 //	[[slow]]            streams numbers every 20ms for 10s; an interrupt ends the turn early
+//	[[stream]]          streams 60 paragraphs at once, then one every 100ms for 60s or until interrupted
 //	[[cancelperm]]      asks for Bash, then withdraws the request with control_cancel_request
 //	[[crash]]           exits with status 3 mid-turn
 //	[[recall]]          replies with the previous user message of this session (proves --resume)
@@ -161,6 +162,24 @@ func (f *fake) turn(text string) {
 				return
 			case <-time.After(20 * time.Millisecond):
 				f.delta(fmt.Sprintf("%d\n", i))
+			}
+		}
+	case text == "[[stream]]":
+		for i := 1; i <= 60; i++ {
+			f.delta(fmt.Sprintf("第 %d 段\n\n", i))
+		}
+		deadline := time.After(60 * time.Second)
+		for i := 61; ; i++ {
+			select {
+			case <-f.interrupt:
+				f.result(true, "", "error_during_execution")
+				return
+			case <-deadline:
+				f.text("完成")
+				f.result(false, "完成", "success")
+				return
+			case <-time.After(100 * time.Millisecond):
+				f.delta(fmt.Sprintf("第 %d 段\n\n", i))
 			}
 		}
 	case text == "[[steps]]":
