@@ -152,6 +152,8 @@ CREATE TABLE side_questions (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT 
 CREATE INDEX side_questions_task ON side_questions (task_id, seq);
 -- 迁移 4（决策 0055）：任务归档标记，老任务都是未归档
 ALTER TABLE tasks ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
+-- 迁移 5（决策 0054）：搜索任务用的对话文字索引，从已有 events 补齐（只取主对话里的用户消息和回复）
+CREATE VIRTUAL TABLE event_text USING fts5(text, task_id UNINDEXED, seq UNINDEXED, tokenize='trigram');
 ```
 
 不落盘：任何令牌、环境变量；“总是允许”的前缀只在内存。工作目录白名单在 `~/.rift/config.json`（权限 0600）。
