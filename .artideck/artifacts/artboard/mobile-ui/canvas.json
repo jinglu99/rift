@@ -510,6 +510,30 @@
       },
       "x": 1360,
       "y": 9853
+    },
+    "d-main-project-menu": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 悬停项目分组出现「更多操作」和「新建任务」，菜单：项目设置、新建任务、在访达中打开、复制路径、隐藏项目",
+      "props": {
+        "projectMenu": "local"
+      },
+      "x": 2720,
+      "y": 9853
+    },
+    "d-main-project-menu-remote": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 其他设备上的项目：「在访达中打开」置灰并提示「项目在另一台设备上」",
+      "props": {
+        "projectMenu": "remote"
+      },
+      "x": 4080,
+      "y": 9853
     }
   },
   "groups": {

@@ -33,6 +33,14 @@
   .result.err { border-color: var(--color-error); }
   .result.err .lbl, .result.err .say { color: var(--color-error); }
   .dnow { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 0.5px solid var(--color-separator); font: 400 13px/18px var(--font-body); color: var(--color-text-secondary); }
+  /* 左侧栏项目分组：悬停出现「更多操作」和「新建任务」，菜单可用方向键操作（决策 0045） */
+  .sec-acts { position: absolute; right: 12px; display: flex; gap: 2px; }
+  .sec-act { display: grid; place-items: center; width: 22px; height: 20px; border-radius: 5px; color: var(--color-text-tertiary); }
+  .sec-act.on { background: var(--color-fill); color: var(--color-text); }
+  .ctx-menu .mi { background: transparent; }
+  .ctx-menu .mi.on { background: var(--color-fill); }
+  .ctx-menu .mi.off { color: var(--color-text-tertiary); }
+  .ctx-menu .mi small { display: block; font: 400 11px/14px var(--font-body); color: var(--color-text-tertiary); }
   /* 重命名：侧边栏右键菜单、双击标题原地编辑（决策 0033） */
   .ctx-menu { position: absolute; z-index: 5; min-width: 140px; padding: 4px; border: 0.5px solid var(--color-separator); border-radius: 8px; background: var(--color-surface); box-shadow: 0 8px 28px rgb(0 0 0 / 0.12); }
   .ctx-menu div { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; font: 400 13px/18px var(--font-body); background: var(--color-fill); }
@@ -235,6 +243,50 @@
     m.style.top = (r.top + 22) + 'px';
     m.innerHTML = '<div><ryugi-icon name="pencil" size="14"></ryugi-icon>重命名</div>';
     document.body.appendChild(m);
+  }
+  if ((window.ryugiProps || {}).projectMenu) {
+    var remote = window.ryugiProps.projectMenu === 'remote';
+    var heads = document.querySelectorAll('.side .sec');
+    var head = heads[remote ? 4 : 1];
+    var hr = head.getBoundingClientRect();
+    head.style.background = 'var(--color-fill)';
+    head.style.borderRadius = '6px';
+    var acts = document.createElement('div');
+    acts.className = 'sec-acts';
+    acts.style.top = (hr.bottom - 22) + 'px';
+    acts.style.left = (hr.right - 52) + 'px';
+    acts.style.right = 'auto';
+    acts.style.position = 'fixed';
+    acts.innerHTML = '<span class="sec-act on" title="更多操作"><ryugi-icon name="ellipsis" size="14"></ryugi-icon></span><span class="sec-act" title="新建任务"><ryugi-icon name="square-pen" size="13"></ryugi-icon></span>';
+    document.body.appendChild(acts);
+    // 设备分组只有「新建任务」，悬停时才出现；这里画在本机分组上示意
+    if (!remote) {
+      var dr = heads[0].getBoundingClientRect();
+      var da = document.createElement('div');
+      da.className = 'sec-acts';
+      da.style.position = 'fixed';
+      da.style.top = (dr.bottom - 22) + 'px';
+      da.style.left = (dr.right - 28) + 'px';
+      da.style.opacity = '0.35';
+      da.innerHTML = '<span class="sec-act"><ryugi-icon name="square-pen" size="13"></ryugi-icon></span>';
+      document.body.appendChild(da);
+    }
+    var pm = document.createElement('div');
+    pm.className = 'ctx-menu';
+    pm.style.position = 'fixed';
+    pm.style.left = (hr.right - 52) + 'px';
+    pm.style.top = (hr.bottom + 4) + 'px';
+    pm.style.minWidth = '200px';
+    function mi(icon, label, cls, hint) {
+      return '<div class="mi ' + (cls || '') + '"><ryugi-icon name="' + icon + '" size="14"></ryugi-icon><span>' + label + (hint ? '<small>' + hint + '</small>' : '') + '</span></div>';
+    }
+    pm.innerHTML =
+      mi('settings', '项目设置', 'on') +
+      mi('square-pen', '新建任务') +
+      mi('folder-open', '在访达中打开', remote ? 'off' : '', remote ? '项目在另一台设备上' : '') +
+      mi('copy', '复制路径') +
+      mi('eye-off', '隐藏项目');
+    document.body.appendChild(pm);
   }
   if ((window.ryugiProps || {}).slash) {
     document.querySelector('.dock-perm').remove();
