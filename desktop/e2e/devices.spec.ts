@@ -93,7 +93,7 @@ test('a task runs on another device, chosen as the execution device', async () =
     '空闲',
     { timeout: 20_000 },
   );
-  await page.getByRole('button', { name: '新建任务' }).click();
+  await page.getByRole('button', { name: /^新建任务/ }).click();
   await page.getByLabel('执行设备').selectOption({ label: 'box' });
   await expect(
     page.getByRole('button', { name: '项目', exact: true }),

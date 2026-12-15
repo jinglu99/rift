@@ -30,6 +30,10 @@ const paths = {
   bot: 'M12 8V4H8M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2M2 14h2M20 14h2M15 13v2M9 13v2',
   activity: 'M22 12h-4l-3 9L9 3l-3 9H2',
   message: 'M7.9 20A9 9 0 1 0 4 16.1L2 22z',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  copy: 'M8 8h12v12H8zM16 8V4H4v12h4',
+  'eye-off':
+    'M10.7 5.1A10 10 0 0 1 22 12a13 13 0 0 1-1.7 2.7M14.1 14.2a3 3 0 0 1-4.3-4.3M17.5 17.5A10 10 0 0 1 2 12a13 13 0 0 1 4.5-5.5M2 2l20 20',
 } as const;
 
 export type IconName = keyof typeof paths;

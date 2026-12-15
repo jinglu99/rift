@@ -10,7 +10,7 @@ test.afterEach(async () => {
 
 async function newTask(rig: Rig, prompt: string, mode?: string) {
   const { page } = rig;
-  await page.getByRole('button', { name: '新建任务' }).click();
+  await page.getByRole('button', { name: /^新建任务/ }).click();
   await expect(
     page.getByRole('button', { name: '项目', exact: true }),
   ).toHaveAttribute('title', rig.workdir);
@@ -28,7 +28,7 @@ test('a device that has not joined opens in settings; new task offers this devic
     page.getByRole('button', { name: '设备', exact: true }),
   ).toHaveCount(0);
 
-  await page.getByRole('button', { name: '新建任务' }).click();
+  await page.getByRole('button', { name: /^新建任务/ }).click();
   await expect(page.getByText('要做什么？')).toBeVisible();
   await expect(page.getByLabel('引擎')).toHaveValue('claude-code');
   await expect(page.getByText('还没有任务')).toBeVisible();
@@ -79,7 +79,7 @@ test('new task waits for approval, ⌘↵ approves, and it finishes', async () =
 test('new tasks default to 自动: reading a file goes through, a command still asks', async () => {
   rig = await launch();
   const { page } = rig;
-  await page.getByRole('button', { name: '新建任务' }).click();
+  await page.getByRole('button', { name: /^新建任务/ }).click();
   await expect(page.getByLabel('权限')).toHaveValue('auto');
   await expect(page.getByLabel('权限').locator('option:checked')).toHaveText(
     '自动',
@@ -101,7 +101,7 @@ test('new tasks default to 自动: reading a file goes through, a command still 
 test('typing / lists Claude commands, picks one and sends it as typed', async () => {
   rig = await launch();
   const { page } = rig;
-  await page.getByRole('button', { name: '新建任务' }).click();
+  await page.getByRole('button', { name: /^新建任务/ }).click();
   await expect(
     page.getByRole('button', { name: '项目', exact: true }),
   ).toHaveAttribute('title', rig.workdir);

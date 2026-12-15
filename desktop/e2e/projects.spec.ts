@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { launch, type Rig } from './launch';
+import { launch, riftdCall, type Rig } from './launch';
 
 let rig: Rig | undefined;
 test.afterEach(async () => {
@@ -25,7 +25,7 @@ async function setScript(page: Page, script: string) {
 }
 
 async function startTask(page: Page, prompt: string) {
-  await page.getByRole('button', { name: '新建任务' }).click();
+  await page.getByRole('button', { name: /^新建任务/ }).click();
   await page.getByLabel('要做的事').fill(prompt);
   await page.getByLabel('要做的事').press('Enter');
 }
@@ -40,7 +40,7 @@ test('a renamed project shows its name in new task and the sidebar, and can go b
   await page.getByRole('button', { name: '保存' }).click();
   await expect(page.getByText('已保存')).toBeVisible();
 
-  await page.getByRole('button', { name: '新建任务' }).click();
+  await page.getByRole('button', { name: /^新建任务/ }).click();
   const picker = page.getByRole('button', { name: '项目', exact: true });
   await expect(picker).toContainText('网站前端');
   await expect(picker).toHaveAttribute('title', rig.workdir);
@@ -106,7 +106,7 @@ test('turning off the init script switch starts the task without running it', as
   await openProject(page, 'proj');
   await setScript(page, 'touch ran-init');
 
-  await page.getByRole('button', { name: '新建任务' }).click();
+  await page.getByRole('button', { name: /^新建任务/ }).click();
   const run = page.getByRole('checkbox', { name: '运行初始化脚本' });
   await expect(run).toBeChecked();
   await run.uncheck();
@@ -115,4 +115,150 @@ test('turning off the init script switch starts the task without running it', as
   await expect(page.getByText('收到：不用脚本')).toBeVisible();
   await expect(page.getByRole('group', { name: '初始化脚本' })).toHaveCount(0);
   expect(fs.existsSync(path.join(rig.workdir, 'ran-init'))).toBe(false);
+});
+
+async function addProject(rig: Rig & { socket: string }, name: string) {
+  const dir = path.join(path.dirname(rig.workdir), name);
+  fs.mkdirSync(dir);
+  const real = fs.realpathSync(dir);
+  const r = await riftdCall(rig.socket, 'POST', '/v1/workdirs', { path: real });
+  expect(r.status).toBe(200);
+  return real;
+}
+
+test('a project group shows its buttons on hover: new task starts there, the menu opens its settings and works by keyboard', async () => {
+  const r = await launch();
+  rig = r;
+  const { page } = r;
+  const site = await addProject(r, 'site');
+  await startTask(page, '在 proj 里');
+  await expect(page.getByText('收到：在 proj 里')).toBeVisible();
+  await page.getByRole('button', { name: /^新建任务/ }).click();
+  await page.getByRole('button', { name: '项目', exact: true }).click();
+  await page.getByRole('option', { name: 'site' }).click();
+  await page.getByLabel('要做的事').fill('在 site 里');
+  await page.getByLabel('要做的事').press('Enter');
+  await expect(page.getByText('收到：在 site 里')).toBeVisible();
+
+  const dir = tasks(page).getByRole('region', { name: r.workdir });
+  const more = dir.getByRole('button', { name: 'proj 的更多操作' });
+  const newIn = dir.getByRole('button', { name: '在 proj 中新建任务' });
+  await expect(more).toBeHidden();
+  await dir.getByRole('button', { name: 'proj', exact: true }).hover();
+  await expect(more).toBeVisible();
+  await expect(newIn).toBeVisible();
+
+  const dev = tasks(page).getByRole('region', { name: '本机', exact: true });
+  await dev.getByRole('button', { name: '本机', exact: true }).hover();
+  await expect(
+    dev.getByRole('button', { name: '在 本机 上新建任务' }),
+  ).toBeVisible();
+  await expect(
+    dev.getByRole('button', { name: '本机 的更多操作' }),
+  ).toHaveCount(0);
+
+  // site was used last, so landing on proj proves the button chose it.
+  await dir.getByRole('button', { name: 'proj', exact: true }).hover();
+  await newIn.click();
+  await expect(page.locator('.head .title')).toHaveText('新建任务');
+  const picker = page.getByRole('button', { name: '项目', exact: true });
+  await expect(picker).toHaveAttribute('title', r.workdir);
+  await expect(page.getByLabel('执行设备')).toHaveValue('');
+  await page.getByRole('button', { name: /^新建任务/ }).click();
+  await expect(picker).toHaveAttribute('title', r.workdir);
+
+  await dir.getByRole('button', { name: 'proj', exact: true }).hover();
+  await more.click();
+  const menu = page.getByRole('menu', { name: 'proj 的操作' });
+  await expect(menu.getByRole('menuitem')).toHaveText([
+    '项目设置',
+    '新建任务',
+    '在访达中打开',
+    '复制路径',
+    '隐藏项目',
+  ]);
+  await expect(menu.getByRole('menuitem', { name: '项目设置' })).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(menu.getByRole('menuitem', { name: '隐藏项目' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(menu.getByRole('menuitem', { name: '新建任务' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(more).toBeFocused();
+
+  await more.click();
+  await expect(menu.getByRole('menuitem', { name: '项目设置' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.head .title')).toHaveText('项目设置');
+  await expect(page.getByLabel('项目路径')).toHaveText(r.workdir);
+  expect(site).not.toBe(r.workdir);
+});
+
+test('a hidden project leaves the sidebar and comes back from the settings project list', async () => {
+  const r = await launch();
+  rig = r;
+  const { page } = r;
+  await startTask(page, '你好');
+  await expect(page.getByText('收到：你好')).toBeVisible();
+  const dir = tasks(page).getByRole('region', { name: r.workdir });
+  await dir.getByRole('button', { name: 'proj', exact: true }).hover();
+  await dir.getByRole('button', { name: 'proj 的更多操作' }).click();
+  await page.getByRole('menuitem', { name: '隐藏项目' }).click();
+  await expect(dir).toHaveCount(0);
+  await expect(tasks(page).getByText('你好')).toHaveCount(0);
+
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  const projects = page.getByRole('region', { name: '项目', exact: true });
+  await expect(projects).toContainText('已从左侧栏隐藏');
+  await projects.getByRole('button', { name: '取消隐藏 proj' }).click();
+  await expect(projects).not.toContainText('已从左侧栏隐藏');
+  await expect(
+    dir.getByRole('button', { name: 'proj', exact: true }),
+  ).toBeVisible();
+  await expect(tasks(page).getByText('你好')).toBeVisible();
+});
+
+test('the menu of a project on another device cannot open it in Finder', async () => {
+  const r = await launch({ network: true });
+  rig = r;
+  const { page } = r;
+  const box = await r.network!.addDevice(r.socket, 'box');
+  const workdir = path.join(box.home, 'proj');
+  fs.mkdirSync(workdir);
+  const real = fs.realpathSync(workdir);
+  expect(
+    (await riftdCall(box.socket, 'POST', '/v1/workdirs', { path: real }))
+      .status,
+  ).toBe(200);
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'box' })).toContainText(
+    '空闲',
+    { timeout: 20_000 },
+  );
+  await page.getByRole('button', { name: /^新建任务/ }).click();
+  await page.getByLabel('执行设备').selectOption({ label: 'box' });
+  await expect(
+    page.getByRole('button', { name: '项目', exact: true }),
+  ).toHaveAttribute('title', real);
+  await page.getByLabel('要做的事').fill('在 box 上');
+  await page.getByLabel('要做的事').press('Enter');
+  await expect(page.getByText('收到：在 box 上')).toBeVisible();
+
+  const dir = tasks(page)
+    .getByRole('region', { name: 'box' })
+    .getByRole('region', { name: real });
+  await dir.getByRole('button', { name: 'proj', exact: true }).hover();
+  await dir.getByRole('button', { name: 'proj 的更多操作' }).click();
+  const finder = page.getByRole('menuitem', { name: /在访达中打开/ });
+  await expect(finder).toBeDisabled();
+  await expect(finder).toContainText('项目在另一台设备上');
+  await expect(page.getByRole('menuitem', { name: '复制路径' })).toBeEnabled();
+  await page.getByRole('menuitem', { name: '新建任务' }).click();
+  await expect(
+    page.getByLabel('执行设备').locator('option:checked'),
+  ).toHaveText('box');
+  await expect(
+    page.getByRole('button', { name: '项目', exact: true }),
+  ).toHaveAttribute('title', real);
 });

@@ -1,6 +1,12 @@
 import { agentShort, relativeTime } from '../../shared/format';
-import { Icon } from './Icon';
-import { useEffect, useRef, useState } from 'react';
+import { Icon, type IconName } from './Icon';
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { TitleEditor } from './TitleEditor';
 import { type DeviceTask, groupTasks } from '../../shared/state';
 import { ProjectIcon } from './ProjectIcon';
@@ -72,6 +78,12 @@ export function Sidebar(props: {
   onSettings: () => void;
   now: Date;
   projectName?: (device: string, workdir: string) => string | undefined;
+  // Project groups the user hid on this desktop (keys from hiddenKey).
+  hidden: ReadonlySet<string>;
+  onHide: (device: string, workdir: string) => void;
+  // Opens new task with the device, and the project when given, already chosen.
+  onNewIn: (device: string, workdir?: string) => void;
+  onProjectSettings: (device: string, workdir: string) => void;
 }) {
   const devices = props.devices.length
     ? sortDevices(props.devices).map((d) => ({
@@ -87,15 +99,28 @@ export function Sidebar(props: {
       .map((d) => d.info.device_id),
     props.deviceName,
     props.projectName,
-  );
+  )
+    .map((g) => {
+      const dirs = g.dirs.filter((d) => !props.hidden.has(d.key));
+      return { ...g, dirs, waiting: dirs.reduce((n, d) => n + d.waiting, 0) };
+    })
+    .filter((g) => g.dirs.length > 0);
   const [collapsed, setCollapsed] = useState(() =>
     loadCollapsed(window.localStorage),
   );
-  const [menu, setMenu] = useState<{
-    key: string;
-    x: number;
-    y: number;
-  } | null>(null);
+  const [menu, setMenu] = useState<
+    | { kind: 'task'; key: string; x: number; y: number }
+    | {
+        kind: 'dir';
+        key: string;
+        device: string;
+        workdir: string;
+        name: string;
+        x: number;
+        y: number;
+      }
+    | null
+  >(null);
   const [editing, setEditing] = useState<string | null>(null);
   const toggle = (key: string) =>
     setCollapsed((c) => toggleCollapsed(window.localStorage, c, key));
@@ -124,6 +149,16 @@ export function Sidebar(props: {
                 waiting={g.waiting}
                 onToggle={() => toggle(g.key)}
                 className="sec dev"
+                actions={
+                  <button
+                    className="sec-act"
+                    aria-label={`在 ${g.name} 上新建任务`}
+                    title="新建任务"
+                    onClick={() => props.onNewIn(g.device)}
+                  >
+                    <Icon name="pen" size={13} />
+                  </button>
+                }
               >
                 {g.name}
               </GroupHead>
@@ -139,6 +174,51 @@ export function Sidebar(props: {
                         className="sec dir"
                         title={d.workdir}
                         icon={d.project ? d.name.split(' · ')[0] : undefined}
+                        pinned={menu?.key === d.key}
+                        actions={
+                          d.project && (
+                            <>
+                              <button
+                                className="sec-act"
+                                aria-label={`${d.name} 的更多操作`}
+                                aria-haspopup="menu"
+                                aria-expanded={menu?.key === d.key}
+                                title="更多操作"
+                                // Keeps the outside-click handler from closing the menu just before this click toggles it.
+                                onMouseDown={(e) => e.stopPropagation()}
+                                onClick={(e) => {
+                                  const r =
+                                    e.currentTarget.getBoundingClientRect();
+                                  setMenu(
+                                    menu?.key === d.key
+                                      ? null
+                                      : {
+                                          kind: 'dir',
+                                          key: d.key,
+                                          device: g.device,
+                                          workdir: d.workdir,
+                                          name: d.name,
+                                          x: r.left,
+                                          y: r.bottom + 4,
+                                        },
+                                  );
+                                }}
+                              >
+                                <Icon name="more" size={14} />
+                              </button>
+                              <button
+                                className="sec-act"
+                                aria-label={`在 ${d.name} 中新建任务`}
+                                title="新建任务"
+                                onClick={() =>
+                                  props.onNewIn(g.device, d.workdir)
+                                }
+                              >
+                                <Icon name="pen" size={13} />
+                              </button>
+                            </>
+                          )
+                        }
                       >
                         {d.name}
                       </GroupHead>
@@ -164,7 +244,9 @@ export function Sidebar(props: {
                               on={t.key === props.selected}
                               now={props.now}
                               onSelect={props.onSelect}
-                              onMenu={(x, y) => setMenu({ key: t.key, x, y })}
+                              onMenu={(x, y) =>
+                                setMenu({ kind: 'task', key: t.key, x, y })
+                              }
                             />
                           ),
                         )}
@@ -175,15 +257,56 @@ export function Sidebar(props: {
           );
         })}
       </nav>
-      {menu && (
-        <TaskMenu
+      {menu?.kind === 'task' && (
+        <Menu
           x={menu.x}
           y={menu.y}
-          onRename={() => {
-            setEditing(menu.key);
-            setMenu(null);
-          }}
+          label="任务操作"
           onClose={() => setMenu(null)}
+          items={[
+            {
+              label: '重命名',
+              icon: 'pen',
+              onPick: () => setEditing(menu.key),
+            },
+          ]}
+        />
+      )}
+      {menu?.kind === 'dir' && (
+        <Menu
+          x={menu.x}
+          y={menu.y}
+          label={`${menu.name} 的操作`}
+          onClose={() => setMenu(null)}
+          items={[
+            {
+              label: '项目设置',
+              icon: 'settings',
+              onPick: () => props.onProjectSettings(menu.device, menu.workdir),
+            },
+            {
+              label: '新建任务',
+              icon: 'pen',
+              onPick: () => props.onNewIn(menu.device, menu.workdir),
+            },
+            {
+              label: '在访达中打开',
+              icon: 'folder',
+              onPick: () => void window.rift.showInFolder(menu.workdir),
+              disabled: menu.device !== '',
+              hint: menu.device !== '' ? '项目在另一台设备上' : undefined,
+            },
+            {
+              label: '复制路径',
+              icon: 'copy',
+              onPick: () => void window.rift.copy(menu.workdir),
+            },
+            {
+              label: '隐藏项目',
+              icon: 'eye-off',
+              onPick: () => props.onHide(menu.device, menu.workdir),
+            },
+          ]}
         />
       )}
       <div className="side-foot">
@@ -216,26 +339,37 @@ function GroupHead(props: {
   title?: string;
   // Project name to draw a letter icon for; plain directories get none.
   icon?: string;
+  // Buttons shown on hover; pinned keeps them shown while their menu is open.
+  actions?: ReactNode;
+  pinned?: boolean;
   children: string;
 }) {
   return (
-    <button
-      className={`${props.className}${props.open ? ' open' : ''}`}
-      aria-expanded={props.open}
-      title={props.title}
-      onClick={props.onToggle}
-    >
-      <span className="chev">
-        <Icon name="chevron" size={12} />
-      </span>
-      {props.icon !== undefined && <ProjectIcon name={props.icon} size={14} />}
-      <span className="name">{props.children}</span>
-      {!props.open && props.waiting > 0 && (
-        <span className="wait tnum" aria-label={`${props.waiting} 个等你处理`}>
-          {props.waiting}
+    <div className={`sec-row${props.pinned ? ' pinned' : ''}`}>
+      <button
+        className={`${props.className}${props.open ? ' open' : ''}`}
+        aria-expanded={props.open}
+        title={props.title}
+        onClick={props.onToggle}
+      >
+        <span className="chev">
+          <Icon name="chevron" size={12} />
         </span>
-      )}
-    </button>
+        {props.icon !== undefined && (
+          <ProjectIcon name={props.icon} size={14} />
+        )}
+        <span className="name">{props.children}</span>
+        {!props.open && props.waiting > 0 && (
+          <span
+            className="wait tnum"
+            aria-label={`${props.waiting} 个等你处理`}
+          >
+            {props.waiting}
+          </span>
+        )}
+      </button>
+      {props.actions && <div className="sec-acts">{props.actions}</div>}
+    </div>
   );
 }
 
@@ -268,23 +402,38 @@ function TaskItem(props: {
   );
 }
 
+type MenuItem = {
+  label: string;
+  icon: IconName;
+  onPick: () => void;
+  disabled?: boolean;
+  hint?: string;
+};
+
 // A drawn menu rather than Electron's, so it looks like the rest of the app and e2e can reach it.
-function TaskMenu(props: {
+function Menu(props: {
   x: number;
   y: number;
-  onRename: () => void;
+  label: string;
+  items: MenuItem[];
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const close = useRef(props.onClose);
   close.current = props.onClose;
   useEffect(() => {
-    ref.current?.querySelector('button')?.focus();
+    const opener = document.activeElement as HTMLElement | null;
+    ref.current
+      ?.querySelector<HTMLButtonElement>('button:not(:disabled)')
+      ?.focus();
     const down = (e: MouseEvent) => {
       if (!ref.current?.contains(e.target as Node)) close.current();
     };
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close.current();
+      if (e.key === 'Escape') {
+        close.current();
+        opener?.focus();
+      }
     };
     const gone = () => close.current();
     window.addEventListener('mousedown', down);
@@ -298,18 +447,48 @@ function TaskMenu(props: {
       window.removeEventListener('resize', gone);
     };
   }, []);
+  const move = (e: ReactKeyboardEvent) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!step || !ref.current) return;
+    e.preventDefault();
+    const items = [
+      ...ref.current.querySelectorAll<HTMLButtonElement>(
+        'button:not(:disabled)',
+      ),
+    ];
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    items[(at + step + items.length) % items.length]?.focus();
+  };
+  const height = props.items.length * 32 + 16;
   return (
     <div
       ref={ref}
       className="ctx-menu"
       role="menu"
-      aria-label="任务操作"
-      style={{ left: props.x, top: Math.min(props.y, window.innerHeight - 48) }}
+      aria-label={props.label}
+      onKeyDown={move}
+      style={{
+        left: Math.min(props.x, window.innerWidth - 220),
+        top: Math.max(8, Math.min(props.y, window.innerHeight - height)),
+      }}
     >
-      <button role="menuitem" onClick={props.onRename}>
-        <Icon name="pen" size={14} />
-        重命名
-      </button>
+      {props.items.map((it) => (
+        <button
+          key={it.label}
+          role="menuitem"
+          disabled={it.disabled}
+          onClick={() => {
+            props.onClose();
+            it.onPick();
+          }}
+        >
+          <Icon name={it.icon} size={14} />
+          <span className="mi-label">
+            {it.label}
+            {it.hint && <span className="mi-hint">{it.hint}</span>}
+          </span>
+        </button>
+      ))}
     </div>
   );
 }

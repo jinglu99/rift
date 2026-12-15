@@ -135,8 +135,14 @@ export function SettingsView(props: {
   onRefresh: () => void;
   projects: Record<string, Project[] | undefined>;
   onProjects: (device: string) => Promise<Project[] | null>;
+  // A project to open straight away, e.g. from the sidebar's project menu.
+  initialProject?: ProjectRef | null;
+  hidden: ReadonlySet<string>;
+  onUnhide: (p: ProjectRef) => void;
 }) {
-  const [open, setOpen] = useState<ProjectRef | null>(null);
+  const [open, setOpen] = useState<ProjectRef | null>(
+    props.initialProject ?? null,
+  );
   const project = open
     ? props.projects[open.device]?.find((p) => p.path === open.path)
     : undefined;
@@ -188,6 +194,8 @@ export function SettingsView(props: {
             projects={props.projects}
             onProjects={props.onProjects}
             onOpen={setOpen}
+            hidden={props.hidden}
+            onUnhide={props.onUnhide}
           />
           <DevicesSection devices={props.devices} now={props.now} />
         </div>

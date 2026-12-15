@@ -118,10 +118,12 @@ export function NewTask(props: {
   projects: Record<string, Project[] | undefined>;
   onProjects: (device: string) => Promise<Project[] | null>;
   onCreated: (t: Task, device: string) => void;
+  // Device and project chosen up front, e.g. from a sidebar group's new task button.
+  initial?: { device: string; workdir?: string };
 }) {
   const [prompt, setPrompt] = useState('');
-  const [device, setDevice] = useState('');
-  const [workdir, setWorkdir] = useState('');
+  const [device, setDevice] = useState(props.initial?.device ?? '');
+  const [workdir, setWorkdir] = useState(props.initial?.workdir ?? '');
   const [runInit, setRunInit] = useState(true);
   const [mode, setMode] = useState<PermissionMode>('auto');
   const [agent, setAgent] = useState<AgentKind>('claude-code');

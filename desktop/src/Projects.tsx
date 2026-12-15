@@ -4,6 +4,7 @@ import { projectLabels } from '../../shared/projects';
 import type { Device, Info, Project } from '../../shared/types';
 import { Icon } from './Icon';
 import { ProjectIcon } from './ProjectIcon';
+import { hiddenKey } from './hidden';
 
 export type ProjectRef = { device: string; path: string };
 
@@ -20,6 +21,9 @@ export function ProjectsSection(props: {
   projects: Record<string, Project[] | undefined>;
   onProjects: (device: string) => Promise<Project[] | null>;
   onOpen: (p: ProjectRef) => void;
+  // Projects hidden from the sidebar on this desktop; each gets a button to show it again.
+  hidden: ReadonlySet<string>;
+  onUnhide: (p: ProjectRef) => void;
 }) {
   const [error, setError] = useState('');
   const remote = sortDevices(props.devices).filter((d) => d.online && !d.local);
@@ -74,19 +78,50 @@ export function ProjectsSection(props: {
               )}
               {[...list]
                 .sort((a, b) => a.name.localeCompare(b.name))
-                .map((p) => (
-                  <button
-                    key={p.path}
-                    className="gr prow"
-                    title={p.path}
-                    onClick={() => props.onOpen({ device: g.id, path: p.path })}
-                  >
-                    <ProjectIcon name={p.name} size={22} />
-                    <span>{labels.get(p.path)}</span>
-                    <span className="path grow">{p.path}</span>
-                    <Icon name="chevron" size={12} />
-                  </button>
-                ))}
+                .map((p) => {
+                  const row = (
+                    <>
+                      <ProjectIcon name={p.name} size={22} />
+                      <span>{labels.get(p.path)}</span>
+                      <span className="path grow">{p.path}</span>
+                      <Icon name="chevron" size={12} />
+                    </>
+                  );
+                  const open = () =>
+                    props.onOpen({ device: g.id, path: p.path });
+                  if (!props.hidden.has(hiddenKey(g.id, p.path)))
+                    return (
+                      <button
+                        key={p.path}
+                        className="gr prow"
+                        title={p.path}
+                        onClick={open}
+                      >
+                        {row}
+                      </button>
+                    );
+                  return (
+                    <div key={p.path} className="gr">
+                      <button
+                        className="prow prow-in"
+                        title={p.path}
+                        onClick={open}
+                      >
+                        {row}
+                      </button>
+                      <span className="meta">已从左侧栏隐藏</span>
+                      <button
+                        className="btn ghost"
+                        aria-label={`取消隐藏 ${labels.get(p.path)}`}
+                        onClick={() =>
+                          props.onUnhide({ device: g.id, path: p.path })
+                        }
+                      >
+                        取消隐藏
+                      </button>
+                    </div>
+                  );
+                })}
             </div>
           </div>
         );

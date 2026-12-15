@@ -113,8 +113,42 @@ button.sec:hover {
   font: 600 11px/16px var(--font-sans);
   text-align: center;
 }
-.sec.dir ~ .item {
+.sec-row:has(> .sec.dir) ~ .item {
   padding-left: 18px;
+}
+.sec-row {
+  position: relative;
+}
+.sec-acts {
+  position: absolute;
+  right: 4px;
+  bottom: 1px;
+  display: none;
+  gap: 2px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--color-fill) 35%, var(--color-bg));
+}
+.sec-row:hover .sec-acts,
+.sec-row:focus-within .sec-acts,
+.sec-row.pinned .sec-acts {
+  display: flex;
+}
+.sec-act {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 20px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--color-ink-3);
+}
+.sec-act:hover,
+.sec-act:focus-visible,
+.sec-act[aria-expanded='true'] {
+  background: var(--color-fill);
+  color: var(--color-ink);
+  outline: none;
 }
 .empty-hint {
   padding: 4px 8px;
@@ -317,10 +351,21 @@ button.sec:hover {
   font: 400 13px/18px var(--font-sans);
   text-align: left;
 }
-.ctx-menu button:hover,
+.ctx-menu button:not(:disabled):hover,
 .ctx-menu button:focus-visible {
   background: var(--color-fill);
   outline: none;
+}
+.ctx-menu button:disabled {
+  color: var(--color-ink-3);
+}
+.ctx-menu .mi-label {
+  display: flex;
+  flex-direction: column;
+}
+.ctx-menu .mi-hint {
+  font: 400 11px/14px var(--font-sans);
+  color: var(--color-ink-3);
 }
 .toast {
   position: fixed;
@@ -1528,6 +1573,15 @@ section:first-child > .gh {
   color: inherit;
   text-align: left;
   cursor: pointer;
+}
+.prow-in {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 0;
+  font: inherit;
 }
 .prow .path {
   min-width: 0;

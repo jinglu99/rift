@@ -9,7 +9,7 @@ test.afterEach(async () => {
 
 async function newTask(rig: Rig, prompt: string, mode = 'ask') {
   const { page } = rig;
-  await page.getByRole('button', { name: '新建任务' }).click();
+  await page.getByRole('button', { name: /^新建任务/ }).click();
   await expect(
     page.getByRole('button', { name: '项目', exact: true }),
   ).toHaveAttribute('title', rig.workdir);

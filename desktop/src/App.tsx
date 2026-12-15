@@ -10,6 +10,8 @@ import {
 } from '../../shared/state';
 import { checkTitle } from './rename';
 import { TaskView } from './TaskView';
+import { hiddenKey, loadHidden, setHidden } from './hidden';
+import type { ProjectRef } from './Projects';
 import type { ServiceState } from './rift';
 import { projectNamer } from '../../shared/projects';
 import type { Device, Info, Project } from '../../shared/types';
@@ -81,6 +83,19 @@ export function App() {
   const [service, setService] = useState<ServiceState>({ state: 'starting' });
   const [notice, setNotice] = useState('');
   const [projects, setProjects] = useState<Record<string, Project[]>>({});
+  const [hidden, setHiddenKeys] = useState(() =>
+    loadHidden(window.localStorage),
+  );
+  // n remounts the page so a new preset or project to open takes effect even when it is already showing.
+  const [draft, setDraft] = useState<{
+    n: number;
+    device: string;
+    workdir?: string;
+  }>({ n: 0, device: '' });
+  const [opening, setOpening] = useState<{
+    n: number;
+    project: ProjectRef | null;
+  }>({ n: 0, project: null });
   const routed = useRef(false);
   const now = useNow(30_000);
   const online = state.connection === 'up';
@@ -149,6 +164,25 @@ export function App() {
     setSettingsOpen(false);
   };
 
+  const hide = (p: ProjectRef, h: boolean) =>
+    setHiddenKeys((c) =>
+      setHidden(window.localStorage, c, hiddenKey(p.device, p.path), h),
+    );
+
+  const newTask = (device = '', workdir?: string) => {
+    setDraft((d) => ({
+      n: workdir || device ? d.n + 1 : d.n,
+      device,
+      workdir,
+    }));
+    select(null);
+  };
+
+  const openSettings = (project: ProjectRef | null = null) => {
+    setOpening((o) => ({ n: project ? o.n + 1 : o.n, project }));
+    setSettingsOpen(true);
+  };
+
   useEffect(() => {
     const remote = devices
       .filter((d) => d.online && !d.local)
@@ -165,6 +199,7 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey && e.key === 'n') {
         e.preventDefault();
+        setDraft((d) => ({ ...d, device: '', workdir: undefined }));
         setSelected(null);
         setSettingsOpen(false);
       }
@@ -205,6 +240,10 @@ export function App() {
   else if (settingsOpen)
     body = (
       <SettingsView
+        key={opening.n}
+        initialProject={opening.project}
+        hidden={hidden}
+        onUnhide={(p) => hide(p, false)}
         info={info}
         online={online}
         service={service}
@@ -233,6 +272,8 @@ export function App() {
   else
     body = (
       <NewTask
+        key={draft.n}
+        initial={draft}
         info={info}
         devices={devices}
         online={online}
@@ -254,12 +295,16 @@ export function App() {
         projectName={projectNamer(projects)}
         onSelect={select}
         onRename={(t, title) => void rename(t, title)}
-        onNew={() => select(null)}
+        onNew={() => newTask()}
+        onNewIn={newTask}
+        onProjectSettings={(device, path) => openSettings({ device, path })}
+        hidden={hidden}
+        onHide={(device, path) => hide({ device, path }, true)}
         info={info}
         online={online}
         devices={devices}
         settingsOpen={settingsOpen}
-        onSettings={() => setSettingsOpen(true)}
+        onSettings={() => openSettings()}
         now={now}
       />
       {body}
