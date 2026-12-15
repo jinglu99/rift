@@ -188,3 +188,29 @@ func TestProviderNeedsALogin(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestChatRefusesAnAgentOnAnotherDevice(t *testing.T) {
+	r := newProviderRig(t)
+	root := t.TempDir()
+	r.m.Close()
+	r.opt.ChatRoot = root
+	r.m = r.newManager(t)
+	for _, req := range []protocol.CreateTaskRequest{{AgentDeviceID: "dev_b"}, {ProviderID: "p_via"}} {
+		msgN++
+		req.Chat, req.Agent, req.Prompt, req.PermissionMode = true, protocol.AgentClaudeCode, "hi", protocol.PermissionAsk
+		req.ClientMsgID = "cc" + strings.Repeat("x", msgN)
+		var ue *UserError
+		if _, err := r.m.CreateAs(context.Background(), Creator{}, req); !errors.As(err, &ue) || !strings.Contains(ue.Msg, "这台设备上的 Agent") {
+			t.Fatalf("%+v: %v", req, err)
+		}
+	}
+	if list, _ := r.m.Tasks(context.Background()); len(list) != 0 {
+		t.Fatalf("refused chats left tasks: %+v", list)
+	}
+	if got := entries(t, root); len(got) != 0 {
+		t.Fatalf("refused chats left folders: %v", got)
+	}
+	if len(r.remote.specs()) != 0 {
+		t.Fatal("a refused chat started the remote agent")
+	}
+}
