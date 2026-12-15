@@ -19,9 +19,11 @@ import (
 )
 
 type memNet struct {
-	id     string
-	fail   bool
-	keys   *[]string
+	id   string
+	fail bool
+	keys *[]string
+	// state is where the node ID is kept between starts, as tsnet keeps it.
+	state  string
 	closed bool
 }
 
@@ -30,7 +32,14 @@ func (n *memNet) Up(_ context.Context, key, _ string) error {
 	if n.fail {
 		return errors.New("tailnet down")
 	}
-	return nil
+	// A network made without a state directory has no node ID to keep.
+	if n.state == "" {
+		return nil
+	}
+	if err := os.MkdirAll(n.state, 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(n.state, "node-id"), []byte(n.id), 0o600)
 }
 func (n *memNet) Self() tailnet.Peer               { return tailnet.Peer{NodeID: n.id} }
 func (n *memNet) Listen(int) (net.Listener, error) { return nil, errors.New("unused") }
@@ -65,9 +74,15 @@ func newRig(t *testing.T) *rig {
 	t.Helper()
 	r := &rig{srv: servertest.New(t), dir: t.TempDir(), now: time.Unix(1_800_000_000, 0), node: "node"}
 	r.opt = Options{DataDir: r.dir, Name: "mac", Platform: "darwin/arm64", Home: "/home/me",
+		// As with tsnet, a node keeps its ID while its state directory exists and gets a new one after a
+		// fresh join.
 		NewNetwork: func(state string) tailnet.Network {
-			r.nets++
-			return &memNet{id: r.node + string(rune('A'+r.nets-1)), fail: r.fail, keys: &r.keys}
+			id, err := os.ReadFile(filepath.Join(state, "node-id"))
+			if err != nil {
+				r.nets++
+				id = []byte(r.node + string(rune('A'+r.nets-1)))
+			}
+			return &memNet{id: string(id), fail: r.fail, keys: &r.keys, state: state}
 		},
 		Now:     func() time.Time { r.mu.Lock(); defer r.mu.Unlock(); return r.now },
 		Refresh: time.Hour,
@@ -407,6 +422,11 @@ func TestReopen(t *testing.T) {
 	}
 	if _, ok := m2.Trust(); !ok {
 		t.Fatal("no trust after reopen")
+	}
+	// The same node comes back, so rift-server accepts it under the same device instead of answering
+	// that the device belongs to another login.
+	if !isRegistered(m2) {
+		t.Fatal("device not registered after reopen")
 	}
 }
 
