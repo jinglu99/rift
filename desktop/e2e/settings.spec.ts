@@ -23,7 +23,7 @@ test('the login page reports mistakes, asks before switching accounts, and logs 
   await form.getByLabel('密码').fill('wrong');
   await form.getByRole('button', { name: '登录' }).click();
   await expect(form.getByRole('alert')).toHaveText(
-    '服务端地址必须以 https:// 开头',
+    '服务端地址要以 https:// 开头（局域网地址可以用 http://）',
   );
   expect(r.fake!.logins).toEqual([]);
 

@@ -103,10 +103,10 @@ describe('login', () => {
     await open(p, '/login');
     await fireEvent.press(screen.getByText('登录'));
     expect(screen.getByRole('alert')).toHaveTextContent('请填写服务端地址');
-    await fill('服务端地址', 'http://192.168.0.8:18080');
+    await fill('服务端地址', 'http://rift.example.com:18080');
     await fireEvent.press(screen.getByText('登录'));
     expect(screen.getByRole('alert')).toHaveTextContent(
-      '服务端地址必须以 https:// 开头',
+      '服务端地址要以 https:// 开头（局域网地址可以用 http://）',
     );
     expect(p.sent('POST /v1/login')).toHaveLength(0);
   });

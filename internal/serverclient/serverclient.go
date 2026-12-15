@@ -63,7 +63,8 @@ func SaveJSON(path string, v any) error {
 	return nil
 }
 
-// CheckServerURL accepts only https, except for loopback addresses, and drops a trailing slash.
+// CheckServerURL accepts only https, except for loopback and private-network IPs, and drops a trailing slash.
+// Host names stay https-only even when they resolve to a private address (decision 0063).
 func CheckServerURL(s string) (string, error) {
 	s = strings.TrimRight(strings.TrimSpace(s), "/")
 	u, err := url.Parse(s)
@@ -75,10 +76,10 @@ func CheckServerURL(s string) (string, error) {
 		return s, nil
 	case "http":
 		host := u.Hostname()
-		if ip := net.ParseIP(host); host == "localhost" || (ip != nil && ip.IsLoopback()) {
+		if ip := net.ParseIP(host); host == "localhost" || (ip != nil && (ip.IsLoopback() || ip.IsPrivate())) {
 			return s, nil
 		}
-		return "", errors.New("服务端地址必须以 https:// 开头")
+		return "", errors.New("服务端地址要以 https:// 开头（局域网地址可以用 http://）")
 	}
 	return "", errors.New("服务端地址格式不对，应为 https://…")
 }

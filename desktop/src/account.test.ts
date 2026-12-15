@@ -3,7 +3,6 @@ import {
   banner,
   checkLoginForm,
   checkNewPassword,
-  checkServerURL,
   defaultShareDir,
   emptyLoginForm,
   kindLabel,
@@ -11,15 +10,33 @@ import {
   shareDirs,
   switchFrom,
 } from './account';
+import { checkServerURL } from '../../shared/serverurl';
 import type { LocalAccount } from '../../shared/types';
+
+const bad = '服务端地址要以 https:// 开头（局域网地址可以用 http://）';
 
 describe('checkServerURL', () => {
   it.each([
     ['https://rift.example.com', null],
+    ['https://8.8.8.8', null],
     ['http://localhost:8080', null],
     ['http://127.0.0.1:9', null],
-    ['http://rift.example.com', '服务端地址必须以 https:// 开头'],
-    ['ftp://rift.example.com', '服务端地址必须以 https:// 开头'],
+    ['http://[::1]:9', null],
+    ['http://10.0.0.1', null],
+    ['http://172.16.0.1:8090', null],
+    ['http://172.31.255.254', null],
+    ['http://192.168.0.8:8090', null],
+    ['http://[fd00::1]:8090', null],
+    ['http://[fc00::1]', null],
+    ['http://172.15.0.1', bad],
+    ['http://172.32.0.1', bad],
+    ['http://8.8.8.8', bad],
+    ['http://[fe80::1]', bad],
+    ['http://[2001:db8::1]', bad],
+    ['http://rift.example.com', bad],
+    ['http://foo.local', bad],
+    ['http://10.0.0.1.nip.io', bad],
+    ['ftp://rift.example.com', bad],
     ['rift.example.com', '服务端地址格式不对，应为 https://…'],
   ])('%s', (url, want) => {
     expect(checkServerURL(url)).toBe(want);
@@ -48,10 +65,7 @@ describe('login form', () => {
 
   it.each([
     [{ ...pw, server: '' }, '请填写服务端地址'],
-    [
-      { ...pw, server: 'http://r.example.com' },
-      '服务端地址必须以 https:// 开头',
-    ],
+    [{ ...pw, server: 'http://r.example.com' }, bad],
     [{ ...pw, login: '  ' }, '请填写登录名'],
     [{ ...pw, password: '' }, '请填写密码'],
     [

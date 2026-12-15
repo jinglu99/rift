@@ -3,6 +3,7 @@ import type {
   LocalAccount,
   LocalLoginRequest,
 } from '../../shared/types';
+import { checkServerURL } from '../../shared/serverurl';
 
 export type LoginForm = {
   mode: 'password' | 'invite';
@@ -19,21 +20,6 @@ export const emptyLoginForm: LoginForm = {
   login: '',
   password: '',
 };
-
-const localHosts = ['localhost', '127.0.0.1', '[::1]'];
-
-// checkServerURL mirrors riftd's rule so the user hears it before waiting on a request.
-export function checkServerURL(raw: string): string | null {
-  let u: URL;
-  try {
-    u = new URL(raw.trim());
-  } catch {
-    return '服务端地址格式不对，应为 https://…';
-  }
-  if (u.protocol === 'https:') return null;
-  if (u.protocol === 'http:' && localHosts.includes(u.hostname)) return null;
-  return '服务端地址必须以 https:// 开头';
-}
 
 export function checkLoginForm(f: LoginForm): string | null {
   if (f.mode === 'password') {
