@@ -6,6 +6,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { TaskRow } from '@/components/task-row';
+import { useCollapsed } from '@/rift/collapsed';
 import { taskHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
 import { colors, radius, space } from '@/theme/tokens';
@@ -22,14 +23,7 @@ export function TaskList() {
     decide,
   } = useTaskStore();
   const [now, setNow] = useState(() => new Date());
-  // Folded groups are kept in memory only: the app has no storage library to persist them with.
-  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
-  const toggle = (key: string) =>
-    setFolded((f) => {
-      const next = new Set(f);
-      if (!next.delete(key)) next.add(key);
-      return next;
-    });
+  const { folded, toggle } = useCollapsed();
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(t);

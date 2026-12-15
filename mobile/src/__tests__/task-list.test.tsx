@@ -110,6 +110,23 @@ it('folds a device or directory and still shows tasks waiting for you', async ()
   expect(screen.queryByText('等你处理 1')).toBeNull();
 });
 
+it('keeps folded groups folded after the app restarts', async () => {
+  const f = await show();
+  await act(async () =>
+    f.emit('nA', { kind: 'task', task: task('t2', 'running') }),
+  );
+  await fireEvent.press(screen.getByLabelText('mbp'));
+  expect(screen.queryByText('任务 t2')).toBeNull();
+  await screen.unmount();
+
+  const g = await show();
+  await act(async () =>
+    g.emit('nA', { kind: 'task', task: task('t2', 'running') }),
+  );
+  expect(screen.getByLabelText('mbp')).not.toBeExpanded();
+  expect(screen.queryByText('任务 t2')).toBeNull();
+});
+
 it('answers a permission request from the list', async () => {
   const f = await show();
   await act(async () => {
