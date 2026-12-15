@@ -65,7 +65,7 @@ desktop-package: desktop-riftd
 
 # Run by GitHub Actions on Linux and macOS, not locally (decisions 0068, 0074): packages the desktop app and drives it
 # against a real riftd with fake agents. riftd is the rifttest build so the multi-device tests can use the fake tailnet (decision 0014).
-e2e: desktop-riftd
+e2e: desktop-riftd web
 	go build -tags rifttest -o bin/e2e/riftd ./cmd/riftd
 	go build -o bin/e2e/rift-server ./cmd/rift-server
 	go build -o bin/e2e/fake-tsapi ./test/fake-tsapi

@@ -1,0 +1,93 @@
+import { expect, test } from '@playwright/test';
+import {
+  admin,
+  launchWeb,
+  loginWeb,
+  openNewTask,
+  openSettings,
+  riftdCall,
+} from './launch';
+
+let close: (() => Promise<void>) | undefined;
+test.afterEach(async () => {
+  await close?.();
+  close = undefined;
+});
+
+test('the web app signs in, runs and approves a task on a device, opens its terminal, and signs out', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page } = rig;
+
+  const form = page.getByRole('form', { name: '登录' });
+  await expect(form.getByLabel('服务端地址')).toHaveCount(0);
+  await expect(form.getByText('我有邀请链接')).toHaveCount(0);
+  await form.getByLabel('登录名').fill(admin.login);
+  await form.getByLabel('密码').fill('not the password');
+  await form.getByRole('button', { name: '登录' }).click();
+  await expect(form.getByRole('alert')).toHaveText('登录名或密码不对');
+  await loginWeb(page);
+
+  // No "this device" anywhere: the task starts on box, in box's project.
+  await openNewTask(page);
+  await expect(page.getByLabel('执行设备')).toContainText('box', {
+    timeout: 15_000,
+  });
+  await expect(
+    page.getByRole('button', { name: '项目', exact: true }),
+  ).toHaveAttribute('title', rig.workdir, { timeout: 20_000 });
+  await page.getByLabel('权限').selectOption({ label: '每次询问' });
+  await page.getByLabel('要做的事').fill('[[bash go test ./...]]');
+  await page.getByLabel('要做的事').press('Enter');
+
+  const boxList = page
+    .getByRole('navigation', { name: '任务' })
+    .getByRole('region', { name: 'box' });
+  await expect(
+    boxList.getByRole('region', { name: rig.workdir }),
+  ).toContainText('等你批准');
+  await page.keyboard.press('Meta+Enter');
+  await expect(boxList.locator('.ic.done')).toHaveCount(1);
+  await page.getByText('运行 go test ./...').click();
+  await expect(page.getByText('ok: go test ./...')).toBeVisible();
+  const onBox = await riftdCall(rig.box.socket, 'GET', '/v1/tasks');
+  expect((onBox.data as unknown[]).length).toBe(1);
+
+  // The terminal runs on box, through the server.
+  await page.getByRole('button', { name: '右侧栏' }).click();
+  await page
+    .getByRole('region', { name: '添加面板' })
+    .getByRole('button', { name: /^终端/ })
+    .click();
+  const term = page.getByRole('tabpanel', { name: '终端' });
+  await expect(term.getByRole('status')).toHaveCount(0, { timeout: 15_000 });
+  await term.locator('.term-box').click();
+  await page.keyboard.type('pwd');
+  await page.keyboard.press('Enter');
+  await expect(term.locator('.xterm-rows')).toContainText(rig.workdir);
+
+  // Settings has nothing about a computer of its own.
+  await openSettings(page, '账号');
+  await expect(
+    page.getByRole('navigation', { name: '设置分类' }),
+  ).not.toContainText('本机后台服务');
+  const acct = page.getByRole('region', { name: '账号' });
+  await expect(acct).toContainText(admin.login);
+  await acct.getByRole('button', { name: '退出登录' }).click();
+  await acct
+    .getByRole('alertdialog', { name: '退出登录' })
+    .getByRole('button', { name: '退出登录' })
+    .click();
+  await expect(form).toBeVisible();
+  await page.reload();
+  await expect(form).toBeVisible({ timeout: 30_000 });
+});
+
+test('with no device online, a new task says where to get one', async () => {
+  const rig = await launchWeb({ withDevice: false });
+  close = rig.close;
+  const { page } = rig;
+  await loginWeb(page);
+  await openNewTask(page);
+  await expect(page.getByText('现在没有在线的设备')).toBeVisible();
+});

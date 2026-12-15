@@ -1,6 +1,7 @@
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import { createRequire } from 'node:module';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -375,6 +376,99 @@ export async function openSettings(page: Page, category: string) {
 // reloadToTasks reloads the window and waits for the task list to come back.
 export async function reloadToTasks(page: Page) {
   await page.reload();
+  await page
+    .getByRole('button', { name: /^新建任务/ })
+    .waitFor({ timeout: 30_000 });
+}
+
+export type WebRig = {
+  page: Page;
+  url: string;
+  // The device the browser works on, with one allowed working directory.
+  box: Device;
+  workdir: string;
+  close: () => Promise<void>;
+};
+
+// Starts a rift-server serving the web app, a logged-in device "box" (unless withDevice is false),
+// and a plain browser window on the server's page, logged out.
+export async function launchWeb({ withDevice = true } = {}): Promise<WebRig> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rift'));
+  const procs: ChildProcess[] = [];
+  const net = await startNetwork(dir, procs);
+  let box: Device | undefined;
+  let workdir = '';
+  if (withDevice) {
+    box = await net.addDevice('box');
+    fs.mkdirSync(path.join(box.home, 'proj'));
+    workdir = fs.realpathSync(path.join(box.home, 'proj'));
+    const { status } = await riftdCall(box.socket, 'POST', '/v1/workdirs', {
+      path: workdir,
+    });
+    if (status !== 200) throw new Error(`allowlist workdir: ${status}`);
+  }
+
+  const port = await freePort();
+  // The electron package exports its binary's path; spawning it directly leaves no wrapper process behind.
+  const electron = createRequire(__filename)('electron') as string;
+  const shell = spawn(
+    electron,
+    [
+      path.join(__dirname, 'webshell.cjs'),
+      `--remote-debugging-port=${port}`,
+      `--user-data-dir=${path.join(dir, 'browser')}`,
+      ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
+    ],
+    { env: { ...process.env, RIFT_WEB_URL: net.url }, stdio: 'ignore' },
+  );
+  procs.push(shell);
+  // A connection made while the window is still being created can stall; try again instead of waiting it out.
+  const browser: Browser = await retry(
+    () =>
+      chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 5_000 }),
+    30_000,
+  );
+  const page = await retry(async () => {
+    const p = browser.contexts()[0]?.pages()[0];
+    if (!p) throw new Error('no window yet');
+    return p;
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole('form', { name: '登录' }).waitFor({ timeout: 30_000 });
+
+  return {
+    page,
+    url: net.url,
+    box: box!,
+    workdir,
+    close: async () => {
+      await browser.close().catch(() => {});
+      await Promise.all(
+        procs.map(
+          (p) =>
+            new Promise((r) => {
+              if (p.exitCode !== null || p.signalCode !== null) return r(null);
+              p.once('exit', r);
+              p.kill();
+            }),
+        ),
+      );
+      fs.rmSync(dir, {
+        recursive: true,
+        force: true,
+        maxRetries: 5,
+        retryDelay: 100,
+      });
+    },
+  };
+}
+
+// loginWeb signs the web app in as the admin.
+export async function loginWeb(page: Page) {
+  const form = page.getByRole('form', { name: '登录' });
+  await form.getByLabel('登录名').fill(admin.login);
+  await form.getByLabel('密码').fill(admin.password);
+  await form.getByRole('button', { name: '登录' }).click();
   await page
     .getByRole('button', { name: /^新建任务/ })
     .waitFor({ timeout: 30_000 });
