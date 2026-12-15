@@ -76,6 +76,11 @@ type Options struct {
 	AgentTools *AgentTools
 	// ChatRoot holds one folder per chat task (decision 0070); empty means this device makes no chats.
 	ChatRoot string
+	// RemoteAgent returns an adapter hosting the agent on another device; nil disables cross-device agents.
+	// onBehalfOf is the shared user who created the task, for whom the agent device must see a delegation (decision 0065).
+	RemoteAgent func(ctx context.Context, deviceID string, kind protocol.AgentKind, onBehalfOf string) (agent.Adapter, error)
+	// SelfDeviceID is this device's server ID, so choosing it as the agent device means "here"; nil means none.
+	SelfDeviceID func() string
 }
 
 // Creator is who asks for a task: the zero value is the device owner, otherwise a user the device is shared with.
@@ -428,9 +433,22 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 	} else if fi, err := os.Stat(req.Workdir); err != nil || !fi.IsDir() || !m.allowed(by.UserID, req.Workdir, "") {
 		return protocol.Task{}, &UserError{"这个目录不在允许的工作目录里：" + req.Workdir}
 	}
-	ad, ok := m.adapters[req.Agent]
-	if !ok {
+	if _, ok := m.adapters[req.Agent]; !ok {
 		return protocol.Task{}, &UserError{"不支持这个 Agent"}
+	}
+	agentDevice := strings.TrimSpace(req.AgentDeviceID)
+	if m.opt.SelfDeviceID != nil && agentDevice == m.opt.SelfDeviceID() {
+		agentDevice = ""
+	}
+	switch {
+	case strings.TrimSpace(req.ProviderID) != "":
+		return protocol.Task{}, &UserError{"模型供应商要等后续版本才能选择"}
+	case agentDevice != "" && m.opt.RemoteAgent == nil:
+		return protocol.Task{}, &UserError{"这台设备还没有登录，不能使用其他设备上的 Agent"}
+	}
+	ad, err := m.adapterOf(ctx, req.Agent, agentDevice, by.UserID)
+	if err != nil {
+		return protocol.Task{}, err
 	}
 	staged, err := m.checkStagingAttachments(ctx, by, req.AttachmentIDs)
 	if err != nil {
@@ -446,7 +464,7 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 	t := &task{pending: map[string]pendingReq{}, t: protocol.Task{
 		ID: "t_" + randHex(12), Title: taskTitle(prompt, staged), Agent: req.Agent, Workdir: req.Workdir,
 		PermissionMode: req.PermissionMode, Status: protocol.TaskRunning, AgentSessionID: newUUID(), Model: req.Model, PlanMode: req.Plan,
-		CreatedBy: by.UserID, CreatedByName: by.Name,
+		CreatedBy: by.UserID, CreatedByName: by.Name, AgentDeviceID: agentDevice,
 	}}
 	if req.Chat {
 		dir, err := m.makeChatDir(t.t.ID)
@@ -471,6 +489,7 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 	if err != nil {
 		return protocol.Task{}, &UserError{err.Error()}
 	}
+	adoptSessionID(t, sess)
 	created, err := m.opt.Store.CreateTask(ctx, t.t)
 	if err != nil {
 		_ = sess.Close()
@@ -578,9 +597,61 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 	return none, m.deliver(ctx, t, text, refs)
 }
 
+// adapterOf picks the local adapter, or one that hosts the agent on deviceID.
+func (m *Manager) adapterOf(ctx context.Context, kind protocol.AgentKind, deviceID, onBehalfOf string) (agent.Adapter, error) {
+	if deviceID == "" {
+		ad, ok := m.adapters[kind]
+		if !ok {
+			return nil, &UserError{"不支持这个 Agent"}
+		}
+		return ad, nil
+	}
+	if m.opt.RemoteAgent == nil {
+		return nil, &UserError{"这台设备还没有登录，不能使用其他设备上的 Agent"}
+	}
+	ad, err := m.opt.RemoteAgent(ctx, deviceID, kind, onBehalfOf)
+	if err != nil {
+		return nil, &UserError{err.Error()}
+	}
+	return ad, nil
+}
+
+// start launches the task's agent, here or on its agent device. Caller holds t.mu.
+func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Session, error) {
+	ad, err := m.adapterOf(ctx, t.t.Agent, t.t.AgentDeviceID, t.t.CreatedBy)
+	if err != nil {
+		return nil, err
+	}
+	sess, err := ad.Start(ctx, m.specOf(t, resume))
+	if err != nil {
+		return nil, err
+	}
+	if adoptSessionID(t, sess) {
+		if err := m.saveTask(ctx, t); err != nil {
+			_ = sess.Close()
+			return nil, err
+		}
+	}
+	return sess, nil
+}
+
+// adoptSessionID keeps the conversation ID an agent assigned itself (agy), so a later start resumes it.
+func adoptSessionID(t *task, sess agent.Session) bool {
+	p, ok := sess.(agent.SessionIDProvider)
+	if !ok || p.SessionID() == "" || p.SessionID() == t.t.AgentSessionID {
+		return false
+	}
+	t.t.AgentSessionID = p.SessionID()
+	return true
+}
+
+// The tools config is a file on this device, so an agent hosted elsewhere starts without it.
 func (m *Manager) specOf(t *task, resume bool) agent.SessionSpec {
-	return agent.SessionSpec{SessionID: t.t.AgentSessionID, Resume: resume, Workdir: t.t.Workdir, Model: t.t.Model, Plan: t.t.PlanMode,
-		ToolsConfig: m.toolsConfig(t)}
+	spec := agent.SessionSpec{SessionID: t.t.AgentSessionID, Resume: resume, Workdir: t.t.Workdir, Model: t.t.Model, Plan: t.t.PlanMode}
+	if t.t.AgentDeviceID == "" {
+		spec.ToolsConfig = m.toolsConfig(t)
+	}
+	return spec
 }
 
 func active(t *task) bool {
@@ -596,7 +667,7 @@ func (m *Manager) deliver(ctx context.Context, t *task, text string, refs []prot
 				return &ChatFolderError{err}
 			}
 		}
-		sess, err := m.adapters[t.t.Agent].Start(ctx, m.specOf(t, t.started))
+		sess, err := m.start(ctx, t, t.started)
 		if err != nil {
 			_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventError, Text: err.Error()})
 			_ = m.setStatus(ctx, t, protocol.TaskError, err.Error())
@@ -1256,6 +1327,46 @@ func (m *Manager) SetPlanMode(ctx context.Context, id string, on bool) (protocol
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if err := m.setPlan(ctx, t, on); err != nil {
+		return protocol.Task{}, err
+	}
+	return t.t, nil
+}
+
+// SetModel switches the task's model; without a running process the next start uses it.
+func (m *Manager) SetModel(ctx context.Context, id, model string) (protocol.Task, error) {
+	model = strings.TrimSpace(model)
+	if model == "" || len(model) > 200 {
+		return protocol.Task{}, &UserError{"请选择一个模型"}
+	}
+	t, err := m.get(id)
+	if err != nil {
+		return protocol.Task{}, err
+	}
+	t.mu.Lock()
+	sess := t.sess
+	t.mu.Unlock()
+	if sess != nil {
+		mc, ok := sess.(agent.ModelController)
+		if !ok {
+			return protocol.Task{}, &UserError{"这个 Agent 不支持在对话中切换模型"}
+		}
+		ctx, cancel := context.WithTimeout(ctx, m.opt.StepTimeout)
+		err := mc.SetModel(ctx, model)
+		cancel()
+		if err != nil {
+			return protocol.Task{}, stepErr(err)
+		}
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.t.Model == model {
+		return t.t, nil
+	}
+	t.t.Model = model
+	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventModel, Model: model}); err != nil {
+		return protocol.Task{}, err
+	}
+	if err := m.saveTask(ctx, t); err != nil {
 		return protocol.Task{}, err
 	}
 	return t.t, nil

@@ -595,7 +595,7 @@ func copyFirstString(m map[string]any, dst string, srcs ...string) {
 }
 
 func (s *session) Send(ctx context.Context, in agent.UserInput) error {
-	text := promptText(in)
+	text := agent.TextWithFiles(in)
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
@@ -726,21 +726,4 @@ func (s *session) Close() error {
 		<-s.done
 	}
 	return nil
-}
-
-// promptText lists attachments by path; agy reads them with its own file tools.
-func promptText(in agent.UserInput) string {
-	if len(in.Attachments) == 0 {
-		return in.Text
-	}
-	var b strings.Builder
-	if in.Text != "" {
-		b.WriteString(in.Text)
-		b.WriteString("\n\n")
-	}
-	b.WriteString("[附带文件]\n")
-	for _, f := range in.Attachments {
-		fmt.Fprintf(&b, "- %s (%s): %s\n", f.Name, f.MIME, f.Path)
-	}
-	return strings.TrimSuffix(b.String(), "\n")
 }

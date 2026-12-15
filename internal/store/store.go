@@ -151,8 +151,8 @@ func (s *Store) CreateTask(ctx context.Context, t protocol.Task) (protocol.Task,
 
 // UpdateTask writes the mutable fields; id, timestamps of creation and last_seq are owned by the store.
 func (s *Store) UpdateTask(ctx context.Context, t protocol.Task) (protocol.Task, error) {
-	res, err := s.db.ExecContext(ctx, `UPDATE tasks SET title=?, permission_mode=?, status=?, model=?, last_error=?, archived=?, plan_mode=?, updated_at=? WHERE id=?`,
-		t.Title, t.PermissionMode, t.Status, t.Model, t.LastError, t.Archived, t.PlanMode, s.stamp(), t.ID)
+	res, err := s.db.ExecContext(ctx, `UPDATE tasks SET title=?, permission_mode=?, status=?, model=?, last_error=?, archived=?, plan_mode=?, agent_session_id=?, updated_at=? WHERE id=?`,
+		t.Title, t.PermissionMode, t.Status, t.Model, t.LastError, t.Archived, t.PlanMode, t.AgentSessionID, s.stamp(), t.ID)
 	if err != nil {
 		return protocol.Task{}, fmt.Errorf("update task: %w", err)
 	}

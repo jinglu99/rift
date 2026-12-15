@@ -4,6 +4,8 @@ package agent
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 
 	"rift/internal/protocol"
 )
@@ -36,7 +38,7 @@ type SessionSpec struct {
 	ToolsConfig string
 	// DisallowedTools disables built-in CLI tools (used when tools execute remotely via MCP).
 	DisallowedTools []string
-	// MCPConfig is a JSON config string passed via --mcp-config (e.g. local loopback rift_exec tunnel).
+	// MCPConfig is passed via --mcp-config: a JSON string or the path of a JSON file (e.g. the loopback rift_exec tunnel).
 	MCPConfig string
 	// StrictMCPConfig loads only servers declared in MCPConfig.
 	StrictMCPConfig bool
@@ -104,6 +106,23 @@ type Attachment struct {
 type UserInput struct {
 	Text        string
 	Attachments []Attachment
+}
+
+// TextWithFiles lists the attachments by path after the text, for agents that read files with their own tools.
+func TextWithFiles(in UserInput) string {
+	if len(in.Attachments) == 0 {
+		return in.Text
+	}
+	var b strings.Builder
+	if in.Text != "" {
+		b.WriteString(in.Text)
+		b.WriteString("\n\n")
+	}
+	b.WriteString("[附带文件]")
+	for _, f := range in.Attachments {
+		fmt.Fprintf(&b, "\n- %s (%s): %s", f.Name, f.MIME, f.Path)
+	}
+	return b.String()
 }
 
 // Session is one running agent process. Events carry only the type-specific fields;

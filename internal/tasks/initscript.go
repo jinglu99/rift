@@ -276,7 +276,7 @@ func (m *Manager) finishInit(ctx context.Context, t *task, failure string, inter
 
 // deliverFirst starts the agent and sends the first message. Caller holds t.mu.
 func (m *Manager) deliverFirst(ctx context.Context, t *task) error {
-	sess, err := m.adapters[t.t.Agent].Start(ctx, m.specOf(t, false))
+	sess, err := m.start(ctx, t, false)
 	if err != nil {
 		msg := err.Error()
 		if errors.Is(err, agent.ErrNotImplemented) {
