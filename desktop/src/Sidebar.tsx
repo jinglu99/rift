@@ -12,6 +12,8 @@ import { type DeviceTask, groupTasks } from '../../shared/state';
 import { ProjectIcon } from './ProjectIcon';
 import { sortDevices } from '../../shared/devices';
 import { loadCollapsed, toggleCollapsed } from './collapse';
+import { archiveBlocker, archivableIn, inView } from '../../shared/archive';
+import { ConfirmDialog } from './ConfirmDialog';
 import type { Device, Info, Task } from '../../shared/types';
 
 export function StatusIcon({ task }: { task: Task }) {
@@ -84,6 +86,8 @@ export function Sidebar(props: {
   // Opens new task with the device, and the project when given, already chosen.
   onNewIn: (device: string, workdir?: string) => void;
   onProjectSettings: (device: string, workdir: string) => void;
+  onArchive: (task: DeviceTask, archived: boolean) => void;
+  onArchiveProject: (device: string, workdir: string) => void;
 }) {
   const devices = props.devices.length
     ? sortDevices(props.devices).map((d) => ({
@@ -92,19 +96,41 @@ export function Sidebar(props: {
         on: props.online && d.online,
       }))
     : [{ key: 'local', name: props.info?.name ?? '本机', on: props.online }];
-  const groups = groupTasks(
-    props.tasks,
-    sortDevices(props.devices)
-      .filter((d) => !d.local)
-      .map((d) => d.info.device_id),
-    props.deviceName,
-    props.projectName,
-  )
-    .map((g) => {
-      const dirs = g.dirs.filter((d) => !props.hidden.has(d.key));
-      return { ...g, dirs, waiting: dirs.reduce((n, d) => n + d.waiting, 0) };
-    })
-    .filter((g) => g.dirs.length > 0);
+  const [archivedView, setArchivedView] = useState(false);
+  const group = (tasks: DeviceTask[]) =>
+    groupTasks(
+      tasks,
+      sortDevices(props.devices)
+        .filter((d) => !d.local)
+        .map((d) => d.info.device_id),
+      props.deviceName,
+      props.projectName,
+    )
+      .map((g) => {
+        const dirs = g.dirs.filter((d) => !props.hidden.has(d.key));
+        return {
+          ...g,
+          dirs,
+          waiting: dirs.reduce((n, d) => n + d.waiting, 0),
+        };
+      })
+      .filter((g) => g.dirs.length > 0);
+  const archivedGroups = group(inView(props.tasks, true));
+  const archivedCount = archivedGroups.reduce(
+    (n, g) => n + g.dirs.reduce((m, d) => m + d.tasks.length, 0),
+    0,
+  );
+  const groups = archivedView
+    ? archivedGroups
+    : group(inView(props.tasks, false));
+  const [confirm, setConfirm] = useState<{
+    device: string;
+    workdir: string;
+    name: string;
+  } | null>(null);
+  const confirmCount = confirm
+    ? archivableIn(props.tasks, confirm.device, confirm.workdir).length
+    : 0;
   const [collapsed, setCollapsed] = useState(() =>
     loadCollapsed(window.localStorage),
   );
@@ -133,13 +159,32 @@ export function Sidebar(props: {
           新建任务<kbd>⌘N</kbd>
         </button>
       </div>
-      <nav className="side-list" aria-label="任务">
-        {groups.length === 0 && (
-          <>
-            <div className="sec">还没有任务</div>
-            <div className="empty-hint">新建的任务会按设备和项目排在这里</div>
-          </>
+      <nav
+        className="side-list"
+        aria-label={archivedView ? '已归档的任务' : '任务'}
+      >
+        {archivedView && (
+          <div className="arch-head">
+            <button
+              className="sec-act"
+              aria-label="返回任务列表"
+              title="返回"
+              onClick={() => setArchivedView(false)}
+            >
+              <Icon name="back" size={14} />
+            </button>
+            <span>已归档</span>
+          </div>
         )}
+        {groups.length === 0 &&
+          (archivedView ? (
+            <div className="empty-hint">没有已归档的任务</div>
+          ) : (
+            <>
+              <div className="sec">还没有任务</div>
+              <div className="empty-hint">新建的任务会按设备和项目排在这里</div>
+            </>
+          ))}
         {groups.map((g) => {
           const devOpen = !collapsed.has(g.key);
           return (
@@ -150,14 +195,16 @@ export function Sidebar(props: {
                 onToggle={() => toggle(g.key)}
                 className="sec dev"
                 actions={
-                  <button
-                    className="sec-act"
-                    aria-label={`在 ${g.name} 上新建任务`}
-                    title="新建任务"
-                    onClick={() => props.onNewIn(g.device)}
-                  >
-                    <Icon name="pen" size={13} />
-                  </button>
+                  !archivedView && (
+                    <button
+                      className="sec-act"
+                      aria-label={`在 ${g.name} 上新建任务`}
+                      title="新建任务"
+                      onClick={() => props.onNewIn(g.device)}
+                    >
+                      <Icon name="pen" size={13} />
+                    </button>
+                  )
                 }
               >
                 {g.name}
@@ -176,7 +223,8 @@ export function Sidebar(props: {
                         icon={d.project ? d.name.split(' · ')[0] : undefined}
                         pinned={menu?.key === d.key}
                         actions={
-                          d.project && (
+                          d.project &&
+                          !archivedView && (
                             <>
                               <button
                                 className="sec-act"
@@ -258,18 +306,13 @@ export function Sidebar(props: {
         })}
       </nav>
       {menu?.kind === 'task' && (
-        <Menu
+        <TaskMenu
+          task={props.tasks.find((t) => t.key === menu.key)}
           x={menu.x}
           y={menu.y}
-          label="任务操作"
           onClose={() => setMenu(null)}
-          items={[
-            {
-              label: '重命名',
-              icon: 'pen',
-              onPick: () => setEditing(menu.key),
-            },
-          ]}
+          onRename={() => setEditing(menu.key)}
+          onArchive={props.onArchive}
         />
       )}
       {menu?.kind === 'dir' && (
@@ -302,11 +345,42 @@ export function Sidebar(props: {
               onPick: () => void window.rift.copy(menu.workdir),
             },
             {
+              label: '归档所有任务',
+              icon: 'archive',
+              onPick: () =>
+                setConfirm({
+                  device: menu.device,
+                  workdir: menu.workdir,
+                  name: menu.name,
+                }),
+              disabled:
+                archivableIn(props.tasks, menu.device, menu.workdir).length ===
+                0,
+              hint:
+                archivableIn(props.tasks, menu.device, menu.workdir).length ===
+                0
+                  ? '没有已结束的任务'
+                  : undefined,
+            },
+            {
               label: '隐藏项目',
               icon: 'eye-off',
               onPick: () => props.onHide(menu.device, menu.workdir),
             },
           ]}
+        />
+      )}
+      {confirm && (
+        <ConfirmDialog
+          title={`归档「${confirm.name}」里 ${confirmCount} 个已结束的任务？`}
+          body="运行中和等你处理的任务不会归档。归档后可以在左侧栏底部的“已归档”里找回。"
+          confirmLabel={`归档 ${confirmCount} 个任务`}
+          disabled={confirmCount === 0}
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => {
+            setConfirm(null);
+            props.onArchiveProject(confirm.device, confirm.workdir);
+          }}
         />
       )}
       <div className="side-foot">
@@ -318,6 +392,17 @@ export function Sidebar(props: {
             </span>
           ))}
         </div>
+        {(archivedCount > 0 || archivedView) && (
+          <button
+            className={`foot-row${archivedView ? ' on' : ''}`}
+            aria-pressed={archivedView}
+            onClick={() => setArchivedView((v) => !v)}
+          >
+            <Icon name="archive" />
+            已归档
+            <span className="foot-count tnum">{archivedCount}</span>
+          </button>
+        )}
         <button
           className={`foot-row${props.settingsOpen ? ' on' : ''}`}
           onClick={props.onSettings}
@@ -399,6 +484,46 @@ function TaskItem(props: {
       </div>
       <span className="time">{relativeTime(t.updated_at, props.now)}</span>
     </button>
+  );
+}
+
+function TaskMenu(props: {
+  task: DeviceTask | undefined;
+  x: number;
+  y: number;
+  onClose: () => void;
+  onRename: () => void;
+  onArchive: (task: DeviceTask, archived: boolean) => void;
+}) {
+  const t = props.task;
+  const blocker = t && !t.archived ? archiveBlocker(t.status) : undefined;
+  const items: MenuItem[] = [
+    { label: '重命名', icon: 'pen', onPick: props.onRename },
+  ];
+  if (t)
+    items.push(
+      t.archived
+        ? {
+            label: '取消归档',
+            icon: 'archive',
+            onPick: () => props.onArchive(t, false),
+          }
+        : {
+            label: '归档',
+            icon: 'archive',
+            onPick: () => props.onArchive(t, true),
+            disabled: blocker !== undefined,
+            hint: blocker,
+          },
+    );
+  return (
+    <Menu
+      x={props.x}
+      y={props.y}
+      label="任务操作"
+      onClose={props.onClose}
+      items={items}
+    />
   );
 }
 

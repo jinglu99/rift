@@ -226,6 +226,15 @@ export function App() {
     if (!r.ok) setNotice(`没能改名：${r.error}`);
   };
 
+  const archive = async (t: DeviceTask, archived: boolean) => {
+    const r = await window.rift.setArchived(t.device, t.id, archived);
+    if (!r.ok) setNotice(`没能${archived ? '归档' : '取消归档'}：${r.error}`);
+  };
+  const archiveProject = async (device: string, workdir: string) => {
+    const r = await window.rift.archiveProject(device, workdir);
+    if (!r.ok) setNotice(`没能归档：${r.error}`);
+  };
+
   const tasks = Object.values(state.tasks);
   const task = selected ? state.tasks[selected] : undefined;
 
@@ -300,6 +309,8 @@ export function App() {
         onProjectSettings={(device, path) => openSettings({ device, path })}
         hidden={hidden}
         onHide={(device, path) => hide({ device, path }, true)}
+        onArchive={(t, archived) => void archive(t, archived)}
+        onArchiveProject={(device, path) => void archiveProject(device, path)}
         info={info}
         online={online}
         devices={devices}

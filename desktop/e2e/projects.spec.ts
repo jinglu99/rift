@@ -175,6 +175,7 @@ test('a project group shows its buttons on hover: new task starts there, the men
     '新建任务',
     '在访达中打开',
     '复制路径',
+    '归档所有任务',
     '隐藏项目',
   ]);
   await expect(menu.getByRole('menuitem', { name: '项目设置' })).toBeFocused();

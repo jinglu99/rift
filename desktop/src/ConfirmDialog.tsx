@@ -1,0 +1,64 @@
+import { useEffect, useId, useRef } from 'react';
+
+// A modal question with one action; Esc or a click outside cancels.
+export function ConfirmDialog(props: {
+  title: string;
+  body: string;
+  confirmLabel: string;
+  disabled?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const id = useId();
+  const ok = useRef<HTMLButtonElement>(null);
+  const cancel = useRef(props.onCancel);
+  cancel.current = props.onCancel;
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    ok.current?.focus();
+    // Captured first so Esc only closes the dialog, not the side panel behind it too.
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      cancel.current();
+    };
+    window.addEventListener('keydown', key, true);
+    return () => {
+      window.removeEventListener('keydown', key, true);
+      opener?.focus();
+    };
+  }, []);
+  return (
+    <div className="dialog-scrim" onMouseDown={props.onCancel}>
+      <div
+        className="dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby={`${id}-t`}
+        aria-describedby={`${id}-b`}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <div className="dialog-title" id={`${id}-t`}>
+          {props.title}
+        </div>
+        <div className="dialog-body" id={`${id}-b`}>
+          {props.body}
+        </div>
+        <div className="dialog-acts">
+          <button className="btn ghost" onClick={props.onCancel}>
+            取消
+          </button>
+          <button
+            ref={ok}
+            className="btn primary"
+            disabled={props.disabled}
+            onClick={props.onConfirm}
+          >
+            {props.confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

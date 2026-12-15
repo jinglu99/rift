@@ -4,6 +4,7 @@ import type { Connection } from './stream';
 import type { ServiceState } from './service';
 import type {
   AgentKind,
+  ArchiveTasksResponse,
   CreateTaskRequest,
   Device,
   Info,
@@ -101,6 +102,16 @@ export type Rift = {
     mode: PermissionMode,
   ): Promise<Reply<Task>>;
   setTitle(device: string, id: string, title: string): Promise<Reply<Task>>;
+  setArchived(
+    device: string,
+    id: string,
+    archived: boolean,
+  ): Promise<Reply<Task>>;
+  // Archives every finished task of the project; running and waiting ones stay.
+  archiveProject(
+    device: string,
+    workdir: string,
+  ): Promise<Reply<ArchiveTasksResponse>>;
   // Slash commands the engine offers in workdir on that device; not ok when it cannot list them.
   commands(
     device: string,

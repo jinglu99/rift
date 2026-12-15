@@ -231,6 +231,23 @@ app.whenReady().then(() => {
       riftdRequest('PUT', `${task(device, id)}/title`, { title }),
   );
   ipcMain.handle(
+    'riftd:archive',
+    (_e, device: string, id: string, archived: boolean) =>
+      riftdRequest(
+        'POST',
+        `${task(device, id)}/${archived === true ? 'archive' : 'unarchive'}`,
+      ),
+  );
+  ipcMain.handle(
+    'riftd:archive-project',
+    (_e, device: string, workdir: string) =>
+      riftdRequest(
+        'POST',
+        devicePath(String(device ?? ''), '/v1/tasks/archive'),
+        { workdir: String(workdir ?? '') },
+      ),
+  );
+  ipcMain.handle(
     'riftd:commands',
     (_e, device: string, agent: string, workdir: string) =>
       riftdRequest(

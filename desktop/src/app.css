@@ -150,6 +150,19 @@ button.sec:hover {
   color: var(--color-ink);
   outline: none;
 }
+.arch-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 8px;
+  font: 600 13px/18px var(--font-sans);
+  color: var(--color-ink);
+}
+.foot-count {
+  margin-left: auto;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
 .empty-hint {
   padding: 4px 8px;
   font: 400 12px/18px var(--font-sans);
@@ -1627,4 +1640,40 @@ textarea.inp {
   gap: 10px;
   max-width: 720px;
   margin: 0 auto 8px;
+}
+
+.dialog-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-shadow);
+}
+.dialog {
+  width: min(400px, calc(100vw - 48px));
+  padding: 20px;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 12px;
+  background: var(--color-surface);
+  box-shadow: 0 16px 48px var(--color-shadow);
+}
+.dialog-title {
+  font: 600 15px/22px var(--font-sans);
+  color: var(--color-ink);
+}
+.dialog-body {
+  margin-top: 8px;
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.dialog-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+.dialog .btn:disabled {
+  opacity: 0.4;
 }

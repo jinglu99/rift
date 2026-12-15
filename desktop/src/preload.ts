@@ -44,6 +44,10 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:permission-mode', device, id, mode),
   setTitle: (device, id, title) =>
     ipcRenderer.invoke('riftd:title', device, id, title),
+  setArchived: (device, id, archived) =>
+    ipcRenderer.invoke('riftd:archive', device, id, archived),
+  archiveProject: (device, workdir) =>
+    ipcRenderer.invoke('riftd:archive-project', device, workdir),
   commands: (device, agent, workdir) =>
     ipcRenderer.invoke('riftd:commands', device, agent, workdir),
   watchDevices: (ids) => ipcRenderer.invoke('riftd:watch-devices', ids),
