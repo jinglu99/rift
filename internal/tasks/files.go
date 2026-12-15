@@ -199,6 +199,12 @@ func (m *Manager) openInProject(id, rel string) (*os.Root, *os.File, string, err
 	if err != nil {
 		return nil, nil, "", fmt.Errorf("open project: %w", err)
 	}
+	// Opening a pipe waits until something writes to it, so anything that is neither a file nor a
+	// folder is turned away before that.
+	if st, err := r.Stat(clean); err == nil && !st.Mode().IsRegular() && !st.IsDir() {
+		r.Close()
+		return nil, nil, "", &UserError{"这种文件不能预览"}
+	}
 	f, err := r.Open(clean)
 	if err != nil {
 		r.Close()
