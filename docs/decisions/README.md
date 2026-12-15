@@ -109,6 +109,7 @@
 | [0057](0057-browser-panel.md) | 右侧栏的浏览器面板：带隔离的 webview（主进程强制去掉 preload、独立分区），第一版只开本机任务的网页 | 生效 |
 | [0058](0058-terminal-panel.md) | 右侧栏终端面板：伪终端 + WebSocket，只给设备主人 | 生效 |
 | [0059](0059-mobile-parity.md) | 手机端追平桌面端：对话页折叠和 Markdown、子 agent 页面、提问和计划卡片、项目、长按改名、折叠状态持久化、终止和排队插话 | 生效 |
-| [0061](0061-accounts-and-login.md) | 账号与登录的实现选择（取代 0015、0022、0030） | 部分被 0063 取代 |
-| [0062](0062-trust-snapshot-and-forwarding.md) | 信任快照、分享规则与本地转发 | 生效 |
+| [0061](0061-accounts-and-login.md) | 账号与登录的实现选择（取代 0015、0022、0030；移除踢出 tailnet 在无 Tailscale 时由关闭中转替代，0047） | 部分被 0047、0063 取代 |
+| [0062](0062-trust-snapshot-and-forwarding.md) | 信任快照、分享规则与本地转发（令牌校验第一关改为绑定公钥，0049） | 部分被 0049 取代 |
 | [0063](0063-private-network-http.md) | 服务端地址是内网 IP（10/8、172.16/12、192.168/16、fc00::/7）时也接受 http；域名和公网 IP 仍只接受 https | 生效 |
+| [0064](0064-model-providers-and-cross-machine-agent.md) | 模型供应商与跨机本地 Agent 的安全边界和分阶段路线（M4.6 → M5-A → M5-B） | 生效 |

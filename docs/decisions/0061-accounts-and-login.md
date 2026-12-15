@@ -1,6 +1,6 @@
 # 0061 账号与登录的实现选择
 
-> 日期：2026-12-15 ｜ 状态：生效（“只接受 https”部分被 [0063](0063-private-network-http.md) 取代） ｜ 级别：重要（负责人确认，设计 `docs/design/accounts-and-devices.md` 2026-12-15 批准）+ 一般（自定，见各条）｜ 取代：0015、0022、0030 中的加入码部分
+> 日期：2026-12-15 ｜ 状态：生效（“只接受 https”部分被 [0063](0063-private-network-http.md) 取代；“移除踢出 tailnet”在无 Tailscale 时由 [0047](0047-server-relay-optional-tailnet.md) 关闭中转连接替代） ｜ 级别：重要（负责人确认，设计 `docs/design/accounts-and-devices.md` 2026-12-15 批准）+ 一般（自定，见各条）｜ 取代：0015、0022、0030 中的加入码部分
 
 ## 背景
 
