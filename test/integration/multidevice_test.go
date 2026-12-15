@@ -201,6 +201,16 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 	if code := a.do("POST", viaA+"/v1/tasks/"+task.ID+"/unarchive", nil, nil); code != 200 {
 		t.Fatalf("unarchive again via A: %d", code)
 	}
+	// Search runs on B against B's own conversation; only the results cross to A.
+	searchOn := func(q string) string { return "/v1/tasks/search?" + url.Values{"q": {q}}.Encode() }
+	var hits []protocol.TaskSearchHit
+	if code := a.do("GET", viaA+searchOn("远程排队"), nil, &hits); code != 200 || len(hits) != 1 || hits[0].Task.ID != task.ID ||
+		hits[0].Seq == 0 || hits[0].Snippet != "远程排队" {
+		t.Fatalf("search via A: %d %+v", code, hits)
+	}
+	if code := a.do("GET", viaA+searchOn("远程排队")+"&workdir=/elsewhere", nil, &hits); code != 200 || len(hits) != 0 {
+		t.Fatalf("search another project via A: %d %+v", code, hits)
+	}
 	cmdsOn := func(dir string) string {
 		return "/v1/commands?" + url.Values{"agent": {"claude-code"}, "workdir": {dir}}.Encode()
 	}
@@ -353,6 +363,9 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		{"file content without a token", aInfo.DeviceID, "GET", "/v1/tasks/" + bgTask.ID + "/files/content?path=notes.md", "", 403},
 		{"files from unknown node", "nstranger", "GET", "/v1/tasks/" + bgTask.ID + "/files?path=", "Rift " + tok, 403},
 		{"files of an unknown task", aInfo.DeviceID, "GET", "/v1/tasks/t_nope/files?path=", "Rift " + tok, 404},
+		{"search with its token", aInfo.DeviceID, "GET", searchOn("远程"), "Rift " + tok, 200},
+		{"search without a token", aInfo.DeviceID, "GET", searchOn("远程"), "", 403},
+		{"search from unknown node", "nstranger", "GET", searchOn("远程"), "Rift " + tok, 403},
 		{"remote workdir add", aInfo.DeviceID, "POST", "/v1/workdirs", "Rift " + tok, 404},
 		{"remote device list", aInfo.DeviceID, "GET", "/v1/devices", "Rift " + tok, 404},
 	} {

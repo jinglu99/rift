@@ -303,3 +303,14 @@ type FileContent struct {
 	Mime string   `json:"mime,omitempty"`
 	Data string   `json:"data,omitempty"`
 }
+
+// TaskSearchHit is one task found by GET /v1/tasks/search.
+type TaskSearchHit struct {
+	Task       Task `json:"task"`
+	TitleMatch bool `json:"title_match"`
+	// Seq is the first matching message's event; 0 when only the title matched.
+	Seq     int64  `json:"seq"`
+	Snippet string `json:"snippet"`
+	// Matches counts the task's matching messages.
+	Matches int `json:"matches"`
+}

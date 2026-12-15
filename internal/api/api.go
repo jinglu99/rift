@@ -189,6 +189,7 @@ func (s Services) mount(mux *http.ServeMux) {
 		t, err := s.Tasks.Create(r.Context(), req)
 		reply(w, http.StatusOK, t, err)
 	})
+	mux.HandleFunc("GET /v1/tasks/search", s.search)
 	mux.HandleFunc("GET /v1/tasks/{id}", func(w http.ResponseWriter, r *http.Request) {
 		t, err := s.Tasks.Task(r.Context(), r.PathValue("id"))
 		reply(w, http.StatusOK, t, err)

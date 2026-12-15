@@ -16,6 +16,7 @@ var protocolTypes = []any{
 	TokenResponse{}, ServerDevice{}, JoinCommandRequest{}, JoinCommandResponse{}, JoinServerRequest{}, PubkeyResponse{}, Device{},
 	QueuedMessage{}, SendMessageResponse{}, EditQueuedRequest{}, StepOutput{}, SideQuestion{}, AskSideQuestionRequest{},
 	FileEntry{}, DirListing{}, FileContent{},
+	TaskSearchHit{},
 }
 
 var (

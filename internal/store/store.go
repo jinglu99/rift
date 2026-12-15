@@ -38,6 +38,13 @@ var migrations = []string{
 		error TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, answered_at TEXT NOT NULL DEFAULT '');
 	CREATE INDEX side_questions_task ON side_questions (task_id, seq);`,
 	`ALTER TABLE tasks ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;`,
+	// Search index of conversation text (decision 0054); rows are derived from events, so the backfill can always be redone.
+	`CREATE VIRTUAL TABLE event_text USING fts5(text, task_id UNINDEXED, seq UNINDEXED, tokenize='trigram');
+	INSERT INTO event_text (text, task_id, seq)
+		SELECT json_extract(data, '$.text'), task_id, seq FROM events
+		WHERE json_extract(data, '$.type') IN ('user_message', 'assistant_text')
+			AND coalesce(json_extract(data, '$.parent_tool_use_id'), '') = ''
+			AND coalesce(json_extract(data, '$.text'), '') <> '';`,
 }
 
 type Store struct {
@@ -194,6 +201,11 @@ func (s *Store) AppendEvent(ctx context.Context, ev protocol.Event) (protocol.Ev
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO events (task_id, seq, data) VALUES (?,?,?)`, ev.TaskID, ev.Seq, string(data)); err != nil {
 		return protocol.Event{}, fmt.Errorf("insert event: %w", err)
+	}
+	if searchable(ev) {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO event_text (text, task_id, seq) VALUES (?,?,?)`, ev.Text, ev.TaskID, ev.Seq); err != nil {
+			return protocol.Event{}, fmt.Errorf("index event: %w", err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return protocol.Event{}, fmt.Errorf("commit event: %w", err)

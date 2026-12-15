@@ -168,6 +168,15 @@ export type SideQuestion = {
   answered_at: string;
 };
 
+// One task found by GET /v1/tasks/search; seq is 0 when only the title matched.
+export type TaskSearchHit = {
+  task: Task;
+  title_match: boolean;
+  seq: number;
+  snippet: string;
+  matches: number;
+};
+
 export type AskSideQuestionRequest = {
   question: string;
 };
