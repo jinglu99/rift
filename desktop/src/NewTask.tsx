@@ -1,4 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import {
+  agentHosts,
+  engines,
+  modelLabel,
+  modelsOf,
+} from '../../shared/agentchoice';
 import { sortDevices } from '../../shared/devices';
 import { agentName, modeName } from '../../shared/format';
 import { Icon } from './Icon';
@@ -138,6 +144,8 @@ export function NewTask(props: {
   const [plan, setPlan] = useState(false);
   const [mode, setMode] = useState<PermissionMode>('auto');
   const [agent, setAgent] = useState<AgentKind>('claude-code');
+  const [agentHostId, setAgentHostId] = useState('');
+  const [model, setModel] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -148,7 +156,15 @@ export function NewTask(props: {
 
   const options = choices(props.info, props.devices);
   const chosen = options.find((o) => o.id === device) ?? options[0];
-  const claude = chosen.info?.agents?.find((a) => a.kind === 'claude-code');
+  const hosts = agentHosts(chosen.id, props.info, props.devices);
+  // An agent device that went offline falls back to the execution device.
+  const host = hosts.find((h) => h.id === agentHostId) ?? hosts[0];
+  const engineList = engines(host);
+  const engine = engineList.find((e) => e.kind === agent && e.enabled)
+    ? agent
+    : 'claude-code';
+  const models = modelsOf(host.info, engine);
+  const pickedModel = models.some((m) => m.id === model) ? model : '';
 
   // A device that went offline falls back to this one.
   const target = chosen.id;
@@ -178,6 +194,8 @@ export function NewTask(props: {
   const pickDevice = (id: string) => {
     setDevice(id);
     setWorkdir('');
+    setAgentHostId('');
+    setModel('');
   };
 
   const addProject = async () => {
@@ -193,7 +211,7 @@ export function NewTask(props: {
   };
 
   const slash = useSlash(
-    { device: chosen.id, agent, workdir },
+    { device: chosen.id, agent: engine, workdir },
     prompt,
     setPrompt,
   );
@@ -209,8 +227,10 @@ export function NewTask(props: {
     setError('');
     const r = await window.rift.createTask(chosen.id, {
       workdir,
-      agent,
+      agent: engine,
       permission_mode: mode,
+      ...(host.id ? { agent_device_id: host.id } : {}),
+      ...(pickedModel ? { model: pickedModel } : {}),
       prompt: p,
       client_msg_id: crypto.randomUUID(),
       ...(hasScript && !runInit ? { skip_init_script: true } : {}),
@@ -230,9 +250,11 @@ export function NewTask(props: {
         <div className="hello">
           要做什么？
           <small>
-            {chosen.id
-              ? `文件和命令都在 ${chosen.name} 上运行，Agent 使用那台设备上登录的账号。`
-              : '文件和命令都在这台电脑上运行，Agent 使用这台电脑上登录的账号。'}
+            {host.id
+              ? `文件和命令都在 ${chosen.id ? chosen.name : '这台电脑'} 上运行，Agent 在 ${host.name} 上运行，用那台设备上登录的账号。`
+              : chosen.id
+                ? `文件和命令都在 ${chosen.name} 上运行，Agent 使用那台设备上登录的账号。`
+                : '文件和命令都在这台电脑上运行，Agent 使用这台电脑上登录的账号。'}
           </small>
         </div>
         <div className="big">
@@ -282,27 +304,61 @@ export function NewTask(props: {
                   ))}
                 </select>
               </label>
-              <div className="fld">
-                <span className="fl">Agent 额度</span>
-                <span className="fv">同执行设备</span>
-              </div>
+              <label className="fld">
+                <span className="fl">Agent 设备</span>
+                <select
+                  className="fv mono"
+                  aria-label="Agent 设备"
+                  value={host.id}
+                  onChange={(e) => {
+                    setAgentHostId(e.target.value);
+                    setModel('');
+                  }}
+                >
+                  {hosts.map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {h.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <label className="fld">
                 <span className="fl">引擎</span>
                 <select
                   className="fv"
                   aria-label="引擎"
-                  value={agent}
-                  onChange={(e) => setAgent(e.target.value as AgentKind)}
+                  value={engine}
+                  onChange={(e) => {
+                    setAgent(e.target.value as AgentKind);
+                    setModel('');
+                  }}
                 >
-                  <option value="claude-code">
-                    {agentName['claude-code']}
-                    {claude && !claude.installed ? '（未安装）' : ''}
-                  </option>
-                  <option value="agy" disabled>
-                    {agentName.agy}（暂不支持）
-                  </option>
+                  {engineList.map((e) => (
+                    <option key={e.kind} value={e.kind} disabled={!e.enabled}>
+                      {agentName[e.kind]}
+                      {e.note ? `（${e.note}）` : ''}
+                    </option>
+                  ))}
                 </select>
               </label>
+              {models.length > 0 && (
+                <label className="fld">
+                  <span className="fl">模型</span>
+                  <select
+                    className="fv"
+                    aria-label="模型"
+                    value={pickedModel}
+                    onChange={(e) => setModel(e.target.value)}
+                  >
+                    <option value="">默认</option>
+                    {models.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {modelLabel(m)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <ProjectPicker
                 projects={projects}
                 value={workdir}

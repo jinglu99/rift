@@ -8,6 +8,7 @@ import {
   skipMessage,
   userStepStatus,
 } from '../../shared/ask';
+import { modelLabel, modelsOf } from '../../shared/agentchoice';
 import { agentName, agentShort, modeName } from '../../shared/format';
 import { AskCard, AskStepBody } from './AskCard';
 import { EnterPlanCard } from './EnterPlanCard';
@@ -48,6 +49,7 @@ import {
 import type {
   Answers,
   Event,
+  Info,
   PermissionMode,
   SendMode,
 } from '../../shared/types';
@@ -427,6 +429,8 @@ export function TaskView(props: {
   task: DeviceTask;
   // Name of the device running the task; '本机' for this one.
   deviceName: string;
+  // Where the agent runs: the execution device itself, or another device (remote).
+  agentHost: { name: string; info: Info | null; remote: boolean };
   events: Event[];
   online: boolean;
   everConnected: boolean;
@@ -435,6 +439,7 @@ export function TaskView(props: {
   focus?: { seq: number; n: number };
 }) {
   const { task, events, online } = props;
+  const models = modelsOf(props.agentHost.info, task.agent);
   const [editingTitle, setEditingTitle] = useState(false);
   const items = useMemo(() => conversation(events), [events]);
   const pending = useMemo(() => pendingRequests(events), [events]);
@@ -846,7 +851,47 @@ export function TaskView(props: {
                 <Icon name="laptop" size={13} />
                 {props.deviceName}
               </span>
+              {props.agentHost.remote && (
+                <span
+                  className="pick mono"
+                  title="Agent 在这台设备上运行，文件和命令仍在执行设备上"
+                >
+                  Agent：{props.agentHost.name}
+                </span>
+              )}
               <span className="pick">{agentName[task.agent]}</span>
+              {models.length > 0 ? (
+                <label className="pick">
+                  <select
+                    className="pick"
+                    style={{ padding: 0 }}
+                    aria-label="模型"
+                    value={task.model ?? ''}
+                    disabled={disabled}
+                    onChange={(e) =>
+                      run(() =>
+                        window.rift.setModel(
+                          task.device,
+                          task.id,
+                          e.target.value,
+                        ),
+                      )
+                    }
+                  >
+                    {!task.model && <option value="">默认模型</option>}
+                    {task.model && !models.some((m) => m.id === task.model) && (
+                      <option value={task.model}>{task.model}</option>
+                    )}
+                    {models.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {modelLabel(m)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                task.model && <span className="pick mono">{task.model}</span>
+              )}
               <label className="pick">
                 <Icon name="shield" size={13} />
                 <select
