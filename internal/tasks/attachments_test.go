@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"mime"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -528,6 +529,8 @@ func TestDetectAttachment(t *testing.T) {
 		{"report.zzz", "application/octet-stream", "application/pdf", pdf, protocol.AttachmentFile},
 		{"report.zzz", "", "application/pdf", pdf, protocol.AttachmentFile},
 		{"blob", "", "text/plain", text, protocol.AttachmentFile},
+		// Bytes that look like nothing known are stored as they are, as an unknown type.
+		{"blob.bin", "", "application/octet-stream", []byte{0x00, 0x01, 0x02, 0xfe, 0xff}, protocol.AttachmentFile},
 		// Rift's own answer wins over the system table, which calls this a video stream.
 		{"types.ts", "", "text/typescript", text, protocol.AttachmentFile},
 	} {
@@ -941,4 +944,79 @@ func TestToolResultImageFailureDoesNotStopTheTask(t *testing.T) {
 		t.Fatalf("stored %+v", refs)
 	}
 	e.wait(t, task.ID, protocol.TaskIdle)
+}
+
+func TestOwnerDirKeyKeepsEachUserStagingApart(t *testing.T) {
+	for in, want := range map[string]string{
+		"":          "owner",
+		"u_amy-1":   "u_u_amy-1",
+		"../escape": "u__2e_2e_2fescape",
+		"a/b":       "u_a_2fb",
+		"用户 1":      "u__7528_6237_201",
+	} {
+		if got := ownerDirKey(Creator{UserID: in}); got != want {
+			t.Errorf("ownerDirKey(%q) = %q, want %q", in, got, want)
+		}
+	}
+	// So an id with path separators in it cannot get its uploads out of the staging folder.
+	e := setup(t)
+	ctx := context.Background()
+	by := Creator{UserID: "../../escape"}
+	ref, err := e.m.UploadStaging(ctx, by, "x.txt", "text/plain", strings.NewReader("x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := e.st.Attachment(ctx, ref.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	staging := realPath(t, filepath.Join(e.opt.DataDir, "attachments", "_staging"))
+	if real := realPath(t, e.stagedFile(t, rec)); !strings.HasPrefix(real, staging+string(os.PathSeparator)) {
+		t.Fatalf("the upload is at %s, outside %s", real, staging)
+	}
+}
+
+func TestUploadStoppedByTheRequestBodyLimit(t *testing.T) {
+	e := setup(t)
+	// The limit can also come from the request body an upload is read through, when that one is tighter.
+	png := append(append([]byte(nil), testPNG...), bytes.Repeat([]byte{0}, 1024)...)
+	limited := http.MaxBytesReader(nil, io.NopCloser(bytes.NewReader(png)), 600)
+	var te *TooLargeError
+	if _, err := e.m.UploadStaging(context.Background(), Creator{}, "shot.png", "image/png", limited); !errors.As(err, &te) {
+		t.Fatalf("upload through a limited body = %v, want TooLargeError", err)
+	}
+}
+
+func TestUploadsNeedAnAttachmentsFolder(t *testing.T) {
+	m := &Manager{opt: Options{}}
+	_, err := m.UploadStaging(context.Background(), Creator{}, "a.txt", "text/plain", strings.NewReader("x"))
+	if err == nil || err.Error() != "未配置附件存储目录" {
+		t.Fatalf("upload without a data directory = %v", err)
+	}
+}
+
+func TestOpenAttachmentOfAnotherTask(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	mine := e.create(t, protocol.PermissionAsk, "hi")
+	e.wait(t, mine.ID, protocol.TaskIdle)
+	other := e.create(t, protocol.PermissionAsk, "hi")
+	e.wait(t, other.ID, protocol.TaskIdle)
+	a, err := e.m.UploadTaskAttachment(ctx, mine.ID, Creator{}, "notes.txt", "text/plain", strings.NewReader("mine"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, rc, err := e.m.OpenAttachment(ctx, other.ID, a.ID); !errors.Is(err, ErrAttachmentNotFound) || rc != nil {
+		t.Fatalf("read another task's attachment = %v", err)
+	}
+	// Nor can a message to the other task carry it.
+	msgN++
+	var ue *UserError
+	_, err = e.m.Send(ctx, other.ID, protocol.SendMessageRequest{Text: "看看这个", AttachmentIDs: []string{a.ID}, ClientMsgID: fmt.Sprint("x", msgN)})
+	if !errors.As(err, &ue) || ue.Msg != "附件不存在或不属于这个任务" {
+		t.Fatalf("send another task's attachment = %v", err)
+	}
+	if evs := find(e.events(t, other.ID), protocol.EventUserMessage); len(evs) != 1 {
+		t.Fatalf("messages of the other task: %+v", evs)
+	}
 }
