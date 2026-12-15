@@ -55,7 +55,7 @@ type pair struct {
 	behalf []string
 }
 
-func newPair(t *testing.T, caller auth.Principal) *pair {
+func newPair(t *testing.T, caller auth.Principal, tweak ...func(*HostOptions, *tasks.Options)) *pair {
 	t.Helper()
 	root := t.TempDir()
 	p := &pair{bHome: filepath.Join(root, "b-home"), bData: filepath.Join(root, "b-data"), workdir: filepath.Join(root, "a-proj")}
@@ -67,7 +67,12 @@ func newPair(t *testing.T, caller auth.Principal) *pair {
 	// The hosted fake claude writes its argv log under HOME, i.e. on device B.
 	t.Setenv("HOME", p.bHome)
 	p.caller.Store(&caller)
-	p.host = NewHost(HostOptions{DataDir: p.bData, Home: p.bHome, Adapters: []agent.Adapter{&claude.Adapter{Bin: fakeBin}}})
+	hopt := HostOptions{DataDir: p.bData, Home: p.bHome, Adapters: []agent.Adapter{&claude.Adapter{Bin: fakeBin}}}
+	var topt tasks.Options
+	for _, f := range tweak {
+		f(&hopt, &topt)
+	}
+	p.host = NewHost(hopt)
 	h := p.host.Handler()
 	p.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.ServeHTTP(w, r.WithContext(auth.WithPrincipal(r.Context(), *p.caller.Load())))
@@ -86,7 +91,7 @@ func newPair(t *testing.T, caller auth.Principal) *pair {
 	}
 	p.st = st
 	p.m, err = tasks.New(context.Background(), tasks.Options{Store: st, Workdirs: wd, Adapters: []agent.Adapter{&claude.Adapter{Bin: fakeBin}},
-		IdleTimeout: time.Minute, InterruptGrace: 300 * time.Millisecond,
+		IdleTimeout: time.Minute, InterruptGrace: 300 * time.Millisecond, Provider: topt.Provider,
 		Shared:       func(string) ([]string, bool) { return []string{p.workdir}, true },
 		SelfDeviceID: func() string { return "dev-a" },
 		RemoteAgent: func(_ context.Context, deviceID string, kind protocol.AgentKind, onBehalfOf string) (agent.Adapter, error) {
@@ -459,4 +464,54 @@ func asUserError(err error, target **tasks.UserError) bool {
 		*target = ue
 	}
 	return ok
+}
+
+// viaProvider routes provider p_gw from A through B, where B holds the key.
+func viaProvider(h *HostOptions, o *tasks.Options) {
+	h.Provider = func(_ context.Context, id string) ([]string, error) {
+		if id != "p_gw" {
+			return nil, fmt.Errorf("找不到这个模型供应商")
+		}
+		return []string{"ANTHROPIC_BASE_URL=https://gw.example.com", "ANTHROPIC_API_KEY=sk-on-b"}, nil
+	}
+	o.Provider = func(context.Context, string) (tasks.ProviderRoute, error) {
+		return tasks.ProviderRoute{ViaDeviceID: "dev-b"}, nil
+	}
+}
+
+func TestProviderTaskRunsViaTheSourceDeviceWithItsKey(t *testing.T) {
+	p := newPair(t, auth.Principal{UserID: "u_me", Owner: true, Device: "dev-a"}, viaProvider)
+	task, err := p.m.Create(context.Background(), protocol.CreateTaskRequest{Workdir: p.workdir, Agent: protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAsk, Prompt: "[[env]]", ClientMsgID: msgID(), ProviderID: "p_gw"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.AgentDeviceID != "dev-b" {
+		t.Fatalf("task = %+v", task)
+	}
+	p.wait(t, task.ID, protocol.TaskIdle)
+	got := lastText(p.events(t, task.ID))
+	if !strings.Contains(got, "ANTHROPIC_BASE_URL=https://gw.example.com") || !strings.Contains(got, "ANTHROPIC_API_KEY=sk-on-b") {
+		t.Fatalf("hosted agent env = %q", got)
+	}
+}
+
+func TestHostRefusesProviderRunsForOthers(t *testing.T) {
+	for _, caller := range []auth.Principal{
+		{UserID: "u_amy", Device: "dev-a"},
+		{UserID: "u_amy", Owner: true, Device: "dev-a", Delegated: true},
+	} {
+		p := newPair(t, caller, viaProvider)
+		st, resp := p.raw(t, Request{Op: OpOpen, RunID: "r_1", SessionID: "s_1", Agent: protocol.AgentClaudeCode, ProviderID: "p_gw"})
+		if st != http.StatusForbidden || resp.OK {
+			t.Fatalf("%+v open with provider = %d %+v", caller, st, resp)
+		}
+		if n := len(p.host.runs); n != 0 {
+			t.Fatalf("refused open left %d runs", n)
+		}
+	}
+	p := newPair(t, auth.Principal{UserID: "u_me", Owner: true, Device: "dev-a"})
+	if st, resp := p.raw(t, Request{Op: OpOpen, RunID: "r_1", SessionID: "s_1", Agent: protocol.AgentClaudeCode, ProviderID: "p_gw"}); st/100 == 2 || resp.OK {
+		t.Fatalf("host without providers accepted a provider run: %d %+v", st, resp)
+	}
 }

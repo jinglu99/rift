@@ -333,7 +333,11 @@ func up(args []string) error {
 			return s.Client, s.Client.Saved().DeviceID, own, true
 		}}
 	adapters := []agent.Adapter{claude.New(), agy.New()}
-	agentHost := remoteagent.NewHost(remoteagent.HostOptions{DataDir: *dataDir, Home: home, Adapters: adapters})
+	agentHost := remoteagent.NewHost(remoteagent.HostOptions{DataDir: *dataDir, Home: home, Adapters: adapters,
+		Provider: func(ctx context.Context, id string) ([]string, error) {
+			_, env, err := provSvc.DirectEnv(ctx, id)
+			return env, err
+		}})
 	defer agentHost.Close()
 	selfID := func() string {
 		if m := acct.Load(); m != nil {
@@ -350,6 +354,10 @@ func up(args []string) error {
 			return sh.Workdirs, ok && shared && !t.Disabled[uid]
 		},
 		SelfDeviceID: selfID,
+		Provider: func(ctx context.Context, id string) (tasks.ProviderRoute, error) {
+			l, err := provSvc.Launch(ctx, id)
+			return tasks.ProviderRoute{ViaDeviceID: l.ViaDeviceID, Env: l.Env}, err
+		},
 		RemoteAgent: func(ctx context.Context, deviceID string, kind protocol.AgentKind, onBehalfOf string) (agent.Adapter, error) {
 			rm := sess.cur.Load()
 			if rm == nil {

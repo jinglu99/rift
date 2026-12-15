@@ -708,3 +708,32 @@ func TestArgsRemoteHosted(t *testing.T) {
 		t.Fatalf("missing --strict-mcp-config in %v", args)
 	}
 }
+
+// A custom provider run must never let Claude Code fall back to the user's OAuth login against a third-party endpoint.
+func TestCustomProviderDropsOAuthCredentials(t *testing.T) {
+	base := []string{"PATH=/usr/bin", "CLAUDE_CODE_OAUTH_TOKEN=oauth-secret", "ANTHROPIC_AUTH_TOKEN=bearer-secret", "ANTHROPIC_API_KEY=shell-key"}
+	env, err := BuildEnv(base, agent.SessionSpec{CustomProvider: true,
+		Env: []string{"ANTHROPIC_BASE_URL=https://gw.example.com", "ANTHROPIC_API_KEY=sk-provider"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kv := range env {
+		k, _, _ := strings.Cut(kv, "=")
+		switch k {
+		case "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN":
+			t.Fatalf("custom provider env kept %s", kv)
+		}
+	}
+	if !slices.Contains(env, "ANTHROPIC_API_KEY=sk-provider") || slices.Contains(env, "ANTHROPIC_API_KEY=shell-key") {
+		t.Fatalf("custom provider env = %v", env)
+	}
+	for _, incomplete := range [][]string{
+		{"ANTHROPIC_BASE_URL=https://gw.example.com"},
+		{"ANTHROPIC_API_KEY=sk-provider"},
+		{"ANTHROPIC_BASE_URL=https://gw.example.com", "ANTHROPIC_API_KEY="},
+	} {
+		if _, err := BuildEnv(base, agent.SessionSpec{CustomProvider: true, Env: incomplete}); err == nil {
+			t.Fatalf("custom provider without endpoint and key accepted: %v", incomplete)
+		}
+	}
+}

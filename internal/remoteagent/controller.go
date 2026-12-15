@@ -107,6 +107,7 @@ func StartRemote(ctx context.Context, opt RemoteOptions) (agent.Session, error) 
 		Model:        opt.Spec.Model,
 		Plan:         opt.Spec.Plan,
 		ProjectFiles: projectFiles,
+		ProviderID:   opt.Spec.ProviderID,
 	})
 	if err != nil {
 		cancel()

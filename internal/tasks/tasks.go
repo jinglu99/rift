@@ -81,6 +81,14 @@ type Options struct {
 	RemoteAgent func(ctx context.Context, deviceID string, kind protocol.AgentKind, onBehalfOf string) (agent.Adapter, error)
 	// SelfDeviceID is this device's server ID, so choosing it as the agent device means "here"; nil means none.
 	SelfDeviceID func() string
+	// Provider resolves how this device reaches a model provider now; nil means providers are unavailable (logged out).
+	Provider func(ctx context.Context, providerID string) (ProviderRoute, error)
+}
+
+// ProviderRoute is how a task reaches its model provider: through another device, or here with Env.
+type ProviderRoute struct {
+	ViaDeviceID string
+	Env         []string
 }
 
 // Creator is who asks for a task: the zero value is the device owner, otherwise a user the device is shared with.
@@ -440,10 +448,15 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 	if m.opt.SelfDeviceID != nil && agentDevice == m.opt.SelfDeviceID() {
 		agentDevice = ""
 	}
-	switch {
-	case strings.TrimSpace(req.ProviderID) != "":
-		return protocol.Task{}, &UserError{"模型供应商要等后续版本才能选择"}
-	case agentDevice != "" && m.opt.RemoteAgent == nil:
+	providerID := strings.TrimSpace(req.ProviderID)
+	if providerID != "" {
+		via, err := m.providerDevice(ctx, by, req.Agent, providerID, agentDevice)
+		if err != nil {
+			return protocol.Task{}, err
+		}
+		agentDevice = via
+	}
+	if agentDevice != "" && m.opt.RemoteAgent == nil {
 		return protocol.Task{}, &UserError{"这台设备还没有登录，不能使用其他设备上的 Agent"}
 	}
 	ad, err := m.adapterOf(ctx, req.Agent, agentDevice, by.UserID)
@@ -464,7 +477,7 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 	t := &task{pending: map[string]pendingReq{}, t: protocol.Task{
 		ID: "t_" + randHex(12), Title: taskTitle(prompt, staged), Agent: req.Agent, Workdir: req.Workdir,
 		PermissionMode: req.PermissionMode, Status: protocol.TaskRunning, AgentSessionID: newUUID(), Model: req.Model, PlanMode: req.Plan,
-		CreatedBy: by.UserID, CreatedByName: by.Name, AgentDeviceID: agentDevice,
+		CreatedBy: by.UserID, CreatedByName: by.Name, AgentDeviceID: agentDevice, ProviderID: providerID,
 	}}
 	if req.Chat {
 		dir, err := m.makeChatDir(t.t.ID)
@@ -479,7 +492,14 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 	} else if proj, script := m.initScript(req.Workdir); script != "" && !req.SkipInitScript {
 		return m.createWithInit(ctx, t, prompt, staged, proj, script)
 	}
-	sess, err := ad.Start(ctx, m.specOf(t, false))
+	spec, err := m.spec(ctx, t, false)
+	if err != nil {
+		if t.t.Chat {
+			_ = os.Remove(t.t.Workdir)
+		}
+		return protocol.Task{}, &UserError{err.Error()}
+	}
+	sess, err := ad.Start(ctx, spec)
 	if err != nil && t.t.Chat {
 		_ = os.Remove(t.t.Workdir)
 	}
@@ -622,7 +642,11 @@ func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Sessio
 	if err != nil {
 		return nil, err
 	}
-	sess, err := ad.Start(ctx, m.specOf(t, resume))
+	spec, err := m.spec(ctx, t, resume)
+	if err != nil {
+		return nil, err
+	}
+	sess, err := ad.Start(ctx, spec)
 	if err != nil {
 		return nil, err
 	}
@@ -643,6 +667,49 @@ func adoptSessionID(t *task, sess agent.Session) bool {
 	}
 	t.t.AgentSessionID = p.SessionID()
 	return true
+}
+
+// providerDevice checks a provider choice and returns the device that must host the agent for it ("" = here).
+func (m *Manager) providerDevice(ctx context.Context, by Creator, kind protocol.AgentKind, providerID, chosen string) (string, error) {
+	switch {
+	case by.UserID != "":
+		return "", &UserError{"模型供应商只能设备主人自己使用"}
+	case kind != protocol.AgentClaudeCode:
+		return "", &UserError{"模型供应商目前只支持 Claude Code"}
+	case m.opt.Provider == nil:
+		return "", &UserError{"这台设备还没有登录，不能使用模型供应商"}
+	}
+	route, err := m.opt.Provider(ctx, providerID)
+	if err != nil {
+		return "", &UserError{err.Error()}
+	}
+	if chosen != "" && chosen != route.ViaDeviceID {
+		return "", &UserError{"选了模型供应商后，Agent 所在的设备由供应商的连接方式决定"}
+	}
+	return route.ViaDeviceID, nil
+}
+
+// spec is the session spec for the next start; a provider task here reads its route again, since keys and routes may change between turns.
+func (m *Manager) spec(ctx context.Context, t *task, resume bool) (agent.SessionSpec, error) {
+	spec := m.specOf(t, resume)
+	switch {
+	case t.t.ProviderID == "":
+		return spec, nil
+	case t.t.AgentDeviceID != "":
+		spec.ProviderID = t.t.ProviderID
+		return spec, nil
+	case m.opt.Provider == nil:
+		return spec, errors.New("这台设备还没有登录，不能使用模型供应商")
+	}
+	route, err := m.opt.Provider(ctx, t.t.ProviderID)
+	if err != nil {
+		return spec, err
+	}
+	if route.ViaDeviceID != "" {
+		return spec, errors.New("这台设备已改为借用其他设备使用这个模型供应商，请新建一个任务")
+	}
+	spec.Env, spec.CustomProvider = route.Env, true
+	return spec, nil
 }
 
 // The tools config is a file on this device, so an agent hosted elsewhere starts without it.

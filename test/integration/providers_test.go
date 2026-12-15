@@ -1,0 +1,70 @@
+package integration
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"rift/internal/protocol"
+)
+
+// TestProviderTaskBorrowsTheHomeDevice: box (B) has no key, so a provider task on B runs its agent on desk (A), which holds the key.
+func TestProviderTaskBorrowsTheHomeDevice(t *testing.T) {
+	b := buildRiftd(t, "rifttest")
+	base := startRelayOnlyServer(t)
+	a := prepareRiftd(t, b, []string{"--name", "desk", "--trust-refresh=200ms"})
+	a.start()
+	login(t, a, base)
+	bd := prepareRiftd(t, b, []string{"--name", "box", "--trust-refresh=200ms"})
+	bd.start()
+	login(t, bd, base)
+	var aInfo protocol.Info
+	a.do("GET", "/v1/info", nil, &aInfo)
+	eventually(t, "B sees A online", func() bool {
+		var list []protocol.Device
+		bd.do("GET", "/v1/devices", nil, &list)
+		d, ok := device(list, aInfo.DeviceID)
+		return ok && d.Online
+	})
+
+	var view protocol.ProviderView
+	if code := a.do("POST", "/v1/providers", protocol.SaveProviderRequest{Kind: protocol.ProviderAnthropic, Name: "公司网关",
+		BaseURL: "https://gw.example.com", Models: []protocol.ModelInfo{{ID: "claude-sonnet"}}, APIKey: "sk-int-secret"}, &view); code != 200 {
+		t.Fatalf("create provider = %d", code)
+	}
+	id := view.Provider.ID
+
+	proj := filepath.Join(bd.home(), "proj")
+	if err := os.Mkdir(proj, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if code := bd.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: proj}, nil); code != 200 {
+		t.Fatalf("add workdir: %d", code)
+	}
+	var task protocol.Task
+	if code := bd.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: proj, Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAsk,
+		Prompt: "[[env]]", ClientMsgID: "pv1", ProviderID: id, Model: "claude-sonnet"}, &task); code != 200 {
+		t.Fatalf("create task = %d", code)
+	}
+	if task.AgentDeviceID != aInfo.DeviceID || task.ProviderID != id {
+		t.Fatalf("task = %+v", task)
+	}
+	bd.wait(task.ID, protocol.TaskIdle)
+	got := lastText(bd.events(task.ID))
+	if !strings.Contains(got, "ANTHROPIC_BASE_URL=https://gw.example.com") || !strings.Contains(got, "ANTHROPIC_API_KEY=sk-int-secret") {
+		t.Fatalf("agent env on A = %q", got)
+	}
+	if anyFileNamed(bd.home(), "provider-secrets.json") {
+		t.Fatal("the key was copied to B")
+	}
+
+	if code := a.do("DELETE", fmt.Sprintf("/v1/providers/%s?revision=%d", id, view.Provider.Revision), nil, nil); code/100 != 2 {
+		t.Fatalf("delete provider = %d", code)
+	}
+	if code := bd.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: proj, Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAsk,
+		Prompt: "hi", ClientMsgID: "pv2", ProviderID: id}, nil); code/100 == 2 {
+		t.Fatalf("task with a deleted provider = %d", code)
+	}
+}

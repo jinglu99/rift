@@ -90,12 +90,22 @@ func BuildEnv(base []string, spec agent.SessionSpec) ([]string, error) {
 	}
 	overrides := map[string]string{}
 	for _, kv := range spec.Env {
-		k, _, _ := strings.Cut(kv, "=")
-		overrides[strings.ToUpper(k)] = kv
+		k, v, _ := strings.Cut(kv, "=")
+		if v != "" {
+			overrides[strings.ToUpper(k)] = kv
+		}
+	}
+	if overrides["ANTHROPIC_BASE_URL"] == "" || overrides["ANTHROPIC_API_KEY"] == "" {
+		return nil, fmt.Errorf("模型供应商缺少服务地址或密钥")
 	}
 	out := make([]string, 0, len(base)+len(spec.Env))
 	for _, kv := range base {
 		k, _, _ := strings.Cut(kv, "=")
+		switch strings.ToUpper(k) {
+		// Either would let Claude Code send the user's own login to the provider's endpoint.
+		case "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN":
+			continue
+		}
 		if _, replaced := overrides[strings.ToUpper(k)]; replaced {
 			continue
 		}

@@ -10,6 +10,7 @@
 //	[[crash]]           exits with status 3 mid-turn
 //	[[recall]]          replies with the previous user message of this session (proves --resume)
 //	[[pwd]]             replies "cwd: <working directory>"
+//	[[env]]             replies with the model provider variables it was started with (unset ones show as "-")
 //	[[ask]]             asks two questions with AskUserQuestion (one single choice, one multiSelect); allow must
 //	                    carry answers the way Claude Code 2.1.336 accepts them, or the result is an error
 //	[[plan]]            asks to leave plan mode with ExitPlanMode; allow → "开始按计划做", deny → revises with the reason
@@ -684,6 +685,16 @@ func (f *fake) turn(text string) {
 	case text == "[[pwd]]":
 		wd, _ := os.Getwd()
 		f.reply("cwd: " + wd)
+	case text == "[[env]]":
+		var parts []string
+		for _, k := range []string{"ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN"} {
+			v, ok := os.LookupEnv(k)
+			if !ok {
+				v = "-"
+			}
+			parts = append(parts, k+"="+v)
+		}
+		f.reply("环境：" + strings.Join(parts, " "))
 	case f.getMode() == "plan":
 		f.planTurn()
 	default:
