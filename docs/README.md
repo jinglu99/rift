@@ -20,6 +20,7 @@
 
 | 文档 | 内容 |
 |---|---|
+| [accounts-and-devices.md](design/accounts-and-devices.md) | 账号与多设备：登录、我的设备、分享、执行设备 + Agent 组合（2026-12-15 批准，取代下面两篇的登录和加入部分） |
 | [sharing-and-server.md](design/sharing-and-server.md) | 用户、邀请、分享规则、身份令牌、rift-server 职责 |
 | [device-discovery.md](design/device-discovery.md) | tailnet 加入、访问规则、发现、握手、鉴权 |
 | [subnet-devices.md](design/subnet-devices.md) | 子网服务器作为设备（V1.1） |
