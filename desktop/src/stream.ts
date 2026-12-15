@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { defaultSocketPath } from './riftd';
 import type { Connection, Notice } from '../../shared/notice';
-import type { Event, Task } from '../../shared/types';
+import { EventCursor } from '../../shared/sse';
 
 export type { Connection, Notice };
 
@@ -17,7 +17,7 @@ type Options = {
 // Follows riftd's /v1/events and reconnects with the last seq it forwarded per task, so the
 // consumer sees every event exactly once across riftd restarts and dropped connections.
 export class EventStream {
-  private since = new Map<string, number>();
+  private cursor: EventCursor;
   private req: http.ClientRequest | null = null;
   private timer: NodeJS.Timeout | null = null;
   private attempt = 0;
@@ -26,13 +26,14 @@ export class EventStream {
 
   constructor(private opt: Options) {
     this.retry = opt.retryMs ?? [500, 1000, 2000, 5000];
+    this.cursor = new EventCursor(opt.onNotice);
   }
 
   // start forgets what was forwarded, so a reloaded window receives the full history again.
   start() {
     this.stop();
     this.stopped = false;
-    this.since.clear();
+    this.cursor.reset();
     this.connect();
   }
 
@@ -45,7 +46,7 @@ export class EventStream {
   }
 
   sinceParam(): string {
-    return [...this.since].map(([id, seq]) => `${id}:${seq}`).join(',');
+    return this.cursor.since();
   }
 
   private connect() {
@@ -65,39 +66,14 @@ export class EventStream {
         return;
       }
       this.attempt = 0;
+      this.cursor.connected();
       this.opt.onConnection('up');
       res.setEncoding('utf8');
-      let buf = '';
-      res.on('data', (chunk: string) => {
-        buf += chunk;
-        let cut: number;
-        while ((cut = buf.indexOf('\n\n')) >= 0) {
-          this.frame(buf.slice(0, cut));
-          buf = buf.slice(cut + 2);
-        }
-      });
+      res.on('data', (chunk: string) => this.cursor.feed(chunk));
       res.on('end', () => this.drop(req));
       res.on('error', () => this.drop(req));
     });
     req.on('error', () => this.drop(req));
-  }
-
-  private frame(block: string) {
-    let name = '';
-    let data = '';
-    for (const line of block.split('\n')) {
-      if (line.startsWith('event: ')) name = line.slice(7);
-      else if (line.startsWith('data: ')) data += line.slice(6);
-    }
-    if (!data) return;
-    if (name === 'task') {
-      this.opt.onNotice({ kind: 'task', task: JSON.parse(data) as Task });
-    } else if (name === 'event') {
-      const ev = JSON.parse(data) as Event;
-      if (ev.seq <= (this.since.get(ev.task_id) ?? 0)) return;
-      this.since.set(ev.task_id, ev.seq);
-      this.opt.onNotice({ kind: 'event', event: ev });
-    }
   }
 
   private drop(req: http.ClientRequest) {
