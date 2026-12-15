@@ -38,7 +38,7 @@
 
 - agy 适配器（F8）：不在 M2 范围；`agy` 仍只做检测。注意 F8 目前没有排进任何里程碑（见第 5 节第 5 项）。
 - 远程设备、tailnet、身份令牌（M3）；借用额度（M5）。
-- 归档、搜索任务（F5 后半），放到 M4 手机端任务列表时一起做。
+- 搜索任务（F5 后半），放到 M4 手机端任务列表时一起做；归档已在桌面端做了（决策 0055）。
 - Token 过期提醒（F7 后半、F25），放到 M3 设备管理页。
 - 进程空闲回收以外的资源限制。
 
@@ -78,7 +78,8 @@ sequenceDiagram
 // Task
 {"id":"t_01J...","title":"修复断线重连","agent":"claude-code","workdir":"/Users/me/code/rift",
  "permission_mode":"ask","status":"waiting","agent_session_id":"<uuid>","model":"",
- "created_at":"2026-12-14T12:00:00Z","updated_at":"...","last_seq":42,"last_error":""}
+ "created_at":"2026-12-14T12:00:00Z","updated_at":"...","last_seq":42,"last_error":"",
+ "archived":false} // archived 决策 0055 追加：已归档的任务默认不在列表里显示
 // status: running | waiting（等审批）| idle（本轮结束，等你发消息）| error | interrupted
 
 // Event
@@ -117,6 +118,9 @@ sequenceDiagram
 | POST | `/v1/tasks/{id}/side-questions` | `{"question"}` | 202 `SideQuestion`（`pending`；riftd 在后台发 `side_question`，最多等 5 分钟，结果写回记录） | 400 空问题、Agent 不支持；404；409 Claude Code 没在运行、上一个追问还没答完（决策 0043 追加） |
 | PUT | `/v1/tasks/{id}/permission_mode` | `{"permission_mode"}` | `Task` | 400 |
 | PUT | `/v1/tasks/{id}/title` | `{"title"}` | `Task`（同时追加 `title` 事件） | 400 去掉首尾空白后为空、超过 100 字；404（决策 0033 追加） |
+| POST | `/v1/tasks/{id}/archive` | — | `Task`（`archived: true`；不改 `updated_at`，不产生事件，只广播任务快照） | 404；409 任务正在运行或等你处理（决策 0055 追加） |
+| POST | `/v1/tasks/{id}/unarchive` | — | `Task`（`archived: false`） | 404（决策 0055 追加） |
+| POST | `/v1/tasks/archive` | `{"workdir"}` | `{"task_ids":[...]}`：这次归档的任务，只动这个项目里已结束（`idle` / `error` / `interrupted`）且未归档的 | 400 `workdir` 为空（决策 0055 追加） |
 | GET | `/v1/commands?agent=claude-code&workdir=<目录>` | — | `[SlashCommand]`（`name` 不带斜杠、`description`、`argument_hint`；不支持的引擎返回 `[]`） | 400 目录不在白名单、不是绝对路径、引擎不认识；502 取不到（没装、没登录、10 秒超时）（决策 0036 追加） |
 | GET | `/v1/events?since=<task_id:seq,...>` | — | SSE：先推每个任务的 `event: task` 快照和 seq 之后的 `event: event`，再推实时事件；没列出的任务从头补发；每 15 秒 `: ping` | 400 since 格式不对 |
 
@@ -143,6 +147,8 @@ CREATE TABLE side_questions (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT 
   answer TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, error TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL, answered_at TEXT NOT NULL DEFAULT '');
 CREATE INDEX side_questions_task ON side_questions (task_id, seq);
+-- 迁移 4（决策 0055）：任务归档标记，老任务都是未归档
+ALTER TABLE tasks ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
 ```
 
 不落盘：任何令牌、环境变量；“总是允许”的前缀只在内存。工作目录白名单在 `~/.rift/config.json`（权限 0600）。
