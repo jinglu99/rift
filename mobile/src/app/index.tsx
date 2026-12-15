@@ -17,9 +17,16 @@ export default function TasksScreen() {
     <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]}>
       <View style={styles.nav}>
         <Text style={[styles.title, { color: c.text }]}>任务</Text>
-        <Link href="/devices" style={[styles.link, { color: c.text }]}>
-          设备
-        </Link>
+        <View style={styles.links}>
+          <Link href="/devices" style={[styles.link, { color: c.text }]}>
+            设备
+          </Link>
+          {session.status === 'ready' && (
+            <Link href="/new" style={[styles.link, { color: c.text }]}>
+              新建
+            </Link>
+          )}
+        </View>
       </View>
       {session.status === 'error' ? (
         <View style={styles.body}>
@@ -56,5 +63,6 @@ const styles = StyleSheet.create({
   title: { fontSize: 30, lineHeight: 36, fontWeight: '700' },
   body: { marginTop: space.xl, gap: space.lg },
   p: { fontSize: 15, lineHeight: 21, marginTop: space.md },
+  links: { flexDirection: 'row', gap: space.lg },
   link: { fontSize: 16, lineHeight: 22, fontWeight: '600' },
 });

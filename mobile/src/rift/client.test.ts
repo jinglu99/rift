@@ -1,4 +1,4 @@
-import { httpClient, RiftError } from './client';
+import { type Fetch, httpClient, RiftError } from './client';
 
 const reply = (status: number, body: string) =>
   jest.fn(
@@ -73,6 +73,29 @@ describe('httpClient', () => {
         '{"text":"再跑一遍测试","client_msg_id":"m1"}',
       ],
       ['http://x/v1/devices/nA/v1/tasks/t1/interrupt', 'POST', undefined],
+    ]);
+  });
+
+  it('reads workdirs and creates a task on the chosen device', async () => {
+    const f = jest
+      .fn<Promise<Response>, Parameters<Fetch>>()
+      .mockResolvedValueOnce(new Response('["/w/rift"]', { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response('{"id":"t9","status":"running"}', { status: 200 }),
+      );
+    const c = httpClient('http://x', 's', f);
+    expect(await c.workdirs('nA')).toEqual(['/w/rift']);
+    const req = {
+      workdir: '/w/rift',
+      agent: 'claude-code' as const,
+      permission_mode: 'ask' as const,
+      prompt: '修 bug',
+      client_msg_id: 'm1',
+    };
+    expect(await c.createTask('nA', req)).toMatchObject({ id: 't9' });
+    expect(f.mock.calls.map((x) => [x[0], x[1]?.method, x[1]?.body])).toEqual([
+      ['http://x/v1/devices/nA/v1/workdirs', 'GET', undefined],
+      ['http://x/v1/devices/nA/v1/tasks', 'POST', JSON.stringify(req)],
     ]);
   });
 

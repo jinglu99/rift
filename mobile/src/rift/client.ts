@@ -1,10 +1,12 @@
 import type { Connection, Notice } from '@shared/notice';
 import type {
+  CreateTaskRequest,
   Device,
   ErrorResponse,
   PermissionDecisionRequest,
   PermissionDecisionResponse,
   SendMessageRequest,
+  Task,
 } from '@shared/types';
 
 import { EventStream, type Stream, type Xhr } from './stream';
@@ -25,6 +27,8 @@ export type RiftClient = {
   ): Promise<PermissionDecisionResponse>;
   send(device: string, taskId: string, req: SendMessageRequest): Promise<void>;
   interrupt(device: string, taskId: string): Promise<void>;
+  workdirs(device: string): Promise<string[]>;
+  createTask(device: string, req: CreateTaskRequest): Promise<Task>;
 };
 
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -114,6 +118,10 @@ export function httpClient(
         req,
       );
     },
+    workdirs: (device) =>
+      call<string[]>('GET', devicePath(device, '/v1/workdirs')),
+    createTask: (device, req) =>
+      call<Task>('POST', devicePath(device, '/v1/tasks'), req),
     interrupt: async (device, taskId) => {
       await call(
         'POST',

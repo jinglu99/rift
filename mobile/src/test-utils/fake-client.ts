@@ -1,5 +1,10 @@
 import type { Connection, Notice } from '@shared/notice';
-import type { Device, PermissionDecisionResponse } from '@shared/types';
+import type {
+  CreateTaskRequest,
+  Device,
+  PermissionDecisionResponse,
+  Task,
+} from '@shared/types';
 
 import type { RiftClient } from '@/rift/client';
 
@@ -38,6 +43,26 @@ export function fakeClient(devices: () => Promise<Device[]>) {
     ),
     send: jest.fn((): Promise<void> => Promise.resolve()),
     interrupt: jest.fn((): Promise<void> => Promise.resolve()),
+    workdirs: jest.fn(
+      (_device: string): Promise<string[]> => Promise.resolve([]),
+    ),
+    createTask: jest.fn(
+      (_device: string, req: CreateTaskRequest): Promise<Task> =>
+        Promise.resolve({
+          id: 'tnew',
+          title: req.prompt,
+          agent: req.agent,
+          workdir: req.workdir,
+          permission_mode: req.permission_mode,
+          status: 'running',
+          agent_session_id: '',
+          model: '',
+          created_at: '',
+          updated_at: '',
+          last_seq: 0,
+          last_error: '',
+        }),
+    ),
   } satisfies RiftClient;
   return {
     client,
