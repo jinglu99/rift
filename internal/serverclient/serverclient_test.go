@@ -29,6 +29,18 @@ func TestParseJoin(t *testing.T) {
 	}
 }
 
+func TestParseJoinLink(t *testing.T) {
+	u, c, err := ParseJoinLink("rift://join?code=abc&server=https%3A%2F%2Frift.example.com%2F")
+	if err != nil || u != "https://rift.example.com" || c != "abc" {
+		t.Fatalf("= %q %q %v", u, c, err)
+	}
+	for _, bad := range []string{"", "https://x#abc", "rift://join?server=https%3A%2F%2Fx", "rift://join?code=abc", "rift://other?server=https%3A%2F%2Fx&code=abc", "rift://join?server=ftp%3A%2F%2Fx&code=abc"} {
+		if _, _, err := ParseJoinLink(bad); err == nil {
+			t.Fatalf("ParseJoinLink(%q) accepted", bad)
+		}
+	}
+}
+
 type rig struct {
 	srv  *server.Server
 	http *httptest.Server

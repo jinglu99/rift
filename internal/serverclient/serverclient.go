@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -67,6 +68,15 @@ func ParseJoin(s string) (serverURL, code string, err error) {
 		return "", "", errors.New("加入命令格式不对，应为 <服务端地址>#<加入码>")
 	}
 	return strings.TrimRight(serverURL, "/"), code, nil
+}
+
+// ParseJoinLink reads the phone join link `rift://join?server=<url>&code=<code>`.
+func ParseJoinLink(s string) (serverURL, code string, err error) {
+	u, err := url.Parse(strings.TrimSpace(s))
+	if err != nil || u.Scheme != "rift" || u.Host != "join" {
+		return "", "", errors.New("加入链接格式不对，请重新扫描电脑上的二维码")
+	}
+	return ParseJoin(u.Query().Get("server") + "#" + u.Query().Get("code"))
 }
 
 // StatusError is a non-2xx answer from rift-server, carrying its user-facing message.

@@ -219,3 +219,37 @@ func mustReq(t *testing.T, method, url, body string) *http.Request {
 	}
 	return req
 }
+
+func TestCloseIdleConnectionsRedials(t *testing.T) {
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "{}")
+	}))
+	defer remote.Close()
+	dials := 0
+	d := Dialer{
+		Dial: func(ctx context.Context, _ string, _ int) (net.Conn, error) {
+			dials++
+			return (&net.Dialer{}).DialContext(ctx, "tcp", remote.Listener.Addr().String())
+		},
+		Token: func(context.Context) (string, error) { return "tok", nil },
+	}
+	c := &http.Client{Transport: d.Transport()}
+	get := func() {
+		resp, err := c.Do(mustReq(t, "GET", "http://nB/v1/info", ""))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+	}
+	get()
+	get()
+	if dials != 1 {
+		t.Fatalf("dials before closing idle = %d, want the pooled connection reused", dials)
+	}
+	c.CloseIdleConnections()
+	get()
+	if dials != 2 {
+		t.Fatalf("dials after closing idle = %d, want a fresh connection", dials)
+	}
+}

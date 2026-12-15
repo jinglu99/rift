@@ -114,6 +114,15 @@ func (t tokenTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return t.writes.RoundTrip(r)
 }
 
+// CloseIdleConnections drops pooled connections, which may be dead after the phone app was suspended.
+func (t tokenTransport) CloseIdleConnections() {
+	for _, rt := range []http.RoundTripper{t.reads, t.writes} {
+		if c, ok := rt.(interface{ CloseIdleConnections() }); ok {
+			c.CloseIdleConnections()
+		}
+	}
+}
+
 // Transport dials http://<node id>/ over the tailnet.
 func (d Dialer) Transport() http.RoundTripper {
 	dial := func(ctx context.Context, _, addr string) (net.Conn, error) {
