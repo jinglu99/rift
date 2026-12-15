@@ -75,3 +75,4 @@
 | [0023](0023-desktop-qr-library.md) | 桌面端二维码用 qrcode-generator 画成 SVG | 生效 |
 | [0024](0024-shared-ts.md) | 桌面和手机共用的纯 TS 放在 shared/ | 生效 |
 | [0025](0025-mobile-embedded-node.md) | 手机内嵌 Go 节点，界面经带密钥的回环接口访问 | 生效 |
+| [0026](0026-android-signing.md) | Android 签名密钥只放在负责人电脑上，本地打包 | 生效 |
