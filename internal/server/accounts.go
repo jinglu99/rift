@@ -55,10 +55,9 @@ func (s *Server) Login(ctx context.Context, req protocol.LoginRequest) (protocol
 // checkLogin answers every failure the same way and always derives one key, so neither timing nor wording reveals whether a login exists.
 func (s *Server) checkLogin(ctx context.Context, login, password string) (user, error) {
 	now := s.now().Unix()
-	var lockedUntil int64
-	err := s.db.QueryRowContext(ctx, `SELECT locked_until FROM login_failures WHERE login = ?`, login).Scan(&lockedUntil)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return user{}, fmt.Errorf("read login failures: %w", err)
+	allowed, err := s.reserveAttempt(ctx, login, now)
+	if err != nil {
+		return user{}, err
 	}
 	u, err := scanUser(s.db.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users WHERE login = ?`, login))
 	found := err == nil
@@ -70,13 +69,7 @@ func (s *Server) checkLogin(ctx context.Context, login, password string) (user, 
 		ph = u.passwordHash
 	}
 	ok := s.checkPass(ph, password) && found
-	if lockedUntil > now {
-		return user{}, ErrBadLogin
-	}
-	if !ok {
-		if err := s.recordFailure(ctx, login, now); err != nil {
-			return user{}, err
-		}
+	if !allowed || !ok {
 		return user{}, ErrBadLogin
 	}
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM login_failures WHERE login = ?`, login); err != nil {
@@ -88,20 +81,27 @@ func (s *Server) checkLogin(ctx context.Context, login, password string) (user, 
 	return u, nil
 }
 
-func (s *Server) recordFailure(ctx context.Context, login string, now int64) error {
+// reserveAttempt counts an attempt as failed before its password is checked, so parallel guesses cannot all slip in
+// before the lock; a successful login clears the count. Attempts past MaxFailures while locked are refused.
+func (s *Server) reserveAttempt(ctx context.Context, login string, now int64) (bool, error) {
 	if login == "" {
-		return nil
+		return true, nil
 	}
 	lock := now + int64(LockDuration/time.Second)
-	_, err := s.db.ExecContext(ctx, `INSERT INTO login_failures (login, failed_count, locked_until) VALUES (?, 1, 0)
+	var count int
+	err := s.db.QueryRowContext(ctx, `INSERT INTO login_failures (login, failed_count, locked_until) VALUES (?, 1, CASE WHEN 1 >= ? THEN ? ELSE 0 END)
 		ON CONFLICT(login) DO UPDATE SET
-			failed_count = CASE WHEN failed_count + 1 >= ? THEN 0 ELSE failed_count + 1 END,
-			locked_until = CASE WHEN failed_count + 1 >= ? THEN ? ELSE locked_until END`,
-		login, MaxFailures, MaxFailures, lock)
+			failed_count = CASE WHEN locked_until > 0 AND locked_until <= ? THEN 1 ELSE failed_count + 1 END,
+			locked_until = CASE
+				WHEN locked_until > 0 AND locked_until <= ? THEN 0
+				WHEN locked_until = 0 AND failed_count + 1 >= ? THEN ?
+				ELSE locked_until END
+		RETURNING failed_count`,
+		login, MaxFailures, lock, now, now, MaxFailures, lock).Scan(&count)
 	if err != nil {
-		return fmt.Errorf("record login failure: %w", err)
+		return false, fmt.Errorf("record login attempt: %w", err)
 	}
-	return nil
+	return count <= MaxFailures, nil
 }
 
 func (s *Server) loginWithCode(ctx context.Context, req protocol.LoginRequest) (protocol.LoginResponse, error) {

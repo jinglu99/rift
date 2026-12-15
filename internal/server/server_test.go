@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -839,5 +841,42 @@ func TestInvitePage(t *testing.T) {
 	}
 	if st, _, _ := get(path); st != 404 {
 		t.Fatalf("used invite page = %d", st)
+	}
+}
+
+// Attempts in flight count against the limit, so a burst of parallel guesses gets no more than MaxFailures tries.
+func TestLoginLockoutConcurrent(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	const bad = 3 * MaxFailures
+	var inside atomic.Int32
+	release := make(chan struct{})
+	r.s.checkPass = func(h, p string) bool {
+		if p == "bad" {
+			inside.Add(1)
+			<-release
+		}
+		return checkPassword(h, p)
+	}
+	try := func(pass string) error {
+		_, err := r.s.Login(ctx, protocol.LoginRequest{Login: "admin", Password: pass, Device: dev(protocol.KindComputer)})
+		return err
+	}
+	var wg sync.WaitGroup
+	for range bad {
+		wg.Go(func() { _ = try("bad") })
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for inside.Load() < bad {
+		if time.Now().After(deadline) {
+			t.Fatalf("only %d guesses in flight", inside.Load())
+		}
+		time.Sleep(time.Millisecond)
+	}
+	err := try(adminPass)
+	close(release)
+	wg.Wait()
+	if err != ErrBadLogin {
+		t.Fatalf("right password after %d parallel guesses: %v, want locked", bad, err)
 	}
 }
