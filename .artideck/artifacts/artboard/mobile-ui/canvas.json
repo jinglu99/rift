@@ -570,6 +570,60 @@
         "panels": "side"
       },
       "x": 9520
+    },
+    "d-devices-path": {
+      "file": "pages/desktop/connection.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "设置 · 我的设备：每台显示“直连 / 中转”，悬停看说明；版本不兼容、身份变了",
+      "x": 0,
+      "y": 10813
+    },
+    "d-settings-server": {
+      "file": "pages/desktop/connection.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "设置 · 账号：服务端支持的连接方式、中转说明；本机后台服务里的“尝试直连”",
+      "x": 1360,
+      "y": 10813,
+      "props": {
+        "view": "server"
+      }
+    },
+    "d-devices-offline": {
+      "file": "pages/desktop/connection.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "服务端连不上时的提示：说明哪些经中转的设备暂时用不了",
+      "x": 2720,
+      "y": 10813,
+      "props": {
+        "offline": true
+      }
+    },
+    "devices-path": {
+      "file": "pages/screens/devices-path.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "设备 · 直连 / 中转标签",
+      "x": 0,
+      "y": 8319
+    },
+    "devices-path-detail": {
+      "file": "pages/screens/devices-path.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "点开中转设备：说明连接方式",
+      "x": 482,
+      "y": 8319,
+      "props": {
+        "sheet": true
+      }
     }
   },
   "groups": {
@@ -665,6 +719,21 @@
         "d-subnet"
       ],
       "columns": 2
+    },
+    "d-relay": {
+      "title": "服务端中转（反馈 #28）",
+      "boards": [
+        "d-devices-path",
+        "d-settings-server",
+        "d-devices-offline"
+      ]
+    },
+    "relay": {
+      "title": "服务端中转（反馈 #28）",
+      "boards": [
+        "devices-path",
+        "devices-path-detail"
+      ]
     }
   },
   "notes": {

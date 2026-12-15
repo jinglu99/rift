@@ -31,7 +31,7 @@
 ```markdown
 # NNNN 标题
 
-> 日期：YYYY-MM-DD ｜ 状态：生效 / 已被 NNNN 取代 ｜ 级别：重要（负责人确认）/ 一般（自定）｜ 来源：M? 方案 / 某次开发
+> 日期：YYYY-MM-DD ｜ 状态：草稿 / 生效 / 已被 NNNN 取代 ｜ 级别：重要（负责人确认）/ 一般（自定）｜ 来源：M? 方案 / 某次开发
 
 ## 背景
 为什么要做这个决定，当时的限制是什么。
@@ -94,3 +94,9 @@
 | [0042](0042-app-icon.md) | 应用图标由 scripts/icons.cjs 一处生成 | 生效 |
 | [0043](0043-background-and-side-question-panels.md) | 后台任务面板（经 Claude 读后台命令输出）和侧边追问面板（查询接口、问答存 SQLite） | 生效 |
 | [0045](0045-sidebar-project-menu.md) | 左侧栏项目分组的悬停按钮和“更多操作”菜单；隐藏项目只存在桌面端 localStorage | 生效 |
+| [0047](0047-server-relay-optional-tailnet.md) | 服务端中转，tsnet 变成可选 | 草稿 |
+| [0048](0048-device-key-mutual-tls.md) | 设备密钥与端到端双向 TLS | 草稿 |
+| [0049](0049-token-binds-device-key.md) | 身份令牌绑定设备公钥 | 草稿 |
+| [0050](0050-relay-wire-protocol.md) | 中转协议：控制连接 + 每条流一条 WebSocket | 草稿 |
+| [0051](0051-path-selection.md) | 选路、切换和设备目录以服务端为准 | 草稿 |
+| [0052](0052-relay-limits.md) | 中转的鉴权、限额和用量统计 | 草稿 |
