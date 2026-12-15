@@ -163,6 +163,20 @@ export type StepOutput = {
   truncated: boolean;
 };
 
+export type TerminalMessageType = 'resize' | 'close' | 'hello' | 'exit';
+
+// A control message on the terminal WebSocket; terminal bytes travel as binary messages (decision 0058).
+export type TerminalMessage = {
+  type: TerminalMessageType;
+  cols?: number;
+  rows?: number;
+  session_id?: string;
+  offset?: number;
+  restarted?: boolean;
+  truncated?: boolean;
+  code?: number;
+};
+
 export type SideQuestionStatus = 'pending' | 'answered' | 'failed';
 
 // A question asked beside a task; it never enters the task's conversation.

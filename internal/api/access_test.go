@@ -21,6 +21,7 @@ import (
 	"rift/internal/protocol"
 	"rift/internal/store"
 	"rift/internal/tasks"
+	"rift/internal/terminal"
 	"rift/internal/workdirs"
 )
 
@@ -70,8 +71,10 @@ func newSharedRig(t *testing.T) *sharedRig {
 		"amy":   {UserID: "u_amy", Name: "Amy", Device: "nAmy", Workdirs: []string{r.share}},
 		"blank": {Device: "nX"},
 	}
+	terms := terminal.New(terminal.Options{Shell: "/bin/sh"})
+	t.Cleanup(terms.Close)
 	h := Handler(func(*http.Request) protocol.Info { return protocol.Info{Workdirs: wd.All()} },
-		Services{Tasks: m, Workdirs: wd, Remote: true, Heartbeat: 50 * time.Millisecond})
+		Services{Tasks: m, Workdirs: wd, Terminals: terms, Remote: true, Heartbeat: 50 * time.Millisecond})
 	r.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if p, ok := principals[req.Header.Get("X-Test-As")]; ok {
 			req = req.WithContext(auth.WithPrincipal(req.Context(), p))
@@ -212,6 +215,8 @@ func TestSharedUserAccess(t *testing.T) {
 		{"amy archives a whole project", "amy", "POST", "/v1/tasks/archive", protocol.ArchiveTasksRequest{Workdir: r.share}, 403},
 		{"amy reads projects", "amy", "GET", "/v1/projects", nil, 403},
 		{"amy retries an init script", "amy", "POST", "/v1/tasks/" + amys.ID + "/init-script/retry", nil, 403},
+		{"amy opens a terminal in her task", "amy", "GET", "/v1/tasks/" + amys.ID + "/terminal", nil, 403},
+		{"amy closes the terminal of her task", "amy", "POST", "/v1/tasks/" + amys.ID + "/terminal/close", nil, 403},
 	} {
 		if got := r.do(t, c.as, c.method, c.path, c.body, nil); got != c.want {
 			t.Errorf("%s: %d, want %d", c.name, got, c.want)

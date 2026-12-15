@@ -1242,3 +1242,21 @@ func newUUID() string {
 	h := hex.EncodeToString(b)
 	return h[0:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
 }
+
+// ErrProjectGone means the task's project directory was removed or taken off the allowlist.
+var ErrProjectGone = errors.New("项目目录已不在允许的工作目录里")
+
+// TerminalDir is where the task's terminal starts: its project directory, checked against the allowlist again.
+func (m *Manager) TerminalDir(ctx context.Context, id string) (string, error) {
+	t, err := m.get(id)
+	if err != nil {
+		return "", err
+	}
+	t.mu.Lock()
+	dir := t.t.Workdir
+	t.mu.Unlock()
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() || !m.opt.Workdirs.Allowed(dir, "") {
+		return "", ErrProjectGone
+	}
+	return dir, nil
+}

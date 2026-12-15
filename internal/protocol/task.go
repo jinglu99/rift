@@ -328,3 +328,27 @@ type TaskSearchHit struct {
 	// Matches counts the task's matching messages.
 	Matches int `json:"matches"`
 }
+
+// TerminalMessageType names a terminal WebSocket text message (decision 0058); terminal bytes go in binary messages.
+type TerminalMessageType string
+
+const (
+	TerminalResize TerminalMessageType = "resize"
+	TerminalClose  TerminalMessageType = "close"
+	TerminalHello  TerminalMessageType = "hello"
+	TerminalExit   TerminalMessageType = "exit"
+)
+
+// TerminalMessage is a control message on GET /v1/tasks/{id}/terminal; which fields apply depends on Type.
+type TerminalMessage struct {
+	Type TerminalMessageType `json:"type"`
+	Cols int                 `json:"cols,omitempty"`
+	Rows int                 `json:"rows,omitempty"`
+	// SessionID, Offset, Restarted and Truncated come with hello; Offset is where the replay starts.
+	SessionID string `json:"session_id,omitempty"`
+	Offset    int64  `json:"offset,omitempty"`
+	Restarted bool   `json:"restarted,omitempty"`
+	Truncated bool   `json:"truncated,omitempty"`
+	// Code comes with exit.
+	Code int `json:"code,omitempty"`
+}

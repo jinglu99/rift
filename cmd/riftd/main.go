@@ -37,6 +37,7 @@ import (
 	"rift/internal/sysload"
 	"rift/internal/tailnet"
 	"rift/internal/tasks"
+	"rift/internal/terminal"
 	"rift/internal/workdirs"
 )
 
@@ -254,8 +255,10 @@ func up(args []string) error {
 		return err
 	}
 	defer tm.Close()
+	terms := terminal.New(terminal.Options{})
+	defer terms.Close()
 
-	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Remote: true}
+	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true}
 	sampler := sysload.New(*dataDir)
 	info := func(r *http.Request) protocol.Info {
 		in := protocol.Info{
@@ -311,7 +314,7 @@ func up(args []string) error {
 	acct.Store(m)
 	defer m.Close()
 
-	svc := api.Services{Tasks: tm, Workdirs: wd, Joined: sess.services, Account: m}
+	svc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Joined: sess.services, Account: m}
 	local := auth.Local(api.Handler(info, svc))
 
 	if err := os.MkdirAll(filepath.Dir(*socket), 0o700); err != nil {

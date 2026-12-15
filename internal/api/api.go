@@ -16,6 +16,7 @@ import (
 	"rift/internal/devices"
 	"rift/internal/protocol"
 	"rift/internal/tasks"
+	"rift/internal/terminal"
 	"rift/internal/workdirs"
 )
 
@@ -32,6 +33,10 @@ type Services struct {
 	Joined func() Joined
 	// Account serves login, logout and the forwarded account routes; nil leaves them unmounted.
 	Account Account
+	// Terminals backs the owner's task terminals; nil leaves them unmounted.
+	Terminals *terminal.Manager
+	// TerminalPing is the terminal WebSocket keep-alive interval.
+	TerminalPing time.Duration
 	// Remote serves the tailnet listener: no device management, no forwarding, no whitelist edits, no account.
 	Remote bool
 }
@@ -268,6 +273,7 @@ func (s Services) mount(mux *http.ServeMux) {
 		reply(w, http.StatusOK, list, err)
 	})
 	mux.HandleFunc("GET /v1/events", s.stream)
+	s.mountTerminal(mux)
 }
 
 // ownerOnly guards routes that read init scripts or change project settings: running a script is running a command.
