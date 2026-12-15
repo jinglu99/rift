@@ -521,3 +521,53 @@ func TestTerminalThroughForwarding(t *testing.T) {
 	w.send(t, "echo Z=$(stty size)\n")
 	w.until(t, `Z=15 70`)
 }
+
+// archive posts to path until the task has finished and can be archived.
+func archive(t *testing.T, url, body string) {
+	t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		resp, err := http.Post(url, "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode == http.StatusOK {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("archive %s: %d", url, resp.StatusCode)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func TestTerminalEndsWhenTaskIsArchived(t *testing.T) {
+	r := newTermRig(t, terminal.Options{})
+	srv := r.server(t, local)
+	shell := func(id string) (sh, job int) {
+		w, _, err := dialTerm(t, srv.URL+"/v1/tasks/"+id+"/terminal", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.send(t, "sleep 1000 & echo JOB=$!; echo SH=$$\n")
+		job, _ = strconv.Atoi(w.until(t, `JOB=(\d+)`)[1])
+		sh, _ = strconv.Atoi(w.until(t, `SH=(\d+)`)[1])
+		w.c.Close(websocket.StatusNormalClosure, "")
+		return sh, job
+	}
+	one, two := r.task(t), r.task(t)
+	sh1, job1 := shell(one)
+	sh2, job2 := shell(two)
+
+	archive(t, srv.URL+"/v1/tasks/"+one+"/archive", "")
+	waitGone(t, sh1)
+	waitGone(t, job1)
+	if err := syscall.Kill(sh2, 0); err != nil {
+		t.Fatalf("archiving one task ended another's terminal: %v", err)
+	}
+
+	archive(t, srv.URL+"/v1/tasks/archive", fmt.Sprintf(`{"workdir":%q}`, r.workdir))
+	waitGone(t, sh2)
+	waitGone(t, job2)
+}

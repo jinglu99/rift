@@ -252,6 +252,9 @@ func (s Services) mount(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("POST /v1/tasks/{id}/archive", s.task(false, func(w http.ResponseWriter, r *http.Request) {
 		t, err := s.Tasks.SetArchived(r.Context(), r.PathValue("id"), true)
+		if err == nil {
+			s.closeTerminals(t.ID)
+		}
 		reply(w, http.StatusOK, t, err)
 	}))
 	mux.HandleFunc("POST /v1/tasks/{id}/unarchive", s.task(false, func(w http.ResponseWriter, r *http.Request) {
@@ -264,6 +267,7 @@ func (s Services) mount(mux *http.ServeMux) {
 			return
 		}
 		ids, err := s.Tasks.ArchiveWorkdir(r.Context(), req.Workdir)
+		s.closeTerminals(ids...)
 		reply(w, http.StatusOK, protocol.ArchiveTasksResponse{TaskIDs: ids}, err)
 	}))
 	mux.HandleFunc("GET /v1/commands", func(w http.ResponseWriter, r *http.Request) {

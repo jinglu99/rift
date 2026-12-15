@@ -105,7 +105,7 @@ sequenceDiagram
 
 - **启动**：shell 取 `$SHELL`；riftd 作为后台服务没有 `$SHELL` 时，Linux 读 `/etc/passwd` 里本用户的 shell，macOS 用 `/bin/zsh`，都没有就 `/bin/sh`；以登录 shell（`-l`）启动，好让 PATH 和平时一致。用 `creack/pty` 启动，`Setsid` + `Setctty`，shell 是新会话的首进程。
 - **断开 ≠ 关闭**：连接断了（切任务、刷新、网络抖动、中转切路），终端继续跑，输出进环形缓冲。
-- **关闭的时机**：① 用户关掉「终端」标签（`close` 消息或 `POST …/close`）；② shell 自己退出（发 `exit`）；③ 30 分钟没有客户端接着；④ riftd 正常停止（和 `tasks.Manager.Close` 一起）；⑤ 任务被删除或归档（#26 在并行做，哪边后合入就由哪边接上这个调用）。
+- **关闭的时机**：① 用户关掉「终端」标签（`close` 消息或 `POST …/close`）；② shell 自己退出（发 `exit`）；③ 30 分钟没有客户端接着；④ riftd 正常停止（和 `tasks.Manager.Close` 一起）；⑤ 任务被归档（单个 `POST /v1/tasks/{id}/archive` 或按项目 `POST /v1/tasks/archive`，决策 0055）：归档成功后 `internal/api` 关掉这些任务的终端。Rift 还没有删除任务，有了之后同样处理。
 - **怎么关、会不会留孤儿**：先关掉伪终端主端并给 shell 发 SIGHUP——这和关掉一个普通终端窗口一样，zsh / bash 会把 SIGHUP 转给自己的前台和后台任务；2 秒后 shell 还在就对它所在进程组发 SIGKILL。riftd 崩溃时内核关闭主端，同样向会话发 SIGHUP。**会留下来的只有用户有意脱离终端的进程**（`nohup`、`setsid`、`disown`、tmux / screen），和普通终端行为一致，不去追杀。
 - **背压**：读伪终端从不等客户端：输出先进环形缓冲，再放进客户端的发送队列（256 条）；队列满说明客户端收得太慢，直接断开它，桌面端按偏移重连补发。没有客户端时只写环形缓冲，不阻塞 shell。
 - **重连**（桌面端主进程）：面板可见时 1 秒起翻倍到 30 秒重连，带上已收到的 `offset`；`hello.session_id` 变了（riftd 重启或终端被关过）就清屏并提示“终端已重新开始”；`truncated` 时提示“离开期间的部分输出已丢弃”；收到关闭码 4000 不自动重连，显示“终端在别处打开了”和「在这里继续」。
@@ -115,7 +115,7 @@ sequenceDiagram
 
 | 包 / 目录 | 改动 |
 |---|---|
-| `internal/terminal`（新包） | 终端会话管理：启动 shell、环形缓冲、接上 / 断开 / 关闭、空闲回收、数量上限。现有包放不下：`internal/tasks` 管的是 Agent 会话和事件日志，终端不进事件日志、生命周期也不同；放在独立包里，`tasks` 只在删除 / 归档和关闭时调用它 |
+| `internal/terminal`（新包） | 终端会话管理：启动 shell、环形缓冲、接上 / 断开 / 关闭、空闲回收、数量上限。现有包放不下：`internal/tasks` 管的是 Agent 会话和事件日志，终端不进事件日志、生命周期也不同；放在独立包里，归档时由 `internal/api` 在归档成功后调用它，`tasks` 不依赖它 |
 | `internal/api` | 两个路由，`ownerOnly` 包裹；WebSocket 消息循环和心跳 |
 | `internal/protocol`、`shared/types.ts` | `TerminalMessage` |
 | `cmd/riftd` | 构造 `terminal.Manager` 并在停止时关闭 |
@@ -132,7 +132,7 @@ xterm 的颜色和字体从 `index.css` 的 `@theme` 变量运行时读出（`ge
 | T-1 | `terminal`：用 `/bin/bash` 在临时目录启动，写 `pwd\n` 读到该目录；环境里没有 `RIFT_*`、`TERM` 正确；shell 不存在时报错 | 编真实 riftd，经本地 socket 打开终端执行 `echo` 收到输出 | 打开终端面板，`pwd` 显示项目目录 |
 | T-2 | resize 后 `stty size` 变化；越界尺寸被丢弃；帧编解码（含超长输入被拒） | — | 拖宽右侧栏后 `tput cols` 变大 |
 | T-3 | 环形缓冲按偏移补发、超出时 `truncated`；断开后进程仍在；新客户端接上时旧的收到 4000；30 分钟空闲回收（注入时钟）；`hello.session_id` 在重启后变化 | 断开 WebSocket 再带 `since` 接上，输出不重复 | 切到别的任务再回来，之前的输出还在 |
-| T-4 | 关闭后 shell 和 `sleep 1000 &` 都不在了；shell 忽略 SIGHUP 时 2 秒后被 SIGKILL；`exit 3` 收到 `{"type":"exit","code":3}` | — | 关掉标签后终端进程不在；`exit` 后显示退出码，「重新打开」可用 |
+| T-4 | 关闭后 shell 和 `sleep 1000 &` 都不在了；单个归档只结束这个任务的终端，按项目归档结束其余的；shell 忽略 SIGHUP 时 2 秒后被 SIGKILL；`exit 3` 收到 `{"type":"exit","code":3}` | — | 关掉标签后终端进程不在；`exit` 后显示退出码，「重新打开」可用 |
 | T-5 | `devices`：经 `Proxy` 升级的 WebSocket 能双向收发（两个 httptest 服务） | — | 多设备用例（`launch({ network: true })`）里在另一台设备的任务上打开终端，`pwd` 显示那台设备的项目目录（两台 riftd 的项目目录不同） |
 | T-6 | `api`：注入非主人 `Principal` → 403 且启动函数一次都没被调用；项目移出白名单 → 409；非升级请求 → 426；`auth` 的路由表加上两个新路由（没令牌一律 403） | — | — |
 | T-7 | 注入日志输出，跑一段带标记字符串的会话，断言日志里没有标记；SQLite 里没有标记 | — | — |
@@ -162,4 +162,4 @@ xterm 的颜色和字体从 `index.css` 的 `@theme` 变量运行时读出（`ge
 | 日期 | 变更 |
 |---|---|
 | 2026-12-15 | 初稿 |
-| 2026-12-15 | 负责人确认三项，开始实现。实现中的调整：背压改为“收得慢的客户端被断开、按偏移重连补发”，不让慢客户端挡住 shell；关标签走 `POST …/terminal/close`，被别处接管收到 4000、shell 退出收到 `exit`；`ws` 的类型在 `declarations.d.ts` 里本地声明，不加 `@types/ws`；`coder/websocket` 由间接依赖变为 go.mod 的直接依赖（模块本身不变）；Rift 还没有删除、归档任务，这两种关闭时机等有了再接；测试用的 shell 是 `/bin/bash --noprofile --norc +H -i` |
+| 2026-12-15 | 负责人确认三项，开始实现。实现中的调整：背压改为“收得慢的客户端被断开、按偏移重连补发”，不让慢客户端挡住 shell；关标签走 `POST …/terminal/close`，被别处接管收到 4000、shell 退出收到 `exit`；`ws` 的类型在 `declarations.d.ts` 里本地声明，不加 `@types/ws`；`coder/websocket` 由间接依赖变为 go.mod 的直接依赖（模块本身不变）；任务归档（0055，rebase 到 main 后）时关闭终端，单个和按项目批量都算；Rift 还没有删除任务，有了再接；测试用的 shell 是 `/bin/bash --noprofile --norc +H -i` |
