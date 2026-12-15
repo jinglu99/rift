@@ -100,7 +100,7 @@ describe('loadPanels / savePanels', () => {
     expect(
       loadPanels(
         store({
-          k: '{"open":true,"tabs":["review","terminal","review",3],"active":"agents"}',
+          k: '{"open":true,"tabs":["review","notes","review",3],"active":"agents"}',
         }),
         'k',
       ),
