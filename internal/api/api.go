@@ -545,6 +545,11 @@ func (s Services) uploadAttachment(w http.ResponseWriter, r *http.Request, taskI
 	} else {
 		ref, err = s.Tasks.UploadTaskAttachment(r.Context(), taskID, by, filename, hintedMIME, src)
 	}
+	// A body that ended early is the sender's problem (a dropped connection, a cut-off form), not riftd's.
+	if errors.Is(err, io.ErrUnexpectedEOF) {
+		writeError(w, http.StatusBadRequest, "上传没有传完，请重新上传")
+		return
+	}
 	reply(w, http.StatusOK, ref, err)
 }
 

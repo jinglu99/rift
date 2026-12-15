@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"rift/internal/agent"
@@ -245,5 +246,118 @@ func TestAttachmentShareIsolationAPI(t *testing.T) {
 	}
 	if rec := as(owner, httptest.NewRequest("GET", path, nil)); rec.Code != 403 {
 		t.Fatalf("owner result image = %d, want 403", rec.Code)
+	}
+}
+
+func uploadRig(t *testing.T) (http.Handler, *store.Store) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	st, err := store.Open(context.Background(), filepath.Join(home, "riftd.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wd, err := workdirs.Open(filepath.Join(home, "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := tasks.New(context.Background(), tasks.Options{Store: st, Workdirs: wd, Adapters: []agent.Adapter{&claude.Adapter{Bin: fakeBin}}, DataDir: home})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { m.Close(); st.Close() })
+	return Handler(func(*http.Request) protocol.Info { return protocol.Info{} }, Services{Tasks: m, Workdirs: wd}), st
+}
+
+type formField struct{ name, filename, body string }
+
+// form builds a multipart body with the given fields in order; a field with a filename is a file.
+func form(t *testing.T, fields ...formField) (string, []byte) {
+	t.Helper()
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	for _, f := range fields {
+		var w io.Writer
+		var err error
+		if f.filename == "" {
+			w, err = mw.CreateFormField(f.name)
+		} else {
+			w, err = mw.CreateFormFile(f.name, f.filename)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(f.body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := mw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return mw.FormDataContentType(), buf.Bytes()
+}
+
+// An upload that cannot be read is refused with the reason, and nothing is kept from it.
+func TestAttachmentUploadRefusesWhatItCannotRead(t *testing.T) {
+	h, st := uploadRig(t)
+	post := func(ct string, body []byte) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("POST", "/v1/attachments", bytes.NewReader(body))
+		req.Header.Set("Content-Type", ct)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, asOwner(req))
+		return rec
+	}
+	file := formField{"file", "a.txt", "hello"}
+	_, noteFirst := form(t, formField{"note", "", "first"}, file)
+	ctHuge, hugeFirst := form(t, formField{"note", "", strings.Repeat("n", int(tasks.MaxFileBytes)+(1<<20)+16)}, file)
+	ctNoFile, noFile := form(t, formField{"note", "", "just a field"})
+	ctWhole, whole := form(t, file)
+	for _, tc := range []struct {
+		name string
+		ct   string
+		body []byte
+		want int
+		msg  string
+	}{
+		{"no boundary", "multipart/form-data", noteFirst, 400, "上传格式不对"},
+		{"not a form", "multipart/form-data; boundary=x", []byte("hello"), 400, "缺少上传文件"},
+		{"only other fields", ctNoFile, noFile, 400, "缺少上传文件"},
+		{"a part whose header is broken", "multipart/form-data; boundary=b", []byte("--b\r\nnot a header\r\n\r\nbody\r\n--b--\r\n"), 400, "上传内容无法读取"},
+		{"cut off before the end", ctWhole, whole[:len(whole)-12], 400, "上传没有传完"},
+		{"too much before the file", ctHuge, hugeFirst, 413, "文件不能超过 20 MB"},
+	} {
+		rec := post(tc.ct, tc.body)
+		var got protocol.ErrorResponse
+		_ = json.Unmarshal(rec.Body.Bytes(), &got)
+		if rec.Code != tc.want || tc.msg != "" && !strings.Contains(got.Error, tc.msg) {
+			t.Errorf("%s = %d %s, want %d %q", tc.name, rec.Code, rec.Body.String(), tc.want, tc.msg)
+		}
+	}
+	// A raw upload whose connection drops halfway is refused the same way.
+	req := httptest.NewRequest("POST", "/v1/attachments", io.MultiReader(strings.NewReader("drop"), iotest.ErrReader(io.ErrUnexpectedEOF)))
+	req.Header.Set("Content-Type", "text/plain")
+	req.Header.Set("X-Filename", "note.txt")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, asOwner(req))
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "上传没有传完") {
+		t.Errorf("raw upload cut off = %d %s", rec.Code, rec.Body.String())
+	}
+	if kept, err := st.ExpiredStagingAttachments(context.Background(), time.Now().Add(24*time.Hour)); err != nil || len(kept) != 0 {
+		t.Fatalf("refused uploads left %+v (%v)", kept, err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(os.Getenv("HOME"), "attachments", "_staging", "*", "*")); len(left) != 0 {
+		t.Fatalf("refused uploads left files %v", left)
+	}
+	if rec := post(ctWhole, whole); rec.Code != 200 {
+		t.Fatalf("a well-formed upload = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestAttachmentReadReportsWhatIsMissing(t *testing.T) {
+	e := setup(t)
+	task := e.create(t, "hi", "c-missing")
+	var got protocol.ErrorResponse
+	if code := e.do(t, "GET", "/v1/tasks/"+task.ID+"/attachments/a_nope", nil, &got); code != http.StatusNotFound || got.Error != tasks.ErrAttachmentNotFound.Error() {
+		t.Fatalf("read a missing attachment = %d %s, want 404 %q", code, got.Error, tasks.ErrAttachmentNotFound.Error())
 	}
 }
