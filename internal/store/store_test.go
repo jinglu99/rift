@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"rift/internal/protocol"
 )
@@ -273,5 +274,123 @@ func TestPlanModeIsStoredAndSurvivesReopen(t *testing.T) {
 	planning.PlanMode = false
 	if got, err := s.UpdateTask(ctx, planning); err != nil || got.PlanMode {
 		t.Fatalf("update: %+v %v", got, err)
+	}
+}
+
+// Changing what is not there fails the same way reading it does.
+func TestChangesToWhatIsNotThere(t *testing.T) {
+	ctx := context.Background()
+	s := open(t, filepath.Join(t.TempDir(), "riftd.db"))
+	if _, err := s.CreateTask(ctx, newTask("t_a")); err != nil {
+		t.Fatal(err)
+	}
+	for _, archived := range []bool{true, false} {
+		if _, err := s.SetArchived(ctx, "t_nope", archived); !errors.Is(err, ErrNotFound) {
+			t.Errorf("SetArchived(t_nope, %v): %v", archived, err)
+		}
+	}
+	if err := s.EditQueued(ctx, "t_a", "q_nope", "text"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("EditQueued on a message that is not queued: %v", err)
+	}
+	if q, err := s.Queued(ctx, "t_a", "q_nope"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Queued on a message that is not queued = %+v %v", q, err)
+	}
+	if _, err := s.Dequeue(ctx, "t_a", "q_nope"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Dequeue on a message that is not queued: %v", err)
+	}
+	if err := s.AssignAttachments(ctx, []string{"a_nope"}, "t_a"); err != ErrNotFound {
+		t.Errorf("AssignAttachments on an unknown attachment: %v", err)
+	}
+	if err := s.AssignAttachments(ctx, nil, "t_a"); err != nil {
+		t.Errorf("AssignAttachments with nothing: %v", err)
+	}
+}
+
+// An attachment belongs to one task; the store can tell whether a task's conversation or queue still quotes it.
+func TestAttachmentRecords(t *testing.T) {
+	ctx := context.Background()
+	s := open(t, filepath.Join(t.TempDir(), "riftd.db"))
+	for _, id := range []string{"t_a", "t_b"} {
+		if _, err := s.CreateTask(ctx, newTask(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	staged := func(id string) AttachmentRecord {
+		t.Helper()
+		r := AttachmentRecord{AttachmentRef: protocol.AttachmentRef{ID: id, Name: id + ".txt", MIME: "text/plain", Size: 3, Kind: protocol.AttachmentFile},
+			OwnerKey: "owner", DiskName: id + "-disk"}
+		got, err := s.CreateAttachment(ctx, r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.CreatedAt == "" {
+			t.Fatalf("CreateAttachment(%s) left created_at empty", id)
+		}
+		return got
+	}
+	first, second := staged("a_1"), staged("a_2")
+	if got, err := s.Attachment(ctx, "a_1"); err != nil || got.TaskID != "" || got.DiskName != "a_1-disk" {
+		t.Fatalf("staged record = %+v %v", got, err)
+	}
+	// Staging moves are all or nothing: when one is already taken, none of them moves.
+	if err := s.AssignAttachments(ctx, []string{"a_1"}, "t_a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AssignAttachments(ctx, []string{"a_2", "a_1"}, "t_b"); err != ErrNotFound {
+		t.Fatalf("assign with a taken attachment = %v", err)
+	}
+	if got, _ := s.Attachment(ctx, "a_2"); got.TaskID != "" {
+		t.Fatalf("a_2 moved although the batch failed: %+v", got)
+	}
+	if err := s.AssignAttachments(ctx, []string{"a_2"}, "t_a"); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, id := range []string{"a_1", "a_2"} {
+		if used, err := s.AttachmentReferenced(ctx, "t_a", id); err != nil || used {
+			t.Fatalf("%s counted as used before any message: %v %v", id, used, err)
+		}
+	}
+	if _, err := s.AppendEvent(ctx, protocol.Event{TaskID: "t_a", Type: protocol.EventUserMessage, Text: "看", Attachments: []protocol.AttachmentRef{first.AttachmentRef}}); err != nil {
+		t.Fatal(err)
+	}
+	if q, err := s.Enqueue(ctx, "t_a", "q_1", "等下", second.AttachmentRef); err != nil || q.Attachments[0].ID != "a_2" {
+		t.Fatalf("enqueue with an attachment = %+v %v", q, err)
+	}
+	for _, tc := range []struct {
+		task, att string
+		want      bool
+	}{
+		{"t_a", "a_1", true}, {"t_a", "a_2", true}, {"t_b", "a_1", false}, {"t_a", "a_9", false},
+	} {
+		if used, err := s.AttachmentReferenced(ctx, tc.task, tc.att); err != nil || used != tc.want {
+			t.Errorf("AttachmentReferenced(%s, %s) = %v %v, want %v", tc.task, tc.att, used, err, tc.want)
+		}
+	}
+	// Reading back the queued message keeps its attachment; once sent, only the conversation keeps it.
+	if q, err := s.Queued(ctx, "t_a", "q_1"); err != nil || len(q.Attachments) != 1 {
+		t.Fatalf("Queued = %+v %v", q, err)
+	}
+	sent, err := s.Dequeue(ctx, "t_a", "q_1")
+	if err != nil || len(sent.Attachments) != 1 || sent.Attachments[0].Name != "a_2.txt" {
+		t.Fatalf("Dequeue = %+v %v", sent, err)
+	}
+	if used, _ := s.AttachmentReferenced(ctx, "t_a", "a_2"); used {
+		t.Fatal("a withdrawn message still counts as using its attachment")
+	}
+	if err := s.DeleteAttachment(ctx, "a_2"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Attachment(ctx, "a_2"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("deleted attachment = %v", err)
+	}
+	// Only attachments never claimed are up for the staging sweep, and only once they are old.
+	late := staged("a_3")
+	if old, err := s.ExpiredStagingAttachments(ctx, s.now().Add(-time.Hour)); err != nil || len(old) != 0 {
+		t.Fatalf("expired right after upload: %+v %v", old, err)
+	}
+	old, err := s.ExpiredStagingAttachments(ctx, s.now().Add(time.Hour))
+	if err != nil || len(old) != 1 || old[0].ID != late.ID {
+		t.Fatalf("expired = %+v %v", old, err)
 	}
 }

@@ -144,3 +144,16 @@ func TestSearchIndexBackfillsOldEvents(t *testing.T) {
 		t.Fatalf("indexed %d rows", n)
 	}
 }
+
+func TestIndexIgnoresLetterCase(t *testing.T) {
+	for _, tc := range []struct {
+		text, sub string
+		want      int
+	}{
+		{"Hello World", "world", 6}, {"Hello World", "WORLD", 6}, {"你好世界", "世界", 2}, {"Hello", "missing", 0}, {"Hello", "", 0}, {"", "", 0},
+	} {
+		if got := index([]rune(tc.text), []rune(tc.sub)); got != tc.want {
+			t.Errorf("index(%q, %q) = %d, want %d", tc.text, tc.sub, got, tc.want)
+		}
+	}
+}
