@@ -93,6 +93,7 @@
 | [0041](0041-ask-and-plan-cards.md) | AskUserQuestion 和 ExitPlanMode 永远交给用户：提问卡片带回答，计划卡片批准或退回修改 | 生效 |
 | [0042](0042-app-icon.md) | 应用图标由 scripts/icons.cjs 一处生成 | 生效 |
 | [0043](0043-background-and-side-question-panels.md) | 后台任务面板（经 Claude 读后台命令输出）和侧边追问面板（查询接口、问答存 SQLite） | 生效 |
+| [0044](0044-settings-nav.md) | 设置页改成左侧导航 + 右侧设置项：通用 / 项目 / 设备 / 账号 / 关于，搜索设置，⌘, 打开，本次运行内记住位置 | 生效 |
 | [0045](0045-sidebar-project-menu.md) | 左侧栏项目分组的悬停按钮和“更多操作”菜单；隐藏项目只存在桌面端 localStorage | 生效 |
 | [0046](0046-plan-mode.md) | 先出计划：新建任务和输入框可以让 Claude 进入计划模式，计划中一律逐个确认；EnterPlanMode 有专门的确认卡片 | 生效 |
 | [0047](0047-server-relay-optional-tailnet.md) | 服务端中转，tsnet 变成可选 | 生效 |
