@@ -140,6 +140,8 @@ export function App() {
   } | null>(null);
   const [focus, setFocus] = useState<{ seq: number; n: number }>();
   const [account, setAccount] = useState<LocalAccount | null>(null);
+  // Bumped after logging in, so the device list asked for before (and refused) is read again at once.
+  const [loggedInAt, setLoggedInAt] = useState(0);
   const now = useNow(30_000);
   const online = state.connection === 'up';
   const ready = service.state === 'ready';
@@ -207,6 +209,7 @@ export function App() {
     else {
       loadAccount();
       loadInfo();
+      setLoggedInAt(Date.now());
     }
   };
 
@@ -222,8 +225,7 @@ export function App() {
     load();
     const t = setInterval(load, settings ? 5_000 : 15_000);
     return () => clearInterval(t);
-    // Logging in reloads at once: the list asked for before login came back empty.
-  }, [online, settings !== null, account?.logged_in]);
+  }, [online, settings !== null, loggedInAt]);
 
   const loadProjects = useCallback(async (device: string) => {
     const r = await window.rift.projects(device);
