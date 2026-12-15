@@ -158,6 +158,38 @@ func (e *env) wait(t *testing.T, id string, want protocol.TaskStatus) protocol.T
 	}
 }
 
+func TestAnsweringQuestions(t *testing.T) {
+	e := setup(t)
+	task := e.create(t, "[[ask]]", "c1")
+	e.wait(t, task.ID, protocol.TaskWaiting)
+	var evs []protocol.Event
+	e.do(t, "GET", "/v1/tasks/"+task.ID+"/events", nil, &evs)
+	var rid string
+	for _, ev := range evs {
+		if ev.Type == protocol.EventPermissionRequest {
+			rid = ev.RequestID
+		}
+	}
+	perm := "/v1/tasks/" + task.ID + "/permissions/" + rid
+	for _, tc := range []struct {
+		name    string
+		answers map[string]any
+		want    int
+	}{
+		{"approve without answers", nil, 400},
+		{"unknown question", map[string]any{"用哪种数据库？": "SQLite", "要哪些功能？": "登录", "别的？": "x"}, 400},
+		{"list for single choice", map[string]any{"用哪种数据库？": []any{"SQLite", "Postgres"}, "要哪些功能？": "登录"}, 400},
+		{"too long", map[string]any{"用哪种数据库？": strings.Repeat("x", 2001), "要哪些功能？": "登录"}, 400},
+		{"answered", map[string]any{"用哪种数据库？": "SQLite", "要哪些功能？": []any{"登录", "搜索"}}, 200},
+	} {
+		var got map[string]any
+		if code := e.do(t, "POST", perm, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow, Answers: tc.answers}, &got); code != tc.want {
+			t.Fatalf("%s: status %d, want %d (%v)", tc.name, code, tc.want, got)
+		}
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+}
+
 func TestTaskEndpoints(t *testing.T) {
 	e := setup(t)
 	task := e.create(t, "[[bash go test ./...]]", "c1")
@@ -190,6 +222,7 @@ func TestTaskEndpoints(t *testing.T) {
 		{"empty title", "PUT", "/v1/tasks/" + task.ID + "/title", protocol.SetTitleRequest{Title: "  "}, 400, "不能为空"},
 		{"title of unknown task", "PUT", "/v1/tasks/t_nope/title", protocol.SetTitleRequest{Title: "x"}, 404, "任务不存在"},
 		{"relative workdir", "POST", "/v1/workdirs", protocol.WorkdirRequest{Path: "proj"}, 400, ""},
+		{"answers on a command", "POST", perm, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow, Answers: map[string]any{"q": "a"}}, 400, "回答"},
 		{"approve", "POST", perm, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}, 200, ""},
 		{"approve again", "POST", perm, protocol.PermissionDecisionRequest{Decision: protocol.DecisionDeny}, 409, "已经处理过"},
 	}

@@ -9,6 +9,9 @@
 //	[[cancelperm]]      asks for Bash, then withdraws the request with control_cancel_request
 //	[[crash]]           exits with status 3 mid-turn
 //	[[recall]]          replies with the previous user message of this session (proves --resume)
+//	[[ask]]             asks two questions with AskUserQuestion (one single choice, one multiSelect); allow must
+//	                    carry answers the way Claude Code 2.1.336 accepts them, or the result is an error
+//	[[plan]]            asks to leave plan mode with ExitPlanMode; allow → "开始按计划做", deny → revises with the reason
 //	[[steps]]           runs a few tools without asking, then replies in Markdown
 //	[[subagent]]        runs an Agent call whose sub-agent runs a command and reports back
 //	[[nested]]          runs a sub-agent that starts its own sub-agent, which fails
@@ -370,6 +373,10 @@ func (f *fake) turn(text string) {
 			"old_string": "// Replay", "new_string": "// Replay 补发 last 之后的事件"}, "ok")
 		f.toolResult(agent, "补好了", false)
 		f.reply("改好了")
+	case text == "[[ask]]":
+		f.askTurn()
+	case text == "[[plan]]":
+		f.planTurn()
 	case text == "[[crash]]":
 		f.delta("要崩溃了")
 		os.Exit(3)
@@ -463,6 +470,149 @@ func (f *fake) toolTurn(tool string, input map[string]any, cancel bool) {
 	f.text("已被拒绝")
 	f.emit(map[string]any{"type": "result", "subtype": "success", "is_error": false, "session_id": f.session, "result": "已被拒绝",
 		"permission_denials": []map[string]any{{"tool_name": tool, "tool_use_id": toolUseID, "tool_input": input}}})
+}
+
+var fakeQuestions = []any{
+	map[string]any{"question": "用哪种数据库？", "header": "数据库", "multiSelect": false, "options": []any{
+		map[string]any{"label": "SQLite", "description": "单文件，适合本机"},
+		map[string]any{"label": "Postgres", "description": "要单独部署"},
+	}},
+	map[string]any{"question": "要哪些功能？", "header": "功能", "multiSelect": true, "options": []any{
+		map[string]any{"label": "登录", "description": "账号密码"},
+		map[string]any{"label": "搜索", "description": "全文搜索"},
+		map[string]any{"label": "导出", "description": "导出成表格"},
+	}},
+}
+
+const fakePlan = "## 计划\n\n1. 加一张 `users` 表\n2. 写登录接口\n3. 补测试"
+
+// askPermission announces a tool call, asks for it and waits for the answer; nil means the turn was interrupted.
+func (f *fake) askPermission(tool string, input map[string]any) (string, map[string]any) {
+	toolUseID := f.nextToolID()
+	reqID := "perm_" + toolUseID
+	f.emit(map[string]any{"type": "assistant", "session_id": f.session, "parent_tool_use_id": nil,
+		"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "tool_use", "id": toolUseID, "name": tool, "input": input}}}})
+	ch := make(chan map[string]any, 1)
+	f.mu.Lock()
+	f.responses[reqID] = ch
+	f.mu.Unlock()
+	f.emit(map[string]any{"type": "control_request", "request_id": reqID, "request": map[string]any{
+		"subtype": "can_use_tool", "tool_name": tool, "input": input, "tool_use_id": toolUseID, "permission_suggestions": []any{}}})
+	select {
+	case resp := <-ch:
+		return toolUseID, resp
+	case <-f.interrupt:
+		f.result(true, "", "error_during_execution")
+		return toolUseID, nil
+	}
+}
+
+func (f *fake) askTurn() {
+	input := map[string]any{"questions": fakeQuestions}
+	id, resp := f.askPermission("AskUserQuestion", input)
+	if resp == nil {
+		return
+	}
+	if resp["behavior"] != "allow" {
+		msg, _ := resp["message"].(string)
+		f.toolResult(id, msg, true)
+		f.reply("好的，不问了，我按默认的来")
+		return
+	}
+	updated, _ := resp["updatedInput"].(map[string]any)
+	answers, err := checkAnswers(input, updated)
+	if err != "" {
+		f.toolResult(id, "InputValidationError: "+err, true)
+		f.reply("回答格式不对")
+		return
+	}
+	f.toolResult(id, "User has answered your questions: "+answers+". You can now continue with the user's answers in mind.", false)
+	f.reply("你的回答：" + answers)
+}
+
+// checkAnswers accepts updatedInput the way Claude Code does: the original fields unchanged plus answers keyed by
+// question text; a multiSelect answer may be a list. annotations are refused because init did not declare
+// ask_user_question_unanswered_v1.
+func checkAnswers(orig, updated map[string]any) (string, string) {
+	if updated == nil {
+		return "", "missing updatedInput"
+	}
+	for k, v := range orig {
+		a, _ := json.Marshal(v)
+		b, _ := json.Marshal(updated[k])
+		if string(a) != string(b) {
+			return "", k + " was changed"
+		}
+	}
+	for k := range updated {
+		if _, ok := orig[k]; !ok && k != "answers" {
+			return "", "unexpected field " + k
+		}
+	}
+	answers, ok := updated["answers"].(map[string]any)
+	if !ok || len(answers) == 0 {
+		return "", "answers is required"
+	}
+	multi := map[string]bool{}
+	var order []string
+	for _, q := range orig["questions"].([]any) {
+		qm := q.(map[string]any)
+		text := qm["question"].(string)
+		multi[text] = qm["multiSelect"] == true
+		order = append(order, text)
+	}
+	var parts []string
+	for _, q := range order {
+		v, ok := answers[q]
+		if !ok {
+			continue
+		}
+		switch a := v.(type) {
+		case string:
+			parts = append(parts, fmt.Sprintf("%q=%q", q, a))
+		case []any:
+			if !multi[q] {
+				return "", "a list answers a single-choice question"
+			}
+			var labels []string
+			for _, x := range a {
+				s, ok := x.(string)
+				if !ok {
+					return "", "answers must be strings"
+				}
+				labels = append(labels, s)
+			}
+			parts = append(parts, fmt.Sprintf("%q=%q", q, strings.Join(labels, ", ")))
+		default:
+			return "", "answers must be strings"
+		}
+	}
+	if len(parts) != len(answers) {
+		return "", "answers a question that was not asked"
+	}
+	return strings.Join(parts, ", "), ""
+}
+
+func (f *fake) planTurn() {
+	input := map[string]any{"plan": fakePlan}
+	id, resp := f.askPermission("ExitPlanMode", input)
+	if resp == nil {
+		return
+	}
+	if resp["behavior"] != "allow" {
+		msg, _ := resp["message"].(string)
+		f.toolResult(id, "The user doesn't want to proceed with this tool use. "+msg, true)
+		f.reply("好的，我按你的意见改计划：" + msg)
+		return
+	}
+	updated, _ := resp["updatedInput"].(map[string]any)
+	if updated["plan"] != fakePlan {
+		f.toolResult(id, "The approval arrived without the plan, so plan mode was not exited.", true)
+		f.reply("计划没收到")
+		return
+	}
+	f.toolResult(id, "User has approved your plan. You can now start coding.", false)
+	f.reply("开始按计划做")
 }
 
 func (f *fake) toolResult(id, content string, isErr bool) {

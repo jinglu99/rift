@@ -581,7 +581,7 @@ type stubSession struct {
 
 func (s *stubSession) Send(context.Context, string) error { return nil }
 func (s *stubSession) Events() <-chan protocol.Event      { return s.events }
-func (s *stubSession) Respond(context.Context, string, protocol.Decision, string) error {
+func (s *stubSession) Respond(context.Context, string, protocol.Decision, string, map[string]any) error {
 	return nil
 }
 func (s *stubSession) Interrupt(context.Context) error { return nil }
@@ -874,5 +874,101 @@ func TestStepControlUnsupportedAgent(t *testing.T) {
 	}
 	if err := e.m.BackgroundStep(context.Background(), task.ID, "toolu_1"); !errors.As(err, &ue) {
 		t.Fatalf("background = %v", err)
+	}
+}
+
+func TestAskUserQuestionWaitsAndAnswersReachClaude(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	task := e.create(t, protocol.PermissionAll, "[[ask]]")
+	rid := waitingRequest(t, e, task.ID)
+	allow := func(a map[string]any) error {
+		_, err := e.m.Respond(ctx, task.ID, rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow, Answers: a})
+		return err
+	}
+	both := func(db, feat any) map[string]any {
+		return map[string]any{"用哪种数据库？": db, "要哪些功能？": feat}
+	}
+	for name, bad := range map[string]map[string]any{
+		"no answers":           nil,
+		"unknown question":     {"用哪种数据库？": "SQLite", "要哪些功能？": "登录", "颜色？": "红"},
+		"list for single":      both([]any{"SQLite", "Postgres"}, "登录"),
+		"missing a question":   {"用哪种数据库？": "SQLite"},
+		"empty answer":         both("", "登录"),
+		"too long":             both(strings.Repeat("长", 2001), "登录"),
+		"not text":             both(3, "登录"),
+		"empty list for multi": both("SQLite", []any{}),
+	} {
+		var ue *UserError
+		if err := allow(bad); !errors.As(err, &ue) {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	if err := allow(both("我自己写一个", []any{"登录", "导出"})); err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	evs := e.events(t, task.ID)
+	if res := find(evs, protocol.EventToolResult); len(res) != 1 || res[0].IsError ||
+		!strings.Contains(res[0].Text, `"用哪种数据库？"="我自己写一个", "要哪些功能？"="登录, 导出"`) {
+		t.Fatalf("tool results %+v", res)
+	}
+	res := find(evs, protocol.EventPermissionResolved)
+	if len(res) != 1 || res[0].Reason != protocol.ResolvedByUser || res[0].Answers["用哪种数据库？"] != "我自己写一个" {
+		t.Fatalf("resolved %+v", res)
+	}
+}
+
+func TestSkippingQuestionsDeniesWithReason(t *testing.T) {
+	e := setup(t)
+	task := e.create(t, protocol.PermissionAuto, "[[ask]]")
+	rid := waitingRequest(t, e, task.ID)
+	const why = "用户没有回答这些问题，请按你的判断继续"
+	if _, err := e.m.Respond(context.Background(), task.ID, rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionDeny, Message: why}); err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	evs := e.events(t, task.ID)
+	if res := find(evs, protocol.EventToolResult); len(res) != 1 || !res[0].IsError || res[0].Text != why {
+		t.Fatalf("tool results %+v", res)
+	}
+	if res := find(evs, protocol.EventPermissionResolved); len(res) != 1 || res[0].Decision != protocol.DecisionDeny || res[0].Text != why {
+		t.Fatalf("resolved %+v", res)
+	}
+}
+
+func TestAnswersOnlyForQuestions(t *testing.T) {
+	e := setup(t)
+	task := e.create(t, protocol.PermissionAsk, "[[bash make]]")
+	rid := waitingRequest(t, e, task.ID)
+	var ue *UserError
+	if _, err := e.m.Respond(context.Background(), task.ID, rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow,
+		Answers: map[string]any{"x": "y"}}); !errors.As(err, &ue) {
+		t.Fatalf("answers on bash: %v", err)
+	}
+}
+
+func TestPlanWaitsThenReviseAndApprove(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	task := e.create(t, protocol.PermissionAll, "[[plan]]")
+	rid := waitingRequest(t, e, task.ID)
+	if _, err := e.m.Respond(ctx, task.ID, rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionDeny, Message: "加上回滚步骤"}); err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	says := find(e.events(t, task.ID), protocol.EventAssistantText)
+	if len(says) == 0 || !strings.Contains(says[len(says)-1].Text, "加上回滚步骤") {
+		t.Fatalf("revise: %+v", says)
+	}
+	e.send(t, task.ID, "[[plan]]")
+	rid = waitingRequest(t, e, task.ID)
+	if _, err := e.m.Respond(ctx, task.ID, rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}); err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	says = find(e.events(t, task.ID), protocol.EventAssistantText)
+	if says[len(says)-1].Text != "开始按计划做" {
+		t.Fatalf("approve: %+v", says)
 	}
 }

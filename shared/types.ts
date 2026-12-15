@@ -96,6 +96,8 @@ export type Event = {
   decision?: Decision;
   reason?: ResolveReason;
   suggested_prefix?: string;
+  // permission_resolved of an answered AskUserQuestion.
+  answers?: Answers;
   // Set on events a sub-agent produced: the Agent tool call they belong to.
   parent_tool_use_id?: string;
   status?: TaskStatus;
@@ -141,10 +143,14 @@ export type EditQueuedRequest = {
   text: string;
 };
 
+// Answers to AskUserQuestion: question text → chosen label or the user's own words, a list for multiSelect.
+export type Answers = Record<string, string | string[]>;
+
 export type PermissionDecisionRequest = {
   decision: Decision;
   always_prefix?: string;
   message?: string;
+  answers?: Answers;
 };
 
 export type PermissionDecisionResponse = {

@@ -1,0 +1,88 @@
+package policy
+
+import (
+	"errors"
+	"maps"
+	"unicode/utf8"
+)
+
+// Tools that ask the user instead of acting; Decide never settles them on its own.
+const (
+	AskUserQuestion = "AskUserQuestion"
+	ExitPlanMode    = "ExitPlanMode"
+)
+
+// MaxAnswerLen bounds one answer, in characters.
+const MaxAnswerLen = 2000
+
+// MergeAnswers returns the AskUserQuestion input Claude Code accepts as updatedInput: the original
+// fields untouched plus answers keyed by question text. Every question must be answered; a list is
+// only valid for a multiSelect question. annotations are never sent: Claude refuses them unless
+// init declared ask_user_question_unanswered_v1, so skipping is a denial instead.
+func MergeAnswers(input map[string]any, answers map[string]any) (map[string]any, error) {
+	if len(answers) == 0 {
+		return nil, errors.New("Claude 在提问，请在电脑上回答")
+	}
+	multi := map[string]bool{}
+	qs, _ := input["questions"].([]any)
+	for _, q := range qs {
+		qm, _ := q.(map[string]any)
+		text, _ := qm["question"].(string)
+		if text != "" {
+			multi[text] = qm["multiSelect"] == true
+		}
+	}
+	for q := range answers {
+		if _, ok := multi[q]; !ok {
+			return nil, errors.New("回答了一个没有问过的问题")
+		}
+	}
+	for q, isMulti := range multi {
+		v, ok := answers[q]
+		if !ok {
+			return nil, errors.New("每个问题都要回答")
+		}
+		if err := checkAnswer(v, isMulti); err != nil {
+			return nil, err
+		}
+	}
+	out := maps.Clone(input)
+	out["answers"] = answers
+	return out, nil
+}
+
+func checkAnswer(v any, multi bool) error {
+	switch a := v.(type) {
+	case string:
+		return checkText(a)
+	case []any:
+		if !multi {
+			return errors.New("单选题只能选一个")
+		}
+		if len(a) == 0 {
+			return errors.New("每个问题都要回答")
+		}
+		for _, x := range a {
+			s, ok := x.(string)
+			if !ok {
+				return errors.New("回答只能是文字")
+			}
+			if err := checkText(s); err != nil {
+				return err
+			}
+		}
+		return nil
+	default:
+		return errors.New("回答只能是文字")
+	}
+}
+
+func checkText(s string) error {
+	if s == "" {
+		return errors.New("每个问题都要回答")
+	}
+	if utf8.RuneCountInString(s) > MaxAnswerLen {
+		return errors.New("回答太长了")
+	}
+	return nil
+}

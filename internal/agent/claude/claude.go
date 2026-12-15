@@ -244,7 +244,7 @@ func (s *session) Send(ctx context.Context, text string) error {
 		"message": map[string]any{"role": "user", "content": text}})
 }
 
-func (s *session) Respond(ctx context.Context, requestID string, d protocol.Decision, message string) error {
+func (s *session) Respond(ctx context.Context, requestID string, d protocol.Decision, message string, updatedInput map[string]any) error {
 	s.mu.Lock()
 	input, ok := s.pending[requestID]
 	delete(s.pending, requestID)
@@ -254,6 +254,9 @@ func (s *session) Respond(ctx context.Context, requestID string, d protocol.Deci
 	}
 	resp := map[string]any{"behavior": "deny", "message": message, "interrupt": false}
 	if d == protocol.DecisionAllow {
+		if updatedInput != nil {
+			input = updatedInput
+		}
 		if input == nil {
 			input = map[string]any{}
 		}

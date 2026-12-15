@@ -112,6 +112,8 @@ type Event struct {
 	Decision        Decision       `json:"decision,omitempty"`
 	Reason          ResolveReason  `json:"reason,omitempty"`
 	SuggestedPrefix string         `json:"suggested_prefix,omitempty"`
+	// Answers is set on a permission_resolved that answered AskUserQuestion.
+	Answers map[string]any `json:"answers,omitempty"`
 	// ParentToolUseID is set on events a sub-agent produced: the Agent tool call they belong to.
 	ParentToolUseID string          `json:"parent_tool_use_id,omitempty"`
 	Status          TaskStatus      `json:"status,omitempty"`
@@ -172,6 +174,8 @@ type PermissionDecisionRequest struct {
 	Decision     Decision `json:"decision"`
 	AlwaysPrefix string   `json:"always_prefix,omitempty"`
 	Message      string   `json:"message,omitempty"`
+	// Answers replies to AskUserQuestion: question text → chosen label or the user's own words, a list for multiSelect.
+	Answers map[string]any `json:"answers,omitempty"`
 }
 
 type PermissionDecisionResponse struct {

@@ -40,6 +40,10 @@ func TestDecide(t *testing.T) {
 		{protocol.PermissionAll, "Write", writeOut, nil, Deny},
 		{protocol.PermissionAll, "WebFetch", map[string]any{"url": "https://x"}, nil, Allow},
 		{"bogus", "Read", read, nil, Ask},
+		{protocol.PermissionAll, "AskUserQuestion", map[string]any{"questions": []any{}}, nil, Ask},
+		{protocol.PermissionAuto, "AskUserQuestion", map[string]any{"questions": []any{}}, nil, Ask},
+		{protocol.PermissionAll, "ExitPlanMode", map[string]any{"plan": "x"}, nil, Ask},
+		{protocol.PermissionAll, "Bash", bash, []string{"go test"}, Allow},
 	} {
 		got, _ := Decide(tc.mode, tc.tool, tc.input, inside, tc.always)
 		if got != tc.want {

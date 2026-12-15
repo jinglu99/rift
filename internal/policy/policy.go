@@ -42,6 +42,10 @@ func Decide(mode protocol.PermissionMode, tool string, input map[string]any, all
 			return Deny, "路径不在工作目录白名单内：" + p
 		}
 	}
+	// These tools ask the user something; approving them on the user's behalf would answer for them.
+	if tool == AskUserQuestion || tool == ExitPlanMode {
+		return Ask, ""
+	}
 	if mode == protocol.PermissionAll {
 		return Allow, ""
 	}

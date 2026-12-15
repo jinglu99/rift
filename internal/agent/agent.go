@@ -48,7 +48,8 @@ func (e *RefusedError) Error() string { return e.Msg }
 type Session interface {
 	Send(ctx context.Context, text string) error
 	Events() <-chan protocol.Event
-	Respond(ctx context.Context, requestID string, d protocol.Decision, message string) error
+	// Respond settles a permission request; on allow a non-nil updatedInput replaces the tool input.
+	Respond(ctx context.Context, requestID string, d protocol.Decision, message string, updatedInput map[string]any) error
 	Interrupt(ctx context.Context) error
 	// Done is closed once the process has exited and Events has been closed.
 	Done() <-chan struct{}

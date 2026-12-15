@@ -784,7 +784,7 @@ func (m *Manager) permissionRequest(ctx context.Context, t *task, sess agent.Ses
 	if outcome == policy.Deny {
 		d = protocol.DecisionDeny
 	}
-	if err := sess.Respond(ctx, ev.RequestID, d, why); err != nil {
+	if err := sess.Respond(ctx, ev.RequestID, d, why, nil); err != nil {
 		return err
 	}
 	return m.emit(ctx, t, protocol.Event{Type: protocol.EventPermissionResolved, RequestID: ev.RequestID, Decision: d, Reason: protocol.ResolvedByPolicy, Text: why})
@@ -831,7 +831,16 @@ func (m *Manager) Respond(ctx context.Context, id, rid string, req protocol.Perm
 			return protocol.PermissionDecisionResponse{}, &UserError{"“总是允许”只能用于这条命令开头的几个词"}
 		}
 	}
-	if err := t.sess.Respond(ctx, rid, req.Decision, req.Message); err != nil {
+	var updated map[string]any
+	switch {
+	case req.Decision == protocol.DecisionAllow && p.tool == policy.AskUserQuestion:
+		if updated, err = policy.MergeAnswers(p.input, req.Answers); err != nil {
+			return protocol.PermissionDecisionResponse{}, &UserError{err.Error()}
+		}
+	case len(req.Answers) > 0:
+		return protocol.PermissionDecisionResponse{}, &UserError{"只有批准提问时才能带回答"}
+	}
+	if err := t.sess.Respond(ctx, rid, req.Decision, req.Message, updated); err != nil {
 		return protocol.PermissionDecisionResponse{}, err
 	}
 	if req.AlwaysPrefix != "" {
@@ -839,7 +848,14 @@ func (m *Manager) Respond(ctx context.Context, id, rid string, req protocol.Perm
 	}
 	delete(t.pending, rid)
 	resp := protocol.PermissionDecisionResponse{Decision: req.Decision, Reason: protocol.ResolvedByUser}
-	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventPermissionResolved, RequestID: rid, Decision: req.Decision, Reason: protocol.ResolvedByUser, Text: req.AlwaysPrefix}); err != nil {
+	resolved := protocol.Event{Type: protocol.EventPermissionResolved, RequestID: rid, Decision: req.Decision, Reason: protocol.ResolvedByUser, Text: req.AlwaysPrefix}
+	if updated != nil {
+		resolved.Answers = req.Answers
+	}
+	if req.Decision == protocol.DecisionDeny {
+		resolved.Text = req.Message
+	}
+	if err := m.emit(ctx, t, resolved); err != nil {
 		return resp, err
 	}
 	if len(t.pending) == 0 {
@@ -877,7 +893,7 @@ func (m *Manager) Interrupt(ctx context.Context, id string) error {
 		return ErrNotRunning
 	}
 	for rid := range t.pending {
-		if err := t.sess.Respond(ctx, rid, protocol.DecisionDeny, "用户中断了任务"); err != nil && !errors.Is(err, agent.ErrUnknownRequest) {
+		if err := t.sess.Respond(ctx, rid, protocol.DecisionDeny, "用户中断了任务", nil); err != nil && !errors.Is(err, agent.ErrUnknownRequest) {
 			return err
 		}
 		delete(t.pending, rid)

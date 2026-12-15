@@ -96,20 +96,20 @@ func TestPermissionAllowAndDeny(t *testing.T) {
 	if req.Tool != "Bash" || req.SuggestedPrefix != "go test" || req.Input["command"] != "go test ./..." {
 		t.Fatalf("request %+v", req)
 	}
-	if err := s.Respond(context.Background(), req.RequestID, protocol.DecisionAllow, ""); err != nil {
+	if err := s.Respond(context.Background(), req.RequestID, protocol.DecisionAllow, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	evs = until(t, s, protocol.EventTurnDone)
 	if evs[0].Type != protocol.EventToolResult || evs[0].Text != "ok: go test ./..." || evs[0].IsError {
 		t.Fatalf("allowed: %+v", evs[0])
 	}
-	if err := s.Respond(context.Background(), req.RequestID, protocol.DecisionAllow, ""); !errors.Is(err, agent.ErrUnknownRequest) {
+	if err := s.Respond(context.Background(), req.RequestID, protocol.DecisionAllow, "", nil); !errors.Is(err, agent.ErrUnknownRequest) {
 		t.Fatalf("second answer to the same request: %v", err)
 	}
 
 	send(t, s, "[[read /etc/hosts]]")
 	req = until(t, s, protocol.EventPermissionRequest)[1]
-	if err := s.Respond(context.Background(), req.RequestID, protocol.DecisionDeny, "不行"); err != nil {
+	if err := s.Respond(context.Background(), req.RequestID, protocol.DecisionDeny, "不行", nil); err != nil {
 		t.Fatal(err)
 	}
 	evs = until(t, s, protocol.EventTurnDone)
@@ -143,7 +143,7 @@ func TestCancelledPermission(t *testing.T) {
 	if evs[0].Type != protocol.EventPermissionResolved || evs[0].Reason != protocol.ResolvedByCancel || evs[0].RequestID != req.RequestID {
 		t.Fatalf("%+v", evs)
 	}
-	if err := s.Respond(context.Background(), req.RequestID, protocol.DecisionAllow, ""); !errors.Is(err, agent.ErrUnknownRequest) {
+	if err := s.Respond(context.Background(), req.RequestID, protocol.DecisionAllow, "", nil); !errors.Is(err, agent.ErrUnknownRequest) {
 		t.Fatalf("answering a withdrawn request: %v", err)
 	}
 }
