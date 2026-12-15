@@ -318,6 +318,82 @@ func TestProjectFolderThatIsGone(t *testing.T) {
 	}
 }
 
+// A folder that merely starts with an allowlisted folder's name is a different folder.
+func TestFolderThatSharesANamePrefix(t *testing.T) {
+	root, l := setup(t)
+	lookalike := filepath.Join(root, "proj-lookalike")
+	if err := os.Mkdir(lookalike, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if l.Allowed(lookalike, "") || l.Allowed(filepath.Join(lookalike, "x.go"), "") {
+		t.Fatalf("%q is allowed although only %q is", lookalike, filepath.Join(root, "proj"))
+	}
+	if _, ok := l.ProjectFor(lookalike); ok {
+		t.Fatal("a lookalike folder is in a project")
+	}
+	if !l.Allowed(filepath.Join(root, "proj"), "") {
+		t.Fatal("the allowlisted folder itself was refused")
+	}
+}
+
+// Of two allowlisted folders, one inside the other, the inner one is the project, whatever order the file lists them in.
+func TestInnermostProjectWinsWhateverTheFileSays(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	inner := filepath.Join(root, "a", "b")
+	if err := os.MkdirAll(inner, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg := filepath.Join(root, "cfg.json")
+	config, _ := json.Marshal(config{Workdirs: []string{inner, root}, Projects: map[string]settings{
+		root:  {Name: "外层"},
+		inner: {Name: "内层"},
+	}})
+	if err := os.WriteFile(cfg, append(config, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{inner, filepath.Join(inner, "new.go")} {
+		if proj, ok := l.ProjectFor(p); !ok || proj.Path != inner || proj.Name != "内层" {
+			t.Errorf("ProjectFor(%q) = %+v %v", p, proj, ok)
+		}
+	}
+	if proj, ok := l.ProjectFor(filepath.Join(root, "a")); !ok || proj.Path != root || proj.Name != "外层" {
+		t.Errorf("ProjectFor(a) = %+v %v", proj, ok)
+	}
+}
+
+// Paths that cannot be resolved to a real folder are in no project, and so are allowed nowhere.
+func TestPathsThatResolveToNothing(t *testing.T) {
+	root, l := setup(t)
+	// Climbing with ".." is only trusted where the system can resolve it, so a step through a folder that does
+	// not exist is refused even where it would end up inside a project.
+	for _, p := range []string{"", filepath.Join(root, "no-such-folder", "x"), filepath.Join(root, "proj", "sub", "..", "..", "outside"),
+		root + "/proj/no-such-folder/../sub"} {
+		if l.Allowed(p, "") {
+			t.Errorf("%q allowed", p)
+		}
+		if _, ok := l.ProjectFor(p); ok {
+			t.Errorf("%q is in a project", p)
+		}
+	}
+	// Relative paths are taken from base, and without one there is nothing to resolve.
+	if l.Allowed("sub", filepath.Join(root, "proj")) == false {
+		t.Fatal("a real subfolder of a project was refused")
+	}
+	if l.Allowed("proj/sub", "") {
+		t.Fatal("a relative path without a base folder was allowed")
+	}
+	if (&NameError{Msg: "名称不能为空"}).Error() != "名称不能为空" {
+		t.Fatal("NameError does not show its message")
+	}
+}
+
 // When the list cannot be saved, nothing changes in what riftd uses either: the file and the list stay the same.
 func TestNothingChangesWhenTheListCannotBeSaved(t *testing.T) {
 	if os.Geteuid() == 0 {
