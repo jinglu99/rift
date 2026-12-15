@@ -1287,7 +1287,7 @@ select.pick {
 }
 .fields {
   display: grid;
-  grid-template-columns: 0.9fr 1fr 1.35fr 1.35fr 0.9fr 32px;
+  grid-template-columns: 0.9fr 1fr 1.35fr 1.35fr 0.9fr 32px 32px;
   gap: 4px;
   align-items: center;
   margin: 4px -4px 0 -8px;
