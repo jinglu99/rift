@@ -106,13 +106,13 @@ export function canSendMessage(
 }
 
 export function defaultClipboardName(file: File, index: number): string {
-  if (file.name && file.name !== 'image.png') return file.name;
-  const ext = MIME_TO_EXT[file.type] ?? '';
   if (file.name) return file.name;
+  const ext = MIME_TO_EXT[file.type] ?? '';
   const base = file.type.startsWith('image/') ? 'screenshot' : 'file';
   return index === 0 ? `${base}${ext}` : `${base}-${index + 1}${ext}`;
 }
 
+/** How many attachments the message the files are picked for can still take. */
 export function attachmentLimit(maxCount: number): number {
   return Math.max(
     0,
