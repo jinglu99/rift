@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"rift/internal/devices"
 	"rift/internal/peerlink"
@@ -20,8 +21,10 @@ import (
 
 // memNet is an in-memory tailnet whose peers are mutual-TLS-1.3 servers.
 type memNet struct {
-	mu      sync.Mutex
-	peers   []tailnet.Peer
+	mu    sync.Mutex
+	peers []tailnet.Peer
+	// fail makes Peers report an error, as a tailnet that cannot be read right now.
+	fail    bool
 	servers map[string]string
 	changes chan struct{}
 }
@@ -37,6 +40,9 @@ func (m *memNet) Close() error             { return nil }
 func (m *memNet) Peers(context.Context) ([]tailnet.Peer, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.fail {
+		return nil, errors.New("tailnet is down")
+	}
 	return append([]tailnet.Peer(nil), m.peers...), nil
 }
 func (m *memNet) Dial(ctx context.Context, id string, _ int) (net.Conn, error) {
@@ -274,4 +280,159 @@ func TestRefreshVersionMismatchAndIdentityChanged(t *testing.T) {
 	if box, _ := dir.Get("d_box"); box.Online || box.Error != peerlink.ErrIdentityChanged.Error() {
 		t.Fatalf("identity changed peer = %+v", box)
 	}
+}
+
+// garbagePeer is a mutual-TLS peer whose /v1/info answer is not JSON.
+func garbagePeer(t *testing.T) fakePeer {
+	t.Helper()
+	key, err := peerlink.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("not json")) })}
+	go func() { _ = srv.Serve(peerlink.NewTLSListener(rawLn, peerlink.ServerTLS(key, nil))) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	return fakePeer{addr: rawLn.Addr().String(), pub: peerlink.EncodePubkey(key.Public().(ed25519.PublicKey))}
+}
+
+// listServer is a device list that the test may change while Run is refreshing.
+type listServer struct {
+	mu   sync.Mutex
+	list []protocol.AccessibleDevice
+}
+
+func (s *listServer) AccessibleDevices(context.Context) ([]protocol.AccessibleDevice, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.list, nil
+}
+
+func (s *listServer) set(list ...protocol.AccessibleDevice) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.list = list
+}
+
+// newDiscoverer reaches the peers of n over tailnet and every relay device at relay.
+func newDiscoverer(n *memNet, srv Server, relay string, dir *devices.Directory, heartbeat time.Duration) *Discoverer {
+	cliKey, _ := peerlink.GenerateKey()
+	dialer := peerlink.NewDialer(peerlink.DialerOptions{
+		Key:         cliKey,
+		DialTailnet: n.Dial,
+		DialRelay: func(ctx context.Context, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "tcp", relay)
+		},
+	})
+	return &Discoverer{
+		Net:                func() tailnet.Network { return n },
+		ServerCapabilities: func() (bool, bool) { return true, true },
+		Server:             srv,
+		Dialer:             dialer,
+		Dir:                dir,
+		Heartbeat:          heartbeat,
+		Client:             &http.Client{Transport: dialer.Transport(func(context.Context) (string, error) { return "tok", nil })},
+	}
+}
+
+// run refreshes at once, on every tailnet change and on each heartbeat until the test ends.
+func run(t *testing.T, d *Discoverer) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); d.Run(ctx) }()
+	t.Cleanup(func() { cancel(); <-done })
+}
+
+func waitFor(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !ok() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// Run keeps the directory current: at once, on every tailnet change and on each heartbeat until ctx ends.
+func TestRunKeepsTheDirectoryCurrent(t *testing.T) {
+	dev := []string{protocol.TagDevice}
+	pB := riftd(t, protocol.Info{Name: "box", Protocol: protocol.Version}, 200)
+	pRelay := riftd(t, protocol.Info{Name: "relay", Protocol: protocol.Version}, 200)
+	pBad := garbagePeer(t)
+	n := &memNet{changes: make(chan struct{}, 1), servers: map[string]string{"nB": pB.addr, "nBad": pBad.addr}}
+	n.peers = []tailnet.Peer{{NodeID: "nB", Tags: dev, Online: true}, {NodeID: "nBad", Tags: dev, Online: true}}
+	srv := &listServer{list: []protocol.AccessibleDevice{
+		{DeviceID: "d2", NodeID: "nB", Name: "box", Mine: true, Pubkey: pB.pub, Protocol: protocol.Version},
+		{DeviceID: "d8", NodeID: "nBad", Name: "bad", Mine: true, Pubkey: pBad.pub, Protocol: protocol.Version},
+		{DeviceID: "d9", Name: "relay", Mine: true, Pubkey: pRelay.pub, RelayOnline: true, Protocol: protocol.Version},
+	}}
+	// A long heartbeat, so that what Run picks up below comes from the tailnet change and not from the ticker.
+	dir := devices.NewDirectory(nil)
+	d := newDiscoverer(n, srv, pRelay.addr, dir, time.Hour)
+	// Connectivity may also change outside the tailnet, such as the relay connection coming up.
+	changes := make(chan struct{}, 1)
+	d.Changes = changes
+	run(t, d)
+
+	// The first refresh happens at once, whichever path each device is reached over.
+	waitFor(t, "the first refresh", func() bool { b, _ := dir.Get("d2"); return b.Online })
+	waitFor(t, "the relay device", func() bool { r, _ := dir.Get("d9"); return r.Online })
+	if r, _ := dir.Get("d9"); r.Path != protocol.PathServerRelay {
+		t.Fatalf("relay device = %+v", r)
+	}
+	// A peer that answers with something else is listed as offline and says why.
+	waitFor(t, "the peer with a broken answer", func() bool {
+		x, _ := dir.Get("d8")
+		return !x.Online && strings.Contains(x.Error, "对方返回的信息无法解析")
+	})
+
+	// A tailnet that cannot be read leaves the device list and the server relay alone.
+	n.mu.Lock()
+	n.fail = true
+	n.mu.Unlock()
+	d.Refresh(context.Background())
+	if l := dir.List(); len(l) != 3 {
+		t.Fatalf("directory after the tailnet could not be read = %+v", l)
+	}
+	if r, _ := dir.Get("d9"); !r.Online || r.Path != protocol.PathServerRelay {
+		t.Fatalf("relay device while the tailnet cannot be read = %+v", r)
+	}
+	n.mu.Lock()
+	n.fail = false
+	n.mu.Unlock()
+	d.Refresh(context.Background())
+	if b, _ := dir.Get("d2"); !b.Online {
+		t.Fatalf("device once the tailnet can be read again = %+v", b)
+	}
+
+	// A change on the tailnet is picked up without waiting for the heartbeat.
+	srv.set(srv.list[:1]...)
+	n.changes <- struct{}{}
+	waitFor(t, "the refresh after a tailnet change", func() bool { return len(dir.List()) == 1 })
+
+	// A change signalled outside the tailnet is picked up the same way.
+	srv.set(srv.list[:3]...)
+	changes <- struct{}{}
+	waitFor(t, "the refresh after a connectivity change", func() bool { return len(dir.List()) == 3 })
+}
+
+// Between tailnet changes the heartbeat picks up what changed on the server.
+func TestRunRefreshesOnEachHeartbeat(t *testing.T) {
+	dev := []string{protocol.TagDevice}
+	pB := riftd(t, protocol.Info{Name: "box", Protocol: protocol.Version}, 200)
+	n := &memNet{changes: make(chan struct{}, 1), servers: map[string]string{"nB": pB.addr}}
+	n.peers = []tailnet.Peer{{NodeID: "nB", Tags: dev, Online: true}}
+	srv := &listServer{list: []protocol.AccessibleDevice{{DeviceID: "d2", NodeID: "nB", Name: "box", Mine: true, Pubkey: pB.pub, Protocol: protocol.Version}}}
+	dir := devices.NewDirectory(nil)
+	run(t, newDiscoverer(n, srv, "", dir, 10*time.Millisecond))
+
+	waitFor(t, "the first refresh", func() bool { _, ok := dir.Get("d2"); return ok })
+	// Nothing is signalled on the tailnet: only the heartbeat can pick this up.
+	srv.set()
+	waitFor(t, "the heartbeat refresh", func() bool { return len(dir.List()) == 0 })
 }
