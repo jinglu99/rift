@@ -5,6 +5,20 @@
 <link rel="stylesheet" href="../tokens.css" />
 <link rel="stylesheet" href="../app.css" />
 <link rel="stylesheet" href="../detail-body.css" />
+<style>
+  .say ul { margin: 4px 0 0; padding-left: 20px; }
+  .acts { display: flex; gap: var(--space-xs); }
+  .acts .btn { height: 28px; padding: 0 10px; font-size: 13px; }
+  .agent { border: 0.5px solid var(--color-separator); border-radius: var(--radius-container); padding: 10px var(--space-md); display: flex; align-items: center; gap: var(--space-sm); font: var(--type-footnote); }
+  .agent .grow { flex: 1; min-width: 0; }
+  .agent .d { color: var(--color-text-tertiary); }
+  .queue { position: absolute; left: var(--space-md); right: var(--space-md); bottom: calc(var(--safe-bottom, 34px) + 108px); border: 0.5px solid var(--color-separator); border-radius: var(--radius-container); background: var(--color-surface); padding: var(--space-sm) var(--space-md); font: var(--type-footnote); }
+  .queue .row { display: flex; gap: var(--space-sm); align-items: center; }
+  .queue .row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .queue .lnk { color: var(--color-text-secondary); }
+  .send2 { display: flex; gap: var(--space-sm); }
+  .send2 .btn { height: 48px; }
+</style>
 </head>
 <body>
 <ryugi-ios-shell>
@@ -13,7 +27,7 @@
       <span class="icon-btn"><ryugi-icon symbol="chevron.left" name="chevron-left" size="22"></ryugi-icon></span>
       <div class="t">
         <div class="t1">修复断线重连后事件重复推送</div>
-        <div class="t2"><span class="chip">CC</span><span class="route"><ryugi-icon name="laptop" size="12"></ryugi-icon>mbp · ~/code/rift</span></div>
+        <div class="t2"><span class="chip">CC</span><span class="route"><ryugi-icon name="laptop" size="12"></ryugi-icon>mbp · Rift</span></div>
       </div>
       <span class="icon-btn"><ryugi-icon symbol="ellipsis" name="ellipsis" size="22"></ryugi-icon></span>
     </div>
@@ -21,27 +35,25 @@
     <div class="feed">
       <div class="me">手机切后台再回来，会收到重复的事件。帮我查一下 replay 逻辑，修完跑相关测试。</div>
 
-      <div class="tool"><ryugi-icon name="file-text" size="14"></ryugi-icon><span class="grow"><span class="n">读取 3 个文件</span> · hub.go, replay.go, store.go</span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
-      <div class="tool"><ryugi-icon name="search" size="14"></ryugi-icon><span class="grow"><span class="n">搜索 last_seq</span> · 7 处</span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
+      <div class="tool"><ryugi-icon name="chevron-right" size="14"></ryugi-icon><span class="grow"><span class="n">读取 3 个文件，搜索 1 次</span></span><span>已完成</span></div>
 
-      <div class="say">问题在 replay：客户端带上来的 <code>last_seq</code> 是它已经收到的最后一条，但查询时包含了这一条，所以重连后它会被再推一次。改成从下一条开始查，再补一个测试。</div>
+      <div class="say"><b>问题在 replay</b>：客户端带上来的 <code>last_seq</code> 是它已经收到的最后一条，但查询时包含了这一条。
+        <ul><li>改成从下一条开始查</li><li>补一个测试</li></ul></div>
+      <div class="agent"><ryugi-icon name="bot" size="16"></ryugi-icon><div class="grow">子 agent · 检查其他调用 Since 的地方<div class="d">已完成 · 6 步</div></div><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
 
-      <div class="tool"><ryugi-icon name="file-pen" size="14"></ryugi-icon><span class="grow"><span class="n">编辑 internal/stream/replay.go</span></span><span class="add tnum">+1</span><span class="del tnum">−1</span><ryugi-icon name="chevron-down" size="14"></ryugi-icon></div>
-      <div class="diff">
-        <div><span class="ln">41</span><span></span><span>func (h *Hub) Replay(sess string, lastSeq int64) {</span></div>
-        <div class="m"><span class="ln">42</span><span class="del">−</span><span>  evs, err := h.store.Since(sess, lastSeq)</span></div>
-        <div class="p"><span class="ln">42</span><span class="add">+</span><span>  evs, err := h.store.Since(sess, lastSeq+1)</span></div>
-        <div><span class="ln">43</span><span></span><span>  if err != nil {</span></div>
-      </div>
+      <div class="tool"><ryugi-icon name="file-pen" size="14"></ryugi-icon><span class="grow"><span class="n">编辑 internal/stream/replay.go</span></span><span class="add tnum">+1</span><span class="del tnum">−1</span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
       <div class="tool"><ryugi-icon name="file-plus" size="14"></ryugi-icon><span class="grow"><span class="n">新建 internal/stream/replay_test.go</span></span><span class="add tnum">+41</span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
 
-      <div class="tool"><span class="spinner"></span><span class="grow"><span class="n">运行 go test ./internal/stream/...</span></span><span class="tnum">12s</span></div>
+      <div class="tool"><span class="spinner"></span><span class="grow"><span class="n">运行 go test ./internal/stream/...</span> · 运行中</span><span class="acts"><button class="btn secondary">转到后台</button><button class="btn secondary">终止</button></span></div>
       <div class="live">=== RUN   TestReplay_NoDuplicate<br>=== RUN   TestReplay_FromZero<br>--- PASS: TestReplay_FromZero (0.01s)</div>
     </div>
 
+    <div class="queue">
+      <div class="row"><span class="grow">1. 顺便把 store_test 里的重复用例合并</span><span class="lnk">编辑</span><span class="lnk">撤回</span><span class="lnk">立即插话</span></div>
+    </div>
     <div class="composer">
-      <div class="input"><span>插话或追加指令…</span><span class="icon-btn" style="width:36px;height:36px"><ryugi-icon symbol="mic" name="mic" size="18"></ryugi-icon></span></div>
-      <span class="stop" aria-label="中断"><i></i></span>
+      <div class="input"><span>测试过了再提交</span></div>
+      <div class="send2"><button class="btn secondary">插话</button><button class="btn primary">排队</button></div>
     </div>
   </div>
 </ryugi-ios-shell>

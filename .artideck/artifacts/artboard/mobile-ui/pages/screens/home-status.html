@@ -4,6 +4,10 @@
 <meta charset="utf-8" />
 <link rel="stylesheet" href="../tokens.css" />
 <link rel="stylesheet" href="../app.css" />
+<style>
+  .pico { display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; border-radius: var(--radius-micro); color: var(--color-cta-text); font: 600 10px/1 var(--font-body); }
+  .pico.t0 { background: var(--color-auto); } .pico.t1 { background: var(--color-done); } .pico.t2 { background: var(--color-awaiting); } .pico.t3 { background: var(--color-attention); } .pico.t4 { background: var(--color-text-secondary); }
+</style>
 <link rel="stylesheet" href="../more.css" />
 </head>
 <body>
@@ -20,7 +24,7 @@
 
     <div class="scroll">
       <div class="section-h" style="margin-top:4px;color:var(--color-text);font:600 15px/20px var(--font-body)"><ryugi-icon name="chevron-down" size="14"></ryugi-icon>mbp</div>
-      <div class="section-h" title="/Users/jinglu/code/rift" style="margin-top:var(--space-sm);font-weight:500"><ryugi-icon name="chevron-down" size="14"></ryugi-icon>rift</div>
+      <div class="section-h" title="/Users/jinglu/code/rift" style="margin-top:var(--space-sm);font-weight:500"><ryugi-icon name="chevron-down" size="14"></ryugi-icon><span class="pico t2" style="margin-right:6px">R</span>Rift</div>
       <div class="await">
         <span class="dot awaiting"><i></i></span>
         <div>
@@ -45,7 +49,7 @@
         <div class="row compact"><span class="dot done"><ryugi-icon name="check" size="16"></ryugi-icon></span><div class="row-title">SQLite 事件表加递增序号</div><span class="row-time">08:31</span></div>
       </div>
 
-      <div class="section-h" title="/Users/jinglu/code/rift-flutter" style="margin-top:var(--space-sm);font-weight:500"><ryugi-icon name="chevron-down" size="14"></ryugi-icon>rift-flutter</div>
+      <div class="section-h" title="/Users/jinglu/code/rift-flutter" style="margin-top:var(--space-sm);font-weight:500"><ryugi-icon name="chevron-down" size="14"></ryugi-icon><span class="pico t0" style="margin-right:6px">R</span>rift-flutter</div>
       <div class="list">
         <div class="row">
           <span class="dot"><span class="spinner"></span></span>
@@ -62,7 +66,7 @@
       </div>
 
       <div class="section-h" style="color:var(--color-text);font:600 15px/20px var(--font-body)"><ryugi-icon name="chevron-down" size="14"></ryugi-icon>gpu-box</div>
-      <div class="section-h" title="/home/jinglu/rift" style="margin-top:var(--space-sm);font-weight:500"><ryugi-icon name="chevron-down" size="14"></ryugi-icon>rift</div>
+      <div class="section-h" title="/home/jinglu/rift" style="margin-top:var(--space-sm);font-weight:500"><ryugi-icon name="chevron-down" size="14"></ryugi-icon><span class="pico t2" style="margin-right:6px">R</span>Rift</div>
       <div class="list">
         <div class="row">
           <span class="dot"><span class="spinner"></span></span>
@@ -79,7 +83,7 @@
       </div>
 
       <div class="section-h" style="color:var(--color-text);font:600 15px/20px var(--font-body)"><ryugi-icon name="chevron-down" size="14"></ryugi-icon>dev-sg</div>
-      <div class="section-h" title="/srv/regress" style="margin-top:var(--space-sm);font-weight:500"><ryugi-icon name="chevron-down" size="14"></ryugi-icon>regress</div>
+      <div class="section-h" title="/srv/regress" style="margin-top:var(--space-sm);font-weight:500"><ryugi-icon name="chevron-down" size="14"></ryugi-icon><span class="pico t3" style="margin-right:6px">R</span>regress</div>
       <div class="list">
         <div class="row">
           <span class="dot error"><ryugi-icon name="circle-alert" size="16"></ryugi-icon></span>

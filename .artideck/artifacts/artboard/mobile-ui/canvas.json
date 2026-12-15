@@ -611,7 +611,7 @@
       "h": 874,
       "title": "设备 · 直连 / 中转标签",
       "x": 0,
-      "y": 8319
+      "y": 8591
     },
     "devices-path-detail": {
       "file": "pages/screens/devices-path.html",
@@ -620,7 +620,7 @@
       "h": 874,
       "title": "点开中转设备：说明连接方式",
       "x": 482,
-      "y": 8319,
+      "y": 8591,
       "props": {
         "sheet": true
       }
@@ -798,6 +798,42 @@
       "fit": false,
       "x": 2720,
       "y": 17191
+    },
+    "m-ask": {
+      "file": "pages/screens/ask.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "提问卡片（手机回答）",
+      "x": 0,
+      "y": 9897
+    },
+    "m-plan": {
+      "file": "pages/screens/plan.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "计划卡片",
+      "x": 482,
+      "y": 9897
+    },
+    "m-task-menu": {
+      "file": "pages/screens/task-menu.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "长按任务 · 菜单",
+      "x": 964,
+      "y": 9897
+    },
+    "m-task-rename": {
+      "file": "pages/screens/task-rename.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "长按任务 · 重命名",
+      "x": 1446,
+      "y": 9897
     }
   },
   "groups": {
