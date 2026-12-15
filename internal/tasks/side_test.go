@@ -99,7 +99,8 @@ func (e *env) settled(t *testing.T, id, qid string) protocol.SideQuestion {
 func TestSideQuestionLeavesTheTaskAlone(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
-	task := e.create(t, protocol.PermissionAll, "[[slow]]")
+	// A short turn: the test only needs it to still be running while the questions beside it are answered.
+	task := e.create(t, protocol.PermissionAll, "[[slow 3000]]")
 	e.waitEvent(t, task.ID, "text", isType(protocol.EventTextDelta))
 	q, err := e.m.AskSide(ctx, task.ID, "  在做什么  ")
 	if err != nil || q.Status != protocol.SideQuestionPending || q.Question != "在做什么" {

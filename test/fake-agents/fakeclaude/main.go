@@ -4,7 +4,7 @@
 //	(plain text)        streams "收到：<text>" and finishes the turn
 //	[[bash <command>]]  asks to run Bash; allow → result "ok: <command>", deny → denied result
 //	[[read <path>]]     asks to Read the path, same as bash
-//	[[slow]]            streams numbers every 20ms for 10s; an interrupt ends the turn early
+//	[[slow [ms]]]       streams numbers every 20ms for 10s, or for <ms>; an interrupt ends the turn early
 //	[[stream]]          streams 60 paragraphs at once, then one every 100ms for 60s or until interrupted
 //	[[cancelperm]]      asks for Bash, then withdraws the request with control_cancel_request
 //	[[crash]]           exits with status 3 mid-turn
@@ -59,6 +59,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -588,8 +589,12 @@ func (f *fake) turn(text string) {
 		f.toolTurn(tool, map[string]any{key: arg}, false)
 	case text == "[[cancelperm]]":
 		f.toolTurn("Bash", map[string]any{"command": "sleep 100"}, true)
-	case text == "[[slow]]":
-		deadline := time.After(10 * time.Second)
+	case text == "[[slow]]", strings.HasPrefix(text, "[[slow "):
+		howLong := 10 * time.Second
+		if ms, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(text, "[[slow "), "]]")); err == nil && ms > 0 {
+			howLong = time.Duration(ms) * time.Millisecond
+		}
+		deadline := time.After(howLong)
 		for i := 1; ; i++ {
 			select {
 			case <-f.interrupt:
