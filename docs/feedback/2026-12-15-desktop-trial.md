@@ -28,6 +28,7 @@
 | 18 | 新建任务的“工作目录”下拉显示完整路径；希望改叫“项目”，在设置页给每个项目配名称、初始化脚本等 | 下拉框（`desktop/src/NewTask.tsx`）直接把白名单路径当选项文字。riftd 的工作目录白名单只存路径（`internal/workdirs`，`GET/POST/DELETE /v1/workdirs`，`protocol.WorkdirRequest` 只有 `path`），没有名称或其他设置；侧边栏分组用 `shared/state.ts` 的 `dirName` 取路径最后一段 | 见下方方案 N | 已修复（b21b26b、a932b5e、f076f83、3632a28；决策 0040；手机端以后做） |
 | 19 | 右侧栏要像 Cindy 一样能“添加面板”：文件浏览器、审查、Subagent、后台任务、侧边追问、浏览器、终端 | 右侧栏现在只能放两样东西之一：「改动」面板（文件列表，`desktop/src/TaskView.tsx`）或点子 agent 卡片打开的抽屉；没有面板选择页，也没有其余几种面板。其中“浏览文件”是需求 F28，排在 V1.1；后台任务的数据要等 #16 解析 Claude 的任务事件 | 见下方方案 O（分批） | 第 1 批已修复（58a3e4b、d57a31f；决策 0039：面板框架、审查、子 agent）；第 2 批修复中（会话「Rift 反馈 #19 第 2 批」），第 3–5 批待做 |
 | 20 | Claude 用 AskUserQuestion 提问时，没有组件展示问题和选项，也没法作答；计划审批（ExitPlanMode）同样只是通用卡片 | riftd 把 AskUserQuestion 当成普通的工具审批（`can_use_tool`）原样交给桌面端：卡片标题是“想使用 AskUserQuestion”，下面直接显示 JSON，只有“批准 / 拒绝”。点“批准”时 riftd 把原输入原样回给 Claude（`internal/agent/claude/claude.go` 的 `Respond`），里面没有回答，Claude 拿不到用户的选择；“全部允许”模式下更是自动批准、用户根本看不到问题（`internal/policy/policy.go`）。Claude Code 2.1.336 收回答的方式是：批准时在 `updatedInput` 里带上 `answers`（键是问题原文，值是选中的选项文字，多选为数组），可选 `annotations` 标“跳过”等 | 见下方方案 P（含计划审批） | 修复中（会话「Rift 反馈 #20」） |
+| 21 | 设置页找不到项目管理；希望设置页改成左侧导航、右侧设置项 | #18 已把“项目”放进设置页，但设置页是一整页从上往下排（`desktop/src/SettingsView.tsx`：服务端、本机后台服务、项目、设备），项目排第三节，要往下滚才看得到；节越来越多（后面还有 M4.5 的账户和设备），一页排下去不好找 | 先出设计：左侧导航 + 右侧设置项，界面稿确认后再定实现方案 | 设计中（会话「Rift 反馈 #21 设置页设计」） |
 
 ## 方案（第二版，按“一起装、一起升级，关窗口不停”）
 
