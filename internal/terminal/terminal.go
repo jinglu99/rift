@@ -302,7 +302,8 @@ func (s *session) detachLocked(a *Attachment) {
 	}
 }
 
-// close hangs up the shell like closing a terminal window; zsh and bash pass SIGHUP on to their jobs.
+// close hangs up the shell and every job in its session like closing a terminal window; shells do not
+// reliably pass SIGHUP on (bash on Linux exits without it). Processes that left with setsid are not chased.
 func (s *session) close() {
 	s.mu.Lock()
 	if s.closing {
@@ -315,7 +316,16 @@ func (s *session) close() {
 	}
 	s.mu.Unlock()
 	if p := s.cmd.Process; p != nil {
+		groups, err := sessionGroups(p.Pid)
+		if err != nil {
+			s.m.opt.Logf("terminal: task=%s hang up jobs: %v", s.task, err)
+		}
 		_ = p.Signal(syscall.SIGHUP)
+		for _, g := range groups {
+			if g != p.Pid {
+				_ = syscall.Kill(-g, syscall.SIGHUP)
+			}
+		}
 	}
 	_ = s.pty.Close()
 	go func() {

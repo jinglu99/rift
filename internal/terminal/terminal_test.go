@@ -292,6 +292,27 @@ func TestCloseEndsShellAndItsJobs(t *testing.T) {
 	}
 }
 
+// bash on Linux exits on SIGHUP without passing it to its jobs, so riftd hangs up the session itself;
+// a process that left with setsid is not chased (decision 0058).
+func TestCloseHangsUpJobsTheShellDoesNotForward(t *testing.T) {
+	lg := &logs{}
+	away := `perl -e 'use POSIX; fork and exit; setsid; print "AWAY=$$\n"; exec "sleep", "1000"'`
+	script := "set -m; sleep 1000 & echo JOB=$!; " + away + "; trap 'exit 0' HUP; echo READY; while :; do sleep 0.1; done"
+	m := New(Options{Shell: "/bin/bash", ShellArgs: []string{"--noprofile", "--norc", "-c", script},
+		Env: []string{"PATH=/usr/bin:/bin", "HOME=" + t.TempDir()}, Logf: lg.logf})
+	t.Cleanup(func() { closeWithin(t, m) })
+	a, _, r := attach(t, m, "t_1", dir(t))
+	job := pidOf(t, r, "JOB")
+	left := pidOf(t, r, "AWAY")
+	t.Cleanup(func() { _ = syscall.Kill(left, syscall.SIGKILL) })
+	r.until(t, "READY")
+	a.Close()
+	gone(t, job)
+	if err := syscall.Kill(left, 0); err != nil {
+		t.Fatalf("a process that left the session was killed: %v", err)
+	}
+}
+
 func TestCloseKillsShellIgnoringHangup(t *testing.T) {
 	m, _ := newManager(t, Options{Grace: 200 * time.Millisecond})
 	a, _, r := attach(t, m, "t_1", dir(t))
