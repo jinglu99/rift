@@ -142,6 +142,11 @@ app.whenReady().then(() => {
     riftdRequest('POST', '/v1/login', loginBody(req)),
   );
   ipcMain.handle('riftd:logout', () => riftdRequest('POST', '/v1/logout'));
+  ipcMain.handle('riftd:set-direct', (_e, tryDirect: unknown) =>
+    riftdRequest('PUT', '/v1/account/direct', {
+      try_direct: Boolean(tryDirect),
+    }),
+  );
   ipcMain.handle(
     'riftd:server',
     (_e, method: unknown, rest: unknown, body?: unknown) => {

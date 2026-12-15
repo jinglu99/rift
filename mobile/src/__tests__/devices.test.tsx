@@ -60,13 +60,14 @@ describe('DevicesScreen', () => {
   it('lists online and offline devices with load and agents', async () => {
     const devices = jest.fn(async () => [
       dev('zeta', { online: false, last_seen: new Date().toISOString() }),
-      dev('box'),
+      dev('box', { path: 'server_relay' }),
     ]);
     await show({ devices });
 
     expect(await screen.findByText('2 台设备，1 台在线')).toBeTruthy();
     expect(screen.getByText('我的设备 2')).toBeTruthy();
     expect(screen.getByText('Linux · 2 个任务运行中')).toBeTruthy();
+    expect(screen.getByText('中转')).toBeTruthy();
     expect(screen.getByText('91%')).toBeTruthy();
     expect(screen.getByText('18/36G')).toBeTruthy();
     expect(screen.getByText('2.3.1')).toBeTruthy();

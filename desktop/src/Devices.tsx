@@ -3,6 +3,8 @@ import {
   agentStatus,
   deviceSubtitle,
   meters,
+  pathBadge,
+  pathDetail,
   sortDevices,
   summary,
 } from '../../shared/devices';
@@ -56,6 +58,11 @@ function DeviceCard({
         <Icon name={deviceIcon(d)} size={16} />
         <span className="n">{name}</span>
         <i className={`nd${d.online ? '' : ' off'}`} />
+        {!d.local && d.online && pathBadge(d.path) && (
+          <span className="path-badge" title={pathDetail(d.path)}>
+            {pathBadge(d.path)}
+          </span>
+        )}
         <span className="grow" />
         <Icon name="chevron" size={12} />
       </button>
@@ -108,6 +115,14 @@ export function DeviceDetail(props: {
           {d.online ? '在线' : '离线'}
           <span className="v">{deviceSubtitle(d, props.now)}</span>
         </div>
+        {!d.local && d.online && pathBadge(d.path) && (
+          <div className="gr">
+            连接方式
+            <span className="v" title={pathDetail(d.path)}>
+              {`${pathBadge(d.path)} · ${pathDetail(d.path)}`}
+            </span>
+          </div>
+        )}
         {d.online && (
           <div className="gr meters-row">
             <Meters d={d} />

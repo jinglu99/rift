@@ -83,21 +83,29 @@ function clock(d: Date, now: Date): string {
 export type Banner = { level: 'info' | 'warn'; text: string };
 
 // banner tells a logged-in device that rift-server is unreachable, and how long it can still work.
-export function banner(a: LocalAccount | null, now: Date): Banner | null {
+export function banner(
+  a: LocalAccount | null,
+  now: Date,
+  hasRelayDevice = false,
+): Banner | null {
   if (!a?.logged_in || a.server_online) return null;
   const tail = '现在不能登录新设备、改分享或移除设备';
+  const relayNote =
+    hasRelayDevice || (a.server_relay && !a.tailnet)
+      ? '只能经服务端中转的设备暂时用不了；'
+      : '';
   const until = a.token_expires_at ? new Date(a.token_expires_at) : null;
   if (!until || Number.isNaN(until.getTime()))
-    return { level: 'warn', text: `服务端暂时连不上：${tail}` };
+    return { level: 'warn', text: `服务端暂时连不上：${relayNote}${tail}` };
   const left = until.getTime() - now.getTime();
   if (left <= 0)
     return {
       level: 'warn',
-      text: `服务端暂时连不上：其他设备暂时用不了这台设备；${tail}`,
+      text: `服务端暂时连不上：其他设备暂时用不了这台设备；${relayNote}${tail}`,
     };
   return {
-    level: left < twoHours ? 'warn' : 'info',
-    text: `服务端暂时连不上：已登录的设备还能用到 ${clock(until, now)}；${tail}`,
+    level: left < twoHours || relayNote ? 'warn' : 'info',
+    text: `服务端暂时连不上：${relayNote}已登录的设备还能用到 ${clock(until, now)}；${tail}`,
   };
 }
 

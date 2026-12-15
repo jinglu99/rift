@@ -5,6 +5,7 @@ import {
   agentStatus,
   deviceSubtitle,
   meters,
+  pathBadge,
 } from '@shared/devices';
 import type { Device } from '@shared/types';
 import { colors, radius, space } from '@/theme/tokens';
@@ -13,6 +14,7 @@ import { usePalette } from '@/theme/use-palette';
 export function DeviceCard({ d, now }: { d: Device; now: Date }) {
   const c = usePalette();
   const name = d.info.name || d.info.device_id;
+  const badge = !d.local && d.online ? pathBadge(d.path) : '';
   return (
     <View
       accessibilityLabel={name}
@@ -33,6 +35,13 @@ export function DeviceCard({ d, now }: { d: Device; now: Date }) {
             },
           ]}
         />
+        {badge ? (
+          <View style={[styles.badge, { backgroundColor: c.fill }]}>
+            <Text style={[styles.badgeText, { color: c.textSecondary }]}>
+              {badge}
+            </Text>
+          </View>
+        ) : null}
       </View>
       <Text style={[styles.sub, { color: c.textTertiary }]}>
         {deviceSubtitle(d, now)}
@@ -115,6 +124,12 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   name: { fontSize: 16, lineHeight: 22, fontWeight: '600' },
   dot: { width: 6, height: 6, borderRadius: 3 },
+  badge: {
+    paddingHorizontal: space.sm,
+    paddingVertical: 1,
+    borderRadius: radius.pill,
+  },
+  badgeText: { fontSize: 11, lineHeight: 16, fontWeight: '500' },
   sub: { fontSize: 12, lineHeight: 16, marginTop: 2 },
   meters: { flexDirection: 'row', gap: space.md, marginTop: space.md },
   meter: { flex: 1 },

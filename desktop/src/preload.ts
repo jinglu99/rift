@@ -9,6 +9,8 @@ const rift: Rift = {
   account: () => ipcRenderer.invoke('riftd:account'),
   login: (req) => ipcRenderer.invoke('riftd:login', req),
   logout: () => ipcRenderer.invoke('riftd:logout'),
+  setTryDirect: (tryDirect) =>
+    ipcRenderer.invoke('riftd:set-direct', tryDirect),
   server: (method, rest, body) =>
     ipcRenderer.invoke('riftd:server', method, rest, body),
   devices: () => ipcRenderer.invoke('riftd:devices'),
