@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"rift/internal/agent"
+	"rift/internal/agent/claude"
 	"rift/internal/protocol"
 )
 
@@ -368,4 +370,78 @@ func TestQueueDuringInitScript(t *testing.T) {
 	}
 	e.waitUserTexts(t, task.ID, "第一条", "排队一", "排队二")
 	e.wait(t, task.ID, protocol.TaskIdle)
+}
+
+func TestInitScriptKilledBySignal(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	e.withScript(t, "echo starting; kill -9 $$")
+	task := e.create(t, protocol.PermissionAsk, "第一条")
+	got := e.wait(t, task.ID, protocol.TaskError)
+	if got.LastError != "初始化脚本异常退出" {
+		t.Fatalf("last_error %q", got.LastError)
+	}
+	evs := e.events(t, task.ID)
+	if done := find(evs, protocol.EventInitScriptDone); len(done) != 1 || !done[0].IsError || done[0].Text != got.LastError {
+		t.Fatalf("done %+v", done)
+	}
+	if !strings.Contains(output(evs), "starting") || len(find(evs, protocol.EventUserMessage)) != 0 {
+		t.Fatalf("events %v output %q", e.types(t, task.ID), output(evs))
+	}
+	if _, err := e.m.Send(ctx, task.ID, protocol.SendMessageRequest{Text: "再来", ClientMsgID: "x1"}); !errors.Is(err, ErrInitPending) {
+		t.Fatalf("send after a killed script: %v", err)
+	}
+}
+
+// The script can succeed and still leave the first message undelivered when the agent cannot start.
+func TestAgentFailsAfterInitScript(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	e.withScript(t, "echo ready")
+	o := e.opt
+	o.Adapters = []agent.Adapter{&claude.Adapter{Bin: "rift-no-such-claude"}}
+	e.m.Close()
+	broken, err := New(ctx, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.m = broken
+	task, err := e.m.Create(ctx, protocol.CreateTaskRequest{Workdir: e.workdir, Agent: protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAsk, Prompt: "第一条", ClientMsgID: "c1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := e.wait(t, task.ID, protocol.TaskError)
+	evs := e.events(t, task.ID)
+	if done := find(evs, protocol.EventInitScriptDone); len(done) != 1 || done[0].IsError {
+		t.Fatalf("the script itself failed: %+v", done)
+	}
+	fails := find(evs, protocol.EventError)
+	if len(fails) != 1 || fails[0].Text != got.LastError || !strings.Contains(got.LastError, "rift-no-such-claude") {
+		t.Fatalf("last_error %q, error events %+v", got.LastError, fails)
+	}
+	if len(find(evs, protocol.EventUserMessage)) != 0 {
+		t.Fatalf("the first message reached no agent: %v", e.types(t, task.ID))
+	}
+	if _, err := e.m.Send(ctx, task.ID, protocol.SendMessageRequest{Text: "再来", ClientMsgID: "x1"}); !errors.Is(err, ErrInitPending) {
+		t.Fatalf("send before retry: %v", err)
+	}
+
+	// With the agent available again, retrying reruns the script and delivers the first message once.
+	e.m.Close()
+	e.m = e.newManager(t)
+	if err := e.m.RetryInitScript(ctx, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	evs = e.events(t, task.ID)
+	if n := len(find(evs, protocol.EventInitScriptStart)); n != 2 {
+		t.Fatalf("%d script runs, want the failed one and the retry", n)
+	}
+	if um := find(evs, protocol.EventUserMessage); len(um) != 1 || um[0].Text != "第一条" {
+		t.Fatalf("user messages %+v", um)
+	}
+	if !strings.Contains(lastText(evs), "收到：第一条") {
+		t.Fatalf("after retry %v", e.types(t, task.ID))
+	}
 }

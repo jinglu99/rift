@@ -972,3 +972,53 @@ func TestPlanWaitsThenReviseAndApprove(t *testing.T) {
 		t.Fatalf("approve: %+v", says)
 	}
 }
+
+func TestSetTitleToTheSameNameChangesNothing(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	task := e.create(t, protocol.PermissionAsk, "hi")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	before, err := e.m.Task(ctx, task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := e.m.SetTitle(ctx, task.ID, "  "+before.Title+" \t")
+	if err != nil || after.Title != before.Title || after.LastSeq != before.LastSeq {
+		t.Fatalf("same title: %+v %v, before %+v", after, err, before)
+	}
+	if evs := find(e.events(t, task.ID), protocol.EventTitle); len(evs) != 0 {
+		t.Fatalf("title events %+v", evs)
+	}
+}
+
+func TestSendRejectsBadMessages(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	task := e.create(t, protocol.PermissionAsk, "hi")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	for _, tc := range []struct {
+		name string
+		req  protocol.SendMessageRequest
+		want string
+	}{
+		{"empty text", protocol.SendMessageRequest{Text: " \n\t", ClientMsgID: "m1"}, "消息不能为空"},
+		{"no client_msg_id", protocol.SendMessageRequest{Text: "hi"}, "缺少 client_msg_id"},
+		{"unknown mode", protocol.SendMessageRequest{Text: "hi", ClientMsgID: "m2", Mode: "now"}, "mode 只能是"},
+	} {
+		var ue *UserError
+		if _, err := e.m.Send(ctx, task.ID, tc.req); !errors.As(err, &ue) || !strings.Contains(ue.Msg, tc.want) {
+			t.Errorf("%s: %v", tc.name, err)
+		}
+	}
+	if n := len(find(e.events(t, task.ID), protocol.EventUserMessage)); n != 1 {
+		t.Fatalf("%d user messages, want only the prompt", n)
+	}
+	// A rejected request never reached the agent, so its client_msg_id is still unused.
+	if _, err := e.m.Send(ctx, task.ID, protocol.SendMessageRequest{Text: "hi", ClientMsgID: "m1"}); err != nil {
+		t.Fatalf("send after a rejected request: %v", err)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	if n := len(find(e.events(t, task.ID), protocol.EventUserMessage)); n != 2 {
+		t.Fatalf("%d user messages, want the prompt and one more", n)
+	}
+}

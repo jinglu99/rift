@@ -161,6 +161,33 @@ func TestCreateChatFolderFails(t *testing.T) {
 	e.wait(t, task.ID, protocol.TaskIdle)
 }
 
+func TestChatFolderNamesThatAreTaken(t *testing.T) {
+	e, root := chatEnv(t)
+	base := e.m.now().Format("2006-01-02") + "-abcdef01"
+	// Two chats started today whose task IDs begin with the same characters.
+	first, err := e.m.makeChatDir("t_abcdef0111111111")
+	if err != nil || first != filepath.Join(root, base) {
+		t.Fatalf("first folder %q %v", first, err)
+	}
+	second, err := e.m.makeChatDir("t_abcdef0122222222")
+	if err != nil || second != filepath.Join(root, base+"-2") {
+		t.Fatalf("second folder %q %v", second, err)
+	}
+	// A name that stays taken is given up rather than tried forever.
+	for n := 3; n <= 100; n++ {
+		if err := os.Mkdir(filepath.Join(root, fmt.Sprintf("%s-%d", base, n)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var fe *ChatFolderError
+	if _, err := e.m.makeChatDir("t_abcdef0133333333"); !errors.As(err, &fe) {
+		t.Fatalf("every name taken: %v", err)
+	}
+	if got := entries(t, root); len(got) != 100 {
+		t.Fatalf("%d folders, want 100", len(got))
+	}
+}
+
 func TestCreateChatDuplicate(t *testing.T) {
 	e, root := chatEnv(t)
 	req := chatReq("hi")
