@@ -1,0 +1,63 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import { Markdown, MdLink } from './Markdown';
+
+const html = (text: string) =>
+  renderToStaticMarkup(<Markdown text={text} open={() => {}} />);
+
+describe('Markdown', () => {
+  it('renders headings, lists, emphasis and code', () => {
+    const out = html(
+      '## 结果\n\n- **vet** 通过\n- 运行 `go test`\n\n```go\nfunc main() {}\n```',
+    );
+    expect(out).toContain('<h2>结果</h2>');
+    expect(out).toContain('<li><strong>vet</strong> 通过</li>');
+    expect(out).toContain('<code>go test</code>');
+    expect(out).toContain('<pre><code class="language-go">func main() {}');
+  });
+
+  it('renders tables', () => {
+    const out = html('| a | b |\n|---|---|\n| 1 | 2 |');
+    expect(out).toContain('<table>');
+    expect(out).toContain('<td>1</td>');
+  });
+
+  it('drops raw HTML and does not load images', () => {
+    const out = html(
+      '<script>alert(1)</script><b>粗</b>\n\n![图](https://x/a.png)',
+    );
+    expect(out).not.toContain('<script');
+    expect(out).not.toContain('<b>');
+    expect(out).not.toContain('<img');
+    expect(out).toContain('图');
+  });
+
+  it('keeps http links and turns other schemes into text', () => {
+    const out = html('[文档](https://example.com/d) [坏](javascript:alert(1))');
+    expect(out).toContain('href="https://example.com/d"');
+    expect(out).not.toContain('javascript:');
+    expect(out).toContain('坏');
+  });
+});
+
+describe('MdLink', () => {
+  it('opens http and https links through the main process', () => {
+    const open = vi.fn();
+    const preventDefault = vi.fn();
+    const el = MdLink({ href: 'https://example.com', children: 'x', open });
+    (el.props as { onClick: (e: unknown) => void }).onClick({ preventDefault });
+    expect(preventDefault).toHaveBeenCalled();
+    expect(open).toHaveBeenCalledWith('https://example.com/');
+  });
+
+  it('never makes a link out of other schemes', () => {
+    for (const href of [
+      'javascript:alert(1)',
+      'file:///etc/passwd',
+      undefined,
+    ]) {
+      const el = MdLink({ href, children: 'x', open: () => {} });
+      expect(el.type).toBe('span');
+    }
+  });
+});

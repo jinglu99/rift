@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { agentName, agentShort, modeName } from '../../shared/format';
 import { Icon, type IconName } from './Icon';
+import { Markdown } from './Markdown';
 import {
+  type AgentCard,
+  type Block,
   changes,
+  conversation,
   type DeviceTask,
-  feed,
-  type FeedItem,
   pendingRequests,
   permissionTitle,
   requestDetail,
+  type Step,
+  stepsSummary,
   toolLabel,
 } from '../../shared/state';
 import type { Event, PermissionMode } from '../../shared/types';
@@ -26,40 +30,130 @@ const toolIcon = (tool: string): IconName =>
             ? 'file'
             : 'tool';
 
-function FeedRow({ item, workdir }: { item: FeedItem; workdir: string }) {
-  switch (item.kind) {
-    case 'user':
-      return <div className="me">{item.text}</div>;
-    case 'say':
-      return <div className="say">{item.text}</div>;
-    case 'error':
-      return (
-        <div className="err-line" role="alert">
-          <Icon name="alert" />
-          {item.text}
-        </div>
-      );
-    case 'note':
-      return <div className="note">{item.text}</div>;
-    case 'tool':
-      return (
-        <details className="tool">
-          <summary>
-            <Icon name={toolIcon(item.tool)} />
-            <span className="n grow">
-              {toolLabel(item.tool, item.input, workdir)}
-            </span>
-            {item.denied && <span className="denied">{item.denied}</span>}
-            <Icon name="chevron" />
-          </summary>
-          {item.result !== undefined && (
-            <pre className={item.isError ? 'err' : ''}>
-              {item.result || '（没有输出）'}
-            </pre>
-          )}
-        </details>
-      );
-  }
+function StepRow({ step, workdir }: { step: Step; workdir: string }) {
+  const command = step.tool === 'Bash' ? String(step.input.command ?? '') : '';
+  return (
+    <details className="tool">
+      <summary>
+        <Icon name={toolIcon(step.tool)} />
+        <span className="n grow">
+          {toolLabel(step.tool, step.input, workdir)}
+        </span>
+        {step.denied && <span className="denied">{step.denied}</span>}
+        {!step.done && <span className="spin" aria-label="进行中" />}
+        <Icon name="chevron" />
+      </summary>
+      {command && <pre className="full">{command}</pre>}
+      {step.result !== undefined && (
+        <pre className={step.isError ? 'err' : ''}>
+          {step.result || '（没有输出）'}
+        </pre>
+      )}
+    </details>
+  );
+}
+
+// StepsRow folds consecutive tool calls into one line; a lone step is shown as itself.
+function StepsRow({ steps, workdir }: { steps: Step[]; workdir: string }) {
+  if (steps.length === 1) return <StepRow step={steps[0]} workdir={workdir} />;
+  const current = steps[steps.length - 1];
+  const tools = new Set(steps.map((s) => s.tool));
+  return (
+    <details className="tool tool-group">
+      <summary>
+        <Icon name={tools.size === 1 ? toolIcon(current.tool) : 'tool'} />
+        <span className="n grow">
+          {current.done
+            ? stepsSummary(steps)
+            : toolLabel(current.tool, current.input, workdir)}
+        </span>
+        {!current.done && (
+          <>
+            <span className="cnt tnum">第 {steps.length} 步</span>
+            <span className="spin" aria-label="进行中" />
+          </>
+        )}
+        <Icon name="chevron" />
+      </summary>
+      <div className="sub">
+        {steps.map((s) => (
+          <StepRow key={s.key} step={s} workdir={workdir} />
+        ))}
+      </div>
+    </details>
+  );
+}
+
+const agentState = (c: AgentCard) =>
+  c.state === 'running'
+    ? '进行中'
+    : c.state === 'stopped'
+      ? '已停止'
+      : c.isError
+        ? '出错'
+        : '已完成';
+
+function AgentRow({ card, workdir }: { card: AgentCard; workdir: string }) {
+  return (
+    <details className="agent">
+      <summary>
+        <Icon name="tool" />
+        <span className="n grow">
+          子 agent{card.description ? ` · ${card.description}` : ''}
+        </span>
+        <span className="st tnum">
+          {agentState(card)} · {card.steps} 步
+        </span>
+        {card.state === 'running' && <span className="spin" />}
+        <Icon name="chevron" />
+      </summary>
+      <div className="body">
+        <Blocks items={card.items} workdir={workdir} />
+        {card.denied && <div className="denied">{card.denied}</div>}
+        {card.result !== undefined && (
+          <div className={`say result${card.isError ? ' err' : ''}`}>
+            <Markdown text={card.result || '（没有输出）'} />
+          </div>
+        )}
+      </div>
+    </details>
+  );
+}
+
+function Blocks({ items, workdir }: { items: Block[]; workdir: string }) {
+  return items.map((b) => {
+    switch (b.kind) {
+      case 'user':
+        return (
+          <div key={b.key} className="me">
+            {b.text}
+          </div>
+        );
+      case 'say':
+        return (
+          <div key={b.key} className="say md">
+            <Markdown text={b.text} />
+          </div>
+        );
+      case 'error':
+        return (
+          <div key={b.key} className="err-line" role="alert">
+            <Icon name="alert" />
+            {b.text}
+          </div>
+        );
+      case 'note':
+        return (
+          <div key={b.key} className="note">
+            {b.text}
+          </div>
+        );
+      case 'steps':
+        return <StepsRow key={b.key} steps={b.steps} workdir={workdir} />;
+      case 'agent':
+        return <AgentRow key={b.key} card={b} workdir={workdir} />;
+    }
+  });
 }
 
 export function TaskView(props: {
@@ -71,7 +165,7 @@ export function TaskView(props: {
   everConnected: boolean;
 }) {
   const { task, events, online } = props;
-  const items = useMemo(() => feed(events), [events]);
+  const items = useMemo(() => conversation(events), [events]);
   const pending = useMemo(() => pendingRequests(events), [events]);
   const changed = useMemo(
     () => changes(events, task.workdir),
@@ -208,9 +302,7 @@ export function TaskView(props: {
         )}
         <div className={`feed${online ? '' : ' dim'}`} ref={feedRef}>
           <div className="col">
-            {items.map((it) => (
-              <FeedRow key={it.key} item={it} workdir={task.workdir} />
-            ))}
+            <Blocks items={items} workdir={task.workdir} />
           </div>
         </div>
         <div className="composer">

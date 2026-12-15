@@ -4,6 +4,19 @@
 <meta charset="utf-8" />
 <link rel="stylesheet" href="../tokens.css" />
 <link rel="stylesheet" href="../desktop.css" />
+<style>
+  /* 对话里的步骤折叠、子 agent 卡片和 Markdown 回答（决策 0031） */
+  .say ul { margin: 8px 0 0; padding-left: 20px; }
+  .say li + li { margin-top: 4px; }
+  .say b { font-weight: 600; }
+  .sub { display: flex; flex-direction: column; gap: 8px; margin: -6px 0 0 6px; padding-left: 14px; border-left: 0.5px solid var(--color-separator); }
+  .st { color: var(--color-text-tertiary); white-space: nowrap; font: 400 13px/18px var(--font-body); }
+  .agent { border: 0.5px solid var(--color-separator); background: var(--color-surface); border-radius: var(--radius-container); }
+  .agent .ah { display: flex; align-items: center; gap: 8px; padding: 9px 12px; font: 400 13px/18px var(--font-body); color: var(--color-text-tertiary); }
+  .agent .ah .n { color: var(--color-text); font-weight: 500; }
+  .agent .ab { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px 12px; border-top: 0.5px solid var(--color-separator); }
+  .spin { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--color-separator); border-top-color: var(--color-text-tertiary); }
+</style>
 </head>
 <body>
 <div class="win three">
@@ -24,12 +37,27 @@
     <div class="feed">
       <div class="col">
         <div class="me">手机切后台再回来，会收到重复的事件。帮我查一下 replay 逻辑，修完跑相关测试。</div>
-        <div class="tool"><ryugi-icon name="file-text" size="14"></ryugi-icon><span class="grow"><span class="n">读取 3 个文件</span> · hub.go, replay.go, store.go</span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
-        <div class="tool"><ryugi-icon name="search" size="14"></ryugi-icon><span class="grow"><span class="n">搜索 last_seq</span> · 7 处</span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
-        <div class="say">问题在 replay：客户端带上来的 <code>last_seq</code> 是它已经收到的最后一条，但查询时包含了这一条，所以重连后它会被再推一次。我改成从下一条开始查，并补了一个测试，覆盖“重连后不重复”和“从 0 开始全量补拉”两种情况。</div>
-        <div class="tool"><ryugi-icon name="file-pen" size="14"></ryugi-icon><span class="grow"><span class="n">编辑 internal/stream/replay.go</span></span><span class="add tnum">+1</span><span class="del tnum">−1</span></div>
-        <div class="tool"><ryugi-icon name="file-plus" size="14"></ryugi-icon><span class="grow"><span class="n">新建 internal/stream/replay_test.go</span></span><span class="add tnum">+41</span></div>
-
+        <!-- 两段回答之间连续的步骤折叠成一行摘要，点开逐条列出 -->
+        <div class="tool"><ryugi-icon name="wrench" size="14"></ryugi-icon><span class="grow"><span class="n">运行了 2 条命令，读取 3 个文件，搜索 1 次</span></span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
+        <!-- 子 agent：卡片里收着它的步骤和结论，默认折叠 -->
+        <div class="agent open">
+          <div class="ah"><ryugi-icon name="bot" size="14"></ryugi-icon><span class="grow"><span class="n">子 agent · 查找 replay 的调用方</span></span><span class="st">已完成 · 5 步</span><ryugi-icon name="chevron-down" size="14"></ryugi-icon></div>
+          <div class="ab">
+            <div class="tool"><ryugi-icon name="wrench" size="14"></ryugi-icon><span class="grow"><span class="n">运行了 1 条命令，搜索 4 次</span></span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
+            <div class="say">调用方只有 <code>hub.go</code> 的 <code>Subscribe</code>，重连时用客户端带上来的 <code>last_seq</code> 调 <code>Replay</code>。</div>
+          </div>
+        </div>
+        <div class="say">问题在 replay：客户端带上来的 <code>last_seq</code> 是它已经收到的最后一条，但查询时<b>包含了这一条</b>，所以重连后它会被再推一次。我做了两处改动：
+          <ul><li>查询改成从 <code>last_seq + 1</code> 开始</li><li>补测试，覆盖“重连后不重复”和“从 0 开始全量补拉”</li></ul>
+        </div>
+        <!-- 展开的一组：每步仍可展开看完整命令和输出；单条命令标签只显示第一行 -->
+        <div class="tool"><ryugi-icon name="wrench" size="14"></ryugi-icon><span class="grow"><span class="n">编辑 1 处，写入 1 个文件</span></span><ryugi-icon name="chevron-down" size="14"></ryugi-icon></div>
+        <div class="sub">
+          <div class="tool"><ryugi-icon name="file-pen" size="14"></ryugi-icon><span class="grow"><span class="n">编辑 internal/stream/replay.go</span></span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
+          <div class="tool"><ryugi-icon name="file-plus" size="14"></ryugi-icon><span class="grow"><span class="n">写入 internal/stream/replay_test.go</span></span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
+        </div>
+        <!-- 还在执行的一组：摘要行显示当前这一步 -->
+        <div class="tool"><ryugi-icon name="terminal" size="14"></ryugi-icon><span class="grow"><span class="n">运行 go test ./internal/stream/... -run TestReplay -count=1</span></span><span class="st">第 1 步</span><i class="spin"></i><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
       </div>
     </div>
 

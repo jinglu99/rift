@@ -248,6 +248,209 @@ function denyText(e: Event): string {
   }
 }
 
+// Step is one tool call in the conversation; done once it has a result, was denied or its turn ended.
+export type Step = {
+  kind: 'tool';
+  key: string;
+  id: string;
+  tool: string;
+  input: Record<string, unknown>;
+  result?: string;
+  isError?: boolean;
+  denied?: string;
+  done: boolean;
+};
+
+// AgentCard is a sub-agent call holding everything the sub-agent did and said.
+export type AgentCard = {
+  kind: 'agent';
+  key: string;
+  id: string;
+  tool: string;
+  description: string;
+  result?: string;
+  isError?: boolean;
+  denied?: string;
+  state: 'running' | 'done' | 'stopped';
+  steps: number;
+  items: Block[];
+};
+
+export type Block =
+  | Exclude<FeedItem, { kind: 'tool' }>
+  | { kind: 'steps'; key: string; steps: Step[] }
+  | AgentCard;
+
+const agentTools = new Set(['Agent', 'Task']);
+
+// conversation is feed with consecutive tool calls folded into groups and each sub-agent's
+// events (marked by parent_tool_use_id) moved into its card, the way the desktop shows them.
+export function conversation(events: Event[]): Block[] {
+  type Box = { items: Block[]; live: Extract<Block, { kind: 'say' }> | null };
+  const main: Box = { items: [], live: null };
+  const boxes = new Map<string, Box>();
+  const calls = new Map<string, Step | AgentCard>();
+  const toolOfRequest = new Map<string, string>();
+  const key = (e: Event) => `${e.seq}`;
+  const boxOf = (e: Event) =>
+    (e.parent_tool_use_id && boxes.get(e.parent_tool_use_id)) || main;
+  const all = () => [main, ...boxes.values()];
+  const endTurn = () => {
+    for (const b of all()) {
+      if (b.live) b.live.streaming = false;
+      b.live = null;
+    }
+    for (const c of calls.values()) {
+      if (c.kind === 'tool') c.done = true;
+      else if (c.state === 'running') c.state = 'stopped';
+    }
+  };
+  for (const e of events) {
+    switch (e.type) {
+      case 'user_message':
+        for (const b of all()) b.live = null;
+        main.items.push({ kind: 'user', key: key(e), text: e.text ?? '' });
+        break;
+      case 'text_delta': {
+        const b = boxOf(e);
+        if (!b.live) {
+          b.live = { kind: 'say', key: key(e), text: '', streaming: true };
+          b.items.push(b.live);
+        }
+        b.live.text += e.text ?? '';
+        break;
+      }
+      case 'assistant_text': {
+        const b = boxOf(e);
+        if (b.live) {
+          b.live.text = e.text ?? '';
+          b.live.streaming = false;
+        } else {
+          b.items.push({
+            kind: 'say',
+            key: key(e),
+            text: e.text ?? '',
+            streaming: false,
+          });
+        }
+        b.live = null;
+        break;
+      }
+      case 'tool_call': {
+        const b = boxOf(e);
+        b.live = null;
+        const id = e.tool_use_id ?? '';
+        const tool = e.tool ?? '';
+        const input = e.input ?? {};
+        if (agentTools.has(tool)) {
+          const card: AgentCard = {
+            kind: 'agent',
+            key: key(e),
+            id,
+            tool,
+            description: String(input.description ?? ''),
+            state: 'running',
+            steps: 0,
+            items: [],
+          };
+          b.items.push(card);
+          if (id) {
+            boxes.set(id, { items: card.items, live: null });
+            calls.set(id, card);
+          }
+        } else {
+          const step: Step = {
+            kind: 'tool',
+            key: key(e),
+            id,
+            tool,
+            input,
+            done: false,
+          };
+          const last = b.items[b.items.length - 1];
+          if (last?.kind === 'steps') last.steps.push(step);
+          else b.items.push({ kind: 'steps', key: key(e), steps: [step] });
+          if (id) calls.set(id, step);
+        }
+        const owner = e.parent_tool_use_id
+          ? calls.get(e.parent_tool_use_id)
+          : undefined;
+        if (owner?.kind === 'agent') owner.steps++;
+        break;
+      }
+      case 'tool_result': {
+        const c = e.tool_use_id ? calls.get(e.tool_use_id) : undefined;
+        if (!c) break;
+        c.result = e.text ?? '';
+        c.isError = e.is_error;
+        if (c.kind === 'tool') c.done = true;
+        else c.state = 'done';
+        break;
+      }
+      case 'permission_request':
+        if (e.request_id && e.tool_use_id)
+          toolOfRequest.set(e.request_id, e.tool_use_id);
+        break;
+      case 'permission_resolved': {
+        if (e.decision !== 'deny' || !e.request_id) break;
+        const c = calls.get(toolOfRequest.get(e.request_id) ?? '');
+        if (!c) break;
+        c.denied = denyText(e);
+        if (c.kind === 'tool') c.done = true;
+        break;
+      }
+      case 'turn_done':
+        endTurn();
+        break;
+      case 'error':
+        main.items.push({ kind: 'error', key: key(e), text: e.text ?? '' });
+        break;
+      case 'status':
+        if (e.status === 'interrupted') {
+          endTurn();
+          main.items.push({
+            kind: 'note',
+            key: key(e),
+            text: e.text ? `已中断：${e.text}` : '已中断',
+          });
+        } else if (e.status === 'error') endTurn();
+        break;
+    }
+  }
+  return main.items;
+}
+
+const stepKinds: [(tool: string) => boolean, (n: number) => string][] = [
+  [(t) => t === 'Bash', (n) => `运行了 ${n} 条命令`],
+  [(t) => t === 'Read' || t === 'NotebookRead', (n) => `读取 ${n} 个文件`],
+  [(t) => ['Glob', 'Grep', 'LS'].includes(t), (n) => `搜索 ${n} 次`],
+  [
+    (t) => ['Edit', 'MultiEdit', 'NotebookEdit'].includes(t),
+    (n) => `编辑 ${n} 处`,
+  ],
+  [(t) => t === 'Write', (n) => `写入 ${n} 个文件`],
+  [(t) => t === 'WebFetch' || t === 'WebSearch', (n) => `访问 ${n} 次网页`],
+];
+
+// stepsSummary is the one line a folded group of steps shows, counted by kind.
+export function stepsSummary(steps: Step[]): string {
+  const counts = stepKinds.map(() => 0);
+  let other = 0;
+  let denied = 0;
+  for (const s of steps) {
+    const i = stepKinds.findIndex(([match]) => match(s.tool));
+    if (i >= 0) counts[i]++;
+    else other++;
+    if (s.denied) denied++;
+  }
+  const parts = stepKinds
+    .map(([, say], i) => (counts[i] ? say(counts[i]) : ''))
+    .filter(Boolean);
+  if (other) parts.push(`其他 ${other} 步`);
+  if (denied) parts.push(`${denied} 步被拒绝`);
+  return parts.join('，');
+}
+
 // pendingRequests are permission requests still waiting for an answer, oldest first.
 export function pendingRequests(events: Event[]): Event[] {
   const open = new Map<string, Event>();
@@ -351,7 +554,7 @@ export function toolLabel(
   const s = (k: string) => String(input[k] ?? '');
   switch (tool) {
     case 'Bash':
-      return `运行 ${s('command')}`;
+      return `运行 ${s('command').split('\n')[0]}`;
     case 'Read':
     case 'NotebookRead':
       return `读取 ${relative(s('file_path') || s('notebook_path'), workdir)}`;
@@ -370,10 +573,33 @@ export function toolLabel(
       return `打开网页 ${s('url')}`;
     case 'WebSearch':
       return `搜索网页 ${s('query')}`;
-    default:
-      return tool;
+    case 'Skill':
+      return `使用技能 ${s('skill')}`;
+    case 'Agent':
+    case 'Task':
+      return `子 agent · ${s('description')}`;
+    default: {
+      const arg = mainArgs
+        .map((k) => input[k])
+        .find((v): v is string => typeof v === 'string' && v !== '');
+      if (!arg) return tool;
+      const line = arg.split('\n')[0];
+      return `${tool} ${line.length > 60 ? line.slice(0, 60) + '…' : line}`;
+    }
   }
 }
+
+// mainArgs are the input fields that best describe an unknown tool call, in order of preference.
+const mainArgs = [
+  'description',
+  'command',
+  'query',
+  'path',
+  'file_path',
+  'url',
+  'pattern',
+  'prompt',
+];
 
 // permissionTitle is the heading of the approval card.
 export function permissionTitle(tool: string): string {

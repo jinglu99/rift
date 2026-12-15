@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   changes,
+  conversation,
   editDiff,
   feed,
   initialState,
@@ -9,6 +10,7 @@ import {
   requestDetail,
   requestField,
   resolvedText,
+  stepsSummary,
   toolLabel,
   type State,
 } from '../../shared/state';
@@ -335,8 +337,178 @@ describe('toolLabel', () => {
     ['Edit', { file_path: '/other/a.go' }, '编辑 /other/a.go'],
     ['Grep', { pattern: 'last_seq' }, '搜索 last_seq'],
     ['LS', {}, '列出 工作目录'],
-    ['Mystery', {}, 'Mystery'],
+    ['Bash', { command: 'cd a &&\n  make' }, '运行 cd a &&'],
+    ['Skill', { skill: 'pdf' }, '使用技能 pdf'],
+    ['Agent', { description: '查找入口' }, '子 agent · 查找入口'],
+    ['Task', { description: '跑测试' }, '子 agent · 跑测试'],
+    ['mcp__gh__search', { query: 'rift', path: 'x' }, 'mcp__gh__search rift'],
+    [
+      'Mystery',
+      { n: 1, description: 'x'.repeat(100) },
+      `Mystery ${'x'.repeat(60)}…`,
+    ],
+    ['Mystery', { n: 1 }, 'Mystery'],
   ])('%s', (tool, input, want) => {
     expect(toolLabel(tool, input, '/w')).toBe(want);
+  });
+});
+
+describe('conversation', () => {
+  const call = (
+    id: string,
+    tool: string,
+    input: Record<string, unknown>,
+    parent?: string,
+  ) =>
+    ev('tool_call', {
+      tool,
+      tool_use_id: id,
+      input,
+      parent_tool_use_id: parent,
+    });
+  const result = (id: string, text: string, parent?: string) =>
+    ev('tool_result', { tool_use_id: id, text, parent_tool_use_id: parent });
+
+  it('folds consecutive steps between replies into one group', () => {
+    const b = conversation([
+      ev('user_message', { text: '检查一下' }),
+      call('u1', 'Bash', { command: 'go vet' }),
+      result('u1', 'ok'),
+      call('u2', 'Bash', { command: 'go test' }),
+      result('u2', 'ok'),
+      call('u3', 'Read', { file_path: '/w/a.go' }),
+      result('u3', 'package a'),
+      ev('assistant_text', { text: '都通过了' }),
+      call('u4', 'Grep', { pattern: 'x' }),
+      result('u4', ''),
+      ev('turn_done'),
+    ]);
+    expect(b.map((x) => x.kind)).toEqual(['user', 'steps', 'say', 'steps']);
+    const g = b[1] as Extract<(typeof b)[number], { kind: 'steps' }>;
+    expect(g.steps.map((s) => [s.tool, s.result, s.done])).toEqual([
+      ['Bash', 'ok', true],
+      ['Bash', 'ok', true],
+      ['Read', 'package a', true],
+    ]);
+    expect(stepsSummary(g.steps)).toBe('运行了 2 条命令，读取 1 个文件');
+  });
+
+  it('counts each kind of step', () => {
+    const steps = conversation([
+      call('a', 'Grep', { pattern: 'x' }),
+      call('b', 'Edit', { file_path: 'a' }),
+      call('c', 'Write', { file_path: 'b' }),
+      call('d', 'WebFetch', { url: 'https://x' }),
+      call('e', 'Skill', { skill: 'pdf' }),
+      call('f', 'Bash', { command: 'ls' }),
+    ]);
+    const g = steps[0] as Extract<(typeof steps)[number], { kind: 'steps' }>;
+    expect(stepsSummary(g.steps)).toBe(
+      '运行了 1 条命令，搜索 1 次，编辑 1 处，写入 1 个文件，访问 1 次网页，其他 1 步',
+    );
+  });
+
+  it('marks only the step still running, until the turn ends', () => {
+    const events = [
+      call('u1', 'Bash', { command: 'go vet' }),
+      result('u1', 'ok'),
+      call('u2', 'Bash', { command: 'go test' }),
+    ];
+    const live = conversation(events)[0] as Extract<
+      ReturnType<typeof conversation>[number],
+      { kind: 'steps' }
+    >;
+    expect(live.steps.map((s) => s.done)).toEqual([true, false]);
+    const ended = conversation([...events, ev('turn_done')])[0] as typeof live;
+    expect(ended.steps.map((s) => s.done)).toEqual([true, true]);
+    const stopped = conversation([
+      ...events,
+      ev('status', { status: 'interrupted' }),
+    ])[0] as typeof live;
+    expect(stopped.steps.map((s) => s.done)).toEqual([true, true]);
+  });
+
+  it('keeps denied steps visible and counts them', () => {
+    const b = conversation([
+      call('u1', 'Bash', { command: 'rm -rf build' }),
+      ev('permission_request', { request_id: 'p1', tool_use_id: 'u1' }),
+      ev('permission_resolved', {
+        request_id: 'p1',
+        decision: 'deny',
+        reason: 'user',
+      }),
+      result('u1', '用户拒绝了', undefined),
+      call('u2', 'Bash', { command: 'ls' }),
+    ]);
+    const g = b[0] as Extract<(typeof b)[number], { kind: 'steps' }>;
+    expect(g.steps[0]).toMatchObject({ denied: '你拒绝了', done: true });
+    expect(g.steps[1].done).toBe(false);
+    expect(stepsSummary(g.steps)).toBe('运行了 2 条命令，1 步被拒绝');
+  });
+
+  it('puts a sub-agent and everything it did into one card', () => {
+    const b = conversation([
+      ev('user_message', { text: '找入口' }),
+      call('a1', 'Agent', { description: '查找入口', prompt: '…' }),
+      call('s1', 'Bash', { command: 'ls cmd' }, 'a1'),
+      result('s1', 'riftd', 'a1'),
+      ev('text_delta', { text: '入口', parent_tool_use_id: 'a1' }),
+      ev('assistant_text', {
+        text: '入口在 cmd/riftd',
+        parent_tool_use_id: 'a1',
+      }),
+      call('s2', 'Read', { file_path: '/w/cmd/riftd/main.go' }, 'a1'),
+      result('s2', 'package main', 'a1'),
+      call('s3', 'Grep', { pattern: 'main' }, 'a1'),
+    ]);
+    expect(b.map((x) => x.kind)).toEqual(['user', 'agent']);
+    const card = b[1] as Extract<(typeof b)[number], { kind: 'agent' }>;
+    expect(card).toMatchObject({
+      description: '查找入口',
+      state: 'running',
+      steps: 3,
+    });
+    expect(card.items.map((x) => x.kind)).toEqual(['steps', 'say', 'steps']);
+    expect(card.items[1]).toMatchObject({
+      text: '入口在 cmd/riftd',
+      streaming: false,
+    });
+
+    const done = conversation([
+      call('a1', 'Task', { description: '跑测试' }),
+      call('s1', 'Bash', { command: 'go test' }, 'a1'),
+      result('s1', 'ok', 'a1'),
+      result('a1', '全部通过'),
+      ev('assistant_text', { text: '好了' }),
+      call('u9', 'Bash', { command: 'ls' }),
+      ev('turn_done'),
+    ]);
+    expect(done.map((x) => x.kind)).toEqual(['agent', 'say', 'steps']);
+    expect(done[0]).toMatchObject({
+      state: 'done',
+      result: '全部通过',
+      steps: 1,
+    });
+  });
+
+  it('stops a sub-agent card when the turn ends without its result', () => {
+    const b = conversation([
+      call('a1', 'Agent', { description: '查找入口' }),
+      ev('status', { status: 'interrupted' }),
+    ]);
+    expect(b[0]).toMatchObject({ kind: 'agent', state: 'stopped' });
+  });
+
+  it('streams replies and keeps notes like feed', () => {
+    const b = conversation([
+      ev('user_message', { text: '你好' }),
+      ev('text_delta', { text: '收' }),
+      ev('error', { text: '出错了' }),
+    ]);
+    expect(b).toMatchObject([
+      { kind: 'user', text: '你好' },
+      { kind: 'say', text: '收', streaming: true },
+      { kind: 'error', text: '出错了' },
+    ]);
   });
 });

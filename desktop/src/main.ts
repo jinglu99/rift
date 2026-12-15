@@ -4,11 +4,13 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  shell,
   type WebContents,
 } from 'electron';
 import path from 'node:path';
 import started from 'electron-squirrel-startup';
 import { riftdRequest } from './riftd';
+import { externalUrl } from './links';
 import { devicePath, StreamHub } from './hub';
 import { ensureService, type ServiceState, systemDeps } from './service';
 import type {
@@ -102,6 +104,11 @@ app.whenReady().then(() => {
   );
   ipcMain.handle('rift:copy', (_e, text: string) => {
     clipboard.writeText(String(text));
+  });
+  // Checked again here: the renderer shows agent output, which must not open files or run schemes.
+  ipcMain.handle('rift:open-external', async (_e, url: unknown) => {
+    const u = externalUrl(url);
+    if (u) await shell.openExternal(u);
   });
   ipcMain.handle('riftd:add-workdir', async (e) => {
     const win = BrowserWindow.fromWebContents(e.sender);

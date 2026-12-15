@@ -46,7 +46,9 @@
     "electron-squirrel-startup": "^1.0.1",
     "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
   },
   "engines": {
     "node": ">=26"

@@ -95,6 +95,42 @@ test('deny with a reason, then always allow a command prefix', async () => {
   await expect(dock).toHaveCount(0);
 });
 
+test('folds steps, shows a sub-agent as a card and renders Markdown', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '[[steps]]');
+
+  const summary = page.getByText('运行了 2 条命令，读取 1 个文件');
+  await expect(summary).toBeVisible();
+  await expect(page.locator('.say strong', { hasText: 'vet' })).toBeVisible();
+  await expect(page.locator('.say code', { hasText: 'go test' })).toBeVisible();
+  await expect(page.getByText('运行 go vet ./...')).toBeHidden();
+  await summary.click();
+  await page.getByText('运行 go vet ./...', { exact: true }).click();
+  await expect(page.locator('pre.full', { hasText: '第二行' })).toBeVisible();
+  await expect(page.getByText('vet ok')).toBeVisible();
+
+  await page.getByLabel('消息').fill('[[subagent]]');
+  await page.getByLabel('消息').press('Enter');
+  const card = page.locator('details.agent');
+  await expect(card.getByText('子 agent · 查找入口')).toBeVisible();
+  await expect(card.getByText('已完成 · 1 步')).toBeVisible();
+  await expect(page.getByText('运行 ls cmd')).toBeHidden();
+  await expect(
+    page.getByText('入口在 cmd/riftd', { exact: true }),
+  ).toBeHidden();
+  await card.locator('summary').first().click();
+  await expect(card.getByText('运行 ls cmd')).toBeVisible();
+  await expect(
+    card.getByText('入口在 cmd/riftd', { exact: true }),
+  ).toBeVisible();
+  await expect(card.getByText('入口在 cmd/riftd/main.go')).toBeVisible();
+  await expect(page.getByRole('link', { name: '说明' })).toHaveAttribute(
+    'href',
+    'https://example.com/rift',
+  );
+});
+
 test('reconnects after riftd restarts and catches up', async () => {
   rig = await launch();
   const { page } = rig;
