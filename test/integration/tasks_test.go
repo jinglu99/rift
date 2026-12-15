@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -240,5 +241,39 @@ func TestTaskLifecycleSurvivesRestart(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(r.home(), ".rift", "riftd.db")); err != nil {
 		t.Fatalf("database: %v", err)
+	}
+}
+
+func TestSubagentEventsKeepParent(t *testing.T) {
+	r := newRiftd(t)
+	workdir := filepath.Join(r.home(), "proj")
+	if err := os.Mkdir(workdir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if code := r.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: workdir}, nil); code != 200 {
+		t.Fatalf("add workdir: %d", code)
+	}
+	var task protocol.Task
+	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: workdir, Agent: protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAsk, Prompt: "[[subagent]]", ClientMsgID: "c1"}, &task); code != 200 {
+		t.Fatalf("create: %d", code)
+	}
+	r.wait(task.ID, protocol.TaskIdle)
+	var agent string
+	got := map[string]string{}
+	for _, e := range r.events(task.ID) {
+		switch {
+		case e.Type == protocol.EventToolCall && e.Tool == "Agent":
+			agent = e.ToolUseID
+			got["agent"] = e.ParentToolUseID
+		case e.Type == protocol.EventToolCall && e.Tool == "Bash":
+			got["step"] = e.ParentToolUseID
+		case e.Type == protocol.EventAssistantText:
+			got[e.Text] = e.ParentToolUseID
+		}
+	}
+	want := map[string]string{"agent": "", "step": agent, "入口在 cmd/riftd": agent, "子 agent 找到了**入口**，见[说明](https://example.com/rift)": ""}
+	if agent == "" || fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("parents %v, want %v", got, want)
 	}
 }

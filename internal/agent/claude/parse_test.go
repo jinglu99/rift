@@ -125,3 +125,26 @@ func TestParseEdgeCases(t *testing.T) {
 		})
 	}
 }
+
+func TestParseSubagentParent(t *testing.T) {
+	for _, tc := range []struct {
+		name, line, want string
+	}{
+		{"sub tool call", `{"type":"assistant","parent_tool_use_id":"toolu_a","message":{"content":[{"type":"tool_use","id":"toolu_s","name":"Bash","input":{"command":"ls"}}]}}`, "toolu_a"},
+		{"sub tool result", `{"type":"user","parent_tool_use_id":"toolu_a","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_s","content":"ok"}]}}`, "toolu_a"},
+		{"sub text", `{"type":"assistant","parent_tool_use_id":"toolu_a","message":{"content":[{"type":"text","text":"找到了"}]}}`, "toolu_a"},
+		{"sub delta", `{"type":"stream_event","parent_tool_use_id":"toolu_a","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"找"}}}`, "toolu_a"},
+		{"main tool call", `{"type":"assistant","parent_tool_use_id":null,"message":{"content":[{"type":"tool_use","id":"toolu_a","name":"Agent","input":{"description":"查找入口"}}]}}`, ""},
+		{"main without field", `{"type":"assistant","message":{"content":[{"type":"text","text":"好"}]}}`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			evs := parseLine([]byte(tc.line))
+			if len(evs) != 1 {
+				t.Fatalf("events %+v", evs)
+			}
+			if evs[0].ParentToolUseID != tc.want {
+				t.Errorf("parent %q want %q", evs[0].ParentToolUseID, tc.want)
+			}
+		})
+	}
+}

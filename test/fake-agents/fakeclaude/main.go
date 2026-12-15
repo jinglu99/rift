@@ -8,6 +8,8 @@
 //	[[cancelperm]]      asks for Bash, then withdraws the request with control_cancel_request
 //	[[crash]]           exits with status 3 mid-turn
 //	[[recall]]          replies with the previous user message of this session (proves --resume)
+//	[[steps]]           runs a few tools without asking, then replies in Markdown
+//	[[subagent]]        runs an Agent call whose sub-agent runs a command and reports back
 //
 // FAKE_CLAUDE_LOGGED_OUT=1 makes every turn fail like a logged-out CLI. Each invocation's arguments
 // are appended to $HOME/.fakeclaude/argv.log; conversations persist in $HOME/.fakeclaude/<session>.
@@ -160,6 +162,21 @@ func (f *fake) turn(text string) {
 				f.delta(fmt.Sprintf("%d\n", i))
 			}
 		}
+	case text == "[[steps]]":
+		f.quietTool("", "Bash", map[string]any{"command": "go vet ./...\necho 第二行"}, "vet ok")
+		f.quietTool("", "Bash", map[string]any{"command": "go test ./..."}, "ok  rift/internal")
+		f.quietTool("", "Read", map[string]any{"file_path": "README.md"}, "# Rift")
+		f.reply("检查完了：\n\n- **vet** 通过\n- 测试 `go test` 通过")
+	case text == "[[subagent]]":
+		agent := f.nextToolID()
+		f.emit(map[string]any{"type": "assistant", "session_id": f.session, "parent_tool_use_id": nil,
+			"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "tool_use", "id": agent, "name": "Agent",
+				"input": map[string]any{"description": "查找入口", "prompt": "找到 riftd 的入口", "subagent_type": "general-purpose"}}}}})
+		f.quietTool(agent, "Bash", map[string]any{"command": "ls cmd"}, "riftd")
+		f.emitAs(agent, map[string]any{"type": "assistant", "session_id": f.session,
+			"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "text", "text": "入口在 cmd/riftd"}}}})
+		f.toolResult(agent, "入口在 cmd/riftd/main.go", false)
+		f.reply("子 agent 找到了**入口**，见[说明](https://example.com/rift)")
 	case text == "[[crash]]":
 		f.delta("要崩溃了")
 		os.Exit(3)
@@ -181,6 +198,32 @@ func (f *fake) reply(s string) {
 	f.delta(string(r[half:]))
 	f.text(s)
 	f.result(false, s, "success")
+}
+
+func (f *fake) nextToolID() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.permSeq++
+	return fmt.Sprintf("toolu_%d", f.permSeq)
+}
+
+// emitAs sends a message on behalf of the sub-agent running under the given Agent call.
+func (f *fake) emitAs(parent string, v map[string]any) {
+	if parent == "" {
+		v["parent_tool_use_id"] = nil
+	} else {
+		v["parent_tool_use_id"] = parent
+	}
+	f.emit(v)
+}
+
+// quietTool runs a tool that needs no approval and returns its output at once.
+func (f *fake) quietTool(parent, tool string, input map[string]any, out string) {
+	id := f.nextToolID()
+	f.emitAs(parent, map[string]any{"type": "assistant", "session_id": f.session,
+		"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "tool_use", "id": id, "name": tool, "input": input}}}})
+	f.emitAs(parent, map[string]any{"type": "user", "session_id": f.session,
+		"message": map[string]any{"role": "user", "content": []map[string]any{{"type": "tool_result", "tool_use_id": id, "content": out, "is_error": false}}}})
 }
 
 func (f *fake) toolTurn(tool string, input map[string]any, cancel bool) {

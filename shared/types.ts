@@ -86,6 +86,8 @@ export type Event = {
   decision?: Decision;
   reason?: ResolveReason;
   suggested_prefix?: string;
+  // Set on events a sub-agent produced: the Agent tool call they belong to.
+  parent_tool_use_id?: string;
   status?: TaskStatus;
   cost_usd?: number;
   raw?: unknown;

@@ -75,19 +75,21 @@ const (
 
 // Event is one entry of a task's append-only log; which fields are set depends on Type.
 type Event struct {
-	TaskID          string          `json:"task_id"`
-	Seq             int64           `json:"seq"`
-	TS              string          `json:"ts"`
-	Type            EventType       `json:"type"`
-	Text            string          `json:"text,omitempty"`
-	RequestID       string          `json:"request_id,omitempty"`
-	Tool            string          `json:"tool,omitempty"`
-	ToolUseID       string          `json:"tool_use_id,omitempty"`
-	Input           map[string]any  `json:"input,omitempty"`
-	IsError         bool            `json:"is_error,omitempty"`
-	Decision        Decision        `json:"decision,omitempty"`
-	Reason          ResolveReason   `json:"reason,omitempty"`
-	SuggestedPrefix string          `json:"suggested_prefix,omitempty"`
+	TaskID          string         `json:"task_id"`
+	Seq             int64          `json:"seq"`
+	TS              string         `json:"ts"`
+	Type            EventType      `json:"type"`
+	Text            string         `json:"text,omitempty"`
+	RequestID       string         `json:"request_id,omitempty"`
+	Tool            string         `json:"tool,omitempty"`
+	ToolUseID       string         `json:"tool_use_id,omitempty"`
+	Input           map[string]any `json:"input,omitempty"`
+	IsError         bool           `json:"is_error,omitempty"`
+	Decision        Decision       `json:"decision,omitempty"`
+	Reason          ResolveReason  `json:"reason,omitempty"`
+	SuggestedPrefix string         `json:"suggested_prefix,omitempty"`
+	// ParentToolUseID is set on events a sub-agent produced: the Agent tool call they belong to.
+	ParentToolUseID string          `json:"parent_tool_use_id,omitempty"`
 	Status          TaskStatus      `json:"status,omitempty"`
 	CostUSD         float64         `json:"cost_usd,omitempty"`
 	Raw             json.RawMessage `json:"raw,omitempty"`

@@ -65,6 +65,17 @@ func parseLine(line []byte) []protocol.Event {
 	if err := json.Unmarshal(line, &m); err != nil {
 		return []protocol.Event{{Type: protocol.EventRaw, Raw: json.RawMessage(quoteRaw(line))}}
 	}
+	evs := parseMessage(m, line)
+	// Clients fold a sub-agent's steps and text into its Agent call instead of the main thread.
+	if m.ParentToolUseID != nil && *m.ParentToolUseID != "" {
+		for i := range evs {
+			evs[i].ParentToolUseID = *m.ParentToolUseID
+		}
+	}
+	return evs
+}
+
+func parseMessage(m message, line []byte) []protocol.Event {
 	switch m.Type {
 	case "stream_event":
 		var se streamEvent
