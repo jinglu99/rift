@@ -34,11 +34,31 @@ type SessionSpec struct {
 	Plan bool
 	// ToolsConfig is an MCP config file with riftd's agent tools; empty starts the agent without them.
 	ToolsConfig string
+	// DisallowedTools disables built-in CLI tools (used when tools execute remotely via MCP).
+	DisallowedTools []string
+	// MCPConfig is a JSON config string passed via --mcp-config (e.g. local loopback rift_exec tunnel).
+	MCPConfig string
+	// StrictMCPConfig loads only servers declared in MCPConfig.
+	StrictMCPConfig bool
+	// Env carries extra environment variables for non-OAuth provider runs (never for OAuth subscription).
+	Env []string
+	// CustomProvider marks a non-OAuth provider run (M5-B); false means OAuth subscription where ANTHROPIC_BASE_URL is strictly forbidden (decision 0064).
+	CustomProvider bool
 }
 
 // PlanController is implemented by sessions that can enter and leave plan mode while running.
 type PlanController interface {
 	SetPlanMode(ctx context.Context, on bool) error
+}
+
+// ModelController is implemented by sessions that can switch models while running.
+type ModelController interface {
+	SetModel(ctx context.Context, model string) error
+}
+
+// SessionIDProvider is implemented by sessions whose agent assigns its own conversation ID (e.g. agy ACP).
+type SessionIDProvider interface {
+	SessionID() string
 }
 
 // StepController is implemented by sessions that can stop or background one running step.

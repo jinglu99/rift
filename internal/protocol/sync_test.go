@@ -10,8 +10,8 @@ import (
 )
 
 var protocolTypes = []any{
-	Info{}, AgentInfo{}, Load{}, Task{}, Event{}, CreateTaskRequest{}, SendMessageRequest{},
-	PermissionDecisionRequest{}, PermissionDecisionResponse{}, SetPermissionModeRequest{}, SetPlanModeRequest{}, SetTitleRequest{}, ArchiveTasksRequest{}, ArchiveTasksResponse{}, SlashCommand{},
+	Info{}, ModelInfo{}, AgentInfo{}, Load{}, Task{}, Event{}, CreateTaskRequest{}, SendMessageRequest{},
+	PermissionDecisionRequest{}, PermissionDecisionResponse{}, SetPermissionModeRequest{}, SetPlanModeRequest{}, SetModelRequest{}, SetTitleRequest{}, ArchiveTasksRequest{}, ArchiveTasksResponse{}, SlashCommand{},
 	Project{}, UpdateProjectRequest{}, WorkdirRequest{}, ErrorResponse{}, RegisterDeviceRequest{}, TokenResponse{}, PubkeyResponse{}, Device{},
 	QueuedMessage{}, SendMessageResponse{}, EditQueuedRequest{}, StepOutput{}, SideQuestion{}, AskSideQuestionRequest{},
 	AttachmentRef{}, PublishImageRequest{}, PublishImageResponse{},

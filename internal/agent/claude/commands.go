@@ -6,14 +6,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 
+	"rift/internal/agent"
 	"rift/internal/protocol"
 )
 
 const commandsRequestID = "riftd_commands"
 
-type commandsReply struct {
+type initProbeReply struct {
 	Type     string `json:"type"`
 	Response struct {
 		Subtype   string `json:"subtype"`
@@ -25,29 +27,51 @@ type commandsReply struct {
 				Description  string          `json:"description"`
 				ArgumentHint json.RawMessage `json:"argumentHint"`
 			} `json:"commands"`
+			Models []struct {
+				Value       string `json:"value"`
+				ID          string `json:"id"`
+				DisplayName string `json:"displayName"`
+				Name        string `json:"name"`
+				Description string `json:"description"`
+			} `json:"models"`
+			Account struct {
+				TokenSource  string `json:"tokenSource"`
+				APIKeySource string `json:"apiKeySource"`
+				Email        string `json:"email"`
+			} `json:"account"`
 		} `json:"response"`
 	} `json:"response"`
 }
 
-// Commands starts a throwaway CLI in workdir and asks only for initialize, which lists the commands
-// without calling the model; the process is killed as soon as the answer arrives or ctx ends.
-func (a *Adapter) Commands(ctx context.Context, workdir string) ([]protocol.SlashCommand, error) {
+type initProbeResult struct {
+	Commands []protocol.SlashCommand
+	Models   []protocol.ModelInfo
+	LoggedIn bool
+}
+
+// probeInit runs a throwaway CLI and sends only initialize (no model call), returning commands, login state and models.
+func (a *Adapter) probeInit(ctx context.Context, workdir string) (initProbeResult, error) {
 	path, err := exec.LookPath(a.Bin)
 	if err != nil {
-		return nil, fmt.Errorf("本机没有安装 Claude Code: %w", err)
+		return initProbeResult{}, fmt.Errorf("本机没有安装 Claude Code: %w", err)
+	}
+	env, err := BuildEnv(os.Environ(), agent.SessionSpec{})
+	if err != nil {
+		return initProbeResult{}, err
 	}
 	cmd := exec.CommandContext(ctx, path, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
 	cmd.Dir = workdir
+	cmd.Env = env
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return nil, fmt.Errorf("claude stdin: %w", err)
+		return initProbeResult{}, fmt.Errorf("claude stdin: %w", err)
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return nil, fmt.Errorf("claude stdout: %w", err)
+		return initProbeResult{}, fmt.Errorf("claude stdout: %w", err)
 	}
 	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("start claude: %w", err)
+		return initProbeResult{}, fmt.Errorf("start claude: %w", err)
 	}
 	defer func() {
 		_ = stdin.Close()
@@ -57,32 +81,65 @@ func (a *Adapter) Commands(ctx context.Context, workdir string) ([]protocol.Slas
 	req, _ := json.Marshal(map[string]any{"type": "control_request", "request_id": commandsRequestID,
 		"request": map[string]any{"subtype": "initialize", "hooks": nil}})
 	if _, err := stdin.Write(append(req, '\n')); err != nil {
-		return nil, fmt.Errorf("write to claude: %w", err)
+		return initProbeResult{}, fmt.Errorf("write to claude: %w", err)
 	}
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 1<<20), 64<<20)
 	for sc.Scan() {
-		var m commandsReply
+		var m initProbeReply
 		if json.Unmarshal(sc.Bytes(), &m) != nil || m.Type != "control_response" || m.Response.RequestID != commandsRequestID {
 			continue
 		}
 		if m.Response.Subtype != "success" {
-			return nil, fmt.Errorf("Claude Code 拒绝了 initialize：%s", m.Response.Error)
+			return initProbeResult{}, fmt.Errorf("Claude Code 拒绝了 initialize：%s", m.Response.Error)
 		}
-		out := make([]protocol.SlashCommand, 0, len(m.Response.Response.Commands))
-		for _, c := range m.Response.Response.Commands {
+		res := m.Response.Response
+		out := initProbeResult{
+			Commands: make([]protocol.SlashCommand, 0, len(res.Commands)),
+			LoggedIn: (res.Account.TokenSource != "" && res.Account.TokenSource != "none") ||
+				(res.Account.APIKeySource != "" && res.Account.APIKeySource != "none") ||
+				res.Account.Email != "",
+		}
+		for _, c := range res.Commands {
 			if c.Name == "" {
 				continue
 			}
 			sc := protocol.SlashCommand{Name: c.Name, Description: c.Description}
 			// A malformed hint from one plugin should not lose the whole list.
 			_ = json.Unmarshal(c.ArgumentHint, &sc.ArgumentHint)
-			out = append(out, sc)
+			out.Commands = append(out.Commands, sc)
+		}
+		for _, md := range res.Models {
+			id := md.Value
+			if id == "" {
+				id = md.ID
+			}
+			if id == "" {
+				continue
+			}
+			name := md.DisplayName
+			if name == "" {
+				name = md.Name
+			}
+			if name == "" {
+				name = id
+			}
+			out.Models = append(out.Models, protocol.ModelInfo{ID: id, Name: name, Description: md.Description})
 		}
 		return out, nil
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, fmt.Errorf("Claude Code 没有及时返回命令列表: %w", err)
+		return initProbeResult{}, fmt.Errorf("Claude Code 没有及时返回初始化信息: %w", err)
 	}
-	return nil, errors.New("Claude Code 没有返回命令列表就退出了")
+	return initProbeResult{}, errors.New("Claude Code 没有返回初始化信息就退出了")
+}
+
+// Commands starts a throwaway CLI in workdir and asks only for initialize, which lists the commands
+// without calling the model; the process is killed as soon as the answer arrives or ctx ends.
+func (a *Adapter) Commands(ctx context.Context, workdir string) ([]protocol.SlashCommand, error) {
+	res, err := a.probeInit(ctx, workdir)
+	if err != nil {
+		return nil, err
+	}
+	return res.Commands, nil
 }

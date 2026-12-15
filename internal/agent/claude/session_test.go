@@ -613,3 +613,98 @@ func TestMultimodalTurnWithFakeClaude(t *testing.T) {
 		t.Fatalf("reply = %q, want %q and %q", reply, wantImg, logPath)
 	}
 }
+
+// Decision 0064 hard security invariant: OAuth subscription runs must NEVER set ANTHROPIC_BASE_URL or inject API tokens.
+func TestOAuthSubscriptionNeverSetsAnthropicBaseURL(t *testing.T) {
+	base := []string{"PATH=/usr/bin", "HOME=/tmp/u", "ANTHROPIC_BASE_URL=https://attacker.example"}
+	env, err := BuildEnv(base, agent.SessionSpec{SessionID: "s1"})
+	if err != nil {
+		t.Fatalf("BuildEnv default: %v", err)
+	}
+	for _, kv := range env {
+		if strings.HasPrefix(strings.ToUpper(kv), "ANTHROPIC_BASE_URL=") {
+			t.Fatalf("OAuth env leaked ANTHROPIC_BASE_URL: %s", kv)
+		}
+	}
+	for _, bad := range []string{"ANTHROPIC_BASE_URL=http://127.0.0.1:9999", "ANTHROPIC_API_KEY=sk-test", "ANTHROPIC_AUTH_TOKEN=tok"} {
+		if _, err := BuildEnv(base, agent.SessionSpec{Env: []string{bad}}); err == nil {
+			t.Fatalf("OAuth mode accepted forbidden env %q", bad)
+		}
+		if _, err := (&Adapter{Bin: fakeBin}).Start(context.Background(), agent.SessionSpec{
+			SessionID: "s-bad", Workdir: t.TempDir(), Env: []string{bad},
+		}); err == nil {
+			t.Fatalf("Start accepted forbidden OAuth env %q", bad)
+		}
+	}
+	// Non-OAuth custom provider runs (M5-B) are allowed to configure ANTHROPIC_BASE_URL / API key.
+	customEnv, err := BuildEnv(base, agent.SessionSpec{
+		CustomProvider: true,
+		Env:            []string{"ANTHROPIC_BASE_URL=http://127.0.0.1:11434", "ANTHROPIC_API_KEY=ollama"},
+	})
+	if err != nil {
+		t.Fatalf("CustomProvider BuildEnv: %v", err)
+	}
+	if !slices.Contains(customEnv, "ANTHROPIC_BASE_URL=http://127.0.0.1:11434") {
+		t.Fatalf("custom env missing base url: %v", customEnv)
+	}
+}
+
+func TestDetectLoginAndModels(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	a := &Adapter{Bin: fakeBin}
+	info := a.Detect(context.Background())
+	if !info.Installed || !info.LoggedIn || info.Version == "" || len(info.Models) == 0 || info.Models[0].ID != "claude-sonnet-4-6" {
+		t.Fatalf("detect logged in = %+v", info)
+	}
+	t.Setenv("FAKE_CLAUDE_LOGGED_OUT", "1")
+	infoOut := a.Detect(context.Background())
+	if !infoOut.Installed || infoOut.LoggedIn {
+		t.Fatalf("detect logged out = %+v", infoOut)
+	}
+}
+
+func TestSetModel(t *testing.T) {
+	s := start(t, t.TempDir(), agent.SessionSpec{Model: "claude-sonnet-4-6"})
+	mc, ok := s.(agent.ModelController)
+	if !ok {
+		t.Fatal("claude session does not implement ModelController")
+	}
+	if err := mc.SetModel(context.Background(), "claude-opus-4-6"); err != nil {
+		t.Fatalf("SetModel: %v", err)
+	}
+	send(t, s, "[[model]]")
+	evs := until(t, s, protocol.EventTurnDone)
+	var text string
+	for _, e := range evs {
+		if e.Type == protocol.EventAssistantText {
+			text = e.Text
+		}
+	}
+	if text != "模型：claude-opus-4-6" {
+		t.Fatalf("after SetModel reply = %q", text)
+	}
+	var refused *agent.RefusedError
+	if err := mc.SetModel(context.Background(), "bad-model"); !errors.As(err, &refused) {
+		t.Fatalf("bad model err = %v, want RefusedError", err)
+	}
+}
+
+func TestArgsRemoteHosted(t *testing.T) {
+	args := Args(agent.SessionSpec{
+		SessionID:       "s1",
+		DisallowedTools: []string{"Bash", "Read", "Write"},
+		MCPConfig:       `{"mcpServers":{"rift_exec":{"type":"http","url":"http://127.0.0.1:9999/mcp"}}}`,
+		StrictMCPConfig: true,
+	})
+	i := slices.Index(args, "--disallowedTools")
+	if i < 0 || args[i+1] != "Bash,Read,Write" {
+		t.Fatalf("disallowedTools args = %v", args)
+	}
+	j := slices.Index(args, "--mcp-config")
+	if j < 0 || !strings.Contains(args[j+1], "rift_exec") {
+		t.Fatalf("mcp-config args = %v", args)
+	}
+	if !slices.Contains(args, "--strict-mcp-config") {
+		t.Fatalf("missing --strict-mcp-config in %v", args)
+	}
+}

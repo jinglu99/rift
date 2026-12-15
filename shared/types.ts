@@ -34,10 +34,17 @@ export type EventType =
   | 'init_script_start'
   | 'init_script_output'
   | 'init_script_done'
-  | 'plan_mode';
+  | 'plan_mode'
+  | 'model';
 export type SendMode = 'queue' | 'steer';
 
 export type StepStatus = 'completed' | 'failed' | 'stopped';
+
+export type ModelInfo = {
+  id: string;
+  name?: string;
+  description?: string;
+};
 
 export type AgentInfo = {
   kind: AgentKind;
@@ -45,6 +52,7 @@ export type AgentInfo = {
   version?: string;
   logged_in: boolean;
   token_expires_at?: string;
+  models?: ModelInfo[];
 };
 
 export type Load = {
@@ -90,6 +98,10 @@ export type Task = {
   created_by_name?: string;
   // A conversation in a folder riftd made for it, not in a project (decision 0070).
   chat?: boolean;
+  /** Server device ID hosting the agent process; empty means this execution device. */
+  agent_device_id?: string;
+  /** Model provider ID (reserved for M5-B); empty means the agent's default login. */
+  provider_id?: string;
 };
 
 export type Event = {
@@ -109,6 +121,7 @@ export type Event = {
   // permission_resolved of an answered AskUserQuestion.
   answers?: Answers;
   plan_mode?: boolean;
+  model?: string;
   // Set on events a sub-agent produced: the Agent tool call they belong to.
   parent_tool_use_id?: string;
   status?: TaskStatus;
@@ -168,6 +181,8 @@ export type CreateTaskRequest = {
   attachment_ids?: string[];
   // Start a conversation in a new folder of its own; workdir must then be empty.
   chat?: boolean;
+  agent_device_id?: string;
+  provider_id?: string;
 };
 
 export type SendMessageRequest = {
@@ -286,6 +301,10 @@ export type SetPermissionModeRequest = {
 
 export type SetPlanModeRequest = {
   plan: boolean;
+};
+
+export type SetModelRequest = {
+  model: string;
 };
 
 export type SetTitleRequest = {

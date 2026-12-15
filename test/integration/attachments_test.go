@@ -2,6 +2,7 @@ package integration
 
 import (
 	"bytes"
+	"crypto/ed25519"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -173,7 +174,8 @@ func TestAttachmentsForwardedAcrossDevices(t *testing.T) {
 	}
 
 	// Unauthenticated tailnet call to B's attachment endpoint is rejected with 403.
-	if code := rawRemote(t, tn, bInfo.DeviceID, aInfo.DeviceID, "GET", "/v1/tasks/"+task.ID+"/attachments/"+imgRef.ID, "", ""); code != 403 {
+	bPub := deviceKey(t, bd).Public().(ed25519.PublicKey)
+	if code := rawRemoteTLS(t, tn, nodeIDOf(t, a, bInfo.DeviceID), bPub, nodeIDOf(t, a, aInfo.DeviceID), deviceKey(t, a), "GET", "/v1/tasks/"+task.ID+"/attachments/"+imgRef.ID, "", ""); code != 403 {
 		t.Fatalf("unauthenticated remote get = %d, want 403", code)
 	}
 	// Workdir on B was never polluted.

@@ -27,12 +27,20 @@ const (
 	AgentAntigravity AgentKind = "agy"
 )
 
+// ModelInfo describes one selectable model exposed by an agent or provider.
+type ModelInfo struct {
+	ID          string `json:"id"`
+	Name        string `json:"name,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
 type AgentInfo struct {
-	Kind           AgentKind `json:"kind"`
-	Installed      bool      `json:"installed"`
-	Version        string    `json:"version,omitempty"`
-	LoggedIn       bool      `json:"logged_in"`
-	TokenExpiresAt string    `json:"token_expires_at,omitempty"`
+	Kind           AgentKind   `json:"kind"`
+	Installed      bool        `json:"installed"`
+	Version        string      `json:"version,omitempty"`
+	LoggedIn       bool        `json:"logged_in"`
+	TokenExpiresAt string      `json:"token_expires_at,omitempty"`
+	Models         []ModelInfo `json:"models,omitempty"`
 }
 
 // Load: percentages are 0–100 and memory is in GiB (decision 0016).

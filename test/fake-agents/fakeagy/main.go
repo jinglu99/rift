@@ -1,0 +1,354 @@
+// Command fakeagy stands in for `agy` (Antigravity CLI) in tests, speaking ACP JSON-RPC over stdio.
+// Markers in prompt text:
+//
+//	(plain text)       streams "agy收到：<text>" and ends turn
+//	[[bash <cmd>]]     emits tool_call run_command, sends session/request_permission (allow_once/reject_once)
+//	[[read <path>]]    emits tool_call read_file, sends session/request_permission
+//	[[slow]]           streams chunks until session/cancel arrives (returns stopReason: "cancelled")
+//	[[recall]]         replies with the previous user message of this session (proves session/load)
+//	[[model]]          replies "模型：<currentModel>"
+//	[[mode]]           replies "模式：<currentMode>"
+//	[[warn]]           streams an upstream "⚠ NOT_FOUND (code 404)" message with stopReason: "end_turn"
+//	[[crash]]          exits with code 4 mid-turn
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+type rpcMsg struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id,omitempty"`
+	Method  string          `json:"method,omitempty"`
+	Params  json.RawMessage `json:"params,omitempty"`
+	Result  json.RawMessage `json:"result,omitempty"`
+	Error   json.RawMessage `json:"error,omitempty"`
+}
+
+type fakeAgy struct {
+	mu      sync.Mutex
+	out     *json.Encoder
+	store   string
+	sid     string
+	model   string
+	mode    string
+	history []string
+	cancel  chan struct{}
+	pending map[string]chan rpcMsg
+	reqSeq  int
+}
+
+func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--version" {
+		fmt.Println("1.5.30-fake")
+		return
+	}
+	if len(os.Args) < 2 || os.Args[1] != "acp" {
+		fmt.Fprintln(os.Stderr, "fakeagy: expected --version or acp")
+		os.Exit(2)
+	}
+	home, _ := os.UserHomeDir()
+	dir := filepath.Join(home, ".fakeagy")
+	_ = os.MkdirAll(dir, 0o700)
+
+	f := &fakeAgy{
+		out:     json.NewEncoder(os.Stdout),
+		store:   dir,
+		model:   "gemini-4-neon-high",
+		mode:    "default",
+		cancel:  make(chan struct{}, 1),
+		pending: map[string]chan rpcMsg{},
+	}
+
+	sc := bufio.NewScanner(os.Stdin)
+	sc.Buffer(make([]byte, 1<<20), 16<<20)
+	for sc.Scan() {
+		var m rpcMsg
+		if json.Unmarshal(sc.Bytes(), &m) != nil {
+			continue
+		}
+		if m.Method == "" && m.ID != nil {
+			var idStr string
+			_ = json.Unmarshal(m.ID, &idStr)
+			if idStr == "" {
+				idStr = string(m.ID)
+			}
+			f.mu.Lock()
+			ch := f.pending[idStr]
+			delete(f.pending, idStr)
+			f.mu.Unlock()
+			if ch != nil {
+				ch <- m
+			}
+			continue
+		}
+		switch m.Method {
+		case "initialize":
+			f.reply(m.ID, map[string]any{
+				"protocolVersion": 1,
+				"agentCapabilities": map[string]any{
+					"loadSession": true,
+				},
+			}, nil)
+		case "session/new":
+			if os.Getenv("FAKE_AGY_LOGGED_OUT") == "1" {
+				f.reply(m.ID, nil, map[string]any{"code": -32001, "message": "not authenticated"})
+				continue
+			}
+			f.mu.Lock()
+			f.sid = fmt.Sprintf("agy-sess-%d", time.Now().UnixNano())
+			sid, model, mode := f.sid, f.model, f.mode
+			f.mu.Unlock()
+			f.reply(m.ID, map[string]any{
+				"sessionId": sid,
+				"models": map[string]any{
+					"currentModelId": model,
+					"availableModels": []map[string]any{
+						{"modelId": "gemini-4-neon-high", "name": "Gemini 4 Neon High", "description": "高推理能力"},
+						{"modelId": "gemini-4-flash", "name": "Gemini 4 Flash", "description": "快速响应"},
+					},
+				},
+				"modes": map[string]any{
+					"currentModeId": mode,
+					"availableModes": []map[string]any{
+						{"id": "default", "name": "Default"},
+						{"id": "plan", "name": "Plan"},
+					},
+				},
+			}, nil)
+		case "session/load":
+			var p struct {
+				SessionID string `json:"sessionId"`
+			}
+			_ = json.Unmarshal(m.Params, &p)
+			b, err := os.ReadFile(filepath.Join(f.store, p.SessionID))
+			if err != nil {
+				f.reply(m.ID, nil, map[string]any{"code": -32002, "message": "session not found"})
+				continue
+			}
+			lines := strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
+			f.mu.Lock()
+			f.sid = p.SessionID
+			f.history = lines
+			f.mu.Unlock()
+			// Replay historical updates before responding (mirrors real agy acp behavior).
+			for _, h := range lines {
+				f.update(map[string]any{
+					"sessionUpdate": "agent_message_chunk",
+					"content":       map[string]any{"type": "text", "text": "历史回放：" + h},
+				})
+			}
+			f.reply(m.ID, map[string]any{"sessionId": p.SessionID}, nil)
+		case "session/set_model":
+			var p struct {
+				ModelID string `json:"modelId"`
+			}
+			_ = json.Unmarshal(m.Params, &p)
+			if p.ModelID == "" || p.ModelID == "bad-model" {
+				f.reply(m.ID, nil, map[string]any{"code": -32602, "message": "unknown model"})
+				continue
+			}
+			f.mu.Lock()
+			f.model = p.ModelID
+			f.mu.Unlock()
+			f.reply(m.ID, map[string]any{"modelId": p.ModelID}, nil)
+		case "session/set_mode":
+			var p struct {
+				ModeID string `json:"modeId"`
+			}
+			_ = json.Unmarshal(m.Params, &p)
+			f.mu.Lock()
+			f.mode = p.ModeID
+			f.mu.Unlock()
+			f.reply(m.ID, map[string]any{"modeId": p.ModeID}, nil)
+		case "session/cancel":
+			select {
+			case f.cancel <- struct{}{}:
+			default:
+			}
+		case "session/prompt":
+			go f.handlePrompt(m)
+		}
+	}
+}
+
+func (f *fakeAgy) emit(v any) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	_ = f.out.Encode(v)
+}
+
+func (f *fakeAgy) reply(id json.RawMessage, result any, rpcErr any) {
+	msg := map[string]any{"jsonrpc": "2.0", "id": id}
+	if rpcErr != nil {
+		msg["error"] = rpcErr
+	} else {
+		msg["result"] = result
+	}
+	f.emit(msg)
+}
+
+func (f *fakeAgy) update(u map[string]any) {
+	f.mu.Lock()
+	sid := f.sid
+	f.mu.Unlock()
+	f.emit(map[string]any{
+		"jsonrpc": "2.0",
+		"method":  "session/update",
+		"params":  map[string]any{"sessionId": sid, "update": u},
+	})
+}
+
+func (f *fakeAgy) askPermission(toolCall map[string]any) string {
+	f.mu.Lock()
+	f.reqSeq++
+	id := fmt.Sprintf("perm-%d", f.reqSeq)
+	sid := f.sid
+	ch := make(chan rpcMsg, 1)
+	f.pending[id] = ch
+	f.mu.Unlock()
+
+	f.emit(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      id,
+		"method":  "session/request_permission",
+		"params": map[string]any{
+			"sessionId": sid,
+			"toolCall":  toolCall,
+			"options": []map[string]any{
+				{"optionId": "allow_once_opt", "kind": "allow_once", "name": "Allow once"},
+				{"optionId": "reject_once_opt", "kind": "reject_once", "name": "Reject once"},
+			},
+		},
+	})
+	resp := <-ch
+	var r struct {
+		Outcome struct {
+			Outcome  string `json:"outcome"`
+			OptionID string `json:"optionId"`
+		} `json:"outcome"`
+	}
+	_ = json.Unmarshal(resp.Result, &r)
+	return r.Outcome.OptionID
+}
+
+func (f *fakeAgy) handlePrompt(m rpcMsg) {
+	select {
+	case <-f.cancel:
+	default:
+	}
+	var p struct {
+		Prompt []struct {
+			Text string `json:"text"`
+		} `json:"prompt"`
+	}
+	_ = json.Unmarshal(m.Params, &p)
+	var text string
+	if len(p.Prompt) > 0 {
+		text = p.Prompt[0].Text
+	}
+	save := func() {
+		f.mu.Lock()
+		f.history = append(f.history, text)
+		data := strings.Join(f.history, "\n") + "\n"
+		sid := f.sid
+		f.mu.Unlock()
+		_ = os.WriteFile(filepath.Join(f.store, sid), []byte(data), 0o600)
+	}
+	chunk := func(s string) {
+		f.update(map[string]any{
+			"sessionUpdate": "agent_message_chunk",
+			"content":       map[string]any{"type": "text", "text": s},
+		})
+	}
+
+	switch {
+	case text == "[[crash]]":
+		os.Exit(4)
+	case text == "[[warn]]":
+		chunk("⚠ NOT_FOUND (code 404)")
+		f.reply(m.ID, map[string]any{"stopReason": "end_turn"}, nil)
+		return
+	case text == "[[model]]":
+		f.mu.Lock()
+		md := f.model
+		f.mu.Unlock()
+		chunk("模型：" + md)
+	case text == "[[mode]]":
+		f.mu.Lock()
+		md := f.mode
+		f.mu.Unlock()
+		chunk("模式：" + md)
+	case text == "[[recall]]":
+		f.mu.Lock()
+		prev := ""
+		if len(f.history) > 0 {
+			prev = f.history[len(f.history)-1]
+		}
+		f.mu.Unlock()
+		chunk("上一条：" + prev)
+	case text == "[[slow]]":
+		deadline := time.After(10 * time.Second)
+		for i := 1; ; i++ {
+			select {
+			case <-f.cancel:
+				f.reply(m.ID, map[string]any{"stopReason": "cancelled"}, nil)
+				return
+			case <-deadline:
+				chunk("完成")
+				save()
+				f.reply(m.ID, map[string]any{"stopReason": "end_turn"}, nil)
+				return
+			case <-time.After(20 * time.Millisecond):
+				chunk(fmt.Sprintf("%d\n", i))
+			}
+		}
+	case strings.HasPrefix(text, "[[bash ") || strings.HasPrefix(text, "[[read "):
+		isBash := strings.HasPrefix(text, "[[bash ")
+		arg := strings.TrimSuffix(strings.TrimPrefix(text[7:], " "), "]]")
+		callID := fmt.Sprintf("call_%d", time.Now().UnixNano())
+		tc := map[string]any{
+			"sessionUpdate": "tool_call",
+			"toolCallId":    callID,
+			"status":        "in_progress",
+		}
+		if isBash {
+			tc["name"] = "run_command"
+			tc["args"] = map[string]any{"CommandLine": arg}
+		} else {
+			tc["name"] = "read_file"
+			tc["args"] = map[string]any{"Path": arg}
+		}
+		f.update(tc)
+		chosen := f.askPermission(tc)
+		if chosen == "allow_once_opt" {
+			f.update(map[string]any{
+				"sessionUpdate": "tool_call_update",
+				"toolCallId":    callID,
+				"status":        "completed",
+				"content":       []map[string]any{{"type": "content", "content": map[string]any{"type": "text", "text": "ok: " + arg}}},
+			})
+			chunk("执行成功：" + arg)
+		} else {
+			f.update(map[string]any{
+				"sessionUpdate": "tool_call_update",
+				"toolCallId":    callID,
+				"status":        "failed",
+				"content":       []map[string]any{{"type": "content", "content": map[string]any{"type": "text", "text": "user denied permission"}}},
+			})
+			chunk("已被拒绝：" + arg)
+		}
+	default:
+		chunk("agy收到：")
+		chunk(text)
+	}
+	save()
+	f.reply(m.ID, map[string]any{"stopReason": "end_turn"}, nil)
+}

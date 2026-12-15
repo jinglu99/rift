@@ -2,12 +2,35 @@ package agy
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"reflect"
+	"strings"
 	"testing"
+	"time"
 
+	"rift/internal/agent"
 	"rift/internal/protocol"
 )
+
+var fakeAgyBin string
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "fakeagy")
+	if err != nil {
+		panic(err)
+	}
+	fakeAgyBin = filepath.Join(dir, "agy")
+	if out, err := exec.Command("go", "build", "-o", fakeAgyBin, "rift/test/fake-agents/fakeagy").CombinedOutput(); err != nil {
+		panic(fmt.Sprintf("build fakeagy: %v\n%s", err, out))
+	}
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
 
 func TestDetect(t *testing.T) {
 	dir := t.TempDir()
@@ -16,11 +39,212 @@ func TestDetect(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := (&Adapter{Bin: bin}).Detect(context.Background())
-	if got != (protocol.AgentInfo{Kind: protocol.AgentAntigravity, Installed: true, Version: "1.5.30"}) {
-		t.Fatalf("installed: %+v", got)
+	want := protocol.AgentInfo{Kind: protocol.AgentAntigravity, Installed: true, Version: "1.5.30"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("installed: %+v, want %+v", got, want)
 	}
 	got = (&Adapter{Bin: filepath.Join(dir, "missing")}).Detect(context.Background())
 	if got.Installed || got.Kind != protocol.AgentAntigravity {
 		t.Fatalf("missing: %+v", got)
 	}
+
+	t.Setenv("HOME", t.TempDir())
+	a := &Adapter{Bin: fakeAgyBin}
+	acpInfo := a.Detect(context.Background())
+	if !acpInfo.Installed || !acpInfo.LoggedIn || len(acpInfo.Models) < 2 || acpInfo.Models[0].ID != "gemini-4-neon-high" {
+		t.Fatalf("acp detect = %+v", acpInfo)
+	}
+	t.Setenv("FAKE_AGY_LOGGED_OUT", "1")
+	outInfo := a.Detect(context.Background())
+	if !outInfo.Installed || outInfo.LoggedIn {
+		t.Fatalf("acp detect logged out = %+v", outInfo)
+	}
+}
+
+func until(t *testing.T, s agent.Session, stop protocol.EventType) []protocol.Event {
+	t.Helper()
+	var got []protocol.Event
+	timeout := time.After(10 * time.Second)
+	for {
+		select {
+		case ev, ok := <-s.Events():
+			if !ok {
+				t.Fatalf("events closed before %s; got %+v", stop, got)
+			}
+			got = append(got, ev)
+			if ev.Type == stop {
+				return got
+			}
+		case <-timeout:
+			t.Fatalf("timeout waiting for %s; got %+v", stop, got)
+		}
+	}
+}
+
+func TestACPTurnPermissionInterruptResumeAndModel(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	ctx := context.Background()
+	a := &Adapter{Bin: fakeAgyBin}
+
+	s, err := a.Start(ctx, agent.SessionSpec{Workdir: home})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := s.(agent.SessionIDProvider).SessionID()
+	if sid == "" {
+		t.Fatal("missing agy session id")
+	}
+
+	// 1. Plain turn streaming.
+	if err := s.Send(ctx, agent.UserInput{Text: "你好"}); err != nil {
+		t.Fatal(err)
+	}
+	evs := until(t, s, protocol.EventTurnDone)
+	var text string
+	for _, e := range evs {
+		if e.Type == protocol.EventAssistantText {
+			text = e.Text
+		}
+	}
+	if text != "agy收到：你好" {
+		t.Fatalf("plain turn text = %q", text)
+	}
+
+	// 2. Permission request: run_command normalized to Bash with SuggestedPrefix, allow & deny.
+	if err := s.Send(ctx, agent.UserInput{Text: "[[bash go test ./...]]"}); err != nil {
+		t.Fatal(err)
+	}
+	evs = until(t, s, protocol.EventPermissionRequest)
+	perm := evs[len(evs)-1]
+	if perm.Tool != "Bash" || perm.Input["command"] != "go test ./..." || perm.SuggestedPrefix != "go test" {
+		t.Fatalf("perm = %+v", perm)
+	}
+	if err := s.Respond(ctx, perm.RequestID, protocol.DecisionAllow, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	evs = until(t, s, protocol.EventTurnDone)
+	if !strings.Contains(lastAssistant(evs), "执行成功：go test ./...") {
+		t.Fatalf("allow turn = %+v", evs)
+	}
+
+	if err := s.Send(ctx, agent.UserInput{Text: "[[read /etc/hosts]]"}); err != nil {
+		t.Fatal(err)
+	}
+	evs = until(t, s, protocol.EventPermissionRequest)
+	perm = evs[len(evs)-1]
+	if perm.Tool != "Read" || perm.Input["file_path"] != "/etc/hosts" {
+		t.Fatalf("read perm = %+v", perm)
+	}
+	if err := s.Respond(ctx, perm.RequestID, protocol.DecisionDeny, "nope", nil); err != nil {
+		t.Fatal(err)
+	}
+	evs = until(t, s, protocol.EventTurnDone)
+	if !strings.Contains(lastAssistant(evs), "已被拒绝") {
+		t.Fatalf("deny turn = %+v", evs)
+	}
+
+	// 3. Runtime SetModel & SetPlanMode.
+	if err := s.(agent.ModelController).SetModel(ctx, "gemini-4-flash"); err != nil {
+		t.Fatalf("SetModel: %v", err)
+	}
+	if err := s.Send(ctx, agent.UserInput{Text: "[[model]]"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := lastAssistant(until(t, s, protocol.EventTurnDone)); got != "模型：gemini-4-flash" {
+		t.Fatalf("model reply = %q", got)
+	}
+	var refused *agent.RefusedError
+	if err := s.(agent.ModelController).SetModel(ctx, "bad-model"); !errors.As(err, &refused) {
+		t.Fatalf("bad model = %v", err)
+	}
+	if err := s.(agent.PlanController).SetPlanMode(ctx, true); err != nil {
+		t.Fatalf("SetPlanMode: %v", err)
+	}
+	if err := s.Send(ctx, agent.UserInput{Text: "[[mode]]"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := lastAssistant(until(t, s, protocol.EventTurnDone)); got != "模式：plan" {
+		t.Fatalf("mode reply = %q", got)
+	}
+
+	// 4. Interrupt via session/cancel keeps session alive.
+	if err := s.Send(ctx, agent.UserInput{Text: "[[slow]]"}); err != nil {
+		t.Fatal(err)
+	}
+	until(t, s, protocol.EventTextDelta)
+	if err := s.Interrupt(ctx); err != nil {
+		t.Fatal(err)
+	}
+	evs = until(t, s, protocol.EventTurnDone)
+	if !evs[len(evs)-1].IsError {
+		t.Fatalf("cancelled turn should mark IsError: %+v", evs[len(evs)-1])
+	}
+
+	// 5. Upstream "⚠" warning flagged as error.
+	if err := s.Send(ctx, agent.UserInput{Text: "[[warn]]"}); err != nil {
+		t.Fatal(err)
+	}
+	evs = until(t, s, protocol.EventTurnDone)
+	if !evs[len(evs)-1].IsError {
+		t.Fatalf("warn turn should mark IsError: %+v", evs)
+	}
+
+	// 6. Close and resume via session/load (replayed history suppressed, memory preserved).
+	if err := s.Send(ctx, agent.UserInput{Text: "记住暗号42"}); err != nil {
+		t.Fatal(err)
+	}
+	until(t, s, protocol.EventTurnDone)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s2, err := a.Start(ctx, agent.SessionSpec{SessionID: sid, Resume: true, Workdir: home})
+	if err != nil {
+		t.Fatalf("resume agy: %v", err)
+	}
+	defer s2.Close()
+	if err := s2.Send(ctx, agent.UserInput{Text: "[[recall]]"}); err != nil {
+		t.Fatal(err)
+	}
+	evs = until(t, s2, protocol.EventTurnDone)
+	for _, e := range evs {
+		if strings.Contains(e.Text, "历史回放") {
+			t.Fatalf("replayed history leaked into live events: %+v", e)
+		}
+	}
+	if got := lastAssistant(evs); got != "上一条：记住暗号42" {
+		t.Fatalf("recall after session/load = %q", got)
+	}
+}
+
+func TestACPCrashReportsError(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	s, err := (&Adapter{Bin: fakeAgyBin}).Start(context.Background(), agent.SessionSpec{Workdir: home})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.Send(context.Background(), agent.UserInput{Text: "[[crash]]"}); err != nil {
+		t.Fatal(err)
+	}
+	var sawErr bool
+	for ev := range s.Events() {
+		if ev.Type == protocol.EventError && strings.Contains(ev.Text, "退出码 4") {
+			sawErr = true
+		}
+	}
+	if !sawErr {
+		t.Fatal("expected crash error event with exit code 4")
+	}
+}
+
+func lastAssistant(evs []protocol.Event) string {
+	for i := len(evs) - 1; i >= 0; i-- {
+		if evs[i].Type == protocol.EventAssistantText {
+			return evs[i].Text
+		}
+	}
+	return ""
 }
