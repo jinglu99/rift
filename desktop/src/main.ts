@@ -4,6 +4,7 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  Notification,
   shell,
   type WebContents,
 } from 'electron';
@@ -12,6 +13,12 @@ import started from 'electron-squirrel-startup';
 import { riftdRequest } from './riftd';
 import { externalUrl } from './links';
 import { devicePath, StreamHub } from './hub';
+import {
+  checkNote,
+  electronNotifier,
+  fileNotifier,
+  type Notifier,
+} from './notifier';
 import { ensureService, type ServiceState, systemDeps } from './service';
 import type {
   CreateTaskRequest,
@@ -54,6 +61,11 @@ const stream = new StreamHub({
   onNotice: (n) => target?.send('rift:notice', n),
   onConnection: (c) => target?.send('rift:connection', c),
 });
+
+// RIFT_NOTIFY_LOG swaps real notifications for a log e2e can read.
+const notifier: Notifier = process.env.RIFT_NOTIFY_LOG
+  ? fileNotifier(process.env.RIFT_NOTIFY_LOG)
+  : electronNotifier((o) => new Notification(o));
 
 // Started once per launch and on retry; closing windows or quitting never stops riftd (decision 0029).
 let service: ServiceState = { state: 'starting' };
@@ -270,6 +282,19 @@ app.whenReady().then(() => {
         ),
       ),
   );
+  ipcMain.handle('rift:notify', (e, v: unknown) => {
+    const note = checkNote(v);
+    if (!note) return;
+    const sender = e.sender;
+    notifier(note, () => {
+      if (sender.isDestroyed()) return;
+      const win = BrowserWindow.fromWebContents(sender);
+      if (win?.isMinimized()) win.restore();
+      win?.show();
+      win?.focus();
+      sender.send('rift:open-task', note.key);
+    });
+  });
   ipcMain.handle('riftd:watch-devices', (_e, ids: string[]) =>
     stream.watch(Array.isArray(ids) ? ids.map(String) : []),
   );

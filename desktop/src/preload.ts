@@ -55,6 +55,14 @@ const rift: Rift = {
   commands: (device, agent, workdir) =>
     ipcRenderer.invoke('riftd:commands', device, agent, workdir),
   watchDevices: (ids) => ipcRenderer.invoke('riftd:watch-devices', ids),
+  notify: (note) => ipcRenderer.invoke('rift:notify', note),
+  onOpenTask: (fn) => {
+    const h = (_e: IpcRendererEvent, key: string) => fn(key);
+    ipcRenderer.on('rift:open-task', h);
+    return () => {
+      ipcRenderer.off('rift:open-task', h);
+    };
+  },
   subscribe: (onNotice, onConnection) => {
     const n = (_e: IpcRendererEvent, v: Parameters<typeof onNotice>[0]) =>
       onNotice(v);

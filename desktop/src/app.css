@@ -103,6 +103,12 @@ button.sec:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.sec .sec-muted {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--color-ink-3);
+}
 .sec .wait {
   margin-left: auto;
   min-width: 16px;

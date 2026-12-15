@@ -175,6 +175,7 @@ test('a project group shows its buttons on hover: new task starts there, the men
     '新建任务',
     '在访达中打开',
     '复制路径',
+    '消息免打扰',
     '归档所有任务',
     '隐藏项目',
   ]);

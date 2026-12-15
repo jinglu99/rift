@@ -11,6 +11,14 @@ import {
 import { checkTitle } from './rename';
 import { TaskView } from './TaskView';
 import { hiddenKey, loadHidden, setHidden } from './hidden';
+import {
+  type Context,
+  loadEnabled,
+  loadMuted,
+  saveEnabled,
+  setMuted,
+  StatusWatcher,
+} from './notify';
 import type { ProjectRef } from './Projects';
 import type { ServiceState } from './rift';
 import { projectNamer } from '../../shared/projects';
@@ -86,6 +94,10 @@ export function App() {
   const [hidden, setHiddenKeys] = useState(() =>
     loadHidden(window.localStorage),
   );
+  const [muted, setMutedKeys] = useState(() => loadMuted(window.localStorage));
+  const [notifyOn, setNotifyOn] = useState(() =>
+    loadEnabled(window.localStorage),
+  );
   // n remounts the page so a new preset or project to open takes effect even when it is already showing.
   const [draft, setDraft] = useState<{
     n: number;
@@ -101,6 +113,16 @@ export function App() {
   const online = state.connection === 'up';
   const ready = service.state === 'ready';
 
+  const viewing =
+    selected && !settingsOpen && state.tasks[selected] ? selected : null;
+  const notifyCtx = useRef<Omit<Context, 'focused'>>({
+    enabled: notifyOn,
+    muted,
+    viewing,
+  });
+  notifyCtx.current = { enabled: notifyOn, muted, viewing };
+  const [watcher] = useState(() => new StatusWatcher(Date.now()));
+
   useEffect(() => {
     void window.rift.service().then(setService);
   }, []);
@@ -108,10 +130,26 @@ export function App() {
   useEffect(() => {
     if (!ready) return;
     return window.rift.subscribe(
-      (notice) => dispatch({ type: 'notice', notice }),
+      (notice) => {
+        dispatch({ type: 'notice', notice });
+        const note = watcher.see(notice, {
+          ...notifyCtx.current,
+          focused: document.hasFocus(),
+        });
+        if (note) void window.rift.notify(note);
+      },
       (connection) => dispatch({ type: 'connection', connection }),
     );
-  }, [ready]);
+  }, [ready, watcher]);
+
+  useEffect(
+    () =>
+      window.rift.onOpenTask((key) => {
+        setSelected(key);
+        setSettingsOpen(false);
+      }),
+    [],
+  );
 
   const loadInfo = () =>
     void window.rift.info().then((r) => r.ok && setInfo(r.data));
@@ -167,6 +205,11 @@ export function App() {
   const hide = (p: ProjectRef, h: boolean) =>
     setHiddenKeys((c) =>
       setHidden(window.localStorage, c, hiddenKey(p.device, p.path), h),
+    );
+
+  const mute = (device: string, path: string, m: boolean) =>
+    setMutedKeys((c) =>
+      setMuted(window.localStorage, c, hiddenKey(device, path), m),
     );
 
   const newTask = (device = '', workdir?: string) => {
@@ -253,6 +296,8 @@ export function App() {
         initialProject={opening.project}
         hidden={hidden}
         onUnhide={(p) => hide(p, false)}
+        notify={notifyOn}
+        onNotify={(on) => setNotifyOn(saveEnabled(window.localStorage, on))}
         info={info}
         online={online}
         service={service}
@@ -311,6 +356,8 @@ export function App() {
         onHide={(device, path) => hide({ device, path }, true)}
         onArchive={(t, archived) => void archive(t, archived)}
         onArchiveProject={(device, path) => void archiveProject(device, path)}
+        muted={muted}
+        onMute={mute}
         info={info}
         online={online}
         devices={devices}

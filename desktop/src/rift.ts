@@ -133,11 +133,16 @@ export type Rift = {
   ): Promise<Reply<SlashCommand[]>>;
   // Follow the events of these remote devices too.
   watchDevices(ids: string[]): Promise<void>;
+  // Shows a system notification; clicking it comes back through onOpenTask with its key.
+  notify(note: Note): Promise<void>;
+  onOpenTask(fn: (key: string) => void): () => void;
   subscribe(
     onNotice: (n: DeviceNotice) => void,
     onConnection: (c: Connection) => void,
   ): () => void;
 };
+
+import type { Note } from './notify';
 
 declare global {
   interface Window {

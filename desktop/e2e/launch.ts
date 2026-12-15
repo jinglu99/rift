@@ -69,6 +69,8 @@ export type Rig = {
   stopRiftd: () => Promise<void>;
   startRiftd: () => Promise<void>;
   close: () => Promise<void>;
+  // System notifications the app asked for, from its RIFT_NOTIFY_LOG.
+  notes: () => { key: string; title: string; body: string }[];
 };
 
 export function riftdCall(
@@ -261,6 +263,7 @@ export async function launch({
     if (status !== 200) throw new Error(`allowlist workdir: ${status}`);
   }
 
+  const notes = path.join(dir, 'notes.log');
   const port = await freePort();
   const app = spawn(
     appExecutable(),
@@ -268,7 +271,10 @@ export async function launch({
       `--remote-debugging-port=${port}`,
       `--user-data-dir=${path.join(dir, 'electron')}`,
     ],
-    { env: { ...process.env, RIFTD_SOCKET: socket }, stdio: 'ignore' },
+    {
+      env: { ...process.env, RIFTD_SOCKET: socket, RIFT_NOTIFY_LOG: notes },
+      stdio: 'ignore',
+    },
   );
   procs.push(app);
 
@@ -289,6 +295,14 @@ export async function launch({
     workdir: fs.realpathSync(workdir),
     stopRiftd,
     startRiftd,
+    notes: () =>
+      fs.existsSync(notes)
+        ? fs
+            .readFileSync(notes, 'utf8')
+            .split('\n')
+            .filter(Boolean)
+            .map((l) => JSON.parse(l))
+        : [],
     close: async () => {
       await browser.close().catch(() => {});
       await fakeRiftd?.close();

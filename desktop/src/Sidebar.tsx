@@ -83,6 +83,9 @@ export function Sidebar(props: {
   // Project groups the user hid on this desktop (keys from hiddenKey).
   hidden: ReadonlySet<string>;
   onHide: (device: string, workdir: string) => void;
+  // Projects whose tasks send no notifications (keys from hiddenKey).
+  muted: ReadonlySet<string>;
+  onMute: (device: string, workdir: string, muted: boolean) => void;
   // Opens new task with the device, and the project when given, already chosen.
   onNewIn: (device: string, workdir?: string) => void;
   onProjectSettings: (device: string, workdir: string) => void;
@@ -222,6 +225,7 @@ export function Sidebar(props: {
                         title={d.workdir}
                         icon={d.project ? d.name.split(' · ')[0] : undefined}
                         pinned={menu?.key === d.key}
+                        muted={props.muted.has(d.key)}
                         actions={
                           d.project &&
                           !archivedView && (
@@ -344,6 +348,17 @@ export function Sidebar(props: {
               icon: 'copy',
               onPick: () => void window.rift.copy(menu.workdir),
             },
+            props.muted.has(menu.key)
+              ? {
+                  label: '取消免打扰',
+                  icon: 'bell',
+                  onPick: () => props.onMute(menu.device, menu.workdir, false),
+                }
+              : {
+                  label: '消息免打扰',
+                  icon: 'bell-off',
+                  onPick: () => props.onMute(menu.device, menu.workdir, true),
+                },
             {
               label: '归档所有任务',
               icon: 'archive',
@@ -427,6 +442,7 @@ function GroupHead(props: {
   // Buttons shown on hover; pinned keeps them shown while their menu is open.
   actions?: ReactNode;
   pinned?: boolean;
+  muted?: boolean;
   children: string;
 }) {
   return (
@@ -444,6 +460,16 @@ function GroupHead(props: {
           <ProjectIcon name={props.icon} size={14} />
         )}
         <span className="name">{props.children}</span>
+        {props.muted && (
+          <span
+            className="sec-muted"
+            role="img"
+            aria-label="已开启消息免打扰"
+            title="已开启消息免打扰"
+          >
+            <Icon name="bell-off" size={12} />
+          </span>
+        )}
         {!props.open && props.waiting > 0 && (
           <span
             className="wait tnum"

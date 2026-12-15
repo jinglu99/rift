@@ -1,0 +1,109 @@
+import type { DeviceNotice } from '../../shared/notice';
+import { type DeviceTask, taskKey } from '../../shared/state';
+import type { TaskStatus } from '../../shared/types';
+import { hiddenKey } from './hidden';
+
+// Kept only on this desktop, like hidden projects: other clients decide their own alerts.
+export const MUTED_KEY = 'rift.notify.muted';
+export const ENABLED_KEY = 'rift.notify.enabled';
+
+type Store = Pick<Storage, 'getItem' | 'setItem'>;
+
+export type Note = { key: string; title: string; body: string };
+
+export type Context = {
+  enabled: boolean;
+  muted: ReadonlySet<string>;
+  // The task whose conversation is on screen, null on the new task or settings page.
+  viewing: string | null;
+  focused: boolean;
+};
+
+const bodies: Partial<Record<TaskStatus, (t: DeviceTask) => string>> = {
+  waiting: () => '等你处理',
+  idle: () => '已完成',
+  error: (t) => {
+    const why = t.last_error.trim().split('\n')[0];
+    return why ? `出错了：${why}` : '出错了';
+  },
+};
+
+// noteFor is the notification for a task whose status went from prev to next, or null.
+// prev undefined means the task was only just seen, so it is not news.
+export function noteFor(
+  prev: TaskStatus | undefined,
+  next: DeviceTask,
+  ctx: Context,
+): Note | null {
+  if (!ctx.enabled || prev === undefined || prev === next.status) return null;
+  const body = bodies[next.status];
+  if (!body) return null;
+  if (ctx.focused && ctx.viewing === next.key) return null;
+  if (ctx.muted.has(hiddenKey(next.device, next.workdir))) return null;
+  return { key: next.key, title: next.title, body: body(next) };
+}
+
+// StatusWatcher remembers each task's last status, one notice at a time: renders batch notices, so
+// comparing renders would miss a task that starts and asks for approval at once.
+export class StatusWatcher {
+  private last = new Map<string, { status: TaskStatus; seq: number }>();
+
+  // startedAt is when this window started: a task created after it was seen from its start, so its
+  // first status is news; older ones arrive in snapshots that are not.
+  constructor(private startedAt: number) {}
+
+  see(n: DeviceNotice, ctx: Context): Note | null {
+    if (n.kind !== 'task') return null;
+    const key = taskKey(n.device, n.task.id);
+    const old = this.last.get(key);
+    if (old && old.seq > n.task.last_seq) return null;
+    this.last.set(key, { status: n.task.status, seq: n.task.last_seq });
+    const fresh = Date.parse(n.task.created_at) >= this.startedAt;
+    const prev = old?.status ?? (fresh ? 'running' : undefined);
+    return noteFor(prev, { ...n.task, device: n.device, key }, ctx);
+  }
+}
+
+export function loadMuted(s: Store): Set<string> {
+  try {
+    const v: unknown = JSON.parse(s.getItem(MUTED_KEY) ?? '[]');
+    if (!Array.isArray(v)) return new Set();
+    return new Set(v.filter((k): k is string => typeof k === 'string'));
+  } catch {
+    return new Set();
+  }
+}
+
+export function setMuted(
+  s: Store,
+  current: ReadonlySet<string>,
+  key: string,
+  muted: boolean,
+): Set<string> {
+  const next = new Set(current);
+  if (muted) next.add(key);
+  else next.delete(key);
+  try {
+    s.setItem(MUTED_KEY, JSON.stringify([...next]));
+  } catch {
+    // Muting still works for this session when storage is full or unavailable.
+  }
+  return next;
+}
+
+export function loadEnabled(s: Store): boolean {
+  try {
+    return s.getItem(ENABLED_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+export function saveEnabled(s: Store, on: boolean): boolean {
+  try {
+    s.setItem(ENABLED_KEY, on ? 'true' : 'false');
+  } catch {
+    // The switch still applies for this session.
+  }
+  return on;
+}

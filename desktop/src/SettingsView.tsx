@@ -125,6 +125,31 @@ function ServiceSection({
   );
 }
 
+function GeneralSection(props: {
+  notify: boolean;
+  onNotify: (on: boolean) => void;
+}) {
+  return (
+    <section aria-label="通用">
+      <div className="gh">通用</div>
+      <div className="grp">
+        <label className="gr">
+          系统通知
+          <input
+            className="v"
+            type="checkbox"
+            checked={props.notify}
+            onChange={(e) => props.onNotify(e.target.checked)}
+          />
+        </label>
+      </div>
+      <div className="gh-note">
+        任务等你处理、完成或出错时提醒。想只让某个项目不提醒，在左侧栏这个项目的“更多操作”里开“消息免打扰”。
+      </div>
+    </section>
+  );
+}
+
 export function SettingsView(props: {
   info: Info | null;
   online: boolean;
@@ -139,6 +164,8 @@ export function SettingsView(props: {
   initialProject?: ProjectRef | null;
   hidden: ReadonlySet<string>;
   onUnhide: (p: ProjectRef) => void;
+  notify: boolean;
+  onNotify: (on: boolean) => void;
 }) {
   const [open, setOpen] = useState<ProjectRef | null>(
     props.initialProject ?? null,
@@ -178,6 +205,7 @@ export function SettingsView(props: {
       </div>
       <div className="page">
         <div className="inner">
+          <GeneralSection notify={props.notify} onNotify={props.onNotify} />
           <ServerSection
             info={props.info}
             onJoined={props.onJoined}
