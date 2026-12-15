@@ -20,11 +20,16 @@ import (
 type caller struct {
 	deviceID, userID, nodeID, kind, pubkey string
 	admin                                  bool
+	// webSession is the session hash when the gateway acts for a browser (decision 0076).
+	webSession string
 }
 
 // authenticate accepts a credential only while it is unrevoked, its device unremoved and its account enabled.
 func (s *Server) authenticate(ctx context.Context, cred string) (caller, error) {
 	if cred == "" {
+		if c, ok := webCallerFrom(ctx); ok {
+			return c, nil
+		}
 		return caller{}, ErrUnauthorized
 	}
 	var c caller
@@ -452,6 +457,10 @@ func (s *Server) AccessibleDevices(ctx context.Context, cred string) ([]protocol
 	if err != nil {
 		return nil, err
 	}
+	return s.accessibleDevices(ctx, c)
+}
+
+func (s *Server) accessibleDevices(ctx context.Context, c caller) ([]protocol.AccessibleDevice, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT d.id, d.name, d.kind, d.platform, d.tailnet_node_id, d.pubkey, d.protocol, u.id, u.display_name, d.user_id = ?, COALESCE(s.workdirs, '[]')
 		FROM devices d JOIN users u ON u.id = d.user_id LEFT JOIN shares s ON s.device_id = d.id AND s.user_id = ?
 		WHERE d.removed_at IS NULL AND d.kind != 'phone' AND u.disabled_at IS NULL AND (d.user_id = ? OR s.user_id IS NOT NULL)

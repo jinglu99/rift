@@ -9,10 +9,31 @@ import (
 	"strings"
 
 	"rift/internal/protocol"
+	"rift/internal/server/web"
 )
 
-// Handler serves the rift-server HTTP API and the browser invite page.
+// Handler serves the rift-server HTTP API, the browser invite page and, unless turned off, the web app and its API.
 func (s *Server) Handler() http.Handler {
+	api := s.apiHandler()
+	if s.gateway == nil {
+		return api
+	}
+	webAPI := s.webAPI(api)
+	static := web.Handler()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path
+		switch {
+		case strings.HasPrefix(p, webAPIPrefix+"/"):
+			webAPI.ServeHTTP(w, r)
+		case strings.HasPrefix(p, "/v1/"), strings.HasPrefix(p, "/invite/"), p == "/healthz":
+			api.ServeHTTP(w, r)
+		default:
+			static.ServeHTTP(w, r)
+		}
+	})
+}
+
+func (s *Server) apiHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	mux.HandleFunc("GET /v1/server-info", func(w http.ResponseWriter, r *http.Request) {

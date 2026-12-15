@@ -64,6 +64,9 @@ var migrations = []string{
 		deleted_at INTEGER, PRIMARY KEY (user_id, id));
 	CREATE TABLE provider_device_routes (user_id TEXT NOT NULL REFERENCES users(id), provider_id TEXT NOT NULL, device_id TEXT NOT NULL,
 		mode TEXT NOT NULL, via_device_id TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL, PRIMARY KEY (user_id, provider_id, device_id));`,
+	`CREATE TABLE web_sessions (hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
+		created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
+	CREATE INDEX web_sessions_user ON web_sessions(user_id);`,
 }
 
 // Tailnet issues auth keys and deletes nodes: the Tailscale API client in production, a fake in tests.
@@ -86,6 +89,8 @@ type Options struct {
 	RelayDisabled bool
 	// RelayOptions customizes relay hub limits or timeouts (tests only).
 	RelayOptions func(*relay.HubOptions)
+	// WebDisabled turns off the web app and its gateway (decision 0076).
+	WebDisabled bool
 }
 
 type Server struct {
@@ -96,6 +101,8 @@ type Server struct {
 	download  string
 	tailnet   Tailnet
 	relay     *relay.Hub
+	gateway   *gateway
+	stopGW    context.CancelFunc
 	now       func() time.Time
 	iter      int
 	// dummyHash is checked when a login does not exist, so that answer takes as long as a wrong password.
@@ -179,10 +186,24 @@ func Open(ctx context.Context, o Options) (*Server, error) {
 		}
 		s.relay = relay.NewHub(ropt)
 	}
+	if !o.WebDisabled {
+		gw, err := newGateway(s)
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
+		gctx, cancel := context.WithCancel(context.Background())
+		s.gateway, s.stopGW = gw, cancel
+		go gw.run(gctx)
+	}
 	return s, nil
 }
 
 func (s *Server) Close() error {
+	if s.gateway != nil {
+		s.stopGW()
+		s.gateway.close()
+	}
 	if s.relay != nil {
 		s.relay.Close()
 	}

@@ -22,3 +22,7 @@ desktop/playwright-report/
 # Phone native node build output (make mobile-native)
 mobile/modules/rift-node/android/libs/
 mobile/modules/rift-node/android/build/
+
+# Web app build copied into rift-server (make web)
+internal/server/web/dist/*
+!internal/server/web/dist/.keep

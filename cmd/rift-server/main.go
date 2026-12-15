@@ -55,6 +55,7 @@ func run(cmd string, args []string) error {
 	admin := fs.String("admin", "", "admin login name (init)")
 	downloadURL := fs.String("download-url", server.DefaultDownloadURL(version), "release directory new devices download install.sh and riftd from")
 	relayMode := fs.String("relay", "on", "enable server relay (on or off)")
+	webMode := fs.String("web", "on", "serve the web app and its gateway (on or off)")
 	_ = fs.Parse(args)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -63,7 +64,10 @@ func run(cmd string, args []string) error {
 	if *relayMode != "on" && *relayMode != "off" {
 		return fmt.Errorf("--relay 只能是 on 或 off，收到 %q", *relayMode)
 	}
-	opts := server.Options{DataDir: *dataDir, PublicURL: *publicURL, DownloadURL: *downloadURL, RelayDisabled: relayOff}
+	if *webMode != "on" && *webMode != "off" {
+		return fmt.Errorf("--web 只能是 on 或 off，收到 %q", *webMode)
+	}
+	opts := server.Options{DataDir: *dataDir, PublicURL: *publicURL, DownloadURL: *downloadURL, RelayDisabled: relayOff, WebDisabled: *webMode == "off"}
 	if v := os.Getenv("RIFT_TEST_PASSWORD_ITERATIONS"); v != "" {
 		// Integration tests only: 600k iterations per login would make them slow.
 		n, err := strconv.Atoi(v)

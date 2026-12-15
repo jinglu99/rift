@@ -303,7 +303,10 @@ func (s *Server) ChangePassword(ctx context.Context, cred string, req protocol.C
 	if !checkPassword(u.passwordHash, req.OldPassword) {
 		return ErrWrongPass
 	}
-	return s.setPassword(ctx, u.id, req.NewPassword, false)
+	if err := s.setPassword(ctx, u.id, req.NewPassword, false); err != nil {
+		return err
+	}
+	return s.dropWebSessions(ctx, u.id, c.webSession)
 }
 
 func (s *Server) setPassword(ctx context.Context, userID, password string, mustChange bool) error {
@@ -410,6 +413,9 @@ func (s *Server) SetDisabled(ctx context.Context, cred, userID string, disabled 
 			return err
 		}
 	}
+	if err := s.dropWebSessions(ctx, userID, ""); err != nil {
+		return err
+	}
 	if s.relay != nil {
 		s.relay.KickUser(userID)
 		s.relay.NotifyTrustChanged()
@@ -427,6 +433,9 @@ func (s *Server) ResetPassword(ctx context.Context, cred, userID string) (protoc
 	}
 	tmp := randomString(9)
 	if err := s.setPassword(ctx, userID, tmp, true); err != nil {
+		return protocol.ResetPasswordResponse{}, err
+	}
+	if err := s.dropWebSessions(ctx, userID, ""); err != nil {
 		return protocol.ResetPasswordResponse{}, err
 	}
 	// A reset also lifts a lock, otherwise the admin's help would not work for 15 minutes.
