@@ -13,7 +13,8 @@
 //	[[subagent]]        runs an Agent call whose sub-agent runs a command and reports back
 //	[[nested]]          runs a sub-agent that starts its own sub-agent, which fails
 //
-// FAKE_CLAUDE_LOGGED_OUT=1 makes every turn fail like a logged-out CLI. Each invocation's arguments
+// initialize answers with the fixed command list fakeCommands; FAKE_CLAUDE_INIT=error answers it with an
+// error and FAKE_CLAUDE_INIT=hang never answers it. FAKE_CLAUDE_LOGGED_OUT=1 makes every turn fail like a logged-out CLI. Each invocation's arguments
 // are appended to $HOME/.fakeclaude/argv.log; conversations persist in $HOME/.fakeclaude/<session>.
 package main
 
@@ -27,6 +28,14 @@ import (
 	"sync"
 	"time"
 )
+
+// fakeCommands mirrors the shape of the real initialize response, including an entry without argumentHint.
+var fakeCommands = []map[string]any{
+	{"name": "compact", "description": "Clear conversation history but keep a summary in context", "argumentHint": "<optional custom summarization instructions>"},
+	{"name": "cost", "description": "Show the total cost and duration of the current session", "argumentHint": ""},
+	{"name": "review", "description": "Review a pull request", "argumentHint": "[pr-number]"},
+	{"name": "context", "description": "Visualize current context usage"},
+}
 
 type fake struct {
 	mu        sync.Mutex
@@ -83,8 +92,15 @@ func main() {
 			req, _ := m["request"].(map[string]any)
 			switch req["subtype"] {
 			case "initialize":
-				f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": m["request_id"],
-					"response": map[string]any{"account": map[string]any{"tokenSource": "claude.ai"}, "claude_code_version": "9.9.9-fake"}}})
+				switch os.Getenv("FAKE_CLAUDE_INIT") {
+				case "hang":
+				case "error":
+					f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "error", "request_id": m["request_id"],
+						"error": "initialize failed"}})
+				default:
+					f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": m["request_id"],
+						"response": map[string]any{"commands": fakeCommands, "account": map[string]any{"tokenSource": "claude.ai"}, "claude_code_version": "9.9.9-fake"}}})
+				}
 			case "interrupt":
 				select {
 				case f.interrupt <- struct{}{}:

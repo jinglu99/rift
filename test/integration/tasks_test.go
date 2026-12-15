@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -218,6 +219,15 @@ func TestTaskLifecycleSurvivesRestart(t *testing.T) {
 	}
 	if ev := lastOf(r.events(task.ID), protocol.EventTitle); ev.Text != "跑测试" {
 		t.Fatalf("title event %+v", ev)
+	}
+	var cmds []protocol.SlashCommand
+	q := url.Values{"agent": {"claude-code"}, "workdir": {workdir}}
+	if code := r.do("GET", "/v1/commands?"+q.Encode(), nil, &cmds); code != 200 || len(cmds) == 0 || cmds[0].Name != "compact" {
+		t.Fatalf("commands: %d %+v", code, cmds)
+	}
+	q.Set("workdir", r.home())
+	if code := r.do("GET", "/v1/commands?"+q.Encode(), nil, nil); code != 400 {
+		t.Fatalf("commands outside the whitelist: %d", code)
 	}
 	before := r.events(task.ID)
 

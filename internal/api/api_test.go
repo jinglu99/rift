@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -526,5 +527,38 @@ func TestJoinedIsReadPerRequest(t *testing.T) {
 	}
 	if c1, c2 := call("POST", "/v1/devices/join-command"), call("GET", "/v1/devices/nB/v1/info"); c1 != 200 || c2 != 204 || !proxied {
 		t.Fatalf("after joining: join-command %d, proxy %d proxied=%v", c1, c2, proxied)
+	}
+}
+
+func TestCommandsEndpoint(t *testing.T) {
+	e := setup(t)
+	q := func(agent, dir string) string {
+		return "/v1/commands?" + url.Values{"agent": {agent}, "workdir": {dir}}.Encode()
+	}
+	var list []protocol.SlashCommand
+	if code := e.do(t, "GET", q("claude-code", e.workdir), nil, &list); code != 200 || len(list) != 4 || list[2].ArgumentHint != "[pr-number]" {
+		t.Fatalf("%d %+v", code, list)
+	}
+	fresh := filepath.Join(e.workdir, "fresh")
+	if err := os.Mkdir(fresh, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name, agent, dir, init string
+		want                   int
+	}{
+		{"outside the whitelist", "claude-code", filepath.Dir(e.workdir), "", 400},
+		{"no workdir", "claude-code", "", "", 400},
+		{"unknown agent", "gpt", e.workdir, "", 400},
+		{"claude fails", "claude-code", fresh, "error", 502},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("FAKE_CLAUDE_INIT", c.init)
+			var er protocol.ErrorResponse
+			if code := e.do(t, "GET", q(c.agent, c.dir), nil, &er); code != c.want || er.Error == "" {
+				t.Fatalf("%d %+v", code, er)
+			}
+		})
 	}
 }

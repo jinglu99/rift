@@ -219,6 +219,11 @@ func (s Services) mount(mux *http.ServeMux) {
 		t, err := s.Tasks.SetTitle(r.Context(), r.PathValue("id"), req.Title)
 		reply(w, http.StatusOK, t, err)
 	})
+	mux.HandleFunc("GET /v1/commands", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		list, err := s.Tasks.Commands(r.Context(), protocol.AgentKind(q.Get("agent")), q.Get("workdir"))
+		reply(w, http.StatusOK, list, err)
+	})
 	mux.HandleFunc("GET /v1/events", s.stream)
 }
 
@@ -372,6 +377,8 @@ func reply(w http.ResponseWriter, status int, v any, err error) {
 			protocol.PermissionDecisionResponse
 			Error string `json:"error"`
 		}{re.Resp, re.Error()})
+	case errors.Is(err, tasks.ErrCommandsUnavailable):
+		writeError(w, http.StatusBadGateway, tasks.ErrCommandsUnavailable.Error())
 	case errors.Is(err, tasks.ErrNotFound):
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, tasks.ErrWaiting), errors.Is(err, tasks.ErrNotRunning), errors.Is(err, tasks.ErrDuplicate):

@@ -127,6 +127,13 @@ export type SetTitleRequest = {
   title: string;
 };
 
+// SlashCommand is one entry of GET /v1/commands; name has no leading slash.
+export type SlashCommand = {
+  name: string;
+  description: string;
+  argument_hint: string;
+};
+
 export type WorkdirRequest = {
   path: string;
 };

@@ -140,7 +140,7 @@ func (d Dialer) Transport() http.RoundTripper {
 // forwardable lists the remote routes the desktop may reach through this riftd; anything else is 404.
 func forwardable(method, path string) bool {
 	switch {
-	case path == "/v1/info", path == "/v1/events", path == "/v1/workdirs":
+	case path == "/v1/info", path == "/v1/events", path == "/v1/workdirs", path == "/v1/commands":
 		return method == http.MethodGet
 	case path == "/v1/tasks":
 		return method == http.MethodGet || method == http.MethodPost

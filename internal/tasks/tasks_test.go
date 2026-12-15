@@ -566,6 +566,9 @@ type stubAdapter struct{}
 
 func (stubAdapter) Kind() protocol.AgentKind                  { return protocol.AgentClaudeCode }
 func (stubAdapter) Detect(context.Context) protocol.AgentInfo { return protocol.AgentInfo{} }
+func (stubAdapter) Commands(context.Context, string) ([]protocol.SlashCommand, error) {
+	return nil, agent.ErrNotImplemented
+}
 func (stubAdapter) Start(context.Context, agent.SessionSpec) (agent.Session, error) {
 	return &stubSession{events: make(chan protocol.Event, 8), done: make(chan struct{})}, nil
 }
@@ -648,5 +651,94 @@ func TestSetTitle(t *testing.T) {
 	e.m = e.newManager(t)
 	if after, _ := e.m.Task(ctx, task.ID); after.Title != long {
 		t.Fatalf("after restart title %q", after.Title)
+	}
+}
+
+// probes counts how many throwaway CLIs the commands lookup has started.
+func (e *env) probes(t *testing.T) int {
+	t.Helper()
+	home, _ := os.UserHomeDir()
+	b, _ := os.ReadFile(filepath.Join(home, ".fakeclaude", "argv.log"))
+	return strings.Count(string(b), "\n")
+}
+
+func TestCommandsAreCachedPerWorkdir(t *testing.T) {
+	e := setup(t)
+	now := time.Now()
+	e.m.now = func() time.Time { return now }
+	ctx := context.Background()
+	got, err := e.m.Commands(ctx, protocol.AgentClaudeCode, e.workdir)
+	if err != nil || len(got) != 4 || got[0].Name != "compact" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if _, err := e.m.Commands(ctx, protocol.AgentClaudeCode, e.workdir); err != nil || e.probes(t) != 1 {
+		t.Fatalf("second call: %v, probes %d", err, e.probes(t))
+	}
+	other := filepath.Join(e.workdir, "sub")
+	if err := os.Mkdir(other, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.m.Commands(ctx, protocol.AgentClaudeCode, other); err != nil || e.probes(t) != 2 {
+		t.Fatalf("other dir: %v, probes %d", err, e.probes(t))
+	}
+	now = now.Add(5*time.Minute + time.Second)
+	if _, err := e.m.Commands(ctx, protocol.AgentClaudeCode, e.workdir); err != nil || e.probes(t) != 3 {
+		t.Fatalf("after expiry: %v, probes %d", err, e.probes(t))
+	}
+}
+
+func TestCommandsFailures(t *testing.T) {
+	cases := []struct {
+		name    string
+		init    string
+		dir     func(e *env) string
+		agent   protocol.AgentKind
+		user    bool
+		unavail bool
+	}{
+		{name: "outside the whitelist", dir: func(e *env) string { return filepath.Dir(e.workdir) }, user: true},
+		{name: "missing dir", dir: func(e *env) string { return filepath.Join(e.workdir, "nope") }, user: true},
+		{name: "relative dir", dir: func(e *env) string { return "proj" }, user: true},
+		{name: "unknown agent", agent: "gpt", user: true},
+		{name: "claude errors", init: "error", unavail: true},
+		{name: "claude hangs", init: "hang", unavail: true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := setup(t)
+			t.Setenv("FAKE_CLAUDE_INIT", c.init)
+			e.m.commandsTimeout = 300 * time.Millisecond
+			dir, kind := e.workdir, protocol.AgentClaudeCode
+			if c.dir != nil {
+				dir = c.dir(e)
+			}
+			if c.agent != "" {
+				kind = c.agent
+			}
+			began := time.Now()
+			_, err := e.m.Commands(context.Background(), kind, dir)
+			var ue *UserError
+			if c.user != errors.As(err, &ue) || c.unavail != errors.Is(err, ErrCommandsUnavailable) {
+				t.Fatalf("err %v", err)
+			}
+			if time.Since(began) > 3*time.Second {
+				t.Fatalf("took %v", time.Since(began))
+			}
+			if c.unavail {
+				// Failures are not cached, so the next keystroke tries again.
+				t.Setenv("FAKE_CLAUDE_INIT", "")
+				if got, err := e.m.Commands(context.Background(), kind, dir); err != nil || len(got) != 4 {
+					t.Fatalf("retry: %+v %v", got, err)
+				}
+			}
+		})
+	}
+}
+
+func TestCommandsUnsupportedEngineIsEmpty(t *testing.T) {
+	e := setup(t, stubAdapter{})
+	got, err := e.m.Commands(context.Background(), protocol.AgentClaudeCode, e.workdir)
+	if err != nil || got == nil || len(got) != 0 {
+		t.Fatalf("%#v %v", got, err)
 	}
 }

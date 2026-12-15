@@ -130,6 +130,13 @@ type SetTitleRequest struct {
 	Title string `json:"title"`
 }
 
+// SlashCommand is one entry of GET /v1/commands; Name has no leading slash.
+type SlashCommand struct {
+	Name         string `json:"name"`
+	Description  string `json:"description"`
+	ArgumentHint string `json:"argument_hint"`
+}
+
 type WorkdirRequest struct {
 	Path string `json:"path"`
 }

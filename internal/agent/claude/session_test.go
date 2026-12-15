@@ -255,3 +255,59 @@ func TestOversizedLineKillsProcess(t *testing.T) {
 		t.Fatal("process not stopped after unreadable output")
 	}
 }
+
+func TestCommands(t *testing.T) {
+	want := []protocol.SlashCommand{
+		{Name: "compact", Description: "Clear conversation history but keep a summary in context", ArgumentHint: "<optional custom summarization instructions>"},
+		{Name: "cost", Description: "Show the total cost and duration of the current session"},
+		{Name: "review", Description: "Review a pull request", ArgumentHint: "[pr-number]"},
+		{Name: "context", Description: "Visualize current context usage"},
+	}
+	cases := []struct {
+		name    string
+		bin     string
+		init    string
+		timeout time.Duration
+		want    []protocol.SlashCommand
+		err     string
+	}{
+		{name: "lists commands", bin: fakeBin, want: want},
+		{name: "initialize error", bin: fakeBin, init: "error", err: "initialize failed"},
+		{name: "no answer", bin: fakeBin, init: "hang", timeout: 300 * time.Millisecond, err: "context deadline exceeded"},
+		{name: "not installed", bin: filepath.Join(t.TempDir(), "claude"), err: "没有安装"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("FAKE_CLAUDE_INIT", c.init)
+			ctx := context.Background()
+			if c.timeout > 0 {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, c.timeout)
+				defer cancel()
+			}
+			began := time.Now()
+			got, err := (&Adapter{Bin: c.bin}).Commands(ctx, home)
+			if c.err != "" {
+				if err == nil || !strings.Contains(err.Error(), c.err) {
+					t.Fatalf("err %v, want %q", err, c.err)
+				}
+				if time.Since(began) > 3*time.Second {
+					t.Fatalf("took %v", time.Since(began))
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if fmt.Sprint(got) != fmt.Sprint(c.want) {
+				t.Fatalf("got %+v", got)
+			}
+			argv, _ := os.ReadFile(filepath.Join(home, ".fakeclaude", "argv.log"))
+			if strings.Contains(string(argv), "--session-id") || strings.Contains(string(argv), "--resume") {
+				t.Fatalf("commands probe started a conversation: %s", argv)
+			}
+		})
+	}
+}

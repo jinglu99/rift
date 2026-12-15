@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -174,6 +175,24 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		t.Fatalf("rename via A: %d %+v", code, renamed)
 	}
 	waitLine(t, stream, `"type":"title"`)
+	cmdsOn := func(dir string) string {
+		return "/v1/commands?" + url.Values{"agent": {"claude-code"}, "workdir": {dir}}.Encode()
+	}
+	var cmds []protocol.SlashCommand
+	if code := a.do("GET", viaA+cmdsOn(workdir), nil, &cmds); code != 200 || len(cmds) == 0 || cmds[0].Name != "compact" {
+		t.Fatalf("commands via A: %d %+v", code, cmds)
+	}
+	// B checks the directory against its own whitelist, not A's.
+	aDir := filepath.Join(a.home(), "proj")
+	if err := os.Mkdir(aDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if code := a.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: aDir}, nil); code != 200 {
+		t.Fatalf("add workdir on A: %d", code)
+	}
+	if code := a.do("GET", viaA+cmdsOn(aDir), nil, nil); code != 400 {
+		t.Fatalf("commands via A for A's dir: %d, want 400", code)
+	}
 
 	// Tailnet callers need a valid identity token for their own node.
 	idA, err := serverclient.LoadIdentity(filepath.Join(a.home(), ".rift", "identity.json"))
@@ -195,6 +214,9 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		{"rename with its token", aInfo.DeviceID, "PUT", "/v1/tasks/" + task.ID + "/title", "Rift " + tok, 200},
 		{"rename without a token", aInfo.DeviceID, "PUT", "/v1/tasks/" + task.ID + "/title", "", 403},
 		{"rename from unknown node", "nstranger", "PUT", "/v1/tasks/" + task.ID + "/title", "Rift " + tok, 403},
+		{"commands with its token", aInfo.DeviceID, "GET", cmdsOn(workdir), "Rift " + tok, 200},
+		{"commands without a token", aInfo.DeviceID, "GET", cmdsOn(workdir), "", 403},
+		{"commands from unknown node", "nstranger", "GET", cmdsOn(workdir), "Rift " + tok, 403},
 		{"remote workdir add", aInfo.DeviceID, "POST", "/v1/workdirs", "Rift " + tok, 404},
 		{"remote device list", aInfo.DeviceID, "GET", "/v1/devices", "Rift " + tok, 404},
 	} {

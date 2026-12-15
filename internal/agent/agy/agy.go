@@ -25,3 +25,7 @@ func (a *Adapter) Detect(ctx context.Context) protocol.AgentInfo {
 func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Session, error) {
 	return nil, agent.ErrNotImplemented
 }
+
+func (a *Adapter) Commands(ctx context.Context, workdir string) ([]protocol.SlashCommand, error) {
+	return nil, agent.ErrNotImplemented
+}

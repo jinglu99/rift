@@ -18,6 +18,8 @@ type Adapter interface {
 	Kind() protocol.AgentKind
 	Detect(ctx context.Context) protocol.AgentInfo
 	Start(ctx context.Context, spec SessionSpec) (Session, error)
+	// Commands lists the slash commands the engine accepts in workdir; ErrNotImplemented if it has none to offer.
+	Commands(ctx context.Context, workdir string) ([]protocol.SlashCommand, error)
 }
 
 type SessionSpec struct {
