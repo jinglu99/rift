@@ -101,6 +101,7 @@ sequenceDiagram
 | PUT | `/v1/projects` | `{"path","name","init_script"}` | `Project` | 400 名称只有空白、超过 40 字；403 不是设备主人；404 路径不在白名单（`name` 为空 = 恢复默认；决策 0040 追加） |
 | GET | `/v1/tasks` | — | `[Task]`（按更新时间倒序） | |
 | POST | `/v1/tasks` | `{"workdir","agent","permission_mode","prompt","model?","client_msg_id","skip_init_script?"}`（项目有初始化脚本时先跑脚本再启动 Agent，决策 0040） | `Task` | 400 目录不在白名单、引擎不支持、未安装；409 同一 `client_msg_id` 已建过任务 |
+| GET | `/v1/tasks/search?q=&workdir=&limit=` | — | `[TaskSearchHit]`：`task`、`title_match`、`seq`（第一处命中的消息，只命中标题为 0）、`snippet`、`matches`；按更新时间倒序，默认 50 条、最多 100；不是设备主人返回 `[]` | 400 关键词为空或超过 200 字、limit 不在 1–100（决策 0054 追加） |
 | GET | `/v1/tasks/{id}` | — | `Task` | 404 |
 | GET | `/v1/tasks/{id}/events?since=N&limit=M` | — | `[Event]` | 404 |
 | POST | `/v1/tasks/{id}/messages` | `{"text","client_msg_id","mode?"}`；`mode` 为 `queue` / `steer`，空值同 `steer`（决策 0037 追加） | 202；排队时 `{"queued":{"id","text","created_at"}}` | 400 mode 不认识；404；409 正在等审批（排队不受限）；初始化脚本正在运行或第一条消息还没交给 Agent 时插话 409、排队照常（决策 0040） |
@@ -244,3 +245,4 @@ ALTER TABLE tasks ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
 | 2026-12-14 | 完成：CSP 只在打包时由 Vite 插件写入 `index.html`（开发服务器需要内联脚本做热更新）；手机端 lint 用 oxlint / oxfmt；Node 版本由 `.nvmrc` 固定为 26；`VERSION` 定为 0.1.0，rift-server 增加 `rift-server version`。改动面板的真实 Edit 数据只有单测覆盖，假 Claude 不改文件，界面待登录后人工看 |
 | 2026-12-15 | 反馈 #16（决策 0038）：新增 `task_started` / `task_finished` 事件和单步终止、转到后台两个接口；有后台步骤在跑时不做空闲回收，进程退出时给后台步骤补 `task_finished` |
 | 2026-12-15 | 反馈 #19 第 2 批（决策 0043）：新增读后台输出、侧边追问两组接口和 `side_questions` 表；没有新事件类型 |
+| 2026-12-15 | 反馈 #25（决策 0054）：新增 `GET /v1/tasks/search` 和 FTS5 表 `event_text`；没有新事件类型 |
