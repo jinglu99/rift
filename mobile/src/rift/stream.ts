@@ -77,7 +77,8 @@ export class EventStream implements Stream {
     let seen = 0;
     let up = false;
     const read = () => {
-      if (x !== this.xhr || x.readyState < 3) return;
+      // Headers alone count: a device without tasks sends nothing more until the next heartbeat.
+      if (x !== this.xhr || x.readyState < 2) return;
       if (!up) {
         if (x.status !== 200) return this.drop(x);
         up = true;

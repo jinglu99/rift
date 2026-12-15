@@ -22,10 +22,13 @@ class FakeXhr implements Xhr {
   abort() {
     this.aborted = true;
   }
-  answer(status: number) {
+  answerHeaders(status: number) {
     this.status = status;
     this.readyState = 2;
     this.onreadystatechange?.();
+  }
+  answer(status: number) {
+    this.answerHeaders(status);
     this.readyState = 3;
     this.onreadystatechange?.();
   }
@@ -145,4 +148,14 @@ it('abandons a connection that hangs open when resumed', () => {
   expect(xhrs[0].aborted).toBe(true);
   expect(xhrs).toHaveLength(2);
   expect(conns).toEqual(['connecting', 'up', 'connecting']);
+});
+
+it('counts a device with no tasks as connected once the headers arrive', () => {
+  const { s, xhrs, conns } = setup();
+  s.start();
+  xhrs[0].answerHeaders(200);
+  expect(conns).toEqual(['connecting', 'up']);
+  jest.advanceTimersByTime(10_000);
+  expect(xhrs[0].aborted).toBe(false);
+  expect(xhrs).toHaveLength(1);
 });
