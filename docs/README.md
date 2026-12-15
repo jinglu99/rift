@@ -41,6 +41,7 @@
 | [f19-terminal-panel.md](plans/f19-terminal-panel.md) | 反馈 #19 第 5 批：右侧栏终端面板技术方案（已确认） |
 | [agent-images.md](plans/agent-images.md) | 对话页显示 Agent 返回的图片：工具结果图片和回答里的本地图片（决策 0065，已完成） |
 | [agent-media-links.md](plans/agent-media-links.md) | Agent 主动交付图片（MCP）、回答里的路径和网址可点击（决策 0066、0067） |
+| [chat.md](plans/chat.md) | 对话：不选项目也能让 Agent 干活（已确认，决策 0064） |
 
 ## feedback
 
