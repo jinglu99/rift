@@ -98,6 +98,7 @@ const waitingIn = (tasks: Task[]) =>
 // Tasks grouped by device, then working directory. This device ('') comes first, then devices in
 // the given order; devices missing from it still show, by name. Newest directories and tasks first.
 // projectName names directories that are projects on their device; others show the directory name.
+// Chats are left out: chatGroup gathers them across devices.
 export function groupTasks<T extends DeviceTask>(
   tasks: T[],
   order: string[],
@@ -106,6 +107,7 @@ export function groupTasks<T extends DeviceTask>(
 ): DeviceGroup<T>[] {
   const byDevice = new Map<string, Map<string, T[]>>();
   for (const t of tasks) {
+    if (t.chat) continue;
     let dirs = byDevice.get(t.device);
     if (!dirs) byDevice.set(t.device, (dirs = new Map()));
     const list = dirs.get(t.workdir);

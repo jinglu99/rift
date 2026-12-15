@@ -22,6 +22,7 @@ export function archivableIn<T extends Task & { device: string }>(
     (t) =>
       t.device === device &&
       t.workdir === workdir &&
+      !t.chat &&
       !t.archived &&
       canArchive(t.status),
   );
