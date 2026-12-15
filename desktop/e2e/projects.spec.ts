@@ -173,6 +173,7 @@ test('a project group shows its buttons on hover: new task starts there, the men
   await expect(menu.getByRole('menuitem')).toHaveText([
     '项目设置',
     '新建任务',
+    '搜索任务',
     '在访达中打开',
     '复制路径',
     '消息免打扰',

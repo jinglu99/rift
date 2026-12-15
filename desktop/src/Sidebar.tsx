@@ -91,6 +91,8 @@ export function Sidebar(props: {
   onProjectSettings: (device: string, workdir: string) => void;
   onArchive: (task: DeviceTask, archived: boolean) => void;
   onArchiveProject: (device: string, workdir: string) => void;
+  // Opens task search, limited to one project when given.
+  onSearch: (scope?: { device: string; workdir: string; name: string }) => void;
 }) {
   const devices = props.devices.length
     ? sortDevices(props.devices).map((d) => ({
@@ -160,6 +162,10 @@ export function Sidebar(props: {
         <button className="new-btn" onClick={props.onNew}>
           <Icon name="plus" size={16} />
           新建任务<kbd>⌘N</kbd>
+        </button>
+        <button className="search-btn" onClick={() => props.onSearch()}>
+          <Icon name="search" size={15} />
+          搜索任务<kbd>⌘K</kbd>
         </button>
       </div>
       <nav
@@ -335,6 +341,16 @@ export function Sidebar(props: {
               label: '新建任务',
               icon: 'pen',
               onPick: () => props.onNewIn(menu.device, menu.workdir),
+            },
+            {
+              label: '搜索任务',
+              icon: 'search',
+              onPick: () =>
+                props.onSearch({
+                  device: menu.device,
+                  workdir: menu.workdir,
+                  name: menu.name,
+                }),
             },
             {
               label: '在访达中打开',

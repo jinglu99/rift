@@ -54,6 +54,8 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:archive-project', device, workdir),
   commands: (device, agent, workdir) =>
     ipcRenderer.invoke('riftd:commands', device, agent, workdir),
+  search: (device, q, workdir) =>
+    ipcRenderer.invoke('riftd:search', device, q, workdir),
   watchDevices: (ids) => ipcRenderer.invoke('riftd:watch-devices', ids),
   notify: (note) => ipcRenderer.invoke('rift:notify', note),
   onOpenTask: (fn) => {

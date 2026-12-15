@@ -10,6 +10,7 @@ import { agentName, agentShort, modeName } from '../../shared/format';
 import { AskCard, AskStepBody } from './AskCard';
 import { Icon, type IconName } from './Icon';
 import { useFollow } from './follow';
+import { jumpTarget } from './search';
 import { Markdown } from './Markdown';
 import { agentList, currentStep, findAgent } from './panels/agents';
 import { backgroundList } from './panels/background';
@@ -283,13 +284,13 @@ function Blocks({ items, workdir, onOpen, onStep }: BlocksProps) {
     switch (b.kind) {
       case 'user':
         return (
-          <div key={b.key} className="me">
+          <div key={b.key} className="me" data-key={b.key}>
             {b.text}
           </div>
         );
       case 'say':
         return (
-          <div key={b.key} className="say md">
+          <div key={b.key} className="say md" data-key={b.key}>
             <Markdown text={b.text} />
           </div>
         );
@@ -427,6 +428,8 @@ export function TaskView(props: {
   online: boolean;
   everConnected: boolean;
   onRename: (title: string) => void;
+  // A search hit to scroll to; n changes for every jump, even to the same message.
+  focus?: { seq: number; n: number };
 }) {
   const { task, events, online } = props;
   const [editingTitle, setEditingTitle] = useState(false);
@@ -491,6 +494,26 @@ export function TaskView(props: {
   };
 
   const follow = useFollow(feedRef, items, task.id);
+  const { stay } = follow;
+  const jumped = useRef(0);
+
+  useEffect(() => {
+    const f = props.focus;
+    if (!f || jumped.current === f.n) return;
+    const key = jumpTarget(items, f.seq);
+    const el =
+      key === null
+        ? null
+        : feedRef.current?.querySelector<HTMLElement>(
+            `[data-key="${CSS.escape(key)}"]`,
+          );
+    if (!el) return;
+    jumped.current = f.n;
+    stay();
+    el.scrollIntoView({ block: 'center' });
+    el.classList.add('msg-flash');
+    setTimeout(() => el.classList.remove('msg-flash'), 1600);
+  }, [props.focus, items, stay]);
 
   const run = async (
     fn: () => Promise<{ ok: boolean; error?: string } | null>,

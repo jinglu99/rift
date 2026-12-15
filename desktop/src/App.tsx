@@ -10,6 +10,7 @@ import {
 } from '../../shared/state';
 import { checkTitle } from './rename';
 import { TaskView } from './TaskView';
+import { SearchDialog, type SearchScope } from './SearchDialog';
 import { hiddenKey, loadHidden, setHidden } from './hidden';
 import {
   type Context,
@@ -22,6 +23,7 @@ import {
 import type { ProjectRef } from './Projects';
 import type { ServiceState } from './rift';
 import { projectNamer } from '../../shared/projects';
+import { sortDevices } from '../../shared/devices';
 import type { Device, Info, Project } from '../../shared/types';
 
 function useNow(ms: number): Date {
@@ -108,6 +110,12 @@ export function App() {
     n: number;
     project: ProjectRef | null;
   }>({ n: 0, project: null });
+  // n remounts the dialog so each opening starts empty with its own scope.
+  const [search, setSearch] = useState<{
+    n: number;
+    scope: SearchScope | null;
+  } | null>(null);
+  const [focus, setFocus] = useState<{ seq: number; n: number }>();
   const routed = useRef(false);
   const now = useNow(30_000);
   const online = state.connection === 'up';
@@ -238,8 +246,15 @@ export function App() {
       ? (devices.find((d) => d.info.device_id === device)?.info.name ?? device)
       : '本机';
 
+  const openSearch = (scope: SearchScope | null = null) =>
+    setSearch((s) => ({ n: (s?.n ?? 0) + 1, scope }));
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey && e.key === 'k' && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        setSearch((s) => (s ? s : { n: 1, scope: null }));
+      }
       if (e.metaKey && e.key === 'n') {
         e.preventDefault();
         setDraft((d) => ({ ...d, device: '', workdir: undefined }));
@@ -321,6 +336,7 @@ export function App() {
         online={online}
         everConnected={state.everConnected}
         onRename={(title) => void rename(task, title)}
+        focus={focus}
       />
     );
   else
@@ -352,6 +368,7 @@ export function App() {
         onNew={() => newTask()}
         onNewIn={newTask}
         onProjectSettings={(device, path) => openSettings({ device, path })}
+        onSearch={(scope) => openSearch(scope ?? null)}
         hidden={hidden}
         onHide={(device, path) => hide({ device, path }, true)}
         onArchive={(t, archived) => void archive(t, archived)}
@@ -366,6 +383,25 @@ export function App() {
         now={now}
       />
       {body}
+      {search && (
+        <SearchDialog
+          key={search.n}
+          scope={search.scope}
+          devices={[
+            { id: '', name: '本机' },
+            ...sortDevices(devices)
+              .filter((d) => d.online && !d.local)
+              .map((d) => ({ id: d.info.device_id, name: d.info.name })),
+          ]}
+          projectName={projectNamer(projects)}
+          onClose={() => setSearch(null)}
+          onOpen={(key, seq) => {
+            setSearch(null);
+            select(key);
+            setFocus((f) => (seq ? { seq, n: (f?.n ?? 0) + 1 } : undefined));
+          }}
+        />
+      )}
       {notice && (
         <div className="toast" role="alert">
           {notice}

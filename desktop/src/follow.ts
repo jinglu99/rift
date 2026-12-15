@@ -81,5 +81,11 @@ export function useFollow(
     };
   }, [ref]);
 
-  return { away, unread, toBottom };
+  // stay stops following before a jump elsewhere in the feed, so new output cannot pull it back first.
+  const stay = useCallback(() => {
+    follow.current = false;
+    setAway(true);
+  }, []);
+
+  return { away, unread, toBottom, stay };
 }

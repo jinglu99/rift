@@ -20,6 +20,7 @@ import type {
   SlashCommand,
   StepOutput,
   Task,
+  TaskSearchHit,
   UpdateProjectRequest,
 } from '../../shared/types';
 
@@ -131,6 +132,12 @@ export type Rift = {
     agent: AgentKind,
     workdir: string,
   ): Promise<Reply<SlashCommand[]>>;
+  // Tasks on that device whose title or conversation contains q; workdir narrows it to one project.
+  search(
+    device: string,
+    q: string,
+    workdir?: string,
+  ): Promise<Reply<TaskSearchHit[]>>;
   // Follow the events of these remote devices too.
   watchDevices(ids: string[]): Promise<void>;
   // Shows a system notification; clicking it comes back through onOpenTask with its key.

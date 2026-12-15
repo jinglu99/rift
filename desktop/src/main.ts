@@ -309,6 +309,17 @@ app.whenReady().then(() => {
       sender.send('rift:open-task', note.key);
     });
   });
+  ipcMain.handle(
+    'riftd:search',
+    (_e, device: string, q: string, workdir?: string) => {
+      const params = new URLSearchParams({ q: String(q) });
+      if (workdir) params.set('workdir', String(workdir));
+      return riftdRequest(
+        'GET',
+        devicePath(String(device ?? ''), `/v1/tasks/search?${params}`),
+      );
+    },
+  );
   ipcMain.handle('riftd:watch-devices', (_e, ids: string[]) =>
     stream.watch(Array.isArray(ids) ? ids.map(String) : []),
   );
