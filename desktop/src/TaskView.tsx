@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { agentName, agentShort, modeName } from '../../shared/format';
 import { Icon, type IconName } from './Icon';
 import {
@@ -11,6 +11,7 @@ import {
   toggleChanges,
 } from './drawer';
 import { Markdown } from './Markdown';
+import { useSideWidth } from './SideHandle';
 import { TitleEditor } from './TitleEditor';
 import {
   type AgentCard,
@@ -177,6 +178,8 @@ function AgentDrawer(props: {
   onOpen: (key: string) => void;
   onBack: () => void;
   onClose: () => void;
+  width: number;
+  handle: ReactNode;
 }) {
   const { card, workdir } = props;
   const now = card.state === 'running' ? currentStep(card.items) : null;
@@ -186,7 +189,12 @@ function AgentDrawer(props: {
     if (el) el.scrollTop = el.scrollHeight;
   }, [card]);
   return (
-    <aside className="insp" aria-label="子 agent">
+    <aside
+      className="insp"
+      aria-label="子 agent"
+      style={{ width: props.width }}
+    >
+      {props.handle}
       <div className="itabs">
         {props.nested && (
           <button className="ibtn" onClick={props.onBack}>
@@ -254,6 +262,7 @@ export function TaskView(props: {
     [events, task.workdir],
   );
   const [side, setSide] = useState<Side>(null);
+  const sideWidth = useSideWidth();
   const agent = side?.kind === 'agent' ? findAgent(items, side.path) : null;
   const [file, setFile] = useState(0);
   const [text, setText] = useState('');
@@ -554,10 +563,17 @@ export function TaskView(props: {
           onOpen={(key) => setSide((s) => enterAgent(s, key))}
           onBack={() => setSide(back)}
           onClose={() => setSide(null)}
+          width={sideWidth.width}
+          handle={sideWidth.handle}
         />
       )}
       {side?.kind === 'changes' && (
-        <aside className="insp" aria-label="改动">
+        <aside
+          className="insp"
+          aria-label="改动"
+          style={{ width: sideWidth.width }}
+        >
+          {sideWidth.handle}
           <div className="itabs">
             <span className="itab">
               改动 <span className="tnum">{changed.length}</span>
