@@ -396,11 +396,11 @@ func (m *Manager) checkStagingAttachments(ctx context.Context, by Creator, ids [
 	recs := make([]store.AttachmentRecord, 0, len(ids))
 	for _, id := range ids {
 		rec, err := m.opt.Store.Attachment(ctx, id)
-		if errors.Is(err, store.ErrNotFound) || rec.TaskID != "" || rec.OwnerKey != ownerKey {
-			return nil, &UserError{"附件不存在或已过期，请重新上传"}
-		}
-		if err != nil {
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return nil, err
+		}
+		if err != nil || rec.TaskID != "" || rec.OwnerKey != ownerKey {
+			return nil, &UserError{"附件不存在或已过期，请重新上传"}
 		}
 		if ts, err := time.Parse(time.RFC3339Nano, rec.CreatedAt); err == nil && ts.Before(cutoff) {
 			return nil, &UserError{"附件不存在或已过期，请重新上传"}
@@ -473,11 +473,11 @@ func (m *Manager) resolveTaskAttachments(ctx context.Context, taskID string, ids
 	refs := make([]protocol.AttachmentRef, 0, len(ids))
 	for _, id := range ids {
 		rec, err := m.opt.Store.Attachment(ctx, id)
-		if errors.Is(err, store.ErrNotFound) || rec.TaskID != taskID {
-			return nil, &UserError{"附件不存在或不属于这个任务"}
-		}
-		if err != nil {
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return nil, err
+		}
+		if err != nil || rec.TaskID != taskID {
+			return nil, &UserError{"附件不存在或不属于这个任务"}
 		}
 		p := filepath.Join(rootBase, taskID, rec.DiskName)
 		if st, err := os.Stat(p); err != nil || !st.Mode().IsRegular() {
@@ -533,11 +533,11 @@ func (m *Manager) OpenAttachment(ctx context.Context, taskID, attID string) (pro
 		return none, nil, ErrAttachmentNotFound
 	}
 	rec, err := m.opt.Store.Attachment(ctx, attID)
-	if errors.Is(err, store.ErrNotFound) || rec.TaskID != taskID {
-		return none, nil, ErrAttachmentNotFound
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return none, nil, err
+	}
+	if err != nil || rec.TaskID != taskID {
+		return none, nil, ErrAttachmentNotFound
 	}
 	if !validSegment(rec.DiskName) {
 		return none, nil, ErrAttachmentNotFound

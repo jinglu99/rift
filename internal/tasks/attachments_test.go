@@ -907,6 +907,25 @@ func TestAttachmentBelongsToOneTask(t *testing.T) {
 	}
 }
 
+// A failing database is not the same as a missing upload: the user must not be told to upload again.
+func TestAttachmentDatabaseErrorsAreNotHidden(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	if err := e.st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var ue *UserError
+	if _, err := e.m.checkStagingAttachments(ctx, Creator{}, []string{"a_x"}); err == nil || errors.As(err, &ue) {
+		t.Fatalf("check staging = %v, want the database error", err)
+	}
+	if _, err := e.m.resolveTaskAttachments(ctx, "t_x", []string{"a_x"}); err == nil || errors.As(err, &ue) {
+		t.Fatalf("resolve = %v, want the database error", err)
+	}
+	if _, rc, err := e.m.OpenAttachment(ctx, "t_x", "a_x"); err == nil || errors.Is(err, ErrAttachmentNotFound) || rc != nil {
+		t.Fatalf("open = %v, want the database error", err)
+	}
+}
+
 func TestToolResultImageFailureDoesNotStopTheTask(t *testing.T) {
 	e := setup(t)
 	task := e.create(t, protocol.PermissionAll, "hi")
