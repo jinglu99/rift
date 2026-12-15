@@ -64,6 +64,10 @@ const config: ForgeConfig = {
     // at package time, before code signing the application
     new FusesPlugin({
       version: FuseVersion.V1,
+      // codesign only exists on macOS; Mac packages built elsewhere are ad-hoc signed afterwards (decision 0075).
+      ...(process.platform !== 'darwin' && {
+        resetAdHocDarwinSignature: false,
+      }),
       [FuseV1Options.RunAsNode]: false,
       [FuseV1Options.EnableCookieEncryption]: true,
       [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,

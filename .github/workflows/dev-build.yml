@@ -43,10 +43,11 @@ jobs:
       - run: make release RELEASE_TAG="$TAG"
       - run: gh release upload "$TAG" bin/release/* --clobber
 
-  desktop-macos:
+  # Built on Linux so it never waits for a macOS runner; rcodesign gives it the ad-hoc signature Apple silicon needs.
+  desktop-mac:
     needs: page
-    runs-on: macos-latest
-    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -58,8 +59,15 @@ jobs:
           cache: npm
           cache-dependency-path: desktop/package-lock.json
       - run: make setup-desktop
-      - run: make desktop-package
-      - run: gh release upload "$TAG" desktop/out/make/zip/darwin/arm64/*.zip --clobber
+      - name: Install rcodesign
+        run: |
+          f=apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz
+          gh release download apple-codesign/0.29.0 --repo indygreg/apple-platform-rs --pattern "$f*"
+          echo "$(cut -d' ' -f1 "$f.sha256")  $f" | sha256sum -c
+          tar xzf "$f"
+          sudo install apple-codesign-*/rcodesign /usr/local/bin/
+      - run: make desktop-mac-zip
+      - run: gh release upload "$TAG" bin/rift-*-macos-arm64.zip --clobber
 
   android:
     needs: page

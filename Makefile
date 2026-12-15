@@ -4,7 +4,7 @@ PUBLIC_NPM := https://registry.npmjs.org
 VERSION := $(shell cat VERSION)
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: setup setup-desktop setup-mobile build dist release check go-check desktop-check mobile-check mobile-native mobile-apk e2e e2e-ci e2e-lan lan-ci-install ci-watch desktop-riftd desktop-package icons fmt dev-riftd dev-desktop dev-mobile clean
+.PHONY: setup setup-desktop setup-mobile build dist release check go-check desktop-check mobile-check mobile-native mobile-apk e2e e2e-ci e2e-lan lan-ci-install ci-watch desktop-riftd desktop-package desktop-mac-zip icons fmt dev-riftd dev-desktop dev-mobile clean
 
 setup: setup-desktop setup-mobile
 
@@ -103,6 +103,10 @@ dev-desktop:
 # Needs gomobile, the Android SDK/NDK and JDK 17; not part of check or CI.
 mobile-native:
 	scripts/mobile-native.sh
+
+# Apple-silicon Mac zip of the desktop app, buildable on Linux too (rcodesign signs it there; decision 0075).
+desktop-mac-zip:
+	scripts/desktop-mac-zip.sh
 
 # Signed release APK in bin/; the key stays on the owner's computer (decision 0026). CI only builds the debug-signed test variant (decision 0075).
 mobile-apk:

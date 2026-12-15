@@ -72,6 +72,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `make lan-ci-install` | 在测试 Mac 上安装或更新 e2e 队列（多个任务同时要跑时按先后排队，决策 0074） |
 | `make desktop-riftd` | 按 `VERSION` 编译要放进桌面端安装包的 riftd 到 `bin/app/riftd`（决策 0029） |
 | `make desktop-package` | 编好 riftd 后打出桌面端安装包到 `desktop/out/make/` |
+| `make desktop-mac-zip` | 打出 Apple 芯片 Mac 的桌面端 zip 到 `bin/`，在 Linux 上也能打（需要 rcodesign 补签名，决策 0075） |
 | `make go-check` / `desktop-check` / `mobile-check` | 只检查一部分 |
 | `make fmt` | 自动格式化 Go 和桌面端 |
 | `make build` | 编译 Go 程序到 `bin/` |

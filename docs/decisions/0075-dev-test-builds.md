@@ -12,7 +12,7 @@
 - 测试包发布在 GitHub Releases 里固定的预发布页 `dev-build`：每轮先删掉旧页面和标签，在这次提交上重建，下载地址不变。预发布不算“最新版本”，不影响 `install.sh` 默认装的正式版。
 - 包含三类，各自打好就传：
   - riftd 和 rift-server（Linux amd64/arm64、macOS arm64）、`SHA256SUMS`，以及固定到 `dev-build` 的 `install.sh`（`make release RELEASE_TAG=dev-build`）；
-  - Mac 桌面端安装包（`make desktop-package` 的 zip，在 GitHub 的 macOS 机器上打，未签名；分不到机器时这一轮就没有）；
+  - Mac 桌面端 zip（`make desktop-mac-zip`，Apple 芯片）：在 Linux 机器上打，不用排 macOS 机器。Apple 芯片要求所有可执行文件都有签名，Mac 上打包时 Electron 会自动补临时签名（ad-hoc），Linux 上没有 `codesign`，所以打包时跳过这一步，打完用 [rcodesign](https://github.com/indygreg/apple-platform-rs)（固定 0.29.0，校验 SHA-256）补上。没有开发者证书，Gatekeeper 不放行，第一次打开要右键选“打开”；这一点和 Mac 上打的无证书包一样。2026-12-15 验证过：签名经 `codesign --verify --deep --strict` 检查有效，测试 Mac 上用这个包跑完整 e2e 通过；
   - 安卓测试版 APK（`RIFT_APP_VARIANT=test make mobile-apk`）。
 - 安卓测试版：包名 `wang.jinglu.rift.test`、名称“Rift 测试版”、链接前缀 `rift-test`（`mobile/plugins/variant.js`），可以和正式版同时安装；用 Android 工程自带的调试密钥签名，不在 GitHub 上存任何签名密钥。正式密钥仍按决策 0026 只放在负责人电脑上，正式 APK 仍在那里打。
 
@@ -22,4 +22,4 @@
 
 ## 影响
 
-`.github/workflows/dev-build.yml`、`scripts/mobile-apk.sh`、`scripts/release-assets.sh`、`Makefile`（`release` 的 `RELEASE_TAG`）、`mobile/app.config.js`、`mobile/plugins/variant.js`、`AGENTS.md`、决策 0026。
+`.github/workflows/dev-build.yml`、`scripts/desktop-mac-zip.sh`、`desktop/forge.config.mts`、`scripts/mobile-apk.sh`、`scripts/release-assets.sh`、`Makefile`（`release` 的 `RELEASE_TAG`、`desktop-mac-zip`）、`mobile/app.config.js`、`mobile/plugins/variant.js`、`AGENTS.md`、决策 0026。
