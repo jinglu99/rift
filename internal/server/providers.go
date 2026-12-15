@@ -103,7 +103,7 @@ func (s *Server) PutProvider(ctx context.Context, cred, id string, p protocol.Pr
 	if err := providers.Validate(p); err != nil {
 		return protocol.ProviderConfig{}, badRequest(err.Error())
 	}
-	if err := s.ownComputer(ctx, c.userID, p.HomeDeviceID); err != nil {
+	if err := s.checkHome(ctx, c.userID, id, p); err != nil {
 		return protocol.ProviderConfig{}, err
 	}
 	models, err := json.Marshal(p.Models)
@@ -135,6 +135,21 @@ func (s *Server) PutProvider(ctx context.Context, cred, id string, p protocol.Pr
 	}
 	p.Revision, p.UpdatedAt = p.Revision+1, now
 	return p, nil
+}
+
+// checkHome requires a new or moved home to be one of the account's computers; an unchanged home may since have been removed.
+func (s *Server) checkHome(ctx context.Context, userID, id string, p protocol.ProviderConfig) error {
+	if p.Revision != 0 {
+		var home string
+		err := s.db.QueryRowContext(ctx, `SELECT home_device_id FROM account_providers WHERE user_id = ? AND id = ? AND deleted_at IS NULL`, userID, id).Scan(&home)
+		switch {
+		case err == nil && home == p.HomeDeviceID:
+			return nil
+		case err != nil && !errors.Is(err, sql.ErrNoRows):
+			return fmt.Errorf("find provider: %w", err)
+		}
+	}
+	return s.ownComputer(ctx, userID, p.HomeDeviceID)
 }
 
 // providerMiss explains a write that matched nothing: gone, or changed since it was read.

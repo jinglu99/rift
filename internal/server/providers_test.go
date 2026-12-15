@@ -243,3 +243,28 @@ func TestProvidersHTTPRejectsSecretFields(t *testing.T) {
 		t.Fatalf("delete = %d", resp.StatusCode)
 	}
 }
+
+// A removed home device must not lock the provider: other devices can still edit it, or take it over as home.
+func TestProviderOutlivesItsHomeDevice(t *testing.T) {
+	r := newProviderRig(t)
+	ctx := context.Background()
+	p, err := r.s.PutProvider(ctx, r.mac.DeviceCredential, "p_1", r.cfg())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.s.RemoveDevice(ctx, r.box.DeviceCredential, r.mac.DeviceID); err != nil {
+		t.Fatal(err)
+	}
+	p.Name = "改名"
+	if p, err = r.s.PutProvider(ctx, r.box.DeviceCredential, "p_1", p); err != nil {
+		t.Fatalf("edit after home removed: %v", err)
+	}
+	p.HomeDeviceID = r.box.DeviceID
+	if p, err = r.s.PutProvider(ctx, r.box.DeviceCredential, "p_1", p); err != nil || p.HomeDeviceID != r.box.DeviceID {
+		t.Fatalf("move home = %+v %v", p, err)
+	}
+	// Moving home still has to land on one of the account's computers.
+	p.HomeDeviceID = r.mac.DeviceID
+	_, err = r.s.PutProvider(ctx, r.box.DeviceCredential, "p_1", p)
+	wantStatus(t, err, http.StatusNotFound)
+}
