@@ -21,16 +21,49 @@ func (m *Manager) SetArchived(ctx context.Context, id string, archived bool) (pr
 		return protocol.Task{}, err
 	}
 	t.mu.Lock()
-	defer t.mu.Unlock()
-	if archived {
-		switch t.t.Status {
-		case protocol.TaskRunning:
-			return protocol.Task{}, ErrArchiveRunning
-		case protocol.TaskWaiting:
-			return protocol.Task{}, ErrArchiveWaiting
+	if !archived {
+		defer t.mu.Unlock()
+		if chatArchived(t) {
+			return protocol.Task{}, ErrChatArchived
 		}
+		return m.saveArchived(ctx, t, false)
 	}
-	return m.saveArchived(ctx, t, archived)
+	if err := archivable(t); err != nil || !t.t.Chat || t.t.Archived {
+		defer t.mu.Unlock()
+		if err != nil {
+			return protocol.Task{}, err
+		}
+		return m.saveArchived(ctx, t, true)
+	}
+	// A chat's idle process may still run background commands in the folder: end it before deleting.
+	// Close waits for the process, whose pump needs t.mu, so it runs unlocked.
+	sess := t.sess
+	t.mu.Unlock()
+	if sess != nil {
+		_ = sess.Close()
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if err := archivable(t); err != nil {
+		return protocol.Task{}, err
+	}
+	saved, err := m.saveArchived(ctx, t, true)
+	if err != nil {
+		return protocol.Task{}, err
+	}
+	m.removeChatDir(t.t.Workdir)
+	return saved, nil
+}
+
+// archivable says why a task cannot be archived now, if it cannot. Caller holds t.mu.
+func archivable(t *task) error {
+	switch t.t.Status {
+	case protocol.TaskRunning:
+		return ErrArchiveRunning
+	case protocol.TaskWaiting:
+		return ErrArchiveWaiting
+	}
+	return nil
 }
 
 // ArchiveWorkdir archives every finished task in workdir and returns their IDs; running and waiting tasks stay.
@@ -62,7 +95,8 @@ func (m *Manager) ArchiveWorkdir(ctx context.Context, workdir string) ([]string,
 func (m *Manager) archiveIfFinished(ctx context.Context, t *task, workdir string) (string, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.t.Workdir != workdir || t.t.Archived || active(t) {
+	// Archiving a chat deletes its folder, so chats are only archived one at a time.
+	if t.t.Workdir != workdir || t.t.Archived || t.t.Chat || active(t) {
 		return "", nil
 	}
 	if _, err := m.saveArchived(ctx, t, true); err != nil {

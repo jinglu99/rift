@@ -539,6 +539,9 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if chatArchived(t) {
+		return none, ErrChatArchived
+	}
 	if err := m.restoreInit(ctx, t); err != nil {
 		return none, err
 	}
@@ -700,6 +703,9 @@ func (m *Manager) SteerQueued(ctx context.Context, id, qid string) error {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if chatArchived(t) {
+		return ErrChatArchived
+	}
 	if err := m.restoreInit(ctx, t); err != nil {
 		return err
 	}
@@ -729,6 +735,9 @@ func (m *Manager) ResumeQueue(ctx context.Context, id string) error {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if chatArchived(t) {
+		return ErrChatArchived
+	}
 	if err := m.restoreInit(ctx, t); err != nil {
 		return err
 	}

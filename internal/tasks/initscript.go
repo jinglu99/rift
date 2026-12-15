@@ -131,6 +131,9 @@ func (m *Manager) RetryInitScript(ctx context.Context, id string) error {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if chatArchived(t) {
+		return ErrChatArchived
+	}
 	if t.scriptCancel != nil {
 		return ErrInitRunning
 	}

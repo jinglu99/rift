@@ -286,3 +286,164 @@ func TestChatFolderRecreated(t *testing.T) {
 		t.Fatalf("not resumed: %q", got)
 	}
 }
+
+func (e *env) archiveChat(t *testing.T, id string) protocol.Task {
+	t.Helper()
+	task, err := e.m.SetArchived(context.Background(), id, true)
+	if err != nil || !task.Archived {
+		t.Fatalf("archive: %+v %v", task, err)
+	}
+	return task
+}
+
+func TestArchiveChatDeletesFolder(t *testing.T) {
+	e, root := chatEnv(t)
+	task := e.createChat(t, "hi")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	if err := os.WriteFile(filepath.Join(task.Workdir, "out.txt"), []byte("ok"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "keep.txt")
+	if err := os.WriteFile(outside, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(task.Workdir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	e.archiveChat(t, task.ID)
+	if got := entries(t, root); len(got) != 0 {
+		t.Fatalf("chat folder left behind: %v", got)
+	}
+	if _, err := os.Stat(outside); err != nil {
+		t.Fatalf("a link inside the folder took its target along: %v", err)
+	}
+	// The process kept alive for IdleTimeout is gone too.
+	it, _ := e.m.get(task.ID)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		it.mu.Lock()
+		gone := it.sess == nil
+		it.mu.Unlock()
+		if gone {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("agent process still running after archive")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got, _ := e.m.Task(context.Background(), task.ID); got.Status != protocol.TaskIdle || !got.Archived {
+		t.Fatalf("after archive: %+v", got)
+	}
+}
+
+func TestArchiveChatBusyKeepsFolder(t *testing.T) {
+	e, _ := chatEnv(t)
+	task := e.createChat(t, "[[bash ls]]")
+	e.wait(t, task.ID, protocol.TaskWaiting)
+	if _, err := e.m.SetArchived(context.Background(), task.ID, true); !errors.Is(err, ErrArchiveWaiting) {
+		t.Fatalf("archive waiting chat: %v", err)
+	}
+	if _, err := os.Stat(task.Workdir); err != nil {
+		t.Fatalf("folder of a busy chat: %v", err)
+	}
+}
+
+func TestArchiveChatOnlyDeletesItsOwnFolder(t *testing.T) {
+	e, root := chatEnv(t)
+	task := e.createChat(t, "hi")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	nested := filepath.Join(task.Workdir, "sub")
+	if err := os.Mkdir(nested, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{e.workdir, root, nested, filepath.Join(root, "..", "对话", filepath.Base(task.Workdir), "sub")} {
+		keep := filepath.Join(dir, "keep.txt")
+		if err := os.WriteFile(keep, []byte("keep"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		e.m.removeChatDir(dir)
+		if _, err := os.Stat(keep); err != nil {
+			t.Fatalf("removeChatDir(%s) deleted it: %v", dir, err)
+		}
+	}
+
+	// The folder swapped for a link: archiving removes the link, not what it points to.
+	other := t.TempDir()
+	keep := filepath.Join(other, "keep.txt")
+	if err := os.WriteFile(keep, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(task.Workdir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, task.Workdir); err != nil {
+		t.Fatal(err)
+	}
+	e.archiveChat(t, task.ID)
+	if _, err := os.Stat(keep); err != nil {
+		t.Fatalf("followed the link: %v", err)
+	}
+	if _, err := os.Lstat(task.Workdir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("link left behind: %v", err)
+	}
+}
+
+func TestArchivedChatIsReadOnly(t *testing.T) {
+	e, _ := chatEnv(t)
+	ctx := context.Background()
+	task := e.createChat(t, "hi")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	e.archiveChat(t, task.ID)
+
+	for _, mode := range []protocol.SendMode{"", protocol.SendSteer, protocol.SendQueue} {
+		msgN++
+		if _, err := e.m.Send(ctx, task.ID, protocol.SendMessageRequest{Text: "再来", ClientMsgID: fmt.Sprint("m", msgN), Mode: mode}); !errors.Is(err, ErrChatArchived) {
+			t.Fatalf("send %q: %v", mode, err)
+		}
+	}
+	if _, err := e.m.SetArchived(ctx, task.ID, false); !errors.Is(err, ErrChatArchived) {
+		t.Fatalf("unarchive: %v", err)
+	}
+	if err := e.m.ResumeQueue(ctx, task.ID); !errors.Is(err, ErrChatArchived) {
+		t.Fatalf("resume queue: %v", err)
+	}
+	if err := e.m.SteerQueued(ctx, task.ID, "q_x"); !errors.Is(err, ErrChatArchived) {
+		t.Fatalf("steer queued: %v", err)
+	}
+	if err := e.m.RetryInitScript(ctx, task.ID); !errors.Is(err, ErrChatArchived) {
+		t.Fatalf("retry init: %v", err)
+	}
+	if _, err := os.Stat(task.Workdir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("folder came back: %v", err)
+	}
+	// Still read-only after a restart.
+	e.m.Close()
+	e.m = e.newManager(t)
+	msgN++
+	if _, err := e.m.Send(ctx, task.ID, protocol.SendMessageRequest{Text: "再来", ClientMsgID: fmt.Sprint("m", msgN)}); !errors.Is(err, ErrChatArchived) {
+		t.Fatalf("send after restart: %v", err)
+	}
+
+	proj := e.create(t, protocol.PermissionAsk, "hi")
+	e.wait(t, proj.ID, protocol.TaskIdle)
+	if _, err := e.m.SetArchived(ctx, proj.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := e.m.SetArchived(ctx, proj.ID, false); err != nil || got.Archived {
+		t.Fatalf("project task unarchive: %+v %v", got, err)
+	}
+}
+
+func TestArchiveWorkdirSkipsChats(t *testing.T) {
+	e, _ := chatEnv(t)
+	task := e.createChat(t, "hi")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	ids, err := e.m.ArchiveWorkdir(context.Background(), task.Workdir)
+	if err != nil || len(ids) != 0 {
+		t.Fatalf("batch archive took a chat: %v %v", ids, err)
+	}
+	if _, err := os.Stat(task.Workdir); err != nil {
+		t.Fatal(err)
+	}
+}
