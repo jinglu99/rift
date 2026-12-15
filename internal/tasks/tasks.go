@@ -590,6 +590,37 @@ func (m *Manager) SetPermissionMode(ctx context.Context, id string, mode protoco
 	return t.t, nil
 }
 
+// MaxTitleLen is the longest title a user may set, in characters.
+const MaxTitleLen = 100
+
+// SetTitle renames a task and logs a title event so watching clients update.
+func (m *Manager) SetTitle(ctx context.Context, id, title string) (protocol.Task, error) {
+	title = strings.TrimSpace(title)
+	switch {
+	case title == "":
+		return protocol.Task{}, &UserError{"任务名称不能为空"}
+	case utf8.RuneCountInString(title) > MaxTitleLen:
+		return protocol.Task{}, &UserError{fmt.Sprintf("任务名称最长 %d 个字", MaxTitleLen)}
+	}
+	t, err := m.get(id)
+	if err != nil {
+		return protocol.Task{}, err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.t.Title == title {
+		return t.t, nil
+	}
+	t.t.Title = title
+	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventTitle, Text: title}); err != nil {
+		return protocol.Task{}, err
+	}
+	if err := m.saveTask(ctx, t); err != nil {
+		return protocol.Task{}, err
+	}
+	return t.t, nil
+}
+
 // Close stops every agent process; their tasks end up interrupted.
 func (m *Manager) Close() {
 	m.mu.Lock()

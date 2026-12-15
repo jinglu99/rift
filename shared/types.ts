@@ -26,7 +26,8 @@ export type EventType =
   | 'turn_done'
   | 'status'
   | 'error'
-  | 'raw';
+  | 'raw'
+  | 'title';
 
 export type AgentInfo = {
   kind: AgentKind;
@@ -120,6 +121,10 @@ export type PermissionDecisionResponse = {
 
 export type SetPermissionModeRequest = {
   permission_mode: PermissionMode;
+};
+
+export type SetTitleRequest = {
+  title: string;
 };
 
 export type WorkdirRequest = {

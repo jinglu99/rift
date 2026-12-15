@@ -600,3 +600,53 @@ func TestInterruptKillsAgentThatKeepsRunning(t *testing.T) {
 		t.Fatalf("killed after %v, before the grace period", d)
 	}
 }
+
+func TestSetTitle(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	task := e.create(t, protocol.PermissionAsk, "hi")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	ch, cancel := e.m.Subscribe(16)
+	defer cancel()
+
+	var ue *UserError
+	for _, bad := range []struct{ in, msg string }{
+		{"   \n\t", "不能为空"},
+		{strings.Repeat("名", 101), "100"},
+	} {
+		if _, err := e.m.SetTitle(ctx, task.ID, bad.in); !errors.As(err, &ue) || !strings.Contains(ue.Msg, bad.msg) {
+			t.Fatalf("SetTitle(%q): %v", bad.in, err)
+		}
+	}
+	if _, err := e.m.SetTitle(ctx, "t_nope", "x"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown task: %v", err)
+	}
+
+	long := strings.Repeat("名", 100)
+	got, err := e.m.SetTitle(ctx, task.ID, "  "+long+"  ")
+	if err != nil || got.Title != long {
+		t.Fatalf("%+v %v", got, err)
+	}
+	evs := find(e.events(t, task.ID), protocol.EventTitle)
+	if len(evs) != 1 || evs[0].Text != long || evs[0].Seq != got.LastSeq {
+		t.Fatalf("title events %+v, last_seq %d", evs, got.LastSeq)
+	}
+	var sawEvent, sawTask bool
+	for !sawEvent || !sawTask {
+		select {
+		case n := <-ch:
+			sawEvent = sawEvent || (n.Event != nil && n.Event.Type == protocol.EventTitle)
+			sawTask = sawTask || (n.Task != nil && n.Task.Title == long)
+		case <-time.After(2 * time.Second):
+			t.Fatalf("broadcast event=%v task=%v", sawEvent, sawTask)
+		}
+	}
+
+	e.send(t, task.ID, "再来一句")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	e.m.Close()
+	e.m = e.newManager(t)
+	if after, _ := e.m.Task(ctx, task.ID); after.Title != long {
+		t.Fatalf("after restart title %q", after.Title)
+	}
+}

@@ -211,6 +211,14 @@ func (s Services) mount(mux *http.ServeMux) {
 		t, err := s.Tasks.SetPermissionMode(r.Context(), r.PathValue("id"), req.PermissionMode)
 		reply(w, http.StatusOK, t, err)
 	})
+	mux.HandleFunc("PUT /v1/tasks/{id}/title", func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.SetTitleRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		t, err := s.Tasks.SetTitle(r.Context(), r.PathValue("id"), req.Title)
+		reply(w, http.StatusOK, t, err)
+	})
 	mux.HandleFunc("GET /v1/events", s.stream)
 }
 

@@ -11,7 +11,7 @@ import (
 
 var protocolTypes = []any{
 	Info{}, AgentInfo{}, Load{}, Task{}, Event{}, CreateTaskRequest{}, SendMessageRequest{},
-	PermissionDecisionRequest{}, PermissionDecisionResponse{}, SetPermissionModeRequest{},
+	PermissionDecisionRequest{}, PermissionDecisionResponse{}, SetPermissionModeRequest{}, SetTitleRequest{},
 	WorkdirRequest{}, ErrorResponse{}, JoinRequest{}, JoinResponse{}, RegisterDeviceRequest{},
 	TokenResponse{}, ServerDevice{}, JoinCommandRequest{}, JoinCommandResponse{}, JoinServerRequest{}, PubkeyResponse{}, Device{},
 }

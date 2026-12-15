@@ -185,6 +185,8 @@ func TestTaskEndpoints(t *testing.T) {
 		{"bad decision", "POST", perm, protocol.PermissionDecisionRequest{Decision: "maybe"}, 400, "decision"},
 		{"unknown request", "POST", "/v1/tasks/" + task.ID + "/permissions/nope", protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}, 404, ""},
 		{"bad mode", "PUT", "/v1/tasks/" + task.ID + "/permission_mode", protocol.SetPermissionModeRequest{PermissionMode: "yolo"}, 400, "档位"},
+		{"empty title", "PUT", "/v1/tasks/" + task.ID + "/title", protocol.SetTitleRequest{Title: "  "}, 400, "不能为空"},
+		{"title of unknown task", "PUT", "/v1/tasks/t_nope/title", protocol.SetTitleRequest{Title: "x"}, 404, "任务不存在"},
 		{"relative workdir", "POST", "/v1/workdirs", protocol.WorkdirRequest{Path: "proj"}, 400, ""},
 		{"approve", "POST", perm, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}, 200, ""},
 		{"approve again", "POST", perm, protocol.PermissionDecisionRequest{Decision: protocol.DecisionDeny}, 409, "已经处理过"},
@@ -219,9 +221,12 @@ func TestTaskEndpoints(t *testing.T) {
 	if code := e.do(t, "PUT", "/v1/tasks/"+task.ID+"/permission_mode", protocol.SetPermissionModeRequest{PermissionMode: protocol.PermissionAuto}, &updated); code != 200 || updated.PermissionMode != protocol.PermissionAuto {
 		t.Fatalf("mode: %d %+v", code, updated)
 	}
+	if code := e.do(t, "PUT", "/v1/tasks/"+task.ID+"/title", protocol.SetTitleRequest{Title: " 新名字 "}, &updated); code != 200 || updated.Title != "新名字" {
+		t.Fatalf("title: %d %+v", code, updated)
+	}
 	var list []protocol.Task
 	e.do(t, "GET", "/v1/tasks", nil, &list)
-	if len(list) != 1 || list[0].ID != task.ID {
+	if len(list) != 1 || list[0].ID != task.ID || list[0].Title != "新名字" {
 		t.Fatalf("list %+v", list)
 	}
 	var limited []protocol.Event

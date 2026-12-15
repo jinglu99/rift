@@ -212,6 +212,13 @@ func TestTaskLifecycleSurvivesRestart(t *testing.T) {
 	r.wait(task.ID, protocol.TaskInterrupted)
 	send(task.ID, "记住 42", "m2")
 	r.wait(task.ID, protocol.TaskIdle)
+	var renamed protocol.Task
+	if code := r.do("PUT", "/v1/tasks/"+task.ID+"/title", protocol.SetTitleRequest{Title: "跑测试"}, &renamed); code != 200 || renamed.Title != "跑测试" {
+		t.Fatalf("rename: %d %+v", code, renamed)
+	}
+	if ev := lastOf(r.events(task.ID), protocol.EventTitle); ev.Text != "跑测试" {
+		t.Fatalf("title event %+v", ev)
+	}
 	before := r.events(task.ID)
 
 	waiting, _ := create("[[bash make deploy]]", "c2")
@@ -225,6 +232,10 @@ func TestTaskLifecycleSurvivesRestart(t *testing.T) {
 	}
 	if res := lastOf(r.events(waiting.ID), protocol.EventPermissionResolved); res.Reason != protocol.ResolvedByExpiry {
 		t.Fatalf("pending approval after restart %+v", res)
+	}
+	var reloaded protocol.Task
+	if r.do("GET", "/v1/tasks/"+task.ID, nil, &reloaded); reloaded.Title != "跑测试" {
+		t.Fatalf("title after restart %q", reloaded.Title)
 	}
 	after := r.events(task.ID)
 	if len(after) != len(before) || after[len(after)-1].Seq != before[len(before)-1].Seq {

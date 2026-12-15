@@ -169,6 +169,11 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 	}
 	bd.wait(task.ID, protocol.TaskIdle)
 	waitLine(t, stream, task.ID)
+	var renamed protocol.Task
+	if code := a.do("PUT", viaA+"/v1/tasks/"+task.ID+"/title", protocol.SetTitleRequest{Title: "远程改名"}, &renamed); code != 200 || renamed.Title != "远程改名" {
+		t.Fatalf("rename via A: %d %+v", code, renamed)
+	}
+	waitLine(t, stream, `"type":"title"`)
 
 	// Tailnet callers need a valid identity token for their own node.
 	idA, err := serverclient.LoadIdentity(filepath.Join(a.home(), ".rift", "identity.json"))
@@ -187,12 +192,18 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		{"A without a token", aInfo.DeviceID, "GET", "/v1/info", "", 403},
 		{"unknown node with A's token", "nstranger", "GET", "/v1/info", "Rift " + tok, 403},
 		// Owner-only routes do not exist on the tailnet port, even for the owner's own devices.
+		{"rename with its token", aInfo.DeviceID, "PUT", "/v1/tasks/" + task.ID + "/title", "Rift " + tok, 200},
+		{"rename without a token", aInfo.DeviceID, "PUT", "/v1/tasks/" + task.ID + "/title", "", 403},
+		{"rename from unknown node", "nstranger", "PUT", "/v1/tasks/" + task.ID + "/title", "Rift " + tok, 403},
 		{"remote workdir add", aInfo.DeviceID, "POST", "/v1/workdirs", "Rift " + tok, 404},
 		{"remote device list", aInfo.DeviceID, "GET", "/v1/devices", "Rift " + tok, 404},
 	} {
 		body := ""
-		if c.method == "POST" {
+		switch c.method {
+		case "POST":
 			body = `{"path":"/"}`
+		case "PUT":
+			body = `{"title":"直接改名"}`
 		}
 		if got := rawRemote(t, tn, bInfo.DeviceID, c.from, c.method, c.path, c.authz, body); got != c.want && !(c.want == 404 && got == 405) {
 			t.Errorf("%s: %d, want %d", c.name, got, c.want)

@@ -28,6 +28,8 @@ var routes = []struct{ method, path string }{
 	{http.MethodPost, "/v1/tasks/t_1/permissions/perm_1"},
 	{http.MethodPost, "/v1/tasks/t_1/interrupt"},
 	{http.MethodPut, "/v1/tasks/t_1/permission_mode"},
+	{http.MethodPut, "/v1/tasks/t_1/title"},
+	{http.MethodPut, "/v1/devices/nB/v1/tasks/t_1/title"},
 	{http.MethodGet, "/v1/events"},
 	{http.MethodGet, "/v1/workdirs"},
 	{http.MethodPost, "/v1/workdirs"},
@@ -84,27 +86,37 @@ func TestRemoteChecks(t *testing.T) {
 	var got Principal
 	h := Remote(cfg, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got, _ = From(r.Context()) }))
 
+	rename := "/v1/tasks/t_1/title"
 	cases := []struct {
 		name, addr, auth string
 		want             int
+		path             string
 	}{
-		{"owner device", "fake:nA", "Rift " + sign(priv, "u_me", "nA", time.Hour), 200},
-		{"owner phone", "fake:nPhone", "Rift " + sign(priv, "u_me", "nPhone", time.Hour), 200},
-		{"no token", "fake:nA", "", 403},
-		{"bearer scheme", "fake:nA", "Bearer " + sign(priv, "u_me", "nA", time.Hour), 403},
-		{"expired", "fake:nA", "Rift " + sign(priv, "u_me", "nA", -time.Hour), 403},
-		{"forged signature", "fake:nA", "Rift " + sign(otherPriv, "u_me", "nA", time.Hour), 403},
-		{"token from another device", "fake:nA", "Rift " + sign(priv, "u_me", "nPhone", time.Hour), 403},
-		{"not the owner", "fake:nA", "Rift " + sign(priv, "u_someone", "nA", time.Hour), 403},
-		{"untagged peer", "fake:nNone", "Rift " + sign(priv, "u_me", "nNone", time.Hour), 403},
-		{"non-rift tag", "fake:nOther", "Rift " + sign(priv, "u_me", "nOther", time.Hour), 403},
-		{"unknown address", "127.0.0.1:5", "Rift " + sign(priv, "u_me", "nA", time.Hour), 403},
+		{"owner device", "fake:nA", "Rift " + sign(priv, "u_me", "nA", time.Hour), 200, ""},
+		{"owner phone", "fake:nPhone", "Rift " + sign(priv, "u_me", "nPhone", time.Hour), 200, ""},
+		{"no token", "fake:nA", "", 403, ""},
+		{"bearer scheme", "fake:nA", "Bearer " + sign(priv, "u_me", "nA", time.Hour), 403, ""},
+		{"expired", "fake:nA", "Rift " + sign(priv, "u_me", "nA", -time.Hour), 403, ""},
+		{"forged signature", "fake:nA", "Rift " + sign(otherPriv, "u_me", "nA", time.Hour), 403, ""},
+		{"token from another device", "fake:nA", "Rift " + sign(priv, "u_me", "nPhone", time.Hour), 403, ""},
+		{"not the owner", "fake:nA", "Rift " + sign(priv, "u_someone", "nA", time.Hour), 403, ""},
+		{"untagged peer", "fake:nNone", "Rift " + sign(priv, "u_me", "nNone", time.Hour), 403, ""},
+		{"non-rift tag", "fake:nOther", "Rift " + sign(priv, "u_me", "nOther", time.Hour), 403, ""},
+		{"unknown address", "127.0.0.1:5", "Rift " + sign(priv, "u_me", "nA", time.Hour), 403, ""},
+		// Renaming follows the same rule as every task route: only the device owner, until sharing exists.
+		{"owner renames", "fake:nPhone", "Rift " + sign(priv, "u_me", "nPhone", time.Hour), 200, rename},
+		{"other user renames", "fake:nPhone", "Rift " + sign(priv, "u_someone", "nPhone", time.Hour), 403, rename},
+		{"anonymous rename", "fake:nPhone", "", 403, rename},
 	}
 	var deniedBody string
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			got = Principal{}
-			req := httptest.NewRequest(http.MethodGet, "/v1/info", nil)
+			method, path := http.MethodGet, "/v1/info"
+			if c.path != "" {
+				method, path = http.MethodPut, c.path
+			}
+			req := httptest.NewRequest(method, path, nil)
 			req.RemoteAddr = c.addr
 			if c.auth != "" {
 				req.Header.Set("Authorization", c.auth)

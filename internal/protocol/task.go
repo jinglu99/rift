@@ -53,6 +53,8 @@ const (
 	EventStatus             EventType = "status"
 	EventError              EventType = "error"
 	EventRaw                EventType = "raw"
+	// EventTitle records a rename; Text is the new title.
+	EventTitle EventType = "title"
 )
 
 type Decision string
@@ -122,6 +124,10 @@ type PermissionDecisionResponse struct {
 
 type SetPermissionModeRequest struct {
 	PermissionMode PermissionMode `json:"permission_mode"`
+}
+
+type SetTitleRequest struct {
+	Title string `json:"title"`
 }
 
 type WorkdirRequest struct {
