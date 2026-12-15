@@ -73,7 +73,7 @@ export function NewTask() {
 
   const [prompt, setPrompt] = useState('');
   const [agent] = useState<AgentKind>('claude-code');
-  const [mode, setMode] = useState<PermissionMode>('ask');
+  const [mode, setMode] = useState<PermissionMode>('auto');
   const [workdirs, setWorkdirs] = useState<string[] | null>(null);
   const [workdir, setWorkdir] = useState('');
   const [error, setError] = useState('');

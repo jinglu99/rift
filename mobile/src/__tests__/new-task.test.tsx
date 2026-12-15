@@ -49,7 +49,7 @@ it('starts a task on the chosen device and opens it', async () => {
   expect(await screen.findByText('/w/web')).toBeOnTheScreen();
   expect(f.client.workdirs).toHaveBeenLastCalledWith('nA');
   await fireEvent.press(screen.getByText('/w/web'));
-  await fireEvent.press(screen.getByText('自动'));
+  expect(screen.getByRole('radio', { name: '自动' })).toBeSelected();
   await fireEvent.changeText(screen.getByLabelText('要做的事'), ' 修复重连 ');
   await fireEvent.press(screen.getByText('开始'));
 
@@ -61,6 +61,18 @@ it('starts a task on the chosen device and opens it', async () => {
     client_msg_id: expect.any(String),
   });
   expect(screen).toHavePathname('/task/nA/tnew');
+});
+
+it('can still start a task that asks every time', async () => {
+  const f = await open([dev('nA', 'mbp', true)], { nA: ['/w/rift'] });
+  await screen.findByText('/w/rift');
+  await fireEvent.press(screen.getByText('每次询问'));
+  await fireEvent.changeText(screen.getByLabelText('要做的事'), '修复重连');
+  await fireEvent.press(screen.getByText('开始'));
+  expect(f.client.createTask).toHaveBeenCalledWith(
+    'nA',
+    expect.objectContaining({ permission_mode: 'ask' }),
+  );
 });
 
 it('asks for the missing pieces before starting', async () => {
