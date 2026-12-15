@@ -4,9 +4,9 @@ describe('nodeErrorMessage', () => {
   it.each([
     [
       new Error(
-        "Call to function 'RiftNode.start' has been rejected.\n→ Caused by: 加入码无效或已过期",
+        "Call to function 'RiftNode.start' has been rejected.\n→ Caused by: 手机里的 Rift 没能启动",
       ),
-      '加入码无效或已过期',
+      '手机里的 Rift 没能启动',
     ],
     [new Error('连不上服务端'), '连不上服务端'],
     ['plain', 'plain'],

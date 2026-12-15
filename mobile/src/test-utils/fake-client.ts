@@ -1,7 +1,10 @@
 import type { Connection, Notice } from '@shared/notice';
 import type {
+  AccountDevice,
   CreateTaskRequest,
   Device,
+  LocalAccount,
+  LocalLoginRequest,
   PermissionDecisionResponse,
   Project,
   Task,
@@ -29,6 +32,20 @@ const blankTask: Task = {
   updated_at: '',
   last_seq: 0,
   last_error: '',
+};
+
+export const loggedIn: LocalAccount = {
+  logged_in: true,
+  server_url: 'https://rift.example.com',
+  account: {
+    user_id: 'u1',
+    login: 'jinglu',
+    display_name: '景路',
+    is_admin: false,
+    must_change_password: false,
+  },
+  device_id: 'phone1',
+  server_online: true,
 };
 
 // A RiftClient whose device list and event streams the test drives directly.
@@ -93,6 +110,14 @@ export function fakeClient(devices: () => Promise<Device[]>) {
           permission_mode: req.permission_mode,
         }),
     ),
+    account: jest.fn((): Promise<LocalAccount> => Promise.resolve(loggedIn)),
+    login: jest.fn(
+      (_req: LocalLoginRequest): Promise<LocalAccount> =>
+        Promise.resolve(loggedIn),
+    ),
+    logout: jest.fn((): Promise<void> => Promise.resolve()),
+    myDevices: jest.fn((): Promise<AccountDevice[]> => Promise.resolve([])),
+    removeDevice: jest.fn((_id: string): Promise<void> => Promise.resolve()),
   } satisfies RiftClient;
   return {
     client,

@@ -1,3 +1,4 @@
+import type { LocalAccount, LocalLoginRequest } from '@shared/types';
 import {
   createContext,
   type ReactNode,
@@ -5,25 +6,28 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { AppState } from 'react-native';
 
 import { type Fetch, httpClient, type RiftClient } from './client';
 import { RiftContext } from './context';
-import { type JoinLink, joinLinkString } from './join-link';
 import { nodeErrorMessage, type RiftNode } from './node';
 
 export type SessionStatus =
   | { status: 'starting' }
-  | { status: 'needs-join' }
-  | { status: 'joining' }
+  | { status: 'needs-login' }
   | { status: 'ready' }
   | { status: 'error'; error: string };
 
 type Session = SessionStatus & {
-  // Resolves with an error message for the join screen, or null once joined.
-  join(link: JoinLink): Promise<string | null>;
+  account: LocalAccount | null;
+  // Rejects with the node's error (a RiftError) so the login screen can show it or ask to switch.
+  login(req: LocalLoginRequest): Promise<void>;
+  logout(): Promise<void>;
+  // The node's client even before login, for the settings screen's server requests.
+  client: RiftClient | null;
   retry(): void;
 };
 
@@ -34,6 +38,14 @@ export function useSession(): Session {
   if (!s) throw new Error('useSession outside RiftProvider');
   return s;
 }
+
+// Null outside RiftProvider, so screens rendered alone in tests still work.
+export function useAccount(): LocalAccount | null {
+  return useContext(SessionContext)?.account ?? null;
+}
+
+// The offline banner only needs to notice a lost server within a minute or so.
+const pollMs = 15_000;
 
 export function RiftProvider({
   node,
@@ -46,57 +58,78 @@ export function RiftProvider({
 }) {
   const [status, setStatus] = useState<SessionStatus>({ status: 'starting' });
   const [client, setClient] = useState<RiftClient | null>(null);
+  const [account, setAccount] = useState<LocalAccount | null>(null);
+  const active = useRef(true);
 
-  const connect = useCallback(
-    async (link: string) => {
-      const addr = await node.start(link);
-      setClient(httpClient(addr.url, addr.secret, doFetch));
-      setStatus({ status: 'ready' });
-    },
-    [node, doFetch],
-  );
+  const apply = useCallback((a: LocalAccount) => {
+    setAccount(a);
+    setStatus({ status: a.logged_in ? 'ready' : 'needs-login' });
+  }, []);
 
-  const comeOnline = useCallback(() => {
+  const start = useCallback(() => {
     setStatus({ status: 'starting' });
-    connect('').catch((e) =>
+    (async () => {
+      const addr = await node.start();
+      const c = httpClient(addr.url, addr.secret, doFetch);
+      setClient(c);
+      apply(await c.account());
+    })().catch((e) =>
       setStatus({ status: 'error', error: nodeErrorMessage(e) }),
     );
-  }, [connect]);
+  }, [node, doFetch, apply]);
 
-  useEffect(() => {
-    if (node.joined()) comeOnline();
-    else setStatus({ status: 'needs-join' });
-  }, [node, comeOnline]);
+  useEffect(start, [start]);
+
+  const refresh = useCallback(() => {
+    // A failed poll keeps the last account; the next one tries again.
+    client?.account().then(apply, () => {});
+  }, [client, apply]);
 
   useEffect(() => {
     // Connections pooled before the app was suspended may be dead (prototype C).
     const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'active') node.resume();
+      active.current = s === 'active';
+      if (s === 'active') {
+        node.resume();
+        refresh();
+      }
     });
     return () => sub.remove();
-  }, [node]);
+  }, [node, refresh]);
 
-  const join = useCallback(
-    async (link: JoinLink) => {
-      setStatus({ status: 'joining' });
-      try {
-        await connect(joinLinkString(link));
-        return null;
-      } catch (e) {
-        setStatus({ status: 'needs-join' });
-        return nodeErrorMessage(e);
-      }
+  const loggedIn = status.status === 'ready';
+  useEffect(() => {
+    if (!loggedIn) return;
+    const t = setInterval(() => {
+      if (active.current) refresh();
+    }, pollMs);
+    return () => clearInterval(t);
+  }, [loggedIn, refresh]);
+
+  const login = useCallback(
+    async (req: LocalLoginRequest) => {
+      if (!client) throw new Error('手机里的 Rift 还没有启动');
+      apply(await client.login(req));
     },
-    [connect],
+    [client, apply],
   );
 
+  const logout = useCallback(async () => {
+    if (!client) return;
+    await client.logout();
+    setAccount(null);
+    setStatus({ status: 'needs-login' });
+  }, [client]);
+
   const session = useMemo(
-    () => ({ ...status, join, retry: comeOnline }),
-    [status, join, comeOnline],
+    () => ({ ...status, account, login, logout, client, retry: start }),
+    [status, account, login, logout, client, start],
   );
   return (
     <SessionContext.Provider value={session}>
-      <RiftContext.Provider value={client}>{children}</RiftContext.Provider>
+      <RiftContext.Provider value={loggedIn ? client : null}>
+        {children}
+      </RiftContext.Provider>
     </SessionContext.Provider>
   );
 }

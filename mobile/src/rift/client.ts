@@ -1,8 +1,11 @@
 import type { Connection, Notice } from '@shared/notice';
 import type {
+  AccountDevice,
   CreateTaskRequest,
   Device,
   ErrorResponse,
+  LocalAccount,
+  LocalLoginRequest,
   PermissionDecisionRequest,
   PermissionDecisionResponse,
   Project,
@@ -48,6 +51,11 @@ export type RiftClient = {
     op: QueueOp,
   ): Promise<void>;
   resumeQueue(device: string, taskId: string): Promise<void>;
+  account(): Promise<LocalAccount>;
+  login(req: LocalLoginRequest): Promise<LocalAccount>;
+  logout(): Promise<void>;
+  myDevices(): Promise<AccountDevice[]>;
+  removeDevice(id: string): Promise<void>;
 };
 
 export type StepAction = 'stop' | 'background';
@@ -112,7 +120,7 @@ export function httpClient(
         parsed,
       );
     }
-    return JSON.parse(text) as T;
+    return (text ? JSON.parse(text) : undefined) as T;
   };
   return {
     devices: () => call<Device[]>('GET', '/v1/devices'),
@@ -179,6 +187,15 @@ export function httpClient(
         'POST',
         devicePath(device, `/v1/tasks/${enc(taskId)}/interrupt`),
       );
+    },
+    account: () => call<LocalAccount>('GET', '/v1/account'),
+    login: (req) => call<LocalAccount>('POST', '/v1/login', req),
+    logout: async () => {
+      await call('POST', '/v1/logout');
+    },
+    myDevices: () => call<AccountDevice[]>('GET', '/v1/account/server/devices'),
+    removeDevice: async (id) => {
+      await call('DELETE', `/v1/account/server/devices/${enc(id)}`);
     },
   };
 }

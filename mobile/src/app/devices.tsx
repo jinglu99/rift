@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { sortDevices, summary } from '@shared/devices';
 import { DeviceCard } from '@/components/device-card';
+import { OfflineBanner } from '@/components/offline-banner';
 import { useRiftClient } from '@/rift/context';
 import { useDevices } from '@/rift/use-devices';
 import { colors, radius, space } from '@/theme/tokens';
@@ -29,6 +30,7 @@ export default function DevicesScreen() {
             : '正在读取设备…'
           : summary(list)}
       </Text>
+      <OfflineBanner />
       {error && (
         <View style={[styles.banner, { backgroundColor: c.code }]}>
           <Text

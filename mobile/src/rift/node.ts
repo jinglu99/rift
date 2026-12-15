@@ -2,9 +2,8 @@ export type NodeAddress = { url: string; secret: string };
 
 // The Rift node embedded in the app (decision 0025); a fake one is used in tests.
 export type RiftNode = {
-  joined(): boolean;
-  // Joins with link the first time (empty afterwards) and resolves once the node is online.
-  start(link: string): Promise<NodeAddress>;
+  // Resolves once the local API is serving; login state is read from GET /v1/account.
+  start(): Promise<NodeAddress>;
   resume(): void;
 };
 
@@ -18,13 +17,11 @@ export function nodeErrorMessage(e: unknown): string {
 export function nativeNode(): RiftNode {
   // Loaded lazily: the native module only exists in the Android build, not in Jest or on the web.
   const mod = require('../../modules/rift-node').default as {
-    joined(): boolean;
-    start(link: string): Promise<string>;
+    start(): Promise<string>;
     resume(): void;
   };
   return {
-    joined: () => mod.joined(),
-    start: async (link) => JSON.parse(await mod.start(link)) as NodeAddress,
+    start: async () => JSON.parse(await mod.start()) as NodeAddress,
     resume: () => mod.resume(),
   };
 }

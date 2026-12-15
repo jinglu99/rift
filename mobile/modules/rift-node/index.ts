@@ -1,9 +1,8 @@
 import { requireNativeModule } from 'expo';
 
 type RiftNodeModule = {
-  joined(): boolean;
-  // Resolves with JSON {"url","secret"} once the node is online.
-  start(link: string): Promise<string>;
+  // Resolves with JSON {"url","secret"} once the local API is serving, logged in or not.
+  start(): Promise<string>;
   resume(): void;
   stop(): Promise<void>;
 };

@@ -2,6 +2,7 @@ import { Link, Redirect } from 'expo-router';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { OfflineBanner } from '@/components/offline-banner';
 import { PrimaryButton } from '@/components/primary-button';
 import { TaskList } from '@/components/task-list';
 import { useSession } from '@/rift/session';
@@ -11,7 +12,7 @@ import { usePalette } from '@/theme/use-palette';
 export default function TasksScreen() {
   const c = usePalette();
   const session = useSession();
-  if (session.status === 'needs-join') return <Redirect href="/welcome" />;
+  if (session.status === 'needs-login') return <Redirect href="/login" />;
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]}>
@@ -21,6 +22,9 @@ export default function TasksScreen() {
           <Link href="/devices" style={[styles.link, { color: c.text }]}>
             设备
           </Link>
+          <Link href="/settings" style={[styles.link, { color: c.text }]}>
+            设置
+          </Link>
           {session.status === 'ready' && (
             <Link href="/new" style={[styles.link, { color: c.text }]}>
               新建
@@ -28,6 +32,7 @@ export default function TasksScreen() {
           )}
         </View>
       </View>
+      <OfflineBanner />
       {session.status === 'error' ? (
         <View style={styles.body}>
           <Text
