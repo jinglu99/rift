@@ -51,6 +51,11 @@ type JoinCommandRequest struct {
 	Kind string `json:"kind,omitempty"`
 }
 
+// JoinServerRequest asks the local riftd to join a rift-server while running; link is "<server URL>#<join code>".
+type JoinServerRequest struct {
+	Link string `json:"link"`
+}
+
 // JoinCommandResponse carries a shell command for devices, or a rift://join link for clients.
 type JoinCommandResponse struct {
 	Command   string `json:"command"`

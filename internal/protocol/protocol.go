@@ -7,7 +7,9 @@ const (
 )
 
 type Info struct {
-	DeviceID     string      `json:"device_id"`
+	DeviceID string `json:"device_id"`
+	// ServerURL is the rift-server this device joined; empty until it joins.
+	ServerURL    string      `json:"server_url,omitempty"`
 	Name         string      `json:"name"`
 	Owner        string      `json:"owner"`
 	Platform     string      `json:"platform"`

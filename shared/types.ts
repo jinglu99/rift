@@ -46,6 +46,7 @@ export type Load = {
 
 export type Info = {
   device_id: string;
+  server_url?: string;
   name: string;
   owner: string;
   platform: string;
@@ -160,6 +161,10 @@ export type ServerDevice = {
 
 export type JoinCommandRequest = {
   kind?: string;
+};
+
+export type JoinServerRequest = {
+  link: string;
 };
 
 export type JoinCommandResponse = {
