@@ -142,3 +142,15 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 
 - 格式：`<类型>(<范围>): <说明>`，类型用 feat / fix / refactor / test / docs / chore，范围用 riftd / server / protocol / desktop / mobile / docs。例：`feat(riftd): 接入 Claude Code stream-json`。
 - 一个提交只做一件事；提交前必须自己跑 `make check` 并通过（没有本地钩子兜底，CI 会再跑一遍）。
+
+## 分支与集成（决策 0069）
+
+开发分支 → `dev` → `main`，每一步都要 CI 全绿（Go / 桌面端 / 手机端检查 + macOS e2e）：
+
+1. 在自己的开发分支上完成开发并提交，先变基到最新的 `origin/dev`。
+2. 用 `make e2e-ci`（或推送开发分支）跑完整 CI；全部通过才能进下一步。
+3. 快进推送到远端 `dev`（`git push origin HEAD:dev`，不强推）；`dev` 是专用的集成分支，只接收 CI 已通过的开发分支。
+4. `dev` 上的这次推送再跑一遍完整 CI，验证合到一起之后的结果。
+5. `dev` 通过后把结果报告负责人，**负责人确认后**才把 `dev` 快进推送到 `main`；不从开发分支直接推 `main`。
+
+任一步 CI 失败：在开发分支上修好，从第 1 步重来；不在 `dev` 或 `main` 上直接改。
