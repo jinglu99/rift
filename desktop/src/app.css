@@ -936,6 +936,13 @@ button.sec:hover {
   font-family: var(--font-mono);
   font-weight: 400;
 }
+button.pick {
+  cursor: pointer;
+}
+.plan-pick.on {
+  background: var(--color-fill);
+  color: var(--color-ink);
+}
 select.pick {
   appearance: none;
   cursor: pointer;

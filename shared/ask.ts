@@ -4,6 +4,8 @@ import type { Answers } from './types';
 // AskUserQuestion and ExitPlanMode ask the user instead of acting; riftd always waits for them.
 export const askTool = 'AskUserQuestion';
 export const planTool = 'ExitPlanMode';
+// EnterPlanMode is Claude asking to plan first; riftd turns it into an approval (decision 0046).
+export const enterPlanTool = 'EnterPlanMode';
 
 export type Option = { label: string; description: string };
 export type Question = {
@@ -94,6 +96,9 @@ export const skipMessage =
 
 // reviseMessage is sent when the user asks for a better plan without saying how.
 export const reviseMessage = '用户希望继续完善这个计划，请改进后再提交。';
+
+// directMessage is sent when the user declines planning without saying more.
+export const directMessage = '用户不需要计划，请直接开始做。';
 
 export const planOf = (input: Record<string, unknown>) => str(input.plan);
 

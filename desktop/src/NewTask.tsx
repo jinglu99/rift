@@ -125,6 +125,7 @@ export function NewTask(props: {
   const [device, setDevice] = useState(props.initial?.device ?? '');
   const [workdir, setWorkdir] = useState(props.initial?.workdir ?? '');
   const [runInit, setRunInit] = useState(true);
+  const [plan, setPlan] = useState(false);
   const [mode, setMode] = useState<PermissionMode>('auto');
   const [agent, setAgent] = useState<AgentKind>('claude-code');
   const [error, setError] = useState('');
@@ -203,6 +204,7 @@ export function NewTask(props: {
       prompt: p,
       client_msg_id: crypto.randomUUID(),
       ...(hasScript && !runInit ? { skip_init_script: true } : {}),
+      ...(plan ? { plan: true } : {}),
     });
     setBusy(false);
     if (r.ok) props.onCreated(r.data, chosen.id);
@@ -327,6 +329,14 @@ export function NewTask(props: {
               </button>
             </div>
           </div>
+          <label className="init-opt">
+            <input
+              type="checkbox"
+              checked={plan}
+              onChange={(e) => setPlan(e.target.checked)}
+            />
+            先出计划，确认后再动手
+          </label>
           {hasScript && (
             <label className="init-opt">
               <input

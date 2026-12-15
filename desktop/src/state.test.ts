@@ -388,6 +388,24 @@ describe('conversation', () => {
     expect(toolLabel('ExitPlanMode', {}, '/w')).toBe('计划');
   });
 
+  it('shows entering plan mode as its own step', () => {
+    const b = conversation([
+      ev('user_message', { text: '做个登录' }),
+      call('u1', 'Bash', { command: 'ls' }),
+      call('u2', 'EnterPlanMode', {}),
+      call('u3', 'Read', { file_path: '/w/a.go' }),
+      ev('turn_done'),
+    ]);
+    const steps = b.map((x) => (x.kind === 'steps' ? x.steps : []));
+    expect(steps.map((s) => s.map((x) => x.tool))).toEqual([
+      [],
+      ['Bash'],
+      ['EnterPlanMode'],
+      ['Read'],
+    ]);
+    expect(toolLabel('EnterPlanMode', {}, '/w')).toBe('进入计划模式');
+  });
+
   it('folds consecutive steps between replies into one group', () => {
     const b = conversation([
       ev('user_message', { text: '检查一下' }),

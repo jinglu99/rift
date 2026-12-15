@@ -264,6 +264,11 @@ app.whenReady().then(() => {
       }),
   );
   ipcMain.handle(
+    'riftd:plan',
+    (_e, device: string, id: string, plan: boolean) =>
+      riftdRequest('POST', `${task(device, id)}/plan`, { plan: plan === true }),
+  );
+  ipcMain.handle(
     'riftd:title',
     (_e, device: string, id: string, title: string) =>
       riftdRequest('PUT', `${task(device, id)}/title`, { title }),

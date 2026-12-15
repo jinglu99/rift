@@ -1,4 +1,4 @@
-import { askTool, planTool } from './ask';
+import { askTool, enterPlanTool, planTool } from './ask';
 import type { Connection, DeviceNotice } from './notice';
 import type {
   Answers,
@@ -343,7 +343,8 @@ export function initPending(events: Event[]): boolean {
 const agentTools = new Set(['Agent', 'Task']);
 
 // Questions and plans are conversations with the user, so they never fold into a group of steps.
-const standalone = (tool: string) => tool === askTool || tool === planTool;
+const standalone = (tool: string) =>
+  tool === askTool || tool === planTool || tool === enterPlanTool;
 
 // conversation is feed with consecutive tool calls folded into groups and each sub-agent's
 // events (marked by parent_tool_use_id) moved into its card, the way the desktop shows them.
@@ -733,6 +734,8 @@ export function toolLabel(
       return '提问';
     case planTool:
       return '计划';
+    case enterPlanTool:
+      return '进入计划模式';
     case 'Agent':
     case 'Task':
       return `子 agent · ${s('description')}`;

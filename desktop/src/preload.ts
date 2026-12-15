@@ -46,6 +46,8 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:side-ask', device, id, question),
   setPermissionMode: (device, id, mode) =>
     ipcRenderer.invoke('riftd:permission-mode', device, id, mode),
+  setPlanMode: (device, id, plan) =>
+    ipcRenderer.invoke('riftd:plan', device, id, plan),
   setTitle: (device, id, title) =>
     ipcRenderer.invoke('riftd:title', device, id, title),
   setArchived: (device, id, archived) =>

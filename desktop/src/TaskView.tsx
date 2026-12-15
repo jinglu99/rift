@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   askTool,
+  directMessage,
+  enterPlanTool,
   planTool,
   reviseMessage,
   skipMessage,
@@ -8,6 +10,7 @@ import {
 } from '../../shared/ask';
 import { agentName, agentShort, modeName } from '../../shared/format';
 import { AskCard, AskStepBody } from './AskCard';
+import { EnterPlanCard } from './EnterPlanCard';
 import { Icon, type IconName } from './Icon';
 import { useFollow } from './follow';
 import { jumpTarget } from './search';
@@ -453,7 +456,13 @@ export function TaskView(props: {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const req = pending[0];
   const card =
-    req?.tool === askTool ? 'ask' : req?.tool === planTool ? 'plan' : 'perm';
+    req?.tool === askTool
+      ? 'ask'
+      : req?.tool === planTool
+        ? 'plan'
+        : req?.tool === enterPlanTool
+          ? 'enter'
+          : 'perm';
   const active = task.status === 'running' || task.status === 'waiting';
   // Until the first message reaches the agent only queueing works (decision 0040).
   const firstPending = useMemo(() => initPending(events), [events]);
@@ -743,6 +752,16 @@ export function TaskView(props: {
               }
             />
           )}
+          {req && card === 'enter' && (
+            <EnterPlanCard
+              more={pending.length - 1}
+              disabled={disabled}
+              onApprove={() => void respond('allow')}
+              onDecline={() =>
+                void respond('deny', { message: text.trim() || directMessage })
+              }
+            />
+          )}
           {req && card === 'perm' && (
             <div className="dock-perm" role="region" aria-label="权限确认">
               <span className="ic" style={{ height: 20 }}>
@@ -812,9 +831,11 @@ export function TaskView(props: {
                   ? '跳过时可以在这里补充说明'
                   : card === 'plan'
                     ? '想怎么改计划写在这里，再点「继续完善」'
-                    : req
-                      ? '拒绝时可以在这里说明原因'
-                      : '追加指令…'
+                    : card === 'enter'
+                      ? '不用计划时可以在这里补充说明'
+                      : req
+                        ? '拒绝时可以在这里说明原因'
+                        : '追加指令…'
               }
               aria-label="消息"
               onChange={(e) => setText(e.target.value)}
@@ -851,6 +872,29 @@ export function TaskView(props: {
                   ))}
                 </select>
               </label>
+              {task.agent === 'claude-code' && (
+                <button
+                  className={`pick plan-pick${task.plan_mode ? ' on' : ''}`}
+                  aria-pressed={!!task.plan_mode}
+                  title={
+                    task.plan_mode
+                      ? '计划中：Claude 先写计划，你确认后再动手。再点一下退出，直接开始做'
+                      : '让 Claude 先写计划，你确认后再动手'
+                  }
+                  disabled={disabled}
+                  onClick={() =>
+                    run(() =>
+                      window.rift.setPlanMode(
+                        task.device,
+                        task.id,
+                        !task.plan_mode,
+                      ),
+                    )
+                  }
+                >
+                  {task.plan_mode ? '计划中' : '先出计划'}
+                </button>
+              )}
               <span className="grow" />
               {mode === 'interrupt' ? (
                 <button

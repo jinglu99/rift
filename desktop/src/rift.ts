@@ -115,6 +115,8 @@ export type Rift = {
     id: string,
     mode: PermissionMode,
   ): Promise<Reply<Task>>;
+  // Plan mode: the agent writes a plan and waits for approval before changing anything.
+  setPlanMode(device: string, id: string, plan: boolean): Promise<Reply<Task>>;
   setTitle(device: string, id: string, title: string): Promise<Reply<Task>>;
   setArchived(
     device: string,
