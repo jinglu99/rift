@@ -41,8 +41,8 @@
 - **socket 路径**：macOS 上 unix socket 路径不能超过 104 字节，`t.TempDir()` 太深，用 `os.MkdirTemp("", "rift")`。
 - **Agent 会话**：假 Agent 输出的消息格式以 `test/fake-agents/fixtures/` 里的录制和手写素材为准（录制来源是真实 CLI 的输出，录制时去掉其中的令牌和个人路径）；适配器的解析单测直接回放这些素材。
 - **tailnet**：鉴权逻辑的单测注入 WhoIs 结果。多设备集成测试用 `-tags rifttest` 编译 riftd，经 `--fake-tailnet <目录>` 接入假 tailnet（决策 0014，正式构建不含它，由 `TestReleaseBuildHasNoFakeTailnet` 检查）。
-- **rift-server**：集成测试启动真实的 `rift-server` 二进制，Tailscale API 用 `internal/server/tsapi/tsapitest` 假冒，加入密钥里带着标签，假 tailnet 据此给设备打标签。
-- **多设备**：`TestTwoDevicesOverFakeTailnet` 覆盖两台设备加入、互相发现、经 A 转发在 B 上建任务和审批、事件流、tailnet 端口的令牌和来源检查、重复加入和加入码复用、B 下线与重新上线。不在测试里连真实 tailnet。
+- **rift-server**：集成测试启动真实的 `rift-server` 二进制（`init` 从标准输入读两次管理员密码），Tailscale API 用 `internal/server/tsapi/tsapitest` 假冒，加入密钥里带着标签，假 tailnet 据此给设备打标签。`RIFT_TEST_PASSWORD_ITERATIONS` 降低密码哈希次数；riftd 的 `--trust-refresh`（只在 `rifttest` 构建里）缩短拉信任快照和设备列表的间隔（决策 0061）。Go 单测用 `internal/server/servertest` 在进程内起服务端。
+- **多设备**：`TestTwoDevicesOverFakeTailnet` 覆盖同一账号两台设备登录、互相发现、经 A 转发在 B 上建任务和审批、事件流、tailnet 端口的令牌和来源检查、重复登录、B 下线与重新上线。`TestLoginCLI` / `TestLoginWhileRunning` 覆盖命令行和本地接口登录（登录码、错误密码、http 地址、并发登录、重启后保持、退出保留任务）；`TestSharedDevice` 覆盖邀请注册、分享设备、分享目录限制、主人看不到别人任务的事件、撤销后中断任务并拒绝访问。不在测试里连真实 tailnet。
 
 ## 4. e2e
 

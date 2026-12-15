@@ -29,9 +29,12 @@ make dev-mobile   # 启动 Expo 开发服务器
 
 ## 把设备加入 Rift
 
+先在服务器上运行 `rift-server init --admin <登录名>` 设好管理员密码。桌面端和手机打开后在登录页输入服务端地址、登录名和密码；新用户用管理员在“用户”页生成的邀请链接注册。没有屏幕的服务器：
+
 ```sh
-riftd up --join <服务端地址>#<加入码>   # 第一次加入；第一条命令由 rift-server init 打印，之后在已加入的设备上“添加设备”获取
-riftd service install                  # 加入后按 Ctrl-C 停掉前台的 riftd，再注册为登录后自动启动的后台服务
+riftd login <服务端地址>               # 终端里输入登录名和密码
+riftd login '<服务端地址>#<登录码>'      # 或用已登录设备“我的设备 → 添加服务器”给的一次性登录码（10 分钟有效）
+riftd service install                  # 注册为登录后自动启动的后台服务
 riftd service install --dry-run        # 只看会写哪些文件、运行哪些命令
 riftd service uninstall                # 移除后台服务
 ```

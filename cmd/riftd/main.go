@@ -97,7 +97,7 @@ func (s *sessionHolder) services() api.Joined {
 func platform() string { return runtime.GOOS + "/" + runtime.GOARCH }
 
 // loginCmd logs in through the running riftd if there is one, otherwise on its own so an installer can log in first
-// and register the background service afterwards. It always logs in as a server (decision 0037).
+// and register the background service afterwards. It always logs in as a server (decision 0061).
 func loginCmd(args []string) error {
 	fs := flag.NewFlagSet("login", flag.ExitOnError)
 	home, _ := os.UserHomeDir()

@@ -32,6 +32,8 @@ riftd 和手机订阅 tailnet 成员变化（WatchIPNBus），同时从服务端
 
 ### 3.1 加入 tailnet：由服务端签发密钥
 
+> **已被取代（2026-12-15）**：登录、加入、身份和分享的现行设计见 [accounts-and-devices.md](accounts-and-devices.md) 第 4.3、5.6 节和决策 0061，本节只保留作历史记录。
+
 | 设备 | 加入方式 |
 |---|---|
 | 电脑（macOS / Windows） | 双击安装包，安装后自动打开邀请页，用已登录的手机扫码确认；服务端签发一次性标签密钥，riftd 以 `tag:rift-device` 加入 |
@@ -132,6 +134,8 @@ riftd 收到任何请求时：
 - 服务端暂时不可用时，沿用本机缓存的分享规则和令牌，直到令牌过期。
 
 ### 3.7 运行中加入：本地接口 `POST /v1/join`
+
+> **已被取代（2026-12-15）**：登录、加入、身份和分享的现行设计见 [accounts-and-devices.md](accounts-and-devices.md) 第 6 节（`POST /v1/login`）和决策 0061，本节只保留作历史记录。
 
 桌面端设置页粘贴邀请链接加入服务端，不用敲命令、不用重启 riftd（决策 [0030](../decisions/0030-join-while-running.md)）。
 

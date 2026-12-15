@@ -67,7 +67,7 @@ type PutShareRequest struct {
 	Workdirs []string `json:"workdirs,omitempty"`
 }
 
-// Trust is what a device checks remote requests against; riftd refreshes it every minute (decision 0038).
+// Trust is what a device checks remote requests against; riftd refreshes it every minute (decision 0062).
 type Trust struct {
 	OwnerID string  `json:"owner_id"`
 	Shares  []Share `json:"shares"`

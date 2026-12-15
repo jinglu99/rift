@@ -180,7 +180,7 @@ func (s *Server) Logout(ctx context.Context, cred string) error {
 	return s.removeDevice(ctx, c.deviceID)
 }
 
-// removeDevice revokes the credential at once; kicking the node off the tailnet is retried until it succeeds (decision 0037).
+// removeDevice revokes the credential at once; kicking the node off the tailnet is retried until it succeeds (decision 0061).
 func (s *Server) removeDevice(ctx context.Context, deviceID string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

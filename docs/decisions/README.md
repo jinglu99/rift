@@ -64,14 +64,14 @@
 | [0012](0012-version-file.md) | 版本号统一来源：根目录 VERSION | 生效 |
 | [0013](0013-identity-token-format.md) | 身份令牌用 Ed25519 紧凑格式 | 部分被 0049 取代 |
 | [0014](0014-fake-tailnet-build-tag.md) | 假 tailnet 只在 rifttest 构建标签下编译 | 生效 |
-| [0015](0015-join-command-bootstrap.md) | 设备用加入命令加入，第一台由 rift-server init 生成 | 生效 |
+| [0015](0015-join-command-bootstrap.md) | 设备用加入命令加入，第一台由 rift-server init 生成 | 已被取代（0061） |
 | [0016](0016-device-load-metrics.md) | 设备负载的取值口径 | 生效 |
 | [0017](0017-tsnet-no-log-upload.md) | tsnet 不上传日志，实现放在 internal/tailnet/ts | 生效 |
 | [0018](0018-policy-hujson-patch.md) | 访问规则以 HuJSON 补丁方式写入 | 生效 |
 | [0019](0019-rift-server-owner-tag.md) | OAuth 凭证只挂管理标签 tag:rift-server（只在配了 Tailscale 时适用，0047） | 生效 |
 | [0020](0020-install-from-github-releases.md) | 一行安装脚本从 GitHub Releases 下载 | 生效 |
 | [0021](0021-workdir-cli.md) | 没有桌面端的设备用 riftd workdir 管理工作目录 | 生效 |
-| [0022](0022-join-code-kind.md) | 加入码分设备和手机两种 | 生效 |
+| [0022](0022-join-code-kind.md) | 加入码分设备和手机两种 | 已被取代（0061） |
 | [0023](0023-desktop-qr-library.md) | 桌面端二维码用 qrcode-generator 画成 SVG | 生效 |
 | [0024](0024-shared-ts.md) | 桌面和手机共用的纯 TS 放在 shared/ | 生效 |
 | [0025](0025-mobile-embedded-node.md) | 手机内嵌 Go 节点，界面经带密钥的回环接口访问（节点可只走中转，0047） | 生效 |
@@ -79,7 +79,7 @@
 | [0027](0027-gomobile-outside-gomod.md) | gomobile 依赖不进 go.mod，只在打包手机节点时临时加入 | 生效 |
 | [0028](0028-android-version-code.md) | Android versionCode 由 VERSION 推出 | 生效 |
 | [0029](0029-desktop-bundles-riftd.md) | 桌面端自带 riftd 并管理它的后台服务（取代需求 F26） | 生效 |
-| [0030](0030-join-while-running.md) | riftd 运行中经本地接口加入服务端 | 生效 |
+| [0030](0030-join-while-running.md) | riftd 运行中经本地接口加入服务端 | 已被取代（0061） |
 | [0031](0031-conversation-folding-and-markdown.md) | 对话页折叠步骤、子 agent 收进卡片、回答按 Markdown 渲染 | 生效 |
 | [0032](0032-subagent-drawer.md) | 点子 agent 卡片在侧边抽屉里看它的完整对话 | 部分被 0039 取代 |
 | [0033](0033-rename-task.md) | 任务可以重命名：`PUT /v1/tasks/{id}/title` 和 `title` 事件 | 生效 |
@@ -108,3 +108,5 @@
 | [0056](0056-file-browser-panel.md) | 文件浏览器面板：只读浏览任务所在项目（`GET /v1/tasks/{id}/files`、`/files/content`），只给设备主人 | 生效 |
 | [0057](0057-browser-panel.md) | 右侧栏的浏览器面板：带隔离的 webview（主进程强制去掉 preload、独立分区），第一版只开本机任务的网页 | 生效 |
 | [0059](0059-mobile-parity.md) | 手机端追平桌面端：对话页折叠和 Markdown、子 agent 页面、提问和计划卡片、项目、长按改名、折叠状态持久化、终止和排队插话 | 生效 |
+| [0061](0061-accounts-and-login.md) | 账号与登录的实现选择（取代 0015、0022、0030） | 生效 |
+| [0062](0062-trust-snapshot-and-forwarding.md) | 信任快照、分享规则与本地转发 | 生效 |
