@@ -1,6 +1,7 @@
 import type { WebviewTag } from 'electron';
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../Icon';
+import { isWeb } from '../platform';
 import { browserPartition } from '../webview';
 import { browserKey, browserUrl, loadAddress, saveAddress } from './browser';
 import './browser.css';
@@ -34,8 +35,17 @@ export function BrowserPanel({
     return (
       <div className="pbody">
         <div className="insp-empty" role="status">
-          <div className="bnote-title">暂时只能打开本机任务的网页</div>
-          这个任务在另一台设备上运行，它的本地地址要经设备之间的网络转发才能打开，以后再支持。
+          {isWeb() ? (
+            <>
+              <div className="bnote-title">网页版暂不支持浏览器面板</div>
+              任务的本地网页在它所在的设备上，要在那台设备的 Rift 桌面端里打开。
+            </>
+          ) : (
+            <>
+              <div className="bnote-title">暂时只能打开本机任务的网页</div>
+              这个任务在另一台设备上运行，它的本地地址要经设备之间的网络转发才能打开，以后再支持。
+            </>
+          )}
         </div>
       </div>
     );

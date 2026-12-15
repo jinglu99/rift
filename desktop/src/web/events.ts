@@ -1,0 +1,137 @@
+import type { DeviceNotice } from '../../../shared/notice';
+import { EventCursor } from '../../../shared/sse';
+import { routes } from '../routes';
+import { BASE, type Fetch } from './request';
+
+type Timers = {
+  setTimeout(f: () => void, ms: number): unknown;
+  clearTimeout(t: unknown): void;
+};
+
+// DeviceStream follows one device's /v1/events through the gateway, resuming from the last seq it forwarded.
+class DeviceStream {
+  private cursor: EventCursor;
+  private abort: AbortController | null = null;
+  private timer: unknown = null;
+  private attempt = 0;
+  private stopped = false;
+
+  constructor(
+    private readonly device: string,
+    private readonly fetch: Fetch,
+    private readonly timers: Timers,
+    private readonly retry: number[],
+    onNotice: (n: DeviceNotice) => void,
+  ) {
+    this.cursor = new EventCursor((n) => onNotice({ ...n, device }));
+  }
+
+  start() {
+    this.stopped = false;
+    void this.connect();
+  }
+
+  stop() {
+    this.stopped = true;
+    if (this.timer !== null) this.timers.clearTimeout(this.timer);
+    this.timer = null;
+    this.abort?.abort();
+    this.abort = null;
+  }
+
+  private async connect() {
+    const abort = new AbortController();
+    this.abort = abort;
+    const q = this.cursor.since();
+    try {
+      const res = await this.fetch(
+        BASE +
+          routes.events(this.device) +
+          (q ? `?since=${encodeURIComponent(q)}` : ''),
+        {
+          credentials: 'same-origin',
+          signal: abort.signal,
+          headers: { Accept: 'text/event-stream' },
+        },
+      );
+      if (res.status === 200 && res.body) {
+        this.attempt = 0;
+        this.cursor.connected();
+        const reader = res.body.getReader();
+        const text = new TextDecoder();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          this.cursor.feed(text.decode(value, { stream: true }));
+        }
+      } else {
+        await res.body?.cancel();
+      }
+    } catch {
+      // dropped or aborted; retried below unless stopped
+    }
+    if (this.stopped || this.abort !== abort) return;
+    const delay = this.retry[Math.min(this.attempt, this.retry.length - 1)];
+    this.attempt++;
+    this.timer = this.timers.setTimeout(() => {
+      this.timer = null;
+      if (!this.stopped) void this.connect();
+    }, delay);
+  }
+}
+
+// WebEvents follows the events of every watched device; there is no "this device" on the web.
+export class WebEvents {
+  private streams = new Map<string, DeviceStream>();
+  private watched: string[] = [];
+  private running = false;
+
+  constructor(
+    private readonly opt: {
+      fetch: Fetch;
+      onNotice: (n: DeviceNotice) => void;
+      timers?: Timers;
+      retryMs?: number[];
+    },
+  ) {}
+
+  start() {
+    this.running = true;
+    this.sync();
+  }
+
+  stop() {
+    this.running = false;
+    for (const s of this.streams.values()) s.stop();
+    this.streams.clear();
+  }
+
+  watch(devices: string[]) {
+    this.watched = devices.filter(Boolean);
+    if (this.running) this.sync();
+  }
+
+  private sync() {
+    for (const [id, s] of this.streams) {
+      if (!this.watched.includes(id)) {
+        s.stop();
+        this.streams.delete(id);
+      }
+    }
+    for (const id of this.watched) {
+      if (this.streams.has(id)) continue;
+      const s = new DeviceStream(
+        id,
+        this.opt.fetch,
+        this.opt.timers ?? {
+          setTimeout: (f, ms) => setTimeout(f, ms),
+          clearTimeout: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
+        },
+        this.opt.retryMs ?? [500, 1000, 2000, 5000],
+        this.opt.onNotice,
+      );
+      this.streams.set(id, s);
+      s.start();
+    }
+  }
+}

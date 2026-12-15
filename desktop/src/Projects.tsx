@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { sortDevices } from '../../shared/devices';
 import { projectLabels } from '../../shared/projects';
 import type { Device, Info, Project } from '../../shared/types';
+import { isWeb } from './platform';
 import { Icon } from './Icon';
 import { ProjectIcon } from './ProjectIcon';
 import { hiddenKey } from './hidden';
@@ -27,8 +28,11 @@ export function ProjectsSection(props: {
 }) {
   const [error, setError] = useState('');
   const remote = sortDevices(props.devices).filter((d) => !d.local);
+  const web = isWeb();
   const groups = [
-    { id: '', name: props.info?.name ?? '本机', online: true },
+    ...(web
+      ? []
+      : [{ id: '', name: props.info?.name ?? '本机', online: true }]),
     ...remote.map((d) => ({
       id: d.info.device_id,
       name: d.info.name,
@@ -52,10 +56,14 @@ export function ProjectsSection(props: {
       <div className="lead">
         <span className="grow">
           项目是允许 Agent 读写的目录，新建任务时从这里选。
+          {web &&
+            '要添加项目，在那台设备的 Rift 桌面端里添加，或在它上面运行 riftd workdir add。'}
         </span>
-        <button className="btn secondary" onClick={() => void add()}>
-          添加项目…
-        </button>
+        {!web && (
+          <button className="btn secondary" onClick={() => void add()}>
+            添加项目…
+          </button>
+        )}
       </div>
       {error && (
         <div className="form-err" role="alert">

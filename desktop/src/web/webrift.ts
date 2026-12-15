@@ -1,0 +1,298 @@
+import {
+  decodeAttachmentPreview,
+  MAX_ATTACHMENTS,
+  type UploadedAttachment,
+  validateFileInput,
+} from '../attachments';
+import { externalUrl } from '../links';
+import { checkNote, type Notifier } from '../notifier';
+import type { Connection, Rift, TerminalEvent } from '../rift';
+import { routes } from '../routes';
+import { TerminalClient } from '../terminal';
+import type { AttachmentRef } from '../../../shared/types';
+import { WebEvents } from './events';
+import { BASE, type Fetch, noLocal, WebClient } from './request';
+import { type BrowserSocket, webSocket } from './socket';
+
+export type WebDeps = {
+  fetch: Fetch;
+  socket: (url: string) => BrowserSocket;
+  origin: { protocol: string; host: string };
+  version: string;
+  open: (url: string) => void;
+  copy: (text: string) => Promise<void>;
+  // Resolves with the files the user picked, or null when they cancelled.
+  pickFiles: () => Promise<File[] | null>;
+  notifier: Notifier;
+  setTimeout: (f: () => void, ms: number) => unknown;
+  clearTimeout: (t: unknown) => void;
+};
+
+const size = (v: unknown, fallback: number) => {
+  const n = Math.floor(Number(v));
+  return n >= 1 && n <= 1000 ? n : fallback;
+};
+
+// createWebRift implements Rift for the browser over rift-server's web gateway (decision 0077).
+export function createWebRift(d: WebDeps): Rift {
+  let onConnection: ((c: Connection) => void) | null = null;
+  let up: boolean | null = null;
+  let probing: unknown = null;
+  const reachable = (ok: boolean) => {
+    if (ok === up) return;
+    up = ok;
+    onConnection?.(ok ? 'up' : 'down');
+    if (!ok) probe();
+  };
+  const client = new WebClient(d.fetch, reachable);
+  // While rift-server does not answer, keep asking so the app comes back on its own.
+  const probe = () => {
+    if (probing !== null) return;
+    probing = d.setTimeout(() => {
+      probing = null;
+      if (up === false) void client.request(routes.account());
+    }, 3000);
+  };
+  const call = <T>(r: Parameters<WebClient['request']>[0] | null) =>
+    r ? client.request<T>(r) : Promise.resolve(noLocal);
+
+  const openers = new Set<(key: string) => void>();
+  const terminals = new Map<string, TerminalClient>();
+  const terminalListeners = new Map<string, Set<(ev: TerminalEvent) => void>>();
+  const detach = (handle: string) => {
+    terminals.get(handle)?.detach();
+    terminals.delete(handle);
+  };
+
+  let events: WebEvents | null = null;
+  let watched: string[] = [];
+
+  const upload = async (
+    device: string,
+    id: string,
+    file: { name: string; mime: string; data: Uint8Array },
+  ) => {
+    const name = String(file?.name ?? 'attachment');
+    const mime = String(file?.mime ?? '');
+    const data = file?.data ?? new Uint8Array();
+    const bad = validateFileInput(name, data.byteLength, mime);
+    if (bad) return { ok: false, status: 400, error: bad } as const;
+    const r = await client.upload<AttachmentRef>(
+      routes.attachmentUpload(device, id),
+      { name, mime: mime || undefined, data },
+    );
+    if (!r.ok && r.status === 404)
+      return { ...r, error: '目标设备的 riftd 版本过旧，不支持附件' };
+    return r;
+  };
+
+  return {
+    platform: 'web',
+    service: async () => ({ state: 'ready', managed: false }),
+    retryService: async () => {
+      await client.request(routes.account());
+      return { state: 'ready', managed: false };
+    },
+    info: async () => noLocal,
+    account: () => call(routes.account()),
+    login: (req) => call(routes.login(req)),
+    logout: () => call(routes.logout()),
+    setTryDirect: async () => noLocal,
+    server: (method, rest, body) => {
+      const r = routes.server(method, rest, body);
+      return r
+        ? client.request(r)
+        : Promise.resolve({ ok: false, status: 400, error: '不支持的操作' });
+    },
+    devices: () => call(routes.devices()),
+    copy: (text) => d.copy(String(text)),
+    appVersion: async () => d.version,
+    openExternal: async (url) => {
+      const u = externalUrl(url);
+      if (u) d.open(u);
+    },
+    addWorkdir: async () => null,
+    removeWorkdir: async () => noLocal,
+    projects: (device) => call(routes.projects(device)),
+    updateProject: (device, req) => call(routes.updateProject(device, req)),
+    showInFolder: async () => {},
+    // Providers are managed on the device itself: keys typed here would pass through rift-server.
+    providers: async () => noLocal,
+    createProvider: async () => noLocal,
+    updateProvider: async () => noLocal,
+    deleteProvider: async () => noLocal,
+    setProviderRoute: async () => noLocal,
+    createTask: (device, req) => call(routes.createTask(device, req)),
+    send: (device, id, req) => call(routes.send(device, id, req)),
+    pickAttachments: async (device, id, maxCount) => {
+      const picked = await d.pickFiles();
+      if (!picked || picked.length === 0) return null;
+      const limit = Math.max(
+        0,
+        Math.min(MAX_ATTACHMENTS, Math.floor(Number(maxCount) || 0)),
+      );
+      const uploaded: UploadedAttachment[] = [];
+      const errors: string[] = [];
+      if (limit <= 0) {
+        errors.push(`单条消息最多只能附带 ${MAX_ATTACHMENTS} 个附件`);
+        return { uploaded, errors };
+      }
+      if (picked.length > limit)
+        errors.push(
+          `单条消息最多只能附带 ${MAX_ATTACHMENTS} 个附件，已忽略超出部分`,
+        );
+      for (const f of picked.slice(0, limit)) {
+        const bad = validateFileInput(f.name, f.size, f.type);
+        if (bad) {
+          errors.push(bad);
+          continue;
+        }
+        let data: Uint8Array;
+        try {
+          data = new Uint8Array(await f.arrayBuffer());
+        } catch {
+          errors.push(`读不到文件：${f.name}`);
+          continue;
+        }
+        const r = await upload(device, id, {
+          name: f.name,
+          mime: f.type,
+          data,
+        });
+        if (!r.ok) {
+          errors.push(r.status === 404 ? r.error : `${f.name}：${r.error}`);
+          continue;
+        }
+        const p = decodeAttachmentPreview(f.name, r.data.mime, data);
+        uploaded.push({
+          ref: r.data,
+          preview:
+            r.data.kind === 'image' && p.kind === 'image' ? p.src : undefined,
+        });
+      }
+      return { uploaded, errors };
+    },
+    uploadAttachment: upload,
+    readAttachment: async (device, id, aid, name) => {
+      const r = await client.download(
+        routes.readAttachment(device, id, aid).path,
+      );
+      if (!r.ok) return r;
+      return {
+        ok: true,
+        status: r.status,
+        data: decodeAttachmentPreview(
+          String(name ?? ''),
+          r.data.mime,
+          r.data.data,
+        ),
+      };
+    },
+    respond: (device, id, rid, req) =>
+      call(routes.respond(device, id, rid, req)),
+    interrupt: (device, id) => call(routes.interrupt(device, id)),
+    editQueued: (device, id, qid, text) =>
+      call(routes.editQueued(device, id, qid, text)),
+    withdrawQueued: (device, id, qid) =>
+      call(routes.withdrawQueued(device, id, qid)),
+    steerQueued: (device, id, qid) => call(routes.steerQueued(device, id, qid)),
+    resumeQueue: (device, id) => call(routes.resumeQueue(device, id)),
+    stepAction: (device, id, toolUseId, action) =>
+      call(routes.stepAction(device, id, toolUseId, action)),
+    retryInitScript: (device, id) => call(routes.retryInitScript(device, id)),
+    stepOutput: (device, id, toolUseId) =>
+      call(routes.stepOutput(device, id, toolUseId)),
+    listFiles: (device, id, rel) => call(routes.listFiles(device, id, rel)),
+    readFile: (device, id, rel) => call(routes.readFile(device, id, rel)),
+    sideQuestions: (device, id) => call(routes.sideQuestions(device, id)),
+    askSide: (device, id, question) =>
+      call(routes.askSide(device, id, question)),
+    setPermissionMode: (device, id, mode) =>
+      call(routes.setPermissionMode(device, id, mode)),
+    setPlanMode: (device, id, plan) =>
+      call(routes.setPlanMode(device, id, plan)),
+    setTitle: (device, id, title) => call(routes.setTitle(device, id, title)),
+    setModel: (device, id, model) => call(routes.setModel(device, id, model)),
+    setArchived: (device, id, archived) =>
+      call(routes.setArchived(device, id, archived)),
+    archiveProject: (device, workdir) =>
+      call(routes.archiveProject(device, workdir)),
+    commands: (device, agent, workdir) =>
+      call(routes.commands(device, agent, workdir)),
+    search: (device, q, workdir) => call(routes.search(device, q, workdir)),
+    openTerminal: async (handle, device, id, cols, rows, session) => {
+      const key = String(handle);
+      detach(key);
+      if (!device) {
+        for (const f of terminalListeners.get(key) ?? [])
+          f({ type: 'error', error: noLocal.error });
+        return;
+      }
+      const t = new TerminalClient(
+        routes.terminal(device, id),
+        String(session ?? ''),
+        size(cols, 80),
+        size(rows, 24),
+        {
+          connect: (p) => webSocket(BASE + p, d.socket, d.fetch, d.origin),
+          onEvent: (ev) => {
+            for (const f of terminalListeners.get(key) ?? []) f(ev);
+          },
+          setTimeout: d.setTimeout,
+          clearTimeout: d.clearTimeout,
+        },
+      );
+      terminals.set(key, t);
+      t.open();
+    },
+    terminalInput: (handle, text) =>
+      terminals.get(String(handle))?.write(String(text)),
+    resizeTerminal: (handle, cols, rows) =>
+      terminals.get(String(handle))?.resize(size(cols, 80), size(rows, 24)),
+    detachTerminal: async (handle) => detach(String(handle)),
+    closeTerminal: (device, id) => call(routes.closeTerminal(device, id)),
+    onTerminal: (handle, f) => {
+      const set = terminalListeners.get(handle) ?? new Set();
+      set.add(f);
+      terminalListeners.set(handle, set);
+      return () => {
+        set.delete(f);
+        if (set.size === 0) terminalListeners.delete(handle);
+      };
+    },
+    watchDevices: async (ids) => {
+      watched = Array.isArray(ids) ? ids.map(String) : [];
+      events?.watch(watched);
+    },
+    notify: async (v) => {
+      const note = checkNote(v);
+      if (!note) return;
+      d.notifier(note, () => {
+        for (const f of openers) f(note.key);
+      });
+    },
+    onOpenTask: (fn) => {
+      openers.add(fn);
+      return () => openers.delete(fn);
+    },
+    subscribe: (onNotice, conn) => {
+      events?.stop();
+      onConnection = conn;
+      up = null;
+      conn('connecting');
+      events = new WebEvents({
+        fetch: d.fetch,
+        onNotice,
+        timers: { setTimeout: d.setTimeout, clearTimeout: d.clearTimeout },
+      });
+      events.watch(watched);
+      events.start();
+      void client.request(routes.account());
+      return () => {
+        events?.stop();
+        events = null;
+        onConnection = null;
+      };
+    },
+  };
+}

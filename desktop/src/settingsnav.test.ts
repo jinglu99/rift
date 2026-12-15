@@ -100,3 +100,18 @@ describe('searchSettings', () => {
     });
   });
 });
+
+describe('searchSettings on the web', () => {
+  const ctx = { projects: [], devices: [] };
+  it.each([
+    ['后台', ['本机后台服务'], []],
+    ['开机', ['开机自动启动'], []],
+    ['添加项目', ['添加项目'], []],
+    ['通知', ['系统通知'], ['系统通知']],
+  ])('%s', (q, desktop, web) => {
+    expect(searchSettings(q, ctx).map((r) => r.label)).toEqual(desktop);
+    expect(
+      searchSettings(q, { ...ctx, web: true }).map((r) => r.label),
+    ).toEqual(web);
+  });
+});

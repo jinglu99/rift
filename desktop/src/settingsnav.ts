@@ -46,22 +46,31 @@ const entries: {
   label: string;
   words: string;
   admin?: boolean;
+  // Not on the web app, which has no device of its own (decision 0077).
+  desktop?: boolean;
 }[] = [
   {
     cat: 'general',
     label: '本机后台服务',
     words: 'riftd 后台 服务 运行 状态 守护',
+    desktop: true,
   },
   {
     cat: 'general',
     label: '系统通知',
     words: '通知 提醒 消息 免打扰 弹窗 声音',
   },
-  { cat: 'general', label: '开机自动启动', words: '开机 启动 登录 自动' },
+  {
+    cat: 'general',
+    label: '开机自动启动',
+    words: '开机 启动 登录 自动',
+    desktop: true,
+  },
   {
     cat: 'projects',
     label: '添加项目',
     words: '项目 目录 文件夹 工作目录 添加 新增',
+    desktop: true,
   },
   { cat: 'projects', label: '项目名称', words: '名称 改名 重命名 别名' },
   {
@@ -130,6 +139,7 @@ export function searchSettings(
     projects: { device: string; path: string; name: string; where: string }[];
     devices: { id: string; name: string }[];
     admin?: boolean;
+    web?: boolean;
   },
 ): SearchResult[] {
   const q = query.trim().toLowerCase();
@@ -137,7 +147,11 @@ export function searchSettings(
   const has = (...s: string[]) => s.some((x) => x.toLowerCase().includes(q));
   const out: SearchResult[] = [];
   for (const e of entries)
-    if ((!e.admin || ctx.admin) && has(e.label, e.words))
+    if (
+      (!e.admin || ctx.admin) &&
+      !(e.desktop && ctx.web) &&
+      has(e.label, e.words)
+    )
       out.push({
         label: e.label,
         detail: categoryLabel(e.cat),

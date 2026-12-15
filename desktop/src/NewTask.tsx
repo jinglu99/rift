@@ -20,6 +20,7 @@ import {
   readyAttachmentIds,
 } from './attachments';
 import { Icon } from './Icon';
+import { isWeb, noDeviceOnline } from './platform';
 import { ProjectIcon } from './ProjectIcon';
 import { SlashMenu, useSlash } from './SlashMenu';
 import { projectLabels, sortProjects } from '../../shared/projects';
@@ -39,7 +40,11 @@ import type {
 // mine is false for devices shared by someone else, where riftd refuses chats.
 type Choice = { id: string; name: string; info: Info | null; mine: boolean };
 
-function choices(info: Info | null, devices: Device[]): Choice[] {
+export function choices(
+  info: Info | null,
+  devices: Device[],
+  local = !isWeb(),
+): Choice[] {
   const remote = sortDevices(devices)
     .filter((d) => d.online && !d.local)
     .map((d) => ({
@@ -48,6 +53,9 @@ function choices(info: Info | null, devices: Device[]): Choice[] {
       info: d.info,
       mine: d.mine !== false,
     }));
+  // Without a device of its own, the web app opens on the user's own devices before shared ones.
+  if (!local)
+    return [...remote.filter((c) => c.mine), ...remote.filter((c) => !c.mine)];
   return [{ id: '', name: info?.name ?? '本机', info, mine: true }, ...remote];
 }
 
@@ -203,7 +211,9 @@ export function NewTask(props: {
   }, []);
 
   const options = choices(props.info, props.devices);
-  const chosen = options.find((o) => o.id === device) ?? options[0];
+  const none = options.length === 0;
+  const chosen = options.find((o) => o.id === device) ??
+    options[0] ?? { id: '', name: '', info: null, mine: false };
   const hosts = agentHosts(chosen.id, props.info, props.devices);
   // An agent device that went offline falls back to the execution device.
   const host = hosts.find((h) => h.id === agentHostId) ?? hosts[0];
@@ -300,6 +310,10 @@ export function NewTask(props: {
     const p = prompt.trim();
     const ids = readyAttachmentIds(att.drafts);
     if (busy || hasUploading(att.drafts) || (!p && ids.length === 0)) return;
+    if (none) {
+      setError(noDeviceOnline);
+      return;
+    }
     if (!workdir) {
       setError('先选一个项目');
       return;
@@ -344,13 +358,15 @@ export function NewTask(props: {
         <div className="hello">
           要做什么？
           <small>
-            {quota.id
-              ? `文件和命令都在 ${chosen.id ? chosen.name : '这台电脑'} 上运行，Agent 使用模型供应商「${quota.name}」。`
-              : host.id
-                ? `文件和命令都在 ${chosen.id ? chosen.name : '这台电脑'} 上运行，Agent 在 ${host.name} 上运行，用那台设备上登录的账号。`
-                : chosen.id
-                  ? `文件和命令都在 ${chosen.name} 上运行，Agent 使用那台设备上登录的账号。`
-                  : '文件和命令都在这台电脑上运行，Agent 使用这台电脑上登录的账号。'}
+            {none
+              ? noDeviceOnline
+              : quota.id
+                ? `文件和命令都在 ${chosen.id ? chosen.name : '这台电脑'} 上运行，Agent 使用模型供应商「${quota.name}」。`
+                : host.id
+                  ? `文件和命令都在 ${chosen.id ? chosen.name : '这台电脑'} 上运行，Agent 在 ${host.name} 上运行，用那台设备上登录的账号。`
+                  : chosen.id
+                    ? `文件和命令都在 ${chosen.name} 上运行，Agent 使用那台设备上登录的账号。`
+                    : '文件和命令都在这台电脑上运行，Agent 使用这台电脑上登录的账号。'}
           </small>
         </div>
         <div className="big">
@@ -508,7 +524,7 @@ export function NewTask(props: {
                     : '还没有项目'
                 }
                 onPick={pickProject}
-                onAdd={chosen.id ? undefined : () => void addProject()}
+                onAdd={chosen.id || none ? undefined : () => void addProject()}
                 onManage={props.onManageProjects}
               />
               <label className="fld">

@@ -3,6 +3,7 @@ import type { Rift } from './rift';
 import type { TerminalEvent } from './terminal';
 
 const rift: Rift = {
+  platform: 'desktop',
   service: () => ipcRenderer.invoke('rift:service'),
   retryService: () => ipcRenderer.invoke('rift:service-retry'),
   info: () => ipcRenderer.invoke('riftd:info'),

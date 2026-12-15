@@ -23,8 +23,14 @@ export const emptyLoginForm: LoginForm = {
   password: '',
 };
 
-export function checkLoginForm(f: LoginForm): string | null {
+// On the web app the server is the page's own, so there is no address to check (decision 0077).
+export function checkLoginForm(f: LoginForm, web = false): string | null {
   if (f.mode === 'password') {
+    if (web) {
+      if (!f.login.trim()) return '请填写登录名';
+      if (!f.password) return '请填写密码';
+      return null;
+    }
     if (!f.server.trim()) return '请填写服务端地址';
     const bad = checkServerURL(f.server);
     if (bad) return bad;

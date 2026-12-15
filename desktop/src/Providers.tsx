@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ConfirmDialog } from './ConfirmDialog';
+import { isWeb } from './platform';
 import {
   checkProviderForm,
   emptyProviderForm,
@@ -231,16 +232,29 @@ export function ProvidersSection(props: {
   const [editing, setEditing] = useState<ProviderView | 'new' | null>(null);
   const [deleting, setDeleting] = useState<ProviderView | null>(null);
 
+  const web = isWeb();
   const load = useCallback(async () => {
+    if (web) return;
     const r = await window.rift.providers('');
     if (r.ok) {
       setList(r.data);
       setError('');
     } else setError(r.error);
-  }, []);
+  }, [web]);
   useEffect(() => {
     void load();
   }, [load]);
+
+  if (web)
+    return (
+      <section aria-label="模型供应商">
+        <div className="gh">模型供应商</div>
+        <div className="gh-note">
+          模型供应商的密钥只保存在你自己的设备上，不经过服务端，所以网页版不能查看或修改。请在任意一台设备的
+          Rift 桌面端里管理，改动会同步到你所有的设备。
+        </div>
+      </section>
+    );
 
   const name = (id: string) => {
     if (id && id === list?.self_device_id)

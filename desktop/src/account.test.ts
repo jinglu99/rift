@@ -233,3 +233,13 @@ describe('accountDeviceFor', () => {
     expect(accountDeviceFor(null, dev('d_box'))).toBeUndefined();
   });
 });
+
+describe('checkLoginForm on the web', () => {
+  const f = { ...emptyLoginForm, login: 'mom', password: 'pw' };
+  it('needs no server address, only a login and password', () => {
+    expect(checkLoginForm(f)).toBe('请填写服务端地址');
+    expect(checkLoginForm(f, true)).toBeNull();
+    expect(checkLoginForm({ ...f, login: ' ' }, true)).toBe('请填写登录名');
+    expect(checkLoginForm({ ...f, password: '' }, true)).toBe('请填写密码');
+  });
+});

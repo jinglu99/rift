@@ -36,6 +36,8 @@ export type { Connection, DeviceNotice, Reply, ServiceState, TerminalEvent };
 
 // The only door from the renderer to riftd; implemented in preload.ts over IPC.
 export type Rift = {
+  // The web app has no device of its own: no local riftd, workdir picker, Finder or providers (decision 0077).
+  platform: 'desktop' | 'web';
   // Resolves once this device's background service is registered and answering, or has failed.
   service(): Promise<ServiceState>;
   retryService(): Promise<ServiceState>;

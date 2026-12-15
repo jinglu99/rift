@@ -11,6 +11,7 @@ import { DeviceDetail, DevicesSection } from './Devices';
 import { Icon, type IconName } from './Icon';
 import { type ProjectRef, ProjectSettings, ProjectsSection } from './Projects';
 import { ProvidersSection } from './Providers';
+import { isWeb } from './platform';
 import {
   type SettingsAt,
   type SettingsCategory,
@@ -61,20 +62,35 @@ function GeneralSection(props: {
   notify: boolean;
   onNotify: (on: boolean) => void;
 }) {
+  const web = isWeb() && typeof Notification !== 'undefined';
+  const [permission, setPermission] = useState(() =>
+    web ? Notification.permission : 'granted',
+  );
   return (
     <section aria-label="通用">
       <div className="gh">通知</div>
       <div className="grp">
         <label className="gr">
-          系统通知
+          {web ? '浏览器通知' : '系统通知'}
           <input
             className="v"
             type="checkbox"
             checked={props.notify}
-            onChange={(e) => props.onNotify(e.target.checked)}
+            onChange={(e) => {
+              const on = e.target.checked;
+              // Asked from the click itself: browsers ignore permission requests made later on their own.
+              if (web && on && Notification.permission === 'default')
+                void Notification.requestPermission().then(setPermission);
+              props.onNotify(on);
+            }}
           />
         </label>
       </div>
+      {web && props.notify && permission === 'denied' && (
+        <div className="gh-note">
+          浏览器不允许这个网站发通知，要在浏览器的网站设置里允许后才能收到。
+        </div>
+      )}
       <div className="gh-note">
         任务等你处理、完成或出错时提醒。想只让某个项目不提醒，在左侧栏这个项目的“更多操作”里开“消息免打扰”。
       </div>
@@ -100,14 +116,17 @@ function AboutSection({ info }: { info: Info | null }) {
       </div>
       <div className="grp">
         <div className="gr">
-          桌面端<span className="v mono">{version}</span>
+          {isWeb() ? '网页版' : '桌面端'}
+          <span className="v mono">{version}</span>
         </div>
-        <div className="gr">
-          本机后台服务
-          <span className="v mono">
-            {info ? `riftd ${info.riftd_version}` : ''}
-          </span>
-        </div>
+        {!isWeb() && (
+          <div className="gr">
+            本机后台服务
+            <span className="v mono">
+              {info ? `riftd ${info.riftd_version}` : ''}
+            </span>
+          </div>
+        )}
       </div>
       <div className="gh">帮助</div>
       <div className="grp">
@@ -196,6 +215,7 @@ export function SettingsView(props: {
       name: d.info.name || d.info.device_id,
     })),
     admin,
+    web: isWeb(),
   });
 
   const go = (next: SettingsAt) => {
@@ -277,11 +297,13 @@ export function SettingsView(props: {
     page = (
       <>
         <GeneralSection notify={props.notify} onNotify={props.onNotify} />
-        <ServiceSection
-          info={props.info}
-          online={props.online}
-          service={props.service}
-        />
+        {!isWeb() && (
+          <ServiceSection
+            info={props.info}
+            online={props.online}
+            service={props.service}
+          />
+        )}
       </>
     );
   else if (at.cat === 'projects')

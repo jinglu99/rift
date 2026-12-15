@@ -1,3 +1,4 @@
+import { isWeb } from './platform';
 import {
   type FormEvent,
   type ReactNode,
@@ -102,6 +103,7 @@ export function LoginPage({ onDone }: { onDone: (switched: boolean) => void }) {
   const set = (patch: Partial<LoginForm>) =>
     setForm((f) => ({ ...f, ...patch }));
   const invite = form.mode === 'invite';
+  const web = isWeb();
 
   const send = async (confirm: boolean) => {
     setBusy(true);
@@ -124,7 +126,7 @@ export function LoginPage({ onDone }: { onDone: (switched: boolean) => void }) {
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const bad = checkLoginForm(form);
+    const bad = checkLoginForm(form, web);
     if (bad) {
       setError(bad);
       return;
@@ -143,7 +145,9 @@ export function LoginPage({ onDone }: { onDone: (switched: boolean) => void }) {
         <p className="meta">
           {invite
             ? '粘贴管理员发给你的邀请链接，设置你的登录名和密码，账号创建后这台电脑同时登录。'
-            : '登录后，你账号下的电脑、服务器和手机可以互相使用。'}
+            : web
+              ? '登录后，就能在浏览器里使用你账号下的电脑和服务器。'
+              : '登录后，你账号下的电脑、服务器和手机可以互相使用。'}
         </p>
         {invite ? (
           <label>
@@ -157,7 +161,7 @@ export function LoginPage({ onDone }: { onDone: (switched: boolean) => void }) {
               onChange={(e) => set({ link: e.target.value })}
             />
           </label>
-        ) : (
+        ) : web ? null : (
           <label>
             服务端地址
             <input
@@ -207,16 +211,18 @@ export function LoginPage({ onDone }: { onDone: (switched: boolean) => void }) {
             <button type="submit" className="btn primary" disabled={busy}>
               {busy ? '正在登录…' : invite ? '注册并登录' : '登录'}
             </button>
-            <button
-              type="button"
-              className="btn ghost"
-              onClick={() => {
-                setError('');
-                set({ mode: invite ? 'password' : 'invite', password: '' });
-              }}
-            >
-              {invite ? '用账号密码登录' : '我有邀请链接'}
-            </button>
+            {!web && (
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => {
+                  setError('');
+                  set({ mode: invite ? 'password' : 'invite', password: '' });
+                }}
+              >
+                {invite ? '用账号密码登录' : '我有邀请链接'}
+              </button>
+            )}
           </div>
         )}
       </form>
@@ -403,7 +409,11 @@ export function AccountSection({
         <div className="gr stack">
           {leaving ? (
             <Confirm
-              text="退出后，这台电脑不再和你的其他设备连通，也不能被别人使用；本机的任务记录会保留。"
+              text={
+                isWeb()
+                  ? '退出后，这个浏览器要重新登录才能使用 Rift；你的设备和任务不受影响。'
+                  : '退出后，这台电脑不再和你的其他设备连通，也不能被别人使用；本机的任务记录会保留。'
+              }
               action="退出登录"
               busy={busy}
               onYes={() => void logout()}

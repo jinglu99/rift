@@ -10,6 +10,7 @@ import {
 import { TitleEditor } from './TitleEditor';
 import { type DeviceTask, groupTasks } from '../../shared/state';
 import { ProjectIcon } from './ProjectIcon';
+import { isWeb } from './platform';
 import { sortDevices } from '../../shared/devices';
 import { loadCollapsed, toggleCollapsed } from './collapse';
 import { archiveBlocker, archivableIn, inView } from '../../shared/archive';
@@ -102,7 +103,9 @@ export function Sidebar(props: {
         name: d.info.name,
         on: props.online && d.online,
       }))
-    : [{ key: 'local', name: props.info?.name ?? '本机', on: props.online }];
+    : isWeb()
+      ? []
+      : [{ key: 'local', name: props.info?.name ?? '本机', on: props.online }];
   const [archivedView, setArchivedView] = useState(false);
   const group = (tasks: DeviceTask[]) =>
     groupTasks(
@@ -380,13 +383,17 @@ export function Sidebar(props: {
                   name: menu.name,
                 }),
             },
-            {
-              label: '在访达中打开',
-              icon: 'folder',
-              onPick: () => void window.rift.showInFolder(menu.workdir),
-              disabled: menu.device !== '',
-              hint: menu.device !== '' ? '项目在另一台设备上' : undefined,
-            },
+            ...(isWeb()
+              ? []
+              : [
+                  {
+                    label: '在访达中打开',
+                    icon: 'folder' as const,
+                    onPick: () => void window.rift.showInFolder(menu.workdir),
+                    disabled: menu.device !== '',
+                    hint: menu.device !== '' ? '项目在另一台设备上' : undefined,
+                  },
+                ]),
             {
               label: '复制路径',
               icon: 'copy',

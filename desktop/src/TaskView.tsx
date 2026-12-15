@@ -40,6 +40,7 @@ import { Markdown, MdImages, MdLinks } from './Markdown';
 import { cachedLoader, imageLoader } from './mdimage';
 import { existsLoader } from './pathlinks';
 import { isLocalUrl } from './panels/browser';
+import { isWeb } from './platform';
 import type { Reveal } from './panels/files';
 import { agentList, currentStep, findAgent } from './panels/agents';
 import { backgroundList } from './panels/background';
@@ -823,11 +824,18 @@ export function TaskView(props: {
               {!online && props.everConnected && (
                 <div className="banner-d" role="status">
                   <span className="spin" />
-                  <span>
-                    <b>本机后台服务 riftd 没有响应</b>，正在重连…
-                    任务记录不会丢，恢复后自动补齐这段时间的输出。一直连不上的话，退出
-                    Rift 再打开，它会重新启动后台服务。
-                  </span>
+                  {isWeb() ? (
+                    <span>
+                      <b>连不上 Rift 服务端</b>，正在重连…
+                      任务记录不会丢，恢复后自动补齐这段时间的输出。
+                    </span>
+                  ) : (
+                    <span>
+                      <b>本机后台服务 riftd 没有响应</b>，正在重连…
+                      任务记录不会丢，恢复后自动补齐这段时间的输出。一直连不上的话，退出
+                      Rift 再打开，它会重新启动后台服务。
+                    </span>
+                  )}
                 </div>
               )}
               <div className={`feed${online ? '' : ' dim'}`} ref={feedRef}>

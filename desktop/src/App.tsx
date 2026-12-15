@@ -15,6 +15,7 @@ import {
 import { checkTitle } from './rename';
 import { projectsToLoad } from './remoteprojects';
 import { TaskView } from './TaskView';
+import { isWeb } from './platform';
 import { SearchDialog, type SearchScope } from './SearchDialog';
 import { hiddenKey, loadHidden, setHidden } from './hidden';
 import {
@@ -52,12 +53,12 @@ function Starting() {
   return (
     <main className="main">
       <div className="head">
-        <span className="title">本机</span>
+        <span className="title">{isWeb() ? 'Rift' : '本机'}</span>
       </div>
       <div className="center">
         <div className="offline" role="status">
           <span className="spin" />
-          <p>正在启动本机后台服务…</p>
+          <p>{isWeb() ? '正在连接 Rift…' : '正在启动本机后台服务…'}</p>
         </div>
       </div>
     </main>
@@ -75,12 +76,21 @@ function Offline({
   return (
     <main className="main">
       <div className="head">
-        <span className="title">本机</span>
+        <span className="title">{isWeb() ? 'Rift' : '本机'}</span>
       </div>
       <div className="center">
         <div className="offline" role="alert">
-          <h2>后台服务没能启动</h2>
-          <p>Rift 要靠这台电脑上的后台服务运行任务。{message}</p>
+          {isWeb() ? (
+            <>
+              <h2>连不上 Rift 服务端</h2>
+              <p>请检查网络。{message}</p>
+            </>
+          ) : (
+            <>
+              <h2>后台服务没能启动</h2>
+              <p>Rift 要靠这台电脑上的后台服务运行任务。{message}</p>
+            </>
+          )}
           <button
             className="btn primary"
             disabled={busy}
@@ -223,7 +233,7 @@ export function App() {
 
   // Projects of this device and of the other online devices, for names and icons.
   useEffect(() => {
-    if (online) void loadProjects('');
+    if (online && !isWeb()) void loadProjects('');
   }, [online, loadProjects]);
   // Each device poll asks again for devices whose projects failed or came back empty; read through a ref
   // so an empty answer waits for the next poll instead of asking again at once.
@@ -463,7 +473,7 @@ export function App() {
           key={search.n}
           scope={search.scope}
           devices={[
-            { id: '', name: '本机' },
+            ...(isWeb() ? [] : [{ id: '', name: '本机' }]),
             ...sortDevices(devices)
               .filter((d) => d.online && !d.local)
               .map((d) => ({ id: d.info.device_id, name: d.info.name })),
