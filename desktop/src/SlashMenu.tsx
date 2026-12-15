@@ -1,0 +1,95 @@
+import { useEffect, useState } from 'react';
+import type { AgentKind, SlashCommand } from '../../shared/types';
+import { complete, matchCommands, slashKey } from './slash';
+
+export type SlashTarget = { device: string; agent: AgentKind; workdir: string };
+
+// Slash command completion for a textarea: the list is fetched from the target's riftd the first time
+// "/" is typed; when it cannot be fetched nothing opens and the text is sent as typed.
+export function useSlash(
+  target: SlashTarget,
+  text: string,
+  setText: (t: string) => void,
+) {
+  const key = `${target.device}\u0000${target.agent}\u0000${target.workdir}`;
+  const [fetched, setFetched] = useState<{
+    key: string;
+    list: SlashCommand[];
+  } | null>(null);
+  const [index, setIndex] = useState(0);
+  const [closed, setClosed] = useState(false);
+  const typing = text.startsWith('/');
+
+  useEffect(() => {
+    if (!typing || !target.workdir || fetched?.key === key) return;
+    let live = true;
+    void window.rift
+      .commands(target.device, target.agent, target.workdir)
+      .then((r) => {
+        if (live) setFetched({ key, list: r.ok ? r.data : [] });
+      });
+    return () => {
+      live = false;
+    };
+  }, [typing, key]);
+
+  useEffect(() => {
+    setIndex(0);
+    if (!typing) setClosed(false);
+  }, [text]);
+
+  const matches =
+    fetched?.key === key ? matchCommands(fetched.list, text) : undefined;
+  const items = !closed && matches ? matches : [];
+  const selected = Math.min(index, items.length - 1);
+  const pick = (c: SlashCommand) => setText(complete(c));
+
+  const onKeyDown = (e: React.KeyboardEvent): boolean => {
+    if (items.length === 0 || e.nativeEvent.isComposing) return false;
+    if (e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return false;
+    const a = slashKey(e.key, selected, items.length);
+    if (!a) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    if (a.kind === 'move') setIndex(a.index);
+    else if (a.kind === 'pick') pick(items[selected]);
+    else setClosed(true);
+    return true;
+  };
+
+  return { items, selected, pick, onKeyDown };
+}
+
+export function SlashMenu(props: {
+  items: SlashCommand[];
+  selected: number;
+  onPick: (c: SlashCommand) => void;
+}) {
+  if (props.items.length === 0) return null;
+  return (
+    <div className="slash" role="listbox" aria-label="斜杠命令">
+      {props.items.map((c, i) => (
+        <div
+          key={c.name}
+          role="option"
+          aria-selected={i === props.selected}
+          className={`slash-row${i === props.selected ? ' on' : ''}`}
+          ref={
+            i === props.selected
+              ? (el) => el?.scrollIntoView({ block: 'nearest' })
+              : undefined
+          }
+          // Keeps focus in the textarea.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => props.onPick(c)}
+        >
+          <span className="slash-name mono">/{c.name}</span>
+          {c.argument_hint && (
+            <span className="slash-hint mono">{c.argument_hint}</span>
+          )}
+          <span className="slash-desc">{c.description}</span>
+        </div>
+      ))}
+    </div>
+  );
+}

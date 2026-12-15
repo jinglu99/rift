@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { sortDevices } from '../../shared/devices';
 import { agentName, modeName } from '../../shared/format';
 import { Icon } from './Icon';
+import { SlashMenu, useSlash } from './SlashMenu';
 import type {
   AgentKind,
   Device,
@@ -80,6 +81,12 @@ export function NewTask(props: {
     if (added) setWorkdir(added);
   };
 
+  const slash = useSlash(
+    { device: chosen.id, agent, workdir },
+    prompt,
+    setPrompt,
+  );
+
   const start = async () => {
     const p = prompt.trim();
     if (!p || busy) return;
@@ -122,6 +129,11 @@ export function NewTask(props: {
             </div>
           )}
           <div className="box">
+            <SlashMenu
+              items={slash.items}
+              selected={slash.selected}
+              onPick={slash.pick}
+            />
             <textarea
               ref={ref}
               value={prompt}
@@ -129,6 +141,7 @@ export function NewTask(props: {
               placeholder="描述要做的事，回车开始"
               onChange={(e) => setPrompt(e.target.value)}
               onKeyDown={(e) => {
+                if (slash.onKeyDown(e)) return;
                 if (
                   e.key === 'Enter' &&
                   !e.shiftKey &&

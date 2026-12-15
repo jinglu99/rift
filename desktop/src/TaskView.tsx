@@ -13,6 +13,7 @@ import {
 import { useFollow } from './follow';
 import { Markdown } from './Markdown';
 import { useSideWidth } from './SideHandle';
+import { SlashMenu, useSlash } from './SlashMenu';
 import { TitleEditor } from './TitleEditor';
 import {
   type AgentCard,
@@ -356,11 +357,17 @@ export function TaskView(props: {
     }
   };
 
+  const slash = useSlash(
+    { device: task.device, agent: task.agent, workdir: task.workdir },
+    text,
+    setText,
+  );
+
   const interrupt = () =>
     run(() => window.rift.interrupt(task.device, task.id));
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.nativeEvent.isComposing) return;
+    if (e.nativeEvent.isComposing || slash.onKeyDown(e)) return;
     if (e.key === 'Enter' && e.metaKey && req) {
       e.preventDefault();
       void respond('allow');
@@ -514,6 +521,11 @@ export function TaskView(props: {
             </div>
           )}
           <div className={`box${req ? ' attached' : ''}`}>
+            <SlashMenu
+              items={slash.items}
+              selected={slash.selected}
+              onPick={slash.pick}
+            />
             <textarea
               ref={inputRef}
               value={text}

@@ -3,6 +3,7 @@ import type { DeviceNotice } from './hub';
 import type { Connection } from './stream';
 import type { ServiceState } from './service';
 import type {
+  AgentKind,
   CreateTaskRequest,
   Device,
   Info,
@@ -11,6 +12,7 @@ import type {
   PermissionDecisionResponse,
   PermissionMode,
   SendMessageRequest,
+  SlashCommand,
   Task,
 } from '../../shared/types';
 
@@ -52,6 +54,12 @@ export type Rift = {
     mode: PermissionMode,
   ): Promise<Reply<Task>>;
   setTitle(device: string, id: string, title: string): Promise<Reply<Task>>;
+  // Slash commands the engine offers in workdir on that device; not ok when it cannot list them.
+  commands(
+    device: string,
+    agent: AgentKind,
+    workdir: string,
+  ): Promise<Reply<SlashCommand[]>>;
   // Follow the events of these remote devices too.
   watchDevices(ids: string[]): Promise<void>;
   subscribe(

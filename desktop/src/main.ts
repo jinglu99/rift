@@ -161,6 +161,17 @@ app.whenReady().then(() => {
     (_e, device: string, id: string, title: string) =>
       riftdRequest('PUT', `${task(device, id)}/title`, { title }),
   );
+  ipcMain.handle(
+    'riftd:commands',
+    (_e, device: string, agent: string, workdir: string) =>
+      riftdRequest(
+        'GET',
+        devicePath(
+          String(device ?? ''),
+          `/v1/commands?${new URLSearchParams({ agent: String(agent), workdir: String(workdir) })}`,
+        ),
+      ),
+  );
   ipcMain.handle('riftd:watch-devices', (_e, ids: string[]) =>
     stream.watch(Array.isArray(ids) ? ids.map(String) : []),
   );

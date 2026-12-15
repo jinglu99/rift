@@ -73,6 +73,51 @@ test('new task waits for approval, ⌘↵ approves, and it finishes', async () =
   await expect(page.getByText('ok: go test ./...')).toBeVisible();
 });
 
+test('typing / lists Claude commands, picks one and sends it as typed', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await page.getByRole('button', { name: '新建任务' }).click();
+  await expect(page.getByLabel('工作目录')).toHaveValue(rig.workdir);
+  const prompt = page.getByLabel('要做的事');
+  await prompt.pressSequentially('/');
+  const menu = page.getByRole('listbox', { name: '斜杠命令' });
+  await expect(menu.getByRole('option')).toHaveCount(4);
+  await expect(menu.getByRole('option').first()).toContainText(
+    '<optional custom summarization instructions>',
+  );
+  await prompt.pressSequentially('rev');
+  await expect(menu.getByRole('option')).toHaveCount(1);
+  await expect(menu.getByRole('option')).toContainText('[pr-number]');
+  await prompt.press('Enter');
+  await expect(prompt).toHaveValue('/review ');
+  await expect(menu).toHaveCount(0);
+  await prompt.pressSequentially('12');
+  await prompt.press('Enter');
+  await expect(
+    page.locator('.say', { hasText: '收到：/review 12' }),
+  ).toBeVisible();
+
+  const input = page.getByLabel('消息');
+  await input.pressSequentially('/co');
+  await expect(menu.getByRole('option').first()).toContainText('/compact');
+  await input.press('ArrowDown');
+  await expect(menu.getByRole('option').nth(1)).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await input.press('Tab');
+  await expect(input).toHaveValue('/cost ');
+  await input.fill('/c');
+  await expect(menu).toBeVisible();
+  await input.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(input).toHaveValue('/c');
+  await input.fill('/cost');
+  await input.press('Escape');
+  await input.press('Enter');
+  await expect(page.locator('.say', { hasText: '收到：/cost' })).toBeVisible();
+});
+
 test('deny with a reason, then always allow a command prefix', async () => {
   rig = await launch();
   const { page } = rig;
