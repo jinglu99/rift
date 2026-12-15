@@ -3,6 +3,9 @@ import {
   agentStatus,
   deviceSubtitle,
   meters,
+  pathBadge,
+  pathDetail,
+  serverCapabilitiesLabel,
   sortDevices,
   summary,
 } from '../../shared/devices';
@@ -111,5 +114,42 @@ describe('sortDevices and summary', () => {
       'a',
     ]);
     expect(summary([a, b, me])).toBe('3 台设备，2 台在线');
+  });
+});
+
+describe('connection paths and server capabilities', () => {
+  it('maps connection paths to short badges and user-facing explanations', () => {
+    expect(pathBadge('direct')).toBe('直连');
+    expect(pathBadge('tailnet_relay')).toBe('中转');
+    expect(pathBadge('server_relay')).toBe('中转');
+    expect(pathBadge(undefined)).toBe('');
+    expect(pathDetail('direct')).toContain('直接通信');
+    expect(pathDetail('server_relay')).toContain('服务端看不到内容');
+    expect(pathDetail('tailnet_relay')).toContain('全程加密');
+  });
+
+  it('formats advertised server capabilities', () => {
+    expect(
+      serverCapabilitiesLabel({
+        logged_in: true,
+        server_online: true,
+        server_tailnet: true,
+        server_relay: true,
+      }),
+    ).toBe('直连（Tailscale） / 服务端中转');
+    expect(
+      serverCapabilitiesLabel({
+        logged_in: true,
+        server_online: true,
+        server_relay: true,
+      }),
+    ).toBe('仅服务端中转');
+    expect(
+      serverCapabilitiesLabel({
+        logged_in: true,
+        server_online: true,
+        server_tailnet: true,
+      }),
+    ).toBe('仅直连（Tailscale）');
   });
 });

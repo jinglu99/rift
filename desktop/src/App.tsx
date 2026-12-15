@@ -390,7 +390,13 @@ export function App() {
 
   return (
     <div className={inSettings ? 'win set' : 'win'}>
-      <ServerBanner banner={banner(account, now)} />
+      <ServerBanner
+        banner={banner(
+          account,
+          now,
+          devices.some((d) => d.path === 'server_relay'),
+        )}
+      />
       {inSettings && settings && account ? (
         <SettingsView
           at={settings}

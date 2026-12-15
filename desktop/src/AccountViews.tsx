@@ -17,7 +17,7 @@ import {
   shareDirs,
   switchFrom,
 } from './account';
-import { ago } from '../../shared/devices';
+import { ago, serverCapabilitiesLabel } from '../../shared/devices';
 import type {
   Account,
   AccountDevice,
@@ -333,7 +333,19 @@ export function AccountSection({
   const [saved, setSaved] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [directBusy, setDirectBusy] = useState(false);
   const [error, setError] = useState('');
+  const toggleDirect = async (on: boolean) => {
+    setDirectBusy(true);
+    setError('');
+    const r = await window.rift.setTryDirect(on);
+    setDirectBusy(false);
+    if (!r.ok) {
+      setError(r.error);
+      return;
+    }
+    onChanged();
+  };
   const logout = async () => {
     setBusy(true);
     const r = await window.rift.logout();
@@ -356,6 +368,23 @@ export function AccountSection({
         <div className="gr">
           服务端<span className="v mono">{acct.server_url}</span>
         </div>
+        {(acct.server_tailnet || acct.server_relay) && (
+          <div className="gr">
+            连接能力<span className="v">{serverCapabilitiesLabel(acct)}</span>
+          </div>
+        )}
+        {acct.server_tailnet && acct.server_relay && (
+          <label className="gr">
+            尝试直连
+            <input
+              className="v"
+              type="checkbox"
+              disabled={directBusy}
+              checked={acct.try_direct ?? true}
+              onChange={(e) => void toggleDirect(e.target.checked)}
+            />
+          </label>
+        )}
         <div className="gr">
           {saved ? '密码已修改，已登录的设备不受影响' : '密码'}
           <button className="btn secondary push" onClick={() => setPw(!pw)}>

@@ -165,6 +165,23 @@ describe('banner', () => {
     });
     expect(banner(offline(), now)?.level).toBe('warn');
   });
+
+  it('mentions relay-only devices when a relay device or relay-only account is present', () => {
+    expect(banner(offline(new Date(2026, 11, 15, 20, 5)), now, true)).toEqual({
+      level: 'warn',
+      text: '服务端暂时连不上：只能经服务端中转的设备暂时用不了；已登录的设备还能用到 20:05；现在不能登录新设备、改分享或移除设备',
+    });
+    expect(
+      banner(
+        {
+          ...offline(new Date(2026, 11, 15, 20, 5)),
+          server_relay: true,
+          tailnet: false,
+        },
+        now,
+      )?.text,
+    ).toContain('只能经服务端中转的设备暂时用不了');
+  });
 });
 
 describe('labels and share directories', () => {

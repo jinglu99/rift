@@ -40,6 +40,7 @@ export type Rift = {
   // A 409 whose data has switch_from asks the user to confirm switching accounts, then retry with confirm_switch.
   login(req: LocalLoginRequest): Promise<Reply<LocalAccount>>;
   logout(): Promise<Reply<unknown>>;
+  setTryDirect(tryDirect: boolean): Promise<Reply<LocalAccount>>;
   // Account routes on rift-server via riftd, e.g. ('GET', 'devices'); main refuses anything off its allowlist.
   server<T>(
     method: 'GET' | 'PUT' | 'POST' | 'DELETE',

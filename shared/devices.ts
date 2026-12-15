@@ -1,5 +1,5 @@
 import { agentName } from './format';
-import type { AgentInfo, Device } from './types';
+import type { AgentInfo, ConnectionPath, Device, LocalAccount } from './types';
 
 export function platformName(platform: string): string {
   const os = platform.split('/')[0];
@@ -83,4 +83,31 @@ export function sortDevices(list: Device[]): Device[] {
 export function summary(list: Device[]): string {
   const on = list.filter((d) => d.online).length;
   return `${list.length} 台设备，${on} 台在线`;
+}
+
+export function pathBadge(path?: ConnectionPath): string {
+  if (path === 'direct') return '直连';
+  if (path === 'tailnet_relay' || path === 'server_relay') return '中转';
+  return '';
+}
+
+export function pathDetail(path?: ConnectionPath): string {
+  switch (path) {
+    case 'direct':
+      return '两台设备直接通信';
+    case 'tailnet_relay':
+      return '经公共中转节点连接，通信全程加密';
+    case 'server_relay':
+      return '经服务端中转，通信全程加密，服务端看不到内容';
+    default:
+      return '';
+  }
+}
+
+export function serverCapabilitiesLabel(a: LocalAccount): string {
+  if (a.server_tailnet && a.server_relay)
+    return '直连（Tailscale） / 服务端中转';
+  if (a.server_tailnet) return '仅直连（Tailscale）';
+  if (a.server_relay) return '仅服务端中转';
+  return '—';
 }
