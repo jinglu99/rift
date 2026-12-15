@@ -22,6 +22,7 @@ type Props = {
   // Resolves with an error message to show, or null when the answer was accepted.
   onDecide(requestId: string, decision: Decision): Promise<string | null>;
   onOpen(): void;
+  onLongPress(): void;
 };
 
 const dotColor = {
@@ -40,6 +41,7 @@ export function TaskRow({
   now,
   onDecide,
   onOpen,
+  onLongPress,
 }: Props) {
   const c = usePalette();
   const ask =
@@ -71,6 +73,7 @@ export function TaskRow({
     <Pressable
       accessible={false}
       onPress={onOpen}
+      onLongPress={onLongPress}
       style={[
         styles.row,
         { backgroundColor: c.surface, borderColor: c.separator },
@@ -86,7 +89,9 @@ export function TaskRow({
         <View style={styles.head}>
           <Text
             accessibilityRole="link"
+            accessibilityHint="长按可以重命名"
             onPress={onOpen}
+            onLongPress={onLongPress}
             numberOfLines={2}
             style={[styles.title, { color: c.text }]}
           >

@@ -805,3 +805,21 @@ describe('questions and plans', () => {
     expect(f.client.respond).not.toHaveBeenCalled();
   });
 });
+
+it('renames the task by long-pressing its title and shows the new name from the event', async () => {
+  const f = await open(undefined, '/task/nA/t1');
+  await act(async () =>
+    f.emit('nA', { kind: 'task', task: task('t1', 'idle') }),
+  );
+  await fireEvent(screen.getByText('任务 t1'), 'longPress');
+  await fireEvent.changeText(screen.getByLabelText('任务名称'), '修登录');
+  await fireEvent.press(screen.getByRole('button', { name: '保存' }));
+  expect(f.client.setTitle).toHaveBeenCalledWith('nA', 't1', '修登录');
+  await act(async () =>
+    f.emit('nA', {
+      kind: 'event',
+      event: ev({ type: 'title', text: '修登录' }),
+    }),
+  );
+  expect(screen.getByText('修登录')).toBeOnTheScreen();
+});

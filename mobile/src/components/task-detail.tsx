@@ -25,6 +25,7 @@ import { AskCard, PlanCard } from '@/components/ask-card';
 import { Composer } from '@/components/composer';
 import { Blocks } from '@/components/feed-row';
 import { QueueList } from '@/components/queue-list';
+import { RenameTask } from '@/components/rename-task';
 import { agentHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
 import { useStepAction } from '@/rift/use-step-action';
@@ -55,6 +56,7 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
   } = useTaskStore();
   // Outlives the approval card, which closes as soon as the request is settled anywhere.
   const [notice, setNotice] = useState('');
+  const [renaming, setRenaming] = useState(false);
   const key = taskKey(device, id);
   const task = state.tasks[key];
   const events = state.events[key];
@@ -92,7 +94,12 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
             <Text style={[styles.backText, { color: c.text }]}>‹</Text>
           </Pressable>
           <View style={styles.navMain}>
-            <Text numberOfLines={1} style={[styles.t1, { color: c.text }]}>
+            <Text
+              numberOfLines={1}
+              accessibilityHint={task ? '长按可以重命名' : undefined}
+              onLongPress={task ? () => setRenaming(true) : undefined}
+              style={[styles.t1, { color: c.text }]}
+            >
               {task ? task.title || '未命名任务' : '任务'}
             </Text>
             {task && (
@@ -237,6 +244,14 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
           </>
         )}
       </KeyboardAvoidingView>
+      {renaming && task && (
+        <RenameTask
+          device={device}
+          id={id}
+          title={task.title}
+          onClose={() => setRenaming(false)}
+        />
+      )}
     </SafeAreaView>
   );
 }

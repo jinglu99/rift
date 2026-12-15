@@ -1,10 +1,11 @@
 import { sortDevices } from '@shared/devices';
-import { groupTasks } from '@shared/state';
+import { type DeviceTask, groupTasks } from '@shared/state';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { router } from 'expo-router';
 
+import { RenameTask, TaskMenu } from '@/components/rename-task';
 import { TaskRow } from '@/components/task-row';
 import { useCollapsed } from '@/rift/collapsed';
 import { taskHref } from '@/rift/routes';
@@ -24,6 +25,8 @@ export function TaskList() {
   } = useTaskStore();
   const [now, setNow] = useState(() => new Date());
   const { folded, toggle } = useCollapsed();
+  const [menu, setMenu] = useState<DeviceTask | null>(null);
+  const [renaming, setRenaming] = useState<DeviceTask | null>(null);
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(t);
@@ -103,6 +106,7 @@ export function TaskList() {
                             decide(t.device, t.id, rid, { decision })
                           }
                           onOpen={() => router.push(taskHref(t.device, t.id))}
+                          onLongPress={() => setMenu(t)}
                         />
                       );
                     })}
@@ -111,6 +115,24 @@ export function TaskList() {
           </View>
         ))}
       </ScrollView>
+      {menu && (
+        <TaskMenu
+          title={menu.title || '未命名任务'}
+          onRename={() => {
+            setRenaming(menu);
+            setMenu(null);
+          }}
+          onClose={() => setMenu(null)}
+        />
+      )}
+      {renaming && (
+        <RenameTask
+          device={renaming.device}
+          id={renaming.id}
+          title={renaming.title}
+          onClose={() => setRenaming(null)}
+        />
+      )}
     </>
   );
 }

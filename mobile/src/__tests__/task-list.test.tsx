@@ -221,3 +221,46 @@ it('keeps devices online for a moment after returning while the network reconnec
   expect(screen.getByText('0 台设备在线')).toBeOnTheScreen();
   app.restore();
 });
+
+it('renames a task from its long-press menu', async () => {
+  const f = await show();
+  await act(async () =>
+    f.emit('nA', { kind: 'task', task: task('t1', 'idle') }),
+  );
+  await fireEvent(screen.getByText('任务 t1'), 'longPress');
+  await fireEvent.press(screen.getByRole('button', { name: '重命名' }));
+  const input = screen.getByLabelText('任务名称');
+  expect(input).toHaveDisplayValue('任务 t1');
+
+  await fireEvent.changeText(input, '   ');
+  await fireEvent.press(screen.getByRole('button', { name: '保存' }));
+  expect(screen.getByText('任务名称不能为空')).toBeOnTheScreen();
+  await fireEvent.changeText(input, '长'.repeat(101));
+  await fireEvent.press(screen.getByRole('button', { name: '保存' }));
+  expect(screen.getByText('任务名称最长 100 个字')).toBeOnTheScreen();
+  expect(f.client.setTitle).not.toHaveBeenCalled();
+
+  await fireEvent.changeText(input, '  修登录  ');
+  await fireEvent.press(screen.getByRole('button', { name: '保存' }));
+  expect(f.client.setTitle).toHaveBeenCalledWith('nA', 't1', '修登录');
+  expect(screen.queryByLabelText('任务名称')).toBeNull();
+});
+
+it('keeps the rename dialog open with the reason when renaming fails', async () => {
+  const f = await show();
+  f.client.setTitle.mockRejectedValueOnce(
+    new RiftError(403, '你没有这个任务的权限'),
+  );
+  await act(async () =>
+    f.emit('nA', { kind: 'task', task: task('t1', 'idle') }),
+  );
+  await fireEvent(screen.getByText('任务 t1'), 'longPress');
+  await fireEvent.press(screen.getByRole('button', { name: '重命名' }));
+  await fireEvent.changeText(screen.getByLabelText('任务名称'), '修登录');
+  await fireEvent.press(screen.getByRole('button', { name: '保存' }));
+  expect(screen.getByText('你没有这个任务的权限')).toBeOnTheScreen();
+  expect(screen.getByLabelText('任务名称')).toBeOnTheScreen();
+
+  await fireEvent.press(screen.getByRole('button', { name: '取消' }));
+  expect(screen.queryByLabelText('任务名称')).toBeNull();
+});
