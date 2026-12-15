@@ -347,7 +347,7 @@ test('the add-panel page opens review; unfinished panels are greyed out', async 
     await expect(row).toBeDisabled();
     await expect(row).toContainText('即将推出');
   }
-  await add.getByRole('button', { name: /^浏览器/ }).click({ force: true });
+  await add.getByRole('button', { name: /^终端/ }).click({ force: true });
   await expect(add).toBeVisible();
   await expect(page.getByRole('tab')).toHaveCount(0);
   await expect(add.getByRole('button', { name: /^审查/ })).toContainText('⌘D');

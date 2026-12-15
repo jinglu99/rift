@@ -46,7 +46,10 @@ async function waitingTask(r: Rig, workdir: string, prompt: string) {
 
 async function projectMenu(page: Page, workdir: string, name: string) {
   const dir = tasks(page).getByRole('region', { name: workdir });
-  await dir.getByRole('button', { name, exact: true }).hover();
+  // The row's name also carries the mute icon and the waiting count.
+  await dir
+    .getByRole('button', { name: new RegExp(`^${name}(?! 的更多操作)`) })
+    .hover();
   await dir.getByRole('button', { name: `${name} 的更多操作` }).click();
   return page.getByRole('menu', { name: `${name} 的操作` });
 }
@@ -76,9 +79,11 @@ test('muting a project from its menu stops its notifications, other projects sti
   await expect(menu.getByRole('menuitem')).toHaveText([
     '项目设置',
     '新建任务',
+    '搜索任务',
     '在访达中打开',
     '复制路径',
     '消息免打扰',
+    /^归档所有任务/,
     '隐藏项目',
   ]);
   await menu.getByRole('menuitem', { name: '消息免打扰' }).click();
