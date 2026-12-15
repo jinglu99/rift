@@ -84,6 +84,46 @@ describe('reviewFiles', () => {
     expect(signs(f[1].hunks[0].lines)).toEqual(['+package b']);
   });
 
+  it('reviews notebook cells and edits named by a relative path, and skips a call without a file', () => {
+    const f = reviewFiles(
+      [
+        ev('tool_call', {
+          tool: 'NotebookEdit',
+          tool_use_id: 'u1',
+          input: { notebook_path: '/w/n.ipynb', new_source: 'print(1)\n' },
+        }),
+        ev('tool_call', {
+          tool: 'Edit',
+          tool_use_id: 'u2',
+          input: { file_path: 'src/a.go', old_string: 'x', new_string: 'y' },
+        }),
+        ev('tool_call', {
+          tool: 'Edit',
+          tool_use_id: 'u3',
+          input: { old_string: 'x', new_string: 'y' },
+        }),
+        ev('tool_call', {
+          tool: 'MultiEdit',
+          tool_use_id: 'u4',
+          input: { file_path: '/w/b.go', edits: 'not a list' },
+        }),
+      ],
+      '/w',
+    );
+    expect(
+      f.map((x) => [
+        x.path,
+        x.added,
+        x.removed,
+        x.hunks.map((h) => signs(h.lines)),
+      ]),
+    ).toEqual([
+      ['n.ipynb', 1, 0, [['+print(1)']]],
+      ['src/a.go', 1, 1, [['-x', '+y']]],
+      ['b.go', 0, 0, [[]]],
+    ]);
+  });
+
   it('skips denied and failed edits and tools that do not edit', () => {
     const f = reviewFiles(
       [

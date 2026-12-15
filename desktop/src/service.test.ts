@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   type Deps,
   ensureService,
@@ -9,6 +12,7 @@ import {
   plan,
   serviceFile,
   systemdBinary,
+  systemDeps,
 } from './service';
 import type { Reply } from './riftd';
 import type { Info } from '../../shared/types';
@@ -92,6 +96,11 @@ describe('service file parsing', () => {
       '/Applications/R&D/Rift.app/Contents/Resources/riftd',
     );
     expect(launchdBinary('<plist></plist>')).toBeNull();
+    expect(
+      launchdBinary(
+        '<key>ProgramArguments</key><array><string>/opt/&#82;ift/riftd</string>',
+      ),
+    ).toBe('/opt/Rift/riftd');
   });
 
   it.each([
@@ -255,5 +264,60 @@ describe('ensureService', () => {
       state: 'failed',
       message: '没能注册后台服务：launchctl bootstrap: Input/output error',
     });
+  });
+});
+
+describe('systemDeps', () => {
+  const realHome = process.env.HOME;
+  afterEach(() => {
+    if (realHome === undefined) delete process.env.HOME;
+    else process.env.HOME = realHome;
+  });
+
+  it("reads this account's service file for the binary it registered", async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rift-service-home-'));
+    process.env.HOME = home;
+    try {
+      const file = serviceFile(process.platform, home);
+      const missing = systemDeps({
+        bundled: path.join(home, 'nowhere', 'riftd'),
+        appVersion: '1.2.3',
+        info: async () => ({ ok: true, status: 200, data: info('1.2.3') }),
+      });
+      expect(missing.bundled).toBeNull();
+      expect(missing.override).toBe(Boolean(process.env.RIFTD_SOCKET));
+      if (!file) {
+        expect(await missing.registered()).toBeNull();
+        return;
+      }
+      // Nothing registered yet, a service file whose program is gone, and one that is still there.
+      expect(await missing.registered()).toBeNull();
+      const write = (program: string) => {
+        fs.mkdirSync(path.dirname(file.path), { recursive: true });
+        fs.writeFileSync(
+          file.path,
+          process.platform === 'darwin'
+            ? `<key>ProgramArguments</key><array><string>${program}</string></array>`
+            : `[Service]\nExecStart=${program} up\n`,
+        );
+      };
+      write(path.join(home, 'gone', 'riftd'));
+      expect(await missing.registered()).toBe(path.join(home, 'gone', 'riftd'));
+
+      const bin = path.join(home, 'app', 'riftd');
+      fs.mkdirSync(path.dirname(bin), { recursive: true });
+      fs.writeFileSync(bin, '#!/bin/sh\n');
+      write(bin);
+      const present = systemDeps({
+        bundled: bin,
+        appVersion: '1.2.3',
+        info: async () => ({ ok: true, status: 200, data: info('1.2.3') }),
+      });
+      // Links are resolved on both sides, so a moved or replaced app is told apart from the registered one.
+      expect(present.bundled).toBe(fs.realpathSync(bin));
+      expect(await present.registered()).toBe(fs.realpathSync(bin));
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
   });
 });

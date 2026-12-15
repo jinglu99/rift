@@ -4,8 +4,11 @@ import {
   editDiff,
   feed,
   initialState,
+  isLive,
   pendingRequests,
+  permissionTitle,
   reduce,
+  runText,
   requestDetail,
   requestField,
   resolvedText,
@@ -208,6 +211,41 @@ describe('feed', () => {
     ]);
   });
 
+  it.each([
+    ['auto', undefined, '已自动拒绝'],
+    [
+      'auto',
+      '路径不在工作目录白名单内',
+      '已自动拒绝：路径不在工作目录白名单内',
+    ],
+    ['interrupt', undefined, '任务中断，已拒绝'],
+    ['expired', undefined, '审批已作废'],
+    ['cancelled', undefined, 'Agent 撤回了这次请求'],
+  ] as const)(
+    'names why a denied step (%s) was denied',
+    (reason, text, want) => {
+      const items = feed([
+        ev('tool_call', {
+          tool: 'Bash',
+          tool_use_id: 'u1',
+          input: { command: 'make' },
+        }),
+        ev('permission_request', {
+          request_id: 'p1',
+          tool_use_id: 'u1',
+          tool: 'Bash',
+        }),
+        ev('permission_resolved', {
+          request_id: 'p1',
+          decision: 'deny',
+          reason,
+          text,
+        }),
+      ]);
+      expect(items).toMatchObject([{ kind: 'tool', denied: want }]);
+    },
+  );
+
   it('shows errors and interruptions', () => {
     const items = feed([
       ev('error', { text: 'Claude Code 未登录' }),
@@ -261,6 +299,39 @@ describe('approval card', () => {
     expect(requestDetail(req('mcp__x', { a: 1 }), '/w')).toBe('{\n  "a": 1\n}');
   });
 
+  it('heads the card with what the agent wants to do', () => {
+    expect(
+      [
+        'Bash',
+        'Write',
+        'Edit',
+        'MultiEdit',
+        'NotebookEdit',
+        'Read',
+        'NotebookRead',
+        'Glob',
+        'Grep',
+        'LS',
+        'WebFetch',
+        'WebSearch',
+      ].map(permissionTitle),
+    ).toEqual([
+      '想执行命令',
+      '想修改文件',
+      '想修改文件',
+      '想修改文件',
+      '想修改文件',
+      '想读取文件',
+      '想读取文件',
+      '想读取文件',
+      '想读取文件',
+      '想读取文件',
+      '想访问网络',
+      '想访问网络',
+    ]);
+    expect(permissionTitle('mcp__gh__search')).toBe('想使用 mcp__gh__search');
+  });
+
   it('says how a request was settled by someone else', () => {
     expect(resolvedText({ decision: 'allow', reason: 'user' })).toBe(
       '这个请求已经在别处批准了',
@@ -306,8 +377,29 @@ describe('editDiff', () => {
     ]);
   });
 
+  it('shows a notebook cell as written in full', () => {
+    expect(
+      editDiff('NotebookEdit', { new_source: 'print(1)\n' })?.map(
+        (l) => l.sign + l.text,
+      ),
+    ).toEqual(['+print(1)', '+']);
+  });
+
   it('has nothing for tools that do not edit', () => {
     expect(editDiff('Bash', { command: 'ls' })).toBeNull();
+  });
+});
+
+describe('runText', () => {
+  it.each([
+    ['running', '运行中'],
+    ['background', '后台运行中'],
+    ['done', '已完成'],
+    ['error', '出错'],
+    ['stopped', '已终止'],
+  ] as const)('%s', (state, want) => {
+    expect(runText(state)).toBe(want);
+    expect(isLive(state)).toBe(state === 'running' || state === 'background');
   });
 });
 
@@ -316,6 +408,17 @@ describe('toolLabel', () => {
     ['Bash', { command: 'go test ./...' }, '运行 go test ./...'],
     ['Read', { file_path: '/w/internal/a.go' }, '读取 internal/a.go'],
     ['Edit', { file_path: '/other/a.go' }, '编辑 /other/a.go'],
+    ['MultiEdit', { file_path: '/w/a.go', edits: [] }, '编辑 a.go'],
+    ['NotebookEdit', { notebook_path: '/w/n.ipynb' }, '编辑 n.ipynb'],
+    ['Write', { file_path: '/w/out/a.txt', content: 'x' }, '写入 out/a.txt'],
+    ['NotebookRead', { notebook_path: '/w/n.ipynb' }, '读取 n.ipynb'],
+    ['Glob', { pattern: '**/*.go' }, '搜索 **/*.go'],
+    [
+      'WebFetch',
+      { url: 'https://example.com' },
+      '打开网页 https://example.com',
+    ],
+    ['WebSearch', { query: 'rift' }, '搜索网页 rift'],
     ['Grep', { pattern: 'last_seq' }, '搜索 last_seq'],
     ['LS', {}, '列出 工作目录'],
     ['Bash', { command: 'cd a &&\n  make' }, '运行 cd a &&'],

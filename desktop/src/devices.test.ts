@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  agentLabel,
   agentStatus,
+  ago,
   deviceSubtitle,
   meters,
   pathBadge,
   pathDetail,
   serverCapabilitiesLabel,
+  platformName,
   sortDevices,
   summary,
 } from '../../shared/devices';
@@ -63,6 +66,37 @@ describe('deviceSubtitle', () => {
       deviceSubtitle(dev({ online: false, error: '版本不兼容' }), now),
     ).toBe('离线 · 版本不兼容');
     expect(deviceSubtitle(dev({ online: false }), now)).toBe('离线');
+  });
+});
+
+describe('ago and platformName', () => {
+  it.each([
+    ['2026-12-14T11:59:40Z', '刚刚'],
+    ['2026-12-14T11:47:00Z', '13 分钟前'],
+    ['2026-12-14T09:00:00Z', '3 小时前'],
+    ['2026-12-11T09:00:00Z', '3 天前'],
+  ])('%s was %s', (iso, want) => {
+    expect(ago(iso, now)).toBe(want);
+  });
+
+  it.each([
+    ['darwin/arm64', 'macOS'],
+    ['linux/amd64', 'Linux'],
+    ['windows/x86_64', 'Windows'],
+    ['freebsd/arm', 'freebsd/arm'],
+  ])('%s is %s', (platform, want) => {
+    expect(platformName(platform)).toBe(want);
+  });
+});
+
+describe('agentLabel', () => {
+  it('names each agent', () => {
+    expect(
+      agentLabel({ kind: 'claude-code', installed: true, logged_in: true }),
+    ).toBe('Claude Code');
+    expect(
+      agentLabel({ kind: 'agy', installed: false, logged_in: false }),
+    ).toBe('Antigravity');
   });
 });
 

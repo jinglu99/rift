@@ -5,7 +5,10 @@ import {
   attachmentLimit,
   canSendMessage,
   decodeAttachmentPreview,
+  defaultClipboardName,
   type DraftAttachment,
+  extractClipboardFiles,
+  extractDroppedFiles,
   isImageFile,
   MAX_ATTACHMENTS,
   MAX_FILE_BYTES,
@@ -147,6 +150,77 @@ describe('attachments helpers', () => {
     expect(conversation(evs)).toEqual([
       { kind: 'user', key: '1', text: '', attachments: [a] },
     ]);
+  });
+});
+
+const fileOf = (name: string, type = ''): File => {
+  const f = new File(['x'], name || 'placeholder', { type });
+  // Browsers name the files they hand out; a File with no name stands in for one that has none.
+  if (!name) Object.defineProperty(f, 'name', { value: '' });
+  return f;
+};
+
+describe('pasted and dropped files', () => {
+  it('keeps the name a file has and makes one for a file without', () => {
+    expect(defaultClipboardName(fileOf('image.png', 'image/png'), 0)).toBe(
+      'image.png',
+    );
+    expect(defaultClipboardName(fileOf('', 'image/png'), 0)).toBe(
+      'screenshot.png',
+    );
+    expect(defaultClipboardName(fileOf('', 'image/png'), 2)).toBe(
+      'screenshot-3.png',
+    );
+    expect(defaultClipboardName(fileOf('', 'text/plain'), 1)).toBe(
+      'file-2.txt',
+    );
+    expect(defaultClipboardName(fileOf('', 'application/x-thing'), 0)).toBe(
+      'file',
+    );
+  });
+
+  it('takes the files among the clipboard items and falls back to its file list', () => {
+    const a = fileOf('a.png', 'image/png');
+    const b = fileOf('b.txt', 'text/plain');
+    const transfer = (
+      items: [kind: string, file: File | null][],
+      files: File[],
+    ): DataTransfer =>
+      ({
+        items: items.map(([kind, f]) => ({ kind, getAsFile: () => f })),
+        files,
+      }) as unknown as DataTransfer;
+    expect(extractClipboardFiles(null)).toEqual([]);
+    expect(
+      extractClipboardFiles(
+        transfer(
+          [
+            ['string', null],
+            ['file', a],
+            ['file', b],
+          ],
+          [],
+        ),
+      ),
+    ).toEqual([a, b]);
+    // Items that give no file, as from some applications: the list is tried instead.
+    expect(extractClipboardFiles(transfer([['file', null]], [a, b]))).toEqual([
+      a,
+      b,
+    ]);
+    expect(
+      extractClipboardFiles({ files: [b] } as unknown as DataTransfer),
+    ).toEqual([b]);
+    expect(extractClipboardFiles(transfer([], []))).toEqual([]);
+  });
+
+  it('takes what was dropped from its file list only', () => {
+    const a = fileOf('a.png', 'image/png');
+    expect(extractDroppedFiles(null)).toEqual([]);
+    expect(
+      extractDroppedFiles({ files: [a] } as unknown as DataTransfer),
+    ).toEqual([a]);
+    expect(extractDroppedFiles({} as unknown as DataTransfer)).toEqual([]);
   });
 });
 
