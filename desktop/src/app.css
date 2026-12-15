@@ -819,6 +819,87 @@ select.pick {
   border-radius: 2px;
   background: currentColor;
 }
+.btn.sm {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.bar .btn.sm {
+  margin-left: 4px;
+}
+.queue {
+  max-width: 720px;
+  margin: 0 auto 8px;
+  padding: 6px 6px 6px 12px;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+.qhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  font: 500 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.qrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  border-top: 0.5px solid var(--color-separator);
+}
+.qrow.editing {
+  align-items: flex-start;
+  padding: 6px 0;
+}
+.qn {
+  flex: none;
+  width: 16px;
+  font: 500 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.qt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 13px/18px var(--font-sans);
+  color: var(--color-ink);
+}
+.qedit {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 0.5px solid var(--color-border-strong);
+  border-radius: 8px;
+  outline: none;
+  resize: vertical;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font: 400 13px/18px var(--font-sans);
+}
+.qbtn {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-ink-3);
+  font: 500 12px/16px var(--font-sans);
+}
+.qbtn:hover:not(:disabled) {
+  background: var(--color-fill);
+  color: var(--color-ink);
+}
+.qbtn.text {
+  color: var(--color-ink-2);
+}
 .dock-perm {
   display: grid;
   grid-template-columns: 16px 1fr;

@@ -18,6 +18,14 @@ const rift: Rift = {
   respond: (device, id, rid, req) =>
     ipcRenderer.invoke('riftd:respond', device, id, rid, req),
   interrupt: (device, id) => ipcRenderer.invoke('riftd:interrupt', device, id),
+  editQueued: (device, id, qid, text) =>
+    ipcRenderer.invoke('riftd:queue-edit', device, id, qid, text),
+  withdrawQueued: (device, id, qid) =>
+    ipcRenderer.invoke('riftd:queue-withdraw', device, id, qid),
+  steerQueued: (device, id, qid) =>
+    ipcRenderer.invoke('riftd:queue-steer', device, id, qid),
+  resumeQueue: (device, id) =>
+    ipcRenderer.invoke('riftd:queue-resume', device, id),
   setPermissionMode: (device, id, mode) =>
     ipcRenderer.invoke('riftd:permission-mode', device, id, mode),
   setTitle: (device, id, title) =>

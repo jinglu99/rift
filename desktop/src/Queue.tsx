@@ -1,0 +1,121 @@
+import { useState } from 'react';
+import type { Queue } from '../../shared/state';
+import { Icon } from './Icon';
+
+// What the composer's right-hand buttons do: an empty box during a turn stops it, text during a
+// turn can be queued or steered into it, and otherwise text is simply sent.
+export type ComposerMode = 'interrupt' | 'send' | 'queue';
+
+export function composerMode(active: boolean, hasText: boolean): ComposerMode {
+  if (!active) return 'send';
+  return hasText ? 'queue' : 'interrupt';
+}
+
+export type QueueActions = {
+  edit: (id: string, text: string) => Promise<boolean>;
+  withdraw: (id: string) => void;
+  steer: (id: string) => void;
+  resume: () => void;
+};
+
+// QueueList shows messages riftd holds until the running turn ends; each can be edited, withdrawn
+// or sent into the turn now.
+export function QueueList(props: {
+  queue: Queue;
+  disabled: boolean;
+  actions: QueueActions;
+}) {
+  const { queue, disabled, actions } = props;
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(
+    null,
+  );
+  if (queue.items.length === 0) return null;
+  const save = async () => {
+    if (!editing || !editing.text.trim()) return;
+    if (await actions.edit(editing.id, editing.text)) setEditing(null);
+  };
+  return (
+    <div className="queue" role="region" aria-label="排队的消息">
+      <div className="qhead">
+        <span className="grow">
+          {queue.paused
+            ? '排队的消息已暂停'
+            : `排队中 ${queue.items.length} 条，这一轮结束后依次发出`}
+        </span>
+        {queue.paused && (
+          <button
+            className="btn secondary sm"
+            onClick={actions.resume}
+            disabled={disabled}
+          >
+            继续
+          </button>
+        )}
+      </div>
+      {queue.items.map((q, i) =>
+        editing?.id === q.id ? (
+          <div key={q.id} className="qrow editing">
+            <span className="qn tnum">{i + 1}</span>
+            <textarea
+              className="qedit"
+              aria-label="编辑排队的消息"
+              value={editing.text}
+              rows={2}
+              autoFocus
+              onChange={(e) => setEditing({ id: q.id, text: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  void save();
+                } else if (e.key === 'Escape') setEditing(null);
+              }}
+            />
+            <button
+              className="btn primary sm"
+              onClick={save}
+              disabled={disabled || !editing.text.trim()}
+            >
+              保存
+            </button>
+            <button className="btn ghost sm" onClick={() => setEditing(null)}>
+              取消
+            </button>
+          </div>
+        ) : (
+          <div key={q.id} className="qrow">
+            <span className="qn tnum">{i + 1}</span>
+            <span className="qt grow" title={q.text}>
+              {q.text}
+            </span>
+            <button
+              className="qbtn"
+              aria-label="编辑"
+              title="编辑"
+              onClick={() => setEditing({ id: q.id, text: q.text })}
+              disabled={disabled}
+            >
+              <Icon name="pen" size={13} />
+            </button>
+            <button
+              className="qbtn text"
+              onClick={() => actions.steer(q.id)}
+              disabled={disabled}
+            >
+              立即插话
+            </button>
+            <button
+              className="qbtn"
+              aria-label="撤回"
+              title="撤回"
+              onClick={() => actions.withdraw(q.id)}
+              disabled={disabled}
+            >
+              <Icon name="close" size={13} />
+            </button>
+          </div>
+        ),
+      )}
+    </div>
+  );
+}

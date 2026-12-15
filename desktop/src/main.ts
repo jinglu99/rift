@@ -149,6 +149,26 @@ app.whenReady().then(() => {
   ipcMain.handle('riftd:interrupt', (_e, device: string, id: string) =>
     riftdRequest('POST', `${task(device, id)}/interrupt`),
   );
+  const queued = (device: string, id: string, qid: string) =>
+    `${task(device, id)}/queue/${encodeURIComponent(qid)}`;
+  ipcMain.handle(
+    'riftd:queue-edit',
+    (_e, device: string, id: string, qid: string, text: string) =>
+      riftdRequest('PUT', queued(device, id, qid), { text }),
+  );
+  ipcMain.handle(
+    'riftd:queue-withdraw',
+    (_e, device: string, id: string, qid: string) =>
+      riftdRequest('DELETE', queued(device, id, qid)),
+  );
+  ipcMain.handle(
+    'riftd:queue-steer',
+    (_e, device: string, id: string, qid: string) =>
+      riftdRequest('POST', `${queued(device, id, qid)}/steer`),
+  );
+  ipcMain.handle('riftd:queue-resume', (_e, device: string, id: string) =>
+    riftdRequest('POST', `${task(device, id)}/queue/resume`),
+  );
   ipcMain.handle(
     'riftd:permission-mode',
     (_e, device: string, id: string, mode: PermissionMode) =>

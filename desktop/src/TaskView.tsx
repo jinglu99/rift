@@ -12,6 +12,7 @@ import {
 } from './drawer';
 import { useFollow } from './follow';
 import { Markdown } from './Markdown';
+import { composerMode, QueueList } from './Queue';
 import { useSideWidth } from './SideHandle';
 import { SlashMenu, useSlash } from './SlashMenu';
 import { TitleEditor } from './TitleEditor';
@@ -23,12 +24,13 @@ import {
   type DeviceTask,
   pendingRequests,
   permissionTitle,
+  queueOf,
   requestDetail,
   type Step,
   stepsSummary,
   toolLabel,
 } from '../../shared/state';
-import type { Event, PermissionMode } from '../../shared/types';
+import type { Event, PermissionMode, SendMode } from '../../shared/types';
 
 const toolIcon = (tool: string): IconName =>
   tool === 'Bash'
@@ -275,6 +277,7 @@ export function TaskView(props: {
   const [editingTitle, setEditingTitle] = useState(false);
   const items = useMemo(() => conversation(events), [events]);
   const pending = useMemo(() => pendingRequests(events), [events]);
+  const queue = useMemo(() => queueOf(events), [events]);
   const changed = useMemo(
     () => changes(events, task.workdir),
     [events, task.workdir],
@@ -342,13 +345,14 @@ export function TaskView(props: {
       if (ok && decision === 'deny') setText('');
     });
 
-  const send = async () => {
+  const send = async (mode?: SendMode) => {
     const t = text.trim();
     if (!t) return;
     const ok = await run(() =>
       window.rift.send(task.device, task.id, {
         text: t,
         client_msg_id: crypto.randomUUID(),
+        ...(mode ? { mode } : {}),
       }),
     );
     if (ok) {
@@ -366,14 +370,31 @@ export function TaskView(props: {
   const interrupt = () =>
     run(() => window.rift.interrupt(task.device, task.id));
 
+  const queueActions = {
+    edit: (qid: string, t: string) =>
+      run(() => window.rift.editQueued(task.device, task.id, qid, t.trim())),
+    withdraw: (qid: string) =>
+      void run(() => window.rift.withdrawQueued(task.device, task.id, qid)),
+    steer: (qid: string) =>
+      void run(() => window.rift.steerQueued(task.device, task.id, qid)),
+    resume: () => void run(() => window.rift.resumeQueue(task.device, task.id)),
+  };
+
+  // While a permission waits, typed text is the reason for denying it, not a new message.
+  const mode =
+    req && text.trim() ? 'send' : composerMode(active, !!text.trim());
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing || slash.onKeyDown(e)) return;
     if (e.key === 'Enter' && e.metaKey && req) {
       e.preventDefault();
       void respond('allow');
+    } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !req) {
+      e.preventDefault();
+      if (mode === 'queue') void send('steer');
     } else if (e.key === 'Enter' && !e.shiftKey && !req) {
       e.preventDefault();
-      void send();
+      void send(mode === 'queue' ? 'queue' : undefined);
     }
   };
 
@@ -466,6 +487,7 @@ export function TaskView(props: {
               {error}
             </div>
           )}
+          <QueueList queue={queue} disabled={disabled} actions={queueActions} />
           {req && (
             <div className="dock-perm" role="region" aria-label="权限确认">
               <span className="ic" style={{ height: 20 }}>
@@ -567,7 +589,7 @@ export function TaskView(props: {
                 </select>
               </label>
               <span className="grow" />
-              {active && !text.trim() ? (
+              {mode === 'interrupt' ? (
                 <button
                   className="send"
                   aria-label="中断"
@@ -576,11 +598,30 @@ export function TaskView(props: {
                 >
                   <i />
                 </button>
+              ) : mode === 'queue' ? (
+                <>
+                  <button
+                    className="btn secondary sm"
+                    title="立刻交给正在进行的这一轮"
+                    onClick={() => send('steer')}
+                    disabled={disabled || !!req}
+                  >
+                    插话<span className="kbd">⌘↵</span>
+                  </button>
+                  <button
+                    className="btn primary sm"
+                    title="这一轮结束后再发"
+                    onClick={() => send('queue')}
+                    disabled={disabled}
+                  >
+                    排队<span className="kbd">↵</span>
+                  </button>
+                </>
               ) : (
                 <button
                   className="send"
                   aria-label="发送"
-                  onClick={send}
+                  onClick={() => send()}
                   disabled={disabled || !!req || !text.trim()}
                 >
                   <Icon name="up" size={16} />

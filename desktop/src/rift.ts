@@ -48,6 +48,20 @@ export type Rift = {
     req: PermissionDecisionRequest,
   ): Promise<Reply<PermissionDecisionResponse>>;
   interrupt(device: string, id: string): Promise<Reply<unknown>>;
+  // 409 on the queue calls means the message was already sent or withdrawn.
+  editQueued(
+    device: string,
+    id: string,
+    qid: string,
+    text: string,
+  ): Promise<Reply<unknown>>;
+  withdrawQueued(
+    device: string,
+    id: string,
+    qid: string,
+  ): Promise<Reply<unknown>>;
+  steerQueued(device: string, id: string, qid: string): Promise<Reply<unknown>>;
+  resumeQueue(device: string, id: string): Promise<Reply<unknown>>;
   setPermissionMode(
     device: string,
     id: string,

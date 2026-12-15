@@ -422,3 +422,50 @@ test('the renderer runs under a content security policy', async () => {
   expect(csp).toContain("script-src 'self'");
   expect(csp).not.toContain('unsafe-eval');
 });
+
+test('during a turn, queued messages wait for it and steered ones go in at once', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '[[slow]]');
+  const input = page.getByLabel('消息', { exact: true });
+  const queue = page.getByRole('region', { name: '排队的消息' });
+  const mine = page.locator('.feed .me');
+  await expect(page.getByRole('button', { name: '中断' }).last()).toBeVisible();
+
+  await input.fill('改之前');
+  await expect(page.getByRole('button', { name: /^插话/ })).toBeVisible();
+  await input.press('Enter');
+  await expect(queue).toContainText('改之前');
+  await queue.getByRole('button', { name: '编辑' }).click();
+  await queue.getByLabel('编辑排队的消息').fill('排队的话');
+  await queue.getByLabel('编辑排队的消息').press('Enter');
+  await expect(queue.getByLabel('编辑排队的消息')).toHaveCount(0);
+  await expect(queue).toContainText('排队的话');
+  await expect(queue).not.toContainText('改之前');
+
+  await input.fill('撤回这条');
+  await page.getByRole('button', { name: /^排队/ }).click();
+  await expect(queue.locator('.qrow')).toHaveCount(2);
+  await queue
+    .locator('.qrow', { hasText: '撤回这条' })
+    .getByRole('button', { name: '撤回' })
+    .click();
+  await expect(queue.locator('.qrow')).toHaveCount(1);
+
+  await input.fill('插一句');
+  await input.press('Meta+Enter');
+  await expect(mine.filter({ hasText: '插一句' })).toBeVisible();
+  await expect(mine.filter({ hasText: '排队的话' })).toHaveCount(0);
+  await expect(queue).toContainText('排队的话');
+
+  // The slow turn ends after 10 s; then the queued message goes out on its own.
+  await expect(mine.filter({ hasText: '排队的话' })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(queue).toHaveCount(0);
+  await expect(page.getByText('收到：排队的话')).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(mine.filter({ hasText: '撤回这条' })).toHaveCount(0);
+  await expect(mine).toHaveCount(3);
+});

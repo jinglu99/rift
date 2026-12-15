@@ -1,5 +1,10 @@
 import type { Connection, DeviceNotice } from './notice';
-import type { Event, PermissionDecisionResponse, Task } from './types';
+import type {
+  Event,
+  PermissionDecisionResponse,
+  QueuedMessage,
+  Task,
+} from './types';
 
 // A task as the desktop sees it: which device runs it ('' is this one) and its key across devices.
 export type DeviceTask = Task & { device: string; key: string };
@@ -456,6 +461,18 @@ export function stepsSummary(steps: Step[]): string {
   if (other) parts.push(`其他 ${other} 步`);
   if (denied) parts.push(`${denied} 步被拒绝`);
   return parts.join('，');
+}
+
+export type Queue = { items: QueuedMessage[]; paused: boolean };
+
+// queueOf is the task's message queue as of its newest queue event.
+export function queueOf(events: Event[]): Queue {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i];
+    if (e.type === 'queue')
+      return { items: e.queue ?? [], paused: !!e.queue_paused };
+  }
+  return { items: [], paused: false };
 }
 
 // pendingRequests are permission requests still waiting for an answer, oldest first.
