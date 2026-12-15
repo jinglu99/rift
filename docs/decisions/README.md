@@ -84,3 +84,4 @@
 | [0032](0032-subagent-drawer.md) | 点子 agent 卡片在侧边抽屉里看它的完整对话 | 生效 |
 | [0033](0033-rename-task.md) | 任务可以重命名：`PUT /v1/tasks/{id}/title` 和 `title` 事件 | 生效 |
 | [0034](0034-side-panel-resize.md) | 右侧栏宽度可以拖拽调整，保存在 localStorage | 生效 |
+| [0035](0035-follow-at-bottom.md) | 对话区只在底部时跟随新输出，往上翻后浮出“回到最新” | 生效 |

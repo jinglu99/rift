@@ -179,6 +179,18 @@
       "x": 2720,
       "y": 2665
     },
+    "d-main-latest": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 往上翻后浮出「回到最新」，有新输出带小圆点",
+      "props": {
+        "latest": true
+      },
+      "x": 4080,
+      "y": 2665
+    },
     "welcome": {
       "file": "pages/screens/welcome.html",
       "page": "screens",
