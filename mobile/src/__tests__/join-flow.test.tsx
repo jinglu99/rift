@@ -93,7 +93,7 @@ describe('join link', () => {
       'rift://join?code=abc&server=http%3A%2F%2F192.168.0.8%3A18080',
     );
     expect(screen).toHavePathname('/');
-    expect(screen.getByText('查看设备')).toBeOnTheScreen();
+    expect(screen.getByText('正在读取设备…')).toBeOnTheScreen();
   });
 
   it('shows why joining failed and stays on the join screen', async () => {
@@ -135,7 +135,7 @@ describe('later launches', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('连接 tailnet 失败');
     await fireEvent.press(screen.getByText('重试'));
     expect(node.start).toHaveBeenCalledTimes(2);
-    expect(screen.getByText('查看设备')).toBeOnTheScreen();
+    expect(screen.getByText('正在读取设备…')).toBeOnTheScreen();
   });
 
   it('tells the node when the app returns to the foreground', async () => {

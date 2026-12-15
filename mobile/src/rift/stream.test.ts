@@ -1,0 +1,122 @@
+import type { Connection, Notice } from '@shared/notice';
+
+import { EventStream, type Xhr } from './stream';
+
+class FakeXhr implements Xhr {
+  readyState = 0;
+  status = 0;
+  responseText = '';
+  onreadystatechange: (() => void) | null = null;
+  onprogress: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  url = '';
+  headers: Record<string, string> = {};
+  aborted = false;
+  open(_m: string, url: string) {
+    this.url = url;
+  }
+  setRequestHeader(n: string, v: string) {
+    this.headers[n] = v;
+  }
+  send() {}
+  abort() {
+    this.aborted = true;
+  }
+  answer(status: number) {
+    this.status = status;
+    this.readyState = 2;
+    this.onreadystatechange?.();
+    this.readyState = 3;
+    this.onreadystatechange?.();
+  }
+  push(text: string) {
+    this.responseText += text;
+    this.onprogress?.();
+  }
+  end() {
+    this.readyState = 4;
+    this.onreadystatechange?.();
+  }
+}
+
+const ev = (task: string, seq: number) =>
+  `event: event\ndata: ${JSON.stringify({ task_id: task, seq, ts: '', type: 'text' })}\n\n`;
+
+function setup() {
+  const xhrs: FakeXhr[] = [];
+  const notices: Notice[] = [];
+  const conns: Connection[] = [];
+  const s = new EventStream({
+    url: 'http://127.0.0.1:5/v1/devices/nA/v1/events',
+    secret: 'sec',
+    onNotice: (n) => notices.push(n),
+    onConnection: (c) => conns.push(c),
+    retryMs: [100],
+    answerMs: 3000,
+    makeXhr: () => {
+      const x = new FakeXhr();
+      xhrs.push(x);
+      return x;
+    },
+  });
+  return { s, xhrs, notices, conns };
+}
+
+beforeEach(() => jest.useFakeTimers());
+afterEach(() => jest.useRealTimers());
+
+it('streams events with the secret and resumes from the last seq', () => {
+  const { s, xhrs, notices, conns } = setup();
+  s.start();
+  expect(xhrs[0].url).toBe('http://127.0.0.1:5/v1/devices/nA/v1/events');
+  expect(xhrs[0].headers.Authorization).toBe('Local sec');
+  xhrs[0].answer(200);
+  xhrs[0].push(ev('t1', 1).slice(0, 10));
+  xhrs[0].push(ev('t1', 1).slice(10) + ev('t1', 2));
+  expect(notices).toHaveLength(2);
+  xhrs[0].end();
+  expect(conns).toEqual(['connecting', 'up', 'down']);
+  jest.advanceTimersByTime(100);
+  expect(xhrs[1].url).toContain(`?since=${encodeURIComponent('t1:2')}`);
+  xhrs[1].answer(200);
+  xhrs[1].push(ev('t1', 2) + ev('t1', 3));
+  expect(notices).toHaveLength(3);
+});
+
+it('abandons a request that does not answer in time', () => {
+  const { s, xhrs, conns } = setup();
+  s.start();
+  jest.advanceTimersByTime(2999);
+  expect(xhrs[0].aborted).toBe(false);
+  jest.advanceTimersByTime(1);
+  expect(xhrs[0].aborted).toBe(true);
+  expect(conns.at(-1)).toBe('down');
+  jest.advanceTimersByTime(100);
+  expect(xhrs).toHaveLength(2);
+  xhrs[1].answer(200);
+  jest.advanceTimersByTime(10_000);
+  expect(xhrs[1].aborted).toBe(false);
+});
+
+it('treats an error reply as a dropped connection', () => {
+  const { s, xhrs, notices, conns } = setup();
+  s.start();
+  xhrs[0].answer(502);
+  xhrs[0].push(ev('t1', 1));
+  expect(notices).toHaveLength(0);
+  expect(conns).toEqual(['connecting', 'down']);
+  xhrs[0].onerror?.();
+  jest.advanceTimersByTime(100);
+  expect(xhrs).toHaveLength(2);
+});
+
+it('stays quiet after stop', () => {
+  const { s, xhrs, conns } = setup();
+  s.start();
+  s.stop();
+  expect(xhrs[0].aborted).toBe(true);
+  xhrs[0].onerror?.();
+  jest.advanceTimersByTime(10_000);
+  expect(xhrs).toHaveLength(1);
+  expect(conns).toEqual(['connecting']);
+});

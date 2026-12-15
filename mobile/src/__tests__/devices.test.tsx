@@ -4,6 +4,7 @@ import type { Device } from '@shared/types';
 import type { RiftClient } from '@/rift/client';
 import { RiftContext } from '@/rift/context';
 import DevicesScreen from '@/app/devices';
+import { fakeClient } from '@/test-utils/fake-client';
 
 jest.mock('react-native-safe-area-context', () => {
   const { View } = require('react-native');
@@ -43,7 +44,8 @@ function dev(name: string, over: Partial<Device> = {}): Device {
   };
 }
 
-async function show(client: RiftClient | null) {
+async function show(c: Pick<RiftClient, 'devices'> | null) {
+  const client = c && { ...fakeClient(c.devices).client, devices: c.devices };
   await render(
     <RiftContext.Provider value={client}>
       <DevicesScreen />

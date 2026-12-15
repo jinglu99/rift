@@ -12,7 +12,9 @@ describe('httpClient', () => {
     expect(list).toEqual([{ online: true }]);
     expect(f.mock.calls[0][0]).toBe('http://127.0.0.1:9/v1/devices');
     expect(f.mock.calls[0][1]).toEqual({
+      method: 'GET',
       headers: { Authorization: 'Local s3cret' },
+      body: undefined,
     });
   });
 
@@ -42,5 +44,38 @@ describe('httpClient', () => {
     await expect(httpClient('http://x', 's', f).devices()).rejects.toThrow(
       '连不上手机里的 Rift',
     );
+  });
+
+  it('answers a permission request on the right device and task', async () => {
+    const f = reply(200, '{"decision":"allow","reason":"user"}');
+    const c = httpClient('http://x', 's', f);
+    const res = await c.respond('n/A', 't 1', 'r1', { decision: 'allow' });
+    expect(res).toEqual({ decision: 'allow', reason: 'user' });
+    expect(f.mock.calls[0][0]).toBe(
+      'http://x/v1/devices/n%2FA/v1/tasks/t%201/permissions/r1',
+    );
+    expect(f.mock.calls[0][1]).toEqual({
+      method: 'POST',
+      headers: { Authorization: 'Local s', 'Content-Type': 'application/json' },
+      body: '{"decision":"allow"}',
+    });
+  });
+
+  it('keeps the earlier decision when an answer comes too late', async () => {
+    const c = httpClient(
+      'http://x',
+      's',
+      reply(409, '{"decision":"deny","reason":"user","error":"已经处理过了"}'),
+    );
+    const err = (await c
+      .respond('n', 't', 'r', { decision: 'allow' })
+      .catch((e: unknown) => e)) as RiftError;
+    expect(err.status).toBe(409);
+    expect(err.message).toBe('已经处理过了');
+    expect(err.body).toEqual({
+      decision: 'deny',
+      reason: 'user',
+      error: '已经处理过了',
+    });
   });
 });

@@ -1,8 +1,27 @@
-import type { Device, ErrorResponse } from '@shared/types';
+import type { Connection, Notice } from '@shared/notice';
+import type {
+  Device,
+  ErrorResponse,
+  PermissionDecisionRequest,
+  PermissionDecisionResponse,
+} from '@shared/types';
+
+import { EventStream, type Stream, type Xhr } from './stream';
 
 // Everything the screens need from the Rift node running inside the app.
 export type RiftClient = {
   devices(): Promise<Device[]>;
+  events(
+    device: string,
+    onNotice: (n: Notice) => void,
+    onConnection: (c: Connection) => void,
+  ): Stream;
+  respond(
+    device: string,
+    taskId: string,
+    requestId: string,
+    req: PermissionDecisionRequest,
+  ): Promise<PermissionDecisionResponse>;
 };
 
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -11,9 +30,17 @@ export class RiftError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    // The parsed error body, e.g. the earlier decision when an approval was already answered.
+    readonly body?: unknown,
   ) {
     super(message);
   }
+}
+
+const enc = encodeURIComponent;
+
+export function devicePath(device: string, path: string): string {
+  return `/v1/devices/${enc(device)}${path}`;
 }
 
 // The node listens on a loopback port that other apps can reach too, so every request carries this launch's secret.
@@ -21,12 +48,23 @@ export function httpClient(
   base: string,
   secret: string,
   doFetch: Fetch = fetch,
+  makeXhr?: () => Xhr,
 ): RiftClient {
-  const get = async <T>(path: string): Promise<T> => {
+  const call = async <T>(
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<T> => {
+    const headers: Record<string, string> = {
+      Authorization: `Local ${secret}`,
+    };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
     let res: Response;
     try {
       res = await doFetch(base + path, {
-        headers: { Authorization: `Local ${secret}` },
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
       });
     } catch {
       throw new RiftError(0, '连不上手机里的 Rift，请重新打开 App');
@@ -34,12 +72,37 @@ export function httpClient(
     const text = await res.text();
     if (!res.ok) {
       let msg = text.trim();
+      let parsed: unknown;
       try {
-        msg = (JSON.parse(text) as ErrorResponse).error || msg;
+        parsed = JSON.parse(text);
+        msg = (parsed as ErrorResponse).error || msg;
       } catch {}
-      throw new RiftError(res.status, msg || `请求失败（${res.status}）`);
+      throw new RiftError(
+        res.status,
+        msg || `请求失败（${res.status}）`,
+        parsed,
+      );
     }
     return JSON.parse(text) as T;
   };
-  return { devices: () => get<Device[]>('/v1/devices') };
+  return {
+    devices: () => call<Device[]>('GET', '/v1/devices'),
+    events: (device, onNotice, onConnection) =>
+      new EventStream({
+        url: base + devicePath(device, '/v1/events'),
+        secret,
+        onNotice,
+        onConnection,
+        makeXhr,
+      }),
+    respond: (device, taskId, requestId, req) =>
+      call<PermissionDecisionResponse>(
+        'POST',
+        devicePath(
+          device,
+          `/v1/tasks/${enc(taskId)}/permissions/${enc(requestId)}`,
+        ),
+        req,
+      ),
+  };
 }

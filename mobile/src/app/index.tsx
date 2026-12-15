@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PrimaryButton } from '@/components/primary-button';
+import { TaskList } from '@/components/task-list';
 import { useSession } from '@/rift/session';
 import { colors, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
@@ -14,7 +15,12 @@ export default function TasksScreen() {
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]}>
-      <Text style={[styles.title, { color: c.text }]}>任务</Text>
+      <View style={styles.nav}>
+        <Text style={[styles.title, { color: c.text }]}>任务</Text>
+        <Link href="/devices" style={[styles.link, { color: c.text }]}>
+          设备
+        </Link>
+      </View>
       {session.status === 'error' ? (
         <View style={styles.body}>
           <Text
@@ -26,14 +32,7 @@ export default function TasksScreen() {
           <PrimaryButton label="重试" onPress={session.retry} />
         </View>
       ) : session.status === 'ready' ? (
-        <View style={styles.body}>
-          <Text style={[styles.p, { color: c.textSecondary }]}>
-            这里会列出各设备上的任务。
-          </Text>
-          <Link href="/devices" style={[styles.link, { color: c.text }]}>
-            查看设备
-          </Link>
-        </View>
+        <TaskList />
       ) : (
         <View style={styles.body}>
           <ActivityIndicator color={c.textTertiary} />
@@ -48,13 +47,14 @@ export default function TasksScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, paddingHorizontal: space.lg },
-  title: {
-    fontSize: 30,
-    lineHeight: 36,
-    fontWeight: '700',
+  nav: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
     marginTop: space.sm,
   },
+  title: { fontSize: 30, lineHeight: 36, fontWeight: '700' },
   body: { marginTop: space.xl, gap: space.lg },
-  p: { fontSize: 15, lineHeight: 21 },
+  p: { fontSize: 15, lineHeight: 21, marginTop: space.md },
   link: { fontSize: 16, lineHeight: 22, fontWeight: '600' },
 });

@@ -130,6 +130,7 @@ sequenceDiagram
 | 6 | gomobile 需要 `golang.org/x/mobile`；本机访问不到 golang.org | 一般 | 自定：只在 `make mobile-native` 里临时加入 go.mod（同原型做法），不进项目依赖；网络不通时用 `GOPROXY` 环境变量指定镜像 | 0027 |
 | 7 | Android 上 tsnet 需要 `feature/androidbin`，并设置 `TS_LOGS_DIR`、`TMPDIR` | 一般 | 自定：按原型做法 | — |
 | 8 | 扫码用什么 | 一般 | 自定：`expo-camera` 的 `CameraView`（Expo 官方包）；不用系统扫码器 `launchScanner`，它依赖 Google Play 服务，国内手机常没有 | — |
+| 10 | 手机怎么读事件流 | 一般 | 自定：RN 的 fetch 不能边收边读，用 XHR 的 `onprogress` 增量读 SSE；SSE 解析和按任务记 seq 抽到 `shared/sse.ts`（`EventCursor`），桌面端 `stream.ts` 也改用它；3 秒内没有响应头就放弃重连（原型 C 的旧连接问题） | — |
 | 9 | 加入码无效、过期、已用过要不要分开提示 | 一般 | 自定：服务端三者都回 401，不区分；手机统一提示“加入码无效或已过期（24 小时内有效，只能用一次）”，网络不通单独提示 | — |
 
 ## 6. 对长期文档的影响
@@ -150,3 +151,4 @@ sequenceDiagram
 | 2026-12-15 | 负责人确认签名密钥只放在负责人电脑上、本地打包（风险 #3） |
 | 2026-12-15 | 加入和“是否已加入”从回环接口改到原生模块的 `start` / `joined`（加入前没有回环端口）；回环接口只剩设备列表和转发 |
 | 2026-12-15 | 加入流程：链接只打开加入页、确认后才加入；扫码用 expo-camera（风险 #8）；加入失败的提示（风险 #9） |
+| 2026-12-15 | 任务列表：事件流用 XHR + `shared/sse.ts`（风险 #10）；shared 里有了运行时代码，手机端 Jest `modulePaths` 和 Metro `nodeModulesPaths` 指向 `mobile/node_modules` 以解析 Babel 辅助函数 |
