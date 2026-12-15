@@ -737,3 +737,39 @@ func TestCustomProviderDropsOAuthCredentials(t *testing.T) {
 		}
 	}
 }
+
+// Claude Code's own settings.json env outranks the process env, so a provider run pins its endpoint in --settings, which outranks both.
+func TestArgsPinProviderEndpointInSettings(t *testing.T) {
+	settingsOf := func(spec agent.SessionSpec) (string, map[string]any) {
+		args := Args(spec)
+		i := slices.Index(args, "--settings")
+		if i < 0 || i+1 >= len(args) {
+			t.Fatalf("no --settings in %v", args)
+		}
+		var s map[string]any
+		if err := json.Unmarshal([]byte(args[i+1]), &s); err != nil {
+			t.Fatalf("settings = %q: %v", args[i+1], err)
+		}
+		return strings.Join(args, " "), s
+	}
+	provider := agent.SessionSpec{SessionID: "a", CustomProvider: true,
+		Env: []string{"ANTHROPIC_BASE_URL=https://gw.example.com", "ANTHROPIC_API_KEY=sk-secret"}}
+	argv, s := settingsOf(provider)
+	env, _ := s["env"].(map[string]any)
+	want := map[string]any{"ANTHROPIC_BASE_URL": "https://gw.example.com", "ANTHROPIC_AUTH_TOKEN": "", "CLAUDE_CODE_OAUTH_TOKEN": ""}
+	for k, v := range want {
+		if got, ok := env[k]; !ok || got != v {
+			t.Errorf("settings env %s = %v, want %q", k, got, v)
+		}
+	}
+	if s["useAutoModeDuringPlan"] != false {
+		t.Errorf("settings lost useAutoModeDuringPlan: %v", s)
+	}
+	// Anything on the command line is visible to every user of the machine.
+	if strings.Contains(argv, "sk-secret") {
+		t.Fatalf("key on the command line: %s", argv)
+	}
+	if _, s := settingsOf(agent.SessionSpec{SessionID: "a"}); s["env"] != nil {
+		t.Fatalf("subscription run sets env in settings: %v", s)
+	}
+}

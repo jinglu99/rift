@@ -114,12 +114,29 @@ func BuildEnv(base []string, spec agent.SessionSpec) ([]string, error) {
 	return append(out, spec.Env...), nil
 }
 
+// settingsJSON is passed with --settings, which outranks the user's and project's settings.json.
+func settingsJSON(spec agent.SessionSpec) string {
+	// Otherwise Claude approves commands by itself while planning, bypassing riftd's permission modes.
+	s := map[string]any{"useAutoModeDuringPlan": false}
+	if spec.CustomProvider {
+		// A settings.json env could point a provider run elsewhere or bring back the user's login; the key stays in the process env, off the command line.
+		env := map[string]string{"ANTHROPIC_AUTH_TOKEN": "", "CLAUDE_CODE_OAUTH_TOKEN": ""}
+		for _, kv := range spec.Env {
+			if k, v, _ := strings.Cut(kv, "="); strings.EqualFold(k, "ANTHROPIC_BASE_URL") {
+				env["ANTHROPIC_BASE_URL"] = v
+			}
+		}
+		s["env"] = env
+	}
+	b, _ := json.Marshal(s)
+	return string(b)
+}
+
 // Args builds the CLI arguments for Claude Code stream-json mode.
 func Args(spec agent.SessionSpec) []string {
 	args := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
 		"--permission-prompt-tool", "stdio", "--include-partial-messages",
-		// Otherwise Claude approves commands by itself while planning, bypassing riftd's permission modes.
-		"--settings", `{"useAutoModeDuringPlan":false}`}
+		"--settings", settingsJSON(spec)}
 	if spec.Resume {
 		args = append(args, "--resume", spec.SessionID)
 	} else {
