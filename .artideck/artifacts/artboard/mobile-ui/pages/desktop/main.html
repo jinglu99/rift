@@ -49,6 +49,19 @@
   .slash .sh { font: 400 12px/20px var(--font-mono); color: var(--color-text-tertiary); }
   .slash .sd { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--color-text-secondary); }
   .spin { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--color-separator); border-top-color: var(--color-text-tertiary); }
+  /* 一轮进行中的排队与插话（决策 0036） */
+  .queue { max-width: 720px; margin: 0 auto 8px; padding: 6px 6px 6px 12px; border: 0.5px solid var(--color-separator); border-radius: 12px; background: var(--color-surface); }
+  .qhead { display: flex; align-items: center; gap: 8px; min-height: 28px; font: 500 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .qhead .grow { flex: 1; }
+  .qrow { display: flex; align-items: center; gap: 6px; min-height: 30px; border-top: 0.5px solid var(--color-separator); }
+  .qn { width: 16px; flex: none; font: 500 12px/18px var(--font-body); color: var(--color-text-tertiary); }
+  .qt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 13px/18px var(--font-body); }
+  .qbtn { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 7px; font: 500 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .qbtn.text { color: var(--color-text-secondary); }
+  .qbtn.hover { background: var(--color-fill); color: var(--color-text); }
+  .btn.sm { height: 28px; padding: 0 10px; font-size: 12px; }
+  .bar .btn.sm { margin-left: 4px; }
+  .box .typed { color: var(--color-text); font: 400 14px/22px var(--font-body); min-height: 44px; }
 </style>
 </head>
 <body>
@@ -214,6 +227,32 @@
     l.className = 'tolatest';
     l.innerHTML = '<ryugi-icon name="arrow-down" size="13"></ryugi-icon>回到最新<i class="dot"></i>';
     document.querySelector('.composer').prepend(l);
+  }
+  if (props.queue) {
+    var composer = document.querySelector('.composer');
+    composer.querySelector('.dock-perm').remove();
+    var box = composer.querySelector('.box');
+    box.classList.remove('attached');
+    var row = function (n, t, hover) {
+      return '<div class="qrow"><span class="qn">' + n + '</span><span class="qt">' + t + '</span>' +
+        '<span class="qbtn' + (hover ? ' hover' : '') + '"><ryugi-icon name="pencil" size="13"></ryugi-icon></span>' +
+        '<span class="qbtn text">立即插话</span><span class="qbtn"><ryugi-icon name="x" size="13"></ryugi-icon></span></div>';
+    };
+    var q = document.createElement('div');
+    q.className = 'queue';
+    q.innerHTML = (props.paused
+      ? '<div class="qhead"><span class="grow">排队的消息已暂停</span><button class="btn secondary sm">继续</button></div>'
+      : '<div class="qhead"><span class="grow">排队中 2 条，这一轮结束后依次发出</span></div>') +
+      row(1, '测试过了就把 replay 的修复提交一下，提交说明写清楚是 off-by-one', !props.paused) +
+      row(2, '顺便看看 hub.go 里 Subscribe 有没有同样的问题');
+    composer.prepend(q);
+    if (props.paused) {
+      box.querySelector('.ph').textContent = '追加指令…';
+      box.querySelector('.send').innerHTML = '<ryugi-icon name="arrow-up" size="16"></ryugi-icon>';
+    } else {
+      box.querySelector('.ph').outerHTML = '<div class="typed">先别改 hub.go，等我确认<span style="border-left:1px solid var(--color-text);margin-left:1px"></span></div>';
+      box.querySelector('.send').outerHTML = '<button class="btn secondary sm">插话<span class="kbd">⌘↵</span></button><button class="btn primary sm">排队<span class="kbd">↵</span></button>';
+    }
   }
   var changes = document.querySelector('.insp:not(#agent-drawer)');
   var drawer = document.getElementById('agent-drawer');

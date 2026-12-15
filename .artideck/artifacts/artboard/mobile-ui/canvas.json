@@ -391,6 +391,31 @@
       "props": {
         "modal": true
       }
+    },
+    "d-main-queue": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 一轮进行中：排队（回车）或插话（⌘↵），排着的消息可编辑、撤回、立即插话",
+      "props": {
+        "queue": true
+      },
+      "x": 6800,
+      "y": 2665
+    },
+    "d-main-queue-paused": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 中断或出错后排队暂停，点「继续」接着发",
+      "props": {
+        "queue": true,
+        "paused": true
+      },
+      "x": 8160,
+      "y": 2665
     }
   },
   "groups": {
