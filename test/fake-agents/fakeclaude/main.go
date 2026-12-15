@@ -20,6 +20,13 @@
 //	                    finishes after <ms>; stop_task ends it as stopped, background_tasks moves it to the
 //	                    background and ends the turn. Flags: bg starts it in the background, fail ends it
 //	                    as failed, nocontrol answers both control requests with Claude's "not supported" error
+//	                    (and get_task_output with "not available on this connection"). While it runs a bash step
+//	                    writes "第 N 行" every 100ms; get_task_output returns the last 8 KiB of it, also after it ended,
+//	                    and refuses agent steps and unknown ids the way Claude Code does
+//
+// side_question answers "侧边回答：<question>（带着 N 条历史）" after 100ms, also during a turn, and never
+// touches the conversation. A question containing [[refuse]] gets Claude's "not supported" error,
+// [[noanswer]] gets response null, [[slowanswer]] waits 5s first.
 //
 // initialize answers with the fixed command list fakeCommands; FAKE_CLAUDE_INIT=error answers it with an
 // error and FAKE_CLAUDE_INIT=hang never answers it. FAKE_CLAUDE_LOGGED_OUT=1 makes every turn fail like a logged-out CLI. Each invocation's arguments
@@ -55,12 +62,15 @@ type fake struct {
 	interrupt chan struct{}
 	permSeq   int
 	tasks     map[string]*longTask
+	ended     map[string]*longTask
 }
 
 // longTask is a step that runs until it finishes, is stopped, or is moved to the background.
 type longTask struct {
 	id, toolUseID string
+	agent         bool
 	refuse        bool
+	began, end    time.Time
 	background    bool
 	stop          chan struct{}
 	bg            chan struct{}
@@ -78,7 +88,7 @@ func main() {
 		fmt.Fprintln(f, strings.Join(os.Args[1:], " "))
 		f.Close()
 	}
-	f := &fake{out: json.NewEncoder(os.Stdout), responses: map[string]chan map[string]any{}, tasks: map[string]*longTask{}, interrupt: make(chan struct{}, 1)}
+	f := &fake{out: json.NewEncoder(os.Stdout), responses: map[string]chan map[string]any{}, tasks: map[string]*longTask{}, ended: map[string]*longTask{}, interrupt: make(chan struct{}, 1)}
 	resume := false
 	for i, a := range os.Args {
 		if (a == "--session-id" || a == "--resume") && i+1 < len(os.Args) {
@@ -127,6 +137,10 @@ func main() {
 				f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": m["request_id"], "response": map[string]any{}}})
 			case "stop_task", "background_tasks":
 				f.control(m["request_id"], req)
+			case "get_task_output":
+				f.taskOutput(m["request_id"], req)
+			case "side_question":
+				go f.sideQuestion(m["request_id"], req)
 			}
 		case "control_response":
 			resp, _ := m["response"].(map[string]any)
@@ -169,6 +183,7 @@ func (f *fake) control(id any, req map[string]any) {
 	case lt != nil && subtype == "stop_task":
 		close(lt.stop)
 		delete(f.tasks, lt.id)
+		f.ended[lt.id] = lt
 	case lt != nil && !lt.background:
 		lt.background, backgrounded = true, true
 		close(lt.bg)
@@ -185,6 +200,66 @@ func (f *fake) control(id any, req map[string]any) {
 	f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": id, "response": resp}})
 }
 
+func (f *fake) answer(id any, resp map[string]any, errText string) {
+	if errText != "" {
+		f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "error", "request_id": id, "error": errText}})
+		return
+	}
+	f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": id, "response": resp}})
+}
+
+// taskOutput answers get_task_output with the tail of what a bash step has written so far.
+func (f *fake) taskOutput(id any, req map[string]any) {
+	f.mu.Lock()
+	lt := f.tasks[fmt.Sprint(req["task_id"])]
+	if lt == nil {
+		lt = f.ended[fmt.Sprint(req["task_id"])]
+	}
+	var out string
+	errText := ""
+	switch {
+	case lt != nil && lt.refuse:
+		errText = "get_task_output is not available on this connection"
+	case lt == nil || lt.agent:
+		errText = "get_task_output: no shell or Monitor task with that task_id in this session"
+	default:
+		upTo := time.Now()
+		if !lt.end.IsZero() {
+			upTo = lt.end
+		}
+		var b strings.Builder
+		for i := 1; i <= 1+int(upTo.Sub(lt.began)/(100*time.Millisecond)); i++ {
+			fmt.Fprintf(&b, "第 %d 行\n", i)
+		}
+		out = b.String()
+	}
+	f.mu.Unlock()
+	const limit = 8 << 10
+	tail := out
+	if len(tail) > limit {
+		tail = tail[len(tail)-limit:]
+	}
+	f.answer(id, map[string]any{"output": tail, "total_bytes": len(out), "truncated": len(out) > limit}, errText)
+}
+
+func (f *fake) sideQuestion(id any, req map[string]any) {
+	q, _ := req["question"].(string)
+	history, _ := req["history"].([]any)
+	f.emit(map[string]any{"type": "system", "subtype": "control_request_progress", "request_id": id, "status": "started", "session_id": f.session})
+	switch {
+	case strings.Contains(q, "[[refuse]]"):
+		f.answer(id, nil, "side_question is not supported in this context (onSideQuestion callback not registered)")
+		return
+	case strings.Contains(q, "[[noanswer]]"):
+		f.answer(id, map[string]any{"response": nil, "synthetic": false}, "")
+		return
+	case strings.Contains(q, "[[slowanswer]]"):
+		time.Sleep(5 * time.Second)
+	}
+	time.Sleep(100 * time.Millisecond)
+	f.answer(id, map[string]any{"response": fmt.Sprintf("侧边回答：%s（带着 %d 条历史）", q, len(history)), "synthetic": false}, "")
+}
+
 func (f *fake) runLongTask(spec string) {
 	fields := strings.Fields(spec)
 	kind, ms := "bash", 3000
@@ -199,7 +274,7 @@ func (f *fake) runLongTask(spec string) {
 		flags[fl] = true
 	}
 	id := f.nextToolID()
-	lt := &longTask{id: "task_" + id, toolUseID: id, refuse: flags["nocontrol"], background: flags["bg"], stop: make(chan struct{}), bg: make(chan struct{})}
+	lt := &longTask{id: "task_" + id, toolUseID: id, agent: kind == "agent", began: time.Now(), refuse: flags["nocontrol"], background: flags["bg"], stop: make(chan struct{}), bg: make(chan struct{})}
 	tool, input, taskType := "Bash", map[string]any{"command": "sleep 30", "run_in_background": flags["bg"]}, "local_bash"
 	if kind == "agent" {
 		tool, input, taskType = "Agent", map[string]any{"description": "长时间检查", "prompt": "检查所有测试"}, "local_agent"
@@ -218,6 +293,8 @@ func (f *fake) runLongTask(spec string) {
 	finish := func(status string) {
 		f.mu.Lock()
 		delete(f.tasks, lt.id)
+		lt.end = time.Now()
+		f.ended[lt.id] = lt
 		f.mu.Unlock()
 		f.emit(map[string]any{"type": "system", "subtype": "task_notification", "session_id": f.session, "task_id": lt.id, "tool_use_id": id,
 			"status": status, "summary": "长时间任务" + status, "output_file": "/tmp/fakeclaude/" + lt.id + ".output"})

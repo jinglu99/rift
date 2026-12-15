@@ -29,6 +29,9 @@ var routes = []struct{ method, path string }{
 	{http.MethodPost, "/v1/tasks/t_1/interrupt"},
 	{http.MethodPost, "/v1/tasks/t_1/steps/toolu_1/stop"},
 	{http.MethodPost, "/v1/tasks/t_1/steps/toolu_1/background"},
+	{http.MethodGet, "/v1/tasks/t_1/steps/toolu_1/output"},
+	{http.MethodGet, "/v1/tasks/t_1/side-questions"},
+	{http.MethodPost, "/v1/tasks/t_1/side-questions"},
 	{http.MethodPut, "/v1/tasks/t_1/permission_mode"},
 	{http.MethodPut, "/v1/tasks/t_1/title"},
 	{http.MethodPut, "/v1/devices/nB/v1/tasks/t_1/title"},
@@ -117,6 +120,12 @@ func TestRemoteChecks(t *testing.T) {
 		{"owner stops a step", "fake:nA", "Rift " + sign(priv, "u_me", "nA", time.Hour), 200, stopStep},
 		{"other user stops a step", "fake:nA", "Rift " + sign(priv, "u_someone", "nA", time.Hour), 403, stopStep},
 		{"other user backgrounds a step", "fake:nPhone", "Rift " + sign(priv, "u_someone", "nPhone", time.Hour), 403, "/v1/tasks/t_1/steps/toolu_1/background"},
+		// Reading a step's output and side questions follow the same rule.
+		{"owner reads output", "fake:nA", "Rift " + sign(priv, "u_me", "nA", time.Hour), 200, "/v1/tasks/t_1/steps/toolu_1/output"},
+		{"other user reads output", "fake:nA", "Rift " + sign(priv, "u_someone", "nA", time.Hour), 403, "/v1/tasks/t_1/steps/toolu_1/output"},
+		{"owner asks aside", "fake:nPhone", "Rift " + sign(priv, "u_me", "nPhone", time.Hour), 200, "/v1/tasks/t_1/side-questions"},
+		{"other user asks aside", "fake:nPhone", "Rift " + sign(priv, "u_someone", "nPhone", time.Hour), 403, "/v1/tasks/t_1/side-questions"},
+		{"anonymous side questions", "fake:nPhone", "", 403, "/v1/tasks/t_1/side-questions"},
 	}
 	var deniedBody string
 	for _, c := range cases {

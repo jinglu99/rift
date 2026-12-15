@@ -392,3 +392,82 @@ func find(evs []protocol.Event, typ protocol.EventType) []protocol.Event {
 	}
 	return out
 }
+
+func TestTaskOutput(t *testing.T) {
+	s := start(t, t.TempDir(), agent.SessionSpec{})
+	send(t, s, "[[longtask bash 10000 bg]]")
+	started := until(t, s, protocol.EventTaskStarted)
+	ts := started[len(started)-1]
+	r := s.(agent.OutputReader)
+	var out protocol.StepOutput
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var err error
+		out, err = r.TaskOutput(context.Background(), ts.AgentTaskID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(out.Output, "第 2 行") || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !strings.HasPrefix(out.Output, "第 1 行\n") || out.TotalBytes != int64(len(out.Output)) || out.Truncated {
+		t.Fatalf("output = %+v", out)
+	}
+	var re *agent.RefusedError
+	if _, err := r.TaskOutput(context.Background(), "task_missing"); !errors.As(err, &re) || !strings.Contains(re.Msg, "no shell or Monitor task") {
+		t.Fatalf("output of an unknown task = %v", err)
+	}
+}
+
+func TestTaskOutputRefused(t *testing.T) {
+	for _, tc := range []struct{ prompt, want string }{
+		{"[[longtask bash 10000 nocontrol]]", "not available on this connection"},
+		{"[[longtask agent 10000]]", "no shell or Monitor task"},
+	} {
+		s := start(t, t.TempDir(), agent.SessionSpec{})
+		send(t, s, tc.prompt)
+		started := until(t, s, protocol.EventTaskStarted)
+		var re *agent.RefusedError
+		_, err := s.(agent.OutputReader).TaskOutput(context.Background(), started[len(started)-1].AgentTaskID)
+		if !errors.As(err, &re) || !strings.Contains(re.Msg, tc.want) {
+			t.Fatalf("%s: output = %v", tc.prompt, err)
+		}
+	}
+}
+
+func TestSideQuestionDuringTurn(t *testing.T) {
+	s := start(t, t.TempDir(), agent.SessionSpec{})
+	send(t, s, "[[slow]]")
+	until(t, s, protocol.EventTextDelta)
+	got, err := s.(agent.SideAsker).SideQuestion(context.Background(), "现在在做什么", []agent.SideExchange{{Question: "上一个", Answer: "回答"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "侧边回答：现在在做什么（带着 1 条历史）" {
+		t.Fatalf("answer %q", got)
+	}
+	for _, ev := range until(t, s, protocol.EventTurnDone) {
+		if ev.Type == protocol.EventRaw || strings.Contains(ev.Text, "侧边回答") {
+			t.Fatalf("side question leaked into the conversation: %+v", ev)
+		}
+	}
+}
+
+func TestSideQuestionFailures(t *testing.T) {
+	s := start(t, t.TempDir(), agent.SessionSpec{})
+	ask := s.(agent.SideAsker)
+	var re *agent.RefusedError
+	if _, err := ask.SideQuestion(context.Background(), "[[refuse]]", nil); !errors.As(err, &re) || !strings.Contains(re.Msg, "side_question is not supported") {
+		t.Fatalf("refused = %v", err)
+	}
+	if _, err := ask.SideQuestion(context.Background(), "[[noanswer]]", nil); !errors.Is(err, agent.ErrNoAnswer) {
+		t.Fatalf("no answer = %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if _, err := ask.SideQuestion(ctx, "[[slowanswer]]", nil); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("slow = %v", err)
+	}
+}

@@ -820,3 +820,78 @@ func TestProjectRoutesNeedTheOwner(t *testing.T) {
 		}
 	}
 }
+
+func TestStepOutputEndpoint(t *testing.T) {
+	e := setup(t)
+	bg := e.create(t, "[[longtask bash 10000 bg]]", "o1")
+	step := e.startedStep(t, bg.ID)
+	refusing := e.create(t, "[[longtask bash 10000 nocontrol]]", "o2")
+	refused := e.startedStep(t, refusing.ID)
+	var out protocol.StepOutput
+	if code := e.do(t, "GET", "/v1/tasks/"+bg.ID+"/steps/"+step.ToolUseID+"/output", nil, &out); code != 200 || !strings.HasPrefix(out.Output, "第 1 行") {
+		t.Fatalf("output: %d %+v", code, out)
+	}
+	for _, tc := range []struct {
+		name, path string
+		want       int
+		errText    string
+	}{
+		{"unknown task", "/v1/tasks/t_nope/steps/" + step.ToolUseID + "/output", 404, "任务不存在"},
+		{"unknown step", "/v1/tasks/" + bg.ID + "/steps/toolu_nope/output", 404, "找不到这一步"},
+		{"claude refuses", "/v1/tasks/" + refusing.ID + "/steps/" + refused.ToolUseID + "/output", 502, "not available on this connection"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got map[string]any
+			if code := e.do(t, "GET", tc.path, nil, &got); code != tc.want {
+				t.Fatalf("status %d, want %d (%v)", code, tc.want, got)
+			}
+			if msg, _ := got["error"].(string); !strings.Contains(msg, tc.errText) {
+				t.Fatalf("error %q, want %q", msg, tc.errText)
+			}
+		})
+	}
+}
+
+func TestSideQuestionEndpoints(t *testing.T) {
+	e := setup(t)
+	task := e.create(t, "[[slow]]", "s1")
+	base := "/v1/tasks/" + task.ID + "/side-questions"
+	var q protocol.SideQuestion
+	if code := e.do(t, "POST", base, protocol.AskSideQuestionRequest{Question: "在做什么"}, &q); code != 202 || q.Status != protocol.SideQuestionPending {
+		t.Fatalf("ask: %d %+v", code, q)
+	}
+	var got map[string]any
+	if code := e.do(t, "POST", base, protocol.AskSideQuestionRequest{Question: "又一个"}, &got); code != 409 {
+		t.Fatalf("ask while pending: %d %v", code, got)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var list []protocol.SideQuestion
+		if code := e.do(t, "GET", base, nil, &list); code != 200 || len(list) != 1 {
+			t.Fatalf("list: %d %+v", code, list)
+		}
+		if list[0].Status == protocol.SideQuestionAnswered {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("never answered: %+v", list)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	for _, tc := range []struct {
+		name, method, path string
+		body               any
+		want               int
+	}{
+		{"empty question", "POST", base, protocol.AskSideQuestionRequest{Question: " "}, 400},
+		{"bad body", "POST", base, "{", 400},
+		{"unknown task ask", "POST", "/v1/tasks/t_nope/side-questions", protocol.AskSideQuestionRequest{Question: "q"}, 404},
+		{"unknown task list", "GET", "/v1/tasks/t_nope/side-questions", nil, 404},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if code := e.do(t, tc.method, tc.path, tc.body, nil); code != tc.want {
+				t.Fatalf("status %d, want %d", code, tc.want)
+			}
+		})
+	}
+}

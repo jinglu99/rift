@@ -244,6 +244,22 @@ func (s Services) mount(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/tasks/{id}/steps/{step}/background", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusOK, struct{}{}, s.Tasks.BackgroundStep(r.Context(), r.PathValue("id"), r.PathValue("step")))
 	})
+	mux.HandleFunc("GET /v1/tasks/{id}/steps/{step}/output", func(w http.ResponseWriter, r *http.Request) {
+		out, err := s.Tasks.StepOutput(r.Context(), r.PathValue("id"), r.PathValue("step"))
+		reply(w, http.StatusOK, out, err)
+	})
+	mux.HandleFunc("GET /v1/tasks/{id}/side-questions", func(w http.ResponseWriter, r *http.Request) {
+		list, err := s.Tasks.SideQuestions(r.Context(), r.PathValue("id"))
+		reply(w, http.StatusOK, list, err)
+	})
+	mux.HandleFunc("POST /v1/tasks/{id}/side-questions", func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.AskSideQuestionRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		q, err := s.Tasks.AskSide(r.Context(), r.PathValue("id"), req.Question)
+		reply(w, http.StatusAccepted, q, err)
+	})
 	mux.HandleFunc("PUT /v1/tasks/{id}/permission_mode", func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.SetPermissionModeRequest
 		if !decode(w, r, &req) {
@@ -437,8 +453,9 @@ func reply(w http.ResponseWriter, status int, v any, err error) {
 	case errors.Is(err, tasks.ErrNotFound), errors.Is(err, tasks.ErrStepNotFound), errors.Is(err, workdirs.ErrNotProject):
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, tasks.ErrWaiting), errors.Is(err, tasks.ErrNotRunning), errors.Is(err, tasks.ErrDuplicate),
-		errors.Is(err, tasks.ErrQueuedGone), errors.Is(err, tasks.ErrStepFinished),
-		errors.Is(err, tasks.ErrInitRunning), errors.Is(err, tasks.ErrInitPending), errors.Is(err, tasks.ErrInitDelivered):
+		errors.Is(err, tasks.ErrQueuedGone), errors.Is(err, tasks.ErrStepFinished), errors.Is(err, tasks.ErrNoProcess),
+		errors.Is(err, tasks.ErrInitRunning), errors.Is(err, tasks.ErrInitPending), errors.Is(err, tasks.ErrInitDelivered),
+		errors.Is(err, tasks.ErrSideIdle), errors.Is(err, tasks.ErrSideBusy):
 		writeError(w, http.StatusConflict, err.Error())
 	default:
 		log.Printf("api: %v", err)

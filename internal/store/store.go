@@ -31,6 +31,12 @@ var migrations = []string{
 		seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, task_id TEXT NOT NULL,
 		text TEXT NOT NULL, created_at TEXT NOT NULL);
 	CREATE INDEX queued_msgs_task ON queued_msgs (task_id, seq);`,
+	`CREATE TABLE side_questions (
+		seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
+		task_id TEXT NOT NULL REFERENCES tasks (id) ON DELETE CASCADE,
+		question TEXT NOT NULL, answer TEXT NOT NULL DEFAULT '', status TEXT NOT NULL,
+		error TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, answered_at TEXT NOT NULL DEFAULT '');
+	CREATE INDEX side_questions_task ON side_questions (task_id, seq);`,
 }
 
 type Store struct {
@@ -268,4 +274,60 @@ func (s *Store) Dequeue(ctx context.Context, taskID, id string) (protocol.Queued
 		return protocol.QueuedMessage{}, fmt.Errorf("dequeue: %w", err)
 	}
 	return q, nil
+}
+
+// AddSideQuestion stores a new pending side question of the task.
+func (s *Store) AddSideQuestion(ctx context.Context, taskID, id, question string) (protocol.SideQuestion, error) {
+	q := protocol.SideQuestion{ID: id, Question: question, Status: protocol.SideQuestionPending, CreatedAt: s.stamp()}
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO side_questions (id, task_id, question, status, created_at) VALUES (?,?,?,?,?)`,
+		q.ID, taskID, q.Question, q.Status, q.CreatedAt); err != nil {
+		return protocol.SideQuestion{}, fmt.Errorf("add side question: %w", err)
+	}
+	return q, nil
+}
+
+// FinishSideQuestion settles a pending question with an answer, or as failed when errText is set; ErrNotFound if it is not pending.
+func (s *Store) FinishSideQuestion(ctx context.Context, id, answer, errText string) error {
+	status := protocol.SideQuestionAnswered
+	if errText != "" {
+		status = protocol.SideQuestionFailed
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE side_questions SET answer=?, error=?, status=?, answered_at=? WHERE id=? AND status=?`,
+		answer, errText, status, s.stamp(), id, protocol.SideQuestionPending)
+	if err != nil {
+		return fmt.Errorf("finish side question: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// FailPendingSideQuestions marks every pending question failed; nobody is waiting for them after a restart.
+func (s *Store) FailPendingSideQuestions(ctx context.Context, errText string) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE side_questions SET error=?, status=?, answered_at=? WHERE status=?`,
+		errText, protocol.SideQuestionFailed, s.stamp(), protocol.SideQuestionPending)
+	if err != nil {
+		return 0, fmt.Errorf("fail side questions: %w", err)
+	}
+	return res.RowsAffected()
+}
+
+// SideQuestions lists the task's side questions, oldest first.
+func (s *Store) SideQuestions(ctx context.Context, taskID string) ([]protocol.SideQuestion, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, question, answer, status, error, created_at, answered_at FROM side_questions
+		WHERE task_id=? ORDER BY seq`, taskID)
+	if err != nil {
+		return nil, fmt.Errorf("list side questions: %w", err)
+	}
+	defer rows.Close()
+	out := []protocol.SideQuestion{}
+	for rows.Next() {
+		var q protocol.SideQuestion
+		if err := rows.Scan(&q.ID, &q.Question, &q.Answer, &q.Status, &q.Error, &q.CreatedAt, &q.AnsweredAt); err != nil {
+			return nil, fmt.Errorf("scan side question: %w", err)
+		}
+		out = append(out, q)
+	}
+	return out, rows.Err()
 }

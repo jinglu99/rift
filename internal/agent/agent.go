@@ -12,6 +12,8 @@ var (
 	ErrNotImplemented = errors.New("not implemented")
 	ErrUnknownRequest = errors.New("no pending permission request with this id")
 	ErrClosed         = errors.New("agent session closed")
+	// ErrNoAnswer means the agent finished a side question without an answer.
+	ErrNoAnswer = errors.New("no answer")
 )
 
 type Adapter interface {
@@ -36,6 +38,22 @@ type StepController interface {
 	StopTask(ctx context.Context, taskID string) error
 	// BackgroundTask moves the running tool call to the background; false means the agent did not move it.
 	BackgroundTask(ctx context.Context, toolUseID string) (bool, error)
+}
+
+// OutputReader is implemented by sessions that can read the output of a background command.
+type OutputReader interface {
+	TaskOutput(ctx context.Context, taskID string) (protocol.StepOutput, error)
+}
+
+// SideExchange is an earlier side question and its answer, sent as history with the next one.
+type SideExchange struct {
+	Question string
+	Answer   string
+}
+
+// SideAsker is implemented by sessions that can answer a question beside the conversation without entering it.
+type SideAsker interface {
+	SideQuestion(ctx context.Context, question string, history []SideExchange) (string, error)
 }
 
 // RefusedError carries the agent's own reason for rejecting a control request.

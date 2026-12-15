@@ -243,6 +243,34 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		t.Fatalf("background unknown step via A: %d", code)
 	}
 
+	// Background output and side questions go through the forward too.
+	var bgTask protocol.Task
+	if code := a.do("POST", viaA+"/v1/tasks", protocol.CreateTaskRequest{Workdir: workdir, Agent: protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAll, Prompt: "[[longtask bash 10000 bg]]", ClientMsgID: "c-bg"}, &bgTask); code != 200 {
+		t.Fatalf("create background task via A: %d", code)
+	}
+	var bgStep protocol.Event
+	eventually(t, "the background step starts", func() bool {
+		var evs []protocol.Event
+		a.do("GET", viaA+"/v1/tasks/"+bgTask.ID+"/events", nil, &evs)
+		bgStep = lastOf(evs, protocol.EventTaskStarted)
+		return bgStep.ToolUseID != ""
+	})
+	var out protocol.StepOutput
+	if code := a.do("GET", viaA+"/v1/tasks/"+bgTask.ID+"/steps/"+bgStep.ToolUseID+"/output", nil, &out); code != 200 || !strings.HasPrefix(out.Output, "第 1 行") {
+		t.Fatalf("output via A: %d %+v", code, out)
+	}
+	sidePath := viaA + "/v1/tasks/" + bgTask.ID + "/side-questions"
+	var sq protocol.SideQuestion
+	if code := a.do("POST", sidePath, protocol.AskSideQuestionRequest{Question: "远程追问"}, &sq); code != 202 {
+		t.Fatalf("side question via A: %d", code)
+	}
+	eventually(t, "the side question is answered", func() bool {
+		var list []protocol.SideQuestion
+		a.do("GET", sidePath, nil, &list)
+		return len(list) == 1 && list[0].Answer == "侧边回答：远程追问（带着 0 条历史）"
+	})
+
 	// Tailnet callers need a valid identity token for their own node.
 	idA, err := serverclient.LoadIdentity(filepath.Join(a.home(), ".rift", "identity.json"))
 	if err != nil {
@@ -276,6 +304,12 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		{"projects from unknown node", "nstranger", "GET", "/v1/projects", "Rift " + tok, 403},
 		{"project edit without a token", aInfo.DeviceID, "PUT", "/v1/projects", "", 403},
 		{"retry without a token", aInfo.DeviceID, "POST", "/v1/tasks/" + task.ID + "/init-script/retry", "", 403},
+		{"read output with its token", aInfo.DeviceID, "GET", "/v1/tasks/" + bgTask.ID + "/steps/" + bgStep.ToolUseID + "/output", "Rift " + tok, 200},
+		{"read output without a token", aInfo.DeviceID, "GET", "/v1/tasks/" + bgTask.ID + "/steps/" + bgStep.ToolUseID + "/output", "", 403},
+		{"output from unknown node", "nstranger", "GET", "/v1/tasks/" + bgTask.ID + "/steps/" + bgStep.ToolUseID + "/output", "Rift " + tok, 403},
+		{"side questions with its token", aInfo.DeviceID, "GET", "/v1/tasks/" + bgTask.ID + "/side-questions", "Rift " + tok, 200},
+		{"side questions without a token", aInfo.DeviceID, "GET", "/v1/tasks/" + bgTask.ID + "/side-questions", "", 403},
+		{"ask aside without a token", aInfo.DeviceID, "POST", "/v1/tasks/" + bgTask.ID + "/side-questions", "", 403},
 		{"remote workdir add", aInfo.DeviceID, "POST", "/v1/workdirs", "Rift " + tok, 404},
 		{"remote device list", aInfo.DeviceID, "GET", "/v1/devices", "Rift " + tok, 404},
 	} {
@@ -323,7 +357,7 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		return ok && d.Online
 	})
 	var tasks []protocol.Task
-	if code := a.do("GET", viaA+"/v1/tasks", nil, &tasks); code != 200 || len(tasks) != 2 || !slices.ContainsFunc(tasks, func(x protocol.Task) bool { return x.ID == task.ID }) {
+	if code := a.do("GET", viaA+"/v1/tasks", nil, &tasks); code != 200 || len(tasks) != 3 || !slices.ContainsFunc(tasks, func(x protocol.Task) bool { return x.ID == task.ID }) {
 		t.Fatalf("tasks via A after restart = %d %+v", code, tasks)
 	}
 }

@@ -223,3 +223,34 @@ type WorkdirRequest struct {
 type ErrorResponse struct {
 	Error string `json:"error"`
 }
+
+// StepOutput is the end of a background command's output, as Claude Code reports it (at most the last 8 KiB).
+type StepOutput struct {
+	Output     string `json:"output"`
+	TotalBytes int64  `json:"total_bytes"`
+	Truncated  bool   `json:"truncated"`
+}
+
+// SideQuestionStatus is where a side question stands.
+type SideQuestionStatus string
+
+const (
+	SideQuestionPending  SideQuestionStatus = "pending"
+	SideQuestionAnswered SideQuestionStatus = "answered"
+	SideQuestionFailed   SideQuestionStatus = "failed"
+)
+
+// SideQuestion is one question asked beside a task; it never enters the task's conversation.
+type SideQuestion struct {
+	ID         string             `json:"id"`
+	Question   string             `json:"question"`
+	Answer     string             `json:"answer"`
+	Status     SideQuestionStatus `json:"status"`
+	Error      string             `json:"error"`
+	CreatedAt  string             `json:"created_at"`
+	AnsweredAt string             `json:"answered_at"`
+}
+
+type AskSideQuestionRequest struct {
+	Question string `json:"question"`
+}

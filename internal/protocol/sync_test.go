@@ -14,7 +14,7 @@ var protocolTypes = []any{
 	PermissionDecisionRequest{}, PermissionDecisionResponse{}, SetPermissionModeRequest{}, SetTitleRequest{}, SlashCommand{},
 	Project{}, UpdateProjectRequest{}, WorkdirRequest{}, ErrorResponse{}, JoinRequest{}, JoinResponse{}, RegisterDeviceRequest{},
 	TokenResponse{}, ServerDevice{}, JoinCommandRequest{}, JoinCommandResponse{}, JoinServerRequest{}, PubkeyResponse{}, Device{},
-	QueuedMessage{}, SendMessageResponse{}, EditQueuedRequest{},
+	QueuedMessage{}, SendMessageResponse{}, EditQueuedRequest{}, StepOutput{}, SideQuestion{}, AskSideQuestionRequest{},
 }
 
 var (

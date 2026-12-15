@@ -183,3 +183,56 @@ func TestQueueKeepsOrderEditsAndSurvivesReopen(t *testing.T) {
 		t.Fatalf("empty queue: %#v", q)
 	}
 }
+
+func TestSideQuestions(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "riftd.db")
+	s := open(t, path)
+	for _, id := range []string{"a", "b"} {
+		if _, err := s.CreateTask(ctx, newTask(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.AddSideQuestion(ctx, "t_missing", "sq_0", "孤儿"); err == nil {
+		t.Fatal("side question for a missing task was stored")
+	}
+	q1, err := s.AddSideQuestion(ctx, "a", "sq_1", "第一个")
+	if err != nil || q1.Status != protocol.SideQuestionPending || q1.CreatedAt == "" {
+		t.Fatalf("add: %+v %v", q1, err)
+	}
+	if _, err := s.AddSideQuestion(ctx, "a", "sq_2", "第二个"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddSideQuestion(ctx, "b", "sq_3", "别的任务"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FinishSideQuestion(ctx, "sq_1", "回答", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FinishSideQuestion(ctx, "sq_nope", "", "x"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("finish missing = %v", err)
+	}
+	s.Close()
+
+	s = open(t, path)
+	n, err := s.FailPendingSideQuestions(ctx, "riftd 重启")
+	if err != nil || n != 2 {
+		t.Fatalf("fail pending = %d %v", n, err)
+	}
+	got, err := s.SideQuestions(ctx, "a")
+	if err != nil || len(got) != 2 {
+		t.Fatalf("list: %+v %v", got, err)
+	}
+	if got[0].ID != "sq_1" || got[0].Status != protocol.SideQuestionAnswered || got[0].Answer != "回答" || got[0].AnsweredAt == "" {
+		t.Fatalf("first %+v", got[0])
+	}
+	if got[1].ID != "sq_2" || got[1].Status != protocol.SideQuestionFailed || got[1].Error != "riftd 重启" {
+		t.Fatalf("second %+v", got[1])
+	}
+	if err := s.FinishSideQuestion(ctx, "sq_2", "太晚了", ""); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("finishing a settled question = %v", err)
+	}
+	if empty, err := s.SideQuestions(ctx, "t_none"); err != nil || empty == nil || len(empty) != 0 {
+		t.Fatalf("empty list = %#v %v", empty, err)
+	}
+}

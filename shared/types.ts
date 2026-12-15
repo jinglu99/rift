@@ -146,6 +146,30 @@ export type EditQueuedRequest = {
 // Answers to AskUserQuestion: question text → chosen label or the user's own words, a list for multiSelect.
 export type Answers = Record<string, string | string[]>;
 
+// The end of a background command's output (at most the last 8 KiB).
+export type StepOutput = {
+  output: string;
+  total_bytes: number;
+  truncated: boolean;
+};
+
+export type SideQuestionStatus = 'pending' | 'answered' | 'failed';
+
+// A question asked beside a task; it never enters the task's conversation.
+export type SideQuestion = {
+  id: string;
+  question: string;
+  answer: string;
+  status: SideQuestionStatus;
+  error: string;
+  created_at: string;
+  answered_at: string;
+};
+
+export type AskSideQuestionRequest = {
+  question: string;
+};
+
 export type PermissionDecisionRequest = {
   decision: Decision;
   always_prefix?: string;

@@ -63,6 +63,8 @@ type Options struct {
 	StepTimeout time.Duration
 	// InitScriptTimeout stops a project init script that runs longer than this.
 	InitScriptTimeout time.Duration
+	// SideTimeout is how long a side question may wait for its answer.
+	SideTimeout time.Duration
 }
 
 type Manager struct {
@@ -107,6 +109,8 @@ type task struct {
 	scriptCancel context.CancelFunc
 	// checkInit is set on tasks loaded from the store until restoreInit has looked at their events.
 	checkInit bool
+	// sideBusy is set while the agent answers a side question; one at a time per task.
+	sideBusy bool
 }
 
 // stepRun is what riftd knows about one tool call of the running agent.
@@ -157,6 +161,9 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	if opt.InitScriptTimeout == 0 {
 		opt.InitScriptTimeout = initScriptTimeout
 	}
+	if opt.SideTimeout == 0 {
+		opt.SideTimeout = 5 * time.Minute
+	}
 	m := &Manager{opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
 		cmdCache: map[string]cachedCommands{}, now: time.Now, commandsTimeout: commandsTimeout}
 	for _, a := range opt.Adapters {
@@ -164,6 +171,9 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	}
 	all, err := opt.Store.Tasks(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if _, err := opt.Store.FailPendingSideQuestions(ctx, "riftd 重启，这个追问没有答完"); err != nil {
 		return nil, err
 	}
 	for _, pt := range all {
@@ -798,8 +808,8 @@ func (m *Manager) armIdle(t *task, sess agent.Session) {
 	t.idle = time.AfterFunc(m.opt.IdleTimeout, func() {
 		t.mu.Lock()
 		quiet := t.sess == sess && t.t.Status != protocol.TaskRunning && t.t.Status != protocol.TaskWaiting
-		// Closing the process would also kill the steps still running in the background.
-		reap := quiet && !t.backgroundRunning()
+		// Closing the process would also kill the steps still running in the background, or a side question.
+		reap := quiet && !t.backgroundRunning() && !t.sideBusy
 		if quiet && !reap {
 			m.armIdle(t, sess)
 		}

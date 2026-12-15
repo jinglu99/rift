@@ -239,6 +239,46 @@ func (s *session) BackgroundTask(ctx context.Context, toolUseID string) (bool, e
 	return r.Backgrounded, nil
 }
 
+func (s *session) TaskOutput(ctx context.Context, taskID string) (protocol.StepOutput, error) {
+	raw, err := s.request(ctx, "get_task_output", map[string]any{"task_id": taskID})
+	if err != nil {
+		return protocol.StepOutput{}, err
+	}
+	var out protocol.StepOutput
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return protocol.StepOutput{}, fmt.Errorf("decode get_task_output: %w", err)
+	}
+	return out, nil
+}
+
+// SideQuestion runs in Claude Code without tools and outside the transcript, so the history is sent each time.
+func (s *session) SideQuestion(ctx context.Context, question string, history []agent.SideExchange) (string, error) {
+	extra := map[string]any{"question": question}
+	if len(history) > 0 {
+		h := make([]map[string]string, len(history))
+		for i, x := range history {
+			h[i] = map[string]string{"question": x.Question, "response": x.Answer}
+		}
+		extra["history"] = h
+	}
+	raw, err := s.request(ctx, "side_question", extra)
+	if err != nil {
+		return "", err
+	}
+	var r struct {
+		Response  *string `json:"response"`
+		Synthetic bool    `json:"synthetic"`
+	}
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return "", fmt.Errorf("decode side_question: %w", err)
+	}
+	// A synthetic response is Claude Code's stand-in text when the model produced none.
+	if r.Response == nil || r.Synthetic || *r.Response == "" {
+		return "", agent.ErrNoAnswer
+	}
+	return *r.Response, nil
+}
+
 func (s *session) Send(ctx context.Context, text string) error {
 	return s.write(map[string]any{"type": "user", "session_id": "", "parent_tool_use_id": nil,
 		"message": map[string]any{"role": "user", "content": text}})

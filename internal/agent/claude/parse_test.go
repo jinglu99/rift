@@ -184,3 +184,10 @@ func TestParseTaskMessages(t *testing.T) {
 		})
 	}
 }
+
+func TestControlRequestProgressIsQuiet(t *testing.T) {
+	line := `{"type":"system","subtype":"control_request_progress","request_id":"riftd_3","status":"started","uuid":"u","session_id":"s"}`
+	if evs := parseLine([]byte(line)); len(evs) != 0 {
+		t.Fatalf("got %+v", evs)
+	}
+}
