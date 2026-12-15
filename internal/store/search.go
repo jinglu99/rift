@@ -46,7 +46,7 @@ func (s *Store) SearchTasks(ctx context.Context, q, workdir string, limit int) (
 		var text string
 		t := &h.Task
 		if err := rows.Scan(&t.ID, &t.Title, &t.Agent, &t.Workdir, &t.PermissionMode, &t.Status, &t.AgentSessionID,
-			&t.Model, &t.CreatedAt, &t.UpdatedAt, &t.LastSeq, &t.LastError, &h.TitleMatch, &h.Seq, &text, &h.Matches); err != nil {
+			&t.Model, &t.CreatedAt, &t.UpdatedAt, &t.LastSeq, &t.LastError, &t.Archived, &h.TitleMatch, &h.Seq, &text, &h.Matches); err != nil {
 			return nil, fmt.Errorf("scan search hit: %w", err)
 		}
 		if text != "" {

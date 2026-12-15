@@ -111,11 +111,11 @@ func TestSnippet(t *testing.T) {
 func TestSearchIndexBackfillsOldEvents(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "riftd.db")
-	db, err := OpenSQLite(ctx, path, migrations[:3], "riftd")
+	db, err := OpenSQLite(ctx, path, migrations[:4], "riftd")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO tasks (`+taskCols+`) VALUES ('x','旧任务','claude-code','/a','ask','idle','s','','t','t',3,'')`); err != nil {
+	if _, err := db.ExecContext(ctx, `INSERT INTO tasks (`+taskCols+`) VALUES ('x','旧任务','claude-code','/a','ask','idle','s','','t','t',3,'',0)`); err != nil {
 		t.Fatal(err)
 	}
 	for i, ev := range []protocol.Event{user("很早以前的问题"), say("很早以前的回答"),
