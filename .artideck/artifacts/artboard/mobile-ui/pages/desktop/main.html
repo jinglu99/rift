@@ -27,6 +27,10 @@
   .result.err { border-color: var(--color-error); }
   .result.err .lbl, .result.err .say { color: var(--color-error); }
   .dnow { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 0.5px solid var(--color-separator); font: 400 13px/18px var(--font-body); color: var(--color-text-secondary); }
+  /* 重命名：侧边栏右键菜单、双击标题原地编辑（决策 0033） */
+  .ctx-menu { position: absolute; z-index: 5; min-width: 140px; padding: 4px; border: 0.5px solid var(--color-separator); border-radius: 8px; background: var(--color-surface); box-shadow: 0 8px 28px rgb(0 0 0 / 0.12); }
+  .ctx-menu div { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; font: 400 13px/18px var(--font-body); background: var(--color-fill); }
+  .title-input { width: 340px; padding: 1px 6px; margin: -2px -7px; border: 1px solid var(--color-text-tertiary); border-radius: 6px; background: var(--color-surface); font: 600 15px/20px var(--font-body); color: var(--color-text); }
   .spin { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--color-separator); border-top-color: var(--color-text-tertiary); }
 </style>
 </head>
@@ -36,7 +40,7 @@
 
   <main class="main">
     <div class="head">
-      <span class="title">修复断线重连后事件重复推送</span>
+      <span class="title" title="双击改名">修复断线重连后事件重复推送</span>
       <span class="chip">CC</span>
       <span class="route"><ryugi-icon name="laptop" size="12"></ryugi-icon>mbp · ~/code/rift</span>
       <span class="grow"></span>
@@ -155,6 +159,18 @@
     document.querySelector('.head').after(b);
     document.querySelector('.feed').style.opacity = '0.55';
     document.querySelectorAll('.dock-perm .btn').forEach(function (e) { e.style.opacity = '0.4'; });
+  }
+  if ((window.ryugiProps || {}).rename) {
+    var t = document.querySelector('.head .title');
+    t.outerHTML = '<span class="title-input">修复断线重连后事件重复推送<span style="border-left:1px solid var(--color-text);margin-left:1px"></span></span>';
+    var it = document.querySelectorAll('.side .item')[1];
+    var r = it.getBoundingClientRect();
+    var m = document.createElement('div');
+    m.className = 'ctx-menu';
+    m.style.left = (r.left + 120) + 'px';
+    m.style.top = (r.top + 22) + 'px';
+    m.innerHTML = '<div><ryugi-icon name="pencil" size="14"></ryugi-icon>重命名</div>';
+    document.body.appendChild(m);
   }
   var props = window.ryugiProps || {};
   var changes = document.querySelector('.insp:not(#agent-drawer)');

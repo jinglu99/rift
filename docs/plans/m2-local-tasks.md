@@ -87,7 +87,7 @@ sequenceDiagram
  "suggested_prefix":"go test"}
 ```
 
-事件类型：`user_message`、`text_delta`、`assistant_text`、`tool_call`、`tool_result`、`permission_request`、`permission_resolved`（带 `decision`、`by`、`reason`：`user` / `auto` / `cancelled` / `expired`）、`turn_done`（带 `is_error`、费用）、`status`（任务状态变化）、`error`、`raw`（不认识的消息，原样保留）。
+事件类型：`user_message`、`text_delta`、`assistant_text`、`tool_call`、`tool_result`、`permission_request`、`permission_resolved`（带 `decision`、`by`、`reason`：`user` / `auto` / `cancelled` / `expired`）、`turn_done`（带 `is_error`、费用）、`status`（任务状态变化）、`error`、`raw`（不认识的消息，原样保留）、`title`（任务改名，`text` 为新标题；决策 0033 追加，客户端不认识的类型一律忽略）。
 
 本地接口（只在本地 socket 和 `--dev-listen` 上提供；tailnet 接口仍全部经 `auth.Remote` 拒绝，新路径加进 `TestRemoteDeniesByDefault`）：
 
@@ -104,6 +104,7 @@ sequenceDiagram
 | POST | `/v1/tasks/{id}/permissions/{rid}` | `{"decision":"allow"\|"deny","always_prefix?","message?"}` | `{"decision":...}` | 404；409 已处理（响应体带已生效的决定） |
 | POST | `/v1/tasks/{id}/interrupt` | — | 202 | 404；409 不在运行 |
 | PUT | `/v1/tasks/{id}/permission_mode` | `{"permission_mode"}` | `Task` | 400 |
+| PUT | `/v1/tasks/{id}/title` | `{"title"}` | `Task`（同时追加 `title` 事件） | 400 去掉首尾空白后为空、超过 100 字；404（决策 0033 追加） |
 | GET | `/v1/events?since=<task_id:seq,...>` | — | SSE：先推每个任务的 `event: task` 快照和 seq 之后的 `event: event`，再推实时事件；没列出的任务从头补发；每 15 秒 `: ping` | 400 since 格式不对 |
 
 错误统一为 `{"error":"中文说明"}`，不含路径以外的内部信息和任何令牌。

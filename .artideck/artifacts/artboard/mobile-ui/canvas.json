@@ -154,6 +154,18 @@
       "x": 2720,
       "y": 1433
     },
+    "d-main-rename": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 重命名任务（右键菜单、双击标题）",
+      "props": {
+        "rename": true
+      },
+      "x": 1360,
+      "y": 2665
+    },
     "welcome": {
       "file": "pages/screens/welcome.html",
       "page": "screens",
