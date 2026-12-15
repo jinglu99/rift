@@ -169,7 +169,7 @@ M0 检查遗留、在本迭代修复的工程问题（写进 M2 方案的功能�
 
 目标：
 - **M5-A（跨机本地 Agent）**：新建任务时“执行设备”和“Agent”（哪台设备上的哪个 Agent / 模型）都从“我能用的设备”里任意选（accounts-and-devices.md 4.6）。按 Cindy 的设计，Agent 在它所在的设备上运行，文件和命令通过反向 `exec` MCP 隧道在执行设备上执行；接入本机 `agy` ACP（F8），补齐真实登录态与模型探活、运行中切模型；跨机借用先支持 Claude Code（F14a）。2026-12-15 已实现待验收；“执行设备是别人分享的、Agent 在我自己设备上”的组合靠服务端签发的委托令牌（决策 [0065](../decisions/0065-cross-user-agent-delegation.md)）。
-- **M5-B（统一模型供应商与跨机自动 `via` 借用）**：支持统一配置第三方 Anthropic Messages 兼容 API 供应商与本地模型（Ollama 等）；`rift-server` 仅同步非敏感元数据与「供应商 × 设备」路由表（绝不存密钥），未配密钥的同账号设备默认通过 `via` 借用源设备；OAuth 订阅路径严格不设 `ANTHROPIC_BASE_URL`。
+- **M5-B（统一模型供应商与跨机自动 `via` 借用）**：支持统一配置第三方 Anthropic Messages 兼容 API 供应商与本地模型（Ollama 等）；`rift-server` 仅同步非敏感元数据与「供应商 × 设备」路由表（绝不存密钥），未配密钥的同账号设备默认通过 `via` 借用源设备；OAuth 订阅路径严格不设 `ANTHROPIC_BASE_URL`。2026-12-15 已实现待验收，实现选择见决策 [0066](../decisions/0066-model-provider-implementation.md)。
 
 范围：见 [plans/m5-remote-agent-and-providers.md](../plans/m5-remote-agent-and-providers.md) 第 2 节。
 

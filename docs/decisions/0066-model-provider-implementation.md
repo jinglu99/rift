@@ -1,0 +1,31 @@
+# 0066 模型供应商的实现选择（M5-B）
+
+> 日期：2026-12-15 ｜ 状态：生效 ｜ 级别：一般 ｜ 来源：M5-B 实现
+
+## 背景
+
+决策 0064 定了模型供应商的安全边界和路线：密钥只在设备本机，服务端只同步不含密钥的元数据和「供应商 × 设备」路由表，没有密钥的设备默认 `via` 借用别的设备。实现时还有几处细节方案没写，这里记下做法。
+
+## 决定
+
+1. **订阅不入库**：设备上登录的 Claude Code / agy 订阅照旧由各设备自动探测，不写进供应商表。任务的 `provider_id` 为空就表示用 Agent 设备上登录的账号；服务端只存 `api_anthropic`（兼容 Anthropic Messages 的第三方端点 + 密钥）和 `local_model`（只允许 loopback 地址）两类。
+2. **每个供应商都有 `home_device_id`**：创建（并保存密钥）的那台设备。服务端不知道谁有密钥，路由推导只靠它：没有显式路由时，home 设备推导为 `direct`，其他设备推导为 `via home`。某台非 home 设备填了自己的密钥，就把它自己的显式路由设为 `direct`；删掉密钥时清掉这条。
+3. **乐观锁**：供应商带 `revision`，0 表示新建；更新、删除必须带读到的 revision，不一致返回 409。删除是软删除并清掉路由，已删除的 ID 不能复用。跨账号访问一律按“不存在”返回 404，不泄露 ID 是否存在。
+4. **服务端严格解码**：供应商和路由接口用 `DisallowUnknownFields`，请求里出现 `api_key` 等任何未知字段直接拒绝。`base_url` 只允许 http/https，禁止 userinfo、查询参数和 fragment（密钥常被塞在 `?key=` 里）；非 loopback 地址必须 https。
+5. **密钥文件**：`<数据目录>/provider-secrets.json`，权限 0600，原子写入；读取时权限过宽就拒绝使用。退出登录、切换账号时清空。
+6. **只支持 Claude Code**：0064 第 3 条的“Anthropic Messages 兼容端点与 agy”理解为 agy 继续用它自己的登录，不走供应商。选了供应商的任务固定用 Claude Code。
+7. **只给设备主人用**：被分享用户和委托请求带 `provider_id` 一律拒绝（0064 第 5 条的跨用户白名单与用量留到 V1.1）。
+8. **启动时注入，OAuth 剔除**：`direct` 在本机启动 Claude Code 时注入 `ANTHROPIC_BASE_URL` 和 `ANTHROPIC_API_KEY`（`local_model` 没填密钥时用占位值），并从环境里剔除 `CLAUDE_CODE_OAUTH_TOKEN`、`ANTHROPIC_AUTH_TOKEN`，避免订阅凭证发到第三方端点；两项缺一就拒绝启动。每次启动（含恢复会话）都重新解析路由和密钥。
+9. **`via` 只传 ID**：执行设备经 M5-A 的 `remoteagent` 只把 `provider_id` 发给被借用的设备，被借用的设备用自己的密钥解析；密钥不跨设备。被借用设备只接受同账号主人的请求。
+10. **改动只走本机**：riftd 的 `GET /v1/providers` 对设备主人在本地和远程都开放（手机新建任务要读执行设备看到的供应商）；新建、修改、删除、改路由只挂在本地 socket 上，因为请求可能带密钥。
+11. **界面**：桌面设置新增“模型供应商”分类（增删改、每台设备选自动 / 直接连接 / 借用某台 / 不使用）；桌面和手机新建任务多一个“额度”选项，选了供应商就不再选 Agent 设备和引擎，模型从供应商的模型里选。手机端不在设备卡片上另展示供应商状态。两端共用 `shared/providers.ts` 的校验和请求组装。
+
+## 原因与取舍
+
+- 订阅入库没有意义：它本来就跟着设备的登录状态走。
+- 用 home 设备推导默认路由，是服务端不碰密钥前提下最少的信息；代价是另一台设备自己有密钥时要显式设成直接连接（填密钥时自动完成）。
+- 禁查询参数会让个别必须把参数带在地址里的网关首版不能用，换来服务端绝不存到密钥。
+
+## 影响
+
+- 新增服务端表 `account_providers`、`provider_device_routes` 和接口 `GET /v1/providers`、`PUT/DELETE /v1/providers/{id}`、`PUT /v1/provider-routes`；riftd 新增 `/v1/providers` 系列本地接口；`remoteagent` 打开请求新增可选 `provider_id`；协议新增字段均为可选，`protocol.Version` 不变。
