@@ -157,6 +157,9 @@ ALTER TABLE tasks ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
 CREATE VIRTUAL TABLE event_text USING fts5(text, task_id UNINDEXED, seq UNINDEXED, tokenize='trigram');
 -- 迁移 6（决策 0046）：任务是否在计划模式
 ALTER TABLE tasks ADD COLUMN plan_mode INTEGER NOT NULL DEFAULT 0;
+-- 迁移 7（决策 0062）：任务的创建者，空 = 设备主人，否则是被分享的用户
+ALTER TABLE tasks ADD COLUMN created_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE tasks ADD COLUMN created_by_name TEXT NOT NULL DEFAULT '';
 ```
 
 不落盘：任何令牌、环境变量；“总是允许”的前缀只在内存。工作目录白名单在 `~/.rift/config.json`（权限 0600）。
