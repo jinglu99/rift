@@ -24,6 +24,12 @@ const rift: Rift = {
   createTask: (device, req) =>
     ipcRenderer.invoke('riftd:create-task', device, req),
   send: (device, id, req) => ipcRenderer.invoke('riftd:send', device, id, req),
+  pickAttachments: (device, id, maxCount) =>
+    ipcRenderer.invoke('riftd:pick-attachments', device, id, maxCount),
+  uploadAttachment: (device, id, file) =>
+    ipcRenderer.invoke('riftd:upload-attachment', device, id, file),
+  readAttachment: (device, id, aid, name) =>
+    ipcRenderer.invoke('riftd:read-attachment', device, id, aid, name),
   respond: (device, id, rid, req) =>
     ipcRenderer.invoke('riftd:respond', device, id, rid, req),
   interrupt: (device, id) => ipcRenderer.invoke('riftd:interrupt', device, id),

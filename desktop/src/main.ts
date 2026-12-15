@@ -9,10 +9,22 @@ import {
   shell,
   type WebContents,
 } from 'electron';
+import fs from 'node:fs';
 import path from 'node:path';
 import started from 'electron-squirrel-startup';
 import WebSocket from 'ws';
-import { defaultSocketPath, riftdRequest } from './riftd';
+import {
+  decodeAttachmentPreview,
+  MAX_ATTACHMENTS,
+  type UploadedAttachment,
+  validateFileInput,
+} from './attachments';
+import {
+  defaultSocketPath,
+  riftdDownload,
+  riftdRequest,
+  riftdUpload,
+} from './riftd';
 import { type Socket, TerminalClient } from './terminal';
 import { externalUrl } from './links';
 import { browserPartition, guardGuest, hardenWebview } from './webview';
@@ -26,6 +38,7 @@ import {
 } from './notifier';
 import { ensureService, type ServiceState, systemDeps } from './service';
 import type {
+  AttachmentRef,
   CreateTaskRequest,
   Info,
   LocalLoginRequest,
@@ -201,6 +214,128 @@ app.whenReady().then(() => {
     'riftd:send',
     (_e, device: string, id: string, req: SendMessageRequest) =>
       riftdRequest('POST', `${task(device, id)}/messages`, req),
+  );
+  const attachmentUploadPath = (device: string, id: string) =>
+    id
+      ? `${task(String(device ?? ''), String(id))}/attachments`
+      : devicePath(String(device ?? ''), '/v1/attachments');
+  ipcMain.handle(
+    'riftd:pick-attachments',
+    async (e, device: string, id: string, maxCount: number) => {
+      const win = BrowserWindow.fromWebContents(e.sender);
+      const opts = {
+        properties: ['openFile' as const, 'multiSelections' as const],
+      };
+      const picked = win
+        ? await dialog.showOpenDialog(win, opts)
+        : await dialog.showOpenDialog(opts);
+      if (picked.canceled || picked.filePaths.length === 0) return null;
+      const limit = Math.max(
+        0,
+        Math.min(MAX_ATTACHMENTS, Math.floor(Number(maxCount) || 0)),
+      );
+      const uploaded: UploadedAttachment[] = [];
+      const errors: string[] = [];
+      if (limit <= 0) {
+        errors.push(`单条消息最多只能附带 ${MAX_ATTACHMENTS} 个附件`);
+        return { uploaded, errors };
+      }
+      const chosen = picked.filePaths.slice(0, limit);
+      if (picked.filePaths.length > limit) {
+        errors.push(
+          `单条消息最多只能附带 ${MAX_ATTACHMENTS} 个附件，已忽略超出部分`,
+        );
+      }
+      const uploadPath = attachmentUploadPath(device, id);
+      for (const filePath of chosen) {
+        const name = path.basename(filePath);
+        let st: fs.Stats;
+        try {
+          st = await fs.promises.stat(filePath);
+        } catch {
+          errors.push(`读不到文件：${name}`);
+          continue;
+        }
+        if (!st.isFile()) {
+          errors.push(`不能上传文件夹或特殊文件：${name}`);
+          continue;
+        }
+        const bad = validateFileInput(name, st.size);
+        if (bad) {
+          errors.push(bad);
+          continue;
+        }
+        let data: Buffer;
+        try {
+          data = await fs.promises.readFile(filePath);
+        } catch {
+          errors.push(`读不到文件：${name}`);
+          continue;
+        }
+        const r = await riftdUpload<AttachmentRef>(uploadPath, {
+          name,
+          data,
+        });
+        if (!r.ok) {
+          errors.push(
+            r.status === 404
+              ? '目标设备的 riftd 版本过旧，不支持附件'
+              : `${name}：${r.error}`,
+          );
+          continue;
+        }
+        const preview =
+          r.data.kind === 'image'
+            ? `data:${r.data.mime};base64,${data.toString('base64')}`
+            : undefined;
+        uploaded.push({ ref: r.data, preview });
+      }
+      return { uploaded, errors };
+    },
+  );
+  ipcMain.handle(
+    'riftd:upload-attachment',
+    async (
+      _e,
+      device: string,
+      id: string,
+      file: { name: string; mime: string; data: Uint8Array },
+    ) => {
+      const name = String(file?.name ?? 'attachment');
+      const mime = String(file?.mime ?? '');
+      const buf = Buffer.from(file?.data ?? new Uint8Array());
+      const bad = validateFileInput(name, buf.byteLength, mime);
+      if (bad) return { ok: false, status: 400, error: bad } as const;
+      const r = await riftdUpload<AttachmentRef>(
+        attachmentUploadPath(device, id),
+        { name, mime: mime || undefined, data: buf },
+      );
+      if (!r.ok && r.status === 404) {
+        return {
+          ...r,
+          error: '目标设备的 riftd 版本过旧，不支持附件',
+        };
+      }
+      return r;
+    },
+  );
+  ipcMain.handle(
+    'riftd:read-attachment',
+    async (_e, device: string, id: string, aid: string, name: string) => {
+      const r = await riftdDownload(
+        `${task(String(device ?? ''), String(id))}/attachments/${encodeURIComponent(String(aid ?? ''))}`,
+      );
+      if (!r.ok) return r;
+      return {
+        ok: true as const,
+        status: r.status,
+        data: decodeAttachmentPreview(
+          String(name ?? ''),
+          r.data.mime,
+          r.data.data,
+        ),
+      };
+    },
   );
   ipcMain.handle(
     'riftd:respond',

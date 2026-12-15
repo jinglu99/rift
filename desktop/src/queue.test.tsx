@@ -88,4 +88,31 @@ describe('QueueList', () => {
     expect(out).toContain('排队的消息已暂停');
     expect(out).toContain('继续');
   });
+
+  it('shows attached filenames on queued messages', () => {
+    const out = renderToStaticMarkup(
+      <QueueList
+        queue={{
+          items: [
+            {
+              ...msg('q1', ''),
+              attachments: [
+                {
+                  id: 'a_1',
+                  name: 'shot.png',
+                  mime: 'image/png',
+                  size: 67,
+                  kind: 'image',
+                },
+              ],
+            },
+          ],
+          paused: false,
+        }}
+        disabled={false}
+        actions={actions}
+      />,
+    );
+    expect(out).toContain('shot.png');
+  });
 });

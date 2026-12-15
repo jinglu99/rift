@@ -1,3 +1,4 @@
+import type { AttachmentData, UploadedAttachment } from './attachments';
 import type { Reply } from './riftd';
 import type { DeviceNotice } from './hub';
 import type { Connection } from './stream';
@@ -6,6 +7,7 @@ import type { TerminalEvent } from './terminal';
 import type {
   AgentKind,
   ArchiveTasksResponse,
+  AttachmentRef,
   CreateTaskRequest,
   Device,
   DirListing,
@@ -67,6 +69,25 @@ export type Rift = {
     id: string,
     req: SendMessageRequest,
   ): Promise<Reply<unknown>>;
+  // Picks local files in the main process and uploads them to task id (or staging when id is '').
+  pickAttachments(
+    device: string,
+    id: string,
+    maxCount: number,
+  ): Promise<{ uploaded: UploadedAttachment[]; errors: string[] } | null>;
+  // Uploads pasted or dropped bytes to task id (or staging when id is '').
+  uploadAttachment(
+    device: string,
+    id: string,
+    file: { name: string; mime: string; data: Uint8Array },
+  ): Promise<Reply<AttachmentRef>>;
+  // Downloads an attachment of task id and decodes it for inline image or text preview.
+  readAttachment(
+    device: string,
+    id: string,
+    aid: string,
+    name: string,
+  ): Promise<Reply<AttachmentData>>;
   respond(
     device: string,
     id: string,

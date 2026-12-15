@@ -10,6 +10,17 @@ import {
 } from '../../shared/ask';
 import { agentName, agentShort, modeName } from '../../shared/format';
 import { AskCard, AskStepBody } from './AskCard';
+import {
+  AttachmentLightbox,
+  DraftStrip,
+  MessageAttachments,
+  useDraftAttachments,
+} from './AttachmentViews';
+import {
+  canSendMessage,
+  hasUploading,
+  readyAttachmentIds,
+} from './attachments';
 import { EnterPlanCard } from './EnterPlanCard';
 import { Icon, type IconName } from './Icon';
 import { useFollow } from './follow';
@@ -47,6 +58,7 @@ import {
 } from '../../shared/state';
 import type {
   Answers,
+  AttachmentRef,
   Event,
   PermissionMode,
   SendMode,
@@ -278,17 +290,39 @@ function InitRow({ block }: { block: InitBlock }) {
 type BlocksProps = {
   items: Block[];
   workdir: string;
+  device?: string;
+  taskId?: string;
+  onOpenAttachment?: (att: AttachmentRef) => void;
   onOpen: (key: string) => void;
   onStep: OnStep;
 };
 
-function Blocks({ items, workdir, onOpen, onStep }: BlocksProps) {
+function Blocks({
+  items,
+  workdir,
+  device,
+  taskId,
+  onOpenAttachment,
+  onOpen,
+  onStep,
+}: BlocksProps) {
   return items.map((b) => {
     switch (b.kind) {
       case 'user':
         return (
           <div key={b.key} className="me" data-key={b.key}>
-            {b.text}
+            {b.attachments &&
+              b.attachments.length > 0 &&
+              taskId &&
+              onOpenAttachment && (
+                <MessageAttachments
+                  device={device ?? ''}
+                  taskId={taskId}
+                  attachments={b.attachments}
+                  onOpen={onOpenAttachment}
+                />
+              )}
+            {b.text && <div className="me-text">{b.text}</div>}
           </div>
         );
       case 'say':
@@ -452,6 +486,8 @@ export function TaskView(props: {
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [previewAtt, setPreviewAtt] = useState<AttachmentRef | null>(null);
+  const att = useDraftAttachments(task.device, task.id, setError);
   const feedRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const req = pending[0];
@@ -472,6 +508,7 @@ export function TaskView(props: {
     setText('');
     setError('');
     setAgentPath([]);
+    setPreviewAtt(null);
     inputRef.current?.focus();
   }, [task.id]);
 
@@ -554,16 +591,19 @@ export function TaskView(props: {
 
   const send = async (mode?: SendMode) => {
     const t = text.trim();
-    if (!t) return;
+    const ids = readyAttachmentIds(att.drafts);
+    if (hasUploading(att.drafts) || (!t && ids.length === 0)) return;
     const ok = await run(() =>
       window.rift.send(task.device, task.id, {
         text: t,
         client_msg_id: crypto.randomUUID(),
         ...(mode ? { mode } : {}),
+        ...(ids.length > 0 ? { attachment_ids: ids } : {}),
       }),
     );
     if (ok) {
       setText('');
+      att.reset();
       follow.toBottom();
     }
   };
@@ -588,10 +628,14 @@ export function TaskView(props: {
   };
 
   // While a permission waits, typed text is the reason for denying it, not a new message.
+  const readyIds = readyAttachmentIds(att.drafts);
+  const uploading = hasUploading(att.drafts);
+  const hasInput = text.trim() !== '' || readyIds.length > 0;
+  const canSend = canSendMessage(text, att.drafts);
   const mode =
     req && text.trim()
       ? 'send'
-      : composerMode(active || (firstPending && !!text.trim()), !!text.trim());
+      : composerMode(active || (firstPending && hasInput), hasInput);
 
   const onStep: OnStep = async (id, action) => {
     setError('');
@@ -693,6 +737,9 @@ export function TaskView(props: {
             <Blocks
               items={items}
               workdir={task.workdir}
+              device={task.device}
+              taskId={task.id}
+              onOpenAttachment={setPreviewAtt}
               onOpen={(key) => openAgent([key])}
               onStep={onStep}
             />
@@ -816,11 +863,19 @@ export function TaskView(props: {
               </div>
             </div>
           )}
-          <div className={`box${req ? ' attached' : ''}`}>
+          <div
+            className={`box${req ? ' attached' : ''}${att.dragging ? ' dropping' : ''}`}
+            {...att.dragProps}
+          >
             <SlashMenu
               items={slash.items}
               selected={slash.selected}
               onPick={slash.pick}
+            />
+            <DraftStrip
+              drafts={att.drafts}
+              disabled={disabled}
+              onRemove={att.remove}
             />
             <textarea
               ref={inputRef}
@@ -835,13 +890,24 @@ export function TaskView(props: {
                       ? '不用计划时可以在这里补充说明'
                       : req
                         ? '拒绝时可以在这里说明原因'
-                        : '追加指令…'
+                        : '追加指令，可粘贴或拖入图片和文件…'
               }
               aria-label="消息"
               onChange={(e) => setText(e.target.value)}
+              onPaste={req ? undefined : att.onPaste}
               onKeyDown={onKeyDown}
             />
             <div className="bar">
+              <button
+                type="button"
+                className="pick"
+                aria-label="添加附件"
+                title="添加图片或文件"
+                disabled={disabled || !!req}
+                onClick={() => void att.pick()}
+              >
+                <Icon name="paperclip" size={14} />
+              </button>
               <span className="pick mono">
                 <Icon name="laptop" size={13} />
                 {props.deviceName}
@@ -912,7 +978,7 @@ export function TaskView(props: {
                       className="btn secondary sm"
                       title="立刻交给正在进行的这一轮"
                       onClick={() => send('steer')}
-                      disabled={disabled || !!req}
+                      disabled={disabled || !!req || uploading || !canSend}
                     >
                       插话<span className="kbd">⌘↵</span>
                     </button>
@@ -921,7 +987,7 @@ export function TaskView(props: {
                     className="btn primary sm"
                     title="这一轮结束后再发"
                     onClick={() => send('queue')}
-                    disabled={disabled}
+                    disabled={disabled || uploading || !canSend}
                   >
                     排队<span className="kbd">↵</span>
                   </button>
@@ -931,7 +997,7 @@ export function TaskView(props: {
                   className="send"
                   aria-label="发送"
                   onClick={() => send()}
-                  disabled={disabled || !!req || !text.trim()}
+                  disabled={disabled || !!req || !canSend}
                 >
                   <Icon name="up" size={16} />
                 </button>
@@ -968,6 +1034,14 @@ export function TaskView(props: {
           taskId={task.id}
           width={sideWidth.width}
           handle={sideWidth.handle}
+        />
+      )}
+      {previewAtt && (
+        <AttachmentLightbox
+          device={task.device}
+          taskId={task.id}
+          att={previewAtt}
+          onClose={() => setPreviewAtt(null)}
         />
       )}
     </>

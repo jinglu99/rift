@@ -3,7 +3,13 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { defaultSocketPath, riftdGet, riftdRequest } from './riftd';
+import {
+  defaultSocketPath,
+  riftdDownload,
+  riftdGet,
+  riftdRequest,
+  riftdUpload,
+} from './riftd';
 
 const servers: http.Server[] = [];
 const dirs: string[] = [];
@@ -135,5 +141,59 @@ describe('defaultSocketPath', () => {
     expect(defaultSocketPath()).toBe(
       path.join(os.homedir(), '.rift', 'riftd.sock'),
     );
+  });
+});
+
+describe('riftdUpload & riftdDownload', () => {
+  it('uploads multipart form-data and parses JSON reply', async () => {
+    const socket = await serve((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (c: Buffer) => chunks.push(c));
+      req.on('end', () => {
+        const raw = Buffer.concat(chunks).toString('utf8');
+        res.end(
+          JSON.stringify({
+            ct: req.headers['content-type'],
+            hasFile: raw.includes('filename="shot.png"') && raw.includes('abc'),
+          }),
+        );
+      });
+    });
+    const r = await riftdUpload<{ ct: string; hasFile: boolean }>(
+      '/v1/attachments',
+      { name: 'shot.png', mime: 'image/png', data: Buffer.from('abc') },
+      socket,
+    );
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.data.ct).toMatch(/^multipart\/form-data; boundary=/);
+      expect(r.data.hasFile).toBe(true);
+    }
+  });
+
+  it('downloads raw binary bytes with Content-Type and maps JSON errors', async () => {
+    const payload = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff]);
+    const socket = await serve((req, res) => {
+      if (req.url === '/ok') {
+        res.setHeader('Content-Type', 'image/png');
+        res.end(payload);
+        return;
+      }
+      res.statusCode = 404;
+      res.end(JSON.stringify({ error: '附件不存在' }));
+    });
+    const ok = await riftdDownload('/ok', socket);
+    expect(ok.ok).toBe(true);
+    if (ok.ok) {
+      expect(ok.data.mime).toBe('image/png');
+      expect(ok.data.data.equals(payload)).toBe(true);
+    }
+    const err = await riftdDownload('/missing', socket);
+    expect(err).toEqual({
+      ok: false,
+      status: 404,
+      error: '附件不存在',
+      data: { error: '附件不存在' },
+    });
   });
 });
