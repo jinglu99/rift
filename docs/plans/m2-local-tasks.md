@@ -105,6 +105,7 @@ sequenceDiagram
 | POST | `/v1/tasks/{id}/interrupt` | — | 202 | 404；409 不在运行 |
 | PUT | `/v1/tasks/{id}/permission_mode` | `{"permission_mode"}` | `Task` | 400 |
 | PUT | `/v1/tasks/{id}/title` | `{"title"}` | `Task`（同时追加 `title` 事件） | 400 去掉首尾空白后为空、超过 100 字；404（决策 0033 追加） |
+| GET | `/v1/commands?agent=claude-code&workdir=<目录>` | — | `[SlashCommand]`（`name` 不带斜杠、`description`、`argument_hint`；不支持的引擎返回 `[]`） | 400 目录不在白名单、不是绝对路径、引擎不认识；502 取不到（没装、没登录、10 秒超时）（决策 0036 追加） |
 | GET | `/v1/events?since=<task_id:seq,...>` | — | SSE：先推每个任务的 `event: task` 快照和 seq 之后的 `event: event`，再推实时事件；没列出的任务从头补发；每 15 秒 `: ping` | 400 since 格式不对 |
 
 错误统一为 `{"error":"中文说明"}`，不含路径以外的内部信息和任何令牌。

@@ -37,7 +37,7 @@
 
 `test/integration/` 编译真实的 `cmd/riftd`，在临时目录的 unix socket 上启动，经 HTTP 调用。因为 riftd 是测试运行时才编译的，`go test` 的缓存察觉不到 `cmd/` 的改动，所以集成测试总是加 `-count=1` 跑。
 
-- **假 Agent**：假 Claude Code 是 Go 程序 `test/fake-agents/fakeclaude`（决策 0010），测试时编译成名为 `claude` 的可执行文件放在 `PATH` 最前；按消息里的标记模拟审批、流式输出、中断、撤销审批、异常退出、未登录、`--resume`、连续步骤、子 agent 和嵌套的子 agent，标记约定见它的包注释。`agy` 暂时仍是只回答版本号的 shell 脚本 `test/fake-agents/agy`。启动 riftd 时 `PATH` 只包含假 Agent 目录和系统目录，`HOME` 指向临时目录，避免读到本机真实配置。
+- **假 Agent**：假 Claude Code 是 Go 程序 `test/fake-agents/fakeclaude`（决策 0010），测试时编译成名为 `claude` 的可执行文件放在 `PATH` 最前；按消息里的标记模拟审批、流式输出、中断、撤销审批、异常退出、未登录、`--resume`、连续步骤、子 agent 和嵌套的子 agent；`initialize` 返回一组固定的斜杠命令，`FAKE_CLAUDE_INIT=error|hang` 让它出错或不回答。标记约定见它的包注释。`agy` 暂时仍是只回答版本号的 shell 脚本 `test/fake-agents/agy`。启动 riftd 时 `PATH` 只包含假 Agent 目录和系统目录，`HOME` 指向临时目录，避免读到本机真实配置。
 - **socket 路径**：macOS 上 unix socket 路径不能超过 104 字节，`t.TempDir()` 太深，用 `os.MkdirTemp("", "rift")`。
 - **Agent 会话**：假 Agent 输出的消息格式以 `test/fake-agents/fixtures/` 里的录制和手写素材为准（录制来源是真实 CLI 的输出，录制时去掉其中的令牌和个人路径）；适配器的解析单测直接回放这些素材。
 - **tailnet**：鉴权逻辑的单测注入 WhoIs 结果。多设备集成测试用 `-tags rifttest` 编译 riftd，经 `--fake-tailnet <目录>` 接入假 tailnet（决策 0014，正式构建不含它，由 `TestReleaseBuildHasNoFakeTailnet` 检查）。

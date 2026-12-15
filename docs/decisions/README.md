@@ -85,3 +85,4 @@
 | [0033](0033-rename-task.md) | 任务可以重命名：`PUT /v1/tasks/{id}/title` 和 `title` 事件 | 生效 |
 | [0034](0034-side-panel-resize.md) | 右侧栏宽度可以拖拽调整，保存在 localStorage | 生效 |
 | [0035](0035-follow-at-bottom.md) | 对话区只在底部时跟随新输出，往上翻后浮出“回到最新” | 生效 |
+| [0036](0036-slash-commands.md) | 输入框斜杠命令：riftd 向 Claude Code 要命令列表（`GET /v1/commands`），桌面端输入 `/` 弹出补全 | 生效 |

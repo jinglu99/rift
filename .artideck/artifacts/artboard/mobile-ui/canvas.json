@@ -191,6 +191,18 @@
       "x": 4080,
       "y": 2665
     },
+    "d-main-slash": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 输入 / 弹出斜杠命令（前缀优先，再按说明匹配）",
+      "props": {
+        "slash": true
+      },
+      "x": 5440,
+      "y": 2665
+    },
     "welcome": {
       "file": "pages/screens/welcome.html",
       "page": "screens",
