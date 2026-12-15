@@ -298,3 +298,22 @@ func TestProjectFor(t *testing.T) {
 		t.Fatalf("settings missing: %+v", p)
 	}
 }
+
+// A folder may be gone from disk while it is still listed: it can still be renamed or taken off the list.
+func TestProjectFolderThatIsGone(t *testing.T) {
+	root, l := setup(t)
+	proj := filepath.Join(root, "proj")
+	if err := os.RemoveAll(proj); err != nil {
+		t.Fatal(err)
+	}
+	got, err := l.UpdateProject(proj, "别名", "echo hi")
+	if err != nil || got.Name != "别名" || got.Path != proj {
+		t.Fatalf("UpdateProject on a missing folder = %+v %v", got, err)
+	}
+	if list, err := l.Remove(proj); err != nil || len(list) != 0 {
+		t.Fatalf("Remove on a missing folder = %v %v", list, err)
+	}
+	if len(l.All()) != 0 || len(l.Projects()) != 0 {
+		t.Fatalf("missing folder still listed: %v %v", l.All(), l.Projects())
+	}
+}
