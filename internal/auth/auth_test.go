@@ -33,6 +33,7 @@ var routes = []struct{ method, path string }{
 	{http.MethodGet, "/v1/tasks/t_1/side-questions"},
 	{http.MethodPost, "/v1/tasks/t_1/side-questions"},
 	{http.MethodPut, "/v1/tasks/t_1/permission_mode"},
+	{http.MethodPost, "/v1/tasks/t_1/plan"},
 	{http.MethodPut, "/v1/tasks/t_1/title"},
 	{http.MethodPut, "/v1/devices/nB/v1/tasks/t_1/title"},
 	{http.MethodGet, "/v1/events"},

@@ -33,7 +33,8 @@ export type EventType =
   | 'task_finished'
   | 'init_script_start'
   | 'init_script_output'
-  | 'init_script_done';
+  | 'init_script_done'
+  | 'plan_mode';
 export type SendMode = 'queue' | 'steer';
 
 export type StepStatus = 'completed' | 'failed' | 'stopped';
@@ -82,6 +83,8 @@ export type Task = {
   last_error: string;
   // Hidden from task lists by default (decision 0055); riftd before it omits the field.
   archived?: boolean;
+  // True while the agent only plans and waits for the user to approve the plan.
+  plan_mode?: boolean;
 };
 
 export type Event = {
@@ -100,6 +103,7 @@ export type Event = {
   suggested_prefix?: string;
   // permission_resolved of an answered AskUserQuestion.
   answers?: Answers;
+  plan_mode?: boolean;
   // Set on events a sub-agent produced: the Agent tool call they belong to.
   parent_tool_use_id?: string;
   status?: TaskStatus;
@@ -129,6 +133,7 @@ export type CreateTaskRequest = {
   model?: string;
   client_msg_id: string;
   skip_init_script?: boolean;
+  plan?: boolean;
 };
 
 export type SendMessageRequest = {
@@ -228,6 +233,10 @@ export type PermissionDecisionResponse = {
 
 export type SetPermissionModeRequest = {
   permission_mode: PermissionMode;
+};
+
+export type SetPlanModeRequest = {
+  plan: boolean;
 };
 
 export type SetTitleRequest = {

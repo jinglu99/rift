@@ -28,6 +28,8 @@ type message struct {
 	IsBackgrounded bool   `json:"is_backgrounded"`
 	Status         string `json:"status"`
 	Summary        string `json:"summary"`
+	// init and status report Claude's permission mode; riftd only tells plan from not plan.
+	PermissionMode string `json:"permissionMode"`
 }
 
 // controlReply is Claude's answer to a control request riftd sent.
@@ -47,6 +49,21 @@ func parseControlReply(line []byte) (string, controlReply, bool) {
 		return "", controlReply{}, false
 	}
 	return m.Response.RequestID, m.Response, true
+}
+
+// parseHookCallback returns the request id of a hook_callback control request.
+func parseHookCallback(line []byte) (string, bool) {
+	var m struct {
+		Type      string `json:"type"`
+		RequestID string `json:"request_id"`
+		Request   struct {
+			Subtype string `json:"subtype"`
+		} `json:"request"`
+	}
+	if json.Unmarshal(line, &m) != nil || m.Type != "control_request" || m.Request.Subtype != "hook_callback" || m.RequestID == "" {
+		return "", false
+	}
+	return m.RequestID, true
 }
 
 type permissionRequest struct {
@@ -157,6 +174,8 @@ func parseMessage(m message, line []byte) []protocol.Event {
 		return nil
 	case "system":
 		switch {
+		case (m.Subtype == "init" || m.Subtype == "status") && m.PermissionMode != "":
+			return []protocol.Event{{Type: protocol.EventPlanMode, PlanMode: m.PermissionMode == "plan"}}
 		case quietSystem[m.Subtype]:
 			return nil
 		case m.Subtype == "task_started":

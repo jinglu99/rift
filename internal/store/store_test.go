@@ -236,3 +236,29 @@ func TestSideQuestions(t *testing.T) {
 		t.Fatalf("empty list = %#v %v", empty, err)
 	}
 }
+
+func TestPlanModeIsStoredAndSurvivesReopen(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "riftd.db")
+	s := open(t, path)
+	planning := newTask("a")
+	planning.PlanMode = true
+	if got, err := s.CreateTask(ctx, planning); err != nil || !got.PlanMode {
+		t.Fatalf("create: %+v %v", got, err)
+	}
+	if _, err := s.CreateTask(ctx, newTask("b")); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	s = open(t, path)
+	if got, _ := s.Task(ctx, "a"); !got.PlanMode {
+		t.Fatalf("a after reopen: %+v", got)
+	}
+	if got, _ := s.Task(ctx, "b"); got.PlanMode {
+		t.Fatalf("b after reopen: %+v", got)
+	}
+	planning.PlanMode = false
+	if got, err := s.UpdateTask(ctx, planning); err != nil || got.PlanMode {
+		t.Fatalf("update: %+v %v", got, err)
+	}
+}

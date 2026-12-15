@@ -44,7 +44,12 @@ func Args(spec agent.SessionSpec) []string {
 	if spec.Model != "" {
 		args = append(args, "--model", spec.Model)
 	}
-	return args
+	// Claude keeps the mode with the conversation; riftd's stored mode wins on resume.
+	mode := "default"
+	if spec.Plan {
+		mode = "plan"
+	}
+	return append(args, "--permission-mode", mode)
 }
 
 func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Session, error) {
@@ -72,14 +77,20 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 		done:    make(chan struct{}),
 		pending: map[string]map[string]any{},
 		replies: map[string]chan controlReply{},
+		plan:    spec.Plan,
 	}
 	go s.read(stdout)
-	if err := s.control("initialize", map[string]any{"hooks": nil}); err != nil {
+	if err := s.control("initialize", map[string]any{"hooks": initHooks}); err != nil {
 		_ = s.Close()
 		return nil, err
 	}
 	return s, nil
 }
+
+// Claude enters plan mode without asking; the hook makes EnterPlanMode a permission request riftd decides.
+const enterPlanHook = "riftd_enter_plan"
+
+var initHooks = map[string]any{"PreToolUse": []map[string]any{{"matcher": "EnterPlanMode", "hookCallbackIds": []string{enterPlanHook}}}}
 
 type session struct {
 	cmd    *exec.Cmd
@@ -93,6 +104,7 @@ type session struct {
 	replies map[string]chan controlReply
 	closed  bool
 	exitErr error
+	plan    bool // the mode last reported, so the mode Claude repeats in every init is passed on once
 }
 
 func (s *session) Events() <-chan protocol.Event { return s.events }
@@ -106,9 +118,14 @@ func (s *session) read(stdout io.Reader) {
 			s.deliver(id, r)
 			continue
 		}
+		if id, ok := parseHookCallback(sc.Bytes()); ok {
+			s.askHook(id)
+			continue
+		}
 		for _, ev := range parseLine(sc.Bytes()) {
-			s.track(ev)
-			s.events <- ev
+			if s.track(ev) {
+				s.events <- ev
+			}
 		}
 	}
 	if sc.Err() != nil {
@@ -145,15 +162,22 @@ func exitText(err error) string {
 	return "Claude Code 已退出"
 }
 
-func (s *session) track(ev protocol.Event) {
+// track records pending requests and the plan mode; false drops an event that repeats the known mode.
+func (s *session) track(ev protocol.Event) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch ev.Type {
+	case protocol.EventPlanMode:
+		if ev.PlanMode == s.plan {
+			return false
+		}
+		s.plan = ev.PlanMode
 	case protocol.EventPermissionRequest:
 		s.pending[ev.RequestID] = ev.Input
 	case protocol.EventPermissionResolved:
 		delete(s.pending, ev.RequestID)
 	}
+	return true
 }
 
 func (s *session) write(v any) error {
@@ -279,6 +303,21 @@ func (s *session) SideQuestion(ctx context.Context, question string, history []a
 		return "", agent.ErrNoAnswer
 	}
 	return *r.Response, nil
+}
+
+// askHook answers a PreToolUse hook with "ask", so the tool call comes back as a can_use_tool request.
+func (s *session) askHook(requestID string) {
+	_ = s.write(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": requestID,
+		"response": map[string]any{"hookSpecificOutput": map[string]any{"hookEventName": "PreToolUse", "permissionDecision": "ask"}}}})
+}
+
+func (s *session) SetPlanMode(ctx context.Context, on bool) error {
+	mode := "default"
+	if on {
+		mode = "plan"
+	}
+	_, err := s.request(ctx, "set_permission_mode", map[string]any{"mode": mode})
+	return err
 }
 
 func (s *session) Send(ctx context.Context, text string) error {

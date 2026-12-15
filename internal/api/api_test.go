@@ -225,6 +225,8 @@ func TestTaskEndpoints(t *testing.T) {
 		{"archive unknown task", "POST", "/v1/tasks/t_nope/archive", nil, 404, "任务不存在"},
 		{"unarchive unknown task", "POST", "/v1/tasks/t_nope/unarchive", nil, 404, "任务不存在"},
 		{"archive project without a path", "POST", "/v1/tasks/archive", protocol.ArchiveTasksRequest{}, 400, "项目路径"},
+		{"plan of unknown task", "POST", "/v1/tasks/t_nope/plan", protocol.SetPlanModeRequest{Plan: true}, 404, "任务不存在"},
+		{"plan bad json", "POST", "/v1/tasks/" + task.ID + "/plan", "{", 400, "请求格式"},
 		{"relative workdir", "POST", "/v1/workdirs", protocol.WorkdirRequest{Path: "proj"}, 400, ""},
 		{"answers on a command", "POST", perm, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow, Answers: map[string]any{"q": "a"}}, 400, "回答"},
 		{"approve", "POST", perm, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}, 200, ""},
@@ -259,6 +261,13 @@ func TestTaskEndpoints(t *testing.T) {
 	var updated protocol.Task
 	if code := e.do(t, "PUT", "/v1/tasks/"+task.ID+"/permission_mode", protocol.SetPermissionModeRequest{PermissionMode: protocol.PermissionAuto}, &updated); code != 200 || updated.PermissionMode != protocol.PermissionAuto {
 		t.Fatalf("mode: %d %+v", code, updated)
+	}
+	if code := e.do(t, "POST", "/v1/tasks/"+task.ID+"/plan", protocol.SetPlanModeRequest{Plan: true}, &updated); code != 200 || !updated.PlanMode {
+		t.Fatalf("plan: %d %+v", code, updated)
+	}
+	var off protocol.Task
+	if code := e.do(t, "POST", "/v1/tasks/"+task.ID+"/plan", protocol.SetPlanModeRequest{Plan: false}, &off); code != 200 || off.PlanMode || off.ID != task.ID {
+		t.Fatalf("plan off: %d %+v", code, off)
 	}
 	if code := e.do(t, "PUT", "/v1/tasks/"+task.ID+"/title", protocol.SetTitleRequest{Title: " 新名字 "}, &updated); code != 200 || updated.Title != "新名字" {
 		t.Fatalf("title: %d %+v", code, updated)

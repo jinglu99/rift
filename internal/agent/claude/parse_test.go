@@ -32,8 +32,14 @@ func replay(t *testing.T, name string) map[string][]protocol.Event {
 		if err := json.Unmarshal(sc.Bytes(), &fl); err != nil {
 			t.Fatal(err)
 		}
-		if fl.Dir == "out" {
-			out[fl.Phase] = append(out[fl.Phase], parseLine(fl.Line)...)
+		if fl.Dir != "out" {
+			continue
+		}
+		// Every fixture turn opens with init in the default mode, which the session does not pass on.
+		for _, ev := range parseLine(fl.Line) {
+			if ev.Type != protocol.EventPlanMode || ev.PlanMode {
+				out[fl.Phase] = append(out[fl.Phase], ev)
+			}
 		}
 	}
 	if err := sc.Err(); err != nil {
@@ -189,5 +195,28 @@ func TestControlRequestProgressIsQuiet(t *testing.T) {
 	line := `{"type":"system","subtype":"control_request_progress","request_id":"riftd_3","status":"started","uuid":"u","session_id":"s"}`
 	if evs := parseLine([]byte(line)); len(evs) != 0 {
 		t.Fatalf("got %+v", evs)
+	}
+}
+
+func TestParsePermissionModeAndHook(t *testing.T) {
+	for _, tc := range []struct {
+		line string
+		want string
+		plan bool
+	}{
+		{`{"type":"system","subtype":"init","permissionMode":"plan"}`, "plan_mode", true},
+		{`{"type":"system","subtype":"status","status":null,"permissionMode":"default"}`, "plan_mode", false},
+		{`{"type":"system","subtype":"status","status":"compacting"}`, "", false},
+	} {
+		evs := parseLine([]byte(tc.line))
+		if types(evs) != tc.want || (len(evs) > 0 && evs[0].PlanMode != tc.plan) {
+			t.Errorf("%s: %+v", tc.line, evs)
+		}
+	}
+	if id, ok := parseHookCallback([]byte(`{"type":"control_request","request_id":"h1","request":{"subtype":"hook_callback","callback_id":"riftd_enter_plan"}}`)); !ok || id != "h1" {
+		t.Errorf("hook: %q %v", id, ok)
+	}
+	if _, ok := parseHookCallback([]byte(`{"type":"control_request","request_id":"p","request":{"subtype":"can_use_tool"}}`)); ok {
+		t.Error("can_use_tool taken for a hook")
 	}
 }

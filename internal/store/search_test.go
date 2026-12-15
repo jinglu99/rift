@@ -115,7 +115,7 @@ func TestSearchIndexBackfillsOldEvents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO tasks (`+taskCols+`) VALUES ('x','旧任务','claude-code','/a','ask','idle','s','','t','t',3,'',0)`); err != nil {
+	if _, err := db.ExecContext(ctx, `INSERT INTO tasks (id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error) VALUES ('x','旧任务','claude-code','/a','ask','idle','s','','t','t',3,'')`); err != nil {
 		t.Fatal(err)
 	}
 	for i, ev := range []protocol.Event{user("很早以前的问题"), say("很早以前的回答"),

@@ -12,6 +12,8 @@
 //	[[ask]]             asks two questions with AskUserQuestion (one single choice, one multiSelect); allow must
 //	                    carry answers the way Claude Code 2.1.336 accepts them, or the result is an error
 //	[[plan]]            asks to leave plan mode with ExitPlanMode; allow → "开始按计划做", deny → revises with the reason
+//	[[enterplan]]       calls EnterPlanMode; with a PreToolUse hook registered for it the hook is asked first and an "ask"
+//	                    answer turns into a can_use_tool request, without one it enters plan mode at once (as Claude does)
 //	[[steps]]           runs a few tools without asking, then replies in Markdown
 //	[[subagent]]        runs an Agent call whose sub-agent runs a command and reports back
 //	[[nested]]          runs a sub-agent that starts its own sub-agent, which fails
@@ -27,6 +29,10 @@
 // side_question answers "侧边回答：<question>（带着 N 条历史）" after 100ms, also during a turn, and never
 // touches the conversation. A question containing [[refuse]] gets Claude's "not supported" error,
 // [[noanswer]] gets response null, [[slowanswer]] waits 5s first.
+//
+// Plan mode follows Claude Code 2.1.336: --permission-mode and set_permission_mode set it, init and system/status
+// report it as permissionMode, it is kept with the conversation across --resume, a plain message in plan mode
+// goes through [[plan]], and an approved plan returns to default.
 //
 // initialize answers with the fixed command list fakeCommands; FAKE_CLAUDE_INIT=error answers it with an
 // error and FAKE_CLAUDE_INIT=hang never answers it. FAKE_CLAUDE_LOGGED_OUT=1 makes every turn fail like a logged-out CLI. Each invocation's arguments
@@ -63,6 +69,8 @@ type fake struct {
 	permSeq   int
 	tasks     map[string]*longTask
 	ended     map[string]*longTask
+	mode      string
+	enterHook string
 }
 
 // longTask is a step that runs until it finishes, is stopped, or is moved to the background.
@@ -89,14 +97,24 @@ func main() {
 		f.Close()
 	}
 	f := &fake{out: json.NewEncoder(os.Stdout), responses: map[string]chan map[string]any{}, tasks: map[string]*longTask{}, ended: map[string]*longTask{}, interrupt: make(chan struct{}, 1)}
-	resume := false
+	resume, mode := false, ""
 	for i, a := range os.Args {
 		if (a == "--session-id" || a == "--resume") && i+1 < len(os.Args) {
 			f.session = os.Args[i+1]
 			resume = a == "--resume"
 		}
+		if a == "--permission-mode" && i+1 < len(os.Args) {
+			mode = os.Args[i+1]
+		}
 	}
 	f.store = filepath.Join(dir, f.session)
+	f.mode = "default"
+	if b, err := os.ReadFile(f.store + ".mode"); err == nil && resume {
+		f.mode = string(b)
+	}
+	if mode != "" {
+		f.mode = mode
+	}
 	if resume {
 		b, err := os.ReadFile(f.store)
 		if err != nil {
@@ -126,9 +144,15 @@ func main() {
 					f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "error", "request_id": m["request_id"],
 						"error": "initialize failed"}})
 				default:
+					f.enterHook = enterPlanHook(req)
 					f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": m["request_id"],
 						"response": map[string]any{"commands": fakeCommands, "account": map[string]any{"tokenSource": "claude.ai"}, "claude_code_version": "9.9.9-fake"}}})
 				}
+			case "set_permission_mode":
+				mode, _ := req["mode"].(string)
+				f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": m["request_id"],
+					"response": map[string]any{"mode": mode}}})
+				f.setMode(mode)
 			case "interrupt":
 				select {
 				case f.interrupt <- struct{}{}:
@@ -346,7 +370,7 @@ func (f *fake) turnLoop(turns chan string) {
 		case <-f.interrupt:
 		default:
 		}
-		f.emit(map[string]any{"type": "system", "subtype": "init", "session_id": f.session, "tools": []string{"Bash", "Read"}})
+		f.emit(map[string]any{"type": "system", "subtype": "init", "session_id": f.session, "tools": []string{"Bash", "Read"}, "permissionMode": f.getMode()})
 		if os.Getenv("FAKE_CLAUDE_LOGGED_OUT") == "1" {
 			f.emit(map[string]any{"type": "assistant", "session_id": f.session, "error": "authentication_failed",
 				"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "text", "text": "Not logged in · Please run /login"}}}})
@@ -454,6 +478,8 @@ func (f *fake) turn(text string) {
 		f.askTurn()
 	case text == "[[plan]]":
 		f.planTurn()
+	case text == "[[enterplan]]":
+		f.enterPlanTurn()
 	case text == "[[crash]]":
 		f.delta("要崩溃了")
 		os.Exit(3)
@@ -463,9 +489,87 @@ func (f *fake) turn(text string) {
 			prev = f.history[len(f.history)-1]
 		}
 		f.reply("上一条：" + prev)
+	case f.getMode() == "plan":
+		f.planTurn()
 	default:
 		f.reply("收到：" + text)
 	}
+}
+
+// enterPlanHook returns the callback id of a PreToolUse hook registered for EnterPlanMode.
+func enterPlanHook(req map[string]any) string {
+	hooks, _ := req["hooks"].(map[string]any)
+	pre, _ := hooks["PreToolUse"].([]any)
+	for _, h := range pre {
+		m, _ := h.(map[string]any)
+		ids, _ := m["hookCallbackIds"].([]any)
+		if m["matcher"] == "EnterPlanMode" && len(ids) > 0 {
+			id, _ := ids[0].(string)
+			return id
+		}
+	}
+	return ""
+}
+
+func (f *fake) getMode() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.mode
+}
+
+// setMode switches the permission mode, keeps it with the conversation and reports it like Claude's system/status.
+func (f *fake) setMode(mode string) {
+	f.mu.Lock()
+	f.mode = mode
+	f.mu.Unlock()
+	_ = os.WriteFile(f.store+".mode", []byte(mode), 0o600)
+	f.emit(map[string]any{"type": "system", "subtype": "status", "session_id": f.session, "status": nil, "permissionMode": mode})
+}
+
+// wait blocks for riftd's reply to request reqID; nil means the turn was interrupted.
+func (f *fake) wait(reqID string, req map[string]any) map[string]any {
+	ch := make(chan map[string]any, 1)
+	f.mu.Lock()
+	f.responses[reqID] = ch
+	f.mu.Unlock()
+	f.emit(map[string]any{"type": "control_request", "request_id": reqID, "request": req})
+	select {
+	case resp := <-ch:
+		return resp
+	case <-f.interrupt:
+		f.result(true, "", "error_during_execution")
+		return nil
+	}
+}
+
+func (f *fake) enterPlanTurn() {
+	id := f.nextToolID()
+	input := map[string]any{}
+	f.emit(map[string]any{"type": "assistant", "session_id": f.session, "parent_tool_use_id": nil,
+		"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "tool_use", "id": id, "name": "EnterPlanMode", "input": input}}}})
+	if f.enterHook != "" {
+		hook := f.wait("hook_"+id, map[string]any{"subtype": "hook_callback", "callback_id": f.enterHook, "tool_use_id": id,
+			"input": map[string]any{"hook_event_name": "PreToolUse", "tool_name": "EnterPlanMode", "tool_input": input, "tool_use_id": id}})
+		if hook == nil {
+			return
+		}
+		out, _ := hook["hookSpecificOutput"].(map[string]any)
+		if out["permissionDecision"] == "ask" {
+			resp := f.wait("perm_"+id, map[string]any{"subtype": "can_use_tool", "tool_name": "EnterPlanMode", "input": input, "tool_use_id": id})
+			if resp == nil {
+				return
+			}
+			if resp["behavior"] != "allow" {
+				msg, _ := resp["message"].(string)
+				f.toolResult(id, msg, true)
+				f.reply("好的，不出计划，直接做：" + msg)
+				return
+			}
+		}
+	}
+	f.setMode("plan")
+	f.toolResult(id, "Entered plan mode. You should now focus on exploring the codebase and designing an implementation approach.", false)
+	f.reply("好，我先出计划")
 }
 
 func (f *fake) reply(s string) {
@@ -687,6 +791,9 @@ func (f *fake) planTurn() {
 		f.toolResult(id, "The approval arrived without the plan, so plan mode was not exited.", true)
 		f.reply("计划没收到")
 		return
+	}
+	if f.getMode() == "plan" {
+		f.setMode("default")
 	}
 	f.toolResult(id, "User has approved your plan. You can now start coding.", false)
 	f.reply("开始按计划做")

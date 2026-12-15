@@ -30,6 +30,13 @@ type SessionSpec struct {
 	Resume    bool
 	Workdir   string
 	Model     string
+	// Plan starts the agent in plan mode; false starts it in its normal mode, also when resuming.
+	Plan bool
+}
+
+// PlanController is implemented by sessions that can enter and leave plan mode while running.
+type PlanController interface {
+	SetPlanMode(ctx context.Context, on bool) error
 }
 
 // StepController is implemented by sessions that can stop or background one running step.

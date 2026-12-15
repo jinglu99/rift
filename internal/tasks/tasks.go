@@ -358,12 +358,12 @@ func (m *Manager) Create(ctx context.Context, req protocol.CreateTaskRequest) (p
 	}
 	t := &task{pending: map[string]pendingReq{}, t: protocol.Task{
 		ID: "t_" + randHex(12), Title: title(prompt), Agent: req.Agent, Workdir: req.Workdir,
-		PermissionMode: req.PermissionMode, Status: protocol.TaskRunning, AgentSessionID: newUUID(), Model: req.Model,
+		PermissionMode: req.PermissionMode, Status: protocol.TaskRunning, AgentSessionID: newUUID(), Model: req.Model, PlanMode: req.Plan,
 	}}
 	if proj, script := m.initScript(req.Workdir); script != "" && !req.SkipInitScript {
 		return m.createWithInit(ctx, t, prompt, proj, script)
 	}
-	sess, err := ad.Start(ctx, agent.SessionSpec{SessionID: t.t.AgentSessionID, Workdir: t.t.Workdir, Model: t.t.Model})
+	sess, err := ad.Start(ctx, specOf(t, false))
 	if errors.Is(err, agent.ErrNotImplemented) {
 		return protocol.Task{}, &UserError{"这个 Agent 还不能用来创建任务"}
 	}
@@ -461,6 +461,10 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 	return none, m.deliver(ctx, t, text)
 }
 
+func specOf(t *task, resume bool) agent.SessionSpec {
+	return agent.SessionSpec{SessionID: t.t.AgentSessionID, Resume: resume, Workdir: t.t.Workdir, Model: t.t.Model, Plan: t.t.PlanMode}
+}
+
 func active(t *task) bool {
 	return t.t.Status == protocol.TaskRunning || t.t.Status == protocol.TaskWaiting
 }
@@ -468,7 +472,7 @@ func active(t *task) bool {
 // deliver starts a turn with text, restarting the agent when its process is gone. Caller holds t.mu.
 func (m *Manager) deliver(ctx context.Context, t *task, text string) error {
 	if t.sess == nil {
-		sess, err := m.adapters[t.t.Agent].Start(ctx, agent.SessionSpec{SessionID: t.t.AgentSessionID, Resume: t.started, Workdir: t.t.Workdir, Model: t.t.Model})
+		sess, err := m.adapters[t.t.Agent].Start(ctx, specOf(t, t.started))
 		if err != nil {
 			_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventError, Text: err.Error()})
 			_ = m.setStatus(ctx, t, protocol.TaskError, err.Error())
@@ -732,6 +736,8 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		return m.emit(ctx, t, ev)
 	case protocol.EventPermissionRequest:
 		return m.permissionRequest(ctx, t, sess, ev)
+	case protocol.EventPlanMode:
+		return m.setPlan(ctx, t, ev.PlanMode)
 	case protocol.EventPermissionResolved:
 		if _, ok := t.pending[ev.RequestID]; !ok {
 			return nil
@@ -789,7 +795,12 @@ func (m *Manager) permissionRequest(ctx context.Context, t *task, sess agent.Ses
 		return err
 	}
 	allowed := func(p string) bool { return m.opt.Workdirs.Allowed(p, t.t.Workdir) }
-	outcome, why := policy.Decide(t.t.PermissionMode, ev.Tool, ev.Input, allowed, t.always)
+	mode := t.t.PermissionMode
+	// Until the user approves the plan nothing is approved on their behalf (decision 0046).
+	if t.t.PlanMode {
+		mode = protocol.PermissionAsk
+	}
+	outcome, why := policy.Decide(mode, ev.Tool, ev.Input, allowed, t.always)
 	if outcome == policy.Ask {
 		t.pending[ev.RequestID] = pendingReq{tool: ev.Tool, input: ev.Input}
 		return m.setStatus(ctx, t, protocol.TaskWaiting, "")
@@ -1029,6 +1040,48 @@ func (m *Manager) SetPermissionMode(ctx context.Context, id string, mode protoco
 	defer t.mu.Unlock()
 	t.t.PermissionMode = mode
 	if err := m.saveTask(ctx, t); err != nil {
+		return protocol.Task{}, err
+	}
+	return t.t, nil
+}
+
+// setPlan records a plan mode change once; Claude repeats its mode in every init. Caller holds t.mu.
+func (m *Manager) setPlan(ctx context.Context, t *task, on bool) error {
+	if t.t.PlanMode == on {
+		return nil
+	}
+	t.t.PlanMode = on
+	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventPlanMode, PlanMode: on}); err != nil {
+		return err
+	}
+	return m.saveTask(ctx, t)
+}
+
+// SetPlanMode switches the agent into or out of plan mode; without a running process the next start uses it.
+func (m *Manager) SetPlanMode(ctx context.Context, id string, on bool) (protocol.Task, error) {
+	t, err := m.get(id)
+	if err != nil {
+		return protocol.Task{}, err
+	}
+	t.mu.Lock()
+	sess := t.sess
+	t.mu.Unlock()
+	if sess != nil {
+		pc, ok := sess.(agent.PlanController)
+		if !ok {
+			return protocol.Task{}, &UserError{"这个 Agent 不支持计划模式"}
+		}
+		// Asked without the task lock: Claude's reply and its status event share the event pump.
+		ctx, cancel := context.WithTimeout(ctx, m.opt.StepTimeout)
+		err := pc.SetPlanMode(ctx, on)
+		cancel()
+		if err != nil {
+			return protocol.Task{}, stepErr(err)
+		}
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if err := m.setPlan(ctx, t, on); err != nil {
 		return protocol.Task{}, err
 	}
 	return t.t, nil

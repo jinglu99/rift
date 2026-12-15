@@ -39,6 +39,8 @@ type Task struct {
 	LastError      string         `json:"last_error"`
 	// Archived tasks are hidden from task lists by default (decision 0055).
 	Archived bool `json:"archived"`
+	// PlanMode is true while the agent only plans and waits for the user to approve the plan.
+	PlanMode bool `json:"plan_mode,omitempty"`
 }
 
 type EventType string
@@ -70,6 +72,8 @@ const (
 	EventInitScriptOutput EventType = "init_script_output"
 	// EventInitScriptDone ends the run; on failure IsError is set and Text says why.
 	EventInitScriptDone EventType = "init_script_done"
+	// EventPlanMode says the agent entered or left plan mode; PlanMode is the new state.
+	EventPlanMode EventType = "plan_mode"
 )
 
 // StepStatus is how an agent task ended.
@@ -115,7 +119,8 @@ type Event struct {
 	Reason          ResolveReason  `json:"reason,omitempty"`
 	SuggestedPrefix string         `json:"suggested_prefix,omitempty"`
 	// Answers is set on a permission_resolved that answered AskUserQuestion.
-	Answers map[string]any `json:"answers,omitempty"`
+	Answers  map[string]any `json:"answers,omitempty"`
+	PlanMode bool           `json:"plan_mode,omitempty"`
 	// ParentToolUseID is set on events a sub-agent produced: the Agent tool call they belong to.
 	ParentToolUseID string          `json:"parent_tool_use_id,omitempty"`
 	Status          TaskStatus      `json:"status,omitempty"`
@@ -155,6 +160,8 @@ type CreateTaskRequest struct {
 	ClientMsgID    string         `json:"client_msg_id"`
 	// SkipInitScript starts the agent without running the project's init script.
 	SkipInitScript bool `json:"skip_init_script,omitempty"`
+	// Plan starts the agent in plan mode: it writes a plan for the user to approve before changing anything.
+	Plan bool `json:"plan,omitempty"`
 }
 
 type SendMessageRequest struct {
@@ -187,6 +194,10 @@ type PermissionDecisionResponse struct {
 
 type SetPermissionModeRequest struct {
 	PermissionMode PermissionMode `json:"permission_mode"`
+}
+
+type SetPlanModeRequest struct {
+	Plan bool `json:"plan"`
 }
 
 type SetTitleRequest struct {
