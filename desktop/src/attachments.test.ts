@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { conversation, feed } from '../../shared/state';
 import type { AttachmentRef, Event } from '../../shared/types';
 import {
+  attachmentLimit,
   canSendMessage,
   decodeAttachmentPreview,
   type DraftAttachment,
@@ -10,8 +11,11 @@ import {
   MAX_FILE_BYTES,
   MAX_IMAGE_BYTES,
   MAX_TEXT_PREVIEW_BYTES,
+  type PickedFilesIO,
+  type PickedUpload,
   readyAttachmentIds,
   remainingSlots,
+  uploadPicked,
   validateFileInput,
 } from './attachments';
 
@@ -143,5 +147,209 @@ describe('attachments helpers', () => {
     expect(conversation(evs)).toEqual([
       { kind: 'user', key: '1', text: '', attachments: [a] },
     ]);
+  });
+});
+
+describe('attachmentLimit', () => {
+  it.each([
+    [0, 0],
+    [3, 3],
+    [9, MAX_ATTACHMENTS],
+    [2.7, 2],
+    [-1, 0],
+    [Number.NaN, 0],
+    [Number.POSITIVE_INFINITY, MAX_ATTACHMENTS],
+  ])('room for %s more is %s', (asked, want) => {
+    expect(attachmentLimit(asked)).toBe(want);
+  });
+});
+
+type PickedFile = {
+  size?: number;
+  isFile?: boolean;
+  data?: Uint8Array | null;
+};
+
+// pickIO answers from a table of files; every read and upload is recorded.
+function pickIO(
+  files: Record<string, PickedFile>,
+  answers: Record<string, PickedUpload> = {},
+): { io: PickedFilesIO; uploads: [string, number][]; reads: string[] } {
+  const uploads: [string, number][] = [];
+  const reads: string[] = [];
+  const ok: PickedUpload = { ok: true, ref: ref('a_up') };
+  return {
+    uploads,
+    reads,
+    io: {
+      stat: async (p) => {
+        const f = files[p];
+        return f === undefined
+          ? null
+          : {
+              size: f.size ?? f.data?.byteLength ?? 0,
+              isFile: f.isFile ?? true,
+            };
+      },
+      read: async (p) => {
+        reads.push(p);
+        return files[p]?.data ?? null;
+      },
+      upload: async (name, data) => {
+        uploads.push([name, data.byteLength]);
+        return answers[name] ?? ok;
+      },
+    },
+  };
+}
+
+describe('uploadPicked', () => {
+  const hello = new TextEncoder().encode('hello');
+
+  it('reports a message that has no room left and uploads nothing', async () => {
+    const { io, uploads } = pickIO({});
+    expect(
+      await uploadPicked([{ path: '/a.txt', name: 'a.txt' }], 0, io),
+    ).toEqual({
+      uploaded: [],
+      errors: [`单条消息最多只能附带 ${MAX_ATTACHMENTS} 个附件`],
+    });
+    expect(uploads).toEqual([]);
+  });
+
+  it('leaves out the files beyond the room there is and says so', async () => {
+    const { io, uploads } = pickIO({
+      '/a.txt': { data: hello },
+      '/b.txt': { data: hello },
+      '/c.txt': { data: hello },
+    });
+    const out = await uploadPicked(
+      [
+        { path: '/a.txt', name: 'a.txt' },
+        { path: '/b.txt', name: 'b.txt' },
+        { path: '/c.txt', name: 'c.txt' },
+      ],
+      2,
+      io,
+    );
+    expect(out.uploaded.map((u) => u.ref.id)).toEqual(['a_up', 'a_up']);
+    expect(out.errors).toEqual([
+      `单条消息最多只能附带 ${MAX_ATTACHMENTS} 个附件，已忽略超出部分`,
+    ]);
+    expect(uploads.map(([name]) => name)).toEqual(['a.txt', 'b.txt']);
+  });
+
+  it.each([
+    ['a file that is gone', {}, 'x.txt', '读不到文件：x.txt'],
+    [
+      'a folder or a special file',
+      { '/x': { isFile: false } },
+      'x.txt',
+      '不能上传文件夹或特殊文件：x.txt',
+    ],
+    [
+      'an empty file',
+      { '/x': { data: new Uint8Array() } },
+      'x.txt',
+      'x.txt是空的，不能上传',
+    ],
+    [
+      'an image over the limit',
+      { '/x': { size: MAX_IMAGE_BYTES + 1, data: hello } },
+      'x.png',
+      'x.png超过 5 MB 上限',
+    ],
+    [
+      'a file over the limit',
+      { '/x': { size: MAX_FILE_BYTES + 1, data: hello } },
+      'x.txt',
+      'x.txt超过 20 MB 上限',
+    ],
+    [
+      'a file that cannot be read',
+      { '/x': { size: 5, data: null } },
+      'x.txt',
+      '读不到文件：x.txt',
+    ],
+  ])(
+    'reports %s and uploads nothing',
+    async (_name, files, fileName, error) => {
+      const { io, uploads } = pickIO(files);
+      const out = await uploadPicked(
+        [{ path: '/x', name: fileName }],
+        MAX_ATTACHMENTS,
+        io,
+      );
+      expect(out).toEqual({ uploaded: [], errors: [error] });
+      expect(uploads).toEqual([]);
+    },
+  );
+
+  it.each<[string, PickedUpload, string]>([
+    [
+      'a riftd too old for attachments',
+      { ok: false, status: 404, error: 'Not Found' },
+      '目标设备的 riftd 版本过旧，不支持附件',
+    ],
+    [
+      'another failure',
+      { ok: false, status: 500, error: 'riftd 内部错误' },
+      'x.txt：riftd 内部错误',
+    ],
+  ])('reports %s', async (_name, answer, error) => {
+    const { io } = pickIO({ '/x': { data: hello } }, { 'x.txt': answer });
+    expect(
+      await uploadPicked([{ path: '/x', name: 'x.txt' }], MAX_ATTACHMENTS, io),
+    ).toEqual({ uploaded: [], errors: [error] });
+  });
+
+  it('goes on with the other files after one that cannot be used', async () => {
+    const png = ref('a_png');
+    const { io, uploads } = pickIO(
+      {
+        '/a.png': { data: hello },
+        '/b.txt': { size: 0, data: hello },
+        '/c.txt': { data: hello },
+      },
+      { 'a.png': { ok: true, ref: png } },
+    );
+    const out = await uploadPicked(
+      [
+        { path: '/a.png', name: 'a.png' },
+        { path: '/b.txt', name: 'b.txt' },
+        { path: '/c.txt', name: 'c.txt' },
+      ],
+      MAX_ATTACHMENTS,
+      io,
+    );
+    expect(out.errors).toEqual(['b.txt是空的，不能上传']);
+    expect(out.uploaded.map((u) => u.ref.id)).toEqual(['a_png', 'a_up']);
+    expect(uploads).toEqual([
+      ['a.png', 5],
+      ['c.txt', 5],
+    ]);
+  });
+
+  it('shows a picture that was uploaded and not another file', async () => {
+    const { io } = pickIO(
+      { '/a.png': { data: hello }, '/b.txt': { data: hello } },
+      {
+        'a.png': { ok: true, ref: ref('a_png') },
+        'b.txt': { ok: true, ref: ref('a_txt', 'file') },
+      },
+    );
+    const out = await uploadPicked(
+      [
+        { path: '/a.png', name: 'a.png' },
+        { path: '/b.txt', name: 'b.txt' },
+      ],
+      MAX_ATTACHMENTS,
+      io,
+    );
+    expect(out.errors).toEqual([]);
+    expect(out.uploaded[0].preview).toBe(
+      `data:image/png;base64,${Buffer.from(hello).toString('base64')}`,
+    );
+    expect(out.uploaded[1].preview).toBeUndefined();
   });
 });

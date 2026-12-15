@@ -14,9 +14,9 @@ import path from 'node:path';
 import started from 'electron-squirrel-startup';
 import WebSocket from 'ws';
 import {
+  attachmentLimit,
   decodeAttachmentPreview,
-  MAX_ATTACHMENTS,
-  type UploadedAttachment,
+  uploadPicked,
   validateFileInput,
 } from './attachments';
 import {
@@ -241,67 +241,37 @@ app.whenReady().then(() => {
         ? await dialog.showOpenDialog(win, opts)
         : await dialog.showOpenDialog(opts);
       if (picked.canceled || picked.filePaths.length === 0) return null;
-      const limit = Math.max(
-        0,
-        Math.min(MAX_ATTACHMENTS, Math.floor(Number(maxCount) || 0)),
-      );
-      const uploaded: UploadedAttachment[] = [];
-      const errors: string[] = [];
-      if (limit <= 0) {
-        errors.push(`单条消息最多只能附带 ${MAX_ATTACHMENTS} 个附件`);
-        return { uploaded, errors };
-      }
-      const chosen = picked.filePaths.slice(0, limit);
-      if (picked.filePaths.length > limit) {
-        errors.push(
-          `单条消息最多只能附带 ${MAX_ATTACHMENTS} 个附件，已忽略超出部分`,
-        );
-      }
       const uploadPath = routes.attachmentUpload(device, id);
-      for (const filePath of chosen) {
-        const name = path.basename(filePath);
-        let st: fs.Stats;
-        try {
-          st = await fs.promises.stat(filePath);
-        } catch {
-          errors.push(`读不到文件：${name}`);
-          continue;
-        }
-        if (!st.isFile()) {
-          errors.push(`不能上传文件夹或特殊文件：${name}`);
-          continue;
-        }
-        const bad = validateFileInput(name, st.size);
-        if (bad) {
-          errors.push(bad);
-          continue;
-        }
-        let data: Buffer;
-        try {
-          data = await fs.promises.readFile(filePath);
-        } catch {
-          errors.push(`读不到文件：${name}`);
-          continue;
-        }
-        const r = await riftdUpload<AttachmentRef>(uploadPath, {
-          name,
-          data,
-        });
-        if (!r.ok) {
-          errors.push(
-            r.status === 404
-              ? '目标设备的 riftd 版本过旧，不支持附件'
-              : `${name}：${r.error}`,
-          );
-          continue;
-        }
-        const preview =
-          r.data.kind === 'image'
-            ? `data:${r.data.mime};base64,${data.toString('base64')}`
-            : undefined;
-        uploaded.push({ ref: r.data, preview });
-      }
-      return { uploaded, errors };
+      return uploadPicked(
+        picked.filePaths.map((p) => ({ path: p, name: path.basename(p) })),
+        attachmentLimit(maxCount),
+        {
+          stat: async (p) => {
+            try {
+              const st = await fs.promises.stat(p);
+              return { size: st.size, isFile: st.isFile() };
+            } catch {
+              return null;
+            }
+          },
+          read: async (p) => {
+            try {
+              return await fs.promises.readFile(p);
+            } catch {
+              return null;
+            }
+          },
+          upload: async (name, data) => {
+            const r = await riftdUpload<AttachmentRef>(uploadPath, {
+              name,
+              data: Buffer.from(data),
+            });
+            return r.ok
+              ? { ok: true, ref: r.data }
+              : { ok: false, status: r.status, error: r.error };
+          },
+        },
+      );
     },
   );
   ipcMain.handle(

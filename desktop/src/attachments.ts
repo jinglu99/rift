@@ -113,6 +113,89 @@ export function defaultClipboardName(file: File, index: number): string {
   return index === 0 ? `${base}${ext}` : `${base}-${index + 1}${ext}`;
 }
 
+export function attachmentLimit(maxCount: number): number {
+  return Math.max(
+    0,
+    Math.min(MAX_ATTACHMENTS, Math.floor(Number(maxCount) || 0)),
+  );
+}
+
+export type PickedUpload =
+  | { ok: true; ref: AttachmentRef }
+  | { ok: false; status: number; error: string };
+
+/** Reading files and sending them to riftd, so the rules can be tested without either. */
+export type PickedFilesIO = {
+  stat(path: string): Promise<{ size: number; isFile: boolean } | null>;
+  read(path: string): Promise<Uint8Array | null>;
+  upload(name: string, data: Uint8Array): Promise<PickedUpload>;
+};
+
+export type PickedOutcome = {
+  uploaded: UploadedAttachment[];
+  errors: string[];
+};
+
+/**
+ * Checks and uploads the files chosen in the open dialog, at most limit of them; one that cannot be
+ * used is reported and the others still go out.
+ */
+export async function uploadPicked(
+  files: { path: string; name: string }[],
+  limit: number,
+  io: PickedFilesIO,
+): Promise<PickedOutcome> {
+  const out: PickedOutcome = { uploaded: [], errors: [] };
+  if (limit <= 0) {
+    out.errors.push(`单条消息最多只能附带 ${MAX_ATTACHMENTS} 个附件`);
+    return out;
+  }
+  const chosen = files.slice(0, limit);
+  if (files.length > limit) {
+    out.errors.push(
+      `单条消息最多只能附带 ${MAX_ATTACHMENTS} 个附件，已忽略超出部分`,
+    );
+  }
+  for (const file of chosen) {
+    const st = await io.stat(file.path);
+    if (!st) {
+      out.errors.push(`读不到文件：${file.name}`);
+      continue;
+    }
+    if (!st.isFile) {
+      out.errors.push(`不能上传文件夹或特殊文件：${file.name}`);
+      continue;
+    }
+    const bad = validateFileInput(file.name, st.size);
+    if (bad) {
+      out.errors.push(bad);
+      continue;
+    }
+    const data = await io.read(file.path);
+    if (!data) {
+      out.errors.push(`读不到文件：${file.name}`);
+      continue;
+    }
+    const r = await io.upload(file.name, data);
+    if (!r.ok) {
+      out.errors.push(
+        r.status === 404
+          ? '目标设备的 riftd 版本过旧，不支持附件'
+          : `${file.name}：${r.error}`,
+      );
+      continue;
+    }
+    out.uploaded.push({
+      ref: r.ref,
+      preview:
+        r.ref.kind === 'image'
+          ? `data:${r.ref.mime};base64,${toBase64(data)}`
+          : undefined,
+    });
+  }
+  return out;
+}
+
 export function extractClipboardFiles(dt: DataTransfer | null): File[] {
   if (!dt) return [];
   const out: File[] = [];
