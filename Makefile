@@ -4,7 +4,7 @@ PUBLIC_NPM := https://registry.npmjs.org
 VERSION := $(shell cat VERSION)
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: setup build dist release check go-check desktop-check mobile-check mobile-native mobile-apk e2e e2e-remote desktop-riftd desktop-package fmt dev-riftd dev-desktop dev-mobile clean
+.PHONY: setup build dist release check go-check desktop-check mobile-check mobile-native mobile-apk e2e e2e-remote desktop-riftd desktop-package icons fmt dev-riftd dev-desktop dev-mobile clean
 
 setup:
 	cd desktop && npm ci --registry $(PUBLIC_NPM)
@@ -64,6 +64,12 @@ e2e: desktop-riftd
 # Same as e2e, but on the Mac at RIFT_E2E_HOST so this one stays free; syncs the working tree first.
 e2e-remote:
 	scripts/e2e-remote.sh
+
+# App icons for desktop and mobile from the design in scripts/icons.cjs; macOS only (iconutil).
+icons:
+	cd desktop && node_modules/.bin/electron ../scripts/icons.cjs
+	iconutil -c icns desktop/assets/icon.iconset -o desktop/assets/icon.icns
+	rm -rf desktop/assets/icon.iconset
 
 fmt:
 	gofmt -w $(GO_DIRS)

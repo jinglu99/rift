@@ -91,3 +91,4 @@
 | [0039](0039-side-panels.md) | 右侧栏改成面板容器：添加面板页、审查面板（前端生成差异，⌘D）、子 agent 面板；按任务记住打开的面板 | 生效 |
 | [0040](0040-projects.md) | 工作目录改叫“项目”：名称、字母图标和初始化脚本（`GET/PUT /v1/projects`、重跑接口、`init_script_*` 事件） | 生效 |
 | [0041](0041-ask-and-plan-cards.md) | AskUserQuestion 和 ExitPlanMode 永远交给用户：提问卡片带回答，计划卡片批准或退回修改 | 生效 |
+| [0042](0042-app-icon.md) | 应用图标由 scripts/icons.cjs 一处生成 | 生效 |
