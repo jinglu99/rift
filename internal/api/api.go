@@ -260,6 +260,14 @@ func (s Services) mount(mux *http.ServeMux) {
 		q, err := s.Tasks.AskSide(r.Context(), r.PathValue("id"), req.Question)
 		reply(w, http.StatusAccepted, q, err)
 	})
+	mux.Handle("GET /v1/tasks/{id}/files", ownerGuard("只有设备主人能浏览项目文件", func(w http.ResponseWriter, r *http.Request) {
+		list, err := s.Tasks.ListFiles(r.Context(), r.PathValue("id"), r.URL.Query().Get("path"))
+		reply(w, http.StatusOK, list, err)
+	}))
+	mux.Handle("GET /v1/tasks/{id}/files/content", ownerGuard("只有设备主人能浏览项目文件", func(w http.ResponseWriter, r *http.Request) {
+		f, err := s.Tasks.ReadFile(r.Context(), r.PathValue("id"), r.URL.Query().Get("path"))
+		reply(w, http.StatusOK, f, err)
+	}))
 	mux.HandleFunc("PUT /v1/tasks/{id}/permission_mode", func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.SetPermissionModeRequest
 		if !decode(w, r, &req) {
@@ -302,9 +310,13 @@ func (s Services) mount(mux *http.ServeMux) {
 
 // ownerOnly guards routes that read init scripts or change project settings: running a script is running a command.
 func ownerOnly(h http.HandlerFunc) http.Handler {
+	return ownerGuard("只有设备主人能查看和修改项目设置", h)
+}
+
+func ownerGuard(msg string, h http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if p, ok := auth.From(r.Context()); !ok || !p.Owner {
-			writeError(w, http.StatusForbidden, "只有设备主人能查看和修改项目设置")
+			writeError(w, http.StatusForbidden, msg)
 			return
 		}
 		h(w, r)
@@ -466,7 +478,10 @@ func reply(w http.ResponseWriter, status int, v any, err error) {
 		writeError(w, http.StatusBadGateway, refused.Msg)
 	case errors.Is(err, tasks.ErrCommandsUnavailable):
 		writeError(w, http.StatusBadGateway, tasks.ErrCommandsUnavailable.Error())
-	case errors.Is(err, tasks.ErrNotFound), errors.Is(err, tasks.ErrStepNotFound), errors.Is(err, workdirs.ErrNotProject):
+	case errors.Is(err, tasks.ErrOutsideProject):
+		writeError(w, http.StatusForbidden, err.Error())
+	case errors.Is(err, tasks.ErrNotFound), errors.Is(err, tasks.ErrStepNotFound), errors.Is(err, workdirs.ErrNotProject),
+		errors.Is(err, tasks.ErrFileNotFound):
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, tasks.ErrWaiting), errors.Is(err, tasks.ErrNotRunning), errors.Is(err, tasks.ErrDuplicate),
 		errors.Is(err, tasks.ErrQueuedGone), errors.Is(err, tasks.ErrStepFinished), errors.Is(err, tasks.ErrNoProcess),

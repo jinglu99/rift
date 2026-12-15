@@ -266,3 +266,40 @@ type SideQuestion struct {
 type AskSideQuestionRequest struct {
 	Question string `json:"question"`
 }
+
+// FileKind is what a directory entry or a read file turned out to be.
+type FileKind string
+
+const (
+	FileDir      FileKind = "dir"
+	FileRegular  FileKind = "file"
+	FileOther    FileKind = "other"
+	FileText     FileKind = "text"
+	FileImage    FileKind = "image"
+	FileBinary   FileKind = "binary"
+	FileTooLarge FileKind = "too_large"
+)
+
+// FileEntry is one item of a project directory; kind is dir, file or other (unreadable links, sockets).
+type FileEntry struct {
+	Name string   `json:"name"`
+	Kind FileKind `json:"kind"`
+	Size int64    `json:"size"`
+}
+
+// DirListing is a project directory, folders first; truncated means entries were left out.
+type DirListing struct {
+	Path      string      `json:"path"`
+	Entries   []FileEntry `json:"entries"`
+	Truncated bool        `json:"truncated"`
+}
+
+// FileContent is a project file read for preview; text and image carry content, binary and too_large do not.
+type FileContent struct {
+	Path string   `json:"path"`
+	Size int64    `json:"size"`
+	Kind FileKind `json:"kind"`
+	Text string   `json:"text,omitempty"`
+	Mime string   `json:"mime,omitempty"`
+	Data string   `json:"data,omitempty"`
+}

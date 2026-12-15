@@ -172,6 +172,39 @@ export type AskSideQuestionRequest = {
   question: string;
 };
 
+export type FileKind =
+  | 'dir'
+  | 'file'
+  | 'other'
+  | 'text'
+  | 'image'
+  | 'binary'
+  | 'too_large';
+
+// One item of a project directory; other is a link out of the project, a socket and the like.
+export type FileEntry = {
+  name: string;
+  kind: FileKind;
+  size: number;
+};
+
+// A project directory, folders first; truncated means entries were left out.
+export type DirListing = {
+  path: string;
+  entries: FileEntry[];
+  truncated: boolean;
+};
+
+// A project file read for preview; only text and image carry content.
+export type FileContent = {
+  path: string;
+  size: number;
+  kind: FileKind;
+  text?: string;
+  mime?: string;
+  data?: string;
+};
+
 export type PermissionDecisionRequest = {
   decision: Decision;
   always_prefix?: string;

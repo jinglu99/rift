@@ -285,6 +285,23 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		return len(list) == 1 && list[0].Answer == "侧边回答：远程追问（带着 0 条历史）"
 	})
 
+	// Project files go through the forward, still confined to B's project.
+	if err := os.WriteFile(filepath.Join(workdir, "notes.md"), []byte("# 盒子上的笔记\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	filesPath := "/v1/tasks/" + bgTask.ID + "/files"
+	var listing protocol.DirListing
+	if code := a.do("GET", viaA+filesPath+"?path=", nil, &listing); code != 200 || !slices.ContainsFunc(listing.Entries, func(e protocol.FileEntry) bool { return e.Name == "notes.md" }) {
+		t.Fatalf("list files via A: %d %+v", code, listing)
+	}
+	var note protocol.FileContent
+	if code := a.do("GET", viaA+filesPath+"/content?path=notes.md", nil, &note); code != 200 || note.Text != "# 盒子上的笔记\n" {
+		t.Fatalf("read file via A: %d %+v", code, note)
+	}
+	if code := a.do("GET", viaA+filesPath+"/content?path=..%2F..%2Fetc%2Fhosts", nil, nil); code != 403 {
+		t.Fatalf("climb out via A: %d, want 403", code)
+	}
+
 	// Tailnet callers need a valid identity token for their own node.
 	idA, err := serverclient.LoadIdentity(filepath.Join(a.home(), ".rift", "identity.json"))
 	if err != nil {
@@ -331,6 +348,11 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		{"side questions with its token", aInfo.DeviceID, "GET", "/v1/tasks/" + bgTask.ID + "/side-questions", "Rift " + tok, 200},
 		{"side questions without a token", aInfo.DeviceID, "GET", "/v1/tasks/" + bgTask.ID + "/side-questions", "", 403},
 		{"ask aside without a token", aInfo.DeviceID, "POST", "/v1/tasks/" + bgTask.ID + "/side-questions", "", 403},
+		{"files with its token", aInfo.DeviceID, "GET", "/v1/tasks/" + bgTask.ID + "/files/content?path=notes.md", "Rift " + tok, 200},
+		{"files without a token", aInfo.DeviceID, "GET", "/v1/tasks/" + bgTask.ID + "/files?path=", "", 403},
+		{"file content without a token", aInfo.DeviceID, "GET", "/v1/tasks/" + bgTask.ID + "/files/content?path=notes.md", "", 403},
+		{"files from unknown node", "nstranger", "GET", "/v1/tasks/" + bgTask.ID + "/files?path=", "Rift " + tok, 403},
+		{"files of an unknown task", aInfo.DeviceID, "GET", "/v1/tasks/t_nope/files?path=", "Rift " + tok, 404},
 		{"remote workdir add", aInfo.DeviceID, "POST", "/v1/workdirs", "Rift " + tok, 404},
 		{"remote device list", aInfo.DeviceID, "GET", "/v1/devices", "Rift " + tok, 404},
 	} {
