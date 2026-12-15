@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,7 +39,19 @@ func TestSanitizeFilename(t *testing.T) {
 		{"..hidden..file.log", "hidden_file.log"},
 		{"a:b*c?d.txt", "a_b_c_d.txt"},
 		{"   ", "attachment"},
+		{"..", "attachment"},
+		{"/", "attachment"},
+		{"dir/", "dir"},
+		{"a\x00b\u001fc\u007fd\t.txt", "abcd.txt"},
+		{"name \x00", "name"},
+		{"report .txt", "report .txt"},
+		{strings.Repeat("a", 116) + ".png", strings.Repeat("a", 116) + ".png"},
 		{strings.Repeat("a", 150) + ".png", strings.Repeat("a", 116) + ".png"},
+		// Length is counted in characters, so a Chinese name keeps as many as a Latin one.
+		{strings.Repeat("中", 150) + ".png", strings.Repeat("中", 116) + ".png"},
+		// An unusably long extension is dropped rather than kept at the cost of the name.
+		{strings.Repeat("a", 100) + "." + strings.Repeat("b", 20), strings.Repeat("a", 100) + "." + strings.Repeat("b", 19)},
+		{strings.Repeat("a", 150) + "." + strings.Repeat("图", 3), strings.Repeat("a", 116) + "." + strings.Repeat("图", 3)},
 	}
 	for _, tc := range cases {
 		if got := sanitizeFilename(tc.in); got != tc.want {
@@ -496,4 +509,417 @@ func TestToolResultWithoutValidImagesHasNoAttachments(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(e.opt.DataDir, "attachments", task.ID)); !os.IsNotExist(err) {
 		t.Fatalf("attachment dir created: %v", err)
 	}
+}
+
+func TestDetectAttachment(t *testing.T) {
+	text := []byte("just some words")
+	pdf := []byte("%PDF-1.4 not a real document")
+	for _, tc := range []struct {
+		name, hint, wantMIME string
+		head                 []byte
+		wantKind             protocol.AttachmentKind
+	}{
+		{"photo.bin", "", "image/png", testPNG, protocol.AttachmentImage},
+		{"diagram.svg", "", "image/svg+xml", text, protocol.AttachmentImage},
+		{"shot.dat", "image/heic", "image/heic", text, protocol.AttachmentImage},
+		{"notes.pdf", "", "application/pdf", text, protocol.AttachmentFile},
+		{"data.zzz", "application/x-thing", "application/x-thing", text, protocol.AttachmentFile},
+		// An unknown type falls back to what the bytes look like, then to octet-stream.
+		{"report.zzz", "application/octet-stream", "application/pdf", pdf, protocol.AttachmentFile},
+		{"report.zzz", "", "application/pdf", pdf, protocol.AttachmentFile},
+		{"blob", "", "text/plain", text, protocol.AttachmentFile},
+		// Rift's own answer wins over the system table, which calls this a video stream.
+		{"types.ts", "", "text/typescript", text, protocol.AttachmentFile},
+	} {
+		mime, kind := detectAttachment(tc.name, tc.hint, tc.head)
+		if mime != tc.wantMIME || kind != tc.wantKind {
+			t.Errorf("detectAttachment(%q, %q) = (%q, %s), want (%q, %s)", tc.name, tc.hint, mime, kind, tc.wantMIME, tc.wantKind)
+		}
+	}
+	// Extensions Rift does not list itself come from the operating system's MIME table, and what that
+	// table knows differs between systems, so only check when it answers.
+	if m := cleanMIME(mime.TypeByExtension(".epub")); m != "" {
+		if got, _ := detectAttachment("book.epub", "", text); got != m {
+			t.Errorf("detectAttachment(book.epub) = %q, want the system's %q", got, m)
+		}
+	}
+}
+
+func (e *env) stagedFile(t *testing.T, rec store.AttachmentRecord) string {
+	t.Helper()
+	return filepath.Join(e.opt.DataDir, "attachments", "_staging", rec.OwnerKey, rec.DiskName)
+}
+
+func (e *env) taskFile(t *testing.T, rec store.AttachmentRecord) string {
+	t.Helper()
+	return filepath.Join(e.opt.DataDir, "attachments", rec.TaskID, rec.DiskName)
+}
+
+func TestStagingClaimRollsBack(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	var ids []string
+	for _, name := range []string{"a.txt", "b.txt", "c.txt"} {
+		r, err := e.m.UploadStaging(ctx, Creator{}, name, "text/plain", strings.NewReader(name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, r.ID)
+	}
+	exists := func(p string) bool {
+		st, err := os.Stat(p)
+		return err == nil && st.Mode().IsRegular()
+	}
+	mine := filepath.Join(e.opt.DataDir, "attachments", "t_mine")
+
+	// Another task claims the first attachment between this request's check and its claim.
+	recs, err := e.m.checkStagingAttachments(ctx, Creator{}, ids[:2])
+	if err != nil || len(recs) != 2 {
+		t.Fatalf("check: %v %d", err, len(recs))
+	}
+	if err := e.st.AssignAttachments(ctx, ids[:1], "t_other"); err != nil {
+		t.Fatal(err)
+	}
+	var ue *UserError
+	if _, err := e.m.claimStagingAttachments(ctx, recs, "t_mine"); !errors.As(err, &ue) || !strings.Contains(ue.Msg, "已被其他任务使用") {
+		t.Fatalf("claim = %v", err)
+	}
+	for _, rec := range recs {
+		if !exists(e.stagedFile(t, rec)) {
+			t.Fatalf("%s was not put back into staging", rec.Name)
+		}
+	}
+	if _, err := os.Stat(mine); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("task folder left behind: %v", err)
+	}
+
+	// A file that disappeared from staging stops the claim; the one moved before it goes back.
+	recs, err = e.m.checkStagingAttachments(ctx, Creator{}, ids[1:])
+	if err != nil || len(recs) != 2 {
+		t.Fatalf("check: %v %d", err, len(recs))
+	}
+	if err := os.Remove(e.stagedFile(t, recs[1])); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.m.claimStagingAttachments(ctx, recs, "t_mine"); err == nil || errors.As(err, &ue) {
+		t.Fatalf("claim with a missing file = %v, want an internal error", err)
+	}
+	if !exists(e.stagedFile(t, recs[0])) {
+		t.Fatal("the attachment moved before the failure was not put back")
+	}
+	if _, err := os.Stat(mine); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("task folder left behind: %v", err)
+	}
+}
+
+func TestAttachmentFilesGoneFromDisk(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	staged, err := e.m.UploadStaging(ctx, Creator{}, "staged.txt", "text/plain", strings.NewReader("staged"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := e.st.Attachment(ctx, staged.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(e.stagedFile(t, rec)); err != nil {
+		t.Fatal(err)
+	}
+	var ue *UserError
+	_, err = e.m.Create(ctx, protocol.CreateTaskRequest{Workdir: e.workdir, Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAsk,
+		Prompt: "hi", ClientMsgID: "gone", AttachmentIDs: []string{staged.ID}})
+	if !errors.As(err, &ue) || !strings.Contains(ue.Msg, "附件文件已丢失") {
+		t.Fatalf("create with a missing staged file = %v", err)
+	}
+	if tasks, _ := e.m.Tasks(ctx); len(tasks) != 0 {
+		t.Fatalf("created %d tasks", len(tasks))
+	}
+
+	task := e.create(t, protocol.PermissionAsk, "hi")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	sent, err := e.m.UploadTaskAttachment(ctx, task.ID, Creator{}, "sent.txt", "text/plain", strings.NewReader("sent"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err = e.st.Attachment(ctx, sent.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(e.taskFile(t, rec)); err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.m.Send(ctx, task.ID, protocol.SendMessageRequest{Text: "look", ClientMsgID: "m-gone", AttachmentIDs: []string{sent.ID}})
+	if !errors.As(err, &ue) || !strings.Contains(ue.Msg, "附件文件已丢失") {
+		t.Fatalf("send with a missing file = %v", err)
+	}
+	if n := len(find(e.events(t, task.ID), protocol.EventUserMessage)); n != 1 {
+		t.Fatalf("%d user messages, want the first one only", n)
+	}
+}
+
+func TestOpenAttachmentRefusesWhatIsNotTheUpload(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	task := e.create(t, protocol.PermissionAsk, "hi")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	a, err := e.m.UploadTaskAttachment(ctx, task.ID, Creator{}, "notes.txt", "text/plain", strings.NewReader("mine"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, rc, err := e.m.OpenAttachment(ctx, task.ID, a.ID)
+	if err != nil || ref.ID != a.ID {
+		t.Fatalf("open: %+v %v", ref, err)
+	}
+	body, _ := io.ReadAll(rc)
+	rc.Close()
+	if string(body) != "mine" {
+		t.Fatalf("read %q", body)
+	}
+
+	rec, err := e.st.Attachment(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := e.taskFile(t, rec)
+	outside := filepath.Join(t.TempDir(), "secret.txt")
+	if err := os.WriteFile(outside, []byte("not for the task"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The upload's name now points at a file somewhere else: reading it must not follow the link.
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, file); err != nil {
+		t.Fatal(err)
+	}
+	if _, rc, err := e.m.OpenAttachment(ctx, task.ID, a.ID); !errors.Is(err, ErrAttachmentNotFound) || rc != nil {
+		t.Fatalf("open through a swapped link = %v", err)
+	}
+	// A folder wearing the upload's name opens like a file but has nothing to read.
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(file, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, rc, err := e.m.OpenAttachment(ctx, task.ID, a.ID); !errors.Is(err, ErrAttachmentNotFound) || rc != nil {
+		t.Fatalf("open a folder in place of the upload = %v", err)
+	}
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if _, rc, err := e.m.OpenAttachment(ctx, task.ID, a.ID); !errors.Is(err, ErrAttachmentNotFound) || rc != nil {
+		t.Fatalf("open a deleted upload = %v", err)
+	}
+	for _, id := range []string{".hidden", "..", "a_/x"} {
+		if _, rc, err := e.m.OpenAttachment(ctx, task.ID, id); !errors.Is(err, ErrAttachmentNotFound) || rc != nil {
+			t.Fatalf("open %q = %v", id, err)
+		}
+	}
+	if _, rc, err := e.m.OpenAttachment(ctx, ".hidden", a.ID); !errors.Is(err, ErrAttachmentNotFound) || rc != nil {
+		t.Fatalf("open in a task called .hidden = %v", err)
+	}
+}
+
+func TestAgentMayReadOnlyItsOwnAttachments(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	task := e.create(t, protocol.PermissionAsk, "hi")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	a, err := e.m.UploadTaskAttachment(ctx, task.ID, Creator{}, "notes.txt", "text/plain", strings.NewReader("mine"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := e.st.Attachment(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := e.taskFile(t, rec)
+	dir := filepath.Dir(file)
+	rel, err := filepath.Rel(e.workdir, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub := filepath.Join(dir, "sub")
+	if err := os.MkdirAll(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sub, "nested.txt"), []byte("nested"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(e.workdir, "a.go")
+	if err := os.WriteFile(outside, []byte("package a"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, task, p, base string
+		want                bool
+	}{
+		{"absolute path", task.ID, file, e.workdir, true},
+		{"relative to the project", task.ID, rel, e.workdir, true},
+		{"relative to the attachments folder", task.ID, rec.DiskName, dir, true},
+		{"relative but missing", task.ID, "missing.txt", dir, false},
+		{"the folder itself", task.ID, "", dir, false},
+		{"the folder by path", task.ID, dir, e.workdir, false},
+		{"a file in a subfolder", task.ID, filepath.Join(sub, "nested.txt"), e.workdir, false},
+		{"a project file", task.ID, outside, e.workdir, false},
+		{"another task's attachment", "t_other", file, e.workdir, false},
+		{"no task", "", file, e.workdir, false},
+	} {
+		if got := e.m.allowedTaskAttachment(tc.task, tc.p, tc.base); got != tc.want {
+			t.Errorf("%s: allowedTaskAttachment = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestCleanStagingSweepsAbandonedUploads(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	now := time.Now()
+	e.m.now = func() time.Time { return now }
+	staging := filepath.Join(e.opt.DataDir, "attachments", "_staging", "owner")
+	if err := os.MkdirAll(staging, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]time.Time{
+		".tmp-abandoned": now.Add(-3 * time.Hour),
+		".tmp-uploading": now.Add(-time.Minute),
+		"a_1-kept.txt":   now.Add(-3 * time.Hour),
+	}
+	for name, at := range files {
+		p := filepath.Join(staging, name)
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A folder that is not an owner's, and a stray file next to the owners, are left alone even
+	// when they look old or half-written.
+	stray := filepath.Join(e.opt.DataDir, "attachments", "_staging")
+	for name := range map[string]bool{".stray/.tmp-old": true, "stray.txt": true} {
+		if err := os.MkdirAll(filepath.Join(stray, filepath.Dir(name)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(stray, name)
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, now.Add(-3*time.Hour), now.Add(-3*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.m.CleanStaging(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for name := range files {
+		_, err := os.Stat(filepath.Join(staging, name))
+		if gone := errors.Is(err, os.ErrNotExist); gone != (name == ".tmp-abandoned") {
+			t.Errorf("%s: gone = %v", name, gone)
+		}
+	}
+	for name := range map[string]bool{".stray/.tmp-old": true, "stray.txt": true} {
+		if _, err := os.Stat(filepath.Join(stray, name)); err != nil {
+			t.Errorf("%s removed: %v", name, err)
+		}
+	}
+}
+
+func TestWithdrawingKeepsAttachmentsStillInUse(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	task := e.create(t, protocol.PermissionAll, "hi")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	upload := func(name, body string) protocol.AttachmentRef {
+		t.Helper()
+		ref, err := e.m.UploadTaskAttachment(ctx, task.ID, Creator{}, name, "text/plain", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ref
+	}
+	kept, dropped := upload("kept.txt", "kept"), upload("dropped.txt", "dropped")
+	if _, err := e.m.Send(ctx, task.ID, protocol.SendMessageRequest{Text: "first", ClientMsgID: "m1", AttachmentIDs: []string{kept.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	cases := []struct {
+		name string
+		qid  string
+		ref  protocol.AttachmentRef
+		keep bool
+	}{{"still quoted by a message", "q_kept", kept, true}, {"only ever queued", "q_dropped", dropped, false}}
+	paths := map[string]string{}
+	for _, c := range cases {
+		if _, err := e.st.Enqueue(ctx, task.ID, c.qid, "queued", c.ref); err != nil {
+			t.Fatal(err)
+		}
+		rec, err := e.st.Attachment(ctx, c.ref.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		paths[c.qid] = e.taskFile(t, rec)
+		if _, err := os.Stat(paths[c.qid]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range cases {
+		if err := e.m.WithdrawQueued(ctx, task.ID, c.qid); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range cases {
+		_, recErr := e.st.Attachment(ctx, c.ref.ID)
+		_, fileErr := os.Stat(paths[c.qid])
+		if got := recErr == nil; got != c.keep {
+			t.Errorf("%s: record kept = %v", c.name, got)
+		}
+		if got := !errors.Is(fileErr, os.ErrNotExist); got != c.keep {
+			t.Errorf("%s: file kept = %v", c.name, got)
+		}
+	}
+}
+
+func TestAttachmentBelongsToOneTask(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	first := e.create(t, protocol.PermissionAsk, "hi")
+	second := e.create(t, protocol.PermissionAsk, "hi")
+	e.wait(t, first.ID, protocol.TaskIdle)
+	e.wait(t, second.ID, protocol.TaskIdle)
+	ref, err := e.m.UploadTaskAttachment(ctx, first.ID, Creator{}, "notes.txt", "text/plain", strings.NewReader("first task's notes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, task, att string
+	}{{"another task's attachment", second.ID, ref.ID}, {"no such attachment", first.ID, "a_missing"}} {
+		_, err := e.m.Send(ctx, tc.task, protocol.SendMessageRequest{Text: "look", ClientMsgID: "m-" + tc.att, AttachmentIDs: []string{tc.att}})
+		var ue *UserError
+		if !errors.As(err, &ue) || ue.Msg != "附件不存在或不属于这个任务" {
+			t.Errorf("%s: send = %v", tc.name, err)
+		}
+	}
+	if n := len(find(e.events(t, second.ID), protocol.EventUserMessage)); n != 1 {
+		t.Fatalf("%d user messages in the second task, want only its own prompt", n)
+	}
+}
+
+func TestToolResultImageFailureDoesNotStopTheTask(t *testing.T) {
+	e := setup(t)
+	task := e.create(t, protocol.PermissionAll, "hi")
+	// A file where the attachments folder belongs: nothing can be stored.
+	if err := os.WriteFile(filepath.Join(e.opt.DataDir, "attachments"), []byte("not a folder"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tk, err := e.m.get(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if refs := e.m.saveResultImages(context.Background(), tk, []protocol.InlineImage{{MIME: "image/png", Data: testPNG}}); len(refs) != 0 {
+		t.Fatalf("stored %+v", refs)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
 }
