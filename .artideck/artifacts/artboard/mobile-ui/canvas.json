@@ -166,6 +166,19 @@
       "x": 1360,
       "y": 2665
     },
+    "d-main-resize": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 拖动右侧栏左边缘调整宽度（悬停高亮，双击恢复 360px）",
+      "props": {
+        "agent": true,
+        "resize": true
+      },
+      "x": 2720,
+      "y": 2665
+    },
     "welcome": {
       "file": "pages/screens/welcome.html",
       "page": "screens",

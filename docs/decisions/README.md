@@ -83,3 +83,4 @@
 | [0031](0031-conversation-folding-and-markdown.md) | 对话页折叠步骤、子 agent 收进卡片、回答按 Markdown 渲染 | 生效 |
 | [0032](0032-subagent-drawer.md) | 点子 agent 卡片在侧边抽屉里看它的完整对话 | 生效 |
 | [0033](0033-rename-task.md) | 任务可以重命名：`PUT /v1/tasks/{id}/title` 和 `title` 事件 | 生效 |
+| [0034](0034-side-panel-resize.md) | 右侧栏宽度可以拖拽调整，保存在 localStorage | 生效 |

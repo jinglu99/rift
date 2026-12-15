@@ -18,6 +18,12 @@
   .agent.on { border-color: var(--color-text-tertiary); }
   .ibtn { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border-radius: var(--radius-control); font: 500 13px/18px var(--font-body); color: var(--color-text-secondary); white-space: nowrap; }
   .ibtn.icon { width: 28px; padding: 0; justify-content: center; }
+  /* 右侧栏左边缘的拖拽把手：看不见的 6px 热区，悬停和拖动时分隔线高亮，光标变左右箭头；最窄 280px，给对话区留至少 420px，双击恢复 360px（决策 0034） */
+  .insp { position: relative; }
+  .shandle { position: absolute; top: 0; bottom: 0; left: -3px; width: 6px; z-index: 2; cursor: col-resize; }
+  .shandle::after { content: ''; position: absolute; top: 0; bottom: 0; left: 2px; width: 2px; }
+  .shandle:hover::after, .shandle.on::after { background: var(--color-border-strong); }
+  .shandle .cur { position: absolute; top: 320px; left: -7px; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; color: var(--color-text); }
   .dtitle { flex: 1; min-width: 0; padding-left: 4px; font: 600 13px/18px var(--font-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .dfeed { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 16px; overflow: hidden; }
   .dfeed .me { align-self: stretch; max-width: none; }
@@ -175,6 +181,13 @@
   var props = window.ryugiProps || {};
   var changes = document.querySelector('.insp:not(#agent-drawer)');
   var drawer = document.getElementById('agent-drawer');
+  document.querySelectorAll('.insp').forEach(function (a) {
+    var h = document.createElement('div');
+    h.className = 'shandle' + (props.resize ? ' on' : '');
+    if (props.resize) h.innerHTML = '<span class="cur"><ryugi-icon name="move-horizontal" size="18"></ryugi-icon></span>';
+    a.prepend(h);
+  });
+  if (props.resize) document.querySelector('.win').style.gridTemplateColumns = '264px 1fr 440px';
   if (props.agent) {
     changes.remove();
     document.getElementById('agent-card').classList.add('on');
