@@ -64,7 +64,34 @@ func TestAllowed(t *testing.T) {
 			if got := l.Allowed(tc.path, proj); got != tc.want {
 				t.Fatalf("Allowed(%q) = %v, want %v", tc.path, got, tc.want)
 			}
+			if got := Within(tc.path, proj, []string{proj}); got != tc.want {
+				t.Fatalf("Within(%q) = %v, want %v", tc.path, got, tc.want)
+			}
 		})
+	}
+}
+
+func TestWithinRoots(t *testing.T) {
+	root, _ := setup(t)
+	proj := filepath.Join(root, "proj")
+	// The share root goes through a symlink and is still matched against the resolved path.
+	if err := os.Symlink(proj, filepath.Join(root, "alias")); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name  string
+		roots []string
+		want  bool
+	}{
+		{"symlinked root", []string{filepath.Join(root, "alias")}, true},
+		{"second root", []string{filepath.Join(root, "outside"), proj}, true},
+		{"relative root ignored", []string{"proj"}, false},
+		{"no roots", nil, false},
+		{"missing root", []string{filepath.Join(root, "gone")}, false},
+	} {
+		if got := Within(filepath.Join(proj, "sub"), "", tc.roots); got != tc.want {
+			t.Errorf("%s: Within = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }
 

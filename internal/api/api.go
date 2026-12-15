@@ -53,7 +53,11 @@ func (s Services) joined() Joined {
 func Handler(info InfoFunc, svc Services) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/info", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, info(r))
+		in := info(r)
+		if p, _ := svc.caller(r); !p.Owner {
+			in.Workdirs = p.Workdirs
+		}
+		writeJSON(w, http.StatusOK, in)
 	})
 	if !svc.Remote {
 		svc.mountDevices(mux, info)
@@ -67,7 +71,7 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 		}
 		svc.mount(mux)
 	}
-	return mux
+	return svc.requireCaller(mux)
 }
 
 func (s Services) mountDevices(mux *http.ServeMux, info InfoFunc) {
@@ -90,6 +94,10 @@ func (s Services) mountDevices(mux *http.ServeMux, info InfoFunc) {
 
 func (s Services) mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/workdirs", func(w http.ResponseWriter, r *http.Request) {
+		if p, _ := s.caller(r); !p.Owner {
+			writeJSON(w, http.StatusOK, append([]string{}, p.Workdirs...))
+			return
+		}
 		writeJSON(w, http.StatusOK, s.Workdirs.All())
 	})
 	if !s.Remote {
@@ -115,22 +123,30 @@ func (s Services) mount(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /v1/tasks", func(w http.ResponseWriter, r *http.Request) {
 		list, err := s.Tasks.Tasks(r.Context())
-		reply(w, http.StatusOK, list, err)
+		p, _ := s.caller(r)
+		visible := []protocol.Task{}
+		for _, t := range list {
+			if canSee(p, t) {
+				visible = append(visible, t)
+			}
+		}
+		reply(w, http.StatusOK, visible, err)
 	})
 	mux.HandleFunc("POST /v1/tasks", func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.CreateTaskRequest
 		if !decode(w, r, &req) {
 			return
 		}
-		t, err := s.Tasks.Create(r.Context(), req)
+		p, _ := s.caller(r)
+		t, err := s.Tasks.CreateAs(r.Context(), creator(p), req)
 		reply(w, http.StatusOK, t, err)
 	})
 	mux.HandleFunc("GET /v1/tasks/search", s.search)
-	mux.HandleFunc("GET /v1/tasks/{id}", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /v1/tasks/{id}", s.task(false, func(w http.ResponseWriter, r *http.Request) {
 		t, err := s.Tasks.Task(r.Context(), r.PathValue("id"))
 		reply(w, http.StatusOK, t, err)
-	})
-	mux.HandleFunc("GET /v1/tasks/{id}/events", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("GET /v1/tasks/{id}/events", s.task(true, func(w http.ResponseWriter, r *http.Request) {
 		since, err1 := intParam(r, "since")
 		limit, err2 := intParam(r, "limit")
 		if err := errors.Join(err1, err2); err != nil {
@@ -139,115 +155,116 @@ func (s Services) mount(mux *http.ServeMux) {
 		}
 		evs, err := s.Tasks.Events(r.Context(), r.PathValue("id"), since, int(limit))
 		reply(w, http.StatusOK, evs, err)
-	})
-	mux.HandleFunc("POST /v1/tasks/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("POST /v1/tasks/{id}/messages", s.task(true, func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.SendMessageRequest
 		if !decode(w, r, &req) {
 			return
 		}
 		resp, err := s.Tasks.Send(r.Context(), r.PathValue("id"), req)
 		reply(w, http.StatusAccepted, resp, err)
-	})
-	mux.HandleFunc("PUT /v1/tasks/{id}/queue/{qid}", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("PUT /v1/tasks/{id}/queue/{qid}", s.task(true, func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.EditQueuedRequest
 		if !decode(w, r, &req) {
 			return
 		}
 		reply(w, http.StatusOK, struct{}{}, s.Tasks.EditQueued(r.Context(), r.PathValue("id"), r.PathValue("qid"), req.Text))
-	})
-	mux.HandleFunc("DELETE /v1/tasks/{id}/queue/{qid}", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("DELETE /v1/tasks/{id}/queue/{qid}", s.task(true, func(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusOK, struct{}{}, s.Tasks.WithdrawQueued(r.Context(), r.PathValue("id"), r.PathValue("qid")))
-	})
-	mux.HandleFunc("POST /v1/tasks/{id}/queue/{qid}/steer", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("POST /v1/tasks/{id}/queue/{qid}/steer", s.task(true, func(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusAccepted, struct{}{}, s.Tasks.SteerQueued(r.Context(), r.PathValue("id"), r.PathValue("qid")))
-	})
-	mux.HandleFunc("POST /v1/tasks/{id}/queue/resume", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("POST /v1/tasks/{id}/queue/resume", s.task(true, func(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusAccepted, struct{}{}, s.Tasks.ResumeQueue(r.Context(), r.PathValue("id")))
-	})
-	mux.HandleFunc("POST /v1/tasks/{id}/permissions/{rid}", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("POST /v1/tasks/{id}/permissions/{rid}", s.task(true, func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.PermissionDecisionRequest
 		if !decode(w, r, &req) {
 			return
 		}
 		resp, err := s.Tasks.Respond(r.Context(), r.PathValue("id"), r.PathValue("rid"), req)
 		reply(w, http.StatusOK, resp, err)
-	})
-	mux.HandleFunc("POST /v1/tasks/{id}/interrupt", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("POST /v1/tasks/{id}/interrupt", s.task(false, func(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusAccepted, struct{}{}, s.Tasks.Interrupt(r.Context(), r.PathValue("id")))
-	})
-	mux.HandleFunc("POST /v1/tasks/{id}/steps/{step}/stop", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("POST /v1/tasks/{id}/steps/{step}/stop", s.task(false, func(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusOK, struct{}{}, s.Tasks.StopStep(r.Context(), r.PathValue("id"), r.PathValue("step")))
-	})
-	mux.HandleFunc("POST /v1/tasks/{id}/steps/{step}/background", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("POST /v1/tasks/{id}/steps/{step}/background", s.task(true, func(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusOK, struct{}{}, s.Tasks.BackgroundStep(r.Context(), r.PathValue("id"), r.PathValue("step")))
-	})
-	mux.HandleFunc("GET /v1/tasks/{id}/steps/{step}/output", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("GET /v1/tasks/{id}/steps/{step}/output", s.task(true, func(w http.ResponseWriter, r *http.Request) {
 		out, err := s.Tasks.StepOutput(r.Context(), r.PathValue("id"), r.PathValue("step"))
 		reply(w, http.StatusOK, out, err)
-	})
-	mux.HandleFunc("GET /v1/tasks/{id}/side-questions", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("GET /v1/tasks/{id}/side-questions", s.task(true, func(w http.ResponseWriter, r *http.Request) {
 		list, err := s.Tasks.SideQuestions(r.Context(), r.PathValue("id"))
 		reply(w, http.StatusOK, list, err)
-	})
-	mux.HandleFunc("POST /v1/tasks/{id}/side-questions", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("POST /v1/tasks/{id}/side-questions", s.task(true, func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.AskSideQuestionRequest
 		if !decode(w, r, &req) {
 			return
 		}
 		q, err := s.Tasks.AskSide(r.Context(), r.PathValue("id"), req.Question)
 		reply(w, http.StatusAccepted, q, err)
-	})
-	mux.Handle("GET /v1/tasks/{id}/files", ownerGuard("只有设备主人能浏览项目文件", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.Handle("GET /v1/tasks/{id}/files", ownerGuard("只有设备主人能浏览项目文件", s.task(false, func(w http.ResponseWriter, r *http.Request) {
 		list, err := s.Tasks.ListFiles(r.Context(), r.PathValue("id"), r.URL.Query().Get("path"))
 		reply(w, http.StatusOK, list, err)
-	}))
-	mux.Handle("GET /v1/tasks/{id}/files/content", ownerGuard("只有设备主人能浏览项目文件", func(w http.ResponseWriter, r *http.Request) {
+	})))
+	mux.Handle("GET /v1/tasks/{id}/files/content", ownerGuard("只有设备主人能浏览项目文件", s.task(false, func(w http.ResponseWriter, r *http.Request) {
 		f, err := s.Tasks.ReadFile(r.Context(), r.PathValue("id"), r.URL.Query().Get("path"))
 		reply(w, http.StatusOK, f, err)
-	}))
-	mux.HandleFunc("PUT /v1/tasks/{id}/permission_mode", func(w http.ResponseWriter, r *http.Request) {
+	})))
+	mux.HandleFunc("PUT /v1/tasks/{id}/permission_mode", s.task(true, func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.SetPermissionModeRequest
 		if !decode(w, r, &req) {
 			return
 		}
 		t, err := s.Tasks.SetPermissionMode(r.Context(), r.PathValue("id"), req.PermissionMode)
 		reply(w, http.StatusOK, t, err)
-	})
-	mux.HandleFunc("POST /v1/tasks/{id}/plan", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("POST /v1/tasks/{id}/plan", s.task(true, func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.SetPlanModeRequest
 		if !decode(w, r, &req) {
 			return
 		}
 		t, err := s.Tasks.SetPlanMode(r.Context(), r.PathValue("id"), req.Plan)
 		reply(w, http.StatusOK, t, err)
-	})
-	mux.HandleFunc("PUT /v1/tasks/{id}/title", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("PUT /v1/tasks/{id}/title", s.task(true, func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.SetTitleRequest
 		if !decode(w, r, &req) {
 			return
 		}
 		t, err := s.Tasks.SetTitle(r.Context(), r.PathValue("id"), req.Title)
 		reply(w, http.StatusOK, t, err)
-	})
-	mux.HandleFunc("POST /v1/tasks/{id}/archive", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("POST /v1/tasks/{id}/archive", s.task(false, func(w http.ResponseWriter, r *http.Request) {
 		t, err := s.Tasks.SetArchived(r.Context(), r.PathValue("id"), true)
 		reply(w, http.StatusOK, t, err)
-	})
-	mux.HandleFunc("POST /v1/tasks/{id}/unarchive", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("POST /v1/tasks/{id}/unarchive", s.task(false, func(w http.ResponseWriter, r *http.Request) {
 		t, err := s.Tasks.SetArchived(r.Context(), r.PathValue("id"), false)
 		reply(w, http.StatusOK, t, err)
-	})
-	mux.HandleFunc("POST /v1/tasks/archive", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.Handle("POST /v1/tasks/archive", ownerGuard("只有设备主人能一次归档整个项目的任务", func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.ArchiveTasksRequest
 		if !decode(w, r, &req) {
 			return
 		}
 		ids, err := s.Tasks.ArchiveWorkdir(r.Context(), req.Workdir)
 		reply(w, http.StatusOK, protocol.ArchiveTasksResponse{TaskIDs: ids}, err)
-	})
+	}))
 	mux.HandleFunc("GET /v1/commands", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		list, err := s.Tasks.Commands(r.Context(), protocol.AgentKind(q.Get("agent")), q.Get("workdir"))
+		p, _ := s.caller(r)
+		list, err := s.Tasks.CommandsAs(r.Context(), creator(p), protocol.AgentKind(q.Get("agent")), q.Get("workdir"))
 		reply(w, http.StatusOK, list, err)
 	})
 	mux.HandleFunc("GET /v1/events", s.stream)
@@ -296,10 +313,22 @@ func (s Services) stream(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "不支持事件流")
 		return
 	}
+	p, _ := s.caller(r)
 	notices, cancel := s.Tasks.Subscribe(1024)
 	defer cancel()
 
 	ctx := r.Context()
+	// readable remembers, per task, whether this caller may see its events; snapshots always come before events.
+	readable := map[string]bool{}
+	canStream := func(id string) bool {
+		ok, known := readable[id]
+		if !known {
+			t, err := s.Tasks.Task(ctx, id)
+			ok = err == nil && canRead(p, t)
+			readable[id] = ok
+		}
+		return ok
+	}
 	list, err := s.Tasks.Tasks(ctx)
 	if err != nil {
 		reply(w, 0, nil, err)
@@ -311,8 +340,14 @@ func (s Services) stream(w http.ResponseWriter, r *http.Request) {
 
 	sent := map[string]int64{}
 	for _, t := range list {
+		if !canSee(p, t) {
+			continue
+		}
 		if !sse(w, "task", t) {
 			return
+		}
+		if readable[t.ID] = canRead(p, t); !readable[t.ID] {
+			continue
 		}
 		evs, err := s.Tasks.Events(ctx, t.ID, since[t.ID], 0)
 		if err != nil {
@@ -345,9 +380,14 @@ func (s Services) stream(w http.ResponseWriter, r *http.Request) {
 			}
 			switch {
 			case n.Task != nil:
+				if !canSee(p, *n.Task) {
+					break
+				}
+				readable[n.Task.ID] = canRead(p, *n.Task)
 				if !sse(w, "task", n.Task) {
 					return
 				}
+			case !canStream(n.Event.TaskID):
 			case n.Event.Seq > sent[n.Event.TaskID]:
 				if !sse(w, "event", n.Event) {
 					return

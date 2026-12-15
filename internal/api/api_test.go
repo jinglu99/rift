@@ -546,16 +546,20 @@ func TestRemoteHandlerHasNoOwnerRoutes(t *testing.T) {
 		{"GET", "/v1/account/server/devices"},
 	} {
 		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(c.method, c.path, strings.NewReader(`{"path":"/tmp"}`)))
+		h.ServeHTTP(rec, asOwner(httptest.NewRequest(c.method, c.path, strings.NewReader(`{"path":"/tmp"}`))))
 		if rec.Code/100 == 2 || proxied || len(a.got)+a.logouts+len(a.forwards) != 0 {
 			t.Fatalf("remote %s %s = %d proxied=%v account=%+v", c.method, c.path, rec.Code, proxied, a)
 		}
 	}
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "/v1/workdirs", nil))
+	h.ServeHTTP(rec, asOwner(httptest.NewRequest("GET", "/v1/workdirs", nil)))
 	if rec.Code != 200 {
 		t.Fatalf("remote GET workdirs = %d", rec.Code)
 	}
+}
+
+func asOwner(r *http.Request) *http.Request {
+	return r.WithContext(auth.WithPrincipal(r.Context(), auth.Principal{UserID: "u_me", Owner: true, Device: "nA"}))
 }
 
 func fixed(j Joined) func() Joined { return func() Joined { return j } }

@@ -207,19 +207,45 @@ func (l *List) project(dir string) protocol.Project {
 
 // Allowed reports whether p (relative paths are taken from base) resolves inside an allowlisted directory.
 func (l *List) Allowed(p, base string) bool {
-	if p == "" {
-		return false
-	}
-	if !filepath.IsAbs(p) {
-		p = base + string(filepath.Separator) + p
-	}
-	real, ok := resolve(p)
+	real, ok := resolveFrom(p, base)
 	if !ok {
 		return false
 	}
 	l.mu.RLock()
 	defer l.mu.RUnlock()
-	for _, d := range l.dirs {
+	return inside(real, l.dirs)
+}
+
+// Within reports whether p (relative paths are taken from base) resolves inside one of roots, resolved the same way.
+func Within(p, base string, roots []string) bool {
+	real, ok := resolveFrom(p, base)
+	if !ok {
+		return false
+	}
+	var dirs []string
+	for _, r := range roots {
+		if !filepath.IsAbs(r) {
+			continue
+		}
+		if d, ok := resolve(filepath.Clean(r)); ok {
+			dirs = append(dirs, d)
+		}
+	}
+	return inside(real, dirs)
+}
+
+func resolveFrom(p, base string) (string, bool) {
+	if p == "" {
+		return "", false
+	}
+	if !filepath.IsAbs(p) {
+		p = base + string(filepath.Separator) + p
+	}
+	return resolve(p)
+}
+
+func inside(real string, dirs []string) bool {
+	for _, d := range dirs {
 		if real == d || strings.HasPrefix(real, d+string(filepath.Separator)) {
 			return true
 		}

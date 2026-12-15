@@ -30,7 +30,9 @@ func TestTaskAndEventsSurviveReopen(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "riftd.db")
 	s := open(t, path)
-	if _, err := s.CreateTask(ctx, newTask("a")); err != nil {
+	shared := newTask("a")
+	shared.CreatedBy, shared.CreatedByName = "u_amy", "Amy"
+	if _, err := s.CreateTask(ctx, shared); err != nil {
 		t.Fatal(err)
 	}
 	for i := range 3 {
@@ -46,7 +48,7 @@ func TestTaskAndEventsSurviveReopen(t *testing.T) {
 
 	s = open(t, path)
 	task, err := s.Task(ctx, "a")
-	if err != nil || task.LastSeq != 3 || task.AgentSessionID != "s-a" {
+	if err != nil || task.LastSeq != 3 || task.AgentSessionID != "s-a" || task.CreatedBy != "u_amy" || task.CreatedByName != "Amy" {
 		t.Fatalf("task %+v err %v", task, err)
 	}
 	evs, err := s.Events(ctx, "a", 1, 0)

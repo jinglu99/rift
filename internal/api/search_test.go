@@ -78,6 +78,9 @@ func TestSearchFindsNothingForOthers(t *testing.T) {
 		h := Handler(func(*http.Request) protocol.Info { return protocol.Info{} }, Services{Remote: remote, Workdirs: wd, Tasks: &tasks.Manager{}})
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", "/v1/tasks/search?q=x", nil))
+		if remote && rec.Code == http.StatusForbidden {
+			continue // remotely a request without an identity is refused before any route
+		}
 		if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "[]" {
 			t.Fatalf("remote=%v: %d %s", remote, rec.Code, rec.Body)
 		}

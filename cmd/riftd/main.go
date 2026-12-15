@@ -215,6 +215,7 @@ func up(args []string) error {
 	host, _ := os.Hostname()
 	name := fs.String("name", host, "device name shown to you on other devices")
 	newNetwork := networkFlag(fs)
+	refresh := refreshFlag(fs)
 	_ = fs.Parse(args)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -232,17 +233,28 @@ func up(args []string) error {
 	if err != nil {
 		return err
 	}
+	var (
+		sess sessionHolder
+		acct atomic.Pointer[account.Manager]
+	)
+	trust := func() (auth.Trust, bool) {
+		if m := acct.Load(); m != nil {
+			return m.Trust()
+		}
+		return auth.Trust{}, false
+	}
 	adapters := []agent.Adapter{claude.New(), agy.New()}
-	tm, err := tasks.New(ctx, tasks.Options{Store: st, Workdirs: wd, Adapters: adapters})
+	tm, err := tasks.New(ctx, tasks.Options{Store: st, Workdirs: wd, Adapters: adapters,
+		Shared: func(uid string) ([]string, bool) {
+			t, ok := trust()
+			sh, shared := t.Shares[uid]
+			return sh.Workdirs, ok && shared && !t.Disabled[uid]
+		}})
 	if err != nil {
 		return err
 	}
 	defer tm.Close()
 
-	var (
-		sess sessionHolder
-		acct atomic.Pointer[account.Manager]
-	)
 	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Remote: true}
 	sampler := sysload.New(*dataDir)
 	info := func(r *http.Request) protocol.Info {
@@ -273,20 +285,24 @@ func up(args []string) error {
 	}
 	m, err := account.Open(ctx, account.Options{
 		DataDir: *dataDir, Name: *name, Platform: platform(), Kind: protocol.KindComputer, Home: home,
-		NewNetwork: newNetwork,
-		Switch:     tm.Purge,
-		Stopped:    func(bool) { sess.cur.Store(nil) },
+		NewNetwork: newNetwork, Refresh: *refresh,
+		Switch: tm.Purge,
+		Stopped: func(bool) {
+			sess.cur.Store(nil)
+			tm.InterruptOthers(context.Background(), func(string) bool { return true })
+		},
+		TrustChanged: func(_, now protocol.Trust) {
+			keep := map[string]bool{}
+			for _, sh := range now.Shares {
+				keep[sh.UserID] = true
+			}
+			for _, id := range now.DisabledUsers {
+				delete(keep, id)
+			}
+			tm.InterruptOthers(context.Background(), func(uid string) bool { return !keep[uid] })
+		},
 		Start: func(s *account.Session) error {
-			return serveRemote(s, &sess, func() (auth.Trust, bool) {
-				m := acct.Load()
-				if m == nil {
-					return auth.Trust{}, false
-				}
-				t, ok := m.Trust()
-				// Sharing needs the per-user task rules, which this build does not have yet.
-				t.Shares = nil
-				return t, ok
-			}, info, remoteSvc)
+			return serveRemote(s, &sess, trust, info, remoteSvc, *refresh)
 		},
 	})
 	if err != nil {
@@ -325,7 +341,7 @@ func up(args []string) error {
 }
 
 // serveRemote starts discovery and the tailnet listener for a session; every tailnet request goes through auth.Remote.
-func serveRemote(s *account.Session, sess *sessionHolder, trust func() (auth.Trust, bool), info api.InfoFunc, svc api.Services) error {
+func serveRemote(s *account.Session, sess *sessionHolder, trust func() (auth.Trust, bool), info api.InfoFunc, svc api.Services, heartbeat time.Duration) error {
 	ln, err := s.Net.Listen(protocol.Port)
 	if err != nil {
 		return fmt.Errorf("listen on tailnet: %w", err)
@@ -335,7 +351,7 @@ func serveRemote(s *account.Session, sess *sessionHolder, trust func() (auth.Tru
 	rm.proxy = devices.Proxy(rm.dir, dialer.Transport())
 	cfg := auth.RemoteConfig{WhoIs: s.Net.WhoIs, Trust: trust}
 	go serve(s.Ctx, ln, auth.Remote(cfg, api.Handler(info, svc)))
-	d := &discovery.Discoverer{Net: s.Net, Server: s.Client, Dir: rm.dir,
+	d := &discovery.Discoverer{Net: s.Net, Server: s.Client, Dir: rm.dir, Heartbeat: heartbeat,
 		Client: &http.Client{Transport: dialer.Transport(), Timeout: 30 * time.Second}}
 	go d.Run(s.Ctx)
 	sess.cur.Store(rm)

@@ -85,6 +85,9 @@ export type Task = {
   archived?: boolean;
   // True while the agent only plans and waits for the user to approve the plan.
   plan_mode?: boolean;
+  /** Set when someone this device is shared with created the task; empty for the owner. */
+  created_by?: string;
+  created_by_name?: string;
 };
 
 export type Event = {

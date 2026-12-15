@@ -28,7 +28,12 @@ type cachedCommands struct {
 // Commands lists the slash commands of an engine in an allowlisted workdir. Results live in memory for
 // commandsTTL per engine and directory; failures are not cached so the next try starts a fresh probe.
 func (m *Manager) Commands(ctx context.Context, kind protocol.AgentKind, workdir string) ([]protocol.SlashCommand, error) {
-	if fi, err := os.Stat(workdir); !filepath.IsAbs(workdir) || err != nil || !fi.IsDir() || !m.opt.Workdirs.Allowed(workdir, "") {
+	return m.CommandsAs(ctx, Creator{}, kind, workdir)
+}
+
+// CommandsAs is Commands for by, checking workdir against what by may use.
+func (m *Manager) CommandsAs(ctx context.Context, by Creator, kind protocol.AgentKind, workdir string) ([]protocol.SlashCommand, error) {
+	if fi, err := os.Stat(workdir); !filepath.IsAbs(workdir) || err != nil || !fi.IsDir() || !m.allowed(by.UserID, workdir, "") {
 		return nil, &UserError{"这个目录不在允许的工作目录里：" + workdir}
 	}
 	ad, ok := m.adapters[kind]

@@ -41,6 +41,9 @@ type Task struct {
 	Archived bool `json:"archived"`
 	// PlanMode is true while the agent only plans and waits for the user to approve the plan.
 	PlanMode bool `json:"plan_mode,omitempty"`
+	// CreatedBy is the user ID of whoever this device was shared with; empty for the device owner.
+	CreatedBy     string `json:"created_by,omitempty"`
+	CreatedByName string `json:"created_by_name,omitempty"`
 }
 
 type EventType string

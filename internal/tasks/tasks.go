@@ -65,6 +65,14 @@ type Options struct {
 	InitScriptTimeout time.Duration
 	// SideTimeout is how long a side question may wait for its answer.
 	SideTimeout time.Duration
+	// Shared returns the directories this device is currently shared with userID in; nil disables sharing.
+	Shared func(userID string) (workdirs []string, ok bool)
+}
+
+// Creator is who asks for a task: the zero value is the device owner, otherwise a user the device is shared with.
+type Creator struct {
+	UserID string
+	Name   string
 }
 
 type Manager struct {
@@ -332,7 +340,24 @@ func (m *Manager) Events(ctx context.Context, id string, since int64, limit int)
 	return m.opt.Store.Events(ctx, id, since, limit)
 }
 
+// allowed checks p against the owner's whitelist, or for a shared user's task against what is shared with them now.
+func (m *Manager) allowed(createdBy, p, base string) bool {
+	if createdBy == "" {
+		return m.opt.Workdirs.Allowed(p, base)
+	}
+	if m.opt.Shared == nil {
+		return false
+	}
+	dirs, ok := m.opt.Shared(createdBy)
+	return ok && workdirs.Within(p, base, dirs)
+}
+
 func (m *Manager) Create(ctx context.Context, req protocol.CreateTaskRequest) (protocol.Task, error) {
+	return m.CreateAs(ctx, Creator{}, req)
+}
+
+// CreateAs creates a task on behalf of by; a shared user may only use the directories shared with them.
+func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateTaskRequest) (protocol.Task, error) {
 	prompt := strings.TrimSpace(req.Prompt)
 	switch {
 	case prompt == "":
@@ -342,7 +367,7 @@ func (m *Manager) Create(ctx context.Context, req protocol.CreateTaskRequest) (p
 	case req.ClientMsgID == "":
 		return protocol.Task{}, &UserError{"缺少 client_msg_id"}
 	}
-	if fi, err := os.Stat(req.Workdir); err != nil || !fi.IsDir() || !m.opt.Workdirs.Allowed(req.Workdir, "") {
+	if fi, err := os.Stat(req.Workdir); err != nil || !fi.IsDir() || !m.allowed(by.UserID, req.Workdir, "") {
 		return protocol.Task{}, &UserError{"这个目录不在允许的工作目录里：" + req.Workdir}
 	}
 	ad, ok := m.adapters[req.Agent]
@@ -359,6 +384,7 @@ func (m *Manager) Create(ctx context.Context, req protocol.CreateTaskRequest) (p
 	t := &task{pending: map[string]pendingReq{}, t: protocol.Task{
 		ID: "t_" + randHex(12), Title: title(prompt), Agent: req.Agent, Workdir: req.Workdir,
 		PermissionMode: req.PermissionMode, Status: protocol.TaskRunning, AgentSessionID: newUUID(), Model: req.Model, PlanMode: req.Plan,
+		CreatedBy: by.UserID, CreatedByName: by.Name,
 	}}
 	if proj, script := m.initScript(req.Workdir); script != "" && !req.SkipInitScript {
 		return m.createWithInit(ctx, t, prompt, proj, script)
@@ -794,7 +820,7 @@ func (m *Manager) permissionRequest(ctx context.Context, t *task, sess agent.Ses
 	if err := m.emit(ctx, t, ev); err != nil {
 		return err
 	}
-	allowed := func(p string) bool { return m.opt.Workdirs.Allowed(p, t.t.Workdir) }
+	allowed := func(p string) bool { return m.allowed(t.t.CreatedBy, p, t.t.Workdir) }
 	mode := t.t.PermissionMode
 	// Until the user approves the plan nothing is approved on their behalf (decision 0046).
 	if t.t.PlanMode {
@@ -1026,6 +1052,26 @@ func stepErr(err error) error {
 		return &agent.RefusedError{Msg: "Claude Code 已退出"}
 	}
 	return err
+}
+
+// InterruptOthers interrupts the running tasks of shared users for whom drop is true, e.g. after a share is revoked.
+func (m *Manager) InterruptOthers(ctx context.Context, drop func(userID string) bool) {
+	m.mu.Lock()
+	var ids []string
+	for id, t := range m.tasks {
+		t.mu.Lock()
+		by := t.t.CreatedBy
+		t.mu.Unlock()
+		if by != "" && drop(by) {
+			ids = append(ids, id)
+		}
+	}
+	m.mu.Unlock()
+	for _, id := range ids {
+		if err := m.Interrupt(ctx, id); err != nil && !errors.Is(err, ErrNotRunning) {
+			log.Printf("中断任务 %s 失败：%v", id, err)
+		}
+	}
 }
 
 func (m *Manager) SetPermissionMode(ctx context.Context, id string, mode protocol.PermissionMode) (protocol.Task, error) {

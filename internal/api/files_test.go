@@ -218,7 +218,8 @@ func TestFilesNeedTheOwner(t *testing.T) {
 		for _, p := range []string{filesPath("t_1", ""), contentPath("t_1", "main.go")} {
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, httptest.NewRequest("GET", p, nil))
-			if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "只有设备主人能浏览项目文件") {
+			// Remotely a request without an identity is refused before any route.
+			if rec.Code != http.StatusForbidden || !remote && !strings.Contains(rec.Body.String(), "只有设备主人能浏览项目文件") {
 				t.Fatalf("remote=%v %s = %d %s", remote, p, rec.Code, rec.Body)
 			}
 		}

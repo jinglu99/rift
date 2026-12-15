@@ -46,6 +46,8 @@ var migrations = []string{
 			AND coalesce(json_extract(data, '$.parent_tool_use_id'), '') = ''
 			AND coalesce(json_extract(data, '$.text'), '') <> '';`,
 	`ALTER TABLE tasks ADD COLUMN plan_mode INTEGER NOT NULL DEFAULT 0;`,
+	`ALTER TABLE tasks ADD COLUMN created_by TEXT NOT NULL DEFAULT '';
+	ALTER TABLE tasks ADD COLUMN created_by_name TEXT NOT NULL DEFAULT '';`,
 }
 
 type Store struct {
@@ -108,20 +110,21 @@ func migrate(ctx context.Context, db *sql.DB, migrations []string, program strin
 
 func (s *Store) stamp() string { return s.now().UTC().Format(time.RFC3339Nano) }
 
-const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived, plan_mode`
+const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived, plan_mode, created_by, created_by_name`
 
 func scanTask(row interface{ Scan(...any) error }) (protocol.Task, error) {
 	var t protocol.Task
 	err := row.Scan(&t.ID, &t.Title, &t.Agent, &t.Workdir, &t.PermissionMode, &t.Status, &t.AgentSessionID,
-		&t.Model, &t.CreatedAt, &t.UpdatedAt, &t.LastSeq, &t.LastError, &t.Archived, &t.PlanMode)
+		&t.Model, &t.CreatedAt, &t.UpdatedAt, &t.LastSeq, &t.LastError, &t.Archived, &t.PlanMode, &t.CreatedBy, &t.CreatedByName)
 	return t, err
 }
 
 // CreateTask inserts t, filling in the timestamps; LastSeq starts at 0.
 func (s *Store) CreateTask(ctx context.Context, t protocol.Task) (protocol.Task, error) {
 	t.CreatedAt, t.UpdatedAt, t.LastSeq = s.stamp(), s.stamp(), 0
-	_, err := s.db.ExecContext(ctx, `INSERT INTO tasks (`+taskCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		t.ID, t.Title, t.Agent, t.Workdir, t.PermissionMode, t.Status, t.AgentSessionID, t.Model, t.CreatedAt, t.UpdatedAt, t.LastSeq, t.LastError, t.Archived, t.PlanMode)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO tasks (`+taskCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		t.ID, t.Title, t.Agent, t.Workdir, t.PermissionMode, t.Status, t.AgentSessionID, t.Model, t.CreatedAt, t.UpdatedAt, t.LastSeq, t.LastError, t.Archived, t.PlanMode,
+		t.CreatedBy, t.CreatedByName)
 	if err != nil {
 		return protocol.Task{}, fmt.Errorf("insert task: %w", err)
 	}

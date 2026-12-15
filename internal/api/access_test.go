@@ -1,0 +1,215 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"rift/internal/agent"
+	"rift/internal/agent/claude"
+	"rift/internal/auth"
+	"rift/internal/protocol"
+	"rift/internal/store"
+	"rift/internal/tasks"
+	"rift/internal/workdirs"
+)
+
+// sharedRig serves the tailnet handler; the X-Test-As header picks the principal auth.Remote would have set.
+type sharedRig struct {
+	srv            *httptest.Server
+	workdir, share string
+}
+
+func newSharedRig(t *testing.T) *sharedRig {
+	t.Helper()
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	r := &sharedRig{workdir: filepath.Join(home, "proj"), share: filepath.Join(home, "Rift", "amy")}
+	for _, d := range []string{r.workdir, r.share} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st, err := store.Open(context.Background(), filepath.Join(home, "riftd.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wd, err := workdirs.Open(filepath.Join(home, "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wd.Add(r.workdir); err != nil {
+		t.Fatal(err)
+	}
+	m, err := tasks.New(context.Background(), tasks.Options{Store: st, Workdirs: wd, Adapters: []agent.Adapter{&claude.Adapter{Bin: fakeBin}},
+		InterruptGrace: 300 * time.Millisecond,
+		Shared: func(uid string) ([]string, bool) {
+			if uid == "u_amy" {
+				return []string{r.share}, true
+			}
+			return nil, false
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	principals := map[string]auth.Principal{
+		"owner": {UserID: "u_me", Name: "我", Owner: true, Device: "nA"},
+		"amy":   {UserID: "u_amy", Name: "Amy", Device: "nAmy", Workdirs: []string{r.share}},
+		"blank": {Device: "nX"},
+	}
+	h := Handler(func(*http.Request) protocol.Info { return protocol.Info{Workdirs: wd.All()} },
+		Services{Tasks: m, Workdirs: wd, Remote: true, Heartbeat: 50 * time.Millisecond})
+	r.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if p, ok := principals[req.Header.Get("X-Test-As")]; ok {
+			req = req.WithContext(auth.WithPrincipal(req.Context(), p))
+		}
+		h.ServeHTTP(w, req)
+	}))
+	t.Cleanup(func() { r.srv.CloseClientConnections(); r.srv.Close(); m.Close(); st.Close() })
+	return r
+}
+
+func (r *sharedRig) do(t *testing.T, as, method, path string, body, out any) int {
+	t.Helper()
+	var rd io.Reader
+	if body != nil {
+		j, _ := json.Marshal(body)
+		rd = bytes.NewReader(j)
+	}
+	req, _ := http.NewRequest(method, r.srv.URL+path, rd)
+	req.Header.Set("X-Test-As", as)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if out != nil {
+		_ = json.NewDecoder(resp.Body).Decode(out)
+	}
+	return resp.StatusCode
+}
+
+func (r *sharedRig) create(t *testing.T, as, dir, prompt, cid string) (protocol.Task, int) {
+	t.Helper()
+	var task protocol.Task
+	code := r.do(t, as, "POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: dir, Agent: protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAsk, Prompt: prompt, ClientMsgID: cid}, &task)
+	return task, code
+}
+
+// stream reads the event stream as `as` for a short while and returns what arrived.
+func (r *sharedRig) stream(t *testing.T, as string) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 400*time.Millisecond)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", r.srv.URL+"/v1/events", nil)
+	req.Header.Set("X-Test-As", as)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return string(b)
+}
+
+func ids(list []protocol.Task) []string {
+	var out []string
+	for _, t := range list {
+		out = append(out, t.ID)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func TestSharedUserAccess(t *testing.T) {
+	r := newSharedRig(t)
+	for _, as := range []string{"", "blank"} {
+		if code := r.do(t, as, "GET", "/v1/info", nil, nil); code != http.StatusForbidden {
+			t.Fatalf("%q info = %d, want 403", as, code)
+		}
+	}
+
+	var info protocol.Info
+	if r.do(t, "amy", "GET", "/v1/info", nil, &info); !slices.Equal(info.Workdirs, []string{r.share}) {
+		t.Fatalf("amy's info workdirs = %v", info.Workdirs)
+	}
+	var dirs []string
+	if r.do(t, "amy", "GET", "/v1/workdirs", nil, &dirs); !slices.Equal(dirs, []string{r.share}) {
+		t.Fatalf("amy's workdirs = %v", dirs)
+	}
+	if r.do(t, "owner", "GET", "/v1/workdirs", nil, &dirs); !slices.Equal(dirs, []string{r.workdir}) {
+		t.Fatalf("owner's workdirs = %v", dirs)
+	}
+
+	mine, code := r.create(t, "owner", r.workdir, "hi", "c1")
+	if code != 200 || mine.CreatedBy != "" {
+		t.Fatalf("owner create = %d %+v", code, mine)
+	}
+	if _, code := r.create(t, "amy", r.workdir, "hi", "c2"); code != http.StatusBadRequest {
+		t.Fatalf("amy create in the owner's directory = %d", code)
+	}
+	amys, code := r.create(t, "amy", r.share, "[[slow]]", "c3")
+	if code != 200 || amys.CreatedBy != "u_amy" || amys.CreatedByName != "Amy" {
+		t.Fatalf("amy create = %d %+v", code, amys)
+	}
+
+	var list []protocol.Task
+	if r.do(t, "amy", "GET", "/v1/tasks", nil, &list); !slices.Equal(ids(list), []string{amys.ID}) {
+		t.Fatalf("amy's task list = %v", ids(list))
+	}
+	if r.do(t, "owner", "GET", "/v1/tasks", nil, &list); !slices.Equal(ids(list), ids([]protocol.Task{mine, amys})) {
+		t.Fatalf("owner's task list = %v", ids(list))
+	}
+
+	for _, c := range []struct {
+		name, as, method, path string
+		body                   any
+		want                   int
+	}{
+		{"amy reads the owner's task", "amy", "GET", "/v1/tasks/" + mine.ID, nil, 404},
+		{"amy reads the owner's events", "amy", "GET", "/v1/tasks/" + mine.ID + "/events", nil, 404},
+		{"amy writes to the owner's task", "amy", "POST", "/v1/tasks/" + mine.ID + "/messages", protocol.SendMessageRequest{Text: "x", ClientMsgID: "m1"}, 404},
+		{"amy interrupts the owner's task", "amy", "POST", "/v1/tasks/" + mine.ID + "/interrupt", nil, 404},
+		{"amy renames the owner's task", "amy", "PUT", "/v1/tasks/" + mine.ID + "/title", protocol.SetTitleRequest{Title: "x"}, 404},
+		{"amy reads her own events", "amy", "GET", "/v1/tasks/" + amys.ID + "/events", nil, 200},
+		{"owner sees amy's task", "owner", "GET", "/v1/tasks/" + amys.ID, nil, 200},
+		{"owner reads amy's events", "owner", "GET", "/v1/tasks/" + amys.ID + "/events", nil, 403},
+		{"owner writes to amy's task", "owner", "POST", "/v1/tasks/" + amys.ID + "/messages", protocol.SendMessageRequest{Text: "x", ClientMsgID: "m2"}, 403},
+		{"owner answers amy's permission", "owner", "POST", "/v1/tasks/" + amys.ID + "/permissions/r1", protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}, 403},
+		{"owner changes amy's mode", "owner", "PUT", "/v1/tasks/" + amys.ID + "/permission_mode", protocol.SetPermissionModeRequest{PermissionMode: protocol.PermissionAll}, 403},
+		{"owner renames amy's task", "owner", "PUT", "/v1/tasks/" + amys.ID + "/title", protocol.SetTitleRequest{Title: "x"}, 403},
+		{"amy lists commands in the owner's directory", "amy", "GET", "/v1/commands?" + url.Values{"agent": {"claude-code"}, "workdir": {r.workdir}}.Encode(), nil, 400},
+		{"amy lists commands in her directory", "amy", "GET", "/v1/commands?" + url.Values{"agent": {"claude-code"}, "workdir": {r.share}}.Encode(), nil, 200},
+	} {
+		if got := r.do(t, c.as, c.method, c.path, c.body, nil); got != c.want {
+			t.Errorf("%s: %d, want %d", c.name, got, c.want)
+		}
+	}
+
+	ownerView, amyView := r.stream(t, "owner"), r.stream(t, "amy")
+	if !strings.Contains(ownerView, `"id":"`+amys.ID+`"`) || strings.Contains(ownerView, `"task_id":"`+amys.ID+`"`) ||
+		!strings.Contains(ownerView, `"task_id":"`+mine.ID+`"`) {
+		t.Fatalf("owner's stream should list amy's task without its events:\n%s", ownerView)
+	}
+	if strings.Contains(amyView, mine.ID) || !strings.Contains(amyView, `"task_id":"`+amys.ID+`"`) {
+		t.Fatalf("amy's stream should carry only her own task:\n%s", amyView)
+	}
+
+	if code := r.do(t, "owner", "POST", "/v1/tasks/"+amys.ID+"/interrupt", nil, nil); code != http.StatusAccepted {
+		t.Fatalf("owner interrupts amy's task = %d", code)
+	}
+}

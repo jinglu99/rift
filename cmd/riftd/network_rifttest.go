@@ -5,6 +5,7 @@ package main
 import (
 	"flag"
 	"os"
+	"time"
 
 	"rift/internal/tailnet"
 	"rift/internal/tailnet/fake"
@@ -20,4 +21,9 @@ func networkFlag(fs *flag.FlagSet) func(stateDir string) tailnet.Network {
 		}
 		return fake.New(*dir, state)
 	}
+}
+
+// refreshFlag adds --trust-refresh so tests need not wait a minute for a share or removal to arrive.
+func refreshFlag(fs *flag.FlagSet) *time.Duration {
+	return fs.Duration("trust-refresh", 0, "how often to fetch the trust snapshot (test builds only)")
 }
