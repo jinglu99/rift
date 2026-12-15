@@ -2,7 +2,10 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { Rift } from './rift';
 
 const rift: Rift = {
+  service: () => ipcRenderer.invoke('rift:service'),
+  retryService: () => ipcRenderer.invoke('rift:service-retry'),
   info: () => ipcRenderer.invoke('riftd:info'),
+  join: (link) => ipcRenderer.invoke('riftd:join', link),
   workdirs: (device) => ipcRenderer.invoke('riftd:workdirs', device),
   devices: () => ipcRenderer.invoke('riftd:devices'),
   joinCommand: (kind) => ipcRenderer.invoke('riftd:join-command', kind),

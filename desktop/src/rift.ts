@@ -1,6 +1,7 @@
 import type { Reply } from './riftd';
 import type { DeviceNotice } from './hub';
 import type { Connection } from './stream';
+import type { ServiceState } from './service';
 import type {
   CreateTaskRequest,
   Device,
@@ -13,11 +14,16 @@ import type {
   Task,
 } from '../../shared/types';
 
-export type { Connection, DeviceNotice, Reply };
+export type { Connection, DeviceNotice, Reply, ServiceState };
 
 // The only door from the renderer to riftd; implemented in preload.ts over IPC.
 export type Rift = {
+  // Resolves once this device's background service is registered and answering, or has failed.
+  service(): Promise<ServiceState>;
+  retryService(): Promise<ServiceState>;
   info(): Promise<Reply<Info>>;
+  // link is "<server URL>#<join code>"; resolves with the updated info once joined.
+  join(link: string): Promise<Reply<Info>>;
   workdirs(device: string): Promise<Reply<string[]>>;
   devices(): Promise<Reply<Device[]>>;
   // 409 when this device has not joined Rift yet; 'client' asks for a phone link instead of an install command.

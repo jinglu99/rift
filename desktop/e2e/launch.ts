@@ -5,6 +5,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { type Browser, chromium, type Page } from '@playwright/test';
+import { type FakeRiftd, startFakeRiftd } from './fake-riftd';
 
 const repo = path.resolve(__dirname, '..', '..');
 
@@ -13,13 +14,24 @@ export function joinArg(cmd: string): string {
   return /--join '([^']+)'/.exec(cmd)?.[1] ?? '';
 }
 
+const out = path.join(
+  repo,
+  'desktop',
+  'out',
+  `Rift-${process.platform}-${process.arch}`,
+);
+
+// The riftd packaged inside the app (decision 0029).
+export function bundledRiftd(): string {
+  return process.platform === 'darwin'
+    ? path.join(out, 'Rift.app', 'Contents', 'Resources', 'riftd')
+    : path.join(out, 'resources', 'riftd');
+}
+
+export const repoVersion = () =>
+  fs.readFileSync(path.join(repo, 'VERSION'), 'utf8').trim();
+
 function appExecutable(): string {
-  const out = path.join(
-    repo,
-    'desktop',
-    'out',
-    `Rift-${process.platform}-${process.arch}`,
-  );
   const exe =
     {
       darwin: path.join(out, 'Rift.app', 'Contents', 'MacOS', 'Rift'),
@@ -209,10 +221,14 @@ async function startNetwork(
 
 // Starts riftd (unless withRiftd is false) on a scratch socket with fake agents and one allowed
 // working directory, then the packaged app. With network, this device first joins a fresh rift-server.
+// With fake, a stand-in riftd (fake-riftd.ts) answers on the socket instead.
 export async function launch({
   withRiftd = true,
   network = false,
-} = {}): Promise<Rig & { network?: Network; socket: string }> {
+  fake = false,
+} = {}): Promise<
+  Rig & { network?: Network; socket: string; fake?: FakeRiftd }
+> {
   // Short dir: macOS caps unix socket paths at 104 bytes.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rift'));
   const socket = path.join(dir, 'riftd.sock');
@@ -236,7 +252,8 @@ export async function launch({
     await d?.stop();
   };
 
-  if (withRiftd) {
+  const fakeRiftd = fake ? await startFakeRiftd(socket) : undefined;
+  if (withRiftd && !fake) {
     await startRiftd();
     const { status } = await riftdCall(socket, 'POST', '/v1/workdirs', {
       path: fs.realpathSync(workdir),
@@ -268,11 +285,13 @@ export async function launch({
     page,
     socket,
     network: net,
+    fake: fakeRiftd,
     workdir: fs.realpathSync(workdir),
     stopRiftd,
     startRiftd,
     close: async () => {
       await browser.close().catch(() => {});
+      await fakeRiftd?.close();
       await Promise.all(
         procs.map(
           (p) =>

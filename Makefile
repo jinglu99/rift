@@ -4,7 +4,7 @@ PUBLIC_NPM := https://registry.npmjs.org
 VERSION := $(shell cat VERSION)
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: setup build dist release check go-check desktop-check mobile-check mobile-native mobile-apk e2e fmt dev-riftd dev-desktop dev-mobile clean
+.PHONY: setup build dist release check go-check desktop-check mobile-check mobile-native mobile-apk e2e desktop-riftd desktop-package fmt dev-riftd dev-desktop dev-mobile clean
 
 setup:
 	cd desktop && npm ci --registry $(PUBLIC_NPM)
@@ -44,9 +44,17 @@ desktop-check:
 mobile-check:
 	cd mobile && npx tsc --noEmit && npm run lint && npm test
 
+# The riftd bundled into the desktop app, same version as the app (decision 0029).
+desktop-riftd:
+	go build -ldflags "$(LDFLAGS)" -o bin/app/riftd ./cmd/riftd
+
+# Desktop installers in desktop/out/make/, with riftd inside.
+desktop-package: desktop-riftd
+	cd desktop && npm run make
+
 # Not part of check: packages the desktop app and drives it against a real riftd with fake agents.
 # riftd is the rifttest build so the multi-device tests can use the fake tailnet (decision 0014).
-e2e:
+e2e: desktop-riftd
 	go build -tags rifttest -o bin/e2e/riftd ./cmd/riftd
 	go build -o bin/e2e/rift-server ./cmd/rift-server
 	go build -o bin/e2e/fake-tsapi ./test/fake-tsapi

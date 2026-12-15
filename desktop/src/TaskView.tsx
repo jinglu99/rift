@@ -201,8 +201,8 @@ export function TaskView(props: {
             <span className="spin" />
             <span>
               <b>本机后台服务 riftd 没有响应</b>，正在重连…
-              任务记录不会丢，恢复后自动补齐这段时间的输出。若 riftd
-              已退出，请在终端运行 <code>riftd up</code>
+              任务记录不会丢，恢复后自动补齐这段时间的输出。一直连不上的话，退出
+              Rift 再打开，它会重新启动后台服务。
             </span>
           </div>
         )}

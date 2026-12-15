@@ -63,8 +63,8 @@ export function Sidebar(props: {
   info: Info | null;
   online: boolean;
   devices: Device[];
-  devicesOpen: boolean;
-  onDevices: () => void;
+  settingsOpen: boolean;
+  onSettings: () => void;
   now: Date;
 }) {
   const devices = props.devices.length
@@ -135,11 +135,11 @@ export function Sidebar(props: {
           ))}
         </div>
         <button
-          className={`foot-row${props.devicesOpen ? ' on' : ''}`}
-          onClick={props.onDevices}
+          className={`foot-row${props.settingsOpen ? ' on' : ''}`}
+          onClick={props.onSettings}
         >
-          <Icon name="server" />
-          设备
+          <Icon name="settings" />
+          设置
         </button>
       </div>
     </aside>

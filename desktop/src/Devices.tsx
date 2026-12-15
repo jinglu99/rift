@@ -184,7 +184,8 @@ function AddPhone({
   );
 }
 
-export function DevicesView({
+// The device list in settings, with ways to add another computer or a phone.
+export function DevicesSection({
   devices,
   now,
 }: {
@@ -207,46 +208,36 @@ export function DevicesView({
         state: 'error',
         message:
           r.status === 409
-            ? '这台设备还没有加入 Rift，先在终端运行管理员给你的加入命令，再从这里添加其他设备。'
+            ? '这台设备还没有加入 Rift，先在上面的“服务端”里加入，再添加其他设备。'
             : `${kind ? '没能生成手机二维码' : '没能生成加入命令'}：${r.error}`,
       });
   };
-  const request = () => ask(undefined, setJoin);
   const copyTo =
     (set: (j: Join | ((j: Join) => Join)) => void) => async (text: string) => {
       await window.rift.copy(text);
       set((j) => (j.state === 'ready' ? { ...j, copied: true } : j));
     };
-  const copy = copyTo(setJoin);
 
   return (
-    <main className="main">
-      <div className="head">
-        <span className="title">设备</span>
-        <span className="route">{summary(list)}</span>
-        <span className="grow" />
-        <button className="hbtn" onClick={() => void request()}>
-          <Icon name="plus" size={14} />
-          添加设备
-        </button>
+    <section aria-label="设备">
+      <div className="gh">
+        设备<span className="gh-v">{summary(list)}</span>
       </div>
-      <div className="dbody">
-        <div className="dgrid">
-          {list.map((d) => (
-            <DeviceCard key={d.info.device_id || 'local'} d={d} now={now} />
-          ))}
-          <AddDevice
-            join={join}
-            onRequest={() => void request()}
-            onCopy={(t) => void copy(t)}
-          />
-          <AddPhone
-            join={phone}
-            onRequest={() => void ask('client', setPhone)}
-            onCopy={(t) => void copyTo(setPhone)(t)}
-          />
-        </div>
+      <div className="dgrid">
+        {list.map((d) => (
+          <DeviceCard key={d.info.device_id || 'local'} d={d} now={now} />
+        ))}
+        <AddDevice
+          join={join}
+          onRequest={() => void ask(undefined, setJoin)}
+          onCopy={(t) => void copyTo(setJoin)(t)}
+        />
+        <AddPhone
+          join={phone}
+          onRequest={() => void ask('client', setPhone)}
+          onCopy={(t) => void copyTo(setPhone)(t)}
+        />
       </div>
-    </main>
+    </section>
   );
 }

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { launch, type Rig } from './launch';
+import { spawnSync } from 'node:child_process';
+import { bundledRiftd, launch, type Rig, repoVersion } from './launch';
 
 let rig: Rig | undefined;
 test.afterEach(async () => {
@@ -15,12 +16,25 @@ async function newTask(rig: Rig, prompt: string) {
   await page.getByLabel('要做的事').press('Enter');
 }
 
-test('opens on a new task with this device and Claude Code', async () => {
+test('a device that has not joined opens in settings; new task offers this device', async () => {
   rig = await launch();
   const { page } = rig;
+  await expect(page.locator('.head .title')).toHaveText('设置');
+  await expect(page.getByLabel('邀请链接')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: '设备', exact: true }),
+  ).toHaveCount(0);
+
+  await page.getByRole('button', { name: '新建任务' }).click();
   await expect(page.getByText('要做什么？')).toBeVisible();
   await expect(page.getByLabel('引擎')).toHaveValue('claude-code');
   await expect(page.getByText('还没有任务')).toBeVisible();
+});
+
+test('the app ships riftd of the same version', () => {
+  const r = spawnSync(bundledRiftd(), ['version'], { encoding: 'utf8' });
+  expect(r.status).toBe(0);
+  expect(r.stdout.trim()).toBe(repoVersion());
 });
 
 test('new task waits for approval, ⌘↵ approves, and it finishes', async () => {
@@ -85,10 +99,24 @@ test('reconnects after riftd restarts and catches up', async () => {
   await expect(page.getByText('收到：你好')).toHaveCount(1);
 });
 
-test('says how to start riftd when it is not running', async () => {
+test('says the background service did not start, never asks for the terminal', async () => {
   rig = await launch({ withRiftd: false });
-  await expect(rig.page.getByText('连不上本机后台服务 riftd')).toBeVisible();
-  await expect(rig.page.getByText('riftd up', { exact: true })).toBeVisible();
+  const { page } = rig;
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('后台服务没能启动');
+  await expect(alert.getByRole('button', { name: '重试' })).toBeVisible();
+  await expect(page.getByText('riftd up')).toHaveCount(0);
+  await expect(page.getByText('终端')).toHaveCount(0);
+
+  await alert.getByRole('button', { name: '重试' }).click();
+  await expect(alert.getByRole('button', { name: '重试' })).toBeEnabled();
+  await expect(alert).toContainText('后台服务没能启动');
+
+  await rig.startRiftd();
+  await expect(page.getByText('后台服务没能启动')).toHaveCount(0, {
+    timeout: 15_000,
+  });
+  await expect(page.locator('.head .title')).toHaveText('设置');
 });
 
 test('the renderer runs under a content security policy', async () => {

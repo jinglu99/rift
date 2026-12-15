@@ -61,6 +61,8 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `make setup` | 安装桌面端和手机端依赖 |
 | `make check` | gofmt、go vet、go 单测和集成测试；桌面端类型检查、lint、vitest；手机端类型检查、jest |
 | `make e2e` | 编译 riftd、打包桌面端，用 Playwright 跑 e2e（不进 CI） |
+| `make desktop-riftd` | 按 `VERSION` 编译要放进桌面端安装包的 riftd 到 `bin/app/riftd`（决策 0029） |
+| `make desktop-package` | 编好 riftd 后打出桌面端安装包到 `desktop/out/make/` |
 | `make go-check` / `desktop-check` / `mobile-check` | 只检查一部分 |
 | `make fmt` | 自动格式化 Go 和桌面端 |
 | `make build` | 编译 Go 程序到 `bin/` |

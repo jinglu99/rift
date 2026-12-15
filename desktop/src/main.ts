@@ -10,8 +10,10 @@ import path from 'node:path';
 import started from 'electron-squirrel-startup';
 import { riftdRequest } from './riftd';
 import { devicePath, StreamHub } from './hub';
+import { ensureService, type ServiceState, systemDeps } from './service';
 import type {
   CreateTaskRequest,
+  Info,
   PermissionDecisionRequest,
   PermissionMode,
   SendMessageRequest,
@@ -49,8 +51,44 @@ const stream = new StreamHub({
   onConnection: (c) => target?.send('rift:connection', c),
 });
 
+// Started once per launch and on retry; closing windows or quitting never stops riftd (decision 0029).
+let service: ServiceState = { state: 'starting' };
+let ensuring: Promise<void> | null = null;
+const startService = () => {
+  ensuring ??= ensureService(
+    systemDeps({
+      bundled: app.isPackaged
+        ? path.join(process.resourcesPath, 'riftd')
+        : null,
+      appVersion: app.getVersion(),
+      info: () => riftdRequest<Info>('GET', '/v1/info'),
+    }),
+  )
+    .then((s) => {
+      service = s;
+    })
+    .finally(() => {
+      ensuring = null;
+    });
+  service = { state: 'starting' };
+  return ensuring;
+};
+
 app.whenReady().then(() => {
+  void startService();
+  ipcMain.handle('rift:service', async () => {
+    await ensuring;
+    return service;
+  });
+  ipcMain.handle('rift:service-retry', async () => {
+    await startService();
+    return service;
+  });
   ipcMain.handle('riftd:info', () => riftdRequest('GET', '/v1/info'));
+  // The link carries a join code: it is passed straight to riftd and never logged or kept here.
+  ipcMain.handle('riftd:join', (_e, link: string) =>
+    riftdRequest('POST', '/v1/join', { link: String(link ?? '') }),
+  );
   ipcMain.handle('riftd:workdirs', (_e, device: string) =>
     riftdRequest('GET', devicePath(String(device ?? ''), '/v1/workdirs')),
   );

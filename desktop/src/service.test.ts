@@ -1,0 +1,259 @@
+import { describe, expect, it } from 'vitest';
+import {
+  type Deps,
+  ensureService,
+  fallbackPath,
+  launchdBinary,
+  loginPathCommand,
+  parseLoginPath,
+  plan,
+  serviceFile,
+  systemdBinary,
+} from './service';
+import type { Reply } from './riftd';
+import type { Info } from '../../shared/types';
+
+const bundled = '/Applications/Rift.app/Contents/Resources/riftd';
+
+function info(version: string): Info {
+  return {
+    device_id: '',
+    name: 'mbp',
+    owner: '',
+    platform: 'darwin/arm64',
+    riftd_version: version,
+    protocol: 1,
+    agents: null,
+    workdirs: null,
+    load: { cpu: 0, mem_used: 0, mem_total: 0, disk: 0, running_tasks: 0 },
+  };
+}
+
+describe('plan', () => {
+  const base = {
+    override: false,
+    bundled,
+    registered: bundled,
+    running: info('0.2.0'),
+    appVersion: '0.2.0',
+  };
+  it.each([
+    ['nothing to do when all match', {}, { action: 'connect' }],
+    [
+      'skips everything with RIFTD_SOCKET',
+      { override: true, registered: null, running: null },
+      { action: 'connect' },
+    ],
+    [
+      'only connects without a bundled riftd (npm start)',
+      { bundled: null, registered: null },
+      { action: 'connect' },
+    ],
+    [
+      'installs when no service is registered',
+      { registered: null },
+      { action: 'install', reason: 'missing' },
+    ],
+    [
+      'installs when the service runs another riftd',
+      { registered: '/Users/me/Downloads/Rift.app/Contents/Resources/riftd' },
+      { action: 'install', reason: 'moved' },
+    ],
+    [
+      'installs when the registered service does not answer',
+      { running: null },
+      { action: 'install', reason: 'stopped' },
+    ],
+    [
+      'reinstalls when the running riftd is another version',
+      { running: info('0.1.1') },
+      { action: 'install', reason: 'outdated' },
+    ],
+  ])('%s', (_name, patch, want) => {
+    expect(plan({ ...base, ...patch })).toEqual(want);
+  });
+});
+
+describe('service file parsing', () => {
+  it('reads the binary from a launchd plist', () => {
+    const plist = `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>dev.rift.riftd</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Applications/R&amp;D/Rift.app/Contents/Resources/riftd</string>
+		<string>up</string>
+	</array>
+</dict>
+</plist>`;
+    expect(launchdBinary(plist)).toBe(
+      '/Applications/R&D/Rift.app/Contents/Resources/riftd',
+    );
+    expect(launchdBinary('<plist></plist>')).toBeNull();
+  });
+
+  it.each([
+    ['ExecStart=/opt/rift/riftd up', '/opt/rift/riftd'],
+    ['ExecStart="/opt/my rift/riftd" up', '/opt/my rift/riftd'],
+    ['ExecStart="/opt/a \\"b\\"/riftd" up', '/opt/a "b"/riftd'],
+    ['ExecStart=/opt/100%%/$$x/riftd up', '/opt/100%/$x/riftd'],
+  ])('reads the binary from %s', (line, want) => {
+    expect(systemdBinary(`[Service]\n${line}\nRestart=on-failure\n`)).toBe(
+      want,
+    );
+  });
+
+  it('returns null for a unit without ExecStart', () => {
+    expect(systemdBinary('[Service]\n')).toBeNull();
+  });
+
+  it('knows where each system keeps the service', () => {
+    expect(serviceFile('darwin', '/Users/me')?.path).toBe(
+      '/Users/me/Library/LaunchAgents/dev.rift.riftd.plist',
+    );
+    expect(serviceFile('linux', '/home/me')?.path).toBe(
+      '/home/me/.config/systemd/user/riftd.service',
+    );
+    expect(serviceFile('win32', 'C:\\Users\\me')).toBeNull();
+  });
+});
+
+describe('login PATH', () => {
+  it('ignores what rc files print around the PATH', () => {
+    const [shell, args] = loginPathCommand('/bin/zsh');
+    expect(shell).toBe('/bin/zsh');
+    expect(args[0]).toBe('-ilc');
+    expect(
+      parseLoginPath(
+        'welcome!\n__RIFT_PATH__/opt/homebrew/bin:/usr/bin__RIFT_PATH__',
+      ),
+    ).toBe('/opt/homebrew/bin:/usr/bin');
+    expect(parseLoginPath('no markers')).toBeNull();
+    expect(parseLoginPath('__RIFT_PATH____RIFT_PATH__')).toBeNull();
+  });
+
+  it('falls back to the usual CLI locations', () => {
+    expect(fallbackPath('/usr/bin:/bin', '/Users/me')).toBe(
+      '/usr/bin:/bin:/Users/me/.local/bin:/opt/homebrew/bin:/usr/local/bin',
+    );
+  });
+});
+
+type Call = { args: string[]; path: string };
+
+function deps(o: {
+  override?: boolean;
+  bundled?: string | null;
+  registered?: string | null;
+  // Successive /v1/info replies; the last one repeats.
+  infos: (Info | null)[];
+  install?: () => Promise<void>;
+}): { d: Deps; calls: Call[] } {
+  const calls: Call[] = [];
+  let i = 0;
+  let clock = 0;
+  const d: Deps = {
+    override: o.override ?? false,
+    bundled: o.bundled === undefined ? bundled : o.bundled,
+    appVersion: '0.2.0',
+    registered: async () =>
+      o.registered === undefined ? bundled : o.registered,
+    info: async (): Promise<Reply<Info>> => {
+      const v = o.infos[Math.min(i++, o.infos.length - 1)];
+      return v
+        ? { ok: true, status: 200, data: v }
+        : { ok: false, status: 0, error: '连不上' };
+    },
+    loginPath: async () => '/login/bin',
+    runRiftd: async (args, path) => {
+      calls.push({ args, path });
+      await o.install?.();
+    },
+    sleep: async (ms) => {
+      clock += ms;
+    },
+    now: () => clock,
+    timeoutMs: 2_000,
+  };
+  return { d, calls };
+}
+
+describe('ensureService', () => {
+  it('connects without installing when everything matches', async () => {
+    const { d, calls } = deps({ infos: [info('0.2.0')] });
+    await expect(ensureService(d)).resolves.toEqual({
+      state: 'ready',
+      managed: true,
+    });
+    expect(calls).toEqual([]);
+  });
+
+  it('skips the service entirely with RIFTD_SOCKET', async () => {
+    const { d, calls } = deps({
+      override: true,
+      registered: null,
+      infos: [null],
+    });
+    await expect(ensureService(d)).resolves.toEqual({
+      state: 'ready',
+      managed: false,
+    });
+    expect(calls).toEqual([]);
+  });
+
+  it.each([
+    ['not registered', { registered: null, infos: [null, info('0.2.0')] }],
+    [
+      'registered from another path',
+      { registered: '/old/riftd', infos: [info('0.2.0')] },
+    ],
+    [
+      'running an old version',
+      { infos: [info('0.1.1'), info('0.1.1'), info('0.2.0')] },
+    ],
+  ])(
+    'installs with the login PATH when %s, then waits for the new riftd',
+    async (_n, o) => {
+      const { d, calls } = deps(o);
+      await expect(ensureService(d)).resolves.toEqual({
+        state: 'ready',
+        managed: true,
+      });
+      expect(calls).toEqual([
+        { args: ['service', 'install'], path: '/login/bin' },
+      ]);
+    },
+  );
+
+  it('fails when the socket never comes up', async () => {
+    const { d } = deps({ registered: null, infos: [null] });
+    await expect(ensureService(d)).resolves.toEqual({
+      state: 'failed',
+      message: '等了 2 秒还是连不上后台服务',
+    });
+  });
+
+  it('fails when the old version keeps answering', async () => {
+    const { d } = deps({ infos: [info('0.1.1')] });
+    await expect(ensureService(d)).resolves.toEqual({
+      state: 'failed',
+      message: '后台服务还是旧版本 0.1.1，应为 0.2.0',
+    });
+  });
+
+  it('fails with the output of a failed service install', async () => {
+    const { d } = deps({
+      registered: null,
+      infos: [null],
+      install: async () => {
+        throw new Error('launchctl bootstrap: Input/output error');
+      },
+    });
+    await expect(ensureService(d)).resolves.toEqual({
+      state: 'failed',
+      message: '没能注册后台服务：launchctl bootstrap: Input/output error',
+    });
+  });
+});

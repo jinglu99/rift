@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type { ForgeConfig } from '@electron-forge/shared-types';
 import { MakerSquirrel } from '@electron-forge/maker-squirrel';
 import { MakerZIP } from '@electron-forge/maker-zip';
@@ -7,12 +9,24 @@ import { VitePlugin } from '@electron-forge/plugin-vite';
 import { FusesPlugin } from '@electron-forge/plugin-fuses';
 import { FuseV1Options, FuseVersion } from '@electron/fuses';
 
+// The app ships the same version of riftd and registers it as the background service (decision 0029).
+const riftd = path.resolve(__dirname, '..', 'bin', 'app', 'riftd');
+
 const config: ForgeConfig = {
   packagerConfig: {
     asar: true,
     appBundleId: 'wang.jinglu.rift',
+    extraResource: [riftd],
   },
   rebuildConfig: {},
+  hooks: {
+    prePackage: async () => {
+      if (!fs.existsSync(riftd))
+        throw new Error(
+          `${riftd} 不存在，请用 make desktop-package 或 make e2e 打包`,
+        );
+    },
+  },
   makers: [
     new MakerSquirrel({}),
     new MakerZIP({}, ['darwin']),

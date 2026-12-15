@@ -1,9 +1,10 @@
-import { useEffect, useReducer, useState } from 'react';
-import { DevicesView } from './DevicesView';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { NewTask } from './NewTask';
+import { SettingsView } from './SettingsView';
 import { Sidebar } from './Sidebar';
 import { initialState, reduce, taskKey } from '../../shared/state';
 import { TaskView } from './TaskView';
+import type { ServiceState } from './rift';
 import type { Device, Info } from '../../shared/types';
 
 function useNow(ms: number): Date {
@@ -15,7 +16,30 @@ function useNow(ms: number): Date {
   return now;
 }
 
-function Offline() {
+function Starting() {
+  return (
+    <main className="main">
+      <div className="head">
+        <span className="title">本机</span>
+      </div>
+      <div className="center">
+        <div className="offline" role="status">
+          <span className="spin" />
+          <p>正在启动本机后台服务…</p>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function Offline({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
   return (
     <main className="main">
       <div className="head">
@@ -23,12 +47,18 @@ function Offline() {
       </div>
       <div className="center">
         <div className="offline" role="alert">
-          <h2>连不上本机后台服务 riftd</h2>
-          <p>
-            Rift 需要这台电脑上运行
-            riftd。在终端运行下面的命令启动它，启动后这里会自动连上。
-          </p>
-          <div className="code">riftd up</div>
+          <h2>后台服务没能启动</h2>
+          <p>Rift 要靠这台电脑上的后台服务运行任务。{message}</p>
+          <button
+            className="btn primary"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void Promise.resolve(onRetry()).finally(() => setBusy(false));
+            }}
+          >
+            {busy ? '正在重试…' : '重试'}
+          </button>
         </div>
       </div>
     </main>
@@ -39,37 +69,57 @@ export function App() {
   const [state, dispatch] = useReducer(reduce, initialState);
   const [selected, setSelected] = useState<string | null>(null);
   const [info, setInfo] = useState<Info | null>(null);
-  const [devicesOpen, setDevicesOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [devices, setDevices] = useState<Device[]>([]);
+  const [service, setService] = useState<ServiceState>({ state: 'starting' });
+  const routed = useRef(false);
   const now = useNow(30_000);
   const online = state.connection === 'up';
-
-  useEffect(
-    () =>
-      window.rift.subscribe(
-        (notice) => dispatch({ type: 'notice', notice }),
-        (connection) => dispatch({ type: 'connection', connection }),
-      ),
-    [],
-  );
+  const ready = service.state === 'ready';
 
   useEffect(() => {
-    if (!online) return;
+    void window.rift.service().then(setService);
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    return window.rift.subscribe(
+      (notice) => dispatch({ type: 'notice', notice }),
+      (connection) => dispatch({ type: 'connection', connection }),
+    );
+  }, [ready]);
+
+  const loadInfo = () =>
     void window.rift.info().then((r) => r.ok && setInfo(r.data));
+
+  useEffect(() => {
+    if (online) loadInfo();
   }, [online]);
+
+  // A device that has not joined a server yet starts in settings, where it can join.
+  useEffect(() => {
+    if (!info || routed.current) return;
+    routed.current = true;
+    if (!info.server_url) setSettingsOpen(true);
+  }, [info]);
+
+  const retry = async () => {
+    setService({ state: 'starting' });
+    setService(await window.rift.retryService());
+  };
 
   useEffect(() => {
     if (!online) return;
     const load = () =>
       void window.rift.devices().then((r) => r.ok && setDevices(r.data));
     load();
-    const t = setInterval(load, devicesOpen ? 5_000 : 15_000);
+    const t = setInterval(load, settingsOpen ? 5_000 : 15_000);
     return () => clearInterval(t);
-  }, [online, devicesOpen]);
+  }, [online, settingsOpen]);
 
   const select = (id: string | null) => {
     setSelected(id);
-    setDevicesOpen(false);
+    setSettingsOpen(false);
   };
 
   useEffect(() => {
@@ -89,7 +139,7 @@ export function App() {
       if (e.metaKey && e.key === 'n') {
         e.preventDefault();
         setSelected(null);
-        setDevicesOpen(false);
+        setSettingsOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -100,8 +150,28 @@ export function App() {
   const task = selected ? state.tasks[selected] : undefined;
 
   let body;
-  if (!state.everConnected && state.connection === 'down') body = <Offline />;
-  else if (devicesOpen) body = <DevicesView devices={devices} now={now} />;
+  if (service.state === 'starting') body = <Starting />;
+  else if (service.state === 'failed')
+    body = <Offline message={service.message} onRetry={retry} />;
+  else if (!state.everConnected && state.connection === 'down')
+    body = (
+      <Offline message="现在连不上它，Rift 会自动重连。" onRetry={retry} />
+    );
+  else if (settingsOpen)
+    body = (
+      <SettingsView
+        info={info}
+        online={online}
+        service={service}
+        devices={devices}
+        now={now}
+        onJoined={(i) => {
+          setInfo(i);
+          void window.rift.devices().then((r) => r.ok && setDevices(r.data));
+        }}
+        onRefresh={loadInfo}
+      />
+    );
   else if (task)
     body = (
       <TaskView
@@ -126,15 +196,15 @@ export function App() {
     <div className="win">
       <Sidebar
         tasks={tasks}
-        selected={task && !devicesOpen ? task.key : null}
+        selected={task && !settingsOpen ? task.key : null}
         deviceName={deviceName}
         onSelect={select}
         onNew={() => select(null)}
         info={info}
         online={online}
         devices={devices}
-        devicesOpen={devicesOpen}
-        onDevices={() => setDevicesOpen(true)}
+        settingsOpen={settingsOpen}
+        onSettings={() => setSettingsOpen(true)}
         now={now}
       />
       {body}
