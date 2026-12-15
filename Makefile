@@ -4,7 +4,7 @@ PUBLIC_NPM := https://registry.npmjs.org
 VERSION := $(shell cat VERSION)
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: setup build dist release check go-check desktop-check mobile-check e2e fmt dev-riftd dev-desktop dev-mobile clean
+.PHONY: setup build dist release check go-check desktop-check mobile-check mobile-native e2e fmt dev-riftd dev-desktop dev-mobile clean
 
 setup:
 	cd desktop && npm ci --registry $(PUBLIC_NPM)
@@ -62,6 +62,10 @@ dev-riftd:
 
 dev-desktop:
 	cd desktop && npm start
+
+# Needs gomobile, the Android SDK/NDK and JDK 17; not part of check or CI.
+mobile-native:
+	scripts/mobile-native.sh
 
 dev-mobile:
 	cd mobile && npx expo start

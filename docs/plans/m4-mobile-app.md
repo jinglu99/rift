@@ -125,7 +125,7 @@ sequenceDiagram
 | 3 | Android release 签名密钥放哪里、APK 怎么分发（建议：密钥只在负责人电脑上，APK 作为 GitHub Release 附件） | 重要（凭证、外部服务） | 负责人 2026-12-15 确认：密钥只放在负责人电脑上，本地打包；CI 不签名 | 0026 |
 | 4 | 加入码分种类，手机用 `tag:rift-client` 且不进设备列表 | 一般 | 自定：按 3.2 实现；字段新增，不升协议版本 | 0022 |
 | 5 | 桌面和手机共用纯 TS 代码的方式 | 一般 | 自定：`shared/` 目录，桌面用相对路径、手机用 `@shared/*`（Metro `watchFolders`） | 0024 |
-| 6 | gomobile 需要 `golang.org/x/mobile`；本机访问不到 golang.org | 一般 | 自定：只在 `make mobile-native` 里临时加入 go.mod（同原型做法），不进项目依赖；网络不通时用 `GOPROXY` 环境变量指定镜像 | 待写 |
+| 6 | gomobile 需要 `golang.org/x/mobile`；本机访问不到 golang.org | 一般 | 自定：只在 `make mobile-native` 里临时加入 go.mod（同原型做法），不进项目依赖；网络不通时用 `GOPROXY` 环境变量指定镜像 | 0027 |
 | 7 | Android 上 tsnet 需要 `feature/androidbin`，并设置 `TS_LOGS_DIR`、`TMPDIR` | 一般 | 自定：按原型做法 | — |
 
 ## 6. 对长期文档的影响

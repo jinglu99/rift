@@ -41,6 +41,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `internal/server` | rift-server 的实现 |
 | `desktop/` | Electron Forge + Vite + React + Tailwind |
 | `mobile/` | Expo + expo-router；另见 `mobile/AGENTS.md` |
+| `mobile/native/riftbind` | gomobile 绑定入口，把 `internal/mobilenode` 包成 Android 库（决策 0027） |
 | `shared/` | 桌面和手机共用的纯 TS：协议类型、状态归约、格式化；不能引用 Node、Electron、React Native 或任何 npm 包（决策 0024） |
 | `test/integration` | 集成测试：编译真实 riftd 并经本地 socket 调用 |
 | `test/fake-agents` | 代替真实 `claude` / `agy` 的脚本，供集成测试和 e2e 使用 |
@@ -66,6 +67,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `make dist` | 编译 Linux amd64、Linux arm64 和 macOS arm64 的 riftd、rift-server 到 `bin/<系统>-<架构>/`，用于部署 |
 | `make release` | 在 `make dist` 基础上把二进制、`install.sh`（固定到当前版本）和 `SHA256SUMS` 整理到 `bin/release/`，推送 `v<版本>` 标签后 GitHub Actions 用它发布 Release |
 | `make dev-riftd` | 启动本机 riftd（本地 socket `~/.rift/riftd.sock` + 调试端口 `127.0.0.1:17443`） |
+| `make mobile-native` | 用 gomobile 把手机节点打成 AAR（需要 Android SDK/NDK、JDK 17；不进 check 和 CI，下载不通时设 `GOPROXY`） |
 | `make dev-desktop` / `make dev-mobile` | 启动桌面端 / Expo 开发服务器 |
 
 ## 开工前

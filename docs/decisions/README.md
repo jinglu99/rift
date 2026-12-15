@@ -76,3 +76,4 @@
 | [0024](0024-shared-ts.md) | 桌面和手机共用的纯 TS 放在 shared/ | 生效 |
 | [0025](0025-mobile-embedded-node.md) | 手机内嵌 Go 节点，界面经带密钥的回环接口访问 | 生效 |
 | [0026](0026-android-signing.md) | Android 签名密钥只放在负责人电脑上，本地打包 | 生效 |
+| [0027](0027-gomobile-outside-gomod.md) | gomobile 依赖不进 go.mod，只在打包手机节点时临时加入 | 生效 |
