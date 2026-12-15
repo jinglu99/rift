@@ -90,6 +90,20 @@
   .arow { display: flex; align-items: center; gap: 8px; height: 34px; padding-right: 8px; border-radius: var(--radius-control); font: 400 13px/18px var(--font-body); color: var(--color-text-tertiary); }
   .arow .n { color: var(--color-text); font-weight: 500; }
   .adhead { display: flex; align-items: center; gap: 4px; padding: 8px 12px; border-bottom: 0.5px solid var(--color-separator); }
+  /* 后台任务和侧边追问面板（决策 0043） */
+  .brow { display: flex; align-items: center; gap: 4px; }
+  .brow .arow { flex: 1; min-width: 0; }
+  .bout { margin: 0; padding: 8px 10px; border: 0.5px solid var(--color-separator); border-radius: 8px; background: var(--color-code); font: 400 12px/18px var(--font-mono); white-space: pre-wrap; }
+  .pnote { margin: 0 2px 6px; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .perr { font: 400 12px/17px var(--font-body); color: var(--color-error); }
+  .sq { flex: 1; padding: 12px; overflow: hidden; display: flex; flex-direction: column; gap: 8px; }
+  .sq .me { max-width: 85%; padding: 8px 12px; font: 400 13px/19px var(--font-body); }
+  .sq .say { font: 400 13px/20px var(--font-body); margin-bottom: 8px; }
+  .sqwait { display: flex; align-items: center; gap: 6px; font: 400 13px/18px var(--font-body); color: var(--color-text-tertiary); }
+  .sqask { padding: 8px 12px 12px; border-top: 0.5px solid var(--color-separator); }
+  .sqbox { display: flex; align-items: flex-end; gap: 8px; padding: 8px; border: 0.5px solid var(--color-separator); border-radius: 12px; background: var(--color-surface); }
+  .sqbox .ph { flex: 1; min-height: 38px; font: 400 13px/19px var(--font-body); color: var(--color-text-tertiary); }
+  .sqbox .go { display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; border-radius: 50%; background: var(--color-text); color: var(--color-surface); opacity: 0.4; }
   .spin { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--color-separator); border-top-color: var(--color-text-tertiary); }
   /* 一轮进行中的排队与插话（决策 0037） */
   .queue { max-width: 720px; margin: 0 auto 8px; padding: 6px 6px 6px 12px; border: 0.5px solid var(--color-separator); border-radius: 12px; background: var(--color-surface); }
@@ -422,14 +436,18 @@
     comp.prepend(err);
   }
   // 决策 0039：右侧栏按标签放面板；props.panels = add（添加面板页）/ review（审查）/ agents（子 agent 列表）/ agent（进入某个子 agent）
+  // 决策 0043：background（后台任务列表）/ bgout（看一条后台命令的输出）/ side（侧边追问）
   if (props.panels) {
     var host = props.panels === 'agent' ? drawer : changes;
     (props.panels === 'agent' ? changes : drawer).remove();
     document.getElementById('panel-btn').classList.add('on');
-    var tabs = props.panels === 'add' ? [] : props.panels === 'review' ? [['审查', 2, true]] : [['审查', 2, false], ['子 agent', 2, true]];
+    var tabs = props.panels === 'add' ? [] : props.panels === 'review' ? [['审查', 2, true]]
+      : props.panels === 'background' || props.panels === 'bgout' ? [['审查', 2, false], ['后台任务', 3, true]]
+      : props.panels === 'side' ? [['审查', 2, false], ['侧边追问', '', true]]
+      : [['审查', 2, false], ['子 agent', 2, true]];
     var bar = host.querySelector('.itabs');
     bar.innerHTML = tabs.map(function (t) {
-      return '<span class="ptab' + (t[2] ? ' on' : '') + '">' + t[0] + '<span class="tnum">' + t[1] + '</span><span class="x"><ryugi-icon name="x" size="12"></ryugi-icon></span></span>';
+      return '<span class="ptab' + (t[2] ? ' on' : '') + '">' + t[0] + (t[1] === '' ? '' : '<span class="tnum">' + t[1] + '</span>')<span class="x"><ryugi-icon name="x" size="12"></ryugi-icon></span></span>';
     }).join('') + '<span style="flex:1"></span><span class="ibtn icon' + (props.panels === 'add' ? ' on' : '') + '"><ryugi-icon name="plus" size="14"></ryugi-icon></span>';
     if (props.panels === 'agent') {
       var head = document.createElement('div');
@@ -444,13 +462,40 @@
       if (props.panels === 'add') {
         var rows = [
           ['folder', '文件浏览器', '', ''], ['file-diff', '审查', '查看代码改动与审查结果', '⌘D'], ['bot', '子 agent', '查看子任务的进度与结果', ''],
-          ['activity', '后台任务', '', ''], ['message-circle', '新建侧边追问', '', ''], ['globe', '浏览器', '', ''], ['terminal', '终端', '', '']];
+          ['activity', '后台任务', '跟踪后台运行的进度与输出', ''], ['message-circle', '侧边追问', '基于主任务上下文独立提问', ''], ['globe', '浏览器', '', ''], ['terminal', '终端', '', '']];
         body.className = 'addp';
         body.innerHTML = '<div class="eb">右侧栏</div><h2>添加面板</h2><p>在右侧追问、查看文件或使用工具，与主任务并行工作。</p>' + rows.map(function (r) {
           var on = !!r[2];
           return '<div class="row' + (on ? '' : ' off') + '"><span class="ic"><ryugi-icon name="' + r[0] + '" size="16"></ryugi-icon></span><span class="tx"><span class="nm">' + r[1] + '</span><span class="ds">' + (on ? r[2] : '即将推出') + '</span></span>' +
             (r[3] ? '<span class="kbd">' + r[3] + '</span>' : '') + (on ? '<ryugi-icon name="chevron-right" size="14"></ryugi-icon>' : '') + '</div>';
         }).join('') + '<div class="foot">也可通过顶部 + 按钮选择面板</div>';
+      } else if (props.panels === 'background') {
+        body.className = 'rv';
+        var brow = function (icon, label, state, at, stop) {
+          return '<div class="brow"><div class="arow" style="padding-left:12px"><ryugi-icon name="' + icon + '" size="14"></ryugi-icon><span class="n grow">' + label + '</span><span>' + state + ' · ' + at + ' 开始</span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>' + (stop ? '<span class="sbtn">终止</span>' : '') + '</div>';
+        };
+        body.innerHTML =
+          brow('terminal', '启动开发服务器', '<span class="run bg"><i class="spin"></i>后台运行中</span>', '14:02', true) +
+          brow('bot', '检查其他调用方', '<span class="run bg"><i class="spin"></i>后台运行中</span>', '14:05', true) +
+          brow('terminal', 'go test ./... -count=1', '<span class="run done"><ryugi-icon name="check" size="12"></ryugi-icon>已完成</span>', '13:48', false);
+      } else if (props.panels === 'bgout') {
+        var bh = document.createElement('div');
+        bh.className = 'adhead';
+        bh.innerHTML = '<span class="ibtn"><ryugi-icon name="chevron-left" size="14"></ryugi-icon>返回列表</span><span class="dtitle grow">启动开发服务器</span><span class="run bg"><i class="spin"></i>后台运行中</span><span class="sbtn">终止</span>';
+        host.appendChild(bh);
+        body.className = 'rv';
+        body.innerHTML = '<div class="pnote">输出较长，只显示最后 8 KB（共 23 KB）</div><pre class="bout">  VITE v7.1.3  ready in 412 ms\n\n  ➜  Local:   http://localhost:5173/\n  ➜  Network: use --host to expose\n\n14:06:12 [vite] page reload src/App.tsx\n14:06:40 [vite] hmr update /src/Feed.tsx\n14:07:03 [vite] hmr update /src/Feed.tsx</pre>';
+      } else if (props.panels === 'side') {
+        body.className = 'sq';
+        body.innerHTML =
+          '<div class="me">replay 那个 bug 现在找到原因了吗？</div>' +
+          '<div class="say">找到了：<code>Since</code> 查询用的是 <code>seq &gt;= lastSeq</code>，重连时会把最后一条再发一次。主任务正在改成 <code>lastSeq+1</code> 并补测试。</div>' +
+          '<div class="me">改完需要重启 riftd 吗？</div>' +
+          '<div class="sqwait"><i class="spin"></i>思考中</div>';
+        host.appendChild(body);
+        body = document.createElement('div');
+        body.className = 'sqask';
+        body.innerHTML = '<div class="sqbox"><span class="ph">问一个和主任务有关的问题</span><span class="go"><ryugi-icon name="arrow-up" size="14"></ryugi-icon></span></div>';
       } else if (props.panels === 'review') {
         body.className = 'rv';
         body.innerHTML =

@@ -434,7 +434,7 @@
       "page": "desktop",
       "w": 1280,
       "h": 800,
-      "title": "主界面 · 右侧栏空着或点 + 时显示「添加面板」（本批只开放审查和子 agent）",
+      "title": "主界面 · 右侧栏空着或点 + 时显示「添加面板」（文件浏览器、浏览器、终端即将推出）",
       "props": {
         "panels": "add"
       },
@@ -534,6 +534,42 @@
       },
       "x": 4080,
       "y": 9853
+    },
+    "d-panels-background": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "y": 1433,
+      "title": "主界面 · 「后台任务」面板列出在后台跑过的命令和子 agent，运行中的可以终止",
+      "props": {
+        "panels": "background"
+      },
+      "x": 6800
+    },
+    "d-panels-bgout": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "y": 1433,
+      "title": "主界面 · 点后台命令看它最近的输出（运行中每 2 秒刷新，只显示最后 8 KB）",
+      "props": {
+        "panels": "bgout"
+      },
+      "x": 8160
+    },
+    "d-panels-side": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "y": 1433,
+      "title": "主界面 · 「侧边追问」面板：基于主任务上下文提问，回答只在这里，不打断主任务",
+      "props": {
+        "panels": "side"
+      },
+      "x": 9520
     }
   },
   "groups": {

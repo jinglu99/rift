@@ -92,4 +92,5 @@
 | [0040](0040-projects.md) | 工作目录改叫“项目”：名称、字母图标和初始化脚本（`GET/PUT /v1/projects`、重跑接口、`init_script_*` 事件） | 生效 |
 | [0041](0041-ask-and-plan-cards.md) | AskUserQuestion 和 ExitPlanMode 永远交给用户：提问卡片带回答，计划卡片批准或退回修改 | 生效 |
 | [0042](0042-app-icon.md) | 应用图标由 scripts/icons.cjs 一处生成 | 生效 |
+| [0043](0043-background-and-side-question-panels.md) | 后台任务面板（经 Claude 读后台命令输出）和侧边追问面板（查询接口、问答存 SQLite） | 生效 |
 | [0045](0045-sidebar-project-menu.md) | 左侧栏项目分组的悬停按钮和“更多操作”菜单；隐藏项目只存在桌面端 localStorage | 生效 |

@@ -87,7 +87,7 @@ sequenceDiagram
  "suggested_prefix":"go test"}
 ```
 
-事件类型：`user_message`、`text_delta`、`assistant_text`、`tool_call`、`tool_result`、`permission_request`、`permission_resolved`（带 `decision`、`by`、`reason`：`user` / `auto` / `cancelled` / `expired`；批准提问时带 `answers`，用户拒绝时 `text` 为拒绝说明，决策 0041 追加）、`turn_done`（带 `is_error`、费用）、`status`（任务状态变化）、`error`、`raw`（不认识的消息，原样保留）、`title`（任务改名，`text` 为新标题；决策 0033 追加，客户端不认识的类型一律忽略）、`queue`（排队消息有变化，`queue` 为当前完整队列、空队列省略，`queue_paused` 为是否暂停；决策 0037 追加）、`task_started`（某个工具调用作为 Agent 任务运行：`tool_use_id`、`agent_task_id`、`background`；转到后台后再发一次带 `background: true`；决策 0038 追加）、`task_finished`（`tool_use_id`、`agent_task_id`、`step_status`：`completed` / `failed` / `stopped`，`text` 为摘要；决策 0038 追加）、`init_script_start`（`text` 为要交给 Agent 的第一条消息）、`init_script_output`（`text` 为一段输出）、`init_script_done`（`is_error`、`text` 为失败原因）（后三个决策 0040 追加）。
+事件类型：`user_message`、`text_delta`、`assistant_text`、`tool_call`、`tool_result`、`permission_request`、`permission_resolved`（带 `decision`、`by`、`reason`：`user` / `auto` / `cancelled` / `expired`；批准提问时带 `answers`，用户拒绝时 `text` 为拒绝说明，决策 0041 追加）、`turn_done`（带 `is_error`、费用）、`status`（任务状态变化）、`error`、`raw`（不认识的消息，原样保留）、`title`（任务改名，`text` 为新标题；决策 0033 追加，客户端不认识的类型一律忽略）、`queue`（排队消息有变化，`queue` 为当前完整队列、空队列省略，`queue_paused` 为是否暂停；决策 0037 追加）、`task_started`（某个工具调用作为 Agent 任务运行：`tool_use_id`、`agent_task_id`、`background`；转到后台后再发一次带 `background: true`；决策 0038 追加）、`task_finished`（`tool_use_id`、`agent_task_id`、`step_status`：`completed` / `failed` / `stopped`，`text` 为摘要；决策 0038 追加）、`init_script_start`（`text` 为要交给 Agent 的第一条消息）、`init_script_output`（`text` 为一段输出）、`init_script_done`（`is_error`、`text` 为失败原因）（后三个决策 0040 追加）。侧边追问和后台输出不产生事件（决策 0043）；Claude 推的 `control_request_progress` 当作静默消息丢弃。
 
 本地接口（只在本地 socket 和 `--dev-listen` 上提供；tailnet 接口仍全部经 `auth.Remote` 拒绝，新路径加进 `TestRemoteDeniesByDefault`）：
 
@@ -112,6 +112,9 @@ sequenceDiagram
 | POST | `/v1/tasks/{id}/steps/{tool_use_id}/stop` | — | `{}`（Claude 应答后返回，最多等 10 秒） | 400 Agent 不支持、这一步没有 task_id；404 任务或这一步不存在；409 这一步已结束；502 Claude 拒绝或超时，带 Claude 的原因（决策 0038 追加） |
 | POST | `/v1/tasks/{id}/steps/{tool_use_id}/background` | — | `{}`（同时追加 `task_started`，`background: true`） | 400 Agent 不支持、已经在后台；404；409；502 同上（决策 0038 追加） |
 | POST | `/v1/tasks/{id}/init-script/retry` | — | 202（重跑当前的初始化脚本，成功后把第一条消息交给 Agent） | 403 不是设备主人；404；409 脚本正在运行、第一条消息已交给 Agent（决策 0040 追加） |
+| GET | `/v1/tasks/{id}/steps/{tool_use_id}/output` | — | `StepOutput`：`{"output","total_bytes","truncated"}`，命令最后 8 KiB 的输出（经 Claude 的 `get_task_output`，最多等 10 秒；不读 `output_file`） | 400 Agent 不支持、这一步没有 task_id；404 任务或这一步不存在；409 Claude Code 已退出；502 Claude 拒绝（如子 agent）或超时（决策 0043 追加） |
+| GET | `/v1/tasks/{id}/side-questions` | — | `[SideQuestion]`（`id`、`question`、`answer`、`status`：`pending` / `answered` / `failed`、`error`、`created_at`、`answered_at`，最早的在前） | 404（决策 0043 追加） |
+| POST | `/v1/tasks/{id}/side-questions` | `{"question"}` | 202 `SideQuestion`（`pending`；riftd 在后台发 `side_question`，最多等 5 分钟，结果写回记录） | 400 空问题、Agent 不支持；404；409 Claude Code 没在运行、上一个追问还没答完（决策 0043 追加） |
 | PUT | `/v1/tasks/{id}/permission_mode` | `{"permission_mode"}` | `Task` | 400 |
 | PUT | `/v1/tasks/{id}/title` | `{"title"}` | `Task`（同时追加 `title` 事件） | 400 去掉首尾空白后为空、超过 100 字；404（决策 0033 追加） |
 | GET | `/v1/commands?agent=claude-code&workdir=<目录>` | — | `[SlashCommand]`（`name` 不带斜杠、`description`、`argument_hint`；不支持的引擎返回 `[]`） | 400 目录不在白名单、不是绝对路径、引擎不认识；502 取不到（没装、没登录、10 秒超时）（决策 0036 追加） |
@@ -134,6 +137,12 @@ CREATE TABLE client_msgs (task_id TEXT, client_msg_id TEXT, PRIMARY KEY (task_id
 CREATE TABLE queued_msgs (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
   task_id TEXT NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE INDEX queued_msgs_task ON queued_msgs (task_id, seq);
+-- 迁移 3（决策 0043）：侧边追问，随任务删除
+CREATE TABLE side_questions (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
+  task_id TEXT NOT NULL REFERENCES tasks (id) ON DELETE CASCADE, question TEXT NOT NULL,
+  answer TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, error TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL, answered_at TEXT NOT NULL DEFAULT '');
+CREATE INDEX side_questions_task ON side_questions (task_id, seq);
 ```
 
 不落盘：任何令牌、环境变量；“总是允许”的前缀只在内存。工作目录白名单在 `~/.rift/config.json`（权限 0600）。
@@ -179,6 +188,7 @@ CREATE INDEX queued_msgs_task ON queued_msgs (task_id, seq);
 | 排队的消息（决策 0037） | 这一轮正常结束才发队首一条；等审批时不发；中断、出错、进程退出后队列暂停，`queue/resume` 才继续；riftd 重启后队列还在且保持暂停 |
 | 初始化脚本退出码非 0 / 超过 10 分钟 | 任务 error，`last_error` 为“初始化脚本失败（退出码 N）”/“初始化脚本超时”，不启动 Agent；重跑接口读当前脚本再跑（决策 0040） |
 | 初始化脚本运行中点中断 / riftd 重启 | 整个进程组被杀，任务 interrupted；第一条消息留在 `init_script_start` 里，重跑后照常交给 Agent |
+| 侧边追问（决策 0043） | Claude Code 没在运行时 409，不自动拉起；同一任务同时只有一个没答完的追问；有追问在答时不做空闲回收；riftd 重启时把没答完的追问标为失败 |
 
 ## 4. 测试计划
 
@@ -225,3 +235,4 @@ CREATE INDEX queued_msgs_task ON queued_msgs (task_id, seq);
 | 2026-12-14 | 实现中细化：按档位自动放行或拒绝的请求也记 `permission_request` + `permission_resolved(reason=auto)`，便于事后查看；一轮以 `is_error` 结束但没有错误文字时，`last_error` 写“这一轮没有正常结束”；SSE 订阅者跟不上时断开，由客户端带 seq 重连；`riftd up` 增加 `--data-dir`（默认 `~/.rift`）；新建任务重复 `client_msg_id` 返回 409 |
 | 2026-12-14 | 完成：CSP 只在打包时由 Vite 插件写入 `index.html`（开发服务器需要内联脚本做热更新）；手机端 lint 用 oxlint / oxfmt；Node 版本由 `.nvmrc` 固定为 26；`VERSION` 定为 0.1.0，rift-server 增加 `rift-server version`。改动面板的真实 Edit 数据只有单测覆盖，假 Claude 不改文件，界面待登录后人工看 |
 | 2026-12-15 | 反馈 #16（决策 0038）：新增 `task_started` / `task_finished` 事件和单步终止、转到后台两个接口；有后台步骤在跑时不做空闲回收，进程退出时给后台步骤补 `task_finished` |
+| 2026-12-15 | 反馈 #19 第 2 批（决策 0043）：新增读后台输出、侧边追问两组接口和 `side_questions` 表；没有新事件类型 |
