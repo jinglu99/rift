@@ -231,7 +231,7 @@ func TestTokenRenewalAndOutage(t *testing.T) {
 func TestForward(t *testing.T) {
 	var got []string
 	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got = append(got, r.Method+" "+r.URL.RequestURI()+" "+r.Header.Get("Authorization"))
+		got = append(got, r.Method+" "+r.URL.RequestURI()+" "+r.Header.Get("Authorization")+" "+r.Header.Get("Content-Type"))
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusTeapot)
 		_, _ = w.Write([]byte(`{"ok":true}`))
@@ -244,6 +244,11 @@ func TestForward(t *testing.T) {
 	}{
 		{"GET", "devices", true},
 		{"DELETE", "devices/d1", true},
+		{"GET", "devices/d1/shares", true},
+		{"POST", "admin/users/u1/enable", true},
+		{"PUT", "devices//shares", false},
+		{"DELETE", "devices/", false},
+		{"GET", "account/", false},
 		{"PUT", "devices/d1/shares", true},
 		{"DELETE", "devices/d1/shares", true},
 		{"PUT", "password", true},
@@ -269,6 +274,7 @@ func TestForward(t *testing.T) {
 	} {
 		got = nil
 		req := httptest.NewRequest(tc.method, "/x?user_id=u2", strings.NewReader(`{}`))
+		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
 		c.Forward(w, req, tc.rest)
 		if !tc.ok {
@@ -277,7 +283,7 @@ func TestForward(t *testing.T) {
 			}
 			continue
 		}
-		if w.Code != http.StatusTeapot || len(got) != 1 || got[0] != tc.method+" /v1/"+tc.rest+"?user_id=u2 Bearer cred" || w.Body.String() != `{"ok":true}` {
+		if w.Code != http.StatusTeapot || len(got) != 1 || got[0] != tc.method+" /v1/"+tc.rest+"?user_id=u2 Bearer cred application/json" || w.Body.String() != `{"ok":true}` {
 			t.Errorf("%s %s = %d %q %v", tc.method, tc.rest, w.Code, w.Body.String(), got)
 		}
 	}
@@ -318,5 +324,26 @@ func TestProvidersRoundTrip(t *testing.T) {
 	}
 	if err := c.DeleteProvider(ctx, "p_1", 1); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The account is made even when the device step fails, so the answer may come back without a login; an answer
+// that is not what was asked for is an error too.
+func TestAnswersWithoutWhatWasAskedFor(t *testing.T) {
+	broken := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/invites/c0de/accept" {
+			_ = json.NewEncoder(w).Encode(protocol.AcceptInviteResponse{Account: protocol.Account{Login: "bob"}})
+			return
+		}
+		_, _ = w.Write([]byte("[]"))
+	}))
+	defer broken.Close()
+	d := device(protocol.KindComputer)
+	_, key, err := AcceptInvite(context.Background(), nil, broken.URL, "c0de", protocol.AcceptInviteRequest{Login: "bob", Password: "bob password", Device: &d})
+	if err == nil || err.Error() != "服务端没有为这台设备登录" || key != "" {
+		t.Fatalf("accepted without a login = %q %v", key, err)
+	}
+	if _, _, err := Login(context.Background(), nil, broken.URL, protocol.LoginRequest{Login: "bob", Password: "bob password", Device: d}); err == nil || !strings.Contains(err.Error(), "rift-server response") {
+		t.Fatalf("answer that is not a login = %v", err)
 	}
 }

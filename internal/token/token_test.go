@@ -76,6 +76,10 @@ func TestVerifyRejects(t *testing.T) {
 		{"missing user", Sign(priv, Claims{Device: "dDEV", Key: kh, Node: "nDEV", IssuedAt: good.IssuedAt, Expires: good.Expires}), now},
 		{"missing device", Sign(priv, Claims{User: "u1", Key: kh, Node: "nDEV", IssuedAt: good.IssuedAt, Expires: good.Expires}), now},
 		{"missing key (legacy format)", Sign(priv, Claims{User: "u1", Device: "dDEV", Node: "nDEV", IssuedAt: good.IssuedAt, Expires: good.Expires}), now},
+		// Correctly signed by the server, but the payload is not the base64 of a claims object.
+		{"signed payload that is not encoded", "!." + base64.RawURLEncoding.EncodeToString(ed25519.Sign(priv, []byte("!"))), now},
+		{"signed payload that is not claims", base64.RawURLEncoding.EncodeToString([]byte("[]")) + "." +
+			base64.RawURLEncoding.EncodeToString(ed25519.Sign(priv, []byte(base64.RawURLEncoding.EncodeToString([]byte("[]"))))), now},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
