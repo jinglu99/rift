@@ -37,6 +37,8 @@ type Task struct {
 	UpdatedAt      string         `json:"updated_at"`
 	LastSeq        int64          `json:"last_seq"`
 	LastError      string         `json:"last_error"`
+	// Archived tasks are hidden from task lists by default (decision 0055).
+	Archived bool `json:"archived"`
 }
 
 type EventType string
@@ -189,6 +191,16 @@ type SetPermissionModeRequest struct {
 
 type SetTitleRequest struct {
 	Title string `json:"title"`
+}
+
+// ArchiveTasksRequest archives every finished task in one project (POST /v1/tasks/archive).
+type ArchiveTasksRequest struct {
+	Workdir string `json:"workdir"`
+}
+
+// ArchiveTasksResponse lists the tasks this request archived.
+type ArchiveTasksResponse struct {
+	TaskIDs []string `json:"task_ids"`
 }
 
 // SlashCommand is one entry of GET /v1/commands; Name has no leading slash.

@@ -282,6 +282,10 @@ func (m *Manager) setStatus(ctx context.Context, t *task, s protocol.TaskStatus,
 		return nil
 	}
 	t.t.Status, t.t.LastError = s, lastErr
+	// A task that starts working again must not stay hidden in the archive (decision 0055).
+	if s == protocol.TaskRunning || s == protocol.TaskWaiting {
+		t.t.Archived = false
+	}
 	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventStatus, Status: s, Text: lastErr}); err != nil {
 		return err
 	}

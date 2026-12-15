@@ -276,6 +276,22 @@ func (s Services) mount(mux *http.ServeMux) {
 		t, err := s.Tasks.SetTitle(r.Context(), r.PathValue("id"), req.Title)
 		reply(w, http.StatusOK, t, err)
 	})
+	mux.HandleFunc("POST /v1/tasks/{id}/archive", func(w http.ResponseWriter, r *http.Request) {
+		t, err := s.Tasks.SetArchived(r.Context(), r.PathValue("id"), true)
+		reply(w, http.StatusOK, t, err)
+	})
+	mux.HandleFunc("POST /v1/tasks/{id}/unarchive", func(w http.ResponseWriter, r *http.Request) {
+		t, err := s.Tasks.SetArchived(r.Context(), r.PathValue("id"), false)
+		reply(w, http.StatusOK, t, err)
+	})
+	mux.HandleFunc("POST /v1/tasks/archive", func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.ArchiveTasksRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		ids, err := s.Tasks.ArchiveWorkdir(r.Context(), req.Workdir)
+		reply(w, http.StatusOK, protocol.ArchiveTasksResponse{TaskIDs: ids}, err)
+	})
 	mux.HandleFunc("GET /v1/commands", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		list, err := s.Tasks.Commands(r.Context(), protocol.AgentKind(q.Get("agent")), q.Get("workdir"))
@@ -455,7 +471,8 @@ func reply(w http.ResponseWriter, status int, v any, err error) {
 	case errors.Is(err, tasks.ErrWaiting), errors.Is(err, tasks.ErrNotRunning), errors.Is(err, tasks.ErrDuplicate),
 		errors.Is(err, tasks.ErrQueuedGone), errors.Is(err, tasks.ErrStepFinished), errors.Is(err, tasks.ErrNoProcess),
 		errors.Is(err, tasks.ErrInitRunning), errors.Is(err, tasks.ErrInitPending), errors.Is(err, tasks.ErrInitDelivered),
-		errors.Is(err, tasks.ErrSideIdle), errors.Is(err, tasks.ErrSideBusy):
+		errors.Is(err, tasks.ErrSideIdle), errors.Is(err, tasks.ErrSideBusy),
+		errors.Is(err, tasks.ErrArchiveRunning), errors.Is(err, tasks.ErrArchiveWaiting):
 		writeError(w, http.StatusConflict, err.Error())
 	default:
 		log.Printf("api: %v", err)

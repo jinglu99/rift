@@ -220,6 +220,10 @@ func TestTaskLifecycleSurvivesRestart(t *testing.T) {
 	if ev := lastOf(r.events(task.ID), protocol.EventTitle); ev.Text != "跑测试" {
 		t.Fatalf("title event %+v", ev)
 	}
+	var archived protocol.Task
+	if code := r.do("POST", "/v1/tasks/"+task.ID+"/archive", nil, &archived); code != 200 || !archived.Archived {
+		t.Fatalf("archive: %d %+v", code, archived)
+	}
 	var cmds []protocol.SlashCommand
 	q := url.Values{"agent": {"claude-code"}, "workdir": {workdir}}
 	if code := r.do("GET", "/v1/commands?"+q.Encode(), nil, &cmds); code != 200 || len(cmds) == 0 || cmds[0].Name != "compact" {
@@ -244,8 +248,8 @@ func TestTaskLifecycleSurvivesRestart(t *testing.T) {
 		t.Fatalf("pending approval after restart %+v", res)
 	}
 	var reloaded protocol.Task
-	if r.do("GET", "/v1/tasks/"+task.ID, nil, &reloaded); reloaded.Title != "跑测试" {
-		t.Fatalf("title after restart %q", reloaded.Title)
+	if r.do("GET", "/v1/tasks/"+task.ID, nil, &reloaded); reloaded.Title != "跑测试" || !reloaded.Archived {
+		t.Fatalf("title or archive after restart %+v", reloaded)
 	}
 	after := r.events(task.ID)
 	if len(after) != len(before) || after[len(after)-1].Seq != before[len(before)-1].Seq {

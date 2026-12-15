@@ -37,6 +37,7 @@ var migrations = []string{
 		question TEXT NOT NULL, answer TEXT NOT NULL DEFAULT '', status TEXT NOT NULL,
 		error TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, answered_at TEXT NOT NULL DEFAULT '');
 	CREATE INDEX side_questions_task ON side_questions (task_id, seq);`,
+	`ALTER TABLE tasks ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;`,
 }
 
 type Store struct {
@@ -99,20 +100,20 @@ func migrate(ctx context.Context, db *sql.DB, migrations []string, program strin
 
 func (s *Store) stamp() string { return s.now().UTC().Format(time.RFC3339Nano) }
 
-const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error`
+const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived`
 
 func scanTask(row interface{ Scan(...any) error }) (protocol.Task, error) {
 	var t protocol.Task
 	err := row.Scan(&t.ID, &t.Title, &t.Agent, &t.Workdir, &t.PermissionMode, &t.Status, &t.AgentSessionID,
-		&t.Model, &t.CreatedAt, &t.UpdatedAt, &t.LastSeq, &t.LastError)
+		&t.Model, &t.CreatedAt, &t.UpdatedAt, &t.LastSeq, &t.LastError, &t.Archived)
 	return t, err
 }
 
 // CreateTask inserts t, filling in the timestamps; LastSeq starts at 0.
 func (s *Store) CreateTask(ctx context.Context, t protocol.Task) (protocol.Task, error) {
 	t.CreatedAt, t.UpdatedAt, t.LastSeq = s.stamp(), s.stamp(), 0
-	_, err := s.db.ExecContext(ctx, `INSERT INTO tasks (`+taskCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-		t.ID, t.Title, t.Agent, t.Workdir, t.PermissionMode, t.Status, t.AgentSessionID, t.Model, t.CreatedAt, t.UpdatedAt, t.LastSeq, t.LastError)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO tasks (`+taskCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		t.ID, t.Title, t.Agent, t.Workdir, t.PermissionMode, t.Status, t.AgentSessionID, t.Model, t.CreatedAt, t.UpdatedAt, t.LastSeq, t.LastError, t.Archived)
 	if err != nil {
 		return protocol.Task{}, fmt.Errorf("insert task: %w", err)
 	}
@@ -121,8 +122,8 @@ func (s *Store) CreateTask(ctx context.Context, t protocol.Task) (protocol.Task,
 
 // UpdateTask writes the mutable fields; id, timestamps of creation and last_seq are owned by the store.
 func (s *Store) UpdateTask(ctx context.Context, t protocol.Task) (protocol.Task, error) {
-	res, err := s.db.ExecContext(ctx, `UPDATE tasks SET title=?, permission_mode=?, status=?, model=?, last_error=?, updated_at=? WHERE id=?`,
-		t.Title, t.PermissionMode, t.Status, t.Model, t.LastError, s.stamp(), t.ID)
+	res, err := s.db.ExecContext(ctx, `UPDATE tasks SET title=?, permission_mode=?, status=?, model=?, last_error=?, archived=?, updated_at=? WHERE id=?`,
+		t.Title, t.PermissionMode, t.Status, t.Model, t.LastError, t.Archived, s.stamp(), t.ID)
 	if err != nil {
 		return protocol.Task{}, fmt.Errorf("update task: %w", err)
 	}
@@ -130,6 +131,18 @@ func (s *Store) UpdateTask(ctx context.Context, t protocol.Task) (protocol.Task,
 		return protocol.Task{}, ErrNotFound
 	}
 	return s.Task(ctx, t.ID)
+}
+
+// SetArchived changes only the archive flag, leaving updated_at alone so an unarchived task returns to its place.
+func (s *Store) SetArchived(ctx context.Context, id string, archived bool) (protocol.Task, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE tasks SET archived=? WHERE id=?`, archived, id)
+	if err != nil {
+		return protocol.Task{}, fmt.Errorf("archive task: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return protocol.Task{}, ErrNotFound
+	}
+	return s.Task(ctx, id)
 }
 
 func (s *Store) Task(ctx context.Context, id string) (protocol.Task, error) {

@@ -80,6 +80,8 @@ export type Task = {
   updated_at: string;
   last_seq: number;
   last_error: string;
+  // Hidden from task lists by default (decision 0055); riftd before it omits the field.
+  archived?: boolean;
 };
 
 export type Event = {
@@ -188,6 +190,14 @@ export type SetPermissionModeRequest = {
 
 export type SetTitleRequest = {
   title: string;
+};
+
+export type ArchiveTasksRequest = {
+  workdir: string;
+};
+
+export type ArchiveTasksResponse = {
+  task_ids: string[];
 };
 
 // SlashCommand is one entry of GET /v1/commands; name has no leading slash.

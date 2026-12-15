@@ -187,6 +187,20 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		t.Fatalf("rename via A: %d %+v", code, renamed)
 	}
 	waitLine(t, stream, `"type":"title"`)
+	var archived protocol.Task
+	if code := a.do("POST", viaA+"/v1/tasks/"+task.ID+"/archive", nil, &archived); code != 200 || !archived.Archived {
+		t.Fatalf("archive via A: %d %+v", code, archived)
+	}
+	if code := a.do("POST", viaA+"/v1/tasks/"+task.ID+"/unarchive", nil, &archived); code != 200 || archived.Archived {
+		t.Fatalf("unarchive via A: %d %+v", code, archived)
+	}
+	var bulk protocol.ArchiveTasksResponse
+	if code := a.do("POST", viaA+"/v1/tasks/archive", protocol.ArchiveTasksRequest{Workdir: workdir}, &bulk); code != 200 || !slices.Contains(bulk.TaskIDs, task.ID) {
+		t.Fatalf("archive project via A: %d %+v", code, bulk)
+	}
+	if code := a.do("POST", viaA+"/v1/tasks/"+task.ID+"/unarchive", nil, nil); code != 200 {
+		t.Fatalf("unarchive again via A: %d", code)
+	}
 	cmdsOn := func(dir string) string {
 		return "/v1/commands?" + url.Values{"agent": {"claude-code"}, "workdir": {dir}}.Encode()
 	}
@@ -291,6 +305,13 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		{"rename with its token", aInfo.DeviceID, "PUT", "/v1/tasks/" + task.ID + "/title", "Rift " + tok, 200},
 		{"rename without a token", aInfo.DeviceID, "PUT", "/v1/tasks/" + task.ID + "/title", "", 403},
 		{"rename from unknown node", "nstranger", "PUT", "/v1/tasks/" + task.ID + "/title", "Rift " + tok, 403},
+		{"unarchive with its token", aInfo.DeviceID, "POST", "/v1/tasks/" + task.ID + "/unarchive", "Rift " + tok, 200},
+		{"archive without a token", aInfo.DeviceID, "POST", "/v1/tasks/" + task.ID + "/archive", "", 403},
+		{"archive from unknown node", "nstranger", "POST", "/v1/tasks/" + task.ID + "/archive", "Rift " + tok, 403},
+		{"unarchive without a token", aInfo.DeviceID, "POST", "/v1/tasks/" + task.ID + "/unarchive", "", 403},
+		{"archive project with its token", aInfo.DeviceID, "POST", "/v1/tasks/archive", "Rift " + tok, 400},
+		{"archive project without a token", aInfo.DeviceID, "POST", "/v1/tasks/archive", "", 403},
+		{"archive project from unknown node", "nstranger", "POST", "/v1/tasks/archive", "Rift " + tok, 403},
 		{"commands with its token", aInfo.DeviceID, "GET", cmdsOn(workdir), "Rift " + tok, 200},
 		{"commands without a token", aInfo.DeviceID, "GET", cmdsOn(workdir), "", 403},
 		{"commands from unknown node", "nstranger", "GET", cmdsOn(workdir), "Rift " + tok, 403},

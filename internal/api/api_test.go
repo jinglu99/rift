@@ -221,6 +221,10 @@ func TestTaskEndpoints(t *testing.T) {
 		{"bad mode", "PUT", "/v1/tasks/" + task.ID + "/permission_mode", protocol.SetPermissionModeRequest{PermissionMode: "yolo"}, 400, "档位"},
 		{"empty title", "PUT", "/v1/tasks/" + task.ID + "/title", protocol.SetTitleRequest{Title: "  "}, 400, "不能为空"},
 		{"title of unknown task", "PUT", "/v1/tasks/t_nope/title", protocol.SetTitleRequest{Title: "x"}, 404, "任务不存在"},
+		{"archive while waiting", "POST", "/v1/tasks/" + task.ID + "/archive", nil, 409, "等你处理"},
+		{"archive unknown task", "POST", "/v1/tasks/t_nope/archive", nil, 404, "任务不存在"},
+		{"unarchive unknown task", "POST", "/v1/tasks/t_nope/unarchive", nil, 404, "任务不存在"},
+		{"archive project without a path", "POST", "/v1/tasks/archive", protocol.ArchiveTasksRequest{}, 400, "项目路径"},
 		{"relative workdir", "POST", "/v1/workdirs", protocol.WorkdirRequest{Path: "proj"}, 400, ""},
 		{"answers on a command", "POST", perm, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow, Answers: map[string]any{"q": "a"}}, 400, "回答"},
 		{"approve", "POST", perm, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}, 200, ""},
@@ -263,6 +267,21 @@ func TestTaskEndpoints(t *testing.T) {
 	e.do(t, "GET", "/v1/tasks", nil, &list)
 	if len(list) != 1 || list[0].ID != task.ID || list[0].Title != "新名字" {
 		t.Fatalf("list %+v", list)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	if code := e.do(t, "POST", "/v1/tasks/"+task.ID+"/archive", nil, &updated); code != 200 || !updated.Archived {
+		t.Fatalf("archive: %d %+v", code, updated)
+	}
+	e.do(t, "GET", "/v1/tasks", nil, &list)
+	if len(list) != 1 || !list[0].Archived {
+		t.Fatalf("list after archive %+v", list)
+	}
+	if code := e.do(t, "POST", "/v1/tasks/"+task.ID+"/unarchive", nil, &updated); code != 200 || updated.Archived {
+		t.Fatalf("unarchive: %d %+v", code, updated)
+	}
+	var bulk protocol.ArchiveTasksResponse
+	if code := e.do(t, "POST", "/v1/tasks/archive", protocol.ArchiveTasksRequest{Workdir: task.Workdir}, &bulk); code != 200 || len(bulk.TaskIDs) != 1 || bulk.TaskIDs[0] != task.ID {
+		t.Fatalf("archive project: %d %+v", code, bulk)
 	}
 	var limited []protocol.Event
 	e.do(t, "GET", "/v1/tasks/"+task.ID+"/events?since=2&limit=3", nil, &limited)
