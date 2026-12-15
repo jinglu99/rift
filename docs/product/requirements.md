@@ -55,7 +55,7 @@
 - F6 统一接口 `AgentAdapter`：启动、发消息、中断、事件流、权限请求、恢复会话
 - F7 Claude Code：通过 CLI 的 `-p --input-format stream-json --output-format stream-json --permission-prompt-tool stdio` 接入，用 `--session-id` / `--resume` 恢复会话；服务器上用 `claude setup-token` 生成的 `CLAUDE_CODE_OAUTH_TOKEN` 认证（有效期 1 年，需要提醒续期）
 - F8 agy：通过 `agy acp` 接入；服务器上用 `agy login --no-browser` 或 `GEMINI_API_KEY` 认证
-- F9 权限模式：每次询问 / 自动 / 完全放行；每个任务可以单独设置
+- F9 权限模式：每次询问 / 自动 / 完全放行；每个任务可以单独设置；桌面端新建任务默认“自动”
   - “自动”档：读文件、搜索，以及在工作目录白名单内修改文件自动通过；执行命令和访问网络仍然要你审批
   - 审批时的“总是允许”按命令前缀匹配（如 `go test`），只对当前任务有效，任务结束即失效
 - F9a 鉴权：两层。tailnet 标签确认是 Rift 的设备；每个请求再带服务端签发的身份令牌，riftd 用服务端公钥校验是哪个用户并查分享规则；本机桌面端通过只有当前系统用户能访问的本地 socket（Windows 上用命名管道）连接

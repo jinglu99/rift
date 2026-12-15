@@ -17,7 +17,7 @@
 | M2-1 | 协议类型：任务、事件、请求体 | F5、F6 | `internal/protocol` 定义 `Task`、`Event`、`CreateTaskRequest` 等；`desktop/src/types.ts` 同步；类型一致性检查能发现两边字段不一致（见 M2-13） |
 | M2-2 | 工作目录白名单 | F3 | 白名单存在 `~/.rift/config.json`；本地 API 可查看、添加、删除；新建任务的目录必须在白名单内（解析符号链接后比较），否则 400；Agent 的文件类工具调用越出白名单一律拒绝，任何权限档位都一样 |
 | M2-3 | Claude Code 适配器 | F6、F7 | 按 agent-integration.md 第 2 节和第 7.2 节启动 `claude`；把 stream-json 映射成统一事件；`can_use_tool` → 权限请求，回复 allow / deny；`interrupt` 控制请求；`control_cancel_request` 撤销未处理的审批；进程异常退出、未登录（`is_error` + `authentication_failed`）转为出错事件；未知消息类型原样保留在事件的 `raw` 里 |
-| M2-4 | 权限模式 | F9 | 每次询问：所有工具都问；自动：Read/Glob/Grep/LS 等只读工具和白名单内的 Write/Edit 自动通过，Bash、WebFetch 等仍问；完全放行：全部通过（白名单检查仍生效）。“本任务内总是允许”按 Bash 命令前缀匹配（取命令的前两个词），只在内存中、只对当前任务有效 |
+| M2-4 | 权限模式 | F9 | 每次询问：所有工具都问；自动：Read/Glob/Grep/LS 等只读工具和白名单内的 Write/Edit 自动通过，Bash、WebFetch 等仍问；完全放行：全部通过（白名单检查仍生效）。“本任务内总是允许”按 Bash 命令前缀匹配（取命令的前两个词），只在内存中、只对当前任务有效。桌面端新建任务默认“自动” |
 | M2-5 | 任务管理与持久化 | F5 | 任务、事件写入 SQLite；事件按任务递增 `seq`；riftd 重启后任务列表和记录完整；重启前在运行或等审批的任务标为“已中断”（追加一条事件），未处理的审批作废；下一条消息用 `--resume` 继续同一个会话 |
 | M2-6 | 本地 API | F5、F6、F23 | 第 3.2 节的接口；审批幂等：同一请求第二次处理返回 409 和已生效的结果；发消息带 `client_msg_id`，重复提交不会发两次 |
 | M2-7 | 事件流与补拉 | F21（为 M4 打底） | `GET /v1/tasks/{id}/events?since=N` 返回 seq > N 的事件；`GET /v1/events?since=...` 用 SSE 推送所有任务的新事件；断线重连后按 seq 补拉，不重复、不遗漏 |

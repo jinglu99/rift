@@ -8,12 +8,13 @@ test.afterEach(async () => {
   rig = undefined;
 });
 
-async function newTask(rig: Rig, prompt: string) {
+async function newTask(rig: Rig, prompt: string, mode?: string) {
   const { page } = rig;
   await page.getByRole('button', { name: '新建任务' }).click();
   await expect(
     page.getByRole('button', { name: '项目', exact: true }),
   ).toHaveAttribute('title', rig.workdir);
+  if (mode) await page.getByLabel('权限').selectOption({ label: mode });
   await page.getByLabel('要做的事').fill(prompt);
   await page.getByLabel('要做的事').press('Enter');
 }
@@ -42,7 +43,7 @@ test('the app ships riftd of the same version', () => {
 test('new task waits for approval, ⌘↵ approves, and it finishes', async () => {
   rig = await launch();
   const { page } = rig;
-  await newTask(rig, '[[bash go test ./...]]');
+  await newTask(rig, '[[bash go test ./...]]', '每次询问');
 
   const dock = page.getByRole('region', { name: '权限确认' });
   await expect(dock.getByText('想执行命令')).toBeVisible();
@@ -73,6 +74,28 @@ test('new task waits for approval, ⌘↵ approves, and it finishes', async () =
   await expect(dir.locator('.ic.done')).toHaveCount(1);
   await page.getByText('运行 go test ./...').click();
   await expect(page.getByText('ok: go test ./...')).toBeVisible();
+});
+
+test('new tasks default to 自动: reading a file goes through, a command still asks', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await page.getByRole('button', { name: '新建任务' }).click();
+  await expect(page.getByLabel('权限')).toHaveValue('auto');
+  await expect(page.getByLabel('权限').locator('option:checked')).toHaveText(
+    '自动',
+  );
+  await newTask(rig, `[[read ${rig.workdir}/README.md]]`);
+  const dock = page.getByRole('region', { name: '权限确认' });
+  await expect(page.locator('.side-list .ic.done')).toHaveCount(1);
+  await expect(dock).toHaveCount(0);
+  await page.getByText('读取 README.md').click();
+  await expect(
+    page.getByText(`ok: ${rig.workdir}/README.md`, { exact: true }),
+  ).toBeVisible();
+
+  await page.getByLabel('消息').fill('[[bash go test ./...]]');
+  await page.getByLabel('消息').press('Enter');
+  await expect(dock.getByText('想执行命令')).toBeVisible();
 });
 
 test('typing / lists Claude commands, picks one and sends it as typed', async () => {
@@ -125,7 +148,7 @@ test('typing / lists Claude commands, picks one and sends it as typed', async ()
 test('deny with a reason, then always allow a command prefix', async () => {
   rig = await launch();
   const { page } = rig;
-  await newTask(rig, '[[bash rm -rf build]]');
+  await newTask(rig, '[[bash rm -rf build]]', '每次询问');
   const dock = page.getByRole('region', { name: '权限确认' });
   await expect(dock).toBeVisible();
   await page.getByLabel('消息').fill('别删 build');

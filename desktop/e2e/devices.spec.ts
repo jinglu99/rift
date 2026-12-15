@@ -98,6 +98,7 @@ test('a task runs on another device, chosen as the execution device', async () =
   await expect(
     page.getByRole('button', { name: '项目', exact: true }),
   ).toHaveAttribute('title', real);
+  await page.getByLabel('权限').selectOption({ label: '每次询问' });
   await page.getByLabel('要做的事').fill('[[bash go test ./...]]');
   await page.getByLabel('要做的事').press('Enter');
 

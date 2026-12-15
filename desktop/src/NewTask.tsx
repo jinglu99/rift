@@ -123,7 +123,7 @@ export function NewTask(props: {
   const [device, setDevice] = useState('');
   const [workdir, setWorkdir] = useState('');
   const [runInit, setRunInit] = useState(true);
-  const [mode, setMode] = useState<PermissionMode>('ask');
+  const [mode, setMode] = useState<PermissionMode>('auto');
   const [agent, setAgent] = useState<AgentKind>('claude-code');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
