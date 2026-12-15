@@ -12,6 +12,9 @@ import (
 // ErrChatOwnerOnly refuses a chat for someone this device is only shared with (decision 0064).
 var ErrChatOwnerOnly = errors.New("对话只有设备主人能开")
 
+// ErrChatFolderGone means the chat's folder was deleted, by archiving or by the user.
+var ErrChatFolderGone = errors.New("对话文件夹已删除")
+
 // ChatFolderError means riftd could not make the folder a new chat runs in.
 type ChatFolderError struct{ Err error }
 

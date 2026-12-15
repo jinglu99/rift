@@ -393,6 +393,14 @@ func (m *Manager) allowed(createdBy, p, base string) bool {
 	return ok && workdirs.Within(p, base, dirs)
 }
 
+// taskAllows checks a path one of t's tools wants: a chat may also use its own folder. Caller holds t.mu.
+func (m *Manager) taskAllows(t *task, p string) bool {
+	if t.t.Chat && workdirs.Within(p, t.t.Workdir, []string{t.t.Workdir}) {
+		return true
+	}
+	return m.allowed(t.t.CreatedBy, p, t.t.Workdir)
+}
+
 func (m *Manager) Create(ctx context.Context, req protocol.CreateTaskRequest) (protocol.Task, error) {
 	return m.CreateAs(ctx, Creator{}, req)
 }
@@ -579,6 +587,12 @@ func active(t *task) bool {
 // deliver starts a turn with text and attachments, restarting the agent when its process is gone. Caller holds t.mu.
 func (m *Manager) deliver(ctx context.Context, t *task, text string, refs []protocol.AttachmentRef) error {
 	if t.sess == nil {
+		if t.t.Chat {
+			// The user may have deleted the folder; the agent cannot start without its working directory.
+			if err := os.MkdirAll(t.t.Workdir, 0o700); err != nil {
+				return &ChatFolderError{err}
+			}
+		}
 		sess, err := m.adapters[t.t.Agent].Start(ctx, m.specOf(t, t.started))
 		if err != nil {
 			_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventError, Text: err.Error()})
@@ -918,7 +932,7 @@ func (m *Manager) permissionRequest(ctx context.Context, t *task, sess agent.Ses
 		return err
 	}
 	allowed := func(p string) bool {
-		if m.allowed(t.t.CreatedBy, p, t.t.Workdir) {
+		if m.taskAllows(t, p) {
 			return true
 		}
 		return ev.Tool == "Read" && m.allowedTaskAttachment(t.t.ID, p, t.t.Workdir)
@@ -1378,8 +1392,14 @@ func (m *Manager) TerminalDir(ctx context.Context, id string) (string, error) {
 		return "", err
 	}
 	t.mu.Lock()
-	dir := t.t.Workdir
+	dir, chat := t.t.Workdir, t.t.Chat
 	t.mu.Unlock()
+	if chat {
+		if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+			return "", ErrChatFolderGone
+		}
+		return dir, nil
+	}
 	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() || !m.opt.Workdirs.Allowed(dir, "") {
 		return "", ErrProjectGone
 	}

@@ -597,7 +597,7 @@ func reply(w http.ResponseWriter, status int, v any, err error) {
 		log.Printf("api: %v", err)
 		writeError(w, http.StatusInternalServerError, folder.Error())
 	case errors.Is(err, tasks.ErrNotFound), errors.Is(err, tasks.ErrStepNotFound), errors.Is(err, workdirs.ErrNotProject),
-		errors.Is(err, tasks.ErrFileNotFound), errors.Is(err, tasks.ErrAttachmentNotFound):
+		errors.Is(err, tasks.ErrFileNotFound), errors.Is(err, tasks.ErrAttachmentNotFound), errors.Is(err, tasks.ErrChatFolderGone):
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, tasks.ErrWaiting), errors.Is(err, tasks.ErrNotRunning), errors.Is(err, tasks.ErrDuplicate),
 		errors.Is(err, tasks.ErrQueuedGone), errors.Is(err, tasks.ErrStepFinished), errors.Is(err, tasks.ErrNoProcess),

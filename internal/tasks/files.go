@@ -174,20 +174,28 @@ func (m *Manager) openInProject(id, rel string) (*os.Root, *os.File, string, err
 		return nil, nil, "", err
 	}
 	t.mu.Lock()
-	dir := t.t.Workdir
+	dir, chat := t.t.Workdir, t.t.Chat
 	t.mu.Unlock()
 	clean, err := cleanRel(rel)
 	if err != nil {
 		return nil, nil, "", err
 	}
-	p, ok := m.opt.Workdirs.ProjectFor(dir)
-	if !ok {
-		return nil, nil, "", workdirs.ErrNotProject
+	root := dir
+	if chat {
+		if root, err = filepath.EvalSymlinks(dir); err != nil {
+			return nil, nil, "", ErrChatFolderGone
+		}
+	} else {
+		p, ok := m.opt.Workdirs.ProjectFor(dir)
+		if !ok {
+			return nil, nil, "", workdirs.ErrNotProject
+		}
+		root = p.Path
 	}
-	if err := checkInside(p.Path, clean); err != nil {
+	if err := checkInside(root, clean); err != nil {
 		return nil, nil, "", err
 	}
-	r, err := os.OpenRoot(p.Path)
+	r, err := os.OpenRoot(root)
 	if err != nil {
 		return nil, nil, "", fmt.Errorf("open project: %w", err)
 	}

@@ -176,3 +176,113 @@ func TestCreateChatDuplicate(t *testing.T) {
 		t.Fatalf("folders = %v, want one", got)
 	}
 }
+
+func TestChatFolderPolicy(t *testing.T) {
+	cases := []struct {
+		name string
+		chat bool
+		mode protocol.PermissionMode
+		path func(e *env, chatDir string) string
+		want protocol.Decision
+	}{
+		{"chat reads its own folder in auto", true, protocol.PermissionAuto, func(_ *env, d string) string { return d + "/a.go" }, protocol.DecisionAllow},
+		{"chat reading outside is denied even in all", true, protocol.PermissionAll, func(*env, string) string { return "/etc/hosts" }, protocol.DecisionDeny},
+		{"project task reading a chat folder is denied even in all", false, protocol.PermissionAll, func(_ *env, d string) string { return d + "/a.go" }, protocol.DecisionDeny},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e, _ := chatEnv(t)
+			other := e.createChat(t, "hi")
+			e.wait(t, other.ID, protocol.TaskIdle)
+			var task protocol.Task
+			if tc.chat {
+				req := chatReq("x")
+				req.PermissionMode = tc.mode
+				var err error
+				if task, err = e.m.Create(context.Background(), req); err != nil {
+					t.Fatal(err)
+				}
+				e.wait(t, task.ID, protocol.TaskIdle)
+				e.send(t, task.ID, "[[read "+tc.path(e, task.Workdir)+"]]")
+			} else {
+				task = e.create(t, tc.mode, "[[read "+tc.path(e, other.Workdir)+"]]")
+			}
+			e.wait(t, task.ID, protocol.TaskIdle)
+			res := find(e.events(t, task.ID), protocol.EventPermissionResolved)
+			if len(res) != 1 || res[0].Decision != tc.want || res[0].Reason != protocol.ResolvedByPolicy {
+				t.Fatalf("resolved %+v", res)
+			}
+		})
+	}
+}
+
+func TestChatFolderIsItsProject(t *testing.T) {
+	e, _ := chatEnv(t)
+	ctx := context.Background()
+	// The owner made the whole home folder a project with a script: a chat still belongs to none.
+	home := filepath.Dir(e.workdir)
+	if _, err := e.wd.Add(home); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SHELL", "/bin/sh")
+	if _, err := e.wd.UpdateProject(home, "", "echo ran >> "+filepath.Join(home, "ran")); err != nil {
+		t.Fatal(err)
+	}
+	task := e.createChat(t, "hi")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	if got := find(e.events(t, task.ID), protocol.EventInitScriptStart); len(got) != 0 {
+		t.Fatalf("chat ran an init script: %+v", got)
+	}
+	if _, err := os.Stat(filepath.Join(home, "ran")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("init script ran: %v", err)
+	}
+	projects, err := e.m.Projects(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range projects {
+		if p.LastUsedAt != "" {
+			t.Fatalf("chat counted as using project %+v", p)
+		}
+	}
+
+	if err := os.WriteFile(filepath.Join(task.Workdir, "out.txt"), []byte("ok"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	list, err := e.m.ListFiles(ctx, task.ID, "")
+	if err != nil || len(list.Entries) != 1 || list.Entries[0].Name != "out.txt" {
+		t.Fatalf("files = %+v %v", list, err)
+	}
+	if dir, err := e.m.TerminalDir(ctx, task.ID); err != nil || dir != task.Workdir {
+		t.Fatalf("terminal dir = %q %v", dir, err)
+	}
+	if err := os.RemoveAll(task.Workdir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.m.ListFiles(ctx, task.ID, ""); !errors.Is(err, ErrChatFolderGone) {
+		t.Fatalf("files of a deleted folder: %v", err)
+	}
+	if _, err := e.m.TerminalDir(ctx, task.ID); !errors.Is(err, ErrChatFolderGone) {
+		t.Fatalf("terminal of a deleted folder: %v", err)
+	}
+}
+
+func TestChatFolderRecreated(t *testing.T) {
+	e, _ := chatEnv(t)
+	task := e.createChat(t, "记住这句")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	if err := os.RemoveAll(task.Workdir); err != nil {
+		t.Fatal(err)
+	}
+	// A restarted riftd has no process for the chat, so the next message starts one with --resume.
+	e.m.Close()
+	e.m = e.newManager(t)
+	e.send(t, task.ID, "[[pwd]]")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	e.wantCwd(t, task.ID, task.Workdir)
+	e.send(t, task.ID, "[[recall]]")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	if got := e.lastReply(t, task.ID); got != "上一条：[[pwd]]" {
+		t.Fatalf("not resumed: %q", got)
+	}
+}

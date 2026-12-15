@@ -34,6 +34,9 @@ func (m *Manager) Projects(ctx context.Context) ([]protocol.Project, error) {
 	last := map[string]string{}
 	owner := map[string]string{}
 	for _, t := range all {
+		if t.Chat {
+			continue
+		}
 		path, seen := owner[t.Workdir]
 		if !seen {
 			p, _ := m.opt.Workdirs.ProjectFor(t.Workdir)

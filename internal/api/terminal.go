@@ -45,7 +45,7 @@ func (s Services) terminal(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	dir, err := s.Tasks.TerminalDir(r.Context(), id)
-	if errors.Is(err, tasks.ErrProjectGone) {
+	if errors.Is(err, tasks.ErrProjectGone) || errors.Is(err, tasks.ErrChatFolderGone) {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
