@@ -76,3 +76,23 @@ func TestPolicyIfMatch(t *testing.T) {
 		t.Fatalf("policy = %s", f.Policy())
 	}
 }
+
+func TestDeleteDevice(t *testing.T) {
+	f := tsapitest.New(`{}`)
+	defer f.Close()
+	c := New(f.URL, tsapitest.ClientID, tsapitest.ClientSecret, nil)
+	ctx := context.Background()
+	if err := c.DeleteDevice(ctx, "nA"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.DeleteDevice(ctx, "gone1"); err != nil {
+		t.Fatalf("already deleted node: %v", err)
+	}
+	f.FailDeletes(true)
+	if err := c.DeleteDevice(ctx, "nB"); err == nil || !strings.Contains(err.Error(), "500") {
+		t.Fatalf("failing API: err = %v", err)
+	}
+	if got := f.Deleted(); !slices.Equal(got, []string{"nA"}) {
+		t.Fatalf("deleted = %v", got)
+	}
+}

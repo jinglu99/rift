@@ -23,12 +23,12 @@ func keys(t *testing.T) (ed25519.PublicKey, ed25519.PrivateKey) {
 func TestSignVerify(t *testing.T) {
 	pub, priv := keys(t)
 	now := time.Unix(1_800_000_000, 0)
-	tok := Sign(priv, Claims{User: "u1", Device: "nDEV", IssuedAt: now.Unix(), Expires: now.Add(time.Hour).Unix()})
+	tok := Sign(priv, Claims{User: "u1", Device: "dDEV", Node: "nDEV", IssuedAt: now.Unix(), Expires: now.Add(time.Hour).Unix()})
 	c, err := Verify(pub, tok, now.Add(30*time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.User != "u1" || c.Device != "nDEV" {
+	if c.User != "u1" || c.Device != "dDEV" || c.Node != "nDEV" {
 		t.Fatalf("claims = %+v", c)
 	}
 }
@@ -37,11 +37,11 @@ func TestVerifyRejects(t *testing.T) {
 	pub, priv := keys(t)
 	_, otherPriv := keys(t)
 	now := time.Unix(1_800_000_000, 0)
-	good := Claims{User: "u1", Device: "nDEV", IssuedAt: now.Unix(), Expires: now.Add(time.Hour).Unix()}
+	good := Claims{User: "u1", Device: "dDEV", Node: "nDEV", IssuedAt: now.Unix(), Expires: now.Add(time.Hour).Unix()}
 	tok := Sign(priv, good)
 	payload, sig, _ := strings.Cut(tok, ".")
 
-	forged, _ := json.Marshal(Claims{User: "admin", Device: "nDEV", IssuedAt: good.IssuedAt, Expires: good.Expires})
+	forged, _ := json.Marshal(Claims{User: "admin", Device: "dDEV", Node: "nDEV", IssuedAt: good.IssuedAt, Expires: good.Expires})
 	tampered := base64.RawURLEncoding.EncodeToString(forged) + "." + sig
 
 	cases := []struct {
@@ -57,8 +57,9 @@ func TestVerifyRejects(t *testing.T) {
 		{"no dot", payload, now},
 		{"bad base64", payload + ".!!!", now},
 		{"bad json", base64.RawURLEncoding.EncodeToString([]byte("{")) + "." + sig, now},
-		{"missing user", Sign(priv, Claims{Device: "nDEV", IssuedAt: good.IssuedAt, Expires: good.Expires}), now},
-		{"missing device", Sign(priv, Claims{User: "u1", IssuedAt: good.IssuedAt, Expires: good.Expires}), now},
+		{"missing user", Sign(priv, Claims{Device: "dDEV", Node: "nDEV", IssuedAt: good.IssuedAt, Expires: good.Expires}), now},
+		{"missing device", Sign(priv, Claims{User: "u1", Node: "nDEV", IssuedAt: good.IssuedAt, Expires: good.Expires}), now},
+		{"missing node", Sign(priv, Claims{User: "u1", Device: "dDEV", IssuedAt: good.IssuedAt, Expires: good.Expires}), now},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -72,7 +73,7 @@ func TestVerifyRejects(t *testing.T) {
 func TestClockSkewTolerated(t *testing.T) {
 	pub, priv := keys(t)
 	now := time.Unix(1_800_000_000, 0)
-	tok := Sign(priv, Claims{User: "u", Device: "d", IssuedAt: now.Unix(), Expires: now.Add(time.Hour).Unix()})
+	tok := Sign(priv, Claims{User: "u", Device: "d", Node: "n", IssuedAt: now.Unix(), Expires: now.Add(time.Hour).Unix()})
 	for _, at := range []time.Time{now.Add(-time.Minute), now.Add(time.Hour + time.Minute)} {
 		if _, err := Verify(pub, tok, at); err != nil {
 			t.Fatalf("at %v: %v", at.Sub(now), err)

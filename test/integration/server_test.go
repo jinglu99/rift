@@ -73,21 +73,21 @@ func TestRiftServerVersionAndHealth(t *testing.T) {
 	l.Close()
 	base := "http://" + addr
 
-	out, err := exec.Command(bin, "init", "--admin", "jinglu", "--data-dir", data, "--public-url", base).CombinedOutput()
-	if err != nil {
+	initCmd := exec.Command(bin, "init", "--admin", "jinglu", "--data-dir", data, "--public-url", base)
+	initCmd.Stdin = strings.NewReader("correct horse\ncorrect horse\n")
+	initCmd.Env = append(os.Environ(), "RIFT_TEST_PASSWORD_ITERATIONS=1000")
+	out, err := initCmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "已创建管理员 jinglu") || strings.Contains(string(out), "correct horse") {
 		t.Fatalf("init: %v\n%s", err, out)
 	}
-	// A release build points new devices at its own release.
-	if !strings.Contains(string(out), "curl -fsSL https://github.com/jinglu99/rift/releases/download/v"+testVersion+"/install.sh | sh -s -- --join ") {
-		t.Fatalf("init output = %q", out)
-	}
-	_, code, ok := strings.Cut(joinArg(t, string(out)), base+"#")
-	if !ok || code == "" {
-		t.Fatalf("init output = %q", out)
+	again := exec.Command(bin, "init", "--admin", "other", "--data-dir", data)
+	again.Stdin = strings.NewReader("correct horse\ncorrect horse\n")
+	if out, err := again.CombinedOutput(); err == nil || !strings.Contains(string(out), "已经初始化过") {
+		t.Fatalf("second init: %v\n%s", err, out)
 	}
 
 	cmd := exec.Command(bin, "serve", "--addr", addr, "--data-dir", data, "--public-url", base)
-	cmd.Env = append(os.Environ(), "TS_OAUTH_CLIENT_ID="+tsapitest.ClientID, "TS_OAUTH_CLIENT_SECRET="+tsapitest.ClientSecret, "TS_API_URL="+ts.URL)
+	cmd.Env = append(os.Environ(), "RIFT_TEST_PASSWORD_ITERATIONS=1000", "TS_OAUTH_CLIENT_ID="+tsapitest.ClientID, "TS_OAUTH_CLIENT_SECRET="+tsapitest.ClientSecret, "TS_API_URL="+ts.URL)
 	var logs bytes.Buffer
 	cmd.Stderr = &logs
 	if err := cmd.Start(); err != nil {
@@ -115,15 +115,17 @@ func TestRiftServerVersionAndHealth(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 
-	resp, err := http.Post(base+"/v1/join", "application/json", strings.NewReader(`{"code":"`+code+`"}`))
+	body, _ := json.Marshal(protocol.LoginRequest{Login: "jinglu", Password: "correct horse",
+		Device: protocol.LoginDevice{Name: "mac", Kind: protocol.KindComputer, Platform: "darwin/arm64"}})
+	resp, err := http.Post(base+"/v1/login", "application/json", bytes.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var join protocol.JoinResponse
-	_ = json.NewDecoder(resp.Body).Decode(&join)
+	var login protocol.LoginResponse
+	_ = json.NewDecoder(resp.Body).Decode(&login)
 	resp.Body.Close()
-	if resp.StatusCode != 200 || join.UserName != "jinglu" || len(ts.Keys()) != 1 {
-		t.Fatalf("join = %d %+v keys=%d", resp.StatusCode, join, len(ts.Keys()))
+	if resp.StatusCode != 200 || login.Account.Login != "jinglu" || !login.Account.IsAdmin || len(ts.Keys()) != 1 {
+		t.Fatalf("login = %d %+v keys=%d", resp.StatusCode, login, len(ts.Keys()))
 	}
 
 	resp, err = http.Get(base + "/v1/devices")
@@ -147,7 +149,7 @@ func TestRiftServerVersionAndHealth(t *testing.T) {
 	if err := cmd.Wait(); err != nil {
 		t.Fatalf("rift-server exited with %v after SIGTERM", err)
 	}
-	for _, secret := range []string{code, join.DeviceCredential, join.AuthKey, tsapitest.ClientSecret} {
+	for _, secret := range []string{"correct horse", login.DeviceCredential, login.AuthKey, tsapitest.ClientSecret} {
 		if strings.Contains(logs.String(), secret) {
 			t.Fatalf("rift-server log contains a secret:\n%s", logs.String())
 		}

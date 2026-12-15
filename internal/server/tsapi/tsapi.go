@@ -1,4 +1,4 @@
-// Package tsapi is the small slice of the Tailscale API rift-server needs: tagged auth keys and the tailnet policy.
+// Package tsapi is the small slice of the Tailscale API rift-server needs: tagged auth keys, device deletion and the tailnet policy.
 package tsapi
 
 import (
@@ -20,6 +20,8 @@ const DefaultBase = "https://api.tailscale.com"
 
 // ErrConflict means the policy changed since it was read.
 var ErrConflict = errors.New("tailnet policy changed concurrently")
+
+var errNotFound = errors.New("not found")
 
 type Client struct {
 	base, id, secret string
@@ -96,6 +98,9 @@ func (c *Client) send(req *http.Request, out any) (http.Header, error) {
 	if resp.StatusCode == http.StatusPreconditionFailed {
 		return nil, ErrConflict
 	}
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, errNotFound
+	}
 	if resp.StatusCode/100 != 2 {
 		// Only the API's own message: the body never contains our secrets, the request does.
 		var e struct {
@@ -145,6 +150,18 @@ func (c *Client) CreateAuthKey(ctx context.Context, tags []string, expiry time.D
 		return "", errors.New("create auth key: empty key in response")
 	}
 	return out.Key, nil
+}
+
+// DeleteDevice removes a node from the tailnet; a node that is already gone counts as deleted.
+func (c *Client) DeleteDevice(ctx context.Context, nodeID string) error {
+	_, err := c.do(ctx, http.MethodDelete, "/api/v2/device/"+url.PathEscape(nodeID), nil, nil, nil)
+	if errors.Is(err, errNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("delete device: %w", err)
+	}
+	return nil
 }
 
 // Policy returns the tailnet policy as HuJSON, comments included, with its ETag.

@@ -17,6 +17,9 @@ var protocolTypes = []any{
 	QueuedMessage{}, SendMessageResponse{}, EditQueuedRequest{}, StepOutput{}, SideQuestion{}, AskSideQuestionRequest{},
 	FileEntry{}, DirListing{}, FileContent{},
 	TaskSearchHit{},
+	LoginDevice{}, LoginRequest{}, Account{}, LoginResponse{}, AcceptInviteRequest{}, AcceptInviteResponse{}, Share{}, PutShareRequest{},
+	Trust{}, AccountDevice{}, AccessibleDevice{}, ChangePasswordRequest{}, LoginCodeResponse{}, UserSummary{}, AdminUser{},
+	CreateInviteRequest{}, InviteResponse{}, ResetPasswordResponse{},
 }
 
 var (

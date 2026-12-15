@@ -17,8 +17,10 @@ const Skew = 2 * time.Minute
 var ErrInvalid = errors.New("invalid identity token")
 
 type Claims struct {
-	User     string `json:"uid"`
-	Device   string `json:"dev"`
+	User   string `json:"uid"`
+	Device string `json:"dev"`
+	// Node is the device's tailnet node ID, so a token only works from the device it was issued to.
+	Node     string `json:"node"`
 	IssuedAt int64  `json:"iat"`
 	Expires  int64  `json:"exp"`
 }
@@ -45,7 +47,7 @@ func Verify(key ed25519.PublicKey, tok string, now time.Time) (Claims, error) {
 		return Claims{}, ErrInvalid
 	}
 	var c Claims
-	if err := json.Unmarshal(raw, &c); err != nil || c.User == "" || c.Device == "" {
+	if err := json.Unmarshal(raw, &c); err != nil || c.User == "" || c.Device == "" || c.Node == "" {
 		return Claims{}, ErrInvalid
 	}
 	t := now.Unix()

@@ -81,7 +81,7 @@ func check(cfg RemoteConfig, r *http.Request) (Principal, bool) {
 		now = cfg.Now
 	}
 	claims, err := token.Verify(trust.Pubkey, token.FromHeader(r.Header.Get("Authorization")), now())
-	if err != nil || claims.Device != peer.NodeID || claims.User != trust.Owner {
+	if err != nil || claims.Node != peer.NodeID || claims.User != trust.Owner {
 		return Principal{}, false
 	}
 	return Principal{UserID: claims.User, Device: peer.NodeID, Owner: claims.User == trust.Owner}, true

@@ -1,4 +1,4 @@
-// Package tsapitest is a fake Tailscale API for tests: OAuth, auth keys and the tailnet policy.
+// Package tsapitest is a fake Tailscale API for tests: OAuth, auth keys, device deletion and the tailnet policy.
 package tsapitest
 
 import (
@@ -42,6 +42,8 @@ type Server struct {
 	policy   []byte
 	version  int
 	failKeys bool
+	deleted  []string
+	failDel  bool
 }
 
 // New starts a fake with the given initial policy (JSON).
@@ -52,6 +54,7 @@ func New(policy string) *Server {
 	mux.HandleFunc("POST /api/v2/tailnet/-/keys", s.auth(s.createKey))
 	mux.HandleFunc("GET /api/v2/tailnet/-/acl", s.auth(s.getPolicy))
 	mux.HandleFunc("POST /api/v2/tailnet/-/acl", s.auth(s.setPolicy))
+	mux.HandleFunc("DELETE /api/v2/device/{id}", s.auth(s.deleteDevice))
 	s.Server = httptest.NewServer(mux)
 	return s
 }
@@ -61,6 +64,36 @@ func (s *Server) FailKeys(fail bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.failKeys = fail
+}
+
+// FailDeletes makes device deletion return HTTP 500 until called with false.
+func (s *Server) FailDeletes(fail bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failDel = fail
+}
+
+// Deleted lists the node IDs deleted so far, in order.
+func (s *Server) Deleted() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.deleted...)
+}
+
+func (s *Server) deleteDevice(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.failDel {
+		http.Error(w, `{"message":"boom"}`, http.StatusInternalServerError)
+		return
+	}
+	// Node IDs starting with "gone" behave like nodes someone already deleted in the console.
+	if strings.HasPrefix(r.PathValue("id"), "gone") {
+		http.Error(w, `{"message":"not found"}`, http.StatusNotFound)
+		return
+	}
+	s.deleted = append(s.deleted, r.PathValue("id"))
+	w.WriteHeader(http.StatusOK)
 }
 
 func (s *Server) Keys() []Key {

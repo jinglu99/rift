@@ -73,7 +73,7 @@ func TestRemoteChecks(t *testing.T) {
 	_, otherPriv, _ := ed25519.GenerateKey(rand.Reader)
 	now := time.Unix(1_800_000_000, 0)
 	sign := func(k ed25519.PrivateKey, user, dev string, exp time.Duration) string {
-		return token.Sign(k, token.Claims{User: user, Device: dev, IssuedAt: now.Unix(), Expires: now.Add(exp).Unix()})
+		return token.Sign(k, token.Claims{User: user, Device: "d_" + dev, Node: dev, IssuedAt: now.Unix(), Expires: now.Add(exp).Unix()})
 	}
 	peers := map[string]tailnet.Peer{
 		"fake:nA":     {NodeID: "nA", Tags: []string{protocol.TagDevice}},

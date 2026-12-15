@@ -10,44 +10,110 @@ import (
 	"rift/internal/protocol"
 )
 
-// Handler serves the rift-server HTTP API.
+// Handler serves the rift-server HTTP API and the browser invite page.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	mux.HandleFunc("GET /v1/pubkey", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, protocol.PubkeyResponse{Pubkey: s.Pubkey()})
 	})
-	mux.HandleFunc("POST /v1/join", func(w http.ResponseWriter, r *http.Request) {
-		var req protocol.JoinRequest
-		if !readJSON(w, r, &req) {
-			return
+	mux.HandleFunc("POST /v1/login", func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.LoginRequest
+		if readJSON(w, r, &req) {
+			resp, err := s.Login(r.Context(), req)
+			reply(w, r, resp, err)
 		}
-		resp, err := s.Join(r.Context(), req.Code)
-		reply(w, r, resp, err)
 	})
+	mux.HandleFunc("POST /v1/invites/{code}/accept", func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.AcceptInviteRequest
+		if readJSON(w, r, &req) {
+			resp, err := s.AcceptInvite(r.Context(), r.PathValue("code"), req)
+			reply(w, r, resp, err)
+		}
+	})
+	mux.HandleFunc("GET /invite/{code}", s.invitePage)
+	mux.HandleFunc("POST /invite/{code}", s.invitePage)
+
 	mux.HandleFunc("POST /v1/devices/register", func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.RegisterDeviceRequest
-		if !readJSON(w, r, &req) {
-			return
+		if readJSON(w, r, &req) {
+			reply(w, r, struct{}{}, s.Register(r.Context(), bearer(r), req))
 		}
-		err := s.Register(r.Context(), bearer(r), req)
-		reply(w, r, struct{}{}, err)
 	})
 	mux.HandleFunc("POST /v1/token", func(w http.ResponseWriter, r *http.Request) {
 		resp, err := s.Token(r.Context(), bearer(r))
 		reply(w, r, resp, err)
 	})
+	mux.HandleFunc("GET /v1/trust", func(w http.ResponseWriter, r *http.Request) {
+		resp, err := s.Trust(r.Context(), bearer(r))
+		reply(w, r, resp, err)
+	})
+	mux.HandleFunc("GET /v1/account", func(w http.ResponseWriter, r *http.Request) {
+		resp, err := s.Account(r.Context(), bearer(r))
+		reply(w, r, resp, err)
+	})
+	mux.HandleFunc("POST /v1/logout", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, r, struct{}{}, s.Logout(r.Context(), bearer(r)))
+	})
+	mux.HandleFunc("PUT /v1/password", func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.ChangePasswordRequest
+		if readJSON(w, r, &req) {
+			reply(w, r, struct{}{}, s.ChangePassword(r.Context(), bearer(r), req))
+		}
+	})
 	mux.HandleFunc("GET /v1/devices", func(w http.ResponseWriter, r *http.Request) {
 		resp, err := s.Devices(r.Context(), bearer(r))
 		reply(w, r, resp, err)
 	})
-	mux.HandleFunc("POST /v1/join-codes", func(w http.ResponseWriter, r *http.Request) {
-		// An empty body means a device join code, as before kinds existed.
-		var req protocol.JoinCommandRequest
-		if r.ContentLength != 0 && !readJSON(w, r, &req) {
-			return
+	mux.HandleFunc("DELETE /v1/devices/{id}", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, r, struct{}{}, s.RemoveDevice(r.Context(), bearer(r), r.PathValue("id")))
+	})
+	mux.HandleFunc("GET /v1/devices/{id}/shares", func(w http.ResponseWriter, r *http.Request) {
+		resp, err := s.Shares(r.Context(), bearer(r), r.PathValue("id"))
+		reply(w, r, resp, err)
+	})
+	mux.HandleFunc("PUT /v1/devices/{id}/shares", func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.PutShareRequest
+		if readJSON(w, r, &req) {
+			resp, err := s.PutShare(r.Context(), bearer(r), r.PathValue("id"), req)
+			reply(w, r, resp, err)
 		}
-		resp, err := s.JoinCommand(r.Context(), bearer(r), req.Kind)
+	})
+	mux.HandleFunc("DELETE /v1/devices/{id}/shares", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, r, struct{}{}, s.DeleteShare(r.Context(), bearer(r), r.PathValue("id"), r.URL.Query().Get("user_id")))
+	})
+	mux.HandleFunc("GET /v1/accessible-devices", func(w http.ResponseWriter, r *http.Request) {
+		resp, err := s.AccessibleDevices(r.Context(), bearer(r))
+		reply(w, r, resp, err)
+	})
+	mux.HandleFunc("POST /v1/login-codes", func(w http.ResponseWriter, r *http.Request) {
+		resp, err := s.LoginCode(r.Context(), bearer(r))
+		reply(w, r, resp, err)
+	})
+	mux.HandleFunc("GET /v1/users", func(w http.ResponseWriter, r *http.Request) {
+		resp, err := s.Users(r.Context(), bearer(r))
+		reply(w, r, resp, err)
+	})
+
+	mux.HandleFunc("GET /v1/admin/users", func(w http.ResponseWriter, r *http.Request) {
+		resp, err := s.AdminUsers(r.Context(), bearer(r))
+		reply(w, r, resp, err)
+	})
+	mux.HandleFunc("POST /v1/admin/invites", func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.CreateInviteRequest
+		if readJSON(w, r, &req) {
+			resp, err := s.CreateInvite(r.Context(), bearer(r), req)
+			reply(w, r, resp, err)
+		}
+	})
+	mux.HandleFunc("POST /v1/admin/users/{id}/disable", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, r, struct{}{}, s.SetDisabled(r.Context(), bearer(r), r.PathValue("id"), true))
+	})
+	mux.HandleFunc("POST /v1/admin/users/{id}/enable", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, r, struct{}{}, s.SetDisabled(r.Context(), bearer(r), r.PathValue("id"), false))
+	})
+	mux.HandleFunc("POST /v1/admin/users/{id}/reset-password", func(w http.ResponseWriter, r *http.Request) {
+		resp, err := s.ResetPassword(r.Context(), bearer(r), r.PathValue("id"))
 		reply(w, r, resp, err)
 	})
 	return mux
@@ -66,21 +132,17 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 
+// reply logs only unexpected errors, and only the path: request bodies carry passwords and codes.
 func reply(w http.ResponseWriter, r *http.Request, v any, err error) {
+	var e *Error
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusOK, v)
-	case errors.Is(err, ErrUnauthorized):
-		writeJSON(w, http.StatusUnauthorized, protocol.ErrorResponse{Error: "加入码或设备凭证无效"})
-	case errors.Is(err, ErrBadRequest):
-		writeJSON(w, http.StatusBadRequest, protocol.ErrorResponse{Error: "请求缺少必要字段"})
-	case errors.Is(err, ErrConflict):
-		writeJSON(w, http.StatusConflict, protocol.ErrorResponse{Error: "这台设备已经属于别的用户或别的凭证"})
-	case errors.Is(err, ErrNotJoined):
-		writeJSON(w, http.StatusConflict, protocol.ErrorResponse{Error: "设备还没有登记"})
+	case errors.As(err, &e):
+		writeJSON(w, e.Status, protocol.ErrorResponse{Error: e.Msg})
 	default:
 		log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
-		writeJSON(w, http.StatusBadGateway, protocol.ErrorResponse{Error: "服务端暂时无法完成：" + err.Error()})
+		writeJSON(w, http.StatusBadGateway, protocol.ErrorResponse{Error: "服务端暂时无法完成，请稍后再试"})
 	}
 }
 

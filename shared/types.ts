@@ -338,3 +338,130 @@ export type Device = {
   local: boolean;
   error?: string;
 };
+
+// Accounts (internal/protocol/account.go, accounts-and-devices.md).
+export type DeviceKind = 'computer' | 'server' | 'phone';
+
+export type LoginDevice = {
+  name: string;
+  kind: DeviceKind;
+  platform: string;
+};
+
+export type LoginRequest = {
+  login?: string;
+  password?: string;
+  code?: string;
+  device: LoginDevice;
+};
+
+export type Account = {
+  user_id: string;
+  login: string;
+  display_name: string;
+  is_admin: boolean;
+  must_change_password: boolean;
+};
+
+export type LoginResponse = {
+  device_id: string;
+  device_credential: string;
+  auth_key: string;
+  server_pubkey: string;
+  account: Account;
+};
+
+export type AcceptInviteRequest = {
+  login: string;
+  password: string;
+  device?: LoginDevice;
+};
+
+export type AcceptInviteResponse = {
+  account: Account;
+  login?: LoginResponse;
+};
+
+export type Share = {
+  user_id: string;
+  login: string;
+  display_name: string;
+  workdirs: string[];
+  created_at: string;
+};
+
+export type PutShareRequest = {
+  user_id: string;
+  workdirs?: string[];
+};
+
+export type Trust = {
+  owner_id: string;
+  shares: Share[];
+  removed_devices: string[];
+  disabled_users: string[];
+};
+
+export type AccountDevice = {
+  device_id: string;
+  name: string;
+  kind: DeviceKind;
+  platform: string;
+  node_id: string;
+  created_at: string;
+  last_seen_at: string;
+  current: boolean;
+};
+
+export type AccessibleDevice = {
+  device_id: string;
+  name: string;
+  kind: DeviceKind;
+  platform: string;
+  node_id: string;
+  owner_id: string;
+  owner_name: string;
+  mine: boolean;
+  workdirs: string[];
+};
+
+export type ChangePasswordRequest = {
+  old_password: string;
+  new_password: string;
+};
+
+export type LoginCodeResponse = {
+  command: string;
+  link: string;
+  expires_at: string;
+};
+
+export type UserSummary = {
+  user_id: string;
+  login: string;
+  display_name: string;
+};
+
+export type AdminUser = {
+  user_id: string;
+  login: string;
+  display_name: string;
+  is_admin: boolean;
+  disabled: boolean;
+  must_change_password: boolean;
+  devices: number;
+  created_at: string;
+};
+
+export type CreateInviteRequest = {
+  display_name: string;
+};
+
+export type InviteResponse = {
+  link: string;
+  expires_at: string;
+};
+
+export type ResetPasswordResponse = {
+  temporary_password: string;
+};

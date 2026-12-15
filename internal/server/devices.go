@@ -1,0 +1,416 @@
+package server
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"path"
+	"strings"
+	"time"
+
+	"rift/internal/protocol"
+	"rift/internal/token"
+)
+
+type caller struct {
+	deviceID, userID, nodeID, kind string
+	admin                          bool
+}
+
+// authenticate accepts a credential only while it is unrevoked, its device unremoved and its account enabled.
+func (s *Server) authenticate(ctx context.Context, cred string) (caller, error) {
+	if cred == "" {
+		return caller{}, ErrUnauthorized
+	}
+	var c caller
+	err := s.db.QueryRowContext(ctx, `SELECT d.id, d.user_id, d.tailnet_node_id, d.kind, u.is_admin
+		FROM credentials c JOIN devices d ON d.id = c.device_id JOIN users u ON u.id = d.user_id
+		WHERE c.hash = ? AND c.revoked_at IS NULL AND d.removed_at IS NULL AND u.disabled_at IS NULL`, hash(cred)).
+		Scan(&c.deviceID, &c.userID, &c.nodeID, &c.kind, &c.admin)
+	if errors.Is(err, sql.ErrNoRows) {
+		return caller{}, ErrUnauthorized
+	}
+	if err != nil {
+		return caller{}, fmt.Errorf("find credential: %w", err)
+	}
+	return c, nil
+}
+
+func (s *Server) touch(ctx context.Context, deviceID string) {
+	if _, err := s.db.ExecContext(ctx, `UPDATE devices SET last_seen_at = ? WHERE id = ?`, s.stamp(), deviceID); err != nil {
+		log.Printf("update last seen: %v", err)
+	}
+}
+
+// Register binds the device to its tailnet node, once tsnet is up; name and platform may change later.
+func (s *Server) Register(ctx context.Context, cred string, r protocol.RegisterDeviceRequest) error {
+	c, err := s.authenticate(ctx, cred)
+	if err != nil {
+		return err
+	}
+	if r.NodeID == "" {
+		return badRequest("缺少 node_id")
+	}
+	if c.nodeID != "" && c.nodeID != r.NodeID {
+		return ErrNodeTaken
+	}
+	var other string
+	err = s.db.QueryRowContext(ctx, `SELECT id FROM devices WHERE tailnet_node_id = ? AND removed_at IS NULL AND id != ?`, r.NodeID, c.deviceID).Scan(&other)
+	if err == nil {
+		return ErrNodeTaken
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("find node: %w", err)
+	}
+	q := `UPDATE devices SET tailnet_node_id = ?, last_seen_at = ? WHERE id = ?`
+	args := []any{r.NodeID, s.stamp(), c.deviceID}
+	if name := strings.TrimSpace(r.Name); name != "" {
+		q = `UPDATE devices SET tailnet_node_id = ?, last_seen_at = ?, name = ?, platform = ? WHERE id = ?`
+		args = []any{r.NodeID, s.stamp(), name, r.Platform, c.deviceID}
+	}
+	if _, err := s.db.ExecContext(ctx, q, args...); err != nil {
+		return fmt.Errorf("register device: %w", err)
+	}
+	return nil
+}
+
+// Token signs a 24-hour identity token bound to the caller's device and tailnet node.
+func (s *Server) Token(ctx context.Context, cred string) (protocol.TokenResponse, error) {
+	c, err := s.authenticate(ctx, cred)
+	if err != nil {
+		return protocol.TokenResponse{}, err
+	}
+	if c.nodeID == "" {
+		return protocol.TokenResponse{}, ErrNotJoined
+	}
+	s.touch(ctx, c.deviceID)
+	now := s.now()
+	exp := now.Add(TokenTTL)
+	tok := token.Sign(s.priv, token.Claims{User: c.userID, Device: c.deviceID, Node: c.nodeID, IssuedAt: now.Unix(), Expires: exp.Unix()})
+	return protocol.TokenResponse{Token: tok, ExpiresAt: exp.UTC().Format(time.RFC3339)}, nil
+}
+
+// Trust is the snapshot a device checks remote requests against.
+func (s *Server) Trust(ctx context.Context, cred string) (protocol.Trust, error) {
+	c, err := s.authenticate(ctx, cred)
+	if err != nil {
+		return protocol.Trust{}, err
+	}
+	s.touch(ctx, c.deviceID)
+	out := protocol.Trust{OwnerID: c.userID, RemovedDevices: []string{}, DisabledUsers: []string{}}
+	if out.Shares, err = s.shares(ctx, c.deviceID); err != nil {
+		return protocol.Trust{}, err
+	}
+	since := s.now().Add(-TokenTTL - time.Hour).Unix()
+	if out.RemovedDevices, err = s.strings(ctx, `SELECT id FROM devices WHERE removed_at > ? ORDER BY id`, since); err != nil {
+		return protocol.Trust{}, err
+	}
+	if out.DisabledUsers, err = s.strings(ctx, `SELECT id FROM users WHERE disabled_at IS NOT NULL ORDER BY id`); err != nil {
+		return protocol.Trust{}, err
+	}
+	return out, nil
+}
+
+func (s *Server) strings(ctx context.Context, q string, args ...any) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("query: %w", err)
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			return nil, fmt.Errorf("scan: %w", err)
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// Devices lists every device logged in to the caller's account, phones included.
+func (s *Server) Devices(ctx context.Context, cred string) ([]protocol.AccountDevice, error) {
+	c, err := s.authenticate(ctx, cred)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, kind, platform, tailnet_node_id, created_at, last_seen_at
+		FROM devices WHERE user_id = ? AND removed_at IS NULL ORDER BY created_at, rowid`, c.userID)
+	if err != nil {
+		return nil, fmt.Errorf("list devices: %w", err)
+	}
+	defer rows.Close()
+	out := []protocol.AccountDevice{}
+	for rows.Next() {
+		var d protocol.AccountDevice
+		if err := rows.Scan(&d.DeviceID, &d.Name, &d.Kind, &d.Platform, &d.NodeID, &d.CreatedAt, &d.LastSeenAt); err != nil {
+			return nil, fmt.Errorf("scan device: %w", err)
+		}
+		d.Current = d.DeviceID == c.deviceID
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// RemoveDevice removes any device of the caller's own account, the caller's included (that is logging out).
+func (s *Server) RemoveDevice(ctx context.Context, cred, deviceID string) error {
+	c, err := s.authenticate(ctx, cred)
+	if err != nil {
+		return err
+	}
+	var owner string
+	err = s.db.QueryRowContext(ctx, `SELECT user_id FROM devices WHERE id = ? AND removed_at IS NULL`, deviceID).Scan(&owner)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && owner != c.userID {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("find device: %w", err)
+	}
+	return s.removeDevice(ctx, deviceID)
+}
+
+func (s *Server) Logout(ctx context.Context, cred string) error {
+	c, err := s.authenticate(ctx, cred)
+	if err != nil {
+		return err
+	}
+	return s.removeDevice(ctx, c.deviceID)
+}
+
+// removeDevice revokes the credential at once; kicking the node off the tailnet is retried until it succeeds (decision 0037).
+func (s *Server) removeDevice(ctx context.Context, deviceID string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin remove: %w", err)
+	}
+	defer tx.Rollback()
+	now := s.now().Unix()
+	var node string
+	if err := tx.QueryRowContext(ctx, `UPDATE devices SET removed_at = ? WHERE id = ? AND removed_at IS NULL RETURNING tailnet_node_id`, now, deviceID).Scan(&node); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return fmt.Errorf("remove device: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE credentials SET revoked_at = ? WHERE device_id = ? AND revoked_at IS NULL`, now, deviceID); err != nil {
+		return fmt.Errorf("revoke credential: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM shares WHERE device_id = ?`, deviceID); err != nil {
+		return fmt.Errorf("drop shares: %w", err)
+	}
+	if node != "" {
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO node_deletions (node_id) VALUES (?)`, node); err != nil {
+			return fmt.Errorf("queue node deletion: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit remove: %w", err)
+	}
+	if node != "" {
+		s.DeleteNodes(context.WithoutCancel(ctx))
+	}
+	return nil
+}
+
+// maxNodeDeletionAttempts stops retrying a node the API keeps refusing; by then it is only logged.
+const maxNodeDeletionAttempts = 20
+
+// DeleteNodes asks the Tailscale API to delete every queued node; rift-server calls it every minute too.
+func (s *Server) DeleteNodes(ctx context.Context) {
+	if s.tailnet == nil {
+		return
+	}
+	nodes, err := s.strings(ctx, `SELECT node_id FROM node_deletions WHERE attempts < ?`, maxNodeDeletionAttempts)
+	if err != nil {
+		log.Printf("list node deletions: %v", err)
+		return
+	}
+	for _, n := range nodes {
+		dctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		err := s.tailnet.DeleteDevice(dctx, n)
+		cancel()
+		if err == nil {
+			_, err = s.db.ExecContext(ctx, `DELETE FROM node_deletions WHERE node_id = ?`, n)
+		} else {
+			log.Printf("从 tailnet 删除设备 %s 失败，稍后重试：%v", n, err)
+			_, err = s.db.ExecContext(ctx, `UPDATE node_deletions SET attempts = attempts + 1, last_error = ? WHERE node_id = ?`, err.Error(), n)
+		}
+		if err != nil {
+			log.Printf("update node deletion: %v", err)
+		}
+	}
+}
+
+// LoginCode issues a 10-minute, single-use code and the install command that carries it.
+func (s *Server) LoginCode(ctx context.Context, cred string) (protocol.LoginCodeResponse, error) {
+	c, err := s.authenticate(ctx, cred)
+	if err != nil {
+		return protocol.LoginCodeResponse{}, err
+	}
+	code := randomString(16)
+	exp := s.now().Add(LoginCodeTTL)
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO login_codes (hash, user_id, expires_at) VALUES (?, ?, ?)`, hash(code), c.userID, exp.Unix()); err != nil {
+		return protocol.LoginCodeResponse{}, fmt.Errorf("store login code: %w", err)
+	}
+	link := s.publicURL + "#" + code
+	return protocol.LoginCodeResponse{
+		Command:   fmt.Sprintf("curl -fsSL %s/install.sh | sh -s -- --login %s", s.download, shellQuote(link)),
+		Link:      link,
+		ExpiresAt: exp.UTC().Format(time.RFC3339),
+	}, nil
+}
+
+func (s *Server) shares(ctx context.Context, deviceID string) ([]protocol.Share, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT u.id, u.login, u.display_name, s.workdirs, s.created_at
+		FROM shares s JOIN users u ON u.id = s.user_id WHERE s.device_id = ? AND u.disabled_at IS NULL ORDER BY u.login`, deviceID)
+	if err != nil {
+		return nil, fmt.Errorf("list shares: %w", err)
+	}
+	defer rows.Close()
+	out := []protocol.Share{}
+	for rows.Next() {
+		var sh protocol.Share
+		var wd string
+		if err := rows.Scan(&sh.UserID, &sh.Login, &sh.DisplayName, &wd, &sh.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scan share: %w", err)
+		}
+		if err := json.Unmarshal([]byte(wd), &sh.Workdirs); err != nil {
+			return nil, fmt.Errorf("parse share workdirs: %w", err)
+		}
+		out = append(out, sh)
+	}
+	return out, rows.Err()
+}
+
+// ownDevice returns the caller's own computer or server; phones cannot be shared because they cannot run tasks.
+func (s *Server) ownDevice(ctx context.Context, cred, deviceID string) error {
+	c, err := s.authenticate(ctx, cred)
+	if err != nil {
+		return err
+	}
+	var owner, kind string
+	err = s.db.QueryRowContext(ctx, `SELECT user_id, kind FROM devices WHERE id = ? AND removed_at IS NULL`, deviceID).Scan(&owner, &kind)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && owner != c.userID {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("find device: %w", err)
+	}
+	if kind == protocol.KindPhone {
+		return badRequest("手机不能执行任务，不能分享")
+	}
+	return nil
+}
+
+func (s *Server) Shares(ctx context.Context, cred, deviceID string) ([]protocol.Share, error) {
+	if err := s.ownDevice(ctx, cred, deviceID); err != nil {
+		return nil, err
+	}
+	return s.shares(ctx, deviceID)
+}
+
+const maxShareWorkdirs = 20
+
+// PutShare shares a device with one account, replacing that account's workdirs; ~/Rift/<login> by default.
+func (s *Server) PutShare(ctx context.Context, cred, deviceID string, req protocol.PutShareRequest) (protocol.Share, error) {
+	if err := s.ownDevice(ctx, cred, deviceID); err != nil {
+		return protocol.Share{}, err
+	}
+	c, _ := s.authenticate(ctx, cred)
+	if req.UserID == c.userID {
+		return protocol.Share{}, badRequest("不用分享给自己")
+	}
+	u, err := s.userByID(ctx, req.UserID)
+	if err != nil || u.disabled {
+		return protocol.Share{}, badRequest("找不到这个用户")
+	}
+	dirs, err := cleanWorkdirs(req.Workdirs, u.login)
+	if err != nil {
+		return protocol.Share{}, err
+	}
+	b, _ := json.Marshal(dirs)
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO shares (device_id, user_id, workdirs, created_at) VALUES (?, ?, ?, ?)
+		ON CONFLICT(device_id, user_id) DO UPDATE SET workdirs = excluded.workdirs`, deviceID, u.id, string(b), s.stamp()); err != nil {
+		return protocol.Share{}, fmt.Errorf("store share: %w", err)
+	}
+	list, err := s.shares(ctx, deviceID)
+	if err != nil {
+		return protocol.Share{}, err
+	}
+	for _, sh := range list {
+		if sh.UserID == u.id {
+			return sh, nil
+		}
+	}
+	return protocol.Share{}, errors.New("share vanished")
+}
+
+// cleanWorkdirs keeps "~/..." unexpanded: only the sharing device knows its own home directory.
+func cleanWorkdirs(in []string, login string) ([]string, error) {
+	if len(in) == 0 {
+		return []string{"~/Rift/" + login}, nil
+	}
+	if len(in) > maxShareWorkdirs {
+		return nil, badRequest("目录太多")
+	}
+	var out []string
+	for _, d := range in {
+		d = strings.TrimSpace(d)
+		rest, home := strings.CutPrefix(d, "~/")
+		switch {
+		case home && rest != "":
+			d = "~/" + strings.TrimPrefix(path.Clean("/"+rest), "/")
+		case path.IsAbs(d):
+			d = path.Clean(d)
+		default:
+			return nil, badRequest("目录要写完整路径，或以 ~/ 开头：" + d)
+		}
+		if d == "/" || d == "~/" {
+			return nil, badRequest("不能分享整个系统或整个主目录")
+		}
+		out = append(out, d)
+	}
+	return out, nil
+}
+
+func (s *Server) DeleteShare(ctx context.Context, cred, deviceID, userID string) error {
+	if err := s.ownDevice(ctx, cred, deviceID); err != nil {
+		return err
+	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM shares WHERE device_id = ? AND user_id = ?`, deviceID, userID); err != nil {
+		return fmt.Errorf("delete share: %w", err)
+	}
+	return nil
+}
+
+// AccessibleDevices is my computers and servers plus the devices shared with me whose owner is still enabled.
+func (s *Server) AccessibleDevices(ctx context.Context, cred string) ([]protocol.AccessibleDevice, error) {
+	c, err := s.authenticate(ctx, cred)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT d.id, d.name, d.kind, d.platform, d.tailnet_node_id, u.id, u.display_name, d.user_id = ?, COALESCE(s.workdirs, '[]')
+		FROM devices d JOIN users u ON u.id = d.user_id LEFT JOIN shares s ON s.device_id = d.id AND s.user_id = ?
+		WHERE d.removed_at IS NULL AND d.kind != 'phone' AND u.disabled_at IS NULL AND (d.user_id = ? OR s.user_id IS NOT NULL)
+		ORDER BY d.user_id != ?, d.created_at, d.rowid`, c.userID, c.userID, c.userID, c.userID)
+	if err != nil {
+		return nil, fmt.Errorf("list accessible devices: %w", err)
+	}
+	defer rows.Close()
+	out := []protocol.AccessibleDevice{}
+	for rows.Next() {
+		var d protocol.AccessibleDevice
+		var wd string
+		if err := rows.Scan(&d.DeviceID, &d.Name, &d.Kind, &d.Platform, &d.NodeID, &d.OwnerID, &d.OwnerName, &d.Mine, &wd); err != nil {
+			return nil, fmt.Errorf("scan device: %w", err)
+		}
+		if err := json.Unmarshal([]byte(wd), &d.Workdirs); err != nil {
+			return nil, fmt.Errorf("parse share workdirs: %w", err)
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
