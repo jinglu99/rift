@@ -9,6 +9,7 @@ import (
 )
 
 func TestCLIVersion(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, script string
 		wantVersion  string
@@ -37,5 +38,28 @@ func TestCLIVersion(t *testing.T) {
 				t.Fatalf("got (%q, %v), want (%q, %v)", v, found, tc.wantVersion, tc.wantFound)
 			}
 		})
+	}
+}
+
+// A killed CLI can leave a child that still holds the output open; waiting for it would defeat the limit.
+func TestCLIVersionDoesNotWaitForTheCLIsChildren(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "fakecli"), []byte("#!/bin/sh\nsleep 30; echo 3.0.1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	v, found := CLIVersion(context.Background(), filepath.Join(dir, "fakecli"))
+	if v != "" || !found {
+		t.Fatalf("got (%q, %v), want (\"\", true)", v, found)
+	}
+	if took := time.Since(start); took > defaultVersionTimeout+10*time.Second {
+		t.Fatalf("gave up after %v, the limit is %v", took, defaultVersionTimeout)
+	}
+}
+
+func TestRefusedErrorCarriesTheAgentsReason(t *testing.T) {
+	if got := (&RefusedError{Msg: "unknown request"}).Error(); got != "unknown request" {
+		t.Fatalf("RefusedError.Error() = %q", got)
 	}
 }

@@ -21,7 +21,10 @@ func CLIVersion(ctx context.Context, bin string) (string, bool) {
 		ctx, cancel = context.WithTimeout(ctx, defaultVersionTimeout)
 		defer cancel()
 	}
-	out, err := exec.CommandContext(ctx, path, "--version").Output()
+	cmd := exec.CommandContext(ctx, path, "--version")
+	// Killing the CLI does not end the wait while a child it started still holds the output open.
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
 	if err != nil {
 		return "", true
 	}
