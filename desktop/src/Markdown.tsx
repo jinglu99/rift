@@ -1,9 +1,29 @@
-import { type ReactNode, useMemo } from 'react';
-import ReactMarkdown, { type Components } from 'react-markdown';
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
+import ReactMarkdown, {
+  type Components,
+  defaultUrlTransform,
+  type UrlTransform,
+} from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { externalUrl } from './links';
+import { attachmentId, type ImageLoader, projectImagePath } from './mdimage';
+import {
+  type ExistsLoader,
+  type Kind,
+  type PathRef,
+  pathRef,
+  remarkPathLinks,
+} from './pathlinks';
 
-type Open = (url: string) => void;
+// external is true when the user asked for the system browser (Cmd, Ctrl, Shift or middle click).
+type Open = (url: string, external?: boolean) => void;
 
 // MdLink opens http and https links in the browser through the main process; anything else is plain text.
 export function MdLink(props: {
@@ -19,7 +39,12 @@ export function MdLink(props: {
       title={url}
       onClick={(e) => {
         e.preventDefault();
-        props.open(url);
+        props.open(url, Boolean(e.metaKey || e.ctrlKey || e.shiftKey));
+      }}
+      onAuxClick={(e) => {
+        if (e.button !== 1) return;
+        e.preventDefault();
+        props.open(url, true);
       }}
     >
       {props.children}
@@ -27,24 +52,146 @@ export function MdLink(props: {
   );
 }
 
-// Markdown renders an agent reply; raw HTML is dropped and images show as their alt text so
-// nothing is fetched from the network.
+// MdImages lets a task's conversation show images from its project (decision 0065) and the images
+// its agent delivered as attachments (decision 0066).
+export const MdImages = createContext<{
+  workdir: string;
+  loader: ImageLoader;
+  attachments?: ImageLoader;
+  openAttachment?: (id: string, alt: string) => void;
+} | null>(null);
+
+// MdLinks makes project paths in a task's replies open in the files panel, and its URLs in the
+// browser panel (decision 0067).
+export const MdLinks = createContext<{
+  workdir: string;
+  exists: ExistsLoader;
+  openPath: (ref: PathRef & { kind: Kind }) => void;
+  openUrl: Open;
+} | null>(null);
+
+function PathLink(props: { href?: string; children?: ReactNode }) {
+  const ctx = useContext(MdLinks);
+  const ref = ctx && props.href ? pathRef(props.href, ctx.workdir) : null;
+  const rel = ref?.rel ?? '';
+  const [kind, setKind] = useState(() => (rel ? ctx?.exists.peek(rel) : null));
+  useEffect(() => {
+    if (!rel || !ctx) {
+      setKind(null);
+      return;
+    }
+    let live = true;
+    setKind(ctx.exists.peek(rel));
+    void ctx.exists.check(rel).then((k) => {
+      if (live) setKind(k);
+    });
+    return () => {
+      live = false;
+    };
+  }, [rel, ctx]);
+  if (!ctx || !ref || !kind || (ref.dir && kind !== 'dir'))
+    return <span>{props.children}</span>;
+  const where = ref.line ? `${rel}:${ref.line}` : rel;
+  return (
+    <a
+      href="#"
+      className="path-link"
+      title={
+        kind === 'dir'
+          ? `在文件浏览器里展开 ${where}`
+          : `在文件浏览器里打开 ${where}`
+      }
+      onClick={(e) => {
+        e.preventDefault();
+        ctx.openPath({ ...ref, kind });
+      }}
+    >
+      {props.children}
+    </a>
+  );
+}
+
+function MdImage(props: { src?: string; alt?: string }) {
+  const ctx = useContext(MdImages);
+  const src = props.src ?? '';
+  const aid = attachmentId(src);
+  const loader = aid ? ctx?.attachments : ctx?.loader;
+  const key = !ctx ? '' : aid || projectImagePath(src, ctx.workdir);
+  const [url, setUrl] = useState(() => (key ? loader?.peek(key) : null));
+  useEffect(() => {
+    if (!key || !loader) {
+      setUrl(null);
+      return;
+    }
+    let live = true;
+    setUrl(loader.peek(key));
+    void loader.load(key).then((v) => {
+      if (live) setUrl(v);
+    });
+    return () => {
+      live = false;
+    };
+  }, [key, loader]);
+  if (!url) return <span>{props.alt}</span>;
+  const open = aid ? ctx?.openAttachment : undefined;
+  return (
+    <img
+      className={open ? 'md-img zoom' : 'md-img'}
+      src={url}
+      alt={props.alt ?? ''}
+      onClick={open ? () => open(aid, props.alt ?? '') : undefined}
+    />
+  );
+}
+
+// Image and path addresses reach their renderers unchanged: those only ever put http(s) or data:
+// URLs into the page. Anything with a real scheme keeps the default filter.
+const urlTransform: UrlTransform = (url, key, node) => {
+  if (node.tagName === 'img' && key === 'src') return url;
+  if (
+    key === 'href' &&
+    (/^file:\/\//i.test(url) || !/^[a-z][a-z0-9+.-]*:(\/\/|[^\d])/i.test(url))
+  )
+    return url;
+  return defaultUrlTransform(url);
+};
+
+// Markdown renders an agent reply; raw HTML is dropped. Images load only from the task's project or
+// its attachments, never from the network.
 export function Markdown(props: { text: string; open?: Open }) {
+  const links = useContext(MdLinks);
   const open =
-    props.open ?? ((url: string) => void window.rift.openExternal(url));
+    props.open ??
+    links?.openUrl ??
+    ((url: string) => void window.rift.openExternal(url));
+  const workdir = links?.workdir ?? '';
+  const plugins = useMemo(
+    () => (workdir ? [remarkGfm, remarkPathLinks(workdir)] : [remarkGfm]),
+    [workdir],
+  );
   const components = useMemo<Components>(
     () => ({
-      a: ({ href, children }) => (
-        <MdLink href={href} open={open}>
-          {children}
-        </MdLink>
+      a: ({ href, children }) =>
+        externalUrl(href) ? (
+          <MdLink href={href} open={open}>
+            {children}
+          </MdLink>
+        ) : (
+          <PathLink href={href}>{children}</PathLink>
+        ),
+      img: ({ src, alt }) => (
+        <MdImage src={typeof src === 'string' ? src : undefined} alt={alt} />
       ),
-      img: ({ alt }) => <span>{alt}</span>,
     }),
     [open],
   );
   return (
-    <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={components}>
+    <ReactMarkdown
+      remarkPlugins={plugins}
+      skipHtml
+      components={components}
+      urlTransform={urlTransform}
+    >
       {props.text}
     </ReactMarkdown>
   );

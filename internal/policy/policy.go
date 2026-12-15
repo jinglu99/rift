@@ -34,7 +34,7 @@ var writes = map[string]bool{"Write": true, "Edit": true, "MultiEdit": true, "No
 // Confined is true for tools whose every effect is bounded by a checked path, or that only ask the user; a shared user may use only these.
 func Confined(tool string) bool {
 	_, ok := pathKeys[tool]
-	return ok || tool == "TodoWrite" || tool == AskUserQuestion || tool == ExitPlanMode || tool == "EnterPlanMode"
+	return ok || tool == "TodoWrite" || tool == AskUserQuestion || tool == ExitPlanMode || tool == "EnterPlanMode" || tool == SendImage
 }
 
 // Decide applies the allowlist first (no mode can override it), then the task's permission mode.
@@ -52,7 +52,7 @@ func Decide(mode protocol.PermissionMode, tool string, input map[string]any, all
 	if tool == AskUserQuestion || tool == ExitPlanMode {
 		return Ask, ""
 	}
-	if mode == protocol.PermissionAll {
+	if mode == protocol.PermissionAll || tool == SendImage {
 		return Allow, ""
 	}
 	if tool == "Bash" {

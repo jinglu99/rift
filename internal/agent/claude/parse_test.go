@@ -2,8 +2,10 @@ package claude
 
 import (
 	"bufio"
+	"encoding/base64"
 	"encoding/json"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -218,5 +220,40 @@ func TestParsePermissionModeAndHook(t *testing.T) {
 	}
 	if _, ok := parseHookCallback([]byte(`{"type":"control_request","request_id":"p","request":{"subtype":"can_use_tool"}}`)); ok {
 		t.Error("can_use_tool taken for a hook")
+	}
+}
+
+func TestParseToolResultImages(t *testing.T) {
+	png := []byte("\x89PNG\r\n\x1a\nrest")
+	b64 := base64.StdEncoding.EncodeToString(png)
+	tests := []struct {
+		name   string
+		line   string
+		text   string
+		images []protocol.InlineImage
+	}{
+		{"text and image", `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t","content":[{"type":"text","text":"read"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + b64 + `"}}]}]}}`,
+			"read", []protocol.InlineImage{{MIME: "image/png", Data: png}}},
+		{"bad base64 dropped", `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"!!!"}}]}]}}`,
+			"", nil},
+		{"url source ignored", `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t","content":[{"type":"image","source":{"type":"url","url":"https://x/y.png"}}]}]}}`,
+			"", nil},
+		{"string content", `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t","content":"ok"}]}}`,
+			"ok", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			evs := parseLine([]byte(tt.line))
+			if len(evs) != 1 || evs[0].Type != protocol.EventToolResult {
+				t.Fatalf("events: %+v", evs)
+			}
+			if evs[0].Text != tt.text || !reflect.DeepEqual(evs[0].Images, tt.images) {
+				t.Fatalf("got text %q images %+v", evs[0].Text, evs[0].Images)
+			}
+			b, _ := json.Marshal(evs[0])
+			if strings.Contains(string(b), "Images") || strings.Contains(string(b), b64) {
+				t.Fatalf("images leaked into JSON: %s", b)
+			}
+		})
 	}
 }

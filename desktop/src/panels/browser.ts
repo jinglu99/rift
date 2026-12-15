@@ -15,6 +15,19 @@ export function browserUrl(input: string): string | null {
   return externalUrl(`${localHost.test(s) ? 'http' : 'https'}://${s}`);
 }
 
+// isLocalUrl is true for http(s) pages served by this computer, which the side browser can show.
+export function isLocalUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return (
+      (u.protocol === 'http:' || u.protocol === 'https:') &&
+      localHost.test(`${u.host}/`)
+    );
+  } catch {
+    return false;
+  }
+}
+
 export const browserKey = (device: string, id: string) =>
   `rift.browser.${device}/${id}`;
 

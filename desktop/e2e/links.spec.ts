@@ -1,0 +1,66 @@
+import { expect, test } from '@playwright/test';
+import fs from 'node:fs';
+import http from 'node:http';
+import type net from 'node:net';
+import path from 'node:path';
+import { launch, openNewTask, type Rig } from './launch';
+
+let rig: Rig | undefined;
+let site: http.Server | undefined;
+test.afterEach(async () => {
+  await rig?.close();
+  rig = undefined;
+  await new Promise((r) => (site ? site.close(r) : r(null)));
+  site = undefined;
+});
+
+test('paths and local addresses in a reply open in the side panels', async () => {
+  site = http.createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end('<h1>预览页</h1>');
+  });
+  await new Promise<void>((r) => site!.listen(0, '127.0.0.1', r));
+  const local = `http://localhost:${(site.address() as net.AddressInfo).port}/`;
+
+  rig = await launch();
+  const { page, workdir } = rig;
+  fs.mkdirSync(path.join(workdir, 'src'));
+  fs.mkdirSync(path.join(workdir, 'docs', 'guide'), { recursive: true });
+  fs.writeFileSync(
+    path.join(workdir, 'src', 'main.go'),
+    Array.from({ length: 120 }, (_, i) => `// 第 ${i + 1} 行`).join('\n'),
+  );
+  fs.writeFileSync(path.join(workdir, 'docs', 'guide', 'a.md'), '# 说明');
+
+  await openNewTask(page);
+  await page
+    .getByLabel('要做的事')
+    .fill(
+      `改了 src/main.go:90，见 docs/guide/ 和 \`nope/x.go\`，预览 ${local}`,
+    );
+  await page.getByRole('button', { name: '开始' }).click();
+  const reply = page.locator('.say').last();
+  await expect(reply).toContainText('收到：');
+  await page.screenshot({});
+
+  // A missing path stays plain text.
+  await expect(reply.locator('a.path-link')).toHaveCount(2);
+  await expect(reply.getByText('nope/x.go')).toBeVisible();
+
+  // A file opens its preview at the line.
+  await reply.getByRole('link', { name: 'src/main.go:90' }).click();
+  const files = page.getByRole('tabpanel', { name: '文件浏览器' });
+  await expect(files.getByText('src/main.go', { exact: true })).toBeVisible();
+  await expect(files.getByLabel('第 90 行')).toBeInViewport();
+  await page.screenshot({});
+
+  // A folder expands down to itself in the tree.
+  await reply.getByRole('link', { name: 'docs/guide/' }).click();
+  await expect(files.getByRole('button', { name: 'guide' })).toHaveClass(/ on/);
+  await expect(files.getByRole('button', { name: 'a.md' })).toBeVisible();
+
+  // A local address opens in the side browser.
+  await reply.getByRole('link', { name: local }).click();
+  const browser = page.getByRole('tabpanel', { name: '浏览器' });
+  await expect(browser.getByLabel('地址')).toHaveValue(local);
+});

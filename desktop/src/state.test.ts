@@ -324,6 +324,12 @@ describe('toolLabel', () => {
     ['Task', { description: '跑测试' }, '子 agent · 跑测试'],
     ['mcp__gh__search', { query: 'rift', path: 'x' }, 'mcp__gh__search rift'],
     [
+      'mcp__rift__send_image',
+      { path: 'out/chart.png', alt: '图' },
+      '发送图片 out/chart.png',
+    ],
+    ['mcp__rift__send_image', { path: '/w/out/a.png' }, '发送图片 out/a.png'],
+    [
       'Mystery',
       { n: 1, description: 'x'.repeat(100) },
       `Mystery ${'x'.repeat(60)}…`,
@@ -349,6 +355,43 @@ describe('conversation', () => {
     });
   const result = (id: string, text: string, parent?: string) =>
     ev('tool_result', { tool_use_id: id, text, parent_tool_use_id: parent });
+
+  it('keeps the images a tool result returned', () => {
+    const img = {
+      id: 'a_1',
+      name: 'image-1.png',
+      mime: 'image/png',
+      size: 9,
+      kind: 'image' as const,
+    };
+    const b = conversation([
+      call('u1', 'Read', { file_path: 'shot.png' }),
+      ev('tool_result', {
+        tool_use_id: 'u1',
+        text: '截图',
+        attachments: [img],
+      }),
+      call('u2', 'Bash', { command: 'ls' }),
+      result('u2', 'a'),
+    ]);
+    expect(b).toMatchObject([
+      {
+        kind: 'steps',
+        steps: [
+          { id: 'u1', result: '截图', attachments: [img] },
+          { id: 'u2', result: 'a' },
+        ],
+      },
+    ]);
+    const steps = b[0].kind === 'steps' ? b[0].steps : [];
+    expect(steps[1].attachments).toBeUndefined();
+    expect(
+      feed([
+        call('u1', 'Read', { file_path: 'shot.png' }),
+        ev('tool_result', { tool_use_id: 'u1', attachments: [img] }),
+      ]),
+    ).toMatchObject([{ kind: 'tool', attachments: [img] }]);
+  });
 
   it('shows questions and plans on their own with the answer or the note', () => {
     const b = conversation([

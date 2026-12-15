@@ -120,12 +120,38 @@ export type Event = {
   // Set on queue events: the whole queue after the change; missing means empty.
   queue?: QueuedMessage[];
   queue_paused?: boolean;
+  // Lightweight metadata on user_message, init_script_start and tool_result events; bytes are fetched on demand.
+  attachments?: AttachmentRef[];
 };
+
+export type AttachmentKind = 'image' | 'file';
+
+export type AttachmentRef = {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  kind: AttachmentKind;
+};
+
+// Sent by riftd's agent tool to hand an image file to the user (decision 0066).
+export type PublishImageRequest = {
+  path: string;
+};
+
+export type PublishImageResponse = {
+  url: string;
+  attachment: AttachmentRef;
+};
+
+// Starts the address of an image an agent published to its task.
+export const attachmentUrlPrefix = 'rift-attachment://';
 
 export type QueuedMessage = {
   id: string;
   text: string;
   created_at: string;
+  attachments?: AttachmentRef[];
 };
 
 export type CreateTaskRequest = {
@@ -137,12 +163,14 @@ export type CreateTaskRequest = {
   client_msg_id: string;
   skip_init_script?: boolean;
   plan?: boolean;
+  attachment_ids?: string[];
 };
 
 export type SendMessageRequest = {
   text: string;
   client_msg_id: string;
   mode?: SendMode;
+  attachment_ids?: string[];
 };
 
 export type SendMessageResponse = {

@@ -95,7 +95,7 @@ func setup(t *testing.T) *env {
 	if _, err := wd.Add(workdir); err != nil {
 		t.Fatal(err)
 	}
-	m, err := tasks.New(context.Background(), tasks.Options{Store: st, Workdirs: wd, Adapters: []agent.Adapter{&claude.Adapter{Bin: fakeBin}}})
+	m, err := tasks.New(context.Background(), tasks.Options{Store: st, Workdirs: wd, Adapters: []agent.Adapter{&claude.Adapter{Bin: fakeBin}}, DataDir: home})
 	if err != nil {
 		t.Fatal(err)
 	}

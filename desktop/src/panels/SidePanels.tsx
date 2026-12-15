@@ -6,6 +6,7 @@ import type { AgentEntry } from './agents';
 import { AgentsPanel } from './AgentsPanel';
 import type { BackgroundEntry } from './background';
 import { BackgroundPanel } from './BackgroundPanel';
+import type { Reveal } from './files';
 import { FilesPanel } from './FilesPanel';
 import { BrowserPanel } from './BrowserPanel';
 import { panelName } from './catalog';
@@ -36,6 +37,10 @@ export function SidePanels(props: {
   taskId: string;
   width: number;
   handle: ReactNode;
+  reveal?: Reveal | null;
+  onRevealed?: () => void;
+  visit?: string | null;
+  onVisited?: () => void;
 }) {
   const { panels, onChange } = props;
   const [openFiles, setOpenFiles] = useState<ReadonlySet<string>>(new Set());
@@ -108,6 +113,8 @@ export function SidePanels(props: {
             key={`${props.device}/${props.taskId}`}
             device={props.device}
             taskId={props.taskId}
+            reveal={props.reveal}
+            onRevealed={props.onRevealed}
           />
         </div>
       )}
@@ -147,7 +154,12 @@ export function SidePanels(props: {
       )}
       {panels.active === 'browser' && (
         <div className="ppanel" role="tabpanel" aria-label="浏览器">
-          <BrowserPanel device={props.device} taskId={props.taskId} />
+          <BrowserPanel
+            device={props.device}
+            taskId={props.taskId}
+            visit={props.visit}
+            onVisited={props.onVisited}
+          />
         </div>
       )}
       {panels.active === 'terminal' && (

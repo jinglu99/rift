@@ -2,6 +2,7 @@ import { askTool, enterPlanTool, planTool } from './ask';
 import type { Connection, DeviceNotice } from './notice';
 import type {
   Answers,
+  AttachmentRef,
   Event,
   PermissionDecisionResponse,
   QueuedMessage,
@@ -152,7 +153,7 @@ export function groupTasks<T extends DeviceTask>(
 }
 
 export type FeedItem =
-  | { kind: 'user'; key: string; text: string }
+  | { kind: 'user'; key: string; text: string; attachments?: AttachmentRef[] }
   | { kind: 'say'; key: string; text: string; streaming: boolean }
   | {
       kind: 'tool';
@@ -162,6 +163,7 @@ export type FeedItem =
       result?: string;
       isError?: boolean;
       denied?: string;
+      attachments?: AttachmentRef[];
     }
   | { kind: 'error'; key: string; text: string }
   | { kind: 'note'; key: string; text: string };
@@ -178,7 +180,12 @@ export function feed(events: Event[]): FeedItem[] {
     switch (e.type) {
       case 'user_message':
         live = null;
-        items.push({ kind: 'user', key: key(e), text: e.text ?? '' });
+        items.push({
+          kind: 'user',
+          key: key(e),
+          text: e.text ?? '',
+          ...(e.attachments?.length ? { attachments: e.attachments } : {}),
+        });
         break;
       case 'text_delta':
         if (!live) {
@@ -218,6 +225,7 @@ export function feed(events: Event[]): FeedItem[] {
         if (t) {
           t.result = e.text ?? '';
           t.isError = e.is_error;
+          if (e.attachments?.length) t.attachments = e.attachments;
         }
         break;
       }
@@ -282,6 +290,8 @@ export type Step = {
   result?: string;
   isError?: boolean;
   denied?: string;
+  // Images the tool returned, stored by riftd as task attachments (decision 0065).
+  attachments?: AttachmentRef[];
   state: RunState;
   // The agent-side task id, needed to stop this step on its own.
   taskId?: string;
@@ -397,7 +407,12 @@ export function conversation(events: Event[]): Block[] {
         break;
       case 'user_message':
         for (const b of all()) b.live = null;
-        main.items.push({ kind: 'user', key: key(e), text: e.text ?? '' });
+        main.items.push({
+          kind: 'user',
+          key: key(e),
+          text: e.text ?? '',
+          ...(e.attachments?.length ? { attachments: e.attachments } : {}),
+        });
         break;
       case 'text_delta': {
         const b = boxOf(e);
@@ -489,6 +504,8 @@ export function conversation(events: Event[]): Block[] {
         if (!c) break;
         c.result = e.text ?? '';
         c.isError = e.is_error;
+        if (c.kind === 'tool' && e.attachments?.length)
+          c.attachments = e.attachments;
         break;
       }
       case 'task_started': {
@@ -700,6 +717,9 @@ export function relative(p: string, workdir: string): string {
   return p.startsWith(base) ? p.slice(base.length) : p;
 }
 
+// sendImageTool is riftd's own tool for showing the user an image (decision 0066).
+export const sendImageTool = 'mcp__rift__send_image';
+
 // toolLabel is the one-line description of a tool call in the conversation.
 export function toolLabel(
   tool: string,
@@ -730,6 +750,8 @@ export function toolLabel(
       return `搜索网页 ${s('query')}`;
     case 'Skill':
       return `使用技能 ${s('skill')}`;
+    case sendImageTool:
+      return `发送图片 ${relative(s('path'), workdir)}`;
     case askTool:
       return '提问';
     case planTool:

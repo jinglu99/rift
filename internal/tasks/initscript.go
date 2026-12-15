@@ -90,17 +90,21 @@ func (m *Manager) restoreInit(ctx context.Context, t *task) error {
 		return err
 	}
 	t.checkInit = false
+	sawInit := false
 	prompt := ""
+	var atts []protocol.AttachmentRef
 	for _, ev := range evs {
 		switch ev.Type {
 		case protocol.EventUserMessage:
 			return nil
 		case protocol.EventInitScriptStart:
+			sawInit = true
 			prompt = ev.Text
+			atts = ev.Attachments
 		}
 	}
-	if prompt != "" {
-		t.firstPrompt, t.started = prompt, false
+	if sawInit {
+		t.firstPending, t.firstPrompt, t.firstAttachments, t.started = true, prompt, atts, false
 	}
 	return nil
 }
@@ -110,7 +114,7 @@ func initBlocked(t *task) error {
 	if t.scriptCancel != nil {
 		return ErrInitRunning
 	}
-	if t.firstPrompt != "" {
+	if t.firstPending {
 		return ErrInitPending
 	}
 	return nil
@@ -130,7 +134,7 @@ func (m *Manager) RetryInitScript(ctx context.Context, id string) error {
 	if err := m.restoreInit(ctx, t); err != nil {
 		return err
 	}
-	if t.firstPrompt == "" || t.sess != nil {
+	if !t.firstPending || t.sess != nil {
 		return ErrInitDelivered
 	}
 	// Rerunning is the user carrying on, so a queue held by the failed run goes again once the first turn ends.
@@ -147,9 +151,9 @@ func (m *Manager) RetryInitScript(ctx context.Context, id string) error {
 	return m.startInit(ctx, t, proj, script)
 }
 
-// startInit logs the start of a run and launches the script. Caller holds t.mu; t.firstPrompt is set.
+// startInit logs the start of a run and launches the script. Caller holds t.mu; t.firstPending is set.
 func (m *Manager) startInit(ctx context.Context, t *task, proj protocol.Project, script string) error {
-	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventInitScriptStart, Text: t.firstPrompt}); err != nil {
+	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventInitScriptStart, Text: t.firstPrompt, Attachments: t.firstAttachments}); err != nil {
 		return err
 	}
 	if err := m.setStatus(ctx, t, protocol.TaskRunning, ""); err != nil {
@@ -266,7 +270,7 @@ func (m *Manager) finishInit(ctx context.Context, t *task, failure string, inter
 
 // deliverFirst starts the agent and sends the first message. Caller holds t.mu.
 func (m *Manager) deliverFirst(ctx context.Context, t *task) error {
-	sess, err := m.adapters[t.t.Agent].Start(ctx, specOf(t, false))
+	sess, err := m.adapters[t.t.Agent].Start(ctx, m.specOf(t, false))
 	if err != nil {
 		msg := err.Error()
 		if errors.Is(err, agent.ErrNotImplemented) {
@@ -276,7 +280,7 @@ func (m *Manager) deliverFirst(ctx context.Context, t *task) error {
 		return m.setStatus(ctx, t, protocol.TaskError, msg)
 	}
 	m.attach(t, sess)
-	prompt := t.firstPrompt
-	t.firstPrompt = ""
-	return m.send(ctx, t, prompt)
+	prompt, atts := t.firstPrompt, t.firstAttachments
+	t.firstPending, t.firstPrompt, t.firstAttachments = false, "", nil
+	return m.send(ctx, t, prompt, atts)
 }

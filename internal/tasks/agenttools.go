@@ -1,0 +1,144 @@
+package tasks
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"rift/internal/agenttools"
+	"rift/internal/protocol"
+	"rift/internal/workdirs"
+)
+
+// AgentTools says how agents start riftd's MCP server: Command is the riftd binary, Socket its local socket.
+type AgentTools struct {
+	Command string
+	Socket  string
+}
+
+// ErrAgentToken means the token belongs to no current task.
+var ErrAgentToken = errors.New("这个任务已经不能交付图片了")
+
+// claudeTempDirs are where Claude Code keeps its scratch files; only the device owner's tasks may deliver from them.
+func claudeTempDirs() []string {
+	name := fmt.Sprintf("claude-%d", os.Getuid())
+	dirs := []string{filepath.Join("/tmp", name)}
+	if d := filepath.Join(os.TempDir(), name); d != dirs[0] {
+		dirs = append(dirs, d)
+	}
+	return dirs
+}
+
+// toolsConfig writes the task's MCP config and returns its path; "" when agent tools are off. Caller holds t.mu or owns t.
+func (m *Manager) toolsConfig(t *task) string {
+	if m.opt.AgentTools == nil || m.opt.DataDir == "" {
+		return ""
+	}
+	if t.toolToken == "" {
+		t.toolToken = randHex(32)
+		m.tokMu.Lock()
+		m.tokens[t.toolToken] = t
+		m.tokMu.Unlock()
+	}
+	dir := filepath.Join(m.opt.DataDir, "agent-tools")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return ""
+	}
+	cfg := map[string]any{"mcpServers": map[string]any{agenttools.ServerName: map[string]any{
+		"type":    "stdio",
+		"command": m.opt.AgentTools.Command,
+		"args":    []string{"mcp", "--socket", m.opt.AgentTools.Socket},
+		"env":     map[string]string{agenttools.TokenEnv: t.toolToken},
+	}}}
+	data, err := json.Marshal(cfg)
+	if err != nil {
+		return ""
+	}
+	p := filepath.Join(dir, t.t.ID+".json")
+	tmp := p + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return ""
+	}
+	if err := os.Rename(tmp, p); err != nil {
+		_ = os.Remove(tmp)
+		return ""
+	}
+	return p
+}
+
+func (m *Manager) taskByToken(token string) *task {
+	m.tokMu.Lock()
+	defer m.tokMu.Unlock()
+	for k, t := range m.tokens {
+		if subtle.ConstantTimeCompare([]byte(k), []byte(token)) == 1 {
+			return t
+		}
+	}
+	return nil
+}
+
+// PublishImage stores an image file the agent of the token's task points at as that task's attachment.
+func (m *Manager) PublishImage(ctx context.Context, token, path string) (protocol.PublishImageResponse, error) {
+	var none protocol.PublishImageResponse
+	t := m.taskByToken(token)
+	if token == "" || t == nil {
+		return none, ErrAgentToken
+	}
+	t.mu.Lock()
+	id, workdir, createdBy := t.t.ID, t.t.Workdir, t.t.CreatedBy
+	t.mu.Unlock()
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return none, &UserError{"缺少图片路径"}
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(workdir, path)
+	}
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return none, &UserError{"找不到这个文件：" + path}
+	}
+	inScope := m.allowed(createdBy, real, "") ||
+		(createdBy == "" && workdirs.Within(real, "", m.agentTemp))
+	if !inScope {
+		return none, &UserError{"只能交付项目目录或临时目录里的图片：" + path}
+	}
+	before, err := os.Lstat(real)
+	if err != nil || !before.Mode().IsRegular() {
+		return none, &UserError{"不是普通文件：" + path}
+	}
+	if before.Size() > MaxImageBytes {
+		return none, &TooLargeError{Msg: "图片不能超过 5 MB"}
+	}
+	f, err := os.OpenFile(real, os.O_RDONLY, 0)
+	if err != nil {
+		return none, &UserError{"读不了这个文件：" + path}
+	}
+	defer f.Close()
+	after, err := f.Stat()
+	if err != nil || !os.SameFile(before, after) {
+		return none, &UserError{"文件在读取时被替换了：" + path}
+	}
+	data, err := io.ReadAll(io.LimitReader(f, MaxImageBytes+1))
+	if err != nil {
+		return none, fmt.Errorf("read image: %w", err)
+	}
+	if int64(len(data)) > MaxImageBytes {
+		return none, &TooLargeError{Msg: "图片不能超过 5 MB"}
+	}
+	if _, ok := rasterExts[cleanMIME(http.DetectContentType(data))]; !ok {
+		return none, &UserError{"只能交付 PNG、JPEG、GIF 或 WebP 图片：" + path}
+	}
+	ref, err := m.saveAttachment(ctx, id, Creator{UserID: createdBy}, filepath.Base(real), "", strings.NewReader(string(data)))
+	if err != nil {
+		return none, err
+	}
+	return protocol.PublishImageResponse{URL: protocol.AttachmentURLPrefix + ref.ID, Attachment: ref}, nil
+}

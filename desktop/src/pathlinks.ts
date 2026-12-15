@@ -1,0 +1,152 @@
+import type { DirListing } from '../../shared/types';
+import { projectImagePath } from './mdimage';
+
+// A place in the project an agent reply points at (decision 0067).
+export type PathRef = { rel: string; dir: boolean; line?: number };
+
+// An extension is 1–10 letters or digits with at least one letter, so v1.2 is not a file.
+const ext = /\.(?=[A-Za-z0-9]{1,10}$)[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*$/;
+
+// pathRef reads a link target, inline code or word as a project path, or null. Plain words need a
+// "/" or an extension; ~/, URLs and anything outside the workdir are not paths.
+export function pathRef(raw: string, workdir: string): PathRef | null {
+  let s = raw.trim();
+  if (!s || /\s/.test(s) || s.startsWith('~') || s.startsWith('//'))
+    return null;
+  if (/^file:\/\//i.test(s)) s = s.slice('file://'.length);
+  else if (
+    /^[a-z][a-z0-9+.-]*:\/\//i.test(s) ||
+    /^(mailto|javascript|data):/i.test(s)
+  )
+    return null;
+  let line: number | undefined;
+  const m = /(?:#L(\d+)(?:-L?\d+)?|:(\d+)(?::\d+)?)$/.exec(s);
+  if (m) {
+    line = Number(m[1] ?? m[2]);
+    s = s.slice(0, m.index);
+  }
+  const dir = s.endsWith('/');
+  const base = s.replace(/\/+$/, '').split('/').pop() ?? '';
+  if (!base || base === '.' || base === '..') return null;
+  if (!s.includes('/') && !ext.test(base)) return null;
+  const rel = projectImagePath(s, workdir);
+  if (!rel) return null;
+  return { rel, dir, line: line && line > 0 ? line : undefined };
+}
+
+const wordRe = /[^\s，。；：、！？（）()【】「」『』《》<>"'`|*[\]{}]+/g;
+
+// findPaths returns the [start, end) spans of words in plain text that read as project paths.
+export function findPaths(
+  text: string,
+  workdir: string,
+): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  for (const m of text.matchAll(wordRe)) {
+    const lead = /^[,;!?]*/.exec(m[0])?.[0].length ?? 0;
+    const start = m.index + lead;
+    const word = m[0].slice(lead).replace(/[.,;:!?]+$/, '');
+    if (!word || word.includes('://') || word.includes('@')) continue;
+    if (pathRef(word, workdir)) out.push([start, start + word.length]);
+  }
+  return out;
+}
+
+// Just enough of mdast for the plugin; remark hands it the full tree.
+type MdNode = {
+  type: string;
+  value?: string;
+  url?: string;
+  children?: MdNode[];
+};
+
+const opaque = new Set([
+  'link',
+  'linkReference',
+  'definition',
+  'code',
+  'html',
+  'image',
+  'imageReference',
+]);
+
+// remarkPathLinks turns project paths in plain text and inline code into links; the link renderer
+// decides whether each one exists and can be clicked.
+export function remarkPathLinks(workdir: string) {
+  const visit = (node: MdNode) => {
+    if (!node.children || opaque.has(node.type)) return;
+    const next: MdNode[] = [];
+    for (const c of node.children) {
+      if (c.type === 'inlineCode' && c.value && pathRef(c.value, workdir)) {
+        next.push({ type: 'link', url: c.value, children: [c] });
+      } else if (c.type === 'text' && c.value) {
+        let at = 0;
+        for (const [s, e] of findPaths(c.value, workdir)) {
+          if (s > at) next.push({ type: 'text', value: c.value.slice(at, s) });
+          const word = c.value.slice(s, e);
+          next.push({
+            type: 'link',
+            url: word,
+            children: [{ type: 'text', value: word }],
+          });
+          at = e;
+        }
+        if (at === 0) next.push(c);
+        else if (at < c.value.length)
+          next.push({ type: 'text', value: c.value.slice(at) });
+      } else {
+        visit(c);
+        next.push(c);
+      }
+    }
+    node.children = next;
+  };
+  return () => (tree: MdNode) => visit(tree);
+}
+
+export type Kind = 'file' | 'dir';
+
+export type ExistsLoader = {
+  peek(rel: string): Kind | null | undefined;
+  check(rel: string): Promise<Kind | null>;
+};
+
+const parentOf = (rel: string) => {
+  const i = rel.lastIndexOf('/');
+  return i < 0 ? '' : rel.slice(0, i);
+};
+
+// existsLoader lists each parent folder once to tell whether a path exists and what it is.
+export function existsLoader(
+  list: (rel: string) => Promise<DirListing | null>,
+): ExistsLoader {
+  const dirs = new Map<string, Promise<Map<string, Kind> | null>>();
+  const done = new Map<string, Kind | null>();
+  const listing = (rel: string) => {
+    let p = dirs.get(rel);
+    if (!p) {
+      p = list(rel)
+        .then((l) => {
+          if (!l) return null;
+          const m = new Map<string, Kind>();
+          for (const e of l.entries) {
+            if (e.kind === 'file' || e.kind === 'dir') m.set(e.name, e.kind);
+          }
+          return m;
+        })
+        .catch(() => null);
+      dirs.set(rel, p);
+    }
+    return p;
+  };
+  return {
+    peek: (rel) => done.get(rel),
+    async check(rel) {
+      if (done.has(rel)) return done.get(rel) ?? null;
+      const m = await listing(parentOf(rel));
+      const k = m?.get(rel.slice(rel.lastIndexOf('/') + 1)) ?? null;
+      done.set(rel, k);
+      return k;
+    },
+  };
+}

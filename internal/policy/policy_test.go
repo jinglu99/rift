@@ -44,10 +44,21 @@ func TestDecide(t *testing.T) {
 		{protocol.PermissionAuto, "AskUserQuestion", map[string]any{"questions": []any{}}, nil, Ask},
 		{protocol.PermissionAll, "ExitPlanMode", map[string]any{"plan": "x"}, nil, Ask},
 		{protocol.PermissionAll, "Bash", bash, []string{"go test"}, Allow},
+		{protocol.PermissionAsk, SendImage, map[string]any{"path": "/etc/x.png"}, nil, Allow},
+		{protocol.PermissionAuto, SendImage, map[string]any{"path": "a.png"}, nil, Allow},
+		{protocol.PermissionAsk, "mcp__other__send_image", map[string]any{}, nil, Ask},
 	} {
 		got, _ := Decide(tc.mode, tc.tool, tc.input, inside, tc.always)
 		if got != tc.want {
 			t.Errorf("Decide(%s, %s, %v, always=%v) = %v, want %v", tc.mode, tc.tool, tc.input, tc.always, got, tc.want)
+		}
+	}
+}
+
+func TestConfined(t *testing.T) {
+	for tool, want := range map[string]bool{"Read": true, SendImage: true, "Bash": false, "mcp__other__send_image": false, "WebFetch": false} {
+		if got := Confined(tool); got != want {
+			t.Errorf("Confined(%s) = %v, want %v", tool, got, want)
 		}
 	}
 }

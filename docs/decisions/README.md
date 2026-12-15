@@ -80,7 +80,7 @@
 | [0028](0028-android-version-code.md) | Android versionCode 由 VERSION 推出 | 生效 |
 | [0029](0029-desktop-bundles-riftd.md) | 桌面端自带 riftd 并管理它的后台服务（取代需求 F26） | 生效 |
 | [0030](0030-join-while-running.md) | riftd 运行中经本地接口加入服务端 | 已被取代（0061） |
-| [0031](0031-conversation-folding-and-markdown.md) | 对话页折叠步骤、子 agent 收进卡片、回答按 Markdown 渲染 | 生效 |
+| [0031](0031-conversation-folding-and-markdown.md) | 对话页折叠步骤、子 agent 收进卡片、回答按 Markdown 渲染 | 图片一条被 0065 取代 |
 | [0032](0032-subagent-drawer.md) | 点子 agent 卡片在侧边抽屉里看它的完整对话 | 部分被 0039 取代 |
 | [0033](0033-rename-task.md) | 任务可以重命名：`PUT /v1/tasks/{id}/title` 和 `title` 事件 | 生效 |
 | [0034](0034-side-panel-resize.md) | 右侧栏宽度可以拖拽调整，保存在 localStorage | 生效 |
@@ -112,3 +112,7 @@
 | [0061](0061-accounts-and-login.md) | 账号与登录的实现选择（取代 0015、0022、0030） | 部分被 0063 取代 |
 | [0062](0062-trust-snapshot-and-forwarding.md) | 信任快照、分享规则与本地转发 | 生效 |
 | [0063](0063-private-network-http.md) | 服务端地址是内网 IP（10/8、172.16/12、192.168/16、fc00::/7）时也接受 http；域名和公网 IP 仍只接受 https | 生效 |
+| [0064](0064-input-attachments.md) | 输入框支持图片和文件附件（第一期：后端与桌面端；双轨透传与任务级只读例外） | 生效 |
+| [0065](0065-agent-images.md) | 对话页显示 Agent 返回的图片：工具结果图片落盘进任务附件、回答里的项目内图片经文件接口显示，网络图片仍不加载（部分取代 0031） | 生效 |
+| [0066](0066-agent-send-image.md) | Agent 经 MCP 工具 `send_image` 把图片交付给用户：riftd 自带 MCP 服务、本地 socket + 任务令牌回调、存成附件返回 `rift-attachment://` 地址 | 生效 |
+| [0067](0067-clickable-paths-and-urls.md) | 回答里的文件路径和网址可点击：确认存在的路径打开文件浏览器，本机网址打开内置浏览器 | 生效 |

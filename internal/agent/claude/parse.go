@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"strings"
 
@@ -82,6 +83,13 @@ type contentBlock struct {
 	ToolUseID string          `json:"tool_use_id"`
 	Content   json.RawMessage `json:"content"`
 	IsError   bool            `json:"is_error"`
+	Source    *imageSource    `json:"source"`
+}
+
+type imageSource struct {
+	Type      string `json:"type"`
+	MediaType string `json:"media_type"`
+	Data      string `json:"data"`
 }
 
 type innerMessage struct {
@@ -146,7 +154,8 @@ func parseMessage(m message, line []byte) []protocol.Event {
 		var out []protocol.Event
 		for _, b := range contentBlocks(m.Message) {
 			if b.Type == "tool_result" {
-				out = append(out, protocol.Event{Type: protocol.EventToolResult, ToolUseID: b.ToolUseID, Text: resultText(b.Content), IsError: b.IsError})
+				out = append(out, protocol.Event{Type: protocol.EventToolResult, ToolUseID: b.ToolUseID, Text: resultText(b.Content),
+					IsError: b.IsError, Images: resultImages(b.Content)})
 			}
 		}
 		return out
@@ -228,6 +237,26 @@ func resultText(raw json.RawMessage) string {
 		return b.String()
 	}
 	return ""
+}
+
+// resultImages decodes a tool result's base64 image blocks; the task manager checks type and size.
+func resultImages(raw json.RawMessage) []protocol.InlineImage {
+	var parts []contentBlock
+	if json.Unmarshal(raw, &parts) != nil {
+		return nil
+	}
+	var out []protocol.InlineImage
+	for _, p := range parts {
+		if p.Type != "image" || p.Source == nil || p.Source.Type != "base64" {
+			continue
+		}
+		data, err := base64.StdEncoding.DecodeString(p.Source.Data)
+		if err != nil || len(data) == 0 {
+			continue
+		}
+		out = append(out, protocol.InlineImage{MIME: p.Source.MediaType, Data: data})
+	}
+	return out
 }
 
 func errorText(code string, blocks []contentBlock) string {

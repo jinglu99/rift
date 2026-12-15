@@ -32,6 +32,8 @@ type SessionSpec struct {
 	Model     string
 	// Plan starts the agent in plan mode; false starts it in its normal mode, also when resuming.
 	Plan bool
+	// ToolsConfig is an MCP config file with riftd's agent tools; empty starts the agent without them.
+	ToolsConfig string
 }
 
 // PlanController is implemented by sessions that can enter and leave plan mode while running.
@@ -68,10 +70,26 @@ type RefusedError struct{ Msg string }
 
 func (e *RefusedError) Error() string { return e.Msg }
 
+// Attachment is one file attached to a user message on the execution device.
+type Attachment struct {
+	ID   string
+	Name string
+	MIME string
+	Size int64
+	Kind protocol.AttachmentKind
+	Path string
+}
+
+// UserInput is one user turn sent to an agent session.
+type UserInput struct {
+	Text        string
+	Attachments []Attachment
+}
+
 // Session is one running agent process. Events carry only the type-specific fields;
 // the task manager assigns TaskID, Seq and TS.
 type Session interface {
-	Send(ctx context.Context, text string) error
+	Send(ctx context.Context, in UserInput) error
 	Events() <-chan protocol.Event
 	// Respond settles a permission request; on allow a non-nil updatedInput replaces the tool input.
 	Respond(ctx context.Context, requestID string, d protocol.Decision, message string, updatedInput map[string]any) error

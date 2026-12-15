@@ -66,7 +66,7 @@ func setup(t *testing.T, adapters ...agent.Adapter) *env {
 	if len(adapters) == 0 {
 		adapters = []agent.Adapter{&claude.Adapter{Bin: fakeBin}}
 	}
-	e := &env{st: st, wd: wd, workdir: workdir, opt: Options{Store: st, Workdirs: wd, Adapters: adapters, IdleTimeout: time.Minute, InterruptGrace: 300 * time.Millisecond}}
+	e := &env{st: st, wd: wd, workdir: workdir, opt: Options{Store: st, Workdirs: wd, Adapters: adapters, DataDir: home, IdleTimeout: time.Minute, InterruptGrace: 300 * time.Millisecond}}
 	e.m = e.newManager(t)
 	t.Cleanup(func() { e.m.Close(); st.Close() })
 	return e
@@ -579,8 +579,8 @@ type stubSession struct {
 	once   sync.Once
 }
 
-func (s *stubSession) Send(context.Context, string) error { return nil }
-func (s *stubSession) Events() <-chan protocol.Event      { return s.events }
+func (s *stubSession) Send(context.Context, agent.UserInput) error { return nil }
+func (s *stubSession) Events() <-chan protocol.Event               { return s.events }
 func (s *stubSession) Respond(context.Context, string, protocol.Decision, string, map[string]any) error {
 	return nil
 }

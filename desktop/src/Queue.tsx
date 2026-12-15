@@ -26,12 +26,14 @@ export function QueueList(props: {
   actions: QueueActions;
 }) {
   const { queue, disabled, actions } = props;
-  const [editing, setEditing] = useState<{ id: string; text: string } | null>(
-    null,
-  );
+  const [editing, setEditing] = useState<{
+    id: string;
+    text: string;
+    hasAtts: boolean;
+  } | null>(null);
   if (queue.items.length === 0) return null;
   const save = async () => {
-    if (!editing || !editing.text.trim()) return;
+    if (!editing || (!editing.text.trim() && !editing.hasAtts)) return;
     if (await actions.edit(editing.id, editing.text)) setEditing(null);
   };
   return (
@@ -62,7 +64,13 @@ export function QueueList(props: {
               value={editing.text}
               rows={2}
               autoFocus
-              onChange={(e) => setEditing({ id: q.id, text: e.target.value })}
+              onChange={(e) =>
+                setEditing({
+                  id: q.id,
+                  text: e.target.value,
+                  hasAtts: editing.hasAtts,
+                })
+              }
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing) return;
                 if (e.key === 'Enter' && !e.shiftKey) {
@@ -74,7 +82,7 @@ export function QueueList(props: {
             <button
               className="btn primary sm"
               onClick={save}
-              disabled={disabled || !editing.text.trim()}
+              disabled={disabled || (!editing.text.trim() && !editing.hasAtts)}
             >
               保存
             </button>
@@ -87,12 +95,24 @@ export function QueueList(props: {
             <span className="qn tnum">{i + 1}</span>
             <span className="qt grow" title={q.text}>
               {q.text}
+              {q.attachments && q.attachments.length > 0 && (
+                <span className="qatt">
+                  <Icon name="paperclip" size={11} />
+                  {q.attachments.map((a) => a.name).join('、')}
+                </span>
+              )}
             </span>
             <button
               className="qbtn"
               aria-label="编辑"
               title="编辑"
-              onClick={() => setEditing({ id: q.id, text: q.text })}
+              onClick={() =>
+                setEditing({
+                  id: q.id,
+                  text: q.text,
+                  hasAtts: (q.attachments?.length ?? 0) > 0,
+                })
+              }
               disabled={disabled}
             >
               <Icon name="pen" size={13} />

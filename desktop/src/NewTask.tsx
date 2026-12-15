@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { sortDevices } from '../../shared/devices';
 import { agentName, modeName } from '../../shared/format';
+import { DraftStrip, useDraftAttachments } from './AttachmentViews';
+import {
+  canSendMessage,
+  hasUploading,
+  readyAttachmentIds,
+} from './attachments';
 import { Icon } from './Icon';
 import { ProjectIcon } from './ProjectIcon';
 import { SlashMenu, useSlash } from './SlashMenu';
@@ -149,6 +155,7 @@ export function NewTask(props: {
   const options = choices(props.info, props.devices);
   const chosen = options.find((o) => o.id === device) ?? options[0];
   const claude = chosen.info?.agents?.find((a) => a.kind === 'claude-code');
+  const att = useDraftAttachments(chosen.id, '', setError);
 
   // A device that went offline falls back to this one.
   const target = chosen.id;
@@ -200,7 +207,8 @@ export function NewTask(props: {
 
   const start = async () => {
     const p = prompt.trim();
-    if (!p || busy) return;
+    const ids = readyAttachmentIds(att.drafts);
+    if (busy || hasUploading(att.drafts) || (!p && ids.length === 0)) return;
     if (!workdir) {
       setError('先选一个项目');
       return;
@@ -215,10 +223,13 @@ export function NewTask(props: {
       client_msg_id: crypto.randomUUID(),
       ...(hasScript && !runInit ? { skip_init_script: true } : {}),
       ...(plan ? { plan: true } : {}),
+      ...(ids.length > 0 ? { attachment_ids: ids } : {}),
     });
     setBusy(false);
-    if (r.ok) props.onCreated(r.data, chosen.id);
-    else setError(r.error);
+    if (r.ok) {
+      att.reset();
+      props.onCreated(r.data, chosen.id);
+    } else setError(r.error);
   };
 
   return (
@@ -241,18 +252,27 @@ export function NewTask(props: {
               {error}
             </div>
           )}
-          <div className="box">
+          <div
+            className={`box${att.dragging ? ' dropping' : ''}`}
+            {...att.dragProps}
+          >
             <SlashMenu
               items={slash.items}
               selected={slash.selected}
               onPick={slash.pick}
             />
+            <DraftStrip
+              drafts={att.drafts}
+              disabled={busy || !props.online}
+              onRemove={att.remove}
+            />
             <textarea
               ref={ref}
               value={prompt}
               aria-label="要做的事"
-              placeholder="描述要做的事，回车开始"
+              placeholder="描述要做的事，可粘贴或拖入图片和文件，回车开始"
               onChange={(e) => setPrompt(e.target.value)}
+              onPaste={att.onPaste}
               onKeyDown={(e) => {
                 if (slash.onKeyDown(e)) return;
                 if (
@@ -331,10 +351,22 @@ export function NewTask(props: {
                 </select>
               </label>
               <button
+                type="button"
+                className="pick"
+                aria-label="添加附件"
+                title="添加图片或文件"
+                disabled={busy || !props.online}
+                onClick={() => void att.pick()}
+              >
+                <Icon name="paperclip" size={14} />
+              </button>
+              <button
                 className="send"
                 aria-label="开始"
                 onClick={start}
-                disabled={busy || !props.online || !prompt.trim()}
+                disabled={
+                  busy || !props.online || !canSendMessage(prompt, att.drafts)
+                }
               >
                 <Icon name="up" size={16} />
               </button>

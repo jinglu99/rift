@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { FileContent } from '../../../shared/types';
-import { childPath, gutter, preview, sizeText } from './files';
+import {
+  childPath,
+  folders,
+  gutter,
+  preview,
+  revealFolders,
+  sizeText,
+} from './files';
 
 const file = (f: Partial<FileContent>): FileContent => ({
   path: 'a.txt',
@@ -50,4 +57,17 @@ it('formats sizes', () => {
   expect(sizeText(7)).toBe('7 字节');
   expect(sizeText(2048)).toBe('2 KB');
   expect(sizeText(1.5 * 1024 * 1024)).toBe('1.5 MB');
+});
+
+describe('revealFolders', () => {
+  it('opens the folders above a file, and a folder itself', () => {
+    expect(folders('a/b/c')).toEqual(['a', 'a/b', 'a/b/c']);
+    expect(folders('')).toEqual([]);
+    expect(revealFolders({ rel: 'a/b/c.go', kind: 'file' })).toEqual([
+      'a',
+      'a/b',
+    ]);
+    expect(revealFolders({ rel: 'top.go', kind: 'file' })).toEqual([]);
+    expect(revealFolders({ rel: 'a/b', kind: 'dir' })).toEqual(['a', 'a/b']);
+  });
 });
