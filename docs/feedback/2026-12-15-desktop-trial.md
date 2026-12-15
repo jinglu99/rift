@@ -36,7 +36,7 @@
 | 26 | 左侧栏项目菜单里没有“归档所有任务” | Rift 任务没有归档状态，结束的任务一直留在左侧栏 | 见下方方案 S | 已修复（9a34427、15a16a9、834ec13；决策 0055；手机端以后做） |
 | 27 | 没有“先出计划”的入口；Claude 进入计划模式（EnterPlanMode）时也没有专门的确认卡片 | #20 只做了计划写好后的审批（ExitPlanMode），EnterPlanMode 仍是通用审批卡片；新建任务和输入框都没法让 Claude 先出计划 | 见下方方案 R（负责人已确认协议改动和计划期间降为每次询问） | 已修复（db8eb22、0ed4f6e、82b4e11；决策 0046；真实 Claude 待体验；手机端跟 #5 一起做） |
 | 28 | 希望 server 做成中继服务，设备之间不能直连时走中继；tsnet 可选，加入了就先试 tsnet，不行再退回中继 | 设备之间只能经 tailnet 互连（`internal/devices` 的 `Dialer` 只经 tsnet 拨号），服务端必须配 Tailscale OAuth 凭证；鉴权第一关是 tailnet WhoIs 标签（`internal/auth`），离开 tailnet 就没有身份；网络屏蔽 UDP / DERP 时设备之间彻底不通 | 见 [relay-and-connectivity.md](../design/relay-and-connectivity.md)：服务端中转 + 设备密钥双向 TLS + 令牌绑定公钥，tsnet 优先、不通退回中转；决策 0047–0052（负责人 2026-12-15 确认）；新开里程碑 M4.6，排在 M4.5 之后 | 设计已确认，待 M4.5 合入后开工（M4.6） |
-| 29 | 测试服务器用 `http://192.168.0.8:8090` 登录，提示“服务端地址必须以 https:// 开头”，登不上 | M4.5 规定登录只接受 `https://` 的服务端地址（localhost / 127.0.0.1 例外，`internal/serverclient/serverclient.go`、`desktop/src/account.ts`、`mobile/src/rift/account.ts`），rift-server 本身不做 TLS，要放在反向代理后面；局域网里的测试服务器没有证书 | 见下方方案 Z | 待修复 |
+| 29 | 测试服务器用 `http://192.168.0.8:8090` 登录，提示“服务端地址必须以 https:// 开头”，登不上 | M4.5 规定登录只接受 `https://` 的服务端地址（localhost / 127.0.0.1 例外，`internal/serverclient/serverclient.go`、`desktop/src/account.ts`、`mobile/src/rift/account.ts`），rift-server 本身不做 TLS，要放在反向代理后面；局域网里的测试服务器没有证书 | 见下方方案 Z | 已修复（743fd57；决策 0063） |
 
 ## 方案（第二版，按“一起装、一起升级，关窗口不停”）
 
