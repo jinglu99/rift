@@ -39,7 +39,7 @@
 | [m4-mobile-app.md](plans/m4-mobile-app.md) | M4 手机 App 技术方案（开发中，M4.5 期间暂停） |
 | [m4.5-accounts.md](plans/m4.5-accounts.md) | M4.5 账号与多设备技术方案（已完成，已合入 main） |
 | [m4.6-relay.md](plans/m4.6-relay.md) | M4.6 服务端中转与可选 tailnet 技术方案（进行中） |
-| [m5-remote-agent-and-providers.md](plans/m5-remote-agent-and-providers.md) | M5 跨机本地 Agent 与统一模型供应商技术方案（草稿，决策 0064） |
+| [m5-remote-agent-and-providers.md](plans/m5-remote-agent-and-providers.md) | M5 跨机本地 Agent 与统一模型供应商技术方案（草稿，决策 0071） |
 | [f19-terminal-panel.md](plans/f19-terminal-panel.md) | 反馈 #19 第 5 批：右侧栏终端面板技术方案（已完成） |
 | [agent-images.md](plans/agent-images.md) | 对话页显示 Agent 返回的图片：工具结果图片和回答里的本地图片（决策 0065，已完成） |
 | [agent-media-links.md](plans/agent-media-links.md) | Agent 主动交付图片（MCP）、回答里的路径和网址可点击（决策 0066、0067） |

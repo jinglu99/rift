@@ -139,7 +139,7 @@ func (d *Dialer) SetTargets(targets []Target, serverTailnet, localTailnet, tryDi
 	}
 }
 
-// AddDelegated makes a device dialable that this account's device list does not include, because a user delegated it (decision 0065).
+// AddDelegated makes a device dialable that this account's device list does not include, because a user delegated it (decision 0072).
 func (d *Dialer) AddDelegated(t Target) {
 	d.mu.Lock()
 	defer d.mu.Unlock()

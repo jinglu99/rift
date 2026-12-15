@@ -55,7 +55,7 @@ func (s *Server) delegationValid(ctx context.Context, userID, execID, agentID st
 	return s.usable(ctx, userID, agentID)
 }
 
-// CreateDelegation records that the caller lets their execution device run agents on their agent device for them (decision 0065).
+// CreateDelegation records that the caller lets their execution device run agents on their agent device for them (decision 0072).
 func (s *Server) CreateDelegation(ctx context.Context, cred string, req protocol.CreateDelegationRequest) error {
 	c, err := s.authenticate(ctx, cred)
 	if err != nil {

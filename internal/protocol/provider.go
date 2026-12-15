@@ -1,6 +1,6 @@
 package protocol
 
-// ProviderKind is a model provider configured by the user; Claude Code and agy logins need no entry (decision 0064).
+// ProviderKind is a model provider configured by the user; Claude Code and agy logins need no entry (decision 0071).
 type ProviderKind string
 
 const (

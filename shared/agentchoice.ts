@@ -41,7 +41,7 @@ export function agentHosts(
 
 export type EngineChoice = { kind: AgentKind; enabled: boolean; note: string };
 
-// engines: agy runs only on the execution device for now; across devices only Claude Code (decision 0064).
+// engines: agy runs only on the execution device for now; across devices only Claude Code (decision 0071).
 export function engines(host: AgentHost): EngineChoice[] {
   return (['claude-code', 'agy'] as AgentKind[]).map((kind) => {
     if (kind === 'agy' && host.id !== '')

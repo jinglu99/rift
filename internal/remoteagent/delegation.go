@@ -15,7 +15,7 @@ import (
 // refreshBefore renews a delegation token this long before it expires, so a long poll never carries a dead one.
 const refreshBefore = time.Minute
 
-// Delegation is how execution device E acts for User on agent device Agent: rift-server signs short-lived tokens (decision 0065).
+// Delegation is how execution device E acts for User on agent device Agent: rift-server signs short-lived tokens (decision 0072).
 type Delegation struct {
 	User  string
 	Agent string

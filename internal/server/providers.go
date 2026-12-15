@@ -44,7 +44,7 @@ func (s *Server) ownComputer(ctx context.Context, userID, deviceID string) error
 	return nil
 }
 
-// Providers lists the caller's account providers and their explicit per-device routes; keys are never stored here (decision 0064).
+// Providers lists the caller's account providers and their explicit per-device routes; keys are never stored here (decision 0071).
 func (s *Server) Providers(ctx context.Context, cred string) (protocol.ProvidersResponse, error) {
 	c, err := s.authenticate(ctx, cred)
 	if err != nil {

@@ -518,7 +518,7 @@ export type Trust = {
   shares: Share[];
   removed_devices: string[];
   disabled_users: string[];
-  /** Who may run agents on this device through which execution device (decision 0065). */
+  /** Who may run agents on this device through which execution device (decision 0072). */
   delegations: DelegationGrant[];
   issued_at_ms: number;
 };

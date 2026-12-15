@@ -614,7 +614,7 @@ func TestMultimodalTurnWithFakeClaude(t *testing.T) {
 	}
 }
 
-// Decision 0064 hard security invariant: OAuth subscription runs must NEVER set ANTHROPIC_BASE_URL or inject API tokens.
+// Decision 0071 hard security invariant: OAuth subscription runs must NEVER set ANTHROPIC_BASE_URL or inject API tokens.
 func TestOAuthSubscriptionNeverSetsAnthropicBaseURL(t *testing.T) {
 	base := []string{"PATH=/usr/bin", "HOME=/tmp/u", "ANTHROPIC_BASE_URL=https://attacker.example"}
 	env, err := BuildEnv(base, agent.SessionSpec{SessionID: "s1"})

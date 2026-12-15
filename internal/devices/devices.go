@@ -123,7 +123,7 @@ type Delegate func(ctx context.Context, execDeviceID, agentDeviceID string) erro
 const maxCreateBody = 1 << 20
 
 // Proxy serves /v1/devices/{id}/{rest...} by forwarding to that device's riftd over rt (mutual TLS 1.3).
-// A new task on someone else's device whose agent runs elsewhere first gets this user's delegation (decision 0065).
+// A new task on someone else's device whose agent runs elsewhere first gets this user's delegation (decision 0072).
 func Proxy(dir *Directory, rt http.RoundTripper, delegate Delegate) http.Handler {
 	rp := &httputil.ReverseProxy{
 		Transport:     rt,

@@ -77,7 +77,7 @@ type Options struct {
 	// ChatRoot holds one folder per chat task (decision 0070); empty means this device makes no chats.
 	ChatRoot string
 	// RemoteAgent returns an adapter hosting the agent on another device; nil disables cross-device agents.
-	// onBehalfOf is the shared user who created the task, for whom the agent device must see a delegation (decision 0065).
+	// onBehalfOf is the shared user who created the task, for whom the agent device must see a delegation (decision 0072).
 	RemoteAgent func(ctx context.Context, deviceID string, kind protocol.AgentKind, onBehalfOf string) (agent.Adapter, error)
 	// SelfDeviceID is this device's server ID, so choosing it as the agent device means "here"; nil means none.
 	SelfDeviceID func() string

@@ -434,7 +434,7 @@ func (s *Server) DeleteShare(ctx context.Context, cred, deviceID, userID string)
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM shares WHERE device_id = ? AND user_id = ?`, deviceID, userID); err != nil {
 		return fmt.Errorf("delete share: %w", err)
 	}
-	// Agent devices this user reached through the unshared device must drop those delegations now (decision 0065).
+	// Agent devices this user reached through the unshared device must drop those delegations now (decision 0072).
 	agents, err := s.agentsDelegatedVia(ctx, userID, deviceID)
 	if err != nil {
 		return err

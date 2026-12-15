@@ -119,6 +119,6 @@
 | [0068](0068-e2e-in-github-actions.md) | e2e 只在 GitHub Actions（macOS）上跑，CI 拆成并行任务，`make e2e-ci` 用临时分支跑当前工作区（部分取代 0002、0005） | 生效 |
 | [0069](0069-dev-branch-integration.md) | 开发分支 CI 通过后快进推送到 `dev`，`dev` 上完整 CI 通过、负责人确认后再推 `main` | 生效 |
 | [0070](0070-chat-tasks.md) | 对话：不选项目的任务，每个对话在 `~/Rift/对话/` 下一个自己的文件夹，只给设备主人，归档即删文件夹、之后只能查看 | 生效 |
-| [0064](0064-model-providers-and-cross-machine-agent.md) | 模型供应商与跨机本地 Agent 的安全边界和分阶段路线（M4.6 → M5-A → M5-B） | 生效 |
-| [0065](0065-cross-user-agent-delegation.md) | 跨人组合的身份委托：发起人登记、服务端签发 5 分钟委托令牌（绑定发起人、执行设备公钥、Agent 设备），撤销随信任快照立即失效 | 生效 |
-| [0066](0066-model-provider-implementation.md) | 模型供应商的实现选择：订阅不入库、home 设备推导默认路由、乐观锁与严格解码、只支持 Claude Code 且只给设备主人、启动时剔除 OAuth、via 只传 ID、改动只走本机 | 生效 |
+| [0071](0071-model-providers-and-cross-machine-agent.md) | 模型供应商与跨机本地 Agent 的安全边界和分阶段路线（M4.6 → M5-A → M5-B） | 生效 |
+| [0072](0072-cross-user-agent-delegation.md) | 跨人组合的身份委托：发起人登记、服务端签发 5 分钟委托令牌（绑定发起人、执行设备公钥、Agent 设备），撤销随信任快照立即失效 | 生效 |
+| [0073](0073-model-provider-implementation.md) | 模型供应商的实现选择：订阅不入库、home 设备推导默认路由、乐观锁与严格解码、只支持 Claude Code 且只给设备主人、启动时剔除 OAuth、via 只传 ID、改动只走本机 | 生效 |

@@ -11,7 +11,7 @@ import (
 	"rift/internal/providers"
 )
 
-// Providers is the account's model providers as this device manages them (decision 0064).
+// Providers is the account's model providers as this device manages them (decision 0071).
 type Providers interface {
 	List(ctx context.Context) (protocol.ProvidersView, error)
 	Create(ctx context.Context, req protocol.SaveProviderRequest) (protocol.ProviderView, error)

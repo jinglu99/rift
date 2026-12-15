@@ -157,7 +157,7 @@ func TestRemoteAgentAcrossOwnDevices(t *testing.T) {
 	}
 }
 
-// TestDelegatedRemoteAgent: X shares box with amy; amy runs a task on box with the Claude Code on her own laptop (decision 0065).
+// TestDelegatedRemoteAgent: X shares box with amy; amy runs a task on box with the Claude Code on her own laptop (decision 0072).
 func TestDelegatedRemoteAgent(t *testing.T) {
 	base := startRelayOnlyServer(t)
 	b := buildRiftd(t, "rifttest")

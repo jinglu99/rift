@@ -68,7 +68,7 @@ func (a *Adapter) Detect(ctx context.Context) protocol.AgentInfo {
 }
 
 // BuildEnv constructs cmd.Env for Claude Code.
-// On OAuth subscription runs (!spec.CustomProvider), ANTHROPIC_BASE_URL is strictly forbidden (decision 0064).
+// On OAuth subscription runs (!spec.CustomProvider), ANTHROPIC_BASE_URL is strictly forbidden (decision 0071).
 func BuildEnv(base []string, spec agent.SessionSpec) ([]string, error) {
 	if !spec.CustomProvider {
 		for _, kv := range spec.Env {

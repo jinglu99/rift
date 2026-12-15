@@ -81,7 +81,7 @@ const DelegationTTL = 5 * time.Minute
 // delegationDomain separates delegation signatures from identity tokens, so neither can stand in for the other.
 const delegationDomain = "rift-delegation-v1\x00"
 
-// Delegation lets execution device Exec drive agents on device Agent on behalf of User (decision 0065).
+// Delegation lets execution device Exec drive agents on device Agent on behalf of User (decision 0072).
 type Delegation struct {
 	User string `json:"uid"`
 	Exec string `json:"exec"`

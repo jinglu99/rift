@@ -3,7 +3,7 @@
 > 更新：2026-12-15
 > 状态：M5-A 已实现（2026-12-15）；M5-B 已实现（2026-12-15），待验收
 > 里程碑：[milestones.md](../product/milestones.md) 中的 M5（拆分为 M5-A 与 M5-B）
-> 决策依据：[0064-model-providers-and-cross-machine-agent.md](../decisions/0064-model-providers-and-cross-machine-agent.md)、[cindy-remote-provider.md](../research/cindy-remote-provider.md)、[accounts-and-devices.md](../design/accounts-and-devices.md) §4.6
+> 决策依据：[0071-model-providers-and-cross-machine-agent.md](../decisions/0071-model-providers-and-cross-machine-agent.md)、[cindy-remote-provider.md](../research/cindy-remote-provider.md)、[accounts-and-devices.md](../design/accounts-and-devices.md) §4.6
 
 ## 1. 目标与演示场景
 
@@ -28,16 +28,16 @@
 
 | 编号 | 功能点 | 对应需求 / 决策 | 验收标准 |
 |---|---|---|---|
-| M5B-1 | 本机自定义供应商与独立密钥存储（`internal/providers`） | 0064 | 支持 3 类供应商：`native_cli`（自动探测订阅）、`api_anthropic`（Anthropic Messages 兼容端点 + API Key）、`local_model`（绑定 `home_device_id` 的 loopback Ollama 等）；密钥仅存 `~/.rift/provider-secrets.json`（0600，不进 SQLite/日志）；单测硬校验 OAuth 订阅路径绝不注入 `ANTHROPIC_BASE_URL` |
-| M5B-2 | `rift-server` 非敏感供应商元数据与「供应商 × 设备」路由表同步 | 0064 | 服务端新增 `account_providers` 与 `provider_device_routes` 表（带 `revision` 乐观锁，绝不存密钥）；同账号未配密钥设备默认推导 `via <源设备>`，`local_model` 在非宿主设备默认 `via <home_device_id>` |
-| M5B-3 | `riftd` 供应商路由执行与状态上报 | 0064 | `direct` 在本机以对应端点/密钥启动引擎（非订阅路径）；`via` 自动委托给 M5-A 的 `remoteagent/controller` 在源设备跑 Agent；`GET /v1/providers` 返回合并后的供应商与每设备就绪状态 |
-| M5B-4 | 桌面端「模型供应商」设置页与手机端只读状态展示 | 0064 | 桌面设置页可增删改第三方 API / 本地模型供应商、为各设备切换 `direct / via / off`；手机端新建任务可直接选择已同步供应商模型 |
+| M5B-1 | 本机自定义供应商与独立密钥存储（`internal/providers`） | 0071 | 支持 3 类供应商：`native_cli`（自动探测订阅）、`api_anthropic`（Anthropic Messages 兼容端点 + API Key）、`local_model`（绑定 `home_device_id` 的 loopback Ollama 等）；密钥仅存 `~/.rift/provider-secrets.json`（0600，不进 SQLite/日志）；单测硬校验 OAuth 订阅路径绝不注入 `ANTHROPIC_BASE_URL` |
+| M5B-2 | `rift-server` 非敏感供应商元数据与「供应商 × 设备」路由表同步 | 0071 | 服务端新增 `account_providers` 与 `provider_device_routes` 表（带 `revision` 乐观锁，绝不存密钥）；同账号未配密钥设备默认推导 `via <源设备>`，`local_model` 在非宿主设备默认 `via <home_device_id>` |
+| M5B-3 | `riftd` 供应商路由执行与状态上报 | 0071 | `direct` 在本机以对应端点/密钥启动引擎（非订阅路径）；`via` 自动委托给 M5-A 的 `remoteagent/controller` 在源设备跑 Agent；`GET /v1/providers` 返回合并后的供应商与每设备就绪状态 |
+| M5B-4 | 桌面端「模型供应商」设置页与手机端只读状态展示 | 0071 | 桌面设置页可增删改第三方 API / 本地模型供应商、为各设备切换 `direct / via / off`；手机端新建任务可直接选择已同步供应商模型 |
 
 ### 不做的事（留到 M5.5 / V1.1）
 
-- 不在 Go 中实现 OpenAI Chat / Responses ↔ Anthropic 协议翻译代理（决策 0064 #3）；
+- 不在 Go 中实现 OpenAI Chat / Responses ↔ Anthropic 协议翻译代理（决策 0071 #3）；
 - 不做服务端加密托管 API Key；同账号设备间端到端加密点对点一键传 Key（复用 `peerlink` + 6 位确认码）留到 M5.5；
-- 不做跨用户按成员模型白名单与每日用量上限（决策 0064 #5）；
+- 不做跨用户按成员模型白名单与每日用量上限（决策 0071 #5）；
 - `agy` 跨机借用额度（`--agent rift` + `excludeDefaultComponents: true`）留到 V1.1 复测确认后再开放；
 - 不做 Cindy 式的复杂多源智能模型组自动换源，留到后续按需演进。
 
@@ -69,9 +69,9 @@ sequenceDiagram
   - 新增 `SetModelRequest`（`PUT /v1/tasks/{id}/model`）；
   - 新增 `ProviderConfig`（`id, kind, name, base_url, models, home_device_id, revision, updated_at`）、`ProviderDeviceRoute`（`provider_id, device_id, mode, via_device_id, updated_at`）、`ProviderView`；
   - 新增 `RemoteAgentRequest` / `RemoteAgentResponse`（仅 Go 间协议，不暴露给前端，定义在 `internal/remoteagent/wire.go`，只在两台 riftd 之间使用）；
-  - `Event` 新增 `model` 类型（运行中切模型的记录）；`Device` 新增 `owner_id`；`Trust` 新增 `delegations`、`issued_at_ms`；新增 `CreateDelegationRequest`、`DelegationTokenRequest`、`DelegationTokenResponse`（决策 0065）。
+  - `Event` 新增 `model` 类型（运行中切模型的记录）；`Device` 新增 `owner_id`；`Trust` 新增 `delegations`、`issued_at_ms`；新增 `CreateDelegationRequest`、`DelegationTokenRequest`、`DelegationTokenResponse`（决策 0072）。
 - `POST /v1/remote-agent` 的操作：`caps`（宿主能托管的引擎）、`open`（按 `run_id` 幂等）、`call`（`send` / `interrupt` / `set_model` / `set_plan_mode` / `respond_permission`，按 `call_id` 幂等，重试会等待并复用第一次的结果）、`poll`（按字节偏移长轮询 NDJSON 事件日志，最长 25 秒）、`reply`（回填反向 MCP 请求，按 `request_id` 幂等）、`close`。B→A 方向的反向 MCP 请求作为事件日志里的 `mcp_request` 条目随 `poll` 下发，因此不需要单独的 `push` 操作。
-- `rift-server` 新增接口（M5-A，决策 0065）：
+- `rift-server` 新增接口（M5-A，决策 0072）：
   - `POST /v1/delegations`：发起人的设备登记“允许执行设备代我使用 Agent 设备”；
   - `POST /v1/delegation-token`：执行设备领取 5 分钟委托令牌，每次重新校验登记与分享，并返回 Agent 设备的公钥和拨号信息。
 - `rift-server` 新增接口（M5-B，需设备凭证、按账号隔离）：
@@ -108,9 +108,9 @@ sequenceDiagram
 
 ### 3.5 安全边界
 
-1. **OAuth 订阅红线**：订阅任务构造 `exec.Cmd` 时显式校验未设置 `ANTHROPIC_BASE_URL` / `ANTHROPIC_API_KEY`，且用单测硬校验防止回归（决策 0064 #1）。
+1. **OAuth 订阅红线**：订阅任务构造 `exec.Cmd` 时显式校验未设置 `ANTHROPIC_BASE_URL` / `ANTHROPIC_API_KEY`，且用单测硬校验防止回归（决策 0071 #1）。
 2. **零服务端密钥**：`rift-server` 接口拒绝携带密钥字段，URL 校验禁止内嵌 `userinfo`（`user:pass@host`）。
-3. **跨人组合的身份委托（决策 0065）**：执行设备代被分享用户使用其 Agent 设备时，必须携带 rift-server 签发、绑定发起人 / 执行设备公钥 / Agent 设备的 5 分钟委托令牌；Agent 设备只在 `POST /v1/remote-agent` 上接受委托，按真实发起人判断权限与隔离目录，撤销随信任快照推送立即失效。
+3. **跨人组合的身份委托（决策 0072）**：执行设备代被分享用户使用其 Agent 设备时，必须携带 rift-server 签发、绑定发起人 / 执行设备公钥 / Agent 设备的 5 分钟委托令牌；Agent 设备只在 `POST /v1/remote-agent` 上接受委托，按真实发起人判断权限与隔离目录，撤销随信任快照推送立即失效。
 4. **跨机与分享隔离**：`POST /v1/remote-agent` 必须经过双向 TLS 1.3 + `auth.Remote`；执行设备 A 的 `exec` 工具一律经 `internal/policy` 校验，被分享用户严格遵循 `policy.Confined` 拒绝 Bash 与越界路径；撤销分享或停用账号时 B 端立即终止在途 run。
 5. **本地模型边界**：`local_model` 仅允许 loopback 地址（`127.0.0.1` / `localhost` / `::1`），防止通过无认证模式 SSRF 访问内网其他服务。
 
@@ -135,11 +135,11 @@ sequenceDiagram
 
 | # | 问题 | 级别 | 结论 | 决策记录 |
 |---|---|---|---|---|
-| 1 | 第三方 API / 本地模型是否允许在宿主机设 `ANTHROPIC_BASE_URL` | 重要 | 负责人确认：仅 OAuth 订阅禁止，API Key / 本地模型允许本机配置 | [0064](../decisions/0064-model-providers-and-cross-machine-agent.md) |
-| 2 | API Key 多机共享方式 | 重要 | 负责人确认：服务端不存密钥，默认 `via` 借用，后续补点对点加密 6 位确认码 | [0064](../decisions/0064-model-providers-and-cross-machine-agent.md) |
-| 3 | 第三方供应商首版协议 | 重要 | 负责人确认：仅 Anthropic Messages 兼容端点 + `agy`，不做 Go 翻译代理 | [0064](../decisions/0064-model-providers-and-cross-machine-agent.md) |
-| 4 | 排期顺序 | 重要 | 负责人确认：M4.6 → M5-A → M5-B | [0064](../decisions/0064-model-providers-and-cross-machine-agent.md) |
-| 5 | 跨人分享设备首版边界 | 重要 | 负责人确认：沿用 `accounts-and-devices.md` §4.6 与 `policy.Confined`，白名单/用量留 V1.1 | [0064](../decisions/0064-model-providers-and-cross-machine-agent.md) |
+| 1 | 第三方 API / 本地模型是否允许在宿主机设 `ANTHROPIC_BASE_URL` | 重要 | 负责人确认：仅 OAuth 订阅禁止，API Key / 本地模型允许本机配置 | [0071](../decisions/0071-model-providers-and-cross-machine-agent.md) |
+| 2 | API Key 多机共享方式 | 重要 | 负责人确认：服务端不存密钥，默认 `via` 借用，后续补点对点加密 6 位确认码 | [0071](../decisions/0071-model-providers-and-cross-machine-agent.md) |
+| 3 | 第三方供应商首版协议 | 重要 | 负责人确认：仅 Anthropic Messages 兼容端点 + `agy`，不做 Go 翻译代理 | [0071](../decisions/0071-model-providers-and-cross-machine-agent.md) |
+| 4 | 排期顺序 | 重要 | 负责人确认：M4.6 → M5-A → M5-B | [0071](../decisions/0071-model-providers-and-cross-machine-agent.md) |
+| 5 | 跨人分享设备首版边界 | 重要 | 负责人确认：沿用 `accounts-and-devices.md` §4.6 与 `policy.Confined`，白名单/用量留 V1.1 | [0071](../decisions/0071-model-providers-and-cross-machine-agent.md) |
 
 ## 6. 对长期文档的影响
 
@@ -149,6 +149,6 @@ M5 完成后更新 `docs/product/milestones.md`、`docs/product/requirements.md`
 
 | 日期 | 变更 |
 |---|---|
-| 2026-12-15 | 按负责人已拍板的 5 项决策（0064）落盘初版方案 |
-| 2026-12-15 | M5-A 实现：补充跨人组合的身份委托（决策 0065，负责人否决“被分享用户只能用执行设备本机 Agent”的收窄方案）；补充 `remote-agent` 各操作的幂等约定、事件日志与 MCP 配置的存放位置；说明不需要单独的 `push` 操作 |
-| 2026-12-15 | M5-B 实现：订阅不入库、`api_anthropic` 也带 `home_device_id` 用于推导默认路由、供应商只支持 Claude Code 且只给设备主人、`base_url` 禁 userinfo 与查询参数、手机端只在新建任务里展示供应商（决策 [0066](../decisions/0066-model-provider-implementation.md)） |
+| 2026-12-15 | 按负责人已拍板的 5 项决策（0071）落盘初版方案 |
+| 2026-12-15 | M5-A 实现：补充跨人组合的身份委托（决策 0072，负责人否决“被分享用户只能用执行设备本机 Agent”的收窄方案）；补充 `remote-agent` 各操作的幂等约定、事件日志与 MCP 配置的存放位置；说明不需要单独的 `push` 操作 |
+| 2026-12-15 | M5-B 实现：订阅不入库、`api_anthropic` 也带 `home_device_id` 用于推导默认路由、供应商只支持 Claude Code 且只给设备主人、`base_url` 禁 userinfo 与查询参数、手机端只在新建任务里展示供应商（决策 [0073](../decisions/0073-model-provider-implementation.md)） |

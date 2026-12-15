@@ -78,7 +78,7 @@ type Trust struct {
 	// RemovedDevices covers the last token lifetime, so a token of a removed device is rejected until it expires anyway.
 	RemovedDevices []string `json:"removed_devices"`
 	DisabledUsers  []string `json:"disabled_users"`
-	// Delegations lists who may currently run agents on this device through which execution device (decision 0065).
+	// Delegations lists who may currently run agents on this device through which execution device (decision 0072).
 	Delegations []DelegationGrant `json:"delegations"`
 	// IssuedAtMS is the server's clock (Unix milliseconds) when it built this snapshot.
 	IssuedAtMS int64 `json:"issued_at_ms"`

@@ -25,7 +25,7 @@ type Principal struct {
 	Device string
 	// Workdirs limits a shared user to the directories shared with them; unused for the owner.
 	Workdirs []string
-	// Delegated means Device acts for UserID under a rift-server delegation; such callers reach only /v1/remote-agent (decision 0065).
+	// Delegated means Device acts for UserID under a rift-server delegation; such callers reach only /v1/remote-agent (decision 0072).
 	Delegated bool
 }
 

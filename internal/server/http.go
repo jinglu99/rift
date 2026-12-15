@@ -177,7 +177,7 @@ func bearer(r *http.Request) string {
 	return strings.TrimSpace(v)
 }
 
-// readStrictJSON refuses unknown fields, so a client cannot slip a key or auth header into a stored provider (decision 0064).
+// readStrictJSON refuses unknown fields, so a client cannot slip a key or auth header into a stored provider (decision 0071).
 func readStrictJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
 	dec.DisallowUnknownFields()

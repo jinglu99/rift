@@ -311,7 +311,7 @@ func (c *Client) AccessibleDevices(ctx context.Context) ([]protocol.AccessibleDe
 	return out, err
 }
 
-// CreateDelegation lets execDeviceID run agents on agentDeviceID for this device's user (decision 0065).
+// CreateDelegation lets execDeviceID run agents on agentDeviceID for this device's user (decision 0072).
 func (c *Client) CreateDelegation(ctx context.Context, execDeviceID, agentDeviceID string) error {
 	return c.do(ctx, http.MethodPost, "/v1/delegations", protocol.CreateDelegationRequest{ExecDeviceID: execDeviceID, AgentDeviceID: agentDeviceID}, nil)
 }

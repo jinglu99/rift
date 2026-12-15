@@ -66,7 +66,7 @@ type hostedRun struct {
 	id     string
 	userID string
 	owner  bool
-	// device is the execution device that opened the run; delegated means it acts for userID (decision 0065).
+	// device is the execution device that opened the run; delegated means it acts for userID (decision 0072).
 	device     string
 	delegated  bool
 	shadowDir  string
