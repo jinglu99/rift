@@ -2,11 +2,13 @@ package claude
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -469,5 +471,20 @@ func TestSideQuestionFailures(t *testing.T) {
 	defer cancel()
 	if _, err := ask.SideQuestion(ctx, "[[slowanswer]]", nil); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("slow = %v", err)
+	}
+}
+
+// Claude's own auto mode during plan runs commands without asking riftd; Rift's permission modes must stay in charge.
+func TestArgsTurnOffAutoModeDuringPlan(t *testing.T) {
+	for _, spec := range []agent.SessionSpec{{SessionID: "a"}, {SessionID: "a", Resume: true}} {
+		args := Args(spec)
+		i := slices.Index(args, "--settings")
+		if i < 0 || i+1 >= len(args) {
+			t.Fatalf("no --settings in %v", args)
+		}
+		var s map[string]any
+		if err := json.Unmarshal([]byte(args[i+1]), &s); err != nil || s["useAutoModeDuringPlan"] != false {
+			t.Fatalf("settings = %q (%v)", args[i+1], err)
+		}
 	}
 }

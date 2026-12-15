@@ -33,7 +33,9 @@ func (a *Adapter) Detect(ctx context.Context) protocol.AgentInfo {
 // Args builds the CLI arguments; riftd never sets credentials or ANTHROPIC_BASE_URL, the child inherits riftd's env.
 func Args(spec agent.SessionSpec) []string {
 	args := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-		"--permission-prompt-tool", "stdio", "--include-partial-messages"}
+		"--permission-prompt-tool", "stdio", "--include-partial-messages",
+		// Otherwise Claude approves commands by itself while planning, bypassing riftd's permission modes.
+		"--settings", `{"useAutoModeDuringPlan":false}`}
 	if spec.Resume {
 		args = append(args, "--resume", spec.SessionID)
 	} else {
