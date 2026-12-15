@@ -49,10 +49,10 @@ export function startFakeRiftd(socket: string): Promise<FakeRiftd> {
         const link = (JSON.parse(text) as { link: string }).link;
         joins.push(link);
         if (info.server_url)
-          return json(res, 409, { error: '这台设备已经加入了服务端' });
+          return json(res, 409, { error: `这台设备已经加入过 ${fakeServer}` });
         if (link !== goodLink)
-          return json(res, 400, {
-            error: '加入码无效或已经过期，请找管理员重新要一个邀请链接',
+          return json(res, 422, {
+            error: '加入码无效或已过期，请重新生成',
           });
         info.server_url = fakeServer;
         json(res, 200, info);
