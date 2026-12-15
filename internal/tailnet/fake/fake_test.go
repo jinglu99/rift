@@ -75,6 +75,12 @@ func TestJoinDialWhoIs(t *testing.T) {
 		t.Fatalf("peers = %+v %v", peers, err)
 	}
 
+	// The watcher polls every 200ms: let it see b online first, or b's whole online spell can fall between two polls.
+	time.Sleep(600 * time.Millisecond)
+	select {
+	case <-a.Changes():
+	default:
+	}
 	ln.Close()
 	select {
 	case <-a.Changes():
