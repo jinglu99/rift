@@ -70,6 +70,52 @@ button:disabled {
   font: 600 12px/16px var(--font-sans);
   color: var(--color-ink-3);
 }
+button.sec {
+  align-items: center;
+  width: 100%;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  cursor: default;
+}
+button.sec:hover {
+  color: var(--color-ink-2);
+}
+.sec.dev {
+  color: var(--color-ink-2);
+}
+.sec.dir {
+  padding-top: 8px;
+  padding-left: 18px;
+  font-weight: 500;
+}
+.sec .chev {
+  display: grid;
+  place-items: center;
+  transition: transform 120ms;
+}
+.sec.open .chev {
+  transform: rotate(90deg);
+}
+.sec .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sec .wait {
+  margin-left: auto;
+  min-width: 16px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--color-awaiting);
+  color: var(--color-on-ink);
+  font: 600 11px/16px var(--font-sans);
+  text-align: center;
+}
+.sec.dir ~ .item {
+  padding-left: 18px;
+}
 .empty-hint {
   padding: 4px 8px;
   font: 400 12px/18px var(--font-sans);

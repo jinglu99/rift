@@ -3,7 +3,6 @@ import {
   changes,
   editDiff,
   feed,
-  groupTasks,
   initialState,
   pendingRequests,
   reduce,
@@ -106,31 +105,6 @@ describe('reduce', () => {
     s = reduce(s, { type: 'connection', connection: 'up' });
     s = reduce(s, { type: 'connection', connection: 'down' });
     expect(s).toMatchObject({ connection: 'down', everConnected: true });
-  });
-});
-
-describe('groupTasks', () => {
-  it('groups by status and day, newest first, skipping empty groups', () => {
-    const now = new Date(2026, 11, 14, 12);
-    const today = new Date(2026, 11, 14, 9).toISOString();
-    const later = new Date(2026, 11, 14, 10).toISOString();
-    const yesterday = new Date(2026, 11, 13, 23).toISOString();
-    const groups = groupTasks(
-      [
-        task({ id: 'a', status: 'idle', updated_at: today }),
-        task({ id: 'b', status: 'waiting', updated_at: today }),
-        task({ id: 'c', status: 'interrupted', updated_at: later }),
-        task({ id: 'd', status: 'idle', updated_at: yesterday }),
-        task({ id: 'e', status: 'error', updated_at: today }),
-      ],
-      now,
-    );
-    expect(groups.map((g) => [g.title, g.tasks.map((t) => t.id)])).toEqual([
-      ['等你处理', ['b']],
-      ['出错', ['e']],
-      ['今天完成', ['c', 'a']],
-      ['更早', ['d']],
-    ]);
   });
 });
 

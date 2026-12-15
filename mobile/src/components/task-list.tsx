@@ -1,16 +1,17 @@
+import { sortDevices } from '@shared/devices';
 import { groupTasks } from '@shared/state';
-import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { type ReactNode, useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { router } from 'expo-router';
 
 import { TaskRow } from '@/components/task-row';
 import { taskHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
-import { colors, space } from '@/theme/tokens';
+import { colors, radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
-// Tasks of every online device, grouped the same way as the desktop sidebar.
+// Tasks of every online device, grouped by device and working directory like the desktop sidebar.
 export function TaskList() {
   const c = usePalette();
   const {
@@ -21,6 +22,14 @@ export function TaskList() {
     decide,
   } = useTaskStore();
   const [now, setNow] = useState(() => new Date());
+  // Folded groups are kept in memory only: the app has no storage library to persist them with.
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
+  const toggle = (key: string) =>
+    setFolded((f) => {
+      const next = new Set(f);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(t);
@@ -28,7 +37,11 @@ export function TaskList() {
 
   const byId = new Map((devices ?? []).map((d) => [d.info.device_id, d]));
   const tasks = Object.values(state.tasks);
-  const groups = groupTasks(tasks, now);
+  const groups = groupTasks(
+    tasks,
+    sortDevices(devices ?? []).map((d) => d.info.device_id),
+    (id) => byId.get(id)?.info.name ?? id,
+  );
   const online = (devices ?? []).filter((d) => d.online).length;
   const waiting = tasks.filter((t) => t.status === 'waiting').length;
 
@@ -56,31 +69,90 @@ export function TaskList() {
           </Text>
         )}
         {groups.map((g) => (
-          <View key={g.title} style={styles.group}>
-            <Text style={[styles.section, { color: c.textSecondary }]}>
-              {g.title} {g.tasks.length}
-            </Text>
-            {g.tasks.map((t) => {
-              const d = byId.get(t.device);
-              return (
-                <TaskRow
-                  key={t.key}
-                  task={t}
-                  events={state.events[t.key] ?? []}
-                  deviceName={d?.info.name ?? t.device}
-                  deviceOnline={d?.online ?? false}
-                  now={now}
-                  onDecide={(rid, decision) =>
-                    decide(t.device, t.id, rid, { decision })
-                  }
-                  onOpen={() => router.push(taskHref(t.device, t.id))}
-                />
-              );
-            })}
+          <View key={g.key} style={styles.group}>
+            <GroupHead
+              label={g.name}
+              open={!folded.has(g.key)}
+              waiting={g.waiting}
+              onToggle={() => toggle(g.key)}
+            >
+              <Text style={[styles.device, { color: c.text }]}>{g.name}</Text>
+            </GroupHead>
+            {!folded.has(g.key) &&
+              g.dirs.map((d) => (
+                <View key={d.key} style={styles.dir}>
+                  <GroupHead
+                    label={`${d.name}，${d.workdir}`}
+                    open={!folded.has(d.key)}
+                    waiting={d.waiting}
+                    onToggle={() => toggle(d.key)}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      style={[styles.section, { color: c.textSecondary }]}
+                    >
+                      {d.name}
+                    </Text>
+                  </GroupHead>
+                  {!folded.has(d.key) &&
+                    d.tasks.map((t) => {
+                      const dev = byId.get(t.device);
+                      return (
+                        <TaskRow
+                          key={t.key}
+                          task={t}
+                          events={state.events[t.key] ?? []}
+                          deviceName={dev?.info.name ?? t.device}
+                          deviceOnline={dev?.online ?? false}
+                          now={now}
+                          onDecide={(rid, decision) =>
+                            decide(t.device, t.id, rid, { decision })
+                          }
+                          onOpen={() => router.push(taskHref(t.device, t.id))}
+                        />
+                      );
+                    })}
+                </View>
+              ))}
           </View>
         ))}
       </ScrollView>
     </>
+  );
+}
+
+// A folded group still says how many of its tasks wait for you, so approvals are not missed.
+function GroupHead(props: {
+  label: string;
+  open: boolean;
+  waiting: number;
+  onToggle(): void;
+  children: ReactNode;
+}) {
+  const c = usePalette();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={props.label}
+      accessibilityState={{ expanded: props.open }}
+      onPress={props.onToggle}
+      style={styles.head}
+    >
+      <Text style={[styles.chev, { color: c.textTertiary }]}>
+        {props.open ? '▾' : '▸'}
+      </Text>
+      <View style={styles.headText}>{props.children}</View>
+      {!props.open && props.waiting > 0 && (
+        <Text
+          style={[
+            styles.badge,
+            { color: c.ctaText, backgroundColor: colors.status.awaiting },
+          ]}
+        >
+          等你处理 {props.waiting}
+        </Text>
+      )}
+    </Pressable>
   );
 }
 
@@ -89,5 +161,23 @@ const styles = StyleSheet.create({
   p: { fontSize: 15, lineHeight: 21, marginTop: space.md },
   scroll: { paddingVertical: space.lg, gap: space.xl },
   group: { gap: space.sm },
+  dir: { gap: space.sm },
+  head: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    minHeight: 32,
+  },
+  headText: { flex: 1, minWidth: 0 },
+  chev: { fontSize: 13, lineHeight: 18, width: 12 },
+  device: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
   section: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  badge: {
+    fontSize: 12,
+    lineHeight: 18,
+    fontWeight: '600',
+    paddingHorizontal: space.sm,
+    borderRadius: radius.pill,
+    overflow: 'hidden',
+  },
 });

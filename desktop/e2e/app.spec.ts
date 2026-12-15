@@ -45,15 +45,30 @@ test('new task waits for approval, ⌘↵ approves, and it finishes', async () =
   const dock = page.getByRole('region', { name: '权限确认' });
   await expect(dock.getByText('想执行命令')).toBeVisible();
   await expect(dock.getByText('go test ./...', { exact: true })).toBeVisible();
-  await expect(page.getByRole('region', { name: '等你处理' })).toContainText(
-    '[[bash go test ./...]]',
+  const local = page
+    .getByRole('navigation', { name: '任务' })
+    .getByRole('region', { name: '本机' });
+  const dir = local.getByRole('region', { name: /\/proj$/ });
+  await expect(dir.getByRole('button', { name: 'proj' })).toHaveAttribute(
+    'title',
+    /\/proj$/,
   );
+  await expect(dir).toContainText('[[bash go test ./...]]');
+  await expect(dir).toContainText('等你批准');
+
+  // Folded, the device still says one task waits for you; the fold survives a reload.
+  await local.getByRole('button', { name: '本机' }).click();
+  await expect(dir).toHaveCount(0);
+  await expect(local.getByLabel('1 个等你处理')).toBeVisible();
+  await page.reload();
+  await expect(local.getByLabel('1 个等你处理')).toBeVisible();
+  await local.getByRole('button', { name: '本机' }).click();
+  await expect(dir).toContainText('[[bash go test ./...]]');
+  await dir.getByText('[[bash go test ./...]]').click();
 
   await page.keyboard.press('Meta+Enter');
   await expect(dock).toHaveCount(0);
-  await expect(page.getByRole('region', { name: '今天完成' })).toContainText(
-    '[[bash go test ./...]]',
-  );
+  await expect(dir.locator('.ic.done')).toHaveCount(1);
   await page.getByText('运行 go test ./...').click();
   await expect(page.getByText('ok: go test ./...')).toBeVisible();
 });
@@ -76,7 +91,7 @@ test('deny with a reason, then always allow a command prefix', async () => {
   await page.getByLabel('消息').fill('[[bash go test ./b]]');
   await page.getByLabel('消息').press('Enter');
   await expect(page.getByText('运行 go test ./b')).toBeVisible();
-  await expect(page.getByRole('region', { name: '今天完成' })).toBeVisible();
+  await expect(page.locator('.side-list .ic.done')).toHaveCount(1);
   await expect(dock).toHaveCount(0);
 });
 

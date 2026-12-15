@@ -56,13 +56,58 @@ it('follows online devices only and groups their tasks', async () => {
     f.emit('nA', { kind: 'task', task: task('t4', 'idle') });
   });
   expect(screen.getByText('1 台设备在线 · 1 个任务在等你')).toBeOnTheScreen();
-  for (const h of ['等你处理 1', '运行中 1', '出错 1', '今天完成 1']) {
-    expect(screen.getByText(h)).toBeOnTheScreen();
-  }
+  expect(screen.getByRole('button', { name: 'mbp' })).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: 'w，/w' })).toBeOnTheScreen();
   expect(screen.getByText('想执行命令')).toBeOnTheScreen();
   expect(screen.getByText('运行 go test ./...')).toBeOnTheScreen();
   expect(screen.getByText('OAuth token 已过期')).toBeOnTheScreen();
-  expect(screen.getAllByText('mbp')).toHaveLength(4);
+  expect(screen.queryByText(/等你处理/)).toBeNull();
+});
+
+it('groups by device and working directory, newest first', async () => {
+  const f = await show();
+  await act(async () => {
+    f.emit('nA', {
+      kind: 'task',
+      task: task('t1', 'idle', {
+        workdir: '/src/rift',
+        updated_at: '2026-12-14T08:00:00Z',
+      }),
+    });
+    f.emit('nA', {
+      kind: 'task',
+      task: task('t2', 'idle', {
+        workdir: '/src/web',
+        updated_at: '2026-12-14T09:00:00Z',
+      }),
+    });
+  });
+  const heads = screen
+    .getAllByRole('button')
+    .map((b) => b.props.accessibilityLabel)
+    .filter(Boolean);
+  expect(heads).toEqual(['mbp', 'web，/src/web', 'rift，/src/rift']);
+});
+
+it('folds a device or directory and still shows tasks waiting for you', async () => {
+  const f = await show();
+  await act(async () => {
+    f.emit('nA', { kind: 'task', task: task('t1', 'waiting') });
+    f.emit('nA', { kind: 'event', event: ask });
+    f.emit('nA', { kind: 'task', task: task('t2', 'running') });
+  });
+  await fireEvent.press(screen.getByRole('button', { name: 'w，/w' }));
+  expect(screen.queryByText('任务 t1')).toBeNull();
+  expect(screen.getByText('等你处理 1')).toBeOnTheScreen();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'mbp' }));
+  expect(screen.queryByRole('button', { name: 'w，/w' })).toBeNull();
+  expect(screen.getByText('等你处理 1')).toBeOnTheScreen();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'mbp' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'w，/w' }));
+  expect(screen.getByText('任务 t1')).toBeOnTheScreen();
+  expect(screen.queryByText('等你处理 1')).toBeNull();
 });
 
 it('answers a permission request from the list', async () => {

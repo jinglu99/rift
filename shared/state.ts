@@ -1,10 +1,5 @@
 import type { Connection, DeviceNotice } from './notice';
-import type {
-  Event,
-  PermissionDecisionResponse,
-  Task,
-  TaskStatus,
-} from './types';
+import type { Event, PermissionDecisionResponse, Task } from './types';
 
 // A task as the desktop sees it: which device runs it ('' is this one) and its key across devices.
 export type DeviceTask = Task & { device: string; key: string };
@@ -57,38 +52,84 @@ export function reduce(s: State, a: Action): State {
   return { ...s, events: { ...s.events, [key]: [...list, ev] } };
 }
 
-export type Group<T extends Task = Task> = { title: string; tasks: T[] };
+export type DirGroup<T extends DeviceTask = DeviceTask> = {
+  key: string;
+  workdir: string;
+  name: string;
+  tasks: T[];
+  waiting: number;
+};
 
-// Tasks grouped the way the sidebar shows them; idle and interrupted count as finished.
-export function groupTasks<T extends Task>(tasks: T[], now: Date): Group<T>[] {
-  const sorted = [...tasks].sort(
-    (a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at),
+export type DeviceGroup<T extends DeviceTask = DeviceTask> = {
+  key: string;
+  device: string;
+  name: string;
+  dirs: DirGroup<T>[];
+  waiting: number;
+};
+
+// Last path segment, so the list shows "rift" for "/Users/me/rift"; Windows paths too.
+export function dirName(path: string): string {
+  const trimmed = path.replace(/[\\/]+$/, '');
+  if (!trimmed) return path ? path[0] : '未知目录';
+  return trimmed.split(/[\\/]/).pop() || trimmed;
+}
+
+const time = (t: Task) => Date.parse(t.updated_at);
+const waitingIn = (tasks: Task[]) =>
+  tasks.filter((t) => t.status === 'waiting').length;
+
+// Tasks grouped by device, then working directory. This device ('') comes first, then devices in
+// the given order; devices missing from it still show, by name. Newest directories and tasks first.
+export function groupTasks<T extends DeviceTask>(
+  tasks: T[],
+  order: string[],
+  deviceName: (device: string) => string,
+): DeviceGroup<T>[] {
+  const byDevice = new Map<string, Map<string, T[]>>();
+  for (const t of tasks) {
+    let dirs = byDevice.get(t.device);
+    if (!dirs) byDevice.set(t.device, (dirs = new Map()));
+    const list = dirs.get(t.workdir);
+    if (list) list.push(t);
+    else dirs.set(t.workdir, [t]);
+  }
+  const rank = (d: string) => {
+    if (d === '') return -1;
+    const i = order.indexOf(d);
+    return i < 0 ? order.length : i;
+  };
+  const groups = [...byDevice].map(([device, dirMap]): DeviceGroup<T> => {
+    const dirs = [...dirMap]
+      .map(([workdir, list]): DirGroup<T> => {
+        const sorted = [...list].sort((a, b) => time(b) - time(a));
+        return {
+          key: `dir:${device}:${workdir}`,
+          workdir,
+          name: dirName(workdir),
+          tasks: sorted,
+          waiting: waitingIn(sorted),
+        };
+      })
+      .sort(
+        (a, b) =>
+          time(b.tasks[0]) - time(a.tasks[0]) ||
+          a.workdir.localeCompare(b.workdir),
+      );
+    return {
+      key: `dev:${device}`,
+      device,
+      name: deviceName(device),
+      dirs,
+      waiting: dirs.reduce((n, d) => n + d.waiting, 0),
+    };
+  });
+  return groups.sort(
+    (a, b) =>
+      rank(a.device) - rank(b.device) ||
+      a.name.localeCompare(b.name) ||
+      a.device.localeCompare(b.device),
   );
-  const startOfDay = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate(),
-  ).getTime();
-  const pick = (f: (t: T) => boolean) => sorted.filter(f);
-  const finished = (s: TaskStatus) => s === 'idle' || s === 'interrupted';
-  const groups: Group<T>[] = [
-    { title: '等你处理', tasks: pick((t) => t.status === 'waiting') },
-    { title: '运行中', tasks: pick((t) => t.status === 'running') },
-    { title: '出错', tasks: pick((t) => t.status === 'error') },
-    {
-      title: '今天完成',
-      tasks: pick(
-        (t) => finished(t.status) && Date.parse(t.updated_at) >= startOfDay,
-      ),
-    },
-    {
-      title: '更早',
-      tasks: pick(
-        (t) => finished(t.status) && Date.parse(t.updated_at) < startOfDay,
-      ),
-    },
-  ];
-  return groups.filter((g) => g.tasks.length > 0);
 }
 
 export type FeedItem =

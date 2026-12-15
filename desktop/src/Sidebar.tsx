@@ -1,7 +1,9 @@
 import { agentShort, relativeTime } from '../../shared/format';
 import { Icon } from './Icon';
+import { useState } from 'react';
 import { type DeviceTask, groupTasks } from '../../shared/state';
 import { sortDevices } from '../../shared/devices';
+import { loadCollapsed, toggleCollapsed } from './collapse';
 import type { Device, Info, Task } from '../../shared/types';
 
 export function StatusIcon({ task }: { task: Task }) {
@@ -74,7 +76,18 @@ export function Sidebar(props: {
         on: props.online && d.online,
       }))
     : [{ key: 'local', name: props.info?.name ?? '本机', on: props.online }];
-  const groups = groupTasks(props.tasks, props.now);
+  const groups = groupTasks(
+    props.tasks,
+    sortDevices(props.devices)
+      .filter((d) => !d.local)
+      .map((d) => d.info.device_id),
+    props.deviceName,
+  );
+  const [collapsed, setCollapsed] = useState(() =>
+    loadCollapsed(window.localStorage),
+  );
+  const toggle = (key: string) =>
+    setCollapsed((c) => toggleCollapsed(window.localStorage, c, key));
   return (
     <aside className="side">
       <div className="drag" />
@@ -88,42 +101,53 @@ export function Sidebar(props: {
         {groups.length === 0 && (
           <>
             <div className="sec">还没有任务</div>
-            <div className="empty-hint">新建的任务会按状态排在这里</div>
+            <div className="empty-hint">
+              新建的任务会按设备和工作目录排在这里
+            </div>
           </>
         )}
-        {groups.map((g) => (
-          <section key={g.title} aria-label={g.title}>
-            <div className="sec">
-              {g.title} <span className="tnum">{g.tasks.length}</span>
-            </div>
-            {g.tasks.map((t) => {
-              const finished =
-                t.status === 'idle' || t.status === 'interrupted';
-              const sub = [
-                t.device ? props.deviceName(t.device) : '',
-                subtitle(t),
-              ]
-                .filter(Boolean)
-                .join(' · ');
-              return (
-                <button
-                  key={t.key}
-                  className={`item${t.key === props.selected ? ' on' : ''}${finished ? ' muted' : ''}`}
-                  onClick={() => props.onSelect(t.key)}
-                >
-                  <StatusIcon task={t} />
-                  <div style={{ minWidth: 0 }}>
-                    <div className="t">{t.title}</div>
-                    {sub && <div className="s">{sub}</div>}
-                  </div>
-                  <span className="time">
-                    {relativeTime(t.updated_at, props.now)}
-                  </span>
-                </button>
-              );
-            })}
-          </section>
-        ))}
+        {groups.map((g) => {
+          const devOpen = !collapsed.has(g.key);
+          return (
+            <section key={g.key} aria-label={g.name}>
+              <GroupHead
+                open={devOpen}
+                waiting={g.waiting}
+                onToggle={() => toggle(g.key)}
+                className="sec dev"
+              >
+                {g.name}
+              </GroupHead>
+              {devOpen &&
+                g.dirs.map((d) => {
+                  const dirOpen = !collapsed.has(d.key);
+                  return (
+                    <section key={d.key} aria-label={d.workdir}>
+                      <GroupHead
+                        open={dirOpen}
+                        waiting={d.waiting}
+                        onToggle={() => toggle(d.key)}
+                        className="sec dir"
+                        title={d.workdir}
+                      >
+                        {d.name}
+                      </GroupHead>
+                      {dirOpen &&
+                        d.tasks.map((t) => (
+                          <TaskItem
+                            key={t.key}
+                            task={t}
+                            on={t.key === props.selected}
+                            now={props.now}
+                            onSelect={props.onSelect}
+                          />
+                        ))}
+                    </section>
+                  );
+                })}
+            </section>
+          );
+        })}
       </nav>
       <div className="side-foot">
         <div className="nodes-mini">
@@ -143,5 +167,58 @@ export function Sidebar(props: {
         </button>
       </div>
     </aside>
+  );
+}
+
+// A folded group still shows how many of its tasks wait for you, so approvals are not missed.
+function GroupHead(props: {
+  open: boolean;
+  waiting: number;
+  onToggle: () => void;
+  className: string;
+  title?: string;
+  children: string;
+}) {
+  return (
+    <button
+      className={`${props.className}${props.open ? ' open' : ''}`}
+      aria-expanded={props.open}
+      title={props.title}
+      onClick={props.onToggle}
+    >
+      <span className="chev">
+        <Icon name="chevron" size={12} />
+      </span>
+      <span className="name">{props.children}</span>
+      {!props.open && props.waiting > 0 && (
+        <span className="wait tnum" aria-label={`${props.waiting} 个等你处理`}>
+          {props.waiting}
+        </span>
+      )}
+    </button>
+  );
+}
+
+function TaskItem(props: {
+  task: DeviceTask;
+  on: boolean;
+  now: Date;
+  onSelect: (id: string) => void;
+}) {
+  const t = props.task;
+  const finished = t.status === 'idle' || t.status === 'interrupted';
+  const sub = subtitle(t);
+  return (
+    <button
+      className={`item${props.on ? ' on' : ''}${finished ? ' muted' : ''}`}
+      onClick={() => props.onSelect(t.key)}
+    >
+      <StatusIcon task={t} />
+      <div style={{ minWidth: 0 }}>
+        <div className="t">{t.title}</div>
+        {sub && <div className="s">{sub}</div>}
+      </div>
+      <span className="time">{relativeTime(t.updated_at, props.now)}</span>
+    </button>
   );
 }

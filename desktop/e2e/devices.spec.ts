@@ -99,14 +99,16 @@ test('a task runs on another device, chosen as the execution device', async () =
   await page.getByLabel('要做的事').fill('[[bash go test ./...]]');
   await page.getByLabel('要做的事').press('Enter');
 
-  const waiting = page.getByRole('region', { name: '等你处理' });
-  await expect(waiting).toContainText('box · 等你批准');
+  const boxList = page
+    .getByRole('navigation', { name: '任务' })
+    .getByRole('region', { name: 'box' });
+  await expect(boxList.getByRole('region', { name: real })).toContainText(
+    '等你批准',
+  );
   await expect(page.getByText(`box · ${real}`)).toBeVisible();
   await expect(page.locator('.composer .pick.mono')).toHaveText('box');
   await page.keyboard.press('Meta+Enter');
-  await expect(page.getByRole('region', { name: '今天完成' })).toContainText(
-    '[[bash go test ./...]]',
-  );
+  await expect(boxList.locator('.ic.done')).toHaveCount(1);
   await page.getByText('运行 go test ./...').click();
   await expect(page.getByText('ok: go test ./...')).toBeVisible();
 
