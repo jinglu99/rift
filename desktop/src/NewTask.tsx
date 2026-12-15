@@ -11,6 +11,8 @@ import { Icon } from './Icon';
 import { ProjectIcon } from './ProjectIcon';
 import { SlashMenu, useSlash } from './SlashMenu';
 import { projectLabels, sortProjects } from '../../shared/projects';
+import { CHAT, defaultPick } from '../../shared/chat';
+import type { DeviceTask } from '../../shared/state';
 import type {
   AgentKind,
   Device,
@@ -21,13 +23,19 @@ import type {
 } from '../../shared/types';
 
 // '' is this device; others are addressed by device ID through the local riftd.
-type Choice = { id: string; name: string; info: Info | null };
+// mine is false for devices shared by someone else, where riftd refuses chats.
+type Choice = { id: string; name: string; info: Info | null; mine: boolean };
 
 function choices(info: Info | null, devices: Device[]): Choice[] {
   const remote = sortDevices(devices)
     .filter((d) => d.online && !d.local)
-    .map((d) => ({ id: d.info.device_id, name: d.info.name, info: d.info }));
-  return [{ id: '', name: info?.name ?? '本机', info }, ...remote];
+    .map((d) => ({
+      id: d.info.device_id,
+      name: d.info.name,
+      info: d.info,
+      mine: d.mine !== false,
+    }));
+  return [{ id: '', name: info?.name ?? '本机', info, mine: true }, ...remote];
 }
 
 const NONE: Project[] = [];
@@ -35,6 +43,8 @@ const NONE: Project[] = [];
 // ProjectPicker is a drawn dropdown so each option can show the project's icon.
 function ProjectPicker(props: {
   projects: Project[];
+  // Offers "对话" first; its value is CHAT.
+  chat: boolean;
   value: string;
   empty: string;
   onPick: (path: string) => void;
@@ -77,7 +87,12 @@ function ProjectPicker(props: {
         title={current?.path}
         onClick={() => setOpen((o) => !o)}
       >
-        {current ? (
+        {props.value === CHAT ? (
+          <>
+            <Icon name="message" size={16} />
+            <span className="fv">对话</span>
+          </>
+        ) : current ? (
           <>
             <ProjectIcon name={current.name} size={16} />
             <span className="fv">{labels.get(current.path)}</span>
@@ -88,6 +103,18 @@ function ProjectPicker(props: {
       </button>
       {open && (
         <div className="slash" role="listbox" aria-label="选择项目">
+          {props.chat && (
+            <div
+              role="option"
+              aria-selected={props.value === CHAT}
+              className={`slash-row${props.value === CHAT ? ' on' : ''}`}
+              title="不用选项目，Rift 为这个对话新建一个文件夹"
+              onClick={() => pick(() => props.onPick(CHAT))}
+            >
+              <Icon name="message" size={16} />
+              <span className="slash-name">对话</span>
+            </div>
+          )}
           {sortProjects(props.projects).map((p) => (
             <div
               key={p.path}
@@ -131,6 +158,8 @@ export function NewTask(props: {
   online: boolean;
   // Projects per device ('' is this one), loaded by App; onProjects reloads one device.
   projects: Record<string, Project[] | undefined>;
+  // All known tasks, for defaulting to "对话" when the device's latest new task was one.
+  tasks: DeviceTask[];
   onProjects: (device: string) => Promise<Project[] | null>;
   onCreated: (t: Task, device: string) => void;
   // Device and project chosen up front, e.g. from a sidebar group's new task button.
@@ -140,6 +169,8 @@ export function NewTask(props: {
   const [prompt, setPrompt] = useState('');
   const [device, setDevice] = useState(props.initial?.device ?? '');
   const [workdir, setWorkdir] = useState(props.initial?.workdir ?? '');
+  // Once set (by the user or the opener), the choice is kept instead of following the default.
+  const [picked, setPicked] = useState(!!props.initial?.workdir);
   const [runInit, setRunInit] = useState(true);
   const [plan, setPlan] = useState(false);
   const [mode, setMode] = useState<PermissionMode>('auto');
@@ -165,26 +196,37 @@ export function NewTask(props: {
     if (props.online) void onProjects(target);
   }, [props.online, target, onProjects]);
 
-  // Default to the most recently used project once the list arrives.
+  // Default to "对话" or the most recently used project, and redo it as the list arrives.
+  const canChat = chosen.mine;
+  const { tasks } = props;
   useEffect(() => {
-    setWorkdir((w) =>
-      w && projects.some((p) => p.path === w)
-        ? w
-        : (sortProjects(projects)[0]?.path ?? ''),
-    );
-  }, [projects]);
+    const fallback = () => {
+      const d = defaultPick(tasks, target, projects);
+      return d === CHAT && !canChat
+        ? (sortProjects(projects)[0]?.path ?? '')
+        : d;
+    };
+    setWorkdir((w) => {
+      if (!picked) return fallback();
+      if (w === CHAT) return canChat ? w : fallback();
+      return w && projects.some((p) => p.path === w) ? w : fallback();
+    });
+  }, [projects, tasks, target, canChat, picked]);
 
+  const chat = workdir === CHAT;
   const project = projects.find((p) => p.path === workdir);
-  const hasScript = !!project?.init_script?.trim();
+  const hasScript = !chat && !!project?.init_script?.trim();
 
   const pickProject = (path: string) => {
     setWorkdir(path);
+    setPicked(true);
     setRunInit(true);
   };
 
   const pickDevice = (id: string) => {
     setDevice(id);
     setWorkdir('');
+    setPicked(false);
   };
 
   const addProject = async () => {
@@ -200,7 +242,7 @@ export function NewTask(props: {
   };
 
   const slash = useSlash(
-    { device: chosen.id, agent, workdir },
+    { device: chosen.id, agent, workdir: chat ? '' : workdir },
     prompt,
     setPrompt,
   );
@@ -216,7 +258,8 @@ export function NewTask(props: {
     setBusy(true);
     setError('');
     const r = await window.rift.createTask(chosen.id, {
-      workdir,
+      workdir: chat ? '' : workdir,
+      ...(chat ? { chat: true } : {}),
       agent,
       permission_mode: mode,
       prompt: p,
@@ -325,6 +368,7 @@ export function NewTask(props: {
               </label>
               <ProjectPicker
                 projects={projects}
+                chat={canChat}
                 value={workdir}
                 empty={
                   chosen.id

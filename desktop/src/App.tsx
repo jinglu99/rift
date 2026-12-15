@@ -1,3 +1,4 @@
+import { CHAT } from '../../shared/chat';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { banner } from './account';
 import { LoginPage, MustChangePassword, ServerBanner } from './AccountViews';
@@ -117,6 +118,8 @@ export function App() {
     device: string;
     workdir?: string;
   }>({ n: 0, device: '' });
+  // Where the last task was created; "新对话" opens on that device.
+  const [lastDevice, setLastDevice] = useState('');
   // n remounts the dialog so each opening starts empty with its own scope.
   const [search, setSearch] = useState<{
     n: number;
@@ -253,6 +256,11 @@ export function App() {
     select(null);
   };
 
+  const newChat = () => {
+    setDraft((d) => ({ n: d.n + 1, device: lastDevice, workdir: CHAT }));
+    select(null);
+  };
+
   useEffect(() => {
     const remote = devices
       .filter((d) => d.online && !d.local)
@@ -350,6 +358,7 @@ export function App() {
       onRename={(t, title) => void rename(t, title)}
       onNew={() => newTask()}
       onNewIn={newTask}
+      onNewChat={newChat}
       onProjectSettings={(device, path) =>
         openSettings({ cat: 'projects', project: { device, path } })
       }
@@ -423,8 +432,10 @@ export function App() {
             devices={devices}
             online={online}
             projects={projects}
+            tasks={tasks}
             onProjects={loadProjects}
             onCreated={(t, device) => {
+              setLastDevice(device);
               void loadProjects(device);
               select(taskKey(device, t.id));
             }}

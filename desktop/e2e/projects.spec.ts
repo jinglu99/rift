@@ -53,7 +53,7 @@ test('a renamed project shows its name in new task and the sidebar, and can go b
   await picker.click();
   await expect(
     page.getByRole('listbox', { name: '选择项目' }).getByRole('option'),
-  ).toContainText(['网站前端', '添加项目…', '管理项目…']);
+  ).toContainText(['对话', '网站前端', '添加项目…', '管理项目…']);
   await page.getByRole('option', { name: '网站前端' }).click();
   await page.getByLabel('要做的事').fill('你好');
   await page.getByLabel('要做的事').press('Enter');

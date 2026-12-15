@@ -14,6 +14,7 @@ import { sortDevices } from '../../shared/devices';
 import { loadCollapsed, toggleCollapsed } from './collapse';
 import { archiveBlocker, archivableIn, inView } from '../../shared/archive';
 import { ConfirmDialog } from './ConfirmDialog';
+import { chatArchivePrompt, chatGroup } from '../../shared/chat';
 import type { Device, Info, Task } from '../../shared/types';
 
 export function StatusIcon({ task }: { task: Task }) {
@@ -73,6 +74,7 @@ export function Sidebar(props: {
   onSelect: (id: string) => void;
   onRename: (task: DeviceTask, title: string) => void;
   onNew: () => void;
+  onNewChat: () => void;
   info: Info | null;
   online: boolean;
   devices: Device[];
@@ -121,13 +123,19 @@ export function Sidebar(props: {
       })
       .filter((g) => g.dirs.length > 0);
   const archivedGroups = group(inView(props.tasks, true));
-  const archivedCount = archivedGroups.reduce(
-    (n, g) => n + g.dirs.reduce((m, d) => m + d.tasks.length, 0),
-    0,
-  );
+  const archivedChats = chatGroup(inView(props.tasks, true), props.deviceName);
+  const archivedCount =
+    archivedGroups.reduce(
+      (n, g) => n + g.dirs.reduce((m, d) => m + d.tasks.length, 0),
+      0,
+    ) + (archivedChats?.tasks.length ?? 0);
   const groups = archivedView
     ? archivedGroups
     : group(inView(props.tasks, false));
+  const chats = archivedView
+    ? archivedChats
+    : chatGroup(inView(props.tasks, false), props.deviceName);
+  const [chatConfirm, setChatConfirm] = useState<DeviceTask | null>(null);
   const [confirm, setConfirm] = useState<{
     device: string;
     workdir: string;
@@ -155,14 +163,45 @@ export function Sidebar(props: {
   const [editing, setEditing] = useState<string | null>(null);
   const toggle = (key: string) =>
     setCollapsed((c) => toggleCollapsed(window.localStorage, c, key));
+  const row = (t: DeviceTask, device?: string) =>
+    editing === t.key ? (
+      <div
+        key={t.key}
+        className={`item editing${t.key === props.selected ? ' on' : ''}`}
+      >
+        <StatusIcon task={t} />
+        <TitleEditor
+          className="t-input"
+          value={t.title}
+          onSave={(title) => props.onRename(t, title)}
+          onClose={() => setEditing(null)}
+        />
+      </div>
+    ) : (
+      <TaskItem
+        key={t.key}
+        task={t}
+        device={device}
+        on={t.key === props.selected}
+        now={props.now}
+        onSelect={props.onSelect}
+        onMenu={(x, y) => setMenu({ kind: 'task', key: t.key, x, y })}
+      />
+    );
   return (
     <aside className="side">
       <div className="drag" />
       <div className="side-top">
-        <button className="new-btn" onClick={props.onNew}>
-          <Icon name="plus" size={16} />
-          新建任务<kbd>⌘N</kbd>
-        </button>
+        <div className="new-row">
+          <button className="new-btn" onClick={props.onNew}>
+            <Icon name="plus" size={16} />
+            新建任务<kbd>⌘N</kbd>
+          </button>
+          <button className="chat-btn" onClick={props.onNewChat}>
+            <Icon name="message" size={15} />
+            新对话
+          </button>
+        </div>
         <button className="search-btn" onClick={() => props.onSearch()}>
           <Icon name="search" size={15} />
           搜索任务<kbd>⌘K</kbd>
@@ -186,6 +225,7 @@ export function Sidebar(props: {
           </div>
         )}
         {groups.length === 0 &&
+          !chats &&
           (archivedView ? (
             <div className="empty-hint">没有已归档的任务</div>
           ) : (
@@ -194,6 +234,20 @@ export function Sidebar(props: {
               <div className="empty-hint">新建的任务会按设备和项目排在这里</div>
             </>
           ))}
+        {chats && (
+          <section key={chats.key} aria-label={chats.name}>
+            <GroupHead
+              open={!collapsed.has(chats.key)}
+              waiting={chats.waiting}
+              onToggle={() => toggle(chats.key)}
+              className="sec dev"
+            >
+              {chats.name}
+            </GroupHead>
+            {!collapsed.has(chats.key) &&
+              chats.tasks.map((t) => row(t, t.deviceName))}
+          </section>
+        )}
         {groups.map((g) => {
           const devOpen = !collapsed.has(g.key);
           return (
@@ -280,34 +334,7 @@ export function Sidebar(props: {
                       >
                         {d.name}
                       </GroupHead>
-                      {dirOpen &&
-                        d.tasks.map((t) =>
-                          editing === t.key ? (
-                            <div
-                              key={t.key}
-                              className={`item editing${t.key === props.selected ? ' on' : ''}`}
-                            >
-                              <StatusIcon task={t} />
-                              <TitleEditor
-                                className="t-input"
-                                value={t.title}
-                                onSave={(title) => props.onRename(t, title)}
-                                onClose={() => setEditing(null)}
-                              />
-                            </div>
-                          ) : (
-                            <TaskItem
-                              key={t.key}
-                              task={t}
-                              on={t.key === props.selected}
-                              now={props.now}
-                              onSelect={props.onSelect}
-                              onMenu={(x, y) =>
-                                setMenu({ kind: 'task', key: t.key, x, y })
-                              }
-                            />
-                          ),
-                        )}
+                      {dirOpen && d.tasks.map((t) => row(t))}
                     </section>
                   );
                 })}
@@ -323,6 +350,7 @@ export function Sidebar(props: {
           onClose={() => setMenu(null)}
           onRename={() => setEditing(menu.key)}
           onArchive={props.onArchive}
+          onArchiveChat={setChatConfirm}
         />
       )}
       {menu?.kind === 'dir' && (
@@ -414,6 +442,18 @@ export function Sidebar(props: {
           }}
         />
       )}
+      {chatConfirm && (
+        <ConfirmDialog
+          title={`归档「${chatConfirm.title}」？`}
+          body={chatArchivePrompt(chatConfirm.workdir)}
+          confirmLabel="归档并删除"
+          onCancel={() => setChatConfirm(null)}
+          onConfirm={() => {
+            setChatConfirm(null);
+            props.onArchive(chatConfirm, true);
+          }}
+        />
+      )}
       <div className="side-foot">
         <div className="nodes-mini">
           {devices.map((d) => (
@@ -502,6 +542,8 @@ function GroupHead(props: {
 
 function TaskItem(props: {
   task: DeviceTask;
+  // Device name shown after the title, for groups that mix devices.
+  device?: string;
   on: boolean;
   now: Date;
   onSelect: (id: string) => void;
@@ -521,7 +563,10 @@ function TaskItem(props: {
     >
       <StatusIcon task={t} />
       <div style={{ minWidth: 0 }}>
-        <div className="t">{t.title}</div>
+        <div className="t">
+          {t.title}
+          {props.device && <span className="t-dev"> · {props.device}</span>}
+        </div>
         {sub && <div className="s">{sub}</div>}
       </div>
       <span className="time">{relativeTime(t.updated_at, props.now)}</span>
@@ -536,13 +581,22 @@ function TaskMenu(props: {
   onClose: () => void;
   onRename: () => void;
   onArchive: (task: DeviceTask, archived: boolean) => void;
+  onArchiveChat: (task: DeviceTask) => void;
 }) {
   const t = props.task;
   const blocker = t && !t.archived ? archiveBlocker(t.status) : undefined;
   const items: MenuItem[] = [
     { label: '重命名', icon: 'pen', onPick: props.onRename },
   ];
-  if (t)
+  if (t?.chat && !t.archived)
+    items.push({
+      label: '归档',
+      icon: 'archive',
+      onPick: () => props.onArchiveChat(t),
+      disabled: blocker !== undefined,
+      hint: blocker,
+    });
+  else if (t && !t.chat)
     items.push(
       t.archived
         ? {

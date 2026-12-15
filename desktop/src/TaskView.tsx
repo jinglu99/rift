@@ -16,6 +16,7 @@ import {
   skipMessage,
   userStepStatus,
 } from '../../shared/ask';
+import { chatReadOnly, chatReadOnlyNote } from '../../shared/chat';
 import { agentName, agentShort, modeName } from '../../shared/format';
 import { AskCard, AskStepBody } from './AskCard';
 import {
@@ -844,277 +845,285 @@ export function TaskView(props: {
                 )}
               </div>
               <div className="composer">
-                {error && (
-                  <div className="form-err" role="alert">
-                    {error}
-                  </div>
-                )}
-                {retryInit && (
-                  <div className="init-retry">
-                    <span className="meta grow">
-                      第一条消息还没交给
-                      Agent，改好项目的初始化脚本后可以重新运行。
-                    </span>
-                    <button
-                      className="btn primary"
-                      onClick={rerunInit}
-                      disabled={disabled}
-                    >
-                      重新运行初始化脚本
-                    </button>
-                  </div>
-                )}
-                <QueueList
-                  queue={queue}
-                  disabled={disabled}
-                  actions={queueActions}
-                />
-                {req && card === 'ask' && (
-                  <AskCard
-                    key={req.request_id}
-                    input={req.input ?? {}}
-                    more={pending.length - 1}
-                    disabled={disabled}
-                    onSubmit={(answers) => void respond('allow', { answers })}
-                    onSkip={() =>
-                      void respond('deny', {
-                        message: text.trim()
-                          ? `${skipMessage}用户补充：${text.trim()}`
-                          : skipMessage,
-                      })
-                    }
-                  />
-                )}
-                {req && card === 'plan' && (
-                  <PlanCard
-                    input={req.input ?? {}}
-                    more={pending.length - 1}
-                    disabled={disabled}
-                    onApprove={() => void respond('allow')}
-                    onRevise={() =>
-                      void respond('deny', {
-                        message: text.trim() || reviseMessage,
-                      })
-                    }
-                  />
-                )}
-                {req && card === 'enter' && (
-                  <EnterPlanCard
-                    more={pending.length - 1}
-                    disabled={disabled}
-                    onApprove={() => void respond('allow')}
-                    onDecline={() =>
-                      void respond('deny', {
-                        message: text.trim() || directMessage,
-                      })
-                    }
-                  />
-                )}
-                {req && card === 'perm' && (
-                  <div
-                    className="dock-perm"
-                    role="region"
-                    aria-label="权限确认"
-                  >
-                    <span className="ic" style={{ height: 20 }}>
-                      <i className="aw" />
-                    </span>
-                    <div style={{ minWidth: 0 }}>
-                      <div className="h">
-                        {permissionTitle(req.tool ?? '')}
-                        <small>
-                          任务暂停中，等你决定
-                          {pending.length > 1
-                            ? `（还有 ${pending.length - 1} 个）`
-                            : ''}
-                        </small>
+                {chatReadOnly(task) ? (
+                  <div className="chat-ro meta">{chatReadOnlyNote}</div>
+                ) : (
+                  <>
+                    {error && (
+                      <div className="form-err" role="alert">
+                        {error}
                       </div>
-                      <div className="code">
-                        {requestDetail(req, task.workdir)}
-                      </div>
-                      <div className="acts">
+                    )}
+                    {retryInit && (
+                      <div className="init-retry">
+                        <span className="meta grow">
+                          第一条消息还没交给
+                          Agent，改好项目的初始化脚本后可以重新运行。
+                        </span>
                         <button
                           className="btn primary"
-                          onClick={() => respond('allow')}
+                          onClick={rerunInit}
                           disabled={disabled}
                         >
-                          批准<span className="kbd">⌘↵</span>
-                        </button>
-                        {req.suggested_prefix && (
-                          <button
-                            className="btn secondary"
-                            onClick={() =>
-                              respond('allow', {
-                                always_prefix: req.suggested_prefix,
-                              })
-                            }
-                            disabled={disabled}
-                          >
-                            本任务内总是允许 {req.suggested_prefix}
-                          </button>
-                        )}
-                        <span style={{ flex: 1 }} />
-                        <button
-                          className="btn ghost"
-                          onClick={() =>
-                            respond(
-                              'deny',
-                              text.trim() ? { message: text.trim() } : {},
-                            )
-                          }
-                          disabled={disabled}
-                        >
-                          拒绝并说明…
+                          重新运行初始化脚本
                         </button>
                       </div>
-                    </div>
-                  </div>
-                )}
-                <div
-                  className={`box${req ? ' attached' : ''}${att.dragging ? ' dropping' : ''}`}
-                  {...att.dragProps}
-                >
-                  <SlashMenu
-                    items={slash.items}
-                    selected={slash.selected}
-                    onPick={slash.pick}
-                  />
-                  <DraftStrip
-                    drafts={att.drafts}
-                    disabled={disabled}
-                    onRemove={att.remove}
-                  />
-                  <textarea
-                    ref={inputRef}
-                    value={text}
-                    rows={req ? 1 : 2}
-                    placeholder={
-                      card === 'ask'
-                        ? '跳过时可以在这里补充说明'
-                        : card === 'plan'
-                          ? '想怎么改计划写在这里，再点「继续完善」'
-                          : card === 'enter'
-                            ? '不用计划时可以在这里补充说明'
-                            : req
-                              ? '拒绝时可以在这里说明原因'
-                              : '追加指令，可粘贴或拖入图片和文件…'
-                    }
-                    aria-label="消息"
-                    onChange={(e) => setText(e.target.value)}
-                    onPaste={req ? undefined : att.onPaste}
-                    onKeyDown={onKeyDown}
-                  />
-                  <div className="bar">
-                    <button
-                      type="button"
-                      className="pick"
-                      aria-label="添加附件"
-                      title="添加图片或文件"
-                      disabled={disabled || !!req}
-                      onClick={() => void att.pick()}
-                    >
-                      <Icon name="paperclip" size={14} />
-                    </button>
-                    <span className="pick mono">
-                      <Icon name="laptop" size={13} />
-                      {props.deviceName}
-                    </span>
-                    <span className="pick">{agentName[task.agent]}</span>
-                    <label className="pick">
-                      <Icon name="shield" size={13} />
-                      <select
-                        className="pick"
-                        style={{ padding: 0 }}
-                        aria-label="权限"
-                        value={task.permission_mode}
-                        disabled={disabled}
-                        onChange={(e) =>
-                          run(() =>
-                            window.rift.setPermissionMode(
-                              task.device,
-                              task.id,
-                              e.target.value as PermissionMode,
-                            ),
-                          )
-                        }
-                      >
-                        {(Object.keys(modeName) as PermissionMode[]).map(
-                          (m) => (
-                            <option key={m} value={m}>
-                              {modeName[m]}
-                            </option>
-                          ),
-                        )}
-                      </select>
-                    </label>
-                    {task.agent === 'claude-code' && (
-                      <button
-                        className={`pick plan-pick${task.plan_mode ? ' on' : ''}`}
-                        aria-pressed={!!task.plan_mode}
-                        title={
-                          task.plan_mode
-                            ? '计划中：Claude 先写计划，你确认后再动手。再点一下退出，直接开始做'
-                            : '让 Claude 先写计划，你确认后再动手'
-                        }
-                        disabled={disabled}
-                        onClick={() =>
-                          run(() =>
-                            window.rift.setPlanMode(
-                              task.device,
-                              task.id,
-                              !task.plan_mode,
-                            ),
-                          )
-                        }
-                      >
-                        {task.plan_mode ? '计划中' : '先出计划'}
-                      </button>
                     )}
-                    <span className="grow" />
-                    {mode === 'interrupt' ? (
-                      <button
-                        className="send"
-                        aria-label="中断"
-                        onClick={interrupt}
+                    <QueueList
+                      queue={queue}
+                      disabled={disabled}
+                      actions={queueActions}
+                    />
+                    {req && card === 'ask' && (
+                      <AskCard
+                        key={req.request_id}
+                        input={req.input ?? {}}
+                        more={pending.length - 1}
                         disabled={disabled}
+                        onSubmit={(answers) =>
+                          void respond('allow', { answers })
+                        }
+                        onSkip={() =>
+                          void respond('deny', {
+                            message: text.trim()
+                              ? `${skipMessage}用户补充：${text.trim()}`
+                              : skipMessage,
+                          })
+                        }
+                      />
+                    )}
+                    {req && card === 'plan' && (
+                      <PlanCard
+                        input={req.input ?? {}}
+                        more={pending.length - 1}
+                        disabled={disabled}
+                        onApprove={() => void respond('allow')}
+                        onRevise={() =>
+                          void respond('deny', {
+                            message: text.trim() || reviseMessage,
+                          })
+                        }
+                      />
+                    )}
+                    {req && card === 'enter' && (
+                      <EnterPlanCard
+                        more={pending.length - 1}
+                        disabled={disabled}
+                        onApprove={() => void respond('allow')}
+                        onDecline={() =>
+                          void respond('deny', {
+                            message: text.trim() || directMessage,
+                          })
+                        }
+                      />
+                    )}
+                    {req && card === 'perm' && (
+                      <div
+                        className="dock-perm"
+                        role="region"
+                        aria-label="权限确认"
                       >
-                        <i />
-                      </button>
-                    ) : mode === 'queue' ? (
-                      <>
-                        {!firstPending && (
-                          <button
-                            className="btn secondary sm"
-                            title="立刻交给正在进行的这一轮"
-                            onClick={() => send('steer')}
-                            disabled={
-                              disabled || !!req || uploading || !canSend
+                        <span className="ic" style={{ height: 20 }}>
+                          <i className="aw" />
+                        </span>
+                        <div style={{ minWidth: 0 }}>
+                          <div className="h">
+                            {permissionTitle(req.tool ?? '')}
+                            <small>
+                              任务暂停中，等你决定
+                              {pending.length > 1
+                                ? `（还有 ${pending.length - 1} 个）`
+                                : ''}
+                            </small>
+                          </div>
+                          <div className="code">
+                            {requestDetail(req, task.workdir)}
+                          </div>
+                          <div className="acts">
+                            <button
+                              className="btn primary"
+                              onClick={() => respond('allow')}
+                              disabled={disabled}
+                            >
+                              批准<span className="kbd">⌘↵</span>
+                            </button>
+                            {req.suggested_prefix && (
+                              <button
+                                className="btn secondary"
+                                onClick={() =>
+                                  respond('allow', {
+                                    always_prefix: req.suggested_prefix,
+                                  })
+                                }
+                                disabled={disabled}
+                              >
+                                本任务内总是允许 {req.suggested_prefix}
+                              </button>
+                            )}
+                            <span style={{ flex: 1 }} />
+                            <button
+                              className="btn ghost"
+                              onClick={() =>
+                                respond(
+                                  'deny',
+                                  text.trim() ? { message: text.trim() } : {},
+                                )
+                              }
+                              disabled={disabled}
+                            >
+                              拒绝并说明…
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                    <div
+                      className={`box${req ? ' attached' : ''}${att.dragging ? ' dropping' : ''}`}
+                      {...att.dragProps}
+                    >
+                      <SlashMenu
+                        items={slash.items}
+                        selected={slash.selected}
+                        onPick={slash.pick}
+                      />
+                      <DraftStrip
+                        drafts={att.drafts}
+                        disabled={disabled}
+                        onRemove={att.remove}
+                      />
+                      <textarea
+                        ref={inputRef}
+                        value={text}
+                        rows={req ? 1 : 2}
+                        placeholder={
+                          card === 'ask'
+                            ? '跳过时可以在这里补充说明'
+                            : card === 'plan'
+                              ? '想怎么改计划写在这里，再点「继续完善」'
+                              : card === 'enter'
+                                ? '不用计划时可以在这里补充说明'
+                                : req
+                                  ? '拒绝时可以在这里说明原因'
+                                  : '追加指令，可粘贴或拖入图片和文件…'
+                        }
+                        aria-label="消息"
+                        onChange={(e) => setText(e.target.value)}
+                        onPaste={req ? undefined : att.onPaste}
+                        onKeyDown={onKeyDown}
+                      />
+                      <div className="bar">
+                        <button
+                          type="button"
+                          className="pick"
+                          aria-label="添加附件"
+                          title="添加图片或文件"
+                          disabled={disabled || !!req}
+                          onClick={() => void att.pick()}
+                        >
+                          <Icon name="paperclip" size={14} />
+                        </button>
+                        <span className="pick mono">
+                          <Icon name="laptop" size={13} />
+                          {props.deviceName}
+                        </span>
+                        <span className="pick">{agentName[task.agent]}</span>
+                        <label className="pick">
+                          <Icon name="shield" size={13} />
+                          <select
+                            className="pick"
+                            style={{ padding: 0 }}
+                            aria-label="权限"
+                            value={task.permission_mode}
+                            disabled={disabled}
+                            onChange={(e) =>
+                              run(() =>
+                                window.rift.setPermissionMode(
+                                  task.device,
+                                  task.id,
+                                  e.target.value as PermissionMode,
+                                ),
+                              )
                             }
                           >
-                            插话<span className="kbd">⌘↵</span>
+                            {(Object.keys(modeName) as PermissionMode[]).map(
+                              (m) => (
+                                <option key={m} value={m}>
+                                  {modeName[m]}
+                                </option>
+                              ),
+                            )}
+                          </select>
+                        </label>
+                        {task.agent === 'claude-code' && (
+                          <button
+                            className={`pick plan-pick${task.plan_mode ? ' on' : ''}`}
+                            aria-pressed={!!task.plan_mode}
+                            title={
+                              task.plan_mode
+                                ? '计划中：Claude 先写计划，你确认后再动手。再点一下退出，直接开始做'
+                                : '让 Claude 先写计划，你确认后再动手'
+                            }
+                            disabled={disabled}
+                            onClick={() =>
+                              run(() =>
+                                window.rift.setPlanMode(
+                                  task.device,
+                                  task.id,
+                                  !task.plan_mode,
+                                ),
+                              )
+                            }
+                          >
+                            {task.plan_mode ? '计划中' : '先出计划'}
                           </button>
                         )}
-                        <button
-                          className="btn primary sm"
-                          title="这一轮结束后再发"
-                          onClick={() => send('queue')}
-                          disabled={disabled || uploading || !canSend}
-                        >
-                          排队<span className="kbd">↵</span>
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        className="send"
-                        aria-label="发送"
-                        onClick={() => send()}
-                        disabled={disabled || !!req || !canSend}
-                      >
-                        <Icon name="up" size={16} />
-                      </button>
-                    )}
-                  </div>
-                </div>
+                        <span className="grow" />
+                        {mode === 'interrupt' ? (
+                          <button
+                            className="send"
+                            aria-label="中断"
+                            onClick={interrupt}
+                            disabled={disabled}
+                          >
+                            <i />
+                          </button>
+                        ) : mode === 'queue' ? (
+                          <>
+                            {!firstPending && (
+                              <button
+                                className="btn secondary sm"
+                                title="立刻交给正在进行的这一轮"
+                                onClick={() => send('steer')}
+                                disabled={
+                                  disabled || !!req || uploading || !canSend
+                                }
+                              >
+                                插话<span className="kbd">⌘↵</span>
+                              </button>
+                            )}
+                            <button
+                              className="btn primary sm"
+                              title="这一轮结束后再发"
+                              onClick={() => send('queue')}
+                              disabled={disabled || uploading || !canSend}
+                            >
+                              排队<span className="kbd">↵</span>
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            className="send"
+                            aria-label="发送"
+                            onClick={() => send()}
+                            disabled={disabled || !!req || !canSend}
+                          >
+                            <Icon name="up" size={16} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
             </main>
           </StepMedia.Provider>

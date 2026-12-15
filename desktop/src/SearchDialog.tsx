@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
 import { type DeviceResult, highlight, merge } from './search';
-import { dirName, taskKey } from '../../shared/state';
+import { taskKey } from '../../shared/state';
+import { taskPlace } from '../../shared/chat';
 import './search.css';
 
 export type SearchScope = { device: string; workdir: string; name: string };
@@ -135,9 +136,11 @@ export function SearchDialog(props: {
                   <Marked text={r.hit.task.title} q={q} />
                 </span>
                 <span className="sr-meta">
-                  {name(r.device)} ·{' '}
-                  {props.projectName?.(r.device, r.hit.task.workdir) ??
-                    dirName(r.hit.task.workdir)}
+                  {taskPlace(
+                    { ...r.hit.task, device: r.device, key: '' },
+                    name,
+                    props.projectName,
+                  )}
                 </span>
                 {r.hit.snippet && (
                   <span className="sr-snippet">
