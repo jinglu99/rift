@@ -12,6 +12,7 @@ import {
   taskKey,
 } from '../../shared/state';
 import { checkTitle } from './rename';
+import { projectsToLoad } from './remoteprojects';
 import { TaskView } from './TaskView';
 import { SearchDialog, type SearchScope } from './SearchDialog';
 import { hiddenKey, loadHidden, setHidden } from './hidden';
@@ -215,15 +216,18 @@ export function App() {
   }, []);
 
   // Projects of this device and of the other online devices, for names and icons.
-  const onlineRemote = devices
-    .filter((d) => d.online && !d.local)
-    .map((d) => d.info.device_id)
-    .join('\n');
+  useEffect(() => {
+    if (online) void loadProjects('');
+  }, [online, loadProjects]);
+  // Each device poll asks again for devices whose projects failed or came back empty; read through a ref
+  // so an empty answer waits for the next poll instead of asking again at once.
+  const projectsNow = useRef(projects);
+  projectsNow.current = projects;
   useEffect(() => {
     if (!online) return;
-    for (const d of ['', ...(onlineRemote ? onlineRemote.split('\n') : [])])
-      void loadProjects(d);
-  }, [online, onlineRemote, loadProjects]);
+    for (const id of projectsToLoad(devices, projectsNow.current))
+      void loadProjects(id);
+  }, [online, devices, loadProjects]);
 
   const select = (id: string | null) => {
     setSelected(id);
