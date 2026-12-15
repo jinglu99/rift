@@ -36,6 +36,8 @@ export function fakeClient(devices: () => Promise<Device[]>) {
       (): Promise<PermissionDecisionResponse> =>
         Promise.resolve({ decision: 'allow', reason: 'user' }),
     ),
+    send: jest.fn((): Promise<void> => Promise.resolve()),
+    interrupt: jest.fn((): Promise<void> => Promise.resolve()),
   } satisfies RiftClient;
   return {
     client,

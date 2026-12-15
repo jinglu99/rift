@@ -10,6 +10,7 @@ import {
 import TaskScreen from '@/app/task/[device]/[id]';
 import { TaskList } from '@/components/task-list';
 import { tail } from '@/components/feed-row';
+import { RiftError } from '@/rift/client';
 import { RiftContext } from '@/rift/context';
 import { TasksProvider } from '@/rift/tasks';
 import { fakeClient } from '@/test-utils/fake-client';
@@ -197,4 +198,84 @@ it('keeps the tail of long tool output', () => {
   expect(t.text.startsWith('line 11\n')).toBe(true);
   expect(t.text.endsWith('line 50')).toBe(true);
   expect(tail('short')).toEqual({ text: 'short', cut: 0 });
+});
+
+describe('conversation', () => {
+  it('sends a message and clears the input', async () => {
+    const f = await open(undefined, '/task/nA/t1');
+    await act(async () =>
+      f.emit('nA', { kind: 'task', task: task('t1', 'idle') }),
+    );
+    expect(screen.getByPlaceholderText('继续对话…')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('中断')).toBeNull();
+    expect(screen.queryByLabelText('发送')).toBeNull();
+    await fireEvent.changeText(
+      screen.getByLabelText('消息'),
+      '  再跑一遍测试 ',
+    );
+    await fireEvent.press(screen.getByLabelText('发送'));
+    expect(f.client.send).toHaveBeenCalledWith('nA', 't1', {
+      text: '再跑一遍测试',
+      client_msg_id: expect.any(String),
+    });
+    expect(screen.getByLabelText('消息')).toHaveDisplayValue('');
+  });
+
+  it('keeps the text and says why when sending fails', async () => {
+    const f = await open(undefined, '/task/nA/t1');
+    f.client.send.mockRejectedValueOnce(new RiftError(502, '连不上 mbp'));
+    await act(async () =>
+      f.emit('nA', { kind: 'task', task: task('t1', 'idle') }),
+    );
+    await fireEvent.changeText(screen.getByLabelText('消息'), '继续');
+    await fireEvent.press(screen.getByLabelText('发送'));
+    expect(screen.getByRole('alert')).toHaveTextContent('连不上 mbp');
+    expect(screen.getByLabelText('消息')).toHaveDisplayValue('继续');
+  });
+
+  it('interjects and interrupts while the agent is running', async () => {
+    const f = await open(undefined, '/task/nA/t1');
+    await act(async () =>
+      f.emit('nA', { kind: 'task', task: task('t1', 'running') }),
+    );
+    expect(screen.getByPlaceholderText('插话或追加指令…')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByLabelText('中断'));
+    expect(f.client.interrupt).toHaveBeenCalledWith('nA', 't1');
+  });
+
+  it('holds messages while a permission request is open', async () => {
+    const f = await open(undefined, '/task/nA/t1');
+    await act(async () => {
+      f.emit('nA', { kind: 'task', task: task('t1', 'waiting') });
+      f.emit('nA', {
+        kind: 'event',
+        event: ev({
+          type: 'permission_request',
+          request_id: 'r1',
+          tool: 'Bash',
+          input: {},
+        }),
+      });
+    });
+    expect(screen.getByLabelText('消息')).toHaveProp('editable', false);
+    expect(screen.getByPlaceholderText('先处理审批请求')).toBeOnTheScreen();
+  });
+
+  it('locks the input when the device goes offline', async () => {
+    jest.useFakeTimers();
+    try {
+      const g = await open(undefined, '/task/nA/t2');
+      await act(async () =>
+        g.emit('nA', { kind: 'task', task: task('t2', 'running') }),
+      );
+      g.client.devices.mockResolvedValue([dev('nA', 'mbp', false)]);
+      await act(async () => {
+        jest.advanceTimersByTime(5_000);
+      });
+      expect(screen.getByPlaceholderText('设备离线')).toBeOnTheScreen();
+      expect(screen.getByLabelText('中断')).toBeDisabled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

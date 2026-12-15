@@ -4,6 +4,7 @@ import type {
   ErrorResponse,
   PermissionDecisionRequest,
   PermissionDecisionResponse,
+  SendMessageRequest,
 } from '@shared/types';
 
 import { EventStream, type Stream, type Xhr } from './stream';
@@ -22,6 +23,8 @@ export type RiftClient = {
     requestId: string,
     req: PermissionDecisionRequest,
   ): Promise<PermissionDecisionResponse>;
+  send(device: string, taskId: string, req: SendMessageRequest): Promise<void>;
+  interrupt(device: string, taskId: string): Promise<void>;
 };
 
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -104,5 +107,18 @@ export function httpClient(
         ),
         req,
       ),
+    send: async (device, taskId, req) => {
+      await call(
+        'POST',
+        devicePath(device, `/v1/tasks/${enc(taskId)}/messages`),
+        req,
+      );
+    },
+    interrupt: async (device, taskId) => {
+      await call(
+        'POST',
+        devicePath(device, `/v1/tasks/${enc(taskId)}/interrupt`),
+      );
+    },
   };
 }

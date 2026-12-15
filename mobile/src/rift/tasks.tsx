@@ -23,7 +23,23 @@ export type TaskStore = {
     requestId: string,
     decision: Decision,
   ): Promise<string | null>;
+  send(device: string, taskId: string, text: string): Promise<string | null>;
+  interrupt(device: string, taskId: string): Promise<string | null>;
 };
+
+// Only has to tell retries of one message apart from other messages, so it need not be secret.
+function msgId(): string {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+async function attempt(fn: () => Promise<unknown>): Promise<string | null> {
+  try {
+    await fn();
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+}
 
 const TasksContext = createContext<TaskStore | null>(null);
 
@@ -38,20 +54,31 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       taskId: string,
       requestId: string,
       decision: Decision,
-    ) => {
-      if (!client) return '还没有连上 Rift';
-      try {
-        await client.respond(device, taskId, requestId, { decision });
-        return null;
-      } catch (e) {
-        return e instanceof Error ? e.message : String(e);
-      }
-    },
+    ) =>
+      client
+        ? attempt(() => client.respond(device, taskId, requestId, { decision }))
+        : '还没有连上 Rift',
+    [client],
+  );
+  const send = useCallback(
+    async (device: string, taskId: string, text: string) =>
+      client
+        ? attempt(() =>
+            client.send(device, taskId, { text, client_msg_id: msgId() }),
+          )
+        : '还没有连上 Rift',
+    [client],
+  );
+  const interrupt = useCallback(
+    async (device: string, taskId: string) =>
+      client
+        ? attempt(() => client.interrupt(device, taskId))
+        : '还没有连上 Rift',
     [client],
   );
   const store = useMemo(
-    () => ({ devices, devicesError: error, state, decide }),
-    [devices, error, state, decide],
+    () => ({ devices, devicesError: error, state, decide, send, interrupt }),
+    [devices, error, state, decide, send, interrupt],
   );
   return (
     <TasksContext.Provider value={store}>{children}</TasksContext.Provider>

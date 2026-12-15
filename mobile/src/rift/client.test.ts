@@ -61,6 +61,21 @@ describe('httpClient', () => {
     });
   });
 
+  it('sends a message and an interrupt to the task on its device', async () => {
+    const f = reply(202, '{}');
+    const c = httpClient('http://x', 's', f);
+    await c.send('nA', 't1', { text: '再跑一遍测试', client_msg_id: 'm1' });
+    await c.interrupt('nA', 't1');
+    expect(f.mock.calls.map((x) => [x[0], x[1]?.method, x[1]?.body])).toEqual([
+      [
+        'http://x/v1/devices/nA/v1/tasks/t1/messages',
+        'POST',
+        '{"text":"再跑一遍测试","client_msg_id":"m1"}',
+      ],
+      ['http://x/v1/devices/nA/v1/tasks/t1/interrupt', 'POST', undefined],
+    ]);
+  });
+
   it('keeps the earlier decision when an answer comes too late', async () => {
     const c = httpClient(
       'http://x',

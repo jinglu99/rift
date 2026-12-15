@@ -2,9 +2,17 @@ import { agentShort } from '@shared/format';
 import { feed, permissionTitle, pendingRequests, taskKey } from '@shared/state';
 import { router } from 'expo-router';
 import { type ComponentRef, useMemo, useRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Composer } from '@/components/composer';
 import { FeedRow } from '@/components/feed-row';
 import { useTaskStore } from '@/rift/tasks';
 import { colors, radius, space } from '@/theme/tokens';
@@ -22,7 +30,7 @@ const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export function TaskDetail({ device, id }: { device: string; id: string }) {
   const c = usePalette();
-  const { devices, state } = useTaskStore();
+  const { devices, state, send, interrupt } = useTaskStore();
   const key = taskKey(device, id);
   const task = state.tasks[key];
   const events = state.events[key];
@@ -34,108 +42,120 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
 
   const d = devices?.find((x) => x.info.device_id === device);
   const missing = devices !== null && !d;
+  const active = task?.status === 'running' || task?.status === 'waiting';
+  // An open permission request is answered first; the desktop also holds messages back until then.
+  const blocked = d && !d.online ? '设备离线' : ask ? '先处理审批请求' : null;
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]}>
-      <View style={[styles.nav, { borderBottomColor: c.separator }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="返回"
-          onPress={back}
-          style={styles.back}
-        >
-          <Text style={[styles.backText, { color: c.text }]}>‹</Text>
-        </Pressable>
-        <View style={styles.navMain}>
-          <Text numberOfLines={1} style={[styles.t1, { color: c.text }]}>
-            {task ? task.title || '未命名任务' : '任务'}
-          </Text>
-          {task && (
-            <View style={styles.t2}>
-              <Text
-                style={[
-                  styles.chip,
-                  { backgroundColor: c.fill, color: c.textSecondary },
-                ]}
-              >
-                {agentShort[task.agent]}
-              </Text>
-              <Text
-                numberOfLines={1}
-                ellipsizeMode="head"
-                style={[styles.route, { color: c.textTertiary }]}
-              >
-                {d?.info.name ?? device} · {task.workdir}
-              </Text>
-            </View>
-          )}
-        </View>
-        <View style={styles.back} />
-      </View>
-
-      {!task ? (
-        <Text style={[styles.p, { color: c.textTertiary }]}>
-          {missing
-            ? '找不到这个任务，它所在的设备可能已被移除。'
-            : d && !d.online
-              ? `${d.info.name} 离线了，等它重新上线后才能看到这个任务。`
-              : '正在读取任务…'}
-        </Text>
-      ) : (
-        <>
-          <View style={styles.status}>
-            <Text style={[styles.statusText, { color: c.textTertiary }]}>
-              {statusText[task.status]}
-              {d && !d.online ? ' · 设备离线，显示的是离线前收到的内容' : ''}
+      {/* Edge-to-edge Android does not resize the window for the keyboard, so pad on both platforms. */}
+      <KeyboardAvoidingView style={styles.root} behavior="padding">
+        <View style={[styles.nav, { borderBottomColor: c.separator }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="返回"
+            onPress={back}
+            style={styles.back}
+          >
+            <Text style={[styles.backText, { color: c.text }]}>‹</Text>
+          </Pressable>
+          <View style={styles.navMain}>
+            <Text numberOfLines={1} style={[styles.t1, { color: c.text }]}>
+              {task ? task.title || '未命名任务' : '任务'}
             </Text>
-            {ask && (
-              <Text
-                style={[styles.statusText, { color: colors.status.awaiting }]}
-              >
-                {permissionTitle(ask.tool ?? '')}，可以回到任务列表批准或拒绝
-              </Text>
+            {task && (
+              <View style={styles.t2}>
+                <Text
+                  style={[
+                    styles.chip,
+                    { backgroundColor: c.fill, color: c.textSecondary },
+                  ]}
+                >
+                  {agentShort[task.agent]}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  ellipsizeMode="head"
+                  style={[styles.route, { color: c.textTertiary }]}
+                >
+                  {d?.info.name ?? device} · {task.workdir}
+                </Text>
+              </View>
             )}
           </View>
-          <ScrollView
-            ref={scroll}
-            contentContainerStyle={styles.feed}
-            onScroll={(e) => {
-              const { contentOffset, contentSize, layoutMeasurement } =
-                e.nativeEvent;
-              atBottom.current =
-                contentOffset.y + layoutMeasurement.height >=
-                contentSize.height - 48;
-            }}
-            scrollEventThrottle={100}
-            onContentSizeChange={() => {
-              if (atBottom.current)
-                scroll.current?.scrollToEnd({ animated: false });
-            }}
-          >
-            {items.length === 0 && (
-              <Text style={[styles.p, { color: c.textTertiary }]}>
-                还没有内容。
+          <View style={styles.back} />
+        </View>
+
+        {!task ? (
+          <Text style={[styles.p, { color: c.textTertiary }]}>
+            {missing
+              ? '找不到这个任务，它所在的设备可能已被移除。'
+              : d && !d.online
+                ? `${d.info.name} 离线了，等它重新上线后才能看到这个任务。`
+                : '正在读取任务…'}
+          </Text>
+        ) : (
+          <>
+            <View style={styles.status}>
+              <Text style={[styles.statusText, { color: c.textTertiary }]}>
+                {statusText[task.status]}
+                {d && !d.online ? ' · 设备离线，显示的是离线前收到的内容' : ''}
               </Text>
-            )}
-            {items.map((it) => (
-              <FeedRow
-                key={it.key}
-                item={it}
-                workdir={task.workdir}
-                running={task.status === 'running' || task.status === 'waiting'}
-              />
-            ))}
-            {task.status === 'error' && task.last_error !== '' && (
-              <Text
-                accessibilityRole="alert"
-                style={[styles.p, { color: colors.status.error }]}
-              >
-                {task.last_error}
-              </Text>
-            )}
-          </ScrollView>
-        </>
-      )}
+              {ask && (
+                <Text
+                  style={[styles.statusText, { color: colors.status.awaiting }]}
+                >
+                  {permissionTitle(ask.tool ?? '')}，可以回到任务列表批准或拒绝
+                </Text>
+              )}
+            </View>
+            <ScrollView
+              ref={scroll}
+              contentContainerStyle={styles.feed}
+              onScroll={(e) => {
+                const { contentOffset, contentSize, layoutMeasurement } =
+                  e.nativeEvent;
+                atBottom.current =
+                  contentOffset.y + layoutMeasurement.height >=
+                  contentSize.height - 48;
+              }}
+              scrollEventThrottle={100}
+              onContentSizeChange={() => {
+                if (atBottom.current)
+                  scroll.current?.scrollToEnd({ animated: false });
+              }}
+            >
+              {items.length === 0 && (
+                <Text style={[styles.p, { color: c.textTertiary }]}>
+                  还没有内容。
+                </Text>
+              )}
+              {items.map((it) => (
+                <FeedRow
+                  key={it.key}
+                  item={it}
+                  workdir={task.workdir}
+                  running={active}
+                />
+              ))}
+              {task.status === 'error' && task.last_error !== '' && (
+                <Text
+                  accessibilityRole="alert"
+                  style={[styles.p, { color: colors.status.error }]}
+                >
+                  {task.last_error}
+                </Text>
+              )}
+            </ScrollView>
+            <Composer
+              active={active}
+              blocked={blocked}
+              onSend={(text) => send(device, id, text)}
+              onInterrupt={() => interrupt(device, id)}
+            />
+          </>
+        )}
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
