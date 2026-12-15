@@ -317,3 +317,50 @@ func TestProjectFolderThatIsGone(t *testing.T) {
 		t.Fatalf("missing folder still listed: %v %v", l.All(), l.Projects())
 	}
 }
+
+// When the list cannot be saved, nothing changes in what riftd uses either: the file and the list stay the same.
+func TestNothingChangesWhenTheListCannotBeSaved(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can write into a read-only folder")
+	}
+	root, l := setup(t)
+	a, b := filepath.Join(root, "proj"), filepath.Join(root, "outside")
+	if _, err := l.UpdateProject(a, "甲", "echo hi"); err != nil {
+		t.Fatal(err)
+	}
+	cfgDir := filepath.Join(root, "cfg")
+	if err := os.Chmod(cfgDir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(cfgDir, 0o700) })
+
+	if _, err := l.Add(b); err == nil || !strings.Contains(err.Error(), "write config") {
+		t.Fatalf("add while the list cannot be saved = %v", err)
+	}
+	if slices.Contains(l.All(), b) || l.Allowed(filepath.Join(b, "secret"), "") {
+		t.Fatalf("a folder whose list entry was not saved is in use: %v", l.All())
+	}
+	if _, err := l.Remove(a); err == nil || !strings.Contains(err.Error(), "write config") {
+		t.Fatalf("remove while the list cannot be saved = %v", err)
+	}
+	if !slices.Contains(l.All(), a) || !l.Allowed(filepath.Join(a, "x.go"), "") {
+		t.Fatalf("a folder whose removal was not saved is gone: %v", l.All())
+	}
+	if _, err := l.UpdateProject(a, "乙", ""); err == nil || !strings.Contains(err.Error(), "write config") {
+		t.Fatalf("rename while the list cannot be saved = %v", err)
+	}
+	if p, ok := l.ProjectFor(a); !ok || p.Name != "甲" || p.InitScript != "echo hi" {
+		t.Fatalf("a project whose new name was not saved shows it: %+v %v", p, ok)
+	}
+
+	// Once the folder can be written to again, changes go through.
+	if err := os.Chmod(cfgDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Add(b); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := Open(filepath.Join(cfgDir, "config.json")); err != nil || !slices.Contains(again.All(), b) {
+		t.Fatalf("saved list = %v, %v", again.All(), err)
+	}
+}

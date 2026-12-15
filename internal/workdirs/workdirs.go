@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -85,9 +86,10 @@ func (l *List) Add(dir string) ([]string, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if !slices.Contains(l.dirs, real) {
+		dirs := slices.Clone(l.dirs)
 		l.dirs = append(l.dirs, real)
 		slices.Sort(l.dirs)
-		if err := l.save(); err != nil {
+		if err := l.commit(dirs, l.projects); err != nil {
 			return nil, err
 		}
 	}
@@ -101,13 +103,24 @@ func (l *List) Remove(dir string) ([]string, error) {
 	if err != nil {
 		real = filepath.Clean(dir)
 	}
+	dirs, projects := slices.Clone(l.dirs), maps.Clone(l.projects)
 	l.dirs = slices.DeleteFunc(l.dirs, func(d string) bool { return d == real || d == filepath.Clean(dir) })
 	delete(l.projects, real)
 	delete(l.projects, filepath.Clean(dir))
-	if err := l.save(); err != nil {
+	if err := l.commit(dirs, projects); err != nil {
 		return nil, err
 	}
 	return l.snapshot(), nil
+}
+
+// commit saves the list and, when that fails, puts back what was about to change: riftd must not go on
+// using a folder or a project setting that the config file does not have.
+func (l *List) commit(dirs []string, projects map[string]settings) error {
+	if err := l.save(); err != nil {
+		l.dirs, l.projects = dirs, projects
+		return err
+	}
+	return nil
 }
 
 // snapshot never returns nil: clients index the list, and nil would encode as null.
@@ -184,12 +197,13 @@ func (l *List) UpdateProject(dir, name, script string) (protocol.Project, error)
 	if !slices.Contains(l.dirs, real) {
 		return protocol.Project{}, ErrNotProject
 	}
+	projects := maps.Clone(l.projects)
 	if s := (settings{Name: name, InitScript: script}); s == (settings{}) {
 		delete(l.projects, real)
 	} else {
 		l.projects[real] = s
 	}
-	if err := l.save(); err != nil {
+	if err := l.commit(l.dirs, projects); err != nil {
 		return protocol.Project{}, err
 	}
 	return l.project(real), nil
