@@ -30,6 +30,7 @@
 | 20 | Claude 用 AskUserQuestion 提问时，没有组件展示问题和选项，也没法作答；计划审批（ExitPlanMode）同样只是通用卡片 | riftd 把 AskUserQuestion 当成普通的工具审批（`can_use_tool`）原样交给桌面端：卡片标题是“想使用 AskUserQuestion”，下面直接显示 JSON，只有“批准 / 拒绝”。点“批准”时 riftd 把原输入原样回给 Claude（`internal/agent/claude/claude.go` 的 `Respond`），里面没有回答，Claude 拿不到用户的选择；“全部允许”模式下更是自动批准、用户根本看不到问题（`internal/policy/policy.go`）。Claude Code 2.1.336 收回答的方式是：批准时在 `updatedInput` 里带上 `answers`（键是问题原文，值是选中的选项文字，多选为数组），可选 `annotations` 标“跳过”等 | 见下方方案 P（含计划审批） | 修复中（会话「Rift 反馈 #20」） |
 | 21 | 设置页找不到项目管理；希望设置页改成左侧导航、右侧设置项 | #18 已把“项目”放进设置页，但设置页是一整页从上往下排（`desktop/src/SettingsView.tsx`：服务端、本机后台服务、项目、设备），项目排第三节，要往下滚才看得到；节越来越多（后面还有 M4.5 的账户和设备），一页排下去不好找 | 先出设计：左侧导航 + 右侧设置项，界面稿确认后再定实现方案 | 设计中（会话「Rift 反馈 #21 设置页设计」） |
 | 22 | 左侧栏的项目分组标题没有快捷按钮和“更多操作”菜单（参考 Cindy：悬停出现 ⋯ 和新建任务，菜单有项目设置、新建任务、在访达中打开等） | 左侧栏（`desktop/src/Sidebar.tsx`）的分组标题 `GroupHead` 只能点击展开和收起，没有任何操作；任务行的菜单 `TaskMenu` 也只有“重命名”。Cindy 菜单里的几项 Rift 还没有对应功能：消息通知（桌面端没有通知）、搜索任务、归档任务、任务文件浏览（#19 第 3 批） | 见下方方案 Q | 待确认 |
+| 23 | 新建任务的权限模式默认应为“自动” | 新建任务表单写死默认“每次询问”（`desktop/src/NewTask.tsx` 的 `useState<PermissionMode>('ask')`，手机端 `mobile/src/components/new-task.tsx` 同样） | 桌面端默认改为“自动”（只读工具和白名单内的改文件自动通过，命令和联网仍问）；依赖“每次询问”的 e2e 显式选择该模式；需求 F9 和 M2 方案注明默认值；手机端跟 #5 一起改 | 修复中（会话「Rift 反馈 #23」） |
 
 ## 方案（第二版，按“一起装、一起升级，关窗口不停”）
 
