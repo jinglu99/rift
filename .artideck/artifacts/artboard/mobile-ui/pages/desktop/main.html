@@ -288,6 +288,52 @@
       box.querySelector('.send').outerHTML = '<button class="btn secondary sm">插话<span class="kbd">⌘↵</span></button><button class="btn primary sm">排队<span class="kbd">↵</span></button>';
     }
   }
+  if (props.ask || props.plan) {
+    var st = document.createElement('style');
+    st.textContent = ''
+      + '.card-body{max-height:300px;overflow:auto;margin-top:10px;padding:1px 2px 1px 1px}'
+      + '.card-body.plan{padding:10px 12px;border-radius:10px;background:var(--color-bg);border:0.5px solid var(--color-separator);font:400 13px/20px var(--font-body)}'
+      + '.card-body.plan h3{margin:0 0 6px;font:600 14px/20px var(--font-body)}.card-body.plan ol{margin:0;padding-left:20px}'
+      + '.ask-q+.ask-q{margin-top:14px}.ask-head{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}'
+      + '.ask-tag{padding:0 6px;border-radius:6px;background:var(--color-fill);font:500 11px/18px var(--font-body);color:var(--color-text-secondary)}'
+      + '.ask-text{font:500 13px/20px var(--font-body)}.ask-head small{font:400 12px/16px var(--font-body);color:var(--color-text-tertiary)}'
+      + '.ask-opts{display:grid;gap:4px}.ask-opt{display:flex;align-items:baseline;gap:8px;padding:6px 10px;border:0.5px solid var(--color-separator);border-radius:8px;background:var(--color-surface);font:400 13px/18px var(--font-body)}'
+      + '.ask-opt.on{border-color:var(--color-text);box-shadow:inset 0 0 0 0.5px var(--color-text)}'
+      + '.ask-opt i{flex:none;position:relative;top:2px;width:12px;height:12px;border:1px solid var(--color-border-strong);border-radius:50%}.ask-opt i.sq{border-radius:3px}'
+      + '.ask-opt.on i{border-color:var(--color-text);background:var(--color-text);box-shadow:inset 0 0 0 2px var(--color-surface)}'
+      + '.ask-opt .l{font-weight:500}.ask-opt .d{color:var(--color-text-tertiary)}'
+      + '.ask-own{height:30px;padding:0 10px;display:flex;align-items:center;border:0.5px solid var(--color-border-strong);border-radius:8px;font:400 13px/18px var(--font-body)}';
+    document.head.appendChild(st);
+    var opt = function (multi, on, l, d) { return '<div class="ask-opt' + (on ? ' on' : '') + '"><i class="' + (multi ? 'sq' : 'dot') + '"></i><span class="l">' + l + '</span>' + (d ? '<span class="d">' + d + '</span>' : '') + '</div>'; };
+    var perm = document.querySelector('.dock-perm');
+    var col = document.querySelector('.feed .col');
+    var stepRow = function (label, state) { return '<div class="tool"><ryugi-icon name="wrench" size="14"></ryugi-icon><span class="grow"><span class="n">' + label + '</span></span><span class="st">' + state + '</span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>'; };
+    var box = document.querySelector('.box.attached .ph');
+    if (props.ask) {
+      col.lastElementChild.outerHTML = stepRow('提问', '等你回答');
+      perm.innerHTML = '<span class="ic" style="height:20px"><i class="aw"></i></span><div style="min-width:0">'
+        + '<div class="h">Claude 有问题想问你<small>任务暂停中，等你回答</small></div>'
+        + '<div class="card-body">'
+        + '<div class="ask-q"><div class="ask-head"><span class="ask-tag">重放起点</span><span class="ask-text">重连时从哪条事件开始补发？</span></div><div class="ask-opts">'
+        + opt(false, true, 'last_seq 之后', '客户端已有的那条不再重发') + opt(false, false, '从 last_seq 开始', '多发一条，客户端去重') + opt(false, false, '其他', '自己写一句') + '</div></div>'
+        + '<div class="ask-q"><div class="ask-head"><span class="ask-tag">测试</span><span class="ask-text">要补哪些测试？</span><small>可多选</small></div><div class="ask-opts">'
+        + opt(true, true, '单测', 'replay_test.go') + opt(true, false, '集成测试', '真实 riftd 断线重连') + opt(true, true, '其他', '自己写一句')
+        + '<div class="ask-own">手机切后台再回来<span style="border-left:1px solid var(--color-text);margin-left:1px;height:14px"></span></div></div></div>'
+        + '</div><div class="acts"><button class="btn primary">提交回答<span class="kbd">⌘↵</span></button><span style="flex:1"></span><button class="btn ghost">跳过</button></div></div>';
+      box.textContent = '跳过时可以在这里补充说明';
+    } else {
+      col.lastElementChild.outerHTML = stepRow('计划', '等你确认');
+      perm.innerHTML = '<span class="ic" style="height:20px"><i class="aw"></i></span><div style="min-width:0">'
+        + '<div class="h">计划已写好，等你确认<small>批准后开始动手</small></div>'
+        + '<div class="card-body plan"><h3>修复重连后事件重复推送</h3><ol>'
+        + '<li><code>Replay</code> 改为从 <code>last_seq + 1</code> 开始读</li>'
+        + '<li>补 <code>replay_test.go</code>：断线前后各推 3 条，确认不重复、不丢</li>'
+        + '<li>跑 <code>go test ./internal/stream/...</code> 和集成测试</li>'
+        + '<li>检查 <code>hub.go</code> 的 <code>Subscribe</code> 有没有同样的问题，只报告不改</li></ol></div>'
+        + '<div class="acts"><button class="btn primary">批准并开始<span class="kbd">⌘↵</span></button><span style="flex:1"></span><button class="btn ghost">继续完善</button></div></div>';
+      box.textContent = '想怎么改计划写在这里，再点「继续完善」';
+    }
+  }
   var changes = document.querySelector('.insp:not(#agent-drawer)');
   var drawer = document.getElementById('agent-drawer');
   document.querySelectorAll('.insp').forEach(function (a) {

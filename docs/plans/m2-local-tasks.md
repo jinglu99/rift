@@ -87,7 +87,7 @@ sequenceDiagram
  "suggested_prefix":"go test"}
 ```
 
-事件类型：`user_message`、`text_delta`、`assistant_text`、`tool_call`、`tool_result`、`permission_request`、`permission_resolved`（带 `decision`、`by`、`reason`：`user` / `auto` / `cancelled` / `expired`）、`turn_done`（带 `is_error`、费用）、`status`（任务状态变化）、`error`、`raw`（不认识的消息，原样保留）、`title`（任务改名，`text` 为新标题；决策 0033 追加，客户端不认识的类型一律忽略）、`queue`（排队消息有变化，`queue` 为当前完整队列、空队列省略，`queue_paused` 为是否暂停；决策 0037 追加）、`task_started`（某个工具调用作为 Agent 任务运行：`tool_use_id`、`agent_task_id`、`background`；转到后台后再发一次带 `background: true`；决策 0038 追加）、`task_finished`（`tool_use_id`、`agent_task_id`、`step_status`：`completed` / `failed` / `stopped`，`text` 为摘要；决策 0038 追加）、`init_script_start`（`text` 为要交给 Agent 的第一条消息）、`init_script_output`（`text` 为一段输出）、`init_script_done`（`is_error`、`text` 为失败原因）（后三个决策 0040 追加）。
+事件类型：`user_message`、`text_delta`、`assistant_text`、`tool_call`、`tool_result`、`permission_request`、`permission_resolved`（带 `decision`、`by`、`reason`：`user` / `auto` / `cancelled` / `expired`；批准提问时带 `answers`，用户拒绝时 `text` 为拒绝说明，决策 0041 追加）、`turn_done`（带 `is_error`、费用）、`status`（任务状态变化）、`error`、`raw`（不认识的消息，原样保留）、`title`（任务改名，`text` 为新标题；决策 0033 追加，客户端不认识的类型一律忽略）、`queue`（排队消息有变化，`queue` 为当前完整队列、空队列省略，`queue_paused` 为是否暂停；决策 0037 追加）、`task_started`（某个工具调用作为 Agent 任务运行：`tool_use_id`、`agent_task_id`、`background`；转到后台后再发一次带 `background: true`；决策 0038 追加）、`task_finished`（`tool_use_id`、`agent_task_id`、`step_status`：`completed` / `failed` / `stopped`，`text` 为摘要；决策 0038 追加）、`init_script_start`（`text` 为要交给 Agent 的第一条消息）、`init_script_output`（`text` 为一段输出）、`init_script_done`（`is_error`、`text` 为失败原因）（后三个决策 0040 追加）。
 
 本地接口（只在本地 socket 和 `--dev-listen` 上提供；tailnet 接口仍全部经 `auth.Remote` 拒绝，新路径加进 `TestRemoteDeniesByDefault`）：
 
@@ -107,7 +107,7 @@ sequenceDiagram
 | DELETE | `/v1/tasks/{id}/queue/{qid}` | — | 200 | 404；409 已发出或撤回（决策 0037 追加） |
 | POST | `/v1/tasks/{id}/queue/{qid}/steer` | — | 202（从队列取出，立刻交给 Agent） | 404；409 正在等审批、已发出或撤回、初始化脚本正在运行或第一条消息还没交给 Agent（决策 0037 追加，0040 补充） |
 | POST | `/v1/tasks/{id}/queue/resume` | — | 202（继续暂停的队列，没在跑时立刻发出队首） | 404；409 初始化脚本正在运行或第一条消息还没交给 Agent（决策 0037 追加，0040 补充） |
-| POST | `/v1/tasks/{id}/permissions/{rid}` | `{"decision":"allow"\|"deny","always_prefix?","message?"}` | `{"decision":...}` | 404；409 已处理（响应体带已生效的决定） |
+| POST | `/v1/tasks/{id}/permissions/{rid}` | `{"decision":"allow"\|"deny","always_prefix?","message?","answers?"}`；`answers` 只用于批准 AskUserQuestion：问题原文 → 选项文字或自己写的话，多选题可以是数组（决策 0041 追加） | `{"decision":...}` | 400 批准提问没带 `answers`、回答了没问过的问题、漏答、单选题给了数组、回答为空或超过 2000 字、给非提问带 `answers`；404；409 已处理（响应体带已生效的决定） |
 | POST | `/v1/tasks/{id}/interrupt` | — | 202 | 404；409 不在运行 |
 | POST | `/v1/tasks/{id}/steps/{tool_use_id}/stop` | — | `{}`（Claude 应答后返回，最多等 10 秒） | 400 Agent 不支持、这一步没有 task_id；404 任务或这一步不存在；409 这一步已结束；502 Claude 拒绝或超时，带 Claude 的原因（决策 0038 追加） |
 | POST | `/v1/tasks/{id}/steps/{tool_use_id}/background` | — | `{}`（同时追加 `task_started`，`background: true`） | 400 Agent 不支持、已经在后台；404；409；502 同上（决策 0038 追加） |

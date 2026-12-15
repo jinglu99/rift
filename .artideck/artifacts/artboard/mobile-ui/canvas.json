@@ -486,6 +486,30 @@
       },
       "x": 2720,
       "y": 6853
+    },
+    "d-main-ask": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · Claude 提问：单选、多选、其他，全部答完才能提交，也可以跳过",
+      "props": {
+        "ask": true
+      },
+      "x": 0,
+      "y": 9853
+    },
+    "d-main-plan": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 计划已写好：批准并开始，或把输入框里的话作为修改意见退回",
+      "props": {
+        "plan": true
+      },
+      "x": 1360,
+      "y": 9853
     }
   },
   "groups": {
