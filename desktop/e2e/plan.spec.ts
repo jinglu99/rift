@@ -12,7 +12,7 @@ const reply = (rig: Rig, text: string) =>
 
 async function newTask(rig: Rig, prompt: string, plan = false) {
   const { page } = rig;
-  await page.getByRole('button', { name: '新建任务' }).click();
+  await page.getByRole('button', { name: /^新建任务/ }).click();
   await expect(
     page.getByRole('button', { name: '项目', exact: true }),
   ).toHaveAttribute('title', rig.workdir);
@@ -23,7 +23,7 @@ async function newTask(rig: Rig, prompt: string, plan = false) {
 }
 
 const planButton = (rig: Rig) =>
-  rig.page.getByRole('button', { name: /先出计划|计划中/ });
+  rig.page.getByRole('button', { name: /^(先出计划|计划中)$/ });
 
 test('a plan-first task waits for the plan, then leaves planning', async () => {
   rig = await launch();
