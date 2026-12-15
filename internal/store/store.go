@@ -27,6 +27,10 @@ var migrations = []string{
 		task_id TEXT NOT NULL, seq INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (task_id, seq));
 	CREATE TABLE client_msgs (
 		task_id TEXT NOT NULL, client_msg_id TEXT NOT NULL, PRIMARY KEY (task_id, client_msg_id));`,
+	`CREATE TABLE queued_msgs (
+		seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, task_id TEXT NOT NULL,
+		text TEXT NOT NULL, created_at TEXT NOT NULL);
+	CREATE INDEX queued_msgs_task ON queued_msgs (task_id, seq);`,
 }
 
 type Store struct {
@@ -211,4 +215,57 @@ func (s *Store) ClaimClientMsg(ctx context.Context, taskID, id string) (bool, er
 	}
 	n, _ := res.RowsAffected()
 	return n == 1, nil
+}
+
+// Enqueue appends a message to the end of the task's queue.
+func (s *Store) Enqueue(ctx context.Context, taskID, id, text string) (protocol.QueuedMessage, error) {
+	q := protocol.QueuedMessage{ID: id, Text: text, CreatedAt: s.stamp()}
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO queued_msgs (id, task_id, text, created_at) VALUES (?,?,?,?)`,
+		q.ID, taskID, q.Text, q.CreatedAt); err != nil {
+		return protocol.QueuedMessage{}, fmt.Errorf("enqueue: %w", err)
+	}
+	return q, nil
+}
+
+// Queue lists the task's queued messages, first to be sent first.
+func (s *Store) Queue(ctx context.Context, taskID string) ([]protocol.QueuedMessage, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, text, created_at FROM queued_msgs WHERE task_id=? ORDER BY seq`, taskID)
+	if err != nil {
+		return nil, fmt.Errorf("list queue: %w", err)
+	}
+	defer rows.Close()
+	out := []protocol.QueuedMessage{}
+	for rows.Next() {
+		var q protocol.QueuedMessage
+		if err := rows.Scan(&q.ID, &q.Text, &q.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scan queue: %w", err)
+		}
+		out = append(out, q)
+	}
+	return out, rows.Err()
+}
+
+// EditQueued replaces a queued message's text in place; ErrNotFound means it is no longer queued.
+func (s *Store) EditQueued(ctx context.Context, taskID, id, text string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE queued_msgs SET text=? WHERE task_id=? AND id=?`, text, taskID, id)
+	if err != nil {
+		return fmt.Errorf("edit queued: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// Dequeue removes a queued message and returns it; ErrNotFound means it is no longer queued.
+func (s *Store) Dequeue(ctx context.Context, taskID, id string) (protocol.QueuedMessage, error) {
+	q := protocol.QueuedMessage{ID: id}
+	err := s.db.QueryRowContext(ctx, `DELETE FROM queued_msgs WHERE task_id=? AND id=? RETURNING text, created_at`, taskID, id).Scan(&q.Text, &q.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return protocol.QueuedMessage{}, ErrNotFound
+	}
+	if err != nil {
+		return protocol.QueuedMessage{}, fmt.Errorf("dequeue: %w", err)
+	}
+	return q, nil
 }

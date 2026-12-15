@@ -55,6 +55,8 @@ const (
 	EventRaw                EventType = "raw"
 	// EventTitle records a rename; Text is the new title.
 	EventTitle EventType = "title"
+	// EventQueue carries the task's whole message queue after every change.
+	EventQueue EventType = "queue"
 )
 
 type Decision string
@@ -95,7 +97,27 @@ type Event struct {
 	Status          TaskStatus      `json:"status,omitempty"`
 	CostUSD         float64         `json:"cost_usd,omitempty"`
 	Raw             json.RawMessage `json:"raw,omitempty"`
+	// Queue and QueuePaused are set on queue events; an empty queue is omitted.
+	Queue       []QueuedMessage `json:"queue,omitempty"`
+	QueuePaused bool            `json:"queue_paused,omitempty"`
 }
+
+// QueuedMessage is a message riftd holds until the current turn ends.
+type QueuedMessage struct {
+	ID        string `json:"id"`
+	Text      string `json:"text"`
+	CreatedAt string `json:"created_at"`
+}
+
+// SendMode says how a message sent during a turn is delivered.
+type SendMode string
+
+const (
+	// SendQueue holds the message in riftd until the turn ends normally.
+	SendQueue SendMode = "queue"
+	// SendSteer hands the message to the running turn at once; the empty mode means the same.
+	SendSteer SendMode = "steer"
+)
 
 type CreateTaskRequest struct {
 	Workdir        string         `json:"workdir"`
@@ -107,8 +129,18 @@ type CreateTaskRequest struct {
 }
 
 type SendMessageRequest struct {
-	Text        string `json:"text"`
-	ClientMsgID string `json:"client_msg_id"`
+	Text        string   `json:"text"`
+	ClientMsgID string   `json:"client_msg_id"`
+	Mode        SendMode `json:"mode,omitempty"`
+}
+
+// SendMessageResponse carries the queued message when the send was queued.
+type SendMessageResponse struct {
+	Queued *QueuedMessage `json:"queued,omitempty"`
+}
+
+type EditQueuedRequest struct {
+	Text string `json:"text"`
 }
 
 type PermissionDecisionRequest struct {

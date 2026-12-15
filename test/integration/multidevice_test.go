@@ -165,11 +165,22 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		t.Fatalf("events via A: %d", code)
 	}
 	rid := lastOf(evs, protocol.EventPermissionRequest).RequestID
+	var queued protocol.SendMessageResponse
+	if code := a.do("POST", viaA+"/v1/tasks/"+task.ID+"/messages", protocol.SendMessageRequest{Text: "排队", ClientMsgID: "q1", Mode: protocol.SendQueue}, &queued); code != 202 || queued.Queued == nil {
+		t.Fatalf("queue via A: %d %+v", code, queued)
+	}
+	qpath := viaA + "/v1/tasks/" + task.ID + "/queue/" + queued.Queued.ID
+	if code := a.do("PUT", qpath, protocol.EditQueuedRequest{Text: "远程排队"}, nil); code != 200 {
+		t.Fatalf("edit queued via A: %d", code)
+	}
 	if code := a.do("POST", viaA+"/v1/tasks/"+task.ID+"/permissions/"+rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}, nil); code != 200 {
 		t.Fatalf("approve via A: %d", code)
 	}
+	waitLine(t, stream, `"type":"user_message","text":"远程排队"`)
 	bd.wait(task.ID, protocol.TaskIdle)
-	waitLine(t, stream, task.ID)
+	if code := a.do("PUT", qpath, protocol.EditQueuedRequest{Text: "太晚了"}, nil); code != 409 {
+		t.Fatalf("edit sent message via A: %d", code)
+	}
 	var renamed protocol.Task
 	if code := a.do("PUT", viaA+"/v1/tasks/"+task.ID+"/title", protocol.SetTitleRequest{Title: "远程改名"}, &renamed); code != 200 || renamed.Title != "远程改名" {
 		t.Fatalf("rename via A: %d %+v", code, renamed)
@@ -217,6 +228,9 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		{"commands with its token", aInfo.DeviceID, "GET", cmdsOn(workdir), "Rift " + tok, 200},
 		{"commands without a token", aInfo.DeviceID, "GET", cmdsOn(workdir), "", 403},
 		{"commands from unknown node", "nstranger", "GET", cmdsOn(workdir), "Rift " + tok, 403},
+		{"withdraw queued with its token", aInfo.DeviceID, "DELETE", "/v1/tasks/" + task.ID + "/queue/q_x", "Rift " + tok, 409},
+		{"withdraw queued without a token", aInfo.DeviceID, "DELETE", "/v1/tasks/" + task.ID + "/queue/q_x", "", 403},
+		{"queue from unknown node", "nstranger", "POST", "/v1/tasks/" + task.ID + "/queue/resume", "Rift " + tok, 403},
 		{"remote workdir add", aInfo.DeviceID, "POST", "/v1/workdirs", "Rift " + tok, 404},
 		{"remote device list", aInfo.DeviceID, "GET", "/v1/devices", "Rift " + tok, 404},
 	} {

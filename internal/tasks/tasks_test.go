@@ -97,7 +97,7 @@ func (e *env) create(t *testing.T, mode protocol.PermissionMode, prompt string) 
 func (e *env) send(t *testing.T, id, text string) {
 	t.Helper()
 	msgN++
-	if err := e.m.Send(context.Background(), id, protocol.SendMessageRequest{Text: text, ClientMsgID: fmt.Sprint("m", msgN)}); err != nil {
+	if _, err := e.m.Send(context.Background(), id, protocol.SendMessageRequest{Text: text, ClientMsgID: fmt.Sprint("m", msgN)}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -167,7 +167,7 @@ func TestAskThenAllowAndSecondAnswerConflicts(t *testing.T) {
 	task := e.create(t, protocol.PermissionAsk, "[[bash go test ./...]]")
 	rid := waitingRequest(t, e, task.ID)
 
-	if err := e.m.Send(ctx, task.ID, protocol.SendMessageRequest{Text: "hi", ClientMsgID: "x"}); !errors.Is(err, ErrWaiting) {
+	if _, err := e.m.Send(ctx, task.ID, protocol.SendMessageRequest{Text: "hi", ClientMsgID: "x"}); !errors.Is(err, ErrWaiting) {
 		t.Fatalf("send while waiting: %v", err)
 	}
 	resp, err := e.m.Respond(ctx, task.ID, rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow})
@@ -397,7 +397,7 @@ func TestDuplicateClientMessages(t *testing.T) {
 	}
 	e.wait(t, task.ID, protocol.TaskIdle)
 	for range 2 {
-		if err := e.m.Send(ctx, task.ID, protocol.SendMessageRequest{Text: "again", ClientMsgID: "m-same"}); err != nil {
+		if _, err := e.m.Send(ctx, task.ID, protocol.SendMessageRequest{Text: "again", ClientMsgID: "m-same"}); err != nil {
 			t.Fatal(err)
 		}
 	}

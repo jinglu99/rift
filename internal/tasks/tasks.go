@@ -31,6 +31,8 @@ var (
 	ErrWaiting    = errors.New("任务正在等待审批，请先处理审批")
 	ErrNotRunning = errors.New("任务没有在运行")
 	ErrDuplicate  = errors.New("这个任务已经创建过了")
+	// ErrQueuedGone covers both sent and withdrawn: riftd keeps no record of either.
+	ErrQueuedGone = errors.New("这条消息已经发出或撤回了")
 )
 
 // ResolvedError reports that a permission request was already settled, and how.
@@ -88,8 +90,10 @@ type task struct {
 	always       []string
 	turnErr      string
 	interrupting bool
-	idle         *time.Timer
-	killer       *time.Timer
+	// paused stops the queue from advancing after an interrupted or failed turn, until Resume.
+	paused bool
+	idle   *time.Timer
+	killer *time.Timer
 }
 
 // New loads stored tasks; anything left running or waiting by a previous riftd becomes interrupted.
@@ -112,6 +116,11 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	for _, pt := range all {
 		t := &task{t: pt, started: true, pending: map[string]pendingReq{}}
 		m.tasks[pt.ID] = t
+		q, err := opt.Store.Queue(ctx, pt.ID)
+		if err != nil {
+			return nil, err
+		}
+		t.paused = len(q) > 0
 		if pt.Status != protocol.TaskRunning && pt.Status != protocol.TaskWaiting {
 			continue
 		}
@@ -127,6 +136,11 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 		}
 		if err := m.setStatus(ctx, t, protocol.TaskInterrupted, "riftd 重启，任务被中断"); err != nil {
 			return nil, err
+		}
+		if t.paused {
+			if err := m.emitQueue(ctx, t); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return m, nil
@@ -307,27 +321,48 @@ func (m *Manager) Create(ctx context.Context, req protocol.CreateTaskRequest) (p
 }
 
 // Send delivers a follow-up message, restarting the agent with --resume when its process is gone.
-func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageRequest) error {
+// In queue mode during a turn the message is held instead and sent when the turn ends normally.
+func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageRequest) (protocol.SendMessageResponse, error) {
+	var none protocol.SendMessageResponse
 	text := strings.TrimSpace(req.Text)
-	if text == "" {
-		return &UserError{"消息不能为空"}
-	}
-	if req.ClientMsgID == "" {
-		return &UserError{"缺少 client_msg_id"}
+	switch {
+	case text == "":
+		return none, &UserError{"消息不能为空"}
+	case req.ClientMsgID == "":
+		return none, &UserError{"缺少 client_msg_id"}
+	case req.Mode != "" && req.Mode != protocol.SendQueue && req.Mode != protocol.SendSteer:
+		return none, &UserError{"mode 只能是 queue 或 steer"}
 	}
 	t, err := m.get(id)
 	if err != nil {
-		return err
+		return none, err
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.t.Status == protocol.TaskWaiting {
-		return ErrWaiting
+	queue := req.Mode == protocol.SendQueue && active(t)
+	if t.t.Status == protocol.TaskWaiting && !queue {
+		return none, ErrWaiting
 	}
 	fresh, err := m.opt.Store.ClaimClientMsg(ctx, id, req.ClientMsgID)
 	if err != nil || !fresh {
-		return err
+		return none, err
 	}
+	if queue {
+		q, err := m.opt.Store.Enqueue(ctx, id, "q_"+randHex(8), text)
+		if err != nil {
+			return none, err
+		}
+		return protocol.SendMessageResponse{Queued: &q}, m.emitQueue(ctx, t)
+	}
+	return none, m.deliver(ctx, t, text)
+}
+
+func active(t *task) bool {
+	return t.t.Status == protocol.TaskRunning || t.t.Status == protocol.TaskWaiting
+}
+
+// deliver starts a turn with text, restarting the agent when its process is gone. Caller holds t.mu.
+func (m *Manager) deliver(ctx context.Context, t *task, text string) error {
 	if t.sess == nil {
 		sess, err := m.adapters[t.t.Agent].Start(ctx, agent.SessionSpec{SessionID: t.t.AgentSessionID, Resume: t.started, Workdir: t.t.Workdir, Model: t.t.Model})
 		if err != nil {
@@ -338,6 +373,130 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 		m.attach(t, sess)
 	}
 	return m.send(ctx, t, text)
+}
+
+// emitQueue records the task's current queue; an emptied queue is no longer paused. Caller holds t.mu.
+func (m *Manager) emitQueue(ctx context.Context, t *task) error {
+	q, err := m.opt.Store.Queue(ctx, t.t.ID)
+	if err != nil {
+		return err
+	}
+	if len(q) == 0 {
+		t.paused = false
+	}
+	return m.emit(ctx, t, protocol.Event{Type: protocol.EventQueue, Queue: q, QueuePaused: t.paused})
+}
+
+// pauseQueue holds a non-empty queue after a turn that did not end normally. Caller holds t.mu.
+func (m *Manager) pauseQueue(ctx context.Context, t *task) error {
+	if t.paused {
+		return nil
+	}
+	q, err := m.opt.Store.Queue(ctx, t.t.ID)
+	if err != nil || len(q) == 0 {
+		return err
+	}
+	t.paused = true
+	return m.emitQueue(ctx, t)
+}
+
+// advance sends the first queued message as a new turn unless the queue is paused. Caller holds t.mu.
+func (m *Manager) advance(ctx context.Context, t *task) error {
+	if t.paused {
+		return nil
+	}
+	q, err := m.opt.Store.Queue(ctx, t.t.ID)
+	if err != nil || len(q) == 0 {
+		return err
+	}
+	head, err := m.opt.Store.Dequeue(ctx, t.t.ID, q[0].ID)
+	if err != nil {
+		return err
+	}
+	if err := m.emitQueue(ctx, t); err != nil {
+		return err
+	}
+	return m.deliver(ctx, t, head.Text)
+}
+
+// EditQueued replaces the text of a message that is still queued.
+func (m *Manager) EditQueued(ctx context.Context, id, qid, text string) error {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return &UserError{"消息不能为空"}
+	}
+	t, err := m.get(id)
+	if err != nil {
+		return err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if err := m.opt.Store.EditQueued(ctx, id, qid, text); errors.Is(err, store.ErrNotFound) {
+		return ErrQueuedGone
+	} else if err != nil {
+		return err
+	}
+	return m.emitQueue(ctx, t)
+}
+
+// WithdrawQueued removes a queued message so it is never sent.
+func (m *Manager) WithdrawQueued(ctx context.Context, id, qid string) error {
+	t, err := m.get(id)
+	if err != nil {
+		return err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if _, err := m.opt.Store.Dequeue(ctx, id, qid); errors.Is(err, store.ErrNotFound) {
+		return ErrQueuedGone
+	} else if err != nil {
+		return err
+	}
+	return m.emitQueue(ctx, t)
+}
+
+// SteerQueued takes a message out of the queue and hands it to the agent now.
+func (m *Manager) SteerQueued(ctx context.Context, id, qid string) error {
+	t, err := m.get(id)
+	if err != nil {
+		return err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.t.Status == protocol.TaskWaiting {
+		return ErrWaiting
+	}
+	q, err := m.opt.Store.Dequeue(ctx, id, qid)
+	if errors.Is(err, store.ErrNotFound) {
+		return ErrQueuedGone
+	} else if err != nil {
+		return err
+	}
+	if err := m.emitQueue(ctx, t); err != nil {
+		return err
+	}
+	return m.deliver(ctx, t, q.Text)
+}
+
+// ResumeQueue lifts the pause; when no turn is running the first queued message goes out now.
+func (m *Manager) ResumeQueue(ctx context.Context, id string) error {
+	t, err := m.get(id)
+	if err != nil {
+		return err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if !t.paused {
+		return nil
+	}
+	t.paused = false
+	if err := m.emitQueue(ctx, t); err != nil {
+		return err
+	}
+	if active(t) {
+		return nil
+	}
+	return m.advance(ctx, t)
 }
 
 // send is called with t.mu held and t.sess set.
@@ -391,12 +550,12 @@ func (m *Manager) pump(t *task, sess agent.Session) {
 	switch {
 	case t.interrupting:
 		t.interrupting = false
-		err = m.setStatus(ctx, t, protocol.TaskInterrupted, "")
+		err = errors.Join(m.setStatus(ctx, t, protocol.TaskInterrupted, ""), m.pauseQueue(ctx, t))
 	case t.t.Status != protocol.TaskRunning && t.t.Status != protocol.TaskWaiting:
 	case t.turnErr != "":
-		err = m.setStatus(ctx, t, protocol.TaskError, t.turnErr)
+		err = errors.Join(m.setStatus(ctx, t, protocol.TaskError, t.turnErr), m.pauseQueue(ctx, t))
 	default:
-		err = m.setStatus(ctx, t, protocol.TaskInterrupted, "")
+		err = errors.Join(m.setStatus(ctx, t, protocol.TaskInterrupted, ""), m.pauseQueue(ctx, t))
 	}
 	if err != nil {
 		log.Printf("task %s: %v", t.t.ID, err)
@@ -444,7 +603,13 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 			}
 		}
 		m.armIdle(t, sess)
-		return m.setStatus(ctx, t, next, lastErr)
+		if err := m.setStatus(ctx, t, next, lastErr); err != nil {
+			return err
+		}
+		if next != protocol.TaskIdle {
+			return m.pauseQueue(ctx, t)
+		}
+		return m.advance(ctx, t)
 	default:
 		return m.emit(ctx, t, ev)
 	}

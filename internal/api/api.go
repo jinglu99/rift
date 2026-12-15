@@ -190,7 +190,24 @@ func (s Services) mount(mux *http.ServeMux) {
 		if !decode(w, r, &req) {
 			return
 		}
-		reply(w, http.StatusAccepted, struct{}{}, s.Tasks.Send(r.Context(), r.PathValue("id"), req))
+		resp, err := s.Tasks.Send(r.Context(), r.PathValue("id"), req)
+		reply(w, http.StatusAccepted, resp, err)
+	})
+	mux.HandleFunc("PUT /v1/tasks/{id}/queue/{qid}", func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.EditQueuedRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		reply(w, http.StatusOK, struct{}{}, s.Tasks.EditQueued(r.Context(), r.PathValue("id"), r.PathValue("qid"), req.Text))
+	})
+	mux.HandleFunc("DELETE /v1/tasks/{id}/queue/{qid}", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, http.StatusOK, struct{}{}, s.Tasks.WithdrawQueued(r.Context(), r.PathValue("id"), r.PathValue("qid")))
+	})
+	mux.HandleFunc("POST /v1/tasks/{id}/queue/{qid}/steer", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, http.StatusAccepted, struct{}{}, s.Tasks.SteerQueued(r.Context(), r.PathValue("id"), r.PathValue("qid")))
+	})
+	mux.HandleFunc("POST /v1/tasks/{id}/queue/resume", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, http.StatusAccepted, struct{}{}, s.Tasks.ResumeQueue(r.Context(), r.PathValue("id")))
 	})
 	mux.HandleFunc("POST /v1/tasks/{id}/permissions/{rid}", func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.PermissionDecisionRequest
@@ -381,7 +398,8 @@ func reply(w http.ResponseWriter, status int, v any, err error) {
 		writeError(w, http.StatusBadGateway, tasks.ErrCommandsUnavailable.Error())
 	case errors.Is(err, tasks.ErrNotFound):
 		writeError(w, http.StatusNotFound, err.Error())
-	case errors.Is(err, tasks.ErrWaiting), errors.Is(err, tasks.ErrNotRunning), errors.Is(err, tasks.ErrDuplicate):
+	case errors.Is(err, tasks.ErrWaiting), errors.Is(err, tasks.ErrNotRunning), errors.Is(err, tasks.ErrDuplicate),
+		errors.Is(err, tasks.ErrQueuedGone):
 		writeError(w, http.StatusConflict, err.Error())
 	default:
 		log.Printf("api: %v", err)

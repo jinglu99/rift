@@ -27,7 +27,9 @@ export type EventType =
   | 'status'
   | 'error'
   | 'raw'
-  | 'title';
+  | 'title'
+  | 'queue';
+export type SendMode = 'queue' | 'steer';
 
 export type AgentInfo = {
   kind: AgentKind;
@@ -92,6 +94,15 @@ export type Event = {
   status?: TaskStatus;
   cost_usd?: number;
   raw?: unknown;
+  // Set on queue events: the whole queue after the change; missing means empty.
+  queue?: QueuedMessage[];
+  queue_paused?: boolean;
+};
+
+export type QueuedMessage = {
+  id: string;
+  text: string;
+  created_at: string;
 };
 
 export type CreateTaskRequest = {
@@ -106,6 +117,15 @@ export type CreateTaskRequest = {
 export type SendMessageRequest = {
   text: string;
   client_msg_id: string;
+  mode?: SendMode;
+};
+
+export type SendMessageResponse = {
+  queued?: QueuedMessage;
+};
+
+export type EditQueuedRequest = {
+  text: string;
 };
 
 export type PermissionDecisionRequest = {

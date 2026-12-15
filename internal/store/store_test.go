@@ -147,3 +147,39 @@ func TestRefusesNewerSchema(t *testing.T) {
 		t.Fatal("opened a database from a newer riftd")
 	}
 }
+
+func TestQueueKeepsOrderEditsAndSurvivesReopen(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "riftd.db")
+	s := open(t, path)
+	for _, q := range []struct{ task, id, text string }{{"a", "q1", "一"}, {"b", "q2", "别的任务"}, {"a", "q3", "三"}, {"a", "q4", "四"}} {
+		if _, err := s.Enqueue(ctx, q.task, q.id, q.text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.EditQueued(ctx, "a", "q1", "一改"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EditQueued(ctx, "b", "q1", "x"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("edit through another task: %v", err)
+	}
+	if q, err := s.Dequeue(ctx, "a", "q3"); err != nil || q.Text != "三" {
+		t.Fatalf("dequeue: %+v %v", q, err)
+	}
+	if _, err := s.Dequeue(ctx, "a", "q3"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("second dequeue: %v", err)
+	}
+	if err := s.EditQueued(ctx, "a", "q3", "x"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("edit after dequeue: %v", err)
+	}
+	s.Close()
+
+	s = open(t, path)
+	q, err := s.Queue(ctx, "a")
+	if err != nil || len(q) != 2 || q[0].ID != "q1" || q[0].Text != "一改" || q[1].ID != "q4" || q[0].CreatedAt == "" {
+		t.Fatalf("queue after reopen: %+v %v", q, err)
+	}
+	if q, _ := s.Queue(ctx, "c"); q == nil || len(q) != 0 {
+		t.Fatalf("empty queue: %#v", q)
+	}
+}

@@ -562,3 +562,79 @@ func TestCommandsEndpoint(t *testing.T) {
 		})
 	}
 }
+
+func TestQueueEndpoints(t *testing.T) {
+	e := setup(t)
+	task := e.create(t, "[[bash ls]]", "c1")
+	e.wait(t, task.ID, protocol.TaskWaiting)
+	base := "/v1/tasks/" + task.ID
+	queue := func(text, cid string) string {
+		var resp protocol.SendMessageResponse
+		if code := e.do(t, "POST", base+"/messages", protocol.SendMessageRequest{Text: text, ClientMsgID: cid, Mode: protocol.SendQueue}, &resp); code != 202 || resp.Queued == nil {
+			t.Fatalf("queue %q: %d %+v", text, code, resp)
+		}
+		return resp.Queued.ID
+	}
+	a, b := queue("a", "q1"), queue("b", "q2")
+	cases := []struct {
+		name, method, path string
+		body               any
+		want               int
+		errText            string
+	}{
+		{"bad mode", "POST", base + "/messages", protocol.SendMessageRequest{Text: "x", ClientMsgID: "q3", Mode: "later"}, 400, "mode"},
+		{"steer while waiting", "POST", base + "/messages", protocol.SendMessageRequest{Text: "x", ClientMsgID: "q4", Mode: protocol.SendSteer}, 409, "等待审批"},
+		{"edit", "PUT", base + "/queue/" + a, protocol.EditQueuedRequest{Text: "a2"}, 200, ""},
+		{"empty edit", "PUT", base + "/queue/" + a, protocol.EditQueuedRequest{Text: " "}, 400, "不能为空"},
+		{"edit in unknown task", "PUT", "/v1/tasks/t_nope/queue/" + a, protocol.EditQueuedRequest{Text: "x"}, 404, "任务不存在"},
+		{"steer queued while waiting", "POST", base + "/queue/" + a + "/steer", nil, 409, "等待审批"},
+		{"withdraw", "DELETE", base + "/queue/" + b, nil, 200, ""},
+		{"withdraw again", "DELETE", base + "/queue/" + b, nil, 409, "已经发出或撤回"},
+		{"edit withdrawn", "PUT", base + "/queue/" + b, protocol.EditQueuedRequest{Text: "x"}, 409, "已经发出或撤回"},
+		{"resume when not paused", "POST", base + "/queue/resume", nil, 202, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got map[string]any
+			if code := e.do(t, tc.method, tc.path, tc.body, &got); code != tc.want {
+				t.Fatalf("status %d, want %d (%v)", code, tc.want, got)
+			}
+			if msg, _ := got["error"].(string); !strings.Contains(msg, tc.errText) {
+				t.Fatalf("error %q, want it to mention %q", msg, tc.errText)
+			}
+		})
+	}
+	var evs []protocol.Event
+	e.do(t, "GET", base+"/events", nil, &evs)
+	rid := ""
+	for _, ev := range evs {
+		if ev.Type == protocol.EventPermissionRequest {
+			rid = ev.RequestID
+		}
+	}
+	if code := e.do(t, "POST", base+"/permissions/"+rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}, nil); code != 200 {
+		t.Fatalf("approve: %d", code)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var got map[string]any
+		if code := e.do(t, "PUT", base+"/queue/"+a, protocol.EditQueuedRequest{Text: "too late"}, &got); code == 409 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("queued message never sent")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	e.do(t, "GET", base+"/events", nil, &evs)
+	var sent []string
+	for _, ev := range evs {
+		if ev.Type == protocol.EventUserMessage {
+			sent = append(sent, ev.Text)
+		}
+	}
+	if !slices.Equal(sent, []string{"[[bash ls]]", "a2"}) {
+		t.Fatalf("sent %q", sent)
+	}
+}
