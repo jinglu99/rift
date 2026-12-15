@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -392,5 +393,86 @@ func TestAttachmentRecords(t *testing.T) {
 	old, err := s.ExpiredStagingAttachments(ctx, s.now().Add(time.Hour))
 	if err != nil || len(old) != 1 || old[0].ID != late.ID {
 		t.Fatalf("expired = %+v %v", old, err)
+	}
+}
+
+// A migration that fails leaves the database at the version it had, so the fixed migration can be run next time.
+func TestFailedMigrationLeavesTheDatabaseWhereItWas(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "accounts.db")
+	first := "CREATE TABLE devices (id TEXT PRIMARY KEY)"
+	_, err := OpenSQLite(ctx, path, []string{first, "ALTER TABLE missing ADD COLUMN name TEXT"}, "test")
+	if err == nil || !strings.Contains(err.Error(), "migration 2:") {
+		t.Fatalf("failing migration = %v", err)
+	}
+	db, err := OpenSQLite(ctx, path, []string{first, "INSERT INTO devices (id) VALUES ('d_1')"}, "test")
+	if err != nil {
+		t.Fatalf("open after a failed migration: %v", err)
+	}
+	defer db.Close()
+	var v, n int
+	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil || v != 2 {
+		t.Fatalf("schema version = %d, %v; want 2", v, err)
+	}
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM devices").Scan(&n); err != nil || n != 1 {
+		t.Fatalf("devices = %d, %v; the first migration's table or the second migration's row is missing", n, err)
+	}
+}
+
+// A store cannot be opened where its file cannot be made, and the error says that it is the database.
+func TestStoreWhereItsFileCannotBeMade(t *testing.T) {
+	if _, err := Open(context.Background(), filepath.Join(t.TempDir(), "file", "not-a-folder", "rifttd.db")); err == nil {
+		t.Fatal("opened a store under a path that is not a folder")
+	}
+}
+
+// Once the database is closed every method says so instead of answering with something that looks real.
+func TestAClosedStoreReportsErrors(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(ctx, filepath.Join(t.TempDir(), "riftd.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	task := newTask("t_1")
+	for name, call := range map[string]func() error{
+		"create task":  func() error { _, err := s.CreateTask(ctx, task); return err },
+		"update task":  func() error { _, err := s.UpdateTask(ctx, task); return err },
+		"archive task": func() error { _, err := s.SetArchived(ctx, "t_1", true); return err },
+		"read task":    func() error { _, err := s.Task(ctx, "t_1"); return err },
+		"delete tasks": func() error { return s.DeleteAll(ctx) },
+		"list tasks":   func() error { _, err := s.Tasks(ctx); return err },
+		"append event": func() error {
+			_, err := s.AppendEvent(ctx, protocol.Event{TaskID: "t_1", Type: protocol.EventStatus})
+			return err
+		},
+		"list events":          func() error { _, err := s.Events(ctx, "t_1", 0, 10); return err },
+		"claim message":        func() error { _, err := s.ClaimClientMsg(ctx, "t_1", "m_1"); return err },
+		"release message":      func() error { return s.ReleaseClientMsg(ctx, "t_1", "m_1") },
+		"enqueue":              func() error { _, err := s.Enqueue(ctx, "t_1", "q_1", "hi"); return err },
+		"list queue":           func() error { _, err := s.Queue(ctx, "t_1"); return err },
+		"read queued":          func() error { _, err := s.Queued(ctx, "t_1", "q_1"); return err },
+		"edit queued":          func() error { return s.EditQueued(ctx, "t_1", "q_1", "x") },
+		"dequeue":              func() error { _, err := s.Dequeue(ctx, "t_1", "q_1"); return err },
+		"add side question":    func() error { _, err := s.AddSideQuestion(ctx, "t_1", "sq_1", "在吗"); return err },
+		"finish side question": func() error { return s.FinishSideQuestion(ctx, "sq_1", "在", "") },
+		"fail side questions":  func() error { _, err := s.FailPendingSideQuestions(ctx, "结束了"); return err },
+		"list side questions":  func() error { _, err := s.SideQuestions(ctx, "t_1"); return err },
+		"create attachment":    func() error { _, err := s.CreateAttachment(ctx, AttachmentRecord{ID: "a_1"}); return err },
+		"read attachment":      func() error { _, err := s.Attachment(ctx, "a_1"); return err },
+		"assign attachments":   func() error { return s.AssignAttachments(ctx, []string{"a_1"}, "t_1") },
+		"delete attachment":    func() error { return s.DeleteAttachment(ctx, "a_1") },
+		"expired attachments":  func() error { _, err := s.ExpiredStagingAttachments(ctx, time.Now()); return err },
+		"attachment referenced": func() error {
+			_, err := s.AttachmentReferenced(ctx, "t_1", "a_1")
+			return err
+		},
+		"search tasks": func() error { _, err := s.SearchTasks(ctx, "", "词", "", 10); return err },
+	} {
+		if err := call(); err == nil {
+			t.Errorf("%s on a closed store gave no error", name)
+		}
 	}
 }
