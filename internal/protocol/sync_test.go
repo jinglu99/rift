@@ -14,6 +14,7 @@ var protocolTypes = []any{
 	PermissionDecisionRequest{}, PermissionDecisionResponse{}, SetPermissionModeRequest{}, SetPlanModeRequest{}, SetTitleRequest{}, ArchiveTasksRequest{}, ArchiveTasksResponse{}, SlashCommand{},
 	Project{}, UpdateProjectRequest{}, WorkdirRequest{}, ErrorResponse{}, RegisterDeviceRequest{}, TokenResponse{}, PubkeyResponse{}, Device{},
 	QueuedMessage{}, SendMessageResponse{}, EditQueuedRequest{}, StepOutput{}, SideQuestion{}, AskSideQuestionRequest{},
+	AttachmentRef{},
 	FileEntry{}, DirListing{}, FileContent{},
 	TaskSearchHit{},
 	LoginDevice{}, LoginRequest{}, Account{}, LoginResponse{}, AcceptInviteRequest{}, AcceptInviteResponse{}, Share{}, PutShareRequest{},

@@ -120,12 +120,25 @@ export type Event = {
   // Set on queue events: the whole queue after the change; missing means empty.
   queue?: QueuedMessage[];
   queue_paused?: boolean;
+  // Lightweight metadata on user_message and init_script_start events; bytes are fetched on demand.
+  attachments?: AttachmentRef[];
+};
+
+export type AttachmentKind = 'image' | 'file';
+
+export type AttachmentRef = {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  kind: AttachmentKind;
 };
 
 export type QueuedMessage = {
   id: string;
   text: string;
   created_at: string;
+  attachments?: AttachmentRef[];
 };
 
 export type CreateTaskRequest = {
@@ -137,12 +150,14 @@ export type CreateTaskRequest = {
   client_msg_id: string;
   skip_init_script?: boolean;
   plan?: boolean;
+  attachment_ids?: string[];
 };
 
 export type SendMessageRequest = {
   text: string;
   client_msg_id: string;
   mode?: SendMode;
+  attachment_ids?: string[];
 };
 
 export type SendMessageResponse = {

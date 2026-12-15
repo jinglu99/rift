@@ -135,13 +135,33 @@ type Event struct {
 	// Queue and QueuePaused are set on queue events; an empty queue is omitted.
 	Queue       []QueuedMessage `json:"queue,omitempty"`
 	QueuePaused bool            `json:"queue_paused,omitempty"`
+	// Attachments carries lightweight metadata on user_message and init_script_start events.
+	Attachments []AttachmentRef `json:"attachments,omitempty"`
+}
+
+// AttachmentKind distinguishes images from other files attached to a message.
+type AttachmentKind string
+
+const (
+	AttachmentImage AttachmentKind = "image"
+	AttachmentFile  AttachmentKind = "file"
+)
+
+// AttachmentRef is the lightweight metadata stored in events and queues; file bytes are fetched on demand.
+type AttachmentRef struct {
+	ID   string         `json:"id"`
+	Name string         `json:"name"`
+	MIME string         `json:"mime"`
+	Size int64          `json:"size"`
+	Kind AttachmentKind `json:"kind"`
 }
 
 // QueuedMessage is a message riftd holds until the current turn ends.
 type QueuedMessage struct {
-	ID        string `json:"id"`
-	Text      string `json:"text"`
-	CreatedAt string `json:"created_at"`
+	ID          string          `json:"id"`
+	Text        string          `json:"text"`
+	CreatedAt   string          `json:"created_at"`
+	Attachments []AttachmentRef `json:"attachments,omitempty"`
 }
 
 // SendMode says how a message sent during a turn is delivered.
@@ -165,12 +185,15 @@ type CreateTaskRequest struct {
 	SkipInitScript bool `json:"skip_init_script,omitempty"`
 	// Plan starts the agent in plan mode: it writes a plan for the user to approve before changing anything.
 	Plan bool `json:"plan,omitempty"`
+	// AttachmentIDs claims staging attachments previously uploaded to POST /v1/attachments.
+	AttachmentIDs []string `json:"attachment_ids,omitempty"`
 }
 
 type SendMessageRequest struct {
-	Text        string   `json:"text"`
-	ClientMsgID string   `json:"client_msg_id"`
-	Mode        SendMode `json:"mode,omitempty"`
+	Text          string   `json:"text"`
+	ClientMsgID   string   `json:"client_msg_id"`
+	Mode          SendMode `json:"mode,omitempty"`
+	AttachmentIDs []string `json:"attachment_ids,omitempty"`
 }
 
 // SendMessageResponse carries the queued message when the send was queued.

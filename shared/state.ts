@@ -2,6 +2,7 @@ import { askTool, enterPlanTool, planTool } from './ask';
 import type { Connection, DeviceNotice } from './notice';
 import type {
   Answers,
+  AttachmentRef,
   Event,
   PermissionDecisionResponse,
   QueuedMessage,
@@ -152,7 +153,7 @@ export function groupTasks<T extends DeviceTask>(
 }
 
 export type FeedItem =
-  | { kind: 'user'; key: string; text: string }
+  | { kind: 'user'; key: string; text: string; attachments?: AttachmentRef[] }
   | { kind: 'say'; key: string; text: string; streaming: boolean }
   | {
       kind: 'tool';
@@ -178,7 +179,12 @@ export function feed(events: Event[]): FeedItem[] {
     switch (e.type) {
       case 'user_message':
         live = null;
-        items.push({ kind: 'user', key: key(e), text: e.text ?? '' });
+        items.push({
+          kind: 'user',
+          key: key(e),
+          text: e.text ?? '',
+          ...(e.attachments?.length ? { attachments: e.attachments } : {}),
+        });
         break;
       case 'text_delta':
         if (!live) {
@@ -397,7 +403,12 @@ export function conversation(events: Event[]): Block[] {
         break;
       case 'user_message':
         for (const b of all()) b.live = null;
-        main.items.push({ kind: 'user', key: key(e), text: e.text ?? '' });
+        main.items.push({
+          kind: 'user',
+          key: key(e),
+          text: e.text ?? '',
+          ...(e.attachments?.length ? { attachments: e.attachments } : {}),
+        });
         break;
       case 'text_delta': {
         const b = boxOf(e);
