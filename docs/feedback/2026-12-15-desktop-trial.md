@@ -233,6 +233,13 @@
 
 每批一个会话，各自写决策、测试、e2e；只做桌面端和 riftd，手机端以后再说。
 
+**第 5 批：终端（方案草稿，等负责人确认后再写代码）**。完整技术方案见 [plans/f19-terminal-panel.md](../plans/f19-terminal-panel.md)，决策草稿 [0058](../decisions/0058-terminal-panel.md)。要点：
+- **依赖**：riftd 加 `creack/pty`（MIT，纯 Go 零依赖，已在 go.sum，由 tailscale 固定版本）；WebSocket 复用 #28 决策 0050 已确认的 `coder/websocket`（已经链接进 riftd，不增加成本）。桌面端渲染进程加 `@xterm/xterm` + `@xterm/addon-fit`（MIT，xterm.js 官方维护，VS Code 在用，打包后 gzip 约 88 KB + 20 KB），主进程加 `ws`（MIT，零依赖，157 KB；Electron 自带的 WebSocket 连不了 Unix socket）。只用标准库也能做伪终端（自己发 ioctl），但等于分平台重写 creack/pty，不推荐。
+- **安全**：只给设备主人，在 riftd 接口里用 `ownerOnly` 强制，远程先经 `auth.Remote`，被分享的用户一律 403、不启动进程；起始目录固定为任务项目目录并重新检查白名单——但终端本质是远程执行任意命令，白名单拦不住 `cd`，所以只给主人；终端内容只在内存里留最近 256 KiB 用于重连，不写日志、SQLite、任务事件。
+- **传输**：`GET /v1/tasks/{id}/terminal` 升级为 WebSocket，二进制消息是终端字节，文本消息是 `resize` / `close` / `hello` / `exit`；本机经本地 socket，跨设备沿用 `/v1/devices/{id}/…` 转发（ReverseProxy 原生支持升级），#28 之后在端到端加密的中转隧道里透明通过；riftd 每 25 秒 ping，避免中转“10 分钟没字节就断”；断线按偏移重连补发。窗口尺寸变化由 xterm 的 fit 插件算出行列，经 `resize` 消息设到伪终端。不用 SSE + 每键 POST：转发写请求不复用连接，打字会卡。
+- **生命周期**：每任务 1 个、每设备 8 个；切任务、断网不关闭；关标签、shell 退出、30 分钟没人接、riftd 停止、任务删除或归档时关闭（SIGHUP，2 秒后 SIGKILL）；`nohup` / tmux 脱离终端的进程不追杀，和普通终端一致。
+- **要负责人确认**：① 上面 4 个新增依赖；② 终端 = 设备主人远程执行任意命令、只给主人；③ 传输用 WebSocket。
+
 ### P. AskUserQuestion 提问卡片（#20）
 
 - **riftd**：AskUserQuestion 永远不自动批准，任何权限模式下都交给用户（它本来就是问用户的，不是危险操作）；`POST /v1/tasks/{id}/permissions/{rid}` 增加可选的 `answers`（问题原文 → 选项文字，多选为数组），批准时 riftd 把它合进 `updatedInput` 回给 Claude。`answers` 只能回答输入里有的问题，riftd 校验后再交出去；没带 `answers` 的批准对 AskUserQuestion 返回 400，避免再出现“批准了但 Claude 拿不到回答”。协议只增不改，不升 `protocol.Version`，`shared/types.ts` 同步。
