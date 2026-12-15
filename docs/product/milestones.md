@@ -1,7 +1,7 @@
 # 开发里程碑
 
 > 更新：2026-12-15
-> 当前里程碑：**M4.5 账号与多设备**（2026-12-15 插到最前；M4 其余工作暂停，M4.5 完成后继续）
+> 当前里程碑：**M4.6 服务端中转**（M4.5 已合入 main；M4.6 完成后按序推进 M5-A 跨机本地 Agent、M5-B 统一模型供应商，随后恢复 M4 其余工作）
 > 功能编号见 [requirements.md](requirements.md)，测试要求见 [testing.md](../design/testing.md)。
 
 ## 迭代流程
@@ -28,7 +28,7 @@ M1 原型验证同样要先写方案，内容是验证计划：每个待验证�
 | M4.5 账号与多设备 | 所有设备用账号登录，同账号设备互为主人，分享设备给信任的人 | accounts-and-devices.md 第 14 节第 1、2、3、5 步 | M3 |
 | M4.6 服务端中转 | 设备之间不能直连时经服务端中转；tsnet 变成可选 | 反馈 #28；relay-and-connectivity.md | M4.5（等它合入 main 后开工） |
 | M4 手机 App（暂停） | 在手机上查看、审批、发起任意设备上的任务 | F15–F21 | M3、M1-C、M4.5 |
-| M5 任意组合 | 新建任务时执行设备和 Agent 所在设备任意组合；接入 agy | F8、F10–F13、F14a；accounts-and-devices.md 第 14 节第 4 步 | M4.5 |
+| M5 任意组合与统一供应商 | M5-A 跨机本地 Agent（执行设备 × Agent 设备任意组合 + agy）；M5-B 统一模型供应商与跨机自动 `via` 借用 | F8、F10–F13、F14a；accounts-and-devices.md 4.6；决策 0064 | M4.6 |
 | M6 Windows | 家人在 Windows 电脑上也能用（分享本身已在 M4.5 做完） | F2（Windows） | M5、M1-Windows（M6 开工前验证） |
 | M7 MVP 发布 | 家人能自己装好、自动更新、日常使用 | 自动更新、安装包、发版清单 | M4、M6 |
 
@@ -109,7 +109,7 @@ M0 检查遗留、在本迭代修复的工程问题（写进 M2 方案的功能�
 - 服务端接口的单测和集成测试（真实 rift-server + riftd，tailnet 部分注入 WhoIs 结果）
 - 发版清单里“两台真实设备经 tailnet 互相发现”这一项第一次人工通过
 
-## M4.5 账号与多设备（进行中）
+## M4.5 账号与多设备（已完成，已合入 main）
 
 技术方案：[plans/m4.5-accounts.md](../plans/m4.5-accounts.md)；设计：[accounts-and-devices.md](../design/accounts-and-devices.md)。
 
@@ -126,7 +126,7 @@ M0 检查遗留、在本迭代修复的工程问题（写进 M2 方案的功能�
 
 测试：服务端登录 / 锁定 / 邀请 / 登录码 / 移除的正常、出错、越权路径；鉴权的同账号、分享目录、未分享、被移除、离线缓存；桌面 e2e 登录页、我的设备、分享、管理员邀请；手机 jest 登录页、我的设备。
 
-## M4 手机 App（暂停，M4.5 完成后继续）
+## M4 手机 App（暂停，M4.6 完成后视排期继续）
 
 目标：手机上能完成桌面端的核心操作。
 
@@ -140,9 +140,9 @@ M0 检查遗留、在本迭代修复的工程问题（写进 M2 方案的功能�
 - 手机和桌面同时审批同一请求，只生效一次（幂等）
 - Android APK 真机过一遍发版清单里的手机项（iOS 等有签名再做，负责人 2026-12-15 确认）
 
-## M4.6 服务端中转（设计已确认，等 M4.5 合入后开工）
+## M4.6 服务端中转（进行中）
 
-设计：[relay-and-connectivity.md](../design/relay-and-connectivity.md)（负责人 2026-12-15 确认，决策 0047–0052）。M4.5（账号与多设备，分支 `cindy/silent-kapitsa`）合入 main 后才开工，排在恢复 M4 之前；开工前按 TEMPLATE 写 `docs/plans/m4.6-relay.md`。M4.5 不单独发版，和本里程碑一起作为协议版本 2 发布。
+技术方案：[plans/m4.6-relay.md](../plans/m4.6-relay.md)；设计：[relay-and-connectivity.md](../design/relay-and-connectivity.md)（负责人 2026-12-15 确认，决策 0047–0052）。M4.5 已合入 main，M4.6 正在推进；M4.5 不单独发版，和本里程碑一起作为协议版本 2 发布。
 
 目标：两台我能用的设备只要都能连上服务端，就一定能互相访问；有 tsnet 时优先走 tsnet，不通退回服务端中转；服务端不配 Tailscale 也能完整运行。
 
@@ -163,19 +163,24 @@ M0 检查遗留、在本迭代修复的工程问题（写进 M2 方案的功能�
 - 选路和切换：假中转 + 假 tailnet 注入不通、中断、恢复，事件流不丢
 - 发版清单：两台真实设备，一台只能中转、一台走 tsnet；服务端在 Caddy 后面
 
-## M5 任意组合
+## M5 任意组合与统一模型供应商
 
-目标：新建任务时“执行设备”和“Agent”（哪台设备上的哪个 Agent）都从“我能用的设备”里任意选（accounts-and-devices.md 4.6，第 14 节第 4 步，2026-12-15 从 M4.5 移入）。按 Cindy 的设计，Agent 在它所在的设备上运行，文件和命令在执行设备上执行。先只支持 Claude Code（F14a）。
+技术方案：[plans/m5-remote-agent-and-providers.md](../plans/m5-remote-agent-and-providers.md)；决策：[0064](../decisions/0064-model-providers-and-cross-machine-agent.md)（负责人 2026-12-15 确认，按 M4.6 → M5-A → M5-B 推进）。
 
-范围：接入 agy（F8，负责人 2026-12-15 确认放进本迭代；借用额度仍先只支持 Claude Code）；额度设备运行 Claude Code 并禁用内置文件和 shell 工具（F11、F12）；riftd 提供同名 MCP 工具，经 tailnet 转到执行设备执行；执行设备的白名单和审批照常生效（F13）；新建任务时分别选择执行设备和额度设备（F10）。
+目标：
+- **M5-A（跨机本地 Agent）**：新建任务时“执行设备”和“Agent”（哪台设备上的哪个 Agent / 模型）都从“我能用的设备”里任意选（accounts-and-devices.md 4.6）。按 Cindy 的设计，Agent 在它所在的设备上运行，文件和命令通过反向 `exec` MCP 隧道在执行设备上执行；接入本机 `agy` ACP（F8），补齐真实登录态与模型探活、运行中切模型；跨机借用先支持 Claude Code（F14a）。
+- **M5-B（统一模型供应商与跨机自动 `via` 借用）**：支持统一配置第三方 Anthropic Messages 兼容 API 供应商与本地模型（Ollama 等）；`rift-server` 仅同步非敏感元数据与「供应商 × 设备」路由表（绝不存密钥），未配密钥的同账号设备默认通过 `via` 借用源设备；OAuth 订阅路径严格不设 `ANTHROPIC_BASE_URL`。
 
-演示场景：在 Mac 上的项目里新建任务，额度设备选 Linux 服务器 → Agent 在服务器上运行，读写的是 Mac 上的文件 → Mac 上弹出命令审批。
+范围：见 [plans/m5-remote-agent-and-providers.md](../plans/m5-remote-agent-and-providers.md) 第 2 节。
+
+演示场景：在 Mac 上的项目里新建任务，Agent 选 Linux 服务器上的 Claude Code → Agent 在服务器上运行，读写的是 Mac 上的文件 → Mac 上弹出命令审批；在 Mac 上配置一个第三方 Anthropic 兼容 API 供应商后，同账号另一台设备无需填密钥即可自动以 `via Mac` 发起任务。
 
 测试：
 
-- 安全红线：额度设备的进程环境里没有 `ANTHROPIC_BASE_URL`，网络请求里没有转发令牌
-- MCP 工具在执行设备上越过白名单时被拒绝
+- 安全红线：OAuth 订阅路径的进程环境里绝不设置 `ANTHROPIC_BASE_URL`、网络请求里不转发 OAuth token（单测硬校验）；服务端数据库与接口不存储任何 API Key
+- MCP 工具在执行设备上越过白名单或被分享用户调用 Bash（`policy.Confined`）时被拒绝
 - 工具调用在断线重连后不重复执行
+- 供应商元数据与路由表乐观锁同步与 `direct / via / off` 推导单测与集成测试
 
 ## M6 Windows
 

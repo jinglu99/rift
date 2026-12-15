@@ -11,6 +11,8 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `docs/plans/` | 每个迭代的技术方案（开工前必须写好） |
 | `docs/decisions/` | 开发决策记录，是开发规范的一部分 |
 | `docs/product/requirements.md` | 需求、迭代计划、决策记录（第 7 节是已定事项，不要推翻） |
+| `docs/design/accounts-and-devices.md` | 账号、登录、我的设备、分享、任意组合 |
+| `docs/design/relay-and-connectivity.md` | 服务端中转、可选 tailnet、设备密钥双向 TLS 1.3 |
 | `docs/design/sharing-and-server.md` | 用户、邀请、分享规则、身份令牌、rift-server 职责 |
 | `docs/design/device-discovery.md` | tailnet 加入、访问规则、发现、握手、鉴权 |
 | `docs/design/subnet-devices.md` | 子网服务器（V1.1） |
@@ -31,8 +33,10 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `internal/token` | rift-server 签发、riftd 校验的身份令牌（决策 0013） |
 | `internal/sysload` | 本机 CPU、内存、磁盘负载（决策 0016） |
 | `internal/service` | 把 riftd 注册为后台服务（macOS launchd、Linux systemd 用户服务） |
-| `internal/auth` | 判断请求来自谁：本地连接 = 设备主人；远程 = tailnet 标签 + 身份令牌 + 分享规则 |
-| `internal/tailnet` | tailnet 接口；`ts/` 是 tsnet 实现，`fake/` 是测试用假实现 |
+| `internal/auth` | 判断请求来自谁：本地连接 = 设备主人；远程 = 双向 TLS 设备公钥 + 身份令牌 + 信任快照（走 tailnet 时额外检查标签） |
+| `internal/peerlink` | 设备 Ed25519 密钥、双向 TLS 1.3 加固与公钥固定、tsnet / 中转选路拨号、监听合并（决策 0048、0051） |
+| `internal/relay` | 服务端中转中心与设备中转客户端（控制连接 + 每流 WebSocket，决策 0050、0052） |
+| `internal/tailnet` | tailnet 接口（可选）；`ts/` 是 tsnet 实现，`fake/` 是测试用假实现 |
 | `internal/discovery` | 监听 tailnet 成员和服务端设备列表 |
 | `internal/devices` | 本机设备目录 |
 | `internal/mobilenode` | 手机里的 Rift 节点：加入、发现、转发，经带密钥的回环接口给 App 用（决策 0025） |
@@ -114,9 +118,9 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 
 ## 安全红线
 
-- Agent 的凭证和模型请求不离开所在设备；不设置 `ANTHROPIC_BASE_URL`，不转发 OAuth token。
+- **OAuth 订阅路径**（Claude Code 订阅、agy 登录等）：凭证和模型请求不离开所在设备；**严格不设置 `ANTHROPIC_BASE_URL`，不转发 OAuth token（用单测硬校验）**。**第三方 API Key / 本地模型供应商**：允许在宿主机本机指向用户配置的端点或本机 `127.0.0.1` 代理；服务端（`rift-server`）绝不存任何 API Key 或令牌（决策 0064）。
 - 日志、SQLite、错误信息里不出现任何令牌或凭证。
-- riftd 对外（tailnet）监听的所有接口必须经过 `auth.Remote`；新接口默认拒绝。只有本地 socket 视为设备主人。
+- riftd 对外（tailnet 和服务端中转）监听的所有接口必须经过双向 TLS 1.3 与 `auth.Remote`；新接口默认拒绝。只有本地 socket 视为设备主人。
 - 文件和命令操作必须检查工作目录白名单和分享规则。
 
 ## 桌面端
