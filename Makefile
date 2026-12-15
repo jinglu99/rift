@@ -4,7 +4,7 @@ PUBLIC_NPM := https://registry.npmjs.org
 VERSION := $(shell cat VERSION)
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: setup setup-desktop setup-mobile build dist release check go-check desktop-check mobile-check mobile-native mobile-apk e2e e2e-ci e2e-lan lan-ci-install ci-watch desktop-riftd desktop-package desktop-mac-zip icons fmt dev-riftd dev-desktop dev-mobile clean
+.PHONY: setup setup-desktop setup-mobile build web dist release check go-check desktop-check mobile-check mobile-native mobile-apk e2e e2e-ci e2e-lan lan-ci-install ci-watch desktop-riftd desktop-package desktop-mac-zip icons fmt dev-riftd dev-desktop dev-mobile clean
 
 setup: setup-desktop setup-mobile
 
@@ -18,7 +18,14 @@ build:
 	go build -ldflags "$(LDFLAGS)" -o bin/ ./cmd/...
 
 # Release binaries for the platforms we deploy to, in bin/<os>-<arch>/.
-dist:
+# The web app rift-server embeds (decision 0077); needs make setup-desktop.
+web:
+	cd desktop && VERSION=$(VERSION) npx vite build -c vite.web.config.mts
+	find internal/server/web/dist -mindepth 1 ! -name .keep -exec rm -rf {} +
+	cp -R desktop/out/web/assets internal/server/web/dist/
+	cp desktop/out/web/web.html internal/server/web/dist/index.html
+
+dist: web
 	for t in linux/amd64 linux/arm64 darwin/arm64; do \
 		GOOS=$${t%/*} GOARCH=$${t#*/} go build -ldflags "$(LDFLAGS)" -o bin/$${t%/*}-$${t#*/}/ ./cmd/riftd ./cmd/rift-server || exit 1; \
 	done
