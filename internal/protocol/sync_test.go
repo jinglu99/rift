@@ -21,6 +21,7 @@ var protocolTypes = []any{
 	Trust{}, AccountDevice{}, AccessibleDevice{}, ChangePasswordRequest{}, LoginCodeResponse{}, UserSummary{}, AdminUser{},
 	CreateInviteRequest{}, InviteResponse{}, ResetPasswordResponse{}, LocalLoginRequest{}, LocalAccount{}, SwitchAccountResponse{},
 	TerminalMessage{}, ServerInfo{}, TailnetKeyResponse{}, SetDirectRequest{},
+	ProviderConfig{}, ProviderDeviceRoute{}, ProvidersResponse{}, ProviderDeviceState{}, ProviderView{}, ProvidersView{}, SaveProviderRequest{},
 }
 
 var (

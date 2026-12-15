@@ -55,6 +55,66 @@ export type AgentInfo = {
   models?: ModelInfo[];
 };
 
+export type ProviderKind = 'api_anthropic' | 'local_model';
+
+export type RouteMode = 'direct' | 'via' | 'off';
+
+export type ProviderConfig = {
+  id: string;
+  kind: ProviderKind;
+  name: string;
+  base_url: string;
+  models: ModelInfo[];
+  home_device_id: string;
+  revision: number;
+  updated_at?: string;
+};
+
+export type ProviderDeviceRoute = {
+  provider_id: string;
+  device_id: string;
+  mode: RouteMode;
+  via_device_id?: string;
+  updated_at?: string;
+};
+
+export type ProvidersResponse = {
+  providers: ProviderConfig[];
+  routes: ProviderDeviceRoute[];
+};
+
+export type ProviderDeviceState = {
+  device_id: string;
+  mode: RouteMode;
+  via_device_id?: string;
+  explicit: boolean;
+  ready: boolean;
+  reason?: string;
+};
+
+export type ProviderView = {
+  provider: ProviderConfig;
+  has_key: boolean;
+  self: ProviderDeviceState;
+  devices: ProviderDeviceState[];
+};
+
+export type ProvidersView = {
+  providers: ProviderView[];
+  synced: boolean;
+  self_device_id?: string;
+};
+
+export type SaveProviderRequest = {
+  kind: ProviderKind;
+  name: string;
+  base_url: string;
+  models: ModelInfo[];
+  api_key?: string;
+  clear_key?: boolean;
+  revision: number;
+};
+
 export type Load = {
   cpu: number;
   mem_used: number;
