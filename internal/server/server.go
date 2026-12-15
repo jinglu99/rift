@@ -59,6 +59,11 @@ var migrations = []string{
 		agent_device_id TEXT NOT NULL REFERENCES devices(id), created_at TEXT NOT NULL, expires_at INTEGER NOT NULL,
 		PRIMARY KEY (user_id, exec_device_id, agent_device_id));
 	CREATE INDEX delegations_agent ON delegations(agent_device_id);`,
+	`CREATE TABLE account_providers (user_id TEXT NOT NULL REFERENCES users(id), id TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL,
+		base_url TEXT NOT NULL, models_json TEXT NOT NULL, home_device_id TEXT NOT NULL, revision INTEGER NOT NULL, updated_at TEXT NOT NULL,
+		deleted_at INTEGER, PRIMARY KEY (user_id, id));
+	CREATE TABLE provider_device_routes (user_id TEXT NOT NULL REFERENCES users(id), provider_id TEXT NOT NULL, device_id TEXT NOT NULL,
+		mode TEXT NOT NULL, via_device_id TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL, PRIMARY KEY (user_id, provider_id, device_id));`,
 }
 
 // Tailnet issues auth keys and deletes nodes: the Tailscale API client in production, a fake in tests.

@@ -125,6 +125,12 @@ type StatusError struct {
 
 func (e *StatusError) Error() string { return fmt.Sprintf("rift-server %d: %s", e.Status, e.Message) }
 
+// HTTPStatus lets callers outside this package pass the server's status and message on.
+func (e *StatusError) HTTPStatus() int { return e.Status }
+
+// UserMessage is rift-server's own user-facing explanation.
+func (e *StatusError) UserMessage() string { return e.Message }
+
 // IsUnauthorized reports whether rift-server rejected the device credential.
 func IsUnauthorized(err error) bool {
 	var se *StatusError
@@ -315,6 +321,29 @@ func (c *Client) DelegationToken(ctx context.Context, userID, agentDeviceID stri
 	var out protocol.DelegationTokenResponse
 	err := c.do(ctx, http.MethodPost, "/v1/delegation-token", protocol.DelegationTokenRequest{UserID: userID, AgentDeviceID: agentDeviceID}, &out)
 	return out, err
+}
+
+// Providers fetches the account's provider metadata and explicit routes; there are never keys in it.
+func (c *Client) Providers(ctx context.Context) (protocol.ProvidersResponse, error) {
+	var out protocol.ProvidersResponse
+	err := c.do(ctx, http.MethodGet, "/v1/providers", nil, &out)
+	return out, err
+}
+
+// PutProvider creates (Revision 0) or updates one provider's non-secret config.
+func (c *Client) PutProvider(ctx context.Context, p protocol.ProviderConfig) (protocol.ProviderConfig, error) {
+	var out protocol.ProviderConfig
+	err := c.do(ctx, http.MethodPut, "/v1/providers/"+url.PathEscape(p.ID), p, &out)
+	return out, err
+}
+
+func (c *Client) DeleteProvider(ctx context.Context, id string, revision int64) error {
+	return c.do(ctx, http.MethodDelete, "/v1/providers/"+url.PathEscape(id)+"?revision="+strconv.FormatInt(revision, 10), nil, nil)
+}
+
+// PutProviderRoute sets one device's route; an empty Mode returns it to the derived default.
+func (c *Client) PutProviderRoute(ctx context.Context, r protocol.ProviderDeviceRoute) error {
+	return c.do(ctx, http.MethodPut, "/v1/provider-routes", r, nil)
 }
 
 // Logout revokes this device's credential on the server.

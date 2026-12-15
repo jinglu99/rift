@@ -1,0 +1,245 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"rift/internal/protocol"
+)
+
+// providerRig: admin owns mac and box; mom owns laptop and has box shared with her.
+type providerRig struct {
+	*rig
+	mac, box, phone, laptop protocol.LoginResponse
+}
+
+func newProviderRig(t *testing.T) *providerRig {
+	t.Helper()
+	r := &providerRig{rig: newRig(t)}
+	r.mac = r.device(t, "admin", adminPass, protocol.KindComputer, "nMac")
+	r.box = r.device(t, "admin", adminPass, protocol.KindServer, "nBox")
+	r.phone = r.device(t, "admin", adminPass, protocol.KindPhone, "nPhone")
+	mom := r.invite(t, r.mac.DeviceCredential, "mom", "longenough")
+	r.laptop = r.device(t, "mom", "longenough", protocol.KindComputer, "nLaptop")
+	if _, err := r.s.PutShare(context.Background(), r.box.DeviceCredential, r.box.DeviceID, protocol.PutShareRequest{UserID: mom.UserID}); err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func (r *providerRig) cfg() protocol.ProviderConfig {
+	return protocol.ProviderConfig{Kind: protocol.ProviderAnthropic, Name: "网关", BaseURL: "https://api.example.com",
+		Models: []protocol.ModelInfo{{ID: "claude-sonnet"}}, HomeDeviceID: r.mac.DeviceID}
+}
+
+func wantStatus(t *testing.T, err error, status int) {
+	t.Helper()
+	var e *Error
+	if !errors.As(err, &e) || e.Status != status {
+		t.Fatalf("err = %v, want status %d", err, status)
+	}
+}
+
+func TestProvidersCreateUpdateDelete(t *testing.T) {
+	r := newProviderRig(t)
+	ctx := context.Background()
+	got, err := r.s.PutProvider(ctx, r.mac.DeviceCredential, "p_1", r.cfg())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != "p_1" || got.Revision != 1 || got.UpdatedAt == "" {
+		t.Fatalf("created = %+v", got)
+	}
+	if _, err := r.s.PutProvider(ctx, r.box.DeviceCredential, "p_1", r.cfg()); err == nil {
+		t.Fatal("creating an existing id must conflict")
+	} else {
+		wantStatus(t, err, http.StatusConflict)
+	}
+
+	edit := r.cfg()
+	edit.Name, edit.Revision = "新名字", 1
+	got, err = r.s.PutProvider(ctx, r.box.DeviceCredential, "p_1", edit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Revision != 2 || got.Name != "新名字" {
+		t.Fatalf("updated = %+v", got)
+	}
+	// A device that read revision 1 lost the race.
+	_, err = r.s.PutProvider(ctx, r.mac.DeviceCredential, "p_1", edit)
+	wantStatus(t, err, http.StatusConflict)
+
+	if _, err := r.s.PutProviderRoute(ctx, r.box.DeviceCredential, protocol.ProviderDeviceRoute{ProviderID: "p_1", DeviceID: r.box.DeviceID, Mode: protocol.RouteOff}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := r.s.Providers(ctx, r.phone.DeviceCredential)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Providers) != 1 || len(list.Routes) != 1 || list.Routes[0].Mode != protocol.RouteOff {
+		t.Fatalf("list = %+v", list)
+	}
+
+	wantStatus(t, r.s.DeleteProvider(ctx, r.mac.DeviceCredential, "p_1", 1), http.StatusConflict)
+	if err := r.s.DeleteProvider(ctx, r.mac.DeviceCredential, "p_1", 2); err != nil {
+		t.Fatal(err)
+	}
+	list, _ = r.s.Providers(ctx, r.mac.DeviceCredential)
+	if len(list.Providers) != 0 || len(list.Routes) != 0 {
+		t.Fatalf("after delete = %+v", list)
+	}
+	wantStatus(t, r.s.DeleteProvider(ctx, r.mac.DeviceCredential, "p_1", 3), http.StatusNotFound)
+	// A deleted id is not reused: another device may still hold its key.
+	_, err = r.s.PutProvider(ctx, r.mac.DeviceCredential, "p_1", r.cfg())
+	wantStatus(t, err, http.StatusConflict)
+}
+
+func TestProvidersRefused(t *testing.T) {
+	r := newProviderRig(t)
+	ctx := context.Background()
+	cases := []struct {
+		name   string
+		cred   string
+		id     string
+		edit   func(*protocol.ProviderConfig)
+		status int
+	}{
+		{"userinfo in url", r.mac.DeviceCredential, "p_a", func(c *protocol.ProviderConfig) { c.BaseURL = "https://u:sk-1@api.example.com" }, 400},
+		{"key in query", r.mac.DeviceCredential, "p_a", func(c *protocol.ProviderConfig) { c.BaseURL = "https://api.example.com?api_key=sk-1" }, 400},
+		{"bad id", r.mac.DeviceCredential, "../x", func(*protocol.ProviderConfig) {}, 400},
+		{"home is a phone", r.mac.DeviceCredential, "p_a", func(c *protocol.ProviderConfig) { c.HomeDeviceID = r.phone.DeviceID }, 404},
+		{"home is someone else's", r.mac.DeviceCredential, "p_a", func(c *protocol.ProviderConfig) { c.HomeDeviceID = r.laptop.DeviceID }, 404},
+		{"shared device is not mine", r.laptop.DeviceCredential, "p_a", func(c *protocol.ProviderConfig) { c.HomeDeviceID = r.box.DeviceID }, 404},
+		{"no credential", "", "p_a", func(*protocol.ProviderConfig) {}, 401},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := r.cfg()
+			tc.edit(&c)
+			_, err := r.s.PutProvider(ctx, tc.cred, tc.id, c)
+			wantStatus(t, err, tc.status)
+			if strings.Contains(err.Error(), "sk-1") {
+				t.Fatalf("error echoes the key: %v", err)
+			}
+		})
+	}
+}
+
+func TestProvidersAreIsolatedPerAccount(t *testing.T) {
+	r := newProviderRig(t)
+	ctx := context.Background()
+	if _, err := r.s.PutProvider(ctx, r.mac.DeviceCredential, "p_1", r.cfg()); err != nil {
+		t.Fatal(err)
+	}
+	list, err := r.s.Providers(ctx, r.laptop.DeviceCredential)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Providers) != 0 {
+		t.Fatalf("mom sees admin's providers: %+v", list)
+	}
+	edit := r.cfg()
+	edit.Revision, edit.HomeDeviceID = 1, r.laptop.DeviceID
+	_, err = r.s.PutProvider(ctx, r.laptop.DeviceCredential, "p_1", edit)
+	wantStatus(t, err, http.StatusNotFound)
+	wantStatus(t, r.s.DeleteProvider(ctx, r.laptop.DeviceCredential, "p_1", 1), http.StatusNotFound)
+	_, err = r.s.PutProviderRoute(ctx, r.laptop.DeviceCredential, protocol.ProviderDeviceRoute{ProviderID: "p_1", DeviceID: r.laptop.DeviceID, Mode: protocol.RouteOff})
+	wantStatus(t, err, http.StatusNotFound)
+}
+
+func TestProviderRoutes(t *testing.T) {
+	r := newProviderRig(t)
+	ctx := context.Background()
+	if _, err := r.s.PutProvider(ctx, r.mac.DeviceCredential, "p_1", r.cfg()); err != nil {
+		t.Fatal(err)
+	}
+	route := func(d protocol.ProviderDeviceRoute) error {
+		d.ProviderID = "p_1"
+		_, err := r.s.PutProviderRoute(ctx, r.mac.DeviceCredential, d)
+		return err
+	}
+	cases := []struct {
+		name   string
+		route  protocol.ProviderDeviceRoute
+		status int
+	}{
+		{"via own device", protocol.ProviderDeviceRoute{DeviceID: r.box.DeviceID, Mode: protocol.RouteVia, ViaDeviceID: r.mac.DeviceID}, 0},
+		{"direct", protocol.ProviderDeviceRoute{DeviceID: r.box.DeviceID, Mode: protocol.RouteDirect}, 0},
+		{"back to default", protocol.ProviderDeviceRoute{DeviceID: r.box.DeviceID}, 0},
+		{"via itself", protocol.ProviderDeviceRoute{DeviceID: r.box.DeviceID, Mode: protocol.RouteVia, ViaDeviceID: r.box.DeviceID}, 400},
+		{"via nothing", protocol.ProviderDeviceRoute{DeviceID: r.box.DeviceID, Mode: protocol.RouteVia}, 400},
+		{"via a phone", protocol.ProviderDeviceRoute{DeviceID: r.box.DeviceID, Mode: protocol.RouteVia, ViaDeviceID: r.phone.DeviceID}, 404},
+		{"via someone else's", protocol.ProviderDeviceRoute{DeviceID: r.box.DeviceID, Mode: protocol.RouteVia, ViaDeviceID: r.laptop.DeviceID}, 404},
+		{"route for someone else's", protocol.ProviderDeviceRoute{DeviceID: r.laptop.DeviceID, Mode: protocol.RouteOff}, 404},
+		{"bad mode", protocol.ProviderDeviceRoute{DeviceID: r.box.DeviceID, Mode: "sometimes"}, 400},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := route(tc.route)
+			if tc.status == 0 {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			wantStatus(t, err, tc.status)
+		})
+	}
+	list, _ := r.s.Providers(ctx, r.mac.DeviceCredential)
+	if len(list.Routes) != 0 {
+		t.Fatalf("clearing the mode must drop the explicit route: %+v", list.Routes)
+	}
+	_, err := r.s.PutProviderRoute(ctx, r.mac.DeviceCredential, protocol.ProviderDeviceRoute{ProviderID: "p_none", DeviceID: r.box.DeviceID, Mode: protocol.RouteOff})
+	wantStatus(t, err, http.StatusNotFound)
+}
+
+func TestProvidersHTTPRejectsSecretFields(t *testing.T) {
+	r := newProviderRig(t)
+	srv := httptest.NewServer(r.s.Handler())
+	defer srv.Close()
+	put := func(path, body string) int {
+		req, _ := http.NewRequest(http.MethodPut, srv.URL+path, bytes.NewBufferString(body))
+		req.Header.Set("Authorization", "Bearer "+r.mac.DeviceCredential)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	base := `{"kind":"api_anthropic","name":"网关","base_url":"https://api.example.com","models":[{"id":"m"}],"home_device_id":"` + r.mac.DeviceID + `","revision":0`
+	if st := put("/v1/providers/p_1", base+`,"api_key":"sk-1"}`); st != http.StatusBadRequest {
+		t.Fatalf("api_key field = %d, want 400", st)
+	}
+	if st := put("/v1/providers/p_1", base+`,"headers":{"x-api-key":"sk-1"}}`); st != http.StatusBadRequest {
+		t.Fatalf("headers field = %d, want 400", st)
+	}
+	if st := put("/v1/providers/p_1", base+`}`); st != http.StatusOK {
+		t.Fatalf("plain config = %d, want 200", st)
+	}
+	var stored string
+	if err := r.s.db.QueryRow(`SELECT base_url || name || models_json FROM account_providers`).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(stored, "sk-") {
+		t.Fatalf("a key reached the database: %s", stored)
+	}
+	if st := put("/v1/provider-routes", `{"provider_id":"p_1","device_id":"`+r.box.DeviceID+`","mode":"off","token":"x"}`); st != http.StatusBadRequest {
+		t.Fatalf("route with an unknown field = %d, want 400", st)
+	}
+	req, _ := http.NewRequest(http.MethodDelete, srv.URL+"/v1/providers/p_1?revision=1", nil)
+	req.Header.Set("Authorization", "Bearer "+r.mac.DeviceCredential)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("delete = %d", resp.StatusCode)
+	}
+}

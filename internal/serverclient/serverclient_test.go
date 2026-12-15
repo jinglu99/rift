@@ -291,3 +291,32 @@ func TestForward(t *testing.T) {
 		t.Fatalf("server down = %d %q", w.Code, e.Error)
 	}
 }
+
+func TestProvidersRoundTrip(t *testing.T) {
+	r := servertest.New(t)
+	ctx := context.Background()
+	s, _, err := Login(ctx, nil, r.URL, protocol.LoginRequest{Login: "admin", Password: servertest.AdminPassword, Device: device(protocol.KindComputer)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := New(s, nil)
+	p, err := c.PutProvider(ctx, protocol.ProviderConfig{ID: "p_1", Kind: protocol.ProviderAnthropic, Name: "网关", BaseURL: "https://api.example.com",
+		Models: []protocol.ModelInfo{{ID: "m"}}, HomeDeviceID: s.DeviceID})
+	if err != nil || p.Revision != 1 {
+		t.Fatalf("put = %+v %v", p, err)
+	}
+	if err := c.PutProviderRoute(ctx, protocol.ProviderDeviceRoute{ProviderID: "p_1", DeviceID: s.DeviceID, Mode: protocol.RouteOff}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := c.Providers(ctx)
+	if err != nil || len(list.Providers) != 1 || len(list.Routes) != 1 {
+		t.Fatalf("list = %+v %v", list, err)
+	}
+	var se *StatusError
+	if err := c.DeleteProvider(ctx, "p_1", 7); !errors.As(err, &se) || se.Status != http.StatusConflict {
+		t.Fatalf("stale delete err = %v", err)
+	}
+	if err := c.DeleteProvider(ctx, "p_1", 1); err != nil {
+		t.Fatal(err)
+	}
+}
