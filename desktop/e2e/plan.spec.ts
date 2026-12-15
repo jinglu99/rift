@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { launch, type Rig } from './launch';
+import { launch, openNewTask, type Rig } from './launch';
 
 let rig: Rig | undefined;
 test.afterEach(async () => {
@@ -12,7 +12,7 @@ const reply = (rig: Rig, text: string) =>
 
 async function newTask(rig: Rig, prompt: string, plan = false) {
   const { page } = rig;
-  await page.getByRole('button', { name: /^新建任务/ }).click();
+  await openNewTask(page);
   await expect(
     page.getByRole('button', { name: '项目', exact: true }),
   ).toHaveAttribute('title', rig.workdir);

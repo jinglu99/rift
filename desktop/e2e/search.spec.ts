@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { launch, riftdCall, type Rig } from './launch';
+import { launch, openNewTask, riftdCall, type Rig } from './launch';
 
 let rig: Rig | undefined;
 test.afterEach(async () => {
@@ -10,7 +10,7 @@ test.afterEach(async () => {
 });
 
 async function startTask(page: Page, prompt: string, project?: string) {
-  await page.getByRole('button', { name: /^新建任务/ }).click();
+  await openNewTask(page);
   if (project) {
     await page.getByRole('button', { name: '项目', exact: true }).click();
     await page.getByRole('option', { name: project }).click();
@@ -52,7 +52,7 @@ test('⌘K finds a task by what was said in it, opens it and jumps to that messa
   await hit.click();
 
   await expect(dialog(page)).toHaveCount(0);
-  await expect(page.locator('.head .title')).toHaveText('香蕉暗号');
+  await expect(page.locator('.head .title:visible')).toHaveText('香蕉暗号');
   await expect(first).toBeInViewport();
   await expect(page.getByRole('button', { name: '回到最新' })).toBeVisible();
 
@@ -93,5 +93,5 @@ test('search from a project menu covers only that project until the limit is rem
   await expect(results(page)).toHaveCount(2);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await expect(page.locator('.head .title')).toHaveText('共同的词 甲');
+  await expect(page.locator('.head .title:visible')).toHaveText('共同的词 甲');
 });
