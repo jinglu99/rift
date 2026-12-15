@@ -38,6 +38,6 @@
     '<div class="side-list">' + list + '</div>' +
     '<div class="side-foot">' +
       '<div class="nodes-mini">' + mini + '</div>' +
-      foot('nodes', 'server', '设备') + foot('settings', 'settings', '设置') +
+      foot('settings', 'settings', '设置') +
     '</div>';
 })();
