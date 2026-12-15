@@ -2,5 +2,13 @@
   "singleQuote": true,
   "printWidth": 80,
   "sortPackageJson": false,
-  "ignorePatterns": ["assets/**", ".expo/**", "dist/**", "ios/**", "android/**"]
+  "ignorePatterns": [
+    "assets/**",
+    ".expo/**",
+    "dist/**",
+    "ios/**",
+    "android/**",
+    "modules/*/android/build/**",
+    "modules/*/android/libs/**"
+  ]
 }

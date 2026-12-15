@@ -1,4 +1,4 @@
-import { type Fetch, httpClient, RiftError } from './client';
+import { httpClient, RiftError } from './client';
 
 const reply = (status: number, body: string) =>
   jest.fn(

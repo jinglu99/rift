@@ -3,7 +3,7 @@ import { act, render, screen } from '@testing-library/react-native';
 import type { Device } from '@shared/types';
 import type { RiftClient } from '@/rift/client';
 import { RiftContext } from '@/rift/context';
-import DevicesScreen from './devices';
+import DevicesScreen from '@/app/devices';
 
 jest.mock('react-native-safe-area-context', () => {
   const { View } = require('react-native');

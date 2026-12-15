@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'rift.node'
+version = '0.0.0'
+
+expoModule {
+  canBePublished false
+}
+
+android {
+  namespace "rift.node"
+}
+
+dependencies {
+  // make mobile-native publishes the gomobile AAR to libs/repo; app.config.js adds that repo to the project.
+  implementation 'rift:riftbind:0.0.0'
+}

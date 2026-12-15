@@ -34,6 +34,13 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "用来扫描电脑上的二维码，把这部手机加入 Rift",
+          "recordAudioAndroid": false
+        }
       ]
     ],
     "experiments": {
