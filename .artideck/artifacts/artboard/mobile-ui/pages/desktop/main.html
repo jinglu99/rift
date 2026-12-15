@@ -58,6 +58,30 @@
   .sbtn { height: 22px; padding: 0 8px; border: 0.5px solid var(--color-separator); border-radius: 6px; background: var(--color-surface); font: 500 12px/20px var(--font-body); color: var(--color-text-secondary); white-space: nowrap; }
   .sbtn.hover { border-color: var(--color-border-strong); color: var(--color-text); }
   .form-err { max-width: 720px; margin: 0 auto; font: 400 12px/16px var(--font-body); color: var(--color-error); padding: 0 4px 6px; }
+  /* 右侧栏是面板容器：顶部是已打开面板的标签和 +，空着或点 + 显示“添加面板”页（决策 0039） */
+  .ptab { display: inline-flex; align-items: center; gap: 2px; height: 28px; padding: 0 3px 0 10px; border-radius: var(--radius-control); font: 500 13px/18px var(--font-body); color: var(--color-text-secondary); }
+  .ptab.on { background: var(--color-fill); color: var(--color-text); }
+  .ptab .tnum { color: var(--color-text-tertiary); margin-left: 4px; }
+  .ptab .x { display: inline-flex; width: 22px; height: 22px; align-items: center; justify-content: center; color: var(--color-text-tertiary); }
+  .ibtn.on { background: var(--color-fill); color: var(--color-text); }
+  .addp { flex: 1; padding: 28px 20px 20px; overflow: hidden; }
+  .addp .eb { font: 500 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .addp h2 { margin: 4px 0 0; font: 600 20px/28px var(--font-body); color: var(--color-text); }
+  .addp p { margin: 6px 0 18px; font: 400 13px/19px var(--font-body); color: var(--color-text-secondary); }
+  .addp .row { display: flex; align-items: center; gap: 12px; padding: 12px 4px; border-bottom: 0.5px solid var(--color-separator); color: var(--color-text-tertiary); }
+  .addp .row:last-of-type { border-bottom: 0; }
+  .addp .row.off { opacity: 0.55; }
+  .addp .ic { display: inline-flex; width: 32px; height: 32px; align-items: center; justify-content: center; border-radius: 8px; background: var(--color-fill); color: var(--color-text-secondary); }
+  .addp .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .addp .nm { font: 500 14px/20px var(--font-body); color: var(--color-text); }
+  .addp .ds { font: 400 12px/17px var(--font-body); color: var(--color-text-tertiary); }
+  .addp .foot { margin-top: 16px; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .rv { flex: 1; padding: 8px; overflow: hidden; }
+  .rv .diff { margin: 4px 0 8px; border: 0.5px solid var(--color-separator); border-radius: 8px; padding: 0; flex: none; }
+  .rv .diff .hh { display: block; padding: 2px 8px; background: var(--color-code); font: 500 11px/18px var(--font-body); color: var(--color-text-tertiary); }
+  .arow { display: flex; align-items: center; gap: 8px; height: 34px; padding-right: 8px; border-radius: var(--radius-control); font: 400 13px/18px var(--font-body); color: var(--color-text-tertiary); }
+  .arow .n { color: var(--color-text); font-weight: 500; }
+  .adhead { display: flex; align-items: center; gap: 4px; padding: 8px 12px; border-bottom: 0.5px solid var(--color-separator); }
   .spin { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--color-separator); border-top-color: var(--color-text-tertiary); }
   /* 一轮进行中的排队与插话（决策 0037） */
   .queue { max-width: 720px; margin: 0 auto 8px; padding: 6px 6px 6px 12px; border: 0.5px solid var(--color-separator); border-radius: 12px; background: var(--color-surface); }
@@ -85,7 +109,7 @@
       <span class="route"><ryugi-icon name="laptop" size="12"></ryugi-icon>mbp · ~/code/rift</span>
       <span class="grow"></span>
       <span class="hbtn"><ryugi-icon name="smartphone" size="14"></ryugi-icon>手机上也在看</span>
-      <span class="hbtn line" id="panel-btn"><ryugi-icon name="panel-right" size="14"></ryugi-icon>改动 <span class="tnum">2</span></span>
+      <span class="hbtn line" id="panel-btn" title="右侧栏" style="width:30px;padding:0;justify-content:center"><ryugi-icon name="panel-right" size="14"></ryugi-icon></span>
       <span class="hbtn line"><ryugi-icon name="square" size="12"></ryugi-icon>中断</span>
       <span class="hbtn"><ryugi-icon name="ellipsis" size="16"></ryugi-icon></span>
     </div>
@@ -299,6 +323,55 @@
     err.textContent = '没能转到后台：background_tasks is not supported in this context (callback not registered)';
     comp.prepend(err);
   }
+  // 决策 0039：右侧栏按标签放面板；props.panels = add（添加面板页）/ review（审查）/ agents（子 agent 列表）/ agent（进入某个子 agent）
+  if (props.panels) {
+    var host = props.panels === 'agent' ? drawer : changes;
+    (props.panels === 'agent' ? changes : drawer).remove();
+    document.getElementById('panel-btn').classList.add('on');
+    var tabs = props.panels === 'add' ? [] : props.panels === 'review' ? [['审查', 2, true]] : [['审查', 2, false], ['子 agent', 2, true]];
+    var bar = host.querySelector('.itabs');
+    bar.innerHTML = tabs.map(function (t) {
+      return '<span class="ptab' + (t[2] ? ' on' : '') + '">' + t[0] + '<span class="tnum">' + t[1] + '</span><span class="x"><ryugi-icon name="x" size="12"></ryugi-icon></span></span>';
+    }).join('') + '<span style="flex:1"></span><span class="ibtn icon' + (props.panels === 'add' ? ' on' : '') + '"><ryugi-icon name="plus" size="14"></ryugi-icon></span>';
+    if (props.panels === 'agent') {
+      var head = document.createElement('div');
+      head.className = 'adhead';
+      head.innerHTML = '<span class="ibtn"><ryugi-icon name="chevron-left" size="14"></ryugi-icon>返回列表</span><span class="dtitle">子 agent · 查找 replay 的调用方</span><span class="st">已完成</span>';
+      bar.after(head);
+      document.getElementById('agent-card').classList.add('on');
+      document.getElementById('drawer-now').remove();
+    } else {
+      Array.prototype.slice.call(host.children).forEach(function (c) { if (c !== bar && !c.classList.contains('shandle')) c.remove(); });
+      var body = document.createElement('div');
+      if (props.panels === 'add') {
+        var rows = [
+          ['folder', '文件浏览器', '', ''], ['file-diff', '审查', '查看代码改动与审查结果', '⌘D'], ['bot', '子 agent', '查看子任务的进度与结果', ''],
+          ['activity', '后台任务', '', ''], ['message-circle', '新建侧边追问', '', ''], ['globe', '浏览器', '', ''], ['terminal', '终端', '', '']];
+        body.className = 'addp';
+        body.innerHTML = '<div class="eb">右侧栏</div><h2>添加面板</h2><p>在右侧追问、查看文件或使用工具，与主任务并行工作。</p>' + rows.map(function (r) {
+          var on = !!r[2];
+          return '<div class="row' + (on ? '' : ' off') + '"><span class="ic"><ryugi-icon name="' + r[0] + '" size="16"></ryugi-icon></span><span class="tx"><span class="nm">' + r[1] + '</span><span class="ds">' + (on ? r[2] : '即将推出') + '</span></span>' +
+            (r[3] ? '<span class="kbd">' + r[3] + '</span>' : '') + (on ? '<ryugi-icon name="chevron-right" size="14"></ryugi-icon>' : '') + '</div>';
+        }).join('') + '<div class="foot">也可通过顶部 + 按钮选择面板</div>';
+      } else if (props.panels === 'review') {
+        body.className = 'rv';
+        body.innerHTML =
+          '<div class="f on"><ryugi-icon name="file-pen" size="13"></ryugi-icon><span class="p">internal/stream/replay.go</span><span class="add tnum">+1</span><span class="del tnum">−1</span><ryugi-icon name="chevron-down" size="13"></ryugi-icon></div>' +
+          '<div class="diff"><span class="hh">编辑</span>' +
+          '<div><span class="ln"></span><span></span><span>  h.mu.RLock()</span></div>' +
+          '<div class="m"><span class="ln"></span><span class="del">−</span><span>  evs, err := h.store.Since(sess, lastSeq)</span></div>' +
+          '<div class="p"><span class="ln"></span><span class="add">+</span><span>  evs, err := h.store.Since(sess, lastSeq+1)</span></div>' +
+          '<div><span class="ln"></span><span></span><span>  h.mu.RUnlock()</span></div></div>' +
+          '<div class="f"><ryugi-icon name="file-plus" size="13"></ryugi-icon><span class="p">internal/stream/replay_test.go</span><span class="add tnum">+41</span><ryugi-icon name="chevron-right" size="13"></ryugi-icon></div>';
+      } else {
+        body.className = 'rv';
+        body.innerHTML =
+          '<div class="arow" style="padding-left:12px"><ryugi-icon name="bot" size="14"></ryugi-icon><span class="n grow">查找 replay 的调用方</span><span>已完成 · 5 步</span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>' +
+          '<div class="arow" style="padding-left:28px"><ryugi-icon name="bot" size="14"></ryugi-icon><span class="n grow">确认客户端怎么带 last_seq</span><span>出错 · 2 步</span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>';
+      }
+      host.appendChild(body);
+    }
+  } else
   if (props.agent) {
     changes.remove();
     document.getElementById('agent-card').classList.add('on');

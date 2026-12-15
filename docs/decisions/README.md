@@ -81,10 +81,11 @@
 | [0029](0029-desktop-bundles-riftd.md) | 桌面端自带 riftd 并管理它的后台服务（取代需求 F26） | 生效 |
 | [0030](0030-join-while-running.md) | riftd 运行中经本地接口加入服务端 | 生效 |
 | [0031](0031-conversation-folding-and-markdown.md) | 对话页折叠步骤、子 agent 收进卡片、回答按 Markdown 渲染 | 生效 |
-| [0032](0032-subagent-drawer.md) | 点子 agent 卡片在侧边抽屉里看它的完整对话 | 生效 |
+| [0032](0032-subagent-drawer.md) | 点子 agent 卡片在侧边抽屉里看它的完整对话 | 部分被 0039 取代 |
 | [0033](0033-rename-task.md) | 任务可以重命名：`PUT /v1/tasks/{id}/title` 和 `title` 事件 | 生效 |
 | [0034](0034-side-panel-resize.md) | 右侧栏宽度可以拖拽调整，保存在 localStorage | 生效 |
 | [0035](0035-follow-at-bottom.md) | 对话区只在底部时跟随新输出，往上翻后浮出“回到最新” | 生效 |
 | [0036](0036-slash-commands.md) | 输入框斜杠命令：riftd 向 Claude Code 要命令列表（`GET /v1/commands`），桌面端输入 `/` 弹出补全 | 生效 |
 | [0037](0037-queue-and-steer.md) | 一轮进行中可以排队或插话；排队消息存在 riftd，可改、撤回、转插话 | 生效 |
 | [0038](0038-step-run-state-stop-background.md) | 命令和子 agent 显示运行状态，可以单独终止、转到后台 | 生效 |
+| [0039](0039-side-panels.md) | 右侧栏改成面板容器：添加面板页、审查面板（前端生成差异，⌘D）、子 agent 面板；按任务记住打开的面板 | 生效 |

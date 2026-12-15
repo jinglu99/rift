@@ -96,7 +96,7 @@
       "page": "desktop",
       "w": 1280,
       "h": 800,
-      "title": "主界面 · 改动面板默认收起",
+      "title": "主界面 · 右侧栏默认收起",
       "x": 0,
       "y": 473
     },
@@ -135,9 +135,9 @@
       "page": "desktop",
       "w": 1280,
       "h": 800,
-      "title": "主界面 · 点「改动」展开面板",
+      "title": "主界面 · 右侧栏「审查」面板：点文件展开看差异（⌘D）",
       "props": {
-        "panel": true
+        "panels": "review"
       },
       "x": 1360,
       "y": 1433
@@ -147,9 +147,9 @@
       "page": "desktop",
       "w": 1280,
       "h": 800,
-      "title": "主界面 · 点子 agent 卡片打开抽屉看它的完整对话",
+      "title": "主界面 · 点子 agent 卡片，在「子 agent」面板里看它的完整对话",
       "props": {
-        "agent": true
+        "panels": "agent"
       },
       "x": 2720,
       "y": 1433
@@ -173,7 +173,7 @@
       "h": 800,
       "title": "主界面 · 拖动右侧栏左边缘调整宽度（悬停高亮，双击恢复 360px）",
       "props": {
-        "agent": true,
+        "panels": "agent",
         "resize": true
       },
       "x": 2720,
@@ -428,6 +428,30 @@
       },
       "x": 2720,
       "y": 473
+    },
+    "d-panels-add": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 右侧栏空着或点 + 时显示「添加面板」（本批只开放审查和子 agent）",
+      "props": {
+        "panels": "add"
+      },
+      "x": 4080,
+      "y": 1433
+    },
+    "d-panels-agents": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 「子 agent」面板列出本任务所有子 agent（嵌套的缩进）",
+      "props": {
+        "panels": "agents"
+      },
+      "x": 5440,
+      "y": 1433
     }
   },
   "groups": {
