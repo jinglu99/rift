@@ -303,40 +303,145 @@ func (h *Hub) ServeDial(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusUnauthorized, "这台设备的登录已失效，请重新登录")
 		return
 	}
-	targetID := r.URL.Query().Get("device")
-	if targetID == "" {
-		writeJSONError(w, http.StatusForbidden, "没有权限访问这台设备")
+	st, serr := h.open(r.Context(), caller, r.URL.Query().Get("device"))
+	if serr != nil {
+		if r.Context().Err() == nil {
+			writeJSONError(w, serr.Status, serr.Message)
+		}
 		return
 	}
-	targetOwner, allowed, err := h.opt.AuthorizeDial(r.Context(), caller, targetID)
-	if err != nil || !allowed {
-		writeJSONError(w, http.StatusForbidden, "没有权限访问这台设备")
+
+	// Target accepted; upgrade caller and splice.
+	callerWS, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		_ = st.target.Close()
+		close(st.ps.done)
 		return
+	}
+	sctx, scancel := context.WithTimeout(context.Background(), h.opt.MaxStreamLifetime)
+	callerConn := websocket.NetConn(sctx, callerWS, websocket.MessageBinary)
+
+	var closeOnce sync.Once
+	closeBoth := func() {
+		closeOnce.Do(func() {
+			scancel()
+			_ = callerConn.Close()
+			_ = st.target.Close()
+		})
+	}
+	if !h.register(st, caller, closeBoth) {
+		closeBoth()
+		close(st.ps.done)
+		return
+	}
+	defer func() {
+		closeBoth()
+		close(st.ps.done)
+		h.unregister(st.ps.id, caller.DeviceID, st.ps.targetDeviceID)
+	}()
+
+	up, down := h.splice(sctx, callerConn, st.target, closeBoth)
+	if h.opt.RecordUsage != nil && (up > 0 || down > 0) {
+		h.opt.RecordUsage(caller.UserID, up, down)
+	}
+	log.Printf("relay stream %s -> %s closed (%d up, %d down)", caller.DeviceID, st.ps.targetDeviceID, up, down)
+}
+
+// DialInternal opens a stream to targetID for a caller inside rift-server itself (the web gateway, decision 0077); the same checks and limits as ServeDial apply.
+func (h *Hub) DialInternal(ctx context.Context, caller Caller, targetID string) (net.Conn, error) {
+	st, serr := h.open(ctx, caller, targetID)
+	if serr != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		return nil, serr
+	}
+	lctx, lcancel := context.WithTimeout(context.Background(), h.opt.MaxStreamLifetime)
+	c := &internalConn{Conn: st.target}
+	c.close = func() {
+		c.once.Do(func() {
+			lcancel()
+			_ = st.target.Close()
+			close(st.ps.done)
+			h.unregister(st.ps.id, caller.DeviceID, targetID)
+			up, down := c.up.Load(), c.down.Load()
+			if h.opt.RecordUsage != nil && (up > 0 || down > 0) {
+				h.opt.RecordUsage(caller.UserID, up, down)
+			}
+		})
+	}
+	if !h.register(st, caller, func() { _ = c.Close() }) {
+		c.close()
+		return nil, &StatusError{Status: http.StatusServiceUnavailable, Message: "中转服务正在关闭"}
+	}
+	go func() {
+		<-lctx.Done()
+		_ = c.Close()
+	}()
+	return c, nil
+}
+
+type internalConn struct {
+	net.Conn
+	up, down atomic.Int64
+	once     sync.Once
+	close    func()
+}
+
+func (c *internalConn) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	c.down.Add(int64(n))
+	return n, err
+}
+
+func (c *internalConn) Write(b []byte) (int, error) {
+	n, err := c.Conn.Write(b)
+	c.up.Add(int64(n))
+	return n, err
+}
+
+func (c *internalConn) Close() error {
+	c.close()
+	return nil
+}
+
+// opened is a stream the target has accepted but nobody has spliced yet.
+type opened struct {
+	ps          *pendingStream
+	target      net.Conn
+	targetOwner string
+}
+
+// open runs the dial checks, notifies the target and waits for its accept.
+func (h *Hub) open(ctx context.Context, caller Caller, targetID string) (*opened, *StatusError) {
+	forbidden := &StatusError{Status: http.StatusForbidden, Message: "没有权限访问这台设备"}
+	if targetID == "" {
+		return nil, forbidden
+	}
+	targetOwner, allowed, err := h.opt.AuthorizeDial(ctx, caller, targetID)
+	if err != nil || !allowed {
+		return nil, forbidden
 	}
 
 	h.mu.Lock()
 	if h.closed {
 		h.mu.Unlock()
-		writeJSONError(w, http.StatusServiceUnavailable, "中转服务正在关闭")
-		return
+		return nil, &StatusError{Status: http.StatusServiceUnavailable, Message: "中转服务正在关闭"}
 	}
 	if !h.allowDialRateLocked(caller.DeviceID) {
 		h.mu.Unlock()
-		writeJSONError(w, http.StatusTooManyRequests, "中转连接太频繁，请稍后再试")
-		return
+		return nil, &StatusError{Status: http.StatusTooManyRequests, Message: "中转连接太频繁，请稍后再试"}
 	}
 	ctrl := h.controls[targetID]
 	if ctrl == nil {
 		h.mu.Unlock()
-		writeJSONError(w, http.StatusNotFound, "这台设备现在不在线")
-		return
+		return nil, &StatusError{Status: http.StatusNotFound, Message: "这台设备现在不在线"}
 	}
 	if h.callerCount[caller.DeviceID] >= h.opt.MaxCallerStreams ||
 		h.targetCount[targetID] >= h.opt.MaxTargetStreams ||
 		h.pendingCount[targetID] >= h.opt.MaxPendingPerTarget {
 		h.mu.Unlock()
-		writeJSONError(w, http.StatusTooManyRequests, "中转连接数已达上限，请稍后再试")
-		return
+		return nil, &StatusError{Status: http.StatusTooManyRequests, Message: "中转连接数已达上限，请稍后再试"}
 	}
 	sid := newStreamID()
 	ps := &pendingStream{
@@ -359,87 +464,60 @@ func (h *Hub) ServeDial(w http.ResponseWriter, r *http.Request) {
 		h.mu.Unlock()
 	}
 
-	if err := ctrl.send(r.Context(), protocol.RelayControl{Type: "incoming", Stream: sid}); err != nil {
+	if err := ctrl.send(ctx, protocol.RelayControl{Type: "incoming", Stream: sid}); err != nil {
 		cleanupPending()
-		writeJSONError(w, http.StatusNotFound, "这台设备现在不在线")
-		return
+		return nil, &StatusError{Status: http.StatusNotFound, Message: "这台设备现在不在线"}
 	}
 
-	var targetConn net.Conn
 	timer := time.NewTimer(h.opt.AcceptTimeout)
+	defer timer.Stop()
 	select {
-	case targetConn = <-ps.accepted:
-		timer.Stop()
+	case conn := <-ps.accepted:
+		return &opened{ps: ps, target: conn, targetOwner: targetOwner}, nil
 	case <-timer.C:
 		cleanupPending()
-		writeJSONError(w, http.StatusGatewayTimeout, "这台设备没有响应")
-		return
-	case <-r.Context().Done():
-		timer.Stop()
+		return nil, &StatusError{Status: http.StatusGatewayTimeout, Message: "这台设备没有响应"}
+	case <-ctx.Done():
 		cleanupPending()
-		return
+		return nil, &StatusError{Status: http.StatusGatewayTimeout, Message: "这台设备没有响应"}
 	}
+}
 
-	// Target accepted; upgrade caller and splice.
-	callerWS, err := websocket.Accept(w, r, nil)
-	if err != nil {
-		_ = targetConn.Close()
-		close(ps.done)
-		return
+// register records an accepted stream so the kick functions can close it; false when the hub is shutting down.
+func (h *Hub) register(st *opened, caller Caller, closeFn func()) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closed {
+		return false
 	}
-	sctx, scancel := context.WithTimeout(context.Background(), h.opt.MaxStreamLifetime)
-	callerConn := websocket.NetConn(sctx, callerWS, websocket.MessageBinary)
-
-	var closeOnce sync.Once
-	closeBoth := func() {
-		closeOnce.Do(func() {
-			scancel()
-			_ = callerConn.Close()
-			_ = targetConn.Close()
-		})
-	}
-
-	as := &activeStream{
-		id:             sid,
+	h.streams[st.ps.id] = &activeStream{
+		id:             st.ps.id,
 		callerDeviceID: caller.DeviceID,
 		callerUserID:   caller.UserID,
-		targetDeviceID: targetID,
-		targetOwnerID:  targetOwner,
-		close:          closeBoth,
+		targetDeviceID: st.ps.targetDeviceID,
+		targetOwnerID:  st.targetOwner,
+		close:          closeFn,
 	}
+	h.callerCount[caller.DeviceID]++
+	h.targetCount[st.ps.targetDeviceID]++
+	return true
+}
+
+func (h *Hub) unregister(sid, callerDeviceID, targetID string) {
 	h.mu.Lock()
-	if h.closed {
-		h.mu.Unlock()
-		closeBoth()
-		close(ps.done)
+	defer h.mu.Unlock()
+	if _, ok := h.streams[sid]; !ok {
 		return
 	}
-	h.streams[sid] = as
-	h.callerCount[caller.DeviceID]++
-	h.targetCount[targetID]++
-	h.mu.Unlock()
-
-	defer func() {
-		closeBoth()
-		close(ps.done)
-		h.mu.Lock()
-		delete(h.streams, sid)
-		h.callerCount[caller.DeviceID]--
-		if h.callerCount[caller.DeviceID] <= 0 {
-			delete(h.callerCount, caller.DeviceID)
-		}
-		h.targetCount[targetID]--
-		if h.targetCount[targetID] <= 0 {
-			delete(h.targetCount, targetID)
-		}
-		h.mu.Unlock()
-	}()
-
-	up, down := h.splice(sctx, callerConn, targetConn, closeBoth)
-	if h.opt.RecordUsage != nil && (up > 0 || down > 0) {
-		h.opt.RecordUsage(caller.UserID, up, down)
+	delete(h.streams, sid)
+	h.callerCount[callerDeviceID]--
+	if h.callerCount[callerDeviceID] <= 0 {
+		delete(h.callerCount, callerDeviceID)
 	}
-	log.Printf("relay stream %s -> %s closed (%d up, %d down)", caller.DeviceID, targetID, up, down)
+	h.targetCount[targetID]--
+	if h.targetCount[targetID] <= 0 {
+		delete(h.targetCount, targetID)
+	}
 }
 
 // ServeAccept handles GET /v1/relay/accept?stream=<id> from the target riftd.
