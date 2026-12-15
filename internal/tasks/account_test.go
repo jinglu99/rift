@@ -149,3 +149,40 @@ func TestInterruptOthers(t *testing.T) {
 		t.Fatalf("owner's task after interrupting everyone else = %s", got.Status)
 	}
 }
+
+// A shared user's agent runs as the owner's system user, so anything that is not a confined file tool is refused.
+func TestSharedUserCannotRunCommands(t *testing.T) {
+	e, share, _ := sharedEnv(t)
+	amy := Creator{UserID: "u_amy", Name: "Amy"}
+	for _, mode := range []protocol.PermissionMode{protocol.PermissionAll, protocol.PermissionAsk} {
+		task, err := e.createAs(amy, share, mode, "[[bash cat ~/.rift/account.json]]")
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.wait(t, task.ID, protocol.TaskIdle)
+		if res := find(e.events(t, task.ID), protocol.EventPermissionResolved); len(res) != 1 || res[0].Decision != protocol.DecisionDeny || res[0].Reason != protocol.ResolvedByPolicy {
+			t.Fatalf("%s: bash as amy = %+v, want denied by policy", mode, res)
+		}
+	}
+	mine := e.create(t, protocol.PermissionAll, "[[bash go test ./...]]")
+	e.wait(t, mine.ID, protocol.TaskIdle)
+	if res := find(e.events(t, mine.ID), protocol.EventPermissionResolved); len(res) != 1 || res[0].Decision != protocol.DecisionAllow {
+		t.Fatalf("owner's bash = %+v, want allowed", res)
+	}
+}
+
+// Questions and plans only ask the user, so a shared user still gets them.
+func TestSharedUserGetsQuestionsAndPlans(t *testing.T) {
+	e, share, _ := sharedEnv(t)
+	amy := Creator{UserID: "u_amy", Name: "Amy"}
+	for _, prompt := range []string{"[[ask]]", "[[plan]]"} {
+		task, err := e.createAs(amy, share, protocol.PermissionAll, prompt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.wait(t, task.ID, protocol.TaskWaiting)
+		if res := find(e.events(t, task.ID), protocol.EventPermissionResolved); len(res) != 0 {
+			t.Fatalf("%s: resolved by policy = %+v", prompt, res)
+		}
+	}
+}

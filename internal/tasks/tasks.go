@@ -827,6 +827,9 @@ func (m *Manager) permissionRequest(ctx context.Context, t *task, sess agent.Ses
 		mode = protocol.PermissionAsk
 	}
 	outcome, why := policy.Decide(mode, ev.Tool, ev.Input, allowed, t.always)
+	if t.t.CreatedBy != "" && !policy.Confined(ev.Tool) {
+		outcome, why = policy.Deny, "分享给你的设备上不能运行命令或使用这个工具"
+	}
 	if outcome == policy.Ask {
 		t.pending[ev.RequestID] = pendingReq{tool: ev.Tool, input: ev.Input}
 		return m.setStatus(ctx, t, protocol.TaskWaiting, "")
