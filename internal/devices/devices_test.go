@@ -127,6 +127,13 @@ func TestProxy(t *testing.T) {
 		}
 	}
 
+	// Staged attachments are uploaded to the device that will run the task; reading them is not a route of its own.
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/devices/d_B/v1/attachments", strings.NewReader("file bytes")))
+	if rec.Code != 201 || seen.URL.Path != "/v1/attachments" || body != "file bytes" {
+		t.Fatalf("attachments forward = %d, remote saw %s %s %q", rec.Code, seen.Method, seen.URL.Path, body)
+	}
+
 	// Withdrawing a queued message is the one DELETE under /v1/tasks that exists.
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/v1/devices/d_B/v1/tasks/t_1/queue/q_1", nil))
@@ -153,6 +160,8 @@ func TestProxy(t *testing.T) {
 		{http.MethodDelete, "/v1/devices/d_B/v1/workdirs/x", 404},
 		{http.MethodDelete, "/v1/devices/d_B/v1/events", 404},
 		{http.MethodPatch, "/v1/devices/d_B/v1/tasks/t_1/queue/q_1", 404},
+		{http.MethodGet, "/v1/devices/d_B/v1/attachments", 404},
+		{http.MethodDelete, "/v1/devices/d_B/v1/attachments", 404},
 	} {
 		seen = nil
 		rec := httptest.NewRecorder()
