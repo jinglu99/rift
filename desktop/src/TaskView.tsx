@@ -19,6 +19,8 @@ import {
   conversation,
   type DeviceTask,
   isLive,
+  type InitBlock,
+  initPending,
   pendingRequests,
   permissionTitle,
   queueOf,
@@ -194,6 +196,48 @@ function AgentRow({
   );
 }
 
+const initState = (b: InitBlock) =>
+  b.state === 'running'
+    ? ''
+    : b.state === 'done'
+      ? '已完成'
+      : b.state === 'stopped'
+        ? '已中断'
+        : b.error || '初始化脚本失败';
+
+// InitRow is the project's init script run before the first message; open while running or failed.
+function InitRow({ block }: { block: InitBlock }) {
+  const [open, setOpen] = useState<boolean | null>(null);
+  const shown = open ?? (block.state === 'running' || block.state === 'failed');
+  return (
+    <details className="tool" open={shown} aria-label="初始化脚本">
+      <summary
+        onClick={(e) => {
+          e.preventDefault();
+          setOpen(!shown);
+        }}
+      >
+        <Icon name="terminal" />
+        <span className="n grow">初始化脚本</span>
+        {block.state === 'running' ? (
+          <span className="spin" aria-label="进行中" />
+        ) : (
+          <span className={block.state === 'failed' ? 'denied' : 'cnt'}>
+            {initState(block)}
+          </span>
+        )}
+        <Icon name="chevron" />
+      </summary>
+      <pre
+        className={`init-out${block.state === 'failed' ? ' err' : ''}`}
+        aria-label="初始化脚本输出"
+      >
+        {block.output || (block.state === 'running' ? '' : '（没有输出）')}
+      </pre>
+    </details>
+  );
+}
+
 type BlocksProps = {
   items: Block[];
   workdir: string;
@@ -242,6 +286,8 @@ function Blocks({ items, workdir, onOpen, onStep }: BlocksProps) {
         return (
           <AgentRow key={b.key} card={b} onOpen={onOpen} onStep={onStep} />
         );
+      case 'init':
+        return <InitRow key={b.key} block={b} />;
     }
   });
 }
@@ -370,6 +416,9 @@ export function TaskView(props: {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const req = pending[0];
   const active = task.status === 'running' || task.status === 'waiting';
+  // Until the first message reaches the agent only queueing works (decision 0040).
+  const firstPending = useMemo(() => initPending(events), [events]);
+  const retryInit = firstPending && !active;
 
   useEffect(() => {
     setText('');
@@ -472,7 +521,9 @@ export function TaskView(props: {
 
   // While a permission waits, typed text is the reason for denying it, not a new message.
   const mode =
-    req && text.trim() ? 'send' : composerMode(active, !!text.trim());
+    req && text.trim()
+      ? 'send'
+      : composerMode(active || (firstPending && !!text.trim()), !!text.trim());
 
   const onStep: OnStep = async (id, action) => {
     setError('');
@@ -482,6 +533,8 @@ export function TaskView(props: {
         `${action === 'stop' ? '没能终止' : '没能转到后台'}：${r.error ?? '操作失败'}`,
       );
   };
+  const rerunInit = () =>
+    run(() => window.rift.retryInitScript(task.device, task.id));
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing || slash.onKeyDown(e)) return;
@@ -490,7 +543,7 @@ export function TaskView(props: {
       void respond('allow');
     } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !req) {
       e.preventDefault();
-      if (mode === 'queue') void send('steer');
+      if (mode === 'queue' && !firstPending) void send('steer');
     } else if (e.key === 'Enter' && !e.shiftKey && !req) {
       e.preventDefault();
       void send(mode === 'queue' ? 'queue' : undefined);
@@ -586,6 +639,20 @@ export function TaskView(props: {
           {error && (
             <div className="form-err" role="alert">
               {error}
+            </div>
+          )}
+          {retryInit && (
+            <div className="init-retry">
+              <span className="meta grow">
+                第一条消息还没交给 Agent，改好项目的初始化脚本后可以重新运行。
+              </span>
+              <button
+                className="btn primary"
+                onClick={rerunInit}
+                disabled={disabled}
+              >
+                重新运行初始化脚本
+              </button>
             </div>
           )}
           <QueueList queue={queue} disabled={disabled} actions={queueActions} />
@@ -701,14 +768,16 @@ export function TaskView(props: {
                 </button>
               ) : mode === 'queue' ? (
                 <>
-                  <button
-                    className="btn secondary sm"
-                    title="立刻交给正在进行的这一轮"
-                    onClick={() => send('steer')}
-                    disabled={disabled || !!req}
-                  >
-                    插话<span className="kbd">⌘↵</span>
-                  </button>
+                  {!firstPending && (
+                    <button
+                      className="btn secondary sm"
+                      title="立刻交给正在进行的这一轮"
+                      onClick={() => send('steer')}
+                      disabled={disabled || !!req}
+                    >
+                      插话<span className="kbd">⌘↵</span>
+                    </button>
+                  )}
                   <button
                     className="btn primary sm"
                     title="这一轮结束后再发"

@@ -95,7 +95,9 @@ test('a task runs on another device, chosen as the execution device', async () =
   );
   await page.getByRole('button', { name: '新建任务' }).click();
   await page.getByLabel('执行设备').selectOption({ label: 'box' });
-  await expect(page.getByLabel('工作目录')).toHaveValue(real);
+  await expect(
+    page.getByRole('button', { name: '项目', exact: true }),
+  ).toHaveAttribute('title', real);
   await page.getByLabel('要做的事').fill('[[bash go test ./...]]');
   await page.getByLabel('要做的事').press('Enter');
 

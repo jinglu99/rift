@@ -11,9 +11,11 @@ import type {
   PermissionDecisionRequest,
   PermissionDecisionResponse,
   PermissionMode,
+  Project,
   SendMessageRequest,
   SlashCommand,
   Task,
+  UpdateProjectRequest,
 } from '../../shared/types';
 
 export type { Connection, DeviceNotice, Reply, ServiceState };
@@ -26,7 +28,6 @@ export type Rift = {
   info(): Promise<Reply<Info>>;
   // link is "<server URL>#<join code>"; resolves with the updated info once joined.
   join(link: string): Promise<Reply<Info>>;
-  workdirs(device: string): Promise<Reply<string[]>>;
   devices(): Promise<Reply<Device[]>>;
   // 409 when this device has not joined Rift yet; 'client' asks for a phone link instead of an install command.
   joinCommand(kind?: 'client'): Promise<Reply<JoinCommandResponse>>;
@@ -34,6 +35,15 @@ export type Rift = {
   // Opens an http or https address in the default browser; other addresses are ignored.
   openExternal(url: string): Promise<void>;
   addWorkdir(): Promise<Reply<string[]> | null>;
+  // Takes a directory off this device's allowlist; other devices remove their own.
+  removeWorkdir(path: string): Promise<Reply<string[]>>;
+  projects(device: string): Promise<Reply<Project[]>>;
+  updateProject(
+    device: string,
+    req: UpdateProjectRequest,
+  ): Promise<Reply<Project>>;
+  // Reveals a project of this device in Finder; any other path is ignored.
+  showInFolder(path: string): Promise<void>;
   // device is '' for this device, otherwise a device ID from devices().
   createTask(device: string, req: CreateTaskRequest): Promise<Reply<Task>>;
   send(
@@ -69,6 +79,7 @@ export type Rift = {
     toolUseId: string,
     action: 'stop' | 'background',
   ): Promise<Reply<unknown>>;
+  retryInitScript(device: string, id: string): Promise<Reply<unknown>>;
   setPermissionMode(
     device: string,
     id: string,

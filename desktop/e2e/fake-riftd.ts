@@ -37,7 +37,7 @@ export function startFakeRiftd(socket: string): Promise<FakeRiftd> {
       return;
     }
     if (route === 'GET /v1/info') return json(res, 200, info);
-    if (route === 'GET /v1/workdirs') return json(res, 200, []);
+    if (route === 'GET /v1/projects') return json(res, 200, []);
     if (route === 'GET /v1/devices') {
       const me: Device = { info, online: true, local: true };
       return json(res, 200, [me]);

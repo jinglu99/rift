@@ -3,6 +3,7 @@ import { Icon } from './Icon';
 import { useEffect, useRef, useState } from 'react';
 import { TitleEditor } from './TitleEditor';
 import { type DeviceTask, groupTasks } from '../../shared/state';
+import { ProjectIcon } from './ProjectIcon';
 import { sortDevices } from '../../shared/devices';
 import { loadCollapsed, toggleCollapsed } from './collapse';
 import type { Device, Info, Task } from '../../shared/types';
@@ -70,6 +71,7 @@ export function Sidebar(props: {
   settingsOpen: boolean;
   onSettings: () => void;
   now: Date;
+  projectName?: (device: string, workdir: string) => string | undefined;
 }) {
   const devices = props.devices.length
     ? sortDevices(props.devices).map((d) => ({
@@ -84,6 +86,7 @@ export function Sidebar(props: {
       .filter((d) => !d.local)
       .map((d) => d.info.device_id),
     props.deviceName,
+    props.projectName,
   );
   const [collapsed, setCollapsed] = useState(() =>
     loadCollapsed(window.localStorage),
@@ -109,9 +112,7 @@ export function Sidebar(props: {
         {groups.length === 0 && (
           <>
             <div className="sec">还没有任务</div>
-            <div className="empty-hint">
-              新建的任务会按设备和工作目录排在这里
-            </div>
+            <div className="empty-hint">新建的任务会按设备和项目排在这里</div>
           </>
         )}
         {groups.map((g) => {
@@ -137,6 +138,7 @@ export function Sidebar(props: {
                         onToggle={() => toggle(d.key)}
                         className="sec dir"
                         title={d.workdir}
+                        icon={d.project ? d.name.split(' · ')[0] : undefined}
                       >
                         {d.name}
                       </GroupHead>
@@ -212,6 +214,8 @@ function GroupHead(props: {
   onToggle: () => void;
   className: string;
   title?: string;
+  // Project name to draw a letter icon for; plain directories get none.
+  icon?: string;
   children: string;
 }) {
   return (
@@ -224,6 +228,7 @@ function GroupHead(props: {
       <span className="chev">
         <Icon name="chevron" size={12} />
       </span>
+      {props.icon !== undefined && <ProjectIcon name={props.icon} size={14} />}
       <span className="name">{props.children}</span>
       {!props.open && props.waiting > 0 && (
         <span className="wait tnum" aria-label={`${props.waiting} 个等你处理`}>

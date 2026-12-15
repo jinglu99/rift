@@ -2,16 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { sortDevices } from '../../shared/devices';
 import { agentName, modeName } from '../../shared/format';
 import { Icon } from './Icon';
+import { ProjectIcon } from './ProjectIcon';
 import { SlashMenu, useSlash } from './SlashMenu';
+import { projectLabels, sortProjects } from '../../shared/projects';
 import type {
   AgentKind,
   Device,
   Info,
   PermissionMode,
+  Project,
   Task,
 } from '../../shared/types';
-
-const ADD = '\u0000add';
 
 // '' is this device; others are addressed by device ID through the local riftd.
 type Choice = { id: string; name: string; info: Info | null };
@@ -23,16 +24,105 @@ function choices(info: Info | null, devices: Device[]): Choice[] {
   return [{ id: '', name: info?.name ?? '本机', info }, ...remote];
 }
 
+const NONE: Project[] = [];
+
+// ProjectPicker is a drawn dropdown so each option can show the project's icon.
+function ProjectPicker(props: {
+  projects: Project[];
+  value: string;
+  empty: string;
+  onPick: (path: string) => void;
+  onAdd?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const labels = projectLabels(props.projects);
+  const current = props.projects.find((p) => p.path === props.value);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+
+  const pick = (fn: () => void) => {
+    setOpen(false);
+    fn();
+  };
+
+  return (
+    <div className="fld ppick" ref={ref}>
+      <span className="fl">项目</span>
+      <button
+        type="button"
+        className="fv"
+        aria-label="项目"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        title={current?.path}
+        onClick={() => setOpen((o) => !o)}
+      >
+        {current ? (
+          <>
+            <ProjectIcon name={current.name} size={16} />
+            <span className="fv">{labels.get(current.path)}</span>
+          </>
+        ) : (
+          <span className="fv">{props.empty}</span>
+        )}
+      </button>
+      {open && (
+        <div className="slash" role="listbox" aria-label="选择项目">
+          {sortProjects(props.projects).map((p) => (
+            <div
+              key={p.path}
+              role="option"
+              aria-selected={p.path === props.value}
+              className={`slash-row${p.path === props.value ? ' on' : ''}`}
+              title={p.path}
+              onClick={() => pick(() => props.onPick(p.path))}
+            >
+              <ProjectIcon name={p.name} size={16} />
+              <span className="slash-name">{labels.get(p.path)}</span>
+            </div>
+          ))}
+          {props.onAdd && (
+            <div
+              role="option"
+              aria-selected={false}
+              className="slash-row"
+              onClick={() => pick(props.onAdd!)}
+            >
+              <span className="slash-hint">添加项目…</span>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function NewTask(props: {
   info: Info | null;
   devices: Device[];
   online: boolean;
+  // Projects per device ('' is this one), loaded by App; onProjects reloads one device.
+  projects: Record<string, Project[] | undefined>;
+  onProjects: (device: string) => Promise<Project[] | null>;
   onCreated: (t: Task, device: string) => void;
 }) {
   const [prompt, setPrompt] = useState('');
   const [device, setDevice] = useState('');
-  const [workdirs, setWorkdirs] = useState<string[]>([]);
   const [workdir, setWorkdir] = useState('');
+  const [runInit, setRunInit] = useState(true);
   const [mode, setMode] = useState<PermissionMode>('ask');
   const [agent, setAgent] = useState<AgentKind>('claude-code');
   const [error, setError] = useState('');
@@ -49,36 +139,44 @@ export function NewTask(props: {
 
   // A device that went offline falls back to this one.
   const target = chosen.id;
+  const projects = props.projects[target] ?? NONE;
+  const { onProjects } = props;
   useEffect(() => {
-    if (!props.online) return;
-    let live = true;
-    void window.rift.workdirs(target).then((r) => {
-      if (!live) return;
-      const dirs = r.ok ? r.data : [];
-      setWorkdirs(dirs);
-      setWorkdir((w) => (w && dirs.includes(w) ? w : (dirs[0] ?? '')));
-    });
-    return () => {
-      live = false;
-    };
-  }, [props.online, target]);
+    if (props.online) void onProjects(target);
+  }, [props.online, target, onProjects]);
+
+  // Default to the most recently used project once the list arrives.
+  useEffect(() => {
+    setWorkdir((w) =>
+      w && projects.some((p) => p.path === w)
+        ? w
+        : (sortProjects(projects)[0]?.path ?? ''),
+    );
+  }, [projects]);
+
+  const project = projects.find((p) => p.path === workdir);
+  const hasScript = !!project?.init_script?.trim();
+
+  const pickProject = (path: string) => {
+    setWorkdir(path);
+    setRunInit(true);
+  };
 
   const pickDevice = (id: string) => {
     setDevice(id);
-    setWorkdirs([]);
     setWorkdir('');
   };
 
-  const addWorkdir = async () => {
+  const addProject = async () => {
     const r = await window.rift.addWorkdir();
     if (!r) return;
     if (!r.ok) {
       setError(r.error);
       return;
     }
-    const added = r.data.find((d) => !workdirs.includes(d));
-    setWorkdirs(r.data);
-    if (added) setWorkdir(added);
+    const added = r.data.find((d) => !projects.some((p) => p.path === d));
+    await onProjects('');
+    if (added) pickProject(added);
   };
 
   const slash = useSlash(
@@ -91,7 +189,7 @@ export function NewTask(props: {
     const p = prompt.trim();
     if (!p || busy) return;
     if (!workdir) {
-      setError('先选一个工作目录');
+      setError('先选一个项目');
       return;
     }
     setBusy(true);
@@ -102,6 +200,7 @@ export function NewTask(props: {
       permission_mode: mode,
       prompt: p,
       client_msg_id: crypto.randomUUID(),
+      ...(hasScript && !runInit ? { skip_init_script: true } : {}),
     });
     setBusy(false);
     if (r.ok) props.onCreated(r.data, chosen.id);
@@ -190,32 +289,17 @@ export function NewTask(props: {
                   </option>
                 </select>
               </label>
-              <label className="fld">
-                <span className="fl">工作目录</span>
-                <select
-                  className="fv mono"
-                  aria-label="工作目录"
-                  value={workdir}
-                  onChange={(e) => {
-                    if (e.target.value === ADD) void addWorkdir();
-                    else setWorkdir(e.target.value);
-                  }}
-                >
-                  {workdirs.length === 0 && (
-                    <option value="">
-                      {chosen.id
-                        ? '这台设备还没有允许的目录，请在它上面添加'
-                        : '还没有允许的目录'}
-                    </option>
-                  )}
-                  {workdirs.map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                  {!chosen.id && <option value={ADD}>添加目录…</option>}
-                </select>
-              </label>
+              <ProjectPicker
+                projects={projects}
+                value={workdir}
+                empty={
+                  chosen.id
+                    ? '这台设备还没有项目，请在它上面添加'
+                    : '还没有项目'
+                }
+                onPick={pickProject}
+                onAdd={chosen.id ? undefined : () => void addProject()}
+              />
               <label className="fld">
                 <span className="fl">权限</span>
                 <select
@@ -241,6 +325,16 @@ export function NewTask(props: {
               </button>
             </div>
           </div>
+          {hasScript && (
+            <label className="init-opt">
+              <input
+                type="checkbox"
+                checked={runInit}
+                onChange={(e) => setRunInit(e.target.checked)}
+              />
+              运行初始化脚本
+            </label>
+          )}
         </div>
       </div>
     </main>

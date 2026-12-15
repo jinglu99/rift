@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { NewTask } from './NewTask';
 import { SettingsView } from './SettingsView';
 import { Sidebar } from './Sidebar';
@@ -11,7 +11,8 @@ import {
 import { checkTitle } from './rename';
 import { TaskView } from './TaskView';
 import type { ServiceState } from './rift';
-import type { Device, Info } from '../../shared/types';
+import { projectNamer } from '../../shared/projects';
+import type { Device, Info, Project } from '../../shared/types';
 
 function useNow(ms: number): Date {
   const [now, setNow] = useState(() => new Date());
@@ -79,6 +80,7 @@ export function App() {
   const [devices, setDevices] = useState<Device[]>([]);
   const [service, setService] = useState<ServiceState>({ state: 'starting' });
   const [notice, setNotice] = useState('');
+  const [projects, setProjects] = useState<Record<string, Project[]>>({});
   const routed = useRef(false);
   const now = useNow(30_000);
   const online = state.connection === 'up';
@@ -123,6 +125,24 @@ export function App() {
     const t = setInterval(load, settingsOpen ? 5_000 : 15_000);
     return () => clearInterval(t);
   }, [online, settingsOpen]);
+
+  const loadProjects = useCallback(async (device: string) => {
+    const r = await window.rift.projects(device);
+    if (!r.ok) return null;
+    setProjects((p) => ({ ...p, [device]: r.data }));
+    return r.data;
+  }, []);
+
+  // Projects of this device and of the other online devices, for names and icons.
+  const onlineRemote = devices
+    .filter((d) => d.online && !d.local)
+    .map((d) => d.info.device_id)
+    .join('\n');
+  useEffect(() => {
+    if (!online) return;
+    for (const d of ['', ...(onlineRemote ? onlineRemote.split('\n') : [])])
+      void loadProjects(d);
+  }, [online, onlineRemote, loadProjects]);
 
   const select = (id: string | null) => {
     setSelected(id);
@@ -195,6 +215,8 @@ export function App() {
           void window.rift.devices().then((r) => r.ok && setDevices(r.data));
         }}
         onRefresh={loadInfo}
+        projects={projects}
+        onProjects={loadProjects}
       />
     );
   else if (task)
@@ -214,7 +236,12 @@ export function App() {
         info={info}
         devices={devices}
         online={online}
-        onCreated={(t, device) => select(taskKey(device, t.id))}
+        projects={projects}
+        onProjects={loadProjects}
+        onCreated={(t, device) => {
+          void loadProjects(device);
+          select(taskKey(device, t.id));
+        }}
       />
     );
 
@@ -224,6 +251,7 @@ export function App() {
         tasks={tasks}
         selected={task && !settingsOpen ? task.key : null}
         deviceName={deviceName}
+        projectName={projectNamer(projects)}
         onSelect={select}
         onRename={(t, title) => void rename(t, title)}
         onNew={() => select(null)}

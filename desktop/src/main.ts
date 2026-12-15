@@ -18,7 +18,9 @@ import type {
   Info,
   PermissionDecisionRequest,
   PermissionMode,
+  Project,
   SendMessageRequest,
+  UpdateProjectRequest,
 } from '../../shared/types';
 
 if (started) {
@@ -91,9 +93,6 @@ app.whenReady().then(() => {
   ipcMain.handle('riftd:join', (_e, link: string) =>
     riftdRequest('POST', '/v1/join', { link: String(link ?? '') }),
   );
-  ipcMain.handle('riftd:workdirs', (_e, device: string) =>
-    riftdRequest('GET', devicePath(String(device ?? ''), '/v1/workdirs')),
-  );
   ipcMain.handle('riftd:devices', () => riftdRequest('GET', '/v1/devices'));
   ipcMain.handle('riftd:join-command', (_e, kind?: string) =>
     riftdRequest(
@@ -120,6 +119,27 @@ app.whenReady().then(() => {
       : await dialog.showOpenDialog(opts);
     if (r.canceled || r.filePaths.length === 0) return null;
     return riftdRequest('POST', '/v1/workdirs', { path: r.filePaths[0] });
+  });
+  ipcMain.handle('riftd:remove-workdir', (_e, dir: string) =>
+    riftdRequest('DELETE', '/v1/workdirs', { path: String(dir ?? '') }),
+  );
+  ipcMain.handle('riftd:projects', (_e, device: string) =>
+    riftdRequest('GET', devicePath(String(device ?? ''), '/v1/projects')),
+  );
+  ipcMain.handle(
+    'riftd:update-project',
+    (_e, device: string, req: UpdateProjectRequest) =>
+      riftdRequest('PUT', devicePath(String(device ?? ''), '/v1/projects'), {
+        path: String(req?.path ?? ''),
+        name: String(req?.name ?? ''),
+        init_script: String(req?.init_script ?? ''),
+      }),
+  );
+  // Only paths riftd lists as this device's projects, so the renderer cannot point Finder anywhere.
+  ipcMain.handle('rift:show-in-folder', async (_e, dir: unknown) => {
+    const r = await riftdRequest<Project[]>('GET', '/v1/projects');
+    if (r.ok && r.data.some((p) => p.path === dir))
+      shell.showItemInFolder(String(dir));
   });
   ipcMain.handle(
     'riftd:create-task',
@@ -176,6 +196,9 @@ app.whenReady().then(() => {
         'POST',
         `${task(device, id)}/steps/${encodeURIComponent(toolUseId)}/${action === 'background' ? 'background' : 'stop'}`,
       ),
+  );
+  ipcMain.handle('riftd:retry-init-script', (_e, device: string, id: string) =>
+    riftdRequest('POST', `${task(device, id)}/init-script/retry`),
   );
   ipcMain.handle(
     'riftd:permission-mode',

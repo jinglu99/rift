@@ -6,12 +6,16 @@ const rift: Rift = {
   retryService: () => ipcRenderer.invoke('rift:service-retry'),
   info: () => ipcRenderer.invoke('riftd:info'),
   join: (link) => ipcRenderer.invoke('riftd:join', link),
-  workdirs: (device) => ipcRenderer.invoke('riftd:workdirs', device),
   devices: () => ipcRenderer.invoke('riftd:devices'),
   joinCommand: (kind) => ipcRenderer.invoke('riftd:join-command', kind),
   copy: (text) => ipcRenderer.invoke('rift:copy', text),
   openExternal: (url) => ipcRenderer.invoke('rift:open-external', url),
   addWorkdir: () => ipcRenderer.invoke('riftd:add-workdir'),
+  removeWorkdir: (path) => ipcRenderer.invoke('riftd:remove-workdir', path),
+  projects: (device) => ipcRenderer.invoke('riftd:projects', device),
+  updateProject: (device, req) =>
+    ipcRenderer.invoke('riftd:update-project', device, req),
+  showInFolder: (path) => ipcRenderer.invoke('rift:show-in-folder', path),
   createTask: (device, req) =>
     ipcRenderer.invoke('riftd:create-task', device, req),
   send: (device, id, req) => ipcRenderer.invoke('riftd:send', device, id, req),
@@ -28,6 +32,8 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:queue-resume', device, id),
   stepAction: (device, id, toolUseId, action) =>
     ipcRenderer.invoke('riftd:step', device, id, toolUseId, action),
+  retryInitScript: (device, id) =>
+    ipcRenderer.invoke('riftd:retry-init-script', device, id),
   setPermissionMode: (device, id, mode) =>
     ipcRenderer.invoke('riftd:permission-mode', device, id, mode),
   setTitle: (device, id, title) =>

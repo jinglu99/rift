@@ -1,8 +1,9 @@
 import { type FormEvent, useState } from 'react';
 import { DevicesSection } from './Devices';
+import { type ProjectRef, ProjectSettings, ProjectsSection } from './Projects';
 import { joinLink } from './join';
 import type { ServiceState } from './rift';
-import type { Device, Info } from '../../shared/types';
+import type { Device, Info, Project } from '../../shared/types';
 
 function ServerSection({
   info,
@@ -132,7 +133,38 @@ export function SettingsView(props: {
   now: Date;
   onJoined: (info: Info) => void;
   onRefresh: () => void;
+  projects: Record<string, Project[] | undefined>;
+  onProjects: (device: string) => Promise<Project[] | null>;
 }) {
+  const [open, setOpen] = useState<ProjectRef | null>(null);
+  const project = open
+    ? props.projects[open.device]?.find((p) => p.path === open.path)
+    : undefined;
+  if (open && project)
+    return (
+      <main className="main">
+        <div className="head">
+          <span className="title">项目设置</span>
+        </div>
+        <div className="page">
+          <div className="inner">
+            <ProjectSettings
+              key={`${open.device}:${open.path}`}
+              project={project}
+              device={open.device}
+              deviceName={
+                open.device
+                  ? (props.devices.find((d) => d.info.device_id === open.device)
+                      ?.info.name ?? open.device)
+                  : (props.info?.name ?? '本机')
+              }
+              onProjects={props.onProjects}
+              onBack={() => setOpen(null)}
+            />
+          </div>
+        </div>
+      </main>
+    );
   return (
     <main className="main">
       <div className="head">
@@ -149,6 +181,13 @@ export function SettingsView(props: {
             info={props.info}
             online={props.online}
             service={props.service}
+          />
+          <ProjectsSection
+            info={props.info}
+            devices={props.devices}
+            projects={props.projects}
+            onProjects={props.onProjects}
+            onOpen={setOpen}
           />
           <DevicesSection devices={props.devices} now={props.now} />
         </div>

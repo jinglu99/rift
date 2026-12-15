@@ -11,7 +11,9 @@ test.afterEach(async () => {
 async function newTask(rig: Rig, prompt: string) {
   const { page } = rig;
   await page.getByRole('button', { name: '新建任务' }).click();
-  await expect(page.getByLabel('工作目录')).toHaveValue(rig.workdir);
+  await expect(
+    page.getByRole('button', { name: '项目', exact: true }),
+  ).toHaveAttribute('title', rig.workdir);
   await page.getByLabel('要做的事').fill(prompt);
   await page.getByLabel('要做的事').press('Enter');
 }
@@ -77,7 +79,9 @@ test('typing / lists Claude commands, picks one and sends it as typed', async ()
   rig = await launch();
   const { page } = rig;
   await page.getByRole('button', { name: '新建任务' }).click();
-  await expect(page.getByLabel('工作目录')).toHaveValue(rig.workdir);
+  await expect(
+    page.getByRole('button', { name: '项目', exact: true }),
+  ).toHaveAttribute('title', rig.workdir);
   const prompt = page.getByLabel('要做的事');
   await prompt.pressSequentially('/');
   const menu = page.getByRole('listbox', { name: '斜杠命令' });

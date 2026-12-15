@@ -66,6 +66,8 @@ export type DirGroup<T extends DeviceTask = DeviceTask> = {
   key: string;
   workdir: string;
   name: string;
+  // The directory is a project on its device, so name is the project's.
+  project: boolean;
   tasks: T[];
   waiting: number;
 };
@@ -91,10 +93,12 @@ const waitingIn = (tasks: Task[]) =>
 
 // Tasks grouped by device, then working directory. This device ('') comes first, then devices in
 // the given order; devices missing from it still show, by name. Newest directories and tasks first.
+// projectName names directories that are projects on their device; others show the directory name.
 export function groupTasks<T extends DeviceTask>(
   tasks: T[],
   order: string[],
   deviceName: (device: string) => string,
+  projectName?: (device: string, workdir: string) => string | undefined,
 ): DeviceGroup<T>[] {
   const byDevice = new Map<string, Map<string, T[]>>();
   for (const t of tasks) {
@@ -113,10 +117,12 @@ export function groupTasks<T extends DeviceTask>(
     const dirs = [...dirMap]
       .map(([workdir, list]): DirGroup<T> => {
         const sorted = [...list].sort((a, b) => time(b) - time(a));
+        const project = projectName?.(device, workdir);
         return {
           key: `dir:${device}:${workdir}`,
           workdir,
-          name: dirName(workdir),
+          name: project ?? dirName(workdir),
+          project: project !== undefined,
           tasks: sorted,
           waiting: waitingIn(sorted),
         };
@@ -296,10 +302,30 @@ export type AgentCard = {
   items: Block[];
 };
 
+// InitBlock is the project init script run that precedes the first message (decision 0040).
+export type InitBlock = {
+  kind: 'init';
+  key: string;
+  state: 'running' | 'done' | 'failed' | 'stopped';
+  output: string;
+  error: string;
+};
+
 export type Block =
   | Exclude<FeedItem, { kind: 'tool' }>
   | { kind: 'steps'; key: string; steps: Step[] }
-  | AgentCard;
+  | AgentCard
+  | InitBlock;
+
+// initPending: the task's first message is still waiting for its init script.
+export function initPending(events: Event[]): boolean {
+  let started = false;
+  for (const e of events) {
+    if (e.type === 'user_message') return false;
+    if (e.type === 'init_script_start') started = true;
+  }
+  return started;
+}
 
 const agentTools = new Set(['Agent', 'Task']);
 
@@ -316,6 +342,7 @@ export function conversation(events: Event[]): Block[] {
   const boxOf = (e: Event) =>
     (e.parent_tool_use_id && boxes.get(e.parent_tool_use_id)) || main;
   const all = () => [main, ...boxes.values()];
+  let init: InitBlock | null = null;
   const endTurn = () => {
     for (const b of all()) {
       if (b.live) b.live.streaming = false;
@@ -325,6 +352,32 @@ export function conversation(events: Event[]): Block[] {
   };
   for (const e of events) {
     switch (e.type) {
+      // One step at the top however often it reran; a rerun starts it over.
+      case 'init_script_start':
+        if (!init) {
+          init = {
+            kind: 'init',
+            key: 'init',
+            state: 'running',
+            output: '',
+            error: '',
+          };
+          main.items.unshift(init);
+        }
+        Object.assign(init, { state: 'running', output: '', error: '' });
+        break;
+      case 'init_script_output':
+        if (init) init.output += e.text ?? '';
+        break;
+      case 'init_script_done':
+        if (!init) break;
+        init.error = e.text ?? '';
+        init.state = !e.is_error
+          ? 'done'
+          : e.text === '初始化脚本被中断'
+            ? 'stopped'
+            : 'failed';
+        break;
       case 'user_message':
         for (const b of all()) b.live = null;
         main.items.push({ kind: 'user', key: key(e), text: e.text ?? '' });

@@ -138,3 +138,29 @@ describe('dirName', () => {
     expect(dirName(path)).toBe(want);
   });
 });
+
+describe('groupTasks with project names', () => {
+  it('titles directories by their project and falls back to the directory name', () => {
+    const projects: Record<string, string> = {
+      '/me/rift': '桌面端',
+      'nB|/srv/rift': '服务器',
+    };
+    const groups = groupTasks(
+      [
+        task('', 'a', '/me/rift', '09:00'),
+        task('', 'b', '/me/old', '08:00'),
+        task('nB', 'c', '/srv/rift', '07:00'),
+      ],
+      ['nB'],
+      name,
+      (device, dir) => projects[device ? `${device}|${dir}` : dir],
+    );
+    expect(
+      groups.flatMap((g) => g.dirs.map((d) => [d.name, d.project, d.workdir])),
+    ).toEqual([
+      ['桌面端', true, '/me/rift'],
+      ['old', false, '/me/old'],
+      ['服务器', true, '/srv/rift'],
+    ]);
+  });
+});
