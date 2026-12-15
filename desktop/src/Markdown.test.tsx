@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { Markdown, MdImages, MdLink } from './Markdown';
+import { Markdown, MdImages, MdLink, MdLinks } from './Markdown';
 import type { ImageLoader } from './mdimage';
+import type { ExistsLoader } from './pathlinks';
 
 const html = (text: string) =>
   renderToStaticMarkup(<Markdown text={text} open={() => {}} />);
@@ -101,6 +102,59 @@ describe('Markdown images', () => {
   });
 });
 
+describe('Markdown paths', () => {
+  const kinds: Record<string, 'file' | 'dir'> = {
+    'a/b.go': 'file',
+    docs: 'dir',
+    'c.ts': 'file',
+  };
+  const exists: ExistsLoader = {
+    peek: (rel) => kinds[rel] ?? null,
+    check: async (rel) => kinds[rel] ?? null,
+  };
+  const withLinks = (text: string) =>
+    renderToStaticMarkup(
+      <MdLinks.Provider
+        value={{ workdir: '/w', exists, openPath: () => {}, openUrl: () => {} }}
+      >
+        <Markdown text={text} />
+      </MdLinks.Provider>,
+    );
+  const links = (out: string) =>
+    [...out.matchAll(/<a href="#" class="path-link"[^>]*>(.*?)<\/a>/g)].map(
+      (m) => m[1],
+    );
+
+  it('links existing project paths from text, inline code and Markdown links', () => {
+    const out = withLinks(
+      '改了 a/b.go:3，见 `c.ts` 和 docs/。[入口](a/b.go) [绝对](file:///w/a/b.go#L2) [行](c.ts:9)',
+    );
+    expect(links(out)).toEqual([
+      'a/b.go:3',
+      '<code>c.ts</code>',
+      'docs/',
+      '入口',
+      '绝对',
+      '行',
+    ]);
+    expect(out).toContain('title="在文件浏览器里打开 a/b.go:3"');
+    expect(out).toContain('title="在文件浏览器里展开 docs"');
+  });
+
+  it('leaves missing, outside and mismatched paths as text', () => {
+    const out = withLinks(
+      'x/y.go a/b.go/ /etc/hosts ~/a/b.go `npm test` [坏](javascript:alert(1))\n\n```\na/b.go\n```',
+    );
+    expect(links(out)).toEqual([]);
+    expect(out).not.toContain('javascript:');
+    expect(out).toContain('x/y.go');
+  });
+
+  it('does not touch paths without a task', () => {
+    expect(html('改了 a/b.go')).not.toContain('<a');
+  });
+});
+
 describe('MdLink', () => {
   it('opens http and https links through the main process', () => {
     const open = vi.fn();
@@ -108,7 +162,17 @@ describe('MdLink', () => {
     const el = MdLink({ href: 'https://example.com', children: 'x', open });
     (el.props as { onClick: (e: unknown) => void }).onClick({ preventDefault });
     expect(preventDefault).toHaveBeenCalled();
-    expect(open).toHaveBeenCalledWith('https://example.com/');
+    expect(open).toHaveBeenCalledWith('https://example.com/', false);
+    (el.props as { onClick: (e: unknown) => void }).onClick({
+      preventDefault,
+      metaKey: true,
+    });
+    expect(open).toHaveBeenLastCalledWith('https://example.com/', true);
+    (el.props as { onAuxClick: (e: unknown) => void }).onAuxClick({
+      preventDefault,
+      button: 1,
+    });
+    expect(open).toHaveBeenLastCalledWith('https://example.com/', true);
   });
 
   it('never makes a link out of other schemes', () => {

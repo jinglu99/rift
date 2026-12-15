@@ -336,6 +336,7 @@
   transform: rotate(90deg);
 }
 .fcode {
+  position: relative;
   display: flex;
   border: 0.5px solid var(--color-separator);
   border-radius: 8px;
@@ -358,6 +359,17 @@
 .fsrc {
   flex: 1;
   color: var(--color-ink);
+}
+.fhl {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 18px;
+  background: var(--color-fill);
+  pointer-events: none;
+}
+.fcode pre {
+  position: relative;
 }
 .fmd {
   padding: 4px 6px;

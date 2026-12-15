@@ -16,6 +16,26 @@ export type Preview =
 export const childPath = (dir: string, name: string) =>
   dir === '' ? name : `${dir}/${name}`;
 
+// folders lists the folder rel and every folder above it, outermost first; '' is the project itself.
+export function folders(rel: string): string[] {
+  const parts = rel.split('/').filter(Boolean);
+  return parts.map((_, i) => parts.slice(0, i + 1).join('/'));
+}
+
+const parentDir = (rel: string) =>
+  rel.slice(0, Math.max(rel.lastIndexOf('/'), 0));
+
+// A request to show one path, from a link in the conversation.
+export type Reveal = { rel: string; kind: 'file' | 'dir'; line?: number };
+
+// revealFolders are the folders to open so rev is visible in the tree.
+export const revealFolders = (rev: Reveal) =>
+  folders(rev.kind === 'dir' ? rev.rel : parentDir(rev.rel));
+
+// LINE_PX and PAD_PX match .fcode pre in panels.css.
+export const LINE_PX = 18;
+export const PAD_PX = 8;
+
 const isMarkdown = (path: string) => /\.(md|markdown)$/i.test(path);
 
 export function preview(f: FileContent): Preview {

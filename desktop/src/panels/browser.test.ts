@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { browserKey, browserUrl, loadAddress, saveAddress } from './browser';
+import {
+  browserKey,
+  browserUrl,
+  isLocalUrl,
+  loadAddress,
+  saveAddress,
+} from './browser';
 
 describe('browserUrl', () => {
   it.each([
@@ -66,5 +72,23 @@ describe('remembered address', () => {
     };
     expect(loadAddress(broken, 'k')).toBeNull();
     expect(() => saveAddress(broken, 'k', 'http://x/')).not.toThrow();
+  });
+});
+
+describe('isLocalUrl', () => {
+  it.each([
+    ['http://localhost:5173/', true],
+    ['https://localhost/', true],
+    ['http://app.localhost:3000/x', true],
+    ['http://127.0.0.1:8080', true],
+    ['http://[::1]:8080/', true],
+    ['http://0.0.0.0:3000', true],
+    ['https://example.com/', false],
+    ['http://localhost.example.com/', false],
+    ['http://10.0.0.2:3000/', false],
+    ['file:///etc/hosts', false],
+    ['not a url', false],
+  ])('%s → %s', (url, want) => {
+    expect(isLocalUrl(url)).toBe(want);
   });
 });

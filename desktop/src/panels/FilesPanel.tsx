@@ -1,17 +1,34 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FileContent } from '../../../shared/types';
 import { Icon } from '../Icon';
 import { Markdown } from '../Markdown';
-import { childPath, type DirState, gutter, preview, sizeText } from './files';
+import {
+  childPath,
+  type DirState,
+  gutter,
+  LINE_PX,
+  PAD_PX,
+  preview,
+  type Reveal,
+  revealFolders,
+  sizeText,
+} from './files';
 
 type Where = { device: string; taskId: string };
 
 // FilesPanel browses the task's project read-only: a lazily read tree, and a preview for one file.
-export function FilesPanel(props: Where) {
-  const { device, taskId } = props;
+// reveal opens a path a conversation link points at; onRevealed is called once it is shown.
+export function FilesPanel(
+  props: Where & { reveal?: Reveal | null; onRevealed?: () => void },
+) {
+  const { device, taskId, reveal, onRevealed } = props;
   const [dirs, setDirs] = useState<Record<string, DirState>>({});
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [file, setFile] = useState<string | null>(null);
+  const [line, setLine] = useState<number | undefined>();
+  const [focus, setFocus] = useState('');
+  const dirsRef = useRef(dirs);
+  dirsRef.current = dirs;
 
   const load = useCallback(
     async (rel: string) => {
@@ -30,6 +47,21 @@ export function FilesPanel(props: Where) {
     void load('');
   }, [load]);
 
+  useEffect(() => {
+    if (!reveal) return;
+    const open = revealFolders(reveal);
+    for (const d of open) if (!dirsRef.current[d]) void load(d);
+    setExpanded((s) => new Set([...s, ...open]));
+    if (reveal.kind === 'file') {
+      setFile(reveal.rel);
+      setLine(reveal.line);
+    } else {
+      setFile(null);
+      setFocus(reveal.rel);
+    }
+    onRevealed?.();
+  }, [reveal, load, onRevealed]);
+
   const toggle = (rel: string) => {
     if (!expanded.has(rel) && !dirs[rel]) void load(rel);
     setExpanded((s) => {
@@ -45,7 +77,11 @@ export function FilesPanel(props: Where) {
         device={device}
         taskId={taskId}
         path={file}
-        onBack={() => setFile(null)}
+        line={line}
+        onBack={() => {
+          setFile(null);
+          setLine(undefined);
+        }}
       />
     );
 
@@ -79,7 +115,12 @@ export function FilesPanel(props: Where) {
             return (
               <div key={p} role="group" aria-label={p}>
                 <button
-                  className="arow frow"
+                  className={`arow frow${focus === p ? ' on' : ''}`}
+                  ref={
+                    focus === p
+                      ? (el) => el?.scrollIntoView({ block: 'nearest' })
+                      : undefined
+                  }
                   style={pad}
                   aria-expanded={open}
                   onClick={() => toggle(p)}
@@ -127,10 +168,13 @@ export function FilesPanel(props: Where) {
   );
 }
 
-function FilePreview(props: Where & { path: string; onBack: () => void }) {
-  const { device, taskId, path } = props;
+function FilePreview(
+  props: Where & { path: string; line?: number; onBack: () => void },
+) {
+  const { device, taskId, path, line } = props;
   const [f, setF] = useState<FileContent | null>(null);
   const [error, setError] = useState('');
+  const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let live = true;
     void window.rift.readFile(device, taskId, path).then((r) => {
@@ -143,6 +187,20 @@ function FilePreview(props: Where & { path: string; onBack: () => void }) {
     };
   }, [device, taskId, path]);
   const p = f && preview(f);
+  const target = p?.as === 'code' && line ? line : 0;
+  useEffect(() => {
+    const el = body.current;
+    const code = el?.querySelector<HTMLElement>('.fcode');
+    if (!el || !code || !target) return;
+    const top =
+      code.getBoundingClientRect().top -
+      el.getBoundingClientRect().top +
+      el.scrollTop;
+    el.scrollTop = Math.max(
+      top + PAD_PX + (target - 1) * LINE_PX - el.clientHeight / 3,
+      0,
+    );
+  }, [target]);
   return (
     <>
       <div className="adhead">
@@ -154,7 +212,7 @@ function FilePreview(props: Where & { path: string; onBack: () => void }) {
           {path}
         </span>
       </div>
-      <div className="pbody" aria-label="文件预览">
+      <div className="pbody" aria-label="文件预览" ref={body}>
         {error && (
           <div className="perr" role="alert">
             读不到文件：{error}
@@ -163,6 +221,13 @@ function FilePreview(props: Where & { path: string; onBack: () => void }) {
         {!f && !error && <div className="pnote">读取中…</div>}
         {p?.as === 'code' && (
           <div className="fcode" aria-label="代码">
+            {target > 0 && (
+              <div
+                className="fhl"
+                aria-label={`第 ${target} 行`}
+                style={{ top: PAD_PX + (target - 1) * LINE_PX }}
+              />
+            )}
             <pre className="fln" aria-hidden="true">
               {gutter(p.text)}
             </pre>

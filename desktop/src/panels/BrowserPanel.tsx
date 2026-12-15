@@ -18,12 +18,17 @@ function attached<T>(f: () => T): T | undefined {
 }
 
 // BrowserPanel shows a web page, such as a local preview, for tasks running on this computer.
+// visit opens a link from the conversation; onVisited is called once it is opened.
 export function BrowserPanel({
   device,
   taskId,
+  visit,
+  onVisited,
 }: {
   device: string;
   taskId: string;
+  visit?: string | null;
+  onVisited?: () => void;
 }) {
   if (device !== '')
     return (
@@ -34,10 +39,27 @@ export function BrowserPanel({
         </div>
       </div>
     );
-  return <LocalBrowser device={device} taskId={taskId} />;
+  return (
+    <LocalBrowser
+      device={device}
+      taskId={taskId}
+      visit={visit}
+      onVisited={onVisited}
+    />
+  );
 }
 
-function LocalBrowser({ device, taskId }: { device: string; taskId: string }) {
+function LocalBrowser({
+  device,
+  taskId,
+  visit,
+  onVisited,
+}: {
+  device: string;
+  taskId: string;
+  visit?: string | null;
+  onVisited?: () => void;
+}) {
   const key = browserKey(device, taskId);
   const [src, setSrc] = useState(() => loadAddress(window.localStorage, key));
   const [address, setAddress] = useState(src ?? '');
@@ -113,6 +135,13 @@ function LocalBrowser({ device, taskId }: { device: string; taskId: string }) {
     if (!started) setSrc(url);
     return true;
   };
+  const goRef = useRef(go);
+  goRef.current = go;
+  useEffect(() => {
+    if (!visit) return;
+    goRef.current(visit);
+    onVisited?.();
+  }, [visit, onVisited]);
   const act = (f: (wv: WebviewTag) => void) => () => {
     const wv = view.current;
     if (wv) attached(() => f(wv));
