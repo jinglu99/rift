@@ -2,7 +2,9 @@ package serverclient
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -11,87 +13,78 @@ import (
 	"time"
 
 	"rift/internal/protocol"
-	"rift/internal/server"
-	"rift/internal/server/tsapi"
-	"rift/internal/server/tsapi/tsapitest"
+	"rift/internal/server/servertest"
 	"rift/internal/token"
 )
 
-func TestParseJoin(t *testing.T) {
-	u, c, err := ParseJoin(" https://rift.example.com/#abc ")
-	if err != nil || u != "https://rift.example.com" || c != "abc" {
-		t.Fatalf("= %q %q %v", u, c, err)
-	}
-	for _, bad := range []string{"", "https://x", "https://x#", "ftp://x#abc", "x#abc"} {
-		if _, _, err := ParseJoin(bad); err == nil {
-			t.Fatalf("ParseJoin(%q) accepted", bad)
+func TestCheckServerURL(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{" https://rift.example.com/ ", "https://rift.example.com"},
+		{"https://rift.example.com:8443/base", "https://rift.example.com:8443/base"},
+		{"http://localhost:8080", "http://localhost:8080"},
+		{"http://127.0.0.1:9", "http://127.0.0.1:9"},
+		{"http://[::1]:9", "http://[::1]:9"},
+		{"http://rift.example.com", ""},
+		{"http://10.0.0.1", ""},
+		{"ftp://rift.example.com", ""},
+		{"rift.example.com", ""},
+		{"https://", ""},
+		{"https://u:p@rift.example.com", ""},
+		{"https://rift.example.com/#x", ""},
+	} {
+		got, err := CheckServerURL(tc.in)
+		if got != tc.want || (err == nil) != (tc.want != "") {
+			t.Errorf("CheckServerURL(%q) = %q, %v; want %q", tc.in, got, err, tc.want)
 		}
 	}
 }
 
-func TestParseJoinLink(t *testing.T) {
-	u, c, err := ParseJoinLink("rift://join?code=abc&server=https%3A%2F%2Frift.example.com%2F")
+func TestParseLinks(t *testing.T) {
+	u, c, err := ParseInviteLink(" https://rift.example.com/invite/abc ")
 	if err != nil || u != "https://rift.example.com" || c != "abc" {
-		t.Fatalf("= %q %q %v", u, c, err)
+		t.Fatalf("invite = %q %q %v", u, c, err)
 	}
-	for _, bad := range []string{"", "https://x#abc", "rift://join?server=https%3A%2F%2Fx", "rift://join?code=abc", "rift://other?server=https%3A%2F%2Fx&code=abc", "rift://join?server=ftp%3A%2F%2Fx&code=abc"} {
-		if _, _, err := ParseJoinLink(bad); err == nil {
-			t.Fatalf("ParseJoinLink(%q) accepted", bad)
+	for _, bad := range []string{"", "https://x/invite/", "https://x/abc", "http://x/invite/abc", "https://x/invite/a/b"} {
+		if _, _, err := ParseInviteLink(bad); err == nil {
+			t.Errorf("ParseInviteLink(%q) accepted", bad)
+		}
+	}
+	u, c, err = ParseLoginLink("https://rift.example.com/#abc")
+	if err != nil || u != "https://rift.example.com" || c != "abc" {
+		t.Fatalf("login link = %q %q %v", u, c, err)
+	}
+	for _, bad := range []string{"", "https://x", "https://x#", "http://x#abc", "x#abc"} {
+		if _, _, err := ParseLoginLink(bad); err == nil {
+			t.Errorf("ParseLoginLink(%q) accepted", bad)
 		}
 	}
 }
 
-type rig struct {
-	srv  *server.Server
-	http *httptest.Server
-	now  time.Time
+func device(kind string) protocol.LoginDevice {
+	return protocol.LoginDevice{Name: "mac", Kind: kind, Platform: "darwin/arm64"}
 }
 
-func newRig(t *testing.T) *rig {
-	t.Helper()
-	ts := tsapitest.New(`{}`)
-	t.Cleanup(ts.Close)
-	if _, err := server.EnsurePolicy(context.Background(), tsapi.New(ts.URL, tsapitest.ClientID, tsapitest.ClientSecret, nil)); err != nil {
-		t.Fatal(err)
-	}
-	r := &rig{now: time.Now()}
-	s, err := server.Open(context.Background(), server.Options{DataDir: t.TempDir(), PublicURL: "http://unused",
-		Tailnet: tsapi.New(ts.URL, tsapitest.ClientID, tsapitest.ClientSecret, nil), Now: func() time.Time { return r.now }})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.Close() })
-	r.srv = s
-	r.http = httptest.NewServer(s.Handler())
-	t.Cleanup(r.http.Close)
-	return r
-}
-
-func (r *rig) code(t *testing.T) string {
-	t.Helper()
-	t.Skip("M4.5 第 1 步：服务端已改为账号登录，客户端的加入码路径在第 2 步改为登录后恢复")
-	return ""
-}
-
-func TestJoinRegisterToken(t *testing.T) {
-	r := newRig(t)
+func TestLoginRegisterTokenTrustLogout(t *testing.T) {
+	r := servertest.New(t)
 	ctx := context.Background()
-	if _, _, err := Join(ctx, nil, r.http.URL, "forged"); !errors.As(err, new(*StatusError)) {
-		t.Fatalf("forged join err = %v", err)
+	var se *StatusError
+	if _, _, err := Login(ctx, nil, r.URL, protocol.LoginRequest{Login: "admin", Password: "wrong", Device: device(protocol.KindComputer)}); !errors.As(err, &se) || se.Status != http.StatusUnauthorized || se.Message == "" {
+		t.Fatalf("wrong password err = %v", err)
 	}
-	id, key, err := Join(ctx, nil, r.http.URL, r.code(t))
-	if err != nil || key == "" || id.UserName != "admin" || id.ServerURL != r.http.URL {
-		t.Fatalf("join = %+v %q %v", id, key, err)
+	s, key, err := Login(ctx, nil, r.URL, protocol.LoginRequest{Login: "admin", Password: servertest.AdminPassword, Device: device(protocol.KindComputer)})
+	if err != nil || key == "" || s.Account.Login != "admin" || s.ServerURL != r.URL || s.DeviceID == "" || s.DeviceCredential == "" {
+		t.Fatalf("login = %+v %q %v", s, key, err)
 	}
-	path := filepath.Join(t.TempDir(), "identity.json")
-	if err := SaveIdentity(path, id); err != nil {
+
+	path := filepath.Join(t.TempDir(), "account.json")
+	if err := SaveJSON(path, s); err != nil {
 		t.Fatal(err)
 	}
 	if st, _ := os.Stat(path); st.Mode().Perm() != 0o600 {
-		t.Fatalf("identity mode = %o", st.Mode().Perm())
+		t.Fatalf("account.json mode = %o", st.Mode().Perm())
 	}
-	loaded, err := LoadIdentity(path)
-	if err != nil || loaded != id {
+	var loaded Saved
+	if err := LoadJSON(path, &loaded); err != nil || loaded != s {
 		t.Fatalf("loaded = %+v %v", loaded, err)
 	}
 	pub, err := loaded.Pubkey()
@@ -100,65 +93,167 @@ func TestJoinRegisterToken(t *testing.T) {
 	}
 
 	c := New(loaded, nil)
-	c.now = func() time.Time { return r.now }
+	c.now = r.Now
 	if _, err := c.Token(ctx); err == nil {
 		t.Fatal("token issued before register")
 	}
-	if err := c.Register(ctx, protocol.RegisterDeviceRequest{NodeID: "nA", Name: "mac", Platform: "darwin/arm64"}); err != nil {
+	if err := c.Register(ctx, "nA"); err != nil {
 		t.Fatal(err)
 	}
 	tok, err := c.Token(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cl, err := token.Verify(pub, tok, r.now); err != nil || cl.Device != "nA" {
+	if cl, err := token.Verify(pub, tok, r.Now()); err != nil || cl.Node != "nA" || cl.Device != s.DeviceID || cl.User != s.Account.UserID {
 		t.Fatalf("claims = %+v %v", cl, err)
 	}
-	devs, err := c.Devices(ctx)
-	if err != nil || len(devs) != 1 || devs[0].DeviceID != "nA" {
-		t.Fatalf("devices = %+v %v", devs, err)
+	if exp := c.TokenExpiry(); exp.Sub(r.Now()) < 23*time.Hour {
+		t.Fatalf("token expiry = %v", exp)
 	}
-	jc, err := c.JoinCommand(ctx, "")
-	if err != nil || !strings.Contains(jc.Command, "install.sh | sh -s -- --join ") {
-		t.Fatalf("join command = %+v %v", jc, err)
+	trust, err := c.Trust(ctx)
+	if err != nil || trust.OwnerID != s.Account.UserID {
+		t.Fatalf("trust = %+v %v", trust, err)
 	}
-	jc, err = c.JoinCommand(ctx, protocol.JoinKindClient)
-	if err != nil || jc.Command != "" || !strings.HasPrefix(jc.Link, "rift://join?") {
-		t.Fatalf("phone join link = %+v %v", jc, err)
+	if a, err := c.Account(ctx); err != nil || a.Login != "admin" {
+		t.Fatalf("account = %+v %v", a, err)
+	}
+	devs, err := c.AccessibleDevices(ctx)
+	if err != nil || len(devs) != 1 || devs[0].NodeID != "nA" || !devs[0].Mine {
+		t.Fatalf("accessible = %+v %v", devs, err)
+	}
+	if err := c.Logout(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Trust(ctx); !IsUnauthorized(err) {
+		t.Fatalf("trust after logout err = %v", err)
+	}
+}
+
+func TestAcceptInvite(t *testing.T) {
+	r := servertest.New(t)
+	ctx := context.Background()
+	admin := r.Device(t, servertest.AdminLogin, servertest.AdminPassword, protocol.KindComputer)
+	inv, err := r.Server.CreateInvite(ctx, admin.DeviceCredential, protocol.CreateInviteRequest{DisplayName: "Bob"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, code, err := ParseInviteLink(inv.Link)
+	if err != nil || srv != r.URL {
+		t.Fatalf("parse %q = %q %v", inv.Link, srv, err)
+	}
+	d := device(protocol.KindComputer)
+	s, key, err := AcceptInvite(ctx, nil, srv, code, protocol.AcceptInviteRequest{Login: "bob", Password: "bob password", Device: &d})
+	if err != nil || key == "" || s.Account.Login != "bob" || s.Account.DisplayName != "Bob" {
+		t.Fatalf("accept = %+v %q %v", s, key, err)
+	}
+	var se *StatusError
+	if _, _, err := AcceptInvite(ctx, nil, srv, code, protocol.AcceptInviteRequest{Login: "bob2", Password: "bob password", Device: &d}); !errors.As(err, &se) || se.Status != http.StatusUnauthorized {
+		t.Fatalf("reused invite err = %v", err)
+	}
+}
+
+func TestUnreachableHidesURL(t *testing.T) {
+	hs := httptest.NewServer(http.NotFoundHandler())
+	hs.Close()
+	d := device(protocol.KindComputer)
+	_, _, err := AcceptInvite(context.Background(), nil, hs.URL, "secretcode", protocol.AcceptInviteRequest{Login: "bob", Password: "pw pw pw pw", Device: &d})
+	if !errors.Is(err, ErrUnreachable) || strings.Contains(err.Error(), "secretcode") || strings.Contains(err.Error(), "pw pw") {
+		t.Fatalf("err = %v", err)
 	}
 }
 
 func TestTokenRenewalAndOutage(t *testing.T) {
-	r := newRig(t)
+	r := servertest.New(t)
 	ctx := context.Background()
-	id, _, err := Join(ctx, nil, r.http.URL, r.code(t))
+	s, _, err := Login(ctx, nil, r.URL, protocol.LoginRequest{Login: "admin", Password: servertest.AdminPassword, Device: device(protocol.KindComputer)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := New(id, nil)
-	c.now = func() time.Time { return r.now }
-	if err := c.Register(ctx, protocol.RegisterDeviceRequest{NodeID: "nA", Name: "mac"}); err != nil {
+	c := New(s, nil)
+	c.now = r.Now
+	if err := c.Register(ctx, "nA"); err != nil {
 		t.Fatal(err)
 	}
 	first, _ := c.Token(ctx)
 
-	r.now = r.now.Add(10 * time.Minute)
+	r.Advance(6 * time.Hour)
 	if again, _ := c.Token(ctx); again != first {
 		t.Fatal("token renewed before half its lifetime")
 	}
-	r.now = r.now.Add(25 * time.Minute)
+	r.Advance(7 * time.Hour)
 	renewed, err := c.Token(ctx)
 	if err != nil || renewed == first {
 		t.Fatalf("token not renewed after half its lifetime: %v", err)
 	}
 
-	r.http.Close()
-	r.now = r.now.Add(40 * time.Minute)
+	r.HTTP.Close()
+	r.Advance(20 * time.Hour)
 	if tok, err := c.Token(ctx); err != nil || tok != renewed {
 		t.Fatalf("server down before expiry: %q %v", tok, err)
 	}
-	r.now = r.now.Add(30 * time.Minute)
+	r.Advance(5 * time.Hour)
 	if _, err := c.Token(ctx); err == nil {
 		t.Fatal("expired token still returned while server is down")
+	}
+}
+
+func TestForward(t *testing.T) {
+	var got []string
+	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Method+" "+r.URL.RequestURI()+" "+r.Header.Get("Authorization"))
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusTeapot)
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer hs.Close()
+	c := New(Saved{ServerURL: hs.URL, DeviceCredential: "cred"}, nil)
+	for _, tc := range []struct {
+		method, rest string
+		ok           bool
+	}{
+		{"GET", "devices", true},
+		{"DELETE", "devices/d1", true},
+		{"PUT", "devices/d1/shares", true},
+		{"DELETE", "devices/d1/shares", true},
+		{"PUT", "password", true},
+		{"POST", "login-codes", true},
+		{"GET", "users", true},
+		{"GET", "accessible-devices", true},
+		{"GET", "account", true},
+		{"GET", "admin/users", true},
+		{"POST", "admin/invites", true},
+		{"POST", "admin/users/u1/reset-password", true},
+		{"POST", "admin/users/u1/disable", true},
+		{"GET", "trust", false},
+		{"POST", "token", false},
+		{"POST", "logout", false},
+		{"POST", "login", false},
+		{"POST", "devices/register", false},
+		{"GET", "password", false},
+		{"POST", "admin/users/u1/delete", false},
+		{"GET", "devices/../token", false},
+	} {
+		got = nil
+		req := httptest.NewRequest(tc.method, "/x?user_id=u2", strings.NewReader(`{}`))
+		w := httptest.NewRecorder()
+		c.Forward(w, req, tc.rest)
+		if !tc.ok {
+			if w.Code != http.StatusNotFound || len(got) != 0 {
+				t.Errorf("%s %s forwarded: %d %v", tc.method, tc.rest, w.Code, got)
+			}
+			continue
+		}
+		if w.Code != http.StatusTeapot || len(got) != 1 || got[0] != tc.method+" /v1/"+tc.rest+"?user_id=u2 Bearer cred" || w.Body.String() != `{"ok":true}` {
+			t.Errorf("%s %s = %d %q %v", tc.method, tc.rest, w.Code, w.Body.String(), got)
+		}
+	}
+
+	hs.Close()
+	w := httptest.NewRecorder()
+	c.Forward(w, httptest.NewRequest("GET", "/x", nil), "devices")
+	var e protocol.ErrorResponse
+	_ = json.Unmarshal(w.Body.Bytes(), &e)
+	if w.Code != http.StatusBadGateway || strings.Contains(e.Error, hs.URL) || e.Error == "" {
+		t.Fatalf("server down = %d %q", w.Code, e.Error)
 	}
 }

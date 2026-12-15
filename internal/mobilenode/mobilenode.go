@@ -1,4 +1,4 @@
-// Package mobilenode is the Rift node inside the phone app: it joins the tailnet as a client,
+// Package mobilenode is the Rift node inside the phone app: it logs in, joins the tailnet as a client,
 // discovers devices and forwards the app's requests to them through a loopback port (decision 0025).
 package mobilenode
 
@@ -8,145 +8,109 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
+	"rift/internal/account"
+	"rift/internal/api"
 	"rift/internal/devices"
 	"rift/internal/discovery"
 	"rift/internal/protocol"
-	"rift/internal/serverclient"
 	"rift/internal/tailnet"
 )
-
-// ErrNotJoined means the app has no saved identity and needs a join link.
-var ErrNotJoined = errors.New("还没有加入 Rift，请扫描电脑上的“添加手机”二维码")
 
 // dialTimeout is short because a request right after the app resumes can sit on a dead path (prototype C).
 const dialTimeout = 3 * time.Second
 
 type Options struct {
-	// DataDir holds identity.json and the tailnet state; it must be private to the app.
+	// DataDir holds account.json and the tailnet state; it must be private to the app.
 	DataDir  string
 	Name     string
 	Platform string
-	Network  tailnet.Network
+	// NewNetwork returns a fresh tailnet whose state lives in stateDir.
+	NewNetwork func(stateDir string) tailnet.Network
 	// HTTP reaches rift-server; nil uses the default client.
 	HTTP *http.Client
+}
+
+// online is what exists while the phone is logged in.
+type online struct {
+	dir  *devices.Directory
+	rt   http.RoundTripper
+	disc *discovery.Discoverer
+	ctx  context.Context
 }
 
 type Node struct {
 	url    string
 	secret string
-	nw     tailnet.Network
+	acct   *account.Manager
 	srv    *http.Server
-	disc   *discovery.Discoverer
-	rt     http.RoundTripper
-	ctx    context.Context
-	cancel context.CancelFunc
+
+	mu  sync.Mutex
+	cur *online
 }
 
-func identityPath(dir string) string { return filepath.Join(dir, "identity.json") }
-
-// Joined reports whether the app has joined before and can come online without a link.
-func Joined(dataDir string) bool {
-	_, err := os.Stat(identityPath(dataDir))
-	return err == nil
-}
-
-// Start joins with link if given, otherwise comes back online with the saved identity.
-func Start(ctx context.Context, o Options, link string) (*Node, error) {
-	idPath := identityPath(o.DataDir)
-	id, err := serverclient.LoadIdentity(idPath)
-	joined := err == nil
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+// Start serves the loopback API and comes back online with a saved login, if there is one.
+func Start(ctx context.Context, o Options) (*Node, error) {
+	secret, err := newSecret()
+	if err != nil {
 		return nil, err
 	}
-	switch {
-	case link != "" && joined:
-		return nil, errors.New("这部手机已经加入过 Rift")
-	case link == "" && !joined:
-		return nil, ErrNotJoined
+	n := &Node{secret: secret}
+	acct, err := account.Open(ctx, account.Options{
+		DataDir: o.DataDir, Name: o.Name, Platform: o.Platform, Kind: protocol.KindPhone,
+		NewNetwork: o.NewNetwork, HTTP: o.HTTP,
+		Start:   n.online,
+		Stopped: func(bool) { n.set(nil) },
+	})
+	if err != nil {
+		return nil, err
 	}
-	authKey := ""
-	if link != "" {
-		serverURL, code, err := serverclient.ParseJoinLink(link)
-		if err != nil {
-			return nil, err
-		}
-		if id, authKey, err = serverclient.Join(ctx, o.HTTP, serverURL, code); err != nil {
-			return nil, joinError(serverURL, err)
-		}
+	n.acct = acct
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		acct.Close()
+		return nil, fmt.Errorf("listen on loopback: %w", err)
 	}
-	if err := o.Network.Up(ctx, authKey, o.Name); err != nil {
-		return nil, fmt.Errorf("连接 tailnet 失败：%w", err)
-	}
-	client := serverclient.New(id, o.HTTP)
-	if link != "" {
-		reg := protocol.RegisterDeviceRequest{NodeID: o.Network.Self().NodeID, Name: o.Name, Platform: o.Platform}
-		if err := client.Register(ctx, reg); err != nil {
-			o.Network.Close()
-			return nil, fmt.Errorf("向服务端登记失败：%w", err)
-		}
-		if err := serverclient.SaveIdentity(idPath, id); err != nil {
-			o.Network.Close()
-			return nil, err
-		}
-	}
+	n.url = "http://" + ln.Addr().String()
+	n.srv = &http.Server{Handler: n.handler(), ReadHeaderTimeout: 10 * time.Second}
+	go func() { _ = n.srv.Serve(ln) }()
+	return n, nil
+}
 
-	dir := devices.NewDirectory(nil)
+func (n *Node) set(o *online) {
+	n.mu.Lock()
+	n.cur = o
+	n.mu.Unlock()
+}
+
+func (n *Node) get() *online {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.cur
+}
+
+func (n *Node) online(s *account.Session) error {
 	dialer := devices.Dialer{
 		Dial: func(ctx context.Context, nodeID string, port int) (net.Conn, error) {
 			ctx, cancel := context.WithTimeout(ctx, dialTimeout)
 			defer cancel()
-			return o.Network.Dial(ctx, nodeID, port)
+			return s.Net.Dial(ctx, nodeID, port)
 		},
-		Token: client.Token,
+		Token: s.Client.Token,
 	}
 	rt := dialer.Transport()
-	secret, err := newSecret()
-	if err != nil {
-		o.Network.Close()
-		return nil, err
-	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		o.Network.Close()
-		return nil, fmt.Errorf("listen on loopback: %w", err)
-	}
-	runCtx, cancel := context.WithCancel(context.Background())
-	n := &Node{
-		url:    "http://" + ln.Addr().String(),
-		secret: secret,
-		nw:     o.Network,
-		rt:     rt,
-		ctx:    runCtx,
-		cancel: cancel,
-		disc: &discovery.Discoverer{Net: o.Network, Server: client, Dir: dir,
-			Client: &http.Client{Transport: rt, Timeout: 30 * time.Second}},
-	}
-	n.srv = &http.Server{Handler: handler(secret, dir, devices.Proxy(dir, rt)), ReadHeaderTimeout: 10 * time.Second}
-	go func() { _ = n.srv.Serve(ln) }()
-	go n.disc.Run(runCtx)
-	return n, nil
-}
-
-// joinError turns join failures into messages for the join screen; the server does not say whether a code was wrong, used or expired.
-func joinError(serverURL string, err error) error {
-	var se *serverclient.StatusError
-	switch {
-	case errors.As(err, &se) && se.Status == http.StatusUnauthorized:
-		return errors.New("加入码无效或已过期（24 小时内有效，只能用一次），请在电脑上重新生成二维码")
-	case errors.As(err, &se):
-		return fmt.Errorf("服务端拒绝了加入：%s", se.Message)
-	default:
-		return fmt.Errorf("连不上服务端 %s，请确认手机能上网后重试", serverURL)
-	}
+	o := &online{dir: devices.NewDirectory(nil), rt: rt, ctx: s.Ctx}
+	o.disc = &discovery.Discoverer{Net: s.Net, Server: s.Client, Dir: o.dir,
+		Client: &http.Client{Transport: rt, Timeout: 30 * time.Second}}
+	n.set(o)
+	go o.disc.Run(s.Ctx)
+	return nil
 }
 
 func newSecret() (string, error) {
@@ -165,38 +129,57 @@ func (n *Node) Secret() string { return n.secret }
 
 // Resume drops pooled tailnet connections and refreshes the device list after the app returns to the foreground.
 func (n *Node) Resume() {
-	if c, ok := n.rt.(interface{ CloseIdleConnections() }); ok {
+	o := n.get()
+	if o == nil {
+		return
+	}
+	if c, ok := o.rt.(interface{ CloseIdleConnections() }); ok {
 		c.CloseIdleConnections()
 	}
-	go n.disc.Refresh(n.ctx)
+	go o.disc.Refresh(o.ctx)
+	if s := n.acct.Session(); s != nil {
+		go n.acct.RefreshNow(s)
+	}
 }
 
+// Close stops serving and leaves the tailnet, keeping the login for the next start.
 func (n *Node) Close() error {
-	n.cancel()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	err := n.srv.Shutdown(ctx)
-	if cerr := n.nw.Close(); err == nil {
-		err = cerr
-	}
+	n.acct.Close()
 	return err
 }
 
-// handler only offers the device list and forwarding; other apps on the phone can reach the port, so every request needs the secret.
-func handler(secret string, dir *devices.Directory, proxy http.Handler) http.Handler {
+// handler serves the account, the device list and forwarding; other apps on the phone can reach the port, so every request needs the secret.
+func (n *Node) handler() http.Handler {
 	mux := http.NewServeMux()
+	api.MountAccount(mux, n.acct)
 	mux.HandleFunc("GET /v1/devices", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, dir.List())
+		o := n.get()
+		if o == nil {
+			writeJSON(w, http.StatusOK, []protocol.Device{})
+			return
+		}
+		writeJSON(w, http.StatusOK, o.dir.List())
 	})
-	mux.Handle("/v1/devices/{id}/{rest...}", proxy)
-	want := []byte("Local " + secret)
+	mux.HandleFunc("/v1/devices/{id}/{rest...}", func(w http.ResponseWriter, r *http.Request) {
+		o := n.get()
+		if o == nil {
+			writeJSON(w, http.StatusConflict, protocol.ErrorResponse{Error: "还没有登录"})
+			return
+		}
+		devices.Proxy(o.dir, o.rt).ServeHTTP(w, r)
+	})
+	want := []byte("Local " + n.secret)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got := []byte(r.Header.Get("Authorization"))
 		if subtle.ConstantTimeCompare(got, want) != 1 {
 			writeJSON(w, http.StatusUnauthorized, protocol.ErrorResponse{Error: "请求没有带上正确的密钥"})
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/v1/devices") {
+		p := r.URL.Path
+		if strings.HasPrefix(p, "/v1/devices") || strings.HasPrefix(p, "/v1/account") || p == "/v1/login" || p == "/v1/logout" {
 			mux.ServeHTTP(w, r)
 			return
 		}

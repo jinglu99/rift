@@ -1,16 +1,16 @@
 #!/bin/sh
-# Installs riftd: download, verify against SHA256SUMS, join Rift (with --join), run it as a background service.
-# Usage: curl -fsSL <release>/install.sh | sh -s -- [--join '<server url>#<code>'] [--name <device name>]
+# Installs riftd: download, verify against SHA256SUMS, log in (with --login), run it as a background service.
+# Usage: curl -fsSL <release>/install.sh | sh -s -- [--login '<server url>#<login code>'] [--name <device name>]
 set -eu
 
 # make release pins this to the release the script ships in.
 RIFT_VERSION=latest
 
-join=""
+login=""
 name=""
 while [ $# -gt 0 ]; do
 	case "$1" in
-	--join) join="${2:-}"; shift 2 ;;
+	--login) login="${2:-}"; shift 2 ;;
 	--name) name="${2:-}"; shift 2 ;;
 	*) echo "不认识的参数：$1" >&2; exit 2 ;;
 	esac
@@ -67,14 +67,14 @@ chmod 755 "$tmp/riftd"
 mv "$tmp/riftd" "$dir/riftd"
 echo "已安装 $dir/riftd（$("$dir/riftd" version)）"
 
-if [ -n "$join" ]; then
+if [ -n "$login" ]; then
 	if [ -n "$name" ]; then
-		"$dir/riftd" join "$join" --name "$name"
+		"$dir/riftd" login "$login" --name "$name"
 	else
-		"$dir/riftd" join "$join"
+		"$dir/riftd" login "$login"
 	fi
-elif [ ! -f "$HOME/.rift/identity.json" ]; then
-	echo "这台设备还没有加入 Rift：在已加入的设备上生成加入命令，再到这里运行。"
+elif [ ! -f "$HOME/.rift/account.json" ]; then
+	echo "这台设备还没有登录 Rift：在桌面端“我的设备”里点“添加服务器”拿到安装命令，再到这里运行；也可以运行 riftd login <服务端地址> 登录。"
 	exit 0
 fi
 

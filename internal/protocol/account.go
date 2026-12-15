@@ -109,7 +109,7 @@ type ChangePasswordRequest struct {
 // LoginCodeResponse carries the install command with a one-time login code for adding a server.
 type LoginCodeResponse struct {
 	Command string `json:"command"`
-	// Link is "<server URL>#<code>", for `riftd login --code` on a server that already has riftd.
+	// Link is "<server URL>#<code>", for `riftd login <link>` on a server that already has riftd.
 	Link      string `json:"link"`
 	ExpiresAt string `json:"expires_at"`
 }
@@ -142,4 +142,35 @@ type InviteResponse struct {
 
 type ResetPasswordResponse struct {
 	TemporaryPassword string `json:"temporary_password"`
+}
+
+// LocalLoginRequest is the local socket's login: a password, an invite link (with the new login and password), or a login link.
+type LocalLoginRequest struct {
+	ServerURL  string `json:"server_url,omitempty"`
+	Login      string `json:"login,omitempty"`
+	Password   string `json:"password,omitempty"`
+	InviteLink string `json:"invite_link,omitempty"`
+	// CodeLink is "<server URL>#<login code>".
+	CodeLink string `json:"code_link,omitempty"`
+	// ConfirmSwitch allows logging in as an account other than the last one, which clears this device's task history.
+	ConfirmSwitch bool `json:"confirm_switch,omitempty"`
+	// Kind is server only for `riftd login` on a server; the desktop leaves it empty (computer).
+	Kind string `json:"kind,omitempty"`
+}
+
+// LocalAccount is this device's login state as riftd or the phone node sees it.
+type LocalAccount struct {
+	LoggedIn           bool     `json:"logged_in"`
+	ServerURL          string   `json:"server_url,omitempty"`
+	Account            *Account `json:"account,omitempty"`
+	DeviceID           string   `json:"device_id,omitempty"`
+	ServerOnline       bool     `json:"server_online"`
+	ServerOfflineSince string   `json:"server_offline_since,omitempty"`
+	TokenExpiresAt     string   `json:"token_expires_at,omitempty"`
+}
+
+// SwitchAccountResponse is the 409 body when logging in as a different account needs confirmation.
+type SwitchAccountResponse struct {
+	Error      string `json:"error"`
+	SwitchFrom string `json:"switch_from"`
 }

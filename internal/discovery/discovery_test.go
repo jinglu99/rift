@@ -49,11 +49,13 @@ func (m *memNet) Dial(ctx context.Context, id string, _ int) (net.Conn, error) {
 }
 
 type fakeServer struct {
-	list []protocol.ServerDevice
+	list []protocol.AccessibleDevice
 	err  error
 }
 
-func (f *fakeServer) Devices(context.Context) ([]protocol.ServerDevice, error) { return f.list, f.err }
+func (f *fakeServer) AccessibleDevices(context.Context) ([]protocol.AccessibleDevice, error) {
+	return f.list, f.err
+}
 
 func riftd(t *testing.T, info protocol.Info, status int) string {
 	t.Helper()
@@ -87,13 +89,14 @@ func TestRefresh(t *testing.T) {
 		{NodeID: "nUntagged", Online: true},
 		{NodeID: "nForeign", Tags: dev, Online: true},
 	}
-	srv := &fakeServer{list: []protocol.ServerDevice{
-		{DeviceID: "nSelf", Name: "me"},
-		{DeviceID: "nB", Name: "box"},
-		{DeviceID: "nDeny", Name: "deny"},
-		{DeviceID: "nAsleep", Name: "asleep"},
-		{DeviceID: "nUntagged", Name: "untagged"},
-		{DeviceID: "nGone", Name: "not in tailnet"},
+	srv := &fakeServer{list: []protocol.AccessibleDevice{
+		{DeviceID: "d1", NodeID: "nSelf", Name: "me", Mine: true},
+		{DeviceID: "d2", NodeID: "nB", Name: "box", Kind: protocol.KindServer, OwnerName: "Bob"},
+		{DeviceID: "d3", NodeID: "nDeny", Name: "deny", Mine: true},
+		{DeviceID: "d4", NodeID: "nAsleep", Name: "asleep", Mine: true},
+		{DeviceID: "d5", NodeID: "nUntagged", Name: "untagged", Mine: true},
+		{DeviceID: "d6", NodeID: "nGone", Name: "not in tailnet", Mine: true},
+		{DeviceID: "d7", Name: "never came online", Mine: true},
 	}}
 	dir := devices.NewDirectory(nil)
 	d := &Discoverer{Net: n, Server: srv, Dir: dir, Client: &http.Client{Transport: devices.Dialer{
@@ -110,14 +113,14 @@ func TestRefresh(t *testing.T) {
 	if len(got) != 5 {
 		t.Fatalf("directory = %+v", got)
 	}
-	if b := got["nB"]; !b.Online || b.Info.Load.RunningTasks != 1 || b.Info.DeviceID != "nB" {
+	if b := got["nB"]; !b.Online || b.Info.Load.RunningTasks != 1 || b.Info.DeviceID != "nB" || b.Kind != protocol.KindServer || b.OwnerName != "Bob" || b.Mine {
 		t.Fatalf("nB = %+v", b)
 	}
 	if x := got["nDeny"]; x.Online || !strings.Contains(x.Error, "403") {
 		t.Fatalf("nDeny = %+v", x)
 	}
 	for _, id := range []string{"nAsleep", "nUntagged", "nGone"} {
-		if got[id].Online {
+		if got[id].Online || !got[id].Mine {
 			t.Fatalf("%s online", id)
 		}
 	}
@@ -136,6 +139,7 @@ func TestRefresh(t *testing.T) {
 	}
 	srv.err = nil
 	srv.list = srv.list[:2]
+	srv.list[1].OwnerName = "Bobby"
 	d.Refresh(ctx)
 	if l := dir.List(); len(l) != 1 || l[0].Info.DeviceID != "nB" {
 		t.Fatalf("after unshare = %+v", l)
@@ -145,7 +149,7 @@ func TestRefresh(t *testing.T) {
 	n.peers[0].Online = false
 	n.mu.Unlock()
 	d.Refresh(ctx)
-	if b, _ := dir.Get("nB"); b.Online || b.Info.Name != "box" {
+	if b, _ := dir.Get("nB"); b.Online || b.Info.Name != "box" || b.OwnerName != "Bobby" {
 		t.Fatalf("nB after going offline = %+v", b)
 	}
 }

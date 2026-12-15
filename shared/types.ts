@@ -337,6 +337,9 @@ export type Device = {
   last_seen?: string;
   local: boolean;
   error?: string;
+  kind?: string;
+  owner_name?: string;
+  mine?: boolean;
 };
 
 // Accounts (internal/protocol/account.go, accounts-and-devices.md).
@@ -421,7 +424,7 @@ export type AccessibleDevice = {
   node_id: string;
   owner_id: string;
   owner_name: string;
-  mine: boolean;
+  mine?: boolean;
   workdirs: string[];
 };
 
@@ -464,4 +467,29 @@ export type InviteResponse = {
 
 export type ResetPasswordResponse = {
   temporary_password: string;
+};
+
+export type LocalLoginRequest = {
+  server_url?: string;
+  login?: string;
+  password?: string;
+  invite_link?: string;
+  code_link?: string;
+  confirm_switch?: boolean;
+  kind?: string;
+};
+
+export type LocalAccount = {
+  logged_in: boolean;
+  server_url?: string;
+  account?: Account;
+  device_id?: string;
+  server_online: boolean;
+  server_offline_since?: string;
+  token_expires_at?: string;
+};
+
+export type SwitchAccountResponse = {
+  error: string;
+  switch_from: string;
 };

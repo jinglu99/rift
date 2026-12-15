@@ -20,10 +20,15 @@ import (
 	"rift/internal/serverclient"
 )
 
-// startRiftServer runs init and serve against a fake Tailscale API and returns the base URL and the first join command.
-func startRiftServer(t *testing.T) (base, join string) {
+const (
+	adminLogin    = "jinglu"
+	adminPassword = "correct horse"
+	testIters     = "RIFT_TEST_PASSWORD_ITERATIONS=1000"
+)
+
+// startRiftServer runs init and serve against a fake Tailscale API and returns the base URL.
+func startRiftServer(t *testing.T) string {
 	t.Helper()
-	t.Skip("M4.5 第 1 步：服务端已改为账号登录，riftd 的加入码路径在第 2 步改为登录后恢复")
 	bin := buildVersioned(t, "rift/cmd/rift-server", "rift-server")
 	ts := tsapitest.New(`{}`)
 	t.Cleanup(ts.Close)
@@ -34,15 +39,16 @@ func startRiftServer(t *testing.T) (base, join string) {
 	}
 	addr := l.Addr().String()
 	l.Close()
-	base = "http://" + addr
+	base := "http://" + addr
 
-	out, err := exec.Command(bin, "init", "--admin", "jinglu", "--data-dir", data, "--public-url", base).CombinedOutput()
-	if err != nil {
+	initCmd := exec.Command(bin, "init", "--admin", adminLogin, "--data-dir", data, "--public-url", base)
+	initCmd.Stdin = strings.NewReader(adminPassword + "\n" + adminPassword + "\n")
+	initCmd.Env = append(os.Environ(), testIters)
+	if out, err := initCmd.CombinedOutput(); err != nil {
 		t.Fatalf("init: %v\n%s", err, out)
 	}
-	join = joinArg(t, string(out))
 	cmd := exec.Command(bin, "serve", "--addr", addr, "--data-dir", data, "--public-url", base)
-	cmd.Env = append(os.Environ(), "TS_OAUTH_CLIENT_ID="+tsapitest.ClientID, "TS_OAUTH_CLIENT_SECRET="+tsapitest.ClientSecret, "TS_API_URL="+ts.URL)
+	cmd.Env = append(os.Environ(), testIters, "TS_OAUTH_CLIENT_ID="+tsapitest.ClientID, "TS_OAUTH_CLIENT_SECRET="+tsapitest.ClientSecret, "TS_API_URL="+ts.URL)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +64,31 @@ func startRiftServer(t *testing.T) (base, join string) {
 		resp.Body.Close()
 		return resp.StatusCode == 200
 	})
-	return base, join
+	return base
+}
+
+// login logs a running riftd in as the admin over its local socket.
+func login(t *testing.T, r *riftd, base string) protocol.LocalAccount {
+	t.Helper()
+	var st protocol.LocalAccount
+	if code := r.do("POST", "/v1/login", protocol.LocalLoginRequest{ServerURL: base, Login: adminLogin, Password: adminPassword}, &st); code != 200 || !st.LoggedIn {
+		t.Fatalf("login = %d %+v", code, st)
+	}
+	return st
+}
+
+// savedToken reads r's saved account and asks the server for an identity token with it.
+func savedToken(t *testing.T, r *riftd) string {
+	t.Helper()
+	var s serverclient.Saved
+	if err := serverclient.LoadJSON(filepath.Join(r.home(), ".rift", "account.json"), &s); err != nil {
+		t.Fatal(err)
+	}
+	tok, err := serverclient.New(s, nil).Token(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tok
 }
 
 func eventually(t *testing.T, what string, ok func() bool) {
@@ -102,7 +132,7 @@ func device(list []protocol.Device, id string) (protocol.Device, bool) {
 }
 
 func TestTwoDevicesOverFakeTailnet(t *testing.T) {
-	base, join := startRiftServer(t)
+	base := startRiftServer(t)
 	b := buildRiftd(t, "rifttest")
 	// Short path: the fake tailnet puts unix sockets in here.
 	tn, err := os.MkdirTemp("", "tn")
@@ -111,19 +141,12 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 	}
 	t.Cleanup(func() { os.RemoveAll(tn) })
 
-	a := prepareRiftd(t, b, []string{"--fake-tailnet", tn, "--name", "desk", "--join", join})
+	a := prepareRiftd(t, b, []string{"--fake-tailnet", tn, "--name", "desk"})
 	a.start()
-	a.extra = []string{"--fake-tailnet", tn, "--name", "desk"}
-
-	var jc protocol.JoinCommandResponse
-	if code := a.do("POST", "/v1/devices/join-command", nil, &jc); code != 200 || !strings.HasPrefix(joinArg(t, jc.Command), base+"#") {
-		t.Fatalf("join-command = %d %+v", code, jc)
-	}
-	joinB := joinArg(t, jc.Command)
-
-	bd := prepareRiftd(t, b, []string{"--fake-tailnet", tn, "--name", "box", "--join", joinB})
+	login(t, a, base)
+	bd := prepareRiftd(t, b, []string{"--fake-tailnet", tn, "--name", "box"})
 	bd.start()
-	bd.extra = []string{"--fake-tailnet", tn, "--name", "box"}
+	login(t, bd, base)
 
 	var aInfo, bInfo protocol.Info
 	a.do("GET", "/v1/info", nil, &aInfo)
@@ -314,14 +337,7 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 	}
 
 	// Tailnet callers need a valid identity token for their own node.
-	idA, err := serverclient.LoadIdentity(filepath.Join(a.home(), ".rift", "identity.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	tok, err := serverclient.New(idA, nil).Token(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
+	tok := savedToken(t, a)
 	for _, c := range []struct {
 		name, from, method, path, authz string
 		want                            int
@@ -382,16 +398,9 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		}
 	}
 
-	cmd := exec.Command(b.bin, "up", "--socket", filepath.Join(bd.home(), "again.sock"), "--fake-tailnet", tn, "--join", joinB)
-	cmd.Env = bd.env
-	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "已经加入过") {
-		t.Fatalf("second join: %v\n%s", err, out)
-	}
-	fresh := prepareRiftd(t, b, nil)
-	cmd = exec.Command(b.bin, "up", "--socket", fresh.socket, "--fake-tailnet", tn, "--join", joinB)
-	cmd.Env = fresh.env
-	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "加入失败") {
-		t.Fatalf("reused join code: %v\n%s", err, out)
+	// Logging in again on a logged-in device is refused; logging out keeps the tasks.
+	if code := bd.do("POST", "/v1/login", protocol.LocalLoginRequest{ServerURL: base, Login: adminLogin, Password: adminPassword}, nil); code != 409 {
+		t.Fatalf("second login = %d, want 409", code)
 	}
 
 	bd.kill()
@@ -405,7 +414,7 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		t.Fatalf("proxy to offline device = %d", code)
 	}
 
-	// B comes back with its saved identity and no join command.
+	// B comes back logged in with its saved account.
 	bd.start()
 	eventually(t, "A sees B online again", func() bool {
 		var list []protocol.Device

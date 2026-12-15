@@ -32,11 +32,18 @@ func NewDirectory(now func() time.Time) *Directory {
 
 func (d *Directory) stamp() string { return d.now().UTC().Format(time.RFC3339) }
 
+// Meta is what rift-server says about a device: its kind and whose it is.
+type Meta struct {
+	Kind      string
+	OwnerName string
+	Mine      bool
+}
+
 // Online records a successful handshake.
-func (d *Directory) Online(info protocol.Info) {
+func (d *Directory) Online(info protocol.Info, m Meta) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	dev := protocol.Device{Info: info, Online: true, LastSeen: d.stamp()}
+	dev := protocol.Device{Info: info, Online: true, LastSeen: d.stamp(), Kind: m.Kind, OwnerName: m.OwnerName, Mine: m.Mine}
 	if info.Protocol != protocol.Version {
 		dev.Error = "这台设备的 riftd 版本不兼容，请把两边都升级到最新版本"
 	}
@@ -44,13 +51,14 @@ func (d *Directory) Online(info protocol.Info) {
 }
 
 // Offline keeps what we knew about the device; fallback fills in a device never seen online.
-func (d *Directory) Offline(fallback protocol.Info, reason string) {
+func (d *Directory) Offline(fallback protocol.Info, m Meta, reason string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	dev, ok := d.m[fallback.DeviceID]
 	if !ok {
 		dev.Info = fallback
 	}
+	dev.Kind, dev.OwnerName, dev.Mine = m.Kind, m.OwnerName, m.Mine
 	dev.Online = false
 	dev.Error = reason
 	d.m[fallback.DeviceID] = dev

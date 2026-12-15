@@ -15,6 +15,7 @@ import (
 
 	"rift/internal/mobilenode"
 	"rift/internal/protocol"
+	"rift/internal/tailnet"
 	"rift/internal/tailnet/fake"
 )
 
@@ -44,7 +45,7 @@ func post(c *http.Client, url, authz string, body any) answer {
 // A phone and the desktop itself answer the same permission request at once; exactly one wins and
 // the other learns what was decided.
 func TestPhoneAndDesktopApproveOnce(t *testing.T) {
-	_, join := startRiftServer(t)
+	base := startRiftServer(t)
 	b := buildRiftd(t, "rifttest")
 	tn, err := os.MkdirTemp("", "tn")
 	if err != nil {
@@ -52,25 +53,27 @@ func TestPhoneAndDesktopApproveOnce(t *testing.T) {
 	}
 	t.Cleanup(func() { os.RemoveAll(tn) })
 
-	desk := prepareRiftd(t, b, []string{"--fake-tailnet", tn, "--name", "desk", "--join", join})
+	desk := prepareRiftd(t, b, []string{"--fake-tailnet", tn, "--name", "desk"})
 	desk.start()
+	login(t, desk, base)
 	var info protocol.Info
 	desk.do("GET", "/v1/info", nil, &info)
 
-	var jc protocol.JoinCommandResponse
-	if code := desk.do("POST", "/v1/devices/join-command", protocol.JoinCommandRequest{Kind: protocol.JoinKindClient}, &jc); code != 200 || jc.Link == "" {
-		t.Fatalf("phone join-command = %d %+v", code, jc)
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	data := t.TempDir()
 	phone, err := mobilenode.Start(ctx, mobilenode.Options{
-		DataDir: data, Name: "phone", Platform: "android/arm64", Network: fake.New(tn, filepath.Join(data, "ts")),
-	}, jc.Link)
+		DataDir: data, Name: "phone", Platform: "android/arm64",
+		NewNetwork: func(dir string) tailnet.Network { return fake.New(tn, dir) },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { phone.Close() })
+	if a := post(http.DefaultClient, phone.URL()+"/v1/login", "Local "+phone.Secret(),
+		protocol.LocalLoginRequest{ServerURL: base, Login: adminLogin, Password: adminPassword}); a.code != 200 {
+		t.Fatalf("phone login = %d", a.code)
+	}
 	local := "Local " + phone.Secret()
 	via := phone.URL() + "/v1/devices/" + info.DeviceID
 

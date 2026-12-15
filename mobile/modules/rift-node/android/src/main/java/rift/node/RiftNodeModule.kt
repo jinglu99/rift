@@ -12,17 +12,16 @@ class RiftNodeModule : Module() {
 
   private fun node(): Node {
     node?.let { return it }
-    // filesDir is private to the app, so the identity and tailnet state are not readable by other apps.
+    // filesDir is private to the app, so the login and tailnet state are not readable by other apps.
     val dir = appContext.reactContext!!.filesDir.absolutePath + "/rift"
     return Riftbind.newNode(dir, Build.MODEL).also { node = it }
   }
 
   override fun definition() = ModuleDefinition {
     Name("RiftNode")
-    Function("joined") { node().joined() }
-    AsyncFunction("start") { link: String ->
+    AsyncFunction("start") {
       try {
-        node().start(link)
+        node().start()
       } catch (e: Exception) {
         // Pass the Go error text through as is; it is already written for the user.
         throw CodedException("ERR_RIFT_START", e.message ?: "Rift 启动失败", e)

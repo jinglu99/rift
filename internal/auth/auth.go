@@ -15,11 +15,14 @@ import (
 
 type Principal struct {
 	UserID string
+	Name   string
 	Local  bool
+	// Owner is true for the device owner: the local socket, or any device of the same account.
+	Owner bool
 	// Device is the caller's tailnet node ID; empty for local requests.
 	Device string
-	// Owner is set for the device owner; owner-only routes check it (decision 0040).
-	Owner bool
+	// Workdirs limits a shared user to the directories shared with them; unused for the owner.
+	Workdirs []string
 }
 
 type ctxKey struct{}
@@ -30,18 +33,29 @@ func From(ctx context.Context) (Principal, bool) {
 }
 
 // Local marks every request on this listener as the device owner.
-func Local(owner string, next http.Handler) http.Handler {
+func Local(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx := context.WithValue(r.Context(), ctxKey{}, Principal{UserID: owner, Local: true, Owner: true})
+		ctx := context.WithValue(r.Context(), ctxKey{}, Principal{Local: true, Owner: true})
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
-// Trust is what a remote request is checked against; ok is false until the device has joined.
+// Trust is what a remote request is checked against: rift-server's latest trust snapshot for this device.
 type Trust struct {
 	Pubkey ed25519.PublicKey
 	// Owner is the rift-server user ID that owns this device.
 	Owner string
+	// Shares maps a user ID to what this device shares with them.
+	Shares map[string]Share
+	// Removed holds server device IDs whose tokens must no longer be accepted.
+	Removed  map[string]bool
+	Disabled map[string]bool
+}
+
+type Share struct {
+	Name string
+	// Workdirs are absolute paths on this device.
+	Workdirs []string
 }
 
 type RemoteConfig struct {
@@ -51,7 +65,8 @@ type RemoteConfig struct {
 }
 
 // Remote admits a request only if the tailnet peer is tagged as Rift, the identity token verifies,
-// the token is bound to that same peer, and the user owns this device (sharing comes in M6).
+// the token is bound to that same peer, its device was not removed, its user is not disabled,
+// and the user owns this device or has it shared with them.
 // Every failure gets the same 403 so callers cannot probe which check failed.
 func Remote(cfg RemoteConfig, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -81,8 +96,15 @@ func check(cfg RemoteConfig, r *http.Request) (Principal, bool) {
 		now = cfg.Now
 	}
 	claims, err := token.Verify(trust.Pubkey, token.FromHeader(r.Header.Get("Authorization")), now())
-	if err != nil || claims.Node != peer.NodeID || claims.User != trust.Owner {
+	if err != nil || claims.Node != peer.NodeID || trust.Removed[claims.Device] || trust.Disabled[claims.User] {
 		return Principal{}, false
 	}
-	return Principal{UserID: claims.User, Device: peer.NodeID, Owner: claims.User == trust.Owner}, true
+	if claims.User == trust.Owner {
+		return Principal{UserID: claims.User, Owner: true, Device: peer.NodeID}, true
+	}
+	sh, ok := trust.Shares[claims.User]
+	if !ok || len(sh.Workdirs) == 0 {
+		return Principal{}, false
+	}
+	return Principal{UserID: claims.User, Name: sh.Name, Device: peer.NodeID, Workdirs: sh.Workdirs}, true
 }

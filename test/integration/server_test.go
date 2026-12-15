@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"syscall"
 	"testing"
@@ -21,18 +20,6 @@ import (
 )
 
 const testVersion = "0.0.0-it"
-
-var joinRE = regexp.MustCompile(`--join '([^']+)'`)
-
-// joinArg extracts "<server url>#<code>" from a join command.
-func joinArg(t *testing.T, cmd string) string {
-	t.Helper()
-	m := joinRE.FindStringSubmatch(cmd)
-	if m == nil {
-		t.Fatalf("no join argument in %q", cmd)
-	}
-	return m[1]
-}
 
 func buildVersioned(t *testing.T, pkg, name string) string {
 	t.Helper()

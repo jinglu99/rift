@@ -17,18 +17,21 @@ import (
 func TestDirectory(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	d := NewDirectory(func() time.Time { return now })
-	d.Offline(protocol.Info{DeviceID: "nB", Name: "box"}, "")
+	d.Offline(protocol.Info{DeviceID: "nB", Name: "box"}, Meta{}, "")
 	if dev, _ := d.Get("nB"); dev.Online || dev.Info.Name != "box" || dev.LastSeen != "" {
 		t.Fatalf("never seen = %+v", dev)
 	}
-	d.Online(protocol.Info{DeviceID: "nB", Name: "box", Protocol: protocol.Version, Load: protocol.Load{RunningTasks: 2}})
+	d.Online(protocol.Info{DeviceID: "nB", Name: "box", Protocol: protocol.Version, Load: protocol.Load{RunningTasks: 2}}, Meta{Kind: "server", OwnerName: "Bob"})
+	if dev, _ := d.Get("nB"); dev.Kind != "server" || dev.OwnerName != "Bob" || dev.Mine {
+		t.Fatalf("meta = %+v", dev)
+	}
 	now = now.Add(time.Minute)
-	d.Offline(protocol.Info{DeviceID: "nB", Name: "renamed"}, "连不上")
+	d.Offline(protocol.Info{DeviceID: "nB", Name: "renamed"}, Meta{}, "连不上")
 	dev, _ := d.Get("nB")
-	if dev.Online || dev.Info.Load.RunningTasks != 2 || dev.LastSeen != "2027-01-15T08:00:00Z" || dev.Error != "连不上" {
+	if dev.Online || dev.Info.Load.RunningTasks != 2 || dev.LastSeen != "2027-01-15T08:00:00Z" || dev.Error != "连不上" || dev.Kind != "" || dev.OwnerName != "" {
 		t.Fatalf("went offline = %+v", dev)
 	}
-	d.Online(protocol.Info{DeviceID: "nC", Name: "old", Protocol: protocol.Version + 1})
+	d.Online(protocol.Info{DeviceID: "nC", Name: "old", Protocol: protocol.Version + 1}, Meta{})
 	if dev, _ := d.Get("nC"); !dev.Online || dev.Error == "" {
 		t.Fatalf("incompatible = %+v", dev)
 	}
@@ -68,9 +71,9 @@ func TestProxy(t *testing.T) {
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	}))
 	dir := NewDirectory(nil)
-	dir.Online(protocol.Info{DeviceID: "nB", Protocol: protocol.Version})
-	dir.Offline(protocol.Info{DeviceID: "nOff"}, "")
-	dir.Online(protocol.Info{DeviceID: "nOld", Protocol: 0})
+	dir.Online(protocol.Info{DeviceID: "nB", Protocol: protocol.Version}, Meta{})
+	dir.Offline(protocol.Info{DeviceID: "nOff"}, Meta{}, "")
+	dir.Online(protocol.Info{DeviceID: "nOld", Protocol: 0}, Meta{})
 	mux := http.NewServeMux()
 	mux.Handle("/v1/devices/{id}/{rest...}", Proxy(dir, dialer.Transport()))
 
@@ -127,7 +130,7 @@ func TestProxyDotDotNeverForwarded(t *testing.T) {
 	reached := false
 	dialer, _ := remote(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached = true }))
 	dir := NewDirectory(nil)
-	dir.Online(protocol.Info{DeviceID: "nB", Protocol: protocol.Version})
+	dir.Online(protocol.Info{DeviceID: "nB", Protocol: protocol.Version}, Meta{})
 	mux := http.NewServeMux()
 	mux.Handle("/v1/devices/{id}/{rest...}", Proxy(dir, dialer.Transport()))
 	rec := httptest.NewRecorder()
@@ -146,7 +149,7 @@ func TestProxyStreams(t *testing.T) {
 		<-release
 	}))
 	dir := NewDirectory(nil)
-	dir.Online(protocol.Info{DeviceID: "nB", Protocol: protocol.Version})
+	dir.Online(protocol.Info{DeviceID: "nB", Protocol: protocol.Version}, Meta{})
 	mux := http.NewServeMux()
 	mux.Handle("/v1/devices/{id}/{rest...}", Proxy(dir, dialer.Transport()))
 	srv := httptest.NewServer(mux)

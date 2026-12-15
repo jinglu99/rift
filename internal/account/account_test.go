@@ -1,0 +1,408 @@
+package account
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"rift/internal/protocol"
+	"rift/internal/server/servertest"
+	"rift/internal/tailnet"
+)
+
+type memNet struct {
+	id     string
+	fail   bool
+	keys   *[]string
+	closed bool
+}
+
+func (n *memNet) Up(_ context.Context, key, _ string) error {
+	*n.keys = append(*n.keys, key)
+	if n.fail {
+		return errors.New("tailnet down")
+	}
+	return nil
+}
+func (n *memNet) Self() tailnet.Peer               { return tailnet.Peer{NodeID: n.id} }
+func (n *memNet) Listen(int) (net.Listener, error) { return nil, errors.New("unused") }
+func (n *memNet) Dial(context.Context, string, int) (net.Conn, error) {
+	return nil, errors.New("unused")
+}
+func (n *memNet) WhoIs(context.Context, string) (tailnet.Peer, error) {
+	return tailnet.Peer{}, errors.New("unused")
+}
+func (n *memNet) Peers(context.Context) ([]tailnet.Peer, error) { return nil, nil }
+func (n *memNet) Changes() <-chan struct{}                      { return nil }
+func (n *memNet) Close() error                                  { n.closed = true; return nil }
+
+type rig struct {
+	srv  *servertest.Rig
+	dir  string
+	opt  Options
+	keys []string
+	fail bool
+	nets int
+	node string
+
+	mu       sync.Mutex
+	now      time.Time
+	started  int
+	stopped  []bool
+	switched int
+	trusts   []protocol.Trust
+}
+
+func newRig(t *testing.T) *rig {
+	t.Helper()
+	r := &rig{srv: servertest.New(t), dir: t.TempDir(), now: time.Unix(1_800_000_000, 0), node: "node"}
+	r.opt = Options{DataDir: r.dir, Name: "mac", Platform: "darwin/arm64", Home: "/home/me",
+		NewNetwork: func(state string) tailnet.Network {
+			r.nets++
+			return &memNet{id: r.node + string(rune('A'+r.nets-1)), fail: r.fail, keys: &r.keys}
+		},
+		Now:     func() time.Time { r.mu.Lock(); defer r.mu.Unlock(); return r.now },
+		Refresh: time.Hour,
+		Start:   func(*Session) error { r.mu.Lock(); r.started++; r.mu.Unlock(); return nil },
+		Stopped: func(removed bool) { r.mu.Lock(); r.stopped = append(r.stopped, removed); r.mu.Unlock() },
+		Switch:  func(context.Context) error { r.switched++; return nil },
+		TrustChanged: func(_, n protocol.Trust) {
+			r.mu.Lock()
+			r.trusts = append(r.trusts, n)
+			r.mu.Unlock()
+		},
+	}
+	return r
+}
+
+func (r *rig) open(t *testing.T) *Manager {
+	t.Helper()
+	m, err := Open(context.Background(), r.opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(m.Close)
+	return m
+}
+
+func (r *rig) login(login, password string) protocol.LocalLoginRequest {
+	return protocol.LocalLoginRequest{ServerURL: r.srv.URL, Login: login, Password: password}
+}
+
+func adminDevices(t *testing.T, r *rig) []protocol.AccountDevice {
+	t.Helper()
+	admin := r.srv.Device(t, servertest.AdminLogin, servertest.AdminPassword, protocol.KindServer)
+	list, err := r.srv.Server.Devices(context.Background(), admin.DeviceCredential)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []protocol.AccountDevice
+	for _, d := range list {
+		if d.Name == "mac" {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+func asError(t *testing.T, err error) *Error {
+	t.Helper()
+	var e *Error
+	if !errors.As(err, &e) {
+		t.Fatalf("err = %v, want *Error", err)
+	}
+	return e
+}
+
+func filesContain(t *testing.T, dir, secret string) bool {
+	t.Helper()
+	found := false
+	_ = filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
+		if err == nil && !info.IsDir() {
+			if b, _ := os.ReadFile(p); strings.Contains(string(b), secret) {
+				found = true
+			}
+		}
+		return nil
+	})
+	return found
+}
+
+func TestLoginAndLogout(t *testing.T) {
+	r := newRig(t)
+	m := r.open(t)
+	ctx := context.Background()
+	if st := m.Status(); st.LoggedIn {
+		t.Fatalf("fresh status = %+v", st)
+	}
+	if _, ok := m.Trust(); ok {
+		t.Fatal("trust before login")
+	}
+
+	e := asError(t, m.Login(ctx, r.login("admin", "wrong password")))
+	if e.Status != http.StatusUnauthorized || e.Msg != "登录名或密码不对" {
+		t.Fatalf("wrong password = %+v", e)
+	}
+	e = asError(t, m.Login(ctx, protocol.LocalLoginRequest{ServerURL: "http://rift.example.com", Login: "admin", Password: "x"}))
+	if e.Status != http.StatusBadRequest {
+		t.Fatalf("http server = %+v", e)
+	}
+	if _, err := os.Stat(filepath.Join(r.dir, "account.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("failed login left account.json")
+	}
+
+	if err := m.Login(ctx, r.login("admin", servertest.AdminPassword)); err != nil {
+		t.Fatal(err)
+	}
+	st := m.Status()
+	if !st.LoggedIn || st.Account == nil || st.Account.Login != "admin" || st.ServerURL != r.srv.URL || st.DeviceID == "" || !st.ServerOnline {
+		t.Fatalf("status = %+v", st)
+	}
+	if len(r.keys) != 1 || r.keys[0] == "" || r.started != 1 {
+		t.Fatalf("keys = %v started = %d", r.keys, r.started)
+	}
+	if fi, err := os.Stat(filepath.Join(r.dir, "account.json")); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("account.json = %v %v", fi, err)
+	}
+	if filesContain(t, r.dir, servertest.AdminPassword) {
+		t.Fatal("password written to disk")
+	}
+	trust, ok := m.Trust()
+	if !ok || trust.Owner != st.Account.UserID || len(trust.Pubkey) == 0 {
+		t.Fatalf("trust = %+v %v", trust, ok)
+	}
+	if devs := adminDevices(t, r); len(devs) != 1 || devs[0].NodeID != "nodeA" || devs[0].Kind != protocol.KindComputer {
+		t.Fatalf("server devices = %+v", devs)
+	}
+	if err := m.Login(ctx, r.login("admin", servertest.AdminPassword)); err != ErrLoggedIn {
+		t.Fatalf("second login = %v", err)
+	}
+
+	if err := m.Logout(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if st := m.Status(); st.LoggedIn {
+		t.Fatalf("status after logout = %+v", st)
+	}
+	if len(r.stopped) != 1 || r.stopped[0] {
+		t.Fatalf("stopped = %v", r.stopped)
+	}
+	for _, f := range []string{"account.json", "trust.json", "tailnet"} {
+		if _, err := os.Stat(filepath.Join(r.dir, f)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s kept after logout", f)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(r.dir, "last_account.json")); err != nil {
+		t.Fatal("last account not kept")
+	}
+	if devs := adminDevices(t, r); len(devs) != 0 {
+		t.Fatalf("device still on server after logout: %+v", devs)
+	}
+	if err := m.Logout(ctx); err != ErrNotLoggedIn {
+		t.Fatalf("logout twice = %v", err)
+	}
+	// Same account again: no switch needed and history kept.
+	if err := m.Login(ctx, r.login("admin", servertest.AdminPassword)); err != nil || r.switched != 0 {
+		t.Fatalf("relogin = %v switched = %d", err, r.switched)
+	}
+}
+
+func TestLoginFailureRevokesCredential(t *testing.T) {
+	r := newRig(t)
+	m := r.open(t)
+	r.fail = true
+	e := asError(t, m.Login(context.Background(), r.login("admin", servertest.AdminPassword)))
+	if e.Status != http.StatusBadGateway || m.Status().LoggedIn {
+		t.Fatalf("tailnet failure = %+v", e)
+	}
+	if devs := adminDevices(t, r); len(devs) != 0 {
+		t.Fatalf("abandoned device kept on server: %+v", devs)
+	}
+	if _, err := os.Stat(filepath.Join(r.dir, "account.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("failed login left account.json")
+	}
+	r.fail = false
+	if err := m.Login(context.Background(), r.login("admin", servertest.AdminPassword)); err != nil {
+		t.Fatalf("retry = %v", err)
+	}
+}
+
+func TestReopen(t *testing.T) {
+	r := newRig(t)
+	m := r.open(t)
+	if err := m.Login(context.Background(), r.login("admin", servertest.AdminPassword)); err != nil {
+		t.Fatal(err)
+	}
+	id := m.Status().DeviceID
+	m.Close()
+	m2 := r.open(t)
+	if st := m2.Status(); !st.LoggedIn || st.DeviceID != id {
+		t.Fatalf("reopened = %+v", st)
+	}
+	if len(r.keys) != 2 || r.keys[1] != "" {
+		t.Fatalf("reopen used an auth key: %v", r.keys)
+	}
+	if _, ok := m2.Trust(); !ok {
+		t.Fatal("no trust after reopen")
+	}
+}
+
+func TestRemovedDeviceLogsOut(t *testing.T) {
+	r := newRig(t)
+	m := r.open(t)
+	ctx := context.Background()
+	if err := m.Login(ctx, r.login("admin", servertest.AdminPassword)); err != nil {
+		t.Fatal(err)
+	}
+	admin := r.srv.Device(t, servertest.AdminLogin, servertest.AdminPassword, protocol.KindServer)
+	if err := r.srv.Server.RemoveDevice(ctx, admin.DeviceCredential, m.Status().DeviceID); err != nil {
+		t.Fatal(err)
+	}
+	m.RefreshNow(m.Session())
+	deadline := time.Now().Add(5 * time.Second)
+	for m.Status().LoggedIn && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if m.Status().LoggedIn || len(r.stopped) != 1 || !r.stopped[0] {
+		t.Fatalf("removed: logged in = %v stopped = %v", m.Status().LoggedIn, r.stopped)
+	}
+	if _, err := os.Stat(filepath.Join(r.dir, "account.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("removed device kept account.json")
+	}
+}
+
+func TestSwitchAccount(t *testing.T) {
+	r := newRig(t)
+	r.srv.User(t, "bob", "bob password")
+	m := r.open(t)
+	ctx := context.Background()
+	if err := m.Login(ctx, r.login("admin", servertest.AdminPassword)); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Logout(ctx); err != nil {
+		t.Fatal(err)
+	}
+	e := asError(t, m.Login(ctx, r.login("bob", "bob password")))
+	if e.Status != http.StatusConflict || e.SwitchFrom != "admin" || r.switched != 0 || m.Status().LoggedIn {
+		t.Fatalf("unconfirmed switch = %+v switched = %d", e, r.switched)
+	}
+	bob := r.srv.Device(t, "bob", "bob password", protocol.KindServer)
+	list, _ := r.srv.Server.Devices(ctx, bob.DeviceCredential)
+	for _, d := range list {
+		if d.Name == "mac" {
+			t.Fatalf("unconfirmed switch left a device on the server: %+v", list)
+		}
+	}
+	req := r.login("bob", "bob password")
+	req.ConfirmSwitch = true
+	if err := m.Login(ctx, req); err != nil || r.switched != 1 || m.Status().Account.Login != "bob" {
+		t.Fatalf("confirmed switch = %v switched = %d", err, r.switched)
+	}
+}
+
+func TestInviteAndCodeLinks(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	admin := r.srv.Device(t, servertest.AdminLogin, servertest.AdminPassword, protocol.KindComputer)
+	inv, err := r.srv.Server.CreateInvite(ctx, admin.DeviceCredential, protocol.CreateInviteRequest{DisplayName: "Carol"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := r.open(t)
+	if err := m.Login(ctx, protocol.LocalLoginRequest{InviteLink: inv.Link, Login: "carol", Password: "carol password"}); err != nil {
+		t.Fatal(err)
+	}
+	if a := m.Status().Account; a.Login != "carol" || a.DisplayName != "Carol" {
+		t.Fatalf("invited account = %+v", a)
+	}
+
+	code, err := r.srv.Server.LoginCode(ctx, admin.DeviceCredential)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r2 := newRig(t)
+	r2.srv = r.srv
+	r2.node = "srv"
+	m2 := r2.open(t)
+	if err := m2.Login(ctx, protocol.LocalLoginRequest{CodeLink: code.Link}); err != nil {
+		t.Fatal(err)
+	}
+	var kind string
+	for _, d := range adminDevices(t, r2) {
+		if d.NodeID == "srvA" {
+			kind = d.Kind
+		}
+	}
+	if kind != protocol.KindServer {
+		t.Fatalf("code login kind = %q", kind)
+	}
+}
+
+func TestRefreshTrustAndOffline(t *testing.T) {
+	r := newRig(t)
+	bob := r.srv.User(t, "bob", "bob password")
+	m := r.open(t)
+	ctx := context.Background()
+	if err := m.Login(ctx, r.login("admin", servertest.AdminPassword)); err != nil {
+		t.Fatal(err)
+	}
+	admin := r.srv.Device(t, servertest.AdminLogin, servertest.AdminPassword, protocol.KindServer)
+	if _, err := r.srv.Server.PutShare(ctx, admin.DeviceCredential, m.Status().DeviceID, protocol.PutShareRequest{UserID: bob.Account.UserID}); err != nil {
+		t.Fatal(err)
+	}
+	m.RefreshNow(m.Session())
+	trust, _ := m.Trust()
+	sh, ok := trust.Shares[bob.Account.UserID]
+	if !ok || sh.Name != "bob" || len(sh.Workdirs) != 1 || sh.Workdirs[0] != "/home/me/Rift/bob" {
+		t.Fatalf("share = %+v %v", trust.Shares, ok)
+	}
+	r.mu.Lock()
+	n := len(r.trusts)
+	r.mu.Unlock()
+	if n == 0 {
+		t.Fatal("TrustChanged not called")
+	}
+	if b, err := os.ReadFile(filepath.Join(r.dir, "trust.json")); err != nil || !strings.Contains(string(b), bob.Account.UserID) {
+		t.Fatalf("trust.json = %s %v", b, err)
+	}
+	if st := m.Status(); st.TokenExpiresAt == "" {
+		t.Fatalf("no token expiry: %+v", st)
+	}
+
+	r.srv.HTTP.Close()
+	m.RefreshNow(m.Session())
+	if st := m.Status(); !st.ServerOnline {
+		t.Fatalf("offline reported at once: %+v", st)
+	}
+	r.mu.Lock()
+	r.now = r.now.Add(time.Minute)
+	r.mu.Unlock()
+	st := m.Status()
+	if st.ServerOnline || st.ServerOfflineSince == "" || st.TokenExpiresAt == "" || !st.LoggedIn {
+		t.Fatalf("offline status = %+v", st)
+	}
+	if _, ok := m.Trust(); !ok {
+		t.Fatal("trust dropped while offline")
+	}
+	// Logging out while the server is down still clears this device.
+	if err := m.Logout(ctx); err != nil || m.Status().LoggedIn {
+		t.Fatalf("offline logout = %v", err)
+	}
+}
+
+func TestExpandHome(t *testing.T) {
+	for in, want := range map[string]string{"~/Rift/bob": "/home/me/Rift/bob", "/srv/x": "/srv/x", "~x": "~x"} {
+		if got := ExpandHome(in, "/home/me"); got != want {
+			t.Errorf("ExpandHome(%q) = %q", in, got)
+		}
+	}
+}

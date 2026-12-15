@@ -1120,6 +1120,34 @@ func (m *Manager) SetTitle(ctx context.Context, id, title string) (protocol.Task
 
 // Close stops every agent process; their tasks end up interrupted.
 func (m *Manager) Close() {
+	m.closeSessions()
+	m.pumps.Wait()
+}
+
+// Purge stops every agent and deletes all tasks, for logging in as another account.
+func (m *Manager) Purge(ctx context.Context) error {
+	m.closeSessions()
+	m.pumps.Wait()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.opt.Store.DeleteAll(ctx); err != nil {
+		return err
+	}
+	for _, t := range m.tasks {
+		t.mu.Lock()
+		if t.idle != nil {
+			t.idle.Stop()
+		}
+		if t.killer != nil {
+			t.killer.Stop()
+		}
+		t.mu.Unlock()
+	}
+	m.tasks = map[string]*task{}
+	return nil
+}
+
+func (m *Manager) closeSessions() {
 	m.mu.Lock()
 	var sessions []agent.Session
 	for _, t := range m.tasks {
@@ -1141,7 +1169,6 @@ func (m *Manager) Close() {
 		})
 	}
 	wg.Wait()
-	m.pumps.Wait()
 }
 
 func title(prompt string) string {

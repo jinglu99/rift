@@ -3,9 +3,11 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -15,11 +17,11 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
 
+	"rift/internal/account"
 	"rift/internal/agent"
 	"rift/internal/agent/agy"
 	"rift/internal/agent/claude"
@@ -27,6 +29,7 @@ import (
 	"rift/internal/auth"
 	"rift/internal/devices"
 	"rift/internal/discovery"
+	"rift/internal/prompt"
 	"rift/internal/protocol"
 	"rift/internal/serverclient"
 	"rift/internal/service"
@@ -49,9 +52,10 @@ func main() {
 		if err := up(os.Args[2:]); err != nil {
 			log.Fatal(err)
 		}
-	case "join":
-		if err := joinCmd(os.Args[2:]); err != nil {
-			log.Fatal(err)
+	case "login":
+		if err := loginCmd(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
 		}
 	case "workdir":
 		if err := workdirCmd(os.Args[2:]); err != nil {
@@ -69,84 +73,137 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: riftd up [--join <服务端地址>#<加入码>] [--name 设备名] [--socket path] [--data-dir dir] [--dev-listen addr] | riftd join <服务端地址>#<加入码> [--name 设备名] [--data-dir dir] | riftd workdir list|add <目录>|remove <目录> | riftd service install|uninstall [--name 设备名] [--dry-run] | riftd version")
+	fmt.Fprintln(os.Stderr, "usage: riftd up [--name 设备名] [--socket path] [--data-dir dir] [--dev-listen addr] | riftd login <服务端地址> | riftd login <服务端地址>#<登录码> [--switch] [--name 设备名] [--data-dir dir] | riftd workdir list|add <目录>|remove <目录> | riftd service install|uninstall [--name 设备名] [--dry-run] | riftd version")
 	os.Exit(2)
 }
 
-// joinCmd joins and exits, so an installer can join first and then register the background service.
-func joinCmd(args []string) error {
-	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
-		usage()
-	}
-	fs := flag.NewFlagSet("join", flag.ExitOnError)
-	home, _ := os.UserHomeDir()
-	dataDir := fs.String("data-dir", filepath.Join(home, ".rift"), "where the task database and config live")
-	host, _ := os.Hostname()
-	name := fs.String("name", host, "device name shown to you on other devices")
-	newNetwork := networkFlag(fs)
-	_ = fs.Parse(args[1:])
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	if err := os.MkdirAll(*dataDir, 0o700); err != nil {
-		return fmt.Errorf("create data dir: %w", err)
-	}
-	rm, err := connect(ctx, *dataDir, args[0], *name, newNetwork(filepath.Join(*dataDir, "tailnet")))
-	if err != nil {
-		return err
-	}
-	if err := rm.net.Close(); err != nil {
-		return fmt.Errorf("leave tailnet: %w", err)
-	}
-	fmt.Printf("已加入 Rift，设备名 %s\n", *name)
-	return nil
-}
-
-// remote is everything that exists only after the device has joined.
+// remote is what exists only while the device is logged in.
 type remote struct {
-	net    tailnet.Network
-	client *serverclient.Client
-	id     serverclient.Identity
-	dir    *devices.Directory
-	dialer devices.Dialer
-	proxy  http.Handler
+	dir   *devices.Directory
+	proxy http.Handler
 }
 
-// joinState holds the remote half, which may appear while riftd runs (POST /v1/join).
-type joinState struct {
-	// joining serialises joins so two concurrent requests cannot both join.
-	joining sync.Mutex
-	cur     atomic.Pointer[remote]
-}
+// sessionHolder holds the remote half, which appears and disappears as the device logs in and out.
+type sessionHolder struct{ cur atomic.Pointer[remote] }
 
-func (s *joinState) get() *remote { return s.cur.Load() }
-
-func (s *joinState) services() api.Joined {
-	rm := s.get()
+func (s *sessionHolder) services() api.Joined {
+	rm := s.cur.Load()
 	if rm == nil {
 		return api.Joined{}
 	}
-	return api.Joined{Devices: rm.dir, Proxy: rm.proxy, JoinCommand: rm.client.JoinCommand}
+	return api.Joined{Devices: rm.dir, Proxy: rm.proxy}
 }
 
-func (s *joinState) join(connect func() (*remote, error)) error {
-	s.joining.Lock()
-	defer s.joining.Unlock()
-	if rm := s.get(); rm != nil {
-		return &api.AlreadyJoinedError{ServerURL: rm.id.ServerURL}
+func platform() string { return runtime.GOOS + "/" + runtime.GOARCH }
+
+// loginCmd logs in through the running riftd if there is one, otherwise on its own so an installer can log in first
+// and register the background service afterwards. It always logs in as a server (decision 0037).
+func loginCmd(args []string) error {
+	fs := flag.NewFlagSet("login", flag.ExitOnError)
+	home, _ := os.UserHomeDir()
+	socket := fs.String("socket", filepath.Join(home, ".rift", "riftd.sock"), "local socket of a running riftd")
+	dataDir := fs.String("data-dir", filepath.Join(home, ".rift"), "where the task database and config live")
+	host, _ := os.Hostname()
+	name := fs.String("name", host, "device name shown to you on other devices")
+	confirm := fs.Bool("switch", false, "log in as another account than last time, clearing this device's task history")
+	newNetwork := networkFlag(fs)
+	var target string
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		target, args = args[0], args[1:]
 	}
-	rm, err := connect()
+	_ = fs.Parse(args)
+	if target == "" && fs.NArg() > 0 {
+		target = fs.Arg(0)
+	}
+	if target == "" {
+		usage()
+	}
+	req := protocol.LocalLoginRequest{Kind: protocol.KindServer, ConfirmSwitch: *confirm}
+	if strings.Contains(target, "#") {
+		req.CodeLink = target
+	} else {
+		p := prompt.Terminal()
+		srv, err := serverclient.CheckServerURL(target)
+		if err != nil {
+			return err
+		}
+		req.ServerURL = srv
+		if req.Login, err = p.Ask("登录名："); err != nil {
+			return err
+		}
+		if req.Password, err = p.Secret("密码："); err != nil {
+			return err
+		}
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	st, err := loginViaSocket(ctx, *socket, req)
+	if errors.Is(err, errNoRiftd) {
+		st, err = loginAlone(ctx, *dataDir, *name, newNetwork, req)
+	}
+	var e *account.Error
+	if errors.As(err, &e) && e.SwitchFrom != "" {
+		return fmt.Errorf("这台设备上次登录的是 %s，换账号会清空本机的任务记录；确认要换的话加上 --switch 重新运行", e.SwitchFrom)
+	}
 	if err != nil {
-		return err
+		return fmt.Errorf("登录失败：%w", err)
 	}
-	s.cur.Store(rm)
+	fmt.Printf("已登录 %s，设备名 %s\n", st.Account.Login, *name)
 	return nil
 }
 
-func (s *joinState) close() {
-	if rm := s.get(); rm != nil {
-		rm.net.Close()
+var errNoRiftd = errors.New("riftd is not running")
+
+func loginViaSocket(ctx context.Context, socket string, req protocol.LocalLoginRequest) (protocol.LocalAccount, error) {
+	hc := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		var d net.Dialer
+		return d.DialContext(ctx, "unix", socket)
+	}}, Timeout: 3 * time.Minute}
+	body, _ := json.Marshal(req)
+	hreq, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://riftd/v1/login", bytes.NewReader(body))
+	if err != nil {
+		return protocol.LocalAccount{}, err
 	}
+	hreq.Header.Set("Content-Type", "application/json")
+	resp, err := hc.Do(hreq)
+	if err != nil {
+		return protocol.LocalAccount{}, errNoRiftd
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode != http.StatusOK {
+		var e protocol.SwitchAccountResponse
+		_ = json.Unmarshal(raw, &e)
+		return protocol.LocalAccount{}, &account.Error{Status: resp.StatusCode, Msg: e.Error, SwitchFrom: e.SwitchFrom}
+	}
+	var st protocol.LocalAccount
+	if err := json.Unmarshal(raw, &st); err != nil || st.Account == nil {
+		return protocol.LocalAccount{}, fmt.Errorf("riftd 返回的登录状态无法解析")
+	}
+	return st, nil
+}
+
+func loginAlone(ctx context.Context, dataDir, name string, newNetwork func(string) tailnet.Network, req protocol.LocalLoginRequest) (protocol.LocalAccount, error) {
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		return protocol.LocalAccount{}, fmt.Errorf("create data dir: %w", err)
+	}
+	st, err := store.Open(ctx, filepath.Join(dataDir, "riftd.db"))
+	if err != nil {
+		return protocol.LocalAccount{}, err
+	}
+	defer st.Close()
+	home, _ := os.UserHomeDir()
+	m, err := account.Open(ctx, account.Options{DataDir: dataDir, Name: name, Platform: platform(), Kind: protocol.KindServer,
+		Home: home, NewNetwork: newNetwork, Switch: st.DeleteAll})
+	if err != nil {
+		return protocol.LocalAccount{}, err
+	}
+	defer m.Close()
+	if err := m.Login(ctx, req); err != nil {
+		return protocol.LocalAccount{}, err
+	}
+	return m.Status(), nil
 }
 
 func up(args []string) error {
@@ -155,7 +212,6 @@ func up(args []string) error {
 	socket := fs.String("socket", filepath.Join(home, ".rift", "riftd.sock"), "local socket for the desktop app")
 	devListen := fs.String("dev-listen", "", "also serve the API on this TCP address as the local owner (development only)")
 	dataDir := fs.String("data-dir", filepath.Join(home, ".rift"), "where the task database and config live")
-	join := fs.String("join", "", "join command from rift-server or another device: <server url>#<code>")
 	host, _ := os.Hostname()
 	name := fs.String("name", host, "device name shown to you on other devices")
 	newNetwork := networkFlag(fs)
@@ -183,67 +239,64 @@ func up(args []string) error {
 	}
 	defer tm.Close()
 
-	tailnetDir := filepath.Join(*dataDir, "tailnet")
-	rm, err := connect(ctx, *dataDir, *join, *name, newNetwork(tailnetDir))
-	if err != nil {
-		return err
-	}
-	owner := os.Getenv("USER")
-	if rm != nil {
-		owner = rm.id.UserName
-	}
-	var js joinState
-	defer js.close()
+	var (
+		sess sessionHolder
+		acct atomic.Pointer[account.Manager]
+	)
+	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Remote: true}
 	sampler := sysload.New(*dataDir)
 	info := func(r *http.Request) protocol.Info {
 		in := protocol.Info{
 			Name:         *name,
-			Owner:        owner,
-			Platform:     runtime.GOOS + "/" + runtime.GOARCH,
+			Owner:        os.Getenv("USER"),
+			Platform:     platform(),
 			RiftdVersion: version,
 			Protocol:     protocol.Version,
 			Workdirs:     wd.All(),
 			Load:         load(r.Context(), tm, sampler),
 		}
-		if rm := js.get(); rm != nil {
-			in.DeviceID = rm.net.Self().NodeID
-			in.ServerURL = rm.id.ServerURL
-			in.Owner = rm.id.UserName
+		if m := acct.Load(); m != nil {
+			if s := m.Session(); s != nil {
+				saved := s.Client.Saved()
+				in.DeviceID = s.Net.Self().NodeID
+				in.ServerURL = saved.ServerURL
+				in.Owner = saved.Account.DisplayName
+				if in.Owner == "" {
+					in.Owner = saved.Account.Login
+				}
+			}
 		}
 		for _, a := range adapters {
 			in.Agents = append(in.Agents, a.Detect(r.Context()))
 		}
 		return in
 	}
-	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Remote: true}
-	if rm != nil {
-		if err := rm.serve(ctx, info, remoteSvc); err != nil {
-			rm.net.Close()
-			return err
-		}
-		js.cur.Store(rm)
+	m, err := account.Open(ctx, account.Options{
+		DataDir: *dataDir, Name: *name, Platform: platform(), Kind: protocol.KindComputer, Home: home,
+		NewNetwork: newNetwork,
+		Switch:     tm.Purge,
+		Stopped:    func(bool) { sess.cur.Store(nil) },
+		Start: func(s *account.Session) error {
+			return serveRemote(s, &sess, func() (auth.Trust, bool) {
+				m := acct.Load()
+				if m == nil {
+					return auth.Trust{}, false
+				}
+				t, ok := m.Trust()
+				// Sharing needs the per-user task rules, which this build does not have yet.
+				t.Shares = nil
+				return t, ok
+			}, info, remoteSvc)
+		},
+	})
+	if err != nil {
+		return err
 	}
+	acct.Store(m)
+	defer m.Close()
 
-	svc := api.Services{Tasks: tm, Workdirs: wd, Joined: js.services,
-		Join: func(rctx context.Context, link string) error {
-			// The join code is spent once the server answers, so a client that hangs up must not abort the rest.
-			jctx, cancel := context.WithTimeout(context.WithoutCancel(rctx), 2*time.Minute)
-			defer cancel()
-			return js.join(func() (*remote, error) {
-				rm, err := connect(jctx, *dataDir, link, *name, newNetwork(tailnetDir))
-				if err != nil {
-					return nil, err
-				}
-				if err := rm.serve(ctx, info, remoteSvc); err != nil {
-					rm.net.Close()
-					// Without the identity a retry with a new code starts clean.
-					_ = os.Remove(filepath.Join(*dataDir, "identity.json"))
-					return nil, err
-				}
-				return rm, nil
-			})
-		}}
-	local := auth.Local(owner, api.Handler(info, svc))
+	svc := api.Services{Tasks: tm, Workdirs: wd, Joined: sess.services, Account: m}
+	local := auth.Local(api.Handler(info, svc))
 
 	if err := os.MkdirAll(filepath.Dir(*socket), 0o700); err != nil {
 		return fmt.Errorf("create socket dir: %w", err)
@@ -271,80 +324,21 @@ func up(args []string) error {
 	return nil
 }
 
-// connect joins with a join command, or comes back online with the saved identity; nil means not joined.
-func connect(ctx context.Context, dataDir, join, name string, nw tailnet.Network) (*remote, error) {
-	idPath := filepath.Join(dataDir, "identity.json")
-	id, err := serverclient.LoadIdentity(idPath)
-	joined := err == nil
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, err
-	}
-	if join != "" && joined {
-		return nil, fmt.Errorf("%w；如需重新加入，先删除 %s 和 %s", &api.AlreadyJoinedError{ServerURL: id.ServerURL}, idPath, filepath.Join(dataDir, "tailnet"))
-	}
-	if join == "" && !joined {
-		return nil, nil
-	}
-	if nw == nil {
-		return nil, errors.New("这个版本的 riftd 还不能接入 tailnet")
-	}
-	authKey := ""
-	if join != "" {
-		serverURL, code, err := serverclient.ParseJoin(join)
-		if err != nil {
-			return nil, err
-		}
-		if id, authKey, err = serverclient.Join(ctx, nil, serverURL, code); err != nil {
-			return nil, fmt.Errorf("加入失败：%w", err)
-		}
-	}
-	if err := nw.Up(ctx, authKey, name); err != nil {
-		nw.Close()
-		return nil, fmt.Errorf("接入 tailnet 失败：%w", err)
-	}
-	client := serverclient.New(id, nil)
-	reg := protocol.RegisterDeviceRequest{NodeID: nw.Self().NodeID, Name: name, Platform: runtime.GOOS + "/" + runtime.GOARCH}
-	if err := client.Register(ctx, reg); err != nil {
-		if join != "" {
-			nw.Close()
-			return nil, fmt.Errorf("向服务端登记设备失败：%w", err)
-		}
-		log.Printf("向服务端登记设备失败，稍后重试：%v", err)
-	}
-	if join != "" {
-		if err := serverclient.SaveIdentity(idPath, id); err != nil {
-			nw.Close()
-			return nil, err
-		}
-		log.Printf("已加入，设备 ID %s", reg.NodeID)
-	}
-	rm := &remote{
-		net: nw, client: client, id: id,
-		dir:    devices.NewDirectory(nil),
-		dialer: devices.Dialer{Dial: nw.Dial, Token: client.Token},
-	}
-	rm.proxy = devices.Proxy(rm.dir, rm.dialer.Transport())
-	return rm, nil
-}
-
-// serve starts discovery and the tailnet listener; every tailnet request goes through auth.Remote.
-func (rm *remote) serve(ctx context.Context, info api.InfoFunc, svc api.Services) error {
-	pub, err := rm.id.Pubkey()
-	if err != nil {
-		return err
-	}
-	ln, err := rm.net.Listen(protocol.Port)
+// serveRemote starts discovery and the tailnet listener for a session; every tailnet request goes through auth.Remote.
+func serveRemote(s *account.Session, sess *sessionHolder, trust func() (auth.Trust, bool), info api.InfoFunc, svc api.Services) error {
+	ln, err := s.Net.Listen(protocol.Port)
 	if err != nil {
 		return fmt.Errorf("listen on tailnet: %w", err)
 	}
-	cfg := auth.RemoteConfig{
-		WhoIs: rm.net.WhoIs,
-		Trust: func() (auth.Trust, bool) { return auth.Trust{Pubkey: pub, Owner: rm.id.UserID}, true },
-	}
-	go serve(ctx, ln, auth.Remote(cfg, api.Handler(info, svc)))
-	d := &discovery.Discoverer{Net: rm.net, Server: rm.client, Dir: rm.dir,
-		Client: &http.Client{Transport: rm.dialer.Transport(), Timeout: 30 * time.Second}}
-	go d.Run(ctx)
+	rm := &remote{dir: devices.NewDirectory(nil)}
+	dialer := devices.Dialer{Dial: s.Net.Dial, Token: s.Client.Token}
+	rm.proxy = devices.Proxy(rm.dir, dialer.Transport())
+	cfg := auth.RemoteConfig{WhoIs: s.Net.WhoIs, Trust: trust}
+	go serve(s.Ctx, ln, auth.Remote(cfg, api.Handler(info, svc)))
+	d := &discovery.Discoverer{Net: s.Net, Server: s.Client, Dir: rm.dir,
+		Client: &http.Client{Transport: dialer.Transport(), Timeout: 30 * time.Second}}
+	go d.Run(s.Ctx)
+	sess.cur.Store(rm)
 	return nil
 }
 

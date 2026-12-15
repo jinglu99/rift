@@ -1,20 +1,38 @@
 package riftbind
 
 import (
+	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 )
 
-func TestStartRejectsBadLinkWithoutJoining(t *testing.T) {
+func TestStartServesLoopbackWhileLoggedOut(t *testing.T) {
 	b := NewNode(t.TempDir(), "phone")
-	if _, err := b.Start("https://example.com/#code"); err == nil || !strings.Contains(err.Error(), "二维码") {
-		t.Fatalf("err = %v", err)
+	out, err := b.Start()
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := b.Start(""); err == nil || !strings.Contains(err.Error(), "还没有加入") {
-		t.Fatalf("err = %v", err)
+	var addr struct{ URL, Secret string }
+	if err := json.Unmarshal([]byte(out), &addr); err != nil || !strings.HasPrefix(addr.URL, "http://127.0.0.1:") || addr.Secret == "" {
+		t.Fatalf("start = %s %v", out, err)
 	}
-	if b.Joined() {
-		t.Fatal("joined after failures")
+	if _, err := b.Start(); err == nil {
+		t.Fatal("started twice")
+	}
+	req, _ := http.NewRequest("GET", addr.URL+"/v1/account", nil)
+	req.Header.Set("Authorization", "Local "+addr.Secret)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var acct struct {
+		LoggedIn bool `json:"logged_in"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&acct)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || acct.LoggedIn {
+		t.Fatalf("account = %d %+v", resp.StatusCode, acct)
 	}
 	b.Resume()
 	if err := b.Stop(); err != nil {

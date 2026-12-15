@@ -1,4 +1,4 @@
-// Package discovery finds the devices this riftd may use: tailnet members that rift-server lists as ours.
+// Package discovery finds the devices this riftd may use: tailnet members that rift-server lists as accessible.
 package discovery
 
 import (
@@ -16,7 +16,7 @@ import (
 )
 
 type Server interface {
-	Devices(ctx context.Context) ([]protocol.ServerDevice, error)
+	AccessibleDevices(ctx context.Context) ([]protocol.AccessibleDevice, error)
 }
 
 type Discoverer struct {
@@ -28,7 +28,7 @@ type Discoverer struct {
 	Heartbeat time.Duration
 
 	mu    sync.Mutex
-	cache []protocol.ServerDevice
+	cache []protocol.AccessibleDevice
 }
 
 // Run refreshes on every tailnet change and on each heartbeat until ctx ends.
@@ -51,8 +51,8 @@ func (d *Discoverer) Run(ctx context.Context) {
 }
 
 // serverDevices falls back to the last good list so a server outage does not empty the directory.
-func (d *Discoverer) serverDevices(ctx context.Context) []protocol.ServerDevice {
-	list, err := d.Server.Devices(ctx)
+func (d *Discoverer) serverDevices(ctx context.Context) []protocol.AccessibleDevice {
+	list, err := d.Server.AccessibleDevices(ctx)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if err != nil {
@@ -77,26 +77,28 @@ func (d *Discoverer) Refresh(ctx context.Context) {
 	keep := map[string]bool{}
 	var wg sync.WaitGroup
 	for _, sd := range d.serverDevices(ctx) {
-		if sd.DeviceID == self {
+		// The directory is keyed by tailnet node ID: that is what other devices are dialled by.
+		if sd.NodeID == "" || sd.NodeID == self {
 			continue
 		}
-		keep[sd.DeviceID] = true
-		fallback := protocol.Info{DeviceID: sd.DeviceID, Name: sd.Name, Owner: sd.OwnerID, Platform: sd.Platform}
-		p, ok := byID[sd.DeviceID]
+		keep[sd.NodeID] = true
+		fallback := protocol.Info{DeviceID: sd.NodeID, Name: sd.Name, Owner: sd.OwnerName, Platform: sd.Platform}
+		meta := devices.Meta{Kind: sd.Kind, OwnerName: sd.OwnerName, Mine: sd.Mine}
+		p, ok := byID[sd.NodeID]
 		if !ok || !p.Online || !p.HasTag(protocol.TagDevice) {
-			d.Dir.Offline(fallback, "")
+			d.Dir.Offline(fallback, meta, "")
 			continue
 		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			info, err := d.handshake(ctx, sd.DeviceID)
+			info, err := d.handshake(ctx, sd.NodeID)
 			if err != nil {
-				d.Dir.Offline(fallback, err.Error())
+				d.Dir.Offline(fallback, meta, err.Error())
 				return
 			}
-			info.DeviceID = sd.DeviceID
-			d.Dir.Online(info)
+			info.DeviceID = sd.NodeID
+			d.Dir.Online(info, meta)
 		}()
 	}
 	wg.Wait()

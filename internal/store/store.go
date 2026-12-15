@@ -164,6 +164,24 @@ func (s *Store) Task(ctx context.Context, id string) (protocol.Task, error) {
 	return t, nil
 }
 
+// DeleteAll removes every task with its events, for an account switch.
+func (s *Store) DeleteAll(ctx context.Context) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("delete tasks: %w", err)
+	}
+	defer tx.Rollback()
+	for _, q := range []string{`DELETE FROM events`, `DELETE FROM client_msgs`, `DELETE FROM tasks`} {
+		if _, err := tx.ExecContext(ctx, q); err != nil {
+			return fmt.Errorf("delete tasks: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("delete tasks: %w", err)
+	}
+	return nil
+}
+
 func (s *Store) Tasks(ctx context.Context) ([]protocol.Task, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+taskCols+` FROM tasks ORDER BY updated_at DESC, id`)
 	if err != nil {

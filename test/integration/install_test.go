@@ -51,19 +51,29 @@ func runInstall(t *testing.T, r *riftd, release, tn string, args ...string) (str
 }
 
 func TestInstallScript(t *testing.T) {
-	base, join := startRiftServer(t)
+	base := startRiftServer(t)
 	b := buildRiftd(t, "rifttest")
 	tn, err := os.MkdirTemp("", "tn")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(tn) })
+	desk := prepareRiftd(t, b, []string{"--fake-tailnet", tn, "--name", "desk"})
+	desk.start()
+	login(t, desk, base)
+	code := func() string {
+		var lc protocol.LoginCodeResponse
+		if c := desk.do("POST", "/v1/account/server/login-codes", nil, &lc); c != 200 {
+			t.Fatalf("login code = %d", c)
+		}
+		return lc.Link
+	}
 
 	t.Run("checksum mismatch installs nothing", func(t *testing.T) {
 		r := prepareRiftd(t, b, nil)
 		asset := fmt.Sprintf("riftd-%s-%s", runtime.GOOS, runtime.GOARCH)
 		release := fakeRelease(t, b.bin, strings.Repeat("0", 64)+"  "+asset+"\n")
-		out, err := runInstall(t, r, release, tn, "--join", join)
+		out, err := runInstall(t, r, release, tn, "--login", code())
 		if err == nil || !strings.Contains(out, "校验不通过") {
 			t.Fatalf("install = %v\n%s", err, out)
 		}
@@ -72,16 +82,16 @@ func TestInstallScript(t *testing.T) {
 		}
 	})
 
-	t.Run("join installs and comes online", func(t *testing.T) {
+	t.Run("login installs and comes online", func(t *testing.T) {
 		r := prepareRiftd(t, b, []string{"--fake-tailnet", tn, "--name", "box"})
-		out, err := runInstall(t, r, fakeRelease(t, b.bin, ""), tn, "--join", join, "--name", "box")
+		out, err := runInstall(t, r, fakeRelease(t, b.bin, ""), tn, "--login", code(), "--name", "box")
 		if err != nil {
 			t.Fatalf("install: %v\n%s", err, out)
 		}
 		r.bin = filepath.Join(r.home(), ".local", "bin", "riftd")
 		r.start()
 		var info protocol.Info
-		if code := r.do("GET", "/v1/info", nil, &info); code != 200 || info.Name != "box" || info.Owner != "jinglu" || info.DeviceID == "" {
+		if code := r.do("GET", "/v1/info", nil, &info); code != 200 || info.Name != "box" || info.Owner != adminLogin || info.DeviceID == "" {
 			t.Fatalf("info = %d %+v (server %s)", code, info, base)
 		}
 	})

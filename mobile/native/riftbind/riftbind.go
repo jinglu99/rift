@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"rift/internal/mobilenode"
+	"rift/internal/tailnet"
 	"rift/internal/tailnet/ts"
 )
 
@@ -26,10 +27,9 @@ type Node struct {
 
 func NewNode(dataDir, name string) *Node { return &Node{dir: dataDir, name: name} }
 
-func (b *Node) Joined() bool { return mobilenode.Joined(b.dir) }
-
-// Start blocks until the node is online and returns {"url","secret"} as JSON; call it off the main thread.
-func (b *Node) Start(link string) (string, error) {
+// Start serves the loopback API, comes back online if logged in, and returns {"url","secret"} as JSON.
+// It blocks while the saved login rejoins the tailnet, so call it off the main thread; login happens over the loopback API.
+func (b *Node) Start() (string, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.n != nil {
@@ -45,11 +45,11 @@ func (b *Node) Start(link string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	n, err := mobilenode.Start(ctx, mobilenode.Options{
-		DataDir:  b.dir,
-		Name:     b.name,
-		Platform: runtime.GOOS + "/" + runtime.GOARCH,
-		Network:  ts.New(filepath.Join(b.dir, "tailnet")),
-	}, link)
+		DataDir:    b.dir,
+		Name:       b.name,
+		Platform:   runtime.GOOS + "/" + runtime.GOARCH,
+		NewNetwork: func(state string) tailnet.Network { return ts.New(state) },
+	})
 	if err != nil {
 		return "", err
 	}

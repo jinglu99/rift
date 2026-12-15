@@ -1,4 +1,4 @@
-// Package serverclient is riftd's client for rift-server: join, registration, identity tokens, device list.
+// Package serverclient is riftd's client for rift-server: login, registration, identity tokens, trust snapshots.
 package serverclient
 
 import (
@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -20,63 +21,95 @@ import (
 	"rift/internal/protocol"
 )
 
-// Identity is what a device keeps after joining; it holds the device credential, so the file is 0600.
-type Identity struct {
-	ServerURL        string `json:"server_url"`
-	DeviceCredential string `json:"device_credential"`
-	ServerPubkey     string `json:"server_pubkey"`
-	UserID           string `json:"user_id"`
-	UserName         string `json:"user_name"`
+// Saved is what a device keeps after logging in; it holds the device credential, so the file is 0600.
+type Saved struct {
+	ServerURL        string           `json:"server_url"`
+	DeviceID         string           `json:"device_id"`
+	DeviceCredential string           `json:"device_credential"`
+	ServerPubkey     string           `json:"server_pubkey"`
+	Account          protocol.Account `json:"account"`
 }
 
-func (id Identity) Pubkey() (ed25519.PublicKey, error) {
-	b, err := base64.StdEncoding.DecodeString(id.ServerPubkey)
+func (s Saved) Pubkey() (ed25519.PublicKey, error) {
+	b, err := base64.StdEncoding.DecodeString(s.ServerPubkey)
 	if err != nil || len(b) != ed25519.PublicKeySize {
-		return nil, errors.New("identity has an invalid server public key")
+		return nil, errors.New("登录信息里的服务端公钥无效")
 	}
 	return ed25519.PublicKey(b), nil
 }
 
-func LoadIdentity(path string) (Identity, error) {
-	var id Identity
+// LoadJSON reads a file written by SaveJSON.
+func LoadJSON(path string, v any) error {
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return id, fmt.Errorf("read identity: %w", err)
+		return fmt.Errorf("read %s: %w", path, err)
 	}
-	if err := json.Unmarshal(b, &id); err != nil {
-		return id, fmt.Errorf("parse identity %s: %w", path, err)
-	}
-	return id, nil
-}
-
-func SaveIdentity(path string, id Identity) error {
-	b, _ := json.MarshalIndent(id, "", "  ")
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return fmt.Errorf("write identity: %w", err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		return fmt.Errorf("write identity: %w", err)
+	if err := json.Unmarshal(b, v); err != nil {
+		return fmt.Errorf("parse %s: %w", path, err)
 	}
 	return nil
 }
 
-// ParseJoin splits `<server url>#<code>` from a join command.
-func ParseJoin(s string) (serverURL, code string, err error) {
-	serverURL, code, ok := strings.Cut(strings.TrimSpace(s), "#")
-	if !ok || code == "" || !(strings.HasPrefix(serverURL, "http://") || strings.HasPrefix(serverURL, "https://")) {
-		return "", "", errors.New("加入命令格式不对，应为 <服务端地址>#<加入码>")
+// SaveJSON writes v atomically with mode 0600.
+func SaveJSON(path string, v any) error {
+	b, _ := json.MarshalIndent(v, "", "  ")
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
 	}
-	return strings.TrimRight(serverURL, "/"), code, nil
+	if err := os.Rename(tmp, path); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	return nil
 }
 
-// ParseJoinLink reads the phone join link `rift://join?server=<url>&code=<code>`.
-func ParseJoinLink(s string) (serverURL, code string, err error) {
-	u, err := url.Parse(strings.TrimSpace(s))
-	if err != nil || u.Scheme != "rift" || u.Host != "join" {
-		return "", "", errors.New("加入链接格式不对，请重新扫描电脑上的二维码")
+// CheckServerURL accepts only https, except for loopback addresses, and drops a trailing slash.
+func CheckServerURL(s string) (string, error) {
+	s = strings.TrimRight(strings.TrimSpace(s), "/")
+	u, err := url.Parse(s)
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return "", errors.New("服务端地址格式不对，应为 https://…")
 	}
-	return ParseJoin(u.Query().Get("server") + "#" + u.Query().Get("code"))
+	switch u.Scheme {
+	case "https":
+		return s, nil
+	case "http":
+		host := u.Hostname()
+		if ip := net.ParseIP(host); host == "localhost" || (ip != nil && ip.IsLoopback()) {
+			return s, nil
+		}
+		return "", errors.New("服务端地址必须以 https:// 开头")
+	}
+	return "", errors.New("服务端地址格式不对，应为 https://…")
+}
+
+// ParseInviteLink splits an invite link `<server>/invite/<code>`.
+func ParseInviteLink(s string) (serverURL, code string, err error) {
+	s = strings.TrimSpace(s)
+	i := strings.LastIndex(s, "/invite/")
+	if i < 0 {
+		return "", "", errors.New("邀请链接格式不对，请向管理员重新要一个")
+	}
+	code = strings.TrimRight(s[i+len("/invite/"):], "/")
+	if code == "" || strings.ContainsAny(code, "/?#") {
+		return "", "", errors.New("邀请链接格式不对，请向管理员重新要一个")
+	}
+	if serverURL, err = CheckServerURL(s[:i]); err != nil {
+		return "", "", err
+	}
+	return serverURL, code, nil
+}
+
+// ParseLoginLink splits a one-time login link `<server>#<code>` from an install command.
+func ParseLoginLink(s string) (serverURL, code string, err error) {
+	serverURL, code, ok := strings.Cut(strings.TrimSpace(s), "#")
+	if !ok || code == "" {
+		return "", "", errors.New("登录码格式不对，应为 <服务端地址>#<登录码>")
+	}
+	if serverURL, err = CheckServerURL(serverURL); err != nil {
+		return "", "", err
+	}
+	return serverURL, code, nil
 }
 
 // ErrUnreachable means rift-server did not answer at all.
@@ -90,22 +123,30 @@ type StatusError struct {
 
 func (e *StatusError) Error() string { return fmt.Sprintf("rift-server %d: %s", e.Status, e.Message) }
 
-type Client struct {
-	hc  *http.Client
-	now func() time.Time
-
-	mu       sync.Mutex
-	id       Identity
-	tok      string
-	tokIssue time.Time
-	tokExp   time.Time
+// IsUnauthorized reports whether rift-server rejected the device credential.
+func IsUnauthorized(err error) bool {
+	var se *StatusError
+	return errors.As(err, &se) && se.Status == http.StatusUnauthorized
 }
 
-func New(id Identity, hc *http.Client) *Client {
-	if hc == nil {
-		hc = &http.Client{Timeout: 15 * time.Second}
+func newRequest(ctx context.Context, method, url, cred string, body io.Reader) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, method, url, body)
+	if err != nil {
+		return nil, fmt.Errorf("rift-server request: %w", err)
 	}
-	return &Client{id: id, hc: hc, now: time.Now}
+	if cred != "" {
+		req.Header.Set("Authorization", "Bearer "+cred)
+	}
+	return req, nil
+}
+
+// do never puts the transport error in the message: an invite link carries its code in the URL.
+func do(hc *http.Client, req *http.Request) (*http.Response, error) {
+	resp, err := hc.Do(req)
+	if err != nil {
+		return nil, ErrUnreachable
+	}
+	return resp, nil
 }
 
 func call(ctx context.Context, hc *http.Client, method, url, cred string, body, out any) error {
@@ -114,19 +155,16 @@ func call(ctx context.Context, hc *http.Client, method, url, cred string, body, 
 		b, _ := json.Marshal(body)
 		r = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, url, r)
+	req, err := newRequest(ctx, method, url, cred, r)
 	if err != nil {
-		return fmt.Errorf("rift-server request: %w", err)
+		return err
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if cred != "" {
-		req.Header.Set("Authorization", "Bearer "+cred)
-	}
-	resp, err := hc.Do(req)
+	resp, err := do(hc, req)
 	if err != nil {
-		return fmt.Errorf("%w：%w", ErrUnreachable, err)
+		return err
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -143,44 +181,99 @@ func call(ctx context.Context, hc *http.Client, method, url, cred string, body, 
 	return nil
 }
 
-// Join redeems a join code; the caller saves the identity and uses the auth key once.
-func Join(ctx context.Context, hc *http.Client, serverURL, code string) (Identity, string, error) {
+func defaultHTTP(hc *http.Client) *http.Client {
 	if hc == nil {
-		hc = &http.Client{Timeout: 30 * time.Second}
+		return &http.Client{Timeout: 30 * time.Second}
 	}
-	var resp protocol.JoinResponse
-	if err := call(ctx, hc, http.MethodPost, serverURL+"/v1/join", "", protocol.JoinRequest{Code: code}, &resp); err != nil {
-		return Identity{}, "", err
-	}
-	return Identity{ServerURL: serverURL, DeviceCredential: resp.DeviceCredential, ServerPubkey: resp.ServerPubkey,
-		UserID: resp.UserID, UserName: resp.UserName}, resp.AuthKey, nil
+	return hc
 }
 
-func (c *Client) Identity() Identity {
+func saved(serverURL string, resp protocol.LoginResponse) Saved {
+	return Saved{ServerURL: serverURL, DeviceID: resp.DeviceID, DeviceCredential: resp.DeviceCredential,
+		ServerPubkey: resp.ServerPubkey, Account: resp.Account}
+}
+
+// Login signs this device in; the caller uses the auth key once and saves the result only after tailnet is up.
+func Login(ctx context.Context, hc *http.Client, serverURL string, req protocol.LoginRequest) (Saved, string, error) {
+	var resp protocol.LoginResponse
+	if err := call(ctx, defaultHTTP(hc), http.MethodPost, serverURL+"/v1/login", "", req, &resp); err != nil {
+		return Saved{}, "", err
+	}
+	return saved(serverURL, resp), resp.AuthKey, nil
+}
+
+// AcceptInvite creates the account and signs this device in with it.
+func AcceptInvite(ctx context.Context, hc *http.Client, serverURL, code string, req protocol.AcceptInviteRequest) (Saved, string, error) {
+	var resp protocol.AcceptInviteResponse
+	if err := call(ctx, defaultHTTP(hc), http.MethodPost, serverURL+"/v1/invites/"+url.PathEscape(code)+"/accept", "", req, &resp); err != nil {
+		return Saved{}, "", err
+	}
+	if resp.Login == nil {
+		return Saved{}, "", errors.New("服务端没有为这台设备登录")
+	}
+	return saved(serverURL, *resp.Login), resp.Login.AuthKey, nil
+}
+
+type Client struct {
+	hc  *http.Client
+	now func() time.Time
+
+	mu       sync.Mutex
+	saved    Saved
+	tok      string
+	tokIssue time.Time
+	tokExp   time.Time
+}
+
+func New(s Saved, hc *http.Client) *Client {
+	if hc == nil {
+		hc = &http.Client{Timeout: 15 * time.Second}
+	}
+	return &Client{saved: s, hc: hc, now: time.Now}
+}
+
+func (c *Client) Saved() Saved {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.id
+	return c.saved
+}
+
+func (c *Client) SetAccount(a protocol.Account) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.saved.Account = a
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body, out any) error {
-	id := c.Identity()
-	return call(ctx, c.hc, method, id.ServerURL+path, id.DeviceCredential, body, out)
+	s := c.Saved()
+	return call(ctx, c.hc, method, s.ServerURL+path, s.DeviceCredential, body, out)
 }
 
-func (c *Client) Register(ctx context.Context, r protocol.RegisterDeviceRequest) error {
-	return c.do(ctx, http.MethodPost, "/v1/devices/register", r, nil)
+func (c *Client) Register(ctx context.Context, nodeID string) error {
+	return c.do(ctx, http.MethodPost, "/v1/devices/register", protocol.RegisterDeviceRequest{NodeID: nodeID}, nil)
 }
 
-func (c *Client) Devices(ctx context.Context) ([]protocol.ServerDevice, error) {
-	var out []protocol.ServerDevice
-	err := c.do(ctx, http.MethodGet, "/v1/devices", nil, &out)
+func (c *Client) Trust(ctx context.Context) (protocol.Trust, error) {
+	var out protocol.Trust
+	err := c.do(ctx, http.MethodGet, "/v1/trust", nil, &out)
 	return out, err
 }
 
-func (c *Client) JoinCommand(ctx context.Context, kind string) (protocol.JoinCommandResponse, error) {
-	var out protocol.JoinCommandResponse
-	err := c.do(ctx, http.MethodPost, "/v1/join-codes", protocol.JoinCommandRequest{Kind: kind}, &out)
+func (c *Client) Account(ctx context.Context) (protocol.Account, error) {
+	var out protocol.Account
+	err := c.do(ctx, http.MethodGet, "/v1/account", nil, &out)
 	return out, err
+}
+
+func (c *Client) AccessibleDevices(ctx context.Context) ([]protocol.AccessibleDevice, error) {
+	var out []protocol.AccessibleDevice
+	err := c.do(ctx, http.MethodGet, "/v1/accessible-devices", nil, &out)
+	return out, err
+}
+
+// Logout revokes this device's credential on the server.
+func (c *Client) Logout(ctx context.Context) error {
+	return c.do(ctx, http.MethodPost, "/v1/logout", nil, nil)
 }
 
 // Token returns a valid identity token, renewing it once half its lifetime has passed.
@@ -209,4 +302,75 @@ func (c *Client) Token(ctx context.Context) (string, error) {
 		return tok, nil
 	}
 	return "", fmt.Errorf("拿不到身份令牌：%w", err)
+}
+
+// TokenExpiry is when the cached identity token expires; zero before the first token.
+func (c *Client) TokenExpiry() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.tokExp
+}
+
+// forwardable lists the account routes the desktop and app may reach through riftd; anything else is 404.
+func forwardable(method, rest string) bool {
+	seg := strings.Split(rest, "/")
+	switch {
+	case rest == "account", rest == "users", rest == "accessible-devices":
+		return method == http.MethodGet
+	case rest == "password":
+		return method == http.MethodPut
+	case rest == "login-codes":
+		return method == http.MethodPost
+	case rest == "devices":
+		return method == http.MethodGet
+	case len(seg) == 2 && seg[0] == "devices" && seg[1] != "":
+		return method == http.MethodDelete
+	case len(seg) == 3 && seg[0] == "devices" && seg[1] != "" && seg[2] == "shares":
+		return method == http.MethodGet || method == http.MethodPut || method == http.MethodDelete
+	case rest == "admin/users":
+		return method == http.MethodGet
+	case rest == "admin/invites":
+		return method == http.MethodPost
+	case len(seg) == 4 && seg[0] == "admin" && seg[1] == "users" && seg[2] != "":
+		return method == http.MethodPost && (seg[3] == "disable" || seg[3] == "enable" || seg[3] == "reset-password")
+	}
+	return false
+}
+
+// Forward relays one whitelisted account request to rift-server /v1/<rest> with this device's credential.
+func (c *Client) Forward(w http.ResponseWriter, r *http.Request, rest string) {
+	if strings.Contains(rest, "..") || !forwardable(r.Method, rest) {
+		writeError(w, http.StatusNotFound, "不支持转发这个请求")
+		return
+	}
+	s := c.Saved()
+	u := s.ServerURL + "/v1/" + rest
+	if r.URL.RawQuery != "" {
+		u += "?" + r.URL.RawQuery
+	}
+	req, err := newRequest(r.Context(), r.Method, u, s.DeviceCredential, http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "请求无效")
+		return
+	}
+	if ct := r.Header.Get("Content-Type"); ct != "" {
+		req.Header.Set("Content-Type", ct)
+	}
+	resp, err := do(c.hc, req)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "服务端暂时连不上，请稍后再试")
+		return
+	}
+	defer resp.Body.Close()
+	if ct := resp.Header.Get("Content-Type"); ct != "" {
+		w.Header().Set("Content-Type", ct)
+	}
+	w.WriteHeader(resp.StatusCode)
+	_, _ = io.Copy(w, io.LimitReader(resp.Body, 4<<20))
+}
+
+func writeError(w http.ResponseWriter, status int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(protocol.ErrorResponse{Error: msg})
 }

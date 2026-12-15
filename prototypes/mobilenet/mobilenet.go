@@ -78,23 +78,25 @@ func (n *Node) start(ctx context.Context, joinArg, name string) error {
 	// Android apps have no HOME, cache dir or /tmp; tsnet panics without somewhere to keep log state.
 	os.Setenv("TS_LOGS_DIR", n.dir)
 	os.Setenv("TMPDIR", tmp)
-	idPath := filepath.Join(n.dir, "identity.json")
-	id, err := serverclient.LoadIdentity(idPath)
+	idPath := filepath.Join(n.dir, "account.json")
+	var id serverclient.Saved
+	err := serverclient.LoadJSON(idPath, &id)
 	authKey := ""
 	if err != nil {
 		if joinArg == "" {
-			return errors.New("还没有加入，请粘贴加入命令")
+			return errors.New("还没有登录，请粘贴安装命令里的登录码")
 		}
 		// Accept the whole one-line install command as well as the bare `<url>#<code>`.
 		if m := joinPattern.FindString(joinArg); m != "" {
 			joinArg = m
 		}
-		url, code, perr := serverclient.ParseJoin(joinArg)
+		url, code, perr := serverclient.ParseLoginLink(joinArg)
 		if perr != nil {
 			return perr
 		}
-		if id, authKey, err = serverclient.Join(ctx, nil, url, code); err != nil {
-			return fmt.Errorf("加入失败：%w", err)
+		req := protocol.LoginRequest{Code: code, Device: protocol.LoginDevice{Name: name, Kind: protocol.KindServer, Platform: "android/arm64"}}
+		if id, authKey, err = serverclient.Login(ctx, nil, url, req); err != nil {
+			return fmt.Errorf("登录失败：%w", err)
 		}
 	}
 	nw := ts.New(filepath.Join(n.dir, "tailnet"))
@@ -104,13 +106,12 @@ func (n *Node) start(ctx context.Context, joinArg, name string) error {
 		return fmt.Errorf("连接 tailnet 失败：%w", err)
 	}
 	client := serverclient.New(id, nil)
-	reg := protocol.RegisterDeviceRequest{NodeID: nw.Self().NodeID, Name: name, Platform: "android/arm64"}
-	if err := client.Register(ctx, reg); err != nil {
+	if err := client.Register(ctx, nw.Self().NodeID); err != nil {
 		nw.Close()
 		return fmt.Errorf("向服务端登记失败：%w", err)
 	}
 	if authKey != "" {
-		if err := serverclient.SaveIdentity(idPath, id); err != nil {
+		if err := serverclient.SaveJSON(idPath, id); err != nil {
 			nw.Close()
 			return err
 		}
