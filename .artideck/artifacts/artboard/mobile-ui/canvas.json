@@ -142,6 +142,18 @@
       "x": 1360,
       "y": 1433
     },
+    "d-main-agent": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 点子 agent 卡片打开抽屉看它的完整对话",
+      "props": {
+        "agent": true
+      },
+      "x": 2720,
+      "y": 1433
+    },
     "welcome": {
       "file": "pages/screens/welcome.html",
       "page": "screens",

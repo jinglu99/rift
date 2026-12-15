@@ -14,7 +14,19 @@
   .agent { border: 0.5px solid var(--color-separator); background: var(--color-surface); border-radius: var(--radius-container); }
   .agent .ah { display: flex; align-items: center; gap: 8px; padding: 9px 12px; font: 400 13px/18px var(--font-body); color: var(--color-text-tertiary); }
   .agent .ah .n { color: var(--color-text); font-weight: 500; }
-  .agent .ab { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px 12px; border-top: 0.5px solid var(--color-separator); }
+  /* 子 agent 卡片只是一行按钮，点开在右侧抽屉看它的完整对话（和「改动」面板占同一位置） */
+  .agent.on { border-color: var(--color-text-tertiary); }
+  .ibtn { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border-radius: var(--radius-control); font: 500 13px/18px var(--font-body); color: var(--color-text-secondary); white-space: nowrap; }
+  .ibtn.icon { width: 28px; padding: 0; justify-content: center; }
+  .dtitle { flex: 1; min-width: 0; padding-left: 4px; font: 600 13px/18px var(--font-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dfeed { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 16px; overflow: hidden; }
+  .dfeed .me { align-self: stretch; max-width: none; }
+  .dfeed .say { font: 400 14px/23px var(--font-body); }
+  .result { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 0.5px solid var(--color-separator); border-radius: var(--radius-container); background: var(--color-surface); }
+  .result .lbl { font: 500 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .result.err { border-color: var(--color-error); }
+  .result.err .lbl, .result.err .say { color: var(--color-error); }
+  .dnow { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 0.5px solid var(--color-separator); font: 400 13px/18px var(--font-body); color: var(--color-text-secondary); }
   .spin { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--color-separator); border-top-color: var(--color-text-tertiary); }
 </style>
 </head>
@@ -39,13 +51,9 @@
         <div class="me">手机切后台再回来，会收到重复的事件。帮我查一下 replay 逻辑，修完跑相关测试。</div>
         <!-- 两段回答之间连续的步骤折叠成一行摘要，点开逐条列出 -->
         <div class="tool"><ryugi-icon name="wrench" size="14"></ryugi-icon><span class="grow"><span class="n">运行了 2 条命令，读取 3 个文件，搜索 1 次</span></span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
-        <!-- 子 agent：卡片里收着它的步骤和结论，默认折叠 -->
-        <div class="agent open">
-          <div class="ah"><ryugi-icon name="bot" size="14"></ryugi-icon><span class="grow"><span class="n">子 agent · 查找 replay 的调用方</span></span><span class="st">已完成 · 5 步</span><ryugi-icon name="chevron-down" size="14"></ryugi-icon></div>
-          <div class="ab">
-            <div class="tool"><ryugi-icon name="wrench" size="14"></ryugi-icon><span class="grow"><span class="n">运行了 1 条命令，搜索 4 次</span></span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
-            <div class="say">调用方只有 <code>hub.go</code> 的 <code>Subscribe</code>，重连时用客户端带上来的 <code>last_seq</code> 调 <code>Replay</code>。</div>
-          </div>
+        <!-- 子 agent：一行卡片，整张可点，点开右侧抽屉 -->
+        <div class="agent" id="agent-card">
+          <div class="ah"><ryugi-icon name="bot" size="14"></ryugi-icon><span class="grow"><span class="n">子 agent · 查找 replay 的调用方</span></span><span class="st">已完成 · 5 步</span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
         </div>
         <div class="say">问题在 replay：客户端带上来的 <code>last_seq</code> 是它已经收到的最后一条，但查询时<b>包含了这一条</b>，所以重连后它会被再推一次。我做了两处改动：
           <ul><li>查询改成从 <code>last_seq + 1</code> 开始</li><li>补测试，覆盖“重连后不重复”和“从 0 开始全量补拉”</li></ul>
@@ -116,6 +124,27 @@
       <button class="btn secondary">提交…</button>
     </div>
   </aside>
+
+  <aside class="insp" id="agent-drawer" aria-label="子 agent">
+    <div class="itabs">
+      <span class="ibtn" id="drawer-back"><ryugi-icon name="chevron-left" size="14"></ryugi-icon>返回上一层</span>
+      <span class="dtitle">子 agent · 查找 replay 的调用方</span>
+      <span class="st">已完成</span>
+      <span class="ibtn icon"><ryugi-icon name="x" size="14"></ryugi-icon></span>
+    </div>
+    <div class="dfeed">
+      <!-- 主 agent 交给它的指令，像用户消息一样显示，按 Markdown 渲染 -->
+      <div class="me">找出所有调用 <code>Replay</code> 的地方，说明重连时 <code>last_seq</code> 从哪来。<b>只读，不要改代码。</b></div>
+      <div class="tool"><ryugi-icon name="wrench" size="14"></ryugi-icon><span class="grow"><span class="n">运行了 1 条命令，搜索 3 次</span></span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
+      <div class="say">只有一个调用方：<code>hub.go</code> 的 <code>Subscribe</code>。</div>
+      <div class="tool"><ryugi-icon name="file-text" size="14"></ryugi-icon><span class="grow"><span class="n">读取 internal/stream/hub.go</span></span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
+      <!-- 嵌套的子 agent 同样是卡片，点开在抽屉里进入下一层 -->
+      <div class="agent"><div class="ah"><ryugi-icon name="bot" size="14"></ryugi-icon><span class="grow"><span class="n">子 agent · 确认客户端怎么带 last_seq</span></span><span class="st">出错 · 2 步</span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div></div>
+      <!-- 交回主 agent 的结果；出错时整块用危险色 -->
+      <div class="result"><div class="lbl">交回主 agent 的结果</div><div class="say">调用方只有 <code>hub.go</code> 的 <code>Subscribe</code>，重连时用客户端带上来的 <code>last_seq</code> 调 <code>Replay</code>。</div></div>
+    </div>
+    <div class="dnow" id="drawer-now"><i class="spin"></i>运行 grep -rn Replay internal/</div>
+  </aside>
 </div>
 <script src="../sidebar.js"></script>
 <script>
@@ -127,11 +156,21 @@
     document.querySelector('.feed').style.opacity = '0.55';
     document.querySelectorAll('.dock-perm .btn').forEach(function (e) { e.style.opacity = '0.4'; });
   }
-  if (!(window.ryugiProps || {}).panel) {
-    document.querySelector('.insp').remove();
-    document.querySelector('.win').classList.remove('three');
-  } else {
+  var props = window.ryugiProps || {};
+  var changes = document.querySelector('.insp:not(#agent-drawer)');
+  var drawer = document.getElementById('agent-drawer');
+  if (props.agent) {
+    changes.remove();
+    document.getElementById('agent-card').classList.add('on');
+    if (!props.nested) document.getElementById('drawer-back').remove();
+    if (!props.running) document.getElementById('drawer-now').remove();
+  } else if (props.panel) {
+    drawer.remove();
     document.getElementById('panel-btn').classList.add('on');
+  } else {
+    changes.remove();
+    drawer.remove();
+    document.querySelector('.win').classList.remove('three');
   }
 </script>
 </body>
