@@ -22,7 +22,10 @@ func TestValidate(t *testing.T) {
 		{"ok", func(*protocol.ProviderConfig) {}, ""},
 		{"https path kept", func(c *protocol.ProviderConfig) { c.BaseURL = "https://gw.example.com/anthropic" }, ""},
 		{"loopback http api", func(c *protocol.ProviderConfig) { c.BaseURL = "http://127.0.0.1:8080" }, ""},
-		{"local ollama", func(c *protocol.ProviderConfig) { c.Kind = protocol.ProviderLocal; c.BaseURL = "http://localhost:11434" }, ""},
+		{"local ollama", func(c *protocol.ProviderConfig) {
+			c.Kind = protocol.ProviderLocal
+			c.BaseURL = "http://localhost:11434"
+		}, ""},
 		{"local ipv6", func(c *protocol.ProviderConfig) { c.Kind = protocol.ProviderLocal; c.BaseURL = "http://[::1]:11434" }, ""},
 		{"empty name", func(c *protocol.ProviderConfig) { c.Name = "  " }, "名称"},
 		{"bad kind", func(c *protocol.ProviderConfig) { c.Kind = "native_cli" }, "类型"},
@@ -36,8 +39,14 @@ func TestValidate(t *testing.T) {
 		{"ftp", func(c *protocol.ProviderConfig) { c.BaseURL = "ftp://api.example.com" }, "http"},
 		{"no host", func(c *protocol.ProviderConfig) { c.BaseURL = "https://" }, "地址"},
 		{"plain http remote", func(c *protocol.ProviderConfig) { c.BaseURL = "http://api.example.com" }, "https"},
-		{"local not loopback", func(c *protocol.ProviderConfig) { c.Kind = protocol.ProviderLocal; c.BaseURL = "http://192.168.1.5:11434" }, "本机"},
-		{"local hostname trick", func(c *protocol.ProviderConfig) { c.Kind = protocol.ProviderLocal; c.BaseURL = "http://localhost.evil.com" }, "本机"},
+		{"local not loopback", func(c *protocol.ProviderConfig) {
+			c.Kind = protocol.ProviderLocal
+			c.BaseURL = "http://192.168.1.5:11434"
+		}, "本机"},
+		{"local hostname trick", func(c *protocol.ProviderConfig) {
+			c.Kind = protocol.ProviderLocal
+			c.BaseURL = "http://localhost.evil.com"
+		}, "本机"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
