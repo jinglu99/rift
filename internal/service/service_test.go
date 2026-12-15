@@ -198,3 +198,51 @@ func TestBootstrapWaitsForOldJob(t *testing.T) {
 		t.Fatalf("Apply with a stuck job = %v after %d bootstraps, slept %v", err, calls, slept)
 	}
 }
+
+// A dry run shows each step; a step that fails names the file it was about.
+func TestStepTextAndFailures(t *testing.T) {
+	steps := []Step{
+		{File: "/h/Library/LaunchAgents/dev.rift.riftd.plist", Content: []byte("<plist/>")},
+		{Command: []string{"launchctl", "bootstrap", "gui/501", "/h/x.plist"}},
+		{Remove: "/h/Library/LaunchAgents/dev.rift.riftd.plist"},
+	}
+	want := []string{
+		"写入 /h/Library/LaunchAgents/dev.rift.riftd.plist\n<plist/>",
+		"运行 launchctl bootstrap gui/501 /h/x.plist",
+		"删除 /h/Library/LaunchAgents/dev.rift.riftd.plist",
+	}
+	for i, s := range steps {
+		if got := s.String(); got != want[i] {
+			t.Errorf("step %d = %q, want %q", i, got, want[i])
+		}
+	}
+
+	ctx := context.Background()
+	o := Options{Run: func(context.Context, string, ...string) error { return nil }}
+	err := o.Apply(ctx, []Step{{File: "/dev/null/x.plist"}})
+	if err == nil || !strings.HasPrefix(err.Error(), "create /dev/null: ") {
+		t.Fatalf("folder that cannot be made = %v", err)
+	}
+	// A folder that is not empty cannot be removed, and a file cannot be written where a folder is.
+	home := t.TempDir()
+	if err := os.Mkdir(filepath.Join(home, "busy"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	err = o.Apply(ctx, []Step{{Remove: home}})
+	if err == nil || !strings.HasPrefix(err.Error(), "remove "+home+": ") {
+		t.Fatalf("file that cannot be removed = %v", err)
+	}
+	// A file whose place is taken by a folder cannot be written, and the error says which step failed.
+	busy := filepath.Join(home, "busy")
+	err = o.Apply(ctx, []Step{{File: busy, Content: []byte("x")}})
+	if err == nil || !strings.HasPrefix(err.Error(), "write "+busy+": ") {
+		t.Fatalf("file that cannot be written = %v", err)
+	}
+	// Nothing after the failed step is run.
+	if err := o.Apply(ctx, []Step{{File: "/dev/null/x.plist"}, {Remove: filepath.Join(home, "busy")}}); err == nil {
+		t.Fatal("first step did not fail")
+	}
+	if st, err := os.Stat(filepath.Join(home, "busy")); err != nil || !st.IsDir() {
+		t.Fatalf("a later step ran after a failure: %v", err)
+	}
+}

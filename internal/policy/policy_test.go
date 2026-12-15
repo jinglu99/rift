@@ -95,6 +95,9 @@ func TestMatchPrefix(t *testing.T) {
 		{"go test\nrm x", "go test", false},
 		{"go test | tee", "go test", false},
 		{"go test ./...", "", false},
+		// The stored prefix is always a whole earlier command, but a damaged settings file must not match a prefix of itself.
+		{"go", "go test", false},
+		{"go test", "Go test", false},
 	} {
 		if got := MatchPrefix(tc.cmd, tc.prefix); got != tc.want {
 			t.Errorf("MatchPrefix(%q, %q) = %v, want %v", tc.cmd, tc.prefix, got, tc.want)
