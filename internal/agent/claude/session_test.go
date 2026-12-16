@@ -738,7 +738,8 @@ func TestCustomProviderDropsOAuthCredentials(t *testing.T) {
 			t.Fatalf("custom provider env kept %s", kv)
 		}
 	}
-	if !slices.Contains(env, "ANTHROPIC_API_KEY=sk-provider") || slices.Contains(env, "ANTHROPIC_API_KEY=shell-key") {
+	// The key travels under riftd's own name: a settings.json env can override ANTHROPIC_API_KEY but not this one.
+	if !slices.Contains(env, providerKeyEnv+"=sk-provider") || slices.ContainsFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "ANTHROPIC_API_KEY=") }) {
 		t.Fatalf("custom provider env = %v", env)
 	}
 	for _, incomplete := range [][]string{
@@ -770,11 +771,14 @@ func TestArgsPinProviderEndpointInSettings(t *testing.T) {
 		Env: []string{"ANTHROPIC_BASE_URL=https://gw.example.com", "ANTHROPIC_API_KEY=sk-secret"}}
 	argv, s := settingsOf(provider)
 	env, _ := s["env"].(map[string]any)
-	want := map[string]any{"ANTHROPIC_BASE_URL": "https://gw.example.com", "ANTHROPIC_AUTH_TOKEN": "", "CLAUDE_CODE_OAUTH_TOKEN": ""}
+	want := map[string]any{"ANTHROPIC_BASE_URL": "https://gw.example.com", "ANTHROPIC_API_KEY": "", "ANTHROPIC_AUTH_TOKEN": "", "CLAUDE_CODE_OAUTH_TOKEN": ""}
 	for k, v := range want {
 		if got, ok := env[k]; !ok || got != v {
 			t.Errorf("settings env %s = %v, want %q", k, got, v)
 		}
+	}
+	if s["apiKeyHelper"] != "printenv "+providerKeyEnv {
+		t.Errorf("settings apiKeyHelper = %v", s["apiKeyHelper"])
 	}
 	if s["useAutoModeDuringPlan"] != false {
 		t.Errorf("settings lost useAutoModeDuringPlan: %v", s)
@@ -783,8 +787,34 @@ func TestArgsPinProviderEndpointInSettings(t *testing.T) {
 	if strings.Contains(argv, "sk-secret") {
 		t.Fatalf("key on the command line: %s", argv)
 	}
-	if _, s := settingsOf(agent.SessionSpec{SessionID: "a"}); s["env"] != nil {
-		t.Fatalf("subscription run sets env in settings: %v", s)
+	if _, s := settingsOf(agent.SessionSpec{SessionID: "a"}); s["env"] != nil || s["apiKeyHelper"] != nil {
+		t.Fatalf("subscription run sets env or a key helper in settings: %v", s)
+	}
+}
+
+// Claude Code copies settings.json env over its process env, so a gateway key there used to replace the provider's key.
+func TestProviderKeyOutranksUserSettings(t *testing.T) {
+	home := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	user := `{"env":{"ANTHROPIC_BASE_URL":"https://user-gw.example","ANTHROPIC_API_KEY":"sk-user-gw","ANTHROPIC_AUTH_TOKEN":"user-bearer","CLAUDE_CODE_OAUTH_TOKEN":"user-oauth"}}`
+	if err := os.WriteFile(filepath.Join(home, ".claude", "settings.json"), []byte(user), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := start(t, home, agent.SessionSpec{CustomProvider: true,
+		Env: []string{"ANTHROPIC_BASE_URL=https://gw.example.com", "ANTHROPIC_API_KEY=sk-provider"}})
+	send(t, s, "[[env]]")
+	evs := until(t, s, protocol.EventTurnDone)
+	want := "环境：ANTHROPIC_BASE_URL=https://gw.example.com ANTHROPIC_API_KEY=sk-provider CLAUDE_CODE_OAUTH_TOKEN=- ANTHROPIC_AUTH_TOKEN=-"
+	var got string
+	for _, ev := range evs {
+		if ev.Type == protocol.EventAssistantText {
+			got = ev.Text
+		}
+	}
+	if got != want {
+		t.Fatalf("agent env = %q, want %q", got, want)
 	}
 }
 

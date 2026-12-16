@@ -10,7 +10,9 @@
 //	[[crash]]           exits with status 3 mid-turn
 //	[[recall]]          replies with the previous user message of this session (proves --resume)
 //	[[pwd]]             replies "cwd: <working directory>"
-//	[[env]]             replies with the model provider variables it was started with (unset ones show as "-")
+//	[[env]]             replies with the model provider variables as Claude Code resolves them (empty or unset show as "-"):
+//	                    the process env overlaid by the env of the user, project and local settings.json and then
+//	                    --settings, each later one winning; ANTHROPIC_API_KEY falls back to apiKeyHelper's output
 //	[[ask]]             asks two questions with AskUserQuestion (one single choice, one multiSelect); allow must
 //	                    carry answers the way Claude Code 2.1.336 accepts them, or the result is an error
 //	[[plan]]            asks to leave plan mode with ExitPlanMode; allow → "开始按计划做", deny → revises with the reason
@@ -54,6 +56,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -696,10 +699,11 @@ func (f *fake) turn(text string) {
 		wd, _ := os.Getwd()
 		f.reply("cwd: " + wd)
 	case text == "[[env]]":
+		env := effectiveEnv()
 		var parts []string
 		for _, k := range []string{"ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN"} {
-			v, ok := os.LookupEnv(k)
-			if !ok {
+			v := env[k]
+			if v == "" {
 				v = "-"
 			}
 			parts = append(parts, k+"="+v)
@@ -710,6 +714,56 @@ func (f *fake) turn(text string) {
 	default:
 		f.reply("收到：" + text)
 	}
+}
+
+// effectiveEnv layers settings env over the process env and resolves the API key the way Claude Code 2.1.336 does.
+func effectiveEnv() map[string]string {
+	env := map[string]string{}
+	for _, kv := range os.Environ() {
+		k, v, _ := strings.Cut(kv, "=")
+		env[k] = v
+	}
+	home, _ := os.UserHomeDir()
+	wd, _ := os.Getwd()
+	var sources [][]byte
+	for _, p := range []string{filepath.Join(home, ".claude", "settings.json"), filepath.Join(wd, ".claude", "settings.json"), filepath.Join(wd, ".claude", "settings.local.json")} {
+		if b, err := os.ReadFile(p); err == nil {
+			sources = append(sources, b)
+		}
+	}
+	for i, a := range os.Args {
+		if a == "--settings" && i+1 < len(os.Args) {
+			b := []byte(os.Args[i+1])
+			if !strings.HasPrefix(os.Args[i+1], "{") {
+				b, _ = os.ReadFile(os.Args[i+1])
+			}
+			sources = append(sources, b)
+		}
+	}
+	helper := ""
+	for _, b := range sources {
+		var s struct {
+			Env          map[string]string `json:"env"`
+			APIKeyHelper string            `json:"apiKeyHelper"`
+		}
+		if json.Unmarshal(b, &s) != nil {
+			continue
+		}
+		maps.Copy(env, s.Env)
+		if s.APIKeyHelper != "" {
+			helper = s.APIKeyHelper
+		}
+	}
+	if env["ANTHROPIC_API_KEY"] == "" && helper != "" {
+		cmd := exec.Command("/bin/sh", "-c", helper)
+		for k, v := range env {
+			cmd.Env = append(cmd.Env, k+"="+v)
+		}
+		if out, err := cmd.Output(); err == nil {
+			env["ANTHROPIC_API_KEY"] = strings.TrimSpace(string(out))
+		}
+	}
+	return env
 }
 
 // enterPlanHook returns the callback id of a PreToolUse hook registered for EnterPlanMode.

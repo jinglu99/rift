@@ -105,28 +105,42 @@ func BuildEnv(base []string, spec agent.SessionSpec) ([]string, error) {
 		// Either would let Claude Code send the user's own login to the provider's endpoint.
 		case "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN":
 			continue
+		case providerKeyEnv:
+			continue
 		}
 		if _, replaced := overrides[strings.ToUpper(k)]; replaced {
 			continue
 		}
 		out = append(out, kv)
 	}
-	return append(out, spec.Env...), nil
+	for _, kv := range spec.Env {
+		// Claude Code copies settings.json env over its own, so ANTHROPIC_API_KEY would lose to a key there; apiKeyHelper reads this name instead.
+		if k, v, _ := strings.Cut(kv, "="); strings.EqualFold(k, "ANTHROPIC_API_KEY") {
+			kv = providerKeyEnv + "=" + v
+		}
+		out = append(out, kv)
+	}
+	return out, nil
 }
+
+// providerKeyEnv carries a provider run's key to the apiKeyHelper set in settingsJSON.
+const providerKeyEnv = "RIFT_PROVIDER_API_KEY"
 
 // settingsJSON is passed with --settings, which outranks the user's and project's settings.json.
 func settingsJSON(spec agent.SessionSpec) string {
 	// Otherwise Claude approves commands by itself while planning, bypassing riftd's permission modes.
 	s := map[string]any{"useAutoModeDuringPlan": false}
 	if spec.CustomProvider {
-		// A settings.json env could point a provider run elsewhere or bring back the user's login; the key stays in the process env, off the command line.
-		env := map[string]string{"ANTHROPIC_AUTH_TOKEN": "", "CLAUDE_CODE_OAUTH_TOKEN": ""}
+		// A settings.json env could point a provider run elsewhere, swap in another key or bring back the user's login.
+		// The empty ANTHROPIC_API_KEY hands the key to apiKeyHelper, which reads it from the process env so it stays off the command line.
+		env := map[string]string{"ANTHROPIC_API_KEY": "", "ANTHROPIC_AUTH_TOKEN": "", "CLAUDE_CODE_OAUTH_TOKEN": ""}
 		for _, kv := range spec.Env {
 			if k, v, _ := strings.Cut(kv, "="); strings.EqualFold(k, "ANTHROPIC_BASE_URL") {
 				env["ANTHROPIC_BASE_URL"] = v
 			}
 		}
 		s["env"] = env
+		s["apiKeyHelper"] = "printenv " + providerKeyEnv
 	}
 	b, _ := json.Marshal(s)
 	return string(b)

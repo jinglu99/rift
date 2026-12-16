@@ -121,7 +121,7 @@
 | [0070](0070-chat-tasks.md) | 对话：不选项目的任务，每个对话在 `~/Rift/对话/` 下一个自己的文件夹，只给设备主人，归档即删文件夹、之后只能查看 | 生效 |
 | [0071](0071-model-providers-and-cross-machine-agent.md) | 模型供应商与跨机本地 Agent 的安全边界和分阶段路线（M4.6 → M5-A → M5-B） | 生效 |
 | [0072](0072-cross-user-agent-delegation.md) | 跨人组合的身份委托：发起人登记、服务端签发 5 分钟委托令牌（绑定发起人、执行设备公钥、Agent 设备），撤销随信任快照立即失效 | 生效 |
-| [0073](0073-model-provider-implementation.md) | 模型供应商的实现选择：订阅不入库、home 设备推导默认路由、乐观锁与严格解码、只支持 Claude Code 且只给设备主人、启动时剔除 OAuth、via 只传 ID、改动只走本机 | 生效 |
+| [0073](0073-model-provider-implementation.md) | 模型供应商的实现选择：订阅不入库、home 设备推导默认路由、乐观锁与严格解码、只支持 Claude Code 且只给设备主人、启动时剔除 OAuth、via 只传 ID、改动只走本机 | 部分被 0078 取代 |
 | [0074](0074-e2e-lan-fallback.md) | e2e 同时在 Linux 和 macOS 上跑；macOS 分不到机器不阻塞开发分支和 dev，进 main 前必须通过，GitHub 分不到时用局域网测试 Mac 的队列；不用自托管 runner | 生效 |
 | [0075](0075-dev-test-builds.md) | 推送到 dev 后和 CI 同时打测试包（riftd/rift-server、Mac 桌面端、安卓测试版），发布到固定的 `dev-build` 预发布页；安卓测试版独立包名、用调试密钥签（部分取代 0026） | 生效 |
 | [0076](0076-web-gateway.md) | 网页版由 rift-server 托管，服务端以隐藏的网页网关替浏览器连设备（经网页版的内容服务端可见），网页登录不进“我的设备”，只和本机有关的功能不做 | 生效 |
@@ -131,3 +131,4 @@
 | [0080](0080-composer-one-line.md) | 任务页输入框工具栏保持一行：Agent 和模型合成一个菜单，权限只留图标，先出计划作为开关放进权限菜单；变窄时按顺序让位再用省略号（部分取代 0046 的输入框样式） | 生效（“新建任务页不受影响”一条被 0082 取代） |
 | [0081](0081-startup-page.md) | 桌面端启动页改为整窗品牌启动屏：分步显示进度和已等待秒数，按原因写说明，失败时出错步骤变红并给原因、打开日志和重试 | 生效 |
 | [0082](0082-new-task-composer.md) | 新建任务的输入框和任务页用同一套工具栏：弹出菜单、权限只留图标、先出计划放进权限菜单 | 生效 |
+| [0080](0080-provider-key-via-api-key-helper.md) | 供应商密钥放在 `RIFT_PROVIDER_API_KEY`，经 `--settings` 的 `apiKeyHelper` 交给 Claude Code，避免被用户 settings.json 里的 `ANTHROPIC_API_KEY` 覆盖（部分取代 0073） | 生效 |

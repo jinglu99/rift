@@ -43,6 +43,13 @@ func TestProviderTaskBorrowsTheHomeDevice(t *testing.T) {
 	if code := bd.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: proj}, nil); code != 200 {
 		t.Fatalf("add workdir: %d", code)
 	}
+	// A gateway key in A's own Claude Code settings must not replace the provider's key.
+	if err := os.MkdirAll(filepath.Join(a.home(), ".claude"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(a.home(), ".claude", "settings.json"), []byte(`{"env":{"ANTHROPIC_API_KEY":"sk-user-gw"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	var task protocol.Task
 	if code := bd.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: proj, Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAsk,
 		Prompt: "[[env]]", ClientMsgID: "pv1", ProviderID: id, Model: "claude-sonnet"}, &task); code != 200 {
