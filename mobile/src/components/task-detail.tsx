@@ -3,6 +3,7 @@ import { chatReadOnly, chatReadOnlyNote } from '@shared/chat';
 import { agentShort } from '@shared/format';
 import { projectLabels } from '@shared/projects';
 import {
+  awaitingReply,
   conversation,
   dirName,
   initPending,
@@ -27,7 +28,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApprovalCard } from '@/components/approval-card';
 import { AskCard, PlanCard } from '@/components/ask-card';
 import { Composer } from '@/components/composer';
-import { Blocks } from '@/components/feed-row';
+import { Blocks, Thinking } from '@/components/feed-row';
 import { QueueList } from '@/components/queue-list';
 import { RenameTask } from '@/components/rename-task';
 import { agentHref } from '@/rift/routes';
@@ -206,6 +207,7 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
                 onOpenAgent={(k) => router.push(agentHref(device, id, [k]))}
                 onStep={step.run}
               />
+              {awaitingReply(items, task.status) && <Thinking />}
               {task.status === 'error' && task.last_error !== '' && (
                 <Text
                   accessibilityRole="alert"

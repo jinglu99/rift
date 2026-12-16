@@ -15,6 +15,7 @@ import {
   runText,
   type Step,
   stepsSummary,
+  type ThinkBlock,
   toolLabel,
 } from '@shared/state';
 import { type ReactNode, useState } from 'react';
@@ -88,7 +89,56 @@ function BlockRow({ block: b, ctx }: { block: Block; ctx: Ctx }) {
       return <AgentRow card={b} ctx={ctx} />;
     case 'init':
       return <InitRow block={b} />;
+    case 'think':
+      return <ThinkRow block={b} />;
   }
+}
+
+// While thinking, an opened thought shows only its newest words.
+const THOUGHT_TAIL = 240;
+
+// ThinkRow is one stretch of thinking, folded to one line until tapped.
+function ThinkRow({ block }: { block: ThinkBlock }) {
+  const c = usePalette();
+  const [open, setOpen] = useState(false);
+  const text =
+    block.streaming && block.text.length > THOUGHT_TAIL
+      ? `…${block.text.slice(-THOUGHT_TAIL)}`
+      : block.text;
+  return (
+    <View style={styles.tool}>
+      <Head
+        open={open}
+        canOpen={block.text !== ''}
+        onToggle={() => setOpen(!open)}
+        label={block.streaming ? '思考中' : '思考过程'}
+      >
+        {block.streaming && (
+          <ActivityIndicator size="small" color={c.textTertiary} />
+        )}
+      </Head>
+      {open && (
+        <View style={[styles.sub, { borderLeftColor: c.separator }]}>
+          <Text style={[styles.meta, { color: c.textTertiary }]}>{text}</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+// Thinking is the last line while the agent works on its answer and nothing else shows it.
+export function Thinking() {
+  const c = usePalette();
+  return (
+    <View
+      accessibilityRole="text"
+      accessibilityLabel="Agent 正在思考"
+      style={styles.head}
+    >
+      <ActivityIndicator size="small" color={c.textTertiary} />
+      <Text style={[styles.toolName, { color: c.textSecondary }]}>思考中</Text>
+    </View>
+  );
 }
 
 const stateColor = (s: RunState, c: ReturnType<typeof usePalette>) =>

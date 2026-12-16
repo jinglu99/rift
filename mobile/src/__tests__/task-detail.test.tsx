@@ -462,6 +462,38 @@ describe('folded conversation', () => {
     return f;
   }
 
+  it('says it is thinking, and folds the thinking it streams until opened', async () => {
+    const f = await running([{ type: 'user_message', text: '查一下' }]);
+    expect(screen.getByLabelText('Agent 正在思考')).toBeOnTheScreen();
+    await act(async () => {
+      f.emit('nA', {
+        kind: 'event',
+        event: ev({ type: 'thinking_delta', text: '先看 Since' }),
+      });
+    });
+    expect(screen.queryByLabelText('Agent 正在思考')).toBeNull();
+    expect(screen.getByText('思考中')).toBeOnTheScreen();
+    expect(screen.queryByText('先看 Since')).toBeNull();
+    await fireEvent.press(screen.getByText('思考中'));
+    expect(screen.getByText('先看 Since')).toBeOnTheScreen();
+    await act(async () => {
+      f.emit('nA', {
+        kind: 'event',
+        event: ev({ type: 'thinking', text: '先看 Since 的条件' }),
+      });
+      f.emit('nA', {
+        kind: 'event',
+        event: ev({ type: 'assistant_text', text: '改好了' }),
+      });
+      f.emit('nA', { kind: 'task', task: task('t1', 'idle') });
+    });
+    expect(screen.getByText('思考过程')).toBeOnTheScreen();
+    expect(screen.getByText('先看 Since 的条件')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('思考过程'));
+    expect(screen.queryByText('先看 Since 的条件')).toBeNull();
+    expect(screen.queryByLabelText('Agent 正在思考')).toBeNull();
+  });
+
   it('renders replies as Markdown', async () => {
     await running([{ type: 'assistant_text', text: '## 结论\n\n- **一**' }]);
     expect(screen.getByRole('header')).toHaveTextContent('结论');
