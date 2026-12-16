@@ -1096,6 +1096,7 @@ select.pick {
   border-left: 0.5px solid var(--color-separator);
   background: var(--color-bg);
 }
+/* Like .head: the top 28px is macOS's hidden title bar, which takes clicks unless the controls are marked no-drag. */
 .itabs {
   display: flex;
   align-items: center;
@@ -1104,6 +1105,10 @@ select.pick {
   flex: none;
   padding: 0 12px;
   border-bottom: 0.5px solid var(--color-separator);
+  -webkit-app-region: drag;
+}
+.itabs button {
+  -webkit-app-region: no-drag;
 }
 .f {
   display: flex;
