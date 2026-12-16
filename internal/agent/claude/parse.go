@@ -193,7 +193,7 @@ func parseMessage(m message, line []byte, customProvider bool) []protocol.Event 
 		case quietSystem[m.Subtype]:
 			return nil
 		case m.Subtype == "api_retry":
-			// Claude's error category is left out: what reaches clients is only numbers (decision 0084).
+			// Claude's error category is left out: what reaches clients is only numbers (decision 0085).
 			ev := protocol.Event{Type: protocol.EventAPIRetry, RetryAttempt: m.Attempt, RetryMax: m.MaxRetries, RetryDelayMS: m.RetryDelayMS}
 			if m.ErrorStatus != nil {
 				ev.HTTPStatus = *m.ErrorStatus

@@ -1,4 +1,4 @@
-# 0083 供应商的模型列表和测试连接：本机 riftd 直接调供应商接口
+# 0084 供应商的模型列表和测试连接：本机 riftd 直接调供应商接口
 
 > 日期：2026-12-16 ｜ 状态：生效 ｜ 级别：第 1 条重要（负责人确认），其余一般（自定）｜ 来源：[模型供应商：自动获取模型列表与测试连接](../plans/provider-models-and-test.md)
 
@@ -8,7 +8,7 @@
 
 ## 决定
 
-1. **直接调接口，不起 Claude Code**（负责人确认）：获取列表是 `GET {地址}/v1/models`（翻页，最多 5 页、500 个；本地模型在 404/405 时改试 Ollama 的 `/api/tags`），测试是 `POST {地址}/v1/messages`、`max_tokens=1`。请求头与 Claude Code 实际发出的一致（决策 0082）：`x-api-key` 和 `Authorization: Bearer` 都带密钥，另加 `anthropic-version: 2023-06-01`。
+1. **直接调接口，不起 Claude Code**（负责人确认）：获取列表是 `GET {地址}/v1/models`（翻页，最多 5 页、500 个；本地模型在 404/405 时改试 Ollama 的 `/api/tags`），测试是 `POST {地址}/v1/messages`、`max_tokens=1`。请求头与 Claude Code 实际发出的一致（决策 0083）：`x-api-key` 和 `Authorization: Bearer` 都带密钥，另加 `anthropic-version: 2023-06-01`。
 2. **出站请求不扩大范围**：请求只由用户这台电脑上的 riftd 发到用户自己填的地址，和跑任务时访问的地址、带的密钥相同（决策 0071）；不经过 rift-server。地址只复用保存时的 `validateURL`（本地模型只能是回环地址，第三方 API 的非回环地址必须 https）。不跟随重定向：Go 的 `http.Client` 跨主机重定向时不会去掉 `x-api-key`，跟随就可能把密钥带到别的域名。
 3. **测试会消耗少量额度**：只在用户点「测试」时发，不自动测；按钮旁提示「会消耗少量额度」。
 4. **已保存的密钥不发往新地址**：带 `provider_id` 探测时，类型或地址和已保存的不同就返回 400「改了服务地址，请重新填写密钥再获取或测试」。表单里填了密钥则总是用表单里的。

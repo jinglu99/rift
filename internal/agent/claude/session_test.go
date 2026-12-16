@@ -849,7 +849,7 @@ func TestAPIRetryReachesTheTask(t *testing.T) {
 	}
 }
 
-// A rejected key or login ends the turn at once instead of after Claude Code's ten retries (decision 0084).
+// A rejected key or login ends the turn at once instead of after Claude Code's ten retries (decision 0085).
 func TestAuthRejectionEndsTheTurn(t *testing.T) {
 	provider := agent.SessionSpec{CustomProvider: true, Env: []string{"ANTHROPIC_BASE_URL=https://gw.example.com", "ANTHROPIC_API_KEY=sk-secret"}}
 	for _, tc := range []struct {

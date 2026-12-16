@@ -56,7 +56,7 @@ func (s Services) mountProviders(mux *http.ServeMux) {
 		}
 		providerReply(w, struct{}{}, p.Delete(r.Context(), r.PathValue("id"), rev))
 	}))
-	// Probes send a key from this device to an address the user typed (decision 0083).
+	// Probes send a key from this device to an address the user typed (decision 0084).
 	mux.Handle("POST /v1/providers/models", ownerGuard(providersOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.ProbeProviderRequest
 		if decode(w, r, &req) {

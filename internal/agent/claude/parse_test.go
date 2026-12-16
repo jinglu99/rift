@@ -212,7 +212,7 @@ func TestParseTaskMessages(t *testing.T) {
 	}
 }
 
-// The retry counters reach clients; Claude's error category does not (decision 0084).
+// The retry counters reach clients; Claude's error category does not (decision 0085).
 func TestParseAPIRetry(t *testing.T) {
 	for _, tc := range []struct {
 		name, line string

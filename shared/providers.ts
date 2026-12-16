@@ -206,7 +206,7 @@ export function addModel(
 export type SavedProvider = { id: string; baseUrl: string; hasKey: boolean };
 
 // probeReady says whether models can be fetched or tested now: 'url' bad address, 'key' no key yet,
-// 'moved' the address changed so the saved key may not be sent to it (decision 0083).
+// 'moved' the address changed so the saved key may not be sent to it (decision 0084).
 export function probeReady(
   f: ProviderForm,
   saved: SavedProvider | null,

@@ -672,7 +672,7 @@ const notOutput = new Set<Event['type']>([
 ]);
 
 // retryNotice says the agent is retrying a failed model request: the newest api_retry, until the
-// turn's next output or its end (decision 0084); '' when there is nothing to say.
+// turn's next output or its end (decision 0085); '' when there is nothing to say.
 export function retryNotice(events: Event[], status: TaskStatus): string {
   if (status !== 'running') return '';
   for (let i = events.length - 1; i >= 0; i--) {
@@ -687,7 +687,7 @@ export function retryNotice(events: Event[], status: TaskStatus): string {
   return '';
 }
 
-// retryReason puts an HTTP status in plain words; the agent's own error text is never shown (decision 0084).
+// retryReason puts an HTTP status in plain words; the agent's own error text is never shown (decision 0085).
 function retryReason(status?: number): string {
   if (!status) return '连不上模型服务';
   const say =

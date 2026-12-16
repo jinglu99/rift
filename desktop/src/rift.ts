@@ -90,7 +90,7 @@ export type Rift = {
     id: string,
     route: ProviderDeviceRoute,
   ): Promise<Reply<ProviderView>>;
-  // Probes run on this device's riftd, which sends the key straight to the provider (decision 0083).
+  // Probes run on this device's riftd, which sends the key straight to the provider (decision 0084).
   listProviderModels(
     req: ProbeProviderRequest,
   ): Promise<Reply<ProviderModelsResponse>>;

@@ -314,7 +314,7 @@ func exitText(err error) string {
 }
 
 // screen ends a turn whose key or login the model service refuses, instead of letting Claude Code retry
-// it for minutes (decision 0084). The turn ends with the process: the next turn starts a new one, with the
+// it for minutes (decision 0085). The turn ends with the process: the next turn starts a new one, with the
 // key or login as it is by then. false drops an event; after a refusal that is everything Claude still says.
 func (s *session) screen(ev protocol.Event) (protocol.Event, bool) {
 	s.mu.Lock()
