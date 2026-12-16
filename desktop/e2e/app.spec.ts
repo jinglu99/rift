@@ -674,6 +674,42 @@ test('during a turn, queued messages wait for it and steered ones go in at once'
   await expect(mine).toHaveCount(3);
 });
 
+test('a queued message goes into the turn from the list, and an interrupted turn pauses the queue until 继续', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '[[slow 20000]]');
+  const input = page.getByLabel('消息', { exact: true });
+  const queue = page.getByRole('region', { name: '排队的消息' });
+  const mine = page.locator('.feed .me');
+  await expect(page.getByRole('button', { name: '中断' }).last()).toBeVisible();
+
+  // 立即插话 hands one queued message to the running turn and leaves the others where they are.
+  await input.fill('现在就说');
+  await page.getByRole('button', { name: /^排队/ }).click();
+  await input.fill('等一等');
+  await page.getByRole('button', { name: /^排队/ }).click();
+  await expect(queue.locator('.qrow')).toHaveCount(2);
+  await queue
+    .locator('.qrow', { hasText: '现在就说' })
+    .getByRole('button', { name: '立即插话' })
+    .click();
+  await expect(mine.filter({ hasText: '现在就说' })).toBeVisible();
+  await expect(queue.locator('.qrow')).toHaveCount(1);
+  await expect(queue).toContainText('等一等');
+  await expect(mine.filter({ hasText: '等一等' })).toHaveCount(0);
+
+  // Interrupting the turn holds what is queued; 继续 sends it.
+  await page.getByRole('button', { name: '中断' }).last().click();
+  await expect(queue).toContainText('排队的消息已暂停');
+  await expect(mine.filter({ hasText: '等一等' })).toHaveCount(0);
+  await queue.getByRole('button', { name: '继续' }).click();
+  await expect(mine.filter({ hasText: '等一等' })).toBeVisible();
+  await expect(queue).toHaveCount(0);
+  await expect(page.getByText('收到：等一等')).toBeVisible({
+    timeout: 15_000,
+  });
+});
+
 test('stops a running command on its own and moves a sub-agent to the background', async () => {
   rig = await launch();
   const { page } = rig;
