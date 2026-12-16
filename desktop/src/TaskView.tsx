@@ -67,6 +67,7 @@ import {
   permissionTitle,
   queueOf,
   requestDetail,
+  retryNotice,
   type RunState,
   runText,
   type Step,
@@ -605,6 +606,10 @@ export function TaskView(props: {
   const active = task.status === 'running' || task.status === 'waiting';
   // Until the first message reaches the agent only queueing works (decision 0040).
   const firstPending = useMemo(() => initPending(events), [events]);
+  const retry = useMemo(
+    () => retryNotice(events, task.status),
+    [events, task.status],
+  );
   const retryInit = firstPending && !active;
 
   useEffect(() => {
@@ -847,6 +852,12 @@ export function TaskView(props: {
                       Rift 再打开，它会重新启动后台服务。
                     </span>
                   )}
+                </div>
+              )}
+              {retry && (
+                <div className="banner-d" role="status">
+                  <span className="spin" />
+                  <span>{retry}</span>
                 </div>
               )}
               <div className={`feed${online ? '' : ' dim'}`} ref={feedRef}>

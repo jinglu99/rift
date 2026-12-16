@@ -151,6 +151,39 @@ it('folds tool calls and shows an edit as a diff', async () => {
   expect(screen.queryByText('FAIL TestReplay')).toBeNull();
 });
 
+it('shows the model retry progress until output arrives', async () => {
+  const f = await open(undefined, '/task/nA/t1');
+  await act(async () => {
+    f.emit('nA', { kind: 'task', task: task('t1', 'running') });
+    f.emit('nA', {
+      kind: 'event',
+      event: ev({ type: 'user_message', text: '你好' }),
+    });
+    f.emit('nA', {
+      kind: 'event',
+      event: ev({
+        type: 'api_retry',
+        retry_attempt: 3,
+        retry_max: 10,
+        retry_delay_ms: 2000,
+        http_status: 503,
+      }),
+    });
+  });
+  expect(
+    screen.getByText(
+      '模型服务暂时出错（模型服务出错，503），正在第 3/10 次重试…',
+    ),
+  ).toBeOnTheScreen();
+  await act(async () => {
+    f.emit('nA', {
+      kind: 'event',
+      event: ev({ type: 'text_delta', text: '好了' }),
+    });
+  });
+  expect(screen.queryByText(/正在第 3\/10 次重试/)).toBeNull();
+});
+
 it('marks a denied tool call and a task error', async () => {
   const f = await open(undefined, '/task/nA/t1');
   await act(async () => {

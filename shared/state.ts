@@ -9,6 +9,7 @@ import type {
   ResolveReason,
   StepStatus,
   Task,
+  TaskStatus,
 } from './types';
 
 // A task as the desktop sees it: which device runs it ('' is this one) and its key across devices.
@@ -659,6 +660,49 @@ export function stepsSummary(steps: Step[]): string {
   if (other) parts.push(`其他 ${other} 步`);
   if (denied) parts.push(`${denied} 步被拒绝`);
   return parts.join('，');
+}
+
+// Events that are not output of the turn, so they leave a retry notice standing.
+const notOutput = new Set<Event['type']>([
+  'queue',
+  'title',
+  'model',
+  'plan_mode',
+  'raw',
+]);
+
+// retryNotice says the agent is retrying a failed model request: the newest api_retry, until the
+// turn's next output or its end (decision 0082); '' when there is nothing to say.
+export function retryNotice(events: Event[], status: TaskStatus): string {
+  if (status !== 'running') return '';
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i];
+    if (e.type === 'api_retry') {
+      const n = e.retry_attempt ?? 0;
+      const count = e.retry_max ? `${n}/${e.retry_max}` : `${n}`;
+      return `模型服务暂时出错（${retryReason(e.http_status)}），正在第 ${count} 次重试…`;
+    }
+    if (!notOutput.has(e.type)) return '';
+  }
+  return '';
+}
+
+// retryReason puts an HTTP status in plain words; the agent's own error text is never shown (decision 0082).
+function retryReason(status?: number): string {
+  if (!status) return '连不上模型服务';
+  const say =
+    status === 429
+      ? '请求太频繁'
+      : status === 529
+        ? '模型服务太忙'
+        : status === 408
+          ? '请求超时'
+          : status === 401 || status === 403
+            ? '密钥或登录被拒绝'
+            : status >= 500
+              ? '模型服务出错'
+              : '';
+  return say ? `${say}，${status}` : `状态码 ${status}`;
 }
 
 export type Queue = { items: QueuedMessage[]; paused: boolean };

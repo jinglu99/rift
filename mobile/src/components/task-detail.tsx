@@ -8,6 +8,7 @@ import {
   initPending,
   pendingRequests,
   queueOf,
+  retryNotice,
   taskKey,
 } from '@shared/state';
 import type { PermissionDecisionRequest } from '@shared/types';
@@ -75,6 +76,10 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
   const ask = pending[0];
   const queue = useMemo(() => queueOf(events ?? []), [events]);
   const firstPending = useMemo(() => initPending(events ?? []), [events]);
+  const retry = useMemo(
+    () => (task ? retryNotice(events ?? [], task.status) : ''),
+    [events, task],
+  );
   const step = useStepAction(device, id);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   // Follow new output only while the reader is at the bottom, so scrolling up to read stays put.
@@ -150,6 +155,17 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
                 {d && !d.online ? ' · 设备离线，显示的是离线前收到的内容' : ''}
                 {syncing.includes(device) ? ' · 正在同步…' : ''}
               </Text>
+              {retry !== '' && (
+                <Text
+                  accessibilityRole="summary"
+                  style={[
+                    styles.statusText,
+                    { color: colors.status.attention },
+                  ]}
+                >
+                  {retry}
+                </Text>
+              )}
               {[notice, step.notice].filter(Boolean).map((n) => (
                 <Text
                   key={n}

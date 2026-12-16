@@ -633,6 +633,21 @@ test('the renderer runs under a content security policy', async () => {
   expect(csp).not.toContain('unsafe-eval');
 });
 
+test('says the model service is being retried until the reply comes', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '[[retry 429 3 1500]]');
+  const notice = page.locator('.banner-d', { hasText: '正在第' });
+  await expect(notice).toContainText(
+    '模型服务暂时出错（请求太频繁，429），正在第 1/10 次重试…',
+  );
+  await expect(notice).toContainText('正在第 3/10 次重试');
+  await expect(page.locator('.feed').getByText('重试后成功')).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(notice).toHaveCount(0);
+});
+
 test('during a turn, queued messages wait for it and steered ones go in at once', async () => {
   rig = await launch();
   const { page } = rig;
