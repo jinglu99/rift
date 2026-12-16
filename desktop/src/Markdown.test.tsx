@@ -18,6 +18,25 @@ describe('Markdown', () => {
     expect(out).toContain('<pre><code class="language-go">func main() {}');
   });
 
+  it('ends a bare address in Chinese text where the address ends', () => {
+    const out = html(
+      '见 https://a.dev/x。还有（https://a.dev）和 https://a.dev/x，请看；地址 https://a.dev/a_(b)。',
+    );
+    expect(out).toContain(
+      '<a href="https://a.dev/x" title="https://a.dev/x">https://a.dev/x</a>。还有',
+    );
+    expect(out).toContain('。还有（<a href="https://a.dev/"');
+    expect(out).toContain('>https://a.dev</a>）');
+    expect(out).toContain('>https://a.dev/x</a>，请看');
+    expect(out).toContain(
+      'href="https://a.dev/a_(b)" title="https://a.dev/a_(b)"',
+    );
+    // An address written as a Markdown link keeps exactly what was written.
+    const written = html('[文档](https://a.dev/x，请看)');
+    expect(written).toContain('href="https://a.dev/x');
+    expect(written).toContain('>文档</a>');
+  });
+
   it('renders tables', () => {
     const out = html('| a | b |\n|---|---|\n| 1 | 2 |');
     expect(out).toContain('<table>');

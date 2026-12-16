@@ -36,7 +36,7 @@ test('paths and local addresses in a reply open in the side panels', async () =>
   await page
     .getByLabel('要做的事')
     .fill(
-      `改了 src/main.go:90，见 docs/guide/ 和 \`nope/x.go\`，预览 ${local}`,
+      `改了 src/main.go:90，见 docs/guide/ 和 \`nope/x.go\`，预览 ${local}，以及（${local}）。`,
     );
   await page.getByRole('button', { name: '开始' }).click();
   const reply = page.locator('.say').last();
@@ -46,6 +46,12 @@ test('paths and local addresses in a reply open in the side panels', async () =>
   // A missing path stays plain text.
   await expect(reply.locator('a.path-link')).toHaveCount(2);
   await expect(reply.getByText('nope/x.go')).toBeVisible();
+
+  // A bare address ends where the address ends: a Chinese sentence has no space after it.
+  const addresses = reply.getByRole('link', { name: local, exact: true });
+  await expect(addresses).toHaveCount(2);
+  await expect(addresses.first()).toHaveAttribute('href', local);
+  await expect(reply).toContainText(`，以及（`);
 
   // A file opens its preview at the line.
   await reply.getByRole('link', { name: 'src/main.go:90' }).click();
@@ -60,7 +66,7 @@ test('paths and local addresses in a reply open in the side panels', async () =>
   await expect(files.getByRole('button', { name: 'a.md' })).toBeVisible();
 
   // A local address opens in the side browser.
-  await reply.getByRole('link', { name: local }).click();
+  await addresses.first().click();
   const browser = page.getByRole('tabpanel', { name: '浏览器' });
   await expect(browser.getByLabel('地址')).toHaveValue(local);
 });

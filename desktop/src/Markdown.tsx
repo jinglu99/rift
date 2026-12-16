@@ -12,7 +12,7 @@ import ReactMarkdown, {
   type UrlTransform,
 } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { externalUrl } from './links';
+import { externalUrl, remarkTrimAddresses } from './links';
 import { attachmentId, type ImageLoader, projectImagePath } from './mdimage';
 import {
   type ExistsLoader,
@@ -166,7 +166,10 @@ export function Markdown(props: { text: string; open?: Open }) {
     ((url: string) => void window.rift.openExternal(url));
   const workdir = links?.workdir ?? '';
   const plugins = useMemo(
-    () => (workdir ? [remarkGfm, remarkPathLinks(workdir)] : [remarkGfm]),
+    () =>
+      workdir
+        ? [remarkGfm, remarkTrimAddresses, remarkPathLinks(workdir)]
+        : [remarkGfm, remarkTrimAddresses],
     [workdir],
   );
   const components = useMemo<Components>(
