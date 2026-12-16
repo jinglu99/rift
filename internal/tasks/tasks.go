@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -103,6 +104,11 @@ type Manager struct {
 
 	mu    sync.Mutex
 	tasks map[string]*task
+
+	// chatDirs lists every chat's folder, wherever its root was, to keep shared users out (decision 0087).
+	// Its own lock: allowed runs with a task's mu held.
+	chatMu   sync.Mutex
+	chatDirs []string
 
 	subMu sync.Mutex
 	subs  map[chan Notice]struct{}
@@ -241,6 +247,9 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	for _, pt := range all {
 		t := &task{t: pt, started: true, checkInit: true, pending: map[string]pendingReq{}}
 		m.tasks[pt.ID] = t
+		if pt.Chat {
+			m.chatDirs = append(m.chatDirs, pt.Workdir)
+		}
 		q, err := opt.Store.Queue(ctx, pt.ID)
 		if err != nil {
 			return nil, err
@@ -403,7 +412,18 @@ func (m *Manager) allowed(createdBy, p, base string) bool {
 		return false
 	}
 	dirs, ok := m.opt.Shared(createdBy)
-	return ok && workdirs.Within(p, base, dirs)
+	return ok && workdirs.Within(p, base, dirs) && !m.inChatFolders(p, base)
+}
+
+// inChatFolders reports whether p is in the chat root or any chat's folder: the owner may put those inside a share.
+func (m *Manager) inChatFolders(p, base string) bool {
+	m.chatMu.Lock()
+	roots := append([]string{m.chatRoot()}, m.chatDirs...)
+	m.chatMu.Unlock()
+	if m.opt.ChatRoot != "" {
+		roots = append(roots, m.opt.ChatRoot)
+	}
+	return workdirs.Within(p, base, slices.DeleteFunc(roots, func(r string) bool { return r == "" }))
 }
 
 // taskAllows checks a path one of t's tools wants: a chat may also use its own folder. Caller holds t.mu.
@@ -492,6 +512,9 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 		if err != nil {
 			return abandon(err)
 		}
+		m.chatMu.Lock()
+		m.chatDirs = append(m.chatDirs, dir)
+		m.chatMu.Unlock()
 		t.t.Workdir, t.t.Chat = dir, true
 	} else if proj, script := m.initScript(req.Workdir); script != "" && !req.SkipInitScript {
 		return m.createWithInit(ctx, t, prompt, staged, proj, script, abandon)

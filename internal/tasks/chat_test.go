@@ -565,3 +565,51 @@ func TestRemoveChatDirChecksTheName(t *testing.T) {
 		t.Fatalf("parent deleted: %v", err)
 	}
 }
+
+// A chat folder inside a directory shared with someone stays the owner's: their tasks cannot read it,
+// also after the chat root moves on or riftd restarts.
+func TestSharedUserCannotReachChatFolders(t *testing.T) {
+	e, share, _ := sharedEnv(t)
+	e.m.Close()
+	e.opt.ChatRoot = filepath.Join(filepath.Dir(e.workdir), "Rift", "chats")
+	e.m = e.newManager(t)
+	inShare := filepath.Join(share, "chats")
+	if err := os.Mkdir(inShare, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.opt.Workdirs.SetChatRoot(inShare); err != nil {
+		t.Fatal(err)
+	}
+	chat := e.createChat(t, "hi")
+	e.wait(t, chat.ID, protocol.TaskIdle)
+	secret := filepath.Join(chat.Workdir, "secret.md")
+	if err := os.WriteFile(secret, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(share, "notes.md"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	amy := Creator{UserID: "u_amy", Name: "Amy"}
+	try := func(when, path string, want protocol.Decision) {
+		t.Helper()
+		task, err := e.createAs(amy, share, protocol.PermissionAuto, "[[read "+path+"]]")
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.wait(t, task.ID, protocol.TaskIdle)
+		if res := find(e.events(t, task.ID), protocol.EventPermissionResolved); len(res) != 1 || res[0].Decision != want {
+			t.Fatalf("%s: reading %s = %+v, want %s", when, path, res, want)
+		}
+	}
+	try("chat root in the share", secret, protocol.DecisionDeny)
+	try("chat root in the share", filepath.Join(inShare, "new.md"), protocol.DecisionDeny)
+	try("chat root in the share", filepath.Join(share, "notes.md"), protocol.DecisionAllow)
+
+	if err := e.opt.Workdirs.SetChatRoot(""); err != nil {
+		t.Fatal(err)
+	}
+	try("chat root moved away", secret, protocol.DecisionDeny)
+	e.m.Close()
+	e.m = e.newManager(t)
+	try("after a restart", secret, protocol.DecisionDeny)
+}
