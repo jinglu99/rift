@@ -1,6 +1,6 @@
 # 测试与验收
 
-> 更新：2026-12-15
+> 更新：2026-12-16
 
 ## 1. 三层测试
 
@@ -29,7 +29,9 @@
   - 涉及权限的，拒绝和越权流程必须有用例；
   - 纯界面靠 e2e 或人工验收；只做参数解析和组装的入口（`cmd/`、Electron `main.ts`）由集成测试覆盖，业务逻辑不要写在入口里。
 - 测试必须亲眼看到失败过：修 bug 先写在旧代码上失败的测试；补测试时把被测代码临时改坏，确认测试会失败。
-- `internal/auth` 的拒绝路径必须有测试守住：远程请求默认 403，不能到达业务处理函数。新增接口时把路径加进 `TestRemoteDeniesByDefault`。
+- `internal/auth` 的拒绝路径必须有测试守住：远程请求默认 403，不能到达业务处理函数。新增接口时把路径加进 `TestRemoteDeniesWithoutTrust`。
+- `internal/protocol` 和 `shared/types.ts` 的同步由 `TestDesktopTypesMirrorProtocol`、`TestDesktopEnumsMirrorProtocol` 对照：Go 侧每个带 JSON 字段的结构体都要登记在 `protocolTypes` 里并在 TS 侧有同名类型、字段名一致，漏登记测试会报出名字；TS 侧不能多出 Go 没有的类型，字符串类型的取值要和 TS 侧的同名联合一致。新增类型或枚举值时两边一起改。
+- 要等一段真实时间的测试，时长取刚好够用的值（假 Agent 的 `[[slow 3000]]`、几十毫秒的 `IdleTimeout`），不写死十秒；等某个状态或事件用轮询加最后期限。
 - 多个用例用表驱动（Go）或 `it.each`（TS）。
 - 不测界面细节（像素、样式）；界面看 e2e 和画板。
 
@@ -37,7 +39,7 @@
 
 `test/integration/` 编译真实的 `cmd/riftd`，在临时目录的 unix socket 上启动，经 HTTP 调用。因为 riftd 是测试运行时才编译的，`go test` 的缓存察觉不到 `cmd/` 的改动，所以集成测试总是加 `-count=1` 跑。
 
-- **假 Agent**：假 Claude Code 是 Go 程序 `test/fake-agents/fakeclaude`（决策 0010），测试时编译成名为 `claude` 的可执行文件放在 `PATH` 最前；按消息里的标记模拟审批、流式输出、中断、撤销审批、异常退出、未登录、`--resume`、连续步骤、子 agent 和嵌套的子 agent，带 `task_started` / `task_notification` 的长时间步骤和它们的终止、转到后台（含 Claude 回“不支持”）；`get_task_output` 按命令已跑的时间每 100 毫秒多一行“第 N 行”、只回最后 8 KiB，子 agent 和不认识的 id 回 Claude 的原话，`[[longtask ... nocontrol]]` 回“连接不支持”；`side_question` 先推 `control_request_progress`，再回“侧边回答：<问题>（带着 N 条历史）”，问题里带 `[[refuse]]` 回“不支持”、`[[noanswer]]` 回 `response: null`、`[[slowanswer]]` 先等 5 秒（决策 0043）；`initialize` 返回一组固定的斜杠命令，`FAKE_CLAUDE_INIT=error|hang` 让它出错或不回答。标记约定见它的包注释。`agy` 暂时仍是只回答版本号的 shell 脚本 `test/fake-agents/agy`。启动 riftd 时 `PATH` 只包含假 Agent 目录和系统目录，`HOME` 指向临时目录，避免读到本机真实配置。
+- **假 Agent**：假 Claude Code 是 Go 程序 `test/fake-agents/fakeclaude`（决策 0010），测试时编译成名为 `claude` 的可执行文件放在 `PATH` 最前；按消息里的标记模拟审批、流式输出、中断、撤销审批、异常退出、未登录、`--resume`、连续步骤、子 agent 和嵌套的子 agent，带 `task_started` / `task_notification` 的长时间步骤和它们的终止、转到后台（含 Claude 回“不支持”）；`get_task_output` 按命令已跑的时间每 100 毫秒多一行“第 N 行”、只回最后 8 KiB，子 agent 和不认识的 id 回 Claude 的原话，`[[longtask ... nocontrol]]` 回“连接不支持”；`side_question` 先推 `control_request_progress`，再回“侧边回答：<问题>（带着 N 条历史）”，问题里带 `[[refuse]]` 回“不支持”、`[[noanswer]]` 回 `response: null`、`[[slowanswer]]` 先等 5 秒（决策 0043）；`[[slow]]` 每隔 20 毫秒输出一个数字、默认持续 10 秒，`[[slow 3000]]` 指定毫秒；`initialize` 返回一组固定的斜杠命令，`FAKE_CLAUDE_INIT=error|hang` 让它出错或不回答，`FAKE_CLAUDE_LOGGED_OUT=1` 让每一轮像未登录那样失败，`FAKE_CLAUDE_LINGER=1` 让它在输入关闭后继续活着、直到被结束进程。标记约定见它的包注释。`agy` 暂时仍是只回答版本号的 shell 脚本 `test/fake-agents/agy`。启动 riftd 时 `PATH` 只包含假 Agent 目录和系统目录，`HOME` 指向临时目录，避免读到本机真实配置。
 - **socket 路径**：macOS 上 unix socket 路径不能超过 104 字节，`t.TempDir()` 太深，用 `os.MkdirTemp("", "rift")`。
 - **Agent 会话**：假 Agent 输出的消息格式以 `test/fake-agents/fixtures/` 里的录制和手写素材为准（录制来源是真实 CLI 的输出，录制时去掉其中的令牌和个人路径）；适配器的解析单测直接回放这些素材。
 - **tailnet**：鉴权逻辑的单测注入 WhoIs 结果。多设备集成测试用 `-tags rifttest` 编译 riftd，经 `--fake-tailnet <目录>` 接入假 tailnet（决策 0014，正式构建不含它，由 `TestReleaseBuildHasNoFakeTailnet` 检查）。

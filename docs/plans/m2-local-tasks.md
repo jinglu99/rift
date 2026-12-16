@@ -90,7 +90,7 @@ sequenceDiagram
 
 事件类型：`user_message`、`text_delta`、`assistant_text`、`tool_call`、`tool_result`、`permission_request`、`permission_resolved`（带 `decision`、`by`、`reason`：`user` / `auto` / `cancelled` / `expired`；批准提问时带 `answers`，用户拒绝时 `text` 为拒绝说明，决策 0041 追加）、`turn_done`（带 `is_error`、费用）、`status`（任务状态变化）、`error`、`raw`（不认识的消息，原样保留）、`title`（任务改名，`text` 为新标题；决策 0033 追加，客户端不认识的类型一律忽略）、`queue`（排队消息有变化，`queue` 为当前完整队列、空队列省略，`queue_paused` 为是否暂停；决策 0037 追加）、`task_started`（某个工具调用作为 Agent 任务运行：`tool_use_id`、`agent_task_id`、`background`；转到后台后再发一次带 `background: true`；决策 0038 追加）、`task_finished`（`tool_use_id`、`agent_task_id`、`step_status`：`completed` / `failed` / `stopped`，`text` 为摘要；决策 0038 追加）、`init_script_start`（`text` 为要交给 Agent 的第一条消息）、`init_script_output`（`text` 为一段输出）、`init_script_done`（`is_error`、`text` 为失败原因）（后三个决策 0040 追加）、`plan_mode`（Claude 进入或离开计划模式，`plan_mode` 为当前是否在计划中；决策 0046 追加）。侧边追问和后台输出不产生事件（决策 0043）；Claude 推的 `control_request_progress` 当作静默消息丢弃。
 
-本地接口（只在本地 socket 和 `--dev-listen` 上提供；tailnet 接口仍全部经 `auth.Remote` 拒绝，新路径加进 `TestRemoteDeniesByDefault`）：
+本地接口（只在本地 socket 和 `--dev-listen` 上提供；tailnet 接口仍全部经 `auth.Remote` 拒绝，新路径加进 `TestRemoteDeniesWithoutTrust`）：
 
 | 方法 | 路径 | 请求 | 响应 | 错误 |
 |---|---|---|---|---|
@@ -107,7 +107,7 @@ sequenceDiagram
 | POST | `/v1/tasks/{id}/messages` | `{"text","client_msg_id","mode?"}`；`mode` 为 `queue` / `steer`，空值同 `steer`（决策 0037 追加） | 202；排队时 `{"queued":{"id","text","created_at"}}` | 400 mode 不认识；404；409 正在等审批（排队不受限）；初始化脚本正在运行或第一条消息还没交给 Agent 时插话 409、排队照常（决策 0040） |
 | PUT | `/v1/tasks/{id}/queue/{qid}` | `{"text"}` | 200（追加 `queue` 事件） | 400 空文本；404 任务不存在；409 已发出或撤回（决策 0037 追加） |
 | DELETE | `/v1/tasks/{id}/queue/{qid}` | — | 200 | 404；409 已发出或撤回（决策 0037 追加） |
-| POST | `/v1/tasks/{id}/queue/{qid}/steer` | — | 202（从队列取出，立刻交给 Agent） | 404；409 正在等审批、已发出或撤回、初始化脚本正在运行或第一条消息还没交给 Agent（决策 0037 追加，0040 补充） |
+| POST | `/v1/tasks/{id}/queue/{qid}/steer` | — | 202（立刻交给 Agent，Agent 收下后才从队列取出） | 404；409 正在等审批、已发出或撤回、初始化脚本正在运行或第一条消息还没交给 Agent（决策 0037 追加，0040 补充） |
 | POST | `/v1/tasks/{id}/queue/resume` | — | 202（继续暂停的队列，没在跑时立刻发出队首） | 404；409 初始化脚本正在运行或第一条消息还没交给 Agent（决策 0037 追加，0040 补充） |
 | POST | `/v1/tasks/{id}/permissions/{rid}` | `{"decision":"allow"\|"deny","always_prefix?","message?","answers?"}`；`answers` 只用于批准 AskUserQuestion：问题原文 → 选项文字或自己写的话，多选题可以是数组（决策 0041 追加） | `{"decision":...}` | 400 批准提问没带 `answers`、回答了没问过的问题、漏答、单选题给了数组、回答为空或超过 2000 字、给非提问带 `answers`；404；409 已处理（响应体带已生效的决定） |
 | POST | `/v1/tasks/{id}/interrupt` | — | 202 | 404；409 不在运行 |
@@ -202,7 +202,9 @@ ALTER TABLE tasks ADD COLUMN created_by_name TEXT NOT NULL DEFAULT '';
 | 中断 | 发 `interrupt` 控制请求；有未处理的审批先以 deny 回复；5 秒内没有 `result` 则结束进程，任务状态 interrupted |
 | SSE 断线 | 客户端带每个任务已知的最后 seq 重连，服务端先补发再推实时事件 |
 | 重复发消息 | 同一 `client_msg_id` 第二次返回 202，不再转发 |
+| 消息没被 Agent 收下 | Agent 没能重新启动（400，原因即 Agent 的错误）、对话文件夹建不出来（500）、写给 Agent 失败时，释放这次占用的 `client_msg_id`，同一个 id 可以重发；任务记一条 `error` 事件，状态 error（决策 0078 追加） |
 | 排队的消息（决策 0037） | 这一轮正常结束才发队首一条；等审批时不发；中断、出错、进程退出后队列暂停，`queue/resume` 才继续；riftd 重启后队列还在且保持暂停 |
+| 排队的消息没被 Agent 收下 | 一轮结束后自动发出、`queue/resume`、改为立即插话时，都是 Agent 收下后才从队列取出；没收下的留在原来的位置，队列暂停等 `queue/resume`（决策 0078 追加） |
 | 初始化脚本退出码非 0 / 超过 10 分钟 | 任务 error，`last_error` 为“初始化脚本失败（退出码 N）”/“初始化脚本超时”，不启动 Agent；重跑接口读当前脚本再跑（决策 0040） |
 | 初始化脚本运行中点中断 / riftd 重启 | 整个进程组被杀，任务 interrupted；第一条消息留在 `init_script_start` 里，重跑后照常交给 Agent |
 | 侧边追问（决策 0043） | Claude Code 没在运行时 409，不自动拉起；同一任务同时只有一个没答完的追问；有追问在答时不做空闲回收；riftd 重启时把没答完的追问标为失败 |
@@ -255,3 +257,4 @@ ALTER TABLE tasks ADD COLUMN created_by_name TEXT NOT NULL DEFAULT '';
 | 2026-12-15 | 反馈 #19 第 2 批（决策 0043）：新增读后台输出、侧边追问两组接口和 `side_questions` 表；没有新事件类型 |
 | 2026-12-15 | 反馈 #25（决策 0054）：新增 `GET /v1/tasks/search` 和 FTS5 表 `event_text`；没有新事件类型 |
 | 2026-12-15 | 反馈 #27（决策 0046）：新建任务和输入框可以先出计划；新增 `Task.plan_mode`、`CreateTaskRequest.plan`、`plan_mode` 事件、`POST /v1/tasks/{id}/plan`，`tasks` 表加 `plan_mode` 列；计划中按每次询问处理 |
+| 2026-12-16 | 决策 0078：消息没被 Agent 收下时释放 `client_msg_id`；排队的消息 Agent 收下后才出队，没收下留在队列并暂停 |
