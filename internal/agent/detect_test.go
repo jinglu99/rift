@@ -73,3 +73,37 @@ func TestRefusedErrorCarriesTheAgentsReason(t *testing.T) {
 		t.Fatalf("RefusedError.Error() = %q", got)
 	}
 }
+
+func TestLookPathFallsBackToLocalBin(t *testing.T) {
+	home := t.TempDir()
+	bin := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "rift-fake-cli"), []byte("#!/bin/sh\necho 9.1.0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "rift-not-exec"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("HOME", home)
+
+	got, err := LookPath("rift-fake-cli")
+	if err != nil || got != filepath.Join(bin, "rift-fake-cli") {
+		t.Fatalf("LookPath = %q, %v", got, err)
+	}
+	if v, ok := CLIVersion(context.Background(), "rift-fake-cli"); !ok || v != "9.1.0" {
+		t.Fatalf("CLIVersion = %q, %v", v, ok)
+	}
+	if _, err := LookPath("rift-not-exec"); err == nil {
+		t.Fatal("a file that cannot run was found")
+	}
+	if _, err := LookPath("rift-missing"); err == nil {
+		t.Fatal("a missing command was found")
+	}
+	t.Setenv("HOME", "")
+	if _, err := LookPath("rift-fake-cli"); err == nil {
+		t.Fatal("found without a home directory")
+	}
+}

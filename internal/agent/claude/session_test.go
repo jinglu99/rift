@@ -1059,3 +1059,32 @@ func lastText(evs []protocol.Event) string {
 	}
 	return text
 }
+
+func TestForgetDetect(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	mark := filepath.Join(home, ".fakeclaude", "logged-out")
+	if err := os.MkdirAll(filepath.Dir(mark), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(mark, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a := &Adapter{Bin: fakeBin}
+	if a.Detect(context.Background()).LoggedIn {
+		t.Fatal("logged in before signing in")
+	}
+	if err := os.Remove(mark); err != nil {
+		t.Fatal(err)
+	}
+	// Signing in elsewhere does not show until the cached answer is dropped.
+	if a.Detect(context.Background()).LoggedIn {
+		t.Fatal("cache was not used")
+	}
+	a.ForgetDetect()
+	if !a.Detect(context.Background()).LoggedIn {
+		t.Fatal("still logged out after ForgetDetect")
+	}
+}
+
+var _ agent.DetectForgetter = (*Adapter)(nil)

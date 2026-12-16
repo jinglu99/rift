@@ -54,7 +54,7 @@
 // goes through [[plan]], and an approved plan returns to default.
 //
 // initialize answers with the fixed command list fakeCommands; FAKE_CLAUDE_INIT=error answers it with an
-// error and FAKE_CLAUDE_INIT=hang never answers it. FAKE_CLAUDE_LOGGED_OUT=1 makes every turn fail like a logged-out CLI.
+// error and FAKE_CLAUDE_INIT=hang never answers it. FAKE_CLAUDE_LOGGED_OUT=1, or a file $HOME/.fakeclaude/logged-out, makes every turn fail like a logged-out CLI.
 // Every assistant message carries a uuid. --resume <id> --fork-session continues that conversation under the --session-id
 // (or a new random id); --resume-session-at <uuid> first cuts it after the turn whose last main-thread message had that
 // uuid, and an unknown uuid exits with an error.
@@ -258,7 +258,7 @@ func main() {
 				default:
 					f.enterHook = enterPlanHook(req)
 					acct := map[string]any{"tokenSource": "claude.ai"}
-					if os.Getenv("FAKE_CLAUDE_LOGGED_OUT") == "1" {
+					if loggedOut() {
 						acct = map[string]any{"tokenSource": "none"}
 					}
 					f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": m["request_id"],
@@ -557,7 +557,7 @@ func (f *fake) turnLoop(turns chan string) {
 		default:
 		}
 		f.emit(map[string]any{"type": "system", "subtype": "init", "session_id": f.session, "tools": []string{"Bash", "Read"}, "permissionMode": f.getMode()})
-		if os.Getenv("FAKE_CLAUDE_LOGGED_OUT") == "1" {
+		if loggedOut() {
 			f.emit(map[string]any{"type": "assistant", "session_id": f.session, "error": "authentication_failed",
 				"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "text", "text": "Not logged in · Please run /login"}}}})
 			f.result(true, "Not logged in · Please run /login", "success")
@@ -1450,4 +1450,12 @@ func firstAttachmentPath(text string) string {
 		}
 	}
 	return ""
+}
+
+func loggedOut() bool {
+	if os.Getenv("FAKE_CLAUDE_LOGGED_OUT") == "1" {
+		return true
+	}
+	_, err := os.Stat(filepath.Join(os.Getenv("HOME"), ".fakeclaude", "logged-out"))
+	return err == nil
 }

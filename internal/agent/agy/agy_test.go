@@ -304,3 +304,5 @@ func TestStartWithoutAgy(t *testing.T) {
 		t.Fatalf("Start without agy = %v, %v", s, err)
 	}
 }
+
+var _ agent.DetectForgetter = (*Adapter)(nil)

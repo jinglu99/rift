@@ -70,6 +70,11 @@ type EffortController interface {
 	SetEffort(ctx context.Context, effort protocol.Effort) error
 }
 
+// DetectForgetter is implemented by adapters that cache Detect; an install or a sign-in calls it.
+type DetectForgetter interface {
+	ForgetDetect()
+}
+
 // SessionIDProvider is implemented by sessions whose agent assigns its own conversation ID (e.g. agy ACP).
 type SessionIDProvider interface {
 	SessionID() string

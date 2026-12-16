@@ -50,7 +50,7 @@ type initProbeResult struct {
 
 // probeInit runs a throwaway CLI and sends only initialize (no model call), returning commands, login state and models.
 func (a *Adapter) probeInit(ctx context.Context, workdir string) (initProbeResult, error) {
-	path, err := exec.LookPath(a.Bin)
+	path, err := agent.LookPath(a.Bin)
 	if err != nil {
 		return initProbeResult{}, fmt.Errorf("本机没有安装 Claude Code: %w", err)
 	}

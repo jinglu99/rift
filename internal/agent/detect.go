@@ -2,7 +2,10 @@ package agent
 
 import (
 	"context"
+	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -12,7 +15,7 @@ const defaultVersionTimeout = 5 * time.Second
 // CLIVersion runs `<bin> --version` and returns the first version-looking field.
 // The caller's deadline wins; without one it gives up after defaultVersionTimeout.
 func CLIVersion(ctx context.Context, bin string) (string, bool) {
-	path, err := exec.LookPath(bin)
+	path, err := LookPath(bin)
 	if err != nil {
 		return "", false
 	}
@@ -34,4 +37,22 @@ func CLIVersion(ctx context.Context, bin string) (string, bool) {
 		}
 	}
 	return strings.TrimSpace(string(out)), true
+}
+
+// LookPath finds bin on PATH, then in ~/.local/bin: the service's PATH is fixed when it is registered and may lack
+// the directory the official installers use (decision 0095).
+func LookPath(bin string) (string, error) {
+	path, err := exec.LookPath(bin)
+	if err == nil || strings.ContainsRune(bin, os.PathSeparator) {
+		return path, err
+	}
+	home := os.Getenv("HOME")
+	if home == "" {
+		return "", err
+	}
+	local := filepath.Join(home, ".local", "bin", bin)
+	if st, serr := os.Stat(local); serr == nil && st.Mode().IsRegular() && st.Mode().Perm()&0o111 != 0 {
+		return local, nil
+	}
+	return "", errors.Join(err, errors.New(local+" not found"))
 }

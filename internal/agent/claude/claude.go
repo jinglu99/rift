@@ -38,12 +38,19 @@ func (a *Adapter) Kind() protocol.AgentKind { return protocol.AgentClaudeCode }
 
 const detectTTL = 30 * time.Second
 
+// ForgetDetect drops the cached Detect answer, after an install or a sign-in changed what it would say.
+func (a *Adapter) ForgetDetect() {
+	a.detectMu.Lock()
+	a.detectKey = ""
+	a.detectMu.Unlock()
+}
+
 func (a *Adapter) Detect(ctx context.Context) protocol.AgentInfo {
 	v, ok := agent.CLIVersion(ctx, a.Bin)
 	if !ok {
 		return protocol.AgentInfo{Kind: a.Kind(), Installed: false}
 	}
-	path, _ := exec.LookPath(a.Bin)
+	path, _ := agent.LookPath(a.Bin)
 	cacheKey := path + "|" + v + "|" + os.Getenv("FAKE_CLAUDE_LOGGED_OUT") + "|" + os.Getenv("FAKE_CLAUDE_INIT")
 	a.detectMu.Lock()
 	if a.detectKey == cacheKey && time.Since(a.detectAt) < detectTTL {
@@ -193,7 +200,7 @@ func Args(spec agent.SessionSpec) []string {
 }
 
 func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Session, error) {
-	path, err := exec.LookPath(a.Bin)
+	path, err := agent.LookPath(a.Bin)
 	if err != nil {
 		return nil, fmt.Errorf("本机没有安装 Claude Code: %w", err)
 	}
