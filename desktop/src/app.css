@@ -1482,6 +1482,7 @@ button.pick {
 }
 .page .inner {
   max-width: 760px;
+  margin: 0 auto;
 }
 .gh {
   display: flex;
