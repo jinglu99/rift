@@ -27,7 +27,7 @@ const (
 	anthropicVers = "2023-06-01"
 )
 
-// Prober asks a provider for its models or sends it one tiny message, from this device only (decision 0081).
+// Prober asks a provider for its models or sends it one tiny message, from this device only (decision 0083).
 type Prober struct {
 	client      *http.Client
 	listTimeout time.Duration
@@ -53,7 +53,7 @@ func endpoint(base, path string) string {
 	return strings.TrimRight(strings.TrimSpace(base), "/") + path
 }
 
-// send carries the key the way Claude Code does with apiKeyHelper (decision 0080): both headers.
+// send carries the key the way Claude Code does with apiKeyHelper (decision 0082): both headers.
 func (p *Prober) send(ctx context.Context, method, target, key string, body []byte, limit int64) (int, []byte, error) {
 	var rd io.Reader
 	if body != nil {

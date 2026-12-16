@@ -86,7 +86,7 @@ const (
 	// EventModel records a runtime model switch; Model is the new model ID.
 	EventModel EventType = "model"
 	// EventAPIRetry says a model request failed and the agent will retry it; only the Retry fields and
-	// HTTPStatus are set, never the error text (decision 0082).
+	// HTTPStatus are set, never the error text (decision 0084).
 	EventAPIRetry EventType = "api_retry"
 )
 

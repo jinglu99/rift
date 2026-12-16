@@ -1,4 +1,4 @@
-# 0080 供应商密钥经 apiKeyHelper 交给 Claude Code，不再放在 ANTHROPIC_API_KEY
+# 0082 供应商密钥经 apiKeyHelper 交给 Claude Code，不再放在 ANTHROPIC_API_KEY
 
 > 日期：2026-12-16 ｜ 状态：生效 ｜ 级别：一般（自定）｜ 来源：修复“第三方供应商密钥正确却一直 401”
 
