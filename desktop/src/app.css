@@ -521,6 +521,7 @@ button.sec:hover {
   background: var(--color-attention);
 }
 .me {
+  position: relative;
   align-self: flex-end;
   max-width: 80%;
   padding: 10px 14px;
@@ -877,7 +878,8 @@ button.sec:hover {
   overflow: hidden;
   mask-image: linear-gradient(to bottom, transparent 0, var(--color-ink) 20px);
 }
-.cthink {
+.cthink,
+.crun {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -940,6 +942,28 @@ button.sec:hover {
   font: 400 12px/18px var(--font-sans);
   color: var(--color-ink-3);
   text-align: center;
+}
+.me-time {
+  position: absolute;
+  right: calc(100% + 8px);
+  bottom: 10px;
+  white-space: nowrap;
+  font: 400 11px/16px var(--font-sans);
+  color: var(--color-ink-3);
+  opacity: 0;
+  transition: opacity 0.15s;
+  pointer-events: none;
+}
+.me:hover .me-time {
+  opacity: 1;
+}
+.turn-end {
+  margin-top: -4px;
+  font: 400 11px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.elapsed {
+  font-variant-numeric: tabular-nums;
 }
 .add {
   color: var(--color-done);

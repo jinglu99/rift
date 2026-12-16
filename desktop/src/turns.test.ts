@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import { conversation } from '../../shared/state';
+import { turnEnds, turnTimes } from '../../shared/turns';
+import type { Event } from '../../shared/types';
+
+let seq = 0;
+const at = (sec: number) =>
+  new Date(Date.UTC(2026, 11, 16, 6, 0, sec)).toISOString();
+const ev = (type: Event['type'], sec: number, over: Partial<Event> = {}) =>
+  ({ task_id: 't1', seq: ++seq, ts: at(sec), type, ...over }) as Event;
+
+describe('turnTimes', () => {
+  it('times each turn from its first message to how it ended', () => {
+    seq = 0;
+    const events = [
+      ev('user_message', 0, { text: '一' }),
+      ev('status', 0, { status: 'running' }),
+      ev('assistant_text', 5, { text: '好' }),
+      ev('turn_done', 6),
+      ev('status', 6, { status: 'idle' }),
+      ev('user_message', 10, { text: '二' }),
+      ev('status', 10, { status: 'running' }),
+      ev('status', 30, { status: 'interrupted' }),
+      ev('user_message', 40, { text: '三' }),
+      ev('error', 41, { text: '坏了' }),
+      ev('status', 42, { status: 'error' }),
+    ];
+    expect(turnTimes(events)).toEqual({
+      ended: [
+        { start: at(0), end: at(6), endSeq: 4, ms: 6000, outcome: 'done' },
+        {
+          start: at(10),
+          end: at(30),
+          endSeq: 8,
+          ms: 20000,
+          outcome: 'interrupted',
+        },
+        { start: at(40), end: at(42), endSeq: 11, ms: 2000, outcome: 'error' },
+      ],
+    });
+  });
+
+  it('keeps timing through a steer, an approval and a sub-agent', () => {
+    seq = 0;
+    const events = [
+      ev('user_message', 0, { text: '一' }),
+      ev('status', 0, { status: 'running' }),
+      ev('status', 3, { status: 'waiting' }),
+      ev('status', 4, { status: 'running' }),
+      ev('user_message', 8, { text: '插一句' }),
+      ev('turn_done', 9, { parent_tool_use_id: 'a1' }),
+      ev('turn_done', 12),
+    ];
+    expect(turnTimes(events).ended).toEqual([
+      { start: at(0), end: at(12), endSeq: 7, ms: 12000, outcome: 'done' },
+    ]);
+  });
+
+  it('says when the running turn started', () => {
+    seq = 0;
+    const events = [
+      ev('user_message', 0),
+      ev('turn_done', 2),
+      ev('user_message', 7),
+      ev('status', 7, { status: 'running' }),
+    ];
+    expect(turnTimes(events)).toEqual({
+      ended: [
+        { start: at(0), end: at(2), endSeq: 2, ms: 2000, outcome: 'done' },
+      ],
+      running: at(7),
+    });
+  });
+
+  it('starts the first turn at its init script', () => {
+    seq = 0;
+    const events = [
+      ev('init_script_start', 0, { text: '一' }),
+      ev('init_script_done', 20),
+      ev('user_message', 20, { text: '一' }),
+      ev('turn_done', 25),
+    ];
+    expect(turnTimes(events).ended[0]).toMatchObject({
+      start: at(0),
+      ms: 25000,
+    });
+  });
+
+  it('ignores an ending with no turn and a turn with no time', () => {
+    seq = 0;
+    expect(turnTimes([ev('turn_done', 1)]).ended).toEqual([]);
+    seq = 0;
+    const blank = [
+      { ...ev('user_message', 0), ts: '' },
+      ev('turn_done', 3),
+    ] as Event[];
+    expect(turnTimes(blank).ended).toEqual([
+      { start: '', end: at(3), endSeq: 2, ms: undefined, outcome: 'done' },
+    ]);
+  });
+});
+
+describe('turnEnds', () => {
+  it('puts each turn end after the last block it covers', () => {
+    seq = 0;
+    const events = [
+      ev('user_message', 0, { text: '一' }),
+      ev('tool_call', 1, { tool: 'Bash', tool_use_id: 'u1', input: {} }),
+      ev('tool_result', 2, { tool_use_id: 'u1', text: 'ok' }),
+      ev('tool_call', 3, { tool: 'Read', tool_use_id: 'u2', input: {} }),
+      ev('tool_result', 4, { tool_use_id: 'u2', text: 'ok' }),
+      ev('turn_done', 5),
+      ev('user_message', 10, { text: '二' }),
+      ev('status', 11, { status: 'interrupted' }),
+      ev('user_message', 20, { text: '三' }),
+    ];
+    const items = conversation(events);
+    const ends = turnEnds(items, turnTimes(events).ended);
+    // The two steps fold into the block keyed by the first one (seq 2).
+    expect([...ends.keys()]).toEqual(['2', '8']);
+    expect(ends.get('2')?.outcome).toBe('done');
+    expect(ends.get('8')?.outcome).toBe('interrupted');
+  });
+
+  it('skips the init block and turns with nothing to follow', () => {
+    seq = 0;
+    const events = [
+      ev('init_script_start', 0),
+      ev('init_script_done', 1, { is_error: true, text: '脚本失败' }),
+      ev('status', 1, { status: 'error' }),
+    ];
+    const items = conversation(events);
+    expect(turnEnds(items, turnTimes(events).ended).size).toBe(0);
+  });
+});

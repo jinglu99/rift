@@ -25,7 +25,15 @@ import {
   takesEffort,
   taskProfile,
 } from '../../shared/profiles';
-import { agentName, agentShort, modeName } from '../../shared/format';
+import {
+  agentName,
+  agentShort,
+  clockTime,
+  duration,
+  fullTime,
+  modeName,
+} from '../../shared/format';
+import { type TurnEnd, turnEnds, turnTimes } from '../../shared/turns';
 import { AskCard, AskStepBody } from './AskCard';
 import {
   AttachmentLightbox,
@@ -525,74 +533,123 @@ type BlocksProps = {
   onOpenAttachment?: (att: AttachmentRef) => void;
   onOpen: (key: string) => void;
   onStep: OnStep;
+  // Only the main conversation passes these: when each message was sent and where each turn ended.
+  times?: Map<string, string>;
+  ends?: Map<string, TurnEnd>;
 };
 
-function Blocks({
-  items,
+function Blocks(props: BlocksProps) {
+  const now = new Date();
+  return props.items.map((b) => {
+    const block = <BlockView key={b.key} b={b} now={now} {...props} />;
+    const end = props.ends?.get(b.key);
+    if (!end) return block;
+    return [block, <TurnFooter key={`end:${b.key}`} end={end} now={now} />];
+  });
+}
+
+// TurnFooter closes a turn with when it ended and how long it ran.
+function TurnFooter({ end, now }: { end: TurnEnd; now: Date }) {
+  const at = clockTime(end.end, now);
+  if (!at && end.ms === undefined) return null;
+  return (
+    <div className="turn-end" title={fullTime(end.end)}>
+      {at}
+      {at && end.ms !== undefined && ' · '}
+      {end.ms !== undefined && `用时 ${duration(end.ms)}`}
+    </div>
+  );
+}
+
+// Elapsed counts up from since, once a second, while a turn runs.
+function Elapsed({ since }: { since: string }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const ms = now - Date.parse(since);
+  if (Number.isNaN(ms)) return null;
+  return <span className="elapsed">已运行 {duration(ms)}</span>;
+}
+
+function BlockView({
+  b,
+  now,
   workdir,
   device,
   taskId,
   onOpenAttachment,
   onOpen,
   onStep,
-}: BlocksProps) {
-  return items.map((b) => {
-    switch (b.kind) {
-      case 'user':
-        return (
-          <div key={b.key} className="me" data-key={b.key}>
-            {b.attachments &&
-              b.attachments.length > 0 &&
-              taskId &&
-              onOpenAttachment && (
-                <MessageAttachments
-                  device={device ?? ''}
-                  taskId={taskId}
-                  attachments={b.attachments}
-                  onOpen={onOpenAttachment}
-                />
-              )}
-            {b.text && <div className="me-text">{b.text}</div>}
-          </div>
-        );
-      case 'say':
-        return (
-          <div key={b.key} className="say md" data-key={b.key}>
-            <Markdown text={b.text} />
-          </div>
-        );
-      case 'error':
-        return (
-          <div key={b.key} className="err-line" role="alert">
-            <Icon name="alert" />
-            {b.text}
-          </div>
-        );
-      case 'note':
-        return (
-          <div key={b.key} className="note">
-            {b.text}
-          </div>
-        );
-      case 'steps':
-        return (
-          <StepsRow
-            key={b.key}
-            steps={b.steps}
-            workdir={workdir}
-            onStep={onStep}
-          />
-        );
-      case 'agent':
-        return (
-          <AgentRow key={b.key} card={b} onOpen={onOpen} onStep={onStep} />
-        );
-      case 'init':
-        return <InitRow key={b.key} block={b} />;
-      case 'think':
-        return <ThinkRow key={b.key} block={b} />;
+  times,
+}: BlocksProps & { b: Block; now: Date }) {
+  switch (b.kind) {
+    case 'user': {
+      const ts = times?.get(b.key) ?? '';
+      const at = clockTime(ts, now);
+      return (
+        <div
+          key={b.key}
+          className="me"
+          data-key={b.key}
+          title={fullTime(ts) || undefined}
+        >
+          {at && (
+            <span className="me-time" aria-hidden>
+              {at}
+            </span>
+          )}
+          {b.attachments &&
+            b.attachments.length > 0 &&
+            taskId &&
+            onOpenAttachment && (
+              <MessageAttachments
+                device={device ?? ''}
+                taskId={taskId}
+                attachments={b.attachments}
+                onOpen={onOpenAttachment}
+              />
+            )}
+          {b.text && <div className="me-text">{b.text}</div>}
+        </div>
+      );
     }
-  });
+    case 'say':
+      return (
+        <div key={b.key} className="say md" data-key={b.key}>
+          <Markdown text={b.text} />
+        </div>
+      );
+    case 'error':
+      return (
+        <div key={b.key} className="err-line" role="alert">
+          <Icon name="alert" />
+          {b.text}
+        </div>
+      );
+    case 'note':
+      return (
+        <div key={b.key} className="note">
+          {b.text}
+        </div>
+      );
+    case 'steps':
+      return (
+        <StepsRow
+          key={b.key}
+          steps={b.steps}
+          workdir={workdir}
+          onStep={onStep}
+        />
+      );
+    case 'agent':
+      return <AgentRow key={b.key} card={b} onOpen={onOpen} onStep={onStep} />;
+    case 'init':
+      return <InitRow key={b.key} block={b} />;
+    case 'think':
+      return <ThinkRow key={b.key} block={b} />;
+  }
 }
 
 // ToLatest floats at the bottom of a feed the reader has scrolled up in.
@@ -721,6 +778,16 @@ export function TaskView(props: {
   const currentProfile = taskProfile(task, profileList);
   const [editingTitle, setEditingTitle] = useState(false);
   const items = useMemo(() => conversation(events), [events]);
+  const turns = useMemo(() => turnTimes(events), [events]);
+  const ends = useMemo(() => turnEnds(items, turns.ended), [items, turns]);
+  const sentAt = useMemo(
+    () => new Map(events.map((e) => [String(e.seq), e.ts])),
+    [events],
+  );
+  const runningSince =
+    task.status === 'running' || task.status === 'waiting'
+      ? turns.running
+      : undefined;
   const pending = useMemo(() => pendingRequests(events), [events]);
   const queue = useMemo(() => queueOf(events), [events]);
   const files = useMemo(
@@ -1111,6 +1178,8 @@ export function TaskView(props: {
                       onOpenAttachment={setPreviewAtt}
                       onOpen={(key) => openAgent([key])}
                       onStep={onStep}
+                      times={sentAt}
+                      ends={ends}
                     />
                   </Detail.Provider>
                   {waitingReply && <Thinking />}
@@ -1135,6 +1204,17 @@ export function TaskView(props: {
                           <i />
                         </span>
                         思考中
+                        {runningSince && (
+                          <>
+                            <span aria-hidden>·</span>
+                            <Elapsed since={runningSince} />
+                          </>
+                        )}
+                      </div>
+                    )}
+                    {!thinking && runningSince && (
+                      <div className="crun">
+                        <Elapsed since={runningSince} />
                       </div>
                     )}
                     {error && (

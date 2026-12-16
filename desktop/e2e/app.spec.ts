@@ -760,6 +760,22 @@ test('a queued message goes into the turn from the list, and an interrupted turn
   });
 });
 
+test('a running turn counts up; a finished one shows when it ended and how long it ran', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '[[slow 3000]]');
+  await expect(page.getByText(/已运行 \d+ 秒/)).toBeVisible();
+  const end = page.locator('.feed .turn-end');
+  await expect(end).toHaveText(/^\d\d:\d\d · 用时 \d+ 秒$/, {
+    timeout: 15_000,
+  });
+  await expect(page.getByText(/已运行/)).toHaveCount(0);
+  const mine = page.locator('.feed .me').first();
+  await mine.hover();
+  await expect(mine.locator('.me-time')).toHaveText(/^\d\d:\d\d$/);
+  await expect(mine).toHaveAttribute('title', /^\d{4}年\d+月\d+日 /);
+});
+
 test('says it is thinking, folds the thinking and opens steps in the right sidebar', async () => {
   rig = await launch();
   const { page } = rig;

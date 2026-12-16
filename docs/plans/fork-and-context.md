@@ -22,7 +22,7 @@
 | 编号 | 功能点 | 对应需求 | 验收标准 |
 |---|---|---|---|
 | FC-1 | 消息时间 | F17 / F22 | 用户消息悬停时在气泡下方显示时间；每一轮回答结尾常显“时间 · 用时”。今天显示 `14:32`，昨天显示 `昨天 14:32`，今年更早的显示 `12月14日 14:32`，更早的带年份；悬停显示精确到秒的完整时间。历史任务（本迭代之前的事件）同样显示 |
-| FC-2 | 运行时长 | F17 / F22 | 运行中，输入框上方状态条显示“已运行 1分23秒”，每秒刷新，从这一轮开始计时，包括等审批的时间；一轮正常结束、出错或被中断，回答结尾都显示这一轮的用时（中断显示“已中断 · 用时 …”）。插话（steer）不重新计时 |
+| FC-2 | 运行时长 | F17 / F22 | 运行中，输入框上方状态条显示“已运行 1分23秒”，每秒刷新，从这一轮开始计时，包括等审批的时间；一轮正常结束、出错或被中断，这一轮最后一项下面都显示“结束时间 · 用时 …”（中断时上方已有“已中断”提示）。插话（steer）、等审批、子 agent 的事件都不重新计时 |
 | FC-3 | 上下文用量：数据 | — | 每轮结束后 riftd 向 Claude Code 读一次上下文用量，存到任务上（已用 token、上限）并随任务快照推送；`GET /v1/tasks/{id}/context` 在 Agent 进程活着时实时读，带分类明细；进程已回收时返回上次存的值并标明“不是实时的”。agy 任务、远端 Agent 任务不提供（接口回 409，界面不显示） |
 | FC-4 | 上下文用量：界面 | — | 输入框旁显示一个圆环加百分比；≥80% 用提醒色，≥95% 用危险色，并提示“快满了，Claude 会自动压缩较早的对话”；点开弹层显示已用 / 上限、各类别占用；没有数据时不显示 |
 | FC-5 | 分叉对话（留在当前目录） | — | 每一轮已完成回答的结尾有“分叉”按钮；任务标题菜单有“从最新一轮分叉”。分叉后立即出现一个空闲的新任务：标题为“原标题（分叉）”，历史是原任务到这一轮为止的全部事件（含附件），末尾一条分隔“从「原标题」第 N 轮分叉”；Agent、模型、推理强度、权限档位、供应商沿用原任务，计划模式关闭。发第一条消息时 Agent 从分叉点恢复会话，原任务的会话不变 |
@@ -45,7 +45,7 @@
 
 ### 3.1 整体流程
 
-**消息时间、运行时长（纯客户端）**：每条事件早就带 `ts`。`shared/state.ts` 归约时给用户消息带上 `ts`；每一轮记下开始时间（开始这一轮的 `status: running` 事件的 `ts`）和结束时间（`turn_done`、或者 `status` 变成 `error` / `interrupted` 的 `ts`），挂在这一轮最后一项上，界面据此显示。运行中的计时由界面每秒刷新，起点同上。不改协议，不改 riftd。
+**消息时间、运行时长（纯客户端）**：每条事件早就带 `ts`。新文件 `shared/turns.ts`：`turnTimes` 从事件算出每一轮的开始（不在一轮中时遇到的第一条 `user_message`、`init_script_start` 或 `status: running`）、结束（`turn_done`，或 `status` 变成 `error` / `interrupted` / `idle`）和用时，以及正在进行的一轮从何时开始；`turnEnds` 把每一轮的结尾挂到它覆盖的最后一个主线块后面。用户消息块的 key 就是事件序号，界面直接查它的 `ts`。不改 `conversation()` 的输出，已有的滚动、搜索跳转都不受影响。运行中的计时由界面每秒刷新，起点同上。不改协议，不改 riftd。
 
 **上下文用量**：
 
@@ -249,7 +249,7 @@ ALTER TABLE tasks ADD COLUMN fork_at TEXT NOT NULL DEFAULT '';
 
 每一步单独提交、`make check` 通过。
 
-0. **实测真实 Claude Code**（不提交代码，结论写回本方案第 7 节）：`get_context_usage` 的应答格式；`--resume X --fork-session --resume-session-at <uuid>` 在同一目录、在另一个目录（新 worktree）里能否恢复到分叉点；`--session-id` 能否和 `--fork-session` 一起用；stream-json 里 `assistant.uuid` 和会话记录里的 uuid 是否一致。按结果改 3.1 和第 5 节。
+0. **实测真实 Claude Code**（负责人 2026-12-16：本机 claude 没登录，先跳过，按假 Agent 开发，登录后补做）（不提交代码，结论写回本方案第 7 节）：`get_context_usage` 的应答格式；`--resume X --fork-session --resume-session-at <uuid>` 在同一目录、在另一个目录（新 worktree）里能否恢复到分叉点；`--session-id` 能否和 `--fork-session` 一起用；stream-json 里 `assistant.uuid` 和会话记录里的 uuid 是否一致。按结果改 3.1 和第 5 节。
 1. **消息时间、运行时长**（FC-1、FC-2）：只改 `shared/` 和 `desktop/`，先写 `state`、`format` 的单测。
 2. **协议和存储**：`internal/protocol` 字段和类型、`shared/types.ts`、SQLite 迁移、`store` 的事件和附件复制。
 3. **上下文用量**（FC-3、FC-4）：fakeclaude 应答 `get_context_usage` → claude 适配器 → tasks 每轮读取 → `/context` 接口 → 桌面端圆环和弹层。
@@ -263,3 +263,4 @@ ALTER TABLE tasks ADD COLUMN fork_at TEXT NOT NULL DEFAULT '';
 |---|---|
 | 2026-12-16 | 初稿 |
 | 2026-12-16 | 负责人确认第 5 节：worktree 不放在原项目下，改为 `~/Rift/worktrees/`，不再写 `info/exclude`；第 2、3 项确认 |
+| 2026-12-16 | 负责人：本机 claude 没登录，第 0 步先跳过，按假 Agent 开发；第 1 步实现方式改为独立的 `shared/turns.ts`，不改 `conversation()` |
