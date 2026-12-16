@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { type Browser, chromium, type Page } from '@playwright/test';
+import { type Browser, chromium, type Page, test } from '@playwright/test';
 import { type FakeRiftd, startFakeRiftd } from './fake-riftd';
 
 const repo = path.resolve(__dirname, '..', '..');
@@ -108,6 +108,42 @@ export function riftdCall(
 }
 
 const bin = (name: string) => path.join(repo, 'bin', 'e2e', name);
+
+// Failures that only show up now and then on CI leave evidence in the log: the page's crashes and errors,
+// and after a failed test every riftd goroutine's stack (SIGQUIT).
+function watchPage(page: Page) {
+  const at = () => new Date().toISOString();
+  page.on('crash', () => console.log(`[e2e] ${at()} renderer crashed`));
+  page.on('pageerror', (e) =>
+    console.log(`[e2e] ${at()} page error: ${e.stack ?? e}`),
+  );
+}
+
+async function dumpIfFailed(procs: ChildProcess[]) {
+  let failed = false;
+  try {
+    const info = test.info();
+    failed = info.status !== info.expectedStatus;
+  } catch {
+    return;
+  }
+  if (!failed) return;
+  const riftds = procs.filter(
+    (p) =>
+      p.spawnargs[0] === bin('riftd') &&
+      p.exitCode === null &&
+      p.signalCode === null,
+  );
+  await Promise.all(
+    riftds.map(
+      (p) =>
+        new Promise((r) => {
+          p.once('exit', r);
+          p.kill('SIGQUIT');
+        }),
+    ),
+  );
+}
 
 type Device = { socket: string; home: string; stop: () => Promise<void> };
 
@@ -313,6 +349,7 @@ export async function launch({
     if (!p) throw new Error('no window yet');
     return p;
   });
+  watchPage(page);
   // CI Macs have a 1024-wide screen that shrinks the window; pin the app's default size so layouts match.
   await page.setViewportSize({ width: 1280, height: 800 });
   // The fake riftd starts logged out; wait for the login page so tests start from where it settles.
@@ -336,6 +373,7 @@ export async function launch({
             .map((l) => JSON.parse(l))
         : [],
     close: async () => {
+      await dumpIfFailed(procs);
       await browser.close().catch(() => {});
       await fakeRiftd?.close();
       await Promise.all(
@@ -433,6 +471,7 @@ export async function launchWeb({ withDevice = true } = {}): Promise<WebRig> {
     if (!p) throw new Error('no window yet');
     return p;
   });
+  watchPage(page);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.getByRole('form', { name: '登录' }).waitFor({ timeout: 30_000 });
 
@@ -442,6 +481,7 @@ export async function launchWeb({ withDevice = true } = {}): Promise<WebRig> {
     box: box!,
     workdir,
     close: async () => {
+      await dumpIfFailed(procs);
       await browser.close().catch(() => {});
       await Promise.all(
         procs.map(
