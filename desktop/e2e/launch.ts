@@ -175,22 +175,22 @@ async function dumpIfFailed(procs: ChildProcess[]) {
 
 type Device = { socket: string; home: string; stop: () => Promise<void> };
 
-// Starts the e2e riftd with its own HOME and fake agents; extra goes after `up --socket`.
+// Starts the e2e riftd with its own HOME and fake agents (none when noAgents); extra goes after `up --socket`.
 async function startDevice(
   dir: string,
   extra: string[],
   procs: ChildProcess[],
+  noAgents = false,
 ): Promise<Device> {
   const socket = path.join(dir, 'riftd.sock');
   fs.rmSync(socket, { force: true });
+  const fakes = [
+    path.join(repo, 'bin', 'fakes'),
+    path.join(repo, 'test', 'fake-agents'),
+  ];
   const p = spawn(bin('riftd'), ['up', '--socket', socket, ...extra], {
     env: {
-      PATH: [
-        path.join(repo, 'bin', 'fakes'),
-        path.join(repo, 'test', 'fake-agents'),
-        '/usr/bin',
-        '/bin',
-      ].join(':'),
+      PATH: [...(noAgents ? [] : fakes), '/usr/bin', '/bin'].join(':'),
       HOME: dir,
       USER: 'tester',
     },
@@ -335,10 +335,13 @@ async function startNetwork(
 // Starts a rift-server and riftd (unless withRiftd is false) on a scratch socket with fake agents and
 // one allowed working directory, then the packaged app. riftd is logged in as the admin on its first
 // start unless loggedIn is false. With fake, a stand-in riftd (fake-riftd.ts) answers on the socket instead.
+// riftdArgs go to this device's riftd; noAgents leaves the fake agents off its PATH.
 export async function launch({
   withRiftd = true,
   loggedIn = true,
   fake = false,
+  riftdArgs = [] as string[],
+  noAgents = false,
 } = {}): Promise<
   Rig & { network?: Network; socket: string; fake?: FakeRiftd }
 > {
@@ -355,8 +358,16 @@ export async function launch({
   const startRiftd = async () => {
     riftd = await startDevice(
       dir,
-      ['--fake-tailnet', net!.tailnet, '--name', 'desk', trustRefresh],
+      [
+        '--fake-tailnet',
+        net!.tailnet,
+        '--name',
+        'desk',
+        trustRefresh,
+        ...riftdArgs,
+      ],
       procs,
+      noAgents,
     );
     // Logging in happens once; restarts come back with the saved account.
     if (first && loggedIn) {
