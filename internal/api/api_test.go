@@ -40,6 +40,11 @@ func TestMain(m *testing.M) {
 	if out, err := exec.Command("go", "build", "-o", fakeBin, "rift/test/fake-agents/fakeclaude").CombinedOutput(); err != nil {
 		panic(fmt.Sprintf("build fakeclaude: %v\n%s", err, out))
 	}
+	// macOS checks a new executable on its first run, which under a busy make check can outlast the
+	// 10s limit for listing commands; pay for it here, outside any test.
+	if out, err := exec.Command(fakeBin, "--version").CombinedOutput(); err != nil {
+		panic(fmt.Sprintf("run fakeclaude: %v\n%s", err, out))
+	}
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)
