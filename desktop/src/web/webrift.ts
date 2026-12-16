@@ -211,6 +211,7 @@ export function createWebRift(d: WebDeps): Rift {
       call(routes.stepOutput(device, id, toolUseId)),
     listFiles: (device, id, rel) => call(routes.listFiles(device, id, rel)),
     readFile: (device, id, rel) => call(routes.readFile(device, id, rel)),
+    contextUsage: (device, id) => call(routes.contextUsage(device, id)),
     sideQuestions: (device, id) => call(routes.sideQuestions(device, id)),
     askSide: (device, id, question) =>
       call(routes.askSide(device, id, question)),

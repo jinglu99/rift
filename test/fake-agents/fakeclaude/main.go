@@ -41,6 +41,9 @@
 //	                    writes "第 N 行" every 100ms; get_task_output returns the last 8 KiB of it, also after it ended,
 //	                    and refuses agent steps and unknown ids the way Claude Code does
 //
+// [[context <tokens>]] makes get_context_usage report that many tokens from that turn on (until the next turn), otherwise
+// it reports 20000 plus 1500 per turn; FAKE_CLAUDE_CONTEXT=refuse answers it with an error.
+//
 // side_question answers "侧边回答：<question>（带着 N 条历史）" after 100ms, also during a turn, and never
 // touches the conversation. A question containing [[refuse]] gets Claude's "not supported" error,
 // [[noanswer]] gets response null, [[slowanswer]] waits 5s first.
@@ -106,6 +109,8 @@ type fake struct {
 	enterHook  string
 	mcpURL     string
 	mcpHeaders map[string]string
+	// context is the token count get_context_usage reports, set when a turn starts.
+	context int64
 }
 
 // longTask is a step that runs until it finishes, is stopped, or is moved to the background.
@@ -257,6 +262,8 @@ func main() {
 				f.taskOutput(m["request_id"], req)
 			case "side_question":
 				go f.sideQuestion(m["request_id"], req)
+			case "get_context_usage":
+				f.contextUsage(m["request_id"])
 			}
 		case "control_response":
 			resp, _ := m["response"].(map[string]any)
@@ -379,6 +386,30 @@ func (f *fake) sideQuestion(id any, req map[string]any) {
 	f.answer(id, map[string]any{"response": fmt.Sprintf("侧边回答：%s（带着 %d 条历史）", q, len(history)), "synthetic": false}, "")
 }
 
+// contextUsage answers like Claude Code's /context: the system prompt and tools are fixed, the messages grow each turn.
+func (f *fake) contextUsage(id any) {
+	if os.Getenv("FAKE_CLAUDE_CONTEXT") == "refuse" {
+		f.answer(id, nil, "get_context_usage is not supported in this context")
+		return
+	}
+	f.mu.Lock()
+	used := f.context
+	f.mu.Unlock()
+	if used == 0 {
+		used = 20000
+	}
+	const window = 200000
+	f.answer(id, map[string]any{
+		"totalTokens": used, "maxTokens": window, "rawMaxTokens": window, "percentage": float64(used) * 100 / window, "model": f.model,
+		"categories": []map[string]any{
+			{"name": "System prompt", "tokens": 3000},
+			{"name": "System tools", "tokens": 17000},
+			{"name": "Messages", "tokens": max(used-20000, 0)},
+			{"name": "Free space", "tokens": window - used},
+		},
+	}, "")
+}
+
 func (f *fake) runLongTask(spec string) {
 	fields := strings.Fields(spec)
 	kind, ms := "bash", 3000
@@ -472,6 +503,13 @@ func (f *fake) turnLoop(turns chan string) {
 			f.result(true, "Not logged in · Please run /login", "success")
 			continue
 		}
+		f.mu.Lock()
+		f.context = 20000 + 1500*int64(len(f.history)+1)
+		var n int64
+		if _, err := fmt.Sscanf(text, "[[context %d]]", &n); err == nil {
+			f.context = n
+		}
+		f.mu.Unlock()
 		f.turn(text)
 		f.history = append(f.history, text)
 		_ = os.WriteFile(f.store, []byte(strings.Join(f.history, "\n")+"\n"), 0o600)

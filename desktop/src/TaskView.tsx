@@ -35,6 +35,7 @@ import {
 } from '../../shared/format';
 import { type TurnEnd, turnEnds, turnTimes } from '../../shared/turns';
 import { AskCard, AskStepBody } from './AskCard';
+import { ContextMeter } from './ContextMeter';
 import {
   AttachmentLightbox,
   fetchAttachment,
@@ -1509,6 +1510,7 @@ export function TaskView(props: {
                             />
                             {task.plan_mode && <Icon name="plan" size={14} />}
                           </PickMenu>
+                          <ContextMeter task={task} />
                         </div>
                         {mode === 'interrupt' ? (
                           <button

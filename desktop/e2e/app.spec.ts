@@ -776,6 +776,30 @@ test('a running turn counts up; a finished one shows when it ended and how long 
   await expect(mine).toHaveAttribute('title', /^\d{4}年\d+月\d+日 /);
 });
 
+test('the composer shows how full the context is, warns when nearly full and breaks it down on click', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '你好');
+  const meter = page.getByRole('button', { name: /^上下文已用 \d+%$/ });
+  await expect(meter).toHaveText('11%', { timeout: 15_000 });
+  await expect(meter).not.toHaveClass(/warn|danger/);
+  await meter.click();
+  const pop = page.getByRole('dialog', { name: '上下文用量' });
+  await expect(pop).toContainText('已用 21.5k / 200k');
+  await expect(pop).toContainText('系统提示');
+  await expect(pop).toContainText('对话消息');
+  await expect(pop).not.toContainText('快满了');
+  await page.keyboard.press('Escape');
+  await expect(pop).toHaveCount(0);
+
+  await page.getByLabel('消息').fill('[[context 170000]]');
+  await page.getByLabel('消息').press('Enter');
+  await expect(meter).toHaveText('85%', { timeout: 15_000 });
+  await expect(meter).toHaveClass(/warn/);
+  await meter.click();
+  await expect(pop).toContainText('快满了，Claude 会自动压缩较早的对话');
+});
+
 test('says it is thinking, folds the thinking and opens steps in the right sidebar', async () => {
   rig = await launch();
   const { page } = rig;

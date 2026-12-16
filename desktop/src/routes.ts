@@ -122,6 +122,8 @@ export const routes = {
     r('GET', `${taskPath(device, id)}/files?path=${enc(rel)}`),
   readFile: (device: unknown, id: unknown, rel: unknown) =>
     r('GET', `${taskPath(device, id)}/files/content?path=${enc(rel)}`),
+  contextUsage: (device: unknown, id: unknown) =>
+    r('GET', `${taskPath(device, id)}/context`),
   sideQuestions: (device: unknown, id: unknown) =>
     r('GET', `${taskPath(device, id)}/side-questions`),
   askSide: (device: unknown, id: unknown, question: unknown) =>

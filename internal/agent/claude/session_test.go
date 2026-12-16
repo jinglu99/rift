@@ -488,6 +488,40 @@ func TestSideQuestionFailures(t *testing.T) {
 	}
 }
 
+func TestContextUsage(t *testing.T) {
+	s := start(t, t.TempDir(), agent.SessionSpec{})
+	r, ok := s.(agent.ContextReader)
+	if !ok {
+		t.Fatal("claude session does not read context usage")
+	}
+	send(t, s, "你好")
+	until(t, s, protocol.EventTurnDone)
+	first, err := r.ContextUsage(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Tokens != 21500 || first.MaxTokens != 200000 || first.Percent != 10.75 || !first.Live {
+		t.Fatalf("after one turn = %+v", first)
+	}
+	if len(first.Categories) != 4 || first.Categories[0] != (protocol.ContextUsageCategory{Name: "System prompt", Tokens: 3000}) {
+		t.Fatalf("categories = %+v", first.Categories)
+	}
+	send(t, s, "[[context 170000]]")
+	until(t, s, protocol.EventTurnDone)
+	if u, err := r.ContextUsage(context.Background()); err != nil || u.Tokens != 170000 || u.Percent != 85 {
+		t.Fatalf("filled = %+v %v", u, err)
+	}
+}
+
+func TestContextUsageRefused(t *testing.T) {
+	t.Setenv("FAKE_CLAUDE_CONTEXT", "refuse")
+	s := start(t, t.TempDir(), agent.SessionSpec{})
+	var re *agent.RefusedError
+	if _, err := s.(agent.ContextReader).ContextUsage(context.Background()); !errors.As(err, &re) || !strings.Contains(re.Msg, "get_context_usage") {
+		t.Fatalf("refused = %v", err)
+	}
+}
+
 // Claude's own auto mode during plan runs commands without asking riftd; Rift's permission modes must stay in charge.
 func TestArgsTurnOffAutoModeDuringPlan(t *testing.T) {
 	for _, spec := range []agent.SessionSpec{{SessionID: "a"}, {SessionID: "a", Resume: true}} {

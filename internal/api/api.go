@@ -248,6 +248,10 @@ func (s Services) mount(mux *http.ServeMux) {
 		out, err := s.Tasks.StepOutput(r.Context(), r.PathValue("id"), r.PathValue("step"))
 		reply(w, http.StatusOK, out, err)
 	}))
+	mux.HandleFunc("GET /v1/tasks/{id}/context", s.task(true, func(w http.ResponseWriter, r *http.Request) {
+		u, err := s.Tasks.Context(r.Context(), r.PathValue("id"))
+		reply(w, http.StatusOK, u, err)
+	}))
 	mux.HandleFunc("GET /v1/tasks/{id}/side-questions", s.task(true, func(w http.ResponseWriter, r *http.Request) {
 		list, err := s.Tasks.SideQuestions(r.Context(), r.PathValue("id"))
 		reply(w, http.StatusOK, list, err)
@@ -666,7 +670,7 @@ func reply(w http.ResponseWriter, status int, v any, err error) {
 	case errors.Is(err, tasks.ErrWaiting), errors.Is(err, tasks.ErrNotRunning), errors.Is(err, tasks.ErrDuplicate),
 		errors.Is(err, tasks.ErrQueuedGone), errors.Is(err, tasks.ErrStepFinished), errors.Is(err, tasks.ErrNoProcess),
 		errors.Is(err, tasks.ErrInitRunning), errors.Is(err, tasks.ErrInitPending), errors.Is(err, tasks.ErrInitDelivered),
-		errors.Is(err, tasks.ErrSideIdle), errors.Is(err, tasks.ErrSideBusy),
+		errors.Is(err, tasks.ErrSideIdle), errors.Is(err, tasks.ErrSideBusy), errors.Is(err, tasks.ErrContextUnsupported),
 		errors.Is(err, tasks.ErrArchiveRunning), errors.Is(err, tasks.ErrArchiveWaiting), errors.Is(err, tasks.ErrChatArchived),
 		errors.Is(err, tasks.ErrChatArchiveOld):
 		writeError(w, http.StatusConflict, err.Error())

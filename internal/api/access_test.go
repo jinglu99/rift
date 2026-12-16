@@ -212,6 +212,8 @@ func TestSharedUserAccess(t *testing.T) {
 		{"owner backgrounds amy's step", "owner", "POST", "/v1/tasks/" + amys.ID + "/steps/toolu_1/background", nil, 403},
 		{"amy stops the owner's step", "amy", "POST", "/v1/tasks/" + mine.ID + "/steps/toolu_1/stop", nil, 404},
 		{"owner reads amy's side questions", "owner", "GET", "/v1/tasks/" + amys.ID + "/side-questions", nil, 403},
+		{"owner reads amy's context usage", "owner", "GET", "/v1/tasks/" + amys.ID + "/context", nil, 403},
+		{"amy reads the owner's context usage", "amy", "GET", "/v1/tasks/" + mine.ID + "/context", nil, 404},
 		{"owner asks aside in amy's task", "owner", "POST", "/v1/tasks/" + amys.ID + "/side-questions", protocol.AskSideQuestionRequest{Question: "x"}, 403},
 		{"owner switches amy's plan mode", "owner", "POST", "/v1/tasks/" + amys.ID + "/plan", protocol.SetPlanModeRequest{Plan: true}, 403},
 		{"amy browses files", "amy", "GET", "/v1/tasks/" + amys.ID + "/files", nil, 403},

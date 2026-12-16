@@ -379,6 +379,46 @@ func TestTaskEffort(t *testing.T) {
 	}
 }
 
+// TestContextUsage: each turn leaves the context usage on the task; it is live while Claude Code runs and the stored
+// value once riftd has restarted without it.
+func TestContextUsage(t *testing.T) {
+	r := newRiftd(t)
+	workdir := filepath.Join(r.home(), "proj")
+	if err := os.Mkdir(workdir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if code := r.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: workdir}, nil); code != 200 {
+		t.Fatalf("add workdir: %d", code)
+	}
+	var task protocol.Task
+	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: workdir, Agent: protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAsk, Prompt: "hi", ClientMsgID: "c1"}, &task); code != 200 {
+		t.Fatalf("create: %d", code)
+	}
+	r.wait(task.ID, protocol.TaskIdle)
+	deadline := time.Now().Add(10 * time.Second)
+	for task.ContextTokens == 0 {
+		if time.Now().After(deadline) {
+			t.Fatalf("no usage on the task: %+v", task)
+		}
+		time.Sleep(20 * time.Millisecond)
+		r.do("GET", "/v1/tasks/"+task.ID, nil, &task)
+	}
+	if task.ContextTokens != 21500 || task.ContextMaxTokens != 200000 {
+		t.Fatalf("task = %+v", task)
+	}
+	var live protocol.ContextUsage
+	if code := r.do("GET", "/v1/tasks/"+task.ID+"/context", nil, &live); code != 200 || !live.Live || len(live.Categories) == 0 {
+		t.Fatalf("live: %d %+v", code, live)
+	}
+	r.kill()
+	r.start()
+	var stored protocol.ContextUsage
+	if code := r.do("GET", "/v1/tasks/"+task.ID+"/context", nil, &stored); code != 200 || stored.Live || stored.Tokens != 21500 || stored.Percent != 10.75 {
+		t.Fatalf("stored: %d %+v", code, stored)
+	}
+}
+
 // TestRefusedLoginFailsTheTaskAtOnce: a login the model service keeps refusing fails the task with one error,
 // long before Claude Code's ten retries would end, and the next message starts afresh.
 func TestRefusedLoginFailsTheTaskAtOnce(t *testing.T) {

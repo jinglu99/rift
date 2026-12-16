@@ -66,6 +66,7 @@ func TestRequestsAfterCloseAreRefused(t *testing.T) {
 		{"background", func() error { _, err := sc.BackgroundTask(ctx, "toolu_1"); return err }},
 		{"output", func() error { _, err := reader.TaskOutput(ctx, "task_1"); return err }},
 		{"side question", func() error { _, err := s.(agent.SideAsker).SideQuestion(ctx, "在吗", nil); return err }},
+		{"context usage", func() error { _, err := s.(agent.ContextReader).ContextUsage(ctx); return err }},
 		{"send", func() error { return s.Send(ctx, agent.UserInput{Text: "还在吗"}) }},
 	} {
 		if err := c.call(); !errors.Is(err, agent.ErrClosed) {
@@ -193,6 +194,20 @@ func TestAnswersToControlRequests(t *testing.T) {
 	go answerWhenSent(s, in, "riftd_3", controlReply{Subtype: "success", Response: json.RawMessage(`[]`)})
 	if _, err := s.SideQuestion(ctx, "在吗", nil); err == nil || !strings.Contains(err.Error(), "decode side_question") {
 		t.Fatalf("side answer that does not decode = %v", err)
+	}
+	go answerWhenSent(s, in, "riftd_4", controlReply{Subtype: "success", Response: json.RawMessage(`[]`)})
+	if _, err := s.ContextUsage(ctx); err == nil || !strings.Contains(err.Error(), "decode get_context_usage") {
+		t.Fatalf("context usage that does not decode = %v", err)
+	}
+	// Without a window size there is no share to show.
+	go answerWhenSent(s, in, "riftd_5", controlReply{Subtype: "success", Response: json.RawMessage(`{"totalTokens":5}`)})
+	if _, err := s.ContextUsage(ctx); err == nil || !strings.Contains(err.Error(), "no context window") {
+		t.Fatalf("context usage without a window = %v", err)
+	}
+	// Claude's own percentage may be missing; it is worked out from the counts.
+	go answerWhenSent(s, in, "riftd_6", controlReply{Subtype: "success", Response: json.RawMessage(`{"totalTokens":50000,"maxTokens":200000}`)})
+	if u, err := s.ContextUsage(ctx); err != nil || u.Percent != 25 || u.Categories != nil {
+		t.Fatalf("context usage without percentage = %+v %v", u, err)
 	}
 }
 

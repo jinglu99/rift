@@ -3137,3 +3137,66 @@ input.pv-fi:focus,
 .ap-type {
   align-self: flex-start;
 }
+
+.ctx-meter {
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-3);
+}
+.ctx-meter svg circle {
+  fill: none;
+  stroke-width: 2.5;
+}
+.ctx-meter .track {
+  stroke: var(--color-fill);
+}
+.ctx-meter .used {
+  stroke: var(--color-ink-3);
+}
+.ctx-meter.warn,
+.ctx-pct.warn,
+.ctx-warn.warn {
+  color: var(--color-attention);
+}
+.ctx-meter.warn .used {
+  stroke: var(--color-attention);
+}
+.ctx-meter.danger,
+.ctx-pct.danger,
+.ctx-warn.danger {
+  color: var(--color-error);
+}
+.ctx-meter.danger .used {
+  stroke: var(--color-error);
+}
+.ctx-pop {
+  width: 260px;
+  padding: 10px 12px;
+  font-size: 12px;
+}
+.ctx-total {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ctx-warn {
+  margin-top: 4px;
+}
+.ctx-cats {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ctx-cats li {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 0;
+  color: var(--color-ink-2);
+}
+.ctx-cats .mono {
+  font-family: var(--font-mono);
+}
+.ctx-pop .meta {
+  margin-top: 6px;
+}

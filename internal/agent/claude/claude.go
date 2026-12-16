@@ -504,6 +504,39 @@ func (s *session) SideQuestion(ctx context.Context, question string, history []a
 	return *r.Response, nil
 }
 
+// ContextUsage asks Claude Code itself, so the count includes the system prompt, tools and its compaction reserve.
+func (s *session) ContextUsage(ctx context.Context) (protocol.ContextUsage, error) {
+	raw, err := s.request(ctx, "get_context_usage", map[string]any{"detail": "summary"})
+	if err != nil {
+		return protocol.ContextUsage{}, err
+	}
+	var r struct {
+		TotalTokens int64    `json:"totalTokens"`
+		MaxTokens   int64    `json:"maxTokens"`
+		Percentage  *float64 `json:"percentage"`
+		Categories  []struct {
+			Name   string `json:"name"`
+			Tokens int64  `json:"tokens"`
+		} `json:"categories"`
+	}
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return protocol.ContextUsage{}, fmt.Errorf("decode get_context_usage: %w", err)
+	}
+	if r.MaxTokens <= 0 {
+		return protocol.ContextUsage{}, fmt.Errorf("get_context_usage: no context window in the reply")
+	}
+	u := protocol.ContextUsage{Tokens: r.TotalTokens, MaxTokens: r.MaxTokens, Live: true}
+	if r.Percentage != nil {
+		u.Percent = *r.Percentage
+	} else {
+		u.Percent = float64(r.TotalTokens) * 100 / float64(r.MaxTokens)
+	}
+	for _, c := range r.Categories {
+		u.Categories = append(u.Categories, protocol.ContextUsageCategory{Name: c.Name, Tokens: c.Tokens})
+	}
+	return u, nil
+}
+
 // askHook answers a PreToolUse hook with "ask", so the tool call comes back as a can_use_tool request.
 func (s *session) askHook(requestID string) {
 	_ = s.write(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": requestID,

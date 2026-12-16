@@ -61,7 +61,7 @@ type Options struct {
 	IdleTimeout time.Duration
 	// InterruptGrace is how long an interrupted turn may take to wind down before the process is killed.
 	InterruptGrace time.Duration
-	// StepTimeout is how long a stop or background request waits for the agent's answer.
+	// StepTimeout is how long a stop, background or context usage request waits for the agent's answer.
 	StepTimeout time.Duration
 	// InitScriptTimeout stops a project init script that runs longer than this.
 	InitScriptTimeout time.Duration
@@ -1107,6 +1107,9 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 			}
 		}
 		m.armIdle(t, sess)
+		if r, ok := sess.(agent.ContextReader); ok {
+			m.pumps.Go(func() { _, _ = m.readContext(context.Background(), t, r) })
+		}
 		if err := m.setStatus(ctx, t, next, lastErr); err != nil {
 			return err
 		}

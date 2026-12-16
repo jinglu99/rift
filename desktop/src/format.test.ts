@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   clockTime,
+  contextCategory,
+  contextLevel,
   duration,
   fullTime,
   relativeTime,
+  tokenCount,
 } from '../../shared/format';
 
 describe('relativeTime', () => {
@@ -54,5 +57,43 @@ describe('duration', () => {
     [-5, '0 秒'],
   ])('%d ms', (ms, want) => {
     expect(duration(ms)).toBe(want);
+  });
+});
+
+describe('contextLevel', () => {
+  it.each([
+    [0, 'ok'],
+    [79.9, 'ok'],
+    [80, 'warn'],
+    [94.9, 'warn'],
+    [95, 'danger'],
+    [120, 'danger'],
+  ] as const)('%s percent → %s', (p, want) => {
+    expect(contextLevel(p)).toBe(want);
+  });
+});
+
+describe('tokenCount', () => {
+  it.each([
+    [0, '0'],
+    [812, '812'],
+    [1000, '1k'],
+    [21500, '21.5k'],
+    [81234, '81.2k'],
+    [200000, '200k'],
+    [999999, '1000k'],
+    [1000000, '1M'],
+    [1250000, '1.3M'],
+  ])('%s → %s', (n, want) => {
+    expect(tokenCount(n)).toBe(want);
+  });
+});
+
+describe('contextCategory', () => {
+  it('names the parts Claude Code reports in Chinese and keeps unknown ones', () => {
+    expect(contextCategory('System prompt')).toBe('系统提示');
+    expect(contextCategory('Messages')).toBe('对话消息');
+    expect(contextCategory('Free space')).toBe('剩余空间');
+    expect(contextCategory('Something new')).toBe('Something new');
   });
 });

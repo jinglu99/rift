@@ -9,6 +9,7 @@ import type {
   ArchiveTasksResponse,
   AttachmentRef,
   ChatRoot,
+  ContextUsage,
   CreateTaskRequest,
   Device,
   DirListing,
@@ -173,6 +174,8 @@ export type Rift = {
     id: string,
     rel: string,
   ): Promise<Reply<FileContent>>;
+  // contextUsage reads how full the conversation's context is, live while the agent runs.
+  contextUsage(device: string, id: string): Promise<Reply<ContextUsage>>;
   sideQuestions(device: string, id: string): Promise<Reply<SideQuestion[]>>;
   // askSide starts a side question; the answer arrives later in sideQuestions.
   askSide(

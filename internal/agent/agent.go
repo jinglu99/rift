@@ -96,6 +96,11 @@ type SideAsker interface {
 	SideQuestion(ctx context.Context, question string, history []SideExchange) (string, error)
 }
 
+// ContextReader is implemented by sessions that can say how much of the model's context the conversation takes up.
+type ContextReader interface {
+	ContextUsage(ctx context.Context) (protocol.ContextUsage, error)
+}
+
 // RefusedError carries the agent's own reason for rejecting a control request.
 type RefusedError struct{ Msg string }
 

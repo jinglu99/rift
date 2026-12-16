@@ -399,6 +399,9 @@ app.whenReady().then(() => {
   ipcMain.handle('riftd:file', (_e, device: string, id: string, rel: string) =>
     call(routes.readFile(device, id, rel)),
   );
+  ipcMain.handle('riftd:context', (_e, device: string, id: string) =>
+    call(routes.contextUsage(device, id)),
+  );
   ipcMain.handle('riftd:side-questions', (_e, device: string, id: string) =>
     call(routes.sideQuestions(device, id)),
   );

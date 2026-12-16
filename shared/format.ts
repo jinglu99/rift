@@ -42,6 +42,37 @@ export function duration(ms: number): string {
   return `${Math.floor(m / 60)} 小时 ${pad(m % 60)} 分`;
 }
 
+// contextLevel is how close the conversation is to filling the model's context: warn from 80%, danger from 95%.
+export function contextLevel(percent: number): 'ok' | 'warn' | 'danger' {
+  if (percent >= 95) return 'danger';
+  if (percent >= 80) return 'warn';
+  return 'ok';
+}
+
+export function tokenCount(n: number): string {
+  const short = (v: number) => String(Number(v.toFixed(1)));
+  if (n < 1000) return String(n);
+  if (n < 1_000_000) return `${short(n / 1000)}k`;
+  return `${short(n / 1_000_000)}M`;
+}
+
+const contextCategories: Record<string, string> = {
+  'System prompt': '系统提示',
+  'System tools': '内置工具',
+  'MCP tools': 'MCP 工具',
+  'Custom agents': '自定义子 Agent',
+  'Memory files': '记忆文件',
+  Skills: 'Skills',
+  Messages: '对话消息',
+  'Free space': '剩余空间',
+  'Autocompact buffer': '自动压缩预留',
+};
+
+// contextCategory names a part of the context the way the interface shows it.
+export function contextCategory(name: string): string {
+  return contextCategories[name] ?? name;
+}
+
 export const agentName = {
   'claude-code': 'Claude Code',
   agy: 'Antigravity',

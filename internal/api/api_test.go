@@ -1051,6 +1051,37 @@ func TestStepOutputEndpoint(t *testing.T) {
 	}
 }
 
+func TestContextEndpoint(t *testing.T) {
+	e := setup(t)
+	task := e.create(t, "你好", "c1")
+	path := "/v1/tasks/" + task.ID + "/context"
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var u protocol.ContextUsage
+		if code := e.do(t, "GET", path, nil, &u); code != 200 {
+			t.Fatalf("context: %d", code)
+		}
+		if u.Tokens == 21500 {
+			if !u.Live || u.MaxTokens != 200000 || len(u.Categories) != 4 {
+				t.Fatalf("context = %+v", u)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("never read: %+v", u)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if code := e.do(t, "GET", "/v1/tasks/t_nope/context", nil, nil); code != 404 {
+		t.Fatalf("unknown task: %d", code)
+	}
+	rec := httptest.NewRecorder()
+	reply(rec, http.StatusOK, nil, tasks.ErrContextUnsupported)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "Claude Code") {
+		t.Fatalf("unsupported: %d %s", rec.Code, rec.Body)
+	}
+}
+
 func TestSideQuestionEndpoints(t *testing.T) {
 	e := setup(t)
 	task := e.create(t, "[[slow]]", "s1")
