@@ -7,6 +7,7 @@ import {
   useAccountDevices,
 } from './AccountViews';
 import { accountDeviceFor } from './account';
+import { AgentProfileEditorPage, AgentProfilesSection } from './AgentProfiles';
 import { DeviceDetail, DevicesSection } from './Devices';
 import { Icon, type IconName } from './Icon';
 import { type ProjectRef, ProjectSettings, ProjectsSection } from './Projects';
@@ -221,6 +222,7 @@ const icons: Record<SettingsCategory, IconName> = {
   general: 'settings',
   projects: 'folder',
   devices: 'monitor',
+  profiles: 'tool',
   providers: 'bot',
   account: 'user',
   users: 'users',
@@ -316,6 +318,8 @@ export function SettingsView(props: {
 
   // Provider pages name themselves once riftd has answered.
   const [providerTitle, setProviderTitle] = useState('');
+  const [profileTitle, setProfileTitle] = useState('');
+  const user = me?.user_id ?? '';
   let crumb: { label: string; to: SettingsAt; sep?: boolean } | null = null;
   let title = categoryLabel(at.cat);
   let sub = '';
@@ -334,6 +338,19 @@ export function SettingsView(props: {
         device={at.project.device}
         onProjects={props.onProjects}
         onBack={() => props.onGo({ cat: 'projects' })}
+      />
+    );
+  } else if ('profile' in at) {
+    crumb = { label: 'Agent 配置', to: { cat: 'profiles' }, sep: true };
+    title = profileTitle || (at.profile === 'new' ? '添加配置' : '编辑配置');
+    page = (
+      <AgentProfileEditorPage
+        key={at.profile}
+        id={at.profile}
+        user={user}
+        info={props.info}
+        onTitle={setProfileTitle}
+        onDone={() => props.onGo({ cat: 'profiles' })}
       />
     );
   } else if ('provider' in at) {
@@ -414,6 +431,15 @@ export function SettingsView(props: {
           now={props.now}
         />
       </DevicesSection>
+    );
+  else if (at.cat === 'profiles')
+    page = (
+      <AgentProfilesSection
+        user={user}
+        info={props.info}
+        devices={props.devices}
+        onOpen={(id) => props.onGo({ cat: 'profiles', profile: id })}
+      />
     );
   else if (at.cat === 'providers')
     page = (

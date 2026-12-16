@@ -30,6 +30,7 @@ describe('categories', () => {
       '通用',
       '项目',
       '设备',
+      'Agent 配置',
       '模型供应商',
       '账号',
       '关于',
@@ -38,6 +39,7 @@ describe('categories', () => {
       '通用',
       '项目',
       '设备',
+      'Agent 配置',
       '模型供应商',
       '账号',
       '用户',
@@ -58,7 +60,7 @@ describe('searchSettings', () => {
     { query: '分享', labels: ['分享设备'] },
     { query: '密码', labels: ['修改密码'] },
     { query: '版本', labels: ['版本'] },
-    { query: 'CLAUDE', labels: ['Agent 登录状态'] },
+    { query: 'CLAUDE', labels: ['Agent 登录状态', 'Agent 配置'] },
     { query: '网站', labels: ['网站前端'] },
     { query: '/srv', labels: ['build'] },
     { query: 'gpu', labels: ['gpu-box'] },
@@ -115,5 +117,14 @@ describe('searchSettings on the web', () => {
     expect(
       searchSettings(q, { ...ctx, web: true }).map((r) => r.label),
     ).toEqual(web);
+  });
+});
+
+describe('agent profiles', () => {
+  it('are found by the words people use for them, on the web too', () => {
+    for (const q of ['推理强度', 'effort', '默认'])
+      expect(
+        searchSettings(q, { ...ctx, web: true }).map((r) => r.at),
+      ).toContainEqual({ cat: 'profiles' });
   });
 });

@@ -2,6 +2,7 @@ export type SettingsCategory =
   | 'general'
   | 'projects'
   | 'devices'
+  | 'profiles'
   | 'providers'
   | 'account'
   | 'users'
@@ -13,7 +14,9 @@ export type SettingsAt =
   | { cat: 'projects'; project: { device: string; path: string } }
   | { cat: 'devices'; device: string }
   // 'new' adds a provider; otherwise the provider ID to edit.
-  | { cat: 'providers'; provider: string };
+  | { cat: 'providers'; provider: string }
+  // 'new' adds an agent profile; otherwise the profile ID to edit.
+  | { cat: 'profiles'; profile: string };
 
 export const categories: {
   id: SettingsCategory;
@@ -23,6 +26,7 @@ export const categories: {
   { id: 'general', label: '通用', group: 0 },
   { id: 'projects', label: '项目', group: 0 },
   { id: 'devices', label: '设备', group: 0 },
+  { id: 'profiles', label: 'Agent 配置', group: 0 },
   { id: 'providers', label: '模型供应商', group: 0 },
   { id: 'account', label: '账号', group: 1 },
   // Only admins see it.
@@ -103,6 +107,12 @@ const entries: {
     cat: 'devices',
     label: 'Agent 登录状态',
     words: 'agent claude code 登录 token 过期 额度',
+  },
+  {
+    cat: 'profiles',
+    label: 'Agent 配置',
+    words:
+      'agent 配置 模型 推理强度 思考 effort claude code agy 默认 组合 预设',
   },
   {
     cat: 'providers',
