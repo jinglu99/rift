@@ -32,6 +32,7 @@ var protocolTypes = []any{
 	ProviderConfig{}, ProviderDeviceRoute{}, ProvidersResponse{}, ProviderDeviceState{}, ProviderView{}, ProvidersView{}, SaveProviderRequest{},
 	AgentProfile{}, AgentProfilesResponse{}, SaveAgentProfileRequest{},
 	ProbeProviderRequest{}, ProviderModelsResponse{}, ProviderTestResult{},
+	ContextUsage{}, ContextUsageCategory{}, ForkOptions{}, ForkTaskRequest{}, ForkWorktree{},
 }
 
 var (

@@ -54,6 +54,15 @@ type Task struct {
 	Effort Effort `json:"effort,omitempty"`
 	// ProfileID is the agent profile the task was started from, for display only; the fields above are what runs.
 	ProfileID string `json:"profile_id,omitempty"`
+	// ForkedFromTaskID and ForkedFromSeq say which task and turn_done this task was forked from.
+	ForkedFromTaskID string `json:"forked_from_task_id,omitempty"`
+	ForkedFromSeq    int64  `json:"forked_from_seq,omitempty"`
+	// WorktreeOf is the project a task in a riftd-made git worktree belongs to; Branch is the worktree's branch.
+	WorktreeOf string `json:"worktree_of,omitempty"`
+	Branch     string `json:"branch,omitempty"`
+	// ContextTokens of ContextMaxTokens is the context the agent used when its last turn ended; 0 means not known.
+	ContextTokens    int64 `json:"context_tokens,omitempty"`
+	ContextMaxTokens int64 `json:"context_max_tokens,omitempty"`
 }
 
 type EventType string
@@ -98,6 +107,8 @@ const (
 	EventThinkingDelta EventType = "thinking_delta"
 	// EventThinking closes one stretch of thinking with its whole Text, which replaces the deltas.
 	EventThinking EventType = "thinking"
+	// EventForked follows the history a forked task copied; Text is the source task's title.
+	EventForked EventType = "forked"
 )
 
 // StepStatus is how an agent task ended.
@@ -154,6 +165,8 @@ type Event struct {
 	Background      bool       `json:"background,omitempty"`
 	StepStatus      StepStatus `json:"step_status,omitempty"`
 	CostUSD         float64    `json:"cost_usd,omitempty"`
+	// AgentMsgID on turn_done is the agent's id of the turn's last top-level message, where a fork resumes.
+	AgentMsgID string `json:"agent_msg_id,omitempty"`
 	// RetryAttempt of RetryMax comes with api_retry, the next try RetryDelayMS later; HTTPStatus 0 means no response.
 	RetryAttempt int             `json:"retry_attempt,omitempty"`
 	RetryMax     int             `json:"retry_max,omitempty"`
@@ -459,4 +472,43 @@ type TerminalMessage struct {
 	Truncated bool   `json:"truncated,omitempty"`
 	// Code comes with exit.
 	Code int `json:"code,omitempty"`
+}
+
+// ContextUsage is how much of the model's context the conversation takes up.
+type ContextUsage struct {
+	Tokens     int64                  `json:"tokens"`
+	MaxTokens  int64                  `json:"max_tokens"`
+	Percent    float64                `json:"percent"`
+	Categories []ContextUsageCategory `json:"categories,omitempty"`
+	// Live is false when the agent is not running and this is what was read when its last turn ended.
+	Live bool `json:"live"`
+}
+
+// ContextUsageCategory is one part of the context, such as the system prompt, tools or messages.
+type ContextUsageCategory struct {
+	Name   string `json:"name"`
+	Tokens int64  `json:"tokens"`
+}
+
+// ForkOptions says what forking a task may do.
+type ForkOptions struct {
+	WorktreeOK     bool   `json:"worktree_ok"`
+	WorktreeReason string `json:"worktree_reason,omitempty"`
+	DefaultBranch  string `json:"default_branch,omitempty"`
+	// Dirty is true when the task's directory has changes that are not committed.
+	Dirty bool `json:"dirty,omitempty"`
+}
+
+// ForkTaskRequest forks a task at the end of one turn: AtSeq is that turn's turn_done.
+type ForkTaskRequest struct {
+	AtSeq       int64         `json:"at_seq"`
+	Worktree    *ForkWorktree `json:"worktree,omitempty"`
+	ClientMsgID string        `json:"client_msg_id"`
+}
+
+// ForkWorktree asks for the fork to run in a new git worktree on a new branch.
+type ForkWorktree struct {
+	Branch string `json:"branch"`
+	// CarryChanges copies the uncommitted changes of the task's directory into the worktree.
+	CarryChanges bool `json:"carry_changes,omitempty"`
 }

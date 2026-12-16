@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
+	"strings"
 	"time"
 
 	"rift/internal/protocol"
@@ -67,6 +69,14 @@ var migrations = []string{
 	ALTER TABLE tasks ADD COLUMN provider_id TEXT NOT NULL DEFAULT '';`,
 	`ALTER TABLE tasks ADD COLUMN effort TEXT NOT NULL DEFAULT '';
 	ALTER TABLE tasks ADD COLUMN profile_id TEXT NOT NULL DEFAULT '';`,
+	`ALTER TABLE tasks ADD COLUMN forked_from_task_id TEXT NOT NULL DEFAULT '';
+	ALTER TABLE tasks ADD COLUMN forked_from_seq INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE tasks ADD COLUMN worktree_of TEXT NOT NULL DEFAULT '';
+	ALTER TABLE tasks ADD COLUMN branch TEXT NOT NULL DEFAULT '';
+	ALTER TABLE tasks ADD COLUMN context_tokens INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE tasks ADD COLUMN context_max_tokens INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE tasks ADD COLUMN fork_session_id TEXT NOT NULL DEFAULT '';
+	ALTER TABLE tasks ADD COLUMN fork_at TEXT NOT NULL DEFAULT '';`,
 }
 
 type Store struct {
@@ -129,26 +139,58 @@ func migrate(ctx context.Context, db *sql.DB, migrations []string, program strin
 
 func (s *Store) stamp() string { return s.now().UTC().Format(time.RFC3339Nano) }
 
-const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived, plan_mode, created_by, created_by_name, chat, agent_device_id, provider_id, effort, profile_id`
+const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived, plan_mode, created_by, created_by_name, chat, agent_device_id, provider_id, effort, profile_id, forked_from_task_id, forked_from_seq, worktree_of, branch, context_tokens, context_max_tokens`
+
+// taskFields are t's fields in taskCols order, for scanning and inserting.
+func taskFields(t *protocol.Task) []any {
+	return []any{&t.ID, &t.Title, &t.Agent, &t.Workdir, &t.PermissionMode, &t.Status, &t.AgentSessionID,
+		&t.Model, &t.CreatedAt, &t.UpdatedAt, &t.LastSeq, &t.LastError, &t.Archived, &t.PlanMode, &t.CreatedBy, &t.CreatedByName, &t.Chat,
+		&t.AgentDeviceID, &t.ProviderID, &t.Effort, &t.ProfileID, &t.ForkedFromTaskID, &t.ForkedFromSeq, &t.WorktreeOf, &t.Branch,
+		&t.ContextTokens, &t.ContextMaxTokens}
+}
 
 func scanTask(row interface{ Scan(...any) error }) (protocol.Task, error) {
 	var t protocol.Task
-	err := row.Scan(&t.ID, &t.Title, &t.Agent, &t.Workdir, &t.PermissionMode, &t.Status, &t.AgentSessionID,
-		&t.Model, &t.CreatedAt, &t.UpdatedAt, &t.LastSeq, &t.LastError, &t.Archived, &t.PlanMode, &t.CreatedBy, &t.CreatedByName, &t.Chat,
-		&t.AgentDeviceID, &t.ProviderID, &t.Effort, &t.ProfileID)
+	err := row.Scan(taskFields(&t)...)
 	return t, err
+}
+
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func insertTask(ctx context.Context, db execer, t protocol.Task) error {
+	f := taskFields(&t)
+	args := make([]any, len(f))
+	for i, p := range f {
+		args[i] = reflect.ValueOf(p).Elem().Interface()
+	}
+	_, err := db.ExecContext(ctx, `INSERT INTO tasks (`+taskCols+`) VALUES (?`+strings.Repeat(",?", len(f)-1)+`)`, args...)
+	if err != nil {
+		return fmt.Errorf("insert task: %w", err)
+	}
+	return nil
 }
 
 // CreateTask inserts t, filling in the timestamps; LastSeq starts at 0.
 func (s *Store) CreateTask(ctx context.Context, t protocol.Task) (protocol.Task, error) {
 	t.CreatedAt, t.UpdatedAt, t.LastSeq = s.stamp(), s.stamp(), 0
-	_, err := s.db.ExecContext(ctx, `INSERT INTO tasks (`+taskCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		t.ID, t.Title, t.Agent, t.Workdir, t.PermissionMode, t.Status, t.AgentSessionID, t.Model, t.CreatedAt, t.UpdatedAt, t.LastSeq, t.LastError, t.Archived, t.PlanMode,
-		t.CreatedBy, t.CreatedByName, t.Chat, t.AgentDeviceID, t.ProviderID, t.Effort, t.ProfileID)
-	if err != nil {
-		return protocol.Task{}, fmt.Errorf("insert task: %w", err)
+	if err := insertTask(ctx, s.db, t); err != nil {
+		return protocol.Task{}, err
 	}
 	return t, nil
+}
+
+// SetContext records the context the agent used, leaving updated_at alone so the task keeps its place.
+func (s *Store) SetContext(ctx context.Context, id string, tokens, max int64) (protocol.Task, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE tasks SET context_tokens=?, context_max_tokens=? WHERE id=?`, tokens, max, id)
+	if err != nil {
+		return protocol.Task{}, fmt.Errorf("set context: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return protocol.Task{}, ErrNotFound
+	}
+	return s.Task(ctx, id)
 }
 
 // UpdateTask writes the mutable fields; id, timestamps of creation and last_seq are owned by the store.
@@ -237,17 +279,8 @@ func (s *Store) AppendEvent(ctx context.Context, ev protocol.Event) (protocol.Ev
 		}
 		return protocol.Event{}, fmt.Errorf("next seq: %w", err)
 	}
-	data, err := json.Marshal(ev)
-	if err != nil {
-		return protocol.Event{}, fmt.Errorf("marshal event: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO events (task_id, seq, data) VALUES (?,?,?)`, ev.TaskID, ev.Seq, string(data)); err != nil {
-		return protocol.Event{}, fmt.Errorf("insert event: %w", err)
-	}
-	if searchable(ev) {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO event_text (text, task_id, seq) VALUES (?,?,?)`, ev.Text, ev.TaskID, ev.Seq); err != nil {
-			return protocol.Event{}, fmt.Errorf("index event: %w", err)
-		}
+	if err := insertEvent(ctx, tx, ev); err != nil {
+		return protocol.Event{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return protocol.Event{}, fmt.Errorf("commit event: %w", err)

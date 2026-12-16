@@ -39,7 +39,8 @@ export type EventType =
   | 'effort'
   | 'api_retry'
   | 'thinking_delta'
-  | 'thinking';
+  | 'thinking'
+  | 'forked';
 export type SendMode = 'queue' | 'steer';
 
 export type StepStatus = 'completed' | 'failed' | 'stopped';
@@ -229,6 +230,15 @@ export type Task = {
   effort?: Effort;
   // The agent profile the task was started from, for display only.
   profile_id?: string;
+  // The task and turn_done this task was forked from.
+  forked_from_task_id?: string;
+  forked_from_seq?: number;
+  // The project a task in a riftd-made git worktree belongs to, and the worktree's branch.
+  worktree_of?: string;
+  branch?: string;
+  // Context used when the agent's last turn ended; absent when not known.
+  context_tokens?: number;
+  context_max_tokens?: number;
 };
 
 export type Event = {
@@ -260,6 +270,8 @@ export type Event = {
   background?: boolean;
   step_status?: StepStatus;
   cost_usd?: number;
+  // On turn_done: the agent's id of the turn's last top-level message, where a fork resumes.
+  agent_msg_id?: string;
   // api_retry: attempt retry_attempt of retry_max, the next one retry_delay_ms later; no http_status means no response.
   retry_attempt?: number;
   retry_max?: number;
@@ -338,6 +350,39 @@ export type EditQueuedRequest = {
 
 // Answers to AskUserQuestion: question text → chosen label or the user's own words, a list for multiSelect.
 export type Answers = Record<string, string | string[]>;
+
+// How much of the model's context the conversation takes up; live is false when read at the last turn's end.
+export type ContextUsage = {
+  tokens: number;
+  max_tokens: number;
+  percent: number;
+  categories?: ContextUsageCategory[];
+  live: boolean;
+};
+
+export type ContextUsageCategory = {
+  name: string;
+  tokens: number;
+};
+
+export type ForkOptions = {
+  worktree_ok: boolean;
+  worktree_reason?: string;
+  default_branch?: string;
+  dirty?: boolean;
+};
+
+// Forks a task at the end of one turn: at_seq is that turn's turn_done.
+export type ForkTaskRequest = {
+  at_seq: number;
+  worktree?: ForkWorktree;
+  client_msg_id: string;
+};
+
+export type ForkWorktree = {
+  branch: string;
+  carry_changes?: boolean;
+};
 
 // The end of a background command's output (at most the last 8 KiB).
 export type StepOutput = {
