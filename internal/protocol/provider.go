@@ -89,3 +89,47 @@ type SaveProviderRequest struct {
 	ClearKey bool         `json:"clear_key,omitempty"`
 	Revision int64        `json:"revision"`
 }
+
+// ProbeProviderRequest is a provider to list models of or test on the local socket: form values not saved yet, or a saved provider's id for its key.
+type ProbeProviderRequest struct {
+	// ProviderID names a saved provider whose key on this device is used when APIKey is empty and the address is unchanged.
+	ProviderID string       `json:"provider_id,omitempty"`
+	Kind       ProviderKind `json:"kind"`
+	BaseURL    string       `json:"base_url"`
+	// APIKey typed into the form wins over the saved one; it stays in this request's memory.
+	APIKey string `json:"api_key,omitempty"`
+	// Model is only for a test.
+	Model string `json:"model,omitempty"`
+}
+
+// ProviderModelsResponse is what a provider says it serves, in its own order; Name is its display name or empty.
+type ProviderModelsResponse struct {
+	Models []ModelInfo `json:"models"`
+	// Truncated is set when the provider had more than riftd reads.
+	Truncated bool `json:"truncated,omitempty"`
+	// Unsupported is set when the provider has no model list, so models are typed in by hand.
+	Unsupported bool `json:"unsupported,omitempty"`
+}
+
+// ProviderTestReason classifies a failed provider test.
+type ProviderTestReason string
+
+const (
+	TestKeyRejected   ProviderTestReason = "key_rejected"
+	TestModelNotFound ProviderTestReason = "model_not_found"
+	TestNotFound      ProviderTestReason = "not_found"
+	TestRateLimited   ProviderTestReason = "rate_limited"
+	TestServerError   ProviderTestReason = "server_error"
+	TestUnreachable   ProviderTestReason = "unreachable"
+	TestTimeout       ProviderTestReason = "timeout"
+	TestBadResponse   ProviderTestReason = "bad_response"
+)
+
+// ProviderTestResult is one short request to a provider; a failure is a normal result, not an HTTP error.
+type ProviderTestResult struct {
+	OK        bool               `json:"ok"`
+	LatencyMS int64              `json:"latency_ms,omitempty"`
+	Reason    ProviderTestReason `json:"reason,omitempty"`
+	// Message is one Chinese sentence for the user; a second line may quote the provider, with the key masked and cut short.
+	Message string `json:"message,omitempty"`
+}

@@ -312,7 +312,7 @@ func up(args []string) error {
 		}
 		return auth.Trust{}, false
 	}
-	provSvc := &providers.Service{Secrets: providers.NewSecrets(filepath.Join(*dataDir, "provider-secrets.json")),
+	provSvc := &providers.Service{Secrets: providers.NewSecrets(filepath.Join(*dataDir, "provider-secrets.json")), Prober: providers.NewProber(),
 		Account: func() (providers.Backend, string, []string, bool) {
 			m := acct.Load()
 			if m == nil {

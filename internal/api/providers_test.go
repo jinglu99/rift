@@ -14,9 +14,10 @@ import (
 )
 
 type fakeProviders struct {
-	err   error
-	saved []protocol.SaveProviderRequest
-	calls int
+	err    error
+	saved  []protocol.SaveProviderRequest
+	probed []protocol.ProbeProviderRequest
+	calls  int
 }
 
 func (f *fakeProviders) List(context.Context) (protocol.ProvidersView, error) {
@@ -38,6 +39,18 @@ func (f *fakeProviders) Update(_ context.Context, _ string, req protocol.SavePro
 
 func (f *fakeProviders) Delete(context.Context, string, int64) error { f.calls++; return f.err }
 
+func (f *fakeProviders) ListModels(_ context.Context, req protocol.ProbeProviderRequest) (protocol.ProviderModelsResponse, error) {
+	f.calls++
+	f.probed = append(f.probed, req)
+	return protocol.ProviderModelsResponse{Models: []protocol.ModelInfo{{ID: "m1"}}}, f.err
+}
+
+func (f *fakeProviders) TestProvider(_ context.Context, req protocol.ProbeProviderRequest) (protocol.ProviderTestResult, error) {
+	f.calls++
+	f.probed = append(f.probed, req)
+	return protocol.ProviderTestResult{Reason: protocol.TestKeyRejected, Message: "密钥被拒绝，请检查密钥"}, f.err
+}
+
 func (f *fakeProviders) SetRoute(context.Context, string, protocol.ProviderDeviceRoute) (protocol.ProviderView, error) {
 	f.calls++
 	return protocol.ProviderView{}, f.err
@@ -48,6 +61,8 @@ var providerRoutes = []struct{ method, path, body string }{
 	{"PUT", "/v1/providers/p_1", `{"api_key":"sk-1"}`},
 	{"DELETE", "/v1/providers/p_1?revision=1", ``},
 	{"PUT", "/v1/providers/p_1/route", `{"device_id":"d","mode":"off"}`},
+	{"POST", "/v1/providers/models", `{"kind":"api_anthropic","base_url":"https://a.example.com","api_key":"sk-1"}`},
+	{"POST", "/v1/providers/test", `{"kind":"api_anthropic","base_url":"https://a.example.com","api_key":"sk-1","model":"m1"}`},
 }
 
 func TestProvidersLocalOwnerEdits(t *testing.T) {
@@ -60,8 +75,8 @@ func TestProvidersLocalOwnerEdits(t *testing.T) {
 			t.Fatalf("local %s %s = %d %s", c.method, c.path, rec.Code, rec.Body)
 		}
 	}
-	if f.calls != 5 || len(f.saved) != 2 || f.saved[0].APIKey != "sk-1" {
-		t.Fatalf("calls = %d saved = %+v", f.calls, f.saved)
+	if f.calls != 7 || len(f.saved) != 2 || f.saved[0].APIKey != "sk-1" || len(f.probed) != 2 || f.probed[1].Model != "m1" || f.probed[0].APIKey != "sk-1" {
+		t.Fatalf("calls = %d saved = %+v probed = %+v", f.calls, f.saved, f.probed)
 	}
 }
 
@@ -77,6 +92,14 @@ func TestProvidersRemoteIsReadOnlyForTheOwner(t *testing.T) {
 	}
 	if f.calls != 0 {
 		t.Fatalf("remote writes reached the service: %d", f.calls)
+	}
+	// Probes carry keys and reach out from this device, so remotely they do not exist at all.
+	for _, path := range []string{"/v1/providers/models", "/v1/providers/test"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, asOwner(httptest.NewRequest("POST", path, strings.NewReader(`{"kind":"local_model","base_url":"http://127.0.0.1:11434","model":"m"}`))))
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("remote POST %s = %d %s", path, rec.Code, rec.Body)
+		}
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, asOwner(httptest.NewRequest("GET", "/v1/providers", nil)))
@@ -121,6 +144,42 @@ func TestProvidersErrors(t *testing.T) {
 		h.ServeHTTP(rec, httptest.NewRequest("PUT", "/v1/providers/p_1", strings.NewReader(`{"api_key":"sk-leak"}`)))
 		if rec.Code != tc.status || !strings.Contains(rec.Body.String(), tc.msg) || strings.Contains(rec.Body.String(), "sk-leak") {
 			t.Fatalf("%v → %d %s", tc.err, rec.Code, rec.Body)
+		}
+	}
+}
+
+func TestProviderProbeReplies(t *testing.T) {
+	f := &fakeProviders{}
+	h := auth.Local(Handler(func(*http.Request) protocol.Info { return protocol.Info{} }, Services{Providers: f}))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/providers/test", strings.NewReader(`{"kind":"api_anthropic","base_url":"https://a.example.com","model":"m1"}`)))
+	// A failed test is still a test that ran.
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"reason":"key_rejected"`) || !strings.Contains(rec.Body.String(), `"ok":false`) {
+		t.Fatalf("test = %d %s", rec.Code, rec.Body)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/providers/models", strings.NewReader(`{"kind":`)))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad body = %d", rec.Code)
+	}
+	cases := []struct {
+		err    error
+		status int
+		msg    string
+	}{
+		{&providers.ValidationError{Msg: "改了服务地址，请重新填写密钥再获取或测试"}, 400, "改了服务地址"},
+		{&providers.ServiceError{Status: 502, Msg: "密钥被拒绝，没能获取模型列表"}, 502, "密钥被拒绝"},
+		{errors.New("read: sk-leak"), 502, "暂时连不上"},
+	}
+	for _, tc := range cases {
+		for _, path := range []string{"/v1/providers/models", "/v1/providers/test"} {
+			f := &fakeProviders{err: tc.err}
+			h := auth.Local(Handler(func(*http.Request) protocol.Info { return protocol.Info{} }, Services{Providers: f}))
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(`{"kind":"api_anthropic","base_url":"https://a.example.com","api_key":"sk-leak","model":"m"}`)))
+			if rec.Code != tc.status || !strings.Contains(rec.Body.String(), tc.msg) || strings.Contains(rec.Body.String(), "sk-leak") {
+				t.Fatalf("%s %v → %d %s", path, tc.err, rec.Code, rec.Body)
+			}
 		}
 	}
 }

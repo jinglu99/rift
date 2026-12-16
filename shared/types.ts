@@ -115,6 +115,37 @@ export type SaveProviderRequest = {
   revision: number;
 };
 
+export type ProbeProviderRequest = {
+  provider_id?: string;
+  kind: ProviderKind;
+  base_url: string;
+  api_key?: string;
+  model?: string;
+};
+
+export type ProviderModelsResponse = {
+  models: ModelInfo[];
+  truncated?: boolean;
+  unsupported?: boolean;
+};
+
+export type ProviderTestReason =
+  | 'key_rejected'
+  | 'model_not_found'
+  | 'not_found'
+  | 'rate_limited'
+  | 'server_error'
+  | 'unreachable'
+  | 'timeout'
+  | 'bad_response';
+
+export type ProviderTestResult = {
+  ok: boolean;
+  latency_ms?: number;
+  reason?: ProviderTestReason;
+  message?: string;
+};
+
 export type Load = {
   cpu: number;
   mem_used: number;

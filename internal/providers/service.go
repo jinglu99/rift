@@ -41,6 +41,8 @@ var (
 type Service struct {
 	Secrets *Secrets
 	Account Account
+	// Prober lists models and tests providers; nil uses NewProber.
+	Prober *Prober
 
 	mu     sync.Mutex
 	cache  protocol.ProvidersResponse
@@ -372,4 +374,82 @@ func randHex(n int) string {
 	b := make([]byte, n)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
+}
+
+func (s *Service) prober() *Prober {
+	if s.Prober != nil {
+		return s.Prober
+	}
+	return NewProber()
+}
+
+// probesHere says whether this device reaches p itself, so its key (or loopback address) is the right one to try.
+func probesHere(p protocol.ProviderConfig, routes []protocol.ProviderDeviceRoute, self string) bool {
+	return self == p.HomeDeviceID || Resolve(p, routes, self).Mode == protocol.RouteDirect
+}
+
+// probeKey picks the key for a probe: the typed one, else the saved one if the address is unchanged, else a local model's placeholder.
+func (s *Service) probeKey(ctx context.Context, req protocol.ProbeProviderRequest) (string, error) {
+	if !req.Kind.Valid() {
+		return "", invalid("不认识的供应商类型")
+	}
+	if err := validateURL(req.Kind, req.BaseURL); err != nil {
+		return "", err
+	}
+	if key := strings.TrimSpace(req.APIKey); key != "" {
+		return key, nil
+	}
+	if req.ProviderID != "" {
+		b, self, _, err := s.account()
+		if err != nil {
+			return "", err
+		}
+		p, routes, err := s.find(ctx, b, req.ProviderID)
+		if err != nil {
+			return "", err
+		}
+		// A saved key only goes where it was saved for, never to an address typed since.
+		if p.Kind != req.Kind || strings.TrimSpace(p.BaseURL) != strings.TrimSpace(req.BaseURL) {
+			return "", invalid("改了服务地址，请重新填写密钥再获取或测试")
+		}
+		if !probesHere(p, routes, self) {
+			return "", &ServiceError{409, "这台电脑不直接连接这个供应商，请在填了密钥的设备上获取或测试"}
+		}
+		key, _, err := s.Secrets.Get(p.ID)
+		if err != nil {
+			return "", err
+		}
+		if key != "" {
+			return key, nil
+		}
+	}
+	if req.Kind == protocol.ProviderLocal {
+		return localPlaceholderKey, nil
+	}
+	if req.ProviderID != "" {
+		return "", invalid("这台电脑没有这个供应商的密钥，请先填写密钥")
+	}
+	return "", invalid("请先填写密钥")
+}
+
+// ListModels asks the provider in req which models it serves.
+func (s *Service) ListModels(ctx context.Context, req protocol.ProbeProviderRequest) (protocol.ProviderModelsResponse, error) {
+	key, err := s.probeKey(ctx, req)
+	if err != nil {
+		return protocol.ProviderModelsResponse{}, err
+	}
+	return s.prober().ListModels(ctx, req.Kind, req.BaseURL, key)
+}
+
+// TestProvider sends one tiny message to req's model; a failed test is a result, an error means it was not sent.
+func (s *Service) TestProvider(ctx context.Context, req protocol.ProbeProviderRequest) (protocol.ProviderTestResult, error) {
+	model := strings.TrimSpace(req.Model)
+	if model == "" {
+		return protocol.ProviderTestResult{}, invalid("请选择要测试的模型")
+	}
+	key, err := s.probeKey(ctx, req)
+	if err != nil {
+		return protocol.ProviderTestResult{}, err
+	}
+	return s.prober().Test(ctx, req.BaseURL, key, model), nil
 }

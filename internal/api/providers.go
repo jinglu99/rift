@@ -18,11 +18,13 @@ type Providers interface {
 	Update(ctx context.Context, id string, req protocol.SaveProviderRequest) (protocol.ProviderView, error)
 	Delete(ctx context.Context, id string, revision int64) error
 	SetRoute(ctx context.Context, id string, r protocol.ProviderDeviceRoute) (protocol.ProviderView, error)
+	ListModels(ctx context.Context, req protocol.ProbeProviderRequest) (protocol.ProviderModelsResponse, error)
+	TestProvider(ctx context.Context, req protocol.ProbeProviderRequest) (protocol.ProviderTestResult, error)
 }
 
 const providersOwnerOnly = "只有设备主人能查看和修改模型供应商"
 
-// mountProviders serves the list to the owner everywhere (the phone reads it remotely) and edits only on the local socket, where keys may be typed in.
+// mountProviders serves the list to the owner everywhere (the phone reads it remotely); edits and probes only on the local socket, where keys may be typed in.
 func (s Services) mountProviders(mux *http.ServeMux) {
 	p := s.Providers
 	mux.Handle("GET /v1/providers", ownerGuard(providersOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
@@ -53,6 +55,21 @@ func (s Services) mountProviders(mux *http.ServeMux) {
 			return
 		}
 		providerReply(w, struct{}{}, p.Delete(r.Context(), r.PathValue("id"), rev))
+	}))
+	// Probes send a key from this device to an address the user typed (decision 0081).
+	mux.Handle("POST /v1/providers/models", ownerGuard(providersOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.ProbeProviderRequest
+		if decode(w, r, &req) {
+			v, err := p.ListModels(r.Context(), req)
+			providerReply(w, v, err)
+		}
+	}))
+	mux.Handle("POST /v1/providers/test", ownerGuard(providersOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.ProbeProviderRequest
+		if decode(w, r, &req) {
+			v, err := p.TestProvider(r.Context(), req)
+			providerReply(w, v, err)
+		}
 	}))
 	mux.Handle("PUT /v1/providers/{id}/route", ownerGuard(providersOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.ProviderDeviceRoute
