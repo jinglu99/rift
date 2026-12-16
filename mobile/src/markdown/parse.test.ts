@@ -55,6 +55,50 @@ describe('parse blocks', () => {
     });
   });
 
+  it('keeps continuation lines with their list item and ends the list at a new block', () => {
+    const item = (...lines: string[]) => [
+      {
+        kind: 'para',
+        text: lines.flatMap((l, i) =>
+          i
+            ? [{ kind: 'br' as const }, { kind: 'text' as const, text: l }]
+            : [{ kind: 'text' as const, text: l }],
+        ),
+      },
+    ];
+    // Indented, lazy, and after a blank line with indentation: all still the first item's.
+    expect(parse('- 一行\n  接着写\n- 二')[0]).toEqual({
+      kind: 'list',
+      ordered: false,
+      start: 1,
+      items: [item('一行', '接着写'), item('二')],
+    });
+    expect(parse('- 一行\n接着写\n- 二')[0]).toEqual(
+      parse('- 一行\n  接着写\n- 二')[0],
+    );
+    expect(parse('- 一\n\n  另一段\n- 二')[0]).toEqual({
+      kind: 'list',
+      ordered: false,
+      start: 1,
+      items: [item('一').concat(item('另一段')), item('二')],
+    });
+    // A heading or an unindented paragraph after a blank line is not the item's.
+    const [list, after] = parse('- 一\n\n# 标题');
+    expect(list).toEqual({
+      kind: 'list',
+      ordered: false,
+      start: 1,
+      items: [item('一')],
+    });
+    expect(after).toMatchObject({ kind: 'heading', level: 1 });
+    expect(parse('- 一\n\n段落')).toHaveLength(2);
+    expect(parse('1. 一\n2) 二')[0]).toMatchObject({
+      kind: 'list',
+      ordered: true,
+      start: 1,
+    });
+  });
+
   it('reads quotes', () => {
     expect(parse('> 引用\n> 第二行')).toEqual([
       {
@@ -148,6 +192,23 @@ describe('inline', () => {
     expect(inline('https://a.dev/a_(b)）')).toEqual([
       link('https://a.dev/a_(b)'),
       { kind: 'text', text: '）' },
+    ]);
+  });
+
+  it('undoes backslash escapes and shows an address-like bracket without a close as text', () => {
+    expect(inline('\\*不是强调\\* 和 \\`代码\\`')).toEqual([
+      { kind: 'text', text: '*不是强调* 和 `代码`' },
+    ]);
+    expect(inline('[只有方括号] [没有右括号](x')).toEqual([
+      { kind: 'text', text: '[只有方括号] [没有右括号](x' },
+    ]);
+  });
+
+  it('leaves markers inside a word, after a space or closed after a space as they are', () => {
+    expect(inline('snake_case_name 和 **粗 ** 后面')).toEqual([
+      { kind: 'text', text: 'snake_case_name 和 ' },
+      { kind: 'em', children: [{ kind: 'text', text: '*粗 *' }] },
+      { kind: 'text', text: ' 后面' },
     ]);
   });
 
