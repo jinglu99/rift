@@ -21,6 +21,7 @@ import { Icon } from './Icon';
 import { PickMenu, type PickItem } from './PickMenu';
 import { ProfilePicker } from './ProfilePicker';
 import type { ProfilesState } from './profilestore';
+import { FolderPicker } from './FolderPicker';
 import { isWeb, noDeviceOnline } from './platform';
 import { ProjectIcon } from './ProjectIcon';
 import { SlashMenu, useSlash } from './SlashMenu';
@@ -351,6 +352,17 @@ export function NewTask(props: {
     await onProjects('');
     if (added) pickProject(added);
   };
+  // Another device of the owner gets its project picked from its own folders (decision 0105).
+  const [browsing, setBrowsing] = useState(false);
+  const addRemoteProject = async (path: string) => {
+    const r = await window.rift.addWorkdirAt(target, path);
+    if (!r.ok) return r.error;
+    const added = r.data.find((d) => !projects.some((p) => p.path === d));
+    setBrowsing(false);
+    await onProjects(target);
+    if (added) pickProject(added);
+    return '';
+  };
 
   const slash = useSlash(
     { device: chosen.id, agent: engine, workdir: chat ? '' : workdir },
@@ -540,13 +552,21 @@ export function NewTask(props: {
                   chat={canChat}
                   value={workdir}
                   empty={
-                    chosen.id
+                    chosen.id && !chosen.mine
                       ? '这台设备还没有项目，请在它上面添加'
-                      : '还没有项目'
+                      : chosen.id
+                        ? '这台设备还没有项目'
+                        : '还没有项目'
                   }
                   onPick={pickProject}
                   onAdd={
-                    chosen.id || none ? undefined : () => void addProject()
+                    none
+                      ? undefined
+                      : !chosen.id
+                        ? () => void addProject()
+                        : chosen.mine
+                          ? () => setBrowsing(true)
+                          : undefined
                   }
                   onManage={props.onManageProjects}
                 />
@@ -607,6 +627,14 @@ export function NewTask(props: {
           )}
         </div>
       </div>
+      {browsing && (
+        <FolderPicker
+          device={target}
+          deviceName={chosen.name}
+          onPick={addRemoteProject}
+          onCancel={() => setBrowsing(false)}
+        />
+      )}
     </main>
   );
 }

@@ -367,6 +367,19 @@ type WorkdirRequest struct {
 	Path string `json:"path"`
 }
 
+// FolderList is one folder on a device and the folders directly inside it, for picking a project there.
+type FolderList struct {
+	Path string `json:"path"`
+	// Parent is empty at the filesystem root.
+	Parent string   `json:"parent"`
+	Dirs   []Folder `json:"dirs"`
+}
+
+type Folder struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
+}
+
 type ErrorResponse struct {
 	Error string `json:"error"`
 }

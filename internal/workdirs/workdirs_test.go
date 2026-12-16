@@ -505,3 +505,45 @@ func TestSetChatRootNotSaved(t *testing.T) {
 		t.Fatalf("unsaved chat root in use: %q", l.ChatRoot())
 	}
 }
+
+func TestFolders(t *testing.T) {
+	home := t.TempDir()
+	for _, d := range []string{"b-proj", "a-proj", ".hidden", "a-proj/inner"} {
+		if err := os.MkdirAll(filepath.Join(home, d), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(home, "notes.txt"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(home, "a-proj"), filepath.Join(home, "link")); err != nil {
+		t.Fatal(err)
+	}
+	real, _ := filepath.EvalSymlinks(home)
+
+	got, err := Folders("", home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := []string{}
+	for _, d := range got.Dirs {
+		names = append(names, d.Name)
+		if d.Path != filepath.Join(real, d.Name) {
+			t.Fatalf("%s path = %q", d.Name, d.Path)
+		}
+	}
+	if got.Path != real || got.Parent != filepath.Dir(real) || strings.Join(names, ",") != "a-proj,b-proj,link" {
+		t.Fatalf("home listing = %+v", got)
+	}
+	if inner, err := Folders(filepath.Join(home, "a-proj"), home); err != nil || len(inner.Dirs) != 1 || inner.Dirs[0].Name != "inner" {
+		t.Fatalf("a-proj = %+v %v", inner, err)
+	}
+	if root, err := Folders("/", home); err != nil || root.Path != "/" || root.Parent != "" {
+		t.Fatalf("root = %+v %v", root, err)
+	}
+	for _, bad := range []string{"relative", filepath.Join(home, "missing"), filepath.Join(home, "notes.txt")} {
+		if _, err := Folders(bad, home); err == nil {
+			t.Fatalf("Folders(%q) did not fail", bad)
+		}
+	}
+}

@@ -38,6 +38,8 @@ describe('createWebRift', () => {
       await rift.projects(''),
       await rift.removeWorkdir('/x'),
       await rift.providers(''),
+      await rift.folders('', ''),
+      await rift.addWorkdirAt('', '/x'),
       await rift.createProvider({} as never),
       await rift.listProviderModels({} as never),
       await rift.testProvider({} as never),
@@ -58,6 +60,21 @@ describe('createWebRift', () => {
     expect(
       vi.mocked(d.fetch).mock.calls.map((c) => [c[0], c[1]?.method]),
     ).toEqual([['/web/api/v1/devices/d1/v1/providers', 'GET']]);
+  });
+
+  it('browses and adds a project on a device through the gateway', async () => {
+    const { d } = deps({ fetch: vi.fn(async () => json(200, {})) });
+    const rift = createWebRift(d);
+    await rift.folders('d1', '/home/a');
+    await rift.addWorkdirAt('d1', '/home/a');
+    expect(
+      vi
+        .mocked(d.fetch)
+        .mock.calls.map((c) => [c[0], c[1]?.method, c[1]?.body]),
+    ).toEqual([
+      ['/web/api/v1/devices/d1/v1/folders?path=%2Fhome%2Fa', 'GET', undefined],
+      ['/web/api/v1/devices/d1/v1/workdirs', 'POST', '{"path":"/home/a"}'],
+    ]);
   });
 
   it('refuses account routes off the allowlist before sending', async () => {

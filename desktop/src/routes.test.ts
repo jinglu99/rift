@@ -7,6 +7,28 @@ describe('routes', () => {
   const cases: [string, Route | string | null, Route | string | null][] = [
     ['info', routes.info(), { method: 'GET', path: '/v1/info' }],
     [
+      'folders from the home of another device',
+      routes.folders('n/1', ''),
+      { method: 'GET', path: '/v1/devices/n%2F1/v1/folders' },
+    ],
+    [
+      'folders inside a path',
+      routes.folders('n/1', '/home/a b&c'),
+      {
+        method: 'GET',
+        path: '/v1/devices/n%2F1/v1/folders?path=%2Fhome%2Fa%20b%26c',
+      },
+    ],
+    [
+      'add a project on another device',
+      routes.addWorkdirAt('n/1', '/home/x'),
+      {
+        method: 'POST',
+        path: '/v1/devices/n%2F1/v1/workdirs',
+        body: { path: '/home/x' },
+      },
+    ],
+    [
       'login keeps only login fields',
       routes.login({
         login: 'a',

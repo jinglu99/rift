@@ -545,6 +545,19 @@ export type WorkdirRequest = {
   path: string;
 };
 
+// FolderList is one folder on a device and the folders directly inside it, for picking a project there.
+export type FolderList = {
+  path: string;
+  // Empty at the filesystem root.
+  parent: string;
+  dirs: Folder[];
+};
+
+export type Folder = {
+  name: string;
+  path: string;
+};
+
 export type ErrorResponse = {
   error: string;
 };

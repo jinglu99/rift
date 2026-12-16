@@ -3303,3 +3303,54 @@ input.pv-fi:focus,
   border-radius: 8px;
   overflow: hidden;
 }
+
+/* Folder picker for adding a project on another device (decision 0105). */
+.dialog.folder-pick {
+  width: min(480px, calc(100vw - 48px));
+}
+.folder-where {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.folder-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 12px/18px var(--font-mono);
+  color: var(--color-ink-2);
+}
+.folder-list {
+  height: 240px;
+  margin: 8px 0 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 8px;
+}
+.folder-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink);
+  text-align: left;
+  cursor: pointer;
+}
+.folder-row:hover {
+  background: var(--color-fill);
+}
+.folder-empty {
+  padding: 5px 8px;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}

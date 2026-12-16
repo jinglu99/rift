@@ -102,8 +102,11 @@ func (d *Directory) List() []protocol.Device {
 // forwardable lists the remote routes the desktop may reach through this riftd; anything else is 404.
 func forwardable(method, path string) bool {
 	switch {
-	case path == "/v1/info", path == "/v1/events", path == "/v1/workdirs", path == "/v1/commands":
+	case path == "/v1/info", path == "/v1/events", path == "/v1/commands", path == "/v1/folders":
 		return method == http.MethodGet
+	case path == "/v1/workdirs":
+		// Adding a project; the peer lets only its owner through, and removing stays on the device (decision 0105).
+		return method == http.MethodGet || method == http.MethodPost
 	case path == "/v1/providers":
 		// Only the read: writes may carry a key and stay on the device's own socket (decision 0073).
 		return method == http.MethodGet

@@ -2,8 +2,10 @@ package integration
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -95,5 +97,47 @@ func TestProviderTaskBorrowsTheHomeDevice(t *testing.T) {
 	if code := bd.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: proj, Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAsk,
 		Prompt: "hi", ClientMsgID: "pv2", ProviderID: id}, nil); code/100 == 2 {
 		t.Fatalf("task with a deleted provider = %d", code)
+	}
+}
+
+// TestAddProjectOnAnotherDevice: box (B) browses desk's (A) folders through its device proxy and adds one as a project there.
+func TestAddProjectOnAnotherDevice(t *testing.T) {
+	b := buildRiftd(t, "rifttest")
+	base := startRelayOnlyServer(t)
+	a := prepareRiftd(t, b, []string{"--name", "desk"})
+	a.start()
+	login(t, a, base)
+	bd := prepareRiftd(t, b, []string{"--name", "box"})
+	bd.start()
+	login(t, bd, base)
+	var aInfo protocol.Info
+	a.do("GET", "/v1/info", nil, &aInfo)
+	eventually(t, "B sees A online", func() bool {
+		var list []protocol.Device
+		bd.do("GET", "/v1/devices", nil, &list)
+		d, ok := device(list, aInfo.DeviceID)
+		return ok && d.Online
+	})
+	proj := filepath.Join(a.home(), "site")
+	if err := os.Mkdir(proj, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	real, _ := filepath.EvalSymlinks(proj)
+	via := "/v1/devices/" + aInfo.DeviceID
+
+	var list protocol.FolderList
+	if code := bd.do("GET", via+"/v1/folders?path="+url.QueryEscape(a.home()), nil, &list); code != 200 || !slices.ContainsFunc(list.Dirs, func(f protocol.Folder) bool { return f.Path == real }) {
+		t.Fatalf("A's folders through B = %d %+v", code, list)
+	}
+	if code := bd.do("POST", via+"/v1/workdirs", protocol.WorkdirRequest{Path: proj}, nil); code != 200 {
+		t.Fatalf("add A's project through B = %d", code)
+	}
+	var dirs []string
+	a.do("GET", "/v1/workdirs", nil, &dirs)
+	if !slices.Contains(dirs, real) {
+		t.Fatalf("A's workdirs = %v", dirs)
+	}
+	if code := bd.do("DELETE", via+"/v1/workdirs", protocol.WorkdirRequest{Path: proj}, nil); code != 404 {
+		t.Fatalf("remove A's project through B = %d", code)
 	}
 }

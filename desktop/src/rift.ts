@@ -38,6 +38,7 @@ import type {
   Task,
   TaskSearchHit,
   UpdateProjectRequest,
+  FolderList,
 } from '../../shared/types';
 
 export type { Connection, DeviceNotice, Reply, ServiceState, TerminalEvent };
@@ -72,6 +73,10 @@ export type Rift = {
   // Opens an http or https address in the default browser; other addresses are ignored.
   openExternal(url: string): Promise<void>;
   addWorkdir(): Promise<Reply<string[]> | null>;
+  // Adds a project on another device of the owner, picked with folders (decision 0105).
+  addWorkdirAt(device: string, path: string): Promise<Reply<string[]>>;
+  // The folders inside path on that device; '' path starts at its home folder.
+  folders(device: string, path: string): Promise<Reply<FolderList>>;
   // Takes a directory off this device's allowlist; other devices remove their own.
   removeWorkdir(path: string): Promise<Reply<string[]>>;
   // Where this device makes new chat folders; the pick resolves null when the dialog is cancelled.

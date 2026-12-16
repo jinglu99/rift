@@ -50,6 +50,16 @@ export const routes = {
   },
   devices: () => r('GET', '/v1/devices'),
   addWorkdir: (path: string) => r('POST', '/v1/workdirs', { path }),
+  addWorkdirAt: (device: unknown, path: unknown) =>
+    r('POST', devicePath(s(device), '/v1/workdirs'), { path: s(path) }),
+  folders: (device: unknown, path: unknown) =>
+    r(
+      'GET',
+      devicePath(
+        s(device),
+        `/v1/folders${s(path) ? `?path=${enc(path)}` : ''}`,
+      ),
+    ),
   chatRoot: () => r('GET', '/v1/chat-root'),
   setChatRoot: (path: string) => r('PUT', '/v1/chat-root', { path }),
   removeWorkdir: (path: unknown) =>

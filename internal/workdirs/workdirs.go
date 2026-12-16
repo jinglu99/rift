@@ -329,3 +329,45 @@ func resolve(p string) (string, bool) {
 	}
 	return "", false
 }
+
+// maxFolders bounds one listing; nobody picks a project out of more.
+const maxFolders = 1000
+
+// Folders lists the visible folders directly inside dir, or inside home when dir is empty, so a project can be picked there.
+func Folders(dir, home string) (protocol.FolderList, error) {
+	if dir == "" {
+		dir = home
+	}
+	if !filepath.IsAbs(dir) {
+		return protocol.FolderList{}, fmt.Errorf("文件夹必须是绝对路径：%s", dir)
+	}
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return protocol.FolderList{}, fmt.Errorf("文件夹不存在：%s", dir)
+	}
+	if st, err := os.Stat(real); err != nil || !st.IsDir() {
+		return protocol.FolderList{}, fmt.Errorf("不是文件夹：%s", dir)
+	}
+	entries, err := os.ReadDir(real)
+	if err != nil {
+		return protocol.FolderList{}, fmt.Errorf("读不了这个文件夹：%s", dir)
+	}
+	out := protocol.FolderList{Path: real, Dirs: []protocol.Folder{}}
+	if parent := filepath.Dir(real); parent != real {
+		out.Parent = parent
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		p := filepath.Join(real, e.Name())
+		if st, err := os.Stat(p); err != nil || !st.IsDir() {
+			continue
+		}
+		out.Dirs = append(out.Dirs, protocol.Folder{Name: e.Name(), Path: p})
+		if len(out.Dirs) == maxFolders {
+			break
+		}
+	}
+	return out, nil
+}

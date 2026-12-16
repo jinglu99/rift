@@ -711,7 +711,6 @@ func TestRemoteHandlerHasNoOwnerRoutes(t *testing.T) {
 	for _, c := range []struct{ method, path string }{
 		{"GET", "/v1/devices"},
 		{"GET", "/v1/devices/nB/v1/info"},
-		{"POST", "/v1/workdirs"},
 		{"DELETE", "/v1/workdirs"},
 		{"GET", "/v1/chat-root"},
 		{"PUT", "/v1/chat-root"},

@@ -49,6 +49,7 @@
 | [thinking-display.md](plans/thinking-display.md) | 对话页显示“思考中”动画、模型返回的思考过程，以及步骤在右侧栏看详情 |
 | [agent-profiles.md](plans/agent-profiles.md) | Agent 配置：设置里管理 Agent + 额度 + 模型 + 推理强度的组合，输入框只选一条（进行中，决策 0090） |
 | [agent-install.md](plans/agent-install.md) | 一键安装 Agent：设置里给本机或账号里的设备安装 Claude Code / agy，装完进入登录终端（进行中，决策 0099） |
+| [remote-chat-and-projects.md](plans/remote-chat-and-projects.md) | 对话可以用其他设备上的 Agent（含借用供应商）；给自己的其他设备添加项目（文件夹浏览框）（已完成，决策 0104、0105） |
 | [lazy-history.md](plans/lazy-history.md) | 任务历史按需加载：刷新只推任务列表，点开任务才拉历史（草稿，待确认） |
 | [fork-and-context.md](plans/fork-and-context.md) | 分叉对话（可选新建 worktree）、上下文用量、消息时间和运行时长（已确认，开发中） |
 

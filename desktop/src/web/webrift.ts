@@ -145,6 +145,10 @@ export function createWebRift(d: WebDeps): Rift {
       if (u) d.open(u);
     },
     addWorkdir: async () => null,
+    addWorkdirAt: (device, path) =>
+      call(device ? routes.addWorkdirAt(device, path) : null),
+    folders: (device, path) =>
+      call(device ? routes.folders(device, path) : null),
     removeWorkdir: async () => noLocal,
     chatRoot: async () => noLocal,
     pickChatRoot: async () => null,

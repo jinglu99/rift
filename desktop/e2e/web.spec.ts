@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import {
   addProfile,
@@ -144,6 +146,47 @@ test('the web app starts a task on a model provider the device already has, but 
   await expect(section.getByRole('button', { name: '添加供应商' })).toHaveCount(
     0,
   );
+});
+
+test('the web app adds a project on a device by browsing its folders', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page } = rig;
+  fs.mkdirSync(path.join(rig.box.home, 'site', 'docs'), { recursive: true });
+  const site = fs.realpathSync(path.join(rig.box.home, 'site'));
+  await loginWeb(page);
+
+  await openSettings(page, '项目');
+  const box = page.getByRole('group', { name: 'box 的项目' });
+  await expect(box).toContainText('proj', { timeout: 20_000 });
+  await box.getByRole('button', { name: '在 box 上添加项目' }).click();
+  const dialog = page.getByRole('dialog', { name: '在「box」上添加项目' });
+  const folders = dialog.getByRole('list', { name: '文件夹' });
+  // It starts at box's home folder; going in and back up works like a file browser.
+  await folders.getByRole('button', { name: 'site' }).click();
+  await expect(folders.getByRole('button', { name: 'docs' })).toBeVisible();
+  await dialog.getByRole('button', { name: '上一级' }).click();
+  await expect(folders.getByRole('button', { name: 'proj' })).toBeVisible();
+  await folders.getByRole('button', { name: 'site' }).click();
+  await expect(dialog.getByText(site, { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: '添加这个文件夹' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(box.getByRole('button', { name: /^site/ })).toBeVisible();
+  const dirs = await riftdCall(rig.box.socket, 'GET', '/v1/workdirs');
+  expect(dirs.data).toContain(site);
+
+  // A new task on box can add one from the project menu too.
+  await openNewTask(page);
+  await page.getByRole('button', { name: '项目', exact: true }).click();
+  await page
+    .getByRole('listbox', { name: '选择项目' })
+    .getByRole('option', { name: '添加项目…' })
+    .click();
+  await expect(
+    page.getByRole('dialog', { name: '在「box」上添加项目' }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('with no device online, a new task says where to get one', async () => {

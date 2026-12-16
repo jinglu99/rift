@@ -26,6 +26,9 @@ const rift: Rift = {
   appVersion: () => ipcRenderer.invoke('rift:app-version'),
   openExternal: (url) => ipcRenderer.invoke('rift:open-external', url),
   addWorkdir: () => ipcRenderer.invoke('riftd:add-workdir'),
+  addWorkdirAt: (device, path) =>
+    ipcRenderer.invoke('riftd:add-workdir-at', device, path),
+  folders: (device, path) => ipcRenderer.invoke('riftd:folders', device, path),
   removeWorkdir: (path) => ipcRenderer.invoke('riftd:remove-workdir', path),
   chatRoot: () => ipcRenderer.invoke('riftd:chat-root'),
   pickChatRoot: () => ipcRenderer.invoke('riftd:pick-chat-root'),

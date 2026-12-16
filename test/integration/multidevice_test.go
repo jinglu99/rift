@@ -199,14 +199,14 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		return ok && d.Online && !d.Local && d.Info.Name == "box" && self.Local
 	})
 
-	// Workdirs are allowlisted only by the device owner on the device itself.
+	// The owner may add a project from another device, but removing one stays on the device itself (decision 0105).
 	workdir := filepath.Join(bd.home(), "proj")
 	if err := os.Mkdir(workdir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	viaA := "/v1/devices/" + bInfo.DeviceID
-	if code := a.do("POST", viaA+"/v1/workdirs", protocol.WorkdirRequest{Path: workdir}, nil); code < 400 {
-		t.Fatalf("remote workdir add = %d, want refused", code)
+	if code := a.do("DELETE", viaA+"/v1/workdirs", protocol.WorkdirRequest{Path: workdir}, nil); code < 400 {
+		t.Fatalf("remote workdir remove = %d, want refused", code)
 	}
 	if code := bd.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: workdir}, nil); code != 200 {
 		t.Fatalf("add workdir on B: %d", code)
@@ -443,7 +443,7 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		{"search with its token", aNode, "GET", searchOn("远程"), "Rift " + tok, 200},
 		{"search without a token", aNode, "GET", searchOn("远程"), "", 403},
 		{"search from unknown node", "nstranger", "GET", searchOn("远程"), "Rift " + tok, 403},
-		{"remote workdir add", aNode, "POST", "/v1/workdirs", "Rift " + tok, 404},
+		{"remote workdir remove", aNode, "DELETE", "/v1/workdirs", "Rift " + tok, 404},
 		{"remote device list", aNode, "GET", "/v1/devices", "Rift " + tok, 404},
 	} {
 		body := ""

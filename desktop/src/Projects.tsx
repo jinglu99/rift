@@ -3,6 +3,7 @@ import { sortDevices } from '../../shared/devices';
 import { projectLabels } from '../../shared/projects';
 import type { Device, Info, Project } from '../../shared/types';
 import { isWeb } from './platform';
+import { FolderPicker } from './FolderPicker';
 import { Icon } from './Icon';
 import { ProjectIcon } from './ProjectIcon';
 import { hiddenKey } from './hidden';
@@ -32,13 +33,31 @@ export function ProjectsSection(props: {
   const groups = [
     ...(web
       ? []
-      : [{ id: '', name: props.info?.name ?? '本机', online: true }]),
+      : [
+          {
+            id: '',
+            name: props.info?.name ?? '本机',
+            online: true,
+            mine: true,
+          },
+        ]),
     ...remote.map((d) => ({
       id: d.info.device_id,
       name: d.info.name,
       online: d.online,
+      mine: !!d.mine,
     })),
   ];
+  const [picking, setPicking] = useState<{ id: string; name: string } | null>(
+    null,
+  );
+  const addAt = async (device: string, path: string) => {
+    const r = await window.rift.addWorkdirAt(device, path);
+    if (!r.ok) return r.error;
+    setPicking(null);
+    await props.onProjects(device);
+    return '';
+  };
 
   const add = async () => {
     const r = await window.rift.addWorkdir();
@@ -56,8 +75,6 @@ export function ProjectsSection(props: {
       <div className="lead">
         <span className="grow">
           项目是允许 Agent 读写的目录，新建任务时从这里选。
-          {web &&
-            '要添加项目，在那台设备的 Rift 桌面端里添加，或在它上面运行 riftd workdir add。'}
         </span>
         {!web && (
           <button className="btn secondary" onClick={() => void add()}>
@@ -91,7 +108,7 @@ export function ProjectsSection(props: {
               )}
               {g.online && list.length === 0 && (
                 <div className="gr meta">
-                  {g.id ? '这台设备还没有项目，请在它上面添加' : '还没有项目'}
+                  {g.id ? '这台设备还没有项目' : '还没有项目'}
                 </div>
               )}
               {[...list]
@@ -140,13 +157,31 @@ export function ProjectsSection(props: {
                     </div>
                   );
                 })}
+              {g.id && g.online && g.mine && (
+                <button
+                  className="gr prow"
+                  aria-label={`在 ${g.name} 上添加项目`}
+                  onClick={() => setPicking({ id: g.id, name: g.name })}
+                >
+                  <Icon name="plus" size={14} />
+                  <span className="grow">添加项目…</span>
+                </button>
+              )}
             </div>
           </div>
         );
       })}
       <div className="gh-note">
-        每台设备管理自己的项目：添加和移除只能在那台设备上做；名称和初始化脚本在这里就能改。
+        每台设备管理自己的项目：添加项目可以在这里给任意一台自己的设备做，移除只能在那台设备上做；名称和初始化脚本在这里就能改。
       </div>
+      {picking && (
+        <FolderPicker
+          device={picking.id}
+          deviceName={picking.name}
+          onPick={(path) => addAt(picking.id, path)}
+          onCancel={() => setPicking(null)}
+        />
+      )}
     </section>
   );
 }

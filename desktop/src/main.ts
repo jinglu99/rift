@@ -196,6 +196,12 @@ app.whenReady().then(() => {
     if (r.canceled || r.filePaths.length === 0) return null;
     return call(routes.addWorkdir(r.filePaths[0]));
   });
+  ipcMain.handle('riftd:add-workdir-at', (_e, device: string, path: string) =>
+    call(routes.addWorkdirAt(device, path)),
+  );
+  ipcMain.handle('riftd:folders', (_e, device: string, path: string) =>
+    call(routes.folders(device, path)),
+  );
   ipcMain.handle('riftd:chat-root', () => call(routes.chatRoot()));
   ipcMain.handle('riftd:pick-chat-root', async (e) => {
     const win = BrowserWindow.fromWebContents(e.sender);

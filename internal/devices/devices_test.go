@@ -149,6 +149,9 @@ func TestProxy(t *testing.T) {
 		{http.MethodGet, "/v1/agents/claude-code/login"},
 		// New tasks read the providers as the execution device sees them (decision 0073).
 		{http.MethodGet, "/v1/providers"},
+		// The owner picks a folder there and adds it as a project (decision 0105).
+		{http.MethodGet, "/v1/folders"},
+		{http.MethodPost, "/v1/workdirs"},
 	} {
 		rec = httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest(c.method, "/v1/devices/d_B"+c.path, nil))
@@ -164,8 +167,9 @@ func TestProxy(t *testing.T) {
 		{http.MethodGet, "/v1/devices/d_Off/v1/info", 502},
 		{http.MethodGet, "/v1/devices/d_Old/v1/info", 502},
 		{http.MethodGet, "/v1/devices/d_Nope/v1/info", 404},
-		{http.MethodPost, "/v1/devices/d_B/v1/workdirs", 404},
 		{http.MethodDelete, "/v1/devices/d_B/v1/workdirs", 404},
+		{http.MethodPost, "/v1/devices/d_B/v1/folders", 404},
+		{http.MethodGet, "/v1/devices/d_B/v1/folders/x", 404},
 		{http.MethodGet, "/v1/devices/d_B/v1/devices", 404},
 		{http.MethodPost, "/v1/devices/d_B/v1/devices/join-command", 404},
 		{http.MethodPost, "/v1/devices/d_B/v1/commands", 404},
@@ -437,7 +441,7 @@ func TestProxySaysWhy(t *testing.T) {
 		{http.MethodGet, "/v1/devices/d_Refused/v1/info", "这台设备现在离线"},
 		{http.MethodGet, "/v1/devices/d_Old/v1/info", "这台设备的 riftd 版本不兼容"},
 		{http.MethodGet, "/v1/devices/d_Nope/v1/info", "没有这台设备"},
-		{http.MethodPost, "/v1/devices/d_Off/v1/workdirs", "不支持转发这个请求"},
+		{http.MethodDelete, "/v1/devices/d_Off/v1/workdirs", "不支持转发这个请求"},
 	} {
 		*dialed = ""
 		rec := httptest.NewRecorder()

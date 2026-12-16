@@ -9,6 +9,7 @@ import (
 	"log"
 	"mime"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -131,8 +132,22 @@ func (s Services) mount(mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, s.Workdirs.All())
 	})
+	// The owner's other devices and the web add projects here too, picking the folder with /v1/folders (decision 0105).
+	mux.Handle("POST /v1/workdirs", ownerGuard(projectsOwnerOnly, s.workdir(s.Workdirs.Add)))
+	mux.Handle("GET /v1/folders", ownerGuard(projectsOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "找不到这台设备的主目录")
+			return
+		}
+		list, err := workdirs.Folders(r.URL.Query().Get("path"), home)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, list)
+	}))
 	if !s.Remote {
-		mux.HandleFunc("POST /v1/workdirs", s.workdir(s.Workdirs.Add))
 		mux.HandleFunc("DELETE /v1/workdirs", s.workdir(s.Workdirs.Remove))
 		mux.HandleFunc("GET /v1/chat-root", func(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusOK, s.Tasks.ChatRoot())
@@ -373,8 +388,10 @@ func (s Services) mount(mux *http.ServeMux) {
 }
 
 // ownerOnly guards routes that read init scripts or change project settings: running a script is running a command.
+const projectsOwnerOnly = "只有设备主人能查看和修改项目设置"
+
 func ownerOnly(h http.HandlerFunc) http.Handler {
-	return ownerGuard("只有设备主人能查看和修改项目设置", h)
+	return ownerGuard(projectsOwnerOnly, h)
 }
 
 func ownerGuard(msg string, h http.HandlerFunc) http.Handler {
