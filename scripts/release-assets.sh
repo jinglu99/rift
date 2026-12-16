@@ -11,6 +11,8 @@ for d in bin/*-*/; do
 	platform="$(basename "$d")"
 	[ "$platform" = release ] && continue
 	for b in riftd rift-server; do
+		# A cgo build links glibc and the runner's C code, which crashes on older CPUs and distros (decision 0008).
+		go version -m "$d$b" | grep -q 'CGO_ENABLED=0' || { echo "$d$b 是开了 cgo 编译的，发布的二进制必须 CGO_ENABLED=0" >&2; exit 1; }
 		cp "$d$b" "$out/$b-$platform"
 	done
 done

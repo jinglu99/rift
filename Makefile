@@ -27,7 +27,7 @@ web:
 
 dist: web
 	for t in linux/amd64 linux/arm64 darwin/arm64; do \
-		GOOS=$${t%/*} GOARCH=$${t#*/} go build -ldflags "$(LDFLAGS)" -o bin/$${t%/*}-$${t#*/}/ ./cmd/riftd ./cmd/rift-server || exit 1; \
+		CGO_ENABLED=0 GOOS=$${t%/*} GOARCH=$${t#*/} go build -ldflags "$(LDFLAGS)" -o bin/$${t%/*}-$${t#*/}/ ./cmd/riftd ./cmd/rift-server || exit 1; \
 	done
 
 # Files for a GitHub Release in bin/release/: binaries, install.sh pinned to v$(VERSION) (or RELEASE_TAG), SHA256SUMS.
