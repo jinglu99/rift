@@ -87,8 +87,10 @@ type Host struct {
 	opt      HostOptions
 	adapters map[protocol.AgentKind]agent.Adapter
 
-	mu     sync.Mutex
-	runs   map[string]*hostedRun
+	mu   sync.Mutex
+	runs map[string]*hostedRun
+	// ended keeps why a run was dropped, so its owner's next poll reports that instead of an unknown run.
+	ended  map[string]endedRun
 	closed bool
 	stopCh chan struct{}
 }
@@ -102,6 +104,7 @@ func NewHost(opt HostOptions) *Host {
 		opt:      opt,
 		adapters: map[protocol.AgentKind]agent.Adapter{},
 		runs:     map[string]*hostedRun{},
+		ended:    map[string]endedRun{},
 		stopCh:   make(chan struct{}),
 	}
 	for _, a := range opt.Adapters {
@@ -128,38 +131,58 @@ func (h *Host) reapLoop() {
 	}
 }
 
+type endedRun struct {
+	run    *hostedRun
+	reason string
+	at     time.Time
+}
+
+// dropLocked removes a run and remembers why; h.mu must be held.
+func (h *Host) dropLocked(id string, r *hostedRun, reason string, now time.Time) {
+	delete(h.runs, id)
+	h.ended[id] = endedRun{run: r, reason: reason, at: now}
+}
+
 func (h *Host) reapIdle() {
+	const reason = "远端会话空闲超时已回收"
 	now := time.Now()
 	var stale []*hostedRun
 	h.mu.Lock()
+	for id, e := range h.ended {
+		if now.Sub(e.at) > h.opt.IdleTimeout {
+			delete(h.ended, id)
+		}
+	}
 	for id, r := range h.runs {
 		r.mu.Lock()
 		idle := now.Sub(r.lastActive) > h.opt.IdleTimeout
 		r.mu.Unlock()
 		if idle {
 			stale = append(stale, r)
-			delete(h.runs, id)
+			h.dropLocked(id, r, reason, now)
 		}
 	}
 	h.mu.Unlock()
 	for _, r := range stale {
-		r.shutdown("远端会话空闲超时已回收")
+		r.shutdown(reason)
 	}
 }
 
 // Revalidate stops hosted runs whose caller may no longer use this device, e.g. after a share or delegation is revoked.
 func (h *Host) Revalidate(allowed func(userID, device string, delegated bool) bool) {
+	const reason = "这台设备的分享或授权已被收回，远端 Agent 已停止"
+	now := time.Now()
 	var drop []*hostedRun
 	h.mu.Lock()
 	for id, r := range h.runs {
 		if !allowed(r.userID, r.device, r.delegated) {
 			drop = append(drop, r)
-			delete(h.runs, id)
+			h.dropLocked(id, r, reason, now)
 		}
 	}
 	h.mu.Unlock()
 	for _, r := range drop {
-		r.shutdown("这台设备的分享或授权已被收回，远端 Agent 已停止")
+		r.shutdown(reason)
 	}
 }
 
@@ -442,7 +465,14 @@ func (h *Host) handleOpen(w http.ResponseWriter, r *http.Request, p auth.Princip
 func (h *Host) lookupRun(p auth.Principal, runID string) (*hostedRun, int, string) {
 	h.mu.Lock()
 	r := h.runs[runID]
+	e, ended := h.ended[runID]
 	h.mu.Unlock()
+	if r == nil && ended {
+		if !e.run.ownedBy(p) {
+			return nil, http.StatusForbidden, "无权访问这个远端 Agent 会话"
+		}
+		return nil, http.StatusNotFound, e.reason
+	}
 	if r == nil {
 		return nil, http.StatusNotFound, "找不到这个远端 Agent 会话"
 	}

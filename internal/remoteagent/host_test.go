@@ -418,6 +418,24 @@ func TestRevokedShareStopsHostedRun(t *testing.T) {
 	}
 }
 
+// A caller that polls only after its run was dropped still learns why, not that the run never existed.
+func TestDroppedRunTellsItsOwnerWhy(t *testing.T) {
+	amy := auth.Principal{UserID: "u_amy", Device: "dev-a"}
+	p := newPair(t, amy)
+	if code, resp := p.raw(t, Request{Op: OpOpen, RunID: "run1", SessionID: "s1", Agent: protocol.AgentClaudeCode}); code != 200 || !resp.OK {
+		t.Fatalf("open = %d %+v", code, resp)
+	}
+	p.host.Revalidate(func(userID, _ string, _ bool) bool { return userID != "u_amy" })
+	if code, resp := p.raw(t, Request{Op: OpPoll, RunID: "run1"}); code != http.StatusNotFound || !strings.Contains(resp.Error, "授权已被收回") {
+		t.Fatalf("owner poll = %d %q", code, resp.Error)
+	}
+	bob := auth.Principal{UserID: "u_bob", Device: "dev-a"}
+	p.caller.Store(&bob)
+	if code, resp := p.raw(t, Request{Op: OpPoll, RunID: "run1"}); code != http.StatusForbidden || strings.Contains(resp.Error, "授权") {
+		t.Fatalf("other poll = %d %q", code, resp.Error)
+	}
+}
+
 func TestSharedUsersRemoteTaskIsDelegatedAndConfined(t *testing.T) {
 	// B sees the shared user themselves, as a delegation would present them.
 	p := newPair(t, auth.Principal{UserID: "u_amy", Owner: true, Device: "dev-a", Delegated: true})
