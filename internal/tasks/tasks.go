@@ -1390,7 +1390,7 @@ func (m *Manager) SetPlanMode(ctx context.Context, id string, on bool) (protocol
 		return protocol.Task{}, err
 	}
 	t.mu.Lock()
-	sess := t.sess
+	sess, before := t.sess, t.t.PlanMode
 	t.mu.Unlock()
 	if sess != nil {
 		pc, ok := sess.(agent.PlanController)
@@ -1407,8 +1407,15 @@ func (m *Manager) SetPlanMode(ctx context.Context, id string, on bool) (protocol
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	// The status event may have switched the task first, and a save that failed there is not heard here.
+	byEvent := sess != nil && before != on && t.t.PlanMode == on
 	if err := m.setPlan(ctx, t, on); err != nil {
 		return protocol.Task{}, err
+	}
+	if byEvent {
+		if err := m.saveTask(ctx, t); err != nil {
+			return protocol.Task{}, err
+		}
 	}
 	return t.t, nil
 }

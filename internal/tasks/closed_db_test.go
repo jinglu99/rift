@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
+	"rift/internal/agent"
 	"rift/internal/protocol"
 )
 
@@ -63,5 +65,43 @@ func TestManagerWithoutItsDatabase(t *testing.T) {
 		if errors.As(err, &ue) {
 			t.Errorf("%s without the database blames the user: %v", name, err)
 		}
+	}
+}
+
+// reportingSession answers a plan-mode switch with a status event first, as Claude Code does, and returns only
+// once the manager has applied it.
+type reportingSession struct {
+	stubSession
+	applied func() bool
+}
+
+func (s *reportingSession) SetPlanMode(_ context.Context, on bool) error {
+	s.events <- protocol.Event{Type: protocol.EventPlanMode, PlanMode: on}
+	deadline := time.Now().Add(5 * time.Second)
+	for !s.applied() {
+		if time.Now().After(deadline) {
+			return errors.New("the status event was not applied")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	return nil
+}
+
+// The manager applies the agent's status event on its own, and a save that fails there is not heard by the request
+// that asked for the switch: that request must not then look like success.
+func TestPlanModeSwitchThatCannotBeRecorded(t *testing.T) {
+	ctx := context.Background()
+	sess := &reportingSession{stubSession: stubSession{events: make(chan protocol.Event, 8), done: make(chan struct{})}}
+	e := setup(t, &startAdapter{start: func(context.Context, agent.SessionSpec) (agent.Session, error) { return sess, nil }})
+	id := e.create(t, protocol.PermissionAsk, "hi").ID
+	sess.applied = func() bool {
+		got, err := e.m.Task(ctx, id)
+		return err == nil && got.PlanMode
+	}
+	if err := e.st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.m.SetPlanMode(ctx, id, true); err == nil || errors.Is(err, ErrNotFound) {
+		t.Fatalf("a switch that could not be recorded = %v", err)
 	}
 }
