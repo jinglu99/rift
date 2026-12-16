@@ -11,6 +11,12 @@ export function composerMode(active: boolean, hasText: boolean): ComposerMode {
   return hasText ? 'queue' : 'interrupt';
 }
 
+// clearSent empties the box once a reply lands, unless it was typed into meanwhile: the denial shows
+// through the event stream before its own reply comes back, and the next message may be typed already.
+export function clearSent(sent: string) {
+  return (cur: string) => (cur.trim() === sent ? '' : cur);
+}
+
 export type QueueActions = {
   edit: (id: string, text: string) => Promise<boolean>;
   withdraw: (id: string) => void;

@@ -55,7 +55,7 @@ import { showPanel, togglePanels } from './panels/state';
 import { usePanels } from './panels/usePanels';
 import { PickMenu, type PickItem } from './PickMenu';
 import { PlanCard, PlanStepBody } from './PlanCard';
-import { composerMode, QueueList } from './Queue';
+import { clearSent, composerMode, QueueList } from './Queue';
 import { RunStatus } from './RunStatus';
 import { useSideWidth } from './SideHandle';
 import { SlashMenu, useSlash } from './SlashMenu';
@@ -895,7 +895,7 @@ export function TaskView(props: {
         ...extra,
       }),
     ).then((ok) => {
-      if (ok && decision === 'deny') setText('');
+      if (ok && decision === 'deny') setText(clearSent(extra.message ?? ''));
     });
 
   const send = async (mode?: SendMode) => {

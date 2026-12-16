@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { queueOf } from '../../shared/state';
 import type { Event } from '../../shared/types';
-import { composerMode, QueueList } from './Queue';
+import { clearSent, composerMode, QueueList } from './Queue';
 
 const ev = (seq: number, over: Partial<Event>): Event => ({
   task_id: 't1',
@@ -114,5 +114,18 @@ describe('QueueList', () => {
       />,
     );
     expect(out).toContain('shot.png');
+  });
+});
+
+describe('clearSent', () => {
+  it('clears the box only while it still holds what was sent', () => {
+    expect(clearSent('别删 build')('别删 build')).toBe('');
+    expect(clearSent('别删 build')('  别删 build \n')).toBe('');
+    expect(clearSent('')('')).toBe('');
+    // Typed after the denial showed up but before its reply came back: kept.
+    expect(clearSent('别删 build')('[[bash go test ./a]]')).toBe(
+      '[[bash go test ./a]]',
+    );
+    expect(clearSent('')('[[bash go test ./a]]')).toBe('[[bash go test ./a]]');
   });
 });
