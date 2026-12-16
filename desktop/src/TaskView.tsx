@@ -132,7 +132,7 @@ function DetailButton(props: { on: boolean; onClick: () => void }) {
   return (
     <button
       className={`topen${props.on ? ' on' : ''}`}
-      aria-label="在右侧栏看详情"
+      aria-label="查看详情"
       aria-pressed={props.on}
       onClick={(e) => {
         // It sits inside a <summary> or a clickable row; a click must not fold or open that.

@@ -766,7 +766,7 @@ test('says it is thinking, folds the thinking and opens steps in the right sideb
   await expect(thought).toHaveCount(0);
 
   const see = (scope: Locator) =>
-    scope.getByRole('button', { name: '在右侧栏看详情' });
+    scope.getByRole('button', { name: '查看详情' });
   await row.hover();
   await see(row).click();
   await expect(
