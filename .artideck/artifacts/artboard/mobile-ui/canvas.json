@@ -983,6 +983,63 @@
       },
       "x": 4080,
       "y": 22574
+    },
+    "d-ap-list": {
+      "file": "pages/desktop/agent-profiles.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "设置 · Agent 配置列表（用不了的写明原因）",
+      "props": {
+        "view": "list"
+      },
+      "x": 0,
+      "y": 20001
+    },
+    "d-ap-edit": {
+      "file": "pages/desktop/agent-profiles.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "设置 · 编辑配置",
+      "props": {
+        "view": "edit"
+      },
+      "x": 1360,
+      "y": 20001
+    },
+    "d-ap-empty": {
+      "file": "pages/desktop/agent-profiles.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "设置 · 还没有配置",
+      "props": {
+        "view": "empty"
+      },
+      "x": 2720,
+      "y": 20001
+    },
+    "d-ap-menu": {
+      "file": "pages/desktop/new-profile.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "新建任务 · Agent 配置菜单（推理强度只改这一次）",
+      "x": 0,
+      "y": 21233
+    },
+    "d-ap-none": {
+      "file": "pages/desktop/new-profile.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "新建任务 · 没有配置时不能开始",
+      "props": {
+        "none": true
+      },
+      "x": 1360,
+      "y": 21233
     }
   },
   "groups": {
@@ -1158,6 +1215,23 @@
         "d-detail-agent",
         "d-detail-think"
       ]
+    },
+    "d-ap-settings": {
+      "title": "设置里的 Agent 配置",
+      "boards": [
+        "d-ap-list",
+        "d-ap-edit",
+        "d-ap-empty"
+      ],
+      "round": "d-round-agent-profiles"
+    },
+    "d-ap-composer": {
+      "title": "输入框只有一个配置选择器",
+      "boards": [
+        "d-ap-menu",
+        "d-ap-none"
+      ],
+      "round": "d-round-agent-profiles"
     }
   },
   "notes": {
@@ -1249,6 +1323,14 @@
       "description": "对话里每个具体步骤（命令、子 agent、思考、文件编辑）行末都有「在右侧栏看详情」，悬停才出现，正在右侧栏显示的那一项常亮。右侧栏只有一个详情位，标签名随内容变（命令 / 子 agent / 思考过程），打开另一项就替换。文件编辑直接跳到「审查」并选中那个文件。单击整行保持原样：命令原地展开，子 agent 打开右侧栏，思考折叠或展开。",
       "x": 0,
       "y": 21700
+    },
+    "d-round-agent-profiles": {
+      "kind": "title",
+      "page": "desktop",
+      "text": "桌面端 UI · Agent 配置",
+      "description": "设置里管理“Agent + 额度 + 模型 + 默认推理强度”的组合；新建任务和任务页只保留一个配置选择器，推理强度在同一菜单里只对本次会话生效。运行中的任务只能换到同 Agent、同额度的配置。",
+      "x": 0,
+      "y": 19471
     }
   }
 }
