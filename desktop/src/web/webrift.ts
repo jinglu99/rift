@@ -152,8 +152,9 @@ export function createWebRift(d: WebDeps): Rift {
     projects: (device) => call(routes.projects(device)),
     updateProject: (device, req) => call(routes.updateProject(device, req)),
     showInFolder: async () => {},
-    // Providers are managed on the device itself: keys typed here would pass through rift-server.
-    providers: async () => noLocal,
+    // A device's providers may be read to start a task there; they are managed on the device itself,
+    // since keys typed here would pass through rift-server (decision 0103).
+    providers: (device) => call(device ? routes.providers(device) : null),
     createProvider: async () => noLocal,
     updateProvider: async () => noLocal,
     deleteProvider: async () => noLocal,

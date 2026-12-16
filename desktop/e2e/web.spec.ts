@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
+  addProfile,
   admin,
   launchWeb,
   loginWeb,
@@ -7,6 +8,7 @@ import {
   openSettings,
   riftdCall,
   pick,
+  startFakeAnthropic,
 } from './launch';
 
 let close: (() => Promise<void>) | undefined;
@@ -93,6 +95,55 @@ test('the web app signs in, runs and approves a task on a device, opens its term
   await expect(form).toBeVisible();
   await page.reload();
   await expect(form).toBeVisible({ timeout: 30_000 });
+});
+
+test('the web app starts a task on a model provider the device already has, but cannot manage providers', async () => {
+  const key = 'sk-e2e-web';
+  const fake = await startFakeAnthropic(key);
+  const rig = await launchWeb();
+  close = async () => {
+    await rig.close();
+    await fake.stop();
+  };
+  const { page } = rig;
+  const made = await riftdCall(rig.box.socket, 'POST', '/v1/providers', {
+    kind: 'api_anthropic',
+    name: '公司网关',
+    base_url: fake.url,
+    models: [{ id: 'claude-sonnet-fake' }],
+    api_key: key,
+    revision: 0,
+  });
+  expect(made.status).toBe(200);
+  const provider = (made.data as { provider: { id: string } }).provider.id;
+  await addProfile(rig.box.socket, {
+    name: '网关',
+    provider_id: provider,
+    model: 'claude-sonnet-fake',
+  });
+  await loginWeb(page);
+
+  await openNewTask(page);
+  await expect(
+    page.getByRole('button', { name: '项目', exact: true }),
+  ).toHaveAttribute('title', rig.workdir, { timeout: 20_000 });
+  await pick(page, 'Agent 配置', '网关');
+  await expect(
+    page.getByText('Agent 使用模型供应商「公司网关」'),
+  ).toBeVisible();
+  await page.getByLabel('要做的事').fill('[[env]]');
+  await page.getByLabel('要做的事').press('Enter');
+  await expect(
+    page.getByText(`环境：ANTHROPIC_BASE_URL=${fake.url}`, { exact: false }),
+  ).toBeVisible({ timeout: 20_000 });
+
+  // Keys are typed only on the device itself, so the web has nothing to add or edit.
+  await openSettings(page, '模型供应商');
+  const section = page.getByRole('region', { name: '模型供应商' });
+  await expect(section).toContainText('网页版不能添加或修改供应商');
+  await expect(section.getByRole('button', { name: '添加供应商' })).toHaveCount(
+    0,
+  );
 });
 
 test('with no device online, a new task says where to get one', async () => {

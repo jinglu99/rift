@@ -50,6 +50,16 @@ describe('createWebRift', () => {
     expect(await rift.appVersion()).toBe('1.2.3');
   });
 
+  it("reads a device's providers through the gateway, never this browser's own", async () => {
+    const view = { providers: [] };
+    const { d } = deps({ fetch: vi.fn(async () => json(200, view)) });
+    const rift = createWebRift(d);
+    expect(await rift.providers('d1')).toMatchObject({ ok: true, data: view });
+    expect(
+      vi.mocked(d.fetch).mock.calls.map((c) => [c[0], c[1]?.method]),
+    ).toEqual([['/web/api/v1/devices/d1/v1/providers', 'GET']]);
+  });
+
   it('refuses account routes off the allowlist before sending', async () => {
     const { d } = deps();
     const r = await createWebRift(d).server('POST', 'token');

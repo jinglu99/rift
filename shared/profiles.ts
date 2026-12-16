@@ -74,7 +74,7 @@ export function profileSummary(
 export type ProfilePlace = {
   // The device the agent would run on; for a provider profile the provider decides instead.
   host: AgentHost;
-  // Providers as the execution device sees them; null when they cannot be read there (a shared device, the web).
+  // Providers as the execution device sees them; null when they cannot be read there (a shared device, the web's settings).
   providers: ProvidersView | null;
   web: boolean;
 };
@@ -87,9 +87,13 @@ export function availability(
   place: ProfilePlace,
 ): Availability {
   if (p.provider_id) {
-    if (place.web) return { ok: false, note: '网页版暂不支持模型供应商' };
     if (!place.providers)
-      return { ok: false, note: '这台设备上用不了模型供应商' };
+      return {
+        ok: false,
+        note: place.web
+          ? '网页版暂不支持模型供应商'
+          : '这台设备上用不了模型供应商',
+      };
     const v = place.providers.providers.find(
       (x) => x.provider.id === p.provider_id,
     );

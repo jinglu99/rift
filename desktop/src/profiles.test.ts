@@ -209,9 +209,16 @@ describe('availability', () => {
       '这台设备上用不了模型供应商',
     ],
     [
-      'provider on the web',
+      'provider on the web, read from the execution device',
       prof({ provider_id: 'p_ok' }),
       { ...place, web: true },
+      true,
+      '',
+    ],
+    [
+      'provider on the web with nothing read',
+      prof({ provider_id: 'p_ok' }),
+      { ...place, providers: null, web: true },
       false,
       '网页版暂不支持模型供应商',
     ],

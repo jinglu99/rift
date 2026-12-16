@@ -75,8 +75,9 @@ function plainName(devices: Device[], id: string) {
 const webNote = (
   <section aria-label="模型供应商">
     <div className="gh-note">
-      模型供应商的密钥只保存在你自己的设备上，不经过服务端，所以网页版不能查看或修改。请在任意一台设备的
-      Rift 桌面端里管理，改动会同步到你所有的设备。
+      模型供应商的密钥只保存在你自己的设备上，不经过服务端，所以网页版不能添加或修改供应商。请在任意一台设备的
+      Rift
+      桌面端里管理，改动会同步到你所有的设备；新建任务时仍可以选用已有的供应商。
     </div>
   </section>
 );
