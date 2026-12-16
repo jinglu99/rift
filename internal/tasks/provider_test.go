@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -189,28 +190,26 @@ func TestProviderNeedsALogin(t *testing.T) {
 	}
 }
 
-func TestChatRefusesAnAgentOnAnotherDevice(t *testing.T) {
+// A chat's agent may run on another device, chosen or borrowed for a provider; it works in the chat's own folder here (decision 0104).
+func TestChatUsesAnAgentOnAnotherDevice(t *testing.T) {
 	r := newProviderRig(t)
 	root := t.TempDir()
 	r.m.Close()
 	r.opt.ChatRoot = root
 	r.m = r.newManager(t)
-	for _, req := range []protocol.CreateTaskRequest{{AgentDeviceID: "dev_b"}, {ProviderID: "p_via"}} {
+	for i, req := range []protocol.CreateTaskRequest{{AgentDeviceID: "dev_b"}, {ProviderID: "p_via"}} {
 		msgN++
 		req.Chat, req.Agent, req.Prompt, req.PermissionMode = true, protocol.AgentClaudeCode, "hi", protocol.PermissionAsk
 		req.ClientMsgID = "cc" + strings.Repeat("x", msgN)
-		var ue *UserError
-		if _, err := r.m.CreateAs(context.Background(), Creator{}, req); !errors.As(err, &ue) || !strings.Contains(ue.Msg, "这台设备上的 Agent") {
+		task, err := r.m.CreateAs(context.Background(), Creator{}, req)
+		if err != nil {
 			t.Fatalf("%+v: %v", req, err)
 		}
-	}
-	if list, _ := r.m.Tasks(context.Background()); len(list) != 0 {
-		t.Fatalf("refused chats left tasks: %+v", list)
-	}
-	if got := entries(t, root); len(got) != 0 {
-		t.Fatalf("refused chats left folders: %v", got)
-	}
-	if len(r.remote.specs()) != 0 {
-		t.Fatal("a refused chat started the remote agent")
+		if !task.Chat || task.AgentDeviceID != "dev_b" || filepath.Dir(task.Workdir) != root {
+			t.Fatalf("chat = %+v", task)
+		}
+		if specs := r.remote.specs(); len(specs) != i+1 || specs[i].Workdir != task.Workdir {
+			t.Fatalf("remote agent started in %+v, want the chat folder %s", specs, task.Workdir)
+		}
 	}
 }

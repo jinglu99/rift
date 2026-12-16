@@ -488,10 +488,6 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 		}
 		agentDevice = via
 	}
-	// The chat folder lives on this device; an Agent elsewhere reaching it through rift_exec is untested.
-	if req.Chat && agentDevice != "" {
-		return protocol.Task{}, &UserError{"对话暂时只能用这台设备上的 Agent"}
-	}
 	if agentDevice != "" && m.opt.RemoteAgent == nil {
 		return protocol.Task{}, &UserError{"这台设备还没有登录，不能使用其他设备上的 Agent"}
 	}

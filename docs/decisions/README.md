@@ -152,3 +152,4 @@
 | [0101](0101-agent-login-env-and-cpu-check.md) | Claude Code 登录终端带 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`，否则有的网络下一直不出链接；Linux x86-64 上处理器缺 agy 需要的 PCLMUL 时拒绝安装和登录，并提示虚拟机改 CPU 类型 | 生效 |
 | [0102](0102-revoked-delegation-interrupts.md) | 代用授权被收回时，不管执行设备和 Agent 设备谁先刷新信任，任务都记为“已中断”：Agent 设备掐掉代跑时标明中断；执行设备被拒绝时先向服务端确认授权确实收回 | 生效 |
 | [0103](0103-web-picks-providers.md) | 网页版新建任务可以选用执行设备上已有的模型供应商（只读设备的供应商列表）；添加、修改供应商和填写密钥仍只在桌面端，密钥不经过服务端 | 生效 |
+| [0104](0104-chat-remote-agent.md) | 对话可以用其他设备上的 Agent（显式选择或经供应商借用），读写和命令照旧回到执行设备的对话文件夹；取代 0073 第 13 条中对话的限制 | 生效 |

@@ -67,6 +67,28 @@ func TestProviderTaskBorrowsTheHomeDevice(t *testing.T) {
 		t.Fatal("the key was copied to B")
 	}
 
+	// A chat on B borrows the provider too: the agent runs on A, while its files and commands stay in B's chat folder.
+	var chat protocol.Task
+	if code := bd.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Chat: true, Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAll,
+		Prompt: `[[mcp Write {"file_path":"note.txt","content":"from desk"}]]`, ClientMsgID: "pv3", ProviderID: id, Model: "claude-sonnet"}, &chat); code != 200 {
+		t.Fatalf("create chat = %d", code)
+	}
+	if !chat.Chat || chat.AgentDeviceID != aInfo.DeviceID || !strings.HasPrefix(chat.Workdir, bd.home()) {
+		t.Fatalf("chat = %+v", chat)
+	}
+	bd.wait(chat.ID, protocol.TaskIdle)
+	if got, err := os.ReadFile(filepath.Join(chat.Workdir, "note.txt")); err != nil || string(got) != "from desk" {
+		t.Fatalf("note.txt in B's chat folder = %q %v", got, err)
+	}
+	send(t, bd, "", chat.ID, "[[bash touch ran.txt]]", "pv4")
+	bd.wait(chat.ID, protocol.TaskIdle)
+	if _, err := os.Stat(filepath.Join(chat.Workdir, "ran.txt")); err != nil {
+		t.Fatalf("command did not run in B's chat folder: %v; last = %q", err, lastText(bd.events(chat.ID)))
+	}
+	if anyFileNamed(a.home(), "ran.txt") || anyFileNamed(a.home(), "note.txt") {
+		t.Fatal("the chat's files landed on A")
+	}
+
 	if code := a.do("DELETE", fmt.Sprintf("/v1/providers/%s?revision=%d", id, view.Provider.Revision), nil, nil); code/100 != 2 {
 		t.Fatalf("delete provider = %d", code)
 	}
