@@ -221,6 +221,7 @@ func TestParseTaskMessages(t *testing.T) {
 			[]protocol.Event{{Type: protocol.EventTaskFinished, AgentTaskID: "b1", StepStatus: protocol.StepStopped}}},
 		{"progress is dropped", `{"type":"system","subtype":"task_progress","task_id":"b1","tool_use_id":"toolu_1"}`, nil},
 		{"update is dropped", `{"type":"system","subtype":"task_updated","task_id":"b1","patch":{"is_backgrounded":true}}`, nil},
+		{"thinking token counts are dropped", `{"type":"system","subtype":"thinking_tokens","estimated_tokens":1,"estimated_tokens_delta":1,"session_id":"s"}`, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := parseLine([]byte(tc.line), false)

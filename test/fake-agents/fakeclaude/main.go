@@ -8,6 +8,7 @@
 //	[[stream]]          streams 60 paragraphs at once, then one every 100ms for 60s or until interrupted
 //	[[cancelperm]]      asks for Bash, then withdraws the request with control_cancel_request
 //	[[crash]]           exits with status 3 mid-turn
+//	[[unknown]]         writes a system message of a subtype riftd does not know, then replies like plain text
 //	[[retry <status> <n> [ms] [deaf]]]
 //	                    fails its model request like Claude Code 2.1.336: n system/api_retry messages (attempt 1..n of 10,
 //	                    error_status <status>, 0 for no response) <ms> apart (default 100); an interrupt ends the turn
@@ -724,6 +725,9 @@ func (f *fake) turn(text string) {
 		f.enterPlanTurn()
 	case strings.HasPrefix(text, "[[retry "):
 		f.retryTurn(strings.Fields(strings.TrimSuffix(strings.TrimPrefix(text, "[[retry "), "]]")))
+	case text == "[[unknown]]":
+		f.emit(map[string]any{"type": "system", "subtype": "fake_unknown", "session_id": "s"})
+		f.reply("收到：" + text)
 	case text == "[[crash]]":
 		f.delta("要崩溃了")
 		os.Exit(3)

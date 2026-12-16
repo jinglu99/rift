@@ -430,6 +430,64 @@ func TestEventStreamReplaysThenFollows(t *testing.T) {
 	}
 }
 
+// Raw agent output no client shows stays stored but is neither replayed nor pushed live.
+func TestEventStreamSkipsRaw(t *testing.T) {
+	e := setup(t)
+	task := e.create(t, "[[unknown]]", "c1")
+	e.wait(t, task.ID, protocol.TaskIdle)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", e.srv.URL+"/v1/events", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	items := make(chan sseItem, 1024)
+	go readSSE(t, resp.Body, items)
+
+	if code := e.do(t, "POST", "/v1/tasks/"+task.ID+"/messages", protocol.SendMessageRequest{Text: "[[unknown]]", ClientMsgID: "m1"}, nil); code != 202 {
+		t.Fatalf("message %d", code)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	var all []protocol.Event
+	e.do(t, "GET", "/v1/tasks/"+task.ID+"/events", nil, &all)
+	var raws int
+	var last int64
+	for _, ev := range all {
+		if ev.Type == protocol.EventRaw {
+			raws++
+		} else {
+			last = ev.Seq
+		}
+	}
+	if raws != 2 {
+		t.Fatalf("stored %d raw events, want one per turn", raws)
+	}
+
+	timeout := time.After(10 * time.Second)
+	for seen := int64(0); seen < last; {
+		select {
+		case it, ok := <-items:
+			if !ok {
+				t.Fatal("stream ended")
+			}
+			if it.name != "event" {
+				continue
+			}
+			var ev protocol.Event
+			json.Unmarshal([]byte(it.data), &ev)
+			if ev.Type == protocol.EventRaw {
+				t.Fatalf("stream sent raw event %s", it.data)
+			}
+			seen = ev.Seq
+		case <-timeout:
+			t.Fatal("stream did not reach the last event")
+		}
+	}
+}
+
 func TestEventStreamRejectsBadSince(t *testing.T) {
 	e := setup(t)
 	var got protocol.ErrorResponse

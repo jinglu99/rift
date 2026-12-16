@@ -114,7 +114,7 @@ type streamEvent struct {
 // quietSystem are system subtypes that carry nothing a client needs; init is also dropped
 // because it enumerates the device's local skills, plugins and MCP servers.
 var quietSystem = map[string]bool{"init": true, "status": true, "hook_started": true, "hook_response": true,
-	"task_progress": true, "task_updated": true, "control_request_progress": true}
+	"task_progress": true, "task_updated": true, "control_request_progress": true, "thinking_tokens": true}
 
 // parseLine maps one stdout line to client events. A permission request also returns its input
 // so the reply can echo it as updatedInput.

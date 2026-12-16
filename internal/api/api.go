@@ -376,6 +376,7 @@ func (s Services) workdir(op func(string) ([]string, error)) http.HandlerFunc {
 
 // stream pushes task snapshots and events over SSE. It subscribes before reading the store, then
 // drops live events it has already replayed, so a reconnect with the last seen seqs misses nothing.
+// Raw agent output stays in the store but is not sent: no client shows it (decision 0093).
 func (s Services) stream(w http.ResponseWriter, r *http.Request) {
 	since, err := parseSince(r.URL.Query().Get("since"))
 	if err != nil {
@@ -430,6 +431,9 @@ func (s Services) stream(w http.ResponseWriter, r *http.Request) {
 		}
 		sent[t.ID] = since[t.ID]
 		for _, ev := range evs {
+			if ev.Type == protocol.EventRaw {
+				continue
+			}
 			if !sse(w, "event", ev) {
 				return
 			}
@@ -461,6 +465,7 @@ func (s Services) stream(w http.ResponseWriter, r *http.Request) {
 				if !sse(w, "task", n.Task) {
 					return
 				}
+			case n.Event.Type == protocol.EventRaw:
 			case !canStream(n.Event.TaskID):
 			case n.Event.Seq > sent[n.Event.TaskID]:
 				if !sse(w, "event", n.Event) {
