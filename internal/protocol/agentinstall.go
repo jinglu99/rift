@@ -1,6 +1,6 @@
 package protocol
 
-// InstallStatus is where an agent install on a device stands (decision 0095).
+// InstallStatus is where an agent install on a device stands (decision 0096).
 type InstallStatus string
 
 const (

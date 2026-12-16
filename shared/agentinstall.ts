@@ -1,6 +1,6 @@
 import type { AgentInfo, AgentInstallState } from './types';
 
-// What an agent's row in device detail offers its owner (decision 0095).
+// What an agent's row in device detail offers its owner (decision 0096).
 export type AgentAction =
   | { type: 'none' }
   | { type: 'install' }

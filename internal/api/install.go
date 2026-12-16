@@ -14,7 +14,7 @@ import (
 	"rift/internal/terminal"
 )
 
-// Installer installs agent CLIs on this device (decision 0095).
+// Installer installs agent CLIs on this device (decision 0096).
 type Installer interface {
 	Start(ctx context.Context, kind protocol.AgentKind) (protocol.AgentInstallState, error)
 	State(kind protocol.AgentKind) protocol.AgentInstallState

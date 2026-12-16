@@ -4,7 +4,7 @@ import { agentLabel, agentStatus } from '../../shared/devices';
 import type { AgentInfo, AgentInstallState } from '../../shared/types';
 import { TerminalPanel } from './panels/TerminalPanel';
 
-// AgentSetup is an agent's row in device detail: its status, and for the owner the way to install it or sign it in (decision 0095).
+// AgentSetup is an agent's row in device detail: its status, and for the owner the way to install it or sign it in (decision 0096).
 export function AgentSetup(props: {
   device: string;
   a: AgentInfo;

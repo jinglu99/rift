@@ -785,7 +785,7 @@ export type SwitchAccountResponse = {
   switch_from: string;
 };
 
-// Where an agent install on a device stands (decision 0095).
+// Where an agent install on a device stands (decision 0096).
 export type InstallStatus = 'idle' | 'running' | 'done' | 'failed';
 
 export type AgentInstallState = {

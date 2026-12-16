@@ -1,4 +1,4 @@
-// Package agentinstall installs an agent CLI on this device with its official install script (decision 0095).
+// Package agentinstall installs an agent CLI on this device with its official install script (decision 0096).
 package agentinstall
 
 import (
