@@ -82,6 +82,9 @@ func providerReply(w http.ResponseWriter, v any, err error) {
 		writeError(w, http.StatusBadRequest, ve.Msg)
 	case errors.As(err, &srv) && srv.HTTPStatus() == http.StatusUnauthorized:
 		writeError(w, http.StatusConflict, "这台设备的登录已失效，请重新登录")
+	// An unknown route answers without our JSON message: the server predates model providers.
+	case errors.As(err, &srv) && srv.HTTPStatus() == http.StatusNotFound && srv.UserMessage() == "":
+		writeError(w, http.StatusBadGateway, "服务端版本太旧，还不支持模型供应商，请先升级服务端")
 	case errors.As(err, &srv) && srv.UserMessage() != "":
 		writeError(w, srv.HTTPStatus(), srv.UserMessage())
 	default:

@@ -111,6 +111,7 @@ func TestProvidersErrors(t *testing.T) {
 		{providers.ErrNotFound, 404, "找不到这个模型供应商"},
 		{srvErr{409, "这个模型供应商刚被别的设备改过，请刷新后再改"}, 409, "刚被别的设备改过"},
 		{srvErr{401, ""}, 409, "重新登录"},
+		{srvErr{404, ""}, 502, "服务端版本太旧"},
 		{errors.New("dial tcp: sk-leak"), 502, "暂时连不上服务端"},
 	}
 	for _, tc := range cases {
