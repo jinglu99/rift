@@ -118,6 +118,56 @@
   .btn.sm { height: 28px; padding: 0 10px; font-size: 12px; }
   .bar .btn.sm { margin-left: 4px; }
   .box .typed { color: var(--color-text); font: 400 14px/22px var(--font-body); min-height: 44px; }
+  /* 思考中与思考过程：和步骤行同一层级，状态靠文字流光，不另加颜色 */
+  .think { display: flex; align-items: center; gap: 8px; font: 400 13px/18px var(--font-body); color: var(--color-text-tertiary); }
+  .think .n { color: var(--color-text-secondary); }
+  .think.on .n { background: linear-gradient(90deg, var(--color-text-tertiary) 0%, var(--color-text-tertiary) 35%, var(--color-text) 50%, var(--color-text-tertiary) 65%, var(--color-text-tertiary) 100%); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 2s linear infinite; }
+  @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+  @media (prefers-reduced-motion: reduce) { .think.on .n { animation: none; color: var(--color-text-secondary); } }
+  .thought { margin: -6px 0 0 6px; padding-left: 14px; border-left: 0.5px solid var(--color-separator); font: 400 13px/20px var(--font-body); color: var(--color-text-tertiary); white-space: pre-wrap; }
+  .thought.streaming { max-height: 100px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 20px); mask-image: linear-gradient(to bottom, transparent 0, #000 20px); }
+  .thought .caret { display: inline-block; width: 6px; height: 13px; margin-left: 2px; vertical-align: -2px; background: var(--color-text-tertiary); animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  /* 输入框左上方的状态：和对话流里的「思考中」同时出现，滚到上面看历史时也能看到任务在推进 */
+  .cthink { max-width: 720px; margin: 0 auto 8px; padding-left: 16px; display: flex; align-items: center; gap: 8px; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .cthink .dots { display: inline-flex; gap: 3px; }
+  .cthink .dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--color-text-tertiary); animation: hop 1.2s ease-in-out infinite; }
+  .cthink .dots i:nth-child(2) { animation-delay: 0.15s; }
+  .cthink .dots i:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes hop { 0%, 60%, 100% { transform: translateY(0); opacity: 0.4; } 30% { transform: translateY(-3px); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .cthink .dots i { animation: none; opacity: 0.7; } }
+  /* 思考原文默认折叠，点「思考中 / 思考过程」那一行展开或收起；没有原文（Claude 官方模型）时不给箭头 */
+  .tb { display: flex; flex-direction: column; gap: 14px; }
+  .tb:not(.open) > .thought { display: none; }
+  .tb .think { cursor: pointer; }
+  .tb .chev { transition: transform 0.15s ease-out; }
+  .tb.open .chev { transform: rotate(90deg); }
+  /* 思考那一行：箭头和「在侧边栏打开」靠右，和步骤行的箭头对齐 */
+  .think .grow { flex: 1; min-width: 0; }
+  .topen { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: 6px; color: var(--color-text-tertiary); }
+  /* 右侧栏「思考过程」面板：本轮每段思考按顺序排，正在思考的一段在最下面并跟到最新 */
+  .tp { flex: 1; padding: 12px 16px; overflow: hidden; display: flex; flex-direction: column; gap: 16px; }
+  .tp .tps { display: flex; flex-direction: column; gap: 6px; }
+  .tp .tph { display: flex; align-items: center; gap: 6px; font: 500 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .tp .tph .think { font-weight: 500; font-size: 12px; }
+  .tp .tpx { font: 400 13px/21px var(--font-body); color: var(--color-text-secondary); white-space: pre-wrap; }
+  .tp .tpn { font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  /* 在右侧栏看详情：每个具体步骤行末尾一个按钮，悬停才出现；正在右侧栏显示的那一项常亮 */
+  .topen { opacity: 0; }
+  .think:hover .topen, .tool:hover .topen, .agent .ah:hover .topen, .topen.on, .topen.hover { opacity: 1; }
+  .topen.on, .topen.hover { background: var(--color-fill); color: var(--color-text); }
+  .topen { position: relative; }
+  .topen .tip { position: absolute; top: calc(100% + 6px); right: -4px; z-index: 1; padding: 4px 8px; border-radius: 6px; background: var(--color-text); color: var(--color-bg); font: 400 12px/16px var(--font-body); white-space: nowrap; }
+  .agent .ah .grow { flex: 1; min-width: 0; }
+  .dsec { font: 500 12px/16px var(--font-body); color: var(--color-text-tertiary); margin: 4px 0 6px; }
+  .dcmd { margin: 0 0 12px; padding: 8px 10px; border-radius: 8px; background: var(--color-code); font: 400 12px/18px var(--font-mono); white-space: pre-wrap; word-break: break-all; color: var(--color-text); }
+  .dmeta { display: flex; gap: 12px; margin-bottom: 12px; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  /* 命令的终止、转到后台用图标按钮，和「在右侧栏看详情」同尺寸；悬停显示文字提示 */
+  .iact { position: relative; display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: 6px; color: var(--color-text-tertiary); }
+  .iact:hover, .iact.hover { background: var(--color-fill); color: var(--color-text); }
+  .iact .tip, .iact:hover::after { pointer-events: none; }
+  .iact .tip { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 1; padding: 4px 8px; border-radius: 6px; background: var(--color-text); color: var(--color-bg); font: 400 12px/16px var(--font-body); white-space: nowrap; display: none; }
+  .iact:hover .tip, .iact.hover .tip { display: block; }
 </style>
 </head>
 <body>
@@ -315,9 +365,9 @@
     var menu = document.createElement('div');
     menu.className = 'slash';
     menu.innerHTML =
-      '<div class="on"><span class="sn">/review</span><span class="sh">[pr-number]</span><span class="sd">Review a pull request</span></div>' +
+      '<div class="on"><span class="sn">/review</span><span class="tph">[pr-number]</span><span class="sd">Review a pull request</span></div>' +
       '<div><span class="sn">/release-notes</span><span class="sd">View release notes</span></div>' +
-      '<div><span class="sn">/resume</span><span class="sh">[conversation id or search term]</span><span class="sd">Resume a conversation</span></div>' +
+      '<div><span class="sn">/resume</span><span class="tph">[conversation id or search term]</span><span class="sd">Resume a conversation</span></div>' +
       '<div><span class="sn">/context</span><span class="sd">Visualize current context usage as a colored grid</span></div>' +
       '<div><span class="sn">/pr-comments</span><span class="sd">Get comments from a GitHub pull request</span></div>';
     box.prepend(menu);
@@ -422,16 +472,16 @@
   if (props.steps) {
     var col = document.querySelector('.feed .col');
     var last = col.lastElementChild;
-    var acts = function (bg) { return '<span class="sacts"><span class="sbtn hover">终止</span>' + (bg ? '' : '<span class="sbtn">转到后台</span>') + '</span>'; };
+    var acts = function (bg, hover) { return '<span class="sacts">' + '<span class="iact' + (hover ? ' hover' : '') + '" aria-label="终止"><span class="tip">终止</span><ryugi-icon name="square" size="14"></ryugi-icon></span>' + (bg ? '' : '<span class="iact" aria-label="转到后台"><span class="tip">转到后台</span><ryugi-icon name="layers-arrow-down" size="14"></ryugi-icon></span>') + '</span>'; };
     var row = function (icon, label, state, extra) { return '<div class="tool"><ryugi-icon name="' + icon + '" size="14"></ryugi-icon><span class="grow"><span class="n">' + label + '</span></span>' + state + (extra || '') + '<ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>'; };
     var html = ''
       + row('wrench', '运行了 3 条命令', '<span class="st">2 个运行中</span><i class="spin"></i>').replace('chevron-right', 'chevron-down')
       + '<div class="sub">'
       + row('terminal', '运行 go build ./...', '<span class="run done"><ryugi-icon name="check" size="12"></ryugi-icon>已完成</span>')
       + row('terminal', '运行 npm run dev', '<span class="run bg"><i class="spin"></i>后台运行中</span>', acts(true))
-      + row('terminal', '运行 go test ./internal/stream/... -run TestReplay -count=1', '<span class="run"><i class="spin"></i>运行中</span>', acts(false))
+      + row('terminal', '运行 go test ./internal/stream/... -run TestReplay -count=1', '<span class="run"><i class="spin"></i>运行中</span>', acts(false, true))
       + '</div>'
-      + '<div class="agent"><div class="ah"><ryugi-icon name="bot" size="14"></ryugi-icon><span class="grow"><span class="n">子 agent · 检查其他调用方</span></span><span class="st">运行中 · 3 步</span><i class="spin"></i><ryugi-icon name="chevron-right" size="14"></ryugi-icon>' + acts(false) + '</div></div>'
+      + '<div class="agent"><div class="ah"><ryugi-icon name="bot" size="14"></ryugi-icon><span class="grow"><span class="n">子 agent · 检查其他调用方</span></span><span class="st">运行中 · 3 步</span><i class="spin"></i>' + acts(false) + '<ryugi-icon name="chevron-right" size="14"></ryugi-icon></div></div>'
       + '<div class="agent"><div class="ah"><ryugi-icon name="bot" size="14"></ryugi-icon><span class="grow"><span class="n">子 agent · 跑完整测试</span></span><span class="st">已终止 · 7 步</span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div></div>'
       + row('terminal', '运行 make lint', '<span class="run err">出错</span>');
     last.outerHTML = html;
@@ -457,7 +507,7 @@
       : [['审查', 2, false], ['子 agent', 2, true]];
     var bar = host.querySelector('.itabs');
     bar.innerHTML = tabs.map(function (t) {
-      return '<span class="ptab' + (t[2] ? ' on' : '') + '">' + t[0] + (t[1] === '' ? '' : '<span class="tnum">' + t[1] + '</span>')<span class="x"><ryugi-icon name="x" size="12"></ryugi-icon></span></span>';
+      return '<span class="ptab' + (t[2] ? ' on' : '') + '">' + t[0] + (t[1] === '' ? '' : '<span class="tnum">' + t[1] + '</span>') + '<span class="x"><ryugi-icon name="x" size="12"></ryugi-icon></span></span>';
     }).join('') + '<span style="flex:1"></span><span class="ibtn icon' + (props.panels === 'add' ? ' on' : '') + '"><ryugi-icon name="plus" size="14"></ryugi-icon></span>';
     if (props.panels === 'agent') {
       var head = document.createElement('div');
@@ -538,6 +588,98 @@
     drawer.remove();
     document.querySelector('.win').classList.remove('three');
   }
+</script>
+<script>
+  // props.thinking：wait = 回复前（Claude 官方模型没有原文，只有这一行）；live = 第三方模型思考中；done = 一轮结束。原文都默认折叠，点那一行展开
+  (function () {
+    var props = window.ryugiProps || {};
+    var t = props.thinking;
+    if (!t) return;
+    var col = document.querySelector('.feed .col');
+    var block = function (label, on, text, streaming) {
+      return '<div class="tb"><div class="think' + (on ? ' on' : '') + '"><ryugi-icon name="brain" size="14"></ryugi-icon><span class="grow"><span class="n">' + label + '</span></span>' +
+        (text ? '<span class="topen" title="在侧边栏打开"><ryugi-icon name="panel-right" size="14"></ryugi-icon></span><ryugi-icon class="chev" name="chevron-right" size="14"></ryugi-icon>' : '') + '</div>' +
+        (text ? '<div class="thought' + (streaming ? ' streaming' : '') + '">' + (streaming ? '<div>' + text + '<i class="caret"></i></div>' : text) + '</div>' : '') + '</div>';
+    };
+    var me = '<div class="me">手机切后台再回来，会收到重复的事件。帮我查一下 replay 逻辑，修完跑相关测试。</div>';
+    var t2 = '找到了：Since 用的是 seq >= lastSeq，而客户端带上来的是它已经收到的最后一条，所以这一条会被再推一次。\n\n改成 seq > lastSeq 就行。要确认两件事：lastSeq = 0 时还是全量补拉；hub.go 的 Subscribe 是唯一调用方，没有别处依赖旧语义。\n\n测试补两个：重连后不重复、从 0 开始全量补拉。';
+    var t1 = '用户说切后台再回来会收到重复事件，重连走的是 replay。先找 Since 的查询条件和调用方，看客户端带上来的 last_seq 是什么含义。';
+    var tool = '<div class="tool"><ryugi-icon name="wrench" size="14"></ryugi-icon><span class="grow"><span class="n">读取 3 个文件，搜索 1 次</span></span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>';
+    if (t === 'wait') {
+      col.innerHTML = me + block('思考中', true);
+    } else if (t === 'live') {
+      col.innerHTML = me + block('思考过程', false, t1) + tool + block('思考中', true, t2.replace(/\n\n/g, '\n').slice(0, 196), true);
+    } else {
+      col.innerHTML = me + block('思考过程', false, t1) + tool + block('思考过程', false, t2) +
+        '<div class="say">问题在 replay：客户端带上来的 <code>last_seq</code> 是它已经收到的最后一条，但查询时<b>包含了这一条</b>，所以重连后它会被再推一次。我把查询改成从 <code>last_seq + 1</code> 开始，并补了两个测试。</div>';
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('.tb .think'), function (el) {
+      el.addEventListener('click', function (e) { if (!e.target.closest('.topen')) el.parentElement.classList.toggle('open'); });
+    });
+  })();
+</script>
+<script>
+  // props.detail：hover = 悬停步骤行出现「在右侧栏看详情」；cmd / agent / think = 右侧栏打开对应详情。右侧栏只有一个详情位，标签名随内容变，打开另一项就替换
+  (function () {
+    var props = window.ryugiProps || {};
+    var d = props.detail;
+    if (!d) return;
+    var btn = function (on, hover) {
+      return '<span class="topen' + (on ? ' on' : '') + (hover ? ' hover' : '') + '">' + (hover ? '<span class="tip">在右侧栏看详情</span>' : '') + '<ryugi-icon name="panel-right" size="14"></ryugi-icon></span>';
+    };
+    var chev = '<ryugi-icon name="chevron-right" size="14"></ryugi-icon>';
+    var row = function (icon, label, tail, open, hover) {
+      return '<div class="tool"><ryugi-icon name="' + icon + '" size="14"></ryugi-icon><span class="grow"><span class="n">' + label + '</span></span>' + (tail || '') + btn(open, hover) + chev + '</div>';
+    };
+    var acts = '<span class="sacts">' + '<span class="iact" aria-label="终止"><span class="tip">终止</span><ryugi-icon name="square" size="14"></ryugi-icon></span>' + '<span class="iact" aria-label="转到后台"><span class="tip">转到后台</span><ryugi-icon name="layers-arrow-down" size="14"></ryugi-icon></span>' + '</span>';
+    var col = document.querySelector('.feed .col');
+    col.innerHTML =
+      '<div class="me">手机切后台再回来，会收到重复的事件。帮我查一下 replay 逻辑，修完跑相关测试。</div>' +
+      '<div class="think"><ryugi-icon name="brain" size="14"></ryugi-icon><span class="grow"><span class="n">思考过程</span></span>' + btn(d === 'think') + chev + '</div>' +
+      '<div class="tool"><ryugi-icon name="wrench" size="14"></ryugi-icon><span class="grow"><span class="n">读取 3 个文件，搜索 1 次</span></span>' + chev + '</div>' +
+      '<div class="agent' + (d === 'agent' ? ' on' : '') + '"><div class="ah"><ryugi-icon name="bot" size="14"></ryugi-icon><span class="grow"><span class="n">子 agent · 查找 replay 的调用方</span></span><span class="st">已完成 · 5 步</span>' + btn(d === 'agent') + chev + '</div></div>' +
+      '<div class="say">问题在 replay：客户端带上来的 <code>last_seq</code> 是它已经收到的最后一条，但查询时<b>包含了这一条</b>。我把查询改成从 <code>last_seq + 1</code> 开始，补了测试，正在跑。</div>' +
+      row('file-pen', '编辑 internal/stream/replay.go', '<span class="add tnum">+1</span><span class="del tnum">−1</span>') +
+      row('terminal', '运行 go vet ./internal/stream/...', '<span class="run done"><ryugi-icon name="check" size="12"></ryugi-icon>已完成</span>') +
+      row('terminal', '运行 go test ./internal/stream/... -run TestReplay -count=1', '<span class="run"><i class="spin"></i>运行中</span>' + acts, d === 'cmd', d === 'hover');
+    var comp = document.querySelector('.composer');
+    var perm = comp.querySelector('.dock-perm');
+    if (perm) perm.remove();
+    comp.querySelector('.box').classList.remove('attached');
+    comp.querySelector('.box .ph').textContent = '追加指令…';
+    if (d === 'hover') return;
+    var bar = document.querySelector('.itabs');
+    var host = bar.parentElement;
+    var label = d === 'cmd' ? '命令' : d === 'agent' ? '子 agent' : '思考过程';
+    bar.innerHTML = '<span class="ptab">审查<span class="tnum">2</span><span class="x"><ryugi-icon name="x" size="12"></ryugi-icon></span></span>' +
+      '<span class="ptab on">' + label + '<span class="x"><ryugi-icon name="x" size="12"></ryugi-icon></span></span>' +
+      '<span style="flex:1"></span><span class="ibtn icon"><ryugi-icon name="plus" size="14"></ryugi-icon></span>';
+    Array.prototype.slice.call(host.children).forEach(function (c) { if (c !== bar && !c.classList.contains('shandle')) c.remove(); });
+    var head = document.createElement('div');
+    head.className = 'adhead';
+    var body = document.createElement('div');
+    if (d === 'cmd') {
+      head.innerHTML = '<ryugi-icon name="terminal" size="14"></ryugi-icon><span class="dtitle grow">go test ./internal/stream/...</span><span class="run"><i class="spin"></i>运行中 · 12 秒</span>' + acts;
+      body.className = 'rv';
+      body.innerHTML = '<div class="dsec">命令</div><pre class="dcmd">go test ./internal/stream/... -run TestReplay -count=1</pre>' +
+        '<div class="dmeta"><span>工作目录 ~/code/rift</span><span>开始于 14:08:31</span></div>' +
+        '<div class="dsec">输出 · 跟到最新</div><pre class="bout">=== RUN   TestReplay_NoDuplicate\n--- PASS: TestReplay_NoDuplicate (0.02s)\n=== RUN   TestReplay_FromZero\n--- PASS: TestReplay_FromZero (0.01s)\n=== RUN   TestReplay_Concurrent\n    replay_test.go:88: waiting for 3 subscribers…</pre>';
+    } else if (d === 'agent') {
+      head.innerHTML = '<ryugi-icon name="bot" size="14"></ryugi-icon><span class="dtitle grow">查找 replay 的调用方</span><span class="st">已完成 · 5 步</span>';
+      body.className = 'dfeed';
+      body.innerHTML = '<div class="me">找出所有调用 <code>Replay</code> 的地方，说明重连时 <code>last_seq</code> 从哪来。<b>只读，不要改代码。</b></div>' +
+        '<div class="tool"><ryugi-icon name="wrench" size="14"></ryugi-icon><span class="grow"><span class="n">运行了 1 条命令，搜索 3 次</span></span>' + chev + '</div>' +
+        '<div class="say">只有一个调用方：<code>hub.go</code> 的 <code>Subscribe</code>。</div>' +
+        row('file-text', '读取 internal/stream/hub.go') +
+        '<div class="result"><div class="lbl">交回主 agent 的结果</div><div class="say">调用方只有 <code>hub.go</code> 的 <code>Subscribe</code>，重连时用客户端带上来的 <code>last_seq</code> 调 <code>Replay</code>。</div></div>';
+    } else {
+      head.innerHTML = '<ryugi-icon name="brain" size="14"></ryugi-icon><span class="dtitle grow">读取文件前的思考</span><span class="st">已结束</span>';
+      body.className = 'tp';
+      body.innerHTML = '<div class="tpx">用户说切后台再回来会收到重复事件，重连走的是 replay。先找 Since 的查询条件和调用方，看客户端带上来的 last_seq 是什么含义：如果是“已经收到的最后一条”，查询就该从下一条开始；如果是“下一条要的”，问题就在别处。\n\n顺便确认 hub.go 的 Subscribe 是不是唯一调用方。</div>';
+    }
+    host.appendChild(head);
+    host.appendChild(body);
+  })();
 </script>
 </body>
 </html>

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="../tokens.css" />
+<link rel="stylesheet" href="../app.css" />
+<link rel="stylesheet" href="../detail-body.css" />
+<style>
+  .say ul { margin: 4px 0 0; padding-left: 20px; }
+  /* 思考中与思考过程：和步骤行同一层级，状态靠文字流光，不另加颜色 */
+  .think { display: flex; align-items: center; gap: var(--space-sm); font: var(--type-footnote); color: var(--color-text-tertiary); }
+  .think .n { color: var(--color-text-secondary); }
+  .think .grow { flex: 1; min-width: 0; }
+  .think.on .n { background: linear-gradient(90deg, var(--color-text-tertiary) 0%, var(--color-text-tertiary) 35%, var(--color-text) 50%, var(--color-text-tertiary) 65%, var(--color-text-tertiary) 100%); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 2s linear infinite; }
+  @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+  @media (prefers-reduced-motion: reduce) { .think.on .n { animation: none; color: var(--color-text-secondary); } }
+  .thought { margin: calc(var(--space-sm) * -1) 0 0 6px; padding-left: 14px; border-left: 0.5px solid var(--color-separator); font: var(--type-footnote); line-height: 20px; color: var(--color-text-tertiary); white-space: pre-wrap; }
+  .thought.streaming { max-height: 100px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 20px); mask-image: linear-gradient(to bottom, transparent 0, #000 20px); }
+  .thought .caret { display: inline-block; width: 6px; height: 13px; margin-left: 2px; vertical-align: -2px; background: var(--color-text-tertiary); animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  /* 思考原文默认折叠，点「思考中 / 思考过程」那一行展开或收起；没有原文（Claude 官方模型）时不给箭头 */
+  .tb { display: flex; flex-direction: column; gap: var(--space-md); }
+  .tb:not(.open) > .thought { display: none; }
+  .tb .think { cursor: pointer; }
+  .tb .chev { transition: transform 0.15s ease-out; }
+  .tb.open .chev { transform: rotate(90deg); }
+</style>
+</head>
+<body>
+<ryugi-ios-shell>
+  <div class="screen">
+    <div class="dnav">
+      <span class="icon-btn"><ryugi-icon symbol="chevron.left" name="chevron-left" size="22"></ryugi-icon></span>
+      <div class="t">
+        <div class="t1">修复断线重连后事件重复推送</div>
+        <div class="t2"><span class="chip">CC</span><span class="route"><ryugi-icon name="laptop" size="12"></ryugi-icon>mbp · Rift</span></div>
+      </div>
+      <span class="icon-btn"><ryugi-icon symbol="ellipsis" name="ellipsis" size="22"></ryugi-icon></span>
+    </div>
+
+    <div class="feed" id="feed"></div>
+
+    <div class="composer">
+      <div class="input"><span>追加指令…</span></div>
+    </div>
+  </div>
+</ryugi-ios-shell>
+<script>
+  // props.state：wait = 回复前（Claude 官方模型没有原文）；live = 第三方模型思考中；done = 一轮结束。原文都默认折叠，点那一行展开
+  var props = window.ryugiProps || {};
+  if (props.appearance) document.querySelector('ryugi-ios-shell').setAttribute('appearance', props.appearance);
+  var block = function (label, on, text, streaming) {
+    return '<div class="tb"><div class="think' + (on ? ' on' : '') + '"><ryugi-icon name="brain" size="14"></ryugi-icon><span class="grow"><span class="n">' + label + '</span></span>' +
+      (text ? '<ryugi-icon class="chev" name="chevron-right" size="14"></ryugi-icon>' : '') + '</div>' +
+      (text ? '<div class="thought' + (streaming ? ' streaming' : '') + '">' + (streaming ? '<div>' + text + '<i class="caret"></i></div>' : text) + '</div>' : '') + '</div>';
+  };
+  var tool = '<div class="tool"><ryugi-icon name="chevron-right" size="14"></ryugi-icon><span class="grow"><span class="n">读取 3 个文件，搜索 1 次</span></span><span>已完成</span></div>';
+  var thought = '找到了：Since 用的是 seq >= lastSeq，而客户端带上来的是它已经收到的最后一条，所以这一条会被再推一次。\n\n改成 seq > lastSeq 就行。要确认两件事：lastSeq = 0 时还是全量补拉；hub.go 的 Subscribe 是唯一调用方。';
+  var me = '<div class="me">手机切后台再回来，会收到重复的事件。帮我查一下 replay 逻辑，修完跑相关测试。</div>';
+  var feed = document.getElementById('feed');
+  var t1 = '用户说切后台再回来会收到重复事件，重连走的是 replay。先找 Since 的查询条件和调用方。';
+  if (props.state === 'wait') {
+    feed.innerHTML = me + block('思考中', true);
+  } else if (props.state === 'done') {
+    feed.innerHTML = me + block('思考过程', false, t1) + tool + block('思考过程', false, thought) +
+      '<div class="say"><b>问题在 replay</b>：客户端带上来的 <code>last_seq</code> 是它已经收到的最后一条，但查询时包含了这一条。<ul><li>改成从下一条开始查</li><li>补两个测试</li></ul></div>';
+  } else {
+    feed.innerHTML = me + block('思考过程', false, t1) + tool + block('思考中', true, thought.slice(0, 120), true);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.tb .think'), function (el) {
+    el.addEventListener('click', function () { el.parentElement.classList.toggle('open'); });
+  });
+</script>
+</body>
+</html>

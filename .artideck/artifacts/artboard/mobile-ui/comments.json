@@ -71,6 +71,7 @@
       "status": "resolved",
       "statusAt": "2026-12-14T11:19:21.410Z",
       "statusBy": "agent",
+      "statusName": "Claude Code",
       "messages": [
         {
           "id": "E3W5xSPx-v",
@@ -87,8 +88,7 @@
           "text": "已改：权限确认从对话流里移到输入框正上方，和输入框连成一体（上半是审批卡，顶边一条青色线表示等你处理；下半是输入框，可以直接写拒绝原因）。批准 ⌘↵、本任务内总是允许、拒绝并说明三个操作保留。",
           "at": "2026-12-14T11:16:08.477Z"
         }
-      ],
-      "statusName": "Claude Code"
+      ]
     },
     {
       "id": "zb2hnhFhxO0AW6uclFM9P",
@@ -114,6 +114,7 @@
       "status": "resolved",
       "statusAt": "2026-12-14T11:19:21.693Z",
       "statusBy": "agent",
+      "statusName": "Claude Code",
       "messages": [
         {
           "id": "eXGlY93kZF",
@@ -130,8 +131,7 @@
           "text": "已改：原来标签和值挤在同一个小胶囊里，五个选择器在一行放不下会折行。现在改成一排字段，每个字段上面是小号标签（执行节点 / Agent 额度 / 引擎 / 工作目录 / 权限），下面是当前值，宽度均分，长路径省略显示；展开的额度菜单对齐在「Agent 额度」下方。如果你指的是别的问题，告诉我具体哪个。",
           "at": "2026-12-14T11:16:08.789Z"
         }
-      ],
-      "statusName": "Claude Code"
+      ]
     }
   ]
 }

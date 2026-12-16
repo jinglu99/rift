@@ -473,7 +473,7 @@
       "h": 800,
       "title": "旧版 · 设置 · 项目（按设备分组，本机在前）",
       "x": 0,
-      "y": 18199
+      "y": 18551
     },
     "d-project-edit": {
       "file": "pages/desktop/projects.html",
@@ -497,7 +497,7 @@
         "ask": true
       },
       "x": 0,
-      "y": 10813
+      "y": 11165
     },
     "d-main-plan": {
       "file": "pages/desktop/main.html",
@@ -508,8 +508,8 @@
       "props": {
         "plan": true
       },
-      "x": 1360,
-      "y": 10813
+      "x": 2720,
+      "y": 11165
     },
     "d-main-project-menu": {
       "file": "pages/desktop/main.html",
@@ -577,8 +577,8 @@
       "w": 1280,
       "h": 800,
       "title": "设置 · 我的设备：每台显示“直连 / 中转”，悬停看说明；版本不兼容、身份变了",
-      "x": 0,
-      "y": 10813
+      "x": 1360,
+      "y": 11165
     },
     "d-settings-server": {
       "file": "pages/desktop/connection.html",
@@ -586,8 +586,8 @@
       "w": 1280,
       "h": 800,
       "title": "设置 · 账号：服务端支持的连接方式、中转说明；本机后台服务里的“尝试直连”",
-      "x": 1360,
-      "y": 10813,
+      "x": 4080,
+      "y": 11165,
       "props": {
         "view": "server"
       }
@@ -598,8 +598,8 @@
       "w": 1280,
       "h": 800,
       "title": "服务端连不上时的提示：说明哪些经中转的设备暂时用不了",
-      "x": 2720,
-      "y": 10813,
+      "x": 5440,
+      "y": 11165,
       "props": {
         "offline": true
       }
@@ -647,7 +647,7 @@
         "cat": "general"
       },
       "x": 0,
-      "y": 12263
+      "y": 12615
     },
     "d-set-about": {
       "file": "pages/desktop/settings-nav.html",
@@ -659,7 +659,7 @@
         "cat": "about"
       },
       "x": 1360,
-      "y": 12263
+      "y": 12615
     },
     "d-new-manage": {
       "file": "pages/desktop/new.html",
@@ -672,7 +672,7 @@
         "manage": true
       },
       "x": 0,
-      "y": 13495
+      "y": 13847
     },
     "d-set-projects": {
       "file": "pages/desktop/settings-nav.html",
@@ -684,7 +684,7 @@
         "cat": "projects"
       },
       "x": 1360,
-      "y": 13495
+      "y": 13847
     },
     "d-set-project": {
       "file": "pages/desktop/settings-nav.html",
@@ -696,7 +696,7 @@
         "cat": "project"
       },
       "x": 2720,
-      "y": 13495
+      "y": 13847
     },
     "d-set-devices": {
       "file": "pages/desktop/settings-nav.html",
@@ -708,7 +708,7 @@
         "cat": "devices"
       },
       "x": 0,
-      "y": 14727
+      "y": 15079
     },
     "d-set-device": {
       "file": "pages/desktop/settings-nav.html",
@@ -720,7 +720,7 @@
         "cat": "device"
       },
       "x": 1360,
-      "y": 14727
+      "y": 15079
     },
     "d-set-account-now": {
       "file": "pages/desktop/settings-nav.html",
@@ -733,7 +733,7 @@
         "beforeM45": true
       },
       "x": 0,
-      "y": 15959
+      "y": 16311
     },
     "d-set-account": {
       "file": "pages/desktop/settings-nav.html",
@@ -745,7 +745,7 @@
         "cat": "account"
       },
       "x": 1360,
-      "y": 15959
+      "y": 16311
     },
     "d-set-users": {
       "file": "pages/desktop/settings-nav.html",
@@ -757,7 +757,7 @@
         "cat": "users"
       },
       "x": 2720,
-      "y": 15959
+      "y": 16311
     },
     "d-set-projects-dark": {
       "file": "pages/desktop/settings-nav.html",
@@ -770,7 +770,7 @@
         "appearance": "dark"
       },
       "x": 0,
-      "y": 17191
+      "y": 17543
     },
     "d-set-project-dark": {
       "file": "pages/desktop/settings-nav.html",
@@ -783,7 +783,7 @@
         "appearance": "dark"
       },
       "x": 1360,
-      "y": 17191
+      "y": 17543
     },
     "d-set-narrow": {
       "file": "pages/desktop/settings-nav.html",
@@ -797,7 +797,7 @@
       },
       "fit": false,
       "x": 2720,
-      "y": 17191
+      "y": 17543
     },
     "m-ask": {
       "file": "pages/screens/ask.html",
@@ -834,6 +834,155 @@
       "title": "长按任务 · 重命名",
       "x": 1446,
       "y": 9897
+    },
+    "d-think-wait": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 回复前：对话最下方「思考中」流光，输入框左上方同时显示跳动的点；Claude 官方模型只有这两处，回答一开始输出就消失",
+      "props": {
+        "thinking": "wait"
+      },
+      "x": 0,
+      "y": 20488
+    },
+    "d-think-live": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 第三方模型思考时：「思考中」下方滚动思考原文，限高、跟到最新；输入框左上方同样显示「思考中」",
+      "props": {
+        "thinking": "live"
+      },
+      "x": 1360,
+      "y": 20488
+    },
+    "d-think-done": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 思考结束：收成「思考过程」一行，默认收起，点开看全文",
+      "props": {
+        "thinking": "done"
+      },
+      "x": 2720,
+      "y": 20488
+    },
+    "d-think-live-dark": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "思考时 · 深色",
+      "props": {
+        "thinking": "live",
+        "appearance": "dark"
+      },
+      "x": 4080,
+      "y": 20488
+    },
+    "m-think-wait": {
+      "file": "pages/screens/thinking.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "回复前：「思考中」",
+      "props": {
+        "state": "wait"
+      },
+      "x": 0,
+      "y": 11587
+    },
+    "m-think-live": {
+      "file": "pages/screens/thinking.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "第三方模型思考时：实时原文",
+      "props": {
+        "state": "live"
+      },
+      "x": 482,
+      "y": 11587
+    },
+    "m-think-done": {
+      "file": "pages/screens/thinking.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "思考结束：收起，可展开",
+      "props": {
+        "state": "done"
+      },
+      "x": 964,
+      "y": 11587
+    },
+    "m-think-live-dark": {
+      "file": "pages/screens/thinking.html",
+      "page": "screens",
+      "w": 402,
+      "h": 874,
+      "title": "思考时 · 深色",
+      "props": {
+        "state": "live",
+        "appearance": "dark"
+      },
+      "x": 1446,
+      "y": 11587
+    },
+    "d-detail-hover": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "悬停任一步骤（命令、子 agent、思考、文件编辑），行末出现「在右侧栏看详情」；汇总行没有，展开后的每一条有",
+      "props": {
+        "detail": "hover"
+      },
+      "x": 0,
+      "y": 22574
+    },
+    "d-detail-cmd": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "命令详情：完整命令、工作目录、开始时间，输出跟到最新；运行中可以终止、转到后台。对应那一行的按钮常亮",
+      "props": {
+        "detail": "cmd",
+        "panels": "side"
+      },
+      "x": 1360,
+      "y": 22574
+    },
+    "d-detail-agent": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "子 agent 详情：它收到的指令、步骤和交回的结果；点卡片本身也打开这里",
+      "props": {
+        "detail": "agent",
+        "panels": "side"
+      },
+      "x": 2720,
+      "y": 22574
+    },
+    "d-detail-think": {
+      "file": "pages/desktop/main.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "思考详情：这一段思考的全文",
+      "props": {
+        "detail": "think",
+        "panels": "side"
+      },
+      "x": 4080,
+      "y": 22574
     }
   },
   "groups": {
@@ -982,6 +1131,33 @@
         "d-set-project-dark",
         "d-set-narrow"
       ]
+    },
+    "d-thinking": {
+      "title": "思考中与思考过程",
+      "boards": [
+        "d-think-wait",
+        "d-think-live",
+        "d-think-done",
+        "d-think-live-dark"
+      ]
+    },
+    "m-thinking": {
+      "title": "思考中与思考过程",
+      "boards": [
+        "m-think-wait",
+        "m-think-live",
+        "m-think-done",
+        "m-think-live-dark"
+      ]
+    },
+    "d-detail": {
+      "title": "步骤在右侧栏看详情",
+      "boards": [
+        "d-detail-hover",
+        "d-detail-cmd",
+        "d-detail-agent",
+        "d-detail-think"
+      ]
     }
   },
   "notes": {
@@ -1048,7 +1224,31 @@
       "text": "桌面端 UI · 设置页改版（反馈 #21）",
       "description": "点设置后，左侧任务栏换成设置导航（顶部“返回任务”，Esc 返回），右侧是当前分类。分类：通用、项目、设备｜账号、用户（管理员）｜关于。子页面在右侧打开，左上角返回。上面第 2 轮的设置三张画板是旧版。",
       "x": 0,
-      "y": 11733
+      "y": 12085
+    },
+    "d-round-thinking": {
+      "kind": "title",
+      "page": "desktop",
+      "text": "桌面端 UI · 思考中与思考过程",
+      "description": "任务在运行、但还没开始输出回答、没在跑命令、也没在等审批时，对话最下方显示「思考中」（文字流光，减少动态效果时静止）。模型返回思考原文时（智谱 GLM 等第三方模型、agy），原文默认折叠，点那一行展开或收起。Claude 官方模型不返回原文，只有「思考中」。方案见 docs/plans/thinking-display.md。电脑版另有：输入框左上方的「思考中」；思考那一行的「在右侧栏看详情」见下方「步骤在右侧栏看详情」。",
+      "x": 0,
+      "y": 19500
+    },
+    "m-round-thinking": {
+      "kind": "title",
+      "page": "screens",
+      "text": "手机端 UI · 思考中与思考过程",
+      "description": "任务在运行、但还没开始输出回答、没在跑命令、也没在等审批时，对话最下方显示「思考中」（文字流光，减少动态效果时静止）。模型返回思考原文时（智谱 GLM 等第三方模型、agy），原文默认折叠，点那一行展开或收起。Claude 官方模型不返回原文，只有「思考中」。方案见 docs/plans/thinking-display.md。",
+      "x": 0,
+      "y": 11000
+    },
+    "d-round-detail": {
+      "kind": "title",
+      "page": "desktop",
+      "text": "桌面端 UI · 步骤在右侧栏看详情",
+      "description": "对话里每个具体步骤（命令、子 agent、思考、文件编辑）行末都有「在右侧栏看详情」，悬停才出现，正在右侧栏显示的那一项常亮。右侧栏只有一个详情位，标签名随内容变（命令 / 子 agent / 思考过程），打开另一项就替换。文件编辑直接跳到「审查」并选中那个文件。单击整行保持原样：命令原地展开，子 agent 打开右侧栏，思考折叠或展开。",
+      "x": 0,
+      "y": 21700
     }
   }
 }
