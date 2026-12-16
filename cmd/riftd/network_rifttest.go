@@ -3,9 +3,14 @@
 package main
 
 import (
+	"crypto/tls"
 	"flag"
+	"net/http"
 	"os"
 	"time"
+
+	"rift/internal/agentinstall"
+	"rift/internal/protocol"
 
 	"rift/internal/tailnet"
 	"rift/internal/tailnet/fake"
@@ -26,4 +31,21 @@ func networkFlag(fs *flag.FlagSet) func(stateDir string) tailnet.Network {
 // refreshFlag adds --trust-refresh so tests need not wait a minute for a share or removal to arrive.
 func refreshFlag(fs *flag.FlagSet) *time.Duration {
 	return fs.Duration("trust-refresh", 0, "how often to fetch the trust snapshot (test builds only)")
+}
+
+// installFlag adds --install-from so tests install from a local HTTPS server instead of the official scripts.
+func installFlag(fs *flag.FlagSet) func() agentinstall.Options {
+	base := fs.String("install-from", "", "base address of fake agent install scripts (test builds only)")
+	return func() agentinstall.Options {
+		opt := agentinstall.Options{Scripts: agentinstall.Official, Commands: agentinstall.Commands}
+		if *base != "" {
+			opt.Scripts = map[protocol.AgentKind]string{
+				protocol.AgentClaudeCode:  *base + "/claude.sh",
+				protocol.AgentAntigravity: *base + "/agy.sh",
+			}
+			// The fake script server's certificate is self-signed.
+			opt.HTTP = &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+		}
+		return opt
+	}
 }

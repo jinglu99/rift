@@ -45,6 +45,8 @@ type Services struct {
 	RemoteAgent http.Handler
 	// Providers serves /v1/providers; nil leaves it unmounted. Remotely it is read-only.
 	Providers Providers
+	// Installer serves /v1/agents/{kind}/install for the owner, locally and from the account's other devices.
+	Installer Installer
 }
 
 // Joined is what exists only after this device has logged in; the zero value means logged out.
@@ -81,6 +83,9 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 	}
 	if svc.Providers != nil {
 		svc.mountProviders(mux)
+	}
+	if svc.Installer != nil {
+		svc.mountInstall(mux)
 	}
 	if svc.Tasks != nil {
 		if svc.Heartbeat == 0 {

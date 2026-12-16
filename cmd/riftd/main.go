@@ -25,6 +25,7 @@ import (
 	"rift/internal/agent"
 	"rift/internal/agent/agy"
 	"rift/internal/agent/claude"
+	"rift/internal/agentinstall"
 	"rift/internal/agenttools"
 	"rift/internal/api"
 	"rift/internal/auth"
@@ -285,6 +286,7 @@ func up(args []string) error {
 	noTailnet := fs.Bool("no-tailnet", false, "do not join tailnet; use server relay only")
 	newNetwork := networkFlag(fs)
 	refresh := refreshFlag(fs)
+	installOpts := installFlag(fs)
 	_ = fs.Parse(args)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -333,6 +335,16 @@ func up(args []string) error {
 			return s.Client, s.Client.Saved().DeviceID, own, true
 		}}
 	adapters := []agent.Adapter{claude.New(), agy.New()}
+	iopt := installOpts()
+	iopt.OnDone = func(protocol.AgentKind) {
+		for _, a := range adapters {
+			if f, ok := a.(agent.DetectForgetter); ok {
+				f.ForgetDetect()
+			}
+		}
+	}
+	installer := agentinstall.New(iopt)
+	defer installer.Close()
 	agentHost := remoteagent.NewHost(remoteagent.HostOptions{DataDir: *dataDir, Home: home, Adapters: adapters,
 		Provider: func(ctx context.Context, id string) ([]string, error) {
 			_, env, err := provSvc.DirectEnv(ctx, id)
@@ -385,7 +397,7 @@ func up(args []string) error {
 	terms := terminal.New(terminal.Options{})
 	defer terms.Close()
 
-	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true, RemoteAgent: agentHost.Handler(), Providers: provSvc}
+	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true, RemoteAgent: agentHost.Handler(), Providers: provSvc, Installer: installer}
 	sampler := sysload.New(*dataDir)
 	info := func(r *http.Request) protocol.Info {
 		in := protocol.Info{
@@ -482,7 +494,7 @@ func up(args []string) error {
 	acct.Store(m)
 	defer m.Close()
 
-	svc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Joined: sess.services, Account: m, Providers: provSvc}
+	svc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Joined: sess.services, Account: m, Providers: provSvc, Installer: installer}
 	local := auth.Local(api.Handler(info, svc))
 
 	if err := os.MkdirAll(filepath.Dir(*socket), 0o700); err != nil {

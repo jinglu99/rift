@@ -6,6 +6,8 @@ import (
 	"flag"
 	"time"
 
+	"rift/internal/agentinstall"
+
 	"rift/internal/tailnet"
 	"rift/internal/tailnet/ts"
 )
@@ -15,3 +17,9 @@ func networkFlag(*flag.FlagSet) func(stateDir string) tailnet.Network {
 }
 
 func refreshFlag(*flag.FlagSet) *time.Duration { return new(time.Duration) }
+
+func installFlag(*flag.FlagSet) func() agentinstall.Options {
+	return func() agentinstall.Options {
+		return agentinstall.Options{Scripts: agentinstall.Official, Commands: agentinstall.Commands}
+	}
+}
