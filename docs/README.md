@@ -48,6 +48,7 @@
 | [web.md](plans/web.md) | 网页版：rift-server 托管网页，浏览器登录后经网页网关使用，界面和功能与桌面端一致（进行中，决策 0076、0077） |
 | [thinking-display.md](plans/thinking-display.md) | 对话页显示“思考中”动画、模型返回的思考过程，以及步骤在右侧栏看详情 |
 | [agent-profiles.md](plans/agent-profiles.md) | Agent 配置：设置里管理 Agent + 额度 + 模型 + 推理强度的组合，输入框只选一条（进行中，决策 0090） |
+| [lazy-history.md](plans/lazy-history.md) | 任务历史按需加载：刷新只推任务列表，点开任务才拉历史（草稿，待确认） |
 
 ## feedback
 
