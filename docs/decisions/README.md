@@ -117,7 +117,7 @@
 | [0066](0066-agent-send-image.md) | Agent 经 MCP 工具 `send_image` 把图片交付给用户：riftd 自带 MCP 服务、本地 socket + 任务令牌回调、存成附件返回 `rift-attachment://` 地址 | 格式限制被 0079 放宽 |
 | [0067](0067-clickable-paths-and-urls.md) | 回答里的文件路径和网址可点击：确认存在的路径打开文件浏览器，本机网址打开内置浏览器 | 生效 |
 | [0068](0068-e2e-in-github-actions.md) | e2e 只在 GitHub Actions（macOS）上跑，CI 拆成并行任务，`make e2e-ci` 用临时分支跑当前工作区（部分取代 0002、0005） | 部分被 0074 取代 |
-| [0069](0069-dev-branch-integration.md) | 开发分支 CI 通过后快进推送到 `dev`，`dev` 上完整 CI 通过、负责人确认后再推 `main` | 生效 |
+| [0069](0069-dev-branch-integration.md) | 开发分支 CI 通过后快进推送到 `dev`，`dev` 上完整 CI 通过、负责人确认后再推 `main` | 生效（0091 补充） |
 | [0070](0070-chat-tasks.md) | 对话：不选项目的任务，每个对话在 `~/Rift/对话/` 下一个自己的文件夹，只给设备主人，归档即删文件夹、之后只能查看 | 生效（“新对话”按钮一条被 0086 取代；文件夹位置和删除判断被 0087 取代） |
 | [0071](0071-model-providers-and-cross-machine-agent.md) | 模型供应商与跨机本地 Agent 的安全边界和分阶段路线（M4.6 → M5-A → M5-B） | 生效 |
 | [0072](0072-cross-user-agent-delegation.md) | 跨人组合的身份委托：发起人登记、服务端签发 5 分钟委托令牌（绑定发起人、执行设备公钥、Agent 设备），撤销随信任快照立即失效 | 生效 |
@@ -138,3 +138,4 @@
 | [0087](0087-chat-root.md) | 对话文件夹默认 `~/Rift/chats`，可在桌面端设置里换本机的位置（`config.json` 的 `chat_root`，接口只在本地 socket），旧对话不搬；归档按任务专属的文件夹名判断再删；被分享用户碰不到任何对话文件夹 | 生效 |
 | [0088](0088-web-cookie-lan-http.md) | 网页版会话 Cookie 在明文 HTTP 访问回环、私有网段（10/8、172.16/12、192.168/16、fc00::/7）和 tailnet（100.64/10）地址时不设 `Secure`；公网 IP、域名、HTTPS、反向代理仍然 `Secure`（负责人确认） | 生效 |
 | [0089](0089-thinking-display.md) | 对话页显示“思考中”和可折叠的思考原文（新增 `thinking_delta` / `thinking` 事件，官方模型无原文只有状态）；桌面端步骤可在右侧栏看详情，终止和转到后台改为图标按钮 | 生效 |
+| [0091](0091-ci-on-latest-dev.md) | `make e2e-ci` 推送前检查当前提交是否包含最新 `origin/dev`，不包含就列出新提交并停下，不自动变基，`STALE=1` 绕过；快进推 dev 前 dev 又动了，变基无冲突就直接推、靠 dev 上的 CI 兜底，有冲突解完重跑完整 CI；dev 上 CI 失败由触发的推送者在开发分支上修（负责人 2026-12-16 确认） | 生效 |

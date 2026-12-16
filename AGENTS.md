@@ -69,7 +69,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `make setup` | 安装桌面端和手机端依赖（`setup-desktop` / `setup-mobile` 只装一端，CI 用） |
 | `make check` | gofmt、go vet、go 单测和集成测试；桌面端类型检查、lint、vitest；手机端类型检查、jest |
 | `make e2e` | 编译 riftd 和带网页的 rift-server、打包桌面端，用 Playwright 跑 e2e（含网页版）；只由 CI 的 Linux 和 macOS e2e 任务调用，不在本机跑（决策 0068、0074） |
-| `make e2e-ci` | 把当前工作区（含未提交改动）推到临时分支，等 GitHub Actions 跑完 check 和 e2e 后打印结果并删分支；macOS e2e 没分到机器不阻塞（决策 0074） |
+| `make e2e-ci` | 把当前工作区（含未提交改动）推到临时分支，等 GitHub Actions 跑完 check 和 e2e 后打印结果并删分支；macOS e2e 没分到机器不阻塞（决策 0074）。推送前先取最新 `origin/dev`，当前提交没包含它就列出 dev 上的新提交并停下，不推不跑；确需在旧基线上跑时加 `STALE=1`（决策 0091） |
 | `make ci-watch BRANCH=<分支>` | 等某个分支（默认 `dev`）最新提交的 CI；加 `FULL=1` 还要求 macOS e2e 通过，GitHub 分不到 Mac 时改由局域网测试 Mac 跑（进 main 前用） |
 | `make e2e-lan COMMIT=<提交>` | 在局域网测试 Mac 上的 e2e 队列里排队跑某个提交的 e2e（默认 `HEAD`），只作进 main 前 GitHub 分不到 Mac 时的后备 |
 | `make lan-ci-install` | 在测试 Mac 上安装或更新 e2e 队列（多个任务同时要跑时按先后排队，决策 0074） |
@@ -159,10 +159,10 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 
 开发分支 → `dev` → `main`，每一步都要 CI 全绿（Go / 桌面端 / 手机端检查 + Linux e2e；macOS e2e 分到机器就要通过，分不到不阻塞，只有进 `main` 前必须通过，决策 0074）：
 
-1. 在自己的开发分支上完成开发并提交，先变基到最新的 `origin/dev`。
-2. 用 `make e2e-ci`（或推送开发分支）跑完整 CI；全部通过才能进下一步。
-3. 快进推送到远端 `dev`（`git push origin HEAD:dev`，不强推）；`dev` 是专用的集成分支，只接收 CI 已通过的开发分支。推送后 GitHub Actions 同时把测试包发到 Releases 的 `dev-build` 预发布页（决策 0075）。
+1. 在自己的开发分支上完成开发并提交，先 `git fetch origin` 再变基到最新的 `origin/dev`。
+2. 用 `make e2e-ci`（或推送开发分支）跑完整 CI；全部通过才能进下一步。`make e2e-ci` 发现 dev 上有新提交会直接停下（决策 0091），回第 1 步变基；改用推送开发分支跑 CI 时，推送前自己确认 `git log HEAD..origin/dev` 为空。
+3. 推送前再 `git fetch origin`，然后快进推送到远端 `dev`（`git push origin HEAD:dev`，不强推；dev 动过时这条推送会被拒绝）。CI 期间 dev 进了新提交：变基到新的 `origin/dev`，没有冲突就直接推，不重跑开发分支 CI，由第 4 步兜底；有冲突，解完回第 2 步重跑完整 CI（决策 0091，负责人确认）。`dev` 是专用的集成分支。推送后 GitHub Actions 同时把测试包发到 Releases 的 `dev-build` 预发布页（决策 0075）。
 4. `dev` 上的这次推送再跑一遍完整 CI（`make ci-watch BRANCH=dev`），验证合到一起之后的结果。
 5. `dev` 通过后跑完整测试 `make ci-watch BRANCH=dev FULL=1`（要求 macOS e2e 通过，GitHub 超过 15 分钟分不到 Mac 时由局域网测试 Mac 代跑），把结果报告负责人，**负责人确认后**才把 `dev` 快进推送到 `main`；不从开发分支直接推 `main`。
 
-任一步 CI 失败：在开发分支上修好，从第 1 步重来；不在 `dev` 或 `main` 上直接改。
+任一步 CI 失败：在开发分支上修好，从第 1 步重来；不在 `dev` 或 `main` 上直接改。第 4 步 `dev` 上的 CI 失败由触发这轮的推送者负责修，修好前其他任务先不往 `dev` 推（决策 0091）。

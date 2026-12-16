@@ -74,8 +74,9 @@ e2e: desktop-riftd web
 	cd desktop && npm run package && npm run e2e
 
 # Runs CI (check + e2e) on a snapshot of the working tree via a temporary branch, then deletes the branch.
+# Refuses when HEAD lacks the latest origin/dev; STALE=1 runs anyway (decision 0091).
 e2e-ci:
-	scripts/e2e-ci.sh
+	RIFT_CI_STALE=$(if $(STALE),1,0) scripts/e2e-ci.sh
 
 # Queues e2e for COMMIT (default HEAD) on the LAN test Mac and waits; the fallback when GitHub has no macOS runner (decision 0074).
 e2e-lan:
