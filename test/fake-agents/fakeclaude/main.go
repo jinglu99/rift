@@ -138,6 +138,10 @@ func main() {
 		fmt.Println("9.9.9-fake (Claude Code)")
 		return
 	}
+	if len(os.Args) == 3 && os.Args[1] == "auth" && os.Args[2] == "login" {
+		os.Exit(fakeLogin(filepath.Join(os.Getenv("HOME"), ".fakeclaude", "logged-out"),
+			"If the browser didn't open, visit: https://fake.invalid/oauth/authorize", "Paste code here if prompted > "))
+	}
 	home, _ := os.UserHomeDir()
 	dir := filepath.Join(home, ".fakeclaude")
 	_ = os.MkdirAll(dir, 0o700)
@@ -1458,4 +1462,21 @@ func loggedOut() bool {
 	}
 	_, err := os.Stat(filepath.Join(os.Getenv("HOME"), ".fakeclaude", "logged-out"))
 	return err == nil
+}
+
+// fakeLogin prints the link and prompt a real CLI shows without a browser, and signs in once any code is pasted.
+func fakeLogin(marker, link, prompt string) int {
+	fmt.Println(link)
+	fmt.Print(prompt)
+	code, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+	if strings.TrimSpace(code) == "" {
+		fmt.Println("Login failed: no code")
+		return 1
+	}
+	if err := os.Remove(marker); err != nil && !os.IsNotExist(err) {
+		fmt.Println("Login failed:", err)
+		return 1
+	}
+	fmt.Println("Login successful.")
+	return 0
 }

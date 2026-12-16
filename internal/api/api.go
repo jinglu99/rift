@@ -47,6 +47,8 @@ type Services struct {
 	Providers Providers
 	// Installer serves /v1/agents/{kind}/install for the owner, locally and from the account's other devices.
 	Installer Installer
+	// LoginDone runs when an agent's login terminal ends, so cached agent detection can be dropped.
+	LoginDone func(protocol.AgentKind)
 }
 
 // Joined is what exists only after this device has logged in; the zero value means logged out.
@@ -86,6 +88,9 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 	}
 	if svc.Installer != nil {
 		svc.mountInstall(mux)
+		if svc.Terminals != nil {
+			mux.Handle("GET /v1/agents/{kind}/login", ownerGuard(loginOwnerOnly, svc.agentLogin))
+		}
 	}
 	if svc.Tasks != nil {
 		if svc.Heartbeat == 0 {

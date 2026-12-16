@@ -30,7 +30,14 @@ var Commands = map[protocol.AgentKind]string{
 	protocol.AgentAntigravity: "agy",
 }
 
-var names = map[protocol.AgentKind]string{
+// LoginArgs sign each agent in on a terminal without a browser: it prints a link and waits for the pasted code.
+var LoginArgs = map[protocol.AgentKind][]string{
+	protocol.AgentClaudeCode:  {"auth", "login"},
+	protocol.AgentAntigravity: {"login", "--no-browser"},
+}
+
+// Names are the agents as users see them.
+var Names = map[protocol.AgentKind]string{
 	protocol.AgentClaudeCode:  "Claude Code",
 	protocol.AgentAntigravity: "agy",
 }
@@ -46,7 +53,7 @@ var ErrUnknownAgent = errors.New("不认识的 Agent")
 type BusyError struct{ Running protocol.AgentKind }
 
 func (e *BusyError) Error() string {
-	return fmt.Sprintf("正在安装 %s，装完再试", names[e.Running])
+	return fmt.Sprintf("正在安装 %s，装完再试", Names[e.Running])
 }
 
 type Options struct {

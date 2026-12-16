@@ -4,9 +4,14 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
+	"strconv"
+	"strings"
 
+	"rift/internal/agent"
 	"rift/internal/agentinstall"
 	"rift/internal/protocol"
+	"rift/internal/terminal"
 )
 
 // Installer installs agent CLIs on this device (decision 0095).
@@ -40,4 +45,48 @@ func (s Services) mountInstall(mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, s.Installer.State(kind))
 	}))
+}
+
+const loginOwnerOnly = "只有设备主人能登录 Agent"
+
+// agentLogin runs the agent's own login command on a terminal; there is no shell, so nothing else can be typed into the device.
+func (s Services) agentLogin(w http.ResponseWriter, r *http.Request) {
+	kind := protocol.AgentKind(r.PathValue("kind"))
+	args, ok := agentinstall.LoginArgs[kind]
+	if !ok {
+		writeError(w, http.StatusBadRequest, agentinstall.ErrUnknownAgent.Error())
+		return
+	}
+	if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+		writeError(w, http.StatusUpgradeRequired, "登录终端要用 WebSocket 连接")
+		return
+	}
+	path, err := agent.LookPath(agentinstall.Commands[kind])
+	if err != nil {
+		writeError(w, http.StatusConflict, agentinstall.Names[kind]+" 还没安装，先安装再登录")
+		return
+	}
+	home, _ := os.UserHomeDir()
+	key := "agent-login:" + string(kind)
+	q := r.URL.Query()
+	since, _ := strconv.ParseInt(q.Get("since"), 10, 64)
+	a, hello, replay, err := s.Terminals.AttachCommand(key, append([]string{path}, args...), home, dim(q.Get("cols")), dim(q.Get("rows")), q.Get("session"), max(since, 0))
+	switch {
+	case errors.Is(err, terminal.ErrTooMany):
+		writeError(w, http.StatusTooManyRequests, err.Error())
+		return
+	case err != nil:
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.pumpTerminal(w, r, a, hello, replay)
+	a.Detach()
+	if replaced, _, _ := a.Ended(); replaced {
+		return
+	}
+	// A login left half-way would wait for a code nobody can paste any more.
+	s.Terminals.CloseTask(key)
+	if s.LoginDone != nil {
+		s.LoginDone(kind)
+	}
 }

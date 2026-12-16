@@ -52,6 +52,9 @@ func main() {
 		fmt.Println("1.5.30-fake")
 		return
 	}
+	if len(os.Args) == 3 && os.Args[1] == "login" && os.Args[2] == "--no-browser" {
+		os.Exit(fakeLogin(loggedOutMarker(), "Open this URL in a browser: https://fake.invalid/agy/authorize", "Paste the authorization code: "))
+	}
 	if len(os.Args) < 2 || os.Args[1] != "acp" {
 		fmt.Fprintln(os.Stderr, "fakeagy: expected --version or acp")
 		os.Exit(2)
@@ -100,7 +103,7 @@ func main() {
 				},
 			}, nil)
 		case "session/new":
-			if os.Getenv("FAKE_AGY_LOGGED_OUT") == "1" {
+			if loggedOut() {
 				f.reply(m.ID, nil, map[string]any{"code": -32001, "message": "not authenticated"})
 				continue
 			}
@@ -366,4 +369,32 @@ func (f *fakeAgy) handlePrompt(m rpcMsg) {
 	}
 	save()
 	f.reply(m.ID, map[string]any{"stopReason": "end_turn"}, nil)
+}
+
+func loggedOutMarker() string { return filepath.Join(os.Getenv("HOME"), ".fakeagy", "logged-out") }
+
+// loggedOut is FAKE_AGY_LOGGED_OUT=1, or a file $HOME/.fakeagy/logged-out that the login command removes.
+func loggedOut() bool {
+	if os.Getenv("FAKE_AGY_LOGGED_OUT") == "1" {
+		return true
+	}
+	_, err := os.Stat(loggedOutMarker())
+	return err == nil
+}
+
+// fakeLogin prints the link and prompt a real CLI shows without a browser, and signs in once any code is pasted.
+func fakeLogin(marker, link, prompt string) int {
+	fmt.Println(link)
+	fmt.Print(prompt)
+	code, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+	if strings.TrimSpace(code) == "" {
+		fmt.Println("Login failed: no code")
+		return 1
+	}
+	if err := os.Remove(marker); err != nil && !os.IsNotExist(err) {
+		fmt.Println("Login failed:", err)
+		return 1
+	}
+	fmt.Println("Login successful.")
+	return 0
 }

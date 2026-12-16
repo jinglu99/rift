@@ -401,3 +401,33 @@ func closeWithin(t *testing.T, m *Manager) {
 		t.Error("terminals still running 15s after Close")
 	}
 }
+
+func TestAttachCommandRunsOnlyThatCommand(t *testing.T) {
+	m, _ := newManager(t, Options{})
+	d := dir(t)
+	argv := []string{"/bin/sh", "-c", `printf 'code? '; read c; echo "got $c in $PWD"; exit 4`}
+	a, h, replay, err := m.AttachCommand("login:claude", argv, d, 80, 24, "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newReader(a, h, replay)
+	r.until(t, `code\? `)
+	b, _, replay2, err := m.AttachCommand("login:claude", argv, d, 80, 24, "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if replaced, _, _ := a.Ended(); !replaced {
+		t.Fatal("a second opener did not take the same command over")
+	}
+	r2 := newReader(b, Hello{}, replay2)
+	write(t, b, "abc\n")
+	r2.until(t, "got abc in "+regexp.QuoteMeta(d))
+	select {
+	case <-b.Done():
+	case <-time.After(10 * time.Second):
+		t.Fatal("still attached after the command exited")
+	}
+	if _, exited, code := b.Ended(); !exited || code != 4 {
+		t.Fatalf("exited = %v code = %d", exited, code)
+	}
+}

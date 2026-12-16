@@ -336,13 +336,14 @@ func up(args []string) error {
 		}}
 	adapters := []agent.Adapter{claude.New(), agy.New()}
 	iopt := installOpts()
-	iopt.OnDone = func(protocol.AgentKind) {
+	forgetDetect := func(protocol.AgentKind) {
 		for _, a := range adapters {
 			if f, ok := a.(agent.DetectForgetter); ok {
 				f.ForgetDetect()
 			}
 		}
 	}
+	iopt.OnDone = forgetDetect
 	installer := agentinstall.New(iopt)
 	defer installer.Close()
 	agentHost := remoteagent.NewHost(remoteagent.HostOptions{DataDir: *dataDir, Home: home, Adapters: adapters,
@@ -397,7 +398,7 @@ func up(args []string) error {
 	terms := terminal.New(terminal.Options{})
 	defer terms.Close()
 
-	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true, RemoteAgent: agentHost.Handler(), Providers: provSvc, Installer: installer}
+	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true, RemoteAgent: agentHost.Handler(), Providers: provSvc, Installer: installer, LoginDone: forgetDetect}
 	sampler := sysload.New(*dataDir)
 	info := func(r *http.Request) protocol.Info {
 		in := protocol.Info{
@@ -494,7 +495,7 @@ func up(args []string) error {
 	acct.Store(m)
 	defer m.Close()
 
-	svc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Joined: sess.services, Account: m, Providers: provSvc, Installer: installer}
+	svc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Joined: sess.services, Account: m, Providers: provSvc, Installer: installer, LoginDone: forgetDetect}
 	local := auth.Local(api.Handler(info, svc))
 
 	if err := os.MkdirAll(filepath.Dir(*socket), 0o700); err != nil {

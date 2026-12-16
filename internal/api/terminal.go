@@ -65,6 +65,11 @@ func (s Services) terminal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer a.Detach()
+	s.pumpTerminal(w, r, a, hello, replay)
+}
+
+// pumpTerminal carries one attachment over a WebSocket until either side ends it.
+func (s Services) pumpTerminal(w http.ResponseWriter, r *http.Request, a *terminal.Attachment, hello terminal.Hello, replay []byte) {
 	c, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		return

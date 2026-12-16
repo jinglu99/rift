@@ -2,6 +2,7 @@ package integration
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/coder/websocket"
 
 	"rift/internal/protocol"
 )
@@ -99,5 +102,60 @@ func TestReleaseBuildHasNoInstallSource(t *testing.T) {
 	out, err := cmd.CombinedOutput()
 	if err == nil || !strings.Contains(string(out), "flag provided but not defined: -install-from") {
 		t.Fatalf("release riftd took --install-from: %v\n%s", err, out)
+	}
+}
+
+// TestLoginAgent: the owner signs Claude Code in through a login terminal, and riftd sees it logged in right away.
+func TestLoginAgent(t *testing.T) {
+	r := prepareRiftd(t, buildRiftd(t, ""), nil)
+	if err := os.MkdirAll(filepath.Join(r.home(), ".fakeclaude"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(r.home(), ".fakeclaude", "logged-out"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.start()
+	if a := agentState(t, r, protocol.AgentClaudeCode); !a.Installed || a.LoggedIn {
+		t.Fatalf("before login = %+v", a)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	c, _, err := websocket.Dial(ctx, "ws://riftd/v1/agents/claude-code/login?cols=100&rows=30", &websocket.DialOptions{HTTPClient: r.client})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.CloseNow()
+	var out strings.Builder
+	var exit *protocol.TerminalMessage
+	for exit == nil {
+		typ, data, err := c.Read(ctx)
+		if err != nil {
+			t.Fatalf("read: %v; got %q", err, out.String())
+		}
+		if typ == websocket.MessageBinary {
+			before := strings.Contains(out.String(), "Paste code here if prompted > ")
+			out.Write(data)
+			if !before && strings.Contains(out.String(), "Paste code here if prompted > ") {
+				if err := c.Write(ctx, websocket.MessageBinary, []byte("c0de\r")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			continue
+		}
+		var m protocol.TerminalMessage
+		if json.Unmarshal(data, &m) == nil && m.Type == protocol.TerminalExit {
+			exit = &m
+		}
+	}
+	if exit.Code != 0 || !strings.Contains(out.String(), "https://fake.invalid/oauth/authorize") || !strings.Contains(out.String(), "Login successful.") {
+		t.Fatalf("exit %d; got %q", exit.Code, out.String())
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for !agentState(t, r, protocol.AgentClaudeCode).LoggedIn {
+		if time.Now().After(deadline) {
+			t.Fatal("still logged out after signing in")
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 }
