@@ -23,14 +23,20 @@ import (
 type memNet struct {
 	id   string
 	fail bool
+	// hang makes Up wait for its context, as tsnet does when it cannot reach the control server.
+	hang bool
 	keys *[]string
 	// state is where the node ID is kept between starts, as tsnet keeps it.
 	state  string
 	closed bool
 }
 
-func (n *memNet) Up(_ context.Context, key, _ string) error {
+func (n *memNet) Up(ctx context.Context, key, _ string) error {
 	*n.keys = append(*n.keys, key)
+	if n.hang {
+		<-ctx.Done()
+		return ctx.Err()
+	}
 	if n.fail {
 		return errors.New("tailnet down")
 	}
@@ -61,6 +67,7 @@ type rig struct {
 	opt  Options
 	keys []string
 	fail bool
+	hang bool
 	nets int
 	node string
 
@@ -84,7 +91,7 @@ func newRig(t *testing.T) *rig {
 				r.nets++
 				id = []byte(r.node + string(rune('A'+r.nets-1)))
 			}
-			return &memNet{id: string(id), fail: r.fail, keys: &r.keys, state: state}
+			return &memNet{id: string(id), fail: r.fail, hang: r.hang, keys: &r.keys, state: state}
 		},
 		Now:     func() time.Time { r.mu.Lock(); defer r.mu.Unlock(); return r.now },
 		Refresh: time.Hour,
@@ -266,6 +273,38 @@ func TestTailnetFailureFallsBackToRelay(t *testing.T) {
 	}
 	if m.Session().Network() != nil {
 		t.Fatal("network should be nil after tailnet failure")
+	}
+}
+
+func TestReopenDoesNotWaitForUnreachableTailnet(t *testing.T) {
+	r := newRig(t)
+	m := r.open(t)
+	if err := m.Login(context.Background(), r.login("admin", servertest.AdminPassword)); err != nil {
+		t.Fatal(err)
+	}
+	m.Close()
+
+	r.hang = true
+	r.opt.TailnetTimeout = 50 * time.Millisecond
+	done := make(chan *Manager, 1)
+	go func() {
+		m2, err := Open(context.Background(), r.opt)
+		if err != nil {
+			t.Error(err)
+		}
+		done <- m2
+	}()
+	select {
+	case m2 := <-done:
+		if m2 == nil {
+			return
+		}
+		t.Cleanup(m2.Close)
+		if st := m2.Status(); !st.LoggedIn || st.Tailnet || !st.ServerRelay {
+			t.Fatalf("status = %+v, want logged in over relay", st)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Open is still waiting for tailnet")
 	}
 }
 

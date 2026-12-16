@@ -125,6 +125,8 @@ type Options struct {
 	Refresh time.Duration
 	// OfflineAfter is how long rift-server may be unreachable before the status says offline; default one minute.
 	OfflineAfter time.Duration
+	// TailnetTimeout bounds joining tailnet at start and when direct comes back on; default 30 seconds.
+	TailnetTimeout time.Duration
 
 	// Start runs once the session is up (listeners, discovery); an error aborts the login.
 	Start func(s *Session) error
@@ -199,6 +201,9 @@ func Open(ctx context.Context, opt Options) (*Manager, error) {
 	if opt.OfflineAfter == 0 {
 		opt.OfflineAfter = time.Minute
 	}
+	if opt.TailnetTimeout == 0 {
+		opt.TailnetTimeout = 30 * time.Second
+	}
 	if opt.Kind == "" {
 		opt.Kind = protocol.KindComputer
 	}
@@ -259,14 +264,17 @@ func Open(ctx context.Context, opt Options) (*Manager, error) {
 		nw = m.network()
 	}
 	if nw != nil {
-		err := nw.Up(ctx, "", m.opt.Name)
+		// tsnet waits until it reaches the control server, so an unreachable one must not hold up the relay.
+		tctx, tcancel := context.WithTimeout(ctx, m.opt.TailnetTimeout)
+		defer tcancel()
+		err := nw.Up(tctx, "", m.opt.Name)
 		if err != nil {
 			_ = nw.Close()
 			nw = nil
 			// If this device logged in while tailnet was off, fetch a one-time key to join now.
-			if k, kerr := client.TailnetKey(ctx); kerr == nil && k != "" {
+			if k, kerr := client.TailnetKey(tctx); kerr == nil && k != "" {
 				if nw2 := m.network(); nw2 != nil {
-					err = nw2.Up(ctx, k, m.opt.Name)
+					err = nw2.Up(tctx, k, m.opt.Name)
 					if err != nil {
 						_ = nw2.Close()
 					} else {
@@ -419,7 +427,7 @@ func (m *Manager) attachTailnet(ctx context.Context, sess *Session) error {
 	if nw == nil {
 		return nil
 	}
-	tctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	tctx, cancel := context.WithTimeout(ctx, m.opt.TailnetTimeout)
 	defer cancel()
 	var authKey string
 	if _, err := os.Stat(m.path("tailnet")); errors.Is(err, os.ErrNotExist) {
