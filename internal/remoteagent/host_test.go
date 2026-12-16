@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -53,6 +54,8 @@ type pair struct {
 	st      *store.Store
 	// behalf records the onBehalfOf of every remote agent lookup.
 	behalf []string
+	// delegation, when set, is handed to every remote agent adapter as the execution device's delegation.
+	delegation *Delegation
 }
 
 func newPair(t *testing.T, caller auth.Principal, tweak ...func(*HostOptions, *tasks.Options)) *pair {
@@ -99,7 +102,7 @@ func newPair(t *testing.T, caller auth.Principal, tweak ...func(*HostOptions, *t
 			if deviceID != "dev-b" {
 				return nil, fmt.Errorf("找不到这台 Agent 设备")
 			}
-			return &Adapter{Client: p.srv.Client(), Endpoint: p.srv.URL, Engine: kind, PollWait: 300 * time.Millisecond}, nil
+			return &Adapter{Client: p.srv.Client(), Endpoint: p.srv.URL, Engine: kind, PollWait: 300 * time.Millisecond, Delegation: p.delegation}, nil
 		}})
 	if err != nil {
 		t.Fatal(err)
@@ -415,6 +418,63 @@ func TestRevokedShareStopsHostedRun(t *testing.T) {
 	got := p.wait(t, task.ID, protocol.TaskError)
 	if !strings.Contains(got.LastError, "授权已被收回") {
 		t.Fatalf("last error = %q", got.LastError)
+	}
+}
+
+// Dropping a delegated run means the share is gone, so the task stops as interrupted, as the execution device itself would stop it.
+func TestRevokedDelegationInterruptsHostedRun(t *testing.T) {
+	p := newPair(t, auth.Principal{UserID: "u_amy", Owner: true, Device: "dev-a", Delegated: true})
+	task := p.create(t, protocol.PermissionAsk, "[[slow]]")
+	p.wait(t, task.ID, protocol.TaskRunning)
+	p.onlyRun(t)
+	p.host.Revalidate(func(string, string, bool) bool { return false })
+	got := p.wait(t, task.ID, protocol.TaskInterrupted)
+	if !strings.Contains(got.LastError, "授权已被收回") {
+		t.Fatalf("last error = %q", got.LastError)
+	}
+}
+
+type httpErr int
+
+func (e httpErr) Error() string   { return fmt.Sprintf("rift-server %d", int(e)) }
+func (e httpErr) HTTPStatus() int { return int(e) }
+
+// When the agent device refuses a delegated poll first, only rift-server can say whether the share was really taken back.
+func TestRefusedDelegatedPollInterruptsOnlyWhenServerRevoked(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		server error
+		want   protocol.TaskStatus
+	}{
+		{"revoked", httpErr(http.StatusForbidden), protocol.TaskInterrupted},
+		{"still granted", nil, protocol.TaskError},
+		{"server unreachable", errors.New("dial tcp: connection refused"), protocol.TaskError},
+		{"server failing", httpErr(http.StatusInternalServerError), protocol.TaskError},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newPair(t, auth.Principal{UserID: "u_amy", Owner: true, Device: "dev-a", Delegated: true})
+			d, _ := newDelegation(t)
+			var server atomic.Pointer[error]
+			fetch := d.Fetch
+			d.Fetch = func(ctx context.Context, user, agent string) (protocol.DelegationTokenResponse, error) {
+				if e := server.Load(); e != nil {
+					return protocol.DelegationTokenResponse{}, *e
+				}
+				return fetch(ctx, user, agent)
+			}
+			p.delegation = d
+			task := p.create(t, protocol.PermissionAsk, "[[slow]]")
+			p.wait(t, task.ID, protocol.TaskRunning)
+			if tc.server != nil {
+				server.Store(&tc.server)
+			}
+			stranger := auth.Principal{UserID: "u_bob", Device: "dev-a"}
+			p.caller.Store(&stranger)
+			got := p.wait(t, task.ID, tc.want)
+			if tc.want == protocol.TaskInterrupted && !strings.Contains(got.LastError, "授权已被收回") {
+				t.Fatalf("last error = %q", got.LastError)
+			}
+		})
 	}
 }
 

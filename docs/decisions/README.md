@@ -150,3 +150,4 @@
 | [0099](0099-agent-install.md) | 一键安装 Agent：设备主人在设置里安装 Claude Code / agy，riftd 下载写死的官方脚本交给 bash、装到 `~/.local/bin`，命令查找兜底 `~/.local/bin`；登录用只跑登录命令的终端 | 生效 |
 | [0100](0100-provider-home-adoption.md) | 模型供应商的原始设备离开账号（被移除或重新加入换了 ID）后，读到列表时由手上有它密钥的设备把原始设备改成自己；还没读到账号设备时不接手，抢输了不影响读取 | 生效 |
 | [0101](0101-agent-login-env-and-cpu-check.md) | Claude Code 登录终端带 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`，否则有的网络下一直不出链接；Linux x86-64 上处理器缺 agy 需要的 PCLMUL 时拒绝安装和登录，并提示虚拟机改 CPU 类型 | 生效 |
+| [0102](0102-revoked-delegation-interrupts.md) | 代用授权被收回时，不管执行设备和 Agent 设备谁先刷新信任，任务都记为“已中断”：Agent 设备掐掉代跑时标明中断；执行设备被拒绝时先向服务端确认授权确实收回 | 生效 |

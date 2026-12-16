@@ -170,7 +170,7 @@ func (h *Host) reapIdle() {
 
 // Revalidate stops hosted runs whose caller may no longer use this device, e.g. after a share or delegation is revoked.
 func (h *Host) Revalidate(allowed func(userID, device string, delegated bool) bool) {
-	const reason = "这台设备的分享或授权已被收回，远端 Agent 已停止"
+	const reason = revokedReason
 	now := time.Now()
 	var drop []*hostedRun
 	h.mu.Lock()
@@ -182,7 +182,11 @@ func (h *Host) Revalidate(allowed func(userID, device string, delegated bool) bo
 	}
 	h.mu.Unlock()
 	for _, r := range drop {
-		r.shutdown(reason)
+		ev := protocol.Event{Type: protocol.EventError, Text: reason}
+		if r.delegated {
+			ev.Status = protocol.TaskInterrupted
+		}
+		r.end(ev)
 	}
 }
 
@@ -659,6 +663,15 @@ func (r *hostedRun) pump(ctx context.Context) {
 }
 
 func (r *hostedRun) shutdown(reason string) {
+	var ev protocol.Event
+	if reason != "" {
+		ev = protocol.Event{Type: protocol.EventError, Text: reason}
+	}
+	r.end(ev)
+}
+
+// end closes the run, telling its caller why with ev unless ev is empty.
+func (r *hostedRun) end(ev protocol.Event) {
 	r.mu.Lock()
 	if r.closed {
 		r.mu.Unlock()
@@ -667,10 +680,10 @@ func (r *hostedRun) shutdown(reason string) {
 	r.closed = true
 	r.mu.Unlock()
 
-	if reason != "" {
-		_, _ = r.evlog.Append(LogEntry{Kind: EntryEvent, Event: &protocol.Event{Type: protocol.EventError, Text: reason}})
+	if ev.Type != "" {
+		_, _ = r.evlog.Append(LogEntry{Kind: EntryEvent, Event: &ev})
 	}
-	_, _ = r.evlog.Append(LogEntry{Kind: EntryClosed, Error: reason})
+	_, _ = r.evlog.Append(LogEntry{Kind: EntryClosed, Error: ev.Text})
 	r.cancelPump()
 	_ = r.tunnel.Close()
 	_ = r.sess.Close()

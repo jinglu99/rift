@@ -427,7 +427,7 @@ func (c *Controller) pollLoop() {
 			}
 			consecutiveErrs++
 			if final(err) {
-				c.events <- protocol.Event{Type: protocol.EventError, Text: "Agent 设备上的会话已结束：" + err.Error()}
+				c.events <- c.refused(err)
 				return
 			}
 			if consecutiveErrs >= 5 {
@@ -467,6 +467,18 @@ func (c *Controller) pollLoop() {
 			return
 		}
 	}
+}
+
+// refused is the last event of a run the agent device turned away; a share already taken back on rift-server ends it as an interrupt.
+func (c *Controller) refused(err error) protocol.Event {
+	if c.delegation != nil {
+		ctx, cancel := context.WithTimeout(c.ctx, 10*time.Second)
+		defer cancel()
+		if c.delegation.Revoked(ctx) {
+			return protocol.Event{Type: protocol.EventError, Text: revokedReason, Status: protocol.TaskInterrupted}
+		}
+	}
+	return protocol.Event{Type: protocol.EventError, Text: "Agent 设备上的会话已结束：" + err.Error()}
 }
 
 func (c *Controller) Close() error {

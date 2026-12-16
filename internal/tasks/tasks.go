@@ -145,6 +145,8 @@ type task struct {
 	always       []string
 	turnErr      string
 	interrupting bool
+	// interruptWhy explains an interrupt that did not come from the user.
+	interruptWhy string
 	// paused stops the queue from advancing after an interrupted or failed turn, until Resume.
 	paused bool
 	idle   *time.Timer
@@ -1019,8 +1021,9 @@ func (m *Manager) pump(t *task, sess agent.Session) {
 	var err error
 	switch {
 	case t.interrupting:
-		t.interrupting = false
-		err = errors.Join(m.setStatus(ctx, t, protocol.TaskInterrupted, ""), m.pauseQueue(ctx, t))
+		why := t.interruptWhy
+		t.interrupting, t.interruptWhy = false, ""
+		err = errors.Join(m.setStatus(ctx, t, protocol.TaskInterrupted, why), m.pauseQueue(ctx, t))
 	case t.t.Status != protocol.TaskRunning && t.t.Status != protocol.TaskWaiting:
 	case t.turnErr != "":
 		err = errors.Join(m.setStatus(ctx, t, protocol.TaskError, t.turnErr), m.pauseQueue(ctx, t))
@@ -1102,6 +1105,11 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		}
 		return nil
 	case protocol.EventError:
+		// A remote agent stopped because its share was taken back ends the turn as an interrupt (decision 0102).
+		if ev.Status == protocol.TaskInterrupted && (t.t.Status == protocol.TaskRunning || t.t.Status == protocol.TaskWaiting) {
+			t.interrupting, t.interruptWhy = true, ev.Text
+			return nil
+		}
 		t.turnErr = ev.Text
 		return m.emit(ctx, t, ev)
 	case protocol.EventTurnDone:
@@ -1124,8 +1132,8 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		next, lastErr := protocol.TaskIdle, ""
 		switch {
 		case t.interrupting:
-			t.interrupting = false
-			next = protocol.TaskInterrupted
+			next, lastErr = protocol.TaskInterrupted, t.interruptWhy
+			t.interrupting, t.interruptWhy = false, ""
 		case ev.IsError || t.turnErr != "":
 			next, lastErr = protocol.TaskError, t.turnErr
 			if lastErr == "" {
