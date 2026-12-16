@@ -340,3 +340,93 @@ func TestRemovedWhileOfflineLogsOutAtStart(t *testing.T) {
 		t.Fatal("a removed device kept account.json")
 	}
 }
+
+// heldTransport holds the first /v1/account request after it is armed, until release is closed.
+type heldTransport struct {
+	rt      http.RoundTripper
+	armed   atomic.Bool
+	held    chan struct{}
+	release chan struct{}
+	holding atomic.Bool
+}
+
+func (h *heldTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if h.armed.Load() && r.URL.Path == "/v1/account" && h.holding.CompareAndSwap(false, true) {
+		close(h.held)
+		select {
+		case <-h.release:
+		case <-r.Context().Done():
+			return nil, r.Context().Err()
+		}
+	}
+	return h.rt.RoundTrip(r)
+}
+
+// Refreshes overlap when the server pushes a change while one is running, and the one that started earlier can
+// finish last. It must not put back, in memory or in the cached file, a share that a later refresh saw revoked.
+func TestOlderRefreshDoesNotUndoANewerTrust(t *testing.T) {
+	r := newRig(t)
+	hold := &heldTransport{rt: http.DefaultTransport, held: make(chan struct{}), release: make(chan struct{})}
+	r.opt.HTTP = &http.Client{Transport: hold, Timeout: 15 * time.Second}
+	bob := r.srv.User(t, "bob", "bob password")
+	m := r.open(t)
+	ctx := context.Background()
+	if err := m.Login(ctx, r.login("admin", servertest.AdminPassword)); err != nil {
+		t.Fatal(err)
+	}
+	admin := r.srv.Device(t, servertest.AdminLogin, servertest.AdminPassword, protocol.KindServer)
+	device := m.Status().DeviceID
+	// shares tells whether the snapshot in memory and the cached one list bob.
+	shares := func() (memory, cached bool) {
+		t.Helper()
+		trust, _ := m.Trust()
+		_, memory = trust.Shares[bob.Account.UserID]
+		b, err := os.ReadFile(filepath.Join(r.dir, "trust.json"))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(err)
+		}
+		return memory, strings.Contains(string(b), bob.Account.UserID)
+	}
+	waitForShares := func(want bool) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for memory, cached := shares(); memory != want || cached != want; memory, cached = shares() {
+			if time.Now().After(deadline) {
+				t.Fatalf("bob shared: memory = %v, file = %v, want %v", memory, cached, want)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	if _, err := r.srv.Server.PutShare(ctx, admin.DeviceCredential, device, protocol.PutShareRequest{UserID: bob.Account.UserID}); err != nil {
+		t.Fatal(err)
+	}
+	// The server pushes the change, which starts a refresh of its own; that one is over once the share is in use.
+	waitForShares(true)
+
+	// A refresh reads the share and then stalls before it can write the snapshot.
+	hold.armed.Store(true)
+	done := make(chan struct{})
+	go func() { defer close(done); m.RefreshNow(m.Session()) }()
+	select {
+	case <-hold.held:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the refresh was not held")
+	}
+	if err := r.srv.Server.DeleteShare(ctx, admin.DeviceCredential, device, bob.Account.UserID); err != nil {
+		t.Fatal(err)
+	}
+	// A later refresh sees the share gone.
+	m.RefreshNow(m.Session())
+	waitForShares(false)
+
+	// The earlier refresh finishes last and changes nothing.
+	close(hold.release)
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the held refresh did not finish")
+	}
+	if memory, cached := shares(); memory || cached {
+		t.Fatalf("the older refresh undid the newer one: bob shared: memory = %v, file = %v", memory, cached)
+	}
+}

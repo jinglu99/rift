@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"rift/internal/auth"
@@ -176,6 +177,13 @@ type Manager struct {
 	registered   bool
 	offlineSince time.Time
 	tryDirect    bool
+
+	// Refreshes overlap, and the one that started earlier can finish last. trustMu, trustReads and trustApplied
+	// keep them in order: a refresh replaces the snapshot only if no later read has been applied, so an older one
+	// cannot bring back a share that was revoked in between.
+	trustMu      sync.Mutex
+	trustReads   atomic.Uint64
+	trustApplied uint64
 }
 
 func (m *Manager) path(name string) string { return filepath.Join(m.opt.DataDir, name) }
@@ -597,6 +605,8 @@ func (m *Manager) RefreshNow(sess *Session) {
 		m.mu.Unlock()
 		return
 	}
+	// The ticket is taken when the read comes back, so the snapshot that came back latest wins.
+	read := m.trustReads.Add(1)
 	if a, err := sess.Client.Account(ctx); err == nil && a != sess.Client.Saved().Account {
 		sess.Client.SetAccount(a)
 		if err := serverclient.SaveJSON(m.path("account.json"), sess.Client.Saved()); err != nil {
@@ -604,20 +614,27 @@ func (m *Manager) RefreshNow(sess *Session) {
 		}
 	}
 	_, _ = sess.Client.Token(ctx)
-	if err := serverclient.SaveJSON(m.path("trust.json"), trust); err != nil {
-		log.Printf("保存信任缓存失败：%v", err)
-	}
-	m.mu.Lock()
-	if m.sess != sess {
-		m.mu.Unlock()
+	m.trustMu.Lock()
+	if read < m.trustApplied {
+		m.trustMu.Unlock()
 		return
 	}
-	old := m.trust
-	m.trust, m.offlineSince = trust, time.Time{}
-	m.mu.Unlock()
-	if m.opt.TrustChanged != nil {
-		m.opt.TrustChanged(old, trust)
+	saved := serverclient.SaveJSON(m.path("trust.json"), trust)
+	var old protocol.Trust
+	m.mu.Lock()
+	moved := m.sess != sess
+	if !moved {
+		old, m.trust, m.offlineSince, m.trustApplied = m.trust, trust, time.Time{}, read
 	}
+	m.mu.Unlock()
+	m.trustMu.Unlock()
+	if saved != nil {
+		log.Printf("保存信任缓存失败：%v", saved)
+	}
+	if moved || m.opt.TrustChanged == nil {
+		return
+	}
+	m.opt.TrustChanged(old, trust)
 }
 
 func (m *Manager) removed(sess *Session) {
