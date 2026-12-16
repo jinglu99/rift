@@ -339,3 +339,44 @@ func TestAPIRetryEventsAreStored(t *testing.T) {
 		t.Fatalf("reply %q", got)
 	}
 }
+
+// TestRefusedLoginFailsTheTaskAtOnce: a login the model service keeps refusing fails the task with one error,
+// long before Claude Code's ten retries would end, and the next message starts afresh.
+func TestRefusedLoginFailsTheTaskAtOnce(t *testing.T) {
+	r := newRiftd(t)
+	workdir := filepath.Join(r.home(), "proj")
+	if err := os.Mkdir(workdir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if code := r.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: workdir}, nil); code != 200 {
+		t.Fatalf("add workdir: %d", code)
+	}
+	var task protocol.Task
+	// Without the early stop this turn would retry for 20 s, past wait's deadline.
+	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: workdir, Agent: protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAsk, Prompt: "[[retry 401 10 2000]]", ClientMsgID: "a1"}, &task); code != 200 {
+		t.Fatalf("create: %d", code)
+	}
+	got := r.wait(task.ID, protocol.TaskError)
+	const want = "Claude Code 未登录，请在终端运行 claude 登录后重试"
+	if got.LastError != want {
+		t.Fatalf("last error %q", got.LastError)
+	}
+	var errs []string
+	for _, e := range r.events(task.ID) {
+		if e.Type == protocol.EventError {
+			errs = append(errs, e.Text)
+		}
+	}
+	if len(errs) != 1 || errs[0] != want {
+		t.Fatalf("errors %q", errs)
+	}
+
+	if code := r.do("POST", "/v1/tasks/"+task.ID+"/messages", protocol.SendMessageRequest{Text: "再试一次", ClientMsgID: "a2"}, nil); code != 202 {
+		t.Fatalf("send: %d", code)
+	}
+	r.wait(task.ID, protocol.TaskIdle)
+	if text := lastOf(r.events(task.ID), protocol.EventAssistantText).Text; text != "收到：再试一次" {
+		t.Fatalf("reply %q", text)
+	}
+}

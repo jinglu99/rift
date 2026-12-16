@@ -356,3 +356,32 @@ func TestErrorTexts(t *testing.T) {
 		t.Fatal("content that is not blocks was accepted")
 	}
 }
+
+// After a rejection, what Claude says about the request riftd aborted is not a second error.
+func TestAuthRejectionDropsLeftovers(t *testing.T) {
+	s, in := loneSession()
+	s.custom = true
+	s.abortGrace = time.Hour
+	defer close(s.done)
+	var out []protocol.Event
+	for _, ev := range []protocol.Event{
+		{Type: protocol.EventAPIRetry, RetryAttempt: 1, HTTPStatus: 401},
+		{Type: protocol.EventAPIRetry, RetryAttempt: 2, HTTPStatus: 401},
+		{Type: protocol.EventError, Text: "模型服务拒绝了这个密钥，请检查模型供应商设置里的密钥"},
+		{Type: protocol.EventError, Text: "API Error: Request was aborted."},
+		{Type: protocol.EventTurnDone, IsError: true},
+	} {
+		if e, ok := s.screen(ev); ok {
+			out = append(out, e)
+		}
+	}
+	if types(out) != "error" {
+		t.Fatalf("got %s", types(out))
+	}
+	for in.lines() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	if req, _ := in.first()["request"].(map[string]any); req["subtype"] != "interrupt" {
+		t.Fatalf("sent %v", in.first())
+	}
+}

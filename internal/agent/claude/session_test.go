@@ -848,3 +848,75 @@ func TestAPIRetryReachesTheTask(t *testing.T) {
 		t.Fatalf("a retried request that succeeds is no error: %+v", evs[5])
 	}
 }
+
+// A rejected key or login ends the turn at once instead of after Claude Code's ten retries (decision 0082).
+func TestAuthRejectionEndsTheTurn(t *testing.T) {
+	provider := agent.SessionSpec{CustomProvider: true, Env: []string{"ANTHROPIC_BASE_URL=https://gw.example.com", "ANTHROPIC_API_KEY=sk-secret"}}
+	for _, tc := range []struct {
+		name, prompt string
+		spec         agent.SessionSpec
+		want, text   string
+	}{
+		{"provider 401", "[[retry 401 10 2000]]", provider, "error", "模型服务拒绝了这个密钥，请检查模型供应商设置里的密钥"},
+		{"provider 403", "[[retry 403 10 2000]]", provider, "error", "模型服务拒绝了这个密钥，请检查模型供应商设置里的密钥"},
+		// The first 401 makes Claude Code refresh the OAuth token, so a subscription fails on the second.
+		{"subscription 401", "[[retry 401 10 2000]]", agent.SessionSpec{}, "api_retry,error", "Claude Code 未登录，请在终端运行 claude 登录后重试"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := start(t, t.TempDir(), tc.spec)
+			send(t, s, tc.prompt)
+			// The turn ends with the process, so the next turn starts with the key or login as it is then.
+			evs := untilClosed(t, s, 6*time.Second)
+			if g := types(evs); g != tc.want {
+				t.Fatalf("got %s, want %s", g, tc.want)
+			}
+			if e := evs[len(evs)-1]; e.Text != tc.text {
+				t.Fatalf("error %q", e.Text)
+			}
+		})
+	}
+}
+
+// untilClosed collects events until the process has exited; Claude Code's ten retries would take far longer than within.
+func untilClosed(t *testing.T, s agent.Session, within time.Duration) []protocol.Event {
+	t.Helper()
+	var got []protocol.Event
+	timeout := time.After(within)
+	for {
+		select {
+		case ev, ok := <-s.Events():
+			if !ok {
+				return got
+			}
+			got = append(got, ev)
+		case <-timeout:
+			t.Fatalf("still running; got %s", types(got))
+		}
+	}
+}
+
+func TestOneSubscription401IsRetried(t *testing.T) {
+	s := start(t, t.TempDir(), agent.SessionSpec{})
+	send(t, s, "[[retry 401 1 20]]")
+	evs := until(t, s, protocol.EventTurnDone)
+	if g := types(evs); g != "api_retry,text_delta,text_delta,assistant_text,turn_done" || evs[4].IsError {
+		t.Fatalf("got %s", g)
+	}
+}
+
+// A CLI that does not stop on interrupt is closed after AbortGrace, still with one error.
+func TestAuthRejectionClosesACLIThatIgnoresTheInterrupt(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	s, err := (&Adapter{Bin: fakeBin, AbortGrace: 200 * time.Millisecond}).Start(context.Background(), agent.SessionSpec{
+		SessionID: "sess-1", Workdir: home, CustomProvider: true, Env: []string{"ANTHROPIC_BASE_URL=https://gw.example.com", "ANTHROPIC_API_KEY=sk-secret"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	send(t, s, "[[retry 401 10 2000 deaf]]")
+	got := untilClosed(t, s, 6*time.Second)
+	if types(got) != "error" || got[0].Text != "模型服务拒绝了这个密钥，请检查模型供应商设置里的密钥" {
+		t.Fatalf("got %+v", got)
+	}
+}

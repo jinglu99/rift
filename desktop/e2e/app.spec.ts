@@ -648,6 +648,20 @@ test('says the model service is being retried until the reply comes', async () =
   await expect(notice).toHaveCount(0);
 });
 
+test('a login the model service keeps refusing fails the task at once with one error', async () => {
+  rig = await launch();
+  const { page } = rig;
+  // Claude Code alone would retry this for 30 s.
+  await newTask(rig, '[[retry 401 10 3000]]');
+  const error = page
+    .locator('.feed')
+    .getByText('Claude Code 未登录，请在终端运行 claude 登录后重试');
+  await expect(error).toHaveCount(1, { timeout: 10_000 });
+  await expect(page.getByRole('button', { name: '中断' })).toHaveCount(0);
+  await expect(page.locator('.banner-d', { hasText: '正在第' })).toHaveCount(0);
+  await expect(error).toHaveCount(1);
+});
+
 test('during a turn, queued messages wait for it and steered ones go in at once', async () => {
   rig = await launch();
   const { page } = rig;

@@ -23,6 +23,8 @@ import (
 
 type Adapter struct {
 	Bin string
+	// AbortGrace is how long a turn ended for a rejected key may take to stop before the process is closed; 0 means 5s.
+	AbortGrace time.Duration
 
 	detectMu    sync.Mutex
 	detectCache protocol.AgentInfo
@@ -217,6 +219,11 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 		replies: map[string]chan controlReply{},
 		plan:    spec.Plan,
 		custom:  spec.CustomProvider,
+
+		abortGrace: a.AbortGrace,
+	}
+	if s.abortGrace == 0 {
+		s.abortGrace = 5 * time.Second
 	}
 	go s.read(stdout)
 	if err := s.control("initialize", map[string]any{"hooks": initHooks}); err != nil {
@@ -245,6 +252,10 @@ type session struct {
 	exitErr error
 	plan    bool // the mode last reported, so the mode Claude repeats in every init is passed on once
 	custom  bool // a third-party provider run, whose authentication failures are about the provider's key
+
+	abortGrace  time.Duration
+	authRetries int  // consecutive retries the model service refused for the key or login
+	rejected    bool // the process is being ended for a refused key or login; what Claude still says is dropped
 }
 
 func (s *session) Events() <-chan protocol.Event { return s.events }
@@ -263,7 +274,7 @@ func (s *session) read(stdout io.Reader) {
 			continue
 		}
 		for _, ev := range parseLine(sc.Bytes(), s.custom) {
-			if s.track(ev) {
+			if ev, ok := s.screen(ev); ok && s.track(ev) {
 				s.events <- ev
 			}
 		}
@@ -300,6 +311,51 @@ func exitText(err error) string {
 		return "Claude Code 意外退出"
 	}
 	return "Claude Code 已退出"
+}
+
+// screen ends a turn whose key or login the model service refuses, instead of letting Claude Code retry
+// it for minutes (decision 0082). The turn ends with the process: the next turn starts a new one, with the
+// key or login as it is by then. false drops an event; after a refusal that is everything Claude still says.
+func (s *session) screen(ev protocol.Event) (protocol.Event, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case s.rejected:
+		if ev.Type == protocol.EventTurnDone {
+			go s.Close()
+		}
+		return ev, false
+	case ev.Type == protocol.EventTurnDone:
+		s.authRetries = 0
+		return ev, true
+	case ev.Type != protocol.EventAPIRetry:
+		return ev, true
+	case ev.HTTPStatus != http.StatusUnauthorized && ev.HTTPStatus != http.StatusForbidden:
+		s.authRetries = 0
+		return ev, true
+	}
+	s.authRetries++
+	// On a subscription Claude Code answers the first 401 by refreshing its OAuth token; a second one stays refused.
+	if !s.custom && s.authRetries < 2 {
+		return ev, true
+	}
+	s.rejected = true
+	go s.abort()
+	return protocol.Event{Type: protocol.EventError, Text: errorText("authentication_failed", nil, s.custom)}, true
+}
+
+// abort interrupts the turn like the stop button does; screen closes the process once the turn has ended,
+// abort closes it if that takes too long.
+func (s *session) abort() {
+	if err := s.control("interrupt", nil); err != nil {
+		_ = s.Close()
+		return
+	}
+	select {
+	case <-s.done:
+	case <-time.After(s.abortGrace):
+		_ = s.Close()
+	}
 }
 
 // track records pending requests and the plan mode; false drops an event that repeats the known mode.
