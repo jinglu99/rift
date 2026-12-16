@@ -49,6 +49,7 @@
 | [thinking-display.md](plans/thinking-display.md) | 对话页显示“思考中”动画、模型返回的思考过程，以及步骤在右侧栏看详情 |
 | [agent-profiles.md](plans/agent-profiles.md) | Agent 配置：设置里管理 Agent + 额度 + 模型 + 推理强度的组合，输入框只选一条（进行中，决策 0090） |
 | [lazy-history.md](plans/lazy-history.md) | 任务历史按需加载：刷新只推任务列表，点开任务才拉历史（草稿，待确认） |
+| [fork-and-context.md](plans/fork-and-context.md) | 分叉对话（可选新建 worktree）、上下文用量、消息时间和运行时长（草稿，待确认） |
 
 ## feedback
 
