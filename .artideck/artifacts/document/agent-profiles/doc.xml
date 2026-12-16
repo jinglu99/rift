@@ -1,0 +1,154 @@
+<doc>
+  <h1 id="5S_HpDvZ">Agent 配置：设置里管理，会话里只选一条</h1>
+  <p id="1Q8zSp31">这是第 1 轮之后整理成的完整设计。有不对的地方直接评论；看完后在文末选“通过”或“需要修改”并提交。</p>
+  <h2 id="1JWp-uR9">为什么做</h2>
+  <p id="XIr6zWyT">现在新建任务和任务页的输入框工具栏里，“额度”（Claude Code 登录 / 某个模型供应商）和“Agent 和模型”是分开的菜单（决策 0082），每次都要依次选引擎、额度、模型；推理强度完全没有。常用的组合往往只有两三个，逐项选既慢又容易选错（<i>我的猜测</i>）。把组合固化成“Agent 配置”，在设置里统一管理，会话里只选一条。</p>
+  <h2 id="mK_Tu1-j">已定</h2>
+  <ul id="8n-Dvays">
+    <li id="ZGiBMXe2">设置里新增“Agent 配置”页；会话输入框里不再有单独的 Agent、模型、额度选择，只有一个配置选择器，要新组合就新增一条配置（你定的）。</li>
+    <li id="f0I9rAd7">一条配置 = Agent（Claude Code / agy）+ 额度（该 Agent 的登录，或某个模型供应商）+ 模型 + 默认推理强度；不含 Agent 设备，Agent 设备仍在工具栏单独选（第 1 轮，接受推荐）。</li>
+    <li id="lx8y4Sg_">配置跟账号走：存在 rift-server，同账号所有设备看到同一份（第 1 轮，接受推荐）。</li>
+    <li id="0Nlw3rjW">会话里可以临时改推理强度：在配置选择器菜单底部，默认取配置里的值，只影响这次会话（第 1 轮，接受推荐）。</li>
+    <li id="KqxMasNd">任务进行中可以切配置；本期只允许切到 Agent 和额度都相同的配置（等于换模型和推理强度）。跨 Agent / 额度且不丢上下文的切换要单独好好设计，后续做（第 1 轮，你的批注）。</li>
+    <li id="ljme986X">推理强度档位：默认 / 低 / 中 / 高 / 很高 / 最高，对应 <code>low</code>–<code>max</code>；“默认”表示不传参数（第 1 轮，接受推荐）。</li>
+    <li id="skSdpMyd">不自动生成配置：没有任何配置时，选择器提示“去设置添加 Agent 配置”，开始按钮不可用（第 1 轮，你选的）。</li>
+    <li id="f_1MV0Jv">本期只做桌面端和网页版；手机端等 M4 恢复时跟上，协议和 <code>shared/</code> 类型这次一起准备好（第 1 轮，接受推荐）。</li>
+    <li id="EwCJtNyV">作为单独功能插队，不并进 M5，基于最新 dev 开工；技术方案叫 <code>docs/plans/agent-profiles.md</code>（你定的）。</li>
+  </ul>
+  <h2 id="yixmVeFR">目标与不做</h2>
+  <ul id="cTLKTSfb">
+    <li id="b28cP48R"><b>目标</b>：设置里增删改配置；新建任务和任务页都只用一个配置选择器；推理强度真正传给 Claude Code。</li>
+    <li id="5ulGKVwF"><b>不做</b>：运行中跨 Agent / 跨额度切换（后续单独设计）；配置排序拖拽；手机端界面；按配置限制分享用户能用什么。</li>
+    <li id="oB0YmqR4"><b>不能变</b>：OAuth 订阅路径不设 <code>ANTHROPIC_BASE_URL</code>、不转发 OAuth token；rift-server 不存任何密钥（配置里本来就没有）。</li>
+  </ul>
+  <h2 id="y23_vSeV">查到的事实</h2>
+  <ul id="PBeL2a43">
+    <li id="IPfFH52I">Claude Code 启动参数有 <code>--effort low|medium|high|xhigh|max</code>；运行中修改疑似走 <code>apply_flag_settings</code> 控制请求的 <code>effortLevel</code>，<b>实现时先用真实 CLI 验证</b>。</li>
+    <li id="rpir4FyZ">agy 的普通命令行有 <code>--effort</code>，但 riftd 用的 <code>agy acp</code> 模式没有这个参数，所以 agy 配置本期不支持推理强度（编辑页这一项灰掉，写“agy 暂不支持”）。</li>
+    <li id="FuH4YyBv">任务现有字段：<code>agent</code>、<code>provider_id</code>、<code>model</code>、<code>agent_device_id</code>；运行中切模型走 <code>SetModel</code>（Claude Code <code>set_model</code>、agy <code>session/set_model</code>）。</li>
+    <li id="-OOMlZd6">模型供应商元数据经 rift-server 同步，写入带 <code>revision</code> 乐观锁（<code>internal/protocol/provider.go</code>）。</li>
+  </ul>
+  <h2 id="d4qGIw34">设计</h2>
+  <h3 id="vYglugly">数据</h3>
+  <p id="Oe7dZhgH"><code>internal/protocol</code> 新增 <code>AgentProfile</code>（<code>shared/types.ts</code> 同步）：</p>
+  <table id="I3McDYgt">
+    <tr>
+      <th>
+        <p>字段</p>
+      </th>
+      <th>
+        <p>含义</p>
+      </th>
+    </tr>
+    <tr>
+      <td>
+        <p><code>id</code></p>
+      </td>
+      <td>
+        <p>服务端生成</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>name</code></p>
+      </td>
+      <td>
+        <p>用户起的名字；留空时界面显示“Agent · 模型 · 强度”</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>agent</code></p>
+      </td>
+      <td>
+        <p><code>claude-code</code> / <code>agy</code></p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>provider_id</code></p>
+      </td>
+      <td>
+        <p>空 = 该 Agent 自己的登录；否则是模型供应商 ID</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>model</code></p>
+      </td>
+      <td>
+        <p>空 = 默认模型</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>effort</code></p>
+      </td>
+      <td>
+        <p>空 = 默认；否则 <code>low|medium|high|xhigh|max</code></p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>revision</code> / <code>updated_at</code></p>
+      </td>
+      <td>
+        <p>同供应商的乐观锁</p>
+      </td>
+    </tr>
+  </table>
+  <p id="pFzQ23E1">任务和 <code>CreateTaskRequest</code> 增加可选的 <code>effort</code> 和 <code>profile_id</code>。任务创建时把配置展开成具体字段存下（<code>agent</code>、<code>provider_id</code>、<code>model</code>、<code>effort</code>），<code>profile_id</code> 只用来显示名字；之后改或删配置不影响已有任务。新增字段都是可选的，不需要把 <code>protocol.Version</code> 加一（<i>我的判断</i>）。</p>
+  <h3 id="8TOE78Dq">存取与同步</h3>
+  <ul id="q79no7Fh">
+    <li id="bGGgWHIm">rift-server 新增 <code>/v1/agent-profiles</code> 的增删改查，按账号隔离，写入要带读到的 <code>revision</code>，冲突返回 409。</li>
+    <li id="zCJ04W4Y">riftd 在本地 socket 上提供同名接口转发给服务端，并在 SQLite 留一份最后同步的副本；服务端连不上时只读这份副本并标 <code>synced:false</code>，此时编辑被拒并提示“服务端连不上，暂时不能修改”（<i>我的判断</i>，与供应商一致）。</li>
+    <li id="c8fX4Xwy">远程请求（tailnet / 中转）默认拒绝这些接口，只有设备主人能用。</li>
+    <li id="XK1i1Q0A">未登录账号的设备：配置只存在本机 riftd（<i>我的判断</i>，按供应商未登录时的现有做法对齐）。</li>
+    <li id="daxeUG1G">网页版：网页没有本机 riftd，改为用网页已有的账号登录直接调 rift-server 的 <code>/v1/agent-profiles</code>，能看也能改（配置里没有密钥，不经过任何设备）。网页上模型供应商本来就不可用（决策 0077），所以带供应商的配置在网页上不可选，写“网页版暂不支持模型供应商”（<i>我的判断</i>）。</li>
+  </ul>
+  <h3 id="vXceEhVm">设置页</h3>
+  <ul id="0KiRIWAZ">
+    <li id="MLMvWw3z">设置导航新增“Agent 配置”，放在“模型供应商”前面。</li>
+    <li id="S_a_uEng">列表：每条一行，显示名字、Agent 图标、额度、模型、推理强度；在本机用不了的行写原因（如“未安装 agy”“供应商在本机不可用”）。空列表时显示说明和“添加配置”按钮。</li>
+    <li id="MmrASU_S">编辑页（新增和修改共用）：名称、Agent、额度（该 Agent 的登录 + 已配置的模型供应商）、模型（列表来自所选额度，沿用 <code>modelChoices</code>，可选“默认模型”）、推理强度。换 Agent 或额度时模型重置为默认。删除要二次确认。</li>
+  </ul>
+  <h3 id="BZp6HHbu">输入框里的配置选择器</h3>
+  <ul id="F2BEZ2eH">
+    <li id="Qs9JbQ2h">取代决策 0082 里的“额度”菜单和“Agent 和模型”按钮，位置在 Agent 设备之后；按钮显示配置名（或“Agent · 模型”），悬停提示写全部字段。</li>
+    <li id="1EP0-fMN">选了带模型供应商的配置时，沿用现在的做法：隐藏 Agent 设备选择，Agent 在执行设备上运行；可用性按执行设备判断。本期不做“供应商额度 + 另一台设备上的 Agent”（<i>我的判断</i>）。</li>
+    <li id="As3zyu_0">在别人分享给我的设备上：对方的模型供应商对我不可见，只有“用 Agent 自己登录”的配置能选；一条都没有时按钮显示“没有能在这台设备上用的配置”，菜单里给“管理 Agent 配置…”（<i>我的判断</i>，这是不自动生成配置的直接结果）。</li>
+    <li id="0CTtJppm">菜单上半部分是全部配置，在当前 Agent 设备上用不了的不可选并写原因（沿用 0082 的不可选菜单项）；最后一项“管理 Agent 配置…”跳到设置页。</li>
+    <li id="cR09i2IG">菜单下半部分是“推理强度”一组，默认勾选当前配置的值；Agent 是 agy 时不显示。</li>
+    <li id="vytK2sQU">新建任务默认选上次用过的配置（桌面端本地记住）；上次的配置已删除或不可用时选第一条可用的。</li>
+    <li id="Ux2smVUO">任务页：Agent 和额度与当前任务相同的配置可选（切换 = 换模型 + 推理强度），其余不可选，写“换 Agent 或额度要新开任务”。</li>
+    <li id="jFsAU92e">没有任何配置：按钮显示“添加 Agent 配置”，点开直接去设置；开始按钮不可用。</li>
+  </ul>
+  <h3 id="nwyPJeWe">Agent 启动和运行中修改</h3>
+  <ul id="ZgHw5qvt">
+    <li id="09cjOcFj">Claude Code：<code>effort</code> 非空时启动参数加 <code>--effort</code>；运行中修改发控制请求，并记一条新的 <code>effort</code> 事件（与 <code>model</code> 事件同样处理），恢复会话时用最新值。</li>
+    <li id="8vAs94oF">如果真实 CLI 不支持运行中修改：改为在下一轮对话开始前用 <code>--resume</code> 带新参数重启进程，上下文不丢（<i>我的判断，作为后备</i>）。</li>
+    <li id="qre5j0dj">agy：忽略 <code>effort</code>；riftd 收到 agy 任务带 <code>effort</code> 时拒绝并报错，防止界面以外的调用误以为生效了。</li>
+    <li id="uJ7R13Ef">带模型供应商的 Claude Code 配置照常提供推理强度、照常传 <code>--effort</code>；供应商不认时由 Agent 报错，任务里看得到（<i>我的判断</i>）。</li>
+  </ul>
+  <h2 id="DqDy3SIx">失败情况</h2>
+  <ul id="7EEZsXSV">
+    <li id="-QlzhfgS">配置指向的供应商被删：配置仍在列表里，标“供应商已删除”，不可选，编辑页提示换一个额度。</li>
+    <li id="FV4diMeT">配置里的模型不在当前列表里：照样能选（沿用现在对未知模型的处理），任务启动后由 Agent 报错。</li>
+    <li id="GfL9m2Nh">两台设备同时修改同一条配置：后写的收到 409，界面提示“配置已在别处修改”并重新读取。</li>
+  </ul>
+  <h2 id="cASR97Dq">测试</h2>
+  <ul id="zDxlv-Y3">
+    <li id="1j_GK6QV">Go：服务端增删改查、乐观锁冲突、跨账号访问被拒；riftd 远程调用被拒、离线副本只读；Claude Code 启动参数带 <code>--effort</code>、OAuth 路径仍不设 <code>ANTHROPIC_BASE_URL</code>；agy 任务带 <code>effort</code> 被拒；运行中修改推理强度（假 Agent）。</li>
+    <li id="nUcmH5ht">shared / 桌面端单测：配置在各设备上的可用性和原因、默认选中规则、任务页可切范围。</li>
+    <li id="ZfhHlqJk">e2e：添加配置 → 新建任务用它启动 → 任务页切推理强度；没有配置时开始按钮不可用。网页版走同一套界面。</li>
+  </ul>
+  <h2 id="-2gG5_eM">交给实现时的工作</h2>
+  <ul id="Ly851sEY">
+    <li id="Am29KsOy">先在画板 <code>.artideck/artifacts/artboard/mobile-ui/</code> 补两张稿：设置页 Agent 配置（列表、编辑、空状态）和输入框配置选择器菜单，确认后再写界面（项目规定界面以画板为准）。</li>
+    <li id="ibBrcDTK">写技术方案 <code>docs/plans/agent-profiles.md</code>；新写决策（取代 0082 中“额度”菜单和“Agent 和模型”按钮两条），登记索引；<code>docs/design/accounts-and-devices.md</code> 里新建任务的选择部分同步更新。</li>
+    <li id="dk9Tyf32">本文档：<code>document/agent-profiles</code>（<code>.artideck/artifacts/document/agent-profiles/doc.xml</code>），第 1 轮的七个问题都在这里定下，结论见“已定”。</li>
+  </ul>
+  <h2 id="zETHVyw3">确认</h2>
+  <p id="9VSqNN5J">这份设计可以开工吗？<ask id="approve-2"><option value="approve">通过</option><option value="revise">需要修改</option></ask></p>
+</doc>
+
