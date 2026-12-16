@@ -35,7 +35,8 @@ export type EventType =
   | 'init_script_output'
   | 'init_script_done'
   | 'plan_mode'
-  | 'model';
+  | 'model'
+  | 'api_retry';
 export type SendMode = 'queue' | 'steer';
 
 export type StepStatus = 'completed' | 'failed' | 'stopped';
@@ -222,6 +223,11 @@ export type Event = {
   background?: boolean;
   step_status?: StepStatus;
   cost_usd?: number;
+  // api_retry: attempt retry_attempt of retry_max, the next one retry_delay_ms later; no http_status means no response.
+  retry_attempt?: number;
+  retry_max?: number;
+  retry_delay_ms?: number;
+  http_status?: number;
   raw?: unknown;
   // Set on queue events: the whole queue after the change; missing means empty.
   queue?: QueuedMessage[];

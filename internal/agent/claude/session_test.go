@@ -833,3 +833,18 @@ func TestAgentSeesWorkdirAsGiven(t *testing.T) {
 		}
 	}
 }
+
+func TestAPIRetryReachesTheTask(t *testing.T) {
+	s := start(t, t.TempDir(), agent.SessionSpec{})
+	send(t, s, "[[retry 529 2 20]]")
+	evs := until(t, s, protocol.EventTurnDone)
+	if g := types(evs); g != "api_retry,api_retry,text_delta,text_delta,assistant_text,turn_done" {
+		t.Fatalf("got %s", g)
+	}
+	if r := evs[1]; r.RetryAttempt != 2 || r.RetryMax != 10 || r.RetryDelayMS != 20 || r.HTTPStatus != 529 || r.Text != "" {
+		t.Fatalf("retry %+v", r)
+	}
+	if evs[5].IsError {
+		t.Fatalf("a retried request that succeeds is no error: %+v", evs[5])
+	}
+}

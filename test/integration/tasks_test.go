@@ -308,3 +308,34 @@ func TestSubagentEventsKeepParent(t *testing.T) {
 		t.Fatalf("parents %v, want %v", got, want)
 	}
 }
+
+// TestAPIRetryEventsAreStored: a turn whose model request is retried keeps the retries in its log, then ends normally.
+func TestAPIRetryEventsAreStored(t *testing.T) {
+	r := newRiftd(t)
+	workdir := filepath.Join(r.home(), "proj")
+	if err := os.Mkdir(workdir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if code := r.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: workdir}, nil); code != 200 {
+		t.Fatalf("add workdir: %d", code)
+	}
+	var task protocol.Task
+	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: workdir, Agent: protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAsk, Prompt: "[[retry 0 2 30]]", ClientMsgID: "r1"}, &task); code != 200 {
+		t.Fatalf("create: %d", code)
+	}
+	r.wait(task.ID, protocol.TaskIdle)
+	var retries []protocol.Event
+	evs := r.events(task.ID)
+	for _, e := range evs {
+		if e.Type == protocol.EventAPIRetry {
+			retries = append(retries, e)
+		}
+	}
+	if len(retries) != 2 || retries[1].RetryAttempt != 2 || retries[1].RetryMax != 10 || retries[1].HTTPStatus != 0 || retries[1].Seq == 0 {
+		t.Fatalf("retries %+v", retries)
+	}
+	if got := lastOf(evs, protocol.EventAssistantText).Text; got != "重试后成功" {
+		t.Fatalf("reply %q", got)
+	}
+}

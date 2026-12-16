@@ -85,6 +85,9 @@ const (
 	EventPlanMode EventType = "plan_mode"
 	// EventModel records a runtime model switch; Model is the new model ID.
 	EventModel EventType = "model"
+	// EventAPIRetry says a model request failed and the agent will retry it; only the Retry fields and
+	// HTTPStatus are set, never the error text (decision 0082).
+	EventAPIRetry EventType = "api_retry"
 )
 
 // StepStatus is how an agent task ended.
@@ -134,13 +137,18 @@ type Event struct {
 	PlanMode bool           `json:"plan_mode,omitempty"`
 	Model    string         `json:"model,omitempty"`
 	// ParentToolUseID is set on events a sub-agent produced: the Agent tool call they belong to.
-	ParentToolUseID string          `json:"parent_tool_use_id,omitempty"`
-	Status          TaskStatus      `json:"status,omitempty"`
-	AgentTaskID     string          `json:"agent_task_id,omitempty"`
-	Background      bool            `json:"background,omitempty"`
-	StepStatus      StepStatus      `json:"step_status,omitempty"`
-	CostUSD         float64         `json:"cost_usd,omitempty"`
-	Raw             json.RawMessage `json:"raw,omitempty"`
+	ParentToolUseID string     `json:"parent_tool_use_id,omitempty"`
+	Status          TaskStatus `json:"status,omitempty"`
+	AgentTaskID     string     `json:"agent_task_id,omitempty"`
+	Background      bool       `json:"background,omitempty"`
+	StepStatus      StepStatus `json:"step_status,omitempty"`
+	CostUSD         float64    `json:"cost_usd,omitempty"`
+	// RetryAttempt of RetryMax comes with api_retry, the next try RetryDelayMS later; HTTPStatus 0 means no response.
+	RetryAttempt int             `json:"retry_attempt,omitempty"`
+	RetryMax     int             `json:"retry_max,omitempty"`
+	RetryDelayMS int64           `json:"retry_delay_ms,omitempty"`
+	HTTPStatus   int             `json:"http_status,omitempty"`
+	Raw          json.RawMessage `json:"raw,omitempty"`
 	// Queue and QueuePaused are set on queue events; an empty queue is omitted.
 	Queue       []QueuedMessage `json:"queue,omitempty"`
 	QueuePaused bool            `json:"queue_paused,omitempty"`

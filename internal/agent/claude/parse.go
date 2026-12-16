@@ -31,6 +31,11 @@ type message struct {
 	Summary        string `json:"summary"`
 	// init and status report Claude's permission mode; riftd only tells plan from not plan.
 	PermissionMode string `json:"permissionMode"`
+	// api_retry; error_status is null when the request got no response at all.
+	Attempt      int   `json:"attempt"`
+	MaxRetries   int   `json:"max_retries"`
+	RetryDelayMS int64 `json:"retry_delay_ms"`
+	ErrorStatus  *int  `json:"error_status"`
 }
 
 // controlReply is Claude's answer to a control request riftd sent.
@@ -106,7 +111,7 @@ type streamEvent struct {
 
 // quietSystem are system subtypes that carry nothing a client needs; init is also dropped
 // because it enumerates the device's local skills, plugins and MCP servers.
-var quietSystem = map[string]bool{"init": true, "status": true, "hook_started": true, "hook_response": true, "api_retry": true,
+var quietSystem = map[string]bool{"init": true, "status": true, "hook_started": true, "hook_response": true,
 	"task_progress": true, "task_updated": true, "control_request_progress": true}
 
 // parseLine maps one stdout line to client events. A permission request also returns its input
@@ -187,6 +192,13 @@ func parseMessage(m message, line []byte, customProvider bool) []protocol.Event 
 			return []protocol.Event{{Type: protocol.EventPlanMode, PlanMode: m.PermissionMode == "plan"}}
 		case quietSystem[m.Subtype]:
 			return nil
+		case m.Subtype == "api_retry":
+			// Claude's error category is left out: what reaches clients is only numbers (decision 0082).
+			ev := protocol.Event{Type: protocol.EventAPIRetry, RetryAttempt: m.Attempt, RetryMax: m.MaxRetries, RetryDelayMS: m.RetryDelayMS}
+			if m.ErrorStatus != nil {
+				ev.HTTPStatus = *m.ErrorStatus
+			}
+			return []protocol.Event{ev}
 		case m.Subtype == "task_started":
 			return []protocol.Event{{Type: protocol.EventTaskStarted, ToolUseID: m.ToolUseID, AgentTaskID: m.TaskID, Background: m.IsBackgrounded}}
 		case m.Subtype == "task_notification":

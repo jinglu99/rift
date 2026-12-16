@@ -212,6 +212,28 @@ func TestParseTaskMessages(t *testing.T) {
 	}
 }
 
+// The retry counters reach clients; Claude's error category does not (decision 0082).
+func TestParseAPIRetry(t *testing.T) {
+	for _, tc := range []struct {
+		name, line string
+		want       protocol.Event
+	}{
+		{"http status", `{"type":"system","subtype":"api_retry","attempt":3,"max_retries":10,"retry_delay_ms":2150,"error_status":429,"error":"rate_limit","uuid":"u","session_id":"s"}`,
+			protocol.Event{Type: protocol.EventAPIRetry, RetryAttempt: 3, RetryMax: 10, RetryDelayMS: 2150, HTTPStatus: 429}},
+		{"no response", `{"type":"system","subtype":"api_retry","attempt":1,"max_retries":10,"retry_delay_ms":500,"error_status":null,"error":"unknown"}`,
+			protocol.Event{Type: protocol.EventAPIRetry, RetryAttempt: 1, RetryMax: 10, RetryDelayMS: 500}},
+		{"sub-agent", `{"type":"system","subtype":"api_retry","parent_tool_use_id":"toolu_a","attempt":2,"max_retries":10,"retry_delay_ms":1000,"error_status":529,"error":"server_error"}`,
+			protocol.Event{Type: protocol.EventAPIRetry, RetryAttempt: 2, RetryMax: 10, RetryDelayMS: 1000, HTTPStatus: 529, ParentToolUseID: "toolu_a"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			evs := parseLine([]byte(tc.line), false)
+			if len(evs) != 1 || !reflect.DeepEqual(evs[0], tc.want) {
+				t.Fatalf("got %+v\nwant %+v", evs, tc.want)
+			}
+		})
+	}
+}
+
 func TestControlRequestProgressIsQuiet(t *testing.T) {
 	line := `{"type":"system","subtype":"control_request_progress","request_id":"riftd_3","status":"started","uuid":"u","session_id":"s"}`
 	if evs := parseLine([]byte(line), false); len(evs) != 0 {

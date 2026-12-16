@@ -8,6 +8,10 @@
 //	[[stream]]          streams 60 paragraphs at once, then one every 100ms for 60s or until interrupted
 //	[[cancelperm]]      asks for Bash, then withdraws the request with control_cancel_request
 //	[[crash]]           exits with status 3 mid-turn
+//	[[retry <status> <n> [ms] [deaf]]]
+//	                    fails its model request like Claude Code 2.1.336: n system/api_retry messages (attempt 1..n of 10,
+//	                    error_status <status>, 0 for no response) <ms> apart (default 100); an interrupt ends the turn
+//	                    unless deaf is given. Then n < 10 replies "重试后成功", n >= 10 gives up with Claude's API error
 //	[[recall]]          replies with the previous user message of this session (proves --resume)
 //	[[pwd]]             replies "cwd: <working directory>"
 //	[[env]]             replies with the model provider variables as Claude Code resolves them (empty or unset show as "-"):
@@ -686,6 +690,8 @@ func (f *fake) turn(text string) {
 		f.planTurn()
 	case text == "[[enterplan]]":
 		f.enterPlanTurn()
+	case strings.HasPrefix(text, "[[retry "):
+		f.retryTurn(strings.Fields(strings.TrimSuffix(strings.TrimPrefix(text, "[[retry "), "]]")))
 	case text == "[[crash]]":
 		f.delta("要崩溃了")
 		os.Exit(3)
@@ -840,6 +846,54 @@ func (f *fake) enterPlanTurn() {
 	f.setMode("plan")
 	f.toolResult(id, "Entered plan mode. You should now focus on exploring the codebase and designing an implementation approach.", false)
 	f.reply("好，我先出计划")
+}
+
+// retryTurn emits api_retry the way Claude Code reports a retryable API error, then succeeds or gives up.
+func (f *fake) retryTurn(args []string) {
+	status, n, ms := 503, 3, 100
+	if len(args) > 0 {
+		status, _ = strconv.Atoi(args[0])
+	}
+	if len(args) > 1 {
+		n, _ = strconv.Atoi(args[1])
+	}
+	if len(args) > 2 {
+		ms, _ = strconv.Atoi(args[2])
+	}
+	deaf := len(args) > 3 && args[3] == "deaf"
+	category := map[int]string{401: "authentication_failed", 403: "authentication_failed", 429: "rate_limit"}[status]
+	if category == "" {
+		category = "server_error"
+	}
+	const maxRetries = 10
+	for i := 1; i <= n; i++ {
+		var errStatus any = status
+		if status == 0 {
+			errStatus, category = nil, "unknown"
+		}
+		f.emit(map[string]any{"type": "system", "subtype": "api_retry", "attempt": i, "max_retries": maxRetries, "retry_delay_ms": ms,
+			"error_status": errStatus, "error": category, "uuid": fmt.Sprintf("retry-%d", i), "session_id": f.session})
+		wait := time.After(time.Duration(ms) * time.Millisecond)
+		for waiting := true; waiting; {
+			select {
+			case <-f.interrupt:
+				if !deaf {
+					f.result(true, "", "error_during_execution")
+					return
+				}
+			case <-wait:
+				waiting = false
+			}
+		}
+	}
+	if n < maxRetries {
+		f.reply("重试后成功")
+		return
+	}
+	msg := fmt.Sprintf("API Error: %d {\"type\":\"error\",\"error\":{\"message\":\"request failed\"}}", status)
+	f.emit(map[string]any{"type": "assistant", "session_id": f.session, "parent_tool_use_id": nil, "error": category,
+		"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "text", "text": msg}}}})
+	f.result(true, msg, "success")
 }
 
 func (f *fake) reply(s string) {
