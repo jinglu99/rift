@@ -40,7 +40,7 @@ func CLIVersion(ctx context.Context, bin string) (string, bool) {
 }
 
 // LookPath finds bin on PATH, then in ~/.local/bin: the service's PATH is fixed when it is registered and may lack
-// the directory the official installers use (decision 0096).
+// the directory the official installers use (decision 0099).
 func LookPath(bin string) (string, error) {
 	path, err := exec.LookPath(bin)
 	if err == nil || strings.ContainsRune(bin, os.PathSeparator) {

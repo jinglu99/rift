@@ -33,7 +33,7 @@ func agentState(t *testing.T, r *riftd, kind protocol.AgentKind) protocol.AgentI
 }
 
 // TestInstallAgent: a device without Claude Code installs it from the install script, and finds it in ~/.local/bin
-// even though the service's PATH lacks that directory (decision 0096).
+// even though the service's PATH lacks that directory (decision 0099).
 func TestInstallAgent(t *testing.T) {
 	b := buildRiftd(t, "rifttest")
 	scripts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {

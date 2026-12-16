@@ -18,7 +18,7 @@ const cssVar = (name: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 // TerminalPanel is a shell in the task's project directory on its execution device (decision 0058),
-// or, given login, the agent's own login command on that device (decision 0096).
+// or, given login, the agent's own login command on that device (decision 0099).
 export function TerminalPanel(props: {
   device: string;
   taskId: string;

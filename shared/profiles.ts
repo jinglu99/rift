@@ -111,7 +111,7 @@ export function availability(
 }
 
 // profileSetup is what the profile's agent still needs on place's device before it can sign in to the account's quota;
-// null when nothing, or when the device cannot be read (decision 0096).
+// null when nothing, or when the device cannot be read (decision 0099).
 export function profileSetup(
   p: AgentProfile,
   place: ProfilePlace,
