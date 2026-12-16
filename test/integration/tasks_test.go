@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -27,6 +28,8 @@ type riftd struct {
 	extra  []string
 	cmd    *exec.Cmd
 	client *http.Client
+	// stderr receives riftd's log when set; os.Stderr otherwise.
+	stderr io.Writer
 }
 
 type riftdBuild struct{ bin, fakes, shellFakes string }
@@ -87,7 +90,10 @@ func (r *riftd) start() {
 	r.t.Helper()
 	r.cmd = exec.Command(r.bin, append([]string{"up", "--socket", r.socket}, r.extra...)...)
 	r.cmd.Env = r.env
-	r.cmd.Stderr = os.Stderr
+	r.cmd.Stderr = r.stderr
+	if r.stderr == nil {
+		r.cmd.Stderr = os.Stderr
+	}
 	if err := r.cmd.Start(); err != nil {
 		r.t.Fatal(err)
 	}

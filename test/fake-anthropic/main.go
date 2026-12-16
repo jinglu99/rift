@@ -1,0 +1,129 @@
+// Command fake-anthropic is a stand-in Anthropic Messages provider on loopback for integration tests, e2e and manual checks; it prints its URL.
+//
+// GET /v1/models lists --models in two pages (has_more / last_id); POST /v1/messages answers when the model is listed.
+// A wrong key gets 401 and an unknown model 400, in Anthropic's error shape.
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"slices"
+	"strings"
+	"syscall"
+)
+
+func main() {
+	addr := flag.String("addr", "127.0.0.1:0", "loopback address to listen on")
+	key := flag.String("key", "", "the only key accepted (x-api-key or Authorization: Bearer)")
+	models := flag.String("models", "claude-sonnet-fake,claude-opus-fake,claude-haiku-fake", "comma-separated model ids")
+	flag.Parse()
+	if err := run(*addr, *key, splitModels(*models)); err != nil {
+		fmt.Fprintln(os.Stderr, "fake-anthropic:", err)
+		os.Exit(1)
+	}
+}
+
+func splitModels(s string) []string {
+	var out []string
+	for _, m := range strings.Split(s, ",") {
+		if m = strings.TrimSpace(m); m != "" {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func run(addr, key string, models []string) error {
+	l, err := listen(addr, key, models)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("http://%s\n", l.Addr())
+	go func() { _ = http.Serve(l, handler(key, models)) }()
+	ch := make(chan os.Signal, 1)
+	signal.Notify(ch, os.Interrupt, syscall.SIGTERM)
+	<-ch
+	return l.Close()
+}
+
+// listen refuses anything but loopback: this program hands out a fixed key's answers to whoever connects.
+func listen(addr, key string, models []string) (net.Listener, error) {
+	if key == "" {
+		return nil, errors.New("--key is required")
+	}
+	if len(models) == 0 {
+		return nil, errors.New("--models is empty")
+	}
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, fmt.Errorf("--addr: %w", err)
+	}
+	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		return nil, fmt.Errorf("--addr %s is not a loopback address", addr)
+	}
+	return net.Listen("tcp", addr)
+}
+
+func reply(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func apiError(w http.ResponseWriter, status int, typ, msg string) {
+	reply(w, status, map[string]any{"type": "error", "error": map[string]string{"type": typ, "message": msg}})
+}
+
+func handler(key string, models []string) http.Handler {
+	authed := func(r *http.Request) bool {
+		return r.Header.Get("x-api-key") == key || r.Header.Get("Authorization") == "Bearer "+key
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/models", func(w http.ResponseWriter, r *http.Request) {
+		if !authed(r) {
+			apiError(w, http.StatusUnauthorized, "authentication_error", "invalid x-api-key")
+			return
+		}
+		half := (len(models) + 1) / 2
+		page, more := models[:half], true
+		if r.URL.Query().Get("after_id") != "" {
+			page, more = models[half:], false
+		}
+		data := []map[string]string{}
+		for _, m := range page {
+			data = append(data, map[string]string{"type": "model", "id": m, "display_name": strings.ToUpper(m)})
+		}
+		last := ""
+		if len(page) > 0 {
+			last = page[len(page)-1]
+		}
+		reply(w, http.StatusOK, map[string]any{"data": data, "has_more": more && half < len(models), "first_id": page[0], "last_id": last})
+	})
+	mux.HandleFunc("POST /v1/messages", func(w http.ResponseWriter, r *http.Request) {
+		if !authed(r) {
+			apiError(w, http.StatusUnauthorized, "authentication_error", "invalid x-api-key")
+			return
+		}
+		var req struct {
+			Model string `json:"model"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			apiError(w, http.StatusBadRequest, "invalid_request_error", "body is not JSON")
+			return
+		}
+		if !slices.Contains(models, req.Model) {
+			apiError(w, http.StatusBadRequest, "invalid_request_error", "model: "+req.Model+" does not exist")
+			return
+		}
+		reply(w, http.StatusOK, map[string]any{"id": "msg_fake", "type": "message", "role": "assistant", "model": req.Model,
+			"content": []map[string]string{{"type": "text", "text": "h"}}, "stop_reason": "max_tokens",
+			"usage": map[string]int{"input_tokens": 1, "output_tokens": 1}})
+	})
+	return mux
+}
