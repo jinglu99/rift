@@ -765,7 +765,7 @@ test('a running turn counts up; a finished one shows when it ended and how long 
   const { page } = rig;
   await newTask(rig, '[[slow 3000]]');
   await expect(page.getByText(/已运行 \d+ 秒/)).toBeVisible();
-  const end = page.locator('.feed .turn-end');
+  const end = page.locator('.feed .turn-end > span');
   await expect(end).toHaveText(/^\d\d:\d\d · 用时 \d+ 秒$/, {
     timeout: 15_000,
   });
