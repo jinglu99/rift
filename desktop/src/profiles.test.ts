@@ -102,7 +102,10 @@ describe('availability', () => {
     [
       'agy installed',
       prof({ agent: 'agy' }),
-      { ...place, host: here([{ kind: 'agy', installed: true }]) },
+      {
+        ...place,
+        host: here([{ kind: 'agy', installed: true, logged_in: true }]),
+      },
       true,
       '',
     ],
@@ -111,7 +114,10 @@ describe('availability', () => {
       prof({ agent: 'agy' }),
       {
         ...place,
-        host: { ...here([{ kind: 'agy', installed: true }]), id: 'd_box' },
+        host: {
+          ...here([{ kind: 'agy', installed: true, logged_in: true }]),
+          id: 'd_box',
+        },
       },
       false,
       'agy 跨设备暂不支持',
