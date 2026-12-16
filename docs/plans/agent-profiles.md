@@ -16,7 +16,7 @@
 | 编号 | 功能点 | 验收标准 |
 |---|---|---|
 | AP-1 | 服务端存取 | rift-server `GET /v1/agent-profiles` 列出本账号配置；`PUT /v1/agent-profiles/{id}` 以 `revision` 0 新建、以读到的 `revision` 修改，冲突回 409；`DELETE /v1/agent-profiles/{id}?revision=N`；`agent`、`effort` 不认识的值、名字过长、未知字段一律 400；别的账号读不到、改不了；网页会话同样可用 |
-| AP-2 | riftd 接口 | 本地 socket `GET/POST/PUT/DELETE /v1/agent-profiles`，只有设备主人；远程（tailnet / 中转）不挂载；服务端连不上时 `GET` 返回内存里最后一份并带 `synced:false`，写入回“服务端连不上，暂时不能修改” |
+| AP-2 | 读写通道 | 桌面端经 riftd 已有的账号转发 `/v1/account/server/agent-profiles…`（只在本地 socket、只有设备主人），网页版经 `/web/api/v1/account/server/agent-profiles…`（网页会话）；两边共用 `protocol.AccountForwardAllowed` 白名单。服务端连不上时界面用本地保存的最后一份（显示“服务端连不上，显示的是上次的配置”），写入失败时提示服务端连不上 |
 | AP-3 | 任务推理强度 | `CreateTaskRequest.effort` 透传给 Claude Code `--effort`；agy 任务带 `effort` 回 400；`PUT /v1/tasks/{id}/effort` 运行中经 `apply_flag_settings` 修改并记 `effort` 事件；跨机 Agent 时随启动参数和 `set_effort` 传到 Agent 设备；任务记录 `effort`、`profile_id` |
 | AP-4 | 设置页 | 导航新增「Agent 配置」（在「模型供应商」前）；列表显示名字、Agent、额度、模型、推理强度和本机不可用原因；空状态有说明和「添加配置」；编辑页名称、Agent、额度、模型、推理强度（agy 灰掉“agy 暂不支持”），换 Agent 或额度时模型回到默认；删除二次确认；409 时提示“配置已在别处修改”并重新读取 |
 | AP-5 | 输入框选择器 | 新建页和任务页只有一个配置按钮；菜单列出全部配置，不可用的写原因；底部「推理强度」一组（agy 不显示）和「管理 Agent 配置…」；新建页默认上次用过的配置；任务页只能切到 Agent 和额度相同的配置；没有配置时按钮为「添加 Agent 配置」、开始不可用 |
@@ -36,11 +36,11 @@ sequenceDiagram
   participant UI as 桌面端 / 网页
   participant D as riftd（本地 socket）
   participant S as rift-server
-  UI->>D: GET /v1/agent-profiles
-  D->>S: GET /v1/agent-profiles（设备令牌）
+  UI->>D: GET /v1/account/server/agent-profiles
+  D->>S: GET /v1/agent-profiles（设备令牌，账号转发）
   S-->>D: 配置列表
-  D-->>UI: {profiles, synced}
-  Note over UI: 网页版直接 /web/api/v1/agent-profiles（网页会话）
+  D-->>UI: {profiles}
+  Note over UI: 网页版走 /web/api/v1/account/server/agent-profiles（网页会话）
   UI->>D: POST /v1/tasks {agent, provider_id, model, effort, profile_id}
   D->>D: 启动 claude --effort <档位>
   UI->>D: PUT /v1/tasks/{id}/effort
@@ -59,17 +59,18 @@ sequenceDiagram
 ```
 
 - `Effort`：`""`（默认，不传参数）、`low`、`medium`、`high`、`xhigh`、`max`。
-- `AgentProfilesView`（riftd 的 `GET`）：`{profiles: [...], synced: bool}`。
+- `AgentProfilesResponse`：`{profiles: [...]}`。
 - `SaveAgentProfileRequest`：`name`、`agent`、`provider_id`、`model`、`effort`、`revision`。
 - `CreateTaskRequest`、`Task` 新增可选 `effort`、`profile_id`；新增 `SetEffortRequest{effort}`、事件 `effort`。
 - 全部是新增的可选字段和新接口，`protocol.Version` 不变。
 
-rift-server：`GET /v1/agent-profiles`、`PUT /v1/agent-profiles/{id}`、`DELETE /v1/agent-profiles/{id}?revision=N`，设备令牌或网页会话鉴权，请求体严格解析（拒绝未知字段）。网页网关新增 `/web/api/v1/agent-profiles[/{id}]`，riftd 的 `POST /v1/agent-profiles` 生成 ID 后转成服务端的 `PUT`。
+rift-server：`GET /v1/agent-profiles`、`POST /v1/agent-profiles`（服务端生成 `ap_` 开头的 ID）、`PUT /v1/agent-profiles/{id}`、`DELETE /v1/agent-profiles/{id}?revision=N`，设备令牌或网页会话鉴权，请求体严格解析（拒绝未知字段）。`protocol.AccountForwardAllowed` 和桌面端 `server-routes.ts` 加入这几条，桌面端和网页都经账号转发到达，riftd 不新增配置接口。
 
 ### 3.3 数据存储
 
 - rift-server：`account_agent_profiles (user_id, id, name, agent, provider_id, model, effort, revision, updated_at, deleted_at, PRIMARY KEY (user_id, id))`，新迁移一条，只增不改。
-- riftd：`tasks` 表加 `effort`、`profile_id` 两列（默认空串）；配置不落盘，只在内存留最后一份。
+- riftd：`tasks` 表加 `effort`、`profile_id` 两列（默认空串）；riftd 不存配置。
+- 桌面端 / 网页：浏览器存储里留最后一次读到的配置，只在服务端连不上时用来显示和选择。
 - 配置里没有任何密钥或令牌。
 
 ### 3.4 模块改动
@@ -78,9 +79,8 @@ rift-server：`GET /v1/agent-profiles`、`PUT /v1/agent-profiles/{id}`、`DELETE
 |---|---|
 | `internal/protocol` | `profile.go`；`task.go` 新字段、`SetEffortRequest`、`EventEffort` |
 | `internal/server` | `profiles.go`、迁移、`http.go` 和 `webapi.go` 路由 |
-| `internal/serverclient` | 配置的读写方法 |
-| `internal/providers` | `profiles.go`：配置服务（和供应商同为账号同步的模型设置，共用同步与缓存方式，不另建包） |
-| `internal/api` | `/v1/agent-profiles`、`/v1/tasks/{id}/effort` |
+| `internal/protocol/forward.go` | 账号转发白名单加入配置路由 |
+| `internal/api` | `/v1/tasks/{id}/effort` |
 | `internal/tasks`、`internal/store` | 任务的 `effort`、`profile_id`，`SetEffort` |
 | `internal/agent`、`claude/`、`agy/` | `SessionSpec.Effort`、`EffortController`；Claude `--effort` 与 `apply_flag_settings`；agy 拒绝 |
 | `internal/remoteagent` | 启动参数带 `effort`，新增 `set_effort` |
@@ -91,12 +91,12 @@ rift-server：`GET /v1/agent-profiles`、`PUT /v1/agent-profiles/{id}`、`DELETE
 
 - OAuth 订阅路径：推理强度只是 CLI 参数，不改环境；已有单测继续硬校验不设 `ANTHROPIC_BASE_URL`。
 - 服务端不存密钥：配置只有名字、Agent、供应商 ID、模型和档位；严格解析拒绝塞入其他字段。
-- 远程请求：riftd 的配置接口在远程监听上不挂载；`/v1/tasks/{id}/effort` 和 `/model` 一样走任务权限检查。
+- 远程请求：账号转发只挂在本地 socket，远程监听上没有；`/v1/tasks/{id}/effort` 和 `/model` 一样走任务权限检查。
 - 日志和错误信息里不出现令牌。
 
 ### 3.6 失败和边界情况
 
-- 服务端连不上：读最后一份（`synced:false`），写入被拒；riftd 重启后还没连上服务端时列表为空，提示服务端连不上。
+- 服务端连不上：界面用本地保存的最后一份并提示，写入失败；从没读到过时列表为空并提示服务端连不上。
 - 两台设备同时改：后写的 409，界面重新读取。
 - 配置指向的供应商被删：列表标“供应商已删除”，选择器里不可选。
 - 模型不在当前列表：照样能选，由 Agent 报错。
@@ -109,7 +109,7 @@ rift-server：`GET /v1/agent-profiles`、`PUT /v1/agent-profiles/{id}`、`DELETE
 | 功能点 | 单测 | 集成测试 | e2e / 人工 |
 |---|---|---|---|
 | AP-1 | `internal/server/profiles_test.go`：增删改查、409、跨账号、非法值、未知字段、网页会话 | — | — |
-| AP-2 | `internal/providers/profiles_test.go`（缓存、离线拒写、未登录）；`internal/api` 远程不挂载、非主人拒绝 | — | — |
+| AP-2 | 网页会话经转发读写（`internal/server`）；`server-routes.ts` 白名单；桌面端离线副本 | — | — |
 | AP-3 | Claude 参数含 `--effort`、`apply_flag_settings` 请求；agy 拒绝；`tasks` 的 `SetEffort` 与事件；`remoteagent` 透传 | 经本地 socket 建带 `effort` 的任务并修改 | 真实 CLI 已人工验证 `apply_flag_settings` 生效 |
 | AP-4 | `routes`、网页实现的单测 | — | e2e：添加、编辑、删除配置 |
 | AP-5 | `shared/profiles.ts` 表驱动 | — | e2e：用配置新建任务、任务页切推理强度、无配置时开始不可用 |

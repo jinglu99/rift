@@ -30,6 +30,7 @@ var protocolTypes = []any{
 	CreateInviteRequest{}, InviteResponse{}, ResetPasswordResponse{}, LocalLoginRequest{}, LocalAccount{}, SwitchAccountResponse{},
 	TerminalMessage{}, ServerInfo{}, RelayControl{}, TailnetKeyResponse{}, SetDirectRequest{},
 	ProviderConfig{}, ProviderDeviceRoute{}, ProvidersResponse{}, ProviderDeviceState{}, ProviderView{}, ProvidersView{}, SaveProviderRequest{},
+	AgentProfile{}, AgentProfilesResponse{}, SaveAgentProfileRequest{},
 	ProbeProviderRequest{}, ProviderModelsResponse{}, ProviderTestResult{},
 }
 

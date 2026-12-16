@@ -26,6 +26,10 @@ func accountForwardable(method, rest string) bool {
 		return method == http.MethodDelete
 	case len(seg) == 3 && seg[0] == "devices" && seg[1] != "" && seg[2] == "shares":
 		return method == http.MethodGet || method == http.MethodPut || method == http.MethodDelete
+	case rest == "agent-profiles":
+		return method == http.MethodGet || method == http.MethodPost
+	case len(seg) == 2 && seg[0] == "agent-profiles" && seg[1] != "":
+		return method == http.MethodPut || method == http.MethodDelete
 	case rest == "admin/users":
 		return method == http.MethodGet
 	case rest == "admin/invites":

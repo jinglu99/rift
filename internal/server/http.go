@@ -140,7 +140,7 @@ func (s *Server) apiHandler() http.Handler {
 	})
 	mux.HandleFunc("PUT /v1/providers/{id}", func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.ProviderConfig
-		if readStrictJSON(w, r, &req) {
+		if readStrictJSON(w, r, &req, providerStrictMsg) {
 			resp, err := s.PutProvider(r.Context(), bearer(r), r.PathValue("id"), req)
 			reply(w, r, resp, err)
 		}
@@ -155,10 +155,36 @@ func (s *Server) apiHandler() http.Handler {
 	})
 	mux.HandleFunc("PUT /v1/provider-routes", func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.ProviderDeviceRoute
-		if readStrictJSON(w, r, &req) {
+		if readStrictJSON(w, r, &req, providerStrictMsg) {
 			resp, err := s.PutProviderRoute(r.Context(), bearer(r), req)
 			reply(w, r, resp, err)
 		}
+	})
+	mux.HandleFunc("GET /v1/agent-profiles", func(w http.ResponseWriter, r *http.Request) {
+		resp, err := s.AgentProfiles(r.Context(), bearer(r))
+		reply(w, r, resp, err)
+	})
+	mux.HandleFunc("POST /v1/agent-profiles", func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.SaveAgentProfileRequest
+		if readStrictJSON(w, r, &req, "请求格式不对") {
+			resp, err := s.CreateAgentProfile(r.Context(), bearer(r), req)
+			reply(w, r, resp, err)
+		}
+	})
+	mux.HandleFunc("PUT /v1/agent-profiles/{id}", func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.SaveAgentProfileRequest
+		if readStrictJSON(w, r, &req, "请求格式不对") {
+			resp, err := s.UpdateAgentProfile(r.Context(), bearer(r), r.PathValue("id"), req)
+			reply(w, r, resp, err)
+		}
+	})
+	mux.HandleFunc("DELETE /v1/agent-profiles/{id}", func(w http.ResponseWriter, r *http.Request) {
+		rev, err := strconv.ParseInt(r.URL.Query().Get("revision"), 10, 64)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, protocol.ErrorResponse{Error: "缺少 revision"})
+			return
+		}
+		reply(w, r, struct{}{}, s.DeleteAgentProfile(r.Context(), bearer(r), r.PathValue("id"), rev))
 	})
 	mux.HandleFunc("POST /v1/login-codes", func(w http.ResponseWriter, r *http.Request) {
 		resp, err := s.LoginCode(r.Context(), bearer(r))
@@ -198,12 +224,14 @@ func bearer(r *http.Request) string {
 	return strings.TrimSpace(v)
 }
 
-// readStrictJSON refuses unknown fields, so a client cannot slip a key or auth header into a stored provider (decision 0071).
-func readStrictJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+const providerStrictMsg = "请求格式不对，供应商配置里不能带密钥字段"
+
+// readStrictJSON refuses unknown fields, so a client cannot slip a key or auth header into stored account settings (decision 0071).
+func readStrictJSON(w http.ResponseWriter, r *http.Request, v any, msg string) bool {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
-		writeJSON(w, http.StatusBadRequest, protocol.ErrorResponse{Error: "请求格式不对，供应商配置里不能带密钥字段"})
+		writeJSON(w, http.StatusBadRequest, protocol.ErrorResponse{Error: msg})
 		return false
 	}
 	return true

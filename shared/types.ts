@@ -118,6 +118,35 @@ export type SaveProviderRequest = {
   revision: number;
 };
 
+// Effort is how hard the agent thinks; '' leaves it to the agent (decision 0086).
+export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+
+export type AgentProfile = {
+  id: string;
+  name: string;
+  agent: AgentKind;
+  // '' is the agent's own login.
+  provider_id: string;
+  // '' is the agent's default model.
+  model: string;
+  effort: Effort | '';
+  revision: number;
+  updated_at?: string;
+};
+
+export type AgentProfilesResponse = {
+  profiles: AgentProfile[];
+};
+
+export type SaveAgentProfileRequest = {
+  name: string;
+  agent: AgentKind;
+  provider_id: string;
+  model: string;
+  effort: Effort | '';
+  revision: number;
+};
+
 export type ProbeProviderRequest = {
   provider_id?: string;
   kind: ProviderKind;

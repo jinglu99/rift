@@ -9,7 +9,7 @@
 ## 决定
 
 - 一条“Agent 配置” = Agent + 额度（Agent 自己的登录或某个模型供应商）+ 模型 + 默认推理强度；不含 Agent 设备。
-- 配置跟账号走，存在 rift-server（`account_agent_profiles`，乐观锁同供应商）；riftd 本地 socket 转发并在内存留最后一份，服务端连不上时只读；远程监听不提供；网页版用网页会话直接读写。
+- 配置跟账号走，存在 rift-server（`account_agent_profiles`，乐观锁同供应商，ID 由服务端生成）。桌面端经 riftd 已有的账号转发（只在本地 socket）、网页版经网页会话的账号转发读写，共用 `AccountForwardAllowed` 白名单，riftd 不新增配置接口；服务端连不上时界面用本地保存的最后一份。（设计稿原写“riftd 在内存留一份”，实现时改为复用转发通道：少一层、网页和桌面一致，且重启后仍有副本。）
 - 输入框里“额度”菜单和“Agent 和模型”按钮合成一个配置选择器；菜单底部是本次会话的推理强度和“管理 Agent 配置…”。没有配置时不能开始任务（不自动生成）。
 - 任务创建时由界面把配置展开成 `agent`、`provider_id`、`model`、`effort`，另记 `profile_id` 只作显示；改删配置不影响已有任务。
 - 推理强度档位 `low|medium|high|xhigh|max`，空为默认不传。Claude Code 启动传 `--effort`，运行中经控制请求 `apply_flag_settings {effortLevel}` 修改（已用真实 CLI 验证生效；它对非法值静默接受，所以 riftd 和服务端都校验）。agy 的 ACP 模式没有这个参数，agy 任务带推理强度时拒绝。
@@ -23,4 +23,4 @@
 
 ## 影响
 
-`internal/protocol`、`internal/server`、`internal/serverclient`、`internal/providers`、`internal/api`、`internal/tasks`、`internal/agent`、`internal/remoteagent`、`shared/`、`desktop/src`；方案 [plans/agent-profiles.md](../plans/agent-profiles.md)。
+`internal/protocol`、`internal/server`、`internal/api`、`internal/tasks`、`internal/agent`、`internal/remoteagent`、`shared/`、`desktop/src`；方案 [plans/agent-profiles.md](../plans/agent-profiles.md)。
