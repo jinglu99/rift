@@ -114,7 +114,7 @@
 | [0063](0063-private-network-http.md) | 服务端地址是内网 IP（10/8、172.16/12、192.168/16、fc00::/7）时也接受 http；域名和公网 IP 仍只接受 https | 生效 |
 | [0064](0064-input-attachments.md) | 输入框支持图片和文件附件（第一期：后端与桌面端；双轨透传与任务级只读例外） | 生效 |
 | [0065](0065-agent-images.md) | 对话页显示 Agent 返回的图片：工具结果图片落盘进任务附件、回答里的项目内图片经文件接口显示，网络图片仍不加载（部分取代 0031） | 生效 |
-| [0066](0066-agent-send-image.md) | Agent 经 MCP 工具 `send_image` 把图片交付给用户：riftd 自带 MCP 服务、本地 socket + 任务令牌回调、存成附件返回 `rift-attachment://` 地址 | 生效 |
+| [0066](0066-agent-send-image.md) | Agent 经 MCP 工具 `send_image` 把图片交付给用户：riftd 自带 MCP 服务、本地 socket + 任务令牌回调、存成附件返回 `rift-attachment://` 地址 | 格式限制被 0079 放宽 |
 | [0067](0067-clickable-paths-and-urls.md) | 回答里的文件路径和网址可点击：确认存在的路径打开文件浏览器，本机网址打开内置浏览器 | 生效 |
 | [0068](0068-e2e-in-github-actions.md) | e2e 只在 GitHub Actions（macOS）上跑，CI 拆成并行任务，`make e2e-ci` 用临时分支跑当前工作区（部分取代 0002、0005） | 部分被 0074 取代 |
 | [0069](0069-dev-branch-integration.md) | 开发分支 CI 通过后快进推送到 `dev`，`dev` 上完整 CI 通过、负责人确认后再推 `main` | 生效 |
@@ -127,3 +127,4 @@
 | [0076](0076-web-gateway.md) | 网页版由 rift-server 托管，服务端以隐藏的网页网关替浏览器连设备（经网页版的内容服务端可见），网页登录不进“我的设备”，只和本机有关的功能不做 | 生效 |
 | [0077](0077-web-implementation.md) | 网页版的实现选择：网关密钥只在内存、进程内中转拨号、会话 Cookie 防跨站、网页随二进制 embed、界面同一份代码靠 `platform` 区分 | 生效 |
 | [0078](0078-message-not-taken.md) | 消息没被 Agent 收下就不算发出：释放 `client_msg_id` 让同一个 id 可以重发，排队消息 Agent 收下后才出队、没收下就留在队列并暂停 | 生效 |
+| [0079](0079-mentioned-image-previews.md) | 回答里提到的项目图片直接显示在所在段落后面；`send_image` 接受 SVG | 生效 |

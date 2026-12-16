@@ -57,8 +57,85 @@ type MdNode = {
   type: string;
   value?: string;
   url?: string;
+  alt?: string;
+  title?: string;
+  data?: { hProperties?: Record<string, string> };
   children?: MdNode[];
 };
+
+// previewTitle marks an image the reply did not show itself but only mentioned (decision 0079).
+export const previewTitle = 'rift:preview';
+
+const previewExt = /\.(png|jpe?g|gif|webp|svg)$/i;
+
+// previewRel gives the project image a link points at, or '' for anything else.
+function previewRel(url: string, workdir: string): string {
+  const ref = pathRef(url, workdir);
+  return ref && !ref.dir && !ref.line && previewExt.test(ref.rel)
+    ? ref.rel
+    : '';
+}
+
+function collect(
+  node: MdNode,
+  workdir: string,
+  links: string[],
+  shown: Set<string>,
+) {
+  if (node.type === 'link' && node.url) {
+    const rel = previewRel(node.url, workdir);
+    if (rel) links.push(rel);
+  }
+  if (node.type === 'image' && node.url) {
+    const ref = pathRef(node.url, workdir);
+    if (ref) shown.add(ref.rel);
+  }
+  for (const c of node.children ?? []) collect(c, workdir, links, shown);
+}
+
+const previewAfter = new Set(['paragraph', 'heading', 'table']);
+
+// addPreviews puts each project image a reply mentions after the block that mentions it, once.
+function addPreviews(tree: MdNode, workdir: string) {
+  const mentioned = new Map<MdNode, string[]>();
+  const shown = new Set<string>();
+  const walk = (node: MdNode) => {
+    for (const c of node.children ?? []) {
+      if (previewAfter.has(c.type)) {
+        const links: string[] = [];
+        collect(c, workdir, links, shown);
+        mentioned.set(c, links);
+      } else walk(c);
+    }
+  };
+  walk(tree);
+  const done = new Set(shown);
+  const insert = (node: MdNode) => {
+    if (!node.children) return;
+    const next: MdNode[] = [];
+    for (const c of node.children) {
+      next.push(c);
+      const links = mentioned.get(c);
+      if (!links) {
+        insert(c);
+        continue;
+      }
+      for (const rel of links) {
+        if (done.has(rel)) continue;
+        done.add(rel);
+        next.push({
+          type: 'paragraph',
+          data: { hProperties: { className: 'md-preview' } },
+          children: [
+            { type: 'image', url: rel, alt: rel, title: previewTitle },
+          ],
+        });
+      }
+    }
+    node.children = next;
+  };
+  insert(tree);
+}
 
 const opaque = new Set([
   'link',
@@ -101,7 +178,10 @@ export function remarkPathLinks(workdir: string) {
     }
     node.children = next;
   };
-  return () => (tree: MdNode) => visit(tree);
+  return () => (tree: MdNode) => {
+    visit(tree);
+    addPreviews(tree, workdir);
+  };
 }
 
 export type Kind = 'file' | 'dir';

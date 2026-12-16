@@ -174,6 +174,73 @@ describe('Markdown paths', () => {
   });
 });
 
+describe('Markdown image previews', () => {
+  const url = 'data:image/png;base64,AAA=';
+  const svg = 'data:image/svg+xml;base64,PHN2Zy8+';
+  const loader: ImageLoader = {
+    peek: (rel) =>
+      ({ 'out/a.png': url, 'p.svg': svg })[rel] ?? (rel ? null : undefined),
+    load: async () => null,
+  };
+  const exists: ExistsLoader = {
+    peek: (rel) =>
+      ['out/a.png', 'p.svg', 'gone.png'].includes(rel) ? 'file' : null,
+    check: async () => null,
+  };
+  const render = (text: string) =>
+    renderToStaticMarkup(
+      <MdLinks.Provider
+        value={{ workdir: '/w', exists, openPath: () => {}, openUrl: () => {} }}
+      >
+        <MdImages.Provider value={{ workdir: '/w', loader }}>
+          <Markdown text={text} />
+        </MdImages.Provider>
+      </MdLinks.Provider>,
+    );
+  const imgs = (out: string) =>
+    [...out.matchAll(/<img class="md-img" src="([^"]*)" alt="([^"]*)"/g)].map(
+      (m) => [m[1], m[2]],
+    );
+
+  it('shows a project image after the paragraph that mentions it', () => {
+    const out = render(
+      '已保存到 [pelican.svg](p.svg)（已校验）。\n\n还有 `out/a.png` 和 /w/out/a.png。',
+    );
+    expect(imgs(out)).toEqual([
+      [svg, 'p.svg'],
+      [url, 'out/a.png'],
+    ]);
+    expect(out.indexOf('（已校验）')).toBeLessThan(out.indexOf(svg));
+    expect(out).toContain('<p class="md-preview"><img');
+    expect(out).toContain('class="path-link"');
+  });
+
+  it('works in lists and tables', () => {
+    expect(imgs(render('- 图：out/a.png\n- 别的'))).toEqual([
+      [url, 'out/a.png'],
+    ]);
+    expect(imgs(render('| 文件 | 说明 |\n|---|---|\n| p.svg | 图 |'))).toEqual([
+      [svg, 'p.svg'],
+    ]);
+  });
+
+  it('skips images already shown, lines, folders, other files and unreadable files', () => {
+    expect(imgs(render('![效果](out/a.png)\n\n见 out/a.png'))).toEqual([
+      [url, '效果'],
+    ]);
+    const out = render(
+      'out/a.png:3 out/ c.ts gone.png /etc/x.png https://x/y.png',
+    );
+    expect(out).not.toContain('<img');
+    expect(out).toContain('<p class="md-preview"></p>');
+    expect(out).not.toContain('<span>gone.png</span>');
+  });
+
+  it('shows nothing without a task', () => {
+    expect(html('见 out/a.png')).not.toContain('<img');
+  });
+});
+
 describe('MdLink', () => {
   it('opens http and https links through the main process', () => {
     const open = vi.fn();

@@ -19,6 +19,7 @@ import {
   type Kind,
   type PathRef,
   pathRef,
+  previewTitle,
   remarkPathLinks,
 } from './pathlinks';
 
@@ -111,7 +112,7 @@ function PathLink(props: { href?: string; children?: ReactNode }) {
   );
 }
 
-function MdImage(props: { src?: string; alt?: string }) {
+function MdImage(props: { src?: string; alt?: string; title?: string }) {
   const ctx = useContext(MdImages);
   const src = props.src ?? '';
   const aid = attachmentId(src);
@@ -132,7 +133,8 @@ function MdImage(props: { src?: string; alt?: string }) {
       live = false;
     };
   }, [key, loader]);
-  if (!url) return <span>{props.alt}</span>;
+  const preview = props.title === previewTitle;
+  if (!url) return preview ? null : <span>{props.alt}</span>;
   const open = aid ? ctx?.openAttachment : undefined;
   return (
     <img
@@ -182,8 +184,12 @@ export function Markdown(props: { text: string; open?: Open }) {
         ) : (
           <PathLink href={href}>{children}</PathLink>
         ),
-      img: ({ src, alt }) => (
-        <MdImage src={typeof src === 'string' ? src : undefined} alt={alt} />
+      img: ({ src, alt, title }) => (
+        <MdImage
+          src={typeof src === 'string' ? src : undefined}
+          alt={alt}
+          title={title}
+        />
       ),
     }),
     [open],

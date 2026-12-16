@@ -5,6 +5,9 @@ import type net from 'node:net';
 import path from 'node:path';
 import { launch, openNewTask, type Rig } from './launch';
 
+const onePixelBase64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
 let rig: Rig | undefined;
 let site: http.Server | undefined;
 test.afterEach(async () => {
@@ -41,7 +44,6 @@ test('paths and local addresses in a reply open in the side panels', async () =>
   await page.getByRole('button', { name: '开始' }).click();
   const reply = page.locator('.say').last();
   await expect(reply).toContainText('收到：');
-  await page.screenshot({});
 
   // A missing path stays plain text.
   await expect(reply.locator('a.path-link')).toHaveCount(2);
@@ -58,7 +60,6 @@ test('paths and local addresses in a reply open in the side panels', async () =>
   const files = page.getByRole('tabpanel', { name: '文件浏览器' });
   await expect(files.getByText('src/main.go', { exact: true })).toBeVisible();
   await expect(files.getByLabel('第 90 行')).toBeInViewport();
-  await page.screenshot({});
 
   // A folder expands down to itself in the tree.
   await reply.getByRole('link', { name: 'docs/guide/' }).click();
@@ -69,4 +70,38 @@ test('paths and local addresses in a reply open in the side panels', async () =>
   await addresses.first().click();
   const browser = page.getByRole('tabpanel', { name: '浏览器' });
   await expect(browser.getByLabel('地址')).toHaveValue(local);
+});
+
+test('images a reply only mentions show under the paragraph', async () => {
+  rig = await launch();
+  const { page, workdir } = rig;
+  fs.writeFileSync(
+    path.join(workdir, 'pelican.svg'),
+    '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="teal"/></svg>',
+  );
+  fs.mkdirSync(path.join(workdir, 'out'));
+  fs.writeFileSync(
+    path.join(workdir, 'out', 'shot.png'),
+    Buffer.from(onePixelBase64, 'base64'),
+  );
+
+  await openNewTask(page);
+  await page
+    .getByLabel('要做的事')
+    .fill(
+      '画好了 [pelican.svg](pelican.svg)，截图在 `out/shot.png`，缺 gone.png',
+    );
+  await page.getByRole('button', { name: '开始' }).click();
+  const reply = page.locator('.say').last();
+  await expect(reply).toContainText('收到：');
+
+  const svg = reply.locator('img.md-img[alt="pelican.svg"]');
+  await expect(svg).toBeVisible();
+  expect(await svg.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(
+    40,
+  );
+  const png = reply.locator('img.md-img[alt="out/shot.png"]');
+  await expect(png).toBeVisible();
+  await expect(reply.locator('img')).toHaveCount(2);
+  await expect(reply.getByRole('link', { name: 'pelican.svg' })).toBeVisible();
 });

@@ -1,6 +1,6 @@
 # 0066 Agent 经 MCP 工具把图片交付给用户
 
-> 日期：2026-12-15 ｜ 状态：生效 ｜ 级别：重要（新增本地接口、任务令牌和 MCP 子命令；交付范围涉及安全，负责人 2026-12-15 确认） ｜ 补充决策 0064、0065 ｜ 方案：[plans/agent-media-links.md](../plans/agent-media-links.md)
+> 日期：2026-12-15 ｜ 状态：生效（格式限制被 [0079](0079-mentioned-image-previews.md) 放宽，另收 SVG） ｜ 级别：重要（新增本地接口、任务令牌和 MCP 子命令；交付范围涉及安全，负责人 2026-12-15 确认） ｜ 补充决策 0064、0065 ｜ 方案：[plans/agent-media-links.md](../plans/agent-media-links.md)
 
 ## 背景
 

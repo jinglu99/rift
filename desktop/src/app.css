@@ -2330,3 +2330,6 @@ button.dch > svg:last-child {
   text-align: center;
   color: var(--color-ink-3);
 }
+.md-preview:empty {
+  display: none;
+}

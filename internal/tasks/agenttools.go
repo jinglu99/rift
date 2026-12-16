@@ -149,7 +149,7 @@ func (m *Manager) PublishImage(ctx context.Context, token, path string) (protoco
 var svgRoot = regexp.MustCompile(`(?i)<svg[\s>]`)
 
 // isSVG accepts a .svg text file with an <svg> element; it is only ever shown inside <img>, where
-// scripts do not run, and riftd serves it sandboxed (decision 0068).
+// scripts do not run, and riftd serves it sandboxed (decision 0079).
 func isSVG(name string, data []byte) bool {
 	return strings.EqualFold(filepath.Ext(name), ".svg") && utf8.Valid(data) &&
 		bytes.IndexByte(data, 0) < 0 && svgRoot.Match(data)
