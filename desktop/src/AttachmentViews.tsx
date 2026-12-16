@@ -4,6 +4,7 @@ import {
   type AttachmentData,
   defaultClipboardName,
   type DraftAttachment,
+  dropSent,
   extractClipboardFiles,
   extractDroppedFiles,
   isImageFile,
@@ -68,6 +69,10 @@ export function useDraftAttachments(
 
   const remove = useCallback((localId: string) => {
     setDrafts((list) => list.filter((d) => d.localId !== localId));
+  }, []);
+
+  const removeSent = useCallback((ids: string[]) => {
+    setDrafts((list) => dropSent(list, ids));
   }, []);
 
   const addFiles = useCallback(
@@ -255,6 +260,7 @@ export function useDraftAttachments(
     pick,
     addFiles,
     remove,
+    removeSent,
     reset,
     onPaste,
     dragProps,

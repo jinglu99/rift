@@ -910,9 +910,10 @@ export function TaskView(props: {
         ...(ids.length > 0 ? { attachment_ids: ids } : {}),
       }),
     );
+    // The reply can come after the next message has been typed or attached: clear only what was sent.
     if (ok) {
-      setText('');
-      att.reset();
+      setText(clearSent(t));
+      att.removeSent(ids);
       follow.toBottom();
     }
   };

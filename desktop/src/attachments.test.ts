@@ -6,6 +6,7 @@ import {
   canSendMessage,
   decodeAttachmentPreview,
   defaultClipboardName,
+  dropSent,
   type DraftAttachment,
   extractClipboardFiles,
   extractDroppedFiles,
@@ -425,5 +426,50 @@ describe('uploadPicked', () => {
       `data:image/png;base64,${Buffer.from(hello).toString('base64')}`,
     );
     expect(out.uploaded[1].preview).toBeUndefined();
+  });
+});
+
+describe('dropSent', () => {
+  const draft = (
+    localId: string,
+    status: DraftAttachment['status'],
+    id?: string,
+  ): DraftAttachment => ({
+    localId,
+    name: `${localId}.png`,
+    size: 1,
+    mime: 'image/png',
+    kind: 'image',
+    status,
+    ...(id
+      ? {
+          ref: {
+            id,
+            name: `${localId}.png`,
+            mime: 'image/png',
+            size: 1,
+            kind: 'image',
+          },
+        }
+      : {}),
+  });
+  it('drops only what was sent and keeps attachments added while it was sending', () => {
+    const list = [
+      draft('a', 'ready', 'att_a'),
+      draft('b', 'ready', 'att_b'),
+      draft('c', 'uploading'),
+      draft('d', 'error'),
+    ];
+    expect(dropSent(list, ['att_a']).map((d) => d.localId)).toEqual([
+      'b',
+      'c',
+      'd',
+    ]);
+    expect(dropSent(list, []).map((d) => d.localId)).toEqual([
+      'a',
+      'b',
+      'c',
+      'd',
+    ]);
   });
 });

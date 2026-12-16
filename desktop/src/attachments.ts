@@ -93,6 +93,14 @@ export function readyAttachmentIds(drafts: DraftAttachment[]): string[] {
     .map((d) => d.ref.id);
 }
 
+// dropSent removes the attachments a message took, keeping any added while it was being sent.
+export function dropSent(
+  drafts: DraftAttachment[],
+  sentIds: string[],
+): DraftAttachment[] {
+  return drafts.filter((d) => !(d.ref && sentIds.includes(d.ref.id)));
+}
+
 export function hasUploading(drafts: DraftAttachment[]): boolean {
   return drafts.some((d) => d.status === 'uploading');
 }
