@@ -20,9 +20,16 @@ import {
   searchSettings,
 } from './settingsnav';
 import type { ServiceState } from './rift';
+import type { Reply } from './riftd';
 import { sortDevices } from '../../shared/devices';
 import { projectLabels } from '../../shared/projects';
-import type { Device, Info, LocalAccount, Project } from '../../shared/types';
+import type {
+  ChatRoot,
+  Device,
+  Info,
+  LocalAccount,
+  Project,
+} from '../../shared/types';
 
 function ServiceSection({
   info,
@@ -53,6 +60,62 @@ function ServiceSection({
       <div className="gh-note">
         关掉 Rift
         窗口后，后台服务照常运行，任务不会停，手机和其他设备也能继续用这台电脑。
+      </div>
+    </section>
+  );
+}
+
+function ChatRootSection() {
+  const [root, setRoot] = useState<ChatRoot | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    void window.rift.chatRoot().then((r) => {
+      if (r.ok) setRoot(r.data);
+      else setError(r.error);
+    });
+  }, []);
+  const apply = async (p: Promise<Reply<ChatRoot> | null>) => {
+    const r = await p;
+    if (!r) return;
+    if (!r.ok) {
+      setError(r.error);
+      return;
+    }
+    setError('');
+    setRoot(r.data);
+  };
+  return (
+    <section aria-label="对话文件夹">
+      <div className="gh">对话文件夹</div>
+      <div className="grp">
+        <div className="gr">
+          <span className="mono">{root?.path ?? ''}</span>
+          {root?.default && <span className="v">默认</span>}
+        </div>
+        <div className="gr">
+          <button
+            className="btn secondary"
+            onClick={() => void apply(window.rift.pickChatRoot())}
+          >
+            选择…
+          </button>
+          {root && !root.default && (
+            <button
+              className="btn ghost"
+              onClick={() => void apply(window.rift.resetChatRoot())}
+            >
+              恢复默认
+            </button>
+          )}
+        </div>
+      </div>
+      {error && (
+        <div className="form-err" role="alert">
+          {error}
+        </div>
+      )}
+      <div className="gh-note">
+        新对话的文件夹建在这里。换位置不会搬动已有的对话。
       </div>
     </section>
   );
@@ -313,6 +376,7 @@ export function SettingsView(props: {
     page = (
       <>
         <GeneralSection notify={props.notify} onNotify={props.onNotify} />
+        {!isWeb() && <ChatRootSection />}
         {!isWeb() && (
           <ServiceSection
             info={props.info}

@@ -119,7 +119,7 @@ test('chats from every device gather in the top group, each with its device name
     .click();
   await expect(picker(page)).toHaveText('对话');
   await say(page, '[[pwd]]');
-  expect(await folderOf(page)).toContain('/box/Rift/对话/');
+  expect(await folderOf(page)).toContain('/box/Rift/chats/');
 
   const chats = tasks(page).getByRole('region', { name: '对话' });
   await expect(chats.locator('.item .t')).toHaveText([

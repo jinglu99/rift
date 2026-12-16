@@ -8,6 +8,7 @@ import type {
   AgentKind,
   ArchiveTasksResponse,
   AttachmentRef,
+  ChatRoot,
   CreateTaskRequest,
   Device,
   DirListing,
@@ -69,6 +70,10 @@ export type Rift = {
   addWorkdir(): Promise<Reply<string[]> | null>;
   // Takes a directory off this device's allowlist; other devices remove their own.
   removeWorkdir(path: string): Promise<Reply<string[]>>;
+  // Where this device makes new chat folders; the pick resolves null when the dialog is cancelled.
+  chatRoot(): Promise<Reply<ChatRoot>>;
+  pickChatRoot(): Promise<Reply<ChatRoot> | null>;
+  resetChatRoot(): Promise<Reply<ChatRoot>>;
   projects(device: string): Promise<Reply<Project[]>>;
   updateProject(
     device: string,

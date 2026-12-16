@@ -49,6 +49,7 @@ describe('categories', () => {
 describe('searchSettings', () => {
   const tests: { query: string; labels: string[] }[] = [
     { query: '开机', labels: ['开机自动启动'] },
+    { query: 'chats', labels: ['对话文件夹'] },
     { query: 'ollama', labels: ['模型供应商'] },
     { query: '通知', labels: ['系统通知'] },
     { query: '提醒', labels: ['系统通知'] },
@@ -106,6 +107,7 @@ describe('searchSettings on the web', () => {
   it.each([
     ['后台', ['本机后台服务'], []],
     ['开机', ['开机自动启动'], []],
+    ['对话文件夹', ['对话文件夹'], []],
     ['添加项目', ['添加项目'], []],
     ['通知', ['系统通知'], ['系统通知']],
   ])('%s', (q, desktop, web) => {

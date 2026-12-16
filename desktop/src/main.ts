@@ -195,6 +195,19 @@ app.whenReady().then(() => {
     if (r.canceled || r.filePaths.length === 0) return null;
     return call(routes.addWorkdir(r.filePaths[0]));
   });
+  ipcMain.handle('riftd:chat-root', () => call(routes.chatRoot()));
+  ipcMain.handle('riftd:pick-chat-root', async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const opts = {
+      properties: ['openDirectory' as const, 'createDirectory' as const],
+    };
+    const r = win
+      ? await dialog.showOpenDialog(win, opts)
+      : await dialog.showOpenDialog(opts);
+    if (r.canceled || r.filePaths.length === 0) return null;
+    return call(routes.setChatRoot(r.filePaths[0]));
+  });
+  ipcMain.handle('riftd:reset-chat-root', () => call(routes.setChatRoot('')));
   ipcMain.handle('riftd:remove-workdir', (_e, dir: string) =>
     call(routes.removeWorkdir(dir)),
   );

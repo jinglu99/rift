@@ -49,6 +49,8 @@ export const routes = {
   },
   devices: () => r('GET', '/v1/devices'),
   addWorkdir: (path: string) => r('POST', '/v1/workdirs', { path }),
+  chatRoot: () => r('GET', '/v1/chat-root'),
+  setChatRoot: (path: string) => r('PUT', '/v1/chat-root', { path }),
   removeWorkdir: (path: unknown) =>
     r('DELETE', '/v1/workdirs', { path: s(path) }),
   projects: (device: unknown) =>

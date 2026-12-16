@@ -64,6 +64,12 @@ const entries: {
   },
   {
     cat: 'general',
+    label: '对话文件夹',
+    words: '对话 文件夹 目录 位置 路径 根目录 chats',
+    desktop: true,
+  },
+  {
+    cat: 'general',
     label: '开机自动启动',
     words: '开机 启动 登录 自动',
     desktop: true,
