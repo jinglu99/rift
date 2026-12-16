@@ -110,6 +110,11 @@ func forwardable(method, path string) bool {
 		return method == http.MethodGet || method == http.MethodPut
 	case path == "/v1/tasks":
 		return method == http.MethodGet || method == http.MethodPost
+	case strings.HasPrefix(path, "/v1/agents/") && strings.HasSuffix(path, "/install"):
+		// The peer lets only its owner through (decision 0099).
+		return method == http.MethodGet || method == http.MethodPost
+	case strings.HasPrefix(path, "/v1/agents/") && strings.HasSuffix(path, "/login"):
+		return method == http.MethodGet
 	case strings.HasPrefix(path, "/v1/tasks/"):
 		// DELETE is withdrawing a queued message (decision 0037); the peer has no other DELETE under tasks.
 		return method == http.MethodGet || method == http.MethodPost || method == http.MethodPut || method == http.MethodDelete

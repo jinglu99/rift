@@ -142,6 +142,19 @@ func TestProxy(t *testing.T) {
 		t.Fatalf("withdraw forward = %d, remote saw %s %s", rec.Code, seen.Method, seen.URL.Path)
 	}
 
+	// Installing and signing in an agent on another device of the account (decision 0099).
+	for _, c := range []struct{ method, path string }{
+		{http.MethodPost, "/v1/agents/claude-code/install"},
+		{http.MethodGet, "/v1/agents/agy/install"},
+		{http.MethodGet, "/v1/agents/claude-code/login"},
+	} {
+		rec = httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(c.method, "/v1/devices/d_B"+c.path, nil))
+		if rec.Code != 201 || seen.Method != c.method || seen.URL.Path != c.path {
+			t.Fatalf("%s %s forward = %d, remote saw %s %s", c.method, c.path, rec.Code, seen.Method, seen.URL.Path)
+		}
+	}
+
 	for _, c := range []struct {
 		method, path string
 		want         int
@@ -163,6 +176,9 @@ func TestProxy(t *testing.T) {
 		{http.MethodPatch, "/v1/devices/d_B/v1/tasks/t_1/queue/q_1", 404},
 		{http.MethodGet, "/v1/devices/d_B/v1/attachments", 404},
 		{http.MethodDelete, "/v1/devices/d_B/v1/attachments", 404},
+		{http.MethodPost, "/v1/devices/d_B/v1/agents/claude-code/login", 404},
+		{http.MethodDelete, "/v1/devices/d_B/v1/agents/claude-code/install", 404},
+		{http.MethodGet, "/v1/devices/d_B/v1/agents/claude-code/other", 404},
 	} {
 		seen = nil
 		rec := httptest.NewRecorder()
