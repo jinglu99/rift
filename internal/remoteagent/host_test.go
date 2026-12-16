@@ -273,6 +273,16 @@ func TestRemoteTaskRunsToolsOnExecutionDevice(t *testing.T) {
 		t.Fatalf("rejected switch changed model to %q", got.Model)
 	}
 
+	// Reasoning effort changes reach the hosted CLI the same way.
+	if _, err := p.m.SetEffort(context.Background(), task.ID, protocol.EffortXHigh); err != nil {
+		t.Fatal(err)
+	}
+	p.send(t, task.ID, "[[effort]]")
+	got = p.wait(t, task.ID, protocol.TaskIdle)
+	if lastText(p.events(t, task.ID)) != "推理强度：xhigh" || got.Effort != protocol.EffortXHigh {
+		t.Fatalf("after effort change text=%q effort=%q", lastText(p.events(t, task.ID)), got.Effort)
+	}
+
 	argv, err := os.ReadFile(filepath.Join(p.bHome, ".fakeclaude", "argv.log"))
 	if err != nil {
 		t.Fatal(err)
@@ -386,6 +396,13 @@ func TestHostCallIsIdempotent(t *testing.T) {
 	}
 	if code, _ := p.raw(t, Request{Op: OpOpen, RunID: "run2", SessionID: "s", Agent: protocol.AgentAntigravity}); code != http.StatusBadRequest {
 		t.Fatalf("agy open = %d", code)
+	}
+	// Claude Code takes any --effort value silently, so the host checks it.
+	if code, _ := p.raw(t, Request{Op: OpOpen, RunID: "run3", SessionID: "s3", Agent: protocol.AgentClaudeCode, Effort: "ultra"}); code != http.StatusBadRequest {
+		t.Fatalf("unknown effort open = %d", code)
+	}
+	if code, resp := p.raw(t, Request{Op: OpCall, RunID: "run1", CallID: "c_eff", Method: MethodSetEffort, Effort: "ultra"}); code == 200 && resp.OK {
+		t.Fatalf("unknown effort call = %d %+v", code, resp)
 	}
 }
 

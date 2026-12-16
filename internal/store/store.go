@@ -65,6 +65,8 @@ var migrations = []string{
 	`ALTER TABLE tasks ADD COLUMN chat INTEGER NOT NULL DEFAULT 0;`,
 	`ALTER TABLE tasks ADD COLUMN agent_device_id TEXT NOT NULL DEFAULT '';
 	ALTER TABLE tasks ADD COLUMN provider_id TEXT NOT NULL DEFAULT '';`,
+	`ALTER TABLE tasks ADD COLUMN effort TEXT NOT NULL DEFAULT '';
+	ALTER TABLE tasks ADD COLUMN profile_id TEXT NOT NULL DEFAULT '';`,
 }
 
 type Store struct {
@@ -127,22 +129,22 @@ func migrate(ctx context.Context, db *sql.DB, migrations []string, program strin
 
 func (s *Store) stamp() string { return s.now().UTC().Format(time.RFC3339Nano) }
 
-const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived, plan_mode, created_by, created_by_name, chat, agent_device_id, provider_id`
+const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived, plan_mode, created_by, created_by_name, chat, agent_device_id, provider_id, effort, profile_id`
 
 func scanTask(row interface{ Scan(...any) error }) (protocol.Task, error) {
 	var t protocol.Task
 	err := row.Scan(&t.ID, &t.Title, &t.Agent, &t.Workdir, &t.PermissionMode, &t.Status, &t.AgentSessionID,
 		&t.Model, &t.CreatedAt, &t.UpdatedAt, &t.LastSeq, &t.LastError, &t.Archived, &t.PlanMode, &t.CreatedBy, &t.CreatedByName, &t.Chat,
-		&t.AgentDeviceID, &t.ProviderID)
+		&t.AgentDeviceID, &t.ProviderID, &t.Effort, &t.ProfileID)
 	return t, err
 }
 
 // CreateTask inserts t, filling in the timestamps; LastSeq starts at 0.
 func (s *Store) CreateTask(ctx context.Context, t protocol.Task) (protocol.Task, error) {
 	t.CreatedAt, t.UpdatedAt, t.LastSeq = s.stamp(), s.stamp(), 0
-	_, err := s.db.ExecContext(ctx, `INSERT INTO tasks (`+taskCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	_, err := s.db.ExecContext(ctx, `INSERT INTO tasks (`+taskCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		t.ID, t.Title, t.Agent, t.Workdir, t.PermissionMode, t.Status, t.AgentSessionID, t.Model, t.CreatedAt, t.UpdatedAt, t.LastSeq, t.LastError, t.Archived, t.PlanMode,
-		t.CreatedBy, t.CreatedByName, t.Chat, t.AgentDeviceID, t.ProviderID)
+		t.CreatedBy, t.CreatedByName, t.Chat, t.AgentDeviceID, t.ProviderID, t.Effort, t.ProfileID)
 	if err != nil {
 		return protocol.Task{}, fmt.Errorf("insert task: %w", err)
 	}
@@ -151,8 +153,8 @@ func (s *Store) CreateTask(ctx context.Context, t protocol.Task) (protocol.Task,
 
 // UpdateTask writes the mutable fields; id, timestamps of creation and last_seq are owned by the store.
 func (s *Store) UpdateTask(ctx context.Context, t protocol.Task) (protocol.Task, error) {
-	res, err := s.db.ExecContext(ctx, `UPDATE tasks SET title=?, permission_mode=?, status=?, model=?, last_error=?, archived=?, plan_mode=?, agent_session_id=?, updated_at=? WHERE id=?`,
-		t.Title, t.PermissionMode, t.Status, t.Model, t.LastError, t.Archived, t.PlanMode, t.AgentSessionID, s.stamp(), t.ID)
+	res, err := s.db.ExecContext(ctx, `UPDATE tasks SET title=?, permission_mode=?, status=?, model=?, effort=?, last_error=?, archived=?, plan_mode=?, agent_session_id=?, updated_at=? WHERE id=?`,
+		t.Title, t.PermissionMode, t.Status, t.Model, t.Effort, t.LastError, t.Archived, t.PlanMode, t.AgentSessionID, s.stamp(), t.ID)
 	if err != nil {
 		return protocol.Task{}, fmt.Errorf("update task: %w", err)
 	}

@@ -36,6 +36,7 @@ export type EventType =
   | 'init_script_done'
   | 'plan_mode'
   | 'model'
+  | 'effort'
   | 'api_retry'
   | 'thinking_delta'
   | 'thinking';
@@ -225,6 +226,9 @@ export type Task = {
   agent_device_id?: string;
   /** Model provider ID (reserved for M5-B); empty means the agent's default login. */
   provider_id?: string;
+  effort?: Effort;
+  // The agent profile the task was started from, for display only.
+  profile_id?: string;
 };
 
 export type Event = {
@@ -245,6 +249,8 @@ export type Event = {
   answers?: Answers;
   plan_mode?: boolean;
   model?: string;
+  // effort event: the new level, absent for the agent's default.
+  effort?: Effort;
   // Set on events a sub-agent produced: the Agent tool call they belong to.
   parent_tool_use_id?: string;
   status?: TaskStatus;
@@ -311,6 +317,8 @@ export type CreateTaskRequest = {
   chat?: boolean;
   agent_device_id?: string;
   provider_id?: string;
+  effort?: Effort;
+  profile_id?: string;
 };
 
 export type SendMessageRequest = {
@@ -433,6 +441,10 @@ export type SetPlanModeRequest = {
 
 export type SetModelRequest = {
   model: string;
+};
+
+export type SetEffortRequest = {
+  effort: Effort | '';
 };
 
 export type SetTitleRequest = {

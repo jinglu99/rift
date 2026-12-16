@@ -50,6 +50,10 @@ type Task struct {
 	AgentDeviceID string `json:"agent_device_id,omitempty"`
 	// ProviderID selects a model provider (reserved for M5-B); empty uses the agent's default login.
 	ProviderID string `json:"provider_id,omitempty"`
+	// Effort is the reasoning effort the agent runs with; empty is the agent's default (decision 0086).
+	Effort Effort `json:"effort,omitempty"`
+	// ProfileID is the agent profile the task was started from, for display only; the fields above are what runs.
+	ProfileID string `json:"profile_id,omitempty"`
 }
 
 type EventType string
@@ -85,6 +89,8 @@ const (
 	EventPlanMode EventType = "plan_mode"
 	// EventModel records a runtime model switch; Model is the new model ID.
 	EventModel EventType = "model"
+	// EventEffort records a runtime reasoning effort change; Effort is the new level, empty for the default.
+	EventEffort EventType = "effort"
 	// EventAPIRetry says a model request failed and the agent will retry it; only the Retry fields and
 	// HTTPStatus are set, never the error text (decision 0085).
 	EventAPIRetry EventType = "api_retry"
@@ -140,6 +146,7 @@ type Event struct {
 	Answers  map[string]any `json:"answers,omitempty"`
 	PlanMode bool           `json:"plan_mode,omitempty"`
 	Model    string         `json:"model,omitempty"`
+	Effort   Effort         `json:"effort,omitempty"`
 	// ParentToolUseID is set on events a sub-agent produced: the Agent tool call they belong to.
 	ParentToolUseID string     `json:"parent_tool_use_id,omitempty"`
 	Status          TaskStatus `json:"status,omitempty"`
@@ -237,6 +244,8 @@ type CreateTaskRequest struct {
 	AgentDeviceID string `json:"agent_device_id,omitempty"`
 	// ProviderID selects a model provider (reserved for M5-B).
 	ProviderID string `json:"provider_id,omitempty"`
+	Effort     Effort `json:"effort,omitempty"`
+	ProfileID  string `json:"profile_id,omitempty"`
 }
 
 type SendMessageRequest struct {
@@ -278,6 +287,11 @@ type SetPlanModeRequest struct {
 
 type SetModelRequest struct {
 	Model string `json:"model"`
+}
+
+// SetEffortRequest changes a task's reasoning effort; empty goes back to the agent's default.
+type SetEffortRequest struct {
+	Effort Effort `json:"effort"`
 }
 
 type SetTitleRequest struct {

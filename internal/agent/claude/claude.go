@@ -161,6 +161,9 @@ func Args(spec agent.SessionSpec) []string {
 	if spec.Model != "" {
 		args = append(args, "--model", spec.Model)
 	}
+	if spec.Effort != "" {
+		args = append(args, "--effort", string(spec.Effort))
+	}
 	if len(spec.DisallowedTools) > 0 {
 		args = append(args, "--disallowedTools", strings.Join(spec.DisallowedTools, ","))
 	}
@@ -527,6 +530,16 @@ var claudeImageMIMEs = map[string]bool{
 
 func (s *session) SetModel(ctx context.Context, model string) error {
 	_, err := s.request(ctx, "set_model", map[string]any{"model": model})
+	return err
+}
+
+// SetEffort applies the level as a flag setting; null puts the model's default back.
+func (s *session) SetEffort(ctx context.Context, effort protocol.Effort) error {
+	var level any
+	if effort != "" {
+		level = string(effort)
+	}
+	_, err := s.request(ctx, "apply_flag_settings", map[string]any{"settings": map[string]any{"effortLevel": level}})
 	return err
 }
 

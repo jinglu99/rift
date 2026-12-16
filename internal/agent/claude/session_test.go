@@ -920,3 +920,46 @@ func TestAuthRejectionClosesACLIThatIgnoresTheInterrupt(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+func TestArgsEffort(t *testing.T) {
+	args := strings.Join(Args(agent.SessionSpec{SessionID: "s", Effort: protocol.EffortXHigh}), " ")
+	if !strings.Contains(args, "--effort xhigh") {
+		t.Fatalf("args = %s", args)
+	}
+	if args := Args(agent.SessionSpec{SessionID: "s"}); slices.Contains(args, "--effort") {
+		t.Fatalf("default effort must not pass the flag: %v", args)
+	}
+}
+
+func TestSetEffort(t *testing.T) {
+	s := start(t, t.TempDir(), agent.SessionSpec{Effort: protocol.EffortHigh})
+	ask := func() string {
+		send(t, s, "[[effort]]")
+		var text string
+		for _, e := range until(t, s, protocol.EventTurnDone) {
+			if e.Type == protocol.EventAssistantText {
+				text = e.Text
+			}
+		}
+		return text
+	}
+	if got := ask(); got != "推理强度：high" {
+		t.Fatalf("started with %q", got)
+	}
+	ec, ok := s.(agent.EffortController)
+	if !ok {
+		t.Fatal("claude session does not implement EffortController")
+	}
+	if err := ec.SetEffort(context.Background(), protocol.EffortLow); err != nil {
+		t.Fatal(err)
+	}
+	if got := ask(); got != "推理强度：low" {
+		t.Fatalf("after SetEffort(low) = %q", got)
+	}
+	if err := ec.SetEffort(context.Background(), ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := ask(); got != "推理强度：默认" {
+		t.Fatalf("after SetEffort(default) = %q", got)
+	}
+}

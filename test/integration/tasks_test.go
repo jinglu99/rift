@@ -340,6 +340,45 @@ func TestAPIRetryEventsAreStored(t *testing.T) {
 	}
 }
 
+// TestTaskEffort: a task started with a reasoning effort runs with it, and the level can change mid-conversation (decision 0086).
+func TestTaskEffort(t *testing.T) {
+	r := newRiftd(t)
+	workdir := filepath.Join(r.home(), "proj")
+	if err := os.Mkdir(workdir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if code := r.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: workdir}, nil); code != 200 {
+		t.Fatalf("add workdir: %d", code)
+	}
+	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: workdir, Agent: protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAsk, Prompt: "hi", ClientMsgID: "bad", Effort: "ultra"}, nil); code != 400 {
+		t.Fatalf("unknown effort: %d, want 400", code)
+	}
+	var task protocol.Task
+	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: workdir, Agent: protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAsk, Prompt: "[[effort]]", ClientMsgID: "e1", Effort: protocol.EffortHigh, ProfileID: "ap_1"}, &task); code != 200 {
+		t.Fatalf("create: %d", code)
+	}
+	r.wait(task.ID, protocol.TaskIdle)
+	if got := lastOf(r.events(task.ID), protocol.EventAssistantText).Text; got != "推理强度：high" || task.ProfileID != "ap_1" {
+		t.Fatalf("reply %q, task %+v", got, task)
+	}
+	var changed protocol.Task
+	if code := r.do("PUT", "/v1/tasks/"+task.ID+"/effort", protocol.SetEffortRequest{Effort: protocol.EffortLow}, &changed); code != 200 || changed.Effort != protocol.EffortLow {
+		t.Fatalf("set effort: %d %+v", code, changed)
+	}
+	if code := r.do("PUT", "/v1/tasks/"+task.ID+"/effort", protocol.SetEffortRequest{Effort: "ultra"}, nil); code != 400 {
+		t.Fatalf("set unknown effort: %d, want 400", code)
+	}
+	if code := r.do("POST", "/v1/tasks/"+task.ID+"/messages", protocol.SendMessageRequest{Text: "[[effort]]", ClientMsgID: "e2"}, nil); code/100 != 2 {
+		t.Fatalf("send: %d", code)
+	}
+	r.wait(task.ID, protocol.TaskIdle)
+	if got := lastOf(r.events(task.ID), protocol.EventAssistantText).Text; got != "推理强度：low" {
+		t.Fatalf("after change %q", got)
+	}
+}
+
 // TestRefusedLoginFailsTheTaskAtOnce: a login the model service keeps refusing fails the task with one error,
 // long before Claude Code's ten retries would end, and the next message starts afresh.
 func TestRefusedLoginFailsTheTaskAtOnce(t *testing.T) {

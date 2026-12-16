@@ -32,6 +32,8 @@ type SessionSpec struct {
 	Resume    bool
 	Workdir   string
 	Model     string
+	// Effort is the reasoning effort; empty leaves it to the agent.
+	Effort protocol.Effort
 	// Plan starts the agent in plan mode; false starts it in its normal mode, also when resuming.
 	Plan bool
 	// ToolsConfig is an MCP config file with riftd's agent tools; empty starts the agent without them.
@@ -58,6 +60,11 @@ type PlanController interface {
 // ModelController is implemented by sessions that can switch models while running.
 type ModelController interface {
 	SetModel(ctx context.Context, model string) error
+}
+
+// EffortController is implemented by sessions that can change reasoning effort while running; empty is the agent's default.
+type EffortController interface {
+	SetEffort(ctx context.Context, effort protocol.Effort) error
 }
 
 // SessionIDProvider is implemented by sessions whose agent assigns its own conversation ID (e.g. agy ACP).

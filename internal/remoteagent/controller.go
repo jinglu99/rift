@@ -105,6 +105,7 @@ func StartRemote(ctx context.Context, opt RemoteOptions) (agent.Session, error) 
 		SessionID:    opt.Spec.SessionID,
 		Resume:       opt.Spec.Resume,
 		Model:        opt.Spec.Model,
+		Effort:       opt.Spec.Effort,
 		Plan:         opt.Spec.Plan,
 		ProjectFiles: projectFiles,
 		ProviderID:   opt.Spec.ProviderID,
@@ -252,6 +253,10 @@ func (c *Controller) Interrupt(ctx context.Context) error {
 
 func (c *Controller) SetModel(ctx context.Context, model string) error {
 	return c.call(ctx, Request{Method: MethodSetModel, Model: model})
+}
+
+func (c *Controller) SetEffort(ctx context.Context, effort protocol.Effort) error {
+	return c.call(ctx, Request{Method: MethodSetEffort, Effort: effort})
 }
 
 func (c *Controller) SetPlanMode(ctx context.Context, on bool) error {

@@ -464,6 +464,12 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 	if _, ok := m.adapters[req.Agent]; !ok {
 		return protocol.Task{}, &UserError{"不支持这个 Agent"}
 	}
+	if err := checkEffort(req.Agent, req.Effort); err != nil {
+		return protocol.Task{}, err
+	}
+	if len(req.ProfileID) > 64 {
+		return protocol.Task{}, &UserError{"Agent 配置 ID 太长"}
+	}
 	agentDevice := strings.TrimSpace(req.AgentDeviceID)
 	if m.opt.SelfDeviceID != nil && agentDevice == m.opt.SelfDeviceID() {
 		agentDevice = ""
@@ -506,6 +512,7 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 		ID: "t_" + randHex(12), Title: taskTitle(prompt, staged), Agent: req.Agent, Workdir: req.Workdir,
 		PermissionMode: req.PermissionMode, Status: protocol.TaskRunning, AgentSessionID: newUUID(), Model: req.Model, PlanMode: req.Plan,
 		CreatedBy: by.UserID, CreatedByName: by.Name, AgentDeviceID: agentDevice, ProviderID: providerID,
+		Effort: req.Effort, ProfileID: req.ProfileID,
 	}}
 	if req.Chat {
 		dir, err := m.makeChatDir(t.t.ID)
@@ -748,7 +755,8 @@ func (m *Manager) spec(ctx context.Context, t *task, resume bool) (agent.Session
 
 // The tools config is a file on this device, so an agent hosted elsewhere starts without it.
 func (m *Manager) specOf(t *task, resume bool) agent.SessionSpec {
-	spec := agent.SessionSpec{SessionID: t.t.AgentSessionID, Resume: resume, Workdir: t.t.Workdir, Model: t.t.Model, Plan: t.t.PlanMode}
+	spec := agent.SessionSpec{SessionID: t.t.AgentSessionID, Resume: resume, Workdir: t.t.Workdir, Model: t.t.Model,
+		Effort: t.t.Effort, Plan: t.t.PlanMode}
 	if t.t.AgentDeviceID == "" {
 		spec.ToolsConfig = m.toolsConfig(t)
 	}
@@ -1475,6 +1483,56 @@ func (m *Manager) SetModel(ctx context.Context, id, model string) (protocol.Task
 	}
 	t.t.Model = model
 	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventModel, Model: model}); err != nil {
+		return protocol.Task{}, err
+	}
+	if err := m.saveTask(ctx, t); err != nil {
+		return protocol.Task{}, err
+	}
+	return t.t, nil
+}
+
+// checkEffort refuses levels the agent would not honor: Claude Code takes any value silently, agy's ACP has no such setting.
+func checkEffort(kind protocol.AgentKind, e protocol.Effort) error {
+	switch {
+	case !e.Valid():
+		return &UserError{"不认识的推理强度"}
+	case e != "" && kind != protocol.AgentClaudeCode:
+		return &UserError{"这个 Agent 暂不支持设置推理强度"}
+	}
+	return nil
+}
+
+// SetEffort changes the task's reasoning effort; without a running process the next start uses it.
+func (m *Manager) SetEffort(ctx context.Context, id string, effort protocol.Effort) (protocol.Task, error) {
+	t, err := m.get(id)
+	if err != nil {
+		return protocol.Task{}, err
+	}
+	t.mu.Lock()
+	sess, kind := t.sess, t.t.Agent
+	t.mu.Unlock()
+	if err := checkEffort(kind, effort); err != nil {
+		return protocol.Task{}, err
+	}
+	if sess != nil {
+		ec, ok := sess.(agent.EffortController)
+		if !ok {
+			return protocol.Task{}, &UserError{"这个 Agent 不支持在对话中修改推理强度"}
+		}
+		ctx, cancel := context.WithTimeout(ctx, m.opt.StepTimeout)
+		err := ec.SetEffort(ctx, effort)
+		cancel()
+		if err != nil {
+			return protocol.Task{}, stepErr(err)
+		}
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.t.Effort == effort {
+		return t.t, nil
+	}
+	t.t.Effort = effort
+	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventEffort, Effort: effort}); err != nil {
 		return protocol.Task{}, err
 	}
 	if err := m.saveTask(ctx, t); err != nil {

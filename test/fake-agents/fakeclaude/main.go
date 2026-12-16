@@ -101,6 +101,7 @@ type fake struct {
 	ended      map[string]*longTask
 	mode       string
 	model      string
+	effort     string
 	enterHook  string
 	mcpURL     string
 	mcpHeaders map[string]string
@@ -138,6 +139,9 @@ func main() {
 		}
 		if a == "--permission-mode" && i+1 < len(os.Args) {
 			mode = os.Args[i+1]
+		}
+		if a == "--effort" && i+1 < len(os.Args) {
+			f.effort = os.Args[i+1]
 		}
 		if a == "--model" && i+1 < len(os.Args) {
 			f.model = os.Args[i+1]
@@ -225,6 +229,16 @@ func main() {
 					f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": m["request_id"],
 						"response": map[string]any{"model": model}}})
 				}
+			case "apply_flag_settings":
+				// Like Claude Code: any value is taken, and null puts the default back.
+				settings, _ := req["settings"].(map[string]any)
+				if v, ok := settings["effortLevel"]; ok {
+					level, _ := v.(string)
+					f.mu.Lock()
+					f.effort = level
+					f.mu.Unlock()
+				}
+				f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": m["request_id"]}})
 			case "set_permission_mode":
 				mode, _ := req["mode"].(string)
 				f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": m["request_id"],
@@ -553,6 +567,14 @@ func (f *fake) turn(text string) {
 		m := f.model
 		f.mu.Unlock()
 		f.reply("模型：" + m)
+	case text == "[[effort]]":
+		f.mu.Lock()
+		e := f.effort
+		f.mu.Unlock()
+		if e == "" {
+			e = "默认"
+		}
+		f.reply("推理强度：" + e)
 	case text == "[[shadow]]":
 		b, err := os.ReadFile("CLAUDE.md")
 		if err != nil {

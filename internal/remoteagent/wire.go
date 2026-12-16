@@ -18,6 +18,7 @@ const (
 	MethodSend              = "send"
 	MethodInterrupt         = "interrupt"
 	MethodSetModel          = "set_model"
+	MethodSetEffort         = "set_effort"
 	MethodSetPlanMode       = "set_plan_mode"
 	MethodRespondPermission = "respond_permission"
 )
@@ -37,6 +38,7 @@ type Request struct {
 	SessionID    string             `json:"session_id,omitempty"`
 	Resume       bool               `json:"resume,omitempty"`
 	Model        string             `json:"model,omitempty"`
+	Effort       protocol.Effort    `json:"effort,omitempty"`
 	Plan         bool               `json:"plan,omitempty"`
 	ProjectFiles map[string]string  `json:"project_files,omitempty"`
 	// ProviderID is resolved with the host's own key; keys never cross devices.

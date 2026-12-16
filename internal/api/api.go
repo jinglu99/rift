@@ -292,6 +292,14 @@ func (s Services) mount(mux *http.ServeMux) {
 		t, err := s.Tasks.SetModel(r.Context(), r.PathValue("id"), req.Model)
 		reply(w, http.StatusOK, t, err)
 	}))
+	mux.HandleFunc("PUT /v1/tasks/{id}/effort", s.task(true, func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.SetEffortRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		t, err := s.Tasks.SetEffort(r.Context(), r.PathValue("id"), req.Effort)
+		reply(w, http.StatusOK, t, err)
+	}))
 	mux.HandleFunc("PUT /v1/tasks/{id}/title", s.task(true, func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.SetTitleRequest
 		if !decode(w, r, &req) {

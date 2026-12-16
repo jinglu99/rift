@@ -297,6 +297,10 @@ func (h *Host) handleOpen(w http.ResponseWriter, r *http.Request, p auth.Princip
 		writeJSONResp(w, http.StatusBadRequest, Response{Error: "当前版本暂不支持跨机运行这个引擎，请改用 Claude Code 或在同机运行"})
 		return
 	}
+	if !req.Effort.Valid() {
+		writeJSONResp(w, http.StatusBadRequest, Response{Error: "不认识的推理强度"})
+		return
+	}
 	adapter, ok := h.adapters[req.Agent]
 	if !ok {
 		writeJSONResp(w, http.StatusBadRequest, Response{Error: "宿主设备不支持该引擎"})
@@ -376,6 +380,7 @@ func (h *Host) handleOpen(w http.ResponseWriter, r *http.Request, p auth.Princip
 		Resume:          req.Resume,
 		Workdir:         shadowDir,
 		Model:           req.Model,
+		Effort:          req.Effort,
 		Plan:            req.Plan,
 		DisallowedTools: builtInDisallowedTools,
 		MCPConfig:       mcpPath,
@@ -488,6 +493,16 @@ func (h *Host) handleCall(w http.ResponseWriter, r *http.Request, p auth.Princip
 			err = &agent.RefusedError{Msg: "当前引擎不支持运行中切换模型"}
 		} else {
 			err = mc.SetModel(ctx, req.Model)
+		}
+	case MethodSetEffort:
+		ec, ok := run.sess.(agent.EffortController)
+		switch {
+		case !ok:
+			err = &agent.RefusedError{Msg: "当前引擎不支持运行中修改推理强度"}
+		case !req.Effort.Valid():
+			err = &agent.RefusedError{Msg: "不认识的推理强度"}
+		default:
+			err = ec.SetEffort(ctx, req.Effort)
 		}
 	case MethodSetPlanMode:
 		pc, ok := run.sess.(agent.PlanController)
