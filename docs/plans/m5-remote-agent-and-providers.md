@@ -152,3 +152,4 @@ M5 完成后更新 `docs/product/milestones.md`、`docs/product/requirements.md`
 | 2026-12-15 | 按负责人已拍板的 5 项决策（0071）落盘初版方案 |
 | 2026-12-15 | M5-A 实现：补充跨人组合的身份委托（决策 0072，负责人否决“被分享用户只能用执行设备本机 Agent”的收窄方案）；补充 `remote-agent` 各操作的幂等约定、事件日志与 MCP 配置的存放位置；说明不需要单独的 `push` 操作 |
 | 2026-12-15 | M5-B 实现：订阅不入库、`api_anthropic` 也带 `home_device_id` 用于推导默认路由、供应商只支持 Claude Code 且只给设备主人、`base_url` 禁 userinfo 与查询参数、手机端只在新建任务里展示供应商（决策 [0073](../decisions/0073-model-provider-implementation.md)） |
+| 2026-12-16 | 供应商自动获取模型列表与测试连接，见 [provider-models-and-test.md](provider-models-and-test.md)（决策 [0081](../decisions/0081-provider-probe.md)） |

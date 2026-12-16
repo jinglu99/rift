@@ -69,7 +69,9 @@ type ProbeProviderRequest struct {
 }
 
 type ProviderModelsResponse struct {
-	Models []ModelInfo `json:"models"` // 复用已有 ModelInfo{id, name}；name 取 display_name，没有就空
+	Models      []ModelInfo `json:"models"`                // 复用已有 ModelInfo{id, name}；name 取 display_name，没有就空
+	Truncated   bool        `json:"truncated,omitempty"`   // 超过 5 页或 500 个，只返回了前面的
+	Unsupported bool        `json:"unsupported,omitempty"` // 第三方 API 的列表接口 404/405：不算出错，界面提示手动填写
 }
 
 type ProviderTestResult struct {
@@ -84,7 +86,7 @@ riftd 新接口（只挂在本地 socket，`s.Remote` 时不注册；与编辑�
 
 | 方法 路径 | 请求 | 成功 | 失败 |
 |---|---|---|---|
-| `POST /v1/providers/models` | `ProbeProviderRequest` | 200 `ProviderModelsResponse` | 400 参数不对（沿用保存时的地址校验文案）；502 带中文原因（密钥被拒、服务不提供列表、连不上、超时、返回的不是模型列表） |
+| `POST /v1/providers/models` | `ProbeProviderRequest` | 200 `ProviderModelsResponse`（服务不提供列表时 `unsupported:true`） | 400 参数不对（沿用保存时的地址校验文案）；409 本机不直接连接这个供应商；502 带中文原因（密钥被拒、连不上、超时、返回的不是模型列表） |
 | `POST /v1/providers/test` | `ProbeProviderRequest`（`model` 必填） | 200 `ProviderTestResult`（测试失败也是 200，`ok:false`，因为“测出问题”是正常结果） | 400 参数不对 |
 
 桌面端：`preload.ts` 新增 `listProviderModels(req)`、`testProvider(req)`，IPC 名 `riftd:provider-models`、`riftd:provider-test`；`main.ts`、`routes.ts` 照现有供应商接口接线；`web/webrift.ts` 两个都返回 `noLocal`。
@@ -192,3 +194,4 @@ riftd 新接口（只挂在本地 socket，`s.Remote` 时不注册；与编辑�
 | 2026-12-16 | 初稿 |
 | 2026-12-16 | 按实施前审查补充：地址改了要重新填密钥、非归属设备不探测、显示名不保存、e2e 用回环 http 地址、只复用 `validateURL` |
 | 2026-12-16 | 按画板定稿（负责人选方案 A）：添加 / 编辑改为子页面，模型只用勾选列表 + 手动添加，去掉多行文本框；列表页卡片加测试按钮 |
+| 2026-12-16 | 实现时补充（决策 [0081](../decisions/0081-provider-probe.md)）：服务不提供列表改为 200 加 `unsupported`，超出翻页上限加 `truncated`；本机不直接连接返回 409；`message` 的第二行引用供应商原话；不跟随重定向；获取中或获取失败时「测试」按钮仍可点；列表获取失败的文案按画板写 |
