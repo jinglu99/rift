@@ -75,7 +75,6 @@ export function Sidebar(props: {
   onSelect: (id: string) => void;
   onRename: (task: DeviceTask, title: string) => void;
   onNew: () => void;
-  onNewChat: () => void;
   info: Info | null;
   online: boolean;
   devices: Device[];
@@ -197,11 +196,7 @@ export function Sidebar(props: {
       <div className="side-top">
         <button className="side-btn" onClick={props.onNew}>
           <Icon name="plus" size={15} />
-          新建任务<kbd>⌘N</kbd>
-        </button>
-        <button className="side-btn" onClick={props.onNewChat}>
-          <Icon name="message" size={15} />
-          新对话
+          新建<kbd>⌘N</kbd>
         </button>
         <button className="side-btn" onClick={() => props.onSearch()}>
           <Icon name="search" size={15} />

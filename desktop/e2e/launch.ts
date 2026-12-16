@@ -428,7 +428,7 @@ export async function launch({
 export async function openNewTask(page: Page) {
   const back = page.getByRole('button', { name: '返回任务' });
   if (await back.isVisible()) await back.click();
-  await page.getByRole('button', { name: /^新建任务/ }).click();
+  await page.getByRole('button', { name: /^新建\s*⌘N/ }).click();
 }
 
 // pick opens a composer menu, such as 执行设备 or 权限模式, and picks one choice in it.
@@ -465,7 +465,7 @@ export async function openSettings(page: Page, category: string) {
 export async function reloadToTasks(page: Page) {
   await page.reload();
   await page
-    .getByRole('button', { name: /^新建任务/ })
+    .getByRole('button', { name: /^新建\s*⌘N/ })
     .waitFor({ timeout: 30_000 });
 }
 
@@ -560,6 +560,6 @@ export async function loginWeb(page: Page) {
   await form.getByLabel('密码').fill(admin.password);
   await form.getByRole('button', { name: '登录' }).click();
   await page
-    .getByRole('button', { name: /^新建任务/ })
+    .getByRole('button', { name: /^新建\s*⌘N/ })
     .waitFor({ timeout: 30_000 });
 }

@@ -118,7 +118,7 @@
 | [0067](0067-clickable-paths-and-urls.md) | 回答里的文件路径和网址可点击：确认存在的路径打开文件浏览器，本机网址打开内置浏览器 | 生效 |
 | [0068](0068-e2e-in-github-actions.md) | e2e 只在 GitHub Actions（macOS）上跑，CI 拆成并行任务，`make e2e-ci` 用临时分支跑当前工作区（部分取代 0002、0005） | 部分被 0074 取代 |
 | [0069](0069-dev-branch-integration.md) | 开发分支 CI 通过后快进推送到 `dev`，`dev` 上完整 CI 通过、负责人确认后再推 `main` | 生效 |
-| [0070](0070-chat-tasks.md) | 对话：不选项目的任务，每个对话在 `~/Rift/对话/` 下一个自己的文件夹，只给设备主人，归档即删文件夹、之后只能查看 | 生效 |
+| [0070](0070-chat-tasks.md) | 对话：不选项目的任务，每个对话在 `~/Rift/对话/` 下一个自己的文件夹，只给设备主人，归档即删文件夹、之后只能查看 | 生效（“新对话”按钮一条被 0086 取代） |
 | [0071](0071-model-providers-and-cross-machine-agent.md) | 模型供应商与跨机本地 Agent 的安全边界和分阶段路线（M4.6 → M5-A → M5-B） | 生效 |
 | [0072](0072-cross-user-agent-delegation.md) | 跨人组合的身份委托：发起人登记、服务端签发 5 分钟委托令牌（绑定发起人、执行设备公钥、Agent 设备），撤销随信任快照立即失效 | 生效 |
 | [0073](0073-model-provider-implementation.md) | 模型供应商的实现选择：订阅不入库、home 设备推导默认路由、乐观锁与严格解码、只支持 Claude Code 且只给设备主人、启动时剔除 OAuth、via 只传 ID、改动只走本机 | 部分被 0078 取代 |
@@ -134,3 +134,4 @@
 | [0083](0083-provider-key-via-api-key-helper.md) | 供应商密钥放在 `RIFT_PROVIDER_API_KEY`，经 `--settings` 的 `apiKeyHelper` 交给 Claude Code，避免被用户 settings.json 里的 `ANTHROPIC_API_KEY` 覆盖（部分取代 0073） | 生效 |
 | [0084](0084-provider-probe.md) | 供应商的模型列表和测试连接由本机 riftd 直接调供应商接口：只发到用户填的地址、不跟随重定向、已保存的密钥不发往新地址、只在本机直接连接时探测、接口只在本地 socket；测试只在点击时发 | 生效 |
 | [0085](0085-agent-api-retry.md) | Claude Code 重试模型接口时发 `api_retry` 事件（只带次数、间隔和状态码，不带错误原文），界面显示重试进度；401/403 时立即报一条错误并结束这一轮和进程（供应商第一次、订阅第二次） | 生效 |
+| [0086](0086-one-new-button.md) | 侧边栏顶部只留一个“新建”按钮，去掉“新对话”；项目默认值沿用上次，开对话在项目下拉里选（取代 0070 的“新对话”按钮） | 生效 |

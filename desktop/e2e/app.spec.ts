@@ -36,7 +36,7 @@ test('a device that is not logged in opens on the login page; after logging in, 
   const { page } = r;
   const form = page.getByRole('form', { name: '登录' });
   await expect(form).toBeVisible();
-  await expect(page.getByRole('button', { name: '新建任务' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^新建\s*⌘N/ })).toHaveCount(0);
 
   await form.getByLabel('服务端地址').fill(r.network!.url);
   await form.getByLabel('登录名').fill(admin.login);

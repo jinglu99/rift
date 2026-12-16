@@ -144,7 +144,7 @@ test('a project group shows its buttons on hover: new task starts there, the men
   const site = await addProject(r, 'site');
   await startTask(page, '在 proj 里');
   await expect(page.getByText('收到：在 proj 里')).toBeVisible();
-  await page.getByRole('button', { name: /^新建任务/ }).click();
+  await page.getByRole('button', { name: /^新建\s*⌘N/ }).click();
   await page.getByRole('button', { name: '项目', exact: true }).click();
   await page.getByRole('option', { name: 'site' }).click();
   await page.getByLabel('要做的事').fill('在 site 里');
@@ -175,7 +175,7 @@ test('a project group shows its buttons on hover: new task starts there, the men
   const picker = page.getByRole('button', { name: '项目', exact: true });
   await expect(picker).toHaveAttribute('title', r.workdir);
   await expectPicked(page, '执行设备', '本机');
-  await page.getByRole('button', { name: /^新建任务/ }).click();
+  await page.getByRole('button', { name: /^新建\s*⌘N/ }).click();
   await expect(picker).toHaveAttribute('title', r.workdir);
 
   await dir.getByRole('button', { name: 'proj', exact: true }).hover();

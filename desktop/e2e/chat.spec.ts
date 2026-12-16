@@ -12,6 +12,16 @@ const tasks = (page: Page) => page.getByRole('navigation', { name: '任务' });
 const picker = (page: Page) =>
   page.getByRole('button', { name: '项目', exact: true });
 
+// openChat opens 新建 and picks 对话 as the project.
+async function openChat(page: Page) {
+  await openNewTask(page);
+  await picker(page).click();
+  await page
+    .getByRole('listbox', { name: '选择项目' })
+    .getByRole('option', { name: '对话' })
+    .click();
+}
+
 async function say(page: Page, prompt: string) {
   await page.getByLabel('要做的事').fill(prompt);
   await page.getByLabel('要做的事').press('Enter');
@@ -24,10 +34,10 @@ async function folderOf(page: Page): Promise<string> {
   return (await reply.textContent())!.replace(/^cwd: /, '').trim();
 }
 
-test('新对话 starts a chat in its own folder; archiving asks, deletes the folder and leaves it read-only', async () => {
+test('a chat picked in 新建 starts a chat in its own folder; archiving asks, deletes the folder and leaves it read-only', async () => {
   rig = await launch();
   const { page } = rig;
-  await page.getByRole('button', { name: '新对话' }).click();
+  await openChat(page);
   await expect(picker(page)).toHaveText('对话');
   await say(page, '[[pwd]]');
   const folder = await folderOf(page);
@@ -96,12 +106,17 @@ test('chats from every device gather in the top group, each with its device name
   );
   await page.getByRole('button', { name: '返回任务' }).click();
 
-  await page.getByRole('button', { name: '新对话' }).click();
+  await openChat(page);
   await say(page, '本机上聊');
   await expect(page.getByText('收到：本机上聊')).toBeVisible();
 
-  await page.getByRole('button', { name: '新对话' }).click();
+  await openNewTask(page);
   await pick(page, '执行设备', 'box');
+  await picker(page).click();
+  await page
+    .getByRole('listbox', { name: '选择项目' })
+    .getByRole('option', { name: '对话' })
+    .click();
   await expect(picker(page)).toHaveText('对话');
   await say(page, '[[pwd]]');
   expect(await folderOf(page)).toContain('/box/Rift/对话/');

@@ -235,13 +235,13 @@ test('settings is reached with ⌘, and left with Esc, and remembers where it wa
   rig = await launch();
   const { page } = rig;
   const title = page.locator('.head .title:visible');
-  await expect(page.getByRole('button', { name: /^新建任务/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^新建\s*⌘N/ })).toBeVisible();
   await page.keyboard.press('Meta+,');
   await expect(title).toHaveText('通用');
-  await expect(page.getByRole('button', { name: /^新建任务/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^新建\s*⌘N/ })).toHaveCount(0);
 
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: /^新建任务/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^新建\s*⌘N/ })).toBeVisible();
   await page.keyboard.press('Meta+,');
   await expect(title).toHaveText('通用');
 
@@ -262,7 +262,7 @@ test('settings is reached with ⌘, and left with Esc, and remembers where it wa
   await expect(title).toHaveText('proj');
   await page.getByLabel('名称').blur();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: /^新建任务/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^新建\s*⌘N/ })).toBeVisible();
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await expect(title).toHaveText('proj');
   await page.getByRole('button', { name: '返回项目' }).click();
@@ -273,7 +273,7 @@ test('search finds settings, projects and devices', async () => {
   rig = await launch();
   const { page } = rig;
   const title = page.locator('.head .title:visible');
-  await expect(page.getByRole('button', { name: /^新建任务/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^新建\s*⌘N/ })).toBeVisible();
   await page.keyboard.press('Meta+,');
   await expect(title).toHaveText('通用');
   const search = page.getByRole('textbox', { name: '搜索设置' });

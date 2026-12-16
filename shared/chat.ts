@@ -1,7 +1,7 @@
 import type { DeviceTask } from './state';
 import { dirName } from './state';
 import { sortProjects } from './projects';
-import type { Device, Project, Task } from './types';
+import type { Project, Task } from './types';
 
 // The project picker's value for "对话"; project values are absolute paths, so it never collides.
 export const CHAT = 'chat:';
@@ -51,12 +51,6 @@ export function defaultPick(
   );
   const lastProject = recent.last_used_at ? Date.parse(recent.last_used_at) : 0;
   return lastChat > lastProject ? CHAT : recent.path;
-}
-
-// The device "新对话" opens on: the last one used, unless it is shared by someone else ('' is this one).
-export function chatDevice(last: string, devices: Device[]): string {
-  const d = devices.find((x) => x.info.device_id === last);
-  return d?.mine === false ? '' : last;
 }
 
 export function chatArchivePrompt(folder: string): string {

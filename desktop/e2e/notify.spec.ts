@@ -62,7 +62,7 @@ test('muting a project from its menu stops its notifications, other projects sti
   const dir = tasks(page).getByRole('region', { name: r.workdir });
   const icon = dir.getByRole('img', { name: '已开启消息免打扰' });
   // Tasks created before the window is up count as old ones, which are not news.
-  await expect(page.getByRole('button', { name: /^新建任务/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^新建\s*⌘N/ })).toBeVisible();
 
   const first = await waitingTask(r, r.workdir, 'echo first');
   await expect
