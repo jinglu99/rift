@@ -1,5 +1,13 @@
 import { expect, test } from '@playwright/test';
-import { launch, openNewTask, openSettings, pick, type Rig } from './launch';
+import {
+  addProfile,
+  launch,
+  openNewTask,
+  openSettings,
+  pick,
+  type Rig,
+  riftdCall,
+} from './launch';
 
 let rig: Rig | undefined;
 test.afterEach(async () => {
@@ -78,4 +86,47 @@ test('add an Agent profile in settings, start a task with it, and change its eff
       .getByRole('menu', { name: 'Agent 配置' })
       .getByRole('menuitemradio', { name: '深想' }),
   ).toHaveCount(0);
+});
+
+test('saving over a change made elsewhere says so and shows the newer profile', async () => {
+  const r = await launch();
+  rig = r;
+  const { page } = r;
+  await addProfile(r.socket, { name: '日常' });
+  await openSettings(page, 'Agent 配置');
+  await page
+    .locator('[aria-label="Agent 配置 日常"]')
+    .getByRole('button', { name: '编辑' })
+    .click();
+  const form = page.getByRole('form', { name: '编辑配置' });
+  await expect(form.getByLabel('名称')).toHaveValue('日常');
+
+  // Another device renames it while this form is open.
+  const list = await riftdCall(
+    r.socket,
+    'GET',
+    '/v1/account/server/agent-profiles',
+  );
+  const p = (
+    list.data as { profiles: { id: string; name: string; revision: number }[] }
+  ).profiles.find((x) => x.name === '日常')!;
+  const put = await riftdCall(
+    r.socket,
+    'PUT',
+    `/v1/account/server/agent-profiles/${p.id}`,
+    {
+      name: '别处改的',
+      agent: 'claude-code',
+      provider_id: '',
+      model: '',
+      effort: '',
+      revision: p.revision,
+    },
+  );
+  expect(put.status).toBe(200);
+
+  await form.getByLabel('名称').fill('我改的');
+  await form.getByRole('button', { name: '保存' }).click();
+  await expect(form.getByRole('alert')).toContainText('刚在别处改过');
+  await expect(form.getByLabel('名称')).toHaveValue('别处改的');
 });

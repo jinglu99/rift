@@ -162,6 +162,8 @@ export function AgentProfileEditorPage(props: {
 }) {
   const { state, reload } = useProfiles(props.user);
   const providers = useLocalProviders();
+  // Kept here: the reload after a conflict remounts the editor with the newer profile.
+  const [conflict, setConflict] = useState('');
   const { onTitle } = props;
   const creating = props.id === 'new';
   const editing =
@@ -187,8 +189,14 @@ export function AgentProfileEditorPage(props: {
       editing={editing}
       info={props.info}
       providers={providers}
+      notice={conflict}
       onDone={props.onDone}
-      onConflict={() => void reload()}
+      onConflict={() => {
+        setConflict(
+          '这条配置刚在别处改过，下面已换成最新的内容，请重新修改后保存。',
+        );
+        void reload();
+      }}
     />
   );
 }
@@ -208,6 +216,7 @@ function ProfileEditor(props: {
   editing: AgentProfile | null;
   info: Info | null;
   providers: ProvidersView | null;
+  notice: string;
   onDone: () => void;
   onConflict: () => void;
 }) {
@@ -242,8 +251,8 @@ function ProfileEditor(props: {
       props.onDone();
       return;
     }
-    setError(r.error);
     if (r.status === 409) props.onConflict();
+    else setError(r.error);
   };
 
   const remove = async () => {
@@ -255,8 +264,8 @@ function ProfileEditor(props: {
     );
     setDeleting(false);
     if (!r.ok) {
-      setError(r.error);
       if (r.status === 409) props.onConflict();
+      else setError(r.error);
       return;
     }
     props.onDone();
@@ -396,7 +405,7 @@ function ProfileEditor(props: {
               : 'agy 暂不支持设置推理强度。'}
           </div>
         </div>
-        <Err text={error} />
+        <Err text={error || props.notice} />
       </div>
       <div className="pv-foot">
         <button type="submit" className="btn primary" disabled={busy}>

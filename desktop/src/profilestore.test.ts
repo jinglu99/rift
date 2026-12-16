@@ -82,6 +82,18 @@ describe('loadProfiles', () => {
     expect(got).toEqual({ ok: false, error: '这台设备还没有登录' });
   });
 
+  it('says the server is too old when it has no profiles route', async () => {
+    const got = await loadProfiles(
+      answer({ ok: false, status: 404, error: '404 page not found' }),
+      memory(),
+      'u_1',
+    );
+    expect(got).toEqual({
+      ok: false,
+      error: '服务端版本太旧，还不支持 Agent 配置，请先升级 rift-server',
+    });
+  });
+
   it('ignores a broken copy', async () => {
     const s = memory({ [PROFILES_KEY]: '{not json' });
     const got = await loadProfiles(

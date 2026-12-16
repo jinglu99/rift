@@ -22,11 +22,13 @@ export function ProfilePicker(props: {
   effort: Effort | '' | null;
   onEffort: (e: Effort | '') => void;
   onManage: () => void;
+  // A new task cannot start without one; a running task keeps showing what it uses.
+  addWhenEmpty?: boolean;
   disabled?: boolean;
   className?: string;
 }) {
   const { state } = props;
-  if (state?.ok && state.profiles.length === 0)
+  if (props.addWhenEmpty && state?.ok && state.profiles.length === 0)
     return (
       <button
         type="button"

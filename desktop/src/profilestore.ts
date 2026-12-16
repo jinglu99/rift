@@ -57,6 +57,12 @@ export async function loadProfiles(
   }
   const copy = unreachable(r.status) ? readCopy(s, user) : null;
   if (copy) return { ok: true, profiles: copy, stale: true };
+  // The list route has no 404 of its own, so one means a rift-server older than profiles.
+  if (r.status === 404)
+    return {
+      ok: false,
+      error: '服务端版本太旧，还不支持 Agent 配置，请先升级 rift-server',
+    };
   return { ok: false, error: r.error };
 }
 

@@ -532,6 +532,7 @@ export function NewTask(props: {
                   effort={effort}
                   onEffort={setEffortPick}
                   onManage={props.onManageProfiles}
+                  addWhenEmpty
                 />
                 <ProjectPicker
                   projects={projects}

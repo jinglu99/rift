@@ -305,10 +305,12 @@ export function App() {
   const inSettings = settings !== null;
   const profiles = useProfiles(account?.account?.user_id ?? '');
   const reloadProfiles = profiles.reload;
-  // Profiles are edited in settings: read them again on the way back.
+  // Read again on the way back from settings, when the server comes back, and for each new task, which
+  // also picks up edits made on another device.
+  const serverOnline = !!account?.server_online;
   useEffect(() => {
     if (!inSettings) void reloadProfiles();
-  }, [inSettings, reloadProfiles]);
+  }, [inSettings, online, serverOnline, draft.n, reloadProfiles]);
 
   const sidebar = (
     <Sidebar
