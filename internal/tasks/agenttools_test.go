@@ -204,3 +204,40 @@ func TestNoAgentToolsWithoutOption(t *testing.T) {
 		t.Fatalf("agent-tools dir: %v", err)
 	}
 }
+
+func TestPublishImageSVG(t *testing.T) {
+	e, _ := toolsEnv(t, "")
+	ctx := context.Background()
+	task := e.create(t, protocol.PermissionAuto, "hi")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	tok := tokenOf(t, e, task.ID)
+
+	svg := []byte(`<?xml version="1.0" encoding="UTF-8"?>` + "\n" + `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle r="4"/></svg>`)
+	write(t, filepath.Join(e.workdir, "pelican.svg"), svg)
+	write(t, filepath.Join(e.workdir, "upper.SVG"), svg)
+	write(t, filepath.Join(e.workdir, "fake.svg"), []byte("hello"))
+	write(t, filepath.Join(e.workdir, "svg.txt"), svg)
+	write(t, filepath.Join(e.workdir, "nul.svg"), append(append([]byte{}, svg...), 0))
+
+	for _, name := range []string{"pelican.svg", "upper.SVG"} {
+		out, err := e.m.PublishImage(ctx, tok, name)
+		if err != nil || out.Attachment.MIME != "image/svg+xml" || out.Attachment.Kind != protocol.AttachmentImage {
+			t.Fatalf("%s: got %+v, %v", name, out, err)
+		}
+		_, rc, err := e.m.OpenAttachment(ctx, task.ID, out.Attachment.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(rc)
+		rc.Close()
+		if !bytes.Equal(b, svg) {
+			t.Fatalf("%s: bytes %q", name, b)
+		}
+	}
+	for _, name := range []string{"fake.svg", "svg.txt", "nul.svg"} {
+		var ue *UserError
+		if out, err := e.m.PublishImage(ctx, tok, name); !errors.As(err, &ue) {
+			t.Fatalf("%s: want UserError, got %+v, %v", name, out, err)
+		}
+	}
+}

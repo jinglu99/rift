@@ -26,7 +26,7 @@ const (
 type Publisher func(ctx context.Context, path string) (protocol.PublishImageResponse, error)
 
 const toolDescription = "Show an image to the user in the Rift conversation. " +
-	"Pass the path of a PNG, JPEG, GIF or WebP file (up to 5 MiB) inside the project directory or your temporary directory. " +
+	"Pass the path of a PNG, JPEG, GIF, WebP or SVG file (up to 5 MiB) inside the project directory or your temporary directory. " +
 	"The tool returns a rift-attachment:// URL; to display the image, put it in your reply as Markdown, e.g. ![chart](rift-attachment://a_123). " +
 	"Use it whenever you created or found an image the user should see: looking at an image yourself does not show it to the user, " +
 	"and saying it was sent or giving a local path is not enough."

@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"bytes"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
@@ -10,7 +11,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"rift/internal/agenttools"
 	"rift/internal/protocol"
@@ -133,12 +136,21 @@ func (m *Manager) PublishImage(ctx context.Context, token, path string) (protoco
 	if int64(len(data)) > MaxImageBytes {
 		return none, &TooLargeError{Msg: "图片不能超过 5 MB"}
 	}
-	if _, ok := rasterExts[cleanMIME(http.DetectContentType(data))]; !ok {
-		return none, &UserError{"只能交付 PNG、JPEG、GIF 或 WebP 图片：" + path}
+	if _, ok := rasterExts[cleanMIME(http.DetectContentType(data))]; !ok && !isSVG(real, data) {
+		return none, &UserError{"只能交付 PNG、JPEG、GIF、WebP 或 SVG 图片：" + path}
 	}
 	ref, err := m.saveAttachment(ctx, id, Creator{UserID: createdBy}, filepath.Base(real), "", strings.NewReader(string(data)))
 	if err != nil {
 		return none, err
 	}
 	return protocol.PublishImageResponse{URL: protocol.AttachmentURLPrefix + ref.ID, Attachment: ref}, nil
+}
+
+var svgRoot = regexp.MustCompile(`(?i)<svg[\s>]`)
+
+// isSVG accepts a .svg text file with an <svg> element; it is only ever shown inside <img>, where
+// scripts do not run, and riftd serves it sandboxed (decision 0068).
+func isSVG(name string, data []byte) bool {
+	return strings.EqualFold(filepath.Ext(name), ".svg") && utf8.Valid(data) &&
+		bytes.IndexByte(data, 0) < 0 && svgRoot.Match(data)
 }
