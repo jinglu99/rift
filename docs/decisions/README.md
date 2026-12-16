@@ -144,3 +144,6 @@
 | [0093](0093-stream-skips-raw.md) | `/v1/events` 重放和实时推送都不发 `raw` 事件（仍保存，`GET /v1/tasks/{id}/events` 照常返回）；Claude Code 的 `system/thinking_tokens` 解析时直接丢弃，不再保存 | 生效 |
 | [0094](0094-server-download-by-release-tag.md) | rift-server 生成的安装命令按构建时的发布标签（`RELEASE_TAG`，默认 `dev-build`，正式版流水线传 `v<版本>`）选下载地址，不再按版本号拼，dev 版服务端不会再指向旧正式版（部分取代 0020） | 生效 |
 | [0095](0095-lazy-task-history.md) | `/v1/events` 先发全部任务快照，只补发 `since` 里任务的事件；点开任务时由持有游标的一方分页拉完整历史并推进游标，拉取中重连就重拉；游标清空后首次连上发 `reset`；手机端自动拉等待审批任务的历史；`protocol.Version` 改为 3，不兼容旧版（负责人 2026-12-16 确认） | 生效 |
+| [0096](0096-fork-conversation.md) | 分叉对话：只在一轮结束处分叉，复制历史和附件到新任务，第一条消息时用 `--resume --fork-session --resume-session-at` 恢复；只支持本机 Claude Code、不支持对话任务；被分享用户可分叉到同一目录（复制历史部分负责人确认） | 生效 |
+| [0097](0097-fork-worktree.md) | 分叉可新建 git worktree：放 `~/Rift/worktrees/<项目>-<哈希>/<分支>`，默认带上未提交的改动，只限设备主人；访问范围按对话文件夹，项目移出白名单后 worktree 任务也不能再用；git 不经 shell、失败回滚（位置和带改动负责人确认） | 生效 |
+| [0098](0098-context-usage-and-turn-time.md) | 上下文用量读 Claude 的 `get_context_usage`，每轮存一次、`/context` 实时读；运行时长包括等审批，只在客户端算 | 生效 |
