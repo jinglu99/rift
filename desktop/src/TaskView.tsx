@@ -1057,16 +1057,6 @@ export function TaskView(props: {
                 >
                   <Icon name="panel" />
                 </button>
-                {active && (
-                  <button
-                    className="hbtn"
-                    onClick={interrupt}
-                    disabled={disabled}
-                  >
-                    <Icon name="square" size={12} />
-                    中断
-                  </button>
-                )}
               </div>
               {!online && props.everConnected && (
                 <div className="banner-d" role="status">
