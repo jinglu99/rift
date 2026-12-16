@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -28,7 +29,7 @@ type rig struct {
 	home string
 }
 
-func setup(t *testing.T, routes map[string]string) *rig {
+func setup(t *testing.T, routes map[string]string, tweak ...func(*Options)) *rig {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -47,7 +48,7 @@ func setup(t *testing.T, routes map[string]string) *rig {
 	}))
 	t.Cleanup(srv.Close)
 	done := make(chan protocol.AgentKind, 4)
-	m := New(Options{
+	opt := Options{
 		Scripts: map[protocol.AgentKind]string{
 			claude:                    srv.URL + "/claude.sh",
 			protocol.AgentAntigravity: srv.URL + "/agy.sh",
@@ -57,7 +58,11 @@ func setup(t *testing.T, routes map[string]string) *rig {
 		Bash:     "/bin/bash",
 		Timeout:  5 * time.Second,
 		OnDone:   func(k protocol.AgentKind) { done <- k },
-	})
+	}
+	for _, f := range tweak {
+		f(&opt)
+	}
+	m := New(opt)
 	t.Cleanup(m.Close)
 	return &rig{m: m, srv: srv, done: done, home: home}
 }
@@ -183,5 +188,29 @@ func TestInstallRefusesARedirectToAnotherHost(t *testing.T) {
 	}
 	if got := r.wait(t, claude); got.Status != protocol.InstallFailed || got.ManualCommand == "" {
 		t.Fatalf("state = %+v", got)
+	}
+}
+
+// The official Claude Code address answers with a redirect to downloads.claude.ai; a host listed for the agent is followed.
+func TestInstallFollowsARedirectToAListedHost(t *testing.T) {
+	other := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(installer))
+	}))
+	defer other.Close()
+	host := strings.TrimPrefix(other.URL, "https://")
+	r := setup(t, map[string]string{"/claude.sh": "redirect:" + other.URL + "/x.sh"}, func(o *Options) {
+		o.Redirects = map[protocol.AgentKind][]string{claude: {host}}
+	})
+	if _, err := r.m.Start(context.Background(), claude); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.wait(t, claude); got.Status != protocol.InstallDone {
+		t.Fatalf("state = %+v", got)
+	}
+}
+
+func TestOfficialClaudeRedirectIsAllowed(t *testing.T) {
+	if !slices.Contains(OfficialRedirects[protocol.AgentClaudeCode], "downloads.claude.ai") {
+		t.Fatalf("redirects = %v", OfficialRedirects)
 	}
 }

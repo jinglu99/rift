@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os/exec"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -22,6 +23,11 @@ import (
 var Official = map[protocol.AgentKind]string{
 	protocol.AgentClaudeCode:  "https://claude.ai/install.sh",
 	protocol.AgentAntigravity: "https://antigravity.google/cli/install.sh",
+}
+
+// OfficialRedirects are the other hosts an official script address may send the download to.
+var OfficialRedirects = map[protocol.AgentKind][]string{
+	protocol.AgentClaudeCode: {"downloads.claude.ai"},
 }
 
 // Commands are what each install must leave findable.
@@ -59,6 +65,8 @@ func (e *BusyError) Error() string {
 type Options struct {
 	Scripts  map[protocol.AgentKind]string
 	Commands map[protocol.AgentKind]string
+	// Redirects lists, per agent, the hosts besides the script's own that its download may be redirected to.
+	Redirects map[protocol.AgentKind][]string
 	// HTTP fetches the scripts; nil uses a client with a 60-second timeout.
 	HTTP *http.Client
 	// Bash runs the script from its standard input; empty means "bash" on PATH.
@@ -142,16 +150,16 @@ func (m *Manager) Start(_ context.Context, kind protocol.AgentKind) (protocol.Ag
 	m.states[kind] = st
 	m.out = &tail{}
 	m.wg.Add(1)
-	go m.run(kind, u, command, m.out)
+	go m.run(kind, u, m.opt.Redirects[kind], command, m.out)
 	return st, nil
 }
 
-func (m *Manager) run(kind protocol.AgentKind, u *url.URL, command string, out *tail) {
+func (m *Manager) run(kind protocol.AgentKind, u *url.URL, redirects []string, command string, out *tail) {
 	defer m.wg.Done()
 	ctx, cancel := context.WithTimeout(m.ctx, m.opt.Timeout)
 	defer cancel()
 	st := protocol.AgentInstallState{Agent: kind, Status: protocol.InstallFailed}
-	script, err := m.fetch(ctx, u)
+	script, err := m.fetch(ctx, u, redirects)
 	switch {
 	case err != nil:
 		st.Error = "这台设备下载不了安装脚本，可以在这台设备上手动运行下面的命令"
@@ -188,10 +196,10 @@ func (m *Manager) run(kind protocol.AgentKind, u *url.URL, command string, out *
 	}
 }
 
-func (m *Manager) fetch(ctx context.Context, u *url.URL) ([]byte, error) {
+func (m *Manager) fetch(ctx context.Context, u *url.URL, redirects []string) ([]byte, error) {
 	c := *m.opt.HTTP
 	c.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
-		if req.URL.Scheme != "https" || req.URL.Host != u.Host {
+		if req.URL.Scheme != "https" || (req.URL.Host != u.Host && !slices.Contains(redirects, req.URL.Host)) {
 			return errors.New("installer redirected away")
 		}
 		return nil
