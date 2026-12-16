@@ -175,7 +175,9 @@ test('deny with a reason, then always allow a command prefix', async () => {
   await page.getByLabel('消息').fill('[[bash go test ./a]]');
   await page.getByLabel('消息').press('Enter');
   await dock.getByRole('button', { name: '本任务内总是允许 go test' }).click();
-  await expect(page.getByText('运行 go test ./a')).toBeVisible();
+  // The step shows as soon as the agent asks, and Enter is ignored while the request waits: wait for the turn to end.
+  await expect(dock).toHaveCount(0);
+  await expect(page.getByText('已执行')).toBeVisible();
   await page.getByLabel('消息').fill('[[bash go test ./b]]');
   await page.getByLabel('消息').press('Enter');
   await expect(page.getByText('运行 go test ./b')).toBeVisible();
