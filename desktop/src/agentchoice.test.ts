@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  modelChoices,
   agentHosts,
   engines,
   modelsOf,
@@ -121,5 +122,29 @@ describe('models and task hosts', () => {
         devices,
       ).name,
     ).toBe('另一台设备');
+  });
+});
+
+describe('modelChoices', () => {
+  const models = [
+    { id: 'opus', name: 'Opus' },
+    { id: 'sonnet', name: '' },
+  ];
+  it('offers the default only while the task uses it', () => {
+    expect(modelChoices(models, undefined)).toEqual({
+      choices: [
+        { id: '', label: '默认模型' },
+        { id: 'opus', label: 'Opus' },
+        { id: 'sonnet', label: 'sonnet' },
+      ],
+      text: '默认模型',
+    });
+    expect(modelChoices(models, 'opus').text).toBe('Opus');
+    expect(modelChoices(models, 'opus').choices).toHaveLength(2);
+  });
+  it('keeps a model the list no longer has', () => {
+    const r = modelChoices(models, 'haiku');
+    expect(r.choices[0]).toEqual({ id: 'haiku', label: 'haiku' });
+    expect(r.text).toBe('haiku');
   });
 });

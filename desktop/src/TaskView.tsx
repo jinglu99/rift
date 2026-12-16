@@ -17,7 +17,7 @@ import {
   userStepStatus,
 } from '../../shared/ask';
 import { chatReadOnly, chatReadOnlyNote } from '../../shared/chat';
-import { modelLabel, modelsOf } from '../../shared/agentchoice';
+import { modelChoices as listModels, modelsOf } from '../../shared/agentchoice';
 import { agentName, agentShort, modeName } from '../../shared/format';
 import { AskCard, AskStepBody } from './AskCard';
 import {
@@ -47,6 +47,7 @@ import { backgroundList } from './panels/background';
 import { SidePanels } from './panels/SidePanels';
 import { showPanel, togglePanels } from './panels/state';
 import { usePanels } from './panels/usePanels';
+import { PickMenu, type PickItem } from './PickMenu';
 import { PlanCard, PlanStepBody } from './PlanCard';
 import { composerMode, QueueList } from './Queue';
 import { RunStatus } from './RunStatus';
@@ -80,6 +81,12 @@ import type {
   PermissionMode,
   SendMode,
 } from '../../shared/types';
+
+const modeIcon = {
+  ask: 'shield-ask',
+  auto: 'shield-check',
+  all: 'shield-open',
+} as const;
 
 const toolIcon = (tool: string): IconName =>
   tool === 'Bash'
@@ -516,6 +523,10 @@ export function TaskView(props: {
 }) {
   const { task, events, online } = props;
   const models = modelsOf(props.agentHost.info, task.agent);
+  const { choices: modelChoices, text: modelText } = listModels(
+    models,
+    task.model || undefined,
+  );
   const [editingTitle, setEditingTitle] = useState(false);
   const items = useMemo(() => conversation(events), [events]);
   const pending = useMemo(() => pendingRequests(events), [events]);
@@ -1036,108 +1047,133 @@ export function TaskView(props: {
                           >
                             <Icon name="paperclip" size={14} />
                           </button>
-                          <span className="pick mono">
+                          <span
+                            className="pick mono shrink"
+                            title={props.deviceName}
+                          >
                             <Icon name="laptop" size={13} />
-                            {props.deviceName}
+                            <span className="ell hide-narrow">
+                              {props.deviceName}
+                            </span>
                           </span>
                           {props.agentHost.remote && (
                             <span
-                              className="pick mono"
+                              className="pick mono shrink"
                               title="Agent 在这台设备上运行，文件和命令仍在执行设备上"
                             >
-                              Agent：{props.agentHost.name}
+                              <span className="ell">
+                                Agent：{props.agentHost.name}
+                              </span>
                             </span>
                           )}
-                          <span className="pick">{agentName[task.agent]}</span>
                           {models.length > 0 ? (
-                            <label className="pick">
-                              <select
-                                className="pick"
-                                style={{ padding: 0 }}
-                                aria-label="模型"
-                                value={task.model ?? ''}
-                                disabled={disabled}
-                                onChange={(e) =>
-                                  run(() =>
-                                    window.rift.setModel(
-                                      task.device,
-                                      task.id,
-                                      e.target.value,
-                                    ),
-                                  )
-                                }
-                              >
-                                {!task.model && (
-                                  <option value="">默认模型</option>
-                                )}
-                                {task.model &&
-                                  !models.some((m) => m.id === task.model) && (
-                                    <option value={task.model}>
-                                      {task.model}
-                                    </option>
-                                  )}
-                                {models.map((m) => (
-                                  <option key={m.id} value={m.id}>
-                                    {modelLabel(m)}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                          ) : (
-                            task.model && (
-                              <span className="pick mono">{task.model}</span>
-                            )
-                          )}
-                          <label className="pick">
-                            <Icon name="shield" size={13} />
-                            <select
-                              className="pick"
-                              style={{ padding: 0 }}
-                              aria-label="权限"
-                              value={task.permission_mode}
+                            <PickMenu
+                              label="Agent 和模型"
+                              className="shrink first"
+                              title={`${agentName[task.agent]} · ${modelText}`}
                               disabled={disabled}
-                              onChange={(e) =>
-                                run(() =>
-                                  window.rift.setPermissionMode(
-                                    task.device,
-                                    task.id,
-                                    e.target.value as PermissionMode,
-                                  ),
-                                )
-                              }
-                            >
-                              {(Object.keys(modeName) as PermissionMode[]).map(
-                                (m) => (
-                                  <option key={m} value={m}>
-                                    {modeName[m]}
-                                  </option>
+                              items={[
+                                {
+                                  kind: 'heading',
+                                  label: agentName[task.agent],
+                                },
+                                ...modelChoices.map(
+                                  (m): PickItem => ({
+                                    kind: 'radio',
+                                    label: m.label,
+                                    checked: (task.model ?? '') === m.id,
+                                    onPick: () =>
+                                      run(() =>
+                                        window.rift.setModel(
+                                          task.device,
+                                          task.id,
+                                          m.id,
+                                        ),
+                                      ),
+                                  }),
                                 ),
-                              )}
-                            </select>
-                          </label>
-                          {task.agent === 'claude-code' && (
-                            <button
-                              className={`pick plan-pick${task.plan_mode ? ' on' : ''}`}
-                              aria-pressed={!!task.plan_mode}
-                              title={
-                                task.plan_mode
-                                  ? '计划中：Claude 先写计划，你确认后再动手。再点一下退出，直接开始做'
-                                  : '让 Claude 先写计划，你确认后再动手'
-                              }
-                              disabled={disabled}
-                              onClick={() =>
-                                run(() =>
-                                  window.rift.setPlanMode(
-                                    task.device,
-                                    task.id,
-                                    !task.plan_mode,
-                                  ),
-                                )
-                              }
+                              ]}
                             >
-                              {task.plan_mode ? '计划中' : '先出计划'}
-                            </button>
+                              <span className="ell">
+                                <span className="hide-tiny">
+                                  <span className="long">
+                                    {agentName[task.agent]}
+                                  </span>
+                                  <span className="short">
+                                    {agentShort[task.agent]}
+                                  </span>
+                                  {' · '}
+                                </span>
+                                {modelText}
+                              </span>
+                              <span className="hide-tiny">
+                                <Icon name="down" size={11} />
+                              </span>
+                            </PickMenu>
+                          ) : (
+                            <span
+                              className="pick shrink"
+                              title={`${agentName[task.agent]} · ${modelText}`}
+                            >
+                              <span className="ell">
+                                {agentName[task.agent]}
+                                {task.model && ` · ${task.model}`}
+                              </span>
+                            </span>
                           )}
+                          <PickMenu
+                            label="权限模式"
+                            className={task.plan_mode ? 'on' : ''}
+                            title={`权限：${modeName[task.permission_mode]}${task.plan_mode ? '；计划中：Claude 先写计划，你确认后再动手' : ''}`}
+                            disabled={disabled}
+                            items={[
+                              { kind: 'heading', label: '权限' },
+                              ...(
+                                Object.keys(modeName) as PermissionMode[]
+                              ).map(
+                                (m): PickItem => ({
+                                  kind: 'radio',
+                                  label: modeName[m],
+                                  icon: modeIcon[m],
+                                  checked: task.permission_mode === m,
+                                  onPick: () =>
+                                    run(() =>
+                                      window.rift.setPermissionMode(
+                                        task.device,
+                                        task.id,
+                                        m,
+                                      ),
+                                    ),
+                                }),
+                              ),
+                              ...(task.agent === 'claude-code'
+                                ? ([
+                                    { kind: 'divider' },
+                                    {
+                                      kind: 'check',
+                                      label: '先出计划',
+                                      hint: '先写计划，你确认后再动手',
+                                      icon: 'plan',
+                                      checked: !!task.plan_mode,
+                                      onPick: () =>
+                                        run(() =>
+                                          window.rift.setPlanMode(
+                                            task.device,
+                                            task.id,
+                                            !task.plan_mode,
+                                          ),
+                                        ),
+                                    },
+                                  ] satisfies PickItem[])
+                                : []),
+                            ]}
+                          >
+                            <Icon
+                              name={modeIcon[task.permission_mode]}
+                              size={14}
+                            />
+                            {task.plan_mode && <Icon name="plan" size={14} />}
+                          </PickMenu>
                         </div>
                         {mode === 'interrupt' ? (
                           <button

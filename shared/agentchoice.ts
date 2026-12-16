@@ -65,6 +65,19 @@ export function modelLabel(m: ModelInfo): string {
   return m.name || m.id;
 }
 
+// modelChoices lists what a task's model menu offers: the default only while it is in use, and a model the list no longer has.
+export function modelChoices(
+  models: ModelInfo[],
+  current: string | undefined,
+): { choices: { id: string; label: string }[]; text: string } {
+  const choices = models.map((m) => ({ id: m.id, label: modelLabel(m) }));
+  if (current && !models.some((m) => m.id === current))
+    choices.unshift({ id: current, label: current });
+  if (!current) choices.unshift({ id: '', label: '默认模型' });
+  const text = choices.find((c) => c.id === (current ?? ''))!.label;
+  return { choices, text };
+}
+
 // taskAgentHost is the device a task's agent runs on, as this device sees it; device '' is this device.
 export function taskAgentHost(
   task: Task & { device: string },

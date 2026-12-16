@@ -128,3 +128,4 @@
 | [0077](0077-web-implementation.md) | 网页版的实现选择：网关密钥只在内存、进程内中转拨号、会话 Cookie 防跨站、网页随二进制 embed、界面同一份代码靠 `platform` 区分 | 生效 |
 | [0078](0078-message-not-taken.md) | 消息没被 Agent 收下就不算发出：释放 `client_msg_id` 让同一个 id 可以重发，排队消息 Agent 收下后才出队、没收下就留在队列并暂停 | 生效 |
 | [0079](0079-mentioned-image-previews.md) | 回答里提到的项目图片直接显示在所在段落后面；`send_image` 接受 SVG | 生效 |
+| [0080](0080-composer-one-line.md) | 任务页输入框工具栏保持一行：Agent 和模型合成一个菜单，权限只留图标，先出计划作为开关放进权限菜单；变窄时按顺序让位再用省略号（部分取代 0046 的输入框样式） | 生效 |

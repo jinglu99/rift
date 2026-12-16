@@ -975,3 +975,39 @@ test('the terminal says why it cannot open and opens after 重试', async () => 
   await run(rig, term, 'pwd');
   await expect(screen(term)).toContainText(rig.workdir);
 });
+
+test('the composer keeps Agent and model in one menu, and permission behind its icon', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '[[model]]', '自动');
+  await expect(
+    page.locator('.say').filter({ hasText: '模型：' }),
+  ).toBeVisible();
+
+  const model = page.getByRole('button', { name: 'Agent 和模型' });
+  await expect(model).toHaveAttribute('title', 'Claude Code · 默认模型');
+  await model.click();
+  const menu = page.getByRole('menu', { name: 'Agent 和模型' });
+  await expect(menu.getByText('Claude Code')).toBeVisible();
+  await menu.getByRole('menuitemradio', { name: 'Claude Opus 4.6' }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(model).toHaveAttribute('title', 'Claude Code · Claude Opus 4.6');
+  await page.getByLabel('消息').fill('[[model]]');
+  await page.getByLabel('消息').press('Enter');
+  await expect(
+    page.locator('.say').filter({ hasText: '模型：claude-opus-4-6' }),
+  ).toBeVisible();
+
+  const perm = page.getByRole('button', { name: '权限模式' });
+  await expect(perm).toHaveText('');
+  await expect(perm).toHaveAttribute('title', /权限：自动/);
+  await perm.click();
+  await page.getByRole('menuitemradio', { name: '每次询问' }).click();
+  await expect(perm).toHaveAttribute('title', /权限：每次询问/);
+  await perm.click();
+  await expect(
+    page.getByRole('menuitemradio', { name: '每次询问' }),
+  ).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu', { name: '权限模式' })).toHaveCount(0);
+});

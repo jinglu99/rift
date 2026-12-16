@@ -22,8 +22,21 @@ async function newTask(rig: Rig, prompt: string, plan = false) {
   await page.getByLabel('要做的事').press('Enter');
 }
 
-const planButton = (rig: Rig) =>
-  rig.page.getByRole('button', { name: /^(先出计划|计划中)$/ });
+// Planning lives in the permission menu; each check opens it, reads the switch and closes it again.
+const permMenu = (rig: Rig) =>
+  rig.page.getByRole('button', { name: '权限模式' });
+const planItem = (rig: Rig) =>
+  rig.page.getByRole('menuitemcheckbox', { name: /先出计划/ });
+async function expectPlan(rig: Rig, on: boolean) {
+  await permMenu(rig).click();
+  await expect(planItem(rig)).toHaveAttribute('aria-checked', String(on));
+  await permMenu(rig).click();
+  await expect(planItem(rig)).toHaveCount(0);
+}
+async function togglePlan(rig: Rig) {
+  await permMenu(rig).click();
+  await planItem(rig).click();
+}
 
 test('a plan-first task waits for the plan, then leaves planning', async () => {
   rig = await launch();
@@ -31,13 +44,11 @@ test('a plan-first task waits for the plan, then leaves planning', async () => {
   await newTask(rig, '加个登录', true);
   const card = page.getByRole('region', { name: '计划审批' });
   await expect(card.getByText('计划已写好，等你确认')).toBeVisible();
-  await expect(planButton(rig)).toHaveText('计划中');
-  await expect(planButton(rig)).toHaveAttribute('aria-pressed', 'true');
+  await expectPlan(rig, true);
   await page.keyboard.press('Meta+Enter');
   await expect(card).toHaveCount(0);
   await reply(rig, '开始按计划做');
-  await expect(planButton(rig)).toHaveText('先出计划');
-  await expect(planButton(rig)).toHaveAttribute('aria-pressed', 'false');
+  await expectPlan(rig, false);
 });
 
 test('the composer switches planning on and off mid-task', async () => {
@@ -45,17 +56,16 @@ test('the composer switches planning on and off mid-task', async () => {
   const { page } = rig;
   await newTask(rig, '你好');
   await reply(rig, '收到：你好');
-  await planButton(rig).click();
-  await expect(planButton(rig)).toHaveText('计划中');
+  await togglePlan(rig);
+  await expectPlan(rig, true);
   await page.getByLabel('消息').fill('加个登录');
   await page.getByLabel('消息').press('Enter');
   const card = page.getByRole('region', { name: '计划审批' });
   await expect(card).toBeVisible();
   await card.getByRole('button', { name: '继续完善' }).click();
   await expect(card).toHaveCount(0);
-  await planButton(rig).click();
-  await expect(planButton(rig)).toHaveText('先出计划');
-  await expect(planButton(rig)).toHaveAttribute('aria-pressed', 'false');
+  await togglePlan(rig);
+  await expectPlan(rig, false);
 });
 
 test('Claude asking to plan shows its own card', async () => {
@@ -67,7 +77,7 @@ test('Claude asking to plan shows its own card', async () => {
   await card.getByRole('button', { name: /好，先出计划/ }).click();
   await expect(card).toHaveCount(0);
   await reply(rig, '好，我先出计划');
-  await expect(planButton(rig)).toHaveText('计划中');
+  await expectPlan(rig, true);
 });
 
 test('declining the plan sends the typed text along', async () => {
@@ -80,5 +90,5 @@ test('declining the plan sends the typed text along', async () => {
   await card.getByRole('button', { name: '不用，直接做' }).click();
   await expect(card).toHaveCount(0);
   await reply(rig, '好的，不出计划，直接做：只改 README');
-  await expect(planButton(rig)).toHaveText('先出计划');
+  await expectPlan(rig, false);
 });

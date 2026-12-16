@@ -916,17 +916,39 @@ button.sec:hover {
 }
 .bar {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 4px;
 }
-/* A narrow composer moves whole options to the next line instead of breaking their text; send stays on the right. */
 .bar > .opts {
   display: flex;
   flex: 1;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 2px 4px;
+  gap: 4px;
   min-width: 0;
+  overflow: hidden;
+  container: opts / inline-size;
+}
+.pick .short {
+  display: none;
+}
+/* Narrower bars drop words before cutting them: the Agent's short name first, then the device name. */
+@container opts (max-width: 320px) {
+  .pick .long {
+    display: none;
+  }
+  .pick .short {
+    display: inline;
+  }
+}
+@container opts (max-width: 240px) {
+  .pick .hide-narrow {
+    display: none;
+  }
+}
+@container opts (max-width: 180px) {
+  .pick .hide-tiny {
+    display: none;
+  }
 }
 .pick {
   display: inline-flex;
@@ -951,13 +973,42 @@ button.sec:hover {
 button.pick {
   cursor: pointer;
 }
-.plan-pick.on {
+.pick.on {
   background: var(--color-fill);
   color: var(--color-ink);
 }
-select.pick {
-  appearance: none;
-  cursor: pointer;
+/* Long names give way first, ending in an ellipsis, so the bar stays on one line. */
+.pick.shrink {
+  flex: 0 1 auto;
+  min-width: 30px;
+}
+.pick.shrink.first {
+  flex-shrink: 4;
+}
+.pick .ell {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pick-menu {
+  width: max-content;
+  max-width: 240px;
+}
+.pick-menu .pm-heading {
+  padding: 4px 8px 2px;
+  font: 500 11px/14px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.pick-menu .pm-divider {
+  height: 0.5px;
+  margin: 4px 0;
+  background: var(--color-separator);
+}
+.pick-menu .mi-label {
+  flex: 1;
+}
+.pick-menu .pm-check {
+  display: flex;
+  width: 14px;
 }
 .send {
   display: grid;
