@@ -4,6 +4,7 @@ import type {
   LocalLoginRequest,
   PermissionDecisionRequest,
   PermissionMode,
+  ProbeProviderRequest,
   ProviderDeviceRoute,
   SaveProviderRequest,
   SendMessageRequest,
@@ -70,6 +71,10 @@ export const routes = {
     ),
   setProviderRoute: (id: unknown, route: ProviderDeviceRoute) =>
     r('PUT', `${provider(id)}/route`, route),
+  listProviderModels: (req: ProbeProviderRequest) =>
+    r('POST', '/v1/providers/models', req),
+  testProvider: (req: ProbeProviderRequest) =>
+    r('POST', '/v1/providers/test', req),
   createTask: (device: unknown, req: CreateTaskRequest) =>
     r('POST', devicePath(s(device), '/v1/tasks'), req),
   send: (device: unknown, id: unknown, req: SendMessageRequest) =>

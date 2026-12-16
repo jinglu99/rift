@@ -39,6 +39,8 @@ describe('createWebRift', () => {
       await rift.removeWorkdir('/x'),
       await rift.providers(''),
       await rift.createProvider({} as never),
+      await rift.listProviderModels({} as never),
+      await rift.testProvider({} as never),
       await rift.setTryDirect(true),
       await rift.createTask('', {} as never),
     ])

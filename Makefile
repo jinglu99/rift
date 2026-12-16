@@ -69,6 +69,7 @@ e2e: desktop-riftd web
 	go build -tags rifttest -o bin/e2e/riftd ./cmd/riftd
 	go build -o bin/e2e/rift-server ./cmd/rift-server
 	go build -o bin/e2e/fake-tsapi ./test/fake-tsapi
+	go build -o bin/e2e/fake-anthropic ./test/fake-anthropic
 	go build -o bin/fakes/claude ./test/fake-agents/fakeclaude
 	cd desktop && npm run package && npm run e2e
 

@@ -39,6 +39,8 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:delete-provider', id, revision),
   setProviderRoute: (id, route) =>
     ipcRenderer.invoke('riftd:provider-route', id, route),
+  listProviderModels: (req) => ipcRenderer.invoke('riftd:provider-models', req),
+  testProvider: (req) => ipcRenderer.invoke('riftd:provider-test', req),
   createTask: (device, req) =>
     ipcRenderer.invoke('riftd:create-task', device, req),
   send: (device, id, req) => ipcRenderer.invoke('riftd:send', device, id, req),

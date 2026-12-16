@@ -1,23 +1,42 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from './ConfirmDialog';
+import { Icon } from './Icon';
 import { isWeb } from './platform';
 import {
+  addModel,
+  allChecked,
   checkProviderForm,
   emptyProviderForm,
+  filterRows,
   formOf,
+  latencyText,
+  maxProviderModels,
+  modelRows,
+  pickFetched,
   type ProviderForm,
+  probeReady,
+  probeRequest,
+  probesHere,
   providerKindLabel,
+  providerKindTag,
   providerRequest,
   routeLabel,
   routeOf,
   routeValue,
+  type SavedProvider,
+  splitMessage,
+  testSummary,
+  toggleAll,
+  toggleModel,
 } from '../../shared/providers';
 import type {
   Device,
   Info,
+  ModelInfo,
   ProviderDeviceRoute,
   ProviderDeviceState,
   ProviderKind,
+  ProviderTestResult,
   ProviderView,
   ProvidersView,
 } from '../../shared/types';
@@ -30,151 +49,35 @@ function Err({ text }: { text: string }) {
   ) : null;
 }
 
-// ProviderEditor adds a provider or edits one; the key field is never filled in from riftd.
-function ProviderEditor(props: {
-  editing: ProviderView | null;
-  onSaved: () => void;
-  onCancel: () => void;
-}) {
-  const { editing } = props;
-  const [f, setF] = useState<ProviderForm>(
-    editing ? formOf(editing) : emptyProviderForm(),
-  );
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const set = (p: Partial<ProviderForm>) => setF((x) => ({ ...x, ...p }));
-
-  const save = async () => {
-    const msg = checkProviderForm(f, !editing);
-    if (msg) {
-      setError(msg);
-      return;
-    }
-    setBusy(true);
-    setError('');
-    const req = providerRequest(f, editing?.provider.revision ?? 0);
-    const r = editing
-      ? await window.rift.updateProvider(editing.provider.id, req)
-      : await window.rift.createProvider(req);
-    setBusy(false);
-    if (!r.ok) {
-      setError(r.error);
-      return;
-    }
-    props.onSaved();
+// deviceNamer names devices in provider pages; this device gets （本机）.
+function deviceNamer(
+  info: Info | null,
+  devices: Device[],
+  selfId: string | undefined,
+) {
+  return (id: string) => {
+    if (id && id === selfId) return `${info?.name ?? '这台电脑'}（本机）`;
+    return (
+      devices.find((d) => d.info.device_id === id)?.info.name ?? '另一台设备'
+    );
   };
+}
 
-  const local = f.kind === 'local_model';
+// plainName is a device's name without （本机）, for sentences about another device.
+function plainName(devices: Device[], id: string) {
   return (
-    <form
-      className="gr stack"
-      aria-label={editing ? '编辑供应商' : '添加供应商'}
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <div className="pfield">
-        <label htmlFor="pv-kind">类型</label>
-        <select
-          id="pv-kind"
-          className="inp"
-          value={f.kind}
-          disabled={!!editing}
-          onChange={(e) => set({ kind: e.target.value as ProviderKind })}
-        >
-          {(Object.keys(providerKindLabel) as ProviderKind[]).map((k) => (
-            <option key={k} value={k}>
-              {providerKindLabel[k]}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="pfield">
-        <label htmlFor="pv-name">名称</label>
-        <input
-          id="pv-name"
-          className="inp"
-          value={f.name}
-          maxLength={40}
-          placeholder="例如：公司网关"
-          onChange={(e) => set({ name: e.target.value })}
-        />
-      </div>
-      <div className="pfield">
-        <label htmlFor="pv-url">服务地址</label>
-        <input
-          id="pv-url"
-          className="inp mono"
-          value={f.baseUrl}
-          spellCheck={false}
-          placeholder={
-            local ? 'http://127.0.0.1:11434' : 'https://api.example.com'
-          }
-          onChange={(e) => set({ baseUrl: e.target.value })}
-        />
-        <div className="meta">
-          {local
-            ? '只能是这台电脑上的地址。其他设备会借用这台电脑来用它。'
-            : '要兼容 Anthropic Messages 接口。'}
-        </div>
-      </div>
-      <div className="pfield">
-        <label htmlFor="pv-models">模型</label>
-        <textarea
-          id="pv-models"
-          className="inp mono"
-          value={f.models}
-          spellCheck={false}
-          placeholder="每行一个模型名"
-          onChange={(e) => set({ models: e.target.value })}
-        />
-      </div>
-      <div className="pfield">
-        <label htmlFor="pv-key">密钥{local ? '（可不填）' : ''}</label>
-        <input
-          id="pv-key"
-          className="inp mono"
-          type="password"
-          autoComplete="off"
-          value={f.apiKey}
-          disabled={f.clearKey}
-          placeholder={
-            editing?.has_key ? '已填写，留空表示不修改' : '只保存在这台电脑上'
-          }
-          onChange={(e) => set({ apiKey: e.target.value })}
-        />
-        <div className="meta">
-          密钥只保存在这台电脑上，不会上传到服务端，也不会发给其他设备。
-        </div>
-        {editing?.has_key && (
-          <label className="init-opt">
-            <input
-              type="checkbox"
-              checked={f.clearKey}
-              onChange={(e) => set({ clearKey: e.target.checked })}
-            />
-            从这台电脑上删掉密钥
-          </label>
-        )}
-      </div>
-      <Err text={error} />
-      <div className="acts">
-        <button type="submit" className="btn primary" disabled={busy}>
-          保存
-        </button>
-        <button
-          type="button"
-          className="btn secondary"
-          disabled={busy}
-          onClick={props.onCancel}
-        >
-          取消
-        </button>
-      </div>
-    </form>
+    devices.find((d) => d.info.device_id === id)?.info.name ?? '另一台设备'
   );
 }
+
+const webNote = (
+  <section aria-label="模型供应商">
+    <div className="gh-note">
+      模型供应商的密钥只保存在你自己的设备上，不经过服务端，所以网页版不能查看或修改。请在任意一台设备的
+      Rift 桌面端里管理，改动会同步到你所有的设备。
+    </div>
+  </section>
+);
 
 // RouteRow picks how one device uses the provider: automatic, direct, borrowing another device, or not at all.
 function RouteRow(props: {
@@ -198,14 +101,16 @@ function RouteRow(props: {
   const self = st.device_id === v.self.device_id;
   return (
     <div className="gr" aria-label={`${name(st.device_id)} 的连接方式`}>
-      <span>{name(st.device_id)}</span>
-      <span className="meta">
-        {routeLabel(st, name)}
-        {self && !st.ready && st.reason ? ` · ${st.reason}` : ''}
-      </span>
-      <span className="push" />
+      <div className="pv-dev">
+        <span className="pv-dn">{name(st.device_id)}</span>
+        <span className="pv-dm">
+          {self && v.has_key ? '已填密钥 · ' : ''}
+          {routeLabel(st, name)}
+          {self && !st.ready && st.reason ? ` · ${st.reason}` : ''}
+        </span>
+      </div>
       <select
-        className="inp"
+        className="pv-sel"
         aria-label={`${name(st.device_id)} 怎么使用`}
         value={routeValue(st)}
         onChange={(e) => void change(e.target.value)}
@@ -223,14 +128,103 @@ function RouteRow(props: {
   );
 }
 
+// ProviderCard is one provider in the list, with a test of its first model that is only shown, never saved.
+function ProviderCard(props: {
+  v: ProviderView;
+  name: (id: string) => string;
+  devices: Device[];
+  onEdit: () => void;
+  onChanged: (v: ProviderView) => void;
+  onError: (msg: string) => void;
+}) {
+  const { v, name } = props;
+  const p = v.provider;
+  const [testing, setTesting] = useState(false);
+  const [result, setResult] = useState<{
+    model: string;
+    r: ProviderTestResult;
+  } | null>(null);
+  const here = probesHere(v);
+  const model = p.models[0]?.id ?? '';
+  const home = plainName(props.devices, p.home_device_id);
+  const test = async () => {
+    setTesting(true);
+    const r = await window.rift.testProvider({
+      provider_id: p.id,
+      kind: p.kind,
+      base_url: p.base_url,
+      model,
+    });
+    setTesting(false);
+    setResult({
+      model,
+      r: r.ok ? r.data : { ok: false, message: r.error },
+    });
+  };
+  const kind =
+    p.kind === 'local_model' && !here
+      ? `${providerKindTag[p.kind]} · 在 ${home} 上`
+      : providerKindTag[p.kind];
+  return (
+    <div className="grp pv-card" aria-label={`供应商 ${p.name}`}>
+      <div className="gr pv-col">
+        <div className="pv-title">
+          <span className="pv-n">{p.name}</span>
+          <span className="pv-kind">{kind}</span>
+          <span className="grow" />
+          <button
+            className="btn ghost"
+            disabled={!here || testing || !model}
+            title={here ? undefined : `请在 ${home} 上测试`}
+            onClick={() => void test()}
+          >
+            {testing ? '测试中…' : '测试'}
+          </button>
+          <button className="btn ghost" onClick={props.onEdit}>
+            编辑
+          </button>
+        </div>
+        <div className="pv-url">{p.base_url}</div>
+        <div className="pv-chips" aria-label="模型">
+          {p.models.map((m) => (
+            <span key={m.id} className="pv-chip">
+              {m.id}
+            </span>
+          ))}
+        </div>
+        {result && (
+          <div
+            className={`pv-stat ${result.r.ok ? 'ok' : 'bad'}`}
+            role="status"
+          >
+            <i className="nd" />
+            {testSummary(result.model, result.r)}
+            <span className="pv-when">· 刚刚测试</span>
+          </div>
+        )}
+      </div>
+      {v.devices.map((st) => (
+        <RouteRow
+          key={st.device_id}
+          v={v}
+          st={st}
+          name={name}
+          onChanged={props.onChanged}
+          onError={props.onError}
+        />
+      ))}
+    </div>
+  );
+}
+
+// ProvidersSection is the list page; adding and editing open their own page.
 export function ProvidersSection(props: {
   info: Info | null;
   devices: Device[];
+  onOpen: (id: string) => void;
 }) {
   const [list, setList] = useState<ProvidersView | null>(null);
   const [error, setError] = useState('');
-  const [editing, setEditing] = useState<ProviderView | 'new' | null>(null);
-  const [deleting, setDeleting] = useState<ProviderView | null>(null);
 
   const web = isWeb();
   const load = useCallback(async () => {
@@ -245,25 +239,9 @@ export function ProvidersSection(props: {
     void load();
   }, [load]);
 
-  if (web)
-    return (
-      <section aria-label="模型供应商">
-        <div className="gh">模型供应商</div>
-        <div className="gh-note">
-          模型供应商的密钥只保存在你自己的设备上，不经过服务端，所以网页版不能查看或修改。请在任意一台设备的
-          Rift 桌面端里管理，改动会同步到你所有的设备。
-        </div>
-      </section>
-    );
+  if (web) return webNote;
 
-  const name = (id: string) => {
-    if (id && id === list?.self_device_id)
-      return `${props.info?.name ?? '这台电脑'}（本机）`;
-    return (
-      props.devices.find((d) => d.info.device_id === id)?.info.name ??
-      '另一台设备'
-    );
-  };
+  const name = deviceNamer(props.info, props.devices, list?.self_device_id);
   const replace = (v: ProviderView) =>
     setList(
       (l) =>
@@ -274,106 +252,638 @@ export function ProvidersSection(props: {
           ),
         },
     );
-  const remove = async (v: ProviderView) => {
-    const r = await window.rift.deleteProvider(
-      v.provider.id,
-      v.provider.revision,
-    );
-    setDeleting(null);
-    if (!r.ok) setError(r.error);
-    await load();
-  };
 
   return (
     <section aria-label="模型供应商">
-      <div className="gh">模型供应商</div>
-      <div className="gh-note">
+      <div className="pv-lead">
         除了设备上登录的 Agent 账号，还可以接入第三方 API
-        或这台电脑上的本地模型。没填密钥的设备会自动借用填了密钥的设备来用。
+        或电脑上的本地模型。没填密钥的设备会借用填了密钥的设备来用。
+        <button className="btn primary" onClick={() => props.onOpen('new')}>
+          <Icon name="plus" size={14} />
+          添加供应商
+        </button>
       </div>
       {list && !list.synced && (
-        <div className="gh-note">
+        <div className="gh-note pv-note">
           暂时连不上服务端，显示的是上次同步的内容。
         </div>
       )}
       <Err text={error} />
-      {list?.providers.map((v) =>
-        editing !== 'new' && editing?.provider.id === v.provider.id ? (
-          <div className="grp" key={v.provider.id}>
-            <ProviderEditor
-              editing={v}
-              onSaved={() => {
-                setEditing(null);
-                void load();
-              }}
-              onCancel={() => setEditing(null)}
+      {list?.providers.map((v) => (
+        <ProviderCard
+          key={v.provider.id}
+          v={v}
+          name={name}
+          devices={props.devices}
+          onEdit={() => props.onOpen(v.provider.id)}
+          onChanged={replace}
+          onError={setError}
+        />
+      ))}
+    </section>
+  );
+}
+
+type Fetch =
+  | { state: 'idle' }
+  | { state: 'fetching'; host: string }
+  | { state: 'done'; models: ModelInfo[]; truncated: boolean }
+  | { state: 'unsupported' }
+  | { state: 'error'; message: string };
+
+const hostOf = (url: string) => {
+  try {
+    return new URL(url.trim()).host;
+  } catch {
+    return url;
+  }
+};
+
+// ProviderEditorPage adds a provider (id 'new') or edits one; the key is never read back from riftd.
+export function ProviderEditorPage(props: {
+  id: string;
+  info: Info | null;
+  devices: Device[];
+  onDone: () => void;
+  onTitle: (title: string) => void;
+}) {
+  const [list, setList] = useState<ProvidersView | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const { onTitle } = props;
+  useEffect(() => {
+    void window.rift.providers('').then((r) => {
+      if (r.ok) setList(r.data);
+      else setLoadError(r.error);
+    });
+  }, []);
+  const creating = props.id === 'new';
+  const editing = creating
+    ? null
+    : (list?.providers.find((v) => v.provider.id === props.id) ?? null);
+  useEffect(() => {
+    onTitle(
+      creating
+        ? '添加供应商'
+        : editing
+          ? `编辑 ${editing.provider.name}`
+          : '编辑供应商',
+    );
+  }, [creating, editing, onTitle]);
+  if (isWeb()) return webNote;
+  if (loadError) return <Err text={loadError} />;
+  if (!list) return null;
+  if (!creating && !editing) return <Err text="找不到这个模型供应商" />;
+  return (
+    <ProviderEditor
+      key={props.id}
+      editing={editing}
+      devices={props.devices}
+      onDone={props.onDone}
+    />
+  );
+}
+
+function ProviderEditor(props: {
+  editing: ProviderView | null;
+  devices: Device[];
+  onDone: () => void;
+}) {
+  const { editing } = props;
+  const [f, setF] = useState<ProviderForm>(
+    editing ? formOf(editing) : emptyProviderForm(),
+  );
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [showKey, setShowKey] = useState(false);
+  const [fetch, setFetch] = useState<Fetch>({ state: 'idle' });
+  const [capped, setCapped] = useState(false);
+  const [filter, setFilter] = useState('');
+  const [typed, setTyped] = useState('');
+  const [addError, setAddError] = useState('');
+  const [testModel, setTestModel] = useState('');
+  const [testing, setTesting] = useState(false);
+  const [test, setTest] = useState<{
+    model: string;
+    r: ProviderTestResult;
+  } | null>(null);
+  // Only the latest request's answer counts; lastProbe skips refetching what was just fetched.
+  const seq = useRef(0);
+  const lastProbe = useRef('');
+  const chosen = useRef(f.models);
+  chosen.current = f.models;
+  const opened = useRef(false);
+
+  const here = !editing || probesHere(editing);
+  const saved: SavedProvider | null = editing
+    ? {
+        id: editing.provider.id,
+        baseUrl: editing.provider.base_url,
+        hasKey: editing.has_key,
+      }
+    : null;
+  const ready = probeReady(f, saved);
+  const canProbe = here && ready === 'ok';
+  const home = editing
+    ? plainName(props.devices, editing.provider.home_device_id)
+    : '';
+
+  const fetchModels = async (form: ProviderForm, force: boolean) => {
+    if (!here || probeReady(form, saved) !== 'ok') return;
+    const req = probeRequest(form, saved);
+    const sig = JSON.stringify(req);
+    if (!force && sig === lastProbe.current) return;
+    lastProbe.current = sig;
+    const n = ++seq.current;
+    setFetch({ state: 'fetching', host: hostOf(form.baseUrl) });
+    const r = await window.rift.listProviderModels(req);
+    if (n !== seq.current) return;
+    if (!r.ok) {
+      setFetch({ state: 'error', message: r.error });
+      return;
+    }
+    if (r.data.unsupported) {
+      setFetch({ state: 'unsupported' });
+      return;
+    }
+    const models = r.data.models;
+    setFetch({ state: 'done', models, truncated: !!r.data.truncated });
+    const picked = pickFetched(chosen.current, models);
+    setCapped(picked.capped);
+    setF((x) => ({ ...x, models: picked.models }));
+  };
+
+  // Editing a provider this device reaches with its saved key lists its models once, on opening.
+  useEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    if (editing) void fetchModels(f, false);
+  });
+
+  const set = (p: Partial<ProviderForm>) => {
+    setF((x) => ({ ...x, ...p }));
+    if ('baseUrl' in p || 'apiKey' in p || 'kind' in p) setTest(null);
+  };
+
+  const save = async () => {
+    const msg = checkProviderForm(f, !editing);
+    if (msg) {
+      setError(msg);
+      return;
+    }
+    setBusy(true);
+    setError('');
+    const req = providerRequest(f, editing?.provider.revision ?? 0);
+    const r = editing
+      ? await window.rift.updateProvider(editing.provider.id, req)
+      : await window.rift.createProvider(req);
+    setBusy(false);
+    if (!r.ok) {
+      setError(r.error);
+      return;
+    }
+    props.onDone();
+  };
+
+  const remove = async () => {
+    if (!editing) return;
+    const r = await window.rift.deleteProvider(
+      editing.provider.id,
+      editing.provider.revision,
+    );
+    setDeleting(false);
+    if (!r.ok) {
+      setError(r.error);
+      return;
+    }
+    props.onDone();
+  };
+
+  const chosenModel = f.models.includes(testModel) ? testModel : f.models[0];
+  const runTest = async () => {
+    if (!chosenModel) return;
+    setTesting(true);
+    const r = await window.rift.testProvider(
+      probeRequest(f, saved, chosenModel),
+    );
+    setTesting(false);
+    setTest({
+      model: chosenModel,
+      r: r.ok ? r.data : { ok: false, message: r.error },
+    });
+  };
+
+  const add = () => {
+    const r = addModel(f.models, typed);
+    setAddError(r.error);
+    if (!r.error) {
+      set({ models: r.models });
+      setTyped('');
+    }
+  };
+
+  const local = f.kind === 'local_model';
+  const fetched =
+    fetch.state === 'done'
+      ? fetch.models
+      : fetch.state === 'unsupported'
+        ? []
+        : null;
+  const rows = modelRows(f.models, fetched);
+  const visible = filterRows(rows, filter);
+  const listed = fetch.state === 'done' && fetch.models.length > 0;
+  const count =
+    fetch.state === 'fetching' || fetch.state === 'error' || rows.length === 0
+      ? ''
+      : fetch.state === 'unsupported'
+        ? `已选 ${f.models.length}`
+        : `已选 ${f.models.length} / ${rows.length}`;
+  // Not off while a list loads or failed: leaving the key field to click 测试 starts a fetch, and the click must still land.
+  const testOff = !canProbe || testing || !chosenModel;
+
+  const keyPlaceholder = !editing
+    ? local
+      ? '本地模型一般不用填'
+      : '只保存在这台电脑上'
+    : editing.has_key
+      ? '已保存在这台电脑上（留空不改）'
+      : here
+        ? '这台电脑还没有密钥'
+        : `这台电脑没有密钥（留空，继续借用 ${home}）`;
+
+  const row = (r: (typeof rows)[number]) => (
+    <label key={r.id} className={`pv-mrow${r.manual ? ' manual' : ''}`}>
+      <input
+        type="checkbox"
+        className="pv-cbin"
+        aria-label={r.id}
+        checked={r.checked}
+        onChange={(e) =>
+          set({ models: toggleModel(f.models, r.id, e.target.checked) })
+        }
+      />
+      <span className={`pv-cb${r.checked ? ' on' : ''}`}>
+        {r.checked && <Icon name="check" size={11} />}
+      </span>
+      <span className="pv-id">{r.id}</span>
+      {r.name && r.name !== r.id && <span className="pv-mdn">{r.name}</span>}
+      {r.manual && <span className="pv-tag">手动添加</span>}
+    </label>
+  );
+
+  const addRow = (hint: string) => (
+    <div className="pv-madd">
+      <Icon name="plus" size={14} />
+      <input
+        className="pv-addin mono"
+        aria-label="手动添加模型"
+        placeholder={hint}
+        value={typed}
+        spellCheck={false}
+        onChange={(e) => {
+          setTyped(e.target.value);
+          setAddError('');
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            add();
+          }
+        }}
+      />
+      {typed.trim() && <span className="pv-tag">回车添加</span>}
+    </div>
+  );
+
+  let box;
+  if (fetch.state === 'fetching')
+    box = (
+      <div className="pv-mstate" role="status">
+        <span className="pv-spin" />
+        <div>
+          正在获取模型列表…
+          <div className="pv-sub">从 {fetch.host} 读取，通常一两秒</div>
+        </div>
+      </div>
+    );
+  else {
+    const msg = fetch.state === 'error' ? splitMessage(fetch.message) : null;
+    box = (
+      <>
+        {msg && (
+          <div className="pv-mstate err" role="alert">
+            <Icon name="alert" size={16} />
+            <div>
+              {msg.main}
+              {msg.detail && <div className="pv-sub">{msg.detail}</div>}
+            </div>
+          </div>
+        )}
+        {fetch.state === 'unsupported' && (
+          <div className="pv-mstate" role="status">
+            <Icon name="info" size={16} />
+            <div>
+              这个服务不提供模型列表，请手动填写
+              <div className="pv-sub">
+                模型名一般写在供应商的接入文档里，例如 kimi-k2.5
+              </div>
+            </div>
+          </div>
+        )}
+        {fetch.state === 'idle' && rows.length === 0 && (
+          <div className="pv-mstate">
+            <Icon name="info" size={16} />
+            <div>
+              {local ? '填好服务地址后' : '填好服务地址和密钥后'}
+              会自动获取模型列表
+              <div className="pv-sub">也可以直接写模型名，按回车添加</div>
+            </div>
+          </div>
+        )}
+        {listed && (
+          <div className="pv-mfilter">
+            <Icon name="search" size={14} />
+            <input
+              className="pv-filterin"
+              aria-label="筛选模型"
+              placeholder={`筛选 ${rows.length} 个模型`}
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+            <button
+              type="button"
+              className="pv-all"
+              onClick={() => set({ models: toggleAll(f.models, visible) })}
+            >
+              {allChecked(visible) ? '全不选' : '全选'}
+            </button>
+          </div>
+        )}
+        {visible.length > 0 && (
+          <div className="pv-mlist" role="group" aria-label="模型列表">
+            {visible.map(row)}
+          </div>
+        )}
+        {addRow(
+          fetch.state === 'error'
+            ? '也可以直接写模型名，按回车添加'
+            : listed
+              ? '列表里没有？写模型名，按回车添加'
+              : '写模型名，按回车添加',
+        )}
+      </>
+    );
+  }
+
+  const testLine = (() => {
+    if (test?.r.ok)
+      return (
+        <div className="pv-tres" role="status">
+          <span className="pv-stat ok">
+            <i className="nd" />
+            可用 · {test.model} 回复用时 {latencyText(test.r.latency_ms ?? 0)}
+          </span>
+        </div>
+      );
+    if (test) {
+      const m = splitMessage(test.r.message ?? '');
+      return (
+        <div className="pv-tres bad" role="status">
+          <span className="pv-stat bad">
+            <i className="nd" />
+            {m.main}
+          </span>
+          {m.detail && <div className="pv-raw">{m.detail}</div>}
+        </div>
+      );
+    }
+    if (testOff || testing) return null;
+    return (
+      <div className="pv-tres">
+        <span className="pv-stat">
+          <i className="nd off" />
+          保存前可以先测试一下
+        </span>
+      </div>
+    );
+  })();
+
+  return (
+    <form
+      className="grp"
+      aria-label={editing ? '编辑供应商' : '添加供应商'}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <div className="pv-form">
+        {editing && !here && (
+          <div className="pv-banner" role="note">
+            <Icon name="info" size={15} />
+            <div>
+              {local
+                ? `这个本地模型在 ${home} 上，这台电脑借用它来跑任务。`
+                : `这个供应商的密钥填在 ${home} 上，这台电脑借用它来跑任务。`}
+              获取模型列表和测试连接请在 {home} 上操作；名称和模型在这里也能改。
+            </div>
+          </div>
+        )}
+        <div className="pv-f">
+          <span className="pv-lb" id="pv-kind">
+            类型
+          </span>
+          <div>
+            <div className="pv-seg" role="radiogroup" aria-labelledby="pv-kind">
+              {(Object.keys(providerKindLabel) as ProviderKind[]).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={f.kind === k}
+                  className={f.kind === k ? 'on' : ''}
+                  disabled={!!editing}
+                  onClick={() => {
+                    if (f.kind === k) return;
+                    const next = { ...f, kind: k };
+                    set({ kind: k });
+                    void fetchModels(next, false);
+                  }}
+                >
+                  {providerKindLabel[k]}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="pv-two">
+          <div className="pv-f">
+            <label htmlFor="pv-name">名称</label>
+            <input
+              id="pv-name"
+              className="pv-fi"
+              value={f.name}
+              maxLength={40}
+              placeholder="例如：智谱 glm"
+              onChange={(e) => set({ name: e.target.value })}
             />
           </div>
-        ) : (
-          <div
-            className="grp"
-            key={v.provider.id}
-            aria-label={`供应商 ${v.provider.name}`}
-          >
-            <div className="gr">
-              <span>{v.provider.name}</span>
-              <span className="meta">
-                {providerKindLabel[v.provider.kind]} ·{' '}
-                {v.provider.models.length} 个模型 ·{' '}
-                {v.has_key ? '这台电脑已填写密钥' : '这台电脑没有密钥'}
-              </span>
-              <span className="push" />
-              <button className="btn ghost" onClick={() => setEditing(v)}>
-                编辑
-              </button>
-              <button
-                className="btn ghost danger"
-                onClick={() => setDeleting(v)}
-              >
-                删除
-              </button>
-            </div>
-            <div className="gr">
-              <span className="meta mono">{v.provider.base_url}</span>
-            </div>
-            {v.devices.map((st) => (
-              <RouteRow
-                key={st.device_id}
-                v={v}
-                st={st}
-                name={name}
-                onChanged={replace}
-                onError={setError}
-              />
-            ))}
+          <div className="pv-f">
+            <label htmlFor="pv-url">服务地址</label>
+            <input
+              id="pv-url"
+              className="pv-fi mono"
+              value={f.baseUrl}
+              spellCheck={false}
+              placeholder={
+                local ? 'http://127.0.0.1:11434' : 'https://api.example.com'
+              }
+              onChange={(e) => set({ baseUrl: e.target.value })}
+              onBlur={() => void fetchModels(f, false)}
+            />
           </div>
-        ),
-      )}
-      <div className="grp">
-        {editing === 'new' ? (
-          <ProviderEditor
-            editing={null}
-            onSaved={() => {
-              setEditing(null);
-              void load();
-            }}
-            onCancel={() => setEditing(null)}
-          />
-        ) : (
-          <button className="gr prow" onClick={() => setEditing('new')}>
-            添加供应商
+        </div>
+        <div className="pv-f">
+          <label htmlFor="pv-key">密钥{local ? '（可不填）' : ''}</label>
+          <div className="pv-fi pv-keybox">
+            <input
+              id="pv-key"
+              className="mono"
+              type={showKey ? 'text' : 'password'}
+              autoComplete="off"
+              spellCheck={false}
+              value={f.apiKey}
+              disabled={f.clearKey}
+              placeholder={keyPlaceholder}
+              onChange={(e) => set({ apiKey: e.target.value })}
+              onBlur={() => void fetchModels(f, false)}
+            />
+            <button
+              type="button"
+              className="pv-eye"
+              aria-label={showKey ? '隐藏密钥' : '显示密钥'}
+              onClick={() => setShowKey((s) => !s)}
+            >
+              <Icon name={showKey ? 'eye-off' : 'eye'} size={14} />
+            </button>
+          </div>
+          {ready === 'moved' ? (
+            <div className="pv-help err">
+              改了服务地址，请重新填写密钥再获取模型或测试——已保存的密钥不会发到新地址。
+            </div>
+          ) : (
+            <div className="pv-help">
+              密钥只保存在这台电脑上，不会上传到服务端，也不会发给其他设备。
+            </div>
+          )}
+          {editing?.has_key && (
+            <label className="init-opt">
+              <input
+                type="checkbox"
+                checked={f.clearKey}
+                onChange={(e) => set({ clearKey: e.target.checked })}
+              />
+              从这台电脑上删掉密钥
+            </label>
+          )}
+        </div>
+        <div className="pv-f">
+          <div className="pv-lb pv-mhead">
+            模型
+            {count && <span className="pv-count">{count}</span>}
+            <span className="grow" />
+            {canProbe && (
+              <button
+                type="button"
+                className="pv-lnk"
+                disabled={fetch.state === 'fetching'}
+                onClick={() => void fetchModels(f, true)}
+              >
+                <Icon name="refresh" size={13} />
+                重新获取
+              </button>
+            )}
+          </div>
+          <div className="pv-mbox">{box}</div>
+          {addError && <div className="pv-help err">{addError}</div>}
+          {capped && (
+            <div className="pv-help">
+              最多选 {maxProviderModels} 个模型，后面的没有勾选。
+            </div>
+          )}
+          {fetch.state === 'done' && fetch.truncated && (
+            <div className="pv-help">
+              这个服务的模型太多，只列出了前 {fetch.models.length} 个。
+            </div>
+          )}
+          <div className="pv-help">
+            勾选的模型会出现在新建任务的模型选择里。
+          </div>
+        </div>
+        <div>
+          <div className="pv-tbar">
+            <span className="pv-tlbl">测试连接</span>
+            <select
+              className="pv-sel"
+              aria-label="测试用的模型"
+              value={chosenModel ?? ''}
+              disabled={f.models.length === 0}
+              onChange={(e) => setTestModel(e.target.value)}
+            >
+              {f.models.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="btn secondary"
+              disabled={testOff}
+              onClick={() => void runTest()}
+            >
+              <Icon name="zap" size={13} />
+              {testing ? '测试中…' : '测试'}
+            </button>
+            <span className="pv-cost">会发一条很短的消息，消耗少量额度</span>
+          </div>
+          {testLine}
+        </div>
+        <Err text={error} />
+      </div>
+      <div className="pv-foot">
+        <button type="submit" className="btn primary" disabled={busy}>
+          保存
+        </button>
+        <button
+          type="button"
+          className="btn secondary"
+          disabled={busy}
+          onClick={props.onDone}
+        >
+          取消
+        </button>
+        {editing ? (
+          <button
+            type="button"
+            className="btn ghost danger pv-push"
+            onClick={() => setDeleting(true)}
+          >
+            删除供应商
           </button>
+        ) : (
+          <span className="pv-foot-note">不测试也能保存</span>
         )}
       </div>
-      {deleting && (
+      {deleting && editing && (
         <ConfirmDialog
-          title={`删除「${deleting.provider.name}」？`}
+          title={`删除「${editing.provider.name}」？`}
           body="你所有的设备都不能再用它，正在用它的任务会出错。"
           confirmLabel="删除"
-          onConfirm={() => void remove(deleting)}
-          onCancel={() => setDeleting(null)}
+          onConfirm={() => void remove()}
+          onCancel={() => setDeleting(false)}
         />
       )}
-    </section>
+    </form>
   );
 }

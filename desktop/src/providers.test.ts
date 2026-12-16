@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addModel,
+  allChecked,
   checkProviderForm,
   emptyProviderForm,
+  filterRows,
+  modelRows,
+  pickFetched,
+  probeReady,
+  probeRequest,
+  probesHere,
+  splitMessage,
+  testSummary,
+  toggleAll,
+  toggleModel,
   pickQuota,
   quotaProblem,
   formOf,
@@ -13,13 +25,17 @@ import {
   routeOf,
   routeValue,
 } from '../../shared/providers';
-import type { ProviderView, ProvidersView } from '../../shared/types';
+import type {
+  ModelInfo,
+  ProviderView,
+  ProvidersView,
+} from '../../shared/types';
 
 const form = (over: Partial<ProviderForm>): ProviderForm => ({
   ...emptyProviderForm(),
   name: '公司网关',
   baseUrl: 'https://gw.example.com',
-  models: 'claude-sonnet\nclaude-opus',
+  models: ['claude-sonnet', 'claude-opus'],
   apiKey: 'sk-1',
   ...over,
 });
@@ -72,8 +88,14 @@ describe('checkProviderForm', () => {
       true,
       '',
     ],
-    ['no models', form({ models: ' , ' }), true, '至少'],
-    ['dup models', form({ models: 'a, a' }), true, '重复'],
+    ['no models', form({ models: [] }), true, '至少'],
+    ['dup models', form({ models: ['a', 'a'] }), true, '重复'],
+    [
+      'too many models',
+      form({ models: Array.from({ length: 51 }, (_, i) => `m${i}`) }),
+      true,
+      '50',
+    ],
     ['no key on create', form({ apiKey: '' }), true, '密钥'],
     ['no key on edit', form({ apiKey: '' }), false, ''],
   ])('%s', (_n, f, creating, want) => {
@@ -84,8 +106,8 @@ describe('checkProviderForm', () => {
 });
 
 describe('providerRequest', () => {
-  it('splits models and sends the key only when typed', () => {
-    expect(providerRequest(form({ models: 'a, b\nc' }), 0)).toEqual({
+  it('sends the chosen models and the key only when typed', () => {
+    expect(providerRequest(form({ models: ['a', 'b', 'c'] }), 0)).toEqual({
       kind: 'api_anthropic',
       name: '公司网关',
       base_url: 'https://gw.example.com',
@@ -106,7 +128,7 @@ describe('providerRequest', () => {
 
   it('editing starts from the saved values without the key', () => {
     const f = formOf(view());
-    expect(f.models).toBe('claude-sonnet\nclaude-opus');
+    expect(f.models).toEqual(['claude-sonnet', 'claude-opus']);
     expect(f.apiKey).toBe('');
   });
 });
@@ -221,5 +243,199 @@ describe('a chosen provider that stops being usable', () => {
   it('nothing chosen is the sign-in', () => {
     expect(pickQuota(quotaChoices(broken), '').id).toBe('');
     expect(quotaProblem(pickQuota(quotaChoices(broken), ''))).toBe('');
+  });
+});
+
+describe('model checklist', () => {
+  const listed = (n: number): ModelInfo[] =>
+    Array.from({ length: n }, (_, i) => ({ id: `m${i}`, name: `M${i}` }));
+
+  it('a form without models takes everything listed, up to 50', () => {
+    expect(pickFetched([], listed(3))).toEqual({
+      models: ['m0', 'm1', 'm2'],
+      capped: false,
+    });
+    const big = pickFetched([], listed(60));
+    expect(big.models).toHaveLength(50);
+    expect(big.models[49]).toBe('m49');
+    expect(big.capped).toBe(true);
+  });
+
+  it('a form with models keeps exactly those', () => {
+    expect(pickFetched(['m2', 'x'], listed(3))).toEqual({
+      models: ['m2', 'x'],
+      capped: false,
+    });
+  });
+
+  it('keeps chosen models the provider did not list, marked manual', () => {
+    const rows = modelRows(['x', 'm1'], listed(2));
+    expect(rows.map((r) => [r.id, r.checked, r.manual, r.name])).toEqual([
+      ['x', true, true, ''],
+      ['m0', false, false, 'M0'],
+      ['m1', true, false, 'M1'],
+    ]);
+    // Without a list nothing is known to be manual.
+    expect(modelRows(['x'], null)).toEqual([
+      { id: 'x', name: '', checked: true, manual: false },
+    ]);
+    // A provider without a list: every chosen model was typed in.
+    expect(modelRows(['x'], [])[0].manual).toBe(true);
+  });
+
+  it('filters by id or display name, ignoring case', () => {
+    const rows = modelRows(
+      [],
+      [
+        { id: 'glm-5.4', name: 'GLM-5.4' },
+        { id: 'glm-4.6-air', name: 'Air' },
+      ],
+    );
+    expect(filterRows(rows, ' AIR ').map((r) => r.id)).toEqual(['glm-4.6-air']);
+    expect(filterRows(rows, '')).toHaveLength(2);
+  });
+
+  it('checks and unchecks one model, never past 50', () => {
+    expect(toggleModel(['a'], 'b', true)).toEqual(['a', 'b']);
+    expect(toggleModel(['a', 'b'], 'a', false)).toEqual(['b']);
+    expect(toggleModel(['a'], 'a', true)).toEqual(['a']);
+    const full = listed(50).map((m) => m.id);
+    expect(toggleModel(full, 'extra', true)).toBe(full);
+  });
+
+  it('全选 checks the visible rows, and unchecks them when all are', () => {
+    const rows = modelRows(['m0'], listed(3));
+    const all = toggleAll(['m0'], rows);
+    expect(all).toEqual(['m0', 'm1', 'm2']);
+    expect(allChecked(modelRows(all, listed(3)))).toBe(true);
+    expect(toggleAll(all, filterRows(modelRows(all, listed(3)), 'm1'))).toEqual(
+      ['m0', 'm2'],
+    );
+    expect(toggleAll(['m0'], modelRows(['m0'], listed(60)))).toHaveLength(50);
+  });
+
+  it('adds a typed model once and refuses spaces, commas and the 51st', () => {
+    expect(addModel(['a'], ' kimi-k2.5 ')).toEqual({
+      models: ['a', 'kimi-k2.5'],
+      error: '',
+    });
+    expect(addModel(['a'], 'a')).toEqual({ models: ['a'], error: '' });
+    expect(addModel(['a'], '  ')).toEqual({ models: ['a'], error: '' });
+    expect(addModel(['a'], 'b c').error).toContain('空格');
+    expect(addModel(['a'], 'b,c').error).toContain('逗号');
+    expect(
+      addModel(
+        listed(50).map((m) => m.id),
+        'z',
+      ).error,
+    ).toContain('50');
+  });
+});
+
+describe('probing a provider', () => {
+  const saved = { id: 'p_1', baseUrl: 'https://gw.example.com', hasKey: true };
+
+  it.each([
+    ['typed key', form({}), null, 'ok'],
+    ['bad address', form({ baseUrl: 'gw' }), null, 'url'],
+    ['new without key', form({ apiKey: '' }), null, 'key'],
+    [
+      'local without key',
+      form({
+        kind: 'local_model',
+        baseUrl: 'http://127.0.0.1:11434',
+        apiKey: '',
+      }),
+      null,
+      'ok',
+    ],
+    ['saved key', form({ apiKey: '' }), saved, 'ok'],
+    [
+      'saved key, address changed',
+      form({ apiKey: '', baseUrl: 'https://other.example.com' }),
+      saved,
+      'moved',
+    ],
+    [
+      'address changed, new key typed',
+      form({ baseUrl: 'https://other.example.com' }),
+      saved,
+      'ok',
+    ],
+    [
+      'nothing saved here',
+      form({ apiKey: '' }),
+      { ...saved, hasKey: false },
+      'key',
+    ],
+  ] as const)('%s', (_n, f, s, want) => {
+    expect(probeReady(f, s)).toBe(want);
+  });
+
+  it('names the saved provider only when its key is the one to use', () => {
+    expect(probeRequest(form({ apiKey: '' }), saved, 'm')).toEqual({
+      provider_id: 'p_1',
+      kind: 'api_anthropic',
+      base_url: 'https://gw.example.com',
+      model: 'm',
+    });
+    expect(probeRequest(form({ apiKey: ' sk-2 ' }), saved)).toEqual({
+      kind: 'api_anthropic',
+      base_url: 'https://gw.example.com',
+      api_key: 'sk-2',
+    });
+    expect(
+      probeRequest(
+        form({ apiKey: '', baseUrl: 'https://x.example.com' }),
+        saved,
+      ),
+    ).not.toHaveProperty('provider_id');
+  });
+
+  it('only probes where this device reaches the provider itself', () => {
+    expect(probesHere(view())).toBe(true);
+    expect(
+      probesHere(
+        view({
+          self: {
+            device_id: 'd_b',
+            mode: 'via',
+            via_device_id: 'd_a',
+            explicit: false,
+            ready: true,
+          },
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      probesHere(
+        view({
+          self: {
+            device_id: 'd_b',
+            mode: 'direct',
+            explicit: true,
+            ready: true,
+          },
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it('splits the sentence from the provider’s words and summarises a test', () => {
+    expect(splitMessage('没有这个模型\n供应商原话：x')).toEqual({
+      main: '没有这个模型',
+      detail: '供应商原话：x',
+    });
+    expect(splitMessage('连不上')).toEqual({ main: '连不上', detail: '' });
+    expect(testSummary('glm-5.4', { ok: true, latency_ms: 1420 })).toBe(
+      'glm-5.4 可用 · 1.4 秒',
+    );
+    expect(
+      testSummary('kimi', {
+        ok: false,
+        reason: 'key_rejected',
+        message: '密钥被拒绝，请检查密钥\n供应商原话：x',
+      }),
+    ).toBe('kimi 测试失败：密钥被拒绝，请检查密钥');
   });
 });

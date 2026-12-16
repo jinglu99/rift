@@ -53,6 +53,42 @@ describe('routes', () => {
       },
     ],
     [
+      'list provider models (local only)',
+      routes.listProviderModels({
+        kind: 'api_anthropic',
+        base_url: 'https://a.example.com',
+        api_key: 'k',
+      }),
+      {
+        method: 'POST',
+        path: '/v1/providers/models',
+        body: {
+          kind: 'api_anthropic',
+          base_url: 'https://a.example.com',
+          api_key: 'k',
+        },
+      },
+    ],
+    [
+      'test provider (local only)',
+      routes.testProvider({
+        provider_id: 'p_1',
+        kind: 'local_model',
+        base_url: 'http://127.0.0.1:11434',
+        model: 'm',
+      }),
+      {
+        method: 'POST',
+        path: '/v1/providers/test',
+        body: {
+          provider_id: 'p_1',
+          kind: 'local_model',
+          base_url: 'http://127.0.0.1:11434',
+          model: 'm',
+        },
+      },
+    ],
+    [
       'delete provider',
       routes.deleteProvider('a/b', '3.7'),
       { method: 'DELETE', path: '/v1/providers/a%2Fb?revision=3' },

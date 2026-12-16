@@ -124,6 +124,8 @@ export function createWebRift(d: WebDeps): Rift {
     updateProvider: async () => noLocal,
     deleteProvider: async () => noLocal,
     setProviderRoute: async () => noLocal,
+    listProviderModels: async () => noLocal,
+    testProvider: async () => noLocal,
     createTask: (device, req) => call(routes.createTask(device, req)),
     send: (device, id, req) => call(routes.send(device, id, req)),
     pickAttachments: async (device, id, maxCount) => {

@@ -1,8 +1,10 @@
 import type {
   CreateTaskRequest,
   ModelInfo,
+  ProbeProviderRequest,
   ProviderDeviceState,
   ProviderKind,
+  ProviderTestResult,
   ProviderView,
   ProvidersView,
   SaveProviderRequest,
@@ -10,15 +12,24 @@ import type {
 
 export const providerKindLabel: Record<ProviderKind, string> = {
   api_anthropic: '第三方 API（兼容 Anthropic）',
-  local_model: '本机模型（如 Ollama）',
+  local_model: '本地模型',
 };
+
+// The short tag on a provider card.
+export const providerKindTag: Record<ProviderKind, string> = {
+  api_anthropic: '第三方 API',
+  local_model: '本地模型',
+};
+
+// riftd keeps at most this many models per provider.
+export const maxProviderModels = 50;
 
 export type ProviderForm = {
   kind: ProviderKind;
   name: string;
   baseUrl: string;
-  // One model ID per line or separated by commas.
-  models: string;
+  // The chosen model IDs, in the order they were chosen.
+  models: string[];
   apiKey: string;
   clearKey: boolean;
 };
@@ -28,7 +39,7 @@ export function emptyProviderForm(): ProviderForm {
     kind: 'api_anthropic',
     name: '',
     baseUrl: '',
-    models: '',
+    models: [],
     apiKey: '',
     clearKey: false,
   };
@@ -39,17 +50,10 @@ export function formOf(v: ProviderView): ProviderForm {
     kind: v.provider.kind,
     name: v.provider.name,
     baseUrl: v.provider.base_url,
-    models: v.provider.models.map((m) => m.id).join('\n'),
+    models: v.provider.models.map((m) => m.id),
     apiKey: '',
     clearKey: false,
   };
-}
-
-export function parseModels(text: string): string[] {
-  return text
-    .split(/[\s,，]+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
 }
 
 const loopbackHosts = ['localhost', '127.0.0.1', '[::1]'];
@@ -58,13 +62,11 @@ function isLoopbackHost(host: string): boolean {
   return loopbackHosts.includes(host) || /^127\.\d+\.\d+\.\d+$/.test(host);
 }
 
-// checkProviderForm mirrors riftd's checks so mistakes show before saving; riftd checks again.
-export function checkProviderForm(f: ProviderForm, creating: boolean): string {
-  if (!f.name.trim()) return '给这个供应商起个名字';
-  if ([...f.name.trim()].length > 40) return '名字最多 40 个字';
+// checkProviderURL mirrors riftd's address rules; '' when the address is fine.
+export function checkProviderURL(kind: ProviderKind, baseUrl: string): string {
   let u: URL;
   try {
-    u = new URL(f.baseUrl.trim());
+    u = new URL(baseUrl.trim());
   } catch {
     return '服务地址要以 http:// 或 https:// 开头';
   }
@@ -73,13 +75,23 @@ export function checkProviderForm(f: ProviderForm, creating: boolean): string {
   if (u.username || u.password || u.search || u.hash)
     return '服务地址里不要带账号、密码或问号后面的参数，密钥请填在下面';
   const loop = isLoopbackHost(u.hostname);
-  if (f.kind === 'local_model' && !loop)
-    return '本机模型只能填这台电脑上的地址，例如 http://127.0.0.1:11434';
-  if (f.kind === 'api_anthropic' && !loop && u.protocol !== 'https:')
+  if (kind === 'local_model' && !loop)
+    return '本地模型只能填这台电脑上的地址，例如 http://127.0.0.1:11434';
+  if (kind === 'api_anthropic' && !loop && u.protocol !== 'https:')
     return '第三方 API 的地址要用 https://';
-  const models = parseModels(f.models);
-  if (models.length === 0) return '至少填一个模型';
-  if (models.length > 50) return '模型最多 50 个';
+  return '';
+}
+
+// checkProviderForm mirrors riftd's checks so mistakes show before saving; riftd checks again.
+export function checkProviderForm(f: ProviderForm, creating: boolean): string {
+  if (!f.name.trim()) return '给这个供应商起个名字';
+  if ([...f.name.trim()].length > 40) return '名字最多 40 个字';
+  const bad = checkProviderURL(f.kind, f.baseUrl);
+  if (bad) return bad;
+  const models = f.models;
+  if (models.length === 0) return '至少选一个模型';
+  if (models.length > maxProviderModels)
+    return `模型最多 ${maxProviderModels} 个`;
   if (new Set(models).size !== models.length) return '模型不能重复';
   if (creating && f.kind === 'api_anthropic' && !f.apiKey.trim())
     return '填写这个服务的密钥';
@@ -95,11 +107,151 @@ export function providerRequest(
     kind: f.kind,
     name: f.name.trim(),
     base_url: f.baseUrl.trim(),
-    models: parseModels(f.models).map((id) => ({ id })),
+    models: f.models.map((id) => ({ id })),
     ...(key && !f.clearKey ? { api_key: key } : {}),
     ...(f.clearKey ? { clear_key: true } : {}),
     revision,
   };
+}
+
+// ModelRow is one line of the model checklist; manual rows are chosen models the provider did not list.
+export type ModelRow = {
+  id: string;
+  name: string;
+  checked: boolean;
+  manual: boolean;
+};
+
+// pickFetched chooses models after a fetch: a form with none takes the first 50 listed, one with some keeps exactly those.
+export function pickFetched(
+  chosen: string[],
+  fetched: ModelInfo[],
+): { models: string[]; capped: boolean } {
+  if (chosen.length > 0) return { models: chosen, capped: false };
+  return {
+    models: fetched.slice(0, maxProviderModels).map((m) => m.id),
+    capped: fetched.length > maxProviderModels,
+  };
+}
+
+// modelRows is the checklist: chosen models the provider did not list first, then its list in its order.
+// fetched is null when no list is known, so nothing can be called manual.
+export function modelRows(
+  chosen: string[],
+  fetched: ModelInfo[] | null,
+): ModelRow[] {
+  const listed = new Set((fetched ?? []).map((m) => m.id));
+  const extra = chosen
+    .filter((id) => !listed.has(id))
+    .map((id) => ({ id, name: '', checked: true, manual: fetched !== null }));
+  const rows = (fetched ?? []).map((m) => ({
+    id: m.id,
+    name: m.name ?? '',
+    checked: chosen.includes(m.id),
+    manual: false,
+  }));
+  return [...extra, ...rows];
+}
+
+export function filterRows(rows: ModelRow[], query: string): ModelRow[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return rows;
+  return rows.filter(
+    (r) => r.id.toLowerCase().includes(q) || r.name.toLowerCase().includes(q),
+  );
+}
+
+// toggleModel checks or unchecks one model; checking past the limit does nothing.
+export function toggleModel(
+  chosen: string[],
+  id: string,
+  on: boolean,
+): string[] {
+  if (!on) return chosen.filter((x) => x !== id);
+  if (chosen.includes(id) || chosen.length >= maxProviderModels) return chosen;
+  return [...chosen, id];
+}
+
+// allChecked says whether 全选 would uncheck the visible rows instead.
+export const allChecked = (visible: ModelRow[]) =>
+  visible.length > 0 && visible.every((r) => r.checked);
+
+// toggleAll checks every visible row (up to the limit), or unchecks them all when they already are.
+export function toggleAll(chosen: string[], visible: ModelRow[]): string[] {
+  if (allChecked(visible)) {
+    const off = new Set(visible.map((r) => r.id));
+    return chosen.filter((id) => !off.has(id));
+  }
+  let out = chosen;
+  for (const r of visible) out = toggleModel(out, r.id, true);
+  return out;
+}
+
+// addModel adds a typed model name, once; error explains a refusal.
+export function addModel(
+  chosen: string[],
+  text: string,
+): { models: string[]; error: string } {
+  const id = text.trim();
+  if (!id) return { models: chosen, error: '' };
+  if (/[\s,，]/.test(id))
+    return { models: chosen, error: '模型名不能带空格或逗号' };
+  if (chosen.includes(id)) return { models: chosen, error: '' };
+  if (chosen.length >= maxProviderModels)
+    return { models: chosen, error: `最多选 ${maxProviderModels} 个模型` };
+  return { models: [...chosen, id], error: '' };
+}
+
+// Saved is what riftd already has for the provider being edited.
+export type SavedProvider = { id: string; baseUrl: string; hasKey: boolean };
+
+// probeReady says whether models can be fetched or tested now: 'url' bad address, 'key' no key yet,
+// 'moved' the address changed so the saved key may not be sent to it (decision 0081).
+export function probeReady(
+  f: ProviderForm,
+  saved: SavedProvider | null,
+): 'ok' | 'url' | 'key' | 'moved' {
+  if (checkProviderURL(f.kind, f.baseUrl)) return 'url';
+  if (f.kind === 'local_model' || f.apiKey.trim()) return 'ok';
+  if (!saved?.hasKey) return 'key';
+  return saved.baseUrl.trim() === f.baseUrl.trim() ? 'ok' : 'moved';
+}
+
+// probeRequest names the saved provider only when its saved key is the one to use.
+export function probeRequest(
+  f: ProviderForm,
+  saved: SavedProvider | null,
+  model?: string,
+): ProbeProviderRequest {
+  const key = f.apiKey.trim();
+  const useSaved = saved && !key && saved.baseUrl.trim() === f.baseUrl.trim();
+  return {
+    ...(useSaved ? { provider_id: saved.id } : {}),
+    kind: f.kind,
+    base_url: f.baseUrl.trim(),
+    ...(key ? { api_key: key } : {}),
+    ...(model ? { model } : {}),
+  };
+}
+
+// probesHere: this device reaches the provider itself, so it holds the key (or runs the local model) to try it with.
+export const probesHere = (v: ProviderView) =>
+  v.provider.home_device_id === v.self.device_id || v.self.mode === 'direct';
+
+// splitMessage parts riftd's message into the sentence and the provider's own words on the next line.
+export function splitMessage(msg: string): { main: string; detail: string } {
+  const i = msg.indexOf('\n');
+  return i < 0
+    ? { main: msg, detail: '' }
+    : { main: msg.slice(0, i), detail: msg.slice(i + 1) };
+}
+
+export const latencyText = (ms: number) => `${(ms / 1000).toFixed(1)} 秒`;
+
+// testSummary is the card's one line after a test.
+export function testSummary(model: string, r: ProviderTestResult): string {
+  if (r.ok) return `${model} 可用 · ${latencyText(r.latency_ms ?? 0)}`;
+  return `${model} 测试失败：${splitMessage(r.message ?? '').main}`;
 }
 
 // routeLabel says how a device reaches a provider; name looks up device names.

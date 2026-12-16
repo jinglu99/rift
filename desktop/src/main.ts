@@ -41,6 +41,7 @@ import type {
   PermissionDecisionRequest,
   PermissionMode,
   Project,
+  ProbeProviderRequest,
   ProviderDeviceRoute,
   SaveProviderRequest,
   SendMessageRequest,
@@ -230,6 +231,12 @@ app.whenReady().then(() => {
     'riftd:provider-route',
     (_e, id: string, route: ProviderDeviceRoute) =>
       call(routes.setProviderRoute(id, route)),
+  );
+  ipcMain.handle('riftd:provider-models', (_e, req: ProbeProviderRequest) =>
+    call(routes.listProviderModels(req)),
+  );
+  ipcMain.handle('riftd:provider-test', (_e, req: ProbeProviderRequest) =>
+    call(routes.testProvider(req)),
   );
   ipcMain.handle(
     'riftd:create-task',

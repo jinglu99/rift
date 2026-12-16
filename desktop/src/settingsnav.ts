@@ -7,11 +7,13 @@ export type SettingsCategory =
   | 'users'
   | 'about';
 
-// SettingsAt is where settings is open: a category and, for projects and devices, an optional sub-page.
+// SettingsAt is where settings is open: a category and, for projects, devices and providers, an optional sub-page.
 export type SettingsAt =
   | { cat: SettingsCategory }
   | { cat: 'projects'; project: { device: string; path: string } }
-  | { cat: 'devices'; device: string };
+  | { cat: 'devices'; device: string }
+  // 'new' adds a provider; otherwise the provider ID to edit.
+  | { cat: 'providers'; provider: string };
 
 export const categories: {
   id: SettingsCategory;

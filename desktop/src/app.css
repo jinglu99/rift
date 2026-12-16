@@ -2430,3 +2430,490 @@ button.dch > svg:last-child {
 .md-preview:empty {
   display: none;
 }
+
+/* Model providers: list cards and the add / edit page (artboard provider-settings). */
+.crumb-sep {
+  color: var(--color-ink-3);
+}
+.pv-lead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: -4px 0 18px;
+  font: 400 13px/19px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.pv-lead .btn {
+  flex: none;
+  margin-left: auto;
+}
+.pv-note {
+  margin: -8px 0 14px;
+}
+.pv-card + .pv-card {
+  margin-top: 14px;
+}
+.gr.pv-col {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 12px 16px;
+}
+.pv-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pv-n {
+  font: 600 15px/20px var(--font-sans);
+}
+.pv-kind {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 4px;
+  background: var(--color-fill);
+  font: 500 11px/16px var(--font-sans);
+  color: var(--color-ink-2);
+  white-space: nowrap;
+}
+.pv-title .btn:disabled {
+  opacity: 0.45;
+}
+.pv-url {
+  overflow: hidden;
+  font: 400 12px/16px var(--font-mono);
+  color: var(--color-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pv-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pv-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 4px;
+  background: var(--color-code);
+  font: 400 12px/16px var(--font-mono);
+  color: var(--color-ink-2);
+}
+.pv-dev {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.pv-dn {
+  white-space: nowrap;
+}
+.pv-dm {
+  overflow: hidden;
+  font: 400 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pv-sel {
+  flex: none;
+  height: 28px;
+  margin-left: auto;
+  padding: 0 8px 0 10px;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 8px;
+  background: var(--color-bg);
+  font: 400 13px/18px var(--font-sans);
+  color: var(--color-ink);
+}
+.pv-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 400 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.pv-stat .nd {
+  flex: none;
+}
+.pv-stat.ok {
+  color: var(--color-ink-2);
+}
+.pv-stat.bad {
+  color: var(--color-error);
+}
+.pv-stat.bad .nd {
+  background: var(--color-error);
+}
+.pv-when {
+  color: var(--color-ink-3);
+}
+
+.pv-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 20px;
+}
+.pv-form .form-err {
+  margin: 0;
+}
+.pv-f {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pv-f > label,
+.pv-lb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.pv-help {
+  font: 400 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.pv-help.err {
+  color: var(--color-error);
+}
+.pv-fi {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 8px;
+  background: var(--color-bg);
+  font: 400 13px/18px var(--font-sans);
+  color: var(--color-ink);
+}
+.pv-fi.mono,
+.pv-fi .mono {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+input.pv-fi:focus,
+.pv-fi:focus-within {
+  border-color: var(--color-border-strong);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-auto) 16%, transparent);
+}
+.pv-fi::placeholder,
+.pv-fi input::placeholder {
+  color: var(--color-ink-3);
+}
+.pv-keybox input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+}
+.pv-eye {
+  display: grid;
+  place-items: center;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink-3);
+  cursor: pointer;
+}
+.pv-two {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  gap: 12px;
+}
+.pv-seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--color-fill);
+}
+.pv-seg button {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font: 500 12px/16px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.pv-seg button.on {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: 0 1px 2px var(--color-shadow);
+}
+.pv-seg button:disabled {
+  opacity: 0.6;
+}
+/* The kind is fixed once saved; it still reads as chosen. */
+.pv-seg button.on:disabled {
+  opacity: 1;
+}
+.pv-mhead .grow {
+  flex: 1;
+}
+.pv-count {
+  font: 400 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.pv-lnk {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font: 500 12px/16px var(--font-sans);
+  color: var(--color-ink-2);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pv-lnk svg {
+  color: var(--color-ink-3);
+}
+.pv-lnk:hover {
+  background: var(--color-fill);
+}
+.pv-mbox {
+  overflow: hidden;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 8px;
+  background: var(--color-bg);
+}
+.pv-mfilter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px;
+  border-bottom: 0.5px solid var(--color-separator);
+  color: var(--color-ink-3);
+}
+.pv-filterin,
+.pv-addin {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: 400 13px/18px var(--font-sans);
+  color: var(--color-ink);
+}
+.pv-addin.mono {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+.pv-filterin::placeholder,
+.pv-addin::placeholder {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--color-ink-3);
+}
+.pv-all {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: 500 12px/16px var(--font-sans);
+  color: var(--color-ink-2);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pv-mlist {
+  max-height: 196px;
+  overflow-y: auto;
+}
+.pv-mrow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 10px;
+  font: 400 13px/18px var(--font-sans);
+  cursor: pointer;
+}
+.pv-mrow + .pv-mrow {
+  border-top: 0.5px solid
+    color-mix(in srgb, var(--color-separator) 55%, transparent);
+}
+.pv-cbin {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.pv-cb {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border: 0.5px solid var(--color-border-strong);
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-on-ink);
+}
+.pv-cb.on {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+}
+.pv-cbin:focus-visible + .pv-cb {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-auto) 24%, transparent);
+}
+.pv-id {
+  font: 400 12.5px/18px var(--font-mono);
+  color: var(--color-ink);
+}
+.pv-mrow.manual .pv-id {
+  color: var(--color-ink-2);
+}
+.pv-mdn {
+  font: 400 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.pv-tag {
+  margin-left: auto;
+  font: 400 11px/16px var(--font-sans);
+  color: var(--color-ink-3);
+  white-space: nowrap;
+}
+.pv-madd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px;
+  color: var(--color-ink-3);
+}
+.pv-mbox > * + .pv-madd {
+  border-top: 0.5px solid var(--color-separator);
+}
+.pv-mstate {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 12px;
+  font: 400 13px/19px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.pv-mstate > svg {
+  flex: none;
+  color: var(--color-ink-3);
+}
+.pv-mstate.err,
+.pv-mstate.err > svg {
+  color: var(--color-error);
+}
+.pv-sub {
+  margin-top: 2px;
+  font: 400 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.pv-mstate + .pv-mlist {
+  border-top: 0.5px solid var(--color-separator);
+}
+.pv-spin {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--color-separator);
+  border-top-color: var(--color-ink-2);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+.pv-tbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-fill) 45%, var(--color-surface));
+}
+.pv-tbar .pv-sel {
+  margin-left: 0;
+  min-width: 120px;
+  max-width: 220px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+.pv-tbar .btn:disabled {
+  opacity: 0.45;
+}
+.pv-tlbl {
+  font: 500 13px/18px var(--font-sans);
+  color: var(--color-ink-2);
+  white-space: nowrap;
+}
+.pv-cost {
+  font: 400 11px/16px var(--font-sans);
+  color: var(--color-ink-3);
+  white-space: nowrap;
+}
+.pv-tres {
+  margin: 8px 2px 0;
+  font: 400 12px/17px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.pv-tres.bad {
+  color: var(--color-error);
+}
+.pv-raw {
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  color: var(--color-ink-3);
+  overflow-wrap: anywhere;
+}
+.pv-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 20px;
+  border-top: 0.5px solid var(--color-separator);
+}
+.pv-foot-note {
+  margin-left: auto;
+  font: 400 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.pv-push {
+  margin-left: auto;
+}
+.pv-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: color-mix(
+    in srgb,
+    var(--color-attention) 9%,
+    var(--color-surface)
+  );
+  font: 400 12.5px/18px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.pv-banner > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--color-attention);
+}
+.crumb.flat {
+  padding: 0 8px;
+}

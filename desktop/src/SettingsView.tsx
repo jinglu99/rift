@@ -10,7 +10,7 @@ import { accountDeviceFor } from './account';
 import { DeviceDetail, DevicesSection } from './Devices';
 import { Icon, type IconName } from './Icon';
 import { type ProjectRef, ProjectSettings, ProjectsSection } from './Projects';
-import { ProvidersSection } from './Providers';
+import { ProviderEditorPage, ProvidersSection } from './Providers';
 import { isWeb } from './platform';
 import {
   type SettingsAt,
@@ -248,7 +248,9 @@ export function SettingsView(props: {
 
   const mine = device ? accountDeviceFor(acct.list, device) : undefined;
 
-  let crumb: { label: string; to: SettingsAt } | null = null;
+  // Provider pages name themselves once riftd has answered.
+  const [providerTitle, setProviderTitle] = useState('');
+  let crumb: { label: string; to: SettingsAt; sep?: boolean } | null = null;
   let title = categoryLabel(at.cat);
   let sub = '';
   let page;
@@ -266,6 +268,20 @@ export function SettingsView(props: {
         device={at.project.device}
         onProjects={props.onProjects}
         onBack={() => props.onGo({ cat: 'projects' })}
+      />
+    );
+  } else if ('provider' in at) {
+    crumb = { label: '模型供应商', to: { cat: 'providers' }, sep: true };
+    title =
+      providerTitle || (at.provider === 'new' ? '添加供应商' : '编辑供应商');
+    page = (
+      <ProviderEditorPage
+        key={at.provider}
+        id={at.provider}
+        info={props.info}
+        devices={props.devices}
+        onTitle={setProviderTitle}
+        onDone={() => props.onGo({ cat: 'providers' })}
       />
     );
   } else if ('device' in at && device) {
@@ -333,7 +349,13 @@ export function SettingsView(props: {
       </DevicesSection>
     );
   else if (at.cat === 'providers')
-    page = <ProvidersSection info={props.info} devices={props.devices} />;
+    page = (
+      <ProvidersSection
+        info={props.info}
+        devices={props.devices}
+        onOpen={(id) => props.onGo({ cat: 'providers', provider: id })}
+      />
+    );
   else if (at.cat === 'account')
     page = (
       <AccountSection acct={props.account} onChanged={props.onAccountChanged} />
@@ -448,14 +470,15 @@ export function SettingsView(props: {
         <div className="head">
           {crumb && (
             <button
-              className="crumb"
+              className={`crumb${crumb.sep ? ' flat' : ''}`}
               onClick={() => props.onGo(crumb.to)}
               aria-label={`返回${crumb.label}`}
             >
-              <Icon name="back" size={15} />
+              {!crumb.sep && <Icon name="back" size={15} />}
               {crumb.label}
             </button>
           )}
+          {crumb?.sep && <span className="crumb-sep">/</span>}
           <span className="title">{title}</span>
           {sub && <span className="head-sub">{sub}</span>}
         </div>

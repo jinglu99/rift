@@ -6,15 +6,22 @@ import {
   type Rig,
   pick,
   expectPicked,
+  startFakeAnthropic,
 } from './launch';
 
 let rig: Rig | undefined;
+const stops: (() => Promise<void>)[] = [];
 test.afterEach(async () => {
   await rig?.close();
   rig = undefined;
+  await Promise.all(stops.splice(0).map((s) => s()));
 });
 
-test('add a model provider in settings, then run a new task on it', async () => {
+const key = 'sk-e2e-secret';
+
+test('add a model provider with fetched models and a test, then run a new task on it', async () => {
+  const fake = await startFakeAnthropic(key);
+  stops.push(fake.stop);
   const r = await launch();
   rig = r;
   const { page } = r;
@@ -27,29 +34,88 @@ test('add a model provider in settings, then run a new task on it', async () => 
   await openSettings(page, '模型供应商');
   const section = page.getByRole('region', { name: '模型供应商' });
   await section.getByRole('button', { name: '添加供应商' }).click();
-  const form = section.getByRole('form', { name: '添加供应商' });
+  // Adding is its own page under 模型供应商.
+  await expect(
+    page.getByRole('button', { name: '返回模型供应商' }),
+  ).toBeVisible();
+  const form = page.getByRole('form', { name: '添加供应商' });
   await form.getByLabel('名称').fill('公司网关');
   await form.getByLabel('服务地址').fill('http://gw.example.com');
-  await form.getByLabel('模型').fill('claude-sonnet\nclaude-opus');
-  await form.getByLabel(/^密钥/).fill('sk-e2e-secret');
+  await form.getByLabel(/^密钥/).fill(key);
   await form.getByRole('button', { name: '保存' }).click();
-  await expect(form.getByRole('alert')).toHaveText(
-    '第三方 API 的地址要用 https://',
+  await expect(form.getByText('第三方 API 的地址要用 https://')).toBeVisible();
+
+  // A loopback address may use http; leaving the field fetches the list, and a new provider takes every model.
+  await form.getByLabel('服务地址').fill(fake.url);
+  await form.getByLabel(/^密钥/).focus();
+  await form.getByLabel(/^密钥/).blur();
+  const models = form.getByRole('group', { name: '模型列表' });
+  for (const id of [
+    'claude-sonnet-fake',
+    'claude-opus-fake',
+    'claude-haiku-fake',
+  ])
+    await expect(
+      models.getByRole('checkbox', { name: id, exact: true }),
+    ).toBeChecked();
+  await expect(form.getByText('已选 3 / 3')).toBeVisible();
+  await models
+    .getByRole('checkbox', { name: 'claude-haiku-fake', exact: true })
+    .uncheck();
+  await form.getByLabel('手动添加模型').fill('my-gateway-model');
+  await form.getByLabel('手动添加模型').press('Enter');
+  await expect(
+    models.getByRole('checkbox', { name: 'my-gateway-model', exact: true }),
+  ).toBeChecked();
+  await expect(models.getByText('手动添加')).toBeVisible();
+
+  // Testing sends one tiny message with the key in the form.
+  await expect(form.getByLabel('测试用的模型')).toHaveValue(
+    'claude-sonnet-fake',
   );
-  await form.getByLabel('服务地址').fill('https://gw.example.com');
+  await form.getByRole('button', { name: '测试', exact: true }).click();
+  await expect(
+    form.getByText(/可用 · claude-sonnet-fake 回复用时/),
+  ).toBeVisible();
+  await form.getByLabel(/^密钥/).fill('sk-e2e-wrong');
+  await form.getByRole('button', { name: '测试', exact: true }).click();
+  await expect(form.getByText('密钥被拒绝，请检查密钥')).toBeVisible();
+  await expect(form.getByText('密钥被拒绝，没能获取模型列表')).toBeVisible();
+  await form.getByLabel(/^密钥/).fill(key);
   await form.getByRole('button', { name: '保存' }).click();
 
   const saved = section.locator('[aria-label="供应商 公司网关"]');
-  await expect(saved).toContainText('这台电脑已填写密钥');
-  await expect(saved).toContainText('2 个模型');
+  const chips = saved.getByLabel('模型');
+  await expect(chips).toHaveText(
+    /claude-sonnet-fake\s*claude-opus-fake\s*my-gateway-model/,
+  );
+  await expect(chips).not.toContainText('claude-haiku-fake');
   await expect(saved.getByLabel('desk（本机） 的连接方式')).toContainText(
-    '直接连接（自动）',
+    '已填密钥 · 直接连接（自动）',
+  );
+  // The card tests the first model with the saved key; the result is only shown.
+  await saved.getByRole('button', { name: '测试' }).click();
+  await expect(saved.getByRole('status')).toContainText(
+    'claude-sonnet-fake 可用',
   );
 
-  // The key never comes back to the window, not even when editing.
+  // The key never comes back to the window, not even when editing; the saved key still lists the models.
   await saved.getByRole('button', { name: '编辑' }).click();
-  const edit = section.getByRole('form', { name: '编辑供应商' });
+  const edit = page.getByRole('form', { name: '编辑供应商' });
+  await expect(page.getByText('编辑 公司网关')).toBeVisible();
   await expect(edit.getByLabel(/^密钥/)).toHaveValue('');
+  await expect(
+    edit.getByRole('checkbox', { name: 'claude-haiku-fake', exact: true }),
+  ).not.toBeChecked();
+  await expect(
+    edit.getByRole('checkbox', { name: 'claude-opus-fake', exact: true }),
+  ).toBeChecked();
+  // A changed address may not take the saved key along.
+  await edit.getByLabel('服务地址').fill(`${fake.url}/other`);
+  await expect(edit.getByText(/改了服务地址，请重新填写密钥/)).toBeVisible();
+  await expect(
+    edit.getByRole('button', { name: '测试', exact: true }),
+  ).toBeDisabled();
   await edit.getByRole('button', { name: '取消' }).click();
 
   await openNewTask(page);
@@ -86,24 +152,62 @@ test('add a model provider in settings, then run a new task on it', async () => 
   await expect(
     page.getByRole('button', { name: 'Agent 设备', exact: true }),
   ).toHaveCount(0);
-  await expectPicked(page, 'Agent 和模型', 'claude-sonnet');
-  await pick(page, 'Agent 和模型', 'claude-opus');
+  await expectPicked(page, 'Agent 和模型', 'claude-sonnet-fake');
+  await pick(page, 'Agent 和模型', 'my-gateway-model');
   await expect(
     page.getByText('Agent 使用模型供应商「公司网关」'),
   ).toBeVisible();
   await page.getByLabel('要做的事').fill('[[env]]');
   await page.getByLabel('要做的事').press('Enter');
   await expect(
-    page.getByText(/环境：ANTHROPIC_BASE_URL=https:\/\/gw\.example\.com/),
+    page.getByText(`环境：ANTHROPIC_BASE_URL=${fake.url}`, { exact: false }),
   ).toBeVisible({ timeout: 20_000 });
   // A provider run never sees the subscription's sign-in.
   await expect(page.getByText(/CLAUDE_CODE_OAUTH_TOKEN=-/)).toBeVisible();
 
+  // Deleting is on the edit page.
   await openSettings(page, '模型供应商');
-  await saved.getByRole('button', { name: '删除' }).click();
+  await saved.getByRole('button', { name: '编辑' }).click();
+  await page.getByRole('button', { name: '删除供应商' }).click();
   await page
     .getByRole('alertdialog', { name: /删除「公司网关」/ })
     .getByRole('button', { name: '删除' })
     .click();
+  await expect(
+    section.getByRole('button', { name: '添加供应商' }),
+  ).toBeVisible();
   await expect(saved).toHaveCount(0);
+});
+
+test('a local model without a key lists its models with the placeholder key', async () => {
+  const fake = await startFakeAnthropic('rift-local');
+  stops.push(fake.stop);
+  const r = await launch();
+  rig = r;
+  const { page } = r;
+  await openSettings(page, '模型供应商');
+  await page
+    .getByRole('region', { name: '模型供应商' })
+    .getByRole('button', { name: '添加供应商' })
+    .click();
+  const form = page.getByRole('form', { name: '添加供应商' });
+  await form.getByRole('radio', { name: '本地模型' }).click();
+  await expect(form.getByLabel(/^密钥/)).toHaveValue('');
+  await form.getByLabel('服务地址').fill(fake.url);
+  await form.getByLabel('服务地址').blur();
+  await expect(
+    form
+      .getByRole('group', { name: '模型列表' })
+      .getByRole('checkbox', { name: 'claude-opus-fake', exact: true }),
+  ).toBeChecked();
+  await form.getByRole('button', { name: '测试', exact: true }).click();
+  await expect(
+    form.getByText(/可用 · claude-sonnet-fake 回复用时/),
+  ).toBeVisible();
+  await form.getByRole('button', { name: '取消' }).click();
+  await expect(
+    page
+      .getByRole('region', { name: '模型供应商' })
+      .locator('[aria-label^="供应商 "]'),
+  ).toHaveCount(0);
 });

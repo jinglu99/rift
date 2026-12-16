@@ -19,7 +19,10 @@ import type {
   PermissionDecisionResponse,
   PermissionMode,
   Project,
+  ProbeProviderRequest,
   ProviderDeviceRoute,
+  ProviderModelsResponse,
+  ProviderTestResult,
   ProviderView,
   ProvidersView,
   SaveProviderRequest,
@@ -87,6 +90,12 @@ export type Rift = {
     id: string,
     route: ProviderDeviceRoute,
   ): Promise<Reply<ProviderView>>;
+  // Probes run on this device's riftd, which sends the key straight to the provider (decision 0081).
+  listProviderModels(
+    req: ProbeProviderRequest,
+  ): Promise<Reply<ProviderModelsResponse>>;
+  // A failed test is still ok: true, with ok: false inside.
+  testProvider(req: ProbeProviderRequest): Promise<Reply<ProviderTestResult>>;
   // device is '' for this device, otherwise a device ID from devices().
   createTask(device: string, req: CreateTaskRequest): Promise<Reply<Task>>;
   send(

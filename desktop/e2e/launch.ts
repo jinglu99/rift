@@ -115,6 +115,28 @@ export function riftdCall(
 
 const bin = (name: string) => path.join(repo, 'bin', 'e2e', name);
 
+// startFakeAnthropic runs test/fake-anthropic on loopback with one accepted key and returns its URL.
+export async function startFakeAnthropic(
+  key: string,
+): Promise<{ url: string; stop: () => Promise<void> }> {
+  const p = spawn(bin('fake-anthropic'), ['--key', key], {
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  const url = await new Promise<string>((resolve, reject) => {
+    p.stdout!.once('data', (b: Buffer) => resolve(b.toString().trim()));
+    p.once('exit', () => reject(new Error('fake-anthropic exited')));
+  });
+  return {
+    url,
+    stop: () =>
+      new Promise((r) => {
+        if (p.exitCode !== null || p.signalCode !== null) return r();
+        p.once('exit', () => r());
+        p.kill();
+      }),
+  };
+}
+
 // Failures that only show up now and then on CI leave evidence in the log: the page's crashes and errors,
 // and after a failed test every riftd goroutine's stack (SIGQUIT).
 function watchPage(page: Page) {
