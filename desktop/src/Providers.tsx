@@ -17,6 +17,9 @@ import {
   probeReady,
   probeRequest,
   probesHere,
+  shownFetch,
+  startFetch,
+  type ModelFetch,
   providerKindLabel,
   providerKindTag,
   providerRequest,
@@ -32,7 +35,6 @@ import {
 import type {
   Device,
   Info,
-  ModelInfo,
   ProviderDeviceRoute,
   ProviderDeviceState,
   ProviderKind,
@@ -284,13 +286,6 @@ export function ProvidersSection(props: {
   );
 }
 
-type Fetch =
-  | { state: 'idle' }
-  | { state: 'fetching'; host: string }
-  | { state: 'done'; models: ModelInfo[]; truncated: boolean }
-  | { state: 'unsupported' }
-  | { state: 'error'; message: string };
-
 const hostOf = (url: string) => {
   try {
     return new URL(url.trim()).host;
@@ -356,7 +351,7 @@ function ProviderEditor(props: {
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [showKey, setShowKey] = useState(false);
-  const [fetch, setFetch] = useState<Fetch>({ state: 'idle' });
+  const [fetching, setFetch] = useState<ModelFetch>({ state: 'idle' });
   const [capped, setCapped] = useState(false);
   const [filter, setFilter] = useState('');
   const [typed, setTyped] = useState('');
@@ -395,7 +390,7 @@ function ProviderEditor(props: {
     if (!force && sig === lastProbe.current) return;
     lastProbe.current = sig;
     const n = ++seq.current;
-    setFetch({ state: 'fetching', host: hostOf(form.baseUrl) });
+    setFetch((p) => startFetch(p, hostOf(form.baseUrl)));
     const r = await window.rift.listProviderModels(req);
     if (n !== seq.current) return;
     if (!r.ok) {
@@ -483,6 +478,8 @@ function ProviderEditor(props: {
   };
 
   const local = f.kind === 'local_model';
+  const fetch = shownFetch(fetching);
+  const refetching = fetching.state === 'fetching' && fetch !== fetching;
   const fetched =
     fetch.state === 'done'
       ? fetch.models
@@ -492,8 +489,9 @@ function ProviderEditor(props: {
   const rows = modelRows(f.models, fetched);
   const visible = filterRows(rows, filter);
   const listed = fetch.state === 'done' && fetch.models.length > 0;
-  const count =
-    fetch.state === 'fetching' || fetch.state === 'error' || rows.length === 0
+  const count = refetching
+    ? '正在重新获取…'
+    : fetch.state === 'fetching' || fetch.state === 'error' || rows.length === 0
       ? ''
       : fetch.state === 'unsupported'
         ? `已选 ${f.models.length}`
@@ -796,7 +794,7 @@ function ProviderEditor(props: {
               <button
                 type="button"
                 className="pv-lnk"
-                disabled={fetch.state === 'fetching'}
+                disabled={fetching.state === 'fetching'}
                 onClick={() => void fetchModels(f, true)}
               >
                 <Icon name="refresh" size={13} />

@@ -348,3 +348,25 @@ export function providerTaskFields(
     ...(m ? { model: m } : {}),
   };
 }
+
+// ModelFetch is where getting a provider's model list stands; a refetch keeps what was shown before.
+export type ModelFetch =
+  | { state: 'idle' }
+  | { state: 'fetching'; host: string; keep?: ModelFetch }
+  | { state: 'done'; models: ModelInfo[]; truncated: boolean }
+  | { state: 'unsupported' }
+  | { state: 'error'; message: string };
+
+// startFetch keeps the previous result: collapsing the list into a spinner would move the 测试 button under a click that started the refetch.
+export function startFetch(prev: ModelFetch, host: string): ModelFetch {
+  if (prev.state === 'fetching') return { ...prev, host };
+  if (prev.state === 'idle') return { state: 'fetching', host };
+  return { state: 'fetching', host, keep: prev };
+}
+
+// shownFetch is what the model box shows: the kept result while a refetch runs.
+export function shownFetch(f: ModelFetch): ModelFetch {
+  if (f.state === 'fetching')
+    return f.keep ?? { state: 'fetching', host: f.host };
+  return f;
+}

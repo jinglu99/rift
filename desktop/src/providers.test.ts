@@ -10,6 +10,8 @@ import {
   probeReady,
   probeRequest,
   probesHere,
+  shownFetch,
+  startFetch,
   splitMessage,
   testSummary,
   toggleAll,
@@ -437,5 +439,34 @@ describe('probing a provider', () => {
         message: '密钥被拒绝，请检查密钥\n供应商原话：x',
       }),
     ).toBe('kimi 测试失败：密钥被拒绝，请检查密钥');
+  });
+});
+
+describe('refetching the model list', () => {
+  const done = {
+    state: 'done' as const,
+    models: [{ id: 'a' }, { id: 'b' }],
+    truncated: false,
+  };
+  // Leaving the key field to click 测试 refetches; if the list collapsed into a spinner the button would move under the pointer and the click would miss it.
+  it('keeps what was on screen while a refetch runs', () => {
+    for (const prev of [
+      done,
+      { state: 'unsupported' as const },
+      { state: 'error' as const, message: '连不上这个地址' },
+    ]) {
+      const f = startFetch(prev, 'gw.example.com');
+      expect(f.state).toBe('fetching');
+      expect(shownFetch(f)).toEqual(prev);
+      // A second refetch before the first answers still shows the same.
+      expect(shownFetch(startFetch(f, 'gw.example.com'))).toEqual(prev);
+    }
+  });
+  it('shows the spinner when nothing was fetched yet', () => {
+    const f = startFetch({ state: 'idle' }, 'gw.example.com');
+    expect(shownFetch(f)).toEqual({
+      state: 'fetching',
+      host: 'gw.example.com',
+    });
   });
 });
