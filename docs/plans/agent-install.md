@@ -13,9 +13,9 @@
 | 编号 | 功能点 | 验收标准 |
 |---|---|---|
 | AI-1 | 命令查找兜底 | PATH 里找不到 `claude` / `agy` 时，找 `$HOME/.local/bin/<命令>`；检测、启动任务、登录都用同一个结果 |
-| AI-2 | 安装管理器 | 只认 `claude-code`、`agy`；HTTPS 下载写死的官方脚本，经 stdin 交给 `bash -s`；每个 Agent 一份状态 `idle/running/done/failed`；同一 Agent 在装时再点返回当前状态，另一个在装回 409；输出留最后 64 KB；超时 10 分钟；失败原因分三类（下载不了附手动命令、脚本退出码非零、装完仍找不到命令） |
+| AI-2 | 安装管理器 | 只认 `claude-code`、`agy`；Linux x86-64 上处理器缺 agy 需要的指令（PCLMUL）时拒绝安装并说明原因（409，决策 0101）；HTTPS 下载写死的官方脚本，经 stdin 交给 `bash -s`；每个 Agent 一份状态 `idle/running/done/failed`；同一 Agent 在装时再点返回当前状态，另一个在装回 409；输出留最后 64 KB；超时 10 分钟；失败原因分三类（下载不了附手动命令、脚本退出码非零、装完仍找不到命令） |
 | AI-3 | 安装接口 | `POST /v1/agents/{kind}/install` 开始、`GET` 查状态；只有设备主人，被分享用户 403，未知 kind 400；装完清检测缓存；远程设备经 `/v1/devices/{id}/...` 代理使用 |
-| AI-4 | 登录终端 | `GET /v1/agents/{kind}/login`（WebSocket，终端帧格式同任务终端）只运行 `claude auth login` 或 `agy login --no-browser`，不开 shell；同一 Agent 同时一个；命令退出后关闭并清检测缓存；只有设备主人 |
+| AI-4 | 登录终端 | `GET /v1/agents/{kind}/login`（WebSocket，终端帧格式同任务终端）只运行 `claude auth login` 或 `agy login --no-browser`，不开 shell；Claude Code 登录带 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`；同一 Agent 同时一个；命令退出后关闭并清检测缓存；只有设备主人；处理器跑不了的 Agent 回 409（决策 0101） |
 | AI-5 | 设备详情界面 | Agent 行按状态显示 安装 / 进度+可展开输出 / 失败原因+手动命令+重试 / 登录；被分享设备不显示；网页版只有账号里的设备 |
 | AI-6 | Agent 配置列表 | 列表补 Claude Code 未安装 / 未登录、agy 未登录提示和按钮（网页版不放按钮）；新建任务菜单提示写成「未安装，去设置里安装」，Claude Code 仍可选（决策 0082） |
 
@@ -30,7 +30,7 @@
 见设计文档的时序图：界面 → 目标设备 riftd 下载并执行官方脚本 → 轮询状态 → 装完重新检测 → 打开登录终端 → 用户粘贴授权码 → 命令退出后重新检测。
 
 实测（2026-12-16，临时 HOME、不完成登录）：
-- `claude auth login`：输出「If the browser didn't open, visit: <链接>」（链接是 OSC 8 超链接）和「Paste code here if prompted >」，启动要 10 秒以上。
+- `claude auth login`：输出「If the browser didn't open, visit: <链接>」（链接是 OSC 8 超链接）和「Paste code here if prompted >」，启动要 10 秒以上；有的网络下（Astra，2026-12-16）一直不出链接，带上 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` 后 0.1 秒就出来（决策 0101）。
 - `agy login --no-browser`：输出「Open this URL in a browser to sign in with Google: <链接>」和「Paste the authorization code (or full callback URL) and press Enter:」。
 
 ### 3.2 协议和接口变更

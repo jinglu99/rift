@@ -13,9 +13,12 @@ import (
 )
 
 type fakeInstaller struct {
-	started []protocol.AgentKind
-	err     error
+	started     []protocol.AgentKind
+	err         error
+	unsupported string
 }
+
+func (f *fakeInstaller) Unsupported(protocol.AgentKind) string { return f.unsupported }
 
 func (f *fakeInstaller) Start(_ context.Context, kind protocol.AgentKind) (protocol.AgentInstallState, error) {
 	if f.err != nil {
@@ -73,6 +76,7 @@ func TestInstallEndpoints(t *testing.T) {
 	}{
 		{agentinstall.ErrUnknownAgent, http.StatusBadRequest, "不认识的 Agent"},
 		{&agentinstall.BusyError{Running: protocol.AgentClaudeCode}, http.StatusConflict, "正在安装 Claude Code"},
+		{&agentinstall.UnsupportedError{Msg: "这台设备的处理器不支持 agy"}, http.StatusConflict, "处理器不支持"},
 	} {
 		h := auth.Local(Handler(info, Services{Installer: &fakeInstaller{err: c.err}}))
 		if rec := do(h, "POST", "/v1/agents/codex/install", nil); rec.Code != c.code || !strings.Contains(rec.Body.String(), c.msg) {

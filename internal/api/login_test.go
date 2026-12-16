@@ -25,6 +25,8 @@ func TestAgentLoginTerminal(t *testing.T) {
 	t.Setenv("PATH", bin)
 	script := "#!/bin/sh\n" +
 		`[ "$*" = "auth login" ] || { echo "wrong args: $*"; exit 9; }` + "\n" +
+		// Without it Claude Code can sit on a non-essential request and never show the link.
+		`[ "$CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC" = 1 ] || { echo "non-essential traffic on"; exit 8; }` + "\n" +
 		`echo "PID=$$"; printf 'Paste code here if prompted > '; read c; echo "signed in with $c"` + "\n"
 	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -109,6 +111,9 @@ func TestAgentLoginTerminal(t *testing.T) {
 		{"shared user", remote, "/v1/agents/claude-code/login", amy, http.StatusForbidden, "设备主人"},
 		{"unknown agent", local, "/v1/agents/codex/login", nil, http.StatusBadRequest, "不认识的 Agent"},
 		{"not installed", local, "/v1/agents/agy/login", nil, http.StatusConflict, "还没安装"},
+		// Installed, but the processor cannot run it: the login would only crash.
+		{"processor", auth.Local(Handler(info, Services{Terminals: terms, Installer: &fakeInstaller{unsupported: "这台设备的处理器不支持 Claude Code"}})),
+			"/v1/agents/claude-code/login", nil, http.StatusConflict, "处理器不支持"},
 	} {
 		if code, msg := get(c.h, c.path, c.who); code != c.code || !strings.Contains(msg, c.msg) {
 			t.Fatalf("%s = %d %q", c.name, code, msg)

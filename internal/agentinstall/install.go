@@ -42,6 +42,12 @@ var LoginArgs = map[protocol.AgentKind][]string{
 	protocol.AgentAntigravity: {"login", "--no-browser"},
 }
 
+// LoginEnv is added to each agent's login command. Claude Code otherwise waits on its non-essential requests (telemetry,
+// update checks) before drawing anything, and where one of them hangs the login terminal stays blank.
+var LoginEnv = map[protocol.AgentKind][]string{
+	protocol.AgentClaudeCode: {"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1"},
+}
+
 // Names are the agents as users see them.
 var Names = map[protocol.AgentKind]string{
 	protocol.AgentClaudeCode:  "Claude Code",
@@ -74,6 +80,8 @@ type Options struct {
 	Timeout time.Duration
 	// OnDone runs after each install ends, so cached agent detection can be dropped.
 	OnDone func(protocol.AgentKind)
+	// Unsupported says why this device cannot run an agent ("" when it can); nil checks nothing. Production uses CPUProblem.
+	Unsupported func(protocol.AgentKind) string
 }
 
 type Manager struct {
@@ -124,12 +132,23 @@ func (m *Manager) stateLocked(kind protocol.AgentKind) protocol.AgentInstallStat
 	return st
 }
 
+// Unsupported says why this device cannot run kind; "" when it can.
+func (m *Manager) Unsupported(kind protocol.AgentKind) string {
+	if m.opt.Unsupported == nil {
+		return ""
+	}
+	return m.opt.Unsupported(kind)
+}
+
 // Start begins installing kind, or reports the install of kind already running.
 func (m *Manager) Start(_ context.Context, kind protocol.AgentKind) (protocol.AgentInstallState, error) {
 	script, ok := m.opt.Scripts[kind]
 	command := m.opt.Commands[kind]
 	if !ok || command == "" {
 		return protocol.AgentInstallState{}, ErrUnknownAgent
+	}
+	if msg := m.Unsupported(kind); msg != "" {
+		return protocol.AgentInstallState{}, &UnsupportedError{Msg: msg}
 	}
 	u, err := url.Parse(script)
 	if err != nil || u.Scheme != "https" {

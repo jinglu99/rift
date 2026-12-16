@@ -406,13 +406,13 @@ func TestAttachCommandRunsOnlyThatCommand(t *testing.T) {
 	m, _ := newManager(t, Options{})
 	d := dir(t)
 	argv := []string{"/bin/sh", "-c", `printf 'code? '; read c; echo "got $c in $PWD"; exit 4`}
-	a, h, replay, err := m.AttachCommand("login:claude", argv, d, 80, 24, "", 0)
+	a, h, replay, err := m.AttachCommand("login:claude", argv, nil, d, 80, 24, "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	r := newReader(a, h, replay)
 	r.until(t, `code\? `)
-	b, _, replay2, err := m.AttachCommand("login:claude", argv, d, 80, 24, "", 0)
+	b, _, replay2, err := m.AttachCommand("login:claude", argv, nil, d, 80, 24, "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -18,6 +18,8 @@ import (
 type Installer interface {
 	Start(ctx context.Context, kind protocol.AgentKind) (protocol.AgentInstallState, error)
 	State(kind protocol.AgentKind) protocol.AgentInstallState
+	// Unsupported says why this device cannot run kind; "" when it can.
+	Unsupported(kind protocol.AgentKind) string
 }
 
 const installOwnerOnly = "只有设备主人能安装 Agent"
@@ -26,10 +28,11 @@ func (s Services) mountInstall(mux *http.ServeMux) {
 	mux.Handle("POST /v1/agents/{kind}/install", ownerGuard(installOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
 		st, err := s.Installer.Start(r.Context(), protocol.AgentKind(r.PathValue("kind")))
 		var busy *agentinstall.BusyError
+		var unsupported *agentinstall.UnsupportedError
 		switch {
 		case errors.Is(err, agentinstall.ErrUnknownAgent):
 			writeError(w, http.StatusBadRequest, err.Error())
-		case errors.As(err, &busy):
+		case errors.As(err, &busy), errors.As(err, &unsupported):
 			writeError(w, http.StatusConflict, err.Error())
 		case err != nil:
 			writeError(w, http.StatusInternalServerError, err.Error())
@@ -61,6 +64,10 @@ func (s Services) agentLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUpgradeRequired, "登录终端要用 WebSocket 连接")
 		return
 	}
+	if msg := s.Installer.Unsupported(kind); msg != "" {
+		writeError(w, http.StatusConflict, msg)
+		return
+	}
 	path, err := agent.LookPath(agentinstall.Commands[kind])
 	if err != nil {
 		writeError(w, http.StatusConflict, agentinstall.Names[kind]+" 还没安装，先安装再登录")
@@ -70,7 +77,7 @@ func (s Services) agentLogin(w http.ResponseWriter, r *http.Request) {
 	key := "agent-login:" + string(kind)
 	q := r.URL.Query()
 	since, _ := strconv.ParseInt(q.Get("since"), 10, 64)
-	a, hello, replay, err := s.Terminals.AttachCommand(key, append([]string{path}, args...), home, dim(q.Get("cols")), dim(q.Get("rows")), q.Get("session"), max(since, 0))
+	a, hello, replay, err := s.Terminals.AttachCommand(key, append([]string{path}, args...), agentinstall.LoginEnv[kind], home, dim(q.Get("cols")), dim(q.Get("rows")), q.Get("session"), max(since, 0))
 	switch {
 	case errors.Is(err, terminal.ErrTooMany):
 		writeError(w, http.StatusTooManyRequests, err.Error())

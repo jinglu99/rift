@@ -37,7 +37,7 @@ func refreshFlag(fs *flag.FlagSet) *time.Duration {
 func installFlag(fs *flag.FlagSet) func() agentinstall.Options {
 	base := fs.String("install-from", "", "base address of fake agent install scripts (test builds only)")
 	return func() agentinstall.Options {
-		opt := agentinstall.Options{Scripts: agentinstall.Official, Redirects: agentinstall.OfficialRedirects, Commands: agentinstall.Commands}
+		opt := agentinstall.Options{Scripts: agentinstall.Official, Redirects: agentinstall.OfficialRedirects, Commands: agentinstall.Commands, Unsupported: agentinstall.CPUProblem}
 		if *base != "" {
 			opt.Scripts = map[protocol.AgentKind]string{
 				protocol.AgentClaudeCode:  *base + "/claude.sh",
