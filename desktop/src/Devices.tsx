@@ -13,7 +13,7 @@ import { Icon } from './Icon';
 import type { ReactNode } from 'react';
 import { projectLabels } from '../../shared/projects';
 import { ProjectIcon } from './ProjectIcon';
-import type { Device, Project } from '../../shared/types';
+import type { AgentKind, Device, Project } from '../../shared/types';
 
 const deviceIcon = (d: Device) =>
   d.info.platform.startsWith('linux') ? 'server' : 'laptop';
@@ -101,6 +101,7 @@ export function DeviceDetail(props: {
   now: Date;
   projects: Project[] | undefined;
   onProject: (path: string) => void;
+  setup?: { agent: AgentKind; need: 'install' | 'login' };
   // Account actions for this device (sharing, removing); absent for devices shared with me.
   children?: ReactNode;
 }) {
@@ -143,6 +144,9 @@ export function DeviceDetail(props: {
                 device={d.local ? '' : d.info.device_id}
                 a={a}
                 mine={d.mine !== false}
+                start={
+                  props.setup?.agent === a.kind ? props.setup.need : undefined
+                }
               />
             ))}
           </div>

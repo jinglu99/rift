@@ -9,11 +9,13 @@ export function AgentSetup(props: {
   device: string;
   a: AgentInfo;
   mine: boolean;
+  // start is what the user asked for elsewhere (the Agent profiles list): do it on arrival.
+  start?: 'install' | 'login';
 }) {
-  const { device, a, mine } = props;
+  const { device, a, mine, start } = props;
   const [st, setSt] = useState<AgentInstallState>();
   const [err, setErr] = useState('');
-  const [login, setLogin] = useState(false);
+  const [login, setLogin] = useState(start === 'login');
   const running = st?.status === 'running';
 
   // Asks once on open, so an install started from another window shows up; then follows it while it runs.
@@ -38,6 +40,11 @@ export function AgentSetup(props: {
     if (r.ok) setSt(r.data);
     else setErr(r.error);
   };
+
+  useEffect(() => {
+    if (mine && start === 'install' && !a.installed) void install();
+    // Only on arrival; a later poll of the device must not install again.
+  }, []);
 
   const status = agentStatus(a);
   const act = agentAction(a, st, mine);

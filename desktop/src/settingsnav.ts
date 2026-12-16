@@ -1,3 +1,4 @@
+import type { AgentKind } from '../../shared/types';
 export type SettingsCategory =
   | 'general'
   | 'projects'
@@ -12,7 +13,12 @@ export type SettingsCategory =
 export type SettingsAt =
   | { cat: SettingsCategory }
   | { cat: 'projects'; project: { device: string; path: string } }
-  | { cat: 'devices'; device: string }
+  // setup opens the device with that agent's install started or its login terminal open.
+  | {
+      cat: 'devices';
+      device: string;
+      setup?: { agent: AgentKind; need: 'install' | 'login' };
+    }
   // 'new' adds a provider; otherwise the provider ID to edit.
   | { cat: 'providers'; provider: string }
   // 'new' adds an agent profile; otherwise the profile ID to edit.
@@ -106,7 +112,7 @@ const entries: {
   {
     cat: 'devices',
     label: 'Agent 登录状态',
-    words: 'agent claude code 登录 token 过期 额度',
+    words: 'agent claude code agy 安装 登录 token 过期 额度',
   },
   {
     cat: 'profiles',

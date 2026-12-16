@@ -12,6 +12,7 @@ import { agentHosts, modelLabel, modelsOf } from '../../shared/agentchoice';
 import { agentName } from '../../shared/format';
 import {
   availability,
+  profileSetup,
   effortLabel,
   efforts,
   emptyProfileForm,
@@ -79,6 +80,8 @@ function ProfileRow(props: {
   p: AgentProfile;
   providers: ProvidersView | null;
   note: string;
+  // setup is the button beside the note; absent on the web, which has no device of its own to install on.
+  setup?: { label: string; go: () => void };
   onEdit: () => void;
 }) {
   const { p } = props;
@@ -92,7 +95,16 @@ function ProfileRow(props: {
           <span>{modelText(p.model)}</span>
           {takesEffort(p.agent) && <span>推理强度{effortLabel[p.effort]}</span>}
         </div>
-        {props.note && <div className="ap-off">{props.note}</div>}
+        {props.note && (
+          <div className="ap-off">
+            {props.note}
+            {props.setup && (
+              <button className="sbtn" onClick={props.setup.go}>
+                {props.setup.label}
+              </button>
+            )}
+          </div>
+        )}
       </div>
       <button className="btn ghost" onClick={props.onEdit}>
         编辑
@@ -107,6 +119,7 @@ export function AgentProfilesSection(props: {
   info: Info | null;
   devices: Device[];
   onOpen: (id: string) => void;
+  onSetup: (setup: { agent: AgentKind; need: 'install' | 'login' }) => void;
 }) {
   const { state } = useProfiles(props.user);
   const providers = useLocalProviders();
@@ -137,15 +150,28 @@ export function AgentProfilesSection(props: {
       )}
       {state?.ok && state.profiles.length > 0 && (
         <div className="grp">
-          {state.profiles.map((p) => (
-            <ProfileRow
-              key={p.id}
-              p={p}
-              providers={providers}
-              note={availability(p, { host, providers, web }).note}
-              onEdit={() => props.onOpen(p.id)}
-            />
-          ))}
+          {state.profiles.map((p) => {
+            const place = { host, providers, web };
+            const need = profileSetup(p, place);
+            return (
+              <ProfileRow
+                key={p.id}
+                p={p}
+                providers={providers}
+                note={need?.note || availability(p, place).note}
+                setup={
+                  need && !web
+                    ? {
+                        label: need.need === 'install' ? '安装' : '登录',
+                        go: () =>
+                          props.onSetup({ agent: p.agent, need: need.need }),
+                      }
+                    : undefined
+                }
+                onEdit={() => props.onOpen(p.id)}
+              />
+            );
+          })}
         </div>
       )}
     </section>

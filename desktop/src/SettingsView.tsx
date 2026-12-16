@@ -375,6 +375,7 @@ export function SettingsView(props: {
         d={device}
         now={props.now}
         projects={props.projects[at.device]}
+        setup={at.setup}
         onProject={(path) =>
           props.onGo({ cat: 'projects', project: { device: at.device, path } })
         }
@@ -439,6 +440,7 @@ export function SettingsView(props: {
         info={props.info}
         devices={props.devices}
         onOpen={(id) => props.onGo({ cat: 'profiles', profile: id })}
+        onSetup={(setup) => props.onGo({ cat: 'devices', device: '', setup })}
       />
     );
   else if (at.cat === 'providers')

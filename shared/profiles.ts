@@ -105,8 +105,24 @@ export function availability(
   const installed = !!place.host.info.agents?.find((a) => a.kind === p.agent)
     ?.installed;
   // Claude Code stays selectable so riftd can explain what is missing, as the engine menu did (decision 0082).
-  if (!installed && p.agent === 'agy') return { ok: false, note: 'agy 未安装' };
+  if (!installed && p.agent === 'agy')
+    return { ok: false, note: '未安装，去设置里安装' };
   return { ok: true, note: '' };
+}
+
+// profileSetup is what the profile's agent still needs on place's device before it can sign in to the account's quota;
+// null when nothing, or when the device cannot be read (decision 0095).
+export function profileSetup(
+  p: AgentProfile,
+  place: ProfilePlace,
+): { need: 'install' | 'login'; note: string } | null {
+  if (p.provider_id || !place.host.info) return null;
+  const a = place.host.info.agents?.find((x) => x.kind === p.agent);
+  if (!a?.installed)
+    return { need: 'install', note: `${agentName[p.agent]} 未安装` };
+  if (!a.logged_in)
+    return { need: 'login', note: `${agentName[p.agent]} 未登录` };
+  return null;
 }
 
 // pickProfile keeps the chosen profile even when it cannot run here, since swapping in another could spend the wrong

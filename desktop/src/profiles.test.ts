@@ -3,6 +3,7 @@ import type { AgentHost } from '../../shared/agentchoice';
 import {
   availability,
   pickProfile,
+  profileSetup,
   profileLabel,
   profileSummary,
   profileTaskFields,
@@ -95,11 +96,66 @@ describe('profileLabel / profileSummary', () => {
   });
 });
 
+describe('profileSetup', () => {
+  const place = { host: here(), providers, web: false };
+  const claude = (installed: boolean, logged_in: boolean) =>
+    here([{ kind: 'claude-code', installed, logged_in }]);
+  const agy = (installed: boolean, logged_in: boolean) =>
+    here([{ kind: 'agy', installed, logged_in }]);
+  it.each([
+    [
+      'claude missing',
+      prof({}),
+      place,
+      { need: 'install', note: 'Claude Code 未安装' },
+    ],
+    [
+      'claude logged out',
+      prof({}),
+      { ...place, host: claude(true, false) },
+      { need: 'login', note: 'Claude Code 未登录' },
+    ],
+    ['claude ready', prof({}), { ...place, host: claude(true, true) }, null],
+    [
+      'agy missing',
+      prof({ agent: 'agy' }),
+      place,
+      { need: 'install', note: 'Antigravity 未安装' },
+    ],
+    [
+      'agy logged out',
+      prof({ agent: 'agy' }),
+      { ...place, host: agy(true, false) },
+      { need: 'login', note: 'Antigravity 未登录' },
+    ],
+    [
+      'a provider profile needs no sign-in',
+      prof({ provider_id: 'p_ok' }),
+      place,
+      null,
+    ],
+    [
+      'the web has no device of its own',
+      prof({}),
+      { ...place, host: { id: '', name: '同执行设备', info: null } },
+      null,
+    ],
+  ])('%s', (_name, p, at, want) => {
+    expect(profileSetup(p, at)).toEqual(want);
+  });
+});
+
 describe('availability', () => {
   const place = { host: here(), providers, web: false };
   it.each([
     ['login on this device', prof({}), place, true, ''],
-    ['agy not installed', prof({ agent: 'agy' }), place, false, 'agy 未安装'],
+    [
+      'agy not installed',
+      prof({ agent: 'agy' }),
+      place,
+      false,
+      '未安装，去设置里安装',
+    ],
     [
       'agy where the device cannot be read, as on the web',
       prof({ agent: 'agy' }),

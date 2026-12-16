@@ -3188,6 +3188,9 @@ input.pv-fi:focus,
   color: var(--color-ink-2);
 }
 .ap-off {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font: 400 12px/16px var(--font-sans);
   color: var(--color-attention);
 }
