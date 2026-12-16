@@ -101,6 +101,13 @@ describe('availability', () => {
     ['login on this device', prof({}), place, true, ''],
     ['agy not installed', prof({ agent: 'agy' }), place, false, 'agy 未安装'],
     [
+      'agy where the device cannot be read, as on the web',
+      prof({ agent: 'agy' }),
+      { ...place, host: { id: '', name: '同执行设备', info: null } },
+      true,
+      '',
+    ],
+    [
       'agy installed',
       prof({ agent: 'agy' }),
       {

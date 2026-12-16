@@ -100,7 +100,9 @@ export function availability(
   }
   if (p.agent === 'agy' && place.host.id !== '')
     return { ok: false, note: 'agy 跨设备暂不支持' };
-  const installed = !!place.host.info?.agents?.find((a) => a.kind === p.agent)
+  // A device whose info cannot be read (the web has no device of its own) is not known to lack agy.
+  if (!place.host.info) return { ok: true, note: '' };
+  const installed = !!place.host.info.agents?.find((a) => a.kind === p.agent)
     ?.installed;
   // Claude Code stays selectable so riftd can explain what is missing, as the engine menu did (decision 0082).
   if (!installed && p.agent === 'agy') return { ok: false, note: 'agy 未安装' };
