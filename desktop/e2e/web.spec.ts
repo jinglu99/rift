@@ -46,8 +46,12 @@ test('the web app signs in, runs and approves a task on a device, opens its term
   await expect(
     boxList.getByRole('region', { name: rig.workdir }),
   ).toContainText('等你批准');
+  // The sidebar hears of the request before the task view shows it, and ⌘↵ answers the card.
+  await expect(page.getByRole('region', { name: '权限确认' })).toBeVisible();
   await page.keyboard.press('Meta+Enter');
-  await expect(boxList.locator('.ic.done')).toHaveCount(1);
+  await expect(boxList.locator('.ic.done')).toHaveCount(1, {
+    timeout: 15_000,
+  });
   await page.getByText('运行 go test ./...').click();
   await expect(page.getByText('ok: go test ./...')).toBeVisible();
   const onBox = await riftdCall(rig.box.socket, 'GET', '/v1/tasks');
