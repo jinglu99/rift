@@ -4,6 +4,7 @@ import '@xterm/xterm/css/xterm.css';
 import { useEffect, useRef, useState } from 'react';
 import type { TerminalEvent } from '../rift';
 import { terminalStatus, type TerminalView } from './terminalView';
+import { newId } from '../uuid';
 
 // Which shell each task's panel last saw, so a remount can tell a restarted terminal from the same one.
 const sessions = new Map<string, string>();
@@ -45,7 +46,7 @@ export function TerminalPanel(props: { device: string; taskId: string }) {
     term.loadAddon(fit);
     term.open(el);
     fit.fit();
-    const handle = crypto.randomUUID();
+    const handle = newId();
     const off = window.rift.onTerminal(handle, (ev: TerminalEvent) => {
       if (ev.type === 'data') {
         term.write(ev.data);

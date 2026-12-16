@@ -15,6 +15,7 @@ import {
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
 import { gutter, sizeText } from './panels/files';
+import { newId } from './uuid';
 
 const previewCache = new Map<string, AttachmentData>();
 
@@ -107,7 +108,7 @@ export function useDraftAttachments(
         }
         const kind = isImageFile(name, f.type) ? 'image' : 'file';
         toUpload.push({
-          localId: crypto.randomUUID(),
+          localId: newId(),
           file: f,
           name,
           kind,
@@ -209,7 +210,7 @@ export function useDraftAttachments(
         ...list,
         ...res.uploaded.map(
           (u): DraftAttachment => ({
-            localId: crypto.randomUUID(),
+            localId: newId(),
             name: u.ref.name,
             size: u.ref.size,
             mime: u.ref.mime,

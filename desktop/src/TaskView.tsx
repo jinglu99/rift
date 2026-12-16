@@ -69,6 +69,7 @@ import { RunStatus } from './RunStatus';
 import { useSideWidth } from './SideHandle';
 import { SlashMenu, useSlash } from './SlashMenu';
 import { TitleEditor } from './TitleEditor';
+import { newId } from './uuid';
 import { reviewFiles } from '../../shared/review';
 import {
   type AgentCard,
@@ -925,7 +926,7 @@ export function TaskView(props: {
     const ok = await run(() =>
       window.rift.send(task.device, task.id, {
         text: t,
-        client_msg_id: crypto.randomUUID(),
+        client_msg_id: newId(),
         ...(mode ? { mode } : {}),
         ...(ids.length > 0 ? { attachment_ids: ids } : {}),
       }),

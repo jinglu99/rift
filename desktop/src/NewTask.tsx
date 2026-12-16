@@ -24,6 +24,7 @@ import type { ProfilesState } from './profilestore';
 import { isWeb, noDeviceOnline } from './platform';
 import { ProjectIcon } from './ProjectIcon';
 import { SlashMenu, useSlash } from './SlashMenu';
+import { newId } from './uuid';
 import { projectLabels, sortProjects } from '../../shared/projects';
 import { CHAT, defaultPick } from '../../shared/chat';
 import type { DeviceTask } from '../../shared/state';
@@ -391,7 +392,7 @@ export function NewTask(props: {
       ...profileTaskFields(profile, providers, effort ?? ''),
       ...(!viaProvider && host.id ? { agent_device_id: host.id } : {}),
       prompt: p,
-      client_msg_id: crypto.randomUUID(),
+      client_msg_id: newId(),
       ...(hasScript && !runInit ? { skip_init_script: true } : {}),
       ...(plan ? { plan: true } : {}),
       ...(ids.length > 0 ? { attachment_ids: ids } : {}),

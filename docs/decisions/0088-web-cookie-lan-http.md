@@ -18,6 +18,13 @@
 - 不加配置开关：判断只看访问地址，公网明文访问仍然存不下会话，不会因为配置错误把会话暴露到公网。
 - `HttpOnly`、`SameSite=Strict`、非 GET 的 `X-Rift-Web` 头和同源 `Origin` 检查不变。
 
+## 明文 HTTP 下网页不是安全上下文
+
+浏览器只在 HTTPS 和回环地址上把页面当作安全上下文。局域网明文访问时，`crypto.randomUUID`、`navigator.clipboard` 这类只给安全上下文的接口不存在。网页版因为直接调 `crypto.randomUUID()` 生成消息编号，点“开始”后抛错，没发出请求，按钮一直灰着。e2e 走 `localhost` 测不到这一点。因此：
+
+- 桌面端渲染进程（网页版共用）生成随机编号一律用 `desktop/src/uuid.ts` 的 `newId()`：没有 `randomUUID` 时改用 `crypto.getRandomValues`（明文 HTTP 下也有）。`uuid.test.ts` 会检查源码里没有直接调用 `crypto.randomUUID`。
+- 以后用新的浏览器接口前，先确认它在非安全上下文里也有；没有时要有退路，不能让按钮静默失效。
+
 ## 代价
 
 - 局域网里明文访问时，会话 Cookie 和登录密码都以明文经过局域网（密码本来在明文 http 下就是明文，这次只是让会话也能存下来）。需要防局域网抓包时，应给服务端配 HTTPS 或经 SSH 转发访问。
