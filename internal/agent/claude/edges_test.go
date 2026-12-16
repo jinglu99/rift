@@ -340,7 +340,7 @@ func TestErrorTexts(t *testing.T) {
 		`{"type":"assistant","error":"rate_limit_exceeded","message":"not blocks"}`:                                                "Claude Code 出错：rate_limit_exceeded",
 		`{"type":"assistant","error":"authentication_failed","message":{"content":[{"type":"text","text":"Please run /login"}]}}`:  "Claude Code 未登录，请在终端运行 claude 登录后重试",
 	} {
-		evs := parseLine([]byte(line))
+		evs := parseLine([]byte(line), false)
 		if len(evs) != 1 || evs[0].Type != protocol.EventError || evs[0].Text != want {
 			t.Errorf("%s\n got %+v\n want error %q", line, evs, want)
 		}
@@ -348,7 +348,7 @@ func TestErrorTexts(t *testing.T) {
 	// A tool result whose content is neither text nor blocks is empty, not an error.
 	for _, content := range []string{`17`, `{"a":1}`, `null`} {
 		line := `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t","content":` + content + `}]}}`
-		if evs := parseLine([]byte(line)); len(evs) != 1 || evs[0].Text != "" {
+		if evs := parseLine([]byte(line), false); len(evs) != 1 || evs[0].Text != "" {
 			t.Errorf("tool result content %s = %+v", content, evs)
 		}
 	}
