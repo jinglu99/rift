@@ -133,3 +133,4 @@
 | [0082](0082-new-task-composer.md) | 新建任务的输入框和任务页用同一套工具栏：弹出菜单、权限只留图标、先出计划放进权限菜单 | 生效 |
 | [0080](0080-provider-key-via-api-key-helper.md) | 供应商密钥放在 `RIFT_PROVIDER_API_KEY`，经 `--settings` 的 `apiKeyHelper` 交给 Claude Code，避免被用户 settings.json 里的 `ANTHROPIC_API_KEY` 覆盖（部分取代 0073） | 生效 |
 | [0081](0081-provider-probe.md) | 供应商的模型列表和测试连接由本机 riftd 直接调供应商接口：只发到用户填的地址、不跟随重定向、已保存的密钥不发往新地址、只在本机直接连接时探测、接口只在本地 socket；测试只在点击时发 | 生效 |
+| [0082](0082-agent-api-retry.md) | Claude Code 重试模型接口时发 `api_retry` 事件（只带次数、间隔和状态码，不带错误原文），界面显示重试进度；401/403 时立即报一条错误并结束这一轮和进程（供应商第一次、订阅第二次） | 生效 |
