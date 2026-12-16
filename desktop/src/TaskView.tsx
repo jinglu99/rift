@@ -44,7 +44,7 @@ import { Icon, type IconName } from './Icon';
 import { useFollow } from './follow';
 import { jumpTarget } from './search';
 import { Markdown, MdImages, MdLinks } from './Markdown';
-import { cachedLoader, imageLoader } from './mdimage';
+import { cachedLoader, fileGeneration, imageLoader } from './mdimage';
 import { existsLoader } from './pathlinks';
 import { isLocalUrl } from './panels/browser';
 import { isWeb } from './platform';
@@ -741,9 +741,8 @@ export function TaskView(props: {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [previewAtt, setPreviewAtt] = useState<AttachmentRef | null>(null);
-  const mdImages = useMemo(
+  const loaders = useMemo(
     () => ({
-      workdir: task.workdir,
       loader: imageLoader((rel) =>
         window.rift.readFile(task.device, task.id, rel),
       ),
@@ -752,10 +751,19 @@ export function TaskView(props: {
           (r) => (r.data?.kind === 'image' ? r.data.src : null),
         ),
       ),
+    }),
+    [task.device, task.id],
+  );
+  const imageGen = useMemo(() => fileGeneration(events), [events]);
+  const mdImages = useMemo(
+    () => ({
+      workdir: task.workdir,
+      ...loaders,
+      gen: imageGen,
       openAttachment: (aid: string, alt: string) =>
         setPreviewAtt(deliveredImage(aid, alt)),
     }),
-    [task.device, task.id, task.workdir],
+    [task.workdir, loaders, imageGen],
   );
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [visit, setVisit] = useState<string | null>(null);

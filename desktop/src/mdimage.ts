@@ -1,4 +1,8 @@
-import { attachmentUrlPrefix, type FileContent } from '../../shared/types';
+import {
+  attachmentUrlPrefix,
+  type Event,
+  type FileContent,
+} from '../../shared/types';
 
 // projectImagePath maps a Markdown image address to a path relative to the project root, or ''
 // for anything outside the project or not a local path. riftd checks the boundary again.
@@ -34,35 +38,41 @@ type Read = (
 ) => Promise<{ ok: true; data: FileContent } | { ok: false }>;
 
 export type ImageLoader = {
-  // peek returns a finished result: a data URL, null for failure, undefined if not loaded yet.
+  // peek returns the newest finished result: a data URL, null for failure, undefined if not loaded yet.
   peek(rel: string): string | null | undefined;
-  load(rel: string): Promise<string | null>;
+  // load reads rel again when its result is older than gen, which grows as the agent changes files.
+  load(rel: string, gen?: number): Promise<string | null>;
 };
 
-// cachedLoader fetches each key once and remembers the result.
+// cachedLoader fetches each key once per generation and remembers the result.
 export function cachedLoader(
   fetch: (key: string) => Promise<string | null>,
 ): ImageLoader {
-  const done = new Map<string, string | null>();
-  const busy = new Map<string, Promise<string | null>>();
+  const done = new Map<string, { v: string | null; gen: number }>();
+  const busy = new Map<string, { p: Promise<string | null>; gen: number }>();
   return {
-    peek: (key) => done.get(key),
-    load(key) {
-      if (done.has(key)) return Promise.resolve(done.get(key) ?? null);
-      let p = busy.get(key);
-      if (!p) {
-        p = fetch(key)
-          .catch(() => null)
-          .then((v) => {
-            done.set(key, v);
-            busy.delete(key);
-            return v;
-          });
-        busy.set(key, p);
-      }
+    peek: (key) => done.get(key)?.v,
+    load(key, gen = 0) {
+      const d = done.get(key);
+      if (d && d.gen >= gen) return Promise.resolve(d.v);
+      const b = busy.get(key);
+      if (b && b.gen >= gen) return b.p;
+      const p = fetch(key)
+        .catch(() => null)
+        .then((v) => {
+          if ((done.get(key)?.gen ?? -1) <= gen) done.set(key, { v, gen });
+          if (busy.get(key)?.p === p) busy.delete(key);
+          return v;
+        });
+      busy.set(key, { p, gen });
       return p;
     },
   };
+}
+
+// fileGeneration grows with every tool result: any step may have rewritten an image shown in the task.
+export function fileGeneration(events: Event[]): number {
+  return events.filter((e) => e.type === 'tool_result').length;
 }
 
 // imageLoader reads each project image once and remembers the result for this task.

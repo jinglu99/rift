@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { FileContent } from '../../shared/types';
-import { attachmentId, imageLoader, projectImagePath } from './mdimage';
+import type { Event, FileContent } from '../../shared/types';
+import {
+  attachmentId,
+  cachedLoader,
+  fileGeneration,
+  imageLoader,
+  projectImagePath,
+} from './mdimage';
 
 describe('projectImagePath', () => {
   it.each([
@@ -75,6 +81,46 @@ describe('imageLoader', () => {
       throw new Error('offline');
     });
     expect(await l.load('a.png')).toBeNull();
+  });
+});
+
+describe('cachedLoader', () => {
+  it('reads again for a newer generation and shows the old result meanwhile', async () => {
+    let version = 'v1';
+    const fetch = vi.fn((key: string) => Promise.resolve(`${key}@${version}`));
+    const l = cachedLoader(fetch);
+    expect(await l.load('a.png', 0)).toBe('a.png@v1');
+    expect(await l.load('a.png', 0)).toBe('a.png@v1');
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    version = 'v2';
+    const next = l.load('a.png', 1);
+    expect(l.peek('a.png')).toBe('a.png@v1');
+    expect(await next).toBe('a.png@v2');
+    expect(await l.load('a.png', 1)).toBe('a.png@v2');
+    expect(await l.load('a.png', 0)).toBe('a.png@v2');
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('fileGeneration', () => {
+  it('counts the tool results, since any step may rewrite a file', () => {
+    const ev = (seq: number, type: Event['type']): Event => ({
+      task_id: 't1',
+      seq,
+      ts: '',
+      type,
+    });
+    expect(fileGeneration([])).toBe(0);
+    expect(
+      fileGeneration([
+        ev(1, 'user_message'),
+        ev(2, 'tool_call'),
+        ev(3, 'tool_result'),
+        ev(4, 'assistant_text'),
+        ev(5, 'tool_result'),
+      ]),
+    ).toBe(2);
   });
 });
 

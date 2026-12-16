@@ -105,3 +105,25 @@ test('images a reply only mentions show under the paragraph', async () => {
   await expect(reply.locator('img')).toHaveCount(2);
   await expect(reply.getByRole('link', { name: 'pelican.svg' })).toBeVisible();
 });
+
+test('an image the agent rewrites shows its new content without leaving the task', async () => {
+  rig = await launch();
+  const { page, workdir } = rig;
+  const svg = (width: number) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="20"><rect width="${width}" height="20" fill="teal"/></svg>`;
+  fs.writeFileSync(path.join(workdir, 'pelican.svg'), svg(40));
+
+  await openNewTask(page);
+  await page.getByLabel('要做的事').fill('画好了 ![鹈鹕](pelican.svg)');
+  await page.getByRole('button', { name: '开始' }).click();
+  const img = page.locator('.say img.md-img[alt="鹈鹕"]').first();
+  const width = () => img.evaluate((el: HTMLImageElement) => el.naturalWidth);
+  await expect(img).toBeVisible();
+  await expect.poll(width).toBe(40);
+
+  fs.writeFileSync(path.join(workdir, 'pelican.svg'), svg(80));
+  await page.getByLabel('消息').fill('[[steps]]');
+  await page.getByLabel('消息').press('Enter');
+  await expect(page.getByText('运行了 2 条命令，读取 1 个文件')).toBeVisible();
+  await expect.poll(width).toBe(80);
+});

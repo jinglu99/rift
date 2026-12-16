@@ -58,6 +58,8 @@ export function MdLink(props: {
 export const MdImages = createContext<{
   workdir: string;
   loader: ImageLoader;
+  // Rises when the agent may have changed files, so project images are read again.
+  gen?: number;
   attachments?: ImageLoader;
   openAttachment?: (id: string, alt: string) => void;
 } | null>(null);
@@ -118,6 +120,8 @@ function MdImage(props: { src?: string; alt?: string; title?: string }) {
   const aid = attachmentId(src);
   const loader = aid ? ctx?.attachments : ctx?.loader;
   const key = !ctx ? '' : aid || projectImagePath(src, ctx.workdir);
+  // Delivered attachments never change; project files can.
+  const gen = aid ? 0 : (ctx?.gen ?? 0);
   const [url, setUrl] = useState(() => (key ? loader?.peek(key) : null));
   useEffect(() => {
     if (!key || !loader) {
@@ -126,13 +130,13 @@ function MdImage(props: { src?: string; alt?: string; title?: string }) {
     }
     let live = true;
     setUrl(loader.peek(key));
-    void loader.load(key).then((v) => {
+    void loader.load(key, gen).then((v) => {
       if (live) setUrl(v);
     });
     return () => {
       live = false;
     };
-  }, [key, loader]);
+  }, [key, loader, gen]);
   const preview = props.title === previewTitle;
   if (!url) return preview ? null : <span>{props.alt}</span>;
   const open = aid ? ctx?.openAttachment : undefined;
