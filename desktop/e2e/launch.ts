@@ -421,11 +421,12 @@ export async function pick(page: Page, menu: string, choice: string) {
 // expectPicked checks which choice a composer menu has, then closes it again.
 export async function expectPicked(page: Page, menu: string, choice: string) {
   await page.getByRole('button', { name: menu, exact: true }).click();
+  // A menu can hold several groups, such as the Agent and the model, each with its own pick.
   await expect(
     page
       .getByRole('menu', { name: menu })
-      .getByRole('menuitemradio', { checked: true }),
-  ).toContainText(choice);
+      .getByRole('menuitemradio', { name: choice, checked: true }),
+  ).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu', { name: menu })).toHaveCount(0);
 }

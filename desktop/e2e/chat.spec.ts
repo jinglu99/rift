@@ -17,10 +17,10 @@ async function say(page: Page, prompt: string) {
   await page.getByLabel('要做的事').press('Enter');
 }
 
-// The chat's folder, from the fake agent's reply to [[pwd]].
+// The chat's folder, from the fake agent's reply to [[pwd]], read once the reply has streamed in full.
 async function folderOf(page: Page): Promise<string> {
   const reply = page.getByText(/^cwd: /);
-  await expect(reply).toBeVisible();
+  await expect(reply).toHaveText(/\/对话\/\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/);
   return (await reply.textContent())!.replace(/^cwd: /, '').trim();
 }
 
