@@ -419,6 +419,54 @@ func TestContextUsage(t *testing.T) {
 	}
 }
 
+// TestForkResumesAcrossRestart: a fork made before a restart starts from its copied conversation afterwards.
+func TestForkResumesAcrossRestart(t *testing.T) {
+	r := newRiftd(t)
+	workdir := filepath.Join(r.home(), "proj")
+	if err := os.Mkdir(workdir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if code := r.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: workdir}, nil); code != 200 {
+		t.Fatalf("add workdir: %d", code)
+	}
+	var task protocol.Task
+	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: workdir, Agent: protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAsk, Prompt: "一", ClientMsgID: "c1"}, &task); code != 200 {
+		t.Fatalf("create: %d", code)
+	}
+	r.wait(task.ID, protocol.TaskIdle)
+	var evs []protocol.Event
+	r.do("GET", "/v1/tasks/"+task.ID+"/events", nil, &evs)
+	var end protocol.Event
+	for _, ev := range evs {
+		if ev.Type == protocol.EventTurnDone {
+			end = ev
+		}
+	}
+	var f protocol.Task
+	if code := r.do("POST", "/v1/tasks/"+task.ID+"/fork", protocol.ForkTaskRequest{AtSeq: end.Seq, ClientMsgID: "f1"}, &f); code != 200 {
+		t.Fatalf("fork: %d", code)
+	}
+	r.kill()
+	r.start()
+	if code := r.do("POST", "/v1/tasks/"+f.ID+"/messages", protocol.SendMessageRequest{Text: "[[history]]", ClientMsgID: "m1"}, nil); code != 202 {
+		t.Fatalf("send: %d", code)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for reply := ""; reply != "历史：一"; {
+		if time.Now().After(deadline) {
+			t.Fatalf("fork remembers %q", reply)
+		}
+		time.Sleep(20 * time.Millisecond)
+		r.do("GET", "/v1/tasks/"+f.ID+"/events", nil, &evs)
+		for _, ev := range evs {
+			if ev.Type == protocol.EventAssistantText {
+				reply = ev.Text
+			}
+		}
+	}
+}
+
 // TestRefusedLoginFailsTheTaskAtOnce: a login the model service keeps refusing fails the task with one error,
 // long before Claude Code's ten retries would end, and the next message starts afresh.
 func TestRefusedLoginFailsTheTaskAtOnce(t *testing.T) {

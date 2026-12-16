@@ -1,0 +1,194 @@
+package tasks
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+
+	"rift/internal/protocol"
+	"rift/internal/store"
+)
+
+var ErrForkUnsupported = errors.New("只有在这台设备上运行的 Claude Code 任务能分叉")
+
+var attachmentURL = regexp.MustCompile(regexp.QuoteMeta(protocol.AttachmentURLPrefix) + `([A-Za-z0-9_-]+)`)
+
+// Fork creates a new task with the history of id up to the turn that ended at req.AtSeq; its agent
+// starts from a copy of that conversation when the first message is sent.
+func (m *Manager) Fork(ctx context.Context, by Creator, id string, req protocol.ForkTaskRequest) (protocol.Task, error) {
+	if req.ClientMsgID == "" {
+		return protocol.Task{}, &UserError{"缺少 client_msg_id"}
+	}
+	t, err := m.get(id)
+	if err != nil {
+		return protocol.Task{}, err
+	}
+	t.mu.Lock()
+	src := t.t
+	t.mu.Unlock()
+	switch {
+	case src.CreatedBy != by.UserID:
+		return protocol.Task{}, ErrNotFound
+	case src.Agent != protocol.AgentClaudeCode || src.AgentDeviceID != "":
+		return protocol.Task{}, ErrForkUnsupported
+	// A chat's folder belongs to the chat; a copy would need its own folder and files.
+	case src.Chat:
+		return protocol.Task{}, &UserError{"对话暂时不能分叉"}
+	case req.Worktree != nil:
+		return protocol.Task{}, &UserError{"暂时只能在原目录里分叉"}
+	case !m.allowed(by.UserID, src.Workdir, ""):
+		return protocol.Task{}, &UserError{"这个目录不在允许的工作目录里：" + src.Workdir}
+	}
+	events, err := m.opt.Store.Events(ctx, src.ID, 0, 0)
+	if err != nil {
+		return protocol.Task{}, err
+	}
+	var end *protocol.Event
+	for i := range events {
+		if events[i].Seq == req.AtSeq {
+			end = &events[i]
+		}
+	}
+	switch {
+	case end == nil || end.Type != protocol.EventTurnDone || end.ParentToolUseID != "":
+		return protocol.Task{}, &UserError{"只能从一轮回答结束的地方分叉"}
+	case end.AgentMsgID == "":
+		return protocol.Task{}, &UserError{"这一轮早于分叉功能，不能从这里分叉"}
+	}
+	session, err := m.sessionAt(ctx, src, req.AtSeq)
+	if err != nil {
+		return protocol.Task{}, err
+	}
+	fresh, err := m.opt.Store.ClaimClientMsg(ctx, "", req.ClientMsgID)
+	if err != nil {
+		return protocol.Task{}, err
+	}
+	if !fresh {
+		return protocol.Task{}, ErrDuplicate
+	}
+	abandon := func(err error) (protocol.Task, error) {
+		return protocol.Task{}, errors.Join(err, m.opt.Store.ReleaseClientMsg(ctx, "", req.ClientMsgID))
+	}
+	f := &task{pending: map[string]pendingReq{}, t: protocol.Task{
+		ID: "t_" + randHex(12), Title: src.Title + "（分叉）", Agent: src.Agent, Workdir: src.Workdir,
+		PermissionMode: src.PermissionMode, Status: protocol.TaskIdle, AgentSessionID: newUUID(), Model: src.Model,
+		CreatedBy: by.UserID, CreatedByName: by.Name, ProviderID: src.ProviderID, Effort: src.Effort, ProfileID: src.ProfileID,
+		ForkedFromTaskID: src.ID, ForkedFromSeq: req.AtSeq,
+	}}
+	copies, err := m.copyAttachments(ctx, src.ID, f.t.ID, events[:indexOf(events, req.AtSeq)+1])
+	if err != nil {
+		return abandon(err)
+	}
+	created, err := m.opt.Store.CreateFork(ctx, f.t, store.Fork{SourceID: src.ID, UpTo: req.AtSeq, SessionID: session,
+		At: end.AgentMsgID, Attachments: copies, Note: src.Title})
+	if err != nil {
+		if root, rerr := m.attachmentsRoot(); rerr == nil && len(copies) > 0 {
+			_ = os.RemoveAll(filepath.Join(root, f.t.ID))
+		}
+		return abandon(err)
+	}
+	f.t = created
+	m.mu.Lock()
+	m.tasks[f.t.ID] = f
+	m.mu.Unlock()
+	snap := f.t
+	m.broadcast(Notice{Task: &snap})
+	return created, nil
+}
+
+func indexOf(events []protocol.Event, seq int64) int {
+	for i, ev := range events {
+		if ev.Seq == seq {
+			return i
+		}
+	}
+	return -1
+}
+
+// sessionAt is the agent session that holds the turn ending at seq: a turn copied into a fork happened in its source.
+func (m *Manager) sessionAt(ctx context.Context, t protocol.Task, seq int64) (string, error) {
+	for t.ForkedFromTaskID != "" && seq <= t.ForkedFromSeq {
+		parent, err := m.opt.Store.Task(ctx, t.ForkedFromTaskID)
+		if errors.Is(err, store.ErrNotFound) {
+			return "", &UserError{"这一轮所在的原任务已经删除，不能从这里分叉"}
+		}
+		if err != nil {
+			return "", err
+		}
+		t = parent
+	}
+	return t.AgentSessionID, nil
+}
+
+// copyAttachments gives the fork its own copy of every attachment of from the events use, returning old id → new id.
+func (m *Manager) copyAttachments(ctx context.Context, from, to string, events []protocol.Event) (map[string]string, error) {
+	ids := map[string]bool{}
+	for _, ev := range events {
+		for _, a := range ev.Attachments {
+			ids[a.ID] = true
+		}
+		for _, sub := range attachmentURL.FindAllStringSubmatch(ev.Text, -1) {
+			ids[sub[1]] = true
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	root, err := m.attachmentsRoot()
+	if err != nil {
+		return nil, err
+	}
+	dst := filepath.Join(root, to)
+	if err := os.MkdirAll(dst, 0o700); err != nil {
+		return nil, fmt.Errorf("create fork attachments dir: %w", err)
+	}
+	out := map[string]string{}
+	for id := range ids {
+		rec, err := m.opt.Store.Attachment(ctx, id)
+		if errors.Is(err, store.ErrNotFound) || (err == nil && rec.TaskID != from) {
+			continue
+		}
+		if err == nil && !validSegment(rec.DiskName) {
+			err = fmt.Errorf("attachment %s has a bad file name", id)
+		}
+		if err == nil {
+			err = linkOrCopy(filepath.Join(root, from, rec.DiskName), filepath.Join(dst, rec.DiskName))
+		}
+		if err != nil {
+			_ = os.RemoveAll(dst)
+			return nil, fmt.Errorf("copy attachment %s: %w", id, err)
+		}
+		out[id] = "a_" + randHex(8)
+	}
+	return out, nil
+}
+
+// linkOrCopy shares the file's data when the file system allows; attachments are never written after they are saved.
+func linkOrCopy(src, dst string) error {
+	if fi, err := os.Lstat(src); err != nil {
+		return err
+	} else if !fi.Mode().IsRegular() {
+		return fmt.Errorf("%s is not a regular file", filepath.Base(src))
+	}
+	if os.Link(src, dst) == nil {
+		return nil
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		_ = out.Close()
+		return err
+	}
+	return out.Close()
+}

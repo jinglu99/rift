@@ -14,6 +14,7 @@
 //	                    error_status <status>, 0 for no response) <ms> apart (default 100); an interrupt ends the turn
 //	                    unless deaf is given. Then n < 10 replies "重试后成功", n >= 10 gives up with Claude's API error
 //	[[recall]]          replies with the previous user message of this session (proves --resume)
+//	[[history]]         replies with every earlier user message of this session, oldest first, joined by " | "
 //	[[pwd]]             replies "cwd: <working directory>"
 //	[[env]]             replies with the model provider variables as Claude Code resolves them (empty or unset show as "-"):
 //	                    the process env overlaid by the env of the user, project and local settings.json and then
@@ -54,6 +55,9 @@
 //
 // initialize answers with the fixed command list fakeCommands; FAKE_CLAUDE_INIT=error answers it with an
 // error and FAKE_CLAUDE_INIT=hang never answers it. FAKE_CLAUDE_LOGGED_OUT=1 makes every turn fail like a logged-out CLI.
+// Every assistant message carries a uuid. --resume <id> --fork-session continues that conversation under the --session-id
+// (or a new random id); --resume-session-at <uuid> first cuts it after the turn whose last main-thread message had that
+// uuid, and an unknown uuid exits with an error.
 // FAKE_CLAUDE_LINGER=1 keeps the process running after its input closes, until it is killed. Each invocation's arguments
 // are appended to $HOME/.fakeclaude/argv.log; conversations persist in $HOME/.fakeclaude/<session>.
 package main
@@ -61,6 +65,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -71,6 +76,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -111,6 +117,9 @@ type fake struct {
 	mcpHeaders map[string]string
 	// context is the token count get_context_usage reports, set when a turn starts.
 	context int64
+	// uuids holds the uuid of each turn's last main-thread assistant message, in step with history.
+	uuids    []string
+	lastUUID string
 }
 
 // longTask is a step that runs until it finishes, is stopped, or is moved to the background.
@@ -137,11 +146,19 @@ func main() {
 		f.Close()
 	}
 	f := &fake{out: json.NewEncoder(os.Stdout), responses: map[string]chan map[string]any{}, tasks: map[string]*longTask{}, ended: map[string]*longTask{}, interrupt: make(chan struct{}, 1)}
-	resume, mode := false, ""
+	resume, fork, mode, newID, forkAt := false, false, "", "", ""
 	for i, a := range os.Args {
-		if (a == "--session-id" || a == "--resume") && i+1 < len(os.Args) {
-			f.session = os.Args[i+1]
-			resume = a == "--resume"
+		if a == "--session-id" && i+1 < len(os.Args) {
+			newID = os.Args[i+1]
+		}
+		if a == "--resume" && i+1 < len(os.Args) {
+			f.session, resume = os.Args[i+1], true
+		}
+		if a == "--fork-session" {
+			fork = true
+		}
+		if a == "--resume-session-at" && i+1 < len(os.Args) {
+			forkAt = os.Args[i+1]
 		}
 		if a == "--permission-mode" && i+1 < len(os.Args) {
 			mode = os.Args[i+1]
@@ -178,6 +195,9 @@ func main() {
 	if f.model == "" {
 		f.model = "claude-sonnet-4-6"
 	}
+	if !resume {
+		f.session = newID
+	}
 	f.store = filepath.Join(dir, f.session)
 	f.mode = "default"
 	if b, err := os.ReadFile(f.store + ".mode"); err == nil && resume {
@@ -193,6 +213,27 @@ func main() {
 			os.Exit(1)
 		}
 		f.history = strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
+		if b, err := os.ReadFile(f.store + ".uuids"); err == nil {
+			f.uuids = strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
+		}
+		f.uuids = append(f.uuids, make([]string, max(0, len(f.history)-len(f.uuids)))...)[:len(f.history)]
+	}
+	if fork {
+		// Like Claude Code: the conversation up to --resume-session-at goes on under a new session id.
+		if forkAt != "" {
+			i := slices.Index(f.uuids, forkAt)
+			if i < 0 {
+				fmt.Fprintln(os.Stderr, "No message found with message.uuid of:", forkAt)
+				os.Exit(1)
+			}
+			f.history, f.uuids = f.history[:i+1], f.uuids[:i+1]
+		}
+		f.session = newID
+		if f.session == "" {
+			f.session = newUUID()
+		}
+		f.store = filepath.Join(dir, f.session)
+		f.save()
 	}
 
 	turns := make(chan string, 16)
@@ -487,7 +528,26 @@ func (f *fake) runLongTask(spec string) {
 func (f *fake) emit(v map[string]any) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if v["type"] == "assistant" {
+		id := newUUID()
+		v["uuid"] = id
+		if p, _ := v["parent_tool_use_id"].(string); p == "" {
+			f.lastUUID = id
+		}
+	}
 	_ = f.out.Encode(v)
+}
+
+func newUUID() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
+}
+
+// save keeps the conversation for --resume: the user messages and, beside them, each turn's last message uuid.
+func (f *fake) save() {
+	_ = os.WriteFile(f.store, []byte(strings.Join(f.history, "\n")+"\n"), 0o600)
+	_ = os.WriteFile(f.store+".uuids", []byte(strings.Join(f.uuids, "\n")+"\n"), 0o600)
 }
 
 func (f *fake) turnLoop(turns chan string) {
@@ -504,6 +564,7 @@ func (f *fake) turnLoop(turns chan string) {
 			continue
 		}
 		f.mu.Lock()
+		f.lastUUID = ""
 		f.context = 20000 + 1500*int64(len(f.history)+1)
 		var n int64
 		if _, err := fmt.Sscanf(text, "[[context %d]]", &n); err == nil {
@@ -511,8 +572,11 @@ func (f *fake) turnLoop(turns chan string) {
 		}
 		f.mu.Unlock()
 		f.turn(text)
-		f.history = append(f.history, text)
-		_ = os.WriteFile(f.store, []byte(strings.Join(f.history, "\n")+"\n"), 0o600)
+		f.mu.Lock()
+		last := f.lastUUID
+		f.mu.Unlock()
+		f.history, f.uuids = append(f.history, text), append(f.uuids, last)
+		f.save()
 	}
 }
 
@@ -775,6 +839,12 @@ func (f *fake) turn(text string) {
 			prev = f.history[len(f.history)-1]
 		}
 		f.reply("上一条：" + prev)
+	case text == "[[history]]":
+		prev := "（没有）"
+		if len(f.history) > 0 {
+			prev = strings.Join(f.history, " | ")
+		}
+		f.reply("历史：" + prev)
 	case text == "[[pwd]]":
 		wd, _ := os.Getwd()
 		f.reply("cwd: " + wd)

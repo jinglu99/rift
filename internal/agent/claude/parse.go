@@ -23,6 +23,7 @@ type message struct {
 	Result          string          `json:"result"`
 	TotalCostUSD    float64         `json:"total_cost_usd"`
 	SessionID       string          `json:"session_id"`
+	UUID            string          `json:"uuid"`
 	// task_started / task_notification; output_file is a local path and is not read.
 	TaskID         string `json:"task_id"`
 	ToolUseID      string `json:"tool_use_id"`
@@ -166,6 +167,9 @@ func parseMessage(m message, line []byte, customProvider bool) []protocol.Event 
 				out = append(out, protocol.Event{Type: protocol.EventToolCall, Tool: b.Name, ToolUseID: b.ID, Input: b.Input})
 			}
 		}
+		for i := range out {
+			out[i].AgentMsgID = m.UUID
+		}
 		return out
 	case "user":
 		var out []protocol.Event
@@ -302,4 +306,20 @@ func errorText(code string, blocks []contentBlock, customProvider bool) string {
 func quoteRaw(line []byte) []byte {
 	b, _ := json.Marshal(string(line))
 	return b
+}
+
+// lastMessage moves the uuid of a turn's last main-thread assistant message onto its turn_done, where a fork resumes.
+type lastMessage struct{ id string }
+
+func (l *lastMessage) pass(ev protocol.Event) protocol.Event {
+	switch {
+	case ev.Type == protocol.EventTurnDone:
+		ev.AgentMsgID, l.id = l.id, ""
+	case ev.AgentMsgID != "":
+		if ev.ParentToolUseID == "" {
+			l.id = ev.AgentMsgID
+		}
+		ev.AgentMsgID = ""
+	}
+	return ev
 }

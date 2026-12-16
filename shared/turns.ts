@@ -10,6 +10,8 @@ export type TurnEnd = {
   // Undefined when either time is missing or unreadable.
   ms?: number;
   outcome: 'done' | 'interrupted' | 'error';
+  // Set when a turn_done ended the turn: its seq, and whether the agent named the message a fork resumes at.
+  fork?: { seq: number; ok: boolean };
 };
 
 export type TurnTimes = { ended: TurnEnd[]; running?: string };
@@ -35,6 +37,9 @@ export function turnTimes(events: Event[]): TurnTimes {
       endSeq: e.seq,
       ms: span(start, e.ts),
       outcome,
+      ...(e.type === 'turn_done'
+        ? { fork: { seq: e.seq, ok: !!e.agent_msg_id } }
+        : {}),
     });
     start = undefined;
   };

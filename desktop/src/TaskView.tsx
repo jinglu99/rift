@@ -79,6 +79,7 @@ import { useSideWidth } from './SideHandle';
 import { SlashMenu, useSlash } from './SlashMenu';
 import { TitleEditor } from './TitleEditor';
 import { newId } from './uuid';
+import { ConfirmDialog } from './ConfirmDialog';
 import { reviewFiles } from '../../shared/review';
 import type { TaskHistory } from './history';
 import {
@@ -111,6 +112,7 @@ import type {
   Info,
   PermissionMode,
   SendMode,
+  Task,
 } from '../../shared/types';
 
 const modeIcon = {
@@ -537,6 +539,9 @@ type BlocksProps = {
   // Only the main conversation passes these: when each message was sent and where each turn ended.
   times?: Map<string, string>;
   ends?: Map<string, TurnEnd>;
+  // onFork offers a fork at each turn end; forkBlocked says why the whole task cannot fork.
+  onFork?: (seq: number) => void;
+  forkBlocked?: string;
 };
 
 function Blocks(props: BlocksProps) {
@@ -545,19 +550,56 @@ function Blocks(props: BlocksProps) {
     const block = <BlockView key={b.key} b={b} now={now} {...props} />;
     const end = props.ends?.get(b.key);
     if (!end) return block;
-    return [block, <TurnFooter key={`end:${b.key}`} end={end} now={now} />];
+    return [
+      block,
+      <TurnFooter
+        key={`end:${b.key}`}
+        end={end}
+        now={now}
+        onFork={props.onFork}
+        forkBlocked={props.forkBlocked}
+      />,
+    ];
   });
 }
 
-// TurnFooter closes a turn with when it ended and how long it ran.
-function TurnFooter({ end, now }: { end: TurnEnd; now: Date }) {
+// TurnFooter closes a turn with when it ended, how long it ran and, for a finished turn, a way to fork from it.
+function TurnFooter({
+  end,
+  now,
+  onFork,
+  forkBlocked,
+}: {
+  end: TurnEnd;
+  now: Date;
+  onFork?: (seq: number) => void;
+  forkBlocked?: string;
+}) {
   const at = clockTime(end.end, now);
-  if (!at && end.ms === undefined) return null;
+  const fork = onFork && end.fork;
+  if (!at && end.ms === undefined && !fork) return null;
+  const blocked =
+    forkBlocked ??
+    (fork && !fork.ok ? '这一轮早于分叉功能，不能从这里分叉' : undefined);
   return (
-    <div className="turn-end" title={fullTime(end.end)}>
-      {at}
-      {at && end.ms !== undefined && ' · '}
-      {end.ms !== undefined && `用时 ${duration(end.ms)}`}
+    <div className="turn-end">
+      <span title={fullTime(end.end)}>
+        {at}
+        {at && end.ms !== undefined && ' · '}
+        {end.ms !== undefined && `用时 ${duration(end.ms)}`}
+      </span>
+      {fork && (
+        <button
+          className="turn-fork"
+          aria-label="从这一轮分叉"
+          title={blocked ?? '从这一轮分叉出一个新任务'}
+          disabled={blocked !== undefined}
+          onClick={() => onFork(fork.seq)}
+        >
+          <Icon name="fork" size={12} />
+          分叉
+        </button>
+      )}
     </div>
   );
 }
@@ -767,6 +809,8 @@ export function TaskView(props: {
   online: boolean;
   everConnected: boolean;
   onRename: (title: string) => void;
+  // onForked opens the task a fork just made.
+  onForked: (t: Task) => void;
   // A search hit to scroll to; n changes for every jump, even to the same message.
   focus?: { seq: number; n: number };
   profiles: ProfilesState | null;
@@ -778,6 +822,10 @@ export function TaskView(props: {
   const profileList = props.profiles?.ok ? props.profiles.profiles : [];
   const currentProfile = taskProfile(task, profileList);
   const [editingTitle, setEditingTitle] = useState(false);
+  // forkAt is the turn_done seq the fork dialog asks about.
+  const [forkAt, setForkAt] = useState<number | null>(null);
+  const [forking, setForking] = useState(false);
+  const [forkErr, setForkErr] = useState('');
   const items = useMemo(() => conversation(events), [events]);
   const turns = useMemo(() => turnTimes(events), [events]);
   const ends = useMemo(() => turnEnds(items, turns.ended), [items, turns]);
@@ -1090,6 +1138,26 @@ export function TaskView(props: {
   });
 
   const disabled = busy || !online;
+  const forkBlocked = task.chat
+    ? '对话暂时不能分叉'
+    : task.agent !== 'claude-code' || task.agent_device_id
+      ? '只有在这台设备上运行的 Claude Code 任务能分叉'
+      : !online
+        ? '连不上任务所在的设备'
+        : undefined;
+  const lastFork = turns.ended.findLast((t) => t.fork)?.fork;
+  const fork = async (seq: number) => {
+    setForking(true);
+    setForkErr('');
+    const r = await window.rift.fork(task.device, task.id, {
+      at_seq: seq,
+      client_msg_id: newId(),
+    });
+    setForking(false);
+    setForkAt(null);
+    if (r.ok) props.onForked(r.data);
+    else setForkErr(r.error);
+  };
 
   return (
     <>
@@ -1119,6 +1187,22 @@ export function TaskView(props: {
                   <Icon name="laptop" size={12} />
                   {props.deviceName} · {task.workdir}
                 </span>
+                {lastFork && (
+                  <button
+                    className="hbtn icon"
+                    aria-label="从最新一轮分叉"
+                    title={
+                      forkBlocked ??
+                      (lastFork.ok
+                        ? '从最新一轮分叉出一个新任务'
+                        : '这一轮早于分叉功能，不能从这里分叉')
+                    }
+                    disabled={forkBlocked !== undefined || !lastFork.ok}
+                    onClick={() => setForkAt(lastFork.seq)}
+                  >
+                    <Icon name="fork" />
+                  </button>
+                )}
                 <button
                   className={`hbtn icon${panels.open ? ' on' : ''}`}
                   aria-label="右侧栏"
@@ -1152,6 +1236,14 @@ export function TaskView(props: {
                   <span>{retry}</span>
                 </div>
               )}
+              {forkErr && (
+                <div className="banner-d" role="alert">
+                  <span className="grow">没能分叉：{forkErr}</span>
+                  <button className="hbtn" onClick={() => setForkErr('')}>
+                    知道了
+                  </button>
+                </div>
+              )}
               {props.history.loading && (
                 <div className="banner-d" role="status">
                   <span className="spin" />
@@ -1181,6 +1273,8 @@ export function TaskView(props: {
                       onStep={onStep}
                       times={sentAt}
                       ends={ends}
+                      onFork={setForkAt}
+                      forkBlocked={forkBlocked}
                     />
                   </Detail.Provider>
                   {waitingReply && <Thinking />}
@@ -1622,6 +1716,16 @@ export function TaskView(props: {
           taskId={task.id}
           att={previewAtt}
           onClose={() => setPreviewAtt(null)}
+        />
+      )}
+      {forkAt !== null && (
+        <ConfirmDialog
+          title="从这一轮分叉出新任务？"
+          body="新任务带着到这一轮为止的对话，Agent 也记得这些内容，之后两个任务互不影响。新任务和原任务用同一个目录；分叉只复制对话，不会把文件恢复到这一轮时的样子。"
+          confirmLabel={forking ? '正在分叉…' : '分叉'}
+          disabled={forking}
+          onConfirm={() => void fork(forkAt)}
+          onCancel={() => !forking && setForkAt(null)}
         />
       )}
     </>

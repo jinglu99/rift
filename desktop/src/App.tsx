@@ -393,6 +393,7 @@ export function App() {
           online={online}
           everConnected={state.everConnected}
           onRename={(title) => void rename(task, title)}
+          onForked={(t) => select(taskKey(task.device, t.id))}
           focus={focus}
           profiles={profiles.state}
           onManageProfiles={() => openSettings({ cat: 'profiles' })}

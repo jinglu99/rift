@@ -325,3 +325,31 @@ func TestParseToolResultImages(t *testing.T) {
 		})
 	}
 }
+
+// A fork resumes after the last main-thread message of a turn, so turn_done carries its uuid and nothing else does.
+func TestTurnDoneCarriesTheLastMainMessage(t *testing.T) {
+	lines := []string{
+		`{"type":"assistant","uuid":"u1","parent_tool_use_id":null,"message":{"content":[{"type":"tool_use","id":"toolu_1","name":"Agent","input":{}}]}}`,
+		`{"type":"assistant","uuid":"u2","parent_tool_use_id":null,"message":{"content":[{"type":"text","text":"先看一下"}]}}`,
+		`{"type":"assistant","uuid":"sub","parent_tool_use_id":"toolu_1","message":{"content":[{"type":"text","text":"子任务"}]}}`,
+		`{"type":"assistant","uuid":"err","error":"rate_limit","message":{"content":[{"type":"text","text":"x"}]}}`,
+		`{"type":"result","is_error":false}`,
+		`{"type":"assistant","message":{"content":[{"type":"text","text":"没有 uuid"}]}}`,
+		`{"type":"result","is_error":false}`,
+	}
+	var last lastMessage
+	var done []string
+	for _, l := range lines {
+		for _, ev := range parseLine([]byte(l), false) {
+			ev = last.pass(ev)
+			if ev.Type == protocol.EventTurnDone {
+				done = append(done, ev.AgentMsgID)
+			} else if ev.AgentMsgID != "" {
+				t.Fatalf("%s carries %q", ev.Type, ev.AgentMsgID)
+			}
+		}
+	}
+	if len(done) != 2 || done[0] != "u2" || done[1] != "" {
+		t.Fatalf("turn_done ids = %q", done)
+	}
+}

@@ -1082,6 +1082,50 @@ func TestContextEndpoint(t *testing.T) {
 	}
 }
 
+func TestForkEndpoint(t *testing.T) {
+	e := setup(t)
+	task := e.create(t, "你好", "c1")
+	var end int64
+	deadline := time.Now().Add(10 * time.Second)
+	for end == 0 {
+		var evs []protocol.Event
+		e.do(t, "GET", "/v1/tasks/"+task.ID+"/events", nil, &evs)
+		for _, ev := range evs {
+			if ev.Type == protocol.EventTurnDone {
+				end = ev.Seq
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the first turn never ended")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	path := "/v1/tasks/" + task.ID + "/fork"
+	var f protocol.Task
+	if code := e.do(t, "POST", path, protocol.ForkTaskRequest{AtSeq: end, ClientMsgID: "f1"}, &f); code != 200 || f.ForkedFromTaskID != task.ID || f.ForkedFromSeq != end {
+		t.Fatalf("fork: %d %+v", code, f)
+	}
+	for _, tc := range []struct {
+		name string
+		path string
+		req  protocol.ForkTaskRequest
+		code int
+	}{
+		{"same client id", path, protocol.ForkTaskRequest{AtSeq: end, ClientMsgID: "f1"}, 409},
+		{"not a turn end", path, protocol.ForkTaskRequest{AtSeq: 1, ClientMsgID: "f2"}, 400},
+		{"unknown task", "/v1/tasks/t_nope/fork", protocol.ForkTaskRequest{AtSeq: end, ClientMsgID: "f3"}, 404},
+	} {
+		if code := e.do(t, "POST", tc.path, tc.req, nil); code != tc.code {
+			t.Errorf("%s: %d, want %d", tc.name, code, tc.code)
+		}
+	}
+	rec := httptest.NewRecorder()
+	reply(rec, http.StatusOK, nil, tasks.ErrForkUnsupported)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("unsupported: %d %s", rec.Code, rec.Body)
+	}
+}
+
 func TestSideQuestionEndpoints(t *testing.T) {
 	e := setup(t)
 	task := e.create(t, "[[slow]]", "s1")

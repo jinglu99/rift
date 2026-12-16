@@ -36,6 +36,7 @@ import { ensureService, type ServiceState, systemDeps } from './service';
 import type {
   AttachmentRef,
   CreateTaskRequest,
+  ForkTaskRequest,
   Info,
   LocalLoginRequest,
   PermissionDecisionRequest,
@@ -401,6 +402,11 @@ app.whenReady().then(() => {
   );
   ipcMain.handle('riftd:context', (_e, device: string, id: string) =>
     call(routes.contextUsage(device, id)),
+  );
+  ipcMain.handle(
+    'riftd:fork',
+    (_e, device: string, id: string, req: ForkTaskRequest) =>
+      call(routes.fork(device, id, req)),
   );
   ipcMain.handle('riftd:side-questions', (_e, device: string, id: string) =>
     call(routes.sideQuestions(device, id)),

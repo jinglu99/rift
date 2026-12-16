@@ -522,6 +522,58 @@ func TestContextUsageRefused(t *testing.T) {
 	}
 }
 
+func TestArgsFork(t *testing.T) {
+	args := strings.Join(Args(agent.SessionSpec{SessionID: "new", ForkFrom: "old", ForkAt: "u1"}), " ")
+	if !strings.Contains(args, "--resume old --fork-session --resume-session-at u1 --session-id new") {
+		t.Fatalf("fork args = %s", args)
+	}
+	for _, spec := range []agent.SessionSpec{{SessionID: "a"}, {SessionID: "a", Resume: true}} {
+		if args := Args(spec); slices.Contains(args, "--fork-session") || slices.Contains(args, "--resume-session-at") {
+			t.Fatalf("%+v: %v", spec, args)
+		}
+	}
+}
+
+// A forked session knows the conversation up to the fork point and nothing after it; the original goes on unchanged.
+func TestForkSession(t *testing.T) {
+	home := t.TempDir()
+	s := start(t, home, agent.SessionSpec{SessionID: "orig"})
+	var ids []string
+	for _, text := range []string{"一", "二", "三"} {
+		send(t, s, text)
+		evs := until(t, s, protocol.EventTurnDone)
+		ids = append(ids, evs[len(evs)-1].AgentMsgID)
+	}
+	if ids[0] == "" || ids[0] == ids[1] {
+		t.Fatalf("turn ids = %q", ids)
+	}
+	_ = s.Close()
+
+	f := start(t, home, agent.SessionSpec{SessionID: "forked", ForkFrom: "orig", ForkAt: ids[1]})
+	send(t, f, "[[history]]")
+	if got := lastText(until(t, f, protocol.EventTurnDone)); got != "历史：一 | 二" {
+		t.Fatalf("forked history %q", got)
+	}
+	_ = f.Close()
+	// The fork lives on under its own id; the original still has all three turns.
+	r := start(t, home, agent.SessionSpec{SessionID: "forked", Resume: true})
+	send(t, r, "[[history]]")
+	if got := lastText(until(t, r, protocol.EventTurnDone)); got != "历史：一 | 二 | [[history]]" {
+		t.Fatalf("resumed fork %q", got)
+	}
+	o := start(t, home, agent.SessionSpec{SessionID: "orig", Resume: true})
+	send(t, o, "[[history]]")
+	if got := lastText(until(t, o, protocol.EventTurnDone)); got != "历史：一 | 二 | 三" {
+		t.Fatalf("original %q", got)
+	}
+
+	bad := start(t, home, agent.SessionSpec{SessionID: "forked2", ForkFrom: "orig", ForkAt: "no-such-message"})
+	send(t, bad, "hi")
+	if evs := untilClosed(t, bad, 10*time.Second); !strings.Contains(fmt.Sprint(evs), "Claude Code 意外退出") {
+		t.Fatalf("unknown fork point: %+v", evs)
+	}
+}
+
 // Claude's own auto mode during plan runs commands without asking riftd; Rift's permission modes must stay in charge.
 func TestArgsTurnOffAutoModeDuringPlan(t *testing.T) {
 	for _, spec := range []agent.SessionSpec{{SessionID: "a"}, {SessionID: "a", Resume: true}} {
@@ -996,4 +1048,14 @@ func TestSetEffort(t *testing.T) {
 	if got := ask(); got != "推理强度：默认" {
 		t.Fatalf("after SetEffort(default) = %q", got)
 	}
+}
+
+func lastText(evs []protocol.Event) string {
+	text := ""
+	for _, ev := range evs {
+		if ev.Type == protocol.EventAssistantText {
+			text = ev.Text
+		}
+	}
+	return text
 }

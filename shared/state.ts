@@ -209,6 +209,10 @@ export type FeedItem =
   | { kind: 'error'; key: string; text: string }
   | { kind: 'note'; key: string; text: string };
 
+// forkedNote marks where a forked task's copied history ends; turns counts the source's turns before it.
+const forkedNote = (e: Event, turns: number) =>
+  `从「${e.text ?? ''}」第 ${turns} 轮分叉`;
+
 // feed turns the event log into what the conversation pane shows. Streaming deltas build a
 // provisional reply that the final assistant_text replaces, so replay and live look the same.
 export function feed(events: Event[]): FeedItem[] {
@@ -216,6 +220,7 @@ export function feed(events: Event[]): FeedItem[] {
   const tools = new Map<string, Extract<FeedItem, { kind: 'tool' }>>();
   const toolOfRequest = new Map<string, string>();
   let live: Extract<FeedItem, { kind: 'say' }> | null = null;
+  let turns = 0;
   const key = (e: Event) => `${e.seq}`;
   for (const e of events) {
     switch (e.type) {
@@ -281,8 +286,12 @@ export function feed(events: Event[]): FeedItem[] {
         break;
       }
       case 'turn_done':
+        if (!e.parent_tool_use_id) turns++;
         if (live) live.streaming = false;
         live = null;
+        break;
+      case 'forked':
+        items.push({ kind: 'note', key: key(e), text: forkedNote(e, turns) });
         break;
       case 'error':
         items.push({ kind: 'error', key: key(e), text: e.text ?? '' });
@@ -424,6 +433,7 @@ export function conversation(events: Event[]): Block[] {
     (e.parent_tool_use_id && boxes.get(e.parent_tool_use_id)) || main;
   const all = () => [main, ...boxes.values()];
   let init: InitBlock | null = null;
+  let turns = 0;
   const endThink = (b: Box) => {
     if (b.think) b.think.streaming = false;
     b.think = null;
@@ -625,7 +635,15 @@ export function conversation(events: Event[]): Block[] {
         break;
       }
       case 'turn_done':
+        if (!e.parent_tool_use_id) turns++;
         endTurn();
+        break;
+      case 'forked':
+        main.items.push({
+          kind: 'note',
+          key: key(e),
+          text: forkedNote(e, turns),
+        });
         break;
       case 'error':
         main.items.push({ kind: 'error', key: key(e), text: e.text ?? '' });

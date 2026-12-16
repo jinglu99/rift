@@ -153,9 +153,12 @@ func Args(spec agent.SessionSpec) []string {
 	args := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
 		"--permission-prompt-tool", "stdio", "--include-partial-messages",
 		"--settings", settingsJSON(spec)}
-	if spec.Resume {
+	switch {
+	case spec.ForkFrom != "":
+		args = append(args, "--resume", spec.ForkFrom, "--fork-session", "--resume-session-at", spec.ForkAt, "--session-id", spec.SessionID)
+	case spec.Resume:
 		args = append(args, "--resume", spec.SessionID)
-	} else {
+	default:
 		args = append(args, "--session-id", spec.SessionID)
 	}
 	if spec.Model != "" {
@@ -267,6 +270,7 @@ func (s *session) Done() <-chan struct{}         { return s.done }
 func (s *session) read(stdout io.Reader) {
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 1<<20), 64<<20)
+	var last lastMessage
 	for sc.Scan() {
 		if id, r, ok := parseControlReply(sc.Bytes()); ok {
 			s.deliver(id, r)
@@ -277,7 +281,7 @@ func (s *session) read(stdout io.Reader) {
 			continue
 		}
 		for _, ev := range parseLine(sc.Bytes(), s.custom) {
-			if ev, ok := s.screen(ev); ok && s.track(ev) {
+			if ev, ok := s.screen(last.pass(ev)); ok && s.track(ev) {
 				s.events <- ev
 			}
 		}

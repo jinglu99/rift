@@ -14,6 +14,7 @@ import type {
   Device,
   DirListing,
   FileContent,
+  ForkTaskRequest,
   Info,
   LocalAccount,
   LocalLoginRequest,
@@ -176,6 +177,8 @@ export type Rift = {
   ): Promise<Reply<FileContent>>;
   // contextUsage reads how full the conversation's context is, live while the agent runs.
   contextUsage(device: string, id: string): Promise<Reply<ContextUsage>>;
+  // fork makes a new task with this task's conversation up to the turn that ended at req.at_seq.
+  fork(device: string, id: string, req: ForkTaskRequest): Promise<Reply<Task>>;
   sideQuestions(device: string, id: string): Promise<Reply<SideQuestion[]>>;
   // askSide starts a side question; the answer arrives later in sideQuestions.
   askSide(

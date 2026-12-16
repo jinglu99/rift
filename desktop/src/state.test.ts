@@ -327,6 +327,22 @@ describe('feed', () => {
   });
 });
 
+describe('forked', () => {
+  it('marks where a fork left its source, counting the turns before it', () => {
+    const events = [
+      ev('user_message', { text: '一' }),
+      ev('turn_done', { parent_tool_use_id: 'a1' }),
+      ev('turn_done'),
+      ev('user_message', { text: '二' }),
+      ev('turn_done'),
+      ev('forked', { text: '修登录' }),
+    ];
+    const note = { kind: 'note', text: '从「修登录」第 2 轮分叉' };
+    expect(feed(events).at(-1)).toMatchObject(note);
+    expect(conversation(events).at(-1)).toMatchObject(note);
+  });
+});
+
 describe('pendingRequests', () => {
   it('lists unanswered requests in order', () => {
     const p = pendingRequests([

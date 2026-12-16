@@ -27,7 +27,14 @@ describe('turnTimes', () => {
     ];
     expect(turnTimes(events)).toEqual({
       ended: [
-        { start: at(0), end: at(6), endSeq: 4, ms: 6000, outcome: 'done' },
+        {
+          start: at(0),
+          end: at(6),
+          endSeq: 4,
+          ms: 6000,
+          outcome: 'done',
+          fork: { seq: 4, ok: false },
+        },
         {
           start: at(10),
           end: at(30),
@@ -52,7 +59,29 @@ describe('turnTimes', () => {
       ev('turn_done', 12),
     ];
     expect(turnTimes(events).ended).toEqual([
-      { start: at(0), end: at(12), endSeq: 7, ms: 12000, outcome: 'done' },
+      {
+        start: at(0),
+        end: at(12),
+        endSeq: 7,
+        ms: 12000,
+        outcome: 'done',
+        fork: { seq: 7, ok: false },
+      },
+    ]);
+  });
+
+  it('lets a turn be forked where its turn_done names the agent message', () => {
+    seq = 0;
+    const events = [
+      ev('user_message', 0, { text: '一' }),
+      ev('turn_done', 2, { agent_msg_id: 'u1', is_error: true }),
+      ev('status', 2, { status: 'error' }),
+      ev('user_message', 4, { text: '二' }),
+      ev('status', 5, { status: 'interrupted' }),
+    ];
+    expect(turnTimes(events).ended.map((t) => t.fork)).toEqual([
+      { seq: 2, ok: true },
+      undefined,
     ]);
   });
 
@@ -66,7 +95,14 @@ describe('turnTimes', () => {
     ];
     expect(turnTimes(events)).toEqual({
       ended: [
-        { start: at(0), end: at(2), endSeq: 2, ms: 2000, outcome: 'done' },
+        {
+          start: at(0),
+          end: at(2),
+          endSeq: 2,
+          ms: 2000,
+          outcome: 'done',
+          fork: { seq: 2, ok: false },
+        },
       ],
       running: at(7),
     });
@@ -95,7 +131,14 @@ describe('turnTimes', () => {
       ev('turn_done', 3),
     ] as Event[];
     expect(turnTimes(blank).ended).toEqual([
-      { start: '', end: at(3), endSeq: 2, ms: undefined, outcome: 'done' },
+      {
+        start: '',
+        end: at(3),
+        endSeq: 2,
+        ms: undefined,
+        outcome: 'done',
+        fork: { seq: 2, ok: false },
+      },
     ]);
   });
 });

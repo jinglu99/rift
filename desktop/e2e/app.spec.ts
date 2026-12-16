@@ -800,6 +800,40 @@ test('the composer shows how full the context is, warns when nearly full and bre
   await expect(pop).toContainText('快满了，Claude 会自动压缩较早的对话');
 });
 
+test('forks a task at a finished turn into a new task that remembers up to there', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '一');
+  const feed = page.locator('.feed');
+  const forks = feed.getByRole('button', { name: '从这一轮分叉' });
+  await expect(forks).toHaveCount(1, { timeout: 15_000 });
+  await page.getByLabel('消息').fill('二');
+  await page.getByLabel('消息').press('Enter');
+  await expect(forks).toHaveCount(2, { timeout: 15_000 });
+  await expect(
+    page.getByRole('button', { name: '从最新一轮分叉' }),
+  ).toBeEnabled();
+
+  await forks.first().click();
+  const dialog = page.getByRole('alertdialog', {
+    name: '从这一轮分叉出新任务？',
+  });
+  await expect(dialog).toContainText('不会把文件恢复');
+  await dialog.getByRole('button', { name: '分叉' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.head .title')).toHaveText('一（分叉）', {
+    timeout: 10_000,
+  });
+  await expect(feed.getByText('从「一」第 1 轮分叉')).toBeVisible();
+  await expect(feed.locator('.me')).toHaveCount(1);
+
+  await page.getByLabel('消息').fill('[[history]]');
+  await page.getByLabel('消息').press('Enter');
+  await expect(feed.getByText('历史：一', { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
+});
+
 test('says it is thinking, folds the thinking and opens steps in the right sidebar', async () => {
   rig = await launch();
   const { page } = rig;

@@ -31,6 +31,15 @@ describe('routes', () => {
     ],
     ['server refused', routes.server('POST', 'token'), null],
     [
+      'fork on another device',
+      routes.fork('n/1', 't 1', { at_seq: 7, client_msg_id: 'f1' }),
+      {
+        method: 'POST',
+        path: `${T}/fork`,
+        body: { at_seq: 7, client_msg_id: 'f1' },
+      },
+    ],
+    [
       'task effort on another device',
       routes.setEffort('n/1', 't 1', 'high'),
       { method: 'PUT', path: `${T}/effort`, body: { effort: 'high' } },

@@ -159,6 +159,8 @@ type task struct {
 	sideBusy bool
 	// toolToken authenticates this task's MCP server to riftd; only in memory and the 0600 config file.
 	toolToken string
+	// forking is set while the agent runs from a fork's copied conversation that no turn has finished in yet.
+	forking bool
 }
 
 // stepRun is what riftd knows about one tool call of the running agent.
@@ -687,10 +689,18 @@ func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Sessio
 	if err != nil {
 		return nil, err
 	}
+	from, at, err := m.opt.Store.PendingFork(ctx, t.t.ID)
+	if err != nil {
+		return nil, err
+	}
+	if from != "" {
+		spec.ForkFrom, spec.ForkAt, spec.Resume = from, at, false
+	}
 	sess, err := ad.Start(ctx, spec)
 	if err != nil {
 		return nil, err
 	}
+	t.forking = from != ""
 	if adoptSessionID(t, sess) {
 		if err := m.saveTask(ctx, t); err != nil {
 			_ = sess.Close()
@@ -1091,6 +1101,13 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		}
 		if t.killer != nil {
 			t.killer.Stop()
+		}
+		// The agent has written the fork's own conversation by now; later starts resume it.
+		if t.forking {
+			if err := m.opt.Store.ClearPendingFork(ctx, t.t.ID); err != nil {
+				return err
+			}
+			t.forking = false
 		}
 		next, lastErr := protocol.TaskIdle, ""
 		switch {

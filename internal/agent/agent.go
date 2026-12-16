@@ -30,8 +30,11 @@ type SessionSpec struct {
 	// SessionID is the agent-side conversation id; Resume continues it instead of creating it.
 	SessionID string
 	Resume    bool
-	Workdir   string
-	Model     string
+	// ForkFrom starts SessionID as a copy of this conversation, cut after the agent message ForkAt.
+	ForkFrom string
+	ForkAt   string
+	Workdir  string
+	Model    string
 	// Effort is the reasoning effort; empty leaves it to the agent.
 	Effort protocol.Effort
 	// Plan starts the agent in plan mode; false starts it in its normal mode, also when resuming.
