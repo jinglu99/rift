@@ -117,6 +117,40 @@ describe('inline', () => {
     ]);
   });
 
+  it('ends a bare address in Chinese text where the address ends', () => {
+    const link = (url: string) => ({
+      kind: 'link',
+      url,
+      children: [{ kind: 'text', text: url }],
+    });
+    expect(inline('见 https://a.dev/x。还有')).toEqual([
+      { kind: 'text', text: '见 ' },
+      link('https://a.dev/x'),
+      { kind: 'text', text: '。还有' },
+    ]);
+    expect(inline('（https://a.dev）地址：https://a.dev/x，请看')).toEqual([
+      { kind: 'text', text: '（' },
+      link('https://a.dev'),
+      { kind: 'text', text: '）地址：' },
+      link('https://a.dev/x'),
+      { kind: 'text', text: '，请看' },
+    ]);
+    expect(inline('见 https://a.dev/x. 还有（路径xhttps://a.dev）')).toEqual([
+      { kind: 'text', text: '见 ' },
+      link('https://a.dev/x'),
+      { kind: 'text', text: '. 还有（路径xhttps://a.dev）' },
+    ]);
+    expect(inline('文档https://a.dev/x')).toEqual([
+      { kind: 'text', text: '文档' },
+      link('https://a.dev/x'),
+    ]);
+    // A closing bracket that nothing opened is not part of the address; brackets inside it stay.
+    expect(inline('https://a.dev/a_(b)）')).toEqual([
+      link('https://a.dev/a_(b)'),
+      { kind: 'text', text: '）' },
+    ]);
+  });
+
   it('leaves an unmatched marker as text', () => {
     expect(inline('2 * 3 = 6 **未闭合')).toEqual([
       { kind: 'text', text: '2 * 3 = 6 **未闭合' },

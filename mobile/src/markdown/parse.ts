@@ -191,6 +191,22 @@ const pairs: [string, 'strong' | 'em' | 'del'][] = [
   ['_', 'em'],
 ];
 
+// A bare address lasts until whitespace or punctuation, Chinese punctuation included, since agents
+// write Chinese sentences without a space after the address. An address may also follow Chinese text.
+const bareAddress = /^https?:\/\/[^\s<>\u3000-\u303f\uff01-\uff65]+/i;
+const inAddress = /[\w/.#-]/;
+const count = (s: string, c: string) => s.split(c).length - 1;
+
+// trimAddress drops what closes the sentence or the bracket around the address rather than being its last character.
+function trimAddress(url: string): string {
+  for (;;) {
+    const last = url[url.length - 1];
+    const unmatched = last === ')' && count(url, ')') > count(url, '(');
+    if (!last || (!/[.,;:!?]/.test(last) && !unmatched)) return url;
+    url = url.slice(0, -1);
+  }
+}
+
 export function inline(src: string): Inline[] {
   const out: Inline[] = [];
   let text = '';
@@ -254,12 +270,10 @@ export function inline(src: string): Inline[] {
       continue scan;
     }
     if (
-      /^https?:\/\/[^\s<>]+/i.test(src.slice(i)) &&
-      (i === 0 || /[\s(]/.test(src[i - 1]))
+      bareAddress.test(src.slice(i)) &&
+      (i === 0 || !inAddress.test(src[i - 1]))
     ) {
-      const url = /^https?:\/\/[^\s<>]+/i
-        .exec(src.slice(i))![0]
-        .replace(/[.,;:!?)]+$/, '');
+      const url = trimAddress(bareAddress.exec(src.slice(i))![0]);
       push({ kind: 'link', url, children: [{ kind: 'text', text: url }] });
       i += url.length;
       continue;
