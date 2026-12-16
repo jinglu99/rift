@@ -165,8 +165,11 @@ export function App() {
 
   useEffect(() => {
     if (!online) return;
-    const load = () =>
+    const load = () => {
       void window.rift.devices().then((r) => r.ok && setDevices(r.data));
+      // Settings shows whether this device's agents are installed and signed in; they change while it is open.
+      if (settings) loadInfo();
+    };
     load();
     const t = setInterval(load, settings ? 5_000 : 15_000);
     return () => clearInterval(t);
