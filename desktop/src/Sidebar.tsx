@@ -195,17 +195,15 @@ export function Sidebar(props: {
     <aside className="side">
       <div className="drag" />
       <div className="side-top">
-        <div className="new-row">
-          <button className="new-btn" onClick={props.onNew}>
-            <Icon name="plus" size={16} />
-            新建任务<kbd>⌘N</kbd>
-          </button>
-          <button className="chat-btn" onClick={props.onNewChat}>
-            <Icon name="message" size={15} />
-            新对话
-          </button>
-        </div>
-        <button className="search-btn" onClick={() => props.onSearch()}>
+        <button className="side-btn" onClick={props.onNew}>
+          <Icon name="plus" size={15} />
+          新建任务<kbd>⌘N</kbd>
+        </button>
+        <button className="side-btn" onClick={props.onNewChat}>
+          <Icon name="message" size={15} />
+          新对话
+        </button>
+        <button className="side-btn" onClick={() => props.onSearch()}>
           <Icon name="search" size={15} />
           搜索任务<kbd>⌘K</kbd>
         </button>
