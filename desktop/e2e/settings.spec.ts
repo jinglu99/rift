@@ -1,6 +1,15 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { fakePassword, fakeServer } from './fake-riftd';
-import { launch, openNewTask, openSettings, type Rig, pick } from './launch';
+import {
+  launch,
+  openNewTask,
+  openSettings,
+  type Rig,
+  pick,
+  riftdCall,
+} from './launch';
 
 let rig: Rig | undefined;
 test.afterEach(async () => {
@@ -354,4 +363,36 @@ test('a waiting task shows on the way back, and a narrow window folds the naviga
   await search.press('Enter');
   await expect(page.locator('.head .title:visible')).toHaveText('关于');
   await expect(search).toBeHidden();
+});
+
+test('对话文件夹 shows where new chats go, follows a change, goes back to the default and waits for riftd', async () => {
+  const r = await launch();
+  rig = r;
+  const { page } = r;
+  await openSettings(page, '通用');
+  const sec = page.getByRole('region', { name: '对话文件夹' });
+  await expect(sec).toContainText('/Rift/chats');
+  await expect(sec).toContainText('默认');
+  await expect(sec.getByRole('button', { name: '恢复默认' })).toHaveCount(0);
+
+  const moved = path.join(path.dirname(r.workdir), 'my chats');
+  fs.mkdirSync(moved);
+  const set = await riftdCall(r.socket, 'PUT', '/v1/chat-root', {
+    path: moved,
+  });
+  expect(set.status).toBe(200);
+  await openSettings(page, '项目');
+  await openSettings(page, '通用');
+  await expect(sec).toContainText(moved);
+  await sec.getByRole('button', { name: '恢复默认' }).click();
+  await expect(sec).toContainText('/Rift/chats');
+  await expect(sec.getByRole('button', { name: '恢复默认' })).toHaveCount(0);
+
+  // Opened while riftd is down, the path shows once it is back.
+  await openSettings(page, '项目');
+  await r.stopRiftd();
+  await openSettings(page, '通用');
+  await r.startRiftd();
+  await expect(sec).toContainText('/Rift/chats', { timeout: 30_000 });
+  await expect(sec.getByRole('alert')).toHaveCount(0);
 });

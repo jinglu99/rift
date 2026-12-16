@@ -65,15 +65,18 @@ function ServiceSection({
   );
 }
 
-function ChatRootSection() {
+function ChatRootSection({ online }: { online: boolean }) {
   const [root, setRoot] = useState<ChatRoot | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
+    if (!online) return;
     void window.rift.chatRoot().then((r) => {
-      if (r.ok) setRoot(r.data);
-      else setError(r.error);
+      if (r.ok) {
+        setRoot(r.data);
+        setError('');
+      } else setError(r.error);
     });
-  }, []);
+  }, [online]);
   const apply = async (p: Promise<Reply<ChatRoot> | null>) => {
     const r = await p;
     if (!r) return;
@@ -376,7 +379,7 @@ export function SettingsView(props: {
     page = (
       <>
         <GeneralSection notify={props.notify} onNotify={props.onNotify} />
-        {!isWeb() && <ChatRootSection />}
+        {!isWeb() && <ChatRootSection online={props.online} />}
         {!isWeb() && (
           <ServiceSection
             info={props.info}
