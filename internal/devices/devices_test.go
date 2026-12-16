@@ -147,6 +147,8 @@ func TestProxy(t *testing.T) {
 		{http.MethodPost, "/v1/agents/claude-code/install"},
 		{http.MethodGet, "/v1/agents/agy/install"},
 		{http.MethodGet, "/v1/agents/claude-code/login"},
+		// New tasks read the providers as the execution device sees them (decision 0073).
+		{http.MethodGet, "/v1/providers"},
 	} {
 		rec = httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest(c.method, "/v1/devices/d_B"+c.path, nil))
@@ -179,6 +181,12 @@ func TestProxy(t *testing.T) {
 		{http.MethodPost, "/v1/devices/d_B/v1/agents/claude-code/login", 404},
 		{http.MethodDelete, "/v1/devices/d_B/v1/agents/claude-code/install", 404},
 		{http.MethodGet, "/v1/devices/d_B/v1/agents/claude-code/other", 404},
+		// Provider writes may carry a key, so they stay on the device's own socket.
+		{http.MethodPost, "/v1/devices/d_B/v1/providers", 404},
+		{http.MethodPut, "/v1/devices/d_B/v1/providers/p_1", 404},
+		{http.MethodDelete, "/v1/devices/d_B/v1/providers/p_1", 404},
+		{http.MethodPost, "/v1/devices/d_B/v1/providers/test", 404},
+		{http.MethodGet, "/v1/devices/d_B/v1/providers/p_1", 404},
 	} {
 		seen = nil
 		rec := httptest.NewRecorder()

@@ -104,6 +104,9 @@ func forwardable(method, path string) bool {
 	switch {
 	case path == "/v1/info", path == "/v1/events", path == "/v1/workdirs", path == "/v1/commands":
 		return method == http.MethodGet
+	case path == "/v1/providers":
+		// Only the read: writes may carry a key and stay on the device's own socket (decision 0073).
+		return method == http.MethodGet
 	case path == "/v1/attachments":
 		return method == http.MethodPost
 	case path == "/v1/projects":
