@@ -916,13 +916,26 @@ button.sec:hover {
 }
 .bar {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 4px;
+}
+/* A narrow composer moves whole options to the next line instead of breaking their text; send stays on the right. */
+.bar > .opts {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+  min-width: 0;
 }
 .pick {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 5px;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
   height: 28px;
   padding: 0 8px;
   border: 0;
