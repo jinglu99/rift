@@ -81,7 +81,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `make build` | 编译 Go 程序到 `bin/` |
 | `make web` | 构建网页版并拷进 `internal/server/web/dist`，之后编译的 rift-server 就带网页；`make dist`、`make e2e` 会先跑它 |
 | `make dist` | 编译 Linux amd64、Linux arm64 和 macOS arm64 的 riftd、rift-server 到 `bin/<系统>-<架构>/`，用于部署 |
-| `make release` | 在 `make dist` 基础上把二进制、`install.sh`（固定到当前版本）和 `SHA256SUMS` 整理到 `bin/release/`，推送 `v<版本>` 标签后 GitHub Actions 用它发布 Release；`RELEASE_TAG=dev-build` 时 `install.sh` 改从 dev 测试包页面下载 |
+| `make release` | 在 `make dist` 基础上把二进制、`install.sh` 和 `SHA256SUMS` 整理到 `bin/release/`；`install.sh` 和 rift-server 生成的安装命令都指向 `RELEASE_TAG`（默认 `dev-build` 测试包页面，推送 `v<版本>` 标签后 GitHub Actions 传 `v<版本>` 发布正式 Release，决策 0094） |
 | `make icons` | 按 `scripts/icons.cjs` 里的设计重新生成桌面端（`desktop/assets/`）和手机端（`mobile/assets/images/`）的全部图标，仅 macOS |
 | `make dev-riftd` | 启动本机 riftd（本地 socket `~/.rift/riftd.sock` + 调试端口 `127.0.0.1:17443`） |
 | `make mobile-native` | 用 gomobile 把手机节点打成 AAR（需要 Android SDK/NDK、JDK 17；不进 check 和 CI，下载不通时设 `GOPROXY`） |

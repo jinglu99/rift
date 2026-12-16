@@ -21,6 +21,9 @@ import (
 // version is set by `make build` from the VERSION file.
 var version = "dev"
 
+// releaseTag is the GitHub Release this build belongs to, set by make from RELEASE_TAG (decision 0094).
+var releaseTag = ""
+
 func usage() {
 	fmt.Fprintln(os.Stderr, `usage:
   rift-server init --admin <登录名> [--data-dir dir]       创建管理员账号，在终端里设置密码
@@ -53,7 +56,7 @@ func run(cmd string, args []string) error {
 	publicURL := fs.String("public-url", "http://localhost:8080", "address devices use to reach this server")
 	addr := fs.String("addr", ":8080", "listen address (serve)")
 	admin := fs.String("admin", "", "admin login name (init)")
-	downloadURL := fs.String("download-url", server.DefaultDownloadURL(version), "release directory new devices download install.sh and riftd from")
+	downloadURL := fs.String("download-url", server.DefaultDownloadURL(releaseTag), "release directory new devices download install.sh and riftd from")
 	relayMode := fs.String("relay", "on", "enable server relay (on or off)")
 	webMode := fs.String("web", "on", "serve the web app and its gateway (on or off)")
 	_ = fs.Parse(args)

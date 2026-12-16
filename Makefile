@@ -2,7 +2,9 @@
 GO_DIRS := cmd internal test
 PUBLIC_NPM := https://registry.npmjs.org
 VERSION := $(shell cat VERSION)
-LDFLAGS := -X main.version=$(VERSION)
+# Only the release workflow builds from a version tag; every other build is a dev build (decision 0094).
+RELEASE_TAG ?= dev-build
+LDFLAGS := -X main.version=$(VERSION) -X main.releaseTag=$(RELEASE_TAG)
 
 .PHONY: setup setup-desktop setup-mobile build web dist release check go-check desktop-check mobile-check mobile-native mobile-apk e2e e2e-ci e2e-lan lan-ci-install ci-watch desktop-riftd desktop-package desktop-mac-zip icons fmt dev-riftd dev-desktop dev-mobile clean
 
@@ -30,7 +32,7 @@ dist: web
 		CGO_ENABLED=0 GOOS=$${t%/*} GOARCH=$${t#*/} go build -ldflags "$(LDFLAGS)" -o bin/$${t%/*}-$${t#*/}/ ./cmd/riftd ./cmd/rift-server || exit 1; \
 	done
 
-# Files for a GitHub Release in bin/release/: binaries, install.sh pinned to v$(VERSION) (or RELEASE_TAG), SHA256SUMS.
+# Files for a GitHub Release in bin/release/: binaries, install.sh pinned to RELEASE_TAG, SHA256SUMS.
 release: dist
 	scripts/release-assets.sh $(VERSION) $(RELEASE_TAG)
 

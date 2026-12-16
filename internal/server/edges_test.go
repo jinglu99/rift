@@ -199,9 +199,9 @@ func TestSigningKeyThatCannotBeRead(t *testing.T) {
 
 func TestDefaultDownloadURL(t *testing.T) {
 	const releases = "https://github.com/jinglu99/rift/releases"
-	for version, want := range map[string]string{"": releases + "/latest/download", "dev": releases + "/latest/download", "0.1.1": releases + "/download/v0.1.1"} {
-		if got := DefaultDownloadURL(version); got != want {
-			t.Errorf("DefaultDownloadURL(%q) = %q, want %q", version, got, want)
+	for tag, want := range map[string]string{"": releases + "/latest/download", "dev-build": releases + "/download/dev-build", "v0.1.1": releases + "/download/v0.1.1"} {
+		if got := DefaultDownloadURL(tag); got != want {
+			t.Errorf("DefaultDownloadURL(%q) = %q, want %q", tag, got, want)
 		}
 	}
 }

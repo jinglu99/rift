@@ -69,7 +69,7 @@
 | [0017](0017-tsnet-no-log-upload.md) | tsnet 不上传日志，实现放在 internal/tailnet/ts | 生效 |
 | [0018](0018-policy-hujson-patch.md) | 访问规则以 HuJSON 补丁方式写入 | 生效 |
 | [0019](0019-rift-server-owner-tag.md) | OAuth 凭证只挂管理标签 tag:rift-server（只在配了 Tailscale 时适用，0047） | 生效 |
-| [0020](0020-install-from-github-releases.md) | 一行安装脚本从 GitHub Releases 下载 | 生效 |
+| [0020](0020-install-from-github-releases.md) | 一行安装脚本从 GitHub Releases 下载 | 部分被 0094 取代 |
 | [0021](0021-workdir-cli.md) | 没有桌面端的设备用 riftd workdir 管理工作目录 | 生效 |
 | [0022](0022-join-code-kind.md) | 加入码分设备和手机两种 | 已被取代（0061） |
 | [0023](0023-desktop-qr-library.md) | 桌面端二维码用 qrcode-generator 画成 SVG | 已被取代（0061） |
@@ -142,3 +142,4 @@
 | [0091](0091-ci-on-latest-dev.md) | `make e2e-ci` 推送前检查当前提交是否包含最新 `origin/dev`，不包含就列出新提交并停下，不自动变基，`STALE=1` 绕过；快进推 dev 前 dev 又动了，变基无冲突就直接推、靠 dev 上的 CI 兜底，有冲突解完重跑完整 CI；dev 上 CI 失败由触发的推送者在开发分支上修（负责人 2026-12-16 确认） | 生效 |
 | [0092](0092-token-refused-logs-out.md) | 服务端拒绝给设备签发身份令牌（401，例如没有设备公钥的旧记录）时，riftd 通知服务端移除这条记录、清掉本机凭证并显示登录页，不再显示“已登录”却谁都连不上；服务端出错或连不上不退出 | 生效 |
 | [0093](0093-stream-skips-raw.md) | `/v1/events` 重放和实时推送都不发 `raw` 事件（仍保存，`GET /v1/tasks/{id}/events` 照常返回）；Claude Code 的 `system/thinking_tokens` 解析时直接丢弃，不再保存 | 生效 |
+| [0094](0094-server-download-by-release-tag.md) | rift-server 生成的安装命令按构建时的发布标签（`RELEASE_TAG`，默认 `dev-build`，正式版流水线传 `v<版本>`）选下载地址，不再按版本号拼，dev 版服务端不会再指向旧正式版（部分取代 0020） | 生效 |

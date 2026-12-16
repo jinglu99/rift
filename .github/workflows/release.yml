@@ -23,7 +23,7 @@ jobs:
           cache: npm
           cache-dependency-path: desktop/package-lock.json
       - run: make setup-desktop
-      - run: make release
+      - run: make release RELEASE_TAG="$GITHUB_REF_NAME"
       - name: Upload to GitHub Release
         run: gh release create "$GITHUB_REF_NAME" bin/release/* --title "$GITHUB_REF_NAME" --generate-notes
         env:

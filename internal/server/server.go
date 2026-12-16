@@ -146,7 +146,7 @@ func Open(ctx context.Context, o Options) (*Server, error) {
 		o.Now = time.Now
 	}
 	if o.DownloadURL == "" {
-		o.DownloadURL = DefaultDownloadURL("dev")
+		o.DownloadURL = DefaultDownloadURL("")
 	}
 	if o.PasswordIterations == 0 {
 		o.PasswordIterations = PasswordIterations
@@ -316,13 +316,13 @@ func (s *Server) createUser(ctx context.Context, login, displayName, password st
 	return id, nil
 }
 
-// DefaultDownloadURL pins new devices to the server's own release, so they install a compatible riftd.
-func DefaultDownloadURL(version string) string {
+// DefaultDownloadURL pins new devices to the release the server was built for, so they install a compatible riftd.
+func DefaultDownloadURL(tag string) string {
 	const releases = "https://github.com/jinglu99/rift/releases"
-	if version == "" || version == "dev" {
+	if tag == "" {
 		return releases + "/latest/download"
 	}
-	return releases + "/download/v" + version
+	return releases + "/download/" + tag
 }
 
 func shellQuote(s string) string {
