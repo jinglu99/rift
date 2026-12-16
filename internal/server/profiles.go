@@ -61,8 +61,9 @@ func (s *Server) AgentProfiles(ctx context.Context, cred string) (protocol.Agent
 		return protocol.AgentProfilesResponse{}, err
 	}
 	out := protocol.AgentProfilesResponse{Profiles: []protocol.AgentProfile{}}
+	// created_at has one-second resolution; rowid keeps the order added within a second.
 	rows, err := s.db.QueryContext(ctx, `SELECT id, name, agent, provider_id, model, effort, revision, updated_at
-		FROM account_agent_profiles WHERE user_id = ? AND deleted_at IS NULL ORDER BY created_at, id`, c.userID)
+		FROM account_agent_profiles WHERE user_id = ? AND deleted_at IS NULL ORDER BY created_at, rowid`, c.userID)
 	if err != nil {
 		return out, fmt.Errorf("list agent profiles: %w", err)
 	}

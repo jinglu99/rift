@@ -197,3 +197,27 @@ func TestAgentProfilesFromWeb(t *testing.T) {
 		t.Fatalf("without a session = %d, want 401", st)
 	}
 }
+
+func TestAgentProfilesKeepTheOrderAddedWithinOneSecond(t *testing.T) {
+	r := newProviderRig(t)
+	ctx := context.Background()
+	names := []string{"一", "二", "三", "四", "五", "六"}
+	for _, n := range names {
+		req := opus()
+		req.Name = n
+		if _, err := r.s.CreateAgentProfile(ctx, r.mac.DeviceCredential, req); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, err := r.s.AgentProfiles(ctx, r.mac.DeviceCredential)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range list.Profiles {
+		got = append(got, p.Name)
+	}
+	if strings.Join(got, "") != strings.Join(names, "") {
+		t.Fatalf("order = %v", got)
+	}
+}
