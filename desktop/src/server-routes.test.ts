@@ -13,6 +13,10 @@ describe('serverPath', () => {
     ['GET', 'devices/d_1/shares'],
     ['PUT', 'devices/d_1/shares'],
     ['DELETE', 'devices/d_1/shares?user_id=u_2'],
+    ['GET', 'agent-profiles'],
+    ['POST', 'agent-profiles'],
+    ['PUT', 'agent-profiles/ap_1'],
+    ['DELETE', 'agent-profiles/ap_1?revision=3'],
   ])('forwards %s %s', (m, rest) => {
     expect(serverPath(m, rest)).toBe(`/v1/account/server/${rest}`);
   });
@@ -28,6 +32,10 @@ describe('serverPath', () => {
     ['DELETE', 'devices/d_1/shares'],
     ['POST', 'admin/users/u_1/delete'],
     ['GET', 'account?x'],
+    ['PUT', 'agent-profiles'],
+    ['DELETE', 'agent-profiles/ap_1'],
+    ['DELETE', 'agent-profiles/ap_1?revision=x'],
+    ['PUT', 'agent-profiles/../password'],
     [1, 'devices'],
     ['GET', null],
   ])('refuses %s %s', (m, rest) => {
