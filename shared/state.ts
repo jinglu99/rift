@@ -659,7 +659,7 @@ function runState(
 }
 
 // awaitingReply: the agent is working on its answer and nothing on screen shows it yet: no reply
-// or thought streaming, no step or sub-agent running, no request waiting for the user.
+// or thought streaming, no step, sub-agent or init script running, no request waiting for the user.
 export function awaitingReply(items: Block[], status: Task['status']): boolean {
   if (status !== 'running') return false;
   const last = items[items.length - 1];
@@ -670,6 +670,7 @@ export function awaitingReply(items: Block[], status: Task['status']): boolean {
     case 'steps':
       return !last.steps.some((s) => s.state === 'running');
     case 'agent':
+    case 'init':
       return last.state !== 'running';
     default:
       return true;

@@ -951,6 +951,13 @@ describe('awaitingReply', () => {
         'running',
         false,
       ],
+      ['init script running', [ev('init_script_start')], 'running', false],
+      [
+        'init script done',
+        [ev('init_script_start'), ev('init_script_done')],
+        'running',
+        true,
+      ],
       [
         'waiting for approval',
         [ev('user_message', { text: '你好' })],
