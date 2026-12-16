@@ -108,23 +108,28 @@ const notifier: Notifier = process.env.RIFT_NOTIFY_LOG
 // Started once per launch and on retry; closing windows or quitting never stops riftd (decision 0029).
 let service: ServiceState = { state: 'starting' };
 let ensuring: Promise<void> | null = null;
+const setService = (s: ServiceState) => {
+  service = s;
+  for (const w of BrowserWindow.getAllWindows())
+    w.webContents.send('rift:service-state', s);
+};
 const startService = () => {
-  ensuring ??= ensureService(
-    systemDeps({
+  if (ensuring) return ensuring;
+  setService({ state: 'starting' });
+  ensuring = ensureService({
+    ...systemDeps({
       bundled: app.isPackaged
         ? path.join(process.resourcesPath, 'riftd')
         : null,
       appVersion: app.getVersion(),
       info: () => riftdRequest<Info>('GET', routes.info().path),
     }),
-  )
-    .then((s) => {
-      service = s;
-    })
+    onProgress: setService,
+  })
+    .then(setService)
     .finally(() => {
       ensuring = null;
     });
-  service = { state: 'starting' };
   return ensuring;
 };
 
@@ -140,6 +145,12 @@ app.whenReady().then(() => {
   ipcMain.handle('rift:service', async () => {
     await ensuring;
     return service;
+  });
+  ipcMain.handle('rift:service-now', () => service);
+  ipcMain.handle('rift:open-log', async () => {
+    const log = path.join(app.getPath('home'), '.rift', 'riftd.log');
+    if (fs.existsSync(log)) await shell.openPath(log);
+    else shell.showItemInFolder(path.dirname(log));
   });
   ipcMain.handle('rift:service-retry', async () => {
     await startService();

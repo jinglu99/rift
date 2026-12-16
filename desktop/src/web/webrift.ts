@@ -93,6 +93,8 @@ export function createWebRift(d: WebDeps): Rift {
       await client.request(routes.account());
       return { state: 'ready', managed: false };
     },
+    onService: () => () => {},
+    openLog: async () => {},
     info: async () => noLocal,
     account: () => call(routes.account()),
     login: (req) => call(routes.login(req)),

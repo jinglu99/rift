@@ -605,7 +605,12 @@ test('says the background service did not start, never asks for the terminal', a
   const { page } = rig;
   const alert = page.getByRole('alert');
   await expect(alert).toContainText('后台服务没能启动');
+  await expect(alert.locator('li.failed')).toHaveText('连接本机');
+  await expect(alert).toContainText('~/.rift/riftd.log');
+  await expect(alert.getByRole('button', { name: '打开日志' })).toBeVisible();
   await expect(alert.getByRole('button', { name: '重试' })).toBeVisible();
+  // The startup page covers the window: no empty task list that looks like lost tasks.
+  await expect(page.getByText('还没有任务')).toHaveCount(0);
   await expect(page.getByText('riftd up')).toHaveCount(0);
   await expect(page.getByText('终端')).toHaveCount(0);
 

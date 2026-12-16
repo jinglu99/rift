@@ -241,6 +241,7 @@ describe('ensureService', () => {
     await expect(ensureService(d)).resolves.toEqual({
       state: 'failed',
       message: '等了 2 秒还是连不上后台服务',
+      install: { reason: 'missing', version: '0.2.0', since: 0, waited: 2_000 },
     });
   });
 
@@ -249,6 +250,12 @@ describe('ensureService', () => {
     await expect(ensureService(d)).resolves.toEqual({
       state: 'failed',
       message: '后台服务还是旧版本 0.1.1，应为 0.2.0',
+      install: {
+        reason: 'outdated',
+        version: '0.2.0',
+        since: 0,
+        waited: 2_000,
+      },
     });
   });
 
@@ -263,7 +270,31 @@ describe('ensureService', () => {
     await expect(ensureService(d)).resolves.toEqual({
       state: 'failed',
       message: '没能注册后台服务：launchctl bootstrap: Input/output error',
+      install: { reason: 'missing', version: '0.2.0', since: 0, waited: 0 },
     });
+  });
+
+  it('says why it installs before installing, and nothing when it only connects', async () => {
+    const seen: unknown[] = [];
+    const upgrade = deps({ infos: [info('0.1.1'), info('0.2.0')] });
+    upgrade.d.onProgress = (s) =>
+      seen.push({ s, installed: upgrade.calls.length });
+    await ensureService(upgrade.d);
+    expect(seen).toEqual([
+      {
+        s: {
+          state: 'starting',
+          install: { reason: 'outdated', version: '0.2.0', since: 0 },
+        },
+        installed: 0,
+      },
+    ]);
+
+    seen.length = 0;
+    const same = deps({ infos: [info('0.2.0')] });
+    same.d.onProgress = (s) => seen.push(s);
+    await ensureService(same.d);
+    expect(seen).toEqual([]);
   });
 });
 

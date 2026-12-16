@@ -2,6 +2,8 @@ import { CHAT, chatDevice } from '../../shared/chat';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { banner } from './account';
 import { LoginPage, MustChangePassword, ServerBanner } from './AccountViews';
+import { BootPage, useTick } from './Boot';
+import { boot } from './startup';
 import { NewTask } from './NewTask';
 import { SettingsView } from './SettingsView';
 import { type SettingsAt, firstSettings } from './settingsnav';
@@ -48,64 +50,6 @@ const typing = (e: KeyboardEvent) =>
   (e.target.isContentEditable ||
     ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) &&
   e.target.checkVisibility();
-
-function Starting() {
-  return (
-    <main className="main">
-      <div className="head">
-        <span className="title">{isWeb() ? 'Rift' : '本机'}</span>
-      </div>
-      <div className="center">
-        <div className="offline" role="status">
-          <span className="spin" />
-          <p>{isWeb() ? '正在连接 Rift…' : '正在启动本机后台服务…'}</p>
-        </div>
-      </div>
-    </main>
-  );
-}
-
-function Offline({
-  message,
-  onRetry,
-}: {
-  message: string;
-  onRetry: () => void;
-}) {
-  const [busy, setBusy] = useState(false);
-  return (
-    <main className="main">
-      <div className="head">
-        <span className="title">{isWeb() ? 'Rift' : '本机'}</span>
-      </div>
-      <div className="center">
-        <div className="offline" role="alert">
-          {isWeb() ? (
-            <>
-              <h2>连不上 Rift 服务端</h2>
-              <p>请检查网络。{message}</p>
-            </>
-          ) : (
-            <>
-              <h2>后台服务没能启动</h2>
-              <p>Rift 要靠这台电脑上的后台服务运行任务。{message}</p>
-            </>
-          )}
-          <button
-            className="btn primary"
-            disabled={busy}
-            onClick={() => {
-              setBusy(true);
-              void Promise.resolve(onRetry()).finally(() => setBusy(false));
-            }}
-          >
-            {busy ? '正在重试…' : '重试'}
-          </button>
-        </div>
-      </div>
-    </main>
-  );
-}
 
 export function App() {
   const [state, dispatch] = useReducer(reduce, initialState);
@@ -157,7 +101,9 @@ export function App() {
   const [watcher] = useState(() => new StatusWatcher(Date.now()));
 
   useEffect(() => {
+    const off = window.rift.onService(setService);
     void window.rift.service().then(setService);
+    return off;
   }, []);
 
   useEffect(() => {
@@ -358,15 +304,16 @@ export function App() {
 
   const waiting = tasks.filter((t) => t.status === 'waiting').length;
 
-  let down;
-  if (service.state === 'starting') down = <Starting />;
-  else if (service.state === 'failed')
-    down = <Offline message={service.message} onRetry={retry} />;
-  else if (!state.everConnected && state.connection === 'down')
-    down = (
-      <Offline message="现在连不上它，Rift 会自动重连。" onRetry={retry} />
-    );
-  const inSettings = !down && settings !== null;
+  const installing = service.state === 'starting' && !!service.install;
+  const tick = useTick(installing, 1_000);
+  const starting = boot({
+    web: isWeb(),
+    service,
+    connection: state.connection,
+    everConnected: state.everConnected,
+    now: tick,
+  });
+  const inSettings = settings !== null;
 
   const sidebar = (
     <Sidebar
@@ -397,6 +344,8 @@ export function App() {
       now={now}
     />
   );
+
+  if (starting) return <BootPage boot={starting} onRetry={retry} />;
 
   const gate = ready && online && account;
   if (gate && !account.logged_in)
@@ -436,8 +385,7 @@ export function App() {
       ) : (
         sidebar
       )}
-      {down}
-      {!down && task && !inSettings && (
+      {task && !inSettings && (
         <TaskView
           task={task}
           deviceName={deviceName(task.device)}
@@ -450,7 +398,7 @@ export function App() {
         />
       )}
       {/* Kept mounted behind settings so a draft survives a trip to "管理项目…". */}
-      {!down && !task && (
+      {!task && (
         <div style={{ display: inSettings ? 'none' : 'contents' }}>
           <NewTask
             key={draft.n}

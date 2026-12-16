@@ -6,6 +6,13 @@ const rift: Rift = {
   platform: 'desktop',
   service: () => ipcRenderer.invoke('rift:service'),
   retryService: () => ipcRenderer.invoke('rift:service-retry'),
+  onService: (cb) => {
+    const h = (_e: IpcRendererEvent, s: Parameters<typeof cb>[0]) => cb(s);
+    ipcRenderer.on('rift:service-state', h);
+    void ipcRenderer.invoke('rift:service-now').then(cb);
+    return () => ipcRenderer.off('rift:service-state', h);
+  },
+  openLog: () => ipcRenderer.invoke('rift:open-log'),
   info: () => ipcRenderer.invoke('riftd:info'),
   account: () => ipcRenderer.invoke('riftd:account'),
   login: (req) => ipcRenderer.invoke('riftd:login', req),

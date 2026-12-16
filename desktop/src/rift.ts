@@ -41,6 +41,10 @@ export type Rift = {
   // Resolves once this device's background service is registered and answering, or has failed.
   service(): Promise<ServiceState>;
   retryService(): Promise<ServiceState>;
+  // Tells the startup page what the service is doing right now, then each change; returns an unsubscribe.
+  onService(cb: (s: ServiceState) => void): () => void;
+  // Opens ~/.rift/riftd.log in the system's viewer; nothing on the web.
+  openLog(): Promise<void>;
   info(): Promise<Reply<Info>>;
   account(): Promise<Reply<LocalAccount>>;
   // A 409 whose data has switch_from asks the user to confirm switching accounts, then retry with confirm_switch.

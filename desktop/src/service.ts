@@ -5,15 +5,25 @@ import type { Reply } from './riftd';
 import type { Info } from '../../shared/types';
 
 // What the renderer is told about this device's background service (decision 0029).
+export type InstallReason = 'missing' | 'moved' | 'stopped' | 'outdated';
+
+// An install in progress: why, which riftd version it puts in, and when it started (ms since epoch).
+export type Install = { reason: InstallReason; version: string; since: number };
+
 export type ServiceState =
-  | { state: 'starting' }
+  // Without install, the app is still checking whether it has to install at all.
+  | { state: 'starting'; install?: Install }
   // managed: registered as a login service from this app's own riftd; false in development.
   | { state: 'ready'; managed: boolean }
-  | { state: 'failed'; message: string };
+  | {
+      state: 'failed';
+      message: string;
+      install?: Install & { waited: number };
+    };
 
 export type Plan =
   | { action: 'connect' }
-  | { action: 'install'; reason: 'missing' | 'moved' | 'stopped' | 'outdated' };
+  | { action: 'install'; reason: InstallReason };
 
 // plan decides whether this app has to (re)register its bundled riftd before connecting.
 export function plan(input: {
@@ -130,6 +140,8 @@ export type Deps = {
   sleep: (ms: number) => Promise<void>;
   now: () => number;
   timeoutMs?: number;
+  // Told when an install starts, so the startup page can say why it is waiting.
+  onProgress?: (s: ServiceState) => void;
 };
 
 // ensureService registers or upgrades the bundled riftd as needed, then waits until it answers.
@@ -146,13 +158,23 @@ export async function ensureService(d: Deps): Promise<ServiceState> {
     if (d.override || !d.bundled) return { state: 'ready', managed: false };
     return { state: 'ready', managed: true };
   }
+  const install: Install = {
+    reason: p.reason,
+    version: d.appVersion,
+    since: d.now(),
+  };
+  d.onProgress?.({ state: 'starting', install });
+  const failed = (message: string): ServiceState => ({
+    state: 'failed',
+    message,
+    install: { ...install, waited: d.now() - install.since },
+  });
   try {
     await d.runRiftd(['service', 'install'], await d.loginPath());
   } catch (e) {
-    return {
-      state: 'failed',
-      message: `没能注册后台服务：${e instanceof Error ? e.message : String(e)}`,
-    };
+    return failed(
+      `没能注册后台服务：${e instanceof Error ? e.message : String(e)}`,
+    );
   }
   const timeout = d.timeoutMs ?? 20_000;
   const deadline = d.now() + timeout;
@@ -162,12 +184,11 @@ export async function ensureService(d: Deps): Promise<ServiceState> {
     if (r.ok && r.data.riftd_version === d.appVersion)
       return { state: 'ready', managed: true };
     if (d.now() >= deadline)
-      return {
-        state: 'failed',
-        message: r.ok
+      return failed(
+        r.ok
           ? `后台服务还是旧版本 ${r.data.riftd_version}，应为 ${d.appVersion}`
           : `等了 ${Math.round(timeout / 1000)} 秒还是连不上后台服务`,
-      };
+      );
     await d.sleep(250);
   }
 }
