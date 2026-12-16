@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -441,9 +443,16 @@ func TestRemovedDeviceLogsOut(t *testing.T) {
 	if err := r.srv.Server.RemoveDevice(ctx, admin.DeviceCredential, m.Status().DeviceID); err != nil {
 		t.Fatal(err)
 	}
-	m.RefreshNow(m.Session())
+	// The background refresh may already have noticed the removal.
+	if sess := m.Session(); sess != nil {
+		m.RefreshNow(sess)
+	}
+	// The status turns logged out before the files are cleared, so wait for both.
 	deadline := time.Now().Add(5 * time.Second)
-	for m.Status().LoggedIn && time.Now().Before(deadline) {
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(filepath.Join(r.dir, "account.json")); !m.Status().LoggedIn && errors.Is(err, os.ErrNotExist) {
+			break
+		}
 		time.Sleep(10 * time.Millisecond)
 	}
 	r.mu.Lock()
@@ -663,5 +672,72 @@ func TestConcurrentTailnetAttachJoinsOnce(t *testing.T) {
 	defer mu.Unlock()
 	if created := len(nets) - before; created != 1 || attached != 1 {
 		t.Fatalf("created %d networks, attached %d times; want 1 and 1", created, attached)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// A device record from before device keys still has a working credential, but rift-server refuses it tokens.
+func TestRecordWithoutKeyLogsOut(t *testing.T) {
+	r := newRig(t)
+	var refuse atomic.Bool
+	r.opt.HTTP = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if refuse.Load() && req.URL.Path == "/v1/token" {
+			return &http.Response{StatusCode: http.StatusUnauthorized, Header: http.Header{"Content-Type": {"application/json"}},
+				Body: io.NopCloser(strings.NewReader(`{"error":"这台设备的登录已失效"}`)), Request: req}, nil
+		}
+		return http.DefaultTransport.RoundTrip(req)
+	})}
+	m := r.open(t)
+	if err := m.Login(context.Background(), r.login("admin", servertest.AdminPassword)); err != nil {
+		t.Fatal(err)
+	}
+	if len(adminDevices(t, r)) != 1 {
+		t.Fatal("device not listed after login")
+	}
+	m.Close()
+
+	refuse.Store(true)
+	m2 := r.open(t)
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(filepath.Join(r.dir, "account.json")); !m2.Status().LoggedIn && errors.Is(err, os.ErrNotExist) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if m2.Status().LoggedIn {
+		t.Fatal("a login the server refuses tokens to still looks logged in")
+	}
+	if _, err := os.Stat(filepath.Join(r.dir, "account.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("account.json kept")
+	}
+	if d := adminDevices(t, r); len(d) != 0 {
+		t.Fatalf("old record not removed on the server: %+v", d)
+	}
+}
+
+// A token refused for a moment of server trouble is not a reason to log out.
+func TestTokenServerErrorKeepsLogin(t *testing.T) {
+	r := newRig(t)
+	var fail atomic.Bool
+	r.opt.HTTP = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if fail.Load() && req.URL.Path == "/v1/token" {
+			return &http.Response{StatusCode: http.StatusInternalServerError, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{}`)), Request: req}, nil
+		}
+		return http.DefaultTransport.RoundTrip(req)
+	})}
+	m := r.open(t)
+	if err := m.Login(context.Background(), r.login("admin", servertest.AdminPassword)); err != nil {
+		t.Fatal(err)
+	}
+	m.Close()
+	fail.Store(true)
+	m2 := r.open(t)
+	m2.RefreshNow(m2.Session())
+	if !m2.Status().LoggedIn {
+		t.Fatal("a server error logged the device out")
 	}
 }

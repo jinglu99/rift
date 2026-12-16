@@ -613,7 +613,11 @@ func (m *Manager) RefreshNow(sess *Session) {
 			log.Printf("保存账号信息失败：%v", err)
 		}
 	}
-	_, _ = sess.Client.Token(ctx)
+	// The credential still works for a record from before device keys, but no token ever will (relay-and-connectivity.md 9.4).
+	if _, err := sess.Client.Token(ctx); serverclient.IsUnauthorized(err) {
+		go m.keyless(sess)
+		return
+	}
 	m.trustMu.Lock()
 	if read < m.trustApplied {
 		m.trustMu.Unlock()
@@ -644,6 +648,22 @@ func (m *Manager) removed(sess *Session) {
 		return
 	}
 	log.Printf("服务端已移除这台设备，退出登录")
+	m.stop(true)
+}
+
+// keyless logs out a login rift-server refuses tokens to, removing its record on the server so it does not linger as an offline device.
+func (m *Manager) keyless(sess *Session) {
+	m.op.Lock()
+	defer m.op.Unlock()
+	if m.Session() != sess {
+		return
+	}
+	log.Printf("服务端不给这台设备签发身份令牌（旧版本登录的设备记录，没有设备公钥），已退出登录，请重新登录")
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := sess.Client.Logout(ctx); err != nil && !serverclient.IsUnauthorized(err) {
+		log.Printf("通知服务端移除旧的设备记录失败，本机照常退出：%v", err)
+	}
 	m.stop(true)
 }
 

@@ -1014,3 +1014,22 @@ func TestRelayOnlyServerAndInfo(t *testing.T) {
 		t.Fatalf("no-transport login = %v, want ErrNoTransport", err)
 	}
 }
+
+// A record from before device keys keeps a working credential but is refused tokens (relay-and-connectivity.md 9.4).
+func TestTokenRefusedWithoutPubkey(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	resp, err := r.s.Login(ctx, protocol.LoginRequest{Login: "admin", Password: adminPass, Device: dev(protocol.KindComputer)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.s.db.ExecContext(ctx, `UPDATE devices SET pubkey = '' WHERE id = ?`, resp.DeviceID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.s.Trust(ctx, resp.DeviceCredential); err != nil {
+		t.Fatalf("trust for an old record = %v, want it to still work", err)
+	}
+	if _, err := r.s.Token(ctx, resp.DeviceCredential); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("token for an old record = %v, want ErrUnauthorized", err)
+	}
+}
