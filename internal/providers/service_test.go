@@ -15,9 +15,11 @@ import (
 
 // fakeBackend keeps what rift-server would, and records every request body so tests can look for leaked keys.
 type fakeBackend struct {
-	mu     sync.Mutex
-	resp   protocol.ProvidersResponse
-	down   bool
+	mu   sync.Mutex
+	resp protocol.ProvidersResponse
+	down bool
+	// stale makes every provider write lose to a concurrent one.
+	stale  bool
 	bodies []string
 }
 
@@ -47,6 +49,9 @@ func (f *fakeBackend) PutProvider(_ context.Context, p protocol.ProviderConfig) 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.record(p)
+	if f.stale {
+		return protocol.ProviderConfig{}, statusErr(409)
+	}
 	for i, cur := range f.resp.Providers {
 		if cur.ID == p.ID {
 			if cur.Revision != p.Revision {
@@ -271,5 +276,105 @@ func TestServiceDropsKeysOfDeletedProviders(t *testing.T) {
 	}
 	if has[v.Provider.ID] || !has[keep.Provider.ID] {
 		t.Fatalf("keys left on A = %v", has)
+	}
+}
+
+// orphaned seeds a provider whose home left the account, as after a computer is removed or joins again under a new ID.
+func orphaned(t *testing.T, srv *fakeBackend, keyOn *Service) {
+	t.Helper()
+	srv.resp = protocol.ProvidersResponse{
+		Providers: []protocol.ProviderConfig{{ID: "p_1", Kind: protocol.ProviderAnthropic, Name: "网关", BaseURL: "https://api.example.com",
+			Models: []protocol.ModelInfo{{ID: "claude-sonnet"}}, HomeDeviceID: "dev_old", Revision: 3}},
+		Routes: []protocol.ProviderDeviceRoute{{ProviderID: "p_1", DeviceID: "dev_a", Mode: protocol.RouteDirect}},
+	}
+	if keyOn != nil {
+		if err := keyOn.Secrets.Set("p_1", "sk-a"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestServiceAdoptsProviderWhoseHomeLeft(t *testing.T) {
+	ctx := context.Background()
+	a, b, srv := twoDevices(t)
+	orphaned(t, srv, a)
+	before, err := b.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before.Providers[0].Self.Ready {
+		t.Fatalf("B borrowing from a removed device must not be ready: %+v", before.Providers[0].Self)
+	}
+
+	v, err := a.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := v.Providers[0]; p.Provider.HomeDeviceID != "dev_a" || p.Self.Mode != protocol.RouteDirect || p.Self.Explicit || !p.Self.Ready {
+		t.Fatalf("A after adopting = %+v", p)
+	}
+	after, err := b.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st := after.Providers[0].Self; st.Mode != protocol.RouteVia || st.ViaDeviceID != "dev_a" || !st.Ready {
+		t.Fatalf("B after A adopted = %+v", st)
+	}
+	l, err := b.Launch(ctx, "p_1")
+	if err != nil || l.ViaDeviceID != "dev_a" {
+		t.Fatalf("B launch = %+v %v", l, err)
+	}
+	for _, body := range srv.bodies {
+		if strings.Contains(body, "sk-") {
+			t.Fatalf("a key reached the server: %s", body)
+		}
+	}
+}
+
+func TestServiceAdoptsOnlyWithKeyAndGoneHome(t *testing.T) {
+	ctx := context.Background()
+	cases := []struct {
+		name string
+		own  []string
+		home string
+		key  bool
+	}{
+		{"no key here", []string{"dev_a", "dev_b"}, "dev_old", false},
+		{"home still in the account", []string{"dev_a", "dev_b", "dev_old"}, "dev_old", true},
+		{"devices not read yet", nil, "dev_old", true},
+		{"already home", []string{"dev_a"}, "dev_a", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := &fakeBackend{}
+			a := &Service{Secrets: NewSecrets(filepath.Join(t.TempDir(), "provider-secrets.json")),
+				Account: func() (Backend, string, []string, bool) { return srv, "dev_a", tc.own, true }}
+			key := a
+			if !tc.key {
+				key = nil
+			}
+			orphaned(t, srv, key)
+			srv.resp.Providers[0].HomeDeviceID = tc.home
+			if _, err := a.List(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if len(srv.bodies) != 0 || srv.resp.Providers[0].HomeDeviceID != tc.home {
+				t.Fatalf("wrote %v, home now %s", srv.bodies, srv.resp.Providers[0].HomeDeviceID)
+			}
+		})
+	}
+}
+
+func TestServiceAdoptionLosingTheRaceKeepsListing(t *testing.T) {
+	ctx := context.Background()
+	a, _, srv := twoDevices(t)
+	orphaned(t, srv, a)
+	srv.stale = true
+	v, err := a.List(ctx)
+	if err != nil {
+		t.Fatalf("a lost adoption race must not fail the list: %v", err)
+	}
+	if v.Providers[0].Provider.HomeDeviceID != "dev_old" || !v.Providers[0].Self.Ready {
+		t.Fatalf("view after lost race = %+v", v.Providers[0])
 	}
 }

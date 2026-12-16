@@ -75,6 +75,9 @@ func (s *Service) account() (Backend, string, []string, error) {
 // fetch reads the server's copy, falling back to the last one when it is unreachable; synced says which.
 func (s *Service) fetch(ctx context.Context, b Backend) (protocol.ProvidersResponse, bool, error) {
 	resp, err := b.Providers(ctx)
+	if err == nil {
+		resp = s.adopt(ctx, b, resp)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err == nil {
@@ -88,6 +91,40 @@ func (s *Service) fetch(ctx context.Context, b Backend) (protocol.ProvidersRespo
 		return protocol.ProvidersResponse{}, false, err
 	}
 	return s.cache, false, nil
+}
+
+// adopt makes this device the home of providers whose home left the account while it holds their key, so the other devices
+// borrow from a device that can serve them again. It is a repair on the side of a read: a write that fails (another device
+// adopted first) leaves resp as read, and the next read sees the winner.
+func (s *Service) adopt(ctx context.Context, b Backend, resp protocol.ProvidersResponse) protocol.ProvidersResponse {
+	_, self, own, ok := s.Account()
+	// Without the account's devices read yet every home looks gone.
+	if !ok || self == "" || len(own) == 0 {
+		return resp
+	}
+	has, err := s.Secrets.Has()
+	if err != nil {
+		return resp
+	}
+	for i, p := range resp.Providers {
+		if !has[p.ID] || p.HomeDeviceID == self || slices.Contains(own, p.HomeDeviceID) {
+			continue
+		}
+		p.HomeDeviceID = self
+		stored, err := b.PutProvider(ctx, p)
+		if err != nil {
+			continue
+		}
+		resp.Providers[i] = stored
+		// The home goes direct by default; an explicit route left from before would read as a manual choice.
+		at := slices.IndexFunc(resp.Routes, func(r protocol.ProviderDeviceRoute) bool {
+			return r.ProviderID == p.ID && r.DeviceID == self && r.Mode == protocol.RouteDirect
+		})
+		if at >= 0 && b.PutProviderRoute(ctx, protocol.ProviderDeviceRoute{ProviderID: p.ID, DeviceID: self}) == nil {
+			resp.Routes = slices.Delete(resp.Routes, at, at+1)
+		}
+	}
+	return resp
 }
 
 // dropDeletedKeys removes keys of providers the account no longer has; deleted IDs are never reused. Caller holds s.mu.

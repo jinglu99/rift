@@ -148,3 +148,4 @@
 | [0097](0097-fork-worktree.md) | 分叉可新建 git worktree：放 `~/Rift/worktrees/<项目>-<哈希>/<分支>`，默认带上未提交的改动，只限设备主人；访问范围按对话文件夹，项目移出白名单后 worktree 任务也不能再用；git 不经 shell、失败回滚（位置和带改动负责人确认） | 生效 |
 | [0098](0098-context-usage-and-turn-time.md) | 上下文用量读 Claude 的 `get_context_usage`，每轮存一次、`/context` 实时读；运行时长包括等审批，只在客户端算 | 生效 |
 | [0099](0099-agent-install.md) | 一键安装 Agent：设备主人在设置里安装 Claude Code / agy，riftd 下载写死的官方脚本交给 bash、装到 `~/.local/bin`，命令查找兜底 `~/.local/bin`；登录用只跑登录命令的终端 | 生效 |
+| [0100](0100-provider-home-adoption.md) | 模型供应商的原始设备离开账号（被移除或重新加入换了 ID）后，读到列表时由手上有它密钥的设备把原始设备改成自己；还没读到账号设备时不接手，抢输了不影响读取 | 生效 |
