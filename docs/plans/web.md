@@ -88,7 +88,8 @@ rift-server
 - `POST /web/api/v1/login` `{login, password}`：沿用账号登录的密码校验和锁定；成功后新建会话：256 位随机值，库里只存 SHA-256（新表 `web_sessions(hash, user_id, created_at, last_used_at, expires_at)`，迁移只新增表），Cookie `rift_web`：`HttpOnly; Secure; SameSite=Strict; Path=/web/api`（`Secure` 的例外见下），30 天有效、每次使用顺延（我的判断）。
 - `POST /web/api/v1/logout`：删除会话、清 Cookie。改密码、管理员重置密码、停用账号时删除该用户全部会话并断开网关连接。
 - 防跨站请求：除 `GET` / `HEAD` 外，请求必须带 `X-Rift-Web: 1` 且 `Origin` 等于服务端自己的地址；WebSocket 升级必须 `Origin` 匹配（我的判断，和 SameSite=Strict 叠加）。
-- 实现时改：只有“明文 HTTP 且访问地址是回环地址（`127.0.0.1`、`::1`、`localhost`）”时不设 `Secure`，供本机开发和 e2e 使用；其余情况（包括经反向代理、带 `X-Forwarded-Proto` 的请求）一律 `Secure`。这样不需要 `--web-insecure` 开关，会话也不会在网络上明文传输。
+- 实现时改：只有“明文 HTTP 且访问地址是回环地址（`127.0.0.1`、`::1`、`localhost`）”时不设 `Secure`，供本机开发和 e2e 使用；其余情况（包括经反向代理、带 `X-Forwarded-Proto` 的请求）一律 `Secure`。这样不需要 `--web-insecure` 开关。
+- 真机试用后再改（决策 0088，负责人 2026-12-16 确认）：浏览器在局域网 IP 的明文 http 上会丢掉带 `Secure` 的 Cookie，登录后存不下会话。明文 HTTP 访问私有网段（`10/8`、`172.16/12`、`192.168/16`、`fc00::/7`）和 tailnet（`100.64/10`）地址时也不设 `Secure`；公网 IP、域名、HTTPS、反向代理仍然 `Secure`。代价是局域网里会话 Cookie 明文传输。
 
 #### 接口形状（和 riftd 本地接口一致）
 
@@ -193,4 +194,5 @@ rift-server
 | 2026-12-16 | 初稿：浏览器内跑网页节点、端到端加密 |
 | 2026-12-16 | 负责人确认 Q1 选“服务端替浏览器连设备”、Q3 网页登录不进“我的设备”，改为服务端网页网关 |
 | 2026-12-16 | 实现时修正：Cookie `Secure` 只对本机明文访问放宽（去掉 `--web-insecure`）；不做 `server-info`；网关不做公钥固定；模型供应商归入 2.1；浏览器面板只给说明。集成测试发现经中转打开的终端一连上就断（中转流的读超时会掐断连接，桌面端看别的设备的终端也受影响），已在 riftd 的中转客户端修好 |
+| 2026-12-16 | 真机试用：局域网 IP 明文 http 登录后存不下会话，Cookie `Secure` 的例外扩到私有网段和 tailnet 地址（决策 0088，负责人确认） |
 | 2026-12-16 | 负责人确认：模型供应商按 2.1 只给说明；“禁止经网页版访问本机”开关要做，另行排期 |

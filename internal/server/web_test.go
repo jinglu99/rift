@@ -389,3 +389,45 @@ func TestWebOff(t *testing.T) {
 		}
 	}
 }
+
+func TestWebSessionCookieSecure(t *testing.T) {
+	cases := []struct {
+		name   string
+		url    string
+		tls    bool
+		proto  string
+		secure bool
+	}{
+		{"loopback", "http://127.0.0.1:8090/", false, "", false},
+		{"localhost", "http://localhost:8090/", false, "", false},
+		{"ipv6 loopback", "http://[::1]:8090/", false, "", false},
+		{"private 192.168", "http://192.168.0.8:8090/", false, "", false},
+		{"private 10", "http://10.1.2.3/", false, "", false},
+		{"private 172.16", "http://172.20.0.5:8090/", false, "", false},
+		{"ipv6 ula", "http://[fd12:3456::8]:8090/", false, "", false},
+		{"tailnet", "http://100.101.102.103:8090/", false, "", false},
+		{"public ip", "http://203.0.113.7:8090/", false, "", true},
+		{"public ipv6", "http://[2001:db8::7]:8090/", false, "", true},
+		{"hostname", "http://rift.example.com/", false, "", true},
+		{"private name", "http://devbox.lan:8090/", false, "", true},
+		{"https private", "https://192.168.0.8:8090/", true, "", true},
+		{"https public", "https://rift.example.com/", true, "", true},
+		{"proxy https private", "http://192.168.0.8:8090/", false, "https", true},
+		{"proxy http public", "http://203.0.113.7/", false, "http", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest("POST", tc.url+"web/api/v1/login", nil)
+			if !tc.tls {
+				r.TLS = nil
+			}
+			if tc.proto != "" {
+				r.Header.Set("X-Forwarded-Proto", tc.proto)
+			}
+			ck := (&Server{}).sessionCookie(r, "v", 60)
+			if ck.Secure != tc.secure {
+				t.Fatalf("Secure = %v, want %v", ck.Secure, tc.secure)
+			}
+		})
+	}
+}

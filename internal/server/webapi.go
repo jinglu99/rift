@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 
@@ -169,7 +170,7 @@ func (s *Server) withWebSession(f func(http.ResponseWriter, *http.Request, calle
 	})
 }
 
-// sessionCookie is Secure except on plain HTTP to a loopback address, so a session never travels unencrypted across a network.
+// sessionCookie is Secure except on plain HTTP to a loopback, private-network or tailnet address: browsers drop Secure cookies from such http origins, and the owner accepted LAN cleartext (decision 0088).
 func (s *Server) sessionCookie(r *http.Request, value string, maxAge int) *http.Cookie {
 	return &http.Cookie{
 		Name:     webCookie,
@@ -177,12 +178,14 @@ func (s *Server) sessionCookie(r *http.Request, value string, maxAge int) *http.
 		Path:     webAPIPrefix,
 		MaxAge:   maxAge,
 		HttpOnly: true,
-		Secure:   !plainLoopback(r),
+		Secure:   !plainLocalNetwork(r),
 		SameSite: http.SameSiteStrictMode,
 	}
 }
 
-func plainLoopback(r *http.Request) bool {
+var tailnetRange = netip.MustParsePrefix("100.64.0.0/10")
+
+func plainLocalNetwork(r *http.Request) bool {
 	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") != "" {
 		return false
 	}
@@ -193,6 +196,10 @@ func plainLoopback(r *http.Request) bool {
 	if host == "localhost" {
 		return true
 	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return false
+	}
+	ip = ip.Unmap()
+	return ip.IsLoopback() || ip.IsPrivate() || tailnetRange.Contains(ip)
 }
