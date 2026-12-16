@@ -242,6 +242,8 @@ export type Rift = {
   onTerminal(handle: string, f: (ev: TerminalEvent) => void): () => void;
   // Loads a task's stored events into the stream as one history notice (decision 0095).
   loadHistory(device: string, id: string): Promise<Reply<null>>;
+  // deviceInfo reads that device's own info, newer than the device list's copy.
+  deviceInfo(device: string): Promise<Reply<Info>>;
   // installAgent starts installing the agent on that device (owner only); installState reports how it is going.
   installAgent(
     device: string,

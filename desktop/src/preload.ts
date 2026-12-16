@@ -127,6 +127,7 @@ const rift: Rift = {
   },
   loadHistory: (device, id) =>
     ipcRenderer.invoke('riftd:load-history', device, id),
+  deviceInfo: (device) => ipcRenderer.invoke('riftd:device-info', device),
   installAgent: (device, kind) =>
     ipcRenderer.invoke('riftd:install-agent', device, kind),
   installState: (device, kind) =>

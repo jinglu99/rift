@@ -33,3 +33,15 @@ export function agentAction(
     };
   return { type: 'install' };
 }
+
+// watchAgent says whether the row should read the device's own info: the device list reaches other devices only on a heartbeat.
+export function watchAgent(
+  device: string,
+  a: AgentInfo,
+  st: AgentInstallState | undefined,
+  login: boolean,
+): boolean {
+  if (device === '') return false;
+  if (login) return a.installed && !a.logged_in;
+  return st?.status === 'done' && !a.installed;
+}

@@ -554,6 +554,9 @@ app.whenReady().then(() => {
         rows,
       ),
   );
+  ipcMain.handle('riftd:device-info', (_e, device: string) =>
+    call(routes.deviceInfo(device)),
+  );
   ipcMain.handle('riftd:install-agent', (_e, device: string, kind: string) =>
     call(routes.installAgent(device, kind)),
   );

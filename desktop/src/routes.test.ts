@@ -205,6 +205,11 @@ describe('routes', () => {
       { method: 'GET', path: `${T}/events?since=20&limit=1000` },
     ],
     [
+      'device info',
+      routes.deviceInfo('n/1'),
+      { method: 'GET', path: '/v1/devices/n%2F1/v1/info' },
+    ],
+    [
       'install agent',
       routes.installAgent('n/1', 'claude-code'),
       {

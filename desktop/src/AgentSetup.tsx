@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { agentAction } from '../../shared/agentinstall';
+import { agentAction, watchAgent } from '../../shared/agentinstall';
 import { agentLabel, agentStatus } from '../../shared/devices';
 import type { AgentInfo, AgentInstallState } from '../../shared/types';
 import { TerminalPanel } from './panels/TerminalPanel';
@@ -12,7 +12,12 @@ export function AgentSetup(props: {
   // start is what the user asked for elsewhere (the Agent profiles list): do it on arrival.
   start?: 'install' | 'login';
 }) {
-  const { device, a, mine, start } = props;
+  const { device, mine, start } = props;
+  // fresh is the device's own answer, read while the device list's copy is known to lag behind.
+  const [fresh, setFresh] = useState<AgentInfo>();
+  const a = fresh ?? props.a;
+  // Once the list moves on, it is the source again.
+  useEffect(() => setFresh(undefined), [props.a.installed, props.a.logged_in]);
   const [st, setSt] = useState<AgentInstallState>();
   const [err, setErr] = useState('');
   const [login, setLogin] = useState(start === 'login');
@@ -33,6 +38,24 @@ export function AgentSetup(props: {
       clearInterval(t);
     };
   }, [device, a.kind, mine, running]);
+
+  const watch = mine && watchAgent(device, a, st, login);
+  useEffect(() => {
+    if (!watch) return;
+    let live = true;
+    const t = setInterval(
+      () =>
+        void window.rift.deviceInfo(device).then((r) => {
+          const got = r.ok && r.data.agents?.find((x) => x.kind === a.kind);
+          if (live && got) setFresh(got);
+        }),
+      2000,
+    );
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [device, a.kind, watch]);
 
   const install = async () => {
     setErr('');

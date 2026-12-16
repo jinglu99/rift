@@ -281,6 +281,7 @@ export function createWebRift(d: WebDeps): Rift {
         cols,
         rows,
       ),
+    deviceInfo: (device) => call(routes.deviceInfo(device)),
     installAgent: (device, kind) => call(routes.installAgent(device, kind)),
     installState: (device, kind) => call(routes.installState(device, kind)),
     terminalInput: (handle, text) =>

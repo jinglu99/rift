@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agentAction } from '../../shared/agentinstall';
+import { agentAction, watchAgent } from '../../shared/agentinstall';
 import type { AgentInfo, AgentInstallState } from '../../shared/types';
 
 const claude = (over: Partial<AgentInfo> = {}): AgentInfo => ({
@@ -72,5 +72,54 @@ describe('agentAction', () => {
     expect(agentAction(claude({ installed: true }), undefined, false)).toEqual({
       type: 'none',
     });
+  });
+});
+
+describe('watchAgent', () => {
+  const done = state({ status: 'done' });
+  it.each([
+    [
+      'remote, installed but the list has not noticed',
+      'd_B',
+      claude(),
+      done,
+      false,
+      true,
+    ],
+    ['this device is read directly', '', claude(), done, false, false],
+    [
+      'remote, still installing',
+      'd_B',
+      claude(),
+      state({ status: 'running' }),
+      false,
+      false,
+    ],
+    [
+      'remote, the list already shows it',
+      'd_B',
+      claude({ installed: true }),
+      done,
+      false,
+      false,
+    ],
+    [
+      'remote, signing in',
+      'd_B',
+      claude({ installed: true }),
+      undefined,
+      true,
+      true,
+    ],
+    [
+      'remote, signed in',
+      'd_B',
+      claude({ installed: true, logged_in: true }),
+      undefined,
+      true,
+      false,
+    ],
+  ] as const)('%s', (_name, device, a, st, login, want) => {
+    expect(watchAgent(device, a, st, login)).toBe(want);
   });
 });
