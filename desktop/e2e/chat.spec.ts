@@ -30,7 +30,7 @@ async function say(page: Page, prompt: string) {
 // The chat's folder, from the fake agent's reply to [[pwd]], read once the reply has streamed in full.
 async function folderOf(page: Page): Promise<string> {
   const reply = page.getByText(/^cwd: /);
-  await expect(reply).toHaveText(/\/对话\/\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/);
+  await expect(reply).toHaveText(/\/chats\/\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/);
   return (await reply.textContent())!.replace(/^cwd: /, '').trim();
 }
 
@@ -41,7 +41,7 @@ test('a chat picked in 新建 starts a chat in its own folder; archiving asks, d
   await expect(picker(page)).toHaveText('对话');
   await say(page, '[[pwd]]');
   const folder = await folderOf(page);
-  expect(folder).toMatch(/\/Rift\/对话\/\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/);
+  expect(folder).toMatch(/\/Rift\/chats\/\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/);
   expect(fs.existsSync(folder)).toBe(true);
 
   const chats = tasks(page).getByRole('region', { name: '对话' });
