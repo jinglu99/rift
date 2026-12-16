@@ -44,6 +44,7 @@
 | [agent-images.md](plans/agent-images.md) | 对话页显示 Agent 返回的图片：工具结果图片和回答里的本地图片（决策 0065，已完成） |
 | [agent-media-links.md](plans/agent-media-links.md) | Agent 主动交付图片（MCP）、回答里的路径和网址可点击（决策 0066、0067） |
 | [chat.md](plans/chat.md) | 对话：不选项目也能让 Agent 干活（已确认，决策 0070） |
+| [chat-root.md](plans/chat-root.md) | 对话文件夹改用英文名、可在设置里换位置（决策 0087） |
 | [web.md](plans/web.md) | 网页版：rift-server 托管网页，浏览器登录后经网页网关使用，界面和功能与桌面端一致（进行中，决策 0076、0077） |
 
 ## feedback
