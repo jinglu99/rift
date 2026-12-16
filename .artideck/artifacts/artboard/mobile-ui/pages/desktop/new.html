@@ -11,16 +11,9 @@
   .big { max-width: 720px; width: 100%; margin: 0 auto; position: relative; }
   .big .box { max-width: none; }
   .big .ph { min-height: 88px; color: var(--color-text); }
-  .pick.lbl { border: 0.5px solid var(--color-separator); background: var(--color-bg); }
-  .pick.lbl b { font-weight: 400; color: var(--color-text-tertiary); margin-right: 2px; }
-  .pick.open { border-color: var(--color-text); color: var(--color-text); }
-  .fields { display: grid; grid-template-columns: 0.9fr 1fr 1.35fr 1.35fr 0.9fr 32px; gap: 4px; align-items: center; margin: 4px -4px 0 -8px; padding-top: 8px; border-top: 0.5px solid var(--color-separator); }
-  .fld { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 5px 8px; border-radius: var(--radius-control); }
-  .fld.open { background: var(--color-fill); }
-  .fl { font: 400 11px/14px var(--font-body); color: var(--color-text-tertiary); }
-  .fv { display: flex; align-items: center; gap: 5px; min-width: 0; font: 500 13px/18px var(--font-body); color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .fv.mono { font: 400 12.5px/18px var(--font-mono); }
-  .menu { position: absolute; top: calc(100% + 6px); left: 118px; width: 340px; background: var(--color-surface); border: 0.5px solid var(--color-separator); border-radius: var(--radius-container); box-shadow: 0 16px 40px rgba(0,0,0,0.14); padding: 6px; z-index: 2; }
+  .big .bar { flex-wrap: wrap; row-gap: 2px; margin-top: 6px; }
+  .pick.open { background: var(--color-fill); color: var(--color-text); }
+  .menu { position: absolute; bottom: 64px; left: 82px; width: 340px; background: var(--color-surface); border: 0.5px solid var(--color-separator); border-radius: var(--radius-container); box-shadow: 0 16px 40px rgba(0,0,0,0.14); padding: 6px; z-index: 2; }
   .mh { padding: 8px 10px 6px; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
   .mi { display: grid; grid-template-columns: 16px 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: var(--radius-control); }
   .mi.on { background: var(--color-fill); }
@@ -33,11 +26,11 @@
   .rr { display: flex; gap: 8px; flex-wrap: wrap; }
   .pico { display: inline-grid; flex: none; place-items: center; width: 16px; height: 16px; border-radius: 4px; color: #fff; font: 600 10px/1 var(--font-body); }
   .t0 { background: var(--color-auto); } .t1 { background: var(--color-done); } .t2 { background: var(--color-awaiting); } .t3 { background: var(--color-attention); } .t4 { background: var(--color-text-secondary); }
-  .pmenu { position: absolute; bottom: 64px; left: 330px; width: 300px; background: var(--color-surface); border: 0.5px solid var(--color-separator); border-radius: var(--radius-container); box-shadow: 0 16px 40px rgba(0,0,0,0.14); padding: 4px; z-index: 2; }
+  .pmenu { position: absolute; bottom: 64px; left: 372px; width: 300px; background: var(--color-surface); border: 0.5px solid var(--color-separator); border-radius: var(--radius-container); box-shadow: 0 16px 40px rgba(0,0,0,0.14); padding: 4px; z-index: 2; }
   .pmenu div { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; font: 400 13px/20px var(--font-body); }
   .pmenu div.on { background: var(--color-fill); }
   .pmenu .add { color: var(--color-text-tertiary); }
-  .tip { position: absolute; bottom: 30px; left: 360px; padding: 4px 8px; border-radius: 6px; background: var(--color-text); color: var(--color-surface); font: 400 11px/16px var(--font-mono); }
+  .tip { position: absolute; bottom: 2px; left: 380px; padding: 4px 8px; border-radius: 6px; background: var(--color-text); color: var(--color-surface); font: 400 11px/16px var(--font-mono); }
   .initopt { display: flex; align-items: center; gap: 6px; margin-top: 8px; font: 400 12px/18px var(--font-body); color: var(--color-text-secondary); }
   .rc { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: var(--radius-control); background: var(--color-surface); border: 0.5px solid var(--color-separator); font: 400 12px/16px var(--font-mono); color: var(--color-text-secondary); }
 </style>
@@ -52,17 +45,18 @@
       <div class="big">
         <div class="box">
           <div class="ph">把 riftd 的事件推送改成按会话限流，单个会话每秒最多 50 条，超出的合并成一条摘要。</div>
-          <div class="fields">
-            <div class="fld"><span class="fl">执行设备</span><span class="fv mono"><ryugi-icon name="laptop" size="13"></ryugi-icon>mbp</span></div>
-            <div class="fld open"><span class="fl">Agent 额度</span><span class="fv mono"><ryugi-icon name="server" size="13"></ryugi-icon>gpu-box<ryugi-icon name="chevron-up" size="12"></ryugi-icon></span></div>
-            <div class="fld"><span class="fl">引擎</span><span class="fv">Claude Code · Opus 5.5</span></div>
-            <div class="fld" id="pfld"><span class="fl">项目</span><span class="fv"><span class="pico t3">R</span>Rift</span></div>
-            <div class="fld"><span class="fl">权限</span><span class="fv">自动</span></div>
+          <div class="bar">
+            <span class="pick" aria-label="添加附件"><ryugi-icon name="paperclip" size="14"></ryugi-icon></span>
+            <span class="pick mono"><ryugi-icon name="laptop" size="13"></ryugi-icon>mbp</span>
+            <span class="pick mono open" id="afld">Agent：gpu-box<ryugi-icon name="chevron-down" size="12"></ryugi-icon></span>
+            <span class="pick">Claude Code · Opus 5.5<ryugi-icon name="chevron-down" size="11"></ryugi-icon></span>
+            <span class="pick" id="pfld"><span class="pico t3">R</span>Rift</span>
+            <span class="pick" title="权限：自动"><ryugi-icon name="shield-check" size="14"></ryugi-icon></span>
+            <span class="grow"></span>
             <span class="send" aria-label="开始"><ryugi-icon name="arrow-up" size="16"></ryugi-icon></span>
           </div>
         </div>
         <div class="initopt"><input type="checkbox" checked />运行初始化脚本</div>
-        <div class="initopt" style="margin-top:4px"><input type="checkbox" />先出计划，确认后再动手</div>
         <div class="pmenu" id="pmenu">
           <div class="on"><span class="pico t3">R</span>Rift</div>
           <div><span class="pico t0">网</span>网站前端</div>
@@ -98,7 +92,7 @@
   var props = window.ryugiProps || {};
   if (props.project) {
     document.getElementById('amenu').remove();
-    document.querySelector('.fld.open').classList.remove('open');
+    document.getElementById('afld').classList.remove('open');
     document.getElementById('pfld').classList.add('open');
   } else document.getElementById('pmenu').remove();
   if (!props.tip) document.getElementById('ptip').remove();

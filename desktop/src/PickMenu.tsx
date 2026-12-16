@@ -16,6 +16,7 @@ export type PickItem =
       hint?: string;
       icon?: IconName;
       checked: boolean;
+      disabled?: boolean;
       onPick: () => void;
     };
 
@@ -74,7 +75,7 @@ export function PickMenu(props: {
     if (!step || !menu.current) return;
     e.preventDefault();
     const items = [
-      ...menu.current.querySelectorAll<HTMLButtonElement>('button'),
+      ...menu.current.querySelectorAll<HTMLButtonElement>('button:enabled'),
     ];
     const i = items.indexOf(document.activeElement as HTMLButtonElement);
     items[(i + step + items.length) % items.length]?.focus();
@@ -118,6 +119,7 @@ export function PickMenu(props: {
                   it.kind === 'radio' ? 'menuitemradio' : 'menuitemcheckbox'
                 }
                 aria-checked={it.checked}
+                disabled={it.disabled}
                 onClick={() => {
                   setAt(null);
                   it.onPick();

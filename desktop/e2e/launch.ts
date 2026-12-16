@@ -5,7 +5,13 @@ import { createRequire } from 'node:module';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { type Browser, chromium, type Page, test } from '@playwright/test';
+import {
+  type Browser,
+  chromium,
+  expect,
+  type Page,
+  test,
+} from '@playwright/test';
 import { type FakeRiftd, startFakeRiftd } from './fake-riftd';
 
 const repo = path.resolve(__dirname, '..', '..');
@@ -401,6 +407,27 @@ export async function openNewTask(page: Page) {
   const back = page.getByRole('button', { name: '返回任务' });
   if (await back.isVisible()) await back.click();
   await page.getByRole('button', { name: /^新建任务/ }).click();
+}
+
+// pick opens a composer menu, such as 执行设备 or 权限模式, and picks one choice in it.
+export async function pick(page: Page, menu: string, choice: string) {
+  await page.getByRole('button', { name: menu, exact: true }).click();
+  await page
+    .getByRole('menu', { name: menu })
+    .getByRole('menuitemradio', { name: choice })
+    .click();
+}
+
+// expectPicked checks which choice a composer menu has, then closes it again.
+export async function expectPicked(page: Page, menu: string, choice: string) {
+  await page.getByRole('button', { name: menu, exact: true }).click();
+  await expect(
+    page
+      .getByRole('menu', { name: menu })
+      .getByRole('menuitemradio', { checked: true }),
+  ).toContainText(choice);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu', { name: menu })).toHaveCount(0);
 }
 
 // openSettings opens one settings category from anywhere.

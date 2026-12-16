@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { launch, openNewTask, reloadToTasks, type Rig } from './launch';
+import { launch, openNewTask, reloadToTasks, type Rig, pick } from './launch';
 
 let rig: Rig | undefined;
 test.afterEach(async () => {
@@ -13,7 +13,7 @@ async function newTask(rig: Rig, prompt: string, mode?: string) {
   await expect(
     page.getByRole('button', { name: '项目', exact: true }),
   ).toHaveAttribute('title', rig.workdir);
-  if (mode) await page.getByLabel('权限').selectOption({ label: mode });
+  if (mode) await pick(page, '权限模式', mode);
   await page.getByLabel('要做的事').fill(prompt);
   await page.getByLabel('要做的事').press('Enter');
 }

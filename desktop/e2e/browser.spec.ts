@@ -10,6 +10,7 @@ import {
   reloadToTasks,
   riftdCall,
   type Rig,
+  pick,
 } from './launch';
 
 let rig: Rig | undefined;
@@ -160,7 +161,7 @@ test('the browser panel of a task on another device says it only opens pages of 
     { timeout: 20_000 },
   );
   await openNewTask(page);
-  await page.getByLabel('执行设备').selectOption({ label: 'box' });
+  await pick(page, '执行设备', 'box');
   await expect(
     page.getByRole('button', { name: '项目', exact: true }),
   ).toHaveAttribute('title', real);

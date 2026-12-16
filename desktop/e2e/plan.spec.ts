@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { launch, openNewTask, type Rig } from './launch';
+import { launch, openNewTask, type Rig, pick } from './launch';
 
 let rig: Rig | undefined;
 test.afterEach(async () => {
@@ -16,8 +16,11 @@ async function newTask(rig: Rig, prompt: string, plan = false) {
   await expect(
     page.getByRole('button', { name: '项目', exact: true }),
   ).toHaveAttribute('title', rig.workdir);
-  await page.getByLabel('权限').selectOption('auto');
-  if (plan) await page.getByLabel('先出计划，确认后再动手').check();
+  await pick(page, '权限模式', '自动');
+  if (plan) {
+    await togglePlan(rig);
+    await expectPlan(rig, true);
+  }
   await page.getByLabel('要做的事').fill(prompt);
   await page.getByLabel('要做的事').press('Enter');
 }

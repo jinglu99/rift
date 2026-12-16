@@ -6,6 +6,7 @@ import {
   openNewTask,
   openSettings,
   riftdCall,
+  pick,
 } from './launch';
 
 let close: (() => Promise<void>) | undefined;
@@ -30,13 +31,15 @@ test('the web app signs in, runs and approves a task on a device, opens its term
 
   // No "this device" anywhere: the task starts on box, in box's project.
   await openNewTask(page);
-  await expect(page.getByLabel('执行设备')).toContainText('box', {
+  await expect(
+    page.getByRole('button', { name: '执行设备', exact: true }),
+  ).toContainText('box', {
     timeout: 15_000,
   });
   await expect(
     page.getByRole('button', { name: '项目', exact: true }),
   ).toHaveAttribute('title', rig.workdir, { timeout: 20_000 });
-  await page.getByLabel('权限').selectOption({ label: '每次询问' });
+  await pick(page, '权限模式', '每次询问');
   await page.getByLabel('要做的事').fill('[[bash go test ./...]]');
   await page.getByLabel('要做的事').press('Enter');
 

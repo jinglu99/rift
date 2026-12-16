@@ -9,6 +9,8 @@ import {
   openNewTask,
   reloadToTasks,
   riftdCall,
+  pick,
+  expectPicked,
 } from './launch';
 
 let rig: Rig | undefined;
@@ -23,7 +25,7 @@ async function newTask(rig: Rig, prompt: string, mode?: string) {
   await expect(
     page.getByRole('button', { name: '项目', exact: true }),
   ).toHaveAttribute('title', rig.workdir);
-  if (mode) await page.getByLabel('权限').selectOption({ label: mode });
+  if (mode) await pick(page, '权限模式', mode);
   await page.getByLabel('要做的事').fill(prompt);
   await page.getByLabel('要做的事').press('Enter');
 }
@@ -46,7 +48,7 @@ test('a device that is not logged in opens on the login page; after logging in, 
   await form.getByRole('button', { name: '登录' }).click();
 
   await expect(page.getByText('要做什么？')).toBeVisible();
-  await expect(page.getByLabel('引擎')).toHaveValue('claude-code');
+  await expectPicked(page, 'Agent 和模型', 'Claude Code');
   await expect(page.getByText('还没有任务')).toBeVisible();
 });
 
@@ -96,10 +98,7 @@ test('new tasks default to 自动: reading a file goes through, a command still 
   rig = await launch();
   const { page } = rig;
   await openNewTask(page);
-  await expect(page.getByLabel('权限')).toHaveValue('auto');
-  await expect(page.getByLabel('权限').locator('option:checked')).toHaveText(
-    '自动',
-  );
+  await expectPicked(page, '权限模式', '自动');
   await newTask(rig, `[[read ${rig.workdir}/README.md]]`);
   const dock = page.getByRole('region', { name: '权限确认' });
   await expect(page.locator('.side-list .ic.done')).toHaveCount(1);

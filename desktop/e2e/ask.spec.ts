@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { launch, type Rig, openNewTask } from './launch';
+import { launch, type Rig, openNewTask, pick } from './launch';
 
 let rig: Rig | undefined;
 test.afterEach(async () => {
@@ -7,13 +7,13 @@ test.afterEach(async () => {
   rig = undefined;
 });
 
-async function newTask(rig: Rig, prompt: string, mode = 'ask') {
+async function newTask(rig: Rig, prompt: string, mode = '每次询问') {
   const { page } = rig;
   await openNewTask(page);
   await expect(
     page.getByRole('button', { name: '项目', exact: true }),
   ).toHaveAttribute('title', rig.workdir);
-  await page.getByLabel('权限').selectOption(mode);
+  await pick(page, '权限模式', mode);
   await page.getByLabel('要做的事').fill(prompt);
   await page.getByLabel('要做的事').press('Enter');
 }
@@ -24,7 +24,7 @@ const reply = (rig: Rig, text: string) =>
 test('answers single and multi choice questions even when everything is allowed', async () => {
   rig = await launch();
   const { page } = rig;
-  await newTask(rig, '[[ask]]', 'all');
+  await newTask(rig, '[[ask]]', '完全放行');
   const card = page.getByRole('region', { name: '提问' });
   await expect(card.getByText('Claude 有问题想问你')).toBeVisible();
   await expect(page.getByRole('region', { name: '权限确认' })).toHaveCount(0);
@@ -99,7 +99,7 @@ test('skipping the questions lets Claude carry on', async () => {
 test('approves a plan with ⌘↵', async () => {
   rig = await launch();
   const { page } = rig;
-  await newTask(rig, '[[plan]]', 'all');
+  await newTask(rig, '[[plan]]', '完全放行');
   const card = page.getByRole('region', { name: '计划审批' });
   await expect(card.getByText('计划已写好，等你确认')).toBeVisible();
   await expect(card.getByRole('heading', { name: '计划' })).toBeVisible();

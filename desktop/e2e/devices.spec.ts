@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { launch, riftdCall, openNewTask, openSettings } from './launch';
+import { launch, riftdCall, openNewTask, openSettings, pick } from './launch';
 
 let close: (() => Promise<void>) | undefined;
 test.afterEach(async () => {
@@ -85,11 +85,11 @@ test('a task runs on another device, chosen as the execution device, and its ter
   );
 
   await openNewTask(page);
-  await page.getByLabel('执行设备').selectOption({ label: 'box' });
+  await pick(page, '执行设备', 'box');
   await expect(
     page.getByRole('button', { name: '项目', exact: true }),
   ).toHaveAttribute('title', real);
-  await page.getByLabel('权限').selectOption({ label: '每次询问' });
+  await pick(page, '权限模式', '每次询问');
   await page.getByLabel('要做的事').fill('[[bash go test ./...]]');
   await page.getByLabel('要做的事').press('Enter');
 

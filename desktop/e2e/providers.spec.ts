@@ -1,5 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { launch, openNewTask, openSettings, type Rig } from './launch';
+import {
+  launch,
+  openNewTask,
+  openSettings,
+  type Rig,
+  pick,
+  expectPicked,
+} from './launch';
 
 let rig: Rig | undefined;
 test.afterEach(async () => {
@@ -13,7 +20,9 @@ test('add a model provider in settings, then run a new task on it', async () => 
   const { page } = r;
   await expect(page.getByText('要做什么？')).toBeVisible();
   // Before any provider exists, new task offers only the device's own sign-in.
-  await expect(page.getByLabel('额度')).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: '额度', exact: true }),
+  ).toHaveCount(0);
 
   await openSettings(page, '模型供应商');
   const section = page.getByRole('region', { name: '模型供应商' });
@@ -44,7 +53,7 @@ test('add a model provider in settings, then run a new task on it', async () => 
   await edit.getByRole('button', { name: '取消' }).click();
 
   await openNewTask(page);
-  await page.getByLabel('额度').selectOption({ label: '公司网关' });
+  await pick(page, '额度', '公司网关');
 
   // Turning it off on this device makes it unavailable for new tasks here.
   await openSettings(page, '模型供应商');
@@ -53,9 +62,14 @@ test('add a model provider in settings, then run a new task on it', async () => 
     '不使用',
   );
   await openNewTask(page);
+  await page.getByRole('button', { name: '额度', exact: true }).click();
   await expect(
-    page.getByLabel('额度').locator('option', { hasText: '公司网关' }),
+    page
+      .getByRole('menu', { name: '额度' })
+      .getByRole('menuitemradio', { name: '公司网关' })
+      .last(),
   ).toBeDisabled();
+  await page.keyboard.press('Escape');
   // A choice that went away is not silently swapped for the device's own sign-in.
   await page.getByLabel('要做的事').fill('不该开始');
   await page.getByLabel('要做的事').press('Enter');
@@ -68,10 +82,12 @@ test('add a model provider in settings, then run a new task on it', async () => 
   );
 
   await openNewTask(page);
-  await page.getByLabel('额度').selectOption({ label: '公司网关' });
-  await expect(page.getByLabel('Agent 设备')).toHaveCount(0);
-  await expect(page.getByLabel('模型')).toHaveValue('claude-sonnet');
-  await page.getByLabel('模型').selectOption('claude-opus');
+  await pick(page, '额度', '公司网关');
+  await expect(
+    page.getByRole('button', { name: 'Agent 设备', exact: true }),
+  ).toHaveCount(0);
+  await expectPicked(page, 'Agent 和模型', 'claude-sonnet');
+  await pick(page, 'Agent 和模型', 'claude-opus');
   await expect(
     page.getByText('Agent 使用模型供应商「公司网关」'),
   ).toBeVisible();

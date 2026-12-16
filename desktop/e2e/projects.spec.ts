@@ -7,6 +7,8 @@ import {
   openSettings,
   riftdCall,
   type Rig,
+  pick,
+  expectPicked,
 } from './launch';
 
 let rig: Rig | undefined;
@@ -172,7 +174,7 @@ test('a project group shows its buttons on hover: new task starts there, the men
   await expect(page.locator('.head .title:visible')).toHaveText('新建任务');
   const picker = page.getByRole('button', { name: '项目', exact: true });
   await expect(picker).toHaveAttribute('title', r.workdir);
-  await expect(page.getByLabel('执行设备')).toHaveValue('');
+  await expectPicked(page, '执行设备', '本机');
   await page.getByRole('button', { name: /^新建任务/ }).click();
   await expect(picker).toHaveAttribute('title', r.workdir);
 
@@ -257,7 +259,7 @@ test('the menu of a project on another device cannot open it in Finder', async (
     { timeout: 20_000 },
   );
   await openNewTask(page);
-  await page.getByLabel('执行设备').selectOption({ label: 'box' });
+  await pick(page, '执行设备', 'box');
   await expect(
     page.getByRole('button', { name: '项目', exact: true }),
   ).toHaveAttribute('title', real);
@@ -275,9 +277,7 @@ test('the menu of a project on another device cannot open it in Finder', async (
   await expect(finder).toContainText('项目在另一台设备上');
   await expect(page.getByRole('menuitem', { name: '复制路径' })).toBeEnabled();
   await page.getByRole('menuitem', { name: '新建任务' }).click();
-  await expect(
-    page.getByLabel('执行设备').locator('option:checked'),
-  ).toHaveText('box');
+  await expectPicked(page, '执行设备', 'box');
   await expect(
     page.getByRole('button', { name: '项目', exact: true }),
   ).toHaveAttribute('title', real);

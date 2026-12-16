@@ -12,7 +12,7 @@ import {
   quotaChoices,
   quotaProblem,
 } from '../../shared/providers';
-import { agentName, modeName } from '../../shared/format';
+import { agentName, agentShort, modeName } from '../../shared/format';
 import { DraftStrip, useDraftAttachments } from './AttachmentViews';
 import {
   canSendMessage,
@@ -20,6 +20,7 @@ import {
   readyAttachmentIds,
 } from './attachments';
 import { Icon } from './Icon';
+import { PickMenu, type PickItem } from './PickMenu';
 import { isWeb, noDeviceOnline } from './platform';
 import { ProjectIcon } from './ProjectIcon';
 import { SlashMenu, useSlash } from './SlashMenu';
@@ -61,6 +62,12 @@ export function choices(
 
 const NONE: Project[] = [];
 
+const modeIcon = {
+  ask: 'shield-ask',
+  auto: 'shield-check',
+  all: 'shield-open',
+} as const;
+
 // ProjectPicker is a drawn dropdown so each option can show the project's icon.
 function ProjectPicker(props: {
   projects: Project[];
@@ -72,7 +79,17 @@ function ProjectPicker(props: {
   onAdd?: () => void;
   onManage: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  // Where the list opens: fixed to the window, since the toolbar clips what overflows it.
+  const [at, setAt] = useState<{ left: number; bottom: number } | null>(null);
+  const open = !!at;
+  const setOpen = (o: boolean) => {
+    if (!o) return setAt(null);
+    const r = ref.current!.getBoundingClientRect();
+    setAt({
+      left: Math.max(8, Math.min(r.left, window.innerWidth - 268)),
+      bottom: window.innerHeight - r.top + 6,
+    });
+  };
   const ref = useRef<HTMLDivElement>(null);
   const labels = projectLabels(props.projects);
   const current = props.projects.find((p) => p.path === props.value);
@@ -83,11 +100,14 @@ function ProjectPicker(props: {
       if (!ref.current?.contains(e.target as Node)) setOpen(false);
     };
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const gone = () => setOpen(false);
     document.addEventListener('mousedown', close);
     document.addEventListener('keydown', esc);
+    window.addEventListener('resize', gone);
     return () => {
       document.removeEventListener('mousedown', close);
       document.removeEventListener('keydown', esc);
+      window.removeEventListener('resize', gone);
     };
   }, [open]);
 
@@ -97,33 +117,40 @@ function ProjectPicker(props: {
   };
 
   return (
-    <div className="fld ppick" ref={ref}>
-      <span className="fl">项目</span>
+    <div className="ppick" ref={ref}>
       <button
         type="button"
-        className="fv"
+        className="pick shrink"
         aria-label="项目"
         aria-haspopup="listbox"
         aria-expanded={open}
         title={current?.path}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => setOpen(!open)}
       >
         {props.value === CHAT ? (
           <>
-            <Icon name="message" size={16} />
-            <span className="fv">对话</span>
+            <Icon name="message" size={13} />
+            <span className="ell">对话</span>
           </>
         ) : current ? (
           <>
-            <ProjectIcon name={current.name} size={16} />
-            <span className="fv">{labels.get(current.path)}</span>
+            <ProjectIcon name={current.name} size={14} />
+            <span className="ell">{labels.get(current.path)}</span>
           </>
         ) : (
-          <span className="fv">{props.empty}</span>
+          <>
+            <Icon name="folder" size={13} />
+            <span className="ell">{props.empty}</span>
+          </>
         )}
       </button>
       {open && (
-        <div className="slash" role="listbox" aria-label="选择项目">
+        <div
+          className="slash"
+          role="listbox"
+          aria-label="选择项目"
+          style={{ position: 'fixed', right: 'auto', ...at }}
+        >
           {props.chat && (
             <div
               role="option"
@@ -245,6 +272,14 @@ export function NewTask(props: {
     : quota.id
       ? (models[0]?.id ?? '')
       : '';
+  const modelItems = [
+    ...(quota.id || models.length === 0 ? [] : [{ id: '', label: '默认模型' }]),
+    ...models.map((m) => ({ id: m.id, label: modelLabel(m) })),
+  ];
+  const modelText =
+    modelItems.find((m) => m.id === pickedModel)?.label ?? '默认模型';
+  // Quota tasks always run Claude Code.
+  const shownAgent: AgentKind = quota.id ? 'claude-code' : engine;
 
   const projects = props.projects[target] ?? NONE;
   const { onProjects } = props;
@@ -408,150 +443,195 @@ export function NewTask(props: {
                 }
               }}
             />
-            <div className="fields">
-              <label className="fld">
-                <span className="fl">执行设备</span>
-                <select
-                  className="fv mono"
-                  aria-label="执行设备"
-                  value={chosen.id}
-                  onChange={(e) => pickDevice(e.target.value)}
+            <div className="bar">
+              <div className="opts">
+                <button
+                  type="button"
+                  className="pick"
+                  aria-label="添加附件"
+                  title="添加图片或文件"
+                  disabled={busy || !props.online}
+                  onClick={() => void att.pick()}
                 >
-                  {options.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.name}
-                      {o.id ? '' : '（本机）'}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {(quotas.length > 1 || quota.id !== '') && (
-                <label className="fld">
-                  <span className="fl">额度</span>
-                  <select
-                    className="fv"
-                    aria-label="额度"
-                    value={quota.id}
-                    onChange={(e) => {
-                      setQuotaId(e.target.value);
-                      setModel('');
-                    }}
-                  >
-                    {!quotas.includes(quota) && (
-                      <option value={quota.id} disabled>
-                        {quota.name}（{quota.note}）
-                      </option>
-                    )}
-                    {quotas.map((q) => (
-                      <option key={q.id} value={q.id} disabled={!q.enabled}>
-                        {q.name}
-                        {q.note ? `（${q.note}）` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {!quota.id && (
-                <>
-                  <label className="fld">
-                    <span className="fl">Agent 设备</span>
-                    <select
-                      className="fv mono"
-                      aria-label="Agent 设备"
-                      value={host.id}
-                      onChange={(e) => {
-                        setAgentHostId(e.target.value);
-                        setModel('');
-                      }}
-                    >
-                      {hosts.map((h) => (
-                        <option key={h.id} value={h.id}>
-                          {h.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="fld">
-                    <span className="fl">引擎</span>
-                    <select
-                      className="fv"
-                      aria-label="引擎"
-                      value={engine}
-                      onChange={(e) => {
-                        setAgent(e.target.value as AgentKind);
-                        setModel('');
-                      }}
-                    >
-                      {engineList.map((e) => (
-                        <option
-                          key={e.kind}
-                          value={e.kind}
-                          disabled={!e.enabled}
-                        >
-                          {agentName[e.kind]}
-                          {e.note ? `（${e.note}）` : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </>
-              )}
-              {models.length > 0 && (
-                <label className="fld">
-                  <span className="fl">模型</span>
-                  <select
-                    className="fv"
-                    aria-label="模型"
-                    value={pickedModel}
-                    onChange={(e) => setModel(e.target.value)}
-                  >
-                    {!quota.id && <option value="">默认</option>}
-                    {models.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {modelLabel(m)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <ProjectPicker
-                projects={projects}
-                chat={canChat}
-                value={workdir}
-                empty={
-                  chosen.id
-                    ? '这台设备还没有项目，请在它上面添加'
-                    : '还没有项目'
-                }
-                onPick={pickProject}
-                onAdd={chosen.id || none ? undefined : () => void addProject()}
-                onManage={props.onManageProjects}
-              />
-              <label className="fld">
-                <span className="fl">权限</span>
-                <select
-                  className="fv"
-                  aria-label="权限"
-                  value={mode}
-                  onChange={(e) => setMode(e.target.value as PermissionMode)}
+                  <Icon name="paperclip" size={14} />
+                </button>
+                <PickMenu
+                  label="执行设备"
+                  className="mono shrink"
+                  title={`执行设备：${chosen.name}，文件和命令在这台设备上运行`}
+                  items={[
+                    { kind: 'heading', label: '执行设备' },
+                    ...options.map(
+                      (o): PickItem => ({
+                        kind: 'radio',
+                        label: o.name,
+                        hint: o.id ? undefined : '本机',
+                        checked: o.id === chosen.id,
+                        onPick: () => pickDevice(o.id),
+                      }),
+                    ),
+                  ]}
                 >
-                  {(Object.keys(modeName) as PermissionMode[]).map((m) => (
-                    <option key={m} value={m}>
-                      {modeName[m]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button
-                type="button"
-                className="pick"
-                aria-label="添加附件"
-                title="添加图片或文件"
-                disabled={busy || !props.online}
-                onClick={() => void att.pick()}
-              >
-                <Icon name="paperclip" size={14} />
-              </button>
+                  <Icon name="laptop" size={13} />
+                  <span className="ell hide-narrow">{chosen.name}</span>
+                </PickMenu>
+                {(quotas.length > 1 || quota.id !== '') && (
+                  <PickMenu
+                    label="额度"
+                    className="shrink first"
+                    title={`额度：${quota.name}`}
+                    items={[
+                      { kind: 'heading', label: 'Agent 用谁的额度' },
+                      ...(quotas.includes(quota) ? [] : [quota]).map(
+                        (q): PickItem => ({
+                          kind: 'radio',
+                          label: q.name,
+                          hint: q.note,
+                          checked: true,
+                          disabled: true,
+                          onPick: () => {},
+                        }),
+                      ),
+                      ...quotas.map(
+                        (q): PickItem => ({
+                          kind: 'radio',
+                          label: q.name,
+                          hint: q.note || undefined,
+                          checked: q.id === quota.id,
+                          disabled: !q.enabled,
+                          onPick: () => {
+                            setQuotaId(q.id);
+                            setModel('');
+                          },
+                        }),
+                      ),
+                    ]}
+                  >
+                    <Icon name="user" size={13} />
+                    <span className="ell">{quota.name}</span>
+                  </PickMenu>
+                )}
+                {!quota.id && hosts.length > 1 && (
+                  <PickMenu
+                    label="Agent 设备"
+                    className="mono shrink first"
+                    title="Agent 在哪台设备上运行；文件和命令仍在执行设备上"
+                    items={[
+                      { kind: 'heading', label: 'Agent 在哪台设备上运行' },
+                      ...hosts.map(
+                        (h): PickItem => ({
+                          kind: 'radio',
+                          label: h.name,
+                          checked: h.id === host.id,
+                          onPick: () => {
+                            setAgentHostId(h.id);
+                            setModel('');
+                          },
+                        }),
+                      ),
+                    ]}
+                  >
+                    <span className="ell">Agent：{host.name}</span>
+                  </PickMenu>
+                )}
+                <PickMenu
+                  label="Agent 和模型"
+                  className="shrink"
+                  title={`${agentName[shownAgent]} · ${modelText}`}
+                  items={[
+                    ...(quota.id
+                      ? []
+                      : [
+                          { kind: 'heading', label: 'Agent' } as PickItem,
+                          ...engineList.map(
+                            (e): PickItem => ({
+                              kind: 'radio',
+                              label: agentName[e.kind],
+                              hint: e.note || undefined,
+                              checked: e.kind === engine,
+                              disabled: !e.enabled,
+                              onPick: () => {
+                                setAgent(e.kind);
+                                setModel('');
+                              },
+                            }),
+                          ),
+                        ]),
+                    ...(modelItems.length > 0
+                      ? [
+                          ...(quota.id
+                            ? []
+                            : [{ kind: 'divider' } as PickItem]),
+                          { kind: 'heading', label: '模型' } as PickItem,
+                          ...modelItems.map(
+                            (m): PickItem => ({
+                              kind: 'radio',
+                              label: m.label,
+                              checked: m.id === pickedModel,
+                              onPick: () => setModel(m.id),
+                            }),
+                          ),
+                        ]
+                      : []),
+                  ]}
+                >
+                  <span className="ell">
+                    <span className="hide-tiny">
+                      <span className="long">{agentName[shownAgent]}</span>
+                      <span className="short">{agentShort[shownAgent]}</span>
+                      {' · '}
+                    </span>
+                    {modelText}
+                  </span>
+                  <span className="hide-tiny">
+                    <Icon name="down" size={11} />
+                  </span>
+                </PickMenu>
+                <ProjectPicker
+                  projects={projects}
+                  chat={canChat}
+                  value={workdir}
+                  empty={
+                    chosen.id
+                      ? '这台设备还没有项目，请在它上面添加'
+                      : '还没有项目'
+                  }
+                  onPick={pickProject}
+                  onAdd={
+                    chosen.id || none ? undefined : () => void addProject()
+                  }
+                  onManage={props.onManageProjects}
+                />
+                <PickMenu
+                  label="权限模式"
+                  className={plan ? 'on' : ''}
+                  title={`权限：${modeName[mode]}${plan ? '；先出计划：Agent 先写计划，你确认后再动手' : ''}`}
+                  items={[
+                    { kind: 'heading', label: '权限' },
+                    ...(Object.keys(modeName) as PermissionMode[]).map(
+                      (m): PickItem => ({
+                        kind: 'radio',
+                        label: modeName[m],
+                        icon: modeIcon[m],
+                        checked: mode === m,
+                        onPick: () => setMode(m),
+                      }),
+                    ),
+                    { kind: 'divider' },
+                    {
+                      kind: 'check',
+                      label: '先出计划',
+                      hint: '先写计划，你确认后再动手',
+                      icon: 'plan',
+                      checked: plan,
+                      onPick: () => setPlan((v) => !v),
+                    },
+                  ]}
+                >
+                  <Icon name={modeIcon[mode]} size={14} />
+                  {plan && <Icon name="plan" size={14} />}
+                </PickMenu>
+              </div>
               <button
                 className="send"
                 aria-label="开始"
@@ -564,14 +644,6 @@ export function NewTask(props: {
               </button>
             </div>
           </div>
-          <label className="init-opt">
-            <input
-              type="checkbox"
-              checked={plan}
-              onChange={(e) => setPlan(e.target.checked)}
-            />
-            先出计划，确认后再动手
-          </label>
           {hasScript && (
             <label className="init-opt">
               <input

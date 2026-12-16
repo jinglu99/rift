@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { fakePassword, fakeServer } from './fake-riftd';
-import { launch, openNewTask, openSettings, type Rig } from './launch';
+import { launch, openNewTask, openSettings, type Rig, pick } from './launch';
 
 let rig: Rig | undefined;
 test.afterEach(async () => {
@@ -327,7 +327,7 @@ test('a waiting task shows on the way back, and a narrow window folds the naviga
   rig = await launch();
   const { page } = rig;
   await openNewTask(page);
-  await page.getByLabel('权限').selectOption({ label: '每次询问' });
+  await pick(page, '权限模式', '每次询问');
   await page.getByLabel('要做的事').fill('[[bash go test ./...]]');
   await page.getByLabel('要做的事').press('Enter');
   await expect(page.getByText('想执行命令')).toBeVisible();

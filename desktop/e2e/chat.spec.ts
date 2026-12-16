@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import fs from 'node:fs';
-import { launch, openNewTask, openSettings, type Rig } from './launch';
+import { launch, openNewTask, openSettings, type Rig, pick } from './launch';
 
 let rig: Rig | undefined;
 test.afterEach(async () => {
@@ -101,7 +101,7 @@ test('chats from every device gather in the top group, each with its device name
   await expect(page.getByText('收到：本机上聊')).toBeVisible();
 
   await page.getByRole('button', { name: '新对话' }).click();
-  await page.getByLabel('执行设备').selectOption({ label: 'box' });
+  await pick(page, '执行设备', 'box');
   await expect(picker(page)).toHaveText('对话');
   await say(page, '[[pwd]]');
   expect(await folderOf(page)).toContain('/box/Rift/对话/');
