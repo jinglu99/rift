@@ -176,6 +176,32 @@ func TestParseSubagentParent(t *testing.T) {
 	}
 }
 
+// Models that keep their thinking private send empty thinking, which must not show up at all.
+func TestParseThinking(t *testing.T) {
+	for _, tc := range []struct {
+		name, line, want, text, parent string
+	}{
+		{"delta", `{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"先看 Since"}}}`, "thinking_delta", "先看 Since", ""},
+		{"empty delta", `{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":""}}}`, "", "", ""},
+		{"signature delta", `{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"signature_delta","signature":"abc"}}}`, "", "", ""},
+		{"block", `{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"先看 Since，再改","signature":"abc"}]}}`, "thinking", "先看 Since，再改", ""},
+		{"empty block", `{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"","signature":"abc"}]}}`, "", "", ""},
+		{"redacted block", `{"type":"assistant","message":{"content":[{"type":"redacted_thinking","data":"xyz"}]}}`, "", "", ""},
+		{"block then text", `{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"想"},{"type":"text","text":"答"}]}}`, "thinking,assistant_text", "想", ""},
+		{"sub delta", `{"type":"stream_event","parent_tool_use_id":"toolu_a","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"子"}}}`, "thinking_delta", "子", "toolu_a"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			evs := parseLine([]byte(tc.line), false)
+			if g := types(evs); g != tc.want {
+				t.Fatalf("got %q want %q", g, tc.want)
+			}
+			if len(evs) > 0 && (evs[0].Text != tc.text || evs[0].ParentToolUseID != tc.parent) {
+				t.Errorf("first event %+v", evs[0])
+			}
+		})
+	}
+}
+
 func TestParseTaskMessages(t *testing.T) {
 	for _, tc := range []struct {
 		name, line string

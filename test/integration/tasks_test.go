@@ -380,3 +380,30 @@ func TestRefusedLoginFailsTheTaskAtOnce(t *testing.T) {
 		t.Fatalf("reply %q", text)
 	}
 }
+
+func TestThinkingIsStoredAndReplayed(t *testing.T) {
+	r := newRiftd(t)
+	var task protocol.Task
+	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Chat: true, Agent: protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAsk, Prompt: "[[think]]", ClientMsgID: "c1"}, &task); code != 200 {
+		t.Fatalf("create: %d", code)
+	}
+	r.wait(task.ID, protocol.TaskIdle)
+	var deltas strings.Builder
+	var order []protocol.EventType
+	for _, e := range r.events(task.ID) {
+		switch e.Type {
+		case protocol.EventThinkingDelta:
+			deltas.WriteString(e.Text)
+			if len(order) == 0 || order[len(order)-1] != e.Type {
+				order = append(order, e.Type)
+			}
+		case protocol.EventThinking, protocol.EventAssistantText:
+			order = append(order, e.Type)
+		}
+	}
+	whole := lastOf(r.events(task.ID), protocol.EventThinking).Text
+	if fmt.Sprint(order) != "[thinking_delta thinking assistant_text]" || whole == "" || deltas.String() != whole {
+		t.Fatalf("order %v, deltas %q, thinking %q", order, deltas.String(), whole)
+	}
+}

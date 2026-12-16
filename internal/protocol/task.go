@@ -88,6 +88,10 @@ const (
 	// EventAPIRetry says a model request failed and the agent will retry it; only the Retry fields and
 	// HTTPStatus are set, never the error text (decision 0085).
 	EventAPIRetry EventType = "api_retry"
+	// EventThinkingDelta streams the agent's thinking in Text; models that keep their thinking private send none.
+	EventThinkingDelta EventType = "thinking_delta"
+	// EventThinking closes one stretch of thinking with its whole Text, which replaces the deltas.
+	EventThinking EventType = "thinking"
 )
 
 // StepStatus is how an agent task ended.

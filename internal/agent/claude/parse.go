@@ -82,6 +82,7 @@ type permissionRequest struct {
 type contentBlock struct {
 	Type      string          `json:"type"`
 	Text      string          `json:"text"`
+	Thinking  string          `json:"thinking"`
 	ID        string          `json:"id"`
 	Name      string          `json:"name"`
 	Input     map[string]any  `json:"input"`
@@ -104,8 +105,9 @@ type innerMessage struct {
 type streamEvent struct {
 	Type  string `json:"type"`
 	Delta struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
+		Type     string `json:"type"`
+		Text     string `json:"text"`
+		Thinking string `json:"thinking"`
 	} `json:"delta"`
 }
 
@@ -136,8 +138,14 @@ func parseMessage(m message, line []byte, customProvider bool) []protocol.Event 
 	case "stream_event":
 		var se streamEvent
 		_ = json.Unmarshal(m.Event, &se)
-		if se.Type == "content_block_delta" && se.Delta.Type == "text_delta" && se.Delta.Text != "" {
+		if se.Type != "content_block_delta" {
+			return nil
+		}
+		switch {
+		case se.Delta.Type == "text_delta" && se.Delta.Text != "":
 			return []protocol.Event{{Type: protocol.EventTextDelta, Text: se.Delta.Text}}
+		case se.Delta.Type == "thinking_delta" && se.Delta.Thinking != "":
+			return []protocol.Event{{Type: protocol.EventThinkingDelta, Text: se.Delta.Thinking}}
 		}
 		return nil
 	case "assistant":
@@ -150,6 +158,10 @@ func parseMessage(m message, line []byte, customProvider bool) []protocol.Event 
 			switch b.Type {
 			case "text":
 				out = append(out, protocol.Event{Type: protocol.EventAssistantText, Text: b.Text})
+			case "thinking":
+				if b.Thinking != "" {
+					out = append(out, protocol.Event{Type: protocol.EventThinking, Text: b.Thinking})
+				}
 			case "tool_use":
 				out = append(out, protocol.Event{Type: protocol.EventToolCall, Tool: b.Name, ToolUseID: b.ID, Input: b.Input})
 			}

@@ -221,6 +221,38 @@ func TestACPTurnPermissionInterruptResumeAndModel(t *testing.T) {
 	}
 }
 
+// agy streams thoughts as their own chunks; the stretch closes when the reply starts or the turn ends.
+func TestACPThinking(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	ctx := context.Background()
+	s, err := (&Adapter{Bin: fakeAgyBin}).Start(ctx, agent.SessionSpec{Workdir: home})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for _, tc := range []struct {
+		prompt, want, thinking string
+	}{
+		{"[[think]]", "thinking_delta:先看 thinking_delta:再改 thinking:先看再改 text_delta:想好了 assistant_text:想好了 turn_done:", "先看再改"},
+		{"[[thinkonly]]", "thinking_delta:只想不答 thinking:只想不答 turn_done:", "只想不答"},
+	} {
+		if err := s.Send(ctx, agent.UserInput{Text: tc.prompt}); err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, e := range until(t, s, protocol.EventTurnDone) {
+			switch e.Type {
+			case protocol.EventThinkingDelta, protocol.EventThinking, protocol.EventTextDelta, protocol.EventAssistantText, protocol.EventTurnDone:
+				got = append(got, string(e.Type)+":"+e.Text)
+			}
+		}
+		if g := strings.Join(got, " "); g != tc.want {
+			t.Errorf("%s events = %s\nwant %s", tc.prompt, g, tc.want)
+		}
+	}
+}
+
 func TestACPCrashReportsError(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

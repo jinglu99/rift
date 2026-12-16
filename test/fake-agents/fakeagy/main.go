@@ -10,6 +10,8 @@
 //	[[mode]]           replies "模式：<currentMode>"
 //	[[warn]]           streams an upstream "⚠ NOT_FOUND (code 404)" message with stopReason: "end_turn"
 //	[[crash]]          exits with code 4 mid-turn
+//	[[think]]          sends two agent_thought_chunk updates, then replies "想好了"
+//	[[thinkonly]]      sends one agent_thought_chunk and ends the turn without a reply
 package main
 
 import (
@@ -269,7 +271,20 @@ func (f *fakeAgy) handlePrompt(m rpcMsg) {
 		})
 	}
 
+	thought := func(s string) {
+		f.update(map[string]any{
+			"sessionUpdate": "agent_thought_chunk",
+			"content":       map[string]any{"type": "text", "text": s},
+		})
+	}
+
 	switch {
+	case text == "[[think]]":
+		thought("先看")
+		thought("再改")
+		chunk("想好了")
+	case text == "[[thinkonly]]":
+		thought("只想不答")
 	case text == "[[crash]]":
 		os.Exit(4)
 	case text == "[[warn]]":

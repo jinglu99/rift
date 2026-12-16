@@ -36,7 +36,9 @@ export type EventType =
   | 'init_script_done'
   | 'plan_mode'
   | 'model'
-  | 'api_retry';
+  | 'api_retry'
+  | 'thinking_delta'
+  | 'thinking';
 export type SendMode = 'queue' | 'steer';
 
 export type StepStatus = 'completed' | 'failed' | 'stopped';

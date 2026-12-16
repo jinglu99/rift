@@ -268,6 +268,8 @@ type session struct {
 	loading   bool
 	closed    bool
 	turnText  strings.Builder
+	// thinkText is the stretch of thinking still open; it closes when the reply or a tool call starts, or the turn ends.
+	thinkText strings.Builder
 	calls     map[string]chan rpcMsg
 	pending   map[string]pendingPerm
 }
@@ -476,17 +478,29 @@ func (s *session) handleUpdate(raw json.RawMessage) {
 	}
 	u := p.Update
 	switch u.SessionUpdate {
+	case "agent_thought_chunk":
+		var c struct {
+			Text string `json:"text"`
+		}
+		if json.Unmarshal(u.Content, &c) == nil && c.Text != "" {
+			s.mu.Lock()
+			s.thinkText.WriteString(c.Text)
+			s.mu.Unlock()
+			s.emit(protocol.Event{Type: protocol.EventThinkingDelta, Text: c.Text})
+		}
 	case "agent_message_chunk":
 		var c struct {
 			Text string `json:"text"`
 		}
 		if json.Unmarshal(u.Content, &c) == nil && c.Text != "" {
+			s.closeThinking()
 			s.mu.Lock()
 			s.turnText.WriteString(c.Text)
 			s.mu.Unlock()
 			s.emit(protocol.Event{Type: protocol.EventTextDelta, Text: c.Text})
 		}
 	case "tool_call":
+		s.closeThinking()
 		rawArgs := u.Args
 		if len(rawArgs) == 0 {
 			rawArgs = u.RawInput
@@ -594,6 +608,17 @@ func copyFirstString(m map[string]any, dst string, srcs ...string) {
 	}
 }
 
+// closeThinking sends the whole open stretch of thinking, if any, so clients replace its deltas.
+func (s *session) closeThinking() {
+	s.mu.Lock()
+	t := s.thinkText.String()
+	s.thinkText.Reset()
+	s.mu.Unlock()
+	if t != "" {
+		s.emit(protocol.Event{Type: protocol.EventThinking, Text: t})
+	}
+}
+
 func (s *session) Send(ctx context.Context, in agent.UserInput) error {
 	text := agent.TextWithFiles(in)
 	s.mu.Lock()
@@ -603,6 +628,7 @@ func (s *session) Send(ctx context.Context, in agent.UserInput) error {
 	}
 	sid := s.sessionID
 	s.turnText.Reset()
+	s.thinkText.Reset()
 	s.mu.Unlock()
 
 	go func() {
@@ -610,6 +636,7 @@ func (s *session) Send(ctx context.Context, in agent.UserInput) error {
 			"sessionId": sid,
 			"prompt":    []map[string]any{{"type": "text", "text": text}},
 		})
+		s.closeThinking()
 		s.mu.Lock()
 		full := s.turnText.String()
 		s.turnText.Reset()
