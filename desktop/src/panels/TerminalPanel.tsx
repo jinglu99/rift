@@ -3,6 +3,7 @@ import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { useEffect, useRef, useState } from 'react';
 import type { TerminalEvent } from '../rift';
+import type { AgentKind } from '../../../shared/types';
 import { terminalStatus, type TerminalView } from './terminalView';
 import { newId } from '../uuid';
 
@@ -16,9 +17,14 @@ export const forgetTerminal = (device: string, taskId: string) =>
 const cssVar = (name: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-// TerminalPanel is a shell in the task's project directory on its execution device (decision 0058).
-export function TerminalPanel(props: { device: string; taskId: string }) {
-  const { device, taskId } = props;
+// TerminalPanel is a shell in the task's project directory on its execution device (decision 0058),
+// or, given login, the agent's own login command on that device (decision 0095).
+export function TerminalPanel(props: {
+  device: string;
+  taskId: string;
+  login?: AgentKind;
+}) {
+  const { device, taskId, login } = props;
   const box = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<TerminalView>({
     state: 'connecting',
@@ -29,7 +35,7 @@ export function TerminalPanel(props: { device: string; taskId: string }) {
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const key = `${device}/${taskId}`;
+    const key = login ? `${device}/login:${login}` : `${device}/${taskId}`;
     const term = new Terminal({
       fontFamily: cssVar('--font-mono'),
       fontSize: 12,
@@ -70,14 +76,16 @@ export function TerminalPanel(props: { device: string; taskId: string }) {
       pending = window.setTimeout(() => fit.fit(), 100);
     });
     ro.observe(el);
-    void window.rift.openTerminal(
-      handle,
-      device,
-      taskId,
-      term.cols,
-      term.rows,
-      sessions.get(key) ?? '',
-    );
+    void (login
+      ? window.rift.openAgentLogin(handle, device, login, term.cols, term.rows)
+      : window.rift.openTerminal(
+          handle,
+          device,
+          taskId,
+          term.cols,
+          term.rows,
+          sessions.get(key) ?? '',
+        ));
     term.focus();
     return () => {
       window.clearTimeout(pending);
@@ -88,7 +96,7 @@ export function TerminalPanel(props: { device: string; taskId: string }) {
       void window.rift.detachTerminal(handle);
       term.dispose();
     };
-  }, [device, taskId, attempt]);
+  }, [device, taskId, login, attempt]);
 
   const again = () => {
     setView({ state: 'connecting', text: '正在连接…' });

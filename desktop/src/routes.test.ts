@@ -204,6 +204,24 @@ describe('routes', () => {
       routes.taskEvents('n/1', 't 1', 20, 1000),
       { method: 'GET', path: `${T}/events?since=20&limit=1000` },
     ],
+    [
+      'install agent',
+      routes.installAgent('n/1', 'claude-code'),
+      {
+        method: 'POST',
+        path: '/v1/devices/n%2F1/v1/agents/claude-code/install',
+      },
+    ],
+    [
+      'install state here',
+      routes.installState('', 'a/b'),
+      { method: 'GET', path: '/v1/agents/a%2Fb/install' },
+    ],
+    [
+      'agent login',
+      routes.agentLogin('n/1', 'agy'),
+      '/v1/devices/n%2F1/v1/agents/agy/login',
+    ],
   ];
   it.each(cases)('%s', (_name, got, want) => expect(got).toEqual(want));
 });

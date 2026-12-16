@@ -178,4 +178,10 @@ export const routes = {
   events: (device: string) => devicePath(device, '/v1/events'),
   taskEvents: (device: unknown, id: unknown, since: number, limit: number) =>
     r('GET', `${taskPath(device, id)}/events?since=${since}&limit=${limit}`),
+  installAgent: (device: unknown, kind: unknown) =>
+    r('POST', devicePath(s(device), `/v1/agents/${enc(kind)}/install`)),
+  installState: (device: unknown, kind: unknown) =>
+    r('GET', devicePath(s(device), `/v1/agents/${enc(kind)}/install`)),
+  agentLogin: (device: unknown, kind: unknown) =>
+    devicePath(s(device), `/v1/agents/${enc(kind)}/login`),
 };

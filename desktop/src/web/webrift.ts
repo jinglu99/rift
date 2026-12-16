@@ -63,6 +63,37 @@ export function createWebRift(d: WebDeps): Rift {
     terminals.get(handle)?.detach();
     terminals.delete(handle);
   };
+  const openTerm = (
+    key: string,
+    device: string,
+    path: string,
+    session: string,
+    cols: number,
+    rows: number,
+  ) => {
+    detach(key);
+    if (!device) {
+      for (const f of terminalListeners.get(key) ?? [])
+        f({ type: 'error', error: noLocal.error });
+      return;
+    }
+    const t = new TerminalClient(
+      path,
+      String(session ?? ''),
+      size(cols, 80),
+      size(rows, 24),
+      {
+        connect: (p) => webSocket(BASE + p, d.socket, d.fetch, d.origin),
+        onEvent: (ev) => {
+          for (const f of terminalListeners.get(key) ?? []) f(ev);
+        },
+        setTimeout: d.setTimeout,
+        clearTimeout: d.clearTimeout,
+      },
+    );
+    terminals.set(key, t);
+    t.open();
+  };
 
   let events: WebEvents | null = null;
   let watched: string[] = [];
@@ -232,31 +263,26 @@ export function createWebRift(d: WebDeps): Rift {
     commands: (device, agent, workdir) =>
       call(routes.commands(device, agent, workdir)),
     search: (device, q, workdir) => call(routes.search(device, q, workdir)),
-    openTerminal: async (handle, device, id, cols, rows, session) => {
-      const key = String(handle);
-      detach(key);
-      if (!device) {
-        for (const f of terminalListeners.get(key) ?? [])
-          f({ type: 'error', error: noLocal.error });
-        return;
-      }
-      const t = new TerminalClient(
+    openTerminal: async (handle, device, id, cols, rows, session) =>
+      openTerm(
+        String(handle),
+        device,
         routes.terminal(device, id),
-        String(session ?? ''),
-        size(cols, 80),
-        size(rows, 24),
-        {
-          connect: (p) => webSocket(BASE + p, d.socket, d.fetch, d.origin),
-          onEvent: (ev) => {
-            for (const f of terminalListeners.get(key) ?? []) f(ev);
-          },
-          setTimeout: d.setTimeout,
-          clearTimeout: d.clearTimeout,
-        },
-      );
-      terminals.set(key, t);
-      t.open();
-    },
+        session,
+        cols,
+        rows,
+      ),
+    openAgentLogin: async (handle, device, kind, cols, rows) =>
+      openTerm(
+        String(handle),
+        device,
+        routes.agentLogin(device, kind),
+        '',
+        cols,
+        rows,
+      ),
+    installAgent: (device, kind) => call(routes.installAgent(device, kind)),
+    installState: (device, kind) => call(routes.installState(device, kind)),
     terminalInput: (handle, text) =>
       terminals.get(String(handle))?.write(String(text)),
     resizeTerminal: (handle, cols, rows) =>

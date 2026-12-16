@@ -127,6 +127,19 @@ const rift: Rift = {
   },
   loadHistory: (device, id) =>
     ipcRenderer.invoke('riftd:load-history', device, id),
+  installAgent: (device, kind) =>
+    ipcRenderer.invoke('riftd:install-agent', device, kind),
+  installState: (device, kind) =>
+    ipcRenderer.invoke('riftd:install-state', device, kind),
+  openAgentLogin: (handle, device, kind, cols, rows) =>
+    ipcRenderer.invoke(
+      'rift:agent-login-open',
+      handle,
+      device,
+      kind,
+      cols,
+      rows,
+    ),
   watchDevices: (ids) => ipcRenderer.invoke('riftd:watch-devices', ids),
   notify: (note) => ipcRenderer.invoke('rift:notify', note),
   onOpenTask: (fn) => {

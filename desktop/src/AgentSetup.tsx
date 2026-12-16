@@ -1,0 +1,111 @@
+import { useEffect, useState } from 'react';
+import { agentAction } from '../../shared/agentinstall';
+import { agentLabel, agentStatus } from '../../shared/devices';
+import type { AgentInfo, AgentInstallState } from '../../shared/types';
+import { TerminalPanel } from './panels/TerminalPanel';
+
+// AgentSetup is an agent's row in device detail: its status, and for the owner the way to install it or sign it in (decision 0095).
+export function AgentSetup(props: {
+  device: string;
+  a: AgentInfo;
+  mine: boolean;
+}) {
+  const { device, a, mine } = props;
+  const [st, setSt] = useState<AgentInstallState>();
+  const [err, setErr] = useState('');
+  const [login, setLogin] = useState(false);
+  const running = st?.status === 'running';
+
+  // Asks once on open, so an install started from another window shows up; then follows it while it runs.
+  useEffect(() => {
+    if (!mine) return;
+    let live = true;
+    const load = () =>
+      void window.rift.installState(device, a.kind).then((r) => {
+        if (live && r.ok) setSt(r.data);
+      });
+    load();
+    const t = running ? setInterval(load, 1000) : undefined;
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [device, a.kind, mine, running]);
+
+  const install = async () => {
+    setErr('');
+    const r = await window.rift.installAgent(device, a.kind);
+    if (r.ok) setSt(r.data);
+    else setErr(r.error);
+  };
+
+  const status = agentStatus(a);
+  const act = agentAction(a, st, mine);
+  const name = agentLabel(a);
+  return (
+    <>
+      <div className="gr" aria-label={name}>
+        {name}
+        {a.version && <span className="meta mono">{a.version}</span>}
+        <span className={`v${status.warn ? ' warn' : ''}`}>{status.text}</span>
+        {act.type === 'install' && (
+          <button className="sbtn" onClick={install}>
+            安装
+          </button>
+        )}
+        {act.type === 'login' && !login && (
+          <button className="sbtn" onClick={() => setLogin(true)}>
+            登录
+          </button>
+        )}
+      </div>
+      {act.type === 'installing' && (
+        <div className="gr stack" role="status">
+          <span className="meta">{act.text}</span>
+          {act.output && <InstallOutput text={act.output} />}
+        </div>
+      )}
+      {act.type === 'failed' && (
+        <div className="gr stack" role="alert">
+          <span className="ai-err">{act.error}</span>
+          {act.manual && <code className="ai-cmd">{act.manual}</code>}
+          {act.output && <InstallOutput text={act.output} />}
+          <div>
+            <button className="sbtn" onClick={install}>
+              重试
+            </button>
+          </div>
+        </div>
+      )}
+      {err && (
+        <div className="gr" role="alert">
+          <span className="ai-err">{err}</span>
+        </div>
+      )}
+      {login && act.type !== 'none' && (
+        <div className="gr stack">
+          <span className="meta">
+            打开下面的链接完成授权，再把授权码粘贴到终端里按回车
+          </span>
+          <div className="ai-term">
+            <TerminalPanel device={device} taskId="" login={a.kind} />
+          </div>
+          <div>
+            <button className="sbtn" onClick={() => setLogin(false)}>
+              关闭
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function InstallOutput({ text }: { text: string }) {
+  return (
+    <details className="ai-out">
+      <summary>查看安装输出</summary>
+      <pre>{text}</pre>
+    </details>
+  );
+}

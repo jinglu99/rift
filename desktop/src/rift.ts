@@ -5,6 +5,7 @@ import type { Connection } from './stream';
 import type { ServiceState } from './service';
 import type { TerminalEvent } from './terminal';
 import type {
+  AgentInstallState,
   AgentKind,
   ArchiveTasksResponse,
   AttachmentRef,
@@ -241,6 +242,23 @@ export type Rift = {
   onTerminal(handle: string, f: (ev: TerminalEvent) => void): () => void;
   // Loads a task's stored events into the stream as one history notice (decision 0095).
   loadHistory(device: string, id: string): Promise<Reply<null>>;
+  // installAgent starts installing the agent on that device (owner only); installState reports how it is going.
+  installAgent(
+    device: string,
+    kind: AgentKind,
+  ): Promise<Reply<AgentInstallState>>;
+  installState(
+    device: string,
+    kind: AgentKind,
+  ): Promise<Reply<AgentInstallState>>;
+  // openAgentLogin attaches the panel identified by handle to the agent's login terminal on that device.
+  openAgentLogin(
+    handle: string,
+    device: string,
+    kind: AgentKind,
+    cols: number,
+    rows: number,
+  ): Promise<void>;
   // Follow the events of these remote devices too.
   watchDevices(ids: string[]): Promise<void>;
   // Shows a system notification; clicking it comes back through onOpenTask with its key.

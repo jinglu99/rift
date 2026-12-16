@@ -8,6 +8,7 @@ import {
   sortDevices,
   summary,
 } from '../../shared/devices';
+import { AgentSetup } from './AgentSetup';
 import { Icon } from './Icon';
 import type { ReactNode } from 'react';
 import { projectLabels } from '../../shared/projects';
@@ -136,18 +137,14 @@ export function DeviceDetail(props: {
             {agents.length === 0 && (
               <div className="gr meta">没有检查到 Agent</div>
             )}
-            {agents.map((a) => {
-              const st = agentStatus(a);
-              return (
-                <div className="gr" key={a.kind}>
-                  {agentLabel(a)}
-                  {a.version && <span className="meta mono">{a.version}</span>}
-                  <span className={`v${st.warn ? ' warn' : ''}`}>
-                    {st.text}
-                  </span>
-                </div>
-              );
-            })}
+            {agents.map((a) => (
+              <AgentSetup
+                key={a.kind}
+                device={d.local ? '' : d.info.device_id}
+                a={a}
+                mine={d.mine !== false}
+              />
+            ))}
           </div>
           <div className="gh">项目</div>
           <div className="grp">

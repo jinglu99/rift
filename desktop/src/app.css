@@ -3264,4 +3264,38 @@ input.pv-fi:focus,
 }
 .ctx-pop .meta {
   margin-top: 6px;
+.ai-err {
+  font: 400 13px/18px var(--font-sans);
+  color: var(--color-error);
+}
+.ai-cmd {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--color-code);
+  font: 400 12px/16px var(--font-mono);
+  color: var(--color-ink);
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+.ai-out summary {
+  font: 400 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+  cursor: pointer;
+}
+.ai-out pre {
+  max-height: 200px;
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--color-code);
+  font: 400 12px/16px var(--font-mono);
+  color: var(--color-ink-2);
+  white-space: pre-wrap;
+}
+.ai-term {
+  display: flex;
+  height: 260px;
+  border-radius: 8px;
+  overflow: hidden;
 }

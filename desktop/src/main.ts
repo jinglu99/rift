@@ -477,6 +477,44 @@ app.whenReady().then(() => {
     (_e, device: string, q: string, workdir?: string) =>
       call(routes.search(device, q, workdir)),
   );
+  const openTerm = (
+    sender: WebContents,
+    handle: string,
+    path: string,
+    session: string,
+    cols: number,
+    rows: number,
+  ) => {
+    const key = String(handle);
+    detachTerminal(key);
+    if (!watchedSenders.has(sender)) {
+      watchedSenders.add(sender);
+      sender.once('destroyed', () => {
+        for (const [k, t] of terminals)
+          if (t.sender === sender) detachTerminal(k);
+      });
+    }
+    const client = new TerminalClient(
+      path,
+      String(session ?? ''),
+      size(cols, 80),
+      size(rows, 24),
+      {
+        connect: (p) =>
+          new WebSocket(
+            `ws+unix://${defaultSocketPath()}:${p}`,
+          ) as unknown as Socket,
+        onEvent: (ev) => {
+          if (!sender.isDestroyed())
+            sender.send('rift:terminal-event', key, ev);
+        },
+        setTimeout: (f, ms) => setTimeout(f, ms),
+        clearTimeout: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
+      },
+    );
+    terminals.set(key, { client, sender });
+    client.open();
+  };
   ipcMain.handle(
     'rift:terminal-open',
     (
@@ -487,38 +525,40 @@ app.whenReady().then(() => {
       cols: number,
       rows: number,
       session: string,
-    ) => {
-      const key = String(handle);
-      detachTerminal(key);
-      const sender = e.sender;
-      if (!watchedSenders.has(sender)) {
-        watchedSenders.add(sender);
-        sender.once('destroyed', () => {
-          for (const [k, t] of terminals)
-            if (t.sender === sender) detachTerminal(k);
-        });
-      }
-      const client = new TerminalClient(
+    ) =>
+      openTerm(
+        e.sender,
+        handle,
         routes.terminal(device, id),
-        String(session ?? ''),
-        size(cols, 80),
-        size(rows, 24),
-        {
-          connect: (p) =>
-            new WebSocket(
-              `ws+unix://${defaultSocketPath()}:${p}`,
-            ) as unknown as Socket,
-          onEvent: (ev) => {
-            if (!sender.isDestroyed())
-              sender.send('rift:terminal-event', key, ev);
-          },
-          setTimeout: (f, ms) => setTimeout(f, ms),
-          clearTimeout: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
-        },
-      );
-      terminals.set(key, { client, sender });
-      client.open();
-    },
+        session,
+        cols,
+        rows,
+      ),
+  );
+  ipcMain.handle(
+    'rift:agent-login-open',
+    (
+      e,
+      handle: string,
+      device: string,
+      kind: string,
+      cols: number,
+      rows: number,
+    ) =>
+      openTerm(
+        e.sender,
+        handle,
+        routes.agentLogin(device, kind),
+        '',
+        cols,
+        rows,
+      ),
+  );
+  ipcMain.handle('riftd:install-agent', (_e, device: string, kind: string) =>
+    call(routes.installAgent(device, kind)),
+  );
+  ipcMain.handle('riftd:install-state', (_e, device: string, kind: string) =>
+    call(routes.installState(device, kind)),
   );
   ipcMain.on('rift:terminal-input', (_e, handle: string, text: string) =>
     terminals.get(String(handle))?.client.write(String(text)),
