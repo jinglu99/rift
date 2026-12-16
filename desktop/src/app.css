@@ -209,6 +209,17 @@ button.sec:hover {
   font-weight: 400;
   color: var(--color-ink-3);
 }
+.item .t-fork,
+.item .t-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--color-ink-3);
+  vertical-align: -1px;
+}
+.item .t-fork {
+  margin-right: 4px;
+}
 .item .s {
   margin-top: 1px;
   font: 400 12px/16px var(--font-sans);
@@ -2096,6 +2107,41 @@ textarea.inp {
   margin-top: 8px;
   font: 400 13px/20px var(--font-sans);
   color: var(--color-ink-2);
+}
+.fork-where {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+}
+.fork-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+.fork-opt input {
+  margin-top: 3px;
+  accent-color: var(--color-ink);
+}
+.fork-opt.off {
+  cursor: default;
+}
+.fork-opt-t {
+  display: block;
+  font: 500 13px/20px var(--font-sans);
+  color: var(--color-ink);
+}
+.fork-opt.off .fork-opt-t {
+  color: var(--color-ink-3);
+}
+.fork-opt-s {
+  display: block;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.fork-wt {
+  margin: 12px 0 0 24px;
 }
 .dialog-acts {
   display: flex;

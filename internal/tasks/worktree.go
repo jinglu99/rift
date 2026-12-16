@@ -1,0 +1,155 @@
+package tasks
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+)
+
+// gitTimeout bounds each git command riftd runs for a worktree.
+const gitTimeout = 30 * time.Second
+
+var branchName = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,64}$`)
+
+// GitError is git's own complaint, shown to the user as is.
+type GitError struct{ Msg string }
+
+func (e *GitError) Error() string { return e.Msg }
+
+// git runs one git command in dir without a shell; extra adds environment variables.
+func git(ctx context.Context, dir string, extra []string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), append([]string{"GIT_TERMINAL_PROMPT=0", "LC_ALL=C"}, extra...)...)
+	var out, errOut bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	if err := cmd.Run(); err != nil {
+		if errors.Is(err, exec.ErrNotFound) {
+			return "", err
+		}
+		msg := strings.TrimSpace(errOut.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return "", &GitError{"git " + args[0] + " 失败：" + msg}
+	}
+	return strings.TrimSpace(out.String()), nil
+}
+
+// worktreeBlocker says why dir cannot get a new worktree, or "" when it can.
+func worktreeBlocker(ctx context.Context, dir string) string {
+	top, err := git(ctx, dir, nil, "rev-parse", "--show-toplevel")
+	switch {
+	case errors.Is(err, exec.ErrNotFound):
+		return "这台设备没有安装 git"
+	case err != nil:
+		return "任务目录不是 git 仓库"
+	}
+	a, err1 := filepath.EvalSymlinks(top)
+	b, err2 := filepath.EvalSymlinks(dir)
+	if err1 != nil || err2 != nil || a != b {
+		return "任务目录不是 git 仓库的根目录"
+	}
+	if _, err := git(ctx, dir, nil, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"); err != nil {
+		return "仓库还没有提交，不能新建 worktree"
+	}
+	return ""
+}
+
+// dirty reports whether dir has changes git would carry: edits, deletions or untracked files that are not ignored.
+func dirty(ctx context.Context, dir string) (bool, error) {
+	out, err := git(ctx, dir, nil, "status", "--porcelain", "--untracked-files=all")
+	return out != "", err
+}
+
+// checkBranch refuses names git or riftd cannot use, and branches that already exist.
+func checkBranch(ctx context.Context, dir, name string) error {
+	if !branchName.MatchString(name) || strings.HasPrefix(name, "-") {
+		return &UserError{"分支名只能用字母、数字和 - _ . /，最长 64 个字符，不能以 - 开头"}
+	}
+	if _, err := git(ctx, dir, nil, "check-ref-format", "--branch", name); err != nil {
+		return &UserError{"分支名不合法：" + name}
+	}
+	if _, err := git(ctx, dir, nil, "rev-parse", "--verify", "--quiet", "refs/heads/"+name); err == nil {
+		return &UserError{"分支 " + name + " 已存在"}
+	}
+	return nil
+}
+
+// worktreeDir is where a project's worktree for branch lives: the hash keeps two projects with one name apart.
+func worktreeDir(root, project, branch string) string {
+	sum := sha256.Sum256([]byte(project))
+	return filepath.Join(root, filepath.Base(project)+"-"+hex.EncodeToString(sum[:])[:6], strings.ReplaceAll(branch, "/", "-"))
+}
+
+// addWorktree checks out a new branch at src's HEAD into dst; carry brings src's uncommitted changes along
+// as uncommitted changes, read through a scratch index so src's own index and files stay untouched.
+func addWorktree(ctx context.Context, src, dst, branch string, carry bool) error {
+	tree := ""
+	if carry {
+		var err error
+		if tree, err = changesTree(ctx, src); err != nil {
+			return err
+		}
+	}
+	return addWorktreeTree(ctx, src, dst, branch, tree)
+}
+
+// addWorktreeTree is addWorktree with the changes already written as tree ("" for none).
+func addWorktreeTree(ctx context.Context, src, dst, branch, tree string) (err error) {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+		return fmt.Errorf("create worktree folder: %w", err)
+	}
+	if _, err := git(ctx, src, nil, "worktree", "add", "-b", branch, "--", dst, "HEAD"); err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			removeWorktree(context.Background(), src, dst, branch)
+		}
+	}()
+	if tree == "" {
+		return nil
+	}
+	if _, err := git(ctx, dst, nil, "read-tree", "-m", "-u", "HEAD", tree); err != nil {
+		return err
+	}
+	_, err = git(ctx, dst, nil, "reset", "-q")
+	return err
+}
+
+// changesTree writes src's working files, minus what git ignores, as a tree object.
+func changesTree(ctx context.Context, src string) (string, error) {
+	scratch, err := os.MkdirTemp("", "rift-index-")
+	if err != nil {
+		return "", fmt.Errorf("scratch index: %w", err)
+	}
+	defer os.RemoveAll(scratch)
+	env := []string{"GIT_INDEX_FILE=" + filepath.Join(scratch, "index")}
+	if _, err := git(ctx, src, env, "read-tree", "HEAD"); err != nil {
+		return "", err
+	}
+	if _, err := git(ctx, src, env, "add", "-A"); err != nil {
+		return "", err
+	}
+	return git(ctx, src, env, "write-tree")
+}
+
+// removeWorktree undoes addWorktree as far as it got.
+func removeWorktree(ctx context.Context, src, dst, branch string) {
+	_, _ = git(ctx, src, nil, "worktree", "remove", "--force", "--", dst)
+	_, _ = git(ctx, src, nil, "branch", "-D", "--", branch)
+	_ = os.RemoveAll(dst)
+	_, _ = git(ctx, src, nil, "worktree", "prune")
+}

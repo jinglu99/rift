@@ -252,6 +252,11 @@ func (s Services) mount(mux *http.ServeMux) {
 		u, err := s.Tasks.Context(r.Context(), r.PathValue("id"))
 		reply(w, http.StatusOK, u, err)
 	}))
+	mux.HandleFunc("GET /v1/tasks/{id}/fork-options", s.task(true, func(w http.ResponseWriter, r *http.Request) {
+		p, _ := s.caller(r)
+		opts, err := s.Tasks.ForkOptions(r.Context(), creator(p), r.PathValue("id"))
+		reply(w, http.StatusOK, opts, err)
+	}))
 	mux.HandleFunc("POST /v1/tasks/{id}/fork", s.task(true, func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.ForkTaskRequest
 		if !decode(w, r, &req) {
@@ -652,6 +657,7 @@ func reply(w http.ResponseWriter, status int, v any, err error) {
 	var re *tasks.ResolvedError
 	var refused *agent.RefusedError
 	var folder *tasks.ChatFolderError
+	var gitErr *tasks.GitError
 	switch {
 	case err == nil:
 		writeJSON(w, status, v)
@@ -668,8 +674,10 @@ func reply(w http.ResponseWriter, status int, v any, err error) {
 		writeError(w, http.StatusBadGateway, refused.Msg)
 	case errors.Is(err, tasks.ErrCommandsUnavailable):
 		writeError(w, http.StatusBadGateway, tasks.ErrCommandsUnavailable.Error())
-	case errors.Is(err, tasks.ErrOutsideProject), errors.Is(err, tasks.ErrChatOwnerOnly):
+	case errors.Is(err, tasks.ErrOutsideProject), errors.Is(err, tasks.ErrChatOwnerOnly), errors.Is(err, tasks.ErrWorktreeOwnerOnly):
 		writeError(w, http.StatusForbidden, err.Error())
+	case errors.As(err, &gitErr):
+		writeError(w, http.StatusInternalServerError, gitErr.Error())
 	case errors.As(err, &folder):
 		log.Printf("api: %v", err)
 		writeError(w, http.StatusInternalServerError, folder.Error())

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react';
+import { type ReactNode, useEffect, useId, useRef } from 'react';
 
 // A modal question with one action; Esc or a click outside cancels.
 export function ConfirmDialog(props: {
@@ -6,6 +6,8 @@ export function ConfirmDialog(props: {
   body: string;
   confirmLabel: string;
   disabled?: boolean;
+  // Extra controls shown between the body and the buttons.
+  children?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -45,6 +47,7 @@ export function ConfirmDialog(props: {
         <div className="dialog-body" id={`${id}-b`}>
           {props.body}
         </div>
+        {props.children}
         <div className="dialog-acts">
           <button className="btn ghost" onClick={props.onCancel}>
             取消

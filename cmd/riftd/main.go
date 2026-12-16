@@ -348,6 +348,7 @@ func up(args []string) error {
 		return ""
 	}
 	tm, err := tasks.New(ctx, tasks.Options{Store: st, Workdirs: wd, Adapters: adapters, DataDir: *dataDir, AgentTools: agentTools(*socket), ChatRoot: filepath.Join(home, "Rift", "chats"),
+		WorktreeRoot: filepath.Join(home, "Rift", "worktrees"),
 		Shared: func(uid string) ([]string, bool) {
 			t, ok := trust()
 			sh, shared := t.Shares[uid]

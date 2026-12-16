@@ -95,8 +95,9 @@ func (m *Manager) PublishImage(ctx context.Context, token, path string) (protoco
 		return none, ErrAgentToken
 	}
 	t.mu.Lock()
-	id, workdir, createdBy := t.t.ID, t.t.Workdir, t.t.CreatedBy
+	snap := t.t
 	t.mu.Unlock()
+	id, workdir, createdBy := snap.ID, snap.Workdir, snap.CreatedBy
 	path = strings.TrimSpace(path)
 	if path == "" {
 		return none, &UserError{"缺少图片路径"}
@@ -108,7 +109,7 @@ func (m *Manager) PublishImage(ctx context.Context, token, path string) (protoco
 	if err != nil {
 		return none, &UserError{"找不到这个文件：" + path}
 	}
-	inScope := m.allowed(createdBy, real, "") ||
+	inScope := m.allowed(createdBy, real, "") || m.inOwnWorktree(snap, real, "") ||
 		(createdBy == "" && workdirs.Within(real, "", m.agentTemp))
 	if !inScope {
 		return none, &UserError{"只能交付项目目录或临时目录里的图片：" + path}

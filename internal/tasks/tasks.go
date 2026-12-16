@@ -77,6 +77,8 @@ type Options struct {
 	AgentTools *AgentTools
 	// ChatRoot is the default home of chat folders when the settings name none (decisions 0070, 0087); empty means no chats.
 	ChatRoot string
+	// WorktreeRoot holds the git worktrees forks get, outside every project; empty means none.
+	WorktreeRoot string
 	// RemoteAgent returns an adapter hosting the agent on another device; nil disables cross-device agents.
 	// onBehalfOf is the shared user who created the task, for whom the agent device must see a delegation (decision 0072).
 	RemoteAgent func(ctx context.Context, deviceID string, kind protocol.AgentKind, onBehalfOf string) (agent.Adapter, error)
@@ -161,6 +163,8 @@ type task struct {
 	toolToken string
 	// forking is set while the agent runs from a fork's copied conversation that no turn has finished in yet.
 	forking bool
+	// forkInit is set on a fork in a new worktree until its first message: the project's init script runs before it.
+	forkInit bool
 }
 
 // stepRun is what riftd knows about one tool call of the running agent.
@@ -414,26 +418,24 @@ func (m *Manager) allowed(createdBy, p, base string) bool {
 		return false
 	}
 	dirs, ok := m.opt.Shared(createdBy)
-	return ok && workdirs.Within(p, base, dirs) && !m.inChatFolders(p, base)
+	return ok && workdirs.Within(p, base, dirs) && !m.inPrivateFolders(p, base)
 }
 
-// inChatFolders reports whether p is in the chat root or any chat's folder: the owner may put those inside a share.
-func (m *Manager) inChatFolders(p, base string) bool {
+// inPrivateFolders reports whether p is in the chat root, any chat's folder or the worktree root: the owner may put those inside a share.
+func (m *Manager) inPrivateFolders(p, base string) bool {
 	m.chatMu.Lock()
 	roots := append([]string{m.chatRoot()}, m.chatDirs...)
 	m.chatMu.Unlock()
-	if m.opt.ChatRoot != "" {
-		roots = append(roots, m.opt.ChatRoot)
-	}
+	roots = append(roots, m.opt.ChatRoot, m.opt.WorktreeRoot)
 	return workdirs.Within(p, base, slices.DeleteFunc(roots, func(r string) bool { return r == "" }))
 }
 
-// taskAllows checks a path one of t's tools wants: a chat may also use its own folder. Caller holds t.mu.
+// taskAllows checks a path one of t's tools wants: a chat or a worktree task may also use its own folder. Caller holds t.mu.
 func (m *Manager) taskAllows(t *task, p string) bool {
 	if t.t.Chat && workdirs.Within(p, t.t.Workdir, []string{t.t.Workdir}) {
 		return true
 	}
-	return m.allowed(t.t.CreatedBy, p, t.t.Workdir)
+	return m.inOwnWorktree(t.t, p, t.t.Workdir) || m.allowed(t.t.CreatedBy, p, t.t.Workdir)
 }
 
 func (m *Manager) Create(ctx context.Context, req protocol.CreateTaskRequest) (protocol.Task, error) {
@@ -657,6 +659,13 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 		}
 		return protocol.SendMessageResponse{Queued: &q}, m.emitQueue(ctx, t)
 	}
+	if t.forkInit {
+		t.forkInit = false
+		if proj, script := m.taskInitScript(t.t); script != "" {
+			t.firstPending, t.firstPrompt, t.firstAttachments = true, text, refs
+			return none, untaken(m.startInit(ctx, t, proj, script))
+		}
+	}
 	return none, untaken(m.deliver(ctx, t, text, refs))
 }
 
@@ -681,6 +690,9 @@ func (m *Manager) adapterOf(ctx context.Context, kind protocol.AgentKind, device
 
 // start launches the task's agent, here or on its agent device. Caller holds t.mu.
 func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Session, error) {
+	if t.t.WorktreeOf != "" && !m.allowed(t.t.CreatedBy, t.t.WorktreeOf, "") {
+		return nil, ErrProjectGone
+	}
 	ad, err := m.adapterOf(ctx, t.t.Agent, t.t.AgentDeviceID, t.t.CreatedBy)
 	if err != nil {
 		return nil, err
@@ -1701,11 +1713,18 @@ func (m *Manager) TerminalDir(ctx context.Context, id string) (string, error) {
 		return "", err
 	}
 	t.mu.Lock()
-	dir, chat := t.t.Workdir, t.t.Chat
+	snap := t.t
 	t.mu.Unlock()
-	if chat {
+	dir := snap.Workdir
+	if snap.Chat {
 		if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
 			return "", ErrChatFolderGone
+		}
+		return dir, nil
+	}
+	if snap.WorktreeOf != "" {
+		if fi, err := os.Stat(dir); err != nil || !fi.IsDir() || !m.inOwnWorktree(snap, dir, "") {
+			return "", ErrProjectGone
 		}
 		return dir, nil
 	}

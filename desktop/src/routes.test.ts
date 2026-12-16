@@ -31,6 +31,11 @@ describe('routes', () => {
     ],
     ['server refused', routes.server('POST', 'token'), null],
     [
+      'fork options on another device',
+      routes.forkOptions('n/1', 't 1'),
+      { method: 'GET', path: `${T}/fork-options` },
+    ],
+    [
       'fork on another device',
       routes.fork('n/1', 't 1', { at_seq: 7, client_msg_id: 'f1' }),
       {

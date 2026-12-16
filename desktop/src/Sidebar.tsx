@@ -165,6 +165,12 @@ export function Sidebar(props: {
   const [editing, setEditing] = useState<string | null>(null);
   const toggle = (key: string) =>
     setCollapsed((c) => toggleCollapsed(window.localStorage, c, key));
+  const forkedFrom = (t: DeviceTask) =>
+    !t.forked_from_task_id
+      ? undefined
+      : (props.tasks.find(
+          (s) => s.device === t.device && s.id === t.forked_from_task_id,
+        )?.title ?? '');
   const row = (t: DeviceTask, device?: string) =>
     editing === t.key ? (
       <div
@@ -184,6 +190,7 @@ export function Sidebar(props: {
         key={t.key}
         task={t}
         device={device}
+        forkedFrom={forkedFrom(t)}
         on={t.key === props.selected}
         now={props.now}
         onSelect={props.onSelect}
@@ -544,6 +551,8 @@ function TaskItem(props: {
   task: DeviceTask;
   // Device name shown after the title, for groups that mix devices.
   device?: string;
+  // The title of the task this one was forked from; '' when that task is gone.
+  forkedFrom?: string;
   on: boolean;
   now: Date;
   onSelect: (id: string) => void;
@@ -564,10 +573,35 @@ function TaskItem(props: {
       <StatusIcon task={t} />
       <div style={{ minWidth: 0 }}>
         <div className="t">
+          {props.forkedFrom !== undefined && (
+            <span
+              className="t-fork"
+              role="img"
+              aria-label="分叉出来的任务"
+              title={
+                props.forkedFrom
+                  ? `从「${props.forkedFrom}」分叉`
+                  : '从另一个任务分叉'
+              }
+            >
+              <Icon name="fork" size={11} />
+            </span>
+          )}
           {t.title}
           {props.device && <span className="t-dev"> · {props.device}</span>}
         </div>
-        {sub && <div className="s">{sub}</div>}
+        {(sub || t.branch) && (
+          <div className="s">
+            {t.branch && (
+              <span className="t-branch" title={`分支 ${t.branch}`}>
+                <Icon name="branch" size={11} />
+                {t.branch}
+              </span>
+            )}
+            {t.branch && sub && ' · '}
+            {sub}
+          </div>
+        )}
       </div>
       <span className="time">{relativeTime(t.updated_at, props.now)}</span>
     </button>

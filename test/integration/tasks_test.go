@@ -467,6 +467,57 @@ func TestForkResumesAcrossRestart(t *testing.T) {
 	}
 }
 
+// TestForkIntoWorktree: riftd puts a fork's worktree under ~/Rift/worktrees, carrying the uncommitted changes.
+func TestForkIntoWorktree(t *testing.T) {
+	r := newRiftd(t)
+	workdir := filepath.Join(r.home(), "proj")
+	if err := os.Mkdir(workdir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"init", "-q"}, {"commit", "-q", "--allow-empty", "-m", "init"}} {
+		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+		cmd.Dir = workdir
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(workdir, "draft.txt"), []byte("draft"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code := r.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: workdir}, nil); code != 200 {
+		t.Fatalf("add workdir: %d", code)
+	}
+	var task protocol.Task
+	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: workdir, Agent: protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAsk, Prompt: "一", ClientMsgID: "c1"}, &task); code != 200 {
+		t.Fatalf("create: %d", code)
+	}
+	r.wait(task.ID, protocol.TaskIdle)
+	var end protocol.Event
+	for _, ev := range r.events(task.ID) {
+		if ev.Type == protocol.EventTurnDone {
+			end = ev
+		}
+	}
+	var opts protocol.ForkOptions
+	if code := r.do("GET", "/v1/tasks/"+task.ID+"/fork-options", nil, &opts); code != 200 || !opts.WorktreeOK || !opts.Dirty {
+		t.Fatalf("fork options: %d %+v", code, opts)
+	}
+	var f protocol.Task
+	if code := r.do("POST", "/v1/tasks/"+task.ID+"/fork", protocol.ForkTaskRequest{AtSeq: end.Seq, ClientMsgID: "f1",
+		Worktree: &protocol.ForkWorktree{Branch: "rift/x", CarryChanges: true}}, &f); code != 200 {
+		t.Fatalf("fork: %d", code)
+	}
+	root := filepath.Join(r.home(), "Rift", "worktrees") + string(filepath.Separator)
+	if !strings.HasPrefix(f.Workdir, root) || filepath.Base(f.Workdir) != "rift-x" || f.WorktreeOf != workdir || f.Branch != "rift/x" {
+		t.Fatalf("fork task %+v", f)
+	}
+	if b, err := os.ReadFile(filepath.Join(f.Workdir, "draft.txt")); err != nil || string(b) != "draft" {
+		t.Fatalf("carried draft %q %v", b, err)
+	}
+}
+
 // TestRefusedLoginFailsTheTaskAtOnce: a login the model service keeps refusing fails the task with one error,
 // long before Claude Code's ten retries would end, and the next message starts afresh.
 func TestRefusedLoginFailsTheTaskAtOnce(t *testing.T) {

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -261,5 +262,240 @@ func TestSharedUserForks(t *testing.T) {
 	var ue *UserError
 	if _, err := e.m.Fork(ctx, amy, src.ID, protocol.ForkTaskRequest{AtSeq: end, ClientMsgID: "amy-f2"}); !errors.As(err, &ue) {
 		t.Fatalf("after the share is withdrawn: %v", err)
+	}
+}
+
+// worktreeEnv makes the test project a git repository and gives the manager a worktree root.
+func worktreeEnv(t *testing.T) (*env, string) {
+	t.Helper()
+	e := setup(t)
+	gitRepo(t, e.workdir)
+	root := filepath.Join(filepath.Dir(e.workdir), "Rift", "worktrees")
+	e.m.Close()
+	e.opt.WorktreeRoot = root
+	e.m = e.newManager(t)
+	return e, root
+}
+
+func (e *env) forkInto(t *testing.T, id string, at int64, branch string, carry bool) (protocol.Task, error) {
+	t.Helper()
+	msgN++
+	return e.m.Fork(context.Background(), Creator{}, id, protocol.ForkTaskRequest{AtSeq: at, ClientMsgID: fmt.Sprint("w", msgN),
+		Worktree: &protocol.ForkWorktree{Branch: branch, CarryChanges: carry}})
+}
+
+func TestForkIntoWorktree(t *testing.T) {
+	e, root := worktreeEnv(t)
+	ctx := context.Background()
+	src := e.create(t, protocol.PermissionAsk, "一")
+	e.wait(t, src.ID, protocol.TaskIdle)
+	writeFile(t, filepath.Join(e.workdir, "draft.txt"), "草稿\n")
+
+	opts, err := e.m.ForkOptions(ctx, Creator{}, src.ID)
+	if err != nil || !opts.WorktreeOK || opts.WorktreeReason != "" || !opts.Dirty || !strings.HasPrefix(opts.DefaultBranch, "rift/") {
+		t.Fatalf("options = %+v %v", opts, err)
+	}
+	if checkBranch(ctx, e.workdir, opts.DefaultBranch) != nil {
+		t.Fatalf("default branch %q is not usable", opts.DefaultBranch)
+	}
+	f, err := e.forkInto(t, src.ID, e.turnEnds(t, src.ID)[0], "rift/try", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := worktreeDir(root, e.workdir, "rift/try")
+	if f.Workdir != dir || f.WorktreeOf != e.workdir || f.Branch != "rift/try" {
+		t.Fatalf("fork = %+v", f)
+	}
+	if readFile(t, filepath.Join(dir, "draft.txt")) != "草稿\n" {
+		t.Fatal("uncommitted changes did not come along")
+	}
+	if got := e.ask(t, f.ID, "[[history]]"); got != "历史：一" {
+		t.Fatalf("fork remembers %q", got)
+	}
+	e.send(t, f.ID, "[[pwd]]")
+	e.wait(t, f.ID, protocol.TaskIdle)
+	e.wantCwd(t, f.ID, dir)
+	if got, err := e.m.TerminalDir(ctx, f.ID); err != nil || got != dir {
+		t.Fatalf("terminal dir %q %v", got, err)
+	}
+	ls, err := e.m.ListFiles(ctx, f.ID, "")
+	if err != nil || !slices.ContainsFunc(ls.Entries, func(fe protocol.FileEntry) bool { return fe.Name == "draft.txt" }) {
+		t.Fatalf("files = %+v %v", ls, err)
+	}
+
+	// A fork of the worktree task belongs to the same project, whether it stays or gets its own worktree.
+	same := e.fork(t, f.ID, e.turnEnds(t, f.ID)[1])
+	if same.Workdir != dir || same.WorktreeOf != e.workdir || same.Branch != "rift/try" {
+		t.Fatalf("same-dir fork = %+v", same)
+	}
+	again, err := e.forkInto(t, f.ID, e.turnEnds(t, f.ID)[1], "rift/again", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Workdir != worktreeDir(root, e.workdir, "rift/again") || again.WorktreeOf != e.workdir {
+		t.Fatalf("worktree of a worktree = %+v", again)
+	}
+
+	// Taking the project off the whitelist takes its worktrees with it.
+	if _, err := e.wd.Remove(e.workdir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.m.TerminalDir(ctx, f.ID); !errors.Is(err, ErrProjectGone) {
+		t.Fatalf("terminal after removal: %v", err)
+	}
+	if _, err := e.m.ListFiles(ctx, f.ID, ""); err == nil {
+		t.Fatal("files after removal")
+	}
+	e.m.Close()
+	e.m = e.newManager(t)
+	msgN++
+	if _, err := e.m.Send(ctx, f.ID, protocol.SendMessageRequest{Text: "还在吗", ClientMsgID: fmt.Sprint("m", msgN)}); err == nil {
+		t.Fatal("sent after the project was removed")
+	}
+}
+
+// The project's init script runs in a new worktree before the fork's first message, also after a restart, and not for a fork in place.
+func TestForkIntoWorktreeRunsTheInitScript(t *testing.T) {
+	e, root := worktreeEnv(t)
+	src := e.create(t, protocol.PermissionAsk, "一")
+	e.wait(t, src.ID, protocol.TaskIdle)
+	e.withScript(t, `pwd > ran`)
+	at := e.turnEnds(t, src.ID)[0]
+	f, err := e.forkInto(t, src.ID, at, "rift/a", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := e.ask(t, f.ID, "[[history]]"); got != "历史：一" {
+		t.Fatalf("fork remembers %q", got)
+	}
+	if got := strings.TrimSpace(readFile(t, filepath.Join(f.Workdir, "ran"))); realPath(t, got) != realPath(t, f.Workdir) {
+		t.Fatalf("script ran in %q", got)
+	}
+	if len(find(e.events(t, f.ID), protocol.EventInitScriptStart)) != 1 {
+		t.Fatal("no init_script_start after the fork")
+	}
+
+	// g copies f's history, init script run and all, before its own fork point.
+	g, err := e.forkInto(t, f.ID, e.turnEnds(t, f.ID)[1], "rift/b", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same := e.fork(t, f.ID, e.turnEnds(t, f.ID)[1])
+	e.m.Close()
+	e.m = e.newManager(t)
+	e.ask(t, g.ID, "继续")
+	if readFile(t, filepath.Join(worktreeDir(root, e.workdir, "rift/b"), "ran")) == "<missing>" {
+		t.Fatal("the script did not run after a restart")
+	}
+	if err := os.Remove(filepath.Join(f.Workdir, "ran")); err != nil {
+		t.Fatal(err)
+	}
+	e.ask(t, same.ID, "继续")
+	if readFile(t, filepath.Join(f.Workdir, "ran")) != "<missing>" {
+		t.Fatal("a fork in place ran the script")
+	}
+}
+
+func TestForkIntoWorktreeRefusals(t *testing.T) {
+	e, root := worktreeEnv(t)
+	ctx := context.Background()
+	src := e.create(t, protocol.PermissionAsk, "一")
+	e.wait(t, src.ID, protocol.TaskIdle)
+	at := e.turnEnds(t, src.ID)[0]
+	if _, err := git(ctx, e.workdir, nil, "branch", "taken"); err != nil {
+		t.Fatal(err)
+	}
+	var ue *UserError
+	for _, tc := range []struct{ branch, want string }{{"taken", "已存在"}, {"-x", "不能以 -"}, {"a..b", "不合法"}} {
+		if _, err := e.forkInto(t, src.ID, at, tc.branch, true); !errors.As(err, &ue) || !strings.Contains(ue.Msg, tc.want) {
+			t.Errorf("%q: %v", tc.branch, err)
+		}
+	}
+	// The same request twice makes one worktree.
+	req := protocol.ForkTaskRequest{AtSeq: at, ClientMsgID: "dup", Worktree: &protocol.ForkWorktree{Branch: "rift/dup"}}
+	if _, err := e.m.Fork(ctx, Creator{}, src.ID, req); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.m.Fork(ctx, Creator{}, src.ID, req); !errors.As(err, &ue) || !strings.Contains(ue.Msg, "已存在") {
+		t.Fatalf("again: %v", err)
+	}
+	// A worktree made for a fork that then fails is removed with its branch.
+	staged, err := e.m.UploadStaging(ctx, Creator{}, "note.txt", "text/plain", strings.NewReader("附件"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	withAtt, err := e.m.Create(ctx, protocol.CreateTaskRequest{Workdir: e.workdir, Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAsk,
+		Prompt: "看附件", ClientMsgID: "att", AttachmentIDs: []string{staged.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, withAtt.ID, protocol.TaskIdle)
+	rec, err := e.st.Attachment(ctx, staged.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(filepath.Dir(e.workdir), "attachments", withAtt.ID, rec.DiskName)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.forkInto(t, withAtt.ID, e.turnEnds(t, withAtt.ID)[0], "rift/bad", false); err == nil {
+		t.Fatal("forked without the attachment")
+	}
+	if entries, _ := os.ReadDir(filepath.Dir(worktreeDir(root, e.workdir, "x"))); len(entries) != 1 {
+		t.Fatalf("worktrees: %v", entries)
+	}
+	if _, err := git(ctx, e.workdir, nil, "rev-parse", "--verify", "--quiet", "refs/heads/rift/bad"); err == nil {
+		t.Fatal("branch left")
+	}
+
+	sub := filepath.Join(e.workdir, "sub")
+	if err := os.Mkdir(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	inSub, err := e.m.Create(ctx, protocol.CreateTaskRequest{Workdir: sub, Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAsk,
+		Prompt: "一", ClientMsgID: "sub"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, inSub.ID, protocol.TaskIdle)
+	if opts, err := e.m.ForkOptions(ctx, Creator{}, inSub.ID); err != nil || opts.WorktreeOK || !strings.Contains(opts.WorktreeReason, "根目录") {
+		t.Fatalf("sub dir options = %+v %v", opts, err)
+	}
+	if _, err := e.forkInto(t, inSub.ID, e.turnEnds(t, inSub.ID)[0], "rift/sub", false); !errors.As(err, &ue) || !strings.Contains(ue.Msg, "根目录") {
+		t.Fatalf("sub dir fork: %v", err)
+	}
+
+	e.m.Close()
+	e.opt.WorktreeRoot = ""
+	e.m = e.newManager(t)
+	if opts, _ := e.m.ForkOptions(ctx, Creator{}, src.ID); opts.WorktreeOK || opts.WorktreeReason != "这台设备不支持新建 worktree" {
+		t.Fatalf("no root: %+v", opts)
+	}
+}
+
+// A shared user may fork only in place, and never reaches the worktree folder even when a share covers it.
+func TestSharedUserAndWorktrees(t *testing.T) {
+	e, share, _ := sharedEnv(t)
+	ctx := context.Background()
+	gitRepo(t, share)
+	root := filepath.Join(share, "worktrees")
+	e.m.Close()
+	e.opt.WorktreeRoot = root
+	e.m = e.newManager(t)
+	amy := Creator{UserID: "u_amy", Name: "Amy"}
+	src, err := e.createAs(amy, share, protocol.PermissionAsk, "一")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, src.ID, protocol.TaskIdle)
+	if opts, err := e.m.ForkOptions(ctx, amy, src.ID); err != nil || opts.WorktreeOK || opts.WorktreeReason != ErrWorktreeOwnerOnly.Error() {
+		t.Fatalf("options = %+v %v", opts, err)
+	}
+	_, err = e.m.Fork(ctx, amy, src.ID, protocol.ForkTaskRequest{AtSeq: e.turnEnds(t, src.ID)[0], ClientMsgID: "amy-w",
+		Worktree: &protocol.ForkWorktree{Branch: "rift/amy"}})
+	if !errors.Is(err, ErrWorktreeOwnerOnly) {
+		t.Fatalf("fork = %v", err)
+	}
+	if e.m.allowed("u_amy", filepath.Join(root, "proj-abc123", "x"), "") || !e.m.allowed("u_amy", share, "") {
+		t.Fatal("worktree folder inside a share")
 	}
 }

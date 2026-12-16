@@ -403,6 +403,9 @@ app.whenReady().then(() => {
   ipcMain.handle('riftd:context', (_e, device: string, id: string) =>
     call(routes.contextUsage(device, id)),
   );
+  ipcMain.handle('riftd:fork-options', (_e, device: string, id: string) =>
+    call(routes.forkOptions(device, id)),
+  );
   ipcMain.handle(
     'riftd:fork',
     (_e, device: string, id: string, req: ForkTaskRequest) =>

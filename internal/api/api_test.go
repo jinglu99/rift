@@ -1119,10 +1119,24 @@ func TestForkEndpoint(t *testing.T) {
 			t.Errorf("%s: %d, want %d", tc.name, code, tc.code)
 		}
 	}
-	rec := httptest.NewRecorder()
-	reply(rec, http.StatusOK, nil, tasks.ErrForkUnsupported)
-	if rec.Code != http.StatusConflict {
-		t.Fatalf("unsupported: %d %s", rec.Code, rec.Body)
+	var opts protocol.ForkOptions
+	if code := e.do(t, "GET", "/v1/tasks/"+task.ID+"/fork-options", nil, &opts); code != 200 || opts.WorktreeOK || opts.WorktreeReason == "" {
+		t.Fatalf("options: %d %+v", code, opts)
+	}
+	for _, tc := range []struct {
+		err  error
+		code int
+		body string
+	}{
+		{tasks.ErrForkUnsupported, http.StatusConflict, "Claude Code"},
+		{tasks.ErrWorktreeOwnerOnly, http.StatusForbidden, "设备主人"},
+		{&tasks.GitError{Msg: "git worktree 失败：x"}, http.StatusInternalServerError, "git worktree 失败"},
+	} {
+		rec := httptest.NewRecorder()
+		reply(rec, http.StatusOK, nil, tc.err)
+		if rec.Code != tc.code || !strings.Contains(rec.Body.String(), tc.body) || strings.Contains(rec.Body.String(), "riftd 内部错误") {
+			t.Errorf("%v: %d %s", tc.err, rec.Code, rec.Body)
+		}
 	}
 }
 

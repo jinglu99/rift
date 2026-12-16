@@ -35,6 +35,19 @@ const shape = (tasks: DeviceTask[], order: string[]) =>
   ]);
 
 describe('groupTasks', () => {
+  it('files a worktree task under the project it was made from', () => {
+    const wt = {
+      ...task('', 'w', '/home/me/Rift/worktrees/rift-abc123/rift-x', '10:00'),
+      worktree_of: '/Users/me/rift',
+      branch: 'rift/x',
+    };
+    expect(shape([task('', 'a', '/Users/me/rift', '09:00'), wt], [])).toEqual([
+      ['本机', [['rift', ['w', 'a']]]],
+    ]);
+    const [dir] = groupTasks([wt], [], name)[0].dirs;
+    expect(dir.workdir).toBe('/Users/me/rift');
+  });
+
   it('groups by device, then working directory', () => {
     expect(
       shape(

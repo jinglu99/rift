@@ -1,5 +1,7 @@
 import { expect, type Locator, test } from '@playwright/test';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   addProfile,
   admin,
@@ -832,6 +834,64 @@ test('forks a task at a finished turn into a new task that remembers up to there
   await expect(feed.getByText('历史：一', { exact: true })).toBeVisible({
     timeout: 15_000,
   });
+});
+
+test('forks into a new git worktree that carries the uncommitted changes and sits under the project with its branch', async () => {
+  rig = await launch();
+  const { page, workdir } = rig;
+  const git = (...args: string[]) =>
+    execFileSync(
+      'git',
+      ['-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com', ...args],
+      { cwd: workdir, env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' } },
+    );
+  git('init', '-q', '-b', 'main');
+  fs.writeFileSync(path.join(workdir, 'a.txt'), 'one\n');
+  git('add', '-A');
+  git('commit', '-qm', 'init');
+  fs.writeFileSync(path.join(workdir, 'draft.txt'), 'draft\n');
+
+  await newTask(rig, '一');
+  const feed = page.locator('.feed');
+  const fork = feed.getByRole('button', { name: '从这一轮分叉' });
+  await expect(fork).toHaveCount(1, { timeout: 15_000 });
+  await fork.click();
+  const dialog = page.getByRole('alertdialog', {
+    name: '从这一轮分叉出新任务？',
+  });
+  await expect(
+    dialog.getByRole('radio', { name: /留在当前目录/ }),
+  ).toBeChecked();
+  const wt = dialog.getByRole('radio', { name: /新建 worktree/ });
+  await expect(wt).toBeEnabled();
+  await wt.check();
+  const branch = dialog.getByLabel('分支名');
+  await expect(branch).toHaveValue(/^rift\/[0-9a-f]{6}$/);
+  await branch.fill('rift/try');
+  await expect(dialog.getByLabel('带上未提交的改动')).toBeChecked();
+  await dialog.getByRole('button', { name: '分叉' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.head .title')).toHaveText('一（分叉）', {
+    timeout: 10_000,
+  });
+
+  const nav = page.getByRole('navigation', { name: '任务' });
+  await expect(nav.locator('.sec.dir')).toHaveCount(1);
+  const row = nav.locator('.item', { hasText: '一（分叉）' });
+  await expect(row.locator('.t-branch')).toHaveText('rift/try');
+  await expect(
+    row.getByRole('img', { name: '分叉出来的任务' }),
+  ).toHaveAttribute('title', '从「一」分叉');
+
+  await page.getByLabel('消息').fill('[[pwd]]');
+  await page.getByLabel('消息').press('Enter');
+  const cwd = feed.getByText(/^cwd: /);
+  await expect(cwd).toBeVisible({ timeout: 15_000 });
+  const dir = (await cwd.textContent())!.slice('cwd: '.length);
+  expect(dir).toContain(path.join('Rift', 'worktrees'));
+  expect(dir.endsWith('rift-try')).toBe(true);
+  expect(fs.readFileSync(path.join(dir, 'draft.txt'), 'utf8')).toBe('draft\n');
+  expect(git('status', '--porcelain').toString()).toBe('?? draft.txt\n');
 });
 
 test('says it is thinking, folds the thinking and opens steps in the right sidebar', async () => {

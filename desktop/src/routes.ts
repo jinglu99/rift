@@ -125,6 +125,8 @@ export const routes = {
     r('GET', `${taskPath(device, id)}/files/content?path=${enc(rel)}`),
   contextUsage: (device: unknown, id: unknown) =>
     r('GET', `${taskPath(device, id)}/context`),
+  forkOptions: (device: unknown, id: unknown) =>
+    r('GET', `${taskPath(device, id)}/fork-options`),
   fork: (device: unknown, id: unknown, req: ForkTaskRequest) =>
     r('POST', `${taskPath(device, id)}/fork`, req),
   sideQuestions: (device: unknown, id: unknown) =>

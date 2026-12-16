@@ -82,8 +82,19 @@ func (m *Manager) initScript(workdir string) (protocol.Project, string) {
 	return p, p.InitScript
 }
 
+// taskInitScript is the init script t runs before its first message: a worktree runs its project's, in the worktree.
+func (m *Manager) taskInitScript(t protocol.Task) (protocol.Project, string) {
+	if t.WorktreeOf == "" {
+		return m.initScript(t.Workdir)
+	}
+	p, script := m.initScript(t.WorktreeOf)
+	p.Path = t.Workdir
+	return p, script
+}
+
 // restoreInit finds out, once per task loaded from the store, whether its first message is still
-// waiting for an init script: there is an init_script_start and no user_message. Caller holds t.mu.
+// waiting for an init script: there is an init_script_start and no user_message, counting only what
+// came after a fork's copied history. A fork in a worktree with neither still runs it first. Caller holds t.mu.
 func (m *Manager) restoreInit(ctx context.Context, t *task) error {
 	if !t.checkInit {
 		return nil
@@ -93,6 +104,13 @@ func (m *Manager) restoreInit(ctx context.Context, t *task) error {
 		return err
 	}
 	t.checkInit = false
+	forked := -1
+	for i, ev := range evs {
+		if ev.Type == protocol.EventForked {
+			forked = i
+		}
+	}
+	evs = evs[forked+1:]
 	sawInit := false
 	prompt := ""
 	var atts []protocol.AttachmentRef
@@ -108,6 +126,10 @@ func (m *Manager) restoreInit(ctx context.Context, t *task) error {
 	}
 	if sawInit {
 		t.firstPending, t.firstPrompt, t.firstAttachments, t.started = true, prompt, atts, false
+	} else if forked >= 0 && t.t.WorktreeOf != "" {
+		// Only a fork that got its own worktree runs the script; one that stayed in its source's did not.
+		src, err := m.opt.Store.Task(ctx, t.t.ForkedFromTaskID)
+		t.forkInit = err == nil && src.Workdir != t.t.Workdir
 	}
 	return nil
 }
@@ -150,7 +172,7 @@ func (m *Manager) RetryInitScript(ctx context.Context, id string) error {
 			return err
 		}
 	}
-	proj, script := m.initScript(t.t.Workdir)
+	proj, script := m.taskInitScript(t.t)
 	if script == "" {
 		return m.deliverFirst(ctx, t)
 	}

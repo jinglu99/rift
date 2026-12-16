@@ -134,7 +134,7 @@ const time = (t: Task) => Date.parse(t.updated_at);
 const waitingIn = (tasks: Task[]) =>
   tasks.filter((t) => t.status === 'waiting').length;
 
-// Tasks grouped by device, then working directory. This device ('') comes first, then devices in
+// Tasks grouped by device, then working directory (a worktree task under its project). This device ('') comes first, then devices in
 // the given order; devices missing from it still show, by name. Newest directories and tasks first.
 // projectName names directories that are projects on their device; others show the directory name.
 // Chats are left out: chatGroup gathers them across devices.
@@ -149,9 +149,10 @@ export function groupTasks<T extends DeviceTask>(
     if (t.chat) continue;
     let dirs = byDevice.get(t.device);
     if (!dirs) byDevice.set(t.device, (dirs = new Map()));
-    const list = dirs.get(t.workdir);
+    const dir = t.worktree_of || t.workdir;
+    const list = dirs.get(dir);
     if (list) list.push(t);
-    else dirs.set(t.workdir, [t]);
+    else dirs.set(dir, [t]);
   }
   const rank = (d: string) => {
     if (d === '') return -1;

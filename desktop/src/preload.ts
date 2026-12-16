@@ -75,6 +75,8 @@ const rift: Rift = {
   readFile: (device, id, rel) =>
     ipcRenderer.invoke('riftd:file', device, id, rel),
   contextUsage: (device, id) => ipcRenderer.invoke('riftd:context', device, id),
+  forkOptions: (device, id) =>
+    ipcRenderer.invoke('riftd:fork-options', device, id),
   fork: (device, id, req) => ipcRenderer.invoke('riftd:fork', device, id, req),
   sideQuestions: (device, id) =>
     ipcRenderer.invoke('riftd:side-questions', device, id),

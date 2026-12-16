@@ -79,7 +79,7 @@ import { useSideWidth } from './SideHandle';
 import { SlashMenu, useSlash } from './SlashMenu';
 import { TitleEditor } from './TitleEditor';
 import { newId } from './uuid';
-import { ConfirmDialog } from './ConfirmDialog';
+import { ForkDialog } from './ForkDialog';
 import { reviewFiles } from '../../shared/review';
 import type { TaskHistory } from './history';
 import {
@@ -109,6 +109,7 @@ import type {
   Answers,
   AttachmentRef,
   Event,
+  ForkWorktree,
   Info,
   PermissionMode,
   SendMode,
@@ -1146,11 +1147,12 @@ export function TaskView(props: {
         ? '连不上任务所在的设备'
         : undefined;
   const lastFork = turns.ended.findLast((t) => t.fork)?.fork;
-  const fork = async (seq: number) => {
+  const fork = async (seq: number, worktree?: ForkWorktree) => {
     setForking(true);
     setForkErr('');
     const r = await window.rift.fork(task.device, task.id, {
       at_seq: seq,
+      worktree,
       client_msg_id: newId(),
     });
     setForking(false);
@@ -1719,12 +1721,11 @@ export function TaskView(props: {
         />
       )}
       {forkAt !== null && (
-        <ConfirmDialog
-          title="从这一轮分叉出新任务？"
-          body="新任务带着到这一轮为止的对话，Agent 也记得这些内容，之后两个任务互不影响。新任务和原任务用同一个目录；分叉只复制对话，不会把文件恢复到这一轮时的样子。"
-          confirmLabel={forking ? '正在分叉…' : '分叉'}
-          disabled={forking}
-          onConfirm={() => void fork(forkAt)}
+        <ForkDialog
+          device={task.device}
+          taskId={task.id}
+          busy={forking}
+          onConfirm={(wt) => void fork(forkAt, wt)}
           onCancel={() => !forking && setForkAt(null)}
         />
       )}

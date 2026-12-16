@@ -11,18 +11,19 @@ import (
 
 	"rift/internal/protocol"
 	"rift/internal/store"
+	"rift/internal/workdirs"
 )
 
-var ErrForkUnsupported = errors.New("只有在这台设备上运行的 Claude Code 任务能分叉")
+var (
+	ErrForkUnsupported = errors.New("只有在这台设备上运行的 Claude Code 任务能分叉")
+	// ErrWorktreeOwnerOnly: making a worktree runs git on the device, and only its owner may run commands.
+	ErrWorktreeOwnerOnly = errors.New("只有设备主人能新建 worktree")
+)
 
 var attachmentURL = regexp.MustCompile(regexp.QuoteMeta(protocol.AttachmentURLPrefix) + `([A-Za-z0-9_-]+)`)
 
-// Fork creates a new task with the history of id up to the turn that ended at req.AtSeq; its agent
-// starts from a copy of that conversation when the first message is sent.
-func (m *Manager) Fork(ctx context.Context, by Creator, id string, req protocol.ForkTaskRequest) (protocol.Task, error) {
-	if req.ClientMsgID == "" {
-		return protocol.Task{}, &UserError{"缺少 client_msg_id"}
-	}
+// forkSource returns task id when by may fork it.
+func (m *Manager) forkSource(by Creator, id string) (protocol.Task, error) {
 	t, err := m.get(id)
 	if err != nil {
 		return protocol.Task{}, err
@@ -38,10 +39,63 @@ func (m *Manager) Fork(ctx context.Context, by Creator, id string, req protocol.
 	// A chat's folder belongs to the chat; a copy would need its own folder and files.
 	case src.Chat:
 		return protocol.Task{}, &UserError{"对话暂时不能分叉"}
-	case req.Worktree != nil:
-		return protocol.Task{}, &UserError{"暂时只能在原目录里分叉"}
-	case !m.allowed(by.UserID, src.Workdir, ""):
+	case !m.allowed(by.UserID, src.Workdir, "") && !m.inOwnWorktree(src, src.Workdir, ""):
 		return protocol.Task{}, &UserError{"这个目录不在允许的工作目录里：" + src.Workdir}
+	}
+	return src, nil
+}
+
+// inOwnWorktree reports whether p is inside t's own worktree while its project is still allowed to t's creator.
+func (m *Manager) inOwnWorktree(t protocol.Task, p, base string) bool {
+	return t.WorktreeOf != "" && workdirs.Within(p, base, []string{t.Workdir}) && m.allowed(t.CreatedBy, t.WorktreeOf, "")
+}
+
+// worktreeRefusal says why by cannot fork src into a new worktree, or "" when they can.
+func (m *Manager) worktreeRefusal(ctx context.Context, by Creator, src protocol.Task) string {
+	switch {
+	case by.UserID != "":
+		return ErrWorktreeOwnerOnly.Error()
+	case m.opt.WorktreeRoot == "":
+		return "这台设备不支持新建 worktree"
+	}
+	return worktreeBlocker(ctx, src.Workdir)
+}
+
+// ForkOptions tells the fork dialog whether id can fork into a new worktree.
+func (m *Manager) ForkOptions(ctx context.Context, by Creator, id string) (protocol.ForkOptions, error) {
+	src, err := m.forkSource(by, id)
+	if err != nil {
+		return protocol.ForkOptions{}, err
+	}
+	opts := protocol.ForkOptions{DefaultBranch: "rift/" + randHex(3)}
+	if opts.WorktreeReason = m.worktreeRefusal(ctx, by, src); opts.WorktreeReason != "" {
+		return opts, nil
+	}
+	opts.WorktreeOK = true
+	opts.Dirty, err = dirty(ctx, src.Workdir)
+	return opts, err
+}
+
+// Fork creates a new task with the history of id up to the turn that ended at req.AtSeq, in the same
+// directory or a new worktree; its agent starts from a copy of that conversation at the first message.
+func (m *Manager) Fork(ctx context.Context, by Creator, id string, req protocol.ForkTaskRequest) (protocol.Task, error) {
+	if req.ClientMsgID == "" {
+		return protocol.Task{}, &UserError{"缺少 client_msg_id"}
+	}
+	src, err := m.forkSource(by, id)
+	if err != nil {
+		return protocol.Task{}, err
+	}
+	if wt := req.Worktree; wt != nil {
+		if by.UserID != "" {
+			return protocol.Task{}, ErrWorktreeOwnerOnly
+		}
+		if reason := m.worktreeRefusal(ctx, by, src); reason != "" {
+			return protocol.Task{}, &UserError{reason}
+		}
+		if err := checkBranch(ctx, src.Workdir, wt.Branch); err != nil {
+			return protocol.Task{}, err
+		}
 	}
 	events, err := m.opt.Store.Events(ctx, src.ID, 0, 0)
 	if err != nil {
@@ -77,10 +131,24 @@ func (m *Manager) Fork(ctx context.Context, by Creator, id string, req protocol.
 		ID: "t_" + randHex(12), Title: src.Title + "（分叉）", Agent: src.Agent, Workdir: src.Workdir,
 		PermissionMode: src.PermissionMode, Status: protocol.TaskIdle, AgentSessionID: newUUID(), Model: src.Model,
 		CreatedBy: by.UserID, CreatedByName: by.Name, ProviderID: src.ProviderID, Effort: src.Effort, ProfileID: src.ProfileID,
-		ForkedFromTaskID: src.ID, ForkedFromSeq: req.AtSeq,
+		ForkedFromTaskID: src.ID, ForkedFromSeq: req.AtSeq, WorktreeOf: src.WorktreeOf, Branch: src.Branch,
 	}}
+	undo := func() {}
+	if wt := req.Worktree; wt != nil {
+		project := src.WorktreeOf
+		if project == "" {
+			project = src.Workdir
+		}
+		dir := worktreeDir(m.opt.WorktreeRoot, project, wt.Branch)
+		if err := addWorktree(ctx, src.Workdir, dir, wt.Branch, wt.CarryChanges); err != nil {
+			return abandon(err)
+		}
+		undo = func() { removeWorktree(context.Background(), src.Workdir, dir, wt.Branch) }
+		f.t.Workdir, f.t.WorktreeOf, f.t.Branch, f.forkInit = dir, project, wt.Branch, true
+	}
 	copies, err := m.copyAttachments(ctx, src.ID, f.t.ID, events[:indexOf(events, req.AtSeq)+1])
 	if err != nil {
+		undo()
 		return abandon(err)
 	}
 	created, err := m.opt.Store.CreateFork(ctx, f.t, store.Fork{SourceID: src.ID, UpTo: req.AtSeq, SessionID: session,
@@ -89,6 +157,7 @@ func (m *Manager) Fork(ctx context.Context, by Creator, id string, req protocol.
 		if root, rerr := m.attachmentsRoot(); rerr == nil && len(copies) > 0 {
 			_ = os.RemoveAll(filepath.Join(root, f.t.ID))
 		}
+		undo()
 		return abandon(err)
 	}
 	f.t = created
