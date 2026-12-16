@@ -269,6 +269,10 @@ export function createWebRift(d: WebDeps): Rift {
         if (set.size === 0) terminalListeners.delete(handle);
       };
     },
+    loadHistory: async (device, id) =>
+      events
+        ? events.loadHistory(String(device), String(id))
+        : { ok: false, status: 0, error: '还没连上服务端，请稍后重试' },
     watchDevices: async (ids) => {
       watched = Array.isArray(ids) ? ids.map(String) : [];
       events?.watch(watched);
@@ -291,6 +295,7 @@ export function createWebRift(d: WebDeps): Rift {
       conn('connecting');
       events = new WebEvents({
         fetch: d.fetch,
+        get: (r) => client.request(r),
         onNotice,
         timers: { setTimeout: d.setTimeout, clearTimeout: d.clearTimeout },
       });

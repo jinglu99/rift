@@ -230,6 +230,8 @@ export type Rift = {
   // closeTerminal ends the task's terminal and everything running in it.
   closeTerminal(device: string, id: string): Promise<Reply<unknown>>;
   onTerminal(handle: string, f: (ev: TerminalEvent) => void): () => void;
+  // Loads a task's stored events into the stream as one history notice (decision 0095).
+  loadHistory(device: string, id: string): Promise<Reply<null>>;
   // Follow the events of these remote devices too.
   watchDevices(ids: string[]): Promise<void>;
   // Shows a system notification; clicking it comes back through onOpenTask with its key.

@@ -1,7 +1,8 @@
+import type { LoadResult } from '@shared/history';
 import type { Connection } from '@shared/notice';
 import { initialState, reduce, type State } from '@shared/state';
 import type { Device } from '@shared/types';
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import type { RiftClient } from './client';
@@ -11,6 +12,8 @@ export type Tasks = {
   state: State;
   // Devices whose event stream is (re)connecting, so what is shown may be behind.
   syncing: string[];
+  // Loads a task's history through the stream of its device (decision 0095).
+  loadHistory(device: string, id: string): Promise<LoadResult>;
 };
 
 // Follows the event stream of every online device and merges their tasks; tasks of a device that
@@ -81,7 +84,21 @@ export function useTasks(
     return () => sub.remove();
   }, []);
 
+  const loadHistory = useCallback(
+    async (device: string, id: string): Promise<LoadResult> => {
+      const s = streams.current.get(device);
+      if (!s) return { ok: false, error: '设备不在线，等它上线后再试' };
+      try {
+        await s.loadHistory(id);
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, error: e instanceof Error ? e.message : String(e) };
+      }
+    },
+    [],
+  );
+
   const want = online ? online.split(',') : [];
   const syncing = want.filter((id) => conns[id] && conns[id] !== 'up');
-  return { state, syncing };
+  return { state, syncing, loadHistory };
 }

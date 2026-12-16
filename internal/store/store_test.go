@@ -76,6 +76,34 @@ func TestTaskAndEventsSurviveReopen(t *testing.T) {
 	}
 }
 
+// Pages for clients leave raw output out and still hold limit events, so a short page means the end.
+func TestClientEventsSkipRaw(t *testing.T) {
+	ctx := context.Background()
+	s := open(t, filepath.Join(t.TempDir(), "riftd.db"))
+	if _, err := s.CreateTask(ctx, newTask("a")); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 6 {
+		ev := protocol.Event{TaskID: "a", Type: protocol.EventTextDelta, Text: fmt.Sprint(i)}
+		if i%2 == 0 {
+			ev = protocol.Event{TaskID: "a", Type: protocol.EventRaw, Raw: []byte(`{"type":"system"}`)}
+		}
+		if _, err := s.AppendEvent(ctx, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, err := s.ClientEvents(ctx, "a", 0, 2)
+	if err != nil || len(page) != 2 || page[0].Seq != 2 || page[1].Seq != 4 {
+		t.Fatalf("first page %+v %v", page, err)
+	}
+	if rest, _ := s.ClientEvents(ctx, "a", 4, 2); len(rest) != 1 || rest[0].Seq != 6 {
+		t.Fatalf("last page %+v", rest)
+	}
+	if all, _ := s.Events(ctx, "a", 0, 0); len(all) != 6 {
+		t.Fatalf("raw output must stay stored: %d events", len(all))
+	}
+}
+
 func TestSeqIsPerTaskAndGapFreeUnderConcurrency(t *testing.T) {
 	ctx := context.Background()
 	s := open(t, filepath.Join(t.TempDir(), "riftd.db"))

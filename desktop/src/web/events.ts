@@ -1,7 +1,11 @@
 import type { DeviceNotice } from '../../../shared/notice';
 import { EventCursor } from '../../../shared/sse';
-import { routes } from '../routes';
+import type { Event } from '../../../shared/types';
+import type { Reply } from '../riftd';
+import { type Route, routes } from '../routes';
 import { BASE, type Fetch } from './request';
+
+type Get = <T>(r: Route) => Promise<Reply<T>>;
 
 type Timers = {
   setTimeout(f: () => void, ms: number): unknown;
@@ -21,9 +25,20 @@ class DeviceStream {
     private readonly fetch: Fetch,
     private readonly timers: Timers,
     private readonly retry: number[],
+    private readonly get: Get,
     onNotice: (n: DeviceNotice) => void,
   ) {
     this.cursor = new EventCursor((n) => onNotice({ ...n, device }));
+  }
+
+  loadHistory(id: string): Promise<void> {
+    return this.cursor.loadHistory(id, async (task, since, limit) => {
+      const r = await this.get<Event[] | null>(
+        routes.taskEvents(this.device, task, since, limit),
+      );
+      if (!r.ok) throw new Error(r.error);
+      return r.data ?? [];
+    });
   }
 
   start() {
@@ -89,6 +104,8 @@ export class WebEvents {
   constructor(
     private readonly opt: {
       fetch: Fetch;
+      // Plain requests through the gateway, for loading a task's history.
+      get: Get;
       onNotice: (n: DeviceNotice) => void;
       timers?: Timers;
       retryMs?: number[];
@@ -104,6 +121,19 @@ export class WebEvents {
     this.running = false;
     for (const s of this.streams.values()) s.stop();
     this.streams.clear();
+  }
+
+  // loadHistory loads a task's history through the stream that follows its device (decision 0095).
+  async loadHistory(device: string, id: string): Promise<Reply<null>> {
+    const s = this.streams.get(device);
+    if (!s)
+      return { ok: false, status: 0, error: '还没连上这台设备，请稍后重试' };
+    try {
+      await s.loadHistory(id);
+      return { ok: true, status: 200, data: null };
+    } catch (e) {
+      return { ok: false, status: 0, error: (e as Error).message };
+    }
   }
 
   watch(devices: string[]) {
@@ -128,6 +158,7 @@ export class WebEvents {
           clearTimeout: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
         },
         this.opt.retryMs ?? [500, 1000, 2000, 5000],
+        this.opt.get,
         this.opt.onNotice,
       );
       this.streams.set(id, s);

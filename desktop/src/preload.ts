@@ -121,6 +121,8 @@ const rift: Rift = {
     ipcRenderer.on('rift:terminal-event', l);
     return () => ipcRenderer.off('rift:terminal-event', l);
   },
+  loadHistory: (device, id) =>
+    ipcRenderer.invoke('riftd:load-history', device, id),
   watchDevices: (ids) => ipcRenderer.invoke('riftd:watch-devices', ids),
   notify: (note) => ipcRenderer.invoke('rift:notify', note),
   onOpenTask: (fn) => {

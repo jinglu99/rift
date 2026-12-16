@@ -3,6 +3,7 @@ import type {
   AccountDevice,
   CreateTaskRequest,
   Device,
+  Event,
   LocalAccount,
   LocalLoginRequest,
   PermissionDecisionResponse,
@@ -18,6 +19,8 @@ type Handlers = {
   onConnection(c: Connection): void;
   running: boolean;
   resumed: number;
+  // Tasks whose history was asked for, in order.
+  loads: string[];
 };
 
 const blankTask: Task = {
@@ -52,6 +55,8 @@ export const loggedIn: LocalAccount = {
 // A RiftClient whose device list and event streams the test drives directly.
 export function fakeClient(devices: () => Promise<Device[]>) {
   const streams = new Map<string, Handlers>();
+  // What loading a task's history gives, by "device/id": its stored events or the error it fails with.
+  const histories = new Map<string, Event[] | Error>();
   const client = {
     devices: jest.fn(devices),
     events: jest.fn(
@@ -65,6 +70,7 @@ export function fakeClient(devices: () => Promise<Device[]>) {
           onConnection,
           running: false,
           resumed: 0,
+          loads: [],
         };
         streams.set(device, h);
         return {
@@ -77,6 +83,12 @@ export function fakeClient(devices: () => Promise<Device[]>) {
           resume: () => {
             h.running = true;
             h.resumed++;
+          },
+          loadHistory: async (id: string) => {
+            h.loads.push(id);
+            const got = histories.get(`${device}/${id}`);
+            if (got instanceof Error) throw got;
+            onNotice({ kind: 'history', task_id: id, events: got ?? [] });
           },
         };
       },
@@ -134,5 +146,7 @@ export function fakeClient(devices: () => Promise<Device[]>) {
     emit: (device: string, n: Notice) => streams.get(device)?.onNotice(n),
     connection: (device: string, c: Connection) =>
       streams.get(device)?.onConnection(c),
+    history: (device: string, id: string, got: Event[] | Error) =>
+      histories.set(`${device}/${id}`, got),
   };
 }

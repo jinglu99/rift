@@ -292,7 +292,7 @@ func TestEventStreamEndsWithItsConnection(t *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				h.ServeHTTP(w, asOwner(httptest.NewRequestWithContext(ctx, "GET", "/v1/events", nil)))
+				h.ServeHTTP(w, asOwner(httptest.NewRequestWithContext(ctx, "GET", "/v1/events?since="+task.ID+":0", nil)))
 			}()
 			if tc.yet {
 				// The stream works until the client closes it, heartbeats included.

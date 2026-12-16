@@ -185,6 +185,11 @@ describe('routes', () => {
     ],
     ['terminal', routes.terminal('n/1', 't 1'), `${T}/terminal`],
     ['events', routes.events('n/1'), '/v1/devices/n%2F1/v1/events'],
+    [
+      'task events',
+      routes.taskEvents('n/1', 't 1', 20, 1000),
+      { method: 'GET', path: `${T}/events?since=20&limit=1000` },
+    ],
   ];
   it.each(cases)('%s', (_name, got, want) => expect(got).toEqual(want));
 });

@@ -81,6 +81,7 @@ func TestInfoRejectsOtherMethods(t *testing.T) {
 type env struct {
 	srv     *httptest.Server
 	workdir string
+	st      *store.Store
 }
 
 func setup(t *testing.T) *env {
@@ -107,7 +108,7 @@ func setup(t *testing.T) *env {
 	srv := httptest.NewServer(auth.Local(Handler(func(*http.Request) protocol.Info { return protocol.Info{} },
 		Services{Tasks: m, Workdirs: wd, Heartbeat: 50 * time.Millisecond})))
 	t.Cleanup(func() { srv.CloseClientConnections(); srv.Close(); m.Close(); st.Close() })
-	return &env{srv: srv, workdir: workdir}
+	return &env{srv: srv, workdir: workdir, st: st}
 }
 
 // do sends body (marshalled unless it is already a string) and decodes the reply into out.
@@ -430,6 +431,70 @@ func TestEventStreamReplaysThenFollows(t *testing.T) {
 	}
 }
 
+// A new connection lists every task first and replays history only for tasks named in since (decision 0095).
+func TestEventStreamReplaysOnlyListedTasks(t *testing.T) {
+	e := setup(t)
+	a := e.create(t, "hello", "c1")
+	e.wait(t, a.ID, protocol.TaskIdle)
+	b := e.create(t, "world", "c2")
+	e.wait(t, b.ID, protocol.TaskIdle)
+	var bOld protocol.Task
+	e.do(t, "GET", "/v1/tasks/"+b.ID, nil, &bOld)
+	var aEvents []protocol.Event
+	e.do(t, "GET", "/v1/tasks/"+a.ID+"/events", nil, &aEvents)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", e.srv.URL+"/v1/events?since="+a.ID+":0", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	items := make(chan sseItem, 1024)
+	go readSSE(t, resp.Body, items)
+	if code := e.do(t, "POST", "/v1/tasks/"+b.ID+"/messages", protocol.SendMessageRequest{Text: "more", ClientMsgID: "m1"}, nil); code != 202 {
+		t.Fatalf("message %d", code)
+	}
+
+	tasks := map[string]bool{}
+	var aSeqs []int64
+	timeout := time.After(10 * time.Second)
+	for bLive := false; !bLive; {
+		select {
+		case it, ok := <-items:
+			if !ok {
+				t.Fatal("stream ended")
+			}
+			switch it.name {
+			case "task":
+				var tk protocol.Task
+				json.Unmarshal([]byte(it.data), &tk)
+				tasks[tk.ID] = true
+			case "event":
+				var ev protocol.Event
+				json.Unmarshal([]byte(it.data), &ev)
+				if !tasks[a.ID] || !tasks[b.ID] {
+					t.Fatalf("event %s before every task was listed", it.data)
+				}
+				switch {
+				case ev.TaskID == a.ID:
+					aSeqs = append(aSeqs, ev.Seq)
+				case ev.Seq <= bOld.LastSeq:
+					t.Fatalf("replayed history of a task not in since: %s", it.data)
+				default:
+					bLive = true
+				}
+			}
+		case <-timeout:
+			t.Fatalf("no live event of %s; tasks %v", b.ID, tasks)
+		}
+	}
+	if len(aSeqs) != len(aEvents) || aSeqs[len(aSeqs)-1] != aEvents[len(aEvents)-1].Seq {
+		t.Fatalf("replayed %v of %s, want its %d events", aSeqs, a.ID, len(aEvents))
+	}
+}
+
 // Raw agent output no client shows stays stored but is neither replayed nor pushed live.
 func TestEventStreamSkipsRaw(t *testing.T) {
 	e := setup(t)
@@ -438,7 +503,7 @@ func TestEventStreamSkipsRaw(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, "GET", e.srv.URL+"/v1/events", nil)
+	req, _ := http.NewRequestWithContext(ctx, "GET", e.srv.URL+"/v1/events?since="+task.ID+":0", nil)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -451,11 +516,13 @@ func TestEventStreamSkipsRaw(t *testing.T) {
 		t.Fatalf("message %d", code)
 	}
 	e.wait(t, task.ID, protocol.TaskIdle)
-	var all []protocol.Event
-	e.do(t, "GET", "/v1/tasks/"+task.ID+"/events", nil, &all)
+	stored, err := e.st.Events(context.Background(), task.ID, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var raws int
 	var last int64
-	for _, ev := range all {
+	for _, ev := range stored {
 		if ev.Type == protocol.EventRaw {
 			raws++
 		} else {
@@ -464,6 +531,11 @@ func TestEventStreamSkipsRaw(t *testing.T) {
 	}
 	if raws != 2 {
 		t.Fatalf("stored %d raw events, want one per turn", raws)
+	}
+	var page []protocol.Event
+	e.do(t, "GET", "/v1/tasks/"+task.ID+"/events", nil, &page)
+	if len(page) != len(stored)-raws || page[len(page)-1].Seq != last {
+		t.Fatalf("paged %d events ending at %d, want %d ending at %d", len(page), page[len(page)-1].Seq, len(stored)-raws, last)
 	}
 
 	timeout := time.After(10 * time.Second)

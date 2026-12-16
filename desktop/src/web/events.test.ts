@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { DeviceNotice } from '../../../shared/notice';
+import type { Reply } from '../riftd';
+import type { Route } from '../routes';
 import { WebEvents } from './events';
+
+const noGet = async <T>(): Promise<Reply<T>> => ({
+  ok: false,
+  status: 500,
+  error: 'unexpected request',
+});
 
 type Call = {
   url: string;
@@ -50,6 +58,7 @@ describe('WebEvents', () => {
     const seen: DeviceNotice[] = [];
     const w = new WebEvents({
       fetch,
+      get: noGet,
       onNotice: (n) => seen.push(n),
       timers: timers().t,
     });
@@ -63,8 +72,11 @@ describe('WebEvents', () => {
     calls[1].push(ev('t1', 1).slice(0, 10));
     calls[1].push(ev('t1', 1).slice(10));
     await flush();
-    expect(seen).toHaveLength(1);
-    expect(seen[0]).toMatchObject({ device: 'd/2', kind: 'event' });
+    expect(seen.map((n) => [n.device, n.kind])).toEqual([
+      ['d1', 'reset'],
+      ['d/2', 'reset'],
+      ['d/2', 'event'],
+    ]);
   });
 
   it('reconnects from the last seq it forwarded', async () => {
@@ -73,6 +85,7 @@ describe('WebEvents', () => {
     const seen: DeviceNotice[] = [];
     const w = new WebEvents({
       fetch,
+      get: noGet,
       onNotice: (n) => seen.push(n),
       timers: tm.t,
     });
@@ -88,15 +101,64 @@ describe('WebEvents', () => {
     expect(calls[1].url).toBe('/web/api/v1/devices/d1/v1/events?since=t1%3A2');
     calls[1].push(ev('t1', 2) + ev('t1', 3));
     await flush();
-    expect(seen.map((n) => (n.kind === 'event' ? n.event.seq : 0))).toEqual([
-      1, 2, 3,
+    expect(
+      seen.flatMap((n) => (n.kind === 'event' ? [n.event.seq] : [])),
+    ).toEqual([1, 2, 3]);
+  });
+
+  it("loads a task's history through the gateway and resumes after it", async () => {
+    const { calls, fetch } = fakeFetch();
+    const tm = timers();
+    const seen: DeviceNotice[] = [];
+    const asked: string[] = [];
+    const get = async <T>(r: Route): Promise<Reply<T>> => {
+      asked.push(r.path);
+      if (r.path.includes('/t2/'))
+        return { ok: false, status: 403, error: '没有权限查看这个任务' };
+      const data = [1, 2].map((seq) => ({
+        task_id: 't1',
+        seq,
+        ts: '',
+        type: 'text_delta',
+      }));
+      return { ok: true, status: 200, data: data as T };
+    };
+    const w = new WebEvents({
+      fetch,
+      get,
+      onNotice: (n) => seen.push(n),
+      timers: tm.t,
+    });
+    w.watch(['d1']);
+    w.start();
+    await flush();
+    expect(await w.loadHistory('d1', 't1')).toMatchObject({ ok: true });
+    expect(asked).toEqual([
+      '/v1/devices/d1/v1/tasks/t1/events?since=0&limit=1000',
     ]);
+    const h = seen.find((n) => n.kind === 'history');
+    expect(h).toMatchObject({ device: 'd1', task_id: 't1' });
+    expect(await w.loadHistory('d1', 't2')).toMatchObject({
+      ok: false,
+      error: '没有权限查看这个任务',
+    });
+    expect(await w.loadHistory('d9', 't1')).toMatchObject({ ok: false });
+    calls[0].end();
+    await flush();
+    tm.pending[0]();
+    await flush();
+    expect(calls[1].url).toBe('/web/api/v1/devices/d1/v1/events?since=t1%3A2');
   });
 
   it('retries a refused stream and stops cleanly', async () => {
     const { calls, fetch } = fakeFetch(502);
     const tm = timers();
-    const w = new WebEvents({ fetch, onNotice: () => {}, timers: tm.t });
+    const w = new WebEvents({
+      fetch,
+      get: noGet,
+      onNotice: () => {},
+      timers: tm.t,
+    });
     w.watch(['d1']);
     w.start();
     await flush();
@@ -110,7 +172,12 @@ describe('WebEvents', () => {
   it('stops following a device that is no longer watched', async () => {
     const { calls, fetch } = fakeFetch();
     const tm = timers();
-    const w = new WebEvents({ fetch, onNotice: () => {}, timers: tm.t });
+    const w = new WebEvents({
+      fetch,
+      get: noGet,
+      onNotice: () => {},
+      timers: tm.t,
+    });
     w.watch(['d1']);
     w.start();
     await flush();

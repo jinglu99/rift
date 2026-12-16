@@ -169,4 +169,6 @@ export const routes = {
   closeTerminal: (device: unknown, id: unknown) =>
     r('POST', `${taskPath(device, id)}/terminal/close`),
   events: (device: string) => devicePath(device, '/v1/events'),
+  taskEvents: (device: unknown, id: unknown, since: number, limit: number) =>
+    r('GET', `${taskPath(device, id)}/events?since=${since}&limit=${limit}`),
 };

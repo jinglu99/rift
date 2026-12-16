@@ -11,7 +11,7 @@
 ## 决定
 
 - Claude Code 的 `system/thinking_tokens` 加入解析时直接丢弃的子类型（`quietSystem`），和 `task_progress` 等同样处理，不再生成事件、不再保存。
-- `GET /v1/events` 不发 `raw` 事件：重放历史和实时推送都跳过。`raw` 事件仍然保存在 SQLite，`GET /v1/tasks/{id}/events` 照常返回，留作排查问题的原始记录。
+- `GET /v1/events` 不发 `raw` 事件：重放历史和实时推送都跳过。`raw` 事件仍然保存在 SQLite，留作排查问题的原始记录。（0095 起 `GET /v1/tasks/{id}/events` 也不再返回 `raw`。）
 - 已经存下的 `thinking_tokens` 不删除、不迁移；事件流跳过 `raw` 之后，它们不再拖慢刷新。
 - 客户端的事件游标只按 seq 去重、不检查连续，跳过的 seq 不影响断线续传（`since` 仍按客户端收到的最后一个 seq 计）。
 

@@ -374,7 +374,8 @@ func (s Services) workdir(op func(string) ([]string, error)) http.HandlerFunc {
 	}
 }
 
-// stream pushes task snapshots and events over SSE. It subscribes before reading the store, then
+// stream pushes every task snapshot, then replays only the tasks named in since; clients fetch other
+// history per task when it is opened (decision 0095). It subscribes before reading the store, then
 // drops live events it has already replayed, so a reconnect with the last seen seqs misses nothing.
 // Raw agent output stays in the store but is not sent: no client shows it (decision 0093).
 func (s Services) stream(w http.ResponseWriter, r *http.Request) {
@@ -413,7 +414,6 @@ func (s Services) stream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.WriteHeader(http.StatusOK)
 
-	sent := map[string]int64{}
 	for _, t := range list {
 		if !canSee(p, t) {
 			continue
@@ -421,19 +421,22 @@ func (s Services) stream(w http.ResponseWriter, r *http.Request) {
 		if !sse(w, "task", t) {
 			return
 		}
-		if readable[t.ID] = canRead(p, t); !readable[t.ID] {
+		readable[t.ID] = canRead(p, t)
+	}
+	flusher.Flush()
+	sent := map[string]int64{}
+	for _, t := range list {
+		from, listed := since[t.ID]
+		if !listed || !canSee(p, t) || !readable[t.ID] {
 			continue
 		}
-		evs, err := s.Tasks.Events(ctx, t.ID, since[t.ID], 0)
+		evs, err := s.Tasks.Events(ctx, t.ID, from, 0)
 		if err != nil {
 			log.Printf("replay %s: %v", t.ID, err)
 			return
 		}
-		sent[t.ID] = since[t.ID]
+		sent[t.ID] = from
 		for _, ev := range evs {
-			if ev.Type == protocol.EventRaw {
-				continue
-			}
 			if !sse(w, "event", ev) {
 				return
 			}

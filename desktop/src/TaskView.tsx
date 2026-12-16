@@ -71,6 +71,7 @@ import { SlashMenu, useSlash } from './SlashMenu';
 import { TitleEditor } from './TitleEditor';
 import { newId } from './uuid';
 import { reviewFiles } from '../../shared/review';
+import type { TaskHistory } from './history';
 import {
   type AgentCard,
   awaitingReply,
@@ -704,6 +705,7 @@ export function TaskView(props: {
   // Where the agent runs: the execution device itself, or another device (remote).
   agentHost: { name: string; info: Info | null; remote: boolean };
   events: Event[];
+  history: TaskHistory;
   online: boolean;
   everConnected: boolean;
   onRename: (title: string) => void;
@@ -881,9 +883,10 @@ export function TaskView(props: {
   const { stay } = follow;
   const jumped = useRef(0);
 
+  const historyReady = !props.history.loading && !props.history.error;
   useEffect(() => {
     const f = props.focus;
-    if (!f || jumped.current === f.n) return;
+    if (!f || jumped.current === f.n || !historyReady) return;
     const key = jumpTarget(items, f.seq);
     const el =
       key === null
@@ -897,7 +900,7 @@ export function TaskView(props: {
     el.scrollIntoView({ block: 'center' });
     el.classList.add('msg-flash');
     setTimeout(() => el.classList.remove('msg-flash'), 1600);
-  }, [props.focus, items, stay]);
+  }, [props.focus, items, stay, historyReady]);
 
   const run = async (
     fn: () => Promise<{ ok: boolean; error?: string } | null>,
@@ -1079,6 +1082,22 @@ export function TaskView(props: {
                 <div className="banner-d" role="status">
                   <span className="spin" />
                   <span>{retry}</span>
+                </div>
+              )}
+              {props.history.loading && (
+                <div className="banner-d" role="status">
+                  <span className="spin" />
+                  <span>正在加载对话记录…</span>
+                </div>
+              )}
+              {props.history.error && (
+                <div className="banner-d" role="alert">
+                  <span className="grow">
+                    没能加载对话记录：{props.history.error}
+                  </span>
+                  <button className="hbtn" onClick={props.history.retry}>
+                    重试
+                  </button>
                 </div>
               )}
               <div className={`feed${online ? '' : ' dim'}`} ref={feedRef}>

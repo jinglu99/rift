@@ -524,6 +524,9 @@ app.whenReady().then(() => {
   ipcMain.handle('riftd:terminal-close', (_e, device: string, id: string) =>
     call(routes.closeTerminal(device, id)),
   );
+  ipcMain.handle('riftd:load-history', (_e, device: string, id: string) =>
+    stream.loadHistory(String(device ?? ''), String(id ?? '')),
+  );
   ipcMain.handle('riftd:watch-devices', (_e, ids: string[]) =>
     stream.watch(Array.isArray(ids) ? ids.map(String) : []),
   );

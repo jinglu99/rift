@@ -2,7 +2,7 @@
 package protocol
 
 const (
-	Version = 2
+	Version = 3
 	Port    = 7443
 )
 

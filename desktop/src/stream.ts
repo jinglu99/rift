@@ -1,7 +1,9 @@
 import http from 'node:http';
-import { defaultSocketPath } from './riftd';
+import { defaultSocketPath, riftdRequest } from './riftd';
+import { routes } from './routes';
 import type { Connection, Notice } from '../../shared/notice';
 import { EventCursor } from '../../shared/sse';
+import type { Event } from '../../shared/types';
 
 export type { Connection, Notice };
 
@@ -9,8 +11,8 @@ type Options = {
   onNotice: (n: Notice) => void;
   onConnection: (c: Connection) => void;
   socketPath?: string;
-  // Defaults to this device's /v1/events; remote devices go through /v1/devices/{id}/v1/events.
-  path?: string;
+  // '' (the default) is this device; others are reached through /v1/devices/{id}.
+  device?: string;
   retryMs?: number[];
 };
 
@@ -29,7 +31,7 @@ export class EventStream {
     this.cursor = new EventCursor(opt.onNotice);
   }
 
-  // start forgets what was forwarded, so a reloaded window receives the full history again.
+  // start forgets what was forwarded, so a reloaded window starts from a clean slate.
   start() {
     this.stop();
     this.stopped = false;
@@ -49,13 +51,29 @@ export class EventStream {
     return this.cursor.since();
   }
 
+  // loadHistory fetches a task's stored events and hands them on as one history notice.
+  loadHistory(taskId: string): Promise<void> {
+    const device = this.opt.device ?? '';
+    return this.cursor.loadHistory(taskId, async (id, since, limit) => {
+      const r = routes.taskEvents(device, id, since, limit);
+      const res = await riftdRequest<Event[] | null>(
+        r.method,
+        r.path,
+        undefined,
+        this.opt.socketPath,
+      );
+      if (!res.ok) throw new Error(res.error);
+      return res.data ?? [];
+    });
+  }
+
   private connect() {
     this.opt.onConnection('connecting');
     const q = this.sinceParam();
     const req = http.get({
       socketPath: this.opt.socketPath ?? defaultSocketPath(),
       path:
-        (this.opt.path ?? '/v1/events') +
+        routes.events(this.opt.device ?? '') +
         (q ? `?since=${encodeURIComponent(q)}` : ''),
     });
     this.req = req;

@@ -46,6 +46,41 @@ describe('httpClient', () => {
     );
   });
 
+  it("loads a task's history from its device with the secret", async () => {
+    const f = reply(200, 'null');
+    const c = httpClient('http://x', 's', f, () => {
+      throw new Error('no stream in this test');
+    });
+    await c
+      .events(
+        'n/A',
+        () => {},
+        () => {},
+      )
+      .loadHistory('t 1');
+    expect(f.mock.calls[0][0]).toBe(
+      'http://x/v1/devices/n%2FA/v1/tasks/t%201/events?since=0&limit=1000',
+    );
+    expect(f.mock.calls[0][1]).toMatchObject({
+      method: 'GET',
+      headers: { Authorization: 'Local s' },
+    });
+    const denied = httpClient(
+      'http://x',
+      's',
+      reply(403, '{"error":"没有权限"}'),
+    );
+    await expect(
+      denied
+        .events(
+          'nA',
+          () => {},
+          () => {},
+        )
+        .loadHistory('t1'),
+    ).rejects.toThrow('没有权限');
+  });
+
   it('answers a permission request on the right device and task', async () => {
     const f = reply(200, '{"decision":"allow","reason":"user"}');
     const c = httpClient('http://x', 's', f);

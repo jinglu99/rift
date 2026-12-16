@@ -40,12 +40,12 @@ const ev = (task: string, seq: number) =>
 const task = (id: string) =>
   `event: task\ndata: ${JSON.stringify({ id, status: 'idle' })}\n\n`;
 
-function collect(socket: string, path?: string) {
+function collect(socket: string, device?: string) {
   const notices: Notice[] = [];
   const conns: Connection[] = [];
   const s = new EventStream({
     socketPath: socket,
-    path,
+    device,
     retryMs: [20],
     onNotice: (n) => notices.push(n),
     onConnection: (c) => conns.push(c),
@@ -81,7 +81,7 @@ describe('EventStream', () => {
     const { s, notices, conns } = collect(socket);
     s.start();
     await until(() => seqs(notices).length === 2);
-    expect(notices[0]).toMatchObject({ kind: 'task', task: { id: 't1' } });
+    expect(notices[1]).toMatchObject({ kind: 'task', task: { id: 't1' } });
     expect(seqs(notices)).toEqual(['t1:1', 't1:2']);
     expect(conns).toEqual(['connecting', 'up']);
   });
@@ -127,11 +127,11 @@ describe('EventStream', () => {
     });
     const { s, notices, conns } = collect(socket);
     s.start();
-    await until(() => notices.length === 1);
+    await until(() => seqs(notices).length === 1);
     expect(conns.slice(0, 3)).toEqual(['connecting', 'down', 'connecting']);
   });
 
-  it('start() replays from scratch', async () => {
+  it('start() starts over and says so', async () => {
     const socket = socketPath();
     const urls: string[] = [];
     await listen(socket, (req, res) => {
@@ -141,10 +141,76 @@ describe('EventStream', () => {
     });
     const { s, notices } = collect(socket);
     s.start();
-    await until(() => notices.length === 1);
+    await until(() => seqs(notices).length === 1);
     s.start();
-    await until(() => notices.length === 2);
+    await until(() => seqs(notices).length === 2);
     expect(urls).toEqual(['/v1/events', '/v1/events']);
+    expect(notices.map((n) => n.kind)).toEqual([
+      'reset',
+      'event',
+      'reset',
+      'event',
+    ]);
+  });
+
+  it("loads a task's history page by page and resumes after it", async () => {
+    const socket = socketPath();
+    const urls: string[] = [];
+    const stored = Array.from({ length: 1500 }, (_, i) => ({
+      task_id: 't1',
+      seq: i + 1,
+      ts: '',
+      type: 'text_delta',
+    }));
+    await listen(socket, (req, res) => {
+      const url = new URL(req.url ?? '', 'http://x');
+      urls.push(req.url ?? '');
+      if (url.pathname.endsWith('/v1/tasks/t1/events')) {
+        const since = Number(url.searchParams.get('since'));
+        const limit = Number(url.searchParams.get('limit'));
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify(stored.filter((e) => e.seq > since).slice(0, limit)),
+        );
+        return;
+      }
+      res.writeHead(200);
+      if (urls.filter((u) => u.includes('/v1/events')).length === 1) res.end();
+      else res.write(': ping\n\n');
+    });
+    const { s, notices, conns } = collect(socket, 'nB');
+    s.start();
+    await until(() => conns.includes('up'));
+    await s.loadHistory('t1');
+    const h = notices.find((n) => n.kind === 'history');
+    expect(h?.kind === 'history' && h.events.length).toBe(1500);
+    expect(urls).toContain(
+      '/v1/devices/nB/v1/tasks/t1/events?since=0&limit=1000',
+    );
+    expect(urls).toContain(
+      '/v1/devices/nB/v1/tasks/t1/events?since=1000&limit=1000',
+    );
+    await until(() => urls.some((u) => u.includes('since=t1')));
+    expect(urls.find((u) => u.includes('v1/events?'))).toBe(
+      '/v1/devices/nB/v1/events?since=t1%3A1500',
+    );
+  });
+
+  it('passes on why the history could not be loaded', async () => {
+    const socket = socketPath();
+    await listen(socket, (req, res) => {
+      if (req.url?.includes('/v1/tasks/')) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end('{"error":"没有权限查看这个任务"}');
+        return;
+      }
+      res.writeHead(200);
+      res.write(': ping\n\n');
+    });
+    const { s, notices } = collect(socket);
+    s.start();
+    await expect(s.loadHistory('t1')).rejects.toThrow('没有权限查看这个任务');
+    expect(notices.some((n) => n.kind === 'history')).toBe(false);
   });
 
   it('follows a remote device through its proxied path', async () => {
@@ -155,10 +221,10 @@ describe('EventStream', () => {
       res.writeHead(200);
       res.end(ev('t1', 4));
     });
-    const { s, notices } = collect(socket, '/v1/devices/nB/v1/events');
+    const { s, notices } = collect(socket, 'nB');
     s.start();
     await until(() => urls.length === 2);
-    expect(notices).toHaveLength(1);
+    expect(seqs(notices)).toHaveLength(1);
     expect(urls).toEqual([
       '/v1/devices/nB/v1/events',
       '/v1/devices/nB/v1/events?since=t1%3A4',

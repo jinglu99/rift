@@ -71,6 +71,61 @@ it('opens a task from the list and goes back', async () => {
   expect(screen).toHavePathname('/');
 });
 
+it('loads the conversation of a task when it is opened', async () => {
+  const f = await open(undefined, '/task/nA/t1', (f) =>
+    f.history('nA', 't1', [
+      ev({ type: 'user_message', text: '修一下重连' }),
+      ev({ type: 'assistant_text', text: '改好了。' }),
+    ]),
+  );
+  await act(async () =>
+    f.emit('nA', { kind: 'task', task: task('t1', 'idle', { last_seq: 2 }) }),
+  );
+  expect(f.stream('nA')?.loads).toEqual(['t1']);
+  expect(screen.getByText('修一下重连')).toBeOnTheScreen();
+  expect(screen.getByText('改好了。')).toBeOnTheScreen();
+  await act(async () =>
+    f.emit('nA', { kind: 'task', task: task('t1', 'idle', { last_seq: 3 }) }),
+  );
+  expect(f.stream('nA')?.loads).toEqual(['t1']);
+});
+
+it('says why the conversation did not load and loads it again on retry', async () => {
+  const f = await open(undefined, '/task/nA/t1', (f) =>
+    f.history('nA', 't1', new RiftError(502, '设备暂时连不上')),
+  );
+  await act(async () =>
+    f.emit('nA', { kind: 'task', task: task('t1', 'idle') }),
+  );
+  expect(
+    screen.getByText('没能加载对话记录：设备暂时连不上'),
+  ).toBeOnTheScreen();
+  expect(screen.queryByText('还没有内容。')).toBeNull();
+  f.history('nA', 't1', [ev({ type: 'user_message', text: '在吗' })]);
+  await fireEvent.press(screen.getByRole('button', { name: '重试' }));
+  expect(screen.getByText('在吗')).toBeOnTheScreen();
+  expect(screen.queryByText(/没能加载对话记录/)).toBeNull();
+  expect(f.stream('nA')?.loads).toEqual(['t1', 't1']);
+});
+
+it('loads the conversation when a sub-agent is opened directly', async () => {
+  const f = await open(undefined, '/agent/nA/t1?path=1', (f) =>
+    f.history('nA', 't1', [
+      ev({
+        type: 'tool_call',
+        tool: 'Agent',
+        tool_use_id: 'a1',
+        input: { description: '查日志', prompt: '找出超时的原因' },
+      }),
+    ]),
+  );
+  await act(async () =>
+    f.emit('nA', { kind: 'task', task: task('t1', 'running') }),
+  );
+  expect(f.stream('nA')?.loads).toEqual(['t1']);
+  expect(screen.getByLabelText('指令')).toHaveTextContent('找出超时的原因');
+});
+
 it('streams the reply and replaces it with the final text', async () => {
   const f = await open(undefined, '/task/nA/t1');
   await act(async () => {

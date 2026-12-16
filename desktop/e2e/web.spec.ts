@@ -57,6 +57,11 @@ test('the web app signs in, runs and approves a task on a device, opens its term
   });
   await page.getByText('运行 go test ./...').click();
   await expect(page.getByText('ok: go test ./...')).toBeVisible();
+  // A reload brings the list back first; opening the task loads its conversation from box.
+  await page.reload();
+  await boxList.getByText('[[bash go test ./...]]').click({ timeout: 30_000 });
+  await page.getByText('运行 go test ./...').click();
+  await expect(page.getByText('ok: go test ./...')).toBeVisible();
   const onBox = await riftdCall(rig.box.socket, 'GET', '/v1/tasks');
   expect((onBox.data as unknown[]).length).toBe(1);
 

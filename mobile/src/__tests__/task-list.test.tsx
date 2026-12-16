@@ -65,6 +65,20 @@ it('follows online devices only and groups their tasks', async () => {
   expect(screen.queryByText(/等你处理/)).toBeNull();
 });
 
+it('loads the history of tasks waiting for you, so their request shows', async () => {
+  const f = await show((f) => f.history('nA', 't1', [ask]));
+  await act(async () => {
+    f.emit('nA', { kind: 'task', task: task('t1', 'waiting') });
+    f.emit('nA', { kind: 'task', task: task('t2', 'running') });
+  });
+  expect(f.stream('nA')?.loads).toEqual(['t1']);
+  expect(screen.getByText('运行 go test ./...')).toBeOnTheScreen();
+  await act(async () =>
+    f.emit('nA', { kind: 'task', task: task('t2', 'waiting') }),
+  );
+  expect(f.stream('nA')?.loads).toEqual(['t1', 't2']);
+});
+
 it('groups by device and working directory, newest first', async () => {
   const f = await show();
   await act(async () => {

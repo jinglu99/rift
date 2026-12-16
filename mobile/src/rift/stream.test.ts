@@ -1,4 +1,5 @@
 import type { Connection, Notice } from '@shared/notice';
+import type { Page } from '@shared/sse';
 
 import { EventStream, type Xhr } from './stream';
 
@@ -45,13 +46,16 @@ class FakeXhr implements Xhr {
 const ev = (task: string, seq: number) =>
   `event: event\ndata: ${JSON.stringify({ task_id: task, seq, ts: '', type: 'text' })}\n\n`;
 
-function setup() {
+const events = (ns: Notice[]) => ns.filter((n) => n.kind === 'event');
+
+function setup(page: Page = async () => []) {
   const xhrs: FakeXhr[] = [];
   const notices: Notice[] = [];
   const conns: Connection[] = [];
   const s = new EventStream({
     url: 'http://127.0.0.1:5/v1/devices/nA/v1/events',
     secret: 'sec',
+    page,
     onNotice: (n) => notices.push(n),
     onConnection: (c) => conns.push(c),
     retryMs: [100],
@@ -76,14 +80,14 @@ it('streams events with the secret and resumes from the last seq', () => {
   xhrs[0].answer(200);
   xhrs[0].push(ev('t1', 1).slice(0, 10));
   xhrs[0].push(ev('t1', 1).slice(10) + ev('t1', 2));
-  expect(notices).toHaveLength(2);
+  expect(events(notices)).toHaveLength(2);
   xhrs[0].end();
   expect(conns).toEqual(['connecting', 'up', 'down']);
   jest.advanceTimersByTime(100);
   expect(xhrs[1].url).toContain(`?since=${encodeURIComponent('t1:2')}`);
   xhrs[1].answer(200);
   xhrs[1].push(ev('t1', 2) + ev('t1', 3));
-  expect(notices).toHaveLength(3);
+  expect(events(notices)).toHaveLength(3);
 });
 
 it('abandons a request that does not answer in time', () => {
@@ -106,7 +110,7 @@ it('treats an error reply as a dropped connection', () => {
   s.start();
   xhrs[0].answer(502);
   xhrs[0].push(ev('t1', 1));
-  expect(notices).toHaveLength(0);
+  expect(events(notices)).toHaveLength(0);
   expect(conns).toEqual(['connecting', 'down']);
   xhrs[0].onerror?.();
   jest.advanceTimersByTime(100);
@@ -137,7 +141,7 @@ it('resumes after a stop from the last seq without repeating events', () => {
   expect(xhrs[1].url).toContain(`?since=${encodeURIComponent('t1:1,t2:4')}`);
   xhrs[1].answer(200);
   xhrs[1].push(ev('t1', 1) + ev('t2', 4) + ev('t2', 5));
-  expect(notices).toHaveLength(3);
+  expect(events(notices)).toHaveLength(3);
 });
 
 it('abandons a connection that hangs open when resumed', () => {
@@ -158,4 +162,40 @@ it('counts a device with no tasks as connected once the headers arrive', () => {
   jest.advanceTimersByTime(10_000);
   expect(xhrs[0].aborted).toBe(false);
   expect(xhrs).toHaveLength(1);
+});
+
+it('says it starts over on the first connection, not on a resume', () => {
+  const { s, xhrs, notices } = setup();
+  s.start();
+  xhrs[0].answer(200);
+  s.resume();
+  xhrs[1].answer(200);
+  expect(notices.map((n) => n.kind)).toEqual(['reset']);
+});
+
+it("loads a task's history and resumes after it", async () => {
+  const asked: number[] = [];
+  const { s, xhrs, notices } = setup(async (task, since, limit) => {
+    asked.push(since);
+    return since > 0 || task !== 't1'
+      ? []
+      : [1, 2, 3]
+          .map((seq) => ({
+            task_id: task,
+            seq,
+            ts: '',
+            type: 'text_delta' as const,
+          }))
+          .slice(0, limit);
+  });
+  s.start();
+  xhrs[0].answer(200);
+  await s.loadHistory('t1');
+  expect(asked).toEqual([0]);
+  const h = notices.find((n) => n.kind === 'history');
+  expect(h?.kind === 'history' && h.events.map((e) => e.seq)).toEqual([
+    1, 2, 3,
+  ]);
+  s.resume();
+  expect(xhrs[1].url).toContain(`?since=${encodeURIComponent('t1:3')}`);
 });

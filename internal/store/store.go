@@ -257,10 +257,19 @@ func (s *Store) AppendEvent(ctx context.Context, ev protocol.Event) (protocol.Ev
 
 // Events returns the task's events with seq > since, oldest first; limit <= 0 means all.
 func (s *Store) Events(ctx context.Context, taskID string, since int64, limit int) ([]protocol.Event, error) {
+	return s.events(ctx, `SELECT data FROM events WHERE task_id=? AND seq>? ORDER BY seq LIMIT ?`, taskID, since, limit)
+}
+
+// ClientEvents is Events without raw agent output, which no client shows (decision 0093).
+func (s *Store) ClientEvents(ctx context.Context, taskID string, since int64, limit int) ([]protocol.Event, error) {
+	return s.events(ctx, `SELECT data FROM events WHERE task_id=? AND seq>? AND json_extract(data, '$.type') != 'raw' ORDER BY seq LIMIT ?`, taskID, since, limit)
+}
+
+func (s *Store) events(ctx context.Context, query, taskID string, since int64, limit int) ([]protocol.Event, error) {
 	if limit <= 0 {
 		limit = -1
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT data FROM events WHERE task_id=? AND seq>? ORDER BY seq LIMIT ?`, taskID, since, limit)
+	rows, err := s.db.QueryContext(ctx, query, taskID, since, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list events: %w", err)
 	}

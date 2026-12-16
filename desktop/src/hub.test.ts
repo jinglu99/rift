@@ -9,6 +9,7 @@ function rig() {
       running: boolean;
       emit: (n: Notice) => void;
       conn: (c: Connection) => void;
+      loads: string[];
     }
   >();
   const notices: DeviceNotice[] = [];
@@ -16,12 +17,21 @@ function rig() {
   const hub = new StreamHub({
     onNotice: (n) => notices.push(n),
     onConnection: (c) => conns.push(c),
-    stream: (path, onNotice, onConnection) => {
-      const s = { running: false, emit: onNotice, conn: onConnection };
-      streams.set(path, s);
+    stream: (device, onNotice, onConnection) => {
+      const s = {
+        running: false,
+        emit: onNotice,
+        conn: onConnection,
+        loads: [] as string[],
+      };
+      streams.set(device, s);
       return {
         start: () => (s.running = true),
         stop: () => (s.running = false),
+        loadHistory: async (id: string) => {
+          if (id === 'broken') throw new Error('设备不在线');
+          s.loads.push(id);
+        },
       };
     },
   });
@@ -35,12 +45,9 @@ describe('StreamHub', () => {
     const { hub, streams, notices } = rig();
     hub.watch(['nB']);
     hub.start();
-    expect([...streams.keys()]).toEqual([
-      '/v1/events',
-      '/v1/devices/nB/v1/events',
-    ]);
-    streams.get('/v1/events')!.emit(task);
-    streams.get('/v1/devices/nB/v1/events')!.emit(task);
+    expect([...streams.keys()]).toEqual(['', 'nB']);
+    streams.get('')!.emit(task);
+    streams.get('nB')!.emit(task);
     expect(notices.map((n) => n.device)).toEqual(['', 'nB']);
   });
 
@@ -49,8 +56,8 @@ describe('StreamHub', () => {
     hub.start();
     hub.watch(['nB', 'nC']);
     hub.watch(['nC', '']);
-    expect(streams.get('/v1/devices/nB/v1/events')!.running).toBe(false);
-    expect(streams.get('/v1/devices/nC/v1/events')!.running).toBe(true);
+    expect(streams.get('nB')!.running).toBe(false);
+    expect(streams.get('nC')!.running).toBe(true);
     hub.stop();
     expect([...streams.values()].some((s) => s.running)).toBe(false);
   });
@@ -59,9 +66,33 @@ describe('StreamHub', () => {
     const { hub, streams, conns } = rig();
     hub.watch(['nB']);
     hub.start();
-    streams.get('/v1/devices/nB/v1/events')!.conn('down');
-    streams.get('/v1/events')!.conn('up');
+    streams.get('nB')!.conn('down');
+    streams.get('')!.conn('up');
     expect(conns).toEqual(['up']);
+  });
+
+  it("loads a task's history through its device's stream", async () => {
+    const { hub, streams } = rig();
+    hub.watch(['nB']);
+    hub.start();
+    expect(await hub.loadHistory('nB', 't1')).toMatchObject({ ok: true });
+    expect(await hub.loadHistory('', 't2')).toMatchObject({ ok: true });
+    expect(streams.get('nB')!.loads).toEqual(['t1']);
+    expect(streams.get('')!.loads).toEqual(['t2']);
+    expect(await hub.loadHistory('nB', 'broken')).toMatchObject({
+      ok: false,
+      error: '设备不在线',
+    });
+  });
+
+  it('refuses history of a device it does not follow', async () => {
+    const { hub } = rig();
+    expect(await hub.loadHistory('', 't1')).toMatchObject({ ok: false });
+    hub.start();
+    expect(await hub.loadHistory('nX', 't1')).toMatchObject({
+      ok: false,
+      error: '还没连上这台设备，请稍后重试',
+    });
   });
 
   it('builds proxied paths', () => {

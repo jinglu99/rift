@@ -7,7 +7,7 @@ import {
   toolLabel,
 } from '@shared/state';
 import { router } from 'expo-router';
-import { type ComponentRef, useMemo, useRef } from 'react';
+import { type ComponentRef, useEffect, useMemo, useRef } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -35,10 +35,15 @@ export function AgentDetail(props: {
 }) {
   const { device, id, path } = props;
   const c = usePalette();
-  const { state } = useTaskStore();
+  const { state, history, openHistory } = useTaskStore();
   const key = taskKey(device, id);
   const task = state.tasks[key];
   const events = state.events[key];
+  const shown = !!task;
+  useEffect(() => {
+    if (shown) openHistory(device, id);
+  }, [shown, openHistory, device, id]);
+  const loading = history(device, id);
   const items = useMemo(() => conversation(events ?? []), [events]);
   const card = findAgent(items, path);
   const step = useStepAction(device, id);
@@ -87,7 +92,13 @@ export function AgentDetail(props: {
       )}
       {!card ? (
         <Text style={[styles.p, { color: c.textTertiary }]}>
-          {task ? '找不到这个子 agent。' : '正在读取任务…'}
+          {!task
+            ? '正在读取任务…'
+            : loading.loading
+              ? '正在加载对话记录…'
+              : loading.error
+                ? `没能加载对话记录：${loading.error}`
+                : '找不到这个子 agent。'}
         </Text>
       ) : (
         <ScrollView

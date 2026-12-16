@@ -114,11 +114,16 @@ func (r *sharedRig) create(t *testing.T, as, dir, prompt, cid string) (protocol.
 }
 
 // stream reads the event stream as `as` for a short while and returns what arrived.
-func (r *sharedRig) stream(t *testing.T, as string) string {
+// stream asks for every task's history, so whatever it leaves out is what as may not read.
+func (r *sharedRig) stream(t *testing.T, as string, tasks ...string) string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 400*time.Millisecond)
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, "GET", r.srv.URL+"/v1/events", nil)
+	var since []string
+	for _, id := range tasks {
+		since = append(since, id+":0")
+	}
+	req, _ := http.NewRequestWithContext(ctx, "GET", r.srv.URL+"/v1/events?since="+strings.Join(since, ","), nil)
 	req.Header.Set("X-Test-As", as)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -246,7 +251,7 @@ func TestSharedUserAccess(t *testing.T) {
 		}
 	}
 
-	ownerView, amyView := r.stream(t, "owner"), r.stream(t, "amy")
+	ownerView, amyView := r.stream(t, "owner", amys.ID, mine.ID), r.stream(t, "amy", amys.ID, mine.ID)
 	if !strings.Contains(ownerView, `"id":"`+amys.ID+`"`) || strings.Contains(ownerView, `"task_id":"`+amys.ID+`"`) ||
 		!strings.Contains(ownerView, `"task_id":"`+mine.ID+`"`) {
 		t.Fatalf("owner's stream should list amy's task without its events:\n%s", ownerView)

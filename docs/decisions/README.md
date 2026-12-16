@@ -143,3 +143,4 @@
 | [0092](0092-token-refused-logs-out.md) | 服务端拒绝给设备签发身份令牌（401，例如没有设备公钥的旧记录）时，riftd 通知服务端移除这条记录、清掉本机凭证并显示登录页，不再显示“已登录”却谁都连不上；服务端出错或连不上不退出 | 生效 |
 | [0093](0093-stream-skips-raw.md) | `/v1/events` 重放和实时推送都不发 `raw` 事件（仍保存，`GET /v1/tasks/{id}/events` 照常返回）；Claude Code 的 `system/thinking_tokens` 解析时直接丢弃，不再保存 | 生效 |
 | [0094](0094-server-download-by-release-tag.md) | rift-server 生成的安装命令按构建时的发布标签（`RELEASE_TAG`，默认 `dev-build`，正式版流水线传 `v<版本>`）选下载地址，不再按版本号拼，dev 版服务端不会再指向旧正式版（部分取代 0020） | 生效 |
+| [0095](0095-lazy-task-history.md) | `/v1/events` 先发全部任务快照，只补发 `since` 里任务的事件；点开任务时由持有游标的一方分页拉完整历史并推进游标，拉取中重连就重拉；游标清空后首次连上发 `reset`；手机端自动拉等待审批任务的历史；`protocol.Version` 改为 3，不兼容旧版（负责人 2026-12-16 确认） | 生效 |

@@ -14,7 +14,7 @@ import {
 } from '@shared/state';
 import type { PermissionDecisionRequest } from '@shared/types';
 import { router } from 'expo-router';
-import { type ComponentRef, useMemo, useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Pressable,
@@ -59,6 +59,9 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
     queued,
     resumeQueue,
     projects,
+    history,
+    openHistory,
+    retryHistory,
   } = useTaskStore();
   // Outlives the approval card, which closes as soon as the request is settled anywhere.
   const [notice, setNotice] = useState('');
@@ -72,6 +75,11 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
         dirName(task.workdir))
       : '';
   const events = state.events[key];
+  const shown = !!task;
+  useEffect(() => {
+    if (shown) openHistory(device, id);
+  }, [shown, openHistory, device, id]);
+  const loading = history(device, id);
   const items = useMemo(() => conversation(events ?? []), [events]);
   const pending = useMemo(() => pendingRequests(events ?? []), [events]);
   const ask = pending[0];
@@ -167,6 +175,37 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
                   {retry}
                 </Text>
               )}
+              {loading.loading && (
+                <Text
+                  accessibilityRole="summary"
+                  style={[styles.statusText, { color: c.textTertiary }]}
+                >
+                  正在加载对话记录…
+                </Text>
+              )}
+              {loading.error !== '' && (
+                <View style={styles.loadFail}>
+                  <Text
+                    accessibilityRole="alert"
+                    style={[
+                      styles.statusText,
+                      styles.grow,
+                      { color: colors.status.attention },
+                    ]}
+                  >
+                    没能加载对话记录：{loading.error}
+                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => retryHistory(device, id)}
+                    style={styles.retryBtn}
+                  >
+                    <Text style={[styles.statusText, { color: c.text }]}>
+                      重试
+                    </Text>
+                  </Pressable>
+                </View>
+              )}
               {[notice, step.notice].filter(Boolean).map((n) => (
                 <Text
                   key={n}
@@ -196,7 +235,7 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
                   scroll.current?.scrollToEnd({ animated: false });
               }}
             >
-              {items.length === 0 && (
+              {items.length === 0 && !loading.loading && !loading.error && (
                 <Text style={[styles.p, { color: c.textTertiary }]}>
                   还没有内容。
                 </Text>
@@ -331,6 +370,13 @@ const styles = StyleSheet.create({
   route: { fontSize: 12, lineHeight: 16, flexShrink: 1 },
   status: { paddingHorizontal: space.lg, paddingTop: space.sm, gap: 2 },
   statusText: { fontSize: 12, lineHeight: 16 },
+  loadFail: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  grow: { flex: 1 },
+  retryBtn: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: space.md,
+  },
   feed: { padding: space.lg, gap: space.md },
   p: { fontSize: 15, lineHeight: 21, padding: space.lg },
 });

@@ -30,6 +30,7 @@ import {
 } from './notify';
 import type { ProjectRef } from './Projects';
 import type { ServiceState } from './rift';
+import { useHistory } from './history';
 import { projectNamer } from '../../shared/projects';
 import { taskAgentHost } from '../../shared/agentchoice';
 import { sortDevices } from '../../shared/devices';
@@ -290,6 +291,7 @@ export function App() {
 
   const tasks = Object.values(state.tasks);
   const task = selected ? state.tasks[selected] : undefined;
+  const history = useHistory(task, !!task && !!state.loaded[task.key]);
 
   const waiting = tasks.filter((t) => t.status === 'waiting').length;
 
@@ -387,6 +389,7 @@ export function App() {
           deviceName={deviceName(task.device)}
           agentHost={taskAgentHost(task, info, devices)}
           events={state.events[task.key] ?? []}
+          history={history}
           online={online}
           everConnected={state.everConnected}
           onRename={(title) => void rename(task, title)}

@@ -1,5 +1,5 @@
 import type { Connection, Notice } from '@shared/notice';
-import { EventCursor } from '@shared/sse';
+import { EventCursor, type Page } from '@shared/sse';
 
 // The subset of XMLHttpRequest the stream uses; RN's fetch cannot read a response as it arrives.
 export type Xhr = {
@@ -15,12 +15,20 @@ export type Xhr = {
   abort(): void;
 };
 
-// resume reconnects from the last seq per task, unlike start, which replays the full history.
-export type Stream = { start(): void; stop(): void; resume(): void };
+// resume reconnects from the last seq per task, unlike start, which starts over.
+export type Stream = {
+  start(): void;
+  stop(): void;
+  resume(): void;
+  // Loads a task's stored events as one history notice (decision 0095).
+  loadHistory(taskId: string): Promise<void>;
+};
 
 type Options = {
   url: string;
   secret: string;
+  // Fetches a page of a task's stored events on the same device.
+  page: Page;
   onNotice(n: Notice): void;
   onConnection(c: Connection): void;
   retryMs?: number[];
@@ -54,6 +62,10 @@ export class EventStream implements Stream {
     this.stopped = false;
     this.attempt = 0;
     this.connect();
+  }
+
+  loadHistory(taskId: string): Promise<void> {
+    return this.cursor.loadHistory(taskId, this.opt.page);
   }
 
   stop() {

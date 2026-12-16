@@ -127,6 +127,73 @@ describe('reduce', () => {
     expect(orphan.tasks).toEqual({});
   });
 
+  it('puts loaded history before the live tail, once', () => {
+    const at = (n: number) => ({
+      task_id: 't1',
+      seq: n,
+      ts: '',
+      type: 'text_delta' as const,
+    });
+    let s = initialState;
+    for (const n of [7, 8])
+      s = reduce(s, {
+        type: 'notice',
+        notice: { kind: 'event', event: at(n), device: 'nB' },
+      });
+    expect(s.loaded['nB/t1']).toBeUndefined();
+    s = reduce(s, {
+      type: 'notice',
+      notice: {
+        kind: 'history',
+        task_id: 't1',
+        events: [1, 2, 3, 7].map(at),
+        device: 'nB',
+      },
+    });
+    expect(s.events['nB/t1'].map((e) => e.seq)).toEqual([1, 2, 3, 7, 8]);
+    expect(s.loaded['nB/t1']).toBe(true);
+    s = reduce(s, {
+      type: 'notice',
+      notice: { kind: 'event', event: at(9), device: 'nB' },
+    });
+    expect(s.events['nB/t1'].map((e) => e.seq)).toEqual([1, 2, 3, 7, 8, 9]);
+  });
+
+  it('marks a task without history as loaded', () => {
+    const s = reduce(initialState, {
+      type: 'notice',
+      notice: { kind: 'history', task_id: 't1', events: [], device: '' },
+    });
+    expect(s.loaded.t1).toBe(true);
+    expect(s.events.t1).toEqual([]);
+  });
+
+  it('forgets the events of one device when its stream starts over', () => {
+    let s = initialState;
+    for (const device of ['', 'nB', 'nC']) {
+      s = reduce(s, {
+        type: 'notice',
+        notice: { kind: 'task', task: task({}), device },
+      });
+      s = reduce(s, {
+        type: 'notice',
+        notice: {
+          kind: 'history',
+          task_id: 't1',
+          events: [ev('user_message')],
+          device,
+        },
+      });
+    }
+    s = reduce(s, { type: 'notice', notice: { kind: 'reset', device: 'nB' } });
+    expect(Object.keys(s.events).sort()).toEqual(['nC/t1', 't1']);
+    expect(Object.keys(s.loaded).sort()).toEqual(['nC/t1', 't1']);
+    expect(s.tasks['nB/t1']).toBeDefined();
+    s = reduce(s, { type: 'notice', notice: { kind: 'reset', device: '' } });
+    expect(Object.keys(s.events)).toEqual(['nC/t1']);
+    expect(Object.keys(s.loaded)).toEqual(['nC/t1']);
+  });
+
   it('remembers having been connected', () => {
     let s = reduce(initialState, { type: 'connection', connection: 'down' });
     expect(s.everConnected).toBe(false);

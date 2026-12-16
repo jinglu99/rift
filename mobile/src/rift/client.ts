@@ -5,6 +5,7 @@ import type {
   CreateTaskRequest,
   Device,
   ErrorResponse,
+  Event,
   LocalAccount,
   LocalLoginRequest,
   PermissionDecisionRequest,
@@ -133,6 +134,14 @@ export function httpClient(
       new EventStream({
         url: base + devicePath(device, '/v1/events'),
         secret,
+        page: async (taskId, since, limit) =>
+          (await call<Event[] | null>(
+            'GET',
+            devicePath(
+              device,
+              `/v1/tasks/${enc(taskId)}/events?since=${since}&limit=${limit}`,
+            ),
+          )) ?? [],
         onNotice,
         onConnection,
         makeXhr,

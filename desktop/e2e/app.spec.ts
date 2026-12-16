@@ -99,6 +99,8 @@ test('new task waits for approval, ⌘↵ approves, and it finishes', async () =
   await local.getByRole('button', { name: '本机' }).click();
   await expect(dir).toContainText('[[bash go test ./...]]');
   await dir.getByText('[[bash go test ./...]]').click();
+  // After the reload the list holds only snapshots; opening the task loads the request it waits on.
+  await expect(page.getByRole('region', { name: '权限确认' })).toBeVisible();
 
   await page.keyboard.press('Meta+Enter');
   await expect(dock).toHaveCount(0);

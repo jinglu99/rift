@@ -24,6 +24,8 @@ export type State = {
   everConnected: boolean;
   tasks: Record<string, DeviceTask>;
   events: Record<string, Event[]>;
+  // Tasks whose stored history has been loaded; events of others are only what arrived live.
+  loaded: Record<string, true>;
 };
 
 export const initialState: State = {
@@ -31,7 +33,28 @@ export const initialState: State = {
   everConnected: false,
   tasks: {},
   events: {},
+  loaded: {},
 };
+
+// ofDevice says whether a task key belongs to device.
+const ofDevice = (key: string, device: string) =>
+  device ? key.startsWith(`${device}/`) : !key.includes('/');
+
+const without = <T>(rec: Record<string, T>, device: string) =>
+  Object.fromEntries(Object.entries(rec).filter(([k]) => !ofDevice(k, device)));
+
+// merge joins two seq-ordered event lists, keeping one of each seq.
+function merge(a: Event[], b: Event[]): Event[] {
+  const out: Event[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length || j < b.length) {
+    const next =
+      j >= b.length || (i < a.length && a[i].seq <= b[j].seq) ? a[i++] : b[j++];
+    if (out.length === 0 || out[out.length - 1].seq < next.seq) out.push(next);
+  }
+  return out;
+}
 
 export type Action =
   | { type: 'notice'; notice: DeviceNotice }
@@ -54,6 +77,21 @@ export function reduce(s: State, a: Action): State {
     return {
       ...s,
       tasks: { ...s.tasks, [key]: { ...n.task, device: n.device, key } },
+    };
+  }
+  if (n.kind === 'reset') {
+    return {
+      ...s,
+      events: without(s.events, n.device),
+      loaded: without(s.loaded, n.device),
+    };
+  }
+  if (n.kind === 'history') {
+    const key = taskKey(n.device, n.task_id);
+    return {
+      ...s,
+      events: { ...s.events, [key]: merge(n.events, s.events[key] ?? []) },
+      loaded: { ...s.loaded, [key]: true },
     };
   }
   const ev = n.event;
