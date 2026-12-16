@@ -31,6 +31,16 @@ describe('routes', () => {
     ],
     ['server refused', routes.server('POST', 'token'), null],
     [
+      'task effort on another device',
+      routes.setEffort('n/1', 't 1', 'high'),
+      { method: 'PUT', path: `${T}/effort`, body: { effort: 'high' } },
+    ],
+    [
+      'task effort back to default',
+      routes.setEffort('', 't', undefined),
+      { method: 'PUT', path: '/v1/tasks/t/effort', body: { effort: '' } },
+    ],
+    [
       'server traversal refused',
       routes.server('GET', 'devices/../trust'),
       null,

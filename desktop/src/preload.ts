@@ -86,6 +86,8 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:title', device, id, title),
   setModel: (device, id, model) =>
     ipcRenderer.invoke('riftd:model', device, id, model),
+  setEffort: (device, id, effort) =>
+    ipcRenderer.invoke('riftd:effort', device, id, effort),
   setArchived: (device, id, archived) =>
     ipcRenderer.invoke('riftd:archive', device, id, archived),
   archiveProject: (device, workdir) =>

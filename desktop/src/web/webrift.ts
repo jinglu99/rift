@@ -220,6 +220,8 @@ export function createWebRift(d: WebDeps): Rift {
       call(routes.setPlanMode(device, id, plan)),
     setTitle: (device, id, title) => call(routes.setTitle(device, id, title)),
     setModel: (device, id, model) => call(routes.setModel(device, id, model)),
+    setEffort: (device, id, effort) =>
+      call(routes.setEffort(device, id, effort)),
     setArchived: (device, id, archived) =>
       call(routes.setArchived(device, id, archived)),
     archiveProject: (device, workdir) =>

@@ -26,10 +26,15 @@ test('add a model provider with fetched models and a test, then run a new task o
   rig = r;
   const { page } = r;
   await expect(page.getByText('要做什么？')).toBeVisible();
-  // Before any provider exists, new task offers only the device's own sign-in.
+  // Before any provider exists, a profile can only use the device's own sign-in.
+  await openSettings(page, 'Agent 配置');
+  await page
+    .getByRole('region', { name: 'Agent 配置' })
+    .getByRole('button', { name: '添加配置' })
+    .click();
   await expect(
-    page.getByRole('button', { name: '额度', exact: true }),
-  ).toHaveCount(0);
+    page.getByRole('form', { name: '添加配置' }).getByLabel('额度'),
+  ).toHaveText('设备上登录的账号');
 
   await openSettings(page, '模型供应商');
   const section = page.getByRole('region', { name: '模型供应商' });
@@ -118,8 +123,24 @@ test('add a model provider with fetched models and a test, then run a new task o
   ).toBeDisabled();
   await edit.getByRole('button', { name: '取消' }).click();
 
+  // A profile on the provider is what new tasks pick.
+  await openSettings(page, 'Agent 配置');
+  await page
+    .getByRole('region', { name: 'Agent 配置' })
+    .getByRole('button', { name: '添加配置' })
+    .click();
+  const prof = page.getByRole('form', { name: '添加配置' });
+  await prof.getByLabel('名称').fill('网关');
+  await prof.getByLabel('额度').selectOption({ label: '公司网关' });
+  await prof
+    .getByLabel('模型', { exact: true })
+    .selectOption('my-gateway-model');
+  await prof.getByRole('button', { name: '保存' }).click();
+  await expect(page.locator('[aria-label="Agent 配置 网关"]')).toContainText(
+    '公司网关',
+  );
   await openNewTask(page);
-  await pick(page, '额度', '公司网关');
+  await pick(page, 'Agent 配置', '网关');
 
   // Turning it off on this device makes it unavailable for new tasks here.
   await openSettings(page, '模型供应商');
@@ -128,18 +149,17 @@ test('add a model provider with fetched models and a test, then run a new task o
     '不使用',
   );
   await openNewTask(page);
-  await page.getByRole('button', { name: '额度', exact: true }).click();
+  await page.getByRole('button', { name: 'Agent 配置', exact: true }).click();
   await expect(
     page
-      .getByRole('menu', { name: '额度' })
-      .getByRole('menuitemradio', { name: '公司网关' })
-      .last(),
+      .getByRole('menu', { name: 'Agent 配置' })
+      .getByRole('menuitemradio', { name: '网关' }),
   ).toBeDisabled();
   await page.keyboard.press('Escape');
   // A choice that went away is not silently swapped for the device's own sign-in.
   await page.getByLabel('要做的事').fill('不该开始');
   await page.getByLabel('要做的事').press('Enter');
-  await expect(page.getByText(/「公司网关」现在用不了/)).toBeVisible();
+  await expect(page.getByText(/「网关」现在用不了/)).toBeVisible();
 
   await openSettings(page, '模型供应商');
   await saved.getByLabel('desk（本机） 怎么使用').selectOption('');
@@ -148,12 +168,10 @@ test('add a model provider with fetched models and a test, then run a new task o
   );
 
   await openNewTask(page);
-  await pick(page, '额度', '公司网关');
   await expect(
     page.getByRole('button', { name: 'Agent 设备', exact: true }),
   ).toHaveCount(0);
-  await expectPicked(page, 'Agent 和模型', 'claude-sonnet-fake');
-  await pick(page, 'Agent 和模型', 'my-gateway-model');
+  await expectPicked(page, 'Agent 配置', '网关');
   await expect(
     page.getByText('Agent 使用模型供应商「公司网关」'),
   ).toBeVisible();

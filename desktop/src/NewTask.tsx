@@ -1,18 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  agentHosts,
-  engines,
-  modelLabel,
-  modelsOf,
-} from '../../shared/agentchoice';
+import { agentHosts } from '../../shared/agentchoice';
 import { sortDevices } from '../../shared/devices';
 import {
-  pickQuota,
-  providerTaskFields,
-  quotaChoices,
-  quotaProblem,
-} from '../../shared/providers';
-import { agentName, agentShort, modeName } from '../../shared/format';
+  availability,
+  pickProfile,
+  unusableProfile,
+  profileSummary,
+  profileTaskFields,
+  providerName,
+  takesEffort,
+} from '../../shared/profiles';
+import { modeName } from '../../shared/format';
 import { DraftStrip, useDraftAttachments } from './AttachmentViews';
 import {
   canSendMessage,
@@ -21,6 +19,8 @@ import {
 } from './attachments';
 import { Icon } from './Icon';
 import { PickMenu, type PickItem } from './PickMenu';
+import { ProfilePicker } from './ProfilePicker';
+import type { ProfilesState } from './profilestore';
 import { isWeb, noDeviceOnline } from './platform';
 import { ProjectIcon } from './ProjectIcon';
 import { SlashMenu, useSlash } from './SlashMenu';
@@ -28,8 +28,9 @@ import { projectLabels, sortProjects } from '../../shared/projects';
 import { CHAT, defaultPick } from '../../shared/chat';
 import type { DeviceTask } from '../../shared/state';
 import type {
-  AgentKind,
+  AgentProfile,
   Device,
+  Effort,
   Info,
   PermissionMode,
   Project,
@@ -61,6 +62,25 @@ export function choices(
 }
 
 const NONE: Project[] = [];
+
+// The profile the last new task started with, kept on this desktop so the next one starts the same way.
+export const LAST_PROFILE_KEY = 'rift.newTask.profile';
+
+function lastProfile(): string {
+  try {
+    return window.localStorage.getItem(LAST_PROFILE_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function rememberProfile(id: string) {
+  try {
+    window.localStorage.setItem(LAST_PROFILE_KEY, id);
+  } catch {
+    // Without storage the first usable profile is picked next time.
+  }
+}
 
 const modeIcon = {
   ask: 'shield-ask',
@@ -215,6 +235,8 @@ export function NewTask(props: {
   // Device and project chosen up front, e.g. from a sidebar group's new task button.
   initial?: { device: string; workdir?: string };
   onManageProjects: () => void;
+  profiles: ProfilesState | null;
+  onManageProfiles: () => void;
 }) {
   const [prompt, setPrompt] = useState('');
   const [device, setDevice] = useState(props.initial?.device ?? '');
@@ -224,10 +246,10 @@ export function NewTask(props: {
   const [runInit, setRunInit] = useState(true);
   const [plan, setPlan] = useState(false);
   const [mode, setMode] = useState<PermissionMode>('auto');
-  const [agent, setAgent] = useState<AgentKind>('claude-code');
   const [agentHostId, setAgentHostId] = useState('');
-  const [model, setModel] = useState('');
-  const [quotaId, setQuotaId] = useState('');
+  const [profileId, setProfileId] = useState(lastProfile);
+  // null follows the profile's default effort until the user picks one for this task.
+  const [effortPick, setEffortPick] = useState<Effort | '' | null>(null);
   const [providers, setProviders] = useState<ProvidersView | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -244,10 +266,6 @@ export function NewTask(props: {
   const hosts = agentHosts(chosen.id, props.info, props.devices);
   // An agent device that went offline falls back to the execution device.
   const host = hosts.find((h) => h.id === agentHostId) ?? hosts[0];
-  const engineList = engines(host);
-  const engine = engineList.find((e) => e.kind === agent && e.enabled)
-    ? agent
-    : 'claude-code';
   const att = useDraftAttachments(chosen.id, '', setError);
 
   // A device that went offline falls back to this one.
@@ -264,22 +282,22 @@ export function NewTask(props: {
       live = false;
     };
   }, [props.online, props.shown, target]);
-  const quotas = quotaChoices(providers);
-  const quota = pickQuota(quotas, quotaId);
-  const models = quota.id ? quota.models : modelsOf(host.info, engine);
-  const pickedModel = models.some((m) => m.id === model)
-    ? model
-    : quota.id
-      ? (models[0]?.id ?? '')
-      : '';
-  const modelItems = [
-    ...(quota.id || models.length === 0 ? [] : [{ id: '', label: '默认模型' }]),
-    ...models.map((m) => ({ id: m.id, label: modelLabel(m) })),
-  ];
-  const modelText =
-    modelItems.find((m) => m.id === pickedModel)?.label ?? '默认模型';
-  // Quota tasks always run Claude Code.
-  const shownAgent: AgentKind = quota.id ? 'claude-code' : engine;
+  const web = isWeb();
+  const profileList = props.profiles?.ok ? props.profiles.profiles : [];
+  // A provider profile runs where its provider's route says, so only the execution device's view counts for it.
+  const availableAt = (p: AgentProfile) =>
+    availability(p, {
+      host: p.provider_id ? hosts[0] : host,
+      providers,
+      web,
+    });
+  const profile = pickProfile(profileList, (p) => availableAt(p).ok, profileId);
+  const engine = profile?.agent ?? 'claude-code';
+  const viaProvider = !!profile?.provider_id;
+  const effort =
+    profile && takesEffort(profile.agent)
+      ? (effortPick ?? profile.effort)
+      : null;
 
   const projects = props.projects[target] ?? NONE;
   const { onProjects } = props;
@@ -319,8 +337,6 @@ export function NewTask(props: {
     setWorkdir('');
     setPicked(false);
     setAgentHostId('');
-    setModel('');
-    setQuotaId('');
   };
 
   const addProject = async () => {
@@ -353,9 +369,17 @@ export function NewTask(props: {
       setError('先选一个项目');
       return;
     }
-    const problem = quotaProblem(quota);
-    if (problem) {
-      setError(problem);
+    if (!profile) {
+      setError(
+        profileList.length === 0
+          ? '还没有 Agent 配置，请先在设置里添加一条'
+          : '这台设备上没有能用的 Agent 配置，请换一条或去设置里修改',
+      );
+      return;
+    }
+    const usable = availableAt(profile);
+    if (!usable.ok) {
+      setError(unusableProfile(profile, usable.note));
       return;
     }
     setBusy(true);
@@ -364,13 +388,8 @@ export function NewTask(props: {
       workdir: chat ? '' : workdir,
       ...(chat ? { chat: true } : {}),
       permission_mode: mode,
-      ...(quota.id
-        ? providerTaskFields(quota, pickedModel)
-        : {
-            agent: engine,
-            ...(host.id ? { agent_device_id: host.id } : {}),
-            ...(pickedModel ? { model: pickedModel } : {}),
-          }),
+      ...profileTaskFields(profile, providers, effort ?? ''),
+      ...(!viaProvider && host.id ? { agent_device_id: host.id } : {}),
       prompt: p,
       client_msg_id: crypto.randomUUID(),
       ...(hasScript && !runInit ? { skip_init_script: true } : {}),
@@ -379,6 +398,7 @@ export function NewTask(props: {
     });
     setBusy(false);
     if (r.ok) {
+      rememberProfile(profile.id);
       att.reset();
       props.onCreated(r.data, chosen.id);
     } else setError(r.error);
@@ -395,8 +415,8 @@ export function NewTask(props: {
           <small>
             {none
               ? noDeviceOnline
-              : quota.id
-                ? `文件和命令都在 ${chosen.id ? chosen.name : '这台电脑'} 上运行，Agent 使用模型供应商「${quota.name}」。`
+              : profile && viaProvider
+                ? `文件和命令都在 ${chosen.id ? chosen.name : '这台电脑'} 上运行，Agent 使用模型供应商「${providerName(profile, providers)}」。`
                 : host.id
                   ? `文件和命令都在 ${chosen.id ? chosen.name : '这台电脑'} 上运行，Agent 在 ${host.name} 上运行，用那台设备上登录的账号。`
                   : chosen.id
@@ -475,43 +495,7 @@ export function NewTask(props: {
                   <Icon name="laptop" size={13} />
                   <span className="ell hide-narrow">{chosen.name}</span>
                 </PickMenu>
-                {(quotas.length > 1 || quota.id !== '') && (
-                  <PickMenu
-                    label="额度"
-                    className="shrink first"
-                    title={`额度：${quota.name}`}
-                    items={[
-                      { kind: 'heading', label: 'Agent 用谁的额度' },
-                      ...(quotas.includes(quota) ? [] : [quota]).map(
-                        (q): PickItem => ({
-                          kind: 'radio',
-                          label: q.name,
-                          hint: q.note,
-                          checked: true,
-                          disabled: true,
-                          onPick: () => {},
-                        }),
-                      ),
-                      ...quotas.map(
-                        (q): PickItem => ({
-                          kind: 'radio',
-                          label: q.name,
-                          hint: q.note || undefined,
-                          checked: q.id === quota.id,
-                          disabled: !q.enabled,
-                          onPick: () => {
-                            setQuotaId(q.id);
-                            setModel('');
-                          },
-                        }),
-                      ),
-                    ]}
-                  >
-                    <Icon name="user" size={13} />
-                    <span className="ell">{quota.name}</span>
-                  </PickMenu>
-                )}
-                {!quota.id && hosts.length > 1 && (
+                {!viaProvider && hosts.length > 1 && (
                   <PickMenu
                     label="Agent 设备"
                     className="mono shrink first"
@@ -523,10 +507,7 @@ export function NewTask(props: {
                           kind: 'radio',
                           label: h.name,
                           checked: h.id === host.id,
-                          onPick: () => {
-                            setAgentHostId(h.id);
-                            setModel('');
-                          },
+                          onPick: () => setAgentHostId(h.id),
                         }),
                       ),
                     ]}
@@ -534,59 +515,24 @@ export function NewTask(props: {
                     <span className="ell">Agent：{host.name}</span>
                   </PickMenu>
                 )}
-                <PickMenu
-                  label="Agent 和模型"
-                  className="shrink"
-                  title={`${agentName[shownAgent]} · ${modelText}`}
-                  items={[
-                    ...(quota.id
-                      ? []
-                      : [
-                          { kind: 'heading', label: 'Agent' } as PickItem,
-                          ...engineList.map(
-                            (e): PickItem => ({
-                              kind: 'radio',
-                              label: agentName[e.kind],
-                              hint: e.note || undefined,
-                              checked: e.kind === engine,
-                              disabled: !e.enabled,
-                              onPick: () => {
-                                setAgent(e.kind);
-                                setModel('');
-                              },
-                            }),
-                          ),
-                        ]),
-                    ...(modelItems.length > 0
-                      ? [
-                          ...(quota.id
-                            ? []
-                            : [{ kind: 'divider' } as PickItem]),
-                          { kind: 'heading', label: '模型' } as PickItem,
-                          ...modelItems.map(
-                            (m): PickItem => ({
-                              kind: 'radio',
-                              label: m.label,
-                              checked: m.id === pickedModel,
-                              onPick: () => setModel(m.id),
-                            }),
-                          ),
-                        ]
-                      : []),
-                  ]}
-                >
-                  <span className="ell">
-                    <span className="hide-tiny">
-                      <span className="long">{agentName[shownAgent]}</span>
-                      <span className="short">{agentShort[shownAgent]}</span>
-                      {' · '}
-                    </span>
-                    {modelText}
-                  </span>
-                  <span className="hide-tiny">
-                    <Icon name="down" size={11} />
-                  </span>
-                </PickMenu>
+                <ProfilePicker
+                  state={props.profiles}
+                  current={profile}
+                  fallback="选一条 Agent 配置"
+                  title={
+                    profile
+                      ? `Agent 配置：${profileSummary(profile, providers)}`
+                      : 'Agent 配置'
+                  }
+                  availability={availableAt}
+                  onPick={(p) => {
+                    setProfileId(p.id);
+                    setEffortPick(null);
+                  }}
+                  effort={effort}
+                  onEffort={setEffortPick}
+                  onManage={props.onManageProfiles}
+                />
                 <ProjectPicker
                   projects={projects}
                   chat={canChat}
@@ -637,7 +583,10 @@ export function NewTask(props: {
                 aria-label="开始"
                 onClick={start}
                 disabled={
-                  busy || !props.online || !canSendMessage(prompt, att.drafts)
+                  busy ||
+                  !props.online ||
+                  !profile ||
+                  !canSendMessage(prompt, att.drafts)
                 }
               >
                 <Icon name="up" size={16} />

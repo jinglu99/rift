@@ -10,6 +10,8 @@ import { Icon, type IconName } from './Icon';
 export type PickItem =
   | { kind: 'heading'; label: string }
   | { kind: 'divider' }
+  // An action that leaves the menu, such as opening settings.
+  | { kind: 'action'; label: string; icon?: IconName; onPick: () => void }
   | {
       kind: 'radio' | 'check';
       label: string;
@@ -112,6 +114,19 @@ export function PickMenu(props: {
               </div>
             ) : it.kind === 'divider' ? (
               <div key={i} className="pm-divider" role="separator" />
+            ) : it.kind === 'action' ? (
+              <button
+                key={i}
+                role="menuitem"
+                onClick={() => {
+                  setAt(null);
+                  it.onPick();
+                }}
+              >
+                {it.icon && <Icon name={it.icon} size={14} />}
+                <span className="mi-label">{it.label}</span>
+                <span className="pm-check" />
+              </button>
             ) : (
               <button
                 key={i}

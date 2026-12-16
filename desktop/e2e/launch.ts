@@ -237,6 +237,29 @@ async function loginDevice(
 
 const asAdmin = (url: string) => ({ server_url: url, ...admin });
 
+// addProfile saves an Agent profile for the account the device at socket is logged in as; by default Claude Code with the login quota.
+export async function addProfile(
+  socket: string,
+  over: Record<string, string> = {},
+): Promise<void> {
+  const r = await riftdCall(
+    socket,
+    'POST',
+    '/v1/account/server/agent-profiles',
+    {
+      name: '',
+      agent: 'claude-code',
+      provider_id: '',
+      model: '',
+      effort: '',
+      revision: 0,
+      ...over,
+    },
+  );
+  if (r.status !== 200)
+    throw new Error(`add profile: ${r.status} ${JSON.stringify(r.data)}`);
+}
+
 async function startNetwork(
   dir: string,
   procs: ChildProcess[],
@@ -336,7 +359,10 @@ export async function launch({
       procs,
     );
     // Logging in happens once; restarts come back with the saved account.
-    if (first && loggedIn) await loginDevice(socket, asAdmin(net!.url));
+    if (first && loggedIn) {
+      await loginDevice(socket, asAdmin(net!.url));
+      await addProfile(socket);
+    }
     first = false;
   };
   const stopRiftd = async () => {
@@ -488,6 +514,7 @@ export async function launchWeb({ withDevice = true } = {}): Promise<WebRig> {
   let workdir = '';
   if (withDevice) {
     box = await net.addDevice('box');
+    await addProfile(box.socket);
     fs.mkdirSync(path.join(box.home, 'proj'));
     workdir = fs.realpathSync(path.join(box.home, 'proj'));
     const { status } = await riftdCall(box.socket, 'POST', '/v1/workdirs', {

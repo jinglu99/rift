@@ -190,6 +190,8 @@ export type Rift = {
   setTitle(device: string, id: string, title: string): Promise<Reply<Task>>;
   // Switches the model, also while the agent is running.
   setModel(device: string, id: string, model: string): Promise<Reply<Task>>;
+  // '' puts the agent's default reasoning effort back.
+  setEffort(device: string, id: string, effort: string): Promise<Reply<Task>>;
   setArchived(
     device: string,
     id: string,

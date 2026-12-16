@@ -428,6 +428,11 @@ app.whenReady().then(() => {
       call(routes.setModel(device, id, model)),
   );
   ipcMain.handle(
+    'riftd:effort',
+    (_e, device: string, id: string, effort: string) =>
+      call(routes.setEffort(device, id, effort)),
+  );
+  ipcMain.handle(
     'riftd:archive',
     (_e, device: string, id: string, archived: boolean) =>
       call(routes.setArchived(device, id, archived)),

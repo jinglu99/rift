@@ -3,6 +3,7 @@ import { banner } from './account';
 import { LoginPage, MustChangePassword, ServerBanner } from './AccountViews';
 import { BootPage, useTick } from './Boot';
 import { boot } from './startup';
+import { useProfiles } from './AgentProfiles';
 import { NewTask } from './NewTask';
 import { SettingsView } from './SettingsView';
 import { type SettingsAt, firstSettings } from './settingsnav';
@@ -302,6 +303,12 @@ export function App() {
     now: tick,
   });
   const inSettings = settings !== null;
+  const profiles = useProfiles(account?.account?.user_id ?? '');
+  const reloadProfiles = profiles.reload;
+  // Profiles are edited in settings: read them again on the way back.
+  useEffect(() => {
+    if (!inSettings) void reloadProfiles();
+  }, [inSettings, reloadProfiles]);
 
   const sidebar = (
     <Sidebar
@@ -382,6 +389,8 @@ export function App() {
           everConnected={state.everConnected}
           onRename={(title) => void rename(task, title)}
           focus={focus}
+          profiles={profiles.state}
+          onManageProfiles={() => openSettings({ cat: 'profiles' })}
         />
       )}
       {/* Kept mounted behind settings so a draft survives a trip to "管理项目…". */}
@@ -402,6 +411,8 @@ export function App() {
               select(taskKey(device, t.id));
             }}
             onManageProjects={() => openSettings({ cat: 'projects' })}
+            profiles={profiles.state}
+            onManageProfiles={() => openSettings({ cat: 'profiles' })}
           />
         </div>
       )}

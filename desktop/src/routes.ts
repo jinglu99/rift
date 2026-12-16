@@ -138,6 +138,8 @@ export const routes = {
     r('PUT', `${taskPath(device, id)}/title`, { title }),
   setModel: (device: unknown, id: unknown, model: unknown) =>
     r('PUT', `${taskPath(device, id)}/model`, { model: s(model) }),
+  setEffort: (device: unknown, id: unknown, effort: unknown) =>
+    r('PUT', `${taskPath(device, id)}/effort`, { effort: s(effort) }),
   // The app asks before archiving a chat, so it always confirms deleting the chat's folder.
   setArchived: (device: unknown, id: unknown, archived: unknown) =>
     archived === true

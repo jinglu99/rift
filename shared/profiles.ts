@@ -107,15 +107,20 @@ export function availability(
   return { ok: true, note: '' };
 }
 
-// pickProfile prefers the one used last, then the first usable; null when none can start a task here.
+// pickProfile keeps the chosen profile even when it cannot run here, since swapping in another could spend the wrong
+// account; only a missing one falls back to the first usable. Null when none can start a task here.
 export function pickProfile(
   profiles: AgentProfile[],
   usable: (p: AgentProfile) => boolean,
-  lastId: string,
+  chosenId: string,
 ): AgentProfile | null {
-  const last = profiles.find((p) => p.id === lastId);
-  if (last && usable(last)) return last;
+  const chosen = profiles.find((p) => p.id === chosenId);
+  if (chosen) return chosen;
   return profiles.find(usable) ?? null;
+}
+
+export function unusableProfile(p: AgentProfile, note: string): string {
+  return `「${profileLabel(p)}」现在用不了：${note || '请换一条'}`;
 }
 
 // profileTaskFields is what a new task gets from a profile; a provider profile without a model takes the provider's first.

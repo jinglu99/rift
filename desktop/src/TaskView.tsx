@@ -18,6 +18,13 @@ import {
 } from '../../shared/ask';
 import { chatReadOnly, chatReadOnlyNote } from '../../shared/chat';
 import { modelChoices as listModels, modelsOf } from '../../shared/agentchoice';
+import {
+  type Availability,
+  profileSummary,
+  switchableTo,
+  takesEffort,
+  taskProfile,
+} from '../../shared/profiles';
 import { agentName, agentShort, modeName } from '../../shared/format';
 import { AskCard, AskStepBody } from './AskCard';
 import {
@@ -54,6 +61,8 @@ import { SidePanels } from './panels/SidePanels';
 import { showPanel, togglePanels } from './panels/state';
 import { usePanels } from './panels/usePanels';
 import { PickMenu, type PickItem } from './PickMenu';
+import { ProfilePicker } from './ProfilePicker';
+import type { ProfilesState } from './profilestore';
 import { PlanCard, PlanStepBody } from './PlanCard';
 import { clearSent, composerMode, QueueList } from './Queue';
 import { RunStatus } from './RunStatus';
@@ -84,6 +93,7 @@ import {
   toolLabel,
 } from '../../shared/state';
 import type {
+  AgentProfile,
   Answers,
   AttachmentRef,
   Event,
@@ -677,6 +687,15 @@ function AgentDetail(props: {
   );
 }
 
+// switchTo: a running task can only change model and effort, and the default model cannot be chosen again once another is set.
+function switchTo(task: DeviceTask, p: AgentProfile): Availability {
+  const a = switchableTo(task, p);
+  if (!a.ok) return a;
+  if (!p.model && !p.provider_id && task.model)
+    return { ok: false, note: '对话中不能换回默认模型' };
+  return a;
+}
+
 export function TaskView(props: {
   task: DeviceTask;
   // Name of the device running the task; '本机' for this one.
@@ -689,13 +708,14 @@ export function TaskView(props: {
   onRename: (title: string) => void;
   // A search hit to scroll to; n changes for every jump, even to the same message.
   focus?: { seq: number; n: number };
+  profiles: ProfilesState | null;
+  onManageProfiles: () => void;
 }) {
   const { task, events, online } = props;
   const models = modelsOf(props.agentHost.info, task.agent);
-  const { choices: modelChoices, text: modelText } = listModels(
-    models,
-    task.model || undefined,
-  );
+  const { text: modelText } = listModels(models, task.model || undefined);
+  const profileList = props.profiles?.ok ? props.profiles.profiles : [];
+  const currentProfile = taskProfile(task, profileList);
   const [editingTitle, setEditingTitle] = useState(false);
   const items = useMemo(() => conversation(events), [events]);
   const pending = useMemo(() => pendingRequests(events), [events]);
@@ -1292,61 +1312,52 @@ export function TaskView(props: {
                               </span>
                             </span>
                           )}
-                          {models.length > 0 ? (
-                            <PickMenu
-                              label="Agent 和模型"
-                              className="shrink first"
-                              title={`${agentName[task.agent]} · ${modelText}`}
-                              disabled={disabled}
-                              items={[
-                                {
-                                  kind: 'heading',
-                                  label: agentName[task.agent],
-                                },
-                                ...modelChoices.map(
-                                  (m): PickItem => ({
-                                    kind: 'radio',
-                                    label: m.label,
-                                    checked: (task.model ?? '') === m.id,
-                                    onPick: () =>
-                                      run(() =>
-                                        window.rift.setModel(
-                                          task.device,
-                                          task.id,
-                                          m.id,
-                                        ),
-                                      ),
-                                  }),
-                                ),
-                              ]}
-                            >
-                              <span className="ell">
-                                <span className="hide-tiny">
-                                  <span className="long">
-                                    {agentName[task.agent]}
-                                  </span>
-                                  <span className="short">
-                                    {agentShort[task.agent]}
-                                  </span>
-                                  {' · '}
-                                </span>
-                                {modelText}
-                              </span>
-                              <span className="hide-tiny">
-                                <Icon name="down" size={11} />
-                              </span>
-                            </PickMenu>
-                          ) : (
-                            <span
-                              className="pick shrink"
-                              title={`${agentName[task.agent]} · ${modelText}`}
-                            >
-                              <span className="ell">
-                                {agentName[task.agent]}
-                                {task.model && ` · ${task.model}`}
-                              </span>
-                            </span>
-                          )}
+                          <ProfilePicker
+                            className="first"
+                            state={props.profiles}
+                            current={currentProfile}
+                            fallback={`${agentName[task.agent]} · ${modelText}`}
+                            title={
+                              currentProfile
+                                ? `Agent 配置：${profileSummary(currentProfile, null)}`
+                                : `${agentName[task.agent]} · ${modelText}`
+                            }
+                            disabled={disabled}
+                            availability={(p) => switchTo(task, p)}
+                            onPick={(p) =>
+                              void run(async () => {
+                                if (p.model && p.model !== (task.model ?? '')) {
+                                  const r = await window.rift.setModel(
+                                    task.device,
+                                    task.id,
+                                    p.model,
+                                  );
+                                  if (!r.ok) return r;
+                                }
+                                if (
+                                  takesEffort(task.agent) &&
+                                  p.effort !== (task.effort ?? '')
+                                )
+                                  return window.rift.setEffort(
+                                    task.device,
+                                    task.id,
+                                    p.effort,
+                                  );
+                                return null;
+                              })
+                            }
+                            effort={
+                              takesEffort(task.agent)
+                                ? (task.effort ?? '')
+                                : null
+                            }
+                            onEffort={(e) =>
+                              void run(() =>
+                                window.rift.setEffort(task.device, task.id, e),
+                              )
+                            }
+                            onManage={props.onManageProfiles}
+                          />
                           <PickMenu
                             label="权限模式"
                             className={task.plan_mode ? 'on' : ''}

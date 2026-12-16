@@ -8,6 +8,7 @@ import {
   profileTaskFields,
   switchableTo,
   taskProfile,
+  unusableProfile,
   withAgent,
   withQuota,
 } from '../../shared/profiles';
@@ -156,14 +157,26 @@ describe('availability', () => {
   });
 });
 
+describe('unusableProfile', () => {
+  it('names the profile and why it cannot run', () => {
+    expect(unusableProfile(prof({ name: '网关' }), 'x 关了')).toBe(
+      '「网关」现在用不了：x 关了',
+    );
+    expect(unusableProfile(prof({}), '')).toBe(
+      '「Claude Code · 默认模型」现在用不了：请换一条',
+    );
+  });
+});
+
 describe('pickProfile', () => {
   const a = prof({ id: 'a' });
   const b = prof({ id: 'b' });
   const c = prof({ id: 'c' });
   const usable = (p: AgentProfile) => p.id !== 'b';
-  it('prefers the last one used, then the first usable', () => {
+  it('keeps the one chosen, even when it cannot run here, else the first usable', () => {
     expect(pickProfile([a, b, c], usable, 'c')?.id).toBe('c');
-    expect(pickProfile([a, b, c], usable, 'b')?.id).toBe('a');
+    // Swapping in another quota unasked could spend the wrong account; starting says why instead.
+    expect(pickProfile([a, b, c], usable, 'b')?.id).toBe('b');
     expect(pickProfile([b, c], usable, 'gone')?.id).toBe('c');
     expect(pickProfile([b], usable, '')).toBeNull();
     expect(pickProfile([], usable, '')).toBeNull();
