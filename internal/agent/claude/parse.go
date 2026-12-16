@@ -111,12 +111,12 @@ var quietSystem = map[string]bool{"init": true, "status": true, "hook_started": 
 
 // parseLine maps one stdout line to client events. A permission request also returns its input
 // so the reply can echo it as updatedInput.
-func parseLine(line []byte) []protocol.Event {
+func parseLine(line []byte, customProvider bool) []protocol.Event {
 	var m message
 	if err := json.Unmarshal(line, &m); err != nil {
 		return []protocol.Event{{Type: protocol.EventRaw, Raw: json.RawMessage(quoteRaw(line))}}
 	}
-	evs := parseMessage(m, line)
+	evs := parseMessage(m, line, customProvider)
 	// Clients fold a sub-agent's steps and text into its Agent call instead of the main thread.
 	if m.ParentToolUseID != nil && *m.ParentToolUseID != "" {
 		for i := range evs {
@@ -126,7 +126,7 @@ func parseLine(line []byte) []protocol.Event {
 	return evs
 }
 
-func parseMessage(m message, line []byte) []protocol.Event {
+func parseMessage(m message, line []byte, customProvider bool) []protocol.Event {
 	switch m.Type {
 	case "stream_event":
 		var se streamEvent
@@ -138,7 +138,7 @@ func parseMessage(m message, line []byte) []protocol.Event {
 	case "assistant":
 		blocks := contentBlocks(m.Message)
 		if m.Error != "" {
-			return []protocol.Event{{Type: protocol.EventError, Text: errorText(m.Error, blocks)}}
+			return []protocol.Event{{Type: protocol.EventError, Text: errorText(m.Error, blocks, customProvider)}}
 		}
 		var out []protocol.Event
 		for _, b := range blocks {
@@ -259,8 +259,12 @@ func resultImages(raw json.RawMessage) []protocol.InlineImage {
 	return out
 }
 
-func errorText(code string, blocks []contentBlock) string {
+func errorText(code string, blocks []contentBlock, customProvider bool) string {
 	if code == "authentication_failed" {
+		// On a provider run the rejected credential is the provider's key, not the user's Claude login.
+		if customProvider {
+			return "模型服务拒绝了这个密钥，请检查模型供应商设置里的密钥"
+		}
 		return "Claude Code 未登录，请在终端运行 claude 登录后重试"
 	}
 	for _, b := range blocks {

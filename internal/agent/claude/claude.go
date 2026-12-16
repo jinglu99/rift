@@ -202,6 +202,7 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 		pending: map[string]map[string]any{},
 		replies: map[string]chan controlReply{},
 		plan:    spec.Plan,
+		custom:  spec.CustomProvider,
 	}
 	go s.read(stdout)
 	if err := s.control("initialize", map[string]any{"hooks": initHooks}); err != nil {
@@ -229,6 +230,7 @@ type session struct {
 	closed  bool
 	exitErr error
 	plan    bool // the mode last reported, so the mode Claude repeats in every init is passed on once
+	custom  bool // a third-party provider run, whose authentication failures are about the provider's key
 }
 
 func (s *session) Events() <-chan protocol.Event { return s.events }
@@ -246,7 +248,7 @@ func (s *session) read(stdout io.Reader) {
 			s.askHook(id)
 			continue
 		}
-		for _, ev := range parseLine(sc.Bytes()) {
+		for _, ev := range parseLine(sc.Bytes(), s.custom) {
 			if s.track(ev) {
 				s.events <- ev
 			}

@@ -181,12 +181,26 @@ func TestCrashWhileWaitingExpiresRequest(t *testing.T) {
 }
 
 func TestLoggedOut(t *testing.T) {
-	t.Setenv("FAKE_CLAUDE_LOGGED_OUT", "1")
-	s := start(t, t.TempDir(), agent.SessionSpec{})
-	send(t, s, "hi")
-	evs := until(t, s, protocol.EventTurnDone)
-	if types(evs) != "error,turn_done" || !strings.Contains(evs[0].Text, "未登录") || !evs[1].IsError {
-		t.Fatalf("%+v", evs)
+	for _, tc := range []struct {
+		name string
+		spec agent.SessionSpec
+		want string
+	}{
+		{"subscription", agent.SessionSpec{}, "Claude Code 未登录，请在终端运行 claude 登录后重试"},
+		// A provider rejecting its key has nothing to do with the user's Claude login.
+		{"custom provider", agent.SessionSpec{CustomProvider: true,
+			Env: []string{"ANTHROPIC_BASE_URL=https://gw.example.com", "ANTHROPIC_API_KEY=sk-secret"}},
+			"模型服务拒绝了这个密钥，请检查模型供应商设置里的密钥"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("FAKE_CLAUDE_LOGGED_OUT", "1")
+			s := start(t, t.TempDir(), tc.spec)
+			send(t, s, "hi")
+			evs := until(t, s, protocol.EventTurnDone)
+			if types(evs) != "error,turn_done" || evs[0].Text != tc.want || !evs[1].IsError {
+				t.Fatalf("%+v", evs)
+			}
+		})
 	}
 }
 

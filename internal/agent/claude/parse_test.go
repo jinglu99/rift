@@ -38,7 +38,7 @@ func replay(t *testing.T, name string) map[string][]protocol.Event {
 			continue
 		}
 		// Every fixture turn opens with init in the default mode, which the session does not pass on.
-		for _, ev := range parseLine(fl.Line) {
+		for _, ev := range parseLine(fl.Line, false) {
 			if ev.Type != protocol.EventPlanMode || ev.PlanMode {
 				out[fl.Phase] = append(out[fl.Phase], ev)
 			}
@@ -101,6 +101,25 @@ func TestParseNotLoggedIn(t *testing.T) {
 	}
 }
 
+func TestParseAuthFailed(t *testing.T) {
+	line := `{"type":"assistant","error":"authentication_failed","message":{"role":"assistant","content":[{"type":"text","text":"Failed to authenticate. API Error: 401"}]}}`
+	for _, tc := range []struct {
+		name           string
+		customProvider bool
+		want           string
+	}{
+		{"subscription", false, "Claude Code 未登录，请在终端运行 claude 登录后重试"},
+		{"custom provider", true, "模型服务拒绝了这个密钥，请检查模型供应商设置里的密钥"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			evs := parseLine([]byte(line), tc.customProvider)
+			if len(evs) != 1 || evs[0].Type != protocol.EventError || evs[0].Text != tc.want {
+				t.Fatalf("%+v", evs)
+			}
+		})
+	}
+}
+
 func TestParseEdgeCases(t *testing.T) {
 	for _, tc := range []struct {
 		name, line, want string
@@ -117,7 +136,7 @@ func TestParseEdgeCases(t *testing.T) {
 		{"bash prefix", `{"type":"control_request","request_id":"p","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"go test ./..."}}}`, "permission_request"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			evs := parseLine([]byte(tc.line))
+			evs := parseLine([]byte(tc.line), false)
 			if g := types(evs); g != tc.want {
 				t.Fatalf("got %q want %q", g, tc.want)
 			}
@@ -146,7 +165,7 @@ func TestParseSubagentParent(t *testing.T) {
 		{"main without field", `{"type":"assistant","message":{"content":[{"type":"text","text":"好"}]}}`, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			evs := parseLine([]byte(tc.line))
+			evs := parseLine([]byte(tc.line), false)
 			if len(evs) != 1 {
 				t.Fatalf("events %+v", evs)
 			}
@@ -178,7 +197,7 @@ func TestParseTaskMessages(t *testing.T) {
 		{"update is dropped", `{"type":"system","subtype":"task_updated","task_id":"b1","patch":{"is_backgrounded":true}}`, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := parseLine([]byte(tc.line))
+			got := parseLine([]byte(tc.line), false)
 			if len(got) != len(tc.want) {
 				t.Fatalf("got %+v, want %+v", got, tc.want)
 			}
@@ -195,7 +214,7 @@ func TestParseTaskMessages(t *testing.T) {
 
 func TestControlRequestProgressIsQuiet(t *testing.T) {
 	line := `{"type":"system","subtype":"control_request_progress","request_id":"riftd_3","status":"started","uuid":"u","session_id":"s"}`
-	if evs := parseLine([]byte(line)); len(evs) != 0 {
+	if evs := parseLine([]byte(line), false); len(evs) != 0 {
 		t.Fatalf("got %+v", evs)
 	}
 }
@@ -210,7 +229,7 @@ func TestParsePermissionModeAndHook(t *testing.T) {
 		{`{"type":"system","subtype":"status","status":null,"permissionMode":"default"}`, "plan_mode", false},
 		{`{"type":"system","subtype":"status","status":"compacting"}`, "", false},
 	} {
-		evs := parseLine([]byte(tc.line))
+		evs := parseLine([]byte(tc.line), false)
 		if types(evs) != tc.want || (len(evs) > 0 && evs[0].PlanMode != tc.plan) {
 			t.Errorf("%s: %+v", tc.line, evs)
 		}
@@ -243,7 +262,7 @@ func TestParseToolResultImages(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			evs := parseLine([]byte(tt.line))
+			evs := parseLine([]byte(tt.line), false)
 			if len(evs) != 1 || evs[0].Type != protocol.EventToolResult {
 				t.Fatalf("events: %+v", evs)
 			}
