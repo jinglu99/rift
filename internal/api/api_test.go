@@ -314,6 +314,31 @@ func TestWorkdirEndpoints(t *testing.T) {
 	}
 }
 
+func TestChatRootEndpoints(t *testing.T) {
+	e := setup(t)
+	var got protocol.ChatRoot
+	if code := e.do(t, "GET", "/v1/chat-root", nil, &got); code != 200 || !got.Default {
+		t.Fatalf("get default: %d %+v", code, got)
+	}
+	def := got.Path
+	moved := t.TempDir()
+	if code := e.do(t, "PUT", "/v1/chat-root", protocol.SetChatRootRequest{Path: moved}, &got); code != 200 || got.Path != moved || got.Default {
+		t.Fatalf("set: %d %+v", code, got)
+	}
+	if code := e.do(t, "GET", "/v1/chat-root", nil, &got); code != 200 || got.Path != moved {
+		t.Fatalf("get after set: %d %+v", code, got)
+	}
+	for _, bad := range []string{"rel", filepath.Join(moved, "missing")} {
+		var er protocol.ErrorResponse
+		if code := e.do(t, "PUT", "/v1/chat-root", protocol.SetChatRootRequest{Path: bad}, &er); code != 400 || er.Error == "" {
+			t.Fatalf("set %q: %d %+v", bad, code, er)
+		}
+	}
+	if code := e.do(t, "PUT", "/v1/chat-root", protocol.SetChatRootRequest{}, &got); code != 200 || got.Path != def || !got.Default {
+		t.Fatalf("reset: %d %+v", code, got)
+	}
+}
+
 type sseItem struct {
 	name string
 	data string
@@ -553,6 +578,8 @@ func TestRemoteHandlerHasNoOwnerRoutes(t *testing.T) {
 		{"GET", "/v1/devices/nB/v1/info"},
 		{"POST", "/v1/workdirs"},
 		{"DELETE", "/v1/workdirs"},
+		{"GET", "/v1/chat-root"},
+		{"PUT", "/v1/chat-root"},
 		{"GET", "/v1/account"},
 		{"POST", "/v1/login"},
 		{"POST", "/v1/logout"},

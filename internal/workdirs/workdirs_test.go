@@ -440,3 +440,68 @@ func TestNothingChangesWhenTheListCannotBeSaved(t *testing.T) {
 		t.Fatalf("saved list = %v, %v", again.All(), err)
 	}
 }
+
+func TestChatRoot(t *testing.T) {
+	root, l := setup(t)
+	if got := l.ChatRoot(); got != "" {
+		t.Fatalf("unset chat root = %q", got)
+	}
+	want := filepath.Join(root, "outside")
+	if err := l.SetChatRoot(want); err != nil {
+		t.Fatal(err)
+	}
+	again, err := Open(filepath.Join(root, "cfg", "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.ChatRoot() != want || !slices.Contains(again.All(), filepath.Join(root, "proj")) {
+		t.Fatalf("reopened: chat root %q, workdirs %v", again.ChatRoot(), again.All())
+	}
+	if _, ok := again.ProjectFor(want); ok {
+		t.Fatal("the chat root became a project")
+	}
+	if err := again.SetChatRoot(""); err != nil {
+		t.Fatal(err)
+	}
+	if again.ChatRoot() != "" {
+		t.Fatalf("reset chat root = %q", again.ChatRoot())
+	}
+	b, err := os.ReadFile(filepath.Join(root, "cfg", "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "chat_root") {
+		t.Fatalf("default chat root still written: %s", b)
+	}
+}
+
+func TestSetChatRootRejects(t *testing.T) {
+	root, l := setup(t)
+	for _, dir := range []string{"rel/dir", filepath.Join(root, "missing"), filepath.Join(root, "outside", "secret")} {
+		var ue *ChatRootError
+		if err := l.SetChatRoot(dir); !errors.As(err, &ue) {
+			t.Errorf("SetChatRoot(%q) = %v, want ChatRootError", dir, err)
+		}
+	}
+	if l.ChatRoot() != "" {
+		t.Fatalf("rejected chat root kept: %q", l.ChatRoot())
+	}
+}
+
+func TestSetChatRootNotSaved(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can write into a read-only folder")
+	}
+	root, l := setup(t)
+	cfgDir := filepath.Join(root, "cfg")
+	if err := os.Chmod(cfgDir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(cfgDir, 0o700) })
+	if err := l.SetChatRoot(filepath.Join(root, "outside")); err == nil || !strings.Contains(err.Error(), "write config") {
+		t.Fatalf("set while the config cannot be saved = %v", err)
+	}
+	if l.ChatRoot() != "" {
+		t.Fatalf("unsaved chat root in use: %q", l.ChatRoot())
+	}
+}

@@ -438,6 +438,15 @@ export type Project = {
 };
 
 // An empty name restores the default.
+export type ChatRoot = {
+  path: string;
+  default: boolean;
+};
+
+export type SetChatRootRequest = {
+  path: string;
+};
+
 export type UpdateProjectRequest = {
   path: string;
   name: string;

@@ -124,6 +124,25 @@ func (s Services) mount(mux *http.ServeMux) {
 	if !s.Remote {
 		mux.HandleFunc("POST /v1/workdirs", s.workdir(s.Workdirs.Add))
 		mux.HandleFunc("DELETE /v1/workdirs", s.workdir(s.Workdirs.Remove))
+		mux.HandleFunc("GET /v1/chat-root", func(w http.ResponseWriter, r *http.Request) {
+			writeJSON(w, http.StatusOK, s.Tasks.ChatRoot())
+		})
+		mux.HandleFunc("PUT /v1/chat-root", func(w http.ResponseWriter, r *http.Request) {
+			var req protocol.SetChatRootRequest
+			if !decode(w, r, &req) {
+				return
+			}
+			if err := s.Workdirs.SetChatRoot(req.Path); err != nil {
+				var ce *workdirs.ChatRootError
+				if errors.As(err, &ce) {
+					writeError(w, http.StatusBadRequest, ce.Error())
+					return
+				}
+				reply(w, http.StatusOK, nil, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, s.Tasks.ChatRoot())
+		})
 	}
 
 	mux.Handle("GET /v1/projects", ownerOnly(func(w http.ResponseWriter, r *http.Request) {

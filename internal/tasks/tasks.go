@@ -74,7 +74,7 @@ type Options struct {
 	Shared func(userID string) (workdirs []string, ok bool)
 	// AgentTools gives agents riftd's MCP tools; nil (or no DataDir) starts them without.
 	AgentTools *AgentTools
-	// ChatRoot holds one folder per chat task (decision 0070); empty means this device makes no chats.
+	// ChatRoot is the default home of chat folders when the settings name none (decisions 0070, 0087); empty means no chats.
 	ChatRoot string
 	// RemoteAgent returns an adapter hosting the agent on another device; nil disables cross-device agents.
 	// onBehalfOf is the shared user who created the task, for whom the agent device must see a delegation (decision 0072).
@@ -435,7 +435,7 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 			return protocol.Task{}, &UserError{"对话不需要选择项目"}
 		case by.UserID != "":
 			return protocol.Task{}, ErrChatOwnerOnly
-		case m.opt.ChatRoot == "":
+		case m.chatRoot() == "":
 			return protocol.Task{}, &UserError{"这台设备不支持对话"}
 		}
 	} else if fi, err := os.Stat(req.Workdir); err != nil || !fi.IsDir() || !m.allowed(by.UserID, req.Workdir, "") {

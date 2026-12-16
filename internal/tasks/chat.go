@@ -7,7 +7,10 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
+
+	"rift/internal/protocol"
 )
 
 // ErrChatOwnerOnly refuses a chat for someone this device is only shared with (decision 0070).
@@ -28,22 +31,38 @@ type ChatFolderError struct{ Err error }
 func (e *ChatFolderError) Error() string { return "没能创建对话文件夹：" + e.Err.Error() }
 func (e *ChatFolderError) Unwrap() error { return e.Err }
 
-// makeChatDir creates <ChatRoot>/<date>-<first 8 hex of the task ID>, adding -2, -3… if that is taken.
+// chatRoot is where new chats get their folders: the one set in the settings, else Options.ChatRoot.
+func (m *Manager) chatRoot() string {
+	if m.opt.Workdirs != nil {
+		if r := m.opt.Workdirs.ChatRoot(); r != "" {
+			return r
+		}
+	}
+	return m.opt.ChatRoot
+}
+
+// ChatRoot reports where new chats get their folders and whether that is the default.
+func (m *Manager) ChatRoot() protocol.ChatRoot {
+	r := m.chatRoot()
+	return protocol.ChatRoot{Path: r, Default: r == m.opt.ChatRoot}
+}
+
+// chatDirName matches the names makeChatDir gives: <date>-<8 hex of the task ID>, maybe -2…-100.
+var chatDirName = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}-([0-9a-zA-Z]{1,8})(-\d{1,3})?$`)
+
+// makeChatDir creates <chat root>/<date>-<first 8 hex of the task ID>, adding -2, -3… if that is taken.
 func (m *Manager) makeChatDir(id string) (string, error) {
-	if err := os.MkdirAll(m.opt.ChatRoot, 0o700); err != nil {
+	root := m.chatRoot()
+	if err := os.MkdirAll(root, 0o700); err != nil {
 		return "", &ChatFolderError{err}
 	}
-	hex := strings.TrimPrefix(id, "t_")
-	if len(hex) > 8 {
-		hex = hex[:8]
-	}
-	base := m.now().Format("2006-01-02") + "-" + hex
+	base := m.now().Format("2006-01-02") + "-" + chatID8(id)
 	for n := 1; ; n++ {
 		name := base
 		if n > 1 {
 			name = fmt.Sprintf("%s-%d", base, n)
 		}
-		dir := filepath.Join(m.opt.ChatRoot, name)
+		dir := filepath.Join(root, name)
 		err := os.Mkdir(dir, 0o700)
 		if err == nil {
 			return dir, nil
@@ -54,33 +73,25 @@ func (m *Manager) makeChatDir(id string) (string, error) {
 	}
 }
 
-// removeChatDir deletes a chat's folder, but only something directly under ChatRoot.
-// RemoveAll does not follow links: a folder swapped for a link, or a link inside it, loses only the link.
-func (m *Manager) removeChatDir(dir string) {
-	if err := m.checkChatDir(dir); err != nil {
-		log.Printf("对话文件夹不在预期位置，没有删除：%s: %v", dir, err)
-		return
+func chatID8(id string) string {
+	hex := strings.TrimPrefix(id, "t_")
+	if len(hex) > 8 {
+		hex = hex[:8]
 	}
-	if err := os.RemoveAll(dir); err != nil {
-		log.Printf("没能删除对话文件夹 %s: %v", dir, err)
-	}
+	return hex
 }
 
-func (m *Manager) checkChatDir(dir string) error {
-	if m.opt.ChatRoot == "" {
-		return errors.New("这台设备没有对话文件夹")
+// removeChatDir deletes chat id's folder, but only one carrying the name makeChatDir gave it: the chat root may
+// have moved since, so where it sits proves nothing (decision 0087).
+// RemoveAll does not follow links: a folder swapped for a link, or a link inside it, loses only the link.
+func (m *Manager) removeChatDir(id, dir string) {
+	clean := filepath.Clean(dir)
+	sub := chatDirName.FindStringSubmatch(filepath.Base(clean))
+	if !filepath.IsAbs(clean) || sub == nil || sub[1] != chatID8(id) {
+		log.Printf("对话文件夹不是这个对话建的，没有删除：%s", dir)
+		return
 	}
-	root, err := filepath.EvalSymlinks(m.opt.ChatRoot)
-	if err != nil {
-		return err
+	if err := os.RemoveAll(clean); err != nil {
+		log.Printf("没能删除对话文件夹 %s: %v", dir, err)
 	}
-	dir = filepath.Clean(dir)
-	parent, err := filepath.EvalSymlinks(filepath.Dir(dir))
-	if err != nil {
-		return err
-	}
-	if parent != root {
-		return errors.New("不在对话文件夹的根目录下")
-	}
-	return nil
 }

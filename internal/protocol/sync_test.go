@@ -19,7 +19,7 @@ import (
 var protocolTypes = []any{
 	Info{}, ModelInfo{}, AgentInfo{}, Load{}, Task{}, Event{}, CreateTaskRequest{}, SendMessageRequest{},
 	PermissionDecisionRequest{}, PermissionDecisionResponse{}, SetPermissionModeRequest{}, SetPlanModeRequest{}, SetModelRequest{}, SetTitleRequest{}, ArchiveTaskRequest{}, ArchiveTasksRequest{}, ArchiveTasksResponse{}, SlashCommand{},
-	Project{}, UpdateProjectRequest{}, WorkdirRequest{}, ErrorResponse{}, RegisterDeviceRequest{}, TokenResponse{}, PubkeyResponse{}, Device{},
+	Project{}, UpdateProjectRequest{}, ChatRoot{}, SetChatRootRequest{}, WorkdirRequest{}, ErrorResponse{}, RegisterDeviceRequest{}, TokenResponse{}, PubkeyResponse{}, Device{},
 	QueuedMessage{}, SendMessageResponse{}, EditQueuedRequest{}, StepOutput{}, SideQuestion{}, AskSideQuestionRequest{},
 	AttachmentRef{}, PublishImageRequest{}, PublishImageResponse{},
 	FileEntry{}, DirListing{}, FileContent{},

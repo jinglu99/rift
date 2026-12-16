@@ -314,6 +314,17 @@ type Project struct {
 	LastUsedAt string `json:"last_used_at,omitempty"`
 }
 
+// ChatRoot is where this device makes new chat folders; Default is true when the settings name none.
+type ChatRoot struct {
+	Path    string `json:"path"`
+	Default bool   `json:"default"`
+}
+
+// SetChatRootRequest moves where new chat folders go; an empty Path restores the default.
+type SetChatRootRequest struct {
+	Path string `json:"path"`
+}
+
 // UpdateProjectRequest replaces a project's settings; an empty Name restores the default.
 type UpdateProjectRequest struct {
 	Path       string `json:"path"`

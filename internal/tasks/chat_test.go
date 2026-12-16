@@ -404,7 +404,7 @@ func TestArchiveChatOnlyDeletesItsOwnFolder(t *testing.T) {
 		if err := os.WriteFile(keep, []byte("keep"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		e.m.removeChatDir(dir)
+		e.m.removeChatDir(task.ID, dir)
 		if _, err := os.Stat(keep); err != nil {
 			t.Fatalf("removeChatDir(%s) deleted it: %v", dir, err)
 		}
@@ -487,5 +487,81 @@ func TestArchiveWorkdirSkipsChats(t *testing.T) {
 	}
 	if _, err := os.Stat(task.Workdir); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A chat folder set in the settings takes over for new chats; chats made before stay and still archive cleanly.
+func TestChatRootFromSettings(t *testing.T) {
+	e, root := chatEnv(t)
+	before := e.createChat(t, "hi")
+	e.wait(t, before.ID, protocol.TaskIdle)
+	if filepath.Dir(before.Workdir) != root {
+		t.Fatalf("default chat folder %s, want under %s", before.Workdir, root)
+	}
+
+	moved := filepath.Join(t.TempDir(), "my chats")
+	if err := os.Mkdir(moved, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.opt.Workdirs.SetChatRoot(moved); err != nil {
+		t.Fatal(err)
+	}
+	after := e.createChat(t, "[[pwd]]")
+	e.wait(t, after.ID, protocol.TaskIdle)
+	if filepath.Dir(after.Workdir) != moved {
+		t.Fatalf("chat folder %s, want under %s", after.Workdir, moved)
+	}
+	e.wantCwd(t, after.ID, after.Workdir)
+
+	for _, task := range []protocol.Task{before, after} {
+		e.archiveChat(t, task.ID)
+		if _, err := os.Stat(task.Workdir); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("archived chat folder %s left behind: %v", task.Workdir, err)
+		}
+	}
+
+	if err := e.opt.Workdirs.SetChatRoot(""); err != nil {
+		t.Fatal(err)
+	}
+	back := e.createChat(t, "hi")
+	if filepath.Dir(back.Workdir) != root {
+		t.Fatalf("chat folder after reset %s, want under %s", back.Workdir, root)
+	}
+}
+
+// Archiving deletes only a folder named for that very task, wherever it is.
+func TestRemoveChatDirChecksTheName(t *testing.T) {
+	e, _ := chatEnv(t)
+	base := t.TempDir()
+	id := "t_abcdef0111111111"
+	cases := []struct {
+		name    string
+		deleted bool
+	}{
+		{"2026-12-16-abcdef01", true},
+		{"2026-12-16-abcdef01-3", true},
+		{"2026-12-16-abcdef02", false},
+		{"2026-12-16-abcdef01-x", false},
+		{"abcdef01", false},
+		{"2026-12-16-abcdef01.bak", false},
+	}
+	for _, c := range cases {
+		dir := filepath.Join(base, c.name)
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		e.m.removeChatDir(id, dir)
+		_, err := os.Stat(dir)
+		if gone := errors.Is(err, os.ErrNotExist); gone != c.deleted {
+			t.Errorf("%s: deleted = %v, want %v", c.name, gone, c.deleted)
+		}
+	}
+	// A path that only names the folder through "..": cleaned, it is the parent, which is kept.
+	if err := os.Mkdir(filepath.Join(base, "2026-12-16-abcdef01"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e.m.removeChatDir(id, filepath.Join(base, "2026-12-16-abcdef01", ".."))
+	if _, err := os.Stat(base); err != nil {
+		t.Fatalf("parent deleted: %v", err)
 	}
 }

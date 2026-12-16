@@ -57,7 +57,7 @@ func (m *Manager) SetArchived(ctx context.Context, id string, archived, deleteCh
 	if err != nil {
 		return protocol.Task{}, err
 	}
-	m.removeChatDir(t.t.Workdir)
+	m.removeChatDir(t.t.ID, t.t.Workdir)
 	return saved, nil
 }
 

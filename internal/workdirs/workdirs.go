@@ -36,7 +36,13 @@ type settings struct {
 type config struct {
 	Workdirs []string            `json:"workdirs"`
 	Projects map[string]settings `json:"projects,omitempty"`
+	ChatRoot string              `json:"chat_root,omitempty"`
 }
+
+// ChatRootError is a chat folder location the user has to fix.
+type ChatRootError struct{ Msg string }
+
+func (e *ChatRootError) Error() string { return e.Msg }
 
 // List is the allowlist persisted in riftd's config file, with each directory's project settings.
 type List struct {
@@ -44,6 +50,7 @@ type List struct {
 	mu       sync.RWMutex
 	dirs     []string
 	projects map[string]settings
+	chatRoot string
 }
 
 func Open(path string) (*List, error) {
@@ -60,6 +67,7 @@ func Open(path string) (*List, error) {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
 	l.dirs = c.Workdirs
+	l.chatRoot = c.ChatRoot
 	if c.Projects != nil {
 		l.projects = c.Projects
 	}
@@ -123,6 +131,39 @@ func (l *List) commit(dirs []string, projects map[string]settings) error {
 	return nil
 }
 
+// ChatRoot is where new chats get their folders; empty means riftd's default.
+func (l *List) ChatRoot() string {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return l.chatRoot
+}
+
+// SetChatRoot changes where new chats get their folders; empty goes back to the default.
+func (l *List) SetChatRoot(dir string) error {
+	if dir != "" {
+		if !filepath.IsAbs(dir) {
+			return &ChatRootError{"对话文件夹必须是绝对路径：" + dir}
+		}
+		fi, err := os.Stat(dir)
+		if err != nil {
+			return &ChatRootError{"找不到这个文件夹：" + dir}
+		}
+		if !fi.IsDir() {
+			return &ChatRootError{"这不是文件夹：" + dir}
+		}
+		dir = filepath.Clean(dir)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	old := l.chatRoot
+	l.chatRoot = dir
+	if err := l.save(); err != nil {
+		l.chatRoot = old
+		return err
+	}
+	return nil
+}
+
 // snapshot never returns nil: clients index the list, and nil would encode as null.
 func (l *List) snapshot() []string {
 	return append([]string{}, l.dirs...)
@@ -132,7 +173,7 @@ func (l *List) save() error {
 	if err := os.MkdirAll(filepath.Dir(l.path), 0o700); err != nil {
 		return fmt.Errorf("create config dir: %w", err)
 	}
-	b, err := json.MarshalIndent(config{Workdirs: l.dirs, Projects: l.projects}, "", "  ")
+	b, err := json.MarshalIndent(config{Workdirs: l.dirs, Projects: l.projects, ChatRoot: l.chatRoot}, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal config: %w", err)
 	}

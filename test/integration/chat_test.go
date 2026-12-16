@@ -16,7 +16,7 @@ func TestChatTaskLifecycle(t *testing.T) {
 		PermissionMode: protocol.PermissionAsk, Prompt: "[[pwd]]", ClientMsgID: "c1"}, &task); code != 200 || !task.Chat {
 		t.Fatalf("create chat: %d %+v", code, task)
 	}
-	root := filepath.Join(r.home(), "Rift", "对话")
+	root := filepath.Join(r.home(), "Rift", "chats")
 	if filepath.Dir(task.Workdir) != root {
 		t.Fatalf("chat folder %q is not under %q", task.Workdir, root)
 	}
@@ -66,5 +66,36 @@ func TestChatTaskLifecycle(t *testing.T) {
 	var again protocol.Task
 	if code := r.do("GET", "/v1/tasks/"+task.ID, nil, &again); code != 200 || !again.Chat || !again.Archived {
 		t.Fatalf("after restart: %d %+v", code, again)
+	}
+}
+
+func TestChatRootSetting(t *testing.T) {
+	r := newRiftd(t)
+	var root protocol.ChatRoot
+	if code := r.do("GET", "/v1/chat-root", nil, &root); code != 200 || !root.Default || root.Path != filepath.Join(r.home(), "Rift", "chats") {
+		t.Fatalf("default chat root: %d %+v", code, root)
+	}
+	moved := filepath.Join(r.home(), "work", "chats")
+	if err := os.MkdirAll(moved, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if code := r.do("PUT", "/v1/chat-root", protocol.SetChatRootRequest{Path: moved}, &root); code != 200 || root.Path != moved || root.Default {
+		t.Fatalf("set chat root: %d %+v", code, root)
+	}
+
+	// Kept across a restart, and used for the next chat.
+	r.kill()
+	r.start()
+	var task protocol.Task
+	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Chat: true, Agent: protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAsk, Prompt: "hi", ClientMsgID: "c1"}, &task); code != 200 {
+		t.Fatalf("create chat: %d %+v", code, task)
+	}
+	if filepath.Dir(task.Workdir) != moved {
+		t.Fatalf("chat folder %q is not under %q", task.Workdir, moved)
+	}
+	var e protocol.ErrorResponse
+	if code := r.do("PUT", "/v1/chat-root", protocol.SetChatRootRequest{Path: "relative"}, &e); code != 400 || e.Error == "" {
+		t.Fatalf("relative chat root: %d %+v", code, e)
 	}
 }
