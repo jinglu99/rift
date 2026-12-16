@@ -2,7 +2,7 @@
 
 > 更新：2026-12-16
 > 状态：进行中
-> 里程碑：单独功能，不在 milestones.md 的里程碑里（负责人 2026-12-16 定，作为单独功能插队，决策 0086）
+> 里程碑：单独功能，不在 milestones.md 的里程碑里（负责人 2026-12-16 定，作为单独功能插队，决策 0090）
 > 设计：`.artideck/artifacts/document/agent-profiles/doc.xml`（指针 `docs/artideck/specs/2026-12-16-agent-profiles-design.md`）
 
 ## 1. 目标与演示场景

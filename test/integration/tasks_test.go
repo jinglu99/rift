@@ -340,7 +340,7 @@ func TestAPIRetryEventsAreStored(t *testing.T) {
 	}
 }
 
-// TestTaskEffort: a task started with a reasoning effort runs with it, and the level can change mid-conversation (decision 0086).
+// TestTaskEffort: a task started with a reasoning effort runs with it, and the level can change mid-conversation (decision 0090).
 func TestTaskEffort(t *testing.T) {
 	r := newRiftd(t)
 	workdir := filepath.Join(r.home(), "proj")

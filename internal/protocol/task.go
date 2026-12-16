@@ -50,7 +50,7 @@ type Task struct {
 	AgentDeviceID string `json:"agent_device_id,omitempty"`
 	// ProviderID selects a model provider (reserved for M5-B); empty uses the agent's default login.
 	ProviderID string `json:"provider_id,omitempty"`
-	// Effort is the reasoning effort the agent runs with; empty is the agent's default (decision 0086).
+	// Effort is the reasoning effort the agent runs with; empty is the agent's default (decision 0090).
 	Effort Effort `json:"effort,omitempty"`
 	// ProfileID is the agent profile the task was started from, for display only; the fields above are what runs.
 	ProfileID string `json:"profile_id,omitempty"`

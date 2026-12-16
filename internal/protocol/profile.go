@@ -1,6 +1,6 @@
 package protocol
 
-// Effort is how hard the agent thinks; empty leaves it to the agent (decision 0086).
+// Effort is how hard the agent thinks; empty leaves it to the agent (decision 0090).
 type Effort string
 
 const (
@@ -20,7 +20,7 @@ func (e Effort) Valid() bool {
 	return false
 }
 
-// AgentProfile is one saved agent + quota + model + default effort combination, synced per account (decision 0086).
+// AgentProfile is one saved agent + quota + model + default effort combination, synced per account (decision 0090).
 type AgentProfile struct {
 	ID    string    `json:"id"`
 	Name  string    `json:"name"`

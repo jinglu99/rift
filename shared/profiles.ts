@@ -9,7 +9,7 @@ import type {
   Task,
 } from './types';
 
-// The levels a profile or a task may use, in menu order; '' is the agent's default (decision 0086).
+// The levels a profile or a task may use, in menu order; '' is the agent's default (decision 0090).
 export const efforts: (Effort | '')[] = [
   '',
   'low',
@@ -147,7 +147,7 @@ export function profileTaskFields(
   return out;
 }
 
-// switchableTo: a running task keeps its agent and quota, so only profiles with the same two can be switched to (decision 0086).
+// switchableTo: a running task keeps its agent and quota, so only profiles with the same two can be switched to (decision 0090).
 export function switchableTo(task: Task, p: AgentProfile): Availability {
   if (
     p.agent !== task.agent ||

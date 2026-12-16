@@ -119,7 +119,7 @@ export type SaveProviderRequest = {
   revision: number;
 };
 
-// Effort is how hard the agent thinks; '' leaves it to the agent (decision 0086).
+// Effort is how hard the agent thinks; '' leaves it to the agent (decision 0090).
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 export type AgentProfile = {

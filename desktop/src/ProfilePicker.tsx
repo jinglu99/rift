@@ -9,7 +9,7 @@ import {
 } from '../../shared/profiles';
 import type { AgentProfile, Effort } from '../../shared/types';
 
-// ProfilePicker is the composer's one agent choice: a saved profile, plus this conversation's reasoning effort (decision 0086).
+// ProfilePicker is the composer's one agent choice: a saved profile, plus this conversation's reasoning effort (decision 0090).
 export function ProfilePicker(props: {
   state: ProfilesState | null;
   current: AgentProfile | null;

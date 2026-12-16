@@ -5,7 +5,7 @@ import type {
 } from '../../shared/types';
 import type { Reply } from './riftd';
 
-// The last profile list read from rift-server, so a task can still start while the server is unreachable (decision 0086).
+// The last profile list read from rift-server, so a task can still start while the server is unreachable (decision 0090).
 export const PROFILES_KEY = 'rift.agentProfiles';
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
