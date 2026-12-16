@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import type { ReviewFile } from '../../../shared/review';
 import { Icon } from '../Icon';
 import { AddPanel } from './AddPanel';
@@ -33,6 +33,12 @@ export function SidePanels(props: {
   background: BackgroundEntry[];
   onStop: (toolUseId: string) => void;
   onShowAgent: (path: string[]) => void;
+  detail: ReactNode;
+  // The detail tab is named after what it shows: 命令 or 思考过程.
+  detailName: string;
+  // A changed file to open in the review panel.
+  reviewFocus?: string | null;
+  onReviewFocused?: () => void;
   device: string;
   taskId: string;
   width: number;
@@ -50,6 +56,14 @@ export function SidePanels(props: {
       if (!next.delete(path)) next.add(path);
       return next;
     });
+  const { reviewFocus, onReviewFocused } = props;
+  useEffect(() => {
+    if (!reviewFocus) return;
+    setOpenFiles((s) => new Set(s).add(reviewFocus));
+    onReviewFocused?.();
+  }, [reviewFocus, onReviewFocused]);
+  const name = (t: PanelKind) =>
+    t === 'detail' ? props.detailName : panelName(t);
   const counts: Record<PanelKind, number | null> = {
     files: null,
     review: props.files.length,
@@ -58,6 +72,7 @@ export function SidePanels(props: {
     side: null,
     browser: null,
     terminal: null,
+    detail: null,
   };
   const close = (t: PanelKind) => {
     if (t === 'terminal') {
@@ -79,14 +94,14 @@ export function SidePanels(props: {
                 aria-selected={panels.active === t}
                 onClick={() => onChange((p) => showPanel(p, t))}
               >
-                {panelName(t)}{' '}
+                {name(t)}{' '}
                 {counts[t] !== null && (
                   <span className="tnum">{counts[t]}</span>
                 )}
               </button>
               <button
                 className="x"
-                aria-label={`关闭${panelName(t)}`}
+                aria-label={`关闭${name(t)}`}
                 title="关闭"
                 onClick={() => close(t)}
               >
@@ -160,6 +175,11 @@ export function SidePanels(props: {
             visit={props.visit}
             onVisited={props.onVisited}
           />
+        </div>
+      )}
+      {panels.active === 'detail' && (
+        <div className="ppanel" role="tabpanel" aria-label={props.detailName}>
+          {props.detail}
         </div>
       )}
       {panels.active === 'terminal' && (

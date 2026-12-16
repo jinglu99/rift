@@ -120,3 +120,24 @@ describe('loadPanels / savePanels', () => {
     expect(() => savePanels(broken, 'k', closedPanels)).not.toThrow();
   });
 });
+
+describe('detail tab', () => {
+  it('opens like any panel but is not restored, since what it showed is not saved', () => {
+    const p = showPanel(
+      { open: true, tabs: ['review'], active: 'review' },
+      'detail',
+    );
+    expect(p).toEqual({
+      open: true,
+      tabs: ['review', 'detail'],
+      active: 'detail',
+    });
+    const s = store();
+    savePanels(s, 'k', p);
+    expect(loadPanels(s, 'k')).toEqual({
+      open: true,
+      tabs: ['review'],
+      active: null,
+    });
+  });
+});

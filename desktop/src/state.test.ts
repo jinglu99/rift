@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  awaitingReply,
   conversation,
   editDiff,
   feed,
@@ -858,5 +859,107 @@ describe('conversation', () => {
       { kind: 'say', text: '收', streaming: true },
       { kind: 'error', text: '出错了' },
     ]);
+  });
+
+  it('builds a thought from its deltas and settles it on the whole text', () => {
+    const think = (text: string, parent?: string) =>
+      ev('thinking_delta', { text, parent_tool_use_id: parent });
+    const live = conversation([
+      ev('user_message', { text: '查一下' }),
+      think('先看'),
+      think('再改'),
+    ]);
+    expect(live[1]).toMatchObject({
+      kind: 'think',
+      text: '先看再改',
+      streaming: true,
+    });
+    const done = conversation([
+      think('先看'),
+      ev('thinking', { text: '先看，再改' }),
+      ev('text_delta', { text: '好' }),
+    ]);
+    expect(done).toMatchObject([
+      { kind: 'think', text: '先看，再改', streaming: false },
+      { kind: 'say', text: '好', streaming: true },
+    ]);
+  });
+
+  it('closes a thought that ends without its whole text', () => {
+    const cases: [string, Event[]][] = [
+      ['reply', [ev('text_delta', { text: '好' })]],
+      ['step', [call('u1', 'Bash', { command: 'ls' })]],
+      ['turn end', [ev('turn_done')]],
+      ['stop', [ev('status', { status: 'interrupted' })]],
+    ];
+    for (const [name, rest] of cases) {
+      const b = conversation([ev('thinking_delta', { text: '想' }), ...rest]);
+      expect(b[0], name).toMatchObject({
+        kind: 'think',
+        text: '想',
+        streaming: false,
+      });
+    }
+  });
+
+  it("keeps each stretch of thinking apart and puts a sub-agent's inside its card", () => {
+    const b = conversation([
+      ev('thinking', { text: '一' }),
+      call('a1', 'Agent', { description: '查找入口' }),
+      ev('thinking_delta', { text: '子', parent_tool_use_id: 'a1' }),
+      ev('thinking', { text: '二' }),
+    ]);
+    expect(b.map((x) => x.kind)).toEqual(['think', 'agent', 'think']);
+    expect((b[1] as AgentCard).items).toMatchObject([
+      { kind: 'think', text: '子', streaming: true },
+    ]);
+  });
+});
+
+describe('awaitingReply', () => {
+  const tail = (events: Event[], status: Task['status'] = 'running') =>
+    awaitingReply(conversation(events), status);
+  it('says the agent is working on its answer only when nothing else shows it', () => {
+    const cases: [string, Event[], Task['status'], boolean][] = [
+      ['just sent', [ev('user_message', { text: '你好' })], 'running', true],
+      [
+        'between steps',
+        [
+          ev('tool_call', { tool: 'Bash', tool_use_id: 'u1' }),
+          ev('tool_result', { tool_use_id: 'u1', text: 'ok' }),
+        ],
+        'running',
+        true,
+      ],
+      ['after a thought', [ev('thinking', { text: '想' })], 'running', true],
+      ['reply streaming', [ev('text_delta', { text: '好' })], 'running', false],
+      [
+        'thinking streaming',
+        [ev('thinking_delta', { text: '想' })],
+        'running',
+        false,
+      ],
+      [
+        'step running',
+        [ev('tool_call', { tool: 'Bash', tool_use_id: 'u1' })],
+        'running',
+        false,
+      ],
+      [
+        'sub-agent running',
+        [ev('tool_call', { tool: 'Agent', tool_use_id: 'a1' })],
+        'running',
+        false,
+      ],
+      [
+        'waiting for approval',
+        [ev('user_message', { text: '你好' })],
+        'waiting',
+        false,
+      ],
+      ['stopped', [ev('user_message', { text: '你好' })], 'idle', false],
+    ];
+    for (const [name, events, status, want] of cases)
+      expect(tail(events, status), name).toBe(want);
   });
 });

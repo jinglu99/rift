@@ -44,6 +44,12 @@ import { isWeb } from './platform';
 import type { Reveal } from './panels/files';
 import { agentList, currentStep, findAgent } from './panels/agents';
 import { backgroundList } from './panels/background';
+import {
+  type DetailItem,
+  detailName,
+  detailOf,
+  findDetail,
+} from './panels/detail';
 import { SidePanels } from './panels/SidePanels';
 import { showPanel, togglePanels } from './panels/state';
 import { usePanels } from './panels/usePanels';
@@ -57,6 +63,7 @@ import { TitleEditor } from './TitleEditor';
 import { reviewFiles } from '../../shared/review';
 import {
   type AgentCard,
+  awaitingReply,
   type Block,
   conversation,
   type DeviceTask,
@@ -66,12 +73,14 @@ import {
   pendingRequests,
   permissionTitle,
   queueOf,
+  relative,
   requestDetail,
   retryNotice,
   type RunState,
   runText,
   type Step,
   stepsSummary,
+  type ThinkBlock,
   toolLabel,
 } from '../../shared/state';
 import type {
@@ -112,6 +121,38 @@ const StepMedia = createContext<{
   onOpen: (att: AttachmentRef) => void;
 } | null>(null);
 
+// Detail opens a step or thought in the right sidebar; on marks the one shown there now.
+const Detail = createContext<{
+  on: (key: string) => boolean;
+  show: (item: DetailItem) => void;
+} | null>(null);
+
+// DetailButton is the hover-only "在右侧栏看详情" at the end of a step, thought or sub-agent row.
+function DetailButton(props: { on: boolean; onClick: () => void }) {
+  return (
+    <button
+      className={`topen${props.on ? ' on' : ''}`}
+      aria-label="在右侧栏看详情"
+      aria-pressed={props.on}
+      onClick={(e) => {
+        // It sits inside a <summary> or a clickable row; a click must not fold or open that.
+        e.preventDefault();
+        e.stopPropagation();
+        props.onClick();
+      }}
+    >
+      <Icon name="panel" />
+      <span className="tip">在右侧栏看详情</span>
+    </button>
+  );
+}
+
+function ItemDetailButton({ item }: { item: DetailItem }) {
+  const d = useContext(Detail);
+  if (!d || !detailOf(item)) return null;
+  return <DetailButton on={d.on(item.key)} onClick={() => d.show(item)} />;
+}
+
 // Only commands and sub-agents can be stopped or moved to the background on their own.
 // An image the agent delivered is known only by its id until riftd sends it.
 const deliveredImage = (id: string, alt: string): AttachmentRef => ({
@@ -142,12 +183,18 @@ function StepActions(props: {
   };
   return (
     <span className="step-acts">
-      <button className="sbtn" onClick={act('stop')}>
-        终止
+      <button className="iact" aria-label="终止" onClick={act('stop')}>
+        <Icon name="square" />
+        <span className="tip">终止</span>
       </button>
       {props.state === 'running' && (
-        <button className="sbtn" onClick={act('background')}>
-          转到后台
+        <button
+          className="iact"
+          aria-label="转到后台"
+          onClick={act('background')}
+        >
+          <Icon name="layers-down" />
+          <span className="tip">转到后台</span>
         </button>
       )}
     </span>
@@ -201,6 +248,7 @@ function StepRow({
           state={step.state}
           onStep={onStep}
         />
+        <ItemDetailButton item={step} />
         <Icon name="chevron" />
       </summary>
       {command && <pre className="full">{command}</pre>}
@@ -274,6 +322,7 @@ function AgentRow({
   onOpen: (key: string) => void;
   onStep: OnStep;
 }) {
+  const d = useContext(Detail);
   return (
     <div className="agent">
       <button className="open" onClick={() => onOpen(card.key)}>
@@ -293,7 +342,124 @@ function AgentRow({
         state={card.state}
         onStep={onStep}
       />
+      <DetailButton on={!!d?.on(card.key)} onClick={() => onOpen(card.key)} />
     </div>
+  );
+}
+
+// ThinkRow is one stretch of thinking, folded to one line; it opens to the text, which follows the
+// newest words while the agent is still thinking.
+function ThinkRow({ block }: { block: ThinkBlock }) {
+  const [open, setOpen] = useState(false);
+  const textRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = textRef.current;
+    if (el && block.streaming) el.scrollTop = el.scrollHeight;
+  }, [block.text, block.streaming, open]);
+  return (
+    <div className={`tb${open ? ' open' : ''}`} data-key={block.key}>
+      <div
+        className={`think${block.streaming ? ' on' : ''}`}
+        role="button"
+        tabIndex={0}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          e.preventDefault();
+          setOpen(!open);
+        }}
+      >
+        <Icon name="brain" />
+        <span className="n grow">
+          {block.streaming ? '思考中' : '思考过程'}
+        </span>
+        <ItemDetailButton item={block} />
+        <Icon name="chevron" />
+      </div>
+      {open && (
+        <div
+          ref={textRef}
+          className={`thought${block.streaming ? ' streaming' : ''}`}
+          aria-label="思考过程"
+        >
+          {block.text}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Thinking is the last line of a feed while the agent works on its answer and nothing else shows it.
+function Thinking() {
+  return (
+    <div className="think on" role="status">
+      <Icon name="brain" />
+      <span className="n">思考中</span>
+    </div>
+  );
+}
+
+// DetailView is the right sidebar's detail slot: a command or one stretch of thinking.
+function DetailView(props: {
+  item: DetailItem | null;
+  workdir: string;
+  onStep: OnStep;
+}) {
+  const { item } = props;
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useFollow(bodyRef, item?.kind === 'think' ? item.text : item, item?.key);
+  if (!item)
+    return (
+      <div className="insp-empty">在对话里点步骤右边的按钮，在这里看详情</div>
+    );
+  if (item.kind === 'think')
+    return (
+      <>
+        <div className="adhead">
+          <Icon name="brain" />
+          <span className="dtitle grow">思考过程</span>
+          <span className="dstate">{item.streaming ? '思考中' : '已结束'}</span>
+        </div>
+        <div className="dbody" ref={bodyRef}>
+          <div className="dthought">{item.text}</div>
+        </div>
+      </>
+    );
+  const command = String(item.input.command ?? '');
+  return (
+    <>
+      <div className="adhead">
+        <Icon name="terminal" />
+        <span className="dtitle grow">
+          {toolLabel(item.tool, item.input, props.workdir)}
+        </span>
+        <span className="dstate tnum">
+          <RunStatus state={item.state} />
+        </span>
+        <StepActions
+          id={item.id}
+          tool={item.tool}
+          state={item.state}
+          onStep={props.onStep}
+        />
+      </div>
+      <div className="dbody" ref={bodyRef}>
+        <div className="dsec">命令</div>
+        <pre className="dcmd">{command}</pre>
+        <div className="dmeta">
+          <span>工作目录 {props.workdir}</span>
+        </div>
+        <div className="dsec">输出</div>
+        <pre className={`dout${item.isError ? ' err' : ''}`}>
+          {item.result !== undefined
+            ? item.result || '（没有输出）'
+            : item.denied
+              ? item.denied
+              : '命令结束后显示输出'}
+        </pre>
+      </div>
+    </>
   );
 }
 
@@ -411,6 +577,8 @@ function Blocks({
         );
       case 'init':
         return <InitRow key={b.key} block={b} />;
+      case 'think':
+        return <ThinkRow key={b.key} block={b} />;
     }
   });
 }
@@ -540,6 +708,12 @@ export function TaskView(props: {
   const background = useMemo(() => backgroundList(items), [items]);
   const [panels, setPanels] = usePanels(task.device, task.id);
   const [agentPath, setAgentPath] = useState<string[]>([]);
+  const [detailKey, setDetailKey] = useState<string | null>(null);
+  const [reviewFocus, setReviewFocus] = useState<string | null>(null);
+  const detailItem = useMemo(
+    () => (detailKey === null ? null : findDetail(items, detailKey)),
+    [items, detailKey],
+  );
   const sideWidth = useSideWidth();
   const agent = findAgent(items, agentPath);
   const [text, setText] = useState('');
@@ -566,6 +740,7 @@ export function TaskView(props: {
   const [visit, setVisit] = useState<string | null>(null);
   const clearReveal = useCallback(() => setReveal(null), []);
   const clearVisit = useCallback(() => setVisit(null), []);
+  const clearReviewFocus = useCallback(() => setReviewFocus(null), []);
   const mdLinks = useMemo(
     () => ({
       workdir: task.workdir,
@@ -616,6 +791,7 @@ export function TaskView(props: {
     setText('');
     setError('');
     setAgentPath([]);
+    setDetailKey(null);
     setPreviewAtt(null);
     inputRef.current?.focus();
   }, [task.id]);
@@ -646,6 +822,31 @@ export function TaskView(props: {
     setAgentPath(path);
     setPanels((p) => showPanel(p, 'agents'));
   };
+
+  const shown = panels.open ? panels.active : null;
+  const detail = {
+    on: (key: string) =>
+      (shown === 'detail' && key === detailKey) ||
+      (shown === 'agents' && key === agentPath[agentPath.length - 1]),
+    show: (item: DetailItem) => {
+      if (detailOf(item) === 'review' && item.kind === 'tool') {
+        const input = item.input;
+        setReviewFocus(
+          relative(
+            String(input.file_path ?? input.notebook_path ?? ''),
+            task.workdir,
+          ),
+        );
+        setPanels((p) => showPanel(p, 'review'));
+        return;
+      }
+      setDetailKey(item.key);
+      setPanels((p) => showPanel(p, 'detail'));
+    },
+  };
+  const last = items[items.length - 1];
+  const waitingReply = awaitingReply(items, task.status);
+  const thinking = waitingReply || (last?.kind === 'think' && last.streaming);
 
   const follow = useFollow(feedRef, items, task.id);
   const { stay } = follow;
@@ -862,15 +1063,18 @@ export function TaskView(props: {
               )}
               <div className={`feed${online ? '' : ' dim'}`} ref={feedRef}>
                 <div className="col">
-                  <Blocks
-                    items={items}
-                    workdir={task.workdir}
-                    device={task.device}
-                    taskId={task.id}
-                    onOpenAttachment={setPreviewAtt}
-                    onOpen={(key) => openAgent([key])}
-                    onStep={onStep}
-                  />
+                  <Detail.Provider value={detail}>
+                    <Blocks
+                      items={items}
+                      workdir={task.workdir}
+                      device={task.device}
+                      taskId={task.id}
+                      onOpenAttachment={setPreviewAtt}
+                      onOpen={(key) => openAgent([key])}
+                      onStep={onStep}
+                    />
+                  </Detail.Provider>
+                  {waitingReply && <Thinking />}
                 </div>
                 {follow.away && (
                   <ToLatest
@@ -884,6 +1088,16 @@ export function TaskView(props: {
                   <div className="chat-ro meta">{chatReadOnlyNote}</div>
                 ) : (
                   <>
+                    {thinking && (
+                      <div className="cthink" aria-label="Agent 正在思考">
+                        <span className="dots">
+                          <i />
+                          <i />
+                          <i />
+                        </span>
+                        思考中
+                      </div>
+                    )}
                     {error && (
                       <div className="form-err" role="alert">
                         {error}
@@ -1249,15 +1463,17 @@ export function TaskView(props: {
               <MdLinks.Provider value={mdLinks}>
                 <MdImages.Provider value={mdImages}>
                   <StepMedia.Provider value={stepMedia}>
-                    <AgentDetail
-                      key={agentPath.join('/')}
-                      card={agent}
-                      nested={agentPath.length > 1}
-                      workdir={task.workdir}
-                      onOpen={(key) => setAgentPath((p) => [...p, key])}
-                      onStep={onStep}
-                      onBack={() => setAgentPath((p) => p.slice(0, -1))}
-                    />
+                    <Detail.Provider value={detail}>
+                      <AgentDetail
+                        key={agentPath.join('/')}
+                        card={agent}
+                        nested={agentPath.length > 1}
+                        workdir={task.workdir}
+                        onOpen={(key) => setAgentPath((p) => [...p, key])}
+                        onStep={onStep}
+                        onBack={() => setAgentPath((p) => p.slice(0, -1))}
+                      />
+                    </Detail.Provider>
                   </StepMedia.Provider>
                 </MdImages.Provider>
               </MdLinks.Provider>
@@ -1267,6 +1483,17 @@ export function TaskView(props: {
           background={background}
           onStop={(id) => void onStep(id, 'stop')}
           onShowAgent={openAgent}
+          detail={
+            <DetailView
+              key={detailKey ?? ''}
+              item={detailItem}
+              workdir={task.workdir}
+              onStep={onStep}
+            />
+          }
+          detailName={detailName(detailItem)}
+          reviewFocus={reviewFocus}
+          onReviewFocused={clearReviewFocus}
           device={task.device}
           taskId={task.id}
           width={sideWidth.width}

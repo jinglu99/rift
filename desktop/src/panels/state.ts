@@ -6,7 +6,8 @@ export type PanelKind =
   | 'background'
   | 'side'
   | 'browser'
-  | 'terminal';
+  | 'terminal'
+  | 'detail';
 const kinds: readonly string[] = [
   'files',
   'review',
@@ -15,6 +16,7 @@ const kinds: readonly string[] = [
   'side',
   'browser',
   'terminal',
+  'detail',
 ] satisfies PanelKind[];
 
 // active null shows the add-panel page.
@@ -61,7 +63,10 @@ export function loadPanels(s: Pick<Storage, 'getItem'>, key: string): Panels {
       return closedPanels;
     const { open, tabs, active } = v as Record<string, unknown>;
     if (typeof open !== 'boolean' || !Array.isArray(tabs)) return closedPanels;
-    const known = [...new Set(tabs.filter(isKind))];
+    // What the detail tab showed is not saved, so it does not come back.
+    const known: PanelKind[] = [...new Set(tabs.filter(isKind))].filter(
+      (t) => t !== 'detail',
+    );
     return {
       open,
       tabs: known,

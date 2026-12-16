@@ -337,8 +337,17 @@ export type InitBlock = {
   error: string;
 };
 
+// ThinkBlock is one stretch of the agent's thinking; models that keep it private send none.
+export type ThinkBlock = {
+  kind: 'think';
+  key: string;
+  text: string;
+  streaming: boolean;
+};
+
 export type Block =
   | Exclude<FeedItem, { kind: 'tool' }>
+  | ThinkBlock
   | { kind: 'steps'; key: string; steps: Step[] }
   | AgentCard
   | InitBlock;
@@ -362,8 +371,12 @@ const standalone = (tool: string) =>
 // conversation is feed with consecutive tool calls folded into groups and each sub-agent's
 // events (marked by parent_tool_use_id) moved into its card, the way the desktop shows them.
 export function conversation(events: Event[]): Block[] {
-  type Box = { items: Block[]; live: Extract<Block, { kind: 'say' }> | null };
-  const main: Box = { items: [], live: null };
+  type Box = {
+    items: Block[];
+    live: Extract<Block, { kind: 'say' }> | null;
+    think: ThinkBlock | null;
+  };
+  const main: Box = { items: [], live: null, think: null };
   const boxes = new Map<string, Box>();
   const calls = new Map<string, Step | AgentCard>();
   const runs = new Map<string, Run>();
@@ -373,10 +386,15 @@ export function conversation(events: Event[]): Block[] {
     (e.parent_tool_use_id && boxes.get(e.parent_tool_use_id)) || main;
   const all = () => [main, ...boxes.values()];
   let init: InitBlock | null = null;
+  const endThink = (b: Box) => {
+    if (b.think) b.think.streaming = false;
+    b.think = null;
+  };
   const endTurn = () => {
     for (const b of all()) {
       if (b.live) b.live.streaming = false;
       b.live = null;
+      endThink(b);
     }
     for (const r of runs.values()) r.ended = true;
   };
@@ -409,7 +427,10 @@ export function conversation(events: Event[]): Block[] {
             : 'failed';
         break;
       case 'user_message':
-        for (const b of all()) b.live = null;
+        for (const b of all()) {
+          b.live = null;
+          endThink(b);
+        }
         main.items.push({
           kind: 'user',
           key: key(e),
@@ -417,8 +438,31 @@ export function conversation(events: Event[]): Block[] {
           ...(e.attachments?.length ? { attachments: e.attachments } : {}),
         });
         break;
+      case 'thinking_delta': {
+        const b = boxOf(e);
+        if (!b.think) {
+          b.think = { kind: 'think', key: key(e), text: '', streaming: true };
+          b.items.push(b.think);
+        }
+        b.think.text += e.text ?? '';
+        break;
+      }
+      case 'thinking': {
+        const b = boxOf(e);
+        if (b.think) b.think.text = e.text ?? '';
+        else
+          b.items.push({
+            kind: 'think',
+            key: key(e),
+            text: e.text ?? '',
+            streaming: false,
+          });
+        endThink(b);
+        break;
+      }
       case 'text_delta': {
         const b = boxOf(e);
+        endThink(b);
         if (!b.live) {
           b.live = { kind: 'say', key: key(e), text: '', streaming: true };
           b.items.push(b.live);
@@ -428,6 +472,7 @@ export function conversation(events: Event[]): Block[] {
       }
       case 'assistant_text': {
         const b = boxOf(e);
+        endThink(b);
         if (b.live) {
           b.live.text = e.text ?? '';
           b.live.streaming = false;
@@ -445,6 +490,7 @@ export function conversation(events: Event[]): Block[] {
       case 'tool_call': {
         const b = boxOf(e);
         b.live = null;
+        endThink(b);
         const id = e.tool_use_id ?? '';
         const tool = e.tool ?? '';
         const input = e.input ?? {};
@@ -462,7 +508,7 @@ export function conversation(events: Event[]): Block[] {
           };
           b.items.push(card);
           if (id) {
-            boxes.set(id, { items: card.items, live: null });
+            boxes.set(id, { items: card.items, live: null, think: null });
             calls.set(id, card);
             runs.set(id, {
               parent: e.parent_tool_use_id,
@@ -610,6 +656,24 @@ function runState(
     return 'stopped';
   if (r.ended && !inBackground) return 'stopped';
   return 'running';
+}
+
+// awaitingReply: the agent is working on its answer and nothing on screen shows it yet: no reply
+// or thought streaming, no step or sub-agent running, no request waiting for the user.
+export function awaitingReply(items: Block[], status: Task['status']): boolean {
+  if (status !== 'running') return false;
+  const last = items[items.length - 1];
+  switch (last?.kind) {
+    case 'say':
+    case 'think':
+      return !last.streaming;
+    case 'steps':
+      return !last.steps.some((s) => s.state === 'running');
+    case 'agent':
+      return last.state !== 'running';
+    default:
+      return true;
+  }
 }
 
 // isLive says a step or sub-agent is still running, in the foreground or the background.

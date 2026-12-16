@@ -745,6 +745,71 @@ test('a queued message goes into the turn from the list, and an interrupted turn
   });
 });
 
+test('says it is thinking, folds the thinking and opens steps in the right sidebar', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '[[think]]');
+  const feed = page.locator('.feed');
+  const row = feed.locator('.tb > .think');
+  const thought = feed.getByLabel('思考过程');
+  await expect(row.locator('.n')).toHaveText('思考中');
+  await expect(page.locator('.cthink')).toBeVisible();
+  await expect(thought).toHaveCount(0);
+  await row.click();
+  await expect(thought).toContainText('先看 Since 的查询条件。');
+  await expect(row.locator('.n')).toHaveText('思考过程', { timeout: 10_000 });
+  await expect(thought).toContainText('再确认一下调用方。');
+  await expect(page.getByText('想好了：查询从下一条开始')).toBeVisible();
+  await expect(page.locator('.cthink')).toHaveCount(0);
+  await expect(feed.locator('.col > .think')).toHaveCount(0);
+  await row.click();
+  await expect(thought).toHaveCount(0);
+
+  const see = (scope: Locator) =>
+    scope.getByRole('button', { name: '在右侧栏看详情' });
+  await row.hover();
+  await see(row).click();
+  await expect(
+    page.getByRole('tabpanel', { name: '思考过程' }).locator('.dthought'),
+  ).toHaveText(/^先看 Since 的查询条件。.*再确认一下调用方。$/);
+  await expect(see(row)).toHaveAttribute('aria-pressed', 'true');
+
+  await page.getByLabel('消息').fill('[[steps]]');
+  await page.getByLabel('消息').press('Enter');
+  await page.getByText('运行了 2 条命令，读取 1 个文件').click();
+  const step = feed.locator('.sub details.tool', {
+    hasText: '运行 go test ./...',
+  });
+  await step.locator('summary').hover();
+  await see(step).click();
+  const cmd = page.getByRole('tabpanel', { name: '命令' });
+  await expect(cmd.locator('.dcmd')).toHaveText('go test ./...');
+  await expect(cmd.locator('.dout')).toHaveText('ok  rift/internal');
+  await expect(page.getByRole('tab', { name: '思考过程' })).toHaveCount(0);
+  await expect(see(row)).toHaveAttribute('aria-pressed', 'false');
+  await expect(see(step)).toHaveAttribute('aria-pressed', 'true');
+  await expect(step).not.toHaveAttribute('open');
+
+  await page.getByLabel('消息').fill('[[edits]]');
+  await page.getByLabel('消息').press('Enter');
+  await expect(page.getByText('改好了', { exact: true })).toBeVisible();
+  await page.getByText('编辑 1 处，写入 1 个文件').click();
+  const edit = feed.locator('.sub details.tool', {
+    hasText: '编辑 internal/stream/replay.go',
+  });
+  await edit.locator('summary').hover();
+  await see(edit).click();
+  await expect(page.getByRole('tab', { name: /^审查/ })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(
+    page
+      .getByRole('tabpanel', { name: '审查' })
+      .getByRole('button', { name: /internal\/stream\/replay\.go/ }),
+  ).toHaveAttribute('aria-expanded', 'true');
+});
+
 test('stops a running command on its own and moves a sub-agent to the background', async () => {
   rig = await launch();
   const { page } = rig;
