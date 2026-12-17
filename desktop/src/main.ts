@@ -272,14 +272,6 @@ app.whenReady().then(() => {
   ipcMain.handle('riftd:remove-extension', (_e, device: string, id: unknown) =>
     call(routes.removeExtension(device, id)),
   );
-  ipcMain.handle('riftd:device-settings', (_e, device: string) =>
-    call(routes.deviceSettings(device)),
-  );
-  ipcMain.handle(
-    'riftd:put-device-settings',
-    (_e, device: string, on: unknown) =>
-      call(routes.putDeviceSettings(device, on)),
-  );
   ipcMain.handle('riftd:read-dirs', (_e, device: string) =>
     call(routes.readDirs(device)),
   );

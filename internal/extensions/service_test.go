@@ -18,7 +18,7 @@ import (
 func service(t *testing.T, home string) Service {
 	t.Helper()
 	return Service{Provider: Provider{Lib: Open(filepath.Join(t.TempDir(), "extensions")),
-		Settings: OpenSettings(filepath.Join(t.TempDir(), "s.json")), Home: home}}
+		Settings: hostSwitch(false), Home: home}}
 }
 
 func TestServiceImportByScanID(t *testing.T) {
@@ -124,16 +124,13 @@ func TestServiceReportsChanges(t *testing.T) {
 	if _, err := s.SetEnabled(ctx, items[0].ID, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.PutDeviceSettings(protocol.DeviceSettings{HostExtensions: true}); err != nil {
-		t.Fatal(err)
-	}
 	if err := s.Remove(ctx, items[0].ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Import(ctx, []string{"nope"}); err == nil {
 		t.Fatal("imported an unknown id")
 	}
-	if n != 4 {
-		t.Fatalf("changes reported %d, want 4", n)
+	if n != 3 {
+		t.Fatalf("changes reported %d, want 3", n)
 	}
 }

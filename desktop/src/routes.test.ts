@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { DeviceSettings } from '../../shared/types';
 import { type Route, routes } from './routes';
 
 const T = '/v1/devices/n%2F1/v1/tasks/t%201';
@@ -96,11 +97,25 @@ describe('routes', () => {
     ],
     [
       'device settings of another device',
-      routes.putDeviceSettings('n/1', true),
+      routes.setDeviceSettings('n/1', { host_extensions: true }),
       {
         method: 'PUT',
         path: '/v1/devices/n%2F1/v1/device-settings',
         body: { host_extensions: true },
+      },
+    ],
+    [
+      // Each section sends only what it changes, so it cannot undo another's (decision 0116).
+      'a change carries only the fields it names',
+      routes.setDeviceSettings('', {
+        relay_providers: { p_1: false, p_2: 'no' },
+        remote_terminal: 'off',
+        extra: 1,
+      } as unknown as DeviceSettings),
+      {
+        method: 'PUT',
+        path: '/v1/device-settings',
+        body: { relay_providers: { p_1: false } },
       },
     ],
     [

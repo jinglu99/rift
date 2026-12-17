@@ -256,13 +256,7 @@ function ProvidersBlock(props: {
     props.devices.find((x) => x.info.device_id === id)?.info.name ??
     '另一台设备';
   const relay = async (id: string, on: boolean) => {
-    const s = props.settings ?? {};
-    setError(
-      await props.onSettings({
-        ...s,
-        relay_providers: { ...s.relay_providers, [id]: on },
-      }),
-    );
+    setError(await props.onSettings({ relay_providers: { [id]: on } }));
   };
   return (
     <Block
@@ -617,10 +611,9 @@ export function DeviceDetail(props: {
                 checked={!settings || terminalAllowed(settings)}
                 disabled={!settings}
                 onChange={(on) =>
-                  void saveSettings({
-                    ...settings,
-                    remote_terminal: on,
-                  }).then(setSettingsError)
+                  void saveSettings({ remote_terminal: on }).then(
+                    setSettingsError,
+                  )
                 }
               />
             </div>

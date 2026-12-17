@@ -30,6 +30,7 @@ import (
 	"rift/internal/api"
 	"rift/internal/auth"
 	"rift/internal/devices"
+	"rift/internal/devicesettings"
 	"rift/internal/discovery"
 	"rift/internal/extensions"
 	"rift/internal/peerlink"
@@ -354,8 +355,8 @@ func up(args []string) error {
 		}
 		return nil
 	}
-	// The device's own switches are the same whoever asks, over the local socket or from another device (decision 0111).
-	devSettings, err := providers.OpenSettings(filepath.Join(*dataDir, "device-settings.json"))
+	// The device's own settings are the same whoever asks, over the local socket or from another device (decision 0116).
+	devSettings, err := devicesettings.Open(filepath.Join(*dataDir, "device-settings.json"))
 	if err != nil {
 		return err
 	}
@@ -374,7 +375,7 @@ func up(args []string) error {
 	}
 	defer entry.Close()
 	extSvc := extensions.Service{Provider: extensions.Provider{Lib: extensions.Open(filepath.Join(*dataDir, "extensions")),
-		Settings: extensions.OpenSettings(filepath.Join(*dataDir, "device-settings.json")), Home: home},
+		Settings: devSettings, Home: home},
 		Fetch: func(ctx context.Context, deviceID, id string) (protocol.ExtensionExport, string, error) {
 			rm := sess.cur.Load()
 			if rm == nil {
@@ -465,6 +466,7 @@ func up(args []string) error {
 	defer terms.Close()
 
 	extSvc.Changed = tm.ForgetCommands
+	devSettings.Changed = tm.ForgetCommands
 	// Logged in and listed on rift-server, this device goes by the name it has there (decision 0109).
 	selfName := func() string {
 		if rm := sess.cur.Load(); rm != nil {

@@ -33,6 +33,24 @@ const provider = (id: unknown) => `/v1/providers/${enc(id)}`;
 const ext = (device: unknown, rest: string) =>
   devicePath(s(device), `/v1/extensions${rest}`);
 const ids = (v: unknown) => (Array.isArray(v) ? v.map(s) : []);
+
+// Only what the renderer actually changes is sent: riftd leaves the other fields as they are (decision 0116).
+function settingsChange(v: unknown): DeviceSettings {
+  const c = (v ?? {}) as Record<string, unknown>;
+  const out: DeviceSettings = {};
+  if (typeof c.host_extensions === 'boolean')
+    out.host_extensions = c.host_extensions;
+  if (typeof c.remote_terminal === 'boolean')
+    out.remote_terminal = c.remote_terminal;
+  if (c.relay_providers && typeof c.relay_providers === 'object') {
+    const relay: Record<string, boolean> = {};
+    for (const [id, on] of Object.entries(c.relay_providers)) {
+      if (typeof on === 'boolean') relay[id] = on;
+    }
+    out.relay_providers = relay;
+  }
+  return out;
+}
 const queued = (device: unknown, id: unknown, qid: unknown) =>
   `${taskPath(device, id)}/queue/${enc(qid)}`;
 
@@ -73,11 +91,12 @@ export const routes = {
     r('DELETE', devicePath(s(device), '/v1/workdirs'), { path: s(path) }),
   deviceSettings: (device: unknown) =>
     r('GET', devicePath(s(device), '/v1/device-settings')),
-  setDeviceSettings: (device: unknown, settings: DeviceSettings) =>
-    r('PUT', devicePath(s(device), '/v1/device-settings'), {
-      relay_providers: settings?.relay_providers ?? {},
-      remote_terminal: settings?.remote_terminal !== false,
-    }),
+  setDeviceSettings: (device: unknown, change: DeviceSettings) =>
+    r(
+      'PUT',
+      devicePath(s(device), '/v1/device-settings'),
+      settingsChange(change),
+    ),
   projects: (device: unknown) =>
     r('GET', devicePath(s(device), '/v1/projects')),
   updateProject: (device: unknown, req: UpdateProjectRequest) =>
@@ -120,12 +139,6 @@ export const routes = {
     r('PATCH', ext(device, `/${enc(id)}`), { enabled: enabled === true }),
   removeExtension: (device: unknown, id: unknown) =>
     r('DELETE', ext(device, `/${enc(id)}`)),
-  deviceSettings: (device: unknown) =>
-    r('GET', devicePath(s(device), '/v1/device-settings')),
-  putDeviceSettings: (device: unknown, hostExtensions: unknown) =>
-    r('PUT', devicePath(s(device), '/v1/device-settings'), {
-      host_extensions: hostExtensions === true,
-    }),
   readDirs: (device: unknown) =>
     r('GET', devicePath(s(device), '/v1/read-dirs')),
   removeReadDir: (device: unknown, dir: unknown) =>

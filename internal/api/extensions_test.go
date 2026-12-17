@@ -13,10 +13,9 @@ import (
 )
 
 type fakeExt struct {
-	err      error
-	calls    int
-	settings protocol.DeviceSettings
-	enabled  *bool
+	err     error
+	calls   int
+	enabled *bool
 }
 
 func (f *fakeExt) List(context.Context) ([]protocol.Extension, error) {
@@ -46,15 +45,6 @@ func (f *fakeExt) Export(context.Context, string) (protocol.ExtensionExport, err
 	f.calls++
 	return protocol.ExtensionExport{Kind: protocol.ExtensionMCP, Name: "context7", MCPConfig: []byte(`{"env":{"API_KEY":"secret"}}`)}, f.err
 }
-func (f *fakeExt) DeviceSettings() (protocol.DeviceSettings, error) {
-	f.calls++
-	return f.settings, f.err
-}
-func (f *fakeExt) PutDeviceSettings(d protocol.DeviceSettings) error {
-	f.calls++
-	f.settings = d
-	return f.err
-}
 
 var extRoutes = []struct{ method, path, body string }{
 	{"GET", "/v1/extensions", ""},
@@ -63,8 +53,6 @@ var extRoutes = []struct{ method, path, body string }{
 	{"POST", "/v1/extensions/import-from-device", `{"device_id":"d_2","ids":["x_1"]}`},
 	{"PATCH", "/v1/extensions/x_1", `{"enabled":false}`},
 	{"DELETE", "/v1/extensions/x_1", ""},
-	{"GET", "/v1/device-settings", ""},
-	{"PUT", "/v1/device-settings", `{"host_extensions":true}`},
 }
 
 func noInfo(*http.Request) protocol.Info { return protocol.Info{} }
@@ -91,8 +79,8 @@ func TestExtensionsOwnerEverywhere(t *testing.T) {
 				t.Fatalf("remote=%v %s %s = %d %s", remote, c.method, c.path, rec.Code, rec.Body)
 			}
 		}
-		if f.calls != len(extRoutes) || !f.settings.HostExtensions || f.enabled == nil || *f.enabled {
-			t.Fatalf("remote=%v calls=%d settings=%+v enabled=%v", remote, f.calls, f.settings, f.enabled)
+		if f.calls != len(extRoutes) || f.enabled == nil || *f.enabled {
+			t.Fatalf("remote=%v calls=%d enabled=%v", remote, f.calls, f.enabled)
 		}
 	}
 }

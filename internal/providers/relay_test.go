@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"rift/internal/devicesettings"
 	"rift/internal/protocol"
 )
 
@@ -375,7 +376,7 @@ func TestRelayRefusesOnceTheOwnerTurnedItOff(t *testing.T) {
 	up := newFakeProvider(t)
 	up.letGo()
 	a, _, id := relayService(t, up, "sk-home-secret")
-	st, err := OpenSettings(filepath.Join(t.TempDir(), "device-settings.json"))
+	st, err := devicesettings.Open(filepath.Join(t.TempDir(), "device-settings.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -388,7 +389,7 @@ func TestRelayRefusesOnceTheOwnerTurnedItOff(t *testing.T) {
 	if rec := call(); rec.Code != http.StatusOK {
 		t.Fatalf("before turning it off = %d %s", rec.Code, rec.Body)
 	}
-	if err := st.Set(protocol.DeviceSettings{RelayProviders: map[string]bool{id: false}}); err != nil {
+	if _, err := st.Update(protocol.DeviceSettings{RelayProviders: map[string]bool{id: false}}); err != nil {
 		t.Fatal(err)
 	}
 	rec := call()

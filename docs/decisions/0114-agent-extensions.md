@@ -1,6 +1,6 @@
 # 0114 技能和 MCP 由 Rift 管理，宿主机上 Agent 自己装的默认不加载
 
-> 日期：2026-12-17 ｜ 状态：生效 ｜ 级别：重要（负责人 2026-12-17 确认）｜ 来源：[agent-extensions 方案](../plans/agent-extensions.md)
+> 日期：2026-12-17 ｜ 状态：生效（第 11 条已被 [0116](0116-one-device-settings.md) 取代） ｜ 级别：重要（负责人 2026-12-17 确认）｜ 来源：[agent-extensions 方案](../plans/agent-extensions.md)
 
 ## 背景
 
@@ -18,7 +18,7 @@ Rift 里跑的 Claude Code 会加载宿主机上装的插件和技能。对话�
 8. **`GET /v1/extensions/{id}/export` 只挂在设备的远程监听上**，只给同账号本人的设备（`Owner`、非本地、非代办、不是网页网关）；本地 socket 没有这个接口，设备转发白名单也不放行它。
 9. **Claude Code**：`--settings` 里用 `enabledPlugins:{…:false}` 和 `skillOverrides:{…:"off"}` 按名字关掉宿主机的插件和用户技能（不用 `--setting-sources`，它会丢掉 `~/.claude/settings.json` 里的认证环境变量），`--strict-mcp-config` 关掉宿主机的 MCP 并显式传回项目的 `.mcp.json`；库里的技能做成临时插件目录经 `--plugin-dir` 注入，MCP 写成 0600 文件经 `--mcp-config` 传入（不放进命令行参数）。OAuth 路径照旧不设 `ANTHROPIC_BASE_URL`。
 10. **agy**：新任务一律用 Rift 自己的 `--gemini-dir`：设备主人一个 `<数据目录>/agents/agy`，每个被分享用户各一个 `<数据目录>/agents/agy-users/<编号>`。登录凭证用链接（不复制），`settings.json` 复制，`config/skills/` 按库链接，开关打开时再把 agy 自己的技能、`plugins`、`mcp_config.json`、`config.json` 链接进去（库里同名的优先）；每次启动只增删有变化的链接。MCP 经 ACP 的 `session/new` / `session/load` 传入。目录记在任务的 `agent_home` 里，续聊沿用；开关上线前开的任务 `agent_home` 为空，续聊照旧用默认目录。没有登录凭证时退回默认目录，开关关着就在任务里提示“这次也加载了宿主机上 agy 自己装的技能和 MCP”。
-11. 新增最小的 `GET/PUT /v1/device-settings`，只有 `host_extensions` 一个字段；以后 device-settings 方案合入时合并。
+11. ~~新增最小的 `GET/PUT /v1/device-settings`，只有 `host_extensions` 一个字段；以后 device-settings 方案合入时合并。~~（已被 0116 取代：合成一份，`PUT` 只改发来的字段）
 
 ## 原因与取舍
 

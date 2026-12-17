@@ -81,24 +81,6 @@ func TestForTask(t *testing.T) {
 	}
 }
 
-func TestSettings(t *testing.T) {
-	s := OpenSettings(filepath.Join(t.TempDir(), "device-settings.json"))
-	got, err := s.Get()
-	if err != nil || got.HostExtensions {
-		t.Fatalf("default %+v, %v", got, err)
-	}
-	if err := s.Put(protocol.DeviceSettings{HostExtensions: true}); err != nil {
-		t.Fatal(err)
-	}
-	again := OpenSettings(s.path)
-	if got, err := again.Get(); err != nil || !got.HostExtensions {
-		t.Fatalf("after put %+v, %v", got, err)
-	}
-	if st, _ := os.Stat(s.path); st.Mode().Perm() != 0o600 {
-		t.Fatalf("mode %v", st.Mode())
-	}
-}
-
 func TestHostReadRoots(t *testing.T) {
 	home := "/h"
 	want := []string{"/h/.agents/skills", "/h/.claude/plugins", "/h/.claude/skills", "/h/.gemini/config/plugins", "/h/.gemini/config/skills"}
@@ -123,11 +105,7 @@ func TestProviderOwnerAndShared(t *testing.T) {
 	if _, err := lib.ImportFound(ctx, pick); err != nil {
 		t.Fatal(err)
 	}
-	settings := OpenSettings(filepath.Join(t.TempDir(), "device-settings.json"))
-	if err := settings.Put(protocol.DeviceSettings{HostExtensions: true}); err != nil {
-		t.Fatal(err)
-	}
-	p := Provider{Lib: lib, Settings: settings, Home: home}
+	p := Provider{Lib: lib, Settings: hostSwitch(true), Home: home}
 
 	owner, err := p.ForTask(ctx, true)
 	if err != nil || !owner.HostAllowed || len(owner.Skills) != 1 || len(owner.MCP) != 1 {
@@ -172,3 +150,7 @@ func TestLibrarySkillNamedLikeClaudesOwn(t *testing.T) {
 		}
 	}
 }
+
+type hostSwitch bool
+
+func (h hostSwitch) HostAllowed() bool { return bool(h) }

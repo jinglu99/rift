@@ -68,8 +68,11 @@ type Device struct {
 	RTTMs     int    `json:"rtt_ms,omitempty"`
 }
 
-// DeviceSettings are this device's own switches that the account's other devices may flip (decision 0111).
+// DeviceSettings are this device's own settings, changed from any of the owner's devices (decision 0116). In a change a
+// missing field is left as it is, and RelayProviders changes only the providers it names.
 type DeviceSettings struct {
+	// HostExtensions lets tasks also load the skills, plugins and MCP servers the agents installed here; nil means no.
+	HostExtensions *bool `json:"host_extensions,omitempty"`
 	// RelayProviders says per provider id whether this device forwards model requests for the other devices; a missing id means yes.
 	RelayProviders map[string]bool `json:"relay_providers,omitempty"`
 	// RemoteTerminal allows the account's other devices and the web to open terminals here; nil means yes.

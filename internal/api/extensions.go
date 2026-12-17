@@ -19,8 +19,6 @@ type Extensions interface {
 	SetEnabled(ctx context.Context, id string, on bool) (protocol.Extension, error)
 	Remove(ctx context.Context, id string) error
 	Export(ctx context.Context, id string) (protocol.ExtensionExport, error)
-	DeviceSettings() (protocol.DeviceSettings, error)
-	PutDeviceSettings(d protocol.DeviceSettings) error
 }
 
 const extensionsOwnerOnly = "只有设备主人能管理技能和 MCP"
@@ -74,16 +72,6 @@ func (s Services) mountExtensions(mux *http.ServeMux) {
 	}))
 	mux.Handle("DELETE /v1/extensions/{id}", extOwner(func(w http.ResponseWriter, r *http.Request) {
 		extReply(w, struct{}{}, x.Remove(r.Context(), r.PathValue("id")))
-	}))
-	mux.Handle("GET /v1/device-settings", extOwner(func(w http.ResponseWriter, r *http.Request) {
-		d, err := x.DeviceSettings()
-		extReply(w, d, err)
-	}))
-	mux.Handle("PUT /v1/device-settings", extOwner(func(w http.ResponseWriter, r *http.Request) {
-		var d protocol.DeviceSettings
-		if decode(w, r, &d) {
-			extReply(w, d, x.PutDeviceSettings(d))
-		}
 	}))
 	if s.Remote {
 		// A copy carries MCP secrets, so only the account's own devices get it: not the web gateway, not the local socket.

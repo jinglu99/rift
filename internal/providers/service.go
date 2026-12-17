@@ -57,8 +57,8 @@ type Service struct {
 	Devices func() []protocol.Device
 	// KeyRetryEvery is how long a device that could not take a key waits before the next try; 0 is a minute.
 	KeyRetryEvery time.Duration
-	// Settings holds this device's switches, among them whether it forwards for the other devices; nil forwards always.
-	Settings *Settings
+	// Settings says per provider whether this device forwards for the other devices; nil forwards always.
+	Settings interface{ RelayAllowed(providerID string) bool }
 	// SelfName is this device's name for what it says when it does not forward; nil or empty says "这台设备".
 	SelfName func() string
 

@@ -55,10 +55,6 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:set-extension', device, id, enabled),
   removeExtension: (device, id) =>
     ipcRenderer.invoke('riftd:remove-extension', device, id),
-  deviceSettings: (device) =>
-    ipcRenderer.invoke('riftd:device-settings', device),
-  putDeviceSettings: (device, on) =>
-    ipcRenderer.invoke('riftd:put-device-settings', device, on),
   readDirs: (device) => ipcRenderer.invoke('riftd:read-dirs', device),
   removeReadDir: (device, dir) =>
     ipcRenderer.invoke('riftd:remove-read-dir', device, dir),

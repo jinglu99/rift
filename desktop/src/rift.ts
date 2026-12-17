@@ -10,7 +10,6 @@ import type {
   ArchiveTasksResponse,
   AttachmentRef,
   ChatRoot,
-  DeviceSettings,
   ContextUsage,
   CreateTaskRequest,
   Device,
@@ -91,11 +90,11 @@ export type Rift = {
   pickChatRoot(): Promise<Reply<ChatRoot> | null>;
   // A folder picked on that device with folders(); '' goes back to the default.
   setChatRoot(device: string, path: string): Promise<Reply<ChatRoot>>;
-  // That device's own switches (decision 0111).
+  // That device's own settings; a change sends only the fields it changes (decision 0116).
   deviceSettings(device: string): Promise<Reply<DeviceSettings>>;
   setDeviceSettings(
     device: string,
-    settings: DeviceSettings,
+    change: DeviceSettings,
   ): Promise<Reply<DeviceSettings>>;
   projects(device: string): Promise<Reply<Project[]>>;
   updateProject(
@@ -125,11 +124,6 @@ export type Rift = {
     enabled: boolean,
   ): Promise<Reply<Extension>>;
   removeExtension(device: string, id: string): Promise<Reply<unknown>>;
-  deviceSettings(device: string): Promise<Reply<DeviceSettings>>;
-  putDeviceSettings(
-    device: string,
-    hostExtensions: boolean,
-  ): Promise<Reply<DeviceSettings>>;
   readDirs(device: string): Promise<Reply<ReadDirs>>;
   removeReadDir(device: string, dir: string): Promise<Reply<ReadDirs>>;
   // Adding a provider goes to this device's riftd only: it needs a key typed in here (decision 0110).

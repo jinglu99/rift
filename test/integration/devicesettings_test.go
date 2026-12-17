@@ -151,13 +151,18 @@ func TestDeviceSettingsFromAnotherDevice(t *testing.T) {
 		t.Fatalf("A cannot open B's terminal while it is allowed")
 	}
 	var settings protocol.DeviceSettings
-	if code := a.do("GET", viaA+"/v1/device-settings", nil, &settings); code != 200 || settings.RemoteTerminal != nil {
-		t.Fatalf("read B's switches from A: %d %+v", code, settings)
+	if code := a.do("GET", viaA+"/v1/device-settings", nil, &settings); code != 200 || settings.RemoteTerminal != nil ||
+		settings.HostExtensions == nil || *settings.HostExtensions {
+		t.Fatalf("read B's settings from A: %d %+v", code, settings)
 	}
-	off := settings
-	off.RemoteTerminal = new(bool)
-	if code := a.do("PUT", viaA+"/v1/device-settings", off, &settings); code != 200 || settings.RemoteTerminal == nil || *settings.RemoteTerminal {
+	if code := a.do("PUT", viaA+"/v1/device-settings", protocol.DeviceSettings{RemoteTerminal: new(false)}, &settings); code != 200 || settings.RemoteTerminal == nil || *settings.RemoteTerminal {
 		t.Fatalf("turn terminals from other devices off on B: %d %+v", code, settings)
+	}
+	// The skills and MCP section sends only its own switch; the terminal switch stays off (decision 0116).
+	var mixed protocol.DeviceSettings
+	if code := a.do("PUT", viaA+"/v1/device-settings", protocol.DeviceSettings{HostExtensions: new(true)}, &mixed); code != 200 ||
+		mixed.HostExtensions == nil || !*mixed.HostExtensions || mixed.RemoteTerminal == nil || *mixed.RemoteTerminal {
+		t.Fatalf("switch on the host's skills on B from A: %d %+v", code, mixed)
 	}
 	req, _ := http.NewRequest(http.MethodGet, "http://riftd"+remote, nil)
 	for k, v := range map[string]string{"Upgrade": "websocket", "Connection": "Upgrade", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ=="} {
@@ -177,7 +182,8 @@ func TestDeviceSettingsFromAnotherDevice(t *testing.T) {
 	}
 	// A fresh variable: decoding into the old one would keep the fields the reply leaves out.
 	var back protocol.DeviceSettings
-	if code := a.do("PUT", viaA+"/v1/device-settings", protocol.DeviceSettings{}, &back); code != 200 || back.RemoteTerminal != nil || back.RelayProviders != nil {
+	if code := a.do("PUT", viaA+"/v1/device-settings", protocol.DeviceSettings{RemoteTerminal: new(true)}, &back); code != 200 || back.RemoteTerminal != nil ||
+		back.RelayProviders != nil || back.HostExtensions == nil || !*back.HostExtensions {
 		t.Fatalf("turn terminals from other devices on again: %d %+v", code, back)
 	}
 	if !echoes(t, a, remote) {

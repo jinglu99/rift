@@ -1,8 +1,5 @@
 package protocol
 
-// WebGatewayDeviceID is the device ID rift-server's web gateway presents to riftd; it is not a real device (decision 0076).
-const WebGatewayDeviceID = "web-gateway"
-
 // ExtensionKind is what a library entry gives the agent.
 type ExtensionKind string
 
@@ -121,10 +118,4 @@ type ExtensionExport struct {
 	Description string        `json:"description,omitempty"`
 	Files       []ExportFile  `json:"files,omitempty"`
 	MCPConfig   []byte        `json:"mcp_config,omitempty"`
-}
-
-// DeviceSettings are this device's own settings, changed from any of the owner's devices.
-type DeviceSettings struct {
-	// HostExtensions lets tasks also load the skills, plugins and MCP servers the agents installed here themselves.
-	HostExtensions bool `json:"host_extensions"`
 }

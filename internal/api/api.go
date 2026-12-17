@@ -17,8 +17,8 @@ import (
 	"rift/internal/agent"
 	"rift/internal/auth"
 	"rift/internal/devices"
+	"rift/internal/devicesettings"
 	"rift/internal/protocol"
-	"rift/internal/providers"
 	"rift/internal/tasks"
 	"rift/internal/terminal"
 	"rift/internal/workdirs"
@@ -53,15 +53,16 @@ type Services struct {
 	Extensions Extensions
 	// LoginDone runs when an agent's login terminal ends, so cached agent detection can be dropped.
 	LoginDone func(protocol.AgentKind)
-	// DeviceSettings is this device's own switches; nil leaves /v1/device-settings unmounted.
+	// DeviceSettings is this device's own settings; nil leaves /v1/device-settings unmounted.
 	DeviceSettings DeviceSettings
 }
 
-// DeviceSettings is this device's own switches that the owner may flip from the device itself, from another of their
-// devices or from the web (decision 0111).
+// DeviceSettings is this device's own settings that the owner may change from the device itself, from another of their
+// devices or from the web (decisions 0111, 0116).
 type DeviceSettings interface {
-	Get() (protocol.DeviceSettings, error)
-	Set(d protocol.DeviceSettings) error
+	Get() protocol.DeviceSettings
+	// Update changes only the fields change has; RelayProviders only the providers it names.
+	Update(change protocol.DeviceSettings) (protocol.DeviceSettings, error)
 	// RemoteTerminal says whether the account's other devices and the web may open terminals here.
 	RemoteTerminal() bool
 }
@@ -115,25 +116,20 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 	}
 	if svc.DeviceSettings != nil {
 		d := svc.DeviceSettings
-		mux.Handle("GET /v1/device-settings", ownerGuard(projectsOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
-			cur, err := d.Get()
-			reply(w, http.StatusOK, cur, err)
+		mux.Handle("GET /v1/device-settings", settingsOwner(func(w http.ResponseWriter, r *http.Request) {
+			reply(w, http.StatusOK, d.Get(), nil)
 		}))
-		mux.Handle("PUT /v1/device-settings", ownerGuard(projectsOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		mux.Handle("PUT /v1/device-settings", settingsOwner(func(w http.ResponseWriter, r *http.Request) {
 			var req protocol.DeviceSettings
 			if !decode(w, r, &req) {
 				return
 			}
-			if err := d.Set(req); err != nil {
-				var ve *providers.ValidationError
-				if errors.As(err, &ve) {
-					writeError(w, http.StatusBadRequest, ve.Msg)
-					return
-				}
-				reply(w, 0, nil, err)
+			cur, err := d.Update(req)
+			var ve *devicesettings.ValidationError
+			if errors.As(err, &ve) {
+				writeError(w, http.StatusBadRequest, ve.Msg)
 				return
 			}
-			cur, err := d.Get()
 			reply(w, http.StatusOK, cur, err)
 		}))
 	}
@@ -452,6 +448,17 @@ func readDirsOwner(h http.HandlerFunc) http.Handler {
 	return ownerGuard("只有设备主人能管理只读目录", func(w http.ResponseWriter, r *http.Request) {
 		if p, _ := auth.From(r.Context()); p.Delegated {
 			writeError(w, http.StatusForbidden, "只有设备主人能管理只读目录")
+			return
+		}
+		h(w, r)
+	})
+}
+
+// settingsOwner lets the owner through, but not a device acting for someone under a delegation.
+func settingsOwner(h http.HandlerFunc) http.Handler {
+	return ownerGuard(projectsOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		if p, _ := auth.From(r.Context()); p.Delegated {
+			writeError(w, http.StatusForbidden, projectsOwnerOnly)
 			return
 		}
 		h(w, r)

@@ -3,12 +3,10 @@ package extensions
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
-	"sync"
 
 	"rift/internal/agent"
 	"rift/internal/protocol"
@@ -92,61 +90,13 @@ func HostReadRoots(home string) []string {
 	}
 }
 
-// Settings is this device's device-settings.json; a missing file is the defaults.
-type Settings struct {
-	path string
-	mu   sync.Mutex
-}
-
-func OpenSettings(path string) *Settings { return &Settings{path: path} }
-
-func (s *Settings) Get() (protocol.DeviceSettings, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	var d protocol.DeviceSettings
-	b, err := os.ReadFile(s.path)
-	if errors.Is(err, os.ErrNotExist) {
-		return d, nil
-	}
-	if err != nil {
-		return d, fmt.Errorf("read device settings: %w", err)
-	}
-	if err := json.Unmarshal(b, &d); err != nil {
-		return d, fmt.Errorf("parse device settings: %w", err)
-	}
-	return d, nil
-}
-
-func (s *Settings) Put(d protocol.DeviceSettings) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	b, err := json.MarshalIndent(d, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
-		return fmt.Errorf("create settings dir: %w", err)
-	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return fmt.Errorf("write device settings: %w", err)
-	}
-	if err := os.Rename(tmp, s.path); err != nil {
-		return fmt.Errorf("write device settings: %w", err)
-	}
-	return nil
-}
-
-// HostAllowed reads the switch; an unreadable file counts as off, the safe side.
-func (s *Settings) HostAllowed() bool {
-	d, err := s.Get()
-	return err == nil && d.HostExtensions
-}
+// HostSwitch says whether tasks also load what the agents installed on this device themselves.
+type HostSwitch interface{ HostAllowed() bool }
 
 // Provider hands tasks what they load: the owner's library and switch, or for a shared user's task nothing but the host hidden.
 type Provider struct {
 	Lib      *Library
-	Settings *Settings
+	Settings HostSwitch
 	Home     string
 }
 

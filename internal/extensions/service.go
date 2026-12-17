@@ -29,7 +29,7 @@ type Service struct {
 	Provider
 	// Fetch reads entry id's export from the account's own device deviceID and names that device; nil disables it.
 	Fetch func(ctx context.Context, deviceID, id string) (protocol.ExtensionExport, string, error)
-	// Changed runs after the library or the switch changed; nil means nobody listens.
+	// Changed runs after the library changed; nil means nobody listens.
 	Changed func()
 }
 
@@ -123,14 +123,6 @@ func (s Service) Remove(ctx context.Context, id string) error {
 
 func (s Service) Export(ctx context.Context, id string) (protocol.ExtensionExport, error) {
 	return s.Lib.Export(ctx, id)
-}
-
-func (s Service) DeviceSettings() (protocol.DeviceSettings, error) { return s.Settings.Get() }
-
-func (s Service) PutDeviceSettings(d protocol.DeviceSettings) error {
-	err := s.Settings.Put(d)
-	s.changed(err)
-	return err
 }
 
 // Remote fetches exports from the account's other devices over Client (mutual TLS 1.3 to https://<device id>:<port>).

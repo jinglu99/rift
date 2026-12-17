@@ -13,8 +13,8 @@ import (
 	"rift/internal/agent"
 	"rift/internal/agent/claude"
 	"rift/internal/auth"
+	"rift/internal/devicesettings"
 	"rift/internal/protocol"
-	"rift/internal/providers"
 	"rift/internal/store"
 	"rift/internal/tasks"
 	"rift/internal/workdirs"
@@ -25,15 +25,26 @@ type fakeSettings struct {
 	sets int
 }
 
-func (f *fakeSettings) Get() (protocol.DeviceSettings, error) { return f.cur, nil }
+func (f *fakeSettings) Get() protocol.DeviceSettings { return f.cur }
 
-func (f *fakeSettings) Set(d protocol.DeviceSettings) error {
+func (f *fakeSettings) Update(d protocol.DeviceSettings) (protocol.DeviceSettings, error) {
 	f.sets++
 	if _, ok := d.RelayProviders["p_bad"]; ok {
-		return &providers.ValidationError{Msg: "供应商 ID 太长"}
+		return protocol.DeviceSettings{}, &devicesettings.ValidationError{Msg: "供应商 ID 太长"}
 	}
-	f.cur = d
-	return nil
+	if d.RemoteTerminal != nil {
+		f.cur.RemoteTerminal = d.RemoteTerminal
+	}
+	if d.HostExtensions != nil {
+		f.cur.HostExtensions = d.HostExtensions
+	}
+	for id, on := range d.RelayProviders {
+		if f.cur.RelayProviders == nil {
+			f.cur.RelayProviders = map[string]bool{}
+		}
+		f.cur.RelayProviders[id] = on
+	}
+	return f.cur, nil
 }
 
 func (f *fakeSettings) RemoteTerminal() bool {
@@ -99,16 +110,25 @@ func TestDeviceSettingsForTheOwnerEverywhere(t *testing.T) {
 	if rec := call(false, nil, http.MethodGet, ""); into(rec, &got) != http.StatusOK || got.RemoteTerminal == nil || *got.RemoteTerminal {
 		t.Fatalf("local read after the changes = %d %s", rec.Code, rec.Body)
 	}
+	// A device acting for someone under a delegation is not the owner standing at a device (decision 0072).
+	delegated := &auth.Principal{UserID: "u_me", Owner: true, Device: "nA", Delegated: true}
 	for _, c := range []struct{ method, body string }{{http.MethodGet, ""}, {http.MethodPut, `{"remote_terminal":true}`}} {
-		if rec := call(true, amy, c.method, c.body); rec.Code != http.StatusForbidden || f.sets != 3 {
-			t.Fatalf("shared user %s = %d %s", c.method, rec.Code, rec.Body)
+		for name, who := range map[string]*auth.Principal{"shared user": amy, "delegated device": delegated} {
+			if rec := call(true, who, c.method, c.body); rec.Code != http.StatusForbidden || f.sets != 3 {
+				t.Fatalf("%s %s = %d %s", name, c.method, rec.Code, rec.Body)
+			}
 		}
+	}
+	// The skills and MCP switch goes through the same route.
+	if rec := call(true, owner, http.MethodPut, `{"host_extensions":true}`); into(rec, &got) != http.StatusOK || got.HostExtensions == nil || !*got.HostExtensions ||
+		got.RemoteTerminal == nil || *got.RemoteTerminal || f.sets != 4 {
+		t.Fatalf("host extensions write = %d %s", rec.Code, rec.Body)
 	}
 	// What the store refuses comes back in the store's own words, and a broken body changes nothing.
 	if rec := call(false, nil, http.MethodPut, `{"relay_providers":{"p_bad":false}}`); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "供应商 ID 太长") {
 		t.Fatalf("refused write = %d %s", rec.Code, rec.Body)
 	}
-	if rec := call(false, nil, http.MethodPut, `{"remote_terminal":`); rec.Code != http.StatusBadRequest || f.sets != 4 {
+	if rec := call(false, nil, http.MethodPut, `{"remote_terminal":`); rec.Code != http.StatusBadRequest || f.sets != 5 {
 		t.Fatalf("broken body = %d %s", rec.Code, rec.Body)
 	}
 }

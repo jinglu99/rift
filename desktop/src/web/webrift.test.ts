@@ -323,7 +323,7 @@ describe('createWebRift', () => {
       [
         '/web/api/v1/devices/d1/v1/device-settings',
         'PUT',
-        '{"relay_providers":{"p1":false},"remote_terminal":true}',
+        '{"relay_providers":{"p1":false}}',
       ],
       [
         '/web/api/v1/account/server/devices/d1',

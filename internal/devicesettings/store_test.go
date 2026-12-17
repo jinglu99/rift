@@ -1,6 +1,7 @@
-package providers
+package devicesettings
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,82 +12,105 @@ import (
 	"rift/internal/protocol"
 )
 
-func TestSettingsStartAllowedAndKeepWhatWasTurnedOff(t *testing.T) {
+func ptr(b bool) *bool { return &b }
+
+func TestStartsAtTheDefaults(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "device-settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Nothing was ever changed: forwarding and terminals are allowed, what the agents installed here is not loaded.
+	if !s.RelayAllowed("p_1") || !s.RemoteTerminal() || s.HostAllowed() {
+		t.Fatal("a device with no settings file must start at the defaults")
+	}
+	got := s.Get()
+	if got.HostExtensions == nil || *got.HostExtensions || got.RelayProviders != nil || got.RemoteTerminal != nil {
+		t.Fatalf("Get = %+v", got)
+	}
+}
+
+// Each settings section sends only its own field; the others must survive it (decision 0116).
+func TestUpdateChangesOnlyWhatItNames(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "device-settings.json")
-	s, err := OpenSettings(path)
+	s, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Nothing was ever turned off: this device forwards for the others and lets them open terminals (decision 0111).
-	if !s.RelayAllowed("p_1") || !s.RemoteTerminal() {
-		t.Fatal("a device with no settings file must be allowed everything")
+	changes := 0
+	s.Changed = func() { changes++ }
+	file := func(want string) {
+		t.Helper()
+		if b, err := os.ReadFile(path); err != nil || string(b) != want {
+			t.Fatalf("file = %s %v, want %s", b, err, want)
+		}
 	}
-	off := false
-	err = s.Set(protocol.DeviceSettings{RelayProviders: map[string]bool{"p_1": false, "p_2": true}, RemoteTerminal: &off})
+	if _, err := s.Update(protocol.DeviceSettings{RelayProviders: map[string]bool{"p_1": false, "p_2": true}, RemoteTerminal: ptr(false)}); err != nil {
+		t.Fatal(err)
+	}
+	file(`{"relay_providers":{"p_1":false},"remote_terminal":false}`)
+	got, err := s.Update(protocol.DeviceSettings{HostExtensions: ptr(true)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.RelayAllowed("p_1") || !s.RelayAllowed("p_2") || !s.RelayAllowed("p_3") || s.RemoteTerminal() {
-		t.Fatalf("after turning off: p_1=%v p_2=%v p_3=%v terminal=%v", s.RelayAllowed("p_1"), s.RelayAllowed("p_2"), s.RelayAllowed("p_3"), s.RemoteTerminal())
+	if !s.HostAllowed() || s.RelayAllowed("p_1") || s.RemoteTerminal() || !*got.HostExtensions || got.RelayProviders["p_1"] {
+		t.Fatalf("turning on the host's extensions changed the other switches: %+v", got)
 	}
-	// Being allowed is the default and is not written down.
-	b, err := os.ReadFile(path)
-	if err != nil || string(b) != `{"relay_providers":{"p_1":false},"remote_terminal":false}` {
-		t.Fatalf("file = %s %v", b, err)
+	file(`{"host_extensions":true,"relay_providers":{"p_1":false},"remote_terminal":false}`)
+	if _, err := s.Update(protocol.DeviceSettings{RelayProviders: map[string]bool{"p_3": false}}); err != nil {
+		t.Fatal(err)
+	}
+	if s.RelayAllowed("p_1") || s.RelayAllowed("p_3") || !s.HostAllowed() {
+		t.Fatal("switching off another provider turned p_1 back on or the host's extensions off")
+	}
+	if _, err := s.Update(protocol.DeviceSettings{}); err != nil {
+		t.Fatal(err)
+	}
+	if s.RelayAllowed("p_1") || s.RemoteTerminal() || !s.HostAllowed() {
+		t.Fatal("an empty change changed something")
+	}
+	again, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.RelayAllowed("p_1") || again.RelayAllowed("p_3") || again.RemoteTerminal() || !again.HostAllowed() {
+		t.Fatal("a restart forgot the settings")
+	}
+	if _, err := again.Update(protocol.DeviceSettings{RelayProviders: map[string]bool{"p_1": true, "p_3": true}, RemoteTerminal: ptr(true), HostExtensions: ptr(false)}); err != nil {
+		t.Fatal(err)
+	}
+	if !again.RelayAllowed("p_1") || !again.RemoteTerminal() || again.HostAllowed() {
+		t.Fatal("turning everything back to the defaults did not")
+	}
+	// The defaults are not written down.
+	file(`{}`)
+	if changes != 4 {
+		t.Fatalf("Changed ran %d times, want 4", changes)
 	}
 	if runtime.GOOS != "windows" {
 		if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
 			t.Fatalf("file mode: %v %v", fi, err)
 		}
 	}
-	again, err := OpenSettings(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, err := again.Get(); err != nil || len(got.RelayProviders) != 1 || got.RelayProviders["p_1"] || got.RemoteTerminal == nil || *got.RemoteTerminal {
-		t.Fatalf("reopened = %+v %v", got, err)
-	}
-	if again.RelayAllowed("p_1") || again.RemoteTerminal() {
-		t.Fatal("a restart forgot what was turned off")
-	}
-	if err := again.Set(protocol.DeviceSettings{}); err != nil {
-		t.Fatal(err)
-	}
-	if !again.RelayAllowed("p_1") || !again.RemoteTerminal() {
-		t.Fatal("saving nothing turned on did not turn everything back on")
-	}
-	if b, _ := os.ReadFile(path); strings.TrimSpace(string(b)) != "{}" {
-		t.Fatalf("file after turning everything back on = %s", b)
-	}
-	// Saying "on" in as many words changes nothing and is not kept either.
-	on := true
-	if err := again.Set(protocol.DeviceSettings{RelayProviders: map[string]bool{"p_1": true}, RemoteTerminal: &on}); err != nil {
-		t.Fatal(err)
-	}
-	if !again.RelayAllowed("p_1") || !again.RemoteTerminal() {
-		t.Fatal("saying on turned something off")
-	}
-	if b, _ := os.ReadFile(path); string(b) != "{}" {
-		t.Fatalf("file after saying on = %s", b)
-	}
 }
 
 // A file that cannot be read must not silently turn back on what the owner switched off here.
-func TestSettingsRefusals(t *testing.T) {
+func TestRefusals(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "device-settings.json")
-	for _, body := range []string{`{"remote_terminal": "no"}`, `{"relay_providers": {"p_1": "no"}}`, `{"relay_providers": [false]}`, `{`} {
+	for _, body := range []string{`{"remote_terminal": "no"}`, `{"relay_providers": {"p_1": "no"}}`, `{"relay_providers": [false]}`, `{"host_extensions": "yes"}`, `{`} {
 		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := OpenSettings(path); err == nil {
+		if _, err := Open(path); err == nil {
 			t.Fatalf("%s was accepted", body)
 		}
 	}
 	fresh := filepath.Join(t.TempDir(), "device-settings.json")
-	s, err := OpenSettings(fresh)
+	s, err := Open(fresh)
 	if err != nil {
 		t.Fatal(err)
 	}
+	called := false
+	s.Changed = func() { called = true }
 	many := map[string]bool{}
 	for i := 0; i < 201; i++ {
 		many[fmt.Sprintf("p_%d", i)] = false
@@ -95,17 +119,28 @@ func TestSettingsRefusals(t *testing.T) {
 		"an endless provider id":                   {RelayProviders: map[string]bool{strings.Repeat("p", 65): false}},
 		"more entries than there can be providers": {RelayProviders: many},
 	} {
-		if err := s.Set(d); err == nil {
-			t.Fatalf("%s was accepted", name)
+		var ve *ValidationError
+		if _, err := s.Update(d); err == nil || !errors.As(err, &ve) {
+			t.Fatalf("%s = %v, want a ValidationError", name, err)
 		}
 	}
-	if _, err := os.Stat(fresh); !os.IsNotExist(err) {
-		t.Fatalf("a refused save left a file: %v", err)
+	// Many changes that each fit still cannot add up to more than there can be providers.
+	for i := 0; i < 200; i++ {
+		if _, err := s.Update(protocol.DeviceSettings{RelayProviders: map[string]bool{fmt.Sprintf("p_%d", i): false}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	called = false
+	if _, err := s.Update(protocol.DeviceSettings{RelayProviders: map[string]bool{"p_200": false}}); err == nil {
+		t.Fatal("the 201st switched-off provider was accepted")
+	}
+	if called || !s.RelayAllowed("p_200") {
+		t.Fatal("a refused change was applied")
 	}
 }
 
 // A directory that will not take the file is an error, not a silent in-memory change.
-func TestSettingsWriteFailure(t *testing.T) {
+func TestWriteFailure(t *testing.T) {
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("permissions do not stop this user")
 	}
@@ -113,17 +148,20 @@ func TestSettingsWriteFailure(t *testing.T) {
 	if err := os.Chmod(dir, 0o500); err != nil {
 		t.Fatal(err)
 	}
-	s, err := OpenSettings(filepath.Join(dir, "sub", "device-settings.json"))
+	s, err := Open(filepath.Join(dir, "sub", "device-settings.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Set(protocol.DeviceSettings{}); err == nil {
+	if _, err := s.Update(protocol.DeviceSettings{RemoteTerminal: ptr(false)}); err == nil {
 		t.Fatal("a file that could not be written was accepted")
+	}
+	if !s.RemoteTerminal() {
+		t.Fatal("a change that was not saved took effect")
 	}
 }
 
 // A file this user cannot read is an error: going on as if nothing was ever turned off would switch it back on.
-func TestSettingsUnreadableFile(t *testing.T) {
+func TestUnreadableFile(t *testing.T) {
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("permissions do not stop this user")
 	}
@@ -134,7 +172,7 @@ func TestSettingsUnreadableFile(t *testing.T) {
 	if err := os.Chmod(path, 0); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := OpenSettings(path); err == nil {
+	if _, err := Open(path); err == nil {
 		t.Fatal("an unreadable file was taken for one where nothing is turned off")
 	}
 }

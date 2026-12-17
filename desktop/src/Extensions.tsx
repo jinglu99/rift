@@ -30,7 +30,7 @@ export function ExtensionsSection({ d }: { d: Device }) {
       else setErr(r.error);
     });
     void window.rift.deviceSettings(device).then((r) => {
-      if (live && r.ok) setHost(r.data.host_extensions);
+      if (live && r.ok) setHost(r.data.host_extensions === true);
     });
     return () => {
       live = false;
@@ -40,7 +40,9 @@ export function ExtensionsSection({ d }: { d: Device }) {
   const setSwitch = async (on: boolean) => {
     setErr('');
     setHost(on);
-    const r = await window.rift.putDeviceSettings(device, on);
+    const r = await window.rift.setDeviceSettings(device, {
+      host_extensions: on,
+    });
     if (!r.ok) {
       setHost(!on);
       setErr(r.error);

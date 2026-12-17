@@ -1,10 +1,12 @@
-package providers
+// Package devicesettings keeps this device's own settings in device-settings.json (decision 0116).
+package devicesettings
 
 import (
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"sync"
@@ -17,18 +19,25 @@ const (
 	maxSwitchIDLen   = 64
 )
 
-// Settings is this device's own switches, kept in device-settings.json (decision 0111): whether it forwards model
-// requests for the account's other devices, per provider, and whether they may open terminals here. Both are on until
-// the owner turns them off, so only what is off is written down.
-type Settings struct {
+// ValidationError is a user-facing reason a change was refused.
+type ValidationError struct{ Msg string }
+
+func (e *ValidationError) Error() string { return e.Msg }
+
+// Store holds whether tasks load what the agents installed here, whether this device forwards model requests for the
+// account's other devices per provider, and whether they may open terminals here. Only what differs from the default
+// is written down.
+type Store struct {
 	path string
 	mu   sync.Mutex
 	cur  protocol.DeviceSettings
+	// Changed runs after a change was saved; nil means nobody listens.
+	Changed func()
 }
 
-// OpenSettings reads the switches at path; a missing file means nothing was ever turned off.
-func OpenSettings(path string) (*Settings, error) {
-	s := &Settings{path: path}
+// Open reads the settings at path; a missing file means the defaults.
+func Open(path string) (*Store, error) {
+	s := &Store{path: path}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return s, nil
@@ -42,36 +51,79 @@ func OpenSettings(path string) (*Settings, error) {
 	return s, nil
 }
 
-// Get is what is turned off here; a provider missing from RelayProviders and a nil RemoteTerminal mean allowed.
-func (s *Settings) Get() (protocol.DeviceSettings, error) {
+// Get is the settings with HostExtensions spelled out; a provider missing from RelayProviders and a nil RemoteTerminal
+// mean allowed.
+func (s *Store) Get() protocol.DeviceSettings {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.cur, nil
+	return s.view()
 }
 
-// Set replaces the switches, keeping only what is off.
-func (s *Settings) Set(d protocol.DeviceSettings) error {
-	if len(d.RelayProviders) > maxRelaySwitches {
-		return &ValidationError{Msg: fmt.Sprintf("要关闭转发的供应商太多，最多 %d 个", maxRelaySwitches)}
+func (s *Store) view() protocol.DeviceSettings {
+	d := s.cur
+	host := d.HostExtensions != nil && *d.HostExtensions
+	d.HostExtensions = &host
+	d.RelayProviders = maps.Clone(d.RelayProviders)
+	return d
+}
+
+// Update applies change: a missing field stays as it is, and RelayProviders changes only the providers it names.
+func (s *Store) Update(change protocol.DeviceSettings) (protocol.DeviceSettings, error) {
+	if len(change.RelayProviders) > maxRelaySwitches {
+		return protocol.DeviceSettings{}, &ValidationError{Msg: fmt.Sprintf("要关闭转发的供应商太多，最多 %d 个", maxRelaySwitches)}
 	}
-	kept := protocol.DeviceSettings{RelayProviders: map[string]bool{}}
-	for id, on := range d.RelayProviders {
+	for id := range change.RelayProviders {
 		if len(id) > maxSwitchIDLen {
-			return &ValidationError{Msg: "供应商 ID 太长"}
-		}
-		if !on {
-			kept.RelayProviders[id] = false
+			return protocol.DeviceSettings{}, &ValidationError{Msg: "供应商 ID 太长"}
 		}
 	}
-	if d.RemoteTerminal != nil && !*d.RemoteTerminal {
-		kept.RemoteTerminal = d.RemoteTerminal
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := protocol.DeviceSettings{HostExtensions: s.cur.HostExtensions, RemoteTerminal: s.cur.RemoteTerminal}
+	if change.HostExtensions != nil {
+		next.HostExtensions = change.HostExtensions
 	}
-	b, err := json.Marshal(kept)
+	if next.HostExtensions != nil && !*next.HostExtensions {
+		next.HostExtensions = nil
+	}
+	if change.RemoteTerminal != nil {
+		next.RemoteTerminal = change.RemoteTerminal
+	}
+	if next.RemoteTerminal != nil && *next.RemoteTerminal {
+		next.RemoteTerminal = nil
+	}
+	off := maps.Clone(s.cur.RelayProviders)
+	if off == nil {
+		off = map[string]bool{}
+	}
+	for id, on := range change.RelayProviders {
+		if on {
+			delete(off, id)
+		} else {
+			off[id] = false
+		}
+	}
+	if len(off) > maxRelaySwitches {
+		return protocol.DeviceSettings{}, &ValidationError{Msg: fmt.Sprintf("要关闭转发的供应商太多，最多 %d 个", maxRelaySwitches)}
+	}
+	if len(off) > 0 {
+		next.RelayProviders = off
+	}
+	if err := s.write(next); err != nil {
+		return protocol.DeviceSettings{}, err
+	}
+	s.cur = next
+	if s.Changed != nil {
+		s.Changed()
+	}
+	return s.view(), nil
+}
+
+func (s *Store) write(d protocol.DeviceSettings) error {
+	b, err := json.Marshal(d)
 	if err != nil {
 		return fmt.Errorf("encode device settings: %w", err)
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
 		return fmt.Errorf("device settings dir: %w", err)
 	}
@@ -83,12 +135,18 @@ func (s *Settings) Set(d protocol.DeviceSettings) error {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("replace device settings: %w", err)
 	}
-	s.cur = kept
 	return nil
 }
 
+// HostAllowed says whether tasks also load the skills, plugins and MCP servers the agents installed here.
+func (s *Store) HostAllowed() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cur.HostExtensions != nil && *s.cur.HostExtensions
+}
+
 // RelayAllowed says whether this device forwards model requests of provider id for the other devices.
-func (s *Settings) RelayAllowed(providerID string) bool {
+func (s *Store) RelayAllowed(providerID string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	on, listed := s.cur.RelayProviders[providerID]
@@ -97,7 +155,7 @@ func (s *Settings) RelayAllowed(providerID string) bool {
 
 // RemoteTerminal says whether the account's other devices and the web may open terminals here; the owner on this
 // device always can.
-func (s *Settings) RemoteTerminal() bool {
+func (s *Store) RemoteTerminal() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.cur.RemoteTerminal == nil || *s.cur.RemoteTerminal

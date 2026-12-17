@@ -634,8 +634,11 @@ export type Device = {
   rtt_ms?: number;
 };
 
-// This device's switches that its other devices may flip (decision 0111).
+// This device's own settings, changed from any of the owner's devices (decision 0116). A change sends only what it
+// changes; relay_providers changes only the providers it names.
 export type DeviceSettings = {
+  // Absent means off.
+  host_extensions?: boolean;
   relay_providers?: Record<string, boolean>;
   // Absent means allowed.
   remote_terminal?: boolean;
@@ -933,8 +936,4 @@ export type ExtensionExport = {
   description?: string;
   files?: ExportFile[];
   mcp_config?: string;
-};
-
-export type DeviceSettings = {
-  host_extensions: boolean;
 };

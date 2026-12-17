@@ -73,11 +73,11 @@ func TestImportedSkillReachesClaude(t *testing.T) {
 		t.Fatalf("argv with the host hidden:\n%s", argv)
 	}
 
-	if code := r.do("PUT", "/v1/device-settings", protocol.DeviceSettings{HostExtensions: true}, nil); code != 200 {
+	if code := r.do("PUT", "/v1/device-settings", protocol.DeviceSettings{HostExtensions: new(true)}, nil); code != 200 {
 		t.Fatalf("switch on: %d", code)
 	}
 	var got protocol.DeviceSettings
-	if r.do("GET", "/v1/device-settings", nil, &got); !got.HostExtensions {
+	if r.do("GET", "/v1/device-settings", nil, &got); got.HostExtensions == nil || !*got.HostExtensions {
 		t.Fatalf("settings %+v", got)
 	}
 	if argv := run("x2"); !strings.Contains(argv, "--plugin-dir") || strings.Contains(argv, "--strict-mcp-config") || strings.Contains(argv, "skillOverrides") {

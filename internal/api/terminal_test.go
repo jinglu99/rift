@@ -805,7 +805,7 @@ func TestTerminalFromOtherDevicesCanBeTurnedOff(t *testing.T) {
 	w.until(t, `OPEN`)
 
 	off := false
-	if err := settings.Set(protocol.DeviceSettings{RemoteTerminal: &off}); err != nil {
+	if _, err := settings.Update(protocol.DeviceSettings{RemoteTerminal: &off}); err != nil {
 		t.Fatal(err)
 	}
 	if _, resp, err := dialTermWithClient(t, url, owner, hc); err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
