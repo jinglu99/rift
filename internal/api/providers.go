@@ -1,11 +1,15 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"rift/internal/protocol"
 	"rift/internal/providers"
@@ -34,7 +38,17 @@ const relayOwnerOnly = "只有同账号的电脑和服务器能转发模型请�
 
 const keyOwnerOnly = "只有同账号的电脑和服务器能同步模型供应商的密钥"
 
-// mountProviders serves the list to the owner everywhere (the phone reads it remotely); edits and probes only on the local socket, where keys may be typed in.
+const (
+	// keyStaysOnDevice is what a request from another device or the web is told when its body names a key.
+	keyStaysOnDevice = "密钥只能在设备上填写"
+	// savedProviderOnly is what such a request is told when it probes a provider nothing is saved for: it would have no key.
+	savedProviderOnly = "从其他设备或网页版只能获取或测试已添加的供应商"
+)
+
+// mountProviders serves the list to the owner everywhere (the phone reads it remotely). Adding a provider needs a key
+// typed in, so it stays on the local socket. What is saved about a provider can be edited, and a saved provider probed
+// with the key kept here, from the device itself, from the owner's other devices and from the web alike; a request from
+// elsewhere that carries a key is refused (decision 0110).
 func (s Services) mountProviders(mux *http.ServeMux) {
 	p := s.Providers
 	mux.Handle("GET /v1/providers", ownerGuard(providersOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
@@ -57,24 +71,45 @@ func (s Services) mountProviders(mux *http.ServeMux) {
 			}
 			w.WriteHeader(http.StatusNoContent)
 		}))
-		return
+	} else {
+		mux.Handle("POST /v1/providers", ownerGuard(providersOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+			var req protocol.SaveProviderRequest
+			if decode(w, r, &req) {
+				v, err := p.Create(r.Context(), req)
+				s.carryKeys(r, req, err)
+				providerReply(w, v, err)
+			}
+		}))
 	}
-	mux.Handle("POST /v1/providers", ownerGuard(providersOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
-		var req protocol.SaveProviderRequest
-		if decode(w, r, &req) {
-			v, err := p.Create(r.Context(), req)
-			s.carryKeys(r, req, err)
+	// From elsewhere the body must leave keys out, and a field this riftd does not know means the sender means
+	// something else by it.
+	dec, guard := decode, func(h http.HandlerFunc) http.HandlerFunc { return h }
+	if s.Remote {
+		dec, guard = decodeStrict, withoutKey
+	}
+	probe := func(h func(context.Context, protocol.ProbeProviderRequest) (any, error)) http.HandlerFunc {
+		return guard(func(w http.ResponseWriter, r *http.Request) {
+			var req protocol.ProbeProviderRequest
+			if !dec(w, r, &req) {
+				return
+			}
+			if s.Remote && req.ProviderID == "" {
+				writeError(w, http.StatusBadRequest, savedProviderOnly)
+				return
+			}
+			v, err := h(r.Context(), req)
 			providerReply(w, v, err)
-		}
-	}))
-	mux.Handle("PUT /v1/providers/{id}", ownerGuard(providersOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		})
+	}
+	mux.Handle("PUT /v1/providers/{id}", ownerGuard(providersOwnerOnly, guard(func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.SaveProviderRequest
-		if decode(w, r, &req) {
-			v, err := p.Update(r.Context(), r.PathValue("id"), req)
-			s.carryKeys(r, req, err)
-			providerReply(w, v, err)
+		if !dec(w, r, &req) {
+			return
 		}
-	}))
+		v, err := p.Update(r.Context(), r.PathValue("id"), req)
+		s.carryKeys(r, req, err)
+		providerReply(w, v, err)
+	})))
 	mux.Handle("DELETE /v1/providers/{id}", ownerGuard(providersOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
 		rev, err := strconv.ParseInt(r.URL.Query().Get("revision"), 10, 64)
 		if err != nil {
@@ -83,28 +118,43 @@ func (s Services) mountProviders(mux *http.ServeMux) {
 		}
 		providerReply(w, struct{}{}, p.Delete(r.Context(), r.PathValue("id"), rev))
 	}))
-	// Probes send a key from this device to an address the user typed (decision 0084).
-	mux.Handle("POST /v1/providers/models", ownerGuard(providersOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
-		var req protocol.ProbeProviderRequest
-		if decode(w, r, &req) {
-			v, err := p.ListModels(r.Context(), req)
-			providerReply(w, v, err)
-		}
-	}))
-	mux.Handle("POST /v1/providers/test", ownerGuard(providersOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
-		var req protocol.ProbeProviderRequest
-		if decode(w, r, &req) {
-			v, err := p.TestProvider(r.Context(), req)
-			providerReply(w, v, err)
-		}
-	}))
-	mux.Handle("PUT /v1/providers/{id}/route", ownerGuard(providersOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("POST /v1/providers/models", ownerGuard(providersOwnerOnly, probe(func(ctx context.Context, req protocol.ProbeProviderRequest) (any, error) {
+		return p.ListModels(ctx, req)
+	})))
+	mux.Handle("POST /v1/providers/test", ownerGuard(providersOwnerOnly, probe(func(ctx context.Context, req protocol.ProbeProviderRequest) (any, error) {
+		return p.TestProvider(ctx, req)
+	})))
+	mux.Handle("PUT /v1/providers/{id}/route", ownerGuard(providersOwnerOnly, guard(func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.ProviderDeviceRoute
-		if decode(w, r, &req) {
-			v, err := p.SetRoute(r.Context(), r.PathValue("id"), req)
-			providerReply(w, v, err)
+		if !dec(w, r, &req) {
+			return
 		}
-	}))
+		v, err := p.SetRoute(r.Context(), r.PathValue("id"), req)
+		providerReply(w, v, err)
+	})))
+}
+
+// withoutKey refuses, before anything else reads it, a request from another device or the web whose body names a key
+// under any spelling encoding/json would take (decision 0110): keys are typed in where they are kept.
+func withoutKey(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "请求格式不对")
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(body, &fields) == nil {
+			for name := range fields {
+				if strings.EqualFold(name, "api_key") || strings.EqualFold(name, "clear_key") {
+					writeError(w, http.StatusBadRequest, keyStaysOnDevice)
+					return
+				}
+			}
+		}
+		h(w, r)
+	}
 }
 
 // carryKeys has a key that was just saved or cleared here carried to the account's other devices (decision 0108). The

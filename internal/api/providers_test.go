@@ -110,38 +110,96 @@ func TestProvidersLocalOwnerEdits(t *testing.T) {
 	}
 }
 
-func TestProvidersRemoteIsReadOnlyForTheOwner(t *testing.T) {
+var remoteProviderEdits = []struct{ method, path, body string }{
+	{"PUT", "/v1/providers/p_1", `{"kind":"api_anthropic","name":"网关","base_url":"https://a.example.com","revision":3}`},
+	{"DELETE", "/v1/providers/p_1?revision=3", ``},
+	{"PUT", "/v1/providers/p_1/route", `{"device_id":"d","mode":"off"}`},
+	{"POST", "/v1/providers/models", `{"provider_id":"p_1","kind":"api_anthropic","base_url":"https://a.example.com"}`},
+	{"POST", "/v1/providers/test", `{"provider_id":"p_1","kind":"api_anthropic","base_url":"https://a.example.com","model":"m1"}`},
+}
+
+// From another of the owner's devices and from the web, the owner edits what is saved about a provider and probes it with
+// the key kept here. A request that carries a key, even an empty one or under another spelling of the name, and a probe
+// of nothing saved are refused before the service sees them; adding a provider needs a key typed in here (decision 0110).
+func TestProvidersRemoteEditsCarryNoKey(t *testing.T) {
 	f := &fakeProviders{}
-	h := Handler(func(*http.Request) protocol.Info { return protocol.Info{} }, Services{Remote: true, Providers: f})
-	for _, c := range providerRoutes {
+	h := Handler(infoOnly, Services{Remote: true, Providers: f})
+	for _, c := range remoteProviderEdits {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, asOwner(httptest.NewRequest(c.method, c.path, strings.NewReader(c.body))))
-		if rec.Code/100 == 2 {
-			t.Fatalf("remote %s %s = %d", c.method, c.path, rec.Code)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("remote %s %s = %d %s", c.method, c.path, rec.Code, rec.Body)
 		}
 	}
-	if f.calls != 0 {
-		t.Fatalf("remote writes reached the service: %d", f.calls)
+	if f.calls != 5 || len(f.saved) != 1 || f.saved[0].Name != "网关" || f.saved[0].APIKey != "" || f.saved[0].ClearKey ||
+		len(f.probed) != 2 || f.probed[0].ProviderID != "p_1" || f.probed[1].ProviderID != "p_1" {
+		t.Fatalf("calls = %d saved = %+v probed = %+v", f.calls, f.saved, f.probed)
 	}
-	// Probes carry keys and reach out from this device, so remotely they do not exist at all.
+	for _, c := range []struct{ method, path, body string }{
+		{"PUT", "/v1/providers/p_1", `{"kind":"api_anthropic","name":"n","base_url":"https://a.example.com","api_key":""}`},
+		{"PUT", "/v1/providers/p_1", `{"kind":"api_anthropic","name":"n","base_url":"https://a.example.com","clear_key":false}`},
+		{"PUT", "/v1/providers/p_1", `{"kind":"api_anthropic","name":"n","base_url":"https://a.example.com","API_KEY":"sk-1"}`},
+		{"PUT", "/v1/providers/p_1/route", `{"device_id":"d","mode":"off","api_key":"sk-1"}`},
+		{"POST", "/v1/providers/models", `{"provider_id":"p_1","kind":"api_anthropic","base_url":"https://a.example.com","api_key":"sk-1"}`},
+		{"POST", "/v1/providers/test", `{"provider_id":"p_1","kind":"api_anthropic","base_url":"https://a.example.com","api_key":"sk-1","model":"m1"}`},
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, asOwner(httptest.NewRequest(c.method, c.path, strings.NewReader(c.body))))
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "密钥只能在设备上填写") {
+			t.Fatalf("remote %s %s with a key in the body = %d %s", c.method, c.path, rec.Code, rec.Body)
+		}
+	}
+	// A field this riftd does not know means the sender means something else by it.
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, asOwner(httptest.NewRequest("PUT", "/v1/providers/p_1", strings.NewReader(`{"kind":"api_anthropic","name":"n","base_url":"https://a.example.com","passphrase":"x"}`))))
+	if rec.Code != http.StatusBadRequest || f.calls != 5 {
+		t.Fatalf("remote PUT with an unknown field = %d %s", rec.Code, rec.Body)
+	}
+	// A probe of nothing saved would have no key to go by, only one typed in.
 	for _, path := range []string{"/v1/providers/models", "/v1/providers/test"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, asOwner(httptest.NewRequest("POST", path, strings.NewReader(`{"kind":"local_model","base_url":"http://127.0.0.1:11434","model":"m"}`))))
-		if rec.Code != http.StatusNotFound {
-			t.Fatalf("remote POST %s = %d %s", path, rec.Code, rec.Body)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("remote POST %s of nothing saved = %d %s", path, rec.Code, rec.Body)
 		}
 	}
-	rec := httptest.NewRecorder()
+	if f.calls != 5 {
+		t.Fatalf("refused requests reached the service: calls = %d", f.calls)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, asOwner(httptest.NewRequest("POST", "/v1/providers", strings.NewReader(`{"kind":"api_anthropic","api_key":"sk-1"}`))))
+	// The path exists for the read only, so ServeMux says so.
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("adding a provider from elsewhere = %d %s", rec.Code, rec.Body)
+	}
+	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, asOwner(httptest.NewRequest("GET", "/v1/providers", nil)))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "p_1") {
 		t.Fatalf("remote owner list = %d %s", rec.Code, rec.Body)
 	}
-	shared := httptest.NewRequest("GET", "/v1/providers", nil)
-	shared = shared.WithContext(auth.WithPrincipal(shared.Context(), auth.Principal{UserID: "u_amy", Device: "nAmy", Workdirs: []string{"/tmp"}}))
+	// The web is the owner too; a shared user and a delegated request are not.
+	web := httptest.NewRequest("PUT", "/v1/providers/p_1", strings.NewReader(remoteProviderEdits[0].body))
+	web = web.WithContext(auth.WithPrincipal(web.Context(), auth.Principal{UserID: "u_me", Owner: true, Device: protocol.WebGatewayDeviceID}))
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, shared)
-	if rec.Code != http.StatusForbidden || f.calls != 1 {
-		t.Fatalf("shared user list = %d calls=%d", rec.Code, f.calls)
+	h.ServeHTTP(rec, web)
+	if rec.Code != http.StatusOK || f.saved[len(f.saved)-1].Name != "网关" {
+		t.Fatalf("web edit = %d %s", rec.Code, rec.Body)
+	}
+	for name, p := range map[string]auth.Principal{
+		"shared user": {UserID: "u_amy", Device: "nAmy", Workdirs: []string{"/tmp"}},
+	} {
+		for _, c := range remoteProviderEdits {
+			req := httptest.NewRequest(c.method, c.path, strings.NewReader(c.body))
+			req = req.WithContext(auth.WithPrincipal(req.Context(), p))
+			rec = httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != http.StatusForbidden {
+				t.Fatalf("%s %s %s = %d %s", name, c.method, c.path, rec.Code, rec.Body)
+			}
+		}
+	}
+	if f.calls != 7 {
+		t.Fatalf("calls = %d, want the five edits and the web's", f.calls)
 	}
 }
 
