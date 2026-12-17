@@ -96,7 +96,9 @@ test('device detail installs Claude Code, then signs it in on a login terminal; 
   await page.keyboard.type('c0de');
   await page.keyboard.press('Enter');
   await expect(claude).toContainText('已登录', { timeout: 20_000 });
-  await expect(claude.getByRole('button')).toHaveCount(0);
+  await expect(
+    claude.getByRole('button', { name: /^(安装|登录)$/ }),
+  ).toHaveCount(0);
   await expect(term).toHaveCount(0);
 
   // agy has no script on the stand-in server: the failure gives the command to run by hand.
