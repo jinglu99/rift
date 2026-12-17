@@ -1087,4 +1087,64 @@ func TestForgetDetect(t *testing.T) {
 	}
 }
 
+func TestBaseEnvWithOAuthAndProvider(t *testing.T) {
+	// OAuth mode: preserves proxy from BaseEnv, strips ANTHROPIC_BASE_URL (decision 0071).
+	base := agent.WithPWD([]string{"PATH=/usr/bin", "HTTPS_PROXY=http://127.0.0.1:7890", "ANTHROPIC_BASE_URL=https://rogue.example"}, "/work/a")
+	env, err := BuildEnv(base, agent.SessionSpec{})
+	if err != nil {
+		t.Fatalf("OAuth BuildEnv: %v", err)
+	}
+	if !slices.Contains(env, "HTTPS_PROXY=http://127.0.0.1:7890") || !slices.Contains(env, "PWD=/work/a") {
+		t.Fatalf("OAuth env lost proxy/PWD: %v", env)
+	}
+	for _, kv := range env {
+		if strings.HasPrefix(strings.ToUpper(kv), "ANTHROPIC_BASE_URL=") {
+			t.Fatalf("OAuth env kept ANTHROPIC_BASE_URL: %s", kv)
+		}
+	}
+
+	// Provider mode: preserves proxy from BaseEnv, provider endpoint & key outrank BaseEnv.
+	env, err = BuildEnv(base, agent.SessionSpec{
+		CustomProvider: true,
+		Env:            []string{"ANTHROPIC_BASE_URL=https://prov.example", "ANTHROPIC_API_KEY=sk-prov"},
+	})
+	if err != nil {
+		t.Fatalf("Provider BuildEnv: %v", err)
+	}
+	if !slices.Contains(env, "HTTPS_PROXY=http://127.0.0.1:7890") || !slices.Contains(env, "ANTHROPIC_BASE_URL=https://prov.example") || !slices.Contains(env, providerKeyEnv+"=sk-prov") {
+		t.Fatalf("Provider env = %v", env)
+	}
+	if slices.Contains(env, "ANTHROPIC_BASE_URL=https://rogue.example") {
+		t.Fatalf("BaseEnv overrode provider URL: %v", env)
+	}
+}
+
+func TestCommandsWithEnvPassesPreparedEnv(t *testing.T) {
+	home := t.TempDir()
+	outFile := filepath.Join(home, "seen-env.txt")
+	script := filepath.Join(home, "fake-claude-env.sh")
+	body := `#!/bin/sh
+printf '%s|%s' "$HTTPS_PROXY" "$PWD" > ` + outFile + `
+read -r line
+echo '{"type":"control_response","response":{"subtype":"success","request_id":"riftd_commands","response":{"commands":[{"name":"hello","description":"hi","argumentHint":""}]}}}'
+`
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a := &Adapter{Bin: script}
+	base := append(os.Environ(), "HTTPS_PROXY=http://127.0.0.1:7890")
+	cmds, err := a.CommandsWithEnv(context.Background(), home, base)
+	if err != nil || len(cmds) != 1 || cmds[0].Name != "hello" {
+		t.Fatalf("CommandsWithEnv = (%+v, %v)", cmds, err)
+	}
+	b, err := os.ReadFile(outFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(b) != "http://127.0.0.1:7890|"+home {
+		t.Fatalf("child saw %q, want proxy + workdir", string(b))
+	}
+}
+
 var _ agent.DetectForgetter = (*Adapter)(nil)
+var _ agent.EnvCommandLister = (*Adapter)(nil)

@@ -65,7 +65,7 @@ func (a *Adapter) Detect(ctx context.Context) protocol.AgentInfo {
 	info := protocol.AgentInfo{Kind: a.Kind(), Installed: true, Version: v}
 	pctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
-	if res, err := a.probeInit(pctx, ""); err == nil {
+	if res, err := a.probeInit(pctx, "", nil); err == nil {
 		info.LoggedIn = res.LoggedIn
 		info.Models = res.Models
 	}
@@ -221,7 +221,11 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 	cmd := exec.Command(path, buildArgs(spec, prep)...)
 	cmd.Dir = spec.Workdir
 	// cmd.Environ, unlike os.Environ, points PWD at Dir, which an explicit cmd.Env would otherwise leave stale.
-	env, err := BuildEnv(cmd.Environ(), spec)
+	base := cmd.Environ()
+	if spec.BaseEnv != nil {
+		base = agent.WithPWD(spec.BaseEnv, spec.Workdir)
+	}
+	env, err := BuildEnv(base, spec)
 	if err != nil {
 		prep.cleanup()
 		return nil, err

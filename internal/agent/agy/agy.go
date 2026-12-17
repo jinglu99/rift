@@ -149,6 +149,9 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 	}
 	cmd := exec.Command(path, args...)
 	cmd.Dir = spec.Workdir
+	if spec.BaseEnv != nil {
+		cmd.Env = agent.WithPWD(spec.BaseEnv, spec.Workdir)
+	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, fmt.Errorf("agy stdin: %w", err)

@@ -27,6 +27,11 @@ type Adapter interface {
 	Commands(ctx context.Context, workdir string) ([]protocol.SlashCommand, error)
 }
 
+// EnvCommandLister is an optional interface for adapters that accept a prepared base environment for Commands.
+type EnvCommandLister interface {
+	CommandsWithEnv(ctx context.Context, workdir string, baseEnv []string) ([]protocol.SlashCommand, error)
+}
+
 type SessionSpec struct {
 	// SessionID is the agent-side conversation id; Resume continues it instead of creating it.
 	SessionID string
@@ -48,6 +53,8 @@ type SessionSpec struct {
 	MCPConfig string
 	// StrictMCPConfig loads only servers declared in MCPConfig.
 	StrictMCPConfig bool
+	// BaseEnv replaces the inherited process environment when non-nil (prepared by agent startup env scripts, decision 0114).
+	BaseEnv []string
 	// Env carries extra environment variables for non-OAuth provider runs (never for OAuth subscription).
 	Env []string
 	// CustomProvider marks a non-OAuth provider run (M5-B); false means OAuth subscription where ANTHROPIC_BASE_URL is strictly forbidden (decision 0071).

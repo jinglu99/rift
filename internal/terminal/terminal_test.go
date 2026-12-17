@@ -431,3 +431,17 @@ func TestAttachCommandRunsOnlyThatCommand(t *testing.T) {
 		t.Fatalf("exited = %v code = %d", exited, code)
 	}
 }
+
+func TestAttachCommandWithBaseEnvReplacesBaseAndKeepsExtras(t *testing.T) {
+	m := New(Options{Env: []string{"PATH=/usr/bin:/bin", "DROPPED_VAR=old"}})
+	defer m.Close()
+	d := t.TempDir()
+	base := []string{"PATH=/usr/bin:/bin", "HTTPS_PROXY=http://127.0.0.1:7890"}
+	extra := []string{"LOGIN_EXTRA=1"}
+	a, _, replay, err := m.AttachCommandWithBaseEnv("login-env", []string{"/bin/sh", "-c", `printf 'P=%s E=%s D=%s T=%s\n' "$HTTPS_PROXY" "$LOGIN_EXTRA" "$DROPPED_VAR" "$TERM"`}, base, extra, d, 80, 24, "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newReader(a, Hello{}, replay)
+	r.until(t, `P=http://127\.0\.0\.1:7890 E=1 D= T=xterm-256color`)
+}

@@ -86,15 +86,20 @@ type Hello struct {
 // Attach joins the task's terminal, starting one in dir if none is running.
 // since and known are the client's last offset and session; replay holds the output after since.
 func (m *Manager) Attach(taskID, dir string, cols, rows uint16, known string, since int64) (*Attachment, Hello, []byte, error) {
-	return m.attach(taskID, append([]string{m.opt.Shell}, m.opt.ShellArgs...), nil, dir, cols, rows, known, since)
+	return m.attach(taskID, append([]string{m.opt.Shell}, m.opt.ShellArgs...), nil, nil, dir, cols, rows, known, since)
 }
 
 // AttachCommand is Attach for a terminal that runs argv, with env added, instead of a shell; key names it the way a task ID does.
 func (m *Manager) AttachCommand(key string, argv, env []string, dir string, cols, rows uint16, known string, since int64) (*Attachment, Hello, []byte, error) {
-	return m.attach(key, argv, env, dir, cols, rows, known, since)
+	return m.attach(key, argv, nil, env, dir, cols, rows, known, since)
 }
 
-func (m *Manager) attach(taskID string, argv, env []string, dir string, cols, rows uint16, known string, since int64) (*Attachment, Hello, []byte, error) {
+// AttachCommandWithBaseEnv is AttachCommand using baseEnv (when non-nil) instead of the manager's default environment.
+func (m *Manager) AttachCommandWithBaseEnv(key string, argv, baseEnv, env []string, dir string, cols, rows uint16, known string, since int64) (*Attachment, Hello, []byte, error) {
+	return m.attach(key, argv, baseEnv, env, dir, cols, rows, known, since)
+}
+
+func (m *Manager) attach(taskID string, argv, baseEnv, env []string, dir string, cols, rows uint16, known string, since int64) (*Attachment, Hello, []byte, error) {
 	for range 2 {
 		m.mu.Lock()
 		s, existing := m.m[taskID]
@@ -104,7 +109,7 @@ func (m *Manager) attach(taskID string, argv, env []string, dir string, cols, ro
 				return nil, Hello{}, nil, ErrTooMany
 			}
 			var err error
-			if s, err = m.start(taskID, argv, env, dir, cols, rows); err != nil {
+			if s, err = m.start(taskID, argv, baseEnv, env, dir, cols, rows); err != nil {
 				m.mu.Unlock()
 				return nil, Hello{}, nil, err
 			}
@@ -151,10 +156,14 @@ func (m *Manager) Close() {
 	}
 }
 
-func (m *Manager) start(taskID string, argv, env []string, dir string, cols, rows uint16) (*session, error) {
+func (m *Manager) start(taskID string, argv, baseEnv, env []string, dir string, cols, rows uint16) (*session, error) {
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = dir
-	cmd.Env = append(shellEnv(m.opt.Env), env...)
+	base := m.opt.Env
+	if baseEnv != nil {
+		base = baseEnv
+	}
+	cmd.Env = append(shellEnv(base), env...)
 	if cols == 0 || rows == 0 {
 		cols, rows = 80, 24
 	}

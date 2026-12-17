@@ -297,4 +297,42 @@ func TestStartWithoutAgy(t *testing.T) {
 	}
 }
 
+func TestStartAppliesBaseEnvAndPWD(t *testing.T) {
+	dir := t.TempDir()
+	outFile := filepath.Join(dir, "seen.txt")
+	script := filepath.Join(dir, "fake-agy-env.sh")
+	body := `#!/bin/sh
+printf '%s|%s' "$HTTPS_PROXY" "$PWD" > ` + outFile + `
+while IFS= read -r line; do
+  case "$line" in
+    *'"method":"initialize"'*)
+      id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":1}}\n' "$id"
+      ;;
+    *'"method":"session/new"'*)
+      id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"sessionId":"s-env"}}\n' "$id"
+      ;;
+  esac
+done
+`
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a := &Adapter{Bin: script}
+	base := append(os.Environ(), "HTTPS_PROXY=http://127.0.0.1:7891", "PWD=/wrong")
+	sess, err := a.Start(context.Background(), agent.SessionSpec{Workdir: dir, BaseEnv: base})
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	defer sess.Close()
+	b, err := os.ReadFile(outFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(b) != "http://127.0.0.1:7891|"+dir {
+		t.Fatalf("agy child saw %q, want proxy + workdir", string(b))
+	}
+}
+
 var _ agent.DetectForgetter = (*Adapter)(nil)

@@ -49,7 +49,7 @@ type initProbeResult struct {
 }
 
 // probeInit runs a throwaway CLI and sends only initialize (no model call), returning commands, login state and models.
-func (a *Adapter) probeInit(ctx context.Context, workdir string) (initProbeResult, error) {
+func (a *Adapter) probeInit(ctx context.Context, workdir string, baseEnv []string) (initProbeResult, error) {
 	path, err := agent.LookPath(a.Bin)
 	if err != nil {
 		return initProbeResult{}, fmt.Errorf("本机没有安装 Claude Code: %w", err)
@@ -79,7 +79,11 @@ func (a *Adapter) probeInit(ctx context.Context, workdir string) (initProbeResul
 	}
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Dir = workdir
-	env, err := BuildEnv(cmd.Environ(), agent.SessionSpec{})
+	base := cmd.Environ()
+	if baseEnv != nil {
+		base = agent.WithPWD(baseEnv, workdir)
+	}
+	env, err := BuildEnv(base, agent.SessionSpec{})
 	if err != nil {
 		return initProbeResult{}, err
 	}
@@ -159,7 +163,12 @@ func (a *Adapter) probeInit(ctx context.Context, workdir string) (initProbeResul
 // Commands starts a throwaway CLI in workdir and asks only for initialize, which lists the commands
 // without calling the model; the process is killed as soon as the answer arrives or ctx ends.
 func (a *Adapter) Commands(ctx context.Context, workdir string) ([]protocol.SlashCommand, error) {
-	res, err := a.probeInit(ctx, workdir)
+	return a.CommandsWithEnv(ctx, workdir, nil)
+}
+
+// CommandsWithEnv is Commands with a prepared base environment (decision 0114).
+func (a *Adapter) CommandsWithEnv(ctx context.Context, workdir string, baseEnv []string) ([]protocol.SlashCommand, error) {
+	res, err := a.probeInit(ctx, workdir, baseEnv)
 	if err != nil {
 		return nil, err
 	}
