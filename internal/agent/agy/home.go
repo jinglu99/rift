@@ -1,9 +1,13 @@
 package agy
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,8 +19,8 @@ const tokenFile = "antigravity-oauth-token"
 
 var errNoLogin = errors.New("agy 还没有登录")
 
-// prepareHome makes dir a --gemini-dir with the user's agy login and Rift's skills, as links. agy's own skills, plugins and
-// MCP servers are linked in only while x allows the host's. realHome is the user's home.
+// prepareHome makes dir a --gemini-dir with the user's agy login (a link) and copies of Rift's skills. agy's own skills
+// are copied in, and its plugins and MCP servers linked in, only while x allows the host's. realHome is the user's home.
 func prepareHome(dir, realHome string, x *agent.Extensions) error {
 	gemini := filepath.Join(realHome, ".gemini")
 	own := filepath.Join(gemini, "antigravity-cli")
@@ -49,7 +53,7 @@ func prepareHome(dir, realHome string, x *agent.Extensions) error {
 	for _, s := range x.Skills {
 		want[s.Name] = s.Dir
 	}
-	if err := syncLinks(filepath.Join(config, "skills"), want); err != nil {
+	if err := syncSkills(filepath.Join(config, "skills"), want); err != nil {
 		return err
 	}
 	for _, name := range []string{"plugins", "mcp_config.json", "config.json"} {
@@ -79,9 +83,16 @@ func ensureLink(path, target string) error {
 	return os.Symlink(target, path)
 }
 
-// syncLinks makes dir hold exactly the links in want (name to target), touching only those that change:
-// other tasks' agy processes may be reading the folder.
-func syncLinks(dir string, want map[string]string) error {
+// sourceMark sits in each copied skill and records what it was copied from.
+const sourceMark = ".rift-source"
+
+// skipped are folders a skill never needs at run time and that can be large.
+var skipped = map[string]bool{".git": true, "node_modules": true}
+
+// syncSkills makes dir hold exactly the skills in want (name to source folder) as copies: agy refuses to read a
+// skill whose real path is in a hidden folder under home, so links do not work (decision 0115). A copy is redone
+// only when its source changed, beside the old one and then swapped in: other tasks' agy may be reading the folder.
+func syncSkills(dir string, want map[string]string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("create agy skills: %w", err)
 	}
@@ -96,12 +107,101 @@ func syncLinks(dir string, want map[string]string) error {
 			}
 		}
 	}
-	for name, target := range want {
-		if err := ensureLink(filepath.Join(dir, name), target); err != nil {
-			return fmt.Errorf("link skill %s: %w", name, err)
+	for name, src := range want {
+		if err := syncSkill(dir, name, src); err != nil {
+			return fmt.Errorf("copy skill %s: %w", name, err)
 		}
 	}
 	return nil
+}
+
+func syncSkill(dir, name, src string) error {
+	root, err := filepath.EvalSymlinks(src)
+	if err != nil {
+		return err
+	}
+	mark, err := fingerprint(root)
+	if err != nil {
+		return err
+	}
+	dest := filepath.Join(dir, name)
+	if fi, err := os.Lstat(dest); err == nil && fi.IsDir() {
+		if b, err := os.ReadFile(filepath.Join(dest, sourceMark)); err == nil && string(b) == mark {
+			return nil
+		}
+	}
+	tmp, err := os.MkdirTemp(dir, ".copy-"+name+"-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	if err := copyTree(root, tmp); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(tmp, sourceMark), []byte(mark), 0o600); err != nil {
+		return err
+	}
+	old := tmp + ".old"
+	if err := os.Rename(dest, old); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	defer os.RemoveAll(old)
+	return os.Rename(tmp, dest)
+}
+
+// fingerprint lists every file's path, size and modification time under root.
+func fingerprint(root string) (string, error) {
+	h := sha256.New()
+	err := walkSkill(root, func(rel string, fi fs.FileInfo) error {
+		fmt.Fprintf(h, "%s\x00%d\x00%d\x00%d\n", rel, fi.Mode(), fi.Size(), fi.ModTime().UnixNano())
+		return nil
+	})
+	return hex.EncodeToString(h.Sum(nil)), err
+}
+
+func copyTree(root, dest string) error {
+	return walkSkill(root, func(rel string, fi fs.FileInfo) error {
+		to := filepath.Join(dest, rel)
+		if fi.IsDir() {
+			return os.MkdirAll(to, 0o700)
+		}
+		in, err := os.Open(filepath.Join(root, rel))
+		if err != nil {
+			return err
+		}
+		defer in.Close()
+		out, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fi.Mode().Perm()|0o600)
+		if err != nil {
+			return err
+		}
+		if _, err := io.Copy(out, in); err != nil {
+			out.Close()
+			return err
+		}
+		return out.Close()
+	})
+}
+
+// walkSkill visits root's folders and regular files, following links to files; links to folders are left out so a
+// loop cannot run forever, as are the skipped folders.
+func walkSkill(root string, visit func(rel string, fi fs.FileInfo) error) error {
+	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, path)
+		if rel == "." {
+			return nil
+		}
+		if d.IsDir() && skipped[d.Name()] {
+			return filepath.SkipDir
+		}
+		fi, err := os.Stat(path)
+		if err != nil || d.Type()&fs.ModeSymlink != 0 && fi.IsDir() || !fi.IsDir() && !fi.Mode().IsRegular() {
+			return nil
+		}
+		return visit(rel, fi)
+	})
 }
 
 type nameValue struct {

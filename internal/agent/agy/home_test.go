@@ -82,9 +82,17 @@ func TestPrepareHomeWithHostAllowed(t *testing.T) {
 		target, _ := os.Readlink(filepath.Join(dir, rel))
 		return target
 	}
+	read := func(rel string) string {
+		b, _ := os.ReadFile(filepath.Join(dir, rel))
+		return string(b)
+	}
 	// The library's copy wins over agy's own skill of the same name.
-	if link("config/skills/own") != lib || link("config/skills/shared") != filepath.Join(home, ".agents", "skills", "shared") {
-		t.Fatalf("skills own=%q shared=%q", link("config/skills/own"), link("config/skills/shared"))
+	write(t, filepath.Join(lib, "SKILL.md"), "---\nname: own\ndescription: library\n---\n")
+	if err := prepareHome(dir, home, x); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(read("config/skills/own/SKILL.md"), "library") || !strings.Contains(read("config/skills/shared/SKILL.md"), "name: shared") {
+		t.Fatalf("skills own=%q shared=%q", read("config/skills/own/SKILL.md"), read("config/skills/shared/SKILL.md"))
 	}
 	if link("config/plugins") != filepath.Join(home, ".gemini", "config", "plugins") || link("config/mcp_config.json") != filepath.Join(home, ".gemini", "config", "mcp_config.json") {
 		t.Fatalf("plugins %q mcp %q", link("config/plugins"), link("config/mcp_config.json"))
@@ -106,7 +114,54 @@ func TestPrepareHomeWithHostAllowed(t *testing.T) {
 		}
 	}
 	if after, _ := os.Lstat(filepath.Join(dir, "config", "skills", "own")); !os.SameFile(before, after) {
-		t.Fatal("an unchanged skill link was recreated")
+		t.Fatal("an unchanged skill was copied again")
+	}
+}
+
+// agy refuses a skill whose real path is in a hidden folder under home, so Rift's skills are copies, not links;
+// a copy is redone only when its source changed (decision 0115).
+func TestPrepareHomeCopiesSkills(t *testing.T) {
+	home := loggedInHome(t)
+	src := filepath.Join(home, ".discovery_hotspot_expert", "hotspot-expert")
+	write(t, filepath.Join(src, "SKILL.md"), "---\nname: hotspot-expert\n---\nv1\n")
+	write(t, filepath.Join(src, "refs", "flows.md"), "flows")
+	write(t, filepath.Join(src, ".git", "HEAD"), "ref")
+	lib := filepath.Join(t.TempDir(), "hotspot-expert")
+	if err := os.Symlink(src, lib); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "agy")
+	x := &agent.Extensions{Skills: []agent.SkillDir{{Name: "hotspot-expert", Dir: lib}}}
+	if err := prepareHome(dir, home, x); err != nil {
+		t.Fatal(err)
+	}
+	skill := filepath.Join(dir, "config", "skills", "hotspot-expert")
+	if fi, err := os.Lstat(skill); err != nil || !fi.IsDir() {
+		t.Fatalf("skill is not a plain folder: %v %v", fi, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(skill, "refs", "flows.md")); string(b) != "flows" {
+		t.Fatalf("nested file %q", b)
+	}
+	if _, err := os.Stat(filepath.Join(skill, ".git")); !os.IsNotExist(err) {
+		t.Fatalf(".git copied: %v", err)
+	}
+	before, _ := os.Stat(filepath.Join(skill, "SKILL.md"))
+	if err := prepareHome(dir, home, x); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := os.Stat(filepath.Join(skill, "SKILL.md")); !os.SameFile(before, after) {
+		t.Fatal("an unchanged skill was copied again")
+	}
+	write(t, filepath.Join(src, "SKILL.md"), "---\nname: hotspot-expert\n---\nversion two\n")
+	if err := prepareHome(dir, home, x); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(skill, "SKILL.md")); !strings.Contains(string(b), "version two") {
+		t.Fatalf("changed source not copied: %q", b)
+	}
+	ents, _ := os.ReadDir(filepath.Join(dir, "config", "skills"))
+	if len(ents) != 1 {
+		t.Fatalf("leftovers next to the skill: %v", ents)
 	}
 }
 
