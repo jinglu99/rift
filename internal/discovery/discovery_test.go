@@ -436,3 +436,38 @@ func TestRunRefreshesOnEachHeartbeat(t *testing.T) {
 	srv.set()
 	waitFor(t, "the heartbeat refresh", func() bool { return len(dir.List()) == 0 })
 }
+
+// Each refresh tells the services that depend on which devices are online, such as the key sync (decision 0108), once
+// the directory says the new thing.
+func TestRunTellsOfEachRefresh(t *testing.T) {
+	dev := []string{protocol.TagDevice}
+	pB := riftd(t, protocol.Info{Name: "box", Protocol: protocol.Version}, 200)
+	n := &memNet{servers: map[string]string{"nB": pB.addr}}
+	n.peers = []tailnet.Peer{{NodeID: "nB", Tags: dev, Online: true}}
+	srv := &listServer{list: []protocol.AccessibleDevice{{DeviceID: "d2", NodeID: "nB", Name: "box", Mine: true, Pubkey: pB.pub, Protocol: protocol.Version}}}
+	dir := devices.NewDirectory(nil)
+	d := newDiscoverer(n, srv, "", dir, 10*time.Millisecond)
+	told := make(chan struct{}, 8)
+	d.Refreshed = func(context.Context) {
+		select {
+		case told <- struct{}{}:
+		default:
+		}
+	}
+	run(t, d)
+
+	select {
+	case <-told:
+	case <-time.After(5 * time.Second):
+		t.Fatal("not told after the first refresh")
+	}
+	if b, ok := dir.Get("d2"); !ok || !b.Online {
+		t.Fatalf("told before the directory was refreshed: %+v %v", b, ok)
+	}
+	// Each heartbeat that follows tells again; nothing is signalled on the tailnet.
+	select {
+	case <-told:
+	case <-time.After(5 * time.Second):
+		t.Fatal("not told after a heartbeat")
+	}
+}

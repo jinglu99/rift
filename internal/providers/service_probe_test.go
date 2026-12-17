@@ -146,3 +146,34 @@ func TestServiceProbeListFailureIs502(t *testing.T) {
 		t.Fatalf("key leaked: %v", err)
 	}
 }
+
+// A key the account moved on from is not used to list models or test, even while this device still keeps it: the
+// provider would see a key that may be dead, or worse, one that was replaced on purpose (decision 0108).
+func TestServiceProbeRefusesAStaleKey(t *testing.T) {
+	ctx := context.Background()
+	a, b, srv := probing(t)
+	echo, sent := keyEcho(t)
+	gw := gateway
+	gw.BaseURL = echo.URL
+	created, err := a.Create(ctx, gw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := created.Provider.ID
+	if r, err := a.TestProvider(ctx, protocol.ProbeProviderRequest{ProviderID: id, Kind: gw.Kind, BaseURL: echo.URL, Model: "m1"}); err != nil || !r.OK {
+		t.Fatalf("test with the current key = %+v %v", r, err)
+	}
+	// B types a new key: A's copy is one revision behind until it arrives.
+	next := withKey(srv, id, "sk-new")
+	next.BaseURL = echo.URL
+	if _, err := b.Update(ctx, id, next); err != nil {
+		t.Fatal(err)
+	}
+	_, err = a.ListModels(ctx, protocol.ProbeProviderRequest{ProviderID: id, Kind: gw.Kind, BaseURL: echo.URL})
+	wantStatus(t, err, 409, waitingForKey)
+	_, err = a.TestProvider(ctx, protocol.ProbeProviderRequest{ProviderID: id, Kind: gw.Kind, BaseURL: echo.URL, Model: "m1"})
+	wantStatus(t, err, 409, waitingForKey)
+	if got := sent(); len(got) != 1 || got[0] != "sk-secret" {
+		t.Fatalf("keys the provider saw = %v, want only the one from before the change", got)
+	}
+}

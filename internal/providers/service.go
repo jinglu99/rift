@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"rift/internal/protocol"
 )
@@ -50,10 +51,22 @@ type Service struct {
 	EndTask func(taskID, why string)
 	// DeviceName names a device in what the entry tells the user; nil or unknown shows the device ID.
 	DeviceName func(deviceID string) string
+	// KeySync records which device confirmed which key revision; nil keeps the record in memory only.
+	KeySync *KeySync
+	// Devices is this device's directory, for the computers and servers a key goes to; nil pushes nothing.
+	Devices func() []protocol.Device
+	// KeyRetryEvery is how long a device that could not take a key waits before the next try; 0 is a minute.
+	KeyRetryEvery time.Duration
 
 	mu     sync.Mutex
 	cache  protocol.ProvidersResponse
 	cached bool
+	// keyOnce makes the in-memory record for a service that was given none.
+	keyOnce sync.Once
+	// lastTry is when a push last failed, per provider and device.
+	lastTry map[string]try
+	// syncMu holds the pushes of one run together, so two runs do not push the same key twice.
+	syncMu sync.Mutex
 	// entry is the loopback listener for via tasks, once OpenEntry has run.
 	entry *Entry
 	// creating holds IDs whose key is saved before the server has the provider, so a sync in between keeps the key.
@@ -93,7 +106,7 @@ func (s *Service) fetch(ctx context.Context, b Backend) (protocol.ProvidersRespo
 	defer s.mu.Unlock()
 	if err == nil {
 		s.cache, s.cached = resp, true
-		if err := s.dropDeletedKeys(resp); err != nil {
+		if err := s.reconcileKeys(resp); err != nil {
 			return protocol.ProvidersResponse{}, false, err
 		}
 		return resp, true, nil
@@ -104,21 +117,21 @@ func (s *Service) fetch(ctx context.Context, b Backend) (protocol.ProvidersRespo
 	return s.cache, false, nil
 }
 
-// adopt makes this device the home of providers whose home left the account while it holds their key, so the other devices
-// borrow from a device that can serve them again. It is a repair on the side of a read: a write that fails (another device
-// adopted first) leaves resp as read, and the next read sees the winner.
+// adopt makes this device the home of providers whose home left the account while it holds the account's key, so the
+// other devices go through a device that can serve them again. It is a repair on the side of a read: a write that fails
+// (another device adopted first) leaves resp as read, and the next read sees the winner.
 func (s *Service) adopt(ctx context.Context, b Backend, resp protocol.ProvidersResponse) protocol.ProvidersResponse {
 	_, self, own, ok := s.Account()
 	// Without the account's devices read yet every home looks gone.
 	if !ok || self == "" || len(own) == 0 {
 		return resp
 	}
-	has, err := s.Secrets.Has()
+	keys, err := s.Secrets.All()
 	if err != nil {
 		return resp
 	}
 	for i, p := range resp.Providers {
-		if !has[p.ID] || p.HomeDeviceID == self || slices.Contains(own, p.HomeDeviceID) {
+		if !current(keys[p.ID], p) || p.HomeDeviceID == self || slices.Contains(own, p.HomeDeviceID) {
 			continue
 		}
 		p.HomeDeviceID = self
@@ -138,15 +151,33 @@ func (s *Service) adopt(ctx context.Context, b Backend, resp protocol.ProvidersR
 	return resp
 }
 
-// dropDeletedKeys removes keys of providers the account no longer has; deleted IDs are never reused. Caller holds s.mu.
-func (s *Service) dropDeletedKeys(resp protocol.ProvidersResponse) error {
-	has, err := s.Secrets.Has()
+// reconcileKeys lines this device's keys up with the server's list (decision 0108): a deleted provider's key goes, so
+// does one the account cleared, and a key from before addresses were recorded takes the address in use. Caller holds s.mu.
+func (s *Service) reconcileKeys(resp protocol.ProvidersResponse) error {
+	keys, err := s.Secrets.All()
 	if err != nil {
 		return err
 	}
-	for id := range has {
-		if !s.creating[id] && !slices.ContainsFunc(resp.Providers, func(p protocol.ProviderConfig) bool { return p.ID == id }) {
+	for id, k := range keys {
+		at := slices.IndexFunc(resp.Providers, func(p protocol.ProviderConfig) bool { return p.ID == id })
+		if at < 0 {
+			if !s.creating[id] {
+				if err := s.Secrets.Delete(id); err != nil {
+					return err
+				}
+				s.keySync().drop(id)
+			}
+			continue
+		}
+		p := resp.Providers[at]
+		switch {
+		case p.KeyCleared && k.Revision <= p.KeyRevision:
 			if err := s.Secrets.Delete(id); err != nil {
+				return err
+			}
+			s.keySync().drop(id)
+		case k.BaseURL == "":
+			if err := s.Secrets.Bind(id, p.BaseURL); err != nil {
 				return err
 			}
 		}
@@ -165,7 +196,19 @@ func (s *Service) Forget() error {
 	s.mu.Lock()
 	s.cache, s.cached = protocol.ProvidersResponse{}, false
 	s.mu.Unlock()
+	s.keySync().clear()
 	return s.Secrets.Clear()
+}
+
+// keySync is the record of confirmed pushes; without a file it lives in memory only. It takes none of the service's own
+// lock: the list is reconciled under that lock.
+func (s *Service) keySync() *KeySync {
+	s.keyOnce.Do(func() {
+		if s.KeySync == nil {
+			s.KeySync = &KeySync{m: map[string]map[string]int64{}}
+		}
+	})
+	return s.KeySync
 }
 
 // List is every provider of the account as this device sees it.
@@ -178,18 +221,19 @@ func (s *Service) List(ctx context.Context) (protocol.ProvidersView, error) {
 	if err != nil {
 		return protocol.ProvidersView{}, err
 	}
-	has, err := s.Secrets.Has()
+	keys, err := s.Secrets.All()
 	if err != nil {
 		return protocol.ProvidersView{}, err
 	}
 	out := protocol.ProvidersView{Providers: []protocol.ProviderView{}, Synced: synced, SelfDeviceID: self}
 	for _, p := range resp.Providers {
-		out.Providers = append(out.Providers, view(p, resp.Routes, self, own, has[p.ID]))
+		out.Providers = append(out.Providers, view(p, resp.Routes, self, own, current(keys[p.ID], p)))
 	}
 	return out, nil
 }
 
-// view resolves p for every own device; readiness is only known for this device, which alone knows its keys.
+// view resolves p for every own device; readiness is only known for this device, which alone knows its keys. hasKey is
+// whether this device holds the account's current key.
 func view(p protocol.ProviderConfig, routes []protocol.ProviderDeviceRoute, self string, own []string, hasKey bool) protocol.ProviderView {
 	v := protocol.ProviderView{Provider: p, HasKey: hasKey, Devices: []protocol.ProviderDeviceState{}}
 	v.Self = Resolve(p, routes, self)
@@ -214,7 +258,7 @@ func ready(p protocol.ProviderConfig, st protocol.ProviderDeviceState, self stri
 		return false, "这台设备已关闭这个供应商"
 	case protocol.RouteDirect:
 		if p.Kind == protocol.ProviderAnthropic && !hasKey {
-			return false, "这台设备还没有填写密钥"
+			return false, missingKey(p)
 		}
 		return true, ""
 	}
@@ -237,9 +281,19 @@ func (s *Service) find(ctx context.Context, b Backend, id string) (protocol.Prov
 	return protocol.ProviderConfig{}, nil, ErrNotFound
 }
 
-func configOf(id, home string, req protocol.SaveProviderRequest) protocol.ProviderConfig {
-	return protocol.ProviderConfig{ID: id, Kind: req.Kind, Name: strings.TrimSpace(req.Name), BaseURL: strings.TrimSpace(req.BaseURL),
-		Models: req.Models, HomeDeviceID: home, Revision: req.Revision}
+// configOf is the provider the form at req describes, starting from cur: its ID and home stay, and so does the count
+// of its key unless the form changes it.
+func configOf(cur protocol.ProviderConfig, req protocol.SaveProviderRequest) protocol.ProviderConfig {
+	return protocol.ProviderConfig{ID: cur.ID, Kind: req.Kind, Name: strings.TrimSpace(req.Name), BaseURL: strings.TrimSpace(req.BaseURL),
+		Models: req.Models, HomeDeviceID: cur.HomeDeviceID, Revision: req.Revision, KeyRevision: cur.KeyRevision, KeyCleared: cur.KeyCleared}
+}
+
+// setKey stores k for provider id; an empty one removes the entry.
+func (s *Service) setKey(id string, k Key) error {
+	if k.Value == "" {
+		return s.Secrets.Delete(id)
+	}
+	return s.Secrets.Set(id, k)
 }
 
 // Create sets up a provider with this device as its home; an API provider needs its key here.
@@ -248,17 +302,20 @@ func (s *Service) Create(ctx context.Context, req protocol.SaveProviderRequest) 
 	if err != nil {
 		return protocol.ProviderView{}, err
 	}
-	p := configOf("p_"+randHex(8), self, req)
+	key := strings.TrimSpace(req.APIKey)
+	p := configOf(protocol.ProviderConfig{ID: "p_" + randHex(8), HomeDeviceID: self}, req)
+	if key != "" {
+		p.KeyRevision = 1
+	}
 	p.Revision = 0
 	if err := Validate(p); err != nil {
 		return protocol.ProviderView{}, err
 	}
-	key := strings.TrimSpace(req.APIKey)
 	if p.Kind == protocol.ProviderAnthropic && key == "" {
 		return protocol.ProviderView{}, &ValidationError{"请填写密钥"}
 	}
-	// Key first: a provider whose home has no key would be unusable everywhere.
 	if key != "" {
+		// Key first: a provider whose home has no key would be unusable everywhere.
 		s.mu.Lock()
 		if s.creating == nil {
 			s.creating = map[string]bool{}
@@ -270,7 +327,7 @@ func (s *Service) Create(ctx context.Context, req protocol.SaveProviderRequest) 
 			delete(s.creating, p.ID)
 			s.mu.Unlock()
 		}()
-		if err := s.Secrets.Set(p.ID, key); err != nil {
+		if err := s.Secrets.Set(p.ID, Key{Value: key, Revision: p.KeyRevision, BaseURL: p.BaseURL}); err != nil {
 			return protocol.ProviderView{}, err
 		}
 	}
@@ -282,46 +339,75 @@ func (s *Service) Create(ctx context.Context, req protocol.SaveProviderRequest) 
 	return view(stored, nil, self, own, key != ""), nil
 }
 
-// Update edits the shared config at the revision read; a key given here makes this device reach the provider directly.
+// Update edits the shared config at the revision read. A key typed here or a clear is the whole account's (decision 0108):
+// every device gets the key or loses it, and how any device reaches the provider is not touched.
 func (s *Service) Update(ctx context.Context, id string, req protocol.SaveProviderRequest) (protocol.ProviderView, error) {
 	b, self, own, err := s.account()
 	if err != nil {
 		return protocol.ProviderView{}, err
 	}
-	cur, routes, err := s.find(ctx, b, id)
+	cur, _, err := s.find(ctx, b, id)
 	if err != nil {
 		return protocol.ProviderView{}, err
 	}
-	p := configOf(id, cur.HomeDeviceID, req)
-	if err := Validate(p); err != nil {
+	if err := Validate(configOf(cur, req)); err != nil {
 		return protocol.ProviderView{}, err
 	}
-	stored, err := b.PutProvider(ctx, p)
-	if err != nil {
+	key, clearing := strings.TrimSpace(req.APIKey), req.ClearKey
+	if key == "" && !clearing {
+		if _, err := b.PutProvider(ctx, configOf(cur, req)); err != nil {
+			return protocol.ProviderView{}, err
+		}
+		return s.viewOf(ctx, b, id, self, own)
+	}
+	next := Key{Value: key, Revision: cur.KeyRevision + 1, BaseURL: strings.TrimSpace(req.BaseURL)}
+	if err := s.changeKey(ctx, b, id, cur, req, next); err != nil {
 		return protocol.ProviderView{}, err
 	}
-	key := strings.TrimSpace(req.APIKey)
-	switch {
-	case key != "":
-		if err := s.Secrets.Set(id, key); err != nil {
-			return protocol.ProviderView{}, err
-		}
-		if self != stored.HomeDeviceID {
-			if err := s.setRoute(ctx, b, protocol.ProviderDeviceRoute{ProviderID: id, DeviceID: self, Mode: protocol.RouteDirect}); err != nil {
-				return protocol.ProviderView{}, err
-			}
-		}
-	case req.ClearKey:
-		if err := s.Secrets.Delete(id); err != nil {
-			return protocol.ProviderView{}, err
-		}
-		if st := Resolve(stored, routes, self); st.Explicit && st.Mode == protocol.RouteDirect && self != stored.HomeDeviceID {
-			if err := s.setRoute(ctx, b, protocol.ProviderDeviceRoute{ProviderID: id, DeviceID: self}); err != nil {
-				return protocol.ProviderView{}, err
-			}
-		}
+	if clearing {
+		s.keySync().drop(id)
 	}
 	return s.viewOf(ctx, b, id, self, own)
+}
+
+// changeKey writes a key change through: the key lands here first, the server then counts the next revision with the rest
+// of the form, and SyncKeys carries it on. A server that refuses leaves this device as it was.
+func (s *Service) changeKey(ctx context.Context, b Backend, id string, cur protocol.ProviderConfig, req protocol.SaveProviderRequest, k Key) error {
+	before, _, err := s.Secrets.Get(id)
+	if err != nil {
+		return err
+	}
+	if err := s.setKey(id, k); err != nil {
+		return err
+	}
+	stored, err := s.writeKeyChange(ctx, b, id, cur, req, k.Value == "")
+	if err != nil {
+		return errors.Join(err, s.setKey(id, before))
+	}
+	// Another device's write made the retry land on a later revision.
+	if k.Value != "" && (k.Revision != stored.KeyRevision || k.BaseURL != stored.BaseURL) {
+		return s.setKey(id, Key{Value: k.Value, Revision: stored.KeyRevision, BaseURL: stored.BaseURL})
+	}
+	return nil
+}
+
+// writeKeyChange stores the form with the key change on top of cur. A write another device got in first makes the server
+// refuse; it is made once more on top of that device's write, so the later key wins and the revision counts both.
+func (s *Service) writeKeyChange(ctx context.Context, b Backend, id string, cur protocol.ProviderConfig, req protocol.SaveProviderRequest, cleared bool) (protocol.ProviderConfig, error) {
+	write := func(revision int64) (protocol.ProviderConfig, error) {
+		p := configOf(cur, req)
+		p.Revision, p.KeyRevision, p.KeyCleared = revision, cur.KeyRevision+1, cleared
+		return b.PutProvider(ctx, p)
+	}
+	stored, err := write(req.Revision)
+	var refused interface{ HTTPStatus() int }
+	if err == nil || !errors.As(err, &refused) || refused.HTTPStatus() != http.StatusConflict {
+		return stored, err
+	}
+	if cur, _, err = s.find(ctx, b, id); err != nil {
+		return protocol.ProviderConfig{}, err
+	}
+	return write(cur.Revision)
 }
 
 func (s *Service) viewOf(ctx context.Context, b Backend, id, self string, own []string) (protocol.ProviderView, error) {
@@ -329,11 +415,11 @@ func (s *Service) viewOf(ctx context.Context, b Backend, id, self string, own []
 	if err != nil {
 		return protocol.ProviderView{}, err
 	}
-	_, hasKey, err := s.Secrets.Get(id)
+	k, _, err := s.Secrets.Get(id)
 	if err != nil {
 		return protocol.ProviderView{}, err
 	}
-	return view(p, routes, self, own, hasKey), nil
+	return view(p, routes, self, own, current(k, p)), nil
 }
 
 // Delete removes the provider for the whole account and this device's key for it.
@@ -345,6 +431,7 @@ func (s *Service) Delete(ctx context.Context, id string, revision int64) error {
 	if err := b.DeleteProvider(ctx, id, revision); err != nil {
 		return err
 	}
+	s.keySync().drop(id)
 	return s.Secrets.Delete(id)
 }
 
@@ -407,15 +494,14 @@ func (s *Service) Launch(ctx context.Context, taskID, id string) (Launch, error)
 }
 
 func (s *Service) directEnv(p protocol.ProviderConfig) ([]string, error) {
-	key, _, err := s.Secrets.Get(p.ID)
+	k, _, err := s.Secrets.Get(p.ID)
 	if err != nil {
 		return nil, err
 	}
-	env, err := Env(p, key)
-	if errors.Is(err, ErrNoKey) {
-		return nil, &ServiceError{409, ErrNoKey.Error()}
+	if p.Kind == protocol.ProviderAnthropic && !current(k, p) {
+		return nil, &ServiceError{http.StatusConflict, missingKey(p)}
 	}
-	return env, err
+	return Env(p, k.Value)
 }
 
 func randHex(n int) string {
@@ -463,12 +549,15 @@ func (s *Service) probeKey(ctx context.Context, req protocol.ProbeProviderReques
 		if !probesHere(p, routes, self) {
 			return "", &ServiceError{409, "这台电脑不直接连接这个供应商，请在填了密钥的设备上获取或测试"}
 		}
-		key, _, err := s.Secrets.Get(p.ID)
+		k, _, err := s.Secrets.Get(p.ID)
 		if err != nil {
 			return "", err
 		}
-		if key != "" {
-			return key, nil
+		if p.Kind == protocol.ProviderAnthropic && !current(k, p) {
+			return "", &ServiceError{409, missingKey(p)}
+		}
+		if k.Value != "" {
+			return k.Value, nil
 		}
 	}
 	if req.Kind == protocol.ProviderLocal {

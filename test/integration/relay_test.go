@@ -14,17 +14,25 @@ import (
 )
 
 // startRelayOnlyServer runs rift-server with no Tailscale OAuth credentials at all (decision 0047).
+// startRelayOnlyServer runs a rift-server without tailnet and returns the base URL of one started fresh.
 func startRelayOnlyServer(t *testing.T) string {
 	t.Helper()
+	base, _, _ := startRelayOnlyServerDir(t)
+	return base
+}
+
+// startRelayOnlyServerDir is startRelayOnlyServer for a test that also needs the server's files and what it logged.
+func startRelayOnlyServerDir(t *testing.T) (base, data string, logged *lockedBuffer) {
+	t.Helper()
 	bin := buildVersioned(t, "rift/cmd/rift-server", "rift-server")
-	data := t.TempDir()
+	data = t.TempDir()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	addr := l.Addr().String()
 	l.Close()
-	base := "http://" + addr
+	base = "http://" + addr
 
 	initCmd := exec.Command(bin, "init", "--admin", adminLogin, "--data-dir", data, "--public-url", base)
 	initCmd.Stdin = strings.NewReader(adminPassword + "\n" + adminPassword + "\n")
@@ -41,6 +49,8 @@ func startRelayOnlyServer(t *testing.T) string {
 		}
 	}
 	cmd.Env = append(env, testIters)
+	logged = &lockedBuffer{}
+	cmd.Stdout, cmd.Stderr = logged, logged
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +66,7 @@ func startRelayOnlyServer(t *testing.T) string {
 		resp.Body.Close()
 		return resp.StatusCode == 200
 	})
-	return base
+	return base, data, logged
 }
 
 func TestPureRelayServerAndTwoDevices(t *testing.T) {

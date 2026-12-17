@@ -7,8 +7,10 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"rift/internal/auth"
+	"rift/internal/devices"
 	"rift/internal/protocol"
 	"rift/internal/providers"
 )
@@ -20,6 +22,27 @@ type fakeProviders struct {
 	calls  int
 	// relayed lists each model relay the service was asked for, as "<provider> <path>".
 	relayed []string
+	// received lists each key push the service was asked to take.
+	received []keyPush
+	// syncs hears of each run asked of the service; nil drops the request.
+	syncs chan struct{}
+}
+
+type keyPush struct {
+	id   string
+	push protocol.ProviderKeyPush
+}
+
+func (f *fakeProviders) SyncKeys(context.Context) {
+	if f.syncs != nil {
+		f.syncs <- struct{}{}
+	}
+}
+
+func (f *fakeProviders) ReceiveKey(_ context.Context, id string, push protocol.ProviderKeyPush) error {
+	f.calls++
+	f.received = append(f.received, keyPush{id, push})
+	return f.err
 }
 
 func (f *fakeProviders) List(context.Context) (protocol.ProvidersView, error) {
@@ -189,4 +212,114 @@ func TestProviderProbeReplies(t *testing.T) {
 			}
 		}
 	}
+}
+
+const keyBody = `{"api_key":"sk-1","key_revision":2,"base_url":"https://a.example.com"}`
+
+// Only the account's own computers and servers hand each other keys (decision 0108): not the web gateway, which holds
+// none, not a phone, not a device someone else shared. The local socket has no such route at all.
+func TestProviderKeyOnlyFromOwnComputers(t *testing.T) {
+	f := &fakeProviders{}
+	dir := devices.NewDirectory(nil)
+	add := func(id, kind string, mine bool) {
+		dir.Offline(protocol.Info{DeviceID: id, Name: id}, devices.Meta{Kind: kind, Mine: mine}, "")
+	}
+	add("nA", protocol.KindComputer, true)
+	add("nPhone", protocol.KindPhone, true)
+	add("nShared", protocol.KindServer, false)
+	info := func(*http.Request) protocol.Info { return protocol.Info{} }
+	h := Handler(info, Services{Remote: true, Providers: f, Joined: fixed(Joined{Devices: dir})})
+	call := func(p auth.Principal, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPut, "/v1/provider-key/p_1", strings.NewReader(body))
+		r = r.WithContext(auth.WithPrincipal(r.Context(), p))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	own := auth.Principal{UserID: "u_me", Owner: true, Device: "nA"}
+	if rec := call(own, keyBody); rec.Code != http.StatusNoContent {
+		t.Fatalf("own computer = %d %s", rec.Code, rec.Body)
+	}
+	if len(f.received) != 1 || f.received[0].id != "p_1" || f.received[0].push != (protocol.ProviderKeyPush{APIKey: "sk-1", KeyRevision: 2, BaseURL: "https://a.example.com"}) {
+		t.Fatalf("received = %+v", f.received)
+	}
+	// The receiver's own words go back to the device that pushes.
+	f.err = &providers.ServiceError{Status: http.StatusConflict, Msg: "密钥的版本比服务端记录的新，稍后再同步"}
+	if rec := call(own, keyBody); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "版本比服务端记录的新") {
+		t.Fatalf("a push that is doubted = %d %s", rec.Code, rec.Body)
+	}
+	// A field this riftd does not know means something else by the request.
+	f.err, f.received = nil, nil
+	if rec := call(own, `{"api_key":"sk-1","key_revision":2,"base_url":"https://a.example.com","extra":1}`); rec.Code != http.StatusBadRequest || len(f.received) != 0 {
+		t.Fatalf("unknown field = %d %s, reached the service: %+v", rec.Code, rec.Body, f.received)
+	}
+	if rec := call(own, `{"api_key"`); rec.Code != http.StatusBadRequest || len(f.received) != 0 {
+		t.Fatalf("broken body = %d %s", rec.Code, rec.Body)
+	}
+	for name, p := range map[string]auth.Principal{
+		"the web gateway":            {UserID: "u_me", Owner: true, Device: protocol.WebGatewayDeviceID},
+		"a phone":                    {UserID: "u_me", Owner: true, Device: "nPhone"},
+		"a device shared by someone": {UserID: "u_me", Owner: true, Device: "nShared"},
+		"an unknown device":          {UserID: "u_me", Owner: true, Device: "nElsewhere"},
+		"a delegated request":        {UserID: "u_me", Owner: true, Device: "nA", Delegated: true},
+		"a shared user":              {UserID: "u_amy", Device: "nAmy"},
+	} {
+		if rec := call(p, keyBody); rec.Code != http.StatusForbidden {
+			t.Errorf("%s = %d %s", name, rec.Code, rec.Body)
+		}
+	}
+	if len(f.received) != 0 {
+		t.Fatalf("a refused caller pushed a key: %+v", f.received)
+	}
+	rec := httptest.NewRecorder()
+	auth.Local(Handler(info, Services{Providers: f})).ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/v1/provider-key/p_1", strings.NewReader(keyBody)))
+	if rec.Code != http.StatusNotFound || len(f.received) != 0 {
+		t.Fatalf("local key push = %d %s", rec.Code, rec.Body)
+	}
+}
+
+// A key saved or cleared on this device is carried to the other devices once the save went through; the person saving
+// does not wait for that, and a refused save carries nothing.
+func TestProviderSaveCarriesKeysOn(t *testing.T) {
+	f := &fakeProviders{syncs: make(chan struct{}, 8)}
+	h := auth.Local(Handler(func(*http.Request) protocol.Info { return protocol.Info{} }, Services{Providers: f}))
+	synced := func(what string) {
+		t.Helper()
+		select {
+		case <-f.syncs:
+		case <-time.After(2 * time.Second):
+			t.Fatalf("no run followed %s", what)
+		}
+	}
+	quiet := func(what string) {
+		t.Helper()
+		select {
+		case <-f.syncs:
+			t.Fatalf("a run followed %s", what)
+		case <-time.After(30 * time.Millisecond):
+		}
+	}
+	for _, c := range []struct{ method, path, body string }{
+		{"POST", "/v1/providers", `{"kind":"api_anthropic","api_key":"sk-1"}`},
+		{"PUT", "/v1/providers/p_1", `{"api_key":"sk-1"}`},
+		{"PUT", "/v1/providers/p_1", `{"clear_key":true}`},
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(c.method, c.path, strings.NewReader(c.body)))
+		synced(c.method + " " + c.path)
+	}
+	for _, c := range []struct{ method, path, body string }{
+		{"PUT", "/v1/providers/p_1", `{"name":"新名字"}`},
+		{"DELETE", "/v1/providers/p_1?revision=1", ``},
+		{"PUT", "/v1/providers/p_1/route", `{"device_id":"d","mode":"off"}`},
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(c.method, c.path, strings.NewReader(c.body)))
+		quiet(c.method + " " + c.path)
+	}
+	// A save the server refused has changed no key.
+	f.err = errors.New("连不上服务端")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("PUT", "/v1/providers/p_1", strings.NewReader(`{"api_key":"sk-1"}`)))
+	quiet("a refused save")
 }
