@@ -19,6 +19,8 @@ docs_only() {
 }
 
 code_commit() {
+  # e2e-ci makes sure its snapshot gets a run of its own.
+  [ "${RIFT_CI_EXACT:-0}" = 1 ] && return
   local c="$commit"
   while docs_only "$c"; do c="$(git rev-parse "$c^")"; done
   if [ "$c" != "$commit" ]; then
