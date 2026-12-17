@@ -11,10 +11,29 @@ full="${RIFT_CI_FULL:-0}"
 limit=$((${RIFT_E2E_QUEUE_MINUTES:-15} * 60))
 mac=e2e-macos
 
+# Commits that change only docs and designs start no CI (paths-ignore in ci.yml, decision 0113; keep the two
+# lists the same). Such a commit has the code of its nearest ancestor that changed code, so that run answers.
+docs_only() {
+  [ "$(git rev-list --parents -n 1 "$1" | wc -w)" -eq 2 ] &&
+    git diff --quiet "$1^" "$1" -- . ':(exclude)docs' ':(exclude).artideck' ':(exclude,glob)**/*.md'
+}
+
+code_commit() {
+  local c="$commit"
+  while docs_only "$c"; do c="$(git rev-parse "$c^")"; done
+  if [ "$c" != "$commit" ]; then
+    echo "${commit:0:7} 只改了文档和设计稿，不跑 CI；代码和 ${c:0:7} 相同，沿用它的 CI 结果"
+    commit="$c"
+  fi
+}
+
 find_run() {
+  code_commit
   run=""
   for _ in $(seq 1 60); do
     run="$(gh run list --workflow ci --branch "$branch" --commit "$commit" --limit 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)"
+    # The code commit's run may be on another branch (dev, or the branch a snapshot of e2e-ci was cut from).
+    [ -n "$run" ] || run="$(gh run list --workflow ci --commit "$commit" --limit 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)"
     [ -n "$run" ] && break
     sleep 5
   done

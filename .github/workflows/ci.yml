@@ -2,9 +2,9 @@ name: ci
 
 on:
   push:
-    paths-ignore: ['docs/**', '**/*.md']
+    paths-ignore: ['docs/**', '.artideck/**', '**/*.md']
   pull_request:
-    paths-ignore: ['docs/**', '**/*.md']
+    paths-ignore: ['docs/**', '.artideck/**', '**/*.md']
   workflow_dispatch:
 
 # A newer push to the same branch makes the older run pointless.
