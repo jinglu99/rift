@@ -98,7 +98,19 @@ func (m *Manager) probeCommands(ctx context.Context, ad agent.Adapter, key, work
 	}
 	pctx, cancel := context.WithTimeout(ctx, m.commandsTimeout)
 	defer cancel()
-	list, err := ad.Commands(pctx, workdir)
+	var (
+		list []protocol.SlashCommand
+		err  error
+	)
+	if lister, ok := ad.(agent.EnvCommandLister); ok {
+		var baseEnv []string
+		baseEnv, err = m.prepareAgentEnv(pctx, ad.Kind(), workdir, workdir)
+		if err == nil {
+			list, err = lister.CommandsWithEnv(pctx, workdir, baseEnv)
+		}
+	} else {
+		list, err = ad.Commands(pctx, workdir)
+	}
 	if errors.Is(err, agent.ErrNotImplemented) {
 		list, err = []protocol.SlashCommand{}, nil
 	}

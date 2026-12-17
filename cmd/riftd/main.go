@@ -410,7 +410,14 @@ func up(args []string) error {
 	defer installer.Close()
 	agentHost := remoteagent.NewHost(remoteagent.HostOptions{DataDir: *dataDir, Home: home, Adapters: adapters,
 		// Whoever borrows this device's agent gets neither the owner's library nor what the agents installed here.
-		Extensions: func(context.Context) *agent.Extensions { return extensions.HostOnly(home) }})
+		Extensions: func(context.Context) *agent.Extensions { return extensions.HostOnly(home) },
+		PrepareEnv: func(ctx context.Context, kind protocol.AgentKind, dir string) ([]string, error) {
+			return agent.PrepareEnv(ctx, agent.EnvInitRequest{
+				Agent:        kind,
+				Dir:          dir,
+				DeviceScript: wd.DeviceAgentEnv().Agents[kind],
+			})
+		}})
 	defer agentHost.Close()
 	selfID := func() string {
 		if m := acct.Load(); m != nil {

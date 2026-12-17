@@ -48,6 +48,8 @@ type HostOptions struct {
 	IdleTimeout time.Duration
 	// Extensions hides what the agents installed on this device from hosted runs; nil leaves them loaded.
 	Extensions func(ctx context.Context) *agent.Extensions
+	// PrepareEnv prepares this host device's default agent startup environment (decision 0118).
+	PrepareEnv func(ctx context.Context, kind protocol.AgentKind, dir string) ([]string, error)
 }
 
 type callResult struct {
@@ -384,6 +386,18 @@ func (h *Host) handleOpen(w http.ResponseWriter, r *http.Request, p auth.Princip
 		writeJSONResp(w, http.StatusInternalServerError, Response{Error: "写入隧道配置失败"})
 		return
 	}
+	var baseEnv []string
+	if h.opt.PrepareEnv != nil {
+		var err error
+		if baseEnv, err = h.opt.PrepareEnv(r.Context(), req.Agent, shadowDir); err != nil {
+			_ = tunnel.Close()
+			_ = evlog.Close()
+			_ = os.Remove(logPath)
+			_ = os.Remove(mcpPath)
+			writeJSONResp(w, http.StatusInternalServerError, Response{Error: err.Error()})
+			return
+		}
+	}
 	spec := agent.SessionSpec{
 		SessionID:       req.SessionID,
 		Resume:          req.Resume,
@@ -394,6 +408,7 @@ func (h *Host) handleOpen(w http.ResponseWriter, r *http.Request, p auth.Princip
 		DisallowedTools: builtInDisallowedTools,
 		MCPConfig:       mcpPath,
 		StrictMCPConfig: true,
+		BaseEnv:         baseEnv,
 	}
 	if h.opt.Extensions != nil {
 		spec.Extensions = h.opt.Extensions(r.Context())

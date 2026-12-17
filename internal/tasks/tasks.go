@@ -65,6 +65,8 @@ type Options struct {
 	StepTimeout time.Duration
 	// InitScriptTimeout stops a project init script that runs longer than this.
 	InitScriptTimeout time.Duration
+	// EnvInitTimeout stops an agent startup environment script that runs longer than this.
+	EnvInitTimeout time.Duration
 	// SideTimeout is how long a side question may wait for its answer.
 	SideTimeout time.Duration
 	// DataDir holds riftd's data including the attachments/ directory; empty disables attachment storage.
@@ -226,6 +228,9 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	}
 	if opt.InitScriptTimeout == 0 {
 		opt.InitScriptTimeout = initScriptTimeout
+	}
+	if opt.EnvInitTimeout == 0 {
+		opt.EnvInitTimeout = agent.DefaultEnvInitTimeout
 	}
 	if opt.SideTimeout == 0 {
 		opt.SideTimeout = 5 * time.Minute
@@ -549,7 +554,7 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 		if t.t.Chat {
 			_ = os.Remove(t.t.Workdir)
 		}
-		return protocol.Task{}, &UserError{err.Error()}
+		return abandon(&UserError{err.Error()})
 	}
 	if err := m.withExtensions(ctx, t, &spec, false); err != nil {
 		release()
@@ -794,6 +799,20 @@ func (m *Manager) providerUsable(ctx context.Context, by Creator, kind protocol.
 // route again, since keys and routes may change between turns.
 func (m *Manager) spec(ctx context.Context, t *task, resume bool) (agent.SessionSpec, func(), error) {
 	spec := m.specOf(t, resume)
+	if t.t.AgentDeviceID == "" {
+		lookup := t.t.Workdir
+		switch {
+		case t.t.Chat:
+			lookup = ""
+		case t.t.WorktreeOf != "":
+			lookup = t.t.WorktreeOf
+		}
+		baseEnv, err := m.prepareAgentEnv(ctx, t.t.Agent, t.t.Workdir, lookup)
+		if err != nil {
+			return spec, nothing, err
+		}
+		spec.BaseEnv = baseEnv
+	}
 	if t.t.ProviderID == "" {
 		return spec, nothing, nil
 	}

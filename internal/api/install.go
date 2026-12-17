@@ -74,10 +74,22 @@ func (s Services) agentLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	home, _ := os.UserHomeDir()
+	var baseEnv []string
+	if s.Tasks != nil {
+		baseEnv, err = s.Tasks.PrepareDeviceAgentEnv(r.Context(), kind, home)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if baseEnv != nil {
+			// OAuth login must never carry ANTHROPIC_BASE_URL (decision 0071).
+			baseEnv = agent.StripEnvKeys(baseEnv, "ANTHROPIC_BASE_URL")
+		}
+	}
 	key := "agent-login:" + string(kind)
 	q := r.URL.Query()
 	since, _ := strconv.ParseInt(q.Get("since"), 10, 64)
-	a, hello, replay, err := s.Terminals.AttachCommand(key, append([]string{path}, args...), agentinstall.LoginEnv[kind], home, dim(q.Get("cols")), dim(q.Get("rows")), q.Get("session"), max(since, 0))
+	a, hello, replay, err := s.Terminals.AttachCommandWithBaseEnv(key, append([]string{path}, args...), baseEnv, agentinstall.LoginEnv[kind], home, dim(q.Get("cols")), dim(q.Get("rows")), q.Get("session"), max(since, 0))
 	switch {
 	case errors.Is(err, terminal.ErrTooMany):
 		writeError(w, http.StatusTooManyRequests, err.Error())

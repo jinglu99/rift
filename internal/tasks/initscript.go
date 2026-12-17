@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -53,13 +54,20 @@ func (m *Manager) Projects(ctx context.Context) ([]protocol.Project, error) {
 }
 
 func (m *Manager) UpdateProject(ctx context.Context, req protocol.UpdateProjectRequest) (protocol.Project, error) {
-	p, err := m.opt.Workdirs.UpdateProject(req.Path, req.Name, req.InitScript)
+	p, err := m.opt.Workdirs.UpdateProjectSettings(req)
 	var ne *workdirs.NameError
 	if errors.As(err, &ne) {
 		return protocol.Project{}, &UserError{ne.Msg}
 	}
+	var ae *workdirs.AgentEnvError
+	if errors.As(err, &ae) {
+		return protocol.Project{}, &UserError{ae.Msg}
+	}
 	if err != nil {
 		return protocol.Project{}, err
+	}
+	if req.AgentStartupEnv != nil {
+		m.clearCommandCache(p.Path)
 	}
 	all, err := m.Projects(ctx)
 	if err != nil {
@@ -71,6 +79,115 @@ func (m *Manager) UpdateProject(ctx context.Context, req protocol.UpdateProjectR
 		}
 	}
 	return p, nil
+}
+
+// DeviceAgentEnv returns this device's default startup environment scripts per agent.
+func (m *Manager) DeviceAgentEnv() protocol.DeviceAgentEnv {
+	return m.opt.Workdirs.DeviceAgentEnv()
+}
+
+// SetDeviceAgentEnv replaces this device's default startup environment scripts per agent and clears command cache.
+func (m *Manager) SetDeviceAgentEnv(_ context.Context, req protocol.DeviceAgentEnv) (protocol.DeviceAgentEnv, error) {
+	got, err := m.opt.Workdirs.SetDeviceAgentEnv(req.Agents)
+	var ae *workdirs.AgentEnvError
+	if errors.As(err, &ae) {
+		return protocol.DeviceAgentEnv{}, &UserError{ae.Msg}
+	}
+	if err != nil {
+		return protocol.DeviceAgentEnv{}, err
+	}
+	m.clearCommandCache("")
+	return got, nil
+}
+
+// TestAgentEnv tests an unsaved device or project startup environment script and returns sanitized variable names only.
+func (m *Manager) TestAgentEnv(ctx context.Context, req protocol.TestAgentEnvRequest) (protocol.TestAgentEnvResponse, error) {
+	if !req.Agent.Valid() {
+		return protocol.TestAgentEnvResponse{}, &UserError{"不支持的 Agent：" + string(req.Agent)}
+	}
+	switch req.Scope {
+	case protocol.AgentEnvScopeDevice:
+		dir, _ := os.UserHomeDir()
+		if dir == "" {
+			dir = os.TempDir()
+		}
+		return agent.TestEnv(ctx, agent.EnvInitRequest{
+			Agent:        req.Agent,
+			Dir:          dir,
+			DeviceScript: req.Script,
+			Timeout:      m.opt.EnvInitTimeout,
+		}), nil
+	case protocol.AgentEnvScopeProject:
+		if strings.TrimSpace(req.ProjectPath) == "" {
+			return protocol.TestAgentEnvResponse{}, &UserError{"缺少项目路径"}
+		}
+		proj, ok := m.opt.Workdirs.ProjectFor(req.ProjectPath)
+		if !ok {
+			return protocol.TestAgentEnvResponse{}, workdirs.ErrNotProject
+		}
+		devScript := ""
+		if !req.NoInherit {
+			devScript = m.opt.Workdirs.DeviceAgentEnv().Agents[req.Agent]
+		}
+		return agent.TestEnv(ctx, agent.EnvInitRequest{
+			Agent:         req.Agent,
+			Dir:           proj.Path,
+			ProjectPath:   proj.Path,
+			DeviceScript:  devScript,
+			ProjectScript: req.Script,
+			Timeout:       m.opt.EnvInitTimeout,
+		}), nil
+	default:
+		return protocol.TestAgentEnvResponse{}, &UserError{"scope 只能是 device 或 project"}
+	}
+}
+
+// PrepareDeviceAgentEnv runs only this device's default startup environment script for kind (used by agent login & remote host).
+func (m *Manager) PrepareDeviceAgentEnv(ctx context.Context, kind protocol.AgentKind, dir string) ([]string, error) {
+	devScript := m.opt.Workdirs.DeviceAgentEnv().Agents[kind]
+	return agent.PrepareEnv(ctx, agent.EnvInitRequest{
+		Agent:        kind,
+		Dir:          dir,
+		DeviceScript: devScript,
+		Timeout:      m.opt.EnvInitTimeout,
+	})
+}
+
+func (m *Manager) prepareAgentEnv(ctx context.Context, kind protocol.AgentKind, workdir, projectLookupDir string) ([]string, error) {
+	devScript, projScript, projPath, _ := m.opt.Workdirs.EffectiveAgentEnv(projectLookupDir, kind)
+	return agent.PrepareEnv(ctx, agent.EnvInitRequest{
+		Agent:         kind,
+		Dir:           workdir,
+		ProjectPath:   projPath,
+		DeviceScript:  devScript,
+		ProjectScript: projScript,
+		Timeout:       m.opt.EnvInitTimeout,
+	})
+}
+
+func (m *Manager) clearCommandCache(projectPath string) {
+	m.cmdMu.Lock()
+	defer m.cmdMu.Unlock()
+	if projectPath == "" {
+		clear(m.cmdCache)
+		return
+	}
+	for k := range m.cmdCache {
+		_, rest, ok := strings.Cut(k, "\x00")
+		if !ok {
+			delete(m.cmdCache, k)
+			continue
+		}
+		dir, _, _ := strings.Cut(rest, "\x00")
+		realDir, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			realDir = dir
+		}
+		if dir == projectPath || strings.HasPrefix(dir, projectPath+string(os.PathSeparator)) ||
+			realDir == projectPath || strings.HasPrefix(realDir, projectPath+string(os.PathSeparator)) {
+			delete(m.cmdCache, k)
+		}
+	}
 }
 
 // initScript returns the script a new task in workdir runs first, and the project it belongs to.

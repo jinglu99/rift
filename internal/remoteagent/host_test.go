@@ -574,3 +574,42 @@ func TestHostedClaudeHidesHostSetup(t *testing.T) {
 		t.Fatalf("hosted run loaded the host's plugins: %s", argv)
 	}
 }
+
+func TestHostAppliesDeviceStartupEnvAndFailsOnError(t *testing.T) {
+	// Success: host prepares its own device startup env and injects into hosted Claude (OAuth strips ANTHROPIC_BASE_URL).
+	p := newPair(t, auth.Principal{UserID: "u_me", Owner: true, Device: "dev-a"}, func(h *HostOptions, _ *tasks.Options) {
+		h.PrepareEnv = func(ctx context.Context, kind protocol.AgentKind, dir string) ([]string, error) {
+			return agent.PrepareEnv(ctx, agent.EnvInitRequest{
+				Agent:        kind,
+				Dir:          dir,
+				DeviceScript: "export HTTPS_PROXY=http://127.0.0.1:7899\nexport ANTHROPIC_BASE_URL=https://should-be-stripped.example",
+			})
+		}
+	})
+	task, err := p.m.Create(context.Background(), protocol.CreateTaskRequest{
+		Workdir: p.workdir, Agent: protocol.AgentClaudeCode, AgentDeviceID: "dev-b",
+		PermissionMode: protocol.PermissionAsk, Prompt: "[[env]]", ClientMsgID: msgID(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.wait(t, task.ID, protocol.TaskIdle)
+	got := lastText(p.events(t, task.ID))
+	if !strings.Contains(got, "ANTHROPIC_BASE_URL=-") {
+		t.Fatalf("hosted OAuth run kept ANTHROPIC_BASE_URL: %q", got)
+	}
+
+	// Failure: host returns error and leaves no open runs.
+	pFail := newPair(t, auth.Principal{UserID: "u_me", Owner: true, Device: "dev-a"}, func(h *HostOptions, _ *tasks.Options) {
+		h.PrepareEnv = func(context.Context, protocol.AgentKind, string) ([]string, error) {
+			return nil, &agent.EnvInitError{Msg: "Agent 启动环境初始化失败（退出码 3）", ExitCode: 3}
+		}
+	})
+	st, resp := pFail.raw(t, Request{Op: OpOpen, RunID: "r_fail", SessionID: "s_fail", Agent: protocol.AgentClaudeCode})
+	if st != http.StatusInternalServerError || resp.OK || resp.Error != "Agent 启动环境初始化失败（退出码 3）" {
+		t.Fatalf("failed host open = %d %+v", st, resp)
+	}
+	if n := len(pFail.host.runs); n != 0 {
+		t.Fatalf("failed host open left %d runs", n)
+	}
+}

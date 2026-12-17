@@ -573,3 +573,20 @@ func TestDirectoryRemembersPathAndLatency(t *testing.T) {
 		t.Fatalf("offline = %+v", dev)
 	}
 }
+
+func TestForwardableAgentEnvRoutes(t *testing.T) {
+	for _, tc := range []struct {
+		method, path string
+		want         bool
+	}{
+		{http.MethodGet, "/v1/agent-env", true},
+		{http.MethodPut, "/v1/agent-env", true},
+		{http.MethodDelete, "/v1/agent-env", false},
+		{http.MethodPost, "/v1/agent-env/test", true},
+		{http.MethodGet, "/v1/agent-env/test", false},
+	} {
+		if got := forwardable(tc.method, tc.path); got != tc.want {
+			t.Errorf("forwardable(%s, %s) = %v, want %v", tc.method, tc.path, got, tc.want)
+		}
+	}
+}

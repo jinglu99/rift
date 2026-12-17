@@ -175,6 +175,10 @@ func forwardable(method, path string) bool {
 		return method == http.MethodPatch || method == http.MethodDelete
 	case path == "/v1/projects":
 		return method == http.MethodGet || method == http.MethodPut
+	case path == "/v1/agent-env":
+		return method == http.MethodGet || method == http.MethodPut
+	case path == "/v1/agent-env/test":
+		return method == http.MethodPost
 	case path == "/v1/tasks":
 		return method == http.MethodGet || method == http.MethodPost
 	case strings.HasPrefix(path, "/v1/agents/") && strings.HasSuffix(path, "/install"):

@@ -221,6 +221,25 @@ func (s Services) mount(mux *http.ServeMux) {
 		p, err := s.Tasks.UpdateProject(r.Context(), req)
 		reply(w, http.StatusOK, p, err)
 	}))
+	mux.Handle("GET /v1/agent-env", ownerGuard(agentEnvOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, s.Tasks.DeviceAgentEnv())
+	}))
+	mux.Handle("PUT /v1/agent-env", ownerGuard(agentEnvOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.DeviceAgentEnv
+		if !decode(w, r, &req) {
+			return
+		}
+		got, err := s.Tasks.SetDeviceAgentEnv(r.Context(), req)
+		reply(w, http.StatusOK, got, err)
+	}))
+	mux.Handle("POST /v1/agent-env/test", ownerGuard(agentEnvOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.TestAgentEnvRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		res, err := s.Tasks.TestAgentEnv(r.Context(), req)
+		reply(w, http.StatusOK, res, err)
+	}))
 	mux.Handle("POST /v1/tasks/{id}/init-script/retry", ownerOnly(func(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusAccepted, struct{}{}, s.Tasks.RetryInitScript(r.Context(), r.PathValue("id")))
 	}))
@@ -428,6 +447,7 @@ func (s Services) mount(mux *http.ServeMux) {
 
 // ownerOnly guards routes that read init scripts or change project settings: running a script is running a command.
 const projectsOwnerOnly = "只有设备主人能查看和修改项目设置"
+const agentEnvOwnerOnly = "只有设备主人能查看和修改 Agent 启动环境"
 
 func ownerOnly(h http.HandlerFunc) http.Handler {
 	return ownerGuard(projectsOwnerOnly, h)
@@ -467,7 +487,7 @@ func settingsOwner(h http.HandlerFunc) http.Handler {
 
 func ownerGuard(msg string, h http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if p, ok := auth.From(r.Context()); !ok || !p.Owner {
+		if p, ok := auth.From(r.Context()); !ok || !p.Owner || p.Delegated {
 			writeError(w, http.StatusForbidden, msg)
 			return
 		}
