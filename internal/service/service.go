@@ -157,7 +157,7 @@ func Info(goos, home, self string) protocol.ServiceInfo {
 	case registered(goos, home, self):
 		return protocol.ServiceInfo{Installed: true, ManagedBy: protocol.ManagedByScript}
 	}
-	return protocol.ServiceInfo{}
+	return protocol.ServiceInfo{ManagedBy: protocol.ManagedByManual}
 }
 
 // bundled reports whether self is the riftd inside the desktop app's package.
