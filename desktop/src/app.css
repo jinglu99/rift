@@ -3723,6 +3723,7 @@ input.pv-fi:focus,
   align-items: center;
   gap: 8px;
   margin-top: 12px;
+}
 /* How this computer reaches the other devices (artboard settings-redesign topo-graph). */
 .topo {
   overflow: hidden;
