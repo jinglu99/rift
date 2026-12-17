@@ -13,6 +13,7 @@ import type {
   ContextUsage,
   CreateTaskRequest,
   Device,
+  DeviceAgentEnv,
   DeviceSettings,
   ReadDirs,
   Extension,
@@ -42,6 +43,8 @@ import type {
   StepOutput,
   Task,
   TaskSearchHit,
+  TestAgentEnvRequest,
+  TestAgentEnvResponse,
   UpdateProjectRequest,
   FolderList,
 } from '../../shared/types';
@@ -101,6 +104,15 @@ export type Rift = {
     device: string,
     req: UpdateProjectRequest,
   ): Promise<Reply<Project>>;
+  deviceAgentEnv(device: string): Promise<Reply<DeviceAgentEnv>>;
+  setDeviceAgentEnv(
+    device: string,
+    req: DeviceAgentEnv,
+  ): Promise<Reply<DeviceAgentEnv>>;
+  testAgentEnv(
+    device: string,
+    req: TestAgentEnvRequest,
+  ): Promise<Reply<TestAgentEnvResponse>>;
   // Reveals a project of this device in Finder; any other path is ignored.
   showInFolder(path: string): Promise<void>;
   // Model providers as that device sees them; '' is this device.

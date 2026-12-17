@@ -120,6 +120,11 @@ const entries: {
     label: '初始化脚本',
     words: '脚本 初始化 依赖 安装 npm',
   },
+  {
+    cat: 'projects',
+    label: '项目 Agent 启动环境',
+    words: 'agent 启动 环境 代理 proxy 环境变量 脚本 初始化 继承',
+  },
   { cat: 'projects', label: '移除项目', words: '删除 移除 项目' },
   {
     cat: 'devices',
@@ -137,6 +142,11 @@ const entries: {
     cat: 'devices',
     label: 'Agent 登录状态',
     words: 'agent claude code agy 安装 登录 token 过期 额度',
+  },
+  {
+    cat: 'devices',
+    label: 'Agent 启动环境（设备默认）',
+    words: 'agent 启动 环境 代理 proxy 环境变量 脚本 初始化 默认',
   },
   {
     cat: 'profiles',

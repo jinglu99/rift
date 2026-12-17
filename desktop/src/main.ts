@@ -36,6 +36,7 @@ import { ensureService, type ServiceState, systemDeps } from './service';
 import type {
   AttachmentRef,
   CreateTaskRequest,
+  DeviceAgentEnv,
   DeviceSettings,
   ForkTaskRequest,
   Info,
@@ -47,6 +48,7 @@ import type {
   ProviderDeviceRoute,
   SaveProviderRequest,
   SendMessageRequest,
+  TestAgentEnvRequest,
   UpdateProjectRequest,
 } from '../../shared/types';
 
@@ -238,6 +240,19 @@ app.whenReady().then(() => {
     'riftd:update-project',
     (_e, device: string, req: UpdateProjectRequest) =>
       call(routes.updateProject(device, req)),
+  );
+  ipcMain.handle('riftd:device-agent-env', (_e, device: string) =>
+    call(routes.deviceAgentEnv(device)),
+  );
+  ipcMain.handle(
+    'riftd:set-device-agent-env',
+    (_e, device: string, req: DeviceAgentEnv) =>
+      call(routes.setDeviceAgentEnv(device, req)),
+  );
+  ipcMain.handle(
+    'riftd:test-agent-env',
+    (_e, device: string, req: TestAgentEnvRequest) =>
+      call(routes.testAgentEnv(device, req)),
   );
   // Only paths riftd lists as this device's projects, so the renderer cannot point Finder anywhere.
   ipcMain.handle('rift:show-in-folder', async (_e, dir: unknown) => {

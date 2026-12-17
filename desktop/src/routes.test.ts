@@ -8,6 +8,62 @@ describe('routes', () => {
   const cases: [string, Route | string | null, Route | string | null][] = [
     ['info', routes.info(), { method: 'GET', path: '/v1/info' }],
     [
+      'device agent env on another device',
+      routes.deviceAgentEnv('n/1'),
+      { method: 'GET', path: '/v1/devices/n%2F1/v1/agent-env' },
+    ],
+    [
+      'set device agent env locally',
+      routes.setDeviceAgentEnv('', {
+        agents: { 'claude-code': 'export HTTPS_PROXY=http://127.0.0.1:7890' },
+      }),
+      {
+        method: 'PUT',
+        path: '/v1/agent-env',
+        body: {
+          agents: { 'claude-code': 'export HTTPS_PROXY=http://127.0.0.1:7890' },
+        },
+      },
+    ],
+    [
+      'test agent env on another device',
+      routes.testAgentEnv('n/1', {
+        agent: 'claude-code',
+        scope: 'project',
+        project_path: '/srv/a',
+        script: 'export FOO=1',
+      }),
+      {
+        method: 'POST',
+        path: '/v1/devices/n%2F1/v1/agent-env/test',
+        body: {
+          agent: 'claude-code',
+          scope: 'project',
+          project_path: '/srv/a',
+          script: 'export FOO=1',
+        },
+      },
+    ],
+    [
+      'update project preserves agent_startup_env when present',
+      routes.updateProject('n/1', {
+        path: '/srv/a',
+        name: 'A',
+        init_script: '',
+        agent_startup_env: { 'claude-code': { script: 'export X=1' } },
+      }),
+      {
+        method: 'PUT',
+        path: '/v1/devices/n%2F1/v1/projects',
+        body: {
+          path: '/srv/a',
+          name: 'A',
+          init_script: '',
+          agent_startup_env: { 'claude-code': { script: 'export X=1' } },
+        },
+      },
+    ],
+    [
       'folders from the home of another device',
       routes.folders('n/1', ''),
       { method: 'GET', path: '/v1/devices/n%2F1/v1/folders' },

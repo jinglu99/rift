@@ -42,6 +42,12 @@ const rift: Rift = {
   projects: (device) => ipcRenderer.invoke('riftd:projects', device),
   updateProject: (device, req) =>
     ipcRenderer.invoke('riftd:update-project', device, req),
+  deviceAgentEnv: (device) =>
+    ipcRenderer.invoke('riftd:device-agent-env', device),
+  setDeviceAgentEnv: (device, req) =>
+    ipcRenderer.invoke('riftd:set-device-agent-env', device, req),
+  testAgentEnv: (device, req) =>
+    ipcRenderer.invoke('riftd:test-agent-env', device, req),
   showInFolder: (path) => ipcRenderer.invoke('rift:show-in-folder', path),
   providers: (device) => ipcRenderer.invoke('riftd:providers', device),
   extensions: (device) => ipcRenderer.invoke('riftd:extensions', device),

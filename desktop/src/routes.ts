@@ -1,6 +1,7 @@
 import { loginBody, serverPath } from './server-routes';
 import type {
   CreateTaskRequest,
+  DeviceAgentEnv,
   DeviceSettings,
   ForkTaskRequest,
   LocalLoginRequest,
@@ -10,6 +11,7 @@ import type {
   ProviderDeviceRoute,
   SaveProviderRequest,
   SendMessageRequest,
+  TestAgentEnvRequest,
   UpdateProjectRequest,
 } from '../../shared/types';
 
@@ -104,7 +106,16 @@ export const routes = {
       path: s(req?.path),
       name: s(req?.name),
       init_script: s(req?.init_script),
+      ...(req?.agent_startup_env !== undefined
+        ? { agent_startup_env: req.agent_startup_env }
+        : {}),
     }),
+  deviceAgentEnv: (device: unknown) =>
+    r('GET', devicePath(s(device), '/v1/agent-env')),
+  setDeviceAgentEnv: (device: unknown, req: DeviceAgentEnv) =>
+    r('PUT', devicePath(s(device), '/v1/agent-env'), req),
+  testAgentEnv: (device: unknown, req: TestAgentEnvRequest) =>
+    r('POST', devicePath(s(device), '/v1/agent-env/test'), req),
   providers: (device: unknown) =>
     r('GET', devicePath(s(device), '/v1/providers')),
   // Adding a provider needs a key typed in, so it never leaves this device's socket (decision 0110); the rest go

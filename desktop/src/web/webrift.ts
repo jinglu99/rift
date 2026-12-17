@@ -204,6 +204,10 @@ export function createWebRift(d: WebDeps): Rift {
       call(device ? routes.setDeviceSettings(device, settings) : null),
     projects: (device) => call(routes.projects(device)),
     updateProject: (device, req) => call(routes.updateProject(device, req)),
+    deviceAgentEnv: (device) => call(routes.deviceAgentEnv(device)),
+    setDeviceAgentEnv: (device, req) =>
+      call(routes.setDeviceAgentEnv(device, req)),
+    testAgentEnv: (device, req) => call(routes.testAgentEnv(device, req)),
     showInFolder: async () => {},
     // A named device is asked directly, as when a task starts there. Otherwise one of the account's own computers or
     // servers stands in for this device and does the reading and the editing; a request from here never carries a key

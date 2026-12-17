@@ -55,7 +55,22 @@ describe('searchSettings', () => {
     { query: 'ollama', labels: ['模型供应商'] },
     { query: '通知', labels: ['系统通知'] },
     { query: '提醒', labels: ['系统通知'] },
-    { query: '脚本', labels: ['初始化脚本'] },
+    {
+      query: '脚本',
+      labels: [
+        '初始化脚本',
+        '项目 Agent 启动环境',
+        'Agent 启动环境（设备默认）',
+      ],
+    },
+    {
+      query: '代理',
+      labels: ['项目 Agent 启动环境', 'Agent 启动环境（设备默认）'],
+    },
+    {
+      query: 'proxy',
+      labels: ['项目 Agent 启动环境', 'Agent 启动环境（设备默认）'],
+    },
     { query: '加入', labels: ['添加服务器'] },
     { query: '分享', labels: ['分享设备'] },
     { query: '密码', labels: ['修改密码'] },
