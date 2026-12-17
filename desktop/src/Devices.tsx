@@ -1,12 +1,12 @@
 import {
-  agentLabel,
-  agentStatus,
+  deviceCounts,
+  deviceMeta,
+  deviceStatus,
   deviceSubtitle,
   meters,
   pathBadge,
   pathDetail,
   sortDevices,
-  summary,
 } from '../../shared/devices';
 import { AgentSetup } from './AgentSetup';
 import { Icon } from './Icon';
@@ -16,7 +16,11 @@ import { ProjectIcon } from './ProjectIcon';
 import type { AgentKind, Device, Project } from '../../shared/types';
 
 const deviceIcon = (d: Device) =>
-  d.info.platform.startsWith('linux') ? 'server' : 'laptop';
+  d.kind === 'phone'
+    ? 'smartphone'
+    : d.kind === 'server' || d.info.platform.startsWith('linux')
+      ? 'server'
+      : 'laptop';
 
 function Meters({ d }: { d: Device }) {
   return (
@@ -39,7 +43,8 @@ function Meters({ d }: { d: Device }) {
   );
 }
 
-function DeviceCard({
+// One device in the settings list (artboard settings-redesign a-refined): who it is, its load, and how it is doing.
+function DeviceRow({
   d,
   now,
   onOpen,
@@ -49,48 +54,40 @@ function DeviceCard({
   onOpen: () => void;
 }) {
   const name = d.info.name || d.info.device_id;
+  const st = deviceStatus(d);
   return (
     <section
-      className={`dcard open${d.online ? '' : ' off'}`}
+      className={`drow${d.online ? '' : ' off'}`}
       aria-label={name}
       onClick={onOpen}
     >
-      <button className="dch" aria-label={`打开 ${name}`}>
-        <Icon name={deviceIcon(d)} size={16} />
-        <span className="n">{name}</span>
-        <i className={`nd${d.online ? '' : ' off'}`} />
-        {!d.local && d.online && pathBadge(d.path) && (
-          <span className="path-badge" title={pathDetail(d.path)}>
-            {pathBadge(d.path)}
-          </span>
-        )}
-        <span className="grow" />
-        <Icon name="chevron" size={12} />
-      </button>
-      <div className="dsub">
-        {d.mine === false && d.owner_name
-          ? `${d.owner_name}分享 · ${deviceSubtitle(d, now)}`
-          : deviceSubtitle(d, now)}
-      </div>
-      {d.online && (
-        <>
-          <Meters d={d} />
-          {(d.info.agents ?? []).length > 0 && (
-            <div className="ags">
-              {(d.info.agents ?? []).map((a) => {
-                const st = agentStatus(a);
-                return (
-                  <div className="ag" key={a.kind}>
-                    {agentLabel(a)}
-                    {a.version && <span className="v">{a.version}</span>}
-                    <span className={st.warn ? 'warn' : 'ok'}>{st.text}</span>
-                  </div>
-                );
-              })}
-            </div>
+      <span className="tile">
+        <Icon name={deviceIcon(d)} size={20} />
+      </span>
+      <div className="drow-id">
+        <button className="drow-n" aria-label={`打开 ${name}`}>
+          <span className="n">{name}</span>
+          {d.local && <span className="tag">本机</span>}
+          {!d.local && d.online && pathBadge(d.path) && (
+            <span className="tag" title={pathDetail(d.path)}>
+              {pathBadge(d.path)}
+            </span>
           )}
-        </>
+        </button>
+        <div className="drow-m">{deviceMeta(d, now)}</div>
+      </div>
+      {!d.online ? (
+        <span className="drow-m">离线时看不到负载</span>
+      ) : d.kind === 'phone' ? (
+        <span className="drow-m">—</span>
+      ) : (
+        <Meters d={d} />
       )}
+      <span className={`drow-st ${st.tone}`}>
+        <i className={`nd${st.tone === 'off' ? ' off' : ''}`} />
+        {st.text}
+      </span>
+      <Icon name="chevron" size={12} />
     </section>
   );
 }
@@ -194,10 +191,11 @@ export function DevicesSection({
   const list = sortDevices(devices);
   const mine = list.filter((d) => d.mine !== false);
   const shared = list.filter((d) => d.mine === false);
-  const cards = (ds: Device[]) => (
-    <div className="dgrid">
+  const n = deviceCounts(mine);
+  const rows = (ds: Device[]) => (
+    <div className="dlist">
       {ds.map((d) => (
-        <DeviceCard
+        <DeviceRow
           key={d.info.device_id || 'local'}
           d={d}
           now={now}
@@ -208,15 +206,30 @@ export function DevicesSection({
   );
   return (
     <section aria-label="设备运行状态">
-      <div className="gh">
-        设备运行状态<span className="gh-v">{summary(mine)}</span>
+      <div className="dsum">
+        <span>
+          <b>{n.online}</b>台在线
+        </span>
+        {n.offline > 0 && (
+          <span>
+            <b>{n.offline}</b>台离线
+          </span>
+        )}
+        {n.running > 0 && (
+          <span>
+            <b>{n.running}</b>个任务运行中
+          </span>
+        )}
       </div>
-      {cards(mine)}
+      {rows(mine)}
+      <div className="gh-note">
+        点一台设备查看它的 Agent、项目和分享，也可以在那里改名。
+      </div>
       {children}
       {shared.length > 0 && (
         <section aria-label="别人分享给我的">
           <div className="gh">别人分享给我的</div>
-          {cards(shared)}
+          {rows(shared)}
         </section>
       )}
     </section>

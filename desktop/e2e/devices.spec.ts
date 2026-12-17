@@ -16,11 +16,11 @@ test('settings shows how this device is doing', async () => {
   await openSettings(page, '设备');
 
   const devices = page.getByRole('region', { name: '设备运行状态' });
-  const me = devices.locator('.dcard').first();
+  const me = devices.locator('.drow').first();
   await expect(me).toContainText('本机');
   await expect(me).toContainText('CPU');
-  await expect(me).toContainText('Claude Code');
-  await expect(page.getByText('1 台设备，1 台在线')).toBeVisible();
+  await expect(me).toContainText('空闲');
+  await expect(devices.locator('.dsum')).toHaveText('1台在线');
   await expect(page.getByText('添加手机')).toHaveCount(0);
 });
 
@@ -33,11 +33,11 @@ test('a logged-in device shows up online, and offline after it stops', async () 
   await openSettings(page, '设备');
   const card = page.getByRole('region', { name: 'box' });
   await expect(card).toContainText('空闲', { timeout: 20_000 });
-  await expect(card).toContainText('Claude Code');
   await expect(page.getByRole('region', { name: 'desk' })).toContainText(
     '本机',
   );
-  await expect(page.getByText('2 台设备，2 台在线')).toBeVisible();
+  const counts = page.locator('.dsum');
+  await expect(counts).toHaveText('2台在线');
   // The sidebar's device list is back once settings is left.
   await page.getByRole('button', { name: '返回任务' }).click();
   await expect(page.locator('.nodes-mini')).toContainText('box');
@@ -45,7 +45,7 @@ test('a logged-in device shows up online, and offline after it stops', async () 
 
   await box.stop();
   await expect(card).toContainText('离线', { timeout: 20_000 });
-  await expect(page.getByText('2 台设备，1 台在线')).toBeVisible();
+  await expect(counts).toHaveText('1台在线1台离线');
 });
 
 test('a task runs on another device, chosen as the execution device, and its terminal opens there', async () => {

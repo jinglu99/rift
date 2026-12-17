@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { PageHead } from './PageHead';
+import { categoryDesc } from './settingsnav';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
 import { isWeb } from './platform';
@@ -177,57 +179,66 @@ export function ProviderCard(props: {
       : providerKindTag[p.kind];
   return (
     <div className="grp pv-card" aria-label={`供应商 ${p.name}`}>
-      <div className="gr pv-col">
-        <div className="pv-title">
-          <span className="pv-n">{p.name}</span>
-          <span className="pv-kind">{kind}</span>
-          <span className="grow" />
-          <button
-            className="btn ghost"
-            disabled={props.off || !here || testing || !model}
-            title={here ? undefined : `请在 ${home} 上测试`}
-            onClick={() => void test()}
-          >
-            {testing ? '测试中…' : '测试'}
-          </button>
-          <button
-            className="btn ghost"
-            disabled={props.off}
-            onClick={props.onEdit}
-          >
-            编辑
-          </button>
+      <div className="gr pv-head">
+        <span className="tile">
+          <Icon name={p.kind === 'local_model' ? 'cpu' : 'cloud'} size={20} />
+        </span>
+        <div className="pv-col">
+          <div className="pv-title">
+            <span className="pv-n">{p.name}</span>
+            <span className="pv-kind">{kind}</span>
+            <span className="grow" />
+            <button
+              className="btn ghost"
+              disabled={props.off || !here || testing || !model}
+              title={here ? undefined : `请在 ${home} 上测试`}
+              onClick={() => void test()}
+            >
+              {testing ? '测试中…' : '测试'}
+            </button>
+            <button
+              className="btn ghost"
+              disabled={props.off}
+              onClick={props.onEdit}
+            >
+              编辑
+            </button>
+          </div>
+          <div className="pv-url">{p.base_url}</div>
+          <div className="pv-chips" aria-label="模型">
+            {p.models.map((m) => (
+              <span key={m.id} className="pv-chip">
+                {m.id}
+              </span>
+            ))}
+          </div>
+          {result && (
+            <div
+              className={`pv-stat ${result.r.ok ? 'ok' : 'bad'}`}
+              role="status"
+            >
+              <i className="nd" />
+              {testSummary(result.model, result.r)}
+              <span className="pv-when">· 刚刚测试</span>
+            </div>
+          )}
         </div>
-        <div className="pv-url">{p.base_url}</div>
-        <div className="pv-chips" aria-label="模型">
-          {p.models.map((m) => (
-            <span key={m.id} className="pv-chip">
-              {m.id}
-            </span>
+      </div>
+      {v.devices.length > 0 && (
+        <div className="pv-subs">
+          {v.devices.map((st) => (
+            <RouteRow
+              key={st.device_id}
+              v={v}
+              st={st}
+              name={name}
+              off={props.off}
+              onChanged={props.onChanged}
+              onError={props.onError}
+            />
           ))}
         </div>
-        {result && (
-          <div
-            className={`pv-stat ${result.r.ok ? 'ok' : 'bad'}`}
-            role="status"
-          >
-            <i className="nd" />
-            {testSummary(result.model, result.r)}
-            <span className="pv-when">· 刚刚测试</span>
-          </div>
-        )}
-      </div>
-      {v.devices.map((st) => (
-        <RouteRow
-          key={st.device_id}
-          v={v}
-          st={st}
-          name={name}
-          off={props.off}
-          onChanged={props.onChanged}
-          onError={props.onError}
-        />
-      ))}
+      )}
     </div>
   );
 }
@@ -276,9 +287,7 @@ export function ProvidersSection(props: {
 
   return (
     <section aria-label="模型供应商">
-      <div className="pv-lead">
-        除了设备上登录的 Agent 账号，还可以接入第三方 API
-        或电脑上的本地模型。密钥会自动同步到你的电脑和服务器，不经过服务端。
+      <PageHead title="模型供应商" desc={categoryDesc('providers', web)}>
         <button
           className="btn primary"
           disabled={web}
@@ -288,7 +297,7 @@ export function ProvidersSection(props: {
           <Icon name="plus" size={14} />
           添加供应商
         </button>
-      </div>
+      </PageHead>
       {web && !offline && (
         <div className="gh-note pv-note">
           网页版可以查看和修改供应商，但不能添加供应商或填写密钥：请在桌面端操作。

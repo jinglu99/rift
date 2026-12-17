@@ -85,6 +85,50 @@ export function summary(list: Device[]): string {
   return `${list.length} 台设备，${on} 台在线`;
 }
 
+export function deviceCounts(list: Device[]): {
+  online: number;
+  offline: number;
+  running: number;
+} {
+  const on = list.filter((d) => d.online);
+  return {
+    online: on.length,
+    offline: list.length - on.length,
+    running: on.reduce((n, d) => n + d.info.load.running_tasks, 0),
+  };
+}
+
+export type DeviceStatus = { text: string; tone: 'on' | 'off' | 'warn' };
+
+// The one thing worth knowing about a device at a glance, shown at the end of its row.
+export function deviceStatus(d: Device): DeviceStatus {
+  if (!d.online) return { text: '离线', tone: 'off' };
+  const n = d.info.load.running_tasks;
+  if (n > 0) return { text: `${n} 个任务运行中`, tone: 'on' };
+  if (d.kind === 'phone') return { text: '在线', tone: 'on' };
+  const installed = (d.info.agents ?? []).filter((a) => a.installed);
+  if (installed.length > 0 && !installed.some((a) => a.logged_in)) {
+    const text =
+      installed.length === 1
+        ? `${agentLabel(installed[0])} 未登录`
+        : 'Agent 都未登录';
+    return { text, tone: 'warn' };
+  }
+  return { text: '空闲', tone: 'on' };
+}
+
+// The grey line under a device's name in the list.
+export function deviceMeta(d: Device, now: Date): string {
+  const os = d.info.platform ? platformName(d.info.platform) : '';
+  if (!d.online) {
+    if (d.last_seen) return `最后在线 ${ago(d.last_seen, now)}`;
+    return d.error || os;
+  }
+  if (d.mine === false && d.owner_name)
+    return [`${d.owner_name}分享`, os].filter(Boolean).join(' · ');
+  return os;
+}
+
 export function pathBadge(path?: ConnectionPath): string {
   if (path === 'direct') return '直连';
   if (path === 'tailnet_relay' || path === 'server_relay') return '中转';

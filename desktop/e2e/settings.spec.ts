@@ -6,6 +6,7 @@ import {
   launch,
   openNewTask,
   openSettings,
+  pageTitle,
   type Rig,
   pick,
   riftdCall,
@@ -47,7 +48,7 @@ test('the login page reports mistakes, asks before switching accounts, and logs 
 
   await page.getByRole('button', { name: '设置', exact: true }).click();
   // Settings opens at 通用; the account is one category down.
-  await expect(page.locator('.head .title:visible')).toHaveText('通用');
+  await expect(pageTitle(page)).toHaveText('通用');
   await expect(
     page.getByRole('region', { name: '本机后台服务' }),
   ).toContainText('riftd 0.0.0-fake');
@@ -153,7 +154,7 @@ test('my devices: add a server, share a device with a user, remove it; admins in
   const { page } = r;
   const net = r.network!;
   await net.addDevice('box');
-  const title = page.locator('.head .title:visible');
+  const title = pageTitle(page);
 
   await openSettings(page, '设备');
   await expect(page.getByRole('region', { name: 'desk' })).toContainText(
@@ -243,7 +244,7 @@ test('my devices: add a server, share a device with a user, remove it; admins in
 test('settings is reached with ⌘, and left with Esc, and remembers where it was', async () => {
   rig = await launch();
   const { page } = rig;
-  const title = page.locator('.head .title:visible');
+  const title = pageTitle(page);
   await expect(page.getByRole('button', { name: /^新建\s*⌘N/ })).toBeVisible();
   await page.keyboard.press('Meta+,');
   await expect(title).toHaveText('通用');
@@ -281,7 +282,7 @@ test('settings is reached with ⌘, and left with Esc, and remembers where it wa
 test('search finds settings, projects and devices', async () => {
   rig = await launch();
   const { page } = rig;
-  const title = page.locator('.head .title:visible');
+  const title = pageTitle(page);
   await expect(page.getByRole('button', { name: /^新建\s*⌘N/ })).toBeVisible();
   await page.keyboard.press('Meta+,');
   await expect(title).toHaveText('通用');
@@ -324,7 +325,7 @@ test('管理项目… in new task opens 项目 and keeps the draft', async () =>
   await page.getByLabel('要做的事').fill('没写完的草稿');
   await page.getByRole('button', { name: '项目', exact: true }).click();
   await page.getByRole('option', { name: '管理项目…' }).click();
-  await expect(page.locator('.head .title:visible')).toHaveText('项目');
+  await expect(pageTitle(page)).toHaveText('项目');
   await expect(
     page.getByRole('group', { name: /的项目$/ }).first(),
   ).toContainText('proj');
@@ -361,7 +362,7 @@ test('a waiting task shows on the way back, and a narrow window folds the naviga
     path: test.info().outputPath('settings-narrow-search.png'),
   });
   await search.press('Enter');
-  await expect(page.locator('.head .title:visible')).toHaveText('关于');
+  await expect(pageTitle(page)).toHaveText('关于');
   await expect(search).toBeHidden();
 });
 

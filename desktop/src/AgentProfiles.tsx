@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { PageHead } from './PageHead';
+import { categoryDesc } from './settingsnav';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
 import { isWeb } from './platform';
@@ -87,6 +89,9 @@ function ProfileRow(props: {
   const { p } = props;
   return (
     <div className="gr ap-row" aria-label={`Agent 配置 ${profileLabel(p)}`}>
+      <span className="tile">
+        <Icon name="sparkles" size={20} />
+      </span>
       <div className="ap-main">
         <div className="ap-name">{profileLabel(p)}</div>
         <div className="ap-meta">
@@ -128,9 +133,7 @@ export function AgentProfilesSection(props: {
   const stale = state?.ok && state.stale;
   return (
     <section aria-label="Agent 配置">
-      <div className="pv-lead">
-        把常用的
-        Agent、额度、模型和推理强度存成一条配置，新建任务时直接选。配置跟着账号走，你所有的设备都能用。
+      <PageHead title="Agent 配置" desc={categoryDesc('profiles', web)}>
         <button
           className="btn primary"
           disabled={!!stale}
@@ -139,7 +142,7 @@ export function AgentProfilesSection(props: {
           <Icon name="plus" size={14} />
           添加配置
         </button>
-      </div>
+      </PageHead>
       {stale && staleNote}
       {state && !state.ok && <Err text={state.error} />}
       {state?.ok && state.profiles.length === 0 && (
