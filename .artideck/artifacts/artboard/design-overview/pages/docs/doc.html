@@ -69,6 +69,22 @@ const DOCS = {
     plan: "docs/plans/agent-profiles.md · 决策 0090",
     boards: "「桌面端 · 设置」的 Agent 配置，「桌面端 · 任务」的新建任务",
     done: "已实现（06c3c0a 起）"
+  },
+  "agent-extensions": {
+    title: "技能和 MCP：Agent 默认只加载 Rift 为设备配置的",
+    goal: "Rift 里的 Agent 只看到这台设备 Rift 库里的技能和 MCP；能扫描本机各 Agent 装的一键导入，也能从自己的其他设备复制。",
+    decided: [
+      "库在每台设备本机；本机导入用链接，从其他设备导入用复制",
+      "只管技能和 MCP",
+      "“使用宿主机的技能和 MCP”按设备开关，默认关",
+      "注入的技能目录对只读工具放行，写入不放行",
+      "被分享用户的任务只加载项目自带的",
+      "复制 MCP 时连同环境变量里的密钥一起复制，只走设备直连，弹窗里写明",
+      "界面放在单台设备页，设备离线时整块不显示"
+    ],
+    plan: "docs/plans/agent-extensions.md · 决策 0114",
+    boards: "「桌面端 · 设置」的技能和 MCP",
+    done: "已实现（feat/agent-extensions，待合入）"
   }
 };
 const d = DOCS[(window.ryugiProps || {}).doc] || DOCS["pure-chat"];

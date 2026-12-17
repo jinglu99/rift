@@ -1195,6 +1195,70 @@
       "page": "history",
       "x": 2720,
       "y": 2708
+    },
+    "ext-local": {
+      "file": "pages/extensions/extensions.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 1000,
+      "title": "单台设备 ·「技能和 MCP」：宿主机开关默认关；库里每条有启用开关、来源、哪些 Agent 能用；来源没了的标出来",
+      "props": {
+        "view": "local"
+      },
+      "fit": false,
+      "x": 0,
+      "y": 11002
+    },
+    "ext-other": {
+      "file": "pages/extensions/extensions.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 900,
+      "title": "自己的另一台设备：开关已打开；从其他设备复制来的写“复制自 …”。设备离线时整块不显示（和 Agent、项目一样）",
+      "props": {
+        "view": "other"
+      },
+      "fit": false,
+      "x": 1360,
+      "y": 11002
+    },
+    "ext-scan": {
+      "file": "pages/extensions/extensions.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 1000,
+      "title": "扫描本机导入：按 Agent 和来源分组，已导入的置灰，读不了的写原因；导入用链接",
+      "props": {
+        "view": "scan"
+      },
+      "fit": false,
+      "x": 0,
+      "y": 12434
+    },
+    "ext-from": {
+      "file": "pages/extensions/extensions.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 1000,
+      "title": "从自己的其他设备复制：先选设备；MCP 带环境变量时写明会一起复制",
+      "props": {
+        "view": "from-device"
+      },
+      "fit": false,
+      "x": 1360,
+      "y": 12434
+    },
+    "doc-agent-extensions": {
+      "file": "pages/docs/doc.html",
+      "page": "docs",
+      "w": 640,
+      "h": 486,
+      "title": "文档 · agent-extensions",
+      "props": {
+        "doc": "agent-extensions"
+      },
+      "x": 2160,
+      "y": 587
     }
   },
   "groups": {
@@ -1203,7 +1267,8 @@
       "boards": [
         "doc-pure-chat",
         "doc-agent-install",
-        "doc-agent-profiles"
+        "doc-agent-profiles",
+        "doc-agent-extensions"
       ]
     },
     "m-home": {
@@ -1417,6 +1482,16 @@
         "d-set-account-now"
       ],
       "columns": 3
+    },
+    "s-ext": {
+      "title": "技能和 MCP（单台设备页，决策 0114）",
+      "boards": [
+        "ext-local",
+        "ext-other",
+        "ext-scan",
+        "ext-from"
+      ],
+      "columns": 2
     }
   },
   "notes": {
@@ -1448,7 +1523,7 @@
       "kind": "title",
       "page": "settings",
       "text": "桌面端 · 设置",
-      "description": "设置页改版后的版本（反馈 #21）：左侧设置导航，分类为通用、项目、设备｜账号、用户（管理员）｜关于；Agent 配置和模型供应商（来自 provider-settings，模型选择已定方案 A 勾选列表）。",
+      "description": "设置页改版后的版本（反馈 #21）：左侧设置导航，分类为通用、项目、设备｜账号、用户（管理员）｜关于；Agent 配置、模型供应商和单台设备页的「技能和 MCP」（来自 provider-settings，模型选择已定方案 A 勾选列表）。",
       "x": 0,
       "y": 0
     },
