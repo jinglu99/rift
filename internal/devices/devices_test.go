@@ -168,6 +168,12 @@ func TestProxy(t *testing.T) {
 		{http.MethodDelete, "/v1/workdirs"},
 		{http.MethodGet, "/v1/chat-root"},
 		{http.MethodPut, "/v1/chat-root"},
+		// The owner edits a saved provider there and probes it with the key kept there (decision 0110).
+		{http.MethodPut, "/v1/providers/p_1"},
+		{http.MethodDelete, "/v1/providers/p_1"},
+		{http.MethodPut, "/v1/providers/p_1/route"},
+		{http.MethodPost, "/v1/providers/models"},
+		{http.MethodPost, "/v1/providers/test"},
 	} {
 		rec = httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest(c.method, "/v1/devices/d_B"+c.path, nil))
@@ -204,11 +210,9 @@ func TestProxy(t *testing.T) {
 		{http.MethodPost, "/v1/devices/d_B/v1/agents/claude-code/login", 404},
 		{http.MethodDelete, "/v1/devices/d_B/v1/agents/claude-code/install", 404},
 		{http.MethodGet, "/v1/devices/d_B/v1/agents/claude-code/other", 404},
-		// Provider writes may carry a key, so they stay on the device's own socket.
+		// Adding a provider needs a key typed in on the device itself (decisions 0073, 0110).
 		{http.MethodPost, "/v1/devices/d_B/v1/providers", 404},
-		{http.MethodPut, "/v1/devices/d_B/v1/providers/p_1", 404},
-		{http.MethodDelete, "/v1/devices/d_B/v1/providers/p_1", 404},
-		{http.MethodPost, "/v1/devices/d_B/v1/providers/test", 404},
+		{http.MethodPost, "/v1/devices/d_B/v1/providers/p_1", 404},
 		{http.MethodGet, "/v1/devices/d_B/v1/providers/p_1", 404},
 		// An export carries MCP secrets; it goes device to device only, never through a client's proxy.
 		{http.MethodGet, "/v1/devices/d_B/v1/extensions/x_1/export", 404},
@@ -216,6 +220,14 @@ func TestProxy(t *testing.T) {
 		{http.MethodPost, "/v1/devices/d_B/v1/extensions/x_1", 404},
 		{http.MethodDelete, "/v1/devices/d_B/v1/device-settings", 404},
 		{http.MethodPost, "/v1/devices/d_B/v1/read-dirs", 404},
+		{http.MethodGet, "/v1/devices/d_B/v1/providers/models", 404},
+		{http.MethodDelete, "/v1/devices/d_B/v1/providers/test", 404},
+		{http.MethodDelete, "/v1/devices/d_B/v1/providers/p_1/route", 404},
+		{http.MethodPost, "/v1/devices/d_B/v1/providers/p_1/route", 404},
+		{http.MethodPut, "/v1/devices/d_B/v1/providers/p_1/models", 404},
+		// Keys and model requests travel from device to device, never through a forward (decisions 0107, 0108).
+		{http.MethodPut, "/v1/devices/d_B/v1/provider-key/p_1", 404},
+		{http.MethodPost, "/v1/devices/d_B/v1/provider-relay/p_1/v1/messages", 404},
 	} {
 		seen = nil
 		rec := httptest.NewRecorder()

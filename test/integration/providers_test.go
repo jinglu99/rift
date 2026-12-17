@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -168,5 +169,109 @@ func TestAddProjectOnAnotherDevice(t *testing.T) {
 	a.do("GET", "/v1/workdirs", nil, &dirs)
 	if slices.Contains(dirs, real) {
 		t.Fatalf("A's workdirs still hold the removed project: %v", dirs)
+	}
+}
+
+// TestProvidersEditedFromAnotherDevice: box (B) renames desk's (A) provider, says how A reaches it, asks it for its
+// models and tests it with the key A keeps. A request from B that carries a key is refused and changes nothing on A,
+// an address typed since cannot be probed from B, and deleting from B takes the provider off A as well (decision 0110).
+func TestProvidersEditedFromAnotherDevice(t *testing.T) {
+	const key = "sk-kept-on-desk"
+	b := buildRiftd(t, "rifttest")
+	base := startRelayOnlyServer(t)
+	start := func(name string) *riftd {
+		r := prepareRiftd(t, b, []string{"--name", name, "--trust-refresh=200ms"})
+		r.start()
+		return r
+	}
+	a, bd := start("desk"), start("box")
+	for _, r := range []*riftd{a, bd} {
+		login(t, r, base)
+	}
+	var aInfo protocol.Info
+	a.do("GET", "/v1/info", nil, &aInfo)
+	eventually(t, "B sees A online", func() bool {
+		var list []protocol.Device
+		bd.do("GET", "/v1/devices", nil, &list)
+		d, ok := device(list, aInfo.DeviceID)
+		return ok && d.Online
+	})
+	up, _ := startFakeAnthropic(t, key, "claude-sonnet-fake")
+	models := []protocol.ModelInfo{{ID: "claude-sonnet-fake"}}
+	var view protocol.ProviderView
+	if code := a.do("POST", "/v1/providers", protocol.SaveProviderRequest{Kind: protocol.ProviderAnthropic, Name: "智谱", BaseURL: up, Models: models, APIKey: key}, &view); code != 200 {
+		t.Fatalf("A adds a provider: %d", code)
+	}
+	id := view.Provider.ID
+	viaB := "/v1/devices/" + aInfo.DeviceID
+	// A's own view: what is saved, and the key it keeps.
+	asSeen := func() protocol.ProviderView {
+		t.Helper()
+		var cur protocol.ProvidersView
+		a.do("GET", "/v1/providers", nil, &cur)
+		for _, p := range cur.Providers {
+			if p.Provider.ID == id {
+				return p
+			}
+		}
+		t.Fatalf("A no longer lists %s: %+v", id, cur)
+		return protocol.ProviderView{}
+	}
+
+	// B renames it; A shows the new name and goes on holding the same key.
+	var saved protocol.ProviderView
+	rename := protocol.SaveProviderRequest{Kind: protocol.ProviderAnthropic, Name: "智谱新地址", BaseURL: up, Models: models, Revision: view.Provider.Revision}
+	if code := bd.do("PUT", viaB+"/v1/providers/"+id, rename, &saved); code != 200 || saved.Provider.Name != "智谱新地址" {
+		t.Fatalf("B renames A's provider = %d %+v", code, saved)
+	}
+	if p := asSeen(); p.Provider.Name != "智谱新地址" || !p.HasKey || keyHeldBy(a, id) != key {
+		t.Fatalf("A after the rename from B = %+v key=%q", p, keyHeldBy(a, id))
+	}
+
+	// B chooses how A reaches it.
+	route := protocol.ProviderDeviceRoute{DeviceID: aInfo.DeviceID, Mode: protocol.RouteDirect}
+	if code := bd.do("PUT", viaB+"/v1/providers/"+id+"/route", route, &saved); code != 200 || !saved.Self.Explicit || saved.Self.Mode != protocol.RouteDirect {
+		t.Fatalf("B sets A's route = %d %+v", code, saved)
+	}
+
+	// B asks it for its models and tests it, with the key A keeps.
+	var list protocol.ProviderModelsResponse
+	probe := protocol.ProbeProviderRequest{ProviderID: id, Kind: protocol.ProviderAnthropic, BaseURL: up}
+	if code := bd.do("POST", viaB+"/v1/providers/models", probe, &list); code != 200 || len(list.Models) != 1 || list.Models[0].ID != "claude-sonnet-fake" {
+		t.Fatalf("B lists the models of A's provider = %d %+v", code, list)
+	}
+	probe.Model = "claude-sonnet-fake"
+	var res protocol.ProviderTestResult
+	if code := bd.do("POST", viaB+"/v1/providers/test", probe, &res); code != 200 || !res.OK || res.LatencyMS <= 0 {
+		t.Fatalf("B tests A's provider = %d %+v", code, res)
+	}
+
+	// A request from B that carries a key, or names nothing saved, or types another address, is refused and changes nothing.
+	var e protocol.ErrorResponse
+	withKey := rename
+	withKey.Name, withKey.APIKey = "偷换", "sk-from-box"
+	if code := bd.do("PUT", viaB+"/v1/providers/"+id, withKey, &e); code != 400 || e.Error != "密钥只能在设备上填写" {
+		t.Fatalf("B saves a key on A = %d %+v", code, e)
+	}
+	if code := bd.do("POST", viaB+"/v1/providers/models", protocol.ProbeProviderRequest{Kind: protocol.ProviderAnthropic, BaseURL: up, Model: "m"}, &e); code != 400 ||
+		e.Error != "从其他设备或网页版只能获取或测试已添加的供应商" {
+		t.Fatalf("B probes nothing saved = %d %+v", code, e)
+	}
+	probe.BaseURL = up + "/elsewhere"
+	if code := bd.do("POST", viaB+"/v1/providers/test", probe, &e); code != 400 || !strings.Contains(e.Error, "改了服务地址") {
+		t.Fatalf("B tests another address with A's key = %d %+v", code, e)
+	}
+	if p := asSeen(); p.Provider.Name != "智谱新地址" || p.Provider.KeyRevision != view.Provider.KeyRevision || keyHeldBy(a, id) != key {
+		t.Fatalf("a refused request changed something on A = %+v key=%q", p, keyHeldBy(a, id))
+	}
+
+	// Deleting from B takes it off A, key included.
+	if code := bd.do("DELETE", viaB+"/v1/providers/"+id+"?revision="+strconv.FormatInt(asSeen().Provider.Revision, 10), nil, nil); code != 200 {
+		t.Fatalf("B deletes A's provider = %d", code)
+	}
+	var cur protocol.ProvidersView
+	a.do("GET", "/v1/providers", nil, &cur)
+	if len(cur.Providers) != 0 || keyHeldBy(a, id) != "" {
+		t.Fatalf("A still has the provider B deleted: %+v key=%q", cur, keyHeldBy(a, id))
 	}
 }

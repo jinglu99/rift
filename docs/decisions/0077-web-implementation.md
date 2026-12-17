@@ -1,6 +1,6 @@
 # 0077 网页版的实现选择
 
-> 日期：2026-12-16 ｜ 状态：生效 ｜ 级别：一般（自定）｜ 来源：[plans/web.md](../plans/web.md) 第 5 节 6、8–10
+> 日期：2026-12-16 ｜ 状态：生效（“模型供应商”一条已被 0103、0110 取代） ｜ 级别：一般（自定）｜ 来源：[plans/web.md](../plans/web.md) 第 5 节 6、8–10
 
 ## 背景
 
@@ -14,7 +14,7 @@
 - **会话**：256 位随机值，库里只存 SHA-256（表 `web_sessions`），Cookie `HttpOnly; Secure; SameSite=Strict; Path=/web/api`（只有明文 HTTP 访问回环地址时不设 `Secure`，供本机开发和 e2e；已由 0088 放宽到私有网段和 tailnet 地址），30 天、使用时顺延；非 GET 必须带 `X-Rift-Web: 1` 且 `Origin` 同源，WebSocket 升级检查 `Origin`。改密码、重置密码、停用账号删掉该用户全部会话。
 - **接口形状**：`/web/api/` 下的路径与 riftd 给桌面端的本地接口一致，未登记的路径 404。
 - **发布**：网页产物 `//go:embed` 进 rift-server，仓库只放占位页；`make web` 构建并拷入，`make dist` / `make release` 依赖它，`make check` 不依赖。
-- **模型供应商**：网页上只显示说明、不能查看或修改。桌面端只管本机的供应商，网页上没有本机；开放的话 API Key 要经服务端转发。
+- **模型供应商**：网页上只显示说明、不能查看或修改。桌面端只管本机的供应商，网页上没有本机；开放的话 API Key 要经服务端转发。（这一条已被 [0103](0103-web-picks-providers.md) 和 [0110](0110-web-edits-providers.md) 取代：网页版可以查看，也可以做不带密钥的修改。）
 - **中转流的超时**：riftd 中转客户端的每条流包一层 `net.Pipe`，读写超时只打断正在等的调用，不再关掉流。`websocket.NetConn` 遇到超时会关连接，而 Go 的 HTTP 服务在每次 Hijack 前都会设一个已过期的读超时，终端 WebSocket 因此一连上就断。
 - **界面**：桌面端渲染进程代码原样复用，`desktop/src/web/webrift.ts` 实现 `Rift`；请求路径抽到 `desktop/src/routes.ts` 两边共用；差异只看 `Rift.platform`。
 

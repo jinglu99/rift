@@ -148,8 +148,18 @@ func forwardable(method, path string) bool {
 		// Looking after that device from here; the peer lets only its owner through (decision 0111).
 		return method == http.MethodGet || method == http.MethodPut
 	case path == "/v1/providers":
-		// Only the read: writes may carry a key and stay on the device's own socket (decision 0073).
+		// Only the read goes on: adding a provider needs a key, typed in on the device itself (decisions 0073, 0110).
 		return method == http.MethodGet
+	case path == "/v1/providers/test", path == "/v1/providers/models":
+		// A probe of a saved provider with the key kept there; the peer refuses one that carries a key (decision 0110).
+		return method == http.MethodPost
+	case strings.HasPrefix(path, "/v1/providers/"):
+		// A saved provider's settings, deleting it, and how one device reaches it (decision 0110).
+		id, route := strings.CutSuffix(strings.TrimPrefix(path, "/v1/providers/"), "/route")
+		if strings.Contains(id, "/") {
+			return false
+		}
+		return route && method == http.MethodPut || !route && (method == http.MethodPut || method == http.MethodDelete)
 	case path == "/v1/attachments":
 		return method == http.MethodPost
 	case path == "/v1/extensions", path == "/v1/extensions/scan":
