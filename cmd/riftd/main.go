@@ -337,6 +337,17 @@ func up(args []string) error {
 			}
 			return s.Client, s.Client.Saved().DeviceID, own, true
 		}}
+	keyRecord, err := providers.OpenKeySync(filepath.Join(*dataDir, "provider-key-sync.json"))
+	if err != nil {
+		return err
+	}
+	provSvc.KeySync = keyRecord
+	provSvc.Devices = func() []protocol.Device {
+		if rm := sess.cur.Load(); rm != nil {
+			return rm.dir.List()
+		}
+		return nil
+	}
 	provSvc.Dial = func() http.RoundTripper {
 		if rm := sess.cur.Load(); rm != nil {
 			return rm.stream
@@ -668,6 +679,8 @@ func serveRemote(s *account.Session, sess *sessionHolder, trust func() (auth.Tru
 		Dir:       rm.dir,
 		Heartbeat: heartbeat,
 		Client:    &http.Client{Transport: rt, Timeout: 30 * time.Second},
+		// Each refresh is when a device that came back can take a key, or one that could not be tried again.
+		Refreshed: func(ctx context.Context) { go svc.Providers.SyncKeys(ctx) },
 	}
 	go d.Run(s.Ctx)
 	sess.cur.Store(rm)

@@ -35,14 +35,16 @@ func (s *Service) relayKey(ctx context.Context, id string) (protocol.ProviderCon
 	if Resolve(p, routes, self).Mode == protocol.RouteOff {
 		return protocol.ProviderConfig{}, "", ErrOff
 	}
-	key, _, err := s.Secrets.Get(p.ID)
+	k, _, err := s.Secrets.Get(p.ID)
 	if err != nil {
 		return protocol.ProviderConfig{}, "", err
 	}
+	key := k.Value
+	if p.Kind == protocol.ProviderAnthropic && !current(k, p) {
+		// Only the account's key goes out: one the account moved on from would keep a stale key in use.
+		return protocol.ProviderConfig{}, "", &ServiceError{http.StatusConflict, "这台设备没有这个供应商的密钥"}
+	}
 	if key == "" {
-		if p.Kind != protocol.ProviderLocal {
-			return protocol.ProviderConfig{}, "", &ServiceError{http.StatusConflict, "这台设备没有这个供应商的密钥"}
-		}
 		key = localPlaceholderKey
 	}
 	return p, key, nil

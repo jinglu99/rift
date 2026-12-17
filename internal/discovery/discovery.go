@@ -33,6 +33,8 @@ type Discoverer struct {
 	ServerCapabilities func() (serverTailnet, tryDirect bool)
 	// Changes optionally signals connectivity changes (tailnet attach/detach, relay state).
 	Changes <-chan struct{}
+	// Refreshed, if set, runs after each refresh, once the directory says which devices are online.
+	Refreshed func(ctx context.Context)
 
 	Server Server
 	Dialer *peerlink.Dialer
@@ -69,6 +71,9 @@ func (d *Discoverer) Run(ctx context.Context) {
 	defer t.Stop()
 	for {
 		d.Refresh(ctx)
+		if d.Refreshed != nil {
+			d.Refreshed(ctx)
+		}
 		var netCh <-chan struct{}
 		if nw := d.net(); nw != nil {
 			netCh = nw.Changes()

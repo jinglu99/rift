@@ -707,6 +707,18 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 
+// decodeStrict is decode for a request from another device: a field this riftd does not know means the sender means
+// something else by it, so the request is refused rather than done halfway.
+func decodeStrict(w http.ResponseWriter, r *http.Request, v any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		writeError(w, http.StatusBadRequest, "请求格式不对")
+		return false
+	}
+	return true
+}
+
 func reply(w http.ResponseWriter, status int, v any, err error) {
 	var ue *tasks.UserError
 	var te *tasks.TooLargeError

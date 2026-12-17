@@ -49,6 +49,9 @@ func (f *fakeBackend) PutProvider(_ context.Context, p protocol.ProviderConfig) 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.record(p)
+	if f.down {
+		return protocol.ProviderConfig{}, errors.New("连不上服务端")
+	}
 	if f.stale {
 		return protocol.ProviderConfig{}, statusErr(409)
 	}
@@ -145,44 +148,27 @@ func TestServiceCreateRoutesOtherDevicesViaHome(t *testing.T) {
 	}
 }
 
-func TestServiceKeyOnAnotherDeviceSwitchesItDirect(t *testing.T) {
+// An edit is written at the revision its form read; one that another device got in front of is refused.
+func TestServiceEditAtAnOldRevisionLoses(t *testing.T) {
 	ctx := context.Background()
-	a, b, srv := twoDevices(t)
+	a, b, _ := twoDevices(t)
 	created, err := a.Create(ctx, gateway)
 	if err != nil {
 		t.Fatal(err)
 	}
 	id := created.Provider.ID
 	edit := gateway
-	edit.APIKey, edit.Revision = "sk-b", created.Provider.Revision
-	v, err := b.Update(ctx, id, edit)
-	if err != nil {
+	edit.APIKey, edit.Name, edit.Revision = "", "新名字", created.Provider.Revision
+	if _, err := b.Update(ctx, id, edit); err != nil {
 		t.Fatal(err)
 	}
-	if v.Self.Mode != protocol.RouteDirect || !v.Self.Explicit || !v.Self.Ready || v.Provider.HomeDeviceID != "dev_a" {
-		t.Fatalf("B after its own key = %+v", v.Self)
-	}
-	l, _ := b.Launch(ctx, "", id)
-	if !slices.Contains(l.Env, "ANTHROPIC_API_KEY=sk-b") {
-		t.Fatalf("B launch env %v", l.Env)
-	}
-	clear := protocol.SaveProviderRequest{Kind: edit.Kind, Name: edit.Name, BaseURL: edit.BaseURL, Models: edit.Models, ClearKey: true, Revision: v.Provider.Revision}
-	v, err = b.Update(ctx, id, clear)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if v.HasKey || v.Self.Mode != protocol.RouteVia || v.Self.Explicit {
-		t.Fatalf("B after clearing its key = %+v", v)
-	}
-	for _, body := range srv.bodies {
-		if strings.Contains(body, "sk-") {
-			t.Fatalf("a key reached the server: %s", body)
-		}
-	}
-	// A's edit at the old revision lost the race.
-	edit.APIKey, edit.Revision = "", created.Provider.Revision
+	// The form A read is one revision behind now, and a later form sees B's name.
+	edit.Name = "A 的名字"
 	if _, err := a.Update(ctx, id, edit); err == nil {
 		t.Fatal("stale revision must fail")
+	}
+	if v, err := a.List(ctx); err != nil || v.Providers[0].Provider.Name != "新名字" {
+		t.Fatalf("A's refused edit changed the name: %+v %v", v, err)
 	}
 }
 
@@ -202,7 +188,7 @@ func TestServiceRefusals(t *testing.T) {
 	if len(srv.bodies) != 0 {
 		t.Fatalf("refused configs reached the server: %v", srv.bodies)
 	}
-	if has, _ := a.Secrets.Has(); len(has) != 0 {
+	if has, _ := a.Secrets.All(); len(has) != 0 {
 		t.Fatalf("refused configs left keys behind: %v", has)
 	}
 
@@ -243,7 +229,7 @@ func TestServiceOutageUsesLastCopy(t *testing.T) {
 	if _, err := a.List(ctx); err == nil {
 		t.Fatal("after Forget there is no copy to fall back on")
 	}
-	if has, _ := a.Secrets.Has(); len(has) != 0 {
+	if has, _ := a.Secrets.All(); len(has) != 0 {
 		t.Fatal("Forget kept keys")
 	}
 }
@@ -266,11 +252,11 @@ func TestServiceDropsKeysOfDeletedProviders(t *testing.T) {
 	if _, err := a.List(ctx); err != nil {
 		t.Fatal(err)
 	}
-	has, err := a.Secrets.Has()
+	has, err := a.Secrets.All()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if has[v.Provider.ID] || !has[keep.Provider.ID] {
+	if _, left := has[v.Provider.ID]; left || has[keep.Provider.ID].Value == "" {
 		t.Fatalf("keys left on A = %v", has)
 	}
 }
@@ -284,7 +270,7 @@ func orphaned(t *testing.T, srv *fakeBackend, keyOn *Service) {
 		Routes: []protocol.ProviderDeviceRoute{{ProviderID: "p_1", DeviceID: "dev_a", Mode: protocol.RouteDirect}},
 	}
 	if keyOn != nil {
-		if err := keyOn.Secrets.Set("p_1", "sk-a"); err != nil {
+		if err := keyOn.Secrets.Set("p_1", Key{Value: "sk-a", BaseURL: "https://api.example.com"}); err != nil {
 			t.Fatal(err)
 		}
 	}

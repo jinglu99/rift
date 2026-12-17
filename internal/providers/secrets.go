@@ -17,18 +17,44 @@ type Secrets struct {
 	mu   sync.Mutex
 }
 
-type secretsFile struct {
-	Keys map[string]string `json:"keys"`
+// Key is a provider's key as this device keeps it: the key, the revision the account counts it at, and the address it
+// was saved for (decision 0108).
+type Key struct {
+	Value    string
+	Revision int64
+	BaseURL  string
+}
+
+// keyFile is Key on disk; an entry from before keys were counted is a bare string there instead.
+type keyFile struct {
+	Key      string `json:"key"`
+	Revision int64  `json:"revision"`
+	BaseURL  string `json:"base_url,omitempty"`
 }
 
 func NewSecrets(path string) *Secrets { return &Secrets{path: path} }
 
-var errLoose = errors.New("密钥文件的权限过宽（应为仅自己可读写），请检查 provider-secrets.json")
+var (
+	errLoose   = errors.New("密钥文件的权限过宽（应为仅自己可读写），请检查 provider-secrets.json")
+	errCorrupt = errors.New("密钥文件已损坏，请重新填写供应商密钥")
+)
 
-func (s *Secrets) load() (map[string]string, error) {
+func parseKey(raw json.RawMessage) (Key, error) {
+	var f keyFile
+	if json.Unmarshal(raw, &f) == nil {
+		return Key{Value: f.Key, Revision: f.Revision, BaseURL: f.BaseURL}, nil
+	}
+	var old string
+	if json.Unmarshal(raw, &old) == nil {
+		return Key{Value: old}, nil
+	}
+	return Key{}, errCorrupt
+}
+
+func (s *Secrets) load() (map[string]Key, error) {
 	fi, err := os.Stat(s.path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return map[string]string{}, nil
+		return map[string]Key{}, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("stat provider secrets: %w", err)
@@ -40,24 +66,37 @@ func (s *Secrets) load() (map[string]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read provider secrets: %w", err)
 	}
-	var f secretsFile
+	var f struct {
+		Keys map[string]json.RawMessage `json:"keys"`
+	}
 	if err := json.Unmarshal(b, &f); err != nil {
-		return nil, errors.New("密钥文件已损坏，请重新填写供应商密钥")
+		return nil, errCorrupt
 	}
-	if f.Keys == nil {
-		f.Keys = map[string]string{}
+	keys := make(map[string]Key, len(f.Keys))
+	for id, raw := range f.Keys {
+		k, err := parseKey(raw)
+		if err != nil {
+			return nil, err
+		}
+		keys[id] = k
 	}
-	return f.Keys, nil
+	return keys, nil
 }
 
-func (s *Secrets) save(keys map[string]string) error {
+func (s *Secrets) save(keys map[string]Key) error {
 	if len(keys) == 0 {
 		if err := os.Remove(s.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("remove provider secrets: %w", err)
 		}
 		return nil
 	}
-	b, err := json.Marshal(secretsFile{Keys: keys})
+	out := struct {
+		Keys map[string]keyFile `json:"keys"`
+	}{Keys: make(map[string]keyFile, len(keys))}
+	for id, k := range keys {
+		out.Keys[id] = keyFile{Key: k.Value, Revision: k.Revision, BaseURL: k.BaseURL}
+	}
+	b, err := json.Marshal(out)
 	if err != nil {
 		return fmt.Errorf("encode provider secrets: %w", err)
 	}
@@ -81,40 +120,49 @@ func (s *Secrets) save(keys map[string]string) error {
 }
 
 // Get returns the key for providerID; ok is false when this device has none.
-func (s *Secrets) Get(providerID string) (string, bool, error) {
+func (s *Secrets) Get(providerID string) (Key, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	keys, err := s.load()
 	if err != nil {
-		return "", false, err
+		return Key{}, false, err
 	}
 	k, ok := keys[providerID]
 	return k, ok, nil
 }
 
-// Has lists which of the given providers have a key here.
-func (s *Secrets) Has() (map[string]bool, error) {
+// All lists every key this device keeps.
+func (s *Secrets) All() (map[string]Key, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	keys, err := s.load()
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[string]bool, len(keys))
-	for id := range keys {
-		out[id] = true
-	}
-	return out, nil
+	return s.load()
 }
 
-func (s *Secrets) Set(providerID, key string) error {
+func (s *Secrets) Set(providerID string, k Key) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	keys, err := s.load()
 	if err != nil {
 		return err
 	}
-	keys[providerID] = key
+	keys[providerID] = k
+	return s.save(keys)
+}
+
+// Bind records the address a key from before addresses were recorded is in use for; an address already recorded stays.
+func (s *Secrets) Bind(providerID, baseURL string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	keys, err := s.load()
+	if err != nil {
+		return err
+	}
+	k, ok := keys[providerID]
+	if !ok || k.BaseURL != "" {
+		return nil
+	}
+	k.BaseURL = baseURL
+	keys[providerID] = k
 	return s.save(keys)
 }
 

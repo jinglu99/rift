@@ -13,8 +13,9 @@ import (
 	"rift/internal/protocol"
 )
 
-// TestProviderTaskRelaysThroughTheHomeDevice: box (B) has no key, so its Claude Code runs on box and sends its model
-// requests through desk (A), which holds the key; the key itself never reaches B (decision 0107).
+// TestProviderTaskRelaysThroughTheHomeDevice: box's (B) Claude Code runs on box and sends its model requests through
+// desk (A), which holds the key. B's riftd comes to hold the same key by itself (decision 0108), but the process it
+// starts for the task only ever gets a token for it (decision 0107).
 func TestProviderTaskRelaysThroughTheHomeDevice(t *testing.T) {
 	b := buildRiftd(t, "rifttest")
 	base := startRelayOnlyServer(t)
@@ -81,9 +82,7 @@ func TestProviderTaskRelaysThroughTheHomeDevice(t *testing.T) {
 	if _, cwd := ask("[[pwd]]", "pv1b"); cwd != "cwd: "+proj && cwd != "cwd: "+realOf(proj) {
 		t.Fatalf("Claude Code's cwd on B = %q, want %q", cwd, proj)
 	}
-	if anyFileNamed(bd.home(), "provider-secrets.json") {
-		t.Fatal("the key was copied to B")
-	}
+	eventually(t, "B holds the key by itself", func() bool { return keyHeldBy(bd, id) == "sk-home-secret" })
 
 	// A model request from B's Claude Code arrives at the provider carrying A's key, never B's token.
 	if _, got := ask("[[apimessage]]", "pv2"); !strings.Contains(got, "模型请求：200") {

@@ -22,11 +22,17 @@ type Providers interface {
 	TestProvider(ctx context.Context, req protocol.ProbeProviderRequest) (protocol.ProviderTestResult, error)
 	// Relay sends a Messages request to provider id with this device's key and streams the answer back (decision 0107).
 	Relay(w http.ResponseWriter, r *http.Request, id, path string)
+	// ReceiveKey stores a key another of the account's devices pushed for provider id (decision 0108).
+	ReceiveKey(ctx context.Context, id string, push protocol.ProviderKeyPush) error
+	// SyncKeys carries this device's keys to the account's other devices.
+	SyncKeys(ctx context.Context)
 }
 
 const providersOwnerOnly = "只有设备主人能查看和修改模型供应商"
 
 const relayOwnerOnly = "只有同账号的电脑和服务器能转发模型请求"
+
+const keyOwnerOnly = "只有同账号的电脑和服务器能同步模型供应商的密钥"
 
 // mountProviders serves the list to the owner everywhere (the phone reads it remotely); edits and probes only on the local socket, where keys may be typed in.
 func (s Services) mountProviders(mux *http.ServeMux) {
@@ -40,12 +46,24 @@ func (s Services) mountProviders(mux *http.ServeMux) {
 		mux.Handle("POST /v1/provider-relay/{id}/{rest...}", s.ownComputer(relayOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
 			p.Relay(w, r, r.PathValue("id"), "/"+r.PathValue("rest"))
 		}))
+		mux.Handle("PUT /v1/provider-key/{id}", s.ownComputer(keyOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+			var push protocol.ProviderKeyPush
+			if !decodeStrict(w, r, &push) {
+				return
+			}
+			if err := p.ReceiveKey(r.Context(), r.PathValue("id"), push); err != nil {
+				providerReply(w, nil, err)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+		}))
 		return
 	}
 	mux.Handle("POST /v1/providers", ownerGuard(providersOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.SaveProviderRequest
 		if decode(w, r, &req) {
 			v, err := p.Create(r.Context(), req)
+			s.carryKeys(r, req, err)
 			providerReply(w, v, err)
 		}
 	}))
@@ -53,6 +71,7 @@ func (s Services) mountProviders(mux *http.ServeMux) {
 		var req protocol.SaveProviderRequest
 		if decode(w, r, &req) {
 			v, err := p.Update(r.Context(), r.PathValue("id"), req)
+			s.carryKeys(r, req, err)
 			providerReply(w, v, err)
 		}
 	}))
@@ -86,6 +105,16 @@ func (s Services) mountProviders(mux *http.ServeMux) {
 			providerReply(w, v, err)
 		}
 	}))
+}
+
+// carryKeys has a key that was just saved or cleared here carried to the account's other devices (decision 0108). The
+// person saving does not wait for that.
+func (s Services) carryKeys(r *http.Request, req protocol.SaveProviderRequest, err error) {
+	if err != nil || req.APIKey == "" && !req.ClearKey {
+		return
+	}
+	ctx := context.WithoutCancel(r.Context())
+	go s.Providers.SyncKeys(ctx)
 }
 
 // providerReply passes on user-facing reasons (ours and rift-server's) and hides everything else: a request may carry a key.
