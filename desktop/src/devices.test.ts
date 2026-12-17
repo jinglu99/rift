@@ -4,7 +4,13 @@ import {
   agentStatus,
   ago,
   deviceCounts,
+  deviceHead,
   deviceMeta,
+  deviceNameError,
+  deviceTag,
+  relayAllowed,
+  serviceLabel,
+  terminalAllowed,
   deviceStatus,
   deviceSubtitle,
   meters,
@@ -271,5 +277,83 @@ describe('device rows', () => {
     ['offline, nothing known', dev({ online: false }), 'Linux'],
   ] as const)('meta when %s', (_, d, want) => {
     expect(deviceMeta(d, now)).toBe(want);
+  });
+});
+
+describe('device page', () => {
+  it.each([
+    ['家里的 4090', ''],
+    ['  gpu-box  ', ''],
+    ['x'.repeat(40), ''],
+    ['四'.repeat(40), ''],
+    ['', '设备名要 1–40 个字符'],
+    ['   ', '设备名要 1–40 个字符'],
+    ['x'.repeat(41), '设备名要 1–40 个字符'],
+    ['a\tb', '设备名里不能有控制字符'],
+  ])('name %j', (name, want) => {
+    expect(deviceNameError(name)).toBe(want);
+  });
+
+  it.each([
+    ['this device', dev({ local: true }), '本机'],
+    [
+      'shared with me',
+      dev({ mine: false, owner_name: 'Alice' }),
+      'Alice 分享给你',
+    ],
+    ['a server', dev({ kind: 'server' }), '服务器'],
+    ['a phone', dev({ kind: 'phone' }), '手机'],
+    ['another computer', dev({ kind: 'computer' }), ''],
+  ] as const)('tag for %s', (_, d, want) => {
+    expect(deviceTag(d)).toBe(want);
+  });
+
+  it.each([
+    ['this device', dev({ local: true }), 'Linux'],
+    [
+      'relayed',
+      dev({ path: 'server_relay', rtt_ms: 92.4 }),
+      'Linux · 服务端中转 · 92 ms',
+    ],
+    [
+      'direct, no round trip yet',
+      dev({ path: 'direct' }),
+      'Linux · 点对点直连',
+    ],
+    [
+      'over a tailnet relay',
+      dev({ path: 'tailnet_relay', rtt_ms: 0.4 }),
+      'Linux · Tailscale 中转 · 1 ms',
+    ],
+    [
+      'offline',
+      dev({ online: false, last_seen: '2026-12-14T11:00:00Z', path: 'direct' }),
+      '离线 · 最后在线 1 小时前',
+    ],
+  ] as const)('head line for %s', (_, d, want) => {
+    expect(deviceHead(d, now)).toBe(want);
+  });
+
+  it.each([
+    [
+      { installed: true, managed_by: 'desktop' },
+      '随桌面端安装 · 已设为开机自启',
+    ],
+    [
+      { installed: true, managed_by: 'script' },
+      '安装脚本安装 · 已设为开机自启',
+    ],
+    [{ installed: false, managed_by: 'manual' }, '手动运行 · 没有设为开机自启'],
+  ] as const)('service %j', (svc, want) => {
+    expect(serviceLabel(svc)).toBe(want);
+  });
+
+  it('allows relaying and the terminal unless switched off', () => {
+    expect(relayAllowed({}, 'p1')).toBe(true);
+    expect(relayAllowed({ relay_providers: { p1: true } }, 'p1')).toBe(true);
+    expect(relayAllowed({ relay_providers: { p1: false } }, 'p1')).toBe(false);
+    expect(relayAllowed({ relay_providers: { p1: false } }, 'p2')).toBe(true);
+    expect(terminalAllowed({})).toBe(true);
+    expect(terminalAllowed({ remote_terminal: false })).toBe(false);
   });
 });

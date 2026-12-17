@@ -192,10 +192,16 @@ export function createWebRift(d: WebDeps): Rift {
       call(device ? routes.addWorkdirAt(device, path) : null),
     folders: (device, path) =>
       call(device ? routes.folders(device, path) : null),
-    removeWorkdir: async () => noLocal,
-    chatRoot: async () => noLocal,
+    removeWorkdir: (device, path) =>
+      call(device ? routes.removeWorkdir(device, path) : null),
+    chatRoot: (device) => call(device ? routes.chatRoot(device) : null),
     pickChatRoot: async () => null,
-    resetChatRoot: async () => noLocal,
+    setChatRoot: (device, path) =>
+      call(device ? routes.setChatRoot(device, path) : null),
+    deviceSettings: (device) =>
+      call(device ? routes.deviceSettings(device) : null),
+    setDeviceSettings: (device, settings) =>
+      call(device ? routes.setDeviceSettings(device, settings) : null),
     projects: (device) => call(routes.projects(device)),
     updateProject: (device, req) => call(routes.updateProject(device, req)),
     showInFolder: async () => {},

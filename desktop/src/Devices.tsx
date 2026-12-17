@@ -2,29 +2,23 @@ import {
   deviceCounts,
   deviceMeta,
   deviceStatus,
-  deviceSubtitle,
   meters,
   pathBadge,
   pathDetail,
   sortDevices,
 } from '../../shared/devices';
-import { ExtensionsSection } from './Extensions';
-import { ReadDirsSection } from './ReadDirs';
-import { AgentSetup } from './AgentSetup';
 import { Icon } from './Icon';
 import type { ReactNode } from 'react';
-import { projectLabels } from '../../shared/projects';
-import { ProjectIcon } from './ProjectIcon';
-import type { AgentKind, Device, Project } from '../../shared/types';
+import type { Device } from '../../shared/types';
 
-const deviceIcon = (d: Device) =>
+export const deviceIcon = (d: Device) =>
   d.kind === 'phone'
     ? 'smartphone'
     : d.kind === 'server' || d.info.platform.startsWith('linux')
       ? 'server'
       : 'laptop';
 
-function Meters({ d }: { d: Device }) {
+export function Meters({ d }: { d: Device }) {
   return (
     <div className="meters">
       {meters(d).map((m) => (
@@ -90,91 +84,6 @@ function DeviceRow({
         {st.text}
       </span>
       <Icon name="chevron" size={12} />
-    </section>
-  );
-}
-
-// DeviceDetail is one device's sub-page: status and load, its agents and its projects.
-export function DeviceDetail(props: {
-  d: Device;
-  now: Date;
-  projects: Project[] | undefined;
-  onProject: (path: string) => void;
-  setup?: { agent: AgentKind; need: 'install' | 'login' };
-  // Account actions for this device (sharing, removing); absent for devices shared with me.
-  children?: ReactNode;
-}) {
-  const { d } = props;
-  const list = props.projects ?? [];
-  const labels = projectLabels(list);
-  const agents = d.info.agents ?? [];
-  return (
-    <section aria-label="设备详情">
-      <div className="grp">
-        <div className="gr">
-          <i className={`nd${d.online ? '' : ' off'}`} />
-          {d.online ? '在线' : '离线'}
-          <span className="v">{deviceSubtitle(d, props.now)}</span>
-        </div>
-        {!d.local && d.online && pathBadge(d.path) && (
-          <div className="gr">
-            连接方式
-            <span className="v" title={pathDetail(d.path)}>
-              {`${pathBadge(d.path)} · ${pathDetail(d.path)}`}
-            </span>
-          </div>
-        )}
-        {d.online && (
-          <div className="gr meters-row">
-            <Meters d={d} />
-          </div>
-        )}
-      </div>
-      {d.online && (
-        <>
-          <div className="gh">Agent</div>
-          <div className="grp">
-            {agents.length === 0 && (
-              <div className="gr meta">没有检查到 Agent</div>
-            )}
-            {agents.map((a) => (
-              <AgentSetup
-                key={a.kind}
-                device={d.local ? '' : d.info.device_id}
-                a={a}
-                mine={d.mine !== false}
-                start={
-                  props.setup?.agent === a.kind ? props.setup.need : undefined
-                }
-              />
-            ))}
-          </div>
-          {d.mine !== false && <ExtensionsSection d={d} />}
-          {d.mine !== false && <ReadDirsSection d={d} />}
-          <div className="gh">项目</div>
-          <div className="grp">
-            {list.length === 0 && (
-              <div className="gr meta">这台设备还没有项目</div>
-            )}
-            {[...list]
-              .sort((a, b) => a.name.localeCompare(b.name))
-              .map((p) => (
-                <button
-                  key={p.path}
-                  className="gr prow"
-                  title={p.path}
-                  onClick={() => props.onProject(p.path)}
-                >
-                  <ProjectIcon name={p.name} size={22} />
-                  <span>{labels.get(p.path)}</span>
-                  <span className="path grow">{p.path}</span>
-                  <Icon name="chevron" size={12} />
-                </button>
-              ))}
-          </div>
-        </>
-      )}
-      {props.children}
     </section>
   );
 }

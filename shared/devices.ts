@@ -1,5 +1,12 @@
 import { agentName } from './format';
-import type { AgentInfo, ConnectionPath, Device, LocalAccount } from './types';
+import type {
+  AgentInfo,
+  ConnectionPath,
+  Device,
+  DeviceSettings,
+  LocalAccount,
+  ServiceInfo,
+} from './types';
 
 export function platformName(platform: string): string {
   const os = platform.split('/')[0];
@@ -128,6 +135,65 @@ export function deviceMeta(d: Device, now: Date): string {
     return [`${d.owner_name}分享`, os].filter(Boolean).join(' · ');
   return os;
 }
+
+// Kept in step with the server's check on renames (decision 0109).
+export const maxDeviceName = 40;
+
+export function deviceNameError(name: string): string {
+  const n = Array.from(name.trim()).length;
+  if (n === 0 || n > maxDeviceName) return `设备名要 1–${maxDeviceName} 个字符`;
+  if (/\p{Cc}/u.test(name.trim())) return '设备名里不能有控制字符';
+  return '';
+}
+
+// The tag beside a device's name on its own page.
+export function deviceTag(d: Device): string {
+  if (d.local) return '本机';
+  if (d.mine === false) return `${d.owner_name ?? '别人'} 分享给你`;
+  if (d.kind === 'server') return '服务器';
+  if (d.kind === 'phone') return '手机';
+  return '';
+}
+
+export function pathName(path?: ConnectionPath): string {
+  switch (path) {
+    case 'direct':
+      return '点对点直连';
+    case 'tailnet_relay':
+      return 'Tailscale 中转';
+    case 'server_relay':
+      return '服务端中转';
+    default:
+      return '';
+  }
+}
+
+export const rttText = (ms?: number) =>
+  ms === undefined ? '' : `${Math.max(1, Math.round(ms))} ms`;
+
+// The line under a device's name on its own page: its system, and how this device reaches it.
+export function deviceHead(d: Device, now: Date): string {
+  if (!d.online) return deviceSubtitle(d, now);
+  const parts = [d.info.platform ? platformName(d.info.platform) : ''];
+  if (!d.local) parts.push(pathName(d.path), rttText(d.rtt_ms));
+  return parts.filter(Boolean).join(' · ');
+}
+
+const managedBy = {
+  desktop: '随桌面端安装',
+  script: '安装脚本安装',
+  manual: '手动运行',
+} as const;
+
+export function serviceLabel(s: ServiceInfo): string {
+  return `${managedBy[s.managed_by]} · ${s.installed ? '已设为开机自启' : '没有设为开机自启'}`;
+}
+
+// Both switches only record the ones turned off (decision 0111).
+export const relayAllowed = (s: DeviceSettings, provider: string) =>
+  s.relay_providers?.[provider] !== false;
+export const terminalAllowed = (s: DeviceSettings) =>
+  s.remote_terminal !== false;
 
 export function pathBadge(path?: ConnectionPath): string {
   if (path === 'direct') return '直连';

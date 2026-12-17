@@ -29,10 +29,16 @@ const rift: Rift = {
   addWorkdirAt: (device, path) =>
     ipcRenderer.invoke('riftd:add-workdir-at', device, path),
   folders: (device, path) => ipcRenderer.invoke('riftd:folders', device, path),
-  removeWorkdir: (path) => ipcRenderer.invoke('riftd:remove-workdir', path),
-  chatRoot: () => ipcRenderer.invoke('riftd:chat-root'),
+  removeWorkdir: (device, path) =>
+    ipcRenderer.invoke('riftd:remove-workdir', device, path),
+  chatRoot: (device) => ipcRenderer.invoke('riftd:chat-root', device),
   pickChatRoot: () => ipcRenderer.invoke('riftd:pick-chat-root'),
-  resetChatRoot: () => ipcRenderer.invoke('riftd:reset-chat-root'),
+  setChatRoot: (device, path) =>
+    ipcRenderer.invoke('riftd:set-chat-root', device, path),
+  deviceSettings: (device) =>
+    ipcRenderer.invoke('riftd:device-settings', device),
+  setDeviceSettings: (device, settings) =>
+    ipcRenderer.invoke('riftd:set-device-settings', device, settings),
   projects: (device) => ipcRenderer.invoke('riftd:projects', device),
   updateProject: (device, req) =>
     ipcRenderer.invoke('riftd:update-project', device, req),

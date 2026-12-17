@@ -10,6 +10,7 @@ import type {
   ArchiveTasksResponse,
   AttachmentRef,
   ChatRoot,
+  DeviceSettings,
   ContextUsage,
   CreateTaskRequest,
   Device,
@@ -67,7 +68,7 @@ export type Rift = {
   setTryDirect(tryDirect: boolean): Promise<Reply<LocalAccount>>;
   // Account routes on rift-server via riftd, e.g. ('GET', 'devices'); main refuses anything off its allowlist.
   server<T>(
-    method: 'GET' | 'PUT' | 'POST' | 'DELETE',
+    method: 'GET' | 'PUT' | 'POST' | 'PATCH' | 'DELETE',
     rest: string,
     body?: unknown,
   ): Promise<Reply<T>>;
@@ -82,12 +83,20 @@ export type Rift = {
   addWorkdirAt(device: string, path: string): Promise<Reply<string[]>>;
   // The folders inside path on that device; '' path starts at its home folder.
   folders(device: string, path: string): Promise<Reply<FolderList>>;
-  // Takes a directory off this device's allowlist; other devices remove their own.
-  removeWorkdir(path: string): Promise<Reply<string[]>>;
-  // Where this device makes new chat folders; the pick resolves null when the dialog is cancelled.
-  chatRoot(): Promise<Reply<ChatRoot>>;
+  // Takes a directory off that device's allowlist ('' is this device); its files stay.
+  removeWorkdir(device: string, path: string): Promise<Reply<string[]>>;
+  // Where that device makes new chat folders ('' is this device).
+  chatRoot(device: string): Promise<Reply<ChatRoot>>;
+  // Picks this device's folder in a system dialog; resolves null when it is cancelled.
   pickChatRoot(): Promise<Reply<ChatRoot> | null>;
-  resetChatRoot(): Promise<Reply<ChatRoot>>;
+  // A folder picked on that device with folders(); '' goes back to the default.
+  setChatRoot(device: string, path: string): Promise<Reply<ChatRoot>>;
+  // That device's own switches (decision 0111).
+  deviceSettings(device: string): Promise<Reply<DeviceSettings>>;
+  setDeviceSettings(
+    device: string,
+    settings: DeviceSettings,
+  ): Promise<Reply<DeviceSettings>>;
   projects(device: string): Promise<Reply<Project[]>>;
   updateProject(
     device: string,

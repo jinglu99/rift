@@ -492,7 +492,7 @@ function SharePanel({ device, me }: { device: AccountDevice; me: Account }) {
     (u) => !shares?.some((s) => s.user_id === u.user_id),
   );
   return (
-    <div className="gr stack share" aria-label={`分享 ${device.name}`}>
+    <div className="gr stack" aria-label={`分享 ${device.name}`}>
       <div className="meta">
         被分享的人可以在这台{kindLabel(device.kind)}上、用上面已登录的 Agent
         跑任务，只能用下面给他的目录；审批由他自己做。撤销后他正在跑的任务会被中断。
@@ -655,23 +655,29 @@ export function DeviceAccountSection({
   return (
     <>
       {device.kind !== 'phone' && (
-        <Section label="分享">
+        <section className="dblk" aria-label="分享">
+          <h2>分享</h2>
           <div className="grp">
             <SharePanel device={device} me={me} />
           </div>
-        </Section>
+        </section>
       )}
       {!device.current && (
-        <div className="grp gap">
-          <div className="gr stack">
-            <RemoveDevice
-              device={device}
-              label="移除设备"
-              onRemoved={onRemoved}
-            />
-            <span className="meta">它会退出登录，要再用得重新登录</span>
+        <section className="dblk" aria-label="移除">
+          <div className="grp">
+            <div className="gr">
+              <span className="meta">
+                从账号里移除，它会退出登录，要再用得重新登录
+              </span>
+              <span className="push" />
+              <RemoveDevice
+                device={device}
+                label="移除设备"
+                onRemoved={onRemoved}
+              />
+            </div>
           </div>
-        </div>
+        </section>
       )}
     </>
   );

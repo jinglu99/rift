@@ -8,7 +8,8 @@ import {
 } from './AccountViews';
 import { accountDeviceFor } from './account';
 import { AgentProfileEditorPage, AgentProfilesSection } from './AgentProfiles';
-import { DeviceDetail, DevicesSection } from './Devices';
+import { DeviceDetail } from './DeviceDetail';
+import { DevicesSection } from './Devices';
 import { Icon, type IconName } from './Icon';
 import { type ProjectRef, ProjectSettings, ProjectsSection } from './Projects';
 import { ProviderEditorPage, ProvidersSection } from './Providers';
@@ -73,7 +74,7 @@ function ChatRootSection({ online }: { online: boolean }) {
   const [error, setError] = useState('');
   useEffect(() => {
     if (!online) return;
-    void window.rift.chatRoot().then((r) => {
+    void window.rift.chatRoot('').then((r) => {
       if (r.ok) {
         setRoot(r.data);
         setError('');
@@ -108,7 +109,7 @@ function ChatRootSection({ online }: { online: boolean }) {
           {root && !root.default && (
             <button
               className="btn ghost"
-              onClick={() => void apply(window.rift.resetChatRoot())}
+              onClick={() => void apply(window.rift.setChatRoot('', ''))}
             >
               恢复默认
             </button>
@@ -331,6 +332,7 @@ export function SettingsView(props: {
   let crumb: { label: string; to: SettingsAt; sep?: boolean } | null = null;
   let title = categoryLabel(at.cat);
   let sub = '';
+  let titleInPage = false;
   let page;
   if ('project' in at && project) {
     crumb = { label: '项目', to: { cat: 'projects' } };
@@ -378,15 +380,22 @@ export function SettingsView(props: {
   } else if ('device' in at && device) {
     crumb = { label: '设备', to: { cat: 'devices' } };
     title = device.info.name || device.info.device_id;
+    // The device page puts its name, with its rename, in the page.
+    titleInPage = true;
     page = (
       <DeviceDetail
+        key={at.device}
         d={device}
         now={props.now}
+        devices={props.devices}
         projects={props.projects[at.device]}
         setup={at.setup}
         onProject={(path) =>
           props.onGo({ cat: 'projects', project: { device: at.device, path } })
         }
+        onProjects={props.onProjects}
+        onProviders={() => props.onGo({ cat: 'providers' })}
+        onRenamed={() => void acct.reload()}
       >
         {me && mine && (
           <DeviceAccountSection
@@ -602,7 +611,7 @@ export function SettingsView(props: {
             </button>
           )}
           {crumb?.sep && <span className="crumb-sep">/</span>}
-          {crumb && <span className="title">{title}</span>}
+          {crumb && !titleInPage && <span className="title">{title}</span>}
           {sub && <span className="head-sub">{sub}</span>}
         </div>
         <div className="page">

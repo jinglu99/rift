@@ -1,6 +1,7 @@
 import { loginBody, serverPath } from './server-routes';
 import type {
   CreateTaskRequest,
+  DeviceSettings,
   ForkTaskRequest,
   LocalLoginRequest,
   PermissionDecisionRequest,
@@ -63,10 +64,20 @@ export const routes = {
         `/v1/folders${s(path) ? `?path=${enc(path)}` : ''}`,
       ),
     ),
-  chatRoot: () => r('GET', '/v1/chat-root'),
-  setChatRoot: (path: string) => r('PUT', '/v1/chat-root', { path }),
-  removeWorkdir: (path: unknown) =>
-    r('DELETE', '/v1/workdirs', { path: s(path) }),
+  chatRoot: (device: unknown) =>
+    r('GET', devicePath(s(device), '/v1/chat-root')),
+  // '' path goes back to the default.
+  setChatRoot: (device: unknown, path: unknown) =>
+    r('PUT', devicePath(s(device), '/v1/chat-root'), { path: s(path) }),
+  removeWorkdir: (device: unknown, path: unknown) =>
+    r('DELETE', devicePath(s(device), '/v1/workdirs'), { path: s(path) }),
+  deviceSettings: (device: unknown) =>
+    r('GET', devicePath(s(device), '/v1/device-settings')),
+  setDeviceSettings: (device: unknown, settings: DeviceSettings) =>
+    r('PUT', devicePath(s(device), '/v1/device-settings'), {
+      relay_providers: settings?.relay_providers ?? {},
+      remote_terminal: settings?.remote_terminal !== false,
+    }),
   projects: (device: unknown) =>
     r('GET', devicePath(s(device), '/v1/projects')),
   updateProject: (device: unknown, req: UpdateProjectRequest) =>

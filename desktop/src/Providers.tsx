@@ -86,7 +86,7 @@ const webKeyNote =
   '网页版不能填写密钥，请在桌面端填写；填好后会自动同步到你的电脑和服务器。';
 
 // RouteRow picks how one device uses the provider: the default, direct, through another device, or not at all.
-function RouteRow(props: {
+export function RouteRow(props: {
   v: ProviderView;
   st: ProviderDeviceState;
   name: (id: string) => string;
