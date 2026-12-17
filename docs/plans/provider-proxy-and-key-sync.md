@@ -112,6 +112,8 @@ sequenceDiagram
 type ProviderKeyPush struct {
 	APIKey      string `json:"api_key"`
 	KeyRevision int64  `json:"key_revision"`
+	// BaseURL is the address the key was saved for; a device only ever sends the key there.
+	BaseURL string `json:"base_url"`
 }
 ```
 
@@ -120,7 +122,7 @@ riftd 接口：
 | 接口 | 监听 | 鉴权 | 说明 |
 |---|---|---|---|
 | `POST /v1/provider-relay/{id}/v1/messages`、`.../v1/messages/count_tokens` | 远程 | `Owner && !Delegated`，调用方 `Device` 是本账号的电脑或服务器（不是 `web-gateway`） | PX-1；请求体上限 32 MiB（附图片）；响应头只回传 `Content-Type`、`request-id`、`anthropic-*`、`retry-after`、`x-ratelimit-*` |
-| `PUT /v1/provider-key/{id}` | 远程 | 同上 | PX-4 接收；`DisallowUnknownFields`；密钥为空 400；供应商不在本账号列表里 404；类型不是 `api_anthropic` 409；`key_revision` 低于本机已存的返回 200 不改；高于服务端当前版本时先刷新一次供应商列表，仍然更高 409 |
+| `PUT /v1/provider-key/{id}` | 远程 | 同上 | PX-4 接收；`DisallowUnknownFields`；密钥为空 400；供应商不在本账号列表里 404；类型不是 `api_anthropic` 409；`key_revision` 低于本机已存的返回 200 不改；高于服务端当前版本时先刷新一次供应商列表，仍然更高 409；`base_url` 为空 400 |
 | `PUT /v1/providers/{id}`、`DELETE /v1/providers/{id}`、`POST /v1/providers/test`、`POST /v1/providers/models`、`PUT /v1/providers/{id}/route` | 本地 + 远程（新增远程） | 本地：设备主人；远程：`Owner && !Delegated`（含 `web-gateway`） | PX-7：远程调用时请求里出现 `api_key` 或 `clear_key` 一律 400「密钥只能在设备上填写」；`test` / `models` 远程调用必须带 `provider_id`，用本机已存的密钥，地址改了也不行（地址改了需要重新填密钥，只能在桌面端） |
 | `POST /v1/providers` | 只本地 | 设备主人 | 添加供应商仍只在桌面端（要填密钥） |
 
@@ -139,6 +141,8 @@ riftd 接口：
 - 清除密钥：服务端写 `key_revision=rev+1, key_cleared=true`；各设备同步到这个版本时删除本机密钥。之后任何设备再填密钥，版本继续加一，`key_cleared` 回到 false。
 - **对账**（推送方）：触发时机是供应商列表刷新后、本机保存密钥后、发现层看到某台设备从离线变在线；每台设备只要本机密钥版本等于服务端当前版本，就对本账号（`Mine`）中**在线**的电脑和服务器（`Kind` 为 `computer` / `server`，不含本机）里尚未确认这个版本的逐台推送；成功记入 `provider-key-sync.json`；失败下次触发再试，同一目标至少间隔 1 分钟。多台设备可能同时推，接收方按版本幂等处理。
 - 接收方存密钥后不改路由；自己也变成推送方。
+- **密钥和地址绑定**（开发时补充，和“地址改了需要重新填密钥”是同一条规则）：`provider-secrets.json` 每条密钥记下保存时的 `base_url`；供应商的服务地址和它不一样时，这台的密钥不算“已收到当前版本”，不用于本机直连、转发和获取模型 / 测试，界面显示“还没收到密钥”，直到在桌面端重新填写。推送时带上 `base_url`，接收方按它记。
+- **版本落后时停用**（开发时补充）：设备发现服务端的 `key_revision` 高于本机这份密钥的版本，就立刻按上一条同样处理（不算已收到），等推送到了再用；这样别的设备改了密钥或地址之后，本机不会拿着旧密钥继续发。
 - 删除供应商、退出登录：沿用现有逻辑删除本机密钥（`dropDeletedKeys`、`Forget`），同时清掉 `provider-key-sync.json` 里对应的条目。
 - 转发令牌只在内存里，riftd 重启即失效。
 
@@ -234,3 +238,4 @@ riftd 接口：
 | 2026-12-17 | 按审查补充：令牌每请求重新解析路由、判断对方有无密钥的近似办法、不兼容旧版 `via` 托管 |
 | 2026-12-17 | 负责人确认方案；同步密钥不要确认码；与修改设备名、设备设置一起开发 |
 | 2026-12-17 | 负责人要求：同步密钥改为默认自动同步、无按钮，使用方式默认转发、可手动改本机直连；网页版供应商和 Agent 配置与桌面端一致（PX-7） |
+| 2026-12-17 | 开工时补充：负责人决定本次不考虑新旧版本兼容；密钥和保存时的服务地址绑定、`ProviderKeyPush` 带 `base_url`；本机密钥版本落后于服务端时停用，等推送到达 |
