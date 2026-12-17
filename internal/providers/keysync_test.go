@@ -602,6 +602,65 @@ func TestLegacyKeysCountAsCurrent(t *testing.T) {
 	}
 }
 
+// A legacy key is carried on like any other. Revision 0 is also what a device that never confirmed reads as, so it
+// must not pass for confirmed; confirmed at 0 is still not "never" once the record was read back, and a key typed in
+// later is revision 1 and goes round again.
+func TestLegacyKeysSyncToo(t *testing.T) {
+	ctx := context.Background()
+	n, a, srv, id := newKeyNet(t)
+	b, c := n.services["dev_b"], n.services["dev_c"]
+	// The upgrade leaves A's key file and the server's count as they were.
+	for i, p := range srv.resp.Providers {
+		if p.ID == id {
+			p.KeyRevision = 0
+			srv.resp.Providers[i] = p
+		}
+	}
+	if err := os.WriteFile(a.Secrets.path, []byte(`{"keys":{"`+id+`":"sk-secret"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	legacy := Key{Value: "sk-secret", BaseURL: gateway.BaseURL}
+
+	a.SyncKeys(ctx)
+	for _, s := range []*Service{b, c} {
+		if k, _ := held(t, s, srv, id); k != legacy {
+			t.Fatalf("a legacy key after the push = %+v", k)
+		}
+	}
+	if p := n.pushed(); p["dev_b"] != 1 || p["dev_c"] != 1 || len(p) != 2 {
+		t.Fatalf("pushes = %v, want one each", p)
+	}
+	if k, _ := held(t, a, srv, id); k != legacy {
+		t.Fatalf("A's own key = %+v", k)
+	}
+
+	// Confirmed at 0 is not "never", also once the record was read back.
+	a.SyncKeys(ctx)
+	again, err := OpenKeySync(a.KeySync.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.KeySync = again
+	a.SyncKeys(ctx)
+	if p := n.pushed(); p["dev_b"] != 1 || p["dev_c"] != 1 {
+		t.Fatalf("pushed again for free: %v", p)
+	}
+
+	// A key typed in later is revision 1: everyone gets it again.
+	if _, err := a.Update(ctx, id, withKey(srv, id, "sk-rotated")); err != nil {
+		t.Fatal(err)
+	}
+	a.SyncKeys(ctx)
+	for _, s := range []*Service{b, c} {
+		if k, _ := held(t, s, srv, id); k != (Key{Value: "sk-rotated", Revision: 1, BaseURL: gateway.BaseURL}) {
+			t.Fatalf("the key after it was typed in again = %+v", k)
+		}
+	}
+	if p := n.pushed(); p["dev_b"] != 2 || p["dev_c"] != 2 {
+		t.Fatalf("pushes after the new key = %v", p)
+	}
+}
+
 func TestKeySyncRecordOutlivesARestart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "provider-key-sync.json")
 	ks, err := OpenKeySync(path)
@@ -611,16 +670,33 @@ func TestKeySyncRecordOutlivesARestart(t *testing.T) {
 	ks.note("p_1", "dev_b", 2)
 	ks.note("p_1", "dev_c", 2)
 	ks.note("p_2", "dev_b", 5)
+	ks.note("p_3", "dev_b", 0)
 	again, err := OpenKeySync(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again.confirmed("p_1", "dev_b") != 2 || again.confirmed("p_1", "dev_c") != 2 || again.confirmed("p_2", "dev_b") != 5 || again.confirmed("p_1", "dev_a") != 0 {
-		t.Fatalf("record after reload = %+v", again.m)
+	if rev, ok := again.confirmed("p_1", "dev_b"); !ok || rev != 2 {
+		t.Fatalf("p_1 on dev_b after reload = %d %v", rev, ok)
+	}
+	if rev, ok := again.confirmed("p_1", "dev_c"); !ok || rev != 2 {
+		t.Fatalf("p_1 on dev_c after reload = %d %v", rev, ok)
+	}
+	if rev, ok := again.confirmed("p_2", "dev_b"); !ok || rev != 5 {
+		t.Fatalf("p_2 on dev_b after reload = %d %v", rev, ok)
+	}
+	// Confirmed at 0 is a word on record; never confirmed is no word at all.
+	if rev, ok := again.confirmed("p_3", "dev_b"); !ok || rev != 0 {
+		t.Fatalf("a revision counted as 0 after reload = %d %v", rev, ok)
+	}
+	if rev, ok := again.confirmed("p_1", "dev_a"); ok {
+		t.Fatalf("a device that never confirmed reads as confirmed at %d", rev)
 	}
 	again.drop("p_1")
-	if again.confirmed("p_1", "dev_b") != 0 || again.confirmed("p_2", "dev_b") != 5 {
+	if _, ok := again.confirmed("p_1", "dev_b"); ok {
 		t.Fatal("drop took the wrong provider")
+	}
+	if rev, ok := again.confirmed("p_2", "dev_b"); !ok || rev != 5 {
+		t.Fatalf("p_2 on dev_b after the drop = %d %v", rev, ok)
 	}
 	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("record file mode: %v %v", fi, err)

@@ -67,11 +67,13 @@ func OpenKeySync(path string) (*KeySync, error) {
 	return k, nil
 }
 
-// confirmed is the key revision deviceID was last heard to hold for providerID; 0 when it never was.
-func (k *KeySync) confirmed(providerID, deviceID string) int64 {
+// confirmed is the key revision deviceID was last heard to hold for providerID; false when it never was. Revision 0 is
+// what a key saved before revisions were counted sits at, so it cannot stand for "never".
+func (k *KeySync) confirmed(providerID, deviceID string) (int64, bool) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	return k.m[providerID][deviceID]
+	rev, ok := k.m[providerID][deviceID]
+	return rev, ok
 }
 
 func (k *KeySync) note(providerID, deviceID string, rev int64) {
@@ -170,7 +172,7 @@ func (s *Service) SyncKeys(ctx context.Context) {
 			if d.Info.DeviceID == self || d.Info.DeviceID == "" || !d.Online || !d.Mine || d.Kind != protocol.KindComputer && d.Kind != protocol.KindServer {
 				continue
 			}
-			if record.confirmed(p.ID, d.Info.DeviceID) == p.KeyRevision {
+			if rev, ok := record.confirmed(p.ID, d.Info.DeviceID); ok && rev == p.KeyRevision {
 				continue
 			}
 			if last := s.lastTry[p.ID+" "+d.Info.DeviceID]; last.rev == p.KeyRevision && time.Since(last.at) < every {
