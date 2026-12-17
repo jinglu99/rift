@@ -471,3 +471,18 @@ func TestRunTellsOfEachRefresh(t *testing.T) {
 		t.Fatal("not told after a heartbeat")
 	}
 }
+
+// Each handshake's round trip is what the owner sees as the latency of the way this device reaches the other.
+func TestRefreshMeasuresTheRoundTrip(t *testing.T) {
+	dev := []string{protocol.TagDevice}
+	pB := riftd(t, protocol.Info{Name: "box", Protocol: protocol.Version}, 200)
+	n := &memNet{servers: map[string]string{"nB": pB.addr}}
+	n.peers = []tailnet.Peer{{NodeID: "nB", Tags: dev, Online: true}}
+	srv := &listServer{list: []protocol.AccessibleDevice{{DeviceID: "d2", NodeID: "nB", Name: "box", Mine: true, Pubkey: pB.pub, Protocol: protocol.Version}}}
+	dir := devices.NewDirectory(nil)
+	d := newDiscoverer(n, srv, "", dir, time.Hour)
+	d.Refresh(context.Background())
+	if b, ok := dir.Get("d2"); !ok || !b.Online || b.RTTMs < 1 || b.PathSince == "" {
+		t.Fatalf("after a refresh = %+v %v", b, ok)
+	}
+}

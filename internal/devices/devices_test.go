@@ -164,6 +164,10 @@ func TestProxy(t *testing.T) {
 		// The owner sees and removes the read-only folders of their other devices; adding needs an approval there.
 		{http.MethodGet, "/v1/read-dirs"},
 		{http.MethodDelete, "/v1/read-dirs"},
+		// The owner looks after that device from here: its projects, chat folder and switches (decision 0111).
+		{http.MethodDelete, "/v1/workdirs"},
+		{http.MethodGet, "/v1/chat-root"},
+		{http.MethodPut, "/v1/chat-root"},
 	} {
 		rec = httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest(c.method, "/v1/devices/d_B"+c.path, nil))
@@ -179,7 +183,10 @@ func TestProxy(t *testing.T) {
 		{http.MethodGet, "/v1/devices/d_Off/v1/info", 502},
 		{http.MethodGet, "/v1/devices/d_Old/v1/info", 502},
 		{http.MethodGet, "/v1/devices/d_Nope/v1/info", 404},
-		{http.MethodDelete, "/v1/devices/d_B/v1/workdirs", 404},
+		{http.MethodPost, "/v1/devices/d_B/v1/chat-root", 404},
+		{http.MethodDelete, "/v1/devices/d_B/v1/chat-root", 404},
+		{http.MethodDelete, "/v1/devices/d_B/v1/device-settings", 404},
+		{http.MethodPost, "/v1/devices/d_B/v1/device-settings", 404},
 		{http.MethodPost, "/v1/devices/d_B/v1/folders", 404},
 		{http.MethodGet, "/v1/devices/d_B/v1/folders/x", 404},
 		{http.MethodGet, "/v1/devices/d_B/v1/devices", 404},
@@ -459,7 +466,7 @@ func TestProxySaysWhy(t *testing.T) {
 		{http.MethodGet, "/v1/devices/d_Refused/v1/info", "这台设备现在离线"},
 		{http.MethodGet, "/v1/devices/d_Old/v1/info", "这台设备的 riftd 版本不兼容"},
 		{http.MethodGet, "/v1/devices/d_Nope/v1/info", "没有这台设备"},
-		{http.MethodDelete, "/v1/devices/d_Off/v1/workdirs", "不支持转发这个请求"},
+		{http.MethodPost, "/v1/devices/d_Off/v1/chat-root", "不支持转发这个请求"},
 	} {
 		*dialed = ""
 		rec := httptest.NewRecorder()
@@ -523,5 +530,34 @@ func TestDirectoryFollowsServerNames(t *testing.T) {
 	d.SetSelfName("")
 	if d.SelfName() != "" {
 		t.Fatalf("self name = %q", d.SelfName())
+	}
+}
+
+// The directory says since when a device is reached the way it is, and how long the latest handshake took: what the
+// connection view of the device's owner is drawn from.
+func TestDirectoryRemembersPathAndLatency(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	d := NewDirectory(func() time.Time { return now })
+	online := func(path protocol.ConnectionPath, ms int) {
+		d.Online(protocol.Info{DeviceID: "d_B", Protocol: protocol.Version}, Meta{Path: path, RTTMS: ms})
+	}
+	online(protocol.PathServerRelay, 80)
+	if dev, _ := d.Get("d_B"); dev.PathSince != "2027-01-15T08:00:00Z" || dev.RTTMs != 80 {
+		t.Fatalf("first seen = %+v", dev)
+	}
+	// The same path goes on from when it started; the latency is always the latest one.
+	now = now.Add(time.Minute)
+	online(protocol.PathServerRelay, 40)
+	if dev, _ := d.Get("d_B"); dev.PathSince != "2027-01-15T08:00:00Z" || dev.RTTMs != 40 {
+		t.Fatalf("same path a minute on = %+v", dev)
+	}
+	now = now.Add(time.Minute)
+	online(protocol.PathDirect, 12)
+	if dev, _ := d.Get("d_B"); dev.PathSince != "2027-01-15T08:02:00Z" || dev.Path != protocol.PathDirect || dev.RTTMs != 12 {
+		t.Fatalf("path changed = %+v", dev)
+	}
+	d.Offline(protocol.Info{DeviceID: "d_B"}, Meta{}, "")
+	if dev, _ := d.Get("d_B"); dev.RTTMs != 0 || dev.PathSince != "" {
+		t.Fatalf("offline = %+v", dev)
 	}
 }

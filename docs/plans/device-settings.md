@@ -42,7 +42,7 @@
 
 | 编号 | 功能点 | 验收标准 |
 |---|---|---|
-| DS-1 | 远程移除项目 | 设备转发白名单放行 `DELETE /v1/workdirs`；对方只放行设备主人（`Owner && !Delegated`）；有任务正在该项目里运行时返回 409「这个项目里还有任务在运行」；移除只取消登记，不删文件（与本机一致）；被分享用户 403 |
+| DS-1 | 远程移除项目 | 设备转发白名单放行 `DELETE /v1/workdirs`；对方只放行设备主人（`Owner && !Delegated`）；项目里有运行中或等待中的任务时返回 409「这个项目里还有任务在运行」（本机和远程一样）；移除只取消登记，不删文件（与本机一致）；被分享用户 403 |
 | DS-2 | 设备页的模型供应商 | 经那台设备的 `GET /v1/providers` 读出每个供应商在它上面的连接方式、能不能用、有没有收到当前版本的密钥（密钥自动同步，见 provider-proxy-and-key-sync.md 的 PX-4，**没有同步按钮**）；路由下拉「经 X 转发（默认）/ 本机直连 / 不使用」，修改走本机 riftd 已有的 `PUT /v1/providers/{id}/route`（写服务端）；有密钥的设备上每个供应商有开关「允许替其他设备转发」，存在这台设备本地配置里，默认开；关闭时 PX-1 返回 403「X 不替其他设备转发 Y」，其他设备的任务在发模型请求时看到这句原因（我的判断：不把开关同步到服务端，其他设备的设置页不提前标出） |
 | DS-3 | 远程修改对话文件夹 | 设备转发白名单放行 `GET/PUT /v1/chat-root`；对方只放行设备主人；界面只能从那台设备的文件夹浏览框（`/v1/folders`）里选，不能手输路径；对方照常校验目录存在、可写；「恢复默认」同样可用 |
 | DS-4a | 后台服务信息 | 设备页显示 riftd 版本、是否注册为开机自启服务、安装方式（随桌面端 / 安装脚本）；`/v1/info` 新增 `service`（`installed` 布尔、`managed_by`：`desktop` / `script` / `manual`） |
@@ -65,7 +65,7 @@
 
 转发白名单（`internal/devices` 的 `forwardable`，桌面端访问其他设备和网页网关共用）新增：`DELETE /v1/workdirs`、`GET/PUT /v1/chat-root`、`GET/PUT /v1/device-settings`，第二步再加 `GET/POST/DELETE /v1/update`。
 
-`service.managed_by` 的判断（我的判断）：riftd 可执行文件在桌面端安装包里（macOS `.app/Contents/` 下，Linux 桌面端的 `resources/` 下）为 `desktop`；否则已注册为服务（`internal/service` 能找到自己的 plist / unit 且指向本程序）为 `script`；都不是为 `manual`。
+`service.managed_by` 的判断（我的判断）：riftd 可执行文件在桌面端安装包里（macOS 的 `Resources/` 下，Linux 桌面端的 `resources/` 下）为 `desktop`；否则已注册为服务（`internal/service` 能找到自己的 plist / unit 且指向本程序）为 `script`；都不是为 `manual`。`installed` 是“已注册为服务且指向本程序”，随桌面端的 riftd 被桌面端注册成服务时也是真。riftd 启动时判断一次（注册服务会重新启动它）。
 
 `protocol` 新增 `DeviceSettings`、`ServiceInfo`、`UpdateStatus`，`shared/types.ts` 同步；只新增，`protocol.Version` 不变。
 
@@ -93,7 +93,7 @@
 
 ### 4.5 数据存储
 
-- riftd 新增 `<数据目录>/device-settings.json`（0600）：`relay_providers`（供应商 id → 是否允许替其他设备转发，缺省为允许）、`remote_terminal`（缺省为允许）。只有 id 和布尔值。
+- riftd 新增 `<数据目录>/device-settings.json`（0600）：`relay_providers`（供应商 id → 是否允许替其他设备转发，缺省为允许）、`remote_terminal`（缺省为允许）。只有 id 和布尔值，只记关着的。文件读不出来时 riftd 不启动并提示删除它，不悄悄恢复成“全部允许”。
 - 拓扑的 `path_since`、`rtt_ms` 只在内存里的设备目录，不落盘。
 - 第二步（DS-4b）：更新状态存在 `<数据目录>/update.json`（目标版本、安排时间、状态、失败原因），重启后能接着等空闲或报告结果；下载的临时文件放 `<数据目录>/update/`，完成或失败后删除。
 - 服务端不改。
@@ -146,7 +146,7 @@
 | DS-1 | 远程移除：主人成功；有运行中任务 409；被分享用户、代办 403 | 两个 riftd：A 移除 B 的项目，B 的项目列表少一项 |
 | DS-2 | 开关关闭时 PX-1 返回 403、打开时放行；路由修改沿用现有测试 | e2e（CI）：设备页把供应商路由改成本机直连 |
 | DS-3 | 远程读写对话文件夹；不存在或不可写的目录 400；被分享用户 403 | 两个 riftd：A 改 B 的对话文件夹 |
-| DS-4a | `/v1/info` 的 `service` 字段 | — |
+| DS-4a | `internal/service`：桌面端安装包里的、launchd 指向本程序的（含经软链接）、systemd 指向本程序的（含路径里的空格和引号）、指向别处的、文件损坏的 | 两个 riftd：手动启动的 `service` 为 `{installed: false, managed_by: "manual"}` |
 | DS-4b | 下载校验失败不替换；有任务时等待；超时取消；非脚本安装 409 | 假发布源 + 假服务管理器 |
 | DS-5 | 关闭后远程终端 403、本机仍可用 | — |
 | DS-6 | `path` 变化时更新 `path_since`，不变时不更新；`rtt_ms` 取最近一次心跳请求的耗时，离线清空 | e2e（CI）：设备页切到拓扑，能看到各设备的连接方式 |
@@ -173,3 +173,4 @@
 | 2026-12-17 | 负责人确认：远程更新拆成第二步；界面用设置页改版方向 A |
 | 2026-12-17 | 负责人确认界面稿：画板 `settings-redesign` 第 2 轮「单台设备」 |
 | 2026-12-17 | 同步密钥改为自动、去掉按钮；网页版设备页与桌面端一致；补齐数据存储、模块改动、失败情况、长期文档影响和三份方案的开发顺序 |
+| 2026-12-17 | 开发中定下的细节：移除项目的 409 同样管等待中的任务，本机也一样；`installed` 的含义和启动时判断一次；设置文件读不出来时不启动；对话文件夹补上“能写入”的检查（原代码只查存在） |

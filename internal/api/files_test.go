@@ -198,7 +198,8 @@ func TestFilesStayInsideTheProject(t *testing.T) {
 		}
 	}
 
-	// A task whose directory left the whitelist has nothing to browse.
+	// A task whose directory left the whitelist has nothing to browse. The project can only go once no task runs in it.
+	e.wait(t, task.ID, protocol.TaskIdle)
 	if code := e.do(t, "DELETE", "/v1/workdirs", protocol.WorkdirRequest{Path: e.workdir}, nil); code != 200 {
 		t.Fatalf("remove workdir: %d", code)
 	}

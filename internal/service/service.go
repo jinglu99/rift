@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"rift/internal/protocol"
 )
 
 const (
@@ -145,6 +147,121 @@ func stopping(cmd []string) bool {
 }
 
 func (o Options) domain() string { return fmt.Sprintf("gui/%d", o.UID) }
+
+// Info says how the program at self runs on its device (decision 0111): the desktop app's own copy, even when that
+// app has registered it as the login service; registered by the install script; or started by hand.
+func Info(goos, home, self string) protocol.ServiceInfo {
+	switch {
+	case bundled(goos, self):
+		return protocol.ServiceInfo{Installed: registered(goos, home, self), ManagedBy: protocol.ManagedByDesktop}
+	case registered(goos, home, self):
+		return protocol.ServiceInfo{Installed: true, ManagedBy: protocol.ManagedByScript}
+	}
+	return protocol.ServiceInfo{}
+}
+
+// bundled reports whether self is the riftd inside the desktop app's package.
+func bundled(goos, self string) bool {
+	if filepath.Base(self) != "riftd" {
+		return false
+	}
+	dir := filepath.Base(filepath.Dir(self))
+	return goos == "darwin" && dir == "Resources" || goos == "linux" && dir == "resources"
+}
+
+// registered reports whether this user's login service runs self.
+func registered(goos, home, self string) bool {
+	switch goos {
+	case "darwin":
+		b, err := os.ReadFile(plistPath(home))
+		if err != nil {
+			return false
+		}
+		return sameProgram(launchdBinary(b), self)
+	case "linux":
+		b, err := os.ReadFile(unitPath(home))
+		if err != nil {
+			return false
+		}
+		return sameProgram(execStart(string(b)), self)
+	}
+	return false
+}
+
+// sameProgram lets a service registered through a symlink or under another spelling of the path still count.
+func sameProgram(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	if a == b {
+		return true
+	}
+	ea, errA := filepath.EvalSymlinks(a)
+	eb, errB := filepath.EvalSymlinks(b)
+	return errA == nil && errB == nil && ea == eb
+}
+
+// launchdBinary returns the program a launchd plist runs, or "" when the plist does not say.
+func launchdBinary(plist []byte) string {
+	d := xml.NewDecoder(bytes.NewReader(plist))
+	var inKey, want bool
+	var key strings.Builder
+	for {
+		tok, err := d.Token()
+		if err != nil {
+			return ""
+		}
+		switch v := tok.(type) {
+		case xml.StartElement:
+			switch {
+			case v.Name.Local == "key":
+				inKey, key = true, strings.Builder{}
+			case want && v.Name.Local == "string":
+				var s string
+				if err := d.DecodeElement(&s, &v); err != nil {
+					return ""
+				}
+				return s
+			}
+		case xml.CharData:
+			if inKey {
+				key.Write(v)
+			}
+		case xml.EndElement:
+			if v.Name.Local == "key" {
+				want = key.String() == "ProgramArguments"
+				inKey = false
+			}
+		}
+	}
+}
+
+// execStart returns the program a systemd unit runs, undoing systemdQuote on the first word of ExecStart; "" when the
+// unit has none.
+func execStart(unit string) string {
+	for _, line := range strings.Split(unit, "\n") {
+		w, ok := strings.CutPrefix(line, "ExecStart=")
+		if !ok {
+			continue
+		}
+		w = strings.TrimLeft(w, " \t")
+		var word string
+		if strings.HasPrefix(w, `"`) {
+			var b strings.Builder
+			for i := 1; i < len(w) && w[i] != '"'; i++ {
+				if w[i] == '\\' {
+					i++
+				}
+				b.WriteByte(w[i])
+			}
+			word = b.String()
+		} else {
+			word, _, _ = strings.Cut(w, " ")
+		}
+		return strings.NewReplacer("$$", "$", "%%", "%").Replace(word)
+	}
+	return ""
+}
 
 func plistPath(home string) string {
 	return filepath.Join(home, "Library", "LaunchAgents", Label+".plist")

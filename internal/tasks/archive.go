@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -70,6 +71,28 @@ func archivable(t *task) error {
 		return ErrArchiveWaiting
 	}
 	return nil
+}
+
+// RunningIn says whether a task in workdir is still running or waiting on someone; such a project must not be taken off
+// the list (decision 0111). Folders are compared with their links resolved: a task may name a project by a link to it.
+func (m *Manager) RunningIn(ctx context.Context, workdir string) (bool, error) {
+	real := func(dir string) string {
+		if r, err := filepath.EvalSymlinks(dir); err == nil {
+			return r
+		}
+		return filepath.Clean(dir)
+	}
+	want := real(workdir)
+	list, err := m.opt.Store.Tasks(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, t := range list {
+		if real(t.Workdir) == want && (t.Status == protocol.TaskRunning || t.Status == protocol.TaskWaiting) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // ArchiveWorkdir archives every finished task in workdir and returns their IDs; running and waiting tasks stay.

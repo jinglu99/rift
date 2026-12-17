@@ -18,6 +18,7 @@ import (
 	"rift/internal/auth"
 	"rift/internal/devices"
 	"rift/internal/protocol"
+	"rift/internal/providers"
 	"rift/internal/tasks"
 	"rift/internal/terminal"
 	"rift/internal/workdirs"
@@ -52,6 +53,17 @@ type Services struct {
 	Extensions Extensions
 	// LoginDone runs when an agent's login terminal ends, so cached agent detection can be dropped.
 	LoginDone func(protocol.AgentKind)
+	// DeviceSettings is this device's own switches; nil leaves /v1/device-settings unmounted.
+	DeviceSettings DeviceSettings
+}
+
+// DeviceSettings is this device's own switches that the owner may flip from the device itself, from another of their
+// devices or from the web (decision 0111).
+type DeviceSettings interface {
+	Get() (protocol.DeviceSettings, error)
+	Set(d protocol.DeviceSettings) error
+	// RemoteTerminal says whether the account's other devices and the web may open terminals here.
+	RemoteTerminal() bool
 }
 
 // Joined is what exists only after this device has logged in; the zero value means logged out.
@@ -100,6 +112,30 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 		if svc.Terminals != nil {
 			mux.Handle("GET /v1/agents/{kind}/login", ownerGuard(loginOwnerOnly, svc.agentLogin))
 		}
+	}
+	if svc.DeviceSettings != nil {
+		d := svc.DeviceSettings
+		mux.Handle("GET /v1/device-settings", ownerGuard(projectsOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+			cur, err := d.Get()
+			reply(w, http.StatusOK, cur, err)
+		}))
+		mux.Handle("PUT /v1/device-settings", ownerGuard(projectsOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+			var req protocol.DeviceSettings
+			if !decode(w, r, &req) {
+				return
+			}
+			if err := d.Set(req); err != nil {
+				var ve *providers.ValidationError
+				if errors.As(err, &ve) {
+					writeError(w, http.StatusBadRequest, ve.Msg)
+					return
+				}
+				reply(w, 0, nil, err)
+				return
+			}
+			cur, err := d.Get()
+			reply(w, http.StatusOK, cur, err)
+		}))
 	}
 	if svc.Tasks != nil {
 		if svc.Heartbeat == 0 {
@@ -155,28 +191,27 @@ func (s Services) mount(mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, list)
 	}))
-	if !s.Remote {
-		mux.HandleFunc("DELETE /v1/workdirs", s.workdir(s.Workdirs.Remove))
-		mux.HandleFunc("GET /v1/chat-root", func(w http.ResponseWriter, r *http.Request) {
-			writeJSON(w, http.StatusOK, s.Tasks.ChatRoot())
-		})
-		mux.HandleFunc("PUT /v1/chat-root", func(w http.ResponseWriter, r *http.Request) {
-			var req protocol.SetChatRootRequest
-			if !decode(w, r, &req) {
+	// The owner looks after this device from their other devices and the web as well (decision 0111).
+	mux.Handle("DELETE /v1/workdirs", ownerGuard(projectsOwnerOnly, s.removeWorkdir))
+	mux.Handle("GET /v1/chat-root", ownerGuard(projectsOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, s.Tasks.ChatRoot())
+	}))
+	mux.Handle("PUT /v1/chat-root", ownerGuard(projectsOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.SetChatRootRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		if err := s.Workdirs.SetChatRoot(req.Path); err != nil {
+			var ce *workdirs.ChatRootError
+			if errors.As(err, &ce) {
+				writeError(w, http.StatusBadRequest, ce.Error())
 				return
 			}
-			if err := s.Workdirs.SetChatRoot(req.Path); err != nil {
-				var ce *workdirs.ChatRootError
-				if errors.As(err, &ce) {
-					writeError(w, http.StatusBadRequest, ce.Error())
-					return
-				}
-				reply(w, http.StatusOK, nil, err)
-				return
-			}
-			writeJSON(w, http.StatusOK, s.Tasks.ChatRoot())
-		})
-	}
+			reply(w, http.StatusOK, nil, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, s.Tasks.ChatRoot())
+	}))
 
 	mux.Handle("GET /v1/projects", ownerOnly(func(w http.ResponseWriter, r *http.Request) {
 		list, err := s.Tasks.Projects(r.Context())
@@ -431,6 +466,30 @@ func ownerGuard(msg string, h http.HandlerFunc) http.Handler {
 		}
 		h(w, r)
 	})
+}
+
+// removeWorkdir takes a project off the list, wherever the owner asks for it: one with a task still running or waiting
+// stays, since the task could go on using a folder riftd no longer allows (decision 0111).
+func (s Services) removeWorkdir(w http.ResponseWriter, r *http.Request) {
+	var req protocol.WorkdirRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	busy, err := s.Tasks.RunningIn(r.Context(), req.Path)
+	if err != nil {
+		reply(w, 0, nil, err)
+		return
+	}
+	if busy {
+		writeError(w, http.StatusConflict, "这个项目里还有任务在运行")
+		return
+	}
+	list, err := s.Workdirs.Remove(req.Path)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
 }
 
 func (s Services) workdir(op func(string) ([]string, error)) http.HandlerFunc {

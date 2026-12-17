@@ -26,8 +26,8 @@ func (s Services) mountTerminal(mux *http.ServeMux) {
 	if s.Terminals == nil {
 		return
 	}
-	mux.Handle("GET /v1/tasks/{id}/terminal", ownerGuard(terminalOwnerMsg, s.terminal))
-	mux.Handle("POST /v1/tasks/{id}/terminal/close", ownerGuard(terminalOwnerMsg, func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("GET /v1/tasks/{id}/terminal", ownerGuard(terminalOwnerMsg, s.fromElsewhere(s.terminal)))
+	mux.Handle("POST /v1/tasks/{id}/terminal/close", ownerGuard(terminalOwnerMsg, s.fromElsewhere(func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
 		if _, err := s.Tasks.Task(r.Context(), id); err != nil {
 			reply(w, 0, nil, err)
@@ -35,7 +35,21 @@ func (s Services) mountTerminal(mux *http.ServeMux) {
 		}
 		s.Terminals.CloseTask(id)
 		w.WriteHeader(http.StatusNoContent)
-	}))
+	})))
+}
+
+const remoteTerminalOff = "这台设备不允许从其他设备打开终端"
+
+// fromElsewhere refuses a terminal opened through the remote listener once the owner turned that off here (decision
+// 0111); on the device's own socket nothing is checked.
+func (s Services) fromElsewhere(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.Remote && s.DeviceSettings != nil && !s.DeviceSettings.RemoteTerminal() {
+			writeError(w, http.StatusForbidden, remoteTerminalOff)
+			return
+		}
+		h(w, r)
+	}
 }
 
 func (s Services) terminal(w http.ResponseWriter, r *http.Request) {

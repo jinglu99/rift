@@ -161,7 +161,12 @@ func TestAddProjectOnAnotherDevice(t *testing.T) {
 	if !slices.Contains(dirs, real) {
 		t.Fatalf("A's workdirs = %v", dirs)
 	}
-	if code := bd.do("DELETE", via+"/v1/workdirs", protocol.WorkdirRequest{Path: proj}, nil); code != 404 {
+	// Removing goes the same way, now that nothing runs in the project (decision 0111).
+	if code := bd.do("DELETE", via+"/v1/workdirs", protocol.WorkdirRequest{Path: proj}, nil); code != 200 {
 		t.Fatalf("remove A's project through B = %d", code)
+	}
+	a.do("GET", "/v1/workdirs", nil, &dirs)
+	if slices.Contains(dirs, real) {
+		t.Fatalf("A's workdirs still hold the removed project: %v", dirs)
 	}
 }

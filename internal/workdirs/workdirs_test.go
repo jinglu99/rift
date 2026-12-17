@@ -589,3 +589,37 @@ func TestReadDirs(t *testing.T) {
 		t.Fatalf("projects changed: %v", got)
 	}
 }
+
+// A folder this user cannot write into would only fail later, when the first chat tries to make its folder there
+// (decision 0111: whoever moves it from another device is told at once).
+func TestSetChatRootRefusesAFolderThatCannotBeWritten(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can write into a read-only folder")
+	}
+	root, l := setup(t)
+	locked := filepath.Join(root, "locked")
+	if err := os.Mkdir(locked, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
+	var ce *ChatRootError
+	if err := l.SetChatRoot(locked); !errors.As(err, &ce) || !strings.Contains(err.Error(), "不能写入") {
+		t.Fatalf("SetChatRoot(a folder that cannot be written) = %v, want a refusal saying so", err)
+	}
+	if l.ChatRoot() != "" {
+		t.Fatalf("a refused chat root was kept: %q", l.ChatRoot())
+	}
+	if left, _ := os.ReadDir(locked); len(left) != 0 {
+		t.Fatalf("checking left files behind: %v", left)
+	}
+	fine := filepath.Join(root, "fine")
+	if err := os.Mkdir(fine, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.SetChatRoot(fine); err != nil {
+		t.Fatalf("a folder anyone can write into was refused: %v", err)
+	}
+	if left, _ := os.ReadDir(fine); len(left) != 0 {
+		t.Fatalf("checking left files behind in the accepted folder: %v", left)
+	}
+}
