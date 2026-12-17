@@ -221,3 +221,106 @@ export function serverCapabilitiesLabel(a: LocalAccount): string {
   if (a.server_relay) return '仅服务端中转';
   return '—';
 }
+
+const topoWays: { path: ConnectionPath; title: string; line: string }[] = [
+  { path: 'direct', title: '直连', line: '点对点' },
+  { path: 'tailnet_relay', title: 'Tailscale 中转', line: 'Tailscale 中转' },
+  { path: 'server_relay', title: '服务端中转', line: '服务端中转' },
+];
+
+// topoLabel is what the line from this device to d says: the way and the latest round trip.
+export function topoLabel(d: Device): string {
+  const way = topoWays.find((w) => w.path === d.path);
+  return way ? [way.line, rttText(d.rtt_ms)].filter(Boolean).join(' · ') : '';
+}
+
+export type TopoNode = { d: Device; y: number; sub: string; label: string };
+export type TopoGroup = { title: string; y: number; nodes: TopoNode[] };
+export type Topology = {
+  height: number;
+  cy: number;
+  offline: TopoGroup | null;
+  hiddenOffline: number;
+  groups: TopoGroup[];
+};
+
+const topoStep = 76;
+const topoHead = 40;
+const topoGap = 86;
+const topoPad = 40;
+
+// topology lays out how this device reaches each other one (decision 0111): offline ones in a column on the left,
+// online ones on the right grouped by the way, both centred on this device; y values are canvas pixels.
+export function topology(
+  list: Device[],
+  now: Date,
+  showOffline: boolean,
+): Topology {
+  const others = sortDevices(list).filter((d) => !d.local);
+  const off = others.filter((d) => !d.online);
+  const on = others.filter((d) => d.online);
+  const node = (d: Device, y: number): TopoNode => ({
+    d,
+    y,
+    sub: d.online
+      ? platformName(d.info.platform)
+      : d.last_seen
+        ? ago(d.last_seen, now)
+        : '离线',
+    label: topoLabel(d),
+  });
+  const ways = [
+    ...topoWays,
+    { path: undefined, title: '连接方式未知', line: '' },
+  ];
+  const groups: TopoGroup[] = [];
+  let y = 0;
+  for (const w of ways) {
+    const ds = on.filter((d) =>
+      w.path ? d.path === w.path : !topoWays.some((x) => x.path === d.path),
+    );
+    if (!ds.length) continue;
+    if (groups.length) y += topoGap;
+    const g: TopoGroup = { title: w.title, y, nodes: [] };
+    y += topoHead;
+    ds.forEach((d, i) => g.nodes.push(node(d, y + i * topoStep)));
+    y = g.nodes[g.nodes.length - 1].y;
+    groups.push(g);
+  }
+  const ys = groups.flatMap((g) => g.nodes.map((n) => n.y));
+  const mid = ys.length ? (ys[0] + ys[ys.length - 1]) / 2 : 0;
+  const shown = showOffline ? off : [];
+  const offline: TopoGroup | null = shown.length
+    ? {
+        title: '离线',
+        y: 0,
+        nodes: shown.map((d, i) =>
+          node(d, mid + (i - (shown.length - 1) / 2) * topoStep),
+        ),
+      }
+    : null;
+  if (offline) offline.y = offline.nodes[0].y - topoHead;
+  const tops = [
+    mid - 70,
+    ...groups.map((g) => g.y),
+    ...(offline ? [offline.y] : []),
+  ];
+  const shift = topoPad - Math.min(...tops);
+  for (const g of [...groups, ...(offline ? [offline] : [])]) {
+    g.y += shift;
+    for (const n of g.nodes) n.y += shift;
+  }
+  const bottoms = [
+    mid + shift + 100,
+    ...[...groups, ...(offline ? [offline] : [])].map(
+      (g) => g.nodes[g.nodes.length - 1].y + 30,
+    ),
+  ];
+  return {
+    height: Math.max(...bottoms) + topoPad,
+    cy: mid + shift,
+    offline,
+    hiddenOffline: off.length - shown.length,
+    groups,
+  };
+}

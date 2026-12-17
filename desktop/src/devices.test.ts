@@ -20,6 +20,8 @@ import {
   platformName,
   sortDevices,
   summary,
+  topology,
+  topoLabel,
 } from '../../shared/devices';
 import type { Device } from '../../shared/types';
 
@@ -355,5 +357,96 @@ describe('device page', () => {
     expect(relayAllowed({ relay_providers: { p1: false } }, 'p2')).toBe(true);
     expect(terminalAllowed({})).toBe(true);
     expect(terminalAllowed({ remote_terminal: false })).toBe(false);
+  });
+});
+
+describe('topology', () => {
+  const at = (name: string, over: Partial<Device> = {}) => {
+    const d = dev(over);
+    return { ...d, info: { ...d.info, device_id: name, name } };
+  };
+  const names = (ns: { d: Device }[]) => ns.map((n) => n.d.info.name);
+  const list = [
+    at('mbp', { local: true }),
+    at('pixel', { path: 'server_relay', rtt_ms: 92, kind: 'phone' }),
+    at('gpu', { path: 'direct', rtt_ms: 16.4 }),
+    at('office', { path: 'tailnet_relay', rtt_ms: 48 }),
+    at('nas', { online: false, last_seen: '2026-12-14T10:00:00Z' }),
+    at('vm', { online: false }),
+    at('alpha', { path: 'direct', rtt_ms: 3 }),
+  ];
+
+  it('groups the other devices by how this one reaches them', () => {
+    const t = topology(list, now, true);
+    expect(t.groups.map((g) => g.title)).toEqual([
+      '直连',
+      'Tailscale 中转',
+      '服务端中转',
+    ]);
+    expect(t.groups.map((g) => names(g.nodes))).toEqual([
+      ['alpha', 'gpu'],
+      ['office'],
+      ['pixel'],
+    ]);
+    expect(names(t.offline!.nodes)).toEqual(['nas', 'vm']);
+    expect(t.offline!.nodes.map((n) => n.sub)).toEqual(['2 小时前', '离线']);
+    expect(t.groups[0].nodes[0].sub).toBe('Linux');
+  });
+
+  it('labels each line with the way and the latest round trip', () => {
+    expect(topoLabel(at('a', { path: 'direct', rtt_ms: 16.4 }))).toBe(
+      '点对点 · 16 ms',
+    );
+    expect(topoLabel(at('a', { path: 'tailnet_relay', rtt_ms: 48 }))).toBe(
+      'Tailscale 中转 · 48 ms',
+    );
+    expect(topoLabel(at('a', { path: 'server_relay' }))).toBe('服务端中转');
+    expect(topoLabel(at('a'))).toBe('');
+  });
+
+  it('keeps online devices whose way is not known yet in their own group', () => {
+    const t = topology([at('mbp', { local: true }), at('new')], now, true);
+    expect(t.groups.map((g) => g.title)).toEqual(['连接方式未知']);
+    expect(t.groups[0].nodes[0].label).toBe('');
+  });
+
+  it('spaces the columns evenly around this device', () => {
+    const t = topology(list, now, true);
+    const ys = t.groups.flatMap((g) => g.nodes.map((n) => n.y));
+    expect(ys[1] - ys[0]).toBe(76);
+    for (const g of t.groups) expect(g.nodes[0].y - g.y).toBe(40);
+    expect(t.cy).toBe((ys[0] + ys[ys.length - 1]) / 2);
+    const off = t.offline!.nodes.map((n) => n.y);
+    expect(off[1] - off[0]).toBe(76);
+    expect((off[0] + off[1]) / 2).toBe(t.cy);
+    const tops = [t.offline!.y, ...t.groups.map((g) => g.y), t.cy - 70];
+    expect(Math.min(...tops)).toBe(40);
+    expect(t.height).toBe(
+      Math.max(ys[ys.length - 1] + 30, off[1] + 30, t.cy + 100) + 40,
+    );
+  });
+
+  it('keeps a tall offline column on the canvas', () => {
+    const many = [
+      at('mbp', { local: true }),
+      at('gpu', { path: 'direct' }),
+      ...['a', 'b', 'c', 'd', 'e', 'f'].map((n) => at(n, { online: false })),
+    ];
+    const t = topology(many, now, true);
+    expect(t.offline!.y).toBe(40);
+    expect(t.offline!.nodes[0].y).toBe(80);
+    expect(t.height).toBe(t.offline!.nodes[5].y + 30 + 40);
+  });
+
+  it('folds the offline devices away when asked', () => {
+    const t = topology(list, now, false);
+    expect(t.offline).toBeNull();
+    expect(t.hiddenOffline).toBe(2);
+  });
+
+  it('has nothing to draw without other devices', () => {
+    const t = topology([at('mbp', { local: true })], now, true);
+    expect(t.groups).toEqual([]);
+    expect(t.offline).toBeNull();
   });
 });
