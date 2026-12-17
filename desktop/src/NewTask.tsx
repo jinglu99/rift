@@ -365,7 +365,7 @@ export function NewTask(props: {
   };
 
   const slash = useSlash(
-    { device: chosen.id, agent: engine, workdir: chat ? '' : workdir },
+    { device: chosen.id, agent: engine, workdir: chat ? '' : workdir, chat },
     prompt,
     setPrompt,
   );

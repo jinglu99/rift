@@ -32,8 +32,16 @@ func (m *Manager) Commands(ctx context.Context, kind protocol.AgentKind, workdir
 }
 
 // CommandsAs is Commands for by, checking workdir against what by may use.
+// An empty workdir is a chat not started yet: its menu is read in the chat root, the owner's only.
 func (m *Manager) CommandsAs(ctx context.Context, by Creator, kind protocol.AgentKind, workdir string) ([]protocol.SlashCommand, error) {
-	if fi, err := os.Stat(workdir); !filepath.IsAbs(workdir) || err != nil || !fi.IsDir() || !m.allowed(by.UserID, workdir, "") {
+	chat := workdir == "" && by.UserID == "" && m.chatRoot() != ""
+	if chat {
+		workdir = m.chatRoot()
+		if err := os.MkdirAll(workdir, 0o700); err != nil {
+			return nil, &ChatFolderError{err}
+		}
+	}
+	if fi, err := os.Stat(workdir); !filepath.IsAbs(workdir) || err != nil || !fi.IsDir() || !chat && !m.allowed(by.UserID, workdir, "") {
 		return nil, &UserError{"这个目录不在允许的工作目录里：" + workdir}
 	}
 	ad, ok := m.adapters[kind]

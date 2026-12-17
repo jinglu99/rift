@@ -2,7 +2,13 @@ import { useEffect, useState } from 'react';
 import type { AgentKind, SlashCommand } from '../../shared/types';
 import { complete, matchCommands, slashKey } from './slash';
 
-export type SlashTarget = { device: string; agent: AgentKind; workdir: string };
+// chat: a new chat with no folder yet; riftd reads its menu in the chat root.
+export type SlashTarget = {
+  device: string;
+  agent: AgentKind;
+  workdir: string;
+  chat?: boolean;
+};
 
 // Slash command completion for a textarea: the list is fetched from the target's riftd the first time
 // "/" is typed; when it cannot be fetched nothing opens and the text is sent as typed.
@@ -21,7 +27,8 @@ export function useSlash(
   const typing = text.startsWith('/');
 
   useEffect(() => {
-    if (!typing || !target.workdir || fetched?.key === key) return;
+    if (!typing || (!target.workdir && !target.chat) || fetched?.key === key)
+      return;
     let live = true;
     void window.rift
       .commands(target.device, target.agent, target.workdir)

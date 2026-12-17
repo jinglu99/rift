@@ -613,3 +613,27 @@ func TestSharedUserCannotReachChatFolders(t *testing.T) {
 	e.m = e.newManager(t)
 	try("after a restart", secret, protocol.DecisionDeny)
 }
+
+// A new chat has no folder yet: its slash menu is read in the chat root, which is created if need be.
+func TestChatCommandsWithoutAFolder(t *testing.T) {
+	e, root := chatEnv(t)
+	ctx := context.Background()
+	got, err := e.m.Commands(ctx, protocol.AgentClaudeCode, "")
+	if err != nil || len(got) == 0 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if fi, err := os.Stat(root); err != nil || !fi.IsDir() {
+		t.Fatalf("chat root %v", err)
+	}
+	var ue *UserError
+	if _, err := e.m.CommandsAs(ctx, Creator{UserID: "u_amy"}, protocol.AgentClaudeCode, ""); !errors.As(err, &ue) {
+		t.Fatalf("shared user's chat menu: %v", err)
+	}
+
+	e.m.Close()
+	e.opt.ChatRoot = ""
+	e.m = e.newManager(t)
+	if _, err := e.m.Commands(ctx, protocol.AgentClaudeCode, ""); !errors.As(err, &ue) {
+		t.Fatalf("no chats on this device: %v", err)
+	}
+}
