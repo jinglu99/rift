@@ -112,6 +112,13 @@ func (d *Discoverer) Refresh(ctx context.Context) {
 	}
 	serverTailnet, tryDirect := d.capabilities()
 	list := d.serverDevices(ctx)
+	selfName := ""
+	for _, sd := range list {
+		if sd.DeviceID != "" && sd.DeviceID == d.SelfDeviceID {
+			selfName = sd.Name
+		}
+	}
+	d.Dir.SetSelfName(selfName)
 
 	targets := make([]peerlink.Target, 0, len(list))
 	tsOnlineByDev := make(map[string]bool, len(list))
@@ -190,6 +197,8 @@ func (d *Discoverer) Refresh(ctx context.Context) {
 				return
 			}
 			info.DeviceID = sd.DeviceID
+			// rift-server's list is where users rename devices; what a device calls itself is only its default (decision 0109).
+			info.Name = sd.Name
 			if d.Dialer != nil {
 				meta.Path = d.Dialer.Path(sd.DeviceID)
 			}

@@ -166,7 +166,7 @@ func TestRefresh(t *testing.T) {
 	if b := got["d2"]; !b.Online || b.Path != protocol.PathDirect || b.Info.Load.RunningTasks != 1 || b.Info.DeviceID != "d2" || b.Kind != protocol.KindServer || b.OwnerName != "Bob" || b.Mine {
 		t.Fatalf("d2 = %+v", b)
 	}
-	if r := got["d7"]; !r.Online || r.Path != protocol.PathServerRelay || r.Info.Name != "relay-only" {
+	if r := got["d7"]; !r.Online || r.Path != protocol.PathServerRelay || r.Info.Name != "relay box" {
 		t.Fatalf("d7 = %+v", r)
 	}
 	if x := got["d3"]; x.Online || !strings.Contains(x.Error, "403") {

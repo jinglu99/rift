@@ -22,6 +22,8 @@ type Directory struct {
 
 	mu sync.Mutex
 	m  map[string]protocol.Device
+	// selfName is what rift-server calls this device, while its list has it; /v1/info reports it over --name (decision 0109).
+	selfName string
 }
 
 func NewDirectory(now func() time.Time) *Directory {
@@ -53,7 +55,7 @@ func (d *Directory) Online(info protocol.Info, m Meta) {
 	d.m[info.DeviceID] = dev
 }
 
-// Offline keeps what we knew about the device; fallback fills in a device never seen online.
+// Offline keeps what we knew about the device under the name rift-server lists it by now; fallback fills in a device never seen online.
 func (d *Directory) Offline(fallback protocol.Info, m Meta, reason string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -61,11 +63,38 @@ func (d *Directory) Offline(fallback protocol.Info, m Meta, reason string) {
 	if !ok {
 		dev.Info = fallback
 	}
+	if fallback.Name != "" {
+		dev.Info.Name = fallback.Name
+	}
 	dev.Kind, dev.OwnerID, dev.OwnerName, dev.Mine = m.Kind, m.OwnerID, m.OwnerName, m.Mine
 	dev.Online = false
 	dev.Path = ""
 	dev.Error = reason
 	d.m[fallback.DeviceID] = dev
+}
+
+// Rename shows a name rift-server has just accepted; the next refresh reads the same name back (decision 0109).
+func (d *Directory) Rename(id, name string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if dev, ok := d.m[id]; ok && name != "" {
+		dev.Info.Name = name
+		d.m[id] = dev
+	}
+}
+
+// SetSelfName records what rift-server calls this device; empty once its list no longer has it.
+func (d *Directory) SetSelfName(name string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.selfName = name
+}
+
+// SelfName is this device's name on rift-server, or empty when it is not logged in or not listed there.
+func (d *Directory) SelfName() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.selfName
 }
 
 // Retain drops devices that are no longer ours to use.

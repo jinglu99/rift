@@ -437,6 +437,12 @@ func up(args []string) error {
 			Workdirs:     wd.All(),
 			Load:         load(r.Context(), tm, sampler),
 		}
+		// Logged in and listed on rift-server, this device goes by the name it has there (decision 0109).
+		if rm := sess.cur.Load(); rm != nil {
+			if n := rm.dir.SelfName(); n != "" {
+				in.Name = n
+			}
+		}
 		if m := acct.Load(); m != nil {
 			if s := m.Session(); s != nil {
 				saved := s.Client.Saved()
@@ -477,6 +483,11 @@ func up(args []string) error {
 			}
 			if rm.closeIdle != nil {
 				rm.closeIdle()
+			}
+		},
+		Renamed: func(deviceID, name string) {
+			if rm := sess.cur.Load(); rm != nil {
+				rm.dir.Rename(deviceID, name)
 			}
 		},
 		Stopped: func(bool) {
