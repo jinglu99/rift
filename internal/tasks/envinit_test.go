@@ -306,7 +306,7 @@ func TestAgentStartupEnvWorktreeInheritsParentProject(t *testing.T) {
 		PermissionMode: protocol.PermissionAsk,
 		Status:         protocol.TaskIdle,
 	}
-	spec, err := e.m.spec(ctx, &task{t: tk}, false)
+	spec, _, err := e.m.spec(ctx, &task{t: tk}, false)
 	if err != nil {
 		t.Fatalf("spec(worktree): %v", err)
 	}

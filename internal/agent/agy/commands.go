@@ -16,6 +16,11 @@ import (
 // Commands lists what agy offers after "/". agy sends that only once a session exists, so the probe opens one in a
 // throwaway --gemini-dir holding what a task here would load, and removes it: the user's agy history stays clean.
 func (a *Adapter) Commands(ctx context.Context, workdir string) ([]protocol.SlashCommand, error) {
+	return a.CommandsWithEnv(ctx, workdir, nil)
+}
+
+// CommandsWithEnv lists what agy offers after "/", applying baseEnv when non-nil (decision 0118).
+func (a *Adapter) CommandsWithEnv(ctx context.Context, workdir string, baseEnv []string) ([]protocol.SlashCommand, error) {
 	path, err := agent.LookPath(a.Bin)
 	if err != nil {
 		return nil, fmt.Errorf("本机没有安装 Antigravity (agy): %w", err)
@@ -37,6 +42,9 @@ func (a *Adapter) Commands(ctx context.Context, workdir string) ([]protocol.Slas
 	}
 	cmd := exec.CommandContext(ctx, path, "acp", "--gemini-dir", dir)
 	cmd.Dir = workdir
+	if baseEnv != nil {
+		cmd.Env = agent.WithPWD(baseEnv, workdir)
+	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, fmt.Errorf("agy stdin: %w", err)

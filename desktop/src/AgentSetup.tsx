@@ -11,7 +11,7 @@ import { Icon } from './Icon';
 import type { Reply } from './rift';
 import { TerminalPanel } from './panels/TerminalPanel';
 
-// AgentSetup is an agent's row in device detail: its status, and for the owner the way to install it, sign it in, or configure its startup env (decisions 0099, 0114).
+// AgentSetup is an agent's row in device detail: its status, and for the owner the way to install it, sign it in, or configure its startup env (decisions 0099, 0118).
 export function AgentSetup(props: {
   device: string;
   a: AgentInfo;

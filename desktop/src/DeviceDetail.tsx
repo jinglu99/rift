@@ -597,9 +597,7 @@ export function DeviceDetail(props: {
               envLoadError={envSnap.error}
               onRetryEnv={retryAgentEnv}
               onSaveEnv={
-                ownOnline
-                  ? (script) => saveAgentEnv(a.kind, script)
-                  : undefined
+                ownOnline ? (script) => saveAgentEnv(a.kind, script) : undefined
               }
             />
           ))}
