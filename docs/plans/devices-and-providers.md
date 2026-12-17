@@ -91,7 +91,7 @@ flowchart LR
 | `ProviderKeyPush` | `api_key`、`key_revision`、`base_url`（密钥保存时的服务地址；只在设备之间） | PX-4 |
 | `Info` | `service`（`ServiceInfo`：`installed`、`managed_by`） | DS-4a |
 | `Device` | `path_since`、`rtt_ms` | DS-6 |
-| `DeviceSettings` | `relay_providers`、`remote_terminal` | DS-2、DS-5 |
+| `DeviceSettings` | `relay_providers`、`remote_terminal`；和「技能和 MCP」的 `host_extensions`（决策 0114）合成一份（决策 0116） | DS-2、DS-5 |
 | `UpdateStatus`（第二步） | 当前版本、最新版本、状态、原因 | DS-4b |
 
 ### 4.2 riftd 接口
@@ -100,7 +100,7 @@ flowchart LR
 |---|---|---|---|
 | `DELETE /v1/workdirs` | 本地 + 远程（新） | 设备主人 | DS-1 |
 | `GET/PUT /v1/chat-root` | 本地 + 远程（新） | 设备主人 | DS-3 |
-| `GET/PUT /v1/device-settings` | 本地 + 远程（新接口） | 设备主人 | DS-2、DS-5 |
+| `GET/PUT /v1/device-settings` | 本地 + 远程（新接口）；`PUT` 只改发来的字段（决策 0116） | 设备主人 | DS-2、DS-5 |
 | `PUT/DELETE /v1/providers/{id}`、`POST /v1/providers/test`、`POST /v1/providers/models`、`PUT /v1/providers/{id}/route` | 本地 + 远程（新） | 设备主人；远程不能带密钥字段 | PX-7 |
 | `POST /v1/providers` | 只本地（不变） | 设备主人 | — |
 | `POST /v1/provider-relay/{id}/v1/messages`（及 `count_tokens`） | 只远程（新） | 自己的电脑或服务器 | PX-1 |
@@ -126,7 +126,7 @@ flowchart LR
 |---|---|---|
 | `provider-secrets.json` | 每条改为“密钥 + `key_revision`”，旧文件读成版本 0 | PX-4 |
 | `provider-key-sync.json`（新） | 已确认推送成功的 `{供应商: {设备: 版本}}` | PX-4 |
-| `device-settings.json`（新） | 转发开关、远程终端开关 | DS-2、DS-5 |
+| `device-settings.json`（新） | 转发开关、远程终端开关，和「技能和 MCP」的开关是同一份（决策 0116） | DS-2、DS-5 |
 | `update.json`、`update/`（第二步） | 更新状态、下载临时文件 | DS-4b |
 
 ## 5. 安全
@@ -213,3 +213,4 @@ flowchart LR
 | 2026-12-17 | 初稿：汇总三份分方案和负责人当天的要求 |
 | 2026-12-17 | 开工前按负责人的决定和代码核对调整：本次不考虑新旧版本兼容（旧版 rift-server、旧版 riftd 混用不处理）；`UpdateStatus` 挪到第二步；DR-4 的转发白名单随第 1 步做；`ProviderKeyPush` 带 `base_url`；转发白名单有三个使用方（桌面端、网页网关、手机节点）；`docs/README.md` 已登记；决策随实现它的那一步写 |
 | 2026-12-17 | 第 1–7 步开发完成：手动启动的 riftd 报 `managed_by: manual`；拓扑只在桌面端，包含别人分享给你的设备和手机，线上的文字放在线的上方或下方；设备页的分享区保留完整的分享管理（没做“分享给 N 人 / 管理分享”的子页）；第 8 步远程更新没做，等负责人确认 |
+| 2026-12-17 | 变基到 dev 后收尾：两份设备设置合成一份（决策 0116，0111、0114 的存储和接口部分被取代），第 4 章的三行已按此更新；拓扑节点整块都是点击区——svg 分组默认只在画了东西的地方接收点击，方块和文字之间是死角，Linux 上节点正中落在死角里，e2e 点不中 |

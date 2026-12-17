@@ -58,7 +58,7 @@
 |---|---|---|
 | `DELETE /v1/workdirs` | 远程挂载 + 转发白名单 | `Owner && !Delegated` |
 | `GET/PUT /v1/chat-root` | 远程挂载 + 转发白名单 | `Owner && !Delegated` |
-| `GET/PUT /v1/device-settings` | 新增：`{"relay_providers": {"<provider_id>": true}, "remote_terminal": true}`，本地和远程都挂；写入存 `<数据目录>/device-settings.json`（0600） | 本地 socket 或 `Owner && !Delegated` |
+| `GET/PUT /v1/device-settings` | 新增：`{"host_extensions": true, "relay_providers": {"<provider_id>": true}, "remote_terminal": true}`，本地和远程都挂；`PUT` 只改请求里带了的字段（`relay_providers` 只改它列出的供应商），写入存 `<数据目录>/device-settings.json`（0600）。「技能和 MCP」的开关 `host_extensions` 是同一份设置、同一个接口（决策 0114、0116） | 本地 socket 或 `Owner && !Delegated` |
 | `GET /v1/update`、`POST /v1/update`、`DELETE /v1/update` | 新增（DS-4b，第二步）：查询当前版本、最新版本、状态；`POST {"when": "idle"}` 安排更新；`DELETE` 取消 | 同上；`managed_by != script` 时 409 |
 | `/v1/info` | 新增 `service` 字段 | 不变 |
 | `GET /v1/tasks/{id}/terminal` | 远程调用时检查 `remote_terminal`，关闭 403「这台设备不允许从其他设备打开终端」 | 不变 |
@@ -93,7 +93,7 @@
 
 ### 4.5 数据存储
 
-- riftd 新增 `<数据目录>/device-settings.json`（0600）：`relay_providers`（供应商 id → 是否允许替其他设备转发，缺省为允许）、`remote_terminal`（缺省为允许）。只有 id 和布尔值，只记关着的。文件读不出来时 riftd 不启动并提示删除它，不悄悄恢复成“全部允许”。
+- riftd 新增 `<数据目录>/device-settings.json`（0600）：`relay_providers`（供应商 id → 是否允许替其他设备转发，缺省为允许）、`remote_terminal`（缺省为允许），以及「技能和 MCP」的 `host_extensions`（是否加载宿主机上 Agent 自己装的技能、插件和 MCP，缺省为关，决策 0114）。三项是同一份设置，由新包 `internal/devicesettings` 读写（决策 0116）。只有 id 和布尔值，只记和缺省不同的。文件读不出来时 riftd 不启动并提示删除它，不悄悄恢复成“全部允许”。
 - 拓扑的 `path_since`、`rtt_ms` 只在内存里的设备目录，不落盘。
 - 第二步（DS-4b）：更新状态存在 `<数据目录>/update.json`（目标版本、安排时间、状态、失败原因），重启后能接着等空闲或报告结果；下载的临时文件放 `<数据目录>/update/`，完成或失败后删除。
 - 服务端不改。
@@ -108,7 +108,8 @@
 | `internal/discovery` | 心跳请求 `/v1/info` 记耗时写 `RTTMs`，离线时清空 |
 | `internal/providers` | PX-1 处理前检查 `relay_providers` |
 | `internal/service` | 新增“本程序是否已注册为服务”的查询，供 `managed_by` 用 |
-| `cmd/riftd` | 组装 `device-settings` 存储；`/v1/info` 填 `service` |
+| 新包 `internal/devicesettings` | 设备设置的存储：`Open`、`Get`、`Update`。`Update` 只改发来的字段，保存后通知任务管理器丢掉斜杠命令的缓存。供应商转发、终端开关、技能和 MCP、接口共用这一份（决策 0116） |
+| `cmd/riftd` | 打开 `internal/devicesettings` 的存储，交给供应商转发、技能和 MCP、接口和终端共用；`/v1/info` 填 `service` |
 | 新包 `internal/selfupdate`（第二步） | 查最新版本、下载、校验 `SHA256SUMS`、原子替换、等空闲；没有合适的包，单独新建 |
 | `desktop/src/` | 设备详情页按 `settings-redesign` 第 2 轮重做：`Devices.tsx` 拆出各区块；对话文件夹复用 `ChatRootSection` 并改为经那台设备读写，选目录用已有的文件夹浏览框（决策 0105）；设备列表顶部「列表 / 拓扑」切换（网页版不显示） |
 | `shared/` | 拓扑分组（离线 / 直连 / Tailscale 中转 / 服务端中转）、延迟文案、`managed_by` 文案 |
@@ -121,7 +122,7 @@
 | 目标设备 riftd 版本旧，没有新接口 | 对应区块显示“这台设备上的 Rift 版本太旧，更新后才能在这里修改” |
 | 移除的项目里有任务在运行 | 409「这个项目里还有任务在运行」，界面提示等它结束或中断后再移除 |
 | 对话文件夹选了不可写的目录 | 对方返回 400，原因显示在区块下方，原设置不变 |
-| 两台桌面端同时改同一台设备的设置 | 后写的生效；`device-settings` 整份覆盖，界面保存后重新读取 |
+| 两台桌面端同时改同一台设备的设置 | 每块只发自己那一项，改的是不同的项时互不覆盖；改同一项时后写的生效，界面保存后重新读取（决策 0116） |
 | 远程终端开关被关掉时已经打开的远程终端 | 已有连接不断开，新连接 403（我的判断） |
 
 ## 5. 分步与确认项
@@ -175,3 +176,4 @@
 | 2026-12-17 | 同步密钥改为自动、去掉按钮；网页版设备页与桌面端一致；补齐数据存储、模块改动、失败情况、长期文档影响和三份方案的开发顺序 |
 | 2026-12-17 | 开发中定下的细节：移除项目的 409 同样管等待中的任务，本机也一样；`installed` 的含义和启动时判断一次；设置文件读不出来时不启动；对话文件夹补上“能写入”的检查（原代码只查存在） |
 | 2026-12-17 | 第一步开发完成：手动启动的 riftd 报 `managed_by: manual`（原先报空字符串）；后台服务区块只显示版本和安装方式，不放更新按钮；那台设备不在线时只显示状态和 Agent，并说明上线后才能改；版本旧的设备按 404 判断并提示更新；主设备那一行放“允许替其他设备转发”开关，不放路由下拉；拓扑只在桌面端，包含别人分享给你的设备和手机，还不知道连接方式的在线设备单独成一组，线上的文字放在线的上方或下方，设备下面的小字在线写系统、离线写多久前在线；设备页的分享区保留完整的分享管理，没做“管理分享”子页 |
+| 2026-12-17 | 变基到 dev 时和「技能和 MCP」（决策 0114）的设备设置用了同一个文件和接口，按负责人选的方案合成一份（决策 0116）：一个文件三个字段，新包 `internal/devicesettings`，`PUT` 只改发来的字段；接口、数据存储、模块改动和“同时修改”一条已按此更新 |
