@@ -35,7 +35,12 @@ async function openThisDevice(page: Page) {
   await openSettings(page, '设备');
   await page.getByRole('button', { name: '打开 desk' }).click();
   const detail = page.getByRole('region', { name: '设备详情' });
-  await expect(detail.getByText('技能和 MCP', { exact: true })).toBeVisible();
+  // The heading row also holds its buttons, so the section is found by its switch.
+  await expect(
+    detail.getByRole('switch', {
+      name: '也使用这台设备上 Agent 自己装的技能和 MCP',
+    }),
+  ).toBeVisible();
   return detail;
 }
 
