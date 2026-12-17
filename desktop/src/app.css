@@ -3354,3 +3354,137 @@ input.pv-fi:focus,
   font: 400 12px/18px var(--font-sans);
   color: var(--color-ink-3);
 }
+
+/* Device page: skills and MCP (plan agent-extensions, artboard agent-extensions). */
+.ext-acts {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.ext-acts .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.ext-row {
+  gap: 8px;
+}
+.ext-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.ext-t {
+  font: 500 13px/19px var(--font-sans);
+  color: var(--color-ink);
+}
+.ext-d {
+  overflow: hidden;
+  font: 400 12px/17px var(--font-sans);
+  color: var(--color-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ext-d.warn {
+  color: var(--color-attention);
+}
+.ext-row.off .ext-t {
+  color: var(--color-ink-3);
+}
+.gr.ext-subh {
+  min-height: 32px;
+  font: 500 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.ext-tag {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--color-fill);
+  font: 500 11px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.ext-sw {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 18px;
+  margin: 0;
+  border-radius: 9px;
+  background: var(--color-separator);
+  appearance: none;
+  cursor: pointer;
+}
+.ext-sw::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-surface);
+  box-shadow: 0 1px 2px var(--color-shadow);
+  content: '';
+}
+.ext-sw:checked {
+  background: var(--color-ink);
+}
+.ext-sw:checked::after {
+  left: 16px;
+}
+.ext-sw:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.dialog.ext-pick {
+  width: min(560px, calc(100vw - 48px));
+}
+.ext-list {
+  max-height: min(420px, 60vh);
+  margin-top: 14px;
+  overflow: auto;
+}
+.ext-gt {
+  margin: 10px 0 4px;
+  font: 600 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.ext-pr {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 4px;
+  cursor: pointer;
+}
+.ext-pr.dim {
+  opacity: 0.5;
+  cursor: default;
+}
+.ext-why {
+  flex: none;
+  font: 400 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.ext-warn {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 2px 0 6px 29px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--color-fill);
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-attention);
+}
+.ext-count {
+  margin-right: auto;
+  align-self: center;
+}
+.ext-from {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}

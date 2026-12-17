@@ -53,6 +53,57 @@ describe('routes', () => {
     ],
     ['server refused', routes.server('POST', 'token'), null],
     [
+      'library of another device',
+      routes.extensions('n/1'),
+      { method: 'GET', path: '/v1/devices/n%2F1/v1/extensions' },
+    ],
+    [
+      'scan this device',
+      routes.scanExtensions(''),
+      { method: 'GET', path: '/v1/extensions/scan' },
+    ],
+    [
+      'import keeps only string ids',
+      routes.importExtensions('', ['a', 1]),
+      {
+        method: 'POST',
+        path: '/v1/extensions/import',
+        body: { ids: ['a', '1'] },
+      },
+    ],
+    [
+      'copy from another device',
+      routes.importExtensionsFromDevice('n/1', 'd_2', ['x_1']),
+      {
+        method: 'POST',
+        path: '/v1/devices/n%2F1/v1/extensions/import-from-device',
+        body: { device_id: 'd_2', ids: ['x_1'] },
+      },
+    ],
+    [
+      'switch an entry off',
+      routes.setExtensionEnabled('', 'x/1', 'yes'),
+      {
+        method: 'PATCH',
+        path: '/v1/extensions/x%2F1',
+        body: { enabled: false },
+      },
+    ],
+    [
+      'remove an entry',
+      routes.removeExtension('', 'x_1'),
+      { method: 'DELETE', path: '/v1/extensions/x_1' },
+    ],
+    [
+      'device settings of another device',
+      routes.putDeviceSettings('n/1', true),
+      {
+        method: 'PUT',
+        path: '/v1/devices/n%2F1/v1/device-settings',
+        body: { host_extensions: true },
+      },
+    ],
+    [
       'fork options on another device',
       routes.forkOptions('n/1', 't 1'),
       { method: 'GET', path: `${T}/fork-options` },

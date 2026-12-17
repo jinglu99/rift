@@ -159,6 +159,24 @@ export function createWebRift(d: WebDeps): Rift {
     // A device's providers may be read to start a task there; they are managed on the device itself,
     // since keys typed here would pass through rift-server (decision 0103).
     providers: (device) => call(device ? routes.providers(device) : null),
+    // The browser has no device of its own: each device's library is managed through the gateway.
+    extensions: (device) => call(device ? routes.extensions(device) : null),
+    scanExtensions: (device) =>
+      call(device ? routes.scanExtensions(device) : null),
+    importExtensions: (device, ids) =>
+      call(device ? routes.importExtensions(device, ids) : null),
+    importExtensionsFromDevice: (device, from, ids) =>
+      call(
+        device ? routes.importExtensionsFromDevice(device, from, ids) : null,
+      ),
+    setExtensionEnabled: (device, id, enabled) =>
+      call(device ? routes.setExtensionEnabled(device, id, enabled) : null),
+    removeExtension: (device, id) =>
+      call(device ? routes.removeExtension(device, id) : null),
+    deviceSettings: (device) =>
+      call(device ? routes.deviceSettings(device) : null),
+    putDeviceSettings: (device, on) =>
+      call(device ? routes.putDeviceSettings(device, on) : null),
     createProvider: async () => noLocal,
     updateProvider: async () => noLocal,
     deleteProvider: async () => noLocal,

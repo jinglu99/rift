@@ -294,6 +294,9 @@ export function feed(events: Event[]): FeedItem[] {
       case 'forked':
         items.push({ kind: 'note', key: key(e), text: forkedNote(e, turns) });
         break;
+      case 'notice':
+        items.push({ kind: 'note', key: key(e), text: e.text ?? '' });
+        break;
       case 'error':
         items.push({ kind: 'error', key: key(e), text: e.text ?? '' });
         break;
@@ -645,6 +648,9 @@ export function conversation(events: Event[]): Block[] {
           key: key(e),
           text: forkedNote(e, turns),
         });
+        break;
+      case 'notice':
+        main.items.push({ kind: 'note', key: key(e), text: e.text ?? '' });
         break;
       case 'error':
         main.items.push({ kind: 'error', key: key(e), text: e.text ?? '' });

@@ -8,6 +8,7 @@ import {
   sortDevices,
   summary,
 } from '../../shared/devices';
+import { ExtensionsSection } from './Extensions';
 import { AgentSetup } from './AgentSetup';
 import { Icon } from './Icon';
 import type { ReactNode } from 'react';
@@ -150,6 +151,7 @@ export function DeviceDetail(props: {
               />
             ))}
           </div>
+          {d.mine !== false && <ExtensionsSection d={d} />}
           <div className="gh">项目</div>
           <div className="grp">
             {list.length === 0 && (

@@ -343,6 +343,16 @@ describe('forked', () => {
   });
 });
 
+describe('notice', () => {
+  it('shows what riftd tells the user about the start as a note', () => {
+    const text = 'old-notes 读不到，本次没有加载：来源已不存在';
+    const events = [ev('notice', { text }), ev('user_message', { text: '一' })];
+    const note = { kind: 'note', text };
+    expect(feed(events)[0]).toMatchObject(note);
+    expect(conversation(events)[0]).toMatchObject(note);
+  });
+});
+
 describe('pendingRequests', () => {
   it('lists unanswered requests in order', () => {
     const p = pendingRequests([

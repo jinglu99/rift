@@ -235,6 +235,38 @@ app.whenReady().then(() => {
   ipcMain.handle('riftd:providers', (_e, device: string) =>
     call(routes.providers(device)),
   );
+  ipcMain.handle('riftd:extensions', (_e, device: string) =>
+    call(routes.extensions(device)),
+  );
+  ipcMain.handle('riftd:scan-extensions', (_e, device: string) =>
+    call(routes.scanExtensions(device)),
+  );
+  ipcMain.handle(
+    'riftd:import-extensions',
+    (_e, device: string, ids: unknown) =>
+      call(routes.importExtensions(device, ids)),
+  );
+  ipcMain.handle(
+    'riftd:import-extensions-from',
+    (_e, device: string, from: unknown, ids: unknown) =>
+      call(routes.importExtensionsFromDevice(device, from, ids)),
+  );
+  ipcMain.handle(
+    'riftd:set-extension',
+    (_e, device: string, id: unknown, enabled: unknown) =>
+      call(routes.setExtensionEnabled(device, id, enabled)),
+  );
+  ipcMain.handle('riftd:remove-extension', (_e, device: string, id: unknown) =>
+    call(routes.removeExtension(device, id)),
+  );
+  ipcMain.handle('riftd:device-settings', (_e, device: string) =>
+    call(routes.deviceSettings(device)),
+  );
+  ipcMain.handle(
+    'riftd:put-device-settings',
+    (_e, device: string, on: unknown) =>
+      call(routes.putDeviceSettings(device, on)),
+  );
   // Edits stay on the local socket: a request may carry a key, and riftd keeps keys on this device only.
   ipcMain.handle('riftd:create-provider', (_e, req: SaveProviderRequest) =>
     call(routes.createProvider(req)),

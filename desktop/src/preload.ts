@@ -38,6 +38,21 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:update-project', device, req),
   showInFolder: (path) => ipcRenderer.invoke('rift:show-in-folder', path),
   providers: (device) => ipcRenderer.invoke('riftd:providers', device),
+  extensions: (device) => ipcRenderer.invoke('riftd:extensions', device),
+  scanExtensions: (device) =>
+    ipcRenderer.invoke('riftd:scan-extensions', device),
+  importExtensions: (device, ids) =>
+    ipcRenderer.invoke('riftd:import-extensions', device, ids),
+  importExtensionsFromDevice: (device, from, ids) =>
+    ipcRenderer.invoke('riftd:import-extensions-from', device, from, ids),
+  setExtensionEnabled: (device, id, enabled) =>
+    ipcRenderer.invoke('riftd:set-extension', device, id, enabled),
+  removeExtension: (device, id) =>
+    ipcRenderer.invoke('riftd:remove-extension', device, id),
+  deviceSettings: (device) =>
+    ipcRenderer.invoke('riftd:device-settings', device),
+  putDeviceSettings: (device, on) =>
+    ipcRenderer.invoke('riftd:put-device-settings', device, on),
   createProvider: (req) => ipcRenderer.invoke('riftd:create-provider', req),
   updateProvider: (id, req) =>
     ipcRenderer.invoke('riftd:update-provider', id, req),

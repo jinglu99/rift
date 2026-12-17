@@ -15,7 +15,7 @@ import type {
 // How each Rift call reaches riftd; the desktop main process and the web app both build requests here,
 // so the two cannot drift apart (decision 0077). Pure: no Node, no DOM.
 
-export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
+export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export type Route = { method: Method; path: string; body?: unknown };
 
 const s = (v: unknown) => String(v ?? '');
@@ -29,6 +29,9 @@ export const taskPath = (device: unknown, id: unknown) =>
   devicePath(s(device), `/v1/tasks/${enc(id)}`);
 
 const provider = (id: unknown) => `/v1/providers/${enc(id)}`;
+const ext = (device: unknown, rest: string) =>
+  devicePath(s(device), `/v1/extensions${rest}`);
+const ids = (v: unknown) => (Array.isArray(v) ? v.map(s) : []);
 const queued = (device: unknown, id: unknown, qid: unknown) =>
   `${taskPath(device, id)}/queue/${enc(qid)}`;
 
@@ -88,6 +91,25 @@ export const routes = {
     r('POST', '/v1/providers/models', req),
   testProvider: (req: ProbeProviderRequest) =>
     r('POST', '/v1/providers/test', req),
+  extensions: (device: unknown) => r('GET', ext(device, '')),
+  scanExtensions: (device: unknown) => r('GET', ext(device, '/scan')),
+  importExtensions: (device: unknown, list: unknown) =>
+    r('POST', ext(device, '/import'), { ids: ids(list) }),
+  importExtensionsFromDevice: (device: unknown, from: unknown, list: unknown) =>
+    r('POST', ext(device, '/import-from-device'), {
+      device_id: s(from),
+      ids: ids(list),
+    }),
+  setExtensionEnabled: (device: unknown, id: unknown, enabled: unknown) =>
+    r('PATCH', ext(device, `/${enc(id)}`), { enabled: enabled === true }),
+  removeExtension: (device: unknown, id: unknown) =>
+    r('DELETE', ext(device, `/${enc(id)}`)),
+  deviceSettings: (device: unknown) =>
+    r('GET', devicePath(s(device), '/v1/device-settings')),
+  putDeviceSettings: (device: unknown, hostExtensions: unknown) =>
+    r('PUT', devicePath(s(device), '/v1/device-settings'), {
+      host_extensions: hostExtensions === true,
+    }),
   createTask: (device: unknown, req: CreateTaskRequest) =>
     r('POST', devicePath(s(device), '/v1/tasks'), req),
   send: (device: unknown, id: unknown, req: SendMessageRequest) =>

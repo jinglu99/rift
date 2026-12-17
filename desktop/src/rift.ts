@@ -13,6 +13,10 @@ import type {
   ContextUsage,
   CreateTaskRequest,
   Device,
+  DeviceSettings,
+  Extension,
+  ExtensionsResponse,
+  ScanExtensionsResponse,
   DirListing,
   FileContent,
   ForkOptions,
@@ -92,6 +96,30 @@ export type Rift = {
   showInFolder(path: string): Promise<void>;
   // Model providers as that device sees them; '' is this device.
   providers(device: string): Promise<Reply<ProvidersView>>;
+  // A device's skill and MCP library and its switch for the agents' own; '' is this device.
+  extensions(device: string): Promise<Reply<ExtensionsResponse>>;
+  scanExtensions(device: string): Promise<Reply<ScanExtensionsResponse>>;
+  importExtensions(
+    device: string,
+    ids: string[],
+  ): Promise<Reply<ExtensionsResponse>>;
+  // Copies entries of from's library into device's; the two devices talk to each other directly.
+  importExtensionsFromDevice(
+    device: string,
+    from: string,
+    ids: string[],
+  ): Promise<Reply<ExtensionsResponse>>;
+  setExtensionEnabled(
+    device: string,
+    id: string,
+    enabled: boolean,
+  ): Promise<Reply<Extension>>;
+  removeExtension(device: string, id: string): Promise<Reply<unknown>>;
+  deviceSettings(device: string): Promise<Reply<DeviceSettings>>;
+  putDeviceSettings(
+    device: string,
+    hostExtensions: boolean,
+  ): Promise<Reply<DeviceSettings>>;
   // Provider edits go to this device's riftd only; keys typed here stay on this device.
   createProvider(req: SaveProviderRequest): Promise<Reply<ProviderView>>;
   updateProvider(
