@@ -152,6 +152,15 @@ func TestProxy(t *testing.T) {
 		// The owner picks a folder there and adds it as a project (decision 0105).
 		{http.MethodGet, "/v1/folders"},
 		{http.MethodPost, "/v1/workdirs"},
+		// The owner manages the skill and MCP library of their other devices.
+		{http.MethodGet, "/v1/extensions"},
+		{http.MethodGet, "/v1/extensions/scan"},
+		{http.MethodPost, "/v1/extensions/import"},
+		{http.MethodPost, "/v1/extensions/import-from-device"},
+		{http.MethodPatch, "/v1/extensions/x_1"},
+		{http.MethodDelete, "/v1/extensions/x_1"},
+		{http.MethodGet, "/v1/device-settings"},
+		{http.MethodPut, "/v1/device-settings"},
 	} {
 		rec = httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest(c.method, "/v1/devices/d_B"+c.path, nil))
@@ -191,6 +200,11 @@ func TestProxy(t *testing.T) {
 		{http.MethodDelete, "/v1/devices/d_B/v1/providers/p_1", 404},
 		{http.MethodPost, "/v1/devices/d_B/v1/providers/test", 404},
 		{http.MethodGet, "/v1/devices/d_B/v1/providers/p_1", 404},
+		// An export carries MCP secrets; it goes device to device only, never through a client's proxy.
+		{http.MethodGet, "/v1/devices/d_B/v1/extensions/x_1/export", 404},
+		{http.MethodPut, "/v1/devices/d_B/v1/extensions/x_1", 404},
+		{http.MethodPost, "/v1/devices/d_B/v1/extensions/x_1", 404},
+		{http.MethodDelete, "/v1/devices/d_B/v1/device-settings", 404},
 	} {
 		seen = nil
 		rec := httptest.NewRecorder()

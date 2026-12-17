@@ -48,6 +48,8 @@ type Services struct {
 	Providers Providers
 	// Installer serves /v1/agents/{kind}/install for the owner, locally and from the account's other devices.
 	Installer Installer
+	// Extensions serves the skill and MCP library and device settings to the owner; nil leaves them unmounted.
+	Extensions Extensions
 	// LoginDone runs when an agent's login terminal ends, so cached agent detection can be dropped.
 	LoginDone func(protocol.AgentKind)
 }
@@ -86,6 +88,9 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 	}
 	if svc.Providers != nil {
 		svc.mountProviders(mux)
+	}
+	if svc.Extensions != nil {
+		svc.mountExtensions(mux)
 	}
 	if svc.Installer != nil {
 		svc.mountInstall(mux)

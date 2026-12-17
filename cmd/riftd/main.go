@@ -31,6 +31,7 @@ import (
 	"rift/internal/auth"
 	"rift/internal/devices"
 	"rift/internal/discovery"
+	"rift/internal/extensions"
 	"rift/internal/peerlink"
 	"rift/internal/prompt"
 	"rift/internal/protocol"
@@ -334,7 +335,27 @@ func up(args []string) error {
 			}
 			return s.Client, s.Client.Saved().DeviceID, own, true
 		}}
-	adapters := []agent.Adapter{claude.New(), agy.New()}
+	extSvc := extensions.Service{Provider: extensions.Provider{Lib: extensions.Open(filepath.Join(*dataDir, "extensions")),
+		Settings: extensions.OpenSettings(filepath.Join(*dataDir, "device-settings.json")), Home: home},
+		Fetch: func(ctx context.Context, deviceID, id string) (protocol.ExtensionExport, string, error) {
+			rm := sess.cur.Load()
+			if rm == nil {
+				return protocol.ExtensionExport{}, "", extensions.ErrNoDevice
+			}
+			ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+			defer cancel()
+			return extensions.Remote{Device: rm.dir.Get, Client: rm.agents}.Fetch(ctx, deviceID, id)
+		}}
+	cc := claude.New()
+	// The slash-command probe loads what the owner's own tasks load.
+	cc.Extensions = func(ctx context.Context) *agent.Extensions {
+		x, err := extSvc.ForTask(ctx, true)
+		if err != nil {
+			return nil
+		}
+		return x
+	}
+	adapters := []agent.Adapter{cc, agy.New()}
 	iopt := installOpts()
 	forgetDetect := func(protocol.AgentKind) {
 		for _, a := range adapters {
@@ -361,6 +382,7 @@ func up(args []string) error {
 		return ""
 	}
 	tm, err := tasks.New(ctx, tasks.Options{Store: st, Workdirs: wd, Adapters: adapters, DataDir: *dataDir, AgentTools: agentTools(*socket), ChatRoot: filepath.Join(home, "Rift", "chats"),
+		Extensions:   extSvc.Provider,
 		WorktreeRoot: filepath.Join(home, "Rift", "worktrees"),
 		Shared: func(uid string) ([]string, bool) {
 			t, ok := trust()
@@ -398,7 +420,7 @@ func up(args []string) error {
 	terms := terminal.New(terminal.Options{})
 	defer terms.Close()
 
-	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true, RemoteAgent: agentHost.Handler(), Providers: provSvc, Installer: installer, LoginDone: forgetDetect}
+	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true, RemoteAgent: agentHost.Handler(), Providers: provSvc, Installer: installer, LoginDone: forgetDetect, Extensions: extSvc}
 	sampler := sysload.New(*dataDir)
 	info := func(r *http.Request) protocol.Info {
 		in := protocol.Info{
@@ -495,7 +517,7 @@ func up(args []string) error {
 	acct.Store(m)
 	defer m.Close()
 
-	svc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Joined: sess.services, Account: m, Providers: provSvc, Installer: installer, LoginDone: forgetDetect}
+	svc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Joined: sess.services, Account: m, Providers: provSvc, Installer: installer, LoginDone: forgetDetect, Extensions: extSvc}
 	local := auth.Local(api.Handler(info, svc))
 
 	if err := os.MkdirAll(filepath.Dir(*socket), 0o700); err != nil {

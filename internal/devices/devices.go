@@ -112,6 +112,15 @@ func forwardable(method, path string) bool {
 		return method == http.MethodGet
 	case path == "/v1/attachments":
 		return method == http.MethodPost
+	case path == "/v1/extensions", path == "/v1/extensions/scan":
+		return method == http.MethodGet
+	case path == "/v1/extensions/import", path == "/v1/extensions/import-from-device":
+		return method == http.MethodPost
+	case path == "/v1/device-settings":
+		return method == http.MethodGet || method == http.MethodPut
+	case strings.HasPrefix(path, "/v1/extensions/") && !strings.Contains(strings.TrimPrefix(path, "/v1/extensions/"), "/"):
+		// Never .../export: a copy carries MCP secrets and goes device to device only.
+		return method == http.MethodPatch || method == http.MethodDelete
 	case path == "/v1/projects":
 		return method == http.MethodGet || method == http.MethodPut
 	case path == "/v1/tasks":
