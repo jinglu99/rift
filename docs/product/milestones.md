@@ -1,6 +1,6 @@
 # 开发里程碑
 
-> 更新：2026-12-15
+> 更新：2026-12-17
 > 当前里程碑：**M4.6 服务端中转**（M4.5 已合入 main；M4.6 完成后按序推进 M5-A 跨机本地 Agent、M5-B 统一模型供应商，随后恢复 M4 其余工作）
 > 功能编号见 [requirements.md](requirements.md)，测试要求见 [testing.md](../design/testing.md)。
 
@@ -122,6 +122,8 @@ M0 检查遗留、在本迭代修复的工程问题（写进 M2 方案的功能�
 3. 桌面端：登录页，设置页的账号、我的设备、分享、用户（管理员）四节，服务端离线提示
 5. 手机端：登录页、我的设备、退出登录
 
+补充（2026-12-17，方案 [plans/devices-and-providers.md](../plans/devices-and-providers.md)、[device-rename.md](../plans/device-rename.md)、[device-settings.md](../plans/device-settings.md)，已完成）：设备可以改名（以服务端为准，决策 0109）；设备页可以修改自己其他设备的项目、对话文件夹、模型供应商的连接方式和两个开关，网页版也能改（决策 0111）；设置页按方向 A 改版；桌面端设备页可以切到拓扑，看本机怎么连到其他设备。远程更新 riftd 拆成第二步，还没做，等负责人确认。
+
 演示场景：见技术方案第 1 节。
 
 测试：服务端登录 / 锁定 / 邀请 / 登录码 / 移除的正常、出错、越权路径；鉴权的同账号、分享目录、未分享、被移除、离线缓存；桌面 e2e 登录页、我的设备、分享、管理员邀请；手机 jest 登录页、我的设备。
@@ -170,6 +172,7 @@ M0 检查遗留、在本迭代修复的工程问题（写进 M2 方案的功能�
 目标：
 - **M5-A（跨机本地 Agent）**：新建任务时“执行设备”和“Agent”（哪台设备上的哪个 Agent / 模型）都从“我能用的设备”里任意选（accounts-and-devices.md 4.6）。按 Cindy 的设计，Agent 在它所在的设备上运行，文件和命令通过反向 `exec` MCP 隧道在执行设备上执行；接入本机 `agy` ACP（F8），补齐真实登录态与模型探活、运行中切模型；跨机借用先支持 Claude Code（F14a）。2026-12-15 已实现待验收；“执行设备是别人分享的、Agent 在我自己设备上”的组合靠服务端签发的委托令牌（决策 [0072](../decisions/0072-cross-user-agent-delegation.md)）。
 - **M5-B（统一模型供应商与跨机自动 `via` 借用）**：支持统一配置第三方 Anthropic Messages 兼容 API 供应商与本地模型（Ollama 等）；`rift-server` 仅同步非敏感元数据与「供应商 × 设备」路由表（绝不存密钥），未配密钥的同账号设备默认通过 `via` 借用源设备；OAuth 订阅路径严格不设 `ANTHROPIC_BASE_URL`。2026-12-15 已实现待验收，实现选择见决策 [0073](../decisions/0073-model-provider-implementation.md)。
+- **M5-B 改进（2026-12-17，方案 [plans/provider-proxy-and-key-sync.md](../plans/provider-proxy-and-key-sync.md)，已完成）**：`via` 改为只转发模型请求，Agent 一律在执行设备上运行（决策 0107）；密钥自动同步到同账号的电脑和服务器，服务端只记密钥版本号、仍不存密钥（决策 0108）；网页版的供应商页和 Agent 配置与桌面端一致，只是不能添加供应商和填写密钥（决策 0110）。上面“未配密钥的同账号设备默认通过 `via` 借用源设备”的“借用”指的是旧做法，现在是经源设备转发模型请求。
 
 范围：见 [plans/m5-remote-agent-and-providers.md](../plans/m5-remote-agent-and-providers.md) 第 2 节。
 

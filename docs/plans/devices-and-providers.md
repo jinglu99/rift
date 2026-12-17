@@ -1,7 +1,7 @@
 # 设置页改版、设备设置与模型供应商 总体技术方案
 
 > 更新：2026-12-17
-> 状态：已确认（负责人 2026-12-17），待开发
+> 状态：已完成（2026-12-17），第 1–7 步已实现；第 8 步远程更新（DS-4b）没做，等负责人单独确认
 > 里程碑：[milestones.md](../product/milestones.md) 中 M4.5（账号与多设备）的补充功能 + M5-B（模型供应商）的改进
 > 分方案：[device-rename.md](device-rename.md)、[device-settings.md](device-settings.md)、[provider-proxy-and-key-sync.md](provider-proxy-and-key-sync.md)；本文件讲整体和跨方案的部分，细节以分方案为准
 > 界面稿：Artideck 画板 `settings-redesign`（方向 A、设备连接拓扑、第 2 轮单台设备）
@@ -212,3 +212,4 @@ flowchart LR
 |---|---|
 | 2026-12-17 | 初稿：汇总三份分方案和负责人当天的要求 |
 | 2026-12-17 | 开工前按负责人的决定和代码核对调整：本次不考虑新旧版本兼容（旧版 rift-server、旧版 riftd 混用不处理）；`UpdateStatus` 挪到第二步；DR-4 的转发白名单随第 1 步做；`ProviderKeyPush` 带 `base_url`；转发白名单有三个使用方（桌面端、网页网关、手机节点）；`docs/README.md` 已登记；决策随实现它的那一步写 |
+| 2026-12-17 | 第 1–7 步开发完成：手动启动的 riftd 报 `managed_by: manual`；拓扑只在桌面端，包含别人分享给你的设备和手机，线上的文字放在线的上方或下方；设备页的分享区保留完整的分享管理（没做“分享给 N 人 / 管理分享”的子页）；第 8 步远程更新没做，等负责人确认 |

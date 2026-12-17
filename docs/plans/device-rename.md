@@ -1,7 +1,7 @@
 # 修改设备名 技术方案
 
 > 更新：2026-12-17
-> 状态：已确认（负责人 2026-12-17），和 [device-settings.md](device-settings.md)、[provider-proxy-and-key-sync.md](provider-proxy-and-key-sync.md) 一起开发
+> 状态：已完成（2026-12-17）；当初和 [device-settings.md](device-settings.md)、[provider-proxy-and-key-sync.md](provider-proxy-and-key-sync.md) 一起开发
 > 里程碑：[milestones.md](../product/milestones.md) 中 M4.5（账号与多设备）的补充功能
 > 界面稿：画板 `settings-redesign` 第 2 轮「单台设备」的 `r2-other`（标题旁铅笔）、`r2-rename`（编辑和重名报错）；开发顺序见总体方案 [devices-and-providers.md](devices-and-providers.md) 第 6 节
 
@@ -116,3 +116,4 @@ sequenceDiagram
 | 2026-12-17 | 负责人确认，与设备设置、供应商转发一起开发 |
 | 2026-12-17 | 负责人确认界面稿：画板 `settings-redesign` 第 2 轮「单台设备」 |
 | 2026-12-17 | 开发中补充：离线设备的名字也以服务端为准（离线时被改名，下一次刷新就变，不等它上线）；新旧版本不兼容，见决策 0109 |
+| 2026-12-17 | 开发完成：改名在设备页标题旁的铅笔里，回车或点别处保存、Esc 取消；名字校验在界面和服务端各做一次 |
