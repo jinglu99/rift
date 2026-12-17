@@ -155,7 +155,9 @@ test('the web app starts a task on a model provider the device already has, and 
   const route = card.getByLabel('box 的连接方式').locator('.pv-dm');
   await expect(route).toHaveText('本机直连（默认） · 这台已有密钥');
   await card.getByLabel('box 怎么使用').selectOption('off');
-  await expect(route).toHaveText('不使用 · 这台已有密钥');
+  await expect(route).toHaveText(
+    '不使用 · 这台已有密钥 · 这台设备已关闭这个供应商',
+  );
   await card.getByLabel('box 怎么使用').selectOption('');
   await expect(route).toHaveText('本机直连（默认） · 这台已有密钥');
 
