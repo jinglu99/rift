@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="tokens.css" />
+<link rel="stylesheet" href="shared.css" />
+<style>
+  body { padding: 24px; }
+  .wrap { display: flex; flex-direction: column; gap: 18px; max-width: 672px; margin: 0 auto; }
+  .cap { font: 600 12px/16px var(--font-body); color: var(--color-text-tertiary); margin-bottom: 6px; }
+  .tbl { width: 100%; border-collapse: collapse; font: 400 12.5px/18px var(--font-body); }
+  .tbl td { padding: 5px 0; border-top: 0.5px solid var(--color-separator); vertical-align: top; }
+  .tbl tr:first-child td { border-top: 0; }
+  .tbl .k { width: 64px; font-weight: 600; color: var(--color-text-secondary); }
+  .tbl .k.add { color: var(--color-done); }
+  .tbl .k.mod { color: var(--color-auto); }
+  .tbl .k.del { color: var(--color-error); }
+  .term-err {
+    padding: 10px 12px; border-radius: 8px; background: #1B1B1A; color: #F2B8B5;
+    font: 400 12px/18px var(--font-mono); white-space: pre-wrap;
+  }
+</style>
+</head>
+<body>
+<div class="wrap" id="root"></div>
+<script>
+(function () {
+  var style = (window.ryugiProps && window.ryugiProps.style) || 'inline';
+  var root = document.getElementById('root');
+
+  if (style === 'table') {
+    root.innerHTML = ''
+      + '<div><div class="cap">状态 1 · 测试通过（含 OAuth 订阅告警）</div>'
+      + '<div class="grp"><div class="gr stack">'
+      + '  <div class="test-head">'
+      + '    <span class="bdg ok"><ryugi-icon name="check" size="12"></ryugi-icon>通过 · 退出码 0</span>'
+      + '    <span class="meta tnum">0.18s · 已串联设备默认</span>'
+      + '    <span class="priv"><ryugi-icon name="lock" size="11"></ryugi-icon>仅显示变量名，不显示值</span>'
+      + '  </div>'
+      + '  <table class="tbl">'
+      + '    <tr><td class="k add">新增 (3)</td><td class="mono">HTTPS_PROXY, NO_PROXY, ANTHROPIC_BASE_URL</td></tr>'
+      + '    <tr><td class="k mod">修改 (1)</td><td class="mono">PATH</td></tr>'
+      + '    <tr><td class="k del">移除 (1)</td><td class="mono">HTTP_PROXY</td></tr>'
+      + '  </table>'
+      + '  <div class="warn-strip"><ryugi-icon name="alert-triangle" size="14"></ryugi-icon>'
+      + '    <span>检测到 <code>ANTHROPIC_BASE_URL</code>：Claude Code 在 OAuth 订阅模式下会忽略该变量，自定义端点请在「模型供应商」中配置。</span>'
+      + '  </div>'
+      + '</div></div></div>'
+
+      + '<div><div class="cap">状态 2 · 脚本失败 / 超时（截断 stderr 仅在测试页展示）</div>'
+      + '<div class="grp"><div class="gr stack">'
+      + '  <div class="test-head">'
+      + '    <span class="bdg err"><ryugi-icon name="circle-alert" size="12"></ryugi-icon>失败 · 退出码 1</span>'
+      + '    <span class="meta tnum">0.09s</span>'
+      + '    <span class="priv">真实任务启动时仅提示退出码，不输出日志</span>'
+      + '  </div>'
+      + '  <div class="term-err">zsh:1: no such file or directory: /Users/chen/.proxy-env.sh\n(stderr 已截断，最多保留 4 KB)</div>'
+      + '</div></div></div>';
+    return;
+  }
+
+  root.innerHTML = ''
+    + '<div><div class="cap">状态 1 · 测试通过（含 OAuth 订阅告警）</div>'
+    + '<div class="test-res">'
+    + '  <div class="test-head">'
+    + '    <span class="bdg ok"><ryugi-icon name="check" size="12"></ryugi-icon>通过 · 退出码 0</span>'
+    + '    <span class="meta tnum">0.18s · 已串联设备默认</span>'
+    + '    <span class="priv"><ryugi-icon name="lock" size="11"></ryugi-icon>仅显示变量名，不显示值</span>'
+    + '  </div>'
+    + '  <div class="chips">'
+    + '    <span class="vchip add">+ HTTPS_PROXY</span>'
+    + '    <span class="vchip add">+ NO_PROXY</span>'
+    + '    <span class="vchip add">+ ANTHROPIC_BASE_URL</span>'
+    + '    <span class="vchip mod">~ PATH</span>'
+    + '    <span class="vchip del">- HTTP_PROXY</span>'
+    + '  </div>'
+    + '  <div class="warn-strip"><ryugi-icon name="alert-triangle" size="14"></ryugi-icon>'
+    + '    <span>检测到 <code>ANTHROPIC_BASE_URL</code>：Claude Code 在 OAuth 订阅模式下会忽略该变量，自定义端点请在「模型供应商」中配置。</span>'
+    + '  </div>'
+    + '</div></div>'
+
+    + '<div><div class="cap">状态 2 · 脚本失败（或 30 秒超时）</div>'
+    + '<div class="test-res err">'
+    + '  <div class="test-head">'
+    + '    <span class="bdg err"><ryugi-icon name="circle-alert" size="12"></ryugi-icon>失败 · 退出码 1</span>'
+    + '    <span class="meta tnum">0.09s</span>'
+    + '    <span class="priv"><ryugi-icon name="lock" size="11"></ryugi-icon>仅主人测试可见</span>'
+    + '  </div>'
+    + '  <div class="stderr-box">zsh:1: no such file or directory: /Users/chen/.proxy-env.sh</div>'
+    + '  <div class="meta">实际任务启动失败时只会提示“Agent 启动环境初始化失败（退出码 1）”，不会暴露脚本或输出内容。</div>'
+    + '</div></div>'
+
+    + '<div><div class="cap">状态 3 · 脚本正常执行且无环境变量变化</div>'
+    + '<div class="test-res">'
+    + '  <div class="test-head">'
+    + '    <span class="bdg ok"><ryugi-icon name="check" size="12"></ryugi-icon>通过 · 退出码 0</span>'
+    + '    <span class="meta tnum">0.06s</span>'
+    + '    <span class="priv"><ryugi-icon name="lock" size="11"></ryugi-icon>仅显示变量名，不显示值</span>'
+    + '  </div>'
+    + '  <div class="meta">环境变量相比 riftd 默认环境没有变化。</div>'
+    + '</div></div>';
+})();
+</script>
+</body>
+</html>
