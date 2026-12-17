@@ -40,9 +40,28 @@ func (l *Library) ForTask(ctx context.Context, home string, hostAllowed bool) (*
 			x.MCP[e.Name] = raw
 		}
 	}
+	// Claude Code switches skills off by name, those Rift adds as a plugin too, and of two with one name keeps its own:
+	// a library skill named like one Claude has here is left on, and loads as Claude's own.
+	userDir := filepath.Join(home, ".claude", "skills")
+	inLib := map[string]bool{}
+	for _, sk := range x.Skills {
+		inLib[sk.Name] = true
+		own, err := filepath.EvalSymlinks(filepath.Join(userDir, sk.Name))
+		if err != nil {
+			continue
+		}
+		if mine, err := filepath.EvalSymlinks(sk.Dir); err != nil || mine != own {
+			x.Skipped = append(x.Skipped, fmt.Sprintf("%s 和这台设备上 Claude Code 自己装的技能同名，Claude Code 里用的是它自己装的那个", sk.Name))
+		}
+	}
 	if !hostAllowed {
 		h := HostOnly(home)
-		x.ClaudePlugins, x.ClaudeSkills = h.ClaudePlugins, h.ClaudeSkills
+		x.ClaudePlugins = h.ClaudePlugins
+		for _, n := range h.ClaudeSkills {
+			if !inLib[n] {
+				x.ClaudeSkills = append(x.ClaudeSkills, n)
+			}
+		}
 	}
 	return x, nil
 }

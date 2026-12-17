@@ -19,6 +19,13 @@ func TestImportedSkillReachesClaude(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(skill, "SKILL.md"), []byte("---\nname: feishu\ndescription: 飞书文档\n---\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	meego := filepath.Join(r.home(), ".claude", "skills", "meego")
+	if err := os.MkdirAll(meego, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(meego, "SKILL.md"), []byte("---\nname: meego\ndescription: 需求\n---\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	workdir := filepath.Join(r.home(), "proj")
 	if err := os.Mkdir(workdir, 0o700); err != nil {
 		t.Fatal(err)
@@ -28,14 +35,20 @@ func TestImportedSkillReachesClaude(t *testing.T) {
 	}
 
 	var scan protocol.ScanExtensionsResponse
-	if code := r.do("GET", "/v1/extensions/scan", nil, &scan); code != 200 || len(scan.Found) != 1 || scan.Found[0].Name != "feishu" {
+	var feishuID string
+	if code := r.do("GET", "/v1/extensions/scan", nil, &scan); code != 200 || len(scan.Found) != 2 {
 		t.Fatalf("scan: %d %+v", code, scan)
 	}
+	for _, f := range scan.Found {
+		if f.Name == "feishu" {
+			feishuID = f.ID
+		}
+	}
 	var imp protocol.ExtensionsResponse
-	if code := r.do("POST", "/v1/extensions/import", protocol.ImportExtensionsRequest{IDs: []string{scan.Found[0].ID}}, &imp); code != 200 || len(imp.Items) != 1 {
+	if code := r.do("POST", "/v1/extensions/import", protocol.ImportExtensionsRequest{IDs: []string{feishuID}}, &imp); code != 200 || len(imp.Items) != 1 {
 		t.Fatalf("import: %d %+v", code, imp)
 	}
-	if code := r.do("POST", "/v1/extensions/import", protocol.ImportExtensionsRequest{IDs: []string{scan.Found[0].ID}}, nil); code != 409 {
+	if code := r.do("POST", "/v1/extensions/import", protocol.ImportExtensionsRequest{IDs: []string{feishuID}}, nil); code != 409 {
 		t.Fatalf("second import: %d", code)
 	}
 	if code := r.do("GET", "/v1/extensions/"+imp.Items[0].ID+"/export", nil, nil); code != 404 && code != 405 {
@@ -54,8 +67,9 @@ func TestImportedSkillReachesClaude(t *testing.T) {
 		argv, _ := os.ReadFile(filepath.Join(r.home(), ".fakeclaude", "argv.log"))
 		return string(argv)
 	}
+	// meego is Claude's own and switched off; feishu is in the library, and Claude switches skills off by name.
 	if argv := run("x1"); !strings.Contains(argv, "--plugin-dir") || !strings.Contains(argv, "--strict-mcp-config") ||
-		!strings.Contains(argv, `"skillOverrides":{"feishu":"off"}`) {
+		!strings.Contains(argv, `"skillOverrides":{"meego":"off"}`) {
 		t.Fatalf("argv with the host hidden:\n%s", argv)
 	}
 

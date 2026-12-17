@@ -67,7 +67,8 @@ func TestForTask(t *testing.T) {
 		t.Fatal("host allowed")
 	}
 	slices.Sort(x.ClaudeSkills)
-	if !slices.Equal(x.ClaudePlugins, []string{"superpowers@official"}) || !slices.Equal(x.ClaudeSkills, []string{".hidden", "broken", "feishu"}) {
+	// Claude Code switches skills off by name, plugin ones too: feishu, in the library, must not be on the list.
+	if !slices.Equal(x.ClaudePlugins, []string{"superpowers@official"}) || !slices.Equal(x.ClaudeSkills, []string{".hidden", "broken"}) {
 		t.Fatalf("host claude plugins %v skills %v", x.ClaudePlugins, x.ClaudeSkills)
 	}
 
@@ -145,5 +146,29 @@ func TestProviderOwnerAndShared(t *testing.T) {
 	}
 	if roots := p.ReadRoots(shared); len(roots) != 0 {
 		t.Fatalf("shared read roots %v", roots)
+	}
+}
+
+func TestLibrarySkillNamedLikeClaudesOwn(t *testing.T) {
+	ctx := context.Background()
+	home := fakeHome(t)
+	lib := Open(filepath.Join(t.TempDir(), "extensions"))
+	// A copy from another device with the name of a skill Claude Code has here: Claude keeps its own.
+	exp := protocol.ExtensionExport{Kind: protocol.ExtensionSkill, Name: "feishu",
+		Files: []protocol.ExportFile{{Path: "SKILL.md", Mode: 0o644, Data: []byte("---\nname: feishu\ndescription: 另一台的\n---\n")}}}
+	if _, err := lib.ImportCopy(ctx, "工作站", exp); err != nil {
+		t.Fatal(err)
+	}
+	for _, allowed := range []bool{false, true} {
+		x, err := lib.ForTask(ctx, home, allowed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if slices.Contains(x.ClaudeSkills, "feishu") {
+			t.Fatalf("allowed=%v: feishu switched off, the library's too", allowed)
+		}
+		if len(x.Skills) != 1 || len(x.Skipped) != 1 || !strings.Contains(x.Skipped[0], "feishu") || !strings.Contains(x.Skipped[0], "Claude Code") {
+			t.Fatalf("allowed=%v: skills %v skipped %v", allowed, x.Skills, x.Skipped)
+		}
 	}
 }
