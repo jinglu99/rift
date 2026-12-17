@@ -20,9 +20,13 @@ type Providers interface {
 	SetRoute(ctx context.Context, id string, r protocol.ProviderDeviceRoute) (protocol.ProviderView, error)
 	ListModels(ctx context.Context, req protocol.ProbeProviderRequest) (protocol.ProviderModelsResponse, error)
 	TestProvider(ctx context.Context, req protocol.ProbeProviderRequest) (protocol.ProviderTestResult, error)
+	// Relay sends a Messages request to provider id with this device's key and streams the answer back (decision 0107).
+	Relay(w http.ResponseWriter, r *http.Request, id, path string)
 }
 
 const providersOwnerOnly = "只有设备主人能查看和修改模型供应商"
+
+const relayOwnerOnly = "只有同账号的电脑和服务器能转发模型请求"
 
 // mountProviders serves the list to the owner everywhere (the phone reads it remotely); edits and probes only on the local socket, where keys may be typed in.
 func (s Services) mountProviders(mux *http.ServeMux) {
@@ -32,6 +36,10 @@ func (s Services) mountProviders(mux *http.ServeMux) {
 		providerReply(w, v, err)
 	}))
 	if s.Remote {
+		// Another of the account's devices calls this directly, never through the forward whitelist (decision 0107).
+		mux.Handle("POST /v1/provider-relay/{id}/{rest...}", s.ownComputer(relayOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+			p.Relay(w, r, r.PathValue("id"), "/"+r.PathValue("rest"))
+		}))
 		return
 	}
 	mux.Handle("POST /v1/providers", ownerGuard(providersOwnerOnly, func(w http.ResponseWriter, r *http.Request) {

@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"rift/internal/auth"
+	"rift/internal/devices"
 	"rift/internal/protocol"
 	"rift/internal/tasks"
 )
@@ -48,6 +49,28 @@ func (s Services) requireCaller(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// ownComputer guards the routes the account's own computers and servers call on each other: relaying model requests
+// (decision 0107) and pushing keys. The web gateway acts as the owner but holds no key, and a phone never carries one.
+func (s Services) ownComputer(why string, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		p, _ := s.caller(r)
+		if p.Owner && !p.Delegated && isOwnComputer(p.Device, s.joined().Devices) {
+			next(w, r)
+			return
+		}
+		writeError(w, http.StatusForbidden, why)
+	}
+}
+
+// isOwnComputer says whether deviceID is one of the account's own computers or servers as the directory knows it.
+func isOwnComputer(deviceID string, dir *devices.Directory) bool {
+	if deviceID == "" || deviceID == protocol.WebGatewayDeviceID || dir == nil {
+		return false
+	}
+	dev, ok := dir.Get(deviceID)
+	return ok && dev.Mine && (dev.Kind == protocol.KindComputer || dev.Kind == protocol.KindServer)
 }
 
 // task guards a /v1/tasks/{id} route: a task the caller may not see does not exist for them; one they may see but

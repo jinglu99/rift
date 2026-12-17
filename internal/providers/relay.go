@@ -1,0 +1,147 @@
+package providers
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"net/http"
+	"strings"
+
+	"rift/internal/protocol"
+)
+
+// maxRelayBody bounds one forwarded model request, pictures included.
+const maxRelayBody = 32 << 20
+
+var errRelayPath = &ServiceError{http.StatusNotFound, "不支持转发这个请求"}
+
+// relayPath keeps the relay from becoming an open proxy to the provider: only the two Messages routes go through.
+func relayPath(path string) bool {
+	return path == "/v1/messages" || path == "/v1/messages/count_tokens"
+}
+
+// relayKey is the provider and the key this device sends to it for a relayed request.
+func (s *Service) relayKey(ctx context.Context, id string) (protocol.ProviderConfig, string, error) {
+	b, self, _, err := s.account()
+	if err != nil {
+		return protocol.ProviderConfig{}, "", err
+	}
+	p, routes, err := s.find(ctx, b, id)
+	if err != nil {
+		return protocol.ProviderConfig{}, "", err
+	}
+	if Resolve(p, routes, self).Mode == protocol.RouteOff {
+		return protocol.ProviderConfig{}, "", ErrOff
+	}
+	key, _, err := s.Secrets.Get(p.ID)
+	if err != nil {
+		return protocol.ProviderConfig{}, "", err
+	}
+	if key == "" {
+		if p.Kind != protocol.ProviderLocal {
+			return protocol.ProviderConfig{}, "", &ServiceError{http.StatusConflict, "这台设备没有这个供应商的密钥"}
+		}
+		key = localPlaceholderKey
+	}
+	return p, key, nil
+}
+
+// relayRequestHeader tells which of the caller's headers go on to the provider. Its credentials are replaced by this
+// device's key; Accept-Encoding is left to the transport, which would hand back compressed bytes with nothing saying so.
+func relayRequestHeader(k string) bool {
+	switch strings.ToLower(k) {
+	case "authorization", "x-api-key", "proxy-authorization", "cookie", "accept-encoding",
+		"connection", "proxy-connection", "keep-alive", "te", "trailer", "transfer-encoding", "upgrade":
+		return false
+	}
+	return true
+}
+
+// relayResponseHeader tells which of the provider's headers go back to Claude Code.
+func relayResponseHeader(k string) bool {
+	k = strings.ToLower(k)
+	return k == "content-type" || k == "request-id" || k == "retry-after" ||
+		strings.HasPrefix(k, "anthropic-") || strings.HasPrefix(k, "x-ratelimit-")
+}
+
+// Relay answers a Messages request another of the account's devices sent for provider id: it goes to the provider with
+// this device's key and the answer streams back as it comes (decision 0107).
+func (s *Service) Relay(w http.ResponseWriter, r *http.Request, id, path string) {
+	if !relayPath(path) {
+		relayError(w, errRelayPath)
+		return
+	}
+	p, key, err := s.relayKey(r.Context(), id)
+	if err != nil {
+		relayError(w, err)
+		return
+	}
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, endpoint(p.BaseURL, path), http.MaxBytesReader(w, r.Body, maxRelayBody))
+	if err != nil {
+		relayError(w, &ServiceError{http.StatusBadGateway, "这个供应商的服务地址不对"})
+		return
+	}
+	req.ContentLength = r.ContentLength
+	for k, v := range r.Header {
+		if relayRequestHeader(k) {
+			req.Header[k] = v
+		}
+	}
+	// The key travels the way Claude Code sends it (decision 0083): in both headers.
+	req.Header.Set("x-api-key", key)
+	req.Header.Set("Authorization", "Bearer "+key)
+	resp, err := s.prober().client.Do(req)
+	if err != nil {
+		// Go hands back the body's own read error, and only the request's size limit can make it fail here.
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			relayError(w, &ServiceError{http.StatusRequestEntityTooLarge, "请求太大，最多 32 MB"})
+			return
+		}
+		relayError(w, &ServiceError{http.StatusBadGateway, "这台设备连不上模型供应商"})
+		return
+	}
+	defer resp.Body.Close()
+	for k, v := range resp.Header {
+		if relayResponseHeader(k) {
+			w.Header()[k] = v
+		}
+	}
+	w.WriteHeader(resp.StatusCode)
+	stream(w, resp.Body)
+}
+
+// stream copies body to w a chunk at a time, so an SSE answer goes out as it arrives. A body that breaks off midway
+// leaves nothing more to say: the status and headers have gone out already.
+func stream(w http.ResponseWriter, body io.Reader) {
+	rc := http.NewResponseController(w)
+	_, err := io.Copy(writerFunc(func(b []byte) (int, error) {
+		n, err := w.Write(b)
+		if err == nil {
+			_ = rc.Flush()
+		}
+		return n, err
+	}), body)
+	if err != nil {
+		log.Printf("providers: relay stream to the caller broke: %v", err)
+	}
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(b []byte) (int, error) { return f(b) }
+
+func relayError(w http.ResponseWriter, err error) {
+	var se *ServiceError
+	status, msg := http.StatusBadGateway, "暂时连不上服务端，请稍后再试"
+	if errors.As(err, &se) {
+		status, msg = se.Status, se.Msg
+	} else {
+		log.Printf("providers: relay refused: %v", err)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(protocol.ErrorResponse{Error: msg})
+}
