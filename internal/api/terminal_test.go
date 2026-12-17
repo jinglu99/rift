@@ -769,3 +769,82 @@ func TestTerminalReportsAShellThatCannotStart(t *testing.T) {
 		t.Fatalf("started %d shells", n)
 	}
 }
+
+// The owner can stop the account's other devices and the web from opening terminals on this device (decision 0111). A
+// terminal that is already open stays, new ones are refused, and on the device itself nothing changes.
+func TestTerminalFromOtherDevicesCanBeTurnedOff(t *testing.T) {
+	r := newTermRig(t, terminal.Options{})
+	id := r.task(t)
+	trust := newRemoteTrust(t, r.workdir)
+	settings := &fakeSettings{}
+	r.svc.Remote, r.svc.DeviceSettings = true, settings
+	addr := r.tlsServer(t, trust.srvKey, func(h http.Handler) http.Handler { return auth.Remote(trust.cfg, h) })
+	hc := &http.Client{Transport: &http.Transport{
+		DialTLSContext: func(ctx context.Context, network, a string) (net.Conn, error) {
+			raw, err := (&net.Dialer{}).DialContext(ctx, network, a)
+			if err != nil {
+				return nil, err
+			}
+			tc := tls.Client(raw, peerlink.ClientTLS(trust.cliKey, trust.srvKey.Public().(ed25519.PublicKey), nil))
+			if err := tc.HandshakeContext(ctx); err != nil {
+				_ = raw.Close()
+				return nil, err
+			}
+			return tc, nil
+		},
+	}}
+	url := "https://" + addr + "/v1/tasks/" + id + "/terminal"
+	owner := http.Header{"Authorization": {"Rift " + trust.token("u_owner")}}
+
+	// On by default: the owner's other device opens a terminal.
+	w, _, err := dialTermWithClient(t, url, owner, hc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.send(t, "echo OPEN\n")
+	w.until(t, `OPEN`)
+
+	off := false
+	if err := settings.Set(protocol.DeviceSettings{RemoteTerminal: &off}); err != nil {
+		t.Fatal(err)
+	}
+	if _, resp, err := dialTermWithClient(t, url, owner, hc); err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("terminal from another device after it was turned off: %v %v", resp, err)
+	}
+	post, _ := http.NewRequest(http.MethodPost, url+"/close", nil)
+	post.Header = owner.Clone()
+	resp, err := hc.Do(post)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("close from another device after it was turned off = %d", resp.StatusCode)
+	}
+	if n := r.starts.Load(); n != 1 {
+		t.Fatalf("refused calls started shells: %d", n)
+	}
+	// What was open before stays open.
+	w.send(t, "echo STILL\n")
+	w.until(t, `STILL`)
+
+	// On the device itself the owner goes on as before.
+	svc := r.svc
+	svc.Remote = false
+	local := httptest.NewServer(auth.Local(Handler(func(*http.Request) protocol.Info { return protocol.Info{} }, svc)))
+	t.Cleanup(func() { local.CloseClientConnections(); local.Close() })
+	here, _, err := dialTerm(t, local.URL+"/v1/tasks/"+id+"/terminal", nil)
+	if err != nil {
+		t.Fatalf("terminal on the device itself: %v", err)
+	}
+	here.send(t, "echo HERE\n")
+	here.until(t, `HERE`)
+	resp, err = http.Post(local.URL+"/v1/tasks/"+id+"/terminal/close", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("close on the device itself = %d", resp.StatusCode)
+	}
+}

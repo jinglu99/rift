@@ -151,6 +151,14 @@ func (l *List) SetChatRoot(dir string) error {
 		if !fi.IsDir() {
 			return &ChatRootError{"这不是文件夹：" + dir}
 		}
+		// Mode bits say nothing about ACLs or read-only mounts; only making a file here proves new chats can.
+		probe, err := os.CreateTemp(dir, ".rift-*")
+		if err != nil {
+			return &ChatRootError{"这个文件夹不能写入，请换一个：" + dir}
+		}
+		name := probe.Name()
+		_ = probe.Close()
+		_ = os.Remove(name)
 		dir = filepath.Clean(dir)
 	}
 	l.mu.Lock()

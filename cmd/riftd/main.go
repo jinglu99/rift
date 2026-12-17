@@ -353,6 +353,12 @@ func up(args []string) error {
 		}
 		return nil
 	}
+	// The device's own switches are the same whoever asks, over the local socket or from another device (decision 0111).
+	devSettings, err := providers.OpenSettings(filepath.Join(*dataDir, "device-settings.json"))
+	if err != nil {
+		return err
+	}
+	provSvc.Settings = devSettings
 	provSvc.DeviceName = func(deviceID string) string {
 		if rm := sess.cur.Load(); rm != nil {
 			if d, ok := rm.dir.Get(deviceID); ok {
@@ -432,9 +438,25 @@ func up(args []string) error {
 	terms := terminal.New(terminal.Options{})
 	defer terms.Close()
 
+	// Logged in and listed on rift-server, this device goes by the name it has there (decision 0109).
+	selfName := func() string {
+		if rm := sess.cur.Load(); rm != nil {
+			if n := rm.dir.SelfName(); n != "" {
+				return n
+			}
+		}
+		return *name
+	}
+	provSvc.SelfName = selfName
+	self, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("find my own program: %w", err)
+	}
+	// How riftd was installed only changes with a restart: registering the service starts it afresh.
+	installed := service.Info(runtime.GOOS, home, self)
 	// Remotely the directory is what tells the account's own computers from everything else (decision 0107).
 	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true, RemoteAgent: agentHost.Handler(), Providers: provSvc,
-		Installer: installer, LoginDone: forgetDetect, Joined: sess.services}
+		Installer: installer, LoginDone: forgetDetect, Joined: sess.services, DeviceSettings: devSettings}
 	sampler := sysload.New(*dataDir)
 	info := func(r *http.Request) protocol.Info {
 		in := protocol.Info{
@@ -445,13 +467,9 @@ func up(args []string) error {
 			Protocol:     protocol.Version,
 			Workdirs:     wd.All(),
 			Load:         load(r.Context(), tm, sampler),
+			Service:      installed,
 		}
-		// Logged in and listed on rift-server, this device goes by the name it has there (decision 0109).
-		if rm := sess.cur.Load(); rm != nil {
-			if n := rm.dir.SelfName(); n != "" {
-				in.Name = n
-			}
-		}
+		in.Name = selfName()
 		if m := acct.Load(); m != nil {
 			if s := m.Session(); s != nil {
 				saved := s.Client.Saved()
@@ -542,7 +560,8 @@ func up(args []string) error {
 	acct.Store(m)
 	defer m.Close()
 
-	svc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Joined: sess.services, Account: m, Providers: provSvc, Installer: installer, LoginDone: forgetDetect}
+	svc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Joined: sess.services, Account: m, Providers: provSvc, Installer: installer, LoginDone: forgetDetect,
+		DeviceSettings: devSettings}
 	local := auth.Local(api.Handler(info, svc))
 
 	if err := os.MkdirAll(filepath.Dir(*socket), 0o700); err != nil {

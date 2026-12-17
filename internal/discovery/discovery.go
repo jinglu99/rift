@@ -189,6 +189,7 @@ func (d *Discoverer) Refresh(ctx context.Context) {
 			if d.Dialer != nil && tsReachable && d.Dialer.Path(sd.DeviceID) == protocol.PathServerRelay {
 				d.Dialer.ProbeDirect(ctx, sd.DeviceID)
 			}
+			started := time.Now()
 			info, err := d.handshake(ctx, sd.DeviceID)
 			if err != nil {
 				reason := err.Error()
@@ -207,6 +208,7 @@ func (d *Discoverer) Refresh(ctx context.Context) {
 			if d.Dialer != nil {
 				meta.Path = d.Dialer.Path(sd.DeviceID)
 			}
+			meta.RTTMS = max(int(time.Since(started).Milliseconds()), 1)
 			d.Dir.Online(info, meta)
 		}()
 	}

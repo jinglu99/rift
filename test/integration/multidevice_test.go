@@ -199,15 +199,12 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		return ok && d.Online && !d.Local && d.Info.Name == "box" && self.Local
 	})
 
-	// The owner may add a project from another device, but removing one stays on the device itself (decision 0105).
+	// The owner may add a project from another device (decision 0105).
 	workdir := filepath.Join(bd.home(), "proj")
 	if err := os.Mkdir(workdir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	viaA := "/v1/devices/" + bInfo.DeviceID
-	if code := a.do("DELETE", viaA+"/v1/workdirs", protocol.WorkdirRequest{Path: workdir}, nil); code < 400 {
-		t.Fatalf("remote workdir remove = %d, want refused", code)
-	}
 	if code := bd.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: workdir}, nil); code != 200 {
 		t.Fatalf("add workdir on B: %d", code)
 	}
@@ -221,6 +218,11 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		t.Fatalf("create via A: %d", code)
 	}
 	bd.wait(task.ID, protocol.TaskWaiting)
+	// Removing it from another device waits until the task in it is over (decision 0111).
+	var busy protocol.ErrorResponse
+	if code := a.do("DELETE", viaA+"/v1/workdirs", protocol.WorkdirRequest{Path: workdir}, &busy); code != 409 || busy.Error == "" {
+		t.Fatalf("remove a project with a task waiting in it = %d %+v, want 409", code, busy)
+	}
 	var evs []protocol.Event
 	if code := a.do("GET", viaA+"/v1/tasks/"+task.ID+"/events", nil, &evs); code != 200 {
 		t.Fatalf("events via A: %d", code)
@@ -443,7 +445,8 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		{"search with its token", aNode, "GET", searchOn("远程"), "Rift " + tok, 200},
 		{"search without a token", aNode, "GET", searchOn("远程"), "", 403},
 		{"search from unknown node", "nstranger", "GET", searchOn("远程"), "Rift " + tok, 403},
-		{"remote workdir remove", aNode, "DELETE", "/v1/workdirs", "Rift " + tok, 404},
+		{"remote workdir remove with its token", aNode, "DELETE", "/v1/workdirs", "Rift " + tok, 200},
+		{"remote workdir remove without a token", aNode, "DELETE", "/v1/workdirs", "", 403},
 		{"remote device list", aNode, "GET", "/v1/devices", "Rift " + tok, 404},
 	} {
 		body := ""
@@ -452,6 +455,8 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 			body = `{"path":"/"}`
 		case "PUT":
 			body = `{"title":"直接改名"}`
+		case "DELETE":
+			body = `{"path":"/"}`
 		}
 		if got := rawRemoteTLS(t, tn, bNode, bPub, c.from, aKey, c.method, c.path, c.authz, body); got != c.want && !(c.want == 404 && got == 405) {
 			t.Errorf("%s: %d, want %d", c.name, got, c.want)

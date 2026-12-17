@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -365,5 +366,36 @@ func TestRelayClientWaitsForSlowAnswers(t *testing.T) {
 	}
 	if p.client.CheckRedirect == nil {
 		t.Fatal("relay client would follow redirects")
+	}
+}
+
+// The owner can stop this device from forwarding for the others, per provider (decision 0111). The relay then says so
+// in its own words, naming itself, and the provider is not asked.
+func TestRelayRefusesOnceTheOwnerTurnedItOff(t *testing.T) {
+	up := newFakeProvider(t)
+	up.letGo()
+	a, _, id := relayService(t, up, "sk-home-secret")
+	st, err := OpenSettings(filepath.Join(t.TempDir(), "device-settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Settings, a.SelfName = st, func() string { return "mbp" }
+	call := func() *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		a.Relay(rec, relayRequest("/v1/messages", "{}"), id, "/v1/messages")
+		return rec
+	}
+	if rec := call(); rec.Code != http.StatusOK {
+		t.Fatalf("before turning it off = %d %s", rec.Code, rec.Body)
+	}
+	if err := st.Set(protocol.DeviceSettings{RelayProviders: map[string]bool{id: false}}); err != nil {
+		t.Fatal(err)
+	}
+	rec := call()
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "mbp 不替其他设备转发「网关」") {
+		t.Fatalf("after turning it off = %d %s", rec.Code, rec.Body)
+	}
+	if _, bodies := up.requests(); len(bodies) != 1 {
+		t.Fatalf("a refused request reached the provider: %q", bodies)
 	}
 }

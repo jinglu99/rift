@@ -60,17 +60,18 @@ func TestAddProjectFromAnotherDevice(t *testing.T) {
 		t.Fatalf("missing folder = %d %s", rec.Code, rec.Body)
 	}
 
-	// A shared user may neither look around the device nor widen what is allowed on it; removing stays on the device.
+	// A shared user may neither look around the device nor change what is allowed on it, in either direction.
 	for _, c := range []struct{ method, path, body string }{
 		{"GET", "/v1/folders", ""},
 		{"POST", "/v1/workdirs", add},
+		{"DELETE", "/v1/workdirs", add},
 	} {
 		if rec := do(remote, c.method, c.path, c.body, amy); rec.Code != http.StatusForbidden {
 			t.Fatalf("shared user %s %s = %d %s", c.method, c.path, rec.Code, rec.Body)
 		}
 	}
-	if rec := do(remote, "DELETE", "/v1/workdirs", add, owner); rec.Code == http.StatusOK || !slices.Contains(wd.All(), real) {
-		t.Fatalf("remote remove = %d %s", rec.Code, rec.Body)
+	if !slices.Contains(wd.All(), real) {
+		t.Fatal("a shared user removed the project")
 	}
 
 	local := auth.Local(Handler(info, Services{Workdirs: wd, Tasks: &tasks.Manager{}}))

@@ -32,6 +32,9 @@ func (s *Service) relayKey(ctx context.Context, id string) (protocol.ProviderCon
 	if err != nil {
 		return protocol.ProviderConfig{}, "", err
 	}
+	if s.Settings != nil && !s.Settings.RelayAllowed(p.ID) {
+		return protocol.ProviderConfig{}, "", &ServiceError{http.StatusForbidden, s.selfName() + " 不替其他设备转发「" + p.Name + "」"}
+	}
 	if Resolve(p, routes, self).Mode == protocol.RouteOff {
 		return protocol.ProviderConfig{}, "", ErrOff
 	}
@@ -48,6 +51,15 @@ func (s *Service) relayKey(ctx context.Context, id string) (protocol.ProviderCon
 		key = localPlaceholderKey
 	}
 	return p, key, nil
+}
+
+func (s *Service) selfName() string {
+	if s.SelfName != nil {
+		if n := s.SelfName(); n != "" {
+			return n
+		}
+	}
+	return "这台设备"
 }
 
 // relayRequestHeader tells which of the caller's headers go on to the provider. Its credentials are replaced by this

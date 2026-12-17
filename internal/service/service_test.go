@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"rift/internal/protocol"
 )
 
 func plistStrings(t *testing.T, b []byte) []string {
@@ -245,4 +247,81 @@ func TestStepTextAndFailures(t *testing.T) {
 	if st, err := os.Stat(filepath.Join(home, "busy")); err != nil || !st.IsDir() {
 		t.Fatalf("a later step ran after a failure: %v", err)
 	}
+}
+
+func TestInfo(t *testing.T) {
+	// Each case gets its own home directory; files an earlier case wrote must not leak into a later one.
+	for _, c := range []struct {
+		name     string
+		goos     string
+		self     func(home string) string
+		register func(home, self string)
+		want     protocol.ServiceInfo
+	}{
+		{name: "nothing registered", goos: "darwin", self: plain, want: protocol.ServiceInfo{}},
+		{name: "launchd points here", goos: "darwin", self: plain, register: launchd, want: protocol.ServiceInfo{Installed: true, ManagedBy: protocol.ManagedByScript}},
+		{name: "launchd points elsewhere", goos: "darwin", self: plain, register: func(home, self string) { launchd(home, filepath.Join(home, "elsewhere", "riftd")) }, want: protocol.ServiceInfo{}},
+		{name: "launchd through a symlink", goos: "darwin", self: plain, register: func(home, self string) { launchd(home, filepath.Join(home, "bin", "current")) }, want: protocol.ServiceInfo{Installed: true, ManagedBy: protocol.ManagedByScript}},
+		{name: "launchd plist says nothing", goos: "darwin", self: plain, register: func(home, _ string) {
+			write(plistPath(home), "<plist><dict><key>ProgramArguments</key><array/></dict></plist>")
+		}, want: protocol.ServiceInfo{}},
+		{name: "launchd plist is not XML", goos: "darwin", self: plain, register: func(home, _ string) { write(plistPath(home), "oops") }, want: protocol.ServiceInfo{}},
+		{name: "moved after registering", goos: "darwin", self: func(home string) string { return filepath.Join(home, "bin2", "riftd") }, register: func(home, _ string) { launchd(home, filepath.Join(home, "bin", "riftd")) }, want: protocol.ServiceInfo{}},
+		{name: "systemd points here through its quoting", goos: "linux", self: odd, register: systemd, want: protocol.ServiceInfo{Installed: true, ManagedBy: protocol.ManagedByScript}},
+		{name: "systemd points here", goos: "linux", self: plain, register: systemd, want: protocol.ServiceInfo{Installed: true, ManagedBy: protocol.ManagedByScript}},
+		{name: "systemd points here with a quote and a backslash in the path", goos: "linux", self: func(home string) string { return filepath.Join(home, `weird\q"x`, "riftd") },
+			register: systemd, want: protocol.ServiceInfo{Installed: true, ManagedBy: protocol.ManagedByScript}},
+		{name: "systemd points elsewhere", goos: "linux", self: plain, register: func(home, self string) { systemd(home, filepath.Join(home, "elsewhere", "riftd")) }, want: protocol.ServiceInfo{}},
+		{name: "systemd unit says nothing", goos: "linux", self: plain, register: func(home, _ string) { write(unitPath(home), "[Service]\nExecStart=\n") }, want: protocol.ServiceInfo{}},
+		{name: "bundled with the desktop app on macOS", goos: "darwin", self: func(home string) string { return filepath.Join(home, "Rift.app", "Contents", "Resources", "riftd") }, want: protocol.ServiceInfo{ManagedBy: protocol.ManagedByDesktop}},
+		{name: "desktop app that registered its riftd", goos: "darwin", self: bundledMac, register: launchd, want: protocol.ServiceInfo{Installed: true, ManagedBy: protocol.ManagedByDesktop}},
+		{name: "bundled with the desktop app on Linux", goos: "linux", self: func(home string) string { return filepath.Join(home, "apps", "rift", "resources", "riftd") }, want: protocol.ServiceInfo{ManagedBy: protocol.ManagedByDesktop}},
+		{name: "another program in Resources", goos: "darwin", self: func(home string) string { return filepath.Join(home, "Rift.app", "Contents", "Resources", "rift-cli") }, want: protocol.ServiceInfo{}},
+		{name: "unsupported system", goos: "windows", self: plain, register: launchd, want: protocol.ServiceInfo{}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			home := filepath.Join(t.TempDir(), "home")
+			self := c.self(home)
+			if c.goos != "windows" {
+				write(self, "#!/bin/sh\n")
+				if err := os.MkdirAll(filepath.Join(home, "bin"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(filepath.Join(home, "bin", "riftd"), filepath.Join(home, "bin", "current")); err != nil && !errors.Is(err, os.ErrExist) {
+					t.Fatal(err)
+				}
+			}
+			if c.register != nil {
+				c.register(home, self)
+			}
+			if got := Info(c.goos, home, self); got != c.want {
+				t.Fatalf("Info = %+v, want %+v", got, c.want)
+			}
+		})
+	}
+}
+
+func plain(home string) string { return filepath.Join(home, "bin", "riftd") }
+
+func odd(home string) string { return filepath.Join(home, "a b%'$", "riftd") }
+
+func bundledMac(home string) string {
+	return filepath.Join(home, "Rift.app", "Contents", "Resources", "riftd")
+}
+
+func write(path, text string) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		panic(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		panic(err)
+	}
+}
+
+func launchd(home, binary string) {
+	write(plistPath(home), string(LaunchdPlist(Spec{Binary: binary, Args: []string{"up"}, Home: home})))
+}
+
+func systemd(home, binary string) {
+	write(unitPath(home), string(SystemdUnit(Spec{Binary: binary, Args: []string{"up"}, Home: home})))
 }

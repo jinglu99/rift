@@ -35,20 +35,28 @@ func NewDirectory(now func() time.Time) *Directory {
 
 func (d *Directory) stamp() string { return d.now().UTC().Format(time.RFC3339) }
 
-// Meta is what rift-server and peerlink say about a device: its kind, ownership and active connection path.
+// Meta is what rift-server and peerlink say about a device: its kind, ownership, active connection path and how long
+// the latest handshake over it took.
 type Meta struct {
 	Kind      string
 	OwnerID   string
 	OwnerName string
 	Mine      bool
 	Path      protocol.ConnectionPath
+	RTTMS     int
 }
 
 // Online records a successful handshake.
 func (d *Directory) Online(info protocol.Info, m Meta) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	dev := protocol.Device{Info: info, Online: true, LastSeen: d.stamp(), Kind: m.Kind, OwnerID: m.OwnerID, OwnerName: m.OwnerName, Mine: m.Mine, Path: m.Path}
+	since := d.stamp()
+	// A path goes on from when it started, not from the latest handshake that found it.
+	if old, ok := d.m[info.DeviceID]; ok && old.Path == m.Path && old.PathSince != "" {
+		since = old.PathSince
+	}
+	dev := protocol.Device{Info: info, Online: true, LastSeen: d.stamp(), Kind: m.Kind, OwnerID: m.OwnerID, OwnerName: m.OwnerName, Mine: m.Mine,
+		Path: m.Path, PathSince: since, RTTMs: m.RTTMS}
 	if info.Protocol != protocol.Version {
 		dev.Error = "这台设备的 riftd 版本不兼容，请把两边都升级到最新版本"
 	}
@@ -68,7 +76,7 @@ func (d *Directory) Offline(fallback protocol.Info, m Meta, reason string) {
 	}
 	dev.Kind, dev.OwnerID, dev.OwnerName, dev.Mine = m.Kind, m.OwnerID, m.OwnerName, m.Mine
 	dev.Online = false
-	dev.Path = ""
+	dev.Path, dev.PathSince, dev.RTTMs = "", "", 0
 	dev.Error = reason
 	d.m[fallback.DeviceID] = dev
 }
@@ -134,8 +142,11 @@ func forwardable(method, path string) bool {
 	case path == "/v1/info", path == "/v1/events", path == "/v1/commands", path == "/v1/folders":
 		return method == http.MethodGet
 	case path == "/v1/workdirs":
-		// Adding a project; the peer lets only its owner through, and removing stays on the device (decision 0105).
-		return method == http.MethodGet || method == http.MethodPost
+		// Adding and removing a project; the peer lets only its owner through (decisions 0105, 0111).
+		return method == http.MethodGet || method == http.MethodPost || method == http.MethodDelete
+	case path == "/v1/chat-root", path == "/v1/device-settings":
+		// Looking after that device from here; the peer lets only its owner through (decision 0111).
+		return method == http.MethodGet || method == http.MethodPut
 	case path == "/v1/providers":
 		// Only the read: writes may carry a key and stay on the device's own socket (decision 0073).
 		return method == http.MethodGet
