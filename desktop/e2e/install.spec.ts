@@ -82,7 +82,9 @@ test('device detail installs Claude Code, then signs it in on a login terminal; 
   // Installed but signed out: the row offers 登录, which opens the agent's own login command.
   await expect(claude).toContainText('未登录', { timeout: 20_000 });
   await claude.getByRole('button', { name: '登录' }).click();
-  const term = detail.getByLabel('终端');
+  const term = detail
+    .getByRole('region', { name: 'Agent' })
+    .getByLabel('终端', { exact: true });
   await expect(term.locator('.xterm-rows')).toContainText(
     'Paste code here if prompted',
     { timeout: 15_000 },

@@ -240,6 +240,7 @@ function ProvidersBlock(props: {
   const { device } = props;
   const [list, setList] = useState<ProvidersView | null>(null);
   const [error, setError] = useState('');
+  const [loads, setLoads] = useState(0);
   useEffect(() => {
     let live = true;
     void window.rift.providers(device).then((r) => {
@@ -250,7 +251,7 @@ function ProvidersBlock(props: {
     return () => {
       live = false;
     };
-  }, [device]);
+  }, [device, loads]);
   const name = (id: string) =>
     props.devices.find((x) => x.info.device_id === id)?.info.name ??
     '另一台设备';
@@ -291,17 +292,8 @@ function ProvidersBlock(props: {
                 id === v.self.device_id ? v.provider.name : name(id)
               }
               off={false}
-              onChanged={(nv) =>
-                setList(
-                  (l) =>
-                    l && {
-                      ...l,
-                      providers: l.providers.map((x) =>
-                        x.provider.id === nv.provider.id ? nv : x,
-                      ),
-                    },
-                )
-              }
+              // The change goes through this computer's riftd, whose answer is from its own side; reread this device's.
+              onChanged={() => setLoads((n) => n + 1)}
               onError={setError}
             />
           );
