@@ -55,6 +55,86 @@ test('a logged-in device shows up online, and offline after it stops', async () 
   await expect(counts).toHaveText('1台在线1台离线');
 });
 
+test("another device's page renames it, runs a provider there directly, and the topology shows how it is reached", async () => {
+  const rig = await launch();
+  close = rig.close;
+  const { page } = rig;
+  const box = await rig.network!.addDevice('box');
+  const made = await riftdCall(rig.socket, 'POST', '/v1/providers', {
+    kind: 'api_anthropic',
+    name: '公司网关',
+    base_url: 'http://127.0.0.1:9/anthropic',
+    models: [{ id: 'claude-sonnet-fake' }],
+    api_key: 'sk-e2e-devices',
+    revision: 0,
+  });
+  expect(made.status).toBe(200);
+  const provider = (made.data as { provider: { id: string } }).provider.id;
+
+  await openSettings(page, '设备');
+  await page.getByRole('button', { name: '打开 box' }).click();
+  await expect(pageTitle(page)).toHaveText('box');
+
+  // The provider set up on desk reaches box through desk until box is told to call it itself; its key is already there.
+  const detail = page.getByRole('region', { name: '设备详情' });
+  const route = detail.getByLabel('公司网关 的连接方式').locator('.pv-dm');
+  await expect(route).toHaveText('经 desk 转发（默认） · 这台已有密钥', {
+    timeout: 20_000,
+  });
+  await detail.getByLabel('公司网关 怎么使用').selectOption('direct');
+  await expect(route).toHaveText('本机直连 · 这台已有密钥');
+  const states = await riftdCall(box.socket, 'GET', '/v1/providers');
+  const mine = (
+    states.data as {
+      providers: { provider: { id: string }; self: { mode: string } }[];
+    }
+  ).providers.find((v) => v.provider.id === provider);
+  expect(mine?.self.mode).toBe('direct');
+
+  // A name that is too long is refused in place; a good one renames the device everywhere.
+  await detail.getByRole('button', { name: '改名' }).click();
+  const name = detail.getByLabel('设备名');
+  await name.fill('x'.repeat(41));
+  await name.press('Enter');
+  await expect(detail).toContainText('设备名要 1–40 个字符');
+  await name.fill('gpu-box');
+  await name.press('Enter');
+  await expect(pageTitle(page)).toHaveText('gpu-box');
+  await page.getByRole('button', { name: '返回设备' }).click();
+  await expect(page.getByRole('region', { name: 'gpu-box' })).toBeVisible({
+    timeout: 20_000,
+  });
+
+  // The topology draws desk in the middle and gpu-box on the right under the way desk reaches it.
+  await page
+    .getByRole('radiogroup', { name: '显示方式' })
+    .getByRole('radio', { name: '拓扑' })
+    .click();
+  const topo = page.getByRole('region', { name: '设备连接拓扑' });
+  await expect(topo).toContainText('desk');
+  await expect(topo).toContainText('本机');
+  await expect(topo).toContainText('gpu-box');
+  await expect(topo).toContainText(
+    /(点对点|Tailscale 中转|服务端中转) · \d+ ms/,
+  );
+  await topo.getByRole('button', { name: '打开 gpu-box' }).click();
+  await expect(pageTitle(page)).toHaveText('gpu-box');
+
+  // Offline devices sit on the left and can be folded away.
+  await page.getByRole('button', { name: '返回设备' }).click();
+  await box.stop();
+  await page
+    .getByRole('radiogroup', { name: '显示方式' })
+    .getByRole('radio', { name: '拓扑' })
+    .click();
+  await expect(topo).toContainText('离线', { timeout: 20_000 });
+  await topo.getByRole('button', { name: '收起离线设备' }).click();
+  await expect(topo).not.toContainText('gpu-box');
+  await expect(
+    topo.getByRole('button', { name: '显示离线设备（1 台）' }),
+  ).toBeVisible();
+});
+
 test('a task runs on another device, chosen as the execution device, and its terminal opens there', async () => {
   const rig = await launch();
   close = rig.close;

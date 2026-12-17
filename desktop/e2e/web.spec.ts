@@ -151,15 +151,31 @@ test('the web app starts a task on a model provider the device already has, and 
   await expect(
     section.getByRole('button', { name: '添加供应商' }),
   ).toBeDisabled();
-  await expect(card.getByLabel('box 的连接方式')).toContainText(
-    '本机直连（默认） · 这台已有密钥',
-  );
+  // The status line, not the menu's own choices, says how box reaches it.
+  const route = card.getByLabel('box 的连接方式').locator('.pv-dm');
+  await expect(route).toHaveText('本机直连（默认） · 这台已有密钥');
   await card.getByLabel('box 怎么使用').selectOption('off');
-  await expect(card.getByLabel('box 的连接方式')).toContainText('不使用');
+  await expect(route).toHaveText('不使用 · 这台已有密钥');
   await card.getByLabel('box 怎么使用').selectOption('');
-  await expect(card.getByLabel('box 的连接方式')).toContainText(
-    '本机直连（默认）',
-  );
+  await expect(route).toHaveText('本机直连（默认） · 这台已有密钥');
+
+  // The profile editor picks a provider and one of its models on the web as on the desktop.
+  await openSettings(page, 'Agent 配置');
+  await page
+    .getByLabel('Agent 配置 网关', { exact: true })
+    .getByRole('button', { name: '编辑' })
+    .click();
+  const form = page.getByRole('form', { name: '编辑配置' });
+  await expect(form.getByLabel('额度')).toHaveValue(provider);
+  await expect(form.getByLabel('模型')).toHaveValue('claude-sonnet-fake');
+  await form.getByLabel('额度').selectOption({ label: '设备上登录的账号' });
+  await form.getByLabel('额度').selectOption({ label: '公司网关' });
+  await form.getByLabel('模型').selectOption('claude-sonnet-fake');
+  await form.getByRole('button', { name: '保存' }).click();
+  await expect(
+    page.getByLabel('Agent 配置 网关', { exact: true }),
+  ).toContainText('公司网关');
+  await openSettings(page, '模型供应商');
 
   // Editing goes; the key field does not take one.
   await card.getByRole('button', { name: '编辑' }).click();
