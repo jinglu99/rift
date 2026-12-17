@@ -234,6 +234,7 @@ const icons: Record<SettingsCategory, IconName> = {
 
 const ownHead = new Set<SettingsCategory>([
   'projects',
+  'devices',
   'profiles',
   'providers',
 ]);

@@ -8,7 +8,11 @@ import {
   sortDevices,
 } from '../../shared/devices';
 import { Icon } from './Icon';
-import type { ReactNode } from 'react';
+import { PageHead } from './PageHead';
+import { Topology } from './Topology';
+import { categoryDesc } from './settingsnav';
+import { isWeb } from './platform';
+import { useState, type ReactNode } from 'react';
 import type { Device } from '../../shared/types';
 
 export const deviceIcon = (d: Device) =>
@@ -105,6 +109,47 @@ export function DevicesSection({
   const mine = list.filter((d) => d.mine !== false);
   const shared = list.filter((d) => d.mine === false);
   const n = deviceCounts(mine);
+  const web = isWeb();
+  const [topo, setTopo] = useState(false);
+  const head = (
+    <PageHead
+      title="设备"
+      desc={
+        topo
+          ? '这台电脑现在怎么连到你的其他设备，线上写的是连接方式和延迟。'
+          : categoryDesc('devices', web)
+      }
+    >
+      {!web && (
+        <div className="pv-seg" role="radiogroup" aria-label="显示方式">
+          {(
+            [
+              [false, '列表'],
+              [true, '拓扑'],
+            ] as const
+          ).map(([v, label]) => (
+            <button
+              key={label}
+              type="button"
+              role="radio"
+              aria-checked={topo === v}
+              className={topo === v ? 'on' : ''}
+              onClick={() => setTopo(v)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+    </PageHead>
+  );
+  if (topo)
+    return (
+      <>
+        {head}
+        <Topology devices={devices} now={now} onOpen={onOpen} />
+      </>
+    );
   const rows = (ds: Device[]) => (
     <div className="dlist">
       {ds.map((d) => (
@@ -118,33 +163,36 @@ export function DevicesSection({
     </div>
   );
   return (
-    <section aria-label="设备运行状态">
-      <div className="dsum">
-        <span>
-          <b>{n.online}</b>台在线
-        </span>
-        {n.offline > 0 && (
+    <>
+      {head}
+      <section aria-label="设备运行状态">
+        <div className="dsum">
           <span>
-            <b>{n.offline}</b>台离线
+            <b>{n.online}</b>台在线
           </span>
+          {n.offline > 0 && (
+            <span>
+              <b>{n.offline}</b>台离线
+            </span>
+          )}
+          {n.running > 0 && (
+            <span>
+              <b>{n.running}</b>个任务运行中
+            </span>
+          )}
+        </div>
+        {rows(mine)}
+        <div className="gh-note">
+          点一台设备查看它的 Agent、项目和分享，也可以在那里改名。
+        </div>
+        {children}
+        {shared.length > 0 && (
+          <section aria-label="别人分享给我的">
+            <div className="gh">别人分享给我的</div>
+            {rows(shared)}
+          </section>
         )}
-        {n.running > 0 && (
-          <span>
-            <b>{n.running}</b>个任务运行中
-          </span>
-        )}
-      </div>
-      {rows(mine)}
-      <div className="gh-note">
-        点一台设备查看它的 Agent、项目和分享，也可以在那里改名。
-      </div>
-      {children}
-      {shared.length > 0 && (
-        <section aria-label="别人分享给我的">
-          <div className="gh">别人分享给我的</div>
-          {rows(shared)}
-        </section>
-      )}
-    </section>
+      </section>
+    </>
   );
 }

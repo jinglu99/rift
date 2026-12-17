@@ -1721,6 +1721,10 @@ button.pick {
   font: 400 13px/19px var(--font-sans);
   color: var(--color-ink-3);
 }
+.phead .pv-seg {
+  flex: none;
+  margin-left: auto;
+}
 .phead .btn {
   display: inline-flex;
   align-items: center;
@@ -3582,4 +3586,131 @@ input.pv-fi:focus,
   padding: 5px 8px;
   font: 400 12px/18px var(--font-sans);
   color: var(--color-ink-3);
+}
+
+/* How this computer reaches the other devices (artboard settings-redesign topo-graph). */
+.topo {
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--color-surface);
+  box-shadow: 0 0 0 0.5px var(--color-separator);
+}
+.topo svg {
+  display: block;
+}
+.topo-empty {
+  margin: 0;
+  padding: 40px 24px;
+  text-align: center;
+  font: 400 13px/19px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.topo-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 4px 8px 4px 16px;
+  border-top: 0.5px solid var(--color-separator);
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.te {
+  fill: none;
+}
+.te.gone {
+  stroke: var(--color-border-strong);
+  stroke-width: 2;
+  stroke-dasharray: 1 5;
+  stroke-linecap: round;
+}
+.te.direct {
+  stroke: var(--color-auto);
+  stroke-width: 3;
+  stroke-dasharray: 9 6;
+}
+.te.ts {
+  stroke: var(--color-ink-2);
+  stroke-width: 2;
+  stroke-dasharray: 9 6;
+}
+.te.srv {
+  stroke: var(--color-ink-3);
+  stroke-width: 2.5;
+  stroke-dasharray: 1 6;
+  stroke-linecap: round;
+}
+.te.unk {
+  stroke: var(--color-border-strong);
+  stroke-width: 1.5;
+}
+.tg {
+  font: 400 12px/1 var(--font-sans);
+  fill: var(--color-ink-3);
+}
+.tl {
+  font: 400 12px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  fill: var(--color-ink-3);
+}
+.tl.direct {
+  fill: var(--color-auto);
+}
+.tn {
+  cursor: pointer;
+  outline: none;
+}
+.tn-tile {
+  fill: var(--color-surface);
+  stroke: var(--color-ink-3);
+  stroke-width: 1.5;
+}
+.tn.off .tn-tile {
+  fill: var(--color-fill);
+  stroke: none;
+}
+.tn > g {
+  color: var(--color-ink);
+}
+.tn.off > g {
+  color: var(--color-ink-3);
+}
+.tn:hover .tn-tile,
+.tn:focus-visible .tn-tile {
+  stroke: var(--color-auto);
+  stroke-width: 2;
+}
+.tn-n {
+  font: 600 14px/1 var(--font-sans);
+  fill: var(--color-ink);
+}
+.tn.off .tn-n {
+  font-weight: 400;
+  font-size: 13px;
+  fill: var(--color-ink-2);
+}
+.tn-s {
+  font: 400 11px/1 var(--font-sans);
+  fill: var(--color-ink-3);
+}
+.tn.me .tn-s,
+.tme-n {
+  text-anchor: middle;
+}
+.tme-n {
+  font: 600 15px/1 var(--font-sans);
+  fill: var(--color-ink);
+}
+.tme-ring {
+  fill: none;
+  stroke: var(--color-done);
+  stroke-width: 2;
+}
+.tme-fill {
+  fill: var(--color-fill);
+}
+.tn.me:hover .tme-ring,
+.tn.me:focus-visible .tme-ring {
+  stroke-width: 3;
 }
