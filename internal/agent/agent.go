@@ -3,6 +3,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -53,6 +54,30 @@ type SessionSpec struct {
 	CustomProvider bool
 	// ProviderID asks the device hosting the agent to reach this provider with its own key; only remote adapters read it.
 	ProviderID string
+	// Extensions are the skills and MCP servers Rift gives the task; nil leaves the agent's own setup untouched.
+	Extensions *Extensions
+	// AgentHome is the agent's config folder for this task when it is not the agent's own (agy's --gemini-dir).
+	AgentHome string
+}
+
+// Extensions is what a task loads besides its project's own skills and MCP servers (plan agent-extensions).
+type Extensions struct {
+	// HostAllowed also loads what the agents installed on this device themselves.
+	HostAllowed bool
+	Skills      []SkillDir
+	// MCP maps a server name to its config in Claude Code's mcpServers form.
+	MCP map[string]json.RawMessage
+	// Skipped says, for the task's log, which entries could not be loaded this time.
+	Skipped []string
+	// ClaudePlugins and ClaudeSkills are what Claude Code installed here, to switch off when HostAllowed is false.
+	ClaudePlugins []string
+	ClaudeSkills  []string
+}
+
+// SkillDir is one skill folder, named as the agents will address it.
+type SkillDir struct {
+	Name string
+	Dir  string
 }
 
 // PlanController is implemented by sessions that can enter and leave plan mode while running.
