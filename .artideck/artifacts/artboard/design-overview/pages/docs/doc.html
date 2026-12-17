@@ -100,6 +100,20 @@ const DOCS = {
     plan: "docs/plans/devices-and-providers.md 及 3 份分方案 · 决策 0107–0111",
     boards: "「桌面端 · 设置」的设置页方向 A、设备详情第 2 轮、拓扑",
     done: "已实现（da13d22–7edfc3e）"
+  },
+  "agent-startup-env": {
+    title: "Agent 启动环境初始化：设备默认 + 项目按 Agent 独立配置",
+    goal: "每次拉起 Agent 进程前按「设备默认 × 项目 × Agent」执行 Shell 初始化脚本，仅将导出的环境变量安全注入 Agent 进程。",
+    decided: [
+      "两层串联：设备默认（按 Agent）→ 项目独立配置（按 Agent），项目默认继承设备默认并可关闭继承",
+      "通过 0600 临时脚本与 fd 3 env -0 捕获环境变量，不污染 stdio，不进命令行参数",
+      "覆盖新建/恢复会话、跨机宿主、斜杠命令与应用内 Agent 登录终端；保留决策 0071 OAuth 红线",
+      "仅设备主人（Owner && !Delegated）可读写与测试；脚本与变量值绝不进日志、事件流或错误信息",
+      "桌面端与网页版：设备详情行内展开编辑、项目设置可展开设备默认摘要、测试卡仅展示变量名差异"
+    ],
+    plan: "docs/artideck/specs/2026-12-17-agent-startup-env-design.md · 决策 0118",
+    boards: "「桌面端 · 设置」的 Agent 启动环境（原讨论画板 agent-startup-env）",
+    done: "已实现（2026-12-17，决策 0118）"
   }
 };
 const d = DOCS[(window.ryugiProps || {}).doc] || DOCS["pure-chat"];

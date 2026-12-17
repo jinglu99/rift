@@ -165,3 +165,4 @@
 | [0115](0115-owner-reads-outside-allowlist.md) | 对话不检查工作目录白名单；项目任务读白名单外的路径时问设备主人，可记住为只读目录；agy 的技能复制进 Rift 的 agy 目录 | 生效 |
 | [0116](0116-one-device-settings.md) | 设备设置合成一份：`host_extensions`、`relay_providers`、`remote_terminal` 同在一个 `protocol.DeviceSettings`、一个 `device-settings.json`（`internal/devicesettings`）和一个 `GET/PUT /v1/device-settings`；`PUT` 只改发来的字段，`relay_providers` 只改列出的供应商；只给设备主人，委托设备也拒绝（部分取代 0111 第 1、2 条和 0114 第 11 条的存储与接口） | 生效 |
 | [0117](0117-ci-android-signing.md) | GitHub Actions 用两套独立 Secrets 自动签名打包安卓测试版（`dev-build.yml` 用 `ANDROID_TEST_*`）和正式版（`release.yml` 用 `ANDROID_RELEASE_*`）；CI 禁止静默退回调试密钥，保留本地签名打包能力（部分取代 0026、0075，负责人 2026-12-17 确认） | 生效 |
+| [0118](0118-agent-startup-env.md) | Agent 启动环境初始化：设备默认 + 项目按 Agent 独立配置（Shell 脚本 fd3 `env -0` 捕获、串联继承、脱敏测试、保留决策 0071、桌面端与网页版设置页） | 生效 |
