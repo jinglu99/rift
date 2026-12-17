@@ -661,7 +661,10 @@ button.sec:hover {
   white-space: nowrap;
 }
 .tool .denied {
+  max-width: 60%;
   color: var(--color-attention);
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .tool pre {

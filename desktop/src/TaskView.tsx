@@ -262,7 +262,9 @@ function StepRow({
           {toolLabel(step.tool, step.input, workdir)}
         </span>
         {step.denied ? (
-          <span className="denied">{step.denied}</span>
+          <span className="denied" title={step.denied}>
+            {step.denied}
+          </span>
         ) : (
           <RunStatus state={step.state} />
         )}
