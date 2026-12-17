@@ -651,6 +651,21 @@ func TestSharedUserCannotReachChatFolders(t *testing.T) {
 }
 
 // A new chat has no folder yet: its slash menu is read in the chat root, which is created if need be.
+// A chat that has started reads its menu in its own folder, which is not a project (decision 0115).
+func TestChatCommandsInItsFolder(t *testing.T) {
+	e, _ := chatEnv(t)
+	ctx := context.Background()
+	chat := e.createChat(t, "hi")
+	e.wait(t, chat.ID, protocol.TaskIdle)
+	if got, err := e.m.Commands(ctx, protocol.AgentClaudeCode, chat.Workdir); err != nil || len(got) == 0 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	var ue *UserError
+	if _, err := e.m.CommandsAs(ctx, Creator{UserID: "u_amy"}, protocol.AgentClaudeCode, chat.Workdir); !errors.As(err, &ue) {
+		t.Fatalf("shared user reading a chat folder's menu: %v", err)
+	}
+}
+
 func TestChatCommandsWithoutAFolder(t *testing.T) {
 	e, root := chatEnv(t)
 	ctx := context.Background()

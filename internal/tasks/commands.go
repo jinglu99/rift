@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"rift/internal/agent"
 	"rift/internal/protocol"
+	"rift/internal/workdirs"
 )
 
 // ErrCommandsUnavailable means the engine could not list its commands (not installed, not logged in, timed out).
@@ -42,7 +44,9 @@ func (m *Manager) CommandsAs(ctx context.Context, by Creator, kind protocol.Agen
 			return nil, &ChatFolderError{err}
 		}
 	}
-	if fi, err := os.Stat(workdir); !filepath.IsAbs(workdir) || err != nil || !fi.IsDir() || !chat && !m.allowed(by.UserID, workdir, "") {
+	// A started chat's folder is the owner's, though not a project.
+	inChat := chat || by.UserID == "" && m.inChatRoot(workdir)
+	if fi, err := os.Stat(workdir); !filepath.IsAbs(workdir) || err != nil || !fi.IsDir() || !inChat && !m.allowed(by.UserID, workdir, "") {
 		return nil, &UserError{"这个目录不在允许的工作目录里：" + workdir}
 	}
 	ad, ok := m.adapters[kind]
@@ -120,4 +124,13 @@ func (m *Manager) ForgetCommands() {
 	m.cmdMu.Lock()
 	clear(m.cmdCache)
 	m.cmdMu.Unlock()
+}
+
+// inChatRoot reports whether dir is inside where this device keeps chat folders, now or before a move.
+func (m *Manager) inChatRoot(dir string) bool {
+	m.chatMu.Lock()
+	roots := append([]string{m.chatRoot()}, m.chatDirs...)
+	m.chatMu.Unlock()
+	roots = append(roots, m.opt.ChatRoot)
+	return workdirs.Within(dir, "", slices.DeleteFunc(roots, func(r string) bool { return r == "" }))
 }
