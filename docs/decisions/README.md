@@ -155,3 +155,4 @@
 | [0104](0104-chat-remote-agent.md) | 对话可以用其他设备上的 Agent（显式选择或经供应商借用），读写和命令照旧回到执行设备的对话文件夹；取代 0073 第 13 条中对话的限制 | 生效 |
 | [0105](0105-add-project-on-another-device.md) | 可以给自己的其他设备添加项目：`GET /v1/folders` 浏览文件夹、`POST /v1/workdirs` 远程提供，只给设备主人；移除仍只在本机；部分取代 0040 | 生效 |
 | [0106](0106-design-overview-artboard.md) | 界面设计统一收进总览画板 `design-overview`，每个迭代收尾时更新；需求沟通阶段另起画板 | 生效 |
+| [0113](0113-docs-only-commits.md) | 只改文档和设计稿的提交不跑 `make check` 和 CI，直接提交；混了代码的照旧（0107–0112 已被待开发方案预留） | 生效 |
