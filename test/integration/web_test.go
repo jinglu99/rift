@@ -235,3 +235,42 @@ func TestWebGateway(t *testing.T) {
 		t.Fatalf("after logout = %d, want 401", code)
 	}
 }
+
+// TestWebReadsWhatTheServerKeepsAboutProviders: with every device of the account away, the web can still show what
+// rift-server keeps about the providers, which is names, addresses and models and never a key; nothing can be changed
+// there until a device is back (decision 0110).
+func TestWebReadsWhatTheServerKeepsAboutProviders(t *testing.T) {
+	base := startRelayOnlyServer(t)
+	box := prepareRiftd(t, buildRiftd(t, "rifttest"), []string{"--name", "box"})
+	box.start()
+	login(t, box, base)
+	const key = "sk-stays-on-box"
+	var view protocol.ProviderView
+	if code := box.do("POST", "/v1/providers", protocol.SaveProviderRequest{Kind: protocol.ProviderAnthropic, Name: "网关", BaseURL: "https://a.example.com",
+		Models: []protocol.ModelInfo{{ID: "m1"}}, APIKey: key}, &view); code != 200 {
+		t.Fatalf("box adds a provider: %d", code)
+	}
+	box.kill()
+
+	web := newBrowser(t, base)
+	web.login(adminLogin, adminPassword)
+	var kept protocol.ProvidersResponse
+	if code := web.do("GET", "/v1/account/server/providers", nil, &kept); code != 200 || len(kept.Providers) != 1 ||
+		kept.Providers[0].ID != view.Provider.ID || kept.Providers[0].Name != "网关" || len(kept.Providers[0].Models) != 1 {
+		t.Fatalf("what the web reads from the server = %d %+v", code, kept)
+	}
+	shown, _ := json.Marshal(kept)
+	if strings.Contains(string(shown), key) {
+		t.Fatalf("the server's answer names the key: %s", shown)
+	}
+	// Only that read goes straight to the server; a change waits for a device to do it.
+	for _, c := range []struct{ method, path string }{
+		{"PUT", "/v1/account/server/providers/" + view.Provider.ID},
+		{"DELETE", "/v1/account/server/providers/" + view.Provider.ID + "?revision=1"},
+		{"POST", "/v1/account/server/providers"},
+	} {
+		if code := web.do(c.method, c.path, protocol.ProviderConfig{ID: view.Provider.ID, Kind: protocol.ProviderAnthropic, Name: "偷换"}, nil); code != 404 {
+			t.Fatalf("web %s %s = %d, want 404", c.method, c.path, code)
+		}
+	}
+}

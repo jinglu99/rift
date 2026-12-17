@@ -6,9 +6,12 @@ import {
   addModel,
   allChecked,
   checkProviderForm,
+  defaultRouteLabel,
+  devicesOfflineNote,
   emptyProviderForm,
   filterRows,
   formOf,
+  keyless,
   latencyText,
   maxProviderModels,
   modelRows,
@@ -51,14 +54,15 @@ function Err({ text }: { text: string }) {
   ) : null;
 }
 
-// deviceNamer names devices in provider pages; this device gets （本机）.
+// deviceNamer names devices in provider pages; this device gets （本机）. The web has no device of its own, so there
+// every device, the one it reads through included, goes by its own name.
 function deviceNamer(
   info: Info | null,
   devices: Device[],
   selfId: string | undefined,
 ) {
   return (id: string) => {
-    if (id && id === selfId) return `${info?.name ?? '这台电脑'}（本机）`;
+    if (info && id && id === selfId) return `${info.name}（本机）`;
     return (
       devices.find((d) => d.info.device_id === id)?.info.name ?? '另一台设备'
     );
@@ -72,28 +76,27 @@ function plainName(devices: Device[], id: string) {
   );
 }
 
-const webNote = (
-  <section aria-label="模型供应商">
-    <div className="gh-note">
-      模型供应商的密钥只保存在你自己的设备上，不经过服务端，所以网页版不能添加或修改供应商。请在任意一台设备的
-      Rift
-      桌面端里管理，改动会同步到你所有的设备；新建任务时仍可以选用已有的供应商。
-    </div>
-  </section>
-);
+// keyHelp is said under the key field; the key reaches the account's other computers and servers on its own (decision 0108).
+const keyHelp = '密钥会自动同步到你的电脑和服务器，不经过服务端。';
 
-// RouteRow picks how one device uses the provider: automatic, direct, borrowing another device, or not at all.
+// webKeyNote is said where a key would be typed: keys are typed in on a device, never in the browser (decision 0110).
+const webKeyNote =
+  '网页版不能填写密钥，请在桌面端填写；填好后会自动同步到你的电脑和服务器。';
+
+// RouteRow picks how one device uses the provider: the default, direct, through another device, or not at all.
 function RouteRow(props: {
   v: ProviderView;
   st: ProviderDeviceState;
   name: (id: string) => string;
+  // off: no device of the account is online, so nothing can be changed here.
+  off: boolean;
   onChanged: (v: ProviderView) => void;
   onError: (msg: string) => void;
 }) {
   const { v, st, name } = props;
   const others = v.devices.filter((d) => d.device_id !== st.device_id);
   const change = async (value: string) => {
-    const r = await window.rift.setProviderRoute(v.provider.id, {
+    const r = await window.rift.setProviderRoute('', v.provider.id, {
       provider_id: v.provider.id,
       device_id: st.device_id,
       ...routeOf(value),
@@ -107,8 +110,8 @@ function RouteRow(props: {
       <div className="pv-dev">
         <span className="pv-dn">{name(st.device_id)}</span>
         <span className="pv-dm">
-          {self && v.has_key ? '已填密钥 · ' : ''}
           {routeLabel(st, name)}
+          {self && v.has_key ? ' · 这台已有密钥' : ''}
           {self && !st.ready && st.reason ? ` · ${st.reason}` : ''}
         </span>
       </div>
@@ -116,13 +119,16 @@ function RouteRow(props: {
         className="pv-sel"
         aria-label={`${name(st.device_id)} 怎么使用`}
         value={routeValue(st)}
+        disabled={props.off}
         onChange={(e) => void change(e.target.value)}
       >
-        <option value="">自动</option>
-        <option value="direct">直接连接</option>
+        <option value="">
+          {defaultRouteLabel(st.device_id, v.provider.home_device_id, name)}
+        </option>
+        <option value="direct">本机直连</option>
         {others.map((o) => (
           <option key={o.device_id} value={`via:${o.device_id}`}>
-            借用 {name(o.device_id)}
+            经 {name(o.device_id)} 转发
           </option>
         ))}
         <option value="off">不使用</option>
@@ -132,10 +138,11 @@ function RouteRow(props: {
 }
 
 // ProviderCard is one provider in the list, with a test of its first model that is only shown, never saved.
-function ProviderCard(props: {
+export function ProviderCard(props: {
   v: ProviderView;
   name: (id: string) => string;
   devices: Device[];
+  off: boolean;
   onEdit: () => void;
   onChanged: (v: ProviderView) => void;
   onError: (msg: string) => void;
@@ -152,7 +159,7 @@ function ProviderCard(props: {
   const home = plainName(props.devices, p.home_device_id);
   const test = async () => {
     setTesting(true);
-    const r = await window.rift.testProvider({
+    const r = await window.rift.testProvider('', {
       provider_id: p.id,
       kind: p.kind,
       base_url: p.base_url,
@@ -177,13 +184,17 @@ function ProviderCard(props: {
           <span className="grow" />
           <button
             className="btn ghost"
-            disabled={!here || testing || !model}
+            disabled={props.off || !here || testing || !model}
             title={here ? undefined : `请在 ${home} 上测试`}
             onClick={() => void test()}
           >
             {testing ? '测试中…' : '测试'}
           </button>
-          <button className="btn ghost" onClick={props.onEdit}>
+          <button
+            className="btn ghost"
+            disabled={props.off}
+            onClick={props.onEdit}
+          >
             编辑
           </button>
         </div>
@@ -212,6 +223,7 @@ function ProviderCard(props: {
           v={v}
           st={st}
           name={name}
+          off={props.off}
           onChanged={props.onChanged}
           onError={props.onError}
         />
@@ -220,29 +232,35 @@ function ProviderCard(props: {
   );
 }
 
-// ProvidersSection is the list page; adding and editing open their own page.
+// ProvidersSection is the list page; adding and editing open their own page. The web shows the same list, read
+// through one of the account's own computers or servers, and changes it there too (decision 0110); with none online
+// only what the server keeps can be shown. Adding a provider and typing a key stay on the desktop app.
 export function ProvidersSection(props: {
   info: Info | null;
   devices: Device[];
   onOpen: (id: string) => void;
 }) {
   const [list, setList] = useState<ProvidersView | null>(null);
+  // offline: no device of the account is online, so the list is what rift-server keeps and nothing can be changed.
+  const [offline, setOffline] = useState(false);
   const [error, setError] = useState('');
 
   const web = isWeb();
   const load = useCallback(async () => {
-    if (web) return;
     const r = await window.rift.providers('');
     if (r.ok) {
       setList(r.data);
+      setOffline(false);
+      setError('');
+    } else if (Array.isArray(r.data)) {
+      setList({ providers: r.data as ProviderView[], synced: true });
+      setOffline(true);
       setError('');
     } else setError(r.error);
-  }, [web]);
+  }, []);
   useEffect(() => {
     void load();
   }, [load]);
-
-  if (web) return webNote;
 
   const name = deviceNamer(props.info, props.devices, list?.self_device_id);
   const replace = (v: ProviderView) =>
@@ -260,12 +278,27 @@ export function ProvidersSection(props: {
     <section aria-label="模型供应商">
       <div className="pv-lead">
         除了设备上登录的 Agent 账号，还可以接入第三方 API
-        或电脑上的本地模型。没填密钥的设备会借用填了密钥的设备来用。
-        <button className="btn primary" onClick={() => props.onOpen('new')}>
+        或电脑上的本地模型。密钥会自动同步到你的电脑和服务器，不经过服务端。
+        <button
+          className="btn primary"
+          disabled={web}
+          title={web ? '添加供应商要填写密钥，请在桌面端添加' : undefined}
+          onClick={() => props.onOpen('new')}
+        >
           <Icon name="plus" size={14} />
           添加供应商
         </button>
       </div>
+      {web && !offline && (
+        <div className="gh-note pv-note">
+          网页版可以查看和修改供应商，但不能添加供应商或填写密钥：请在桌面端操作。
+        </div>
+      )}
+      {offline && (
+        <div className="gh-note pv-note" role="status">
+          {devicesOfflineNote}
+        </div>
+      )}
       {list && !list.synced && (
         <div className="gh-note pv-note">
           暂时连不上服务端，显示的是上次同步的内容。
@@ -278,6 +311,7 @@ export function ProvidersSection(props: {
           v={v}
           name={name}
           devices={props.devices}
+          off={offline}
           onEdit={() => props.onOpen(v.provider.id)}
           onChanged={replace}
           onError={setError}
@@ -295,7 +329,7 @@ const hostOf = (url: string) => {
   }
 };
 
-// ProviderEditorPage adds a provider (id 'new') or edits one; the key is never read back from riftd.
+// ProviderEditorPage adds a provider (id 'new', desktop only) or edits one; the key is never read back from riftd.
 export function ProviderEditorPage(props: {
   id: string;
   info: Info | null;
@@ -325,7 +359,6 @@ export function ProviderEditorPage(props: {
           : '编辑供应商',
     );
   }, [creating, editing, onTitle]);
-  if (isWeb()) return webNote;
   if (loadError) return <Err text={loadError} />;
   if (!list) return null;
   if (!creating && !editing) return <Err text="找不到这个模型供应商" />;
@@ -345,6 +378,8 @@ function ProviderEditor(props: {
   onDone: () => void;
 }) {
   const { editing } = props;
+  // The web edits through one of the account's devices and never sends a key (decision 0110).
+  const web = isWeb();
   const [f, setF] = useState<ProviderForm>(
     editing ? formOf(editing) : emptyProviderForm(),
   );
@@ -386,13 +421,14 @@ function ProviderEditor(props: {
 
   const fetchModels = async (form: ProviderForm, force: boolean) => {
     if (!here || probeReady(form, saved) !== 'ok') return;
-    const req = probeRequest(form, saved);
+    const full = probeRequest(form, saved);
+    const req = web ? keyless(full) : full;
     const sig = JSON.stringify(req);
     if (!force && sig === lastProbe.current) return;
     lastProbe.current = sig;
     const n = ++seq.current;
     setFetch((p) => startFetch(p, hostOf(form.baseUrl)));
-    const r = await window.rift.listProviderModels(req);
+    const r = await window.rift.listProviderModels('', req);
     if (n !== seq.current) return;
     if (!r.ok) {
       setFetch({ state: 'error', message: r.error });
@@ -429,9 +465,10 @@ function ProviderEditor(props: {
     }
     setBusy(true);
     setError('');
-    const req = providerRequest(f, editing?.provider.revision ?? 0);
+    const full = providerRequest(f, editing?.provider.revision ?? 0);
+    const req = web ? keyless(full) : full;
     const r = editing
-      ? await window.rift.updateProvider(editing.provider.id, req)
+      ? await window.rift.updateProvider('', editing.provider.id, req)
       : await window.rift.createProvider(req);
     setBusy(false);
     if (!r.ok) {
@@ -444,6 +481,7 @@ function ProviderEditor(props: {
   const remove = async () => {
     if (!editing) return;
     const r = await window.rift.deleteProvider(
+      '',
       editing.provider.id,
       editing.provider.revision,
     );
@@ -459,9 +497,8 @@ function ProviderEditor(props: {
   const runTest = async () => {
     if (!chosenModel) return;
     setTesting(true);
-    const r = await window.rift.testProvider(
-      probeRequest(f, saved, chosenModel),
-    );
+    const full = probeRequest(f, saved, chosenModel);
+    const r = await window.rift.testProvider('', web ? keyless(full) : full);
     setTesting(false);
     setTest({
       model: chosenModel,
@@ -500,15 +537,17 @@ function ProviderEditor(props: {
   // Not off while a list loads or failed: leaving the key field to click 测试 starts a fetch, and the click must still land.
   const testOff = !canProbe || testing || !chosenModel;
 
-  const keyPlaceholder = !editing
-    ? local
-      ? '本地模型一般不用填'
-      : '只保存在这台电脑上'
-    : editing.has_key
-      ? '已保存在这台电脑上（留空不改）'
-      : here
-        ? '这台电脑还没有密钥'
-        : `这台电脑没有密钥（留空，继续借用 ${home}）`;
+  const keyPlaceholder = web
+    ? '请在桌面端填写'
+    : !editing
+      ? local
+        ? '本地模型一般不用填'
+        : '填好后会自动同步到你的电脑和服务器'
+      : editing.has_key
+        ? '这台设备已有密钥（留空不改）'
+        : here
+          ? '这台设备还没有密钥'
+          : `还没收到密钥（留空，继续经 ${home} 转发）`;
 
   const row = (r: (typeof rows)[number]) => (
     <label key={r.id} className={`pv-mrow${r.manual ? ' manual' : ''}`}>
@@ -682,8 +721,9 @@ function ProviderEditor(props: {
             <Icon name="info" size={15} />
             <div>
               {local
-                ? `这个本地模型在 ${home} 上，这台电脑借用它来跑任务。`
-                : `这个供应商的密钥填在 ${home} 上，这台电脑借用它来跑任务。`}
+                ? `这个本地模型在 ${home} 上，`
+                : `这个供应商的密钥填在 ${home} 上，`}
+              这台设备不直接连它：模型请求经 {home} 转发，Agent 在本机运行。
               获取模型列表和测试连接请在 {home} 上操作；名称和模型在这里也能改。
             </div>
           </div>
@@ -752,7 +792,7 @@ function ProviderEditor(props: {
               autoComplete="off"
               spellCheck={false}
               value={f.apiKey}
-              disabled={f.clearKey}
+              disabled={web || f.clearKey}
               placeholder={keyPlaceholder}
               onChange={(e) => set({ apiKey: e.target.value })}
               onBlur={() => void fetchModels(f, false)}
@@ -771,18 +811,16 @@ function ProviderEditor(props: {
               改了服务地址，请重新填写密钥再获取模型或测试——已保存的密钥不会发到新地址。
             </div>
           ) : (
-            <div className="pv-help">
-              密钥只保存在这台电脑上，不会上传到服务端，也不会发给其他设备。
-            </div>
+            <div className="pv-help">{web ? webKeyNote : keyHelp}</div>
           )}
-          {editing?.has_key && (
+          {editing?.has_key && !web && (
             <label className="init-opt">
               <input
                 type="checkbox"
                 checked={f.clearKey}
                 onChange={(e) => set({ clearKey: e.target.checked })}
               />
-              从这台电脑上删掉密钥
+              清除密钥（你的所有设备一起清除）
             </label>
           )}
         </div>

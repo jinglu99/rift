@@ -37,19 +37,212 @@ describe('createWebRift', () => {
       await rift.info(),
       await rift.projects(''),
       await rift.removeWorkdir('/x'),
-      await rift.providers(''),
       await rift.folders('', ''),
       await rift.addWorkdirAt('', '/x'),
       await rift.createProvider({} as never),
-      await rift.listProviderModels({} as never),
-      await rift.testProvider({} as never),
+      await rift.setProviderRoute('', 'p_1', {} as never),
+      await rift.listProviderModels('', {} as never),
+      await rift.testProvider('', {} as never),
       await rift.setTryDirect(true),
       await rift.createTask('', {} as never),
     ])
       expect(r).toMatchObject({ ok: false, status: 404 });
     expect(await rift.addWorkdir()).toBeNull();
-    expect(d.fetch).not.toHaveBeenCalled();
+    // Only the two lookups that say whether any device can stand in for this one: the devices, and what the server keeps.
+    expect(
+      vi
+        .mocked(d.fetch)
+        .mock.calls.map((c) => [c[0], c[1]?.method, c[1]?.body]),
+    ).toEqual([
+      ['/web/api/v1/devices', 'GET', undefined],
+      ['/web/api/v1/account/server/providers', 'GET', undefined],
+    ]);
     expect(await rift.appVersion()).toBe('1.2.3');
+  });
+
+  const own = (id: string, over: Record<string, unknown> = {}) => ({
+    info: { device_id: id, name: id },
+    online: true,
+    local: false,
+    mine: true,
+    kind: 'computer',
+    ...over,
+  });
+  const kept = {
+    providers: [
+      { id: 'p_1', home_device_id: 'desk' },
+      { id: 'p_2', home_device_id: 'lap' },
+      { id: 'p_3', home_device_id: 'desk' },
+    ],
+    routes: [],
+  };
+  const gateway = (
+    byUrl: Record<string, unknown | ((init?: RequestInit) => unknown)>,
+  ) =>
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const hit = byUrl[url.split('?')[0]];
+      const body = typeof hit === 'function' ? hit(init) : hit;
+      return json(200, body ?? {});
+    });
+
+  it('reads and edits providers through the online computer most providers call home', async () => {
+    const calls: [string, string | undefined, unknown][] = [];
+    const { d } = deps({
+      fetch: vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push([url, init?.method, init?.body]);
+        if (url === '/web/api/v1/devices')
+          return json(200, [
+            own('lap'),
+            own('desk'),
+            own('ph', { kind: 'phone' }),
+          ]);
+        if (url === '/web/api/v1/account/server/providers')
+          return json(200, kept);
+        return json(200, { providers: [], synced: true });
+      }),
+    });
+    const rift = createWebRift(d);
+    expect(await rift.providers('')).toMatchObject({
+      ok: true,
+      data: { synced: true },
+    });
+    const req = {
+      kind: 'api_anthropic',
+      name: '网关',
+      base_url: 'https://a',
+      models: [],
+      revision: 2,
+    };
+    await rift.updateProvider('', 'p_1', req as never);
+    await rift.setProviderRoute('', 'p_1', {
+      provider_id: 'p_1',
+      device_id: 'desk',
+      mode: 'direct',
+    } as never);
+    await rift.deleteProvider('', 'p_1', 2);
+    await rift.listProviderModels('', { provider_id: 'p_1' } as never);
+    await rift.testProvider('', { provider_id: 'p_1', model: 'm' } as never);
+    // Which device stands in was looked up once, for the whole visit.
+    expect(calls.filter((c) => c[0] === '/web/api/v1/devices')).toHaveLength(1);
+    expect(
+      calls.filter((c) => c[0].endsWith('/server/providers')),
+    ).toHaveLength(1);
+    expect(calls.slice(2).map((c) => [c[1], c[0], c[2]])).toEqual([
+      ['GET', '/web/api/v1/devices/desk/v1/providers', undefined],
+      ['PUT', '/web/api/v1/devices/desk/v1/providers/p_1', JSON.stringify(req)],
+      [
+        'PUT',
+        '/web/api/v1/devices/desk/v1/providers/p_1/route',
+        '{"provider_id":"p_1","device_id":"desk","mode":"direct"}',
+      ],
+      [
+        'DELETE',
+        '/web/api/v1/devices/desk/v1/providers/p_1?revision=2',
+        undefined,
+      ],
+      [
+        'POST',
+        '/web/api/v1/devices/desk/v1/providers/models',
+        '{"provider_id":"p_1"}',
+      ],
+      [
+        'POST',
+        '/web/api/v1/devices/desk/v1/providers/test',
+        '{"provider_id":"p_1","model":"m"}',
+      ],
+    ]);
+  });
+
+  it('falls back to the first online computer or server when no provider has a home there', async () => {
+    const { d } = deps({
+      fetch: gateway({
+        '/web/api/v1/devices': [
+          own('off', { online: false }),
+          own('rack', { kind: 'server' }),
+        ],
+        '/web/api/v1/account/server/providers': kept,
+      }),
+    });
+    expect(await createWebRift(d).providers('')).toMatchObject({ ok: true });
+    expect(vi.mocked(d.fetch).mock.calls.map((c) => c[0])).toContain(
+      '/web/api/v1/devices/rack/v1/providers',
+    );
+  });
+
+  it('shows what the server keeps and changes nothing while no device is online', async () => {
+    const { d } = deps({
+      fetch: gateway({
+        '/web/api/v1/devices': [
+          own('lap', { online: false }),
+          own('ph', { kind: 'phone' }),
+        ],
+        '/web/api/v1/account/server/providers': kept,
+      }),
+    });
+    const rift = createWebRift(d);
+    const r = await rift.providers('');
+    expect(r).toMatchObject({
+      ok: false,
+      status: 404,
+      error: expect.stringContaining('都不在线'),
+    });
+    const shown = (r as { data?: { provider: { id: string } }[] }).data;
+    expect(shown?.map((v) => v.provider.id)).toEqual(['p_1', 'p_2', 'p_3']);
+    expect(await rift.updateProvider('', 'p_1', {} as never)).toMatchObject({
+      ok: false,
+      status: 404,
+    });
+    expect(await rift.deleteProvider('', 'p_1', 1)).toMatchObject({
+      ok: false,
+      status: 404,
+    });
+    expect(await rift.testProvider('', {} as never)).toMatchObject({
+      ok: false,
+      status: 404,
+    });
+    expect(
+      vi
+        .mocked(d.fetch)
+        .mock.calls.map((c) => c[1]?.method)
+        .filter((m) => m !== 'GET'),
+    ).toEqual([]);
+  });
+
+  it('looks again for a device when the one it went through stops answering', async () => {
+    let deskUp = true;
+    const { d } = deps({
+      fetch: vi.fn(async (url: string) => {
+        if (url === '/web/api/v1/devices')
+          return json(200, deskUp ? [own('lap'), own('desk')] : [own('lap')]);
+        if (url.endsWith('/server/providers')) return json(200, kept);
+        if (url.includes('/devices/desk/') && !deskUp)
+          return json(502, { error: '这台设备现在离线' });
+        return json(200, { providers: [] });
+      }),
+    });
+    const rift = createWebRift(d);
+    expect(await rift.providers('')).toMatchObject({ ok: true });
+    deskUp = false;
+    expect(await rift.setProviderRoute('', 'p_1', {} as never)).toMatchObject({
+      ok: false,
+      status: 502,
+    });
+    expect(await rift.setProviderRoute('', 'p_1', {} as never)).toMatchObject({
+      ok: true,
+    });
+    const paths = vi.mocked(d.fetch).mock.calls.map((c) => c[0]);
+    expect(paths.at(-1)).toBe('/web/api/v1/devices/lap/v1/providers/p_1/route');
+    expect(paths.filter((p) => p === '/web/api/v1/devices')).toHaveLength(2);
+  });
+
+  it('never adds a provider from the web', async () => {
+    const { d } = deps({
+      fetch: gateway({ '/web/api/v1/devices': [own('lap')] }),
+    });
+    expect(
+      await createWebRift(d).createProvider({ kind: 'local_model' } as never),
+    ).toMatchObject({ ok: false, status: 404 });
+    expect(d.fetch).not.toHaveBeenCalled();
   });
 
   it("reads a device's providers through the gateway, never this browser's own", async () => {

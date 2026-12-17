@@ -1,11 +1,13 @@
 import type {
   CreateTaskRequest,
+  Device,
   ModelInfo,
   ProbeProviderRequest,
   ProviderDeviceState,
   ProviderKind,
   ProviderTestResult,
   ProviderView,
+  ProvidersResponse,
   ProvidersView,
   SaveProviderRequest,
 } from './types';
@@ -217,6 +219,17 @@ export function probeReady(
   return saved.baseUrl.trim() === f.baseUrl.trim() ? 'ok' : 'moved';
 }
 
+// keyless is a save or probe request without its key fields, as the web sends it (decision 0110): riftd refuses a key
+// that arrives from another device, and the web has none of its own to send.
+export function keyless<T extends { api_key?: string; clear_key?: boolean }>(
+  req: T,
+): Omit<T, 'api_key' | 'clear_key'> {
+  const out = { ...req } as T & Record<string, unknown>;
+  delete out.api_key;
+  delete out.clear_key;
+  return out;
+}
+
 // probeRequest names the saved provider only when its saved key is the one to use.
 export function probeRequest(
   f: ProviderForm,
@@ -254,18 +267,74 @@ export function testSummary(model: string, r: ProviderTestResult): string {
   return `${model} 测试失败：${splitMessage(r.message ?? '').main}`;
 }
 
-// routeLabel says how a device reaches a provider; name looks up device names.
+// routeLabel says how a device reaches a provider; name looks up device names. What nobody chose is the default (decision 0107).
 export function routeLabel(
   st: ProviderDeviceState,
   name: (id: string) => string,
 ): string {
   const how =
     st.mode === 'direct'
-      ? '直接连接'
+      ? '本机直连'
       : st.mode === 'via'
-        ? `借用 ${name(st.via_device_id ?? '')} 的连接`
+        ? `经 ${name(st.via_device_id ?? '')} 转发`
         : '不使用';
-  return st.explicit ? how : `${how}（自动）`;
+  return st.explicit ? how : `${how}（默认）`;
+}
+
+// defaultRouteLabel names the menu's first choice, which follows the rule: the home device goes direct, any other
+// device's model requests go through it.
+export function defaultRouteLabel(
+  deviceId: string,
+  homeId: string,
+  name: (id: string) => string,
+): string {
+  return deviceId === homeId
+    ? '本机直连（默认）'
+    : `经 ${name(homeId)} 转发（默认）`;
+}
+
+// devicesOfflineNote is what the web says when no computer or server of the account is online to ask (decision 0110).
+export const devicesOfflineNote =
+  '你的设备都不在线，暂时看不到各设备能不能用，也不能修改。';
+
+// standIn is an online computer or server of this account's own that answers; phones and devices out of reach do not.
+const standIn = (d: Device) =>
+  !!d.info.device_id &&
+  d.online &&
+  !d.error &&
+  d.mine === true &&
+  (d.kind === 'computer' || d.kind === 'server');
+
+// providerReader picks which of the account's own computers or servers stands in for "this device" when the web reads
+// and edits providers (decision 0110): the one most providers call home, when it is online; else the first one online.
+export function providerReader(
+  devices: Device[],
+  homeIds: string[],
+): string | null {
+  const homes = (id: string) => homeIds.filter((h) => h === id).length;
+  let best: Device | null = null;
+  for (const d of devices) {
+    if (!standIn(d)) continue;
+    if (!best || homes(d.info.device_id) > homes(best.info.device_id)) best = d;
+  }
+  return best?.info.device_id ?? null;
+}
+
+// serverViews is what can be shown with no device online: what rift-server keeps about each provider, with no device's
+// part, since has_key and readiness are each device's own to say.
+export function serverViews(resp: ProvidersResponse): ProviderView[] {
+  return resp.providers.map((provider) => ({
+    provider,
+    has_key: false,
+    self: {
+      device_id: '',
+      mode: 'off',
+      explicit: false,
+      ready: false,
+      reason: devicesOfflineNote,
+    },
+    devices: [],
+  }));
 }
 
 // The choice in the route menu: '' follows the automatic rule, 'via:<id>' borrows that device.

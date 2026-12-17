@@ -74,20 +74,25 @@ export const routes = {
     }),
   providers: (device: unknown) =>
     r('GET', devicePath(s(device), '/v1/providers')),
+  // Adding a provider needs a key typed in, so it never leaves this device's socket (decision 0110); the rest go
+  // through a device, this one when device is ''.
   createProvider: (req: SaveProviderRequest) => r('POST', '/v1/providers', req),
-  updateProvider: (id: unknown, req: SaveProviderRequest) =>
-    r('PUT', provider(id), req),
-  deleteProvider: (id: unknown, revision: unknown) =>
+  updateProvider: (device: unknown, id: unknown, req: SaveProviderRequest) =>
+    r('PUT', devicePath(s(device), provider(id)), req),
+  deleteProvider: (device: unknown, id: unknown, revision: unknown) =>
     r(
       'DELETE',
-      `${provider(id)}?revision=${Math.trunc(Number(revision) || 0)}`,
+      `${devicePath(s(device), provider(id))}?revision=${Math.trunc(Number(revision) || 0)}`,
     ),
-  setProviderRoute: (id: unknown, route: ProviderDeviceRoute) =>
-    r('PUT', `${provider(id)}/route`, route),
-  listProviderModels: (req: ProbeProviderRequest) =>
-    r('POST', '/v1/providers/models', req),
-  testProvider: (req: ProbeProviderRequest) =>
-    r('POST', '/v1/providers/test', req),
+  setProviderRoute: (
+    device: unknown,
+    id: unknown,
+    route: ProviderDeviceRoute,
+  ) => r('PUT', devicePath(s(device), `${provider(id)}/route`), route),
+  listProviderModels: (device: unknown, req: ProbeProviderRequest) =>
+    r('POST', devicePath(s(device), '/v1/providers/models'), req),
+  testProvider: (device: unknown, req: ProbeProviderRequest) =>
+    r('POST', devicePath(s(device), '/v1/providers/test'), req),
   createTask: (device: unknown, req: CreateTaskRequest) =>
     r('POST', devicePath(s(device), '/v1/tasks'), req),
   send: (device: unknown, id: unknown, req: SendMessageRequest) =>

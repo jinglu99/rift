@@ -49,11 +49,11 @@ export function useProfiles(user: string) {
   return { state, reload };
 }
 
-// useLocalProviders is this device's providers; the web app has none of its own (decision 0077).
+// useLocalProviders is this device's providers. The web has no device of its own: it reads through one of the
+// account's own computers or servers when one is online, and sees none while they are all offline (decision 0110).
 export function useLocalProviders(): ProvidersView | null {
   const [providers, setProviders] = useState<ProvidersView | null>(null);
   useEffect(() => {
-    if (isWeb()) return;
     void window.rift.providers('').then((r) => {
       if (r.ok) setProviders(r.data);
     });
@@ -367,8 +367,8 @@ function ProfileEditor(props: {
           <div className="pv-help">
             {f.agent !== 'claude-code'
               ? '模型供应商目前只支持 Claude Code。'
-              : web
-                ? '网页版看不到模型供应商；带供应商的配置请在桌面端添加，网页版里不能选用。'
+              : web && !providers
+                ? '你的设备都不在线，暂时选不了模型供应商；已经配好的配置不受影响。'
                 : '用 Agent 所在设备上登录的账号，或者设置里添加的模型供应商。'}
           </div>
         </div>

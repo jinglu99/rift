@@ -74,7 +74,8 @@ export function profileSummary(
 export type ProfilePlace = {
   // The device the agent would run on; for a provider profile the provider decides instead.
   host: AgentHost;
-  // Providers as the execution device sees them; null when they cannot be read there (a shared device, the web's settings).
+  // Providers as the execution device sees them; null when they cannot be read: a shared device, or the web while every
+  // computer and server of the account is offline (decision 0110).
   providers: ProvidersView | null;
   web: boolean;
 };
@@ -91,7 +92,7 @@ export function availability(
       return {
         ok: false,
         note: place.web
-          ? '网页版暂不支持模型供应商'
+          ? '你的设备都不在线，暂时看不到这个供应商能不能用'
           : '这台设备上用不了模型供应商',
       };
     const v = place.providers.providers.find(
