@@ -76,7 +76,7 @@ flowchart LR
 
 三条通道：
 
-1. **界面 → 设备**：桌面端经本机 riftd 的设备代理、网页版经服务端网页网关，都走同一张转发白名单 `internal/devices.forwardable`，到达对方 riftd 后由 `auth.Remote` 判断身份。本次新增的设置和供应商接口都走这条。
+1. **界面 → 设备**：桌面端经本机 riftd 的设备代理、网页版经服务端网页网关、手机经手机节点，都走同一张转发白名单 `internal/devices.forwardable`，到达对方 riftd 后由 `auth.Remote` 判断身份。本次新增的设置和供应商接口都走这条；手机端没有入口，5.1 表里手机一列的 ✓ 就是因为这张表是共用的。
 2. **设备 ↔ 设备**：只在 riftd 之间直接调用、不进转发白名单的接口：`/v1/provider-relay/...`（转发模型请求）和 `/v1/provider-key/...`（推送密钥）。经服务端中转时仍是端到端双向 TLS，服务端看不到内容。
 3. **设备 / 网页 → 服务端**：设备名、供应商元数据和路由、`key_revision`；不含任何密钥。
 
@@ -88,7 +88,7 @@ flowchart LR
 |---|---|---|
 | `RenameDeviceRequest` | `name` | DR |
 | `ProviderConfig` | `key_revision`、`key_cleared` | PX-4 |
-| `ProviderKeyPush` | `api_key`、`key_revision`（只在设备之间） | PX-4 |
+| `ProviderKeyPush` | `api_key`、`key_revision`、`base_url`（密钥保存时的服务地址；只在设备之间） | PX-4 |
 | `Info` | `service`（`ServiceInfo`：`installed`、`managed_by`） | DS-4a |
 | `Device` | `path_since`、`rtt_ms` | DS-6 |
 | `DeviceSettings` | `relay_providers`、`remote_terminal` | DS-2、DS-5 |
@@ -160,8 +160,8 @@ flowchart LR
 
 | 步 | 内容 | 依赖 |
 |---|---|---|
-| 1 | 协议和服务端：4.1 全部新增字段，4.3 两组迁移，`PATCH /v1/devices/{id}` | — |
-| 2 | 改名 riftd 和服务端侧（DR-1～DR-4） | 1 |
+| 1 | 协议和服务端：4.1 的新增字段（`UpdateStatus` 属第二步，到时再加），4.3 两组迁移，`PATCH /v1/devices/{id}` 和它的转发白名单（DR-1、DR-2、DR-4） | — |
+| 2 | 改名 riftd 侧（DR-3，DR-4 里改名成功后刷新设备目录） | 1 |
 | 3 | 转发（PX-1～PX-3、PX-6） | 1 |
 | 4 | 自动同步密钥（PX-4）和路由选项（PX-5 的逻辑部分） | 3 |
 | 5 | 设备设置 riftd 侧（DS-1、DS-3、DS-4a、DS-5、DS-6 数据、DS-2 转发开关） | 1 |
@@ -169,7 +169,7 @@ flowchart LR
 | 7 | 界面：设置页按方向 A 改版；设备详情按第 2 轮（含改名 DR-5、供应商区块、拓扑）；桌面端和网页版一起；e2e 补齐 | 2、4、5、6 |
 | 8 | 第二步：远程更新（DS-4b），另走确认和 CI | 7 |
 
-收尾：按决策 0106 把定稿界面更新到总览画板 `design-overview`；写决策 0107～0111（第二步写 0112）；更新第 8 节列出的长期文档。
+收尾：按决策 0106 把定稿界面更新到总览画板 `design-overview`；写决策 0107～0111（第二步写 0112；哪个决策随实现它的那一步一起写，并给被取代的旧决策打上标记）；更新第 9 节列出的长期文档。
 
 ## 7. 测试策略
 
@@ -205,10 +205,10 @@ flowchart LR
 - `docs/design/device-discovery.md`：心跳记往返耗时、连接方式开始时间。
 - `docs/product/requirements.md` 第 7 节：模型供应商借用方式、网页版一致。
 - `docs/product/milestones.md`：M4.5 补充、M5-B 改进。
-- `docs/README.md`：登记本文件和三份分方案。
 
 ## 10. 变更记录
 
 | 日期 | 变更 |
 |---|---|
 | 2026-12-17 | 初稿：汇总三份分方案和负责人当天的要求 |
+| 2026-12-17 | 开工前按负责人的决定和代码核对调整：本次不考虑新旧版本兼容（旧版 rift-server、旧版 riftd 混用不处理）；`UpdateStatus` 挪到第二步；DR-4 的转发白名单随第 1 步做；`ProviderKeyPush` 带 `base_url`；转发白名单有三个使用方（桌面端、网页网关、手机节点）；`docs/README.md` 已登记；决策随实现它的那一步写 |
