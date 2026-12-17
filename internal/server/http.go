@@ -103,6 +103,13 @@ func (s *Server) apiHandler() http.Handler {
 	mux.HandleFunc("DELETE /v1/devices/{id}", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, r, struct{}{}, s.RemoveDevice(r.Context(), bearer(r), r.PathValue("id")))
 	})
+	mux.HandleFunc("PATCH /v1/devices/{id}", func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.RenameDeviceRequest
+		if readStrictJSON(w, r, &req, "请求格式不对") {
+			resp, err := s.RenameDevice(r.Context(), bearer(r), r.PathValue("id"), req.Name)
+			reply(w, r, resp, err)
+		}
+	})
 	mux.HandleFunc("GET /v1/devices/{id}/shares", func(w http.ResponseWriter, r *http.Request) {
 		resp, err := s.Shares(r.Context(), bearer(r), r.PathValue("id"))
 		reply(w, r, resp, err)

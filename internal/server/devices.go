@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/http"
 	"path"
 	"strings"
 	"time"
+	"unicode"
 
 	"rift/internal/peerlink"
 	"rift/internal/protocol"
@@ -75,7 +77,8 @@ func (s *Server) Register(ctx context.Context, cred string, r protocol.RegisterD
 	q := `UPDATE devices SET tailnet_node_id = ?, last_seen_at = ? WHERE id = ?`
 	args := []any{r.NodeID, s.stamp(), c.deviceID}
 	if name := strings.TrimSpace(r.Name); name != "" {
-		q = `UPDATE devices SET tailnet_node_id = ?, last_seen_at = ?, name = ?, platform = ? WHERE id = ?`
+		// A name chosen in the device page stays; the hostname only fills the name in until then (decision 0109).
+		q = `UPDATE devices SET tailnet_node_id = ?, last_seen_at = ?, name = CASE WHEN name_custom = 0 THEN ? ELSE name END, platform = ? WHERE id = ?`
 		args = []any{r.NodeID, s.stamp(), name, r.Platform, c.deviceID}
 	}
 	if _, err := s.db.ExecContext(ctx, q, args...); err != nil {
@@ -219,6 +222,56 @@ func (s *Server) RemoveDevice(ctx context.Context, cred, deviceID string) error 
 		return fmt.Errorf("find device: %w", err)
 	}
 	return s.removeDevice(ctx, deviceID)
+}
+
+// maxDeviceNameLen keeps a device name readable where it is picked (decision 0109).
+const maxDeviceNameLen = 40
+
+// RenameDevice gives one of the caller's own devices the name it shows everywhere from then on; registering no longer overwrites it.
+func (s *Server) RenameDevice(ctx context.Context, cred, deviceID, name string) (protocol.AccountDevice, error) {
+	c, err := s.authenticate(ctx, cred)
+	if err != nil {
+		return protocol.AccountDevice{}, err
+	}
+	name = strings.TrimSpace(name)
+	if n := len([]rune(name)); n == 0 || n > maxDeviceNameLen {
+		return protocol.AccountDevice{}, badRequest(fmt.Sprintf("设备名要 1–%d 个字符", maxDeviceNameLen))
+	}
+	if strings.ContainsFunc(name, unicode.IsControl) {
+		return protocol.AccountDevice{}, badRequest("设备名里不能有控制字符")
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return protocol.AccountDevice{}, fmt.Errorf("begin rename: %w", err)
+	}
+	defer tx.Rollback()
+	var owner string
+	err = tx.QueryRowContext(ctx, `SELECT user_id FROM devices WHERE id = ? AND removed_at IS NULL`, deviceID).Scan(&owner)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && owner != c.userID {
+		return protocol.AccountDevice{}, ErrNotFound
+	}
+	if err != nil {
+		return protocol.AccountDevice{}, fmt.Errorf("find device: %w", err)
+	}
+	// Names are unique per account because the new-task picker chooses a device by name.
+	var taken int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM devices WHERE user_id = ? AND id != ? AND removed_at IS NULL AND name = ? COLLATE NOCASE`,
+		c.userID, deviceID, name).Scan(&taken); err != nil {
+		return protocol.AccountDevice{}, fmt.Errorf("find same name: %w", err)
+	}
+	if taken > 0 {
+		return protocol.AccountDevice{}, &Error{http.StatusConflict, "已经有一台设备叫这个名字"}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE devices SET name = ?, name_custom = 1 WHERE id = ?`, name, deviceID); err != nil {
+		return protocol.AccountDevice{}, fmt.Errorf("rename device: %w", err)
+	}
+	var d protocol.AccountDevice
+	if err := tx.QueryRowContext(ctx, `SELECT id, name, kind, platform, tailnet_node_id, created_at, last_seen_at
+		FROM devices WHERE id = ?`, deviceID).Scan(&d.DeviceID, &d.Name, &d.Kind, &d.Platform, &d.NodeID, &d.CreatedAt, &d.LastSeenAt); err != nil {
+		return protocol.AccountDevice{}, fmt.Errorf("read device: %w", err)
+	}
+	d.Current = d.DeviceID == c.deviceID
+	return d, tx.Commit()
 }
 
 func (s *Server) Logout(ctx context.Context, cred string) error {

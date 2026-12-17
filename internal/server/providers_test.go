@@ -244,6 +244,45 @@ func TestProvidersHTTPRejectsSecretFields(t *testing.T) {
 	}
 }
 
+// key_revision only moves forward: a device holding an older key can never make the account forget a newer one (decision 0108).
+func TestProviderKeyRevisionNeverGoesBack(t *testing.T) {
+	r := newProviderRig(t)
+	ctx := context.Background()
+	c := r.cfg()
+	c.KeyRevision = 1
+	got, err := r.s.PutProvider(ctx, r.mac.DeviceCredential, "p_1", c)
+	if err != nil || got.KeyRevision != 1 || got.KeyCleared {
+		t.Fatalf("created = %+v %v", got, err)
+	}
+	// An edit that leaves the key alone keeps the revision.
+	got.Name = "改名"
+	if got, err = r.s.PutProvider(ctx, r.box.DeviceCredential, "p_1", got); err != nil || got.KeyRevision != 1 || got.KeyCleared {
+		t.Fatalf("renamed = %+v %v", got, err)
+	}
+	// Clearing the key moves on and says so.
+	got.KeyRevision, got.KeyCleared = 2, true
+	if got, err = r.s.PutProvider(ctx, r.box.DeviceCredential, "p_1", got); err != nil || got.KeyRevision != 2 || !got.KeyCleared {
+		t.Fatalf("cleared = %+v %v", got, err)
+	}
+	list, _ := r.s.Providers(ctx, r.phone.DeviceCredential)
+	if len(list.Providers) != 1 || list.Providers[0].KeyRevision != 2 || !list.Providers[0].KeyCleared {
+		t.Fatalf("listed = %+v", list.Providers)
+	}
+	stale := got
+	// The same revision cannot flip the cleared flag, and an older revision is refused even with a fresh config revision.
+	stale.KeyCleared = false
+	_, err = r.s.PutProvider(ctx, r.mac.DeviceCredential, "p_1", stale)
+	wantStatus(t, err, http.StatusConflict)
+	stale.KeyRevision = 1
+	_, err = r.s.PutProvider(ctx, r.mac.DeviceCredential, "p_1", stale)
+	wantStatus(t, err, http.StatusConflict)
+	// A new key at the next revision is accepted.
+	got.KeyRevision, got.KeyCleared = 3, false
+	if got, err = r.s.PutProvider(ctx, r.mac.DeviceCredential, "p_1", got); err != nil || got.KeyRevision != 3 || got.KeyCleared {
+		t.Fatalf("new key = %+v %v", got, err)
+	}
+}
+
 // A removed home device must not lock the provider: other devices can still edit it, or take it over as home.
 func TestProviderOutlivesItsHomeDevice(t *testing.T) {
 	r := newProviderRig(t)

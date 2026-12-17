@@ -274,6 +274,7 @@ const gateway = (ready: boolean): ProvidersView => ({
         base_url: 'https://gw.example.com',
         models: [{ id: 'gw-sonnet' }, { id: 'gw-opus' }],
         home_device_id: 'nA',
+        key_revision: 0,
         revision: 1,
       },
       has_key: false,

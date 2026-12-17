@@ -43,6 +43,7 @@ function seen(nodeId: string): Device {
       owner: 'jinglu',
       platform: 'linux/amd64',
       riftd_version: '0.1.1',
+      service: { installed: false, managed_by: 'manual' },
       protocol: 1,
       agents: [],
       workdirs: [],

@@ -33,8 +33,20 @@ type ProviderConfig struct {
 	// HomeDeviceID is where the provider was set up (and its key saved); other devices go via it by default.
 	HomeDeviceID string `json:"home_device_id"`
 	// Revision is the optimistic lock: a write must name the revision it read, 0 to create.
-	Revision  int64  `json:"revision"`
-	UpdatedAt string `json:"updated_at,omitempty"`
+	Revision int64 `json:"revision"`
+	// KeyRevision counts key changes; the server stores only this number, never the key (decision 0108).
+	KeyRevision int64 `json:"key_revision"`
+	// KeyCleared means the key was cleared everywhere at KeyRevision.
+	KeyCleared bool   `json:"key_cleared,omitempty"`
+	UpdatedAt  string `json:"updated_at,omitempty"`
+}
+
+// ProviderKeyPush is the body of PUT /v1/provider-key/{id} between two devices of one account.
+type ProviderKeyPush struct {
+	APIKey      string `json:"api_key"`
+	KeyRevision int64  `json:"key_revision"`
+	// BaseURL is the address the key was saved for; a device only ever sends the key there.
+	BaseURL string `json:"base_url"`
 }
 
 // ProviderDeviceRoute is an explicit choice for one device; without one the mode is derived from HomeDeviceID.

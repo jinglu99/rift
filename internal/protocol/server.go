@@ -63,4 +63,15 @@ type Device struct {
 	OwnerName string         `json:"owner_name,omitempty"`
 	Mine      bool           `json:"mine"`
 	Path      ConnectionPath `json:"path,omitempty"`
+	// PathSince is when Path last changed (RFC3339); RTTMs is the last heartbeat's round trip in milliseconds, 0 when offline.
+	PathSince string `json:"path_since,omitempty"`
+	RTTMs     int    `json:"rtt_ms,omitempty"`
+}
+
+// DeviceSettings are this device's own switches that the account's other devices may flip (decision 0111).
+type DeviceSettings struct {
+	// RelayProviders says per provider id whether this device forwards model requests for the other devices; a missing id means yes.
+	RelayProviders map[string]bool `json:"relay_providers,omitempty"`
+	// RemoteTerminal allows the account's other devices and the web to open terminals here; nil means yes.
+	RemoteTerminal *bool `json:"remote_terminal,omitempty"`
 }

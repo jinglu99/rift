@@ -121,6 +121,11 @@ type AccountDevice struct {
 	Current    bool   `json:"current"`
 }
 
+// RenameDeviceRequest is the body of PATCH /v1/devices/{id}: a new name for one of the caller's own devices (decision 0109).
+type RenameDeviceRequest struct {
+	Name string `json:"name"`
+}
+
 // AccessibleDevice is a device I can run tasks on: mine, or shared with me (then Workdirs is my access).
 type AccessibleDevice struct {
 	DeviceID    string   `json:"device_id"`

@@ -26,6 +26,7 @@ function info(version: string): Info {
     owner: '',
     platform: 'darwin/arm64',
     riftd_version: version,
+    service: { installed: false, managed_by: 'manual' },
     protocol: 1,
     agents: null,
     workdirs: null,
