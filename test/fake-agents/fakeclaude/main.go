@@ -42,6 +42,10 @@
 //	                    writes "第 N 行" every 100ms; get_task_output returns the last 8 KiB of it, also after it ended,
 //	                    and refuses agent steps and unknown ids the way Claude Code does
 //
+// [[apimessage]]     sends one Messages request the way Claude Code does, to ANTHROPIC_BASE_URL with the key
+//
+//	apiKeyHelper resolves, and replies "模型请求：<status> <body>"
+//
 // [[context <tokens>]] makes get_context_usage report that many tokens from that turn on (until the next turn), otherwise
 // it reports 20000 plus 1500 per turn; FAKE_CLAUDE_CONTEXT=refuse answers it with an error.
 //
@@ -673,6 +677,11 @@ func (f *fake) turn(text string) {
 			return
 		}
 		f.reply("没有附件路径")
+	case text == "[[apimessage]]":
+		f.mu.Lock()
+		m := f.model
+		f.mu.Unlock()
+		f.apiMessage(m)
 	case text == "[[model]]":
 		f.mu.Lock()
 		m := f.model
@@ -872,6 +881,28 @@ func (f *fake) turn(text string) {
 	default:
 		f.reply("收到：" + text)
 	}
+}
+
+// apiMessage sends one Messages request with what this process was given, as Claude Code would.
+func (f *fake) apiMessage(model string) {
+	env := effectiveEnv()
+	body := fmt.Sprintf(`{"model":%q,"max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`, model)
+	req, err := http.NewRequest(http.MethodPost, strings.TrimRight(env["ANTHROPIC_BASE_URL"], "/")+"/v1/messages", strings.NewReader(body))
+	if err != nil {
+		f.reply("模型请求失败：" + err.Error())
+		return
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("x-api-key", env["ANTHROPIC_API_KEY"])
+	req.Header.Set("anthropic-version", "2023-06-01")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		f.reply("模型请求失败：" + err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	got, _ := io.ReadAll(resp.Body)
+	f.reply(fmt.Sprintf("模型请求：%d %s", resp.StatusCode, strings.TrimSpace(string(got))))
 }
 
 // effectiveEnv layers settings env over the process env and resolves the API key the way Claude Code 2.1.336 does.

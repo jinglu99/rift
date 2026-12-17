@@ -561,56 +561,6 @@ func asUserError(err error, target **tasks.UserError) bool {
 	return ok
 }
 
-// viaProvider routes provider p_gw from A through B, where B holds the key.
-func viaProvider(h *HostOptions, o *tasks.Options) {
-	h.Provider = func(_ context.Context, id string) ([]string, error) {
-		if id != "p_gw" {
-			return nil, fmt.Errorf("找不到这个模型供应商")
-		}
-		return []string{"ANTHROPIC_BASE_URL=https://gw.example.com", "ANTHROPIC_API_KEY=sk-on-b"}, nil
-	}
-	o.Provider = func(context.Context, string) (tasks.ProviderRoute, error) {
-		return tasks.ProviderRoute{ViaDeviceID: "dev-b"}, nil
-	}
-}
-
-func TestProviderTaskRunsViaTheSourceDeviceWithItsKey(t *testing.T) {
-	p := newPair(t, auth.Principal{UserID: "u_me", Owner: true, Device: "dev-a"}, viaProvider)
-	task, err := p.m.Create(context.Background(), protocol.CreateTaskRequest{Workdir: p.workdir, Agent: protocol.AgentClaudeCode,
-		PermissionMode: protocol.PermissionAsk, Prompt: "[[env]]", ClientMsgID: msgID(), ProviderID: "p_gw"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if task.AgentDeviceID != "dev-b" {
-		t.Fatalf("task = %+v", task)
-	}
-	p.wait(t, task.ID, protocol.TaskIdle)
-	got := lastText(p.events(t, task.ID))
-	if !strings.Contains(got, "ANTHROPIC_BASE_URL=https://gw.example.com") || !strings.Contains(got, "ANTHROPIC_API_KEY=sk-on-b") {
-		t.Fatalf("hosted agent env = %q", got)
-	}
-}
-
-func TestHostRefusesProviderRunsForOthers(t *testing.T) {
-	for _, caller := range []auth.Principal{
-		{UserID: "u_amy", Device: "dev-a"},
-		{UserID: "u_amy", Owner: true, Device: "dev-a", Delegated: true},
-	} {
-		p := newPair(t, caller, viaProvider)
-		st, resp := p.raw(t, Request{Op: OpOpen, RunID: "r_1", SessionID: "s_1", Agent: protocol.AgentClaudeCode, ProviderID: "p_gw"})
-		if st != http.StatusForbidden || resp.OK {
-			t.Fatalf("%+v open with provider = %d %+v", caller, st, resp)
-		}
-		if n := len(p.host.runs); n != 0 {
-			t.Fatalf("refused open left %d runs", n)
-		}
-	}
-	p := newPair(t, auth.Principal{UserID: "u_me", Owner: true, Device: "dev-a"})
-	if st, resp := p.raw(t, Request{Op: OpOpen, RunID: "r_1", SessionID: "s_1", Agent: protocol.AgentClaudeCode, ProviderID: "p_gw"}); st/100 == 2 || resp.OK {
-		t.Fatalf("host without providers accepted a provider run: %d %+v", st, resp)
-	}
-}
-
 func TestHostedClaudeHidesHostSetup(t *testing.T) {
 	p := newPair(t, auth.Principal{UserID: "u_amy", Name: "Amy", Device: "dev-a"}, func(h *HostOptions, _ *tasks.Options) {
 		h.Extensions = func(context.Context) *agent.Extensions {

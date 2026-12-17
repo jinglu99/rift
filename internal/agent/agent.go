@@ -52,8 +52,6 @@ type SessionSpec struct {
 	Env []string
 	// CustomProvider marks a non-OAuth provider run (M5-B); false means OAuth subscription where ANTHROPIC_BASE_URL is strictly forbidden (decision 0071).
 	CustomProvider bool
-	// ProviderID asks the device hosting the agent to reach this provider with its own key; only remote adapters read it.
-	ProviderID string
 	// Extensions are the skills and MCP servers Rift gives the task; nil leaves the agent's own setup untouched.
 	Extensions *Extensions
 	// AgentHome is the agent's config folder for this task when it is not the agent's own (agy's --gemini-dir).

@@ -46,8 +46,6 @@ type HostOptions struct {
 	Home        string
 	Adapters    []agent.Adapter
 	IdleTimeout time.Duration
-	// Provider returns the launch env for one of this device's model providers.
-	Provider func(ctx context.Context, id string) ([]string, error)
 	// Extensions hides what the agents installed on this device from hosted runs; nil leaves them loaded.
 	Extensions func(ctx context.Context) *agent.Extensions
 }
@@ -335,24 +333,6 @@ func (h *Host) handleOpen(w http.ResponseWriter, r *http.Request, p auth.Princip
 		writeJSONResp(w, http.StatusBadRequest, Response{Error: "宿主设备不支持该引擎"})
 		return
 	}
-	var providerEnv []string
-	if req.ProviderID != "" {
-		if !p.Owner || p.Delegated {
-			writeJSONResp(w, http.StatusForbidden, Response{Error: "模型供应商只能同一账号的设备借用"})
-			return
-		}
-		if h.opt.Provider == nil {
-			writeJSONResp(w, http.StatusConflict, Response{Error: "这台设备还没有登录，不能使用模型供应商"})
-			return
-		}
-		env, err := h.opt.Provider(r.Context(), req.ProviderID)
-		if err != nil {
-			writeJSONResp(w, http.StatusConflict, Response{Error: "这台设备不能使用这个模型供应商：" + err.Error()})
-			return
-		}
-		providerEnv = env
-	}
-
 	h.mu.Lock()
 	if h.closed {
 		h.mu.Unlock()
@@ -414,8 +394,6 @@ func (h *Host) handleOpen(w http.ResponseWriter, r *http.Request, p auth.Princip
 		DisallowedTools: builtInDisallowedTools,
 		MCPConfig:       mcpPath,
 		StrictMCPConfig: true,
-		Env:             providerEnv,
-		CustomProvider:  providerEnv != nil,
 	}
 	if h.opt.Extensions != nil {
 		spec.Extensions = h.opt.Extensions(r.Context())

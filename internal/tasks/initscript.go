@@ -298,7 +298,7 @@ func (m *Manager) finishInit(ctx context.Context, t *task, failure string, inter
 
 // deliverFirst starts the agent and sends the first message. Caller holds t.mu.
 func (m *Manager) deliverFirst(ctx context.Context, t *task) error {
-	sess, err := m.start(ctx, t, false)
+	sess, release, err := m.start(ctx, t, false)
 	if err != nil {
 		msg := err.Error()
 		if errors.Is(err, agent.ErrNotImplemented) {
@@ -307,7 +307,7 @@ func (m *Manager) deliverFirst(ctx context.Context, t *task) error {
 		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventError, Text: msg})
 		return m.setStatus(ctx, t, protocol.TaskError, msg)
 	}
-	m.attach(t, sess)
+	m.attach(t, sess, release)
 	prompt, atts := t.firstPrompt, t.firstAttachments
 	t.firstPending, t.firstPrompt, t.firstAttachments = false, "", nil
 	return m.send(ctx, t, prompt, atts)

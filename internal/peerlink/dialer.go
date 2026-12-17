@@ -600,6 +600,18 @@ func (d *Dialer) Transport(tok func(ctx context.Context) (string, error)) http.R
 	return tokenTransport{reads: reads, writes: writes, token: tok}
 }
 
+// StreamTransport is for requests whose answer can take minutes to begin and then streams for as long as it lasts,
+// such as a relayed model request: nothing times out while the first byte is awaited, and the connection is kept.
+func (d *Dialer) StreamTransport(tok func(ctx context.Context) (string, error)) http.RoundTripper {
+	tr := &http.Transport{
+		DialTLSContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
+			return d.dialDevice(ctx, hostOf(addr), false)
+		},
+		IdleConnTimeout: 90 * time.Second,
+	}
+	return tokenTransport{reads: tr, writes: tr, token: tok}
+}
+
 // VersionError reports whether an error indicates an ALPN / protocol version mismatch.
 func IsALPNError(err error) bool {
 	if err == nil {

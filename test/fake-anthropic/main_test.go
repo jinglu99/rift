@@ -4,6 +4,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -30,7 +32,7 @@ func TestListenOnlyOnLoopback(t *testing.T) {
 }
 
 func TestHandler(t *testing.T) {
-	h := handler("sk-fake", []string{"a", "b", "c"})
+	h := handler("sk-fake", []string{"a", "b", "c"}, func(string) {})
 	do := func(method, path, key, body string) (int, string) {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		if key != "" {
@@ -60,5 +62,26 @@ func TestHandler(t *testing.T) {
 		if code != tc.status || !strings.Contains(body, tc.want) {
 			t.Fatalf("%s %s = %d %s", tc.method, tc.path, code, body)
 		}
+	}
+}
+
+// Only Messages requests that were answered count as having arrived with their key.
+func TestHandlerRecordsAnsweredKeys(t *testing.T) {
+	seen := filepath.Join(t.TempDir(), "seen.txt")
+	h := handler("sk-fake", []string{"a"}, recordSeen(seen))
+	for _, c := range []struct{ path, key, body string }{
+		{"/v1/models", "sk-fake", ""},
+		{"/v1/messages", "sk-wrong", `{"model":"a"}`},
+		{"/v1/messages", "sk-fake", `{"model":"zz"}`},
+		{"/v1/messages", "sk-fake", `{"model":"a"}`},
+		{"/v1/messages", "", `{"model":"a"}`},
+	} {
+		r := httptest.NewRequest(http.MethodPost, c.path, strings.NewReader(c.body))
+		r.Header.Set("X-Api-Key", c.key)
+		h.ServeHTTP(httptest.NewRecorder(), r)
+	}
+	b, err := os.ReadFile(seen)
+	if err != nil || strings.TrimSpace(string(b)) != "sk-fake" {
+		t.Fatalf("seen = %q %v, want the one answered request's key", b, err)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -12,8 +13,9 @@ import (
 	"rift/internal/protocol"
 )
 
-// TestProviderTaskBorrowsTheHomeDevice: box (B) has no key, so a provider task on B runs its agent on desk (A), which holds the key.
-func TestProviderTaskBorrowsTheHomeDevice(t *testing.T) {
+// TestProviderTaskRelaysThroughTheHomeDevice: box (B) has no key, so its Claude Code runs on box and sends its model
+// requests through desk (A), which holds the key; the key itself never reaches B (decision 0107).
+func TestProviderTaskRelaysThroughTheHomeDevice(t *testing.T) {
 	b := buildRiftd(t, "rifttest")
 	base := startRelayOnlyServer(t)
 	a := prepareRiftd(t, b, []string{"--name", "desk", "--trust-refresh=200ms"})
@@ -24,16 +26,18 @@ func TestProviderTaskBorrowsTheHomeDevice(t *testing.T) {
 	login(t, bd, base)
 	var aInfo protocol.Info
 	a.do("GET", "/v1/info", nil, &aInfo)
-	eventually(t, "B sees A online", func() bool {
+	seesA := func() bool {
 		var list []protocol.Device
 		bd.do("GET", "/v1/devices", nil, &list)
 		d, ok := device(list, aInfo.DeviceID)
 		return ok && d.Online
-	})
+	}
+	eventually(t, "B sees A online", seesA)
 
+	up, seen := startFakeAnthropic(t, "sk-home-secret", "claude-sonnet-fake")
 	var view protocol.ProviderView
-	if code := a.do("POST", "/v1/providers", protocol.SaveProviderRequest{Kind: protocol.ProviderAnthropic, Name: "公司网关",
-		BaseURL: "https://gw.example.com", Models: []protocol.ModelInfo{{ID: "claude-sonnet"}}, APIKey: "sk-int-secret"}, &view); code != 200 {
+	if code := a.do("POST", "/v1/providers", protocol.SaveProviderRequest{Kind: protocol.ProviderAnthropic, Name: "智谱",
+		BaseURL: up, Models: []protocol.ModelInfo{{ID: "claude-sonnet-fake"}}, APIKey: "sk-home-secret"}, &view); code != 200 {
 		t.Fatalf("create provider = %d", code)
 	}
 	id := view.Provider.ID
@@ -52,53 +56,74 @@ func TestProviderTaskBorrowsTheHomeDevice(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(a.home(), ".claude", "settings.json"), []byte(`{"env":{"ANTHROPIC_API_KEY":"sk-user-gw"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	var task protocol.Task
-	if code := bd.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: proj, Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAsk,
-		Prompt: "[[env]]", ClientMsgID: "pv1", ProviderID: id, Model: "claude-sonnet"}, &task); code != 200 {
-		t.Fatalf("create task = %d", code)
+	ask := func(prompt, msgID string) (protocol.Task, string) {
+		t.Helper()
+		var task protocol.Task
+		if code := bd.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: proj, Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAsk,
+			Prompt: prompt, ClientMsgID: msgID, ProviderID: id, Model: "claude-sonnet-fake"}, &task); code/100 != 2 {
+			t.Fatalf("create task %q = %d", prompt, code)
+		}
+		if task.AgentDeviceID != "" || !strings.HasPrefix(task.Workdir, bd.home()) {
+			t.Fatalf("task = %+v", task)
+		}
+		bd.wait(task.ID, protocol.TaskIdle)
+		return task, lastText(bd.events(task.ID))
 	}
-	if task.AgentDeviceID != aInfo.DeviceID || task.ProviderID != id {
-		t.Fatalf("task = %+v", task)
+
+	// B's Claude Code runs on B, in the project, pointed at a loopback entry with a token for the key.
+	_, env := ask("[[env]]", "pv1")
+	if !strings.Contains(env, "ANTHROPIC_BASE_URL=http://127.0.0.1:") || !relayToken.MatchString(env) {
+		t.Fatalf("agent env on B = %q", env)
 	}
-	bd.wait(task.ID, protocol.TaskIdle)
-	got := lastText(bd.events(task.ID))
-	if !strings.Contains(got, "ANTHROPIC_BASE_URL=https://gw.example.com") || !strings.Contains(got, "ANTHROPIC_API_KEY=sk-int-secret") {
-		t.Fatalf("agent env on A = %q", got)
+	if strings.Contains(env, "sk-home-secret") || strings.Contains(env, "sk-user-gw") {
+		t.Fatalf("a key reached B's Claude Code: %q", env)
+	}
+	if _, cwd := ask("[[pwd]]", "pv1b"); cwd != "cwd: "+proj && cwd != "cwd: "+realOf(proj) {
+		t.Fatalf("Claude Code's cwd on B = %q, want %q", cwd, proj)
 	}
 	if anyFileNamed(bd.home(), "provider-secrets.json") {
 		t.Fatal("the key was copied to B")
 	}
 
-	// A chat on B borrows the provider too: the agent runs on A, while its files and commands stay in B's chat folder.
-	var chat protocol.Task
-	if code := bd.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Chat: true, Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAll,
-		Prompt: `[[mcp Write {"file_path":"note.txt","content":"from desk"}]]`, ClientMsgID: "pv3", ProviderID: id, Model: "claude-sonnet"}, &chat); code != 200 {
-		t.Fatalf("create chat = %d", code)
+	// A model request from B's Claude Code arrives at the provider carrying A's key, never B's token.
+	if _, got := ask("[[apimessage]]", "pv2"); !strings.Contains(got, "模型请求：200") {
+		t.Fatalf("relayed model request on B = %q", got)
 	}
-	if !chat.Chat || chat.AgentDeviceID != aInfo.DeviceID || !strings.HasPrefix(chat.Workdir, bd.home()) {
-		t.Fatalf("chat = %+v", chat)
+	arrived, err := os.ReadFile(seen)
+	if err != nil {
+		t.Fatal(err)
 	}
-	bd.wait(chat.ID, protocol.TaskIdle)
-	if got, err := os.ReadFile(filepath.Join(chat.Workdir, "note.txt")); err != nil || string(got) != "from desk" {
-		t.Fatalf("note.txt in B's chat folder = %q %v", got, err)
-	}
-	send(t, bd, "", chat.ID, "[[bash touch ran.txt]]", "pv4")
-	bd.wait(chat.ID, protocol.TaskIdle)
-	if _, err := os.Stat(filepath.Join(chat.Workdir, "ran.txt")); err != nil {
-		t.Fatalf("command did not run in B's chat folder: %v; last = %q", err, lastText(bd.events(chat.ID)))
-	}
-	if anyFileNamed(a.home(), "ran.txt") || anyFileNamed(a.home(), "note.txt") {
-		t.Fatal("the chat's files landed on A")
+	lines := strings.Split(strings.TrimSpace(string(arrived)), "\n")
+	if len(lines) != 1 || lines[0] != "sk-home-secret" {
+		t.Fatalf("keys the provider saw = %q", lines)
 	}
 
+	// With the forwarding device gone the task fails, and says what to do about it.
+	a.kill()
+	if _, got := ask("[[apimessage]]", "pv3"); !strings.Contains(got, "转发设备 desk 不在线；可以在设置里把这台改成本机直连") {
+		t.Fatalf("model request without the forwarding device = %q", got)
+	}
+
+	// Deleting the provider on A takes the choice away from B.
+	a.start()
+	eventually(t, "B sees A online again", seesA)
 	if code := a.do("DELETE", fmt.Sprintf("/v1/providers/%s?revision=%d", id, view.Provider.Revision), nil, nil); code/100 != 2 {
 		t.Fatalf("delete provider = %d", code)
 	}
 	if code := bd.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: proj, Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAsk,
-		Prompt: "hi", ClientMsgID: "pv2", ProviderID: id}, nil); code/100 == 2 {
+		Prompt: "hi", ClientMsgID: "pv4", ProviderID: id}, nil); code/100 == 2 {
 		t.Fatalf("task with a deleted provider = %d", code)
 	}
 }
+
+// realOf is path with its symlinks resolved (/var and /private/var on macOS).
+func realOf(path string) string {
+	real, _ := filepath.EvalSymlinks(path)
+	return real
+}
+
+// relayToken is what stands in for the key in a relayed task's environment: 32 random bytes in hex.
+var relayToken = regexp.MustCompile(`ANTHROPIC_API_KEY=[0-9a-f]{64} `)
 
 // TestAddProjectOnAnotherDevice: box (B) browses desk's (A) folders through its device proxy and adds one as a project there.
 func TestAddProjectOnAnotherDevice(t *testing.T) {
