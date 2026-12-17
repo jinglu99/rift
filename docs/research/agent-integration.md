@@ -255,3 +255,21 @@ tsnet（D1、D2、D4、F1）挪到 M3 开工前，iOS（R1、R6、D3）挪到 M4
 | 未验证 | 真机 5 分钟以上的后台；iOS（没有签名） |
 
 对 M4 的要求：回前台后的请求单次超时设短（3 秒）并重试，而不是一次等很久；界面在重试期间显示“正在重连”。复现：`prototypes/mobile-c/build.sh` 打 release APK，测试服务器生成加入命令后在 App 里粘贴。
+
+### 7.6 屏蔽宿主机的技能和 MCP、注入 Rift 的（2026-12-17，Claude Code 2.1.336、agy 1.5.32）
+
+只看 `init` / `available_commands` 里加载了什么，没有发模型请求。
+
+| 项 | 结论 |
+|---|---|
+| Claude Code `--settings` 里 `enabledPlugins:{"<插件>@<市场>":false}`、`skillOverrides:{"<名字>":"off"}` | 宿主机的插件和 `~/.claude/skills` 下的技能都不再加载；用户 `settings.json` 里的 `env`（含认证）照旧生效 |
+| Claude Code `--setting-sources project,local` | 不能用：同时丢掉 `~/.claude/settings.json` 里的 `env`，第三方端点的认证跟着丢 |
+| Claude Code `--safe-mode` / `--disable-slash-commands` | 不能用：前者连 MCP 一起关，后者连项目技能一起关 |
+| Claude Code `--strict-mcp-config` | 宿主机 MCP 不加载，但项目的 `.mcp.json` 也不加载，要显式经 `--mcp-config` 传回 |
+| Claude Code `--plugin-dir <目录>` | 目录里 `.claude-plugin/plugin.json` + `skills/<名字>`（可以是链接）即可注入，技能显示为 `rift:<名字>` |
+| agy `--include-default-customizations=false` | 不起作用，全局技能照样加载 |
+| agy `--gemini-dir <隔离目录>` | 只放 `antigravity-cli/antigravity-oauth-token`（链接）和 `settings.json`（复制）时，全局技能全部消失；`config/skills/<名字>` 的链接会被加载 |
+| agy MCP | 经 ACP `session/new` / `session/load` 的 `mcpServers` 传入（`name`、`command`、`args`、`env:[{name,value}]`） |
+| 未验证 | agy 在隔离目录里完整回答一轮、令牌刷新后链接是否仍有效（开发机所在地区 agy 不可用） |
+
+结论写进决策 [0114](../decisions/0114-agent-extensions.md)。

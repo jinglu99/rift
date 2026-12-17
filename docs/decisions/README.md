@@ -156,3 +156,4 @@
 | [0105](0105-add-project-on-another-device.md) | 可以给自己的其他设备添加项目：`GET /v1/folders` 浏览文件夹、`POST /v1/workdirs` 远程提供，只给设备主人；移除仍只在本机；部分取代 0040 | 生效 |
 | [0106](0106-design-overview-artboard.md) | 界面设计统一收进总览画板 `design-overview`，每个迭代收尾时更新；需求沟通阶段另起画板 | 生效 |
 | [0113](0113-docs-only-commits.md) | 只改文档和设计稿的提交不跑 `make check` 和 CI，直接提交；混了代码的照旧（0107–0112 已被待开发方案预留） | 生效 |
+| [0114](0114-agent-extensions.md) | 技能和 MCP 由 Rift 管理：每台设备一个库，宿主机上 Agent 自己装的默认不加载（按设备开关）；注入的技能目录只读放行；被分享用户只加载项目自带的；复制 MCP 连同密钥只走设备直连 | 生效 |

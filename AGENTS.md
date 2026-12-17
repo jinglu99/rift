@@ -33,6 +33,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `internal/token` | rift-server 签发、riftd 校验的身份令牌（决策 0013） |
 | `internal/sysload` | 本机 CPU、内存、磁盘负载（决策 0016） |
 | `internal/service` | 把 riftd 注册为后台服务（macOS launchd、Linux systemd 用户服务） |
+| `internal/extensions` | 技能和 MCP 库：扫描本机各 Agent 装的、链接导入、从其他设备复制导入、按设备开关算出任务要加载的（决策 0114） |
 | `internal/auth` | 判断请求来自谁：本地连接 = 设备主人；远程 = 双向 TLS 设备公钥 + 身份令牌 + 信任快照（走 tailnet 时额外检查标签） |
 | `internal/peerlink` | 设备 Ed25519 密钥、双向 TLS 1.3 加固与公钥固定、tsnet / 中转选路拨号、监听合并（决策 0048、0051） |
 | `internal/relay` | 服务端中转中心与设备中转客户端（控制连接 + 每流 WebSocket，决策 0050、0052） |
@@ -130,7 +131,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 - **OAuth 订阅路径**（Claude Code 订阅、agy 登录等）：凭证和模型请求不离开所在设备；**严格不设置 `ANTHROPIC_BASE_URL`，不转发 OAuth token（用单测硬校验）**。**第三方 API Key / 本地模型供应商**：允许在宿主机本机指向用户配置的端点或本机 `127.0.0.1` 代理；服务端（`rift-server`）绝不存任何 API Key 或令牌（决策 0071）。
 - 日志、SQLite、错误信息里不出现任何令牌或凭证。
 - riftd 对外（tailnet 和服务端中转）监听的所有接口必须经过双向 TLS 1.3 与 `auth.Remote`；新接口默认拒绝。只有本地 socket 视为设备主人。
-- 文件和命令操作必须检查工作目录白名单和分享规则。
+- 文件和命令操作必须检查工作目录白名单和分享规则。例外只有一条：Rift 注入的技能目录（和开关打开时宿主机上 Agent 的技能、插件目录）对只读工具放行，写入不放行（决策 0114）。
 
 ## 桌面端
 

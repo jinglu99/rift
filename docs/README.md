@@ -56,6 +56,7 @@
 | [device-rename.md](plans/device-rename.md) | 修改设备名，服务端为准（已确认，待开发，决策 0109） |
 | [device-settings.md](plans/device-settings.md) | 在设备页修改其他设备的设置、连接拓扑；远程更新为第二步（已确认，待开发，决策 0111、0112） |
 | [provider-proxy-and-key-sync.md](plans/provider-proxy-and-key-sync.md) | 模型供应商：转发模型请求、自动同步密钥、网页版与桌面端一致（已确认，待开发，决策 0107、0108、0110） |
+| [agent-extensions.md](plans/agent-extensions.md) | 技能和 MCP：Agent 默认只加载 Rift 为设备配置的，扫描本机各 Agent 全局装的一键导入，可从其他设备复制（已完成开发，待合入） |
 
 ## feedback
 
