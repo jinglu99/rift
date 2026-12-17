@@ -1,0 +1,17 @@
+  .nav { width: 232px; flex: none; background: var(--color-bg); border-right: 1px solid var(--color-separator); display: flex; flex-direction: column; }
+  .back { display: flex; align-items: center; gap: 6px; margin: 20px 12px 0; padding: 6px 8px; border-radius: 8px; color: var(--color-ink-2); font-weight: 500; }
+  .back .wait { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--color-ink-3); font-weight: 400; }
+  .back .wait .dot { background: var(--color-awaiting); }
+  .find { margin: 16px 12px 8px; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: var(--color-fill); color: var(--color-ink-3); }
+  .list { padding: 4px 12px; display: flex; flex-direction: column; gap: 2px; }
+  .it { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; color: var(--color-ink-2); }
+  .it ryugi-icon { color: var(--color-ink-3); }
+  .it .n { margin-left: auto; font-size: 12px; color: var(--color-ink-3); font-variant-numeric: tabular-nums; }
+  .it.on { background: var(--color-surface); color: var(--color-ink); font-weight: 600; box-shadow: 0 0 0 1px var(--color-separator), 0 1px 2px var(--color-shadow); }
+  .it.on ryugi-icon { color: var(--color-ink); }
+  .sep { height: 1px; background: var(--color-separator); margin: 8px 10px; opacity: .7; }
+  .foot { margin-top: auto; padding: 14px 22px; font-size: 12px; color: var(--color-ink-3); }
+
+  .main { flex: 1; overflow: hidden; }
+  .page { max-width: 880px; margin: 0 auto; padding: 44px 48px; }
+  .head { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 24px; }

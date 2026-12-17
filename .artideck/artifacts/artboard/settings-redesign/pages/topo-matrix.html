@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="shell.css">
+<link rel="stylesheet" href="nav-a.css">
+<link rel="stylesheet" href="topo.css">
+</head>
+<body>
+<div class="win" data-on="devices">
+  <aside class="nav">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <div class="back"><ryugi-icon name="arrow-left" size="15"></ryugi-icon>返回任务<span class="wait"><span class="dot"></span>1 个等你处理</span></div>
+    <div class="find"><ryugi-icon name="search" size="14"></ryugi-icon>搜索设置</div>
+    <div class="list">
+      <div class="it" data-k="general"><ryugi-icon name="sliders-horizontal" size="16"></ryugi-icon>通用</div>
+      <div class="it" data-k="projects"><ryugi-icon name="folder" size="16"></ryugi-icon>项目<span class="n">6</span></div>
+      <div class="it" data-k="devices"><ryugi-icon name="monitor-smartphone" size="16"></ryugi-icon>设备<span class="n">3 台在线</span></div>
+      <div class="it" data-k="profiles"><ryugi-icon name="bot" size="16"></ryugi-icon>Agent 配置<span class="n">4</span></div>
+      <div class="it" data-k="providers"><ryugi-icon name="plug" size="16"></ryugi-icon>模型供应商<span class="n">3</span></div>
+      <div class="sep"></div>
+      <div class="it" data-k="account"><ryugi-icon name="circle-user" size="16"></ryugi-icon>账号</div>
+      <div class="it" data-k="users"><ryugi-icon name="users" size="16"></ryugi-icon>用户<span class="n">管理员</span></div>
+      <div class="sep"></div>
+      <div class="it" data-k="about"><ryugi-icon name="info" size="16"></ryugi-icon>关于</div>
+    </div>
+    <div class="foot">⌘, 打开设置 · Esc 返回</div>
+  </aside>
+
+  <main class="main">
+    <div class="page wide">
+      <div class="head">
+        <div>
+          <h1>设备</h1>
+          <p>你账号下所有设备之间现在怎么连。每台设备每分钟报告一次，线上的说明是最近一次的情况。</p>
+        </div>
+        <div class="seg"><span>列表</span><span class="on">拓扑</span></div>
+      </div>
+      <div class="mx">
+        <table>
+          <tr><th></th><th><ryugi-icon name="laptop" size="14"></ryugi-icon>mbp<small>本机</small></th><th><ryugi-icon name="server" size="14"></ryugi-icon>gpu-box</th><th><ryugi-icon name="monitor" size="14"></ryugi-icon>office-mini</th><th><ryugi-icon name="smartphone" size="14"></ryugi-icon>Pixel 8</th><th class="offc"><ryugi-icon name="hard-drive" size="14"></ryugi-icon>home-nas</th></tr>
+          <tr><th><ryugi-icon name="laptop" size="14"></ryugi-icon>mbp<small>本机</small></th><td class="self">—</td><td><span class="pill direct sel">直连</span></td><td><span class="pill direct">直连</span></td><td><span class="pill srv">服务端中转</span></td><td class="offc">离线</td></tr>
+          <tr><th><ryugi-icon name="server" size="14"></ryugi-icon>gpu-box</th><td><span class="pill direct">直连</span></td><td class="self">—</td><td><span class="pill ts">Tailscale 中转</span></td><td><span class="pill srv">服务端中转</span></td><td class="offc">离线</td></tr>
+          <tr><th><ryugi-icon name="monitor" size="14"></ryugi-icon>office-mini</th><td><span class="pill direct">直连</span></td><td><span class="pill ts">Tailscale 中转</span></td><td class="self">—</td><td><span class="pill srv">服务端中转</span></td><td class="offc">离线</td></tr>
+          <tr><th><ryugi-icon name="smartphone" size="14"></ryugi-icon>Pixel 8</th><td><span class="pill srv">服务端中转</span></td><td><span class="pill srv">服务端中转</span></td><td><span class="pill srv">服务端中转</span></td><td class="self">—</td><td class="offc">离线</td></tr>
+          <tr class="offr"><th><ryugi-icon name="hard-drive" size="14"></ryugi-icon>home-nas<small>离线 · 2 小时前</small></th><td>离线</td><td>离线</td><td>离线</td><td>离线</td><td class="self">—</td></tr>
+        </table>
+        <div class="mxside">
+          <div class="srvrow"><ryugi-icon name="cloud" size="16"></ryugi-icon><div><b>rift-server</b><span>4 台在线设备都连着服务端 · 中转可用 · Tailscale 可用</span></div></div>
+          <div class="legend row">
+            <div><i class="sw direct"></i><b>直连</b><span>经 Tailscale 点对点</span></div>
+            <div><i class="sw ts"></i><b>Tailscale 中转</b><span>经 Tailscale 中转节点</span></div>
+            <div><i class="sw srv"></i><b>服务端中转</b><span>经 rift-server，全程加密</span></div>
+          </div>
+          <div class="tip"><ryugi-icon name="lightbulb" size="14"></ryugi-icon><span>Pixel 8 没有加入 Tailscale，和其他设备只能走服务端中转。</span></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="stack.js"></script>
+</body>
+</html>

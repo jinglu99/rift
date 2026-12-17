@@ -1,0 +1,268 @@
+{
+  "version": 1,
+  "title": "设置页改版",
+  "activePage": "settings",
+  "pages": [
+    {
+      "id": "settings",
+      "name": "设置"
+    }
+  ],
+  "boards": {
+    "now": {
+      "type": "image",
+      "src": "pages/now-devices.png",
+      "page": "settings",
+      "w": 1280,
+      "title": "现在：设备页（参照）",
+      "h": 800,
+      "x": 0,
+      "y": 530
+    },
+    "dir-a": {
+      "file": "pages/a-refined.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 2600,
+      "title": "A 精修：结构不变，加图标、页头说明，每行一眼看完",
+      "x": 0,
+      "y": 1762
+    },
+    "dir-b": {
+      "file": "pages/b-dashboard.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 2600,
+      "title": "B 看板：每项一张卡片，状态和关键数字放大",
+      "x": 1360,
+      "y": 1762
+    },
+    "dir-c": {
+      "file": "pages/c-system.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 2600,
+      "title": "C 系统设置风：彩色图标导航、居中分组列表",
+      "x": 2720,
+      "y": 1762
+    },
+    "now-providers": {
+      "type": "image",
+      "src": "pages/now-providers.png",
+      "page": "settings",
+      "w": 1280,
+      "title": "现在：模型供应商页（参照）",
+      "h": 800,
+      "x": 1360,
+      "y": 530
+    },
+    "now-profiles": {
+      "type": "image",
+      "src": "pages/now-profiles.png",
+      "page": "settings",
+      "w": 1280,
+      "title": "现在：Agent 配置页（参照）",
+      "h": 800,
+      "x": 2720,
+      "y": 530
+    },
+    "topo-graph": {
+      "file": "pages/topo-graph.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 800,
+      "title": "拓扑图：按参考图，本机居中，离线在左，在线按连接方式分组在右",
+      "x": 0,
+      "y": 5060
+    },
+    "topo-matrix": {
+      "file": "pages/topo-matrix.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 800,
+      "title": "连接表：设备 × 设备，每格写连接方式",
+      "x": 1360,
+      "y": 5060
+    },
+    "r2-other": {
+      "file": "pages/device.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 1672,
+      "title": "其他设备（gpu-box，已改名“家里的 4090”）：所有可改的设置都在这一页",
+      "props": {
+        "view": "other"
+      },
+      "x": 0,
+      "y": 6558
+    },
+    "r2-local": {
+      "file": "pages/device.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 1428,
+      "title": "本机：后台服务随桌面端更新；有密钥的供应商可以关掉“替其他设备转发”",
+      "props": {
+        "view": "local"
+      },
+      "x": 1360,
+      "y": 6558
+    },
+    "r2-rename": {
+      "file": "pages/device.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 800,
+      "title": "改名：点铅笔，标题变成输入框；重名时提示",
+      "props": {
+        "view": "rename"
+      },
+      "x": 0,
+      "y": 8662
+    },
+    "r2-remove": {
+      "file": "pages/device.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 800,
+      "title": "移除项目：项目行的更多操作里",
+      "props": {
+        "view": "remove"
+      },
+      "x": 2720,
+      "y": 8662
+    },
+    "r2-updating": {
+      "file": "pages/device.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 1732,
+      "title": "空闲时更新：等任务跑完再更新，可取消（第二步再做）",
+      "props": {
+        "view": "updating"
+      },
+      "x": 0,
+      "y": 9622
+    },
+    "r2-shared": {
+      "file": "pages/device.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 800,
+      "title": "别人分享给我的设备：只看状态和 Agent",
+      "props": {
+        "view": "shared"
+      },
+      "x": 1360,
+      "y": 9622
+    }
+  },
+  "groups": {
+    "ref": {
+      "title": "现在的样子",
+      "boards": [
+        "now",
+        "now-providers",
+        "now-profiles"
+      ]
+    },
+    "q1": {
+      "title": "设置页整体走哪个方向？",
+      "boards": [
+        "dir-a",
+        "dir-b",
+        "dir-c"
+      ],
+      "choose": true,
+      "recommend": "dir-a"
+    },
+    "q-topo": {
+      "title": "设备之间的连接怎么展示？",
+      "boards": [
+        "topo-graph",
+        "topo-matrix"
+      ],
+      "choose": true,
+      "recommend": "topo-graph",
+      "round": "round-topo"
+    },
+    "r2-pages": {
+      "title": "单台设备页",
+      "boards": [
+        "r2-other",
+        "r2-local"
+      ],
+      "round": "round-2"
+    },
+    "r2-states": {
+      "title": "改名、移除项目、更新、分享给我的设备",
+      "boards": [
+        "r2-rename",
+        "r2-remove",
+        "r2-updating",
+        "r2-shared"
+      ],
+      "columns": 3,
+      "round": "round-2"
+    }
+  },
+  "notes": {
+    "round-1": {
+      "kind": "title",
+      "page": "settings",
+      "text": "设置页改版 · 第 1 轮：整体方向",
+      "description": "每个方向都画了设备、模型供应商、Agent 配置三页（竖着排），颜色字体只用现有变量；模型供应商页已按新方案画出“经 X 转发”和“同步密钥”。在画板上选一个方向并提交，或在评论里说想混搭哪几处；没选的我按推荐处理。选定后下一轮细化单台设备（含改名）、编辑页等。",
+      "x": 0,
+      "y": 0
+    },
+    "why": {
+      "kind": "sticky",
+      "page": "settings",
+      "beside": "q1",
+      "text": "推荐 A：和任务界面同一套语言，8 个分类都能套用；供应商的“哪台设备怎么连”嵌在卡片下方，Agent 配置一行看清 Agent、额度、模型。B 的设备和供应商很出彩，但全是开关的页面套不上；C 最像 macOS，但彩色方块和 Rift 现在克制的风格不搭，信息也被拆得最散。",
+      "x": 4128,
+      "y": 1762
+    },
+    "round-topo": {
+      "kind": "title",
+      "page": "settings",
+      "text": "设备连接拓扑",
+      "description": "已定：拓扑图，按负责人给的参考图样式。本机是中间的圆形节点；左边离线设备用灰色点线汇过来，可收起；右边在线设备按直连 / Tailscale 中转 / 服务端中转分组，曲线连到本机，线上写方式和延迟。只看本机视角，不画 rift-server，不画其他设备之间的连接。",
+      "x": 0,
+      "y": 4530
+    },
+    "why-topo": {
+      "kind": "sticky",
+      "page": "settings",
+      "beside": "q-topo",
+      "text": "已定：参考图样式。直连用蓝色虚线并高亮那台设备，Tailscale 中转深灰虚线，服务端中转灰色点线，离线浅灰点线。",
+      "x": 2768,
+      "y": 5060
+    },
+    "round-2": {
+      "kind": "title",
+      "page": "settings",
+      "text": "设置页改版 · 第 2 轮：单台设备",
+      "description": "方向 A 已定。在「设置 → 设备」点开任意一台自己的设备，就能改它的名字、项目、模型供应商、对话文件夹、后台服务和终端开关（方案 device-settings.md、device-rename.md）。连接拓扑见上面一轮，已经是 A 的样式。有意见直接在画板上评论。",
+      "x": 0,
+      "y": 6028
+    },
+    "why-2": {
+      "kind": "sticky",
+      "page": "settings",
+      "beside": "r2-pages",
+      "text": "我的判断：本机和其他设备用同一页，只是本机没有“连接方式”“正在使用”和“移除这台设备”，后台服务写“随桌面端更新”。负责人 2026-12-17 改定：密钥自动同步到所有电脑和服务器，没有同步按钮；每台默认经设置供应商的设备转发，可在路由里改成本机直连。“允许替其他设备转发”放在有密钥那台设备的供应商行上。远程更新放到第二步，只对安装脚本装的服务器显示。网页版的设备页、模型供应商、Agent 配置与桌面端相同，只是网页版不能填写密钥、不显示拓扑。",
+      "x": 2768,
+      "y": 6558
+    },
+    "r2-ok": {
+      "kind": "sticky",
+      "page": "settings",
+      "beside": "r2-states",
+      "color": "#E6F4EA",
+      "text": "已定（负责人 2026-12-17）：第 2 轮单台设备页按这里的稿子做。",
+      "x": 4128,
+      "y": 8662
+    }
+  }
+}

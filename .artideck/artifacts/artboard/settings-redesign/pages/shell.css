@@ -1,0 +1,21 @@
+html, body { margin: 0; height: 100%; }
+body { background: var(--color-bg); color: var(--color-ink); font: 13px/1.5 var(--font-sans); -webkit-font-smoothing: antialiased; }
+* { box-sizing: border-box; }
+.win { display: flex; height: 800px; width: 1280px; overflow: hidden; }
+.traffic { display: flex; gap: 8px; padding: 18px 16px 0; }
+.traffic i { width: 12px; height: 12px; border-radius: 50%; background: var(--color-separator); display: block; }
+.mono { font-family: var(--font-mono); }
+.dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex: none; }
+.dot.on { background: var(--color-done); }
+.dot.off { background: var(--color-separator); }
+.dot.warn { background: var(--color-attention); }
+.muted { color: var(--color-ink-3); }
+.meter { height: 4px; border-radius: 2px; background: var(--color-fill); overflow: hidden; }
+.meter b { display: block; height: 100%; background: var(--color-ink-2); border-radius: 2px; }
+.meter b.hot { background: var(--color-attention); }
+button { font: inherit; color: inherit; }
+.btn { border: 1px solid var(--color-separator); background: var(--color-surface); border-radius: 8px; padding: 5px 12px; font-weight: 500; cursor: pointer; }
+.btn.primary { background: var(--color-ink); color: var(--color-on-ink); border-color: var(--color-ink); }
+.stack { display: flex; flex-direction: column; gap: 48px; background: var(--color-bg); }
+.stack .win { box-shadow: 0 0 0 1px var(--color-separator); }
+.cap { font: 600 13px var(--font-sans); color: var(--color-ink-3); padding: 0 4px; margin-bottom: -36px; }

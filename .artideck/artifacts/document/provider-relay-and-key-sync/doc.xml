@@ -1,0 +1,651 @@
+<doc>
+  <h1 id="Fw7HjnXH">模型供应商：转发模型请求、自动同步密钥、网页版一致</h1>
+  <p id="RzyW8q_m">M5-B 模型供应商的改进方案。仓库内同步副本：<code>docs/plans/provider-proxy-and-key-sync.md</code>。状态：已确认（负责人 2026-12-17），之后和修改设备名、设备设置一起开发。</p>
+  <alert id="LRMK1A8c" type="warning">
+    <p><b>2026-12-17 负责人改定（以本段和仓库 md 为准）</b>：</p>
+    <ul>
+      <li>不显示「同步密钥」按钮：密钥<b>默认自动同步</b>到账号里所有电脑和服务器，改了密钥也自动跟随；服务端只记密钥版本号，不存密钥。</li>
+      <li>使用方式默认仍是<b>经设置供应商的设备转发</b>，可以按设备在路由里手动改为<b>本机直连</b>。</li>
+      <li>新增 PX-7：网页版的「模型供应商」「Agent 配置」与桌面端一致；添加供应商和填写密钥仍只在桌面端（服务端不经手密钥）。</li>
+    </ul>
+    <p>下文第 4.2 节、接口表里的 <code>sync-key</code> 和同步按钮已作废；完整细节（同步规则、接口、失败情况、测试）见 <code>docs/plans/provider-proxy-and-key-sync.md</code>。</p>
+  </alert>
+  <h2 id="Z2gh7cKw">需要你决定</h2>
+  <p id="wscixzzV">同步密钥要不要 6 位确认码（决策 0071 第 2 条原计划要）？ <ask id="key-sync-code" recommend="no-code"><option value="no-code" hint="两台设备都是同账号、双向 TLS 固定公钥；在源设备上主动点击即确认">不要确认码</option><option value="code" hint="两台设备都要做配对输码界面，接口拆成两步，工作量明显变大">要 6 位确认码</option></ask></p>
+  <p id="CtwxoSoF">整体方案是否可以开工？ <ask id="approve-plan" recommend="go"><option value="go">可以开工</option><option value="revise">要改，见评论</option></ask></p>
+  <h2 id="AKX9Phhu">1. 背景：为什么改</h2>
+  <p id="R3W1H-zL">现在一台没有密钥的设备使用模型供应商时走 <code>via</code>：整个 Claude Code 搬到有密钥的设备上运行，文件和命令经 <code>remoteagent</code> 的 MCP 工具转回执行设备（M5-A 的 Cindy 式做法）。实际使用中 Agent 不像在本地一样工作：</p>
+  <ul id="d5zmdmqu">
+    <li id="ms_vKWLq"><b>找不到文件</b>：Claude Code 的工作目录是对方设备上的影子目录（<code>~/.rift/remote-runs/…</code>），它拼出的绝对路径在执行设备上不存在。</li>
+    <li id="KRGRPKXz"><b>环境变了</b>：系统提示里的系统、目录、git 状态是对方设备的；替代的 <code>Bash</code> 每次都是新的 <code>sh -c</code>，没有登录 shell 的 PATH，<code>cd</code> 不保留，不能后台运行。</li>
+    <li id="6xLnGBFW"><b>skills 有问题</b>：只同步了 <code>CLAUDE.md</code>、<code>AGENTS.md</code>；<code>.claude/</code> 下的 skills、命令、子 Agent、hooks 和本机 MCP 都没有。</li>
+  </ul>
+  <p id="Rj9pc1oJ">根源是 Agent 进程和文件、命令不在同一台机器上，逐个补替代工具补不完。考虑过的其他做法：</p>
+  <table id="Q09U1hgx">
+    <tr>
+      <th>
+        <p>做法</p>
+      </th>
+      <th>
+        <p>结论</p>
+      </th>
+    </tr>
+    <tr>
+      <td>
+        <p>增强 Cindy 式工具转发（路径映射、常驻 shell、对齐内置工具参数）</p>
+      </td>
+      <td>
+        <p>能缓解，但要一直追 Claude Code 内置工具的变化，做不到彻底像本地</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>把执行设备的项目挂载到 Agent 设备的同一路径，Bash 经 <code>CLAUDE_CODE_SHELL_PREFIX</code> 转回</p>
+      </td>
+      <td>
+        <p>留作订阅借用的后续方向，需要先验证；macOS 挂载较重</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>内嵌 magpie（yetone/magpie）</p>
+      </td>
+      <td>
+        <p>不内嵌：代码全在 <code>internal/</code> 无法当库用，二进制约 95MB 且几乎每天发版；它的 Claude 订阅桥接靠往 Claude Code 注入代码并锁版本，且有服务条款风险；账号、鉴权、遥测与 Rift 重叠</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><b>Agent 在执行设备运行，只转发模型请求；或把密钥同步过去</b></p>
+      </td>
+      <td>
+        <p><b>采用</b>（负责人 2026-12-17 确认）。只适用于 API Key 和本地模型，订阅受 OAuth 红线约束不变</p>
+      </td>
+    </tr>
+  </table>
+  <h2 id="c3f63xu5">2. 目标与演示场景</h2>
+  <p id="0FUp2LxE">API Key 和本地模型这类供应商改成两种方式，<b>Agent 一律在执行设备上用原版 Claude Code 运行</b>：</p>
+  <ol id="QsKzT_9P">
+    <li id="T0R9ezYM"><b>转发模型请求</b>：执行设备没有密钥时，执行设备上的 Claude Code 把模型请求发给本机 riftd，riftd 经设备之间的双向 TLS 连接转给有密钥的设备，由它加上密钥发往供应商。密钥不离开它所在的设备。</li>
+    <li id="aRhi8a82"><b>同步密钥</b>：用户在有密钥的设备上把密钥发到自己的另一台设备，那台设备从此直接连接供应商。</li>
+  </ol>
+  <p id="jQO2liUW">演示：</p>
+  <ul id="jqk8LKgV">
+    <li id="aAwXwIbC">转发：Mac A 上添加「智谱 glm」并填密钥；在 Linux 服务器 B 的项目里新建任务、额度选「智谱 glm」→ Claude Code 在 B 上运行，cwd 是 B 上的项目目录，能用项目里的 skills，<code>Bash</code> 用 B 的登录 shell 环境 → 模型请求经 A 发往智谱，B 上任何地方都找不到密钥。</li>
+    <li id="LvOED6tM">同步密钥：在 A 的「设置 → 模型供应商 → 智谱 glm」里，B 那一行点「同步密钥」→ B 变成「直接连接」→ A 关机后 B 上的任务照常可用。</li>
+  </ul>
+  <h2 id="XMmmn6rY">3. 功能点</h2>
+  <table id="MH2SUiym">
+    <tr>
+      <th>
+        <p>编号</p>
+      </th>
+      <th>
+        <p>功能点</p>
+      </th>
+      <th>
+        <p>验收标准</p>
+      </th>
+    </tr>
+    <tr>
+      <td>
+        <p>PX-1</p>
+      </td>
+      <td>
+        <p>有密钥的设备提供转发接口</p>
+      </td>
+      <td>
+        <p>远程监听新增 <code>POST /v1/provider-relay/{id}/v1/messages</code> 和 <code>…/v1/messages/count_tokens</code>：只接受同账号本人的设备（<code>Owner &amp;&amp; !Delegated</code>），本机必须有这个供应商的密钥（<code>local_model</code> 无密钥也可）；请求体原样发往该供应商 <code>base_url</code> 下对应路径，换上本机密钥，响应（含 SSE 流）边收边回；其他路径 404；被分享用户、代办请求 403；本机没密钥 409「这台设备没有这个供应商的密钥」</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>PX-2</p>
+      </td>
+      <td>
+        <p>执行设备本机转发入口</p>
+      </td>
+      <td>
+        <p>riftd 在 <code>127.0.0.1</code> 随机端口开一个只给 Claude Code 用的入口；每次启动供应商任务分配一个随机令牌，令牌当作 Claude Code 的密钥（经现有 <code>apiKeyHelper</code>）；令牌只绑“任务 + 供应商”，每个请求都重新解析本机路由找到转发设备，再经 peerlink 发给它的 PX-1（换转发设备立即生效）；令牌不认识 401；路由已不是 <code>via</code> 时返回错误并结束进程，下一轮按直连启动；进程结束后令牌失效</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>PX-3</p>
+      </td>
+      <td>
+        <p><code>via</code> 改为转发</p>
+      </td>
+      <td>
+        <p><code>via</code> 路由的任务不再在对方设备上开 Agent：<code>tasks</code> 在执行设备本机启动 Claude Code，<code>ANTHROPIC_BASE_URL</code> 指向 PX-2 的入口；新建任务选了供应商时不再出现“Agent 设备”；cwd、环境、<code>.claude/</code> 配置全部是执行设备本机的</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>PX-4</p>
+      </td>
+      <td>
+        <p>自动同步密钥</p>
+      </td>
+      <td>
+        <p><b>（已改为自动同步）</b>服务端记 <code>key_revision</code>；持有当前版本密钥的设备自动推给本账号其他在线的电脑和服务器（<code>PUT /v1/provider-key/{id}</code>，只接受本人的电脑或服务器，不接受网页网关），接收方不改路由。以下为作废的原方案：本地 socket 新增 <code>POST /v1/providers/{id}/sync-key</code>（<code>{&quot;device_id&quot;: &quot;…&quot;}</code>）：本机必须有密钥，目标必须是本账号的电脑或服务器（不是手机、不是本机），只支持 <code>api_anthropic</code>；本机经 peerlink 调目标设备的远程接口 <code>PUT /v1/provider-key/{id}</code>（<code>Owner &amp;&amp; !Delegated</code>，请求体 <code>{&quot;api_key&quot;: &quot;…&quot;}</code>），目标设备存进自己的 <code>provider-secrets.json</code> 并把自己的路由显式设为 <code>direct</code>；成功后返回最新的供应商视图</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>PX-5</p>
+      </td>
+      <td>
+        <p>路由选择与界面</p>
+      </td>
+      <td>
+        <p><b>（已改）</b>路由选项「经 X 转发（默认）/ 本机直连 / 不使用」，没有同步按钮；本机直连但还没收到密钥时提示会自动同步。以下为作废的原方案：桌面端「模型供应商」编辑页的设备列表：本机有密钥时，本账号其他电脑和服务器中路由不是显式 <code>direct</code> 的那些行出现「同步密钥」按钮；点击后弹确认（“密钥会保存到那台设备上，之后它直接连接供应商”），成功后这一行变成「直接连接」；“借用某台”的说明改为“模型请求经 X 转发，Agent 在本机运行”</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>PX-6</p>
+      </td>
+      <td>
+        <p>移除旧的 <code>via</code> 托管入口</p>
+      </td>
+      <td>
+        <p>删除 <code>remoteagent</code> 打开请求里 <code>provider_id</code> 的处理，不保留新旧版本过渡；已有的旧 <code>via</code> 任务继续发消息时提示“这个任务用的是旧的借用方式，请新建一个任务”；对方是旧版本（新接口返回 404）时提示“X 上的 Rift 版本太旧，请先更新”</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>PX-7</p>
+      </td>
+      <td>
+        <p>网页版和桌面端一致</p>
+      </td>
+      <td>
+        <p>网页版供应商页经一台在线的自己的电脑或服务器读写（优先主设备），能看列表和各设备路由、改路由、测试、改名称 / 地址 / 模型、删除；请求里不能带密钥；添加供应商和填写密钥只在桌面端。网页版 Agent 配置能选供应商和它的模型</p>
+      </td>
+    </tr>
+  </table>
+  <h3 id="qts6t081">不做的事</h3>
+  <ul id="BnQYArtn">
+    <li id="NHng7XcZ"><b>本次只做 API Key 和本地模型的转发与同步；订阅（Claude Code 登录、agy 登录）这次不动</b>：借用别的设备的订阅暂时仍走现有 <code>remoteagent</code>，长期方向见下一节。</li>
+    <li id="KNFJS5uW">不内嵌 magpie，不做 OpenAI ↔ Anthropic 协议转换。</li>
+    <li id="bIqKTKUC">不给被分享用户用供应商（沿用 0073 第 7 条）。</li>
+    <li id="Hay-HR_O">主设备离线时其他设备不自动改用本机直连，提示用户手动改。</li>
+    <li id="zRrGnG-X"><code>local_model</code> 不能同步密钥（地址是 home 设备的回环地址），只能转发。</li>
+    <li id="vdDkVi-0">手机端供应商页不改。</li>
+    <li id="GcYprG0Y">不做多级转发：PX-1 只用本机密钥直接发往供应商。</li>
+  </ul>
+  <h3 id="TK49tmmW">长期方向：订阅共享</h3>
+  <p id="Axn7VSW1">负责人 2026-12-17 确认：短期只实现 API Key 的转发和同步；长期仍要支持订阅（Claude Code 登录等）跨设备共享，在两条路线中选一条，届时另写方案：</p>
+  <ul id="thsvihPo">
+    <li id="ApYB39Hw"><b>Cindy 路线</b>：Agent 跑在订阅所在的设备上，文件和命令转回执行设备。要做到“像本地一样”，需要补齐路径映射、执行设备环境说明、与内置工具对齐的替代工具、常驻 shell、同步 <code>.claude/</code> 配置；或改成把项目挂载到同一路径，Bash 经 <code>CLAUDE_CODE_SHELL_PREFIX</code> 转回执行设备（需先验证）。</li>
+    <li id="ijLaIPQ5"><b>magpie 路线</b>：订阅所在设备上运行 magpie（或自研同类桥接），由真正的 <code>claude</code> 回答，执行设备上的 Claude Code 的工具经 MCP 桥接回来。体验最接近本地，但要调整 OAuth 红线（执行设备会设置 <code>ANTHROPIC_BASE_URL</code>，凭证仍不离开订阅所在设备），并承担服务条款风险和对 magpie / Claude Code 版本的依赖。</li>
+  </ul>
+  <p id="0tME4AAJ">本次的设计为长期方向留好位置：PX-2 的本机入口和 PX-1 的设备间转发与模型协议无关，将来走 magpie 路线时可以把转发目标换成订阅设备上的桥接。</p>
+  <h2 id="Y1oFWilQ">4. 技术方案</h2>
+  <h3 id="y66yFPns">4.1 转发流程</h3>
+  <p id="jC8HO4Oc">执行设备 B 没有密钥，A 有：</p>
+  <mermaid id="Eu0OEagw">sequenceDiagram
+  participant CC as B 上的 Claude Code
+  participant RB as B 的 riftd（本机入口）
+  participant RA as A 的 riftd（PX-1）
+  participant P as 供应商
+  CC-&gt;&gt;RB: POST 127.0.0.1:port/v1/messages（x-api-key=令牌）
+  RB-&gt;&gt;RB: 令牌 → 任务 + 供应商；解析路由得到转发设备 A
+  RB-&gt;&gt;RA: peerlink 双向 TLS：POST /v1/provider-relay/{id}/v1/messages
+  RA-&gt;&gt;RA: auth.Remote：同账号本人设备；读本机密钥
+  RA-&gt;&gt;P: POST {base_url}/v1/messages（x-api-key=A 的密钥）
+  P--&gt;&gt;RA: SSE 流
+  RA--&gt;&gt;RB: 原样流回
+  RB--&gt;&gt;CC: 原样流回</mermaid>
+  <h3 id="X5ATltSO">4.2 同步密钥流程（已作废，改为自动同步，见顶部说明）</h3>
+  <mermaid id="Y5KKUlGF">sequenceDiagram
+  participant D as A 的桌面端
+  participant RA as A 的 riftd
+  participant RB as B 的 riftd
+  participant S as rift-server
+  D-&gt;&gt;RA: 本地 socket POST /v1/providers/{id}/sync-key {device_id: B}
+  RA-&gt;&gt;RB: peerlink 双向 TLS：PUT /v1/provider-key/{id} {api_key}
+  RB-&gt;&gt;RB: Secrets.Set；SetRoute(B, direct)
+  RB-&gt;&gt;S: PUT /v1/provider-routes（只有模式，没有密钥）
+  RB--&gt;&gt;RA: 200
+  RA--&gt;&gt;D: 最新 ProviderView</mermaid>
+  <h3 id="Mo9-BeJS">4.3 协议和接口</h3>
+  <p id="FnBTVXgm"><code>internal/protocol/provider.go</code> 新增两个类型（只新增，<code>protocol.Version</code> 不变），<code>shared/types.ts</code> 同步：</p>
+  <codeblock id="xKkBEt1Y" lang="go">// SyncProviderKeyRequest asks this device to send its key for a provider to another device of the account.
+type SyncProviderKeyRequest struct {
+	DeviceID string `json:&quot;device_id&quot;`
+}
+
+// ProviderKeyPush is the body of PUT /v1/provider-key/{id} between two devices of one account.
+type ProviderKeyPush struct {
+	APIKey string `json:&quot;api_key&quot;`
+}</codeblock>
+  <table id="5CKK2jOT">
+    <tr>
+      <th>
+        <p>接口</p>
+      </th>
+      <th>
+        <p>监听</p>
+      </th>
+      <th>
+        <p>鉴权</p>
+      </th>
+      <th>
+        <p>说明</p>
+      </th>
+    </tr>
+    <tr>
+      <td>
+        <p><code>POST /v1/provider-relay/{id}/v1/messages</code>、<code>…/count_tokens</code></p>
+      </td>
+      <td>
+        <p>远程</p>
+      </td>
+      <td>
+        <p><code>Owner &amp;&amp; !Delegated</code></p>
+      </td>
+      <td>
+        <p>PX-1；请求体上限 32 MiB；响应头只回传 <code>Content-Type</code>、<code>request-id</code>、<code>anthropic-*</code>、<code>retry-after</code>、<code>x-ratelimit-*</code></p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>POST /v1/providers/{id}/sync-key</code></p>
+      </td>
+      <td>
+        <p>本地 socket</p>
+      </td>
+      <td>
+        <p>设备主人</p>
+      </td>
+      <td>
+        <p>PX-4 发起；404 供应商不存在；409 本机没有密钥 / 是 <code>local_model</code> / 目标是手机或本机；502 目标不在线或拒绝</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>PUT /v1/provider-key/{id}</code></p>
+      </td>
+      <td>
+        <p>远程</p>
+      </td>
+      <td>
+        <p><code>Owner &amp;&amp; !Delegated</code></p>
+      </td>
+      <td>
+        <p>PX-4 接收；严格解码；密钥为空 400；供应商不存在 404；类型不是 <code>api_anthropic</code> 409</p>
+      </td>
+    </tr>
+  </table>
+  <p id="qVQ7JdfN">执行设备本机入口（PX-2）是单独的 <code>http.Server</code>，只绑 <code>127.0.0.1:0</code>，只认两条 Messages 路径，按 <code>x-api-key</code>（或 <code>Authorization: Bearer</code>）里的令牌查表。</p>
+  <h3 id="iSrf2A0B">4.4 数据存储</h3>
+  <ul id="dn9pgqCl">
+    <li id="V9QSVyNR">不新增表、不改服务端：路由仍是 <code>direct</code> / <code>via</code> / <code>off</code>，<code>via</code> 的含义从“Agent 在那台设备跑”改为“模型请求经那台设备转发”。</li>
+    <li id="yfyFOuff">同步过来的密钥与手填的一样存在 <code>provider-secrets.json</code>（0600），退出登录时清空。</li>
+    <li id="YeCVG9M0">转发令牌只在内存里，riftd 重启即失效。</li>
+  </ul>
+  <h3 id="InbYhAxU">4.5 模块改动</h3>
+  <table id="lDHB-nre">
+    <tr>
+      <th>
+        <p>包 / 目录</p>
+      </th>
+      <th>
+        <p>改动</p>
+      </th>
+    </tr>
+    <tr>
+      <td>
+        <p><code>internal/providers</code></p>
+      </td>
+      <td>
+        <p>新增 <code>relay.go</code>：PX-1 转发处理（复用 <code>probe.go</code> 不跟随重定向、只发往 <code>base_url</code> 的规则）、PX-2 本机入口和令牌表；<code>Launch</code> 的 <code>via</code> 分支返回指向本机入口的 <code>Env</code>；新增 <code>SyncKey</code>、<code>ReceiveKey</code></p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>internal/api</code></p>
+      </td>
+      <td>
+        <p>远程挂载 PX-1 和 <code>PUT /v1/provider-key/{id}</code>；本地挂载 <code>sync-key</code></p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>internal/tasks</code></p>
+      </td>
+      <td>
+        <p><code>providerDevice</code> 不再返回转发设备；<code>spec</code> 对 <code>via</code> 也在本机启动（<code>CustomProvider=true</code>）；进程结束释放令牌；旧任务按 PX-6 提示新建</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>cmd/riftd</code></p>
+      </td>
+      <td>
+        <p>把 peerlink 拨号器交给 <code>providers</code>；启动本机入口</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>internal/remoteagent</code></p>
+      </td>
+      <td>
+        <p>删除 <code>HostOptions.Provider</code> 和打开请求里 <code>provider_id</code> 的处理</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>desktop/</code>、<code>shared/providers.ts</code></p>
+      </td>
+      <td>
+        <p>PX-5；新建任务页选了供应商后去掉“Agent 设备”逻辑</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>mobile/</code></p>
+      </td>
+      <td>
+        <p>新建任务页同上；不加同步按钮</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>test/fake-anthropic</code></p>
+      </td>
+      <td>
+        <p>记录收到的 <code>x-api-key</code>，供集成测试断言发往供应商的是 A 的密钥</p>
+      </td>
+    </tr>
+  </table>
+  <h3 id="IiJyOeHA">4.6 安全</h3>
+  <ul id="a6laoby8">
+    <li id="DzzvY0B0"><b>OAuth 红线</b>：订阅任务不经过这里；<code>CustomProvider=false</code> 时禁止 <code>ANTHROPIC_BASE_URL</code> 的现有单测保留。</li>
+    <li id="sTHYMne4"><b>转发时密钥不离开设备</b>：B 上的 Claude Code 只拿到转发令牌；A 发往供应商前删掉请求里的 <code>x-api-key</code>、<code>Authorization</code>，再填本机密钥；令牌不跨设备、不进日志。</li>
+    <li id="60Ex6AIB"><b>同步密钥</b>是唯一让密钥跨设备的路径：只在用户在有密钥的设备上主动点击时发生；走 peerlink 双向 TLS 1.3（经服务端中转时也端到端加密，决策 0048）；对方必须是同账号本人的电脑或服务器；与 0071 第 2 条“同账号设备间点对点传 Key，仅限 API Key”一致。</li>
+    <li id="neMzPse_"><b>远程接口</b>都经 <code>auth.Remote</code>，只放行 <code>Owner &amp;&amp; !Delegated</code>。</li>
+    <li id="eIRXHXcZ"><b>不成为开放代理</b>：PX-1 只发往同步下来的 <code>base_url</code>、不跟随重定向、只有两条路径；PX-2 只绑回环地址且必须带有效令牌。</li>
+    <li id="gL2VLsNb"><b>日志</b>只记供应商 id、状态码、耗时。</li>
+  </ul>
+  <h3 id="AeN4hzWn">4.7 失败和边界情况</h3>
+  <table id="LgynA9gz">
+    <tr>
+      <th>
+        <p>情况</p>
+      </th>
+      <th>
+        <p>行为</p>
+      </th>
+    </tr>
+    <tr>
+      <td>
+        <p>转发设备离线</p>
+      </td>
+      <td>
+        <p>本机入口返回 529 和 Anthropic 格式错误“转发设备 X 不在线”；Claude Code 按自己的逻辑重试，任务界面显示原因</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>转发设备的密钥被删</p>
+      </td>
+      <td>
+        <p>PX-1 返回 409，本机入口转成 Anthropic 格式错误，消息原样带出</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>任务进行中换了转发设备</p>
+      </td>
+      <td>
+        <p>下一个模型请求就走新设备</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>任务进行中从 <code>via</code> 改成 <code>direct</code></p>
+      </td>
+      <td>
+        <p>本机入口返回错误并结束进程，下一次发消息按直连重新启动（<code>--resume</code> 续上会话），不用新建任务</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>流中途断开</p>
+      </td>
+      <td>
+        <p>断开连接，Claude Code 按网络错误重试</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>同步时目标离线</p>
+      </td>
+      <td>
+        <p>502「X 不在线，稍后再试」，本机不改任何东西</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>对方 riftd 版本旧</p>
+      </td>
+      <td>
+        <p>404 时提示“X 上的 Rift 版本太旧，请先更新”</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>执行设备没装 Claude Code</p>
+      </td>
+      <td>
+        <p>与本机任务相同，提示安装（决策 0099）</p>
+      </td>
+    </tr>
+  </table>
+  <h2 id="qw8oeiWv">5. 测试计划</h2>
+  <table id="UXPzA-Al">
+    <tr>
+      <th>
+        <p>功能点</p>
+      </th>
+      <th>
+        <p>单测</p>
+      </th>
+      <th>
+        <p>集成测试 / 人工</p>
+      </th>
+    </tr>
+    <tr>
+      <td>
+        <p>PX-1</p>
+      </td>
+      <td>
+        <p>请求体和 SSE 原样转发、密钥替换、响应头过滤；本机没密钥 409、上游错误原样返回、重定向不跟随；非 Owner、Delegated、未知路径被拒</p>
+      </td>
+      <td>
+        <p>—</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>PX-2</p>
+      </td>
+      <td>
+        <p>令牌查表转发；拨号失败转成 Anthropic 错误；无令牌、未知令牌、释放后的令牌被拒</p>
+      </td>
+      <td>
+        <p>—</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>PX-3</p>
+      </td>
+      <td>
+        <p><code>via</code> 在本机启动、<code>Env</code> 指向本机入口、不调用 <code>RemoteAgent</code>；路由变 <code>direct</code> 后下一轮改直连</p>
+      </td>
+      <td>
+        <p>两个 riftd + <code>fake-anthropic</code> + 假 claude：B 上的任务完成一轮，供应商收到 A 的密钥，B 的数据目录和进程环境里找不到它；人工在真机 Mac + Linux 服务器跑演示</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>PX-4</p>
+      </td>
+      <td>
+        <p>存密钥并设 <code>direct</code>；目标离线 502、无密钥 409、<code>local_model</code> 409；目标是手机或本机、远程 PUT 非 Owner / Delegated 403、未知字段 400</p>
+      </td>
+      <td>
+        <p>两个 riftd：A 同步后 B 直接连接 <code>fake-anthropic</code> 成功</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>PX-5</p>
+      </td>
+      <td>
+        <p><code>shared/providers.ts</code>：何时显示「同步密钥」</p>
+      </td>
+      <td>
+        <p>e2e（CI）：点「同步密钥」后该行变「直接连接」</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>PX-6</p>
+      </td>
+      <td>
+        <p>旧 <code>via</code> 任务发消息返回提示</p>
+      </td>
+      <td>
+        <p>—</p>
+      </td>
+    </tr>
+  </table>
+  <p id="MDRGlkDc">安全红线测试：订阅任务进程环境没有 <code>ANTHROPIC_BASE_URL</code>（保留）；新增“转发任务的进程环境和 <code>--settings</code> 里只有令牌、没有真实密钥”。</p>
+  <h2 id="S7R0hRQv">6. 确认项</h2>
+  <table id="PPv1MKqy">
+    <tr>
+      <th>
+        <p>#</p>
+      </th>
+      <th>
+        <p>问题</p>
+      </th>
+      <th>
+        <p>级别</p>
+      </th>
+      <th>
+        <p>结论</p>
+      </th>
+    </tr>
+    <tr>
+      <td>
+        <p>1</p>
+      </td>
+      <td>
+        <p>供应商的 <code>via</code> 改成“只转发模型请求”</p>
+      </td>
+      <td>
+        <p>重要</p>
+      </td>
+      <td>
+        <p>负责人确认（2026-12-17）：转发 + 同步密钥两种 → 决策 0107</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>2</p>
+      </td>
+      <td>
+        <p>同步密钥是否要 6 位确认码</p>
+      </td>
+      <td>
+        <p>重要</p>
+      </td>
+      <td>
+        <p>负责人确认（2026-12-17）：不要 → 决策 0108</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>3</p>
+      </td>
+      <td>
+        <p>同步后源设备改了密钥是否自动更新</p>
+      </td>
+      <td>
+        <p>一般</p>
+      </td>
+      <td>
+        <p>我的判断：不自动，再点一次同步</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>4</p>
+      </td>
+      <td>
+        <p>已有的旧 <code>via</code> 任务</p>
+      </td>
+      <td>
+        <p>一般</p>
+      </td>
+      <td>
+        <p>我的判断：提示新建，不迁移</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>5</p>
+      </td>
+      <td>
+        <p>本机入口用单独回环端口，不复用调试端口</p>
+      </td>
+      <td>
+        <p>一般</p>
+      </td>
+      <td>
+        <p>我的判断：单独端口（调试端口挂的是完整 API）</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>6</p>
+      </td>
+      <td>
+        <p>界面怎么判断对方有没有密钥</p>
+      </td>
+      <td>
+        <p>一般</p>
+      </td>
+      <td>
+        <p>我的判断：用对方路由是否显式 <code>direct</code> 近似，不改服务端</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>7</p>
+      </td>
+      <td>
+        <p>新旧版本混用</p>
+      </td>
+      <td>
+        <p>一般</p>
+      </td>
+      <td>
+        <p>我的判断：不兼容旧的 <code>via</code> 托管，直接删除并提示“版本太旧”</p>
+      </td>
+    </tr>
+  </table>
+  <h2 id="wY8rQxK3">7. 对长期文档的影响</h2>
+  <ul id="FIdyQ0D3">
+    <li id="8lRr_-Xq">新增决策 0107（<code>via</code> 改为转发，部分取代 0073 第 9 条）、0108（同步密钥）。</li>
+    <li id="6YjOmNlc"><code>docs/design/accounts-and-devices.md</code> 4.6：供应商任务的 Agent 一律在执行设备运行。</li>
+    <li id="scZ034Ki"><code>docs/product/requirements.md</code> 第 7 节、<code>docs/product/milestones.md</code> M5-B 各补一条。</li>
+  </ul>
+</doc>
+
