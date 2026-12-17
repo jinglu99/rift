@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { PageHead } from './PageHead';
+import { categoryDesc } from './settingsnav';
 import { sortDevices } from '../../shared/devices';
 import { projectLabels } from '../../shared/projects';
 import type { Device, Info, Project } from '../../shared/types';
@@ -72,16 +74,14 @@ export function ProjectsSection(props: {
 
   return (
     <section aria-label="项目">
-      <div className="lead">
-        <span className="grow">
-          项目是允许 Agent 读写的目录，新建任务时从这里选。
-        </span>
+      <PageHead title="项目" desc={categoryDesc('projects', web)}>
         {!web && (
           <button className="btn secondary" onClick={() => void add()}>
+            <Icon name="plus" size={14} />
             添加项目…
           </button>
         )}
-      </div>
+      </PageHead>
       {error && (
         <div className="form-err" role="alert">
           {error}

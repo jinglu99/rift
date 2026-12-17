@@ -3,6 +3,9 @@ import {
   agentLabel,
   agentStatus,
   ago,
+  deviceCounts,
+  deviceMeta,
+  deviceStatus,
   deviceSubtitle,
   meters,
   pathBadge,
@@ -186,5 +189,87 @@ describe('connection paths and server capabilities', () => {
         server_tailnet: true,
       }),
     ).toBe('仅直连（Tailscale）');
+  });
+});
+
+describe('device rows', () => {
+  const agent = (
+    kind: 'claude-code' | 'agy',
+    installed: boolean,
+    logged_in: boolean,
+  ) => ({
+    kind,
+    installed,
+    logged_in,
+  });
+  const withAgents = (
+    agents: ReturnType<typeof agent>[],
+    over: Partial<Device> = {},
+  ) => dev({ info: { ...dev().info, agents }, ...over });
+
+  it('counts online and offline devices and the tasks running on the online ones', () => {
+    expect(
+      deviceCounts([
+        dev({}, { running_tasks: 2 }),
+        dev({ local: true }),
+        dev({ online: false }, { running_tasks: 5 }),
+      ]),
+    ).toEqual({ online: 2, offline: 1, running: 2 });
+  });
+
+  it.each([
+    ['offline', dev({ online: false }), { text: '离线', tone: 'off' }],
+    [
+      'running',
+      dev({}, { running_tasks: 2 }),
+      { text: '2 个任务运行中', tone: 'on' },
+    ],
+    ['a phone', dev({ kind: 'phone' }), { text: '在线', tone: 'on' }],
+    [
+      'idle',
+      withAgents([agent('claude-code', true, true), agent('agy', true, false)]),
+      { text: '空闲', tone: 'on' },
+    ],
+    [
+      'its one agent signed out',
+      withAgents([
+        agent('claude-code', true, false),
+        agent('agy', false, false),
+      ]),
+      { text: 'Claude Code 未登录', tone: 'warn' },
+    ],
+    [
+      'every agent signed out',
+      withAgents([
+        agent('claude-code', true, false),
+        agent('agy', true, false),
+      ]),
+      { text: 'Agent 都未登录', tone: 'warn' },
+    ],
+    [
+      'no agent installed',
+      withAgents([agent('claude-code', false, false)]),
+      { text: '空闲', tone: 'on' },
+    ],
+  ] as const)('status when %s', (_, d, want) => {
+    expect(deviceStatus(d)).toEqual(want);
+  });
+
+  it.each([
+    ['online', dev(), 'Linux'],
+    [
+      'shared with me',
+      dev({ mine: false, owner_name: '小王' }),
+      '小王分享 · Linux',
+    ],
+    [
+      'offline',
+      dev({ online: false, last_seen: '2026-12-14T10:00:00Z' }),
+      '最后在线 2 小时前',
+    ],
+    ['offline, never seen', dev({ online: false, error: '连不上' }), '连不上'],
+    ['offline, nothing known', dev({ online: false }), 'Linux'],
+  ] as const)('meta when %s', (_, d, want) => {
+    expect(deviceMeta(d, now)).toBe(want);
   });
 });

@@ -12,11 +12,13 @@ import { DeviceDetail, DevicesSection } from './Devices';
 import { Icon, type IconName } from './Icon';
 import { type ProjectRef, ProjectSettings, ProjectsSection } from './Projects';
 import { ProviderEditorPage, ProvidersSection } from './Providers';
+import { PageHead } from './PageHead';
 import { isWeb } from './platform';
 import {
   type SettingsAt,
   type SettingsCategory,
   visibleCategories,
+  categoryDesc,
   categoryLabel,
   searchSettings,
 } from './settingsnav';
@@ -228,6 +230,12 @@ const icons: Record<SettingsCategory, IconName> = {
   users: 'users',
   about: 'info',
 };
+
+const ownHead = new Set<SettingsCategory>([
+  'projects',
+  'profiles',
+  'providers',
+]);
 
 // The settings view takes the place of the task sidebar: category navigation on the left, the category on the right.
 export function SettingsView(props: {
@@ -459,7 +467,27 @@ export function SettingsView(props: {
     page = me?.is_admin ? <UsersSection me={me} /> : null;
   else page = <AboutSection info={props.info} />;
 
+  // Pages with their own main action draw their head themselves, so the button stays inside their section.
+  if (!crumb && !ownHead.has(at.cat))
+    page = (
+      <>
+        <PageHead title={title} desc={categoryDesc(at.cat, isWeb())} />
+        {page}
+      </>
+    );
+
   const onlineCount = props.devices.filter((d) => d.online).length;
+  const projectCount = Object.values(props.projects).reduce(
+    (n, l) => n + (l?.length ?? 0),
+    0,
+  );
+  const navMeta = (c: SettingsCategory) => {
+    if (c === 'devices' && props.devices.length > 0)
+      return `${onlineCount} 台在线`;
+    if (c === 'projects' && projectCount > 0) return String(projectCount);
+    if (c === 'users') return '管理员';
+    return '';
+  };
   let group = 0;
 
   return (
@@ -549,8 +577,8 @@ export function SettingsView(props: {
                   >
                     <Icon name={icons[c.id]} size={16} />
                     <span className="lbl">{c.label}</span>
-                    {c.id === 'devices' && props.devices.length > 0 && (
-                      <span className="snav-m lbl">{`${onlineCount} 台在线`}</span>
+                    {navMeta(c.id) && (
+                      <span className="snav-m lbl">{navMeta(c.id)}</span>
                     )}
                     <em className="snav-hint">{c.label}</em>
                   </button>
@@ -562,7 +590,7 @@ export function SettingsView(props: {
         <div className="snav-foot lbl">⌘, 打开设置 · Esc 返回</div>
       </aside>
       <main className="main">
-        <div className="head">
+        <div className={`head${crumb ? '' : ' bare'}`}>
           {crumb && (
             <button
               className={`crumb${crumb.sep ? ' flat' : ''}`}
@@ -574,7 +602,7 @@ export function SettingsView(props: {
             </button>
           )}
           {crumb?.sep && <span className="crumb-sep">/</span>}
-          <span className="title">{title}</span>
+          {crumb && <span className="title">{title}</span>}
           {sub && <span className="head-sub">{sub}</span>}
         </div>
         <div className="page">

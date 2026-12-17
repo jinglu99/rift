@@ -43,6 +43,30 @@ export const categories: {
 export const categoryLabel = (c: SettingsCategory) =>
   categories.find((x) => x.id === c)!.label;
 
+// categoryDesc is the line under a settings page's title.
+export function categoryDesc(c: SettingsCategory, web: boolean): string {
+  switch (c) {
+    case 'general':
+      return web
+        ? '网页版的通知提醒。'
+        : '通知提醒、对话文件夹和这台电脑上的后台服务。';
+    case 'projects':
+      return '项目是允许 Agent 读写的目录，新建任务时从这里选。';
+    case 'devices':
+      return '登录了你账号的电脑、服务器和手机，以及别人分享给你的设备。';
+    case 'profiles':
+      return '把常用的 Agent、额度、模型和推理强度存成一条配置，新建任务时直接选。配置跟着账号走，你所有的设备都能用。';
+    case 'providers':
+      return '除了设备上登录的 Agent 账号，还可以接入第三方 API 或电脑上的本地模型。密钥会自动同步到你的电脑和服务器，不经过服务端；默认经设置它的设备转发，可以按设备改成本机直连。';
+    case 'account':
+      return '你登录的账号和连接的服务端。';
+    case 'users':
+      return '邀请家人和朋友使用 Rift，管理他们的账号。';
+    case 'about':
+      return '版本、使用说明和问题反馈。';
+  }
+}
+
 // visibleCategories hides 用户 from everyone but admins.
 export const visibleCategories = (admin: boolean) =>
   categories.filter((c) => admin || c.id !== 'users');
