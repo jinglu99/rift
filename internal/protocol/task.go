@@ -157,6 +157,8 @@ type Event struct {
 	Decision        Decision       `json:"decision,omitempty"`
 	Reason          ResolveReason  `json:"reason,omitempty"`
 	SuggestedPrefix string         `json:"suggested_prefix,omitempty"`
+	// SuggestedReadDir is set on a request to read outside the allowlist: the folder "always allow" would remember.
+	SuggestedReadDir string `json:"suggested_read_dir,omitempty"`
 	// Answers is set on a permission_resolved that answered AskUserQuestion.
 	Answers  map[string]any `json:"answers,omitempty"`
 	PlanMode bool           `json:"plan_mode,omitempty"`
@@ -284,9 +286,16 @@ type EditQueuedRequest struct {
 type PermissionDecisionRequest struct {
 	Decision     Decision `json:"decision"`
 	AlwaysPrefix string   `json:"always_prefix,omitempty"`
-	Message      string   `json:"message,omitempty"`
+	// AlwaysReadDir remembers the request's suggested_read_dir as a read-only directory of this device.
+	AlwaysReadDir string `json:"always_read_dir,omitempty"`
+	Message       string `json:"message,omitempty"`
 	// Answers replies to AskUserQuestion: question text → chosen label or the user's own words, a list for multiSelect.
 	Answers map[string]any `json:"answers,omitempty"`
+}
+
+// ReadDirs lists the directories the device owner let tasks read without making them projects.
+type ReadDirs struct {
+	Dirs []string `json:"dirs"`
 }
 
 type PermissionDecisionResponse struct {

@@ -104,6 +104,19 @@ describe('routes', () => {
       },
     ],
     [
+      'read-only folders of another device',
+      routes.readDirs('n/1'),
+      { method: 'GET', path: '/v1/devices/n%2F1/v1/read-dirs' },
+    ],
+    [
+      'remove a read-only folder',
+      routes.removeReadDir('', '/Users/me/.hotspot doc'),
+      {
+        method: 'DELETE',
+        path: '/v1/read-dirs?path=%2FUsers%2Fme%2F.hotspot%20doc',
+      },
+    ],
+    [
       'fork options on another device',
       routes.forkOptions('n/1', 't 1'),
       { method: 'GET', path: `${T}/fork-options` },

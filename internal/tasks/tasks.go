@@ -134,8 +134,9 @@ type Manager struct {
 }
 
 type pendingReq struct {
-	tool  string
-	input map[string]any
+	tool    string
+	input   map[string]any
+	readDir string
 }
 
 type task struct {
@@ -436,8 +437,12 @@ func (m *Manager) inPrivateFolders(p, base string) bool {
 	return workdirs.Within(p, base, slices.DeleteFunc(roots, func(r string) bool { return r == "" }))
 }
 
-// taskAllows checks a path one of t's tools wants: a chat or a worktree task may also use its own folder. Caller holds t.mu.
+// taskAllows checks a path one of t's tools wants: the owner's chat has no allowlist unless its agent is borrowed
+// (decision 0115), a chat or a worktree task may also use its own folder. Caller holds t.mu.
 func (m *Manager) taskAllows(t *task, p string) bool {
+	if t.t.Chat && m.ownAgent(t) {
+		return true
+	}
 	if t.t.Chat && workdirs.Within(p, t.t.Workdir, []string{t.t.Workdir}) {
 		return true
 	}
@@ -1171,22 +1176,36 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 	}
 }
 
+// ownAgent is true for the owner's task whose agent runs on this device: only then do reads outside the allowlist
+// go to the owner rather than being refused (decision 0115).
+func (m *Manager) ownAgent(t *task) bool {
+	return t.t.CreatedBy == "" && t.t.AgentDeviceID == ""
+}
+
 func (m *Manager) permissionRequest(ctx context.Context, t *task, sess agent.Session, ev protocol.Event) error {
-	if err := m.emit(ctx, t, ev); err != nil {
-		return err
-	}
 	allowed := func(p string) bool { return m.toolAllows(t, ev.Tool, p) }
 	mode := t.t.PermissionMode
 	// Until the user approves the plan nothing is approved on their behalf (decision 0046).
 	if t.t.PlanMode {
 		mode = protocol.PermissionAsk
 	}
-	outcome, why := policy.Decide(mode, ev.Tool, ev.Input, allowed, t.always)
-	if t.t.CreatedBy != "" && !policy.Confined(ev.Tool) {
+	owner := t.t.CreatedBy == ""
+	outcome, why := policy.Decide(mode, ev.Tool, ev.Input, allowed, m.ownAgent(t), t.always)
+	if !owner && !policy.Confined(ev.Tool) {
 		outcome, why = policy.Deny, "分享给你的设备上不能运行命令或使用这个工具"
 	}
+	if p, ok := policy.ToolPath(ev.Tool, ev.Input); ok && outcome == policy.Ask && m.ownAgent(t) && p != "" && !allowed(p) {
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(t.t.Workdir, p)
+		}
+		home, _ := os.UserHomeDir()
+		ev.SuggestedReadDir = policy.SuggestReadDir(p, home)
+	}
+	if err := m.emit(ctx, t, ev); err != nil {
+		return err
+	}
 	if outcome == policy.Ask {
-		t.pending[ev.RequestID] = pendingReq{tool: ev.Tool, input: ev.Input}
+		t.pending[ev.RequestID] = pendingReq{tool: ev.Tool, input: ev.Input, readDir: ev.SuggestedReadDir}
 		return m.setStatus(ctx, t, protocol.TaskWaiting, "")
 	}
 	d := protocol.DecisionAllow
@@ -1240,6 +1259,9 @@ func (m *Manager) Respond(ctx context.Context, id, rid string, req protocol.Perm
 			return protocol.PermissionDecisionResponse{}, &UserError{"“总是允许”只能用于这条命令开头的几个词"}
 		}
 	}
+	if req.AlwaysReadDir != "" && (req.Decision != protocol.DecisionAllow || p.readDir == "" || req.AlwaysReadDir != p.readDir) {
+		return protocol.PermissionDecisionResponse{}, &UserError{"“以后都允许读”只能用于这次请求建议的目录"}
+	}
 	var updated map[string]any
 	switch {
 	case req.Decision == protocol.DecisionAllow && p.tool == policy.AskUserQuestion:
@@ -1248,6 +1270,11 @@ func (m *Manager) Respond(ctx context.Context, id, rid string, req protocol.Perm
 		}
 	case len(req.Answers) > 0:
 		return protocol.PermissionDecisionResponse{}, &UserError{"只有批准提问时才能带回答"}
+	}
+	if req.AlwaysReadDir != "" {
+		if _, err := m.opt.Workdirs.AddReadDir(req.AlwaysReadDir); err != nil {
+			return protocol.PermissionDecisionResponse{}, &UserError{err.Error()}
+		}
 	}
 	if err := t.sess.Respond(ctx, rid, req.Decision, req.Message, updated); err != nil {
 		return protocol.PermissionDecisionResponse{}, err

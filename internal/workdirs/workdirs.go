@@ -37,6 +37,7 @@ type config struct {
 	Workdirs []string            `json:"workdirs"`
 	Projects map[string]settings `json:"projects,omitempty"`
 	ChatRoot string              `json:"chat_root,omitempty"`
+	ReadDirs []string            `json:"read_dirs,omitempty"`
 }
 
 // ChatRootError is a chat folder location the user has to fix.
@@ -51,6 +52,7 @@ type List struct {
 	dirs     []string
 	projects map[string]settings
 	chatRoot string
+	readDirs []string
 }
 
 func Open(path string) (*List, error) {
@@ -68,6 +70,7 @@ func Open(path string) (*List, error) {
 	}
 	l.dirs = c.Workdirs
 	l.chatRoot = c.ChatRoot
+	l.readDirs = c.ReadDirs
 	if c.Projects != nil {
 		l.projects = c.Projects
 	}
@@ -173,7 +176,7 @@ func (l *List) save() error {
 	if err := os.MkdirAll(filepath.Dir(l.path), 0o700); err != nil {
 		return fmt.Errorf("create config dir: %w", err)
 	}
-	b, err := json.MarshalIndent(config{Workdirs: l.dirs, Projects: l.projects, ChatRoot: l.chatRoot}, "", "  ")
+	b, err := json.MarshalIndent(config{Workdirs: l.dirs, Projects: l.projects, ChatRoot: l.chatRoot, ReadDirs: l.readDirs}, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal config: %w", err)
 	}
@@ -269,6 +272,70 @@ func (l *List) Allowed(p, base string) bool {
 	l.mu.RLock()
 	defer l.mu.RUnlock()
 	return inside(real, l.dirs)
+}
+
+// ReadDirs lists the directories the owner let tasks read without being projects (decision 0115).
+func (l *List) ReadDirs() []string {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return append([]string{}, l.readDirs...)
+}
+
+// AddReadDir remembers dir, resolved, as a read-only directory.
+func (l *List) AddReadDir(dir string) ([]string, error) {
+	if !filepath.IsAbs(dir) {
+		return nil, fmt.Errorf("目录必须是绝对路径：%s", dir)
+	}
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return nil, fmt.Errorf("目录不存在：%s", dir)
+	}
+	if st, err := os.Stat(real); err != nil || !st.IsDir() {
+		return nil, fmt.Errorf("不是目录：%s", dir)
+	}
+	if real == string(filepath.Separator) {
+		return nil, fmt.Errorf("不能允许读取整个磁盘")
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !slices.Contains(l.readDirs, real) {
+		old := l.readDirs
+		l.readDirs = append(slices.Clone(old), real)
+		slices.Sort(l.readDirs)
+		if err := l.save(); err != nil {
+			l.readDirs = old
+			return nil, err
+		}
+	}
+	return append([]string{}, l.readDirs...), nil
+}
+
+// RemoveReadDir forgets dir as a read-only directory.
+func (l *List) RemoveReadDir(dir string) ([]string, error) {
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		real = filepath.Clean(dir)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	old := l.readDirs
+	l.readDirs = slices.DeleteFunc(slices.Clone(old), func(d string) bool { return d == real || d == filepath.Clean(dir) })
+	if err := l.save(); err != nil {
+		l.readDirs = old
+		return nil, err
+	}
+	return append([]string{}, l.readDirs...), nil
+}
+
+// Readable reports whether p (relative paths are taken from base) resolves inside a read-only directory.
+func (l *List) Readable(p, base string) bool {
+	real, ok := resolveFrom(p, base)
+	if !ok {
+		return false
+	}
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return inside(real, l.readDirs)
 }
 
 // Within reports whether p (relative paths are taken from base) resolves inside one of roots, resolved the same way.

@@ -426,9 +426,24 @@ describe('approval card', () => {
     });
   });
 
+  it('offers to keep reading a folder outside the projects', async () => {
+    const f = await waiting(
+      { file_path: '/Users/me/.hotspot_doc/repos/a.md' },
+      { tool: 'Read', suggested_read_dir: '/Users/me/.hotspot_doc' },
+    );
+    expect(
+      screen.getByText('Claude Code 想读取项目以外的文件'),
+    ).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('以后都允许读 .hotspot_doc'));
+    expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
+      decision: 'allow',
+      always_read_dir: '/Users/me/.hotspot_doc',
+    });
+  });
+
   it('denies with or without a reason', async () => {
     const f = await waiting({ command: 'rm -rf build' });
-    expect(screen.queryByText(/总是允许/)).toBeNull();
+    expect(screen.queryByText(/总是允许|以后都允许读/)).toBeNull();
     await fireEvent.press(screen.getByText('拒绝'));
     expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
       decision: 'deny',

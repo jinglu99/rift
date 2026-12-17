@@ -547,3 +547,45 @@ func TestFolders(t *testing.T) {
 		}
 	}
 }
+
+// Read-only directories let reads through but are not projects, and they survive a restart (decision 0115).
+func TestReadDirs(t *testing.T) {
+	root, l := setup(t)
+	outside := filepath.Join(root, "outside")
+	for _, bad := range []string{"relative/dir", filepath.Join(root, "nope"), filepath.Join(outside, "secret"), "/"} {
+		if _, err := l.AddReadDir(bad); err == nil {
+			t.Errorf("AddReadDir(%q) succeeded, want error", bad)
+		}
+	}
+	if l.Readable(filepath.Join(outside, "secret"), "") {
+		t.Fatal("readable before it was added")
+	}
+	if got, err := l.AddReadDir(outside); err != nil || !slices.Equal(got, []string{outside}) {
+		t.Fatalf("AddReadDir = %v, %v", got, err)
+	}
+	if _, err := l.AddReadDir(outside); err != nil {
+		t.Fatalf("re-adding is idempotent: %v", err)
+	}
+	l2, err := Open(filepath.Join(root, "cfg", "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := l2.ReadDirs(); !slices.Equal(got, []string{outside}) {
+		t.Fatalf("persisted %v", got)
+	}
+	if !l2.Readable(filepath.Join(outside, "secret"), "") || !l2.Readable("escape/secret", filepath.Join(root, "proj")) {
+		t.Fatal("a file in the read-only directory is not readable")
+	}
+	if l2.Allowed(filepath.Join(outside, "secret"), "") || slices.Contains(l2.All(), outside) {
+		t.Fatal("a read-only directory must not count as a project")
+	}
+	if got, err := l2.RemoveReadDir(outside); err != nil || len(got) != 0 {
+		t.Fatalf("RemoveReadDir = %v, %v", got, err)
+	}
+	if l2.Readable(filepath.Join(outside, "secret"), "") {
+		t.Fatal("still readable after removing")
+	}
+	if got := l2.All(); !slices.Equal(got, []string{filepath.Join(root, "proj")}) {
+		t.Fatalf("projects changed: %v", got)
+	}
+}

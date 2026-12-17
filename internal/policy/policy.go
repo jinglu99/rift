@@ -2,6 +2,8 @@
 package policy
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 
 	"rift/internal/protocol"
@@ -40,14 +42,17 @@ func Confined(tool string) bool {
 	return ok || tool == "TodoWrite" || tool == AskUserQuestion || tool == ExitPlanMode || tool == "EnterPlanMode" || tool == SendImage
 }
 
-// Decide applies the allowlist first (no mode can override it), then the task's permission mode.
-func Decide(mode protocol.PermissionMode, tool string, input map[string]any, allowed func(path string) bool, alwaysPrefixes []string) (Outcome, string) {
-	if key, ok := pathKeys[tool]; ok {
-		p, _ := input[key].(string)
+// Decide applies the allowlist first (no mode can override it), then the task's permission mode. With askReads,
+// a read outside the allowlist goes to the user instead of being denied (decision 0115).
+func Decide(mode protocol.PermissionMode, tool string, input map[string]any, allowed func(path string) bool, askReads bool, alwaysPrefixes []string) (Outcome, string) {
+	if p, ok := ToolPath(tool, input); ok {
 		if p == "" && !optionalPath[tool] {
 			return Deny, "缺少文件路径"
 		}
 		if p != "" && !allowed(p) {
+			if askReads && readOnly[tool] {
+				return Ask, ""
+			}
 			return Deny, "路径不在工作目录白名单内：" + p
 		}
 	}
@@ -70,6 +75,44 @@ func Decide(mode protocol.PermissionMode, tool string, input map[string]any, all
 		return Allow, ""
 	}
 	return Ask, ""
+}
+
+// ToolPath is the path a file tool is pointed at; ok is false for tools that take none.
+func ToolPath(tool string, input map[string]any) (string, bool) {
+	key, ok := pathKeys[tool]
+	if !ok {
+		return "", false
+	}
+	p, _ := input[key].(string)
+	return p, true
+}
+
+// SuggestReadDir offers the directory to remember for reading p: the folder right under home, otherwise p's own
+// folder; never home or the root, which would open everything. "" when there is nothing safe to offer.
+func SuggestReadDir(p, home string) string {
+	if !filepath.IsAbs(p) {
+		return ""
+	}
+	p = filepath.Clean(p)
+	home = filepath.Clean(home)
+	var dir string
+	if rel, err := filepath.Rel(home, p); home != "" && err == nil && rel != "." && !strings.HasPrefix(rel, "..") {
+		first := strings.Split(rel, string(filepath.Separator))[0]
+		dir = filepath.Join(home, first)
+		if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+			return ""
+		}
+		return dir
+	}
+	if fi, err := os.Stat(p); err == nil && fi.IsDir() {
+		dir = p
+	} else {
+		dir = filepath.Dir(p)
+	}
+	if dir == string(filepath.Separator) || dir == home {
+		return ""
+	}
+	return dir
 }
 
 const shellControl = ";&|`$<>\n\r(){}"

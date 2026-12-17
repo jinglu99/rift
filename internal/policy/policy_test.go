@@ -1,6 +1,8 @@
 package policy
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -48,9 +50,63 @@ func TestDecide(t *testing.T) {
 		{protocol.PermissionAuto, SendImage, map[string]any{"path": "a.png"}, nil, Allow},
 		{protocol.PermissionAsk, "mcp__other__send_image", map[string]any{}, nil, Ask},
 	} {
-		got, _ := Decide(tc.mode, tc.tool, tc.input, inside, tc.always)
+		got, _ := Decide(tc.mode, tc.tool, tc.input, inside, false, tc.always)
 		if got != tc.want {
 			t.Errorf("Decide(%s, %s, %v, always=%v) = %v, want %v", tc.mode, tc.tool, tc.input, tc.always, got, tc.want)
+		}
+	}
+}
+
+// The owner's project task asks before reading outside the allowlist, in every mode; writes there stay denied (decision 0115).
+func TestDecideAsksForReadsOutside(t *testing.T) {
+	readOut := map[string]any{"file_path": "/etc/passwd"}
+	for _, tc := range []struct {
+		mode  protocol.PermissionMode
+		tool  string
+		input map[string]any
+		want  Outcome
+	}{
+		{protocol.PermissionAll, "Read", readOut, Ask},
+		{protocol.PermissionAuto, "Grep", map[string]any{"pattern": "x", "path": "/etc"}, Ask},
+		{protocol.PermissionAsk, "LS", map[string]any{"path": "/etc"}, Ask},
+		{protocol.PermissionAll, "Read", map[string]any{"file_path": "/w/a.go"}, Allow},
+		{protocol.PermissionAll, "Write", map[string]any{"file_path": "/etc/x", "content": "x"}, Deny},
+		{protocol.PermissionAll, "Edit", map[string]any{"file_path": "/etc/x"}, Deny},
+		{protocol.PermissionAll, "Read", map[string]any{}, Deny},
+	} {
+		if got, _ := Decide(tc.mode, tc.tool, tc.input, inside, true, nil); got != tc.want {
+			t.Errorf("Decide(%s, %s, %v, askReads) = %v, want %v", tc.mode, tc.tool, tc.input, got, tc.want)
+		}
+	}
+}
+
+func TestSuggestReadDir(t *testing.T) {
+	root := t.TempDir()
+	home := filepath.Join(root, "home")
+	for _, d := range []string{"home/.hotspot_doc/repos", "srv/data"} {
+		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, f := range []string{"home/.hotspot_doc/repos/a.md", "home/notes.md", "srv/data/x.csv"} {
+		if err := os.WriteFile(filepath.Join(root, f), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct{ path, want string }{
+		{filepath.Join(home, ".hotspot_doc/repos/a.md"), filepath.Join(home, ".hotspot_doc")},
+		{filepath.Join(home, ".hotspot_doc"), filepath.Join(home, ".hotspot_doc")},
+		{filepath.Join(home, "notes.md"), ""},
+		{home, ""},
+		{filepath.Join(root, "srv/data/x.csv"), filepath.Join(root, "srv/data")},
+		{filepath.Join(root, "srv/data"), filepath.Join(root, "srv/data")},
+		{filepath.Join(root, "srv/data/missing.csv"), filepath.Join(root, "srv/data")},
+		{"/", ""},
+		{"/etc", "/etc"},
+		{"relative/a.md", ""},
+	} {
+		if got := SuggestReadDir(tc.path, home); got != tc.want {
+			t.Errorf("SuggestReadDir(%q) = %q, want %q", tc.path, got, tc.want)
 		}
 	}
 }

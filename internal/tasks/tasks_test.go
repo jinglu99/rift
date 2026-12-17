@@ -220,7 +220,6 @@ func TestPolicyOutcomes(t *testing.T) {
 		prompt func(workdir string) string
 		want   protocol.Decision
 	}{
-		{"read outside allowlist is denied even in all", protocol.PermissionAll, func(string) string { return "[[read /etc/hosts]]" }, protocol.DecisionDeny},
 		{"read inside is allowed in auto", protocol.PermissionAuto, func(w string) string { return "[[read " + w + "/a.go]]" }, protocol.DecisionAllow},
 		{"bash is allowed in all", protocol.PermissionAll, func(string) string { return "[[bash make]]" }, protocol.DecisionAllow},
 	}

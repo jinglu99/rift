@@ -92,6 +92,9 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 	if svc.Extensions != nil {
 		svc.mountExtensions(mux)
 	}
+	if svc.Workdirs != nil {
+		svc.mountReadDirs(mux)
+	}
 	if svc.Installer != nil {
 		svc.mountInstall(mux)
 		if svc.Terminals != nil {
@@ -397,6 +400,27 @@ const projectsOwnerOnly = "只有设备主人能查看和修改项目设置"
 
 func ownerOnly(h http.HandlerFunc) http.Handler {
 	return ownerGuard(projectsOwnerOnly, h)
+}
+
+func (s Services) mountReadDirs(mux *http.ServeMux) {
+	mux.Handle("GET /v1/read-dirs", readDirsOwner(func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, protocol.ReadDirs{Dirs: s.Workdirs.ReadDirs()})
+	}))
+	mux.Handle("DELETE /v1/read-dirs", readDirsOwner(func(w http.ResponseWriter, r *http.Request) {
+		dirs, err := s.Workdirs.RemoveReadDir(r.URL.Query().Get("path"))
+		reply(w, http.StatusOK, protocol.ReadDirs{Dirs: dirs}, err)
+	}))
+}
+
+// readDirsOwner lets through the owner, but not a device acting for someone under a delegation.
+func readDirsOwner(h http.HandlerFunc) http.Handler {
+	return ownerGuard("只有设备主人能管理只读目录", func(w http.ResponseWriter, r *http.Request) {
+		if p, _ := auth.From(r.Context()); p.Delegated {
+			writeError(w, http.StatusForbidden, "只有设备主人能管理只读目录")
+			return
+		}
+		h(w, r)
+	})
 }
 
 func ownerGuard(msg string, h http.HandlerFunc) http.Handler {

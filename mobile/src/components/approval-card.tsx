@@ -1,4 +1,4 @@
-import { agentName } from '@shared/format';
+import { agentName, baseName } from '@shared/format';
 import {
   editDiff,
   permissionTitle,
@@ -53,6 +53,7 @@ export function ApprovalCard({
   const tool = request.tool ?? '';
   const diff = editDiff(tool, request.input ?? {});
   const prefix = request.suggested_prefix;
+  const readDir = request.suggested_read_dir;
 
   const respond = async (req: PermissionDecisionRequest) => {
     setBusy(true);
@@ -77,7 +78,8 @@ export function ApprovalCard({
           />
           <View style={styles.headText}>
             <Text style={[styles.title, { color: c.text }]}>
-              {agentName[agent]} {permissionTitle(tool)}
+              {agentName[agent]}{' '}
+              {readDir ? '想读取项目以外的文件' : permissionTitle(tool)}
             </Text>
             <Text style={[styles.sub, { color: c.textTertiary }]}>
               {online
@@ -169,6 +171,23 @@ export function ApprovalCard({
         >
           <Text numberOfLines={1} style={[styles.btnText, { color: c.text }]}>
             本任务内总是允许 {prefix}
+          </Text>
+        </Pressable>
+      )}
+      {readDir && (
+        <Pressable
+          accessibilityRole="button"
+          disabled={disabled}
+          onPress={() =>
+            respond({ decision: 'allow', always_read_dir: readDir })
+          }
+          style={[
+            styles.btn,
+            { backgroundColor: c.fill, opacity: disabled ? 0.5 : 1 },
+          ]}
+        >
+          <Text numberOfLines={1} style={[styles.btnText, { color: c.text }]}>
+            以后都允许读 {baseName(readDir)}
           </Text>
         </Pressable>
       )}

@@ -110,6 +110,10 @@ export const routes = {
     r('PUT', devicePath(s(device), '/v1/device-settings'), {
       host_extensions: hostExtensions === true,
     }),
+  readDirs: (device: unknown) =>
+    r('GET', devicePath(s(device), '/v1/read-dirs')),
+  removeReadDir: (device: unknown, dir: unknown) =>
+    r('DELETE', devicePath(s(device), `/v1/read-dirs?path=${enc(dir)}`)),
   createTask: (device: unknown, req: CreateTaskRequest) =>
     r('POST', devicePath(s(device), '/v1/tasks'), req),
   send: (device: unknown, id: unknown, req: SendMessageRequest) =>

@@ -18,7 +18,7 @@ import (
 // one is missing here, so a new type cannot escape the check by being left out.
 var protocolTypes = []any{
 	Info{}, ModelInfo{}, AgentInfo{}, Load{}, Task{}, Event{}, CreateTaskRequest{}, SendMessageRequest{},
-	PermissionDecisionRequest{}, PermissionDecisionResponse{}, SetPermissionModeRequest{}, SetPlanModeRequest{}, SetModelRequest{}, SetEffortRequest{}, AgentInstallState{}, SetTitleRequest{}, ArchiveTaskRequest{}, ArchiveTasksRequest{}, ArchiveTasksResponse{}, SlashCommand{},
+	PermissionDecisionRequest{}, PermissionDecisionResponse{}, ReadDirs{}, SetPermissionModeRequest{}, SetPlanModeRequest{}, SetModelRequest{}, SetEffortRequest{}, AgentInstallState{}, SetTitleRequest{}, ArchiveTaskRequest{}, ArchiveTasksRequest{}, ArchiveTasksResponse{}, SlashCommand{},
 	Project{}, UpdateProjectRequest{}, ChatRoot{}, SetChatRootRequest{}, WorkdirRequest{}, FolderList{}, Folder{}, ErrorResponse{}, RegisterDeviceRequest{}, TokenResponse{}, PubkeyResponse{}, Device{},
 	QueuedMessage{}, SendMessageResponse{}, EditQueuedRequest{}, StepOutput{}, SideQuestion{}, AskSideQuestionRequest{},
 	AttachmentRef{}, PublishImageRequest{}, PublishImageResponse{},

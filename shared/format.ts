@@ -83,3 +83,13 @@ export const modeName = {
   auto: '自动',
   all: '完全放行',
 } as const;
+
+// baseName is the last part of a path from either system, for a short label; the full path goes in a tooltip.
+export function baseName(path: string): string {
+  return (
+    path
+      .replace(/[\\/]+$/, '')
+      .split(/[\\/]/)
+      .pop() || path
+  );
+}

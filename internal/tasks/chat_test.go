@@ -213,8 +213,7 @@ func TestChatFolderPolicy(t *testing.T) {
 		want protocol.Decision
 	}{
 		{"chat reads its own folder in auto", true, protocol.PermissionAuto, func(_ *env, d string) string { return d + "/a.go" }, protocol.DecisionAllow},
-		{"chat reading outside is denied even in all", true, protocol.PermissionAll, func(*env, string) string { return "/etc/hosts" }, protocol.DecisionDeny},
-		{"project task reading a chat folder is denied even in all", false, protocol.PermissionAll, func(_ *env, d string) string { return d + "/a.go" }, protocol.DecisionDeny},
+		{"chat reads outside the allowlist by its mode", true, protocol.PermissionAll, func(*env, string) string { return "/etc/hosts" }, protocol.DecisionAllow},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -240,6 +239,43 @@ func TestChatFolderPolicy(t *testing.T) {
 				t.Fatalf("resolved %+v", res)
 			}
 		})
+	}
+}
+
+// The owner's chat has no allowlist: writes anywhere go by the permission mode alone (decision 0115).
+func TestChatWritesOutsideTheAllowlist(t *testing.T) {
+	e, _ := chatEnv(t)
+	chat := e.createChat(t, "hi")
+	e.wait(t, chat.ID, protocol.TaskIdle)
+	project := e.create(t, protocol.PermissionAsk, "hi")
+	e.wait(t, project.ID, protocol.TaskIdle)
+	outside := filepath.Join(t.TempDir(), "notes.md")
+	for _, c := range []struct {
+		id   string
+		want bool
+	}{{chat.ID, true}, {project.ID, false}} {
+		tk, err := e.m.get(c.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tk.mu.Lock()
+		got := e.m.toolAllows(tk, "Write", outside)
+		tk.mu.Unlock()
+		if got != c.want {
+			t.Errorf("task %s writing %s: allowed = %v, want %v", c.id, outside, got, c.want)
+		}
+	}
+	// An agent borrowed from another device keeps the old fence: someone else's agent asks for these paths.
+	tk, err := e.m.get(chat.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tk.mu.Lock()
+	tk.t.AgentDeviceID = "d_lender"
+	got := e.m.toolAllows(tk, "Write", outside)
+	tk.mu.Unlock()
+	if got {
+		t.Error("a chat on a borrowed agent writes outside its folder")
 	}
 }
 

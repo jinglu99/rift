@@ -161,6 +161,9 @@ func TestProxy(t *testing.T) {
 		{http.MethodDelete, "/v1/extensions/x_1"},
 		{http.MethodGet, "/v1/device-settings"},
 		{http.MethodPut, "/v1/device-settings"},
+		// The owner sees and removes the read-only folders of their other devices; adding needs an approval there.
+		{http.MethodGet, "/v1/read-dirs"},
+		{http.MethodDelete, "/v1/read-dirs"},
 	} {
 		rec = httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest(c.method, "/v1/devices/d_B"+c.path, nil))
@@ -205,6 +208,7 @@ func TestProxy(t *testing.T) {
 		{http.MethodPut, "/v1/devices/d_B/v1/extensions/x_1", 404},
 		{http.MethodPost, "/v1/devices/d_B/v1/extensions/x_1", 404},
 		{http.MethodDelete, "/v1/devices/d_B/v1/device-settings", 404},
+		{http.MethodPost, "/v1/devices/d_B/v1/read-dirs", 404},
 	} {
 		seen = nil
 		rec := httptest.NewRecorder()

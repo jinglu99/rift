@@ -56,7 +56,8 @@ func (m *Manager) noteSkipped(ctx context.Context, t *task, x *agent.Extensions)
 	}
 }
 
-// toolAllows checks a path tool wants: the task's own folders, or read-only, the skills it loaded. Caller holds t.mu.
+// toolAllows checks a path tool wants: the task's own folders, or read-only, the skills it loaded and the owner's
+// read-only folders. Caller holds t.mu.
 func (m *Manager) toolAllows(t *task, tool, p string) bool {
 	if m.taskAllows(t, p) {
 		return true
@@ -64,5 +65,11 @@ func (m *Manager) toolAllows(t *task, tool, p string) bool {
 	if tool == "Read" && m.allowedTaskAttachment(t.t.ID, p, t.t.Workdir) {
 		return true
 	}
-	return policy.ReadOnly(tool) && len(t.extRoots) > 0 && workdirs.Within(p, t.t.Workdir, t.extRoots)
+	if !policy.ReadOnly(tool) {
+		return false
+	}
+	if m.ownAgent(t) && m.opt.Workdirs.Readable(p, t.t.Workdir) {
+		return true
+	}
+	return len(t.extRoots) > 0 && workdirs.Within(p, t.t.Workdir, t.extRoots)
 }

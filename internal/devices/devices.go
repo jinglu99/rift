@@ -116,6 +116,8 @@ func forwardable(method, path string) bool {
 		return method == http.MethodGet
 	case path == "/v1/extensions/import", path == "/v1/extensions/import-from-device":
 		return method == http.MethodPost
+	case path == "/v1/read-dirs":
+		return method == http.MethodGet || method == http.MethodDelete
 	case path == "/v1/device-settings":
 		return method == http.MethodGet || method == http.MethodPut
 	case strings.HasPrefix(path, "/v1/extensions/") && !strings.Contains(strings.TrimPrefix(path, "/v1/extensions/"), "/"):

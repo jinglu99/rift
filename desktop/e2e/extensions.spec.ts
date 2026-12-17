@@ -1,7 +1,13 @@
 import { expect, type Page, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { launch, openSettings, type Rig, riftdCall } from './launch';
+import {
+  launch,
+  openNewTask,
+  openSettings,
+  type Rig,
+  riftdCall,
+} from './launch';
 
 let rig: (Rig & { socket: string }) | undefined;
 test.afterEach(async () => {
@@ -128,4 +134,46 @@ test('scan, import, switch off and on, remove, and the host switch sticks', asyn
   await expect(detail.locator('.ext-row', { hasText: 'context7' })).toHaveCount(
     0,
   );
+});
+
+test('a task asks before reading outside the projects, remembers the folder, and the device page removes it', async () => {
+  const r = await launch();
+  rig = r;
+  const { page } = r;
+  const doc = path.join(path.dirname(r.workdir), '.hotspot_doc');
+  fs.mkdirSync(doc, { recursive: true });
+  fs.writeFileSync(path.join(doc, 'a.md'), '资讯识别');
+
+  await openNewTask(page);
+  await expect(
+    page.getByRole('button', { name: '项目', exact: true }),
+  ).toHaveAttribute('title', r.workdir);
+  await page.getByLabel('要做的事').fill(`[[read ${doc}/a.md]]`);
+  await page.getByLabel('要做的事').press('Enter');
+  const dock = page.getByRole('region', { name: '权限确认' });
+  await expect(dock.getByText('想读取项目以外的文件')).toBeVisible();
+  await dock.getByRole('button', { name: '以后都允许读 .hotspot_doc' }).click();
+  await expect(page.locator('.side-list .ic.done')).toHaveCount(1);
+  await expect
+    .poll(async () =>
+      (
+        (await riftdCall(r.socket, 'GET', '/v1/read-dirs')).data as {
+          dirs: string[];
+        }
+      ).dirs.map((d) => path.basename(d)),
+    )
+    .toEqual(['.hotspot_doc']);
+
+  const detail = await openThisDevice(page);
+  const dirs = detail.getByRole('group', { name: '只读目录' });
+  await expect(dirs).toContainText('.hotspot_doc');
+  await dirs.getByRole('button', { name: /^移除 / }).click();
+  await expect(dirs).toContainText('还没有');
+  expect(
+    (
+      (await riftdCall(r.socket, 'GET', '/v1/read-dirs')).data as {
+        dirs: string[];
+      }
+    ).dirs,
+  ).toEqual([]);
 });

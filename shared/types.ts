@@ -256,6 +256,7 @@ export type Event = {
   decision?: Decision;
   reason?: ResolveReason;
   suggested_prefix?: string;
+  suggested_read_dir?: string;
   // permission_resolved of an answered AskUserQuestion.
   answers?: Answers;
   plan_mode?: boolean;
@@ -468,8 +469,13 @@ export type FileContent = {
 export type PermissionDecisionRequest = {
   decision: Decision;
   always_prefix?: string;
+  always_read_dir?: string;
   message?: string;
   answers?: Answers;
+};
+
+export type ReadDirs = {
+  dirs: string[];
 };
 
 export type PermissionDecisionResponse = {

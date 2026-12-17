@@ -28,6 +28,7 @@ import {
 import {
   agentName,
   agentShort,
+  baseName,
   clockTime,
   duration,
   fullTime,
@@ -1037,7 +1038,12 @@ export function TaskView(props: {
 
   const respond = (
     decision: 'allow' | 'deny',
-    extra: { always_prefix?: string; message?: string; answers?: Answers } = {},
+    extra: {
+      always_prefix?: string;
+      always_read_dir?: string;
+      message?: string;
+      answers?: Answers;
+    } = {},
   ) =>
     req &&
     run(() =>
@@ -1395,7 +1401,9 @@ export function TaskView(props: {
                         </span>
                         <div style={{ minWidth: 0 }}>
                           <div className="h">
-                            {permissionTitle(req.tool ?? '')}
+                            {req.suggested_read_dir
+                              ? '想读取项目以外的文件'
+                              : permissionTitle(req.tool ?? '')}
                             <small>
                               任务暂停中，等你决定
                               {pending.length > 1
@@ -1425,6 +1433,20 @@ export function TaskView(props: {
                                 disabled={disabled}
                               >
                                 本任务内总是允许 {req.suggested_prefix}
+                              </button>
+                            )}
+                            {req.suggested_read_dir && (
+                              <button
+                                className="btn secondary"
+                                title={req.suggested_read_dir}
+                                onClick={() =>
+                                  respond('allow', {
+                                    always_read_dir: req.suggested_read_dir,
+                                  })
+                                }
+                                disabled={disabled}
+                              >
+                                以后都允许读 {baseName(req.suggested_read_dir)}
                               </button>
                             )}
                             <span style={{ flex: 1 }} />

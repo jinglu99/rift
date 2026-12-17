@@ -267,6 +267,12 @@ app.whenReady().then(() => {
     (_e, device: string, on: unknown) =>
       call(routes.putDeviceSettings(device, on)),
   );
+  ipcMain.handle('riftd:read-dirs', (_e, device: string) =>
+    call(routes.readDirs(device)),
+  );
+  ipcMain.handle('riftd:remove-read-dir', (_e, device: string, dir: unknown) =>
+    call(routes.removeReadDir(device, dir)),
+  );
   // Edits stay on the local socket: a request may carry a key, and riftd keeps keys on this device only.
   ipcMain.handle('riftd:create-provider', (_e, req: SaveProviderRequest) =>
     call(routes.createProvider(req)),

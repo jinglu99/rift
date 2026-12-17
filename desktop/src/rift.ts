@@ -14,6 +14,7 @@ import type {
   CreateTaskRequest,
   Device,
   DeviceSettings,
+  ReadDirs,
   Extension,
   ExtensionsResponse,
   ScanExtensionsResponse,
@@ -120,6 +121,8 @@ export type Rift = {
     device: string,
     hostExtensions: boolean,
   ): Promise<Reply<DeviceSettings>>;
+  readDirs(device: string): Promise<Reply<ReadDirs>>;
+  removeReadDir(device: string, dir: string): Promise<Reply<ReadDirs>>;
   // Provider edits go to this device's riftd only; keys typed here stay on this device.
   createProvider(req: SaveProviderRequest): Promise<Reply<ProviderView>>;
   updateProvider(

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  baseName,
   clockTime,
   contextCategory,
   contextLevel,
@@ -96,4 +97,13 @@ describe('contextCategory', () => {
     expect(contextCategory('Free space')).toBe('剩余空间');
     expect(contextCategory('Something new')).toBe('Something new');
   });
+});
+
+describe('baseName', () => {
+  it.each([
+    ['/Users/me/.hotspot_doc', '.hotspot_doc'],
+    ['/Users/me/.hotspot_doc/', '.hotspot_doc'],
+    ['C:\\data\\docs', 'docs'],
+    ['/', '/'],
+  ])('%s → %s', (p, want) => expect(baseName(p)).toBe(want));
 });
