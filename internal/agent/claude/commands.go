@@ -54,7 +54,30 @@ func (a *Adapter) probeInit(ctx context.Context, workdir string) (initProbeResul
 	if err != nil {
 		return initProbeResult{}, fmt.Errorf("本机没有安装 Claude Code: %w", err)
 	}
-	cmd := exec.CommandContext(ctx, path, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
+	// The list must show what a task here would load, so the probe gets the same extensions.
+	spec := agent.SessionSpec{Workdir: workdir}
+	if a.Extensions != nil {
+		spec.Extensions = a.Extensions(ctx)
+	}
+	prep, err := prepare(spec)
+	if err != nil {
+		return initProbeResult{}, err
+	}
+	defer prep.cleanup()
+	args := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"}
+	if spec.Extensions != nil {
+		args = append(args, "--settings", settingsJSON(spec))
+		if mcp := extensionMCP(spec, prep); len(mcp) > 0 {
+			args = append(append(args, "--mcp-config"), mcp...)
+		}
+		if hidesHost(spec) {
+			args = append(args, "--strict-mcp-config")
+		}
+		if prep.pluginDir != "" {
+			args = append(args, "--plugin-dir", prep.pluginDir)
+		}
+	}
+	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Dir = workdir
 	env, err := BuildEnv(cmd.Environ(), agent.SessionSpec{})
 	if err != nil {

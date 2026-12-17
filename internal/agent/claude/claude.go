@@ -23,6 +23,8 @@ import (
 
 type Adapter struct {
 	Bin string
+	// Extensions is what this device gives Claude now, for the slash command list; nil leaves Claude's own setup.
+	Extensions func(ctx context.Context) *agent.Extensions
 	// AbortGrace is how long a turn ended for a rejected key may take to stop before the process is closed; 0 means 5s.
 	AbortGrace time.Duration
 
@@ -151,12 +153,16 @@ func settingsJSON(spec agent.SessionSpec) string {
 		s["env"] = env
 		s["apiKeyHelper"] = "printenv " + providerKeyEnv
 	}
+	hostOverrides(s, spec)
 	b, _ := json.Marshal(s)
 	return string(b)
 }
 
 // Args builds the CLI arguments for Claude Code stream-json mode.
-func Args(spec agent.SessionSpec) []string {
+func Args(spec agent.SessionSpec) []string { return buildArgs(spec, prepared{}) }
+
+// buildArgs adds the files prepare generated for spec.Extensions.
+func buildArgs(spec agent.SessionSpec, p prepared) []string {
 	args := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
 		"--permission-prompt-tool", "stdio", "--include-partial-messages",
 		"--settings", settingsJSON(spec)}
@@ -185,11 +191,15 @@ func Args(spec agent.SessionSpec) []string {
 	if spec.MCPConfig != "" {
 		mcp = append(mcp, spec.MCPConfig)
 	}
+	mcp = append(mcp, extensionMCP(spec, p)...)
 	if len(mcp) > 0 {
 		args = append(append(args, "--mcp-config"), mcp...)
 	}
-	if spec.StrictMCPConfig {
+	if spec.StrictMCPConfig || hidesHost(spec) {
 		args = append(args, "--strict-mcp-config")
+	}
+	if p.pluginDir != "" {
+		args = append(args, "--plugin-dir", p.pluginDir)
 	}
 	// Claude keeps the mode with the conversation; riftd's stored mode wins on resume.
 	mode := "default"
@@ -204,23 +214,31 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 	if err != nil {
 		return nil, fmt.Errorf("本机没有安装 Claude Code: %w", err)
 	}
-	cmd := exec.Command(path, Args(spec)...)
+	prep, err := prepare(spec)
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(path, buildArgs(spec, prep)...)
 	cmd.Dir = spec.Workdir
 	// cmd.Environ, unlike os.Environ, points PWD at Dir, which an explicit cmd.Env would otherwise leave stale.
 	env, err := BuildEnv(cmd.Environ(), spec)
 	if err != nil {
+		prep.cleanup()
 		return nil, err
 	}
 	cmd.Env = env
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
+		prep.cleanup()
 		return nil, fmt.Errorf("claude stdin: %w", err)
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
+		prep.cleanup()
 		return nil, fmt.Errorf("claude stdout: %w", err)
 	}
 	if err := cmd.Start(); err != nil {
+		prep.cleanup()
 		return nil, fmt.Errorf("start claude: %w", err)
 	}
 	s := &session{
@@ -239,6 +257,11 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 		s.abortGrace = 5 * time.Second
 	}
 	go s.read(stdout)
+	// The generated plugin and MCP files are needed for as long as this process runs.
+	go func() {
+		<-s.done
+		prep.cleanup()
+	}()
 	if err := s.control("initialize", map[string]any{"hooks": initHooks}); err != nil {
 		_ = s.Close()
 		return nil, err

@@ -1,0 +1,108 @@
+package claude
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"rift/internal/agent"
+)
+
+// prepared holds the files generated for one Claude process from its Extensions; cleanup removes them.
+type prepared struct {
+	pluginDir string
+	mcpFile   string
+	cleanup   func()
+}
+
+// hidesHost is true when Claude must not load what it installed on this device itself.
+func hidesHost(spec agent.SessionSpec) bool {
+	return spec.Extensions != nil && !spec.Extensions.HostAllowed
+}
+
+// prepare writes Rift's skills as a plugin folder of links and its MCP servers as a 0600 file: a file, not argv,
+// because other local users can read process arguments and a server's env may hold a key.
+func prepare(spec agent.SessionSpec) (prepared, error) {
+	p := prepared{cleanup: func() {}}
+	x := spec.Extensions
+	if x == nil || len(x.Skills) == 0 && len(x.MCP) == 0 {
+		return p, nil
+	}
+	dir, err := os.MkdirTemp("", "rift-claude-")
+	if err != nil {
+		return p, fmt.Errorf("create extensions dir: %w", err)
+	}
+	p.cleanup = func() { _ = os.RemoveAll(dir) }
+	fail := func(err error) (prepared, error) {
+		p.cleanup()
+		return prepared{cleanup: func() {}}, err
+	}
+	if len(x.Skills) > 0 {
+		plugin := filepath.Join(dir, "plugin")
+		if err := os.MkdirAll(filepath.Join(plugin, ".claude-plugin"), 0o700); err != nil {
+			return fail(fmt.Errorf("create plugin dir: %w", err))
+		}
+		manifest := `{"name":"rift","version":"1.0.0","description":"Rift 为这台设备配置的技能"}`
+		if err := os.WriteFile(filepath.Join(plugin, ".claude-plugin", "plugin.json"), []byte(manifest), 0o600); err != nil {
+			return fail(fmt.Errorf("write plugin manifest: %w", err))
+		}
+		if err := os.MkdirAll(filepath.Join(plugin, "skills"), 0o700); err != nil {
+			return fail(fmt.Errorf("create plugin skills: %w", err))
+		}
+		for _, s := range x.Skills {
+			if err := os.Symlink(s.Dir, filepath.Join(plugin, "skills", s.Name)); err != nil {
+				return fail(fmt.Errorf("link skill %s: %w", s.Name, err))
+			}
+		}
+		p.pluginDir = plugin
+	}
+	if len(x.MCP) > 0 {
+		b, err := json.Marshal(map[string]any{"mcpServers": x.MCP})
+		if err != nil {
+			return fail(err)
+		}
+		p.mcpFile = filepath.Join(dir, "mcp.json")
+		if err := os.WriteFile(p.mcpFile, b, 0o600); err != nil {
+			return fail(fmt.Errorf("write mcp config: %w", err))
+		}
+	}
+	return p, nil
+}
+
+// hostOverrides switches off, by name, the plugins and user skills Claude installed here.
+func hostOverrides(s map[string]any, spec agent.SessionSpec) {
+	if !hidesHost(spec) {
+		return
+	}
+	if len(spec.Extensions.ClaudePlugins) > 0 {
+		off := map[string]bool{}
+		for _, k := range spec.Extensions.ClaudePlugins {
+			off[k] = false
+		}
+		s["enabledPlugins"] = off
+	}
+	if len(spec.Extensions.ClaudeSkills) > 0 {
+		off := map[string]string{}
+		for _, n := range spec.Extensions.ClaudeSkills {
+			off[n] = "off"
+		}
+		s["skillOverrides"] = off
+	}
+}
+
+// extensionMCP lists the configs Rift adds to --mcp-config; with host servers shut out by --strict-mcp-config,
+// the project's own .mcp.json is passed explicitly so it still loads.
+func extensionMCP(spec agent.SessionSpec, p prepared) []string {
+	var out []string
+	if p.mcpFile != "" {
+		out = append(out, p.mcpFile)
+	}
+	if hidesHost(spec) && spec.Workdir != "" {
+		proj := filepath.Join(spec.Workdir, ".mcp.json")
+		if st, err := os.Stat(proj); err == nil && st.Mode().IsRegular() {
+			out = append(out, proj)
+		}
+	}
+	return out
+}
