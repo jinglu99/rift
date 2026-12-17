@@ -40,7 +40,7 @@ func TestDirectory(t *testing.T) {
 	if dev, _ := d.Get("d_C"); !dev.Online || dev.Error == "" || dev.Path != protocol.PathDirect {
 		t.Fatalf("incompatible = %+v", dev)
 	}
-	if l := d.List(); len(l) != 2 || l[0].Info.Name != "box" {
+	if l := d.List(); len(l) != 2 || l[0].Info.Name != "old" || l[1].Info.Name != "renamed" {
 		t.Fatalf("list = %+v", l)
 	}
 	d.Retain(map[string]bool{"d_C": true})
@@ -477,5 +477,33 @@ func TestProxyReportsAPeerThatIsGone(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &e)
 	if rec.Code != http.StatusBadGateway || !strings.HasPrefix(e.Error, "连不上这台设备：") || e.Error == "连不上这台设备：" {
 		t.Fatalf("gone peer = %d %q", rec.Code, e.Error)
+	}
+}
+
+// Names follow rift-server: one it just accepted shows at once, and a device found offline is renamed too (decision 0109).
+func TestDirectoryFollowsServerNames(t *testing.T) {
+	d := NewDirectory(nil)
+	d.Online(protocol.Info{DeviceID: "d_B", Name: "host-192.local", Protocol: protocol.Version, Load: protocol.Load{RunningTasks: 2}}, Meta{})
+	d.Rename("d_B", "家里的 4090")
+	if b, _ := d.Get("d_B"); b.Info.Name != "家里的 4090" || !b.Online || b.Info.Load.RunningTasks != 2 {
+		t.Fatalf("after a rename = %+v", b)
+	}
+	d.Rename("d_never_seen", "x")
+	if l := d.List(); len(l) != 1 {
+		t.Fatalf("a rename invented a device: %+v", l)
+	}
+
+	d.Offline(protocol.Info{DeviceID: "d_B", Name: "又改了"}, Meta{}, "连不上")
+	if b, _ := d.Get("d_B"); b.Online || b.Info.Name != "又改了" || b.Info.Load.RunningTasks != 2 {
+		t.Fatalf("offline after a rename = %+v", b)
+	}
+
+	d.SetSelfName("我的 Mac")
+	if d.SelfName() != "我的 Mac" {
+		t.Fatalf("self name = %q", d.SelfName())
+	}
+	d.SetSelfName("")
+	if d.SelfName() != "" {
+		t.Fatalf("self name = %q", d.SelfName())
 	}
 }

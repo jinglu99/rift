@@ -4,6 +4,7 @@ package account
 import (
 	"context"
 	"crypto/ed25519"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -136,6 +137,8 @@ type Options struct {
 	Stopped func(removed bool)
 	// TrustChanged runs after a new trust snapshot replaces the old one.
 	TrustChanged func(old, new protocol.Trust)
+	// Renamed runs when a device rename this device forwarded was accepted by rift-server.
+	Renamed func(deviceID, name string)
 	// Switch clears the previous account's data before another account logs in on this device.
 	Switch func(ctx context.Context) error
 }
@@ -953,5 +956,61 @@ func (m *Manager) Forward(w http.ResponseWriter, r *http.Request, rest string) {
 		_, _ = w.Write([]byte(`{"error":"这台设备还没有登录"}` + "\n"))
 		return
 	}
+	if id, ok := renamedDevice(r, rest); ok {
+		tap := &renameTap{ResponseWriter: w}
+		sess.Client.Forward(tap, r, rest)
+		dev, ok := tap.device()
+		if !ok {
+			return
+		}
+		// The directory shows the new name now; the refresh that follows reads it back from rift-server (decision 0109).
+		if m.opt.Renamed != nil {
+			m.opt.Renamed(id, dev.Name)
+		}
+		sess.notifyChange()
+		return
+	}
 	sess.Client.Forward(w, r, rest)
+}
+
+// renamedDevice tells which device a forwarded request renames, when it does.
+func renamedDevice(r *http.Request, rest string) (string, bool) {
+	if r.Method != http.MethodPatch {
+		return "", false
+	}
+	id, ok := strings.CutPrefix(rest, "devices/")
+	if !ok || id == "" || strings.ContainsAny(id, "/") {
+		return "", false
+	}
+	return id, true
+}
+
+// maxRenamedReply bounds the reply a rename keeps to learn the new name.
+const maxRenamedReply = 64 << 10
+
+// renameTap passes a forwarded reply straight through and keeps enough of a 200 to read the device it renamed.
+type renameTap struct {
+	http.ResponseWriter
+	status int
+	body   []byte
+}
+
+func (t *renameTap) WriteHeader(status int) {
+	t.status = status
+	t.ResponseWriter.WriteHeader(status)
+}
+
+func (t *renameTap) Write(b []byte) (int, error) {
+	if t.status == http.StatusOK && len(t.body) < maxRenamedReply {
+		t.body = append(t.body, b[:min(len(b), maxRenamedReply-len(t.body))]...)
+	}
+	return t.ResponseWriter.Write(b)
+}
+
+func (t *renameTap) device() (protocol.AccountDevice, bool) {
+	var dev protocol.AccountDevice
+	if err := json.Unmarshal(t.body, &dev); err != nil || dev.DeviceID == "" || dev.Name == "" {
+		return protocol.AccountDevice{}, false
+	}
+	return dev, true
 }
