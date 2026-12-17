@@ -28,3 +28,52 @@ jobs:
         run: gh release create "$GITHUB_REF_NAME" bin/release/* --title "$GITHUB_REF_NAME" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
+
+  android:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check Android release signing secrets
+        env:
+          SIGNING_PREFIX: ANDROID_RELEASE
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+        run: scripts/ci-android-signing.sh --check
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: make setup-mobile
+      - run: go install golang.org/x/mobile/cmd/gomobile@latest && gomobile init
+      - run: make mobile-native
+      - name: Build signed release APK
+        env:
+          SIGNING_PREFIX: ANDROID_RELEASE
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+        run: |
+          signing_dir="$RUNNER_TEMP/rift-android-signing"
+          trap 'rm -rf "$signing_dir"' EXIT
+          signing_file=$(scripts/ci-android-signing.sh "$signing_dir")
+          RIFT_ANDROID_SIGNING="$signing_file" make mobile-apk
+      - name: Upload Android APK to GitHub Release
+        run: gh release upload "$GITHUB_REF_NAME" bin/rift-*-android-arm64.apk --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Clean up Android signing files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/rift-android-signing"

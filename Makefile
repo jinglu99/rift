@@ -119,7 +119,7 @@ mobile-native:
 desktop-mac-zip:
 	scripts/desktop-mac-zip.sh
 
-# Signed release APK in bin/; the key stays on the owner's computer (decision 0026). CI only builds the debug-signed test variant (decision 0075).
+# Android APK in bin/: signed via RIFT_ANDROID_SIGNING (locally or CI, decisions 0026, 0117); local RIFT_APP_VARIANT=test may omit it to use the debug key.
 mobile-apk:
 	scripts/mobile-apk.sh
 

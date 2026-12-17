@@ -1,8 +1,8 @@
 const { withAppBuildGradle } = require('expo/config-plugins');
 
-// Release builds are signed with the owner's key only when RIFT_ANDROID_SIGNING names a properties
-// file outside the repo (decision 0026). Gradle reads it at build time, so neither the path nor the
-// passwords end up in the generated project, on a command line or in a log.
+// Release builds are signed with the configured key when RIFT_ANDROID_SIGNING names a properties
+// file outside the repo (decisions 0026, 0117). Gradle reads it at build time, so neither the path
+// nor the passwords end up in the generated project, on a command line or in a log.
 const SIGNING = `
         release {
             def riftSigning = System.getenv('RIFT_ANDROID_SIGNING')

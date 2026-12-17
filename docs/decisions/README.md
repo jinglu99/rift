@@ -75,7 +75,7 @@
 | [0023](0023-desktop-qr-library.md) | 桌面端二维码用 qrcode-generator 画成 SVG | 已被取代（0061） |
 | [0024](0024-shared-ts.md) | 桌面和手机共用的纯 TS 放在 shared/ | 生效 |
 | [0025](0025-mobile-embedded-node.md) | 手机内嵌 Go 节点，界面经带密钥的回环接口访问（节点可只走中转，0047） | 生效 |
-| [0026](0026-android-signing.md) | Android 签名密钥只放在负责人电脑上，本地打包 | 部分被 0075 取代 |
+| [0026](0026-android-signing.md) | Android 签名密钥只放在负责人电脑上，本地打包 | 部分被 0075、0117 取代 |
 | [0027](0027-gomobile-outside-gomod.md) | gomobile 依赖不进 go.mod，只在打包手机节点时临时加入 | 生效 |
 | [0028](0028-android-version-code.md) | Android versionCode 由 VERSION 推出 | 生效 |
 | [0029](0029-desktop-bundles-riftd.md) | 桌面端自带 riftd 并管理它的后台服务（取代需求 F26） | 生效 |
@@ -123,7 +123,7 @@
 | [0072](0072-cross-user-agent-delegation.md) | 跨人组合的身份委托：发起人登记、服务端签发 5 分钟委托令牌（绑定发起人、执行设备公钥、Agent 设备），撤销随信任快照立即失效 | 生效 |
 | [0073](0073-model-provider-implementation.md) | 模型供应商的实现选择：订阅不入库、home 设备推导默认路由、乐观锁与严格解码、只支持 Claude Code 且只给设备主人、启动时剔除 OAuth、via 只传 ID、改动只走本机 | 部分被 0078、0083、0104、0107、0108、0110 取代 |
 | [0074](0074-e2e-lan-fallback.md) | e2e 同时在 Linux 和 macOS 上跑；macOS 分不到机器不阻塞开发分支和 dev，进 main 前必须通过，GitHub 分不到时用局域网测试 Mac 的队列；不用自托管 runner | 生效 |
-| [0075](0075-dev-test-builds.md) | 推送到 dev 后和 CI 同时打测试包（riftd/rift-server、Mac 桌面端、安卓测试版），发布到固定的 `dev-build` 预发布页；安卓测试版独立包名、用调试密钥签（部分取代 0026） | 生效 |
+| [0075](0075-dev-test-builds.md) | 推送到 dev 后和 CI 同时打测试包（riftd/rift-server、Mac 桌面端、安卓测试版），发布到固定的 `dev-build` 预发布页；安卓测试版独立包名、用调试密钥签（部分取代 0026） | 部分被 0117 取代 |
 | [0076](0076-web-gateway.md) | 网页版由 rift-server 托管，服务端以隐藏的网页网关替浏览器连设备（经网页版的内容服务端可见），网页登录不进“我的设备”，只和本机有关的功能不做 | 生效 |
 | [0077](0077-web-implementation.md) | 网页版的实现选择：网关密钥只在内存、进程内中转拨号、会话 Cookie 防跨站、网页随二进制 embed、界面同一份代码靠 `platform` 区分 | 生效（“模型供应商：网页上只显示说明、不能查看或修改”已被 0103、0110 取代） |
 | [0078](0078-message-not-taken.md) | 消息没被 Agent 收下就不算发出：释放 `client_msg_id` 让同一个 id 可以重发，排队消息 Agent 收下后才出队、没收下就留在队列并暂停 | 生效 |
@@ -164,3 +164,4 @@
 | [0114](0114-agent-extensions.md) | 技能和 MCP 由 Rift 管理：每台设备一个库，宿主机上 Agent 自己装的默认不加载（按设备开关）；注入的技能目录只读放行；被分享用户只加载项目自带的；复制 MCP 连同密钥只走设备直连 | 部分被 0116 取代（第 11 条） |
 | [0115](0115-owner-reads-outside-allowlist.md) | 对话不检查工作目录白名单；项目任务读白名单外的路径时问设备主人，可记住为只读目录；agy 的技能复制进 Rift 的 agy 目录 | 生效 |
 | [0116](0116-one-device-settings.md) | 设备设置合成一份：`host_extensions`、`relay_providers`、`remote_terminal` 同在一个 `protocol.DeviceSettings`、一个 `device-settings.json`（`internal/devicesettings`）和一个 `GET/PUT /v1/device-settings`；`PUT` 只改发来的字段，`relay_providers` 只改列出的供应商；只给设备主人，委托设备也拒绝（部分取代 0111 第 1、2 条和 0114 第 11 条的存储与接口） | 生效 |
+| [0117](0117-ci-android-signing.md) | GitHub Actions 用两套独立 Secrets 自动签名打包安卓测试版（`dev-build.yml` 用 `ANDROID_TEST_*`）和正式版（`release.yml` 用 `ANDROID_RELEASE_*`）；CI 禁止静默退回调试密钥，保留本地签名打包能力（部分取代 0026、0075，负责人 2026-12-17 确认） | 生效 |
