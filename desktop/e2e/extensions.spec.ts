@@ -85,10 +85,11 @@ test('scan, import, switch off and on, remove, and the host switch sticks', asyn
 
   const enabled = detail.getByRole('switch', { name: '启用 feishu' });
   await expect(enabled).toBeChecked();
-  await enabled.uncheck();
+  // The switch follows riftd's answer, not the click, so click and wait for it.
+  await enabled.click();
   await expect(enabled).not.toBeChecked();
   await expect(feishu).toHaveClass(/off/);
-  await enabled.check();
+  await enabled.click();
   await expect(enabled).toBeChecked();
 
   await context7.getByRole('button', { name: '移除' }).click();
@@ -103,7 +104,7 @@ test('scan, import, switch off and on, remove, and the host switch sticks', asyn
     name: '也使用这台设备上 Agent 自己装的技能和 MCP',
   });
   await expect(host).not.toBeChecked();
-  await host.check();
+  await host.click();
   await expect(host).toBeChecked();
   await expect
     .poll(
