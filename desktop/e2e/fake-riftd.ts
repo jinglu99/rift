@@ -29,6 +29,7 @@ export function startFakeRiftd(socket: string): Promise<FakeRiftd> {
     owner: '',
     platform: 'darwin/arm64',
     riftd_version: '0.0.0-fake',
+    service: { installed: false, managed_by: 'manual' },
     protocol: 1,
     agents: [{ kind: 'claude-code', installed: true, logged_in: true }],
     workdirs: [],

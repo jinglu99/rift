@@ -51,7 +51,7 @@ func (s *Server) Providers(ctx context.Context, cred string) (protocol.Providers
 		return protocol.ProvidersResponse{}, err
 	}
 	out := protocol.ProvidersResponse{Providers: []protocol.ProviderConfig{}, Routes: []protocol.ProviderDeviceRoute{}}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, kind, name, base_url, models_json, home_device_id, revision, updated_at
+	rows, err := s.db.QueryContext(ctx, `SELECT id, kind, name, base_url, models_json, home_device_id, revision, key_revision, key_cleared, updated_at
 		FROM account_providers WHERE user_id = ? AND deleted_at IS NULL ORDER BY name, id`, c.userID)
 	if err != nil {
 		return out, fmt.Errorf("list providers: %w", err)
@@ -59,7 +59,7 @@ func (s *Server) Providers(ctx context.Context, cred string) (protocol.Providers
 	for rows.Next() {
 		var p protocol.ProviderConfig
 		var models string
-		if err := rows.Scan(&p.ID, &p.Kind, &p.Name, &p.BaseURL, &models, &p.HomeDeviceID, &p.Revision, &p.UpdatedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.Kind, &p.Name, &p.BaseURL, &models, &p.HomeDeviceID, &p.Revision, &p.KeyRevision, &p.KeyCleared, &p.UpdatedAt); err != nil {
 			rows.Close()
 			return out, fmt.Errorf("scan provider: %w", err)
 		}
@@ -99,11 +99,14 @@ func (s *Server) PutProvider(ctx context.Context, cred, id string, p protocol.Pr
 	if !providerID(id) {
 		return protocol.ProviderConfig{}, badRequest("供应商 ID 格式不对")
 	}
+	if p.KeyRevision < 0 {
+		return protocol.ProviderConfig{}, badRequest("密钥版本不对")
+	}
 	p.ID, p.Name, p.BaseURL = id, strings.TrimSpace(p.Name), strings.TrimSpace(p.BaseURL)
 	if err := providers.Validate(p); err != nil {
 		return protocol.ProviderConfig{}, badRequest(err.Error())
 	}
-	if err := s.checkHome(ctx, c.userID, id, p); err != nil {
+	if err := s.checkStored(ctx, c.userID, id, p); err != nil {
 		return protocol.ProviderConfig{}, err
 	}
 	models, err := json.Marshal(p.Models)
@@ -113,8 +116,8 @@ func (s *Server) PutProvider(ctx context.Context, cred, id string, p protocol.Pr
 	now := s.stamp()
 	if p.Revision == 0 {
 		// A deleted id stays taken: some device may still hold the key filed under it.
-		res, err := s.db.ExecContext(ctx, `INSERT INTO account_providers (user_id, id, kind, name, base_url, models_json, home_device_id, revision, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?) ON CONFLICT DO NOTHING`, c.userID, id, p.Kind, p.Name, p.BaseURL, string(models), p.HomeDeviceID, now)
+		res, err := s.db.ExecContext(ctx, `INSERT INTO account_providers (user_id, id, kind, name, base_url, models_json, home_device_id, revision, key_revision, key_cleared, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?) ON CONFLICT DO NOTHING`, c.userID, id, p.Kind, p.Name, p.BaseURL, string(models), p.HomeDeviceID, p.KeyRevision, p.KeyCleared, now)
 		if err != nil {
 			return protocol.ProviderConfig{}, fmt.Errorf("create provider: %w", err)
 		}
@@ -125,8 +128,8 @@ func (s *Server) PutProvider(ctx context.Context, cred, id string, p protocol.Pr
 		return p, nil
 	}
 	res, err := s.db.ExecContext(ctx, `UPDATE account_providers SET kind = ?, name = ?, base_url = ?, models_json = ?, home_device_id = ?,
-		revision = revision + 1, updated_at = ? WHERE user_id = ? AND id = ? AND revision = ? AND deleted_at IS NULL`,
-		p.Kind, p.Name, p.BaseURL, string(models), p.HomeDeviceID, now, c.userID, id, p.Revision)
+		key_revision = ?, key_cleared = ?, revision = revision + 1, updated_at = ? WHERE user_id = ? AND id = ? AND revision = ? AND deleted_at IS NULL`,
+		p.Kind, p.Name, p.BaseURL, string(models), p.HomeDeviceID, p.KeyRevision, p.KeyCleared, now, c.userID, id, p.Revision)
 	if err != nil {
 		return protocol.ProviderConfig{}, fmt.Errorf("update provider: %w", err)
 	}
@@ -137,12 +140,18 @@ func (s *Server) PutProvider(ctx context.Context, cred, id string, p protocol.Pr
 	return p, nil
 }
 
-// checkHome requires a new or moved home to be one of the account's computers; an unchanged home may since have been removed.
-func (s *Server) checkHome(ctx context.Context, userID, id string, p protocol.ProviderConfig) error {
+// checkStored compares an update with the stored provider: the home may only stay or move to one of the account's computers
+// (an unchanged home may since have been removed), and key_revision never goes back, nor does key_cleared change while it stays (decision 0108).
+func (s *Server) checkStored(ctx context.Context, userID, id string, p protocol.ProviderConfig) error {
 	if p.Revision != 0 {
 		var home string
-		err := s.db.QueryRowContext(ctx, `SELECT home_device_id FROM account_providers WHERE user_id = ? AND id = ? AND deleted_at IS NULL`, userID, id).Scan(&home)
+		var keyRev int64
+		var cleared bool
+		err := s.db.QueryRowContext(ctx, `SELECT home_device_id, key_revision, key_cleared FROM account_providers WHERE user_id = ? AND id = ? AND deleted_at IS NULL`,
+			userID, id).Scan(&home, &keyRev, &cleared)
 		switch {
+		case err == nil && (p.KeyRevision < keyRev || p.KeyRevision == keyRev && p.KeyCleared != cleared):
+			return ErrProviderConflict
 		case err == nil && home == p.HomeDeviceID:
 			return nil
 		case err != nil && !errors.Is(err, sql.ErrNoRows):

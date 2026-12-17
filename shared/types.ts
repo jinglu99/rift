@@ -73,7 +73,16 @@ export type ProviderConfig = {
   models: ModelInfo[];
   home_device_id: string;
   revision: number;
+  key_revision: number;
+  key_cleared?: boolean;
   updated_at?: string;
+};
+
+// PUT /v1/provider-key/{id}, from one of the account's computers or servers to another (decision 0108).
+export type ProviderKeyPush = {
+  api_key: string;
+  key_revision: number;
+  base_url: string;
 };
 
 export type ProviderDeviceRoute = {
@@ -189,6 +198,13 @@ export type Load = {
   running_tasks: number;
 };
 
+export type ManagedBy = 'desktop' | 'script' | 'manual';
+
+export type ServiceInfo = {
+  installed: boolean;
+  managed_by: ManagedBy;
+};
+
 export type Info = {
   device_id: string;
   server_url?: string;
@@ -200,6 +216,7 @@ export type Info = {
   agents: AgentInfo[] | null;
   workdirs: string[] | null;
   load: Load;
+  service: ServiceInfo;
 };
 
 export type Task = {
@@ -613,6 +630,15 @@ export type Device = {
   owner_name?: string;
   mine?: boolean;
   path?: ConnectionPath;
+  path_since?: string;
+  rtt_ms?: number;
+};
+
+// This device's switches that its other devices may flip (decision 0111).
+export type DeviceSettings = {
+  relay_providers?: Record<string, boolean>;
+  // Absent means allowed.
+  remote_terminal?: boolean;
 };
 
 // Accounts (internal/protocol/account.go, accounts-and-devices.md).
@@ -713,6 +739,10 @@ export type AccountDevice = {
   created_at: string;
   last_seen_at: string;
   current: boolean;
+};
+
+export type RenameDeviceRequest = {
+  name: string;
 };
 
 export type AccessibleDevice = {

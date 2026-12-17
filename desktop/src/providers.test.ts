@@ -50,6 +50,7 @@ const view = (over: Partial<ProviderView> = {}): ProviderView => ({
     base_url: 'https://gw.example.com',
     models: [{ id: 'claude-sonnet' }, { id: 'claude-opus' }],
     home_device_id: 'd_a',
+    key_revision: 0,
     revision: 3,
   },
   has_key: true,

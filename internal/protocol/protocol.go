@@ -18,7 +18,21 @@ type Info struct {
 	Agents       []AgentInfo `json:"agents"`
 	Workdirs     []string    `json:"workdirs"`
 	Load         Load        `json:"load"`
+	// Service says how this device's riftd is installed (decision 0111).
+	Service ServiceInfo `json:"service"`
 }
+
+// ServiceInfo is how riftd runs on its device: bundled with the desktop app, installed as a service by the install script, or started by hand.
+type ServiceInfo struct {
+	Installed bool   `json:"installed"`
+	ManagedBy string `json:"managed_by"`
+}
+
+const (
+	ManagedByDesktop = "desktop"
+	ManagedByScript  = "script"
+	ManagedByManual  = "manual"
+)
 
 type AgentKind string
 

@@ -10,6 +10,7 @@ export function dev(id: string, name: string, online: boolean): Device {
       owner: 'u',
       platform: 'darwin/arm64',
       riftd_version: '0.1.1',
+      service: { installed: false, managed_by: 'manual' },
       protocol: 1,
       agents: [],
       workdirs: [],

@@ -17,6 +17,7 @@ function info(id: string, name: string, agents: AgentInfo[] = []): Info {
     owner: 'me',
     platform: 'darwin/arm64',
     riftd_version: 'dev',
+    service: { installed: false, managed_by: 'manual' },
     protocol: 2,
     workdirs: [],
     agents,
