@@ -18,6 +18,8 @@ type fakeProviders struct {
 	saved  []protocol.SaveProviderRequest
 	probed []protocol.ProbeProviderRequest
 	calls  int
+	// relayed lists each model relay the service was asked for, as "<provider> <path>".
+	relayed []string
 }
 
 func (f *fakeProviders) List(context.Context) (protocol.ProvidersView, error) {
@@ -54,6 +56,11 @@ func (f *fakeProviders) TestProvider(_ context.Context, req protocol.ProbeProvid
 func (f *fakeProviders) SetRoute(context.Context, string, protocol.ProviderDeviceRoute) (protocol.ProviderView, error) {
 	f.calls++
 	return protocol.ProviderView{}, f.err
+}
+
+func (f *fakeProviders) Relay(w http.ResponseWriter, _ *http.Request, id, path string) {
+	f.relayed = append(f.relayed, id+" "+path)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 var providerRoutes = []struct{ method, path, body string }{

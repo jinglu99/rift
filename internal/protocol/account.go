@@ -7,6 +7,9 @@ const (
 	KindPhone    = "phone"
 )
 
+// WebGatewayDeviceID is what the web gateway presents as its device; it acts as the owner but holds no keys (decision 0076).
+const WebGatewayDeviceID = "web-gateway"
+
 // LoginDevice describes the device that is logging in; the kind decides its tailnet tag.
 type LoginDevice struct {
 	Name     string `json:"name"`
