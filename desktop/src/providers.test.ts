@@ -3,6 +3,8 @@ import {
   addModel,
   allChecked,
   checkProviderForm,
+  defaultRouteLabel,
+  devicesOfflineNote,
   emptyProviderForm,
   filterRows,
   modelRows,
@@ -19,15 +21,19 @@ import {
   pickQuota,
   quotaProblem,
   formOf,
+  keyless,
   type ProviderForm,
   providerRequest,
   providerTaskFields,
+  providerReader,
   quotaChoices,
   routeLabel,
   routeOf,
   routeValue,
+  serverViews,
 } from '../../shared/providers';
 import type {
+  Device,
   ModelInfo,
   ProviderView,
   ProvidersView,
@@ -139,17 +145,23 @@ describe('providerRequest', () => {
 describe('routes', () => {
   const name = (id: string) => ({ d_a: 'Mac', d_b: '服务器' })[id] ?? id;
   it.each([
-    [{ mode: 'direct', explicit: true }, '直接连接'],
-    [{ mode: 'direct', explicit: false }, '直接连接（自动）'],
+    [{ mode: 'direct', explicit: true }, '本机直连'],
+    [{ mode: 'direct', explicit: false }, '本机直连（默认）'],
     [
       { mode: 'via', via_device_id: 'd_a', explicit: false },
-      '借用 Mac 的连接（自动）',
+      '经 Mac 转发（默认）',
     ],
+    [{ mode: 'via', via_device_id: 'd_a', explicit: true }, '经 Mac 转发'],
     [{ mode: 'off', explicit: true }, '不使用'],
   ] as const)('%o', (st, want) => {
     expect(routeLabel({ device_id: 'd_b', ready: true, ...st }, name)).toBe(
       want,
     );
+  });
+
+  it('names the automatic choice in the menu', () => {
+    expect(defaultRouteLabel('d_a', 'd_a', name)).toBe('本机直连（默认）');
+    expect(defaultRouteLabel('d_b', 'd_a', name)).toBe('经 Mac 转发（默认）');
   });
 
   it('round-trips the menu value', () => {
@@ -468,6 +480,98 @@ describe('refetching the model list', () => {
     expect(shownFetch(f)).toEqual({
       state: 'fetching',
       host: 'gw.example.com',
+    });
+  });
+});
+
+describe('the device the web reads and edits providers through', () => {
+  const d = (id: string, over: Partial<Device> = {}): Device =>
+    ({
+      info: { device_id: id, name: id },
+      online: true,
+      local: false,
+      mine: true,
+      kind: 'computer',
+      ...over,
+    }) as Device;
+  const devices = [
+    d('phone', { kind: 'phone' }),
+    d('laptop'),
+    d('desk'),
+    d('rack', { kind: 'server' }),
+  ];
+
+  it('is the home device of the most providers, when it is online', () => {
+    expect(providerReader(devices, ['desk', 'desk', 'rack', 'laptop'])).toBe(
+      'desk',
+    );
+  });
+
+  it('is the first online own computer or server when none is home to more', () => {
+    expect(providerReader(devices, ['laptop', 'rack'])).toBe('laptop');
+    expect(providerReader(devices, ['gone', 'phone'])).toBe('laptop');
+    expect(providerReader(devices, [])).toBe('laptop');
+  });
+
+  it("skips phones, other people's devices, offline ones and ones out of reach", () => {
+    expect(
+      providerReader(
+        [
+          d('phone', { kind: 'phone' }),
+          d('theirs', { mine: false }),
+          d('nobody', { mine: undefined }),
+          d('off', { online: false }),
+          d('old', { error: '版本不兼容' }),
+          d('unnamed', { info: { device_id: '' } as Device['info'] }),
+          d('rack', { kind: 'server' }),
+        ],
+        ['phone', 'off', 'unnamed'],
+      ),
+    ).toBe('rack');
+  });
+
+  it('is nobody when no computer or server of the account is online', () => {
+    expect(providerReader([], ['desk'])).toBeNull();
+    expect(
+      providerReader(
+        [d('phone', { kind: 'phone' }), d('off', { online: false })],
+        [],
+      ),
+    ).toBeNull();
+    expect(devicesOfflineNote).toContain('都不在线');
+  });
+});
+
+describe('serverViews', () => {
+  it('shows what the server keeps about each provider, and no device part', () => {
+    const p = view().provider;
+    const got = serverViews({ providers: [p], routes: [] });
+    expect(got).toHaveLength(1);
+    expect(got[0].provider).toBe(p);
+    expect(got[0]).toMatchObject({ has_key: false, devices: [] });
+    expect(got[0].self.ready).toBe(false);
+    expect(got[0].self.reason).toBe(devicesOfflineNote);
+    expect(serverViews({ providers: [], routes: [] })).toEqual([]);
+  });
+});
+
+describe('keyless', () => {
+  it('drops whatever key fields a request has and keeps the rest', () => {
+    expect(keyless(providerRequest(form({ apiKey: 'sk-1' }), 3))).toEqual({
+      kind: 'api_anthropic',
+      name: '公司网关',
+      base_url: 'https://gw.example.com',
+      models: [{ id: 'claude-sonnet' }, { id: 'claude-opus' }],
+      revision: 3,
+    });
+    expect(keyless({ provider_id: 'p_1', clear_key: true } as never)).toEqual({
+      provider_id: 'p_1',
+    });
+    const probe = probeRequest(form({ apiKey: 'sk-1' }), null);
+    expect(probe).toHaveProperty('api_key', 'sk-1');
+    expect(keyless(probe)).toEqual({
+      kind: 'api_anthropic',
+      base_url: 'https://gw.example.com',
     });
   });
 });

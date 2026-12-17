@@ -163,25 +163,72 @@ describe('routes', () => {
       },
     ],
     [
-      'list provider models (local only)',
-      routes.listProviderModels({
+      'add a provider, on this device only',
+      routes.createProvider({ kind: 'local_model' } as never),
+      { method: 'POST', path: '/v1/providers', body: { kind: 'local_model' } },
+    ],
+    [
+      'edit a provider through a device',
+      routes.updateProvider('n/1', 'p 1', {
         kind: 'api_anthropic',
+        name: '网关',
         base_url: 'https://a.example.com',
-        api_key: 'k',
+        models: [],
+        revision: 3,
       }),
       {
-        method: 'POST',
-        path: '/v1/providers/models',
+        method: 'PUT',
+        path: '/v1/devices/n%2F1/v1/providers/p%201',
         body: {
           kind: 'api_anthropic',
+          name: '网关',
           base_url: 'https://a.example.com',
-          api_key: 'k',
+          models: [],
+          revision: 3,
         },
       },
     ],
     [
-      'test provider (local only)',
-      routes.testProvider({
+      'delete a provider through a device',
+      routes.deleteProvider('n/1', 'a/b', '3.7'),
+      {
+        method: 'DELETE',
+        path: '/v1/devices/n%2F1/v1/providers/a%2Fb?revision=3',
+      },
+    ],
+    [
+      'choose a route through a device',
+      routes.setProviderRoute('n/1', 'p_1', {
+        provider_id: 'p_1',
+        device_id: 'd',
+        mode: 'direct',
+      }),
+      {
+        method: 'PUT',
+        path: '/v1/devices/n%2F1/v1/providers/p_1/route',
+        body: { provider_id: 'p_1', device_id: 'd', mode: 'direct' },
+      },
+    ],
+    [
+      'list provider models through a device',
+      routes.listProviderModels('n/1', {
+        provider_id: 'p_1',
+        kind: 'api_anthropic',
+        base_url: 'https://a.example.com',
+      }),
+      {
+        method: 'POST',
+        path: '/v1/devices/n%2F1/v1/providers/models',
+        body: {
+          provider_id: 'p_1',
+          kind: 'api_anthropic',
+          base_url: 'https://a.example.com',
+        },
+      },
+    ],
+    [
+      'test a provider through a device',
+      routes.testProvider('n/1', {
         provider_id: 'p_1',
         kind: 'local_model',
         base_url: 'http://127.0.0.1:11434',
@@ -189,7 +236,7 @@ describe('routes', () => {
       }),
       {
         method: 'POST',
-        path: '/v1/providers/test',
+        path: '/v1/devices/n%2F1/v1/providers/test',
         body: {
           provider_id: 'p_1',
           kind: 'local_model',
@@ -197,11 +244,6 @@ describe('routes', () => {
           model: 'm',
         },
       },
-    ],
-    [
-      'delete provider',
-      routes.deleteProvider('a/b', '3.7'),
-      { method: 'DELETE', path: '/v1/providers/a%2Fb?revision=3' },
     ],
     [
       'send',

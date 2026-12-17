@@ -5,7 +5,8 @@ import (
 	"testing"
 )
 
-// The desktop, the app and the web reach rift-server only through this list (decision 0062); renaming a device is on it (decision 0109).
+// The desktop, the app and the web reach rift-server only through this list (decision 0062); renaming a device is on it (decision 0109),
+// and so is reading the providers the server keeps, for the web when no device of the account is online (decision 0110).
 func TestAccountForwardAllowed(t *testing.T) {
 	cases := []struct {
 		method, rest string
@@ -19,6 +20,11 @@ func TestAccountForwardAllowed(t *testing.T) {
 		{http.MethodPatch, "devices/../trust", false},
 		{http.MethodPatch, "devices/d%2F1", false},
 		{http.MethodPatch, "trust", false},
+		{http.MethodGet, "providers", true},
+		{http.MethodGet, "providers/p_1", false},
+		{http.MethodPut, "providers/p_1", false},
+		{http.MethodPost, "providers", false},
+		{http.MethodDelete, "providers/p_1?revision=3", false},
 	}
 	for _, tc := range cases {
 		if got := AccountForwardAllowed(tc.method, tc.rest); got != tc.want {

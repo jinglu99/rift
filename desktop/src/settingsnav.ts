@@ -128,7 +128,7 @@ const entries: {
   {
     cat: 'providers',
     label: '设备怎么使用供应商',
-    words: '直接连接 借用 不使用 路由 其他设备',
+    words: '本机直连 转发 不使用 路由 其他设备',
   },
   {
     cat: 'account',

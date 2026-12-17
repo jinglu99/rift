@@ -57,14 +57,16 @@ const rift: Rift = {
   removeReadDir: (device, dir) =>
     ipcRenderer.invoke('riftd:remove-read-dir', device, dir),
   createProvider: (req) => ipcRenderer.invoke('riftd:create-provider', req),
-  updateProvider: (id, req) =>
-    ipcRenderer.invoke('riftd:update-provider', id, req),
-  deleteProvider: (id, revision) =>
-    ipcRenderer.invoke('riftd:delete-provider', id, revision),
-  setProviderRoute: (id, route) =>
-    ipcRenderer.invoke('riftd:provider-route', id, route),
-  listProviderModels: (req) => ipcRenderer.invoke('riftd:provider-models', req),
-  testProvider: (req) => ipcRenderer.invoke('riftd:provider-test', req),
+  updateProvider: (device, id, req) =>
+    ipcRenderer.invoke('riftd:update-provider', device, id, req),
+  deleteProvider: (device, id, revision) =>
+    ipcRenderer.invoke('riftd:delete-provider', device, id, revision),
+  setProviderRoute: (device, id, route) =>
+    ipcRenderer.invoke('riftd:provider-route', device, id, route),
+  listProviderModels: (device, req) =>
+    ipcRenderer.invoke('riftd:provider-models', device, req),
+  testProvider: (device, req) =>
+    ipcRenderer.invoke('riftd:provider-test', device, req),
   createTask: (device, req) =>
     ipcRenderer.invoke('riftd:create-task', device, req),
   send: (device, id, req) => ipcRenderer.invoke('riftd:send', device, id, req),

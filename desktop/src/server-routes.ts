@@ -4,7 +4,10 @@ import type { LocalLoginRequest } from '../../shared/types';
 // the main process. Keep in step with serverclient.Forward's allowlist.
 const id = '[A-Za-z0-9_-]+';
 const rules: [string, RegExp][] = [
-  ['GET', /^(account|users|accessible-devices|devices|admin\/users)$/],
+  [
+    'GET',
+    /^(account|users|accessible-devices|devices|admin\/users|providers)$/,
+  ],
   ['PUT', /^password$/],
   [
     'POST',

@@ -99,7 +99,7 @@ test('the web app signs in, runs and approves a task on a device, opens its term
   await expect(form).toBeVisible({ timeout: 30_000 });
 });
 
-test('the web app starts a task on a model provider the device already has, but cannot manage providers', async () => {
+test('the web app starts a task on a model provider the device already has, and manages providers without keys', async () => {
   const key = 'sk-e2e-web';
   const fake = await startFakeAnthropic(key);
   const rig = await launchWeb();
@@ -139,13 +139,34 @@ test('the web app starts a task on a model provider the device already has, but 
     page.getByText(`环境：ANTHROPIC_BASE_URL=${fake.url}`, { exact: false }),
   ).toBeVisible({ timeout: 20_000 });
 
-  // Keys are typed only on the device itself, so the web has nothing to add or edit.
+  // The web shows the same providers as the desktop, read through the online device, and changes how a device
+  // reaches one there; a key is never typed in here, nor a provider added (decision 0110).
   await openSettings(page, '模型供应商');
   const section = page.getByRole('region', { name: '模型供应商' });
-  await expect(section).toContainText('网页版不能添加或修改供应商');
-  await expect(section.getByRole('button', { name: '添加供应商' })).toHaveCount(
-    0,
+  const card = section.getByLabel('供应商 公司网关');
+  await expect(card).toBeVisible({ timeout: 20_000 });
+  await expect(section).toContainText(
+    '网页版可以查看和修改供应商，但不能添加供应商或填写密钥',
   );
+  await expect(
+    section.getByRole('button', { name: '添加供应商' }),
+  ).toBeDisabled();
+  await expect(card.getByLabel('box 的连接方式')).toContainText(
+    '本机直连（默认） · 这台已有密钥',
+  );
+  await card.getByLabel('box 怎么使用').selectOption('off');
+  await expect(card.getByLabel('box 的连接方式')).toContainText('不使用');
+  await card.getByLabel('box 怎么使用').selectOption('');
+  await expect(card.getByLabel('box 的连接方式')).toContainText(
+    '本机直连（默认）',
+  );
+
+  // Editing goes; the key field does not take one.
+  await card.getByRole('button', { name: '编辑' }).click();
+  const edit = page.getByRole('form', { name: '编辑供应商' });
+  await expect(edit.getByLabel(/^密钥/)).toBeDisabled();
+  await expect(edit).toContainText('网页版不能填写密钥');
+  await edit.getByRole('button', { name: '取消' }).click();
 });
 
 test('the web app adds a project on a device by browsing its folders', async () => {

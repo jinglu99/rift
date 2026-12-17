@@ -123,24 +123,35 @@ export type Rift = {
   ): Promise<Reply<DeviceSettings>>;
   readDirs(device: string): Promise<Reply<ReadDirs>>;
   removeReadDir(device: string, dir: string): Promise<Reply<ReadDirs>>;
-  // Provider edits go to this device's riftd only; keys typed here stay on this device.
+  // Adding a provider goes to this device's riftd only: it needs a key typed in here (decision 0110).
   createProvider(req: SaveProviderRequest): Promise<Reply<ProviderView>>;
+  // The other edits go through device ('' is this device) and carry no key on the web; on the desktop a key typed
+  // in stays on this device. Probes run on that device, which sends its key straight to the provider (decision 0084).
   updateProvider(
+    device: string,
     id: string,
     req: SaveProviderRequest,
   ): Promise<Reply<ProviderView>>;
-  deleteProvider(id: string, revision: number): Promise<Reply<unknown>>;
-  // An empty mode goes back to the automatic route for that device.
+  deleteProvider(
+    device: string,
+    id: string,
+    revision: number,
+  ): Promise<Reply<unknown>>;
+  // An empty mode goes back to the default route for that device.
   setProviderRoute(
+    device: string,
     id: string,
     route: ProviderDeviceRoute,
   ): Promise<Reply<ProviderView>>;
-  // Probes run on this device's riftd, which sends the key straight to the provider (decision 0084).
   listProviderModels(
+    device: string,
     req: ProbeProviderRequest,
   ): Promise<Reply<ProviderModelsResponse>>;
   // A failed test is still ok: true, with ok: false inside.
-  testProvider(req: ProbeProviderRequest): Promise<Reply<ProviderTestResult>>;
+  testProvider(
+    device: string,
+    req: ProbeProviderRequest,
+  ): Promise<Reply<ProviderTestResult>>;
   // device is '' for this device, otherwise a device ID from devices().
   createTask(device: string, req: CreateTaskRequest): Promise<Reply<Task>>;
   send(

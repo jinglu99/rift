@@ -218,11 +218,11 @@ describe('availability', () => {
       '',
     ],
     [
-      'provider on the web with nothing read',
+      'provider on the web with every device offline',
       prof({ provider_id: 'p_ok' }),
       { ...place, providers: null, web: true },
       false,
-      '网页版暂不支持模型供应商',
+      '你的设备都不在线，暂时看不到这个供应商能不能用',
     ],
   ] as const)('%s', (_, p, at, ok, note) => {
     expect(availability(p, at)).toEqual({ ok, note });

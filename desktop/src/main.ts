@@ -273,28 +273,34 @@ app.whenReady().then(() => {
   ipcMain.handle('riftd:remove-read-dir', (_e, device: string, dir: unknown) =>
     call(routes.removeReadDir(device, dir)),
   );
-  // Edits stay on the local socket: a request may carry a key, and riftd keeps keys on this device only.
+  // Adding stays on the local socket: the request carries a key, and riftd keeps keys on the device it was typed on.
   ipcMain.handle('riftd:create-provider', (_e, req: SaveProviderRequest) =>
     call(routes.createProvider(req)),
   );
   ipcMain.handle(
     'riftd:update-provider',
-    (_e, id: string, req: SaveProviderRequest) =>
-      call(routes.updateProvider(id, req)),
+    (_e, device: string, id: string, req: SaveProviderRequest) =>
+      call(routes.updateProvider(device, id, req)),
   );
-  ipcMain.handle('riftd:delete-provider', (_e, id: string, revision: number) =>
-    call(routes.deleteProvider(id, revision)),
+  ipcMain.handle(
+    'riftd:delete-provider',
+    (_e, device: string, id: string, revision: number) =>
+      call(routes.deleteProvider(device, id, revision)),
   );
   ipcMain.handle(
     'riftd:provider-route',
-    (_e, id: string, route: ProviderDeviceRoute) =>
-      call(routes.setProviderRoute(id, route)),
+    (_e, device: string, id: string, route: ProviderDeviceRoute) =>
+      call(routes.setProviderRoute(device, id, route)),
   );
-  ipcMain.handle('riftd:provider-models', (_e, req: ProbeProviderRequest) =>
-    call(routes.listProviderModels(req)),
+  ipcMain.handle(
+    'riftd:provider-models',
+    (_e, device: string, req: ProbeProviderRequest) =>
+      call(routes.listProviderModels(device, req)),
   );
-  ipcMain.handle('riftd:provider-test', (_e, req: ProbeProviderRequest) =>
-    call(routes.testProvider(req)),
+  ipcMain.handle(
+    'riftd:provider-test',
+    (_e, device: string, req: ProbeProviderRequest) =>
+      call(routes.testProvider(device, req)),
   );
   ipcMain.handle(
     'riftd:create-task',

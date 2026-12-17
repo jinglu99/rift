@@ -7,12 +7,22 @@ import {
 import { externalUrl } from '../links';
 import { checkNote, type Notifier } from '../notifier';
 import type { Connection, Rift, TerminalEvent } from '../rift';
-import { routes } from '../routes';
+import type { Reply } from '../riftd';
 import { TerminalClient } from '../terminal';
-import type { AttachmentRef } from '../../../shared/types';
+import type {
+  AttachmentRef,
+  Device,
+  ProvidersResponse,
+} from '../../../shared/types';
+import { routes, type Route } from '../routes';
 import { WebEvents } from './events';
 import { BASE, type Fetch, noLocal, WebClient } from './request';
 import { type BrowserSocket, webSocket } from './socket';
+import {
+  devicesOfflineNote,
+  providerReader,
+  serverViews,
+} from '../../../shared/providers';
 
 export type WebDeps = {
   fetch: Fetch;
@@ -98,6 +108,38 @@ export function createWebRift(d: WebDeps): Rift {
   let events: WebEvents | null = null;
   let watched: string[] = [];
 
+  // Which of the account's own computers or servers stands in for "this device" where providers are concerned
+  // (decision 0110): looked up once a visit, and again once the one it was stops answering. With none online there is
+  // only what rift-server keeps, to show and not to change.
+  type StandIn = { id: string } | { kept: ProvidersResponse };
+  let standIn: StandIn | null = null;
+  const stand = async (): Promise<StandIn> => {
+    if (standIn) return standIn;
+    const [ds, kept] = await Promise.all([
+      client.request<Device[]>(routes.devices()),
+      client.request<ProvidersResponse>(
+        routes.server('GET', 'providers') as Route,
+      ),
+    ]);
+    const devices = ds.ok && Array.isArray(ds.data) ? ds.data : [];
+    const saved = kept.ok ? kept.data : { providers: [], routes: [] };
+    const id = providerReader(
+      devices,
+      (saved.providers ?? []).map((p) => p.home_device_id),
+    );
+    standIn = id ? { id } : { kept: saved };
+    return standIn;
+  };
+  const through = async <T>(route: (device: string) => Route) => {
+    const pick = await stand();
+    if (!('id' in pick))
+      return { ok: false, status: 404, error: devicesOfflineNote } as Reply<T>;
+    const r = await client.request<T>(route(pick.id));
+    // Offline, or gone from the list: the next call looks for a device again.
+    if (!r.ok && (r.status === 502 || r.status === 404)) standIn = null;
+    return r;
+  };
+
   const upload = async (
     device: string,
     id: string,
@@ -156,9 +198,20 @@ export function createWebRift(d: WebDeps): Rift {
     projects: (device) => call(routes.projects(device)),
     updateProject: (device, req) => call(routes.updateProject(device, req)),
     showInFolder: async () => {},
-    // A device's providers may be read to start a task there; they are managed on the device itself,
-    // since keys typed here would pass through rift-server (decision 0103).
-    providers: (device) => call(device ? routes.providers(device) : null),
+    // A named device is asked directly, as when a task starts there. Otherwise one of the account's own computers or
+    // servers stands in for this device and does the reading and the editing; a request from here never carries a key
+    // (decision 0110), and adding a provider, which needs one, is left to the desktop app.
+    providers: async (device) => {
+      if (device) return call(routes.providers(device));
+      const pick = await stand();
+      if ('id' in pick) return call(routes.providers(pick.id));
+      return {
+        ok: false,
+        status: 404,
+        error: devicesOfflineNote,
+        data: serverViews(pick.kept),
+      };
+    },
     // The browser has no device of its own: each device's library is managed through the gateway.
     extensions: (device) => call(device ? routes.extensions(device) : null),
     scanExtensions: (device) =>
@@ -181,11 +234,26 @@ export function createWebRift(d: WebDeps): Rift {
     removeReadDir: (device, dir) =>
       call(device ? routes.removeReadDir(device, dir) : null),
     createProvider: async () => noLocal,
-    updateProvider: async () => noLocal,
-    deleteProvider: async () => noLocal,
-    setProviderRoute: async () => noLocal,
-    listProviderModels: async () => noLocal,
-    testProvider: async () => noLocal,
+    updateProvider: (device, id, req) =>
+      device
+        ? call(routes.updateProvider(device, id, req))
+        : through((d) => routes.updateProvider(d, id, req)),
+    deleteProvider: (device, id, revision) =>
+      device
+        ? call(routes.deleteProvider(device, id, revision))
+        : through((d) => routes.deleteProvider(d, id, revision)),
+    setProviderRoute: (device, id, route) =>
+      device
+        ? call(routes.setProviderRoute(device, id, route))
+        : through((d) => routes.setProviderRoute(d, id, route)),
+    listProviderModels: (device, req) =>
+      device
+        ? call(routes.listProviderModels(device, req))
+        : through((d) => routes.listProviderModels(d, req)),
+    testProvider: (device, req) =>
+      device
+        ? call(routes.testProvider(device, req))
+        : through((d) => routes.testProvider(d, req)),
     createTask: (device, req) => call(routes.createTask(device, req)),
     send: (device, id, req) => call(routes.send(device, id, req)),
     pickAttachments: async (device, id, maxCount) => {
