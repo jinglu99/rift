@@ -22,6 +22,8 @@ import (
 
 type Adapter struct {
 	Bin string
+	// Extensions gives what a task started with ctx would load; nil means agy's own installs only.
+	Extensions func(ctx context.Context) *agent.Extensions
 
 	detectMu    sync.Mutex
 	detectCache protocol.AgentInfo
@@ -114,10 +116,6 @@ func (a *Adapter) probeACP(ctx context.Context) (bool, []protocol.ModelInfo) {
 		return false, nil
 	}
 	return true, parseModels(ns.Models)
-}
-
-func (a *Adapter) Commands(ctx context.Context, workdir string) ([]protocol.SlashCommand, error) {
-	return nil, agent.ErrNotImplemented
 }
 
 // Start launches `agy acp`, performs initialize and either session/new or session/load.

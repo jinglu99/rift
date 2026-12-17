@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -170,5 +171,47 @@ func TestStartFallsBackWithoutLogin(t *testing.T) {
 		}
 	default:
 		t.Fatal("no notice that agy loaded the host's skills")
+	}
+}
+
+func TestCommandsComeFromAThrowawaySession(t *testing.T) {
+	home := loggedInHome(t)
+	t.Setenv("HOME", home)
+	skill := filepath.Join(t.TempDir(), "feishu")
+	write(t, filepath.Join(skill, "SKILL.md"), "---\nname: feishu\n---\n")
+	var asked []bool
+	a := &Adapter{Bin: fakeAgyBin, Extensions: func(ctx context.Context) *agent.Extensions {
+		asked = append(asked, agent.SharedUser(ctx))
+		return &agent.Extensions{Skills: []agent.SkillDir{{Name: "feishu", Dir: skill}}}
+	}}
+	got, err := a.Commands(agent.WithSharedUser(context.Background()), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, c := range got {
+		names = append(names, c.Name)
+	}
+	// Rift's skill is there, agy's own is not: the menu matches what a task loads.
+	if !slices.Contains(names, "compact") || !slices.Contains(names, "feishu") || slices.Contains(names, "own") {
+		t.Fatalf("commands %v", names)
+	}
+	if len(asked) != 1 || !asked[0] {
+		t.Fatalf("extensions asked %v", asked)
+	}
+	argv, _ := os.ReadFile(filepath.Join(home, ".fakeagy", "argv.log"))
+	dir := strings.TrimSpace(strings.TrimPrefix(string(argv), "acp --gemini-dir "))
+	if !strings.HasPrefix(string(argv), "acp --gemini-dir ") {
+		t.Fatalf("argv %q", argv)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("probe home %s left behind: %v", dir, err)
+	}
+}
+
+func TestCommandsWithoutLogin(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if _, err := (&Adapter{Bin: fakeAgyBin}).Commands(context.Background(), t.TempDir()); err == nil {
+		t.Fatal("listed commands with no agy login")
 	}
 }

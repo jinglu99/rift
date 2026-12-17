@@ -284,14 +284,6 @@ func lastAssistant(evs []protocol.Event) string {
 	return ""
 }
 
-// agy has no slash commands to list: that is reported as not implemented rather than as an empty list.
-func TestCommandsNotImplemented(t *testing.T) {
-	list, err := New().Commands(context.Background(), t.TempDir())
-	if !errors.Is(err, agent.ErrNotImplemented) || list != nil {
-		t.Fatalf("Commands = %v, %v", list, err)
-	}
-}
-
 // On a machine without agy, starting a session says so instead of failing on a bare lookup.
 func TestStartWithoutAgy(t *testing.T) {
 	ad := New()

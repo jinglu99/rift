@@ -355,7 +355,9 @@ func up(args []string) error {
 		}
 		return x
 	}
-	adapters := []agent.Adapter{cc, agy.New()}
+	ag := agy.New()
+	ag.Extensions = cc.Extensions
+	adapters := []agent.Adapter{cc, ag}
 	iopt := installOpts()
 	forgetDetect := func(protocol.AgentKind) {
 		for _, a := range adapters {

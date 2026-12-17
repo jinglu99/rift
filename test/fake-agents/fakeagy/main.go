@@ -12,6 +12,8 @@
 //	[[crash]]          exits with code 4 mid-turn
 //	[[think]]          sends two agent_thought_chunk updates, then replies "想好了"
 //	[[thinkonly]]      sends one agent_thought_chunk and ends the turn without a reply
+//
+// After session/new it sends available_commands_update: compact, plan and every skill in <gemini dir>/config/skills.
 package main
 
 import (
@@ -133,6 +135,7 @@ func main() {
 					},
 				},
 			}, nil)
+			f.update(map[string]any{"sessionUpdate": "available_commands_update", "availableCommands": commands()})
 		case "session/load":
 			var p struct {
 				SessionID string `json:"sessionId"`
@@ -410,4 +413,24 @@ func logLine(path, line string) {
 		fmt.Fprintln(f, line)
 		f.Close()
 	}
+}
+
+// commands lists what agy would offer after "/": two built-ins and the skills in the gemini dir it was started with.
+func commands() []map[string]any {
+	gemini := ""
+	for i, a := range os.Args {
+		if a == "--gemini-dir" && i+1 < len(os.Args) {
+			gemini = os.Args[i+1]
+		}
+	}
+	if gemini == "" {
+		home, _ := os.UserHomeDir()
+		gemini = filepath.Join(home, ".gemini")
+	}
+	out := []map[string]any{{"name": "compact", "description": "Compact the conversation now."}, {"name": "plan", "description": "Plan first."}}
+	ents, _ := os.ReadDir(filepath.Join(gemini, "config", "skills"))
+	for _, e := range ents {
+		out = append(out, map[string]any{"name": e.Name(), "description": "skill " + e.Name()})
+	}
+	return out
 }
