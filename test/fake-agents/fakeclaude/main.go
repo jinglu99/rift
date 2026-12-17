@@ -876,6 +876,17 @@ func (f *fake) turn(text string) {
 			parts = append(parts, k+"="+v)
 		}
 		f.reply("环境：" + strings.Join(parts, " "))
+	case strings.HasPrefix(text, "[[env:") && strings.HasSuffix(text, "]]"):
+		keys := strings.Split(strings.TrimSuffix(strings.TrimPrefix(text, "[[env:"), "]]"), ",")
+		var parts []string
+		for _, k := range keys {
+			v := os.Getenv(k)
+			if v == "" {
+				v = "-"
+			}
+			parts = append(parts, k+"="+v)
+		}
+		f.reply("变量：" + strings.Join(parts, " "))
 	case f.getMode() == "plan":
 		f.planTurn()
 	default:

@@ -312,6 +312,17 @@ func (f *fakeAgy) handlePrompt(m rpcMsg) {
 		md := f.mode
 		f.mu.Unlock()
 		chunk("模式：" + md)
+	case strings.HasPrefix(text, "[[env:") && strings.HasSuffix(text, "]]"):
+		keys := strings.Split(strings.TrimSuffix(strings.TrimPrefix(text, "[[env:"), "]]"), ",")
+		var parts []string
+		for _, k := range keys {
+			v := os.Getenv(k)
+			if v == "" {
+				v = "-"
+			}
+			parts = append(parts, k+"="+v)
+		}
+		chunk("变量：" + strings.Join(parts, " "))
 	case text == "[[recall]]":
 		f.mu.Lock()
 		prev := ""
