@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="../tokens.css" />
+<link rel="stylesheet" href="../app.css" />
+<link rel="stylesheet" href="../more.css" />
+<style>
+  .u { display: grid; grid-template-columns: 36px 1fr auto; gap: var(--space-md); align-items: center; padding: var(--space-md) var(--space-md) var(--space-md) var(--space-lg); }
+  .u + .u { border-top: 0.5px solid var(--color-separator); }
+  .u .n { font: 500 16px/22px var(--font-body); }
+  .u .s { font: var(--type-caption); color: var(--color-text-tertiary); }
+  .u .t { font: var(--type-caption); color: var(--color-text-tertiary); }
+  .pending .avatar { background: transparent; border: 0.5px dashed var(--color-border-strong); color: var(--color-text-tertiary); }
+  .inv { text-align: center; }
+  .inv h2 { font: var(--type-subtitle); margin: 0 0 4px; }
+  .inv p { font: var(--type-footnote); color: var(--color-text-tertiary); margin: 0 0 var(--space-lg); }
+  .inv .qr { margin: 0 auto; }
+  .link { display: flex; align-items: center; gap: var(--space-sm); margin-top: var(--space-lg); padding: 0 var(--space-md); height: 44px; border-radius: var(--radius-control); background: var(--color-code); font: 400 13px/18px var(--font-mono); text-align: left; }
+  .link span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .two { display: flex; gap: var(--space-sm); margin-top: var(--space-md); }
+  .two .btn { flex: 1; height: 44px; }
+</style>
+</head>
+<body>
+<ryugi-ios-shell>
+  <div class="screen">
+    <div class="nav"><span style="display:flex;align-items:center;gap:4px;font:var(--type-body-small);color:var(--color-text-secondary)"><ryugi-icon name="chevron-left" size="20"></ryugi-icon>设置</span><span class="btn primary" style="height:34px"><ryugi-icon name="user-plus" size="16"></ryugi-icon>邀请</span></div>
+    <div style="padding:0 var(--space-lg)"><div class="nav-title">用户</div><div style="font:var(--type-footnote);color:var(--color-text-tertiary);margin:4px 0 var(--space-md)">只有你能邀请新用户</div></div>
+    <div class="scroll">
+      <div class="group">
+        <div class="u"><span class="avatar">屿</span><div><div class="n">陈屿<span class="badge">管理员</span></div><div class="s">3 台设备 · 分享出 2 台</div></div><span class="t">在线</span></div>
+        <div class="u"><span class="avatar">妈</span><div><div class="n">妈妈</div><div class="s">1 台设备 · 用你分享的 2 台</div></div><span class="t">10 分钟前</span></div>
+        <div class="u"><span class="avatar">林</span><div><div class="n">小林</div><div class="s">2 台设备 · 分享给你 1 台</div></div><span class="t">在线</span></div>
+        <div class="u"><span class="avatar">杰</span><div><div class="n">阿杰</div><div class="s">1 台设备</div></div><span class="t">3 天前</span></div>
+        <div class="u pending"><span class="avatar"><ryugi-icon name="clock" size="16"></ryugi-icon></span><div><div class="n" style="color:var(--color-text-secondary)">待加入的邀请</div><div class="s">还剩 19 小时</div></div><span class="t" style="color:var(--color-error)">撤销</span></div>
+      </div>
+    </div>
+    <div class="scrim" data-sheet></div>
+    <div class="sheet inv" data-sheet>
+      <div class="grabber"></div>
+      <h2>邀请一个人加入</h2>
+      <p>对方用手机扫码，或者点开你发的链接。24 小时内有效，只能用一次。</p>
+      <div class="qr" data-seed="invite-7KQ2"></div>
+      <div class="link"><span>https://rift.example.com/i/7KQ2-MX9D</span><ryugi-icon name="copy" size="16"></ryugi-icon></div>
+      <div class="two"><button class="btn secondary">复制链接</button><button class="btn primary"><ryugi-icon name="share" size="16"></ryugi-icon>发给对方</button></div>
+    </div>
+  </div>
+</ryugi-ios-shell>
+<script src="../qr.js"></script>
+<script>if (!(window.ryugiProps || {}).sheet) document.querySelectorAll('[data-sheet]').forEach(function (e) { e.remove(); });</script>
+</body>
+</html>

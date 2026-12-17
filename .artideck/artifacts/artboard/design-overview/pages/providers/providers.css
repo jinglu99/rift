@@ -1,0 +1,97 @@
+html, body { height: 800px; }
+.win.set { grid-template-columns: 264px 1fr; }
+.snav { display: flex; flex-direction: column; border-right: 0.5px solid var(--color-separator); background: color-mix(in srgb, var(--color-fill) 35%, var(--color-bg)); min-height: 0; }
+.back { display: flex; align-items: center; gap: 8px; height: 34px; margin: 4px 12px 10px; padding: 0 8px; border-radius: var(--radius-control); font: 500 13px/18px var(--font-body); color: var(--color-text-secondary); }
+.nh { padding: 2px 20px 10px; font: 600 20px/25px var(--font-body); }
+.nlist { padding: 0 12px; display: flex; flex-direction: column; gap: 2px; }
+.ni { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: var(--radius-control); font: 400 14px/20px var(--font-body); color: var(--color-text-secondary); white-space: nowrap; }
+.ni ryugi-icon { color: var(--color-text-tertiary); flex: none; }
+.ni.on { background: var(--color-fill); color: var(--color-text); font-weight: 500; }
+.ni.on ryugi-icon { color: var(--color-text); }
+.ni .m { margin-left: auto; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+.nsep { height: 0.5px; background: var(--color-separator); margin: 8px 10px; }
+.nfoot { margin-top: auto; padding: 12px 20px 16px; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+
+.crumb { font: 500 13px/18px var(--font-body); color: var(--color-text-tertiary); }
+.head .sep { color: var(--color-text-tertiary); }
+.page { overflow: hidden; }
+.lead { display: flex; align-items: center; gap: 12px; font: 400 13px/19px var(--font-body); color: var(--color-text-tertiary); margin: -4px 0 18px; }
+.lead .btn { margin-left: auto; flex: none; }
+.note { font: 400 12px/18px var(--font-body); color: var(--color-text-tertiary); margin-top: 8px; }
+
+/* provider list */
+.pcard + .pcard { margin-top: 14px; }
+.ptitle { display: flex; align-items: center; gap: 10px; }
+.ptitle .n { font: 600 15px/20px var(--font-body); }
+.kind { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: var(--radius-micro); background: var(--color-fill); font: 500 11px/16px var(--font-body); color: var(--color-text-secondary); white-space: nowrap; }
+.ptitle .grow { flex: 1; }
+.url { font: 400 12px/16px var(--font-mono); color: var(--color-text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mchip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--radius-micro); background: var(--color-code); font: 400 12px/16px var(--font-mono); color: var(--color-text-secondary); }
+.gr.pcol { flex-direction: column; align-items: stretch; gap: 8px; padding: 12px 16px; }
+.dev { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dev .dn { white-space: nowrap; }
+.dev .dm { font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sel { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 10px; border-radius: var(--radius-control); border: 0.5px solid var(--color-separator); background: var(--color-bg); font: 400 13px/18px var(--font-body); color: var(--color-text); white-space: nowrap; margin-left: auto; flex: none; }
+.sel ryugi-icon { color: var(--color-text-tertiary); }
+
+/* status line: the dot is the same one the device list uses */
+.stat { display: inline-flex; align-items: center; gap: 6px; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); white-space: nowrap; }
+.stat .nd { flex: none; }
+.stat.ok { color: var(--color-text-secondary); }
+.stat.bad { color: var(--color-error); }
+.stat.bad .nd { background: var(--color-error); }
+.stat.warn { color: var(--color-attention); }
+.stat.warn .nd { background: var(--color-attention); }
+.stat .when { color: var(--color-text-tertiary); }
+
+/* editor */
+.form { padding: 18px 20px; display: flex; flex-direction: column; gap: 16px; }
+.pf { display: flex; flex-direction: column; gap: 6px; }
+.pf > label, .pf > .lb { display: flex; align-items: center; gap: 8px; font: 600 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+.pf .help { font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+.pf .help.err { color: var(--color-error); }
+.fi { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border: 0.5px solid var(--color-separator); border-radius: var(--radius-control); background: var(--color-bg); font: 400 13px/18px var(--font-body); color: var(--color-text); min-width: 0; }
+.fi.mono { font-family: var(--font-mono); font-size: 12.5px; }
+.fi.focus { border-color: var(--color-border-strong); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-auto) 16%, transparent); }
+.fi.dim { color: var(--color-text-tertiary); }
+.fi .tail { margin-left: auto; color: var(--color-text-tertiary); font: 400 12px/16px var(--font-body); white-space: nowrap; }
+.two { display: grid; grid-template-columns: 200px 1fr; gap: 12px; }
+.seg span { cursor: default; }
+
+.mhead { display: flex; align-items: center; gap: 8px; }
+.mhead .count { font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+.mhead .grow { flex: 1; }
+.lnk { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 6px; border-radius: 6px; font: 500 12px/16px var(--font-body); color: var(--color-text-secondary); white-space: nowrap; }
+.lnk ryugi-icon { color: var(--color-text-tertiary); }
+.mbox { border: 0.5px solid var(--color-separator); border-radius: var(--radius-control); background: var(--color-bg); overflow: hidden; }
+.mfilter { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-bottom: 0.5px solid var(--color-separator); font: 400 13px/18px var(--font-body); color: var(--color-text-tertiary); }
+.mfilter .all { margin-left: auto; font: 500 12px/16px var(--font-body); color: var(--color-text-secondary); white-space: nowrap; }
+.mlist { max-height: 196px; overflow: hidden; }
+.mrow { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; font: 400 13px/18px var(--font-body); }
+.mrow + .mrow { border-top: 0.5px solid color-mix(in srgb, var(--color-separator) 55%, transparent); }
+.cb { width: 15px; height: 15px; flex: none; border-radius: 4px; border: 0.5px solid var(--color-border-strong); background: var(--color-surface); display: grid; place-items: center; color: var(--color-cta-text); }
+.cb.on { background: var(--color-cta); border-color: var(--color-cta); }
+.mrow .id { font: 400 12.5px/18px var(--font-mono); color: var(--color-text); }
+.mrow .dn { font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+.mrow .tag { margin-left: auto; font: 400 11px/16px var(--font-body); color: var(--color-text-tertiary); }
+.mrow.manual .id { color: var(--color-text-secondary); }
+.madd { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-top: 0.5px solid var(--color-separator); font: 400 13px/18px var(--font-body); color: var(--color-text-tertiary); }
+.madd ryugi-icon { color: var(--color-text-tertiary); }
+.mstate { display: flex; align-items: center; gap: 10px; padding: 14px 12px; font: 400 13px/19px var(--font-body); color: var(--color-text-secondary); }
+.mstate .sub { color: var(--color-text-tertiary); font-size: 12px; line-height: 16px; margin-top: 2px; }
+.mstate.err { color: var(--color-error); }
+.spin { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--color-separator); border-top-color: var(--color-text-secondary); flex: none; }
+.ta { min-height: 96px; padding: 8px 10px; border: 0.5px solid var(--color-separator); border-radius: var(--radius-control); background: var(--color-bg); font: 400 12.5px/19px var(--font-mono); color: var(--color-text); white-space: pre; }
+
+.tbar { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-fill) 45%, var(--color-surface)); }
+.tbar .lbl { font: 500 13px/18px var(--font-body); color: var(--color-text-secondary); white-space: nowrap; }
+.tbar .cost { font: 400 11px/16px var(--font-body); color: var(--color-text-tertiary); white-space: nowrap; }
+.tres { font: 400 12px/17px var(--font-body); color: var(--color-text-tertiary); margin: 8px 2px 0; }
+.tres.bad { color: var(--color-error); }
+.tres .raw { font-family: var(--font-mono); color: var(--color-text-tertiary); }
+.foot { display: flex; align-items: center; gap: 8px; padding: 14px 20px; border-top: 0.5px solid var(--color-separator); }
+.foot .meta { margin-left: auto; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+.btn[disabled], .btn.off { opacity: 0.45; }
+.banner { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-attention) 9%, var(--color-surface)); font: 400 12.5px/18px var(--font-body); color: var(--color-text-secondary); }
+.banner ryugi-icon { color: var(--color-attention); flex: none; margin-top: 1px; }

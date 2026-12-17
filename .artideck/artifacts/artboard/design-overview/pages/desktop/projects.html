@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="../tokens.css" />
+<link rel="stylesheet" href="../desktop.css" />
+<style>
+  .pico { display: inline-grid; flex: none; place-items: center; width: 22px; height: 22px; border-radius: 5px; color: #fff; font: 600 13px/1 var(--font-body); }
+  .pico.lg { width: 28px; height: 28px; font-size: 17px; }
+  .t0 { background: var(--color-auto); } .t1 { background: var(--color-done); } .t2 { background: var(--color-awaiting); } .t3 { background: var(--color-attention); } .t4 { background: var(--color-text-secondary); }
+  .sub-h { margin: 12px 0 6px; font: 400 13px/19px var(--font-body); color: var(--color-text-tertiary); }
+  .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12px/18px var(--font-mono); color: var(--color-text-tertiary); }
+  .note { font: 400 12px/18px var(--font-body); color: var(--color-text-tertiary); margin-top: 8px; }
+  .pf { display: flex; flex-direction: column; gap: 6px; }
+  .pf + .pf { margin-top: 14px; }
+  .pf > label { font: 600 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .inp { flex: 1; height: 32px; padding: 0 10px; border: 0.5px solid var(--color-separator); border-radius: 8px; background: var(--color-bg); font: 400 13px/30px var(--font-body); color: var(--color-text); }
+  .ta { min-height: 96px; padding: 8px 10px; border: 0.5px solid var(--color-separator); border-radius: 8px; background: var(--color-bg); font: 400 12.5px/19px var(--font-mono); color: var(--color-text); white-space: pre; }
+  .btn.danger { color: var(--color-error); }
+  .stack { flex-direction: column; align-items: stretch !important; padding: 14px 16px !important; }
+</style>
+</head>
+<body>
+<div class="win">
+  <aside class="side" data-active="settings"></aside>
+  <main class="main">
+    <div class="head"><span class="title" id="title">设置</span></div>
+    <div class="page" style="overflow:auto"><div class="inner">
+      <div id="list">
+        <div class="gh" style="display:flex;align-items:center">项目<button class="btn secondary" style="margin-left:auto">添加项目…</button></div>
+        <div class="sub-h">mbp（本机）</div>
+        <div class="grp">
+          <div class="gr"><span class="pico t3">R</span>Rift<span class="path">/Users/chen/code/rift</span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
+          <div class="gr"><span class="pico t0">网</span>网站前端<span class="path">/Users/chen/code/web</span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
+          <div class="gr"><span class="pico t2">A</span>api · work/api<span class="path">/Users/chen/work/api</span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
+          <div class="gr"><span class="pico t2">A</span>api · old/api<span class="path">/Users/chen/old/api</span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
+        </div>
+        <div class="sub-h">gpu-box</div>
+        <div class="grp">
+          <div class="gr"><span class="pico t1">B</span>build<span class="path">/srv/build</span><ryugi-icon name="chevron-right" size="14"></ryugi-icon></div>
+        </div>
+        <div class="note">项目是允许 Agent 读写的目录。每台设备管理自己的项目；添加和移除只能在那台设备上做。自己的其他在线设备在这里也能改名称和初始化脚本。</div>
+      </div>
+      <div id="edit">
+        <div class="gh"><button class="btn ghost"><ryugi-icon name="chevron-left" size="14"></ryugi-icon>项目</button><span style="font-weight:400">mbp</span></div>
+        <div class="grp"><div class="gr stack">
+          <div class="pf"><label>名称</label><div class="row"><span class="pico lg t0">网</span><span class="inp">网站前端</span><button class="btn ghost">恢复默认</button></div></div>
+          <div class="pf"><label>路径</label><div class="row"><span class="mono" style="flex:1">/Users/chen/code/web</span><button class="btn ghost">在访达中显示</button></div></div>
+          <div class="pf"><label>初始化脚本</label><div class="ta">git pull --ff-only
+npm install</div><div class="note" style="margin-top:0">每个新任务开始前在项目目录里运行，比如安装依赖、拉最新代码。</div></div>
+          <div class="row" style="margin-top:14px"><button class="btn primary">保存</button><span class="note" style="margin:0">已保存</span></div>
+        </div></div>
+        <div class="grp" style="margin-top:16px"><div class="gr"><button class="btn ghost danger">移除项目</button></div></div>
+        <div class="note">点“移除项目”后先确认：移除后 Agent 不能再访问这个目录，已有的任务不会删除。远程设备的项目没有“在访达中显示”和“移除项目”。</div>
+      </div>
+    </div></div>
+  </main>
+</div>
+<script src="../sidebar.js"></script>
+<script>
+  var edit = (window.ryugiProps || {}).edit;
+  document.getElementById(edit ? 'list' : 'edit').remove();
+  if (edit) document.getElementById('title').textContent = '项目设置';
+</script>
+</body>
+</html>

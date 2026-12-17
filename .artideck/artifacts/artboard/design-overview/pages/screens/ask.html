@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="../tokens.css" />
+<link rel="stylesheet" href="../app.css" />
+<link rel="stylesheet" href="../detail-body.css" />
+<style>
+  .ah { display: grid; grid-template-columns: 20px 1fr; gap: var(--space-md); align-items: start; }
+  .ah-t { font: var(--type-subtitle); }
+  .ah-s { font: var(--type-footnote); color: var(--color-text-tertiary); margin-top: 2px; }
+  .kv { display: flex; justify-content: space-between; gap: var(--space-md); padding: 10px 0; font: var(--type-footnote); border-bottom: 0.5px solid var(--color-separator); }
+  .kv span:first-child { color: var(--color-text-tertiary); }
+  .kv span:last-child { font-family: var(--font-mono); color: var(--color-text-secondary); text-align: right; }
+  .stack { display: flex; flex-direction: column; gap: var(--space-sm); margin-top: var(--space-xl); }
+  .deny { display: flex; gap: var(--space-sm); margin-top: var(--space-md); }
+  .deny .in { flex: 1; height: 44px; border-radius: var(--radius-pill); background: var(--color-fill); padding: 0 var(--space-lg); display: flex; align-items: center; font: var(--type-body-small); color: var(--color-text-tertiary); }
+  .deny .btn { height: 44px; color: var(--color-error); background: transparent; }
+</style>
+<style>
+  .q { font: var(--type-body-small); margin-top: var(--space-sm); }
+  .opt { display: flex; gap: var(--space-sm); align-items: flex-start; padding: 10px var(--space-md); border: 0.5px solid var(--color-separator); border-radius: var(--radius-control); margin-top: var(--space-sm); font: var(--type-footnote); }
+  .opt.on { border-color: var(--color-cta); }
+  .opt .d { color: var(--color-text-tertiary); }
+  .radio { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--color-border-strong); flex: none; margin-top: 2px; }
+  .opt.on .radio { border: 5px solid var(--color-cta); }
+  .in2 { height: 44px; border-radius: var(--radius-control); background: var(--color-fill); padding: 0 var(--space-md); display: flex; align-items: center; font: var(--type-footnote); color: var(--color-text-tertiary); margin-top: var(--space-sm); }
+  .plan { max-height: 340px; overflow: hidden; font: var(--type-body-small); line-height: 22px; }
+  .plan h4 { margin: var(--space-sm) 0 4px; font: var(--type-subtitle); }
+  .plan ol { margin: 0; padding-left: 20px; }
+  .menu { position: absolute; left: var(--space-md); right: var(--space-md); bottom: calc(var(--safe-bottom, 34px) + 8px); background: var(--color-surface); border-radius: var(--radius-container); border: 0.5px solid var(--color-separator); overflow: hidden; }
+  .menu div { height: 52px; display: grid; place-items: center; border-top: 0.5px solid var(--color-separator); font: var(--type-body); }
+  .menu .h { height: auto; padding: var(--space-md); border: 0; font: var(--type-footnote); color: var(--color-text-tertiary); }
+  .dlg { position: absolute; left: var(--space-xl); right: var(--space-xl); top: 300px; background: var(--color-surface); border-radius: var(--radius-container); padding: var(--space-lg); }
+  .dlg .t { font: var(--type-subtitle); }
+  .dlg .row { display: flex; justify-content: flex-end; gap: var(--space-sm); margin-top: var(--space-lg); }
+  .err { color: var(--color-error); font: var(--type-footnote); margin-top: var(--space-sm); }
+</style>
+</head>
+<body>
+<ryugi-ios-shell>
+  <div class="screen">
+    <div class="dnav">
+      <span class="icon-btn"><ryugi-icon symbol="chevron.left" name="chevron-left" size="22"></ryugi-icon></span>
+      <div class="t">
+        <div class="t1">修复断线重连后事件重复推送</div>
+        <div class="t2"><span class="chip">CC</span><span class="route"><ryugi-icon name="laptop" size="12"></ryugi-icon>mbp · Rift</span></div>
+      </div>
+      <span class="icon-btn"><ryugi-icon symbol="ellipsis" name="ellipsis" size="22"></ryugi-icon></span>
+    </div>
+    <div class="feed">
+      <div class="me">手机切后台再回来，会收到重复的事件。帮我查一下 replay 逻辑，修完跑相关测试。</div>
+      <div class="say">问题在 replay：客户端带上来的 <code>last_seq</code> 是它已经收到的最后一条，但查询时包含了这一条……</div>
+    </div>
+
+        <div class="scrim"></div>
+    <div class="sheet">
+      <div class="grabber"></div>
+      <div class="ah"><span class="dot awaiting"><i></i></span><div><div class="ah-t">Claude Code 在提问</div><div class="ah-s">回答后它会接着做</div></div></div>
+      <div class="field-label">修复方式</div>
+      <div class="q">重连后重复的事件要怎么处理？</div>
+      <div class="opt on"><span class="radio"></span><div>从下一条开始查<div class="d">只改 replay，改动最小</div></div></div>
+      <div class="opt"><span class="radio"></span><div>客户端去重<div class="d">手机和桌面端都要改</div></div></div>
+      <div class="opt"><span class="radio"></span><div>其他</div></div>
+      <div class="stack"><button class="btn primary block">提交回答</button></div>
+      <div class="deny"><div class="in">跳过时的补充说明…</div><button class="btn">跳过</button></div>
+    </div>
+  </div>
+</ryugi-ios-shell>
+</body>
+</html>

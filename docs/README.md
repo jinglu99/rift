@@ -77,4 +77,4 @@
 - 文件名用英文小写加连字符，放进上面六个目录之一，并在本索引登记。
 - 开头写一行 `> 更新：YYYY-MM-DD`。
 - 文档之间用相对路径链接。
-- 界面稿不放这里，在 `.artideck/artifacts/artboard/mobile-ui/`。
+- 界面稿不放这里：最新界面汇总在 `.artideck/artifacts/artboard/design-overview/`，需求沟通时另起画板（决策 0106）。

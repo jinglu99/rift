@@ -19,7 +19,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `docs/design/testing.md` | 测试分层、假 Agent、e2e、发版检查清单 |
 | `docs/research/cindy-remote-provider.md` | 借用其他设备的 Agent 额度（方案来源） |
 | `docs/research/agent-integration.md` | Claude Code、agy、tsnet 接入调研 |
-| `.artideck/artifacts/artboard/mobile-ui/` | 已确认的手机端和桌面端界面稿 |
+| `.artideck/artifacts/artboard/design-overview/` | 最新界面设计总览（手机端、桌面端、设置、设计文档摘要），每个迭代收尾时更新（决策 0106） |
 
 ## 目录
 
@@ -107,6 +107,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 3. 改了界面或桌面端与 riftd 之间的链路，用 `make e2e-ci`（或推送后看 CI）确认 GitHub Actions 上的 e2e 通过并贴出结果（写明 macOS e2e 是否跑了），不在本机跑 e2e；e2e 覆盖不到的界面，实际启动应用看过；看不了就明说没验证。
 4. 测试不依赖网络、Agent 登录状态或本机已安装的 CLI；需要 Agent 时用 `test/fake-agents/`。
 5. 改了已定的设计或决策，同步更新 `docs/design/` 里对应的文档；新做的技术决策写进 `docs/decisions/`，产品层面的决策写进 `docs/product/requirements.md` 第 7 节；新文档按 `docs/README.md` 的规则放置并登记。
+6. 改了界面的迭代，把定稿并实现的界面更新到总览画板 `design-overview`（对应页签和分组，被取代的移到「没选的方案和旧版」；有设计文档的在「文档」页签加摘要卡），Check 通过。需求沟通阶段另起画板，不在总览里画草稿（决策 0106）。
 
 测试分层和发版检查清单见 `docs/design/testing.md`。
 
@@ -134,7 +135,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 ## 桌面端
 
 - 渲染进程不直接访问 Node 或 riftd；一律经 `preload.ts` 暴露的 IPC，由主进程（`src/riftd.ts`）访问本地 socket。
-- 颜色、字体只用 `src/index.css` 的 `@theme` 变量，不写裸色值；界面以画板为准。
+- 颜色、字体只用 `src/index.css` 的 `@theme` 变量，不写裸色值；界面以总览画板 `design-overview` 为准。
 - 格式和 lint 用 oxfmt / oxlint（`make fmt` 自动修复）。
 
 ## 手机端

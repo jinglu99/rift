@@ -1,0 +1,1480 @@
+{
+  "version": 1,
+  "title": "Rift 设计总览",
+  "activePage": "docs",
+  "pages": [
+    {
+      "id": "docs",
+      "name": "文档"
+    },
+    {
+      "id": "mobile",
+      "name": "手机端"
+    },
+    {
+      "id": "desktop",
+      "name": "桌面端 · 任务"
+    },
+    {
+      "id": "settings",
+      "name": "桌面端 · 设置"
+    },
+    {
+      "id": "history",
+      "name": "没选的方案和旧版"
+    }
+  ],
+  "boards": {
+    "doc-pure-chat": {
+      "file": "pages/docs/doc.html",
+      "page": "docs",
+      "w": 640,
+      "h": 463,
+      "title": "文档 · pure-chat",
+      "props": {
+        "doc": "pure-chat"
+      },
+      "x": 0,
+      "y": 587
+    },
+    "doc-agent-install": {
+      "file": "pages/docs/doc.html",
+      "page": "docs",
+      "w": 640,
+      "h": 463,
+      "title": "文档 · agent-install",
+      "props": {
+        "doc": "agent-install"
+      },
+      "x": 720,
+      "y": 587
+    },
+    "doc-agent-profiles": {
+      "file": "pages/docs/doc.html",
+      "page": "docs",
+      "w": 640,
+      "h": 463,
+      "title": "文档 · agent-profiles",
+      "props": {
+        "doc": "agent-profiles"
+      },
+      "x": 1440,
+      "y": 587
+    },
+    "home-status": {
+      "file": "pages/screens/home-status.html",
+      "w": 402,
+      "h": 874,
+      "title": "A · 按状态分组（Cindy 式）",
+      "page": "mobile",
+      "x": 0,
+      "y": 473
+    },
+    "home-offline": {
+      "file": "pages/screens/home-status.html",
+      "w": 402,
+      "h": 874,
+      "title": "断线时的首页",
+      "props": {
+        "offline": true
+      },
+      "page": "mobile",
+      "x": 482,
+      "y": 473
+    },
+    "empty": {
+      "file": "pages/screens/empty.html",
+      "w": 402,
+      "h": 874,
+      "title": "新用户的首页（没有任务）",
+      "page": "mobile",
+      "x": 964,
+      "y": 473
+    },
+    "home-dark": {
+      "file": "pages/screens/home-status.html",
+      "w": 402,
+      "h": 874,
+      "title": "首页 · 深色",
+      "props": {
+        "appearance": "dark"
+      },
+      "page": "mobile",
+      "x": 1446,
+      "y": 473
+    },
+    "detail": {
+      "file": "pages/screens/detail.html",
+      "w": 402,
+      "h": 874,
+      "title": "任务详情",
+      "page": "mobile",
+      "x": 0,
+      "y": 1779
+    },
+    "approval": {
+      "file": "pages/screens/approval.html",
+      "w": 402,
+      "h": 874,
+      "title": "权限审批",
+      "page": "mobile",
+      "x": 482,
+      "y": 1779
+    },
+    "new-task": {
+      "file": "pages/screens/new-task.html",
+      "w": 402,
+      "h": 874,
+      "title": "新建任务",
+      "page": "mobile",
+      "x": 964,
+      "y": 1779
+    },
+    "detail-dark": {
+      "file": "pages/screens/detail.html",
+      "w": 402,
+      "h": 874,
+      "title": "任务详情 · 深色",
+      "props": {
+        "appearance": "dark"
+      },
+      "page": "mobile",
+      "x": 1446,
+      "y": 1779
+    },
+    "m-ask": {
+      "file": "pages/screens/ask.html",
+      "w": 402,
+      "h": 874,
+      "title": "提问卡片（手机回答）",
+      "page": "mobile",
+      "x": 0,
+      "y": 2813
+    },
+    "m-plan": {
+      "file": "pages/screens/plan.html",
+      "w": 402,
+      "h": 874,
+      "title": "计划卡片",
+      "page": "mobile",
+      "x": 482,
+      "y": 2813
+    },
+    "m-task-menu": {
+      "file": "pages/screens/task-menu.html",
+      "w": 402,
+      "h": 874,
+      "title": "长按任务 · 菜单",
+      "page": "mobile",
+      "x": 964,
+      "y": 2813
+    },
+    "m-task-rename": {
+      "file": "pages/screens/task-rename.html",
+      "w": 402,
+      "h": 874,
+      "title": "长按任务 · 重命名",
+      "page": "mobile",
+      "x": 1446,
+      "y": 2813
+    },
+    "m-think-wait": {
+      "file": "pages/screens/thinking.html",
+      "w": 402,
+      "h": 874,
+      "title": "回复前：「思考中」",
+      "props": {
+        "state": "wait"
+      },
+      "page": "mobile",
+      "x": 0,
+      "y": 4119
+    },
+    "m-think-live": {
+      "file": "pages/screens/thinking.html",
+      "w": 402,
+      "h": 874,
+      "title": "第三方模型思考时：实时原文",
+      "props": {
+        "state": "live"
+      },
+      "page": "mobile",
+      "x": 482,
+      "y": 4119
+    },
+    "m-think-done": {
+      "file": "pages/screens/thinking.html",
+      "w": 402,
+      "h": 874,
+      "title": "思考结束：收起，可展开",
+      "props": {
+        "state": "done"
+      },
+      "page": "mobile",
+      "x": 964,
+      "y": 4119
+    },
+    "m-think-live-dark": {
+      "file": "pages/screens/thinking.html",
+      "w": 402,
+      "h": 874,
+      "title": "思考时 · 深色",
+      "props": {
+        "state": "live",
+        "appearance": "dark"
+      },
+      "page": "mobile",
+      "x": 1446,
+      "y": 4119
+    },
+    "nodes": {
+      "file": "pages/screens/nodes.html",
+      "w": 402,
+      "h": 874,
+      "title": "设备",
+      "page": "mobile",
+      "x": 0,
+      "y": 5425
+    },
+    "nodes2": {
+      "file": "pages/screens/nodes.html",
+      "w": 402,
+      "h": 874,
+      "title": "设备 · 我的 / 别人分享给我",
+      "page": "mobile",
+      "x": 482,
+      "y": 5425
+    },
+    "devices-path": {
+      "file": "pages/screens/devices-path.html",
+      "w": 402,
+      "h": 874,
+      "title": "设备 · 直连 / 中转标签",
+      "page": "mobile",
+      "x": 964,
+      "y": 5425
+    },
+    "devices-path-detail": {
+      "file": "pages/screens/devices-path.html",
+      "w": 402,
+      "h": 874,
+      "title": "点开中转设备：说明连接方式",
+      "props": {
+        "sheet": true
+      },
+      "page": "mobile",
+      "x": 1446,
+      "y": 5425
+    },
+    "subnet": {
+      "file": "pages/screens/subnet.html",
+      "w": 402,
+      "h": 874,
+      "title": "添加子网服务器（V1.1）",
+      "page": "mobile",
+      "x": 1928,
+      "y": 5425
+    },
+    "welcome": {
+      "file": "pages/screens/welcome.html",
+      "w": 402,
+      "h": 874,
+      "title": "首次打开",
+      "page": "mobile",
+      "x": 0,
+      "y": 6731
+    },
+    "join": {
+      "file": "pages/screens/join.html",
+      "w": 402,
+      "h": 874,
+      "title": "点开邀请链接后",
+      "page": "mobile",
+      "x": 482,
+      "y": 6731
+    },
+    "share": {
+      "file": "pages/screens/share.html",
+      "w": 402,
+      "h": 874,
+      "title": "分享一台设备",
+      "page": "mobile",
+      "x": 964,
+      "y": 6731
+    },
+    "users": {
+      "file": "pages/screens/users.html",
+      "w": 402,
+      "h": 874,
+      "title": "用户（只有管理员能看到）",
+      "page": "mobile",
+      "x": 1446,
+      "y": 6731
+    },
+    "users-invite": {
+      "file": "pages/screens/users.html",
+      "w": 402,
+      "h": 874,
+      "title": "邀请一个人",
+      "props": {
+        "sheet": true
+      },
+      "page": "mobile",
+      "x": 1928,
+      "y": 6731
+    },
+    "settings": {
+      "file": "pages/screens/settings.html",
+      "w": 402,
+      "h": 874,
+      "title": "设置",
+      "page": "mobile",
+      "x": 2410,
+      "y": 6731
+    },
+    "d-main": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 右侧栏默认收起",
+      "page": "desktop",
+      "x": 0,
+      "y": 473
+    },
+    "d-main-steps": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 命令和子 agent 的运行状态，运行中可以单独终止、转到后台",
+      "props": {
+        "steps": true
+      },
+      "page": "desktop",
+      "x": 1360,
+      "y": 473
+    },
+    "d-main-dark": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 深色",
+      "props": {
+        "appearance": "dark"
+      },
+      "page": "desktop",
+      "x": 2720,
+      "y": 473
+    },
+    "d-offline": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "本机后台服务断开",
+      "props": {
+        "offline": true
+      },
+      "page": "desktop",
+      "x": 0,
+      "y": 1433
+    },
+    "d-empty": {
+      "file": "pages/desktop/empty.html",
+      "w": 1280,
+      "h": 800,
+      "title": "新用户的主界面（没有任务）",
+      "page": "desktop",
+      "x": 1360,
+      "y": 1433
+    },
+    "d-new": {
+      "file": "pages/desktop/new.html",
+      "w": 1280,
+      "h": 800,
+      "title": "新建任务 · 可勾选“先出计划，确认后再动手”",
+      "page": "desktop",
+      "x": 0,
+      "y": 2665
+    },
+    "d-new-project": {
+      "file": "pages/desktop/new.html",
+      "w": 1280,
+      "h": 800,
+      "title": "新建任务 · 选项目（图标 + 名称，最近用过的在前；有脚本时显示“运行初始化脚本”）",
+      "props": {
+        "project": true,
+        "tip": true
+      },
+      "page": "desktop",
+      "x": 1360,
+      "y": 2665
+    },
+    "d-new-manage": {
+      "file": "pages/desktop/new.html",
+      "w": 1280,
+      "h": 800,
+      "title": "新建任务 · 项目下拉最后多一项“管理项目…”，直达设置的项目分类",
+      "props": {
+        "project": true,
+        "manage": true
+      },
+      "page": "desktop",
+      "x": 2720,
+      "y": 2665
+    },
+    "d-ap-menu": {
+      "file": "pages/desktop/new-profile.html",
+      "w": 1280,
+      "h": 800,
+      "title": "新建任务 · Agent 配置菜单（推理强度只改这一次）",
+      "page": "desktop",
+      "x": 0,
+      "y": 3625
+    },
+    "d-ap-none": {
+      "file": "pages/desktop/new-profile.html",
+      "w": 1280,
+      "h": 800,
+      "title": "新建任务 · 没有配置时不能开始",
+      "props": {
+        "none": true
+      },
+      "page": "desktop",
+      "x": 1360,
+      "y": 3625
+    },
+    "d-main-rename": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 重命名任务（右键菜单、双击标题）",
+      "props": {
+        "rename": true
+      },
+      "page": "desktop",
+      "x": 0,
+      "y": 4857
+    },
+    "d-main-latest": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 往上翻后浮出「回到最新」，有新输出带小圆点",
+      "props": {
+        "latest": true
+      },
+      "page": "desktop",
+      "x": 1360,
+      "y": 4857
+    },
+    "d-main-slash": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 输入 / 弹出斜杠命令（前缀优先，再按说明匹配）",
+      "props": {
+        "slash": true
+      },
+      "page": "desktop",
+      "x": 2720,
+      "y": 4857
+    },
+    "d-main-queue": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 一轮进行中：排队（回车）或插话（⌘↵），排着的消息可编辑、撤回、立即插话",
+      "props": {
+        "queue": true
+      },
+      "page": "desktop",
+      "x": 4080,
+      "y": 4857
+    },
+    "d-main-queue-paused": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 中断或出错后排队暂停，点「继续」接着发",
+      "props": {
+        "queue": true,
+        "paused": true
+      },
+      "page": "desktop",
+      "x": 0,
+      "y": 5817
+    },
+    "d-main-ask": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · Claude 提问：单选、多选、其他，全部答完才能提交，也可以跳过",
+      "props": {
+        "ask": true
+      },
+      "page": "desktop",
+      "x": 1360,
+      "y": 5817
+    },
+    "d-main-plan": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 计划已写好：批准并开始，或把输入框里的话作为修改意见退回；输入框工具栏显示“计划中”，点一下可切换",
+      "props": {
+        "plan": true
+      },
+      "page": "desktop",
+      "x": 2720,
+      "y": 5817
+    },
+    "d-main-enter": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · Claude 想先出计划：好，先出计划；或不用，直接做（带上输入框里的话）",
+      "props": {
+        "enter": true
+      },
+      "page": "desktop",
+      "x": 4080,
+      "y": 5817
+    },
+    "d-main-project-menu": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 悬停项目分组出现「更多操作」和「新建任务」，菜单：项目设置、新建任务、在访达中打开、复制路径、隐藏项目",
+      "props": {
+        "projectMenu": "local"
+      },
+      "page": "desktop",
+      "x": 0,
+      "y": 6777
+    },
+    "d-main-project-menu-remote": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 其他设备上的项目：「在访达中打开」置灰并提示「项目在另一台设备上」",
+      "props": {
+        "projectMenu": "remote"
+      },
+      "page": "desktop",
+      "x": 1360,
+      "y": 6777
+    },
+    "d-main-open": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 右侧栏「审查」面板：点文件展开看差异（⌘D）",
+      "props": {
+        "panels": "review"
+      },
+      "page": "desktop",
+      "x": 0,
+      "y": 8009
+    },
+    "d-main-agent": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 点子 agent 卡片，在「子 agent」面板里看它的完整对话",
+      "props": {
+        "panels": "agent"
+      },
+      "page": "desktop",
+      "x": 1360,
+      "y": 8009
+    },
+    "d-main-resize": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 拖动右侧栏左边缘调整宽度（悬停高亮，双击恢复 360px）",
+      "props": {
+        "panels": "agent",
+        "resize": true
+      },
+      "page": "desktop",
+      "x": 2720,
+      "y": 8009
+    },
+    "d-panels-add": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 右侧栏空着或点 + 时显示「添加面板」（文件浏览器、浏览器、终端即将推出）",
+      "props": {
+        "panels": "add"
+      },
+      "page": "desktop",
+      "x": 4080,
+      "y": 8009
+    },
+    "d-panels-agents": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 「子 agent」面板列出本任务所有子 agent（嵌套的缩进）",
+      "props": {
+        "panels": "agents"
+      },
+      "page": "desktop",
+      "x": 0,
+      "y": 8969
+    },
+    "d-panels-background": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 「后台任务」面板列出在后台跑过的命令和子 agent，运行中的可以终止",
+      "props": {
+        "panels": "background"
+      },
+      "page": "desktop",
+      "x": 1360,
+      "y": 8969
+    },
+    "d-panels-bgout": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 点后台命令看它最近的输出（运行中每 2 秒刷新，只显示最后 8 KB）",
+      "props": {
+        "panels": "bgout"
+      },
+      "page": "desktop",
+      "x": 2720,
+      "y": 8969
+    },
+    "d-panels-side": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 「侧边追问」面板：基于主任务上下文提问，回答只在这里，不打断主任务",
+      "props": {
+        "panels": "side"
+      },
+      "page": "desktop",
+      "x": 4080,
+      "y": 8969
+    },
+    "d-think-wait": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 回复前：对话最下方「思考中」流光，输入框左上方同时显示跳动的点；Claude 官方模型只有这两处，回答一开始输出就消失",
+      "props": {
+        "thinking": "wait"
+      },
+      "page": "desktop",
+      "x": 0,
+      "y": 10201
+    },
+    "d-think-live": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 第三方模型思考时：「思考中」下方滚动思考原文，限高、跟到最新；输入框左上方同样显示「思考中」",
+      "props": {
+        "thinking": "live"
+      },
+      "page": "desktop",
+      "x": 1360,
+      "y": 10201
+    },
+    "d-think-done": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 思考结束：收成「思考过程」一行，默认收起，点开看全文",
+      "props": {
+        "thinking": "done"
+      },
+      "page": "desktop",
+      "x": 2720,
+      "y": 10201
+    },
+    "d-think-live-dark": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "思考时 · 深色",
+      "props": {
+        "thinking": "live",
+        "appearance": "dark"
+      },
+      "page": "desktop",
+      "x": 4080,
+      "y": 10201
+    },
+    "d-detail-hover": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "悬停任一步骤（命令、子 agent、思考、文件编辑），行末出现「在右侧栏看详情」；汇总行没有，展开后的每一条有",
+      "props": {
+        "detail": "hover"
+      },
+      "page": "desktop",
+      "x": 0,
+      "y": 11433
+    },
+    "d-detail-cmd": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "命令详情：完整命令、工作目录、开始时间，输出跟到最新；运行中可以终止、转到后台。对应那一行的按钮常亮",
+      "props": {
+        "detail": "cmd",
+        "panels": "side"
+      },
+      "page": "desktop",
+      "x": 1360,
+      "y": 11433
+    },
+    "d-detail-agent": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "子 agent 详情：它收到的指令、步骤和交回的结果；点卡片本身也打开这里",
+      "props": {
+        "detail": "agent",
+        "panels": "side"
+      },
+      "page": "desktop",
+      "x": 2720,
+      "y": 11433
+    },
+    "d-detail-think": {
+      "file": "pages/desktop/main.html",
+      "w": 1280,
+      "h": 800,
+      "title": "思考详情：这一段思考的全文",
+      "props": {
+        "detail": "think",
+        "panels": "side"
+      },
+      "page": "desktop",
+      "x": 4080,
+      "y": 11433
+    },
+    "d-install-join": {
+      "file": "pages/desktop/install.html",
+      "w": 820,
+      "h": 560,
+      "title": "Windows 安装 · 扫码加入",
+      "page": "desktop",
+      "x": 0,
+      "y": 12665
+    },
+    "d-install-done": {
+      "file": "pages/desktop/install.html",
+      "w": 820,
+      "h": 560,
+      "title": "Windows 安装 · 完成",
+      "props": {
+        "step": "done"
+      },
+      "page": "desktop",
+      "x": 900,
+      "y": 12665
+    },
+    "d-set-general": {
+      "file": "pages/desktop/settings-nav.html",
+      "w": 1280,
+      "h": 800,
+      "title": "通用（第一次打开设置时的默认分类）",
+      "props": {
+        "cat": "general"
+      },
+      "page": "settings",
+      "x": 0,
+      "y": 530
+    },
+    "d-set-about": {
+      "file": "pages/desktop/settings-nav.html",
+      "w": 1280,
+      "h": 800,
+      "title": "关于：版本、更新、帮助",
+      "props": {
+        "cat": "about"
+      },
+      "page": "settings",
+      "x": 1360,
+      "y": 530
+    },
+    "d-set-narrow": {
+      "file": "pages/desktop/settings-nav.html",
+      "w": 720,
+      "h": 800,
+      "title": "窗口窄于 860px：导航收成图标栏，悬停显示名称",
+      "props": {
+        "cat": "devices",
+        "narrow": true
+      },
+      "fit": false,
+      "page": "settings",
+      "x": 2720,
+      "y": 530
+    },
+    "d-set-projects": {
+      "file": "pages/desktop/settings-nav.html",
+      "w": 1280,
+      "h": 800,
+      "title": "项目：按设备分组，本机在前，离线设备显示一行提示",
+      "props": {
+        "cat": "projects"
+      },
+      "page": "settings",
+      "x": 0,
+      "y": 1762
+    },
+    "d-set-project": {
+      "file": "pages/desktop/settings-nav.html",
+      "w": 1280,
+      "h": 800,
+      "title": "项目子页：左上角“‹ 项目”返回，左侧导航仍停在“项目”",
+      "props": {
+        "cat": "project"
+      },
+      "page": "settings",
+      "x": 1360,
+      "y": 1762
+    },
+    "d-set-projects-dark": {
+      "file": "pages/desktop/settings-nav.html",
+      "w": 1280,
+      "h": 800,
+      "title": "项目 · 深色",
+      "props": {
+        "cat": "projects",
+        "appearance": "dark"
+      },
+      "page": "settings",
+      "x": 0,
+      "y": 2722
+    },
+    "d-set-project-dark": {
+      "file": "pages/desktop/settings-nav.html",
+      "w": 1280,
+      "h": 800,
+      "title": "项目子页 · 深色",
+      "props": {
+        "cat": "project",
+        "appearance": "dark"
+      },
+      "page": "settings",
+      "x": 1360,
+      "y": 2722
+    },
+    "d-set-devices": {
+      "file": "pages/desktop/settings-nav.html",
+      "w": 1280,
+      "h": 800,
+      "title": "设备：我的设备卡片，点卡片进单台设备",
+      "props": {
+        "cat": "devices"
+      },
+      "page": "settings",
+      "x": 0,
+      "y": 3954
+    },
+    "d-set-device": {
+      "file": "pages/desktop/settings-nav.html",
+      "w": 1280,
+      "h": 800,
+      "title": "单台设备：状态、Agent、它的项目、分享（M4.5）、移除",
+      "props": {
+        "cat": "device"
+      },
+      "page": "settings",
+      "x": 1360,
+      "y": 3954
+    },
+    "d-nodes": {
+      "file": "pages/desktop/nodes.html",
+      "w": 1280,
+      "h": 800,
+      "title": "设备",
+      "page": "settings",
+      "x": 2720,
+      "y": 3954
+    },
+    "d-nodes2": {
+      "file": "pages/desktop/nodes.html",
+      "w": 1280,
+      "h": 800,
+      "title": "设备 · 我的 / 别人分享给我",
+      "page": "settings",
+      "x": 4080,
+      "y": 3954
+    },
+    "d-subnet": {
+      "file": "pages/desktop/nodes.html",
+      "w": 1280,
+      "h": 800,
+      "title": "添加子网服务器（V1.1）",
+      "props": {
+        "modal": true
+      },
+      "page": "settings",
+      "x": 0,
+      "y": 4914
+    },
+    "d-devices-path": {
+      "file": "pages/desktop/connection.html",
+      "w": 1280,
+      "h": 800,
+      "title": "设置 · 我的设备：每台显示“直连 / 中转”，悬停看说明；版本不兼容、身份变了",
+      "page": "settings",
+      "x": 1360,
+      "y": 4914
+    },
+    "d-devices-offline": {
+      "file": "pages/desktop/connection.html",
+      "w": 1280,
+      "h": 800,
+      "title": "服务端连不上时的提示：说明哪些经中转的设备暂时用不了",
+      "props": {
+        "offline": true
+      },
+      "page": "settings",
+      "x": 2720,
+      "y": 4914
+    },
+    "d-set-account": {
+      "file": "pages/desktop/settings-nav.html",
+      "w": 1280,
+      "h": 800,
+      "title": "账号 · M4.5：显示名、登录名、服务端、修改密码、退出登录",
+      "props": {
+        "cat": "account"
+      },
+      "page": "settings",
+      "x": 0,
+      "y": 6146
+    },
+    "d-set-users": {
+      "file": "pages/desktop/settings-nav.html",
+      "w": 1280,
+      "h": 800,
+      "title": "用户（只有管理员看得到，M4.5）",
+      "props": {
+        "cat": "users"
+      },
+      "page": "settings",
+      "x": 1360,
+      "y": 6146
+    },
+    "d-settings-server": {
+      "file": "pages/desktop/connection.html",
+      "w": 1280,
+      "h": 800,
+      "title": "设置 · 账号：服务端支持的连接方式、中转说明；本机后台服务里的“尝试直连”",
+      "props": {
+        "view": "server"
+      },
+      "page": "settings",
+      "x": 2720,
+      "y": 6146
+    },
+    "d-ap-list": {
+      "file": "pages/desktop/agent-profiles.html",
+      "w": 1280,
+      "h": 800,
+      "title": "设置 · Agent 配置列表（用不了的写明原因）",
+      "props": {
+        "view": "list"
+      },
+      "page": "settings",
+      "x": 0,
+      "y": 7378
+    },
+    "d-ap-edit": {
+      "file": "pages/desktop/agent-profiles.html",
+      "w": 1280,
+      "h": 800,
+      "title": "设置 · 编辑配置",
+      "props": {
+        "view": "edit"
+      },
+      "page": "settings",
+      "x": 1360,
+      "y": 7378
+    },
+    "d-ap-empty": {
+      "file": "pages/desktop/agent-profiles.html",
+      "w": 1280,
+      "h": 800,
+      "title": "设置 · 还没有配置",
+      "props": {
+        "view": "empty"
+      },
+      "page": "settings",
+      "x": 2720,
+      "y": 7378
+    },
+    "pv-list": {
+      "file": "pages/providers/list.html",
+      "w": 1280,
+      "h": 800,
+      "title": "列表：每个供应商一张卡，可直接测试",
+      "page": "settings",
+      "x": 0,
+      "y": 8610
+    },
+    "pv-edit-list": {
+      "file": "pages/providers/editor.html",
+      "w": 1280,
+      "h": 900,
+      "title": "A 勾选列表为主，手填作为补充",
+      "props": {
+        "variant": "list",
+        "state": "ready"
+      },
+      "page": "settings",
+      "x": 1360,
+      "y": 8610
+    },
+    "pv-st-fetching": {
+      "file": "pages/providers/editor.html",
+      "w": 1280,
+      "h": 900,
+      "title": "填完密钥后正在获取",
+      "props": {
+        "state": "fetching"
+      },
+      "page": "settings",
+      "x": 2720,
+      "y": 8610
+    },
+    "pv-st-rejected": {
+      "file": "pages/providers/editor.html",
+      "w": 1280,
+      "h": 900,
+      "title": "获取时密钥被拒绝",
+      "props": {
+        "state": "rejected"
+      },
+      "page": "settings",
+      "x": 4080,
+      "y": 8610
+    },
+    "pv-st-unsupported": {
+      "file": "pages/providers/editor.html",
+      "w": 1280,
+      "h": 900,
+      "title": "服务不提供模型列表（Kimi）",
+      "props": {
+        "state": "unsupported"
+      },
+      "page": "settings",
+      "x": 0,
+      "y": 9670
+    },
+    "pv-st-testfail": {
+      "file": "pages/providers/editor.html",
+      "w": 1280,
+      "h": 900,
+      "title": "测试失败：没有这个模型",
+      "props": {
+        "state": "testfail"
+      },
+      "page": "settings",
+      "x": 1360,
+      "y": 9670
+    },
+    "pv-st-urlchanged": {
+      "file": "pages/providers/editor.html",
+      "w": 1280,
+      "h": 900,
+      "title": "编辑时改了服务地址",
+      "props": {
+        "state": "urlchanged"
+      },
+      "page": "settings",
+      "x": 2720,
+      "y": 9670
+    },
+    "pv-st-remote": {
+      "file": "pages/providers/editor.html",
+      "w": 1280,
+      "h": 900,
+      "title": "在借用的设备上编辑",
+      "props": {
+        "state": "remote"
+      },
+      "page": "settings",
+      "x": 4080,
+      "y": 9670
+    },
+    "home-node": {
+      "file": "pages/screens/home-node.html",
+      "w": 402,
+      "h": 874,
+      "title": "B · 按设备分组（Shioji 式）",
+      "page": "history",
+      "x": 0,
+      "y": 416
+    },
+    "pv-edit-textarea": {
+      "file": "pages/providers/editor.html",
+      "w": 1280,
+      "h": 900,
+      "title": "B 保留多行文本框，下面放勾选列表",
+      "props": {
+        "variant": "textarea",
+        "state": "ready"
+      },
+      "page": "history",
+      "x": 482,
+      "y": 416
+    },
+    "d-settings": {
+      "file": "pages/desktop/settings.html",
+      "w": 1280,
+      "h": 800,
+      "title": "旧版 · 设置（一整页从上往下排）",
+      "page": "history",
+      "x": 0,
+      "y": 1748
+    },
+    "d-settings-projects": {
+      "file": "pages/desktop/projects.html",
+      "w": 1280,
+      "h": 800,
+      "title": "旧版 · 设置 · 项目（按设备分组，本机在前）",
+      "page": "history",
+      "x": 1360,
+      "y": 1748
+    },
+    "d-project-edit": {
+      "file": "pages/desktop/projects.html",
+      "w": 1280,
+      "h": 800,
+      "title": "旧版 · 项目设置 · 名称、图标、路径、初始化脚本",
+      "props": {
+        "edit": true
+      },
+      "page": "history",
+      "x": 2720,
+      "y": 1748
+    },
+    "d-share": {
+      "file": "pages/desktop/share.html",
+      "w": 1280,
+      "h": 800,
+      "title": "我分享的设备",
+      "page": "history",
+      "x": 0,
+      "y": 2708
+    },
+    "d-users": {
+      "file": "pages/desktop/users.html",
+      "w": 1280,
+      "h": 800,
+      "title": "用户 · 邀请一个人",
+      "props": {
+        "modal": true
+      },
+      "page": "history",
+      "x": 1360,
+      "y": 2708
+    },
+    "d-set-account-now": {
+      "file": "pages/desktop/settings-nav.html",
+      "w": 1280,
+      "h": 800,
+      "title": "账号 · 现在（M4.5 前）：原“服务端”一节搬到这里",
+      "props": {
+        "cat": "account-now",
+        "beforeM45": true
+      },
+      "page": "history",
+      "x": 2720,
+      "y": 2708
+    }
+  },
+  "groups": {
+    "g-docs": {
+      "title": "设计文档（都已实现）",
+      "boards": [
+        "doc-pure-chat",
+        "doc-agent-install",
+        "doc-agent-profiles"
+      ]
+    },
+    "m-home": {
+      "title": "首页",
+      "boards": [
+        "home-status",
+        "home-offline",
+        "empty",
+        "home-dark"
+      ]
+    },
+    "m-task": {
+      "title": "任务详情、审批、新建",
+      "boards": [
+        "detail",
+        "approval",
+        "new-task",
+        "detail-dark",
+        "m-ask",
+        "m-plan",
+        "m-task-menu",
+        "m-task-rename"
+      ],
+      "columns": 4
+    },
+    "m-think": {
+      "title": "思考中与思考过程",
+      "boards": [
+        "m-think-wait",
+        "m-think-live",
+        "m-think-done",
+        "m-think-live-dark"
+      ]
+    },
+    "m-devices": {
+      "title": "设备与连接方式",
+      "boards": [
+        "nodes",
+        "nodes2",
+        "devices-path",
+        "devices-path-detail",
+        "subnet"
+      ]
+    },
+    "m-onboard": {
+      "title": "加入、分享、用户、设置",
+      "boards": [
+        "welcome",
+        "join",
+        "share",
+        "users",
+        "users-invite",
+        "settings"
+      ]
+    },
+    "d-g-main": {
+      "title": "主界面与各种状态",
+      "boards": [
+        "d-main",
+        "d-main-steps",
+        "d-main-dark",
+        "d-offline",
+        "d-empty"
+      ],
+      "columns": 3
+    },
+    "d-g-new": {
+      "title": "新建任务",
+      "boards": [
+        "d-new",
+        "d-new-project",
+        "d-new-manage",
+        "d-ap-menu",
+        "d-ap-none"
+      ],
+      "columns": 3
+    },
+    "d-g-chat": {
+      "title": "对话里的交互",
+      "boards": [
+        "d-main-rename",
+        "d-main-latest",
+        "d-main-slash",
+        "d-main-queue",
+        "d-main-queue-paused",
+        "d-main-ask",
+        "d-main-plan",
+        "d-main-enter",
+        "d-main-project-menu",
+        "d-main-project-menu-remote"
+      ],
+      "columns": 4
+    },
+    "d-g-panels": {
+      "title": "右侧栏面板",
+      "boards": [
+        "d-main-open",
+        "d-main-agent",
+        "d-main-resize",
+        "d-panels-add",
+        "d-panels-agents",
+        "d-panels-background",
+        "d-panels-bgout",
+        "d-panels-side"
+      ],
+      "columns": 4
+    },
+    "d-g-think": {
+      "title": "思考中与思考过程",
+      "boards": [
+        "d-think-wait",
+        "d-think-live",
+        "d-think-done",
+        "d-think-live-dark"
+      ],
+      "columns": 4
+    },
+    "d-g-detail": {
+      "title": "步骤在右侧栏看详情",
+      "boards": [
+        "d-detail-hover",
+        "d-detail-cmd",
+        "d-detail-agent",
+        "d-detail-think"
+      ],
+      "columns": 4
+    },
+    "d-g-install": {
+      "title": "Windows 安装",
+      "boards": [
+        "d-install-join",
+        "d-install-done"
+      ]
+    },
+    "s-nav": {
+      "title": "通用、关于、窄窗口",
+      "boards": [
+        "d-set-general",
+        "d-set-about",
+        "d-set-narrow"
+      ]
+    },
+    "s-proj": {
+      "title": "项目",
+      "boards": [
+        "d-set-projects",
+        "d-set-project",
+        "d-set-projects-dark",
+        "d-set-project-dark"
+      ],
+      "columns": 2
+    },
+    "s-dev": {
+      "title": "设备与连接方式",
+      "boards": [
+        "d-set-devices",
+        "d-set-device",
+        "d-nodes",
+        "d-nodes2",
+        "d-subnet",
+        "d-devices-path",
+        "d-devices-offline"
+      ],
+      "columns": 4
+    },
+    "s-acct": {
+      "title": "账号与用户",
+      "boards": [
+        "d-set-account",
+        "d-set-users",
+        "d-settings-server"
+      ]
+    },
+    "s-ap": {
+      "title": "Agent 配置",
+      "boards": [
+        "d-ap-list",
+        "d-ap-edit",
+        "d-ap-empty"
+      ]
+    },
+    "s-pv": {
+      "title": "模型供应商",
+      "boards": [
+        "pv-list",
+        "pv-edit-list",
+        "pv-st-fetching",
+        "pv-st-rejected",
+        "pv-st-unsupported",
+        "pv-st-testfail",
+        "pv-st-urlchanged",
+        "pv-st-remote"
+      ],
+      "columns": 4
+    },
+    "h-alt": {
+      "title": "没选的方案",
+      "boards": [
+        "home-node",
+        "pv-edit-textarea"
+      ]
+    },
+    "h-old": {
+      "title": "旧版设置（已被设置页改版取代）",
+      "boards": [
+        "d-settings",
+        "d-settings-projects",
+        "d-project-edit",
+        "d-share",
+        "d-users",
+        "d-set-account-now"
+      ],
+      "columns": 3
+    }
+  },
+  "notes": {
+    "t-docs": {
+      "kind": "title",
+      "page": "docs",
+      "text": "Rift 设计总览",
+      "description": "最新界面设计的汇总（决策 0106）：每个迭代收尾时把定稿并实现的界面更新到这里；需求沟通阶段另起画板。初版按 dev 分支（origin/dev 4ffd783，2026-12-17）整理自 mobile-ui、provider-settings 和 3 份设计文档。页签：文档｜手机端｜桌面端 · 任务｜桌面端 · 设置（含模型供应商）｜没选的方案和旧版。",
+      "x": 0,
+      "y": 0
+    },
+    "t-mobile": {
+      "kind": "title",
+      "page": "mobile",
+      "text": "手机端",
+      "description": "来自 mobile-ui。暖白底、墨黑主色，只有需要你处理的东西才上色；首页已定按状态分组（方案 A）。",
+      "x": 0,
+      "y": 0
+    },
+    "t-desktop": {
+      "kind": "title",
+      "page": "desktop",
+      "text": "桌面端 · 任务",
+      "description": "来自 mobile-ui。三栏：左侧按状态分组的任务、中间对话、右侧面板；权限请求直接出现在对话里。",
+      "x": 0,
+      "y": 0
+    },
+    "t-settings": {
+      "kind": "title",
+      "page": "settings",
+      "text": "桌面端 · 设置",
+      "description": "设置页改版后的版本（反馈 #21）：左侧设置导航，分类为通用、项目、设备｜账号、用户（管理员）｜关于；Agent 配置和模型供应商（来自 provider-settings，模型选择已定方案 A 勾选列表）。",
+      "x": 0,
+      "y": 0
+    },
+    "t-history": {
+      "kind": "title",
+      "page": "history",
+      "text": "没选的方案和旧版",
+      "description": "留作记录：两轮选择里没选的方案，以及被设置页改版取代的旧版设置页。",
+      "x": 0,
+      "y": 0
+    },
+    "n-signature": {
+      "kind": "sticky",
+      "page": "mobile",
+      "beside": "m-task",
+      "text": "路由标签「执行 → 额度」：每个任务都标明文件在哪台设备、用的是哪台设备的 Agent 额度；两者相同时只显示一个设备名。",
+      "x": 1976,
+      "y": 1779
+    },
+    "n-trust": {
+      "kind": "sticky",
+      "page": "mobile",
+      "beside": "m-onboard",
+      "text": "分享页顶部固定提示：被分享的人能执行任意命令，只分享给信任的人。",
+      "x": 2940,
+      "y": 6731
+    }
+  }
+}
