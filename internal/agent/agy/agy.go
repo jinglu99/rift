@@ -126,7 +126,29 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 	if err != nil {
 		return nil, fmt.Errorf("本机没有安装 Antigravity (agy): %w", err)
 	}
-	cmd := exec.Command(path, "acp")
+	args := []string{"acp"}
+	notice := ""
+	if spec.AgentHome != "" {
+		var skills []agent.SkillDir
+		if spec.Extensions != nil {
+			skills = spec.Extensions.Skills
+		}
+		home, _ := os.UserHomeDir()
+		switch err := prepareHome(spec.AgentHome, home, skills); {
+		case errors.Is(err, errNoLogin):
+			// agy's own folder still works for whatever login it has; the user is told it loaded agy's own skills.
+			notice = "agy 无法只加载 Rift 的技能，本次也加载了宿主机上 agy 自己装的技能和 MCP"
+		case err != nil:
+			return nil, err
+		default:
+			args = append(args, "--gemini-dir", spec.AgentHome)
+		}
+	}
+	servers := []acpServer{}
+	if spec.Extensions != nil {
+		servers = acpServers(spec.Extensions.MCP)
+	}
+	cmd := exec.Command(path, args...)
 	cmd.Dir = spec.Workdir
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -140,6 +162,9 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 		return nil, fmt.Errorf("start agy acp: %w", err)
 	}
 	s := newSession(cmd, stdin)
+	if notice != "" {
+		s.events <- protocol.Event{Type: protocol.EventNotice, Text: notice}
+	}
 	go s.read(stdout)
 
 	initCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -159,7 +184,7 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 		_, err := s.call(initCtx, "session/load", map[string]any{
 			"sessionId":  spec.SessionID,
 			"cwd":        spec.Workdir,
-			"mcpServers": []any{},
+			"mcpServers": servers,
 		})
 		s.mu.Lock()
 		s.loading = false
@@ -172,7 +197,7 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 	} else {
 		raw, err := s.call(initCtx, "session/new", map[string]any{
 			"cwd":        spec.Workdir,
-			"mcpServers": []any{},
+			"mcpServers": servers,
 		})
 		if err != nil {
 			_ = s.Close()

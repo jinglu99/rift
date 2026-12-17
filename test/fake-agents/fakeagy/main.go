@@ -62,6 +62,7 @@ func main() {
 	home, _ := os.UserHomeDir()
 	dir := filepath.Join(home, ".fakeagy")
 	_ = os.MkdirAll(dir, 0o700)
+	logLine(filepath.Join(dir, "argv.log"), strings.Join(os.Args[1:], " "))
 
 	f := &fakeAgy{
 		out:     json.NewEncoder(os.Stdout),
@@ -102,6 +103,10 @@ func main() {
 					"loadSession": true,
 				},
 			}, nil)
+		case "session/new", "session/load":
+			logLine(filepath.Join(dir, "sessions.log"), m.Method+" "+string(m.Params))
+		}
+		switch m.Method {
 		case "session/new":
 			if loggedOut() {
 				f.reply(m.ID, nil, map[string]any{"code": -32001, "message": "not authenticated"})
@@ -397,4 +402,12 @@ func fakeLogin(marker, link, prompt string) int {
 	}
 	fmt.Println("Login successful.")
 	return 0
+}
+
+// logLine records what riftd passed, for tests that check the arguments and session parameters.
+func logLine(path, line string) {
+	if f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+		fmt.Fprintln(f, line)
+		f.Close()
+	}
 }

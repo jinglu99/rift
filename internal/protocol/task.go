@@ -111,6 +111,8 @@ const (
 	EventThinking EventType = "thinking"
 	// EventForked follows the history a forked task copied; Text is the source task's title.
 	EventForked EventType = "forked"
+	// EventNotice is a line riftd adds to the task's log for the user, such as a skill that could not be loaded; Text says it.
+	EventNotice EventType = "notice"
 )
 
 // StepStatus is how an agent task ended.

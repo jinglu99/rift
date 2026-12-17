@@ -40,7 +40,8 @@ export type EventType =
   | 'api_retry'
   | 'thinking_delta'
   | 'thinking'
-  | 'forked';
+  | 'forked'
+  | 'notice';
 export type SendMode = 'queue' | 'steer';
 
 export type StepStatus = 'completed' | 'failed' | 'stopped';
