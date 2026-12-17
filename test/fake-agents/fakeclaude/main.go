@@ -54,7 +54,7 @@
 // goes through [[plan]], and an approved plan returns to default.
 //
 // initialize answers with the fixed command list fakeCommands; FAKE_CLAUDE_INIT=error answers it with an
-// error and FAKE_CLAUDE_INIT=hang never answers it. FAKE_CLAUDE_LOGGED_OUT=1, or a file $HOME/.fakeclaude/logged-out, makes every turn fail like a logged-out CLI.
+// error, FAKE_CLAUDE_INIT=hang never answers it and FAKE_CLAUDE_INIT=slow answers after a second. FAKE_CLAUDE_LOGGED_OUT=1, or a file $HOME/.fakeclaude/logged-out, makes every turn fail like a logged-out CLI.
 // Every assistant message carries a uuid. --resume <id> --fork-session continues that conversation under the --session-id
 // (or a new random id); --resume-session-at <uuid> first cuts it after the turn whose last main-thread message had that
 // uuid, and an unknown uuid exits with an error.
@@ -254,7 +254,11 @@ func main() {
 			req, _ := m["request"].(map[string]any)
 			switch req["subtype"] {
 			case "initialize":
-				switch os.Getenv("FAKE_CLAUDE_INIT") {
+				init := os.Getenv("FAKE_CLAUDE_INIT")
+				if init == "slow" {
+					time.Sleep(time.Second)
+				}
+				switch init {
 				case "hang":
 				case "error":
 					f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "error", "request_id": m["request_id"],

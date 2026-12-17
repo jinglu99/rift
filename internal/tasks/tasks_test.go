@@ -680,9 +680,53 @@ func TestCommandsAreCachedPerWorkdir(t *testing.T) {
 	if _, err := e.m.Commands(ctx, protocol.AgentClaudeCode, other); err != nil || e.probes(t) != 2 {
 		t.Fatalf("other dir: %v, probes %d", err, e.probes(t))
 	}
+	// An expired menu still answers at once; a fresh one is probed in the background for the next "/".
 	now = now.Add(5*time.Minute + time.Second)
-	if _, err := e.m.Commands(ctx, protocol.AgentClaudeCode, e.workdir); err != nil || e.probes(t) != 3 {
-		t.Fatalf("after expiry: %v, probes %d", err, e.probes(t))
+	t.Setenv("FAKE_CLAUDE_INIT", "slow")
+	began := time.Now()
+	if got, err := e.m.Commands(ctx, protocol.AgentClaudeCode, e.workdir); err != nil || len(got) != 4 || time.Since(began) > 500*time.Millisecond {
+		t.Fatalf("after expiry: %+v %v in %v", got, err, time.Since(began))
+	}
+	if _, err := e.m.Commands(ctx, protocol.AgentClaudeCode, e.workdir); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for e.probes(t) != 3 {
+		if time.Now().After(deadline) {
+			t.Fatalf("background probes %d, want 3", e.probes(t))
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	e.m.Close()
+	if e.probes(t) != 3 {
+		t.Fatalf("probes %d after the refresh, want 3", e.probes(t))
+	}
+}
+
+// Menus asked for together while none is cached share one probe.
+func TestCommandsProbeOnceForConcurrentCalls(t *testing.T) {
+	e := setup(t)
+	t.Setenv("FAKE_CLAUDE_INIT", "slow")
+	var wg sync.WaitGroup
+	errs := make(chan error, 5)
+	for range 5 {
+		wg.Go(func() {
+			got, err := e.m.Commands(context.Background(), protocol.AgentClaudeCode, e.workdir)
+			if err == nil && len(got) != 4 {
+				err = fmt.Errorf("got %+v", got)
+			}
+			errs <- err
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if e.probes(t) != 1 {
+		t.Fatalf("probes %d, want 1", e.probes(t))
 	}
 }
 

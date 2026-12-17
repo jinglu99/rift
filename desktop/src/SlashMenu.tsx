@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AgentKind, SlashCommand } from '../../shared/types';
-import { complete, matchCommands, slashKey } from './slash';
+import {
+  complete,
+  matchCommands,
+  shouldFetchCommands,
+  slashKey,
+} from './slash';
 
 // chat: a new chat with no folder yet; riftd reads its menu in the chat root.
 export type SlashTarget = {
@@ -10,8 +15,8 @@ export type SlashTarget = {
   chat?: boolean;
 };
 
-// Slash command completion for a textarea: the list is fetched from the target's riftd the first time
-// "/" is typed; when it cannot be fetched nothing opens and the text is sent as typed.
+// Slash command completion for a textarea: the list is fetched from the target's riftd once the agent and folder
+// are known; when it cannot be fetched nothing opens, the text is sent as typed, and the next "/" tries again.
 export function useSlash(
   target: SlashTarget,
   text: string,
@@ -22,23 +27,36 @@ export function useSlash(
     key: string;
     list: SlashCommand[];
   } | null>(null);
+  const [failed, setFailed] = useState<string>();
+  const loading = useRef<string>(undefined);
   const [index, setIndex] = useState(0);
   const [closed, setClosed] = useState(false);
   const typing = text.startsWith('/');
 
+  // Fetched ahead of the first "/": a probe can take seconds. A result for a folder since left is dropped.
   useEffect(() => {
-    if (!typing || (!target.workdir && !target.chat) || fetched?.key === key)
+    const ready = Boolean(target.workdir || target.chat);
+    if (
+      !shouldFetchCommands({
+        ready,
+        key,
+        typing,
+        have: fetched?.key,
+        loading: loading.current,
+        failed,
+      })
+    )
       return;
-    let live = true;
+    loading.current = key;
     void window.rift
       .commands(target.device, target.agent, target.workdir)
       .then((r) => {
-        if (live) setFetched({ key, list: r.ok ? r.data : [] });
+        if (loading.current !== key) return;
+        loading.current = undefined;
+        if (r.ok) setFetched({ key, list: r.data });
+        else setFailed(key);
       });
-    return () => {
-      live = false;
-    };
-  }, [typing, key]);
+  }, [key, typing, failed]);
 
   useEffect(() => {
     setIndex(0);

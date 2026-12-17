@@ -122,6 +122,7 @@ type Manager struct {
 
 	cmdMu           sync.Mutex
 	cmdCache        map[string]cachedCommands
+	cmdWait         map[string]chan struct{}
 	now             func() time.Time
 	commandsTimeout time.Duration
 	stopClean       chan struct{}
@@ -226,7 +227,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 		opt.SideTimeout = 5 * time.Minute
 	}
 	m := &Manager{opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
-		cmdCache: map[string]cachedCommands{}, now: time.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{}),
+		cmdCache: map[string]cachedCommands{}, cmdWait: map[string]chan struct{}{}, now: time.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{}),
 		tokens: map[string]*task{}, agentTemp: claudeTempDirs()}
 	if opt.DataDir != "" {
 		_, _ = m.CleanStaging(ctx)

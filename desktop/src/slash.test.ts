@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { SlashCommand } from '../../shared/types';
-import { complete, matchCommands, slashKey } from './slash';
+import {
+  complete,
+  matchCommands,
+  shouldFetchCommands,
+  slashKey,
+} from './slash';
 
 const cmd = (name: string, description = '', argument_hint = '') => ({
   name,
@@ -72,4 +77,25 @@ describe('slashKey', () => {
     expect(slashKey('ArrowDown', 0, 0)).toBeNull();
     expect(slashKey('Escape', 0, 0)).toEqual({ kind: 'close' });
   });
+});
+
+describe('shouldFetchCommands', () => {
+  const base = { ready: true, key: 'k', typing: false };
+  it.each([
+    ['prefetches as soon as the agent and folder are known', base, true],
+    ['waits while no folder is picked', { ...base, ready: false }, false],
+    ['keeps what it has', { ...base, have: 'k' }, false],
+    ['does not start a second lookup', { ...base, loading: 'k' }, false],
+    [
+      'looks up again after the folder changed',
+      { ...base, have: 'old', loading: 'old' },
+      true,
+    ],
+    ['after a failure waits for the next "/"', { ...base, failed: 'k' }, false],
+    [
+      'after a failure retries on "/"',
+      { ...base, failed: 'k', typing: true },
+      true,
+    ],
+  ])('%s', (_name, s, want) => expect(shouldFetchCommands(s)).toBe(want));
 });

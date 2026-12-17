@@ -48,3 +48,17 @@ export function slashKey(
   }
   return null;
 }
+
+// shouldFetchCommands decides when the composer asks riftd for the menu: ahead of the first "/", once per agent and
+// folder; after a failure only when "/" is typed again.
+export function shouldFetchCommands(s: {
+  ready: boolean;
+  key: string;
+  typing: boolean;
+  have?: string;
+  loading?: string;
+  failed?: string;
+}): boolean {
+  if (!s.ready || s.have === s.key || s.loading === s.key) return false;
+  return s.failed !== s.key || s.typing;
+}
