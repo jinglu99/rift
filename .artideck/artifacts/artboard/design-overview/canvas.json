@@ -791,7 +791,7 @@
       },
       "page": "settings",
       "x": 0,
-      "y": 530
+      "y": 644
     },
     "d-set-about": {
       "file": "pages/desktop/settings-nav.html",
@@ -803,7 +803,7 @@
       },
       "page": "settings",
       "x": 1360,
-      "y": 530
+      "y": 644
     },
     "d-set-narrow": {
       "file": "pages/desktop/settings-nav.html",
@@ -817,7 +817,7 @@
       "fit": false,
       "page": "settings",
       "x": 2720,
-      "y": 530
+      "y": 644
     },
     "d-set-projects": {
       "file": "pages/desktop/settings-nav.html",
@@ -829,7 +829,7 @@
       },
       "page": "settings",
       "x": 0,
-      "y": 1762
+      "y": 1876
     },
     "d-set-project": {
       "file": "pages/desktop/settings-nav.html",
@@ -841,7 +841,7 @@
       },
       "page": "settings",
       "x": 1360,
-      "y": 1762
+      "y": 1876
     },
     "d-set-projects-dark": {
       "file": "pages/desktop/settings-nav.html",
@@ -854,7 +854,7 @@
       },
       "page": "settings",
       "x": 0,
-      "y": 2722
+      "y": 2836
     },
     "d-set-project-dark": {
       "file": "pages/desktop/settings-nav.html",
@@ -867,7 +867,7 @@
       },
       "page": "settings",
       "x": 1360,
-      "y": 2722
+      "y": 2836
     },
     "d-set-devices": {
       "file": "pages/desktop/settings-nav.html",
@@ -877,9 +877,9 @@
       "props": {
         "cat": "devices"
       },
-      "page": "settings",
+      "page": "history",
       "x": 0,
-      "y": 3954
+      "y": 3940
     },
     "d-set-device": {
       "file": "pages/desktop/settings-nav.html",
@@ -889,27 +889,27 @@
       "props": {
         "cat": "device"
       },
-      "page": "settings",
+      "page": "history",
       "x": 1360,
-      "y": 3954
+      "y": 3940
     },
     "d-nodes": {
       "file": "pages/desktop/nodes.html",
       "w": 1280,
       "h": 800,
       "title": "设备",
-      "page": "settings",
+      "page": "history",
       "x": 2720,
-      "y": 3954
+      "y": 3940
     },
     "d-nodes2": {
       "file": "pages/desktop/nodes.html",
       "w": 1280,
       "h": 800,
       "title": "设备 · 我的 / 别人分享给我",
-      "page": "settings",
+      "page": "history",
       "x": 4080,
-      "y": 3954
+      "y": 3940
     },
     "d-subnet": {
       "file": "pages/desktop/nodes.html",
@@ -921,16 +921,16 @@
       },
       "page": "settings",
       "x": 0,
-      "y": 4914
+      "y": 5028
     },
     "d-devices-path": {
       "file": "pages/desktop/connection.html",
       "w": 1280,
       "h": 800,
       "title": "设置 · 我的设备：每台显示“直连 / 中转”，悬停看说明；版本不兼容、身份变了",
-      "page": "settings",
-      "x": 1360,
-      "y": 4914
+      "page": "history",
+      "x": 0,
+      "y": 5000
     },
     "d-devices-offline": {
       "file": "pages/desktop/connection.html",
@@ -942,7 +942,7 @@
       },
       "page": "settings",
       "x": 2720,
-      "y": 4914
+      "y": 5028
     },
     "d-set-account": {
       "file": "pages/desktop/settings-nav.html",
@@ -954,7 +954,7 @@
       },
       "page": "settings",
       "x": 0,
-      "y": 6146
+      "y": 6260
     },
     "d-set-users": {
       "file": "pages/desktop/settings-nav.html",
@@ -966,7 +966,7 @@
       },
       "page": "settings",
       "x": 1360,
-      "y": 6146
+      "y": 6260
     },
     "d-settings-server": {
       "file": "pages/desktop/connection.html",
@@ -978,7 +978,7 @@
       },
       "page": "settings",
       "x": 2720,
-      "y": 6146
+      "y": 6260
     },
     "d-ap-list": {
       "file": "pages/desktop/agent-profiles.html",
@@ -988,9 +988,9 @@
       "props": {
         "view": "list"
       },
-      "page": "settings",
-      "x": 0,
-      "y": 7378
+      "page": "history",
+      "x": 1360,
+      "y": 5000
     },
     "d-ap-edit": {
       "file": "pages/desktop/agent-profiles.html",
@@ -1002,7 +1002,7 @@
       },
       "page": "settings",
       "x": 1360,
-      "y": 7378
+      "y": 7492
     },
     "d-ap-empty": {
       "file": "pages/desktop/agent-profiles.html",
@@ -1014,16 +1014,16 @@
       },
       "page": "settings",
       "x": 2720,
-      "y": 7378
+      "y": 7492
     },
     "pv-list": {
       "file": "pages/providers/list.html",
       "w": 1280,
       "h": 800,
       "title": "列表：每个供应商一张卡，可直接测试",
-      "page": "settings",
-      "x": 0,
-      "y": 8610
+      "page": "history",
+      "x": 2720,
+      "y": 5000
     },
     "pv-edit-list": {
       "file": "pages/providers/editor.html",
@@ -1036,7 +1036,7 @@
       },
       "page": "settings",
       "x": 1360,
-      "y": 8610
+      "y": 8724
     },
     "pv-st-fetching": {
       "file": "pages/providers/editor.html",
@@ -1048,7 +1048,7 @@
       },
       "page": "settings",
       "x": 2720,
-      "y": 8610
+      "y": 8724
     },
     "pv-st-rejected": {
       "file": "pages/providers/editor.html",
@@ -1060,7 +1060,7 @@
       },
       "page": "settings",
       "x": 4080,
-      "y": 8610
+      "y": 8724
     },
     "pv-st-unsupported": {
       "file": "pages/providers/editor.html",
@@ -1072,7 +1072,7 @@
       },
       "page": "settings",
       "x": 0,
-      "y": 9670
+      "y": 9784
     },
     "pv-st-testfail": {
       "file": "pages/providers/editor.html",
@@ -1084,7 +1084,7 @@
       },
       "page": "settings",
       "x": 1360,
-      "y": 9670
+      "y": 9784
     },
     "pv-st-urlchanged": {
       "file": "pages/providers/editor.html",
@@ -1096,19 +1096,19 @@
       },
       "page": "settings",
       "x": 2720,
-      "y": 9670
+      "y": 9784
     },
     "pv-st-remote": {
       "file": "pages/providers/editor.html",
       "w": 1280,
       "h": 900,
-      "title": "在借用的设备上编辑",
+      "title": "在借用的设备上编辑（旧的借用方式，已被转发和自动同步密钥取代）",
       "props": {
         "state": "remote"
       },
-      "page": "settings",
+      "page": "history",
       "x": 4080,
-      "y": 9670
+      "y": 5000
     },
     "home-node": {
       "file": "pages/screens/home-node.html",
@@ -1207,7 +1207,7 @@
       },
       "fit": false,
       "x": 0,
-      "y": 11002
+      "y": 13916
     },
     "ext-other": {
       "file": "pages/extensions/extensions.html",
@@ -1220,7 +1220,7 @@
       },
       "fit": false,
       "x": 1360,
-      "y": 11002
+      "y": 13916
     },
     "ext-scan": {
       "file": "pages/extensions/extensions.html",
@@ -1233,7 +1233,7 @@
       },
       "fit": false,
       "x": 0,
-      "y": 12434
+      "y": 15348
     },
     "ext-from": {
       "file": "pages/extensions/extensions.html",
@@ -1246,7 +1246,7 @@
       },
       "fit": false,
       "x": 1360,
-      "y": 12434
+      "y": 15348
     },
     "doc-agent-extensions": {
       "file": "pages/docs/doc.html",
@@ -1259,6 +1259,96 @@
       },
       "x": 2160,
       "y": 587
+    },
+    "doc-devices-and-providers": {
+      "file": "pages/docs/doc.html",
+      "page": "docs",
+      "w": 640,
+      "h": 484,
+      "title": "文档 · devices-and-providers",
+      "props": {
+        "doc": "devices-and-providers"
+      },
+      "x": 0,
+      "y": 1130
+    },
+    "sa-pages": {
+      "file": "pages/settings-a/a-refined.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 2600,
+      "title": "设置页方向 A：设备（列表/拓扑切换）、模型供应商、Agent 配置的页头和行样式",
+      "x": 0,
+      "y": 10884
+    },
+    "sa-dev-other": {
+      "file": "pages/settings-a/device.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 1900,
+      "title": "设备详情 · 其他设备：改名、状态和连接方式、Agent、项目、模型供应商路由、对话文件夹、后台服务、终端、移除",
+      "props": {
+        "view": "other"
+      },
+      "x": 1360,
+      "y": 10884
+    },
+    "sa-dev-local": {
+      "file": "pages/settings-a/device.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 1900,
+      "title": "设备详情 · 本机：允许替其他设备转发模型请求，后台服务随桌面端更新",
+      "props": {
+        "view": "local"
+      },
+      "x": 2720,
+      "y": 10884
+    },
+    "sa-dev-rename": {
+      "file": "pages/settings-a/device.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 800,
+      "title": "设备详情 · 改名：名字跟账号走，所有设备看到新名字",
+      "props": {
+        "view": "rename"
+      },
+      "x": 4080,
+      "y": 10884
+    },
+    "sa-dev-remove": {
+      "file": "pages/settings-a/device.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 1900,
+      "title": "设备详情 · 移除项目：只取消登记，不删文件",
+      "props": {
+        "view": "remove"
+      },
+      "x": 5440,
+      "y": 10884
+    },
+    "sa-dev-shared": {
+      "file": "pages/settings-a/device.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 800,
+      "title": "设备详情 · 分享区保留完整列表：改目录、撤销、选择要分享给谁",
+      "props": {
+        "view": "shared"
+      },
+      "x": 6800,
+      "y": 10884
+    },
+    "sa-topo": {
+      "file": "pages/settings-a/topo-graph.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 800,
+      "title": "拓扑：本机居中，离线在左，在线按点对点 / Tailscale / 服务端分组在右，线上写连接方式和延迟",
+      "x": 8160,
+      "y": 10884
     }
   },
   "groups": {
@@ -1268,7 +1358,8 @@
         "doc-pure-chat",
         "doc-agent-install",
         "doc-agent-profiles",
-        "doc-agent-extensions"
+        "doc-agent-extensions",
+        "doc-devices-and-providers"
       ]
     },
     "m-home": {
@@ -1424,12 +1515,7 @@
     "s-dev": {
       "title": "设备与连接方式",
       "boards": [
-        "d-set-devices",
-        "d-set-device",
-        "d-nodes",
-        "d-nodes2",
         "d-subnet",
-        "d-devices-path",
         "d-devices-offline"
       ],
       "columns": 4
@@ -1445,7 +1531,6 @@
     "s-ap": {
       "title": "Agent 配置",
       "boards": [
-        "d-ap-list",
         "d-ap-edit",
         "d-ap-empty"
       ]
@@ -1453,14 +1538,12 @@
     "s-pv": {
       "title": "模型供应商",
       "boards": [
-        "pv-list",
         "pv-edit-list",
         "pv-st-fetching",
         "pv-st-rejected",
         "pv-st-unsupported",
         "pv-st-testfail",
-        "pv-st-urlchanged",
-        "pv-st-remote"
+        "pv-st-urlchanged"
       ],
       "columns": 4
     },
@@ -1492,6 +1575,33 @@
         "ext-from"
       ],
       "columns": 2
+    },
+    "h-new-old": {
+      "title": "旧版设备、Agent 配置列表和模型供应商列表（已被设置页方向 A 取代）",
+      "boards": [
+        "d-set-devices",
+        "d-set-device",
+        "d-nodes",
+        "d-nodes2",
+        "d-devices-path",
+        "d-ap-list",
+        "pv-list",
+        "pv-st-remote"
+      ],
+      "columns": 4
+    },
+    "s-a": {
+      "title": "设置页方向 A、设备详情第 2 轮、设备连接拓扑（已实现，da13d22–7edfc3e）",
+      "boards": [
+        "sa-pages",
+        "sa-dev-other",
+        "sa-dev-local",
+        "sa-dev-rename",
+        "sa-dev-remove",
+        "sa-dev-shared",
+        "sa-topo"
+      ],
+      "columns": 7
     }
   },
   "notes": {
@@ -1523,7 +1633,7 @@
       "kind": "title",
       "page": "settings",
       "text": "桌面端 · 设置",
-      "description": "设置页改版后的版本（反馈 #21）：左侧设置导航，分类为通用、项目、设备｜账号、用户（管理员）｜关于；Agent 配置、模型供应商和单台设备页的「技能和 MCP」（来自 provider-settings，模型选择已定方案 A 勾选列表）。",
+      "description": "设置页改版后的版本（反馈 #21）：左侧设置导航，分类为通用、项目、设备｜账号、用户（管理员）｜关于；Agent 配置、模型供应商和单台设备页的「技能和 MCP」（来自 provider-settings，模型选择已定方案 A 勾选列表）。 设置页方向 A、设备详情第 2 轮和拓扑（devices-and-providers）在最下面一组；被它取代的旧设备页、Agent 配置列表和供应商列表移到「没选的方案和旧版」。",
       "x": 0,
       "y": 0
     },

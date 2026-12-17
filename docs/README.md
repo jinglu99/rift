@@ -52,10 +52,10 @@
 | [remote-chat-and-projects.md](plans/remote-chat-and-projects.md) | 对话可以用其他设备上的 Agent（含借用供应商）；给自己的其他设备添加项目（文件夹浏览框）（已完成，决策 0104、0105） |
 | [lazy-history.md](plans/lazy-history.md) | 任务历史按需加载：刷新只推任务列表，点开任务才拉历史（草稿，待确认） |
 | [fork-and-context.md](plans/fork-and-context.md) | 分叉对话（可选新建 worktree）、上下文用量、消息时间和运行时长（已确认，开发中） |
-| [devices-and-providers.md](plans/devices-and-providers.md) | 总体方案：设置页改版、设备设置、模型供应商转发与自动同步密钥、网页版一致（已确认，待开发，决策 0106–0112） |
-| [device-rename.md](plans/device-rename.md) | 修改设备名，服务端为准（已确认，待开发，决策 0109） |
-| [device-settings.md](plans/device-settings.md) | 在设备页修改其他设备的设置、连接拓扑；远程更新为第二步（已确认，待开发，决策 0111、0112） |
-| [provider-proxy-and-key-sync.md](plans/provider-proxy-and-key-sync.md) | 模型供应商：转发模型请求、自动同步密钥、网页版与桌面端一致（已确认，待开发，决策 0107、0108、0110） |
+| [devices-and-providers.md](plans/devices-and-providers.md) | 总体方案：设置页改版、设备设置、模型供应商转发与自动同步密钥、网页版一致（已完成，远程更新没做，决策 0106–0111） |
+| [device-rename.md](plans/device-rename.md) | 修改设备名，服务端为准（已完成，决策 0109） |
+| [device-settings.md](plans/device-settings.md) | 在设备页修改其他设备的设置、连接拓扑；远程更新为第二步（第一步已完成，远程更新没做，决策 0111） |
+| [provider-proxy-and-key-sync.md](plans/provider-proxy-and-key-sync.md) | 模型供应商：转发模型请求、自动同步密钥、网页版与桌面端一致（已完成，决策 0107、0108、0110） |
 | [agent-extensions.md](plans/agent-extensions.md) | 技能和 MCP：Agent 默认只加载 Rift 为设备配置的，扫描本机各 Agent 全局装的一键导入，可从其他设备复制（已完成开发，待合入） |
 
 ## feedback
