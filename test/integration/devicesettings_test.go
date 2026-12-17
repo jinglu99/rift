@@ -35,8 +35,9 @@ func TestDeviceSettingsFromAnotherDevice(t *testing.T) {
 	var aInfo, bInfo protocol.Info
 	a.do("GET", "/v1/info", nil, &aInfo)
 	bd.do("GET", "/v1/info", nil, &bInfo)
-	if aInfo.Service != (protocol.ServiceInfo{}) || bInfo.Service != (protocol.ServiceInfo{}) {
-		t.Fatalf("a riftd started by hand says how it is installed: %+v %+v", aInfo.Service, bInfo.Service)
+	manual := protocol.ServiceInfo{ManagedBy: protocol.ManagedByManual}
+	if aInfo.Service != manual || bInfo.Service != manual {
+		t.Fatalf("a riftd started by hand should say it runs by hand: %+v %+v", aInfo.Service, bInfo.Service)
 	}
 	viaA := "/v1/devices/" + bInfo.DeviceID
 	var list []protocol.Device
