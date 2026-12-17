@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AgentKind, SlashCommand } from '../../shared/types';
 import { complete, matchCommands, slashKey } from './slash';
 
@@ -72,20 +72,23 @@ export function SlashMenu(props: {
   selected: number;
   onPick: (c: SlashCommand) => void;
 }) {
+  const box = useRef<HTMLDivElement>(null);
+  const first = props.items[0]?.name;
+  // Only when the selection moves: the parent re-renders every second, which would pull a scrolled list back.
+  useEffect(() => {
+    box.current
+      ?.querySelector('[aria-selected="true"]')
+      ?.scrollIntoView({ block: 'nearest' });
+  }, [props.selected, first]);
   if (props.items.length === 0) return null;
   return (
-    <div className="slash" role="listbox" aria-label="斜杠命令">
+    <div className="slash" role="listbox" aria-label="斜杠命令" ref={box}>
       {props.items.map((c, i) => (
         <div
           key={c.name}
           role="option"
           aria-selected={i === props.selected}
           className={`slash-row${i === props.selected ? ' on' : ''}`}
-          ref={
-            i === props.selected
-              ? (el) => el?.scrollIntoView({ block: 'nearest' })
-              : undefined
-          }
           // Keeps focus in the textarea.
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => props.onPick(c)}
