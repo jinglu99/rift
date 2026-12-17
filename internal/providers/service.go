@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -43,10 +44,18 @@ type Service struct {
 	Account Account
 	// Prober lists models and tests providers; nil uses NewProber.
 	Prober *Prober
+	// Dial reaches the other devices' riftd over mutual TLS 1.3; nil while this device is logged out.
+	Dial func() http.RoundTripper
+	// EndTask stops the agent process of a task, showing why, when its model requests can no longer go the way they started.
+	EndTask func(taskID, why string)
+	// DeviceName names a device in what the entry tells the user; nil or unknown shows the device ID.
+	DeviceName func(deviceID string) string
 
 	mu     sync.Mutex
 	cache  protocol.ProvidersResponse
 	cached bool
+	// entry is the loopback listener for via tasks, once OpenEntry has run.
+	entry *Entry
 	// creating holds IDs whose key is saved before the server has the provider, so a sync in between keeps the key.
 	creating map[string]bool
 }
@@ -55,10 +64,12 @@ type Service struct {
 type Launch struct {
 	Provider protocol.ProviderConfig
 	Mode     protocol.RouteMode
-	// ViaDeviceID hosts the agent when Mode is via.
+	// ViaDeviceID forwards the model requests when Mode is via.
 	ViaDeviceID string
-	// Env is set when Mode is direct.
+	// Env is the environment for the task's Claude Code: set when Mode is direct, and for via once a task is named.
 	Env []string
+	// Release gives back what Env borrowed for one task, its relay token; nil when there is none.
+	Release func()
 }
 
 func (s *Service) account() (Backend, string, []string, error) {
@@ -354,8 +365,9 @@ func (s *Service) setRoute(ctx context.Context, b Backend, r protocol.ProviderDe
 	return b.PutProviderRoute(ctx, r)
 }
 
-// Launch resolves how a task on this device reaches provider id right now.
-func (s *Service) Launch(ctx context.Context, id string) (Launch, error) {
+// Launch resolves how a task on this device reaches provider id right now. Given a task, a via route also carries what
+// that task's process needs: the loopback entry's address and a token standing in for the key, ours until Release.
+func (s *Service) Launch(ctx context.Context, taskID, id string) (Launch, error) {
 	b, self, own, err := s.account()
 	if err != nil {
 		return Launch{}, err
@@ -364,35 +376,34 @@ func (s *Service) Launch(ctx context.Context, id string) (Launch, error) {
 	if err != nil {
 		return Launch{}, err
 	}
+	// The mode goes back with a failure too: a process started on one route has to end once the route is another.
 	st := Resolve(p, routes, self)
+	l := Launch{Provider: p, Mode: st.Mode, ViaDeviceID: st.ViaDeviceID}
 	switch st.Mode {
 	case protocol.RouteOff:
-		return Launch{}, ErrOff
+		return l, ErrOff
 	case protocol.RouteVia:
 		if ok, reason := ready(p, st, self, own, false); !ok {
-			return Launch{}, &ServiceError{409, reason}
+			return l, &ServiceError{409, reason}
 		}
-		return Launch{Provider: p, Mode: st.Mode, ViaDeviceID: st.ViaDeviceID}, nil
+		if taskID == "" {
+			return Launch{Provider: p, Mode: st.Mode, ViaDeviceID: st.ViaDeviceID}, nil
+		}
+		s.mu.Lock()
+		entry := s.entry
+		s.mu.Unlock()
+		if entry == nil {
+			return Launch{}, errNoEntry
+		}
+		env, release := entry.forTask(taskID, p.ID)
+		return Launch{Provider: p, Mode: st.Mode, ViaDeviceID: st.ViaDeviceID, Env: env, Release: release}, nil
 	}
 	env, err := s.directEnv(p)
 	if err != nil {
-		return Launch{}, err
+		return l, err
 	}
-	return Launch{Provider: p, Mode: protocol.RouteDirect, Env: env}, nil
-}
-
-// DirectEnv is for hosting a run another device sent here via this one: it needs this device's own key, whatever its own route says.
-func (s *Service) DirectEnv(ctx context.Context, id string) (protocol.ProviderConfig, []string, error) {
-	b, _, _, err := s.account()
-	if err != nil {
-		return protocol.ProviderConfig{}, nil, err
-	}
-	p, _, err := s.find(ctx, b, id)
-	if err != nil {
-		return protocol.ProviderConfig{}, nil, err
-	}
-	env, err := s.directEnv(p)
-	return p, env, err
+	l.Env = env
+	return l, nil
 }
 
 func (s *Service) directEnv(p protocol.ProviderConfig) ([]string, error) {

@@ -122,14 +122,14 @@ func TestServiceCreateRoutesOtherDevicesViaHome(t *testing.T) {
 		}
 	}
 
-	la, err := a.Launch(ctx, id)
+	la, err := a.Launch(ctx, "", id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if la.Mode != protocol.RouteDirect || !slices.Contains(la.Env, "ANTHROPIC_API_KEY=sk-secret") {
 		t.Fatalf("A launch = %+v", la)
 	}
-	lb, err := b.Launch(ctx, id)
+	lb, err := b.Launch(ctx, "", id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,10 +142,6 @@ func TestServiceCreateRoutesOtherDevicesViaHome(t *testing.T) {
 	}
 	if len(view.Providers) != 1 || view.Providers[0].HasKey || view.Providers[0].Self.Mode != protocol.RouteVia || len(view.Providers[0].Devices) != 2 {
 		t.Fatalf("B view = %+v", view)
-	}
-	// B hosting a run sent via it has no key of its own.
-	if _, _, err := b.DirectEnv(ctx, id); err == nil {
-		t.Fatal("B must not go direct without its own key")
 	}
 }
 
@@ -166,7 +162,7 @@ func TestServiceKeyOnAnotherDeviceSwitchesItDirect(t *testing.T) {
 	if v.Self.Mode != protocol.RouteDirect || !v.Self.Explicit || !v.Self.Ready || v.Provider.HomeDeviceID != "dev_a" {
 		t.Fatalf("B after its own key = %+v", v.Self)
 	}
-	l, _ := b.Launch(ctx, id)
+	l, _ := b.Launch(ctx, "", id)
 	if !slices.Contains(l.Env, "ANTHROPIC_API_KEY=sk-b") {
 		t.Fatalf("B launch env %v", l.Env)
 	}
@@ -214,10 +210,10 @@ func TestServiceRefusals(t *testing.T) {
 	if _, err := a.SetRoute(ctx, created.Provider.ID, protocol.ProviderDeviceRoute{DeviceID: "dev_a", Mode: protocol.RouteOff}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Launch(ctx, created.Provider.ID); !errors.Is(err, ErrOff) {
+	if _, err := a.Launch(ctx, "", created.Provider.ID); !errors.Is(err, ErrOff) {
 		t.Fatalf("off launch err = %v", err)
 	}
-	if _, err := a.Launch(ctx, "p_missing"); !errors.Is(err, ErrNotFound) {
+	if _, err := a.Launch(ctx, "", "p_missing"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing launch err = %v", err)
 	}
 	out := &Service{Secrets: a.Secrets, Account: func() (Backend, string, []string, bool) { return nil, "", nil, false }}
@@ -238,7 +234,7 @@ func TestServiceOutageUsesLastCopy(t *testing.T) {
 	if err != nil || v.Synced || len(v.Providers) != 1 {
 		t.Fatalf("offline list = %+v %v", v, err)
 	}
-	if _, err := a.Launch(ctx, created.Provider.ID); err != nil {
+	if _, err := a.Launch(ctx, "", created.Provider.ID); err != nil {
 		t.Fatalf("offline launch: %v", err)
 	}
 	if err := a.Forget(); err != nil {
@@ -320,7 +316,7 @@ func TestServiceAdoptsProviderWhoseHomeLeft(t *testing.T) {
 	if st := after.Providers[0].Self; st.Mode != protocol.RouteVia || st.ViaDeviceID != "dev_a" || !st.Ready {
 		t.Fatalf("B after A adopted = %+v", st)
 	}
-	l, err := b.Launch(ctx, "p_1")
+	l, err := b.Launch(ctx, "", "p_1")
 	if err != nil || l.ViaDeviceID != "dev_a" {
 		t.Fatalf("B launch = %+v %v", l, err)
 	}

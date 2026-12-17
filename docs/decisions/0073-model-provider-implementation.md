@@ -1,6 +1,6 @@
 # 0073 模型供应商的实现选择（M5-B）
 
-> 日期：2026-12-15 ｜ 状态：部分被 0083 取代（第 8、12 条的密钥改放 `RIFT_PROVIDER_API_KEY`，经 `apiKeyHelper` 交给 Claude Code），第 13 条中对话的限制被 0104 取代 ｜ 级别：一般 ｜ 来源：M5-B 实现
+> 日期：2026-12-15 ｜ 状态：部分被 0083 取代（第 8、12 条的密钥改放 `RIFT_PROVIDER_API_KEY`，经 `apiKeyHelper` 交给 Claude Code），第 13 条中对话的限制被 0104 取代，第 9 条被 0107 取代（`via` 改为只转发模型请求，Agent 在执行设备运行） ｜ 级别：一般 ｜ 来源：M5-B 实现
 
 ## 背景
 
@@ -16,7 +16,7 @@
 6. **只支持 Claude Code**：0071 第 3 条的“Anthropic Messages 兼容端点与 agy”理解为 agy 继续用它自己的登录，不走供应商。选了供应商的任务固定用 Claude Code。
 7. **只给设备主人用**：被分享用户和委托请求带 `provider_id` 一律拒绝（0071 第 5 条的跨用户白名单与用量留到 V1.1）。
 8. **启动时注入，OAuth 剔除**：`direct` 在本机启动 Claude Code 时注入 `ANTHROPIC_BASE_URL` 和 `ANTHROPIC_API_KEY`（`local_model` 没填密钥时用占位值），并从环境里剔除 `CLAUDE_CODE_OAUTH_TOKEN`、`ANTHROPIC_AUTH_TOKEN`，避免订阅凭证发到第三方端点；两项缺一就拒绝启动。每次启动（含恢复会话）都重新解析路由和密钥。
-9. **`via` 只传 ID**：执行设备经 M5-A 的 `remoteagent` 只把 `provider_id` 发给被借用的设备，被借用的设备用自己的密钥解析；密钥不跨设备。被借用设备只接受同账号主人的请求。
+9. **`via` 只传 ID**：执行设备经 M5-A 的 `remoteagent` 只把 `provider_id` 发给被借用的设备，被借用的设备用自己的密钥解析；密钥不跨设备。被借用设备只接受同账号主人的请求。（这一条已被决策 [0107](0107-provider-relay.md) 取代：`via` 只转发模型请求，Claude Code 在执行设备上运行，经转发设备加上密钥发往供应商。）
 10. **改动只走本机**：riftd 的 `GET /v1/providers` 对设备主人在本地和远程都开放（手机新建任务要读执行设备看到的供应商）；新建、修改、删除、改路由只挂在本地 socket 上，因为请求可能带密钥。
 11. **界面**：桌面设置新增“模型供应商”分类（增删改、每台设备选自动 / 直接连接 / 借用某台 / 不使用）；桌面和手机新建任务多一个“额度”选项，选了供应商就不再选 Agent 设备和引擎，模型从供应商的模型里选。手机端不在设备卡片上另展示供应商状态。两端共用 `shared/providers.ts` 的校验和请求组装。
 12. **在 Claude Code 自己的配置之上固定地址**：供应商任务在 `--settings` 里写入 `ANTHROPIC_BASE_URL`，并把 `ANTHROPIC_AUTH_TOKEN`、`CLAUDE_CODE_OAUTH_TOKEN` 设为空，因为用户和项目的 settings.json 里的 `env` 优先级高于进程环境。密钥仍只放在进程环境里，不进命令行。

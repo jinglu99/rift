@@ -84,14 +84,18 @@ type Options struct {
 	RemoteAgent func(ctx context.Context, deviceID string, kind protocol.AgentKind, onBehalfOf string) (agent.Adapter, error)
 	// SelfDeviceID is this device's server ID, so choosing it as the agent device means "here"; nil means none.
 	SelfDeviceID func() string
-	// Provider resolves how this device reaches a model provider now; nil means providers are unavailable (logged out).
-	Provider func(ctx context.Context, providerID string) (ProviderRoute, error)
+	// Provider resolves how this device reaches a model provider now, for one task when taskID is given; nil means
+	// providers are unavailable (logged out).
+	Provider func(ctx context.Context, taskID, providerID string) (ProviderRoute, error)
 }
 
-// ProviderRoute is how a task reaches its model provider: through another device, or here with Env.
+// ProviderRoute is how a task's process reaches its model provider: straight there, or through another device by
+// sending to a loopback entry here (decision 0107). Either way Claude Code runs on this device with Env.
 type ProviderRoute struct {
 	ViaDeviceID string
 	Env         []string
+	// Release gives back what Env borrowed for this task, its relay token; nil when there is none. Called once its process is gone.
+	Release func()
 }
 
 // Creator is who asks for a task: the zero value is the device owner, otherwise a user the device is shared with.
@@ -482,11 +486,13 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 	}
 	providerID := strings.TrimSpace(req.ProviderID)
 	if providerID != "" {
-		via, err := m.providerDevice(ctx, by, req.Agent, providerID, agentDevice)
-		if err != nil {
+		// A provider task always runs its agent here (decision 0107): the model requests are what travels.
+		if agentDevice != "" {
+			return protocol.Task{}, &UserError{"选了模型供应商的任务，Agent 只能在这台设备上运行"}
+		}
+		if err := m.providerUsable(ctx, by, req.Agent, providerID); err != nil {
 			return protocol.Task{}, err
 		}
-		agentDevice = via
 	}
 	if agentDevice != "" && m.opt.RemoteAgent == nil {
 		return protocol.Task{}, &UserError{"这台设备还没有登录，不能使用其他设备上的 Agent"}
@@ -528,7 +534,7 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 	} else if proj, script := m.initScript(req.Workdir); script != "" && !req.SkipInitScript {
 		return m.createWithInit(ctx, t, prompt, staged, proj, script, abandon)
 	}
-	spec, err := m.spec(ctx, t, false)
+	spec, release, err := m.spec(ctx, t, false)
 	if err != nil {
 		if t.t.Chat {
 			_ = os.Remove(t.t.Workdir)
@@ -536,8 +542,11 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 		return protocol.Task{}, &UserError{err.Error()}
 	}
 	sess, err := ad.Start(ctx, spec)
-	if err != nil && t.t.Chat {
-		_ = os.Remove(t.t.Workdir)
+	if err != nil {
+		release()
+		if t.t.Chat {
+			_ = os.Remove(t.t.Workdir)
+		}
 	}
 	if errors.Is(err, agent.ErrNotImplemented) {
 		return abandon(&UserError{"这个 Agent 还不能用来创建任务"})
@@ -549,11 +558,13 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 	created, err := m.opt.Store.CreateTask(ctx, t.t)
 	if err != nil {
 		_ = sess.Close()
+		release()
 		return abandon(err)
 	}
 	refs, err := m.claimStagingAttachments(ctx, staged, created.ID)
 	if err != nil {
 		_ = sess.Close()
+		release()
 		return protocol.Task{}, err
 	}
 	t.t = created
@@ -564,7 +575,7 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 	m.mu.Unlock()
 	snap := t.t
 	m.broadcast(Notice{Task: &snap})
-	m.attach(t, sess)
+	m.attach(t, sess, release)
 	if err := m.send(ctx, t, prompt, refs); err != nil {
 		return protocol.Task{}, err
 	}
@@ -686,38 +697,47 @@ func (m *Manager) adapterOf(ctx context.Context, kind protocol.AgentKind, device
 	return ad, nil
 }
 
-// start launches the task's agent, here or on its agent device. Caller holds t.mu.
-func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Session, error) {
+// start launches the task's agent, here or on its agent device; release frees what the start borrowed once the process
+// is gone. Caller holds t.mu.
+func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Session, func(), error) {
 	if t.t.WorktreeOf != "" && !m.allowed(t.t.CreatedBy, t.t.WorktreeOf, "") {
-		return nil, ErrProjectGone
+		return nil, nil, ErrProjectGone
+	}
+	// Before model requests were relayed the agent was hosted on the device holding the key; started here, such a task
+	// would quietly use this device's subscription.
+	if t.t.ProviderID != "" && t.t.AgentDeviceID != "" {
+		return nil, nil, errors.New("这个任务用的是旧的借用方式，请新建一个任务")
 	}
 	ad, err := m.adapterOf(ctx, t.t.Agent, t.t.AgentDeviceID, t.t.CreatedBy)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	spec, err := m.spec(ctx, t, resume)
+	spec, release, err := m.spec(ctx, t, resume)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	from, at, err := m.opt.Store.PendingFork(ctx, t.t.ID)
 	if err != nil {
-		return nil, err
+		release()
+		return nil, nil, err
 	}
 	if from != "" {
 		spec.ForkFrom, spec.ForkAt, spec.Resume = from, at, false
 	}
 	sess, err := ad.Start(ctx, spec)
 	if err != nil {
-		return nil, err
+		release()
+		return nil, nil, err
 	}
 	t.forking = from != ""
 	if adoptSessionID(t, sess) {
 		if err := m.saveTask(ctx, t); err != nil {
 			_ = sess.Close()
-			return nil, err
+			release()
+			return nil, nil, err
 		}
 	}
-	return sess, nil
+	return sess, release, nil
 }
 
 // adoptSessionID keeps the conversation ID an agent assigned itself (agy), so a later start resumes it.
@@ -730,50 +750,46 @@ func adoptSessionID(t *task, sess agent.Session) bool {
 	return true
 }
 
-// providerDevice checks a provider choice and returns the device that must host the agent for it ("" = here).
-func (m *Manager) providerDevice(ctx context.Context, by Creator, kind protocol.AgentKind, providerID, chosen string) (string, error) {
+// providerUsable checks that a new task can run here on providerID: its route resolves, and it is neither off nor broken.
+func (m *Manager) providerUsable(ctx context.Context, by Creator, kind protocol.AgentKind, providerID string) error {
 	switch {
 	case by.UserID != "":
-		return "", &UserError{"模型供应商只能设备主人自己使用"}
+		return &UserError{"模型供应商只能设备主人自己使用"}
 	case kind != protocol.AgentClaudeCode:
-		return "", &UserError{"模型供应商目前只支持 Claude Code"}
+		return &UserError{"模型供应商目前只支持 Claude Code"}
 	case m.opt.Provider == nil:
-		return "", &UserError{"这台设备还没有登录，不能使用模型供应商"}
+		return &UserError{"这台设备还没有登录，不能使用模型供应商"}
 	}
-	route, err := m.opt.Provider(ctx, providerID)
-	if err != nil {
-		return "", &UserError{err.Error()}
+	if _, err := m.opt.Provider(ctx, "", providerID); err != nil {
+		return &UserError{err.Error()}
 	}
-	if chosen != "" && chosen != route.ViaDeviceID {
-		return "", &UserError{"选了模型供应商后，Agent 所在的设备由供应商的连接方式决定"}
-	}
-	return route.ViaDeviceID, nil
+	return nil
 }
 
-// spec is the session spec for the next start; a provider task here reads its route again, since keys and routes may change between turns.
-func (m *Manager) spec(ctx context.Context, t *task, resume bool) (agent.SessionSpec, error) {
+// spec is the session spec for the next start and what to release once its process is gone; a provider task reads its
+// route again, since keys and routes may change between turns.
+func (m *Manager) spec(ctx context.Context, t *task, resume bool) (agent.SessionSpec, func(), error) {
 	spec := m.specOf(t, resume)
-	switch {
-	case t.t.ProviderID == "":
-		return spec, nil
-	case t.t.AgentDeviceID != "":
-		spec.ProviderID = t.t.ProviderID
-		return spec, nil
-	case m.opt.Provider == nil:
-		return spec, errors.New("这台设备还没有登录，不能使用模型供应商")
+	if t.t.ProviderID == "" {
+		return spec, nothing, nil
 	}
-	route, err := m.opt.Provider(ctx, t.t.ProviderID)
+	if m.opt.Provider == nil {
+		return spec, nothing, errors.New("这台设备还没有登录，不能使用模型供应商")
+	}
+	route, err := m.opt.Provider(ctx, t.t.ID, t.t.ProviderID)
 	if err != nil {
-		return spec, err
-	}
-	if route.ViaDeviceID != "" {
-		return spec, errors.New("这台设备已改为借用其他设备使用这个模型供应商，请新建一个任务")
+		return spec, nothing, err
 	}
 	spec.Env, spec.CustomProvider = route.Env, true
-	return spec, nil
+	if route.Release == nil {
+		return spec, nothing, nil
+	}
+	return spec, route.Release, nil
 }
 
-// The tools config is a file on this device, so an agent hosted elsewhere starts without it.
+// nothing is the release of a start that borrowed nothing, so no caller has to check for one.
+func nothing() {}
+
 func (m *Manager) specOf(t *task, resume bool) agent.SessionSpec {
 	spec := agent.SessionSpec{SessionID: t.t.AgentSessionID, Resume: resume, Workdir: t.t.Workdir, Model: t.t.Model,
 		Effort: t.t.Effort, Plan: t.t.PlanMode}
@@ -796,15 +812,37 @@ func (m *Manager) deliver(ctx context.Context, t *task, text string, refs []prot
 				return &ChatFolderError{err}
 			}
 		}
-		sess, err := m.start(ctx, t, t.started)
+		sess, release, err := m.start(ctx, t, t.started)
 		if err != nil {
 			_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventError, Text: err.Error()})
 			_ = m.setStatus(ctx, t, protocol.TaskError, err.Error())
 			return &UserError{err.Error()}
 		}
-		m.attach(t, sess)
+		m.attach(t, sess, release)
 	}
 	return m.send(ctx, t, text, refs)
+}
+
+// RelayFailed ends the process of a running task whose model requests can no longer go the way it started, showing why;
+// the next message starts it again on the route there is now (decision 0107).
+func (m *Manager) RelayFailed(ctx context.Context, id, why string) error {
+	t, err := m.get(id)
+	if err != nil {
+		return err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.sess == nil || (t.t.Status != protocol.TaskRunning && t.t.Status != protocol.TaskWaiting) {
+		return ErrNotRunning
+	}
+	if t.interrupting {
+		return nil
+	}
+	t.interrupting, t.interruptWhy = true, why
+	if err := m.setStatus(ctx, t, protocol.TaskRunning, ""); err != nil {
+		return err
+	}
+	return t.sess.Close()
 }
 
 // emitQueue records the task's current queue; an emptied queue is no longer paused. Caller holds t.mu.
@@ -983,13 +1021,13 @@ func (m *Manager) send(ctx context.Context, t *task, text string, refs []protoco
 	return nil
 }
 
-func (m *Manager) attach(t *task, sess agent.Session) {
+func (m *Manager) attach(t *task, sess agent.Session, release func()) {
 	t.sess = sess
-	m.pumps.Go(func() { m.pump(t, sess) })
+	m.pumps.Go(func() { m.pump(t, sess, release) })
 }
 
 // pump turns agent events into stored events and task state until the process exits.
-func (m *Manager) pump(t *task, sess agent.Session) {
+func (m *Manager) pump(t *task, sess agent.Session, release func()) {
 	ctx := context.Background()
 	for ev := range sess.Events() {
 		t.mu.Lock()
@@ -1005,6 +1043,8 @@ func (m *Manager) pump(t *task, sess agent.Session) {
 	}
 	t.sess = nil
 	t.pending = map[string]pendingReq{}
+	// The process is gone, so what it borrowed for its model requests is given back.
+	release()
 	if err := m.endSteps(ctx, t); err != nil {
 		log.Printf("task %s: %v", t.t.ID, err)
 	}

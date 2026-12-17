@@ -95,6 +95,8 @@ type remote struct {
 	multi     *peerlink.MultiListener
 	dialer    *peerlink.Dialer
 	closeIdle func()
+	// stream carries requests whose answer takes long and streams back, such as relayed model requests.
+	stream http.RoundTripper
 	// agents talks to other devices' /v1/remote-agent; no client timeout because polls are long-lived.
 	agents *http.Client
 	client *serverclient.Client
@@ -334,6 +336,25 @@ func up(args []string) error {
 			}
 			return s.Client, s.Client.Saved().DeviceID, own, true
 		}}
+	provSvc.Dial = func() http.RoundTripper {
+		if rm := sess.cur.Load(); rm != nil {
+			return rm.stream
+		}
+		return nil
+	}
+	provSvc.DeviceName = func(deviceID string) string {
+		if rm := sess.cur.Load(); rm != nil {
+			if d, ok := rm.dir.Get(deviceID); ok {
+				return d.Info.Name
+			}
+		}
+		return ""
+	}
+	entry, err := provSvc.OpenEntry()
+	if err != nil {
+		return err
+	}
+	defer entry.Close()
 	adapters := []agent.Adapter{claude.New(), agy.New()}
 	iopt := installOpts()
 	forgetDetect := func(protocol.AgentKind) {
@@ -346,11 +367,7 @@ func up(args []string) error {
 	iopt.OnDone = forgetDetect
 	installer := agentinstall.New(iopt)
 	defer installer.Close()
-	agentHost := remoteagent.NewHost(remoteagent.HostOptions{DataDir: *dataDir, Home: home, Adapters: adapters,
-		Provider: func(ctx context.Context, id string) ([]string, error) {
-			_, env, err := provSvc.DirectEnv(ctx, id)
-			return env, err
-		}})
+	agentHost := remoteagent.NewHost(remoteagent.HostOptions{DataDir: *dataDir, Home: home, Adapters: adapters})
 	defer agentHost.Close()
 	selfID := func() string {
 		if m := acct.Load(); m != nil {
@@ -368,9 +385,9 @@ func up(args []string) error {
 			return sh.Workdirs, ok && shared && !t.Disabled[uid]
 		},
 		SelfDeviceID: selfID,
-		Provider: func(ctx context.Context, id string) (tasks.ProviderRoute, error) {
-			l, err := provSvc.Launch(ctx, id)
-			return tasks.ProviderRoute{ViaDeviceID: l.ViaDeviceID, Env: l.Env}, err
+		Provider: func(ctx context.Context, taskID, id string) (tasks.ProviderRoute, error) {
+			l, err := provSvc.Launch(ctx, taskID, id)
+			return tasks.ProviderRoute{ViaDeviceID: l.ViaDeviceID, Env: l.Env, Release: l.Release}, err
 		},
 		RemoteAgent: func(ctx context.Context, deviceID string, kind protocol.AgentKind, onBehalfOf string) (agent.Adapter, error) {
 			rm := sess.cur.Load()
@@ -395,10 +412,18 @@ func up(args []string) error {
 		return err
 	}
 	defer tm.Close()
+	// The loopback entry ends a task's process when its model requests can no longer go the way they started.
+	provSvc.EndTask = func(taskID, why string) {
+		if err := tm.RelayFailed(context.Background(), taskID, why); err != nil && !errors.Is(err, tasks.ErrNotRunning) {
+			log.Printf("没能结束任务 %s 的进程：%v", taskID, err)
+		}
+	}
 	terms := terminal.New(terminal.Options{})
 	defer terms.Close()
 
-	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true, RemoteAgent: agentHost.Handler(), Providers: provSvc, Installer: installer, LoginDone: forgetDetect}
+	// Remotely the directory is what tells the account's own computers from everything else (decision 0107).
+	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true, RemoteAgent: agentHost.Handler(), Providers: provSvc,
+		Installer: installer, LoginDone: forgetDetect, Joined: sess.services}
 	sampler := sysload.New(*dataDir)
 	info := func(r *http.Request) protocol.Info {
 		in := protocol.Info{
@@ -578,7 +603,8 @@ func serveRemote(s *account.Session, sess *sessionHolder, trust func() (auth.Tru
 	})
 	rt = dialer.Transport(s.Client.Token)
 
-	rm := &remote{dir: devices.NewDirectory(nil), multi: multi, dialer: dialer, closeIdle: closeIdle, agents: &http.Client{Transport: rt}, client: s.Client}
+	rm := &remote{dir: devices.NewDirectory(nil), multi: multi, dialer: dialer, closeIdle: closeIdle, agents: &http.Client{Transport: rt}, client: s.Client,
+		stream: dialer.StreamTransport(s.Client.Token)}
 	rm.proxy = devices.Proxy(rm.dir, rt, s.Client.CreateDelegation)
 
 	cfg := auth.RemoteConfig{

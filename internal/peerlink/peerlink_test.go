@@ -546,3 +546,19 @@ func TestTransportStopsWithoutAToken(t *testing.T) {
 		t.Fatalf("request without a token = %v, dialed = %v", err, dialed)
 	}
 }
+
+// A relayed model request can take minutes before its first byte and then stream for as long as it lasts: the stream
+// transport waits for the answer without a header timeout and keeps the connection, unlike the ordinary one.
+func TestStreamTransportWaitsAndKeepsConnections(t *testing.T) {
+	tok := func(context.Context) (string, error) { return "tok", nil }
+	d := NewDialer(DialerOptions{Key: mustKey(t)})
+	st := d.StreamTransport(tok).(tokenTransport)
+	if st.reads != st.writes || st.writes.ResponseHeaderTimeout != 0 || st.writes.DisableKeepAlives {
+		t.Fatalf("stream transport: same for reads and writes %v, header timeout %v, keep-alives disabled %v",
+			st.reads == st.writes, st.writes.ResponseHeaderTimeout, st.writes.DisableKeepAlives)
+	}
+	plain := d.Transport(tok).(tokenTransport)
+	if plain.reads.ResponseHeaderTimeout == 0 || plain.writes.ResponseHeaderTimeout == 0 {
+		t.Fatal("the ordinary transport lost its header timeouts")
+	}
+}

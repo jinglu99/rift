@@ -31,14 +31,16 @@ func (l *lockedBuffer) String() string {
 	return l.b.String()
 }
 
-// startFakeAnthropic builds and starts test/fake-anthropic and returns its URL.
-func startFakeAnthropic(t *testing.T, key string, models string) string {
+// startFakeAnthropic builds and starts test/fake-anthropic; seen is the file listing the key of each answered request.
+func startFakeAnthropic(t *testing.T, key string, models string) (url, seen string) {
 	t.Helper()
-	bin := filepath.Join(t.TempDir(), "fake-anthropic")
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "fake-anthropic")
 	if out, err := exec.Command("go", "build", "-o", bin, "rift/test/fake-anthropic").CombinedOutput(); err != nil {
 		t.Fatalf("build fake-anthropic: %v\n%s", err, out)
 	}
-	cmd := exec.Command(bin, "--key", key, "--models", models)
+	seen = filepath.Join(dir, "seen.txt")
+	cmd := exec.Command(bin, "--key", key, "--models", models, "--seen", seen)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -55,13 +57,13 @@ func startFakeAnthropic(t *testing.T, key string, models string) string {
 	if err != nil {
 		t.Fatalf("fake-anthropic URL: %v", err)
 	}
-	return strings.TrimSpace(line)
+	return strings.TrimSpace(line), seen
 }
 
 // TestProviderProbeThroughRiftd lists and tests a provider from the form and from a saved provider, over the local socket.
 func TestProviderProbeThroughRiftd(t *testing.T) {
 	const key, wrong = "sk-int-probe-key", "sk-int-wrong-key"
-	fake := startFakeAnthropic(t, key, "fake-a,fake-b,fake-c")
+	fake, _ := startFakeAnthropic(t, key, "fake-a,fake-b,fake-c")
 	base := startRelayOnlyServer(t)
 	r := prepareRiftd(t, buildRiftd(t, ""), []string{"--name", "desk"})
 	var logs lockedBuffer

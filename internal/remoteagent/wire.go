@@ -41,8 +41,6 @@ type Request struct {
 	Effort       protocol.Effort    `json:"effort,omitempty"`
 	Plan         bool               `json:"plan,omitempty"`
 	ProjectFiles map[string]string  `json:"project_files,omitempty"`
-	// ProviderID is resolved with the host's own key; keys never cross devices.
-	ProviderID string `json:"provider_id,omitempty"`
 
 	// Call fields (idempotent by CallID).
 	CallID       string            `json:"call_id,omitempty"`

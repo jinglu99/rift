@@ -316,8 +316,7 @@ export function NewTask() {
             </View>
             {quota.id !== '' && (
               <Text style={[styles.hint, { color: c.textTertiary }]}>
-                Agent 使用模型供应商「{quota.name}」，由它决定 Agent
-                在哪台设备上运行。
+                Agent 使用模型供应商「{quota.name}」，在这台设备上运行。
               </Text>
             )}
           </>

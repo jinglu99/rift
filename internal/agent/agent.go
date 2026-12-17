@@ -51,8 +51,6 @@ type SessionSpec struct {
 	Env []string
 	// CustomProvider marks a non-OAuth provider run (M5-B); false means OAuth subscription where ANTHROPIC_BASE_URL is strictly forbidden (decision 0071).
 	CustomProvider bool
-	// ProviderID asks the device hosting the agent to reach this provider with its own key; only remote adapters read it.
-	ProviderID string
 }
 
 // PlanController is implemented by sessions that can enter and leave plan mode while running.

@@ -334,7 +334,8 @@ export function quotaProblem(q: QuotaChoice): string {
   return `「${q.name}」现在用不了：${q.note || '请换一个'}`;
 }
 
-// providerTaskFields replaces the agent device and engine choice: the provider's route decides where the agent runs.
+// providerTaskFields replaces the agent device and engine choice: a provider task always runs its agent on the
+// execution device (decision 0107), so no agent device is sent.
 export function providerTaskFields(
   q: QuotaChoice,
   model: string,
