@@ -1,0 +1,125 @@
+import { expect, type Page, test } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+import { launch, openSettings, type Rig, riftdCall } from './launch';
+
+let rig: (Rig & { socket: string }) | undefined;
+test.afterEach(async () => {
+  await rig?.close();
+  rig = undefined;
+});
+
+// riftd's HOME is the folder holding the test project.
+function installForClaude(home: string) {
+  const skill = path.join(home, '.claude', 'skills', 'feishu');
+  fs.mkdirSync(skill, { recursive: true });
+  fs.writeFileSync(
+    path.join(skill, 'SKILL.md'),
+    '---\nname: feishu\ndescription: 飞书文档和日历\n---\n',
+  );
+  fs.writeFileSync(
+    path.join(home, '.claude.json'),
+    JSON.stringify({
+      mcpServers: {
+        context7: {
+          command: 'npx',
+          args: ['-y', '@upstash/context7-mcp'],
+          env: { CONTEXT7_API_KEY: 'ctx7-e2e-secret' },
+        },
+      },
+    }),
+  );
+}
+
+async function openThisDevice(page: Page) {
+  await openSettings(page, '设备');
+  await page.getByRole('button', { name: '打开 desk' }).click();
+  const detail = page.getByRole('region', { name: '设备详情' });
+  await expect(detail.getByText('技能和 MCP', { exact: true })).toBeVisible();
+  return detail;
+}
+
+test('scan, import, switch off and on, remove, and the host switch sticks', async () => {
+  const r = await launch();
+  rig = r;
+  const { page } = r;
+  installForClaude(path.dirname(r.workdir));
+
+  let detail = await openThisDevice(page);
+  await expect(
+    detail.getByText('还没有导入技能或 MCP', { exact: false }),
+  ).toBeVisible();
+
+  await detail.getByRole('button', { name: '扫描本机' }).click();
+  const dialog = page.getByRole('dialog', {
+    name: '导入 Agent 装的技能和 MCP',
+  });
+  await expect(dialog.getByRole('checkbox', { name: 'feishu' })).toBeVisible();
+  await expect(
+    dialog.getByRole('checkbox', { name: 'context7' }),
+  ).toBeVisible();
+  await expect(dialog.getByText('已选 0 项 · 共扫描到 2 项')).toBeVisible();
+  // The secret's value never reaches the screen, only that the server has one.
+  await expect(dialog).not.toContainText('ctx7-e2e-secret');
+  await dialog.getByRole('checkbox', { name: 'feishu' }).check();
+  await dialog.getByRole('checkbox', { name: 'context7' }).check();
+  await dialog.getByRole('button', { name: '导入 2 项' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const feishu = detail.locator('.ext-row', { hasText: 'feishu' });
+  const context7 = detail.locator('.ext-row', { hasText: 'context7' });
+  await expect(feishu).toBeVisible();
+  await expect(context7).toBeVisible();
+  await expect(detail).not.toContainText('ctx7-e2e-secret');
+
+  // A scan after importing marks what is already in the library.
+  await detail.getByRole('button', { name: '扫描本机' }).click();
+  await expect(dialog.getByRole('checkbox', { name: 'feishu' })).toBeDisabled();
+  await expect(dialog.getByText('已导入').first()).toBeVisible();
+  await dialog.getByRole('button', { name: '取消' }).click();
+
+  const enabled = detail.getByRole('switch', { name: '启用 feishu' });
+  await expect(enabled).toBeChecked();
+  await enabled.uncheck();
+  await expect(enabled).not.toBeChecked();
+  await expect(feishu).toHaveClass(/off/);
+  await enabled.check();
+  await expect(enabled).toBeChecked();
+
+  await context7.getByRole('button', { name: '移除' }).click();
+  await expect(context7).toHaveCount(0);
+  await expect(feishu).toBeVisible();
+  // Removing takes it out of Rift only; the file Claude Code reads stays.
+  expect(
+    fs.existsSync(path.join(path.dirname(r.workdir), '.claude.json')),
+  ).toBe(true);
+
+  const host = detail.getByRole('switch', {
+    name: '也使用这台设备上 Agent 自己装的技能和 MCP',
+  });
+  await expect(host).not.toBeChecked();
+  await host.check();
+  await expect(host).toBeChecked();
+  await expect
+    .poll(
+      async () =>
+        (
+          (await riftdCall(r.socket, 'GET', '/v1/device-settings')).data as {
+            host_extensions?: boolean;
+          }
+        ).host_extensions,
+    )
+    .toBe(true);
+
+  await page.getByRole('button', { name: '返回任务' }).click();
+  detail = await openThisDevice(page);
+  await expect(
+    detail.getByRole('switch', {
+      name: '也使用这台设备上 Agent 自己装的技能和 MCP',
+    }),
+  ).toBeChecked();
+  await expect(detail.locator('.ext-row', { hasText: 'feishu' })).toBeVisible();
+  await expect(detail.locator('.ext-row', { hasText: 'context7' })).toHaveCount(
+    0,
+  );
+});
