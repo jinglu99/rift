@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type {
   AgentKind,
   AgentStartupEnv,
@@ -117,27 +117,135 @@ export function AgentEnvTestResult(props: {
   );
 }
 
+export type DeviceAgentEnvLoadState = 'loading' | 'ready' | 'error';
+
+export type DeviceAgentEnvSnapshot = {
+  state: DeviceAgentEnvLoadState;
+  agents: Partial<Record<AgentKind, string>>;
+  error: string;
+};
+
+// Serializes device-level agent env loads and saves so partial/failed loads or concurrent saves never wipe another agent's script.
+export function createDeviceAgentEnvController(
+  onChange: (snap: DeviceAgentEnvSnapshot) => void,
+) {
+  let state: DeviceAgentEnvLoadState = 'loading';
+  let agents: Partial<Record<AgentKind, string>> = {};
+  let error = '';
+  let gen = 0;
+  let disposed = false;
+  let queue: Promise<unknown> = Promise.resolve();
+
+  const snapshot = (): DeviceAgentEnvSnapshot => ({
+    state,
+    agents: { ...agents },
+    error,
+  });
+  const emit = () => {
+    if (!disposed) onChange(snapshot());
+  };
+
+  const load = async (fetcher: () => Promise<Reply<DeviceAgentEnv>>) => {
+    const myGen = ++gen;
+    state = 'loading';
+    agents = {};
+    error = '';
+    emit();
+    const r = await fetcher();
+    if (disposed || gen !== myGen) return;
+    if (r.ok) {
+      state = 'ready';
+      agents = { ...r.data.agents };
+      error = '';
+    } else {
+      state = 'error';
+      agents = {};
+      error = r.error || '加载启动环境失败';
+    }
+    emit();
+  };
+
+  const save = (
+    kind: AgentKind,
+    script: string,
+    saver: (body: DeviceAgentEnv) => Promise<Reply<DeviceAgentEnv>>,
+  ): Promise<Reply<DeviceAgentEnv>> => {
+    const run = async (): Promise<Reply<DeviceAgentEnv>> => {
+      if (disposed || state !== 'ready') {
+        return {
+          ok: false,
+          status: 0,
+          error: '设备启动环境尚未加载完成，无法保存',
+        };
+      }
+      const myGen = gen;
+      const next: Partial<Record<AgentKind, string>> = { ...agents };
+      if (script.trim()) next[kind] = script;
+      else delete next[kind];
+      const r = await saver({ agents: next });
+      if (!disposed && gen === myGen && r.ok) {
+        agents = { ...r.data.agents };
+        emit();
+      }
+      return r;
+    };
+    const p = queue.then(run, run);
+    queue = p.then(
+      () => undefined,
+      () => undefined,
+    );
+    return p;
+  };
+
+  const dispose = () => {
+    disposed = true;
+    gen++;
+  };
+
+  return { load, save, snapshot, dispose };
+}
+
 // Inline drawer expanded inside an Agent row on DeviceDetail (approved `layout-accordion` design).
 export function DeviceAgentEnvDrawer(props: {
   device: string;
   agent: AgentKind;
   label: string;
   savedScript: string;
+  loadState?: DeviceAgentEnvLoadState;
+  loadError?: string;
+  onRetryLoad?: () => void;
   onSave: (script: string) => Promise<Reply<DeviceAgentEnv>>;
 }) {
-  const { device, agent, label, savedScript, onSave } = props;
+  const {
+    device,
+    agent,
+    label,
+    savedScript,
+    loadState = 'ready',
+    loadError = '',
+    onRetryLoad,
+    onSave,
+  } = props;
   const [draft, setDraft] = useState(savedScript);
+  const prevSavedRef = useRef(savedScript);
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState(false);
   const [saved, setSaved] = useState(false);
   const [err, setErr] = useState('');
   const [testRes, setTestRes] = useState<TestAgentEnvResponse | null>(null);
+  const ready = loadState === 'ready';
 
   useEffect(() => {
-    setDraft(savedScript);
-  }, [savedScript]);
+    if (savedScript !== prevSavedRef.current) {
+      if (!ready || draft === prevSavedRef.current) {
+        setDraft(savedScript);
+      }
+      prevSavedRef.current = savedScript;
+    }
+  }, [savedScript, ready, draft]);
 
   const save = async () => {
+    if (!ready) return;
     setBusy(true);
     setErr('');
     setSaved(false);
@@ -147,10 +255,12 @@ export function DeviceAgentEnvDrawer(props: {
       setErr(r.error);
       return;
     }
+    prevSavedRef.current = draft;
     setSaved(true);
   };
 
   const test = async () => {
+    if (!ready) return;
     setTesting(true);
     setErr('');
     const r = await window.rift.testAgentEnv(device, {
@@ -172,6 +282,21 @@ export function DeviceAgentEnvDrawer(props: {
       role="region"
       aria-label={`${label} 默认启动环境`}
     >
+      {loadState === 'loading' && (
+        <div className="meta" role="status">
+          正在加载设备启动环境…
+        </div>
+      )}
+      {loadState === 'error' && (
+        <div className="form-err row" role="alert">
+          <span>加载设备启动环境失败：{loadError || '请稍后重试'}</span>
+          {onRetryLoad && (
+            <button type="button" className="sbtn" onClick={onRetryLoad}>
+              重试
+            </button>
+          )}
+        </div>
+      )}
       <div className="pfield">
         <label htmlFor={`dev-env-${agent}`}>
           {label} 默认启动环境（Shell 脚本）
@@ -181,6 +306,7 @@ export function DeviceAgentEnvDrawer(props: {
           className="inp mono aenv-ta"
           rows={3}
           value={draft}
+          disabled={!ready || busy}
           spellCheck={false}
           placeholder="export HTTPS_PROXY=http://127.0.0.1:7890"
           onChange={(e) => {
@@ -201,7 +327,7 @@ export function DeviceAgentEnvDrawer(props: {
         <button
           type="button"
           className="btn primary sm"
-          disabled={busy || testing}
+          disabled={!ready || busy || testing}
           onClick={() => void save()}
         >
           保存
@@ -209,7 +335,7 @@ export function DeviceAgentEnvDrawer(props: {
         <button
           type="button"
           className="btn secondary sm"
-          disabled={busy || testing}
+          disabled={!ready || busy || testing}
           onClick={() => void test()}
         >
           <Icon name="play" size={12} />

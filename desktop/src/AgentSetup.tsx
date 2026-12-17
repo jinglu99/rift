@@ -6,7 +6,7 @@ import type {
   AgentInstallState,
   DeviceAgentEnv,
 } from '../../shared/types';
-import { DeviceAgentEnvDrawer } from './AgentEnv';
+import { DeviceAgentEnvDrawer, type DeviceAgentEnvLoadState } from './AgentEnv';
 import { Icon } from './Icon';
 import type { Reply } from './rift';
 import { TerminalPanel } from './panels/TerminalPanel';
@@ -19,9 +19,21 @@ export function AgentSetup(props: {
   // start is what the user asked for elsewhere (the Agent profiles list): do it on arrival.
   start?: 'install' | 'login';
   envScript?: string;
+  envLoadState?: DeviceAgentEnvLoadState;
+  envLoadError?: string;
+  onRetryEnv?: () => void;
   onSaveEnv?: (script: string) => Promise<Reply<DeviceAgentEnv>>;
 }) {
-  const { device, mine, start, envScript = '', onSaveEnv } = props;
+  const {
+    device,
+    mine,
+    start,
+    envScript = '',
+    envLoadState = 'ready',
+    envLoadError = '',
+    onRetryEnv,
+    onSaveEnv,
+  } = props;
   // fresh is the device's own answer, read while the device list's copy is known to lag behind.
   const [fresh, setFresh] = useState<AgentInfo>();
   const a = fresh ?? props.a;
@@ -89,8 +101,16 @@ export function AgentSetup(props: {
         {name}
         {a.version && <span className="meta mono">{a.version}</span>}
         {mine && onSaveEnv && (
-          <span className={`aenv-bdg${hasEnv ? ' ok' : ''}`}>
-            {hasEnv ? '已配启动环境' : '未配置环境'}
+          <span
+            className={`aenv-bdg${envLoadState === 'ready' && hasEnv ? ' ok' : ''}`}
+          >
+            {envLoadState === 'loading'
+              ? '加载中…'
+              : envLoadState === 'error'
+                ? '环境加载失败'
+                : hasEnv
+                  ? '已配启动环境'
+                  : '未配置环境'}
           </span>
         )}
         <span className={`v${status.warn ? ' warn' : ''}`}>{status.text}</span>
@@ -122,6 +142,9 @@ export function AgentSetup(props: {
           agent={a.kind}
           label={name}
           savedScript={envScript}
+          loadState={envLoadState}
+          loadError={envLoadError}
+          onRetryLoad={onRetryEnv}
           onSave={onSaveEnv}
         />
       )}

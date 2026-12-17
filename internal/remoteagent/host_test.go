@@ -588,13 +588,16 @@ func TestHostAppliesDeviceStartupEnvAndFailsOnError(t *testing.T) {
 	})
 	task, err := p.m.Create(context.Background(), protocol.CreateTaskRequest{
 		Workdir: p.workdir, Agent: protocol.AgentClaudeCode, AgentDeviceID: "dev-b",
-		PermissionMode: protocol.PermissionAsk, Prompt: "[[env]]", ClientMsgID: msgID(),
+		PermissionMode: protocol.PermissionAsk, Prompt: "[[env:HTTPS_PROXY,ANTHROPIC_BASE_URL]]", ClientMsgID: msgID(),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	p.wait(t, task.ID, protocol.TaskIdle)
 	got := lastText(p.events(t, task.ID))
+	if !strings.Contains(got, "HTTPS_PROXY=http://127.0.0.1:7899") {
+		t.Fatalf("hosted run missing device HTTPS_PROXY: %q", got)
+	}
 	if !strings.Contains(got, "ANTHROPIC_BASE_URL=-") {
 		t.Fatalf("hosted OAuth run kept ANTHROPIC_BASE_URL: %q", got)
 	}

@@ -34,8 +34,8 @@ type AgentEnvError struct{ Msg string }
 func (e *AgentEnvError) Error() string { return e.Msg }
 
 type settings struct {
-	Name            string                                      `json:"name,omitempty"`
-	InitScript      string                                      `json:"init_script,omitempty"`
+	Name            string                                          `json:"name,omitempty"`
+	InitScript      string                                          `json:"init_script,omitempty"`
 	AgentStartupEnv map[protocol.AgentKind]protocol.AgentStartupEnv `json:"agent_startup_env,omitempty"`
 }
 

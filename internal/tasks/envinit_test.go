@@ -3,6 +3,8 @@ package tasks
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -268,5 +270,54 @@ func TestTestAgentEnvEndpointLogic(t *testing.T) {
 	})
 	if err != nil || !res2.OK || slices.Contains(res2.Added, "DEV_TEST_VAR") || !slices.Contains(res2.Added, "PROJ_TEST_VAR") {
 		t.Fatalf("TestAgentEnv(project no_inherit) = %+v, err=%v", res2, err)
+	}
+}
+
+func TestAgentStartupEnvWorktreeInheritsParentProject(t *testing.T) {
+	claudeAd := &envCaptureAdapter{kind: protocol.AgentClaudeCode}
+	e := setup(t, claudeAd)
+	ctx := context.Background()
+
+	// Create a worktree directory that is not itself registered as a project.
+	wtDir := filepath.Join(t.TempDir(), "wt-1")
+	if err := os.MkdirAll(wtDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.m.SetDeviceAgentEnv(ctx, protocol.DeviceAgentEnv{
+		Agents: map[protocol.AgentKind]string{protocol.AgentClaudeCode: "export DEV_WT=1"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.m.UpdateProject(ctx, protocol.UpdateProjectRequest{
+		Path: e.workdir,
+		AgentStartupEnv: map[protocol.AgentKind]protocol.AgentStartupEnv{
+			protocol.AgentClaudeCode: {Script: "export PROJ_WT=\"$PWD\""},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate a worktree task whose WorktreeOf points at the parent project while Workdir is wtDir.
+	tk := protocol.Task{
+		ID:             "t_wt_env",
+		Workdir:        wtDir,
+		WorktreeOf:     e.workdir,
+		Agent:          protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAsk,
+		Status:         protocol.TaskIdle,
+	}
+	spec, err := e.m.spec(ctx, &task{t: tk}, false)
+	if err != nil {
+		t.Fatalf("spec(worktree): %v", err)
+	}
+	if !hasEnv(spec.BaseEnv, "DEV_WT=1") {
+		t.Fatalf("worktree spec missing DEV_WT=1: %v", spec.BaseEnv)
+	}
+	realWT, err := filepath.EvalSymlinks(wtDir)
+	if err != nil {
+		realWT = wtDir
+	}
+	if !hasEnv(spec.BaseEnv, "PROJ_WT="+realWT) && !hasEnv(spec.BaseEnv, "PROJ_WT="+wtDir) {
+		t.Fatalf("worktree spec missing parent project env with wtDir PWD (%q): %v", wtDir, spec.BaseEnv)
 	}
 }

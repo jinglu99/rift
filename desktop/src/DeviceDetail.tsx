@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   deviceHead,
   deviceNameError,
@@ -21,6 +21,10 @@ import type {
   Project,
   ProvidersView,
 } from '../../shared/types';
+import {
+  createDeviceAgentEnvController,
+  type DeviceAgentEnvSnapshot,
+} from './AgentEnv';
 import { AgentSetup } from './AgentSetup';
 import { ConfirmDialog } from './ConfirmDialog';
 import { deviceIcon, Meters } from './Devices';
@@ -445,34 +449,60 @@ export function DeviceDetail(props: {
 
   const [settings, setSettings] = useState<DeviceSettings | null>(null);
   const [settingsError, setSettingsError] = useState('');
-  const [agentEnv, setAgentEnv] = useState<Partial<Record<AgentKind, string>>>(
-    {},
-  );
+  const [envSnap, setEnvSnap] = useState<DeviceAgentEnvSnapshot>({
+    state: 'loading',
+    agents: {},
+    error: '',
+  });
+  const envCtrlRef = useRef<ReturnType<
+    typeof createDeviceAgentEnvController
+  > | null>(null);
+  const ownOnline = mine && d.online;
+
   useEffect(() => {
-    if (!mine || !d.online) return;
+    if (!ownOnline) return;
     let live = true;
     void window.rift.deviceSettings(device).then((r) => {
       if (!live) return;
       if (r.ok) setSettings(r.data);
       else setSettingsError(why(r));
     });
-    void window.rift.deviceAgentEnv(device).then((r) => {
-      if (live && r.ok) setAgentEnv(r.data.agents ?? {});
-    });
     return () => {
       live = false;
     };
-  }, [device, mine, d.online]);
+  }, [device, ownOnline]);
+
+  useEffect(() => {
+    if (!ownOnline) {
+      envCtrlRef.current?.dispose();
+      envCtrlRef.current = null;
+      return;
+    }
+    const ctrl = createDeviceAgentEnvController(setEnvSnap);
+    envCtrlRef.current = ctrl;
+    void ctrl.load(() => window.rift.deviceAgentEnv(device));
+    return () => {
+      ctrl.dispose();
+      if (envCtrlRef.current === ctrl) envCtrlRef.current = null;
+    };
+  }, [device, ownOnline]);
+
+  const retryAgentEnv = () => {
+    const ctrl = envCtrlRef.current;
+    if (ctrl) void ctrl.load(() => window.rift.deviceAgentEnv(device));
+  };
+
   const saveAgentEnv = async (
     kind: AgentKind,
     script: string,
   ): Promise<Reply<DeviceAgentEnv>> => {
-    const next: Partial<Record<AgentKind, string>> = { ...agentEnv };
-    if (script.trim()) next[kind] = script;
-    else delete next[kind];
-    const r = await window.rift.setDeviceAgentEnv(device, { agents: next });
-    if (r.ok) setAgentEnv(r.data.agents ?? {});
-    return r;
+    const ctrl = envCtrlRef.current;
+    if (!ctrl) {
+      return { ok: false, status: 0, error: '设备离线，无法保存启动环境' };
+    }
+    return ctrl.save(kind, script, (body) =>
+      window.rift.setDeviceAgentEnv(device, body),
+    );
   };
   const saveSettings = async (s: DeviceSettings) => {
     const r = await window.rift.setDeviceSettings(device, s);
@@ -562,9 +592,12 @@ export function DeviceDetail(props: {
               start={
                 props.setup?.agent === a.kind ? props.setup.need : undefined
               }
-              envScript={agentEnv[a.kind] ?? ''}
+              envScript={envSnap.agents[a.kind] ?? ''}
+              envLoadState={envSnap.state}
+              envLoadError={envSnap.error}
+              onRetryEnv={retryAgentEnv}
               onSaveEnv={
-                mine && d.online
+                ownOnline
                   ? (script) => saveAgentEnv(a.kind, script)
                   : undefined
               }

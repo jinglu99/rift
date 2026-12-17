@@ -152,7 +152,7 @@ func TestEnv(ctx context.Context, req EnvInitRequest) protocol.TestAgentEnvRespo
 	}
 	added, changed, removed := diffEnvNames(base, env)
 	var warnings []string
-	if envValue(env, "ANTHROPIC_BASE_URL") != "" {
+	if req.Agent == protocol.AgentClaudeCode && envValue(env, "ANTHROPIC_BASE_URL") != "" {
 		warnings = append(warnings, "检测到 ANTHROPIC_BASE_URL：Claude Code 在 OAuth 订阅模式下会忽略该变量，自定义端点请在「模型供应商」中配置。")
 	}
 	return protocol.TestAgentEnvResponse{
@@ -214,31 +214,35 @@ func runEnvInit(ctx context.Context, req EnvInitRequest, captureStderr bool) ([]
 	var wrapper strings.Builder
 	wrapper.WriteString(`_rift_dump() {
   _rift_rc=$?
+  set +a
   trap - EXIT
   if [ "$_rift_rc" -eq 0 ]; then
+    unset _rift_rc
     if [ -x /usr/bin/env ]; then
       /usr/bin/env -0 >&3
     else
       env -0 >&3
     fi
+    exit 0
   fi
   exit "$_rift_rc"
 }
 trap _rift_dump EXIT
+set --
 `)
 	if strings.TrimSpace(req.DeviceScript) != "" {
 		dp := filepath.Join(tmpDir, "device.sh")
 		if err := os.WriteFile(dp, []byte(req.DeviceScript+"\n"), 0o600); err != nil {
 			return nil, "", &EnvInitError{Msg: "Agent 启动环境初始化没能启动", ExitCode: -1}
 		}
-		fmt.Fprintf(&wrapper, ". %s || exit $?\n", shQuote(dp))
+		fmt.Fprintf(&wrapper, ". %s\n_rift_s=$?\nif [ \"$_rift_s\" -ne 0 ]; then exit \"$_rift_s\"; fi\nunset _rift_s\n", shQuote(dp))
 	}
 	if strings.TrimSpace(req.ProjectScript) != "" {
 		pp := filepath.Join(tmpDir, "project.sh")
 		if err := os.WriteFile(pp, []byte(req.ProjectScript+"\n"), 0o600); err != nil {
 			return nil, "", &EnvInitError{Msg: "Agent 启动环境初始化没能启动", ExitCode: -1}
 		}
-		fmt.Fprintf(&wrapper, ". %s || exit $?\n", shQuote(pp))
+		fmt.Fprintf(&wrapper, ". %s\n_rift_s=$?\nif [ \"$_rift_s\" -ne 0 ]; then exit \"$_rift_s\"; fi\nunset _rift_s\n", shQuote(pp))
 	}
 	wp := filepath.Join(tmpDir, "wrapper.sh")
 	if err := os.WriteFile(wp, []byte(wrapper.String()), 0o600); err != nil {

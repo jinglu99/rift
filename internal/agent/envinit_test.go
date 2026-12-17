@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -104,6 +106,63 @@ func TestPrepareEnvFailureAndTimeoutAreSanitized(t *testing.T) {
 	if err == nil || err.Error() != "Agent 启动环境初始化超时" {
 		t.Fatalf("timeout error = %v", err)
 	}
+	rawPID, rerr := os.ReadFile(pidFile)
+	if rerr != nil {
+		t.Fatalf("child pid file not written: %v", rerr)
+	}
+	pid, perr := strconv.Atoi(strings.TrimSpace(string(rawPID)))
+	if perr != nil || pid <= 0 {
+		t.Fatalf("invalid child pid %q: %v", string(rawPID), perr)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if kerr := syscall.Kill(pid, 0); errors.Is(kerr, syscall.ESRCH) {
+			break
+		}
+		if time.Now().After(deadline) {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+			t.Fatalf("child process %d survived timeout kill", pid)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestPrepareEnvHonorsSetEAndClearsPositionalParams(t *testing.T) {
+	shells := []string{"/bin/sh"}
+	if _, err := os.Stat("/bin/zsh"); err == nil {
+		shells = append(shells, "/bin/zsh")
+	}
+	for _, sh := range shells {
+		// set -e inside a user script must abort on failing command instead of being disabled by `||`.
+		_, err := PrepareEnv(context.Background(), EnvInitRequest{
+			Agent:        protocol.AgentClaudeCode,
+			Shell:        sh,
+			BaseEnv:      baseTestEnv(),
+			DeviceScript: "set -e\nfalse\nexport SHOULD_NOT_HAPPEN=1",
+		})
+		if err == nil {
+			t.Fatalf("%s: expected set -e failure, got nil", sh)
+		}
+
+		// Positional parameters ($#, $1) must not leak wrapper.sh path into user scripts (e.g. nvm.sh).
+		env, err := PrepareEnv(context.Background(), EnvInitRequest{
+			Agent:        protocol.AgentClaudeCode,
+			Shell:        sh,
+			BaseEnv:      baseTestEnv(),
+			DeviceScript: "if [ $# -ne 0 ] || [ -n \"${1:-}\" ]; then exit 42; fi\nset -a\nCLEAN_ARGS=1",
+		})
+		if err != nil {
+			t.Fatalf("%s: positional params check failed: %v", sh, err)
+		}
+		if !slices.Contains(env, "CLEAN_ARGS=1") {
+			t.Fatalf("%s: missing CLEAN_ARGS=1 in %v", sh, env)
+		}
+		for _, kv := range env {
+			if strings.HasPrefix(kv, "_rift_") {
+				t.Fatalf("%s: internal variable leaked into env: %q", sh, kv)
+			}
+		}
+	}
 }
 
 func TestTestEnvDiffsNamesOnlyAndWarnsOnAnthropicBaseURL(t *testing.T) {
@@ -136,6 +195,17 @@ func TestTestEnvDiffsNamesOnlyAndWarnsOnAnthropicBaseURL(t *testing.T) {
 				t.Fatalf("secret leaked in TestEnv response: %q", item)
 			}
 		}
+	}
+
+	// Antigravity should not emit the Claude Code OAuth ANTHROPIC_BASE_URL warning.
+	agyResp := TestEnv(context.Background(), EnvInitRequest{
+		Agent:        protocol.AgentAntigravity,
+		Shell:        "/bin/sh",
+		BaseEnv:      baseTestEnv(),
+		DeviceScript: "export ANTHROPIC_BASE_URL=https://gw.example",
+	})
+	if !agyResp.OK || len(agyResp.Warnings) != 0 {
+		t.Fatalf("agy TestEnv warnings = %v, want empty", agyResp.Warnings)
 	}
 }
 

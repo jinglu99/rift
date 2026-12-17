@@ -144,14 +144,34 @@ func TestAgentEnvEndpointsAndAuthorization(t *testing.T) {
 
 func TestAgentLoginAppliesDeviceEnvAndFailsBeforeUpgrade(t *testing.T) {
 	local, _, _, _ := setupAgentEnvAPI(t)
-	// Put a fake `claude` binary on PATH so LookPath succeeds.
+	// Put a fake `claude` binary on PATH that prints relevant env vars and exits.
 	binDir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(binDir, "claude"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+	fakeClaude := "#!/bin/sh\n" +
+		`echo "PROXY=${HTTPS_PROXY:-NONE} BASE=${ANTHROPIC_BASE_URL:-NONE} NONESS=${CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:-NONE}"` + "\n"
+	if err := os.WriteFile(filepath.Join(binDir, "claude"), []byte(fakeClaude), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", binDir+":"+os.Getenv("PATH"))
 
-	// Configure a failing device startup env script for Claude Code.
+	// Success path: device startup env injects HTTPS_PROXY, LoginEnv is preserved, ANTHROPIC_BASE_URL is stripped.
+	if r := doJSON(local, http.MethodPut, "/v1/agent-env", protocol.DeviceAgentEnv{
+		Agents: map[protocol.AgentKind]string{
+			protocol.AgentClaudeCode: "export HTTPS_PROXY=http://127.0.0.1:7891\nexport ANTHROPIC_BASE_URL=https://must-strip.example",
+		},
+	}, nil); r.Code != http.StatusOK {
+		t.Fatalf("PUT /v1/agent-env = %d", r.Code)
+	}
+	srv := httptest.NewServer(local)
+	t.Cleanup(func() { srv.CloseClientConnections(); srv.Close() })
+	w, _, err := dialTerm(t, srv.URL+"/v1/agents/claude-code/login", nil)
+	if err != nil {
+		t.Fatalf("dial login ws: %v", err)
+	}
+	w.until(t, `PROXY=http://127\.0\.0\.1:7891 BASE=NONE NONESS=1`)
+	for w.next(t) {
+	}
+
+	// Failure path: broken device startup env returns HTTP 400 before WebSocket upgrade.
 	if r := doJSON(local, http.MethodPut, "/v1/agent-env", protocol.DeviceAgentEnv{
 		Agents: map[protocol.AgentKind]string{protocol.AgentClaudeCode: "exit 4"},
 	}, nil); r.Code != http.StatusOK {
