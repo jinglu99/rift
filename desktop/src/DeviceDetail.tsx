@@ -16,6 +16,7 @@ import type {
   AgentKind,
   ChatRoot,
   Device,
+  DeviceAgentEnv,
   DeviceSettings,
   Project,
   ProvidersView,
@@ -444,6 +445,9 @@ export function DeviceDetail(props: {
 
   const [settings, setSettings] = useState<DeviceSettings | null>(null);
   const [settingsError, setSettingsError] = useState('');
+  const [agentEnv, setAgentEnv] = useState<Partial<Record<AgentKind, string>>>(
+    {},
+  );
   useEffect(() => {
     if (!mine || !d.online) return;
     let live = true;
@@ -452,10 +456,24 @@ export function DeviceDetail(props: {
       if (r.ok) setSettings(r.data);
       else setSettingsError(why(r));
     });
+    void window.rift.deviceAgentEnv(device).then((r) => {
+      if (live && r.ok) setAgentEnv(r.data.agents ?? {});
+    });
     return () => {
       live = false;
     };
   }, [device, mine, d.online]);
+  const saveAgentEnv = async (
+    kind: AgentKind,
+    script: string,
+  ): Promise<Reply<DeviceAgentEnv>> => {
+    const next: Partial<Record<AgentKind, string>> = { ...agentEnv };
+    if (script.trim()) next[kind] = script;
+    else delete next[kind];
+    const r = await window.rift.setDeviceAgentEnv(device, { agents: next });
+    if (r.ok) setAgentEnv(r.data.agents ?? {});
+    return r;
+  };
   const saveSettings = async (s: DeviceSettings) => {
     const r = await window.rift.setDeviceSettings(device, s);
     if (!r.ok) return why(r);
@@ -543,6 +561,12 @@ export function DeviceDetail(props: {
               mine={mine}
               start={
                 props.setup?.agent === a.kind ? props.setup.need : undefined
+              }
+              envScript={agentEnv[a.kind] ?? ''}
+              onSaveEnv={
+                mine && d.online
+                  ? (script) => saveAgentEnv(a.kind, script)
+                  : undefined
               }
             />
           ))}

@@ -3595,6 +3595,263 @@ input.pv-fi:focus,
 .folder-row:hover {
   background: var(--color-fill);
 }
+
+/* Agent startup environment settings (decision 0114). */
+.aenv-sep {
+  height: 0.5px;
+  background: var(--color-separator);
+  margin: 6px 0;
+}
+.aenv-drawer {
+  border-top: 0.5px solid var(--color-separator);
+  background: color-mix(in srgb, var(--color-fill) 22%, var(--color-surface));
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.aenv-exp {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.aenv-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.aenv-seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--color-fill);
+  gap: 2px;
+}
+.aenv-seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  font: 500 12.5px/16px var(--font-sans);
+  color: var(--color-ink-2);
+  cursor: pointer;
+}
+.aenv-seg button.on {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: 0 1px 2px var(--color-shadow);
+}
+.aenv-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-done);
+}
+.aenv-dot.custom {
+  background: var(--color-auto);
+}
+.aenv-dot.off {
+  background: var(--color-attention);
+}
+.aenv-inherit-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+}
+.aenv-ilbl {
+  font: 500 13px/18px var(--font-sans);
+  color: var(--color-ink);
+}
+.aenv-tg {
+  flex: none;
+  width: 34px;
+  height: 20px;
+  border-radius: 10px;
+  border: 0;
+  padding: 0;
+  background: var(--color-separator);
+  position: relative;
+  cursor: pointer;
+}
+.aenv-tg::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--color-surface);
+  box-shadow: 0 1px 2px var(--color-shadow);
+}
+.aenv-tg.on {
+  background: var(--color-ink);
+}
+.aenv-tg.on::after {
+  left: 16px;
+  background: var(--color-on-ink);
+}
+.aenv-bdg {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 4px;
+  background: var(--color-fill);
+  font: 500 11.5px/16px var(--font-sans);
+  color: var(--color-ink-2);
+  white-space: nowrap;
+}
+.aenv-bdg.ok {
+  background: var(--color-diff-add);
+  color: var(--color-done);
+}
+.aenv-bdg.mod {
+  background: color-mix(in srgb, var(--color-auto) 12%, transparent);
+  color: var(--color-auto);
+}
+.aenv-bdg.warn {
+  background: color-mix(in srgb, var(--color-attention) 12%, transparent);
+  color: var(--color-attention);
+}
+.aenv-bdg.err {
+  background: var(--color-diff-del);
+  color: var(--color-error);
+}
+.aenv-strip {
+  border: 0.5px solid var(--color-separator);
+  border-radius: 8px;
+  background: var(--color-bg);
+  overflow: hidden;
+}
+.aenv-strip-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  font: 400 12px/17px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.aenv-strip-act {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.aenv-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: 500 12px/16px var(--font-sans);
+  color: var(--color-auto);
+  cursor: pointer;
+}
+.aenv-prev-code {
+  margin: 0;
+  padding: 8px 10px;
+  border-top: 0.5px solid var(--color-separator);
+  background: var(--color-code);
+  font: 400 12px/18px var(--font-mono);
+  color: var(--color-ink-2);
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+.aenv-ta {
+  min-height: 76px;
+}
+.aenv-acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.aenv-res {
+  border: 0.5px solid var(--color-separator);
+  border-radius: 8px;
+  background: var(--color-bg);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.aenv-res.err {
+  border-color: color-mix(
+    in srgb,
+    var(--color-error) 35%,
+    var(--color-separator)
+  );
+}
+.aenv-rhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font: 500 12.5px/18px var(--font-sans);
+}
+.aenv-priv {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 400 11.5px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.aenv-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.aenv-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 4px;
+  font: 500 11.5px/16px var(--font-mono);
+}
+.aenv-chip.add {
+  background: var(--color-diff-add);
+  color: var(--color-done);
+}
+.aenv-chip.mod {
+  background: color-mix(in srgb, var(--color-auto) 12%, transparent);
+  color: var(--color-auto);
+}
+.aenv-chip.del {
+  background: var(--color-diff-del);
+  color: var(--color-error);
+}
+.aenv-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--color-attention) 12%, transparent);
+  font: 400 12px/17px var(--font-sans);
+  color: var(--color-attention);
+}
+.aenv-stderr {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--color-code);
+  border: 0.5px solid var(--color-separator);
+  font: 400 12px/18px var(--font-mono);
+  color: var(--color-error);
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
 .folder-empty {
   padding: 5px 8px;
   font: 400 12px/18px var(--font-sans);

@@ -347,8 +347,12 @@ export function SettingsView(props: {
         key={`${at.project.device}:${at.project.path}`}
         project={project}
         device={at.project.device}
+        deviceName={deviceName(at.project.device)}
         onProjects={props.onProjects}
         onBack={() => props.onGo({ cat: 'projects' })}
+        onOpenDevice={() =>
+          props.onGo({ cat: 'devices', device: at.project.device })
+        }
       />
     );
   } else if ('profile' in at) {

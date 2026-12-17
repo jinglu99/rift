@@ -3,7 +3,14 @@ import { PageHead } from './PageHead';
 import { categoryDesc } from './settingsnav';
 import { sortDevices } from '../../shared/devices';
 import { projectLabels } from '../../shared/projects';
-import type { Device, Info, Project } from '../../shared/types';
+import type {
+  AgentKind,
+  AgentStartupEnv,
+  Device,
+  Info,
+  Project,
+} from '../../shared/types';
+import { ProjectAgentEnvSection } from './AgentEnv';
 import { isWeb } from './platform';
 import { FolderPicker } from './FolderPicker';
 import { Icon } from './Icon';
@@ -189,13 +196,18 @@ export function ProjectsSection(props: {
 export function ProjectSettings(props: {
   project: Project;
   device: string;
+  deviceName?: string;
   onProjects: (device: string) => Promise<Project[] | null>;
   onBack: () => void;
+  onOpenDevice?: () => void;
 }) {
   const { project, device } = props;
   const local = device === '';
   const [name, setName] = useState(project.default_name ? '' : project.name);
   const [script, setScript] = useState(project.init_script ?? '');
+  const [agentEnv, setAgentEnv] = useState<
+    Partial<Record<AgentKind, AgentStartupEnv>>
+  >(project.agent_startup_env ?? {});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
@@ -211,6 +223,7 @@ export function ProjectSettings(props: {
       path: project.path,
       name: nextName.trim() ? nextName : '',
       init_script: script,
+      agent_startup_env: agentEnv,
     });
     setBusy(false);
     if (!r.ok) {
@@ -218,6 +231,7 @@ export function ProjectSettings(props: {
       return;
     }
     setName(r.data.default_name ? '' : r.data.name);
+    setAgentEnv(r.data.agent_startup_env ?? {});
     setSaved(true);
     await props.onProjects(device);
   };
@@ -300,6 +314,18 @@ export function ProjectSettings(props: {
               每个新任务开始前在项目目录里运行，比如安装依赖、拉最新代码。
             </div>
           </div>
+          <div className="aenv-sep" />
+          <ProjectAgentEnvSection
+            device={device}
+            deviceName={props.deviceName || (local ? '本机' : device)}
+            projectPath={project.path}
+            value={agentEnv}
+            onChange={(next) => {
+              setAgentEnv(next);
+              setSaved(false);
+            }}
+            onOpenDevice={props.onOpenDevice}
+          />
           {error && (
             <div className="form-err" role="alert">
               {error}
