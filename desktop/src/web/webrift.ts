@@ -109,10 +109,10 @@ export function createWebRift(d: WebDeps): Rift {
   let watched: string[] = [];
 
   // Which of the account's own computers or servers stands in for "this device" where providers are concerned
-  // (decision 0110): looked up once a visit, and again once the one it was stops answering. With none online there is
-  // only what rift-server keeps, to show and not to change.
+  // (decision 0110): kept once found, and looked up again once it stops answering. With none online there is only
+  // what rift-server keeps, to show and not to change; that is never kept, so a device coming online is found next time.
   type StandIn = { id: string } | { kept: ProvidersResponse };
-  let standIn: StandIn | null = null;
+  let standIn: { id: string } | null = null;
   const stand = async (): Promise<StandIn> => {
     if (standIn) return standIn;
     const [ds, kept] = await Promise.all([
@@ -127,7 +127,8 @@ export function createWebRift(d: WebDeps): Rift {
       devices,
       (saved.providers ?? []).map((p) => p.home_device_id),
     );
-    standIn = id ? { id } : { kept: saved };
+    if (!id) return { kept: saved };
+    standIn = { id };
     return standIn;
   };
   const through = async <T>(route: (device: string) => Route) => {

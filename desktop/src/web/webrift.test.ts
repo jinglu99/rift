@@ -50,13 +50,17 @@ describe('createWebRift', () => {
     expect(await rift.addWorkdir()).toBeNull();
     // Only the two lookups that say whether any device can stand in for this one: the devices, and what the server keeps.
     expect(
-      vi
-        .mocked(d.fetch)
-        .mock.calls.map((c) => [c[0], c[1]?.method, c[1]?.body]),
-    ).toEqual([
-      ['/web/api/v1/devices', 'GET', undefined],
-      ['/web/api/v1/account/server/providers', 'GET', undefined],
-    ]);
+      new Set(
+        vi
+          .mocked(d.fetch)
+          .mock.calls.map((c) => `${c[1]?.method} ${c[0]} ${c[1]?.body}`),
+      ),
+    ).toEqual(
+      new Set([
+        'GET /web/api/v1/devices undefined',
+        'GET /web/api/v1/account/server/providers undefined',
+      ]),
+    );
     expect(await rift.appVersion()).toBe('1.2.3');
   });
 
@@ -233,6 +237,28 @@ describe('createWebRift', () => {
     const paths = vi.mocked(d.fetch).mock.calls.map((c) => c[0]);
     expect(paths.at(-1)).toBe('/web/api/v1/devices/lap/v1/providers/p_1/route');
     expect(paths.filter((p) => p === '/web/api/v1/devices')).toHaveLength(2);
+  });
+
+  it('looks again when no device was online, or it was asked before logging in', async () => {
+    let state: 'out' | 'none' | 'up' = 'out';
+    const { d } = deps({
+      fetch: vi.fn(async (url: string) => {
+        if (state === 'out') return json(401, { error: '请先登录' });
+        if (url === '/web/api/v1/devices')
+          return json(200, state === 'up' ? [own('lap')] : []);
+        if (url.endsWith('/server/providers')) return json(200, kept);
+        return json(200, { providers: [] });
+      }),
+    });
+    const rift = createWebRift(d);
+    expect(await rift.providers('')).toMatchObject({ ok: false });
+    state = 'none';
+    expect(await rift.providers('')).toMatchObject({ ok: false, status: 404 });
+    state = 'up';
+    expect(await rift.providers('')).toMatchObject({ ok: true });
+    expect(vi.mocked(d.fetch).mock.calls.map((c) => c[0])).toContain(
+      '/web/api/v1/devices/lap/v1/providers',
+    );
   });
 
   it('never adds a provider from the web', async () => {
