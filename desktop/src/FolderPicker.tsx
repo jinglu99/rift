@@ -2,10 +2,14 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { FolderList } from '../../shared/types';
 import { Icon } from './Icon';
 
-// FolderPicker browses another device's folders so its owner can add one as a project there (decision 0105).
+// FolderPicker browses another device's folders so its owner can pick one there: by default to add it as a project
+// (decision 0105).
 export function FolderPicker(props: {
   device: string;
   deviceName: string;
+  title?: string;
+  body?: string;
+  action?: string;
   // Resolves with an error to show, or '' once the project is added.
   onPick: (path: string) => Promise<string>;
   onCancel: () => void;
@@ -65,10 +69,10 @@ export function FolderPicker(props: {
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="dialog-title" id={`${id}-t`}>
-          在「{props.deviceName}」上添加项目
+          {props.title ?? `在「${props.deviceName}」上添加项目`}
         </div>
         <div className="dialog-body">
-          选一个文件夹，Agent 就能读写它里面的文件。
+          {props.body ?? '选一个文件夹，Agent 就能读写它里面的文件。'}
         </div>
         <div className="folder-where">
           <button
@@ -111,7 +115,7 @@ export function FolderPicker(props: {
             disabled={!list || busy}
             onClick={() => void add()}
           >
-            添加这个文件夹
+            {props.action ?? '添加这个文件夹'}
           </button>
         </div>
       </div>

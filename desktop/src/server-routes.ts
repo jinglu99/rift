@@ -16,6 +16,7 @@ const rules: [string, RegExp][] = [
     ),
   ],
   ['DELETE', new RegExp(`^devices/${id}$`)],
+  ['PATCH', new RegExp(`^devices/${id}$`)],
   ['GET', new RegExp(`^devices/${id}/shares$`)],
   ['PUT', new RegExp(`^devices/${id}/shares$`)],
   ['DELETE', new RegExp(`^devices/${id}/shares\\?user_id=${id}$`)],

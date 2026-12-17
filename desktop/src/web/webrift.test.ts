@@ -36,7 +36,11 @@ describe('createWebRift', () => {
     for (const r of [
       await rift.info(),
       await rift.projects(''),
-      await rift.removeWorkdir('/x'),
+      await rift.removeWorkdir('', '/x'),
+      await rift.chatRoot(''),
+      await rift.setChatRoot('', '/x'),
+      await rift.deviceSettings(''),
+      await rift.setDeviceSettings('', {}),
       await rift.folders('', ''),
       await rift.addWorkdirAt('', '/x'),
       await rift.createProvider({} as never),
@@ -293,6 +297,39 @@ describe('createWebRift', () => {
     ).toEqual([
       ['/web/api/v1/devices/d1/v1/folders?path=%2Fhome%2Fa', 'GET', undefined],
       ['/web/api/v1/devices/d1/v1/workdirs', 'POST', '{"path":"/home/a"}'],
+    ]);
+  });
+
+  it("changes a device's projects, chat folder, switches and name through the gateway", async () => {
+    const { d } = deps({ fetch: vi.fn(async () => json(200, {})) });
+    const rift = createWebRift(d);
+    await rift.removeWorkdir('d1', '/home/a');
+    await rift.chatRoot('d1');
+    await rift.setChatRoot('d1', '/data/chats');
+    await rift.setChatRoot('d1', '');
+    await rift.deviceSettings('d1');
+    await rift.setDeviceSettings('d1', { relay_providers: { p1: false } });
+    await rift.server('PATCH', 'devices/d1', { name: '家里的 4090' });
+    expect(
+      vi
+        .mocked(d.fetch)
+        .mock.calls.map((c) => [c[0], c[1]?.method, c[1]?.body]),
+    ).toEqual([
+      ['/web/api/v1/devices/d1/v1/workdirs', 'DELETE', '{"path":"/home/a"}'],
+      ['/web/api/v1/devices/d1/v1/chat-root', 'GET', undefined],
+      ['/web/api/v1/devices/d1/v1/chat-root', 'PUT', '{"path":"/data/chats"}'],
+      ['/web/api/v1/devices/d1/v1/chat-root', 'PUT', '{"path":""}'],
+      ['/web/api/v1/devices/d1/v1/device-settings', 'GET', undefined],
+      [
+        '/web/api/v1/devices/d1/v1/device-settings',
+        'PUT',
+        '{"relay_providers":{"p1":false},"remote_terminal":true}',
+      ],
+      [
+        '/web/api/v1/account/server/devices/d1',
+        'PATCH',
+        '{"name":"家里的 4090"}',
+      ],
     ]);
   });
 

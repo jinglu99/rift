@@ -1,7 +1,14 @@
 import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { launch, riftdCall, openNewTask, openSettings, pick } from './launch';
+import {
+  launch,
+  riftdCall,
+  openNewTask,
+  openSettings,
+  pageTitle,
+  pick,
+} from './launch';
 
 let close: (() => Promise<void>) | undefined;
 test.afterEach(async () => {
@@ -69,7 +76,7 @@ test('a task runs on another device, chosen as the execution device, and its ter
 
   // A device opens its own page, and its projects lead to the project page.
   await page.getByRole('button', { name: '打开 box' }).click();
-  await expect(page.locator('.head .title:visible')).toHaveText('box');
+  await expect(pageTitle(page)).toHaveText('box');
   const detail = page.getByRole('region', { name: '设备详情' });
   await expect(detail).toContainText('在线');
   await expect(detail).toContainText('Claude Code');

@@ -490,9 +490,9 @@ export async function expectPicked(page: Page, menu: string, choice: string) {
   await expect(page.getByRole('menu', { name: menu })).toHaveCount(0);
 }
 
-// pageTitle is the title of what is open: a top-level settings page draws it in the page, everything else in the header.
+// pageTitle is the title of what is open: a top-level settings page or a device draws it in the page, everything else in the header.
 export const pageTitle = (page: Page) =>
-  page.locator('.head .title:visible, .phead h1');
+  page.locator('.head .title:visible, .phead h1, .dhead h1 .n');
 
 // openSettings opens one settings category from anywhere.
 export async function openSettings(page: Page, category: string) {

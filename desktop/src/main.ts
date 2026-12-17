@@ -36,6 +36,7 @@ import { ensureService, type ServiceState, systemDeps } from './service';
 import type {
   AttachmentRef,
   CreateTaskRequest,
+  DeviceSettings,
   ForkTaskRequest,
   Info,
   LocalLoginRequest,
@@ -202,7 +203,9 @@ app.whenReady().then(() => {
   ipcMain.handle('riftd:folders', (_e, device: string, path: string) =>
     call(routes.folders(device, path)),
   );
-  ipcMain.handle('riftd:chat-root', () => call(routes.chatRoot()));
+  ipcMain.handle('riftd:chat-root', (_e, device: string) =>
+    call(routes.chatRoot(device)),
+  );
   ipcMain.handle('riftd:pick-chat-root', async (e) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     const opts = {
@@ -212,11 +215,21 @@ app.whenReady().then(() => {
       ? await dialog.showOpenDialog(win, opts)
       : await dialog.showOpenDialog(opts);
     if (r.canceled || r.filePaths.length === 0) return null;
-    return call(routes.setChatRoot(r.filePaths[0]));
+    return call(routes.setChatRoot('', r.filePaths[0]));
   });
-  ipcMain.handle('riftd:reset-chat-root', () => call(routes.setChatRoot('')));
-  ipcMain.handle('riftd:remove-workdir', (_e, dir: string) =>
-    call(routes.removeWorkdir(dir)),
+  ipcMain.handle('riftd:set-chat-root', (_e, device: string, path: string) =>
+    call(routes.setChatRoot(device, path)),
+  );
+  ipcMain.handle('riftd:remove-workdir', (_e, device: string, dir: string) =>
+    call(routes.removeWorkdir(device, dir)),
+  );
+  ipcMain.handle('riftd:device-settings', (_e, device: string) =>
+    call(routes.deviceSettings(device)),
+  );
+  ipcMain.handle(
+    'riftd:set-device-settings',
+    (_e, device: string, settings: DeviceSettings) =>
+      call(routes.setDeviceSettings(device, settings)),
   );
   ipcMain.handle('riftd:projects', (_e, device: string) =>
     call(routes.projects(device)),

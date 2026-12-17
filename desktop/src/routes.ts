@@ -1,6 +1,7 @@
 import { loginBody, serverPath } from './server-routes';
 import type {
   CreateTaskRequest,
+  DeviceSettings,
   ForkTaskRequest,
   LocalLoginRequest,
   PermissionDecisionRequest,
@@ -15,7 +16,7 @@ import type {
 // How each Rift call reaches riftd; the desktop main process and the web app both build requests here,
 // so the two cannot drift apart (decision 0077). Pure: no Node, no DOM.
 
-export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
+export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export type Route = { method: Method; path: string; body?: unknown };
 
 const s = (v: unknown) => String(v ?? '');
@@ -60,10 +61,20 @@ export const routes = {
         `/v1/folders${s(path) ? `?path=${enc(path)}` : ''}`,
       ),
     ),
-  chatRoot: () => r('GET', '/v1/chat-root'),
-  setChatRoot: (path: string) => r('PUT', '/v1/chat-root', { path }),
-  removeWorkdir: (path: unknown) =>
-    r('DELETE', '/v1/workdirs', { path: s(path) }),
+  chatRoot: (device: unknown) =>
+    r('GET', devicePath(s(device), '/v1/chat-root')),
+  // '' path goes back to the default.
+  setChatRoot: (device: unknown, path: unknown) =>
+    r('PUT', devicePath(s(device), '/v1/chat-root'), { path: s(path) }),
+  removeWorkdir: (device: unknown, path: unknown) =>
+    r('DELETE', devicePath(s(device), '/v1/workdirs'), { path: s(path) }),
+  deviceSettings: (device: unknown) =>
+    r('GET', devicePath(s(device), '/v1/device-settings')),
+  setDeviceSettings: (device: unknown, settings: DeviceSettings) =>
+    r('PUT', devicePath(s(device), '/v1/device-settings'), {
+      relay_providers: settings?.relay_providers ?? {},
+      remote_terminal: settings?.remote_terminal !== false,
+    }),
   projects: (device: unknown) =>
     r('GET', devicePath(s(device), '/v1/projects')),
   updateProject: (device: unknown, req: UpdateProjectRequest) =>

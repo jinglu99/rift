@@ -172,7 +172,7 @@ export function ProjectsSection(props: {
         );
       })}
       <div className="gh-note">
-        每台设备管理自己的项目：添加项目可以在这里给任意一台自己的设备做，移除只能在那台设备上做；名称和初始化脚本在这里就能改。
+        添加、移除项目和修改名称、初始化脚本，都可以在这里给任意一台自己的设备做。移除只取消登记，不删除那台设备上的文件。
       </div>
       {picking && (
         <FolderPicker
@@ -224,13 +224,13 @@ export function ProjectSettings(props: {
 
   const remove = async () => {
     setBusy(true);
-    const r = await window.rift.removeWorkdir(project.path);
+    const r = await window.rift.removeWorkdir(props.device, project.path);
     setBusy(false);
     if (!r.ok) {
       setError(r.error);
       return;
     }
-    await props.onProjects('');
+    await props.onProjects(props.device);
     props.onBack();
   };
 
@@ -317,39 +317,37 @@ export function ProjectSettings(props: {
           </div>
         </div>
       </div>
-      {local && (
-        <div className="grp" style={{ marginTop: 16 }}>
-          <div className="gr">
-            {confirming ? (
-              <>
-                <span className="grow meta">
-                  移除后 Agent 不能再访问这个目录，已有的任务不会删除。
-                </span>
-                <button
-                  className="btn ghost"
-                  onClick={() => setConfirming(false)}
-                >
-                  取消
-                </button>
-                <button
-                  className="btn danger"
-                  disabled={busy}
-                  onClick={() => void remove()}
-                >
-                  确定移除
-                </button>
-              </>
-            ) : (
+      <div className="grp" style={{ marginTop: 16 }}>
+        <div className="gr">
+          {confirming ? (
+            <>
+              <span className="grow meta">
+                移除后 Agent 不能再访问这个目录，已有的任务不会删除。
+              </span>
               <button
-                className="btn ghost danger"
-                onClick={() => setConfirming(true)}
+                className="btn ghost"
+                onClick={() => setConfirming(false)}
               >
-                移除项目
+                取消
               </button>
-            )}
-          </div>
+              <button
+                className="btn danger"
+                disabled={busy}
+                onClick={() => void remove()}
+              >
+                确定移除
+              </button>
+            </>
+          ) : (
+            <button
+              className="btn ghost danger"
+              onClick={() => setConfirming(true)}
+            >
+              移除项目
+            </button>
+          )}
         </div>
-      )}
+      </div>
     </section>
   );
 }

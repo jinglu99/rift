@@ -5,7 +5,7 @@ import https from 'node:https';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, openSettings } from './launch';
+import { launch, openSettings, pageTitle } from './launch';
 
 const repo = path.resolve(__dirname, '..', '..');
 
@@ -120,7 +120,7 @@ test('the Agent profiles list sends a missing agent to its install on this devic
   await expect(row).toContainText('Claude Code 未安装', { timeout: 20_000 });
   await row.getByRole('button', { name: '安装' }).click();
 
-  await expect(page.locator('.head .title:visible')).toHaveText('desk');
+  await expect(pageTitle(page)).toHaveText('desk');
   const claude = page
     .getByRole('region', { name: '设备详情' })
     .getByLabel('Claude Code', { exact: true });
