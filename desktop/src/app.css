@@ -3806,6 +3806,9 @@ input.pv-fi:focus,
 .tn {
   cursor: pointer;
   outline: none;
+  /* An svg group takes clicks only where something is painted: the gaps between the tile and its labels would be
+     dead, and whether the middle of the node lands on the name depends on how wide the system font makes it. */
+  pointer-events: bounding-box;
 }
 .tn-tile {
   fill: var(--color-surface);
