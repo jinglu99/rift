@@ -129,12 +129,13 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 	args := []string{"acp"}
 	notice := ""
 	if spec.AgentHome != "" {
-		var skills []agent.SkillDir
-		if spec.Extensions != nil {
-			skills = spec.Extensions.Skills
+		x := spec.Extensions
+		if x == nil {
+			x = &agent.Extensions{HostAllowed: true}
 		}
 		home, _ := os.UserHomeDir()
-		switch err := prepareHome(spec.AgentHome, home, skills); {
+		switch err := prepareHome(spec.AgentHome, home, x); {
+		case errors.Is(err, errNoLogin) && x.HostAllowed:
 		case errors.Is(err, errNoLogin):
 			// agy's own folder still works for whatever login it has; the user is told it loaded agy's own skills.
 			notice = "agy 无法只加载 Rift 的技能，本次也加载了宿主机上 agy 自己装的技能和 MCP"

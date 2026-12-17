@@ -560,7 +560,7 @@ func (f *fake) turnLoop(turns chan string) {
 		case <-f.interrupt:
 		default:
 		}
-		f.emit(map[string]any{"type": "system", "subtype": "init", "session_id": f.session, "tools": []string{"Bash", "Read"}, "permissionMode": f.getMode()})
+		f.emit(f.initMessage())
 		if loggedOut() {
 			f.emit(map[string]any{"type": "assistant", "session_id": f.session, "error": "authentication_failed",
 				"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "text", "text": "Not logged in · Please run /login"}}}})
@@ -1479,4 +1479,20 @@ func fakeLogin(marker, link, prompt string) int {
 	}
 	fmt.Println("Login successful.")
 	return 0
+}
+
+// initMessage is the system init of each turn; FAKECLAUDE_IGNORE_SKILL_OVERRIDES=1 plays an old Claude Code that lists
+// every skill under ~/.claude/skills, whatever --settings skillOverrides says.
+func (f *fake) initMessage() map[string]any {
+	m := map[string]any{"type": "system", "subtype": "init", "session_id": f.session, "tools": []string{"Bash", "Read"}, "permissionMode": f.getMode()}
+	if os.Getenv("FAKECLAUDE_IGNORE_SKILL_OVERRIDES") == "1" {
+		home, _ := os.UserHomeDir()
+		ents, _ := os.ReadDir(filepath.Join(home, ".claude", "skills"))
+		var skills []string
+		for _, e := range ents {
+			skills = append(skills, e.Name())
+		}
+		m["skills"] = skills
+	}
+	return m
 }

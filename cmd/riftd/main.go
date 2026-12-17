@@ -349,7 +349,7 @@ func up(args []string) error {
 	cc := claude.New()
 	// The slash-command probe loads what the owner's own tasks load.
 	cc.Extensions = func(ctx context.Context) *agent.Extensions {
-		x, err := extSvc.ForTask(ctx, true)
+		x, err := extSvc.ForTask(ctx, !agent.SharedUser(ctx))
 		if err != nil {
 			return nil
 		}
@@ -368,6 +368,8 @@ func up(args []string) error {
 	installer := agentinstall.New(iopt)
 	defer installer.Close()
 	agentHost := remoteagent.NewHost(remoteagent.HostOptions{DataDir: *dataDir, Home: home, Adapters: adapters,
+		// Whoever borrows this device's agent gets neither the owner's library nor what the agents installed here.
+		Extensions: func(context.Context) *agent.Extensions { return extensions.HostOnly(home) },
 		Provider: func(ctx context.Context, id string) ([]string, error) {
 			_, env, err := provSvc.DirectEnv(ctx, id)
 			return env, err
@@ -420,6 +422,7 @@ func up(args []string) error {
 	terms := terminal.New(terminal.Options{})
 	defer terms.Close()
 
+	extSvc.Changed = tm.ForgetCommands
 	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true, RemoteAgent: agentHost.Handler(), Providers: provSvc, Installer: installer, LoginDone: forgetDetect, Extensions: extSvc}
 	sampler := sysload.New(*dataDir)
 	info := func(r *http.Request) protocol.Info {

@@ -610,3 +610,17 @@ func TestHostRefusesProviderRunsForOthers(t *testing.T) {
 		t.Fatalf("host without providers accepted a provider run: %d %+v", st, resp)
 	}
 }
+
+func TestHostedClaudeHidesHostSetup(t *testing.T) {
+	p := newPair(t, auth.Principal{UserID: "u_amy", Name: "Amy", Device: "dev-a"}, func(h *HostOptions, _ *tasks.Options) {
+		h.Extensions = func(context.Context) *agent.Extensions {
+			return &agent.Extensions{ClaudePlugins: []string{"superpowers@official"}}
+		}
+	})
+	task := p.create(t, protocol.PermissionAll, "hi")
+	p.wait(t, task.ID, protocol.TaskIdle)
+	argv, _ := os.ReadFile(filepath.Join(p.bHome, ".fakeclaude", "argv.log"))
+	if !strings.Contains(string(argv), `"superpowers@official":false`) {
+		t.Fatalf("hosted run loaded the host's plugins: %s", argv)
+	}
+}

@@ -38,7 +38,7 @@ func TestPrepareHome(t *testing.T) {
 	write(t, filepath.Join(skill, "SKILL.md"), "---\nname: feishu\n---\n")
 	dir := filepath.Join(t.TempDir(), "agents", "agy")
 
-	if err := prepareHome(dir, home, []agent.SkillDir{{Name: "feishu", Dir: skill}, {Name: "old", Dir: skill}}); err != nil {
+	if err := prepareHome(dir, home, &agent.Extensions{Skills: []agent.SkillDir{{Name: "feishu", Dir: skill}, {Name: "old", Dir: skill}}}); err != nil {
 		t.Fatal(err)
 	}
 	// Signing in again later must reach the isolated folder: the token is a link, not a copy.
@@ -50,7 +50,7 @@ func TestPrepareHome(t *testing.T) {
 		t.Fatalf("settings %q", b)
 	}
 	// A second start with fewer skills drops the ones no longer in the library.
-	if err := prepareHome(dir, home, []agent.SkillDir{{Name: "feishu", Dir: skill}}); err != nil {
+	if err := prepareHome(dir, home, &agent.Extensions{Skills: []agent.SkillDir{{Name: "feishu", Dir: skill}}}); err != nil {
 		t.Fatal(err)
 	}
 	ents, _ := os.ReadDir(filepath.Join(dir, "config", "skills"))
@@ -65,8 +65,52 @@ func TestPrepareHome(t *testing.T) {
 	}
 }
 
+func TestPrepareHomeWithHostAllowed(t *testing.T) {
+	home := loggedInHome(t)
+	write(t, filepath.Join(home, ".agents", "skills", "shared", "SKILL.md"), "---\nname: shared\n---\n")
+	write(t, filepath.Join(home, ".gemini", "config", "plugins", "p", "skills", "x", "SKILL.md"), "---\nname: x\n---\n")
+	write(t, filepath.Join(home, ".gemini", "config", "mcp_config.json"), `{"mcpServers":{}}`)
+	lib := filepath.Join(t.TempDir(), "own")
+	write(t, filepath.Join(lib, "SKILL.md"), "---\nname: own\n---\n")
+	dir := filepath.Join(t.TempDir(), "agy")
+	x := &agent.Extensions{HostAllowed: true, Skills: []agent.SkillDir{{Name: "own", Dir: lib}}}
+	if err := prepareHome(dir, home, x); err != nil {
+		t.Fatal(err)
+	}
+	link := func(rel string) string {
+		target, _ := os.Readlink(filepath.Join(dir, rel))
+		return target
+	}
+	// The library's copy wins over agy's own skill of the same name.
+	if link("config/skills/own") != lib || link("config/skills/shared") != filepath.Join(home, ".agents", "skills", "shared") {
+		t.Fatalf("skills own=%q shared=%q", link("config/skills/own"), link("config/skills/shared"))
+	}
+	if link("config/plugins") != filepath.Join(home, ".gemini", "config", "plugins") || link("config/mcp_config.json") != filepath.Join(home, ".gemini", "config", "mcp_config.json") {
+		t.Fatalf("plugins %q mcp %q", link("config/plugins"), link("config/mcp_config.json"))
+	}
+	before, _ := os.Lstat(filepath.Join(dir, "config", "skills", "own"))
+
+	// Switching off later takes the host's away again, and leaves what did not change in place for running tasks.
+	x.HostAllowed = false
+	if err := prepareHome(dir, home, x); err != nil {
+		t.Fatal(err)
+	}
+	ents, _ := os.ReadDir(filepath.Join(dir, "config", "skills"))
+	if len(ents) != 1 || ents[0].Name() != "own" {
+		t.Fatalf("skills after switching off %v", ents)
+	}
+	for _, rel := range []string{"config/plugins", "config/mcp_config.json"} {
+		if _, err := os.Lstat(filepath.Join(dir, rel)); !os.IsNotExist(err) {
+			t.Fatalf("%s left after switching off: %v", rel, err)
+		}
+	}
+	if after, _ := os.Lstat(filepath.Join(dir, "config", "skills", "own")); !os.SameFile(before, after) {
+		t.Fatal("an unchanged skill link was recreated")
+	}
+}
+
 func TestPrepareHomeWithoutLogin(t *testing.T) {
-	if err := prepareHome(filepath.Join(t.TempDir(), "agy"), t.TempDir(), nil); err == nil {
+	if err := prepareHome(filepath.Join(t.TempDir(), "agy"), t.TempDir(), &agent.Extensions{}); err == nil {
 		t.Fatal("prepared a home with no login to link")
 	}
 }

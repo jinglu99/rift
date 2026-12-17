@@ -15,10 +15,11 @@ const tokenFile = "antigravity-oauth-token"
 
 var errNoLogin = errors.New("agy 还没有登录")
 
-// prepareHome makes dir a --gemini-dir with the user's agy login but none of the skills, plugins or MCP servers
-// agy installed itself; skills are Rift's, as links. realHome is the user's home.
-func prepareHome(dir, realHome string, skills []agent.SkillDir) error {
-	own := filepath.Join(realHome, ".gemini", "antigravity-cli")
+// prepareHome makes dir a --gemini-dir with the user's agy login and Rift's skills, as links. agy's own skills, plugins and
+// MCP servers are linked in only while x allows the host's. realHome is the user's home.
+func prepareHome(dir, realHome string, x *agent.Extensions) error {
+	gemini := filepath.Join(realHome, ".gemini")
+	own := filepath.Join(gemini, "antigravity-cli")
 	if _, err := os.Stat(filepath.Join(own, tokenFile)); err != nil {
 		return errNoLogin
 	}
@@ -27,28 +28,77 @@ func prepareHome(dir, realHome string, skills []agent.SkillDir) error {
 		return fmt.Errorf("create agy home: %w", err)
 	}
 	// A link, never a copy: signing in again or a refreshed token in the user's folder reaches the isolated one.
-	tok := filepath.Join(cli, tokenFile)
-	if target, err := os.Readlink(tok); err != nil || target != filepath.Join(own, tokenFile) {
-		_ = os.Remove(tok)
-		if err := os.Symlink(filepath.Join(own, tokenFile), tok); err != nil {
-			return fmt.Errorf("link agy login: %w", err)
-		}
+	if err := ensureLink(filepath.Join(cli, tokenFile), filepath.Join(own, tokenFile)); err != nil {
+		return fmt.Errorf("link agy login: %w", err)
 	}
 	if b, err := os.ReadFile(filepath.Join(own, "settings.json")); err == nil {
 		if err := os.WriteFile(filepath.Join(cli, "settings.json"), b, 0o600); err != nil {
 			return fmt.Errorf("copy agy settings: %w", err)
 		}
 	}
-	skillsDir := filepath.Join(dir, "config", "skills")
-	if err := os.RemoveAll(skillsDir); err != nil {
-		return fmt.Errorf("reset agy skills: %w", err)
+	config := filepath.Join(dir, "config")
+	want := map[string]string{}
+	if x.HostAllowed {
+		for _, d := range []string{filepath.Join(realHome, ".agents", "skills"), filepath.Join(gemini, "config", "skills")} {
+			ents, _ := os.ReadDir(d)
+			for _, e := range ents {
+				want[e.Name()] = filepath.Join(d, e.Name())
+			}
+		}
 	}
-	if err := os.MkdirAll(skillsDir, 0o700); err != nil {
+	for _, s := range x.Skills {
+		want[s.Name] = s.Dir
+	}
+	if err := syncLinks(filepath.Join(config, "skills"), want); err != nil {
+		return err
+	}
+	for _, name := range []string{"plugins", "mcp_config.json", "config.json"} {
+		link, target := filepath.Join(config, name), filepath.Join(gemini, "config", name)
+		_, err := os.Lstat(target)
+		if !x.HostAllowed || err != nil {
+			if err := os.Remove(link); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("unlink agy %s: %w", name, err)
+			}
+			continue
+		}
+		if err := ensureLink(link, target); err != nil {
+			return fmt.Errorf("link agy %s: %w", name, err)
+		}
+	}
+	return nil
+}
+
+// ensureLink makes path a link to target, leaving it alone when it already is one.
+func ensureLink(path, target string) error {
+	if got, err := os.Readlink(path); err == nil && got == target {
+		return nil
+	}
+	if err := os.RemoveAll(path); err != nil {
+		return err
+	}
+	return os.Symlink(target, path)
+}
+
+// syncLinks makes dir hold exactly the links in want (name to target), touching only those that change:
+// other tasks' agy processes may be reading the folder.
+func syncLinks(dir string, want map[string]string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("create agy skills: %w", err)
 	}
-	for _, s := range skills {
-		if err := os.Symlink(s.Dir, filepath.Join(skillsDir, s.Name)); err != nil {
-			return fmt.Errorf("link skill %s: %w", s.Name, err)
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return fmt.Errorf("read agy skills: %w", err)
+	}
+	for _, e := range ents {
+		if _, ok := want[e.Name()]; !ok {
+			if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+				return fmt.Errorf("remove agy skill %s: %w", e.Name(), err)
+			}
+		}
+	}
+	for name, target := range want {
+		if err := ensureLink(filepath.Join(dir, name), target); err != nil {
+			return fmt.Errorf("link skill %s: %w", name, err)
 		}
 	}
 	return nil

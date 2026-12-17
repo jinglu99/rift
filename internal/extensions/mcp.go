@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"slices"
 
@@ -66,7 +67,7 @@ func summarize(raw json.RawMessage) (*protocol.MCPSummary, error) {
 	if c.Command == "" && c.URL == "" {
 		return nil, fmt.Errorf("配置里没有 command 或 url")
 	}
-	s := &protocol.MCPSummary{Type: c.Type, Command: c.Command, URL: c.URL}
+	s := &protocol.MCPSummary{Type: c.Type, Command: c.Command, URL: origin(c.URL)}
 	if s.Type == "" {
 		s.Type = "stdio"
 		if c.Command == "" {
@@ -82,4 +83,13 @@ func summarize(raw json.RawMessage) (*protocol.MCPSummary, error) {
 	slices.Sort(s.EnvKeys)
 	slices.Sort(s.HeaderKeys)
 	return s, nil
+}
+
+// origin keeps only scheme and host: services such as Zapier put the key in the path or query.
+func origin(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
 }

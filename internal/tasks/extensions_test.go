@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -112,8 +113,26 @@ func TestAgyHomeIsKeptForResume(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := e.st.Task(ctx, other.ID); got.AgentHome != "" {
+	if got, _ := e.st.Task(ctx, other.ID); got.AgentHome != want {
 		t.Fatalf("new task with the host allowed got agent home %q", got.AgentHome)
+	}
+}
+
+func TestSharedUsersAgyHomeIsTheirOwn(t *testing.T) {
+	e, share, _ := sharedEnv(t)
+	agy := &specAdapter{kind: protocol.AgentAntigravity}
+	e.m.Close()
+	e.opt.Adapters, e.opt.Extensions = []agent.Adapter{agy}, &fakeExtensions{skill: skillDir(t)}
+	e.m = e.newManager(t)
+	msgN++
+	if _, err := e.m.CreateAs(context.Background(), Creator{UserID: "u_amy", Name: "Amy"}, protocol.CreateTaskRequest{Workdir: share,
+		Agent: protocol.AgentAntigravity, PermissionMode: protocol.PermissionAsk, Prompt: "hi", ClientMsgID: fmt.Sprint("c", msgN)}); err != nil {
+		t.Fatal(err)
+	}
+	specs := agy.specs()
+	owner := filepath.Join(e.opt.DataDir, "agents", "agy")
+	if len(specs) != 1 || specs[0].AgentHome == "" || specs[0].AgentHome == owner || !strings.HasPrefix(specs[0].AgentHome, owner) {
+		t.Fatalf("shared user's agy home %q", specs[0].AgentHome)
 	}
 }
 
@@ -159,5 +178,49 @@ func TestExtensionReadRoots(t *testing.T) {
 		if got := e.m.toolAllows(tk, c.tool, c.path); got != c.want {
 			t.Errorf("%s %s: %v", c.tool, c.path, got)
 		}
+	}
+}
+
+// audienceAdapter records whether each commands probe was for a shared user.
+type audienceAdapter struct {
+	specAdapter
+	shared []bool
+}
+
+func (a *audienceAdapter) Commands(ctx context.Context, _ string) ([]protocol.SlashCommand, error) {
+	a.shared = append(a.shared, agent.SharedUser(ctx))
+	return []protocol.SlashCommand{{Name: "x"}}, nil
+}
+
+func TestCommandsProbePerAudienceAndForgotten(t *testing.T) {
+	e, share, _ := sharedEnv(t)
+	ad := &audienceAdapter{specAdapter: specAdapter{kind: protocol.AgentClaudeCode}}
+	e.m.Close()
+	e.opt.Adapters = []agent.Adapter{ad}
+	e.m = e.newManager(t)
+	ctx := context.Background()
+	amy := Creator{UserID: "u_amy", Name: "Amy"}
+	if err := os.MkdirAll(filepath.Join(share, "p"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(share, "p")
+	if _, err := e.wd.Add(share); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := e.m.Commands(ctx, protocol.AgentClaudeCode, dir); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.m.CommandsAs(ctx, amy, protocol.AgentClaudeCode, dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(ad.shared) != 2 || ad.shared[0] || !ad.shared[1] {
+		t.Fatalf("probes %v", ad.shared)
+	}
+	// Importing, switching off or the switch changes what Claude loads, so the menu must be read again.
+	e.m.ForgetCommands()
+	if _, err := e.m.Commands(ctx, protocol.AgentClaudeCode, dir); err != nil || len(ad.shared) != 3 {
+		t.Fatalf("after forgetting: %v, probes %v", err, ad.shared)
 	}
 }

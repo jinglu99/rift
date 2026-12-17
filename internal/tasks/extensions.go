@@ -2,6 +2,8 @@ package tasks
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"path/filepath"
 
@@ -31,9 +33,14 @@ func (m *Manager) withExtensions(ctx context.Context, t *task, spec *agent.Sessi
 	}
 	spec.Extensions = x
 	t.extRoots = m.opt.Extensions.ReadRoots(x)
-	// agy keeps conversations under its home, so a task stays in the home it started in, whatever the switch says now.
-	if t.t.Agent == protocol.AgentAntigravity && !resume && t.t.AgentHome == "" && !x.HostAllowed && m.opt.DataDir != "" {
+	// agy keeps conversations under its home, so a task stays in the home it started in. Each shared user gets a
+	// home of their own: the skills linked into one would otherwise reach another user's agy.
+	if t.t.Agent == protocol.AgentAntigravity && !resume && t.t.AgentHome == "" && m.opt.DataDir != "" {
 		t.t.AgentHome = filepath.Join(m.opt.DataDir, "agents", "agy")
+		if t.t.CreatedBy != "" {
+			sum := sha256.Sum256([]byte(t.t.CreatedBy))
+			t.t.AgentHome = filepath.Join(m.opt.DataDir, "agents", "agy-users", hex.EncodeToString(sum[:8]))
+		}
 	}
 	spec.AgentHome = t.t.AgentHome
 	return nil

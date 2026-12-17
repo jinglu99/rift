@@ -2,6 +2,7 @@ package integration
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -67,5 +68,43 @@ func TestImportedSkillReachesClaude(t *testing.T) {
 	}
 	if argv := run("x2"); !strings.Contains(argv, "--plugin-dir") || strings.Contains(argv, "--strict-mcp-config") || strings.Contains(argv, "skillOverrides") {
 		t.Fatalf("argv with the host allowed:\n%s", argv)
+	}
+}
+
+func TestAgyTaskRunsInRiftsOwnHome(t *testing.T) {
+	r := prepareRiftd(t, buildRiftd(t, ""), nil)
+	agyDir := t.TempDir()
+	if out, err := exec.Command("go", "build", "-o", filepath.Join(agyDir, "agy"), "rift/test/fake-agents/fakeagy").CombinedOutput(); err != nil {
+		t.Fatalf("build fakeagy: %v\n%s", err, out)
+	}
+	r.env[0] = "PATH=" + agyDir + ":" + strings.TrimPrefix(r.env[0], "PATH=")
+	tok := filepath.Join(r.home(), ".gemini", "antigravity-cli", "antigravity-oauth-token")
+	if err := os.MkdirAll(filepath.Dir(tok), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(tok, []byte(`{"token":"t"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.start()
+	workdir := filepath.Join(r.home(), "proj")
+	if err := os.Mkdir(workdir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if code := r.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: workdir}, nil); code != 200 {
+		t.Fatalf("add workdir: %d", code)
+	}
+	var task protocol.Task
+	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: workdir, Agent: protocol.AgentAntigravity,
+		PermissionMode: protocol.PermissionAsk, Prompt: "hi", ClientMsgID: "agy1"}, &task); code != 200 {
+		t.Fatalf("create: %d", code)
+	}
+	r.wait(task.ID, protocol.TaskIdle)
+	home := filepath.Join(r.home(), ".rift", "agents", "agy")
+	argv, _ := os.ReadFile(filepath.Join(r.home(), ".fakeagy", "argv.log"))
+	if !strings.Contains(string(argv), "--gemini-dir "+home) {
+		t.Fatalf("argv:\n%s", argv)
+	}
+	if target, err := os.Readlink(filepath.Join(home, "antigravity-cli", "antigravity-oauth-token")); err != nil || target != tok {
+		t.Fatalf("login link %q %v", target, err)
 	}
 }

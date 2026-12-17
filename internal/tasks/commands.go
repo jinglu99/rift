@@ -40,12 +40,16 @@ func (m *Manager) CommandsAs(ctx context.Context, by Creator, kind protocol.Agen
 	if !ok {
 		return nil, &UserError{"不支持这个 Agent"}
 	}
-	key := string(kind) + "\x00" + filepath.Clean(workdir)
+	// A shared user's tasks load other skills than the owner's, so their menu is probed and kept apart.
+	key := string(kind) + "\x00" + filepath.Clean(workdir) + "\x00" + fmt.Sprint(by.UserID != "")
 	m.cmdMu.Lock()
 	c, hit := m.cmdCache[key]
 	m.cmdMu.Unlock()
 	if hit && m.now().Before(c.expires) {
 		return c.list, nil
+	}
+	if by.UserID != "" {
+		ctx = agent.WithSharedUser(ctx)
 	}
 	pctx, cancel := context.WithTimeout(ctx, m.commandsTimeout)
 	defer cancel()
@@ -60,4 +64,11 @@ func (m *Manager) CommandsAs(ctx context.Context, by Creator, kind protocol.Agen
 	m.cmdCache[key] = cachedCommands{list: list, expires: m.now().Add(commandsTTL)}
 	m.cmdMu.Unlock()
 	return list, nil
+}
+
+// ForgetCommands drops every cached menu, for when what the agents load has changed.
+func (m *Manager) ForgetCommands() {
+	m.cmdMu.Lock()
+	clear(m.cmdCache)
+	m.cmdMu.Unlock()
 }

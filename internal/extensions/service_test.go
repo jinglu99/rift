@@ -104,3 +104,36 @@ func TestImportFromDevice(t *testing.T) {
 		t.Fatalf("library %+v", list)
 	}
 }
+
+func TestServiceReportsChanges(t *testing.T) {
+	ctx := context.Background()
+	s := service(t, fakeHome(t))
+	n := 0
+	s.Changed = func() { n++ }
+	found, _ := s.Scan(ctx)
+	var id string
+	for _, f := range found {
+		if f.Name == "feishu" {
+			id = f.ID
+		}
+	}
+	items, err := s.Import(ctx, []string{id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetEnabled(ctx, items[0].ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutDeviceSettings(protocol.DeviceSettings{HostExtensions: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Remove(ctx, items[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Import(ctx, []string{"nope"}); err == nil {
+		t.Fatal("imported an unknown id")
+	}
+	if n != 4 {
+		t.Fatalf("changes reported %d, want 4", n)
+	}
+}

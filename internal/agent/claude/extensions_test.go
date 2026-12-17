@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"rift/internal/agent"
+	"rift/internal/protocol"
 )
 
 func flagValue(args []string, name string) string {
@@ -187,5 +188,37 @@ func TestCommandsProbeUsesTheSameExtensions(t *testing.T) {
 		if !strings.Contains(line, want) {
 			t.Errorf("probe argv lacks %s: %s", want, line)
 		}
+	}
+}
+
+func TestOldClaudeThatIgnoresSkillOverridesIsNoted(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		ignore bool
+		want   int
+	}{{"honoured", false, 0}, {"ignored", true, 1}} {
+		t.Run(c.name, func(t *testing.T) {
+			home := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(home, ".claude", "skills", "meego"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if c.ignore {
+				t.Setenv("FAKECLAUDE_IGNORE_SKILL_OVERRIDES", "1")
+			}
+			s := start(t, home, agent.SessionSpec{Workdir: t.TempDir(), Extensions: &agent.Extensions{ClaudeSkills: []string{"meego"}}})
+			send(t, s, "hi")
+			evs := until(t, s, protocol.EventTurnDone)
+			send(t, s, "again")
+			evs = append(evs, until(t, s, protocol.EventTurnDone)...)
+			n := 0
+			for _, ev := range evs {
+				if ev.Type == protocol.EventNotice && strings.Contains(ev.Text, "版本太旧") {
+					n++
+				}
+			}
+			if n != c.want {
+				t.Fatalf("notices %d, want %d: %+v", n, c.want, evs)
+			}
+		})
 	}
 }

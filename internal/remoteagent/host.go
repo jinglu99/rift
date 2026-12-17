@@ -48,6 +48,8 @@ type HostOptions struct {
 	IdleTimeout time.Duration
 	// Provider returns the launch env for one of this device's model providers.
 	Provider func(ctx context.Context, id string) ([]string, error)
+	// Extensions hides what the agents installed on this device from hosted runs; nil leaves them loaded.
+	Extensions func(ctx context.Context) *agent.Extensions
 }
 
 type callResult struct {
@@ -414,6 +416,9 @@ func (h *Host) handleOpen(w http.ResponseWriter, r *http.Request, p auth.Princip
 		StrictMCPConfig: true,
 		Env:             providerEnv,
 		CustomProvider:  providerEnv != nil,
+	}
+	if h.opt.Extensions != nil {
+		spec.Extensions = h.opt.Extensions(r.Context())
 	}
 	sess, err := adapter.Start(r.Context(), spec)
 	if err != nil {

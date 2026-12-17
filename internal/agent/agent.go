@@ -184,3 +184,16 @@ type Session interface {
 	Done() <-chan struct{}
 	Close() error
 }
+
+type sharedUserKey struct{}
+
+// WithSharedUser marks ctx as acting for a user the device is shared with, not its owner.
+func WithSharedUser(ctx context.Context) context.Context {
+	return context.WithValue(ctx, sharedUserKey{}, true)
+}
+
+// SharedUser reports whether ctx acts for a user the device is shared with.
+func SharedUser(ctx context.Context) bool {
+	v, _ := ctx.Value(sharedUserKey{}).(bool)
+	return v
+}

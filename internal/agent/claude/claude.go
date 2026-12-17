@@ -253,6 +253,7 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 
 		abortGrace: a.AbortGrace,
 	}
+	s.hostSkills = hiddenSkills(spec)
 	if s.abortGrace == 0 {
 		s.abortGrace = 5 * time.Second
 	}
@@ -286,8 +287,11 @@ type session struct {
 	replies map[string]chan controlReply
 	closed  bool
 	exitErr error
-	plan    bool // the mode last reported, so the mode Claude repeats in every init is passed on once
-	custom  bool // a third-party provider run, whose authentication failures are about the provider's key
+	// hostSkills are the user skills --settings switched off; seen in an init they mean this Claude ignores that.
+	hostSkills  map[string]bool
+	staleWarned bool
+	plan        bool // the mode last reported, so the mode Claude repeats in every init is passed on once
+	custom      bool // a third-party provider run, whose authentication failures are about the provider's key
 
 	abortGrace  time.Duration
 	authRetries int  // consecutive retries the model service refused for the key or login
@@ -309,6 +313,9 @@ func (s *session) read(stdout io.Reader) {
 		if id, ok := parseHookCallback(sc.Bytes()); ok {
 			s.askHook(id)
 			continue
+		}
+		if ev, ok := s.staleOverrides(sc.Bytes()); ok {
+			s.events <- ev
 		}
 		for _, ev := range parseLine(sc.Bytes(), s.custom) {
 			if ev, ok := s.screen(last.pass(ev)); ok && s.track(ev) {

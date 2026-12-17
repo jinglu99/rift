@@ -1,12 +1,14 @@
 package claude
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 
 	"rift/internal/agent"
+	"rift/internal/protocol"
 )
 
 // prepared holds the files generated for one Claude process from its Extensions; cleanup removes them.
@@ -105,4 +107,41 @@ func extensionMCP(spec agent.SessionSpec, p prepared) []string {
 		}
 	}
 	return out
+}
+
+// hiddenSkills are the user skills hostOverrides switches off, less those the project itself has under the same name.
+func hiddenSkills(spec agent.SessionSpec) map[string]bool {
+	if !hidesHost(spec) || len(spec.Extensions.ClaudeSkills) == 0 {
+		return nil
+	}
+	out := map[string]bool{}
+	for _, n := range spec.Extensions.ClaudeSkills {
+		if _, err := os.Stat(filepath.Join(spec.Workdir, ".claude", "skills", n)); err != nil {
+			out[n] = true
+		}
+	}
+	return out
+}
+
+// staleOverrides notices, once, an init that still lists a switched-off skill: a Claude Code too old for skillOverrides.
+func (s *session) staleOverrides(line []byte) (protocol.Event, bool) {
+	if len(s.hostSkills) == 0 || s.staleWarned || !bytes.Contains(line, []byte(`"init"`)) {
+		return protocol.Event{}, false
+	}
+	var m struct {
+		Type    string   `json:"type"`
+		Subtype string   `json:"subtype"`
+		Skills  []string `json:"skills"`
+	}
+	if json.Unmarshal(line, &m) != nil || m.Type != "system" || m.Subtype != "init" {
+		return protocol.Event{}, false
+	}
+	for _, n := range m.Skills {
+		if s.hostSkills[n] {
+			s.staleWarned = true
+			return protocol.Event{Type: protocol.EventNotice,
+				Text: "这台设备的 Claude Code 版本太旧，宿主机上 Claude Code 自己装的技能仍会加载，请升级 Claude Code"}, true
+		}
+	}
+	return protocol.Event{}, false
 }

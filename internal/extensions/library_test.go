@@ -2,6 +2,7 @@ package extensions
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -189,5 +190,18 @@ func TestLinkedMCPReadsSource(t *testing.T) {
 	list, _ := lib.List(ctx)
 	if list[0].Status != protocol.ExtensionMissing {
 		t.Fatalf("after removal from source: %+v", list[0])
+	}
+}
+
+func TestSummaryHidesURLSecrets(t *testing.T) {
+	s, err := summarize(json.RawMessage(`{"type":"http","url":"https://u:pw@actions.zapier.com/mcp/sk-123/sse?api_key=k"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.URL != "https://actions.zapier.com" {
+		t.Fatalf("url %q", s.URL)
+	}
+	if s, _ := summarize(json.RawMessage(`{"url":"not a url"}`)); s.URL != "" {
+		t.Fatalf("unparsable url %q", s.URL)
 	}
 }
