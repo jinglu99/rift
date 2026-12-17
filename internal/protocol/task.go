@@ -347,6 +347,49 @@ type SlashCommand struct {
 	ArgumentHint string `json:"argument_hint"`
 }
 
+// AgentStartupEnv holds one agent's project-level startup environment settings (decision 0114).
+type AgentStartupEnv struct {
+	Script string `json:"script,omitempty"`
+	// NoInherit skips the device-level default startup script when true.
+	NoInherit bool `json:"no_inherit,omitempty"`
+}
+
+// DeviceAgentEnv holds a device's default startup environment scripts keyed by AgentKind.
+type DeviceAgentEnv struct {
+	Agents map[AgentKind]string `json:"agents"`
+}
+
+// AgentEnvScope chooses whether POST /v1/agent-env/test runs a device default or a project script.
+type AgentEnvScope string
+
+const (
+	AgentEnvScopeDevice  AgentEnvScope = "device"
+	AgentEnvScopeProject AgentEnvScope = "project"
+)
+
+// TestAgentEnvRequest tests an unsaved startup environment script without persisting it.
+type TestAgentEnvRequest struct {
+	Agent       AgentKind     `json:"agent"`
+	Scope       AgentEnvScope `json:"scope"`
+	ProjectPath string        `json:"project_path,omitempty"`
+	Script      string        `json:"script"`
+	NoInherit   bool          `json:"no_inherit,omitempty"`
+}
+
+// TestAgentEnvResponse reports sanitized test results (variable names only, never values).
+type TestAgentEnvResponse struct {
+	OK        bool     `json:"ok"`
+	ExitCode  int      `json:"exit_code"`
+	TimedOut  bool     `json:"timed_out,omitempty"`
+	Error     string   `json:"error,omitempty"`
+	Added     []string `json:"added,omitempty"`
+	Changed   []string `json:"changed,omitempty"`
+	Removed   []string `json:"removed,omitempty"`
+	Warnings  []string `json:"warnings,omitempty"`
+	Stderr    string   `json:"stderr,omitempty"`
+	ElapsedMS int64    `json:"elapsed_ms,omitempty"`
+}
+
 // Project is an allowlisted directory with its settings (decision 0040).
 type Project struct {
 	Path string `json:"path"`
@@ -354,6 +397,8 @@ type Project struct {
 	Name        string `json:"name"`
 	DefaultName bool   `json:"default_name"`
 	InitScript  string `json:"init_script"`
+	// AgentStartupEnv holds per-agent startup environment overrides for this project (decision 0114).
+	AgentStartupEnv map[AgentKind]AgentStartupEnv `json:"agent_startup_env,omitempty"`
 	// LastUsedAt is when the latest task in this directory was created; empty if none.
 	LastUsedAt string `json:"last_used_at,omitempty"`
 }
@@ -370,10 +415,12 @@ type SetChatRootRequest struct {
 }
 
 // UpdateProjectRequest replaces a project's settings; an empty Name restores the default.
+// A nil AgentStartupEnv preserves the project's existing agent startup environment for older clients.
 type UpdateProjectRequest struct {
-	Path       string `json:"path"`
-	Name       string `json:"name"`
-	InitScript string `json:"init_script"`
+	Path            string                        `json:"path"`
+	Name            string                        `json:"name"`
+	InitScript      string                        `json:"init_script"`
+	AgentStartupEnv map[AgentKind]AgentStartupEnv `json:"agent_startup_env,omitempty"`
 }
 
 type WorkdirRequest struct {

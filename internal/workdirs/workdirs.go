@@ -28,16 +28,27 @@ type NameError struct{ Msg string }
 
 func (e *NameError) Error() string { return e.Msg }
 
+// AgentEnvError is an invalid agent startup environment request.
+type AgentEnvError struct{ Msg string }
+
+func (e *AgentEnvError) Error() string { return e.Msg }
+
 type settings struct {
-	Name       string `json:"name,omitempty"`
-	InitScript string `json:"init_script,omitempty"`
+	Name            string                                      `json:"name,omitempty"`
+	InitScript      string                                      `json:"init_script,omitempty"`
+	AgentStartupEnv map[protocol.AgentKind]protocol.AgentStartupEnv `json:"agent_startup_env,omitempty"`
+}
+
+func (s settings) empty() bool {
+	return s.Name == "" && s.InitScript == "" && len(s.AgentStartupEnv) == 0
 }
 
 type config struct {
-	Workdirs []string            `json:"workdirs"`
-	Projects map[string]settings `json:"projects,omitempty"`
-	ChatRoot string              `json:"chat_root,omitempty"`
-	ReadDirs []string            `json:"read_dirs,omitempty"`
+	Workdirs        []string                      `json:"workdirs"`
+	Projects        map[string]settings           `json:"projects,omitempty"`
+	ChatRoot        string                        `json:"chat_root,omitempty"`
+	ReadDirs        []string                      `json:"read_dirs,omitempty"`
+	AgentStartupEnv map[protocol.AgentKind]string `json:"agent_startup_env,omitempty"`
 }
 
 // ChatRootError is a chat folder location the user has to fix.
@@ -47,16 +58,17 @@ func (e *ChatRootError) Error() string { return e.Msg }
 
 // List is the allowlist persisted in riftd's config file, with each directory's project settings.
 type List struct {
-	path     string
-	mu       sync.RWMutex
-	dirs     []string
-	projects map[string]settings
-	chatRoot string
-	readDirs []string
+	path            string
+	mu              sync.RWMutex
+	dirs            []string
+	projects        map[string]settings
+	chatRoot        string
+	readDirs        []string
+	agentStartupEnv map[protocol.AgentKind]string
 }
 
 func Open(path string) (*List, error) {
-	l := &List{path: path, projects: map[string]settings{}}
+	l := &List{path: path, projects: map[string]settings{}, agentStartupEnv: map[protocol.AgentKind]string{}}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return l, nil
@@ -73,6 +85,9 @@ func Open(path string) (*List, error) {
 	l.readDirs = c.ReadDirs
 	if c.Projects != nil {
 		l.projects = c.Projects
+	}
+	if c.AgentStartupEnv != nil {
+		l.agentStartupEnv = c.AgentStartupEnv
 	}
 	return l, nil
 }
@@ -184,7 +199,7 @@ func (l *List) save() error {
 	if err := os.MkdirAll(filepath.Dir(l.path), 0o700); err != nil {
 		return fmt.Errorf("create config dir: %w", err)
 	}
-	b, err := json.MarshalIndent(config{Workdirs: l.dirs, Projects: l.projects, ChatRoot: l.chatRoot, ReadDirs: l.readDirs}, "", "  ")
+	b, err := json.MarshalIndent(config{Workdirs: l.dirs, Projects: l.projects, ChatRoot: l.chatRoot, ReadDirs: l.readDirs, AgentStartupEnv: l.agentStartupEnv}, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal config: %w", err)
 	}
@@ -229,8 +244,87 @@ func (l *List) ProjectFor(dir string) (protocol.Project, bool) {
 	return l.project(best), true
 }
 
-// UpdateProject replaces the settings of an allowlisted directory; an empty name restores the default.
+// DeviceAgentEnv returns a copy of this device's default startup environment scripts per agent.
+func (l *List) DeviceAgentEnv() protocol.DeviceAgentEnv {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	out := make(map[protocol.AgentKind]string, len(l.agentStartupEnv))
+	for k, v := range l.agentStartupEnv {
+		if strings.TrimSpace(v) != "" {
+			out[k] = v
+		}
+	}
+	return protocol.DeviceAgentEnv{Agents: out}
+}
+
+// SetDeviceAgentEnv replaces this device's default startup environment scripts per agent.
+func (l *List) SetDeviceAgentEnv(agents map[protocol.AgentKind]string) (protocol.DeviceAgentEnv, error) {
+	clean := make(map[protocol.AgentKind]string, len(agents))
+	for k, v := range agents {
+		if !k.Valid() {
+			return protocol.DeviceAgentEnv{}, &AgentEnvError{"不支持的 Agent：" + string(k)}
+		}
+		if strings.TrimSpace(v) != "" {
+			clean[k] = v
+		}
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	old := l.agentStartupEnv
+	l.agentStartupEnv = clean
+	if err := l.save(); err != nil {
+		l.agentStartupEnv = old
+		return protocol.DeviceAgentEnv{}, err
+	}
+	return protocol.DeviceAgentEnv{Agents: maps.Clone(clean)}, nil
+}
+
+// EffectiveAgentEnv resolves the device default and project scripts for running kind in dir.
+// When the matched project sets no_inherit for kind, deviceScript is returned empty.
+func (l *List) EffectiveAgentEnv(dir string, kind protocol.AgentKind) (deviceScript, projectScript, projectPath string, noInherit bool) {
+	real := ""
+	if dir != "" {
+		real, _ = resolve(dir)
+	}
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	deviceScript = strings.TrimSpace(l.agentStartupEnv[kind])
+	if deviceScript != "" {
+		deviceScript = l.agentStartupEnv[kind]
+	}
+	if real == "" {
+		return deviceScript, "", "", false
+	}
+	best := ""
+	for _, d := range l.dirs {
+		if (real == d || strings.HasPrefix(real, d+string(filepath.Separator))) && len(d) > len(best) {
+			best = d
+		}
+	}
+	if best == "" {
+		return deviceScript, "", "", false
+	}
+	projectPath = best
+	cfg := l.projects[best].AgentStartupEnv[kind]
+	noInherit = cfg.NoInherit
+	if strings.TrimSpace(cfg.Script) != "" {
+		projectScript = cfg.Script
+	}
+	if noInherit {
+		deviceScript = ""
+	}
+	return deviceScript, projectScript, projectPath, noInherit
+}
+
+// UpdateProject replaces name and init script of an allowlisted directory, preserving agent_startup_env.
 func (l *List) UpdateProject(dir, name, script string) (protocol.Project, error) {
+	return l.UpdateProjectSettings(protocol.UpdateProjectRequest{Path: dir, Name: name, InitScript: script})
+}
+
+// UpdateProjectSettings replaces the settings of an allowlisted directory; an empty name restores the default.
+// A nil req.AgentStartupEnv keeps the project's existing agent startup environment; a non-nil map replaces it.
+func (l *List) UpdateProjectSettings(req protocol.UpdateProjectRequest) (protocol.Project, error) {
+	name := req.Name
 	if name != "" {
 		name = strings.TrimSpace(name)
 		switch {
@@ -240,9 +334,29 @@ func (l *List) UpdateProject(dir, name, script string) (protocol.Project, error)
 			return protocol.Project{}, &NameError{fmt.Sprintf("名称最长 %d 个字", MaxNameLen)}
 		}
 	}
-	real, err := filepath.EvalSymlinks(dir)
+	var cleanEnv map[protocol.AgentKind]protocol.AgentStartupEnv
+	if req.AgentStartupEnv != nil {
+		cleanEnv = make(map[protocol.AgentKind]protocol.AgentStartupEnv, len(req.AgentStartupEnv))
+		for k, v := range req.AgentStartupEnv {
+			if !k.Valid() {
+				return protocol.Project{}, &AgentEnvError{"不支持的 Agent：" + string(k)}
+			}
+			script := v.Script
+			if strings.TrimSpace(script) == "" {
+				script = ""
+			}
+			if script == "" && !v.NoInherit {
+				continue
+			}
+			cleanEnv[k] = protocol.AgentStartupEnv{Script: script, NoInherit: v.NoInherit}
+		}
+		if len(cleanEnv) == 0 {
+			cleanEnv = nil
+		}
+	}
+	real, err := filepath.EvalSymlinks(req.Path)
 	if err != nil {
-		real = filepath.Clean(dir)
+		real = filepath.Clean(req.Path)
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -250,7 +364,11 @@ func (l *List) UpdateProject(dir, name, script string) (protocol.Project, error)
 		return protocol.Project{}, ErrNotProject
 	}
 	projects := maps.Clone(l.projects)
-	if s := (settings{Name: name, InitScript: script}); s == (settings{}) {
+	envToSave := cleanEnv
+	if req.AgentStartupEnv == nil {
+		envToSave = maps.Clone(l.projects[real].AgentStartupEnv)
+	}
+	if s := (settings{Name: name, InitScript: req.InitScript, AgentStartupEnv: envToSave}); s.empty() {
 		delete(l.projects, real)
 	} else {
 		l.projects[real] = s
@@ -265,6 +383,9 @@ func (l *List) UpdateProject(dir, name, script string) (protocol.Project, error)
 func (l *List) project(dir string) protocol.Project {
 	s := l.projects[dir]
 	p := protocol.Project{Path: dir, Name: s.Name, InitScript: s.InitScript}
+	if len(s.AgentStartupEnv) > 0 {
+		p.AgentStartupEnv = maps.Clone(s.AgentStartupEnv)
+	}
 	if p.Name == "" {
 		p.Name, p.DefaultName = filepath.Base(dir), true
 	}

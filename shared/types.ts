@@ -540,12 +540,46 @@ export type SlashCommand = {
   argument_hint: string;
 };
 
+// Per-agent startup environment settings for a project (decision 0114).
+export type AgentStartupEnv = {
+  script?: string;
+  no_inherit?: boolean;
+};
+
+export type DeviceAgentEnv = {
+  agents: Partial<Record<AgentKind, string>>;
+};
+
+export type AgentEnvScope = 'device' | 'project';
+
+export type TestAgentEnvRequest = {
+  agent: AgentKind;
+  scope: AgentEnvScope;
+  project_path?: string;
+  script: string;
+  no_inherit?: boolean;
+};
+
+export type TestAgentEnvResponse = {
+  ok: boolean;
+  exit_code: number;
+  timed_out?: boolean;
+  error?: string;
+  added?: string[];
+  changed?: string[];
+  removed?: string[];
+  warnings?: string[];
+  stderr?: string;
+  elapsed_ms?: number;
+};
+
 // Project is an allowlisted directory with its settings (decision 0040).
 export type Project = {
   path: string;
   name: string;
   default_name: boolean;
   init_script: string;
+  agent_startup_env?: Partial<Record<AgentKind, AgentStartupEnv>>;
   last_used_at?: string;
 };
 
@@ -563,6 +597,7 @@ export type UpdateProjectRequest = {
   path: string;
   name: string;
   init_script: string;
+  agent_startup_env?: Partial<Record<AgentKind, AgentStartupEnv>>;
 };
 
 export type WorkdirRequest = {

@@ -5,9 +5,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"rift/internal/protocol"
 )
 
 func setup(t *testing.T) (root string, l *List) {
@@ -200,7 +203,7 @@ func TestUpdateProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := reopened.Projects(); len(got) != 1 || got[0] != p {
+	if got := reopened.Projects(); len(got) != 1 || !reflect.DeepEqual(got[0], p) {
 		t.Fatalf("after reopen %+v, want %+v", got, p)
 	}
 	var raw struct {
@@ -621,5 +624,140 @@ func TestSetChatRootRefusesAFolderThatCannotBeWritten(t *testing.T) {
 	}
 	if left, _ := os.ReadDir(fine); len(left) != 0 {
 		t.Fatalf("checking left files behind in the accepted folder: %v", left)
+	}
+}
+
+func TestDeviceAndProjectAgentStartupEnv(t *testing.T) {
+	root, l := setup(t)
+	proj := filepath.Join(root, "proj")
+	cfgPath := filepath.Join(root, "cfg", "config.json")
+
+	// Empty by default.
+	if got := l.DeviceAgentEnv(); len(got.Agents) != 0 {
+		t.Fatalf("initial DeviceAgentEnv = %+v, want empty", got)
+	}
+
+	// Reject unknown AgentKind.
+	if _, err := l.SetDeviceAgentEnv(map[protocol.AgentKind]string{"unknown": "export X=1"}); err == nil {
+		t.Fatal("SetDeviceAgentEnv accepted unknown agent")
+	} else {
+		var ae *AgentEnvError
+		if !errors.As(err, &ae) {
+			t.Fatalf("want AgentEnvError, got %T: %v", err, err)
+		}
+	}
+
+	// Save device defaults; whitespace-only entries are dropped.
+	got, err := l.SetDeviceAgentEnv(map[protocol.AgentKind]string{
+		protocol.AgentClaudeCode:  "export HTTPS_PROXY=http://127.0.0.1:7890",
+		protocol.AgentAntigravity: "   \n\t ",
+	})
+	if err != nil {
+		t.Fatalf("SetDeviceAgentEnv: %v", err)
+	}
+	if len(got.Agents) != 1 || got.Agents[protocol.AgentClaudeCode] != "export HTTPS_PROXY=http://127.0.0.1:7890" {
+		t.Fatalf("DeviceAgentEnv = %+v", got)
+	}
+
+	// Reject invalid AgentKind on project update.
+	if _, err := l.UpdateProjectSettings(protocol.UpdateProjectRequest{
+		Path:            proj,
+		AgentStartupEnv: map[protocol.AgentKind]protocol.AgentStartupEnv{"bogus": {Script: "export A=1"}},
+	}); err == nil {
+		t.Fatal("UpdateProjectSettings accepted unknown agent")
+	}
+
+	// Update project with per-agent scripts and no_inherit; empty default entry is omitted.
+	p, err := l.UpdateProjectSettings(protocol.UpdateProjectRequest{
+		Path:       proj,
+		Name:       "MyProj",
+		InitScript: "npm ci",
+		AgentStartupEnv: map[protocol.AgentKind]protocol.AgentStartupEnv{
+			protocol.AgentClaudeCode:  {Script: "export FOO=bar"},
+			protocol.AgentAntigravity: {Script: "  ", NoInherit: true},
+		},
+	})
+	if err != nil {
+		t.Fatalf("UpdateProjectSettings: %v", err)
+	}
+	if p.AgentStartupEnv[protocol.AgentClaudeCode].Script != "export FOO=bar" || p.AgentStartupEnv[protocol.AgentClaudeCode].NoInherit {
+		t.Fatalf("claude project env = %+v", p.AgentStartupEnv)
+	}
+	if p.AgentStartupEnv[protocol.AgentAntigravity].Script != "" || !p.AgentStartupEnv[protocol.AgentAntigravity].NoInherit {
+		t.Fatalf("agy project env = %+v", p.AgentStartupEnv)
+	}
+
+	// Older client omitting AgentStartupEnv (nil map) preserves existing project agent_startup_env.
+	p2, err := l.UpdateProject(proj, "Renamed", "npm ci")
+	if err != nil {
+		t.Fatalf("UpdateProject: %v", err)
+	}
+	if p2.AgentStartupEnv[protocol.AgentClaudeCode].Script != "export FOO=bar" || !p2.AgentStartupEnv[protocol.AgentAntigravity].NoInherit {
+		t.Fatalf("UpdateProject clobbered agent_startup_env: %+v", p2.AgentStartupEnv)
+	}
+
+	// EffectiveAgentEnv resolves device + project chaining, subpath matching, and no_inherit.
+	devS, projS, pPath, noInh := l.EffectiveAgentEnv(filepath.Join(proj, "sub"), protocol.AgentClaudeCode)
+	if devS != "export HTTPS_PROXY=http://127.0.0.1:7890" || projS != "export FOO=bar" || pPath != proj || noInh {
+		t.Fatalf("EffectiveAgentEnv(claude) = (%q, %q, %q, %v)", devS, projS, pPath, noInh)
+	}
+	// Set agy device default and verify no_inherit suppresses it for proj, while outside dir still inherits it.
+	if _, err := l.SetDeviceAgentEnv(map[protocol.AgentKind]string{
+		protocol.AgentClaudeCode:  "export HTTPS_PROXY=http://127.0.0.1:7890",
+		protocol.AgentAntigravity: "export HTTPS_PROXY=http://127.0.0.1:7891",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	devS, projS, pPath, noInh = l.EffectiveAgentEnv(proj, protocol.AgentAntigravity)
+	if devS != "" || projS != "" || pPath != proj || !noInh {
+		t.Fatalf("EffectiveAgentEnv(agy, no_inherit) = (%q, %q, %q, %v)", devS, projS, pPath, noInh)
+	}
+	devS, projS, pPath, noInh = l.EffectiveAgentEnv(filepath.Join(root, "outside"), protocol.AgentAntigravity)
+	if devS != "export HTTPS_PROXY=http://127.0.0.1:7891" || projS != "" || pPath != "" || noInh {
+		t.Fatalf("EffectiveAgentEnv(agy, outside) = (%q, %q, %q, %v)", devS, projS, pPath, noInh)
+	}
+
+	// Persists across reload with 0600 permissions.
+	l2, err := Open(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l2.DeviceAgentEnv().Agents[protocol.AgentClaudeCode] != "export HTTPS_PROXY=http://127.0.0.1:7890" {
+		t.Fatalf("reloaded DeviceAgentEnv = %+v", l2.DeviceAgentEnv())
+	}
+	if ps := l2.Projects(); len(ps) != 1 || ps[0].AgentStartupEnv[protocol.AgentClaudeCode].Script != "export FOO=bar" {
+		t.Fatalf("reloaded Projects = %+v", ps)
+	}
+
+	// Explicit empty map clears project agent_startup_env.
+	p3, err := l2.UpdateProjectSettings(protocol.UpdateProjectRequest{
+		Path:            proj,
+		AgentStartupEnv: map[protocol.AgentKind]protocol.AgentStartupEnv{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p3.AgentStartupEnv) != 0 {
+		t.Fatalf("cleared AgentStartupEnv = %+v, want empty", p3.AgentStartupEnv)
+	}
+
+	// Removing workdir drops project agent_startup_env but keeps device defaults.
+	if _, err := l2.UpdateProjectSettings(protocol.UpdateProjectRequest{
+		Path:            proj,
+		AgentStartupEnv: map[protocol.AgentKind]protocol.AgentStartupEnv{protocol.AgentClaudeCode: {Script: "export Z=1"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l2.Remove(proj); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l2.Add(proj); err != nil {
+		t.Fatal(err)
+	}
+	if ps := l2.Projects(); len(ps[0].AgentStartupEnv) != 0 {
+		t.Fatalf("re-added project kept old agent_startup_env: %+v", ps[0].AgentStartupEnv)
+	}
+	if l2.DeviceAgentEnv().Agents[protocol.AgentClaudeCode] != "export HTTPS_PROXY=http://127.0.0.1:7890" {
+		t.Fatalf("Remove clobbered device agent_startup_env")
 	}
 }

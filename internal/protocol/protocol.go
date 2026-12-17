@@ -41,6 +41,11 @@ const (
 	AgentAntigravity AgentKind = "agy"
 )
 
+// Valid reports whether k is a supported AgentKind.
+func (k AgentKind) Valid() bool {
+	return k == AgentClaudeCode || k == AgentAntigravity
+}
+
 // ModelInfo describes one selectable model exposed by an agent or provider.
 type ModelInfo struct {
 	ID          string `json:"id"`
