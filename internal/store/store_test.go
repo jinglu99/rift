@@ -504,3 +504,23 @@ func TestAClosedStoreReportsErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentHomeSurvivesReopen(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "rift.db")
+	s := open(t, path)
+	task := newTask("agy")
+	task.Agent = protocol.AgentAntigravity
+	if _, err := s.CreateTask(ctx, task); err != nil {
+		t.Fatal(err)
+	}
+	task.AgentHome = "/data/agents/agy"
+	if _, err := s.UpdateTask(ctx, task); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	got, err := open(t, path).Task(ctx, "agy")
+	if err != nil || got.AgentHome != "/data/agents/agy" {
+		t.Fatalf("agent home %q, %v", got.AgentHome, err)
+	}
+}

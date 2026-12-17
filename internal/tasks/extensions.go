@@ -1,0 +1,61 @@
+package tasks
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+
+	"rift/internal/agent"
+	"rift/internal/policy"
+	"rift/internal/protocol"
+	"rift/internal/workdirs"
+)
+
+// Extensions supplies the skills and MCP servers a task loads, and the folders those let it read.
+type Extensions interface {
+	// ForTask is for a task the device owner (owner) or a shared user started.
+	ForTask(ctx context.Context, owner bool) (*agent.Extensions, error)
+	ReadRoots(x *agent.Extensions) []string
+}
+
+// withExtensions puts what the task loads into spec; an agent hosted elsewhere loads that device's own.
+// A new agy task's home is set on t.t for the caller to store. Caller holds t.mu.
+func (m *Manager) withExtensions(ctx context.Context, t *task, spec *agent.SessionSpec, resume bool) error {
+	t.extRoots = nil
+	if m.opt.Extensions == nil || t.t.AgentDeviceID != "" {
+		return nil
+	}
+	x, err := m.opt.Extensions.ForTask(ctx, t.t.CreatedBy == "")
+	if err != nil {
+		return fmt.Errorf("read skills and MCP: %w", err)
+	}
+	spec.Extensions = x
+	t.extRoots = m.opt.Extensions.ReadRoots(x)
+	// agy keeps conversations under its home, so a task stays in the home it started in, whatever the switch says now.
+	if t.t.Agent == protocol.AgentAntigravity && !resume && t.t.AgentHome == "" && !x.HostAllowed && m.opt.DataDir != "" {
+		t.t.AgentHome = filepath.Join(m.opt.DataDir, "agents", "agy")
+	}
+	spec.AgentHome = t.t.AgentHome
+	return nil
+}
+
+// noteSkipped records each library entry this start could not load. Caller holds t.mu.
+func (m *Manager) noteSkipped(ctx context.Context, t *task, x *agent.Extensions) {
+	if x == nil {
+		return
+	}
+	for _, s := range x.Skipped {
+		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventNotice, Text: s})
+	}
+}
+
+// toolAllows checks a path tool wants: the task's own folders, or read-only, the skills it loaded. Caller holds t.mu.
+func (m *Manager) toolAllows(t *task, tool, p string) bool {
+	if m.taskAllows(t, p) {
+		return true
+	}
+	if tool == "Read" && m.allowedTaskAttachment(t.t.ID, p, t.t.Workdir) {
+		return true
+	}
+	return policy.ReadOnly(tool) && len(t.extRoots) > 0 && workdirs.Within(p, t.t.Workdir, t.extRoots)
+}

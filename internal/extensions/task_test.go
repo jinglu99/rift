@@ -107,3 +107,43 @@ func TestHostReadRoots(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 }
+
+func TestProviderOwnerAndShared(t *testing.T) {
+	ctx := context.Background()
+	home := fakeHome(t)
+	lib := Open(filepath.Join(t.TempDir(), "extensions"))
+	found, _ := lib.Scan(ctx, home)
+	var pick []protocol.FoundExtension
+	for _, f := range found {
+		if f.Name == "feishu" || f.Name == "context7" {
+			pick = append(pick, f)
+		}
+	}
+	if _, err := lib.ImportFound(ctx, pick); err != nil {
+		t.Fatal(err)
+	}
+	settings := OpenSettings(filepath.Join(t.TempDir(), "device-settings.json"))
+	if err := settings.Put(protocol.DeviceSettings{HostExtensions: true}); err != nil {
+		t.Fatal(err)
+	}
+	p := Provider{Lib: lib, Settings: settings, Home: home}
+
+	owner, err := p.ForTask(ctx, true)
+	if err != nil || !owner.HostAllowed || len(owner.Skills) != 1 || len(owner.MCP) != 1 {
+		t.Fatalf("owner %+v, %v", owner, err)
+	}
+	roots := p.ReadRoots(owner)
+	real, _ := filepath.EvalSymlinks(filepath.Join(home, ".claude", "skills", "feishu"))
+	if !slices.Contains(roots, real) || !slices.Contains(roots, filepath.Join(home, ".claude", "plugins")) {
+		t.Fatalf("owner read roots %v", roots)
+	}
+
+	// A shared user's task gets neither the owner's library nor the host's own setup, whatever the switch says.
+	shared, err := p.ForTask(ctx, false)
+	if err != nil || shared.HostAllowed || len(shared.Skills) != 0 || len(shared.MCP) != 0 || len(shared.ClaudePlugins) != 1 {
+		t.Fatalf("shared %+v, %v", shared, err)
+	}
+	if roots := p.ReadRoots(shared); len(roots) != 0 {
+		t.Fatalf("shared read roots %v", roots)
+	}
+}

@@ -86,6 +86,8 @@ type Options struct {
 	SelfDeviceID func() string
 	// Provider resolves how this device reaches a model provider now; nil means providers are unavailable (logged out).
 	Provider func(ctx context.Context, providerID string) (ProviderRoute, error)
+	// Extensions supplies the skills and MCP servers local tasks load; nil leaves the agents' own setup alone.
+	Extensions Extensions
 }
 
 // ProviderRoute is how a task reaches its model provider: through another device, or here with Env.
@@ -165,6 +167,8 @@ type task struct {
 	toolToken string
 	// forking is set while the agent runs from a fork's copied conversation that no turn has finished in yet.
 	forking bool
+	// extRoots are the skill folders the running agent loaded, open to its read-only tools.
+	extRoots []string
 	// forkInit is set on a fork in a new worktree until its first message: the project's init script runs before it.
 	forkInit bool
 }
@@ -535,6 +539,12 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 		}
 		return protocol.Task{}, &UserError{err.Error()}
 	}
+	if err := m.withExtensions(ctx, t, &spec, false); err != nil {
+		if t.t.Chat {
+			_ = os.Remove(t.t.Workdir)
+		}
+		return abandon(err)
+	}
 	sess, err := ad.Start(ctx, spec)
 	if err != nil && t.t.Chat {
 		_ = os.Remove(t.t.Workdir)
@@ -564,6 +574,7 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 	m.mu.Unlock()
 	snap := t.t
 	m.broadcast(Notice{Task: &snap})
+	m.noteSkipped(ctx, t, spec.Extensions)
 	m.attach(t, sess)
 	if err := m.send(ctx, t, prompt, refs); err != nil {
 		return protocol.Task{}, err
@@ -699,6 +710,10 @@ func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Sessio
 	if err != nil {
 		return nil, err
 	}
+	home := t.t.AgentHome
+	if err := m.withExtensions(ctx, t, &spec, resume); err != nil {
+		return nil, err
+	}
 	from, at, err := m.opt.Store.PendingFork(ctx, t.t.ID)
 	if err != nil {
 		return nil, err
@@ -711,7 +726,8 @@ func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Sessio
 		return nil, err
 	}
 	t.forking = from != ""
-	if adoptSessionID(t, sess) {
+	m.noteSkipped(ctx, t, spec.Extensions)
+	if adoptSessionID(t, sess) || spec.AgentHome != home {
 		if err := m.saveTask(ctx, t); err != nil {
 			_ = sess.Close()
 			return nil, err
@@ -1159,12 +1175,7 @@ func (m *Manager) permissionRequest(ctx context.Context, t *task, sess agent.Ses
 	if err := m.emit(ctx, t, ev); err != nil {
 		return err
 	}
-	allowed := func(p string) bool {
-		if m.taskAllows(t, p) {
-			return true
-		}
-		return ev.Tool == "Read" && m.allowedTaskAttachment(t.t.ID, p, t.t.Workdir)
-	}
+	allowed := func(p string) bool { return m.toolAllows(t, ev.Tool, p) }
 	mode := t.t.PermissionMode
 	// Until the user approves the plan nothing is approved on their behalf (decision 0046).
 	if t.t.PlanMode {

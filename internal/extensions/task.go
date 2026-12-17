@@ -41,11 +41,8 @@ func (l *Library) ForTask(ctx context.Context, home string, hostAllowed bool) (*
 		}
 	}
 	if !hostAllowed {
-		for key := range ClaudePlugins(home) {
-			x.ClaudePlugins = append(x.ClaudePlugins, key)
-		}
-		slices.Sort(x.ClaudePlugins)
-		x.ClaudeSkills = allEntries(filepath.Join(home, ".claude", "skills"))
+		h := hostOnly(home)
+		x.ClaudePlugins, x.ClaudeSkills = h.ClaudePlugins, h.ClaudeSkills
 	}
 	return x, nil
 }
@@ -125,4 +122,47 @@ func (s *Settings) Put(d protocol.DeviceSettings) error {
 func (s *Settings) HostAllowed() bool {
 	d, err := s.Get()
 	return err == nil && d.HostExtensions
+}
+
+// Provider hands tasks what they load: the owner's library and switch, or for a shared user's task nothing but the host hidden.
+type Provider struct {
+	Lib      *Library
+	Settings *Settings
+	Home     string
+}
+
+// ForTask is the Extensions for a task the device owner (owner) or a shared user started.
+func (p Provider) ForTask(ctx context.Context, owner bool) (*agent.Extensions, error) {
+	if !owner {
+		return hostOnly(p.Home), nil
+	}
+	return p.Lib.ForTask(ctx, p.Home, p.Settings.HostAllowed())
+}
+
+// hostOnly hides what Claude installed here and adds nothing.
+func hostOnly(home string) *agent.Extensions {
+	x := &agent.Extensions{}
+	for key := range ClaudePlugins(home) {
+		x.ClaudePlugins = append(x.ClaudePlugins, key)
+	}
+	slices.Sort(x.ClaudePlugins)
+	x.ClaudeSkills = allEntries(filepath.Join(home, ".claude", "skills"))
+	return x
+}
+
+// ReadRoots are the folders x lets a task's file-reading tools into: its skills, links resolved, and the host's when allowed.
+func (p Provider) ReadRoots(x *agent.Extensions) []string {
+	if x == nil {
+		return nil
+	}
+	var out []string
+	for _, s := range x.Skills {
+		if real, err := filepath.EvalSymlinks(s.Dir); err == nil {
+			out = append(out, real)
+		}
+	}
+	if x.HostAllowed {
+		out = append(out, HostReadRoots(p.Home)...)
+	}
+	return out
 }

@@ -77,6 +77,7 @@ var migrations = []string{
 	ALTER TABLE tasks ADD COLUMN context_max_tokens INTEGER NOT NULL DEFAULT 0;
 	ALTER TABLE tasks ADD COLUMN fork_session_id TEXT NOT NULL DEFAULT '';
 	ALTER TABLE tasks ADD COLUMN fork_at TEXT NOT NULL DEFAULT '';`,
+	`ALTER TABLE tasks ADD COLUMN agent_home TEXT NOT NULL DEFAULT '';`,
 }
 
 type Store struct {
@@ -139,14 +140,14 @@ func migrate(ctx context.Context, db *sql.DB, migrations []string, program strin
 
 func (s *Store) stamp() string { return s.now().UTC().Format(time.RFC3339Nano) }
 
-const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived, plan_mode, created_by, created_by_name, chat, agent_device_id, provider_id, effort, profile_id, forked_from_task_id, forked_from_seq, worktree_of, branch, context_tokens, context_max_tokens`
+const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived, plan_mode, created_by, created_by_name, chat, agent_device_id, provider_id, effort, profile_id, forked_from_task_id, forked_from_seq, worktree_of, branch, context_tokens, context_max_tokens, agent_home`
 
 // taskFields are t's fields in taskCols order, for scanning and inserting.
 func taskFields(t *protocol.Task) []any {
 	return []any{&t.ID, &t.Title, &t.Agent, &t.Workdir, &t.PermissionMode, &t.Status, &t.AgentSessionID,
 		&t.Model, &t.CreatedAt, &t.UpdatedAt, &t.LastSeq, &t.LastError, &t.Archived, &t.PlanMode, &t.CreatedBy, &t.CreatedByName, &t.Chat,
 		&t.AgentDeviceID, &t.ProviderID, &t.Effort, &t.ProfileID, &t.ForkedFromTaskID, &t.ForkedFromSeq, &t.WorktreeOf, &t.Branch,
-		&t.ContextTokens, &t.ContextMaxTokens}
+		&t.ContextTokens, &t.ContextMaxTokens, &t.AgentHome}
 }
 
 func scanTask(row interface{ Scan(...any) error }) (protocol.Task, error) {
@@ -195,8 +196,8 @@ func (s *Store) SetContext(ctx context.Context, id string, tokens, max int64) (p
 
 // UpdateTask writes the mutable fields; id, timestamps of creation and last_seq are owned by the store.
 func (s *Store) UpdateTask(ctx context.Context, t protocol.Task) (protocol.Task, error) {
-	res, err := s.db.ExecContext(ctx, `UPDATE tasks SET title=?, permission_mode=?, status=?, model=?, effort=?, last_error=?, archived=?, plan_mode=?, agent_session_id=?, updated_at=? WHERE id=?`,
-		t.Title, t.PermissionMode, t.Status, t.Model, t.Effort, t.LastError, t.Archived, t.PlanMode, t.AgentSessionID, s.stamp(), t.ID)
+	res, err := s.db.ExecContext(ctx, `UPDATE tasks SET title=?, permission_mode=?, status=?, model=?, effort=?, last_error=?, archived=?, plan_mode=?, agent_session_id=?, agent_home=?, updated_at=? WHERE id=?`,
+		t.Title, t.PermissionMode, t.Status, t.Model, t.Effort, t.LastError, t.Archived, t.PlanMode, t.AgentSessionID, t.AgentHome, s.stamp(), t.ID)
 	if err != nil {
 		return protocol.Task{}, fmt.Errorf("update task: %w", err)
 	}

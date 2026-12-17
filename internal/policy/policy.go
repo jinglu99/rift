@@ -29,6 +29,9 @@ var optionalPath = map[string]bool{"Glob": true, "Grep": true, "LS": true}
 
 var readOnly = map[string]bool{"Read": true, "NotebookRead": true, "Glob": true, "Grep": true, "LS": true, "TodoWrite": true}
 
+// ReadOnly is true for tools that only read what they are pointed at.
+func ReadOnly(tool string) bool { return readOnly[tool] }
+
 var writes = map[string]bool{"Write": true, "Edit": true, "MultiEdit": true, "NotebookEdit": true}
 
 // Confined is true for tools whose every effect is bounded by a checked path, or that only ask the user; a shared user may use only these.
