@@ -63,6 +63,8 @@ type Task struct {
 	// ContextTokens of ContextMaxTokens is the context the agent used when its last turn ended; 0 means not known.
 	ContextTokens    int64 `json:"context_tokens,omitempty"`
 	ContextMaxTokens int64 `json:"context_max_tokens,omitempty"`
+	// AgentHome is the config folder the agent runs with when it is not the agent's own; kept so a resume finds the conversation.
+	AgentHome string `json:"-"`
 }
 
 type EventType string

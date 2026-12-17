@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"rift/internal/protocol"
 )
 
 const (
 	// GatewayDeviceID is the device ID the web gateway presents to riftd; it is not a row in devices (decision 0076).
-	GatewayDeviceID = "web-gateway"
+	GatewayDeviceID = protocol.WebGatewayDeviceID
 	WebSessionTTL   = 30 * 24 * time.Hour
 	kindWeb         = "web"
 )

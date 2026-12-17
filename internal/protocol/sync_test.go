@@ -33,6 +33,8 @@ var protocolTypes = []any{
 	AgentProfile{}, AgentProfilesResponse{}, SaveAgentProfileRequest{},
 	ProbeProviderRequest{}, ProviderModelsResponse{}, ProviderTestResult{},
 	ContextUsage{}, ContextUsageCategory{}, ForkOptions{}, ForkTaskRequest{}, ForkWorktree{},
+	ExtensionSource{}, MCPSummary{}, Extension{}, FoundExtension{}, ExtensionsResponse{}, ScanExtensionsResponse{},
+	ImportExtensionsRequest{}, ImportFromDeviceRequest{}, SetExtensionRequest{}, ExportFile{}, ExtensionExport{}, DeviceSettings{},
 }
 
 var (

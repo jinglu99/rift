@@ -810,3 +810,94 @@ export type AgentInstallState = {
   manual_command?: string;
   output?: string;
 };
+
+// Skills and MCP servers in a device's Rift library (plan agent-extensions).
+export type ExtensionKind = 'skill' | 'mcp';
+export type ExtensionOrigin = 'link' | 'copy';
+export type ExtensionStatus = 'ok' | 'missing' | 'invalid';
+
+export type ExtensionSource = {
+  // Absent is the folder several agents share (~/.agents/skills).
+  agent?: AgentKind;
+  path: string;
+  plugin?: string;
+  server?: string;
+};
+
+// An MCP server without the values of its environment variables or headers.
+export type MCPSummary = {
+  type: string;
+  command?: string;
+  url?: string;
+  env_keys?: string[];
+  header_keys?: string[];
+};
+
+export type Extension = {
+  id: string;
+  kind: ExtensionKind;
+  name: string;
+  description?: string;
+  origin: ExtensionOrigin;
+  source?: ExtensionSource;
+  copied_from?: string;
+  enabled: boolean;
+  status: ExtensionStatus;
+  status_text?: string;
+  mcp?: MCPSummary;
+  agents: AgentKind[];
+};
+
+export type FoundExtension = {
+  id: string;
+  agent?: AgentKind;
+  kind: ExtensionKind;
+  name: string;
+  description?: string;
+  path: string;
+  plugin?: string;
+  mcp?: MCPSummary;
+  imported: boolean;
+  status: ExtensionStatus;
+  status_text?: string;
+};
+
+export type ExtensionsResponse = {
+  items: Extension[];
+};
+
+export type ScanExtensionsResponse = {
+  found: FoundExtension[];
+};
+
+export type ImportExtensionsRequest = {
+  ids: string[];
+};
+
+export type ImportFromDeviceRequest = {
+  device_id: string;
+  ids: string[];
+};
+
+export type SetExtensionRequest = {
+  enabled: boolean;
+};
+
+// Device to device only: an exported skill's files and an MCP server's full config (base64).
+export type ExportFile = {
+  path: string;
+  mode: number;
+  data: string;
+};
+
+export type ExtensionExport = {
+  kind: ExtensionKind;
+  name: string;
+  description?: string;
+  files?: ExportFile[];
+  mcp_config?: string;
+};
+
+export type DeviceSettings = {
+  host_extensions: boolean;
+};
