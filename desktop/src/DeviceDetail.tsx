@@ -550,10 +550,10 @@ export function DeviceDetail(props: {
       )}
 
       {mine && d.online && (
-        <>
+        <div className="dblk-gh">
           <ExtensionsSection d={d} />
           <ReadDirsSection d={d} />
-        </>
+        </div>
       )}
 
       {mine && !d.online && (

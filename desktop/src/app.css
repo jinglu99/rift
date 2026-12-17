@@ -2532,6 +2532,16 @@ button.dch > svg:last-child {
   font: 600 13px/18px var(--font-sans);
   color: var(--color-ink);
 }
+/* Sections shared with the old device page keep their markup; their titles follow this page's. */
+.dblk-gh > .gh {
+  align-items: center;
+  margin: 28px 4px 8px;
+  font: 600 13px/18px var(--font-sans);
+  color: var(--color-ink);
+}
+.dblk-gh > .gh-note {
+  margin: 8px 4px 0;
+}
 .dblk-aside {
   margin-left: auto;
 }
