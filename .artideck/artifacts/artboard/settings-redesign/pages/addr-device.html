@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="shell.css">
+<link rel="stylesheet" href="nav-a.css">
+<link rel="stylesheet" href="addr.css">
+</head>
+<body>
+<div class="win" data-on="devices">
+  <aside class="nav">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <div class="back"><ryugi-icon name="arrow-left" size="15"></ryugi-icon>返回任务<span class="wait"><span class="dot"></span>1 个等你处理</span></div>
+    <div class="find"><ryugi-icon name="search" size="14"></ryugi-icon>搜索设置</div>
+    <div class="list">
+      <div class="it" data-k="general"><ryugi-icon name="sliders-horizontal" size="16"></ryugi-icon>通用</div>
+      <div class="it" data-k="projects"><ryugi-icon name="folder" size="16"></ryugi-icon>项目<span class="n">6</span></div>
+      <div class="it" data-k="devices"><ryugi-icon name="monitor-smartphone" size="16"></ryugi-icon>设备<span class="n">3 台在线</span></div>
+      <div class="it" data-k="profiles"><ryugi-icon name="bot" size="16"></ryugi-icon>Agent 配置<span class="n">4</span></div>
+      <div class="it" data-k="providers"><ryugi-icon name="plug" size="16"></ryugi-icon>模型供应商<span class="n">3</span></div>
+      <div class="sep"></div>
+      <div class="it" data-k="account"><ryugi-icon name="circle-user" size="16"></ryugi-icon>账号</div>
+      <div class="it" data-k="users"><ryugi-icon name="users" size="16"></ryugi-icon>用户<span class="n">管理员</span></div>
+      <div class="sep"></div>
+      <div class="it" data-k="about"><ryugi-icon name="info" size="16"></ryugi-icon>关于</div>
+    </div>
+    <div class="foot">⌘, 打开设置 · Esc 返回</div>
+  </aside>
+  <main class="main"><div class="head"><span class="crumb">设备</span><span class="crumb-sep">/</span></div><div class="page"><div class="inner" id="page"></div></div></main>
+</div>
+<script src="stack.js"></script>
+<script>
+const P = window.ryugiProps || {};
+const style = P.style === 'text' ? 'text' : 'chips';
+const I = (n, s) => `<ryugi-icon name="${n}" size="${s || 16}"></ryugi-icon>`;
+const link = (t) => `<span class="link">${t}${t.endsWith('›') ? '' : I('chevron-right', 12)}</span>`;
+
+// What Astra reports (plan device-addresses.md, DA-1): tailnet addresses first, then those of its interfaces.
+const addrs = [
+  { ip: '100.84.231.14', k: 'tailnet' },
+  { ip: 'fd7a:115c:a1e0::6f12:a1c4', k: 'tailnet' },
+  { ip: '192.168.0.6', k: 'ens18' },
+  { ip: '172.17.0.1', k: 'docker0' },
+  { ip: '172.18.0.1', k: 'br-d5aace3c9ee8' },
+];
+const ipRow = style === 'text'
+  ? `<div class="gr ip-row new"><span>IP 地址</span><span class="ipt v">${addrs.map((a) => `<button class="ia" data-copy="${a.ip}" title="点击复制">${a.ip}<small>（${a.k}）</small></button>`).join('<span class="dsep">·</span>')}<span class="tag-new">新增</span></span></div>`
+  : `<div class="gr ip-row new"><span>IP 地址</span><span class="ips v">${addrs.map((a) => `<button class="ip" data-copy="${a.ip}" title="点击复制">${a.ip}<small>${a.k}</small>${I('copy', 12)}</button>`).join('')}<span class="tag-new">新增</span></span></div>`;
+
+const blk = (title, body, aside, hint) => `<section class="blk"><h2>${title}${aside ? `<span class="aside">${aside}</span>` : ''}</h2><div class="grp">${body}</div>${hint ? `<p class="hint">${hint}</p>` : ''}</section>`;
+const meters = (cpu, mem, disk) => `<div class="gr"><div class="meters">
+  <div><div class="ml">CPU<b>${cpu}%</b></div><div class="barm"><i${cpu > 80 ? ' class="hot"' : ''} style="width:${cpu}%"></i></div></div>
+  <div><div class="ml">内存<b>${mem}</b></div><div class="barm"><i style="width:62%"></i></div></div>
+  <div><div class="ml">磁盘<b>${disk}%</b></div><div class="barm"><i style="width:${disk}%"></i></div></div>
+</div></div>`;
+const agents = `<div class="gr"><span>Claude Code</span><span class="pill">2.1.348</span><span class="v row"><span>未登录</span>${link('登录')}${link('配置环境 ›')}</span></div>
+  <div class="gr"><span>agy</span><span class="pill">1.4.2</span><span class="v row"><span>未登录</span>${link('登录')}${link('配置环境 ›')}</span></div>`;
+const ext = `<div class="gr"><div><div>也使用这台设备上 Agent 自己装的技能和 MCP</div><div class="d">关闭时，Rift 的任务只加载下面这些和项目里自带的</div></div><span class="sw2" style="margin-left:auto" role="switch" aria-checked="false"></span></div>
+  <div class="gr"><span class="d">还没有导入技能或 MCP。点「扫描本机」把 Agent 装的导进来</span></div>`;
+const proj = (letter, bg, name, path) => `<div class="gr"><span class="pt" style="background:${bg}">${letter}</span><span>${name}</span><span class="mono">${path}</span><span class="v"><button class="sbtn">移除…</button></span></div>`;
+const prov = (name, sub, sel) => `<div class="gr"><div><div>${name}</div><div class="d">${sub}</div></div><span class="v"><span class="sel">${sel}${I('chevron-down', 12)}</span></span></div>`;
+
+let html = `<div class="dh"><div class="tile">${I('server', 24)}</div><div><h1><span>Astra</span><button class="rn" aria-label="改名" title="改名">${I('pen', 15)}</button><span class="tag">服务器</span></h1><div class="meta">Ubuntu 24.04 · 点对点直连 · 13 ms</div></div><span class="st"><i class="nd"></i>在线</span></div>`;
+
+html += blk('状态', meters(12, '1.1/3.0G', 21)
+  + `<div class="gr"><span>连接方式</span><span class="v">点对点直连 · 13 ms · <span class="chg" title="新增：直连时在用的对端地址">192.168.0.6:34599</span> · 两台设备直接通信</span></div>`
+  + ipRow);
+html += blk('Agent', agents);
+html += blk('技能和 MCP', ext, `<button class="sbtn">${I('scan-search', 13)}扫描本机</button><button class="sbtn">${I('download', 13)}从其他设备导入…</button>`, '扫描本机导入的是链接，原文件改了这里跟着变；从其他设备导入的是复制，要更新就再导入一次。移植只从 Rift 里去，不会删原文件。');
+html += blk('项目', proj('r', '#2aae5b', 'rift', '/home/jinglu/rift') + proj('j', '#417cdd', 'junction', '/home/jinglu/junction'), link('＋ 添加项目…'), '移除项目只取消登记，不删除这台设备上的文件。');
+html += blk('模型供应商', prov('glm', '本机直连 · 这台已有密钥', '本机直连') + prov('lc', '本机直连 · 这台已有密钥', '本机直连') + prov('ds', '经 mbp 转发模型请求 · 密钥在 mbp 上', '经 mbp 转发（默认）'), link('管理供应商 ›'), 'Agent 总在这台设备上运行。密钥会自动同步到你的电脑和服务器；默认经设置供应商的设备转发，可以改成本机直连。');
+html += blk('对话文件夹', `<div class="gr">${I('folder-open')}<span class="mono">/home/jinglu/Rift/chats</span><span class="d">每个对话在这里新建一个自己的文件夹</span><span class="v row"><button class="sbtn">更改…</button><button class="sbtn ghost">恢复默认</button></span></div>`, '', '只能从这台设备上的文件夹里选。');
+html += blk('后台服务', `<div class="gr">${I('cpu')}<span>后台服务 dev</span><span class="d">安装脚本安装 · 开机自启</span></div>`);
+html += blk('终端', `<div class="gr">${I('terminal')}<span>允许从其他设备打开这台设备的终端</span><span class="d">关闭后只能在这台设备上打开</span><span class="sw2 on" style="margin-left:auto" role="switch" aria-checked="true"></span></div>`);
+html += blk('分享', `<div class="gr">${I('share-2')}<span>分享给 2 人</span><span class="d">Alice（自己审批）、Bob（需要你批准）</span><span class="v">${link('管理分享 ›')}</span></div>`);
+html += `<section class="blk"><div class="grp danger"><span>移除这台设备</span><span class="d">从账号里移除，它上面的任务和文件不会被删除</span><button class="sbtn bad sp">移除…</button></div></section>`;
+
+document.getElementById('page').innerHTML = html;
+
+// Clicking an address copies it and says so for a moment, as the running app will.
+document.querySelectorAll('[data-copy]').forEach((b) => {
+  b.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(b.dataset.copy);
+    } catch (e) {
+      /* An iframe without the clipboard permission still shows the feedback. */
+    }
+    const icon = b.querySelector('ryugi-icon');
+    if (icon) icon.setAttribute('name', 'check');
+    b.classList.add('done');
+    setTimeout(() => {
+      b.classList.remove('done');
+      if (icon) icon.setAttribute('name', 'copy');
+    }, 1200);
+  });
+});
+</script>
+</body>
+</html>

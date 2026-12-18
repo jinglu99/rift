@@ -155,6 +155,53 @@
       },
       "x": 1360,
       "y": 9622
+    },
+    "addr-a": {
+      "file": "pages/addr-device.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 1701,
+      "title": "A 小标签：每个地址一个，带网卡名，点一下复制",
+      "props": {
+        "view": "other",
+        "style": "chips"
+      },
+      "x": 0,
+      "y": 12109
+    },
+    "addr-b": {
+      "file": "pages/addr-device.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 1687,
+      "title": "B 文字列表：和“连接方式”一样的灰字",
+      "props": {
+        "view": "other",
+        "style": "text"
+      },
+      "x": 1360,
+      "y": 12109
+    },
+    "addr-topo": {
+      "file": "pages/addr-topo.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 800,
+      "title": "拓扑图：节点下是 tailnet 地址，直连的线上第二行是对端地址",
+      "props": {
+        "scene": "mixed"
+      },
+      "x": 0,
+      "y": 14242
+    },
+    "addr-states": {
+      "file": "pages/addr-states.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 1068,
+      "title": "其他情况：本机地址很多、别人分享的设备、旧版没有地址",
+      "x": 1360,
+      "y": 14242
     }
   },
   "groups": {
@@ -204,6 +251,24 @@
       ],
       "columns": 3,
       "round": "round-2"
+    },
+    "q-addr": {
+      "title": "设备页的“IP 地址”一行用哪种样子？",
+      "boards": [
+        "addr-a",
+        "addr-b"
+      ],
+      "choose": true,
+      "recommend": "addr-a",
+      "round": "round-3"
+    },
+    "r3-rest": {
+      "title": "拓扑图和其他情况",
+      "boards": [
+        "addr-topo",
+        "addr-states"
+      ],
+      "round": "round-3"
     }
   },
   "notes": {
@@ -263,6 +328,25 @@
       "text": "已定（负责人 2026-12-17）：第 2 轮单台设备页按这里的稿子做。",
       "x": 4128,
       "y": 8662
+    },
+    "round-3": {
+      "kind": "title",
+      "page": "settings",
+      "text": "设置页改版 · 第 3 轮：设备地址",
+      "description": "方案 device-addresses.md：每台设备上报自己的 tailnet 地址，以及本机网卡、VPN 的地址。设备页“状态”里多一行“IP 地址”；拓扑图的节点下显示地址，直连的线上多一行对端地址。先选设备页这一行用哪种样子，再看下面的拓扑图和其他情况。稿子按已经实现的界面画，蓝色标出的是这次新增的部分，地址可以点。有意见直接在画板上评论。",
+      "x": 0,
+      "y": 11522
+    },
+    "why-3": {
+      "kind": "sticky",
+      "page": "settings",
+      "beside": "q-addr",
+      "text": "推荐 A（小标签）：地址是拿来点的，每个地址一个标签，后面跟网卡名，一眼看得出哪个是 VPN、哪个是局域网，点一下就复制。B（文字列表）更安静，和上面“连接方式”一行一个样子，但几个地址连成一段，想点其中一个不好点。两种都是 tailnet 地址在最前面。",
+      "x": 2768,
+      "y": 12109
     }
+  },
+  "focus": {
+    "target": "round-3"
   }
 }
