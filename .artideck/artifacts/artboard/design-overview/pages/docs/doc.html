@@ -56,7 +56,7 @@ const DOCS = {
     done: "已实现（c898540、6702a84、9a8a21f）"
   },
   "agent-profiles": {
-    title: "Agent 配置：设置里管理，会话里只选一条",
+    title: "Agent 配置：设置里管理，会话里只选一条（已被决策 0123 取代）",
     goal: "把“Agent + 额度 + 模型 + 默认推理强度”固定成一条配置，新建任务和任务页只保留一个配置选择器。",
     decided: [
       "配置跟账号走，存在 rift-server，同账号所有设备看到同一份（不含密钥）",
@@ -100,6 +100,21 @@ const DOCS = {
     plan: "docs/plans/devices-and-providers.md 及 3 份分方案 · 决策 0107–0111",
     boards: "「桌面端 · 设置」的设置页方向 A、设备详情第 2 轮、拓扑",
     done: "已实现（da13d22–7edfc3e）"
+  },
+  "agent-settings-by-agent": {
+    title: "Agent 配置按 Agent 分，对话时随时选 Agent 和模型",
+    goal: "去掉“Agent + 额度 + 模型”组合：输入框里直接选 Agent 和模型，设置里每个 Agent 一页管模型、启动环境、技能和 MCP。",
+    decided: [
+      "输入框一个「Agent · 模型」按钮，两栏菜单：左 Agent，右按额度分组的模型；「Agent 设备」并入额度分组",
+      "新建任务记住上次选的；用不了时换成 Agent 的默认模型并说明",
+      "运行中只能换同 Agent、同额度的模型，别的灰着，可以用它新开任务",
+      "设置页左边 Agent 列表、右边详情，带设备切换；默认模型、默认推理强度、菜单里显示的模型跟账号走",
+      "技能库每台设备一份、按 Agent 启用；宿主机开关也按 Agent",
+      "组合这一版就删，服务端旧接口回 410 请升级桌面端"
+    ],
+    plan: "docs/plans/agent-settings.md · 决策 0123",
+    boards: "「桌面端 · 任务」新建任务里的「Agent · 模型」菜单，「桌面端 · 设置」的 Agent 配置",
+    done: "已实现（2026-12-18，决策 0123）"
   },
   "agent-startup-env": {
     title: "Agent 启动环境初始化：设备默认 + 项目按 Agent 独立配置",

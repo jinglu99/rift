@@ -51,15 +51,15 @@
     },
     "doc-agent-profiles": {
       "file": "pages/docs/doc.html",
-      "page": "docs",
+      "page": "history",
       "w": 640,
       "h": 463,
       "title": "文档 · agent-profiles",
       "props": {
         "doc": "agent-profiles"
       },
-      "x": 1440,
-      "y": 587
+      "x": 4080,
+      "y": 8000
     },
     "home-status": {
       "file": "pages/screens/home-status.html",
@@ -426,9 +426,9 @@
       "w": 1280,
       "h": 800,
       "title": "新建任务 · Agent 配置菜单（推理强度只改这一次）",
-      "page": "desktop",
+      "page": "history",
       "x": 0,
-      "y": 3625
+      "y": 6900
     },
     "d-ap-none": {
       "file": "pages/desktop/new-profile.html",
@@ -438,9 +438,9 @@
       "props": {
         "none": true
       },
-      "page": "desktop",
+      "page": "history",
       "x": 1360,
-      "y": 3625
+      "y": 6900
     },
     "d-main-rename": {
       "file": "pages/desktop/main.html",
@@ -1000,9 +1000,9 @@
       "props": {
         "view": "edit"
       },
-      "page": "settings",
-      "x": 1360,
-      "y": 7492
+      "page": "history",
+      "x": 2720,
+      "y": 6900
     },
     "d-ap-empty": {
       "file": "pages/desktop/agent-profiles.html",
@@ -1012,9 +1012,9 @@
       "props": {
         "view": "empty"
       },
-      "page": "settings",
-      "x": 2720,
-      "y": 7492
+      "page": "history",
+      "x": 4080,
+      "y": 6900
     },
     "pv-list": {
       "file": "pages/providers/list.html",
@@ -1036,7 +1036,7 @@
       },
       "page": "settings",
       "x": 1360,
-      "y": 8724
+      "y": 9224
     },
     "pv-st-fetching": {
       "file": "pages/providers/editor.html",
@@ -1048,7 +1048,7 @@
       },
       "page": "settings",
       "x": 2720,
-      "y": 8724
+      "y": 9224
     },
     "pv-st-rejected": {
       "file": "pages/providers/editor.html",
@@ -1060,7 +1060,7 @@
       },
       "page": "settings",
       "x": 4080,
-      "y": 8724
+      "y": 9224
     },
     "pv-st-unsupported": {
       "file": "pages/providers/editor.html",
@@ -1072,7 +1072,7 @@
       },
       "page": "settings",
       "x": 0,
-      "y": 9784
+      "y": 10284
     },
     "pv-st-testfail": {
       "file": "pages/providers/editor.html",
@@ -1084,7 +1084,7 @@
       },
       "page": "settings",
       "x": 1360,
-      "y": 9784
+      "y": 10284
     },
     "pv-st-urlchanged": {
       "file": "pages/providers/editor.html",
@@ -1096,7 +1096,7 @@
       },
       "page": "settings",
       "x": 2720,
-      "y": 9784
+      "y": 10284
     },
     "pv-st-remote": {
       "file": "pages/providers/editor.html",
@@ -1198,7 +1198,7 @@
     },
     "ext-local": {
       "file": "pages/extensions/extensions.html",
-      "page": "settings",
+      "page": "history",
       "w": 1280,
       "h": 1000,
       "title": "单台设备 ·「技能和 MCP」：宿主机开关默认关；库里每条有启用开关、来源、哪些 Agent 能用；来源没了的标出来",
@@ -1206,12 +1206,12 @@
         "view": "local"
       },
       "fit": false,
-      "x": 0,
-      "y": 13916
+      "x": 1360,
+      "y": 8000
     },
     "ext-other": {
       "file": "pages/extensions/extensions.html",
-      "page": "settings",
+      "page": "history",
       "w": 1280,
       "h": 900,
       "title": "自己的另一台设备：开关已打开；从其他设备复制来的写“复制自 …”。设备离线时整块不显示（和 Agent、项目一样）",
@@ -1219,8 +1219,8 @@
         "view": "other"
       },
       "fit": false,
-      "x": 1360,
-      "y": 13916
+      "x": 2720,
+      "y": 8000
     },
     "ext-scan": {
       "file": "pages/extensions/extensions.html",
@@ -1233,7 +1233,7 @@
       },
       "fit": false,
       "x": 0,
-      "y": 15348
+      "y": 15848
     },
     "ext-from": {
       "file": "pages/extensions/extensions.html",
@@ -1246,7 +1246,7 @@
       },
       "fit": false,
       "x": 1360,
-      "y": 15348
+      "y": 15848
     },
     "doc-agent-extensions": {
       "file": "pages/docs/doc.html",
@@ -1291,7 +1291,7 @@
       "h": 2600,
       "title": "设置页方向 A：设备（列表/拓扑切换）、模型供应商、Agent 配置的页头和行样式",
       "x": 0,
-      "y": 10884
+      "y": 11384
     },
     "sa-dev-other": {
       "file": "pages/settings-a/device.html",
@@ -1303,7 +1303,7 @@
         "view": "other"
       },
       "x": 1360,
-      "y": 10884
+      "y": 11384
     },
     "sa-dev-local": {
       "file": "pages/settings-a/device.html",
@@ -1315,7 +1315,7 @@
         "view": "local"
       },
       "x": 2720,
-      "y": 10884
+      "y": 11384
     },
     "sa-dev-rename": {
       "file": "pages/settings-a/device.html",
@@ -1327,7 +1327,7 @@
         "view": "rename"
       },
       "x": 4080,
-      "y": 10884
+      "y": 11384
     },
     "sa-dev-remove": {
       "file": "pages/settings-a/device.html",
@@ -1339,7 +1339,7 @@
         "view": "remove"
       },
       "x": 5440,
-      "y": 10884
+      "y": 11384
     },
     "sa-dev-shared": {
       "file": "pages/settings-a/device.html",
@@ -1351,7 +1351,7 @@
         "view": "shared"
       },
       "x": 6800,
-      "y": 10884
+      "y": 11384
     },
     "sa-topo": {
       "file": "pages/settings-a/topo-graph.html",
@@ -1360,16 +1360,16 @@
       "h": 800,
       "title": "拓扑：本机居中，离线在左，在线按点对点 / Tailscale / 服务端分组在右，线上写连接方式和延迟；节点下是它的地址，直连的线上第二行是对端地址",
       "x": 8160,
-      "y": 10884
+      "y": 11384
     },
     "d-env-device": {
       "file": "pages/agent-env/device-accordion.html",
-      "page": "settings",
+      "page": "history",
       "w": 1120,
       "h": 760,
       "title": "设备详情 · 并入 Agent 列表行内展开启动环境",
       "x": 0,
-      "y": 16800
+      "y": 8000
     },
     "d-env-project": {
       "file": "pages/agent-env/project-inherit.html",
@@ -1381,7 +1381,7 @@
         "mode": "preview"
       },
       "x": 1200,
-      "y": 16800
+      "y": 17300
     },
     "d-env-test": {
       "file": "pages/agent-env/test-card.html",
@@ -1393,7 +1393,7 @@
         "style": "inline"
       },
       "x": 2400,
-      "y": 16800
+      "y": 17300
     },
     "d-new-worktree": {
       "file": "pages/desktop/new.html",
@@ -1454,6 +1454,36 @@
       },
       "x": 1440,
       "y": 1131
+    },
+    "d-am-menu": {
+      "file": "pages/agent-settings/menu/two-col.html",
+      "page": "desktop",
+      "w": 1280,
+      "h": 800,
+      "title": "输入框 ·「Agent · 模型」菜单：左栏选 Agent，右栏按额度分组选模型；其他设备的登录账号默认折叠；运行中的任务里别的额度灰着，可以用它新开任务",
+      "x": 0,
+      "y": 3625
+    },
+    "s-agents": {
+      "file": "pages/agent-settings/layout/split.html",
+      "page": "settings",
+      "w": 1280,
+      "h": 1300,
+      "title": "设置 · Agent 配置：左边 Agent 列表，右边一个 Agent 的模型（跟账号走）和所选设备上的启动环境、技能和 MCP",
+      "x": 0,
+      "y": 7492
+    },
+    "doc-agent-settings": {
+      "file": "pages/docs/doc.html",
+      "page": "docs",
+      "w": 640,
+      "h": 486,
+      "title": "文档 · agent-settings-by-agent",
+      "props": {
+        "doc": "agent-settings-by-agent"
+      },
+      "x": 1440,
+      "y": 587
     }
   },
   "groups": {
@@ -1462,11 +1492,11 @@
       "boards": [
         "doc-pure-chat",
         "doc-agent-install",
-        "doc-agent-profiles",
         "doc-agent-extensions",
         "doc-devices-and-providers",
         "doc-agent-startup-env",
-        "doc-worktree-tasks"
+        "doc-worktree-tasks",
+        "doc-agent-settings"
       ]
     },
     "m-home": {
@@ -1539,9 +1569,8 @@
         "d-new",
         "d-new-project",
         "d-new-manage",
-        "d-ap-menu",
-        "d-ap-none",
-        "d-new-worktree"
+        "d-new-worktree",
+        "d-am-menu"
       ],
       "columns": 3
     },
@@ -1637,10 +1666,9 @@
       ]
     },
     "s-ap": {
-      "title": "Agent 配置",
+      "title": "Agent 配置（按 Agent，决策 0123）",
       "boards": [
-        "d-ap-edit",
-        "d-ap-empty"
+        "s-agents"
       ]
     },
     "s-pv": {
@@ -1675,10 +1703,8 @@
       "columns": 3
     },
     "s-ext": {
-      "title": "技能和 MCP（单台设备页，决策 0114）",
+      "title": "技能和 MCP 的导入（在 Agent 配置页里打开，决策 0114）",
       "boards": [
-        "ext-local",
-        "ext-other",
         "ext-scan",
         "ext-from"
       ],
@@ -1712,9 +1738,8 @@
       "columns": 7
     },
     "s-env": {
-      "title": "Agent 启动环境（决策 0118）",
+      "title": "项目的 Agent 启动环境和测试（决策 0118）",
       "boards": [
-        "d-env-device",
         "d-env-project",
         "d-env-test"
       ]
@@ -1727,6 +1752,20 @@
         "d-chat-fork-archive"
       ],
       "columns": 3
+    },
+    "h-ap-old": {
+      "title": "旧版 Agent 配置组合、设备页上的启动环境和技能库（已被按 Agent 配置取代，决策 0123）",
+      "boards": [
+        "d-ap-menu",
+        "d-ap-none",
+        "d-ap-edit",
+        "d-ap-empty",
+        "d-env-device",
+        "ext-local",
+        "ext-other",
+        "doc-agent-profiles"
+      ],
+      "columns": 4
     }
   },
   "notes": {
@@ -1758,7 +1797,7 @@
       "kind": "title",
       "page": "settings",
       "text": "桌面端 · 设置",
-      "description": "设置页改版后的版本（反馈 #21）：左侧设置导航，分类为通用、项目、设备｜账号、用户（管理员）｜关于；Agent 配置、模型供应商和单台设备页的「技能和 MCP」（来自 provider-settings，模型选择已定方案 A 勾选列表）。 设置页方向 A、设备详情第 2 轮和拓扑（devices-and-providers）在最下面一组；被它取代的旧设备页、Agent 配置列表和供应商列表移到「没选的方案和旧版」。",
+      "description": "设置页改版后的版本（反馈 #21）：左侧设置导航，分类为通用、项目、设备｜账号、用户（管理员）｜关于；按 Agent 分的 Agent 配置（模型、启动环境、技能和 MCP，决策 0123）、模型供应商（来自 provider-settings，模型选择已定方案 A 勾选列表）。 设置页方向 A、设备详情第 2 轮和拓扑（devices-and-providers）在最下面一组；被它取代的旧设备页、Agent 配置列表和供应商列表移到「没选的方案和旧版」。",
       "x": 0,
       "y": 0
     },
@@ -1766,7 +1805,7 @@
       "kind": "title",
       "page": "history",
       "text": "没选的方案和旧版",
-      "description": "留作记录：两轮选择里没选的方案，以及被设置页改版取代的旧版设置页。",
+      "description": "留作记录：两轮选择里没选的方案，以及被设置页改版取代的旧版设置页。 被按 Agent 配置（决策 0123）取代的 Agent 配置组合、设备页上的启动环境和技能库也在这里。",
       "x": 0,
       "y": 0
     },
