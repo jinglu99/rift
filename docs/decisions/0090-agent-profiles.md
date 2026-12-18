@@ -1,6 +1,6 @@
 # 0090 Agent 配置：设置里管理组合，输入框只选一条
 
-> 日期：2026-12-16 ｜ 状态：生效 ｜ 级别：重要（负责人确认 2026-12-16：功能本身和单独插队排期）｜ 来源：负责人需求，设计 `.artideck/artifacts/document/agent-profiles/doc.xml`（取代 0082 里的“额度”菜单和“Agent 和模型”按钮）
+> 日期：2026-12-16 ｜ 状态：已被 [0123](0123-agent-settings-by-agent.md) 取代 ｜ 级别：重要（负责人确认 2026-12-16：功能本身和单独插队排期）｜ 来源：负责人需求，设计 `.artideck/artifacts/document/agent-profiles/doc.xml`（取代 0082 里的“额度”菜单和“Agent 和模型”按钮）
 
 ## 背景
 

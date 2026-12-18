@@ -1,6 +1,6 @@
 # 0114 技能和 MCP 由 Rift 管理，宿主机上 Agent 自己装的默认不加载
 
-> 日期：2026-12-17 ｜ 状态：生效（第 11 条已被 [0116](0116-one-device-settings.md) 取代） ｜ 级别：重要（负责人 2026-12-17 确认）｜ 来源：[agent-extensions 方案](../plans/agent-extensions.md)
+> 日期：2026-12-17 ｜ 状态：生效（第 11 条已被 [0116](0116-one-device-settings.md) 取代；第 4 条“开关按设备”被 [0123](0123-agent-settings-by-agent.md) 改为按 Agent） ｜ 级别：重要（负责人 2026-12-17 确认）｜ 来源：[agent-extensions 方案](../plans/agent-extensions.md)
 
 ## 背景
 

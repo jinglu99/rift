@@ -130,7 +130,7 @@
 | [0079](0079-mentioned-image-previews.md) | 回答里提到的项目图片直接显示在所在段落后面；`send_image` 接受 SVG | 生效 |
 | [0080](0080-composer-one-line.md) | 任务页输入框工具栏保持一行：Agent 和模型合成一个菜单，权限只留图标，先出计划作为开关放进权限菜单；变窄时按顺序让位再用省略号（部分取代 0046 的输入框样式） | 生效（“新建任务页不受影响”一条被 0082 取代；“先出计划开关仅 Claude Code”被 0120 取代） |
 | [0081](0081-startup-page.md) | 桌面端启动页改为整窗品牌启动屏：分步显示进度和已等待秒数，按原因写说明，失败时出错步骤变红并给原因、打开日志和重试 | 生效 |
-| [0082](0082-new-task-composer.md) | 新建任务的输入框和任务页用同一套工具栏：弹出菜单、权限只留图标、先出计划放进权限菜单 | 生效（“额度”菜单和“Agent 和模型”按钮被 0090 取代） |
+| [0082](0082-new-task-composer.md) | 新建任务的输入框和任务页用同一套工具栏：弹出菜单、权限只留图标、先出计划放进权限菜单 | 生效（“额度”菜单和“Agent 和模型”按钮被 0090 取代；“Agent 设备”按钮被 0123 取代） |
 | [0083](0083-provider-key-via-api-key-helper.md) | 供应商密钥放在 `RIFT_PROVIDER_API_KEY`，经 `--settings` 的 `apiKeyHelper` 交给 Claude Code，避免被用户 settings.json 里的 `ANTHROPIC_API_KEY` 覆盖（部分取代 0073） | 生效 |
 | [0084](0084-provider-probe.md) | 供应商的模型列表和测试连接由本机 riftd 直接调供应商接口：只发到用户填的地址、不跟随重定向、已保存的密钥不发往新地址、只在本机直接连接时探测、接口只在本地 socket；测试只在点击时发 | 生效 |
 | [0085](0085-agent-api-retry.md) | Claude Code 重试模型接口时发 `api_retry` 事件（只带次数、间隔和状态码，不带错误原文），界面显示重试进度；401/403 时立即报一条错误并结束这一轮和进程（供应商第一次、订阅第二次） | 生效 |
@@ -138,7 +138,7 @@
 | [0087](0087-chat-root.md) | 对话文件夹默认 `~/Rift/chats`，可在桌面端设置里换本机的位置（`config.json` 的 `chat_root`，接口只在本地 socket），旧对话不搬；归档按任务专属的文件夹名判断再删；被分享用户碰不到任何对话文件夹 | 生效（“接口只在本地 socket、只改本机”被 0111 取代） |
 | [0088](0088-web-cookie-lan-http.md) | 网页版会话 Cookie 在明文 HTTP 访问回环、私有网段（10/8、172.16/12、192.168/16、fc00::/7）和 tailnet（100.64/10）地址时不设 `Secure`；公网 IP、域名、HTTPS、反向代理仍然 `Secure`（负责人确认） | 生效 |
 | [0089](0089-thinking-display.md) | 对话页显示“思考中”和可折叠的思考原文（新增 `thinking_delta` / `thinking` 事件，官方模型无原文只有状态）；桌面端步骤可在右侧栏看详情，终止和转到后台改为图标按钮 | 生效 |
-| [0090](0090-agent-profiles.md) | Agent 配置：设置里管理“Agent + 额度 + 模型 + 默认推理强度”，跟账号同步；输入框只有一个配置选择器，菜单里可改本次推理强度；Claude Code 传 `--effort`、运行中用 `apply_flag_settings`（部分取代 0082） | 生效 |
+| [0090](0090-agent-profiles.md) | Agent 配置：设置里管理“Agent + 额度 + 模型 + 默认推理强度”，跟账号同步；输入框只有一个配置选择器，菜单里可改本次推理强度；Claude Code 传 `--effort`、运行中用 `apply_flag_settings`（部分取代 0082） | 已被 0123 取代 |
 | [0091](0091-ci-on-latest-dev.md) | `make e2e-ci` 推送前检查当前提交是否包含最新 `origin/dev`，不包含就列出新提交并停下，不自动变基，`STALE=1` 绕过；快进推 dev 前 dev 又动了，变基无冲突就直接推、靠 dev 上的 CI 兜底，有冲突解完重跑完整 CI；dev 上 CI 失败由触发的推送者在开发分支上修（负责人 2026-12-16 确认） | 生效 |
 | [0092](0092-token-refused-logs-out.md) | 服务端拒绝给设备签发身份令牌（401，例如没有设备公钥的旧记录）时，riftd 通知服务端移除这条记录、清掉本机凭证并显示登录页，不再显示“已登录”却谁都连不上；服务端出错或连不上不退出 | 生效 |
 | [0093](0093-stream-skips-raw.md) | `/v1/events` 重放和实时推送都不发 `raw` 事件（仍保存，`GET /v1/tasks/{id}/events` 照常返回）；Claude Code 的 `system/thinking_tokens` 解析时直接丢弃，不再保存 | 生效 |
@@ -161,12 +161,13 @@
 | [0111](0111-device-settings.md) | 设备主人可以从自己的其他设备和网页版修改那台设备的设置，对方只放行设备主人：移除项目（有运行中或等待中的任务时 409，本机和远程一样）、读写对话文件夹（要能写入）、读写开关 `GET/PUT /v1/device-settings`（允许替其他设备转发模型请求、允许从其他设备打开终端，默认开，存在设备本地、不同步服务端）；`/v1/info` 新增 `service`（是否注册为服务、随桌面端 / 安装脚本 / 手动启动）；设备列表新增 `path_since`、`rtt_ms`（取代 0105 第 2 条的“移除仍只在本机”和 0087 的“只挂在本地 socket、只改本机”） | 部分被 0116 取代（设备设置的存储和接口） |
 | [0110](0110-web-edits-providers.md) | 网页版的模型供应商和桌面端一致：改名称、地址、模型，删除，改路由，获取模型和测试连接，在 riftd 的本地 socket 和远程监听上都提供，只给设备主人（网页网关也算）；从其他设备或网页版调用时请求里一出现 `api_key` 或 `clear_key` 就 400「密钥只能在设备上填写」，获取和测试必须带 `provider_id` 并用那台设备保存的密钥；添加供应商和填写密钥仍只在桌面端（取代 0077 的“网页上只显示说明”和 0103 第 3 条） | 生效 |
 | [0113](0113-docs-only-commits.md) | 只改文档和设计稿的提交不跑 `make check` 和 CI，直接提交；混了代码的照旧（0107–0112 已被待开发方案预留） | 生效 |
-| [0114](0114-agent-extensions.md) | 技能和 MCP 由 Rift 管理：每台设备一个库，宿主机上 Agent 自己装的默认不加载（按设备开关）；注入的技能目录只读放行；被分享用户只加载项目自带的；复制 MCP 连同密钥只走设备直连 | 部分被 0116 取代（第 11 条） |
+| [0114](0114-agent-extensions.md) | 技能和 MCP 由 Rift 管理：每台设备一个库，宿主机上 Agent 自己装的默认不加载（按设备开关）；注入的技能目录只读放行；被分享用户只加载项目自带的；复制 MCP 连同密钥只走设备直连 | 部分被 0116 取代（第 11 条）；第 4 条“开关按设备”被 0123 改为按 Agent |
 | [0115](0115-owner-reads-outside-allowlist.md) | 对话不检查工作目录白名单；项目任务读白名单外的路径时问设备主人，可记住为只读目录；agy 的技能复制进 Rift 的 agy 目录 | 生效 |
-| [0116](0116-one-device-settings.md) | 设备设置合成一份：`host_extensions`、`relay_providers`、`remote_terminal` 同在一个 `protocol.DeviceSettings`、一个 `device-settings.json`（`internal/devicesettings`）和一个 `GET/PUT /v1/device-settings`；`PUT` 只改发来的字段，`relay_providers` 只改列出的供应商；只给设备主人，委托设备也拒绝（部分取代 0111 第 1、2 条和 0114 第 11 条的存储与接口） | 生效 |
+| [0116](0116-one-device-settings.md) | 设备设置合成一份：`host_extensions`、`relay_providers`、`remote_terminal` 同在一个 `protocol.DeviceSettings`、一个 `device-settings.json`（`internal/devicesettings`）和一个 `GET/PUT /v1/device-settings`；`PUT` 只改发来的字段，`relay_providers` 只改列出的供应商；只给设备主人，委托设备也拒绝（部分取代 0111 第 1、2 条和 0114 第 11 条的存储与接口） | 生效（`host_extensions` 被 0123 改为按 Agent） |
 | [0117](0117-ci-android-signing.md) | GitHub Actions 用两套独立 Secrets 自动签名打包安卓测试版（`dev-build.yml` 用 `ANDROID_TEST_*`）和正式版（`release.yml` 用 `ANDROID_RELEASE_*`）；CI 禁止静默退回调试密钥，保留本地签名打包能力（部分取代 0026、0075，负责人 2026-12-17 确认） | 生效 |
 | [0118](0118-agent-startup-env.md) | Agent 启动环境初始化：设备默认 + 项目按 Agent 独立配置（Shell 脚本 fd3 `env -0` 捕获、串联继承、脱敏测试、保留决策 0071、桌面端与网页版设置页） | 生效 |
 | [0119](0119-tsnet-follows-system-routing.md) | riftd 里的 tsnet 不再把套接字绑定到默认路由的网卡（`netns.SetEnabled(false)`）：控制连接、DERP 连接和 UDP 套接字按系统路由走，开着透明代理（TUN 加虚构地址）的主机才连得上 Tailscale、加得进 tailnet；Rift 的 tsnet 是纯用户态成员，不存在 `netns` 要防的回环（负责人 2026-12-18 决定） | 生效 |
 | [0120](0120-agy-plan-toggle.md) | 任务页的“先出计划”开关对 agy 也显示，agy 的 ACP `current_mode_update` 同步到任务的计划状态；计划中一律询问不变 | 生效 |
 | [0121](0121-device-addresses.md) | 设备在 `/v1/info` 里上报自己的地址（`addresses`：tailnet 在前，然后是网卡和 VPN 的 IPv4 地址，带网卡名；新包 `internal/deviceaddr`），网卡地址只给设备主人，被分享的用户只得到 tailnet 地址；经 tailnet 直连时设备目录记下对端地址（`direct_addr`）；设备页和拓扑图显示地址、点一下复制；只新增字段，`protocol.Version` 不变（负责人 2026-12-18 确认） | 生效 |
 | [0122](0122-worktree-on-new-task.md) | 新建任务可开 worktree 并选基于哪个分支（本地或远程跟踪分支，不联网）；归档 worktree 任务时可删 worktree，已合并的分支一起删、没合并的保留；worktree 位置可在设备页换；对话可像 `/branch` 一样直接分叉出共用文件夹的新对话，最后一个归档时才删文件夹（部分取代 0096、0097，负责人 2026-12-18 确认） | 生效 |
+| [0123](0123-agent-settings-by-agent.md) | 去掉 Agent 配置组合：输入框一个“Agent · 模型”两栏菜单（模型按额度分组，Agent 设备并入），任务页跨额度灰掉并可“用它新开任务”；「Agent 配置」按 Agent 左右分栏，含模型（跟账号走，`account_agent_prefs`）、启动环境、技能、MCP；技能和 MCP 启用、宿主机开关按 Agent；组合表和接口这一版就删（取代 0090，部分取代 0082、0114 第 4 条、0116） | 生效 |

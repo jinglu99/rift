@@ -1,7 +1,7 @@
 # Agent 配置 技术方案
 
 > 更新：2026-12-16
-> 状态：进行中
+> 状态：已被取代（决策 0123，见 [agent-settings.md](agent-settings.md)）
 > 里程碑：单独功能，不在 milestones.md 的里程碑里（负责人 2026-12-16 定，作为单独功能插队，决策 0090）
 > 设计：`.artideck/artifacts/document/agent-profiles/doc.xml`（指针 `docs/artideck/specs/2026-12-16-agent-profiles-design.md`）
 
