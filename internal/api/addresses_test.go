@@ -13,7 +13,7 @@ import (
 )
 
 // Where a device sits on its own network is its owner's to hand out: someone the device is shared with gets only its
-// tailnet address (decision 0120).
+// tailnet address (decision 0121).
 func TestInfoHidesNetworkAddressesFromSharedUsers(t *testing.T) {
 	all := []protocol.DeviceAddress{
 		{Kind: protocol.AddressTailnet, IP: "100.84.231.14"},

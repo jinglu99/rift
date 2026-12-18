@@ -48,7 +48,7 @@ func TestDirectory(t *testing.T) {
 		t.Fatal("retain kept a removed device")
 	}
 
-	// The address in use is kept only while the way is a direct one, and not past going offline (decision 0120).
+	// The address in use is kept only while the way is a direct one, and not past going offline (decision 0121).
 	d.Online(protocol.Info{DeviceID: "d_D", Protocol: protocol.Version}, Meta{Path: protocol.PathDirect, DirectAddr: "10.0.0.2:41641"})
 	if dev, _ := d.Get("d_D"); dev.DirectAddr != "10.0.0.2:41641" {
 		t.Fatalf("direct = %+v", dev)

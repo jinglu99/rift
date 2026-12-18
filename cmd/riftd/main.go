@@ -519,7 +519,7 @@ func up(args []string) error {
 					in.Owner = saved.Account.Login
 				}
 				// Its tailnet addresses exist only while the tailnet is up; the other ones are read from the interfaces each time,
-				// since a VPN may have come or gone (decision 0120).
+				// since a VPN may have come or gone (decision 0121).
 				if nw := s.Network(); nw != nil {
 					tailnetIPs = nw.Self().IPs
 				}

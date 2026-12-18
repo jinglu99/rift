@@ -6,6 +6,10 @@
     {
       "id": "settings",
       "name": "设置"
+    },
+    {
+      "id": "verify",
+      "name": "Verify"
     }
   ],
   "boards": {
@@ -202,6 +206,111 @@
       "title": "其他情况：本机地址很多、别人分享的设备、旧版没有地址",
       "x": 1360,
       "y": 14242
+    },
+    "v-design-device": {
+      "file": "pages/addr-device.html",
+      "page": "verify",
+      "w": 1280,
+      "h": 1701,
+      "title": "界面稿 A：小标签",
+      "props": {
+        "view": "other",
+        "style": "chips"
+      },
+      "x": 0,
+      "y": 530
+    },
+    "v-device-light": {
+      "type": "image",
+      "src": "pages/verify/device-status-light.png",
+      "page": "verify",
+      "w": 890,
+      "title": "实际界面：另一台设备的“状态”，浅色",
+      "h": 208,
+      "x": 1360,
+      "y": 530
+    },
+    "v-device-copied": {
+      "type": "image",
+      "src": "pages/verify/device-status-copied-light.png",
+      "page": "verify",
+      "w": 890,
+      "title": "实际界面：点了一个地址，变绿打勾，剪贴板里是它",
+      "h": 208,
+      "x": 0,
+      "y": 2391
+    },
+    "v-device-dark": {
+      "type": "image",
+      "src": "pages/verify/device-status-dark.png",
+      "page": "verify",
+      "w": 890,
+      "title": "实际界面：深色",
+      "h": 208,
+      "x": 970,
+      "y": 2391
+    },
+    "v-device-reported": {
+      "type": "image",
+      "src": "pages/verify/device-status-reported.png",
+      "page": "verify",
+      "w": 890,
+      "title": "实际界面：预览环境里设备真的上报的地址（没有 tailnet，只有网卡的）",
+      "h": 185,
+      "x": 0,
+      "y": 2759
+    },
+    "v-design-topo": {
+      "file": "pages/addr-topo.html",
+      "page": "verify",
+      "w": 1280,
+      "h": 800,
+      "title": "界面稿：拓扑图",
+      "props": {
+        "scene": "mixed"
+      },
+      "x": 0,
+      "y": 3376
+    },
+    "v-topology-light": {
+      "type": "image",
+      "src": "pages/verify/topology-light.png",
+      "page": "verify",
+      "w": 820,
+      "title": "实际界面：一台直连、一台中转、两台离线",
+      "h": 431,
+      "x": 1360,
+      "y": 3376
+    },
+    "v-topology-copied": {
+      "type": "image",
+      "src": "pages/verify/topology-copied-light.png",
+      "page": "verify",
+      "w": 820,
+      "title": "实际界面：键盘 Tab 到地址、按回车之后，显示“已复制”",
+      "h": 431,
+      "x": 0,
+      "y": 4336
+    },
+    "v-topology-pair": {
+      "type": "image",
+      "src": "pages/verify/topology-pair-light.png",
+      "page": "verify",
+      "w": 820,
+      "title": "实际界面：两台都是直连，线上的第二行一上一下",
+      "h": 406,
+      "x": 900,
+      "y": 4336
+    },
+    "v-topology-dark": {
+      "type": "image",
+      "src": "pages/verify/topology-dark.png",
+      "page": "verify",
+      "w": 820,
+      "title": "实际界面：深色",
+      "h": 431,
+      "x": 0,
+      "y": 4927
     }
   },
   "groups": {
@@ -269,6 +378,36 @@
         "addr-states"
       ],
       "round": "round-3"
+    },
+    "v-device-page": {
+      "title": "设备页的“IP 地址”一行和连接方式里的对端地址，这样行吗？",
+      "page": "verify",
+      "verify": true,
+      "from": "网页版（和桌面端同一套界面代码）对着本机预览环境 @ 20d0c7b",
+      "capturedAt": "2026-12-18T07:15:33Z",
+      "boards": [
+        "v-design-device",
+        "v-device-light",
+        "v-device-copied",
+        "v-device-dark",
+        "v-device-reported"
+      ],
+      "columns": 2
+    },
+    "v-topology": {
+      "title": "拓扑图的地址，这样行吗？",
+      "page": "verify",
+      "verify": true,
+      "from": "真实的拓扑图组件在浏览器里（给定数据）@ 20d0c7b",
+      "capturedAt": "2026-12-18T07:15:44Z",
+      "boards": [
+        "v-design-topo",
+        "v-topology-light",
+        "v-topology-copied",
+        "v-topology-pair",
+        "v-topology-dark"
+      ],
+      "columns": 2
     }
   },
   "notes": {
@@ -344,9 +483,33 @@
       "text": "推荐 A（小标签）：地址是拿来点的，每个地址一个标签，后面跟网卡名，一眼看得出哪个是 VPN、哪个是局域网，点一下就复制。B（文字列表）更安静，和上面“连接方式”一行一个样子，但几个地址连成一段，想点其中一个不好点。两种都是 tailnet 地址在最前面。",
       "x": 2768,
       "y": 12109
+    },
+    "v-title": {
+      "kind": "title",
+      "page": "verify",
+      "text": "设备地址：实现出来的样子",
+      "description": "左边是界面稿，右边是实际界面（决策 0120）。两组各给一个结论：通过，或者点出要改的地方。实际界面来自网页版对着本机预览环境，界面代码和桌面端是同一套；真实 tailnet 环境里（本机和 Astra）的样子，要等测试包装到设备上再看。",
+      "x": 0,
+      "y": 0
+    },
+    "v-ask-device": {
+      "kind": "sticky",
+      "page": "verify",
+      "beside": "v-device-page",
+      "text": "看右边四张实际界面。要你看的：这一行用小标签（每个地址一个，后面跟来源）好不好认、好不好点；点一下后变绿、打勾，够不够明显；直连时“连接方式”里带上 192.168.0.6:34599 会不会太长。前三张的 tailnet 地址和直连的对端地址是补进设备列表的数据（预览环境没有 tailnet），最后一张是两台设备真的上报的地址。更想要 B（文字列表），或者哪个地址不该显示，就在这里说。",
+      "x": 2378,
+      "y": 530
+    },
+    "v-ask-topo": {
+      "kind": "sticky",
+      "page": "verify",
+      "beside": "v-topology",
+      "text": "实际界面是真实的拓扑图组件在浏览器里的样子（网页版没有拓扑图，所以挂在临时页面上，设备是给定的数据）。要你看的：节点下面的地址和直连线上的第二行，会不会让图显得挤；地址能点一下复制，也能用键盘 Tab 过去按回车复制，点完原地变成“已复制”一秒多，够不够明显。离线的设备不显示地址。",
+      "x": 2308,
+      "y": 3376
     }
   },
   "focus": {
-    "target": "round-3"
+    "target": "v-device-page"
   }
 }

@@ -21,7 +21,7 @@ export function useCopied(): [string, (text: string) => void] {
 export const addressFrom = (a: DeviceAddress) =>
   a.kind === 'tailnet' ? 'tailnet' : (a.interface ?? '');
 
-// AddressChips is the addresses a device reports of itself, one label each, to click for a copy (decision 0120).
+// AddressChips is the addresses a device reports of itself, one label each, to click for a copy (decision 0121).
 export function AddressChips(props: { list: DeviceAddress[] }) {
   const [copied, copy] = useCopied();
   return (

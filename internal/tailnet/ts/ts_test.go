@@ -100,7 +100,7 @@ func TestSocketsFollowTheSystemsRouting(t *testing.T) {
 	}
 }
 
-// A member's tailnet addresses and, while it is reached directly, the address in use travel with it (decision 0120).
+// A member's tailnet addresses and, while it is reached directly, the address in use travel with it (decision 0121).
 func TestPeerCarriesAddresses(t *testing.T) {
 	v4, v6 := netip.MustParseAddr("100.84.231.14"), netip.MustParseAddr("fd7a:115c:a1e0::6f12:a1c4")
 	ps := &ipnstate.PeerStatus{ID: "nA", HostName: "astra", Online: true, TailscaleIPs: []netip.Addr{v6, v4}, CurAddr: "192.168.0.6:41641"}
@@ -143,7 +143,7 @@ func TestNetwork(t *testing.T) {
 
 	eventually(t, "a sees b", func() bool { p, ok := peerOf(t, ctx, a, idB); return ok && p.Name == "box" })
 
-	// Each node knows its own tailnet address and the other one's, IPv4 first (decision 0120).
+	// Each node knows its own tailnet address and the other one's, IPv4 first (decision 0121).
 	if self := a.Self(); len(self.IPs) == 0 || !self.IPs[0].Is4() || self.IPs[0].IsLoopback() {
 		t.Fatalf("desk's own addresses = %+v", self.IPs)
 	}

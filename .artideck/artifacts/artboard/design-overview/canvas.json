@@ -1252,7 +1252,7 @@
       "file": "pages/docs/doc.html",
       "page": "docs",
       "w": 640,
-      "h": 486,
+      "h": 487,
       "title": "文档 · agent-extensions",
       "props": {
         "doc": "agent-extensions"
@@ -1264,25 +1264,25 @@
       "file": "pages/docs/doc.html",
       "page": "docs",
       "w": 640,
-      "h": 484,
+      "h": 485,
       "title": "文档 · devices-and-providers",
       "props": {
         "doc": "devices-and-providers"
       },
       "x": 0,
-      "y": 1130
+      "y": 1131
     },
     "doc-agent-startup-env": {
       "file": "pages/docs/doc.html",
       "page": "docs",
       "w": 640,
-      "h": 463,
+      "h": 557,
       "title": "文档 · agent-startup-env",
       "props": {
         "doc": "agent-startup-env"
       },
       "x": 720,
-      "y": 1130
+      "y": 1131
     },
     "sa-pages": {
       "file": "pages/settings-a/a-refined.html",
@@ -1298,7 +1298,7 @@
       "page": "settings",
       "w": 1280,
       "h": 1900,
-      "title": "设备详情 · 其他设备：改名、状态和连接方式、Agent、项目、模型供应商路由、对话文件夹、后台服务、终端、移除",
+      "title": "设备详情 · 其他设备：改名、状态（负载、连接方式和直连的对端地址、IP 地址）、Agent、项目、模型供应商路由、对话文件夹、后台服务、终端",
       "props": {
         "view": "other"
       },
@@ -1310,7 +1310,7 @@
       "page": "settings",
       "w": 1280,
       "h": 1900,
-      "title": "设备详情 · 本机：允许替其他设备转发模型请求，后台服务随桌面端更新",
+      "title": "设备详情 · 本机：状态里有自己的 IP 地址，允许替其他设备转发模型请求，后台服务随桌面端更新",
       "props": {
         "view": "local"
       },
@@ -1346,7 +1346,7 @@
       "page": "settings",
       "w": 1280,
       "h": 800,
-      "title": "设备详情 · 分享区保留完整列表：改目录、撤销、选择要分享给谁",
+      "title": "设备详情 · 分享区保留完整列表：改目录、撤销、选择要分享给谁；IP 地址只有 tailnet 的",
       "props": {
         "view": "shared"
       },
@@ -1358,7 +1358,7 @@
       "page": "settings",
       "w": 1280,
       "h": 800,
-      "title": "拓扑：本机居中，离线在左，在线按点对点 / Tailscale / 服务端分组在右，线上写连接方式和延迟",
+      "title": "拓扑：本机居中，离线在左，在线按点对点 / Tailscale / 服务端分组在右，线上写连接方式和延迟；节点下是它的地址，直连的线上第二行是对端地址",
       "x": 8160,
       "y": 10884
     },

@@ -163,7 +163,7 @@ func TestRefresh(t *testing.T) {
 	if len(got) != 6 {
 		t.Fatalf("directory = %+v", got)
 	}
-	// The address in use is recorded for the device reached directly (decision 0120), not for the one the server relays.
+	// The address in use is recorded for the device reached directly (decision 0121), not for the one the server relays.
 	if b := got["d2"]; !b.Online || b.Path != protocol.PathDirect || b.DirectAddr != "203.0.113.7:41641" || b.Info.Load.RunningTasks != 1 || b.Info.DeviceID != "d2" || b.Kind != protocol.KindServer || b.OwnerName != "Bob" || b.Mine {
 		t.Fatalf("d2 = %+v", b)
 	}

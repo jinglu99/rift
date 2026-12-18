@@ -6,6 +6,12 @@
 <link rel="stylesheet" href="shell.css">
 <link rel="stylesheet" href="nav-a.css">
 <link rel="stylesheet" href="topo.css">
+<style>
+  /* Where a device is (decision 0120): its address under its name, to click for a copy; the address a direct line runs
+     over is the second line above what the line says. */
+  .nm .ipa, .center .ipa { font-size: 11px; font-weight: 400; color: var(--color-ink-2); font-variant-numeric: tabular-nums; cursor: copy; }
+  .lab2.end { font-family: var(--font-mono); font-size: 11px; }
+</style>
 </head>
 <body>
 <div class="win" data-on="devices">
@@ -55,13 +61,14 @@
           <div class="ghd" style="top:86px">直连</div>
           <div class="ghd" style="top:256px">Tailscale 中转</div>
           <div class="ghd" style="top:426px">服务端中转</div>
+          <div class="lab2 direct end" style="left:726px;top:100px">192.168.0.6:34599</div>
           <div class="lab2 direct" style="left:726px;top:116px">点对点 · 16 ms</div>
           <div class="lab2 ts" style="left:726px;top:286px">Tailscale 中转 · 48 ms</div>
           <div class="lab2 srv" style="left:726px;top:488px">服务端中转 · 92 ms</div>
-          <div class="rn" style="top:130px"><span class="tl"><ryugi-icon name="server" size="18"></ryugi-icon></span><span class="nm">gpu-box<small>Linux</small></span></div>
-          <div class="rn" style="top:300px"><span class="tl"><ryugi-icon name="monitor" size="18"></ryugi-icon></span><span class="nm">office-mini<small>macOS</small></span></div>
-          <div class="rn" style="top:470px"><span class="tl"><ryugi-icon name="smartphone" size="18"></ryugi-icon></span><span class="nm">Pixel 8<small>Android</small></span></div>
-          <div class="center" style="left:480px;top:300px"><span class="ring"><ryugi-icon name="laptop" size="34"></ryugi-icon></span><b>mbp</b><small>本机</small></div>
+          <div class="rn" style="top:130px"><span class="tl"><ryugi-icon name="server" size="18"></ryugi-icon></span><span class="nm">gpu-box<small>Linux</small><small class="ipa">100.84.231.14</small></span></div>
+          <div class="rn" style="top:300px"><span class="tl"><ryugi-icon name="monitor" size="18"></ryugi-icon></span><span class="nm">office-mini<small>macOS</small><small class="ipa">100.68.12.9</small></span></div>
+          <div class="rn" style="top:470px"><span class="tl"><ryugi-icon name="smartphone" size="18"></ryugi-icon></span><span class="nm">Pixel 8<small>Android</small><small class="ipa">100.117.3.201</small></span></div>
+          <div class="center" style="left:480px;top:300px"><span class="ring"><ryugi-icon name="laptop" size="34"></ryugi-icon></span><b>mbp</b><small>本机</small><small class="ipa">100.101.102.103</small></div>
         </div>
         <div class="foot2"><span>连接方式会自动切换，延迟是最近一次测量的往返时间</span><button class="ghost2">收起离线设备</button></div>
       </div>

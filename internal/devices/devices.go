@@ -44,7 +44,7 @@ type Meta struct {
 	Mine      bool
 	Path      protocol.ConnectionPath
 	RTTMS     int
-	// DirectAddr is the device's address in use, as ip:port; it means something only while Path is direct (decision 0120).
+	// DirectAddr is the device's address in use, as ip:port; it means something only while Path is direct (decision 0121).
 	DirectAddr string
 }
 

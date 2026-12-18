@@ -115,7 +115,7 @@ function Node(props: {
 
 // How this computer reaches each of the other devices (DS-6): offline ones on the left, online ones on the right
 // grouped by the way, each line saying the way and the latest round trip. An online node says where it is, and a
-// direct line the address it runs over (decision 0120).
+// direct line the address it runs over (decision 0121).
 export function Topology(props: {
   devices: Device[];
   now: Date;

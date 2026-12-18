@@ -30,7 +30,7 @@ func hasInterfaceIPv4() bool {
 	return false
 }
 
-// Each riftd reports its own addresses over its socket, and its owner's other device gets the same list (decision 0120).
+// Each riftd reports its own addresses over its socket, and its owner's other device gets the same list (decision 0121).
 func TestDevicesReportTheirAddresses(t *testing.T) {
 	if !hasInterfaceIPv4() {
 		t.Skip("this machine has no IPv4 interface address to report")

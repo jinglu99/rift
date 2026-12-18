@@ -231,7 +231,7 @@ export function connectionText(d: Device): string {
 const isIPv4 = (ip: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(ip);
 
 // preferredAddress is the one address worth showing where there is room for one: the device's tailnet IPv4 address,
-// or else the first address of its interfaces (decision 0120).
+// or else the first address of its interfaces (decision 0121).
 export function preferredAddress(d: Device): string {
   const list = d.info.addresses ?? [];
   const v4 = (a: DeviceAddress) => isIPv4(a.ip);

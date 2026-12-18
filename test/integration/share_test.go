@@ -96,7 +96,7 @@ func TestSharedDevice(t *testing.T) {
 	if !slices.Equal(info.Workdirs, []string{share}) {
 		t.Fatalf("amy's view of the box workdirs = %v, want only %s", info.Workdirs, share)
 	}
-	// Where the box sits on its own network is its owner's business: Amy gets none of its interface addresses (decision 0120).
+	// Where the box sits on its own network is its owner's business: Amy gets none of its interface addresses (decision 0121).
 	if slices.ContainsFunc(info.Addresses, func(a protocol.DeviceAddress) bool { return a.Kind == protocol.AddressLAN }) {
 		t.Fatalf("amy sees where the box sits on its network: %+v", info.Addresses)
 	}

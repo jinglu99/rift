@@ -20,11 +20,11 @@ type Info struct {
 	Load         Load        `json:"load"`
 	// Service says how this device's riftd is installed (decision 0111).
 	Service ServiceInfo `json:"service"`
-	// Addresses are this device's own addresses, tailnet ones first; absent while it has none (decision 0120).
+	// Addresses are this device's own addresses, tailnet ones first; absent while it has none (decision 0121).
 	Addresses []DeviceAddress `json:"addresses,omitempty"`
 }
 
-// DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0120).
+// DeviceAddress is one address of a device: its tailnet address, or an address of one of its network interfaces (decision 0121).
 type DeviceAddress struct {
 	// Kind says which of the two it is.
 	Kind AddressKind `json:"kind"`

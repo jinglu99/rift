@@ -1,4 +1,4 @@
-// Package deviceaddr lists the addresses a device reports about itself: its tailnet addresses, then those of its network interfaces (decision 0120).
+// Package deviceaddr lists the addresses a device reports about itself: its tailnet addresses, then those of its network interfaces (decision 0121).
 package deviceaddr
 
 import (

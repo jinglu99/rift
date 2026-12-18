@@ -65,6 +65,18 @@
   .dlg p { margin: 0 0 10px; color: var(--color-ink-2); }
   .dlg ul { margin: 0 0 14px; padding-left: 18px; color: var(--color-ink-2); font-size: 12px; }
   .dlg .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+
+  /* The addresses a device reports of itself (decision 0120): one label each, to click for a copy. */
+  .kv.ip-row { align-items: baseline; }
+  .kv.ip-row .ic { background: transparent; }
+  .ips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 600px; }
+  .ip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border: 0.5px solid var(--color-separator); border-radius: 6px; background: var(--color-surface); font: 400 13px/18px var(--font-mono); color: var(--color-ink-2); cursor: pointer; white-space: nowrap; }
+  .ip small { font: 400 11px/16px var(--font-sans); color: var(--color-ink-3); }
+  .ip ryugi-icon { color: var(--color-ink-3); opacity: 0; }
+  .ip:hover { border-color: var(--color-border-strong); color: var(--color-ink); }
+  .ip:hover ryugi-icon, .ip.done ryugi-icon { opacity: 1; }
+  .ip.done { border-color: var(--color-done); color: var(--color-ink); }
+  .ip.done ryugi-icon { color: var(--color-done); }
 </style>
 </head>
 <body>
@@ -116,11 +128,20 @@ const status = `<span class="st"><span class="dot on"></span>在线</span>`;
 let html = `<div class="crumb">${I('chevron-left', 14)}设备</div>
 <div class="dh"><div class="tile">${I(v === 'rename' ? 'monitor' : dev.icon, 24)}</div>${title}<div class="right">${status}</div></div>`;
 
+// What the device reports of itself (decision 0120): tailnet addresses first, then those of its interfaces. Someone the
+// device is shared with only ever gets the tailnet ones.
+const addresses = local
+  ? [['100.101.102.103', 'tailnet'], ['fd7a:115c:a1e0::a1b2:c3:d4', 'tailnet'], ['192.168.2.23', 'en0'], ['10.7.7.5', 'utun5']]
+  : shared
+  ? [['100.66.21.7', 'tailnet']]
+  : [['100.84.231.14', 'tailnet'], ['fd7a:115c:a1e0::6f12:a1c4', 'tailnet'], ['192.168.0.6', 'ens18'], ['172.17.0.1', 'docker0'], ['172.18.0.1', 'br-d5aace3c9ee8']];
+const ipRow = `<div class="kv ip-row"><span class="ic"></span><div><div class="t">IP 地址</div></div><div class="ips">${addresses.map(([ip, from]) => `<button class="ip" type="button" data-copy="${ip}" title="点击复制">${ip}<small>${from}</small>${I('copy', 12)}</button>`).join('')}</div></div>`;
+
 html += sec('状态', `<div class="loads3">
   <div><label>CPU<span>${local ? '23%' : '88%'}</span></label><div class="meter"><b class="${local ? '' : 'hot'}" style="width:${local ? 23 : 88}%"></b></div></div>
   <div><label>内存<span>${local ? '18/36G' : '41/64G'}</span></label><div class="meter"><b style="width:${local ? 50 : 64}%"></b></div></div>
   <div><label>磁盘<span>${local ? '61%' : '37%'}</span></label><div class="meter"><b style="width:${local ? 61 : 37}%"></b></div></div>
-</div>` + (local ? '' : kv('arrow-left-right', '连接方式', '', `<span class="muted">${shared ? '服务端中转 · 92 ms · 经服务端中转，通信全程加密，服务端看不到内容' : '点对点直连 · 16 ms · 两台设备直接通信'}</span>`)));
+</div>` + (local ? '' : kv('arrow-left-right', '连接方式', '', `<span class="muted">${shared ? '服务端中转 · 92 ms · 经服务端中转，通信全程加密，服务端看不到内容' : `点对点直连 · 16 ms · <span class="mono2">192.168.0.6:34599</span> · 两台设备直接通信`}</span>`)) + ipRow);
 
 html += sec('Agent', kv('bot', 'Claude Code', '2.1.3', `<span class="muted">已登录</span>`)
   + kv('bot', 'Antigravity', '1.0.4', shared ? '<span class="muted">未登录</span>' : `<span style="color:var(--color-attention)">未登录</span><button class="sbtn">登录</button>`));
@@ -164,6 +185,24 @@ if (!shared) {
 }
 
 document.getElementById('page').innerHTML = html;
+
+// Clicking an address copies it and says so for a moment, as the running app does.
+document.querySelectorAll('[data-copy]').forEach((b) => {
+  b.addEventListener('click', () => {
+    try {
+      navigator.clipboard.writeText(b.dataset.copy);
+    } catch (e) {
+      /* An iframe without the clipboard permission still shows the feedback. */
+    }
+    const icon = b.querySelector('ryugi-icon');
+    if (icon) icon.setAttribute('name', 'check');
+    b.classList.add('done');
+    setTimeout(() => {
+      b.classList.remove('done');
+      if (icon) icon.setAttribute('name', 'copy');
+    }, 1200);
+  });
+});
 
 if (v === 'rename' || v === 'shared') document.querySelector('.win').style.height = '800px';
 </script>

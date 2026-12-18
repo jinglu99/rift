@@ -55,7 +55,7 @@
 | [devices-and-providers.md](plans/devices-and-providers.md) | 总体方案：设置页改版、设备设置、模型供应商转发与自动同步密钥、网页版一致（已完成，远程更新没做，决策 0106–0111） |
 | [device-rename.md](plans/device-rename.md) | 修改设备名，服务端为准（已完成，决策 0109） |
 | [device-settings.md](plans/device-settings.md) | 在设备页修改其他设备的设置、连接拓扑；远程更新为第二步（第一步已完成，远程更新没做，决策 0111） |
-| [device-addresses.md](plans/device-addresses.md) | 设备信息和拓扑图展示 IP 地址：设备上报自己的地址，网卡地址只给设备主人看，直连时标出对端地址（已确认，实现中） |
+| [device-addresses.md](plans/device-addresses.md) | 设备信息和拓扑图展示 IP 地址：设备上报自己的地址，网卡地址只给设备主人看，直连时标出对端地址（已完成，决策 0121） |
 | [provider-proxy-and-key-sync.md](plans/provider-proxy-and-key-sync.md) | 模型供应商：转发模型请求、自动同步密钥、网页版与桌面端一致（已完成，决策 0107、0108、0110） |
 | [agent-extensions.md](plans/agent-extensions.md) | 技能和 MCP：Agent 默认只加载 Rift 为设备配置的，扫描本机各 Agent 全局装的一键导入，可从其他设备复制（已完成开发，待合入） |
 

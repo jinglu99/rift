@@ -168,3 +168,4 @@
 | [0118](0118-agent-startup-env.md) | Agent 启动环境初始化：设备默认 + 项目按 Agent 独立配置（Shell 脚本 fd3 `env -0` 捕获、串联继承、脱敏测试、保留决策 0071、桌面端与网页版设置页） | 生效 |
 | [0119](0119-tsnet-follows-system-routing.md) | riftd 里的 tsnet 不再把套接字绑定到默认路由的网卡（`netns.SetEnabled(false)`）：控制连接、DERP 连接和 UDP 套接字按系统路由走，开着透明代理（TUN 加虚构地址）的主机才连得上 Tailscale、加得进 tailnet；Rift 的 tsnet 是纯用户态成员，不存在 `netns` 要防的回环（负责人 2026-12-18 决定） | 生效 |
 | [0120](0120-agy-plan-toggle.md) | 任务页的“先出计划”开关对 agy 也显示，agy 的 ACP `current_mode_update` 同步到任务的计划状态；计划中一律询问不变 | 生效 |
+| [0121](0121-device-addresses.md) | 设备在 `/v1/info` 里上报自己的地址（`addresses`：tailnet 在前，然后是网卡和 VPN 的 IPv4 地址，带网卡名；新包 `internal/deviceaddr`），网卡地址只给设备主人，被分享的用户只得到 tailnet 地址；经 tailnet 直连时设备目录记下对端地址（`direct_addr`）；设备页和拓扑图显示地址、点一下复制；只新增字段，`protocol.Version` 不变（负责人 2026-12-18 确认） | 生效 |

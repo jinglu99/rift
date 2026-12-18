@@ -21,7 +21,7 @@ type Peer struct {
 	Direct bool
 	// IPs are the peer's tailnet addresses, IPv4 first; nil while it has none.
 	IPs []netip.Addr
-	// DirectAddr is the peer's address in use while Direct, as ip:port; empty otherwise (decision 0120).
+	// DirectAddr is the peer's address in use while Direct, as ip:port; empty otherwise (decision 0121).
 	DirectAddr string
 }
 
