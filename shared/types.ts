@@ -133,32 +133,6 @@ export type SaveProviderRequest = {
 // Effort is how hard the agent thinks; '' leaves it to the agent (decision 0090).
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
-export type AgentProfile = {
-  id: string;
-  name: string;
-  agent: AgentKind;
-  // '' is the agent's own login.
-  provider_id: string;
-  // '' is the agent's default model.
-  model: string;
-  effort: Effort | '';
-  revision: number;
-  updated_at?: string;
-};
-
-export type AgentProfilesResponse = {
-  profiles: AgentProfile[];
-};
-
-export type SaveAgentProfileRequest = {
-  name: string;
-  agent: AgentKind;
-  provider_id: string;
-  model: string;
-  effort: Effort | '';
-  revision: number;
-};
-
 // ModelRef names one model under one quota; provider_id '' is the agent's own login (decision 0123).
 export type ModelRef = {
   provider_id: string;
@@ -288,8 +262,6 @@ export type Task = {
   /** Model provider ID (reserved for M5-B); empty means the agent's default login. */
   provider_id?: string;
   effort?: Effort;
-  // The agent profile the task was started from, for display only.
-  profile_id?: string;
   // The task and turn_done this task was forked from.
   forked_from_task_id?: string;
   forked_from_seq?: number;
@@ -391,6 +363,7 @@ export type CreateTaskRequest = {
   agent_device_id?: string;
   provider_id?: string;
   effort?: Effort;
+  // Ignored by riftd; only desktops before decision 0123 sent it.
   profile_id?: string;
   // Runs the task in a new git worktree of workdir on a new branch.
   worktree?: NewWorktree;

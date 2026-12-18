@@ -20,15 +20,19 @@ test('device and project agent startup env test, inherit, override, and opt-out 
   rig = await launch();
   const { page } = rig;
 
-  // 1. Configure and test device default startup env on DeviceDetail.
+  // 1. The device page sends startup env to Agent settings, where the device default is configured and tested.
   await openSettings(page, '设备');
   await page.getByRole('button', { name: '打开 desk' }).click();
   const detail = page.getByRole('region', { name: '设备详情' });
-  const claudeRow = detail.getByLabel('Claude Code', { exact: true });
-  await expect(claudeRow).toContainText('未配置环境');
-  await claudeRow.getByRole('button', { name: '配置环境' }).click();
+  await expect(detail).toContainText(
+    '启动环境、技能和 MCP 在 Agent 配置里设置',
+  );
+  await detail.getByRole('button', { name: '去 Agent 配置' }).click();
+  const env = page
+    .getByRole('region', { name: 'Agent 配置' })
+    .getByRole('region', { name: '启动环境', exact: true });
 
-  const drawer = detail.getByRole('region', {
+  const drawer = env.getByRole('region', {
     name: 'Claude Code 默认启动环境',
   });
   await expect(drawer).toBeVisible();
@@ -50,7 +54,6 @@ test('device and project agent startup env test, inherit, override, and opt-out 
 
   await drawer.getByRole('button', { name: '保存' }).click();
   await expect(drawer.getByText('已保存')).toBeVisible();
-  await expect(claudeRow).toContainText('已配启动环境');
 
   // 2. Configure project startup env inheriting device default, test chained result, and save.
   await openProject(page, 'proj');
@@ -69,6 +72,12 @@ test('device and project agent startup env test, inherit, override, and opt-out 
 
   await proj.getByRole('button', { name: '保存' }).click();
   await expect(proj.getByText('已保存')).toBeVisible();
+
+  // Agent settings point at the project that sets its own.
+  await openSettings(page, 'Agent 配置');
+  await expect(
+    env.getByRole('button', { name: '1 个项目单独设置了启动环境' }),
+  ).toBeVisible();
 
   // 3. Start a task and verify chained device -> project env reaches fakeclaude.
   await openNewTask(page);

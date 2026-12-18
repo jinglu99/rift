@@ -178,32 +178,12 @@ func (s *Server) apiHandler() http.Handler {
 			reply(w, r, resp, err)
 		}
 	})
-	mux.HandleFunc("GET /v1/agent-profiles", func(w http.ResponseWriter, r *http.Request) {
-		resp, err := s.AgentProfiles(r.Context(), bearer(r))
-		reply(w, r, resp, err)
-	})
-	mux.HandleFunc("POST /v1/agent-profiles", func(w http.ResponseWriter, r *http.Request) {
-		var req protocol.SaveAgentProfileRequest
-		if readStrictJSON(w, r, &req, "请求格式不对") {
-			resp, err := s.CreateAgentProfile(r.Context(), bearer(r), req)
-			reply(w, r, resp, err)
-		}
-	})
-	mux.HandleFunc("PUT /v1/agent-profiles/{id}", func(w http.ResponseWriter, r *http.Request) {
-		var req protocol.SaveAgentProfileRequest
-		if readStrictJSON(w, r, &req, "请求格式不对") {
-			resp, err := s.UpdateAgentProfile(r.Context(), bearer(r), r.PathValue("id"), req)
-			reply(w, r, resp, err)
-		}
-	})
-	mux.HandleFunc("DELETE /v1/agent-profiles/{id}", func(w http.ResponseWriter, r *http.Request) {
-		rev, err := strconv.ParseInt(r.URL.Query().Get("revision"), 10, 64)
-		if err != nil {
-			writeJSON(w, http.StatusBadRequest, protocol.ErrorResponse{Error: "缺少 revision"})
-			return
-		}
-		reply(w, r, struct{}{}, s.DeleteAgentProfile(r.Context(), bearer(r), r.PathValue("id"), rev))
-	})
+	// Agent profiles were replaced by per-agent prefs (decision 0123); a desktop still asking for them is too old.
+	gone := func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusGone, protocol.ErrorResponse{Error: "Agent 配置改版了，请升级桌面端"})
+	}
+	mux.HandleFunc("/v1/agent-profiles", gone)
+	mux.HandleFunc("/v1/agent-profiles/{id}", gone)
 	mux.HandleFunc("POST /v1/login-codes", func(w http.ResponseWriter, r *http.Request) {
 		resp, err := s.LoginCode(r.Context(), bearer(r))
 		reply(w, r, resp, err)

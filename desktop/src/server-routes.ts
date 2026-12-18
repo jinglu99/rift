@@ -22,10 +22,6 @@ const rules: [string, RegExp][] = [
   ['DELETE', new RegExp(`^devices/${id}/shares\\?user_id=${id}$`)],
   ['GET', /^agent-prefs$/],
   ['PUT', new RegExp(`^agent-prefs/${id}$`)],
-  ['GET', /^agent-profiles$/],
-  ['POST', /^agent-profiles$/],
-  ['PUT', new RegExp(`^agent-profiles/${id}$`)],
-  ['DELETE', new RegExp(`^agent-profiles/${id}\\?revision=\\d+$`)],
 ];
 
 export function serverPath(method: unknown, rest: unknown): string | null {

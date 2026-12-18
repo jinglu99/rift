@@ -500,9 +500,6 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 	if err := checkEffort(req.Agent, req.Effort); err != nil {
 		return protocol.Task{}, err
 	}
-	if len(req.ProfileID) > 64 {
-		return protocol.Task{}, &UserError{"Agent 配置 ID 太长"}
-	}
 	agentDevice := strings.TrimSpace(req.AgentDeviceID)
 	if m.opt.SelfDeviceID != nil && agentDevice == m.opt.SelfDeviceID() {
 		agentDevice = ""
@@ -551,7 +548,7 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 		ID: "t_" + randHex(12), Title: taskTitle(prompt, staged), Agent: req.Agent, Workdir: req.Workdir,
 		PermissionMode: req.PermissionMode, Status: protocol.TaskRunning, AgentSessionID: newUUID(), Model: req.Model, PlanMode: req.Plan,
 		CreatedBy: by.UserID, CreatedByName: by.Name, AgentDeviceID: agentDevice, ProviderID: providerID,
-		Effort: req.Effort, ProfileID: req.ProfileID,
+		Effort: req.Effort,
 	}}
 	if req.Chat {
 		dir, err := m.makeChatDir(t.t.ID)

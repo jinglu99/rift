@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import {
-  addProfile,
   admin,
   launchWeb,
   loginWeb,
@@ -10,6 +9,7 @@ import {
   openSettings,
   riftdCall,
   pick,
+  pickModel,
   startFakeAnthropic,
 } from './launch';
 
@@ -118,18 +118,13 @@ test('the web app starts a task on a model provider the device already has, and 
   });
   expect(made.status).toBe(200);
   const provider = (made.data as { provider: { id: string } }).provider.id;
-  await addProfile(rig.box.socket, {
-    name: '网关',
-    provider_id: provider,
-    model: 'claude-sonnet-fake',
-  });
   await loginWeb(page);
 
   await openNewTask(page);
   await expect(
     page.getByRole('button', { name: '项目', exact: true }),
   ).toHaveAttribute('title', rig.workdir, { timeout: 20_000 });
-  await pick(page, 'Agent 配置', '网关');
+  await pickModel(page, 'Claude Code', 'claude-sonnet-fake', '公司网关');
   await expect(
     page.getByText('Agent 使用模型供应商「公司网关」'),
   ).toBeVisible();
@@ -161,22 +156,18 @@ test('the web app starts a task on a model provider the device already has, and 
   await card.getByLabel('box 怎么使用').selectOption('');
   await expect(route).toHaveText('本机直连（默认） · 这台已有密钥');
 
-  // The profile editor picks a provider and one of its models on the web as on the desktop.
+  // Agent settings read box's models and providers on the web as on the desktop, and save a default on one.
   await openSettings(page, 'Agent 配置');
-  await page
-    .getByLabel('Agent 配置 网关', { exact: true })
-    .getByRole('button', { name: '编辑' })
-    .click();
-  const form = page.getByRole('form', { name: '编辑配置' });
-  await expect(form.getByLabel('额度')).toHaveValue(provider);
-  await expect(form.getByLabel('模型')).toHaveValue('claude-sonnet-fake');
-  await form.getByLabel('额度').selectOption({ label: '设备上登录的账号' });
-  await form.getByLabel('额度').selectOption({ label: '公司网关' });
-  await form.getByLabel('模型').selectOption('claude-sonnet-fake');
-  await form.getByRole('button', { name: '保存' }).click();
+  const agents = page.getByRole('region', { name: 'Agent 配置' });
   await expect(
-    page.getByLabel('Agent 配置 网关', { exact: true }),
-  ).toContainText('公司网关');
+    agents.getByLabel('设备', { exact: true }).locator('option:checked'),
+  ).toHaveText('box');
+  const models = agents.getByRole('region', { name: '模型', exact: true });
+  await models
+    .getByLabel('默认模型')
+    .selectOption(`${provider}\nclaude-sonnet-fake`);
+  await models.getByRole('button', { name: '保存' }).click();
+  await expect(models.getByText('已保存')).toBeVisible();
   await openSettings(page, '模型供应商');
 
   // Editing goes; the key field does not take one.

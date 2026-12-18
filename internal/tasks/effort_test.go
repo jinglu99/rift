@@ -16,20 +16,20 @@ func TestCreateWithEffort(t *testing.T) {
 	create := func(kind protocol.AgentKind, effort protocol.Effort) (protocol.Task, error) {
 		msgN++
 		return e.m.Create(context.Background(), protocol.CreateTaskRequest{Workdir: e.workdir, Agent: kind, PermissionMode: protocol.PermissionAsk,
-			Prompt: "hi", ClientMsgID: fmt.Sprint("e", msgN), Effort: effort, ProfileID: "ap_1"})
+			Prompt: "hi", ClientMsgID: fmt.Sprint("e", msgN), Effort: effort})
 	}
 	task, err := create(protocol.AgentClaudeCode, protocol.EffortHigh)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if task.Effort != protocol.EffortHigh || task.ProfileID != "ap_1" {
+	if task.Effort != protocol.EffortHigh {
 		t.Fatalf("task = %+v", task)
 	}
 	if specs := cc.specs(); len(specs) != 1 || specs[0].Effort != protocol.EffortHigh {
 		t.Fatalf("specs = %+v", specs)
 	}
-	// Both fields survive a restart of riftd.
-	if got, err := e.st.Task(context.Background(), task.ID); err != nil || got.Effort != protocol.EffortHigh || got.ProfileID != "ap_1" {
+	// The effort survives a restart of riftd.
+	if got, err := e.st.Task(context.Background(), task.ID); err != nil || got.Effort != protocol.EffortHigh {
 		t.Fatalf("stored = %+v, %v", got, err)
 	}
 

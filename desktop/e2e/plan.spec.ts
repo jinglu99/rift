@@ -1,12 +1,5 @@
 import { expect, test } from '@playwright/test';
-import {
-  addProfile,
-  launch,
-  openNewTask,
-  openSettings,
-  type Rig,
-  pick,
-} from './launch';
+import { launch, openNewTask, type Rig, pick, pickModel } from './launch';
 
 let rig: Rig | undefined;
 test.afterEach(async () => {
@@ -65,10 +58,8 @@ test('an agy task can leave planning from the permission menu', async () => {
   const r = await launch();
   rig = r;
   const { page } = r;
-  await addProfile(r.socket, { agent: 'agy', name: 'Antigravity' });
-  await openSettings(page, 'Agent 配置');
   await openNewTask(page);
-  await pick(page, 'Agent 配置', 'Antigravity');
+  await pickModel(page, 'Antigravity');
   await pick(page, '权限模式', '完全放行');
   await togglePlan(rig);
   await expectPlan(rig, true);

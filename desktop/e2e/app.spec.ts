@@ -3,7 +3,6 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  addProfile,
   admin,
   bundledRiftd,
   launch,
@@ -14,7 +13,6 @@ import {
   riftdCall,
   pick,
   expectPicked,
-  openSettings,
 } from './launch';
 
 let rig: Rig | undefined;
@@ -52,17 +50,22 @@ test('a device that is not logged in opens on the login page; after logging in, 
   await form.getByRole('button', { name: '登录' }).click();
 
   await expect(page.getByText('要做什么？')).toBeVisible();
-  // A new account has no Agent profile yet, so nothing can start until one is added.
-  const profile = page.getByRole('button', { name: 'Agent 配置', exact: true });
-  await expect(profile).toHaveText('添加 Agent 配置');
+  // A new account can start at once with the agent's own default model; the menu leads to its settings.
+  const model = page.getByRole('button', { name: 'Agent 和模型', exact: true });
+  await expect(model).toHaveText('Claude Code · 默认模型');
   await page.getByLabel('要做的事').fill('hi');
-  await expect(page.getByRole('button', { name: '开始' })).toBeDisabled();
-  await profile.click();
+  await expect(page.getByRole('button', { name: '开始' })).toBeEnabled();
+  await model.click();
+  await page
+    .getByRole('menu', { name: 'Agent 和模型' })
+    .getByRole('menuitem', { name: '管理 Agent 配置…' })
+    .click();
   await expect(
     page
       .getByRole('region', { name: 'Agent 配置' })
-      .getByRole('button', { name: '添加配置' }),
-  ).toBeVisible();
+      .getByRole('navigation', { name: 'Agent' })
+      .getByRole('button', { name: /Claude Code/ }),
+  ).toHaveAttribute('aria-current', 'page');
   await page.getByRole('button', { name: '返回任务' }).click();
   await expect(page.getByText('还没有任务')).toBeVisible();
 });
@@ -1223,30 +1226,32 @@ test('the terminal says why it cannot open and opens after 重试', async () => 
   await expect(screen(term)).toContainText(rig.workdir);
 });
 
-test('the composer keeps the Agent profile in one menu, and permission behind its icon', async () => {
+test('the composer picks Agent and model in one menu, and permission behind its icon', async () => {
   const r = await launch();
   rig = r;
   const { page } = r;
-  await addProfile(r.socket, { name: '强', model: 'claude-opus-4-6' });
-  await addProfile(r.socket, { agent: 'agy', name: '换个 Agent' });
-  // Profiles are read again on leaving settings.
-  await openSettings(page, 'Agent 配置');
   await newTask(rig, '[[model]]', '自动');
   await expect(
     page.locator('.say').filter({ hasText: '模型：' }),
   ).toBeVisible();
 
-  const model = page.getByRole('button', { name: 'Agent 配置', exact: true });
+  const model = page.getByRole('button', { name: 'Agent 和模型', exact: true });
   await expect(model).toHaveText('Claude Code · 默认模型');
   await model.click();
-  const menu = page.getByRole('menu', { name: 'Agent 配置' });
-  // A running task keeps its Agent and quota.
+  const menu = page.getByRole('menu', { name: 'Agent 和模型' });
+  const agents = menu.getByRole('group', { name: 'Agent', exact: true });
+  // A running task keeps its Agent: another agent's models are greyed and offer a new task instead.
+  await agents.getByRole('menuitemradio', { name: 'Antigravity' }).click();
+  const other = menu.locator('.am-model').first();
+  await expect(other).toHaveAttribute('aria-disabled', 'true');
+  await other.click();
   await expect(
-    menu.getByRole('menuitemradio', { name: '换个 Agent' }),
-  ).toBeDisabled();
-  await menu.getByRole('menuitemradio', { name: '强' }).click();
+    menu.getByRole('button', { name: /^用「Antigravity · .+」新开任务$/ }),
+  ).toBeVisible();
+  await agents.getByRole('menuitemradio', { name: 'Claude Code' }).click();
+  await menu.getByRole('menuitemradio', { name: 'Claude Opus 4.6' }).click();
   await expect(menu).toHaveCount(0);
-  await expect(model).toHaveText('强');
+  await expect(model).toHaveText('Claude Code · Claude Opus 4.6');
   await page.getByLabel('消息').fill('[[model]]');
   await page.getByLabel('消息').press('Enter');
   await expect(

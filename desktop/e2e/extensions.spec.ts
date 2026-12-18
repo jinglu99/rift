@@ -37,17 +37,21 @@ function installForClaude(home: string) {
   );
 }
 
+const hostSwitch = '也加载这台设备上 Claude Code 自己装的技能和 MCP';
+
+// The library sits at the bottom of 设置 → Agent 配置, one agent at a time; this device is the one shown.
+async function openLibrary(page: Page) {
+  await openSettings(page, 'Agent 配置');
+  const detail = page.getByRole('region', { name: 'Agent 配置' });
+  // The heading row also holds its buttons, so the section is found by its switch.
+  await expect(detail.getByRole('switch', { name: hostSwitch })).toBeVisible();
+  return detail;
+}
+
 async function openThisDevice(page: Page) {
   await openSettings(page, '设备');
   await page.getByRole('button', { name: '打开 desk' }).click();
-  const detail = page.getByRole('region', { name: '设备详情' });
-  // The heading row also holds its buttons, so the section is found by its switch.
-  await expect(
-    detail.getByRole('switch', {
-      name: '也使用这台设备上 Agent 自己装的技能和 MCP',
-    }),
-  ).toBeVisible();
-  return detail;
+  return page.getByRole('region', { name: '设备详情' });
 }
 
 test('scan, import, switch off and on, remove, and the host switch sticks', async () => {
@@ -56,7 +60,7 @@ test('scan, import, switch off and on, remove, and the host switch sticks', asyn
   const { page } = r;
   installForClaude(path.dirname(r.workdir));
 
-  let detail = await openThisDevice(page);
+  let detail = await openLibrary(page);
   await expect(
     detail.getByText('还没有导入技能或 MCP', { exact: false }),
   ).toBeVisible();
@@ -89,11 +93,27 @@ test('scan, import, switch off and on, remove, and the host switch sticks', asyn
   await expect(dialog.getByText('已导入').first()).toBeVisible();
   await dialog.getByRole('button', { name: '取消' }).click();
 
+  // An import is on for both agents; the switch turns it off for the agent shown only.
   const enabled = detail.getByRole('switch', { name: '启用 feishu' });
   await expect(enabled).toBeChecked();
+  await expect(feishu).toContainText('Antigravity 也启用');
   // The switch follows riftd's answer, not the click, so click and wait for it.
   await enabled.click();
   await expect(enabled).not.toBeChecked();
+  await expect(feishu).toHaveClass(/off/);
+  await expect(feishu).toContainText('Antigravity 启用');
+  await detail
+    .getByRole('navigation', { name: 'Agent' })
+    .getByRole('button', { name: /Antigravity/ })
+    .click();
+  await expect(
+    detail.getByRole('switch', { name: '启用 feishu' }),
+  ).toBeChecked();
+  await expect(feishu).not.toContainText('Claude Code');
+  await detail
+    .getByRole('navigation', { name: 'Agent' })
+    .getByRole('button', { name: /Claude Code/ })
+    .click();
   await expect(feishu).toHaveClass(/off/);
   await enabled.click();
   await expect(enabled).toBeChecked();
@@ -106,9 +126,7 @@ test('scan, import, switch off and on, remove, and the host switch sticks', asyn
     fs.existsSync(path.join(path.dirname(r.workdir), '.claude.json')),
   ).toBe(true);
 
-  const host = detail.getByRole('switch', {
-    name: '也使用这台设备上 Agent 自己装的技能和 MCP',
-  });
+  const host = detail.getByRole('switch', { name: hostSwitch });
   await expect(host).not.toBeChecked();
   await host.click();
   await expect(host).toBeChecked();
@@ -117,19 +135,15 @@ test('scan, import, switch off and on, remove, and the host switch sticks', asyn
       async () =>
         (
           (await riftdCall(r.socket, 'GET', '/v1/device-settings')).data as {
-            host_extensions?: boolean;
+            host_extensions_agents?: Record<string, boolean>;
           }
-        ).host_extensions,
+        ).host_extensions_agents,
     )
-    .toBe(true);
+    .toEqual({ 'claude-code': true, agy: false });
 
   await page.getByRole('button', { name: '返回任务' }).click();
-  detail = await openThisDevice(page);
-  await expect(
-    detail.getByRole('switch', {
-      name: '也使用这台设备上 Agent 自己装的技能和 MCP',
-    }),
-  ).toBeChecked();
+  detail = await openLibrary(page);
+  await expect(detail.getByRole('switch', { name: hostSwitch })).toBeChecked();
   await expect(detail.locator('.ext-row', { hasText: 'feishu' })).toBeVisible();
   await expect(detail.locator('.ext-row', { hasText: 'context7' })).toHaveCount(
     0,

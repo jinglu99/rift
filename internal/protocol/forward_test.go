@@ -26,6 +26,8 @@ func TestAccountForwardAllowed(t *testing.T) {
 		{http.MethodPut, "agent-prefs", false},
 		{http.MethodGet, "agent-prefs/claude-code", false},
 		{http.MethodDelete, "agent-prefs/claude-code", false},
+		{http.MethodGet, "agent-profiles", false},
+		{http.MethodPut, "agent-profiles/ap_1", false},
 		{http.MethodGet, "providers/p_1", false},
 		{http.MethodPut, "providers/p_1", false},
 		{http.MethodPost, "providers", false},

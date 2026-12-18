@@ -110,7 +110,7 @@ test('device detail installs Claude Code, then signs it in on a login terminal; 
   await expect(failed.getByRole('button', { name: '重试' })).toBeVisible();
 });
 
-test('the Agent profiles list sends a missing agent to its install on this device', async () => {
+test('Agent settings send a missing agent to its install on this device', async () => {
   const from = await installScripts();
   const rig = await launch({
     riftdArgs: ['--install-from', from],
@@ -120,9 +120,11 @@ test('the Agent profiles list sends a missing agent to its install on this devic
   const { page } = rig;
 
   await openSettings(page, 'Agent 配置');
-  const row = page.getByLabel(/^Agent 配置 /).first();
-  await expect(row).toContainText('Claude Code 未安装', { timeout: 20_000 });
-  await row.getByRole('button', { name: '安装' }).click();
+  const head = page
+    .getByRole('region', { name: 'Agent 配置' })
+    .locator('.as-head');
+  await expect(head).toContainText('未安装', { timeout: 20_000 });
+  await head.getByRole('button', { name: '去安装' }).click();
 
   await expect(pageTitle(page)).toHaveText('desk');
   const claude = page
@@ -131,8 +133,8 @@ test('the Agent profiles list sends a missing agent to its install on this devic
   await expect(claude).toContainText('未登录', { timeout: 20_000 });
 
   await openSettings(page, 'Agent 配置');
-  await expect(row).toContainText('Claude Code 未登录', { timeout: 20_000 });
-  await row.getByRole('button', { name: '登录' }).click();
+  await expect(head).toContainText('未登录', { timeout: 20_000 });
+  await head.getByRole('button', { name: '去登录' }).click();
   await expect(page.getByLabel('终端').locator('.xterm-rows')).toContainText(
     'Paste code here if prompted',
     { timeout: 15_000 },

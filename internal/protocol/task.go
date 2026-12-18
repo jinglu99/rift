@@ -52,8 +52,6 @@ type Task struct {
 	ProviderID string `json:"provider_id,omitempty"`
 	// Effort is the reasoning effort the agent runs with; empty is the agent's default (decision 0090).
 	Effort Effort `json:"effort,omitempty"`
-	// ProfileID is the agent profile the task was started from, for display only; the fields above are what runs.
-	ProfileID string `json:"profile_id,omitempty"`
 	// ForkedFromTaskID and ForkedFromSeq say which task and turn_done this task was forked from.
 	ForkedFromTaskID string `json:"forked_from_task_id,omitempty"`
 	ForkedFromSeq    int64  `json:"forked_from_seq,omitempty"`
@@ -264,7 +262,8 @@ type CreateTaskRequest struct {
 	// ProviderID selects a model provider (reserved for M5-B).
 	ProviderID string `json:"provider_id,omitempty"`
 	Effort     Effort `json:"effort,omitempty"`
-	ProfileID  string `json:"profile_id,omitempty"`
+	// ProfileID is ignored: desktops before decision 0123 still send it, and requests are decoded strictly.
+	ProfileID string `json:"profile_id,omitempty"`
 	// Worktree runs the task in a new git worktree of Workdir on a new branch.
 	Worktree *NewWorktree `json:"worktree,omitempty"`
 }

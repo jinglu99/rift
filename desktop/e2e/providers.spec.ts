@@ -4,8 +4,6 @@ import {
   openNewTask,
   openSettings,
   type Rig,
-  pick,
-  expectPicked,
   startFakeAnthropic,
 } from './launch';
 
@@ -26,15 +24,16 @@ test('add a model provider with fetched models and a test, then run a new task o
   rig = r;
   const { page } = r;
   await expect(page.getByText('要做什么？')).toBeVisible();
-  // Before any provider exists, a profile can only use the device's own sign-in.
+  // Before any provider exists, the default model can only come from the device's own sign-in.
   await openSettings(page, 'Agent 配置');
-  await page
-    .getByRole('region', { name: 'Agent 配置' })
-    .getByRole('button', { name: '添加配置' })
-    .click();
-  await expect(
-    page.getByRole('form', { name: '添加配置' }).getByLabel('额度'),
-  ).toHaveText('设备上登录的账号');
+  const defaultModel = page
+    .getByRole('region', { name: '模型', exact: true })
+    .getByLabel('默认模型');
+  await expect(defaultModel.locator('optgroup')).toHaveCount(1);
+  await expect(defaultModel.locator('optgroup')).toHaveAttribute(
+    'label',
+    '设备上登录的账号',
+  );
 
   await openSettings(page, '模型供应商');
   const section = page.getByRole('region', { name: '模型供应商' });
@@ -123,24 +122,23 @@ test('add a model provider with fetched models and a test, then run a new task o
   ).toBeDisabled();
   await edit.getByRole('button', { name: '取消' }).click();
 
-  // A profile on the provider is what new tasks pick.
+  // A default model on the provider is what new tasks pick.
   await openSettings(page, 'Agent 配置');
+  await defaultModel.selectOption({ label: 'my-gateway-model' });
   await page
-    .getByRole('region', { name: 'Agent 配置' })
-    .getByRole('button', { name: '添加配置' })
+    .getByRole('region', { name: '模型', exact: true })
+    .getByRole('button', { name: '保存' })
     .click();
-  const prof = page.getByRole('form', { name: '添加配置' });
-  await prof.getByLabel('名称').fill('网关');
-  await prof.getByLabel('额度').selectOption({ label: '公司网关' });
-  await prof
-    .getByLabel('模型', { exact: true })
-    .selectOption('my-gateway-model');
-  await prof.getByRole('button', { name: '保存' }).click();
-  await expect(page.locator('[aria-label="Agent 配置 网关"]')).toContainText(
-    '公司网关',
-  );
+  await expect(
+    page.getByRole('region', { name: '模型', exact: true }).getByText('已保存'),
+  ).toBeVisible();
+  const label = 'Claude Code · my-gateway-model · 公司网关';
+  const picker = page.getByRole('button', {
+    name: 'Agent 和模型',
+    exact: true,
+  });
   await openNewTask(page);
-  await pick(page, 'Agent 配置', '网关');
+  await expect(picker).toHaveText(label);
 
   // Turning it off on this device makes it unavailable for new tasks here.
   await openSettings(page, '模型供应商');
@@ -149,17 +147,19 @@ test('add a model provider with fetched models and a test, then run a new task o
     '不使用',
   );
   await openNewTask(page);
-  await page.getByRole('button', { name: 'Agent 配置', exact: true }).click();
+  await picker.click();
   await expect(
     page
-      .getByRole('menu', { name: 'Agent 配置' })
-      .getByRole('menuitemradio', { name: '网关' }),
+      .getByRole('menu', { name: 'Agent 和模型' })
+      .getByRole('group', { name: '公司网关', exact: true })
+      .getByRole('menuitemradio', { name: 'my-gateway-model' }),
   ).toBeDisabled();
   await page.keyboard.press('Escape');
-  // A choice that went away is not silently swapped for the device's own sign-in.
+  // A default that went away is not silently swapped for the device's own sign-in.
+  await expect(picker).toHaveText('选一个模型');
   await page.getByLabel('要做的事').fill('不该开始');
   await page.getByLabel('要做的事').press('Enter');
-  await expect(page.getByText(/「网关」现在用不了/)).toBeVisible();
+  await expect(page.getByText(`默认的「${label}」也用不了`)).toBeVisible();
 
   await openSettings(page, '模型供应商');
   await saved.getByLabel('desk（本机） 怎么使用').selectOption('');
@@ -168,10 +168,7 @@ test('add a model provider with fetched models and a test, then run a new task o
   );
 
   await openNewTask(page);
-  await expect(
-    page.getByRole('button', { name: 'Agent 设备', exact: true }),
-  ).toHaveCount(0);
-  await expectPicked(page, 'Agent 配置', '网关');
+  await expect(picker).toHaveText(label);
   await expect(
     page.getByText('Agent 使用模型供应商「公司网关」'),
   ).toBeVisible();

@@ -170,3 +170,33 @@ func TestAgentPrefsFromWeb(t *testing.T) {
 		t.Fatalf("without a session = %d, want 401", st)
 	}
 }
+
+// Agent profiles were replaced by agent prefs: their routes tell old desktops to upgrade, and their table is gone.
+func TestAgentProfilesGone(t *testing.T) {
+	r := newProviderRig(t)
+	srv := httptest.NewServer(r.s.Handler())
+	defer srv.Close()
+	for _, c := range []struct{ method, path string }{
+		{"GET", "/v1/agent-profiles"},
+		{"POST", "/v1/agent-profiles"},
+		{"PUT", "/v1/agent-profiles/ap_1"},
+		{"DELETE", "/v1/agent-profiles/ap_1?revision=1"},
+	} {
+		req, _ := http.NewRequest(c.method, srv.URL+c.path, bytes.NewBufferString(`{}`))
+		req.Header.Set("Authorization", "Bearer "+r.mac.DeviceCredential)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var e protocol.ErrorResponse
+		_ = json.NewDecoder(resp.Body).Decode(&e)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusGone || !strings.Contains(e.Error, "请升级桌面端") {
+			t.Errorf("%s %s = %d %q, want 410 asking to upgrade", c.method, c.path, resp.StatusCode, e.Error)
+		}
+	}
+	var n int
+	if err := r.s.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE name='account_agent_profiles'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("account_agent_profiles tables = %d, %v; want dropped", n, err)
+	}
+}

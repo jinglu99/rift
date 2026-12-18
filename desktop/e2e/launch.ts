@@ -237,27 +237,27 @@ async function loginDevice(
 
 const asAdmin = (url: string) => ({ server_url: url, ...admin });
 
-// addProfile saves an Agent profile for the account the device at socket is logged in as; by default Claude Code with the login quota.
-export async function addProfile(
+// setAgentPrefs saves one agent's model settings for the account the device at socket is logged in as.
+export async function setAgentPrefs(
   socket: string,
-  over: Record<string, string> = {},
+  agent: 'claude-code' | 'agy',
+  over: Record<string, unknown> = {},
 ): Promise<void> {
   const r = await riftdCall(
     socket,
-    'POST',
-    '/v1/account/server/agent-profiles',
+    'PUT',
+    `/v1/account/server/agent-prefs/${agent}`,
     {
-      name: '',
-      agent: 'claude-code',
-      provider_id: '',
-      model: '',
-      effort: '',
+      default_provider_id: '',
+      default_model: '',
+      default_effort: '',
+      hidden_models: [],
       revision: 0,
       ...over,
     },
   );
   if (r.status !== 200)
-    throw new Error(`add profile: ${r.status} ${JSON.stringify(r.data)}`);
+    throw new Error(`agent prefs: ${r.status} ${JSON.stringify(r.data)}`);
 }
 
 async function startNetwork(
@@ -372,7 +372,6 @@ export async function launch({
     // Logging in happens once; restarts come back with the saved account.
     if (first && loggedIn) {
       await loginDevice(socket, asAdmin(net!.url));
-      await addProfile(socket);
     }
     first = false;
   };
@@ -477,6 +476,35 @@ export async function pick(page: Page, menu: string, choice: string) {
     .click();
 }
 
+// pickModel chooses an agent and a model in the composer's "Agent 和模型" menu. group names the quota, such as
+// "box 上登录的账号" or a provider, and is opened when folded; without model the group's first model is taken.
+export async function pickModel(
+  page: Page,
+  agent: 'Claude Code' | 'Antigravity',
+  model?: string,
+  group?: string,
+) {
+  await page.getByRole('button', { name: 'Agent 和模型', exact: true }).click();
+  const menu = page.getByRole('menu', { name: 'Agent 和模型' });
+  await menu
+    .getByRole('group', { name: 'Agent', exact: true })
+    .getByRole('menuitemradio', { name: agent })
+    .click();
+  const scope = group
+    ? menu.getByRole('group', { name: group, exact: true })
+    : menu.locator('.am-models');
+  if (group) {
+    const head = scope.locator('.am-gh');
+    if ((await head.getAttribute('aria-expanded')) === 'false')
+      await head.click();
+  }
+  const item = model
+    ? scope.getByRole('menuitemradio', { name: model })
+    : scope.locator('.am-model').first();
+  await item.click();
+  await expect(menu).toHaveCount(0);
+}
+
 // expectPicked checks which choice a composer menu has, then closes it again.
 export async function expectPicked(page: Page, menu: string, choice: string) {
   await page.getByRole('button', { name: menu, exact: true }).click();
@@ -529,7 +557,6 @@ export async function launchWeb({ withDevice = true } = {}): Promise<WebRig> {
   let workdir = '';
   if (withDevice) {
     box = await net.addDevice('box');
-    await addProfile(box.socket);
     fs.mkdirSync(path.join(box.home, 'proj'));
     workdir = fs.realpathSync(path.join(box.home, 'proj'));
     const { status } = await riftdCall(box.socket, 'POST', '/v1/workdirs', {

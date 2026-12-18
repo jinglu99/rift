@@ -31,7 +31,6 @@ var protocolTypes = []any{
 	TerminalMessage{}, ServerInfo{}, RelayControl{}, TailnetKeyResponse{}, SetDirectRequest{},
 	DeviceSettings{}, RenameDeviceRequest{}, ProviderKeyPush{}, ServiceInfo{}, DeviceAddress{},
 	ProviderConfig{}, ProviderDeviceRoute{}, ProvidersResponse{}, ProviderDeviceState{}, ProviderView{}, ProvidersView{}, SaveProviderRequest{},
-	AgentProfile{}, AgentProfilesResponse{}, SaveAgentProfileRequest{},
 	ModelRef{}, AgentPrefs{}, AgentPrefsResponse{}, SaveAgentPrefsRequest{},
 	ProbeProviderRequest{}, ProviderModelsResponse{}, ProviderTestResult{},
 	ContextUsage{}, ContextUsageCategory{}, ForkOptions{}, ForkTaskRequest{}, ForkWorktree{},

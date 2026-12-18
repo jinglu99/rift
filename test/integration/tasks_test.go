@@ -357,11 +357,16 @@ func TestTaskEffort(t *testing.T) {
 	}
 	var task protocol.Task
 	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: workdir, Agent: protocol.AgentClaudeCode,
-		PermissionMode: protocol.PermissionAsk, Prompt: "[[effort]]", ClientMsgID: "e1", Effort: protocol.EffortHigh, ProfileID: "ap_1"}, &task); code != 200 {
+		PermissionMode: protocol.PermissionAsk, Prompt: "[[effort]]", ClientMsgID: "e1", Effort: protocol.EffortHigh}, &task); code != 200 {
 		t.Fatalf("create: %d", code)
 	}
+	// Desktops before decision 0123 still send the profile they started from; it is accepted and ignored.
+	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: workdir, Agent: protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAsk, Prompt: "hi", ClientMsgID: "old", ProfileID: "ap_1"}, nil); code != 200 {
+		t.Fatalf("create from an old desktop: %d", code)
+	}
 	r.wait(task.ID, protocol.TaskIdle)
-	if got := lastOf(r.events(task.ID), protocol.EventAssistantText).Text; got != "推理强度：high" || task.ProfileID != "ap_1" {
+	if got := lastOf(r.events(task.ID), protocol.EventAssistantText).Text; got != "推理强度：high" {
 		t.Fatalf("reply %q, task %+v", got, task)
 	}
 	var changed protocol.Task

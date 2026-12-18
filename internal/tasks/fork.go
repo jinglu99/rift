@@ -129,7 +129,7 @@ func (m *Manager) Fork(ctx context.Context, by Creator, id string, req protocol.
 	f := &task{pending: map[string]pendingReq{}, t: protocol.Task{
 		ID: "t_" + randHex(12), Title: src.Title + "（分叉）", Agent: src.Agent, Workdir: src.Workdir,
 		PermissionMode: src.PermissionMode, Status: protocol.TaskIdle, AgentSessionID: newUUID(), Model: src.Model,
-		CreatedBy: by.UserID, CreatedByName: by.Name, ProviderID: src.ProviderID, Effort: src.Effort, ProfileID: src.ProfileID,
+		CreatedBy: by.UserID, CreatedByName: by.Name, ProviderID: src.ProviderID, Effort: src.Effort,
 		ForkedFromTaskID: src.ID, ForkedFromSeq: req.AtSeq, WorktreeOf: src.WorktreeOf, Branch: src.Branch, Chat: src.Chat,
 	}}
 	undo := func() {}
