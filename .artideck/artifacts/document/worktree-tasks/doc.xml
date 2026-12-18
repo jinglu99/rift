@@ -1,0 +1,536 @@
+<doc>
+  <h1 id="iBB6PRpH">新建任务时开 worktree、归档时删 worktree、worktree 位置可换</h1>
+  <p id="b4zMzP3e">状态：已确认（负责人 2026-12-18）。仓库里的方案文件：<code>docs/plans/worktree-tasks.md</code>。本迭代不属于里程碑，来源是负责人 2026-12-18 的需求。它放开了决策 0097 里的三条：只在分叉时能建 worktree、不提供删除按钮、位置不做设置项。</p>
+  <h2 id="W6VgSkz7">需要你确认</h2>
+  <ul id="921XuuXo">
+    <li id="3EFvi90l">方案整体：<ask id="approve-plan" recommend="approve"><option value="approve">通过，按这个开发</option><option value="revise">要改，看我的评论</option></ask></li>
+    <li id="hlEgSg8K">归档时勾选「同时删除 worktree」，分支怎么处理：<ask id="delete-branch" recommend="keep"><option value="keep" hint="不会丢没合并的提交，分支会越积越多">只删目录，分支保留</option><option value="delete-merged" hint="已合并的分支删掉，没合并的保留">分支已合并就一起删</option><option value="delete-always" hint="不可逆，没合并的提交会丢">总是一起删分支</option></ask></li>
+    <li id="ENkuUY3w">顺手发现的两个小问题（见文末），要不要另开改动修：<ask id="side-fixes" recommend="separate"><option value="separate">另开一个改动修</option><option value="include">并进这次一起做</option><option value="skip">先不管</option></ask></li>
+  </ul>
+  <h2 id="3XocsjXN">演示场景</h2>
+  <p id="GYknq1oM">在桌面端新建任务：</p>
+  <ol id="qVnA7btG">
+    <li id="gmcHGlx_">选项目 <code>~/code/rift</code>，打开「新建 worktree」，分支名用默认的 <code>rift/a1b2c3</code>，「基于分支」下拉选 <code>dev</code>，发出第一条消息。</li>
+    <li id="w2Lp5ILV">侧栏 rift 项目下出现带分支名的任务；Agent、终端面板、文件面板都在 <code>~/Rift/worktrees/rift-xxxxxx/rift-a1b2c3</code> 里工作，原项目目录不受影响。</li>
+    <li id="SSHXE8wx">任务做完后归档，在确认框里勾选「同时删除 worktree」，目录被删掉；分支已合并的一起删，没合并的保留。</li>
+    <li id="E4fXy1sm">在设置「通用」里把 worktree 位置改成 <code>/Volumes/data/worktrees</code>，之后新建的都放在那里，以前的不搬。</li>
+  </ol>
+  <h2 id="LoQsGBCF">功能点</h2>
+  <table id="1-oa4har">
+    <tr>
+      <th>
+        <p>编号</p>
+      </th>
+      <th>
+        <p>功能点</p>
+      </th>
+      <th>
+        <p>验收标准</p>
+      </th>
+    </tr>
+    <tr>
+      <td>
+        <p>WT-1</p>
+      </td>
+      <td>
+        <p>新建任务时开 worktree</p>
+      </td>
+      <td>
+        <p>选了项目后出现「新建 worktree」开关，默认关。打开后：填分支名（默认 <code>rift/&lt;6 位随机&gt;</code>）；选基于哪个分支（列出本地分支和远程跟踪分支，默认是项目当前所在的分支）；基于当前分支时，多一个「带上未提交的改动」勾选，默认不勾。项目有初始化脚本时在新 worktree 里运行。不能建时开关变灰，并显示原因。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>WT-2</p>
+      </td>
+      <td>
+        <p>归档时删除 worktree</p>
+      </td>
+      <td>
+        <p>归档 worktree 任务时，确认框多一个「同时删除 worktree 目录」勾选，默认不勾。目录里有未提交的改动时写明「删除后找不回」。还有别的未归档任务在用这个目录时，不能勾选。删目录后用 <code>git branch -d</code> 删分支：已合并进项目当前分支的删掉，没合并的保留，确认框事先说明会不会删。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>WT-3</p>
+      </td>
+      <td>
+        <p>终端、文件面板在 worktree 目录</p>
+      </td>
+      <td>
+        <p>分叉时已经做了（<code>TerminalDir</code>、<code>openInProject</code>），本迭代只补测试：新建任务开出的 worktree 任务，终端 <code>pwd</code> 和文件面板都在 worktree 目录；worktree 被删后，终端和文件面板提示目录不存在。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>WT-4</p>
+      </td>
+      <td>
+        <p>worktree 位置可换</p>
+      </td>
+      <td>
+        <p>设置「通用」里，在「对话文件夹位置」下面加「worktree 位置」：可选文件夹、可恢复默认。换位置只影响之后新建的 worktree，分叉和新建任务都算。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>WT-5</p>
+      </td>
+      <td>
+        <p>项目级操作覆盖 worktree 任务</p>
+      </td>
+      <td>
+        <p>「归档整个项目」也归档这个项目下已结束的 worktree 任务，只归档、不删目录；项目设为免打扰后，它的 worktree 任务也不再发通知。</p>
+      </td>
+    </tr>
+  </table>
+  <h3 id="DQQhUg4A">不做的事</h3>
+  <ul id="81M4RDoW">
+    <li id="UWWJbO5x">合并回原分支的按钮。</li>
+    <li id="KasYVMwd">归档整个项目时删除 worktree：批量操作不做不可逆的删除（但会归档 worktree 任务，见 WT-5）。</li>
+    <li id="EOPRTOZV">手机端新建任务不加 worktree 选项。网页版复用桌面端界面，会一起有。</li>
+    <li id="vzCIveL6">新建任务前拉取远程（<code>git fetch</code>）：分支列表只列本机已有的引用，不联网。</li>
+  </ul>
+  <h2 id="Uu8cwvs7">整体流程</h2>
+  <mermaid id="CihcMIKk">sequenceDiagram
+  participant D as 桌面端
+  participant R as riftd
+  participant G as git
+  D-&gt;&gt;R: GET /v1/worktree-options?workdir=项目
+  R-&gt;&gt;G: rev-parse / for-each-ref / status
+  R--&gt;&gt;D: 能否建、原因、分支列表、当前分支、默认分支名、有没有未提交改动
+  D-&gt;&gt;R: POST /v1/tasks（带 worktree: branch, base, carry_changes）
+  R-&gt;&gt;G: worktree add -b 分支 -- 根目录/项目-哈希/分支 base
+  R--&gt;&gt;D: Task（workdir=worktree, worktree_of=项目, branch）
+  Note over D,R: 归档
+  D-&gt;&gt;R: GET /v1/tasks/{id}/worktree-status
+  R--&gt;&gt;D: 有没有未提交改动、有没有别的任务在用
+  D-&gt;&gt;R: POST /v1/tasks/{id}/archive（delete_worktree: true）
+  R-&gt;&gt;G: worktree remove --force -- 目录，再 worktree prune</mermaid>
+  <h3 id="BKU1QDka">建 worktree（WT-1）</h3>
+  <ul id="-JQsuvt0">
+    <li id="yOJ9jz7l">复用 <code>worktree.go</code> 里已有的校验、建目录和回滚逻辑；<code>addWorktree</code> 增加 <code>base</code> 参数。</li>
+    <li id="8rbn73Al"><code>base</code> 只能是本地分支（<code>refs/heads/…</code>）或远程跟踪分支（<code>refs/remotes/…</code>）：先用 <code>rev-parse --verify</code> 确认存在，以 <code>-</code> 开头的直接拒绝；空值表示当前 HEAD。</li>
+    <li id="W930N8X4">「带上未提交的改动」只在基于当前分支时允许，因为改动是相对当前 HEAD 的。</li>
+    <li id="RXMcpSj4">条件和 0097 一样：执行设备装了 git；项目是仓库根目录且至少有一个提交；新建的人是设备主人；不是对话任务。</li>
+    <li id="5G89xoRC">选了「Agent 在其他设备上运行」时照样可以开：worktree 建在执行设备上。</li>
+    <li id="s1RydpCd">建了 worktree 但任务没建成时，删掉 worktree 和分支。</li>
+  </ul>
+  <h3 id="qPrsirsy">删 worktree（WT-2）</h3>
+  <ul id="x1KWTbhC">
+    <li id="kq2UD2D5">只删 <code>git worktree list</code> 里登记过、并且属于这个任务的目录：执行 <code>git worktree remove --force</code>，再执行 <code>prune</code>。之后若没有别的未归档任务用这个分支，执行 <code>git branch -d</code>：没合并时 git 拒绝删除，分支保留，归档照样成功。</li>
+    <li id="PZEpFWAq">还有别的未归档任务在用这个目录时（留在同一目录的分叉会共用 worktree），返回 409，整个请求不归档。</li>
+    <li id="tNGgs7oL">删除前先结束这个任务的 Agent 进程和终端。</li>
+    <li id="clR2ktKC">删过目录的任务仍可取消归档，但发消息、开终端、看文件时提示「目录已不存在」。</li>
+  </ul>
+  <h3 id="UkdT-3kQ">worktree 位置（WT-4）</h3>
+  <ul id="uU1C8jbT">
+    <li id="4uqfBJSG">做法照搬对话文件夹（决策 0087、0111）。<code>~/.rift/config.json</code> 新增 <code>worktree_root</code>，空值表示默认的 <code>~/Rift/worktrees</code>。读写接口是 <code>GET/PUT /v1/worktree-root</code>，只给设备主人。</li>
+    <li id="q6SsPV4D">位置必须是绝对路径、可以写入，并且不能在任何白名单项目里或对话文件夹里，否则项目任务能直接读写 worktree。</li>
+    <li id="2WcpVgJm">被分享的用户访问不到以下目录：当前和默认的 worktree 根目录，以及每个 worktree 任务自己的目录。这样换过位置后，旧的 worktree 他们也碰不到。</li>
+  </ul>
+  <h2 id="__snUqrt">协议和接口</h2>
+  <p id="zdJHTivl">都是新增的字段和接口，旧客户端不受影响，<code>protocol.Version</code> 不变；<code>shared/types.ts</code> 同步。</p>
+  <codeblock id="NPErmZYZ" lang="go">// CreateTaskRequest 新增
+Worktree *NewWorktree `json:&quot;worktree,omitempty&quot;`
+
+type NewWorktree struct {
+    Branch       string `json:&quot;branch&quot;`
+    Base         string `json:&quot;base,omitempty&quot;`          // 本地分支或 origin/dev 这样的远程跟踪分支；空 = 当前 HEAD
+    CarryChanges bool   `json:&quot;carry_changes,omitempty&quot;` // 只在基于当前分支时允许
+}
+
+// GET /v1/worktree-options?workdir=
+type WorktreeOptions struct {
+    OK            bool     `json:&quot;ok&quot;`
+    Reason        string   `json:&quot;reason,omitempty&quot;`
+    DefaultBranch string   `json:&quot;default_branch,omitempty&quot;`
+    Current       string   `json:&quot;current,omitempty&quot;`  // 分离 HEAD 时为空
+    Branches      []string `json:&quot;branches,omitempty&quot;` // 本地在前，再是远程，最多 500 个
+    HasChanges    bool     `json:&quot;has_changes&quot;`
+    Root          string   `json:&quot;root,omitempty&quot;`
+}
+
+// ArchiveTaskRequest 新增
+DeleteWorktree bool `json:&quot;delete_worktree,omitempty&quot;`
+
+// GET /v1/tasks/{id}/worktree-status
+type WorktreeStatus struct {
+    Exists     bool   `json:&quot;exists&quot;`
+    HasChanges bool   `json:&quot;has_changes&quot;`
+    Branch       string `json:&quot;branch,omitempty&quot;`
+    BranchMerged bool   `json:&quot;branch_merged&quot;` // 已合并，删 worktree 时会一起删
+    Blocker    string `json:&quot;blocker,omitempty&quot;`
+}</codeblock>
+  <table id="2UOMNiPe">
+    <tr>
+      <th>
+        <p>接口</p>
+      </th>
+      <th>
+        <p>用途</p>
+      </th>
+      <th>
+        <p>错误</p>
+      </th>
+    </tr>
+    <tr>
+      <td>
+        <p><code>GET /v1/worktree-options</code></p>
+      </td>
+      <td>
+        <p>新建任务页</p>
+      </td>
+      <td>
+        <p>403 不是设备主人；400 目录不在白名单</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>POST /v1/tasks</code>（带 worktree）</p>
+      </td>
+      <td>
+        <p>建 worktree 和任务</p>
+      </td>
+      <td>
+        <p>400 分支名不合法或已存在、base 不存在、带改动但不是基于当前分支；403 被分享用户；500 git 失败</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>GET /v1/tasks/{id}/worktree-status</code></p>
+      </td>
+      <td>
+        <p>归档确认框</p>
+      </td>
+      <td>
+        <p>404；403</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>POST /v1/tasks/{id}/archive</code>（带 delete_worktree）</p>
+      </td>
+      <td>
+        <p>归档并删除</p>
+      </td>
+      <td>
+        <p>409 还有别的任务在用、不是登记过的 worktree；403；500</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>GET/PUT /v1/worktree-root</code></p>
+      </td>
+      <td>
+        <p>设置页</p>
+      </td>
+      <td>
+        <p>400 路径不合法、在项目或对话文件夹里、不能写入；403</p>
+      </td>
+    </tr>
+  </table>
+  <h2 id="_39yYPLn">模块改动</h2>
+  <table id="cFUQFhGQ">
+    <tr>
+      <th>
+        <p>位置</p>
+      </th>
+      <th>
+        <p>改动</p>
+      </th>
+    </tr>
+    <tr>
+      <td>
+        <p><code>internal/tasks/worktree.go</code></p>
+      </td>
+      <td>
+        <p>支持 base；列分支；只删登记过的 worktree</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>internal/tasks/tasks.go</code>、<code>fork.go</code></p>
+      </td>
+      <td>
+        <p><code>CreateAs</code> 接 worktree；根目录改为从设置读取；被分享用户排除 worktree 目录</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>internal/tasks/archive.go</code></p>
+      </td>
+      <td>
+        <p>归档时可删 worktree；<code>WorktreeStatus</code></p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>internal/workdirs</code></p>
+      </td>
+      <td>
+        <p><code>worktree_root</code> 的读写和校验</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>internal/api</code></p>
+      </td>
+      <td>
+        <p>三个新接口，归档接口加字段</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>desktop/src/NewTask.tsx</code></p>
+      </td>
+      <td>
+        <p>worktree 开关、分支名、基于分支下拉、带上改动勾选</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>desktop/src/Sidebar.tsx</code></p>
+      </td>
+      <td>
+        <p>归档确认框里的删除勾选和提示</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>desktop/src/SettingsView.tsx</code></p>
+      </td>
+      <td>
+        <p>「worktree 位置」</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>rift.ts</code>、<code>preload.ts</code>、<code>riftd.ts</code>、<code>desktop/src/web</code></p>
+      </td>
+      <td>
+        <p>新接口的 IPC 和网页版实现</p>
+      </td>
+    </tr>
+  </table>
+  <h2 id="DptKtPGc">安全</h2>
+  <ul id="r5PT9AYT">
+    <li id="t1AvKKd4">不涉及凭证和 Agent 请求，OAuth 红线不受影响。</li>
+    <li id="6Aid1WWH">建 worktree、删 worktree、改位置只给设备主人；被分享的用户一律 403。</li>
+    <li id="Vjt3Jsgx">git 命令不经过 shell、逐个传参、30 秒超时；分支名和 base 先过字符白名单再过 git 校验，路径参数前加 <code>--</code>。</li>
+    <li id="yuqmqmDj">worktree 路径只由 riftd 拼出，不接受客户端传来的路径；删除只针对登记过的、属于这个任务的目录。</li>
+  </ul>
+  <h2 id="eQ0qL_6d">失败和边界情况</h2>
+  <table id="RzluZYNU">
+    <tr>
+      <th>
+        <p>情况</p>
+      </th>
+      <th>
+        <p>行为</p>
+      </th>
+    </tr>
+    <tr>
+      <td>
+        <p>同一个 <code>client_msg_id</code> 重复提交</p>
+      </td>
+      <td>
+        <p>409，先查重再建，不会建第二个 worktree</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>base 是远程跟踪分支</p>
+      </td>
+      <td>
+        <p>新分支从它的提交出发，不设上游，不联网</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>分离 HEAD</p>
+      </td>
+      <td>
+        <p>默认选第一个本地分支；只有选「当前 HEAD」时才出现带改动的勾选</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>删除时目录已被手动删掉</p>
+      </td>
+      <td>
+        <p>执行 <code>prune</code> 后视为成功</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>换位置时旧位置下还有 worktree</p>
+      </td>
+      <td>
+        <p>不搬也不删，旧任务照常使用原路径</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>新位置所在的磁盘被卸载</p>
+      </td>
+      <td>
+        <p>新建时返回 git 的报错；已有任务提示目录不存在</p>
+      </td>
+    </tr>
+  </table>
+  <h2 id="ts6z08CG">测试计划</h2>
+  <table id="o-7SB_0X">
+    <tr>
+      <th>
+        <p>功能点</p>
+      </th>
+      <th>
+        <p>单测</p>
+      </th>
+      <th>
+        <p>集成测试</p>
+      </th>
+      <th>
+        <p>e2e</p>
+      </th>
+    </tr>
+    <tr>
+      <td>
+        <p>WT-1</p>
+      </td>
+      <td>
+        <p>基于本地分支、远程分支、当前 HEAD 各建一次；base 不存在、以 - 开头、带改动但不是当前分支时被拒；被分享用户 403；建任务失败时回滚</p>
+      </td>
+      <td>
+        <p>真实 riftd 新建带 worktree 的任务，初始化脚本在新目录运行</p>
+      </td>
+      <td>
+        <p>新建任务页开 worktree，侧栏出现带分支名的任务</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>WT-2</p>
+      </td>
+      <td>
+        <p>删除后分支保留；别的任务在用时 409 且不归档；目录已不在时成功；被分享用户 403</p>
+      </td>
+      <td>
+        <p>归档后目录消失，<code>git worktree list</code> 里也没有</p>
+      </td>
+      <td>
+        <p>在确认框勾选后目录被删</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>WT-3</p>
+      </td>
+      <td>
+        <p>—</p>
+      </td>
+      <td>
+        <p>终端 <code>pwd</code> 和文件列表在 worktree 目录；删除后报目录不存在</p>
+      </td>
+      <td>
+        <p>—</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>WT-4</p>
+      </td>
+      <td>
+        <p>路径校验；换位置后新 worktree 在新位置；被分享用户访问不到新旧位置</p>
+      </td>
+      <td>
+        <p><code>PUT /v1/worktree-root</code> 生效</p>
+      </td>
+      <td>
+        <p>设置页改位置后显示新路径</p>
+      </td>
+    </tr>
+  </table>
+  <h2 id="Nip1xpaw">替你定的事</h2>
+  <table id="ai3510Sz">
+    <tr>
+      <th>
+        <p>#</p>
+      </th>
+      <th>
+        <p>问题</p>
+      </th>
+      <th>
+        <p>结论</p>
+      </th>
+    </tr>
+    <tr>
+      <td>
+        <p>1</p>
+      </td>
+      <td>
+        <p>放开 0097 的三条限制</p>
+      </td>
+      <td>
+        <p>负责人提出；新写决策 0122，部分取代 0097</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>2</p>
+      </td>
+      <td>
+        <p>worktree 开关默认关，带改动默认不勾</p>
+      </td>
+      <td>
+        <p>新建任务多数从干净的代码开始；分叉默认带改动，是因为 Agent 记得对话里改过的东西，这个理由在新建任务时不成立</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>3</p>
+      </td>
+      <td>
+        <p>有别的任务在用时拒绝删除</p>
+      </td>
+      <td>
+        <p>留在同一目录的分叉会共用 worktree</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>4</p>
+      </td>
+      <td>
+        <p>只列本机已有的分支，不 fetch</p>
+      </td>
+      <td>
+        <p>不联网，也不碰用户的 git 凭证</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>5</p>
+      </td>
+      <td>
+        <p>位置不能放在项目或对话文件夹里</p>
+      </td>
+      <td>
+        <p>否则项目任务能读写 worktree</p>
+      </td>
+    </tr>
+  </table>
+  <h2 id="VV9jToWN">顺手发现的两个问题（负责人确认并进本迭代，即 WT-5）</h2>
+  <ul id="il2ViIcf">
+    <li id="bmd-IvGl">「归档整个项目」会漏掉这个项目下的 worktree 任务：它按 <code>workdir</code> 完全相等来找（<code>internal/tasks/archive.go:128</code>、<code>shared/archive.ts:24</code>）。</li>
+    <li id="Qoh2tlez">项目设成免打扰后，它的 worktree 任务照样会发通知：判断用的是 <code>workdir</code>（<code>desktop/src/notify.ts:42</code>）。</li>
+  </ul>
+  <h2 id="iYz3JRVG">对长期文档的影响</h2>
+  <ul id="auHF1QEH">
+    <li id="3p-PcCif">新决策 <code>docs/decisions/0122-worktree-on-new-task.md</code>，0097 标记为部分被取代。</li>
+    <li id="4qsdzoMm"><code>docs/product/requirements.md</code> 第 7 节加一条；<code>docs/README.md</code> 登记方案。</li>
+    <li id="3gXcljH2">总览画板 <code>design-overview</code>：新建任务页（worktree 展开时的样子）、归档确认框、设置「通用」里的 worktree 位置。</li>
+  </ul>
+</doc>
+
