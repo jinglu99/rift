@@ -8,6 +8,7 @@
 //	[[recall]]         replies with the previous user message of this session (proves session/load)
 //	[[model]]          replies "模型：<currentModel>"
 //	[[mode]]           replies "模式：<currentMode>"
+//	[[exitplan]]       leaves plan mode and sends current_mode_update (default)
 //	[[warn]]           streams an upstream "⚠ NOT_FOUND (code 404)" message with stopReason: "end_turn"
 //	[[crash]]          exits with code 4 mid-turn
 //	[[think]]          sends two agent_thought_chunk updates, then replies "想好了"
@@ -312,6 +313,12 @@ func (f *fakeAgy) handlePrompt(m rpcMsg) {
 		md := f.mode
 		f.mu.Unlock()
 		chunk("模式：" + md)
+	case text == "[[exitplan]]":
+		f.mu.Lock()
+		f.mode = "default"
+		f.mu.Unlock()
+		f.update(map[string]any{"sessionUpdate": "current_mode_update", "currentModeId": "default"})
+		chunk("已退出计划")
 	case strings.HasPrefix(text, "[[env:") && strings.HasSuffix(text, "]]"):
 		keys := strings.Split(strings.TrimSuffix(strings.TrimPrefix(text, "[[env:"), "]]"), ",")
 		var parts []string

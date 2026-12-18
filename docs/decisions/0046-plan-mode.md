@@ -1,6 +1,6 @@
 # 0046 先出计划：新建任务和输入框可以让 Claude 进入计划模式，EnterPlanMode 有专门的确认卡片
 
-> 日期：2026-12-15 ｜ 状态：生效（输入框里的入口已按 [0080](0080-composer-one-line.md) 挪进权限菜单；新建任务的勾选框按 [0082](0082-new-task-composer.md) 同样挪进权限菜单）｜ 级别：重要（负责人已确认）｜ 来源：负责人反馈 #27（方案 R，见 `docs/feedback/2026-12-15-desktop-trial.md`）
+> 日期：2026-12-15 ｜ 状态：生效（输入框里的入口已按 [0080](0080-composer-one-line.md) 挪进权限菜单；新建任务的勾选框按 [0082](0082-new-task-composer.md) 同样挪进权限菜单；输入框工具栏“仅 Claude Code”的开关限制被 [0120](0120-agy-plan-toggle.md) 取代）｜ 级别：重要（负责人已确认）｜ 来源：负责人反馈 #27（方案 R，见 `docs/feedback/2026-12-15-desktop-trial.md`）
 
 ## 背景
 

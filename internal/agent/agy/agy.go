@@ -218,8 +218,11 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 	if spec.Model != "" {
 		_ = s.SetModel(initCtx, spec.Model)
 	}
+	// A resumed session keeps agy's last mode; align it with the task's stored plan_mode.
 	if spec.Plan {
 		_ = s.SetPlanMode(initCtx, true)
+	} else if spec.Resume {
+		_ = s.SetPlanMode(initCtx, false)
 	}
 	return s, nil
 }
@@ -505,6 +508,7 @@ func (s *session) handleUpdate(raw json.RawMessage) {
 			Args          map[string]any  `json:"args"`
 			RawInput      map[string]any  `json:"rawInput"`
 			Content       json.RawMessage `json:"content"`
+			CurrentModeID string          `json:"currentModeId"`
 		} `json:"update"`
 	}
 	if json.Unmarshal(raw, &p) != nil {
@@ -512,6 +516,8 @@ func (s *session) handleUpdate(raw json.RawMessage) {
 	}
 	u := p.Update
 	switch u.SessionUpdate {
+	case "current_mode_update":
+		s.emit(protocol.Event{Type: protocol.EventPlanMode, PlanMode: u.CurrentModeID == "plan"})
 	case "agent_thought_chunk":
 		var c struct {
 			Text string `json:"text"`

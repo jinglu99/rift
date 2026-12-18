@@ -170,6 +170,23 @@ func TestACPTurnPermissionInterruptResumeAndModel(t *testing.T) {
 	if got := lastAssistant(until(t, s, protocol.EventTurnDone)); got != "模式：plan" {
 		t.Fatalf("mode reply = %q", got)
 	}
+	// agy can leave plan mode itself; its current_mode_update reaches Rift as plan_mode false.
+	if err := s.Send(ctx, agent.UserInput{Text: "[[exitplan]]"}); err != nil {
+		t.Fatal(err)
+	}
+	evs = until(t, s, protocol.EventTurnDone)
+	if got := lastAssistant(evs); got != "已退出计划" {
+		t.Fatalf("exitplan reply = %q", got)
+	}
+	var left bool
+	for _, e := range evs {
+		if e.Type == protocol.EventPlanMode && !e.PlanMode {
+			left = true
+		}
+	}
+	if !left {
+		t.Fatalf("no plan_mode false event: %+v", evs)
+	}
 
 	// 4. Interrupt via session/cancel keeps session alive.
 	if err := s.Send(ctx, agent.UserInput{Text: "[[slow]]"}); err != nil {

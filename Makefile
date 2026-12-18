@@ -73,6 +73,7 @@ e2e: desktop-riftd web
 	go build -o bin/e2e/fake-tsapi ./test/fake-tsapi
 	go build -o bin/e2e/fake-anthropic ./test/fake-anthropic
 	go build -o bin/fakes/claude ./test/fake-agents/fakeclaude
+	go build -o bin/fakes/agy ./test/fake-agents/fakeagy
 	cd desktop && npm run package && npm run e2e
 
 # Runs CI (check + e2e) on a snapshot of the working tree via a temporary branch, then deletes the branch.

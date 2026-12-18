@@ -95,7 +95,7 @@
 | [0043](0043-background-and-side-question-panels.md) | 后台任务面板（经 Claude 读后台命令输出）和侧边追问面板（查询接口、问答存 SQLite） | 生效 |
 | [0044](0044-settings-nav.md) | 设置页改成左侧导航 + 右侧设置项：通用 / 项目 / 设备 / 账号 / 关于，搜索设置，⌘, 打开，本次运行内记住位置 | 生效 |
 | [0045](0045-sidebar-project-menu.md) | 左侧栏项目分组的悬停按钮和“更多操作”菜单；隐藏项目只存在桌面端 localStorage | 生效 |
-| [0046](0046-plan-mode.md) | 先出计划：新建任务和输入框可以让 Claude 进入计划模式，计划中一律逐个确认；EnterPlanMode 有专门的确认卡片 | 生效（新建任务的勾选框一条被 0082 取代） |
+| [0046](0046-plan-mode.md) | 先出计划：新建任务和输入框可以让 Claude 进入计划模式，计划中一律逐个确认；EnterPlanMode 有专门的确认卡片 | 生效（新建任务的勾选框一条被 0082 取代；“先出计划开关仅 Claude Code”被 0120 取代） |
 | [0047](0047-server-relay-optional-tailnet.md) | 服务端中转，tsnet 变成可选 | 生效 |
 | [0048](0048-device-key-mutual-tls.md) | 设备密钥与端到端双向 TLS 1.3（含加固项） | 生效 |
 | [0049](0049-token-binds-device-key.md) | 身份令牌绑定设备公钥 | 生效 |
@@ -128,7 +128,7 @@
 | [0077](0077-web-implementation.md) | 网页版的实现选择：网关密钥只在内存、进程内中转拨号、会话 Cookie 防跨站、网页随二进制 embed、界面同一份代码靠 `platform` 区分 | 生效（“模型供应商：网页上只显示说明、不能查看或修改”已被 0103、0110 取代） |
 | [0078](0078-message-not-taken.md) | 消息没被 Agent 收下就不算发出：释放 `client_msg_id` 让同一个 id 可以重发，排队消息 Agent 收下后才出队、没收下就留在队列并暂停 | 生效 |
 | [0079](0079-mentioned-image-previews.md) | 回答里提到的项目图片直接显示在所在段落后面；`send_image` 接受 SVG | 生效 |
-| [0080](0080-composer-one-line.md) | 任务页输入框工具栏保持一行：Agent 和模型合成一个菜单，权限只留图标，先出计划作为开关放进权限菜单；变窄时按顺序让位再用省略号（部分取代 0046 的输入框样式） | 生效（“新建任务页不受影响”一条被 0082 取代） |
+| [0080](0080-composer-one-line.md) | 任务页输入框工具栏保持一行：Agent 和模型合成一个菜单，权限只留图标，先出计划作为开关放进权限菜单；变窄时按顺序让位再用省略号（部分取代 0046 的输入框样式） | 生效（“新建任务页不受影响”一条被 0082 取代；“先出计划开关仅 Claude Code”被 0120 取代） |
 | [0081](0081-startup-page.md) | 桌面端启动页改为整窗品牌启动屏：分步显示进度和已等待秒数，按原因写说明，失败时出错步骤变红并给原因、打开日志和重试 | 生效 |
 | [0082](0082-new-task-composer.md) | 新建任务的输入框和任务页用同一套工具栏：弹出菜单、权限只留图标、先出计划放进权限菜单 | 生效（“额度”菜单和“Agent 和模型”按钮被 0090 取代） |
 | [0083](0083-provider-key-via-api-key-helper.md) | 供应商密钥放在 `RIFT_PROVIDER_API_KEY`，经 `--settings` 的 `apiKeyHelper` 交给 Claude Code，避免被用户 settings.json 里的 `ANTHROPIC_API_KEY` 覆盖（部分取代 0073） | 生效 |
@@ -167,3 +167,4 @@
 | [0117](0117-ci-android-signing.md) | GitHub Actions 用两套独立 Secrets 自动签名打包安卓测试版（`dev-build.yml` 用 `ANDROID_TEST_*`）和正式版（`release.yml` 用 `ANDROID_RELEASE_*`）；CI 禁止静默退回调试密钥，保留本地签名打包能力（部分取代 0026、0075，负责人 2026-12-17 确认） | 生效 |
 | [0118](0118-agent-startup-env.md) | Agent 启动环境初始化：设备默认 + 项目按 Agent 独立配置（Shell 脚本 fd3 `env -0` 捕获、串联继承、脱敏测试、保留决策 0071、桌面端与网页版设置页） | 生效 |
 | [0119](0119-tsnet-follows-system-routing.md) | riftd 里的 tsnet 不再把套接字绑定到默认路由的网卡（`netns.SetEnabled(false)`）：控制连接、DERP 连接和 UDP 套接字按系统路由走，开着透明代理（TUN 加虚构地址）的主机才连得上 Tailscale、加得进 tailnet；Rift 的 tsnet 是纯用户态成员，不存在 `netns` 要防的回环（负责人 2026-12-18 决定） | 生效 |
+| [0120](0120-agy-plan-toggle.md) | 任务页的“先出计划”开关对 agy 也显示，agy 的 ACP `current_mode_update` 同步到任务的计划状态；计划中一律询问不变 | 生效 |

@@ -1580,7 +1580,7 @@ export function TaskView(props: {
                           <PickMenu
                             label="权限模式"
                             className={task.plan_mode ? 'on' : ''}
-                            title={`权限：${modeName[task.permission_mode]}${task.plan_mode ? '；计划中：Claude 先写计划，你确认后再动手' : ''}`}
+                            title={`权限：${modeName[task.permission_mode]}${task.plan_mode ? '；计划中：先写计划，你确认后再动手' : ''}`}
                             disabled={disabled}
                             items={[
                               { kind: 'heading', label: '权限' },
@@ -1602,26 +1602,22 @@ export function TaskView(props: {
                                     ),
                                 }),
                               ),
-                              ...(task.agent === 'claude-code'
-                                ? ([
-                                    { kind: 'divider' },
-                                    {
-                                      kind: 'check',
-                                      label: '先出计划',
-                                      hint: '先写计划，你确认后再动手',
-                                      icon: 'plan',
-                                      checked: !!task.plan_mode,
-                                      onPick: () =>
-                                        run(() =>
-                                          window.rift.setPlanMode(
-                                            task.device,
-                                            task.id,
-                                            !task.plan_mode,
-                                          ),
-                                        ),
-                                    },
-                                  ] satisfies PickItem[])
-                                : []),
+                              { kind: 'divider' },
+                              {
+                                kind: 'check',
+                                label: '先出计划',
+                                hint: '先写计划，你确认后再动手',
+                                icon: 'plan',
+                                checked: !!task.plan_mode,
+                                onPick: () =>
+                                  run(() =>
+                                    window.rift.setPlanMode(
+                                      task.device,
+                                      task.id,
+                                      !task.plan_mode,
+                                    ),
+                                  ),
+                              },
                             ]}
                           >
                             <Icon

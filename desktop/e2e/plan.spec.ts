@@ -1,5 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { launch, openNewTask, type Rig, pick } from './launch';
+import {
+  addProfile,
+  launch,
+  openNewTask,
+  openSettings,
+  type Rig,
+  pick,
+} from './launch';
 
 let rig: Rig | undefined;
 test.afterEach(async () => {
@@ -52,6 +59,28 @@ test('a plan-first task waits for the plan, then leaves planning', async () => {
   await expect(card).toHaveCount(0);
   await reply(rig, '开始按计划做');
   await expectPlan(rig, false);
+});
+
+test('an agy task can leave planning from the permission menu', async () => {
+  const r = await launch();
+  rig = r;
+  const { page } = r;
+  await addProfile(r.socket, { agent: 'agy', name: 'Antigravity' });
+  await openSettings(page, 'Agent 配置');
+  await openNewTask(page);
+  await pick(page, 'Agent 配置', 'Antigravity');
+  await pick(page, '权限模式', '完全放行');
+  await togglePlan(rig);
+  await expectPlan(rig, true);
+  await page.getByLabel('要做的事').fill('你好');
+  await page.getByLabel('要做的事').press('Enter');
+  await reply(rig, 'agy收到：你好');
+  await expectPlan(rig, true);
+  await togglePlan(rig);
+  await expectPlan(rig, false);
+  await page.getByLabel('消息').fill('[[bash ls]]');
+  await page.getByLabel('消息').press('Enter');
+  await reply(rig, '执行成功：ls');
 });
 
 test('the composer switches planning on and off mid-task', async () => {
