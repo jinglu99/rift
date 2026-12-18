@@ -32,6 +32,9 @@ test('the file browser expands folders and previews code, images and Markdown', 
   const { page } = rig;
   fill(rig.workdir);
   await openNewTask(page);
+  await expect(
+    page.getByRole('button', { name: '项目', exact: true }),
+  ).toHaveAttribute('title', rig.workdir);
   await page.getByLabel('要做的事').fill('看看项目');
   await page.getByLabel('要做的事').press('Enter');
   await expect(page.locator('.head .title:visible')).toHaveText('看看项目');

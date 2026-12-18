@@ -335,8 +335,11 @@ test('管理项目… in new task opens 项目 and keeps the draft', async () =>
 
 test('a waiting task shows on the way back, and a narrow window folds the navigation into icons', async () => {
   rig = await launch();
-  const { page } = rig;
+  const { page, workdir } = rig;
   await openNewTask(page);
+  await expect(
+    page.getByRole('button', { name: '项目', exact: true }),
+  ).toHaveAttribute('title', workdir);
   await pick(page, '权限模式', '每次询问');
   await page.getByLabel('要做的事').fill('[[bash go test ./...]]');
   await page.getByLabel('要做的事').press('Enter');

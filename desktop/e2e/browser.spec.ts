@@ -64,8 +64,11 @@ async function openBrowser(page: Page) {
 test('opens a local page in the browser panel: address bar, back, forward, reload, kept per task', async () => {
   const host = await startSite();
   rig = await launch();
-  const { page } = rig;
+  const { page, workdir } = rig;
   await openNewTask(page);
+  await expect(
+    page.getByRole('button', { name: '项目', exact: true }),
+  ).toHaveAttribute('title', workdir);
   await page.getByLabel('要做的事').fill('预览');
   await page.getByLabel('要做的事').press('Enter');
   await expect(page.getByText('收到：预览')).toBeVisible();

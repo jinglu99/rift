@@ -146,6 +146,9 @@ test('shows images the agent returned: tool results and project images in replie
 
   // 1. A tool result with an image: expand the step, see the thumbnail, open the lightbox.
   await openNewTask(page);
+  await expect(
+    page.getByRole('button', { name: '项目', exact: true }),
+  ).toHaveAttribute('title', workdir);
   await page.getByLabel('要做的事').fill('[[image_result png,svg]]');
   await page.getByRole('button', { name: '开始' }).click();
   await expect(page.locator('.say')).toContainText('看完了');
@@ -188,6 +191,9 @@ test('shows an image the agent delivered with send_image and opens it large', as
     Buffer.from(onePixelBase64, 'base64'),
   );
   await openNewTask(page);
+  await expect(
+    page.getByRole('button', { name: '项目', exact: true }),
+  ).toHaveAttribute('title', workdir);
   await page.getByLabel('要做的事').fill('[[send_image out/chart.png]]');
   await page.getByRole('button', { name: '开始' }).click();
   await expect(page.getByText('发送图片 out/chart.png')).toBeVisible();
