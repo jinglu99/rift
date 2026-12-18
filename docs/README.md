@@ -52,6 +52,7 @@
 | [remote-chat-and-projects.md](plans/remote-chat-and-projects.md) | 对话可以用其他设备上的 Agent（含借用供应商）；给自己的其他设备添加项目（文件夹浏览框）（已完成，决策 0104、0105） |
 | [lazy-history.md](plans/lazy-history.md) | 任务历史按需加载：刷新只推任务列表，点开任务才拉历史（草稿，待确认） |
 | [fork-and-context.md](plans/fork-and-context.md) | 分叉对话（可选新建 worktree）、上下文用量、消息时间和运行时长（已确认，开发中） |
+| [worktree-tasks.md](plans/worktree-tasks.md) | 新建任务开 worktree、归档删 worktree、worktree 位置可换、对话可分叉（已完成，决策 0122） |
 | [devices-and-providers.md](plans/devices-and-providers.md) | 总体方案：设置页改版、设备设置、模型供应商转发与自动同步密钥、网页版一致（已完成，远程更新没做，决策 0106–0111） |
 | [device-rename.md](plans/device-rename.md) | 修改设备名，服务端为准（已完成，决策 0109） |
 | [device-settings.md](plans/device-settings.md) | 在设备页修改其他设备的设置、连接拓扑；远程更新为第二步（第一步已完成，远程更新没做，决策 0111） |

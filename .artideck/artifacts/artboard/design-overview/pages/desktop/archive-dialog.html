@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="../tokens.css" />
+<link rel="stylesheet" href="../desktop.css" />
+<style>
+  .main { position: relative; }
+  .ghostfeed { flex: 1; padding: 24px 32px; color: var(--color-text-tertiary); font: 400 13px/20px var(--font-body); }
+  .scrim { position: absolute; inset: 0; background: rgba(0,0,0,0.18); display: grid; place-items: center; }
+  .dlg { width: 420px; background: var(--color-surface); border: 0.5px solid var(--color-separator); border-radius: var(--radius-container); box-shadow: 0 16px 40px rgba(0,0,0,0.18); padding: 20px; }
+  .dlg h3 { margin: 0; font: 600 15px/22px var(--font-body); color: var(--color-text); }
+  .dlg .b { margin-top: 8px; font: 400 13px/20px var(--font-body); color: var(--color-text-secondary); }
+  .opt { margin: 12px 0 0 0; }
+  .opt .row { display: flex; align-items: center; gap: 6px; font: 400 12px/18px var(--font-body); color: var(--color-text-secondary); }
+  .opt .row.off { color: var(--color-text-tertiary); }
+  .opt .p { margin: 2px 0 0 20px; font: 400 12px/18px var(--font-mono); color: var(--color-text-tertiary); }
+  .opt .n { margin: 2px 0 0 20px; font: 400 12px/18px var(--font-body); color: var(--color-text-tertiary); }
+  .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+  .btn { height: 30px; padding: 0 12px; border-radius: var(--radius-control); font: 500 13px/30px var(--font-body); border: 0.5px solid var(--color-separator); background: var(--color-surface); color: var(--color-text); }
+  .btn.pri { background: var(--color-text); color: var(--color-surface); border-color: transparent; }
+</style>
+</head>
+<body>
+<div class="win">
+  <aside class="side" data-active="systemd"></aside>
+  <main class="main">
+    <div class="head"><span class="title" id="ttl">给 riftd 加 systemd 服务文件</span></div>
+    <div class="ghostfeed">……</div>
+    <div class="scrim"><div class="dlg" id="dlg"></div></div>
+  </main>
+</div>
+<script src="../sidebar.js"></script>
+<script>
+  // view: worktree (the task's worktree can be deleted), busy (another task still uses it), chat (a fork shares the chat's folder).
+  var v = (window.ryugiProps || {}).view || 'worktree';
+  var el = document.getElementById('dlg');
+  var acts = function (ok) { return '<div class="acts"><span class="btn">取消</span><span class="btn pri">' + ok + '</span></div>'; };
+  if (v === 'chat') {
+    document.getElementById('ttl').textContent = '帮我想想周末去哪玩（分叉）';
+    el.innerHTML = '<h3>归档「帮我想想周末去哪玩」？</h3>' +
+      '<div class="b">还有 1 个对话在用这个文件夹（~/Rift/chats/2026-12-18-3fa9c2e1），文件夹会保留。归档后只能查看聊天记录，不能再发消息。</div>' + acts('归档');
+  } else {
+    var busy = v === 'busy';
+    el.innerHTML = '<h3>归档「给 riftd 加 systemd 服务文件」？</h3>' +
+      '<div class="b">归档后可以在左侧栏底部的“已归档”里找回。</div>' +
+      '<div class="opt"><div class="row' + (busy ? ' off' : '') + '"><input type="checkbox"' + (busy ? ' disabled' : ' checked') + ' />同时删除 worktree 目录</div>' +
+      '<div class="p">~/Rift/worktrees/rift-3c1d2e/rift-systemd</div>' +
+      '<div class="n">' + (busy ? '还有 1 个任务在用这个 worktree，不能删除' : '里面有未提交的改动，删除后找不回。分支 rift/systemd 还没合并，会保留。') + '</div></div>' +
+      acts(busy ? '归档' : '归档并删除');
+  }
+</script>
+</body>
+</html>

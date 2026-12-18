@@ -165,6 +165,8 @@ if (!shared) {
 
   html += sec('对话文件夹', kv('folder-open', `<span class="mono2">${local ? '~/Rift/chats' : '/data/rift/chats'}</span>`, '每个对话在这里新建一个自己的文件夹（默认位置）', `<button class="sbtn">更改…</button><button class="ghost" style="font-size:12px">恢复默认</button>`), '', local ? '' : '只能从这台设备上的文件夹里选。');
 
+  html += sec('worktree 位置', kv('git-branch', `<span class="mono2">${local ? '~/Rift/worktrees' : '/data/rift/worktrees'}</span>`, '新建的 worktree 都放在这里，换位置不会搬动已有的（默认位置）', `<button class="sbtn">更改…</button><button class="ghost" style="font-size:12px">恢复默认</button>`), '', local ? '' : '只能从这台设备上的文件夹里选。');
+
   html += sec('后台服务', local
     ? kv('server', '后台服务 0.3.2', '随桌面端安装 · 已设为开机自启', '<span class="muted">随桌面端更新</span>')
     : kv('server', '后台服务 0.3.0', '安装脚本安装 · 已设为开机自启', ''));

@@ -1298,7 +1298,7 @@
       "page": "settings",
       "w": 1280,
       "h": 1900,
-      "title": "设备详情 · 其他设备：改名、状态（负载、连接方式和直连的对端地址、IP 地址）、Agent、项目、模型供应商路由、对话文件夹、后台服务、终端",
+      "title": "设备详情 · 其他设备：改名、状态（负载、连接方式和直连的对端地址、IP 地址）、Agent、项目、模型供应商路由、对话文件夹、worktree 位置、后台服务、终端",
       "props": {
         "view": "other"
       },
@@ -1394,6 +1394,66 @@
       },
       "x": 2400,
       "y": 16800
+    },
+    "d-new-worktree": {
+      "file": "pages/desktop/new.html",
+      "w": 1280,
+      "h": 800,
+      "title": "新建任务 · 打开「新建 worktree」：填新分支名、选基于哪个分支（决策 0122）",
+      "props": {
+        "worktree": true
+      },
+      "page": "desktop",
+      "x": 2720,
+      "y": 3625
+    },
+    "d-wt-archive": {
+      "file": "pages/desktop/archive-dialog.html",
+      "w": 1280,
+      "h": 800,
+      "title": "归档 worktree 任务 · 可勾选同时删除 worktree，说明会丢什么、分支会不会删",
+      "props": {
+        "view": "worktree"
+      },
+      "page": "desktop",
+      "x": 0,
+      "y": 13657
+    },
+    "d-wt-archive-busy": {
+      "file": "pages/desktop/archive-dialog.html",
+      "w": 1280,
+      "h": 800,
+      "title": "归档 worktree 任务 · 别的任务还在用这个 worktree 时不能删",
+      "props": {
+        "view": "busy"
+      },
+      "page": "desktop",
+      "x": 1360,
+      "y": 13657
+    },
+    "d-chat-fork-archive": {
+      "file": "pages/desktop/archive-dialog.html",
+      "w": 1280,
+      "h": 800,
+      "title": "对话分叉后共用文件夹 · 归档时文件夹保留，最后一个归档才删",
+      "props": {
+        "view": "chat"
+      },
+      "page": "desktop",
+      "x": 2720,
+      "y": 13657
+    },
+    "doc-worktree-tasks": {
+      "file": "pages/docs/doc.html",
+      "page": "docs",
+      "w": 640,
+      "h": 557,
+      "title": "文档 · worktree-tasks",
+      "props": {
+        "doc": "worktree-tasks"
+      },
+      "x": 1440,
+      "y": 1131
     }
   },
   "groups": {
@@ -1405,7 +1465,8 @@
         "doc-agent-profiles",
         "doc-agent-extensions",
         "doc-devices-and-providers",
-        "doc-agent-startup-env"
+        "doc-agent-startup-env",
+        "doc-worktree-tasks"
       ]
     },
     "m-home": {
@@ -1479,7 +1540,8 @@
         "d-new-project",
         "d-new-manage",
         "d-ap-menu",
-        "d-ap-none"
+        "d-ap-none",
+        "d-new-worktree"
       ],
       "columns": 3
     },
@@ -1656,6 +1718,15 @@
         "d-env-project",
         "d-env-test"
       ]
+    },
+    "d-g-worktree": {
+      "title": "worktree 与分叉（决策 0122）",
+      "boards": [
+        "d-wt-archive",
+        "d-wt-archive-busy",
+        "d-chat-fork-archive"
+      ],
+      "columns": 3
     }
   },
   "notes": {

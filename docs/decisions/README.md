@@ -144,8 +144,8 @@
 | [0093](0093-stream-skips-raw.md) | `/v1/events` 重放和实时推送都不发 `raw` 事件（仍保存，`GET /v1/tasks/{id}/events` 照常返回）；Claude Code 的 `system/thinking_tokens` 解析时直接丢弃，不再保存 | 生效 |
 | [0094](0094-server-download-by-release-tag.md) | rift-server 生成的安装命令按构建时的发布标签（`RELEASE_TAG`，默认 `dev-build`，正式版流水线传 `v<版本>`）选下载地址，不再按版本号拼，dev 版服务端不会再指向旧正式版（部分取代 0020） | 生效 |
 | [0095](0095-lazy-task-history.md) | `/v1/events` 先发全部任务快照，只补发 `since` 里任务的事件；点开任务时由持有游标的一方分页拉完整历史并推进游标，拉取中重连就重拉；游标清空后首次连上发 `reset`；手机端自动拉等待审批任务的历史；`protocol.Version` 改为 3，不兼容旧版（负责人 2026-12-16 确认） | 生效 |
-| [0096](0096-fork-conversation.md) | 分叉对话：只在一轮结束处分叉，复制历史和附件到新任务，第一条消息时用 `--resume --fork-session --resume-session-at` 恢复；只支持本机 Claude Code、不支持对话任务；被分享用户可分叉到同一目录（复制历史部分负责人确认） | 生效 |
-| [0097](0097-fork-worktree.md) | 分叉可新建 git worktree：放 `~/Rift/worktrees/<项目>-<哈希>/<分支>`，默认带上未提交的改动，只限设备主人；访问范围按对话文件夹，项目移出白名单后 worktree 任务也不能再用；git 不经 shell、失败回滚（位置和带改动负责人确认） | 生效 |
+| [0096](0096-fork-conversation.md) | 分叉对话：只在一轮结束处分叉，复制历史和附件到新任务，第一条消息时用 `--resume --fork-session --resume-session-at` 恢复；只支持本机 Claude Code、不支持对话任务；被分享用户可分叉到同一目录（复制历史部分负责人确认） | 部分被 0122 取代（对话也能分叉） |
+| [0097](0097-fork-worktree.md) | 分叉可新建 git worktree：放 `~/Rift/worktrees/<项目>-<哈希>/<分支>`，默认带上未提交的改动，只限设备主人；访问范围按对话文件夹，项目移出白名单后 worktree 任务也不能再用；git 不经 shell、失败回滚（位置和带改动负责人确认） | 部分被 0122 取代（新建任务也能开、归档可删、位置可换） |
 | [0098](0098-context-usage-and-turn-time.md) | 上下文用量读 Claude 的 `get_context_usage`，每轮存一次、`/context` 实时读；运行时长包括等审批，只在客户端算 | 生效 |
 | [0099](0099-agent-install.md) | 一键安装 Agent：设备主人在设置里安装 Claude Code / agy，riftd 下载写死的官方脚本交给 bash、装到 `~/.local/bin`，命令查找兜底 `~/.local/bin`；登录用只跑登录命令的终端 | 生效 |
 | [0100](0100-provider-home-adoption.md) | 模型供应商的原始设备离开账号（被移除或重新加入换了 ID）后，读到列表时由手上有它密钥的设备把原始设备改成自己；还没读到账号设备时不接手，抢输了不影响读取 | 生效 |
@@ -169,3 +169,4 @@
 | [0119](0119-tsnet-follows-system-routing.md) | riftd 里的 tsnet 不再把套接字绑定到默认路由的网卡（`netns.SetEnabled(false)`）：控制连接、DERP 连接和 UDP 套接字按系统路由走，开着透明代理（TUN 加虚构地址）的主机才连得上 Tailscale、加得进 tailnet；Rift 的 tsnet 是纯用户态成员，不存在 `netns` 要防的回环（负责人 2026-12-18 决定） | 生效 |
 | [0120](0120-agy-plan-toggle.md) | 任务页的“先出计划”开关对 agy 也显示，agy 的 ACP `current_mode_update` 同步到任务的计划状态；计划中一律询问不变 | 生效 |
 | [0121](0121-device-addresses.md) | 设备在 `/v1/info` 里上报自己的地址（`addresses`：tailnet 在前，然后是网卡和 VPN 的 IPv4 地址，带网卡名；新包 `internal/deviceaddr`），网卡地址只给设备主人，被分享的用户只得到 tailnet 地址；经 tailnet 直连时设备目录记下对端地址（`direct_addr`）；设备页和拓扑图显示地址、点一下复制；只新增字段，`protocol.Version` 不变（负责人 2026-12-18 确认） | 生效 |
+| [0122](0122-worktree-on-new-task.md) | 新建任务可开 worktree 并选基于哪个分支（本地或远程跟踪分支，不联网）；归档 worktree 任务时可删 worktree，已合并的分支一起删、没合并的保留；worktree 位置可在设备页换；对话可像 `/branch` 一样直接分叉出共用文件夹的新对话，最后一个归档时才删文件夹（部分取代 0096、0097，负责人 2026-12-18 确认） | 生效 |

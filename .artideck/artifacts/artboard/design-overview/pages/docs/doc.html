@@ -114,6 +114,20 @@ const DOCS = {
     plan: "docs/artideck/specs/2026-12-17-agent-startup-env-design.md · 决策 0118",
     boards: "「桌面端 · 设置」的 Agent 启动环境（原讨论画板 agent-startup-env）",
     done: "已实现（2026-12-17，决策 0118）"
+  },
+  "worktree-tasks": {
+    title: "新建任务开 worktree、归档删 worktree、worktree 位置可换、对话可分叉",
+    goal: "新建任务时就能在独立分支目录里工作，做完归档时顺手清理；对话像 /branch 一样直接分出带着记录的新对话。",
+    decided: [
+      "新建任务的「新建 worktree」默认关；基于本地或远程跟踪分支，不联网；带上未提交的改动只在基于当前分支时出现",
+      "归档 worktree 任务时可勾选删除 worktree：已合并的分支一起删，没合并的保留；别的任务还在用时不能删",
+      "worktree 位置在设备页改，不能放在项目或对话文件夹里，已有的不搬；被分享的用户碰不到任何 worktree",
+      "对话的分叉不弹框，新对话和原对话共用文件夹，最后一个归档时才删文件夹",
+      "归档整个项目、项目免打扰也覆盖它的 worktree 任务"
+    ],
+    plan: "docs/plans/worktree-tasks.md · 决策 0122",
+    boards: "「桌面端 · 任务」的新建任务和 worktree 与分叉分组；「桌面端 · 设置」的设备详情",
+    done: "已实现（2026-12-18，决策 0122）"
   }
 };
 const d = DOCS[(window.ryugiProps || {}).doc] || DOCS["pure-chat"];
