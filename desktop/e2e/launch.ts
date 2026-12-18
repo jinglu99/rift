@@ -335,13 +335,22 @@ async function startNetwork(
 // Starts a rift-server and riftd (unless withRiftd is false) on a scratch socket with fake agents and
 // one allowed working directory, then the packaged app. riftd is logged in as the admin on its first
 // start unless loggedIn is false. With fake, a stand-in riftd (fake-riftd.ts) answers on the socket instead.
-// riftdArgs go to this device's riftd; noAgents leaves the fake agents off its PATH.
+// riftdArgs go to this device's riftd; noAgents leaves the fake agents off its PATH; setup prepares the
+// working directory before the app mounts, so pages that read it once see the state they start with.
 export async function launch({
   withRiftd = true,
   loggedIn = true,
   fake = false,
   riftdArgs = [] as string[],
   noAgents = false,
+  setup,
+}: {
+  withRiftd?: boolean;
+  loggedIn?: boolean;
+  fake?: boolean;
+  riftdArgs?: string[];
+  noAgents?: boolean;
+  setup?: (workdir: string) => void;
 } = {}): Promise<
   Rig & { network?: Network; socket: string; fake?: FakeRiftd }
 > {
@@ -350,6 +359,7 @@ export async function launch({
   const socket = path.join(dir, 'riftd.sock');
   const workdir = path.join(dir, 'proj');
   fs.mkdirSync(workdir);
+  setup?.(workdir);
   const procs: ChildProcess[] = [];
   let riftd: Device | null = null;
   const net = fake ? undefined : await startNetwork(dir, procs);

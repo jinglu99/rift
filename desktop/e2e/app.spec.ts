@@ -1273,23 +1273,27 @@ test('the composer picks Agent and model in one menu, and permission behind its 
 });
 
 test('a new task can start in its own worktree from a chosen branch, and archiving can delete that worktree', async () => {
-  rig = await launch();
-  const { page, workdir } = rig;
-  const git = (...args: string[]) =>
+  const git = (cwd: string, ...args: string[]) =>
     execFileSync(
       'git',
       ['-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com', ...args],
-      { cwd: workdir, env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' } },
+      { cwd, env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' } },
     );
-  git('init', '-q', '-b', 'main');
-  fs.writeFileSync(path.join(workdir, 'a.txt'), 'one\n');
-  git('add', '-A');
-  git('commit', '-qm', 'init');
-  git('switch', '-q', '-c', 'dev');
-  fs.writeFileSync(path.join(workdir, 'dev.txt'), 'dev\n');
-  git('add', '-A');
-  git('commit', '-qm', 'dev');
-  git('switch', '-q', 'main');
+  // The repo is ready before the app starts so the new-task page reads it once and sees main.
+  rig = await launch({
+    setup: (dir) => {
+      git(dir, 'init', '-q', '-b', 'main');
+      fs.writeFileSync(path.join(dir, 'a.txt'), 'one\n');
+      git(dir, 'add', '-A');
+      git(dir, 'commit', '-qm', 'init');
+      git(dir, 'switch', '-q', '-c', 'dev');
+      fs.writeFileSync(path.join(dir, 'dev.txt'), 'dev\n');
+      git(dir, 'add', '-A');
+      git(dir, 'commit', '-qm', 'dev');
+      git(dir, 'switch', '-q', 'main');
+    },
+  });
+  const { page, workdir } = rig;
 
   await openNewTask(page);
   await expect(
@@ -1334,7 +1338,9 @@ test('a new task can start in its own worktree from a chosen branch, and archivi
   await dialog.getByRole('button', { name: '归档并删除' }).click();
   await expect(dialog).toHaveCount(0);
   await expect.poll(() => fs.existsSync(dir)).toBe(false);
-  expect(git('branch', '--list', 'rift/new').toString()).toContain('rift/new');
+  expect(git(workdir, 'branch', '--list', 'rift/new').toString()).toContain(
+    'rift/new',
+  );
 });
 
 test('a chat forks straight into a new chat that shares its folder, as /branch does', async () => {
