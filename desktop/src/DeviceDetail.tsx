@@ -1,12 +1,12 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
+  connectionText,
   deviceHead,
   deviceNameError,
   deviceTag,
   pathDetail,
   pathName,
   relayAllowed,
-  rttText,
   serviceLabel,
   terminalAllowed,
 } from '../../shared/devices';
@@ -25,6 +25,7 @@ import {
   createDeviceAgentEnvController,
   type DeviceAgentEnvSnapshot,
 } from './AgentEnv';
+import { AddressChips } from './Addresses';
 import { AgentSetup } from './AgentSetup';
 import { ConfirmDialog } from './ConfirmDialog';
 import { deviceIcon, Meters } from './Devices';
@@ -569,11 +570,13 @@ export function DeviceDetail(props: {
             <div className="gr">
               连接方式
               <span className="v" title={pathDetail(d.path)}>
-                {[pathName(d.path), rttText(d.rtt_ms), pathDetail(d.path)]
-                  .filter(Boolean)
-                  .join(' · ')}
+                {connectionText(d)}
               </span>
             </div>
+          )}
+          {/* A device on an old riftd reports none, and then there is no row at all. */}
+          {(d.info.addresses ?? []).length > 0 && (
+            <AddressChips list={d.info.addresses ?? []} />
           )}
         </Block>
       )}

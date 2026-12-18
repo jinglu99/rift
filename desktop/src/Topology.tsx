@@ -1,5 +1,10 @@
 import { useState } from 'react';
-import { topology, type TopoNode } from '../../shared/devices';
+import {
+  preferredAddress,
+  topology,
+  type TopoNode,
+} from '../../shared/devices';
+import { useCopied } from './Addresses';
 import { deviceIcon } from './Devices';
 import { Icon } from './Icon';
 import type { Device } from '../../shared/types';
@@ -26,14 +31,43 @@ const wayClass = (d: Device) =>
         ? 'srv'
         : 'unk';
 
+// An address under a node's name. The node around it opens the device; the address itself is for copying.
+function Address(props: {
+  ip: string;
+  x: number;
+  y: number;
+  anchor: 'start' | 'middle' | 'end';
+  copied: boolean;
+  onCopy: (ip: string) => void;
+}) {
+  return (
+    <text
+      className={`tn-ip${props.copied ? ' done' : ''}`}
+      x={props.x}
+      y={props.y}
+      textAnchor={props.anchor}
+      onClick={(e) => {
+        e.stopPropagation();
+        props.onCopy(props.ip);
+      }}
+    >
+      {props.copied ? '已复制' : props.ip}
+    </text>
+  );
+}
+
 function Node(props: {
   n: TopoNode;
   side: 'off' | 'on';
+  copied: string;
+  onCopy: (ip: string) => void;
   onOpen: (device: string) => void;
 }) {
   const { n, side } = props;
   const name = n.d.info.name || n.d.info.device_id;
   const x = side === 'on' ? onTile : offTile;
+  const tx = side === 'on' ? x + tile / 2 + 12 : x - tile / 2 - 14;
+  const anchor = side === 'on' ? 'start' : 'end';
   const open = () => props.onOpen(n.d.info.device_id);
   return (
     <g
@@ -61,36 +95,39 @@ function Node(props: {
       <g transform={`translate(${x - 9} ${n.y - 9})`}>
         <Icon name={deviceIcon(n.d)} size={18} />
       </g>
-      <text
-        className="tn-n"
-        x={side === 'on' ? x + tile / 2 + 12 : x - tile / 2 - 14}
-        y={n.y - 3}
-        textAnchor={side === 'on' ? 'start' : 'end'}
-      >
+      <text className="tn-n" x={tx} y={n.y - 3} textAnchor={anchor}>
         {short(name, side === 'on' ? 14 : 12)}
       </text>
-      <text
-        className="tn-s"
-        x={side === 'on' ? x + tile / 2 + 12 : x - tile / 2 - 14}
-        y={n.y + 13}
-        textAnchor={side === 'on' ? 'start' : 'end'}
-      >
+      <text className="tn-s" x={tx} y={n.y + 13} textAnchor={anchor}>
         {n.sub}
       </text>
+      {n.ip && (
+        <Address
+          ip={n.ip}
+          x={tx}
+          y={n.y + 29}
+          anchor={anchor}
+          copied={props.copied === n.ip}
+          onCopy={props.onCopy}
+        />
+      )}
     </g>
   );
 }
 
 // How this computer reaches each of the other devices (DS-6): offline ones on the left, online ones on the right
-// grouped by the way, each line saying the way and the latest round trip.
+// grouped by the way, each line saying the way and the latest round trip. An online node says where it is, and a
+// direct line the address it runs over (decision 0120).
 export function Topology(props: {
   devices: Device[];
   now: Date;
   onOpen: (device: string) => void;
 }) {
   const [showOff, setShowOff] = useState(true);
+  const [copied, copy] = useCopied();
   const t = topology(props.devices, props.now, showOff);
   const me = props.devices.find((d) => d.local);
+  const meIP = me ? preferredAddress(me) : '';
   const off = t.offline?.nodes.length ?? 0;
   const empty = !t.groups.length && !off && !t.hiddenOffline;
   return (
@@ -136,6 +173,8 @@ export function Topology(props: {
               key={n.d.info.device_id}
               n={n}
               side="off"
+              copied={copied}
+              onCopy={copy}
               onOpen={props.onOpen}
             />
           ))}
@@ -165,11 +204,28 @@ export function Topology(props: {
             ),
           )}
           {t.groups.flatMap((g) =>
+            g.nodes.map((n) =>
+              n.under ? (
+                <text
+                  key={`u-${n.d.info.device_id}`}
+                  className="tle"
+                  x={onTile - tile / 2 - 10}
+                  y={n.y > t.cy ? n.y + 31 : n.y - 22}
+                  textAnchor="end"
+                >
+                  {n.under}
+                </text>
+              ) : null,
+            ),
+          )}
+          {t.groups.flatMap((g) =>
             g.nodes.map((n) => (
               <Node
                 key={n.d.info.device_id}
                 n={n}
                 side="on"
+                copied={copied}
+                onCopy={copy}
                 onOpen={props.onOpen}
               />
             )),
@@ -198,6 +254,16 @@ export function Topology(props: {
             <text className="tn-s" x={cx} y={t.cy + ring + 42}>
               本机
             </text>
+            {meIP && (
+              <Address
+                ip={meIP}
+                x={cx}
+                y={t.cy + ring + 60}
+                anchor="middle"
+                copied={copied === meIP}
+                onCopy={copy}
+              />
+            )}
           </g>
         </svg>
       )}

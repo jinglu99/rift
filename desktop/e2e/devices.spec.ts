@@ -117,8 +117,39 @@ test("another device's page renames it, runs a provider there directly, and the 
   await expect(topo).toContainText(
     /(点对点|Tailscale 中转|服务端中转) · \d+ ms/,
   );
+
+  // Each online node says where it is: the address the device reported, and clicking it copies rather than opens.
+  type Reported = {
+    local: boolean;
+    info: { name: string; addresses?: { ip: string }[] | null };
+  };
+  const reported = async (pick: (d: Reported) => boolean) => {
+    const list = (await riftdCall(rig.socket, 'GET', '/v1/devices'))
+      .data as Reported[];
+    return (list.find(pick)?.info.addresses ?? []).map((a) => a.ip);
+  };
+  const boxAddresses = await reported((d) => d.info.name === 'gpu-box');
+  expect(boxAddresses.length).toBeGreaterThan(0);
+  const startsWith = (ip: string) => new RegExp(`^${ip.replace(/\./g, '\\.')}`);
+  const gpuAddress = topo
+    .getByRole('button', { name: '打开 gpu-box' })
+    .locator('.tn-ip');
+  await expect(gpuAddress).toHaveText(boxAddresses[0], { timeout: 20_000 });
+  await expect(
+    topo.getByRole('button', { name: '打开本机' }).locator('.tn-ip'),
+  ).toHaveText((await reported((d) => d.local))[0]);
+  await gpuAddress.click();
+  await expect(gpuAddress).toHaveText('已复制');
+  await expect(topo).toBeVisible();
+
+  // Its page lists every address it reported, each one there to click for a copy.
   await topo.getByRole('button', { name: '打开 gpu-box' }).click();
   await expect(pageTitle(page)).toHaveText('gpu-box');
+  const chips = detail.locator('.ip-row .ip');
+  await expect(detail.locator('.ip-row')).toContainText('IP 地址');
+  await expect(chips).toHaveText(boxAddresses.map(startsWith));
+  await chips.first().click();
+  await expect(chips.first()).toHaveClass(/\bdone\b/);
 
   // Offline devices sit on the left and can be folded away.
   await page.getByRole('button', { name: '返回设备' }).click();

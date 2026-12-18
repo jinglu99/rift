@@ -3,6 +3,7 @@ import type {
   AgentInfo,
   ConnectionPath,
   Device,
+  DeviceAddress,
   DeviceSettings,
   LocalAccount,
   ServiceInfo,
@@ -214,6 +215,34 @@ export function pathDetail(path?: ConnectionPath): string {
   }
 }
 
+// connectionText is what the connection row on a device's page says: the way, the latest round trip, the address a
+// direct way runs over, and what the way means.
+export function connectionText(d: Device): string {
+  return [
+    pathName(d.path),
+    rttText(d.rtt_ms),
+    d.path === 'direct' ? d.direct_addr : undefined,
+    pathDetail(d.path),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+const isIPv4 = (ip: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(ip);
+
+// preferredAddress is the one address worth showing where there is room for one: the device's tailnet IPv4 address,
+// or else the first address of its interfaces (decision 0120).
+export function preferredAddress(d: Device): string {
+  const list = d.info.addresses ?? [];
+  const v4 = (a: DeviceAddress) => isIPv4(a.ip);
+  return (
+    (
+      list.find((a) => a.kind === 'tailnet' && v4(a)) ??
+      list.find((a) => a.kind === 'lan' && v4(a))
+    )?.ip ?? ''
+  );
+}
+
 export function serverCapabilitiesLabel(a: LocalAccount): string {
   if (a.server_tailnet && a.server_relay)
     return '直连（Tailscale） / 服务端中转';
@@ -234,7 +263,15 @@ export function topoLabel(d: Device): string {
   return way ? [way.line, rttText(d.rtt_ms)].filter(Boolean).join(' · ') : '';
 }
 
-export type TopoNode = { d: Device; y: number; sub: string; label: string };
+// under is the second line under label: the address a direct line runs over. ip is the device's preferredAddress.
+export type TopoNode = {
+  d: Device;
+  y: number;
+  sub: string;
+  label: string;
+  ip: string;
+  under: string;
+};
 export type TopoGroup = { title: string; y: number; nodes: TopoNode[] };
 export type Topology = {
   height: number;
@@ -268,6 +305,9 @@ export function topology(
         ? ago(d.last_seen, now)
         : '离线',
     label: topoLabel(d),
+    // An offline device's address may have changed since it was last heard from, so it is not shown.
+    ip: d.online ? preferredAddress(d) : '',
+    under: d.path === 'direct' ? (d.direct_addr ?? '') : '',
   });
   const ways = [
     ...topoWays,
@@ -310,8 +350,10 @@ export function topology(
     g.y += shift;
     for (const n of g.nodes) n.y += shift;
   }
+  // This device's own address, when it has one, is a third line under its name.
+  const me = list.find((d) => d.local);
   const bottoms = [
-    mid + shift + 100,
+    mid + shift + 100 + (me && preferredAddress(me) ? 18 : 0),
     ...[...groups, ...(offline ? [offline] : [])].map(
       (g) => g.nodes[g.nodes.length - 1].y + 30,
     ),

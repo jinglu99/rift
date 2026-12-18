@@ -3,6 +3,7 @@ import {
   agentLabel,
   agentStatus,
   ago,
+  connectionText,
   deviceCounts,
   deviceHead,
   deviceMeta,
@@ -16,6 +17,7 @@ import {
   meters,
   pathBadge,
   pathDetail,
+  preferredAddress,
   serverCapabilitiesLabel,
   platformName,
   sortDevices,
@@ -23,7 +25,7 @@ import {
   topology,
   topoLabel,
 } from '../../shared/devices';
-import type { Device } from '../../shared/types';
+import type { Device, DeviceAddress } from '../../shared/types';
 
 const now = new Date('2026-12-14T12:00:00Z');
 
@@ -448,5 +450,147 @@ describe('topology', () => {
     const t = topology([at('mbp', { local: true })], now, true);
     expect(t.groups).toEqual([]);
     expect(t.offline).toBeNull();
+  });
+
+  const withAddresses = (
+    d: Device,
+    addresses: DeviceAddress[] | undefined,
+    over: Partial<Device> = {},
+  ): Device => ({ ...d, info: { ...d.info, addresses }, ...over });
+  const tailnet = (ip: string): DeviceAddress => ({
+    kind: 'tailnet',
+    ip,
+  });
+  const lan = (ip: string, i: string): DeviceAddress => ({
+    kind: 'lan',
+    ip,
+    interface: i,
+  });
+  const nodeOf = (t: ReturnType<typeof topology>, name: string) =>
+    [...t.groups.flatMap((g) => g.nodes), ...(t.offline?.nodes ?? [])].find(
+      (n) => n.d.info.name === name,
+    )!;
+
+  it('gives each online node one address to show, and a direct line the address it runs over', () => {
+    const t = topology(
+      [
+        withAddresses(at('mbp', { local: true }), [tailnet('100.101.102.103')]),
+        withAddresses(
+          at('gpu'),
+          [tailnet('fd7a:115c:a1e0::1'), lan('192.168.0.6', 'ens18')],
+          { path: 'direct', rtt_ms: 16, direct_addr: '192.168.0.6:34599' },
+        ),
+        withAddresses(at('office'), [tailnet('100.68.12.9')], {
+          path: 'server_relay',
+          rtt_ms: 48,
+          direct_addr: '192.168.0.6:34599',
+        }),
+        withAddresses(at('nas'), [tailnet('100.64.0.9')], {
+          online: false,
+          last_seen: '2026-12-14T10:00:00Z',
+        }),
+        at('old'),
+      ],
+      now,
+      true,
+    );
+    expect(nodeOf(t, 'gpu').ip).toBe('192.168.0.6');
+    expect(nodeOf(t, 'gpu').under).toBe('192.168.0.6:34599');
+    // An address in use means nothing under a relayed line, whatever was left over.
+    expect(nodeOf(t, 'office').ip).toBe('100.68.12.9');
+    expect(nodeOf(t, 'office').under).toBe('');
+    // An offline device's address may have changed by now; an old riftd reports none.
+    expect(nodeOf(t, 'nas').ip).toBe('');
+    expect(nodeOf(t, 'old').ip).toBe('');
+  });
+
+  it('leaves room under this device for its own address', () => {
+    const bare = topology(
+      [at('mbp', { local: true }), at('gpu', { path: 'direct' })],
+      now,
+      true,
+    );
+    const own = topology(
+      [
+        withAddresses(at('mbp', { local: true }), [tailnet('100.101.102.103')]),
+        at('gpu', { path: 'direct' }),
+      ],
+      now,
+      true,
+    );
+    expect(own.height).toBe(bare.height + 18);
+  });
+});
+
+describe('preferredAddress', () => {
+  const reporting = (addresses: DeviceAddress[] | undefined): Device => ({
+    ...dev(),
+    info: { ...dev().info, addresses },
+  });
+  const tailnet = (ip: string): DeviceAddress => ({ kind: 'tailnet', ip });
+  const lan = (ip: string, i: string): DeviceAddress => ({
+    kind: 'lan',
+    ip,
+    interface: i,
+  });
+
+  it('takes the tailnet IPv4 address', () => {
+    expect(
+      preferredAddress(
+        reporting([
+          tailnet('fd7a:115c:a1e0::6f12:a1c4'),
+          tailnet('100.84.231.14'),
+          lan('192.168.0.6', 'ens18'),
+        ]),
+      ),
+    ).toBe('100.84.231.14');
+  });
+
+  it('falls back to the first interface address', () => {
+    expect(
+      preferredAddress(
+        reporting([
+          tailnet('fd7a:115c:a1e0::6f12:a1c4'),
+          lan('192.168.0.6', 'ens18'),
+          lan('10.7.7.5', 'utun5'),
+        ]),
+      ),
+    ).toBe('192.168.0.6');
+  });
+
+  it('is empty without an IPv4 address to show', () => {
+    expect(
+      preferredAddress(reporting([tailnet('fd7a:115c:a1e0::6f12:a1c4')])),
+    ).toBe('');
+    expect(preferredAddress(reporting([]))).toBe('');
+    expect(preferredAddress(reporting(undefined))).toBe('');
+  });
+});
+
+describe('connectionText', () => {
+  it('says the way, the round trip, the address a direct way runs over, and what the way means', () => {
+    expect(
+      connectionText(
+        dev({ path: 'direct', rtt_ms: 13, direct_addr: '192.168.0.6:34599' }),
+      ),
+    ).toBe('点对点直连 · 13 ms · 192.168.0.6:34599 · 两台设备直接通信');
+    expect(connectionText(dev({ path: 'direct', rtt_ms: 13 }))).toBe(
+      '点对点直连 · 13 ms · 两台设备直接通信',
+    );
+    // Left over from a time it was direct: a relayed way has no address of its own.
+    expect(
+      connectionText(
+        dev({
+          path: 'server_relay',
+          rtt_ms: 92,
+          direct_addr: '192.168.0.6:34599',
+        }),
+      ),
+    ).toBe('服务端中转 · 92 ms · 经服务端中转，通信全程加密，服务端看不到内容');
+    expect(
+      connectionText(
+        dev({ path: undefined, direct_addr: '192.168.0.6:34599' }),
+      ),
+    ).toBe('');
   });
 });

@@ -4120,3 +4120,86 @@ input.pv-fi:focus,
 .tn.me:focus-visible .tme-ring {
   stroke-width: 3;
 }
+/* Where a device is: its address under its name on the topology, to click for a copy (decision 0120). */
+.tn-ip {
+  font: 400 11px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  fill: var(--color-ink-2);
+  cursor: copy;
+  /* The node takes clicks between what it paints, so without this a click between two digits would open the device. */
+  pointer-events: bounding-box;
+}
+.tn-ip:hover {
+  fill: var(--color-ink);
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+.tn-ip.done {
+  fill: var(--color-done);
+  cursor: default;
+}
+/* On the address the node is not the thing being pointed at. */
+.tn:has(.tn-ip:hover) .tn-tile {
+  stroke: var(--color-ink-3);
+  stroke-width: 1.5;
+}
+.tn.me:has(.tn-ip:hover) .tme-ring {
+  stroke-width: 2;
+}
+/* The address a direct line runs over, the second line under what the line says. */
+.tle {
+  font: 400 11px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  fill: var(--color-ink-3);
+}
+
+/* The addresses a device reports of itself on its page, one label each (artboard settings-redesign addr-a). */
+.gr.ip-row {
+  align-items: baseline;
+}
+.ips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: max-content;
+  max-width: 600px;
+  margin-left: auto;
+}
+.ip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 6px;
+  background: var(--color-surface);
+  font: 400 13px/18px var(--font-mono);
+  color: var(--color-ink-2);
+  white-space: nowrap;
+}
+.ip small {
+  font: 400 11px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.ip svg {
+  color: var(--color-ink-3);
+  opacity: 0;
+}
+.ip:hover,
+.ip:focus-visible {
+  border-color: var(--color-border-strong);
+  color: var(--color-ink);
+  outline: none;
+}
+.ip:hover svg,
+.ip:focus-visible svg,
+.ip.done svg {
+  opacity: 1;
+}
+.ip.done {
+  border-color: var(--color-done);
+  color: var(--color-ink);
+}
+.ip.done svg {
+  color: var(--color-done);
+}
