@@ -91,7 +91,9 @@ func HostReadRoots(home string) []string {
 }
 
 // HostSwitch says whether tasks also load what the agents installed on this device themselves.
-type HostSwitch interface{ HostAllowed() bool }
+type HostSwitch interface {
+	HostAllowed(kind protocol.AgentKind) bool
+}
 
 // Provider hands tasks what they load: the owner's library and switch, or for a shared user's task nothing but the host hidden.
 type Provider struct {
@@ -105,7 +107,7 @@ func (p Provider) ForTask(ctx context.Context, kind protocol.AgentKind, owner bo
 	if !owner {
 		return HostOnly(p.Home), nil
 	}
-	return p.Lib.ForTask(ctx, p.Home, kind, p.Settings.HostAllowed())
+	return p.Lib.ForTask(ctx, p.Home, kind, p.Settings.HostAllowed(kind))
 }
 
 // HostOnly hides what Claude installed here and adds nothing.

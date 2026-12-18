@@ -74,7 +74,10 @@ type Device struct {
 // missing field is left as it is, and RelayProviders changes only the providers it names.
 type DeviceSettings struct {
 	// HostExtensions lets tasks also load the skills, plugins and MCP servers the agents installed here; nil means no.
+	// It is on when it is on for any agent; HostExtensionsAgents says which (decision 0123). Writing it sets every agent.
 	HostExtensions *bool `json:"host_extensions,omitempty"`
+	// HostExtensionsAgents is the switch per agent; a change names only the agents it changes.
+	HostExtensionsAgents map[AgentKind]bool `json:"host_extensions_agents,omitempty"`
 	// RelayProviders says per provider id whether this device forwards model requests for the other devices; a missing id means yes.
 	RelayProviders map[string]bool `json:"relay_providers,omitempty"`
 	// RemoteTerminal allows the account's other devices and the web to open terminals here; nil means yes.

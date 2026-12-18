@@ -20,7 +20,7 @@ func TestStartsAtTheDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Nothing was ever changed: forwarding and terminals are allowed, what the agents installed here is not loaded.
-	if !s.RelayAllowed("p_1") || !s.RemoteTerminal() || s.HostAllowed() {
+	if !s.RelayAllowed("p_1") || !s.RemoteTerminal() || s.HostAllowed(protocol.AgentClaudeCode) {
 		t.Fatal("a device with no settings file must start at the defaults")
 	}
 	got := s.Get()
@@ -52,33 +52,33 @@ func TestUpdateChangesOnlyWhatItNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !s.HostAllowed() || s.RelayAllowed("p_1") || s.RemoteTerminal() || !*got.HostExtensions || got.RelayProviders["p_1"] {
+	if !s.HostAllowed(protocol.AgentClaudeCode) || s.RelayAllowed("p_1") || s.RemoteTerminal() || !*got.HostExtensions || got.RelayProviders["p_1"] {
 		t.Fatalf("turning on the host's extensions changed the other switches: %+v", got)
 	}
-	file(`{"host_extensions":true,"relay_providers":{"p_1":false},"remote_terminal":false}`)
+	file(`{"host_extensions":true,"host_extensions_agents":{"agy":true,"claude-code":true},"relay_providers":{"p_1":false},"remote_terminal":false}`)
 	if _, err := s.Update(protocol.DeviceSettings{RelayProviders: map[string]bool{"p_3": false}}); err != nil {
 		t.Fatal(err)
 	}
-	if s.RelayAllowed("p_1") || s.RelayAllowed("p_3") || !s.HostAllowed() {
+	if s.RelayAllowed("p_1") || s.RelayAllowed("p_3") || !s.HostAllowed(protocol.AgentClaudeCode) {
 		t.Fatal("switching off another provider turned p_1 back on or the host's extensions off")
 	}
 	if _, err := s.Update(protocol.DeviceSettings{}); err != nil {
 		t.Fatal(err)
 	}
-	if s.RelayAllowed("p_1") || s.RemoteTerminal() || !s.HostAllowed() {
+	if s.RelayAllowed("p_1") || s.RemoteTerminal() || !s.HostAllowed(protocol.AgentClaudeCode) {
 		t.Fatal("an empty change changed something")
 	}
 	again, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again.RelayAllowed("p_1") || again.RelayAllowed("p_3") || again.RemoteTerminal() || !again.HostAllowed() {
+	if again.RelayAllowed("p_1") || again.RelayAllowed("p_3") || again.RemoteTerminal() || !again.HostAllowed(protocol.AgentClaudeCode) {
 		t.Fatal("a restart forgot the settings")
 	}
 	if _, err := again.Update(protocol.DeviceSettings{RelayProviders: map[string]bool{"p_1": true, "p_3": true}, RemoteTerminal: ptr(true), HostExtensions: ptr(false)}); err != nil {
 		t.Fatal(err)
 	}
-	if !again.RelayAllowed("p_1") || !again.RemoteTerminal() || again.HostAllowed() {
+	if !again.RelayAllowed("p_1") || !again.RemoteTerminal() || again.HostAllowed(protocol.AgentClaudeCode) {
 		t.Fatal("turning everything back to the defaults did not")
 	}
 	// The defaults are not written down.
@@ -174,5 +174,45 @@ func TestUnreadableFile(t *testing.T) {
 	}
 	if _, err := Open(path); err == nil {
 		t.Fatal("an unreadable file was taken for one where nothing is turned off")
+	}
+}
+
+func TestHostSwitchPerAgent(t *testing.T) {
+	cc, ag := protocol.AgentClaudeCode, protocol.AgentAntigravity
+	path := filepath.Join(t.TempDir(), "device-settings.json")
+	// A file from before decision 0123 had one switch for both agents.
+	if err := os.WriteFile(path, []byte(`{"host_extensions":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.HostAllowed(cc) || !s.HostAllowed(ag) {
+		t.Fatal("the old switch must stay on for both agents")
+	}
+	got, err := s.Update(protocol.DeviceSettings{HostExtensionsAgents: map[protocol.AgentKind]bool{ag: false}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.HostAllowed(cc) || s.HostAllowed(ag) || !got.HostExtensionsAgents[cc] || got.HostExtensionsAgents[ag] || !*got.HostExtensions {
+		t.Fatalf("after turning agy off: %+v", got)
+	}
+	again, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !again.HostAllowed(cc) || again.HostAllowed(ag) {
+		t.Fatal("per-agent switch not kept")
+	}
+	// An older client's single switch sets every agent.
+	if _, err := again.Update(protocol.DeviceSettings{HostExtensions: ptr(false)}); err != nil {
+		t.Fatal(err)
+	}
+	if again.HostAllowed(cc) || again.HostAllowed(ag) || *again.Get().HostExtensions {
+		t.Fatalf("old switch off: %+v", again.Get())
+	}
+	if _, err := again.Update(protocol.DeviceSettings{HostExtensionsAgents: map[protocol.AgentKind]bool{"codex": true}}); err == nil {
+		t.Fatal("unknown agent accepted")
 	}
 }

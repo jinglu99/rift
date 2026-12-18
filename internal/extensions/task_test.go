@@ -153,7 +153,7 @@ func TestLibrarySkillNamedLikeClaudesOwn(t *testing.T) {
 
 type hostSwitch bool
 
-func (h hostSwitch) HostAllowed() bool { return bool(h) }
+func (h hostSwitch) HostAllowed(protocol.AgentKind) bool { return bool(h) }
 
 func TestForTaskLoadsOnlyWhatIsOnForThatAgent(t *testing.T) {
 	ctx := context.Background()

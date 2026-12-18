@@ -48,6 +48,10 @@ func Open(path string) (*Store, error) {
 	if err := json.Unmarshal(b, &s.cur); err != nil {
 		return nil, errors.New("device-settings.json 读不出来，请删除这个文件后重新启动 Rift")
 	}
+	// Before decision 0123 one switch served every agent.
+	if s.cur.HostExtensionsAgents == nil && s.cur.HostExtensions != nil && *s.cur.HostExtensions {
+		s.cur.HostExtensionsAgents = allOn(true)
+	}
 	return s, nil
 }
 
@@ -59,9 +63,25 @@ func (s *Store) Get() protocol.DeviceSettings {
 	return s.view()
 }
 
+// hostAgents are the agents with a host switch, in the order the window lists them.
+var hostAgents = []protocol.AgentKind{protocol.AgentClaudeCode, protocol.AgentAntigravity}
+
+func allOn(on bool) map[protocol.AgentKind]bool {
+	m := map[protocol.AgentKind]bool{}
+	for _, a := range hostAgents {
+		m[a] = on
+	}
+	return m
+}
+
 func (s *Store) view() protocol.DeviceSettings {
 	d := s.cur
-	host := d.HostExtensions != nil && *d.HostExtensions
+	d.HostExtensionsAgents = allOn(false)
+	host := false
+	for a, on := range s.cur.HostExtensionsAgents {
+		d.HostExtensionsAgents[a] = on
+		host = host || on
+	}
 	d.HostExtensions = &host
 	d.RelayProviders = maps.Clone(d.RelayProviders)
 	return d
@@ -77,14 +97,28 @@ func (s *Store) Update(change protocol.DeviceSettings) (protocol.DeviceSettings,
 			return protocol.DeviceSettings{}, &ValidationError{Msg: "供应商 ID 太长"}
 		}
 	}
+	for a := range change.HostExtensionsAgents {
+		if a != protocol.AgentClaudeCode && a != protocol.AgentAntigravity {
+			return protocol.DeviceSettings{}, &ValidationError{Msg: "不认识的 Agent"}
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next := protocol.DeviceSettings{HostExtensions: s.cur.HostExtensions, RemoteTerminal: s.cur.RemoteTerminal}
+	next := protocol.DeviceSettings{RemoteTerminal: s.cur.RemoteTerminal}
+	host := map[protocol.AgentKind]bool{}
 	if change.HostExtensions != nil {
-		next.HostExtensions = change.HostExtensions
+		host = allOn(*change.HostExtensions)
+	} else {
+		maps.Copy(host, s.cur.HostExtensionsAgents)
 	}
-	if next.HostExtensions != nil && !*next.HostExtensions {
-		next.HostExtensions = nil
+	maps.Copy(host, change.HostExtensionsAgents)
+	for _, on := range host {
+		if on {
+			next.HostExtensionsAgents = host
+			// An older riftd reading this file sees the switch on when any agent has it.
+			next.HostExtensions = ptrTrue()
+			break
+		}
 	}
 	if change.RemoteTerminal != nil {
 		next.RemoteTerminal = change.RemoteTerminal
@@ -138,12 +172,14 @@ func (s *Store) write(d protocol.DeviceSettings) error {
 	return nil
 }
 
-// HostAllowed says whether tasks also load the skills, plugins and MCP servers the agents installed here.
-func (s *Store) HostAllowed() bool {
+// HostAllowed says whether tasks of kind also load the skills, plugins and MCP servers that agent installed here.
+func (s *Store) HostAllowed(kind protocol.AgentKind) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.cur.HostExtensions != nil && *s.cur.HostExtensions
+	return s.cur.HostExtensionsAgents[kind]
 }
+
+func ptrTrue() *bool { t := true; return &t }
 
 // RelayAllowed says whether this device forwards model requests of provider id for the other devices.
 func (s *Store) RelayAllowed(providerID string) bool {

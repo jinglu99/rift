@@ -758,8 +758,10 @@ export type Device = {
 // This device's own settings, changed from any of the owner's devices (decision 0116). A change sends only what it
 // changes; relay_providers changes only the providers it names.
 export type DeviceSettings = {
-  // Absent means off.
+  // Absent means off; on when on for any agent. Writing it sets every agent (decision 0123).
   host_extensions?: boolean;
+  // Per agent; a change names only the agents it changes.
+  host_extensions_agents?: Partial<Record<AgentKind, boolean>>;
   relay_providers?: Record<string, boolean>;
   // Absent means allowed.
   remote_terminal?: boolean;
