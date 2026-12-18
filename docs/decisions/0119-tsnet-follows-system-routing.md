@@ -25,6 +25,11 @@
   - 只给控制连接换拨号器（`tsnet.Server.SystemDial`）：DERP 连接仍然绑着网卡，同样连不上。
   - 给设备服务设 `ALL_PROXY` 指向代理的 SOCKS 端口：Tailscale 的 SOCKS 只承载 TCP，点对点打洞用不了，Astra 上实测比经服务端中转还慢。
 
+## 实测（2026-12-18）
+
+- Astra（平时开着 mihomo 的 TUN 和虚构地址）：没有代理时 15 秒左右加入 tailnet，出站套接字不再带绑定网卡的标记。代理开着时的验证还没做成，当时 mihomo 被停掉了。
+- 开发机（多条默认路由，开着 VPN）：旧版本把 Tailscale 的套接字绑在 `en0` 上，到不了 VPN 对端局域网里的地址（绑定 `en0` 时 ping 和 UDP 全部不通），和 Astra 只能走 Tailscale 的中继；换成新版本后按系统路由走 VPN，两边直连，轻量请求往返 13～40 毫秒。
+
 ## 影响
 
 - `internal/tailnet/ts/ts.go`、`internal/tailnet/ts/ts_test.go`。
