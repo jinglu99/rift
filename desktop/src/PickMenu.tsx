@@ -22,15 +22,8 @@ export type PickItem =
       onPick: () => void;
     };
 
-// PickMenu is a composer button that opens its choices upward, since the composer sits at the bottom.
-export function PickMenu(props: {
-  label: string;
-  title?: string;
-  className?: string;
-  disabled?: boolean;
-  items: PickItem[];
-  children: ReactNode;
-}) {
+// usePopover opens a menu upward from its trigger and closes it on outside clicks, Escape, blur and resize.
+export function usePopover(width: number) {
   const [at, setAt] = useState<{ left: number; bottom: number } | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -68,10 +61,23 @@ export function PickMenu(props: {
     if (at) return setAt(null);
     const r = trigger.current!.getBoundingClientRect();
     setAt({
-      left: Math.max(8, Math.min(r.left, window.innerWidth - 248)),
+      left: Math.max(8, Math.min(r.left, window.innerWidth - width)),
       bottom: window.innerHeight - r.top + 6,
     });
   };
+  return { at, setAt, trigger, menu, toggle };
+}
+
+// PickMenu is a composer button that opens its choices upward, since the composer sits at the bottom.
+export function PickMenu(props: {
+  label: string;
+  title?: string;
+  className?: string;
+  disabled?: boolean;
+  items: PickItem[];
+  children: ReactNode;
+}) {
+  const { at, setAt, trigger, menu, toggle } = usePopover(248);
   const move = (e: ReactKeyboardEvent) => {
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
     if (!step || !menu.current) return;

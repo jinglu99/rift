@@ -1207,6 +1207,75 @@ button.pick {
   width: max-content;
   max-width: 240px;
 }
+.am-menu {
+  max-width: min(460px, calc(100vw - 16px));
+  padding: 0;
+}
+.am-cols {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  grid-template-rows: 1fr auto;
+  max-height: min(420px, 70vh);
+}
+.am-agents {
+  padding: 4px;
+  border-right: 0.5px solid var(--color-separator);
+}
+.am-agents button.on {
+  background: var(--color-fill);
+  font-weight: 500;
+}
+.am-models {
+  min-width: 220px;
+  padding: 4px;
+  overflow-y: auto;
+}
+.am-group + .am-group {
+  margin-top: 2px;
+}
+.ctx-menu .am-gh {
+  padding: 4px 6px;
+  font: 500 11px/14px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.ctx-menu .am-model {
+  padding-left: 22px;
+}
+.ctx-menu .am-model.off {
+  color: var(--color-ink-3);
+}
+.am-pending {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 4px 2px;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--color-fill);
+}
+.am-foot {
+  grid-column: 1 / 3;
+  padding: 4px;
+  border-top: 0.5px solid var(--color-separator);
+}
+.am-effort {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px 4px;
+}
+.am-effort .mi-hint {
+  margin-right: 6px;
+}
+.ctx-menu .am-effort button {
+  width: auto;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.ctx-menu .am-effort button.on {
+  background: var(--color-fill);
+  font-weight: 500;
+}
 .pick-menu .pm-heading {
   padding: 4px 8px 2px;
   font: 500 11px/14px var(--font-sans);

@@ -3,7 +3,7 @@ import { banner } from './account';
 import { LoginPage, MustChangePassword, ServerBanner } from './AccountViews';
 import { BootPage, useTick } from './Boot';
 import { boot } from './startup';
-import { useProfiles } from './AgentProfiles';
+import { prefsList, useAgentPrefs } from './agentprefs';
 import { NewTask } from './NewTask';
 import { SettingsView } from './SettingsView';
 import { type SettingsAt, firstSettings } from './settingsnav';
@@ -32,7 +32,9 @@ import type { ProjectRef } from './Projects';
 import type { ServiceState } from './rift';
 import { useHistory } from './history';
 import { projectNamer } from '../../shared/projects';
-import { taskAgentHost } from '../../shared/agentchoice';
+import { agentHosts, taskAgentHost } from '../../shared/agentchoice';
+import type { ModelPick } from '../../shared/agentpick';
+import { CHAT } from '../../shared/chat';
 import { sortDevices } from '../../shared/devices';
 import type { Device, Info, LocalAccount, Project } from '../../shared/types';
 
@@ -75,6 +77,8 @@ export function App() {
     n: number;
     device: string;
     workdir?: string;
+    pick?: ModelPick;
+    prompt?: string;
   }>({ n: 0, device: '' });
   // n remounts the dialog so each opening starts empty with its own scope.
   const [search, setSearch] = useState<{
@@ -317,14 +321,14 @@ export function App() {
     now: tick,
   });
   const inSettings = settings !== null;
-  const profiles = useProfiles(account?.account?.user_id ?? '');
-  const reloadProfiles = profiles.reload;
+  const prefs = useAgentPrefs(account?.account?.user_id ?? '');
+  const reloadPrefs = prefs.reload;
   // Read again on the way back from settings, when the server comes back, and for each new task, which
   // also picks up edits made on another device.
   const serverOnline = !!account?.server_online;
   useEffect(() => {
-    if (!inSettings) void reloadProfiles();
-  }, [inSettings, online, serverOnline, draft.n, reloadProfiles]);
+    if (!inSettings) void reloadPrefs();
+  }, [inSettings, online, serverOnline, draft.n, reloadPrefs]);
 
   const sidebar = (
     <Sidebar
@@ -407,8 +411,19 @@ export function App() {
           onRename={(title) => void rename(task, title)}
           onForked={(t) => select(taskKey(task.device, t.id))}
           focus={focus}
-          profiles={profiles.state}
-          onManageProfiles={() => openSettings({ cat: 'profiles' })}
+          hosts={agentHosts(task.device, info, devices)}
+          prefs={prefsList(prefs.state)}
+          onManageAgent={() => openSettings({ cat: 'profiles' })}
+          onNewTask={(pick, prompt) => {
+            setDraft((d) => ({
+              n: d.n + 1,
+              device: task.device,
+              workdir: task.chat ? CHAT : task.workdir,
+              pick,
+              prompt,
+            }));
+            select(null);
+          }}
         />
       )}
       {/* Kept mounted behind settings so a draft survives a trip to "管理项目…". */}
@@ -429,8 +444,8 @@ export function App() {
               select(taskKey(device, t.id));
             }}
             onManageProjects={() => openSettings({ cat: 'projects' })}
-            profiles={profiles.state}
-            onManageProfiles={() => openSettings({ cat: 'profiles' })}
+            prefs={prefsList(prefs.state)}
+            onManageAgent={() => openSettings({ cat: 'profiles' })}
           />
         </div>
       )}

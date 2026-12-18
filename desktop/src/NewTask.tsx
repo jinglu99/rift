@@ -2,14 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { agentHosts } from '../../shared/agentchoice';
 import { sortDevices } from '../../shared/devices';
 import {
-  availability,
-  pickProfile,
-  unusableProfile,
-  profileSummary,
-  profileTaskFields,
-  providerName,
-  takesEffort,
-} from '../../shared/profiles';
+  type ModelPick,
+  type PickPlace,
+  initialPick,
+  pickAvailability,
+  pickLabel,
+  pickTaskFields,
+} from '../../shared/agentpick';
 import { modeName } from '../../shared/format';
 import { DraftStrip, useDraftAttachments } from './AttachmentViews';
 import {
@@ -19,8 +18,8 @@ import {
 } from './attachments';
 import { Icon } from './Icon';
 import { PickMenu, type PickItem } from './PickMenu';
-import { ProfilePicker } from './ProfilePicker';
-import type { ProfilesState } from './profilestore';
+import { AgentModelPicker } from './AgentModelPicker';
+import { readLastPick, rememberPick } from './agentprefs';
 import { FolderPicker } from './FolderPicker';
 import { isWeb, noDeviceOnline } from './platform';
 import { ProjectIcon } from './ProjectIcon';
@@ -31,9 +30,9 @@ import { CHAT, defaultPick } from '../../shared/chat';
 import { canCarry, worktreeHint, worktreeRequest } from './newworktree';
 import type { DeviceTask } from '../../shared/state';
 import type {
-  AgentProfile,
+  AgentKind,
+  AgentPrefs,
   Device,
-  Effort,
   Info,
   PermissionMode,
   Project,
@@ -67,22 +66,11 @@ export function choices(
 
 const NONE: Project[] = [];
 
-// The profile the last new task started with, kept on this desktop so the next one starts the same way.
-export const LAST_PROFILE_KEY = 'rift.newTask.profile';
-
-function lastProfile(): string {
+function lastPick(): ModelPick | null {
   try {
-    return window.localStorage.getItem(LAST_PROFILE_KEY) ?? '';
+    return readLastPick(window.localStorage);
   } catch {
-    return '';
-  }
-}
-
-function rememberProfile(id: string) {
-  try {
-    window.localStorage.setItem(LAST_PROFILE_KEY, id);
-  } catch {
-    // Without storage the first usable profile is picked next time.
+    return null;
   }
 }
 
@@ -236,13 +224,20 @@ export function NewTask(props: {
   tasks: DeviceTask[];
   onProjects: (device: string) => Promise<Project[] | null>;
   onCreated: (t: Task, device: string) => void;
-  // Device and project chosen up front, e.g. from a sidebar group's new task button.
-  initial?: { device: string; workdir?: string };
+  // Device and project chosen up front, e.g. from a sidebar group's new task button; a task page's "用它新开任务"
+  // also brings the model and what was typed.
+  initial?: {
+    device: string;
+    workdir?: string;
+    pick?: ModelPick;
+    prompt?: string;
+  };
   onManageProjects: () => void;
-  profiles: ProfilesState | null;
-  onManageProfiles: () => void;
+  // The account's model settings per agent; empty when the server has none or is too old.
+  prefs: AgentPrefs[];
+  onManageAgent: (agent: AgentKind) => void;
 }) {
-  const [prompt, setPrompt] = useState('');
+  const [prompt, setPrompt] = useState(props.initial?.prompt ?? '');
   const [device, setDevice] = useState(props.initial?.device ?? '');
   const [workdir, setWorkdir] = useState(props.initial?.workdir ?? '');
   // Once set (by the user or the opener), the choice is kept instead of following the default.
@@ -256,10 +251,11 @@ export function NewTask(props: {
   const [wtErr, setWtErr] = useState('');
   const [plan, setPlan] = useState(false);
   const [mode, setMode] = useState<PermissionMode>('auto');
-  const [agentHostId, setAgentHostId] = useState('');
-  const [profileId, setProfileId] = useState(lastProfile);
-  // null follows the profile's default effort until the user picks one for this task.
-  const [effortPick, setEffortPick] = useState<Effort | '' | null>(null);
+  // userPick is what the user chose here; null follows the last pick or the agent's default (initialPick).
+  const [userPick, setUserPick] = useState<ModelPick | null>(
+    props.initial?.pick ?? null,
+  );
+  const [last] = useState(lastPick);
   const [providers, setProviders] = useState<ProvidersView | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -274,8 +270,6 @@ export function NewTask(props: {
   const chosen = options.find((o) => o.id === device) ??
     options[0] ?? { id: '', name: '', info: null, mine: false };
   const hosts = agentHosts(chosen.id, props.info, props.devices);
-  // An agent device that went offline falls back to the execution device.
-  const host = hosts.find((h) => h.id === agentHostId) ?? hosts[0];
   const att = useDraftAttachments(chosen.id, '', setError);
 
   // A device that went offline falls back to this one.
@@ -293,21 +287,17 @@ export function NewTask(props: {
     };
   }, [props.online, props.shown, target]);
   const web = isWeb();
-  const profileList = props.profiles?.ok ? props.profiles.profiles : [];
-  // A provider profile runs where its provider's route says, so only the execution device's view counts for it.
-  const availableAt = (p: AgentProfile) =>
-    availability(p, {
-      host: p.provider_id ? hosts[0] : host,
-      providers,
-      web,
-    });
-  const profile = pickProfile(profileList, (p) => availableAt(p).ok, profileId);
-  const engine = profile?.agent ?? 'claude-code';
-  const viaProvider = !!profile?.provider_id;
-  const effort =
-    profile && takesEffort(profile.agent)
-      ? (effortPick ?? profile.effort)
-      : null;
+  const place: PickPlace = {
+    execName: chosen.id ? chosen.name : '这台电脑',
+    hosts,
+    providers,
+    web,
+  };
+  const auto = userPick ? null : initialPick(last, props.prefs, place);
+  const pick = userPick ?? auto?.pick ?? null;
+  const notice = auto?.notice ?? '';
+  const engine = pick?.agent ?? 'claude-code';
+  const host = hosts.find((h) => h.id === pick?.host) ?? hosts[0];
 
   const projects = props.projects[target] ?? NONE;
   const { onProjects } = props;
@@ -373,7 +363,8 @@ export function NewTask(props: {
     setDevice(id);
     setWorkdir('');
     setPicked(false);
-    setAgentHostId('');
+    // Another device's login is listed relative to the execution device, so it is chosen again there.
+    setUserPick((p) => (p?.host ? { ...p, host: '' } : p));
   };
 
   const addProject = async () => {
@@ -417,21 +408,17 @@ export function NewTask(props: {
       setError('先选一个项目');
       return;
     }
-    if (!profile) {
-      setError(
-        profileList.length === 0
-          ? '还没有 Agent 配置，请先在设置里添加一条'
-          : '这台设备上没有能用的 Agent 配置，请换一条或去设置里修改',
-      );
+    if (!pick) {
+      setError(notice || '请先选一个模型');
       return;
     }
     if (wt && !wt.branch) {
       setError('先填写 worktree 的分支名');
       return;
     }
-    const usable = availableAt(profile);
+    const usable = pickAvailability(pick, place);
     if (!usable.ok) {
-      setError(unusableProfile(profile, usable.note));
+      setError(`「${pickLabel(pick, place)}」现在用不了：${usable.note}`);
       return;
     }
     setBusy(true);
@@ -440,8 +427,7 @@ export function NewTask(props: {
       workdir: chat ? '' : workdir,
       ...(chat ? { chat: true } : {}),
       permission_mode: mode,
-      ...profileTaskFields(profile, providers, effort ?? ''),
-      ...(!viaProvider && host.id ? { agent_device_id: host.id } : {}),
+      ...pickTaskFields(pick),
       prompt: p,
       client_msg_id: newId(),
       ...(hasScript && !runInit ? { skip_init_script: true } : {}),
@@ -451,7 +437,11 @@ export function NewTask(props: {
     });
     setBusy(false);
     if (r.ok) {
-      rememberProfile(profile.id);
+      try {
+        rememberPick(window.localStorage, pick);
+      } catch {
+        // Without storage the agent's default is picked next time.
+      }
       att.reset();
       props.onCreated(r.data, chosen.id);
     } else setError(r.error);
@@ -468,8 +458,8 @@ export function NewTask(props: {
           <small>
             {none
               ? noDeviceOnline
-              : profile && viaProvider
-                ? `文件和命令都在 ${chosen.id ? chosen.name : '这台电脑'} 上运行，Agent 使用模型供应商「${providerName(profile, providers)}」。`
+              : pick?.provider_id
+                ? `文件和命令都在 ${chosen.id ? chosen.name : '这台电脑'} 上运行，Agent 使用模型供应商「${providers?.providers.find((v) => v.provider.id === pick.provider_id)?.provider.name ?? '模型供应商'}」。`
                 : host.id
                   ? `文件和命令都在 ${chosen.id ? chosen.name : '这台电脑'} 上运行，Agent 在 ${host.name} 上运行，用那台设备上登录的账号。`
                   : chosen.id
@@ -482,6 +472,9 @@ export function NewTask(props: {
             <div className="form-err" role="alert">
               {error}
             </div>
+          )}
+          {!error && notice && (
+            <div className="gh-note pick-note">{notice}</div>
           )}
           <div
             className={`box${att.dragging ? ' dropping' : ''}`}
@@ -548,44 +541,21 @@ export function NewTask(props: {
                   <Icon name="laptop" size={13} />
                   <span className="ell hide-narrow">{chosen.name}</span>
                 </PickMenu>
-                {!viaProvider && hosts.length > 1 && (
-                  <PickMenu
-                    label="Agent 设备"
-                    className="mono shrink first"
-                    title="Agent 在哪台设备上运行；文件和命令仍在执行设备上"
-                    items={[
-                      { kind: 'heading', label: 'Agent 在哪台设备上运行' },
-                      ...hosts.map(
-                        (h): PickItem => ({
-                          kind: 'radio',
-                          label: h.name,
-                          checked: h.id === host.id,
-                          onPick: () => setAgentHostId(h.id),
-                        }),
-                      ),
-                    ]}
-                  >
-                    <span className="ell">Agent：{host.name}</span>
-                  </PickMenu>
-                )}
-                <ProfilePicker
-                  state={props.profiles}
-                  current={profile}
-                  fallback="选一条 Agent 配置"
+                <AgentModelPicker
+                  className="first"
+                  place={place}
+                  prefs={props.prefs}
+                  current={pick}
+                  fallback="选一个模型"
                   title={
-                    profile
-                      ? `Agent 配置：${profileSummary(profile, providers)}`
-                      : 'Agent 配置'
+                    pick ? pickLabel(pick, place) : notice || 'Agent 和模型'
                   }
-                  availability={availableAt}
-                  onPick={(p) => {
-                    setProfileId(p.id);
-                    setEffortPick(null);
-                  }}
-                  effort={effort}
-                  onEffort={setEffortPick}
-                  onManage={props.onManageProfiles}
-                  addWhenEmpty
+                  check={null}
+                  onPick={setUserPick}
+                  onEffort={(effort) =>
+                    pick && setUserPick({ ...pick, effort })
+                  }
+                  onManage={props.onManageAgent}
                 />
                 <ProjectPicker
                   projects={projects}
@@ -647,7 +617,7 @@ export function NewTask(props: {
                 disabled={
                   busy ||
                   !props.online ||
-                  !profile ||
+                  !pick ||
                   !canSendMessage(prompt, att.drafts)
                 }
               >

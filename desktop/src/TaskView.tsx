@@ -18,13 +18,16 @@ import {
 } from '../../shared/ask';
 import { chatReadOnly, chatReadOnlyNote } from '../../shared/chat';
 import { modelChoices as listModels, modelsOf } from '../../shared/agentchoice';
+import type { AgentHost } from '../../shared/agentchoice';
 import {
   type Availability,
-  profileSummary,
-  switchableTo,
+  type ModelPick,
+  type PickPlace,
+  pickLabel,
   takesEffort,
-  taskProfile,
-} from '../../shared/profiles';
+  taskPick,
+  taskSwitch,
+} from '../../shared/agentpick';
 import {
   agentName,
   agentShort,
@@ -71,8 +74,7 @@ import { SidePanels } from './panels/SidePanels';
 import { showPanel, togglePanels } from './panels/state';
 import { usePanels } from './panels/usePanels';
 import { PickMenu, type PickItem } from './PickMenu';
-import { ProfilePicker } from './ProfilePicker';
-import type { ProfilesState } from './profilestore';
+import { AgentModelPicker } from './AgentModelPicker';
 import { PlanCard, PlanStepBody } from './PlanCard';
 import { clearSent, composerMode, QueueList } from './Queue';
 import { RunStatus } from './RunStatus';
@@ -106,13 +108,15 @@ import {
   toolLabel,
 } from '../../shared/state';
 import type {
-  AgentProfile,
+  AgentKind,
+  AgentPrefs,
   Answers,
   AttachmentRef,
   Event,
   ForkWorktree,
   Info,
   PermissionMode,
+  ProvidersView,
   SendMode,
   Task,
 } from '../../shared/types';
@@ -794,10 +798,10 @@ function AgentDetail(props: {
 }
 
 // switchTo: a running task can only change model and effort, and the default model cannot be chosen again once another is set.
-function switchTo(task: DeviceTask, p: AgentProfile): Availability {
-  const a = switchableTo(task, p);
+function switchTo(task: DeviceTask, p: ModelPick): Availability {
+  const a = taskSwitch(task, p);
   if (!a.ok) return a;
-  if (!p.model && !p.provider_id && task.model)
+  if (!p.model && task.model)
     return { ok: false, note: '对话中不能换回默认模型' };
   return a;
 }
@@ -817,14 +821,33 @@ export function TaskView(props: {
   onForked: (t: Task) => void;
   // A search hit to scroll to; n changes for every jump, even to the same message.
   focus?: { seq: number; n: number };
-  profiles: ProfilesState | null;
-  onManageProfiles: () => void;
+  // hosts are where an agent may run for this task's device, for the model menu (agentHosts).
+  hosts: AgentHost[];
+  prefs: AgentPrefs[];
+  onManageAgent: (agent: AgentKind) => void;
+  // onNewTask opens a new task with a model this one cannot switch to, carrying what was typed.
+  onNewTask: (pick: ModelPick, prompt: string) => void;
 }) {
   const { task, events, online } = props;
   const models = modelsOf(props.agentHost.info, task.agent);
   const { text: modelText } = listModels(models, task.model || undefined);
-  const profileList = props.profiles?.ok ? props.profiles.profiles : [];
-  const currentProfile = taskProfile(task, profileList);
+  const [providers, setProviders] = useState<ProvidersView | null>(null);
+  useEffect(() => {
+    let live = true;
+    void window.rift.providers(task.device).then((r) => {
+      if (live) setProviders(r.ok ? r.data : null);
+    });
+    return () => {
+      live = false;
+    };
+  }, [task.device]);
+  const place: PickPlace = {
+    execName: task.device ? props.deviceName : '这台电脑',
+    hosts: props.hosts,
+    providers,
+    web: isWeb(),
+  };
+  const current = taskPick(task);
   const [editingTitle, setEditingTitle] = useState(false);
   // forkAt is the turn_done seq the fork dialog asks about.
   const [forkAt, setForkAt] = useState<number | null>(null);
@@ -1527,61 +1550,34 @@ export function TaskView(props: {
                               {props.deviceName}
                             </span>
                           </span>
-                          {props.agentHost.remote && (
-                            <span
-                              className="pick mono shrink"
-                              title="Agent 在这台设备上运行，文件和命令仍在执行设备上"
-                            >
-                              <span className="ell">
-                                Agent：{props.agentHost.name}
-                              </span>
-                            </span>
-                          )}
-                          <ProfilePicker
+                          <AgentModelPicker
                             className="first"
-                            state={props.profiles}
-                            current={currentProfile}
+                            place={place}
+                            prefs={props.prefs}
+                            current={current}
                             fallback={`${agentName[task.agent]} · ${modelText}`}
-                            title={
-                              currentProfile
-                                ? `Agent 配置：${profileSummary(currentProfile, null)}`
-                                : `${agentName[task.agent]} · ${modelText}`
-                            }
+                            title={pickLabel(current, place)}
                             disabled={disabled}
-                            availability={(p) => switchTo(task, p)}
+                            check={(p) => switchTo(task, p)}
                             onPick={(p) =>
-                              void run(async () => {
-                                if (p.model && p.model !== (task.model ?? '')) {
-                                  const r = await window.rift.setModel(
-                                    task.device,
-                                    task.id,
-                                    p.model,
-                                  );
-                                  if (!r.ok) return r;
-                                }
-                                if (
-                                  takesEffort(task.agent) &&
-                                  p.effort !== (task.effort ?? '')
-                                )
-                                  return window.rift.setEffort(
-                                    task.device,
-                                    task.id,
-                                    p.effort,
-                                  );
-                                return null;
-                              })
-                            }
-                            effort={
-                              takesEffort(task.agent)
-                                ? (task.effort ?? '')
-                                : null
+                              void run(() =>
+                                p.model !== (task.model ?? '')
+                                  ? window.rift.setModel(
+                                      task.device,
+                                      task.id,
+                                      p.model,
+                                    )
+                                  : Promise.resolve(null),
+                              )
                             }
                             onEffort={(e) =>
+                              takesEffort(task.agent) &&
                               void run(() =>
                                 window.rift.setEffort(task.device, task.id, e),
                               )
                             }
-                            onManage={props.onManageProfiles}
+                            onManage={props.onManageAgent}
+                            onNewTask={(p) => props.onNewTask(p, text)}
                           />
                           <PickMenu
                             label="权限模式"
