@@ -109,6 +109,33 @@ func chatID8(id string) string {
 	return hex
 }
 
+// chatFolderUsers finds, for chat's folder, the chat riftd made it for and how many other unarchived chats use it:
+// a chat's forks share its folder.
+func (m *Manager) chatFolderUsers(chat protocol.Task) (maker string, others int) {
+	m.mu.Lock()
+	list := make([]*task, 0, len(m.tasks))
+	for _, t := range m.tasks {
+		list = append(list, t)
+	}
+	m.mu.Unlock()
+	sub := chatDirName.FindStringSubmatch(filepath.Base(filepath.Clean(chat.Workdir)))
+	for _, t := range list {
+		t.mu.Lock()
+		o := t.t
+		t.mu.Unlock()
+		if !o.Chat || o.Workdir != chat.Workdir {
+			continue
+		}
+		if o.ID != chat.ID && !o.Archived {
+			others++
+		}
+		if sub != nil && sub[1] == chatID8(o.ID) {
+			maker = o.ID
+		}
+	}
+	return maker, others
+}
+
 // removeChatDir deletes chat id's folder, but only one carrying the name makeChatDir gave it: the chat root may
 // have moved since, so where it sits proves nothing (decision 0087).
 // RemoveAll does not follow links: a folder swapped for a link, or a link inside it, loses only the link.

@@ -53,8 +53,23 @@ export function defaultPick(
   return lastChat > lastProject ? CHAT : recent.path;
 }
 
-export function chatArchivePrompt(folder: string): string {
+// sharing is how many other unarchived chats use the folder; riftd keeps it for them (a chat's forks share it).
+export function chatArchivePrompt(folder: string, sharing = 0): string {
+  if (sharing > 0)
+    return `还有 ${sharing} 个对话在用这个文件夹（${folder}），文件夹会保留。归档后只能查看聊天记录，不能再发消息。`;
   return `归档会删除这个对话的文件夹（${folder}），Agent 做出来的文件会一起删掉。归档后只能查看聊天记录，不能再发消息。`;
+}
+
+// The other unarchived chats on chat's device that use its folder; mirrors riftd's chatFolderUsers.
+export function chatFolderSharers(tasks: DeviceTask[], chat: DeviceTask): number {
+  return tasks.filter(
+    (t) =>
+      t.chat &&
+      !t.archived &&
+      t.device === chat.device &&
+      t.workdir === chat.workdir &&
+      t.id !== chat.id,
+  ).length;
 }
 
 // riftd refuses messages to an archived chat and never unarchives one (decision 0070).

@@ -36,9 +36,11 @@ func (m *Manager) forkSource(by Creator, id string) (protocol.Task, error) {
 		return protocol.Task{}, ErrNotFound
 	case src.Agent != protocol.AgentClaudeCode || src.AgentDeviceID != "":
 		return protocol.Task{}, ErrForkUnsupported
-	// A chat's folder belongs to the chat; a copy would need its own folder and files.
+	// A chat's fork shares its folder, as Claude Code's /branch shares the working directory.
 	case src.Chat:
-		return protocol.Task{}, &UserError{"对话暂时不能分叉"}
+		if fi, err := os.Stat(src.Workdir); err != nil || !fi.IsDir() {
+			return protocol.Task{}, ErrChatFolderGone
+		}
 	case !m.allowed(by.UserID, src.Workdir, "") && !m.inOwnWorktree(src, src.Workdir, ""):
 		return protocol.Task{}, &UserError{"这个目录不在允许的工作目录里：" + src.Workdir}
 	}
@@ -52,6 +54,9 @@ func (m *Manager) inOwnWorktree(t protocol.Task, p, base string) bool {
 
 // worktreeRefusal says why by cannot fork src into a new worktree, or "" when they can.
 func (m *Manager) worktreeRefusal(ctx context.Context, by Creator, src protocol.Task) string {
+	if src.Chat {
+		return "对话不能新建 worktree"
+	}
 	return m.worktreeRefusalIn(ctx, by, src.Workdir)
 }
 
@@ -125,7 +130,7 @@ func (m *Manager) Fork(ctx context.Context, by Creator, id string, req protocol.
 		ID: "t_" + randHex(12), Title: src.Title + "（分叉）", Agent: src.Agent, Workdir: src.Workdir,
 		PermissionMode: src.PermissionMode, Status: protocol.TaskIdle, AgentSessionID: newUUID(), Model: src.Model,
 		CreatedBy: by.UserID, CreatedByName: by.Name, ProviderID: src.ProviderID, Effort: src.Effort, ProfileID: src.ProfileID,
-		ForkedFromTaskID: src.ID, ForkedFromSeq: req.AtSeq, WorktreeOf: src.WorktreeOf, Branch: src.Branch,
+		ForkedFromTaskID: src.ID, ForkedFromSeq: req.AtSeq, WorktreeOf: src.WorktreeOf, Branch: src.Branch, Chat: src.Chat,
 	}}
 	undo := func() {}
 	if wt := req.Worktree; wt != nil {

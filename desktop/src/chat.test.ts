@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CHAT,
   chatArchivePrompt,
+  chatFolderSharers,
   chatGroup,
   chatReadOnly,
   defaultPick,
@@ -123,6 +124,22 @@ describe('chat archive and read-only', () => {
     expect(chatArchivePrompt('/home/u/Rift/对话/x')).toBe(
       '归档会删除这个对话的文件夹（/home/u/Rift/对话/x），Agent 做出来的文件会一起删掉。归档后只能查看聊天记录，不能再发消息。',
     );
+  });
+  it('keeps a folder other chats still use', () => {
+    expect(chatArchivePrompt('/home/u/Rift/chats/x', 2)).toBe(
+      '还有 2 个对话在用这个文件夹（/home/u/Rift/chats/x），文件夹会保留。归档后只能查看聊天记录，不能再发消息。',
+    );
+  });
+  it('counts the other unarchived chats on the same device in the same folder', () => {
+    const src = chat('', 'src', '08:00', { workdir: '/r/c1' });
+    const tasks = [
+      src,
+      chat('', 'fork', '08:01', { workdir: '/r/c1' }),
+      chat('', 'old fork', '08:02', { workdir: '/r/c1', archived: true }),
+      chat('', 'other', '08:03', { workdir: '/r/c2' }),
+      chat('nB', 'elsewhere', '08:04', { workdir: '/r/c1' }),
+    ];
+    expect(chatFolderSharers(tasks, src)).toBe(1);
   });
   it('is read-only only for archived chats', () => {
     expect(chatReadOnly(chat('', 'c', '08:00', { archived: true }))).toBe(true);

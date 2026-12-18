@@ -44,11 +44,13 @@ func (m *Manager) SetArchived(ctx context.Context, id string, archived, deleteCh
 	}
 	// A chat's idle process may still run background commands in the folder: end it before deleting.
 	// Close waits for the process, whose pump needs t.mu, so it runs unlocked.
-	sess := t.sess
+	sess, snap := t.sess, t.t
 	t.mu.Unlock()
 	if sess != nil {
 		_ = sess.Close()
 	}
+	// Looked up before taking t.mu: chatFolderUsers locks the other tasks.
+	maker, others := m.chatFolderUsers(snap)
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if err := archivable(t); err != nil {
@@ -58,7 +60,9 @@ func (m *Manager) SetArchived(ctx context.Context, id string, archived, deleteCh
 	if err != nil {
 		return protocol.Task{}, err
 	}
-	m.removeChatDir(t.t.ID, t.t.Workdir)
+	if others == 0 && maker != "" {
+		m.removeChatDir(maker, t.t.Workdir)
+	}
 	return saved, nil
 }
 

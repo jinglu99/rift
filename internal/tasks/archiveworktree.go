@@ -23,13 +23,10 @@ func (m *Manager) worktreeSharers(snap protocol.Task) (inDir, onBranch int) {
 	m.mu.Unlock()
 	want := realOrClean(snap.Workdir)
 	for _, t := range list {
-		if t.t.ID == snap.ID {
-			continue
-		}
 		t.mu.Lock()
 		o := t.t
 		t.mu.Unlock()
-		if o.Archived {
+		if o.ID == snap.ID || o.Archived {
 			continue
 		}
 		if realOrClean(o.Workdir) == want {
