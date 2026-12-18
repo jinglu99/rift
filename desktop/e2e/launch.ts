@@ -415,9 +415,24 @@ export async function launch({
   );
   procs.push(app);
 
-  const browser: Browser = await retry(() =>
-    chromium.connectOverCDP(`http://127.0.0.1:${port}`),
-  );
+  // A connection made while the window is still being created can stall; try again instead of waiting it out.
+  let browser: Browser;
+  try {
+    browser = await retry(
+      () =>
+        chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 5_000 }),
+      30_000,
+    );
+  } catch (e) {
+    // Whether the app is still up tells a window that never answered from an app that died on start.
+    const state =
+      app.exitCode === null && app.signalCode === null
+        ? 'still running'
+        : `exited (${app.exitCode ?? app.signalCode})`;
+    throw new Error(
+      `the app's debug port did not answer; the app ${state}: ${e instanceof Error ? e.message : String(e)}`,
+    );
+  }
   const page = await retry(async () => {
     const p = browser.contexts()[0]?.pages()[0];
     if (!p) throw new Error('no window yet');
