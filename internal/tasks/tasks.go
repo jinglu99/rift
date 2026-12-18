@@ -1081,7 +1081,11 @@ func (m *Manager) send(ctx context.Context, t *task, text string, refs []protoco
 		return err
 	}
 	if err := t.sess.Send(ctx, agent.UserInput{Text: text, Attachments: atts}); err != nil {
-		return fmt.Errorf("send to agent: %w", err)
+		// A process that exited before this write reports its exit through the pump, which ends the turn;
+		// failing the send too would make the outcome depend on which happened first.
+		if !errors.Is(err, agent.ErrClosed) {
+			return fmt.Errorf("send to agent: %w", err)
+		}
 	}
 	t.started = true
 	return nil

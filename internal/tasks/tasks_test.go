@@ -590,6 +590,56 @@ func (s *stubSession) Close() error {
 	return nil
 }
 
+// goneAdapter's process is already gone when the first message is written, as when resuming a missing session.
+type goneAdapter struct{ stubAdapter }
+
+func (goneAdapter) Start(context.Context, agent.SessionSpec) (agent.Session, error) {
+	return &goneSession{events: make(chan protocol.Event, 4), done: make(chan struct{})}, nil
+}
+
+type goneSession struct {
+	events chan protocol.Event
+	done   chan struct{}
+	once   sync.Once
+}
+
+func (s *goneSession) Send(context.Context, agent.UserInput) error {
+	s.once.Do(func() {
+		s.events <- protocol.Event{Type: protocol.EventError, Text: "Claude Code 意外退出（退出码 1）"}
+		close(s.events)
+		close(s.done)
+	})
+	return agent.ErrClosed
+}
+func (s *goneSession) Events() <-chan protocol.Event { return s.events }
+func (s *goneSession) Respond(context.Context, string, protocol.Decision, string, map[string]any) error {
+	return nil
+}
+func (s *goneSession) Interrupt(context.Context) error { return nil }
+func (s *goneSession) Done() <-chan struct{}           { return s.done }
+func (s *goneSession) Close() error {
+	s.once.Do(func() { close(s.events); close(s.done) })
+	return nil
+}
+
+func TestSendWhenAgentGoneBeforeTheWriteEndsAsTaskError(t *testing.T) {
+	e := setup(t, goneAdapter{})
+	ctx := context.Background()
+	task, err := e.st.CreateTask(ctx, protocol.Task{ID: "t_gone", Workdir: e.workdir, Agent: protocol.AgentClaudeCode,
+		Status: protocol.TaskIdle, PermissionMode: protocol.PermissionAsk, Title: "hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.m.Close()
+	e.m = e.newManager(t)
+	if _, err := e.m.Send(ctx, task.ID, protocol.SendMessageRequest{Text: "hi", ClientMsgID: "m-gone-send"}); err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+	if got := e.wait(t, task.ID, protocol.TaskError); !strings.Contains(got.LastError, "退出码 1") {
+		t.Fatalf("LastError = %q", got.LastError)
+	}
+}
+
 func TestInterruptKillsAgentThatKeepsRunning(t *testing.T) {
 	e := setup(t, stubAdapter{})
 	task := e.create(t, protocol.PermissionAsk, "hi")
