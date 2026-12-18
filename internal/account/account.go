@@ -183,12 +183,14 @@ type Manager struct {
 	offlineSince time.Time
 	tryDirect    bool
 
-	// Refreshes overlap, and the one that started earlier can finish last. trustMu, trustReads and trustApplied
-	// keep them in order: a refresh replaces the snapshot only if no later read has been applied, so an older one
-	// cannot bring back a share that was revoked in between.
-	trustMu      sync.Mutex
-	trustReads   atomic.Uint64
-	trustApplied uint64
+	// Refreshes overlap, and the one that started earlier can finish last. trustMu, trustReads, trustApplied and
+	// trustFailedRead keep them in order: a refresh replaces the snapshot only if no later read has been applied, so
+	// an older one cannot bring back a share that was revoked in between, and it leaves the offline marker alone once
+	// a later read found rift-server away.
+	trustMu         sync.Mutex
+	trustReads      atomic.Uint64
+	trustApplied    uint64
+	trustFailedRead uint64
 }
 
 func (m *Manager) path(name string) string { return filepath.Join(m.opt.DataDir, name) }
@@ -605,19 +607,22 @@ func (m *Manager) RefreshNow(sess *Session) {
 		go m.removed(sess)
 		return
 	}
+	// The ticket is taken when the read comes back, failed or not, so the read that came back latest wins.
+	read := m.trustReads.Add(1)
 	if err != nil {
 		if sess.Ctx.Err() != nil {
 			return
 		}
 		m.mu.Lock()
-		if m.sess == sess && m.offlineSince.IsZero() {
-			m.offlineSince = m.opt.Now()
+		if m.sess == sess {
+			if m.offlineSince.IsZero() {
+				m.offlineSince = m.opt.Now()
+			}
+			m.trustFailedRead = read
 		}
 		m.mu.Unlock()
 		return
 	}
-	// The ticket is taken when the read comes back, so the snapshot that came back latest wins.
-	read := m.trustReads.Add(1)
 	if a, err := sess.Client.Account(ctx); err == nil && a != sess.Client.Saved().Account {
 		sess.Client.SetAccount(a)
 		if err := serverclient.SaveJSON(m.path("account.json"), sess.Client.Saved()); err != nil {
@@ -639,7 +644,10 @@ func (m *Manager) RefreshNow(sess *Session) {
 	m.mu.Lock()
 	moved := m.sess != sess
 	if !moved {
-		old, m.trust, m.offlineSince, m.trustApplied = m.trust, trust, time.Time{}, read
+		old, m.trust, m.trustApplied = m.trust, trust, read
+		if read > m.trustFailedRead {
+			m.offlineSince = time.Time{}
+		}
 	}
 	m.mu.Unlock()
 	m.trustMu.Unlock()

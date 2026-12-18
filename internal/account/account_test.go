@@ -121,6 +121,13 @@ func (r *rig) login(login, password string) protocol.LocalLoginRequest {
 	return protocol.LocalLoginRequest{ServerURL: r.srv.URL, Login: login, Password: password}
 }
 
+// trustChanges is how many times TrustChanged has run.
+func (r *rig) trustChanges() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.trusts)
+}
+
 func adminDevices(t *testing.T, r *rig) []protocol.AccountDevice {
 	t.Helper()
 	admin := r.srv.Device(t, servertest.AdminLogin, servertest.AdminPassword, protocol.KindServer)
@@ -620,6 +627,97 @@ func TestRefreshTrustAndOffline(t *testing.T) {
 	// Logging out while the server is down still clears this device.
 	if err := m.Logout(ctx); err != nil || m.Status().LoggedIn {
 		t.Fatalf("offline logout = %v", err)
+	}
+}
+
+// leavingServer stands in for rift-server going away in the middle of a refresh: on Hold the next account read is
+// answered only on Release, and from Gone on every trust read fails. The refresh waiting at the account read has
+// its snapshot already, so it applies it after a later refresh has failed.
+type leavingServer struct {
+	inner   http.Handler
+	hold    atomic.Bool
+	gone    atomic.Bool
+	held    chan struct{}
+	release chan struct{}
+	holdOne sync.Once
+	letGo   sync.Once
+}
+
+func (s *leavingServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	switch r.URL.Path {
+	case "/v1/account":
+		if s.hold.Load() {
+			s.holdOne.Do(func() {
+				close(s.held)
+				<-s.release
+			})
+		}
+	case "/v1/trust":
+		if s.gone.Load() {
+			http.Error(w, "rift-server is away", http.StatusServiceUnavailable)
+			return
+		}
+	}
+	s.inner.ServeHTTP(w, r)
+}
+
+func (s *leavingServer) Release() { s.letGo.Do(func() { close(s.release) }) }
+
+func TestOlderReadDoesNotMarkServerBackOnline(t *testing.T) {
+	r := newRig(t)
+	// Without the relay control channel, the refresh right after login is the only one this test does not start.
+	r.opt.NoRelayListen = true
+	m := r.open(t)
+	ctx := context.Background()
+	if err := m.Login(ctx, r.login("admin", servertest.AdminPassword)); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for r.trustChanges() == 0 && time.Now().Before(deadline) {
+		time.Sleep(2 * time.Millisecond)
+	}
+	if n := r.trustChanges(); n != 1 {
+		t.Fatalf("trust changes after login = %d, want 1", n)
+	}
+	s := &leavingServer{inner: r.srv.HTTP.Config.Handler, held: make(chan struct{}), release: make(chan struct{})}
+	r.srv.HTTP.Config.Handler = s
+	defer s.Release()
+	// The next refresh gets its snapshot and is kept from applying it.
+	s.hold.Store(true)
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		m.RefreshNow(m.Session())
+	}()
+	select {
+	case <-s.held:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the refresh did not ask for the account")
+	}
+	// The server goes away before the next refresh reads the snapshot.
+	s.gone.Store(true)
+	m.RefreshNow(m.Session())
+	r.mu.Lock()
+	r.now = r.now.Add(time.Minute)
+	r.mu.Unlock()
+	if st := m.Status(); st.ServerOnline || st.ServerOfflineSince == "" {
+		t.Fatalf("offline status = %+v", st)
+	}
+	// The older snapshot is kept, but its refresh ending last must not say the server is back.
+	s.Release()
+	select {
+	case <-finished:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the held refresh did not finish")
+	}
+	if st := m.Status(); st.ServerOnline || st.ServerOfflineSince == "" {
+		t.Fatalf("older read marked the server online: %+v", st)
+	}
+	// A read that comes back after the failure does.
+	s.gone.Store(false)
+	m.RefreshNow(m.Session())
+	if st := m.Status(); !st.ServerOnline || st.ServerOfflineSince != "" {
+		t.Fatalf("status once the server is back = %+v", st)
 	}
 }
 
