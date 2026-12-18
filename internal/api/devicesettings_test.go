@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -276,6 +277,7 @@ func TestOwnerLooksAfterProjectsAndChatsFromAnywhere(t *testing.T) {
 		{http.MethodGet, "/v1/chat-root", ""},
 		{http.MethodPut, "/v1/chat-root", `{"path":"/tmp"}`},
 		{http.MethodGet, "/v1/worktree-root", ""},
+		{http.MethodGet, "/v1/worktree-options?workdir=" + url.QueryEscape(d.proj), ""},
 		{http.MethodPut, "/v1/worktree-root", `{"path":"/tmp"}`},
 	} {
 		if rec := d.call(amy, c.method, c.path, c.body); rec.Code != http.StatusForbidden {

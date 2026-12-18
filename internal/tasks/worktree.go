@@ -18,7 +18,14 @@ import (
 // gitTimeout bounds each git command riftd runs for a worktree.
 const gitTimeout = 30 * time.Second
 
-var branchName = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,64}$`)
+var (
+	branchName = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,64}$`)
+	// baseName also admits remote-tracking names such as origin/feature/x, which may run longer than a new branch.
+	baseName = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,200}$`)
+)
+
+// maxBranches caps the branch list the new-task page shows.
+const maxBranches = 500
 
 // GitError is git's own complaint, shown to the user as is.
 type GitError struct{ Msg string }
@@ -93,9 +100,52 @@ func worktreeDir(root, project, branch string) string {
 	return filepath.Join(root, filepath.Base(project)+"-"+hex.EncodeToString(sum[:])[:6], strings.ReplaceAll(branch, "/", "-"))
 }
 
-// addWorktree checks out a new branch at src's HEAD into dst; carry brings src's uncommitted changes along
-// as uncommitted changes, read through a scratch index so src's own index and files stay untouched.
-func addWorktree(ctx context.Context, src, dst, branch string, carry bool) error {
+// listBranches returns the branch dir is on ("" when detached), then its local branches and its remote-tracking
+// branches without their HEAD aliases.
+func listBranches(ctx context.Context, dir string) (string, []string, error) {
+	current, err := git(ctx, dir, nil, "symbolic-ref", "--quiet", "--short", "HEAD")
+	if err != nil {
+		current = ""
+	}
+	out, err := git(ctx, dir, nil, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes")
+	if err != nil {
+		return "", nil, err
+	}
+	var local, remote []string
+	for _, ref := range strings.Split(out, "\n") {
+		switch {
+		case strings.HasPrefix(ref, "refs/heads/"):
+			local = append(local, strings.TrimPrefix(ref, "refs/heads/"))
+		case strings.HasPrefix(ref, "refs/remotes/") && !strings.HasSuffix(ref, "/HEAD"):
+			remote = append(remote, strings.TrimPrefix(ref, "refs/remotes/"))
+		}
+	}
+	all := append(local, remote...)
+	if len(all) > maxBranches {
+		all = all[:maxBranches]
+	}
+	return current, all, nil
+}
+
+// resolveBase is the ref a new worktree starts from: "" is HEAD, otherwise a local branch, else a remote-tracking one.
+func resolveBase(ctx context.Context, dir, base string) (string, error) {
+	if base == "" {
+		return "HEAD", nil
+	}
+	if !baseName.MatchString(base) || strings.HasPrefix(base, "-") || strings.Contains(base, "..") {
+		return "", &UserError{"找不到分支：" + base}
+	}
+	for _, ref := range []string{"refs/heads/" + base, "refs/remotes/" + base} {
+		if _, err := git(ctx, dir, nil, "rev-parse", "--verify", "--quiet", ref+"^{commit}"); err == nil {
+			return ref, nil
+		}
+	}
+	return "", &UserError{"找不到分支：" + base}
+}
+
+// addWorktree checks out a new branch at start (a ref of src) into dst; carry brings src's uncommitted changes
+// along as uncommitted changes, read through a scratch index so src's own index and files stay untouched.
+func addWorktree(ctx context.Context, src, dst, branch, start string, carry bool) error {
 	tree := ""
 	if carry {
 		var err error
@@ -103,15 +153,16 @@ func addWorktree(ctx context.Context, src, dst, branch string, carry bool) error
 			return err
 		}
 	}
-	return addWorktreeTree(ctx, src, dst, branch, tree)
+	return addWorktreeTree(ctx, src, dst, branch, start, tree)
 }
 
-// addWorktreeTree is addWorktree with the changes already written as tree ("" for none).
-func addWorktreeTree(ctx context.Context, src, dst, branch, tree string) (err error) {
+// addWorktreeTree is addWorktree with the changes already written as tree ("" for none). The new branch
+// tracks nothing, even when it starts from a remote-tracking branch.
+func addWorktreeTree(ctx context.Context, src, dst, branch, start, tree string) (err error) {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 		return fmt.Errorf("create worktree folder: %w", err)
 	}
-	if _, err := git(ctx, src, nil, "worktree", "add", "-b", branch, "--", dst, "HEAD"); err != nil {
+	if _, err := git(ctx, src, nil, "worktree", "add", "--no-track", "-b", branch, "--", dst, start); err != nil {
 		return err
 	}
 	defer func() {

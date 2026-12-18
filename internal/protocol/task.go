@@ -265,6 +265,31 @@ type CreateTaskRequest struct {
 	ProviderID string `json:"provider_id,omitempty"`
 	Effort     Effort `json:"effort,omitempty"`
 	ProfileID  string `json:"profile_id,omitempty"`
+	// Worktree runs the task in a new git worktree of Workdir on a new branch.
+	Worktree *NewWorktree `json:"worktree,omitempty"`
+}
+
+// NewWorktree asks for a new task to run in a new git worktree on a new branch.
+type NewWorktree struct {
+	Branch string `json:"branch"`
+	// Base is the local or remote-tracking branch (such as origin/dev) the new branch starts from; empty is HEAD.
+	Base string `json:"base,omitempty"`
+	// CarryChanges copies the project's uncommitted changes; only when Base is empty or the current branch.
+	CarryChanges bool `json:"carry_changes,omitempty"`
+}
+
+// WorktreeOptions says whether a new task in a project can get a new worktree (GET /v1/worktree-options).
+type WorktreeOptions struct {
+	OK            bool   `json:"ok"`
+	Reason        string `json:"reason,omitempty"`
+	DefaultBranch string `json:"default_branch,omitempty"`
+	// Current is the branch the project is on; empty when its HEAD is detached.
+	Current string `json:"current,omitempty"`
+	// Branches lists local branches, then remote-tracking ones.
+	Branches   []string `json:"branches,omitempty"`
+	HasChanges bool     `json:"has_changes"`
+	// Root is the folder the worktree will be made under.
+	Root string `json:"root,omitempty"`
 }
 
 type SendMessageRequest struct {

@@ -52,13 +52,7 @@ func (m *Manager) inOwnWorktree(t protocol.Task, p, base string) bool {
 
 // worktreeRefusal says why by cannot fork src into a new worktree, or "" when they can.
 func (m *Manager) worktreeRefusal(ctx context.Context, by Creator, src protocol.Task) string {
-	switch {
-	case by.UserID != "":
-		return ErrWorktreeOwnerOnly.Error()
-	case m.worktreeRoot() == "":
-		return "这台设备不支持新建 worktree"
-	}
-	return worktreeBlocker(ctx, src.Workdir)
+	return m.worktreeRefusalIn(ctx, by, src.Workdir)
 }
 
 // ForkOptions tells the fork dialog whether id can fork into a new worktree.
@@ -140,7 +134,7 @@ func (m *Manager) Fork(ctx context.Context, by Creator, id string, req protocol.
 			project = src.Workdir
 		}
 		dir := worktreeDir(m.worktreeRoot(), project, wt.Branch)
-		if err := addWorktree(ctx, src.Workdir, dir, wt.Branch, wt.CarryChanges); err != nil {
+		if err := addWorktree(ctx, src.Workdir, dir, wt.Branch, "HEAD", wt.CarryChanges); err != nil {
 			return abandon(err)
 		}
 		undo = func() { removeWorktree(context.Background(), src.Workdir, dir, wt.Branch) }

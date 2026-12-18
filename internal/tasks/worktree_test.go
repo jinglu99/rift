@@ -72,7 +72,7 @@ func TestAddWorktreeCarriesChanges(t *testing.T) {
 	gitRepo(t, src)
 	before := muddle(t, src)
 	dst := worktreeDir(filepath.Join(t.TempDir(), "worktrees"), src, "rift/fix")
-	if err := addWorktree(ctx, src, dst, "rift/fix", true); err != nil {
+	if err := addWorktree(ctx, src, dst, "rift/fix", "HEAD", true); err != nil {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{"kept.txt": "又改过\n", "gone.txt": "<missing>", "new.txt": "新文件\n", "debug.log": "<missing>"} {
@@ -101,7 +101,7 @@ func TestAddWorktreeWithoutChanges(t *testing.T) {
 	gitRepo(t, src)
 	muddle(t, src)
 	dst := filepath.Join(t.TempDir(), "wt")
-	if err := addWorktree(ctx, src, dst, "plain", false); err != nil {
+	if err := addWorktree(ctx, src, dst, "plain", "HEAD", false); err != nil {
 		t.Fatal(err)
 	}
 	if readFile(t, filepath.Join(dst, "kept.txt")) != "原样\n" || readFile(t, filepath.Join(dst, "new.txt")) != "<missing>" {
@@ -126,7 +126,7 @@ func TestAddWorktreeRollsBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = addWorktreeTree(ctx, src, dst, "half", foreign)
+	err = addWorktreeTree(ctx, src, dst, "half", "HEAD", foreign)
 	var ge *GitError
 	if !errors.As(err, &ge) {
 		t.Fatalf("err = %v", err)
@@ -208,5 +208,87 @@ func TestWorktreeDir(t *testing.T) {
 	b := worktreeDir("/w", "/y/proj", "rift/fix")
 	if filepath.Base(a) != "rift-fix" || !strings.HasPrefix(a, "/w/proj-") || filepath.Dir(a) == filepath.Dir(b) {
 		t.Fatalf("%s %s", a, b)
+	}
+}
+
+// branchy gives the repository in dir a feature branch one commit ahead, a remote-tracking origin/dev at that
+// commit and origin's HEAD alias, and returns the feature commit.
+func branchy(t *testing.T, dir string) string {
+	t.Helper()
+	ctx := context.Background()
+	env := []string{"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}
+	id := []string{"-c", "user.name=t", "-c", "user.email=t@example.com"}
+	run := func(args ...string) string {
+		t.Helper()
+		out, err := git(ctx, dir, env, append(id, args...)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	run("switch", "-q", "-c", "feature")
+	writeFile(t, filepath.Join(dir, "feature.txt"), "新功能\n")
+	run("add", "feature.txt")
+	run("commit", "-qm", "feature")
+	head := run("rev-parse", "HEAD")
+	run("switch", "-q", "main")
+	run("remote", "add", "origin", "https://example.invalid/rift.git")
+	run("update-ref", "refs/remotes/origin/dev", head)
+	run("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/dev")
+	return head
+}
+
+func TestListBranches(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	gitRepo(t, dir)
+	head := branchy(t, dir)
+	current, all, err := listBranches(ctx, dir)
+	if err != nil || current != "main" || strings.Join(all, " ") != "feature main origin/dev" {
+		t.Fatalf("listBranches = %q %v %v", current, all, err)
+	}
+	if _, err := git(ctx, dir, nil, "checkout", "-q", head); err != nil {
+		t.Fatal(err)
+	}
+	if current, _, err := listBranches(ctx, dir); err != nil || current != "" {
+		t.Fatalf("detached: current %q %v", current, err)
+	}
+}
+
+func TestResolveBase(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	gitRepo(t, dir)
+	branchy(t, dir)
+	for base, want := range map[string]string{"": "HEAD", "main": "refs/heads/main", "origin/dev": "refs/remotes/origin/dev"} {
+		if got, err := resolveBase(ctx, dir, base); err != nil || got != want {
+			t.Errorf("resolveBase(%q) = %q %v, want %q", base, got, err, want)
+		}
+	}
+	for _, bad := range []string{"nope", "-x", "--orphan", "main..feature", "HEAD~1", "main^{tree}", "a b"} {
+		var ue *UserError
+		if _, err := resolveBase(ctx, dir, bad); !errors.As(err, &ue) {
+			t.Errorf("resolveBase(%q) = %v, want UserError", bad, err)
+		}
+	}
+}
+
+func TestAddWorktreeFromARemoteBranch(t *testing.T) {
+	ctx := context.Background()
+	src := t.TempDir()
+	gitRepo(t, src)
+	head := branchy(t, src)
+	dst := filepath.Join(t.TempDir(), "wt")
+	if err := addWorktree(ctx, src, dst, "rift/r", "refs/remotes/origin/dev", false); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := git(ctx, dst, nil, "rev-parse", "HEAD"); got != head {
+		t.Fatalf("worktree at %q, want %q", got, head)
+	}
+	if readFile(t, filepath.Join(dst, "feature.txt")) != "新功能\n" {
+		t.Fatal("feature.txt missing from the worktree")
+	}
+	if up, err := git(ctx, src, nil, "config", "--get", "branch.rift/r.remote"); err == nil {
+		t.Fatalf("new branch tracks %q", up)
 	}
 }

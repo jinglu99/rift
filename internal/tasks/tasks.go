@@ -484,6 +484,8 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 		switch {
 		case req.Workdir != "":
 			return protocol.Task{}, &UserError{"对话不需要选择项目"}
+		case req.Worktree != nil:
+			return protocol.Task{}, &UserError{"对话不能新建 worktree"}
 		case by.UserID != "":
 			return protocol.Task{}, ErrChatOwnerOnly
 		case m.chatRoot() == "":
@@ -526,6 +528,12 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 	if err != nil {
 		return protocol.Task{}, err
 	}
+	var wt worktreePlan
+	if req.Worktree != nil {
+		if wt, err = m.planWorktree(ctx, by, req.Workdir, *req.Worktree); err != nil {
+			return protocol.Task{}, err
+		}
+	}
 	fresh, err := m.opt.Store.ClaimClientMsg(ctx, "", req.ClientMsgID)
 	if err != nil {
 		return protocol.Task{}, err
@@ -534,7 +542,9 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 		return protocol.Task{}, ErrDuplicate
 	}
 	// abandon fails a request that never became a task: the same client_msg_id may try again.
+	undo := func() {}
 	abandon := func(err error) (protocol.Task, error) {
+		undo()
 		return protocol.Task{}, errors.Join(err, m.opt.Store.ReleaseClientMsg(ctx, "", req.ClientMsgID))
 	}
 	t := &task{pending: map[string]pendingReq{}, t: protocol.Task{
@@ -552,7 +562,17 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 		m.chatDirs = append(m.chatDirs, dir)
 		m.chatMu.Unlock()
 		t.t.Workdir, t.t.Chat = dir, true
-	} else if proj, script := m.initScript(req.Workdir); script != "" && !req.SkipInitScript {
+	} else if req.Worktree != nil {
+		if err := addWorktree(ctx, wt.project, wt.dir, wt.branch, wt.start, wt.carry); err != nil {
+			return abandon(err)
+		}
+		undo = func() { removeWorktree(context.Background(), wt.project, wt.dir, wt.branch) }
+		m.chatMu.Lock()
+		m.worktreeDirs = append(m.worktreeDirs, wt.dir)
+		m.chatMu.Unlock()
+		t.t.Workdir, t.t.WorktreeOf, t.t.Branch = wt.dir, wt.project, wt.branch
+	}
+	if proj, script := m.taskInitScript(t.t); !t.t.Chat && script != "" && !req.SkipInitScript {
 		return m.createWithInit(ctx, t, prompt, staged, proj, script, abandon)
 	}
 	spec, release, err := m.spec(ctx, t, false)

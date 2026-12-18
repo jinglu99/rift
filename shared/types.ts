@@ -362,6 +362,27 @@ export type CreateTaskRequest = {
   provider_id?: string;
   effort?: Effort;
   profile_id?: string;
+  // Runs the task in a new git worktree of workdir on a new branch.
+  worktree?: NewWorktree;
+};
+
+export type NewWorktree = {
+  branch: string;
+  // Local or remote-tracking branch (such as origin/dev) the new branch starts from; empty is HEAD.
+  base?: string;
+  // Only when base is empty or the current branch.
+  carry_changes?: boolean;
+};
+
+export type WorktreeOptions = {
+  ok: boolean;
+  reason?: string;
+  default_branch?: string;
+  // Empty when the project's HEAD is detached.
+  current?: string;
+  branches?: string[];
+  has_changes: boolean;
+  root?: string;
 };
 
 export type SendMessageRequest = {

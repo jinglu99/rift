@@ -371,6 +371,22 @@ func TestWorktreeRootEndpoints(t *testing.T) {
 	}
 }
 
+func TestWorktreeOptionsEndpoint(t *testing.T) {
+	e := setup(t)
+	var opts protocol.WorktreeOptions
+	if code := e.do(t, "GET", "/v1/worktree-options?workdir="+url.QueryEscape(e.workdir), nil, &opts); code != 200 || opts.OK || opts.Reason != "任务目录不是 git 仓库" {
+		t.Fatalf("options: %d %+v", code, opts)
+	}
+	var er protocol.ErrorResponse
+	if code := e.do(t, "GET", "/v1/worktree-options?workdir="+url.QueryEscape(filepath.Dir(e.workdir)), nil, &er); code != 400 || er.Error == "" {
+		t.Fatalf("outside the allowlist: %d %+v", code, er)
+	}
+	if code := e.do(t, "POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: e.workdir, Agent: protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAsk, Prompt: "一", ClientMsgID: "wt1", Worktree: &protocol.NewWorktree{Branch: "rift/a"}}, &er); code != 400 || er.Error != "任务目录不是 git 仓库" {
+		t.Fatalf("create in a worktree of a folder without git: %d %+v", code, er)
+	}
+}
+
 type sseItem struct {
 	name string
 	data string
