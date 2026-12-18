@@ -167,6 +167,17 @@ func (s *Server) apiHandler() http.Handler {
 			reply(w, r, resp, err)
 		}
 	})
+	mux.HandleFunc("GET /v1/agent-prefs", func(w http.ResponseWriter, r *http.Request) {
+		resp, err := s.AgentPrefs(r.Context(), bearer(r))
+		reply(w, r, resp, err)
+	})
+	mux.HandleFunc("PUT /v1/agent-prefs/{agent}", func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.SaveAgentPrefsRequest
+		if readStrictJSON(w, r, &req, "请求格式不对") {
+			resp, err := s.PutAgentPrefs(r.Context(), bearer(r), protocol.AgentKind(r.PathValue("agent")), req)
+			reply(w, r, resp, err)
+		}
+	})
 	mux.HandleFunc("GET /v1/agent-profiles", func(w http.ResponseWriter, r *http.Request) {
 		resp, err := s.AgentProfiles(r.Context(), bearer(r))
 		reply(w, r, resp, err)

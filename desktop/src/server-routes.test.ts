@@ -19,6 +19,8 @@ describe('serverPath', () => {
     ['PUT', 'agent-profiles/ap_1'],
     ['DELETE', 'agent-profiles/ap_1?revision=3'],
     ['GET', 'providers'],
+    ['GET', 'agent-prefs'],
+    ['PUT', 'agent-prefs/claude-code'],
   ])('forwards %s %s', (m, rest) => {
     expect(serverPath(m, rest)).toBe(`/v1/account/server/${rest}`);
   });
@@ -42,6 +44,10 @@ describe('serverPath', () => {
     ['DELETE', 'agent-profiles/ap_1?revision=x'],
     ['PUT', 'agent-profiles/../password'],
     ['PUT', 'providers/p_1'],
+    ['PUT', 'agent-prefs'],
+    ['GET', 'agent-prefs/claude-code'],
+    ['DELETE', 'agent-prefs/claude-code'],
+    ['PUT', 'agent-prefs/../password'],
     ['POST', 'providers'],
     ['DELETE', 'providers/p_1?revision=3'],
     ['GET', 'providers/p_1/route'],

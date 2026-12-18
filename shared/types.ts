@@ -159,6 +159,36 @@ export type SaveAgentProfileRequest = {
   revision: number;
 };
 
+// ModelRef names one model under one quota; provider_id '' is the agent's own login (decision 0123).
+export type ModelRef = {
+  provider_id: string;
+  model: string;
+};
+
+// AgentPrefs is one agent's account-wide model settings, synced through rift-server.
+export type AgentPrefs = {
+  agent: AgentKind;
+  default_provider_id: string;
+  // '' is the agent's own default model.
+  default_model: string;
+  default_effort: Effort | '';
+  hidden_models: ModelRef[];
+  revision: number;
+  updated_at?: string;
+};
+
+export type AgentPrefsResponse = {
+  prefs: AgentPrefs[];
+};
+
+export type SaveAgentPrefsRequest = {
+  default_provider_id: string;
+  default_model: string;
+  default_effort: Effort | '';
+  hidden_models: ModelRef[];
+  revision: number;
+};
+
 export type ProbeProviderRequest = {
   provider_id?: string;
   kind: ProviderKind;

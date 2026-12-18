@@ -20,6 +20,8 @@ const rules: [string, RegExp][] = [
   ['GET', new RegExp(`^devices/${id}/shares$`)],
   ['PUT', new RegExp(`^devices/${id}/shares$`)],
   ['DELETE', new RegExp(`^devices/${id}/shares\\?user_id=${id}$`)],
+  ['GET', /^agent-prefs$/],
+  ['PUT', new RegExp(`^agent-prefs/${id}$`)],
   ['GET', /^agent-profiles$/],
   ['POST', /^agent-profiles$/],
   ['PUT', new RegExp(`^agent-profiles/${id}$`)],
