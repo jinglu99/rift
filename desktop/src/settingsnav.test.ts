@@ -75,7 +75,7 @@ describe('searchSettings', () => {
     { query: '分享', labels: ['分享设备'] },
     { query: '密码', labels: ['修改密码'] },
     { query: '版本', labels: ['版本'] },
-    { query: 'CLAUDE', labels: ['Agent 登录状态', 'Agent 配置'] },
+    { query: 'CLAUDE', labels: ['Agent 登录状态', 'Agent 默认模型'] },
     { query: '网站', labels: ['网站前端'] },
     { query: '/srv', labels: ['build'] },
     { query: 'gpu', labels: ['gpu-box'] },
@@ -135,11 +135,18 @@ describe('searchSettings on the web', () => {
   });
 });
 
-describe('agent profiles', () => {
+describe('agent settings', () => {
   it('are found by the words people use for them, on the web too', () => {
-    for (const q of ['推理强度', 'effort', '默认'])
+    for (const q of [
+      '推理强度',
+      'effort',
+      '默认模型',
+      '技能',
+      'mcp',
+      '启动环境',
+    ])
       expect(
         searchSettings(q, { ...ctx, web: true }).map((r) => r.at),
-      ).toContainEqual({ cat: 'profiles' });
+      ).toContainEqual({ cat: 'agents' });
   });
 });

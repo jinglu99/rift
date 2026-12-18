@@ -147,7 +147,7 @@ export type Rift = {
   setExtensionEnabled(
     device: string,
     id: string,
-    enabled: boolean,
+    agents: AgentKind[],
   ): Promise<Reply<Extension>>;
   removeExtension(device: string, id: string): Promise<Reply<unknown>>;
   readDirs(device: string): Promise<Reply<ReadDirs>>;

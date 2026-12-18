@@ -413,7 +413,9 @@ export function App() {
           focus={focus}
           hosts={agentHosts(task.device, info, devices)}
           prefs={prefsList(prefs.state)}
-          onManageAgent={() => openSettings({ cat: 'profiles' })}
+          onManageAgent={(agent) =>
+            openSettings({ cat: 'agents', agent, host: task.device })
+          }
           onNewTask={(pick, prompt) => {
             setDraft((d) => ({
               n: d.n + 1,
@@ -445,7 +447,7 @@ export function App() {
             }}
             onManageProjects={() => openSettings({ cat: 'projects' })}
             prefs={prefsList(prefs.state)}
-            onManageAgent={() => openSettings({ cat: 'profiles' })}
+            onManageAgent={(agent) => openSettings({ cat: 'agents', agent })}
           />
         </div>
       )}

@@ -132,3 +132,35 @@ export function hostSwitchDetail(on: boolean): string {
     ? '已打开：这台设备上的任务也会加载 Agent 自己装的插件、技能和 MCP'
     : '关闭时，Rift 的任务只加载下面这些和项目里自带的';
 }
+
+const allAgents: AgentKind[] = ['claude-code', 'agy'];
+
+// forAgent is the library as one agent's settings page lists it: only what that agent can load (decision 0123).
+export function forAgent(items: Extension[], agent: AgentKind): Extension[] {
+  return items.filter((e) => e.agents.includes(agent));
+}
+
+export function onFor(e: Extension, agent: AgentKind): boolean {
+  return (e.enabled_agents ?? []).includes(agent);
+}
+
+// otherOn tags an entry the other agent loads too, or only the other agent.
+export function otherOn(e: Extension, agent: AgentKind): string {
+  const other = allAgents.filter((a) => a !== agent && onFor(e, a));
+  if (other.length === 0) return '';
+  const names = other.map((a) => agentName[a]).join('、');
+  return onFor(e, agent) ? `${names} 也启用` : `${names} 启用`;
+}
+
+// withAgent is the agents an entry loads for after switching agent on or off.
+export function withAgent(
+  e: Extension,
+  agent: AgentKind,
+  on: boolean,
+): AgentKind[] {
+  return allAgents.filter((a) => (a === agent ? on : onFor(e, a)));
+}
+
+export function hostSwitchTitleFor(agent: AgentKind): string {
+  return `也加载这台设备上 ${agentName[agent]} 自己装的技能和 MCP`;
+}

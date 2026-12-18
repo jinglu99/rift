@@ -63,8 +63,8 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:import-extensions', device, ids),
   importExtensionsFromDevice: (device, from, ids) =>
     ipcRenderer.invoke('riftd:import-extensions-from', device, from, ids),
-  setExtensionEnabled: (device, id, enabled) =>
-    ipcRenderer.invoke('riftd:set-extension', device, id, enabled),
+  setExtensionEnabled: (device, id, agents) =>
+    ipcRenderer.invoke('riftd:set-extension', device, id, agents),
   removeExtension: (device, id) =>
     ipcRenderer.invoke('riftd:remove-extension', device, id),
   readDirs: (device) => ipcRenderer.invoke('riftd:read-dirs', device),

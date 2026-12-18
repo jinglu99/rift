@@ -239,8 +239,8 @@ export function createWebRift(d: WebDeps): Rift {
       call(
         device ? routes.importExtensionsFromDevice(device, from, ids) : null,
       ),
-    setExtensionEnabled: (device, id, enabled) =>
-      call(device ? routes.setExtensionEnabled(device, id, enabled) : null),
+    setExtensionEnabled: (device, id, agents) =>
+      call(device ? routes.setExtensionEnabled(device, id, agents) : null),
     removeExtension: (device, id) =>
       call(device ? routes.removeExtension(device, id) : null),
     readDirs: (device) => call(device ? routes.readDirs(device) : null),

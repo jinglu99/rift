@@ -3,6 +3,11 @@ import {
   agentTags,
   copyWarning,
   extensionDetail,
+  forAgent,
+  hostSwitchTitleFor,
+  onFor,
+  otherOn,
+  withAgent,
   hostSwitchDetail,
   importLabel,
   libraryGroups,
@@ -166,5 +171,40 @@ describe('hostSwitchDetail', () => {
   it('explains both positions', () => {
     expect(hostSwitchDetail(false)).toContain('只加载下面这些和项目里自带的');
     expect(hostSwitchDetail(true)).toContain('也会加载');
+  });
+});
+
+describe('per agent', () => {
+  it('shows only what the agent can load and whether the other one has it on', () => {
+    const items = [
+      ext({ id: 'a', name: 'a', enabled_agents: ['claude-code', 'agy'] }),
+      ext({ id: 'b', name: 'b', enabled_agents: ['agy'] }),
+      ext({ id: 'c', name: 'c', agents: ['agy'], enabled_agents: ['agy'] }),
+    ];
+    expect(forAgent(items, 'claude-code').map((e) => e.id)).toEqual(['a', 'b']);
+    expect(onFor(items[0], 'claude-code')).toBe(true);
+    expect(onFor(items[1], 'claude-code')).toBe(false);
+    expect(otherOn(items[0], 'claude-code')).toBe('Antigravity 也启用');
+    expect(otherOn(items[1], 'claude-code')).toBe('Antigravity 启用');
+    expect(otherOn(ext({ enabled_agents: [] }), 'claude-code')).toBe('');
+  });
+
+  it('switches one agent and keeps the other', () => {
+    expect(
+      withAgent(ext({ enabled_agents: ['agy'] }), 'claude-code', true),
+    ).toEqual(['claude-code', 'agy']);
+    expect(
+      withAgent(
+        ext({ enabled_agents: ['claude-code', 'agy'] }),
+        'claude-code',
+        false,
+      ),
+    ).toEqual(['agy']);
+  });
+
+  it('names the host switch after the agent', () => {
+    expect(hostSwitchTitleFor('claude-code')).toBe(
+      '也加载这台设备上 Claude Code 自己装的技能和 MCP',
+    );
   });
 });

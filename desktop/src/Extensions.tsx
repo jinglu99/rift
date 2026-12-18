@@ -1,22 +1,34 @@
 import { type ReactNode, useEffect, useId, useState } from 'react';
 import {
-  agentTags,
   copyWarning,
   extensionDetail,
+  forAgent,
   hostSwitchDetail,
-  hostSwitchTitle,
+  hostSwitchTitleFor,
   importLabel,
   libraryGroups,
+  onFor,
+  otherOn,
   scanGroups,
   selectable,
   toggle,
+  withAgent,
 } from '../../shared/extensions';
-import type { Device, Extension, FoundExtension } from '../../shared/types';
+import type {
+  AgentKind,
+  Device,
+  Extension,
+  FoundExtension,
+} from '../../shared/types';
 import { Icon } from './Icon';
 
-// The device page's skill and MCP library (plan agent-extensions, artboard agent-extensions); only for an online device of mine.
-export function ExtensionsSection({ d }: { d: Device }) {
-  const device = d.local ? '' : d.info.device_id;
+// One agent's view of a device's skill and MCP library (decision 0123); only for an online device of mine.
+export function ExtensionsSection(props: {
+  device: string;
+  deviceName: string;
+  agent: AgentKind;
+}) {
+  const { device, agent } = props;
   const [items, setItems] = useState<Extension[]>();
   const [host, setHost] = useState<boolean>();
   const [err, setErr] = useState('');
@@ -30,18 +42,19 @@ export function ExtensionsSection({ d }: { d: Device }) {
       else setErr(r.error);
     });
     void window.rift.deviceSettings(device).then((r) => {
-      if (live && r.ok) setHost(r.data.host_extensions === true);
+      if (live && r.ok)
+        setHost(r.data.host_extensions_agents?.[agent] === true);
     });
     return () => {
       live = false;
     };
-  }, [device]);
+  }, [device, agent]);
 
   const setSwitch = async (on: boolean) => {
     setErr('');
     setHost(on);
     const r = await window.rift.setDeviceSettings(device, {
-      host_extensions: on,
+      host_extensions_agents: { [agent]: on },
     });
     if (!r.ok) {
       setHost(!on);
@@ -50,7 +63,11 @@ export function ExtensionsSection({ d }: { d: Device }) {
   };
   const setEnabled = async (e: Extension, on: boolean) => {
     setErr('');
-    const r = await window.rift.setExtensionEnabled(device, e.id, on);
+    const r = await window.rift.setExtensionEnabled(
+      device,
+      e.id,
+      withAgent(e, agent, on),
+    );
     if (r.ok) setItems((l) => l?.map((x) => (x.id === e.id ? r.data : x)));
     else setErr(r.error);
   };
@@ -69,6 +86,9 @@ export function ExtensionsSection({ d }: { d: Device }) {
     <>
       <div className="gh">
         技能和 MCP
+        <span className="sc">
+          这台设备上的库，Claude Code 和 Antigravity 共用；开关只管当前 Agent
+        </span>
         <span className="ext-acts">
           <button className="btn sm secondary" onClick={() => setOpen('scan')}>
             <Icon name="search" size={12} />
@@ -83,14 +103,14 @@ export function ExtensionsSection({ d }: { d: Device }) {
       <div className="grp">
         <label className="gr ext-row">
           <span className="ext-main">
-            <span className="ext-t">{hostSwitchTitle}</span>
+            <span className="ext-t">{hostSwitchTitleFor(agent)}</span>
             <span className="ext-d">{hostSwitchDetail(host === true)}</span>
           </span>
           <input
             type="checkbox"
             role="switch"
             className="ext-sw"
-            aria-label={hostSwitchTitle}
+            aria-label={hostSwitchTitleFor(agent)}
             disabled={host === undefined}
             checked={host === true}
             onChange={(e) => void setSwitch(e.target.checked)}
@@ -101,13 +121,14 @@ export function ExtensionsSection({ d }: { d: Device }) {
             还没有导入技能或 MCP，点「扫描本机」把 Agent 装的导入进来
           </div>
         )}
-        {libraryGroups(items ?? []).map((g) => (
+        {libraryGroups(forAgent(items ?? [], agent)).map((g) => (
           <div key={g.key} role="group" aria-label={g.title}>
             <div className="gr ext-subh">{g.title}</div>
             {g.items.map((e) => (
               <LibraryRow
                 key={e.id}
                 e={e}
+                agent={agent}
                 onEnabled={(on) => void setEnabled(e, on)}
                 onRemove={() => void remove(e)}
               />
@@ -134,7 +155,7 @@ export function ExtensionsSection({ d }: { d: Device }) {
       {open === 'from' && (
         <FromDeviceDialog
           device={device}
-          deviceName={d.info.name}
+          deviceName={props.deviceName}
           have={items ?? []}
           onCancel={() => setOpen(null)}
           onDone={added}
@@ -146,32 +167,30 @@ export function ExtensionsSection({ d }: { d: Device }) {
 
 function LibraryRow(props: {
   e: Extension;
+  agent: AgentKind;
   onEnabled: (on: boolean) => void;
   onRemove: () => void;
 }) {
   const { e } = props;
   const bad = e.status !== 'ok';
+  const on = onFor(e, props.agent);
+  const other = otherOn(e, props.agent);
   return (
-    <div className={`gr ext-row${e.enabled ? '' : ' off'}`}>
+    <div className={`gr ext-row${on ? '' : ' off'}`}>
       <span className="ext-main">
         <span className="ext-t">{e.name}</span>
         <span className={`ext-d${bad ? ' warn' : ''}`}>
           {extensionDetail(e)}
         </span>
       </span>
-      {!bad &&
-        agentTags(e).map((t) => (
-          <span key={t} className="ext-tag">
-            {t}
-          </span>
-        ))}
+      {!bad && other && <span className="ext-tag">{other}</span>}
       {!bad && (
         <input
           type="checkbox"
           role="switch"
           className="ext-sw"
           aria-label={`启用 ${e.name}`}
-          checked={e.enabled}
+          checked={on}
           onChange={(ev) => props.onEnabled(ev.target.checked)}
         />
       )}

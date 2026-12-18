@@ -3679,11 +3679,6 @@ input.pv-fi:focus,
   flex-direction: column;
   gap: 10px;
 }
-.aenv-exp {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
 .aenv-head {
   display: flex;
   align-items: center;
@@ -4287,4 +4282,95 @@ input.pv-fi:focus,
 }
 .nt-wt-f .pfield {
   min-width: 180px;
+}
+
+/* 设置 → Agent 配置: agents on the left, one agent's settings on the right (decision 0123). */
+.as-split {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.as-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.as-list > button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: left;
+  color: var(--color-ink);
+}
+.as-list > button:hover {
+  background: color-mix(in srgb, var(--color-fill) 60%, transparent);
+}
+.as-list > button.on {
+  background: var(--color-fill);
+  font-weight: 600;
+}
+.as-n {
+  font: 600 13px/18px var(--font-sans);
+}
+.as-st {
+  font: 400 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.as-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 4px;
+}
+.as-head h2 {
+  margin: 0 0 4px;
+  font: 600 15px/20px var(--font-sans);
+  color: var(--color-ink);
+}
+.as-head .meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.as-dev {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 400 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.as-vis {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+.as-vis-h {
+  font: 600 12px/16px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.as-vis-m {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 400 13px/18px var(--font-sans);
+  color: var(--color-ink);
+}
+.as-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+@media (max-width: 720px) {
+  .as-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .as-list {
+    flex-direction: row;
+  }
 }

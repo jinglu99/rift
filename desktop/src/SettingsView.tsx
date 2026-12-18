@@ -7,7 +7,7 @@ import {
   useAccountDevices,
 } from './AccountViews';
 import { accountDeviceFor } from './account';
-import { AgentProfileEditorPage, AgentProfilesSection } from './AgentProfiles';
+import { AgentSettingsPage } from './AgentSettings';
 import { DeviceDetail } from './DeviceDetail';
 import { DevicesSection } from './Devices';
 import { Icon, type IconName } from './Icon';
@@ -225,7 +225,7 @@ const icons: Record<SettingsCategory, IconName> = {
   general: 'settings',
   projects: 'folder',
   devices: 'monitor',
-  profiles: 'tool',
+  agents: 'tool',
   providers: 'bot',
   account: 'user',
   users: 'users',
@@ -235,7 +235,7 @@ const icons: Record<SettingsCategory, IconName> = {
 const ownHead = new Set<SettingsCategory>([
   'projects',
   'devices',
-  'profiles',
+  'agents',
   'providers',
 ]);
 
@@ -328,7 +328,6 @@ export function SettingsView(props: {
 
   // Provider pages name themselves once riftd has answered.
   const [providerTitle, setProviderTitle] = useState('');
-  const [profileTitle, setProfileTitle] = useState('');
   const user = me?.user_id ?? '';
   let crumb: { label: string; to: SettingsAt; sep?: boolean } | null = null;
   let title = categoryLabel(at.cat);
@@ -353,19 +352,6 @@ export function SettingsView(props: {
         onOpenDevice={() =>
           props.onGo({ cat: 'devices', device: at.project.device })
         }
-      />
-    );
-  } else if ('profile' in at) {
-    crumb = { label: 'Agent 配置', to: { cat: 'profiles' }, sep: true };
-    title = profileTitle || (at.profile === 'new' ? '添加配置' : '编辑配置');
-    page = (
-      <AgentProfileEditorPage
-        key={at.profile}
-        id={at.profile}
-        user={user}
-        info={props.info}
-        onTitle={setProfileTitle}
-        onDone={() => props.onGo({ cat: 'profiles' })}
       />
     );
   } else if ('provider' in at) {
@@ -400,6 +386,9 @@ export function SettingsView(props: {
         }
         onProjects={props.onProjects}
         onProviders={() => props.onGo({ cat: 'providers' })}
+        onAgentSettings={(agent) =>
+          props.onGo({ cat: 'agents', agent, host: at.device })
+        }
         onRenamed={() => void acct.reload()}
       >
         {me && mine && (
@@ -455,14 +444,22 @@ export function SettingsView(props: {
         />
       </DevicesSection>
     );
-  else if (at.cat === 'profiles')
+  else if (at.cat === 'agents')
     page = (
-      <AgentProfilesSection
+      <AgentSettingsPage
+        agent={'agent' in at ? at.agent : 'claude-code'}
+        host={'agent' in at ? at.host : undefined}
+        onGo={(agent, host) => props.onGo({ cat: 'agents', agent, host })}
         user={user}
-        info={props.info}
         devices={props.devices}
-        onOpen={(id) => props.onGo({ cat: 'profiles', profile: id })}
-        onSetup={(setup) => props.onGo({ cat: 'devices', device: '', setup })}
+        projects={props.projects}
+        onProjects={props.onProjects}
+        onProject={(device, path) =>
+          props.onGo({ cat: 'projects', project: { device, path } })
+        }
+        onSetup={(device, agent, need) =>
+          props.onGo({ cat: 'devices', device, setup: { agent, need } })
+        }
       />
     );
   else if (at.cat === 'providers')

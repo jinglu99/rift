@@ -4,6 +4,10 @@ import {
   type ModelPick,
   type PickPlace,
   initialPick,
+  isHidden,
+  prefsForm,
+  prefsGroups,
+  withHidden,
   menuGroups,
   pickAvailability,
   pickLabel,
@@ -302,5 +306,49 @@ describe('task page', () => {
     ],
   ])('%s', (_n, p, ok, note) => {
     expect(taskSwitch(task, p)).toEqual({ ok, note });
+  });
+});
+
+describe('model settings', () => {
+  it('lists every model by quota, the login quota not tied to a device', () => {
+    const g = prefsGroups('claude-code', exec.info, providers);
+    expect(g.map((x) => [x.title, x.models.map((m) => m.id)])).toEqual([
+      ['设备上登录的账号', ['opus', 'sonnet', 'haiku']],
+      ['公司 API', ['m1', 'm2']],
+      ['本地 Ollama', ['llama']],
+    ]);
+    expect(
+      prefsGroups('agy', exec.info, providers).map((x) => x.title),
+    ).toEqual(['设备上登录的账号']);
+  });
+
+  it('hides and shows one model, keeping the rest', () => {
+    const p = prefs({ hidden_models: [{ provider_id: 'p_api', model: 'm1' }] });
+    const hid = withHidden(
+      p.hidden_models,
+      { provider_id: '', model: 'opus' },
+      true,
+    );
+    expect(hid).toEqual([
+      { provider_id: 'p_api', model: 'm1' },
+      { provider_id: '', model: 'opus' },
+    ]);
+    expect(
+      withHidden(hid, { provider_id: 'p_api', model: 'm1' }, false),
+    ).toEqual([{ provider_id: '', model: 'opus' }]);
+    expect(isHidden(hid, { provider_id: '', model: 'opus' })).toBe(true);
+  });
+
+  it('turns prefs into a save request', () => {
+    expect(prefsForm(undefined, 'agy')).toEqual({
+      default_provider_id: '',
+      default_model: '',
+      default_effort: '',
+      hidden_models: [],
+      revision: 0,
+    });
+    expect(
+      prefsForm(prefs({ default_model: 'opus', revision: 3 }), 'claude-code'),
+    ).toMatchObject({ default_model: 'opus', revision: 3 });
   });
 });

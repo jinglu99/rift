@@ -305,8 +305,8 @@ app.whenReady().then(() => {
   );
   ipcMain.handle(
     'riftd:set-extension',
-    (_e, device: string, id: unknown, enabled: unknown) =>
-      call(routes.setExtensionEnabled(device, id, enabled)),
+    (_e, device: string, id: unknown, agents: unknown) =>
+      call(routes.setExtensionEnabled(device, id, agents)),
   );
   ipcMain.handle('riftd:remove-extension', (_e, device: string, id: unknown) =>
     call(routes.removeExtension(device, id)),

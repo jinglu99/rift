@@ -5,7 +5,10 @@ import type {
   AgentPrefs,
   CreateTaskRequest,
   Effort,
+  Info,
+  ModelRef,
   ProvidersView,
+  SaveAgentPrefsRequest,
   Task,
 } from './types';
 
@@ -274,4 +277,66 @@ export function taskSwitch(task: Task, p: ModelPick): Availability {
   if (p.provider_id !== t.provider_id || p.host !== t.host)
     return { ok: false, note: '换额度要新开任务' };
   return ok;
+}
+
+export type PrefsGroup = {
+  provider_id: string;
+  title: string;
+  models: MenuModel[];
+};
+
+// prefsGroups lists every model of agent by quota for its settings page; the login quota is whichever device runs it,
+// so its models are read from info, the device the page shows.
+export function prefsGroups(
+  agent: AgentKind,
+  info: Info | null,
+  providers: ProvidersView | null,
+): PrefsGroup[] {
+  const own = modelsOf(info, agent).map((m) => ({
+    id: m.id,
+    label: modelLabel(m),
+  }));
+  const out: PrefsGroup[] = [
+    { provider_id: '', title: loginQuotaName, models: own },
+  ];
+  if (agent === 'claude-code')
+    for (const v of providers?.providers ?? [])
+      out.push({
+        provider_id: v.provider.id,
+        title: v.provider.name,
+        models: v.provider.models.map((m) => ({
+          id: m.id,
+          label: modelLabel(m),
+        })),
+      });
+  return out;
+}
+
+const sameRef = (a: ModelRef, b: ModelRef) =>
+  a.provider_id === b.provider_id && a.model === b.model;
+
+export function isHidden(hidden: ModelRef[], ref: ModelRef): boolean {
+  return hidden.some((h) => sameRef(h, ref));
+}
+
+export function withHidden(
+  hidden: ModelRef[],
+  ref: ModelRef,
+  hide: boolean,
+): ModelRef[] {
+  const rest = hidden.filter((h) => !sameRef(h, ref));
+  return hide ? [...rest, ref] : rest;
+}
+
+export function prefsForm(
+  p: AgentPrefs | undefined,
+  agent: AgentKind,
+): SaveAgentPrefsRequest {
+  return {
+    default_provider_id: p?.default_provider_id ?? '',
+    default_model: p?.default_model ?? '',
+    default_effort: takesEffort(agent) ? (p?.default_effort ?? '') : '',
+    hidden_models: p?.hidden_models ?? [],
+    revision: p?.revision ?? 0,
+  };
 }

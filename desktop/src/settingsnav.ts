@@ -3,7 +3,7 @@ export type SettingsCategory =
   | 'general'
   | 'projects'
   | 'devices'
-  | 'profiles'
+  | 'agents'
   | 'providers'
   | 'account'
   | 'users'
@@ -21,8 +21,8 @@ export type SettingsAt =
     }
   // 'new' adds a provider; otherwise the provider ID to edit.
   | { cat: 'providers'; provider: string }
-  // 'new' adds an agent profile; otherwise the profile ID to edit.
-  | { cat: 'profiles'; profile: string };
+  // One agent's settings; host is the device whose environment and library show ('' this one), absent for the default.
+  | { cat: 'agents'; agent: AgentKind; host?: string };
 
 export const categories: {
   id: SettingsCategory;
@@ -32,7 +32,7 @@ export const categories: {
   { id: 'general', label: '通用', group: 0 },
   { id: 'projects', label: '项目', group: 0 },
   { id: 'devices', label: '设备', group: 0 },
-  { id: 'profiles', label: 'Agent 配置', group: 0 },
+  { id: 'agents', label: 'Agent 配置', group: 0 },
   { id: 'providers', label: '模型供应商', group: 0 },
   { id: 'account', label: '账号', group: 1 },
   // Only admins see it.
@@ -54,8 +54,8 @@ export function categoryDesc(c: SettingsCategory, web: boolean): string {
       return '项目是允许 Agent 读写的目录，新建任务时从这里选。';
     case 'devices':
       return '登录了你账号的电脑、服务器和手机，以及别人分享给你的设备。';
-    case 'profiles':
-      return '把常用的 Agent、额度、模型和推理强度存成一条配置，新建任务时直接选。配置跟着账号走，你所有的设备都能用。';
+    case 'agents':
+      return '每个 Agent 的模型、启动环境、技能和 MCP。对话时在输入框里随时换 Agent 和模型。';
     case 'providers':
       return '除了设备上登录的 Agent 账号，还可以接入第三方 API 或电脑上的本地模型。密钥会自动同步到你的电脑和服务器，不经过服务端；默认经设置它的设备转发，可以按设备改成本机直连。';
     case 'account':
@@ -144,15 +144,20 @@ const entries: {
     words: 'agent claude code agy 安装 登录 token 过期 额度',
   },
   {
-    cat: 'devices',
-    label: 'Agent 启动环境（设备默认）',
-    words: 'agent 启动 环境 代理 proxy 环境变量 脚本 初始化 默认',
+    cat: 'agents',
+    label: 'Agent 默认模型',
+    words:
+      'agent 配置 模型 默认模型 推理强度 思考 effort claude code agy 默认 隐藏 显示',
   },
   {
-    cat: 'profiles',
-    label: 'Agent 配置',
-    words:
-      'agent 配置 模型 推理强度 思考 effort claude code agy 默认 组合 预设',
+    cat: 'agents',
+    label: 'Agent 启动环境（设备默认）',
+    words: 'agent 启动 环境 启动环境 代理 proxy 环境变量 脚本 初始化 默认',
+  },
+  {
+    cat: 'agents',
+    label: 'Agent 技能和 MCP',
+    words: 'agent 技能 skill mcp 插件 plugin 导入 扫描',
   },
   {
     cat: 'providers',

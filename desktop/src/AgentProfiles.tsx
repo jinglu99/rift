@@ -133,7 +133,7 @@ export function AgentProfilesSection(props: {
   const stale = state?.ok && state.stale;
   return (
     <section aria-label="Agent 配置">
-      <PageHead title="Agent 配置" desc={categoryDesc('profiles', web)}>
+      <PageHead title="Agent 配置" desc={categoryDesc('agents', web)}>
         <button
           className="btn primary"
           disabled={!!stale}

@@ -156,8 +156,12 @@ export const routes = {
       device_id: s(from),
       ids: ids(list),
     }),
-  setExtensionEnabled: (device: unknown, id: unknown, enabled: unknown) =>
-    r('PATCH', ext(device, `/${enc(id)}`), { enabled: enabled === true }),
+  setExtensionEnabled: (device: unknown, id: unknown, agents: unknown) =>
+    r('PATCH', ext(device, `/${enc(id)}`), {
+      enabled_agents: Array.isArray(agents)
+        ? agents.filter((a) => a === 'claude-code' || a === 'agy')
+        : [],
+    }),
   removeExtension: (device: unknown, id: unknown) =>
     r('DELETE', ext(device, `/${enc(id)}`)),
   readDirs: (device: unknown) =>

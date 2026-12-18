@@ -1,14 +1,7 @@
 import { useEffect, useState } from 'react';
 import { agentAction, watchAgent } from '../../shared/agentinstall';
 import { agentLabel, agentStatus } from '../../shared/devices';
-import type {
-  AgentInfo,
-  AgentInstallState,
-  DeviceAgentEnv,
-} from '../../shared/types';
-import { DeviceAgentEnvDrawer, type DeviceAgentEnvLoadState } from './AgentEnv';
-import { Icon } from './Icon';
-import type { Reply } from './rift';
+import type { AgentInfo, AgentInstallState } from '../../shared/types';
 import { TerminalPanel } from './panels/TerminalPanel';
 
 // AgentSetup is an agent's row in device detail: its status, and for the owner the way to install it, sign it in, or configure its startup env (decisions 0099, 0118).
@@ -18,22 +11,8 @@ export function AgentSetup(props: {
   mine: boolean;
   // start is what the user asked for elsewhere (the Agent profiles list): do it on arrival.
   start?: 'install' | 'login';
-  envScript?: string;
-  envLoadState?: DeviceAgentEnvLoadState;
-  envLoadError?: string;
-  onRetryEnv?: () => void;
-  onSaveEnv?: (script: string) => Promise<Reply<DeviceAgentEnv>>;
 }) {
-  const {
-    device,
-    mine,
-    start,
-    envScript = '',
-    envLoadState = 'ready',
-    envLoadError = '',
-    onRetryEnv,
-    onSaveEnv,
-  } = props;
+  const { device, mine, start } = props;
   // fresh is the device's own answer, read while the device list's copy is known to lag behind.
   const [fresh, setFresh] = useState<AgentInfo>();
   const a = fresh ?? props.a;
@@ -42,9 +21,7 @@ export function AgentSetup(props: {
   const [st, setSt] = useState<AgentInstallState>();
   const [err, setErr] = useState('');
   const [login, setLogin] = useState(start === 'login');
-  const [envOpen, setEnvOpen] = useState(false);
   const running = st?.status === 'running';
-  const hasEnv = Boolean(envScript.trim());
 
   // Asks once on open, so an install started from another window shows up; then follows it while it runs.
   useEffect(() => {
@@ -100,19 +77,6 @@ export function AgentSetup(props: {
       <div className="gr" aria-label={name}>
         {name}
         {a.version && <span className="meta mono">{a.version}</span>}
-        {mine && onSaveEnv && (
-          <span
-            className={`aenv-bdg${envLoadState === 'ready' && hasEnv ? ' ok' : ''}`}
-          >
-            {envLoadState === 'loading'
-              ? '加载中…'
-              : envLoadState === 'error'
-                ? '环境加载失败'
-                : hasEnv
-                  ? '已配启动环境'
-                  : '未配置环境'}
-          </span>
-        )}
         <span className={`v${status.warn ? ' warn' : ''}`}>{status.text}</span>
         {act.type === 'install' && (
           <button className="sbtn" onClick={install}>
@@ -124,30 +88,7 @@ export function AgentSetup(props: {
             登录
           </button>
         )}
-        {mine && onSaveEnv && (
-          <button
-            type="button"
-            className="btn ghost sm aenv-exp"
-            aria-expanded={envOpen}
-            onClick={() => setEnvOpen((v) => !v)}
-          >
-            {envOpen ? '收起环境' : '配置环境'}
-            <Icon name={envOpen ? 'down' : 'chevron'} size={12} />
-          </button>
-        )}
       </div>
-      {mine && onSaveEnv && envOpen && (
-        <DeviceAgentEnvDrawer
-          device={device}
-          agent={a.kind}
-          label={name}
-          savedScript={envScript}
-          loadState={envLoadState}
-          loadError={envLoadError}
-          onRetryLoad={onRetryEnv}
-          onSave={onSaveEnv}
-        />
-      )}
       {act.type === 'installing' && (
         <div className="gr stack" role="status">
           <span className="meta">{act.text}</span>

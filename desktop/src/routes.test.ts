@@ -138,12 +138,21 @@ describe('routes', () => {
       },
     ],
     [
+      'switch an entry to the agents named, dropping anything else',
+      routes.setExtensionEnabled('', 'x/1', ['agy', 'codex', 1]),
+      {
+        method: 'PATCH',
+        path: '/v1/extensions/x%2F1',
+        body: { enabled_agents: ['agy'] },
+      },
+    ],
+    [
       'switch an entry off',
       routes.setExtensionEnabled('', 'x/1', 'yes'),
       {
         method: 'PATCH',
         path: '/v1/extensions/x%2F1',
-        body: { enabled: false },
+        body: { enabled_agents: [] },
       },
     ],
     [

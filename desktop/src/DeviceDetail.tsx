@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import {
   connectionText,
   deviceHead,
@@ -15,20 +15,14 @@ import { routeLabel } from '../../shared/providers';
 import type {
   AgentKind,
   Device,
-  DeviceAgentEnv,
   DeviceSettings,
   Project,
   ProvidersView,
 } from '../../shared/types';
-import {
-  createDeviceAgentEnvController,
-  type DeviceAgentEnvSnapshot,
-} from './AgentEnv';
 import { AddressChips } from './Addresses';
 import { AgentSetup } from './AgentSetup';
 import { ConfirmDialog } from './ConfirmDialog';
 import { deviceIcon, Meters } from './Devices';
-import { ExtensionsSection } from './Extensions';
 import { FolderPicker } from './FolderPicker';
 import { Icon } from './Icon';
 import { isWeb } from './platform';
@@ -477,6 +471,7 @@ export function DeviceDetail(props: {
   onProject: (path: string) => void;
   onProjects: (device: string) => Promise<unknown>;
   onProviders: () => void;
+  onAgentSettings: (agent: AgentKind) => void;
   onRenamed: () => void;
   setup?: { agent: AgentKind; need: 'install' | 'login' };
   // Account actions for this device (sharing, removing); absent for devices shared with me.
@@ -497,14 +492,6 @@ export function DeviceDetail(props: {
 
   const [settings, setSettings] = useState<DeviceSettings | null>(null);
   const [settingsError, setSettingsError] = useState('');
-  const [envSnap, setEnvSnap] = useState<DeviceAgentEnvSnapshot>({
-    state: 'loading',
-    agents: {},
-    error: '',
-  });
-  const envCtrlRef = useRef<ReturnType<
-    typeof createDeviceAgentEnvController
-  > | null>(null);
   const ownOnline = mine && d.online;
 
   useEffect(() => {
@@ -520,38 +507,6 @@ export function DeviceDetail(props: {
     };
   }, [device, ownOnline]);
 
-  useEffect(() => {
-    if (!ownOnline) {
-      envCtrlRef.current?.dispose();
-      envCtrlRef.current = null;
-      return;
-    }
-    const ctrl = createDeviceAgentEnvController(setEnvSnap);
-    envCtrlRef.current = ctrl;
-    void ctrl.load(() => window.rift.deviceAgentEnv(device));
-    return () => {
-      ctrl.dispose();
-      if (envCtrlRef.current === ctrl) envCtrlRef.current = null;
-    };
-  }, [device, ownOnline]);
-
-  const retryAgentEnv = () => {
-    const ctrl = envCtrlRef.current;
-    if (ctrl) void ctrl.load(() => window.rift.deviceAgentEnv(device));
-  };
-
-  const saveAgentEnv = async (
-    kind: AgentKind,
-    script: string,
-  ): Promise<Reply<DeviceAgentEnv>> => {
-    const ctrl = envCtrlRef.current;
-    if (!ctrl) {
-      return { ok: false, status: 0, error: '设备离线，无法保存启动环境' };
-    }
-    return ctrl.save(kind, script, (body) =>
-      window.rift.setDeviceAgentEnv(device, body),
-    );
-  };
   const saveSettings = async (s: DeviceSettings) => {
     const r = await window.rift.setDeviceSettings(device, s);
     if (!r.ok) return why(r);
@@ -642,21 +597,25 @@ export function DeviceDetail(props: {
               start={
                 props.setup?.agent === a.kind ? props.setup.need : undefined
               }
-              envScript={envSnap.agents[a.kind] ?? ''}
-              envLoadState={envSnap.state}
-              envLoadError={envSnap.error}
-              onRetryEnv={retryAgentEnv}
-              onSaveEnv={
-                ownOnline ? (script) => saveAgentEnv(a.kind, script) : undefined
-              }
             />
           ))}
+          {mine && agents.length > 0 && (
+            <div className="gr meta">
+              启动环境、技能和 MCP 在 Agent 配置里设置
+              <button
+                type="button"
+                className="sbtn"
+                onClick={() => props.onAgentSettings(agents[0].kind)}
+              >
+                去 Agent 配置
+              </button>
+            </div>
+          )}
         </Block>
       )}
 
       {mine && d.online && (
         <div className="dblk-gh">
-          <ExtensionsSection d={d} />
           <ReadDirsSection d={d} />
         </div>
       )}
