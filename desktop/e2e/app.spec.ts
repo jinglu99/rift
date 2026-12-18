@@ -1266,3 +1266,112 @@ test('the composer keeps the Agent profile in one menu, and permission behind it
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu', { name: '权限模式' })).toHaveCount(0);
 });
+
+test('a new task can start in its own worktree from a chosen branch, and archiving can delete that worktree', async () => {
+  rig = await launch();
+  const { page, workdir } = rig;
+  const git = (...args: string[]) =>
+    execFileSync(
+      'git',
+      ['-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com', ...args],
+      { cwd: workdir, env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' } },
+    );
+  git('init', '-q', '-b', 'main');
+  fs.writeFileSync(path.join(workdir, 'a.txt'), 'one\n');
+  git('add', '-A');
+  git('commit', '-qm', 'init');
+  git('switch', '-q', '-c', 'dev');
+  fs.writeFileSync(path.join(workdir, 'dev.txt'), 'dev\n');
+  git('add', '-A');
+  git('commit', '-qm', 'dev');
+  git('switch', '-q', 'main');
+
+  await openNewTask(page);
+  await expect(
+    page.getByRole('button', { name: '项目', exact: true }),
+  ).toHaveAttribute('title', workdir);
+  const wt = page.getByRole('checkbox', { name: /新建 worktree/ });
+  await expect(wt).toBeEnabled({ timeout: 10_000 });
+  await expect(wt).not.toBeChecked();
+  await wt.check();
+  const branch = page.getByLabel('新分支名');
+  await expect(branch).toHaveValue(/^rift\/[0-9a-f]{6}$/);
+  await branch.fill('rift/new');
+  const base = page.getByLabel('基于分支');
+  await expect(base).toHaveValue('main');
+  await base.selectOption('dev');
+  await page.getByLabel('要做的事').fill('[[pwd]]');
+  await page.getByLabel('要做的事').press('Enter');
+
+  const feed = page.locator('.feed');
+  const cwd = feed.getByText(/^cwd: /);
+  await expect(cwd).toBeVisible({ timeout: 15_000 });
+  const dir = (await cwd.textContent())!.slice('cwd: '.length).trim();
+  expect(dir).toContain(path.join('Rift', 'worktrees'));
+  expect(dir.endsWith('rift-new')).toBe(true);
+  expect(fs.readFileSync(path.join(dir, 'dev.txt'), 'utf8')).toBe('dev\n');
+
+  const nav = page.getByRole('navigation', { name: '任务' });
+  await expect(nav.locator('.sec.dir')).toHaveCount(1);
+  const row = nav.locator('.item', { hasText: '[[pwd]]' });
+  await expect(row.locator('.t-branch')).toHaveText('rift/new');
+
+  await row.click({ button: 'right' });
+  await page
+    .getByRole('menu', { name: '任务操作' })
+    .getByRole('menuitem', { name: '归档' })
+    .click();
+  const dialog = page.getByRole('alertdialog', { name: '归档「[[pwd]]」？' });
+  await expect(dialog).toContainText('分支 rift/new 还没合并，会保留。');
+  await dialog
+    .getByRole('checkbox', { name: '同时删除 worktree 目录' })
+    .check();
+  await dialog.getByRole('button', { name: '归档并删除' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => fs.existsSync(dir)).toBe(false);
+  expect(git('branch', '--list', 'rift/new').toString()).toContain('rift/new');
+});
+
+test('a chat forks straight into a new chat that shares its folder, as /branch does', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await openNewTask(page);
+  await page.getByRole('button', { name: '项目', exact: true }).click();
+  await page
+    .getByRole('listbox', { name: '选择项目' })
+    .getByRole('option', { name: '对话' })
+    .click();
+  await page.getByLabel('要做的事').fill('一');
+  await page.getByLabel('要做的事').press('Enter');
+  const feed = page.locator('.feed');
+  const fork = feed.getByRole('button', { name: '从这一轮分叉' });
+  await expect(fork).toBeEnabled({ timeout: 15_000 });
+  await fork.click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(page.locator('.head .title')).toHaveText('一（分叉）', {
+    timeout: 10_000,
+  });
+  const chats = page
+    .getByRole('navigation', { name: '任务' })
+    .getByRole('region', { name: '对话' });
+  await expect(chats.locator('.item')).toHaveCount(2);
+
+  await page.getByLabel('消息').fill('[[history]]');
+  await page.getByLabel('消息').press('Enter');
+  await expect(feed.getByText('历史：一', { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
+
+  await chats
+    .locator('.item')
+    .filter({ hasNotText: '分叉' })
+    .click({ button: 'right' });
+  await page
+    .getByRole('menu', { name: '任务操作' })
+    .getByRole('menuitem', { name: '归档' })
+    .click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toContainText('还有 1 个对话在用这个文件夹');
+  await dialog.getByRole('button', { name: '归档', exact: true }).click();
+  await expect(chats.locator('.item')).toHaveCount(1);
+});

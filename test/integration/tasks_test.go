@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -583,5 +584,87 @@ func TestThinkingIsStoredAndReplayed(t *testing.T) {
 	whole := lastOf(r.events(task.ID), protocol.EventThinking).Text
 	if fmt.Sprint(order) != "[thinking_delta thinking assistant_text]" || whole == "" || deltas.String() != whole {
 		t.Fatalf("order %v, deltas %q, thinking %q", order, deltas.String(), whole)
+	}
+}
+
+// TestNewTaskInWorktree: a new task gets its own worktree from a chosen branch, runs the project's init script there,
+// shows its files, and archiving it can delete the worktree while an unmerged branch stays.
+func TestNewTaskInWorktree(t *testing.T) {
+	r := newRiftd(t)
+	workdir := filepath.Join(r.home(), "proj")
+	if err := os.Mkdir(workdir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	git := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	git(workdir, "init", "-q", "-b", "main")
+	git(workdir, "commit", "-q", "--allow-empty", "-m", "init")
+	git(workdir, "switch", "-q", "-c", "dev")
+	if err := os.WriteFile(filepath.Join(workdir, "dev.txt"), []byte("dev"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	git(workdir, "add", "dev.txt")
+	git(workdir, "commit", "-q", "-m", "dev")
+	git(workdir, "switch", "-q", "main")
+	if code := r.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: workdir}, nil); code != 200 {
+		t.Fatalf("add workdir: %d", code)
+	}
+	if code := r.do("PUT", "/v1/projects", protocol.UpdateProjectRequest{Path: workdir, InitScript: "pwd > ran"}, nil); code != 200 {
+		t.Fatalf("set init script: %d", code)
+	}
+
+	var opts protocol.WorktreeOptions
+	if code := r.do("GET", "/v1/worktree-options?workdir="+url.QueryEscape(workdir), nil, &opts); code != 200 || !opts.OK ||
+		opts.Current != "main" || strings.Join(opts.Branches, " ") != "dev main" {
+		t.Fatalf("worktree options: %d %+v", code, opts)
+	}
+	var task protocol.Task
+	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: workdir, Agent: protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAsk, Prompt: "一", ClientMsgID: "c1",
+		Worktree: &protocol.NewWorktree{Branch: "rift/n", Base: "dev"}}, &task); code != 200 {
+		t.Fatalf("create: %d", code)
+	}
+	root := filepath.Join(r.home(), "Rift", "worktrees") + string(filepath.Separator)
+	if !strings.HasPrefix(task.Workdir, root) || task.WorktreeOf != workdir || task.Branch != "rift/n" {
+		t.Fatalf("task %+v", task)
+	}
+	r.wait(task.ID, protocol.TaskIdle)
+	if b, err := os.ReadFile(filepath.Join(task.Workdir, "ran")); err != nil || !strings.HasSuffix(strings.TrimSpace(string(b)), "rift-n") {
+		t.Fatalf("init script ran in %q %v", b, err)
+	}
+	var list protocol.DirListing
+	if code := r.do("GET", "/v1/tasks/"+task.ID+"/files", nil, &list); code != 200 {
+		t.Fatalf("files: %d", code)
+	}
+	names := []string{}
+	for _, e := range list.Entries {
+		names = append(names, e.Name)
+	}
+	if !slices.Contains(names, "dev.txt") {
+		t.Fatalf("file panel shows %v, want the dev branch's files", names)
+	}
+
+	var st protocol.WorktreeStatus
+	if code := r.do("GET", "/v1/tasks/"+task.ID+"/worktree-status", nil, &st); code != 200 || !st.Exists || st.BranchMerged {
+		t.Fatalf("worktree status: %d %+v", code, st)
+	}
+	var archived protocol.Task
+	if code := r.do("POST", "/v1/tasks/"+task.ID+"/archive", protocol.ArchiveTaskRequest{DeleteWorktree: true}, &archived); code != 200 || !archived.Archived {
+		t.Fatalf("archive: %d %+v", code, archived)
+	}
+	if _, err := os.Stat(task.Workdir); !os.IsNotExist(err) {
+		t.Fatalf("worktree kept: %v", err)
+	}
+	git(workdir, "rev-parse", "--verify", "--quiet", "refs/heads/rift/n")
+	var er protocol.ErrorResponse
+	if code := r.do("GET", "/v1/tasks/"+task.ID+"/files", nil, &er); code == 200 {
+		t.Fatalf("files after the worktree was deleted: %d", code)
 	}
 }
