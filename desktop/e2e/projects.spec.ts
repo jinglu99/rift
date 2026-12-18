@@ -282,3 +282,24 @@ test('the menu of a project on another device cannot open it in Finder', async (
     page.getByRole('button', { name: '项目', exact: true }),
   ).toHaveAttribute('title', real);
 });
+
+test('removing a project from project settings deletes it from riftd and returns to the project list', async () => {
+  const r = await launch();
+  rig = r;
+  const { page } = r;
+  const extra = await addProject(r, '测试项目');
+
+  await openProject(page, '测试项目');
+  await page.getByRole('button', { name: '移除项目' }).click();
+  await page.getByRole('button', { name: '确定移除' }).click();
+
+  const projects = page.getByRole('region', { name: '项目', exact: true });
+  await expect(projects).toBeVisible();
+  await expect(projects.getByRole('button', { name: /^测试项目/ })).toHaveCount(
+    0,
+  );
+  const dirs = await riftdCall(r.socket, 'GET', '/v1/workdirs');
+  expect(dirs.status).toBe(200);
+  expect(dirs.data).toEqual([r.workdir]);
+  expect(dirs.data).not.toContain(extra);
+});

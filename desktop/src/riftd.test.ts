@@ -90,6 +90,43 @@ describe('riftdRequest', () => {
     });
   });
 
+  it('sets UTF-8 byte Content-Length so DELETE requests carry a JSON body', async () => {
+    const reqBody = { path: '/tmp/测试项目' };
+    const expectedLen = String(Buffer.byteLength(JSON.stringify(reqBody)));
+    const socket = await serve((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (c: Buffer) => chunks.push(c));
+      req.on('end', () => {
+        const raw = Buffer.concat(chunks).toString('utf8');
+        if (!raw) {
+          res.statusCode = 400;
+          res.end(JSON.stringify({ error: '请求格式不对' }));
+          return;
+        }
+        res.end(
+          JSON.stringify({
+            method: req.method,
+            type: req.headers['content-type'],
+            length: req.headers['content-length'],
+            body: JSON.parse(raw),
+          }),
+        );
+      });
+    });
+    await expect(
+      riftdRequest('DELETE', '/v1/workdirs', reqBody, socket),
+    ).resolves.toEqual({
+      ok: true,
+      status: 200,
+      data: {
+        method: 'DELETE',
+        type: 'application/json',
+        length: expectedLen,
+        body: reqBody,
+      },
+    });
+  });
+
   it('returns the error message and body of a 409', async () => {
     const socket = await serve((_req, res) => {
       res.statusCode = 409;

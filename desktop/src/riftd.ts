@@ -22,12 +22,21 @@ export function riftdRequest<T>(
 ): Promise<Reply<T>> {
   return new Promise((resolve) => {
     const payload = body === undefined ? undefined : JSON.stringify(body);
+    // Node sends a DELETE body without chunking, so its length must be given or riftd reads no body.
+    const buf =
+      payload === undefined ? undefined : Buffer.from(payload, 'utf8');
     const req = http.request(
       {
         socketPath,
         path: urlPath,
         method,
-        headers: payload ? { 'Content-Type': 'application/json' } : {},
+        headers:
+          buf !== undefined
+            ? {
+                'Content-Type': 'application/json',
+                'Content-Length': String(buf.length),
+              }
+            : {},
       },
       (res) => {
         let text = '';
@@ -66,7 +75,7 @@ export function riftdRequest<T>(
         error: `连不上本机后台服务 riftd：${e.message}`,
       }),
     );
-    req.end(payload);
+    req.end(buf);
   });
 }
 
