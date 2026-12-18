@@ -1,6 +1,7 @@
 package deviceaddr
 
 import (
+	"net"
 	"net/netip"
 	"slices"
 	"testing"
@@ -43,6 +44,14 @@ func TestFromInterfaces(t *testing.T) {
 				{Name: "en0", Index: 6, Addrs: []netip.Addr{must("192.168.2.23")}},
 			},
 			want: []protocol.DeviceAddress{lan("192.168.2.23", "en0"), lan("172.18.0.1", "br-1")},
+		},
+		{
+			name: "the loopback interface is left out, whatever address was put on it",
+			ifaces: []Interface{
+				{Name: "lo0", Index: 1, Loopback: true, Addrs: []netip.Addr{must("127.0.0.1"), must("172.30.226.84")}},
+				{Name: "en0", Index: 6, Addrs: []netip.Addr{must("192.168.2.23")}},
+			},
+			want: []protocol.DeviceAddress{lan("192.168.2.23", "en0")},
 		},
 		{
 			name: "loopback, link-local, benchmark, multicast, unspecified and IPv6 interface addresses are left out",
@@ -158,6 +167,10 @@ func TestTailnet(t *testing.T) {
 }
 
 func TestLocalReportsRealAddresses(t *testing.T) {
+	loopback := map[string]bool{}
+	for _, ifc := range ifaces(t) {
+		loopback[ifc.Name] = ifc.Flags&net.FlagLoopback != 0
+	}
 	got := Local([]netip.Addr{must("100.84.231.14")})
 	for i, a := range got {
 		ip, err := netip.ParseAddr(a.IP)
@@ -166,10 +179,19 @@ func TestLocalReportsRealAddresses(t *testing.T) {
 			t.Fatalf("%d: %q does not parse: %v", i, a.IP, err)
 		case a.Kind == protocol.AddressTailnet && (i > 0 || a.IP != "100.84.231.14"):
 			t.Fatalf("%d: tailnet address out of place: %+v", i, a)
-		case a.Kind == protocol.AddressLAN && (!ip.Is4() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || a.Interface == ""):
+		case a.Kind == protocol.AddressLAN && (!ip.Is4() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || a.Interface == "" || loopback[a.Interface]):
 			t.Fatalf("%d: not an interface's IPv4 address: %+v", i, a)
 		case a.Kind != protocol.AddressTailnet && a.Kind != protocol.AddressLAN:
 			t.Fatalf("%d: unknown kind %+v", i, a)
 		}
 	}
+}
+
+func ifaces(t *testing.T) []net.Interface {
+	t.Helper()
+	list, err := net.Interfaces()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return list
 }

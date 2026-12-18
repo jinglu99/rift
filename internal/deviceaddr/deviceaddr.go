@@ -20,7 +20,9 @@ var benchmark = netip.MustParsePrefix("198.18.0.0/15")
 type Interface struct {
 	Name  string
 	Index int
-	Addrs []netip.Addr
+	// Loopback is set for the interface that only talks to this device itself.
+	Loopback bool
+	Addrs    []netip.Addr
 }
 
 // FromInterfaces lists tailnet addresses first (IPv4 before IPv6), then up to MaxLAN IPv4 interface addresses by interface index, none of them one of this device's own tailnet addresses; nil when there is no address.
@@ -47,6 +49,10 @@ func FromInterfaces(tailnet []netip.Addr, ifaces []Interface) []protocol.DeviceA
 	byIndex := slices.SortedStableFunc(slices.Values(ifaces), func(a, b Interface) int { return cmp.Compare(a.Index, b.Index) })
 	n := 0
 	for _, ifc := range byIndex {
+		// A VPN client may put an address of its own on the loopback interface; it still leads nowhere but back.
+		if ifc.Loopback {
+			continue
+		}
 		for _, ip := range ifc.Addrs {
 			// An interface's IPv6 addresses are left out: many are temporary ones that change by the day.
 			ip = ip.Unmap()
@@ -74,7 +80,7 @@ func Local(tailnet []netip.Addr) []protocol.DeviceAddress {
 		if err != nil {
 			continue
 		}
-		list := Interface{Name: ifc.Name, Index: ifc.Index, Addrs: make([]netip.Addr, 0, len(addrs))}
+		list := Interface{Name: ifc.Name, Index: ifc.Index, Loopback: ifc.Flags&net.FlagLoopback != 0, Addrs: make([]netip.Addr, 0, len(addrs))}
 		for _, a := range addrs {
 			ip, _, err := net.ParseCIDR(a.String())
 			if err != nil {
