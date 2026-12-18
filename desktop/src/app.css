@@ -4120,16 +4120,18 @@ input.pv-fi:focus,
 .tn.me:focus-visible .tme-ring {
   stroke-width: 3;
 }
-/* Where a device is: its address under its name on the topology, to click for a copy (decision 0120). */
+/* Where a device is: its address under its name on the topology, a control of its own that copies it (decision 0120). */
 .tn-ip {
   font: 400 11px/1 var(--font-sans);
   font-variant-numeric: tabular-nums;
   fill: var(--color-ink-2);
   cursor: copy;
-  /* The node takes clicks between what it paints, so without this a click between two digits would open the device. */
+  outline: none;
+  /* Text takes a click only where a glyph is painted; this address is meant to be clicked between two digits as well. */
   pointer-events: bounding-box;
 }
-.tn-ip:hover {
+.tn-ip:hover,
+.tn-ip:focus-visible {
   fill: var(--color-ink);
   text-decoration: underline dotted;
   text-underline-offset: 2px;
@@ -4137,14 +4139,6 @@ input.pv-fi:focus,
 .tn-ip.done {
   fill: var(--color-done);
   cursor: default;
-}
-/* On the address the node is not the thing being pointed at. */
-.tn:has(.tn-ip:hover) .tn-tile {
-  stroke: var(--color-ink-3);
-  stroke-width: 1.5;
-}
-.tn.me:has(.tn-ip:hover) .tme-ring {
-  stroke-width: 2;
 }
 /* The address a direct line runs over, the second line under what the line says. */
 .tle {

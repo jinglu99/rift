@@ -118,7 +118,8 @@ test("another device's page renames it, runs a provider there directly, and the 
     /(点对点|Tailscale 中转|服务端中转) · \d+ ms/,
   );
 
-  // Each online node says where it is: the address the device reported, and clicking it copies rather than opens.
+  // Each online node says where it is. The address is a control of its own beside the node: with the mouse or the
+  // keyboard it copies and leaves the device closed, while the node still opens it.
   type Reported = {
     local: boolean;
     info: { name: string; addresses?: { ip: string }[] | null };
@@ -129,16 +130,23 @@ test("another device's page renames it, runs a provider there directly, and the 
     return (list.find(pick)?.info.addresses ?? []).map((a) => a.ip);
   };
   const boxAddresses = await reported((d) => d.info.name === 'gpu-box');
+  const myAddresses = await reported((d) => d.local);
   expect(boxAddresses.length).toBeGreaterThan(0);
+  expect(myAddresses.length).toBeGreaterThan(0);
   const startsWith = (ip: string) => new RegExp(`^${ip.replace(/\./g, '\\.')}`);
-  const gpuAddress = topo
-    .getByRole('button', { name: '打开 gpu-box' })
-    .locator('.tn-ip');
+  const gpuAddress = topo.getByRole('button', {
+    name: `复制 ${boxAddresses[0]}`,
+  });
   await expect(gpuAddress).toHaveText(boxAddresses[0], { timeout: 20_000 });
   await expect(
-    topo.getByRole('button', { name: '打开本机' }).locator('.tn-ip'),
-  ).toHaveText((await reported((d) => d.local))[0]);
+    topo.getByRole('button', { name: `复制 ${myAddresses[0]}` }),
+  ).toHaveText(myAddresses[0]);
   await gpuAddress.click();
+  await expect(gpuAddress).toHaveText('已复制');
+  // Once the moment of feedback has passed, the keyboard does the same.
+  await expect(gpuAddress).toHaveText(boxAddresses[0]);
+  await gpuAddress.focus();
+  await page.keyboard.press('Enter');
   await expect(gpuAddress).toHaveText('已复制');
   await expect(topo).toBeVisible();
 
