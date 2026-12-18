@@ -443,11 +443,29 @@ func (s Services) mount(mux *http.ServeMux) {
 			writeError(w, http.StatusBadRequest, "请求格式不对")
 			return
 		}
-		t, err := s.Tasks.SetArchived(r.Context(), r.PathValue("id"), true, req.DeleteChatFolder)
+		var t protocol.Task
+		var err error
+		if req.DeleteWorktree {
+			if p, _ := s.caller(r); !p.Owner || p.Delegated {
+				writeError(w, http.StatusForbidden, "只有设备主人能删除 worktree")
+				return
+			}
+			t, err = s.Tasks.ArchiveWithWorktree(r.Context(), r.PathValue("id"))
+		} else {
+			t, err = s.Tasks.SetArchived(r.Context(), r.PathValue("id"), true, req.DeleteChatFolder)
+		}
 		if err == nil {
 			s.closeTerminals(t.ID)
 		}
 		reply(w, http.StatusOK, t, err)
+	}))
+	mux.HandleFunc("GET /v1/tasks/{id}/worktree-status", s.task(true, func(w http.ResponseWriter, r *http.Request) {
+		if p, _ := s.caller(r); !p.Owner || p.Delegated {
+			writeError(w, http.StatusForbidden, "只有设备主人能删除 worktree")
+			return
+		}
+		st, err := s.Tasks.WorktreeStatus(r.Context(), r.PathValue("id"))
+		reply(w, http.StatusOK, st, err)
 	}))
 	mux.HandleFunc("POST /v1/tasks/{id}/unarchive", s.task(false, func(w http.ResponseWriter, r *http.Request) {
 		t, err := s.Tasks.SetArchived(r.Context(), r.PathValue("id"), false, false)
@@ -839,6 +857,7 @@ func reply(w http.ResponseWriter, status int, v any, err error) {
 	var refused *agent.RefusedError
 	var folder *tasks.ChatFolderError
 	var gitErr *tasks.GitError
+	var conflict *tasks.ConflictError
 	switch {
 	case err == nil:
 		writeJSON(w, status, v)
@@ -857,6 +876,8 @@ func reply(w http.ResponseWriter, status int, v any, err error) {
 		writeError(w, http.StatusBadGateway, tasks.ErrCommandsUnavailable.Error())
 	case errors.Is(err, tasks.ErrOutsideProject), errors.Is(err, tasks.ErrChatOwnerOnly), errors.Is(err, tasks.ErrWorktreeOwnerOnly):
 		writeError(w, http.StatusForbidden, err.Error())
+	case errors.As(err, &conflict):
+		writeError(w, http.StatusConflict, conflict.Msg)
 	case errors.As(err, &gitErr):
 		writeError(w, http.StatusInternalServerError, gitErr.Error())
 	case errors.As(err, &folder):

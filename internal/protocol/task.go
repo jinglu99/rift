@@ -353,6 +353,19 @@ type SetTitleRequest struct {
 // DeleteChatFolder, so a client that does not know archiving deletes the chat's folder cannot do it unasked.
 type ArchiveTaskRequest struct {
 	DeleteChatFolder bool `json:"delete_chat_folder,omitempty"`
+	// DeleteWorktree also deletes a worktree task's worktree, and its branch when that is merged.
+	DeleteWorktree bool `json:"delete_worktree,omitempty"`
+}
+
+// WorktreeStatus is what deleting a worktree task's worktree would lose (GET /v1/tasks/{id}/worktree-status).
+type WorktreeStatus struct {
+	Exists     bool   `json:"exists"`
+	HasChanges bool   `json:"has_changes"`
+	Branch     string `json:"branch,omitempty"`
+	// BranchMerged means the branch is part of the project's HEAD and goes with the worktree.
+	BranchMerged bool `json:"branch_merged"`
+	// Blocker says why the worktree cannot be deleted now.
+	Blocker string `json:"blocker,omitempty"`
 }
 
 // ArchiveTasksRequest archives every finished task in one project (POST /v1/tasks/archive).

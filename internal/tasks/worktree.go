@@ -204,3 +204,50 @@ func removeWorktree(ctx context.Context, src, dst, branch string) {
 	_ = os.RemoveAll(dst)
 	_, _ = git(ctx, src, nil, "worktree", "prune")
 }
+
+// worktreeRegistered reports whether git lists dir as one of project's linked worktrees.
+func worktreeRegistered(ctx context.Context, project, dir string) (bool, error) {
+	out, err := git(ctx, project, nil, "worktree", "list", "--porcelain")
+	if err != nil {
+		return false, err
+	}
+	want := realOrClean(dir)
+	for i, line := range strings.Split(out, "\n") {
+		p, ok := strings.CutPrefix(line, "worktree ")
+		// The first entry is the project's own checkout.
+		if ok && i > 0 && realOrClean(p) == want {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func realOrClean(p string) string {
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return r
+	}
+	return filepath.Clean(p)
+}
+
+// branchMerged reports whether branch is already part of project's HEAD, so git branch -d will delete it.
+func branchMerged(ctx context.Context, project, branch string) bool {
+	_, err := git(ctx, project, nil, "merge-base", "--is-ancestor", "refs/heads/"+branch, "HEAD")
+	return err == nil
+}
+
+// dropWorktree removes project's worktree in dir, changes and all, then deletes branch if it is merged.
+func dropWorktree(ctx context.Context, project, dir, branch string, keepBranch bool) error {
+	if _, err := os.Stat(dir); err == nil {
+		if _, err := git(ctx, project, nil, "worktree", "remove", "--force", "--", dir); err != nil {
+			return err
+		}
+	}
+	if _, err := git(ctx, project, nil, "worktree", "prune"); err != nil {
+		return err
+	}
+	if !keepBranch && branch != "" {
+		// -d refuses a branch with commits HEAD does not have, which is what keeps unmerged work.
+		_, _ = git(ctx, project, nil, "branch", "-d", "--", branch)
+	}
+	return nil
+}

@@ -556,6 +556,18 @@ export type SetTitleRequest = {
 // Optional body of POST /v1/tasks/{id}/archive; riftd archives a chat only with delete_chat_folder.
 export type ArchiveTaskRequest = {
   delete_chat_folder?: boolean;
+  // Also deletes a worktree task's worktree, and its branch when that is merged.
+  delete_worktree?: boolean;
+};
+
+export type WorktreeStatus = {
+  exists: boolean;
+  has_changes: boolean;
+  branch?: string;
+  // The branch is part of the project's HEAD and goes with the worktree.
+  branch_merged: boolean;
+  // Why the worktree cannot be deleted now.
+  blocker?: string;
 };
 
 export type ArchiveTasksRequest = {

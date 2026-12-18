@@ -1,0 +1,135 @@
+package tasks
+
+import (
+	"context"
+	"fmt"
+	"os"
+
+	"rift/internal/protocol"
+)
+
+// ConflictError is a request the task's current state does not allow; the message says why.
+type ConflictError struct{ Msg string }
+
+func (e *ConflictError) Error() string { return e.Msg }
+
+// worktreeSharers counts the other unarchived tasks in snap's worktree folder and on its branch.
+func (m *Manager) worktreeSharers(snap protocol.Task) (inDir, onBranch int) {
+	m.mu.Lock()
+	list := make([]*task, 0, len(m.tasks))
+	for _, t := range m.tasks {
+		list = append(list, t)
+	}
+	m.mu.Unlock()
+	want := realOrClean(snap.Workdir)
+	for _, t := range list {
+		if t.t.ID == snap.ID {
+			continue
+		}
+		t.mu.Lock()
+		o := t.t
+		t.mu.Unlock()
+		if o.Archived {
+			continue
+		}
+		if realOrClean(o.Workdir) == want {
+			inDir++
+		}
+		if o.WorktreeOf == snap.WorktreeOf && o.Branch == snap.Branch {
+			onBranch++
+		}
+	}
+	return inDir, onBranch
+}
+
+// worktreeBlocked says why snap's worktree must not be deleted, or "" when it may.
+func (m *Manager) worktreeBlocked(ctx context.Context, snap protocol.Task) (string, error) {
+	if inDir, _ := m.worktreeSharers(snap); inDir > 0 {
+		return fmt.Sprintf("还有 %d 个任务在用这个 worktree，不能删除", inDir), nil
+	}
+	if fi, err := os.Lstat(snap.Workdir); err == nil && !fi.IsDir() {
+		return "worktree 目录被换成了别的东西，没有删除", nil
+	} else if err != nil {
+		return "", nil
+	}
+	ok, err := worktreeRegistered(ctx, snap.WorktreeOf, snap.Workdir)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return "这个目录不是项目登记过的 worktree，没有删除", nil
+	}
+	return "", nil
+}
+
+// WorktreeStatus tells the archive dialog what deleting a worktree task's worktree would lose.
+func (m *Manager) WorktreeStatus(ctx context.Context, id string) (protocol.WorktreeStatus, error) {
+	t, err := m.get(id)
+	if err != nil {
+		return protocol.WorktreeStatus{}, err
+	}
+	t.mu.Lock()
+	snap := t.t
+	t.mu.Unlock()
+	if snap.WorktreeOf == "" {
+		return protocol.WorktreeStatus{}, &UserError{"这个任务不在 worktree 里"}
+	}
+	st := protocol.WorktreeStatus{Branch: snap.Branch}
+	if fi, err := os.Stat(snap.Workdir); err == nil && fi.IsDir() {
+		st.Exists = true
+		if st.HasChanges, err = dirty(ctx, snap.Workdir); err != nil {
+			return protocol.WorktreeStatus{}, err
+		}
+	}
+	if snap.Branch != "" {
+		_, onBranch := m.worktreeSharers(snap)
+		st.BranchMerged = onBranch == 0 && branchMerged(ctx, snap.WorktreeOf, snap.Branch)
+	}
+	if st.Blocker, err = m.worktreeBlocked(ctx, snap); err != nil {
+		return protocol.WorktreeStatus{}, err
+	}
+	return st, nil
+}
+
+// ArchiveWithWorktree archives a worktree task after deleting its worktree; a merged branch goes too.
+// Any other task is archived as usual.
+func (m *Manager) ArchiveWithWorktree(ctx context.Context, id string) (protocol.Task, error) {
+	t, err := m.get(id)
+	if err != nil {
+		return protocol.Task{}, err
+	}
+	t.mu.Lock()
+	snap := t.t
+	if err := archivable(t); err != nil {
+		t.mu.Unlock()
+		return protocol.Task{}, err
+	}
+	sess := t.sess
+	t.mu.Unlock()
+	if snap.WorktreeOf == "" || snap.Archived {
+		return m.SetArchived(ctx, id, true, false)
+	}
+	reason, err := m.worktreeBlocked(ctx, snap)
+	if err != nil {
+		return protocol.Task{}, err
+	}
+	if reason != "" {
+		return protocol.Task{}, &ConflictError{reason}
+	}
+	// An idle agent may still run background commands in the worktree. Close waits for the process, whose pump
+	// needs t.mu, so it runs unlocked.
+	if sess != nil {
+		_ = sess.Close()
+	}
+	// Counted before taking t.mu: worktreeSharers locks the other tasks.
+	_, onBranch := m.worktreeSharers(snap)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if err := archivable(t); err != nil {
+		return protocol.Task{}, err
+	}
+	if err := dropWorktree(ctx, snap.WorktreeOf, snap.Workdir, snap.Branch, onBranch > 0); err != nil {
+		return protocol.Task{}, err
+	}
+	return m.saveArchived(ctx, t, true)
+}

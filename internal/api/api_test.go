@@ -1169,6 +1169,7 @@ func TestForkEndpoint(t *testing.T) {
 		{tasks.ErrForkUnsupported, http.StatusConflict, "Claude Code"},
 		{tasks.ErrWorktreeOwnerOnly, http.StatusForbidden, "设备主人"},
 		{&tasks.GitError{Msg: "git worktree 失败：x"}, http.StatusInternalServerError, "git worktree 失败"},
+		{&tasks.ConflictError{Msg: "还有 1 个任务在用这个 worktree，不能删除"}, http.StatusConflict, "还有 1 个任务"},
 	} {
 		rec := httptest.NewRecorder()
 		reply(rec, http.StatusOK, nil, tc.err)
