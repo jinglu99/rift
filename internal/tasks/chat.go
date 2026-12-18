@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"rift/internal/protocol"
+	"rift/internal/workdirs"
 )
 
 // ErrChatOwnerOnly refuses a chat for someone this device is only shared with (decision 0070).
@@ -45,6 +46,33 @@ func (m *Manager) chatRoot() string {
 func (m *Manager) ChatRoot() protocol.ChatRoot {
 	r := m.chatRoot()
 	return protocol.ChatRoot{Path: r, Default: r == m.opt.ChatRoot}
+}
+
+// worktreeRoot is where new worktrees go: the settings' choice, else the default; empty means none.
+func (m *Manager) worktreeRoot() string {
+	if m.opt.WorktreeRoot == "" {
+		return ""
+	}
+	if m.opt.Workdirs != nil {
+		if r := m.opt.Workdirs.WorktreeRoot(); r != "" {
+			return r
+		}
+	}
+	return m.opt.WorktreeRoot
+}
+
+// WorktreeRoot reports where new worktrees go and whether that is the default.
+func (m *Manager) WorktreeRoot() protocol.WorktreeRoot {
+	r := m.worktreeRoot()
+	return protocol.WorktreeRoot{Path: r, Default: r == m.opt.WorktreeRoot}
+}
+
+// SetWorktreeRoot moves where new worktrees go; worktrees already made stay where they are.
+func (m *Manager) SetWorktreeRoot(dir string) error {
+	if dir != "" && m.inChatRoot(dir) {
+		return &workdirs.WorktreeRootError{Msg: "worktree 位置不能放在对话文件夹里：" + dir}
+	}
+	return m.opt.Workdirs.SetWorktreeRoot(dir)
 }
 
 // chatDirName matches the names makeChatDir gives: <date>-<8 hex of the task ID>, maybe -2…-100.

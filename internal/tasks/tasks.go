@@ -119,6 +119,8 @@ type Manager struct {
 	// Its own lock: allowed runs with a task's mu held.
 	chatMu   sync.Mutex
 	chatDirs []string
+	// worktreeDirs lists every worktree task's folder, wherever its root was, to keep shared users out.
+	worktreeDirs []string
 
 	subMu sync.Mutex
 	subs  map[chan Notice]struct{}
@@ -272,6 +274,9 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 		m.tasks[pt.ID] = t
 		if pt.Chat {
 			m.chatDirs = append(m.chatDirs, pt.Workdir)
+		}
+		if pt.WorktreeOf != "" {
+			m.worktreeDirs = append(m.worktreeDirs, pt.Workdir)
 		}
 		q, err := opt.Store.Queue(ctx, pt.ID)
 		if err != nil {
@@ -438,10 +443,11 @@ func (m *Manager) allowed(createdBy, p, base string) bool {
 	return ok && workdirs.Within(p, base, dirs) && !m.inPrivateFolders(p, base)
 }
 
-// inPrivateFolders reports whether p is in the chat root, any chat's folder or the worktree root: the owner may put those inside a share.
+// inPrivateFolders reports whether p is in a chat or worktree root, or any chat's or worktree task's folder: the owner may put those inside a share.
 func (m *Manager) inPrivateFolders(p, base string) bool {
 	m.chatMu.Lock()
-	roots := append([]string{m.chatRoot()}, m.chatDirs...)
+	roots := append([]string{m.chatRoot(), m.worktreeRoot()}, m.chatDirs...)
+	roots = append(roots, m.worktreeDirs...)
 	m.chatMu.Unlock()
 	roots = append(roots, m.opt.ChatRoot, m.opt.WorktreeRoot)
 	return workdirs.Within(p, base, slices.DeleteFunc(roots, func(r string) bool { return r == "" }))

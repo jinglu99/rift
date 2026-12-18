@@ -101,7 +101,8 @@ func setup(t *testing.T) *env {
 	if _, err := wd.Add(workdir); err != nil {
 		t.Fatal(err)
 	}
-	m, err := tasks.New(context.Background(), tasks.Options{Store: st, Workdirs: wd, Adapters: []agent.Adapter{&claude.Adapter{Bin: fakeBin}}, DataDir: home})
+	m, err := tasks.New(context.Background(), tasks.Options{Store: st, Workdirs: wd, Adapters: []agent.Adapter{&claude.Adapter{Bin: fakeBin}}, DataDir: home,
+		WorktreeRoot: filepath.Join(home, "Rift", "worktrees")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -341,6 +342,31 @@ func TestChatRootEndpoints(t *testing.T) {
 		}
 	}
 	if code := e.do(t, "PUT", "/v1/chat-root", protocol.SetChatRootRequest{}, &got); code != 200 || got.Path != def || !got.Default {
+		t.Fatalf("reset: %d %+v", code, got)
+	}
+}
+
+func TestWorktreeRootEndpoints(t *testing.T) {
+	e := setup(t)
+	var got protocol.WorktreeRoot
+	if code := e.do(t, "GET", "/v1/worktree-root", nil, &got); code != 200 || !got.Default || got.Path == "" {
+		t.Fatalf("get default: %d %+v", code, got)
+	}
+	def := got.Path
+	moved := t.TempDir()
+	if code := e.do(t, "PUT", "/v1/worktree-root", protocol.SetWorktreeRootRequest{Path: moved}, &got); code != 200 || got.Path != moved || got.Default {
+		t.Fatalf("set: %d %+v", code, got)
+	}
+	for _, bad := range []string{"rel", filepath.Join(moved, "missing"), e.workdir} {
+		var er protocol.ErrorResponse
+		if code := e.do(t, "PUT", "/v1/worktree-root", protocol.SetWorktreeRootRequest{Path: bad}, &er); code != 400 || er.Error == "" {
+			t.Fatalf("set %q: %d %+v", bad, code, er)
+		}
+	}
+	if code := e.do(t, "GET", "/v1/worktree-root", nil, &got); code != 200 || got.Path != moved {
+		t.Fatalf("get after refusals: %d %+v", code, got)
+	}
+	if code := e.do(t, "PUT", "/v1/worktree-root", protocol.SetWorktreeRootRequest{}, &got); code != 200 || got.Path != def || !got.Default {
 		t.Fatalf("reset: %d %+v", code, got)
 	}
 }

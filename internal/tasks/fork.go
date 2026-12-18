@@ -55,7 +55,7 @@ func (m *Manager) worktreeRefusal(ctx context.Context, by Creator, src protocol.
 	switch {
 	case by.UserID != "":
 		return ErrWorktreeOwnerOnly.Error()
-	case m.opt.WorktreeRoot == "":
+	case m.worktreeRoot() == "":
 		return "这台设备不支持新建 worktree"
 	}
 	return worktreeBlocker(ctx, src.Workdir)
@@ -139,7 +139,7 @@ func (m *Manager) Fork(ctx context.Context, by Creator, id string, req protocol.
 		if project == "" {
 			project = src.Workdir
 		}
-		dir := worktreeDir(m.opt.WorktreeRoot, project, wt.Branch)
+		dir := worktreeDir(m.worktreeRoot(), project, wt.Branch)
 		if err := addWorktree(ctx, src.Workdir, dir, wt.Branch, wt.CarryChanges); err != nil {
 			return abandon(err)
 		}
@@ -161,6 +161,11 @@ func (m *Manager) Fork(ctx context.Context, by Creator, id string, req protocol.
 		return abandon(err)
 	}
 	f.t = created
+	if f.t.WorktreeOf != "" {
+		m.chatMu.Lock()
+		m.worktreeDirs = append(m.worktreeDirs, f.t.Workdir)
+		m.chatMu.Unlock()
+	}
 	m.mu.Lock()
 	m.tasks[f.t.ID] = f
 	m.mu.Unlock()

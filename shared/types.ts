@@ -605,6 +605,15 @@ export type SetChatRootRequest = {
   path: string;
 };
 
+export type WorktreeRoot = {
+  path: string;
+  default: boolean;
+};
+
+export type SetWorktreeRootRequest = {
+  path: string;
+};
+
 export type UpdateProjectRequest = {
   path: string;
   name: string;

@@ -275,6 +275,8 @@ func TestOwnerLooksAfterProjectsAndChatsFromAnywhere(t *testing.T) {
 		{http.MethodDelete, "/v1/workdirs", remove},
 		{http.MethodGet, "/v1/chat-root", ""},
 		{http.MethodPut, "/v1/chat-root", `{"path":"/tmp"}`},
+		{http.MethodGet, "/v1/worktree-root", ""},
+		{http.MethodPut, "/v1/worktree-root", `{"path":"/tmp"}`},
 	} {
 		if rec := d.call(amy, c.method, c.path, c.body); rec.Code != http.StatusForbidden {
 			t.Fatalf("shared user %s %s = %d %s", c.method, c.path, rec.Code, rec.Body)

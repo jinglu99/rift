@@ -761,3 +761,51 @@ func TestDeviceAndProjectAgentStartupEnv(t *testing.T) {
 		t.Fatalf("Remove clobbered device agent_startup_env")
 	}
 }
+
+func TestWorktreeRoot(t *testing.T) {
+	root, l := setup(t)
+	if got := l.WorktreeRoot(); got != "" {
+		t.Fatalf("unset worktree root = %q", got)
+	}
+	want := filepath.Join(root, "outside")
+	if err := l.SetWorktreeRoot(want); err != nil {
+		t.Fatal(err)
+	}
+	again, err := Open(filepath.Join(root, "cfg", "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.WorktreeRoot() != want || !slices.Contains(again.All(), filepath.Join(root, "proj")) {
+		t.Fatalf("reopened: worktree root %q, workdirs %v", again.WorktreeRoot(), again.All())
+	}
+	if err := again.SetWorktreeRoot(""); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(root, "cfg", "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.WorktreeRoot() != "" || strings.Contains(string(b), "worktree_root") {
+		t.Fatalf("default worktree root still set: %q, %s", again.WorktreeRoot(), b)
+	}
+}
+
+func TestSetWorktreeRootRejects(t *testing.T) {
+	root, l := setup(t)
+	for _, dir := range []string{
+		"rel/dir",
+		filepath.Join(root, "missing"),
+		filepath.Join(root, "outside", "secret"),
+		filepath.Join(root, "proj"),
+		filepath.Join(root, "proj", "sub"),
+		root,
+	} {
+		var we *WorktreeRootError
+		if err := l.SetWorktreeRoot(dir); !errors.As(err, &we) {
+			t.Errorf("SetWorktreeRoot(%q) = %v, want WorktreeRootError", dir, err)
+		}
+	}
+	if l.WorktreeRoot() != "" {
+		t.Fatalf("rejected worktree root kept: %q", l.WorktreeRoot())
+	}
+}

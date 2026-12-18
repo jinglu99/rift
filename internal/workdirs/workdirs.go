@@ -47,6 +47,7 @@ type config struct {
 	Workdirs        []string                      `json:"workdirs"`
 	Projects        map[string]settings           `json:"projects,omitempty"`
 	ChatRoot        string                        `json:"chat_root,omitempty"`
+	WorktreeRoot    string                        `json:"worktree_root,omitempty"`
 	ReadDirs        []string                      `json:"read_dirs,omitempty"`
 	AgentStartupEnv map[protocol.AgentKind]string `json:"agent_startup_env,omitempty"`
 }
@@ -56,6 +57,11 @@ type ChatRootError struct{ Msg string }
 
 func (e *ChatRootError) Error() string { return e.Msg }
 
+// WorktreeRootError is a worktree location the user has to fix.
+type WorktreeRootError struct{ Msg string }
+
+func (e *WorktreeRootError) Error() string { return e.Msg }
+
 // List is the allowlist persisted in riftd's config file, with each directory's project settings.
 type List struct {
 	path            string
@@ -63,6 +69,7 @@ type List struct {
 	dirs            []string
 	projects        map[string]settings
 	chatRoot        string
+	worktreeRoot    string
 	readDirs        []string
 	agentStartupEnv map[protocol.AgentKind]string
 }
@@ -82,6 +89,7 @@ func Open(path string) (*List, error) {
 	}
 	l.dirs = c.Workdirs
 	l.chatRoot = c.ChatRoot
+	l.worktreeRoot = c.WorktreeRoot
 	l.readDirs = c.ReadDirs
 	if c.Projects != nil {
 		l.projects = c.Projects
@@ -159,24 +167,9 @@ func (l *List) ChatRoot() string {
 // SetChatRoot changes where new chats get their folders; empty goes back to the default.
 func (l *List) SetChatRoot(dir string) error {
 	if dir != "" {
-		if !filepath.IsAbs(dir) {
-			return &ChatRootError{"对话文件夹必须是绝对路径：" + dir}
+		if msg := writableDir(dir, "对话文件夹"); msg != "" {
+			return &ChatRootError{msg}
 		}
-		fi, err := os.Stat(dir)
-		if err != nil {
-			return &ChatRootError{"找不到这个文件夹：" + dir}
-		}
-		if !fi.IsDir() {
-			return &ChatRootError{"这不是文件夹：" + dir}
-		}
-		// Mode bits say nothing about ACLs or read-only mounts; only making a file here proves new chats can.
-		probe, err := os.CreateTemp(dir, ".rift-*")
-		if err != nil {
-			return &ChatRootError{"这个文件夹不能写入，请换一个：" + dir}
-		}
-		name := probe.Name()
-		_ = probe.Close()
-		_ = os.Remove(name)
 		dir = filepath.Clean(dir)
 	}
 	l.mu.Lock()
@@ -190,6 +183,63 @@ func (l *List) SetChatRoot(dir string) error {
 	return nil
 }
 
+// WorktreeRoot is where new git worktrees go; empty means riftd's default.
+func (l *List) WorktreeRoot() string {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return l.worktreeRoot
+}
+
+// SetWorktreeRoot changes where new git worktrees go; empty goes back to the default. A root inside a project, or
+// holding one, is refused: the project's tasks could reach other tasks' worktrees, or shared users lose the project.
+func (l *List) SetWorktreeRoot(dir string) error {
+	if dir != "" {
+		if msg := writableDir(dir, "worktree 位置"); msg != "" {
+			return &WorktreeRootError{msg}
+		}
+		dir = filepath.Clean(dir)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if dir != "" {
+		for _, p := range l.dirs {
+			if Within(dir, "", []string{p}) || Within(p, "", []string{dir}) {
+				return &WorktreeRootError{"worktree 位置不能在项目里，也不能包含项目：" + p}
+			}
+		}
+	}
+	old := l.worktreeRoot
+	l.worktreeRoot = dir
+	if err := l.save(); err != nil {
+		l.worktreeRoot = old
+		return err
+	}
+	return nil
+}
+
+// writableDir says why dir cannot hold the folders riftd makes, or "" when it can.
+func writableDir(dir, what string) string {
+	if !filepath.IsAbs(dir) {
+		return what + "必须是绝对路径：" + dir
+	}
+	fi, err := os.Stat(dir)
+	if err != nil {
+		return "找不到这个文件夹：" + dir
+	}
+	if !fi.IsDir() {
+		return "这不是文件夹：" + dir
+	}
+	// Mode bits say nothing about ACLs or read-only mounts; only making a file here proves riftd can.
+	probe, err := os.CreateTemp(dir, ".rift-*")
+	if err != nil {
+		return "这个文件夹不能写入，请换一个：" + dir
+	}
+	name := probe.Name()
+	_ = probe.Close()
+	_ = os.Remove(name)
+	return ""
+}
+
 // snapshot never returns nil: clients index the list, and nil would encode as null.
 func (l *List) snapshot() []string {
 	return append([]string{}, l.dirs...)
@@ -199,7 +249,7 @@ func (l *List) save() error {
 	if err := os.MkdirAll(filepath.Dir(l.path), 0o700); err != nil {
 		return fmt.Errorf("create config dir: %w", err)
 	}
-	b, err := json.MarshalIndent(config{Workdirs: l.dirs, Projects: l.projects, ChatRoot: l.chatRoot, ReadDirs: l.readDirs, AgentStartupEnv: l.agentStartupEnv}, "", "  ")
+	b, err := json.MarshalIndent(config{Workdirs: l.dirs, Projects: l.projects, ChatRoot: l.chatRoot, WorktreeRoot: l.worktreeRoot, ReadDirs: l.readDirs, AgentStartupEnv: l.agentStartupEnv}, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal config: %w", err)
 	}

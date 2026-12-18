@@ -414,6 +414,17 @@ type SetChatRootRequest struct {
 	Path string `json:"path"`
 }
 
+// WorktreeRoot is where this device makes new git worktrees; Default is true when the settings name none.
+type WorktreeRoot struct {
+	Path    string `json:"path"`
+	Default bool   `json:"default"`
+}
+
+// SetWorktreeRootRequest moves where new git worktrees go; an empty Path restores the default.
+type SetWorktreeRootRequest struct {
+	Path string `json:"path"`
+}
+
 // UpdateProjectRequest replaces a project's settings; an empty Name restores the default.
 // A nil AgentStartupEnv preserves the project's existing agent startup environment for older clients.
 type UpdateProjectRequest struct {

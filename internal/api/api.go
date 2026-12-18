@@ -212,6 +212,26 @@ func (s Services) mount(mux *http.ServeMux) {
 		writeJSON(w, http.StatusOK, s.Tasks.ChatRoot())
 	}))
 
+	mux.Handle("GET /v1/worktree-root", ownerGuard(projectsOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, s.Tasks.WorktreeRoot())
+	}))
+	mux.Handle("PUT /v1/worktree-root", ownerGuard(projectsOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.SetWorktreeRootRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		if err := s.Tasks.SetWorktreeRoot(req.Path); err != nil {
+			var we *workdirs.WorktreeRootError
+			if errors.As(err, &we) {
+				writeError(w, http.StatusBadRequest, we.Error())
+				return
+			}
+			reply(w, http.StatusOK, nil, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, s.Tasks.WorktreeRoot())
+	}))
+
 	mux.Handle("GET /v1/projects", ownerOnly(func(w http.ResponseWriter, r *http.Request) {
 		list, err := s.Tasks.Projects(r.Context())
 		reply(w, http.StatusOK, list, err)
