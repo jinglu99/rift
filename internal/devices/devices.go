@@ -44,6 +44,8 @@ type Meta struct {
 	Mine      bool
 	Path      protocol.ConnectionPath
 	RTTMS     int
+	// DirectAddr is the device's address in use, as ip:port; it means something only while Path is direct (decision 0120).
+	DirectAddr string
 }
 
 // Online records a successful handshake.
@@ -55,8 +57,11 @@ func (d *Directory) Online(info protocol.Info, m Meta) {
 	if old, ok := d.m[info.DeviceID]; ok && old.Path == m.Path && old.PathSince != "" {
 		since = old.PathSince
 	}
+	if m.Path != protocol.PathDirect {
+		m.DirectAddr = ""
+	}
 	dev := protocol.Device{Info: info, Online: true, LastSeen: d.stamp(), Kind: m.Kind, OwnerID: m.OwnerID, OwnerName: m.OwnerName, Mine: m.Mine,
-		Path: m.Path, PathSince: since, RTTMs: m.RTTMS}
+		Path: m.Path, PathSince: since, RTTMs: m.RTTMS, DirectAddr: m.DirectAddr}
 	if info.Protocol != protocol.Version {
 		dev.Error = "这台设备的 riftd 版本不兼容，请把两边都升级到最新版本"
 	}
@@ -76,7 +81,7 @@ func (d *Directory) Offline(fallback protocol.Info, m Meta, reason string) {
 	}
 	dev.Kind, dev.OwnerID, dev.OwnerName, dev.Mine = m.Kind, m.OwnerID, m.OwnerName, m.Mine
 	dev.Online = false
-	dev.Path, dev.PathSince, dev.RTTMs = "", "", 0
+	dev.Path, dev.PathSince, dev.RTTMs, dev.DirectAddr = "", "", 0, ""
 	dev.Error = reason
 	d.m[fallback.DeviceID] = dev
 }

@@ -47,6 +47,21 @@ func TestDirectory(t *testing.T) {
 	if _, ok := d.Get("d_B"); ok || len(d.List()) != 1 {
 		t.Fatal("retain kept a removed device")
 	}
+
+	// The address in use is kept only while the way is a direct one, and not past going offline (decision 0120).
+	d.Online(protocol.Info{DeviceID: "d_D", Protocol: protocol.Version}, Meta{Path: protocol.PathDirect, DirectAddr: "10.0.0.2:41641"})
+	if dev, _ := d.Get("d_D"); dev.DirectAddr != "10.0.0.2:41641" {
+		t.Fatalf("direct = %+v", dev)
+	}
+	d.Online(protocol.Info{DeviceID: "d_D", Protocol: protocol.Version}, Meta{Path: protocol.PathTailnetRelay, DirectAddr: "10.0.0.2:41641"})
+	if dev, _ := d.Get("d_D"); dev.DirectAddr != "" {
+		t.Fatalf("kept while relayed = %+v", dev)
+	}
+	d.Online(protocol.Info{DeviceID: "d_D", Protocol: protocol.Version}, Meta{Path: protocol.PathDirect, DirectAddr: "10.0.0.2:41641"})
+	d.Offline(protocol.Info{DeviceID: "d_D"}, Meta{}, "")
+	if dev, _ := d.Get("d_D"); dev.Online || dev.DirectAddr != "" {
+		t.Fatalf("kept while offline = %+v", dev)
+	}
 }
 
 // remote starts a mutual-TLS-1.3 peer server and returns a peerlink Transport pointing at it.

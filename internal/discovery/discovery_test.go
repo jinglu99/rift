@@ -111,7 +111,7 @@ func TestRefresh(t *testing.T) {
 		"nForeign":  pForeign.addr,
 	}}
 	n.peers = []tailnet.Peer{
-		{NodeID: "nB", Tags: dev, Online: true, Direct: true},
+		{NodeID: "nB", Tags: dev, Online: true, Direct: true, DirectAddr: "203.0.113.7:41641"},
 		{NodeID: "nDeny", Tags: dev, Online: true, Direct: true},
 		{NodeID: "nAsleep", Tags: dev, Online: false},
 		{NodeID: "nUntagged", Online: true},
@@ -163,10 +163,11 @@ func TestRefresh(t *testing.T) {
 	if len(got) != 6 {
 		t.Fatalf("directory = %+v", got)
 	}
-	if b := got["d2"]; !b.Online || b.Path != protocol.PathDirect || b.Info.Load.RunningTasks != 1 || b.Info.DeviceID != "d2" || b.Kind != protocol.KindServer || b.OwnerName != "Bob" || b.Mine {
+	// The address in use is recorded for the device reached directly (decision 0120), not for the one the server relays.
+	if b := got["d2"]; !b.Online || b.Path != protocol.PathDirect || b.DirectAddr != "203.0.113.7:41641" || b.Info.Load.RunningTasks != 1 || b.Info.DeviceID != "d2" || b.Kind != protocol.KindServer || b.OwnerName != "Bob" || b.Mine {
 		t.Fatalf("d2 = %+v", b)
 	}
-	if r := got["d7"]; !r.Online || r.Path != protocol.PathServerRelay || r.Info.Name != "relay box" {
+	if r := got["d7"]; !r.Online || r.Path != protocol.PathServerRelay || r.DirectAddr != "" || r.Info.Name != "relay box" {
 		t.Fatalf("d7 = %+v", r)
 	}
 	if x := got["d3"]; x.Online || !strings.Contains(x.Error, "403") {
@@ -199,7 +200,7 @@ func TestRefresh(t *testing.T) {
 	n.peers[0].Online = false
 	n.mu.Unlock()
 	d.Refresh(ctx)
-	if b, _ := dir.Get("d2"); b.Online || b.Path != "" || b.Info.Name != "box" || b.OwnerName != "Bobby" {
+	if b, _ := dir.Get("d2"); b.Online || b.Path != "" || b.DirectAddr != "" || b.Info.Name != "box" || b.OwnerName != "Bobby" {
 		t.Fatalf("d2 after going offline = %+v", b)
 	}
 }

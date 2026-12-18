@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 
@@ -96,10 +97,20 @@ func (n *Network) setSelf(st *ipnstate.Status) {
 }
 
 func peer(ps *ipnstate.PeerStatus) tailnet.Peer {
-	p := tailnet.Peer{NodeID: string(ps.ID), Name: ps.HostName, Online: ps.Online, Direct: ps.CurAddr != ""}
+	p := tailnet.Peer{NodeID: string(ps.ID), Name: ps.HostName, Online: ps.Online, Direct: ps.CurAddr != "", DirectAddr: ps.CurAddr}
 	if ps.Tags != nil {
 		p.Tags = ps.Tags.AsSlice()
 	}
+	// The IPv4 address goes first, as it does when dialing. Sorting a copy leaves tsnet's slice as it was.
+	p.IPs = slices.SortedStableFunc(slices.Values(ps.TailscaleIPs), func(a, b netip.Addr) int {
+		if a.Is4() == b.Is4() {
+			return 0
+		}
+		if a.Is4() {
+			return -1
+		}
+		return 1
+	})
 	return p
 }
 

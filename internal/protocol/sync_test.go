@@ -29,7 +29,7 @@ var protocolTypes = []any{
 	AccountDevice{}, AccessibleDevice{}, ChangePasswordRequest{}, LoginCodeResponse{}, UserSummary{}, AdminUser{},
 	CreateInviteRequest{}, InviteResponse{}, ResetPasswordResponse{}, LocalLoginRequest{}, LocalAccount{}, SwitchAccountResponse{},
 	TerminalMessage{}, ServerInfo{}, RelayControl{}, TailnetKeyResponse{}, SetDirectRequest{},
-	DeviceSettings{}, RenameDeviceRequest{}, ProviderKeyPush{}, ServiceInfo{},
+	DeviceSettings{}, RenameDeviceRequest{}, ProviderKeyPush{}, ServiceInfo{}, DeviceAddress{},
 	ProviderConfig{}, ProviderDeviceRoute{}, ProvidersResponse{}, ProviderDeviceState{}, ProviderView{}, ProvidersView{}, SaveProviderRequest{},
 	AgentProfile{}, AgentProfilesResponse{}, SaveAgentProfileRequest{},
 	ProbeProviderRequest{}, ProviderModelsResponse{}, ProviderTestResult{},

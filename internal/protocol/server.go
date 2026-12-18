@@ -66,6 +66,8 @@ type Device struct {
 	// PathSince is when Path last changed (RFC3339); RTTMs is the last heartbeat's round trip in milliseconds, 0 when offline.
 	PathSince string `json:"path_since,omitempty"`
 	RTTMs     int    `json:"rtt_ms,omitempty"`
+	// DirectAddr is the peer's address in use while Path is direct, as ip:port; absent otherwise (decision 0120).
+	DirectAddr string `json:"direct_addr,omitempty"`
 }
 
 // DeviceSettings are this device's own settings, changed from any of the owner's devices (decision 0116). In a change a

@@ -205,6 +205,16 @@ export type ServiceInfo = {
   managed_by: ManagedBy;
 };
 
+// Where a device address comes from: its tailnet, or one of its network interfaces.
+export type AddressKind = 'lan' | 'tailnet';
+
+export type DeviceAddress = {
+  kind: AddressKind;
+  ip: string;
+  // Only for a lan address.
+  interface?: string;
+};
+
 export type Info = {
   device_id: string;
   server_url?: string;
@@ -217,6 +227,8 @@ export type Info = {
   workdirs: string[] | null;
   load: Load;
   service: ServiceInfo;
+  // This device's own addresses, tailnet ones first; absent while it has none.
+  addresses?: DeviceAddress[] | null;
 };
 
 export type Task = {
@@ -667,6 +679,8 @@ export type Device = {
   path?: ConnectionPath;
   path_since?: string;
   rtt_ms?: number;
+  // The peer's address in use while path is direct, as ip:port.
+  direct_addr?: string;
 };
 
 // This device's own settings, changed from any of the owner's devices (decision 0116). A change sends only what it

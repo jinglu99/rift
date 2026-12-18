@@ -154,6 +154,7 @@ func (d *Discoverer) Refresh(ctx context.Context) {
 			continue
 		}
 		keep[sd.DeviceID] = true
+		tsPeer, _ := byNode[sd.NodeID]
 		fallback := protocol.Info{DeviceID: sd.DeviceID, Name: sd.Name, Owner: sd.OwnerName, Platform: sd.Platform}
 		meta := devices.Meta{Kind: sd.Kind, OwnerID: sd.OwnerID, OwnerName: sd.OwnerName, Mine: sd.Mine}
 		if sd.Protocol != 0 && sd.Protocol != protocol.Version {
@@ -207,6 +208,9 @@ func (d *Discoverer) Refresh(ctx context.Context) {
 			info.Name = sd.Name
 			if d.Dialer != nil {
 				meta.Path = d.Dialer.Path(sd.DeviceID)
+				if meta.Path == protocol.PathDirect {
+					meta.DirectAddr = tsPeer.DirectAddr
+				}
 			}
 			meta.RTTMS = max(int(time.Since(started).Milliseconds()), 1)
 			d.Dir.Online(info, meta)

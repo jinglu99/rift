@@ -16,6 +16,7 @@ import (
 
 	"rift/internal/agent"
 	"rift/internal/auth"
+	"rift/internal/deviceaddr"
 	"rift/internal/devices"
 	"rift/internal/devicesettings"
 	"rift/internal/protocol"
@@ -87,6 +88,8 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 		in := info(r)
 		if p, _ := svc.caller(r); !p.Owner {
 			in.Workdirs = p.Workdirs
+			// Where the device sits on its own network is its owner's to hand out (decision 0120).
+			in.Addresses = deviceaddr.Tailnet(in.Addresses)
 		}
 		writeJSON(w, http.StatusOK, in)
 	})

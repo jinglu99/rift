@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/netip"
 	"slices"
 )
 
@@ -18,6 +19,10 @@ type Peer struct {
 	Online bool
 	// Direct is true when tsnet reports a direct peer-to-peer address (CurAddr != "") rather than DERP.
 	Direct bool
+	// IPs are the peer's tailnet addresses, IPv4 first; nil while it has none.
+	IPs []netip.Addr
+	// DirectAddr is the peer's address in use while Direct, as ip:port; empty otherwise (decision 0120).
+	DirectAddr string
 }
 
 // HasTag reports whether the peer carries any of the tags.

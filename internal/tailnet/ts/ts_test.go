@@ -6,11 +6,13 @@ import (
 	"io"
 	"net"
 	"net/http/httptest"
+	"net/netip"
 	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
+	"tailscale.com/ipn/ipnstate"
 	"tailscale.com/net/netmon"
 	"tailscale.com/net/netns"
 	"tailscale.com/tailcfg"
@@ -98,6 +100,24 @@ func TestSocketsFollowTheSystemsRouting(t *testing.T) {
 	}
 }
 
+// A member's tailnet addresses and, while it is reached directly, the address in use travel with it (decision 0120).
+func TestPeerCarriesAddresses(t *testing.T) {
+	v4, v6 := netip.MustParseAddr("100.84.231.14"), netip.MustParseAddr("fd7a:115c:a1e0::6f12:a1c4")
+	ps := &ipnstate.PeerStatus{ID: "nA", HostName: "astra", Online: true, TailscaleIPs: []netip.Addr{v6, v4}, CurAddr: "192.168.0.6:41641"}
+	got := peer(ps)
+	if !got.Direct || got.DirectAddr != "192.168.0.6:41641" || !slices.Equal(got.IPs, []netip.Addr{v4, v6}) {
+		t.Fatalf("peer = %+v", got)
+	}
+	// What tsnet handed over stays as it was.
+	if ps.TailscaleIPs[0] != v6 {
+		t.Fatalf("tsnet's own slice was reordered: %v", ps.TailscaleIPs)
+	}
+	ps.CurAddr = ""
+	if got := peer(ps); got.Direct || got.DirectAddr != "" {
+		t.Fatalf("relayed peer = %+v", got)
+	}
+}
+
 func TestNetwork(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -122,6 +142,15 @@ func TestNetwork(t *testing.T) {
 	}
 
 	eventually(t, "a sees b", func() bool { p, ok := peerOf(t, ctx, a, idB); return ok && p.Name == "box" })
+
+	// Each node knows its own tailnet address and the other one's, IPv4 first (decision 0120).
+	if self := a.Self(); len(self.IPs) == 0 || !self.IPs[0].Is4() || self.IPs[0].IsLoopback() {
+		t.Fatalf("desk's own addresses = %+v", self.IPs)
+	}
+	eventually(t, "desk knows box's addresses", func() bool {
+		p, ok := peerOf(t, ctx, a, idB)
+		return ok && len(p.IPs) >= 2 && p.IPs[0].Is4() && slices.Equal(p.IPs, b.Self().IPs)
+	})
 
 	drain(a.Changes())
 	for _, n := range control.AllNodes() {

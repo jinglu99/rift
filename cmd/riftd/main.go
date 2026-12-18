@@ -11,6 +11,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -29,6 +30,7 @@ import (
 	"rift/internal/agenttools"
 	"rift/internal/api"
 	"rift/internal/auth"
+	"rift/internal/deviceaddr"
 	"rift/internal/devices"
 	"rift/internal/devicesettings"
 	"rift/internal/discovery"
@@ -506,6 +508,7 @@ func up(args []string) error {
 			Service:      installed,
 		}
 		in.Name = selfName()
+		var tailnetIPs []netip.Addr
 		if m := acct.Load(); m != nil {
 			if s := m.Session(); s != nil {
 				saved := s.Client.Saved()
@@ -515,8 +518,14 @@ func up(args []string) error {
 				if in.Owner == "" {
 					in.Owner = saved.Account.Login
 				}
+				// Its tailnet addresses exist only while the tailnet is up; the other ones are read from the interfaces each time,
+				// since a VPN may have come or gone (decision 0120).
+				if nw := s.Network(); nw != nil {
+					tailnetIPs = nw.Self().IPs
+				}
 			}
 		}
+		in.Addresses = deviceaddr.Local(tailnetIPs)
 		for _, a := range adapters {
 			in.Agents = append(in.Agents, a.Detect(r.Context()))
 		}
