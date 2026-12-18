@@ -95,7 +95,8 @@ func (m *Manager) RunningIn(ctx context.Context, workdir string) (bool, error) {
 	return false, nil
 }
 
-// ArchiveWorkdir archives every finished task in workdir and returns their IDs; running and waiting tasks stay.
+// ArchiveWorkdir archives every finished task in workdir or in one of its worktrees and returns their IDs; running and
+// waiting tasks stay.
 func (m *Manager) ArchiveWorkdir(ctx context.Context, workdir string) ([]string, error) {
 	workdir = strings.TrimSpace(workdir)
 	if workdir == "" {
@@ -125,7 +126,8 @@ func (m *Manager) archiveIfFinished(ctx context.Context, t *task, workdir string
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	// Archiving a chat deletes its folder, so chats are only archived one at a time.
-	if t.t.Workdir != workdir || t.t.Archived || t.t.Chat || active(t) {
+	// A worktree task belongs to its project; only its own archive dialog can delete the worktree.
+	if (t.t.Workdir != workdir && t.t.WorktreeOf != workdir) || t.t.Archived || t.t.Chat || active(t) {
 		return "", nil
 	}
 	if _, err := m.saveArchived(ctx, t, true); err != nil {

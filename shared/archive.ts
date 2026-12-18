@@ -21,7 +21,7 @@ export function archivableIn<T extends Task & { device: string }>(
   return tasks.filter(
     (t) =>
       t.device === device &&
-      t.workdir === workdir &&
+      (t.workdir === workdir || t.worktree_of === workdir) &&
       !t.chat &&
       !t.archived &&
       canArchive(t.status),

@@ -48,12 +48,15 @@ describe('archive', () => {
       task({ id: 'waiting', status: 'waiting' }),
       task({ id: 'already', archived: true }),
       task({ id: 'other dir', workdir: '/w/b' }),
+      task({ id: 'worktree', workdir: '/rift/wt/a-1', worktree_of: '/w/a' }),
+      task({ id: 'other worktree', workdir: '/rift/wt/b-1', worktree_of: '/w/b' }),
       task({ id: 'other device', device: 'nB' }),
     ];
     expect(archivableIn(tasks, '', '/w/a').map((t) => t.id)).toEqual([
       'done',
       'failed',
       'stopped',
+      'worktree',
     ]);
   });
 

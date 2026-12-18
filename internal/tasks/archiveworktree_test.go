@@ -142,3 +142,23 @@ func TestArchiveWithWorktreeEdges(t *testing.T) {
 		t.Fatalf("status of a task outside worktrees = %v", err)
 	}
 }
+
+func TestArchiveWorkdirTakesItsWorktreeTasks(t *testing.T) {
+	e, _ := worktreeEnv(t)
+	ctx := context.Background()
+	done := e.worktreeTask(t, "rift/done")
+	busy, err := e.createIn(Creator{}, &protocol.NewWorktree{Branch: "rift/busy"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, busy.ID, protocol.TaskIdle)
+	e.send(t, busy.ID, "[[slow]]")
+	e.wait(t, busy.ID, protocol.TaskRunning)
+	ids, err := e.m.ArchiveWorkdir(ctx, e.workdir)
+	if err != nil || len(ids) != 1 || ids[0] != done.ID {
+		t.Fatalf("archived %v %v, want only %s", ids, err, done.ID)
+	}
+	if _, err := os.Stat(done.Workdir); err != nil {
+		t.Fatalf("archiving a whole project deleted a worktree: %v", err)
+	}
+}

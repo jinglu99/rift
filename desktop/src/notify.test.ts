@@ -101,6 +101,12 @@ describe('noteFor', () => {
     expect(noteFor('running', local, ctx({ muted }))).not.toBeNull();
   });
 
+  it('stays quiet for a worktree task of a muted project', () => {
+    const muted = new Set([hiddenKey('nB', '/w/site')]);
+    const wt = task('waiting', { workdir: '/rift/wt/site-1', worktree_of: '/w/site' });
+    expect(noteFor('running', wt, ctx({ muted }))).toBeNull();
+  });
+
   it('stays quiet when notifications are switched off', () => {
     expect(noteFor('running', task('error'), ctx({ enabled: false }))).toBe(
       null,

@@ -39,7 +39,8 @@ export function noteFor(
   const body = bodies[next.status];
   if (!body) return null;
   if (ctx.focused && ctx.viewing === next.key) return null;
-  if (ctx.muted.has(hiddenKey(next.device, next.workdir))) return null;
+  const project = next.worktree_of || next.workdir;
+  if (ctx.muted.has(hiddenKey(next.device, project))) return null;
   return { key: next.key, title: next.title, body: body(next) };
 }
 
