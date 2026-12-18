@@ -33,7 +33,7 @@ func TestForTask(t *testing.T) {
 	}
 	for _, e := range got {
 		if e.Name == "agy-own" {
-			if _, err := lib.SetEnabled(ctx, e.ID, false); err != nil {
+			if _, err := lib.SetEnabled(ctx, e.ID, nil); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -42,7 +42,7 @@ func TestForTask(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	x, err := lib.ForTask(ctx, home, false)
+	x, err := lib.ForTask(ctx, home, protocol.AgentClaudeCode, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestForTask(t *testing.T) {
 		t.Fatalf("host claude plugins %v skills %v", x.ClaudePlugins, x.ClaudeSkills)
 	}
 
-	on, err := lib.ForTask(ctx, home, true)
+	on, err := lib.ForTask(ctx, home, protocol.AgentClaudeCode, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestProviderOwnerAndShared(t *testing.T) {
 	}
 	p := Provider{Lib: lib, Settings: hostSwitch(true), Home: home}
 
-	owner, err := p.ForTask(ctx, true)
+	owner, err := p.ForTask(ctx, protocol.AgentClaudeCode, true)
 	if err != nil || !owner.HostAllowed || len(owner.Skills) != 1 || len(owner.MCP) != 1 {
 		t.Fatalf("owner %+v, %v", owner, err)
 	}
@@ -118,7 +118,7 @@ func TestProviderOwnerAndShared(t *testing.T) {
 	}
 
 	// A shared user's task gets neither the owner's library nor the host's own setup, whatever the switch says.
-	shared, err := p.ForTask(ctx, false)
+	shared, err := p.ForTask(ctx, protocol.AgentClaudeCode, false)
 	if err != nil || shared.HostAllowed || len(shared.Skills) != 0 || len(shared.MCP) != 0 || len(shared.ClaudePlugins) != 1 {
 		t.Fatalf("shared %+v, %v", shared, err)
 	}
@@ -138,7 +138,7 @@ func TestLibrarySkillNamedLikeClaudesOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, allowed := range []bool{false, true} {
-		x, err := lib.ForTask(ctx, home, allowed)
+		x, err := lib.ForTask(ctx, home, protocol.AgentClaudeCode, allowed)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -154,3 +154,43 @@ func TestLibrarySkillNamedLikeClaudesOwn(t *testing.T) {
 type hostSwitch bool
 
 func (h hostSwitch) HostAllowed() bool { return bool(h) }
+
+func TestForTaskLoadsOnlyWhatIsOnForThatAgent(t *testing.T) {
+	ctx := context.Background()
+	home := fakeHome(t)
+	lib := Open(filepath.Join(t.TempDir(), "extensions"))
+	found, _ := lib.Scan(ctx, home)
+	var pick []protocol.FoundExtension
+	for _, f := range found {
+		if f.Name == "feishu" || f.Name == "context7" {
+			pick = append(pick, f)
+		}
+	}
+	got, err := lib.ImportFound(ctx, pick)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range got {
+		on := []protocol.AgentKind{protocol.AgentClaudeCode}
+		if e.Name == "context7" {
+			on = []protocol.AgentKind{protocol.AgentAntigravity}
+		}
+		if _, err := lib.SetEnabled(ctx, e.ID, on); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cc, err := lib.ForTask(ctx, home, protocol.AgentClaudeCode, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cc.Skills) != 1 || cc.Skills[0].Name != "feishu" || len(cc.MCP) != 0 {
+		t.Fatalf("claude gets skills %v mcp %v", cc.Skills, cc.MCP)
+	}
+	ag, err := lib.ForTask(ctx, home, protocol.AgentAntigravity, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ag.Skills) != 0 || len(ag.MCP) != 1 || ag.MCP["context7"] == nil {
+		t.Fatalf("agy gets skills %v mcp %v", ag.Skills, ag.MCP)
+	}
+}

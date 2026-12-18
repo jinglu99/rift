@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,7 +16,7 @@ import (
 type fakeExt struct {
 	err     error
 	calls   int
-	enabled *bool
+	enabled *[]protocol.AgentKind
 }
 
 func (f *fakeExt) List(context.Context) ([]protocol.Extension, error) {
@@ -35,9 +36,9 @@ func (f *fakeExt) ImportFromDevice(context.Context, string, []string) ([]protoco
 	f.calls++
 	return []protocol.Extension{}, f.err
 }
-func (f *fakeExt) SetEnabled(_ context.Context, _ string, on bool) (protocol.Extension, error) {
+func (f *fakeExt) SetEnabled(_ context.Context, _ string, agents []protocol.AgentKind) (protocol.Extension, error) {
 	f.calls++
-	f.enabled = &on
+	f.enabled = &agents
 	return protocol.Extension{}, f.err
 }
 func (f *fakeExt) Remove(context.Context, string) error { f.calls++; return f.err }
@@ -79,7 +80,7 @@ func TestExtensionsOwnerEverywhere(t *testing.T) {
 				t.Fatalf("remote=%v %s %s = %d %s", remote, c.method, c.path, rec.Code, rec.Body)
 			}
 		}
-		if f.calls != len(extRoutes) || f.enabled == nil || *f.enabled {
+		if f.calls != len(extRoutes) || f.enabled == nil || len(*f.enabled) != 0 {
 			t.Fatalf("remote=%v calls=%d enabled=%v", remote, f.calls, f.enabled)
 		}
 	}
@@ -155,6 +156,20 @@ func TestExtensionsErrorsAndNoSecrets(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest("PATCH", "/v1/extensions/x_1", strings.NewReader(`{}`)))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("patch without enabled = %d", rec.Code)
+	}
+	// enabled_agents picks the agents; an older client's enabled:true means every agent.
+	for body, want := range map[string]string{
+		`{"enabled_agents":["agy"]}`:                "[agy]",
+		`{"enabled_agents":[]}`:                     "[]",
+		`{"enabled":true}`:                          "[claude-code agy]",
+		`{"enabled":true,"enabled_agents":["agy"]}`: "[agy]",
+	} {
+		f := &fakeExt{}
+		rec := httptest.NewRecorder()
+		auth.Local(Handler(noInfo, Services{Extensions: f})).ServeHTTP(rec, httptest.NewRequest("PATCH", "/v1/extensions/x_1", strings.NewReader(body)))
+		if rec.Code != http.StatusOK || f.enabled == nil || fmt.Sprint(*f.enabled) != want {
+			t.Errorf("%s → %d %v, want %s", body, rec.Code, f.enabled, want)
+		}
 	}
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/v1/extensions", nil))

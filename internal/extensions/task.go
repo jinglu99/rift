@@ -12,8 +12,8 @@ import (
 	"rift/internal/protocol"
 )
 
-// ForTask is what a task started now loads from the library; hostAllowed is the device's switch.
-func (l *Library) ForTask(ctx context.Context, home string, hostAllowed bool) (*agent.Extensions, error) {
+// ForTask is what a task of kind started now loads from the library; hostAllowed is the device's switch.
+func (l *Library) ForTask(ctx context.Context, home string, kind protocol.AgentKind, hostAllowed bool) (*agent.Extensions, error) {
 	l.mu.Lock()
 	ix, err := l.load()
 	l.mu.Unlock()
@@ -22,7 +22,7 @@ func (l *Library) ForTask(ctx context.Context, home string, hostAllowed bool) (*
 	}
 	x := &agent.Extensions{HostAllowed: hostAllowed, MCP: map[string]json.RawMessage{}}
 	for _, e := range ix.Items {
-		if !e.Enabled {
+		if !e.onFor(kind) {
 			continue
 		}
 		v := l.view(e)
@@ -100,12 +100,12 @@ type Provider struct {
 	Home     string
 }
 
-// ForTask is the Extensions for a task the device owner (owner) or a shared user started.
-func (p Provider) ForTask(ctx context.Context, owner bool) (*agent.Extensions, error) {
+// ForTask is the Extensions for a task of kind the device owner (owner) or a shared user started.
+func (p Provider) ForTask(ctx context.Context, kind protocol.AgentKind, owner bool) (*agent.Extensions, error) {
 	if !owner {
 		return HostOnly(p.Home), nil
 	}
-	return p.Lib.ForTask(ctx, p.Home, p.Settings.HostAllowed())
+	return p.Lib.ForTask(ctx, p.Home, kind, p.Settings.HostAllowed())
 }
 
 // HostOnly hides what Claude installed here and adds nothing.

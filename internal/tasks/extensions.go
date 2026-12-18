@@ -15,8 +15,8 @@ import (
 
 // Extensions supplies the skills and MCP servers a task loads, and the folders those let it read.
 type Extensions interface {
-	// ForTask is for a task the device owner (owner) or a shared user started.
-	ForTask(ctx context.Context, owner bool) (*agent.Extensions, error)
+	// ForTask is for a task of kind the device owner (owner) or a shared user started.
+	ForTask(ctx context.Context, kind protocol.AgentKind, owner bool) (*agent.Extensions, error)
 	ReadRoots(x *agent.Extensions) []string
 }
 
@@ -27,7 +27,7 @@ func (m *Manager) withExtensions(ctx context.Context, t *task, spec *agent.Sessi
 	if m.opt.Extensions == nil || t.t.AgentDeviceID != "" {
 		return nil
 	}
-	x, err := m.opt.Extensions.ForTask(ctx, t.t.CreatedBy == "")
+	x, err := m.opt.Extensions.ForTask(ctx, t.t.Agent, t.t.CreatedBy == "")
 	if err != nil {
 		return fmt.Errorf("read skills and MCP: %w", err)
 	}

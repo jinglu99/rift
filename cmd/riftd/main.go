@@ -389,15 +389,18 @@ func up(args []string) error {
 		}}
 	cc := claude.New()
 	// The slash-command probe loads what the owner's own tasks load.
-	cc.Extensions = func(ctx context.Context) *agent.Extensions {
-		x, err := extSvc.ForTask(ctx, !agent.SharedUser(ctx))
-		if err != nil {
-			return nil
+	probeExtensions := func(kind protocol.AgentKind) func(context.Context) *agent.Extensions {
+		return func(ctx context.Context) *agent.Extensions {
+			x, err := extSvc.ForTask(ctx, kind, !agent.SharedUser(ctx))
+			if err != nil {
+				return nil
+			}
+			return x
 		}
-		return x
 	}
+	cc.Extensions = probeExtensions(protocol.AgentClaudeCode)
 	ag := agy.New()
-	ag.Extensions = cc.Extensions
+	ag.Extensions = probeExtensions(protocol.AgentAntigravity)
 	adapters := []agent.Adapter{cc, ag}
 	iopt := installOpts()
 	forgetDetect := func(protocol.AgentKind) {

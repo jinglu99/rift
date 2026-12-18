@@ -22,7 +22,7 @@ type fakeExtensions struct {
 	skip   []string
 }
 
-func (f *fakeExtensions) ForTask(_ context.Context, owner bool) (*agent.Extensions, error) {
+func (f *fakeExtensions) ForTask(_ context.Context, _ protocol.AgentKind, owner bool) (*agent.Extensions, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.owners = append(f.owners, owner)

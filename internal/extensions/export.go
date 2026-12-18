@@ -117,7 +117,7 @@ func (l *Library) ImportCopy(ctx context.Context, device string, exp protocol.Ex
 	if taken(ix, exp.Kind, exp.Name) {
 		return protocol.Extension{}, &NameTakenError{Kind: exp.Kind, Name: exp.Name}
 	}
-	e := entry{ID: newID(), Kind: exp.Kind, Name: exp.Name, Description: exp.Description, Origin: protocol.OriginCopy, CopiedFrom: device, Enabled: true}
+	e := entry{ID: newID(), Kind: exp.Kind, Name: exp.Name, Description: exp.Description, Origin: protocol.OriginCopy, CopiedFrom: device, Enabled: true, EnabledAgents: allAgents}
 	switch exp.Kind {
 	case protocol.ExtensionSkill:
 		if err := l.unpackSkill(e.ID, exp.Name, exp.Files); err != nil {

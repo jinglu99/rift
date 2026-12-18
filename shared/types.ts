@@ -1002,7 +1002,9 @@ export type Extension = {
   origin: ExtensionOrigin;
   source?: ExtensionSource;
   copied_from?: string;
+  // Whether it loads for any agent; enabled_agents says which (decision 0123).
   enabled: boolean;
+  enabled_agents: AgentKind[];
   status: ExtensionStatus;
   status_text?: string;
   mcp?: MCPSummary;
@@ -1040,8 +1042,10 @@ export type ImportFromDeviceRequest = {
   ids: string[];
 };
 
+// enabled alone (an older client) means every agent or none.
 export type SetExtensionRequest = {
-  enabled: boolean;
+  enabled?: boolean;
+  enabled_agents?: AgentKind[];
 };
 
 // Device to device only: an exported skill's files and an MCP server's full config (base64).

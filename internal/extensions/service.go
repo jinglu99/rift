@@ -109,8 +109,8 @@ func (s Service) ImportFromDevice(ctx context.Context, deviceID string, ids []st
 	return out, nil
 }
 
-func (s Service) SetEnabled(ctx context.Context, id string, on bool) (protocol.Extension, error) {
-	e, err := s.Lib.SetEnabled(ctx, id, on)
+func (s Service) SetEnabled(ctx context.Context, id string, agents []protocol.AgentKind) (protocol.Extension, error) {
+	e, err := s.Lib.SetEnabled(ctx, id, agents)
 	s.changed(err)
 	return e, err
 }

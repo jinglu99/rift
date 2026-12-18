@@ -57,7 +57,9 @@ type Extension struct {
 	Source *ExtensionSource `json:"source,omitempty"`
 	// CopiedFrom is the name of the device a copied entry came from.
 	CopiedFrom string `json:"copied_from,omitempty"`
-	Enabled    bool   `json:"enabled"`
+	// Enabled is whether it loads for any agent; EnabledAgents says which (decision 0123).
+	Enabled       bool        `json:"enabled"`
+	EnabledAgents []AgentKind `json:"enabled_agents"`
 	// Status and StatusText are worked out on every read.
 	Status     ExtensionStatus `json:"status"`
 	StatusText string          `json:"status_text,omitempty"`
@@ -99,9 +101,10 @@ type ImportFromDeviceRequest struct {
 	IDs      []string `json:"ids"`
 }
 
-// SetExtensionRequest changes only whether an entry is loaded.
+// SetExtensionRequest changes only which agents load an entry; Enabled alone (an older client) means every agent or none.
 type SetExtensionRequest struct {
-	Enabled *bool `json:"enabled"`
+	Enabled       *bool        `json:"enabled,omitempty"`
+	EnabledAgents *[]AgentKind `json:"enabled_agents,omitempty"`
 }
 
 // ExportFile is one file of an exported skill, its path relative to the skill's folder.

@@ -121,7 +121,7 @@ func TestServiceReportsChanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SetEnabled(ctx, items[0].ID, false); err != nil {
+	if _, err := s.SetEnabled(ctx, items[0].ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Remove(ctx, items[0].ID); err != nil {

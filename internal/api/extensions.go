@@ -16,7 +16,7 @@ type Extensions interface {
 	Scan(ctx context.Context) ([]protocol.FoundExtension, error)
 	Import(ctx context.Context, ids []string) ([]protocol.Extension, error)
 	ImportFromDevice(ctx context.Context, deviceID string, ids []string) ([]protocol.Extension, error)
-	SetEnabled(ctx context.Context, id string, on bool) (protocol.Extension, error)
+	SetEnabled(ctx context.Context, id string, agents []protocol.AgentKind) (protocol.Extension, error)
 	Remove(ctx context.Context, id string) error
 	Export(ctx context.Context, id string) (protocol.ExtensionExport, error)
 }
@@ -63,11 +63,17 @@ func (s Services) mountExtensions(mux *http.ServeMux) {
 		if !decode(w, r, &req) {
 			return
 		}
-		if req.Enabled == nil {
+		var agents []protocol.AgentKind
+		switch {
+		case req.EnabledAgents != nil:
+			agents = *req.EnabledAgents
+		case req.Enabled != nil && *req.Enabled:
+			agents = []protocol.AgentKind{protocol.AgentClaudeCode, protocol.AgentAntigravity}
+		case req.Enabled == nil:
 			writeError(w, http.StatusBadRequest, "只能打开或关闭")
 			return
 		}
-		e, err := x.SetEnabled(r.Context(), r.PathValue("id"), *req.Enabled)
+		e, err := x.SetEnabled(r.Context(), r.PathValue("id"), agents)
 		extReply(w, e, err)
 	}))
 	mux.Handle("DELETE /v1/extensions/{id}", extOwner(func(w http.ResponseWriter, r *http.Request) {

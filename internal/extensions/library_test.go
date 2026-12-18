@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"rift/internal/protocol"
@@ -141,7 +142,7 @@ func TestSetEnabledAndRemoveKeepSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := got[0].ID
-	e, err := lib.SetEnabled(ctx, id, false)
+	e, err := lib.SetEnabled(ctx, id, nil)
 	if err != nil || e.Enabled {
 		t.Fatalf("set enabled: %+v, %v", e, err)
 	}
@@ -164,7 +165,7 @@ func TestSetEnabledAndRemoveKeepSource(t *testing.T) {
 	if err := lib.Remove(ctx, id); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("second remove: %v", err)
 	}
-	if _, err := lib.SetEnabled(ctx, "x_none", true); !errors.Is(err, ErrNotFound) {
+	if _, err := lib.SetEnabled(ctx, "x_none", []protocol.AgentKind{protocol.AgentClaudeCode, protocol.AgentAntigravity}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("set unknown: %v", err)
 	}
 }
@@ -203,5 +204,38 @@ func TestSummaryHidesURLSecrets(t *testing.T) {
 	}
 	if s, _ := summarize(json.RawMessage(`{"url":"not a url"}`)); s.URL != "" {
 		t.Fatalf("unparsable url %q", s.URL)
+	}
+}
+
+func TestOldIndexKeepsEntriesOnForEveryAgent(t *testing.T) {
+	ctx := context.Background()
+	src := skillDir(t, t.TempDir(), "meego", "工作项")
+	dir := filepath.Join(t.TempDir(), "extensions")
+	writeFile(t, filepath.Join(dir, "index.json"), `{"items":[
+		{"id":"x_on","kind":"skill","name":"meego","origin":"link","source":{"agent":"claude-code","path":"`+src+`"},"enabled":true},
+		{"id":"x_off","kind":"skill","name":"other","origin":"link","source":{"agent":"claude-code","path":"`+src+`"},"enabled":false}]}`)
+	lib := Open(dir)
+	list, err := lib.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	on, off := byName(t, list, "meego"), byName(t, list, "other")
+	if !on.Enabled || !slices.Equal(on.EnabledAgents, []protocol.AgentKind{protocol.AgentClaudeCode, protocol.AgentAntigravity}) {
+		t.Fatalf("on entry = %+v", on)
+	}
+	if off.Enabled || len(off.EnabledAgents) != 0 {
+		t.Fatalf("off entry = %+v", off)
+	}
+	// Turning one agent off keeps the other, and survives a reload.
+	if _, err := lib.SetEnabled(ctx, "x_on", []protocol.AgentKind{protocol.AgentAntigravity}); err != nil {
+		t.Fatal(err)
+	}
+	list, _ = Open(dir).List(ctx)
+	if e := byName(t, list, "meego"); !e.Enabled || !slices.Equal(e.EnabledAgents, []protocol.AgentKind{protocol.AgentAntigravity}) {
+		t.Fatalf("after reload = %+v", e)
+	}
+	// An agent an entry cannot load is dropped, not stored.
+	if e, err := lib.SetEnabled(ctx, "x_off", []protocol.AgentKind{"codex", protocol.AgentClaudeCode}); err != nil || !slices.Equal(e.EnabledAgents, []protocol.AgentKind{protocol.AgentClaudeCode}) {
+		t.Fatalf("unknown agent = %+v, %v", e, err)
 	}
 }

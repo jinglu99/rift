@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -42,7 +43,24 @@ type entry struct {
 	Origin      protocol.ExtensionOrigin  `json:"origin"`
 	Source      *protocol.ExtensionSource `json:"source,omitempty"`
 	CopiedFrom  string                    `json:"copied_from,omitempty"`
-	Enabled     bool                      `json:"enabled"`
+	// Enabled is kept for an older riftd reading this file; EnabledAgents is what counts (decision 0123).
+	Enabled bool `json:"enabled"`
+	// EnabledAgents is nil only in an index written before decision 0123.
+	EnabledAgents []protocol.AgentKind `json:"enabled_agents"`
+}
+
+// onFor reports whether the entry loads for agent.
+func (e entry) onFor(agent protocol.AgentKind) bool { return slices.Contains(e.EnabledAgents, agent) }
+
+// setAgents keeps the agents the entry can load, in allAgents order.
+func (e *entry) setAgents(agents []protocol.AgentKind) {
+	e.EnabledAgents = []protocol.AgentKind{}
+	for _, a := range allAgents {
+		if slices.Contains(agents, a) {
+			e.EnabledAgents = append(e.EnabledAgents, a)
+		}
+	}
+	e.Enabled = len(e.EnabledAgents) > 0
 }
 
 type index struct {
@@ -72,6 +90,16 @@ func (l *Library) load() (index, error) {
 	}
 	if err := json.Unmarshal(b, &ix); err != nil {
 		return ix, fmt.Errorf("parse extensions index: %w", err)
+	}
+	// Before decision 0123 one switch served every agent: keep what was on, on for all of them.
+	for i := range ix.Items {
+		if e := &ix.Items[i]; e.EnabledAgents == nil {
+			if e.Enabled {
+				e.setAgents(allAgents)
+			} else {
+				e.setAgents(nil)
+			}
+		}
 	}
 	return ix, nil
 }
@@ -134,7 +162,7 @@ func (l *Library) List(ctx context.Context) ([]protocol.Extension, error) {
 
 func (l *Library) view(e entry) protocol.Extension {
 	x := protocol.Extension{ID: e.ID, Kind: e.Kind, Name: e.Name, Description: e.Description, Origin: e.Origin,
-		Source: e.Source, CopiedFrom: e.CopiedFrom, Enabled: e.Enabled, Status: protocol.ExtensionOK, Agents: allAgents}
+		Source: e.Source, CopiedFrom: e.CopiedFrom, Enabled: e.Enabled, EnabledAgents: e.EnabledAgents, Status: protocol.ExtensionOK, Agents: allAgents}
 	switch e.Kind {
 	case protocol.ExtensionSkill:
 		var meta skillMeta
@@ -217,7 +245,7 @@ func (l *Library) ImportFound(ctx context.Context, found []protocol.FoundExtensi
 		if taken(ix, f.Kind, f.Name) || taken(index{Items: add}, f.Kind, f.Name) {
 			return nil, &NameTakenError{Kind: f.Kind, Name: f.Name}
 		}
-		e := entry{ID: newID(), Kind: f.Kind, Name: f.Name, Description: f.Description, Origin: protocol.OriginLink, Enabled: true,
+		e := entry{ID: newID(), Kind: f.Kind, Name: f.Name, Description: f.Description, Origin: protocol.OriginLink, Enabled: true, EnabledAgents: allAgents,
 			Source: &protocol.ExtensionSource{Agent: f.Agent, Path: f.Path, Plugin: f.Plugin}}
 		switch f.Kind {
 		case protocol.ExtensionSkill:
@@ -266,7 +294,8 @@ func (l *Library) ImportFound(ctx context.Context, found []protocol.FoundExtensi
 	return out, nil
 }
 
-func (l *Library) SetEnabled(ctx context.Context, id string, on bool) (protocol.Extension, error) {
+// SetEnabled sets the agents an entry loads for; agents it cannot load are dropped.
+func (l *Library) SetEnabled(ctx context.Context, id string, agents []protocol.AgentKind) (protocol.Extension, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	ix, err := l.load()
@@ -275,7 +304,7 @@ func (l *Library) SetEnabled(ctx context.Context, id string, on bool) (protocol.
 	}
 	for i := range ix.Items {
 		if ix.Items[i].ID == id {
-			ix.Items[i].Enabled = on
+			ix.Items[i].setAgents(agents)
 			if err := l.save(ix); err != nil {
 				return protocol.Extension{}, err
 			}
