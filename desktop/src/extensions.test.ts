@@ -18,6 +18,7 @@ const ext = (over: Partial<Extension>): Extension => ({
   name: 'feishu',
   origin: 'link',
   enabled: true,
+  enabled_agents: ['claude-code', 'agy'],
   status: 'ok',
   agents: ['claude-code', 'agy'],
   ...over,
