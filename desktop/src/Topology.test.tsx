@@ -49,13 +49,26 @@ describe('Topology addresses', () => {
       />,
     );
     // Someone who cannot use a mouse reaches it by keyboard and hears what it does; it is not part of the node's
-    // own button, whose name says it opens the device.
+    // own button, whose name says it opens the device. The name says whose address it is: two devices on one machine
+    // report the same address, and a screen reader reading "复制 10.1.0.152" alone would not tell them apart.
     expect(html).toMatch(
-      /Linux<\/text><\/g><text class="tn-ip" role="button" tabindex="0" aria-label="复制 100\.84\.231\.14"/,
+      /Linux<\/text><\/g><text class="tn-ip" role="button" tabindex="0" aria-label="复制 astra 的地址 100\.84\.231\.14"/,
     );
-    expect(html).toMatch(/aria-label="复制 100\.101\.102\.103"/);
+    expect(html).toMatch(/aria-label="复制 mbp 的地址 100\.101\.102\.103"/);
     // An offline device's address is not shown, so there is nothing to copy.
     expect(html).not.toContain('100.64.0.9');
     expect(html.match(/aria-label="复制 /g)).toHaveLength(2);
+  });
+
+  it('calls this device 本机 in its own address when it has no name yet', () => {
+    const unnamed = { ...devices[0], info: { ...devices[0].info, name: '' } };
+    const html = renderToStaticMarkup(
+      <Topology
+        devices={[unnamed, devices[1]]}
+        now={new Date('2026-12-18T12:00:00Z')}
+        onOpen={() => {}}
+      />,
+    );
+    expect(html).toContain('aria-label="复制 本机 的地址 100.101.102.103"');
   });
 });

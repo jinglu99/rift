@@ -32,8 +32,10 @@ const wayClass = (d: Device) =>
         : 'unk';
 
 // An address under a node's name, a control of its own next to the node: the node opens the device, the address copies
-// itself, with the keyboard as well as the mouse.
+// itself, with the keyboard as well as the mouse. Its name says whose address it is, because two devices on one machine
+// report the same address.
 function Address(props: {
+  device: string;
   ip: string;
   x: number;
   y: number;
@@ -47,7 +49,7 @@ function Address(props: {
       className={`tn-ip${props.copied ? ' done' : ''}`}
       role="button"
       tabIndex={0}
-      aria-label={`复制 ${props.ip}`}
+      aria-label={`复制 ${props.device} 的地址 ${props.ip}`}
       x={props.x}
       y={props.y}
       textAnchor={props.anchor}
@@ -218,6 +220,7 @@ export function Topology(props: {
                 <Node n={n} side="on" onOpen={props.onOpen} />
                 {n.ip && (
                   <Address
+                    device={n.d.info.name || n.d.info.device_id}
                     ip={n.ip}
                     x={onTile + tile / 2 + 12}
                     y={n.y + 29}
@@ -256,6 +259,7 @@ export function Topology(props: {
           </g>
           {meIP && (
             <Address
+              device={me?.info.name || '本机'}
               ip={meIP}
               x={cx}
               y={t.cy + ring + 60}

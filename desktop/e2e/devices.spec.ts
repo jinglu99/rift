@@ -131,15 +131,19 @@ test("another device's page renames it, runs a provider there directly, and the 
   };
   const boxAddresses = await reported((d) => d.info.name === 'gpu-box');
   const myAddresses = await reported((d) => d.local);
+  const myName = 'desk'; // the name launch gives the local device
   expect(boxAddresses.length).toBeGreaterThan(0);
   expect(myAddresses.length).toBeGreaterThan(0);
   const startsWith = (ip: string) => new RegExp(`^${ip.replace(/\./g, '\\.')}`);
+  // Both devices run on this machine and so report the same address: each address control names its device.
   const gpuAddress = topo.getByRole('button', {
-    name: `复制 ${boxAddresses[0]}`,
+    name: `复制 gpu-box 的地址 ${boxAddresses[0]}`,
   });
   await expect(gpuAddress).toHaveText(boxAddresses[0], { timeout: 20_000 });
   await expect(
-    topo.getByRole('button', { name: `复制 ${myAddresses[0]}` }),
+    topo.getByRole('button', {
+      name: `复制 ${myName} 的地址 ${myAddresses[0]}`,
+    }),
   ).toHaveText(myAddresses[0]);
   await gpuAddress.click();
   await expect(gpuAddress).toHaveText('已复制');
