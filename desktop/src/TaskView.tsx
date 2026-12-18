@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -974,19 +975,34 @@ export function TaskView(props: {
     if (agentPath.length > 0 && !agent) setAgentPath([]);
   }, [agentPath, agent]);
 
-  useEffect(() => {
+  // With the commit, not after the next paint: a task page can first show with a whole turn already there, and ⌘D
+  // pressed that soon still has to reach it.
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing || e.defaultPrevented) return;
       if (e.key === 'd' && e.metaKey && !e.shiftKey && !e.altKey) {
         e.preventDefault();
         setPanels((p) => showPanel(p, 'review'));
-      } else if (
-        e.key === 'Escape' &&
-        !(e.target instanceof HTMLTextAreaElement) &&
-        !(e.target instanceof HTMLInputElement)
-      ) {
-        setPanels((p) => (p.open ? { ...p, open: false } : p));
       }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  // Escape stays after the paint on purpose: registered again with every commit, this listener comes last, after
+  // whatever opened later, such as a preview, so that answers Escape first. Were this one to redraw the task page
+  // in the middle of the same key, the preview would miss it.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (
+        e.isComposing ||
+        e.defaultPrevented ||
+        e.key !== 'Escape' ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLInputElement
+      )
+        return;
+      setPanels((p) => (p.open ? { ...p, open: false } : p));
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -1153,7 +1169,8 @@ export function TaskView(props: {
     }
   };
 
-  useEffect(() => {
+  // With the commit as well: a permission card can be on the task page the moment it first shows.
+  useLayoutEffect(() => {
     if (!req || card === 'ask') return;
     const onKey = (e: KeyboardEvent) => {
       if (

@@ -13,6 +13,7 @@ import {
   riftdCall,
   pick,
   expectPicked,
+  pressAtCommit,
 } from './launch';
 
 let rig: Rig | undefined;
@@ -509,6 +510,22 @@ test('each task keeps its own panels after a reload', async () => {
   await expect(page.getByRole('complementary', { name: '右侧栏' })).toHaveCount(
     0,
   );
+});
+
+// A task page can first show with a whole turn already there, when its events arrived together; ⌘D pressed that
+// soon still has to reach it.
+test('⌘D reaches the task page as soon as it is committed', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await openNewTask(page);
+  await expect(
+    page.getByRole('button', { name: '项目', exact: true }),
+  ).toHaveAttribute('title', rig.workdir);
+  await pressAtCommit(page, 'main.main textarea[aria-label="消息"]', 'd');
+  await page.getByLabel('要做的事').fill('[[edits]]');
+  await page.getByLabel('要做的事').press('Enter');
+  await expect(page.getByText('改好了', { exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: /^审查/ })).toBeVisible();
 });
 
 test('scrolling up stops following output until 回到最新', async () => {

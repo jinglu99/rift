@@ -492,6 +492,30 @@ export async function openNewTask(page: Page) {
   await page.getByRole('button', { name: /^新建\s*⌘N/ }).click();
 }
 
+// pressAtCommit presses ⌘key as soon as selector first appears: in the same task as the commit that put it
+// there, before the effects React keeps for after the next paint, and with nothing focused, as on a page that
+// has just been swapped for another.
+export function pressAtCommit(page: Page, selector: string, key: string) {
+  return page.evaluate(
+    ({ selector, key }) => {
+      new MutationObserver((_, watch) => {
+        if (!document.querySelector(selector)) return;
+        watch.disconnect();
+        (document.activeElement as HTMLElement | null)?.blur();
+        document.body.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key,
+            metaKey: true,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      }).observe(document.documentElement, { childList: true, subtree: true });
+    },
+    { selector, key },
+  );
+}
+
 // pick opens a composer menu, such as 执行设备 or 权限模式, and picks one choice in it.
 export async function pick(page: Page, menu: string, choice: string) {
   await page.getByRole('button', { name: menu, exact: true }).click();

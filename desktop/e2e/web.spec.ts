@@ -10,6 +10,7 @@ import {
   riftdCall,
   pick,
   pickModel,
+  pressAtCommit,
   startFakeAnthropic,
 } from './launch';
 
@@ -97,6 +98,33 @@ test('the web app signs in, runs and approves a task on a device, opens its term
   await expect(form).toBeVisible();
   await page.reload();
   await expect(form).toBeVisible({ timeout: 30_000 });
+});
+
+// A permission card can be on the task page the moment it first shows, when its events arrived together; ⌘↵
+// pressed that soon, with the input not focused yet, still has to approve it.
+test('the web app answers ⌘↵ on a permission card as soon as it is committed', async () => {
+  const rig = await launchWeb();
+  close = rig.close;
+  const { page } = rig;
+
+  await loginWeb(page);
+  await openNewTask(page);
+  await expect(
+    page.getByRole('button', { name: '执行设备', exact: true }),
+  ).toContainText('box', { timeout: 15_000 });
+  await expect(
+    page.getByRole('button', { name: '项目', exact: true }),
+  ).toHaveAttribute('title', rig.workdir, { timeout: 20_000 });
+  await pick(page, '权限模式', '每次询问');
+  await pressAtCommit(page, '[aria-label="权限确认"]', 'Enter');
+  await page.getByLabel('要做的事').fill('[[bash go test ./...]]');
+  await page.getByLabel('要做的事').press('Enter');
+  const boxList = page
+    .getByRole('navigation', { name: '任务' })
+    .getByRole('region', { name: 'box' });
+  await expect(boxList.locator('.ic.done')).toHaveCount(1, {
+    timeout: 15_000,
+  });
 });
 
 test('the web app starts a task on a model provider the device already has, and manages providers without keys', async () => {
