@@ -1244,7 +1244,8 @@ test('the composer picks Agent and model in one menu, and permission behind its 
   await agents.getByRole('menuitemradio', { name: 'Antigravity' }).click();
   const other = menu.locator('.am-model').first();
   await expect(other).toHaveAttribute('aria-disabled', 'true');
-  await other.click();
+  // A greyed model is still clickable to offer the new task; Playwright would wait for it to become enabled.
+  await other.click({ force: true });
   await expect(
     menu.getByRole('button', { name: /^用「Antigravity · .+」新开任务$/ }),
   ).toBeVisible();
