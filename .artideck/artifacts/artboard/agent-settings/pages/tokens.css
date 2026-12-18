@@ -1,0 +1,62 @@
+:root, [data-appearance="light"] {
+  --color-bg: #F9F9F6;
+  --color-surface: #FFFFFC;
+  --color-fill: #EAEAE6;
+  --color-code: #F1F1EC;
+  --color-separator: #CCCCC8;
+  --color-border-strong: #858581;
+  --color-text: #0F0F0F;
+  --color-text-secondary: #4D4D4A;
+  --color-text-tertiary: #686864;
+  --color-cta: #0F0F0F;
+  --color-cta-text: #FFFFFF;
+  --color-accent: #0F0F0F;
+  --color-awaiting: #19D2C1;
+  --color-attention: #EA6B17;
+  --color-done: #2AAE5B;
+  --color-error: #D91F37;
+  --color-auto: #417CDD;
+  --color-diff-add: rgba(42, 174, 91, 0.12);
+  --color-diff-del: rgba(217, 31, 55, 0.10);
+  --color-sheet: rgba(249, 249, 246, 0.96);
+  --color-overlay: rgba(15, 15, 15, 0.32);
+  --color-glass: rgba(255, 255, 252, 0.72);
+}
+[data-appearance="dark"] {
+  --color-bg: #121212;
+  --color-surface: #1E1E1E;
+  --color-fill: #2A2A2A;
+  --color-code: #1A1A1A;
+  --color-separator: #383838;
+  --color-border-strong: #8A8A8A;
+  --color-text: #EDEDED;
+  --color-text-secondary: #BDBDBD;
+  --color-text-tertiary: #999999;
+  --color-cta: #EDEDED;
+  --color-cta-text: #121212;
+  --color-accent: #EDEDED;
+  --color-awaiting: #19D2C1;
+  --color-attention: #EA6B17;
+  --color-done: #2AAE5B;
+  --color-error: #D91F37;
+  --color-auto: #417CDD;
+  --color-diff-add: rgba(42, 174, 91, 0.18);
+  --color-diff-del: rgba(217, 31, 55, 0.18);
+  --color-sheet: rgba(28, 28, 28, 0.96);
+  --color-overlay: rgba(0, 0, 0, 0.5);
+  --color-glass: rgba(30, 30, 30, 0.72);
+}
+:root {
+  --font-body: -apple-system, "SF Pro Text", "PingFang SC", system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
+  --space-xs: 4px; --space-sm: 8px; --space-md: 12px; --space-lg: 16px; --space-xl: 24px; --space-xxl: 32px;
+  --radius-micro: 4px; --radius-control: 8px; --radius-container: 12px; --radius-pill: 9999px;
+  --type-micro: 400 11px/16px var(--font-body);
+  --type-caption: 400 12px/18px var(--font-body);
+  --type-footnote: 400 13px/18px var(--font-body);
+  --type-body-small: 400 15px/20px var(--font-body);
+  --type-body: 400 16px/22px var(--font-body);
+  --type-subtitle: 600 18px/26px var(--font-body);
+  --type-title: 600 20px/25px var(--font-body);
+  --type-large-title: 700 30px/36px var(--font-body);
+}

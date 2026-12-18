@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="../tokens.css" />
+<link rel="stylesheet" href="../desktop.css" />
+<link rel="stylesheet" href="../settings.css" />
+<style>
+  .split { display: grid; grid-template-columns: 220px 1fr; flex: 1; }
+  .alist { border-right: 0.5px solid var(--color-separator); padding: 16px 10px; display: flex; flex-direction: column; gap: 4px; }
+  .alist .h { padding: 0 8px 6px; font: 600 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .ai { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: center; padding: 8px; border-radius: var(--radius-control); }
+  .ai.on { background: var(--color-fill); }
+  .ai .n { font: 500 14px/20px var(--font-body); }
+  .ai .s { display: flex; align-items: center; gap: 5px; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .split .page { padding-top: 16px; }
+  .ah .dsel { margin-left: auto; }
+</style>
+</head>
+<body>
+<div class="win set">
+  <aside class="snav">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <div class="back"><ryugi-icon name="arrow-left" size="15"></ryugi-icon><span>返回任务</span></div>
+    <div class="nh">设置</div>
+    <nav class="nlist">
+      <div class="ni"><ryugi-icon name="sliders-horizontal" size="16"></ryugi-icon><span>通用</span></div>
+      <div class="ni"><ryugi-icon name="folder" size="16"></ryugi-icon><span>项目</span></div>
+      <div class="ni"><ryugi-icon name="monitor-smartphone" size="16"></ryugi-icon><span>设备</span><span class="m">3 台在线</span></div>
+      <div class="ni on"><ryugi-icon name="bot" size="16"></ryugi-icon><span>Agent 配置</span></div>
+      <div class="ni"><ryugi-icon name="key-round" size="16"></ryugi-icon><span>模型供应商</span><span class="m">2</span></div>
+      <div class="nsep"></div>
+      <div class="ni"><ryugi-icon name="circle-user-round" size="16"></ryugi-icon><span>账号</span></div>
+      <div class="ni"><ryugi-icon name="users" size="16"></ryugi-icon><span>用户</span><span class="m">管理员</span></div>
+      <div class="nsep"></div>
+      <div class="ni"><ryugi-icon name="info" size="16"></ryugi-icon><span>关于</span></div>
+    </nav>
+    <div class="nfoot">⌘, 打开设置 · Esc 返回</div>
+  </aside>
+  <main class="main">
+    <div class="head"><span class="title">Agent 配置</span><span class="grow"></span><span class="devslot"></span></div>
+    <div class="split">
+      <div class="alist">
+        <div class="h">Agent</div>
+        <div class="ai on"><span class="ki"><ryugi-icon name="bot" size="15"></ryugi-icon></span><div><div class="n">Claude Code</div><div class="s"><span class="dot"></span>已登录</div></div></div>
+        <div class="ai"><span class="ki"><ryugi-icon name="bot" size="15"></ryugi-icon></span><div><div class="n">Antigravity</div><div class="s"><span class="dot warn"></span>需要重新登录</div></div></div>
+      </div>
+      <div class="page"><div class="inner">
+        <div class="ah"><span class="logo"><ryugi-icon name="bot" size="20"></ryugi-icon></span><div><div class="t">Claude Code</div><div class="s">2.1.336 · 已登录 · 对话时在输入框里随时换 Agent 和模型</div></div></div>
+        <div id="agent-body"></div>
+      </div></div>
+    </div>
+  </main>
+</div>
+<script src="../content.js"></script>
+</body>
+</html>
