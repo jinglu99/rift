@@ -1,6 +1,6 @@
 # 开发决策记录
 
-> 更新：2026-12-17
+> 更新：2026-12-18
 
 开发过程中做出的技术和工程决策，一条一个文件，作为以后开发的规范。和代码冲突时以这里为准；要推翻某条决策，新写一条并在旧的那条里把状态改为“已被 NNNN 取代”，不删除旧记录。
 
@@ -166,3 +166,4 @@
 | [0116](0116-one-device-settings.md) | 设备设置合成一份：`host_extensions`、`relay_providers`、`remote_terminal` 同在一个 `protocol.DeviceSettings`、一个 `device-settings.json`（`internal/devicesettings`）和一个 `GET/PUT /v1/device-settings`；`PUT` 只改发来的字段，`relay_providers` 只改列出的供应商；只给设备主人，委托设备也拒绝（部分取代 0111 第 1、2 条和 0114 第 11 条的存储与接口） | 生效 |
 | [0117](0117-ci-android-signing.md) | GitHub Actions 用两套独立 Secrets 自动签名打包安卓测试版（`dev-build.yml` 用 `ANDROID_TEST_*`）和正式版（`release.yml` 用 `ANDROID_RELEASE_*`）；CI 禁止静默退回调试密钥，保留本地签名打包能力（部分取代 0026、0075，负责人 2026-12-17 确认） | 生效 |
 | [0118](0118-agent-startup-env.md) | Agent 启动环境初始化：设备默认 + 项目按 Agent 独立配置（Shell 脚本 fd3 `env -0` 捕获、串联继承、脱敏测试、保留决策 0071、桌面端与网页版设置页） | 生效 |
+| [0119](0119-tsnet-follows-system-routing.md) | riftd 里的 tsnet 不再把套接字绑定到默认路由的网卡（`netns.SetEnabled(false)`）：控制连接、DERP 连接和 UDP 套接字按系统路由走，开着透明代理（TUN 加虚构地址）的主机才连得上 Tailscale、加得进 tailnet；Rift 的 tsnet 是纯用户态成员，不存在 `netns` 要防的回环（负责人 2026-12-18 决定） | 生效 |

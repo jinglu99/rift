@@ -195,6 +195,7 @@ tailnet 加入密钥按设备类型签：电脑和服务器 `tag:rift-device`，
 - 去掉原来的 `join` / 加入码路径。
 - 设备主人从自己的其他设备或网页版可以调用：`DELETE /v1/workdirs`（移除项目）、`GET/PUT /v1/chat-root`（对话文件夹）、`GET/PUT /v1/device-settings`（设备设置，`PUT` 只改发来的字段，决策 0116），以及模型供应商的修改、改路由、获取模型和测试（请求里不能带密钥字段，决策 0110、0111）；被分享的用户和代办请求一律拒绝。
 - `/v1/info` 的 `service` 说明 riftd 怎么运行：`managed_by` 为 `desktop`（桌面端安装包里的）、`script`（安装脚本注册的服务指向它）或 `manual`（手动运行），`installed` 表示是否已注册为开机自启服务；riftd 启动时判断一次。
+- riftd 里的 tsnet 不把套接字绑定到默认路由的网卡，按系统路由走（决策 [0119](../decisions/0119-tsnet-follows-system-routing.md)）：它是纯用户态的成员，不往系统路由表写东西。这样连 Tailscale 控制服务器和中继的连接才能经过主机上的透明代理（Clash 类的 TUN 加虚构地址），开着这类代理的设备才加得进 tailnet。
 
 ## 7. 桌面端
 

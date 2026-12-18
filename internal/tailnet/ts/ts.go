@@ -17,6 +17,7 @@ import (
 	"tailscale.com/envknob"
 	"tailscale.com/ipn"
 	"tailscale.com/ipn/ipnstate"
+	"tailscale.com/net/netns"
 	"tailscale.com/tsnet"
 
 	"rift/internal/tailnet"
@@ -41,6 +42,10 @@ type Network struct {
 
 // New keeps the node's tailnet state in dir (0700).
 func New(dir string) *Network {
+	// tsnet here is userspace-only and never routes traffic back into itself, which is all Tailscale's binding of
+	// sockets to the default-route interface guards against. Bound that way, control and DERP are unreachable on a host
+	// whose DNS is answered by a tunnel handing out addresses of its own (decision 0119).
+	netns.SetEnabled(false)
 	return &Network{dir: dir, changes: make(chan struct{}, 1)}
 }
 

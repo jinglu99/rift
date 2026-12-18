@@ -11,18 +11,18 @@ import (
 	"testing"
 	"time"
 
+	"tailscale.com/net/netmon"
 	"tailscale.com/net/netns"
 	"tailscale.com/tailcfg"
 	"tailscale.com/tstest/integration"
 	"tailscale.com/tstest/integration/testcontrol"
 	"tailscale.com/types/logger"
+	"tailscale.com/util/eventbus"
 
 	"rift/internal/tailnet"
 )
 
 func startControl(t *testing.T) *testcontrol.Server {
-	netns.SetEnabled(false)
-	t.Cleanup(func() { netns.SetEnabled(true) })
 	c := &testcontrol.Server{
 		DERPMap:        integration.RunDERPAndSTUN(t, logger.Discard, "127.0.0.1"),
 		DNSConfig:      &tailcfg.DNSConfig{Proxied: true},
@@ -66,6 +66,36 @@ func peerOf(t *testing.T, ctx context.Context, n *Network, id string) (tailnet.P
 		return tailnet.Peer{}, false
 	}
 	return ps[i], true
+}
+
+// Rift's tsnet member is userspace-only and never routes traffic back into itself, so Tailscale must not bind its
+// sockets to the default-route interface (decision 0119): bound that way, control and DERP are unreachable on a host
+// whose DNS is answered by a tunnel handing out addresses of its own. This is the hook Tailscale gives its control and
+// DERP dialers.
+func TestSocketsFollowTheSystemsRouting(t *testing.T) {
+	bus := eventbus.New()
+	t.Cleanup(bus.Close)
+	netMon, err := netmon.New(bus, logger.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = netMon.Close() })
+	bound := func() bool {
+		d := &net.Dialer{}
+		netns.FromDialer(logger.Discard, netMon, d)
+		return d.ControlContext != nil
+	}
+
+	// As Tailscale ships it the binding is on, so the check can tell the two apart.
+	netns.SetEnabled(true)
+	if !bound() {
+		t.Fatal("with the binding on Tailscale installs no hook here, so this test would prove nothing")
+	}
+
+	New(t.TempDir())
+	if bound() {
+		t.Fatal("creating Rift's node left sockets bound to the default-route interface")
+	}
 }
 
 func TestNetwork(t *testing.T) {
