@@ -35,6 +35,12 @@ const rift: Rift = {
   pickChatRoot: () => ipcRenderer.invoke('riftd:pick-chat-root'),
   setChatRoot: (device, path) =>
     ipcRenderer.invoke('riftd:set-chat-root', device, path),
+  worktreeRoot: (device) => ipcRenderer.invoke('riftd:worktree-root', device),
+  pickWorktreeRoot: () => ipcRenderer.invoke('riftd:pick-worktree-root'),
+  setWorktreeRoot: (device, path) =>
+    ipcRenderer.invoke('riftd:set-worktree-root', device, path),
+  worktreeOptions: (device, workdir) =>
+    ipcRenderer.invoke('riftd:worktree-options', device, workdir),
   deviceSettings: (device) =>
     ipcRenderer.invoke('riftd:device-settings', device),
   setDeviceSettings: (device, settings) =>
@@ -123,8 +129,10 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:model', device, id, model),
   setEffort: (device, id, effort) =>
     ipcRenderer.invoke('riftd:effort', device, id, effort),
-  setArchived: (device, id, archived) =>
-    ipcRenderer.invoke('riftd:archive', device, id, archived),
+  setArchived: (device, id, archived, deleteWorktree) =>
+    ipcRenderer.invoke('riftd:archive', device, id, archived, deleteWorktree),
+  worktreeStatus: (device, id) =>
+    ipcRenderer.invoke('riftd:worktree-status', device, id),
   archiveProject: (device, workdir) =>
     ipcRenderer.invoke('riftd:archive-project', device, workdir),
   commands: (device, agent, workdir) =>

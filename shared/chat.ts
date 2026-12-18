@@ -61,7 +61,10 @@ export function chatArchivePrompt(folder: string, sharing = 0): string {
 }
 
 // The other unarchived chats on chat's device that use its folder; mirrors riftd's chatFolderUsers.
-export function chatFolderSharers(tasks: DeviceTask[], chat: DeviceTask): number {
+export function chatFolderSharers(
+  tasks: DeviceTask[],
+  chat: DeviceTask,
+): number {
   return tasks.filter(
     (t) =>
       t.chat &&

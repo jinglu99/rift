@@ -379,6 +379,42 @@ describe('routes', () => {
       },
     ],
     [
+      'archive deleting the worktree',
+      routes.setArchived('n/1', 't 1', true, true),
+      {
+        method: 'POST',
+        path: `${T}/archive`,
+        body: { delete_chat_folder: true, delete_worktree: true },
+      },
+    ],
+    [
+      'worktree status',
+      routes.worktreeStatus('n/1', 't 1'),
+      { method: 'GET', path: `${T}/worktree-status` },
+    ],
+    [
+      'worktree options on another device',
+      routes.worktreeOptions('n/1', '/w d'),
+      {
+        method: 'GET',
+        path: '/v1/devices/n%2F1/v1/worktree-options?workdir=%2Fw%20d',
+      },
+    ],
+    [
+      'worktree root',
+      routes.worktreeRoot(''),
+      { method: 'GET', path: '/v1/worktree-root' },
+    ],
+    [
+      'set worktree root on another device',
+      routes.setWorktreeRoot('n/1', '/x'),
+      {
+        method: 'PUT',
+        path: '/v1/devices/n%2F1/v1/worktree-root',
+        body: { path: '/x' },
+      },
+    ],
+    [
       'unarchive',
       routes.setArchived('n/1', 't 1', false),
       { method: 'POST', path: `${T}/unarchive` },

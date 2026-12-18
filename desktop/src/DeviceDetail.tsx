@@ -14,7 +14,6 @@ import { projectLabels } from '../../shared/projects';
 import { routeLabel } from '../../shared/providers';
 import type {
   AgentKind,
-  ChatRoot,
   Device,
   DeviceAgentEnv,
   DeviceSettings,
@@ -333,15 +332,28 @@ function ProvidersBlock(props: {
   );
 }
 
-function ChatFolderBlock(props: { d: Device; device: string }) {
-  const { d, device } = props;
-  const [root, setRoot] = useState<ChatRoot | null>(null);
+type FolderRoot = { path: string; default: boolean };
+
+// Where riftd makes a kind of folder on one device: shown, picked and put back to the default.
+function RootFolderBlock(props: {
+  d: Device;
+  device: string;
+  title: string;
+  note: string;
+  pickTitle: string;
+  pickBody: string;
+  load: (device: string) => Promise<Reply<FolderRoot>>;
+  pickHere: () => Promise<Reply<FolderRoot> | null>;
+  set: (device: string, path: string) => Promise<Reply<FolderRoot>>;
+}) {
+  const { d, device, load } = props;
+  const [root, setRoot] = useState<FolderRoot | null>(null);
   const [error, setError] = useState('');
   const [picking, setPicking] = useState(false);
   const here = !device && !isWeb();
   useEffect(() => {
     let live = true;
-    void window.rift.chatRoot(device).then((r) => {
+    void load(device).then((r) => {
       if (!live) return;
       if (r.ok) setRoot(r.data);
       else setError(why(r));
@@ -349,8 +361,8 @@ function ChatFolderBlock(props: { d: Device; device: string }) {
     return () => {
       live = false;
     };
-  }, [device]);
-  const apply = async (r: Reply<ChatRoot> | null) => {
+  }, [device, load]);
+  const apply = async (r: Reply<FolderRoot> | null) => {
     if (!r) return '';
     if (!r.ok) {
       setError(why(r));
@@ -362,7 +374,7 @@ function ChatFolderBlock(props: { d: Device; device: string }) {
   };
   return (
     <Block
-      title="对话文件夹"
+      title={props.title}
       hint={here ? undefined : '只能从这台设备上的文件夹里选。'}
     >
       <div className="gr">
@@ -370,7 +382,7 @@ function ChatFolderBlock(props: { d: Device; device: string }) {
         <div className="pv-dev">
           <span className="pv-dn mono">{root?.path ?? '正在读取…'}</span>
           <span className="pv-dm">
-            每个对话在这里新建一个自己的文件夹
+            {props.note}
             {root?.default ? '（默认位置）' : ''}
           </span>
         </div>
@@ -379,9 +391,7 @@ function ChatFolderBlock(props: { d: Device; device: string }) {
           className="btn secondary"
           disabled={!root}
           onClick={() =>
-            here
-              ? void window.rift.pickChatRoot().then(apply)
-              : setPicking(true)
+            here ? void props.pickHere().then(apply) : setPicking(true)
           }
         >
           更改…
@@ -389,7 +399,7 @@ function ChatFolderBlock(props: { d: Device; device: string }) {
         <button
           className="btn ghost"
           disabled={!root || root.default}
-          onClick={() => void window.rift.setChatRoot(device, '').then(apply)}
+          onClick={() => void props.set(device, '').then(apply)}
         >
           恢复默认
         </button>
@@ -403,20 +413,57 @@ function ChatFolderBlock(props: { d: Device; device: string }) {
         <FolderPicker
           device={device}
           deviceName={d.info.name}
-          title={`选「${d.info.name}」上的对话文件夹`}
-          body="新对话会在这个文件夹里各建一个自己的文件夹，Rift 需要能在这里写文件。"
+          title={props.pickTitle}
+          body={props.pickBody}
           action="用这个文件夹"
           onCancel={() => setPicking(false)}
           onPick={async (path) => {
-            const err = await apply(
-              await window.rift.setChatRoot(device, path),
-            );
+            const err = await apply(await props.set(device, path));
             if (!err) setPicking(false);
             return err;
           }}
         />
       )}
     </Block>
+  );
+}
+
+const loadChatRoot = (device: string) => window.rift.chatRoot(device);
+const pickChatRoot = () => window.rift.pickChatRoot();
+const setChatRoot = (device: string, path: string) =>
+  window.rift.setChatRoot(device, path);
+const loadWorktreeRoot = (device: string) => window.rift.worktreeRoot(device);
+const pickWorktreeRoot = () => window.rift.pickWorktreeRoot();
+const setWorktreeRoot = (device: string, path: string) =>
+  window.rift.setWorktreeRoot(device, path);
+
+function ChatFolderBlock(props: { d: Device; device: string }) {
+  return (
+    <RootFolderBlock
+      {...props}
+      title="对话文件夹"
+      note="每个对话在这里新建一个自己的文件夹"
+      pickTitle={`选「${props.d.info.name}」上的对话文件夹`}
+      pickBody="新对话会在这个文件夹里各建一个自己的文件夹，Rift 需要能在这里写文件。"
+      load={loadChatRoot}
+      pickHere={pickChatRoot}
+      set={setChatRoot}
+    />
+  );
+}
+
+function WorktreeFolderBlock(props: { d: Device; device: string }) {
+  return (
+    <RootFolderBlock
+      {...props}
+      title="worktree 位置"
+      note="新建的 worktree 都放在这里，换位置不会搬动已有的"
+      pickTitle={`选「${props.d.info.name}」上放 worktree 的文件夹`}
+      pickBody="不能选项目里面或对话文件夹里面的文件夹，Rift 需要能在这里写文件。"
+      load={loadWorktreeRoot}
+      pickHere={pickWorktreeRoot}
+      set={setWorktreeRoot}
+    />
   );
 }
 
@@ -637,6 +684,7 @@ export function DeviceDetail(props: {
             onManage={props.onProviders}
           />
           <ChatFolderBlock d={d} device={device} />
+          <WorktreeFolderBlock d={d} device={device} />
           <Block title="后台服务">
             <div className="gr">
               <Icon name="server" size={16} />

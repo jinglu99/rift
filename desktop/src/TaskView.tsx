@@ -1147,14 +1147,16 @@ export function TaskView(props: {
   });
 
   const disabled = busy || !online;
-  const forkBlocked = task.chat
-    ? '对话暂时不能分叉'
-    : task.agent !== 'claude-code' || task.agent_device_id
+  const forkBlocked =
+    task.agent !== 'claude-code' || task.agent_device_id
       ? '只有在这台设备上运行的 Claude Code 任务能分叉'
       : !online
         ? '连不上任务所在的设备'
         : undefined;
   const lastFork = turns.ended.findLast((t) => t.fork)?.fork;
+  // A chat's fork shares its folder, as /branch does, so there is nothing to ask.
+  const askFork = (seq: number) =>
+    task.chat ? void fork(seq) : setForkAt(seq);
   const fork = async (seq: number, worktree?: ForkWorktree) => {
     setForking(true);
     setForkErr('');
@@ -1204,11 +1206,15 @@ export function TaskView(props: {
                     title={
                       forkBlocked ??
                       (lastFork.ok
-                        ? '从最新一轮分叉出一个新任务'
+                        ? task.chat
+                          ? '从最新一轮分叉出一个新对话'
+                          : '从最新一轮分叉出一个新任务'
                         : '这一轮早于分叉功能，不能从这里分叉')
                     }
-                    disabled={forkBlocked !== undefined || !lastFork.ok}
-                    onClick={() => setForkAt(lastFork.seq)}
+                    disabled={
+                      forkBlocked !== undefined || !lastFork.ok || forking
+                    }
+                    onClick={() => askFork(lastFork.seq)}
                   >
                     <Icon name="fork" />
                   </button>
@@ -1283,7 +1289,7 @@ export function TaskView(props: {
                       onStep={onStep}
                       times={sentAt}
                       ends={ends}
-                      onFork={setForkAt}
+                      onFork={askFork}
                       forkBlocked={forkBlocked}
                     />
                   </Detail.Provider>

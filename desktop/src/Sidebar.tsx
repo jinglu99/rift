@@ -15,7 +15,12 @@ import { sortDevices } from '../../shared/devices';
 import { loadCollapsed, toggleCollapsed } from './collapse';
 import { archiveBlocker, archivableIn, inView } from '../../shared/archive';
 import { ConfirmDialog } from './ConfirmDialog';
-import { chatArchivePrompt, chatGroup } from '../../shared/chat';
+import {
+  chatArchivePrompt,
+  chatFolderSharers,
+  chatGroup,
+} from '../../shared/chat';
+import { WorktreeArchiveDialog } from './WorktreeArchiveDialog';
 import type { Device, Info, Task } from '../../shared/types';
 
 export function StatusIcon({ task }: { task: Task }) {
@@ -91,7 +96,11 @@ export function Sidebar(props: {
   // Opens new task with the device, and the project when given, already chosen.
   onNewIn: (device: string, workdir?: string) => void;
   onProjectSettings: (device: string, workdir: string) => void;
-  onArchive: (task: DeviceTask, archived: boolean) => void;
+  onArchive: (
+    task: DeviceTask,
+    archived: boolean,
+    deleteWorktree?: boolean,
+  ) => void;
   onArchiveProject: (device: string, workdir: string) => void;
   // Opens task search, limited to one project when given.
   onSearch: (scope?: { device: string; workdir: string; name: string }) => void;
@@ -138,6 +147,12 @@ export function Sidebar(props: {
     ? archivedChats
     : chatGroup(inView(props.tasks, false), props.deviceName);
   const [chatConfirm, setChatConfirm] = useState<DeviceTask | null>(null);
+  const [worktreeConfirm, setWorktreeConfirm] = useState<DeviceTask | null>(
+    null,
+  );
+  const chatSharers = chatConfirm
+    ? chatFolderSharers(props.tasks, chatConfirm)
+    : 0;
   const [confirm, setConfirm] = useState<{
     device: string;
     workdir: string;
@@ -354,6 +369,7 @@ export function Sidebar(props: {
           onRename={() => setEditing(menu.key)}
           onArchive={props.onArchive}
           onArchiveChat={setChatConfirm}
+          onArchiveWorktree={setWorktreeConfirm}
         />
       )}
       {menu?.kind === 'dir' && (
@@ -449,11 +465,21 @@ export function Sidebar(props: {
           }}
         />
       )}
+      {worktreeConfirm && (
+        <WorktreeArchiveDialog
+          task={worktreeConfirm}
+          onCancel={() => setWorktreeConfirm(null)}
+          onConfirm={(del) => {
+            setWorktreeConfirm(null);
+            props.onArchive(worktreeConfirm, true, del);
+          }}
+        />
+      )}
       {chatConfirm && (
         <ConfirmDialog
           title={`归档「${chatConfirm.title}」？`}
-          body={chatArchivePrompt(chatConfirm.workdir)}
-          confirmLabel="归档并删除"
+          body={chatArchivePrompt(chatConfirm.workdir, chatSharers)}
+          confirmLabel={chatSharers > 0 ? '归档' : '归档并删除'}
           onCancel={() => setChatConfirm(null)}
           onConfirm={() => {
             setChatConfirm(null);
@@ -616,6 +642,7 @@ function TaskMenu(props: {
   onRename: () => void;
   onArchive: (task: DeviceTask, archived: boolean) => void;
   onArchiveChat: (task: DeviceTask) => void;
+  onArchiveWorktree: (task: DeviceTask) => void;
 }) {
   const t = props.task;
   const blocker = t && !t.archived ? archiveBlocker(t.status) : undefined;
@@ -641,7 +668,10 @@ function TaskMenu(props: {
         : {
             label: '归档',
             icon: 'archive',
-            onPick: () => props.onArchive(t, true),
+            onPick: () =>
+              t.worktree_of
+                ? props.onArchiveWorktree(t)
+                : props.onArchive(t, true),
             disabled: blocker !== undefined,
             hint: blocker,
           },

@@ -222,6 +222,30 @@ app.whenReady().then(() => {
   ipcMain.handle('riftd:set-chat-root', (_e, device: string, path: string) =>
     call(routes.setChatRoot(device, path)),
   );
+  ipcMain.handle('riftd:worktree-root', (_e, device: string) =>
+    call(routes.worktreeRoot(device)),
+  );
+  ipcMain.handle('riftd:pick-worktree-root', async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const opts = {
+      properties: ['openDirectory' as const, 'createDirectory' as const],
+    };
+    const r = win
+      ? await dialog.showOpenDialog(win, opts)
+      : await dialog.showOpenDialog(opts);
+    if (r.canceled || r.filePaths.length === 0) return null;
+    return call(routes.setWorktreeRoot('', r.filePaths[0]));
+  });
+  ipcMain.handle(
+    'riftd:set-worktree-root',
+    (_e, device: string, path: string) =>
+      call(routes.setWorktreeRoot(device, path)),
+  );
+  ipcMain.handle(
+    'riftd:worktree-options',
+    (_e, device: string, workdir: string) =>
+      call(routes.worktreeOptions(device, workdir)),
+  );
   ipcMain.handle('riftd:remove-workdir', (_e, device: string, dir: string) =>
     call(routes.removeWorkdir(device, dir)),
   );
@@ -516,8 +540,16 @@ app.whenReady().then(() => {
   );
   ipcMain.handle(
     'riftd:archive',
-    (_e, device: string, id: string, archived: boolean) =>
-      call(routes.setArchived(device, id, archived)),
+    (
+      _e,
+      device: string,
+      id: string,
+      archived: boolean,
+      deleteWorktree?: boolean,
+    ) => call(routes.setArchived(device, id, archived, deleteWorktree)),
+  );
+  ipcMain.handle('riftd:worktree-status', (_e, device: string, id: string) =>
+    call(routes.worktreeStatus(device, id)),
   );
   ipcMain.handle(
     'riftd:archive-project',

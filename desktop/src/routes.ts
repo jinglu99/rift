@@ -89,6 +89,16 @@ export const routes = {
   // '' path goes back to the default.
   setChatRoot: (device: unknown, path: unknown) =>
     r('PUT', devicePath(s(device), '/v1/chat-root'), { path: s(path) }),
+  worktreeRoot: (device: unknown) =>
+    r('GET', devicePath(s(device), '/v1/worktree-root')),
+  // '' path goes back to the default.
+  setWorktreeRoot: (device: unknown, path: unknown) =>
+    r('PUT', devicePath(s(device), '/v1/worktree-root'), { path: s(path) }),
+  worktreeOptions: (device: unknown, workdir: unknown) =>
+    r(
+      'GET',
+      devicePath(s(device), `/v1/worktree-options?workdir=${enc(workdir)}`),
+    ),
   removeWorkdir: (device: unknown, path: unknown) =>
     r('DELETE', devicePath(s(device), '/v1/workdirs'), { path: s(path) }),
   deviceSettings: (device: unknown) =>
@@ -224,12 +234,20 @@ export const routes = {
   setEffort: (device: unknown, id: unknown, effort: unknown) =>
     r('PUT', `${taskPath(device, id)}/effort`, { effort: s(effort) }),
   // The app asks before archiving a chat, so it always confirms deleting the chat's folder.
-  setArchived: (device: unknown, id: unknown, archived: unknown) =>
+  setArchived: (
+    device: unknown,
+    id: unknown,
+    archived: unknown,
+    deleteWorktree?: unknown,
+  ) =>
     archived === true
       ? r('POST', `${taskPath(device, id)}/archive`, {
           delete_chat_folder: true,
+          ...(deleteWorktree === true ? { delete_worktree: true } : {}),
         })
       : r('POST', `${taskPath(device, id)}/unarchive`),
+  worktreeStatus: (device: unknown, id: unknown) =>
+    r('GET', `${taskPath(device, id)}/worktree-status`),
   archiveProject: (device: unknown, workdir: unknown) =>
     r('POST', devicePath(s(device), '/v1/tasks/archive'), {
       workdir: s(workdir),

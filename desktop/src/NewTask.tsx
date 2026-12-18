@@ -28,6 +28,7 @@ import { SlashMenu, useSlash } from './SlashMenu';
 import { newId } from './uuid';
 import { projectLabels, sortProjects } from '../../shared/projects';
 import { CHAT, defaultPick } from '../../shared/chat';
+import { canCarry, worktreeHint, worktreeRequest } from './newworktree';
 import type { DeviceTask } from '../../shared/state';
 import type {
   AgentProfile,
@@ -38,6 +39,7 @@ import type {
   Project,
   ProvidersView,
   Task,
+  WorktreeOptions,
 } from '../../shared/types';
 
 // '' is this device; others are addressed by device ID through the local riftd.
@@ -246,6 +248,12 @@ export function NewTask(props: {
   // Once set (by the user or the opener), the choice is kept instead of following the default.
   const [picked, setPicked] = useState(!!props.initial?.workdir);
   const [runInit, setRunInit] = useState(true);
+  const [wtOn, setWtOn] = useState(false);
+  const [wtBranch, setWtBranch] = useState('');
+  const [wtBase, setWtBase] = useState('');
+  const [wtCarry, setWtCarry] = useState(false);
+  const [wtOpts, setWtOpts] = useState<WorktreeOptions | null>(null);
+  const [wtErr, setWtErr] = useState('');
   const [plan, setPlan] = useState(false);
   const [mode, setMode] = useState<PermissionMode>('auto');
   const [agentHostId, setAgentHostId] = useState('');
@@ -328,6 +336,33 @@ export function NewTask(props: {
   const project = projects.find((p) => p.path === workdir);
   const hasScript = !chat && !!project?.init_script?.trim();
 
+  // Only the owner may make worktrees, so a shared device never offers one.
+  const offersWorktree = !chat && !!workdir && chosen.mine;
+  useEffect(() => {
+    setWtOpts(null);
+    setWtErr('');
+    setWtOn(false);
+    if (!offersWorktree || !props.online) return;
+    let live = true;
+    void window.rift.worktreeOptions(chosen.id, workdir).then((r) => {
+      if (!live) return;
+      if (!r.ok) return setWtErr(r.error);
+      setWtOpts(r.data);
+      setWtBranch(r.data.default_branch ?? '');
+      setWtBase(r.data.current ?? '');
+      setWtCarry(false);
+    });
+    return () => {
+      live = false;
+    };
+  }, [offersWorktree, chosen.id, workdir, props.online]);
+  const wt = worktreeRequest(wtOpts, {
+    on: wtOn,
+    branch: wtBranch,
+    base: wtBase,
+    carry: wtCarry,
+  });
+
   const pickProject = (path: string) => {
     setWorkdir(path);
     setPicked(true);
@@ -390,6 +425,10 @@ export function NewTask(props: {
       );
       return;
     }
+    if (wt && !wt.branch) {
+      setError('先填写 worktree 的分支名');
+      return;
+    }
     const usable = availableAt(profile);
     if (!usable.ok) {
       setError(unusableProfile(profile, usable.note));
@@ -408,6 +447,7 @@ export function NewTask(props: {
       ...(hasScript && !runInit ? { skip_init_script: true } : {}),
       ...(plan ? { plan: true } : {}),
       ...(ids.length > 0 ? { attachment_ids: ids } : {}),
+      ...(wt ? { worktree: wt } : {}),
     });
     setBusy(false);
     if (r.ok) {
@@ -615,6 +655,62 @@ export function NewTask(props: {
               </button>
             </div>
           </div>
+          {offersWorktree && (
+            <div className="nt-wt">
+              <label className={`init-opt${wtOpts?.ok ? '' : ' off'}`}>
+                <input
+                  type="checkbox"
+                  checked={wtOn}
+                  disabled={!wtOpts?.ok}
+                  onChange={(e) => setWtOn(e.target.checked)}
+                />
+                新建 worktree
+                <span className="nt-wt-s">{worktreeHint(wtOpts, wtErr)}</span>
+              </label>
+              {wtOn && wtOpts?.ok && (
+                <div className="nt-wt-f">
+                  <div className="pfield">
+                    <label htmlFor="nt-branch">新分支名</label>
+                    <input
+                      id="nt-branch"
+                      className="inp mono"
+                      value={wtBranch}
+                      spellCheck={false}
+                      onChange={(e) => setWtBranch(e.target.value)}
+                    />
+                  </div>
+                  <div className="pfield">
+                    <label htmlFor="nt-base">基于分支</label>
+                    <select
+                      id="nt-base"
+                      className="pv-sel mono"
+                      value={wtBase}
+                      onChange={(e) => setWtBase(e.target.value)}
+                    >
+                      {!wtOpts.current && (
+                        <option value="">当前所在的提交</option>
+                      )}
+                      {(wtOpts.branches ?? []).map((b) => (
+                        <option key={b} value={b}>
+                          {b === wtOpts.current ? `${b}（当前）` : b}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {wtOpts.has_changes && canCarry(wtOpts, wtBase) && (
+                    <label className="init-opt">
+                      <input
+                        type="checkbox"
+                        checked={wtCarry}
+                        onChange={(e) => setWtCarry(e.target.checked)}
+                      />
+                      带上项目里未提交的改动
+                    </label>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           {hasScript && (
             <label className="init-opt">
               <input

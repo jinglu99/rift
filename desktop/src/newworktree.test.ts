@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import {
+  canCarry,
+  worktreeArchiveNote,
+  worktreeHint,
+  worktreeRequest,
+} from './newworktree';
+import type { WorktreeOptions } from '../../shared/types';
+
+const opts = (o: Partial<WorktreeOptions> = {}): WorktreeOptions => ({
+  ok: true,
+  default_branch: 'rift/a1b2c3',
+  current: 'main',
+  branches: ['main', 'feature', 'origin/dev'],
+  has_changes: true,
+  root: '/home/me/Rift/worktrees',
+  ...o,
+});
+
+describe('worktreeRequest', () => {
+  it('asks for nothing while the switch is off', () => {
+    expect(
+      worktreeRequest(opts(), {
+        on: false,
+        branch: 'x',
+        base: '',
+        carry: true,
+      }),
+    ).toBeUndefined();
+  });
+  it('asks for nothing when the project cannot have worktrees', () => {
+    expect(
+      worktreeRequest(opts({ ok: false }), {
+        on: true,
+        branch: 'x',
+        base: '',
+        carry: false,
+      }),
+    ).toBeUndefined();
+  });
+  it('sends the trimmed branch and the base the user picked', () => {
+    expect(
+      worktreeRequest(opts(), {
+        on: true,
+        branch: ' rift/x ',
+        base: 'origin/dev',
+        carry: false,
+      }),
+    ).toEqual({ branch: 'rift/x', base: 'origin/dev' });
+  });
+  it('carries changes only onto the current branch, and only when there are some', () => {
+    const on = { on: true, branch: 'b', carry: true };
+    expect(worktreeRequest(opts(), { ...on, base: 'main' })).toEqual({
+      branch: 'b',
+      base: 'main',
+      carry_changes: true,
+    });
+    expect(worktreeRequest(opts(), { ...on, base: 'feature' })).toEqual({
+      branch: 'b',
+      base: 'feature',
+    });
+    expect(
+      worktreeRequest(opts({ has_changes: false }), { ...on, base: 'main' }),
+    ).toEqual({ branch: 'b', base: 'main' });
+  });
+  it('treats the empty base as the current HEAD', () => {
+    expect(canCarry(opts({ current: '' }), '')).toBe(true);
+    expect(canCarry(opts({ current: '' }), 'main')).toBe(false);
+  });
+});
+
+describe('worktreeHint', () => {
+  it('says why the switch is off', () => {
+    expect(worktreeHint(null, '')).toBe('正在检查…');
+    expect(worktreeHint(null, 'boom')).toBe('没能检查：boom');
+    expect(
+      worktreeHint(opts({ ok: false, reason: '任务目录不是 git 仓库' }), ''),
+    ).toBe('任务目录不是 git 仓库');
+    expect(worktreeHint(opts(), '')).toBe(
+      '在新分支的独立目录里工作，放在 /home/me/Rift/worktrees',
+    );
+  });
+});
+
+describe('worktreeArchiveNote', () => {
+  it('names what deleting loses', () => {
+    expect(
+      worktreeArchiveNote({
+        exists: true,
+        has_changes: true,
+        branch: 'rift/x',
+        branch_merged: false,
+      }),
+    ).toBe('里面有未提交的改动，删除后找不回。分支 rift/x 还没合并，会保留。');
+    expect(
+      worktreeArchiveNote({
+        exists: true,
+        has_changes: false,
+        branch: 'rift/x',
+        branch_merged: true,
+      }),
+    ).toBe('分支 rift/x 已经合并，会一起删除。');
+    expect(
+      worktreeArchiveNote({
+        exists: false,
+        has_changes: false,
+        branch_merged: false,
+      }),
+    ).toBe('worktree 目录已经不在了。');
+    expect(
+      worktreeArchiveNote({
+        exists: true,
+        has_changes: false,
+        branch: 'rift/x',
+        branch_merged: false,
+        blocker: '还有 1 个任务在用这个 worktree，不能删除',
+      }),
+    ).toBe('还有 1 个任务在用这个 worktree，不能删除');
+  });
+});

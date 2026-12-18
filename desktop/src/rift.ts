@@ -10,6 +10,9 @@ import type {
   ArchiveTasksResponse,
   AttachmentRef,
   ChatRoot,
+  WorktreeOptions,
+  WorktreeRoot,
+  WorktreeStatus,
   ContextUsage,
   CreateTaskRequest,
   Device,
@@ -93,6 +96,17 @@ export type Rift = {
   pickChatRoot(): Promise<Reply<ChatRoot> | null>;
   // A folder picked on that device with folders(); '' goes back to the default.
   setChatRoot(device: string, path: string): Promise<Reply<ChatRoot>>;
+  // Where that device makes new git worktrees ('' is this device).
+  worktreeRoot(device: string): Promise<Reply<WorktreeRoot>>;
+  // Picks this device's folder in a system dialog; resolves null when it is cancelled.
+  pickWorktreeRoot(): Promise<Reply<WorktreeRoot> | null>;
+  // A folder picked on that device with folders(); '' goes back to the default.
+  setWorktreeRoot(device: string, path: string): Promise<Reply<WorktreeRoot>>;
+  // Whether a new task in that project can get its own worktree, and from which branches.
+  worktreeOptions(
+    device: string,
+    workdir: string,
+  ): Promise<Reply<WorktreeOptions>>;
   // That device's own settings; a change sends only the fields it changes (decision 0116).
   deviceSettings(device: string): Promise<Reply<DeviceSettings>>;
   setDeviceSettings(
@@ -264,11 +278,15 @@ export type Rift = {
   setModel(device: string, id: string, model: string): Promise<Reply<Task>>;
   // '' puts the agent's default reasoning effort back.
   setEffort(device: string, id: string, effort: string): Promise<Reply<Task>>;
+  // deleteWorktree also deletes a worktree task's worktree, and its branch when that is merged.
   setArchived(
     device: string,
     id: string,
     archived: boolean,
+    deleteWorktree?: boolean,
   ): Promise<Reply<Task>>;
+  // What deleting a worktree task's worktree would lose.
+  worktreeStatus(device: string, id: string): Promise<Reply<WorktreeStatus>>;
   // Archives every finished task of the project; running and waiting ones stay.
   archiveProject(
     device: string,

@@ -283,8 +283,17 @@ export function App() {
     if (!r.ok) setNotice(`没能改名：${r.error}`);
   };
 
-  const archive = async (t: DeviceTask, archived: boolean) => {
-    const r = await window.rift.setArchived(t.device, t.id, archived);
+  const archive = async (
+    t: DeviceTask,
+    archived: boolean,
+    deleteWorktree?: boolean,
+  ) => {
+    const r = await window.rift.setArchived(
+      t.device,
+      t.id,
+      archived,
+      deleteWorktree,
+    );
     if (!r.ok) setNotice(`没能${archived ? '归档' : '取消归档'}：${r.error}`);
   };
   const archiveProject = async (device: string, workdir: string) => {
@@ -333,7 +342,7 @@ export function App() {
       onSearch={(scope) => openSearch(scope ?? null)}
       hidden={hidden}
       onHide={(device, path) => hide({ device, path }, true)}
-      onArchive={(t, archived) => void archive(t, archived)}
+      onArchive={(t, archived, del) => void archive(t, archived, del)}
       onArchiveProject={(device, path) => void archiveProject(device, path)}
       muted={muted}
       onMute={mute}

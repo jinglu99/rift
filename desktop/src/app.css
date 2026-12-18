@@ -4197,3 +4197,25 @@ input.pv-fi:focus,
 .ip.done svg {
   color: var(--color-done);
 }
+
+/* New task: the optional worktree (docs/plans/worktree-tasks.md WT-1). */
+.nt-wt {
+  margin-top: 4px;
+}
+.init-opt.off {
+  color: var(--color-ink-3);
+}
+.nt-wt-s {
+  margin-left: 6px;
+  color: var(--color-ink-3);
+}
+.nt-wt-f {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 8px 0 0 20px;
+}
+.nt-wt-f .pfield {
+  min-width: 180px;
+}

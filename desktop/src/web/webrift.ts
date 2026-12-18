@@ -196,6 +196,12 @@ export function createWebRift(d: WebDeps): Rift {
       call(device ? routes.removeWorkdir(device, path) : null),
     chatRoot: (device) => call(device ? routes.chatRoot(device) : null),
     pickChatRoot: async () => null,
+    worktreeRoot: (device) => call(device ? routes.worktreeRoot(device) : null),
+    pickWorktreeRoot: async () => null,
+    setWorktreeRoot: (device, path) =>
+      call(device ? routes.setWorktreeRoot(device, path) : null),
+    worktreeOptions: (device, workdir) =>
+      call(device ? routes.worktreeOptions(device, workdir) : null),
     setChatRoot: (device, path) =>
       call(device ? routes.setChatRoot(device, path) : null),
     deviceSettings: (device) =>
@@ -357,8 +363,9 @@ export function createWebRift(d: WebDeps): Rift {
     setModel: (device, id, model) => call(routes.setModel(device, id, model)),
     setEffort: (device, id, effort) =>
       call(routes.setEffort(device, id, effort)),
-    setArchived: (device, id, archived) =>
-      call(routes.setArchived(device, id, archived)),
+    setArchived: (device, id, archived, deleteWorktree) =>
+      call(routes.setArchived(device, id, archived, deleteWorktree)),
+    worktreeStatus: (device, id) => call(routes.worktreeStatus(device, id)),
     archiveProject: (device, workdir) =>
       call(routes.archiveProject(device, workdir)),
     commands: (device, agent, workdir) =>
