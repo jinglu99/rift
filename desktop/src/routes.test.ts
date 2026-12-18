@@ -170,6 +170,18 @@ describe('routes', () => {
       },
     ],
     [
+      // The host switch is per agent, and a change names only the agent it changes (decision 0123).
+      'the host switch of one agent',
+      routes.setDeviceSettings('', {
+        host_extensions_agents: { 'claude-code': true },
+      }),
+      {
+        method: 'PUT',
+        path: '/v1/device-settings',
+        body: { host_extensions_agents: { 'claude-code': true } },
+      },
+    ],
+    [
       // Each section sends only what it changes, so it cannot undo another's (decision 0116).
       'a change carries only the fields it names',
       routes.setDeviceSettings('', {

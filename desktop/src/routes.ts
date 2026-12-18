@@ -1,5 +1,6 @@
 import { loginBody, serverPath } from './server-routes';
 import type {
+  AgentKind,
   CreateTaskRequest,
   DeviceAgentEnv,
   DeviceSettings,
@@ -36,12 +37,23 @@ const ext = (device: unknown, rest: string) =>
   devicePath(s(device), `/v1/extensions${rest}`);
 const ids = (v: unknown) => (Array.isArray(v) ? v.map(s) : []);
 
-// Only what the renderer actually changes is sent: riftd leaves the other fields as they are (decision 0116).
+// Only what the renderer actually changes is sent: riftd leaves the other fields as they are (decision 0116), and the
+// host switch names only the agents it changes (decision 0123).
 function settingsChange(v: unknown): DeviceSettings {
   const c = (v ?? {}) as Record<string, unknown>;
   const out: DeviceSettings = {};
   if (typeof c.host_extensions === 'boolean')
     out.host_extensions = c.host_extensions;
+  if (
+    c.host_extensions_agents &&
+    typeof c.host_extensions_agents === 'object'
+  ) {
+    const host: Partial<Record<AgentKind, boolean>> = {};
+    for (const [agent, on] of Object.entries(c.host_extensions_agents)) {
+      if (typeof on === 'boolean') host[agent as AgentKind] = on;
+    }
+    out.host_extensions_agents = host;
+  }
   if (typeof c.remote_terminal === 'boolean')
     out.remote_terminal = c.remote_terminal;
   if (c.relay_providers && typeof c.relay_providers === 'object') {
