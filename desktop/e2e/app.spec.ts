@@ -1102,6 +1102,12 @@ test('the background panel says why output cannot be read and opens background s
   await agentRow.locator('.arow').click();
   const drawer = page.getByRole('tabpanel', { name: '子 agent' });
   await expect(drawer.locator('.adhead')).toContainText('长时间检查');
+  // While it runs, the drawer shows neither Claude's receipt from launching it nor a result.
+  await expect(drawer.getByText('Async agent launched')).toHaveCount(0);
+  await expect(drawer.getByText('交回主 agent 的结果')).toHaveCount(0);
+  // Its conclusion appears once it finishes, without the note Claude writes to the model.
+  await expect(drawer.locator('.result')).toContainText('长时间检查完成');
+  await expect(drawer.getByText(/harness/)).toHaveCount(0);
 });
 
 test('side questions answer in the panel only, survive a reload and say when the task is idle', async () => {

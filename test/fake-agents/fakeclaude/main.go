@@ -37,7 +37,9 @@
 //	[[longtask <kind> <ms> <flags>]]
 //	                    starts a Bash (kind bash) or Agent (kind agent) step announced by task_started that
 //	                    finishes after <ms>; stop_task ends it as stopped, background_tasks moves it to the
-//	                    background and ends the turn. Flags: bg starts it in the background, fail ends it
+//	                    background and ends the turn. An Agent step answers its call with the receipt Claude Code
+//	                    2.1.327 gives for a sub-agent running in the background and reports its conclusion with the
+//	                    note Claude puts in front of it. Flags: bg starts it in the background, fail ends it
 //	                    as failed, nocontrol answers both control requests with Claude's "not supported" error
 //	                    (and get_task_output with "not available on this connection"). While it runs a bash step
 //	                    writes "第 N 行" every 100ms; get_task_output returns the last 8 KiB of it, also after it ended,
@@ -522,7 +524,12 @@ func (f *fake) runLongTask(spec string) {
 		}
 	}
 	if lt.background {
-		f.toolResult(id, "已在后台运行，ID："+lt.id, false)
+		// The Agent call of a sub-agent running in the background is answered with a receipt from launching it.
+		receipt := "已在后台运行，ID：" + lt.id
+		if lt.agent {
+			receipt = "Async agent launched successfully. agentId: " + lt.id + " (internal ID - do not mention to user)"
+		}
+		f.toolResult(id, receipt, false)
 		go later()
 		f.reply("已在后台启动")
 		return

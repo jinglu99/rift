@@ -941,6 +941,72 @@ describe('conversation', () => {
     expect(steps.map((s) => s.state)).toEqual(['stopped', 'stopped']);
   });
 
+  // Claude Code 2.1.327 starts a sub-agent in the background: the Agent call answers at once with a receipt
+  // from launching it, and the sub-agent's conclusion arrives later with task_finished.
+  const ack =
+    'Async agent launched successfully. agentId: a1 (internal ID - do not mention to user)';
+
+  it("shows a background sub-agent's conclusion, not the receipt from launching it", () => {
+    const events = [
+      call('a1', 'Agent', { description: '后台检查' }),
+      ev('task_started', { tool_use_id: 'a1', background: true }),
+      result('a1', ack),
+    ];
+    const running = conversation(events)[0] as AgentCard;
+    expect(running.result).toBeUndefined();
+    expect(running.state).toBe('background');
+    const done = conversation([
+      ...events,
+      ev('task_finished', {
+        tool_use_id: 'a1',
+        step_status: 'completed',
+        text: '入口在 cmd/riftd',
+      }),
+    ])[0] as AgentCard;
+    expect(done).toMatchObject({ result: '入口在 cmd/riftd', state: 'done' });
+  });
+
+  it('drops the receipt when it arrives before task_started too', () => {
+    const card = conversation([
+      call('a1', 'Agent', { description: '后台检查' }),
+      result('a1', ack),
+      ev('task_started', { tool_use_id: 'a1', background: true }),
+    ])[0] as AgentCard;
+    expect(card.result).toBeUndefined();
+  });
+
+  it('keeps what a synchronous sub-agent handed back, and a receipt that is an error', () => {
+    const sync = conversation([
+      call('a1', 'Agent', { description: '检查' }),
+      result('a1', '同步子 agent 的结论'),
+    ])[0] as AgentCard;
+    expect(sync).toMatchObject({
+      result: '同步子 agent 的结论',
+      state: 'done',
+    });
+    const failed = conversation([
+      call('a2', 'Agent', { description: '检查' }),
+      ev('task_started', { tool_use_id: 'a2', background: true }),
+      ev('tool_result', {
+        tool_use_id: 'a2',
+        text: '没能启动',
+        is_error: true,
+      }),
+    ])[0] as AgentCard;
+    expect(failed).toMatchObject({ result: '没能启动', isError: true });
+  });
+
+  it('leaves the result empty when a background sub-agent ends without a message', () => {
+    const card = conversation([
+      call('a1', 'Agent', { description: '后台检查' }),
+      ev('task_started', { tool_use_id: 'a1', background: true }),
+      result('a1', ack),
+      ev('task_finished', { tool_use_id: 'a1', step_status: 'stopped' }),
+    ])[0] as AgentCard;
+    expect(card).toMatchObject({ state: 'stopped' });
+    expect(card.result).toBeUndefined();
+  });
+
   it('streams replies and keeps notes like feed', () => {
     const b = conversation([
       ev('user_message', { text: '你好' }),

@@ -603,6 +603,15 @@ export function conversation(events: Event[]): Block[] {
       case 'tool_result': {
         const c = e.tool_use_id ? calls.get(e.tool_use_id) : undefined;
         if (!c) break;
+        // Claude runs a sub-agent as a task of its own: the Agent call answers at once with a receipt from
+        // launching it, and what the sub-agent found arrives with task_finished.
+        if (
+          c.kind === 'agent' &&
+          !e.is_error &&
+          e.tool_use_id &&
+          runs.get(e.tool_use_id)?.task
+        )
+          break;
         c.result = e.text ?? '';
         c.isError = e.is_error;
         if (c.kind === 'tool' && e.attachments?.length)
@@ -613,13 +622,18 @@ export function conversation(events: Event[]): Block[] {
         const c = calls.get(e.tool_use_id ?? '');
         const r = runs.get(e.tool_use_id ?? '');
         if (!c || !r) break;
+        r.task = true;
         if (e.agent_task_id) c.taskId = e.agent_task_id;
         if (e.background) r.background = true;
+        // The receipt can arrive before or after task_started.
+        if (c.kind === 'agent' && !c.isError) delete c.result;
         break;
       }
       case 'task_finished': {
         const r = runs.get(e.tool_use_id ?? '');
         if (r && e.step_status) r.finished = e.step_status;
+        const c = e.tool_use_id ? calls.get(e.tool_use_id) : undefined;
+        if (c?.kind === 'agent' && e.text) c.result = e.text;
         break;
       }
       case 'permission_request':
@@ -695,6 +709,8 @@ type Run = {
   ts: string;
   background?: boolean;
   finished?: StepStatus;
+  // Claude announced this call as a task of its own (task_started).
+  task?: boolean;
 };
 
 const finishedState: Record<StepStatus, RunState> = {
