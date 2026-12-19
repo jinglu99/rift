@@ -127,6 +127,10 @@ type fake struct {
 	// uuids holds the uuid of each turn's last main-thread assistant message, in step with history.
 	uuids    []string
 	lastUUID string
+	// turnText and recorded belong to the goroutine that runs turns: the message of the turn in progress, and
+	// whether it is already kept beside the id of its last message.
+	turnText string
+	recorded bool
 }
 
 // longTask is a step that runs until it finishes, is stopped, or is moved to the background.
@@ -575,9 +579,39 @@ func newUUID() string {
 }
 
 // save keeps the conversation for --resume: the user messages and, beside them, each turn's last message uuid.
+// Each file is written beside its place and renamed over it, so that a process ended while saving leaves the
+// previous file and never an empty one: an empty file of ids reads as messages without ids, and a fork from one
+// of them then fails to find its point.
 func (f *fake) save() {
-	_ = os.WriteFile(f.store, []byte(strings.Join(f.history, "\n")+"\n"), 0o600)
-	_ = os.WriteFile(f.store+".uuids", []byte(strings.Join(f.uuids, "\n")+"\n"), 0o600)
+	f.replace(f.store, strings.Join(f.history, "\n")+"\n")
+	f.replace(f.store+".uuids", strings.Join(f.uuids, "\n")+"\n")
+}
+
+// replace puts content into path under its final name in one step.
+func (f *fake) replace(path, content string) {
+	tmp := path + ".tmp"
+	err := os.WriteFile(tmp, []byte(content), 0o600)
+	if err == nil {
+		err = os.Rename(tmp, path)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fakeclaude: cannot save the conversation:", err)
+	}
+}
+
+// record keeps the turn's user message and, beside it, the id of its last message. It runs before the end of the
+// turn is reported: a client may close the CLI or fork from the turn the moment the turn ends, and what it then
+// reads must already hold the turn. Only the goroutine that runs turns calls it.
+func (f *fake) record() {
+	if f.recorded {
+		return
+	}
+	f.recorded = true
+	f.mu.Lock()
+	last := f.lastUUID
+	f.mu.Unlock()
+	f.history, f.uuids = append(f.history, f.turnText), append(f.uuids, last)
+	f.save()
 }
 
 func (f *fake) turnLoop(turns chan string) {
@@ -587,9 +621,12 @@ func (f *fake) turnLoop(turns chan string) {
 		default:
 		}
 		f.emit(f.initMessage())
+		f.turnText, f.recorded = text, false
 		if loggedOut() {
 			f.emit(map[string]any{"type": "assistant", "session_id": f.session, "error": "authentication_failed",
 				"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "text", "text": "Not logged in · Please run /login"}}}})
+			// Nothing was answered, so the turn is not kept.
+			f.recorded = true
 			f.result(true, "Not logged in · Please run /login", "success")
 			continue
 		}
@@ -602,11 +639,7 @@ func (f *fake) turnLoop(turns chan string) {
 		}
 		f.mu.Unlock()
 		f.turn(text)
-		f.mu.Lock()
-		last := f.lastUUID
-		f.mu.Unlock()
-		f.history, f.uuids = append(f.history, text), append(f.uuids, last)
-		f.save()
+		f.record()
 	}
 }
 
@@ -1471,6 +1504,7 @@ func (f *fake) text(s string) {
 }
 
 func (f *fake) result(isErr bool, text, subtype string) {
+	f.record()
 	f.emit(map[string]any{"type": "result", "subtype": subtype, "is_error": isErr, "session_id": f.session, "result": text,
 		"total_cost_usd": 0.001, "permission_denials": []any{}})
 }

@@ -59,7 +59,7 @@ func until(t *testing.T, s agent.Session, stop protocol.EventType) []protocol.Ev
 		select {
 		case ev, ok := <-s.Events():
 			if !ok {
-				t.Fatalf("events closed before %s; got %s", stop, types(got))
+				t.Fatalf("events closed before %s; got %s", stop, typesWithText(got))
 			}
 			got = append(got, ev)
 			if ev.Type == stop {
@@ -69,6 +69,18 @@ func until(t *testing.T, s agent.Session, stop protocol.EventType) []protocol.Ev
 			t.Fatalf("timeout waiting for %s; got %s", stop, types(got))
 		}
 	}
+}
+
+// typesWithText is types with the text of error events: it is all a test learns about a CLI that stopped early.
+func typesWithText(evs []protocol.Event) string {
+	parts := make([]string, len(evs))
+	for i, ev := range evs {
+		parts[i] = string(ev.Type)
+		if ev.Type == protocol.EventError && ev.Text != "" {
+			parts[i] += "(" + ev.Text + ")"
+		}
+	}
+	return strings.Join(parts, ",")
 }
 
 func send(t *testing.T, s agent.Session, text string) {
@@ -593,6 +605,35 @@ func TestForkSession(t *testing.T) {
 	send(t, bad, "hi")
 	if evs := untilClosed(t, bad, 10*time.Second); !strings.Contains(fmt.Sprint(evs), "Claude Code 意外退出") {
 		t.Fatalf("unknown fork point: %+v", evs)
+	}
+}
+
+// The conversation on disk holds a turn by the time its end is reported: a client may close the CLI or fork from
+// that turn the moment the turn ends. The stand-in used to save only after reporting the end; a CLI closed at
+// once could exit in the middle of that and leave the file of message ids empty, and the next fork then failed
+// to find its point and exited (TestForkSession failed that way in CI).
+func TestConversationIsSavedBeforeTheTurnEnds(t *testing.T) {
+	home := t.TempDir()
+	s := start(t, home, agent.SessionSpec{SessionID: "orig"})
+	var texts, ids []string
+	for _, text := range []string{"一", "二", "三"} {
+		send(t, s, text)
+		evs := until(t, s, protocol.EventTurnDone)
+		texts = append(texts, text)
+		ids = append(ids, evs[len(evs)-1].AgentMsgID)
+		// Read at once: nothing may be left for the stand-in to do once the turn has ended.
+		history, herr := os.ReadFile(filepath.Join(home, ".fakeclaude", "orig"))
+		uuids, uerr := os.ReadFile(filepath.Join(home, ".fakeclaude", "orig.uuids"))
+		if herr != nil || string(history) != strings.Join(texts, "\n")+"\n" || uerr != nil || string(uuids) != strings.Join(ids, "\n")+"\n" {
+			t.Fatalf("after %q: history %q, %v; ids %q, %v", text, history, herr, uuids, uerr)
+		}
+	}
+	_ = s.Close()
+
+	f := start(t, home, agent.SessionSpec{SessionID: "forked", ForkFrom: "orig", ForkAt: ids[1]})
+	send(t, f, "[[history]]")
+	if got := lastText(until(t, f, protocol.EventTurnDone)); got != "历史：一 | 二" {
+		t.Fatalf("forked history %q", got)
 	}
 }
 
