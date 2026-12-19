@@ -218,7 +218,7 @@ func parseMessage(m message, line []byte, customProvider bool) []protocol.Event 
 		case m.Subtype == "task_started":
 			return []protocol.Event{{Type: protocol.EventTaskStarted, ToolUseID: m.ToolUseID, AgentTaskID: m.TaskID, Background: m.IsBackgrounded}}
 		case m.Subtype == "task_notification":
-			return []protocol.Event{{Type: protocol.EventTaskFinished, ToolUseID: m.ToolUseID, AgentTaskID: m.TaskID, StepStatus: stepStatus(m.Status), Text: m.Summary}}
+			return []protocol.Event{{Type: protocol.EventTaskFinished, ToolUseID: m.ToolUseID, AgentTaskID: m.TaskID, StepStatus: stepStatus(m.Status), Text: dropHarnessNote(m.Summary)}}
 		}
 	}
 	return []protocol.Event{{Type: protocol.EventRaw, Raw: line}}
@@ -322,6 +322,21 @@ func (l *lastMessage) pass(ev protocol.Event) protocol.Event {
 		ev.AgentMsgID = ""
 	}
 	return ev
+}
+
+// dropHarnessNote removes the note Claude Code puts in front of a background task's last message when the output
+// looked instruction-shaped to it ("[harness: …]"). It is written for the model; clients show the message.
+func dropHarnessNote(summary string) string {
+	if !strings.HasPrefix(summary, "[harness: ") {
+		return summary
+	}
+	if i := strings.Index(summary, "]\n"); i >= 0 {
+		return strings.TrimLeft(summary[i+2:], "\n")
+	}
+	if strings.HasSuffix(summary, "]") {
+		return ""
+	}
+	return summary
 }
 
 // keptToolInputs is how many recent tool calls keep their input for requests that arrive without one.
