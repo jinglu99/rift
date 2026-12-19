@@ -120,6 +120,28 @@ func TestPermissionAllowAndDeny(t *testing.T) {
 	}
 }
 
+// Claude Code 2.1.327 asks for ExitPlanMode without echoing the tool's input; the plan is in the call just
+// before the request, and the client can only show it when the request carries it.
+func TestPlanRequestCarriesThePlan(t *testing.T) {
+	s := start(t, t.TempDir(), agent.SessionSpec{})
+	send(t, s, "[[plan]]")
+	evs := until(t, s, protocol.EventPermissionRequest)
+	req := evs[len(evs)-1]
+	if req.Tool != "ExitPlanMode" || req.ToolUseID == "" || req.Input["plan"] != fakePlan {
+		t.Fatalf("request %+v", req)
+	}
+	// Allowing echoes the plan back the way Claude Code expects any allowed call to be echoed.
+	if err := s.Respond(context.Background(), req.RequestID, protocol.DecisionAllow, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	evs = until(t, s, protocol.EventTurnDone)
+	if last := evs[len(evs)-1]; last.IsError {
+		t.Fatalf("the turn failed: %+v", evs)
+	}
+}
+
+const fakePlan = "## 计划\n\n1. 加一张 `users` 表\n2. 写登录接口\n3. 补测试"
+
 func TestInterruptKeepsSession(t *testing.T) {
 	s := start(t, t.TempDir(), agent.SessionSpec{})
 	send(t, s, "[[slow]]")

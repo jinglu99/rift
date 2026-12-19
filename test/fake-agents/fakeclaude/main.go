@@ -21,7 +21,8 @@
 //	                    --settings, each later one winning; ANTHROPIC_API_KEY falls back to apiKeyHelper's output
 //	[[ask]]             asks two questions with AskUserQuestion (one single choice, one multiSelect); allow must
 //	                    carry answers the way Claude Code 2.1.336 accepts them, or the result is an error
-//	[[plan]]            asks to leave plan mode with ExitPlanMode; allow → "开始按计划做", deny → revises with the reason
+//	[[plan]]            asks to leave plan mode with ExitPlanMode, the request without input as Claude Code 2.1.327
+//	                    sends it; allow → "开始按计划做", deny → revises with the reason
 //	[[enterplan]]       calls EnterPlanMode; with a PreToolUse hook registered for it the hook is asked first and an "ask"
 //	                    answer turns into a can_use_tool request, without one it enters plan mode at once (as Claude does)
 //	[[think]]           thinks out loud in four slow deltas (800ms apart), closes the thinking block, then replies
@@ -1195,8 +1196,12 @@ func (f *fake) askPermission(tool string, input map[string]any) (string, map[str
 	f.mu.Lock()
 	f.responses[reqID] = ch
 	f.mu.Unlock()
-	f.emit(map[string]any{"type": "control_request", "request_id": reqID, "request": map[string]any{
-		"subtype": "can_use_tool", "tool_name": tool, "input": input, "tool_use_id": toolUseID, "permission_suggestions": []any{}}})
+	// Claude Code 2.1.327 asks for ExitPlanMode without echoing the tool's input; the adapter fills it back in.
+	req := map[string]any{"subtype": "can_use_tool", "tool_name": tool, "tool_use_id": toolUseID, "permission_suggestions": []any{}}
+	if tool != "ExitPlanMode" {
+		req["input"] = input
+	}
+	f.emit(map[string]any{"type": "control_request", "request_id": reqID, "request": req})
 	select {
 	case resp := <-ch:
 		return toolUseID, resp

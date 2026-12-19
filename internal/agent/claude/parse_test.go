@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"os"
 	"reflect"
 	"strings"
@@ -351,5 +352,38 @@ func TestTurnDoneCarriesTheLastMainMessage(t *testing.T) {
 	}
 	if len(done) != 2 || done[0] != "u2" || done[1] != "" {
 		t.Fatalf("turn_done ids = %q", done)
+	}
+}
+
+// Claude Code 2.1.327 asks to approve ExitPlanMode without echoing its input; the plan is in the call before.
+func TestToolInputsFillARequestFromItsCall(t *testing.T) {
+	var in toolInputs
+	feed := func(line string) protocol.Event {
+		evs := parseLine([]byte(line), false)
+		in.pass(&evs[0])
+		return evs[0]
+	}
+	call := feed(`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"ExitPlanMode","input":{"plan":"## 计划"}}]}}`)
+	if call.Input["plan"] != "## 计划" {
+		t.Fatalf("call %+v", call)
+	}
+	req := feed(`{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"ExitPlanMode","tool_use_id":"toolu_1"}}`)
+	if req.Input["plan"] != "## 计划" {
+		t.Fatalf("request without input %+v", req)
+	}
+	own := feed(`{"type":"control_request","request_id":"r2","request":{"subtype":"can_use_tool","tool_name":"Bash","tool_use_id":"toolu_9","input":{"command":"ls"}}}`)
+	if own.Input["command"] != "ls" {
+		t.Fatalf("request with its own input %+v", own)
+	}
+	unknown := feed(`{"type":"control_request","request_id":"r3","request":{"subtype":"can_use_tool","tool_name":"ExitPlanMode","tool_use_id":"toolu_404"}}`)
+	if len(unknown.Input) != 0 {
+		t.Fatalf("a request for an unknown call got input %+v", unknown.Input)
+	}
+	for i := 0; i < keptToolInputs; i++ {
+		feed(fmt.Sprintf(`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t%d","name":"Read","input":{"file_path":"a"}}]}}`, i))
+	}
+	old := feed(`{"type":"control_request","request_id":"r4","request":{"subtype":"can_use_tool","tool_name":"ExitPlanMode","tool_use_id":"toolu_1"}}`)
+	if len(old.Input) != 0 {
+		t.Fatalf("a call older than the last %d was still remembered: %+v", keptToolInputs, old.Input)
 	}
 }

@@ -309,6 +309,7 @@ func (s *session) read(stdout io.Reader) {
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 1<<20), 64<<20)
 	var last lastMessage
+	var inputs toolInputs
 	for sc.Scan() {
 		if id, r, ok := parseControlReply(sc.Bytes()); ok {
 			s.deliver(id, r)
@@ -322,6 +323,7 @@ func (s *session) read(stdout io.Reader) {
 			s.events <- ev
 		}
 		for _, ev := range parseLine(sc.Bytes(), s.custom) {
+			inputs.pass(&ev)
 			if ev, ok := s.screen(last.pass(ev)); ok && s.track(ev) {
 				s.events <- ev
 			}

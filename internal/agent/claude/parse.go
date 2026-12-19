@@ -323,3 +323,38 @@ func (l *lastMessage) pass(ev protocol.Event) protocol.Event {
 	}
 	return ev
 }
+
+// keptToolInputs is how many recent tool calls keep their input for requests that arrive without one.
+const keptToolInputs = 32
+
+// toolInputs remembers the input of the last tool calls. Claude Code 2.1.327 asks to approve ExitPlanMode
+// without echoing its input, and the plan the client is to show is in the call just before the request.
+// Only the goroutine reading the process's output uses it.
+type toolInputs struct {
+	order []string
+	byID  map[string]map[string]any
+}
+
+func (t *toolInputs) pass(ev *protocol.Event) {
+	switch ev.Type {
+	case protocol.EventToolCall:
+		if ev.ToolUseID == "" || len(ev.Input) == 0 {
+			return
+		}
+		if t.byID == nil {
+			t.byID = map[string]map[string]any{}
+		}
+		if _, seen := t.byID[ev.ToolUseID]; !seen {
+			t.order = append(t.order, ev.ToolUseID)
+			if len(t.order) > keptToolInputs {
+				delete(t.byID, t.order[0])
+				t.order = t.order[1:]
+			}
+		}
+		t.byID[ev.ToolUseID] = ev.Input
+	case protocol.EventPermissionRequest:
+		if len(ev.Input) == 0 && ev.ToolUseID != "" {
+			ev.Input = t.byID[ev.ToolUseID]
+		}
+	}
+}
