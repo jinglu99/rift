@@ -1,7 +1,7 @@
 # 发版验收修复：2026-12-19 验收发现的三个问题 技术方案
 
 > 更新：2026-12-19
-> 状态：进行中
+> 状态：已完成（2026-12-19）
 > 里程碑：M4.6 期间的修复，不增加功能
 
 ## 1. 目标与演示场景
@@ -74,9 +74,9 @@ A-3：`policy.SuggestReadDir` 先判断第一层目录是不是凭证目录，�
 
 | 功能点 | 单测 | 集成测试 | e2e / 人工 |
 |---|---|---|---|
-| A-1 | `internal/agent/claude`：假程序发不带 `input` 的 `ExitPlanMode` 请求，断言事件的 `input.plan`；带 `input` 的请求原样保留 | `internal/tasks/plan_test.go` 现有用例经假 Agent 走一遍计划审批，假 Agent 改成不带 `input` 后靠这次修复才通过 | 现有计划 e2e 继续覆盖卡片；用真实 Claude Code 在这台 Mac 上人工看一次 |
+| A-1 | `internal/agent/claude`：假程序发不带 `input` 的 `ExitPlanMode` 请求，断言事件的 `input.plan`；带 `input` 的请求原样保留 | `internal/tasks/plan_test.go` 现有用例经假 Agent 走一遍计划审批，假 Agent 改成不带 `input` 后靠这次修复才通过 | 现有计划 e2e 继续覆盖卡片；用真实 Claude Code 走接口复验（见第 8 节） |
 | A-2 | `desktop/src/state.test.ts`：后台子 agent 的回执不是结果、`task_finished` 后结果是结论、两种事件顺序、同步子 agent 不变；`parse_test.go`：`[harness: …]` 被去掉，没有它时不变 | 无新增 | 桌面端 e2e「后台面板」用例加断言：运行时没有「交回主 agent 的结果」，结束后是它的结论；用真实 Claude Code 复看 |
-| A-3 | `internal/policy/policy_test.go`：每个凭证目录返回空，`Library`、`.config` 取文件所在目录，`.hotspot_doc` 等不变 | `internal/tasks/readdirs_test.go` 加一条：读 `~/.ssh` 下的文件时请求的建议目录为空 | 桌面端现有「以后都允许读」e2e 不变 |
+| A-3 | `internal/policy/policy_test.go`：每个凭证目录返回空，`Library`、`.config` 取文件所在目录，`.hotspot_doc` 等不变 | `internal/tasks/readdirs_test.go` 加一条：读 `~/.ssh` 下的文件时请求的建议目录为空 | 桌面端现有「以后都允许读」e2e 不变；用真实 Claude Code 走接口复验（见第 8 节） |
 
 ## 5. 风险与确认项
 
@@ -98,3 +98,15 @@ A-3：`policy.SuggestReadDir` 先判断第一层目录是不是凭证目录，�
 | 日期 | 变更 |
 |---|---|
 | 2026-12-19 | 写方案；负责人看过验收报告后确认收紧「以后都允许读」的建议范围 |
+| 2026-12-19 | 修完三个问题，决策编号定为 0124（计划请求）、0125（子 agent 结果）、0126（凭证目录）；假 Agent 的后台子 agent 也照真实程序写。结果见第 8 节 |
+
+## 8. 结果（2026-12-19）
+
+- 新写的测试都先看到过失败：`TestPlanRequestCarriesThePlan` 在旧代码上拿到的 `input` 是空的；桌面端后台子 agent 的 4 个新用例里 3 个在旧代码上失败（旧的归约把回执当成了结果）；`TestSuggestReadDir` 在旧代码上失败，`TestReadOutsideCredentialFolderNotOffered` 在把新规则关掉后失败；去掉说明的解析用例和补 `input` 的用例在把实现改坏后失败。
+- 本机：`make go-check`（gofmt、vet、单测、集成测试）和 `make desktop-check`（68 个文件 1048 个用例）通过。手机端检查本机跑不了，由下面这次 CI 覆盖。
+- GitHub Actions（`make e2e-ci`，[运行 50504964979](https://github.com/jinglu99/rift/actions/runs/50504964979)）：go、desktop、mobile、e2e-linux、e2e-macos 全部通过；e2e 在 Linux 和 macOS 上各 100 个用例通过，macOS e2e 这次分到了机器。
+- 用真实的 Claude Code 2.1.327 复验：在这台 Mac 上用改好的 riftd 另起了一份私有的后台服务（临时目录里的 HOME、项目和 socket，不碰自己的数据和登录），模型仍是验收时照脚本回答的替身，只走接口不看界面。
+  - 计划：两份计划各审批一次，请求里带着各自的计划正文；拒绝时写的说明送到了 Claude；第二份批准后 Claude 接着把事情做完，这一轮没有出错。
+  - 子 agent：`Agent` 这一步的工具结果是启动回执；结束通知的文字前面没有那段说明，而 Claude 自己的记录里有。把录下来的事件交给 `conversation()`：运行时卡片没有结果，结束后结果是子 agent 的结论。
+  - 读目录：`.ssh/config`、`.config/gh/hosts.yml` 和 home 下的单个文件没有建议目录，回答时点名记住 `.ssh` 被拒绝（400）；`.hotspot_doc`、`Library/Preferences`、`.config/probe` 各建议自己的目录；最后记住的只有 `.hotspot_doc`。
+- 没有验到的：Mac 上装的还是旧的测试包，没有在真实程序的界面里再看一次计划卡片和子 agent 面板（这两处界面靠 e2e 和上面的接口复验）；手机端界面没有复看，它和桌面端共用同一段归约。
