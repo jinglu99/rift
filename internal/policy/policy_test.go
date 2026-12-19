@@ -83,8 +83,15 @@ func TestDecideAsksForReadsOutside(t *testing.T) {
 func TestSuggestReadDir(t *testing.T) {
 	root := t.TempDir()
 	home := filepath.Join(root, "home")
+	hidden := []string{".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".claude", ".gemini", ".rift", ".config/gh"}
+	mixed := []string{"Library/Keychains", "Library/Preferences", ".config/app"}
 	for _, d := range []string{"home/.hotspot_doc/repos", "srv/data"} {
 		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, d := range append(append([]string{}, hidden...), mixed...) {
+		if err := os.MkdirAll(filepath.Join(home, d), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -93,7 +100,8 @@ func TestSuggestReadDir(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, tc := range []struct{ path, want string }{
+	type tc struct{ path, want string }
+	cases := []tc{
 		{filepath.Join(home, ".hotspot_doc/repos/a.md"), filepath.Join(home, ".hotspot_doc")},
 		{filepath.Join(home, ".hotspot_doc"), filepath.Join(home, ".hotspot_doc")},
 		{filepath.Join(home, "notes.md"), ""},
@@ -104,7 +112,23 @@ func TestSuggestReadDir(t *testing.T) {
 		{"/", ""},
 		{"/etc", "/etc"},
 		{"relative/a.md", ""},
-	} {
+		// Folders of keys and tokens are never offered: one click would open every file in them (decision 0126).
+		{filepath.Join(home, ".ssh/config"), ""},
+		{filepath.Join(home, ".ssh"), ""},
+		{filepath.Join(home, ".claude/settings.json"), ""},
+		{filepath.Join(home, "Library/Keychains/login.keychain-db"), ""},
+		// Library and .config mix ordinary data with credentials, so only the file's own folder is offered.
+		{filepath.Join(home, "Library/Preferences/a.plist"), filepath.Join(home, "Library/Preferences")},
+		{filepath.Join(home, "Library/Preferences"), filepath.Join(home, "Library/Preferences")},
+		{filepath.Join(home, "Library"), ""},
+		{filepath.Join(home, ".config/app/settings.json"), filepath.Join(home, ".config/app")},
+		{filepath.Join(home, ".config/gh/hosts.yml"), ""},
+		{filepath.Join(home, ".config"), ""},
+	}
+	for _, h := range hidden {
+		cases = append(cases, tc{filepath.Join(home, h, "a"), ""}, tc{filepath.Join(home, h), ""})
+	}
+	for _, tc := range cases {
 		if got := SuggestReadDir(tc.path, home); got != tc.want {
 			t.Errorf("SuggestReadDir(%q) = %q, want %q", tc.path, got, tc.want)
 		}

@@ -99,6 +99,43 @@ func TestReadOutsideAllowOnce(t *testing.T) {
 	}
 }
 
+// A folder of keys and tokens is never offered for "always allow", and naming it in the answer is refused
+// (decision 0126).
+func TestReadOutsideCredentialFolderNotOffered(t *testing.T) {
+	e := setup(t)
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{".ssh/config", ".claude/settings.json"} {
+		file := filepath.Join(home, rel)
+		if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		task := e.create(t, protocol.PermissionAll, "[[read "+file+"]]")
+		e.wait(t, task.ID, protocol.TaskWaiting)
+		req := lastRequest(t, e, task.ID)
+		if req.SuggestedReadDir != "" {
+			t.Fatalf("%s offered %q for \"always allow\"", rel, req.SuggestedReadDir)
+		}
+		_, err := e.m.Respond(context.Background(), task.ID, req.RequestID, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow, AlwaysReadDir: filepath.Dir(file)})
+		var ue *UserError
+		if !errors.As(err, &ue) {
+			t.Fatalf("answering with %s as the folder to remember = %v, want a UserError", filepath.Dir(file), err)
+		}
+		if _, err := e.m.Respond(context.Background(), task.ID, req.RequestID, protocol.PermissionDecisionRequest{Decision: protocol.DecisionDeny}); err != nil {
+			t.Fatal(err)
+		}
+		e.wait(t, task.ID, protocol.TaskIdle)
+	}
+	if len(e.wd.ReadDirs()) != 0 {
+		t.Fatalf("a folder of credentials was remembered: %v", e.wd.ReadDirs())
+	}
+}
+
 // A shared user is never asked about, nor let into, the owner's read-only folders.
 func TestSharedUserReadOutsideDenied(t *testing.T) {
 	e, share, _ := sharedEnv(t)

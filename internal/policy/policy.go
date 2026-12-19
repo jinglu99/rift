@@ -87,32 +87,67 @@ func ToolPath(tool string, input map[string]any) (string, bool) {
 	return p, true
 }
 
+// credentialDirs, relative to home, are folders of keys and tokens. Remembering one with a single click would
+// let every later task read all of it, so they are never offered (decision 0126).
+const credentialDirs = ".ssh .gnupg .aws .azure .kube .docker .claude .gemini .rift .config/gh .config/gcloud Library/Keychains"
+
+// inCredentialDirs reports whether rel, slash-separated and relative to home, is one of them or lies inside one.
+func inCredentialDirs(rel string) bool {
+	for _, d := range strings.Fields(credentialDirs) {
+		if rel == d || strings.HasPrefix(rel, d+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// mixedDir reports whether the folder right under home keeps ordinary data next to credentials (Library) or
+// the settings of many tools (.config): from them only the file's own folder is offered.
+func mixedDir(first string) bool {
+	return first == "Library" || first == ".config"
+}
+
+// ownDir offers p itself when it is a folder, otherwise its folder; never home or the root, which would open
+// everything.
+func ownDir(p, home string) string {
+	dir := filepath.Dir(p)
+	if fi, err := os.Stat(p); err == nil && fi.IsDir() {
+		dir = p
+	}
+	if dir == string(filepath.Separator) || dir == home {
+		return ""
+	}
+	return dir
+}
+
 // SuggestReadDir offers the directory to remember for reading p: the folder right under home, otherwise p's own
-// folder; never home or the root, which would open everything. "" when there is nothing safe to offer.
+// folder; never home or the root, which would open everything, and never a folder of credentials.
+// "" when there is nothing safe to offer.
 func SuggestReadDir(p, home string) string {
 	if !filepath.IsAbs(p) {
 		return ""
 	}
 	p = filepath.Clean(p)
 	home = filepath.Clean(home)
-	var dir string
 	if rel, err := filepath.Rel(home, p); home != "" && err == nil && rel != "." && !strings.HasPrefix(rel, "..") {
-		first := strings.Split(rel, string(filepath.Separator))[0]
-		dir = filepath.Join(home, first)
+		rel = filepath.ToSlash(rel)
+		first := strings.Split(rel, "/")[0]
+		dir := filepath.Join(home, first)
 		if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
 			return ""
 		}
+		if inCredentialDirs(rel) {
+			return ""
+		}
+		if mixedDir(first) {
+			if rel == first {
+				return ""
+			}
+			return ownDir(p, home)
+		}
 		return dir
 	}
-	if fi, err := os.Stat(p); err == nil && fi.IsDir() {
-		dir = p
-	} else {
-		dir = filepath.Dir(p)
-	}
-	if dir == string(filepath.Separator) || dir == home {
-		return ""
-	}
-	return dir
+	return ownDir(p, home)
 }
 
 const shellControl = ";&|`$<>\n\r(){}"
