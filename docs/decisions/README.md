@@ -174,3 +174,4 @@
 | [0124](0124-plan-request-input.md) | Claude Code 2.1.327 请求批准 `ExitPlanMode` 时不带 `input`：适配器按 `tool_use_id` 用前面那次工具调用的 `input` 补上审批请求（最近 32 次）；假 Agent 同样不带，和真实程序一致 | 生效 |
 | [0125](0125-background-subagent-result.md) | 后台子 agent 的结果是它随 `task_finished` 交回的结论，不是 `Agent` 调用立刻返回的启动回执；结论前面 Claude Code 写给模型的 `[harness: …]` 在适配器里去掉；同步子 agent 不变 | 生效 |
 | [0126](0126-credential-folders-not-remembered.md) | 「以后都允许读」不建议 `.ssh`、`.aws`、`.claude`、`.gemini`、`.rift`、`Library/Keychains` 等凭证目录；`Library` 和 `.config` 只建议文件所在的目录；其他照旧（修改 0115 第 2 条的取法，负责人确认） | 生效 |
+| [0127](0127-ci-watch-run-of-a-docs-only-tip.md) | `make ci-watch` 先等最新提交自己那一轮 CI，没有才沿用代码相同的提交（沿只改文档的提交往下到最近一个改了代码的提交；下面提交被取消过的运行不算），判断分支有没有新提交时和最新提交比较；`RIFT_CI_WAIT`、`RIFT_CI_POLL` 设最长等待和查询间隔；新增 `test/fake-gh` 代替 GitHub CLI（修改 0113 第 5 条的找法） | 生效 |

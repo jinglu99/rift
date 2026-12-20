@@ -1,6 +1,6 @@
 # 测试与验收
 
-> 更新：2026-12-16
+> 更新：2026-12-20
 
 ## 1. 三层测试
 
@@ -47,6 +47,7 @@
 - **rift-server**：集成测试启动真实的 `rift-server` 二进制（`init` 从标准输入读两次管理员密码），Tailscale API 用 `internal/server/tsapi/tsapitest` 假冒，加入密钥里带着标签，假 tailnet 据此给设备打标签。`RIFT_TEST_PASSWORD_ITERATIONS` 降低密码哈希次数；riftd 的 `--trust-refresh`（只在 `rifttest` 构建里）缩短拉信任快照和设备列表的间隔（决策 0061）。Go 单测用 `internal/server/servertest` 在进程内起服务端。
 - **网页版**：`TestWebGateway` 起真实 rift-server 和 riftd，像浏览器一样带 Cookie、`Origin` 和 `X-Rift-Web` 调 `/web/api/`：登录、设备在线、事件流、建任务和审批、终端 WebSocket（没有 `Origin` 被拒）、分享用户只能用分享目录、撤销分享后断开、退出后 401。服务端单测（`internal/server/web_test.go`）覆盖会话、防跨站、转发白名单、网关令牌和网页托管。
 - **多设备**：`TestTwoDevicesOverFakeTailnet` 覆盖同一账号两台设备登录、互相发现、经 A 转发在 B 上建任务和审批、事件流、tailnet 端口的令牌和来源检查、重复登录、B 下线与重新上线。`TestLoginCLI` / `TestLoginWhileRunning` 覆盖命令行和本地接口登录（登录码、错误密码、http 地址、并发登录、重启后保持、退出保留任务）；`TestSharedDevice` 覆盖邀请注册、分享设备、分享目录限制、主人看不到别人任务的事件、撤销后中断任务并拒绝访问。不在测试里连真实 tailnet。
+- **CI 脚本**：`scripts/e2e-ci.sh` 在临时仓库里用桩 `gh` 和桩 `ci-watch.sh` 跑（`TestE2ECIScriptChecksDevBase`）；`scripts/ci-watch.sh` 用假的 GitHub CLI `test/fake-gh`（零依赖的 Go 程序，按提交和分支找 CI 运行、看一轮的结论和任务；运行记录是测试写的一份 JSON，脚本运行中也能改。脚本没有用到的调用和 jq 表达式一律报错，改脚本时要一起改它）。`TestCiWatchFindsTheRunThatAnswersForTheTip` 覆盖 CI 无论落在哪个提交上都能找到：最新提交改了代码、一次推送改了代码但最新提交只改文档、纯文档推送、文档压着文档、同一个提交在别的分支上跑过、最新提交自己那一轮优先；`TestCiWatchGivesUpWhenNoRunAnswers` 覆盖等不到时的报错，包括下面提交的那一轮被取消过时不再当成分支有新提交而绕圈；`TestCiWatchFollowsANewerPush` 覆盖等的那一轮被新推送取消后改等新的；`TestCiWatchExactWaitsForTheTipItself` 覆盖 `make e2e-ci` 只等快照自己的运行。
 
 ## 4. e2e
 
@@ -62,6 +63,7 @@
 - 任务页的全局快捷键要经得起“任务页一提交就按键”。在 macOS 上，任务的各项事件常和任务本身一起到达，任务页第一次出现时就带着整轮对话或权限卡片；React 19 把 `useEffect` 排在提交之后、下一次绘制以后才执行，紧接着按下的 ⌘D、⌘↵ 就落在任务页的按键监听挂上之前，丢了。所以这两处监听用 `useLayoutEffect` 随提交挂上；`app.spec.ts` 和 `web.spec.ts` 用 `pressAtCommit`（选择器第一次出现的那个任务里、输入框还没有焦点时就派发按键）固定覆盖这个时刻。关面板的 Escape 仍留在 `useEffect`：它每次提交后重新注册，排在后来打开的附件预览等之后，由它们先响应。
 - 只在 GitHub Actions 上跑（决策 0068、0074）：`.github/workflows/ci.yml` 的 `e2e-linux`（ubuntu，用 xvfb 虚拟屏幕）和 `e2e-macos`（`macos-latest`）都执行 `make e2e`，和 `go`、`desktop`、`mobile` 三个检查任务并行；每次推送和 PR 都跑，只改文档时跳过。
 - 同一分支（例如 `dev`）连续推送时只保留最新的一轮 CI，旧的被取消；`make ci-watch` 会改等包含它的新提交那一轮（决策 0074）。
+- GitHub 按整次推送判断要不要跑 CI：一次推送里改了代码，CI 就跑在最后一个提交上，哪怕它只改文档。`make ci-watch` 先等最新提交自己那一轮；没有（这次推送只改了文档）才沿用代码相同的提交的结果，沿只改文档的提交往下找到最近一个改了代码的提交为止，其中被取消过的运行不算（决策 0113、0127）。
 - 不在本机跑 e2e（窗口会弹出、抢焦点）。提交前要看结果时用 `make e2e-ci`：把当前工作区（含未提交改动）做成快照推到临时分支 `ci-e2e/…`，等 CI 结束打印结果和失败日志，然后删掉临时分支；当前分支、index、stash 都不动。需要已登录的 `gh`。推送前会先取最新的 `origin/dev`，当前提交没包含它时列出 dev 上的新提交并停下，不推也不跑，先变基再跑；排查旧提交等确需在旧基线上跑时用 `make e2e-ci STALE=1`（决策 0091）。失败时运行页的 `e2e-linux-results` / `e2e-macos-results` 附件里有 `desktop/test-results`。用例失败时 `launch.ts` 会给该用例的 riftd 发 SIGQUIT，把所有 goroutine 的栈打进 CI 日志；页面崩溃和未捕获的错误也会记进日志，方便查偶发的卡住。
 - GitHub 的 macOS arm64 机器常排不上队（决策 0074）：开发分支和 `dev` 上，`make e2e-ci`、`make ci-watch BRANCH=<分支>` 只要求 Linux e2e 通过；`e2e-macos` 分到了机器就等它、失败算失败，其他任务结束时还在排队就不等，报告“未跑”。进 `main` 前跑 `make ci-watch BRANCH=dev FULL=1`，macOS e2e 必须通过：排队超过 15 分钟（`RIFT_E2E_QUEUE_MINUTES` 可改）或没开始就被结束时，用 `scripts/e2e-lan.sh` 把同一个提交 `git archive` 交给局域网测试 Mac（默认 `jinglu@192.168.2.6`，`RIFT_E2E_HOST`、`RIFT_E2E_KEY` 可改）上的 e2e 队列跑 `make e2e`，结果代替 GitHub 上的 macOS e2e，报告里注明代跑。队列由 `make lan-ci-install` 装在测试 Mac 上（LaunchAgent `dev.rift.lan-ci`，目录 `~/rift-e2e/ci`），多个任务按先后排队、一次跑一个，每个限时 40 分钟。测试 Mac 需要 `~/rift-e2e/tools/go` 和 `~/rift-e2e/tools/node`（版本和 `go.mod`、`.nvmrc` 一致）；`desktop/node_modules` 留在那边，锁文件变了才重装。也可以手动 `make e2e-lan COMMIT=<提交>`。
 - 手机端暂无自动化 e2e，靠第 5 节清单。

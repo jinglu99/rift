@@ -56,6 +56,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `test/fake-agents` | 代替真实 `claude` / `agy` 的脚本，供集成测试和 e2e 使用 |
 | `test/fake-tsapi` | 假 Tailscale API 程序，供桌面端多设备 e2e 使用 |
 | `test/fake-anthropic` | 假的 Anthropic 兼容接口（模型列表、Messages），只监听回环地址，供获取模型列表和测试连接的集成测试、e2e 使用 |
+| `test/fake-gh` | 假的 GitHub CLI，供 `scripts/ci-watch.sh` 的集成测试使用 |
 | `desktop/e2e` | 桌面端 e2e（Playwright） |
 | `deploy/` | 一行安装脚本 `install.sh`（随 Release 发布）、Dockerfile |
 | `assets/icon/` | 应用图标的 SVG 源稿（由 `make icons` 生成，设计写在 `scripts/icons.cjs`） |
