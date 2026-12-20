@@ -1,6 +1,6 @@
 # 开发决策记录
 
-> 更新：2026-12-19
+> 更新：2026-12-20
 
 开发过程中做出的技术和工程决策，一条一个文件，作为以后开发的规范。和代码冲突时以这里为准；要推翻某条决策，新写一条并在旧的那条里把状态改为“已被 NNNN 取代”，不删除旧记录。
 
@@ -171,6 +171,6 @@
 | [0121](0121-device-addresses.md) | 设备在 `/v1/info` 里上报自己的地址（`addresses`：tailnet 在前，然后是网卡和 VPN 的 IPv4 地址，带网卡名；新包 `internal/deviceaddr`），网卡地址只给设备主人，被分享的用户只得到 tailnet 地址；经 tailnet 直连时设备目录记下对端地址（`direct_addr`）；设备页和拓扑图显示地址、点一下复制；只新增字段，`protocol.Version` 不变（负责人 2026-12-18 确认） | 生效 |
 | [0122](0122-worktree-on-new-task.md) | 新建任务可开 worktree 并选基于哪个分支（本地或远程跟踪分支，不联网）；归档 worktree 任务时可删 worktree，已合并的分支一起删、没合并的保留；worktree 位置可在设备页换；对话可像 `/branch` 一样直接分叉出共用文件夹的新对话，最后一个归档时才删文件夹（部分取代 0096、0097，负责人 2026-12-18 确认） | 生效 |
 | [0123](0123-agent-settings-by-agent.md) | 去掉 Agent 配置组合：输入框一个“Agent · 模型”两栏菜单（模型按额度分组，Agent 设备并入），任务页跨额度灰掉并可“用它新开任务”；「Agent 配置」按 Agent 左右分栏，含模型（跟账号走，`account_agent_prefs`）、启动环境、技能、MCP；技能和 MCP 启用、宿主机开关按 Agent；组合表和接口这一版就删（取代 0090，部分取代 0082、0114 第 4 条、0116） | 生效 |
-| [0124](0124-plan-request-input.md) | Claude Code 2.1.327 请求批准 `ExitPlanMode` 时不带 `input`：适配器按 `tool_use_id` 用前面那次工具调用的 `input` 补上审批请求（最近 32 次）；假 Agent 同样不带，和真实程序一致 |
-| [0125](0125-background-subagent-result.md) | 后台子 agent 的结果是它随 `task_finished` 交回的结论，不是 `Agent` 调用立刻返回的启动回执；结论前面 Claude Code 写给模型的 `[harness: …]` 在适配器里去掉；同步子 agent 不变 |
-| [0126](0126-credential-folders-not-remembered.md) | 「以后都允许读」不建议 `.ssh`、`.aws`、`.claude`、`.gemini`、`.rift`、`Library/Keychains` 等凭证目录；`Library` 和 `.config` 只建议文件所在的目录；其他照旧（修改 0115 第 2 条的取法，负责人确认） |
+| [0124](0124-plan-request-input.md) | Claude Code 2.1.327 请求批准 `ExitPlanMode` 时不带 `input`：适配器按 `tool_use_id` 用前面那次工具调用的 `input` 补上审批请求（最近 32 次）；假 Agent 同样不带，和真实程序一致 | 生效 |
+| [0125](0125-background-subagent-result.md) | 后台子 agent 的结果是它随 `task_finished` 交回的结论，不是 `Agent` 调用立刻返回的启动回执；结论前面 Claude Code 写给模型的 `[harness: …]` 在适配器里去掉；同步子 agent 不变 | 生效 |
+| [0126](0126-credential-folders-not-remembered.md) | 「以后都允许读」不建议 `.ssh`、`.aws`、`.claude`、`.gemini`、`.rift`、`Library/Keychains` 等凭证目录；`Library` 和 `.config` 只建议文件所在的目录；其他照旧（修改 0115 第 2 条的取法，负责人确认） | 生效 |
