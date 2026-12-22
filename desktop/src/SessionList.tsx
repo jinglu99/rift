@@ -90,6 +90,8 @@ export type RowContext = {
   editing: string | null;
   deviceName: (device: string) => string;
   deviceOnline: (device: string) => boolean;
+  // The tasks being deleted, by key.
+  deleting: ReadonlySet<string>;
   // The title of the task this one was forked from; '' when that task is gone.
   forkedFrom: (t: DeviceTask) => string | undefined;
   onSelect: (key: string) => void;
@@ -123,8 +125,9 @@ export function SessionRow({
     );
   const finished = t.status === 'idle' || t.status === 'interrupted';
   const from = c.forkedFrom(t);
+  const going = c.deleting.has(t.key);
   const sub = subtitle(t, c.me, row.offline);
-  const parts: [string, ReactNode][] = [];
+  let parts: [string, ReactNode][] = [];
   if (row.project !== undefined) parts.push(['project', row.project]);
   if (row.device !== undefined)
     parts.push([
@@ -147,9 +150,10 @@ export function SessionRow({
       'sub',
       <span className={t.status === 'error' ? 'er' : undefined}>{sub}</span>,
     ]);
+  if (going) parts = [['sub', '正在删除…']];
   return (
     <button
-      className={`item${on}${row.offline ? ' off' : finished ? ' muted' : ''}`}
+      className={`item${on}${row.offline || going ? ' off' : finished ? ' muted' : ''}`}
       title={row.offline ? '设备离线' : undefined}
       onClick={() => c.onSelect(t.key)}
       onContextMenu={(e) => {

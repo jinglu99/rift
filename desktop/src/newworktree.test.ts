@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   canCarry,
+  deleteOptions,
   worktreeArchiveNote,
   worktreeHint,
   worktreeRequest,
 } from './newworktree';
-import type { WorktreeOptions } from '../../shared/types';
+import type { WorktreeOptions, WorktreeStatus } from '../../shared/types';
 
 const opts = (o: Partial<WorktreeOptions> = {}): WorktreeOptions => ({
   ok: true,
@@ -116,5 +117,39 @@ describe('worktreeArchiveNote', () => {
         blocker: '还有 1 个任务在用这个 worktree，不能删除',
       }),
     ).toBe('还有 1 个任务在用这个 worktree，不能删除');
+  });
+});
+
+describe('a worktree nothing is known of yet', () => {
+  it('stays, and the dialog says so', () => {
+    expect(worktreeArchiveNote(null, '')).toBe('正在检查这个目录…');
+    expect(worktreeArchiveNote(null, '只有设备主人能删除 worktree')).toBe(
+      '目录会留着：只有设备主人能删除 worktree',
+    );
+  });
+});
+
+describe('deleteOptions', () => {
+  const st = (o: Partial<WorktreeStatus> = {}): WorktreeStatus => ({
+    exists: true,
+    has_changes: false,
+    branch_merged: false,
+    ...o,
+  });
+
+  it('leaves the worktree alone unless it was picked and can go', () => {
+    expect(deleteOptions(false, st())).toEqual({});
+    expect(deleteOptions(true, null)).toEqual({});
+    expect(deleteOptions(true, st({ blocker: '还有任务在用' }))).toEqual({});
+  });
+  it('keeps changes that were not there when the user agreed', () => {
+    expect(deleteOptions(true, st())).toEqual({
+      worktree: true,
+      keepDirty: true,
+    });
+    expect(deleteOptions(true, st({ has_changes: true }))).toEqual({
+      worktree: true,
+      keepDirty: false,
+    });
   });
 });

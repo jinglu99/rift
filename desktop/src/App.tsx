@@ -26,7 +26,7 @@ import { projectsToLoad } from './remoteprojects';
 import { TaskView } from './TaskView';
 import { isWeb } from './platform';
 import { SearchDialog, type SearchScope } from './SearchDialog';
-import { loadHidden, setHidden } from './hidden';
+import { loadHidden, setHidden, wholeProject } from './hidden';
 import {
   type Context,
   loadEnabled,
@@ -39,16 +39,16 @@ import type { ProjectRef } from './Projects';
 import type { ServiceState } from './rift';
 import { useHistory } from './history';
 import { Icon } from './Icon';
+import { departed } from '../../shared/lastseen';
 import { unlisted, useLastSeen } from './lastseen';
 import { useTaskActions } from './taskactions';
-import { projectNamer } from '../../shared/projects';
+import { type ListedProject, projectNamer } from '../../shared/projects';
 import { placeKey, placesOf, sameProjects } from '../../shared/sameproject';
 import { needsYou } from '../../shared/sessionlist';
 import { agentHosts, taskAgentHost } from '../../shared/agentchoice';
 import type { ModelPick } from '../../shared/agentpick';
 import { CHAT } from '../../shared/chat';
 import { forEachTask } from '../../shared/bulk';
-import { sortDevices } from '../../shared/devices';
 import type {
   AccessibleDevice,
   Device,
@@ -83,7 +83,16 @@ export function App() {
   const [devices, setDevices] = useState<Device[]>([]);
   const [service, setService] = useState<ServiceState>({ state: 'starting' });
   const [notice, setNotice] = useState('');
+  // The projects of each device as it listed them; settings changes these. lastProjects are those of devices that have
+  // not answered since the start, as last seen: enough for the list, not to be edited.
   const [projects, setProjects] = useState<Record<string, Project[]>>({});
+  const [lastProjects, setLastProjects] = useState<
+    Record<string, ListedProject[]>
+  >({});
+  const listed = useMemo(
+    () => ({ ...lastProjects, ...projects }),
+    [lastProjects, projects],
+  );
   const [hidden, setHiddenKeys] = useState(() =>
     loadHidden(window.localStorage),
   );
@@ -91,14 +100,13 @@ export function App() {
   const [notifyOn, setNotifyOn] = useState(() =>
     loadEnabled(window.localStorage),
   );
-  // n remounts the page so a new preset or project to open takes effect even when it is already showing.
+  // Where the new-task page starts, and with what; each new one is another object.
   const [draft, setDraft] = useState<{
-    n: number;
-    device: string;
+    device?: string;
     workdir?: string;
     pick?: ModelPick;
     prompt?: string;
-  }>({ n: 0, device: '' });
+  }>({});
   // n remounts the dialog so each opening starts empty with its own scope.
   const [search, setSearch] = useState<{
     n: number;
@@ -200,12 +208,9 @@ export function App() {
     return () => clearInterval(t);
   }, [online, settings !== null, loggedInAt]);
 
-  // Devices whose projects came from the device itself, not from what was last seen of it.
-  const projectsFrom = useRef(new Set<string>());
   const loadProjects = useCallback(async (device: string) => {
     const r = await window.rift.projects(device);
     if (!r.ok) return null;
-    projectsFrom.current.add(device);
     setProjects((p) => ({ ...p, [device]: r.data }));
     return r.data;
   }, []);
@@ -220,11 +225,7 @@ export function App() {
   projectsNow.current = projects;
   useEffect(() => {
     if (!online) return;
-    for (const id of projectsToLoad(
-      devices,
-      projectsNow.current,
-      projectsFrom.current,
-    ))
+    for (const id of projectsToLoad(devices, projectsNow.current))
       void loadProjects(id);
   }, [online, devices, loadProjects]);
   // Names and groups may have been changed from another client while this window was in the background.
@@ -233,7 +234,7 @@ export function App() {
     const again = () => {
       if (!online || Date.now() - refreshed.current < 30_000) return;
       refreshed.current = Date.now();
-      for (const id of projectsFrom.current)
+      for (const id of Object.keys(projects))
         if (deviceOnline(id)) void loadProjects(id);
     };
     window.addEventListener('focus', again);
@@ -263,16 +264,9 @@ export function App() {
       ),
     );
 
-  // newTask opens the new-task page, afresh when it is to start somewhere else than it does now.
+  // newTask opens the new-task page, for a device and project when they are given.
   const newTask = (device?: string, workdir?: string) => {
-    setDraft((d) => ({
-      n:
-        workdir || (device !== undefined && device !== d.device)
-          ? d.n + 1
-          : d.n,
-      device: device ?? '',
-      workdir,
-    }));
+    setDraft({ device, workdir });
     select(null);
   };
   // With one device in the list, a new task is for that one.
@@ -290,11 +284,11 @@ export function App() {
   const lastNames = useLastSeen({
     user: account ? (account.logged_in ? me : '') : undefined,
     tasks: state.tasks,
-    projects,
+    projects: listed,
     deviceName: (id) => deviceName(id),
     onRestore: (seen) => {
       dispatch({ type: 'restore', tasks: seen.tasks });
-      setProjects((p) => ({ ...seen.projects, ...p }));
+      setLastProjects(seen.projects);
     },
   });
   const deviceName = useCallback(
@@ -315,16 +309,15 @@ export function App() {
   );
   const tasks = useMemo(() => Object.values(state.tasks), [state.tasks]);
   const order = useMemo(
-    () =>
-      deviceOrder(devices, unlisted(state.tasks, projects, devices), isWeb()),
-    [devices, state.tasks, projects],
+    () => deviceOrder(devices, unlisted(state.tasks, listed, devices), isWeb()),
+    [devices, state.tasks, listed],
   );
   // This device's own id, which other devices' projects are put together with.
   const self =
     info?.device_id ?? devices.find((d) => d.local)?.info.device_id ?? '';
   const same = useMemo(
-    () => sameProjects(placesOf(tasks, projects), order, self),
-    [tasks, projects, order, self],
+    () => sameProjects(placesOf(tasks, listed), order, self),
+    [tasks, listed, order, self],
   );
   // A device that is gone from the list takes the filter with it.
   const only =
@@ -335,23 +328,22 @@ export function App() {
   // The device list can be short right after riftd starts, so rift-server is asked before anything is forgotten.
   const serverOnline = !!account?.server_online;
   useEffect(() => {
-    const ids = unlisted(state.tasks, projects, devices);
+    const ids = unlisted(state.tasks, listed, devices);
     if (!serverOnline || ids.length === 0) return;
     let live = true;
     void window.rift
       .server<AccessibleDevice[]>('GET', 'accessible-devices')
       .then((r) => {
-        if (!live || !r.ok) return;
-        const left = ids.filter(
-          (id) => !r.data.some((d) => d.device_id === id),
-        );
+        if (!live) return;
+        const left = departed(ids, r.ok ? r.data : null);
+        if (left.length === 0) return;
         for (const device of left) dispatch({ type: 'forget', device });
-        if (left.length)
-          setProjects((p) =>
-            Object.fromEntries(
-              Object.entries(p).filter(([id]) => !left.includes(id)),
-            ),
+        const others = <T,>(p: Record<string, T>) =>
+          Object.fromEntries(
+            Object.entries(p).filter(([id]) => !left.includes(id)),
           );
+        setProjects(others);
+        setLastProjects(others);
       });
     return () => {
       live = false;
@@ -429,7 +421,7 @@ export function App() {
     !!selected &&
     !task &&
     !!state.gone[selected] &&
-    actions.deleting !== selected;
+    !actions.deleting.has(selected);
   // A device that is offline cannot answer; its task loads once it is back.
   const history = useHistory(
     taskOnline ? task : undefined,
@@ -454,7 +446,7 @@ export function App() {
   // also picks up edits made on another device.
   useEffect(() => {
     if (!inSettings) void reloadPrefs();
-  }, [inSettings, online, serverOnline, draft.n, reloadPrefs]);
+  }, [inSettings, online, serverOnline, draft, reloadPrefs]);
 
   const sidebar = (
     <Sidebar
@@ -471,6 +463,7 @@ export function App() {
       onSelect={select}
       onRename={(t, title) => void rename(t, title)}
       onAct={actions.act}
+      deleting={actions.deleting}
       onArchiveAll={(list) => void archiveMany(list)}
       onNew={newTaskHere}
       onNewIn={newTask}
@@ -512,7 +505,7 @@ export function App() {
           onBack={() => setSettings(null)}
           waiting={waiting}
           hidden={hidden}
-          onUnhide={(p) => hide([p], false)}
+          onUnhide={(p) => hide(wholeProject(same, p), false)}
           notify={notifyOn}
           onNotify={(on) => setNotifyOn(saveEnabled(window.localStorage, on))}
           info={info}
@@ -523,6 +516,7 @@ export function App() {
           account={account}
           onAccountChanged={() => window.location.reload()}
           projects={projects}
+          listed={listed}
           order={order}
           self={self}
           deviceName={deviceName}
@@ -552,13 +546,12 @@ export function App() {
             openSettings({ cat: 'agents', agent, host: task.device })
           }
           onNewTask={(pick, prompt) => {
-            setDraft((d) => ({
-              n: d.n + 1,
+            setDraft({
               device: task.device,
               workdir: task.chat ? CHAT : task.workdir,
               pick,
               prompt,
-            }));
+            });
             select(null);
           }}
         />
@@ -578,7 +571,6 @@ export function App() {
       {!task && !deleted && (
         <div style={{ display: inSettings ? 'none' : 'contents' }}>
           <NewTask
-            key={draft.n}
             initial={draft}
             info={info}
             devices={devices}
@@ -601,13 +593,9 @@ export function App() {
         <SearchDialog
           key={search.n}
           scope={search.scope}
-          devices={[
-            ...(isWeb() ? [] : [{ id: '', name: '本机' }]),
-            ...sortDevices(devices)
-              .filter((d) => d.online && !d.local)
-              .map((d) => ({ id: d.info.device_id, name: d.info.name })),
-          ]}
-          projectName={projectNamer(projects)}
+          devices={order.map((id) => ({ id, online: deviceOnline(id) }))}
+          deviceName={deviceName}
+          projectName={projectNamer(listed)}
           onClose={() => setSearch(null)}
           onOpen={(key, seq) => {
             setSearch(null);

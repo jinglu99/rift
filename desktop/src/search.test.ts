@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { highlight, jumpTarget, merge } from './search';
+import { asked, highlight, jumpTarget, merge } from './search';
 import { conversation } from '../../shared/state';
 import type { Event, TaskSearchHit } from '../../shared/types';
 
@@ -24,6 +24,32 @@ describe('highlight', () => {
     expect(highlight('首页', '登录')).toEqual([{ text: '首页', mark: false }]);
     expect(highlight('首页', '  ')).toEqual([{ text: '首页', mark: false }]);
     expect(highlight('', 'x')).toEqual([]);
+  });
+});
+
+describe('asked', () => {
+  const devices = [
+    { id: '', online: true },
+    { id: 'd1', online: true },
+    { id: 'd2', online: false },
+  ];
+  const at = (device: string) => ({ device, path: '/w' });
+
+  it('is every device that is online', () => {
+    expect(asked(devices, null)).toEqual({ ask: ['', 'd1'], away: [] });
+  });
+  it('is where the project is, and says which of those cannot be asked', () => {
+    expect(asked(devices, [at('d1'), at('d2')])).toEqual({
+      ask: ['d1'],
+      away: ['d2'],
+    });
+    expect(asked(devices, [at('d2')])).toEqual({ ask: [], away: ['d2'] });
+  });
+  it('counts a device that left the list as one that cannot be asked, once', () => {
+    expect(asked(devices, [at('d9'), at('d9'), at('')])).toEqual({
+      ask: [''],
+      away: ['d9'],
+    });
   });
 });
 

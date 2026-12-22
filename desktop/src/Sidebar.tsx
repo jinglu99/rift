@@ -60,6 +60,8 @@ export function Sidebar(props: {
   onSelect: (key: string) => void;
   onRename: (task: DeviceTask, title: string) => void;
   onAct: (task: DeviceTask, action: TaskAction) => void;
+  // The tasks being deleted, by key.
+  deleting: ReadonlySet<string>;
   onArchiveAll: (tasks: DeviceTask[]) => void;
   onNew: () => void;
   // Opens new task with the device, and the project when given, already chosen.
@@ -142,6 +144,7 @@ export function Sidebar(props: {
     editing,
     deviceName,
     deviceOnline: online,
+    deleting: props.deleting,
     forkedFrom,
     onSelect: props.onSelect,
     onMenu: (t, x, y) => setMenu({ kind: 'task', key: t.key, x, y }),

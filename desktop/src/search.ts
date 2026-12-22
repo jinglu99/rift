@@ -21,6 +21,21 @@ export function highlight(text: string, q: string): Segment[] {
   return out;
 }
 
+// asked says which devices to search: those that are online, for a project those it is on. away are the project's
+// devices that cannot be asked now, so that finding nothing is not taken for there being nothing.
+export function asked(
+  devices: { id: string; online: boolean }[],
+  places: { device: string }[] | null,
+): { ask: string[]; away: string[] } {
+  const online = devices.filter((d) => d.online).map((d) => d.id);
+  if (!places) return { ask: online, away: [] };
+  const on = [...new Set(places.map((p) => p.device))];
+  return {
+    ask: online.filter((id) => on.includes(id)),
+    away: on.filter((id) => !online.includes(id)),
+  };
+}
+
 export type DeviceResult = { hits?: TaskSearchHit[]; error?: string };
 export type SearchRow = { device: string; hit: TaskSearchHit };
 

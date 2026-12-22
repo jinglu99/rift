@@ -3,6 +3,7 @@ import type {
   WorktreeOptions,
   WorktreeStatus,
 } from '../../shared/types';
+import type { DeleteOptions } from './routes';
 
 export type WorktreeChoice = {
   on: boolean;
@@ -41,8 +42,13 @@ export function worktreeHint(
   return `在新分支的独立目录里工作，放在 ${opts.root ?? ''}`;
 }
 
-// What the archive dialog says about deleting a worktree task's worktree.
-export function worktreeArchiveNote(st: WorktreeStatus): string {
+// What the dialogs that archive or delete a worktree's task say about its worktree; st is null until riftd has told, and
+// for good when it will not (why): the worktree stays then.
+export function worktreeArchiveNote(
+  st: WorktreeStatus | null,
+  why = '',
+): string {
+  if (!st) return why ? `目录会留着：${why}` : '正在检查这个目录…';
   if (st.blocker) return st.blocker;
   if (!st.exists) return 'worktree 目录已经不在了。';
   const parts: string[] = [];
@@ -55,3 +61,16 @@ export function worktreeArchiveNote(st: WorktreeStatus): string {
     );
   return parts.join('');
 }
+
+export const canDeleteWorktree = (st: WorktreeStatus | null) =>
+  !!st && !st.blocker;
+
+// deleteOptions is what to ask riftd for when the user picked the worktree to go too, or did not. Changes made after
+// the dialog was shown are not what the user agreed to lose.
+export const deleteOptions = (
+  picked: boolean,
+  st: WorktreeStatus | null,
+): DeleteOptions =>
+  picked && st && canDeleteWorktree(st)
+    ? { worktree: true, keepDirty: !st.has_changes }
+    : {};

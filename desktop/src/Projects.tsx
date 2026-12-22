@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { PageHead } from './PageHead';
 import { categoryDesc } from './settingsnav';
 import { sortDevices } from '../../shared/devices';
-import { projectLabels } from '../../shared/projects';
+import { type ListedProject, projectLabels } from '../../shared/projects';
 import type {
   AgentKind,
   AgentStartupEnv,
@@ -201,7 +201,7 @@ export function ProjectSettings(props: {
   device: string;
   deviceName?: string;
   // Every device's projects, their order and this device's own id, for choosing who lists show this one with.
-  projects: Record<string, Project[] | undefined>;
+  listed: Record<string, ListedProject[] | undefined>;
   order: string[];
   self: string;
   nameOf: (device: string) => string;
@@ -227,7 +227,7 @@ export function ProjectSettings(props: {
     project,
     device,
     group: group ?? project.group ?? { mode: 'auto' },
-    projects: props.projects,
+    projects: props.listed,
     order: props.order,
     self: props.self,
     deviceName: props.nameOf,

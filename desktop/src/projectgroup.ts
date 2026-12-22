@@ -4,19 +4,20 @@ import {
   placesOf,
   sameProjects,
 } from '../../shared/sameproject';
-import type { Project, ProjectGroup } from '../../shared/types';
+import type { ListedProject } from '../../shared/projects';
+import type { ProjectGroup } from '../../shared/types';
 import type { MenuEntry } from './Menu';
 
-const sameName = (a: Project, b: Project) =>
+const sameName = (a: ListedProject, b: ListedProject) =>
   a.name.toLowerCase() === b.name.toLowerCase();
 
 // groupSetting is what a project's page says and offers about who task lists show it together with (decision 0130).
 export function groupSetting(p: {
-  project: Project;
+  project: ListedProject;
   device: string;
   // The way to group chosen on the page, which may not be saved yet.
   group: ProjectGroup;
-  projects: Record<string, Project[] | undefined>;
+  projects: Record<string, ListedProject[] | undefined>;
   order: string[];
   // This device's own id, by which other devices store its projects.
   self: string;

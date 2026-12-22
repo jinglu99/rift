@@ -2,12 +2,9 @@ import { useState } from 'react';
 import { deletePrompt } from '../../shared/deletion';
 import type { DeviceTask } from '../../shared/state';
 import { ConfirmDialog } from './ConfirmDialog';
-import {
-  canDeleteWorktree,
-  useWorktreeStatus,
-  WorktreeChoice,
-} from './WorktreeArchiveDialog';
+import { deleteOptions } from './newworktree';
 import type { DeleteOptions } from './routes';
+import { useWorktreeStatus, WorktreeChoice } from './WorktreeArchiveDialog';
 
 // Asks before a task is deleted, naming what goes with it (decision 0129).
 export function DeleteDialog(props: {
@@ -19,9 +16,8 @@ export function DeleteDialog(props: {
 }) {
   const { task } = props;
   const p = deletePrompt(task, props.tasks, props.me);
-  const st = useWorktreeStatus(task, p.worktree);
+  const worktree = useWorktreeStatus(task, p.worktree);
   const [checked, setChecked] = useState(false);
-  const worktree = checked && canDeleteWorktree(st);
   return (
     <ConfirmDialog
       danger
@@ -34,18 +30,13 @@ export function DeleteDialog(props: {
         </>
       }
       confirmLabel="删除"
-      onConfirm={() =>
-        props.onConfirm(
-          // Changes made after this was asked are not what the user agreed to lose.
-          worktree ? { worktree, keepDirty: !st?.has_changes } : {},
-        )
-      }
+      onConfirm={() => props.onConfirm(deleteOptions(checked, worktree.status))}
       onCancel={props.onCancel}
     >
-      {st && (
+      {p.worktree && (
         <WorktreeChoice
           task={task}
-          status={st}
+          worktree={worktree}
           checked={checked}
           onChange={setChecked}
         />

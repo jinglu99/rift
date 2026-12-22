@@ -1,30 +1,34 @@
+import type { ListedProject } from './projects';
 import { type DeviceTask, taskKey } from './state';
-import type { Project, Task } from './types';
+import type { AccessibleDevice, Project, Task } from './types';
 
 // What this client last saw of the account's other devices, so their tasks still show while they are offline
 // (decision 0130): the tasks and projects as listed, no conversations.
 type Stored = {
   user: string;
-  devices: Record<string, { name: string; tasks: Task[]; projects: Project[] }>;
+  devices: Record<
+    string,
+    { name: string; tasks: Task[]; projects: ListedProject[] }
+  >;
 };
 
 export type LastSeen = {
   tasks: DeviceTask[];
-  projects: Record<string, Project[]>;
+  projects: Record<string, ListedProject[]>;
   names: Record<string, string>;
 };
 
 // Scripts and environment stay on their device: people put keys in them.
-const listed = (p: Project): Project => {
-  const { agent_startup_env: _, ...rest } = p;
-  return { ...rest, init_script: '' };
+const listed = (p: Partial<Project> & ListedProject): ListedProject => {
+  const { init_script: _, agent_startup_env: _env, ...rest } = p;
+  return rest;
 };
 
 // pack turns what is known of the other devices ('' is this one) into text to store.
 export function pack(
   user: string,
   tasks: DeviceTask[],
-  projects: Record<string, Project[] | undefined>,
+  projects: Record<string, ListedProject[] | undefined>,
   name: (device: string) => string,
 ): string {
   const devices: Stored['devices'] = {};
@@ -58,4 +62,74 @@ export function unpack(raw: string | null, user: string): LastSeen | null {
       out.tasks.push({ ...t, device: id, key: taskKey(id, t.id) });
   }
   return out;
+}
+
+// departed are those of ids that rift-server does not list any more; nobody while it has not answered (null).
+export const departed = (ids: string[], listed: AccessibleDevice[] | null) =>
+  listed ? ids.filter((id) => !listed.some((d) => d.device_id === id)) : [];
+
+export const LAST_SEEN_KEY = 'rift.lastseen';
+const saveEvery = 2_000;
+
+// localStorage, or AsyncStorage on the phone.
+export type Store = {
+  getItem(key: string): string | null | Promise<string | null>;
+  setItem(key: string, value: string): unknown;
+  removeItem(key: string): unknown;
+};
+
+const quietly = async <T>(fn: () => T): Promise<Awaited<T> | null> => {
+  try {
+    return await fn();
+  } catch {
+    // The list still shows for this session when storage is full or unavailable.
+    return null;
+  }
+};
+
+// Keeper stores what this client last saw, for the account that is logged in. Without a store it keeps nothing: the web
+// may be open on somebody else's computer (decision 0130).
+export class Keeper {
+  // Whose list has been read back: storing before that would replace it with what is known so far.
+  private user = '';
+  private turn = 0;
+  private text?: (user: string) => string;
+  private stored: string | null = null;
+  private timer?: ReturnType<typeof setTimeout>;
+
+  constructor(private readonly store: Store | null) {}
+
+  // open reads back the list of user; '' is nobody, whose list is deleted.
+  async open(user: string): Promise<LastSeen | null> {
+    const turn = ++this.turn;
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.text = undefined;
+    this.user = '';
+    const { store } = this;
+    if (!store) return null;
+    if (!user) {
+      await quietly(() => store.removeItem(LAST_SEEN_KEY));
+      return null;
+    }
+    const raw = await quietly(() => store.getItem(LAST_SEEN_KEY));
+    if (turn !== this.turn) return null;
+    this.user = user;
+    this.stored = raw;
+    if (this.text) this.changed(this.text);
+    return unpack(raw, user);
+  }
+
+  // changed stores what text gives a moment later, when more may have changed.
+  changed(text: (user: string) => string) {
+    this.text = text;
+    if (!this.store || !this.user || this.timer) return;
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      const raw = this.text?.(this.user) ?? '';
+      if (raw === this.stored) return;
+      this.stored = raw;
+      void quietly(() => this.store?.setItem(LAST_SEEN_KEY, raw));
+    }, saveEvery);
+  }
 }

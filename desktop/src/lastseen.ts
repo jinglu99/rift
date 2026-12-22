@@ -1,17 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { type LastSeen, pack, unpack } from '../../shared/lastseen';
+import { Keeper, type LastSeen, pack } from '../../shared/lastseen';
+import type { ListedProject } from '../../shared/projects';
 import type { DeviceTask } from '../../shared/state';
-import type { Device, Project } from '../../shared/types';
+import type { Device } from '../../shared/types';
 import { isWeb } from './platform';
 
-export const LAST_SEEN_KEY = 'rift.lastseen';
-const saveEvery = 2_000;
-
-type Projects = Record<string, Project[]>;
+type Projects = Record<string, ListedProject[]>;
 
 // useLastSeen brings back what this desktop last saw of the account's other devices, for as long as they are offline,
-// and keeps it up to date for the next start. The web keeps nothing: it may be open on somebody else's computer
-// (decision 0130). It returns the devices' names from last time.
+// and keeps it up to date for the next start. It returns the devices' names from last time.
 export function useLastSeen(p: {
   // undefined until the account is known, '' when nobody is logged in.
   user: string | undefined;
@@ -21,49 +18,27 @@ export function useLastSeen(p: {
   onRestore: (seen: LastSeen) => void;
 }): Record<string, string> {
   const { user, tasks, projects } = p;
+  const [keeper] = useState(
+    () => new Keeper(isWeb() ? null : window.localStorage),
+  );
   const [names, setNames] = useState<Record<string, string>>({});
-  // Whose list has been read back: saving before that would replace it with what is known so far.
-  const [reader, setReader] = useState('');
+  const now = useRef(p);
+  now.current = p;
   useEffect(() => {
-    if (isWeb() || user === undefined) return;
-    const seen = user ? unpack(read(), user) : null;
-    if (seen) {
+    if (user === undefined) return;
+    void keeper.open(user).then((seen) => {
+      if (!seen) return;
       setNames(seen.names);
-      p.onRestore(seen);
-    }
-    if (!user) window.localStorage.removeItem(LAST_SEEN_KEY);
-    setReader(user);
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- once per account
-  }, [user]);
-
-  const save = useRef(() => {});
-  save.current = () =>
-    write(pack(reader, Object.values(tasks), projects, p.deviceName));
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+      now.current.onRestore(seen);
+    });
+  }, [keeper, user]);
   useEffect(() => {
-    if (!reader) return;
-    timer.current ??= setTimeout(() => {
-      timer.current = undefined;
-      save.current();
-    }, saveEvery);
-  }, [reader, tasks, projects]);
+    keeper.changed((who) => {
+      const { tasks, projects, deviceName } = now.current;
+      return pack(who, Object.values(tasks), projects, deviceName);
+    });
+  }, [keeper, user, tasks, projects]);
   return names;
-}
-
-function read(): string | null {
-  try {
-    return window.localStorage.getItem(LAST_SEEN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function write(raw: string) {
-  try {
-    if (raw !== read()) window.localStorage.setItem(LAST_SEEN_KEY, raw);
-  } catch {
-    // The list still shows for this session when storage is full or unavailable.
-  }
 }
 
 // unlisted names the other devices something is kept of that the device list does not have: they left the account, or

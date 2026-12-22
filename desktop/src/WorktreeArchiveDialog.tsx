@@ -2,40 +2,40 @@ import { useEffect, useState } from 'react';
 import type { WorktreeStatus } from '../../shared/types';
 import type { DeviceTask } from '../../shared/state';
 import { ConfirmDialog } from './ConfirmDialog';
-import { worktreeArchiveNote } from './newworktree';
+import { canDeleteWorktree, worktreeArchiveNote } from './newworktree';
 
-// What deleting the task's worktree would lose; null until known, and for good when riftd refuses to tell a shared user,
-// who may not delete it.
-export function useWorktreeStatus(
-  task: DeviceTask,
-  wanted = true,
-): WorktreeStatus | null {
-  const [st, setSt] = useState<WorktreeStatus | null>(null);
+type Worktree = { status: WorktreeStatus | null; error: string };
+
+// useWorktreeStatus asks what deleting the task's worktree would lose; riftd refuses to tell a shared user, who may not
+// delete it.
+export function useWorktreeStatus(task: DeviceTask, wanted = true): Worktree {
+  const [got, setGot] = useState<Worktree>({ status: null, error: '' });
   const { device, id } = task;
   useEffect(() => {
     if (!wanted) return;
     let live = true;
     void window.rift.worktreeStatus(device, id).then((r) => {
-      if (live && r.ok) setSt(r.data);
+      if (!live) return;
+      setGot(
+        r.ok ? { status: r.data, error: '' } : { status: null, error: r.error },
+      );
     });
     return () => {
       live = false;
     };
   }, [device, id, wanted]);
-  return st;
+  return got;
 }
-
-export const canDeleteWorktree = (st: WorktreeStatus | null) =>
-  !!st && !st.blocker;
 
 // The question whether the worktree goes too, for the dialogs that archive or delete its task.
 export function WorktreeChoice(props: {
   task: DeviceTask;
-  status: WorktreeStatus;
+  worktree: Worktree;
   checked: boolean;
   onChange: (checked: boolean) => void;
 }) {
-  const can = canDeleteWorktree(props.status);
+  const { status, error } = props.worktree;
+  const can = canDeleteWorktree(status);
   return (
     <div className="wt-choice">
       <label className={`init-opt${can ? '' : ' off'}`}>
@@ -48,7 +48,7 @@ export function WorktreeChoice(props: {
         同时删除 worktree 目录
       </label>
       <div className="dialog-path">{props.task.workdir}</div>
-      <div className="fork-opt-s">{worktreeArchiveNote(props.status)}</div>
+      <div className="fork-opt-s">{worktreeArchiveNote(status, error)}</div>
     </div>
   );
 }
@@ -60,9 +60,9 @@ export function WorktreeArchiveDialog(props: {
   onCancel: () => void;
 }) {
   const { task } = props;
-  const st = useWorktreeStatus(task);
+  const worktree = useWorktreeStatus(task);
   const [checked, setChecked] = useState(false);
-  const del = checked && canDeleteWorktree(st);
+  const del = checked && canDeleteWorktree(worktree.status);
   return (
     <ConfirmDialog
       title={`归档「${task.title}」？`}
@@ -71,14 +71,12 @@ export function WorktreeArchiveDialog(props: {
       onConfirm={() => props.onConfirm(del)}
       onCancel={props.onCancel}
     >
-      {st && (
-        <WorktreeChoice
-          task={task}
-          status={st}
-          checked={checked}
-          onChange={setChecked}
-        />
-      )}
+      <WorktreeChoice
+        task={task}
+        worktree={worktree}
+        checked={checked}
+        onChange={setChecked}
+      />
     </ConfirmDialog>
   );
 }

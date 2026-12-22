@@ -1,5 +1,9 @@
 import type { Project } from './types';
 
+// A project as lists show it. What a client remembers of a device it cannot reach is only this: without the script and
+// the environment it must not be shown, or saved, as the project itself.
+export type ListedProject = Omit<Project, 'init_script' | 'agent_startup_env'>;
+
 // How many theme colors letter icons cycle through; clients map 0..TONES-1 to their palette.
 export const TONES = 5;
 
@@ -20,7 +24,7 @@ export const pathTail = (path: string) =>
     .join('/');
 
 // Display label per path: names repeated on the same device get "名称 · 路径最后两段".
-export function projectLabels(projects: Project[]): Map<string, string> {
+export function projectLabels(projects: ListedProject[]): Map<string, string> {
   const count = new Map<string, number>();
   for (const p of projects) count.set(p.name, (count.get(p.name) ?? 0) + 1);
   return new Map(
@@ -42,7 +46,7 @@ export function sortProjects(projects: Project[]): Project[] {
 
 // Looks up the label of a task directory among the projects of its device ('' is this device).
 export function projectNamer(
-  byDevice: Record<string, Project[] | undefined>,
+  byDevice: Record<string, ListedProject[] | undefined>,
 ): (device: string, workdir: string) => string | undefined {
   const labels = new Map<string, Map<string, string>>();
   return (device, workdir) => {

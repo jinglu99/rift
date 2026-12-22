@@ -26,7 +26,7 @@ import {
 import type { ServiceState } from './rift';
 import type { Reply } from './riftd';
 import { sortDevices } from '../../shared/devices';
-import { projectLabels } from '../../shared/projects';
+import { type ListedProject, projectLabels } from '../../shared/projects';
 import type {
   ChatRoot,
   Device,
@@ -254,6 +254,8 @@ export function SettingsView(props: {
   // Called after logging out: riftd has cleared this account's state.
   onAccountChanged: () => void;
   projects: Record<string, Project[] | undefined>;
+  // Also those of devices that are offline since before the start, as last seen: to group with, not to open.
+  listed: Record<string, ListedProject[] | undefined>;
   // The devices that have projects, in the order to show them, and this device's own id.
   order: string[];
   self: string;
@@ -351,7 +353,7 @@ export function SettingsView(props: {
         project={project}
         device={at.project.device}
         deviceName={deviceName(at.project.device)}
-        projects={props.projects}
+        listed={props.listed}
         order={props.order}
         self={props.self}
         nameOf={props.deviceName}

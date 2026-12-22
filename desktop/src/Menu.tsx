@@ -98,6 +98,8 @@ function Sheet(props: {
   const [pos, setPos] = useState({ left: props.x, top: props.y });
   const [sub, setSub] = useState<{ item: MenuItem; at: DOMRect } | null>(null);
   const opened = useRef<HTMLButtonElement | null>(null);
+  const turning = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(turning.current), []);
   useLayoutEffect(() => {
     const r = ref.current?.getBoundingClientRect();
     if (!r) return;
@@ -112,6 +114,14 @@ function Sheet(props: {
   const open = (item: MenuItem, el: HTMLButtonElement) => {
     opened.current = el;
     setSub({ item, at: el.getBoundingClientRect() });
+  };
+  // The way into an open submenu crosses the items below the one that opened it, so those wait a moment.
+  const hover = (item: MenuItem, el: HTMLButtonElement) => {
+    clearTimeout(turning.current);
+    const turn = () => (item.sub ? open(item, el) : setSub(null));
+    if (sub && sub.item.label !== item.label)
+      turning.current = setTimeout(turn, 250);
+    else turn();
   };
   const onKey = (e: ReactKeyboardEvent) => {
     const list = buttons(ref.current);
@@ -157,9 +167,7 @@ function Sheet(props: {
               aria-expanded={it.sub ? sub?.item.label === it.label : undefined}
               className={it.danger ? 'danger' : undefined}
               disabled={it.disabled}
-              onMouseEnter={(e) =>
-                it.sub ? open(it, e.currentTarget) : setSub(null)
-              }
+              onMouseEnter={(e) => hover(it, e.currentTarget)}
               onClick={(e) => {
                 if (it.sub) {
                   open(it, e.currentTarget);
@@ -198,6 +206,7 @@ function Sheet(props: {
           key={sub.item.label}
           at={sub.at}
           item={sub.item}
+          onEnter={() => clearTimeout(turning.current)}
           onClose={props.onClose}
           onBack={() => {
             setSub(null);
@@ -212,6 +221,7 @@ function Sheet(props: {
 function SubSheet(props: {
   at: DOMRect;
   item: MenuItem;
+  onEnter: () => void;
   onClose: () => void;
   onBack: () => void;
 }) {
@@ -225,7 +235,7 @@ function SubSheet(props: {
       focusFirst(ref.current);
   }, []);
   return (
-    <div ref={ref}>
+    <div ref={ref} onMouseEnter={props.onEnter}>
       <Sheet
         x={props.at.right + 4}
         y={props.at.top - 5}

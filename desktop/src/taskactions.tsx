@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useReducer, useState } from 'react';
 import { chatArchivePrompt, chatFolderUsers } from '../../shared/chat';
 import { deleteReply, leftBehind, tooOld } from '../../shared/deletion';
 import type { DeviceTask } from '../../shared/state';
@@ -8,12 +8,17 @@ import type { DeleteOptions } from './routes';
 import type { TaskAction } from './taskmenu';
 import { WorktreeArchiveDialog } from './WorktreeArchiveDialog';
 
-type Asking =
+export type Asking =
   | { about: 'archive' | 'delete'; task: DeviceTask }
   | { about: 'running'; task: DeviceTask; opt: DeleteOptions };
 
+// line is the questions to ask, the first one on screen. One that comes up later waits: swapping it in would put it
+// under a click meant for the other.
+export const line = (q: Asking[], a: Asking | 'answered'): Asking[] =>
+  a === 'answered' ? q.slice(1) : [...q, a];
+
 // useTaskActions does what the task menus offer, asking first where something is lost. The dialog it returns has to be
-// shown; deleting is the key of the task being deleted.
+// shown; deleting has the keys of the tasks being deleted.
 export function useTaskActions(p: {
   tasks: DeviceTask[];
   me: string;
@@ -23,10 +28,10 @@ export function useTaskActions(p: {
   act: (task: DeviceTask, action: TaskAction) => void;
   archive: (task: DeviceTask) => Promise<string>;
   dialog: ReactNode;
-  deleting: string;
+  deleting: ReadonlySet<string>;
 } {
-  const [asking, setAsking] = useState<Asking | null>(null);
-  const [deleting, setDeleting] = useState('');
+  const [questions, ask] = useReducer(line, []);
+  const [deleting, setDeleting] = useState<ReadonlySet<string>>(new Set());
 
   // archive resolves with what went wrong, or ''.
   const archive = async (
@@ -59,12 +64,11 @@ export function useTaskActions(p: {
       );
   };
   const remove = async (t: DeviceTask, opt: DeleteOptions) => {
-    setAsking(null);
-    setDeleting(t.key);
+    setDeleting((d) => new Set(d).add(t.key));
     const r = await window.rift.deleteTask(t.device, t.id, opt);
     const got = deleteReply(r);
-    setDeleting('');
-    if (got.background) setAsking({ about: 'running', task: t, opt });
+    setDeleting((d) => new Set([...d].filter((key) => key !== t.key)));
+    if (got.background) ask({ about: 'running', task: t, opt });
     else if (got.error) p.onNotice(`没能删除：${got.error}`);
     else {
       p.onDeleted(t);
@@ -79,42 +83,53 @@ export function useTaskActions(p: {
     else if (action === 'unarchive') void setArchived(t, false);
     else if (action === 'archive' && !t.chat && !t.worktree_of)
       void setArchived(t, true);
-    else setAsking({ about: action, task: t });
+    else ask({ about: action, task: t });
   };
 
-  const cancel = () => setAsking(null);
+  const asking = questions[0];
+  const answered = () => ask('answered');
+  // The key keeps what was ticked in one question out of the next.
+  const key = asking && `${asking.about} ${asking.task.key}`;
   const dialog = !asking ? null : asking.about === 'running' ? (
     <DeleteRunningDialog
+      key={key}
       task={asking.task}
-      onCancel={cancel}
-      onConfirm={() =>
-        void remove(asking.task, { ...asking.opt, stopBackground: true })
-      }
+      onCancel={answered}
+      onConfirm={() => {
+        answered();
+        void remove(asking.task, { ...asking.opt, stopBackground: true });
+      }}
     />
   ) : asking.about === 'delete' ? (
     <DeleteDialog
+      key={key}
       task={asking.task}
       tasks={p.tasks}
       me={p.me}
-      onCancel={cancel}
-      onConfirm={(opt) => void remove(asking.task, opt)}
+      onCancel={answered}
+      onConfirm={(opt) => {
+        answered();
+        void remove(asking.task, opt);
+      }}
     />
   ) : asking.task.chat ? (
     <ArchiveChatDialog
+      key={key}
       task={asking.task}
       users={chatFolderUsers(p.tasks, asking.task)}
-      onCancel={cancel}
+      onCancel={answered}
       onConfirm={() => {
-        cancel();
+        answered();
         void setArchived(asking.task, true);
       }}
     />
   ) : (
     <WorktreeArchiveDialog
+      key={key}
       task={asking.task}
-      onCancel={cancel}
+      onCancel={answered}
       onConfirm={(del) => {
-        cancel();
+        answered();
         void setArchived(asking.task, true, del);
       }}
     />

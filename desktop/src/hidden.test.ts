@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { HIDDEN_KEY, hiddenKey, loadHidden, setHidden } from './hidden';
+import { placesOf, sameProjects } from '../../shared/sameproject';
+import type { Project } from '../../shared/types';
+import {
+  HIDDEN_KEY,
+  hiddenKey,
+  loadHidden,
+  setHidden,
+  wholeProject,
+} from './hidden';
+import { aTask } from './testtask';
 
 function memory(init: Record<string, string> = {}) {
   const data = { ...init };
@@ -51,5 +60,25 @@ describe('hidden projects', () => {
       },
     };
     expect(setHidden(s, new Set(), 'dir::/w', true).has('dir::/w')).toBe(true);
+  });
+
+  it('comes back as a whole, with the folders settings does not list', () => {
+    const at = (path: string) => ({ path, name: 'rift' }) as Project;
+    const shared = { ...aTask({ workdir: '/home/rift' }), device: 'd2' };
+    const same = sameProjects(
+      placesOf([{ ...shared, key: 'd2/t1' }], {
+        '': [at('/me/rift'), { ...at('/me/x'), name: 'x' }],
+        d1: [at('/srv/rift')],
+      }),
+      ['', 'd1', 'd2'],
+      'me',
+    );
+    const place = (p: { device: string; path: string }) =>
+      hiddenKey(p.device, p.path);
+    expect(
+      wholeProject(same, { device: 'd1', path: '/srv/rift' }).map(place),
+    ).toEqual(['dir::/me/rift', 'dir:d1:/srv/rift', 'dir:d2:/home/rift']);
+    const gone = { device: 'd1', path: '/gone' };
+    expect(wholeProject(same, gone)).toEqual([gone]);
   });
 });

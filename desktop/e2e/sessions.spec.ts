@@ -218,21 +218,43 @@ test('a project on two devices is one group, until it is set to stand alone', as
   await expect(group.locator('.item .t')).toHaveText(['那边的', '这里的']);
   await expect(group.locator('.item .devtag')).toHaveText(['box', '本机']);
 
-  // With one device picked, only its tasks show and a new one starts there.
+  // With one device picked, only its tasks show and a new one starts there, with what was typed already.
+  await openNewTask(page);
+  await expectPicked(page, '执行设备', '本机');
+  await page.getByLabel('要做的事').fill('先写好的');
   await devices(page).getByRole('button', { name: 'box' }).click();
   await expect(tasks(page).locator('.item .t')).toHaveText(['那边的']);
   await expect(tasks(page).locator('.devtag')).toHaveCount(0);
   await openNewTask(page);
   await expectPicked(page, '执行设备', 'box');
+  await expect(page.getByLabel('要做的事')).toHaveValue('先写好的');
   await devices(page).getByRole('button', { name: '全部' }).click();
   await expect(group.locator('.item')).toHaveCount(2);
 
-  const menu = await openProjectMenu(page, 'proj');
-  await menu.getByRole('menuitem', { name: '项目设置' }).click();
-  await page
-    .getByRole('menu', { name: '项目设置' })
-    .getByRole('menuitem', { name: '本机' })
-    .click();
+  // Hiding takes the project on both devices, and showing one of them again brings both back.
+  let menu = await openProjectMenu(page, 'proj');
+  await menu.getByRole('menuitem', { name: '隐藏项目' }).click();
+  await expect(group).toHaveCount(0);
+  await openSettings(page, '项目');
+  const list = page.getByRole('region', { name: '项目', exact: true });
+  const back = list.getByRole('button', { name: '取消隐藏 proj' });
+  await expect(back).toHaveCount(2);
+  await back.first().click();
+  await expect(back).toHaveCount(0);
+  await page.getByRole('button', { name: '返回任务' }).click();
+  await expect(group.locator('.item')).toHaveCount(2);
+
+  // The mouse crosses 新建任务 on its way to the second device.
+  menu = await openProjectMenu(page, 'proj');
+  await menu.getByRole('menuitem', { name: '项目设置' }).hover();
+  const where = page.getByRole('menu', { name: '项目设置' });
+  const to = (await where
+    .getByRole('menuitem', { name: 'box' })
+    .boundingBox())!;
+  await page.mouse.move(to.x + 20, to.y + to.height / 2, { steps: 12 });
+  // Longer than an item crossed on the way waits before it closes the submenu.
+  await page.waitForTimeout(400);
+  await where.getByRole('menuitem', { name: '本机' }).click();
   const field = page.getByRole('button', {
     name: /^在列表里和谁合成一组/,
   });
@@ -283,4 +305,47 @@ test('the tasks of a device that goes offline stay in the list, also after a res
   await expect(
     page.getByRole('status').filter({ hasText: 'box 离线' }),
   ).toBeVisible();
+
+  // A search in the project says which of its devices was left out.
+  const menu = await openProjectMenu(page, 'proj');
+  await menu.getByRole('menuitem', { name: '搜索任务' }).click();
+  const search = page.getByRole('dialog', { name: '搜索任务' });
+  await search.getByLabel('搜索内容').fill('那边的');
+  await expect(search.getByRole('alert')).toHaveText(
+    'box暂时搜不到：这台设备现在离线',
+  );
+  await page.keyboard.press('Escape');
+
+  // Of its project only what the list needs is remembered, so settings must not offer it to be changed.
+  await openSettings(page, '项目');
+  await page.getByRole('textbox', { name: '搜索设置' }).fill('proj');
+  await expect(
+    page
+      .getByRole('list', { name: '搜索结果' })
+      .getByRole('listitem')
+      .filter({ hasText: '项目 ·' }),
+  ).toHaveText(['proj项目 · desk']);
+});
+
+test('a task deleted while this device was away is gone once it is back', async () => {
+  const r = await launchTwo();
+  const { page, box } = r;
+  await expect(tasks(page).locator('.item .t')).toHaveText([
+    '那边的',
+    '这里的',
+  ]);
+  const [there] = (await riftdCall(box.socket, 'GET', '/v1/tasks'))
+    .data as Task[];
+  await r.stopRiftd();
+  await expect
+    .poll(
+      async () =>
+        (await riftdCall(box.socket, 'DELETE', `/v1/tasks/${there.id}`)).status,
+    )
+    .toBe(200);
+  await expect(tasks(page)).toContainText('那边的');
+  await r.startRiftd();
+  await expect(tasks(page).locator('.item .t')).toHaveText(['这里的'], {
+    timeout: 20_000,
+  });
 });

@@ -225,9 +225,10 @@ export function NewTask(props: {
   onProjects: (device: string) => Promise<Project[] | null>;
   onCreated: (t: Task, device: string) => void;
   // Device and project chosen up front, e.g. from a sidebar group's new task button; a task page's "用它新开任务"
-  // also brings the model and what was typed.
-  initial?: {
-    device: string;
+  // also brings the model and what was typed. A new one while this page is open changes the place and keeps what was
+  // typed; without a device it changes nothing.
+  initial: {
+    device?: string;
     workdir?: string;
     pick?: ModelPick;
     prompt?: string;
@@ -237,11 +238,12 @@ export function NewTask(props: {
   prefs: AgentPrefs[];
   onManageAgent: (agent: AgentKind) => void;
 }) {
-  const [prompt, setPrompt] = useState(props.initial?.prompt ?? '');
-  const [device, setDevice] = useState(props.initial?.device ?? '');
-  const [workdir, setWorkdir] = useState(props.initial?.workdir ?? '');
+  const { initial } = props;
+  const [prompt, setPrompt] = useState(initial.prompt ?? '');
+  const [device, setDevice] = useState(initial.device ?? '');
+  const [workdir, setWorkdir] = useState(initial.workdir ?? '');
   // Once set (by the user or the opener), the choice is kept instead of following the default.
-  const [picked, setPicked] = useState(!!props.initial?.workdir);
+  const [picked, setPicked] = useState(!!initial.workdir);
   const [runInit, setRunInit] = useState(true);
   const [wtOn, setWtOn] = useState(false);
   const [wtBranch, setWtBranch] = useState('');
@@ -253,7 +255,7 @@ export function NewTask(props: {
   const [mode, setMode] = useState<PermissionMode>('auto');
   // userPick is what the user chose here; null follows the last pick or the agent's default (initialPick).
   const [userPick, setUserPick] = useState<ModelPick | null>(
-    props.initial?.pick ?? null,
+    initial.pick ?? null,
   );
   const [last] = useState(lastPick);
   const [providers, setProviders] = useState<ProvidersView | null>(null);
@@ -366,6 +368,15 @@ export function NewTask(props: {
     // Another device's login is listed relative to the execution device, so it is chosen again there.
     setUserPick((p) => (p?.host ? { ...p, host: '' } : p));
   };
+
+  const placed = useRef(initial);
+  useEffect(() => {
+    if (placed.current === initial || initial.device === undefined) return;
+    placed.current = initial;
+    if (initial.device !== chosen.id) pickDevice(initial.device);
+    if (initial.workdir) pickProject(initial.workdir);
+    ref.current?.focus();
+  });
 
   const addProject = async () => {
     const r = await window.rift.addWorkdir();

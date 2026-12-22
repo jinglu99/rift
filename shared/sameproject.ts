@@ -1,9 +1,12 @@
-import { pathTail } from './projects';
+import { type ListedProject, pathTail } from './projects';
 import { dirName, type DeviceTask } from './state';
-import type { Project } from './types';
 
 // A folder tasks run in, on one device ('' is this one); project is missing when the device does not list it as one.
-export type Place = { device: string; path: string; project?: Project };
+export type Place = {
+  device: string;
+  path: string;
+  project?: ListedProject;
+};
 
 // Folders of any number of devices that task lists show as one project (decision 0130).
 export type SameProject = {
@@ -25,7 +28,7 @@ export const taskDir = (t: DeviceTask) => t.worktree_of || t.workdir;
 // placesOf lists every project of every device and the folders only their tasks know of.
 export function placesOf(
   tasks: DeviceTask[],
-  projects: Record<string, Project[] | undefined>,
+  projects: Record<string, ListedProject[] | undefined>,
 ): Place[] {
   const out = new Map<string, Place>();
   for (const [device, list] of Object.entries(projects))
@@ -54,12 +57,26 @@ export function sameProjects(
 ): Map<string, SameProject> {
   const id = (p: Place) => placeKey(p.device || self, p.path);
   const byId = new Map(places.map((p) => [id(p), p]));
+  const byIdOrder = (a: Place, b: Place) => (id(a) < id(b) ? -1 : 1);
+  // Those put with one another in a circle: one of them is taken as put with nobody, so the circle goes where it goes.
+  const free = new Set<Place>();
   const target = (p: Place) => {
     const g = p.project?.group;
-    if (g?.mode !== 'with') return undefined;
+    if (g?.mode !== 'with' || free.has(p)) return undefined;
     const t = byId.get(placeKey(g.device_id ?? '', g.path ?? ''));
     return t === p ? undefined : t;
   };
+  for (const p of places) {
+    const path = [p];
+    for (let next = target(p); next; next = target(next)) {
+      const back = path.indexOf(next);
+      if (back >= 0) {
+        free.add(path.slice(back).sort(byIdOrder)[0]);
+        break;
+      }
+      path.push(next);
+    }
+  }
   const alone = (p: Place) => p.project?.group?.mode === 'alone';
   const repo = (p: Place) =>
     p.project?.repo
@@ -82,16 +99,11 @@ export function sameProjects(
     const found = named.get(name);
     return found?.size === 1 ? [...found][0] : `name:${name}`;
   };
-  // Follows who a place was put with to the one that was not; a circle is a group of its own.
+  // Follows who a place was put with to the one that was not.
   const groupOf = (p: Place): string => {
-    const path = [p];
-    for (;;) {
-      const next = target(path[path.length - 1]);
-      if (!next) return keyOf(path[path.length - 1]);
-      const back = path.indexOf(next);
-      if (back >= 0) return path.slice(back).map(id).sort()[0];
-      path.push(next);
-    }
+    let at = p;
+    for (let next = target(at); next; next = target(at)) at = next;
+    return keyOf(at);
   };
 
   const rank = (p: Place) => {

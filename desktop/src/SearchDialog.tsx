@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
-import { type DeviceResult, highlight, merge } from './search';
+import { asked, type DeviceResult, highlight, merge } from './search';
 import { taskKey } from '../../shared/state';
 import { taskPlace } from '../../shared/chat';
 import type { Place } from '../../shared/sameproject';
@@ -18,8 +18,9 @@ function Marked({ text, q }: { text: string; q: string }) {
 // SearchDialog asks every given device for tasks matching the query; each device searches its own
 // conversation, so nothing but the results leaves it (decision 0054).
 export function SearchDialog(props: {
-  // Devices to ask, in display order; '' is this device.
-  devices: { id: string; name: string }[];
+  // The devices there are, in display order; '' is this device.
+  devices: { id: string; online: boolean }[];
+  deviceName: (device: string) => string;
   scope: SearchScope | null;
   projectName?: (device: string, workdir: string) => string | undefined;
   onOpen: (key: string, seq: number) => void;
@@ -33,9 +34,7 @@ export function SearchDialog(props: {
   const input = useRef<HTMLInputElement>(null);
   const round = useRef(0);
 
-  const targets = props.devices
-    .map((d) => d.id)
-    .filter((id) => !scope || scope.places.some((p) => p.device === id));
+  const { ask: targets, away } = asked(props.devices, scope?.places ?? null);
   const targetKey = JSON.stringify(targets);
   const q = query.trim();
 
@@ -71,10 +70,11 @@ export function SearchDialog(props: {
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- targetKey stands for targets, which is new every time
   }, [q, targetKey, scope]);
 
-  const { rows, failed } = merge(targets, results);
-  const name = (device: string) =>
-    props.devices.find((d) => d.id === device)?.name ??
-    (device ? device : '本机');
+  const { rows, failed: refused } = merge(targets, results);
+  const failed = [
+    ...refused,
+    ...away.map((device) => ({ device, error: '这台设备现在离线' })),
+  ];
   const open = (i: number) => {
     const row = rows[i];
     if (!row) return;
@@ -146,7 +146,7 @@ export function SearchDialog(props: {
                 <span className="sr-meta">
                   {taskPlace(
                     { ...r.hit.task, device: r.device, key: '' },
-                    name,
+                    props.deviceName,
                     props.projectName,
                   )}
                 </span>
@@ -165,7 +165,7 @@ export function SearchDialog(props: {
             )}
             {failed.map((f) => (
               <div key={f.device} className="search-note err" role="alert">
-                {name(f.device)}暂时搜不到：{f.error}
+                {props.deviceName(f.device)}暂时搜不到：{f.error}
               </div>
             ))}
           </div>

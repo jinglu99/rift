@@ -24,7 +24,6 @@ const p = (device: string, path: string, o: Over = {}): Place => ({
     path,
     name: o.name ?? path.split('/').pop() ?? '',
     default_name: !o.name,
-    init_script: '',
     ...(o.repo ? { repo: o.repo } : {}),
     ...(o.dir ? { repo_dir: o.dir } : {}),
     group: o.group ?? { mode: 'auto' },
@@ -168,6 +167,49 @@ describe('which projects are the same', () => {
         a: ['d1:/a', 'd2:/b', 'd3:/c'],
         in: [':/in', 'd1:/x', 'd2:/y', 'd3:/z'],
       },
+    ],
+    [
+      'those put with one another, and everything one of them is the same as',
+      [
+        p('', '/me/rift', {
+          repo: 'github.com/x/rift',
+          group: withIt('d1', '/srv/rift'),
+        }),
+        p('d1', '/srv/rift', {
+          repo: 'github.com/x/rift',
+          group: withIt('me', '/me/rift'),
+        }),
+        p('d2', '/www/rift', { repo: 'github.com/x/rift' }),
+        folder('d3', '/home/rift'),
+      ],
+      {
+        rift: [':/me/rift', 'd1:/srv/rift', 'd2:/www/rift', 'd3:/home/rift'],
+      },
+    ],
+    [
+      'the first of two that were put with one another, when they are different repositories',
+      [
+        p('d2', '/b', { repo: 'github.com/y/b', group: withIt('d1', '/a') }),
+        p('d1', '/a', { repo: 'github.com/x/a', group: withIt('d2', '/b') }),
+        p('d3', '/a', { repo: 'github.com/x/a' }),
+        p('d3', '/b', { repo: 'github.com/y/b' }),
+      ],
+      { a: ['d1:/a', 'd2:/b', 'd3:/a'], b: ['d3:/b'] },
+    ],
+    [
+      'a folder of the name of two that were put with one another',
+      [
+        p('d1', '/a/rift', {
+          repo: 'github.com/x/rift',
+          group: withIt('d2', '/b/rift'),
+        }),
+        p('d2', '/b/rift', {
+          repo: 'github.com/x/rift',
+          group: withIt('d1', '/a/rift'),
+        }),
+        folder('d3', '/home/rift'),
+      ],
+      { rift: ['d1:/a/rift', 'd2:/b/rift', 'd3:/home/rift'] },
     ],
     [
       'by itself, as if left to Rift, when what it was put with is gone or is itself',
