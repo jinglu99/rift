@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { agentShort, relativeTime } from '../../shared/format';
-import type { Row, Section } from '../../shared/sessionlist';
+import { relativeTime } from '../../shared/format';
+import { type Row, rowNote, type Section } from '../../shared/sessionlist';
 import type { DeviceTask } from '../../shared/state';
 import { Icon } from './Icon';
 import { ProjectIcon } from './ProjectIcon';
@@ -51,24 +51,6 @@ export function StatusIcon({
           <Icon name="check" />
         </span>
       );
-  }
-}
-
-function subtitle(t: DeviceTask, me: string, offline: boolean): string {
-  switch (t.status) {
-    case 'waiting':
-      if (offline) return '';
-      return !t.created_by || t.created_by === me
-        ? '等你批准'
-        : `等${t.created_by_name || '对方'}批准`;
-    case 'running':
-      return offline ? '' : agentShort[t.agent];
-    case 'error':
-      return t.last_error;
-    case 'interrupted':
-      return '已中断';
-    default:
-      return '';
   }
 }
 
@@ -126,7 +108,7 @@ export function SessionRow({
   const finished = t.status === 'idle' || t.status === 'interrupted';
   const from = c.forkedFrom(t);
   const going = c.deleting.has(t.key);
-  const sub = subtitle(t, c.me, row.offline);
+  const sub = rowNote(t, c.me, row.offline);
   let parts: [string, ReactNode][] = [];
   if (row.project !== undefined) parts.push(['project', row.project]);
   if (row.device !== undefined)

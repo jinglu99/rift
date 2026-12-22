@@ -98,12 +98,13 @@ function Chip(props: {
   );
 }
 
-export function NewTask() {
+// device is the one to start with, when it is online.
+export function NewTask(props: { device?: string }) {
   const c = usePalette();
   const client = useRiftClient();
   const { devices, reloadProjects, state } = useTaskStore();
   const list = sortDevices((devices ?? []).filter((d) => !d.local));
-  const [picked, setPicked] = useState('');
+  const [picked, setPicked] = useState(props.device ?? '');
   const chosen =
     list.find((d) => d.online && d.info.device_id === picked) ??
     list.find((d) => d.online);

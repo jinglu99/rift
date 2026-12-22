@@ -14,7 +14,7 @@ import { prefsList, useAgentPrefs } from './agentprefs';
 import { NewTask } from './NewTask';
 import { SettingsView } from './SettingsView';
 import { type SettingsAt, firstSettings } from './settingsnav';
-import { deviceOrder, Sidebar } from './Sidebar';
+import { Sidebar } from './Sidebar';
 import {
   type DeviceTask,
   initialState,
@@ -39,8 +39,8 @@ import type { ProjectRef } from './Projects';
 import type { ServiceState } from './rift';
 import { useHistory } from './history';
 import { Icon } from './Icon';
-import { departed } from '../../shared/lastseen';
-import { unlisted, useLastSeen } from './lastseen';
+import { departed, unlisted } from '../../shared/lastseen';
+import { useLastSeen } from './lastseen';
 import { useBulk } from './bulkrun';
 import { useTaskActions } from './taskactions';
 import { type ListedProject, projectNamer } from '../../shared/projects';
@@ -50,6 +50,7 @@ import { agentHosts, taskAgentHost } from '../../shared/agentchoice';
 import type { ModelPick } from '../../shared/agentpick';
 import { CHAT } from '../../shared/chat';
 import { forEachTask } from '../../shared/bulk';
+import { deviceOrder } from '../../shared/devices';
 import type {
   AccessibleDevice,
   Device,

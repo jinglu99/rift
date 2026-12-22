@@ -1,6 +1,6 @@
 import type { ListedProject } from './projects';
 import { type DeviceTask, taskKey } from './state';
-import type { AccessibleDevice, Project, Task } from './types';
+import type { AccessibleDevice, Device, Project, Task } from './types';
 
 // What this client last saw of the account's other devices, so their tasks still show while they are offline
 // (decision 0130): the tasks and projects as listed, no conversations.
@@ -62,6 +62,20 @@ export function unpack(raw: string | null, user: string): LastSeen | null {
       out.tasks.push({ ...t, device: id, key: taskKey(id, t.id) });
   }
   return out;
+}
+
+// unlisted names the other devices something is kept of that the device list does not have: they left the account, or
+// the list is not complete yet.
+export function unlisted(
+  tasks: Record<string, DeviceTask>,
+  projects: Record<string, unknown>,
+  devices: Device[],
+): string[] {
+  const ids = new Set(Object.values(tasks).map((t) => t.device));
+  for (const id of Object.keys(projects)) ids.add(id);
+  ids.delete('');
+  for (const d of devices) ids.delete(d.info.device_id);
+  return [...ids];
 }
 
 // departed are those of ids that rift-server does not list any more; nobody while it has not answered (null).

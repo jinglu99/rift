@@ -19,7 +19,7 @@
 |---|---|---|---|
 | Go | `testing` | 和代码同包，`*_test.go` | 协议、鉴权、分享规则、Agent 输出解析、状态机 |
 | 桌面端 | vitest | `desktop/src/**/*.test.ts` | 主进程逻辑（riftd 客户端等）、纯函数 |
-| 手机端 | jest-expo | `mobile/src/**/*.test.ts` | 主题、状态归约、协议解析等纯逻辑 |
+| 手机端 | jest-expo | `mobile/src/**/*.test.ts(x)` | 主题、状态归约、协议解析等纯逻辑，和各页面 |
 
 规则：
 
@@ -66,7 +66,7 @@
 - GitHub 按整次推送判断要不要跑 CI：一次推送里改了代码，CI 就跑在最后一个提交上，哪怕它只改文档。`make ci-watch` 先等最新提交自己那一轮；没有（这次推送只改了文档）才沿用代码相同的提交的结果，沿只改文档的提交往下找到最近一个改了代码的提交为止，其中被取消过的运行不算（决策 0113、0127）。
 - 不在本机跑 e2e（窗口会弹出、抢焦点）。提交前要看结果时用 `make e2e-ci`：把当前工作区（含未提交改动）做成快照推到临时分支 `ci-e2e/…`，等 CI 结束打印结果和失败日志，然后删掉临时分支；当前分支、index、stash 都不动。需要已登录的 `gh`。推送前会先取最新的 `origin/dev`，当前提交没包含它时列出 dev 上的新提交并停下，不推也不跑，先变基再跑；排查旧提交等确需在旧基线上跑时用 `make e2e-ci STALE=1`（决策 0091）。失败时运行页的 `e2e-linux-results` / `e2e-macos-results` 附件里有 `desktop/test-results`。用例失败时 `launch.ts` 会给该用例的 riftd 发 SIGQUIT，把所有 goroutine 的栈打进 CI 日志；页面崩溃和未捕获的错误也会记进日志，方便查偶发的卡住。
 - GitHub 的 macOS arm64 机器常排不上队（决策 0074）：开发分支和 `dev` 上，`make e2e-ci`、`make ci-watch BRANCH=<分支>` 只要求 Linux e2e 通过；`e2e-macos` 分到了机器就等它、失败算失败，其他任务结束时还在排队就不等，报告“未跑”。进 `main` 前跑 `make ci-watch BRANCH=dev FULL=1`，macOS e2e 必须通过：排队超过 15 分钟（`RIFT_E2E_QUEUE_MINUTES` 可改）或没开始就被结束时，用 `scripts/e2e-lan.sh` 把同一个提交 `git archive` 交给局域网测试 Mac（默认 `jinglu@192.168.2.6`，`RIFT_E2E_HOST`、`RIFT_E2E_KEY` 可改）上的 e2e 队列跑 `make e2e`，结果代替 GitHub 上的 macOS e2e，报告里注明代跑。队列由 `make lan-ci-install` 装在测试 Mac 上（LaunchAgent `dev.rift.lan-ci`，目录 `~/rift-e2e/ci`），多个任务按先后排队、一次跑一个，每个限时 40 分钟。测试 Mac 需要 `~/rift-e2e/tools/go` 和 `~/rift-e2e/tools/node`（版本和 `go.mod`、`.nvmrc` 一致）；`desktop/node_modules` 留在那边，锁文件变了才重装。也可以手动 `make e2e-lan COMMIT=<提交>`。
-- 手机端暂无自动化 e2e，靠第 5 节清单。
+- 手机端没有 e2e。页面在 jest 里测：`src/test-utils/open-app.tsx` 打开真实的首页、已归档页、新建页和任务页，由测试控制每台设备发来的内容；真机上靠第 5 节清单。
 
 ## 5. 发版检查清单
 

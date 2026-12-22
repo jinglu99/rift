@@ -1,4 +1,5 @@
-import { groupTasks, initialState, reduce, taskKey } from '@shared/state';
+import { defaultView, sessionList } from '@shared/sessionlist';
+import { initialState, reduce, taskKey } from '@shared/state';
 import type { Task } from '@shared/types';
 
 const task = (id: string, status: Task['status']) =>
@@ -20,11 +21,22 @@ describe('shared desktop code', () => {
     expect(Object.keys(s.tasks)).toEqual([taskKey('nB', 't1')]);
   });
 
-  it('groups tasks for the task list', () => {
+  it('lays out the task list', () => {
     const t = { ...task('a', 'running'), device: 'nB', key: 'nB/a' };
-    const groups = groupTasks([t], ['nB'], () => 'box');
-    expect(groups.map((g) => [g.name, g.dirs.map((d) => d.name)])).toEqual([
-      ['box', ['w']],
-    ]);
+    const { sections } = sessionList({
+      tasks: [t],
+      archived: false,
+      view: defaultView,
+      me: '',
+      online: () => true,
+      same: new Map(),
+      hidden: new Set(),
+      order: ['nB'],
+      deviceName: () => 'box',
+      expanded: new Set(),
+      limit: 3,
+      now: new Date(),
+    });
+    expect(sections.map((s) => [s.name, s.rows.length])).toEqual([['w', 1]]);
   });
 });

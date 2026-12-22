@@ -1,23 +1,21 @@
 import { askTool, planTool } from '@shared/ask';
-import { agentShort, relativeTime } from '@shared/format';
-import {
-  type DeviceTask,
-  pendingRequests,
-  permissionTitle,
-  toolLabel,
-} from '@shared/state';
+import { relativeTime } from '@shared/format';
+import { type Row, rowNote } from '@shared/sessionlist';
+import { pendingRequests, permissionTitle, toolLabel } from '@shared/state';
 import type { Decision, Event } from '@shared/types';
-import { useState } from 'react';
+import { Fragment, type ReactNode, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { DeviceTag } from '@/components/device-tag';
 import { colors, radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
 type Props = {
-  task: DeviceTask;
+  row: Row;
+  // The user's own id.
+  me: string;
   events: Event[];
-  deviceName: string;
-  deviceOnline: boolean;
+  deviceName(device: string): string;
   now: Date;
   // Resolves with an error message to show, or null when the answer was accepted.
   onDecide(requestId: string, decision: Decision): Promise<string | null>;
@@ -34,18 +32,21 @@ const dotColor = {
 } as const;
 
 export function TaskRow({
-  task,
+  row,
+  me,
   events,
   deviceName,
-  deviceOnline,
   now,
   onDecide,
   onOpen,
   onLongPress,
 }: Props) {
   const c = usePalette();
+  const { task, offline } = row;
   const ask =
-    task.status === 'waiting' ? pendingRequests(events)[0] : undefined;
+    task.status === 'waiting' && !offline
+      ? pendingRequests(events)[0]
+      : undefined;
   // Questions and plans need the whole card to answer, so the list only leads there.
   const talk =
     ask?.tool === askTool
@@ -65,8 +66,33 @@ export function TaskRow({
     if (err) setError(err);
   };
 
-  const line =
-    task.status === 'error' ? task.last_error : !deviceOnline ? '设备离线' : '';
+  const quiet = { color: c.textTertiary };
+  // The dot says that it runs, and the request says that it waits.
+  const note =
+    ask || task.status === 'running' ? '' : rowNote(task, me, offline);
+  const meta: [string, ReactNode][] = [];
+  if (row.project !== undefined)
+    meta.push([
+      'project',
+      <Text key="p" numberOfLines={1} style={[styles.metaText, quiet]}>
+        {row.project}
+      </Text>,
+    ]);
+  if (row.device !== undefined)
+    meta.push([
+      'device',
+      <DeviceTag key="d" name={deviceName(row.device)} online={!offline} />,
+    ]);
+  if (note && task.status !== 'error')
+    meta.push([
+      'note',
+      <Text key="n" style={[styles.metaText, quiet]}>
+        {note}
+      </Text>,
+    ]);
+  // What it was doing when last seen is not news any more.
+  const stale =
+    offline && (task.status === 'running' || task.status === 'waiting');
   // The whole card opens the task; it stays out of the accessibility tree so the approve and deny
   // buttons remain separately reachable, and the title carries the link for screen readers.
   return (
@@ -82,25 +108,37 @@ export function TaskRow({
       <View
         style={[
           styles.dot,
-          { backgroundColor: dotColor[task.status] ?? c.textTertiary },
+          stale
+            ? { borderWidth: 1.5, borderColor: c.textTertiary }
+            : { backgroundColor: dotColor[task.status] ?? c.textTertiary },
         ]}
       />
       <View style={styles.main}>
         <View style={styles.head}>
           <Text
             accessibilityRole="link"
-            accessibilityHint="长按可以重命名"
+            accessibilityHint={offline ? '设备离线' : '长按打开操作菜单'}
             onPress={onOpen}
             onLongPress={onLongPress}
             numberOfLines={2}
-            style={[styles.title, { color: c.text }]}
+            style={[styles.title, { color: offline ? c.textTertiary : c.text }]}
           >
             {task.title || '未命名任务'}
           </Text>
-          <Text style={[styles.time, { color: c.textTertiary }]}>
-            {relativeTime(task.updated_at, now)}
+          <Text style={[styles.time, quiet]}>
+            {relativeTime(row.time, now)}
           </Text>
         </View>
+        {meta.length > 0 && (
+          <View style={styles.meta}>
+            {meta.map(([key, part], i) => (
+              <Fragment key={key}>
+                {i > 0 && <Text style={[styles.metaText, quiet]}>·</Text>}
+                {part}
+              </Fragment>
+            ))}
+          </View>
+        )}
         {ask && (
           <>
             <Text style={[styles.askLabel, { color: c.textSecondary }]}>
@@ -130,7 +168,7 @@ export function TaskRow({
               <View style={styles.actions}>
                 <Pressable
                   accessibilityRole="button"
-                  disabled={busy || !deviceOnline}
+                  disabled={busy}
                   onPress={() => decide('allow')}
                   style={[
                     styles.btn,
@@ -143,7 +181,7 @@ export function TaskRow({
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
-                  disabled={busy || !deviceOnline}
+                  disabled={busy}
                   onPress={() => decide('deny')}
                   style={[
                     styles.btn,
@@ -164,35 +202,14 @@ export function TaskRow({
             )}
           </>
         )}
-        {line !== '' && (
+        {note !== '' && task.status === 'error' && (
           <Text
             numberOfLines={2}
-            style={[
-              styles.line,
-              {
-                color:
-                  task.status === 'error'
-                    ? colors.status.error
-                    : c.textTertiary,
-              },
-            ]}
+            style={[styles.line, { color: colors.status.error }]}
           >
-            {line}
+            {note}
           </Text>
         )}
-        <View style={styles.meta}>
-          <Text
-            style={[
-              styles.chip,
-              { color: c.textSecondary, backgroundColor: c.fill },
-            ]}
-          >
-            {agentShort[task.agent] ?? task.agent}
-          </Text>
-          <Text style={[styles.metaText, { color: c.textTertiary }]}>
-            {deviceName}
-          </Text>
-        </View>
       </View>
     </Pressable>
   );
@@ -202,7 +219,9 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     gap: space.md,
-    padding: space.lg,
+    marginTop: space.sm,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
     borderRadius: radius.container,
     borderWidth: StyleSheet.hairlineWidth,
   },
@@ -211,7 +230,9 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', gap: space.sm },
   title: { flex: 1, fontSize: 16, lineHeight: 22, fontWeight: '600' },
   time: { fontSize: 13, lineHeight: 22 },
-  askLabel: { fontSize: 13, lineHeight: 18, marginTop: space.xs },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  metaText: { fontSize: 13, lineHeight: 18, flexShrink: 1 },
+  askLabel: { fontSize: 13, lineHeight: 18 },
   ask: {
     fontFamily: 'monospace',
     fontSize: 13,
@@ -229,14 +250,4 @@ const styles = StyleSheet.create({
   },
   btnText: { fontSize: 15, fontWeight: '600' },
   line: { fontSize: 13, lineHeight: 18 },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  chip: {
-    fontSize: 11,
-    lineHeight: 16,
-    fontWeight: '600',
-    paddingHorizontal: 6,
-    borderRadius: radius.micro,
-    overflow: 'hidden',
-  },
-  metaText: { fontSize: 12, lineHeight: 16 },
 });

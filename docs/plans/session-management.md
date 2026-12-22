@@ -1,7 +1,7 @@
 # 会话管理：删除、置顶、排序和多设备展示 技术方案
 
 > 更新：2026-12-22
-> 状态：进行中（第 1～3 步已完成，第 4 步待做）
+> 状态：进行中（四步代码都已完成，剩收尾：长期文档、总览画板、完整测试）
 > 里程碑：[milestones.md](../product/milestones.md) 中 M3（多设备）和 F5、F16、F22 的补充功能
 > 设计：Open Artifacts 文档 `design/document/session-management/`（负责人 2026-12-22 批准，指针 [docs/artideck/specs/2026-12-22-session-management-design.md](../artideck/specs/2026-12-22-session-management-design.md)），画板 `design/artboard/session-list/`
 
@@ -109,9 +109,9 @@ riftd 的 SQLite，两次迁移（只追加）：
 | `internal/agent` | 可选接口 `RecordDeleter`；`agy/records.go` 实现它（删 agy 自己的记录，文件布局是 agy 的知识，所以放在引擎包里） |
 | `internal/workdirs` | `settings.Group`，`PUT` 时校验和保留 |
 | `internal/api` | 新接口、两种帧、补发时跳过已删的任务、`ErrorResponse.code` |
-| `shared/` | `types.ts`；`sse.ts`、`notice.ts`、`state.ts` 处理两种帧；新文件 `sessionlist.ts`（两段、分组、排序、显示几个）、`sameproject.ts`（同一个项目的算法）、`deletion.ts`（能不能删、确认框文案、结果提示）、`bulk.ts`（对一批会话逐个操作，每台设备最多同时 4 个）、`lastseen.ts`（最后一次看到的列表怎么存） |
+| `shared/` | `types.ts`；`sse.ts`、`notice.ts`、`state.ts` 处理两种帧；新文件 `sessionlist.ts`（两段、分组、排序、显示几个）、`sameproject.ts`（同一个项目的算法）、`deletion.ts`（能不能删、确认框文案、结果提示）、`taskmenu.ts`（任务菜单里有哪些项、为什么不能点）、`bulk.ts`（对一批会话逐个操作，每台设备最多同时 4 个）、`lastseen.ts`（最后一次看到的列表怎么存、什么时候清掉）；删掉只按设备分组的 `groupTasks`、`chatGroup` |
 | `desktop/src` | `Sidebar.tsx` 拆出 `SessionList.tsx`（行和组）、`DeviceFilter.tsx`、`Menu.tsx`；菜单内容 `taskmenu.ts`、`projectmenu.ts`；`taskactions.tsx`（置顶、归档、删除和它们的确认框）、`DeleteDialog.tsx`；`listview.ts`（记住分组和排序）、`lastseen.ts`（最后一次的列表）；`TaskView.tsx` 标题栏“⋯”；`Projects.tsx`、`projectgroup.ts` 分组设置；`Sessions.tsx`（设置页“任务和对话”）、`sessiontable.ts`（筛选、排序、哪些能做和确认框、结果的文字）、`bulkrun.ts`（一批操作，离开设置页也做完）、`RecordDialog.tsx`（记录对话框，用 `TaskView.tsx` 里画对话的那些组件） |
-| `mobile/src` | 首页、长按菜单、新页面 `archived.tsx` |
+| `mobile/src` | 首页和已归档页共用的 `task-list.tsx`、`task-row.tsx`、`device-filter.tsx`、`view-sheet.tsx`（分组和排序）；新页面 `archived.tsx`；长按菜单和它的确认框 `task-menu.tsx`，底部弹出的面板 `sheet.tsx`；`use-last-seen.ts`（最后一次的列表）、`stored.ts`（记住分组、排序和折叠）；任务页写明任务被删、设备离线 |
 
 `shared/` 的新文件都是纯函数，没有现成的文件能放下：`state.ts` 已经一千多行，`archive.ts` 只管归档。
 
@@ -147,7 +147,7 @@ riftd 的 SQLite，两次迁移（只追加）：
 | SM-6 | `store`、`api` | — | — |
 | SM-7～SM-12 | `shared/` 表驱动；桌面端 vitest | — | `make e2e-ci`：换分组排序并重启、置顶、删任务、删对话、两台设备同一个项目合组再拆开、断线期间删除 |
 | SM-13、SM-14 | 筛选、全选、跳过原因、批量执行的并发和部分失败 | — | 筛选、全选、批量删除；点标题看记录再关掉 |
-| SM-15、SM-16 | jest | — | 真机看一遍 |
+| SM-15、SM-16 | jest 里跑真实的首页、已归档页、新建页和任务页，由测试控制每台设备发来的内容：两段、分组排序、筛选、重启后还在；长按菜单的每一项、确认框、失败；离线设备的列表、退出登录和换账号 | — | 安卓模拟器上看一遍 |
 
 假 Agent 需要能留下一个后台还在跑的命令（`[[longtask … ]]` 转后台已有）。
 
@@ -184,3 +184,4 @@ riftd 的 SQLite，两次迁移（只追加）：
 | 2026-12-22 | 第 2 步审查后：项目设置只用设备自己发来的项目，记下的那份只用来分组；取消隐藏恢复整组；搜索写明哪台设备搜不到；删除时确认框排队、worktree 状态不明时写明会留着；新建页换设备时保留打好的字 |
 | 2026-12-22 | 第 3 步：批量归档不另外确认，做完写明归档了几个、跳过几个和原因；结果留在设置页上直到关掉，不在设置页时用底部的提示告诉用户 |
 | 2026-12-22 | 第 3 步审查后：删除确认框按表格现在的样子算，开着时离开筛选的不会删；批量归档和取消归档可以撤销，只撤刚做的那些；结果框吸在上方；几个一起删、共用一个文件夹的，最后删掉了就不再写“留着”；置顶的标出来，删除前写明有几个 |
+| 2026-12-22 | 第 4 步：手机上整组的任务都在上面两段时不显示空的组名（手机没有项目菜单）；切到后台时立刻存好离线列表；任务页在任务被删时写明，不再一直“正在读取”；测试和正式包一样启用 React 编译器，修好正式包里看不到“正在加载对话记录”和加载失败原因的问题，离线设备上的记录等它上线后自动加载 |

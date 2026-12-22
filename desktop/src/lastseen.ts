@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Keeper, type LastSeen, pack } from '../../shared/lastseen';
 import type { ListedProject } from '../../shared/projects';
 import type { DeviceTask } from '../../shared/state';
-import type { Device } from '../../shared/types';
 import { isWeb } from './platform';
 
 type Projects = Record<string, ListedProject[]>;
@@ -44,18 +43,4 @@ export function useLastSeen(p: {
     return () => window.removeEventListener('pagehide', flush);
   }, [keeper]);
   return names;
-}
-
-// unlisted names the other devices something is kept of that the device list does not have: they left the account, or
-// the list is not complete yet.
-export function unlisted(
-  tasks: Record<string, DeviceTask>,
-  projects: Projects,
-  devices: Device[],
-): string[] {
-  const ids = new Set(Object.values(tasks).map((t) => t.device));
-  for (const id of Object.keys(projects)) ids.add(id);
-  ids.delete('');
-  for (const d of devices) ids.delete(d.info.device_id);
-  return [...ids];
 }

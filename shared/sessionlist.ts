@@ -1,10 +1,33 @@
 import { type Place, placeKey, type SameProject, taskDir } from './sameproject';
+import { agentShort } from './format';
 import { dirName, type DeviceTask } from './state';
 
 export type Grouping = 'project' | 'device' | 'none';
 export type Sorting = 'activity' | 'created' | 'name';
 export type ListView = { group: Grouping; sort: Sorting };
 export const defaultView: ListView = { group: 'project', sort: 'activity' };
+
+export const groupings: Record<Grouping, string> = {
+  project: '按项目',
+  device: '按设备',
+  none: '不分组',
+};
+export const sortings: Record<Sorting, string> = {
+  activity: '最近活动',
+  created: '创建时间',
+  name: '名称',
+};
+export const viewLabel = (v: ListView) =>
+  `${groupings[v.group]} · ${sortings[v.sort]}`;
+
+// asView takes a stored view, or the default for whatever in it is not known.
+export function asView(stored: unknown): ListView {
+  const v = (stored ?? {}) as Partial<ListView>;
+  return {
+    group: v.group && v.group in groupings ? v.group : defaultView.group,
+    sort: v.sort && v.sort in sortings ? v.sort : defaultView.sort,
+  };
+}
 
 export const CHATS = '对话';
 
@@ -80,6 +103,25 @@ export function needsYou(
 
 export const isPinned = (t: DeviceTask, me: string) =>
   !!t.pinned_at && mine(t, me);
+
+// rowNote is what a row says about its task's state, or ''.
+export function rowNote(t: DeviceTask, me: string, offline: boolean): string {
+  switch (t.status) {
+    // What it was doing when last seen is not news any more.
+    case 'waiting':
+      return offline
+        ? ''
+        : `等${mine(t, me) ? '你' : t.created_by_name || '对方'}批准`;
+    case 'running':
+      return offline ? '' : agentShort[t.agent];
+    case 'error':
+      return t.last_error;
+    case 'interrupted':
+      return '已中断';
+    default:
+      return '';
+  }
+}
 
 // Chinese goes by pinyin where the platform can, else by character: a phone's engine may come without Intl.
 const collator =

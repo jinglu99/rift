@@ -14,6 +14,7 @@ export const colors = {
     diffAdd: '#E0F0E3',
     diffDel: '#F6E3E3',
     onTone: '#FFFFFF',
+    veil: '#000000',
   },
   dark: {
     bg: '#121212',
@@ -30,6 +31,7 @@ export const colors = {
     diffAdd: '#162E1F',
     diffDel: '#361419',
     onTone: '#121212',
+    veil: '#000000',
   },
   status: {
     awaiting: '#19D2C1',

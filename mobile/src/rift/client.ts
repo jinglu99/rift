@@ -1,8 +1,10 @@
 import type { Connection, Notice } from '@shared/notice';
 import type {
+  AccessibleDevice,
   AccountDevice,
   ArchiveTaskRequest,
   CreateTaskRequest,
+  DeleteTaskResponse,
   Device,
   ErrorResponse,
   Event,
@@ -13,6 +15,7 @@ import type {
   Project,
   ProvidersView,
   SendMessageRequest,
+  SetPinnedRequest,
   Task,
 } from '@shared/types';
 
@@ -42,6 +45,14 @@ export type RiftClient = {
   createTask(device: string, req: CreateTaskRequest): Promise<Task>;
   setTitle(device: string, taskId: string, title: string): Promise<Task>;
   archive(device: string, taskId: string): Promise<Task>;
+  unarchive(device: string, taskId: string): Promise<Task>;
+  setPinned(device: string, taskId: string, pinned: boolean): Promise<Task>;
+  // A worktree stays: only a computer offers to delete it too.
+  deleteTask(
+    device: string,
+    taskId: string,
+    opt?: { stopBackground?: boolean },
+  ): Promise<DeleteTaskResponse>;
   // Stops one running command or sub-agent, or moves it to the background, by its tool_use_id.
   stepAction(
     device: string,
@@ -61,6 +72,8 @@ export type RiftClient = {
   login(req: LocalLoginRequest): Promise<LocalAccount>;
   logout(): Promise<void>;
   myDevices(): Promise<AccountDevice[]>;
+  // Mine and those shared with me, as rift-server knows them.
+  accessibleDevices(): Promise<AccessibleDevice[]>;
   removeDevice(id: string): Promise<void>;
 };
 
@@ -180,6 +193,21 @@ export function httpClient(
         devicePath(device, `/v1/tasks/${enc(taskId)}/archive`),
         { delete_chat_folder: true } satisfies ArchiveTaskRequest,
       ),
+    unarchive: (device, taskId) =>
+      call<Task>(
+        'POST',
+        devicePath(device, `/v1/tasks/${enc(taskId)}/unarchive`),
+      ),
+    setPinned: (device, taskId, pinned) =>
+      call<Task>('PUT', devicePath(device, `/v1/tasks/${enc(taskId)}/pinned`), {
+        pinned,
+      } satisfies SetPinnedRequest),
+    deleteTask: (device, taskId, opt) =>
+      call<DeleteTaskResponse>(
+        'DELETE',
+        devicePath(device, `/v1/tasks/${enc(taskId)}`) +
+          (opt?.stopBackground ? '?stop_background=1' : ''),
+      ),
     stepAction: async (device, taskId, toolUseId, action) => {
       await call(
         'POST',
@@ -216,6 +244,8 @@ export function httpClient(
       await call('POST', '/v1/logout');
     },
     myDevices: () => call<AccountDevice[]>('GET', '/v1/account/server/devices'),
+    accessibleDevices: () =>
+      call<AccessibleDevice[]>('GET', '/v1/account/server/accessible-devices'),
     removeDevice: async (id) => {
       await call('DELETE', `/v1/account/server/devices/${enc(id)}`);
     },

@@ -6,9 +6,9 @@ import {
   saveView,
   toggleFolded,
   VIEW_KEY,
-  viewLabel,
   viewMenu,
 } from './listview';
+import { viewLabel } from '../../shared/sessionlist';
 import type { MenuItem } from './Menu';
 
 function memory(init: Record<string, string> = {}) {

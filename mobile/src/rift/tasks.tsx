@@ -1,10 +1,25 @@
+import {
+  type Deleted,
+  deleteReply,
+  leftBehind,
+  tooOld,
+} from '@shared/deletion';
+import { deviceOrder } from '@shared/devices';
 import { HistoryLoader, type HistoryStatus } from '@shared/history';
-import { resolvedText, taskKey, type State } from '@shared/state';
+import { unlisted } from '@shared/lastseen';
+import type { ListedProject } from '@shared/projects';
+import { placesOf, type SameProject, sameProjects } from '@shared/sameproject';
+import { asView, type ListView, needsYou } from '@shared/sessionlist';
+import {
+  type DeviceTask,
+  resolvedText,
+  taskKey,
+  type State,
+} from '@shared/state';
 import type {
   Device,
   PermissionDecisionRequest,
   PermissionDecisionResponse,
-  Project,
   SendMode,
 } from '@shared/types';
 import {
@@ -19,7 +34,10 @@ import {
 
 import { type QueueOp, RiftError, type StepAction } from './client';
 import { useRiftClient } from './context';
+import { useAccount, useUser } from './session';
+import { asKeys, useStored } from './stored';
 import { useDevices } from './use-devices';
+import { useLastSeen } from './use-last-seen';
 import { useProjects } from './use-projects';
 import { useResumeGrace } from './use-resume-grace';
 import { useTasks } from './use-tasks';
@@ -33,9 +51,22 @@ export type TaskStore = {
   state: State;
   // Devices whose event stream is reconnecting; their tasks may be behind.
   syncing: string[];
-  // Projects per device; missing while unknown or when the device's riftd has none to offer.
-  projects: Record<string, Project[] | undefined>;
+  // The user's own id, '' until known.
+  me: string;
+  // The devices tasks can be on, in the order to show them; those that are offline are among them.
+  order: string[];
+  deviceName(device: string): string;
+  deviceOnline(device: string): boolean;
+  // Projects per device, as it listed them or as last seen; missing when neither is known.
+  projects: Record<string, ListedProject[] | undefined>;
+  // Which folders on which devices are one project, by placeKey.
+  same: Map<string, SameProject>;
   reloadProjects(device: string): void;
+  // How the task list is grouped and sorted, and which of its groups are folded, by key.
+  view: ListView;
+  setView(view: ListView): void;
+  folded: string[];
+  toggleFolded(key: string): void;
   // Loading of an opened task's history (decision 0095): openHistory starts it once if needed.
   history(device: string, taskId: string): HistoryStatus;
   openHistory(device: string, taskId: string): void;
@@ -49,7 +80,14 @@ export type TaskStore = {
   send(device: string, taskId: string, text: string, mode?: SendMode): Done;
   interrupt(device: string, taskId: string): Done;
   rename(device: string, taskId: string, title: string): Done;
+  setPinned(device: string, taskId: string, pinned: boolean): Done;
   archive(device: string, taskId: string): Done;
+  unarchive(device: string, taskId: string): Done;
+  // left names a folder that is still there although it should have gone too.
+  remove(
+    task: DeviceTask,
+    opt?: { stopBackground?: boolean },
+  ): Promise<Deleted & { left?: string }>;
   stepAction(
     device: string,
     taskId: string,
@@ -82,6 +120,7 @@ async function attempt(fn: () => Promise<unknown>): Done {
   }
 }
 
+const noClient = '还没有连上 Rift';
 const idle: HistoryStatus = { loading: false, error: '' };
 
 const TasksContext = createContext<TaskStore | null>(null);
@@ -89,9 +128,55 @@ const TasksContext = createContext<TaskStore | null>(null);
 // One device list and one event stream per device, shared by the task list and task detail screens.
 export function TasksProvider({ children }: { children: ReactNode }) {
   const client = useRiftClient();
-  const { devices: listed, error } = useDevices(client);
-  const devices = useResumeGrace(listed);
-  const { state, syncing, loadHistory } = useTasks(client, devices);
+  const { devices: polled, error } = useDevices(client);
+  const devices = useResumeGrace(polled);
+  const { state, dispatch, syncing, loadHistory } = useTasks(client, devices);
+  const {
+    projects: own,
+    reload: reloadProjects,
+    forget,
+  } = useProjects(client, devices);
+  const account = useAccount();
+  const me = account?.account?.user_id ?? '';
+  const { names, listed: projects } = useLastSeen({
+    user: useUser(),
+    client,
+    serverOnline: !!account?.server_online,
+    devices,
+    tasks: state.tasks,
+    projects: own,
+    deviceName: (id) => deviceName(id),
+    dispatch,
+    forget,
+  });
+  const deviceName = useCallback(
+    (id: string) =>
+      devices?.find((d) => d.info.device_id === id)?.info.name ??
+      names[id] ??
+      id,
+    [devices, names],
+  );
+  const deviceOnline = useCallback(
+    (id: string) => !!devices?.some((d) => d.info.device_id === id && d.online),
+    [devices],
+  );
+  const order = useMemo(() => {
+    const known = devices ?? [];
+    return deviceOrder(known, unlisted(state.tasks, projects, known), true);
+  }, [devices, state.tasks, projects]);
+  const same = useMemo(
+    () =>
+      sameProjects(
+        placesOf(Object.values(state.tasks), projects),
+        order,
+        // The phone itself has no projects to be put with.
+        '',
+      ),
+    [state.tasks, projects, order],
+  );
+  const [view, changeView] = useStored('rift.tasklist.view', asView);
+  const [folded, changeFolded] = useStored('rift.tasklist.folded', asKeys);
+
   const [histories, setHistories] = useState<Record<string, HistoryStatus>>({});
   const [loader] = useState(() => {
     const l = new HistoryLoader(loadHistory, (key) =>
@@ -102,16 +187,15 @@ export function TasksProvider({ children }: { children: ReactNode }) {
   // A request waiting for you shows in the list, so such tasks need their history at once.
   useEffect(() => {
     for (const t of Object.values(state.tasks))
-      if (t.status === 'waiting')
+      if (needsYou(t, me, deviceOnline))
         loader.ensure(
           { key: t.key, device: t.device, id: t.id },
           !!state.loaded[t.key],
         );
-  }, [loader, state.tasks, state.loaded]);
-  const { projects, reload: reloadProjects } = useProjects(client, devices);
+  }, [loader, state.tasks, state.loaded, me, deviceOnline]);
   const with_ = useCallback(
     (fn: (c: NonNullable<typeof client>) => Promise<unknown>): Done =>
-      client ? attempt(() => fn(client)) : Promise.resolve('还没有连上 Rift'),
+      client ? attempt(() => fn(client)) : Promise.resolve(noClient),
     [client],
   );
   const store = useMemo(
@@ -120,8 +204,20 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       devicesError: error,
       state,
       syncing,
+      me,
+      order,
+      deviceName,
+      deviceOnline,
       projects,
+      same,
       reloadProjects,
+      view,
+      setView: (v) => changeView(() => v),
+      folded,
+      toggleFolded: (key) =>
+        changeFolded((keys) =>
+          keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key],
+        ),
       history: (device, taskId) => histories[taskKey(device, taskId)] ?? idle,
       openHistory: (device, taskId) => {
         const key = taskKey(device, taskId);
@@ -142,7 +238,33 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       interrupt: (device, taskId) => with_((c) => c.interrupt(device, taskId)),
       rename: (device, taskId, title) =>
         with_((c) => c.setTitle(device, taskId, title)),
+      setPinned: (device, taskId, pinned) =>
+        with_((c) =>
+          c.setPinned(device, taskId, pinned).catch((e: unknown) => {
+            // An older riftd has no such route, and says so in plain text.
+            if (e instanceof RiftError && e.status === 404 && !e.body)
+              throw new Error(tooOld);
+            throw e;
+          }),
+        ),
       archive: (device, taskId) => with_((c) => c.archive(device, taskId)),
+      unarchive: (device, taskId) => with_((c) => c.unarchive(device, taskId)),
+      remove: async (t, opt) => {
+        if (!client) return { error: noClient };
+        try {
+          const r = await client.deleteTask(t.device, t.id, opt);
+          return { done: true, left: leftBehind(t, r) };
+        } catch (e) {
+          return e instanceof RiftError
+            ? deleteReply({
+                ok: false,
+                status: e.status,
+                error: e.message,
+                data: e.body,
+              })
+            : { error: String(e) };
+        }
+      },
       stepAction: (device, taskId, toolUseId, action) =>
         with_((c) => c.stepAction(device, taskId, toolUseId, action)),
       queued: (device, taskId, qid, op) =>
@@ -155,8 +277,18 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       error,
       state,
       syncing,
+      me,
+      order,
+      deviceName,
+      deviceOnline,
       projects,
+      same,
       reloadProjects,
+      view,
+      changeView,
+      folded,
+      changeFolded,
+      client,
       with_,
       loader,
       histories,

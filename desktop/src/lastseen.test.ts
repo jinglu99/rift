@@ -5,11 +5,11 @@ import {
   LAST_SEEN_KEY,
   pack,
   type Store,
+  unlisted,
   unpack,
 } from '../../shared/lastseen';
 import type { DeviceTask } from '../../shared/state';
 import type { AccessibleDevice, Device, Project } from '../../shared/types';
-import { unlisted } from './lastseen';
 import { aTask } from './testtask';
 
 const on = (device: string, id: string): DeviceTask => ({

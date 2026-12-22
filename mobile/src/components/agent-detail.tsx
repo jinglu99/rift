@@ -93,7 +93,9 @@ export function AgentDetail(props: {
       {!card ? (
         <Text style={[styles.p, { color: c.textTertiary }]}>
           {!task
-            ? '正在读取任务…'
+            ? state.gone[key]
+              ? '这个任务已经删除。'
+              : '正在读取任务…'
             : loading.loading
               ? '正在加载对话记录…'
               : loading.error

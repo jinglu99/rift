@@ -31,7 +31,7 @@ type Session = SessionStatus & {
   retry(): void;
 };
 
-const SessionContext = createContext<Session | null>(null);
+export const SessionContext = createContext<Session | null>(null);
 
 export function useSession(): Session {
   const s = useContext(SessionContext);
@@ -42,6 +42,13 @@ export function useSession(): Session {
 // Null outside RiftProvider, so screens rendered alone in tests still work.
 export function useAccount(): LocalAccount | null {
   return useContext(SessionContext)?.account ?? null;
+}
+
+// Whose tasks this phone shows: undefined until known, '' when nobody is logged in.
+export function useUser(): string | undefined {
+  const s = useContext(SessionContext);
+  if (s?.status === 'needs-login') return '';
+  return s?.status === 'ready' ? s.account?.account?.user_id : undefined;
 }
 
 // The offline banner only needs to notice a lost server within a minute or so.

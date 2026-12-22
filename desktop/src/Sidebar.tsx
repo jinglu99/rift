@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { archiveAll } from '../../shared/archive';
-import { ago, sortDevices } from '../../shared/devices';
+import { ago } from '../../shared/devices';
 import type { Place, SameProject } from '../../shared/sameproject';
 import {
   needsYou,
   type Section,
   sessionList,
   type SessionList,
+  viewLabel,
 } from '../../shared/sessionlist';
 import type { DeviceTask } from '../../shared/state';
 import type { Device } from '../../shared/types';
@@ -19,7 +20,6 @@ import {
   saveView,
   toggled,
   toggleFolded,
-  viewLabel,
   viewMenu,
 } from './listview';
 import { Menu } from './Menu';
@@ -462,17 +462,4 @@ export function Sidebar(props: {
       </div>
     </aside>
   );
-}
-
-// deviceOrder is the devices tasks can be on, in the order of the device list, this one first; known are those the list
-// does not have yet.
-export function deviceOrder(
-  devices: Device[],
-  known: string[],
-  web: boolean,
-): string[] {
-  const listed = sortDevices(devices)
-    .filter((d) => d.kind !== 'phone')
-    .map((d) => (d.local ? '' : d.info.device_id));
-  return [...new Set([...(web ? [] : ['']), ...listed, ...known])];
 }

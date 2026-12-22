@@ -5,17 +5,17 @@ import type { RiftClient } from './client';
 
 export type DevicesState = { devices: Device[] | null; error: string | null };
 
+const none: DevicesState = { devices: null, error: null };
+
 // Keeps the last list on a failed refresh so a short network blip does not blank the screen.
 export function useDevices(
   client: RiftClient | null,
   intervalMs = 5_000,
 ): DevicesState {
-  const [state, setState] = useState<DevicesState>({
-    devices: null,
-    error: null,
-  });
+  const [state, setState] = useState(none);
   useEffect(() => {
-    if (!client) return;
+    // Without a client nobody is logged in, and the next account has other devices.
+    if (!client) return setState(none);
     let live = true;
     const load = () =>
       client.devices().then(

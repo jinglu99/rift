@@ -167,93 +167,11 @@ export function reduce(s: State, a: Action): State {
   return next;
 }
 
-export type DirGroup<T extends DeviceTask = DeviceTask> = {
-  key: string;
-  workdir: string;
-  name: string;
-  // The directory is a project on its device, so name is the project's.
-  project: boolean;
-  tasks: T[];
-  waiting: number;
-};
-
-export type DeviceGroup<T extends DeviceTask = DeviceTask> = {
-  key: string;
-  device: string;
-  name: string;
-  dirs: DirGroup<T>[];
-  waiting: number;
-};
-
 // Last path segment, so the list shows "rift" for "/Users/me/rift"; Windows paths too.
 export function dirName(path: string): string {
   const trimmed = path.replace(/[\\/]+$/, '');
   if (!trimmed) return path ? path[0] : '未知目录';
   return trimmed.split(/[\\/]/).pop() || trimmed;
-}
-
-const time = (t: Task) => Date.parse(t.updated_at);
-const waitingIn = (tasks: Task[]) =>
-  tasks.filter((t) => t.status === 'waiting').length;
-
-// Tasks grouped by device, then working directory (a worktree task under its project). This device ('') comes first, then devices in
-// the given order; devices missing from it still show, by name. Newest directories and tasks first.
-// projectName names directories that are projects on their device; others show the directory name.
-// Chats are left out: chatGroup gathers them across devices.
-export function groupTasks<T extends DeviceTask>(
-  tasks: T[],
-  order: string[],
-  deviceName: (device: string) => string,
-  projectName?: (device: string, workdir: string) => string | undefined,
-): DeviceGroup<T>[] {
-  const byDevice = new Map<string, Map<string, T[]>>();
-  for (const t of tasks) {
-    if (t.chat) continue;
-    let dirs = byDevice.get(t.device);
-    if (!dirs) byDevice.set(t.device, (dirs = new Map()));
-    const dir = t.worktree_of || t.workdir;
-    const list = dirs.get(dir);
-    if (list) list.push(t);
-    else dirs.set(dir, [t]);
-  }
-  const rank = (d: string) => {
-    if (d === '') return -1;
-    const i = order.indexOf(d);
-    return i < 0 ? order.length : i;
-  };
-  const groups = [...byDevice].map(([device, dirMap]): DeviceGroup<T> => {
-    const dirs = [...dirMap]
-      .map(([workdir, list]): DirGroup<T> => {
-        const sorted = [...list].sort((a, b) => time(b) - time(a));
-        const project = projectName?.(device, workdir);
-        return {
-          key: `dir:${device}:${workdir}`,
-          workdir,
-          name: project ?? dirName(workdir),
-          project: project !== undefined,
-          tasks: sorted,
-          waiting: waitingIn(sorted),
-        };
-      })
-      .sort(
-        (a, b) =>
-          time(b.tasks[0]) - time(a.tasks[0]) ||
-          a.workdir.localeCompare(b.workdir),
-      );
-    return {
-      key: `dev:${device}`,
-      device,
-      name: deviceName(device),
-      dirs,
-      waiting: dirs.reduce((n, d) => n + d.waiting, 0),
-    };
-  });
-  return groups.sort(
-    (a, b) =>
-      rank(a.device) - rank(b.device) ||
-      a.name.localeCompare(b.name) ||
-      a.device.localeCompare(b.device),
-  );
 }
 
 export type FeedItem =

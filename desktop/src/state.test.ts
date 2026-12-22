@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   awaitingReply,
   conversation,
+  dirName,
   editDiff,
   feed,
   initialState,
@@ -1127,5 +1128,17 @@ describe('awaitingReply', () => {
     ];
     for (const [name, events, status, want] of cases)
       expect(tail(events, status), name).toBe(want);
+  });
+});
+
+describe('dirName', () => {
+  it.each([
+    ['/Users/me/rift', 'rift'],
+    ['/Users/me/rift/', 'rift'],
+    ['C:\\code\\web', 'web'],
+    ['/', '/'],
+    ['', '未知目录'],
+  ])('%s -> %s', (path, want) => {
+    expect(dirName(path)).toBe(want);
   });
 });

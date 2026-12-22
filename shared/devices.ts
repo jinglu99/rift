@@ -88,6 +88,19 @@ export function sortDevices(list: Device[]): Device[] {
   );
 }
 
+// deviceOrder is the devices tasks can be on, in the order of the device list, this one first; known are those the list
+// does not have yet.
+export function deviceOrder(
+  devices: Device[],
+  known: string[],
+  web: boolean,
+): string[] {
+  const listed = sortDevices(devices)
+    .filter((d) => d.kind !== 'phone')
+    .map((d) => (d.local ? '' : d.info.device_id));
+  return [...new Set([...(web ? [] : ['']), ...listed, ...known])];
+}
+
 export function summary(list: Device[]): string {
   const on = list.filter((d) => d.online).length;
   return `${list.length} 台设备，${on} 台在线`;

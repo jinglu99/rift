@@ -1,7 +1,9 @@
 import type { Connection, Notice } from '@shared/notice';
 import type {
+  AccessibleDevice,
   AccountDevice,
   CreateTaskRequest,
+  DeleteTaskResponse,
   Device,
   Event,
   LocalAccount,
@@ -117,6 +119,25 @@ export function fakeClient(devices: () => Promise<Device[]>) {
       (_device: string, id: string): Promise<Task> =>
         Promise.resolve({ ...blankTask, id, archived: true }),
     ),
+    unarchive: jest.fn(
+      (_device: string, id: string): Promise<Task> =>
+        Promise.resolve({ ...blankTask, id }),
+    ),
+    setPinned: jest.fn(
+      (_device: string, id: string, pinned: boolean): Promise<Task> =>
+        Promise.resolve({
+          ...blankTask,
+          id,
+          ...(pinned ? { pinned_at: '2026-12-22T00:00:00Z' } : {}),
+        }),
+    ),
+    deleteTask: jest.fn(
+      (
+        _device: string,
+        _id: string,
+        _opt?: { stopBackground?: boolean },
+      ): Promise<DeleteTaskResponse> => Promise.resolve({}),
+    ),
     stepAction: jest.fn((): Promise<void> => Promise.resolve()),
     queued: jest.fn((): Promise<void> => Promise.resolve()),
     resumeQueue: jest.fn((): Promise<void> => Promise.resolve()),
@@ -138,6 +159,9 @@ export function fakeClient(devices: () => Promise<Device[]>) {
     ),
     logout: jest.fn((): Promise<void> => Promise.resolve()),
     myDevices: jest.fn((): Promise<AccountDevice[]> => Promise.resolve([])),
+    accessibleDevices: jest.fn(
+      (): Promise<AccessibleDevice[]> => Promise.resolve([]),
+    ),
     removeDevice: jest.fn((_id: string): Promise<void> => Promise.resolve()),
   } satisfies RiftClient;
   return {

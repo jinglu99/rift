@@ -6,35 +6,6 @@ import type { Project, Task } from './types';
 // The project picker's value for "对话"; project values are absolute paths, so it never collides.
 export const CHAT = 'chat:';
 
-export type ChatRow<T extends DeviceTask = DeviceTask> = T & {
-  deviceName: string;
-};
-
-export type ChatGroup<T extends DeviceTask = DeviceTask> = {
-  key: string;
-  name: string;
-  tasks: ChatRow<T>[];
-  waiting: number;
-};
-
-// Chats from every device in one group, newest first; null when there are none.
-export function chatGroup<T extends DeviceTask>(
-  tasks: T[],
-  deviceName: (device: string) => string,
-): ChatGroup<T> | null {
-  const rows = tasks
-    .filter((t) => t.chat)
-    .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))
-    .map((t) => ({ ...t, deviceName: deviceName(t.device) }));
-  if (rows.length === 0) return null;
-  return {
-    key: 'chats',
-    name: '对话',
-    tasks: rows,
-    waiting: rows.filter((t) => t.status === 'waiting').length,
-  };
-}
-
 // The new-task picker follows the device's latest new task: a chat, or the most recently used project.
 export function defaultPick(
   tasks: DeviceTask[],

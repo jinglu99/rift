@@ -1,4 +1,5 @@
 import { Link, Redirect } from 'expo-router';
+import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -12,6 +13,8 @@ import { usePalette } from '@/theme/use-palette';
 export default function TasksScreen() {
   const c = usePalette();
   const session = useSession();
+  // The one device the list shows; every start begins with all of them.
+  const [only, setOnly] = useState<string>();
   if (session.status === 'needs-login') return <Redirect href="/login" />;
 
   return (
@@ -26,7 +29,10 @@ export default function TasksScreen() {
             设置
           </Link>
           {session.status === 'ready' && (
-            <Link href="/new" style={[styles.link, { color: c.text }]}>
+            <Link
+              href={{ pathname: '/new', params: only ? { device: only } : {} }}
+              style={[styles.link, { color: c.text }]}
+            >
               新建
             </Link>
           )}
@@ -44,7 +50,7 @@ export default function TasksScreen() {
           <PrimaryButton label="重试" onPress={session.retry} />
         </View>
       ) : session.status === 'ready' ? (
-        <TaskList />
+        <TaskList only={only} onOnly={setOnly} />
       ) : (
         <View style={styles.body}>
           <ActivityIndicator color={c.textTertiary} />

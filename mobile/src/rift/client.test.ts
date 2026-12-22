@@ -137,6 +137,33 @@ describe('httpClient', () => {
     ]);
   });
 
+  it('pins, unarchives and deletes a task on its device', async () => {
+    const f = reply(200, '{}');
+    const c = httpClient('http://x', 's', f);
+    await c.setPinned('nA', 't1', true);
+    await c.setPinned('nA', 't1', false);
+    await c.unarchive('nA', 't1');
+    await c.deleteTask('nA', 't 1');
+    await c.deleteTask('nA', 't1', { stopBackground: true });
+    const t = 'http://x/v1/devices/nA/v1/tasks/t1';
+    expect(f.mock.calls.map((x) => [x[0], x[1]?.method, x[1]?.body])).toEqual([
+      [`${t}/pinned`, 'PUT', '{"pinned":true}'],
+      [`${t}/pinned`, 'PUT', '{"pinned":false}'],
+      [`${t}/unarchive`, 'POST', undefined],
+      ['http://x/v1/devices/nA/v1/tasks/t%201', 'DELETE', undefined],
+      [`${t}?stop_background=1`, 'DELETE', undefined],
+    ]);
+  });
+
+  it('asks the server which devices the account can reach', async () => {
+    const f = reply(200, '[{"device_id":"nA"}]');
+    const list = await httpClient('http://x', 's', f).accessibleDevices();
+    expect(list).toEqual([{ device_id: 'nA' }]);
+    expect(f.mock.calls[0][0]).toBe(
+      'http://x/v1/account/server/accessible-devices',
+    );
+  });
+
   it('reads workdirs and creates a task on the chosen device', async () => {
     const f = jest
       .fn<Promise<Response>, Parameters<Fetch>>()

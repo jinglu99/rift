@@ -1,13 +1,12 @@
-import type { Device, Event } from '@shared/types';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import type { Event, Project, Task } from '@shared/types';
+import { act, fireEvent, screen, within } from 'expo-router/testing-library';
 
-import { TaskList } from '@/components/task-list';
 import { RiftError } from '@/rift/client';
-import { RiftContext } from '@/rift/context';
-import { TasksProvider } from '@/rift/tasks';
 import { fakeAppState } from '@/test-utils/app-state';
-import { fakeClient } from '@/test-utils/fake-client';
 import { dev, task } from '@/test-utils/fixtures';
+import { listed, openApp } from '@/test-utils/open-app';
+
+type App = Awaited<ReturnType<typeof openApp>>;
 
 const ask: Event = {
   task_id: 't1',
@@ -18,379 +17,475 @@ const ask: Event = {
   tool: 'Bash',
   input: { command: 'go test ./...' },
 };
-
-beforeEach(() => jest.useFakeTimers());
-afterEach(() => jest.useRealTimers());
-
-async function show(prep?: (f: ReturnType<typeof fakeClient>) => void) {
-  const devices = jest
-    .fn<Promise<Device[]>, []>()
-    .mockResolvedValue([dev('nA', 'mbp', true), dev('nB', 'box', false)]);
-  const f = fakeClient(devices);
-  prep?.(f);
-  await render(
-    <RiftContext.Provider value={f.client}>
-      <TasksProvider>
-        <TaskList />
-      </TasksProvider>
-    </RiftContext.Provider>,
-  );
-  await screen.findByText(/台设备在线/);
-  return { ...f, devices };
-}
-
-it('follows online devices only and groups their tasks', async () => {
-  const f = await show();
-  expect(f.client.events).toHaveBeenCalledTimes(1);
-  expect(f.stream('nA')?.running).toBe(true);
-  expect(f.stream('nB')).toBeUndefined();
-  expect(screen.getByText(/还没有任务/)).toBeOnTheScreen();
-
-  await act(async () => {
-    f.emit('nA', { kind: 'task', task: task('t1', 'waiting') });
-    f.emit('nA', { kind: 'event', event: ask });
-    f.emit('nA', { kind: 'task', task: task('t2', 'running') });
-    f.emit('nA', {
-      kind: 'task',
-      task: task('t3', 'error', { last_error: 'OAuth token 已过期' }),
-    });
-    f.emit('nA', { kind: 'task', task: task('t4', 'idle') });
-  });
-  expect(screen.getByText('1 台设备在线 · 1 个任务在等你')).toBeOnTheScreen();
-  expect(screen.getByRole('button', { name: 'mbp' })).toBeOnTheScreen();
-  expect(screen.getByRole('button', { name: 'w，/w' })).toBeOnTheScreen();
-  expect(screen.getByText('想执行命令')).toBeOnTheScreen();
-  expect(screen.getByText('运行 go test ./...')).toBeOnTheScreen();
-  expect(screen.getByText('OAuth token 已过期')).toBeOnTheScreen();
-  expect(screen.queryByText(/等你处理/)).toBeNull();
+const project = (path: string, over: Partial<Project> = {}): Project => ({
+  path,
+  name: path.split('/').at(-1) ?? '',
+  default_name: true,
+  init_script: '',
+  ...over,
 });
+const at = (minute: number) =>
+  new Date(Date.UTC(2026, 11, 14, 8, minute)).toISOString();
 
-it('loads the history of tasks waiting for you, so their request shows', async () => {
-  const f = await show((f) => f.history('nA', 't1', [ask]));
-  await act(async () => {
-    f.emit('nA', { kind: 'task', task: task('t1', 'waiting') });
-    f.emit('nA', { kind: 'task', task: task('t2', 'running') });
+const both = [dev('nA', 'mbp', true), dev('nB', 'box', true)];
+const boxOff = [dev('nA', 'mbp', true), dev('nB', 'box', false)];
+
+const tell = (f: App, device: string, ...tasks: Task[]) =>
+  act(async () => {
+    for (const task of tasks) f.emit(device, { kind: 'task', task });
   });
-  expect(f.stream('nA')?.loads).toEqual(['t1']);
-  expect(screen.getByText('运行 go test ./...')).toBeOnTheScreen();
-  await act(async () =>
-    f.emit('nA', { kind: 'task', task: task('t2', 'waiting') }),
-  );
-  expect(f.stream('nA')?.loads).toEqual(['t1', 't2']);
-});
 
-it('groups by device and working directory, newest first', async () => {
-  const f = await show();
-  await act(async () => {
-    f.emit('nA', {
-      kind: 'task',
-      task: task('t1', 'idle', {
-        workdir: '/src/rift',
-        updated_at: '2026-12-14T08:00:00Z',
+// Tasks t1, t2… in one folder, the first the newest.
+const several = (n: number, over: Partial<Task> = {}) =>
+  Array.from({ length: n }, (_, i) =>
+    task(`t${i + 1}`, 'idle', { updated_at: at(59 - i), ...over }),
+  );
+
+const press = (name: string) =>
+  fireEvent.press(screen.getByRole('button', { name }));
+const arrange = async (...choices: string[]) => {
+  await fireEvent.press(screen.getByLabelText(/^分组和排序：/));
+  for (const c of choices)
+    await fireEvent.press(screen.getByRole('radio', { name: c }));
+  await press('完成');
+};
+
+beforeEach(() => void jest.useFakeTimers());
+afterEach(() => void jest.useRealTimers());
+
+describe('what the list shows', () => {
+  it('follows online devices only, and puts what waits for you first', async () => {
+    const f = await openApp({ devices: boxOff });
+    expect(f.client.events).toHaveBeenCalledTimes(1);
+    expect(f.stream('nA')?.running).toBe(true);
+    expect(f.stream('nB')).toBeUndefined();
+    expect(screen.getByText(/还没有任务/)).toBeOnTheScreen();
+
+    await tell(
+      f,
+      'nA',
+      task('t1', 'waiting', { updated_at: at(1) }),
+      task('t2', 'running', { updated_at: at(4) }),
+      task('t3', 'error', {
+        updated_at: at(3),
+        last_error: 'OAuth token 已过期',
       }),
+      task('t4', 'idle', { updated_at: at(2) }),
+    );
+    await act(async () => f.emit('nA', { kind: 'event', event: ask }));
+    expect(screen.getByText('1 台设备在线 · 1 个等你处理')).toBeOnTheScreen();
+    expect(listed()).toEqual([
+      '# 等你处理',
+      '任务 t1',
+      '# w，mbp',
+      '任务 t2',
+      '任务 t3',
+      '任务 t4',
+    ]);
+    expect(screen.getByText('想执行命令')).toBeOnTheScreen();
+    expect(screen.getByText('运行 go test ./...')).toBeOnTheScreen();
+    expect(screen.getByText('OAuth token 已过期')).toBeOnTheScreen();
+    // The dot says that it runs, and the request that it waits.
+    expect(screen.queryByText(/CC|等你批准/)).toBeNull();
+  });
+
+  it('leaves somebody else’s waiting task in its group, without buttons', async () => {
+    const f = await openApp({
+      prep: (f) => f.history('nA', 't1', [ask]),
     });
-    f.emit('nA', {
-      kind: 'task',
-      task: task('t2', 'idle', {
-        workdir: '/src/web',
-        updated_at: '2026-12-14T09:00:00Z',
+    await tell(
+      f,
+      'nA',
+      task('t1', 'waiting', { created_by: 'u2', created_by_name: '小陈' }),
+    );
+    expect(listed()).toEqual(['# w', '任务 t1']);
+    expect(screen.getByText('1 台设备在线')).toBeOnTheScreen();
+    expect(screen.getByText('等小陈批准')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: '批准' })).toBeNull();
+    expect(f.stream('nA')?.loads).toEqual([]);
+  });
+
+  it('shows pinned tasks once, above the groups, the last one pinned first', async () => {
+    const f = await openApp();
+    await tell(
+      f,
+      'nA',
+      task('t1', 'idle', { pinned_at: at(1) }),
+      task('t2', 'idle', { pinned_at: at(2) }),
+      task('t3', 'waiting', { pinned_at: at(3) }),
+      task('t4', 'idle'),
+    );
+    expect(listed()).toEqual([
+      '# 等你处理',
+      '任务 t3',
+      '# 置顶',
+      '任务 t2',
+      '任务 t1',
+      '# w',
+      '任务 t4',
+    ]);
+    // A project whose tasks are all on top has nothing to show under its name.
+    await tell(f, 'nA', task('t4', 'idle', { pinned_at: at(4) }));
+    expect(listed()).not.toContain('# w');
+  });
+
+  it('puts one project on two devices into one group and says where each task is', async () => {
+    const repo = 'github.com/x/rift';
+    const f = await openApp({
+      devices: both,
+      prep: (f) =>
+        f.client.projects.mockImplementation(async (d) =>
+          d === 'nA'
+            ? [project('/src/rift', { repo })]
+            : [project('/home/me/rift-server', { repo })],
+        ),
+    });
+    await tell(
+      f,
+      'nA',
+      task('t1', 'idle', { workdir: '/src/rift', updated_at: at(1) }),
+      task('t2', 'idle', { workdir: '/src/web', updated_at: at(3) }),
+    );
+    await tell(
+      f,
+      'nB',
+      task('t3', 'idle', {
+        workdir: '/home/me/rift-server',
+        updated_at: at(4),
       }),
-    });
-  });
-  const heads = screen
-    .getAllByRole('button')
-    .map((b) => b.props.accessibilityLabel)
-    .filter(Boolean);
-  expect(heads).toEqual(['mbp', 'web，/src/web', 'rift，/src/rift']);
-});
-
-it('folds a device or directory and still shows tasks waiting for you', async () => {
-  const f = await show();
-  await act(async () => {
-    f.emit('nA', { kind: 'task', task: task('t1', 'waiting') });
-    f.emit('nA', { kind: 'event', event: ask });
-    f.emit('nA', { kind: 'task', task: task('t2', 'running') });
-  });
-  await fireEvent.press(screen.getByRole('button', { name: 'w，/w' }));
-  expect(screen.queryByText('任务 t1')).toBeNull();
-  expect(screen.getByText('等你处理 1')).toBeOnTheScreen();
-
-  await fireEvent.press(screen.getByRole('button', { name: 'mbp' }));
-  expect(screen.queryByRole('button', { name: 'w，/w' })).toBeNull();
-  expect(screen.getByText('等你处理 1')).toBeOnTheScreen();
-
-  await fireEvent.press(screen.getByRole('button', { name: 'mbp' }));
-  await fireEvent.press(screen.getByRole('button', { name: 'w，/w' }));
-  expect(screen.getByText('任务 t1')).toBeOnTheScreen();
-  expect(screen.queryByText('等你处理 1')).toBeNull();
-});
-
-it('keeps folded groups folded after the app restarts', async () => {
-  const f = await show();
-  await act(async () =>
-    f.emit('nA', { kind: 'task', task: task('t2', 'running') }),
-  );
-  await fireEvent.press(screen.getByLabelText('mbp'));
-  expect(screen.queryByText('任务 t2')).toBeNull();
-  await screen.unmount();
-
-  const g = await show();
-  await act(async () =>
-    g.emit('nA', { kind: 'task', task: task('t2', 'running') }),
-  );
-  expect(screen.getByLabelText('mbp')).not.toBeExpanded();
-  expect(screen.queryByText('任务 t2')).toBeNull();
-});
-
-it('answers a permission request from the list', async () => {
-  const f = await show();
-  await act(async () => {
-    f.emit('nA', { kind: 'task', task: task('t1', 'waiting') });
-    f.emit('nA', { kind: 'event', event: ask });
-  });
-  await fireEvent.press(screen.getByText('拒绝'));
-  expect(f.client.respond).toHaveBeenCalledWith('nA', 't1', 'r1', {
-    decision: 'deny',
-  });
-});
-
-it('shows why an answer was not accepted', async () => {
-  const f = await show();
-  f.client.respond.mockRejectedValueOnce(
-    new RiftError(409, '这个请求已经在其他设备上处理过了'),
-  );
-  await act(async () => {
-    f.emit('nA', { kind: 'task', task: task('t1', 'waiting') });
-    f.emit('nA', { kind: 'event', event: ask });
-  });
-  await fireEvent.press(screen.getByText('批准'));
-  expect(screen.getByRole('alert')).toHaveTextContent(
-    '这个请求已经在其他设备上处理过了',
-  );
-});
-
-it('keeps tasks of a device that went offline and stops its stream', async () => {
-  const f = await show();
-  await act(async () => {
-    f.emit('nA', { kind: 'task', task: task('t2', 'running') });
-  });
-  f.devices.mockResolvedValue([dev('nA', 'mbp', false)]);
-  await act(async () => {
-    jest.advanceTimersByTime(5_000);
-  });
-  expect(f.stream('nA')?.running).toBe(false);
-  expect(screen.getByText('任务 t2')).toBeOnTheScreen();
-  expect(screen.getByText('设备离线')).toBeOnTheScreen();
-});
-
-it('closes streams in the background and catches up when back, saying so meanwhile', async () => {
-  const app = fakeAppState();
-  const f = await show();
-  await act(async () => f.connection('nA', 'up'));
-  expect(screen.getByText('1 台设备在线')).toBeOnTheScreen();
-
-  await app.set('background');
-  expect(f.stream('nA')?.running).toBe(false);
-  await app.set('active');
-  expect(f.stream('nA')?.resumed).toBe(1);
-  expect(f.client.events).toHaveBeenCalledTimes(1);
-
-  await act(async () => f.connection('nA', 'connecting'));
-  expect(screen.getByText('1 台设备在线 · 正在同步…')).toBeOnTheScreen();
-  await act(async () => f.connection('nA', 'up'));
-  expect(screen.getByText('1 台设备在线')).toBeOnTheScreen();
-  app.restore();
-});
-
-it('catches up from the last seq when a device comes back online', async () => {
-  const f = await show();
-  f.devices.mockResolvedValue([dev('nA', 'mbp', false)]);
-  await act(async () => jest.advanceTimersByTime(5_000));
-  expect(screen.getByText('0 台设备在线')).toBeOnTheScreen();
-  expect(f.stream('nA')?.running).toBe(false);
-
-  f.devices.mockResolvedValue([dev('nA', 'mbp', true)]);
-  await act(async () => jest.advanceTimersByTime(5_000));
-  expect(f.stream('nA')?.running).toBe(true);
-  expect(f.stream('nA')?.resumed).toBe(1);
-  expect(f.client.events).toHaveBeenCalledTimes(1);
-});
-
-it('keeps devices online for a moment after returning while the network reconnects', async () => {
-  const app = fakeAppState();
-  const f = await show();
-  await act(async () => f.connection('nA', 'up'));
-
-  // The next refresh, 5 s after the first, lands 2 s after the app returns.
-  await act(async () => jest.advanceTimersByTime(3_000));
-  await app.set('background');
-  f.devices.mockResolvedValue([dev('nA', 'mbp', false)]);
-  await app.set('active');
-  await act(async () => f.connection('nA', 'connecting'));
-  await act(async () => jest.advanceTimersByTime(4_000));
-  expect(f.devices).toHaveBeenCalledTimes(2);
-  expect(screen.getByText('1 台设备在线 · 正在同步…')).toBeOnTheScreen();
-  expect(f.stream('nA')?.running).toBe(true);
-
-  await act(async () => jest.advanceTimersByTime(1_000));
-  expect(screen.getByText('0 台设备在线')).toBeOnTheScreen();
-  app.restore();
-});
-
-it('renames a task from its long-press menu', async () => {
-  const f = await show();
-  await act(async () =>
-    f.emit('nA', { kind: 'task', task: task('t1', 'idle') }),
-  );
-  await fireEvent(screen.getByText('任务 t1'), 'longPress');
-  await fireEvent.press(screen.getByRole('button', { name: '重命名' }));
-  const input = screen.getByLabelText('任务名称');
-  expect(input).toHaveDisplayValue('任务 t1');
-
-  await fireEvent.changeText(input, '   ');
-  await fireEvent.press(screen.getByRole('button', { name: '保存' }));
-  expect(screen.getByText('任务名称不能为空')).toBeOnTheScreen();
-  await fireEvent.changeText(input, '长'.repeat(101));
-  await fireEvent.press(screen.getByRole('button', { name: '保存' }));
-  expect(screen.getByText('任务名称最长 100 个字')).toBeOnTheScreen();
-  expect(f.client.setTitle).not.toHaveBeenCalled();
-
-  await fireEvent.changeText(input, '  修登录  ');
-  await fireEvent.press(screen.getByRole('button', { name: '保存' }));
-  expect(f.client.setTitle).toHaveBeenCalledWith('nA', 't1', '修登录');
-  expect(screen.queryByLabelText('任务名称')).toBeNull();
-});
-
-it('keeps the rename dialog open with the reason when renaming fails', async () => {
-  const f = await show();
-  f.client.setTitle.mockRejectedValueOnce(
-    new RiftError(403, '你没有这个任务的权限'),
-  );
-  await act(async () =>
-    f.emit('nA', { kind: 'task', task: task('t1', 'idle') }),
-  );
-  await fireEvent(screen.getByText('任务 t1'), 'longPress');
-  await fireEvent.press(screen.getByRole('button', { name: '重命名' }));
-  await fireEvent.changeText(screen.getByLabelText('任务名称'), '修登录');
-  await fireEvent.press(screen.getByRole('button', { name: '保存' }));
-  expect(screen.getByText('你没有这个任务的权限')).toBeOnTheScreen();
-  expect(screen.getByLabelText('任务名称')).toBeOnTheScreen();
-
-  await fireEvent.press(screen.getByRole('button', { name: '取消' }));
-  expect(screen.queryByLabelText('任务名称')).toBeNull();
-});
-
-it('names directory groups after their projects', async () => {
-  const f = await show((g) =>
-    g.client.projects.mockResolvedValue([
-      {
-        path: '/src/rift',
-        name: 'Rift 仓库',
-        default_name: false,
-        init_script: '',
-      },
-    ]),
-  );
-  await act(async () => {
-    f.emit('nA', {
-      kind: 'task',
-      task: task('t1', 'idle', { workdir: '/src/rift' }),
-    });
-    f.emit('nA', {
-      kind: 'task',
-      task: task('t2', 'idle', { workdir: '/src/web' }),
-    });
-  });
-  expect(
-    screen.getByRole('button', { name: 'Rift 仓库，/src/rift' }),
-  ).toBeOnTheScreen();
-  expect(
-    screen.getByRole('button', { name: 'web，/src/web' }),
-  ).toBeOnTheScreen();
-  expect(f.client.projects).toHaveBeenCalledWith('nA');
-  expect(f.client.projects).not.toHaveBeenCalledWith('nB');
-});
-
-describe('chats', () => {
-  const chat = (id: string, status: Parameters<typeof task>[1], over = {}) =>
-    task(id, status, {
-      chat: true,
-      workdir: `/u/Rift/对话/${id}`,
-      ...over,
-    });
-
-  it('gathers chats in a top group with their device, out of the project groups', async () => {
-    const f = await show();
-    await act(async () => {
-      f.emit('nA', { kind: 'task', task: task('t1', 'idle') });
-      f.emit('nA', { kind: 'task', task: chat('c1', 'idle') });
-    });
-    const heads = screen
-      .getAllByRole('button')
-      .map((b) => b.props.accessibilityLabel)
-      .filter(Boolean);
-    expect(heads).toEqual(['对话', 'mbp', 'w，/w']);
-    expect(screen.getByText('任务 c1')).toBeOnTheScreen();
+    );
+    expect(listed()).toEqual([
+      '# rift-server，2 台设备',
+      '任务 t3',
+      '任务 t1',
+      '# web，mbp',
+      '任务 t2',
+    ]);
+    // Once in the filter, once per row of the shared group, and for mbp on the head of web.
+    expect(screen.getAllByText('box')).toHaveLength(2);
     expect(screen.getAllByText('mbp')).toHaveLength(3);
   });
 
-  it('archives a chat from its long-press menu only after confirming', async () => {
-    const f = await show();
-    await act(async () =>
-      f.emit('nA', { kind: 'task', task: chat('c1', 'idle') }),
+  it('keeps chats in a group of their own, before the projects', async () => {
+    const f = await openApp({ devices: both });
+    const chat = { chat: true, workdir: '/u/Rift/对话/c1' };
+    await tell(f, 'nA', task('t1', 'idle', { updated_at: at(9) }));
+    await tell(
+      f,
+      'nA',
+      task('c1', 'idle', { ...chat, updated_at: at(1) }),
+      task('c2', 'idle', { ...chat, updated_at: at(2) }),
     );
-    await fireEvent(screen.getByText('任务 c1'), 'longPress');
-    await fireEvent.press(screen.getByRole('button', { name: '归档' }));
-    expect(
-      screen.getByText(
-        '归档会删除这个对话的文件夹（/u/Rift/对话/c1），Agent 做出来的文件会一起删掉。归档后只能查看聊天记录，不能再发消息。',
-      ),
-    ).toBeOnTheScreen();
-    await fireEvent.press(screen.getByRole('button', { name: '取消' }));
-    expect(f.client.archive).not.toHaveBeenCalled();
-
-    await fireEvent(screen.getByText('任务 c1'), 'longPress');
-    await fireEvent.press(screen.getByRole('button', { name: '归档' }));
-    await fireEvent.press(screen.getByRole('button', { name: '归档并删除' }));
-    expect(f.client.archive).toHaveBeenCalledWith('nA', 'c1');
-    expect(screen.queryByText(/归档会删除/)).toBeNull();
+    expect(listed()).toEqual([
+      '# 对话，mbp',
+      '任务 c2',
+      '任务 c1',
+      '# w，mbp',
+      '任务 t1',
+    ]);
   });
 
-  it('keeps the confirmation open with the reason when the device refuses', async () => {
-    const f = await show((g) =>
-      g.client.archive.mockRejectedValue(
-        new RiftError(409, '任务正在运行，不能归档'),
-      ),
-    );
-    await act(async () =>
-      f.emit('nA', { kind: 'task', task: chat('c1', 'idle') }),
-    );
-    await fireEvent(screen.getByText('任务 c1'), 'longPress');
-    await fireEvent.press(screen.getByRole('button', { name: '归档' }));
-    await fireEvent.press(screen.getByRole('button', { name: '归档并删除' }));
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      '任务正在运行，不能归档',
-    );
-  });
-
-  it('offers no archive for a running chat, an archived chat or a project task', async () => {
-    const f = await show();
+  it('shows three tasks of a group, the rest when asked, and always one that runs', async () => {
+    const f = await openApp();
+    const [t1, t2, t3, t4, t5] = several(5);
+    await tell(f, 'nA', t1, t2, t3, t4, { ...t5, status: 'running' });
+    expect(listed()).toEqual([
+      '# w',
+      '任务 t1',
+      '任务 t2',
+      '任务 t3',
+      '任务 t5',
+    ]);
+    await press('显示其余 1 个');
+    expect(listed()).toHaveLength(6);
+    await press('收起');
+    expect(listed()).toHaveLength(5);
+    await press('显示其余 1 个');
     await act(async () => {
-      f.emit('nA', { kind: 'task', task: chat('c1', 'running') });
-      f.emit('nA', {
-        kind: 'task',
-        task: chat('c2', 'idle', { archived: true }),
-      });
-      f.emit('nA', { kind: 'task', task: task('t1', 'idle') });
+      for (const task_id of ['t4', 't5'])
+        f.emit('nA', { kind: 'removed', task_id });
     });
-    await fireEvent(screen.getByText('任务 c1'), 'longPress');
-    expect(screen.getByRole('button', { name: '归档' })).toBeDisabled();
-    expect(screen.getByText('归档（正在运行，不能归档）')).toBeOnTheScreen();
-    await fireEvent.press(screen.getByRole('button', { name: '取消' }));
-    await fireEvent(screen.getByText('任务 c2'), 'longPress');
-    expect(screen.queryByRole('button', { name: '归档' })).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: '取消' }));
-    await fireEvent(screen.getByText('任务 t1'), 'longPress');
-    expect(screen.queryByRole('button', { name: '归档' })).toBeNull();
+    expect(listed()).toHaveLength(4);
+    expect(screen.queryByText('收起')).toBeNull();
+  });
+
+  it('says so when no device is online', async () => {
+    await openApp({ devices: [dev('nA', 'mbp', false)] });
+    expect(screen.getByText('0 台设备在线')).toBeOnTheScreen();
+    expect(screen.getByText(/没有在线的设备/)).toBeOnTheScreen();
+  });
+});
+
+describe('grouping and sorting', () => {
+  it('groups by device, in the order of the devices', async () => {
+    const f = await openApp({
+      devices: [
+        ...both,
+        {
+          ...dev('nC', 'nas', false),
+          last_seen: new Date(Date.now() - 7_200_000).toISOString(),
+        },
+      ],
+    });
+    await tell(f, 'nB', task('t2', 'idle', { updated_at: at(9) }));
+    await tell(f, 'nA', task('t1', 'idle', { updated_at: at(1) }));
+    await arrange('按设备');
+    expect(listed()).toEqual([
+      '# box，在线',
+      '任务 t2',
+      '# mbp，在线',
+      '任务 t1',
+    ]);
+    // Under its device a task says which project it is in.
+    expect(screen.getAllByText('w')).toHaveLength(2);
+
+    await f.setDevices([
+      dev('nA', 'mbp', true),
+      {
+        ...dev('nB', 'box', false),
+        last_seen: new Date(Date.now() - 7_200_000).toISOString(),
+      },
+    ]);
+    expect(listed()[0]).toBe('# mbp，在线');
+    expect(listed()[2]).toBe('# box，离线 · 2 小时前');
+  });
+
+  it('splits an ungrouped list by day, and by name it does not', async () => {
+    const f = await openApp({ devices: both });
+    const ago = (days: number) =>
+      new Date(Date.now() - days * 86_400_000).toISOString();
+    await tell(
+      f,
+      'nA',
+      task('t2', 'idle', { updated_at: ago(0) }),
+      task('t1', 'idle', { updated_at: ago(1) }),
+      task('t3', 'idle', { updated_at: ago(9) }),
+    );
+    await arrange('不分组');
+    expect(listed()).toEqual([
+      '# 今天',
+      '任务 t2',
+      '# 昨天',
+      '任务 t1',
+      '# 更早',
+      '任务 t3',
+    ]);
+    await arrange('名称');
+    expect(listed()).toEqual(['任务 t1', '任务 t2', '任务 t3']);
+  });
+
+  it('sorts by when a task was created, and shows that time', async () => {
+    const f = await openApp();
+    await tell(
+      f,
+      'nA',
+      task('t1', 'idle', {
+        created_at: '2025-03-02T08:00:00Z',
+        updated_at: at(9),
+      }),
+      task('t2', 'idle', {
+        created_at: '2025-03-04T08:00:00Z',
+        updated_at: at(1),
+      }),
+    );
+    expect(listed()).toEqual(['# w', '任务 t1', '任务 t2']);
+    await arrange('创建时间');
+    expect(listed()).toEqual(['# w', '任务 t2', '任务 t1']);
+    expect(screen.getByText(/3月4日/)).toBeOnTheScreen();
+  });
+
+  it('is the same after a restart, and so are the folded groups', async () => {
+    const f = await openApp({ devices: both });
+    await tell(f, 'nA', task('t1', 'idle'), task('t2', 'waiting'));
+    await arrange('按设备', '名称');
+    await press('mbp，在线');
+    expect(listed()).toEqual(['# 等你处理', '任务 t2', '# mbp，在线']);
+    await screen.unmount();
+
+    const g = await openApp({ devices: both });
+    await tell(g, 'nA', task('t1', 'idle'), task('t2', 'waiting'));
+    expect(screen.getByText('按设备 · 名称 ▾')).toBeOnTheScreen();
+    expect(screen.getByLabelText('mbp，在线')).not.toBeExpanded();
+    expect(listed()).toEqual(['# 等你处理', '任务 t2', '# mbp，在线']);
+    await press('mbp，在线');
+    expect(listed()).toContain('任务 t1');
+  });
+});
+
+describe('one device only', () => {
+  const chips = () =>
+    within(screen.getByLabelText('只看一台设备'))
+      .getAllByRole('button')
+      .map((b) => b.props.accessibilityLabel);
+
+  it('is no choice when there is one', async () => {
+    await openApp();
+    expect(screen.queryByLabelText('只看一台设备')).toBeNull();
+  });
+
+  it('shows its tasks, says where else something waits, and is over after a restart', async () => {
+    const f = await openApp({ devices: both });
+    await tell(f, 'nA', task('t1', 'idle'));
+    await tell(
+      f,
+      'nB',
+      task('t2', 'waiting'),
+      task('t3', 'waiting', { created_by: 'u2', created_by_name: '小陈' }),
+    );
+    expect(chips()).toEqual(['全部', 'box', 'mbp']);
+    await press('mbp');
+    expect(listed()).toEqual(['# w', '任务 t1']);
+    expect(chips()).toEqual(['全部', 'box，1 个等你处理', 'mbp']);
+    expect(screen.getByLabelText('mbp')).toBeSelected();
+    await press('box，1 个等你处理');
+    expect(chips()).toEqual(['全部', 'box', 'mbp']);
+    await press('全部');
+    expect(listed()).toHaveLength(5);
+    await press('mbp');
+    // A second tap lets go of it.
+    await press('mbp');
+    expect(listed()).toHaveLength(5);
+    await press('mbp');
+    await screen.unmount();
+
+    await openApp({ devices: both });
+    expect(screen.getByLabelText('全部')).toBeSelected();
+  });
+
+  it('starts a new task on it', async () => {
+    const f = await openApp({ devices: both });
+    await tell(f, 'nA', task('t1', 'idle'));
+    await press('mbp');
+    await fireEvent.press(screen.getByRole('link', { name: '新建' }));
+    expect(screen).toHavePathnameWithParams('/new?device=nA');
+    expect(f.client.projects).toHaveBeenLastCalledWith('nA');
+  });
+
+  it('goes back to all of them when it leaves the account', async () => {
+    const f = await openApp({ devices: both });
+    await tell(f, 'nB', task('t2', 'idle'));
+    await press('mbp');
+    expect(screen.getByText('这台设备上还没有任务。')).toBeOnTheScreen();
+    await f.setDevices([dev('nB', 'box', true)]);
+    expect(listed()).toEqual(['# w', '任务 t2']);
+  });
+});
+
+describe('answering from the list', () => {
+  it('loads the history of tasks waiting for you, so their request shows', async () => {
+    const f = await openApp({ prep: (f) => f.history('nA', 't1', [ask]) });
+    await tell(f, 'nA', task('t1', 'waiting'), task('t2', 'running'));
+    expect(f.stream('nA')?.loads).toEqual(['t1']);
+    expect(screen.getByText('运行 go test ./...')).toBeOnTheScreen();
+    await tell(f, 'nA', task('t2', 'waiting'));
+    expect(f.stream('nA')?.loads).toEqual(['t1', 't2']);
+  });
+
+  it('answers a permission request', async () => {
+    const f = await openApp({ prep: (f) => f.history('nA', 't1', [ask]) });
+    await tell(f, 'nA', task('t1', 'waiting'));
+    await press('拒绝');
+    expect(f.client.respond).toHaveBeenCalledWith('nA', 't1', 'r1', {
+      decision: 'deny',
+    });
+  });
+
+  it('shows why an answer was not accepted', async () => {
+    const f = await openApp({ prep: (f) => f.history('nA', 't1', [ask]) });
+    f.client.respond.mockRejectedValueOnce(
+      new RiftError(409, '这个请求已经在其他设备上处理过了'),
+    );
+    await tell(f, 'nA', task('t1', 'waiting'));
+    await press('批准');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '这个请求已经在其他设备上处理过了',
+    );
+  });
+});
+
+describe('devices that come and go', () => {
+  it('shows the names projects got elsewhere when the app comes back', async () => {
+    const app = fakeAppState();
+    const f = await openApp();
+    await tell(f, 'nA', task('t1', 'idle'));
+    expect(listed()).toEqual(['# w', '任务 t1']);
+    f.client.projects.mockResolvedValue([project('/w', { name: 'Rift 仓库' })]);
+    await app.set('background');
+    await app.set('active');
+    expect(listed()).toEqual(['# Rift 仓库', '任务 t1']);
+    f.client.projects.mockRejectedValue(new Error('连不上'));
+    await app.set('active');
+    expect(listed()).toEqual(['# Rift 仓库', '任务 t1']);
+    app.restore();
+  });
+
+  it('keeps the tasks of one that went offline, with nothing to answer', async () => {
+    const f = await openApp({
+      devices: both,
+      prep: (f) => f.history('nA', 't1', [ask]),
+    });
+    await tell(f, 'nA', task('t1', 'waiting'), task('t2', 'running'));
+    await f.setDevices([dev('nA', 'mbp', false), dev('nB', 'box', true)]);
+    expect(f.stream('nA')?.running).toBe(false);
+    expect(listed()).toEqual(['# w，mbp', '任务 t1', '任务 t2']);
+    expect(screen.getByText('1 台设备在线')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: '批准' })).toBeNull();
+    // In the filter and on the head of the group.
+    expect(screen.getAllByLabelText('mbp，离线')).toHaveLength(2);
+    expect(screen.getByText('任务 t1').props.accessibilityHint).toBe(
+      '设备离线',
+    );
+  });
+
+  it('closes streams in the background and catches up when back, saying so meanwhile', async () => {
+    const app = fakeAppState();
+    const f = await openApp();
+    await act(async () => f.connection('nA', 'up'));
+    expect(screen.getByText('1 台设备在线')).toBeOnTheScreen();
+
+    await app.set('background');
+    expect(f.stream('nA')?.running).toBe(false);
+    await app.set('active');
+    expect(f.stream('nA')?.resumed).toBe(1);
+    expect(f.client.events).toHaveBeenCalledTimes(1);
+
+    await act(async () => f.connection('nA', 'connecting'));
+    expect(screen.getByText('1 台设备在线 · 正在同步…')).toBeOnTheScreen();
+    await act(async () => f.connection('nA', 'up'));
+    expect(screen.getByText('1 台设备在线')).toBeOnTheScreen();
+    app.restore();
+  });
+
+  it('catches up from the last seq when a device comes back online', async () => {
+    const f = await openApp();
+    await f.setDevices([dev('nA', 'mbp', false)]);
+    expect(screen.getByText('0 台设备在线')).toBeOnTheScreen();
+    expect(f.stream('nA')?.running).toBe(false);
+
+    await f.setDevices([dev('nA', 'mbp', true)]);
+    expect(f.stream('nA')?.running).toBe(true);
+    expect(f.stream('nA')?.resumed).toBe(1);
+    expect(f.client.events).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps devices online for a moment after returning while the network reconnects', async () => {
+    const app = fakeAppState();
+    const f = await openApp();
+    await act(async () => f.connection('nA', 'up'));
+
+    // The next refresh, 5 s after the first, lands 2 s after the app returns.
+    await act(async () => jest.advanceTimersByTime(3_000));
+    await app.set('background');
+    f.devices.mockResolvedValue([dev('nA', 'mbp', false)]);
+    await app.set('active');
+    await act(async () => f.connection('nA', 'connecting'));
+    await act(async () => jest.advanceTimersByTime(4_000));
+    expect(f.devices).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('1 台设备在线 · 正在同步…')).toBeOnTheScreen();
+    expect(f.stream('nA')?.running).toBe(true);
+
+    await act(async () => jest.advanceTimersByTime(1_000));
+    expect(screen.getByText('0 台设备在线')).toBeOnTheScreen();
+    app.restore();
   });
 });

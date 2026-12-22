@@ -1,7 +1,7 @@
 import { askTool, planTool } from '@shared/ask';
 import { chatReadOnly, chatReadOnlyNote } from '@shared/chat';
 import { agentShort } from '@shared/format';
-import { projectLabels } from '@shared/projects';
+import { placeKey, taskDir } from '@shared/sameproject';
 import {
   awaitingReply,
   conversation,
@@ -58,7 +58,10 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
     decide,
     queued,
     resumeQueue,
-    projects,
+    same,
+    order,
+    deviceName,
+    deviceOnline,
     history,
     openHistory,
     retryHistory,
@@ -71,14 +74,18 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
   const project = task?.chat
     ? '对话'
     : task
-      ? (projectLabels(projects[device] ?? []).get(task.workdir) ??
-        dirName(task.workdir))
+      ? (same.get(placeKey(device, taskDir(task)))?.name ??
+        dirName(taskDir(task)))
       : '';
   const events = state.events[key];
-  const shown = !!task;
+  const name = deviceName(device);
+  // Until the list of devices is there, nothing is known to be offline.
+  const offline = devices !== null && !deviceOnline(device);
+  // A device that is offline cannot answer; its task loads once it is back.
+  const readable = !!task && deviceOnline(device);
   useEffect(() => {
-    if (shown) openHistory(device, id);
-  }, [shown, openHistory, device, id]);
+    if (readable) openHistory(device, id);
+  }, [readable, openHistory, device, id]);
   const loading = history(device, id);
   const items = useMemo(() => conversation(events ?? []), [events]);
   const pending = useMemo(() => pendingRequests(events ?? []), [events]);
@@ -94,10 +101,8 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
   // Follow new output only while the reader is at the bottom, so scrolling up to read stays put.
   const atBottom = useRef(true);
 
-  const d = devices?.find((x) => x.info.device_id === device);
-  const missing = devices !== null && !d;
   const active = task?.status === 'running' || task?.status === 'waiting';
-  const blocked = d && !d.online ? '设备离线' : null;
+  const blocked = offline ? '设备离线' : null;
   const respond = async (req: PermissionDecisionRequest) => {
     const err = await decide(device, id, ask?.request_id ?? '', req);
     setNotice(err ?? '');
@@ -140,7 +145,7 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
                   numberOfLines={1}
                   style={[styles.route, { color: c.textTertiary }]}
                 >
-                  {d?.info.name ?? device} · {project}
+                  {name} · {project}
                 </Text>
               </View>
             )}
@@ -150,18 +155,21 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
 
         {!task ? (
           <Text style={[styles.p, { color: c.textTertiary }]}>
-            {missing
-              ? '找不到这个任务，它所在的设备可能已被移除。'
-              : d && !d.online
-                ? `${d.info.name} 离线了，等它重新上线后才能看到这个任务。`
-                : '正在读取任务…'}
+            {state.gone[key]
+              ? '这个任务已经删除。'
+              : offline && !order.includes(device)
+                ? '找不到这个任务，它所在的设备可能已被移除。'
+                : offline
+                  ? `${name} 离线了，等它重新上线后才能看到这个任务。`
+                  : '正在读取任务…'}
           </Text>
         ) : (
           <>
             <View style={styles.status}>
               <Text style={[styles.statusText, { color: c.textTertiary }]}>
                 {statusText[task.status]}
-                {d && !d.online ? ' · 设备离线，显示的是离线前收到的内容' : ''}
+                {offline ? ' · 设备离线' : ''}
+                {offline && items.length ? '，显示的是离线前收到的内容' : ''}
                 {syncing.includes(device) ? ' · 正在同步…' : ''}
               </Text>
               {retry !== '' && (
@@ -237,7 +245,7 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
             >
               {items.length === 0 && !loading.loading && !loading.error && (
                 <Text style={[styles.p, { color: c.textTertiary }]}>
-                  还没有内容。
+                  {offline ? '等设备上线后才能看到对话记录。' : '还没有内容。'}
                 </Text>
               )}
               <Blocks
@@ -246,7 +254,7 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
                 onOpenAgent={(k) => router.push(agentHref(device, id, [k]))}
                 onStep={step.run}
               />
-              {awaitingReply(items, task.status) && <Thinking />}
+              {!offline && awaitingReply(items, task.status) && <Thinking />}
               {task.status === 'error' && task.last_error !== '' && (
                 <Text
                   accessibilityRole="alert"
@@ -278,7 +286,7 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
                   key={ask.request_id}
                   request={ask}
                   agent={task.agent}
-                  deviceName={d?.info.name ?? device}
+                  deviceName={name}
                   workdir={task.workdir}
                   project={project}
                   online={!blocked}

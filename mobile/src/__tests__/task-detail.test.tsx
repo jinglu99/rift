@@ -47,7 +47,7 @@ async function open(
   await renderRouter(
     {
       _layout: Layout,
-      index: TaskList,
+      index: () => <TaskList only={undefined} onOnly={() => {}} />,
       'task/[device]/[id]': TaskScreen,
       'agent/[device]/[id]': AgentScreen,
     },
@@ -287,6 +287,35 @@ it('says when the device is offline or gone', async () => {
 
   await open([], '/task/nB/t9');
   expect(await screen.findByText(/找不到这个任务/)).toBeOnTheScreen();
+
+  // Nothing is known to be gone before the devices are.
+  await open(undefined, '/task/nB/t9', (f) =>
+    f.client.devices.mockReturnValue(new Promise(() => {})),
+  );
+  expect(screen.getByText('正在读取任务…')).toBeOnTheScreen();
+});
+
+it('shows no sign of work on a device that is offline', async () => {
+  const f = await open(undefined, '/task/nA/t1', (f) =>
+    f.history('nA', 't1', [ev({ type: 'user_message', text: '修一下重连' })]),
+  );
+  await act(async () =>
+    f.emit('nA', { kind: 'task', task: task('t1', 'running') }),
+  );
+  expect(screen.getByText('思考中')).toBeOnTheScreen();
+  f.client.devices.mockResolvedValue([dev('nA', 'mbp', false)]);
+  await act(async () => jest.advanceTimersByTime(5_000));
+  expect(screen.queryByText('思考中')).toBeNull();
+  expect(
+    screen.getByText(/设备离线，显示的是离线前收到的内容/),
+  ).toBeOnTheScreen();
+});
+
+it('says that a task was deleted while its sub-agent is open', async () => {
+  const f = await open(undefined, '/agent/nA/t1?path=1');
+  expect(screen.getByText('正在读取任务…')).toBeOnTheScreen();
+  await act(async () => f.emit('nA', { kind: 'removed', task_id: 't1' }));
+  expect(screen.getByText('这个任务已经删除。')).toBeOnTheScreen();
 });
 
 it('says it is catching up only while its own device reconnects', async () => {
@@ -983,6 +1012,21 @@ it('shows the project name of the task and in its approval card', async () => {
   expect(screen.getByText('项目')).toBeOnTheScreen();
   expect(screen.getByText('Rift 仓库')).toBeOnTheScreen();
   expect(screen.getByText('/w')).toBeOnTheScreen();
+});
+
+it('names the project of a task that works in a worktree', async () => {
+  const f = await open(undefined, '/task/nA/t1', (g) =>
+    g.client.projects.mockResolvedValue([
+      { path: '/w', name: 'Rift 仓库', default_name: false, init_script: '' },
+    ]),
+  );
+  await act(async () =>
+    f.emit('nA', {
+      kind: 'task',
+      task: task('t1', 'idle', { workdir: '/w/.rift/t1', worktree_of: '/w' }),
+    }),
+  );
+  expect(screen.getByText('mbp · Rift 仓库')).toBeOnTheScreen();
 });
 
 it('shows an archived chat read-only, without the message box', async () => {

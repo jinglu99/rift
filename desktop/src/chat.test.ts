@@ -3,12 +3,11 @@ import {
   CHAT,
   chatArchivePrompt,
   chatFolderUsers,
-  chatGroup,
   chatReadOnly,
   defaultPick,
   taskPlace,
 } from '../../shared/chat';
-import { groupTasks, type DeviceTask } from '../../shared/state';
+import type { DeviceTask } from '../../shared/state';
 import type { Project, Task } from '../../shared/types';
 
 const task = (
@@ -42,47 +41,6 @@ const chat = (device: string, id: string, updated: string, extra = {}) =>
     chat: true,
     ...extra,
   });
-
-describe('chatGroup', () => {
-  it('gathers chats from every device, newest first, with device names', () => {
-    const g = chatGroup(
-      [
-        chat('', 'c1', '08:00'),
-        task('', 't1', '/w', '09:00'),
-        chat('nA', 'c2', '10:00', { status: 'waiting' }),
-      ],
-      name,
-    );
-    expect(g?.name).toBe('对话');
-    expect(g?.tasks.map((t) => [t.id, t.deviceName])).toEqual([
-      ['c2', 'mbp'],
-      ['c1', '本机'],
-    ]);
-    expect(g?.waiting).toBe(1);
-  });
-
-  it('is absent without chats', () => {
-    expect(chatGroup([task('', 't1', '/w', '09:00')], name)).toBeNull();
-  });
-});
-
-describe('groupTasks leaves chats out', () => {
-  it('keeps chats out of device and project groups, even under a project folder', () => {
-    const groups = groupTasks(
-      [
-        task('', 't1', '/home/u', '09:00'),
-        task('', 'c1', '/home/u', '10:00', { chat: true }),
-        chat('nA', 'c2', '10:00'),
-      ],
-      [],
-      name,
-      (_d, w) => (w === '/home/u' ? '主目录' : undefined),
-    );
-    expect(
-      groups.map((g) => [g.name, g.dirs.map((d) => d.tasks.map((t) => t.id))]),
-    ).toEqual([['本机', [['t1']]]]);
-  });
-});
 
 describe('defaultPick', () => {
   const projects: Project[] = [

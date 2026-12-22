@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { deletePrompt } from '../../shared/deletion';
+import { deletePrompt, runningPrompt } from '../../shared/deletion';
 import type { DeviceTask } from '../../shared/state';
 import { ConfirmDialog } from './ConfirmDialog';
 import { deleteOptions } from './newworktree';
@@ -56,17 +56,18 @@ export function DeleteRunningDialog(props: {
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const p = runningPrompt(props.task);
   return (
     <ConfirmDialog
       danger
-      title="后台还有命令在运行"
+      title={p.title}
       body={
         <>
-          「{props.task.title}」这一轮已经结束，但后台还有命令或子 Agent 在跑。
-          <b>删除会停掉它们。</b>
+          {p.body}
+          <b>{p.warning}</b>
         </>
       }
-      confirmLabel="停掉并删除"
+      confirmLabel={p.confirm}
       onConfirm={props.onConfirm}
       onCancel={props.onCancel}
     />

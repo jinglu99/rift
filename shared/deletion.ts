@@ -73,6 +73,14 @@ export function deletePrompt(
   };
 }
 
+// runningPrompt asks once more when the turn is over but something it started still runs.
+export const runningPrompt = (t: DeviceTask) => ({
+  title: '后台还有命令在运行',
+  body: `「${t.title}」这一轮已经结束，但后台还有命令或子 Agent 在跑。`,
+  warning: '删除会停掉它们。',
+  confirm: '停掉并删除',
+});
+
 export const tooOld = '这台设备的 Rift 版本太旧，更新后才能用';
 
 type Reply =

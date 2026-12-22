@@ -1,8 +1,16 @@
 import type { LoadResult } from '@shared/history';
 import type { Connection } from '@shared/notice';
-import { initialState, reduce, type State } from '@shared/state';
+import { type Action, initialState, reduce, type State } from '@shared/state';
 import type { Device } from '@shared/types';
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import {
+  type Dispatch,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
 import { AppState } from 'react-native';
 
 import type { RiftClient } from './client';
@@ -10,11 +18,16 @@ import type { Stream } from './stream';
 
 export type Tasks = {
   state: State;
+  dispatch: Dispatch<Action>;
   // Devices whose event stream is (re)connecting, so what is shown may be behind.
   syncing: string[];
   // Loads a task's history through the stream of its device (decision 0095).
   loadHistory(device: string, id: string): Promise<LoadResult>;
 };
+
+// The next account must not see the tasks of the one that logged out.
+const held = (s: State, a: Action | { type: 'clear' }): State =>
+  a.type === 'clear' ? initialState : reduce(s, a);
 
 // Follows the event stream of every online device and merges their tasks; tasks of a device that
 // went offline stay in the list.
@@ -22,7 +35,7 @@ export function useTasks(
   client: RiftClient | null,
   devices: Device[] | null,
 ): Tasks {
-  const [state, dispatch] = useReducer(reduce, initialState);
+  const [state, dispatch] = useReducer(held, initialState);
   const [conns, setConns] = useState<Record<string, Connection>>({});
   const streams = useRef(new Map<string, Stream>());
   // Streams of devices that went offline keep their last seq per task, to catch up when back.
@@ -33,7 +46,8 @@ export function useTasks(
     .sort()
     .join(',');
 
-  useEffect(() => {
+  // Before the effects of the pages, which ask a device that has just come online for a task's history.
+  useLayoutEffect(() => {
     const live = streams.current;
     const want = new Set(online ? online.split(',') : []);
     for (const [id, s] of live) {
@@ -64,6 +78,7 @@ export function useTasks(
   }, [client, online]);
 
   useEffect(() => {
+    if (!client) dispatch({ type: 'clear' });
     const live = streams.current;
     const off = parked.current;
     return () => {
@@ -100,5 +115,5 @@ export function useTasks(
 
   const want = online ? online.split(',') : [];
   const syncing = want.filter((id) => conns[id] && conns[id] !== 'up');
-  return { state, syncing, loadHistory };
+  return { state, dispatch, syncing, loadHistory };
 }

@@ -12,3 +12,11 @@ export function agentHref(device: string, id: string, path: string[]) {
     params: { device, id, path: path.join(',') },
   };
 }
+
+// The archived tasks, of one device when it is given.
+export function archivedHref(device?: string) {
+  return {
+    pathname: '/archived' as const,
+    params: device === undefined ? {} : { device },
+  };
+}
