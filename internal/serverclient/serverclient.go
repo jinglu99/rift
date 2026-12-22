@@ -357,7 +357,9 @@ func (c *Client) Token(ctx context.Context) (string, error) {
 	c.mu.Lock()
 	tok, issued, exp := c.tok, c.tokIssue, c.tokExp
 	c.mu.Unlock()
-	now := c.now()
+	// The wall clock decides: the monotonic one stops during system sleep, so by it a token issued before a long
+	// sleep still looks fresh long after it expired.
+	now := c.now().Round(0)
 	if tok != "" && now.Before(issued.Add(exp.Sub(issued)/2)) {
 		return tok, nil
 	}

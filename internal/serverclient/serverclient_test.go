@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -225,6 +226,52 @@ func TestTokenRenewalAndOutage(t *testing.T) {
 	r.Advance(5 * time.Hour)
 	if _, err := c.Token(ctx); err == nil {
 		t.Fatal("expired token still returned while server is down")
+	}
+}
+
+// afterSleep returns t as this process sees it after the device slept for d: the wall clock has moved on by d while
+// the monotonic reading has not, because mach_absolute_time stops while the system is asleep. Go has no exported way
+// to such a time, so it edits time.Time's wall field, which with the monotonic bit set holds 33 bits of seconds
+// above 30 bits of nanoseconds.
+func afterSleep(t time.Time, d time.Duration) time.Time {
+	before := t
+	wall := (*uint64)(reflect.ValueOf(&t).Elem().FieldByName("wall").Addr().UnsafePointer())
+	*wall += uint64(d/time.Second) << 30
+	if t.Sub(before) != 0 || t.Round(0).Sub(before.Round(0)) != d.Truncate(time.Second) {
+		panic("afterSleep no longer models system sleep: time.Time's layout changed")
+	}
+	return t
+}
+
+// A laptop that sleeps through most of a token's lifetime wakes with its wall clock far on while its monotonic clock
+// has barely moved. The token must still be renewed: otherwise the device presents an expired one, and every peer
+// answers 403, until it has been awake for half a lifetime.
+func TestTokenRenewedAfterWakeFromSleep(t *testing.T) {
+	r := servertest.New(t)
+	ctx := context.Background()
+	s, _, err := Login(ctx, nil, r.URL, protocol.LoginRequest{Login: "admin", Password: servertest.AdminPassword, Device: device(protocol.KindComputer)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, err := s.Pubkey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := New(s, nil)
+	first, err := c.Token(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 20 hours later by the wall clock and seconds later by the monotonic clock: 4 hours are left on the token.
+	c.now = func() time.Time { return afterSleep(time.Now(), 20*time.Hour) }
+	r.Advance(20 * time.Hour)
+	renewed, err := c.Token(ctx)
+	if err != nil || renewed == first {
+		t.Fatalf("token not renewed 20h after it was issued: %v", err)
+	}
+	if _, err := token.Verify(pub, renewed, c.now()); err != nil {
+		t.Fatalf("renewed token invalid at the device's clock: %v", err)
 	}
 }
 
