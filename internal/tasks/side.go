@@ -22,11 +22,10 @@ const sideHistory = 10
 // StepOutput reads the end of a step's output from the agent; riftd never reads the agent's output file.
 func (m *Manager) StepOutput(ctx context.Context, id, toolUseID string) (protocol.StepOutput, error) {
 	var none protocol.StepOutput
-	t, err := m.get(id)
+	t, err := m.lock(id)
 	if err != nil {
 		return none, err
 	}
-	t.mu.Lock()
 	sess, s := t.sess, t.steps[toolUseID]
 	taskID := ""
 	if s != nil {
@@ -67,11 +66,10 @@ func (m *Manager) AskSide(ctx context.Context, id, question string) (protocol.Si
 	if question == "" {
 		return none, &UserError{"问题不能为空"}
 	}
-	t, err := m.get(id)
+	t, err := m.lock(id)
 	if err != nil {
 		return none, err
 	}
-	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.sess == nil {
 		return none, ErrSideIdle

@@ -24,11 +24,10 @@ var attachmentURL = regexp.MustCompile(regexp.QuoteMeta(protocol.AttachmentURLPr
 
 // forkSource returns task id when by may fork it.
 func (m *Manager) forkSource(by Creator, id string) (protocol.Task, error) {
-	t, err := m.get(id)
+	t, err := m.lock(id)
 	if err != nil {
 		return protocol.Task{}, err
 	}
-	t.mu.Lock()
 	src := t.t
 	t.mu.Unlock()
 	switch {

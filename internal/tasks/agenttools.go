@@ -94,7 +94,9 @@ func (m *Manager) PublishImage(ctx context.Context, token, path string) (protoco
 	if token == "" || t == nil {
 		return none, ErrAgentToken
 	}
-	t.mu.Lock()
+	if err := t.lock(); err != nil {
+		return none, ErrAgentToken
+	}
 	snap := t.t
 	t.mu.Unlock()
 	id, workdir, createdBy := snap.ID, snap.Workdir, snap.CreatedBy

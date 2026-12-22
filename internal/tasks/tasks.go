@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -181,6 +182,8 @@ type task struct {
 	extRoots []string
 	// forkInit is set on a fork in a new worktree until its first message: the project's init script runs before it.
 	forkInit bool
+	// deleting is set with mu held when the task's deletion begins, and stays set once it is gone; see lock.
+	deleting atomic.Bool
 }
 
 // stepRun is what riftd knows about one tool call of the running agent.
@@ -406,20 +409,42 @@ func (m *Manager) get(id string) (*task, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	t, ok := m.tasks[id]
-	if !ok {
+	if !ok || t.deleting.Load() {
 		return nil, ErrNotFound
 	}
 	return t, nil
 }
 
+// lock returns task id with its mu held. Everything that changes a task takes it this way, so once its deletion has begun
+// nothing writes a row for it any more (decision 0129).
+func (m *Manager) lock(id string) (*task, error) {
+	t, err := m.get(id)
+	if err != nil {
+		return nil, err
+	}
+	if err := t.lock(); err != nil {
+		return nil, err
+	}
+	return t, nil
+}
+
+// lock takes t.mu, or fails when t is being deleted; for work that let go of the lock in between.
+func (t *task) lock() error {
+	t.mu.Lock()
+	if t.deleting.Load() {
+		t.mu.Unlock()
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (m *Manager) Tasks(ctx context.Context) ([]protocol.Task, error) { return m.opt.Store.Tasks(ctx) }
 
 func (m *Manager) Task(ctx context.Context, id string) (protocol.Task, error) {
-	t, err := m.get(id)
+	t, err := m.lock(id)
 	if err != nil {
 		return protocol.Task{}, err
 	}
-	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.t, nil
 }
@@ -665,11 +690,10 @@ func (m *Manager) Send(ctx context.Context, id string, req protocol.SendMessageR
 	case req.Mode != "" && req.Mode != protocol.SendQueue && req.Mode != protocol.SendSteer:
 		return none, &UserError{"mode 只能是 queue 或 steer"}
 	}
-	t, err := m.get(id)
+	t, err := m.lock(id)
 	if err != nil {
 		return none, err
 	}
-	t.mu.Lock()
 	defer t.mu.Unlock()
 	if chatArchived(t) {
 		return none, ErrChatArchived
@@ -892,11 +916,10 @@ func (m *Manager) deliver(ctx context.Context, t *task, text string, refs []prot
 // RelayFailed ends the process of a running task whose model requests can no longer go the way it started, showing why;
 // the next message starts it again on the route there is now (decision 0107).
 func (m *Manager) RelayFailed(ctx context.Context, id, why string) error {
-	t, err := m.get(id)
+	t, err := m.lock(id)
 	if err != nil {
 		return err
 	}
-	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.sess == nil || (t.t.Status != protocol.TaskRunning && t.t.Status != protocol.TaskWaiting) {
 		return ErrNotRunning
@@ -964,11 +987,10 @@ func (m *Manager) deliverQueued(ctx context.Context, t *task, q protocol.QueuedM
 // EditQueued replaces the text of a message that is still queued.
 func (m *Manager) EditQueued(ctx context.Context, id, qid, text string) error {
 	text = strings.TrimSpace(text)
-	t, err := m.get(id)
+	t, err := m.lock(id)
 	if err != nil {
 		return err
 	}
-	t.mu.Lock()
 	defer t.mu.Unlock()
 	q, err := m.opt.Store.Queued(ctx, id, qid)
 	if errors.Is(err, store.ErrNotFound) {
@@ -989,11 +1011,10 @@ func (m *Manager) EditQueued(ctx context.Context, id, qid, text string) error {
 
 // WithdrawQueued removes a queued message so it is never sent and cleans up any unreferenced attachments.
 func (m *Manager) WithdrawQueued(ctx context.Context, id, qid string) error {
-	t, err := m.get(id)
+	t, err := m.lock(id)
 	if err != nil {
 		return err
 	}
-	t.mu.Lock()
 	defer t.mu.Unlock()
 	q, err := m.opt.Store.Dequeue(ctx, id, qid)
 	if errors.Is(err, store.ErrNotFound) {
@@ -1007,11 +1028,10 @@ func (m *Manager) WithdrawQueued(ctx context.Context, id, qid string) error {
 
 // SteerQueued takes a message out of the queue and hands it to the agent now.
 func (m *Manager) SteerQueued(ctx context.Context, id, qid string) error {
-	t, err := m.get(id)
+	t, err := m.lock(id)
 	if err != nil {
 		return err
 	}
-	t.mu.Lock()
 	defer t.mu.Unlock()
 	if chatArchived(t) {
 		return ErrChatArchived
@@ -1036,11 +1056,10 @@ func (m *Manager) SteerQueued(ctx context.Context, id, qid string) error {
 
 // ResumeQueue lifts the pause; when no turn is running the first queued message goes out now.
 func (m *Manager) ResumeQueue(ctx context.Context, id string) error {
-	t, err := m.get(id)
+	t, err := m.lock(id)
 	if err != nil {
 		return err
 	}
-	t.mu.Lock()
 	defer t.mu.Unlock()
 	if chatArchived(t) {
 		return ErrChatArchived
@@ -1332,11 +1351,10 @@ func (m *Manager) Respond(ctx context.Context, id, rid string, req protocol.Perm
 	if req.Decision != protocol.DecisionAllow && req.Decision != protocol.DecisionDeny {
 		return protocol.PermissionDecisionResponse{}, &UserError{"decision 只能是 allow 或 deny"}
 	}
-	t, err := m.get(id)
+	t, err := m.lock(id)
 	if err != nil {
 		return protocol.PermissionDecisionResponse{}, err
 	}
-	t.mu.Lock()
 	defer t.mu.Unlock()
 	p, ok := t.pending[rid]
 	if !ok {
@@ -1404,11 +1422,10 @@ func (m *Manager) settled(ctx context.Context, id, rid string) error {
 
 // Interrupt denies open requests, asks the agent to stop, and kills it if the turn does not end in time.
 func (m *Manager) Interrupt(ctx context.Context, id string) error {
-	t, err := m.get(id)
+	t, err := m.lock(id)
 	if err != nil {
 		return err
 	}
-	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.scriptCancel != nil {
 		t.scriptCancel()
@@ -1481,11 +1498,10 @@ func (m *Manager) BackgroundStep(ctx context.Context, id, toolUseID string) erro
 	if !ok {
 		return &agent.RefusedError{Msg: "Claude Code 没有把这一步转到后台"}
 	}
-	t, err := m.get(id)
+	t, err := m.lock(id)
 	if err != nil {
 		return err
 	}
-	t.mu.Lock()
 	defer t.mu.Unlock()
 	run := t.step(toolUseID)
 	if run.background || run.notified {
@@ -1498,11 +1514,10 @@ func (m *Manager) BackgroundStep(ctx context.Context, id, toolUseID string) erro
 // stepControl checks that a step can be controlled and returns a copy of its state; the agent is
 // asked without holding the task lock, because its answer arrives through the event pump.
 func (m *Manager) stepControl(id, toolUseID string) (agent.StepController, stepRun, error) {
-	t, err := m.get(id)
+	t, err := m.lock(id)
 	if err != nil {
 		return nil, stepRun{}, err
 	}
-	t.mu.Lock()
 	defer t.mu.Unlock()
 	sc, ok := t.sess.(agent.StepController)
 	if t.sess != nil && !ok {
@@ -1542,7 +1557,7 @@ func (m *Manager) InterruptOthers(ctx context.Context, drop func(userID string) 
 	}
 	m.mu.Unlock()
 	for _, id := range ids {
-		if err := m.Interrupt(ctx, id); err != nil && !errors.Is(err, ErrNotRunning) {
+		if err := m.Interrupt(ctx, id); err != nil && !errors.Is(err, ErrNotRunning) && !errors.Is(err, ErrNotFound) {
 			log.Printf("中断任务 %s 失败：%v", id, err)
 		}
 	}
@@ -1552,11 +1567,10 @@ func (m *Manager) SetPermissionMode(ctx context.Context, id string, mode protoco
 	if !mode.Valid() {
 		return protocol.Task{}, &UserError{"不认识的权限档位"}
 	}
-	t, err := m.get(id)
+	t, err := m.lock(id)
 	if err != nil {
 		return protocol.Task{}, err
 	}
-	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.t.PermissionMode = mode
 	if err := m.saveTask(ctx, t); err != nil {
@@ -1579,11 +1593,10 @@ func (m *Manager) setPlan(ctx context.Context, t *task, on bool) error {
 
 // SetPlanMode switches the agent into or out of plan mode; without a running process the next start uses it.
 func (m *Manager) SetPlanMode(ctx context.Context, id string, on bool) (protocol.Task, error) {
-	t, err := m.get(id)
+	t, err := m.lock(id)
 	if err != nil {
 		return protocol.Task{}, err
 	}
-	t.mu.Lock()
 	sess, before := t.sess, t.t.PlanMode
 	t.mu.Unlock()
 	if sess != nil {
@@ -1599,7 +1612,9 @@ func (m *Manager) SetPlanMode(ctx context.Context, id string, on bool) (protocol
 			return protocol.Task{}, stepErr(err)
 		}
 	}
-	t.mu.Lock()
+	if err := t.lock(); err != nil {
+		return protocol.Task{}, err
+	}
 	defer t.mu.Unlock()
 	// The status event may have switched the task first, and a save that failed there is not heard here.
 	byEvent := sess != nil && before != on && t.t.PlanMode == on
@@ -1620,11 +1635,10 @@ func (m *Manager) SetModel(ctx context.Context, id, model string) (protocol.Task
 	if model == "" || len(model) > 200 {
 		return protocol.Task{}, &UserError{"请选择一个模型"}
 	}
-	t, err := m.get(id)
+	t, err := m.lock(id)
 	if err != nil {
 		return protocol.Task{}, err
 	}
-	t.mu.Lock()
 	sess := t.sess
 	t.mu.Unlock()
 	if sess != nil {
@@ -1639,7 +1653,9 @@ func (m *Manager) SetModel(ctx context.Context, id, model string) (protocol.Task
 			return protocol.Task{}, stepErr(err)
 		}
 	}
-	t.mu.Lock()
+	if err := t.lock(); err != nil {
+		return protocol.Task{}, err
+	}
 	defer t.mu.Unlock()
 	if t.t.Model == model {
 		return t.t, nil
@@ -1667,11 +1683,10 @@ func checkEffort(kind protocol.AgentKind, e protocol.Effort) error {
 
 // SetEffort changes the task's reasoning effort; without a running process the next start uses it.
 func (m *Manager) SetEffort(ctx context.Context, id string, effort protocol.Effort) (protocol.Task, error) {
-	t, err := m.get(id)
+	t, err := m.lock(id)
 	if err != nil {
 		return protocol.Task{}, err
 	}
-	t.mu.Lock()
 	sess, kind := t.sess, t.t.Agent
 	t.mu.Unlock()
 	if err := checkEffort(kind, effort); err != nil {
@@ -1689,7 +1704,9 @@ func (m *Manager) SetEffort(ctx context.Context, id string, effort protocol.Effo
 			return protocol.Task{}, stepErr(err)
 		}
 	}
-	t.mu.Lock()
+	if err := t.lock(); err != nil {
+		return protocol.Task{}, err
+	}
 	defer t.mu.Unlock()
 	if t.t.Effort == effort {
 		return t.t, nil
@@ -1716,11 +1733,10 @@ func (m *Manager) SetTitle(ctx context.Context, id, title string) (protocol.Task
 	case utf8.RuneCountInString(title) > MaxTitleLen:
 		return protocol.Task{}, &UserError{fmt.Sprintf("任务名称最长 %d 个字", MaxTitleLen)}
 	}
-	t, err := m.get(id)
+	t, err := m.lock(id)
 	if err != nil {
 		return protocol.Task{}, err
 	}
-	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.t.Title == title {
 		return t.t, nil
@@ -1839,11 +1855,10 @@ var ErrProjectGone = errors.New("项目目录已不在允许的工作目录里")
 
 // TerminalDir is where the task's terminal starts: its project directory, checked against the allowlist again.
 func (m *Manager) TerminalDir(ctx context.Context, id string) (string, error) {
-	t, err := m.get(id)
+	t, err := m.lock(id)
 	if err != nil {
 		return "", err
 	}
-	t.mu.Lock()
 	snap := t.t
 	t.mu.Unlock()
 	dir := snap.Workdir

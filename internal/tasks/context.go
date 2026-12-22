@@ -13,11 +13,10 @@ var ErrContextUnsupported = errors.New("只有在这台设备上运行的 Claude
 
 // Context reads the usage from the running agent, or returns what was read when the last turn ended.
 func (m *Manager) Context(ctx context.Context, id string) (protocol.ContextUsage, error) {
-	t, err := m.get(id)
+	t, err := m.lock(id)
 	if err != nil {
 		return protocol.ContextUsage{}, err
 	}
-	t.mu.Lock()
 	snap, sess := t.t, t.sess
 	t.mu.Unlock()
 	if snap.Agent != protocol.AgentClaudeCode || snap.AgentDeviceID != "" {
@@ -44,7 +43,9 @@ func (m *Manager) readContext(ctx context.Context, t *task, r agent.ContextReade
 		log.Printf("task %s: read context usage: %v", t.t.ID, err)
 		return u, err
 	}
-	t.mu.Lock()
+	if err := t.lock(); err != nil {
+		return u, err
+	}
 	defer t.mu.Unlock()
 	if t.t.ContextTokens == u.Tokens && t.t.ContextMaxTokens == u.MaxTokens {
 		return u, nil

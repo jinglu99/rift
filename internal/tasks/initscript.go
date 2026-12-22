@@ -264,11 +264,10 @@ func initBlocked(t *task) error {
 
 // RetryInitScript runs the project's current init script again for a task whose first message never reached the agent.
 func (m *Manager) RetryInitScript(ctx context.Context, id string) error {
-	t, err := m.get(id)
+	t, err := m.lock(id)
 	if err != nil {
 		return err
 	}
-	t.mu.Lock()
 	defer t.mu.Unlock()
 	if chatArchived(t) {
 		return ErrChatArchived

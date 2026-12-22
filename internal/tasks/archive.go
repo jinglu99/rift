@@ -19,11 +19,10 @@ var (
 // SetArchived archives or unarchives one task; a task that is running or waiting cannot be archived.
 // A chat is archived only when deleteChatFolder confirms that its folder goes with it.
 func (m *Manager) SetArchived(ctx context.Context, id string, archived, deleteChatFolder bool) (protocol.Task, error) {
-	t, err := m.get(id)
+	t, err := m.lock(id)
 	if err != nil {
 		return protocol.Task{}, err
 	}
-	t.mu.Lock()
 	if !archived {
 		defer t.mu.Unlock()
 		if chatArchived(t) {
@@ -51,7 +50,9 @@ func (m *Manager) SetArchived(ctx context.Context, id string, archived, deleteCh
 	}
 	// Looked up before taking t.mu: chatFolderUsers locks the other tasks.
 	maker, others := m.chatFolderUsers(snap)
-	t.mu.Lock()
+	if err := t.lock(); err != nil {
+		return protocol.Task{}, err
+	}
 	defer t.mu.Unlock()
 	if err := archivable(t); err != nil {
 		return protocol.Task{}, err
@@ -127,7 +128,9 @@ func (m *Manager) ArchiveWorkdir(ctx context.Context, workdir string) ([]string,
 }
 
 func (m *Manager) archiveIfFinished(ctx context.Context, t *task, workdir string) (string, error) {
-	t.mu.Lock()
+	if t.lock() != nil {
+		return "", nil
+	}
 	defer t.mu.Unlock()
 	// Archiving a chat deletes its folder, so chats are only archived one at a time.
 	// A worktree task belongs to its project; only its own archive dialog can delete the worktree.

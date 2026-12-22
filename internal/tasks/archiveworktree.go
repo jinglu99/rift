@@ -61,11 +61,10 @@ func (m *Manager) worktreeBlocked(ctx context.Context, snap protocol.Task) (stri
 
 // WorktreeStatus tells the archive dialog what deleting a worktree task's worktree would lose.
 func (m *Manager) WorktreeStatus(ctx context.Context, id string) (protocol.WorktreeStatus, error) {
-	t, err := m.get(id)
+	t, err := m.lock(id)
 	if err != nil {
 		return protocol.WorktreeStatus{}, err
 	}
-	t.mu.Lock()
 	snap := t.t
 	t.mu.Unlock()
 	if snap.WorktreeOf == "" {
@@ -91,11 +90,10 @@ func (m *Manager) WorktreeStatus(ctx context.Context, id string) (protocol.Workt
 // ArchiveWithWorktree archives a worktree task after deleting its worktree; a merged branch goes too.
 // Any other task is archived as usual.
 func (m *Manager) ArchiveWithWorktree(ctx context.Context, id string) (protocol.Task, error) {
-	t, err := m.get(id)
+	t, err := m.lock(id)
 	if err != nil {
 		return protocol.Task{}, err
 	}
-	t.mu.Lock()
 	snap := t.t
 	if err := archivable(t); err != nil {
 		t.mu.Unlock()
@@ -120,7 +118,9 @@ func (m *Manager) ArchiveWithWorktree(ctx context.Context, id string) (protocol.
 	}
 	// Counted before taking t.mu: worktreeSharers locks the other tasks.
 	_, onBranch := m.worktreeSharers(snap)
-	t.mu.Lock()
+	if err := t.lock(); err != nil {
+		return protocol.Task{}, err
+	}
 	defer t.mu.Unlock()
 	if err := archivable(t); err != nil {
 		return protocol.Task{}, err

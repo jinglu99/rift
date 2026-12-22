@@ -169,11 +169,10 @@ func (m *Manager) ReadFile(ctx context.Context, id, rel string) (protocol.FileCo
 // openInProject resolves rel inside the task's project and opens it through os.Root, so a link swapped
 // in after the check still cannot reach outside the project.
 func (m *Manager) openInProject(id, rel string) (*os.Root, *os.File, string, error) {
-	t, err := m.get(id)
+	t, err := m.lock(id)
 	if err != nil {
 		return nil, nil, "", err
 	}
-	t.mu.Lock()
 	snap := t.t
 	t.mu.Unlock()
 	dir, chat := snap.Workdir, snap.Chat
