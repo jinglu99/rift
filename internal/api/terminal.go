@@ -195,7 +195,7 @@ func dim(v string) uint16 {
 	return uint16(n)
 }
 
-// closeTerminals ends the terminals of archived tasks (decision 0058).
+// closeTerminals ends the terminals of archived and deleted tasks (decision 0058).
 func (s Services) closeTerminals(ids ...string) {
 	if s.Terminals == nil {
 		return

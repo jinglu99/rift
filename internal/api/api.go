@@ -436,6 +436,29 @@ func (s Services) mount(mux *http.ServeMux) {
 		t, err := s.Tasks.SetTitle(r.Context(), r.PathValue("id"), req.Title)
 		reply(w, http.StatusOK, t, err)
 	}))
+	mux.HandleFunc("PUT /v1/tasks/{id}/pinned", s.task(true, func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.SetPinnedRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		t, err := s.Tasks.SetPinned(r.Context(), r.PathValue("id"), req.Pinned)
+		reply(w, http.StatusOK, t, err)
+	}))
+	mux.HandleFunc("DELETE /v1/tasks/{id}", s.task(false, func(w http.ResponseWriter, r *http.Request) {
+		id, q := r.PathValue("id"), r.URL.Query()
+		opt := tasks.DeleteOptions{Worktree: q.Get("delete_worktree") == "1", KeepDirty: q.Get("keep_dirty") == "1",
+			StopBackground: q.Get("stop_background") == "1", StopTerminals: func() { s.closeTerminals(id) }}
+		if p, _ := s.caller(r); opt.Worktree && (!p.Owner || p.Delegated) {
+			writeError(w, http.StatusForbidden, "只有设备主人能删除 worktree")
+			return
+		}
+		resp, err := s.Tasks.Delete(r.Context(), id, opt)
+		if err == nil {
+			// One that was just being opened when the deletion began.
+			s.closeTerminals(id)
+		}
+		reply(w, http.StatusOK, resp, err)
+	}))
 	mux.HandleFunc("POST /v1/tasks/{id}/archive", s.task(false, func(w http.ResponseWriter, r *http.Request) {
 		// Older clients send no body.
 		var req protocol.ArchiveTaskRequest
@@ -583,6 +606,8 @@ func (s Services) workdir(op func(string) ([]string, error)) http.HandlerFunc {
 // history per task when it is opened (decision 0095). It subscribes before reading the store, then
 // drops live events it has already replayed, so a reconnect with the last seen seqs misses nothing.
 // Raw agent output stays in the store but is not sent: no client shows it (decision 0093).
+// A synced frame follows the last snapshot: a task the client had that was not among them was deleted
+// while it was away; removed tells of a deletion as it happens (decision 0129).
 func (s Services) stream(w http.ResponseWriter, r *http.Request) {
 	since, err := parseSince(r.URL.Query().Get("since"))
 	if err != nil {
@@ -628,6 +653,9 @@ func (s Services) stream(w http.ResponseWriter, r *http.Request) {
 		}
 		readable[t.ID] = canRead(p, t)
 	}
+	if !sse(w, "synced", struct{}{}) {
+		return
+	}
 	flusher.Flush()
 	sent := map[string]int64{}
 	for _, t := range list {
@@ -636,6 +664,9 @@ func (s Services) stream(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		evs, err := s.Tasks.Events(ctx, t.ID, from, 0)
+		if errors.Is(err, tasks.ErrNotFound) {
+			continue // deleted since the snapshot; its removed notice is on the way
+		}
 		if err != nil {
 			log.Printf("replay %s: %v", t.ID, err)
 			return
@@ -665,6 +696,10 @@ func (s Services) stream(w http.ResponseWriter, r *http.Request) {
 				return // fell behind; the client reconnects with its last seqs
 			}
 			switch {
+			case n.Removed != nil:
+				if canSee(p, *n.Removed) && !sse(w, "removed", protocol.TaskRemoved{ID: n.Removed.ID}) {
+					return
+				}
 			case n.Task != nil:
 				if !canSee(p, *n.Task) {
 					break
@@ -877,7 +912,7 @@ func reply(w http.ResponseWriter, status int, v any, err error) {
 	case errors.Is(err, tasks.ErrOutsideProject), errors.Is(err, tasks.ErrChatOwnerOnly), errors.Is(err, tasks.ErrWorktreeOwnerOnly):
 		writeError(w, http.StatusForbidden, err.Error())
 	case errors.As(err, &conflict):
-		writeError(w, http.StatusConflict, conflict.Msg)
+		writeJSON(w, http.StatusConflict, protocol.ErrorResponse{Error: conflict.Msg, Code: conflict.Code})
 	case errors.As(err, &gitErr):
 		writeError(w, http.StatusInternalServerError, gitErr.Error())
 	case errors.As(err, &folder):
@@ -891,7 +926,7 @@ func reply(w http.ResponseWriter, status int, v any, err error) {
 		errors.Is(err, tasks.ErrInitRunning), errors.Is(err, tasks.ErrInitPending), errors.Is(err, tasks.ErrInitDelivered),
 		errors.Is(err, tasks.ErrSideIdle), errors.Is(err, tasks.ErrSideBusy), errors.Is(err, tasks.ErrContextUnsupported), errors.Is(err, tasks.ErrForkUnsupported),
 		errors.Is(err, tasks.ErrArchiveRunning), errors.Is(err, tasks.ErrArchiveWaiting), errors.Is(err, tasks.ErrChatArchived),
-		errors.Is(err, tasks.ErrChatArchiveOld):
+		errors.Is(err, tasks.ErrChatArchiveOld), errors.Is(err, tasks.ErrDeleteRunning), errors.Is(err, tasks.ErrDeleteWaiting):
 		writeError(w, http.StatusConflict, err.Error())
 	default:
 		log.Printf("api: %v", err)

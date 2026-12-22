@@ -114,18 +114,28 @@ func TestDeleteTaskLeavesNothingOfItBehind(t *testing.T) {
 		t.Errorf("search for the other task: %v %v", ids(hits), err)
 	}
 	// Deleted means gone from the disk too, not only from what queries return.
+	if in := onDisk(t, path, "龘"); len(in) != 0 {
+		t.Errorf("text of the deleted task is still in %v", in)
+	}
+	if in := onDisk(t, path, "留下来"); !slices.Contains(in, "riftd.db") {
+		t.Errorf("the other task's text is only in %v, so looking for text in the files proves nothing", in)
+	}
+}
+
+// onDisk lists the database's files that contain text.
+func onDisk(t *testing.T, path, text string) []string {
+	t.Helper()
+	var in []string
 	for _, name := range []string{path, path + "-wal"} {
 		raw, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if bytes.Contains(raw, []byte("龘")) {
-			t.Errorf("%s still holds text of the deleted task", filepath.Base(name))
+		if bytes.Contains(raw, []byte(text)) {
+			in = append(in, filepath.Base(name))
 		}
 	}
-	if raw, err := os.ReadFile(path); err != nil || !bytes.Contains(raw, []byte("留下来")) {
-		t.Errorf("the other task's text is not in the database file, so looking for text there proves nothing: %v", err)
-	}
+	return in
 }
 
 func TestDeleteTaskThatIsNotThere(t *testing.T) {
@@ -172,6 +182,9 @@ func TestKeptDirs(t *testing.T) {
 	}
 	if got, err := s.KeptDirs(ctx); err != nil || !slices.Equal(got, []KeptDir{{Path: "/trees/b"}}) {
 		t.Fatalf("after dropping one: %v %v", got, err)
+	}
+	if in := onDisk(t, path, "/chats/a"); len(in) != 0 {
+		t.Errorf("the folder that is gone is still named in %v", in)
 	}
 }
 

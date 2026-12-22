@@ -57,11 +57,16 @@ func (s *Store) DeleteTask(ctx context.Context, id string, keep KeptDir) error {
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("delete task: %w", err)
 	}
-	// The WAL still holds what was just overwritten. The task is gone either way, so this cannot fail the request.
-	if _, err := s.db.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
-		log.Printf("task %s: deleted, but the WAL could not be truncated: %v", id, err)
-	}
+	s.wipeWAL(ctx)
 	return nil
+}
+
+// wipeWAL makes a deletion reach the files: until a checkpoint the database file still holds the deleted rows, and the
+// WAL older copies of them. They are deleted either way, so this cannot fail the request.
+func (s *Store) wipeWAL(ctx context.Context) {
+	if _, err := s.db.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		log.Printf("store: deleted, but the WAL could not be truncated: %v", err)
+	}
 }
 
 // KeptDirs lists the folders deleted tasks left behind.
@@ -87,6 +92,7 @@ func (s *Store) DropKeptDir(ctx context.Context, path string) error {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM kept_dirs WHERE path=?`, path); err != nil {
 		return fmt.Errorf("forget kept folder: %w", err)
 	}
+	s.wipeWAL(ctx)
 	return nil
 }
 

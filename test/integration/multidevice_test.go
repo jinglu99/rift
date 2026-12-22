@@ -340,6 +340,19 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		t.Fatalf("background unknown step via A: %d", code)
 	}
 
+	// The owner pins and deletes B's task from A, and A's stream of B says so.
+	var pinned protocol.Task
+	if code := a.do("PUT", viaA+"/v1/tasks/"+long.ID+"/pinned", protocol.SetPinnedRequest{Pinned: true}, &pinned); code != 200 || pinned.PinnedAt == "" {
+		t.Fatalf("pin via A: %d %+v", code, pinned)
+	}
+	if code := a.do("DELETE", viaA+"/v1/tasks/"+long.ID, nil, nil); code != 200 {
+		t.Fatalf("delete via A: %d", code)
+	}
+	waitLine(t, stream, `data: {"id":"`+long.ID+`"}`)
+	if code := bd.do("GET", "/v1/tasks/"+long.ID, nil, nil); code != 404 {
+		t.Fatalf("deleted task on B: %d", code)
+	}
+
 	// Background output and side questions go through the forward too.
 	var bgTask protocol.Task
 	if code := a.do("POST", viaA+"/v1/tasks", protocol.CreateTaskRequest{Workdir: workdir, Agent: protocol.AgentClaudeCode,
@@ -488,7 +501,7 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 		return ok && d.Online
 	})
 	var tasks []protocol.Task
-	if code := a.do("GET", viaA+"/v1/tasks", nil, &tasks); code != 200 || len(tasks) != 3 || !slices.ContainsFunc(tasks, func(x protocol.Task) bool { return x.ID == task.ID }) {
+	if code := a.do("GET", viaA+"/v1/tasks", nil, &tasks); code != 200 || len(tasks) != 2 || !slices.ContainsFunc(tasks, func(x protocol.Task) bool { return x.ID == task.ID }) {
 		t.Fatalf("tasks via A after restart = %d %+v", code, tasks)
 	}
 }

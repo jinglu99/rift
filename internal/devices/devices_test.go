@@ -150,11 +150,13 @@ func TestProxy(t *testing.T) {
 		t.Fatalf("attachments forward = %d, remote saw %s %s %q", rec.Code, seen.Method, seen.URL.Path, body)
 	}
 
-	// Withdrawing a queued message is the one DELETE under /v1/tasks that exists.
-	rec = httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/v1/devices/d_B/v1/tasks/t_1/queue/q_1", nil))
-	if rec.Code != 201 || seen.Method != http.MethodDelete || seen.URL.Path != "/v1/tasks/t_1/queue/q_1" {
-		t.Fatalf("withdraw forward = %d, remote saw %s %s", rec.Code, seen.Method, seen.URL.Path)
+	// Withdrawing a queued message and deleting a task, whose choices are in the query.
+	for _, uri := range []string{"/v1/tasks/t_1/queue/q_1", "/v1/tasks/t_1?delete_worktree=1&keep_dirty=1&stop_background=1"} {
+		rec = httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/v1/devices/d_B"+uri, nil))
+		if rec.Code != 201 || seen.Method != http.MethodDelete || seen.URL.RequestURI() != uri {
+			t.Fatalf("DELETE %s forward = %d, remote saw %s %s", uri, rec.Code, seen.Method, seen.URL.RequestURI())
+		}
 	}
 
 	// Installing and signing in an agent on another device of the account (decision 0099).
