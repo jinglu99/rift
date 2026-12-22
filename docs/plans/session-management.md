@@ -1,7 +1,7 @@
 # 会话管理：删除、置顶、排序和多设备展示 技术方案
 
 > 更新：2026-12-22
-> 状态：进行中（第 1 步）
+> 状态：进行中（第 1、2 步已完成，第 3、4 步待做）
 > 里程碑：[milestones.md](../product/milestones.md) 中 M3（多设备）和 F5、F16、F22 的补充功能
 > 设计：Open Artifacts 文档 `design/document/session-management/`（负责人 2026-12-22 批准，指针 [docs/artideck/specs/2026-12-22-session-management-design.md](../artideck/specs/2026-12-22-session-management-design.md)），画板 `design/artboard/session-list/`
 
@@ -97,7 +97,7 @@ riftd 的 SQLite，两次迁移（只追加）：
 
 `secure_delete` 只在 riftd 的库上打开（`accounts.db` 不变）。`group` 和名称一起存在 `~/.rift/config.json` 的 `projects`。库和配置里都没有仓库地址；`repo` 只在内存里缓存。
 
-客户端：分组、排序、折叠存 `localStorage` / AsyncStorage；离线列表桌面端存应用数据目录、手机存 AsyncStorage，只有会话快照、项目列表和设备名。
+客户端：分组、排序、折叠和离线列表，桌面端存 `localStorage`（在应用数据目录里），手机存 AsyncStorage；离线列表只有会话快照、项目列表和设备名，项目的初始化脚本和环境变量不存（里面可能有密钥）。
 
 ### 3.4 模块改动
 
@@ -109,11 +109,11 @@ riftd 的 SQLite，两次迁移（只追加）：
 | `internal/agent` | 可选接口 `RecordDeleter`；`agy/records.go` 实现它（删 agy 自己的记录，文件布局是 agy 的知识，所以放在引擎包里） |
 | `internal/workdirs` | `settings.Group`，`PUT` 时校验和保留 |
 | `internal/api` | 新接口、两种帧、补发时跳过已删的任务、`ErrorResponse.code` |
-| `shared/` | `types.ts`；`sse.ts`、`notice.ts`、`state.ts` 处理两种帧；新文件 `sessionlist.ts`（两段、分组、排序、显示几个）、`sameproject.ts`（同一个项目的算法）、`deletion.ts`（能不能删、确认框文案、结果提示） |
-| `desktop/src` | `Sidebar.tsx` 拆出列表、筛选、菜单；`TaskView.tsx` 标题栏“⋯”；`Projects.tsx` 分组设置；新文件 `Sessions.tsx`（设置页）、`RecordDialog.tsx`；`offline.ts`（最后一次的列表） |
+| `shared/` | `types.ts`；`sse.ts`、`notice.ts`、`state.ts` 处理两种帧；新文件 `sessionlist.ts`（两段、分组、排序、显示几个）、`sameproject.ts`（同一个项目的算法）、`deletion.ts`（能不能删、确认框文案、结果提示）、`bulk.ts`（对一批会话逐个操作，每台设备最多同时 4 个）、`lastseen.ts`（最后一次看到的列表怎么存） |
+| `desktop/src` | `Sidebar.tsx` 拆出 `SessionList.tsx`（行和组）、`DeviceFilter.tsx`、`Menu.tsx`；菜单内容 `taskmenu.ts`、`projectmenu.ts`；`taskactions.tsx`（置顶、归档、删除和它们的确认框）、`DeleteDialog.tsx`；`listview.ts`（记住分组和排序）、`lastseen.ts`（最后一次的列表）；`TaskView.tsx` 标题栏“⋯”；`Projects.tsx`、`projectgroup.ts` 分组设置；第 3 步的 `Sessions.tsx`（设置页）、`RecordDialog.tsx` |
 | `mobile/src` | 首页、长按菜单、新页面 `archived.tsx` |
 
-`shared/` 的三个新文件都是纯函数，没有现成的文件能放下：`state.ts` 已经一千多行，`archive.ts` 只管归档。
+`shared/` 的新文件都是纯函数，没有现成的文件能放下：`state.ts` 已经一千多行，`archive.ts` 只管归档。
 
 ### 3.5 安全
 
@@ -180,3 +180,4 @@ riftd 的 SQLite，两次迁移（只追加）：
 | 日期 | 变更 |
 |---|---|
 | 2026-12-22 | 初稿 |
+| 2026-12-22 | 第 2 步：离线列表存 `localStorage`，不另写文件；`shared/` 多出 `bulk.ts`（第 3 步的批量操作也用）和 `lastseen.ts` |
