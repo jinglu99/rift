@@ -6,7 +6,7 @@ export type Sorting = 'activity' | 'created' | 'name';
 export type ListView = { group: Grouping; sort: Sorting };
 export const defaultView: ListView = { group: 'project', sort: 'activity' };
 
-const CHATS = '对话';
+export const CHATS = '对话';
 
 // A task in the list. project and device ('' is this one) are given only where the list around it does not say so.
 export type Row<T extends DeviceTask = DeviceTask> = {

@@ -14,6 +14,7 @@ import { Icon, type IconName } from './Icon';
 import { type ProjectRef, ProjectSettings, ProjectsSection } from './Projects';
 import { ProviderEditorPage, ProvidersSection } from './Providers';
 import { PageHead } from './PageHead';
+import { SessionsPage, type SessionsProps } from './Sessions';
 import { isWeb } from './platform';
 import {
   type SettingsAt,
@@ -224,6 +225,7 @@ function AboutSection({ info }: { info: Info | null }) {
 const icons: Record<SettingsCategory, IconName> = {
   general: 'settings',
   projects: 'folder',
+  sessions: 'messages',
   devices: 'monitor',
   agents: 'tool',
   providers: 'bot',
@@ -266,6 +268,7 @@ export function SettingsView(props: {
   onUnhide: (p: ProjectRef) => void;
   notify: boolean;
   onNotify: (on: boolean) => void;
+  sessions: SessionsProps;
 }) {
   const { at } = props;
   const me = props.account.account;
@@ -440,6 +443,7 @@ export function SettingsView(props: {
         onUnhide={props.onUnhide}
       />
     );
+  else if (at.cat === 'sessions') page = <SessionsPage {...props.sessions} />;
   else if (at.cat === 'devices')
     page = (
       <DevicesSection
@@ -506,6 +510,8 @@ export function SettingsView(props: {
     if (c === 'devices' && props.devices.length > 0)
       return `${onlineCount} 台在线`;
     if (c === 'projects' && projectCount > 0) return String(projectCount);
+    if (c === 'sessions' && props.sessions.tasks.length > 0)
+      return String(props.sessions.tasks.length);
     if (c === 'users') return '管理员';
     return '';
   };
@@ -627,7 +633,9 @@ export function SettingsView(props: {
           {sub && <span className="head-sub">{sub}</span>}
         </div>
         <div className="page">
-          <div className="inner">{page}</div>
+          <div className={`inner${at.cat === 'sessions' ? ' wide' : ''}`}>
+            {page}
+          </div>
         </div>
       </main>
     </>

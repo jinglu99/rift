@@ -349,3 +349,95 @@ test('a task deleted while this device was away is gone once it is back', async 
     timeout: 20_000,
   });
 });
+
+test('settings lists every task to read and clean up, many at a time', async () => {
+  const r = await launch();
+  rig = r;
+  const { page } = r;
+  for (const [prompt, project] of [
+    ['留着的', 'proj'],
+    ['旧的一', 'proj'],
+    ['旧的对话', '对话'],
+  ]) {
+    await start(page, prompt, project);
+    await expect(page.getByText(`收到：${prompt}`)).toBeVisible();
+  }
+  await start(page, '[[bash make deploy]]', 'proj');
+  await expect(page.getByRole('region', { name: '权限确认' })).toBeVisible();
+  const all = (await riftdCall(r.socket, 'GET', '/v1/tasks')).data as Task[];
+  const folder = all.find((t) => t.chat)!.workdir;
+  expect(fs.existsSync(folder)).toBe(true);
+
+  await openSettings(page, '任务和对话');
+  const sheet = page.getByRole('region', { name: '任务和对话' });
+  const rows = sheet.locator('tbody tr');
+  const row = (title: string) => rows.filter({ hasText: title });
+  const tick = (title: string) => row(title).getByRole('checkbox');
+  const bar = sheet.getByRole('toolbar', { name: '对选中的操作' });
+  await expect(rows).toHaveCount(4);
+
+  // A title opens the record, to read only; closing it leaves the page as it was.
+  await tick('旧的一').check();
+  await row('旧的一').getByRole('button').click();
+  const record = page.getByRole('dialog', { name: '旧的一' });
+  await expect(record).toContainText('收到：旧的一');
+  await expect(record.getByRole('textbox')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(record).toHaveCount(0);
+  await expect(tick('旧的一')).toBeChecked();
+
+  // What a filter hides is not picked any more.
+  const pickProject = async (name: string) => {
+    await sheet.getByRole('button', { name: /^项目/ }).click();
+    await page
+      .getByRole('menu', { name: '项目' })
+      .getByRole('menuitemradio', { name, exact: true })
+      .click();
+  };
+  await pickProject('对话');
+  await expect(rows).toHaveCount(1);
+  await expect(bar).toHaveCount(0);
+  await pickProject('全部');
+  await expect(rows).toHaveCount(4);
+  await expect(tick('旧的一')).not.toBeChecked();
+
+  await sheet.getByRole('checkbox', { name: '全选筛选出来的' }).check();
+  await tick('留着的').uncheck();
+  await bar.getByRole('button', { name: '删除 3 个' }).click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toContainText('删除 2 个任务和对话？');
+  await expect(dialog.getByRole('listitem')).toHaveText([
+    '1 个对话的文件夹和里面的文件会一起删掉',
+    '另外选中的 1 个在等你处理，不会删',
+  ]);
+  await expect(dialog.getByRole('button', { name: '取消' })).toBeFocused();
+  await dialog.getByRole('button', { name: '删除 2 个' }).click();
+  await expect(sheet.locator('.ses-done')).toContainText('删掉了 2 个。');
+  await expect(rows).toHaveCount(2);
+  // What was left alone stays picked.
+  await expect(tick('make deploy')).toBeChecked();
+  await expect.poll(() => fs.existsSync(folder)).toBe(false);
+  const left = (await riftdCall(r.socket, 'GET', '/v1/tasks')).data as Task[];
+  expect(left.map((t) => t.title).sort()).toEqual([
+    '[[bash make deploy]]',
+    '留着的',
+  ]);
+
+  await tick('留着的').check();
+  await bar.getByRole('button', { name: '归档', exact: true }).click();
+  await expect(sheet.locator('.ses-done')).toContainText(
+    '归档了 1 个。跳过 1 个：在等你处理。',
+  );
+  await expect(row('留着的')).toContainText('已归档');
+  await tick('留着的').check();
+  await bar.getByRole('button', { name: '取消归档' }).click();
+  await expect(row('留着的')).not.toContainText('已归档');
+
+  await row('留着的').getByRole('button').click();
+  await page
+    .getByRole('dialog', { name: '留着的' })
+    .getByRole('button', { name: '在任务页打开' })
+    .click();
+  await expect(page.locator('.head .title:visible')).toHaveText('留着的');
+  await expect(page.getByText('收到：留着的')).toBeVisible();
+});

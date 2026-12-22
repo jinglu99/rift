@@ -2,6 +2,7 @@ import type { AgentKind } from '../../shared/types';
 export type SettingsCategory =
   | 'general'
   | 'projects'
+  | 'sessions'
   | 'devices'
   | 'agents'
   | 'providers'
@@ -31,6 +32,7 @@ export const categories: {
 }[] = [
   { id: 'general', label: '通用', group: 0 },
   { id: 'projects', label: '项目', group: 0 },
+  { id: 'sessions', label: '任务和对话', group: 0 },
   { id: 'devices', label: '设备', group: 0 },
   { id: 'agents', label: 'Agent 配置', group: 0 },
   { id: 'providers', label: '模型供应商', group: 0 },
@@ -52,6 +54,8 @@ export function categoryDesc(c: SettingsCategory, web: boolean): string {
         : '通知提醒、对话文件夹和这台电脑上的后台服务。';
     case 'projects':
       return '项目是允许 Agent 读写的目录，新建任务时从这里选。';
+    case 'sessions':
+      return '所有设备上的任务和对话，点标题看会话记录。删除后不能恢复，项目里的文件不受影响；设备离线时，要等它连上才能查看和管理它上面的。';
     case 'devices':
       return '登录了你账号的电脑、服务器和手机，以及别人分享给你的设备。';
     case 'agents':
@@ -126,6 +130,11 @@ const entries: {
     words: 'agent 启动 环境 代理 proxy 环境变量 脚本 初始化 继承',
   },
   { cat: 'projects', label: '移除项目', words: '删除 移除 项目' },
+  {
+    cat: 'sessions',
+    label: '管理任务和对话',
+    words: '任务 对话 会话 批量 清理 删除 归档 取消归档 记录 历史',
+  },
   {
     cat: 'devices',
     label: '我的设备',

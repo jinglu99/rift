@@ -41,6 +41,7 @@ import { useHistory } from './history';
 import { Icon } from './Icon';
 import { departed } from '../../shared/lastseen';
 import { unlisted, useLastSeen } from './lastseen';
+import { useBulk } from './bulkrun';
 import { useTaskActions } from './taskactions';
 import { type ListedProject, projectNamer } from '../../shared/projects';
 import { placeKey, placesOf, sameProjects } from '../../shared/sameproject';
@@ -307,6 +308,11 @@ export function App() {
       devices.some((d) => d.info.device_id === device && d.online),
     [devices],
   );
+  const owns = useCallback(
+    (device: string) =>
+      devices.find((d) => d.info.device_id === device)?.mine !== false,
+    [devices],
+  );
   const tasks = useMemo(() => Object.values(state.tasks), [state.tasks]);
   const order = useMemo(
     () => deviceOrder(devices, unlisted(state.tasks, listed, devices), isWeb()),
@@ -415,6 +421,20 @@ export function App() {
       );
   };
 
+  // Read when a run is over: by then settings may show something else, or be closed.
+  const onSessions = useRef(false);
+  onSessions.current = settings?.cat === 'sessions';
+  const bulk = useBulk((verb, o) => {
+    if (verb === 'delete')
+      setSelected((s) => (s && o.done.includes(s) ? null : s));
+    if (!onSessions.current)
+      setNotice(
+        o.left.length
+          ? `${o.text}还有 ${o.left.length} 个文件夹没有删，“设置 → 任务和对话”里写了是哪些。`
+          : o.text,
+      );
+  });
+
   const task = selected ? state.tasks[selected] : undefined;
   const taskOnline = !!task && deviceOnline(task.device);
   const deleted =
@@ -521,6 +541,20 @@ export function App() {
           self={self}
           deviceName={deviceName}
           onProjects={loadProjects}
+          sessions={{
+            tasks,
+            me,
+            now,
+            order,
+            deviceName,
+            deviceOnline,
+            owns,
+            same,
+            bulk,
+            events: state.events,
+            loaded: state.loaded,
+            onOpenTask: select,
+          }}
         />
       ) : (
         sidebar

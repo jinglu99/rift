@@ -29,6 +29,7 @@ describe('categories', () => {
     expect(visibleCategories(false).map((c) => c.label)).toEqual([
       '通用',
       '项目',
+      '任务和对话',
       '设备',
       'Agent 配置',
       '模型供应商',
@@ -38,6 +39,7 @@ describe('categories', () => {
     expect(visibleCategories(true).map((c) => c.label)).toEqual([
       '通用',
       '项目',
+      '任务和对话',
       '设备',
       'Agent 配置',
       '模型供应商',
@@ -103,6 +105,15 @@ describe('searchSettings', () => {
       device: 'd2',
     });
   });
+
+  it.each(['批量', '清理', '会话'])(
+    'finds where to clean up tasks by %s',
+    (q) => {
+      expect(searchSettings(q, ctx).map((r) => r.at)).toContainEqual({
+        cat: 'sessions',
+      });
+    },
+  );
 
   it('finds user management only for admins', () => {
     expect(searchSettings('邀请', ctx).map((r) => r.label)).toEqual([]);

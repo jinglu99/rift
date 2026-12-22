@@ -144,10 +144,11 @@ const toolIcon = (tool: string): IconName =>
             : 'tool';
 
 export type StepAction = 'stop' | 'background';
-type OnStep = (id: string, action: StepAction) => void;
+// Left out where a task can only be read.
+type OnStep = ((id: string, action: StepAction) => void) | undefined;
 
 // StepMedia lets steps anywhere in a task, sub-agents included, show the images a tool returned.
-const StepMedia = createContext<{
+export const StepMedia = createContext<{
   device: string;
   taskId: string;
   onOpen: (att: AttachmentRef) => void;
@@ -185,7 +186,6 @@ function ItemDetailButton({ item }: { item: DetailItem }) {
   return <DetailButton on={d.on(item.key)} onClick={() => d.show(item)} />;
 }
 
-// Only commands and sub-agents can be stopped or moved to the background on their own.
 // An image the agent delivered is known only by its id until riftd sends it.
 const deliveredImage = (id: string, alt: string): AttachmentRef => ({
   id,
@@ -195,6 +195,39 @@ const deliveredImage = (id: string, alt: string): AttachmentRef => ({
   kind: 'image',
 });
 
+// useTaskImages loads what a conversation shows: images of the project and those its agent delivered.
+export function useTaskImages(
+  task: DeviceTask,
+  events: Event[],
+  onOpen: (att: AttachmentRef) => void,
+) {
+  const loaders = useMemo(
+    () => ({
+      loader: imageLoader((rel) =>
+        window.rift.readFile(task.device, task.id, rel),
+      ),
+      attachments: cachedLoader((aid) =>
+        fetchAttachment(task.device, task.id, deliveredImage(aid, '')).then(
+          (r) => (r.data?.kind === 'image' ? r.data.src : null),
+        ),
+      ),
+    }),
+    [task.device, task.id],
+  );
+  const gen = useMemo(() => fileGeneration(events), [events]);
+  return useMemo(
+    () => ({
+      workdir: task.workdir,
+      ...loaders,
+      gen,
+      openAttachment: (aid: string, alt: string) =>
+        onOpen(deliveredImage(aid, alt)),
+    }),
+    [task.workdir, loaders, gen, onOpen],
+  );
+}
+
+// Only commands and sub-agents can be stopped or moved to the background on their own.
 const controllable = (tool: string) =>
   tool === 'Bash' || tool === 'Agent' || tool === 'Task';
 
@@ -205,13 +238,14 @@ function StepActions(props: {
   state: RunState;
   onStep: OnStep;
 }) {
-  if (!props.id || !controllable(props.tool) || !isLive(props.state))
+  const { onStep } = props;
+  if (!onStep || !props.id || !controllable(props.tool) || !isLive(props.state))
     return null;
   const act = (action: StepAction) => (e: React.MouseEvent) => {
     // The buttons sit inside a <summary>; a click must not fold the row.
     e.preventDefault();
     e.stopPropagation();
-    props.onStep(props.id, action);
+    onStep(props.id, action);
   };
   return (
     <span className="step-acts">
@@ -376,7 +410,9 @@ function AgentRow({
         state={card.state}
         onStep={onStep}
       />
-      <DetailButton on={!!d?.on(card.key)} onClick={() => onOpen(card.key)} />
+      {d && (
+        <DetailButton on={d.on(card.key)} onClick={() => onOpen(card.key)} />
+      )}
     </div>
   );
 }
@@ -425,7 +461,7 @@ function ThinkRow({ block }: { block: ThinkBlock }) {
 }
 
 // Thinking is the last line of a feed while the agent works on its answer and nothing else shows it.
-function Thinking() {
+export function Thinking() {
   return (
     <div className="think on" role="status">
       <Icon name="brain" />
@@ -555,7 +591,7 @@ type BlocksProps = {
   forkBlocked?: string;
 };
 
-function Blocks(props: BlocksProps) {
+export function Blocks(props: BlocksProps) {
   const now = new Date();
   return props.items.map((b) => {
     const block = <BlockView key={b.key} b={b} now={now} {...props} />;
@@ -707,7 +743,7 @@ function BlockView({
 }
 
 // ToLatest floats at the bottom of a feed the reader has scrolled up in.
-function ToLatest(props: { unread: boolean; onClick: () => void }) {
+export function ToLatest(props: { unread: boolean; onClick: () => void }) {
   return (
     <div className="tolatest">
       <button className="tolatest-btn" onClick={props.onClick}>
@@ -721,9 +757,9 @@ function ToLatest(props: { unread: boolean; onClick: () => void }) {
 
 // AgentDetail shows one sub-agent's whole conversation: its instructions, what it did and said, and
 // the result it handed back.
-function AgentDetail(props: {
+export function AgentDetail(props: {
   card: AgentCard;
-  nested: boolean;
+  back: string;
   workdir: string;
   onOpen: (key: string) => void;
   onStep: OnStep;
@@ -738,7 +774,7 @@ function AgentDetail(props: {
       <div className="adhead">
         <button className="ibtn" onClick={props.onBack}>
           <Icon name="back" />
-          {props.nested ? '返回上一层' : '返回列表'}
+          {props.back}
         </button>
         <span className="dtitle grow">
           子 agent{card.description ? ` · ${card.description}` : ''}
@@ -896,30 +932,7 @@ export function TaskView(props: {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [previewAtt, setPreviewAtt] = useState<AttachmentRef | null>(null);
-  const loaders = useMemo(
-    () => ({
-      loader: imageLoader((rel) =>
-        window.rift.readFile(task.device, task.id, rel),
-      ),
-      attachments: cachedLoader((aid) =>
-        fetchAttachment(task.device, task.id, deliveredImage(aid, '')).then(
-          (r) => (r.data?.kind === 'image' ? r.data.src : null),
-        ),
-      ),
-    }),
-    [task.device, task.id],
-  );
-  const imageGen = useMemo(() => fileGeneration(events), [events]);
-  const mdImages = useMemo(
-    () => ({
-      workdir: task.workdir,
-      ...loaders,
-      gen: imageGen,
-      openAttachment: (aid: string, alt: string) =>
-        setPreviewAtt(deliveredImage(aid, alt)),
-    }),
-    [task.workdir, loaders, imageGen],
-  );
+  const mdImages = useTaskImages(task, events, setPreviewAtt);
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [visit, setVisit] = useState<string | null>(null);
   const clearReveal = useCallback(() => setReveal(null), []);
@@ -1751,7 +1764,7 @@ export function TaskView(props: {
                       <AgentDetail
                         key={agentPath.join('/')}
                         card={agent}
-                        nested={agentPath.length > 1}
+                        back={agentPath.length > 1 ? '返回上一层' : '返回列表'}
                         workdir={task.workdir}
                         onOpen={(key) => setAgentPath((p) => [...p, key])}
                         onStep={onStep}
