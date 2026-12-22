@@ -14,7 +14,6 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useReducer,
   useState,
 } from 'react';
 
@@ -83,6 +82,8 @@ async function attempt(fn: () => Promise<unknown>): Done {
   }
 }
 
+const idle: HistoryStatus = { loading: false, error: '' };
+
 const TasksContext = createContext<TaskStore | null>(null);
 
 // One device list and one event stream per device, shared by the task list and task detail screens.
@@ -91,10 +92,13 @@ export function TasksProvider({ children }: { children: ReactNode }) {
   const { devices: listed, error } = useDevices(client);
   const devices = useResumeGrace(listed);
   const { state, syncing, loadHistory } = useTasks(client, devices);
-  const [historyGen, historyChanged] = useReducer((n: number) => n + 1, 0);
-  const [loader] = useState(
-    () => new HistoryLoader(loadHistory, historyChanged),
-  );
+  const [histories, setHistories] = useState<Record<string, HistoryStatus>>({});
+  const [loader] = useState(() => {
+    const l = new HistoryLoader(loadHistory, (key) =>
+      setHistories((h) => ({ ...h, [key]: l.status(key) })),
+    );
+    return l;
+  });
   // A request waiting for you shows in the list, so such tasks need their history at once.
   useEffect(() => {
     for (const t of Object.values(state.tasks))
@@ -118,7 +122,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       syncing,
       projects,
       reloadProjects,
-      history: (device, taskId) => loader.status(taskKey(device, taskId)),
+      history: (device, taskId) => histories[taskKey(device, taskId)] ?? idle,
       openHistory: (device, taskId) => {
         const key = taskKey(device, taskId);
         loader.ensure({ key, device, id: taskId }, !!state.loaded[key]);
@@ -146,7 +150,6 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       resumeQueue: (device, taskId) =>
         with_((c) => c.resumeQueue(device, taskId)),
     }),
-    // historyGen: what loader.status returns changes while the loader stays the same.
     [
       devices,
       error,
@@ -156,7 +159,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       reloadProjects,
       with_,
       loader,
-      historyGen,
+      histories,
     ],
   );
   return (

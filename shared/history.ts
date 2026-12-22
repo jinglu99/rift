@@ -11,7 +11,8 @@ export class HistoryLoader {
 
   constructor(
     private readonly load: Load,
-    private readonly changed: () => void,
+    // Called with the key of the task whose status is another one now.
+    private readonly changed: (key: string) => void,
   ) {}
 
   status(key: string): HistoryStatus {
@@ -22,11 +23,11 @@ export class HistoryLoader {
   ensure(t: Target, loaded: boolean) {
     if (loaded || this.busy.has(t.key) || this.errors.has(t.key)) return;
     this.busy.add(t.key);
-    this.changed();
+    this.changed(t.key);
     void this.load(t.device, t.id).then((r) => {
       this.busy.delete(t.key);
       if (!r.ok) this.errors.set(t.key, r.error || '没能加载任务记录');
-      this.changed();
+      this.changed(t.key);
     });
   }
 

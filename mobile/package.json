@@ -55,6 +55,9 @@
     "modulePaths": [
       "<rootDir>/node_modules"
     ],
+    "transform": {
+      "\\.[jt]sx?$": "<rootDir>/jest.transform.js"
+    },
     "setupFilesAfterEnv": [
       "<rootDir>/jest.setup.ts"
     ]
