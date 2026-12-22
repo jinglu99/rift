@@ -173,7 +173,14 @@ async function dumpIfFailed(procs: ChildProcess[]) {
   );
 }
 
-type Device = { socket: string; home: string; stop: () => Promise<void> };
+type Device = {
+  socket: string;
+  home: string;
+  stop: () => Promise<void>;
+  // Keeps every answer back until resume, as a busy device does.
+  pause: () => void;
+  resume: () => void;
+};
 
 // Starts the e2e riftd with its own HOME and fake agents (none when noAgents); extra goes after `up --socket`.
 async function startDevice(
@@ -210,6 +217,8 @@ async function startDevice(
         p.once('exit', () => r());
         p.kill('SIGKILL');
       }),
+    pause: () => void p.kill('SIGSTOP'),
+    resume: () => void p.kill('SIGCONT'),
   };
 }
 

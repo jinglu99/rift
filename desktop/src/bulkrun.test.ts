@@ -51,6 +51,7 @@ describe('runBulk', () => {
     expect(steps).toEqual([1, 2]);
     // What was left out was said before.
     expect(r).toEqual({
+      verb: 'delete',
       text: '删掉了 2 个。',
       done: ['1', 'd1/2'],
       failed: {},
@@ -107,6 +108,48 @@ describe('runBulk', () => {
     ]);
   });
 
+  // Every fork of a chat works in its folder, and riftd deletes them one after the other.
+  it.each([
+    ['last', ['kept', 'kept', 'deleted']],
+    ['before the other answers', ['deleted', 'kept', 'kept']],
+  ] as const)(
+    'says nothing of a folder that went with one of them: %s',
+    async (_, states) => {
+      const kept = { state: 'kept', reason: '还有 1 个对话在用' } as const;
+      const { calls } = fake(
+        Object.fromEntries(
+          states.map((s, i) => [
+            `${i}`,
+            {
+              ok: true,
+              status: 200,
+              data: {
+                chat_folder: s === 'kept' ? kept : { state: 'deleted' },
+              },
+            },
+          ]),
+        ),
+      );
+      const chat = (id: string, device = '') =>
+        t(id, { chat: true, workdir: '/me/chats/1' }, device);
+      const run = (take: DeviceTask[]) =>
+        runBulk(
+          calls,
+          'delete',
+          { take, skipped: [] },
+          () => false,
+          () => {},
+        );
+      const forks = states.map((_, i) => chat(`${i}`));
+      expect((await run(forks)).left).toEqual([]);
+      // The same path on another device is another folder, named once however many used it.
+      const stays = states.findIndex((s) => s === 'kept');
+      expect(
+        (await run([...forks, chat(`${stays}`, 'd1'), chat('1', 'd1')])).left,
+      ).toHaveLength(1);
+    },
+  );
+
   it('archives and brings back without touching worktrees, and says what it skipped', async () => {
     const { asked, calls } = fake({
       '2': { ok: false, status: 409, error: '正在运行' },
@@ -123,6 +166,7 @@ describe('runBulk', () => {
       'archive /2 true undefined',
     ]);
     expect(r).toEqual({
+      verb: 'archive',
       text: '归档了 1 个，1 个没归档：正在运行。跳过 1 个：已经归档。',
       done: ['1'],
       failed: { '2': '正在运行' },

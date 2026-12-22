@@ -6,6 +6,7 @@ import {
   bulkDelete,
   bulkPlan,
   bulkResult,
+  choose,
   isFiltered,
   noFilter,
   projectChoices,
@@ -13,7 +14,9 @@ import {
   tableRows,
   type TableFilter,
   type TableSort,
+  undoOf,
   whereOffline,
+  withWorktree,
 } from './sessiontable';
 import { aTask } from './testtask';
 
@@ -206,6 +209,67 @@ describe('whereOffline', () => {
   });
 });
 
+describe('choose', () => {
+  const table = [t('1'), t('2'), t('3', { device: 'd1' }), t('4')];
+  const pick = (...keys: string[]) =>
+    choose(table, new Set(keys), (d) => d === '');
+  const keys = (list: DeviceTask[]) => list.map((x) => x.key);
+
+  it('takes only what is in the table and can be reached', () => {
+    const c = pick('1', 'd1/3', 'gone from the table');
+    expect(keys(c.open)).toEqual(['1', '2', '4']);
+    expect(keys(c.chosen)).toEqual(['1']);
+    expect(c.all).toBe(false);
+  });
+
+  it('says when all that can be reached is picked', () => {
+    expect(pick('1', '2', '4').all).toBe(true);
+    expect(choose([], new Set(), () => true).all).toBe(false);
+  });
+});
+
+describe('withWorktree', () => {
+  const tree = t('1', { worktree_of: '/me/rift' });
+  const theirs = t('2', { worktree_of: '/me/rift', device: 'd2' });
+  const which = (asked: boolean) =>
+    [t('3'), tree, theirs]
+      .filter(withWorktree(asked, (d) => d !== 'd2'))
+      .map((x) => x.id);
+  it('takes worktrees only when asked to, and only on the user’s own devices', () => {
+    expect(which(false)).toEqual([]);
+    expect(which(true)).toEqual(['1']);
+  });
+});
+
+describe('undoOf', () => {
+  const now = [
+    t('old', { archived: true }),
+    t('done', { archived: true }),
+    t('back since'),
+  ];
+  const undo = (verb: 'delete' | 'archive' | 'unarchive', done: string[]) => {
+    const u = undoOf({ verb, done }, now);
+    return u && [u.verb, ...u.plan.take.map((x) => x.key)];
+  };
+  it('takes back exactly what was done, not what else looks the same', () => {
+    expect(undo('archive', ['done'])).toEqual(['unarchive', 'done']);
+    expect(undo('unarchive', ['back since'])).toEqual([
+      'archive',
+      'back since',
+    ]);
+  });
+  it('leaves alone what changed or went since', () => {
+    expect(undo('archive', ['done', 'back since', 'gone'])).toEqual([
+      'unarchive',
+      'done',
+    ]);
+    expect(undo('archive', ['back since'])).toBeNull();
+  });
+  it('cannot bring back what was deleted', () => {
+    expect(undo('delete', ['done', 'back since'])).toBeNull();
+  });
+});
+
 describe('bulkPlan', () => {
   const tasks = [
     t('done'),
@@ -305,6 +369,18 @@ describe('bulkDelete', () => {
       '1 个对话的文件夹还有别的任务或对话在用，会保留',
     ]);
     expect(ask(tasks).list).toEqual(['2 个对话的文件夹和里面的文件会一起删掉']);
+  });
+
+  it('points out what the user has pinned', () => {
+    const pin = { pinned_at: '2026-12-01T00:00:00Z' };
+    const tasks = [
+      t('1', pin),
+      t('2', pin),
+      t('3'),
+      // Somebody else's pin is theirs.
+      t('4', { ...pin, created_by: 'u_lin', created_by_name: '小林' }),
+    ];
+    expect(ask(tasks).list).toEqual(['2 个是你置顶的', '1 个是小林建的']);
   });
 
   it('names only what there is', () => {

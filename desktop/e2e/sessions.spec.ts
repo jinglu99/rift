@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Task } from '../../shared/types';
@@ -384,6 +385,7 @@ test('settings lists every task to read and clean up, many at a time', async () 
   await expect(record.getByRole('textbox')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(record).toHaveCount(0);
+  await expect(row('旧的一').getByRole('button')).toBeFocused();
   await expect(tick('旧的一')).toBeChecked();
 
   // What a filter hides is not picked any more.
@@ -401,10 +403,26 @@ test('settings lists every task to read and clean up, many at a time', async () 
   await expect(rows).toHaveCount(4);
   await expect(tick('旧的一')).not.toBeChecked();
 
+  // The question is about what the table shows now: one that has left it meanwhile is not deleted.
+  const dialog = page.getByRole('alertdialog');
+  const old = all.find((t) => t.title === '旧的一')!;
+  const rename = (title: string) =>
+    riftdCall(r.socket, 'PUT', `/v1/tasks/${old.id}/title`, { title });
+  await sheet.getByLabel('按标题筛选').fill('旧的');
+  await expect(rows).toHaveCount(2);
+  await sheet.getByRole('checkbox', { name: '全选筛选出来的' }).check();
+  await bar.getByRole('button', { name: '删除 2 个' }).click();
+  await expect(dialog).toContainText('删除 2 个任务和对话？');
+  await rename('又用上了');
+  await expect(dialog).toContainText('删除 1 个对话？');
+  await dialog.getByRole('button', { name: '取消' }).click();
+  await rename('旧的一');
+  await sheet.getByLabel('按标题筛选').fill('');
+  await expect(rows).toHaveCount(4);
+
   await sheet.getByRole('checkbox', { name: '全选筛选出来的' }).check();
   await tick('留着的').uncheck();
   await bar.getByRole('button', { name: '删除 3 个' }).click();
-  const dialog = page.getByRole('alertdialog');
   await expect(dialog).toContainText('删除 2 个任务和对话？');
   await expect(dialog.getByRole('listitem')).toHaveText([
     '1 个对话的文件夹和里面的文件会一起删掉',
@@ -429,15 +447,96 @@ test('settings lists every task to read and clean up, many at a time', async () 
     '归档了 1 个。跳过 1 个：在等你处理。',
   );
   await expect(row('留着的')).toContainText('已归档');
+  await sheet.getByRole('button', { name: '撤销' }).click();
+  await expect(sheet.locator('.ses-done')).toContainText('取消归档了 1 个。');
+  await expect(row('留着的')).not.toContainText('已归档');
+  await tick('留着的').check();
+  await bar.getByRole('button', { name: '归档', exact: true }).click();
+  await expect(row('留着的')).toContainText('已归档');
   await tick('留着的').check();
   await bar.getByRole('button', { name: '取消归档' }).click();
   await expect(row('留着的')).not.toContainText('已归档');
 
+  // After a restart the record has to come from the device.
+  await reloadToTasks(page);
+  await openSettings(page, '任务和对话');
   await row('留着的').getByRole('button').click();
+  await expect(page.getByRole('dialog', { name: '留着的' })).toContainText(
+    '收到：留着的',
+  );
   await page
     .getByRole('dialog', { name: '留着的' })
     .getByRole('button', { name: '在任务页打开' })
     .click();
   await expect(page.locator('.head .title:visible')).toHaveText('留着的');
   await expect(page.getByText('收到：留着的')).toBeVisible();
+});
+
+test('a batch takes a worktree along only when asked to, and goes on after settings are left', async () => {
+  const r = await launchTwo();
+  const { page, box, workdir } = r;
+  const git = (...args: string[]) =>
+    execFileSync(
+      'git',
+      ['-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com', ...args],
+      {
+        cwd: workdir,
+        env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' },
+      },
+    );
+  git('init', '-q');
+  git('commit', '-q', '--allow-empty', '-m', 'init');
+  const folders: Record<string, string> = {};
+  for (const name of ['one', 'two']) {
+    const { status, data } = await riftdCall(r.socket, 'POST', '/v1/tasks', {
+      workdir,
+      agent: 'claude-code',
+      permission_mode: 'ask',
+      prompt: `树 ${name}`,
+      client_msg_id: name,
+      worktree: { branch: `rift/${name}` },
+    });
+    expect(status).toBeLessThan(300);
+    folders[name] = (data as Task).workdir;
+  }
+  await openSettings(page, '任务和对话');
+  const sheet = page.getByRole('region', { name: '任务和对话' });
+  const row = (title: string) =>
+    sheet.locator('tbody tr').filter({ hasText: title });
+  const dialog = page.getByRole('alertdialog');
+  const ask = async (title: string) => {
+    await expect(row(title)).toContainText('已完成');
+    await row(title).getByRole('checkbox').check();
+    await sheet
+      .getByRole('toolbar', { name: '对选中的操作' })
+      .getByRole('button', { name: '删除 1 个' })
+      .click();
+  };
+  const confirm = () =>
+    dialog.getByRole('button', { name: '删除 1 个' }).click();
+
+  await ask('树 one');
+  await expect(
+    dialog.getByRole('checkbox', { name: /1 个 worktree 目录/ }),
+  ).not.toBeChecked();
+  await confirm();
+  await expect(row('树 one')).toHaveCount(0);
+  expect(fs.existsSync(folders.one)).toBe(true);
+  await ask('树 two');
+  await dialog.getByRole('checkbox', { name: /1 个 worktree 目录/ }).check();
+  await confirm();
+  await expect(row('树 two')).toHaveCount(0);
+  expect(fs.existsSync(folders.two)).toBe(false);
+
+  box.pause();
+  try {
+    await ask('那边的');
+    await confirm();
+    await expect(sheet).toContainText('正在删除 0 / 1');
+    await page.getByRole('button', { name: '返回任务' }).click();
+  } finally {
+    box.resume();
+  }
+  await expect(page.locator('.toast')).toContainText('删掉了 1 个。');
+  await expect(tasks(page).locator('.item .t')).toHaveText(['这里的']);
 });

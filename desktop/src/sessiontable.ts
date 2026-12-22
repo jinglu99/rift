@@ -1,6 +1,6 @@
 import { chatFolderUsers } from '../../shared/chat';
 import { placeKey, type SameProject, taskDir } from '../../shared/sameproject';
-import { byName, CHATS } from '../../shared/sessionlist';
+import { byName, CHATS, isPinned } from '../../shared/sessionlist';
 import { dirName, type DeviceTask } from '../../shared/state';
 
 // The settings page that lists every task to clean them up: which rows it shows, and what a button does to the picked
@@ -105,8 +105,44 @@ export function whereOffline(
   }上`;
 }
 
+// choose says which rows of the table can be picked, and which are: nothing out of sight or out of reach. It is asked
+// anew whenever the table changes, so a task that has left it is not deleted with the others.
+export function choose(
+  rows: DeviceTask[],
+  picked: ReadonlySet<string>,
+  online: (device: string) => boolean,
+) {
+  const open = rows.filter((t) => online(t.device));
+  const chosen = open.filter((t) => picked.has(t.key));
+  return {
+    open,
+    chosen,
+    all: open.length > 0 && chosen.length === open.length,
+  };
+}
+
 export type BulkVerb = 'delete' | 'archive' | 'unarchive';
 export type BulkPlan = { take: DeviceTask[]; skipped: string[] };
+
+// withWorktree says whose worktree folder is deleted as well, if that was asked for: only a device's owner may.
+export const withWorktree =
+  (asked: boolean, owns: (device: string) => boolean) => (t: DeviceTask) =>
+    asked && !!t.worktree_of && owns(t.device);
+
+// undoOf is what takes a run back: only what it did, as far as that is still so. Nothing brings back what was deleted.
+export function undoOf(
+  last: { verb: BulkVerb; done: string[] },
+  tasks: DeviceTask[],
+): { verb: BulkVerb; plan: BulkPlan } | null {
+  if (last.verb === 'delete') return null;
+  const archived = last.verb === 'archive';
+  const take = tasks.filter(
+    (t) => last.done.includes(t.key) && !!t.archived === archived,
+  );
+  return take.length
+    ? { verb: archived ? 'unarchive' : 'archive', plan: { take, skipped: [] } }
+    : null;
+}
 
 // bulkPlan sorts the picked tasks into those a button acts on and why the others are left alone.
 export function bulkPlan(
@@ -178,6 +214,7 @@ export function bulkDelete(
   // Archiving a chat has deleted its folder already.
   const folders = chats.filter((t) => !t.archived);
   const shared = folders.filter((t) => chatFolderUsers(staying, t));
+  const pinned = take.filter((t) => isPinned(t, me));
   const others = take.filter((t) => t.created_by && t.created_by !== me);
   const makers = [...new Set(others.map((t) => t.created_by_name || '别人'))];
   const list: string[] = [];
@@ -187,6 +224,7 @@ export function bulkDelete(
     );
   if (shared.length)
     list.push(`${shared.length} 个对话的文件夹还有别的任务或对话在用，会保留`);
+  if (pinned.length) list.push(`${pinned.length} 个是你置顶的`);
   if (others.length)
     list.push(
       makers.length === 1

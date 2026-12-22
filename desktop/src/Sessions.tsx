@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { fullTime, relativeTime } from '../../shared/format';
 import type { SameProject } from '../../shared/sameproject';
+import { isPinned } from '../../shared/sessionlist';
 import type { DeviceTask } from '../../shared/state';
 import type { Event } from '../../shared/types';
 import type { Bulk } from './bulkrun';
@@ -23,6 +24,7 @@ import {
   bulkPlan,
   type BulkPlan,
   type BulkVerb,
+  choose,
   isFiltered,
   noFilter,
   projectChoices,
@@ -32,7 +34,9 @@ import {
   type TableFilter,
   tableRows,
   type TableSort,
+  undoOf,
   whereOffline,
+  withWorktree,
 } from './sessiontable';
 
 // Rows drawn at first, and added each time the end comes into view.
@@ -81,7 +85,7 @@ export function SessionsPage(props: SessionsProps) {
   const [sort, setSort] = useState<TableSort>({ by: 'activity', up: false });
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [limit, setLimit] = useState(page);
-  const [asking, setAsking] = useState<BulkPlan | null>(null);
+  const [asking, setAsking] = useState(false);
   const [reading, setReading] = useState<string | null>(null);
 
   const rows = useMemo(
@@ -103,9 +107,13 @@ export function SessionsPage(props: SessionsProps) {
   };
   const narrow = (f: Partial<TableFilter>) => change({ ...filter, ...f });
 
-  const open = rows.filter((t) => deviceOnline(t.device));
-  const chosen = open.filter((t) => picked.has(t.key));
-  const all = open.length > 0 && chosen.length === open.length;
+  const { open, chosen, all } = choose(rows, picked, deviceOnline);
+  // Also while the question is open: a task somebody goes on with meanwhile may leave the table.
+  const deletion = bulkPlan('delete', chosen, me, deviceOnline);
+  const nothing = deletion.take.length === 0;
+  useEffect(() => {
+    if (nothing) setAsking(false);
+  }, [nothing]);
   const pick = useCallback(
     (key: string, on: boolean) =>
       setPicked((p) => {
@@ -127,6 +135,7 @@ export function SessionsPage(props: SessionsProps) {
     setPicked((p) => new Set([...p].filter((k) => !done.includes(k))));
   };
 
+  const undo = bulk.last && undoOf(bulk.last, tasks);
   const record = reading === null ? undefined : tasks.find(keyIs(reading));
   const offline = whereOffline(tasks, deviceOnline, deviceName);
   const head = (by: SortKey, label: string) => (
@@ -169,6 +178,14 @@ export function SessionsPage(props: SessionsProps) {
               </div>
             ))}
           </div>
+          {undo && (
+            <button
+              className="hbtn"
+              onClick={() => void start(undo.verb, undo.plan)}
+            >
+              撤销
+            </button>
+          )}
           <button className="ibtn" aria-label="知道了" onClick={bulk.putAway}>
             <Icon name="close" size={14} />
           </button>
@@ -254,25 +271,21 @@ export function SessionsPage(props: SessionsProps) {
             away={all ? rows.length - open.length : 0}
             me={me}
             online={deviceOnline}
-            onDelete={setAsking}
+            onDelete={() => setAsking(true)}
             onStart={(verb, plan) => void start(verb, plan)}
           />
         )
       )}
-      {asking && (
+      {asking && !nothing && (
         <BulkDeleteDialog
-          plan={asking}
+          plan={deletion}
           tasks={tasks}
           me={me}
           owns={props.owns}
-          onCancel={() => setAsking(null)}
+          onCancel={() => setAsking(false)}
           onConfirm={(worktrees) => {
-            setAsking(null);
-            void start(
-              'delete',
-              asking,
-              (t) => worktrees && !!t.worktree_of && props.owns(t.device),
-            );
+            setAsking(false);
+            void start('delete', deletion, withWorktree(worktrees, props.owns));
           }}
         />
       )}
@@ -362,15 +375,36 @@ function Filters(props: {
       />
       <label className="ses-find">
         <Icon name="search" size={13} />
-        <input
-          aria-label="按标题筛选"
-          placeholder="按标题筛选"
-          value={f.title}
-          spellCheck={false}
-          onChange={(e) => onChange({ title: e.target.value })}
-        />
+        <TitleInput value={f.title} onChange={(title) => onChange({ title })} />
       </label>
     </div>
+  );
+}
+
+// TitleInput waits for an input method to finish a word: the letters typed for it match nothing, and what is filtered out
+// is not picked any more.
+function TitleInput(props: {
+  value: string;
+  onChange: (title: string) => void;
+}) {
+  const { value, onChange } = props;
+  const [typing, setTyping] = useState<string | null>(null);
+  return (
+    <input
+      aria-label="按标题筛选"
+      placeholder="按标题筛选"
+      value={typing ?? value}
+      spellCheck={false}
+      onChange={(e) =>
+        (e.nativeEvent as InputEvent).isComposing
+          ? setTyping(e.target.value)
+          : onChange(e.target.value)
+      }
+      onCompositionEnd={(e) => {
+        setTyping(null);
+        onChange(e.currentTarget.value);
+      }}
+    />
   );
 }
 
@@ -497,7 +531,7 @@ const TableRow = memo(function TableRow(props: {
       <td>
         <span className="ses-title">
           {locked ? (
-            <span className="locked" title={locked}>
+            <span className="locked" title={`${t.title}\n${locked}`}>
               {t.title}
             </span>
           ) : (
@@ -507,6 +541,11 @@ const TableRow = memo(function TableRow(props: {
             >
               {t.title}
             </button>
+          )}
+          {isPinned(t, props.me) && (
+            <span className="pin" title="你置顶的" aria-label="你置顶的">
+              <Icon name="pin" size={12} />
+            </span>
           )}
           {!mine && <span className="tag">{maker}建的</span>}
         </span>
@@ -570,7 +609,7 @@ function Actions(props: {
   away: number;
   me: string;
   online: (device: string) => boolean;
-  onDelete: (plan: BulkPlan) => void;
+  onDelete: () => void;
   onStart: (verb: BulkVerb, plan: BulkPlan) => void;
 }) {
   const { picked } = props;

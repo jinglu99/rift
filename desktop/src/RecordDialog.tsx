@@ -43,10 +43,11 @@ export function RecordDialog(props: {
   shown.current = props.task ?? shown.current;
   const task = shown.current;
   const [image, setImage] = useState<AttachmentRef | null>(null);
+  // Before anything in here takes the focus.
+  const [opener] = useState(() => document.activeElement as HTMLElement | null);
   const close = useRef(() => {});
   close.current = () => (image ? setImage(null) : props.onClose());
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
     // Captured first so Esc closes this, or the picture over it, and not the settings behind.
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -59,7 +60,7 @@ export function RecordDialog(props: {
       window.removeEventListener('keydown', key, true);
       opener?.focus();
     };
-  }, []);
+  }, [opener]);
   if (!task) return null;
   return (
     <>

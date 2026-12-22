@@ -2623,14 +2623,23 @@ textarea.inp {
   font: 400 12px/16px var(--font-sans);
   color: var(--color-ink);
 }
+/* The buttons that led to it are at the bottom of the window, wherever the table is scrolled to. */
 .ses-done {
+  position: sticky;
+  z-index: 2;
+  /* The page's own padding: no row shows above it. */
+  top: -24px;
   display: flex;
   align-items: flex-start;
   gap: 8px;
+  max-height: 40vh;
   margin-bottom: 12px;
   padding: 9px 8px 9px 14px;
+  overflow: auto;
+  border: 0.5px solid var(--color-separator);
   border-radius: 10px;
-  background: var(--color-fill);
+  background: var(--color-surface);
+  box-shadow: 0 6px 20px var(--color-shadow);
   font: 400 13px/20px var(--font-sans);
   color: var(--color-ink);
   overflow-wrap: anywhere;
@@ -2639,6 +2648,7 @@ textarea.inp {
   height: 20px;
 }
 .ses-card {
+  container-type: inline-size;
   overflow: hidden;
 }
 .ses-none {
@@ -2747,13 +2757,14 @@ textarea.inp {
   gap: 6px;
 }
 .ses-title > :first-child {
-  min-width: 0;
+  min-width: min(100%, 6em);
   overflow: hidden;
   font: 500 13px/18px var(--font-sans);
   text-overflow: ellipsis;
 }
 .ses-title button {
   padding: 0;
+  text-align: left;
   border: 0;
   background: transparent;
   color: inherit;
@@ -2767,8 +2778,19 @@ textarea.inp {
   font-weight: 400;
   color: var(--color-ink-3);
 }
+.ses-title .pin {
+  display: inline-flex;
+  flex: none;
+  color: var(--color-ink-3);
+}
 .ses-t .tag {
   flex: none;
+}
+.ses-title .tag {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .ses-t .tm {
   font: 400 12px/18px var(--font-sans);
@@ -2850,11 +2872,8 @@ textarea.inp {
 .dialog-body li + li {
   margin-top: 2px;
 }
-@media (max-width: 1000px) {
-  .ses-t col.c-made,
-  .ses-t tr > :nth-child(5) {
-    display: none;
-  }
+/* By the table's own width: the settings navigation takes its part of the window. */
+@container (max-width: 800px) {
   .ses-t col.c-where {
     width: 190px;
   }
@@ -2862,12 +2881,21 @@ textarea.inp {
     width: 128px;
   }
 }
-@media (max-width: 860px) {
+@container (max-width: 700px) {
+  .ses-t col.c-made,
+  .ses-t tr > :nth-child(5) {
+    display: none;
+  }
+}
+@container (max-width: 620px) {
   .ses-t col.c-where {
-    width: 170px;
+    width: 150px;
+  }
+  .ses-t col.c-st {
+    width: 112px;
   }
   .ses-t .devtag b {
-    max-width: 64px;
+    max-width: 56px;
   }
 }
 

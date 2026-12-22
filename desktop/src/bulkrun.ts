@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { forEachTask } from '../../shared/bulk';
 import { deleteReply, leftBehind } from '../../shared/deletion';
+import { placeKey } from '../../shared/sameproject';
 import type { DeviceTask } from '../../shared/state';
 import type { Rift } from './rift';
 import { type BulkPlan, bulkResult, type BulkVerb } from './sessiontable';
@@ -8,6 +9,7 @@ import { type BulkPlan, bulkResult, type BulkVerb } from './sessiontable';
 export type BulkCalls = Pick<Rift, 'deleteTask' | 'setArchived'>;
 
 export type BulkOutcome = {
+  verb: BulkVerb;
   text: string;
   // By task key: what was done, and why the rest was not.
   done: string[];
@@ -25,7 +27,10 @@ export async function runBulk(
   worktree: (t: DeviceTask) => boolean,
   onProgress: (finished: number) => void,
 ): Promise<BulkOutcome> {
-  const left: string[] = [];
+  // By folder. Tasks that share one are deleted one after the other: each says that the next still uses it, until the
+  // last takes it along.
+  const left = new Map<string, string>();
+  const gone = new Set<string>();
   const one = async (t: DeviceTask) => {
     if (verb !== 'delete') {
       const r = await calls.setArchived(t.device, t.id, verb === 'archive');
@@ -37,12 +42,19 @@ export async function runBulk(
     });
     const got = deleteReply(r);
     if (got.background) return '后台还有命令在运行';
-    const stays = r.ok ? leftBehind(t, r.data) : '';
-    if (stays) left.push(stays);
+    if (r.ok) {
+      const folder = placeKey(t.device, t.workdir);
+      const { chat_folder, worktree } = r.data;
+      if ([chat_folder?.state, worktree?.state].includes('deleted'))
+        gone.add(folder);
+      const stays = leftBehind(t, r.data);
+      if (stays) left.set(folder, stays);
+    }
     return got.error ?? '';
   };
   const { done, failed } = await forEachTask(plan.take, one, onProgress);
   return {
+    verb,
     text: bulkResult(
       verb,
       done.length,
@@ -52,7 +64,7 @@ export async function runBulk(
     ),
     done: done.map((t) => t.key),
     failed: Object.fromEntries(failed.map((f) => [f.task.key, f.error])),
-    left,
+    left: [...left].filter(([f]) => !gone.has(f)).map(([, l]) => l),
   };
 }
 
