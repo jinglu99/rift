@@ -11,7 +11,7 @@
 1. **接口**：`DELETE /v1/tasks/{id}?delete_worktree=1&keep_dirty=1&stop_background=1`，返回 `DeleteTaskResponse`（`chat_folder`、`worktree` 各是 `deleted`、`kept` 或 `failed`，后两种带原因；没有对应目录、或没要求删 worktree 时省略）。只增不改，`protocol.Version` 不变；旧 riftd 返回 405，客户端提示“这台设备的 Rift 版本太旧，更新后才能用”。
 2. **谁能删**：同单个归档，设备主人和创建者；`delete_worktree` 只认设备主人。
 3. **什么时候不能删**：运行中、等你处理的返回 409 和原因，不替用户停掉。这一轮已经结束、后台还有命令或子 agent 在跑时，没带 `stop_background=1` 也返回 409，`ErrorResponse.code` 是 `background_running`，客户端据此再问一次。
-4. **删什么**：数据库里这个任务的所有行、附件、`agent-tools/<id>.json`；对话的文件夹（没有别的未归档对话在用时）；勾选了才删的 worktree（没提交的改动由 riftd 在删的那一刻查，`keep_dirty=1` 时有改动就留下；还有别的未归档任务在用、或不是登记过的 worktree 也留下）；agy 存在 Rift 自己文件夹里的那份记录。
+4. **删什么**：数据库里这个任务的所有行、附件、`agent-tools/<id>.json`；对话的文件夹（没有别的未归档对话在用，也没有被加进项目列表时）；勾选了才删的 worktree（没提交的改动由 riftd 在删的那一刻查，`keep_dirty=1` 时有改动就留下；还有别的未归档任务在用、或不是登记过的 worktree 也留下）；agy 存在 Rift 自己文件夹里的那份记录。
 5. **不碰什么**：项目里的文件；Claude Code 自己的会话记录（终端里还能接着聊，还没发过消息的分叉也靠它接上）；`agent_home` 为空的老 agy 任务存在 `~/.gemini` 的记录；分叉出来的会话。
 6. **先占住再删**：在任务的锁里标成“正在删除”，之后到的写操作一律按任务不存在处理（取任务统一走 `Manager.lock`，新加的写操作也要走它）；关掉终端，结束空闲的 Agent 进程并等它的事件处理完；一个事务删掉所有行；提交之后才删文件；最后推 `removed`。标记之后不随请求断开而中止。
 7. **内容真的抹掉**：riftd 的库打开 `secure_delete`，搜索索引打开 FTS5 的 `secure-delete`，删完截断 WAL。不做 VACUUM，文件不会变小。
@@ -35,5 +35,6 @@
 
 ## 影响
 
-- `internal/protocol`、`internal/store`（迁移 14、15）、`internal/tasks`（`delete.go`、`agyrecords.go`）、`internal/api`；`shared/types.ts`；三个客户端。
+- `internal/protocol`、`internal/store`（迁移 14、15）、`internal/tasks`（`delete.go`）、`internal/agent/agy`（`records.go`）、`internal/api`；`shared/types.ts`；三个客户端。
+- 归档对话也按同样的规则决定文件夹去留：最早的那个对话删掉以后，文件夹照样会随最后一个对话归档删除；加进项目列表的对话文件夹，归档时也留下。
 - 以后给任务加新的表或文件，要同时加进 `store.DeleteTask` 或 `Manager.Delete`。

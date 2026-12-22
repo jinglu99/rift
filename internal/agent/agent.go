@@ -105,6 +105,13 @@ type DetectForgetter interface {
 	ForgetDetect()
 }
 
+// RecordDeleter is implemented by adapters whose agent keeps its conversations in the home riftd runs it with: once a
+// task is deleted nobody can continue them there (decision 0129).
+type RecordDeleter interface {
+	// DeleteRecord deletes conversation sessionID and those of its sub-agents from home; one that is not there is no error.
+	DeleteRecord(ctx context.Context, home, sessionID string) error
+}
+
 // SessionIDProvider is implemented by sessions whose agent assigns its own conversation ID (e.g. agy ACP).
 type SessionIDProvider interface {
 	SessionID() string

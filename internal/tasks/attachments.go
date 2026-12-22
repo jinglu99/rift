@@ -234,7 +234,7 @@ func (m *Manager) UploadTaskAttachment(ctx context.Context, id string, by Creato
 	return m.saveAttachment(ctx, id, by, filename, hintedMIME, src)
 }
 
-func (m *Manager) saveAttachment(ctx context.Context, taskID string, by Creator, filename, hintedMIME string, src io.Reader) (protocol.AttachmentRef, error) {
+func (m *Manager) saveAttachment(ctx context.Context, taskID string, by Creator, filename, hintedMIME string, src io.Reader) (_ protocol.AttachmentRef, err error) {
 	rootBase, err := m.attachmentsRoot()
 	if err != nil {
 		return protocol.AttachmentRef{}, err
@@ -248,6 +248,16 @@ func (m *Manager) saveAttachment(ctx context.Context, taskID string, by Creator,
 			return protocol.AttachmentRef{}, ErrNotFound
 		}
 		dir = filepath.Join(rootBase, taskID)
+		defer func() {
+			if err == nil {
+				return
+			}
+			// Deleting the task while its file came in explains whatever went wrong; Remove only takes an empty folder.
+			if _, gone := m.get(taskID); gone != nil {
+				_ = os.Remove(dir)
+				err = gone
+			}
+		}()
 	}
 
 	head := make([]byte, 512)

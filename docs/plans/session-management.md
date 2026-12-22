@@ -56,7 +56,7 @@ sequenceDiagram
   A-->>C: 200 {chat_folder, worktree}
 ```
 
-- **标记**：`task.deleting`。`Manager.lock(id)` 取代现在各处的 `get` + `t.mu.Lock()`，发现标记就返回 `ErrNotFound`；只读的 `Task`、`Events` 也走它。不经过任务锁写库的只有附件（上传、Agent 交付图片），在插入那一行时用 `WHERE EXISTS (SELECT 1 FROM tasks …)` 判断，没插进去就把文件删掉。
+- **标记**：`task.deleting`（原子变量）。`Manager.get(id)` 看到标记就返回 `ErrNotFound`；`Manager.lock(id)` 取代现在各处的 `get` + `t.mu.Lock()`，拿到锁之后再看一次。读聊天记录（`Events`）只用 `get`、不拿任务锁，免得某个任务正在启动 Agent 时拖住整条事件流。不经过任务锁写库的只有附件（上传、Agent 交付图片），在插入那一行时用 `WHERE EXISTS (SELECT 1 FROM tasks …)` 判断，没插进去就把文件和空目录删掉。
 - **等事件处理完**：`attach` 给任务记一个 `pumped` 通道，`pump` 结束时关闭；删除在 `Close` 之后等它，之后就没有人再写这个任务的行了。侧边追问、读上下文用量晚到的写入只更新已有的行，找不到就算了，不再打日志。
 - **共用的目录**：`Manager.dirMu` 让“数还有谁在用、再删目录”和“从别的任务分叉、共用它的目录”不会交错。归档对话、归档并删 worktree 也用它。
 - **失败**：事务失败时去掉标记、重推一次快照，返回 500，任务还在（进程已经结束，下一条消息会重新启动它）。事务之后的失败只体现在结果里。
@@ -105,7 +105,8 @@ riftd 的 SQLite，两次迁移（只追加）：
 |---|---|
 | `internal/protocol` | 3.2 的类型 |
 | `internal/store` | 迁移；`DeleteTask`、`SetPinned`、`KeptDirs`、`DropKeptDir`；`CreateAttachment` 判断任务还在；`SearchTasks` 多个目录 |
-| `internal/tasks` | `delete.go`（`Delete`）、`agyrecords.go`（agy 的记录）、`pinned.go`、`repo.go`（读仓库地址和缓存）；`Manager.lock`；`chat.go`、`archiveworktree.go` 改成可返回结果、认得 `kept_dirs` |
+| `internal/tasks` | `delete.go`（`Delete`）、`pinned.go`、`repo.go`（读仓库地址和缓存）；`Manager.lock`；`chat.go`、`archiveworktree.go` 改成可返回结果、认得 `kept_dirs` |
+| `internal/agent` | 可选接口 `RecordDeleter`；`agy/records.go` 实现它（删 agy 自己的记录，文件布局是 agy 的知识，所以放在引擎包里） |
 | `internal/workdirs` | `settings.Group`，`PUT` 时校验和保留 |
 | `internal/api` | 新接口、两种帧、补发时跳过已删的任务、`ErrorResponse.code` |
 | `shared/` | `types.ts`；`sse.ts`、`notice.ts`、`state.ts` 处理两种帧；新文件 `sessionlist.ts`（两段、分组、排序、显示几个）、`sameproject.ts`（同一个项目的算法）、`deletion.ts`（能不能删、确认框文案、结果提示） |

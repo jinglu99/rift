@@ -48,8 +48,13 @@ func (m *Manager) SetArchived(ctx context.Context, id string, archived, deleteCh
 	if sess != nil {
 		_ = sess.Close()
 	}
+	m.dirMu.Lock()
+	defer m.dirMu.Unlock()
 	// Looked up before taking t.mu: chatFolderUsers locks the other tasks.
-	maker, others := m.chatFolderUsers(snap)
+	maker, inUse, err := m.chatFolderUsers(ctx, snap)
+	if err != nil {
+		return protocol.Task{}, err
+	}
 	if err := t.lock(); err != nil {
 		return protocol.Task{}, err
 	}
@@ -61,9 +66,8 @@ func (m *Manager) SetArchived(ctx context.Context, id string, archived, deleteCh
 	if err != nil {
 		return protocol.Task{}, err
 	}
-	if others == 0 && maker != "" {
-		m.removeChatDir(maker, t.t.Workdir)
-	}
+	m.dropChatFolder(saved.Workdir, maker, inUse)
+	m.forgetFolder(ctx, saved.Workdir)
 	return saved, nil
 }
 

@@ -48,10 +48,11 @@ type ResolvedError struct {
 
 func (e *ResolvedError) Error() string { return "这个审批已经处理过了" }
 
-// Notice is one broadcast item: either a task snapshot or a stored event.
+// Notice is one broadcast item: a task snapshot, a stored event, or a deleted task as it last was.
 type Notice struct {
-	Task  *protocol.Task
-	Event *protocol.Event
+	Task    *protocol.Task
+	Event   *protocol.Event
+	Removed *protocol.Task
 }
 
 type Options struct {
@@ -120,8 +121,11 @@ type Manager struct {
 	// Its own lock: allowed runs with a task's mu held.
 	chatMu   sync.Mutex
 	chatDirs []string
-	// worktreeDirs lists every worktree task's folder, wherever its root was, to keep shared users out.
+	// worktreeDirs lists every worktree task's folder, wherever its root was, and the folders deleted tasks left behind,
+	// to keep shared users out.
 	worktreeDirs []string
+	// dirMu is held while a folder several tasks may share gets another task or is deleted. Taken before any task's mu.
+	dirMu sync.Mutex
 
 	subMu sync.Mutex
 	subs  map[chan Notice]struct{}
@@ -150,9 +154,11 @@ type pendingReq struct {
 }
 
 type task struct {
-	mu           sync.Mutex
-	t            protocol.Task
-	sess         agent.Session
+	mu   sync.Mutex
+	t    protocol.Task
+	sess agent.Session
+	// pumped is closed once the last event of the process started most recently has been handled.
+	pumped       chan struct{}
 	started      bool // the agent conversation exists, so later starts must resume it
 	pending      map[string]pendingReq
 	always       []string
@@ -271,6 +277,13 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	}
 	if _, err := opt.Store.FailPendingSideQuestions(ctx, "riftd 重启，这个追问没有答完"); err != nil {
 		return nil, err
+	}
+	kept, err := opt.Store.KeptDirs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range kept {
+		m.worktreeDirs = append(m.worktreeDirs, d.Path)
 	}
 	for _, pt := range all {
 		t := &task{t: pt, started: true, checkInit: true, pending: map[string]pendingReq{}}
@@ -1111,15 +1124,22 @@ func (m *Manager) send(ctx context.Context, t *task, text string, refs []protoco
 }
 
 func (m *Manager) attach(t *task, sess agent.Session, release func()) {
-	t.sess = sess
-	m.pumps.Go(func() { m.pump(t, sess, release) })
+	pumped := make(chan struct{})
+	t.sess, t.pumped = sess, pumped
+	m.pumps.Go(func() {
+		defer close(pumped)
+		m.pump(t, sess, release)
+	})
 }
 
 // pump turns agent events into stored events and task state until the process exits.
 func (m *Manager) pump(t *task, sess agent.Session, release func()) {
 	ctx := context.Background()
 	for ev := range sess.Events() {
-		t.mu.Lock()
+		// A task being deleted only waits for its process to end: what that still says must not start anything.
+		if t.lock() != nil {
+			continue
+		}
 		if err := m.handle(ctx, t, sess, ev); err != nil {
 			log.Printf("task %s: %v", t.t.ID, err)
 		}

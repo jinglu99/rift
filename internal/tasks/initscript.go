@@ -245,8 +245,12 @@ func (m *Manager) restoreInit(ctx context.Context, t *task) error {
 		t.firstPending, t.firstPrompt, t.firstAttachments, t.started = true, prompt, atts, false
 	} else if forked >= 0 && t.t.WorktreeOf != "" {
 		// Only a fork that got its own worktree runs the script; one that stayed in its source's did not.
-		src, err := m.opt.Store.Task(ctx, t.t.ForkedFromTaskID)
-		t.forkInit = err == nil && src.Workdir != t.t.Workdir
+		if src, err := m.opt.Store.Task(ctx, t.t.ForkedFromTaskID); err == nil {
+			t.forkInit = src.Workdir != t.t.Workdir
+		} else {
+			// Deleting the source wrote down which kind this one is.
+			t.forkInit, _ = m.opt.Store.ForkInit(ctx, t.t.ID)
+		}
 	}
 	return nil
 }

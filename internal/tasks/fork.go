@@ -76,9 +76,23 @@ func (m *Manager) ForkOptions(ctx context.Context, by Creator, id string) (proto
 
 // Fork creates a new task with the history of id up to the turn that ended at req.AtSeq, in the same
 // directory or a new worktree; its agent starts from a copy of that conversation at the first message.
-func (m *Manager) Fork(ctx context.Context, by Creator, id string, req protocol.ForkTaskRequest) (protocol.Task, error) {
+func (m *Manager) Fork(ctx context.Context, by Creator, id string, req protocol.ForkTaskRequest) (_ protocol.Task, err error) {
 	if req.ClientMsgID == "" {
 		return protocol.Task{}, &UserError{"缺少 client_msg_id"}
+	}
+	defer func() {
+		if err == nil {
+			return
+		}
+		// A source deleted meanwhile explains whatever went wrong while copying it.
+		if _, gone := m.get(id); gone != nil {
+			err = gone
+		}
+	}()
+	if req.Worktree == nil {
+		// The fork works in its source's folder, which must not go when the source is archived or deleted meanwhile.
+		m.dirMu.Lock()
+		defer m.dirMu.Unlock()
 	}
 	src, err := m.forkSource(by, id)
 	if err != nil {

@@ -29,6 +29,9 @@ type Adapter struct {
 	detectCache protocol.AgentInfo
 	detectAt    time.Time
 	detectKey   string
+
+	// records is held while DeleteRecord rewrites what agy stores for several conversations at once.
+	records sync.Mutex
 }
 
 func New() *Adapter { return &Adapter{Bin: "agy"} }

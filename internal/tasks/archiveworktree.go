@@ -8,8 +8,12 @@ import (
 	"rift/internal/protocol"
 )
 
-// ConflictError is a request the task's current state does not allow; the message says why.
-type ConflictError struct{ Msg string }
+// ConflictError is a request the task's current state does not allow; the message says why, and Code tells clients when
+// there is something they can do about it.
+type ConflictError struct {
+	Msg  string
+	Code protocol.ErrorCode
+}
 
 func (e *ConflictError) Error() string { return e.Msg }
 
@@ -104,12 +108,14 @@ func (m *Manager) ArchiveWithWorktree(ctx context.Context, id string) (protocol.
 	if snap.WorktreeOf == "" || snap.Archived {
 		return m.SetArchived(ctx, id, true, false)
 	}
+	m.dirMu.Lock()
+	defer m.dirMu.Unlock()
 	reason, err := m.worktreeBlocked(ctx, snap)
 	if err != nil {
 		return protocol.Task{}, err
 	}
 	if reason != "" {
-		return protocol.Task{}, &ConflictError{reason}
+		return protocol.Task{}, &ConflictError{Msg: reason}
 	}
 	// An idle agent may still run background commands in the worktree. Close waits for the process, whose pump
 	// needs t.mu, so it runs unlocked.
@@ -128,5 +134,6 @@ func (m *Manager) ArchiveWithWorktree(ctx context.Context, id string) (protocol.
 	if err := dropWorktree(ctx, snap.WorktreeOf, snap.Workdir, snap.Branch, onBranch > 0); err != nil {
 		return protocol.Task{}, err
 	}
+	m.forgetFolder(ctx, snap.Workdir)
 	return m.saveArchived(ctx, t, true)
 }

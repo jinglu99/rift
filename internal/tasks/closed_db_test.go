@@ -43,6 +43,7 @@ func TestManagerWithoutItsDatabase(t *testing.T) {
 		"set title":           func() error { _, err := e.m.SetTitle(ctx, task.ID, "新名字"); return err },
 		"set archived":        func() error { _, err := e.m.SetArchived(ctx, task.ID, true, false); return err },
 		"set pinned":          func() error { _, err := e.m.SetPinned(ctx, task.ID, true); return err },
+		"delete":              func() error { _, err := e.m.Delete(ctx, task.ID, DeleteOptions{}); return err },
 		"archive workdir":     func() error { _, err := e.m.ArchiveWorkdir(ctx, e.workdir); return err },
 		"upload staging": func() error {
 			_, err := e.m.UploadStaging(ctx, Creator{}, "a.txt", "text/plain", strings.NewReader("x"))

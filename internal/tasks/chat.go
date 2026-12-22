@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -109,9 +110,10 @@ func chatID8(id string) string {
 	return hex
 }
 
-// chatFolderUsers finds, for chat's folder, the chat riftd made it for and how many other unarchived chats use it:
-// a chat's forks share its folder.
-func (m *Manager) chatFolderUsers(chat protocol.Task) (maker string, others int) {
+// chatFolderUsers finds, for chat's folder, the chat riftd made it for, "" when it made none like it, and why the folder
+// has to stay when chat is archived or deleted, "" when it may go: a chat's forks share its folder, and the user may
+// have made it a project.
+func (m *Manager) chatFolderUsers(ctx context.Context, chat protocol.Task) (maker, inUse string, err error) {
 	m.mu.Lock()
 	list := make([]*task, 0, len(m.tasks))
 	for _, t := range m.tasks {
@@ -119,6 +121,7 @@ func (m *Manager) chatFolderUsers(chat protocol.Task) (maker string, others int)
 	}
 	m.mu.Unlock()
 	sub := chatDirName.FindStringSubmatch(filepath.Base(filepath.Clean(chat.Workdir)))
+	others := 0
 	for _, t := range list {
 		t.mu.Lock()
 		o := t.t
@@ -133,20 +136,54 @@ func (m *Manager) chatFolderUsers(chat protocol.Task) (maker string, others int)
 			maker = o.ID
 		}
 	}
-	return maker, others
+	if maker == "" {
+		// That chat may have been deleted while this one still used the folder (decision 0129).
+		kept, err := m.opt.Store.KeptDirs(ctx)
+		if err != nil {
+			return "", "", err
+		}
+		for _, d := range kept {
+			if d.Path == chat.Workdir {
+				maker = d.Maker
+			}
+		}
+	}
+	if others > 0 {
+		return maker, fmt.Sprintf("还有 %d 个对话在用这个文件夹", others), nil
+	}
+	for _, p := range m.opt.Workdirs.All() {
+		if workdirs.Within(p, "", []string{chat.Workdir}) {
+			return maker, "这个文件夹在你的项目列表里", nil
+		}
+	}
+	return maker, "", nil
+}
+
+// dropChatFolder deletes a chat's folder, given what chatFolderUsers found out about it; nil when there is none.
+func (m *Manager) dropChatFolder(dir, maker, inUse string) *protocol.FolderOutcome {
+	switch {
+	case missing(dir):
+		return nil
+	case inUse != "":
+		return &protocol.FolderOutcome{State: protocol.FolderKept, Reason: inUse}
+	case maker == "":
+		return &protocol.FolderOutcome{State: protocol.FolderKept, Reason: "这个文件夹不是 Rift 给对话建的"}
+	}
+	if err := m.removeChatDir(maker, dir); err != nil {
+		log.Printf("没能删除对话文件夹 %s: %v", dir, err)
+		return &protocol.FolderOutcome{State: protocol.FolderFailed, Reason: err.Error()}
+	}
+	return &protocol.FolderOutcome{State: protocol.FolderDeleted}
 }
 
 // removeChatDir deletes chat id's folder, but only one carrying the name makeChatDir gave it: the chat root may
 // have moved since, so where it sits proves nothing (decision 0087).
 // RemoveAll does not follow links: a folder swapped for a link, or a link inside it, loses only the link.
-func (m *Manager) removeChatDir(id, dir string) {
+func (m *Manager) removeChatDir(id, dir string) error {
 	clean := filepath.Clean(dir)
 	sub := chatDirName.FindStringSubmatch(filepath.Base(clean))
 	if !filepath.IsAbs(clean) || sub == nil || sub[1] != chatID8(id) {
-		log.Printf("对话文件夹不是这个对话建的，没有删除：%s", dir)
-		return
+		return errors.New("这个文件夹不是这个对话建的")
 	}
-	if err := os.RemoveAll(clean); err != nil {
-		log.Printf("没能删除对话文件夹 %s: %v", dir, err)
-	}
+	return os.RemoveAll(clean)
 }
