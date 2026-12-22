@@ -1,6 +1,6 @@
 # 开发决策记录
 
-> 更新：2026-12-20
+> 更新：2026-12-22
 
 开发过程中做出的技术和工程决策，一条一个文件，作为以后开发的规范。和代码冲突时以这里为准；要推翻某条决策，新写一条并在旧的那条里把状态改为“已被 NNNN 取代”，不删除旧记录。
 
@@ -94,7 +94,7 @@
 | [0042](0042-app-icon.md) | 应用图标由 scripts/icons.cjs 一处生成 | 生效 |
 | [0043](0043-background-and-side-question-panels.md) | 后台任务面板（经 Claude 读后台命令输出）和侧边追问面板（查询接口、问答存 SQLite） | 生效 |
 | [0044](0044-settings-nav.md) | 设置页改成左侧导航 + 右侧设置项：通用 / 项目 / 设备 / 账号 / 关于，搜索设置，⌘, 打开，本次运行内记住位置 | 生效 |
-| [0045](0045-sidebar-project-menu.md) | 左侧栏项目分组的悬停按钮和“更多操作”菜单；隐藏项目只存在桌面端 localStorage | 生效 |
+| [0045](0045-sidebar-project-menu.md) | 左侧栏项目分组的悬停按钮和“更多操作”菜单；隐藏项目只存在桌面端 localStorage | 生效（项目菜单改为作用于整组，见 0130） |
 | [0046](0046-plan-mode.md) | 先出计划：新建任务和输入框可以让 Claude 进入计划模式，计划中一律逐个确认；EnterPlanMode 有专门的确认卡片 | 生效（新建任务的勾选框一条被 0082 取代；“先出计划开关仅 Claude Code”被 0120 取代） |
 | [0047](0047-server-relay-optional-tailnet.md) | 服务端中转，tsnet 变成可选 | 生效 |
 | [0048](0048-device-key-mutual-tls.md) | 设备密钥与端到端双向 TLS 1.3（含加固项） | 生效 |
@@ -103,8 +103,8 @@
 | [0051](0051-path-selection.md) | 选路、切换和设备目录以服务端为准 | 生效 |
 | [0052](0052-relay-limits.md) | 中转默认开启、不限流量，防滥用上限和按天统计 | 生效 |
 | [0053](0053-desktop-notifications.md) | 桌面端系统通知：渲染进程判断、主进程发送；项目免打扰和总开关只存在桌面端 localStorage | 生效 |
-| [0054](0054-task-search.md) | 搜索任务：每台设备用 FTS5 trigram 查自己的标题和对话（`GET /v1/tasks/search`），桌面端 ⌘K 汇总 | 生效 |
-| [0055](0055-task-archive.md) | 任务归档：状态存在 riftd，只归档已结束的任务，项目可一次归档全部已结束任务 | 生效 |
+| [0054](0054-task-search.md) | 搜索任务：每台设备用 FTS5 trigram 查自己的标题和对话（`GET /v1/tasks/search`），桌面端 ⌘K 汇总 | 生效（可带多个目录、搜得到 worktree，见 0130） |
+| [0055](0055-task-archive.md) | 任务归档：状态存在 riftd，只归档已结束的任务，项目可一次归档全部已结束任务 | 生效（可以删除，见 0129；归档所有任务改由客户端逐个归档，见 0130） |
 | [0056](0056-file-browser-panel.md) | 文件浏览器面板：只读浏览任务所在项目（`GET /v1/tasks/{id}/files`、`/files/content`），只给设备主人 | 生效 |
 | [0057](0057-browser-panel.md) | 右侧栏的浏览器面板：带隔离的 webview（主进程强制去掉 preload、独立分区），第一版只开本机任务的网页 | 生效 |
 | [0058](0058-terminal-panel.md) | 右侧栏终端面板：伪终端 + WebSocket，只给设备主人 | 生效 |
@@ -175,3 +175,5 @@
 | [0125](0125-background-subagent-result.md) | 后台子 agent 的结果是它随 `task_finished` 交回的结论，不是 `Agent` 调用立刻返回的启动回执；结论前面 Claude Code 写给模型的 `[harness: …]` 在适配器里去掉；同步子 agent 不变 | 生效 |
 | [0126](0126-credential-folders-not-remembered.md) | 「以后都允许读」不建议 `.ssh`、`.aws`、`.claude`、`.gemini`、`.rift`、`Library/Keychains` 等凭证目录；`Library` 和 `.config` 只建议文件所在的目录；其他照旧（修改 0115 第 2 条的取法，负责人确认） | 生效 |
 | [0127](0127-ci-watch-run-of-a-docs-only-tip.md) | `make ci-watch` 先等最新提交自己那一轮 CI，没有才沿用代码相同的提交（沿只改文档的提交往下到最近一个改了代码的提交；下面提交被取消过的运行不算），判断分支有没有新提交时和最新提交比较；`RIFT_CI_WAIT`、`RIFT_CI_POLL` 设最长等待和查询间隔；新增 `test/fake-gh` 代替 GitHub CLI（修改 0113 第 5 条的找法） | 生效 |
+| [0129](0129-delete-tasks.md) | 任务和对话可以删除：`DELETE /v1/tasks/{id}`，设备主人和创建者能删，运行中和等你处理的不能删、后台还有命令时再问一次；数据库行、附件、对话文件夹、勾选了的 worktree 和 Rift 文件夹里的 agy 记录一起删，项目文件和 Claude Code 自己的记录不碰；库打开 `secure_delete`；`kept_dirs` 记着留下的目录；事件流加 `removed`、`synced` 两种帧（负责人 2026-12-22 批准设计；0128 被设计稿放回仓库的任务占用） | 生效 |
+| [0130](0130-session-list-and-same-project.md) | 任务列表最上面是“等你处理”和“置顶”，默认按项目分组，可换按设备、不分组和三种排序；几台设备上的项目按 git 仓库认成同一个，认不出按名称，也能手动指定（`Project.repo`、`repo_dir`、`group`）；置顶存在 riftd；搜索可带多个目录并搜到 worktree；归档所有任务由客户端逐个归档（负责人 2026-12-22 批准设计） | 生效 |
