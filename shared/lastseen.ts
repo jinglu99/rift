@@ -124,12 +124,20 @@ export class Keeper {
   changed(text: (user: string) => string) {
     this.text = text;
     if (!this.store || !this.user || this.timer) return;
-    this.timer = setTimeout(() => {
-      this.timer = undefined;
-      const raw = this.text?.(this.user) ?? '';
-      if (raw === this.stored) return;
-      this.stored = raw;
-      void quietly(() => this.store?.setItem(LAST_SEEN_KEY, raw));
-    }, saveEvery);
+    this.timer = setTimeout(() => this.save(), saveEvery);
+  }
+
+  // flush stores what waits for that moment now: the app is about to go.
+  flush() {
+    if (this.timer) this.save();
+  }
+
+  private save() {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    const raw = this.text?.(this.user) ?? '';
+    if (raw === this.stored) return;
+    this.stored = raw;
+    void quietly(() => this.store?.setItem(LAST_SEEN_KEY, raw));
   }
 }

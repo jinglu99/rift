@@ -141,6 +141,21 @@ describe('Keeper', () => {
     expect(s.raw()).toBe(kept());
   });
 
+  it('stores what waits at once when the window is about to go', async () => {
+    const s = memory();
+    const k = new Keeper(s);
+    await k.open('u1');
+    k.changed((user) => pack(user, [on('d1', 't1')], {}, name));
+    k.flush();
+    expect(s.raw()).toBe(kept(on('d1', 't1')));
+    k.flush();
+    vi.advanceTimersByTime(2_000);
+    expect(s.setItem).toHaveBeenCalledTimes(1);
+    k.changed((user) => pack(user, [], {}, name));
+    vi.advanceTimersByTime(2_000);
+    expect(s.raw()).toBe(kept());
+  });
+
   it('does not store the same twice', async () => {
     const s = memory();
     const k = new Keeper(s);
@@ -182,6 +197,7 @@ describe('Keeper', () => {
     const got = k.open('u1');
     k.changed((user) => pack(user, [on('d2', 't9')], {}, name));
     vi.advanceTimersByTime(4_000);
+    k.flush();
     expect(s.setItem).not.toHaveBeenCalled();
     read(kept(on('d1', 't1')));
     expect((await got)?.tasks).toEqual([on('d1', 't1')]);

@@ -38,6 +38,11 @@ export function useLastSeen(p: {
       return pack(who, Object.values(tasks), projects, deviceName);
     });
   }, [keeper, user, tasks, projects]);
+  useEffect(() => {
+    const flush = () => keeper.flush();
+    window.addEventListener('pagehide', flush);
+    return () => window.removeEventListener('pagehide', flush);
+  }, [keeper]);
   return names;
 }
 
