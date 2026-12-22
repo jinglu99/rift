@@ -3,8 +3,9 @@
 //
 // FAKE_GH_RUNS names a JSON file of the CI runs so far: [{"id": 501, "commit": "<sha>", "branch": "dev",
 // "conclusion": "success"}]. A run without a conclusion is still running; one with a conclusion has ci.yml's five
-// jobs, each ending the way the run did. The file is read on every call, so a test can add or cancel runs while the
-// script runs, and each call is appended to FAKE_GH_LOG when it is set.
+// jobs, each ending the way the run did. "cancelling": true is a run GitHub is cancelling: its jobs have ended
+// cancelled and the run has no conclusion yet. The file is read on every call, so a test can add or cancel runs
+// while the script runs, and each call is appended to FAKE_GH_LOG when it is set.
 //
 // Only the calls ci-watch.sh makes are answered. Another call, or another jq expression, is an error: the script
 // and this program are then changed together.
@@ -23,11 +24,10 @@ import (
 const (
 	repo = "example/rift"
 	// What the script asks gh run list for: the first run, its conclusion, and the first run that was not
-	// cancelled; what it asks gh run view for.
+	// cancelled.
 	firstRun        = ".[0].databaseId"
 	firstConclusion = ".[0].conclusion"
 	keptRun         = `[.[] | select(.conclusion != "cancelled")][0].databaseId`
-	runConclusion   = ".conclusion"
 	// What it asks gh run view for: one "name status conclusion steps" line per job.
 	jobs = `.jobs[] | "\(.name) \(.status) \(if (.conclusion // "") == "" then "-" else .conclusion end) \(.steps | length)"`
 )
@@ -51,6 +51,7 @@ type run struct {
 	Commit     string `json:"commit"`
 	Branch     string `json:"branch"`
 	Conclusion string `json:"conclusion"`
+	Cancelling bool   `json:"cancelling"`
 }
 
 func main() {
@@ -187,14 +188,16 @@ func view(words []string, flags map[string]string) error {
 	}
 	r := runs[i]
 	switch {
-	case flags["--json"] == "conclusion" && flags["-q"] == runConclusion && len(flags) == 2:
-		fmt.Println(r.Conclusion)
 	case flags["--json"] == "jobs" && flags["-q"] == jobs && len(flags) == 2:
+		end := r.Conclusion
+		if r.Cancelling {
+			end = "cancelled"
+		}
+		status, steps := "completed", 5
+		if end == "" {
+			status, end, steps = "in_progress", "-", 1
+		}
 		for _, name := range ciJobs {
-			status, end, steps := "in_progress", "-", 1
-			if r.Conclusion != "" {
-				status, end, steps = "completed", r.Conclusion, 5
-			}
 			fmt.Printf("%s %s %s %d\n", name, status, end, steps)
 		}
 	case len(words) == 2 && len(flags) == 1:

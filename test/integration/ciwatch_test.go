@@ -129,12 +129,14 @@ func (r *ciWatchRepo) someoneElse() string {
 	return r.other
 }
 
-// ciRun is one CI run the stand-in knows of; an empty conclusion means it is still running.
+// ciRun is one CI run the stand-in knows of; an empty conclusion means it is still running, unless it is being
+// cancelled: GitHub has ended its jobs as cancelled and gives the run its conclusion a moment later.
 type ciRun struct {
 	ID         int64  `json:"id"`
 	Commit     string `json:"commit"`
 	Branch     string `json:"branch"`
 	Conclusion string `json:"conclusion"`
+	Cancelling bool   `json:"cancelling,omitempty"`
 }
 
 // runSpec names a run by the commit it ran on, counted from the first commit.
@@ -143,6 +145,7 @@ type runSpec struct {
 	commit     int
 	branch     string
 	conclusion string
+	cancelling bool
 }
 
 // passed is a run that ended well.
@@ -154,7 +157,8 @@ func (r *ciWatchRepo) setRuns(specs ...runSpec) {
 	r.t.Helper()
 	runs := make([]ciRun, 0, len(specs))
 	for _, s := range specs {
-		runs = append(runs, ciRun{ID: s.id, Commit: r.shas[s.commit-1], Branch: s.branch, Conclusion: s.conclusion})
+		runs = append(runs, ciRun{ID: s.id, Commit: r.shas[s.commit-1], Branch: s.branch, Conclusion: s.conclusion,
+			Cancelling: s.cancelling})
 	}
 	b, err := json.Marshal(runs)
 	if err != nil {
@@ -334,14 +338,18 @@ func TestCiWatchGivesUpWhenNoRunAnswers(t *testing.T) {
 	}
 }
 
-// A newer push to the branch cancels the run being watched; the script then waits for the newer tip's run.
+// A newer push to the branch cancels the run being watched; the script then waits for the newer tip's run. GitHub
+// ends the jobs of the cancelled run before the run itself says it was cancelled, and the script must not take that
+// moment for a run that ended.
 func TestCiWatchFollowsANewerPush(t *testing.T) {
 	tests := []struct {
-		name  string
-		newer string // what the newer push adds
+		name       string
+		newer      string // what the newer push adds
+		cancelling bool   // the old run stays at the moment its jobs ended and it has no conclusion yet
 	}{
 		{name: "a commit that changed code", newer: "c"},
 		{name: "code and then docs", newer: "cd"},
+		{name: "jobs cancelled before the run says so", newer: "c", cancelling: true},
 	}
 	gh := buildFakeGH(t)
 	for _, tt := range tests {
@@ -353,10 +361,14 @@ func TestCiWatchFollowsANewerPush(t *testing.T) {
 			r.awaitCalls(2, "run view 201 --json jobs")
 			// The newer push lands; GitHub lists its run a moment later.
 			r.pushFrom(r.someoneElse(), tt.newer)
-			r.setRuns(runSpec{id: 201, commit: 1, branch: "dev", conclusion: "cancelled"})
+			old := runSpec{id: 201, commit: 1, branch: "dev", conclusion: "cancelled"}
+			if tt.cancelling {
+				old = runSpec{id: 201, commit: 1, branch: "dev", cancelling: true}
+			}
+			r.setRuns(old)
 			tip := r.shas[len(r.shas)-1]
 			r.awaitCalls(2, "--commit "+tip)
-			r.setRuns(runSpec{id: 201, commit: 1, branch: "dev", conclusion: "cancelled"}, passed(202, len(r.shas), "dev"))
+			r.setRuns(old, passed(202, len(r.shas), "dev"))
 			out, err := w.finish()
 			if err != nil {
 				t.Fatalf("ci-watch: %v\n%s", err, out)

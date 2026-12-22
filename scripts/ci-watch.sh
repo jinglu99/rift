@@ -125,14 +125,16 @@ mac_skipped=""
 jobs=""
 while :; do
   # name status conclusion steps; gh errors (network) are retried on the next round.
-  if [ -z "$lan_pid" ] && [ -z "$lan_status" ] &&
-    [ "$(gh run view "$run" --json conclusion -q .conclusion 2>/dev/null || true)" = cancelled ] && superseded; then
-    find_run
-    start=$(date +%s)
-    continue
-  fi
   if ! jobs="$(gh run view "$run" --json jobs -q '.jobs[] | "\(.name) \(.status) \(if (.conclusion // "") == "" then "-" else .conclusion end) \(.steps | length)"' 2>/dev/null)"; then
     pause 6
+    continue
+  fi
+  # GitHub ends the jobs of a cancelled run before the run itself says it was cancelled: judged from the same list
+  # that says whether the run is done, a run cancelled by a newer push is never taken for one that failed.
+  if [ -z "$lan_pid" ] && [ -z "$lan_status" ] &&
+    echo "$jobs" | awk '$3 == "cancelled" { c = 1 } END { exit !c }' && superseded; then
+    find_run
+    start=$(date +%s)
     continue
   fi
   read -r _ mac_status mac_conclusion mac_steps <<<"$(echo "$jobs" | awk -v m="$mac" '$1 == m')" || true
