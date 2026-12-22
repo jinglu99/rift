@@ -6,8 +6,16 @@ import {
   sessionList,
   viewLabel,
 } from '@shared/sessionlist';
+import { type DeviceTask, pendingRequests } from '@shared/state';
+import type { Decision } from '@shared/types';
 import { router } from 'expo-router';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 
 import { DeviceFilter } from '@/components/device-filter';
@@ -15,6 +23,7 @@ import { DeviceTag } from '@/components/device-tag';
 import { ProjectIcon } from '@/components/project-icon';
 import { useTaskMenu } from '@/components/task-menu';
 import { TaskRow } from '@/components/task-row';
+import { useSettled } from '@/components/use-settled';
 import { ViewSheet } from '@/components/view-sheet';
 import { archivedHref, taskHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
@@ -25,6 +34,8 @@ import { usePalette } from '@/theme/use-palette';
 const LIMIT = 3;
 
 const nothing: ReadonlySet<string> = new Set();
+
+const openTask = (t: DeviceTask) => router.push(taskHref(t.device, t.id));
 
 // One head with the rows under it. section is missing for the two that are always on top.
 type Part = {
@@ -61,6 +72,7 @@ export function TaskList(props: {
     setView,
     folded,
     toggleFolded,
+    history,
   } = useTaskStore();
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -69,7 +81,7 @@ export function TaskList(props: {
   }, []);
   const [expanded, setExpanded] = useState(nothing);
   const [choosing, setChoosing] = useState(false);
-  const menu = useTaskMenu();
+  const openMenu = useTaskMenu();
 
   // A device that is gone from the account takes the filter with it.
   const only =
@@ -120,6 +132,25 @@ export function TaskList(props: {
     [devices],
   );
 
+  // The request of each task that waits for the user, once its history is there.
+  const asks = new Map(
+    list.waiting.map(({ task: t }) => [
+      t.key,
+      pendingRequests(state.events[t.key] ?? [])[0],
+    ]),
+  );
+  // Another request at the top moves all the others, under a tap that was meant for one of them.
+  const settled = useSettled(
+    [...asks].map(([key, ask]) => `${key} ${ask?.request_id}`).join(),
+  );
+  const answer = useCallback(
+    (t: DeviceTask, requestId: string, decision: Decision) =>
+      settled()
+        ? decide(t.device, t.id, requestId, { decision })
+        : Promise.resolve(null),
+    [settled, decide],
+  );
+
   const part = (p: Omit<Part, 'open' | 'data'>, rows: Row[]): Part => {
     const open = !p.folds || !folded.includes(p.key);
     return { ...p, open, data: open ? rows : [] };
@@ -152,6 +183,26 @@ export function TaskList(props: {
       if (!next.delete(key)) next.add(key);
       return next;
     });
+
+  // What a head says besides its name: where its tasks are, or how its device is.
+  function aside(s: Section | undefined): Aside | undefined {
+    if (!s) return undefined;
+    if (s.kind === 'device') {
+      const id = s.device ?? '';
+      const at = lastSeen.get(id);
+      return deviceOnline(id)
+        ? { device: '在线', online: true }
+        : { device: `离线${at ? ` · ${ago(at, now)}` : ''}`, online: false };
+    }
+    if (s.devices.length === 1)
+      return {
+        device: deviceName(s.devices[0]),
+        online: deviceOnline(s.devices[0]),
+      };
+    return s.kind === 'project' && s.devices.length > 1
+      ? `${s.devices.length} 台设备`
+      : undefined;
+  }
 
   return (
     <>
@@ -228,14 +279,17 @@ export function TaskList(props: {
           <TaskRow
             row={row}
             me={me}
-            events={state.events[row.task.key] ?? []}
+            ask={asks.get(row.task.key)}
+            problem={
+              asks.has(row.task.key)
+                ? history(row.task.device, row.task.id).error
+                : ''
+            }
             deviceName={deviceName}
             now={now}
-            onDecide={(rid, decision) =>
-              decide(row.task.device, row.task.id, rid, { decision })
-            }
-            onOpen={() => router.push(taskHref(row.task.device, row.task.id))}
-            onLongPress={() => menu.open(row.task)}
+            onDecide={answer}
+            onOpen={openTask}
+            onLongPress={openMenu}
           />
         )}
         renderSectionFooter={({ section: { section: s, open } }) =>
@@ -272,29 +326,8 @@ export function TaskList(props: {
           onClose={() => setChoosing(false)}
         />
       )}
-      {menu.sheet}
     </>
   );
-
-  // What a head says besides its name: where its tasks are, or how its device is.
-  function aside(s: Section | undefined): Aside | undefined {
-    if (!s) return undefined;
-    if (s.kind === 'device') {
-      const id = s.device ?? '';
-      const at = lastSeen.get(id);
-      return deviceOnline(id)
-        ? { device: '在线', online: true }
-        : { device: `离线${at ? ` · ${ago(at, now)}` : ''}`, online: false };
-    }
-    if (s.devices.length === 1)
-      return {
-        device: deviceName(s.devices[0]),
-        online: deviceOnline(s.devices[0]),
-      };
-    return s.kind === 'project' && s.devices.length > 1
-      ? `${s.devices.length} 台设备`
-      : undefined;
-  }
 }
 
 type Aside = string | { device: string; online: boolean };

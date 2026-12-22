@@ -1,10 +1,17 @@
-import type { Event, Project, Task } from '@shared/types';
+import type {
+  Event,
+  PermissionDecisionResponse,
+  Project,
+  Task,
+} from '@shared/types';
 import { act, fireEvent, screen, within } from 'expo-router/testing-library';
+import { ScrollView } from 'react-native';
 
 import { RiftError } from '@/rift/client';
 import { fakeAppState } from '@/test-utils/app-state';
 import { dev, task } from '@/test-utils/fixtures';
-import { listed, openApp } from '@/test-utils/open-app';
+import { later, listed, openApp, wait } from '@/test-utils/open-app';
+import { colors } from '@/theme/tokens';
 
 type App = Awaited<ReturnType<typeof openApp>>;
 
@@ -17,6 +24,7 @@ const ask: Event = {
   tool: 'Bash',
   input: { command: 'go test ./...' },
 };
+const ask2: Event = { ...ask, task_id: 't2', request_id: 'r2' };
 const project = (path: string, over: Partial<Project> = {}): Project => ({
   path,
   name: path.split('/').at(-1) ?? '',
@@ -41,8 +49,12 @@ const several = (n: number, over: Partial<Task> = {}) =>
     task(`t${i + 1}`, 'idle', { updated_at: at(59 - i), ...over }),
   );
 
-const press = (name: string) =>
+const tap = (name: string) =>
   fireEvent.press(screen.getByRole('button', { name }));
+const press = async (name: string) => {
+  await wait();
+  await tap(name);
+};
 const arrange = async (...choices: string[]) => {
   await fireEvent.press(screen.getByLabelText(/^分组和排序：/));
   for (const c of choices)
@@ -223,7 +235,7 @@ describe('grouping and sorting', () => {
         ...both,
         {
           ...dev('nC', 'nas', false),
-          last_seen: new Date(Date.now() - 7_200_000).toISOString(),
+          last_seen: new Date(Date.now() - 7_500_000).toISOString(),
         },
       ],
     });
@@ -243,7 +255,7 @@ describe('grouping and sorting', () => {
       dev('nA', 'mbp', true),
       {
         ...dev('nB', 'box', false),
-        last_seen: new Date(Date.now() - 7_200_000).toISOString(),
+        last_seen: new Date(Date.now() - 7_500_000).toISOString(),
       },
     ]);
     expect(listed()[0]).toBe('# mbp，在线');
@@ -318,9 +330,30 @@ describe('one device only', () => {
       .getAllByRole('button')
       .map((b) => b.props.accessibilityLabel);
 
-  it('is no choice when there is one', async () => {
-    await openApp();
+  it('is no choice when there is one that can have tasks', async () => {
+    const phone = { ...dev('phone1', '手机', true), kind: 'phone' as const };
+    await openApp({
+      devices: [
+        dev('nA', 'mbp', true),
+        { ...phone, local: true },
+        { ...phone, info: { ...phone.info, device_id: 'phone2' } },
+      ],
+    });
+    expect(screen.getByText('1 台设备在线')).toBeOnTheScreen();
     expect(screen.queryByLabelText('只看一台设备')).toBeNull();
+  });
+
+  it('is in sight when the archive opens with it', async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo');
+    await openApp({ devices: both, url: '/archived?device=nA' });
+    const at = (x: number) => ({ nativeEvent: { layout: { x, width: 80 } } });
+    await fireEvent(screen.getByLabelText('box'), 'layout', at(60));
+    expect(scrollTo).not.toHaveBeenCalled();
+    await fireEvent(screen.getByLabelText('mbp'), 'layout', at(400));
+    expect(scrollTo).toHaveBeenCalledWith({ x: 384, animated: false });
+    // From here on the row is the user's own to move.
+    await fireEvent(screen.getByLabelText('mbp'), 'layout', at(420));
+    expect(scrollTo).toHaveBeenCalledTimes(1);
   });
 
   it('shows its tasks, says where else something waits, and is over after a restart', async () => {
@@ -381,6 +414,80 @@ describe('answering from the list', () => {
     expect(f.stream('nA')?.loads).toEqual(['t1', 't2']);
   });
 
+  it('says why it cannot show a request, and gets it once the device answers again', async () => {
+    const f = await openApp({
+      prep: (f) => f.history('nA', 't1', new RiftError(502, '设备暂时连不上')),
+    });
+    await tell(f, 'nA', task('t1', 'waiting'));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '没能加载要你处理的内容：设备暂时连不上',
+    );
+    f.history('nA', 't1', [ask]);
+    await act(async () => f.connection('nA', 'connecting'));
+    expect(f.stream('nA')?.loads).toEqual(['t1']);
+    await act(async () => f.connection('nA', 'up'));
+    expect(f.stream('nA')?.loads).toEqual(['t1', 't1']);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('运行 go test ./...')).toBeOnTheScreen();
+  });
+
+  it('takes no tap that was meant for what a new request pushed away', async () => {
+    const f = await openApp({
+      prep: (f) => {
+        f.history('nA', 't1', [ask]);
+        f.history('nA', 't2', [ask2]);
+      },
+    });
+    const allow = (i: number) =>
+      fireEvent.press(screen.getAllByRole('button', { name: '批准' })[i]);
+    await tell(f, 'nA', task('t1', 'waiting', { updated_at: at(1) }));
+    await wait();
+    await tell(f, 'nA', task('t2', 'waiting', { updated_at: at(2) }));
+    expect(listed()).toEqual(['# 等你处理', '任务 t2', '任务 t1']);
+    await allow(0);
+    await allow(1);
+    expect(f.client.respond).not.toHaveBeenCalled();
+    await wait();
+    await allow(1);
+    expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
+      decision: 'allow',
+    });
+  });
+
+  it('does not answer the next request with a second tap on the last one', async () => {
+    const f = await openApp({ prep: (f) => f.history('nA', 't1', [ask]) });
+    await tell(f, 'nA', task('t1', 'waiting'));
+    await press('批准');
+    await act(async () => {
+      f.emit('nA', {
+        kind: 'event',
+        event: { ...ask, seq: 2, type: 'permission_resolved' },
+      });
+      f.emit('nA', {
+        kind: 'event',
+        event: { ...ask, seq: 3, request_id: 'r3' },
+      });
+    });
+    await tap('批准');
+    expect(f.client.respond).toHaveBeenCalledTimes(1);
+    await press('批准');
+    expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r3', {
+      decision: 'allow',
+    });
+  });
+
+  it('sends one answer at a time', async () => {
+    const f = await openApp({ prep: (f) => f.history('nA', 't1', [ask]) });
+    const reply = later<PermissionDecisionResponse>();
+    f.client.respond.mockReturnValueOnce(reply.answer);
+    await tell(f, 'nA', task('t1', 'waiting'));
+    await press('批准');
+    for (const name of ['批准', '拒绝'])
+      expect(screen.getByRole('button', { name })).toBeDisabled();
+    await reply.done({ decision: 'allow', reason: 'user' });
+    expect(screen.getByRole('button', { name: '批准' })).toBeEnabled();
+  });
+
   it('answers a permission request', async () => {
     const f = await openApp({ prep: (f) => f.history('nA', 't1', [ask]) });
     await tell(f, 'nA', task('t1', 'waiting'));
@@ -400,7 +507,45 @@ describe('answering from the list', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       '这个请求已经在其他设备上处理过了',
     );
+    // It stays with its task when another comes in above.
+    await tell(
+      f,
+      'nA',
+      task('t2', 'waiting', {
+        updated_at: new Date(Date.now() + 1_000).toISOString(),
+      }),
+    );
+    expect(
+      screen
+        .getAllByText(/^任务 t\d$|处理过了/)
+        .map((n) => String(n.props.children)),
+    ).toEqual(['任务 t2', '任务 t1', '这个请求已经在其他设备上处理过了']);
   });
+});
+
+it('draws no row again while a reply streams in', async () => {
+  const f = await openApp({ prep: (f) => f.history('nA', 't2', [ask2]) });
+  await tell(f, 'nA', task('t1', 'running'), task('t2', 'waiting'));
+  const rows = () => [
+    screen.getByText('任务 t1').props,
+    screen.getByRole('button', { name: '批准' }).props,
+  ];
+  const [t1, allow] = rows();
+  await act(async () =>
+    f.emit('nA', {
+      kind: 'event',
+      event: {
+        task_id: 't1',
+        seq: 1,
+        ts: '',
+        type: 'text_delta',
+        text: '我先',
+      },
+    }),
+  );
+  const [sameT1, sameAllow] = rows();
+  expect(sameT1 === t1).toBe(true);
+  expect(sameAllow === allow).toBe(true);
 });
 
 describe('devices that come and go', () => {
@@ -425,11 +570,19 @@ describe('devices that come and go', () => {
       prep: (f) => f.history('nA', 't1', [ask]),
     });
     await tell(f, 'nA', task('t1', 'waiting'), task('t2', 'running'));
+    expect(screen.getByText('任务 t1')).toHaveStyle({
+      color: colors.light.text,
+    });
     await f.setDevices([dev('nA', 'mbp', false), dev('nB', 'box', true)]);
     expect(f.stream('nA')?.running).toBe(false);
     expect(listed()).toEqual(['# w，mbp', '任务 t1', '任务 t2']);
     expect(screen.getByText('1 台设备在线')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: '批准' })).toBeNull();
+    expect(screen.queryByText(/等你批准|CC/)).toBeNull();
+    for (const title of ['任务 t1', '任务 t2'])
+      expect(screen.getByText(title)).toHaveStyle({
+        color: colors.light.textTertiary,
+      });
     // In the filter and on the head of the group.
     expect(screen.getAllByLabelText('mbp，离线')).toHaveLength(2);
     expect(screen.getByText('任务 t1').props.accessibilityHint).toBe(

@@ -5,7 +5,7 @@ import {
   tooOld,
 } from '@shared/deletion';
 import { deviceOrder } from '@shared/devices';
-import { HistoryLoader, type HistoryStatus } from '@shared/history';
+import type { HistoryStatus } from '@shared/history';
 import { unlisted } from '@shared/lastseen';
 import type { ListedProject } from '@shared/projects';
 import { placesOf, type SameProject, sameProjects } from '@shared/sameproject';
@@ -21,6 +21,7 @@ import type {
   PermissionDecisionRequest,
   PermissionDecisionResponse,
   SendMode,
+  WorktreeStatus,
 } from '@shared/types';
 import {
   createContext,
@@ -29,7 +30,6 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useState,
 } from 'react';
 
 import { type QueueOp, RiftError, type StepAction } from './client';
@@ -88,6 +88,11 @@ export type TaskStore = {
     task: DeviceTask,
     opt?: { stopBackground?: boolean },
   ): Promise<Deleted & { left?: string }>;
+  // null when the device does not say, as to anybody but its owner.
+  worktreeStatus(
+    device: string,
+    taskId: string,
+  ): Promise<WorktreeStatus | null>;
   stepAction(
     device: string,
     taskId: string,
@@ -130,7 +135,10 @@ export function TasksProvider({ children }: { children: ReactNode }) {
   const client = useRiftClient();
   const { devices: polled, error } = useDevices(client);
   const devices = useResumeGrace(polled);
-  const { state, dispatch, syncing, loadHistory } = useTasks(client, devices);
+  const { state, dispatch, syncing, loader, histories } = useTasks(
+    client,
+    devices,
+  );
   const {
     projects: own,
     reload: reloadProjects,
@@ -177,13 +185,6 @@ export function TasksProvider({ children }: { children: ReactNode }) {
   const [view, changeView] = useStored('rift.tasklist.view', asView);
   const [folded, changeFolded] = useStored('rift.tasklist.folded', asKeys);
 
-  const [histories, setHistories] = useState<Record<string, HistoryStatus>>({});
-  const [loader] = useState(() => {
-    const l = new HistoryLoader(loadHistory, (key) =>
-      setHistories((h) => ({ ...h, [key]: l.status(key) })),
-    );
-    return l;
-  });
   // A request waiting for you shows in the list, so such tasks need their history at once.
   useEffect(() => {
     for (const t of Object.values(state.tasks))
@@ -265,6 +266,10 @@ export function TasksProvider({ children }: { children: ReactNode }) {
             : { error: String(e) };
         }
       },
+      worktreeStatus: (device, taskId) =>
+        client
+          ? client.worktreeStatus(device, taskId).catch(() => null)
+          : Promise.resolve(null),
       stepAction: (device, taskId, toolUseId, action) =>
         with_((c) => c.stepAction(device, taskId, toolUseId, action)),
       queued: (device, taskId, qid, op) =>

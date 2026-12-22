@@ -17,6 +17,7 @@ import type {
   SendMessageRequest,
   SetPinnedRequest,
   Task,
+  WorktreeStatus,
 } from '@shared/types';
 
 import { EventStream, type Stream, type Xhr } from './stream';
@@ -53,6 +54,8 @@ export type RiftClient = {
     taskId: string,
     opt?: { stopBackground?: boolean },
   ): Promise<DeleteTaskResponse>;
+  // Only for the device's owner, who can delete the worktree.
+  worktreeStatus(device: string, taskId: string): Promise<WorktreeStatus>;
   // Stops one running command or sub-agent, or moves it to the background, by its tool_use_id.
   stepAction(
     device: string,
@@ -207,6 +210,11 @@ export function httpClient(
         'DELETE',
         devicePath(device, `/v1/tasks/${enc(taskId)}`) +
           (opt?.stopBackground ? '?stop_background=1' : ''),
+      ),
+    worktreeStatus: (device, taskId) =>
+      call<WorktreeStatus>(
+        'GET',
+        devicePath(device, `/v1/tasks/${enc(taskId)}/worktree-status`),
       ),
     stepAction: async (device, taskId, toolUseId, action) => {
       await call(

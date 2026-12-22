@@ -12,6 +12,7 @@ import TaskScreen from '@/app/task/[device]/[id]';
 import { TaskList } from '@/components/task-list';
 import { tail } from '@/components/feed-row';
 import { RiftError } from '@/rift/client';
+import { TaskMenuProvider } from '@/components/task-menu';
 import { RiftContext } from '@/rift/context';
 import { TasksProvider } from '@/rift/tasks';
 import { fakeClient } from '@/test-utils/fake-client';
@@ -40,7 +41,9 @@ async function open(
   const Layout = () => (
     <RiftContext.Provider value={f.client}>
       <TasksProvider>
-        <Stack screenOptions={{ headerShown: false }} />
+        <TaskMenuProvider>
+          <Stack screenOptions={{ headerShown: false }} />
+        </TaskMenuProvider>
       </TasksProvider>
     </RiftContext.Provider>
   );
@@ -106,6 +109,20 @@ it('says why the conversation did not load and loads it again on retry', async (
   expect(screen.getByText('在吗')).toBeOnTheScreen();
   expect(screen.queryByText(/没能加载对话记录/)).toBeNull();
   expect(f.stream('nA')?.loads).toEqual(['t1', 't1']);
+});
+
+it('loads the conversation by itself once the device answers again', async () => {
+  const f = await open(undefined, '/task/nA/t1', (f) =>
+    f.history('nA', 't1', new RiftError(502, '设备暂时连不上')),
+  );
+  await act(async () =>
+    f.emit('nA', { kind: 'task', task: task('t1', 'idle') }),
+  );
+  expect(screen.getByText(/没能加载对话记录/)).toBeOnTheScreen();
+  f.history('nA', 't1', [ev({ type: 'user_message', text: '在吗' })]);
+  await act(async () => f.connection('nA', 'up'));
+  expect(screen.getByText('在吗')).toBeOnTheScreen();
+  expect(screen.queryByText(/没能加载对话记录/)).toBeNull();
 });
 
 it('loads the conversation when a sub-agent is opened directly', async () => {
@@ -1012,6 +1029,35 @@ it('shows the project name of the task and in its approval card', async () => {
   expect(screen.getByText('项目')).toBeOnTheScreen();
   expect(screen.getByText('Rift 仓库')).toBeOnTheScreen();
   expect(screen.getByText('/w')).toBeOnTheScreen();
+});
+
+it('calls a project what its own device calls it, whatever the others do', async () => {
+  const repo = 'github.com/x/rift';
+  const listed = (path: string, name: string) => [
+    { path, name, default_name: false, init_script: '', repo },
+  ];
+  const f = await open(
+    [dev('nA', 'mbp', true), dev('nB', 'box', true)],
+    '/task/nA/t1',
+    (g) =>
+      g.client.projects.mockImplementation(async (d) =>
+        d === 'nA' ? listed('/w', 'Rift 仓库') : listed('/srv/rift', 'rift'),
+      ),
+  );
+  await act(async () => {
+    f.emit('nA', { kind: 'task', task: task('t1', 'waiting') });
+    f.emit('nA', {
+      kind: 'event',
+      event: ev({
+        type: 'permission_request',
+        request_id: 'r1',
+        tool: 'Bash',
+        input: { command: 'ls' },
+      }),
+    });
+  });
+  expect(screen.getByText('mbp · Rift 仓库')).toBeOnTheScreen();
+  expect(screen.getByText('Rift 仓库')).toBeOnTheScreen();
 });
 
 it('names the project of a task that works in a worktree', async () => {

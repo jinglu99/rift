@@ -7,6 +7,7 @@ import ArchivedScreen from '@/app/archived';
 import HomeScreen from '@/app/index';
 import NewTaskScreen from '@/app/new';
 import TaskScreen from '@/app/task/[device]/[id]';
+import { TaskMenuProvider } from '@/components/task-menu';
 import { RiftContext } from '@/rift/context';
 import { SessionContext } from '@/rift/session';
 import { TasksProvider } from '@/rift/tasks';
@@ -37,6 +38,24 @@ const session = (
   retry: () => {},
 });
 
+// wait lets time pass. A tap only counts once what it lands on has been on screen for half a second.
+export const wait = (ms = 500) => act(async () => jest.advanceTimersByTime(ms));
+
+// later is an answer that comes when the test says so.
+export function later<T>() {
+  let done!: (v: T) => void;
+  let fail!: (e: unknown) => void;
+  const answer = new Promise<T>((a, b) => {
+    done = a;
+    fail = b;
+  });
+  return {
+    answer,
+    done: (v: T) => act(async () => done(v)),
+    fail: (e: unknown) => act(async () => fail(e)),
+  };
+}
+
 // openApp starts the app's own pages for somebody who is logged in; the test plays the devices.
 export async function openApp(p?: {
   // Everything the account has at first; the test may answer otherwise later.
@@ -63,7 +82,9 @@ export async function openApp(p?: {
       <SessionContext.Provider value={session(user, online)}>
         <RiftContext.Provider value={user ? f.client : null}>
           <TasksProvider>
-            <Stack screenOptions={{ headerShown: false }} />
+            <TaskMenuProvider>
+              <Stack screenOptions={{ headerShown: false }} />
+            </TaskMenuProvider>
           </TasksProvider>
         </RiftContext.Provider>
       </SessionContext.Provider>

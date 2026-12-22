@@ -9,7 +9,7 @@ import {
 
 import { fakeAppState } from '@/test-utils/app-state';
 import { dev, task } from '@/test-utils/fixtures';
-import { listed, openApp } from '@/test-utils/open-app';
+import { later, listed, openApp, wait } from '@/test-utils/open-app';
 
 type App = Awaited<ReturnType<typeof openApp>>;
 
@@ -18,7 +18,6 @@ const tell = (f: App, device: string, ...tasks: Task[]) =>
     for (const task of tasks) f.emit(device, { kind: 'task', task });
   });
 const kept = () => AsyncStorage.getItem('rift.lastseen');
-const wait = (ms: number) => act(async () => jest.advanceTimersByTime(ms));
 const known = (device_id: string) => ({ device_id }) as AccessibleDevice;
 const rift: Project = {
   path: '/w',
@@ -176,6 +175,26 @@ it('deletes what it kept when somebody logs out, and shows the next account noth
   expect(screen.getByText('1 台设备在线')).toBeOnTheScreen();
   expect(screen.queryByText('任务 t1')).toBeNull();
   expect(screen.queryByLabelText('只看一台设备')).toBeNull();
+});
+
+it('gives the next account no projects that were asked for by the one before', async () => {
+  const reply = later<Project[]>();
+  const f = await openApp({
+    prep: (f) => {
+      f.client.projects.mockReturnValueOnce(reply.answer);
+      // Else rift-server would soon say that the device is not theirs.
+      f.client.accessibleDevices.mockRejectedValue(new Error('连不上'));
+    },
+  });
+  await f.login('');
+  f.devices.mockResolvedValue([dev('nB', 'box', true)]);
+  await f.login('u2');
+  await testRouter.replace('/');
+  await reply.done([rift]);
+  expect(screen.getByText('1 台设备在线')).toBeOnTheScreen();
+  expect(screen.queryByLabelText('只看一台设备')).toBeNull();
+  await wait(2_000);
+  expect(await kept()).not.toContain('Rift 仓库');
 });
 
 it('gives nothing to another account that is logged in at the next start', async () => {

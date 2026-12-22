@@ -1,10 +1,13 @@
-import type { LoadResult } from '@shared/history';
+import {
+  HistoryLoader,
+  type HistoryStatus,
+  type LoadResult,
+} from '@shared/history';
 import type { Connection } from '@shared/notice';
 import { type Action, initialState, reduce, type State } from '@shared/state';
 import type { Device } from '@shared/types';
 import {
   type Dispatch,
-  useCallback,
   useEffect,
   useLayoutEffect,
   useReducer,
@@ -21,8 +24,9 @@ export type Tasks = {
   dispatch: Dispatch<Action>;
   // Devices whose event stream is (re)connecting, so what is shown may be behind.
   syncing: string[];
-  // Loads a task's history through the stream of its device (decision 0095).
-  loadHistory(device: string, id: string): Promise<LoadResult>;
+  // Loads tasks' histories through the stream of their device (decision 0095), and how that goes, by task key.
+  loader: HistoryLoader;
+  histories: Record<string, HistoryStatus>;
 };
 
 // The next account must not see the tasks of the one that logged out.
@@ -40,6 +44,23 @@ export function useTasks(
   const streams = useRef(new Map<string, Stream>());
   // Streams of devices that went offline keep their last seq per task, to catch up when back.
   const parked = useRef(new Map<string, Stream>());
+  const [histories, setHistories] = useState<Record<string, HistoryStatus>>({});
+  const [loader] = useState(() => {
+    const load = async (device: string, id: string): Promise<LoadResult> => {
+      const s = streams.current.get(device);
+      if (!s) return { ok: false, error: '设备不在线，等它上线后再试' };
+      try {
+        await s.loadHistory(id);
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, error: e instanceof Error ? e.message : String(e) };
+      }
+    };
+    const l = new HistoryLoader(load, (key) =>
+      setHistories((h) => ({ ...h, [key]: l.status(key) })),
+    );
+    return l;
+  });
   const online = (devices ?? [])
     .filter((d) => d.online && !d.local)
     .map((d) => d.info.device_id)
@@ -70,12 +91,15 @@ export function useTasks(
       const s = client.events(
         id,
         (n) => dispatch({ type: 'notice', notice: { ...n, device: id } }),
-        (c) => setConns((m) => (m[id] === c ? m : { ...m, [id]: c })),
+        (c) => {
+          setConns((m) => (m[id] === c ? m : { ...m, [id]: c }));
+          if (c === 'up') loader.reconnected(id);
+        },
       );
       live.set(id, s);
       s.start();
     }
-  }, [client, online]);
+  }, [client, online, loader]);
 
   useEffect(() => {
     if (!client) dispatch({ type: 'clear' });
@@ -99,21 +123,7 @@ export function useTasks(
     return () => sub.remove();
   }, []);
 
-  const loadHistory = useCallback(
-    async (device: string, id: string): Promise<LoadResult> => {
-      const s = streams.current.get(device);
-      if (!s) return { ok: false, error: '设备不在线，等它上线后再试' };
-      try {
-        await s.loadHistory(id);
-        return { ok: true };
-      } catch (e) {
-        return { ok: false, error: e instanceof Error ? e.message : String(e) };
-      }
-    },
-    [],
-  );
-
   const want = online ? online.split(',') : [];
   const syncing = want.filter((id) => conns[id] && conns[id] !== 'up');
-  return { state, dispatch, syncing, loadHistory };
+  return { state, dispatch, syncing, loader, histories };
 }

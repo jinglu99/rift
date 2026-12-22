@@ -145,6 +145,7 @@ describe('httpClient', () => {
     await c.unarchive('nA', 't1');
     await c.deleteTask('nA', 't 1');
     await c.deleteTask('nA', 't1', { stopBackground: true });
+    await c.worktreeStatus('nA', 't1');
     const t = 'http://x/v1/devices/nA/v1/tasks/t1';
     expect(f.mock.calls.map((x) => [x[0], x[1]?.method, x[1]?.body])).toEqual([
       [`${t}/pinned`, 'PUT', '{"pinned":true}'],
@@ -152,6 +153,7 @@ describe('httpClient', () => {
       [`${t}/unarchive`, 'POST', undefined],
       ['http://x/v1/devices/nA/v1/tasks/t%201', 'DELETE', undefined],
       [`${t}?stop_background=1`, 'DELETE', undefined],
+      [`${t}/worktree-status`, 'GET', undefined],
     ]);
   });
 

@@ -1,9 +1,9 @@
 import { askTool, planTool } from '@shared/ask';
 import { relativeTime } from '@shared/format';
 import { type Row, rowNote } from '@shared/sessionlist';
-import { pendingRequests, permissionTitle, toolLabel } from '@shared/state';
+import { type DeviceTask, permissionTitle, toolLabel } from '@shared/state';
 import type { Decision, Event } from '@shared/types';
-import { Fragment, type ReactNode, useState } from 'react';
+import { Fragment, memo, type ReactNode, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { DeviceTag } from '@/components/device-tag';
@@ -14,13 +14,20 @@ type Props = {
   row: Row;
   // The user's own id.
   me: string;
-  events: Event[];
+  // What it waits for the user to answer.
+  ask?: Event;
+  // Why that is not known, or ''.
+  problem: string;
   deviceName(device: string): string;
   now: Date;
   // Resolves with an error message to show, or null when the answer was accepted.
-  onDecide(requestId: string, decision: Decision): Promise<string | null>;
-  onOpen(): void;
-  onLongPress(): void;
+  onDecide(
+    task: DeviceTask,
+    requestId: string,
+    decision: Decision,
+  ): Promise<string | null>;
+  onOpen(task: DeviceTask): void;
+  onLongPress(task: DeviceTask): void;
 };
 
 const dotColor = {
@@ -31,10 +38,12 @@ const dotColor = {
   interrupted: colors.status.done,
 } as const;
 
-export function TaskRow({
+// The list is drawn again with every event of any task, most of which are about none of its rows.
+export const TaskRow = memo(function TaskRow({
   row,
   me,
-  events,
+  ask,
+  problem,
   deviceName,
   now,
   onDecide,
@@ -43,10 +52,6 @@ export function TaskRow({
 }: Props) {
   const c = usePalette();
   const { task, offline } = row;
-  const ask =
-    task.status === 'waiting' && !offline
-      ? pendingRequests(events)[0]
-      : undefined;
   // Questions and plans need the whole card to answer, so the list only leads there.
   const talk =
     ask?.tool === askTool
@@ -61,7 +66,7 @@ export function TaskRow({
     if (!ask?.request_id) return;
     setBusy(true);
     setError('');
-    const err = await onDecide(ask.request_id, d);
+    const err = await onDecide(task, ask.request_id, d);
     setBusy(false);
     if (err) setError(err);
   };
@@ -98,8 +103,8 @@ export function TaskRow({
   return (
     <Pressable
       accessible={false}
-      onPress={onOpen}
-      onLongPress={onLongPress}
+      onPress={() => onOpen(task)}
+      onLongPress={() => onLongPress(task)}
       style={[
         styles.row,
         { backgroundColor: c.surface, borderColor: c.separator },
@@ -118,8 +123,8 @@ export function TaskRow({
           <Text
             accessibilityRole="link"
             accessibilityHint={offline ? '设备离线' : '长按打开操作菜单'}
-            onPress={onOpen}
-            onLongPress={onLongPress}
+            onPress={() => onOpen(task)}
+            onLongPress={() => onLongPress(task)}
             numberOfLines={2}
             style={[styles.title, { color: offline ? c.textTertiary : c.text }]}
           >
@@ -156,7 +161,7 @@ export function TaskRow({
               <View style={styles.actions}>
                 <Pressable
                   accessibilityRole="button"
-                  onPress={onOpen}
+                  onPress={() => onOpen(task)}
                   style={[styles.btn, { backgroundColor: c.cta }]}
                 >
                   <Text style={[styles.btnText, { color: c.ctaText }]}>
@@ -169,7 +174,7 @@ export function TaskRow({
                 <Pressable
                   accessibilityRole="button"
                   disabled={busy}
-                  onPress={() => decide('allow')}
+                  onPress={() => void decide('allow')}
                   style={[
                     styles.btn,
                     { backgroundColor: c.cta, opacity: busy ? 0.6 : 1 },
@@ -182,7 +187,7 @@ export function TaskRow({
                 <Pressable
                   accessibilityRole="button"
                   disabled={busy}
-                  onPress={() => decide('deny')}
+                  onPress={() => void decide('deny')}
                   style={[
                     styles.btn,
                     { borderColor: c.borderStrong, borderWidth: 1 },
@@ -202,6 +207,14 @@ export function TaskRow({
             )}
           </>
         )}
+        {!ask && problem !== '' && (
+          <Text
+            accessibilityRole="alert"
+            style={[styles.line, { color: colors.status.error }]}
+          >
+            没能加载要你处理的内容：{problem}
+          </Text>
+        )}
         {note !== '' && task.status === 'error' && (
           <Text
             numberOfLines={2}
@@ -213,7 +226,7 @@ export function TaskRow({
       </View>
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   row: {

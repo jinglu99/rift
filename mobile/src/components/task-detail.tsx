@@ -1,7 +1,8 @@
 import { askTool, planTool } from '@shared/ask';
 import { chatReadOnly, chatReadOnlyNote } from '@shared/chat';
 import { agentShort } from '@shared/format';
-import { placeKey, taskDir } from '@shared/sameproject';
+import { projectLabels } from '@shared/projects';
+import { taskDir } from '@shared/sameproject';
 import {
   awaitingReply,
   conversation,
@@ -58,7 +59,7 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
     decide,
     queued,
     resumeQueue,
-    same,
+    projects,
     order,
     deviceName,
     deviceOnline,
@@ -74,7 +75,7 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
   const project = task?.chat
     ? '对话'
     : task
-      ? (same.get(placeKey(device, taskDir(task)))?.name ??
+      ? (projectLabels(projects[device] ?? []).get(taskDir(task)) ??
         dirName(taskDir(task)))
       : '';
   const events = state.events[key];

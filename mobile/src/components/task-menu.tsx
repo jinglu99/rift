@@ -2,11 +2,23 @@ import { chatArchivePrompt, chatFolderUsers } from '@shared/chat';
 import { deletePrompt, runningPrompt } from '@shared/deletion';
 import type { DeviceTask } from '@shared/state';
 import { type TaskAction, taskChoices } from '@shared/taskmenu';
-import { type ReactNode, useReducer, useRef } from 'react';
+import type { WorktreeStatus } from '@shared/types';
+import {
+  createContext,
+  type Dispatch,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { RenameTask } from '@/components/rename-task';
 import { Sheet, SheetError, SheetItem } from '@/components/sheet';
+import { useSettled } from '@/components/use-settled';
 import { useTaskStore } from '@/rift/tasks';
 import { radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
@@ -56,21 +68,37 @@ const verbs: Record<TaskAction, string> = {
   delete: '删除',
 };
 
-// useTaskMenu is what a long press on a task offers, asking first where something is lost. The sheet it returns has to
-// be shown.
-export function useTaskMenu(): {
-  open(task: DeviceTask): void;
-  sheet: ReactNode;
-} {
+const MenuContext = createContext<(task: DeviceTask) => void>(() => {});
+
+// useTaskMenu opens what a long press on a task offers, which asks first where something is lost.
+export const useTaskMenu = () => useContext(MenuContext);
+
+// TaskMenuProvider shows one at a time for the whole app: what comes of a task of the page below must not cover a
+// question asked on this one.
+export function TaskMenuProvider({ children }: { children: ReactNode }) {
+  const [asks, move] = useReducer(line, []);
+  const last = useRef(0);
+  const open = useCallback(
+    (task: DeviceTask) =>
+      move({ type: 'show', ask: { id: ++last.current, task, at: 'menu' } }),
+    [],
+  );
+  return (
+    <MenuContext.Provider value={open}>
+      {children}
+      {asks.length > 0 && <TaskSheet ask={asks[0]} move={move} />}
+    </MenuContext.Provider>
+  );
+}
+
+function TaskSheet({ ask, move }: { ask: Ask; move: Dispatch<Move> }) {
   const c = usePalette();
   const quiet = { color: c.textTertiary };
   const store = useTaskStore();
-  const [asks, move] = useReducer(line, []);
-  const last = useRef(0);
-  const ask = asks[0];
-  const open = (task: DeviceTask) =>
-    move({ type: 'show', ask: { id: ++last.current, task, at: 'menu' } });
-  if (!ask) return { open, sheet: null };
+  const settled = useSettled(`${ask.id} ${ask.at}`);
+  const meant = (does: () => void) => () => {
+    if (settled()) does();
+  };
 
   const close = () => move({ type: 'close', id: ask.id });
   // As it is now: it may have started to run since the menu was opened.
@@ -106,108 +134,148 @@ export function useTaskMenu(): {
   };
 
   const tasks = () => Object.values(store.state.tasks);
-  const sheet = () => {
-    switch (ask.at) {
-      case 'menu': {
-        const online = store.deviceOnline(device);
-        return (
-          <Sheet label={`${nameOf(task)} 的操作`} onClose={close}>
-            <Text numberOfLines={1} style={[styles.head, quiet]}>
-              {nameOf(task)}
+  switch (ask.at) {
+    case 'menu': {
+      const online = store.deviceOnline(device);
+      return (
+        <Sheet label={`${nameOf(task)} 的操作`} onClose={close}>
+          <Text numberOfLines={1} style={[styles.head, quiet]}>
+            {nameOf(task)}
+          </Text>
+          {!online && (
+            <Text style={[styles.head, styles.under, quiet]}>
+              设备离线，现在不能操作
             </Text>
-            {!online && (
-              <Text style={[styles.head, styles.under, quiet]}>
-                设备离线，现在不能操作
-              </Text>
-            )}
-            <SheetError>{ask.error ?? ''}</SheetError>
-            {taskChoices(task, store.me, online).map(({ act, label, off }) => (
-              <SheetItem
-                key={act}
-                label={label}
-                why={online ? off : undefined}
-                disabled={ask.busy || off !== undefined}
-                danger={act === 'delete'}
-                onPress={() => pick(act)}
-              />
-            ))}
-            <SheetItem label="取消" quiet onPress={close} />
-          </Sheet>
-        );
-      }
-      case 'rename':
-        return (
-          <RenameTask
-            device={device}
-            id={id}
-            title={task.title}
-            onClose={close}
-          />
-        );
-      case 'archive': {
-        const users = task.chat ? chatFolderUsers(tasks(), task) : '';
-        const loses = !!task.chat && !users;
-        return (
-          <Question
-            ask={ask}
-            title={`归档「${nameOf(task)}」？`}
-            body={
-              task.chat
-                ? chatArchivePrompt(task.workdir, users)
-                : '归档后可以在列表最下面的“已归档”里找回。'
-            }
-            stays={task.chat ? undefined : { path: task.workdir, verb: '归档' }}
-            confirm={loses ? '归档并删除' : '归档'}
-            danger={loses}
-            onConfirm={archive}
-            onClose={close}
-          />
-        );
-      }
-      case 'delete': {
-        const p = deletePrompt(task, tasks(), store.me);
-        return (
-          <Question
-            ask={ask}
-            {...p}
-            stays={
-              p.worktree ? { path: task.workdir, verb: '删除' } : undefined
-            }
-            confirm={ask.busy ? '正在删除…' : '删除'}
-            danger
-            onConfirm={() => remove(false)}
-            onClose={close}
-          />
-        );
-      }
-      case 'running': {
-        const p = runningPrompt(task);
-        return (
-          <Question
-            ask={ask}
-            {...p}
-            confirm={ask.busy ? '正在删除…' : p.confirm}
-            danger
-            onConfirm={() => remove(true)}
-            onClose={close}
-          />
-        );
-      }
-      case 'note':
-        return (
-          <Sheet label="提示" onClose={close}>
-            <Text
-              accessibilityRole="alert"
-              style={[styles.body, styles.question, { color: c.text }]}
-            >
-              {ask.note}
-            </Text>
-            <SheetItem label="知道了" onPress={close} />
-          </Sheet>
-        );
+          )}
+          <SheetError>{ask.error ?? ''}</SheetError>
+          {taskChoices(task, store.me, online).map(({ act, label, off }) => (
+            <SheetItem
+              key={act}
+              label={label}
+              why={online ? off : undefined}
+              disabled={ask.busy || off !== undefined}
+              danger={act === 'delete'}
+              onPress={() => pick(act)}
+            />
+          ))}
+          <SheetItem label="取消" quiet onPress={close} />
+        </Sheet>
+      );
     }
-  };
-  return { open, sheet: sheet() };
+    case 'rename':
+      return (
+        <RenameTask
+          device={device}
+          id={id}
+          title={task.title}
+          onClose={close}
+        />
+      );
+    case 'archive': {
+      const users = task.chat ? chatFolderUsers(tasks(), task) : '';
+      const loses = !!task.chat && !users;
+      return (
+        <Question
+          ask={ask}
+          title={`归档「${nameOf(task)}」？`}
+          body={
+            task.chat
+              ? chatArchivePrompt(task.workdir, users)
+              : '归档后可以在列表最下面的“已归档”里找回。'
+          }
+          worktree={
+            task.chat ? undefined : <Worktree task={task} verb="归档" />
+          }
+          confirm={loses ? '归档并删除' : '归档'}
+          danger={loses}
+          onConfirm={meant(archive)}
+          onClose={close}
+        />
+      );
+    }
+    case 'delete': {
+      const p = deletePrompt(task, tasks(), store.me);
+      return (
+        <Question
+          ask={ask}
+          {...p}
+          worktree={p.worktree && <Worktree task={task} verb="删除" />}
+          confirm={ask.busy ? '正在删除…' : '删除'}
+          danger
+          onConfirm={meant(() => remove(false))}
+          onClose={close}
+        />
+      );
+    }
+    case 'running': {
+      const p = runningPrompt(task);
+      return (
+        <Question
+          ask={ask}
+          {...p}
+          confirm={ask.busy ? '正在删除…' : p.confirm}
+          danger
+          onConfirm={meant(() => remove(true))}
+          onClose={close}
+        />
+      );
+    }
+    case 'note':
+      return (
+        <Sheet label="提示" onClose={meant(close)}>
+          <Text
+            accessibilityRole="alert"
+            style={[styles.body, styles.question, { color: c.text }]}
+          >
+            {ask.note}
+          </Text>
+          <SheetItem label="知道了" onPress={meant(close)} />
+        </Sheet>
+      );
+  }
+}
+
+// Worktree says what becomes of the folder of a task in a worktree. The phone leaves it; its device's owner can delete
+// it too, on a computer.
+function Worktree({ task, verb }: { task: DeviceTask; verb: string }) {
+  const c = usePalette();
+  const { worktreeStatus } = useTaskStore();
+  const { device, id } = task;
+  const [st, setSt] = useState<WorktreeStatus | null>(null);
+  useEffect(() => {
+    let live = true;
+    void worktreeStatus(device, id).then((s) => {
+      if (live) setSt(s);
+    });
+    return () => {
+      live = false;
+    };
+  }, [worktreeStatus, device, id]);
+  const says =
+    !st || (st.exists && st.blocker)
+      ? '会留着。'
+      : st.exists
+        ? `会留着，要一起删的话，请到电脑上${verb}这个任务。`
+        : '已经不在了。';
+  return (
+    <>
+      <Text style={[styles.body, { color: c.textSecondary }]}>
+        它的 worktree 目录{says}
+      </Text>
+      <Path>{task.workdir}</Path>
+    </>
+  );
+}
+
+function Path({ children }: { children: string }) {
+  const c = usePalette();
+  return (
+    <Text
+      style={[styles.path, { color: c.textSecondary, backgroundColor: c.code }]}
+    >
+      {children}
+    </Text>
+  );
 }
 
 // Question says what will be lost before it is.
@@ -217,21 +285,15 @@ function Question(props: {
   body: string;
   warning?: string;
   path?: string;
+  worktree?: ReactNode;
   notes?: string[];
-  // A worktree folder that is left: only a computer offers to delete it too.
-  stays?: { path: string; verb: string };
   confirm: string;
   danger: boolean;
   onConfirm(): void;
   onClose(): void;
 }) {
   const c = usePalette();
-  const { ask, stays } = props;
-  const text = [styles.body, { color: c.textSecondary }];
-  const path = [
-    styles.path,
-    { color: c.textSecondary, backgroundColor: c.code },
-  ];
+  const { ask } = props;
   return (
     <Sheet label={props.title} onClose={props.onClose}>
       <View style={styles.question}>
@@ -241,22 +303,16 @@ function Question(props: {
         >
           {props.title}
         </Text>
-        <Text style={text}>{props.body}</Text>
+        <Text style={[styles.body, { color: c.textSecondary }]}>
+          {props.body}
+        </Text>
         {!!props.warning && (
           <Text style={[styles.body, styles.loud, { color: c.text }]}>
             {props.warning}
           </Text>
         )}
-        {!!props.path && <Text style={path}>{props.path}</Text>}
-        {stays && (
-          <>
-            <Text style={text}>
-              它的 worktree 目录会留着，要一起删的话，请到电脑上{stays.verb}
-              这个任务。
-            </Text>
-            <Text style={path}>{stays.path}</Text>
-          </>
-        )}
+        {!!props.path && <Path>{props.path}</Path>}
+        {props.worktree}
         {props.notes?.map((n) => (
           <Text key={n} style={[styles.note, { color: c.textTertiary }]}>
             {n}

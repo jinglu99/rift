@@ -1,5 +1,5 @@
 import type { Device, Project } from '@shared/types';
-import { useCallback, useEffect, useReducer, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import type { RiftClient } from './client';
@@ -21,10 +21,16 @@ export function useProjects(
   devices: Device[] | null,
 ): Projects {
   const [projects, setProjects] = useState(none);
+  // Counts logins: an answer to one account is not for the next.
+  const login = useRef(0);
   const reload = useCallback(
     (device: string) => {
+      const asked = login.current;
       client?.projects(device).then(
-        (list) => setProjects((p) => ({ ...p, [device]: list })),
+        (list) => {
+          if (asked === login.current)
+            setProjects((p) => ({ ...p, [device]: list }));
+        },
         () => {},
       );
     },
@@ -41,6 +47,9 @@ export function useProjects(
   );
   useEffect(() => {
     if (!client) setProjects(none);
+    return () => {
+      login.current++;
+    };
   }, [client]);
   const [back, cameBack] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {

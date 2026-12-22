@@ -12,6 +12,7 @@ import type {
   Project,
   ProvidersView,
   Task,
+  WorktreeStatus,
 } from '@shared/types';
 
 import type { RiftClient } from '@/rift/client';
@@ -137,6 +138,14 @@ export function fakeClient(devices: () => Promise<Device[]>) {
         _id: string,
         _opt?: { stopBackground?: boolean },
       ): Promise<DeleteTaskResponse> => Promise.resolve({}),
+    ),
+    worktreeStatus: jest.fn(
+      (_device: string, _id: string): Promise<WorktreeStatus> =>
+        Promise.resolve({
+          exists: true,
+          has_changes: false,
+          branch_merged: false,
+        }),
     ),
     stepAction: jest.fn((): Promise<void> => Promise.resolve()),
     queued: jest.fn((): Promise<void> => Promise.resolve()),

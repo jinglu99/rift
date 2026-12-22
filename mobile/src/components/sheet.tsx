@@ -56,6 +56,7 @@ export function SheetItem(props: {
   onPress(): void;
 }) {
   const c = usePalette();
+  const label = props.why ? `${props.label}（${props.why}）` : props.label;
   const color = props.disabled
     ? c.textTertiary
     : props.danger
@@ -66,16 +67,13 @@ export function SheetItem(props: {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={props.label}
+      accessibilityLabel={label}
       accessibilityState={{ disabled: !!props.disabled }}
       disabled={props.disabled}
       onPress={props.onPress}
       style={[styles.item, { borderTopColor: c.separator }]}
     >
-      <Text style={[styles.text, { color }]}>
-        {props.label}
-        {props.why ? `（${props.why}）` : ''}
-      </Text>
+      <Text style={[styles.text, { color }]}>{label}</Text>
     </Pressable>
   );
 }

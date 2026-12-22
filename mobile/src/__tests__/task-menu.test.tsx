@@ -1,9 +1,9 @@
-import type { DeleteTaskResponse, Task } from '@shared/types';
+import type { DeleteTaskResponse, Task, WorktreeStatus } from '@shared/types';
 import { act, fireEvent, screen } from 'expo-router/testing-library';
 
 import { RiftError } from '@/rift/client';
 import { dev, task } from '@/test-utils/fixtures';
-import { listed, openApp } from '@/test-utils/open-app';
+import { later, listed, openApp, wait } from '@/test-utils/open-app';
 
 type App = Awaited<ReturnType<typeof openApp>>;
 
@@ -11,8 +11,12 @@ const tell = (f: App, device: string, ...tasks: Task[]) =>
   act(async () => {
     for (const task of tasks) f.emit(device, { kind: 'task', task });
   });
-const press = (name: string) =>
+const tap = (name: string) =>
   fireEvent.press(screen.getByRole('button', { name }));
+const press = async (name: string) => {
+  await wait();
+  await tap(name);
+};
 const longPress = (title: string) =>
   fireEvent(screen.getByText(title), 'longPress');
 const pick = async (title: string, item: string) => {
@@ -24,7 +28,7 @@ const items = (title: string) =>
   screen
     .getAllByRole('button')
     .filter((b) =>
-      /^(置顶|取消置顶|重命名|归档|取消归档|删除)$/.test(
+      /^(置顶|取消置顶|重命名|归档|取消归档|删除)(（.+）)?$/.test(
         String(b.props.accessibilityLabel),
       ),
     )
@@ -32,23 +36,11 @@ const items = (title: string) =>
       (b) =>
         `${b.props.accessibilityLabel}${b.props.accessibilityState?.disabled ? ' ×' : ''}`,
     );
-// Answers later, when the test says so.
-function later<T>() {
-  let done!: (v: T) => void;
-  let fail!: (e: unknown) => void;
-  const answer = new Promise<T>((a, b) => {
-    done = a;
-    fail = b;
-  });
-  return {
-    answer,
-    done: (v: T) => act(async () => done(v)),
-    fail: (e: unknown) => act(async () => fail(e)),
-  };
-}
 
 const chat = (id: string, over: Partial<Task> = {}) =>
   task(id, 'idle', { chat: true, workdir: `/u/Rift/对话/${id}`, ...over });
+const inWorktree = (id: string) =>
+  task(id, 'idle', { workdir: `/w/.rift/${id}`, worktree_of: '/w' });
 const running = new RiftError(409, '后台还有命令在运行', {
   error: '后台还有命令在运行',
   code: 'background_running',
@@ -71,10 +63,15 @@ describe('the menu', () => {
     expect(items('任务 t1')).toEqual(['置顶', '重命名', '归档', '删除']);
     await press('取消');
     await longPress('任务 t2');
-    expect(items('任务 t2')).toEqual(['置顶', '重命名', '归档 ×', '删除 ×']);
+    expect(items('任务 t2')).toEqual([
+      '置顶',
+      '重命名',
+      '归档（正在运行，不能归档） ×',
+      '删除（正在运行，不能删除） ×',
+    ]);
     expect(screen.getByText('归档（正在运行，不能归档）')).toBeOnTheScreen();
     expect(screen.getByText('删除（正在运行，不能删除）')).toBeOnTheScreen();
-    await press('删除');
+    await press('删除（正在运行，不能删除）');
     expect(items('任务 t2')).toHaveLength(4);
     await press('取消');
     // Pins are the creator's own.
@@ -102,7 +99,12 @@ it('goes by what the task is doing now, not when the menu was opened', async () 
   await tell(f, 'nA', task('t1', 'idle'));
   await longPress('任务 t1');
   await tell(f, 'nA', task('t1', 'running'));
-  expect(items('任务 t1')).toEqual(['置顶', '重命名', '归档 ×', '删除 ×']);
+  expect(items('任务 t1')).toEqual([
+    '置顶',
+    '重命名',
+    '归档（正在运行，不能归档） ×',
+    '删除（正在运行，不能删除） ×',
+  ]);
 });
 
 describe('pinning', () => {
@@ -189,12 +191,9 @@ describe('archiving', () => {
 
   it('says first that a worktree stays, and where', async () => {
     const f = await openApp();
-    await tell(
-      f,
-      'nA',
-      task('t1', 'idle', { workdir: '/w/.rift/t1', worktree_of: '/w' }),
-    );
+    await tell(f, 'nA', inWorktree('t1'));
     await pick('任务 t1', '归档');
+    expect(f.client.worktreeStatus).toHaveBeenCalledWith('nA', 't1');
     expect(f.client.archive).not.toHaveBeenCalled();
     expect(
       screen.getByText(
@@ -275,13 +274,9 @@ describe('deleting', () => {
 
   it('names the files that go with a chat, and the worktree that stays', async () => {
     const f = await openApp();
-    await tell(
-      f,
-      'nA',
-      chat('c1'),
-      task('t1', 'idle', { workdir: '/w/.rift/t1', worktree_of: '/w' }),
-    );
+    await tell(f, 'nA', chat('c1'), inWorktree('t1'));
     await pick('任务 c1', '删除');
+    expect(f.client.worktreeStatus).not.toHaveBeenCalled();
     expect(
       screen.getByText(
         '这个对话的文件夹，和 Agent 在里面做出来的文件，也会一起删掉。',
@@ -297,6 +292,91 @@ describe('deleting', () => {
       ),
     ).toBeOnTheScreen();
     expect(screen.getByText('/w/.rift/t1')).toBeOnTheScreen();
+  });
+
+  it.each<[string, Partial<WorktreeStatus> | RiftError, string]>([
+    ['is gone', { exists: false }, '它的 worktree 目录已经不在了。'],
+    [
+      'is in use elsewhere',
+      { blocker: '任务「重构」也在用这个 worktree' },
+      '它的 worktree 目录会留着。',
+    ],
+    [
+      'is on somebody else’s device',
+      new RiftError(403, '只有设备主人能删除 worktree'),
+      '它的 worktree 目录会留着。',
+    ],
+  ])(
+    'does not send the user to a computer for a worktree that %s',
+    async (_, status, says) => {
+      const f = await openApp();
+      if (status instanceof RiftError)
+        f.client.worktreeStatus.mockRejectedValue(status);
+      else
+        f.client.worktreeStatus.mockResolvedValue({
+          exists: true,
+          has_changes: false,
+          branch_merged: false,
+          ...status,
+        });
+      await tell(f, 'nA', inWorktree('t1'));
+      for (const verb of ['归档', '删除']) {
+        await pick('任务 t1', verb);
+        expect(screen.getByText(says)).toBeOnTheScreen();
+        expect(screen.queryByText(/到电脑上/)).toBeNull();
+        expect(screen.getByText('/w/.rift/t1')).toBeOnTheScreen();
+        await press('取消');
+      }
+    },
+  );
+
+  it('says that a worktree stays before the device has answered', async () => {
+    const f = await openApp();
+    const reply = later<WorktreeStatus>();
+    f.client.worktreeStatus.mockReturnValueOnce(reply.answer);
+    await tell(f, 'nA', inWorktree('t1'));
+    await pick('任务 t1', '删除');
+    expect(screen.getByText('它的 worktree 目录会留着。')).toBeOnTheScreen();
+    await reply.done({
+      exists: false,
+      has_changes: false,
+      branch_merged: false,
+    });
+    expect(
+      screen.getByText('它的 worktree 目录已经不在了。'),
+    ).toBeOnTheScreen();
+    await tell(f, 'nA', task('t2', 'running'));
+    expect(f.client.worktreeStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('says whose task it is', async () => {
+    const f = await openApp();
+    await tell(
+      f,
+      'nA',
+      task('t1', 'idle', { created_by: 'u2', created_by_name: '小陈' }),
+    );
+    await pick('任务 t1', '删除');
+    expect(screen.getByText('这是小陈在这台设备上建的。')).toBeOnTheScreen();
+  });
+
+  it('takes no second tap of a double tap for an answer', async () => {
+    const f = await openApp();
+    f.client.deleteTask.mockRejectedValueOnce(running);
+    await tell(f, 'nA', task('t1', 'idle'), chat('c1'));
+    await pick('任务 t1', '删除');
+    await tap('删除');
+    expect(f.client.deleteTask).not.toHaveBeenCalled();
+    await press('删除');
+    expect(f.client.deleteTask).toHaveBeenCalledTimes(1);
+    await tap('停掉并删除');
+    expect(f.client.deleteTask).toHaveBeenCalledTimes(1);
+    await press('停掉并删除');
+    expect(f.client.deleteTask).toHaveBeenCalledTimes(2);
+
+    await pick('任务 c1', '归档');
+    await tap('归档并删除');
+    expect(f.client.archive).not.toHaveBeenCalled();
   });
 
   it('asks again before it stops what runs in the background', async () => {
@@ -347,6 +427,39 @@ describe('deleting', () => {
     await reply.fail(new RiftError(500, '磁盘满了'));
     expect(screen.getByText('删除「任务 t2」？')).toBeOnTheScreen();
     expect(screen.queryByText(/磁盘满了/)).toBeNull();
+    await press('取消');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '没能删除「任务 t1」：磁盘满了',
+    );
+    // Not read yet: the second tap on what was there before.
+    await tap('知道了');
+    expect(screen.getByRole('alert')).toBeOnTheScreen();
+    await press('知道了');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps to one question at a time from one page to the next', async () => {
+    const f = await openApp();
+    const reply = later<DeleteTaskResponse>();
+    f.client.deleteTask.mockReturnValueOnce(reply.answer);
+    await tell(
+      f,
+      'nA',
+      task('t1', 'idle'),
+      task('t2', 'idle', { archived: true }),
+    );
+    await pick('任务 t1', '删除');
+    await press('删除');
+    await fireEvent.press(
+      screen.getAllByRole('button', { name: '关闭' }).at(-1)!,
+    );
+    await fireEvent.press(screen.getByRole('link', { name: '已归档，1 个' }));
+    await pick('任务 t2', '删除');
+    await reply.fail(new RiftError(500, '磁盘满了'));
+    // Also not over the page below: a sheet covers all of them.
+    expect(
+      screen.queryByText(/磁盘满了/, { includeHiddenElements: true }),
+    ).toBeNull();
     await press('取消');
     expect(screen.getByRole('alert')).toHaveTextContent(
       '没能删除「任务 t1」：磁盘满了',

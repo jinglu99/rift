@@ -1,5 +1,11 @@
-import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { type ComponentRef, type ReactNode, useRef } from 'react';
+import {
+  type LayoutChangeEvent,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+} from 'react-native';
 
 import { DeviceDot } from '@/components/device-tag';
 import { colors, radius, space } from '@/theme/tokens';
@@ -20,8 +26,12 @@ export function DeviceFilter(props: {
   onOnly(device: string | undefined): void;
 }) {
   const { only, onOnly } = props;
+  const bar = useRef<ComponentRef<typeof ScrollView>>(null);
+  // The archive opens with the device the list had, which may be out of sight; from then on the row is the user's.
+  const show = useRef(only);
   return (
     <ScrollView
+      ref={bar}
       horizontal
       showsHorizontalScrollIndicator={false}
       accessibilityLabel="只看一台设备"
@@ -50,6 +60,12 @@ export function DeviceFilter(props: {
             on={only === d.id}
             mark={<DeviceDot online={d.online} />}
             count={waiting}
+            onLayout={(e) => {
+              if (show.current !== d.id) return;
+              show.current = undefined;
+              const x = e.nativeEvent.layout.x - space.lg;
+              bar.current?.scrollTo({ x, animated: false });
+            }}
             onPress={() => onOnly(only === d.id ? undefined : d.id)}
           />
         );
@@ -64,6 +80,7 @@ function Chip(props: {
   on: boolean;
   mark?: ReactNode;
   count?: number;
+  onLayout?(e: LayoutChangeEvent): void;
   onPress(): void;
 }) {
   const c = usePalette();
@@ -73,6 +90,7 @@ function Chip(props: {
       accessibilityLabel={props.label}
       accessibilityState={{ selected: props.on }}
       hitSlop={{ top: 6, bottom: 6 }}
+      onLayout={props.onLayout}
       onPress={props.onPress}
       style={[
         styles.chip,
