@@ -339,8 +339,6 @@ export function ProjectSettings(props: {
               aria-haspopup="menu"
               aria-expanded={menu !== null}
               disabled={!project.group}
-              // Keeps the outside-click handler from closing the menu just before this click toggles it.
-              onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 const r = e.currentTarget.getBoundingClientRect();
                 setMenu(menu ? null : { x: r.left, y: r.bottom + 4 });

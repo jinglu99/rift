@@ -1276,8 +1276,6 @@ export function TaskView(props: {
                   aria-haspopup="menu"
                   aria-expanded={menuAt !== null}
                   title="更多操作"
-                  // Keeps the outside-click handler from closing the menu just before this click toggles it.
-                  onMouseDown={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     const r = e.currentTarget.getBoundingClientRect();
                     setMenuAt(

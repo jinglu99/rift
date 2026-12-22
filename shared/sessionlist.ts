@@ -81,9 +81,13 @@ export function needsYou(
 export const isPinned = (t: DeviceTask, me: string) =>
   !!t.pinned_at && mine(t, me);
 
-// Chinese goes by pinyin where the platform can, else by character.
-const collator = new Intl.Collator('zh-Hans-CN', { numeric: true });
-export const byName = (a: string, b: string) => collator.compare(a, b);
+// Chinese goes by pinyin where the platform can, else by character: a phone's engine may come without Intl.
+const collator =
+  typeof globalThis.Intl?.Collator === 'function'
+    ? new Intl.Collator('zh-Hans-CN', { numeric: true })
+    : undefined;
+export const byName = (a: string, b: string) =>
+  collator ? collator.compare(a, b) : a < b ? -1 : a > b ? 1 : 0;
 
 const newest = (a: string, b: string) => Date.parse(b) - Date.parse(a);
 

@@ -237,11 +237,15 @@ test('a project on two devices is one group, until it is set to stand alone', as
     name: /^在列表里和谁合成一组/,
   });
   await expect(field).toHaveText('自动：和 box 的 proj 一组');
+  const choices = page.getByRole('menu', { name: '在列表里和谁合成一组' });
   await field.click();
-  await page
-    .getByRole('menu', { name: '在列表里和谁合成一组' })
-    .getByRole('menuitemradio', { name: '单独一组' })
-    .click();
+  await expect(choices).toBeVisible();
+  // Esc is for the menu, not for leaving settings.
+  await page.keyboard.press('Escape');
+  await expect(choices).toHaveCount(0);
+  await expect(field).toBeVisible();
+  await field.click();
+  await choices.getByRole('menuitemradio', { name: '单独一组' }).click();
   await expect(field).toHaveText('单独一组');
   await page.getByRole('button', { name: '保存' }).click();
   await expect(page.getByText('已保存')).toBeVisible();

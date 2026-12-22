@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   type ListInput,
   type ListView,
@@ -441,5 +441,26 @@ describe('needsYou', () => {
     expect(yes(t('a', { ...waits, created_by: 'u_amy' }))).toBe(false);
     expect(yes(t('a', { ...waits, on: 'd2' }))).toBe(false);
     expect(yes(t('a', { status: 'running' }))).toBe(false);
+  });
+});
+
+describe('byName', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+  const sorted = async () => {
+    vi.resetModules();
+    const { byName } = await import('../../shared/sessionlist');
+    return ['b10', '周', 'b2', '安'].sort(byName);
+  };
+
+  it('goes by pinyin and by number', async () => {
+    expect(await sorted()).toEqual(['安', '周', 'b2', 'b10']);
+  });
+
+  it('goes by character where the platform cannot, as on some phones', async () => {
+    vi.stubGlobal('Intl', {});
+    expect(await sorted()).toEqual(['b10', 'b2', '周', '安']);
   });
 });

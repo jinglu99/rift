@@ -203,8 +203,6 @@ export function Sidebar(props: {
           aria-haspopup="menu"
           aria-expanded={menu?.kind === 'project' && menu.key === s.key}
           title="更多操作"
-          // Keeps the outside-click handler from closing the menu just before this click toggles it.
-          onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
             setMenu(
@@ -323,7 +321,6 @@ export function Sidebar(props: {
           aria-label={`分组和排序：${viewLabel(view)}`}
           aria-haspopup="menu"
           aria-expanded={menu?.kind === 'view'}
-          onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
             setMenu(

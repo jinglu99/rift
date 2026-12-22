@@ -42,22 +42,27 @@ export function Menu(props: {
     const opener = document.activeElement as HTMLElement | null;
     focusFirst(ref.current);
     const down = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) close.current();
+      const at = e.target as Element;
+      // The button that opened it closes it with its own click.
+      const own = '[aria-haspopup="menu"][aria-expanded="true"]';
+      if (!ref.current?.contains(at) && !at.closest(own)) close.current();
     };
+    // Captured first so Esc only closes the menu, not the settings or the side panel behind it too.
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        close.current();
-        opener?.focus();
-      }
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      close.current();
+      opener?.focus();
     };
     const gone = () => close.current();
-    window.addEventListener('mousedown', down);
-    window.addEventListener('keydown', key);
+    window.addEventListener('mousedown', down, true);
+    window.addEventListener('keydown', key, true);
     window.addEventListener('blur', gone);
     window.addEventListener('resize', gone);
     return () => {
-      window.removeEventListener('mousedown', down);
-      window.removeEventListener('keydown', key);
+      window.removeEventListener('mousedown', down, true);
+      window.removeEventListener('keydown', key, true);
       window.removeEventListener('blur', gone);
       window.removeEventListener('resize', gone);
     };
