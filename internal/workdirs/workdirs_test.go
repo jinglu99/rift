@@ -258,10 +258,70 @@ func TestUpdateProjectRejects(t *testing.T) {
 	}
 }
 
+func TestProjectGroup(t *testing.T) {
+	root, l := setup(t)
+	proj, cfg := filepath.Join(root, "proj"), filepath.Join(root, "cfg", "config.json")
+	stored := func() protocol.ProjectGroup {
+		t.Helper()
+		again, err := Open(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return again.Projects()[0].Group
+	}
+	auto := protocol.ProjectGroup{Mode: protocol.GroupAuto}
+	if got := stored(); got != auto {
+		t.Fatalf("a project nobody grouped: %+v", got)
+	}
+	with := protocol.ProjectGroup{Mode: protocol.GroupWith, DeviceID: "d_B", Path: "/srv/rift"}
+	alone := protocol.ProjectGroup{Mode: protocol.GroupAlone}
+	for _, c := range []struct {
+		name string
+		in   *protocol.ProjectGroup
+		want protocol.ProjectGroup
+	}{
+		{"with another project", &with, with},
+		{"a client that knows no groups", nil, with},
+		{"a path written another way", &protocol.ProjectGroup{Mode: protocol.GroupWith, DeviceID: "d_B", Path: "/srv/x/../rift/"}, with},
+		{"alone", &alone, alone},
+		{"alone, with a leftover project", &protocol.ProjectGroup{Mode: protocol.GroupAlone, DeviceID: "d_B", Path: "/srv/rift"}, alone},
+		{"auto again", &auto, auto},
+	} {
+		p, err := l.UpdateProjectSettings(protocol.UpdateProjectRequest{Path: proj, Group: c.in})
+		if err != nil || p.Group != c.want {
+			t.Fatalf("%s: %+v %v, want %+v", c.name, p.Group, err, c.want)
+		}
+		if got := stored(); got != c.want {
+			t.Errorf("%s: stored %+v, want %+v", c.name, got, c.want)
+		}
+	}
+	if b, _ := os.ReadFile(cfg); strings.Contains(string(b), proj+`":`) {
+		t.Errorf("a project without settings is still stored: %s", b)
+	}
+
+	if _, err := l.UpdateProjectSettings(protocol.UpdateProjectRequest{Path: proj, Group: &with}); err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range []protocol.ProjectGroup{{}, {Mode: "same", DeviceID: "d_B", Path: "/srv/rift"}, {Mode: protocol.GroupWith, Path: "/srv/rift"},
+		{Mode: protocol.GroupWith, DeviceID: "d_B"}, {Mode: protocol.GroupWith, DeviceID: "d_B", Path: "rift"}} {
+		var ge *GroupError
+		if _, err := l.UpdateProjectSettings(protocol.UpdateProjectRequest{Path: proj, Group: &g}); !errors.As(err, &ge) {
+			t.Errorf("%+v: %v, want it refused", g, err)
+		}
+	}
+	if got := stored(); got != with {
+		t.Errorf("after refused changes: %+v", got)
+	}
+	// Renaming the way older clients do keeps the group too.
+	if p, err := l.UpdateProject(proj, "改名", ""); err != nil || p.Group != with {
+		t.Errorf("after a rename: %+v %v", p, err)
+	}
+}
+
 func TestRemoveDropsProjectSettings(t *testing.T) {
 	root, l := setup(t)
 	proj := filepath.Join(root, "proj")
-	if _, err := l.UpdateProject(proj, "别名", "make"); err != nil {
+	if _, err := l.UpdateProjectSettings(protocol.UpdateProjectRequest{Path: proj, Name: "别名", InitScript: "make", Group: &protocol.ProjectGroup{Mode: protocol.GroupAlone}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := l.Remove(proj); err != nil {
@@ -270,7 +330,7 @@ func TestRemoveDropsProjectSettings(t *testing.T) {
 	if _, err := l.Add(proj); err != nil {
 		t.Fatal(err)
 	}
-	if got := l.Projects(); got[0].Name != "proj" || got[0].InitScript != "" {
+	if got := l.Projects(); got[0].Name != "proj" || got[0].InitScript != "" || got[0].Group.Mode != protocol.GroupAuto {
 		t.Fatalf("re-added project kept settings: %+v", got)
 	}
 }

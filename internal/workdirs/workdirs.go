@@ -33,14 +33,20 @@ type AgentEnvError struct{ Msg string }
 
 func (e *AgentEnvError) Error() string { return e.Msg }
 
+// GroupError is a project group that names no way to group or no project.
+type GroupError struct{ Msg string }
+
+func (e *GroupError) Error() string { return e.Msg }
+
 type settings struct {
 	Name            string                                          `json:"name,omitempty"`
 	InitScript      string                                          `json:"init_script,omitempty"`
 	AgentStartupEnv map[protocol.AgentKind]protocol.AgentStartupEnv `json:"agent_startup_env,omitempty"`
+	Group           *protocol.ProjectGroup                          `json:"group,omitempty"` // nil is GroupAuto
 }
 
 func (s settings) empty() bool {
-	return s.Name == "" && s.InitScript == "" && len(s.AgentStartupEnv) == 0
+	return s.Name == "" && s.InitScript == "" && len(s.AgentStartupEnv) == 0 && s.Group == nil
 }
 
 type config struct {
@@ -372,7 +378,7 @@ func (l *List) UpdateProject(dir, name, script string) (protocol.Project, error)
 }
 
 // UpdateProjectSettings replaces the settings of an allowlisted directory; an empty name restores the default.
-// A nil req.AgentStartupEnv keeps the project's existing agent startup environment; a non-nil map replaces it.
+// A nil req.AgentStartupEnv or req.Group keeps what the project has.
 func (l *List) UpdateProjectSettings(req protocol.UpdateProjectRequest) (protocol.Project, error) {
 	name := req.Name
 	if name != "" {
@@ -404,6 +410,10 @@ func (l *List) UpdateProjectSettings(req protocol.UpdateProjectRequest) (protoco
 			cleanEnv = nil
 		}
 	}
+	group, err := cleanGroup(req.Group)
+	if err != nil {
+		return protocol.Project{}, err
+	}
 	real, err := filepath.EvalSymlinks(req.Path)
 	if err != nil {
 		real = filepath.Clean(req.Path)
@@ -418,7 +428,10 @@ func (l *List) UpdateProjectSettings(req protocol.UpdateProjectRequest) (protoco
 	if req.AgentStartupEnv == nil {
 		envToSave = maps.Clone(l.projects[real].AgentStartupEnv)
 	}
-	if s := (settings{Name: name, InitScript: req.InitScript, AgentStartupEnv: envToSave}); s.empty() {
+	if req.Group == nil {
+		group = l.projects[real].Group
+	}
+	if s := (settings{Name: name, InitScript: req.InitScript, AgentStartupEnv: envToSave, Group: group}); s.empty() {
 		delete(l.projects, real)
 	} else {
 		l.projects[real] = s
@@ -429,10 +442,28 @@ func (l *List) UpdateProjectSettings(req protocol.UpdateProjectRequest) (protoco
 	return l.project(real), nil
 }
 
+// cleanGroup checks how a project is to be grouped and drops what that way does not use; nil for GroupAuto.
+func cleanGroup(g *protocol.ProjectGroup) (*protocol.ProjectGroup, error) {
+	switch {
+	case g == nil || g.Mode == protocol.GroupAuto:
+		return nil, nil
+	case g.Mode == protocol.GroupAlone:
+		return &protocol.ProjectGroup{Mode: g.Mode}, nil
+	case g.Mode != protocol.GroupWith:
+		return nil, &GroupError{"不支持的分组方式：" + string(g.Mode)}
+	case g.DeviceID == "" || !filepath.IsAbs(g.Path):
+		return nil, &GroupError{"请选择要和哪个项目放在一组"}
+	}
+	return &protocol.ProjectGroup{Mode: g.Mode, DeviceID: g.DeviceID, Path: filepath.Clean(g.Path)}, nil
+}
+
 // project is called with l.mu held.
 func (l *List) project(dir string) protocol.Project {
 	s := l.projects[dir]
-	p := protocol.Project{Path: dir, Name: s.Name, InitScript: s.InitScript}
+	p := protocol.Project{Path: dir, Name: s.Name, InitScript: s.InitScript, Group: protocol.ProjectGroup{Mode: protocol.GroupAuto}}
+	if s.Group != nil {
+		p.Group = *s.Group
+	}
 	if len(s.AgentStartupEnv) > 0 {
 		p.AgentStartupEnv = maps.Clone(s.AgentStartupEnv)
 	}

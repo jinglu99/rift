@@ -25,7 +25,8 @@ var (
 
 const initScriptTimeout = 10 * time.Minute
 
-// Projects lists the allowlisted directories with their settings and when each last got a new task.
+// Projects lists the allowlisted directories with their settings, the repository each is in and when it last got a new
+// task.
 func (m *Manager) Projects(ctx context.Context) ([]protocol.Project, error) {
 	list := m.opt.Workdirs.Projects()
 	all, err := m.opt.Store.Tasks(ctx)
@@ -50,6 +51,7 @@ func (m *Manager) Projects(ctx context.Context) ([]protocol.Project, error) {
 	for i := range list {
 		list[i].LastUsedAt = last[list[i].Path]
 	}
+	m.addRepos(ctx, list)
 	return list, nil
 }
 
@@ -62,6 +64,10 @@ func (m *Manager) UpdateProject(ctx context.Context, req protocol.UpdateProjectR
 	var ae *workdirs.AgentEnvError
 	if errors.As(err, &ae) {
 		return protocol.Project{}, &UserError{ae.Msg}
+	}
+	var ge *workdirs.GroupError
+	if errors.As(err, &ge) {
+		return protocol.Project{}, &UserError{ge.Msg}
 	}
 	if err != nil {
 		return protocol.Project{}, err

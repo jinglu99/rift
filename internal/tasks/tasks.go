@@ -141,6 +141,10 @@ type Manager struct {
 	stopClean       chan struct{}
 	cleanOnce       sync.Once
 
+	repoMu      sync.Mutex
+	repoCache   map[string]projectRepo // by the project's path
+	repoTimeout time.Duration
+
 	tokMu  sync.Mutex
 	tokens map[string]*task // agent tool token -> task
 	// agentTemp are the scratch directories an owner's agent may deliver images from.
@@ -248,7 +252,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	}
 	m := &Manager{opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
 		cmdCache: map[string]cachedCommands{}, cmdWait: map[string]chan struct{}{}, now: time.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{}),
-		tokens: map[string]*task{}, agentTemp: claudeTempDirs()}
+		repoCache: map[string]projectRepo{}, repoTimeout: repoTimeout, tokens: map[string]*task{}, agentTemp: claudeTempDirs()}
 	if opt.DataDir != "" {
 		_, _ = m.CleanStaging(ctx)
 		interval := max(m.stagingTTL()/3, time.Second)

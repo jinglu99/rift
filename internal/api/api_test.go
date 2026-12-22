@@ -980,9 +980,14 @@ func TestStepEndpoints(t *testing.T) {
 func TestProjectEndpoints(t *testing.T) {
 	e := setup(t)
 	t.Setenv("SHELL", "/bin/sh")
+	gitInit(t, e.workdir)
+	if out, err := exec.Command("git", "-C", e.workdir, "config", "remote.origin.url", "https://t:ghp_secret@github.com/Make/Site.git").CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
 	real, _ := filepath.EvalSymlinks(e.workdir)
 	var list []protocol.Project
-	if code := e.do(t, "GET", "/v1/projects", nil, &list); code != 200 || len(list) != 1 || list[0].Name != "proj" || !list[0].DefaultName {
+	if code := e.do(t, "GET", "/v1/projects", nil, &list); code != 200 || len(list) != 1 || list[0].Name != "proj" || !list[0].DefaultName ||
+		list[0].Repo != "github.com/make/site" || list[0].Group.Mode != protocol.GroupAuto {
 		t.Fatalf("list %d %+v", code, list)
 	}
 	var p protocol.Project
@@ -997,6 +1002,7 @@ func TestProjectEndpoints(t *testing.T) {
 		{"blank name", protocol.UpdateProjectRequest{Path: e.workdir, Name: "  "}, 400},
 		{"long name", protocol.UpdateProjectRequest{Path: e.workdir, Name: strings.Repeat("字", 41)}, 400},
 		{"not a project", protocol.UpdateProjectRequest{Path: filepath.Dir(e.workdir), Name: "x"}, 404},
+		{"grouped with nothing", protocol.UpdateProjectRequest{Path: e.workdir, Group: &protocol.ProjectGroup{Mode: protocol.GroupWith}}, 400},
 	} {
 		var er protocol.ErrorResponse
 		if code := e.do(t, "PUT", "/v1/projects", c.req, &er); code != c.want || er.Error == "" {
@@ -1005,6 +1011,10 @@ func TestProjectEndpoints(t *testing.T) {
 	}
 	if code := e.do(t, "PUT", "/v1/projects", "{", nil); code != 400 {
 		t.Fatalf("bad body %d", code)
+	}
+	with := protocol.ProjectGroup{Mode: protocol.GroupWith, DeviceID: "d_B", Path: "/srv/site"}
+	if code := e.do(t, "PUT", "/v1/projects", protocol.UpdateProjectRequest{Path: e.workdir, Name: "网站", InitScript: "exit 4", Group: &with}, &p); code != 200 || p.Group != with {
+		t.Fatalf("group %d %+v", code, p)
 	}
 
 	task := e.create(t, "先跑脚本", "p1")
@@ -1031,7 +1041,7 @@ func TestProjectEndpoints(t *testing.T) {
 		t.Fatalf("missing task retry %d", code)
 	}
 	e.do(t, "GET", "/v1/projects", nil, &list)
-	if list[0].LastUsedAt == "" {
+	if list[0].LastUsedAt == "" || list[0].Group != with {
 		t.Fatalf("last used %+v", list)
 	}
 }
