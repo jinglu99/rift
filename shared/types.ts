@@ -646,7 +646,6 @@ export type TestAgentEnvResponse = {
   elapsed_ms?: number;
 };
 
-// Project is an allowlisted directory with its settings (decision 0040).
 export type GroupMode = 'auto' | 'alone' | 'with';
 
 // Which projects task lists show this one together with; device_id and path name the other project when mode is with.
@@ -656,6 +655,7 @@ export type ProjectGroup = {
   path?: string;
 };
 
+// Project is an allowlisted directory with its settings (decision 0040).
 export type Project = {
   path: string;
   name: string;

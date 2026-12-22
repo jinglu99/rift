@@ -138,6 +138,39 @@ func onDisk(t *testing.T, path, text string) []string {
 	return in
 }
 
+// Switching to another account starts empty, and what is written after that can be searched and deleted for good again.
+func TestDeleteAllStartsOver(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "riftd.db")
+	s := open(t, path)
+	fill(t, s, "a", "上个账号")
+	fill(t, s, "b", "上个账号")
+	if err := s.DeleteAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"a", "b"} {
+		for table, n := range rowsOf(t, s, id) {
+			if n != 0 {
+				t.Errorf("%s still has %d rows of task %s", table, n, id)
+			}
+		}
+	}
+	if hits, err := s.SearchTasks(ctx, "", "上个账号", nil, 10); err != nil || len(hits) != 0 {
+		t.Errorf("search still finds the text of the last account: %v %v", ids(hits), err)
+	}
+
+	fill(t, s, "new", "龘靐齉")
+	if hits, err := s.SearchTasks(ctx, "", "龘靐齉", nil, 10); err != nil || !slices.Equal(ids(hits), []string{"new"}) {
+		t.Errorf("search for the new task: %v %v", ids(hits), err)
+	}
+	if err := s.DeleteTask(ctx, "new", KeptDir{}); err != nil {
+		t.Fatal(err)
+	}
+	if in := onDisk(t, path, "龘"); len(in) != 0 {
+		t.Errorf("text of a task deleted since is still in %v", in)
+	}
+}
+
 func TestDeleteTaskThatIsNotThere(t *testing.T) {
 	ctx := context.Background()
 	s := open(t, filepath.Join(t.TempDir(), "riftd.db"))

@@ -159,7 +159,7 @@ func (m *Manager) ownAgentHome(dir string) bool {
 // dropDeletedWorktree deletes the worktree of a task that is already gone, unless another task works in it or it holds
 // changes the user wants kept; nil when there was no folder. Caller holds dirMu.
 func (m *Manager) dropDeletedWorktree(ctx context.Context, t protocol.Task, keepDirty bool) *protocol.FolderOutcome {
-	gone := missing(t.Workdir)
+	gone := folderGone(t.Workdir)
 	reason, err := m.worktreeBlocked(ctx, t)
 	if err == nil && reason == "" && keepDirty && !gone {
 		var changed bool
@@ -194,6 +194,9 @@ func (m *Manager) forgetFolder(ctx context.Context, dir string) {
 
 // folderGone reports that dir was deleted; one missing along with its parent may be on a disk that comes back.
 func folderGone(dir string) bool { return missing(dir) && !missing(filepath.Dir(dir)) }
+
+// folderAway is said of a folder that is missing but not gone.
+const folderAway = "找不到这个文件夹，它所在的磁盘可能没接上"
 
 func missing(path string) bool {
 	_, err := os.Lstat(path)

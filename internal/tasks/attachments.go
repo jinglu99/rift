@@ -231,10 +231,26 @@ func (m *Manager) UploadTaskAttachment(ctx context.Context, id string, by Creato
 	if _, err := m.get(id); err != nil {
 		return protocol.AttachmentRef{}, err
 	}
-	return m.saveAttachment(ctx, id, by, filename, hintedMIME, src)
+	return m.saveForTask(ctx, id, by, filename, hintedMIME, src)
 }
 
-func (m *Manager) saveAttachment(ctx context.Context, taskID string, by Creator, filename, hintedMIME string, src io.Reader) (_ protocol.AttachmentRef, err error) {
+// saveForTask is saveAttachment for whoever does not hold the task, which may be deleted while the file comes in.
+func (m *Manager) saveForTask(ctx context.Context, id string, by Creator, filename, hintedMIME string, src io.Reader) (protocol.AttachmentRef, error) {
+	ref, err := m.saveAttachment(ctx, id, by, filename, hintedMIME, src)
+	if err == nil {
+		return ref, nil
+	}
+	// That explains whatever went wrong; Remove only takes an empty folder.
+	if _, gone := m.get(id); gone != nil {
+		_ = os.Remove(filepath.Join(m.opt.DataDir, "attachments", id))
+		return ref, gone
+	}
+	return ref, err
+}
+
+// saveAttachment stores a file for a task, or in by's staging folder when taskID is empty. An agent's images come here
+// with the task locked, so nothing in it may take m.mu.
+func (m *Manager) saveAttachment(ctx context.Context, taskID string, by Creator, filename, hintedMIME string, src io.Reader) (protocol.AttachmentRef, error) {
 	rootBase, err := m.attachmentsRoot()
 	if err != nil {
 		return protocol.AttachmentRef{}, err
@@ -248,16 +264,6 @@ func (m *Manager) saveAttachment(ctx context.Context, taskID string, by Creator,
 			return protocol.AttachmentRef{}, ErrNotFound
 		}
 		dir = filepath.Join(rootBase, taskID)
-		defer func() {
-			if err == nil {
-				return
-			}
-			// Deleting the task while its file came in explains whatever went wrong; Remove only takes an empty folder.
-			if _, gone := m.get(taskID); gone != nil {
-				_ = os.Remove(dir)
-				err = gone
-			}
-		}()
 	}
 
 	head := make([]byte, 512)

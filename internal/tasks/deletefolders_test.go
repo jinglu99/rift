@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -133,6 +134,52 @@ func TestDeleteChatKeepsWhatIsNotItsFolder(t *testing.T) {
 			}
 		})
 	}
+	// Another task works in the folder, which was a project for a while (decision 0129): its files must stay.
+	for name, start := range map[string]func(t *testing.T, e *env, chat protocol.Task) protocol.Task{
+		"a task works in it": func(t *testing.T, e *env, chat protocol.Task) protocol.Task {
+			return e.taskIn(t, chat.Workdir, nil)
+		},
+		"a task works in a folder inside it": func(t *testing.T, e *env, chat protocol.Task) protocol.Task {
+			sub := filepath.Join(chat.Workdir, "app")
+			if err := os.Mkdir(sub, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			return e.taskIn(t, sub, nil)
+		},
+		"a worktree was made from it": func(t *testing.T, e *env, chat protocol.Task) protocol.Task {
+			gitRepo(t, chat.Workdir)
+			return e.taskIn(t, chat.Workdir, &protocol.NewWorktree{Branch: "rift/x"})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, archive := range []bool{false, true} {
+				e, chat := setUp(t)
+				e.m.Close()
+				e.opt.WorktreeRoot = filepath.Join(filepath.Dir(e.workdir), "worktrees")
+				e.m = e.newManager(t)
+				task := start(t, e, chat)
+				if archive {
+					e.archiveChat(t, chat.ID)
+				} else {
+					wantFolder(t, e.delete(t, chat.ID, DeleteOptions{}).ChatFolder, protocol.FolderKept, "还有 1 个任务在用这个文件夹")
+				}
+				if !exists(t, filepath.Join(chat.Workdir, "out.txt")) {
+					t.Fatalf("archive %v: the task lost its files", archive)
+				}
+				if e.ask(t, task.ID, "继续") == "" {
+					t.Fatal("the task stopped working")
+				}
+			}
+		})
+	}
+	t.Run("only an archived task worked in it", func(t *testing.T) {
+		e, chat := setUp(t)
+		task := e.taskIn(t, chat.Workdir, nil)
+		if _, err := e.m.SetArchived(context.Background(), task.ID, true, false); err != nil {
+			t.Fatal(err)
+		}
+		wantFolder(t, e.delete(t, chat.ID, DeleteOptions{}).ChatFolder, protocol.FolderDeleted, "")
+	})
 	t.Run("cannot be deleted", func(t *testing.T) {
 		if os.Getuid() == 0 {
 			t.Skip("root may delete anything")
@@ -158,11 +205,30 @@ func TestDeleteChatKeepsWhatIsNotItsFolder(t *testing.T) {
 		if err := os.Rename(root, root+".away"); err != nil {
 			t.Fatal(err)
 		}
-		wantFolder(t, e.delete(t, chat.ID, DeleteOptions{}).ChatFolder, "", "")
+		wantFolder(t, e.delete(t, chat.ID, DeleteOptions{}).ChatFolder, protocol.FolderKept, "找不到这个文件夹，它所在的磁盘可能没接上")
 		if !slices.Equal(e.keptDirs(t), []string{chat.Workdir}) {
 			t.Fatalf("kept in mind %v", e.keptDirs(t))
 		}
 	})
+}
+
+// taskIn runs a task in dir, or in a worktree of it, while dir is a project; afterwards dir is none any more.
+func (e *env) taskIn(t *testing.T, dir string, wt *protocol.NewWorktree) protocol.Task {
+	t.Helper()
+	if _, err := e.wd.Add(dir); err != nil {
+		t.Fatal(err)
+	}
+	msgN++
+	task, err := e.m.Create(context.Background(), protocol.CreateTaskRequest{Workdir: dir, Agent: protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAsk, Prompt: "hi", ClientMsgID: fmt.Sprint("in", msgN), Worktree: wt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	if _, err := e.wd.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	return task
 }
 
 func TestDeleteWorktreeTask(t *testing.T) {
@@ -193,6 +259,11 @@ func TestDeleteWorktreeTask(t *testing.T) {
 		{name: "a fork works in it", opt: asked, before: func(t *testing.T, e *env, task protocol.Task) {
 			e.fork(t, task.ID, e.turnEnds(t, task.ID)[0])
 		}, state: protocol.FolderKept, reason: "还有 1 个任务在用这个 worktree", stays: true, branch: true},
+		{name: "locked by the user", opt: asked, before: func(t *testing.T, e *env, task protocol.Task) {
+			if _, err := git(context.Background(), e.workdir, nil, "worktree", "lock", "--", task.Workdir); err != nil {
+				t.Fatal(err)
+			}
+		}, state: protocol.FolderFailed, reason: "git worktree 失败：", stays: true, branch: true},
 		{name: "folder already gone", opt: careful, before: func(t *testing.T, _ *env, task protocol.Task) {
 			if err := os.RemoveAll(task.Workdir); err != nil {
 				t.Fatal(err)
@@ -235,6 +306,109 @@ func TestDeleteWorktreeTask(t *testing.T) {
 				t.Error("the project lost files")
 			}
 		})
+	}
+}
+
+// Worktrees on a disk that is not connected look deleted to git, which must not take them off the project's list: their
+// files come back with the disk, and without the entry they are no working copy any more.
+func TestDeletingAWorktreeLeavesThoseOnAMissingDisk(t *testing.T) {
+	ctx := context.Background()
+	unplug := func(t *testing.T, disk string) (plug func()) {
+		t.Helper()
+		if err := os.Rename(disk, disk+".away"); err != nil {
+			t.Fatal(err)
+		}
+		return func() {
+			t.Helper()
+			if err := os.Rename(disk+".away", disk); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	works := func(t *testing.T, dir string) {
+		t.Helper()
+		if _, err := git(ctx, dir, nil, "status", "--porcelain"); err != nil {
+			t.Errorf("%s: %v", dir, err)
+		}
+	}
+	for name, del := range map[string]func(t *testing.T, e *env, id string){
+		"delete": func(t *testing.T, e *env, id string) {
+			wantFolder(t, e.delete(t, id, DeleteOptions{Worktree: true, KeepDirty: true}).Worktree, protocol.FolderDeleted, "")
+		},
+		"archive": func(t *testing.T, e *env, id string) {
+			if _, err := e.m.ArchiveWithWorktree(ctx, id); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name+" one while another is away", func(t *testing.T) {
+			e, _ := worktreeEnv(t)
+			task := e.worktreeTask(t, "rift/x")
+			disk := filepath.Join(filepath.Dir(e.workdir), "disk")
+			other := filepath.Join(disk, "other")
+			if _, err := git(ctx, e.workdir, nil, "worktree", "add", "-q", "-b", "other", other); err != nil {
+				t.Fatal(err)
+			}
+			plug := unplug(t, disk)
+			del(t, e, task.ID)
+			if exists(t, task.Workdir) || registered(t, e.workdir, task.Workdir) || hasBranch(t, e.workdir, "rift/x") {
+				t.Error("its own worktree is still there")
+			}
+			plug()
+			works(t, other)
+		})
+	}
+	t.Run("the one to delete is away", func(t *testing.T) {
+		e, root := worktreeEnv(t)
+		task := e.worktreeTask(t, "rift/x")
+		plug := unplug(t, root)
+		st, err := e.m.WorktreeStatus(ctx, task.ID)
+		if err != nil || !strings.HasPrefix(st.Blocker, "找不到这个文件夹，它所在的磁盘可能没接上") {
+			t.Errorf("status %+v %v", st, err)
+		}
+		var ce *ConflictError
+		if _, err := e.m.ArchiveWithWorktree(ctx, task.ID); !errors.As(err, &ce) {
+			t.Errorf("archive = %v", err)
+		}
+		wantFolder(t, e.delete(t, task.ID, DeleteOptions{Worktree: true}).Worktree, protocol.FolderKept, "找不到这个文件夹，它所在的磁盘可能没接上")
+		plug()
+		works(t, task.Workdir)
+		if !slices.Equal(e.keptDirs(t), []string{task.Workdir}) {
+			t.Errorf("kept in mind %v", e.keptDirs(t))
+		}
+	})
+	t.Run("cannot be looked at", func(t *testing.T) {
+		if os.Getuid() == 0 {
+			t.Skip("root may look at anything")
+		}
+		e, _ := worktreeEnv(t)
+		task := e.worktreeTask(t, "rift/x")
+		above := filepath.Dir(task.Workdir)
+		if err := os.Chmod(above, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(above, 0o700) })
+		got := e.delete(t, task.ID, DeleteOptions{Worktree: true}).Worktree
+		if err := os.Chmod(above, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		wantFolder(t, got, protocol.FolderKept, "读不了这个文件夹：")
+		works(t, task.Workdir)
+	})
+}
+
+// A task may have been made inside another one's worktree, which was a project for a while.
+func TestAWorktreeWithATaskInsideStays(t *testing.T) {
+	e, _ := worktreeEnv(t)
+	task := e.worktreeTask(t, "rift/x")
+	sub := filepath.Join(task.Workdir, "app")
+	if err := os.Mkdir(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e.taskIn(t, sub, nil)
+	wantFolder(t, e.delete(t, task.ID, DeleteOptions{Worktree: true}).Worktree, protocol.FolderKept, "还有 1 个任务在用这个 worktree")
+	if !exists(t, sub) {
+		t.Fatal("the other task lost its folder")
 	}
 }
 
@@ -344,6 +518,46 @@ func TestUploadToATaskThatIsDeletedMeanwhile(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Interrupting the tasks of a user whose share ended goes through all tasks while an agent's image is being stored, and
+// that must not leave both waiting for each other when the image cannot be stored.
+func TestAnImageThatCannotBeStoredBlocksNothing(t *testing.T) {
+	e := setup(t)
+	id := e.create(t, protocol.PermissionAsk, "hi").ID
+	e.wait(t, id, protocol.TaskIdle)
+	writeFile(t, filepath.Join(e.opt.DataDir, "attachments"), "no folder")
+	tk, err := e.m.lock(id) // as the pump holds it while it handles an event
+	if err != nil {
+		t.Fatal(err)
+	}
+	interrupted := make(chan struct{})
+	go func() {
+		e.m.InterruptOthers(context.Background(), func(string) bool { return true })
+		close(interrupted)
+	}()
+	for deadline := time.Now().Add(5 * time.Second); e.m.mu.TryLock(); {
+		e.m.mu.Unlock()
+		if time.Now().After(deadline) {
+			t.Fatal("InterruptOthers never came to the task")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	saved := make(chan int)
+	go func() {
+		saved <- len(e.m.saveResultImages(context.Background(), tk, []protocol.InlineImage{{Data: pngHead}}))
+	}()
+	select {
+	case n := <-saved:
+		if n != 0 {
+			t.Errorf("%d images stored", n)
+		}
+	case <-time.After(3 * time.Second):
+		t.Error("storing an image waits for a lock whose holder waits for the task")
+		go func() { <-saved }()
+	}
+	tk.mu.Unlock()
+	<-interrupted
 }
 
 // git runs the hook while the fork's worktree is being made, which is when the source is deleted here.

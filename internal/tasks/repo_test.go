@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -185,16 +186,63 @@ func TestProjectsDoNotWaitForGit(t *testing.T) {
 	wantRepos(t, "right after git hung", e.reposOf(t), known)
 	e.m.now = func() time.Time { return start.Add(2*repoTTL + 2*time.Second) }
 	wantRepos(t, "later", e.reposOf(t), map[string]string{"proj": "github.com/makecindy/moved"})
+}
 
-	// A client that hung up says nothing about git: the next one must get a proper answer.
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	e.m.addRepos(ctx, []protocol.Project{{Path: "/somewhere"}})
-	e.m.repoMu.Lock()
-	_, kept := e.m.repoCache["/somewhere"]
-	e.m.repoMu.Unlock()
-	if kept {
-		t.Error("a request that was given up counts as an answer from git")
+// A git that cannot even be ended, as on a network disk that is gone, holds up one list only, and is not started again.
+func TestProjectsDoNotWaitForAGitThatCannotBeEnded(t *testing.T) {
+	e := setup(t)
+	gitRepo(t, e.workdir)
+	bin, runs := t.TempDir(), filepath.Join(t.TempDir(), "runs")
+	fake := filepath.Join(bin, "git")
+	// The child keeps the pipe open after the script was killed, so waiting for all of its output takes until it ends.
+	script := "#!/bin/sh\n[ \"$1\" = first ] && exit\necho x >> " + runs + "\nsleep 6\n"
+	if err := os.WriteFile(fake, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// A virus scanner may hold up the first run of a new program for longer than the lists below wait.
+	if err := exec.Command(fake, "first").Run(); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	e.m.repoTimeout = time.Second
+	list := func(when string, max time.Duration) {
+		t.Helper()
+		start := time.Now()
+		wantRepos(t, when, e.reposOf(t), map[string]string{"proj": ""})
+		if d := time.Since(start); d > max {
+			t.Errorf("%s: the list took %s", when, d)
+		}
+	}
+	list("first", 3*time.Second)
+	now := time.Now()
+	e.m.now = func() time.Time { return now.Add(repoTTL + time.Second) }
+	list("while the first is still at it", 500*time.Millisecond)
+	if b, err := os.ReadFile(runs); err != nil || strings.Count(string(b), "x") != 1 {
+		t.Errorf("git ran %d times (%v), want once", strings.Count(string(b), "x"), err)
+	}
+}
+
+// On a Mac without the developer tools every git call opens a dialog offering to install them, so a folder outside any
+// repository must not cause one.
+func TestProjectsOutsideARepositoryDoNotRunGit(t *testing.T) {
+	e := setup(t)
+	bin, ran := t.TempDir(), filepath.Join(t.TempDir(), "ran")
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\ntouch "+ran+"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	wantRepos(t, "outside a repository", e.reposOf(t), map[string]string{"proj": ""})
+	if exists(t, ran) {
+		t.Error("git ran")
+	}
+	if err := os.Mkdir(filepath.Join(e.workdir, ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	e.m.now = func() time.Time { return now.Add(repoTTL + time.Second) }
+	e.reposOf(t)
+	if !exists(t, ran) {
+		t.Error("git did not run in a repository")
 	}
 }
 

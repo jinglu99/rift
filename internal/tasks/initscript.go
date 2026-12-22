@@ -51,7 +51,7 @@ func (m *Manager) Projects(ctx context.Context) ([]protocol.Project, error) {
 	for i := range list {
 		list[i].LastUsedAt = last[list[i].Path]
 	}
-	m.addRepos(ctx, list)
+	m.addRepos(list)
 	return list, nil
 }
 

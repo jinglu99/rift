@@ -112,7 +112,7 @@ func chatID8(id string) string {
 
 // chatFolderUsers finds, for chat's folder, the chat riftd made it for, "" when it made none like it, and why the folder
 // has to stay when chat is archived or deleted, "" when it may go: a chat's forks share its folder, and the user may
-// have made it a project.
+// have made it a project, whose tasks outlast its place on the list.
 func (m *Manager) chatFolderUsers(ctx context.Context, chat protocol.Task) (maker, inUse string, err error) {
 	m.mu.Lock()
 	list := make([]*task, 0, len(m.tasks))
@@ -121,16 +121,22 @@ func (m *Manager) chatFolderUsers(ctx context.Context, chat protocol.Task) (make
 	}
 	m.mu.Unlock()
 	sub := chatDirName.FindStringSubmatch(filepath.Base(filepath.Clean(chat.Workdir)))
-	others := 0
+	chats, others := 0, 0
 	for _, t := range list {
 		t.mu.Lock()
 		o := t.t
 		t.mu.Unlock()
-		if !o.Chat || o.Workdir != chat.Workdir {
+		if !o.Chat {
+			if !o.Archived && worksIn(o, chat.Workdir) {
+				others++
+			}
+			continue
+		}
+		if o.Workdir != chat.Workdir {
 			continue
 		}
 		if o.ID != chat.ID && !o.Archived {
-			others++
+			chats++
 		}
 		if sub != nil && sub[1] == chatID8(o.ID) {
 			maker = o.ID
@@ -148,8 +154,13 @@ func (m *Manager) chatFolderUsers(ctx context.Context, chat protocol.Task) (make
 			}
 		}
 	}
-	if others > 0 {
-		return maker, fmt.Sprintf("还有 %d 个对话在用这个文件夹", others), nil
+	switch {
+	case chats > 0 && others > 0:
+		return maker, fmt.Sprintf("还有 %d 个对话和 %d 个任务在用这个文件夹", chats, others), nil
+	case chats > 0:
+		return maker, fmt.Sprintf("还有 %d 个对话在用这个文件夹", chats), nil
+	case others > 0:
+		return maker, fmt.Sprintf("还有 %d 个任务在用这个文件夹", others), nil
 	}
 	for _, p := range m.opt.Workdirs.All() {
 		if workdirs.Within(p, "", []string{chat.Workdir}) {
@@ -159,13 +170,21 @@ func (m *Manager) chatFolderUsers(ctx context.Context, chat protocol.Task) (make
 	return maker, "", nil
 }
 
+// worksIn reports whether t works in dir or in a folder inside it, or in a worktree made from such a folder.
+func worksIn(t protocol.Task, dir string) bool {
+	in := []string{dir}
+	return workdirs.Within(t.Workdir, "", in) || t.WorktreeOf != "" && workdirs.Within(t.WorktreeOf, "", in)
+}
+
 // dropChatFolder deletes a chat's folder, given what chatFolderUsers found out about it; nil when there is none.
 func (m *Manager) dropChatFolder(dir, maker, inUse string) *protocol.FolderOutcome {
 	switch {
-	case missing(dir):
+	case folderGone(dir):
 		return nil
 	case inUse != "":
 		return &protocol.FolderOutcome{State: protocol.FolderKept, Reason: inUse}
+	case missing(dir):
+		return &protocol.FolderOutcome{State: protocol.FolderKept, Reason: folderAway}
 	case maker == "":
 		return &protocol.FolderOutcome{State: protocol.FolderKept, Reason: "这个文件夹不是 Rift 给对话建的"}
 	}

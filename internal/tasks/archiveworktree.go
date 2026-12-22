@@ -2,7 +2,9 @@ package tasks
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 
 	"rift/internal/protocol"
@@ -17,7 +19,7 @@ type ConflictError struct {
 
 func (e *ConflictError) Error() string { return e.Msg }
 
-// worktreeSharers counts the other unarchived tasks in snap's worktree folder and on its branch.
+// worktreeSharers counts the other unarchived tasks that work in snap's worktree, and those on its branch.
 func (m *Manager) worktreeSharers(snap protocol.Task) (inDir, onBranch int) {
 	m.mu.Lock()
 	list := make([]*task, 0, len(m.tasks))
@@ -25,7 +27,6 @@ func (m *Manager) worktreeSharers(snap protocol.Task) (inDir, onBranch int) {
 		list = append(list, t)
 	}
 	m.mu.Unlock()
-	want := realOrClean(snap.Workdir)
 	for _, t := range list {
 		t.mu.Lock()
 		o := t.t
@@ -33,7 +34,7 @@ func (m *Manager) worktreeSharers(snap protocol.Task) (inDir, onBranch int) {
 		if o.ID == snap.ID || o.Archived {
 			continue
 		}
-		if realOrClean(o.Workdir) == want {
+		if worksIn(o, snap.Workdir) {
 			inDir++
 		}
 		if o.WorktreeOf == snap.WorktreeOf && o.Branch == snap.Branch {
@@ -48,10 +49,15 @@ func (m *Manager) worktreeBlocked(ctx context.Context, snap protocol.Task) (stri
 	if inDir, _ := m.worktreeSharers(snap); inDir > 0 {
 		return fmt.Sprintf("还有 %d 个任务在用这个 worktree，不能删除", inDir), nil
 	}
-	if fi, err := os.Lstat(snap.Workdir); err == nil && !fi.IsDir() {
-		return "worktree 目录被换成了别的东西，没有删除", nil
-	} else if err != nil {
+	switch fi, err := os.Lstat(snap.Workdir); {
+	case folderGone(snap.Workdir):
 		return "", nil
+	case errors.Is(err, fs.ErrNotExist):
+		return folderAway, nil
+	case err != nil:
+		return "读不了这个文件夹：" + err.Error(), nil
+	case !fi.IsDir():
+		return "worktree 目录被换成了别的东西，没有删除", nil
 	}
 	ok, err := worktreeRegistered(ctx, snap.WorktreeOf, snap.Workdir)
 	if err != nil {

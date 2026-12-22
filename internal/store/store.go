@@ -41,7 +41,7 @@ var migrations = []string{
 	CREATE INDEX side_questions_task ON side_questions (task_id, seq);`,
 	`ALTER TABLE tasks ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;`,
 	// Search index of conversation text (decision 0054); rows are derived from events, so the backfill can always be redone.
-	`CREATE VIRTUAL TABLE event_text USING fts5(text, task_id UNINDEXED, seq UNINDEXED, tokenize='trigram');
+	newEventText + `
 	INSERT INTO event_text (text, task_id, seq)
 		SELECT json_extract(data, '$.text'), task_id, seq FROM events
 		WHERE json_extract(data, '$.type') IN ('user_message', 'assistant_text')
@@ -81,9 +81,14 @@ var migrations = []string{
 	`ALTER TABLE tasks ADD COLUMN pinned_at TEXT NOT NULL DEFAULT '';
 	ALTER TABLE tasks ADD COLUMN fork_init INTEGER NOT NULL DEFAULT 0;
 	CREATE TABLE kept_dirs (path TEXT PRIMARY KEY, maker TEXT NOT NULL DEFAULT '');`,
-	// Without this a deleted row leaves its words in the index, next to a marker saying they are gone (decision 0129).
-	`INSERT INTO event_text (event_text, rank) VALUES ('secure-delete', 1);`,
+	secureEventText,
 }
+
+const (
+	newEventText = `CREATE VIRTUAL TABLE event_text USING fts5(text, task_id UNINDEXED, seq UNINDEXED, tokenize='trigram');`
+	// Without this a deleted row leaves its words in the index, next to a marker saying they are gone (decision 0129).
+	secureEventText = `INSERT INTO event_text (event_text, rank) VALUES ('secure-delete', 1);`
+)
 
 type Store struct {
 	db  *sql.DB
@@ -248,7 +253,8 @@ func (s *Store) DeleteAll(ctx context.Context) error {
 		return fmt.Errorf("delete tasks: %w", err)
 	}
 	defer tx.Rollback()
-	for _, q := range []string{`DELETE FROM events`, `DELETE FROM event_text`, `DELETE FROM client_msgs`, `DELETE FROM queued_msgs`, `DELETE FROM attachments`, `DELETE FROM tasks`} {
+	// Emptying the search index row by row takes seconds per megabyte, longer than a login may take.
+	for _, q := range []string{`DELETE FROM events`, `DROP TABLE event_text`, newEventText, secureEventText, `DELETE FROM client_msgs`, `DELETE FROM queued_msgs`, `DELETE FROM attachments`, `DELETE FROM tasks`} {
 		if _, err := tx.ExecContext(ctx, q); err != nil {
 			return fmt.Errorf("delete tasks: %w", err)
 		}

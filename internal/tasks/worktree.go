@@ -222,9 +222,13 @@ func worktreeRegistered(ctx context.Context, project, dir string) (bool, error) 
 	return false, nil
 }
 
+// realOrClean resolves the links in p, or in the folder above when p itself is gone.
 func realOrClean(p string) string {
 	if r, err := filepath.EvalSymlinks(p); err == nil {
 		return r
+	}
+	if up, err := filepath.EvalSymlinks(filepath.Dir(p)); err == nil {
+		return filepath.Join(up, filepath.Base(p))
 	}
 	return filepath.Clean(p)
 }
@@ -235,15 +239,18 @@ func branchMerged(ctx context.Context, project, branch string) bool {
 	return err == nil
 }
 
-// dropWorktree removes project's worktree in dir, changes and all, then deletes branch if it is merged.
+// dropWorktree removes project's worktree in dir, changes and all, then deletes branch if it is merged. It leaves the
+// project's other worktrees alone: git worktree prune would also take those on a disk that is not connected.
 func dropWorktree(ctx context.Context, project, dir, branch string, keepBranch bool) error {
-	if _, err := os.Stat(dir); err == nil {
-		if _, err := git(ctx, project, nil, "worktree", "remove", "--force", "--", dir); err != nil {
+	listed, err := worktreeRegistered(ctx, project, dir)
+	if err != nil {
+		return err
+	}
+	if listed {
+		// Once the folder is gone, an entry an old git cannot take off the list does no harm.
+		if _, err := git(ctx, project, nil, "worktree", "remove", "--force", "--", dir); err != nil && !missing(dir) {
 			return err
 		}
-	}
-	if _, err := git(ctx, project, nil, "worktree", "prune"); err != nil {
-		return err
 	}
 	if !keepBranch && branch != "" {
 		// -d refuses a branch with commits HEAD does not have, which is what keeps unmerged work.

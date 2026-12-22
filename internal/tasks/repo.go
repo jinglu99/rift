@@ -2,9 +2,9 @@ package tasks
 
 import (
 	"context"
-	"errors"
+	"os"
+	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"rift/internal/protocol"
@@ -22,49 +22,75 @@ const (
 type projectRepo struct {
 	remote, dir string
 	expires     time.Time
+	// reading is there while git is asked, and closed once its time is up: a git that cannot be ended, as on a network
+	// disk that is gone, must not hold up every list from then on.
+	reading <-chan struct{}
 }
 
 // addRepos says in each project which repository it is in. One git has no time for keeps what was last read of it.
-func (m *Manager) addRepos(ctx context.Context, list []protocol.Project) {
-	ctx, cancel := context.WithTimeout(ctx, m.repoTimeout)
-	defer cancel()
-	var wg sync.WaitGroup
+func (m *Manager) addRepos(list []protocol.Project) {
+	var waiting []<-chan struct{}
 	slots := make(chan struct{}, repoReads)
+	m.repoMu.Lock()
 	for _, p := range list {
-		m.repoMu.Lock()
-		fresh := m.now().Before(m.repoCache[p.Path].expires)
-		m.repoMu.Unlock()
-		if fresh {
-			continue
+		r := m.repoCache[p.Path]
+		if r == nil {
+			r = &projectRepo{}
+			m.repoCache[p.Path] = r
 		}
-		wg.Go(func() {
-			slots <- struct{}{}
-			defer func() { <-slots }()
-			repo, answered := readRepo(ctx, p.Path)
-			if errors.Is(ctx.Err(), context.Canceled) {
-				return // whoever asked is gone, which says nothing about git
-			}
-			m.repoMu.Lock()
-			defer m.repoMu.Unlock()
-			if !answered {
-				repo = m.repoCache[p.Path]
-			}
-			repo.expires = m.now().Add(repoTTL)
-			m.repoCache[p.Path] = repo
-		})
+		if r.reading == nil && !m.now().Before(r.expires) {
+			m.startRead(p.Path, r, slots)
+		}
+		if r.reading != nil {
+			waiting = append(waiting, r.reading)
+		}
 	}
-	wg.Wait()
+	m.repoMu.Unlock()
+	for _, read := range waiting {
+		<-read
+	}
 	m.repoMu.Lock()
 	defer m.repoMu.Unlock()
 	for i := range list {
-		repo := m.repoCache[list[i].Path]
-		list[i].Repo, list[i].RepoDir = repo.remote, repo.dir
+		r := m.repoCache[list[i].Path]
+		list[i].Repo, list[i].RepoDir = r.remote, r.dir
 	}
 }
 
-// readRepo asks git which repository dir is in; answered is false when git had no time to say. The address may hold a
+// startRead reads the repository of the project in dir into r. Caller holds repoMu.
+func (m *Manager) startRead(dir string, r *projectRepo, slots chan struct{}) {
+	ctx, cancel := context.WithTimeout(context.Background(), m.repoTimeout)
+	r.reading = ctx.Done()
+	r.expires = m.now().Add(repoTTL)
+	go func() {
+		defer cancel()
+		var got projectRepo
+		var answered bool
+		select {
+		case slots <- struct{}{}:
+			got, answered = readRepo(ctx, dir)
+			<-slots
+		case <-ctx.Done():
+		}
+		m.repoMu.Lock()
+		defer m.repoMu.Unlock()
+		if answered {
+			r.remote, r.dir = got.remote, got.dir
+		}
+		r.reading = nil
+	}()
+}
+
+// readRepo asks git which repository dir is in; answered is false when that cannot be told now. The address may hold a
 // token, so nothing git prints, errors included, goes further than here.
 func readRepo(ctx context.Context, dir string) (repo projectRepo, answered bool) {
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return projectRepo{}, false
+	}
+	if !inRepo(real) {
+		return projectRepo{}, true
+	}
 	url, err := git(ctx, dir, nil, "config", "--get", "remote.origin.url")
 	remote := normalizeRemote(url)
 	if err != nil || remote == "" {
@@ -75,6 +101,21 @@ func readRepo(ctx context.Context, dir string) (repo projectRepo, answered bool)
 		return projectRepo{}, ctx.Err() == nil
 	}
 	return projectRepo{remote: remote, dir: strings.TrimSuffix(prefix, "/")}, true
+}
+
+// inRepo looks for a repository without git: on a Mac without the developer tools, each call of git opens a dialog
+// offering to install them.
+func inRepo(dir string) bool {
+	for {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			return true
+		}
+		up := filepath.Dir(dir)
+		if up == dir {
+			return false
+		}
+		dir = up
+	}
 }
 
 // normalizeRemote turns a git address into host/path, the same however the repository is reached: no scheme, user,
