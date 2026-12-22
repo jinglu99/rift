@@ -1,0 +1,276 @@
+import { type Place, placeKey, type SameProject, taskDir } from './sameproject';
+import { dirName, type DeviceTask } from './state';
+
+export type Grouping = 'project' | 'device' | 'none';
+export type Sorting = 'activity' | 'created' | 'name';
+export type ListView = { group: Grouping; sort: Sorting };
+export const defaultView: ListView = { group: 'project', sort: 'activity' };
+
+const CHATS = '对话';
+
+// A task in the list. project and device ('' is this one) are given only where the list around it does not say so.
+export type Row<T extends DeviceTask = DeviceTask> = {
+  task: T;
+  project?: string;
+  device?: string;
+  offline: boolean;
+  // When it was last active, or created if the list goes by that.
+  time: string;
+};
+
+export type Section<T extends DeviceTask = DeviceTask> = {
+  key: string;
+  kind: 'chats' | 'project' | 'device' | 'day';
+  // Empty for the one section of a list that has none.
+  name: string;
+  // The folders of a project that show here.
+  places?: Place[];
+  // Its device, for kind device.
+  device?: string;
+  // The devices its rows are on, for a head to name; empty when there is nothing to tell apart.
+  devices: string[];
+  rows: Row<T>[];
+  // How many rows are left out of rows, and how many there are with them.
+  more: number;
+  total: number;
+};
+
+export type SessionList<T extends DeviceTask = DeviceTask> = {
+  waiting: Row<T>[];
+  pinned: Row<T>[];
+  sections: Section<T>[];
+};
+
+export type ListInput<T extends DeviceTask> = {
+  tasks: T[];
+  archived: boolean;
+  view: ListView;
+  // Show only this device.
+  device?: string;
+  // The user's own id.
+  me: string;
+  online: (device: string) => boolean;
+  // From sameProjects, by placeKey.
+  same: Map<string, SameProject>;
+  // Projects not to show, by placeKey.
+  hidden: ReadonlySet<string>;
+  // The account's devices that can run tasks, in the order to show them.
+  order: string[];
+  deviceName: (device: string) => string;
+  // Sections that show all their rows, by key.
+  expanded: ReadonlySet<string>;
+  // The task on screen, by key.
+  open?: string | null;
+  // How many rows a section shows at first.
+  limit: number;
+  now: Date;
+};
+
+const mine = (t: DeviceTask, me: string) =>
+  !t.created_by || t.created_by === me;
+
+// needsYou: somebody else's task waits for them, and one on a device that is offline cannot be answered now.
+export function needsYou(
+  t: DeviceTask,
+  me: string,
+  online: (device: string) => boolean,
+): boolean {
+  return t.status === 'waiting' && mine(t, me) && online(t.device);
+}
+
+export const isPinned = (t: DeviceTask, me: string) =>
+  !!t.pinned_at && mine(t, me);
+
+// Chinese goes by pinyin where the platform can, else by character.
+const collator = new Intl.Collator('zh-Hans-CN', { numeric: true });
+export const byName = (a: string, b: string) => collator.compare(a, b);
+
+const newest = (a: string, b: string) => Date.parse(b) - Date.parse(a);
+
+// sessionList lays the tasks out as every client shows them (decision 0130): what needs you, what you pinned, then the
+// rest in groups, each task once.
+export function sessionList<T extends DeviceTask>(
+  p: ListInput<T>,
+): SessionList<T> {
+  const { view, me, online } = p;
+  const time = (t: T) =>
+    view.sort === 'created' ? t.created_at : t.updated_at;
+  const sorted = p.tasks
+    .filter(
+      (t) =>
+        !!t.archived === p.archived &&
+        (p.device === undefined || t.device === p.device),
+    )
+    .sort(
+      (a, b) =>
+        (view.sort === 'name' ? byName(a.title, b.title) : 0) ||
+        newest(time(a), time(b)) ||
+        newest(a.created_at, b.created_at) ||
+        (a.key < b.key ? -1 : 1),
+    );
+  const rank = (d: string) => {
+    const i = p.order.indexOf(d);
+    return i < 0 ? p.order.length : i;
+  };
+  const same = (t: T) => p.same.get(placeKey(t.device, taskDir(t)));
+  const projectOf = (t: T) =>
+    t.chat ? CHATS : (same(t)?.name ?? dirName(taskDir(t)));
+  const manyDevices = p.device === undefined && p.order.length > 1;
+  const row = (
+    t: T,
+    show: { project?: boolean; device?: boolean },
+  ): Row<T> => ({
+    task: t,
+    ...(show.project ? { project: projectOf(t) } : {}),
+    ...(show.device && manyDevices ? { device: t.device } : {}),
+    offline: !online(t.device),
+    time: time(t),
+  });
+  const both = { project: true, device: true };
+
+  const waiting = p.archived
+    ? []
+    : sorted.filter((t) => needsYou(t, me, online));
+  const pinned = p.archived
+    ? []
+    : sorted.filter((t) => isPinned(t, me) && !waiting.includes(t));
+  const top = new Set([...waiting, ...pinned]);
+  const kept = sorted.filter(
+    (t) => t.chat || !p.hidden.has(placeKey(t.device, taskDir(t))),
+  );
+  const rest = kept.filter((t) => !top.has(t));
+
+  const stays = (t: T) =>
+    t.key === p.open || (t.status === 'running' && online(t.device));
+  // all are the tasks that belong in it, tasks those of them that are not on top.
+  const section = (
+    s: Pick<Section<T>, 'key' | 'kind' | 'name' | 'places' | 'device'>,
+    { tasks, all }: { tasks: T[]; all: T[] },
+    show: { project?: boolean; device?: boolean },
+    limit = p.limit,
+  ): Section<T> => {
+    const shown = p.expanded.has(s.key)
+      ? tasks
+      : tasks.filter((t, i) => i < limit || stays(t));
+    return {
+      ...s,
+      devices: manyDevices
+        ? [...new Set((tasks.length ? tasks : all).map((t) => t.device))].sort(
+            (a, b) => rank(a) - rank(b),
+          )
+        : [],
+      rows: shown.map((t) => row(t, show)),
+      more: tasks.length - shown.length,
+      total: tasks.length,
+    };
+  };
+
+  // by puts the tasks into groups, those with the first task first. A group whose tasks are all on top still has its
+  // head: that is where a project's menu is.
+  const by = <K>(key: (t: T) => K) => {
+    const out = new Map<K, { tasks: T[]; all: T[] }>();
+    for (const t of kept) {
+      const g = out.get(key(t)) ?? { tasks: [], all: [] };
+      g.all.push(t);
+      if (!top.has(t)) g.tasks.push(t);
+      out.set(key(t), g);
+    }
+    const first = (g: { tasks: T[]; all: T[] }) =>
+      kept.indexOf(g.tasks[0] ?? g.all[0]);
+    return [...out].sort(([, a], [, b]) => first(a) - first(b));
+  };
+  const onMany = (tasks: T[]) => new Set(tasks.map((t) => t.device)).size > 1;
+
+  const sections = (): Section<T>[] => {
+    if (view.group === 'none') {
+      if (view.sort === 'name')
+        return rest.length
+          ? [
+              section(
+                { key: 'all', kind: 'day', name: '' },
+                { tasks: rest, all: rest },
+                both,
+                Infinity,
+              ),
+            ]
+          : [];
+      return by((t) => day(time(t), p.now))
+        .filter(([, g]) => g.tasks.length)
+        .map(([d, g]) =>
+          section(
+            { key: `day:${d}`, kind: 'day', name: days[d] },
+            g,
+            both,
+            Infinity,
+          ),
+        );
+    }
+    if (view.group === 'device') {
+      return by((t) => t.device)
+        .sort(([a], [b]) => rank(a) - rank(b) || byName(a, b))
+        .map(([device, g]) =>
+          section(
+            {
+              key: `dev:${device}`,
+              kind: 'device',
+              name: p.deviceName(device),
+              device,
+            },
+            g,
+            { project: true },
+          ),
+        );
+    }
+    const groups = by((t) => (t.chat ? '' : (same(t)?.key ?? taskDir(t))));
+    const chats = groups.find(([key]) => key === '')?.[1];
+    const projects = groups
+      .filter(([key]) => key !== '')
+      .map(([key, g]) => ({ key, ...g, name: projectOf(g.all[0]) }));
+    if (view.sort === 'name') projects.sort((a, b) => byName(a.name, b.name));
+    return [
+      ...(chats?.tasks.length
+        ? [
+            section({ key: 'chats', kind: 'chats', name: CHATS }, chats, {
+              device: onMany(chats.tasks),
+            }),
+          ]
+        : []),
+      ...projects.map(({ key, name, tasks, all }) =>
+        section(
+          {
+            key,
+            kind: 'project',
+            name,
+            places: same(all[0])?.places.filter(
+              (x) =>
+                !p.hidden.has(placeKey(x.device, x.path)) &&
+                (p.device === undefined || x.device === p.device),
+            ),
+          },
+          { tasks, all },
+          { device: onMany(tasks) },
+        ),
+      ),
+    ];
+  };
+
+  return {
+    waiting: waiting
+      .sort((a, b) => newest(a.updated_at, b.updated_at))
+      .map((t) => row(t, both)),
+    pinned: pinned
+      .sort((a, b) => newest(a.pinned_at ?? '', b.pinned_at ?? ''))
+      .map((t) => row(t, both)),
+    sections: sections(),
+  };
+}
+
+const days = ['今天', '昨天', '更早'];
+
+// day is 0 for today, 1 for yesterday, 2 for longer ago, by the calendar here.
+function day(iso: string, now: Date): number {
+  const t = Date.parse(iso);
+  const start = (back: number) =>
+    new Date(now.getFullYear(), now.getMonth(), now.getDate() - back).getTime();
+  return t >= start(0) ? 0 : t >= start(1) ? 1 : 2;
+}

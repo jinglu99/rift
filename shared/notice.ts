@@ -6,7 +6,10 @@ export type Notice =
   // A task's stored history, loaded when it is opened (decision 0095).
   | { kind: 'history'; task_id: string; events: Event[] }
   // The stream starts over from nothing, so the events held so far may have gaps.
-  | { kind: 'reset' };
+  | { kind: 'reset' }
+  // Every task there is has been listed since connecting: one held but not named here was deleted while away.
+  | { kind: 'synced'; task_ids: string[] }
+  | { kind: 'removed'; task_id: string };
 
 // device is '' for the device the client talks to directly, otherwise a device ID.
 export type DeviceNotice = Notice & { device: string };

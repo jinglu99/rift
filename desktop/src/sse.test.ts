@@ -29,6 +29,11 @@ function cursor() {
 
 const kinds = (got: Notice[]) => got.map((n) => n.kind);
 
+const snap = (task: string) =>
+  `event: task\ndata: {"id":"${task}","last_seq":0}\n\n`;
+const synced = 'event: synced\ndata: {}\n\n';
+const removed = (task: string) => `event: removed\ndata: {"id":"${task}"}\n\n`;
+
 describe('EventCursor', () => {
   it('decodes frames split across chunks', () => {
     const { c, got } = cursor();
@@ -64,6 +69,44 @@ describe('EventCursor', () => {
     c.connected();
     c.feed(ev('t1', 1));
     expect(kinds(got)).toEqual(['reset', 'event', 'reset', 'event']);
+  });
+
+  it('says which tasks a connection listed, once they all came', () => {
+    const { c, got } = cursor();
+    c.connected();
+    c.feed(snap('t1') + snap('t2') + synced + ev('t1', 1) + ev('t2', 1));
+    expect(kinds(got)).toEqual([
+      'reset',
+      'task',
+      'task',
+      'synced',
+      'event',
+      'event',
+    ]);
+    expect(got[3]).toEqual({ kind: 'synced', task_ids: ['t1', 't2'] });
+
+    // t1 was deleted while the connection was down: the next one does not ask for it any more.
+    c.connected();
+    c.feed(snap('t2') + synced);
+    expect(got.at(-1)).toEqual({ kind: 'synced', task_ids: ['t2'] });
+    expect(c.since()).toBe('t2:1');
+  });
+
+  it('does not count what a connection that broke off had listed', () => {
+    const { c, got } = cursor();
+    c.connected();
+    c.feed(snap('t1'));
+    c.connected();
+    c.feed(snap('t2') + synced);
+    expect(got.at(-1)).toEqual({ kind: 'synced', task_ids: ['t2'] });
+  });
+
+  it('passes on a deletion and forgets the task', () => {
+    const { c, got } = cursor();
+    c.connected();
+    c.feed(snap('t1') + synced + ev('t1', 1) + removed('t1'));
+    expect(got.at(-1)).toEqual({ kind: 'removed', task_id: 't1' });
+    expect(c.since()).toBe('');
   });
 
   it('loads a task page by page and asks the next connection only for newer events', async () => {

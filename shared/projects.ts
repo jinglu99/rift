@@ -11,7 +11,8 @@ export function letterIcon(name: string): { letter: string; tone: number } {
   return { letter: first ? first.toUpperCase() : '?', tone: sum % TONES };
 }
 
-const tail = (path: string) =>
+// The last two folders of a path, enough to tell projects of one name apart.
+export const pathTail = (path: string) =>
   path
     .replace(/[\\/]+$/, '')
     .split(/[\\/]/)
@@ -25,7 +26,7 @@ export function projectLabels(projects: Project[]): Map<string, string> {
   return new Map(
     projects.map((p) => [
       p.path,
-      (count.get(p.name) ?? 0) > 1 ? `${p.name} · ${tail(p.path)}` : p.name,
+      (count.get(p.name) ?? 0) > 1 ? `${p.name} · ${pathTail(p.path)}` : p.name,
     ]),
   );
 }

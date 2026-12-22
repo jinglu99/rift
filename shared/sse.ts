@@ -1,5 +1,5 @@
 import type { Notice } from './notice';
-import type { Event, Task } from './types';
+import type { Event, Task, TaskRemoved } from './types';
 
 // Page fetches a task's stored events after since, at most limit of them (GET /v1/tasks/{id}/events).
 export type Page = (
@@ -20,6 +20,8 @@ export class EventCursor {
   // Counts connections, so a load that a reconnect raced with can tell.
   private generation = 0;
   private fresh = true;
+  // Tasks sent since connecting; synced says when that is all of them (decision 0129).
+  private listed = new Set<string>();
 
   constructor(private onNotice: (n: Notice) => void) {}
 
@@ -32,6 +34,7 @@ export class EventCursor {
   connected() {
     this.buf = '';
     this.generation++;
+    this.listed.clear();
     if (this.fresh) {
       this.fresh = false;
       this.onNotice({ kind: 'reset' });
@@ -84,7 +87,17 @@ export class EventCursor {
     }
     if (!data) return;
     if (name === 'task') {
-      this.onNotice({ kind: 'task', task: JSON.parse(data) as Task });
+      const task = JSON.parse(data) as Task;
+      this.listed.add(task.id);
+      this.onNotice({ kind: 'task', task });
+    } else if (name === 'synced') {
+      for (const id of this.seqs.keys())
+        if (!this.listed.has(id)) this.seqs.delete(id);
+      this.onNotice({ kind: 'synced', task_ids: [...this.listed] });
+    } else if (name === 'removed') {
+      const { id } = JSON.parse(data) as TaskRemoved;
+      this.seqs.delete(id);
+      this.onNotice({ kind: 'removed', task_id: id });
     } else if (name === 'event') {
       const ev = JSON.parse(data) as Event;
       if (ev.seq <= (this.seqs.get(ev.task_id) ?? 0)) return;

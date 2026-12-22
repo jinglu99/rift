@@ -26,6 +26,10 @@ export type State = {
   events: Record<string, Event[]>;
   // Tasks whose stored history has been loaded; events of others are only what arrived live.
   loaded: Record<string, true>;
+  // Tasks deleted since this client started, for one that was open at the time.
+  gone: Record<string, true>;
+  // Devices that have answered since this client started: what they say goes before what was last seen of them.
+  heard: Record<string, true>;
 };
 
 export const initialState: State = {
@@ -34,6 +38,8 @@ export const initialState: State = {
   tasks: {},
   events: {},
   loaded: {},
+  gone: {},
+  heard: {},
 };
 
 // ofDevice says whether a task key belongs to device.
@@ -56,9 +62,38 @@ function merge(a: Event[], b: Event[]): Event[] {
   return out;
 }
 
+// drop takes tasks out of the list with everything kept about them.
+function drop(s: State, keys: string[]): State {
+  if (keys.length === 0) return s;
+  const out = new Set(keys);
+  const rest = <T>(rec: Record<string, T>) =>
+    Object.fromEntries(Object.entries(rec).filter(([k]) => !out.has(k)));
+  return {
+    ...s,
+    tasks: rest(s.tasks),
+    events: rest(s.events),
+    loaded: rest(s.loaded),
+  };
+}
+
+const gone = (s: State, keys: string[]): State =>
+  keys.length === 0
+    ? s
+    : {
+        ...drop(s, keys),
+        gone: {
+          ...s.gone,
+          ...Object.fromEntries(keys.map((k) => [k, true as const])),
+        },
+      };
+
 export type Action =
   | { type: 'notice'; notice: DeviceNotice }
-  | { type: 'connection'; connection: Connection };
+  | { type: 'connection'; connection: Connection }
+  // Tasks of other devices as this client last saw them, for while those are offline (decision 0130).
+  | { type: 'restore'; tasks: DeviceTask[] }
+  // The device is no longer one of the account's.
+  | { type: 'forget'; device: string };
 
 export function reduce(s: State, a: Action): State {
   if (a.type === 'connection') {
@@ -68,15 +103,29 @@ export function reduce(s: State, a: Action): State {
       everConnected: s.everConnected || a.connection === 'up',
     };
   }
+  if (a.type === 'restore') {
+    const add = a.tasks.filter((t) => !s.heard[t.device]);
+    return {
+      ...s,
+      tasks: { ...s.tasks, ...Object.fromEntries(add.map((t) => [t.key, t])) },
+    };
+  }
+  if (a.type === 'forget')
+    return drop(
+      s,
+      Object.keys(s.tasks).filter((k) => ofDevice(k, a.device)),
+    );
   const n = a.notice;
   if (n.kind === 'task') {
     const key = taskKey(n.device, n.task.id);
     const old = s.tasks[key];
     // A snapshot replayed after a reconnect may be older than one already applied.
     if (old && old.last_seq > n.task.last_seq) return s;
+    const { [key]: back, ...rest } = s.gone;
     return {
       ...s,
       tasks: { ...s.tasks, [key]: { ...n.task, device: n.device, key } },
+      gone: back ? rest : s.gone,
     };
   }
   if (n.kind === 'reset') {
@@ -84,10 +133,22 @@ export function reduce(s: State, a: Action): State {
       ...s,
       events: without(s.events, n.device),
       loaded: without(s.loaded, n.device),
+      heard: { ...s.heard, [n.device]: true },
     };
+  }
+  if (n.kind === 'removed') return gone(s, [taskKey(n.device, n.task_id)]);
+  if (n.kind === 'synced') {
+    const listed = new Set(n.task_ids.map((id) => taskKey(n.device, id)));
+    return gone(
+      s,
+      Object.keys(s.tasks).filter(
+        (k) => ofDevice(k, n.device) && !listed.has(k),
+      ),
+    );
   }
   if (n.kind === 'history') {
     const key = taskKey(n.device, n.task_id);
+    if (s.gone[key]) return s;
     return {
       ...s,
       events: { ...s.events, [key]: merge(n.events, s.events[key] ?? []) },
@@ -96,6 +157,7 @@ export function reduce(s: State, a: Action): State {
   }
   const ev = n.event;
   const key = taskKey(n.device, ev.task_id);
+  if (s.gone[key]) return s;
   const list = s.events[key] ?? [];
   if (list.length > 0 && list[list.length - 1].seq >= ev.seq) return s;
   const next = { ...s, events: { ...s.events, [key]: [...list, ev] } };
