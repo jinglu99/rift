@@ -1,5 +1,5 @@
 {
-  "rev": 1,
+  "rev": 2,
   "blocks": [
     {
       "id": "oqvrssgw5ko.1",
@@ -20,7 +20,47 @@
       "inline": [
         {
           "id": "oqvrssgw5ko.22",
-          "text": "这是问题都答完之后的完整设计。第 1–7 节是你会看到和用到的，第 8 节折叠起来的给写代码的人看，可以不读，最后一节请你批准。标了“你定的”“你选的”是你的决定，没标的都是我的判断，哪句不对就在那句旁边评论。"
+          "text": "这是问题都答完之后的完整设计。第 1–7 节是你会看到和用到的，第 8 节折叠起来的给写代码的人看，可以不读，"
+        },
+        {
+          "id": "oqvrssgw5ko.13724",
+          "text": "最后一节是批准的记录"
+        },
+        {
+          "id": "oqvrssgw5ko.85",
+          "text": "。标了“你定的”“你选的”是你的决定，没标的都是我的判断，哪句不对就在那句旁边评论。"
+        }
+      ]
+    },
+    {
+      "id": "oqvrssgw5ko.13734",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "oqvrssgw5ko.13735",
+          "text": "2026-12-22 已照这份做完，分四步合进 "
+        },
+        {
+          "id": "oqvrssgw5ko.13759",
+          "text": "dev",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "oqvrssgw5ko.13762",
+          "text": "。和原来写的不一样的地方已经直接改在下面；怎么实现的、做的时候定了什么，见 "
+        },
+        {
+          "id": "oqvrssgw5ko.13800",
+          "text": "docs/plans/session-management.md",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "oqvrssgw5ko.13832",
+          "text": " 和决策 0129、0130。"
         }
       ]
     },
@@ -3738,17 +3778,6 @@
                           }
                         },
                         {
-                          "id": "oqvrssgw5ko.7565",
-                          "text": "、"
-                        },
-                        {
-                          "id": "oqvrssgw5ko.7566",
-                          "text": "implicit/<id>.pb",
-                          "marks": {
-                            "code": true
-                          }
-                        },
-                        {
                           "id": "oqvrssgw5ko.7582",
                           "text": "，和共用的 "
                         },
@@ -3761,7 +3790,37 @@
                         },
                         {
                           "id": "oqvrssgw5ko.7613",
-                          "text": " 里那一行（里面有标题和预览）。ID 先确认是 UUID 再拼路径。"
+                          "text": " "
+                        },
+                        {
+                          "id": "oqvrssgw5ko.13847",
+                          "text": "里那一行（里面有标题和预览），还有 "
+                        },
+                        {
+                          "id": "oqvrssgw5ko.13865",
+                          "text": "jetbox_summaries_proto.pb",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "oqvrssgw5ko.13890",
+                          "text": " 里它的那一条（里面有标题，做的时候才查到）。"
+                        },
+                        {
+                          "id": "oqvrssgw5ko.13913",
+                          "text": "implicit/",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "oqvrssgw5ko.13922",
+                          "text": " 里没有会话内容，文件名也对不上，不删。"
+                        },
+                        {
+                          "id": "oqvrssgw5ko.7629",
+                          "text": "ID 先确认是 UUID 再拼路径。"
                         },
                         {
                           "id": "oqvrssgw5ko.7647",
@@ -4004,7 +4063,15 @@
                       "inline": [
                         {
                           "id": "oqvrssgw5ko.8235",
-                          "text": "批量操作由客户端逐个调用，每台设备同时最多 4 个，显示完成了几个。中途设备离线或某个失败，已经做完的不回退，没做成的留在表里、保持勾选，写上原因。离开设置页也会做完，结果用右上角的提示告诉你。"
+                          "text": "批量操作由客户端逐个调用，每台设备同时最多 4 个，显示完成了几个。中途设备离线或某个失败，已经做完的不回退，没做成的留在表里、保持勾选，写上原因。离开设置页也会做完，"
+                        },
+                        {
+                          "id": "oqvrssgw5ko.13942",
+                          "text": "结果用底部的提示告诉你"
+                        },
+                        {
+                          "id": "oqvrssgw5ko.8331",
+                          "text": "。"
                         }
                       ]
                     }
@@ -4874,166 +4941,46 @@
               ]
             },
             {
-              "id": "oqvrssgw5ko.10163",
+              "id": "oqvrssgw5ko.13953",
               "type": "paragraph",
               "inline": [
                 {
-                  "id": "oqvrssgw5ko.10164",
+                  "id": "oqvrssgw5ko.13954",
                   "text": "设计稿放哪：",
                   "marks": {
                     "bold": true
                   }
                 },
                 {
-                  "id": "oqvrssgw5ko.10170",
-                  "text": "负责人 2026-12-22 定了放回仓库的 "
+                  "id": "oqvrssgw5ko.13960",
+                  "text": "仓库的 "
                 },
                 {
-                  "id": "oqvrssgw5ko.10193",
+                  "id": "oqvrssgw5ko.13964",
                   "text": "design/<类型>/<id>/",
                   "marks": {
                     "code": true
                   }
                 },
                 {
-                  "id": "oqvrssgw5ko.10210",
-                  "text": "，用 "
-                },
-                {
-                  "id": "oqvrssgw5ko.10213",
-                  "text": "make design-import",
-                  "marks": {
-                    "code": true
-                  }
-                },
-                {
-                  "id": "oqvrssgw5ko.10231",
-                  "text": " 和 "
-                },
-                {
-                  "id": "oqvrssgw5ko.10234",
-                  "text": "make design-export",
-                  "marks": {
-                    "code": true
-                  }
-                },
-                {
-                  "id": "oqvrssgw5ko.10252",
-                  "text": " 同 Artideck 同步（决策 0128，在 "
-                },
-                {
-                  "id": "oqvrssgw5ko.10277",
-                  "text": "cindy/zealous-goodall",
-                  "marks": {
-                    "code": true
-                  }
-                },
-                {
-                  "id": "oqvrssgw5ko.10298",
-                  "text": " 分支上，还没合进 "
-                },
-                {
-                  "id": "oqvrssgw5ko.10308",
-                  "text": "dev",
-                  "marks": {
-                    "code": true
-                  }
-                },
-                {
-                  "id": "oqvrssgw5ko.10311",
-                  "text": "）。它合进 "
-                },
-                {
-                  "id": "oqvrssgw5ko.10317",
-                  "text": "dev",
-                  "marks": {
-                    "code": true
-                  }
-                },
-                {
-                  "id": "oqvrssgw5ko.10320",
-                  "text": " 之后先变基，再动设计稿。"
+                  "id": "oqvrssgw5ko.13981",
+                  "text": "，用 Open Artifacts 改，改完和代码一起提交（决策 0128）。"
                 }
               ]
             },
             {
-              "id": "oqvrssgw5ko.10333",
+              "id": "oqvrssgw5ko.14020",
               "type": "paragraph",
               "inline": [
                 {
-                  "id": "oqvrssgw5ko.10334",
-                  "text": "变基之前，工作区里的 ",
-                  "marks": {
-                    "bold": true
-                  }
-                },
-                {
-                  "id": "oqvrssgw5ko.10345",
-                  "text": ".artideck",
-                  "marks": {
-                    "bold": true,
-                    "code": true
-                  }
-                },
-                {
-                  "id": "oqvrssgw5ko.10354",
-                  "text": " 不要动：",
-                  "marks": {
-                    "bold": true
-                  }
-                },
-                {
-                  "id": "oqvrssgw5ko.10359",
-                  "text": "里面暂存着一批删除，不是这次的改动，不提交也不还原。提交时只带自己的路径（"
-                },
-                {
-                  "id": "oqvrssgw5ko.10396",
-                  "text": "git commit -- <路径>",
-                  "marks": {
-                    "code": true
-                  }
-                },
-                {
-                  "id": "oqvrssgw5ko.10414",
-                  "text": "），不要 "
-                },
-                {
-                  "id": "oqvrssgw5ko.10419",
-                  "text": "git add -A",
-                  "marks": {
-                    "code": true
-                  }
-                },
-                {
-                  "id": "oqvrssgw5ko.10429",
-                  "text": "，也不要运行 "
-                },
-                {
-                  "id": "oqvrssgw5ko.10436",
-                  "text": "adeck start",
-                  "marks": {
-                    "code": true
-                  }
-                },
-                {
-                  "id": "oqvrssgw5ko.10447",
-                  "text": "，它会再去搬别的工作区。"
-                }
-              ]
-            },
-            {
-              "id": "oqvrssgw5ko.10459",
-              "type": "paragraph",
-              "inline": [
-                {
-                  "id": "oqvrssgw5ko.10460",
+                  "id": "oqvrssgw5ko.14021",
                   "text": "总览画板 ",
                   "marks": {
                     "bold": true
                   }
                 },
                 {
-                  "id": "oqvrssgw5ko.10465",
+                  "id": "oqvrssgw5ko.14026",
                   "text": "design-overview",
                   "marks": {
                     "bold": true,
@@ -5041,19 +4988,8 @@
                   }
                 },
                 {
-                  "id": "oqvrssgw5ko.10480",
-                  "text": " 做完要更新（决策 0106）。先运行 "
-                },
-                {
-                  "id": "oqvrssgw5ko.10500",
-                  "text": "make design-import ID=artboard/design-overview FORCE=1",
-                  "marks": {
-                    "code": true
-                  }
-                },
-                {
-                  "id": "oqvrssgw5ko.10554",
-                  "text": "，因为仓库外那份比仓库里的旧，缺决策 0123 加的 8 个文件；改完导出，和代码一起提交。"
+                  "id": "oqvrssgw5ko.14041",
+                  "text": " 做完要更新（决策 0106）。"
                 }
               ]
             }
@@ -5439,67 +5375,45 @@
               ]
             },
             {
-              "id": "oqvrssgw5ko.11360",
+              "id": "oqvrssgw5ko.14057",
               "type": "paragraph",
               "inline": [
                 {
-                  "id": "oqvrssgw5ko.11361",
-                  "text": "画板和这份文档现在存在仓库外（"
+                  "id": "oqvrssgw5ko.14058",
+                  "text": "画板和这份文档在仓库的 "
                 },
                 {
-                  "id": "oqvrssgw5ko.11376",
-                  "text": "~/.artideck/projects/-Users-bytedance-personal-projects-rift/artifacts/",
+                  "id": "oqvrssgw5ko.14070",
+                  "text": "design/artboard/session-list/",
                   "marks": {
                     "code": true
                   }
                 },
                 {
-                  "id": "oqvrssgw5ko.11447",
-                  "text": "）。批准后先写一个指针文件 "
+                  "id": "oqvrssgw5ko.14099",
+                  "text": "、"
                 },
                 {
-                  "id": "oqvrssgw5ko.11461",
+                  "id": "oqvrssgw5ko.14100",
+                  "text": "design/document/session-management/",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "oqvrssgw5ko.14135",
+                  "text": "，指针文件是 "
+                },
+                {
+                  "id": "oqvrssgw5ko.14142",
                   "text": "docs/artideck/specs/2026-12-22-session-management-design.md",
                   "marks": {
                     "code": true
                   }
                 },
                 {
-                  "id": "oqvrssgw5ko.11520",
-                  "text": "，格式同那个目录里的其他文件；决策 0128 合进 "
-                },
-                {
-                  "id": "oqvrssgw5ko.11546",
-                  "text": "dev",
-                  "marks": {
-                    "code": true
-                  }
-                },
-                {
-                  "id": "oqvrssgw5ko.11549",
-                  "text": " 后，把画板和这份文档用 "
-                },
-                {
-                  "id": "oqvrssgw5ko.11562",
-                  "text": "make design-export ID=…",
-                  "marks": {
-                    "code": true
-                  }
-                },
-                {
-                  "id": "oqvrssgw5ko.11585",
-                  "text": " 导出到 "
-                },
-                {
-                  "id": "oqvrssgw5ko.11590",
-                  "text": "design/",
-                  "marks": {
-                    "code": true
-                  }
-                },
-                {
-                  "id": "oqvrssgw5ko.11597",
-                  "text": "，一起提交。"
+                  "id": "oqvrssgw5ko.14201",
+                  "text": "。"
                 }
               ]
             }

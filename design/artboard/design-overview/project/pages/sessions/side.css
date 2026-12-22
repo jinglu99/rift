@@ -1,0 +1,34 @@
+/* The left sidebar since decision 0130: device filter, display menu, 等你处理 and 置顶 on top, then groups.
+   Everything is under .s2, so the boards' own desktop.css keeps drawing the rest. */
+.s2 .side-top { padding: 4px 12px 4px; gap: 2px; }
+.s2 .side-btn { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: var(--radius-control); color: var(--color-text-secondary); font: 400 13px/18px var(--font-body); }
+.s2 .side-btn kbd { margin-left: auto; font: 400 11px/16px var(--font-mono); opacity: 0.6; }
+.s2 .fchips { display: flex; flex-wrap: nowrap; gap: 4px; padding: 6px 8px 2px; overflow: hidden; -webkit-mask-image: linear-gradient(to right, #000 82%, transparent); mask-image: linear-gradient(to right, #000 82%, transparent); }
+.s2 .fchip { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: var(--radius-pill); border: 0.5px solid var(--color-separator); font: 400 11.5px/16px var(--font-mono); color: var(--color-text-secondary); white-space: nowrap; }
+.s2 .fchip b { font-weight: 400; max-width: 84px; overflow: hidden; text-overflow: ellipsis; }
+.s2 .fchip.on { background: var(--color-cta); border-color: var(--color-cta); color: var(--color-cta-text); font: 500 12px/16px var(--font-body); }
+.s2 .fchip.on b { font-weight: 500; }
+.s2 .fchip.off { color: var(--color-text-tertiary); }
+.s2 .lhead { display: flex; align-items: center; gap: 6px; padding: 8px 8px 0; font: 600 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+.s2 .lhead .disp { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px; border-radius: 6px; font: 500 12px/16px var(--font-body); color: var(--color-text-secondary); }
+.s2 .sec { align-items: center; padding: 12px 8px 4px; }
+.s2 .sec .chev { display: grid; place-items: center; width: 12px; color: var(--color-text-tertiary); }
+.s2 .sec .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s2 .sec.dev, .s2 .sec.top { color: var(--color-text-secondary); }
+.s2 .sec .cnt { margin-left: auto; font: 400 11px/16px var(--font-body); color: var(--color-text-tertiary); white-space: nowrap; }
+.s2 .sec .st { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font: 400 11px/16px var(--font-body); color: var(--color-text-tertiary); white-space: nowrap; }
+.s2 .pi { flex: none; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 4px; font: 600 9px/14px var(--font-body); color: #fff; }
+.s2 .pi.t0 { background: var(--color-auto); }
+.s2 .pi.t1 { background: var(--color-done); }
+.s2 .pi.t2 { background: var(--color-awaiting); }
+.s2 .pi.t3 { background: var(--color-attention); }
+.s2 .pi.t4 { background: var(--color-text-secondary); }
+.s2 .devtag { display: inline-flex; align-items: center; gap: 4px; font: 400 11px/16px var(--font-mono); color: var(--color-text-secondary); white-space: nowrap; }
+.s2 .devtag b { font-weight: 400; max-width: 104px; overflow: hidden; text-overflow: ellipsis; }
+.s2 .devtag.off { color: var(--color-text-tertiary); }
+.s2 .nd.hollow, .s2 .devtag.off .nd { background: transparent; box-shadow: inset 0 0 0 1px var(--color-border-strong); }
+.s2 .item .s .sep { color: var(--color-text-tertiary); }
+.s2 .item .time { display: inline-flex; align-items: center; gap: 3px; }
+.s2 .pinned { display: inline-grid; place-items: center; height: 18px; color: var(--color-text-tertiary); }
+.s2 .none { padding: 14px 8px; font: 400 12px/18px var(--font-body); color: var(--color-text-tertiary); }
+.s2 .foot-row .cnt { margin-left: auto; font: 400 12px/18px var(--font-body); color: var(--color-text-tertiary); }

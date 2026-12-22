@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>文档 · session-management</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./_ryugi.css">
+<link rel="stylesheet" href="./pages/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+
+  html, body { margin: 0; background: var(--color-bg); color: var(--color-text); font-family: var(--font-body); }
+  .card { padding: 32px 36px 36px; }
+  .top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .chip { font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: var(--radius-pill); background: var(--color-fill); color: var(--color-text-secondary); }
+  .chip.done { color: var(--color-done); background: var(--color-diff-add); }
+  .id { font-family: var(--font-mono); font-size: 12px; color: var(--color-text-tertiary); }
+  h1 { font-size: 22px; line-height: 30px; margin: 0 0 8px; font-weight: 600; }
+  .goal { font-size: 14px; line-height: 22px; color: var(--color-text-secondary); margin: 0 0 20px; }
+  h2 { font-size: 12px; letter-spacing: .04em; color: var(--color-text-tertiary); font-weight: 500; margin: 20px 0 8px; }
+  ul { margin: 0; padding-left: 18px; }
+  li { font-size: 14px; line-height: 22px; margin: 2px 0; }
+  .meta { display: grid; grid-template-columns: 72px 1fr; gap: 6px 12px; font-size: 13px; line-height: 20px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--color-separator); }
+  .meta dt { color: var(--color-text-tertiary); }
+  .meta dd { margin: 0; }
+  code { font-family: var(--font-mono); font-size: 12px; background: var(--color-code); padding: 1px 5px; border-radius: var(--radius-micro); }
+
+</style>
+</helmet>
+<div class="card" id="card"><div class="top"><span class="chip done">已实现（2026-12-22，决策 0129、0130）</span><span class="id">document/session-management</span></div><h1>会话管理：任务和对话能删除，列表按项目分组，设置里批量管理</h1><p class="goal">打开 Rift 先看到等你处理的和置顶的；同一个项目在几台设备上的会话放在一起；不要的能真的删掉。</p><h2>已定</h2><ul><li>列表最上面是“等你处理”和“置顶”，下面默认按项目分组，可以换成按设备或不分组，按最近活动、创建时间或名称排序；每组先显示 5 个，手机 3 个</li><li>几台设备上的项目按 git 仓库认成同一个，没有仓库的按名称，也能在项目设置里手动指定</li><li>删除后不能恢复：对话连同它的文件夹一起删，项目里的文件和 Claude Code 自己的会话记录不动；运行中和等你处理的不能删</li><li>设置里的“任务和对话”：筛选、全选、批量删除和归档，点标题看记录</li><li>设备离线时列表还在、灰着显示，重启应用后也在；网页版不留</li></ul><dl class="meta"><dt>技术方案</dt><dd>docs/plans/session-management.md · 决策 0129、0130</dd><dt>界面</dt><dd>「桌面端 · 任务」的左侧栏和删除两组；「桌面端 · 设置」的任务和对话、项目子页；「手机端」的首页和长按任务</dd></dl></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":640,"height":557}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>
