@@ -32,6 +32,8 @@ func TestSearchEndpoint(t *testing.T) {
 		{"both, newest first", search("收到"), []string{other.ID, task.ID}},
 		{"this project", search("登录", "&workdir="+url.QueryEscape(e.workdir)), []string{task.ID}},
 		{"another project", search("登录", "&workdir=/elsewhere"), nil},
+		{"a group of projects", search("登录", "&workdir=/elsewhere&workdir="+url.QueryEscape(e.workdir)), []string{task.ID}},
+		{"an empty project is every project", search("登录", "&workdir="), []string{task.ID}},
 		{"no match", search("数据库"), nil},
 		{"limit", search("收到", "&limit=1"), []string{other.ID}},
 	} {
@@ -60,6 +62,7 @@ func TestSearchEndpoint(t *testing.T) {
 		{"zero limit", search("x", "&limit=0"), "limit"},
 		{"bad limit", search("x", "&limit=abc"), "limit"},
 		{"limit too big", search("x", "&limit=101"), "limit"},
+		{"too many projects", search("x", strings.Repeat("&workdir=/w", 101)), "项目"},
 	} {
 		var er protocol.ErrorResponse
 		if code := e.do(t, "GET", c.path, nil, &er); code != http.StatusBadRequest || !strings.Contains(er.Error, c.errText) {

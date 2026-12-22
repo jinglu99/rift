@@ -26,6 +26,7 @@ func (s Services) search(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, []protocol.TaskSearchHit{})
 		return
 	}
-	hits, err := s.Tasks.Search(r.Context(), creator(p), q.Get("q"), q.Get("workdir"), limit)
+	// Given more than once, workdir names every folder of one project group on this device (decision 0130).
+	hits, err := s.Tasks.Search(r.Context(), creator(p), q.Get("q"), q["workdir"], limit)
 	reply(w, http.StatusOK, hits, err)
 }

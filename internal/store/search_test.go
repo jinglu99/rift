@@ -53,24 +53,35 @@ func TestSearchTasks(t *testing.T) {
 		protocol.Event{Type: protocol.EventAssistantText, Text: "子 agent 说登录", ParentToolUseID: "toolu_1"},
 		protocol.Event{Type: protocol.EventTextDelta, Text: "登录"})
 	seed(t, s, "other", "别的事", "/a", user("登录页 axb"))
+	tree := newTask("tree")
+	tree.Title, tree.Workdir, tree.WorktreeOf = "树里的任务", "/trees/x", "/a"
+	if _, err := s.CreateTask(ctx, tree); err != nil {
+		t.Fatal(err)
+	}
 
 	for _, c := range []struct {
-		name, q, workdir string
-		want             []string
+		name, q  string
+		workdirs []string
+		want     []string
 	}{
-		{"title", "修复", "", []string{"login"}},
-		{"conversation, newest first", "登录", "", []string{"other", "login"}},
-		{"one project", "登录", "/a", []string{"other", "login"}},
-		{"other project", "登录", "/b", []string{}},
-		{"ascii case", "login", "", []string{"login"}},
-		{"three chars use the index", "实现登录", "", []string{"login"}},
-		{"percent is literal", "100%", "", []string{"web"}},
-		{"underscore is literal", "a_b", "", []string{}},
-		{"no match", "数据库", "", []string{}},
-		{"tool output is not searched", "secret-output", "", []string{}},
-		{"sub-agent text is not searched", "子 agent", "", []string{}},
+		{"title", "修复", nil, []string{"login"}},
+		{"conversation, newest first", "登录", nil, []string{"other", "login"}},
+		{"one project", "登录", []string{"/a"}, []string{"other", "login"}},
+		{"other project", "登录", []string{"/b"}, []string{}},
+		{"several projects", "登录", []string{"/b", "/a"}, []string{"other", "login"}},
+		{"a worktree belongs to its project", "树里", []string{"/a"}, []string{"tree"}},
+		{"and is found by its own folder", "树里", []string{"/trees/x"}, []string{"tree"}},
+		{"an empty folder is no folder", "树里", []string{""}, []string{"tree"}},
+		{"nor does it widen the search", "登录", []string{"", "/b"}, []string{}},
+		{"ascii case", "login", nil, []string{"login"}},
+		{"three chars use the index", "实现登录", nil, []string{"login"}},
+		{"percent is literal", "100%", nil, []string{"web"}},
+		{"underscore is literal", "a_b", nil, []string{}},
+		{"no match", "数据库", nil, []string{}},
+		{"tool output is not searched", "secret-output", nil, []string{}},
+		{"sub-agent text is not searched", "子 agent", nil, []string{}},
 	} {
-		hits, err := s.SearchTasks(ctx, "", c.q, c.workdir, 50)
+		hits, err := s.SearchTasks(ctx, "", c.q, c.workdirs, 50)
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
@@ -79,16 +90,16 @@ func TestSearchTasks(t *testing.T) {
 		}
 	}
 
-	hits, _ := s.SearchTasks(ctx, "", "登录", "/a", 50)
+	hits, _ := s.SearchTasks(ctx, "", "登录", []string{"/a"}, 50)
 	h := hits[1]
 	if !h.TitleMatch || h.Seq != 2 || h.Matches != 1 || h.Snippet != "已经实现登录功能，测试通过" {
 		t.Fatalf("hit %+v", h)
 	}
-	hits, _ = s.SearchTasks(ctx, "", "修复", "", 50)
+	hits, _ = s.SearchTasks(ctx, "", "修复", nil, 50)
 	if h := hits[0]; !h.TitleMatch || h.Seq != 0 || h.Snippet != "" {
 		t.Fatalf("title hit %+v", h)
 	}
-	if hits, _ := s.SearchTasks(ctx, "", "登录", "", 1); len(hits) != 1 {
+	if hits, _ := s.SearchTasks(ctx, "", "登录", nil, 1); len(hits) != 1 {
 		t.Fatalf("limit: %v", ids(hits))
 	}
 }
@@ -129,7 +140,7 @@ func TestSearchIndexBackfillsOldEvents(t *testing.T) {
 	db.Close()
 
 	s := open(t, path)
-	hits, err := s.SearchTasks(ctx, "", "很早以前", "", 50)
+	hits, err := s.SearchTasks(ctx, "", "很早以前", nil, 50)
 	if err != nil {
 		t.Fatal(err)
 	}

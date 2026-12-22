@@ -63,6 +63,8 @@ type Task struct {
 	ContextMaxTokens int64 `json:"context_max_tokens,omitempty"`
 	// AgentHome is the config folder the agent runs with when it is not the agent's own; kept so a resume finds the conversation.
 	AgentHome string `json:"-"`
+	// PinnedAt is when the task's creator pinned it to the top of task lists; empty means not pinned (decision 0130).
+	PinnedAt string `json:"pinned_at,omitempty"`
 }
 
 type EventType string
@@ -348,6 +350,11 @@ type SetTitleRequest struct {
 	Title string `json:"title"`
 }
 
+// SetPinnedRequest pins a task to the top of task lists or takes it down again (decision 0130).
+type SetPinnedRequest struct {
+	Pinned bool `json:"pinned"`
+}
+
 // ArchiveTaskRequest is the optional body of POST /v1/tasks/{id}/archive. A chat is archived only with
 // DeleteChatFolder, so a client that does not know archiving deletes the chat's folder cannot do it unasked.
 type ArchiveTaskRequest struct {
@@ -365,6 +372,33 @@ type WorktreeStatus struct {
 	BranchMerged bool `json:"branch_merged"`
 	// Blocker says why the worktree cannot be deleted now.
 	Blocker string `json:"blocker,omitempty"`
+}
+
+// FolderState is what became of a folder when its task was deleted.
+type FolderState string
+
+const (
+	FolderDeleted FolderState = "deleted"
+	FolderKept    FolderState = "kept"
+	FolderFailed  FolderState = "failed"
+)
+
+// FolderOutcome is what became of a deleted task's folder; Reason says why it is still there.
+type FolderOutcome struct {
+	State  FolderState `json:"state"`
+	Reason string      `json:"reason,omitempty"`
+}
+
+// DeleteTaskResponse answers DELETE /v1/tasks/{id} (decision 0129): ChatFolder is set when a chat's folder was still
+// there, Worktree when the request asked for the worktree to go too.
+type DeleteTaskResponse struct {
+	ChatFolder *FolderOutcome `json:"chat_folder,omitempty"`
+	Worktree   *FolderOutcome `json:"worktree,omitempty"`
+}
+
+// TaskRemoved is the event stream's removed frame: the task was deleted.
+type TaskRemoved struct {
+	ID string `json:"id"`
 }
 
 // ArchiveTasksRequest archives every finished task in one project (POST /v1/tasks/archive).
@@ -427,6 +461,24 @@ type TestAgentEnvResponse struct {
 	ElapsedMS int64    `json:"elapsed_ms,omitempty"`
 }
 
+// GroupMode is how a project finds its group among the projects of every device (decision 0130).
+type GroupMode string
+
+const (
+	// GroupAuto goes by the repository, then by name.
+	GroupAuto  GroupMode = "auto"
+	GroupAlone GroupMode = "alone"
+	// GroupWith is the group of the project DeviceID and Path name.
+	GroupWith GroupMode = "with"
+)
+
+// ProjectGroup says which projects task lists show this one together with.
+type ProjectGroup struct {
+	Mode     GroupMode `json:"mode"`
+	DeviceID string    `json:"device_id,omitempty"`
+	Path     string    `json:"path,omitempty"`
+}
+
 // Project is an allowlisted directory with its settings (decision 0040).
 type Project struct {
 	Path string `json:"path"`
@@ -438,6 +490,11 @@ type Project struct {
 	AgentStartupEnv map[AgentKind]AgentStartupEnv `json:"agent_startup_env,omitempty"`
 	// LastUsedAt is when the latest task in this directory was created; empty if none.
 	LastUsedAt string `json:"last_used_at,omitempty"`
+	// Repo is the project's git origin without scheme, credentials, port or .git, such as github.com/x/y; RepoDir is the
+	// project's folder inside the repository, empty at its root. riftd reads both; they cannot be set.
+	Repo    string       `json:"repo,omitempty"`
+	RepoDir string       `json:"repo_dir,omitempty"`
+	Group   ProjectGroup `json:"group"`
 }
 
 // ChatRoot is where this device makes new chat folders; Default is true when the settings name none.
@@ -463,12 +520,13 @@ type SetWorktreeRootRequest struct {
 }
 
 // UpdateProjectRequest replaces a project's settings; an empty Name restores the default.
-// A nil AgentStartupEnv preserves the project's existing agent startup environment for older clients.
+// A nil AgentStartupEnv or Group keeps what the project has, since older clients send neither.
 type UpdateProjectRequest struct {
 	Path            string                        `json:"path"`
 	Name            string                        `json:"name"`
 	InitScript      string                        `json:"init_script"`
 	AgentStartupEnv map[AgentKind]AgentStartupEnv `json:"agent_startup_env,omitempty"`
+	Group           *ProjectGroup                 `json:"group,omitempty"`
 }
 
 type WorkdirRequest struct {
@@ -488,8 +546,15 @@ type Folder struct {
 	Path string `json:"path"`
 }
 
+// ErrorCode names an error a client acts on instead of only showing it.
+type ErrorCode string
+
+// ErrorBackgroundRunning refuses to delete a task whose background work still runs; stop_background=1 deletes it anyway.
+const ErrorBackgroundRunning ErrorCode = "background_running"
+
 type ErrorResponse struct {
-	Error string `json:"error"`
+	Error string    `json:"error"`
+	Code  ErrorCode `json:"code,omitempty"`
 }
 
 // StepOutput is the end of a background command's output, as Claude Code reports it (at most the last 8 KiB).

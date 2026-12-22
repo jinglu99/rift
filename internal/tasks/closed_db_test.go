@@ -54,7 +54,7 @@ func TestManagerWithoutItsDatabase(t *testing.T) {
 		"open attachment": func() error { _, _, err := e.m.OpenAttachment(ctx, task.ID, "a_x"); return err },
 		"projects":        func() error { _, err := e.m.Projects(ctx); return err },
 		"side questions":  func() error { _, err := e.m.SideQuestions(ctx, task.ID); return err },
-		"search":          func() error { _, err := e.m.Search(ctx, Creator{}, "词", "", 10); return err },
+		"search":          func() error { _, err := e.m.Search(ctx, Creator{}, "词", nil, 10); return err },
 		"purge":           purge,
 	} {
 		err := call()

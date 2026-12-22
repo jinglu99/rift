@@ -271,6 +271,8 @@ export type Task = {
   // Context used when the agent's last turn ended; absent when not known.
   context_tokens?: number;
   context_max_tokens?: number;
+  // When its creator pinned it to the top of task lists (decision 0130); absent when it is not pinned.
+  pinned_at?: string;
 };
 
 export type Event = {
@@ -556,6 +558,10 @@ export type SetTitleRequest = {
   title: string;
 };
 
+export type SetPinnedRequest = {
+  pinned: boolean;
+};
+
 // Optional body of POST /v1/tasks/{id}/archive; riftd archives a chat only with delete_chat_folder.
 export type ArchiveTaskRequest = {
   delete_chat_folder?: boolean;
@@ -571,6 +577,25 @@ export type WorktreeStatus = {
   branch_merged: boolean;
   // Why the worktree cannot be deleted now.
   blocker?: string;
+};
+
+export type FolderState = 'deleted' | 'kept' | 'failed';
+
+// What became of a deleted task's folder; reason says why it is still there.
+export type FolderOutcome = {
+  state: FolderState;
+  reason?: string;
+};
+
+// Answers DELETE /v1/tasks/{id} (decision 0129); worktree is set only when the request asked for it to go too.
+export type DeleteTaskResponse = {
+  chat_folder?: FolderOutcome;
+  worktree?: FolderOutcome;
+};
+
+// The event stream's removed frame: the task was deleted.
+export type TaskRemoved = {
+  id: string;
 };
 
 export type ArchiveTasksRequest = {
@@ -622,6 +647,15 @@ export type TestAgentEnvResponse = {
 };
 
 // Project is an allowlisted directory with its settings (decision 0040).
+export type GroupMode = 'auto' | 'alone' | 'with';
+
+// Which projects task lists show this one together with; device_id and path name the other project when mode is with.
+export type ProjectGroup = {
+  mode: GroupMode;
+  device_id?: string;
+  path?: string;
+};
+
 export type Project = {
   path: string;
   name: string;
@@ -629,6 +663,11 @@ export type Project = {
   init_script: string;
   agent_startup_env?: Partial<Record<AgentKind, AgentStartupEnv>>;
   last_used_at?: string;
+  // The git origin such as github.com/x/y, and the project's folder inside that repository (decision 0130).
+  repo?: string;
+  repo_dir?: string;
+  // Absent from a riftd that does not know it, which counts as auto.
+  group?: ProjectGroup;
 };
 
 // An empty name restores the default.
@@ -655,6 +694,8 @@ export type UpdateProjectRequest = {
   name: string;
   init_script: string;
   agent_startup_env?: Partial<Record<AgentKind, AgentStartupEnv>>;
+  // Left out, the project keeps the group it has.
+  group?: ProjectGroup;
 };
 
 export type WorkdirRequest = {
@@ -674,8 +715,12 @@ export type Folder = {
   path: string;
 };
 
+// An error a client acts on instead of only showing it.
+export type ErrorCode = 'background_running';
+
 export type ErrorResponse = {
   error: string;
+  code?: ErrorCode;
 };
 
 export type RegisterDeviceRequest = {

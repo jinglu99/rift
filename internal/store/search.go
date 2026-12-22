@@ -26,16 +26,30 @@ func likePattern(q string) (pattern, escape string) {
 	return "%" + r.Replace(q) + "%", ` ESCAPE '\'`
 }
 
-// SearchTasks finds tasks whose title or conversation contains q, newest first; workdir "" means every project.
-func (s *Store) SearchTasks(ctx context.Context, createdBy, q, workdir string, limit int) ([]protocol.TaskSearchHit, error) {
+// SearchTasks finds tasks whose title or conversation contains q, newest first. With workdirs it looks only at tasks in
+// one of them, or in a worktree of one of them; empty ones do not count.
+func (s *Store) SearchTasks(ctx context.Context, createdBy, q string, workdirs []string, limit int) ([]protocol.TaskSearchHit, error) {
 	pattern, esc := likePattern(q)
+	args := []any{pattern, limit, createdBy}
+	in := ""
+	for _, dir := range workdirs {
+		if dir == "" {
+			continue // every task outside a worktree has an empty worktree_of, so this would match them all
+		}
+		args = append(args, dir)
+		in += fmt.Sprintf(",?%d", len(args))
+	}
+	where := ""
+	if in != "" {
+		where = ` AND (t.workdir IN (` + in[1:] + `) OR t.worktree_of IN (` + in[1:] + `))`
+	}
 	cols := "t." + strings.ReplaceAll(taskCols, ", ", ", t.")
 	rows, err := s.db.QueryContext(ctx, `SELECT `+cols+`, t.title LIKE ?1`+esc+`, coalesce(h.seq, 0), coalesce(h.text, ''), coalesce(h.n, 0)
 		FROM tasks t LEFT JOIN (
 			SELECT task_id, min(seq) AS seq, text, count(*) AS n FROM event_text WHERE text LIKE ?1`+esc+` GROUP BY task_id
 		) h ON h.task_id = t.id
-		WHERE (t.title LIKE ?1`+esc+` OR h.task_id IS NOT NULL) AND (?2 = '' OR t.workdir = ?2) AND t.created_by = ?4
-		ORDER BY t.updated_at DESC, t.id LIMIT ?3`, pattern, workdir, limit, createdBy)
+		WHERE (t.title LIKE ?1`+esc+` OR h.task_id IS NOT NULL)`+where+` AND t.created_by = ?3
+		ORDER BY t.updated_at DESC, t.id LIMIT ?2`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("search tasks: %w", err)
 	}

@@ -78,6 +78,11 @@ var migrations = []string{
 	ALTER TABLE tasks ADD COLUMN fork_session_id TEXT NOT NULL DEFAULT '';
 	ALTER TABLE tasks ADD COLUMN fork_at TEXT NOT NULL DEFAULT '';`,
 	`ALTER TABLE tasks ADD COLUMN agent_home TEXT NOT NULL DEFAULT '';`,
+	`ALTER TABLE tasks ADD COLUMN pinned_at TEXT NOT NULL DEFAULT '';
+	ALTER TABLE tasks ADD COLUMN fork_init INTEGER NOT NULL DEFAULT 0;
+	CREATE TABLE kept_dirs (path TEXT PRIMARY KEY, maker TEXT NOT NULL DEFAULT '');`,
+	// Without this a deleted row leaves its words in the index, next to a marker saying they are gone (decision 0129).
+	`INSERT INTO event_text (event_text, rank) VALUES ('secure-delete', 1);`,
 }
 
 type Store struct {
@@ -86,7 +91,8 @@ type Store struct {
 }
 
 func Open(ctx context.Context, path string) (*Store, error) {
-	db, err := OpenSQLite(ctx, path, migrations, "riftd")
+	// Conversations are deleted for good, so SQLite must overwrite what it frees (decision 0129).
+	db, err := OpenSQLite(ctx, path, migrations, "riftd", "secure_delete(1)")
 	if err != nil {
 		return nil, err
 	}
@@ -95,9 +101,14 @@ func Open(ctx context.Context, path string) (*Store, error) {
 
 func (s *Store) Close() error { return s.db.Close() }
 
-// OpenSQLite opens a WAL database and applies append-only migrations tracked by user_version.
-func OpenSQLite(ctx context.Context, path string, migrations []string, program string) (*sql.DB, error) {
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)")
+// OpenSQLite opens a WAL database, with pragmas such as "secure_delete(1)" set on every connection, and applies
+// append-only migrations tracked by user_version.
+func OpenSQLite(ctx context.Context, path string, migrations []string, program string, pragmas ...string) (*sql.DB, error) {
+	dsn := "file:" + path + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)"
+	for _, p := range pragmas {
+		dsn += "&_pragma=" + p
+	}
+	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open %s: %w", path, err)
 	}
@@ -140,14 +151,14 @@ func migrate(ctx context.Context, db *sql.DB, migrations []string, program strin
 
 func (s *Store) stamp() string { return s.now().UTC().Format(time.RFC3339Nano) }
 
-const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived, plan_mode, created_by, created_by_name, chat, agent_device_id, provider_id, effort, forked_from_task_id, forked_from_seq, worktree_of, branch, context_tokens, context_max_tokens, agent_home`
+const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived, plan_mode, created_by, created_by_name, chat, agent_device_id, provider_id, effort, forked_from_task_id, forked_from_seq, worktree_of, branch, context_tokens, context_max_tokens, agent_home, pinned_at`
 
 // taskFields are t's fields in taskCols order, for scanning and inserting.
 func taskFields(t *protocol.Task) []any {
 	return []any{&t.ID, &t.Title, &t.Agent, &t.Workdir, &t.PermissionMode, &t.Status, &t.AgentSessionID,
 		&t.Model, &t.CreatedAt, &t.UpdatedAt, &t.LastSeq, &t.LastError, &t.Archived, &t.PlanMode, &t.CreatedBy, &t.CreatedByName, &t.Chat,
 		&t.AgentDeviceID, &t.ProviderID, &t.Effort, &t.ForkedFromTaskID, &t.ForkedFromSeq, &t.WorktreeOf, &t.Branch,
-		&t.ContextTokens, &t.ContextMaxTokens, &t.AgentHome}
+		&t.ContextTokens, &t.ContextMaxTokens, &t.AgentHome, &t.PinnedAt}
 }
 
 func scanTask(row interface{ Scan(...any) error }) (protocol.Task, error) {
@@ -499,16 +510,20 @@ type AttachmentRecord struct {
 	CreatedAt string
 }
 
-// CreateAttachment records an uploaded attachment in staging (TaskID == "") or in a task.
+// CreateAttachment records an uploaded attachment in staging (TaskID == "") or in a task; ErrNotFound means the task was
+// deleted while the file was on its way.
 func (s *Store) CreateAttachment(ctx context.Context, r AttachmentRecord) (AttachmentRecord, error) {
 	if r.CreatedAt == "" {
 		r.CreatedAt = s.stamp()
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO attachments (id, task_id, owner_key, name, mime, size, kind, disk_name, created_at)
-		VALUES (?,?,?,?,?,?,?,?,?)`,
+	res, err := s.db.ExecContext(ctx, `INSERT INTO attachments (id, task_id, owner_key, name, mime, size, kind, disk_name, created_at)
+		SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9 WHERE ?2='' OR EXISTS (SELECT 1 FROM tasks WHERE id=?2)`,
 		r.ID, r.TaskID, r.OwnerKey, r.Name, r.MIME, r.Size, r.Kind, r.DiskName, r.CreatedAt)
 	if err != nil {
 		return AttachmentRecord{}, fmt.Errorf("insert attachment: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return AttachmentRecord{}, ErrNotFound
 	}
 	return r, nil
 }

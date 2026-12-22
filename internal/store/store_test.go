@@ -471,6 +471,11 @@ func TestAClosedStoreReportsErrors(t *testing.T) {
 		"archive task": func() error { _, err := s.SetArchived(ctx, "t_1", true); return err },
 		"read task":    func() error { _, err := s.Task(ctx, "t_1"); return err },
 		"delete tasks": func() error { return s.DeleteAll(ctx) },
+		"delete task":  func() error { return s.DeleteTask(ctx, "t_1", KeptDir{}) },
+		"pin task":     func() error { _, err := s.SetPinned(ctx, "t_1", true); return err },
+		"fork init":    func() error { _, err := s.ForkInit(ctx, "t_1"); return err },
+		"kept folders": func() error { _, err := s.KeptDirs(ctx); return err },
+		"drop kept":    func() error { return s.DropKeptDir(ctx, "/x") },
 		"list tasks":   func() error { _, err := s.Tasks(ctx); return err },
 		"append event": func() error {
 			_, err := s.AppendEvent(ctx, protocol.Event{TaskID: "t_1", Type: protocol.EventStatus})
@@ -497,7 +502,7 @@ func TestAClosedStoreReportsErrors(t *testing.T) {
 			_, err := s.AttachmentReferenced(ctx, "t_1", "a_1")
 			return err
 		},
-		"search tasks": func() error { _, err := s.SearchTasks(ctx, "", "词", "", 10); return err },
+		"search tasks": func() error { _, err := s.SearchTasks(ctx, "", "词", nil, 10); return err },
 	} {
 		if err := call(); err == nil {
 			t.Errorf("%s on a closed store gave no error", name)

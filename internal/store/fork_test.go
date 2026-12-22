@@ -69,7 +69,7 @@ func TestCreateForkCopiesHistoryUpToTheTurn(t *testing.T) {
 	if old, err := s.Attachment(ctx, "a_old"); err != nil || old.TaskID != "src" {
 		t.Errorf("source attachment = %+v, %v", old, err)
 	}
-	hits, err := s.SearchTasks(ctx, "", "看图", "", 10)
+	hits, err := s.SearchTasks(ctx, "", "看图", nil, 10)
 	if err != nil || len(hits) != 2 {
 		t.Errorf("search = %+v, %v", hits, err)
 	}
