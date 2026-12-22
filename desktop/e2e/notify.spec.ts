@@ -1,7 +1,14 @@
 import { expect, type Page, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { launch, openSettings, reloadToTasks, riftdCall } from './launch';
+import {
+  launch,
+  openProjectMenu,
+  openSettings,
+  reloadToTasks,
+  riftdCall,
+  taskGroup,
+} from './launch';
 import type { Task } from '../../shared/types';
 
 type Rig = Awaited<ReturnType<typeof launch>>;
@@ -44,23 +51,14 @@ async function waitingTask(r: Rig, workdir: string, prompt: string) {
   return id;
 }
 
-async function projectMenu(page: Page, workdir: string, name: string) {
-  const dir = tasks(page).getByRole('region', { name: workdir });
-  // The row's name also carries the mute icon and the waiting count.
-  await dir
-    .getByRole('button', { name: new RegExp(`^${name}(?! 的更多操作)`) })
-    .hover();
-  await dir.getByRole('button', { name: `${name} 的更多操作` }).click();
-  return page.getByRole('menu', { name: `${name} 的操作` });
-}
-
 test('muting a project from its menu stops its notifications, other projects still notify, and it survives a reopen', async () => {
   const r = await launch();
   rig = r;
   const { page } = r;
   const site = await addProject(r, 'site');
-  const dir = tasks(page).getByRole('region', { name: r.workdir });
-  const icon = dir.getByRole('img', { name: '已开启消息免打扰' });
+  const icon = taskGroup(page, 'proj').getByRole('img', {
+    name: '已开启消息免打扰',
+  });
   // Tasks created before the window is up count as old ones, which are not news.
   await expect(page.getByRole('button', { name: /^新建\s*⌘N/ })).toBeVisible();
 
@@ -74,7 +72,7 @@ test('muting a project from its menu stops its notifications, other projects sti
     });
   await expect(icon).toHaveCount(0);
 
-  let menu = await projectMenu(page, r.workdir, 'proj');
+  let menu = await openProjectMenu(page, 'proj');
   await expect(menu.getByRole('menuitem')).toHaveText([
     '项目设置',
     '新建任务',
@@ -90,7 +88,7 @@ test('muting a project from its menu stops its notifications, other projects sti
 
   await reloadToTasks(page);
   await expect(icon).toBeVisible();
-  menu = await projectMenu(page, r.workdir, 'proj');
+  menu = await openProjectMenu(page, 'proj');
   await expect(
     menu.getByRole('menuitem', { name: '取消免打扰' }),
   ).toBeVisible();
@@ -102,7 +100,7 @@ test('muting a project from its menu stops its notifications, other projects sti
   await expect.poll(() => r.notes().map((n) => n.key)).toContain(other);
   expect(r.notes().map((n) => n.key)).not.toContain(muted);
 
-  menu = await projectMenu(page, r.workdir, 'proj');
+  menu = await openProjectMenu(page, 'proj');
   await menu.getByRole('menuitem', { name: '取消免打扰' }).click();
   await expect(icon).toHaveCount(0);
   const back = await waitingTask(r, r.workdir, 'echo back');

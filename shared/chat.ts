@@ -53,26 +53,29 @@ export function defaultPick(
   return lastChat > lastProject ? CHAT : recent.path;
 }
 
-// sharing is how many other unarchived chats use the folder; riftd keeps it for them (a chat's forks share it).
-export function chatArchivePrompt(folder: string, sharing = 0): string {
-  if (sharing > 0)
-    return `还有 ${sharing} 个对话在用这个文件夹（${folder}），文件夹会保留。归档后只能查看聊天记录，不能再发消息。`;
+// users is what chatFolderUsers says: riftd keeps the folder for them (a chat's forks share it).
+export function chatArchivePrompt(folder: string, users = ''): string {
+  if (users)
+    return `还有 ${users}在用这个文件夹（${folder}），文件夹会保留。归档后只能查看聊天记录，不能再发消息。`;
   return `归档会删除这个对话的文件夹（${folder}），Agent 做出来的文件会一起删掉。归档后只能查看聊天记录，不能再发消息。`;
 }
 
-// The other unarchived chats on chat's device that use its folder; mirrors riftd's chatFolderUsers.
-export function chatFolderSharers(
-  tasks: DeviceTask[],
-  chat: DeviceTask,
-): number {
-  return tasks.filter(
-    (t) =>
-      t.chat &&
-      !t.archived &&
-      t.device === chat.device &&
-      t.workdir === chat.workdir &&
-      t.id !== chat.id,
-  ).length;
+// Who else needs a chat's folder, such as "2 个对话和 1 个任务", or ''. riftd decides by the same rule (chatFolderUsers)
+// but also follows links.
+export function chatFolderUsers(tasks: DeviceTask[], chat: DeviceTask): string {
+  const inside = (dir = '') =>
+    dir.startsWith(chat.workdir) &&
+    /^$|^[\\/]/.test(dir.slice(chat.workdir.length));
+  let chats = 0;
+  let others = 0;
+  for (const t of tasks) {
+    if (t.archived || t.device !== chat.device || t.id === chat.id) continue;
+    if (t.chat) chats += Number(t.workdir === chat.workdir);
+    else others += Number(inside(t.workdir) || inside(t.worktree_of));
+  }
+  return [chats && `${chats} 个对话`, others && `${others} 个任务`]
+    .filter(Boolean)
+    .join('和 ');
 }
 
 // riftd refuses messages to an archived chat and never unarchives one (decision 0070).

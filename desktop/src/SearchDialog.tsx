@@ -3,9 +3,11 @@ import { Icon } from './Icon';
 import { type DeviceResult, highlight, merge } from './search';
 import { taskKey } from '../../shared/state';
 import { taskPlace } from '../../shared/chat';
+import type { Place } from '../../shared/sameproject';
 import './search.css';
 
-export type SearchScope = { device: string; workdir: string; name: string };
+// A project: its folders on whichever devices have it.
+export type SearchScope = { name: string; places: Place[] };
 
 function Marked({ text, q }: { text: string; q: string }) {
   return highlight(text, q).map((s, i) =>
@@ -31,8 +33,10 @@ export function SearchDialog(props: {
   const input = useRef<HTMLInputElement>(null);
   const round = useRef(0);
 
-  const targets = scope ? [scope.device] : props.devices.map((d) => d.id);
-  const targetKey = targets.join('\n');
+  const targets = props.devices
+    .map((d) => d.id)
+    .filter((id) => !scope || scope.places.some((p) => p.device === id));
+  const targetKey = JSON.stringify(targets);
   const q = query.trim();
 
   useEffect(() => input.current?.focus(), [scope]);
@@ -48,10 +52,13 @@ export function SearchDialog(props: {
     setBusy(true);
     const t = setTimeout(() => {
       const got: Record<string, DeviceResult> = {};
-      const devs = targetKey.split('\n');
       void Promise.all(
-        devs.map(async (d) => {
-          const r = await window.rift.search(d, q, scope?.workdir);
+        targets.map(async (d) => {
+          const r = await window.rift.search(
+            d,
+            q,
+            scope?.places.filter((p) => p.device === d).map((p) => p.path),
+          );
           got[d] = r.ok ? { hits: r.data } : { error: r.error };
         }),
       ).then(() => {
@@ -61,7 +68,8 @@ export function SearchDialog(props: {
       });
     }, 200);
     return () => clearTimeout(t);
-  }, [q, targetKey, scope?.workdir]);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- targetKey stands for targets, which is new every time
+  }, [q, targetKey, scope]);
 
   const { rows, failed } = merge(targets, results);
   const name = (device: string) =>

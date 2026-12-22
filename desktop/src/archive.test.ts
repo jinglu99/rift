@@ -1,72 +1,52 @@
 import { describe, expect, it } from 'vitest';
-import {
-  archiveBlocker,
-  archivableIn,
-  canArchive,
-  inView,
-} from '../../shared/archive';
+import { archiveAll } from '../../shared/archive';
 import type { DeviceTask } from '../../shared/state';
+import type { Task } from '../../shared/types';
+import { aTask } from './testtask';
 
-function task(over: Partial<DeviceTask>): DeviceTask {
-  return {
-    id: 't',
-    key: 'k',
-    device: '',
-    title: 'x',
-    agent: 'claude-code',
-    workdir: '/w/a',
-    permission_mode: 'ask',
-    status: 'idle',
-    agent_session_id: '',
-    model: '',
-    created_at: '',
-    updated_at: '',
-    last_seq: 0,
-    last_error: '',
-    ...over,
-  };
-}
+const t = (over: Partial<Task> & { on?: string } = {}): DeviceTask => {
+  const { on = '', ...rest } = over;
+  const task = aTask(rest);
+  return { ...task, device: on, key: on ? `${on}/${task.id}` : task.id };
+};
 
-describe('archive', () => {
-  it('refuses running and waiting tasks, with a reason', () => {
-    expect(canArchive('idle')).toBe(true);
-    expect(canArchive('error')).toBe(true);
-    expect(canArchive('interrupted')).toBe(true);
-    expect(canArchive('running')).toBe(false);
-    expect(canArchive('waiting')).toBe(false);
-    expect(archiveBlocker('running')).toContain('正在运行');
-    expect(archiveBlocker('waiting')).toContain('等你处理');
-    expect(archiveBlocker('idle')).toBeUndefined();
-  });
+describe('archiving everything in a project', () => {
+  const places = [
+    { device: '', path: '/rift' },
+    { device: 'd1', path: '/srv/rift' },
+    { device: 'd2', path: '/rift' },
+  ];
+  const on = (d: string) => d !== 'd2';
 
-  it('counts only finished, unarchived tasks of that project on that device', () => {
+  it('takes what is finished, and counts what it leaves', () => {
     const tasks = [
-      task({ id: 'done' }),
-      task({ id: 'failed', status: 'error' }),
-      task({ id: 'stopped', status: 'interrupted' }),
-      task({ id: 'running', status: 'running' }),
-      task({ id: 'waiting', status: 'waiting' }),
-      task({ id: 'already', archived: true }),
-      task({ id: 'other dir', workdir: '/w/b' }),
-      task({ id: 'worktree', workdir: '/rift/wt/a-1', worktree_of: '/w/a' }),
-      task({
-        id: 'other worktree',
-        workdir: '/rift/wt/b-1',
-        worktree_of: '/w/b',
-      }),
-      task({ id: 'other device', device: 'nB' }),
+      t({ id: 'done', workdir: '/rift' }),
+      t({ id: 'tree', workdir: '/trees/1', worktree_of: '/rift' }),
+      t({ id: 'there', workdir: '/srv/rift', on: 'd1', status: 'error' }),
+      t({ id: 'runs', workdir: '/rift', status: 'running' }),
+      t({ id: 'waits', workdir: '/rift', status: 'waiting', pinned_at: 'x' }),
+      t({ id: 'pinned', workdir: '/rift', pinned_at: 'x' }),
+      t({ id: 'her pin', workdir: '/rift', pinned_at: 'x', created_by: 'u_a' }),
+      t({ id: 'offline', workdir: '/rift', on: 'd2', status: 'running' }),
+      t({ id: 'archived', workdir: '/rift', archived: true }),
+      t({ id: 'elsewhere', workdir: '/dev' }),
+      t({ id: 'other device', workdir: '/rift', on: 'd1' }),
+      t({ id: 'chat', workdir: '/rift', chat: true }),
     ];
-    expect(archivableIn(tasks, '', '/w/a').map((t) => t.id)).toEqual([
+    const got = archiveAll(tasks, places, 'u_me', on);
+    expect(got.tasks.map((x) => x.id)).toEqual([
       'done',
-      'failed',
-      'stopped',
-      'worktree',
+      'tree',
+      'there',
+      'her pin',
     ]);
+    expect(got.left).toBe(
+      '1 个运行中、1 个等待处理、1 个置顶、1 个在离线设备上',
+    );
   });
 
-  it('splits tasks into the normal and archived views; a missing flag is not archived', () => {
-    const tasks = [task({ id: 'a' }), task({ id: 'b', archived: true })];
-    expect(inView(tasks, false).map((t) => t.id)).toEqual(['a']);
-    expect(inView(tasks, true).map((t) => t.id)).toEqual(['b']);
+  it('leaves nothing to say when it takes everything', () => {
+    const got = archiveAll([t({ workdir: '/rift' })], places, 'u_me', on);
+    expect([got.tasks.length, got.left]).toEqual([1, '']);
   });
 });

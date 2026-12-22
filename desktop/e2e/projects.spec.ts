@@ -2,13 +2,16 @@ import { expect, type Page, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  arrange,
   launch,
   openNewTask,
+  openProjectMenu,
   openSettings,
   riftdCall,
   type Rig,
   pick,
   expectPicked,
+  taskGroup,
 } from './launch';
 
 let rig: Rig | undefined;
@@ -61,8 +64,7 @@ test('a renamed project shows its name in new task and the sidebar, and can go b
   await page.getByLabel('要做的事').press('Enter');
   await expect(page.getByText('收到：你好')).toBeVisible();
 
-  const dir = tasks(page).getByRole('region', { name: rig.workdir });
-  await expect(dir.getByRole('button', { name: '网站前端' })).toHaveAttribute(
+  await expect(taskGroup(page, '网站前端').locator('.sec')).toHaveAttribute(
     'title',
     rig.workdir,
   );
@@ -73,7 +75,7 @@ test('a renamed project shows its name in new task and the sidebar, and can go b
   await expect(page.getByLabel('名称')).toHaveValue('');
   await expect(page.locator('.head .title:visible')).toHaveText('proj');
   await page.getByRole('button', { name: '返回任务' }).click();
-  await expect(dir.getByRole('button', { name: 'proj' })).toBeVisible();
+  await expect(taskGroup(page, 'proj')).toBeVisible();
 });
 
 test('a failing init script stops the task with its output; fixed and rerun, the first message goes to the agent', async () => {
@@ -151,7 +153,7 @@ test('a project group shows its buttons on hover: new task starts there, the men
   await page.getByLabel('要做的事').press('Enter');
   await expect(page.getByText('收到：在 site 里')).toBeVisible();
 
-  const dir = tasks(page).getByRole('region', { name: r.workdir });
+  const dir = taskGroup(page, 'proj');
   const more = dir.getByRole('button', { name: 'proj 的更多操作' });
   const newIn = dir.getByRole('button', { name: '在 proj 中新建任务' });
   await expect(more).toBeHidden();
@@ -159,14 +161,15 @@ test('a project group shows its buttons on hover: new task starts there, the men
   await expect(more).toBeVisible();
   await expect(newIn).toBeVisible();
 
-  const dev = tasks(page).getByRole('region', { name: '本机', exact: true });
-  await dev.getByRole('button', { name: '本机', exact: true }).hover();
+  // By device, a group starts tasks there and has no menu.
+  await arrange(page, '按设备');
+  const dev = taskGroup(page, '本机');
+  await dev.locator('.sec').hover();
   await expect(
     dev.getByRole('button', { name: '在 本机 上新建任务' }),
   ).toBeVisible();
-  await expect(
-    dev.getByRole('button', { name: '本机 的更多操作' }),
-  ).toHaveCount(0);
+  await expect(dev.getByRole('button', { name: /的更多操作$/ })).toHaveCount(0);
+  await arrange(page, '按项目');
 
   // site was used last, so landing on proj proves the button chose it.
   await dir.getByRole('button', { name: 'proj', exact: true }).hover();
@@ -222,10 +225,9 @@ test('a hidden project leaves the sidebar and comes back from the settings proje
   const { page } = r;
   await startTask(page, '你好');
   await expect(page.getByText('收到：你好')).toBeVisible();
-  const dir = tasks(page).getByRole('region', { name: r.workdir });
-  await dir.getByRole('button', { name: 'proj', exact: true }).hover();
-  await dir.getByRole('button', { name: 'proj 的更多操作' }).click();
-  await page.getByRole('menuitem', { name: '隐藏项目' }).click();
+  const dir = taskGroup(page, 'proj');
+  const menu = await openProjectMenu(page, 'proj');
+  await menu.getByRole('menuitem', { name: '隐藏项目' }).click();
   await expect(dir).toHaveCount(0);
   await expect(tasks(page).getByText('你好')).toHaveCount(0);
 
@@ -235,9 +237,7 @@ test('a hidden project leaves the sidebar and comes back from the settings proje
   await projects.getByRole('button', { name: '取消隐藏 proj' }).click();
   await expect(projects).not.toContainText('已从左侧栏隐藏');
   await page.getByRole('button', { name: '返回任务' }).click();
-  await expect(
-    dir.getByRole('button', { name: 'proj', exact: true }),
-  ).toBeVisible();
+  await expect(dir).toBeVisible();
   await expect(tasks(page).getByText('你好')).toBeVisible();
 });
 
@@ -246,7 +246,8 @@ test('the menu of a project on another device cannot open it in Finder', async (
   rig = r;
   const { page } = r;
   const box = await r.network!.addDevice('box');
-  const workdir = path.join(box.home, 'proj');
+  // Not proj, which would be one group with the project of that name here.
+  const workdir = path.join(box.home, 'api');
   fs.mkdirSync(workdir);
   const real = fs.realpathSync(workdir);
   expect(
@@ -267,11 +268,8 @@ test('the menu of a project on another device cannot open it in Finder', async (
   await page.getByLabel('要做的事').press('Enter');
   await expect(page.getByText('收到：在 box 上')).toBeVisible();
 
-  const dir = tasks(page)
-    .getByRole('region', { name: 'box' })
-    .getByRole('region', { name: real });
-  await dir.getByRole('button', { name: 'proj', exact: true }).hover();
-  await dir.getByRole('button', { name: 'proj 的更多操作' }).click();
+  await expect(taskGroup(page, 'api').locator('.devtag')).toHaveText('box');
+  await openProjectMenu(page, 'api');
   const finder = page.getByRole('menuitem', { name: /在访达中打开/ });
   await expect(finder).toBeDisabled();
   await expect(finder).toContainText('项目在另一台设备上');

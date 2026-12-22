@@ -1,0 +1,273 @@
+import type { ReactNode } from 'react';
+import { agentShort, relativeTime } from '../../shared/format';
+import type { Row, Section } from '../../shared/sessionlist';
+import type { DeviceTask } from '../../shared/state';
+import { Icon } from './Icon';
+import { ProjectIcon } from './ProjectIcon';
+import { TitleEditor } from './TitleEditor';
+
+export function StatusIcon({
+  task,
+  offline,
+}: {
+  task: DeviceTask;
+  offline?: boolean;
+}) {
+  // What it was doing when last seen is not news any more.
+  if (offline && (task.status === 'running' || task.status === 'waiting'))
+    return (
+      <span className="ic muted">
+        <i className="nd hollow" />
+      </span>
+    );
+  switch (task.status) {
+    case 'waiting':
+      return (
+        <span className="ic">
+          <i className="aw" />
+        </span>
+      );
+    case 'running':
+      return (
+        <span className="ic">
+          <span className="spin" />
+        </span>
+      );
+    case 'error':
+      return (
+        <span className="ic err">
+          <Icon name="alert" />
+        </span>
+      );
+    case 'interrupted':
+      return (
+        <span className="ic muted">
+          <Icon name="square" size={12} />
+        </span>
+      );
+    default:
+      return (
+        <span className="ic done">
+          <Icon name="check" />
+        </span>
+      );
+  }
+}
+
+function subtitle(t: DeviceTask, me: string, offline: boolean): string {
+  switch (t.status) {
+    case 'waiting':
+      if (offline) return '';
+      return !t.created_by || t.created_by === me
+        ? '等你批准'
+        : `等${t.created_by_name || '对方'}批准`;
+    case 'running':
+      return offline ? '' : agentShort[t.agent];
+    case 'error':
+      return t.last_error;
+    case 'interrupted':
+      return '已中断';
+    default:
+      return '';
+  }
+}
+
+export function DeviceTag(props: { name: string; online: boolean }) {
+  return (
+    <span className={`devtag${props.online ? '' : ' off'}`} title={props.name}>
+      <i className={`nd${props.online ? '' : ' hollow'}`} />
+      <b>{props.name}</b>
+    </span>
+  );
+}
+
+// What every row needs to know besides its own task.
+export type RowContext = {
+  me: string;
+  now: Date;
+  selected: string | null;
+  // The task being renamed in the list, by key.
+  editing: string | null;
+  deviceName: (device: string) => string;
+  deviceOnline: (device: string) => boolean;
+  // The title of the task this one was forked from; '' when that task is gone.
+  forkedFrom: (t: DeviceTask) => string | undefined;
+  onSelect: (key: string) => void;
+  onMenu: (t: DeviceTask, x: number, y: number) => void;
+  onRename: (t: DeviceTask, title: string) => void;
+  onEdited: () => void;
+};
+
+export function SessionRow({
+  row,
+  pinned,
+  c,
+}: {
+  row: Row;
+  pinned?: boolean;
+  c: RowContext;
+}) {
+  const t = row.task;
+  const on = t.key === c.selected ? ' on' : '';
+  if (c.editing === t.key)
+    return (
+      <div className={`item editing${on}`}>
+        <StatusIcon task={t} offline={row.offline} />
+        <TitleEditor
+          className="t-input"
+          value={t.title}
+          onSave={(title) => c.onRename(t, title)}
+          onClose={c.onEdited}
+        />
+      </div>
+    );
+  const finished = t.status === 'idle' || t.status === 'interrupted';
+  const from = c.forkedFrom(t);
+  const sub = subtitle(t, c.me, row.offline);
+  const parts: [string, ReactNode][] = [];
+  if (row.project !== undefined) parts.push(['project', row.project]);
+  if (row.device !== undefined)
+    parts.push([
+      'device',
+      <DeviceTag
+        name={c.deviceName(row.device)}
+        online={c.deviceOnline(row.device)}
+      />,
+    ]);
+  if (t.branch)
+    parts.push([
+      'branch',
+      <span className="t-branch" title={`分支 ${t.branch}`}>
+        <Icon name="branch" size={11} />
+        {t.branch}
+      </span>,
+    ]);
+  if (sub)
+    parts.push([
+      'sub',
+      <span className={t.status === 'error' ? 'er' : undefined}>{sub}</span>,
+    ]);
+  return (
+    <button
+      className={`item${on}${row.offline ? ' off' : finished ? ' muted' : ''}`}
+      title={row.offline ? '设备离线' : undefined}
+      onClick={() => c.onSelect(t.key)}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        c.onMenu(t, e.clientX, e.clientY);
+      }}
+    >
+      <StatusIcon task={t} offline={row.offline} />
+      <div style={{ minWidth: 0 }}>
+        <div className="t">
+          {from !== undefined && (
+            <span
+              className="t-fork"
+              role="img"
+              aria-label="分叉出来的任务"
+              title={from ? `从「${from}」分叉` : '从另一个任务分叉'}
+            >
+              <Icon name="fork" size={11} />
+            </span>
+          )}
+          {t.title}
+        </div>
+        {parts.length > 0 && (
+          <div className="s">
+            {parts.map(([key, part], i) => (
+              <span key={key} className="sp">
+                {i > 0 && <span className="sep"> · </span>}
+                {part}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+      <span className="time">
+        {pinned && <Icon name="pin" size={11} />}
+        {relativeTime(row.time, c.now)}
+      </span>
+    </button>
+  );
+}
+
+// A group of rows under a heading that folds it.
+export function Group(props: {
+  name: string;
+  label?: string;
+  open: boolean;
+  onToggle: () => void;
+  title?: string;
+  // A letter icon for a project.
+  icon?: string;
+  muted?: boolean;
+  off?: boolean;
+  // What stands at the end of the heading; the actions take its place under the mouse.
+  aside?: ReactNode;
+  actions?: ReactNode;
+  // Keeps the actions shown while their menu is open.
+  busy?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-label={props.label ?? props.name}>
+      <div className={`sec-row${props.busy ? ' pinned' : ''}`}>
+        <button
+          className={`sec dev${props.open ? ' open' : ''}${props.off ? ' off' : ''}`}
+          aria-expanded={props.open}
+          title={props.title}
+          onClick={props.onToggle}
+        >
+          <span className="chev">
+            <Icon name="chevron" size={12} />
+          </span>
+          {props.icon !== undefined && (
+            <ProjectIcon name={props.icon} size={14} />
+          )}
+          <span className="name">{props.name}</span>
+          {props.muted && (
+            <span
+              className="sec-muted"
+              role="img"
+              aria-label="已开启消息免打扰"
+              title="已开启消息免打扰"
+            >
+              <Icon name="bell-off" size={12} />
+            </span>
+          )}
+          {props.aside && <span className="aside">{props.aside}</span>}
+        </button>
+        {props.actions && <div className="sec-acts">{props.actions}</div>}
+      </div>
+      {props.open && props.children}
+    </section>
+  );
+}
+
+// The rows of a section, and the line that shows or folds the rest of a long one.
+export function SectionRows(props: {
+  section: Section;
+  expanded: boolean;
+  onExpand: () => void;
+  c: RowContext;
+}) {
+  const { section: s } = props;
+  return (
+    <>
+      {s.rows.map((r) => (
+        <SessionRow key={r.task.key} row={r} c={props.c} />
+      ))}
+      {s.more > 0 ? (
+        <button className="rest" onClick={props.onExpand}>
+          显示其余 {s.more} 个
+        </button>
+      ) : (
+        props.expanded && (
+          <button className="rest" onClick={props.onExpand}>
+            收起
+          </button>
+        )
+      )}
+    </>
+  );
+}

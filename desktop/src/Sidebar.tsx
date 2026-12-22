@@ -1,217 +1,291 @@
-import { agentShort, relativeTime } from '../../shared/format';
-import { Icon, type IconName } from './Icon';
+import { useMemo, useState } from 'react';
+import { archiveAll } from '../../shared/archive';
+import { ago, sortDevices } from '../../shared/devices';
+import type { Place, SameProject } from '../../shared/sameproject';
 import {
-  type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
-import { TitleEditor } from './TitleEditor';
-import { type DeviceTask, groupTasks } from '../../shared/state';
-import { ProjectIcon } from './ProjectIcon';
-import { isWeb } from './platform';
-import { sortDevices } from '../../shared/devices';
-import { loadCollapsed, toggleCollapsed } from './collapse';
-import { archiveBlocker, archivableIn, inView } from '../../shared/archive';
+  needsYou,
+  type Section,
+  sessionList,
+  type SessionList,
+} from '../../shared/sessionlist';
+import type { DeviceTask } from '../../shared/state';
+import type { Device } from '../../shared/types';
 import { ConfirmDialog } from './ConfirmDialog';
+import { DeviceFilter } from './DeviceFilter';
+import { Icon } from './Icon';
 import {
-  chatArchivePrompt,
-  chatFolderSharers,
-  chatGroup,
-} from '../../shared/chat';
-import { WorktreeArchiveDialog } from './WorktreeArchiveDialog';
-import type { Device, Info, Task } from '../../shared/types';
+  loadFolded,
+  loadView,
+  saveView,
+  toggled,
+  toggleFolded,
+  viewLabel,
+  viewMenu,
+} from './listview';
+import { Menu } from './Menu';
+import { isWeb } from './platform';
+import { isMuted, newIn, projectMenu } from './projectmenu';
+import {
+  DeviceTag,
+  Group,
+  type RowContext,
+  SectionRows,
+  SessionRow,
+} from './SessionList';
+import { type TaskAction, taskMenu } from './taskmenu';
 
-export function StatusIcon({ task }: { task: Task }) {
-  switch (task.status) {
-    case 'waiting':
-      return (
-        <span className="ic">
-          <i className="aw" />
-        </span>
-      );
-    case 'running':
-      return (
-        <span className="ic">
-          <span className="spin" />
-        </span>
-      );
-    case 'error':
-      return (
-        <span className="ic err">
-          <Icon name="alert" />
-        </span>
-      );
-    case 'interrupted':
-      return (
-        <span className="ic muted">
-          <Icon name="square" size={12} />
-        </span>
-      );
-    default:
-      return (
-        <span className="ic done">
-          <Icon name="check" />
-        </span>
-      );
-  }
-}
+// How many tasks a group shows before the rest are folded away.
+const LIMIT = 5;
 
-function subtitle(t: Task): string {
-  switch (t.status) {
-    case 'waiting':
-      return '等你批准';
-    case 'running':
-      return agentShort[t.agent];
-    case 'error':
-      return t.last_error;
-    case 'interrupted':
-      return '已中断';
-    default:
-      return '';
-  }
-}
+type Open =
+  | { kind: 'task'; key: string; x: number; y: number }
+  | { kind: 'project'; key: string; x: number; y: number }
+  | { kind: 'view'; x: number; y: number };
 
 export function Sidebar(props: {
   tasks: DeviceTask[];
-  deviceName: (device: string) => string;
-  selected: string | null;
-  onSelect: (id: string) => void;
-  onRename: (task: DeviceTask, title: string) => void;
-  onNew: () => void;
-  info: Info | null;
-  online: boolean;
+  // The user's own id, '' until known.
+  me: string;
   devices: Device[];
-  settingsOpen: boolean;
-  onSettings: () => void;
-  now: Date;
-  projectName?: (device: string, workdir: string) => string | undefined;
-  // Project groups the user hid on this desktop (keys from hiddenKey).
-  hidden: ReadonlySet<string>;
-  onHide: (device: string, workdir: string) => void;
-  // Projects whose tasks send no notifications (keys from hiddenKey).
-  muted: ReadonlySet<string>;
-  onMute: (device: string, workdir: string, muted: boolean) => void;
+  // The devices tasks can be on, in the order to show them; '' is this one.
+  order: string[];
+  deviceName: (device: string) => string;
+  deviceOnline: (device: string) => boolean;
+  // Which folders on which devices are one project, by placeKey.
+  same: Map<string, SameProject>;
+  // The one device to show, if any.
+  only: string | undefined;
+  onOnly: (device: string | undefined) => void;
+  selected: string | null;
+  onSelect: (key: string) => void;
+  onRename: (task: DeviceTask, title: string) => void;
+  onAct: (task: DeviceTask, action: TaskAction) => void;
+  onArchiveAll: (tasks: DeviceTask[]) => void;
+  onNew: () => void;
   // Opens new task with the device, and the project when given, already chosen.
   onNewIn: (device: string, workdir?: string) => void;
   onProjectSettings: (device: string, workdir: string) => void;
-  onArchive: (
-    task: DeviceTask,
-    archived: boolean,
-    deleteWorktree?: boolean,
-  ) => void;
-  onArchiveProject: (device: string, workdir: string) => void;
+  // Projects the user hid here, and those that send no notifications, by placeKey.
+  hidden: ReadonlySet<string>;
+  onHide: (places: Place[]) => void;
+  muted: ReadonlySet<string>;
+  onMute: (places: Place[], muted: boolean) => void;
   // Opens task search, limited to one project when given.
-  onSearch: (scope?: { device: string; workdir: string; name: string }) => void;
+  onSearch: (scope?: { name: string; places: Place[] }) => void;
+  settingsOpen: boolean;
+  onSettings: () => void;
+  now: Date;
 }) {
-  const devices = props.devices.length
-    ? sortDevices(props.devices).map((d) => ({
-        key: d.info.device_id || 'local',
-        name: d.info.name,
-        on: props.online && d.online,
-      }))
-    : isWeb()
-      ? []
-      : [{ key: 'local', name: props.info?.name ?? '本机', on: props.online }];
-  const [archivedView, setArchivedView] = useState(false);
-  const group = (tasks: DeviceTask[]) =>
-    groupTasks(
-      tasks,
-      sortDevices(props.devices)
-        .filter((d) => !d.local)
-        .map((d) => d.info.device_id),
-      props.deviceName,
-      props.projectName,
-    )
-      .map((g) => {
-        const dirs = g.dirs.filter((d) => !props.hidden.has(d.key));
-        return {
-          ...g,
-          dirs,
-          waiting: dirs.reduce((n, d) => n + d.waiting, 0),
-        };
-      })
-      .filter((g) => g.dirs.length > 0);
-  const archivedGroups = group(inView(props.tasks, true));
-  const archivedChats = chatGroup(inView(props.tasks, true), props.deviceName);
-  const archivedCount =
-    archivedGroups.reduce(
-      (n, g) => n + g.dirs.reduce((m, d) => m + d.tasks.length, 0),
-      0,
-    ) + (archivedChats?.tasks.length ?? 0);
-  const groups = archivedView
-    ? archivedGroups
-    : group(inView(props.tasks, false));
-  const chats = archivedView
-    ? archivedChats
-    : chatGroup(inView(props.tasks, false), props.deviceName);
-  const [chatConfirm, setChatConfirm] = useState<DeviceTask | null>(null);
-  const [worktreeConfirm, setWorktreeConfirm] = useState<DeviceTask | null>(
-    null,
-  );
-  const chatSharers = chatConfirm
-    ? chatFolderSharers(props.tasks, chatConfirm)
-    : 0;
-  const [confirm, setConfirm] = useState<{
-    device: string;
-    workdir: string;
-    name: string;
-  } | null>(null);
-  const confirmCount = confirm
-    ? archivableIn(props.tasks, confirm.device, confirm.workdir).length
-    : 0;
-  const [collapsed, setCollapsed] = useState(() =>
-    loadCollapsed(window.localStorage),
-  );
-  const [menu, setMenu] = useState<
-    | { kind: 'task'; key: string; x: number; y: number }
-    | {
-        kind: 'dir';
-        key: string;
-        device: string;
-        workdir: string;
-        name: string;
-        x: number;
-        y: number;
-      }
-    | null
-  >(null);
+  const { tasks, me, deviceOnline: online, deviceName, only } = props;
+  const [archived, setArchived] = useState(false);
+  const [view, setView] = useState(() => loadView(window.localStorage));
+  const [folded, setFolded] = useState(() => loadFolded(window.localStorage));
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const [menu, setMenu] = useState<Open | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
-  const toggle = (key: string) =>
-    setCollapsed((c) => toggleCollapsed(window.localStorage, c, key));
+  const [confirm, setConfirm] = useState<Section | null>(null);
+
+  const { same, hidden, order, selected, now } = props;
+  // The app draws itself anew for every piece of an answer; the list only changes with what it is made of.
+  const lay = (inArchive: boolean): SessionList =>
+    sessionList({
+      tasks,
+      archived: inArchive,
+      view,
+      device: only,
+      me,
+      online,
+      same,
+      hidden,
+      order,
+      deviceName,
+      expanded,
+      open: selected,
+      limit: LIMIT,
+      now,
+    });
+  const made = [
+    tasks,
+    view,
+    only,
+    me,
+    online,
+    same,
+    hidden,
+    order,
+    deviceName,
+    expanded,
+    selected,
+    now,
+  ];
+  const list = useMemo(() => lay(archived), [archived, ...made]);
+  const archivedCount = useMemo(
+    () => lay(true).sections.reduce((n, s) => n + s.total, 0),
+    made,
+  );
+  const several = props.order.length > 1;
+
+  const lastSeen = useMemo(
+    () => new Map(props.devices.map((d) => [d.info.device_id, d.last_seen])),
+    [props.devices],
+  );
   const forkedFrom = (t: DeviceTask) =>
-    !t.forked_from_task_id
-      ? undefined
-      : (props.tasks.find(
+    t.forked_from_task_id
+      ? (tasks.find(
           (s) => s.device === t.device && s.id === t.forked_from_task_id,
-        )?.title ?? '');
-  const row = (t: DeviceTask, device?: string) =>
-    editing === t.key ? (
-      <div
-        key={t.key}
-        className={`item editing${t.key === props.selected ? ' on' : ''}`}
-      >
-        <StatusIcon task={t} />
-        <TitleEditor
-          className="t-input"
-          value={t.title}
-          onSave={(title) => props.onRename(t, title)}
-          onClose={() => setEditing(null)}
+        )?.title ?? '')
+      : undefined;
+  const c: RowContext = {
+    me,
+    now: props.now,
+    selected: props.selected,
+    editing,
+    deviceName,
+    deviceOnline: online,
+    forkedFrom,
+    onSelect: props.onSelect,
+    onMenu: (t, x, y) => setMenu({ kind: 'task', key: t.key, x, y }),
+    onRename: props.onRename,
+    onEdited: () => setEditing(null),
+  };
+  const toggle = (key: string) =>
+    setFolded((f) => toggleFolded(window.localStorage, f, key));
+
+  const aside = (s: Section) => {
+    if (s.kind === 'device') {
+      const d = s.device ?? '';
+      if (online(d))
+        return (
+          <>
+            <i className="nd" /> 在线
+          </>
+        );
+      const at = lastSeen.get(d);
+      return (
+        <>
+          <i className="nd hollow" /> 离线{at ? ` · ${ago(at, props.now)}` : ''}
+        </>
+      );
+    }
+    if (s.devices.length === 1)
+      return (
+        <DeviceTag
+          name={deviceName(s.devices[0])}
+          online={online(s.devices[0])}
         />
-      </div>
-    ) : (
-      <TaskItem
-        key={t.key}
-        task={t}
-        device={device}
-        forkedFrom={forkedFrom(t)}
-        on={t.key === props.selected}
-        now={props.now}
-        onSelect={props.onSelect}
-        onMenu={(x, y) => setMenu({ kind: 'task', key: t.key, x, y })}
+      );
+    return s.kind === 'project' && s.devices.length > 1
+      ? `${s.devices.length} 台设备`
+      : undefined;
+  };
+  const isProject = (s: Section) => !!s.places?.some((p) => p.project);
+  const actions = (s: Section) => {
+    if (archived) return undefined;
+    if (s.kind === 'device')
+      return (
+        <button
+          className="sec-act"
+          aria-label={`在 ${s.name} 上新建任务`}
+          title="新建任务"
+          disabled={!online(s.device ?? '')}
+          onClick={() => props.onNewIn(s.device ?? '')}
+        >
+          <Icon name="pen" size={13} />
+        </button>
+      );
+    if (!isProject(s)) return undefined;
+    const start = newIn({ tasks, places: s.places ?? [], online });
+    return (
+      <>
+        <button
+          className="sec-act"
+          aria-label={`${s.name} 的更多操作`}
+          aria-haspopup="menu"
+          aria-expanded={menu?.kind === 'project' && menu.key === s.key}
+          title="更多操作"
+          // Keeps the outside-click handler from closing the menu just before this click toggles it.
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setMenu(
+              menu?.kind === 'project' && menu.key === s.key
+                ? null
+                : { kind: 'project', key: s.key, x: r.left, y: r.bottom + 4 },
+            );
+          }}
+        >
+          <Icon name="more" size={14} />
+        </button>
+        <button
+          className="sec-act"
+          aria-label={`在 ${s.name} 中新建任务`}
+          title="新建任务"
+          disabled={!start}
+          onClick={() => start && props.onNewIn(start.device, start.path)}
+        >
+          <Icon name="pen" size={13} />
+        </button>
+      </>
+    );
+  };
+  const section = (s: Section) => {
+    const rows = (
+      <SectionRows
+        section={s}
+        expanded={expanded.has(s.key) && s.total > LIMIT}
+        onExpand={() => setExpanded((e) => toggled(e, s.key))}
+        c={c}
       />
     );
+    if (s.kind === 'day')
+      return (
+        <section key={s.key} aria-label={s.name || '任务'}>
+          {s.name && <div className="tsec">{s.name}</div>}
+          {rows}
+        </section>
+      );
+    return (
+      <Group
+        key={s.key}
+        name={s.name}
+        open={!folded.has(s.key)}
+        onToggle={() => toggle(s.key)}
+        title={s.places
+          ?.map((p) =>
+            several ? `${deviceName(p.device)}：${p.path}` : p.path,
+          )
+          .join('\n')}
+        icon={isProject(s) ? s.name.split(' · ')[0] : undefined}
+        muted={!!s.places && isMuted(s.places, props.muted)}
+        off={s.kind === 'device' && !online(s.device ?? '')}
+        aside={aside(s)}
+        actions={actions(s)}
+        busy={menu?.kind === 'project' && menu.key === s.key}
+      >
+        {rows}
+      </Group>
+    );
+  };
+
+  const filter = props.order.map((id) => ({
+    id,
+    name: deviceName(id),
+    online: online(id),
+    waiting: tasks.filter((t) => t.device === id && needsYou(t, me, online))
+      .length,
+  }));
+  const empty =
+    list.waiting.length + list.pinned.length + list.sections.length === 0;
+  const menuTask =
+    menu?.kind === 'task' ? tasks.find((t) => t.key === menu.key) : undefined;
+  const menuProject =
+    menu?.kind === 'project'
+      ? list.sections.find((s) => s.key === menu.key)
+      : undefined;
+  const taking = confirm
+    ? archiveAll(tasks, confirm.places ?? [], me, online)
+    : null;
+
   return (
     <aside className="side">
       <div className="drag" />
@@ -225,282 +299,153 @@ export function Sidebar(props: {
           搜索任务<kbd>⌘K</kbd>
         </button>
       </div>
-      <nav
-        className="side-list"
-        aria-label={archivedView ? '已归档的任务' : '任务'}
-      >
-        {archivedView && (
-          <div className="arch-head">
+      {several && (
+        <DeviceFilter devices={filter} only={only} onOnly={props.onOnly} />
+      )}
+      <div className="lhead">
+        {archived ? (
+          <>
             <button
               className="sec-act"
               aria-label="返回任务列表"
               title="返回"
-              onClick={() => setArchivedView(false)}
+              onClick={() => setArchived(false)}
             >
               <Icon name="back" size={14} />
             </button>
-            <span>已归档</span>
+            已归档
+          </>
+        ) : (
+          '任务'
+        )}
+        <button
+          className="disp"
+          aria-label={`分组和排序：${viewLabel(view)}`}
+          aria-haspopup="menu"
+          aria-expanded={menu?.kind === 'view'}
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setMenu(
+              menu?.kind === 'view'
+                ? null
+                : { kind: 'view', x: r.right - 168, y: r.bottom + 4 },
+            );
+          }}
+        >
+          <Icon name="sort" size={13} />
+          {viewLabel(view)}
+        </button>
+      </div>
+      <nav
+        className="side-list"
+        aria-label={archived ? '已归档的任务' : '任务'}
+      >
+        {empty && (
+          <div className="empty-hint">
+            {archived
+              ? '没有已归档的任务'
+              : only === undefined
+                ? '还没有任务，新建的会排在这里'
+                : '这台设备上还没有任务'}
           </div>
         )}
-        {groups.length === 0 &&
-          !chats &&
-          (archivedView ? (
-            <div className="empty-hint">没有已归档的任务</div>
-          ) : (
-            <>
-              <div className="sec">还没有任务</div>
-              <div className="empty-hint">新建的任务会按设备和项目排在这里</div>
-            </>
-          ))}
-        {chats && (
-          <section key={chats.key} aria-label={chats.name}>
-            <GroupHead
-              open={!collapsed.has(chats.key)}
-              waiting={chats.waiting}
-              onToggle={() => toggle(chats.key)}
-              className="sec dev"
-            >
-              {chats.name}
-            </GroupHead>
-            {!collapsed.has(chats.key) &&
-              chats.tasks.map((t) => row(t, t.deviceName))}
+        {list.waiting.length > 0 && (
+          <section aria-label="等你处理">
+            <div className="sec top">
+              <span className="name">等你处理</span>
+            </div>
+            {list.waiting.map((r) => (
+              <SessionRow key={r.task.key} row={r} c={c} />
+            ))}
           </section>
         )}
-        {groups.map((g) => {
-          const devOpen = !collapsed.has(g.key);
-          return (
-            <section key={g.key} aria-label={g.name}>
-              <GroupHead
-                open={devOpen}
-                waiting={g.waiting}
-                onToggle={() => toggle(g.key)}
-                className="sec dev"
-                actions={
-                  !archivedView && (
-                    <button
-                      className="sec-act"
-                      aria-label={`在 ${g.name} 上新建任务`}
-                      title="新建任务"
-                      onClick={() => props.onNewIn(g.device)}
-                    >
-                      <Icon name="pen" size={13} />
-                    </button>
-                  )
-                }
-              >
-                {g.name}
-              </GroupHead>
-              {devOpen &&
-                g.dirs.map((d) => {
-                  const dirOpen = !collapsed.has(d.key);
-                  return (
-                    <section key={d.key} aria-label={d.workdir}>
-                      <GroupHead
-                        open={dirOpen}
-                        waiting={d.waiting}
-                        onToggle={() => toggle(d.key)}
-                        className="sec dir"
-                        title={d.workdir}
-                        icon={d.project ? d.name.split(' · ')[0] : undefined}
-                        pinned={menu?.key === d.key}
-                        muted={props.muted.has(d.key)}
-                        actions={
-                          d.project &&
-                          !archivedView && (
-                            <>
-                              <button
-                                className="sec-act"
-                                aria-label={`${d.name} 的更多操作`}
-                                aria-haspopup="menu"
-                                aria-expanded={menu?.key === d.key}
-                                title="更多操作"
-                                // Keeps the outside-click handler from closing the menu just before this click toggles it.
-                                onMouseDown={(e) => e.stopPropagation()}
-                                onClick={(e) => {
-                                  const r =
-                                    e.currentTarget.getBoundingClientRect();
-                                  setMenu(
-                                    menu?.key === d.key
-                                      ? null
-                                      : {
-                                          kind: 'dir',
-                                          key: d.key,
-                                          device: g.device,
-                                          workdir: d.workdir,
-                                          name: d.name,
-                                          x: r.left,
-                                          y: r.bottom + 4,
-                                        },
-                                  );
-                                }}
-                              >
-                                <Icon name="more" size={14} />
-                              </button>
-                              <button
-                                className="sec-act"
-                                aria-label={`在 ${d.name} 中新建任务`}
-                                title="新建任务"
-                                onClick={() =>
-                                  props.onNewIn(g.device, d.workdir)
-                                }
-                              >
-                                <Icon name="pen" size={13} />
-                              </button>
-                            </>
-                          )
-                        }
-                      >
-                        {d.name}
-                      </GroupHead>
-                      {dirOpen && d.tasks.map((t) => row(t))}
-                    </section>
-                  );
-                })}
-            </section>
-          );
-        })}
+        {list.pinned.length > 0 && (
+          <Group
+            name="置顶"
+            open={!folded.has('pinned')}
+            onToggle={() => toggle('pinned')}
+          >
+            {list.pinned.map((r) => (
+              <SessionRow key={r.task.key} row={r} pinned c={c} />
+            ))}
+          </Group>
+        )}
+        {list.sections.map(section)}
       </nav>
-      {menu?.kind === 'task' && (
-        <TaskMenu
-          task={props.tasks.find((t) => t.key === menu.key)}
-          x={menu.x}
-          y={menu.y}
-          onClose={() => setMenu(null)}
-          onRename={() => setEditing(menu.key)}
-          onArchive={props.onArchive}
-          onArchiveChat={setChatConfirm}
-          onArchiveWorktree={setWorktreeConfirm}
-        />
-      )}
-      {menu?.kind === 'dir' && (
+      {menu?.kind === 'view' && (
         <Menu
           x={menu.x}
           y={menu.y}
-          label={`${menu.name} 的操作`}
+          label="分组和排序"
+          items={viewMenu(view, (v) =>
+            setView(saveView(window.localStorage, v)),
+          )}
           onClose={() => setMenu(null)}
-          items={[
-            {
-              label: '项目设置',
-              icon: 'settings',
-              onPick: () => props.onProjectSettings(menu.device, menu.workdir),
-            },
-            {
-              label: '新建任务',
-              icon: 'pen',
-              onPick: () => props.onNewIn(menu.device, menu.workdir),
-            },
-            {
-              label: '搜索任务',
-              icon: 'search',
-              onPick: () =>
-                props.onSearch({
-                  device: menu.device,
-                  workdir: menu.workdir,
-                  name: menu.name,
-                }),
-            },
-            ...(isWeb()
-              ? []
-              : [
-                  {
-                    label: '在访达中打开',
-                    icon: 'folder' as const,
-                    onPick: () => void window.rift.showInFolder(menu.workdir),
-                    disabled: menu.device !== '',
-                    hint: menu.device !== '' ? '项目在另一台设备上' : undefined,
-                  },
-                ]),
-            {
-              label: '复制路径',
-              icon: 'copy',
-              onPick: () => void window.rift.copy(menu.workdir),
-            },
-            props.muted.has(menu.key)
-              ? {
-                  label: '取消免打扰',
-                  icon: 'bell',
-                  onPick: () => props.onMute(menu.device, menu.workdir, false),
-                }
-              : {
-                  label: '消息免打扰',
-                  icon: 'bell-off',
-                  onPick: () => props.onMute(menu.device, menu.workdir, true),
-                },
-            {
-              label: '归档所有任务',
-              icon: 'archive',
-              onPick: () =>
-                setConfirm({
-                  device: menu.device,
-                  workdir: menu.workdir,
-                  name: menu.name,
-                }),
-              disabled:
-                archivableIn(props.tasks, menu.device, menu.workdir).length ===
-                0,
-              hint:
-                archivableIn(props.tasks, menu.device, menu.workdir).length ===
-                0
-                  ? '没有已结束的任务'
-                  : undefined,
-            },
-            {
-              label: '隐藏项目',
-              icon: 'eye-off',
-              onPick: () => props.onHide(menu.device, menu.workdir),
-            },
-          ]}
         />
       )}
-      {confirm && (
+      {menu && menuTask && (
+        <Menu
+          x={menu.x}
+          y={menu.y}
+          label="任务操作"
+          items={taskMenu(menuTask, {
+            me,
+            online: online(menuTask.device),
+            onRename: () => setEditing(menuTask.key),
+            onAct: (a) => props.onAct(menuTask, a),
+          })}
+          onClose={() => setMenu(null)}
+        />
+      )}
+      {menu && menuProject && (
+        <Menu
+          x={menu.x}
+          y={menu.y}
+          label={`${menuProject.name} 的操作`}
+          items={projectMenu({
+            tasks,
+            places: menuProject.places ?? [],
+            me,
+            web: isWeb(),
+            online,
+            deviceName,
+            muted: props.muted,
+            onSettings: (p) => props.onProjectSettings(p.device, p.path),
+            onNew: (p) => props.onNewIn(p.device, p.path),
+            onSearch: () =>
+              props.onSearch({
+                name: menuProject.name,
+                places: menuProject.places ?? [],
+              }),
+            onShowInFinder: (p) => void window.rift.showInFolder(p.path),
+            onCopy: (p) => void window.rift.copy(p.path),
+            onMute: props.onMute,
+            onArchiveAll: () => setConfirm(menuProject),
+            onHide: props.onHide,
+          })}
+          onClose={() => setMenu(null)}
+        />
+      )}
+      {confirm && taking && (
         <ConfirmDialog
-          title={`归档「${confirm.name}」里 ${confirmCount} 个已结束的任务？`}
-          body="运行中和等你处理的任务不会归档。归档后可以在左侧栏底部的“已归档”里找回。"
-          confirmLabel={`归档 ${confirmCount} 个任务`}
-          disabled={confirmCount === 0}
+          title={`归档「${confirm.name}」里 ${taking.tasks.length} 个已结束的任务？`}
+          body={`${taking.left ? `不会归档的：${taking.left}。` : ''}归档后可以在左侧栏底部的“已归档”里找回。`}
+          confirmLabel={`归档 ${taking.tasks.length} 个任务`}
+          disabled={taking.tasks.length === 0}
           onCancel={() => setConfirm(null)}
           onConfirm={() => {
             setConfirm(null);
-            props.onArchiveProject(confirm.device, confirm.workdir);
-          }}
-        />
-      )}
-      {worktreeConfirm && (
-        <WorktreeArchiveDialog
-          task={worktreeConfirm}
-          onCancel={() => setWorktreeConfirm(null)}
-          onConfirm={(del) => {
-            setWorktreeConfirm(null);
-            props.onArchive(worktreeConfirm, true, del);
-          }}
-        />
-      )}
-      {chatConfirm && (
-        <ConfirmDialog
-          title={`归档「${chatConfirm.title}」？`}
-          body={chatArchivePrompt(chatConfirm.workdir, chatSharers)}
-          confirmLabel={chatSharers > 0 ? '归档' : '归档并删除'}
-          onCancel={() => setChatConfirm(null)}
-          onConfirm={() => {
-            setChatConfirm(null);
-            props.onArchive(chatConfirm, true);
+            props.onArchiveAll(taking.tasks);
           }}
         />
       )}
       <div className="side-foot">
-        <div className="nodes-mini">
-          {devices.map((d) => (
-            <span key={d.key}>
-              <i className={`nd${d.on ? '' : ' off'}`} />
-              {d.name}
-            </span>
-          ))}
-        </div>
-        {(archivedCount > 0 || archivedView) && (
+        {(archivedCount > 0 || archived) && (
           <button
-            className={`foot-row${archivedView ? ' on' : ''}`}
-            aria-pressed={archivedView}
-            onClick={() => setArchivedView((v) => !v)}
+            className={`foot-row${archived ? ' on' : ''}`}
+            aria-pressed={archived}
+            onClick={() => setArchived((v) => !v)}
           >
             <Icon name="archive" />
             已归档
@@ -519,261 +464,15 @@ export function Sidebar(props: {
   );
 }
 
-// A folded group still shows how many of its tasks wait for you, so approvals are not missed.
-function GroupHead(props: {
-  open: boolean;
-  waiting: number;
-  onToggle: () => void;
-  className: string;
-  title?: string;
-  // Project name to draw a letter icon for; plain directories get none.
-  icon?: string;
-  // Buttons shown on hover; pinned keeps them shown while their menu is open.
-  actions?: ReactNode;
-  pinned?: boolean;
-  muted?: boolean;
-  children: string;
-}) {
-  return (
-    <div className={`sec-row${props.pinned ? ' pinned' : ''}`}>
-      <button
-        className={`${props.className}${props.open ? ' open' : ''}`}
-        aria-expanded={props.open}
-        title={props.title}
-        onClick={props.onToggle}
-      >
-        <span className="chev">
-          <Icon name="chevron" size={12} />
-        </span>
-        {props.icon !== undefined && (
-          <ProjectIcon name={props.icon} size={14} />
-        )}
-        <span className="name">{props.children}</span>
-        {props.muted && (
-          <span
-            className="sec-muted"
-            role="img"
-            aria-label="已开启消息免打扰"
-            title="已开启消息免打扰"
-          >
-            <Icon name="bell-off" size={12} />
-          </span>
-        )}
-        {!props.open && props.waiting > 0 && (
-          <span
-            className="wait tnum"
-            aria-label={`${props.waiting} 个等你处理`}
-          >
-            {props.waiting}
-          </span>
-        )}
-      </button>
-      {props.actions && <div className="sec-acts">{props.actions}</div>}
-    </div>
-  );
-}
-
-function TaskItem(props: {
-  task: DeviceTask;
-  // Device name shown after the title, for groups that mix devices.
-  device?: string;
-  // The title of the task this one was forked from; '' when that task is gone.
-  forkedFrom?: string;
-  on: boolean;
-  now: Date;
-  onSelect: (id: string) => void;
-  onMenu: (x: number, y: number) => void;
-}) {
-  const t = props.task;
-  const finished = t.status === 'idle' || t.status === 'interrupted';
-  const sub = subtitle(t);
-  return (
-    <button
-      className={`item${props.on ? ' on' : ''}${finished ? ' muted' : ''}`}
-      onClick={() => props.onSelect(t.key)}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        props.onMenu(e.clientX, e.clientY);
-      }}
-    >
-      <StatusIcon task={t} />
-      <div style={{ minWidth: 0 }}>
-        <div className="t">
-          {props.forkedFrom !== undefined && (
-            <span
-              className="t-fork"
-              role="img"
-              aria-label="分叉出来的任务"
-              title={
-                props.forkedFrom
-                  ? `从「${props.forkedFrom}」分叉`
-                  : '从另一个任务分叉'
-              }
-            >
-              <Icon name="fork" size={11} />
-            </span>
-          )}
-          {t.title}
-          {props.device && <span className="t-dev"> · {props.device}</span>}
-        </div>
-        {(sub || t.branch) && (
-          <div className="s">
-            {t.branch && (
-              <span className="t-branch" title={`分支 ${t.branch}`}>
-                <Icon name="branch" size={11} />
-                {t.branch}
-              </span>
-            )}
-            {t.branch && sub && ' · '}
-            {sub}
-          </div>
-        )}
-      </div>
-      <span className="time">{relativeTime(t.updated_at, props.now)}</span>
-    </button>
-  );
-}
-
-function TaskMenu(props: {
-  task: DeviceTask | undefined;
-  x: number;
-  y: number;
-  onClose: () => void;
-  onRename: () => void;
-  onArchive: (task: DeviceTask, archived: boolean) => void;
-  onArchiveChat: (task: DeviceTask) => void;
-  onArchiveWorktree: (task: DeviceTask) => void;
-}) {
-  const t = props.task;
-  const blocker = t && !t.archived ? archiveBlocker(t.status) : undefined;
-  const items: MenuItem[] = [
-    { label: '重命名', icon: 'pen', onPick: props.onRename },
-  ];
-  if (t?.chat && !t.archived)
-    items.push({
-      label: '归档',
-      icon: 'archive',
-      onPick: () => props.onArchiveChat(t),
-      disabled: blocker !== undefined,
-      hint: blocker,
-    });
-  else if (t && !t.chat)
-    items.push(
-      t.archived
-        ? {
-            label: '取消归档',
-            icon: 'archive',
-            onPick: () => props.onArchive(t, false),
-          }
-        : {
-            label: '归档',
-            icon: 'archive',
-            onPick: () =>
-              t.worktree_of
-                ? props.onArchiveWorktree(t)
-                : props.onArchive(t, true),
-            disabled: blocker !== undefined,
-            hint: blocker,
-          },
-    );
-  return (
-    <Menu
-      x={props.x}
-      y={props.y}
-      label="任务操作"
-      onClose={props.onClose}
-      items={items}
-    />
-  );
-}
-
-type MenuItem = {
-  label: string;
-  icon: IconName;
-  onPick: () => void;
-  disabled?: boolean;
-  hint?: string;
-};
-
-// A drawn menu rather than Electron's, so it looks like the rest of the app and e2e can reach it.
-function Menu(props: {
-  x: number;
-  y: number;
-  label: string;
-  items: MenuItem[];
-  onClose: () => void;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const close = useRef(props.onClose);
-  close.current = props.onClose;
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    ref.current
-      ?.querySelector<HTMLButtonElement>('button:not(:disabled)')
-      ?.focus();
-    const down = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) close.current();
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        close.current();
-        opener?.focus();
-      }
-    };
-    const gone = () => close.current();
-    window.addEventListener('mousedown', down);
-    window.addEventListener('keydown', key);
-    window.addEventListener('blur', gone);
-    window.addEventListener('resize', gone);
-    return () => {
-      window.removeEventListener('mousedown', down);
-      window.removeEventListener('keydown', key);
-      window.removeEventListener('blur', gone);
-      window.removeEventListener('resize', gone);
-    };
-  }, []);
-  const move = (e: ReactKeyboardEvent) => {
-    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-    if (!step || !ref.current) return;
-    e.preventDefault();
-    const items = [
-      ...ref.current.querySelectorAll<HTMLButtonElement>(
-        'button:not(:disabled)',
-      ),
-    ];
-    const at = items.indexOf(document.activeElement as HTMLButtonElement);
-    items[(at + step + items.length) % items.length]?.focus();
-  };
-  const height = props.items.length * 32 + 16;
-  return (
-    <div
-      ref={ref}
-      className="ctx-menu"
-      role="menu"
-      aria-label={props.label}
-      onKeyDown={move}
-      style={{
-        left: Math.min(props.x, window.innerWidth - 220),
-        top: Math.max(8, Math.min(props.y, window.innerHeight - height)),
-      }}
-    >
-      {props.items.map((it) => (
-        <button
-          key={it.label}
-          role="menuitem"
-          disabled={it.disabled}
-          onClick={() => {
-            props.onClose();
-            it.onPick();
-          }}
-        >
-          <Icon name={it.icon} size={14} />
-          <span className="mi-label">
-            {it.label}
-            {it.hint && <span className="mi-hint">{it.hint}</span>}
-          </span>
-        </button>
-      ))}
-    </div>
-  );
+// deviceOrder is the devices tasks can be on, in the order of the device list, this one first; known are those the list
+// does not have yet.
+export function deviceOrder(
+  devices: Device[],
+  known: string[],
+  web: boolean,
+): string[] {
+  const listed = sortDevices(devices)
+    .filter((d) => d.kind !== 'phone')
+    .map((d) => (d.local ? '' : d.info.device_id));
+  return [...new Set([...(web ? [] : ['']), ...listed, ...known])];
 }

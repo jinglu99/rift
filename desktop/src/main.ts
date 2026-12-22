@@ -29,7 +29,7 @@ import { type Socket, TerminalClient } from './terminal';
 import { externalUrl } from './links';
 import { browserPartition, guardGuest, hardenWebview } from './webview';
 import { StreamHub } from './hub';
-import { type Route, routes } from './routes';
+import { type DeleteOptions, type Route, routes } from './routes';
 import { checkNote, electronNotifier, type Notifier } from './notifier';
 import { fileNotifier } from './filenotifier';
 import { ensureService, type ServiceState, systemDeps } from './service';
@@ -552,9 +552,14 @@ app.whenReady().then(() => {
     call(routes.worktreeStatus(device, id)),
   );
   ipcMain.handle(
-    'riftd:archive-project',
-    (_e, device: string, workdir: string) =>
-      call(routes.archiveProject(device, workdir)),
+    'riftd:pinned',
+    (_e, device: string, id: string, pinned: boolean) =>
+      call(routes.setPinned(device, id, pinned)),
+  );
+  ipcMain.handle(
+    'riftd:delete-task',
+    (_e, device: string, id: string, opt?: DeleteOptions) =>
+      call(routes.deleteTask(device, id, opt)),
   );
   ipcMain.handle(
     'riftd:commands',
@@ -576,8 +581,8 @@ app.whenReady().then(() => {
   });
   ipcMain.handle(
     'riftd:search',
-    (_e, device: string, q: string, workdir?: string) =>
-      call(routes.search(device, q, workdir)),
+    (_e, device: string, q: string, workdirs?: string[]) =>
+      call(routes.search(device, q, workdirs)),
   );
   const openTerm = (
     sender: WebContents,

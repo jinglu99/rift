@@ -13,6 +13,7 @@ import { ArchiveChat, RenameTask, TaskMenu } from '@/components/rename-task';
 import { TaskRow } from '@/components/task-row';
 import { useCollapsed } from '@/rift/collapsed';
 import { taskHref } from '@/rift/routes';
+import { useAccount } from '@/rift/session';
 import { useTaskStore } from '@/rift/tasks';
 import { colors, radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
@@ -20,6 +21,7 @@ import { usePalette } from '@/theme/use-palette';
 // Tasks of every online device, grouped by device and working directory like the desktop sidebar.
 export function TaskList() {
   const c = usePalette();
+  const me = useAccount()?.account?.user_id ?? '';
   const {
     devices,
     devicesError: error,
@@ -152,7 +154,11 @@ export function TaskList() {
                   setArchiving(menu);
                   setMenu(null);
                 },
-                archiveBlocked: archiveBlocker(menu.status),
+                archiveBlocked: archiveBlocker(
+                  menu,
+                  me,
+                  byId.get(menu.device)?.online ?? false,
+                ),
               }
             : {})}
           onClose={() => setMenu(null)}

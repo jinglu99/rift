@@ -16,6 +16,7 @@
   --color-error: #d91f37;
   --color-auto: #417cdd;
   --color-on-ink: #ffffff;
+  --color-on-error: #ffffff;
   --color-shadow: rgb(0 0 0 / 0.07);
   --color-diff-add: rgb(42 174 91 / 0.12);
   --color-diff-del: rgb(217 31 55 / 0.1);

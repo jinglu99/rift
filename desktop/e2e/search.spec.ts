@@ -1,7 +1,13 @@
 import { expect, type Page, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { launch, openNewTask, riftdCall, type Rig } from './launch';
+import {
+  launch,
+  openNewTask,
+  openProjectMenu,
+  riftdCall,
+  type Rig,
+} from './launch';
 
 let rig: Rig | undefined;
 test.afterEach(async () => {
@@ -20,7 +26,6 @@ async function startTask(page: Page, prompt: string, project?: string) {
   await expect(page.getByText(`收到：${prompt}`)).toBeVisible();
 }
 
-const tasks = (page: Page) => page.getByRole('navigation', { name: '任务' });
 const dialog = (page: Page) => page.getByRole('dialog', { name: '搜索任务' });
 const results = (page: Page) =>
   dialog(page).getByRole('listbox', { name: '搜索结果' }).getByRole('option');
@@ -79,10 +84,8 @@ test('search from a project menu covers only that project until the limit is rem
   await startTask(page, '共同的词 甲', 'proj');
   await startTask(page, '共同的词 乙', 'site');
 
-  const dir = tasks(page).getByRole('region', { name: r.workdir });
-  await dir.getByRole('button', { name: 'proj', exact: true }).hover();
-  await dir.getByRole('button', { name: 'proj 的更多操作' }).click();
-  await page.getByRole('menuitem', { name: '搜索任务' }).click();
+  const menu = await openProjectMenu(page, 'proj');
+  await menu.getByRole('menuitem', { name: '搜索任务' }).click();
   await expect(dialog(page)).toContainText('只搜 proj');
   await dialog(page).getByLabel('搜索内容').fill('共同的词');
   await expect(results(page)).toHaveCount(1);

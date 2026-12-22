@@ -64,6 +64,25 @@ describe('routes', () => {
       },
     ],
     [
+      'update project with who it is grouped with',
+      routes.updateProject('', {
+        path: '/srv/a',
+        name: 'A',
+        init_script: '',
+        group: { mode: 'with', device_id: 'd1', path: '/srv/b' },
+      }),
+      {
+        method: 'PUT',
+        path: '/v1/projects',
+        body: {
+          path: '/srv/a',
+          name: 'A',
+          init_script: '',
+          group: { mode: 'with', device_id: 'd1', path: '/srv/b' },
+        },
+      },
+    ],
+    [
       'folders from the home of another device',
       routes.folders('n/1', ''),
       { method: 'GET', path: '/v1/devices/n%2F1/v1/folders' },
@@ -446,11 +465,43 @@ describe('routes', () => {
       { method: 'GET', path: '/v1/commands?agent=claude&workdir=%2Fw+d' },
     ],
     [
-      'search in project',
-      routes.search('n/1', 'x y', '/w'),
+      'search everywhere',
+      routes.search('', 'x y'),
+      { method: 'GET', path: '/v1/tasks/search?q=x+y' },
+    ],
+    [
+      'search in a project’s folders',
+      routes.search('n/1', 'x y', ['/w', '/w 2']),
       {
         method: 'GET',
-        path: '/v1/devices/n%2F1/v1/tasks/search?q=x+y&workdir=%2Fw',
+        path: '/v1/devices/n%2F1/v1/tasks/search?q=x+y&workdir=%2Fw&workdir=%2Fw+2',
+      },
+    ],
+    [
+      'pin only on true',
+      routes.setPinned('n/1', 't 1', 'true'),
+      { method: 'PUT', path: `${T}/pinned`, body: { pinned: false } },
+    ],
+    [
+      'pin',
+      routes.setPinned('n/1', 't 1', true),
+      { method: 'PUT', path: `${T}/pinned`, body: { pinned: true } },
+    ],
+    [
+      'delete, asking for nothing else to go',
+      routes.deleteTask('n/1', 't 1'),
+      { method: 'DELETE', path: T },
+    ],
+    [
+      'delete with everything the user agreed to',
+      routes.deleteTask('n/1', 't 1', {
+        worktree: true,
+        keepDirty: true,
+        stopBackground: true,
+      }),
+      {
+        method: 'DELETE',
+        path: `${T}?delete_worktree=1&keep_dirty=1&stop_background=1`,
       },
     ],
     ['terminal', routes.terminal('n/1', 't 1'), `${T}/terminal`],

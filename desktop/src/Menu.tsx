@@ -1,0 +1,235 @@
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import { Icon, type IconName } from './Icon';
+import { ProjectIcon } from './ProjectIcon';
+
+export type MenuItem = {
+  label: string;
+  icon?: IconName;
+  onPick?: () => void;
+  disabled?: boolean;
+  hint?: string;
+  // A path under the label.
+  path?: string;
+  // A project's name, for its letter icon.
+  project?: string;
+  danger?: boolean;
+  // One of several choices, and whether it is the current one.
+  checked?: boolean;
+  // Opens another menu beside this one instead of doing something.
+  sub?: MenuItem[];
+};
+
+export type MenuEntry = MenuItem | { heading: string } | { note: string };
+
+// A drawn menu rather than Electron's, so it looks like the rest of the app and e2e can reach it.
+export function Menu(props: {
+  x: number;
+  y: number;
+  label: string;
+  items: MenuEntry[];
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const close = useRef(props.onClose);
+  close.current = props.onClose;
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    focusFirst(ref.current);
+    const down = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) close.current();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        close.current();
+        opener?.focus();
+      }
+    };
+    const gone = () => close.current();
+    window.addEventListener('mousedown', down);
+    window.addEventListener('keydown', key);
+    window.addEventListener('blur', gone);
+    window.addEventListener('resize', gone);
+    return () => {
+      window.removeEventListener('mousedown', down);
+      window.removeEventListener('keydown', key);
+      window.removeEventListener('blur', gone);
+      window.removeEventListener('resize', gone);
+    };
+  }, []);
+  return (
+    <div ref={ref}>
+      <Sheet {...props} />
+    </div>
+  );
+}
+
+const buttons = (el: HTMLElement | null) => [
+  ...(el?.querySelectorAll<HTMLButtonElement>(
+    ':scope > button:not(:disabled)',
+  ) ?? []),
+];
+
+function focusFirst(el: HTMLElement | null) {
+  buttons(el?.querySelector<HTMLElement>('[role=menu]') ?? null)[0]?.focus();
+}
+
+// Sheet is one level of the menu; from is what opened it, to go to its other side when there is no room.
+function Sheet(props: {
+  x: number;
+  y: number;
+  from?: DOMRect;
+  label: string;
+  items: MenuEntry[];
+  onClose: () => void;
+  onBack?: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ left: props.x, top: props.y });
+  const [sub, setSub] = useState<{ item: MenuItem; at: DOMRect } | null>(null);
+  const opened = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    const r = ref.current?.getBoundingClientRect();
+    if (!r) return;
+    const over = props.x + r.width > window.innerWidth - 8;
+    const left = over && props.from ? props.from.left - r.width - 4 : props.x;
+    setPos({
+      left: Math.max(8, Math.min(left, window.innerWidth - r.width - 8)),
+      top: Math.max(8, Math.min(props.y, window.innerHeight - r.height - 8)),
+    });
+  }, [props.x, props.y, props.from, props.items.length]);
+
+  const open = (item: MenuItem, el: HTMLButtonElement) => {
+    opened.current = el;
+    setSub({ item, at: el.getBoundingClientRect() });
+  };
+  const onKey = (e: ReactKeyboardEvent) => {
+    const list = buttons(ref.current);
+    const at = list.indexOf(document.activeElement as HTMLButtonElement);
+    if (at < 0) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      list[(at + step + list.length) % list.length]?.focus();
+    } else if (e.key === 'ArrowRight' && list[at].ariaHasPopup) {
+      e.preventDefault();
+      list[at].click();
+    } else if (e.key === 'ArrowLeft' && props.onBack) {
+      e.preventDefault();
+      props.onBack();
+    }
+  };
+  return (
+    <>
+      <div
+        ref={ref}
+        className="ctx-menu menu"
+        role="menu"
+        aria-label={props.label}
+        onKeyDown={onKey}
+        style={pos}
+      >
+        {props.items.map((it) =>
+          'heading' in it ? (
+            <div key={it.heading} className="mi-head">
+              {it.heading}
+            </div>
+          ) : 'note' in it ? (
+            <div key={it.note} className="mi-note">
+              {it.note}
+            </div>
+          ) : (
+            <button
+              key={it.label + (it.path ?? '')}
+              role={it.checked === undefined ? 'menuitem' : 'menuitemradio'}
+              aria-checked={it.checked}
+              aria-haspopup={it.sub ? 'menu' : undefined}
+              aria-expanded={it.sub ? sub?.item.label === it.label : undefined}
+              className={it.danger ? 'danger' : undefined}
+              disabled={it.disabled}
+              onMouseEnter={(e) =>
+                it.sub ? open(it, e.currentTarget) : setSub(null)
+              }
+              onClick={(e) => {
+                if (it.sub) {
+                  open(it, e.currentTarget);
+                  return;
+                }
+                props.onClose();
+                it.onPick?.();
+              }}
+            >
+              {it.checked === undefined ? (
+                it.icon && <Icon name={it.icon} size={14} />
+              ) : (
+                <span className="mi-check">
+                  {it.checked && <Icon name="check" size={14} />}
+                </span>
+              )}
+              {it.project !== undefined && (
+                <ProjectIcon name={it.project} size={14} />
+              )}
+              <span className="mi-label">
+                {it.label}
+                {it.path && <span className="mi-hint mono">{it.path}</span>}
+                {it.hint && <span className="mi-hint">{it.hint}</span>}
+              </span>
+              {it.sub && (
+                <span className="mi-go">
+                  <Icon name="chevron" size={12} />
+                </span>
+              )}
+            </button>
+          ),
+        )}
+      </div>
+      {sub?.item.sub && (
+        <SubSheet
+          key={sub.item.label}
+          at={sub.at}
+          item={sub.item}
+          onClose={props.onClose}
+          onBack={() => {
+            setSub(null);
+            opened.current?.focus();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function SubSheet(props: {
+  at: DOMRect;
+  item: MenuItem;
+  onClose: () => void;
+  onBack: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  // Only the keyboard moves into it: under the mouse the item that opened it stays where the pointer is.
+  useEffect(() => {
+    if (
+      !ref.current?.matches(':hover') &&
+      document.activeElement?.matches(':focus-visible')
+    )
+      focusFirst(ref.current);
+  }, []);
+  return (
+    <div ref={ref}>
+      <Sheet
+        x={props.at.right + 4}
+        y={props.at.top - 5}
+        from={props.at}
+        label={props.item.label}
+        items={props.item.sub ?? []}
+        onClose={props.onClose}
+        onBack={props.onBack}
+      />
+    </div>
+  );
+}

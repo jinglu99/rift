@@ -133,12 +133,14 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:archive', device, id, archived, deleteWorktree),
   worktreeStatus: (device, id) =>
     ipcRenderer.invoke('riftd:worktree-status', device, id),
-  archiveProject: (device, workdir) =>
-    ipcRenderer.invoke('riftd:archive-project', device, workdir),
+  setPinned: (device, id, pinned) =>
+    ipcRenderer.invoke('riftd:pinned', device, id, pinned),
+  deleteTask: (device, id, opt) =>
+    ipcRenderer.invoke('riftd:delete-task', device, id, opt),
   commands: (device, agent, workdir) =>
     ipcRenderer.invoke('riftd:commands', device, agent, workdir),
-  search: (device, q, workdir) =>
-    ipcRenderer.invoke('riftd:search', device, q, workdir),
+  search: (device, q, workdirs) =>
+    ipcRenderer.invoke('riftd:search', device, q, workdirs),
   openTerminal: (handle, device, id, cols, rows, session) =>
     ipcRenderer.invoke(
       'rift:terminal-open',

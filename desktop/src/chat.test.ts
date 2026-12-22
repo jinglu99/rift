@@ -2,13 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   CHAT,
   chatArchivePrompt,
-  chatFolderSharers,
+  chatFolderUsers,
   chatGroup,
   chatReadOnly,
   defaultPick,
   taskPlace,
 } from '../../shared/chat';
-import { archivableIn } from '../../shared/archive';
 import { groupTasks, type DeviceTask } from '../../shared/state';
 import type { Project, Task } from '../../shared/types';
 
@@ -126,20 +125,33 @@ describe('chat archive and read-only', () => {
     );
   });
   it('keeps a folder other chats still use', () => {
-    expect(chatArchivePrompt('/home/u/Rift/chats/x', 2)).toBe(
+    expect(chatArchivePrompt('/home/u/Rift/chats/x', '2 个对话')).toBe(
       '还有 2 个对话在用这个文件夹（/home/u/Rift/chats/x），文件夹会保留。归档后只能查看聊天记录，不能再发消息。',
     );
   });
-  it('counts the other unarchived chats on the same device in the same folder', () => {
+  it('says who else on the same device needs the folder', () => {
     const src = chat('', 'src', '08:00', { workdir: '/r/c1' });
-    const tasks = [
+    const chats = [
       src,
       chat('', 'fork', '08:01', { workdir: '/r/c1' }),
       chat('', 'old fork', '08:02', { workdir: '/r/c1', archived: true }),
       chat('', 'other', '08:03', { workdir: '/r/c2' }),
       chat('nB', 'elsewhere', '08:04', { workdir: '/r/c1' }),
     ];
-    expect(chatFolderSharers(tasks, src)).toBe(1);
+    const projects = [
+      task('', 'in it', '/r/c1', '08:05'),
+      task('', 'inside it', '/r/c1/app', '08:06'),
+      task('', 'worktree of it', '/w/1', '08:07', { worktree_of: '/r/c1' }),
+      task('', 'archived', '/r/c1', '08:08', { archived: true }),
+      task('', 'only looks like it', '/r/c10', '08:09'),
+      task('nB', 'elsewhere too', '/r/c1', '08:10'),
+    ];
+    expect(chatFolderUsers([src], src)).toBe('');
+    expect(chatFolderUsers(chats, src)).toBe('1 个对话');
+    expect(chatFolderUsers([src, ...projects], src)).toBe('3 个任务');
+    expect(chatFolderUsers([...chats, ...projects], src)).toBe(
+      '1 个对话和 3 个任务',
+    );
   });
   it('is read-only only for archived chats', () => {
     expect(chatReadOnly(chat('', 'c', '08:00', { archived: true }))).toBe(true);
@@ -147,13 +159,6 @@ describe('chat archive and read-only', () => {
     expect(chatReadOnly(task('', 't', '/w', '08:00', { archived: true }))).toBe(
       false,
     );
-  });
-  it('leaves chats out of archiving a whole project', () => {
-    const tasks = [
-      task('', 't1', '/home/u', '09:00'),
-      task('', 'c1', '/home/u', '09:00', { chat: true }),
-    ];
-    expect(archivableIn(tasks, '', '/home/u').map((t) => t.id)).toEqual(['t1']);
   });
 });
 

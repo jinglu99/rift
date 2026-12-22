@@ -14,6 +14,7 @@ import {
   pick,
   expectPicked,
   pressAtCommit,
+  taskGroup,
 } from './launch';
 
 let rig: Rig | undefined;
@@ -85,32 +86,23 @@ test('new task waits for approval, ⌘↵ approves, and it finishes', async () =
   const dock = page.getByRole('region', { name: '权限确认' });
   await expect(dock.getByText('想执行命令')).toBeVisible();
   await expect(dock.getByText('go test ./...', { exact: true })).toBeVisible();
-  const local = page
-    .getByRole('navigation', { name: '任务' })
-    .getByRole('region', { name: '本机' });
-  const dir = local.getByRole('region', { name: /\/proj$/ });
-  await expect(dir.getByRole('button', { name: 'proj' })).toHaveAttribute(
-    'title',
-    /\/proj$/,
-  );
-  await expect(dir).toContainText('[[bash go test ./...]]');
-  await expect(dir).toContainText('等你批准');
+  // It is on top of the list while it waits, and only there; its project keeps its head.
+  const needsMe = taskGroup(page, '等你处理');
+  const dir = taskGroup(page, 'proj');
+  await expect(needsMe).toContainText('[[bash go test ./...]]');
+  await expect(needsMe).toContainText('proj · 等你批准');
+  await expect(dir.locator('.sec')).toHaveAttribute('title', /\/proj$/);
+  await expect(dir.locator('.item')).toHaveCount(0);
 
-  // Folded, the device still says one task waits for you; the fold survives a reload.
-  await local.getByRole('button', { name: '本机' }).click();
-  await expect(dir).toHaveCount(0);
-  await expect(local.getByLabel('1 个等你处理')).toBeVisible();
   await reloadToTasks(page);
-  await expect(local.getByLabel('1 个等你处理')).toBeVisible();
-  await local.getByRole('button', { name: '本机' }).click();
-  await expect(dir).toContainText('[[bash go test ./...]]');
-  await dir.getByText('[[bash go test ./...]]').click();
+  await needsMe.getByText('[[bash go test ./...]]').click();
   // After the reload the list holds only snapshots; opening the task loads the request it waits on.
   await expect(page.getByRole('region', { name: '权限确认' })).toBeVisible();
 
   await page.keyboard.press('Meta+Enter');
   await expect(dock).toHaveCount(0);
   await expect(dir.locator('.ic.done')).toHaveCount(1);
+  await expect(needsMe).toHaveCount(0);
   await page.getByText('运行 go test ./...').click();
   await expect(page.getByText('ok: go test ./...')).toBeVisible();
 });
@@ -895,9 +887,12 @@ test('forks into a new git worktree that carries the uncommitted changes and sit
     timeout: 10_000,
   });
 
+  // The worktree's task is in its project's group, the only one there is.
   const nav = page.getByRole('navigation', { name: '任务' });
-  await expect(nav.locator('.sec.dir')).toHaveCount(1);
-  const row = nav.locator('.item', { hasText: '一（分叉）' });
+  await expect(nav.getByRole('region')).toHaveCount(1);
+  const row = taskGroup(page, 'proj').locator('.item', {
+    hasText: '一（分叉）',
+  });
   await expect(row.locator('.t-branch')).toHaveText('rift/try');
   await expect(
     row.getByRole('img', { name: '分叉出来的任务' }),
@@ -1345,8 +1340,10 @@ test('a new task can start in its own worktree from a chosen branch, and archivi
   expect(fs.readFileSync(path.join(dir, 'dev.txt'), 'utf8')).toBe('dev\n');
 
   const nav = page.getByRole('navigation', { name: '任务' });
-  await expect(nav.locator('.sec.dir')).toHaveCount(1);
-  const row = nav.locator('.item', { hasText: '[[pwd]]' });
+  await expect(nav.getByRole('region')).toHaveCount(1);
+  const row = taskGroup(page, 'proj').locator('.item', {
+    hasText: '[[pwd]]',
+  });
   await expect(row.locator('.t-branch')).toHaveText('rift/new');
 
   await row.click({ button: 'right' });
@@ -1386,9 +1383,7 @@ test('a chat forks straight into a new chat that shares its folder, as /branch d
   await expect(page.locator('.head .title')).toHaveText('一（分叉）', {
     timeout: 10_000,
   });
-  const chats = page
-    .getByRole('navigation', { name: '任务' })
-    .getByRole('region', { name: '对话' });
+  const chats = taskGroup(page, '对话');
   await expect(chats.locator('.item')).toHaveCount(2);
 
   await page.getByLabel('消息').fill('[[history]]');

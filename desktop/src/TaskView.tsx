@@ -59,6 +59,7 @@ import { useFollow } from './follow';
 import { jumpTarget } from './search';
 import { Markdown, MdImages, MdLinks } from './Markdown';
 import { cachedLoader, fileGeneration, imageLoader } from './mdimage';
+import { Menu } from './Menu';
 import { existsLoader } from './pathlinks';
 import { isLocalUrl } from './panels/browser';
 import { isWeb } from './platform';
@@ -81,6 +82,7 @@ import { clearSent, composerMode, QueueList } from './Queue';
 import { RunStatus } from './RunStatus';
 import { useSideWidth } from './SideHandle';
 import { SlashMenu, useSlash } from './SlashMenu';
+import { type TaskAction, taskMenu } from './taskmenu';
 import { TitleEditor } from './TitleEditor';
 import { newId } from './uuid';
 import { ForkDialog } from './ForkDialog';
@@ -815,9 +817,14 @@ export function TaskView(props: {
   agentHost: { name: string; info: Info | null; remote: boolean };
   events: Event[];
   history: TaskHistory;
-  online: boolean;
+  // Whether riftd answers (rift-server on the web), and whether the task's device is reachable through it.
+  connected: boolean;
+  deviceOnline: boolean;
   everConnected: boolean;
+  // The user's own id, '' until known.
+  me: string;
   onRename: (title: string) => void;
+  onAct: (action: TaskAction) => void;
   // onForked opens the task a fork just made.
   onForked: (t: Task) => void;
   // A search hit to scroll to; n changes for every jump, even to the same message.
@@ -829,7 +836,8 @@ export function TaskView(props: {
   // onNewTask opens a new task with a model this one cannot switch to, carrying what was typed.
   onNewTask: (pick: ModelPick, prompt: string) => void;
 }) {
-  const { task, events, online } = props;
+  const { task, events } = props;
+  const online = props.connected && props.deviceOnline;
   const models = modelsOf(props.agentHost.info, task.agent);
   const { text: modelText } = listModels(models, task.model || undefined);
   const [providers, setProviders] = useState<ProvidersView | null>(null);
@@ -850,6 +858,7 @@ export function TaskView(props: {
   };
   const current = taskPick(task);
   const [editingTitle, setEditingTitle] = useState(false);
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   // forkAt is the turn_done seq the fork dialog asks about.
   const [forkAt, setForkAt] = useState<number | null>(null);
   const [forking, setForking] = useState(false);
@@ -1229,7 +1238,9 @@ export function TaskView(props: {
                   <span
                     className="title"
                     title="双击改名"
-                    onDoubleClick={() => setEditingTitle(true)}
+                    onDoubleClick={() =>
+                      props.deviceOnline && setEditingTitle(true)
+                    }
                   >
                     {task.title}
                   </span>
@@ -1260,6 +1271,23 @@ export function TaskView(props: {
                   </button>
                 )}
                 <button
+                  className={`hbtn icon${menuAt ? ' on' : ''}`}
+                  aria-label="更多操作"
+                  aria-haspopup="menu"
+                  aria-expanded={menuAt !== null}
+                  title="更多操作"
+                  // Keeps the outside-click handler from closing the menu just before this click toggles it.
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setMenuAt(
+                      menuAt ? null : { x: r.right - 168, y: r.bottom + 4 },
+                    );
+                  }}
+                >
+                  <Icon name="more" />
+                </button>
+                <button
                   className={`hbtn icon${panels.open ? ' on' : ''}`}
                   aria-label="右侧栏"
                   aria-pressed={panels.open}
@@ -1269,7 +1297,18 @@ export function TaskView(props: {
                   <Icon name="panel" />
                 </button>
               </div>
-              {!online && props.everConnected && (
+              {props.connected && !props.deviceOnline && (
+                <div className="banner-d" role="status">
+                  <Icon name="alert" />
+                  <span>
+                    <b>{props.deviceName} 离线</b>
+                    {events.length > 0
+                      ? '，等它上线后才能继续。'
+                      : '。对话记录存在那台设备上，等它上线后就能看。'}
+                  </span>
+                </div>
+              )}
+              {!props.connected && props.everConnected && (
                 <div className="banner-d" role="status">
                   <span className="spin" />
                   {isWeb() ? (
@@ -1757,6 +1796,20 @@ export function TaskView(props: {
           taskId={task.id}
           att={previewAtt}
           onClose={() => setPreviewAtt(null)}
+        />
+      )}
+      {menuAt && (
+        <Menu
+          x={menuAt.x}
+          y={menuAt.y}
+          label="任务操作"
+          items={taskMenu(task, {
+            me: props.me,
+            online: props.deviceOnline,
+            onRename: () => setEditingTitle(true),
+            onAct: props.onAct,
+          })}
+          onClose={() => setMenuAt(null)}
         />
       )}
       {forkAt !== null && (

@@ -2,12 +2,12 @@ import type { AttachmentData, UploadedAttachment } from './attachments';
 import type { Reply } from './riftd';
 import type { DeviceNotice } from './hub';
 import type { Connection } from './stream';
+import type { DeleteOptions } from './routes';
 import type { ServiceState } from './service';
 import type { TerminalEvent } from './terminal';
 import type {
   AgentInstallState,
   AgentKind,
-  ArchiveTasksResponse,
   AttachmentRef,
   ChatRoot,
   WorktreeOptions,
@@ -15,6 +15,7 @@ import type {
   WorktreeStatus,
   ContextUsage,
   CreateTaskRequest,
+  DeleteTaskResponse,
   Device,
   DeviceAgentEnv,
   DeviceSettings,
@@ -287,22 +288,24 @@ export type Rift = {
   ): Promise<Reply<Task>>;
   // What deleting a worktree task's worktree would lose.
   worktreeStatus(device: string, id: string): Promise<Reply<WorktreeStatus>>;
-  // Archives every finished task of the project; running and waiting ones stay.
-  archiveProject(
+  setPinned(device: string, id: string, pinned: boolean): Promise<Reply<Task>>;
+  // Deletes a task for good; a 409 whose data has code background_running asks first (decision 0129).
+  deleteTask(
     device: string,
-    workdir: string,
-  ): Promise<Reply<ArchiveTasksResponse>>;
+    id: string,
+    opt?: DeleteOptions,
+  ): Promise<Reply<DeleteTaskResponse>>;
   // Slash commands the engine offers in workdir on that device; not ok when it cannot list them.
   commands(
     device: string,
     agent: AgentKind,
     workdir: string,
   ): Promise<Reply<SlashCommand[]>>;
-  // Tasks on that device whose title or conversation contains q; workdir narrows it to one project.
+  // Tasks on that device whose title or conversation contains q; workdirs narrows it to those projects.
   search(
     device: string,
     q: string,
-    workdir?: string,
+    workdirs?: string[],
   ): Promise<Reply<TaskSearchHit[]>>;
   // openTerminal attaches the panel identified by handle to the task's terminal on its device; events go to onTerminal.
   openTerminal(

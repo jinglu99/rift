@@ -254,6 +254,10 @@ export function SettingsView(props: {
   // Called after logging out: riftd has cleared this account's state.
   onAccountChanged: () => void;
   projects: Record<string, Project[] | undefined>;
+  // The devices that have projects, in the order to show them, and this device's own id.
+  order: string[];
+  self: string;
+  deviceName: (device: string) => string;
   onProjects: (device: string) => Promise<Project[] | null>;
   // Keys of projects hidden from the task sidebar; settings lists them with a way back.
   hidden: ReadonlySet<string>;
@@ -347,6 +351,10 @@ export function SettingsView(props: {
         project={project}
         device={at.project.device}
         deviceName={deviceName(at.project.device)}
+        projects={props.projects}
+        order={props.order}
+        self={props.self}
+        nameOf={props.deviceName}
         onProjects={props.onProjects}
         onBack={() => props.onGo({ cat: 'projects' })}
         onOpenDevice={() =>

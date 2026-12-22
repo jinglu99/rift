@@ -8,6 +8,7 @@ import {
   openSettings,
   pageTitle,
   pick,
+  taskGroup,
 } from './launch';
 
 let close: (() => Promise<void>) | undefined;
@@ -45,9 +46,11 @@ test('a logged-in device shows up online, and offline after it stops', async () 
   );
   const counts = page.locator('.dsum');
   await expect(counts).toHaveText('2台在线');
-  // The sidebar's device list is back once settings is left.
+  // The sidebar offers to show only one of them.
   await page.getByRole('button', { name: '返回任务' }).click();
-  await expect(page.locator('.nodes-mini')).toContainText('box');
+  await expect(
+    page.getByRole('group', { name: '只看一台设备' }).getByRole('button'),
+  ).toHaveText(['全部', '本机', 'box']);
   await openSettings(page, '设备');
 
   await box.stop();
@@ -223,23 +226,22 @@ test('a task runs on another device, chosen as the execution device, and its ter
   await page.getByLabel('要做的事').fill('[[bash go test ./...]]');
   await page.getByLabel('要做的事').press('Enter');
 
-  const boxList = page
-    .getByRole('navigation', { name: '任务' })
-    .getByRole('region', { name: 'box' });
-  await expect(boxList.getByRole('region', { name: real })).toContainText(
-    '等你批准',
-  );
+  const needsMe = taskGroup(page, '等你处理');
+  await expect(needsMe).toContainText('等你批准');
+  await expect(needsMe.locator('.devtag')).toHaveText('box');
   await expect(page.getByText(`box · ${real}`)).toBeVisible();
   await expect(page.locator('.composer .pick.mono')).toHaveText('box');
   await page.keyboard.press('Meta+Enter');
-  await expect(boxList.locator('.ic.done')).toHaveCount(1);
+  // Both devices have a project called proj, which makes them one group.
+  const group = taskGroup(page, 'proj');
+  await expect(group.locator('.ic.done')).toHaveCount(1);
   await page.getByText('运行 go test ./...').click();
   await expect(page.getByText('ok: go test ./...')).toBeVisible();
 
   await page.locator('.head .title:visible').dblclick();
   await page.getByLabel('任务名称').fill('在 box 上跑测试');
   await page.getByLabel('任务名称').press('Enter');
-  await expect(boxList.getByText('在 box 上跑测试')).toBeVisible();
+  await expect(group.getByText('在 box 上跑测试')).toBeVisible();
   const renamed = await riftdCall(box.socket, 'GET', '/v1/tasks');
   expect((renamed.data as { title: string }[])[0].title).toBe(
     '在 box 上跑测试',

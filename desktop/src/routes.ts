@@ -19,6 +19,14 @@ import type {
 // How each Rift call reaches riftd; the desktop main process and the web app both build requests here,
 // so the two cannot drift apart (decision 0077). Pure: no Node, no DOM.
 
+// What else goes with a deleted task: its worktree, unless keepDirty and it holds uncommitted changes, and whatever
+// still runs in the background (decision 0129).
+export type DeleteOptions = {
+  worktree?: boolean;
+  keepDirty?: boolean;
+  stopBackground?: boolean;
+};
+
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export type Route = { method: Method; path: string; body?: unknown };
 
@@ -131,6 +139,7 @@ export const routes = {
       ...(req?.agent_startup_env !== undefined
         ? { agent_startup_env: req.agent_startup_env }
         : {}),
+      ...(req?.group ? { group: req.group } : {}),
     }),
   deviceAgentEnv: (device: unknown) =>
     r('GET', devicePath(s(device), '/v1/agent-env')),
@@ -264,10 +273,16 @@ export const routes = {
       : r('POST', `${taskPath(device, id)}/unarchive`),
   worktreeStatus: (device: unknown, id: unknown) =>
     r('GET', `${taskPath(device, id)}/worktree-status`),
-  archiveProject: (device: unknown, workdir: unknown) =>
-    r('POST', devicePath(s(device), '/v1/tasks/archive'), {
-      workdir: s(workdir),
-    }),
+  setPinned: (device: unknown, id: unknown, pinned: unknown) =>
+    r('PUT', `${taskPath(device, id)}/pinned`, { pinned: pinned === true }),
+  deleteTask: (device: unknown, id: unknown, opt?: DeleteOptions) => {
+    const params = new URLSearchParams();
+    if (opt?.worktree === true) params.set('delete_worktree', '1');
+    if (opt?.keepDirty === true) params.set('keep_dirty', '1');
+    if (opt?.stopBackground === true) params.set('stop_background', '1');
+    const q = params.toString();
+    return r('DELETE', taskPath(device, id) + (q ? `?${q}` : ''));
+  },
   commands: (device: unknown, agent: unknown, workdir: unknown) =>
     r(
       'GET',
@@ -276,9 +291,9 @@ export const routes = {
         `/v1/commands?${new URLSearchParams({ agent: s(agent), workdir: s(workdir) })}`,
       ),
     ),
-  search: (device: unknown, q: unknown, workdir?: unknown) => {
+  search: (device: unknown, q: unknown, workdirs?: unknown) => {
     const params = new URLSearchParams({ q: s(q) });
-    if (workdir) params.set('workdir', s(workdir));
+    for (const dir of ids(workdirs)) params.append('workdir', dir);
     return r('GET', devicePath(s(device), `/v1/tasks/search?${params}`));
   },
   terminal: (device: unknown, id: unknown) =>

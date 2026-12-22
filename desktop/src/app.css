@@ -42,7 +42,7 @@ button:disabled {
   -webkit-app-region: drag;
 }
 .side-top {
-  padding: 4px 12px 8px;
+  padding: 4px 12px;
 }
 .side-btn {
   display: flex;
@@ -68,6 +68,96 @@ button:disabled {
   font: 400 11px/16px var(--font-mono);
   opacity: 0.6;
 }
+/* One device at a time (decision 0130); a cut-off row fades out to show there is more. */
+.fchips {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  padding: 6px 8px 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.fchips.cut {
+  mask-image: linear-gradient(to right, #000 82%, transparent);
+}
+.fchip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 12px;
+  background: transparent;
+  font: 400 11.5px/16px var(--font-mono);
+  color: var(--color-ink-2);
+  white-space: nowrap;
+}
+.fchip b {
+  max-width: 84px;
+  overflow: hidden;
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+.fchip:first-child {
+  font: 400 12px/16px var(--font-sans);
+}
+.fchip:hover {
+  background: var(--color-fill);
+}
+.fchip.off {
+  color: var(--color-ink-3);
+}
+.fchip.on {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+}
+.fchip.on,
+.fchip.on b {
+  font-weight: 500;
+}
+.fchip .wait {
+  min-width: 14px;
+  padding: 0 4px;
+  border-radius: 7px;
+  background: var(--color-awaiting);
+  font: 600 10px/14px var(--font-sans);
+  color: var(--color-on-ink);
+  text-align: center;
+}
+.lhead {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 8px 0 16px;
+  font: 600 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.lhead:has(> .sec-act) {
+  padding-left: 8px;
+}
+.lhead .disp {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  margin-left: auto;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font: 500 12px/16px var(--font-sans);
+  color: var(--color-ink-2);
+  white-space: nowrap;
+}
+.lhead .disp:hover,
+.lhead .disp[aria-expanded='true'] {
+  background: var(--color-fill);
+  color: var(--color-ink);
+}
 .side-list {
   flex: 1;
   overflow-y: auto;
@@ -92,13 +182,42 @@ button.sec {
 button.sec:hover {
   color: var(--color-ink-2);
 }
-.sec.dev {
+.sec.dev,
+.sec.top {
   color: var(--color-ink-2);
 }
-.sec.dir {
-  padding-top: 8px;
-  padding-left: 18px;
-  font-weight: 500;
+.sec.off .name {
+  color: var(--color-ink-3);
+}
+.sec .aside {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  font: 400 11px/16px var(--font-sans);
+  color: var(--color-ink-3);
+  white-space: nowrap;
+}
+.tsec {
+  padding: 12px 8px 2px;
+  font: 600 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.rest {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px 0 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font: 400 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.rest:hover {
+  color: var(--color-ink);
 }
 .sec .chev {
   display: grid;
@@ -119,19 +238,6 @@ button.sec:hover {
   place-items: center;
   color: var(--color-ink-3);
 }
-.sec .wait {
-  margin-left: auto;
-  min-width: 16px;
-  padding: 0 5px;
-  border-radius: 8px;
-  background: var(--color-awaiting);
-  color: var(--color-on-ink);
-  font: 600 11px/16px var(--font-sans);
-  text-align: center;
-}
-.sec-row:has(> .sec.dir) ~ .item {
-  padding-left: 18px;
-}
 .sec-row {
   position: relative;
 }
@@ -149,6 +255,10 @@ button.sec:hover {
 .sec-row.pinned .sec-acts {
   display: flex;
 }
+/* They stand where the heading's own note is. */
+.sec-row:has(> .sec-acts):is(:hover, :focus-within, .pinned) .aside {
+  visibility: hidden;
+}
 .sec-act {
   display: grid;
   place-items: center;
@@ -165,14 +275,6 @@ button.sec:hover {
   background: var(--color-fill);
   color: var(--color-ink);
   outline: none;
-}
-.arch-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 4px 8px;
-  font: 600 13px/18px var(--font-sans);
-  color: var(--color-ink);
 }
 .foot-count {
   margin-left: auto;
@@ -205,10 +307,6 @@ button.sec:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.item .t-dev {
-  font-weight: 400;
-  color: var(--color-ink-3);
-}
 .item .t-fork,
 .item .t-branch {
   display: inline-flex;
@@ -228,7 +326,31 @@ button.sec:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.item .s .er {
+  color: var(--color-error);
+}
+.devtag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 400 11px/16px var(--font-mono);
+  color: var(--color-ink-2);
+  vertical-align: top;
+  white-space: nowrap;
+}
+.devtag b {
+  max-width: 104px;
+  overflow: hidden;
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+.devtag.off {
+  color: var(--color-ink-3);
+}
 .item .time {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   font: 400 11px/18px var(--font-sans);
   color: var(--color-ink-3);
   font-variant-numeric: tabular-nums;
@@ -236,6 +358,15 @@ button.sec:hover {
 .item.muted .t {
   color: var(--color-ink-2);
   font-weight: 400;
+}
+/* As last seen of a device that is offline now. */
+.item.off .t {
+  color: var(--color-ink-3);
+  font-weight: 400;
+}
+.item.off .ic {
+  color: var(--color-ink-3);
+  opacity: 0.7;
 }
 .ic {
   display: grid;
@@ -280,19 +411,6 @@ button.sec:hover {
   padding: 8px 12px 12px;
   border-top: 0.5px solid var(--color-separator);
 }
-.nodes-mini {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  padding: 4px 4px 8px;
-  font: 400 12px/18px var(--font-mono);
-  color: var(--color-ink-2);
-}
-.nodes-mini span {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
 .foot-row {
   display: flex;
   align-items: center;
@@ -320,6 +438,10 @@ button.sec:hover {
 }
 .nd.off {
   background: var(--color-border-strong);
+}
+.nd.hollow {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
 }
 
 .main {
@@ -384,6 +506,12 @@ button.sec:hover {
   background: var(--color-surface);
   box-shadow: 0 8px 28px var(--color-shadow);
 }
+.ctx-menu.menu {
+  min-width: 168px;
+  max-width: 340px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+}
 .ctx-menu button {
   display: flex;
   align-items: center;
@@ -405,12 +533,44 @@ button.sec:hover {
 .ctx-menu button:disabled {
   color: var(--color-ink-3);
 }
+.ctx-menu .danger:not(:disabled) {
+  color: var(--color-error);
+}
 .ctx-menu .mi-label {
   display: flex;
+  flex: 1;
   flex-direction: column;
+  min-width: 0;
 }
 .ctx-menu .mi-hint {
   font: 400 11px/14px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.ctx-menu .mi-hint.mono {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ctx-menu .mi-check {
+  width: 14px;
+  height: 14px;
+}
+.ctx-menu .mi-go {
+  color: var(--color-ink-3);
+}
+.ctx-menu .mi-head {
+  padding: 6px 8px 2px;
+  font: 600 11px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.ctx-menu .mi-head:not(:first-child) {
+  margin-top: 4px;
+  border-top: 0.5px solid var(--color-separator);
+}
+.ctx-menu .mi-note {
+  padding: 4px 8px 6px;
+  font: 400 11px/16px var(--font-sans);
   color: var(--color-ink-3);
 }
 .toast {
@@ -468,6 +628,16 @@ button.sec:hover {
   background: var(--color-fill);
   color: var(--color-ink);
   border-color: var(--color-border-strong);
+}
+.task-gone {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font: 400 14px/20px var(--font-sans);
+  color: var(--color-ink-2);
 }
 .banner-d {
   display: flex;
@@ -1893,6 +2063,27 @@ section:first-child > .gh:first-child {
 .inp.mono {
   font-family: var(--font-mono);
 }
+/* A field whose choices open below it. */
+.inp.drop {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  max-width: 100%;
+  min-width: 280px;
+  text-align: left;
+}
+.inp.drop span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inp.drop svg {
+  flex: none;
+  color: var(--color-ink-3);
+}
 .gr .form-err {
   margin: 0;
 }
@@ -2230,6 +2421,10 @@ textarea.inp {
 .btn.danger {
   color: var(--color-error);
 }
+.btn.del {
+  background: var(--color-error);
+  color: var(--color-on-error);
+}
 .init-out {
   max-height: 320px;
   overflow: auto;
@@ -2271,6 +2466,25 @@ textarea.inp {
   font: 400 13px/20px var(--font-sans);
   color: var(--color-ink-2);
 }
+.dialog-body b {
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.dialog-path {
+  display: block;
+  margin-top: 6px;
+  font: 400 12px/18px var(--font-mono);
+  color: var(--color-ink-3);
+  overflow-wrap: anywhere;
+}
+.dialog-note {
+  margin-top: 12px;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.dialog-note + .dialog-note {
+  margin-top: 4px;
+}
 .fork-where {
   display: flex;
   flex-direction: column;
@@ -2305,6 +2519,25 @@ textarea.inp {
 }
 .fork-wt {
   margin: 12px 0 0 24px;
+}
+.wt-choice {
+  margin-top: 12px;
+}
+.wt-choice .init-opt {
+  gap: 8px;
+  margin-top: 0;
+  font: 500 13px/20px var(--font-sans);
+  color: var(--color-ink);
+}
+.wt-choice .init-opt.off {
+  color: var(--color-ink-3);
+}
+.wt-choice input {
+  width: 14px;
+  height: 14px;
+}
+.wt-choice > div {
+  margin-left: 22px;
 }
 .dialog-acts {
   display: flex;

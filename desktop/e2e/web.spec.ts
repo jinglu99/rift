@@ -12,6 +12,7 @@ import {
   pickModel,
   pressAtCommit,
   startFakeAnthropic,
+  taskGroup,
 } from './launch';
 
 let close: (() => Promise<void>) | undefined;
@@ -48,23 +49,19 @@ test('the web app signs in, runs and approves a task on a device, opens its term
   await page.getByLabel('要做的事').fill('[[bash go test ./...]]');
   await page.getByLabel('要做的事').press('Enter');
 
-  const boxList = page
-    .getByRole('navigation', { name: '任务' })
-    .getByRole('region', { name: 'box' });
-  await expect(
-    boxList.getByRole('region', { name: rig.workdir }),
-  ).toContainText('等你批准');
+  const group = taskGroup(page, 'proj');
+  await expect(taskGroup(page, '等你处理')).toContainText('等你批准');
   // The sidebar hears of the request before the task view shows it, and ⌘↵ answers the card.
   await expect(page.getByRole('region', { name: '权限确认' })).toBeVisible();
   await page.keyboard.press('Meta+Enter');
-  await expect(boxList.locator('.ic.done')).toHaveCount(1, {
+  await expect(group.locator('.ic.done')).toHaveCount(1, {
     timeout: 15_000,
   });
   await page.getByText('运行 go test ./...').click();
   await expect(page.getByText('ok: go test ./...')).toBeVisible();
   // A reload brings the list back first; opening the task loads its conversation from box.
   await page.reload();
-  await boxList.getByText('[[bash go test ./...]]').click({ timeout: 30_000 });
+  await group.getByText('[[bash go test ./...]]').click({ timeout: 30_000 });
   await page.getByText('运行 go test ./...').click();
   await expect(page.getByText('ok: go test ./...')).toBeVisible();
   const onBox = await riftdCall(rig.box.socket, 'GET', '/v1/tasks');
@@ -119,10 +116,7 @@ test('the web app answers ⌘↵ on a permission card as soon as it is committed
   await pressAtCommit(page, '[aria-label="权限确认"]', 'Enter');
   await page.getByLabel('要做的事').fill('[[bash go test ./...]]');
   await page.getByLabel('要做的事').press('Enter');
-  const boxList = page
-    .getByRole('navigation', { name: '任务' })
-    .getByRole('region', { name: 'box' });
-  await expect(boxList.locator('.ic.done')).toHaveCount(1, {
+  await expect(taskGroup(page, 'proj').locator('.ic.done')).toHaveCount(1, {
     timeout: 15_000,
   });
 });

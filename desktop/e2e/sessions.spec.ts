@@ -1,0 +1,282 @@
+import { expect, type Page, test } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Task } from '../../shared/types';
+import {
+  arrange,
+  expectPicked,
+  launch,
+  openNewTask,
+  openProjectMenu,
+  openSettings,
+  pick,
+  reloadToTasks,
+  type Rig,
+  riftdCall,
+  taskGroup,
+} from './launch';
+
+let rig: Rig | undefined;
+test.afterEach(async () => {
+  await rig?.close();
+  rig = undefined;
+});
+
+const tasks = (page: Page) => page.getByRole('navigation', { name: '任务' });
+const devices = (page: Page) =>
+  page.getByRole('group', { name: '只看一台设备' });
+const taskMenu = (page: Page) => page.getByRole('menu', { name: '任务操作' });
+
+async function start(page: Page, prompt: string, project?: string) {
+  await openNewTask(page);
+  if (project) {
+    await page.getByRole('button', { name: '项目', exact: true }).click();
+    await page
+      .getByRole('listbox', { name: '选择项目' })
+      .getByRole('option', { name: project })
+      .click();
+  }
+  await page.getByLabel('要做的事').fill(prompt);
+  await page.getByLabel('要做的事').press('Enter');
+}
+
+// launchTwo starts the app next to a second device, both with a project called proj.
+async function launchTwo() {
+  const r = await launch();
+  rig = r;
+  const { page } = r;
+  const box = await r.network!.addDevice('box');
+  const dir = path.join(box.home, 'proj');
+  fs.mkdirSync(dir);
+  const real = fs.realpathSync(dir);
+  expect(
+    (await riftdCall(box.socket, 'POST', '/v1/workdirs', { path: real }))
+      .status,
+  ).toBe(200);
+  await openSettings(page, '设备');
+  await expect(page.getByRole('region', { name: 'box' })).toContainText(
+    '空闲',
+    { timeout: 20_000 },
+  );
+  await start(page, '这里的');
+  await expect(page.getByText('收到：这里的')).toBeVisible();
+  await openNewTask(page);
+  await pick(page, '执行设备', 'box');
+  await expect(
+    page.getByRole('button', { name: '项目', exact: true }),
+  ).toHaveAttribute('title', real);
+  await page.getByLabel('要做的事').fill('那边的');
+  await page.getByLabel('要做的事').press('Enter');
+  await expect(page.getByText('收到：那边的')).toBeVisible();
+  return { ...r, box };
+}
+
+test('groups and sorts the tasks as picked, and still does after a restart', async () => {
+  const r = await launch();
+  rig = r;
+  const { page } = r;
+  const site = path.join(path.dirname(r.workdir), 'site');
+  fs.mkdirSync(site);
+  await riftdCall(r.socket, 'POST', '/v1/workdirs', {
+    path: fs.realpathSync(site),
+  });
+  await start(page, 'b 先建的', 'proj');
+  await expect(page.getByText('收到：b 先建的')).toBeVisible();
+  await start(page, 'a 后建的', 'site');
+  await expect(page.getByText('收到：a 后建的')).toBeVisible();
+  await start(page, 'c 对话', '对话');
+  await expect(page.getByText('收到：c 对话')).toBeVisible();
+
+  const heads = tasks(page).locator('.sec .name');
+  await expect(heads).toHaveText(['对话', 'site', 'proj']);
+
+  await arrange(page, '按设备');
+  await expect(heads).toHaveText(['本机']);
+  const titles = taskGroup(page, '本机').locator('.item .t');
+  await expect(titles).toHaveText(['c 对话', 'a 后建的', 'b 先建的']);
+  await arrange(page, '名称');
+  await expect(titles).toHaveText(['a 后建的', 'b 先建的', 'c 对话']);
+
+  await reloadToTasks(page);
+  await expect(
+    page.getByRole('button', { name: '分组和排序：按设备 · 名称' }),
+  ).toBeVisible();
+  await expect(titles).toHaveText(['a 后建的', 'b 先建的', 'c 对话']);
+  await arrange(page, '不分组');
+  await expect(heads).toHaveCount(0);
+  await expect(tasks(page).locator('.item .t')).toHaveText([
+    'a 后建的',
+    'b 先建的',
+    'c 对话',
+  ]);
+});
+
+test('a pinned task stays on top until it is unpinned on its own page', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await start(page, '先做的');
+  await expect(page.getByText('收到：先做的')).toBeVisible();
+  await start(page, '后做的');
+  await expect(page.getByText('收到：后做的')).toBeVisible();
+
+  await tasks(page).getByText('先做的').click({ button: 'right' });
+  await taskMenu(page).getByRole('menuitem', { name: '置顶' }).click();
+  const pinned = taskGroup(page, '置顶');
+  await expect(pinned.locator('.item .t')).toHaveText('先做的');
+  await expect(taskGroup(page, 'proj').locator('.item .t')).toHaveText(
+    '后做的',
+  );
+
+  await reloadToTasks(page);
+  await pinned.getByText('先做的').click();
+  await page.getByRole('button', { name: '更多操作', exact: true }).click();
+  await taskMenu(page).getByRole('menuitem', { name: '取消置顶' }).click();
+  await expect(pinned).toHaveCount(0);
+  await expect(taskGroup(page, 'proj').locator('.item')).toHaveCount(2);
+});
+
+test('deletes a task after asking, and says so when it is deleted somewhere else', async () => {
+  const r = await launch();
+  rig = r;
+  const { page } = r;
+  const mine = path.join(r.workdir, 'mine.txt');
+  fs.writeFileSync(mine, 'keep');
+  await start(page, '删掉我');
+  await expect(page.getByText('收到：删掉我')).toBeVisible();
+  const ask = async () => {
+    await page.getByRole('button', { name: '更多操作', exact: true }).click();
+    await taskMenu(page).getByRole('menuitem', { name: '删除' }).click();
+  };
+  const dialog = page.getByRole('alertdialog', { name: '删除「删掉我」？' });
+  await ask();
+  await expect(dialog).toContainText(
+    '聊天记录和附件会从 Rift 里删掉，不能恢复。项目里的文件不受影响。',
+  );
+  // Enter alone must not delete anything.
+  await expect(dialog.getByRole('button', { name: '取消' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText('收到：删掉我')).toBeVisible();
+
+  await ask();
+  await dialog.getByRole('button', { name: '删除', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.head .title:visible')).toHaveText('新建任务');
+  await expect(tasks(page)).toContainText('还没有任务');
+  const left = await riftdCall(r.socket, 'GET', '/v1/tasks');
+  expect(left.data).toEqual([]);
+  expect(fs.existsSync(mine)).toBe(true);
+
+  // Another client deletes the task on screen.
+  await start(page, '别处删的');
+  await expect(page.getByText('收到：别处删的')).toBeVisible();
+  const [task] = (await riftdCall(r.socket, 'GET', '/v1/tasks')).data as Task[];
+  await expect
+    .poll(
+      async () =>
+        (await riftdCall(r.socket, 'DELETE', `/v1/tasks/${task.id}`)).status,
+    )
+    .toBe(200);
+  await expect(page.getByText('这个任务已经删除')).toBeVisible();
+  await expect(tasks(page)).toContainText('还没有任务');
+});
+
+test('deleting a chat takes its folder along, and asks again while something runs in the background', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await start(page, '[[pwd]]', '对话');
+  const reply = page.getByText(/^cwd: /);
+  await expect(reply).toHaveText(/\/chats\/\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/);
+  const folder = (await reply.textContent())!.replace(/^cwd: /, '').trim();
+  expect(fs.existsSync(folder)).toBe(true);
+
+  await page.getByLabel('消息').fill('[[longtask bash 60000 bg]]');
+  await page.getByLabel('消息').press('Enter');
+  await expect(page.getByText('已在后台启动')).toBeVisible();
+  const chats = taskGroup(page, '对话');
+  await expect(chats.locator('.ic.done')).toHaveCount(1);
+  await chats.getByText('[[pwd]]').click({ button: 'right' });
+  await taskMenu(page).getByRole('menuitem', { name: '删除' }).click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toContainText(
+    '这个对话的文件夹，和 Agent 在里面做出来的文件，也会一起删掉。',
+  );
+  await expect(dialog).toContainText(folder);
+  await dialog.getByRole('button', { name: '删除', exact: true }).click();
+
+  await expect(dialog).toContainText('后台还有命令在运行');
+  expect(fs.existsSync(folder)).toBe(true);
+  await dialog.getByRole('button', { name: '停掉并删除' }).click();
+  await expect(chats).toHaveCount(0);
+  await expect.poll(() => fs.existsSync(folder)).toBe(false);
+});
+
+test('a project on two devices is one group, until it is set to stand alone', async () => {
+  const { page } = await launchTwo();
+  const group = taskGroup(page, 'proj');
+  await expect(group.locator('.sec .aside')).toHaveText('2 台设备');
+  await expect(group.locator('.item .t')).toHaveText(['那边的', '这里的']);
+  await expect(group.locator('.item .devtag')).toHaveText(['box', '本机']);
+
+  // With one device picked, only its tasks show and a new one starts there.
+  await devices(page).getByRole('button', { name: 'box' }).click();
+  await expect(tasks(page).locator('.item .t')).toHaveText(['那边的']);
+  await expect(tasks(page).locator('.devtag')).toHaveCount(0);
+  await openNewTask(page);
+  await expectPicked(page, '执行设备', 'box');
+  await devices(page).getByRole('button', { name: '全部' }).click();
+  await expect(group.locator('.item')).toHaveCount(2);
+
+  const menu = await openProjectMenu(page, 'proj');
+  await menu.getByRole('menuitem', { name: '项目设置' }).click();
+  await page
+    .getByRole('menu', { name: '项目设置' })
+    .getByRole('menuitem', { name: '本机' })
+    .click();
+  const field = page.getByRole('button', {
+    name: /^在列表里和谁合成一组/,
+  });
+  await expect(field).toHaveText('自动：和 box 的 proj 一组');
+  await field.click();
+  await page
+    .getByRole('menu', { name: '在列表里和谁合成一组' })
+    .getByRole('menuitemradio', { name: '单独一组' })
+    .click();
+  await expect(field).toHaveText('单独一组');
+  await page.getByRole('button', { name: '保存' }).click();
+  await expect(page.getByText('已保存')).toBeVisible();
+  await page.getByRole('button', { name: '返回任务' }).click();
+
+  // Two groups of one name are told apart by where they are.
+  await expect(group).toHaveCount(0);
+  await expect(tasks(page).locator('.sec .name')).toHaveText([
+    /^proj · .+\/proj$/,
+    /^proj · .+\/proj$/,
+  ]);
+});
+
+test('the tasks of a device that goes offline stay in the list, also after a restart', async () => {
+  const { page, box } = await launchTwo();
+  await box.stop();
+  await openSettings(page, '设备');
+  await expect(page.getByRole('region', { name: 'box' })).toContainText(
+    '离线',
+    { timeout: 20_000 },
+  );
+  await page.getByRole('button', { name: '返回任务' }).click();
+  const row = tasks(page).locator('.item.off');
+  await expect(row).toHaveText(/那边的/);
+
+  await reloadToTasks(page);
+  await expect(row).toHaveText(/那边的/);
+  await row.click({ button: 'right' });
+  await expect(taskMenu(page)).toContainText('设备离线，现在不能操作');
+  await expect(
+    taskMenu(page).getByRole('menuitem', { name: '删除' }),
+  ).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await row.click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'box 离线' }),
+  ).toBeVisible();
+});

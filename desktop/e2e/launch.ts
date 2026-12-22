@@ -571,6 +571,29 @@ export async function expectPicked(page: Page, menu: string, choice: string) {
 export const pageTitle = (page: Page) =>
   page.locator('.head .title:visible, .phead h1, .dhead h1 .n');
 
+// taskGroup is a group of the sidebar by its name: 等你处理, 置顶, 对话, a project or a device.
+export const taskGroup = (page: Page, name: string) =>
+  page
+    .getByRole('navigation', { name: '任务' })
+    .getByRole('region', { name, exact: true });
+
+// openProjectMenu opens the menu of a project's group, whose buttons only show under the mouse.
+export async function openProjectMenu(page: Page, name: string) {
+  const group = taskGroup(page, name);
+  await group.locator('.sec').hover();
+  await group.getByRole('button', { name: `${name} 的更多操作` }).click();
+  return page.getByRole('menu', { name: `${name} 的操作` });
+}
+
+// arrange picks how the sidebar groups or sorts the tasks.
+export async function arrange(page: Page, choice: string) {
+  await page.getByRole('button', { name: /^分组和排序/ }).click();
+  await page
+    .getByRole('menu', { name: '分组和排序' })
+    .getByRole('menuitemradio', { name: choice })
+    .click();
+}
+
 // openSettings opens one settings category from anywhere.
 export async function openSettings(page: Page, category: string) {
   const nav = page.getByRole('navigation', { name: '设置分类' });

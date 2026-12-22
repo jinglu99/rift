@@ -366,11 +366,12 @@ export function createWebRift(d: WebDeps): Rift {
     setArchived: (device, id, archived, deleteWorktree) =>
       call(routes.setArchived(device, id, archived, deleteWorktree)),
     worktreeStatus: (device, id) => call(routes.worktreeStatus(device, id)),
-    archiveProject: (device, workdir) =>
-      call(routes.archiveProject(device, workdir)),
+    setPinned: (device, id, pinned) =>
+      call(routes.setPinned(device, id, pinned)),
+    deleteTask: (device, id, opt) => call(routes.deleteTask(device, id, opt)),
     commands: (device, agent, workdir) =>
       call(routes.commands(device, agent, workdir)),
-    search: (device, q, workdir) => call(routes.search(device, q, workdir)),
+    search: (device, q, workdirs) => call(routes.search(device, q, workdirs)),
     openTerminal: async (handle, device, id, cols, rows, session) =>
       openTerm(
         String(handle),

@@ -1,5 +1,13 @@
 import { expect, type Page, test } from '@playwright/test';
-import { launch, openNewTask, reloadToTasks, type Rig, pick } from './launch';
+import {
+  launch,
+  openNewTask,
+  openProjectMenu,
+  pick,
+  reloadToTasks,
+  type Rig,
+  taskGroup,
+} from './launch';
 
 let rig: Rig | undefined;
 test.afterEach(async () => {
@@ -33,7 +41,12 @@ test('archives a finished task from its menu, finds it under 已归档 and bring
 
   await tasks(page).getByText('你好').click({ button: 'right' });
   const menu = page.getByRole('menu', { name: '任务操作' });
-  await expect(menu.getByRole('menuitem')).toHaveText(['重命名', '归档']);
+  await expect(menu.getByRole('menuitem')).toHaveText([
+    '置顶',
+    '重命名',
+    '归档',
+    '删除',
+  ]);
   await menu.getByRole('menuitem', { name: '归档' }).click();
   await expect(tasks(page).getByText('你好')).toHaveCount(0);
   await expect(tasks(page)).toContainText('还没有任务');
@@ -46,14 +59,16 @@ test('archives a finished task from its menu, finds it under 已归档 and bring
   await expect(tasks(page)).toContainText('还没有任务');
 
   await archivedButton(page).click();
-  await expect(
-    archived(page).getByText('已归档', { exact: true }),
-  ).toBeVisible();
+  await expect(page.locator('.lhead')).toContainText('已归档');
   await archived(page).getByText('你好').click({ button: 'right' });
-  await expect(menu.getByRole('menuitem')).toHaveText(['重命名', '取消归档']);
+  await expect(menu.getByRole('menuitem')).toHaveText([
+    '重命名',
+    '取消归档',
+    '删除',
+  ]);
   await menu.getByRole('menuitem', { name: '取消归档' }).click();
   await expect(archived(page)).toContainText('没有已归档的任务');
-  await archived(page).getByRole('button', { name: '返回任务列表' }).click();
+  await page.getByRole('button', { name: '返回任务列表' }).click();
   await expect(tasks(page).getByText('你好')).toBeVisible();
   await expect(archivedButton(page)).toHaveCount(0);
 });
@@ -83,16 +98,13 @@ test('archive all asks first with the count, then archives only finished tasks o
   await newTask(rig, '[[bash make deploy]]', '每次询问');
   await expect(page.getByText('想执行命令')).toBeVisible();
 
-  const dir = tasks(page).getByRole('region', { name: rig.workdir });
-  const openMenu = async () => {
-    await dir.getByRole('button', { name: 'proj', exact: true }).hover();
-    await dir.getByRole('button', { name: 'proj 的更多操作' }).click();
-  };
+  const dir = taskGroup(page, 'proj');
+  const openMenu = () => openProjectMenu(page, 'proj');
   await openMenu();
   await page.getByRole('menuitem', { name: '归档所有任务' }).click();
   const dialog = page.getByRole('alertdialog');
   await expect(dialog).toContainText('归档「proj」里 2 个已结束的任务？');
-  await expect(dialog).toContainText('运行中和等你处理的任务不会归档');
+  await expect(dialog).toContainText('不会归档的：1 个等待处理。');
   await expect(
     dialog.getByRole('button', { name: '归档 2 个任务' }),
   ).toBeFocused();
@@ -108,13 +120,15 @@ test('archive all asks first with the count, then archives only finished tasks o
   await expect(dialog).toHaveCount(0);
   await expect(dir).not.toContainText('第一个');
   await expect(dir).not.toContainText('第二个');
-  await expect(dir).toContainText('[[bash make deploy]]');
+  await expect(taskGroup(page, '等你处理')).toContainText(
+    '[[bash make deploy]]',
+  );
   await expect(archivedButton(page)).toContainText('2');
 
   await openMenu();
   const again = page.getByRole('menuitem', { name: /^归档所有任务/ });
   await expect(again).toBeDisabled();
-  await expect(again).toContainText('没有已结束的任务');
+  await expect(again).toContainText('没有能归档的任务');
   await page.keyboard.press('Escape');
 
   await archivedButton(page).click();

@@ -9,11 +9,14 @@ import type {
   Device,
   Info,
   Project,
+  ProjectGroup,
 } from '../../shared/types';
 import { ProjectAgentEnvSection } from './AgentEnv';
 import { isWeb } from './platform';
 import { FolderPicker } from './FolderPicker';
 import { Icon } from './Icon';
+import { Menu } from './Menu';
+import { groupSetting } from './projectgroup';
 import { ProjectIcon } from './ProjectIcon';
 import { hiddenKey } from './hidden';
 
@@ -197,6 +200,11 @@ export function ProjectSettings(props: {
   project: Project;
   device: string;
   deviceName?: string;
+  // Every device's projects, their order and this device's own id, for choosing who lists show this one with.
+  projects: Record<string, Project[] | undefined>;
+  order: string[];
+  self: string;
+  nameOf: (device: string) => string;
   onProjects: (device: string) => Promise<Project[] | null>;
   onBack: () => void;
   onOpenDevice?: () => void;
@@ -208,10 +216,26 @@ export function ProjectSettings(props: {
   const [agentEnv, setAgentEnv] = useState<
     Partial<Record<AgentKind, AgentStartupEnv>>
   >(project.agent_startup_env ?? {});
+  // The group picked here and not saved yet.
+  const [group, setGroup] = useState<ProjectGroup>();
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const grouping = groupSetting({
+    project,
+    device,
+    group: group ?? project.group ?? { mode: 'auto' },
+    projects: props.projects,
+    order: props.order,
+    self: props.self,
+    deviceName: props.nameOf,
+    onPick: (g) => {
+      setGroup(g);
+      setSaved(false);
+    },
+  });
   const fallback = baseName(project.path);
   const shown = name.trim() || fallback;
 
@@ -224,6 +248,7 @@ export function ProjectSettings(props: {
       name: nextName.trim() ? nextName : '',
       init_script: script,
       agent_startup_env: agentEnv,
+      ...(group ? { group } : {}),
     });
     setBusy(false);
     if (!r.ok) {
@@ -234,6 +259,7 @@ export function ProjectSettings(props: {
     setAgentEnv(r.data.agent_startup_env ?? {});
     setSaved(true);
     await props.onProjects(device);
+    setGroup(undefined);
   };
 
   const remove = async () => {
@@ -296,6 +322,42 @@ export function ProjectSettings(props: {
                 </button>
               )}
             </div>
+          </div>
+          <div className="pfield">
+            <label id="project-group-label" htmlFor="project-group">
+              在列表里和谁合成一组
+            </label>
+            <div className="meta">
+              {project.group
+                ? grouping.hint
+                : '这台设备的 Rift 版本太旧，更新后才能改。'}
+            </div>
+            <button
+              id="project-group"
+              className="inp drop"
+              aria-labelledby="project-group-label project-group"
+              aria-haspopup="menu"
+              aria-expanded={menu !== null}
+              disabled={!project.group}
+              // Keeps the outside-click handler from closing the menu just before this click toggles it.
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setMenu(menu ? null : { x: r.left, y: r.bottom + 4 });
+              }}
+            >
+              <span>{grouping.label}</span>
+              <Icon name="down" size={13} />
+            </button>
+            {menu && (
+              <Menu
+                x={menu.x}
+                y={menu.y}
+                label="在列表里和谁合成一组"
+                items={grouping.menu}
+                onClose={() => setMenu(null)}
+              />
+            )}
           </div>
           <div className="pfield">
             <label htmlFor="project-script">初始化脚本</label>

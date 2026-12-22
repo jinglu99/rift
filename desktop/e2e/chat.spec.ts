@@ -1,6 +1,13 @@
 import { expect, type Page, test } from '@playwright/test';
 import fs from 'node:fs';
-import { launch, openNewTask, openSettings, type Rig, pick } from './launch';
+import {
+  launch,
+  openNewTask,
+  openSettings,
+  pick,
+  type Rig,
+  taskGroup,
+} from './launch';
 
 let rig: Rig | undefined;
 test.afterEach(async () => {
@@ -44,12 +51,10 @@ test('a chat picked in 新建 starts a chat in its own folder; archiving asks, d
   expect(folder).toMatch(/\/Rift\/chats\/\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/);
   expect(fs.existsSync(folder)).toBe(true);
 
-  const chats = tasks(page).getByRole('region', { name: '对话' });
-  await expect(chats.locator('.item .t')).toHaveText('[[pwd]] · 本机');
-  // The project groups below hold no chats.
-  await expect(tasks(page).getByRole('region', { name: '本机' })).toHaveCount(
-    0,
-  );
+  const chats = taskGroup(page, '对话');
+  await expect(chats.locator('.item .t')).toHaveText('[[pwd]]');
+  // It is in no other group.
+  await expect(tasks(page).getByRole('region')).toHaveCount(1);
 
   // The latest new task was a chat, so new task starts on 对话; the project is one pick away.
   await openNewTask(page);
@@ -66,7 +71,12 @@ test('a chat picked in 新建 starts a chat in its own folder; archiving asks, d
   await chats.getByText('[[pwd]]').click();
   await chats.getByText('[[pwd]]').click({ button: 'right' });
   const menu = page.getByRole('menu', { name: '任务操作' });
-  await expect(menu.getByRole('menuitem')).toHaveText(['重命名', '归档']);
+  await expect(menu.getByRole('menuitem')).toHaveText([
+    '置顶',
+    '重命名',
+    '归档',
+    '删除',
+  ]);
   await menu.getByRole('menuitem', { name: '归档' }).click();
   const dialog = page.getByRole('alertdialog');
   await expect(dialog).toContainText(
@@ -91,7 +101,7 @@ test('a chat picked in 新建 starts a chat in its own folder; archiving asks, d
     .getByRole('navigation', { name: '已归档的任务' })
     .getByRole('region', { name: '对话' });
   await archived.getByText('[[pwd]]').click({ button: 'right' });
-  await expect(menu.getByRole('menuitem')).toHaveText(['重命名']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['重命名', '删除']);
 });
 
 test('chats from every device gather in the top group, each with its device name', async () => {
@@ -121,10 +131,8 @@ test('chats from every device gather in the top group, each with its device name
   await say(page, '[[pwd]]');
   expect(await folderOf(page)).toContain('/box/Rift/chats/');
 
-  const chats = tasks(page).getByRole('region', { name: '对话' });
-  await expect(chats.locator('.item .t')).toHaveText([
-    '[[pwd]] · box',
-    '本机上聊 · 本机',
-  ]);
-  await expect(tasks(page).getByRole('region', { name: 'box' })).toHaveCount(0);
+  const chats = taskGroup(page, '对话');
+  await expect(chats.locator('.item .t')).toHaveText(['[[pwd]]', '本机上聊']);
+  await expect(chats.locator('.item .devtag')).toHaveText(['box', '本机']);
+  await expect(tasks(page).getByRole('region')).toHaveCount(1);
 });

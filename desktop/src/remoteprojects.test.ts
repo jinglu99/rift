@@ -19,13 +19,24 @@ describe('projectsToLoad', () => {
           device('off', false),
         ],
         { empty: [], known: [proj('/p')], off: [] },
+        new Set(['empty', 'known']),
       ),
     ).toEqual(['never', 'empty']);
   });
 
+  it('does not take what was last seen of a device for its answer', () => {
+    expect(
+      projectsToLoad([device('old')], { old: [proj('/p')] }, new Set()),
+    ).toEqual(['old']);
+  });
+
   it('has nothing to ask when every online device has its projects', () => {
-    expect(projectsToLoad([device('known')], { known: [proj('/p')] })).toEqual(
-      [],
-    );
+    expect(
+      projectsToLoad(
+        [device('known')],
+        { known: [proj('/p')] },
+        new Set(['known']),
+      ),
+    ).toEqual([]);
   });
 });

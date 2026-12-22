@@ -3,21 +3,23 @@ import { type ReactNode, useEffect, useId, useRef } from 'react';
 // A modal question with one action; Esc or a click outside cancels.
 export function ConfirmDialog(props: {
   title: string;
-  body: string;
+  body: ReactNode;
   confirmLabel: string;
   disabled?: boolean;
+  // Something is lost for good: Enter alone must not do it, so 取消 has the focus.
+  danger?: boolean;
   // Extra controls shown between the body and the buttons.
   children?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
   const id = useId();
-  const ok = useRef<HTMLButtonElement>(null);
+  const first = useRef<HTMLButtonElement>(null);
   const cancel = useRef(props.onCancel);
   cancel.current = props.onCancel;
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
-    ok.current?.focus();
+    first.current?.focus();
     // Captured first so Esc only closes the dialog, not the side panel behind it too.
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -49,12 +51,16 @@ export function ConfirmDialog(props: {
         </div>
         {props.children}
         <div className="dialog-acts">
-          <button className="btn ghost" onClick={props.onCancel}>
+          <button
+            ref={props.danger ? first : undefined}
+            className="btn ghost"
+            onClick={props.onCancel}
+          >
             取消
           </button>
           <button
-            ref={ok}
-            className="btn primary"
+            ref={props.danger ? undefined : first}
+            className={props.danger ? 'btn del' : 'btn primary'}
             disabled={props.disabled}
             onClick={props.onConfirm}
           >
