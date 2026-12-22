@@ -1,0 +1,852 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>手机上换分组和排序</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./_ryugi.css">
+<link rel="stylesheet" href="./pages/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  /* values from mobile/src (index.tsx, task-list.tsx, task-row.tsx, rename-task.tsx); the app has no icon set, so marks are text */
+  .scr { padding: 8px 16px 0; color: var(--color-text); font-family: var(--font-body); }
+  .nav { display: flex; align-items: baseline; justify-content: space-between; }
+  .nav h1 { margin: 0; font: 700 30px/36px var(--font-body); }
+  .nav span { font: 600 16px/22px var(--font-body); margin-left: 16px; }
+  .line { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; font: 400 13px/18px var(--font-body); color: var(--color-text-tertiary); }
+  .sort { min-height: 32px; display: inline-flex; align-items: center; font: 600 13px/18px var(--font-body); color: var(--color-text-secondary); }
+  .chips { display: flex; gap: 8px; margin: 6px -16px 0 0; overflow: hidden; -webkit-mask-image: linear-gradient(to right, #000 86%, transparent); mask-image: linear-gradient(to right, #000 86%, transparent); }
+  .chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 17px; border: 0.5px solid var(--color-separator); font: 400 14px/18px var(--font-body); color: var(--color-text-secondary); }
+  .chip.on { background: var(--color-cta); border-color: var(--color-cta); color: var(--color-cta-text); font-weight: 600; }
+  .nd { width: 7px; height: 7px; border-radius: 50%; background: var(--color-done); flex: none; }
+  .gh { display: flex; align-items: center; gap: 8px; min-height: 32px; margin-top: 12px; font: 600 15px/20px var(--font-body); }
+  .gh .cv { width: 12px; font: 400 13px/18px var(--font-body); color: var(--color-text-tertiary); }
+  .card { display: flex; gap: 12px; margin-top: 8px; padding: 12px 16px; border-radius: 12px; border: 0.5px solid var(--color-separator); background: var(--color-surface); }
+  .gh + .card { margin-top: 4px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 6px; flex: none; background: var(--color-done); }
+  .dot.aw { background: var(--color-awaiting); } .dot.run { background: var(--color-auto); }
+  .m { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .h { display: flex; gap: 8px; }
+  .h .t { flex: 1; min-width: 0; font: 600 16px/22px var(--font-body); }
+  .h .tm { font: 400 13px/22px var(--font-body); color: var(--color-text-tertiary); }
+  .d { display: flex; align-items: center; gap: 6px; font: 400 13px/18px var(--font-body); color: var(--color-text-tertiary); }
+  .ask { padding: 8px; border-radius: 4px; background: var(--color-code); font: 400 13px/18px var(--font-mono); }
+  .lab { font: 400 13px/18px var(--font-body); color: var(--color-text-secondary); }
+  .acts { display: flex; gap: 8px; margin-top: 4px; }
+  .btn { display: grid; place-items: center; min-height: 40px; padding: 0 16px; border-radius: 8px; font: 600 15px/20px var(--font-body); background: var(--color-cta); color: var(--color-cta-text); }
+  .btn.no { background: var(--color-fill); color: var(--color-text); }
+  .rest { min-height: 40px; display: flex; align-items: center; padding-left: 38px; font: 400 14px/20px var(--font-body); color: var(--color-text-tertiary); }
+  .veil { position: absolute; inset: 0; background: rgb(0 0 0 / 0.32); display: flex; flex-direction: column; justify-content: flex-end; padding: 12px 12px 34px; z-index: 5; }
+  .sheet { border-radius: 12px; border: 0.5px solid var(--color-separator); background: var(--color-surface); overflow: hidden; color: var(--color-text); }
+  .sheet .sh { padding: 14px 16px 6px; font: 600 13px/18px var(--font-body); color: var(--color-text-tertiary); }
+  .sheet .so { min-height: 48px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-top: 0.5px solid var(--color-separator); font: 400 16px/22px var(--font-body); }
+  .sheet .sh + .so { border-top: 0; }
+  .sheet .so.on { font-weight: 600; }
+  .sheet .si { min-height: 52px; display: grid; place-items: center; border-top: 0.5px solid var(--color-separator); font: 400 16px/22px var(--font-body); }
+
+@scope (.ryugi-mockup) {
+/* The device around a mockup and the token sheet. Scoped to .ryugi-mockup at build time, so
+   :scope is each element's root. Everything on the screen is the product's own CSS. */
+
+/* Products set --color-* and --font-* in pages/tokens.css: light on :root, dark on
+   [data-appearance="dark"]; the fallbacks are the HIG system values. */
+:scope {
+  --ryugi-font: var(
+    --font-body,
+    -apple-system,
+    BlinkMacSystemFont,
+    'SF Pro Text',
+    'PingFang SC',
+    system-ui,
+    sans-serif
+  );
+  --ryugi-bg: var(--color-bg, #f2f2f7);
+  --ryugi-surface: var(--color-surface, #fff);
+  --ryugi-text: var(--color-text, #000);
+  --ryugi-secondary: var(--color-text-secondary, rgba(60, 60, 67, 0.6));
+  --ryugi-separator: var(--color-separator, rgba(60, 60, 67, 0.29));
+  --ryugi-fill: var(--color-fill, rgba(120, 120, 128, 0.12));
+  --ryugi-accent: var(--color-accent, #007aff);
+  color: var(--ryugi-text);
+  font-family: var(--ryugi-font);
+  -webkit-font-smoothing: antialiased;
+}
+:scope[data-appearance='dark'] {
+  --ryugi-bg: var(--color-bg, #000);
+  --ryugi-surface: var(--color-surface, #1c1c1e);
+  --ryugi-text: var(--color-text, #fff);
+  --ryugi-secondary: var(--color-text-secondary, rgba(235, 235, 245, 0.6));
+  --ryugi-separator: var(--color-separator, rgba(84, 84, 88, 0.6));
+  --ryugi-fill: var(--color-fill, rgba(118, 118, 128, 0.24));
+  --ryugi-accent: var(--color-accent, #0a84ff);
+}
+:scope:is(ryugi-token-sheet) {
+  display: block;
+}
+
+/* Phone frame: iPhone 17 / 17 Pro in points. The safe areas stay when parts are hidden. */
+:scope:is(ryugi-ios-shell) {
+  display: inline-block;
+  vertical-align: top;
+  --safe-top: 62px;
+  --safe-bottom: 34px;
+  --ryugi-island-top: 14px;
+  --ryugi-island-width: 126px;
+  --ryugi-island-height: 37px;
+}
+.ryugi-bezel {
+  width: 442px;
+  height: 914px;
+  padding: 20px;
+  border-radius: 82px;
+  background: #1c1c1e;
+  box-shadow:
+    inset 0 0 0 2px #3a3a3c,
+    inset 0 0 0 6px #111;
+  box-sizing: border-box;
+}
+.ryugi-screen {
+  position: relative;
+  width: 402px;
+  height: 874px;
+  overflow: hidden;
+  border-radius: 62px;
+  background: var(--ryugi-bg);
+  color: var(--ryugi-text);
+  font-size: 17px;
+  line-height: 22px;
+}
+.ryugi-screen-content {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  padding-top: var(--safe-top);
+  box-sizing: border-box;
+}
+/* Time and icons each sit centred over the screen width beside the island. */
+.ryugi-status {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--safe-top);
+  display: grid;
+  grid-template-columns: 1fr var(--ryugi-island-width) 1fr;
+  align-items: start;
+  font: 600 17px/22px var(--ryugi-font);
+  letter-spacing: -0.4px;
+  font-variant-numeric: tabular-nums;
+  z-index: 20;
+  pointer-events: none;
+}
+.ryugi-status-time {
+  justify-self: center;
+  margin-top: calc(var(--ryugi-island-top) + (var(--ryugi-island-height) - 22px) / 2);
+}
+.ryugi-status-icons {
+  justify-self: center;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: calc(var(--ryugi-island-top) + (var(--ryugi-island-height) - 13px) / 2);
+}
+.ryugi-glyph {
+  display: block;
+}
+.ryugi-island {
+  position: absolute;
+  top: var(--ryugi-island-top);
+  left: 50%;
+  width: var(--ryugi-island-width);
+  height: var(--ryugi-island-height);
+  margin-left: calc(var(--ryugi-island-width) / -2);
+  border-radius: 999px;
+  background: #000;
+  z-index: 40;
+}
+.ryugi-home-indicator {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  width: 144px;
+  height: 5px;
+  margin-left: -72px;
+  border-radius: 999px;
+  background: var(--ryugi-text);
+  z-index: 40;
+  pointer-events: none;
+}
+
+/* Token sheet: neutral chrome around the product's own values. */
+.ryugi-tokens {
+  display: grid;
+  gap: 28px;
+  font:
+    13px/18px system-ui,
+    -apple-system,
+    sans-serif;
+  color: var(--ryugi-text);
+}
+.ryugi-token-group > h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ryugi-secondary);
+}
+.ryugi-token-row {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 16px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 0.5px solid var(--ryugi-separator);
+}
+.ryugi-token-name code {
+  font:
+    500 12px/16px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+}
+.ryugi-token-use,
+.ryugi-token-board,
+.ryugi-token-mode {
+  color: var(--ryugi-secondary);
+}
+.ryugi-token-board {
+  font-size: 11px;
+}
+.ryugi-token-cells {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+.ryugi-token-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.ryugi-token-meta {
+  display: grid;
+  gap: 2px;
+}
+.ryugi-token-value {
+  font:
+    11px/14px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  color: var(--ryugi-secondary);
+  overflow-wrap: anywhere;
+}
+.ryugi-token-swatch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 56px;
+  height: 40px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 0.5px rgba(127, 127, 127, 0.4);
+  font:
+    600 17px/1 system-ui,
+    sans-serif;
+}
+.ryugi-token-light,
+.ryugi-token-dark {
+  width: 250px;
+}
+.ryugi-token-light .ryugi-token-swatch {
+  background-color: #fff;
+  outline: 4px solid #fff;
+}
+.ryugi-token-dark .ryugi-token-swatch {
+  background-color: #000;
+  outline: 4px solid #000;
+}
+.ryugi-token-contrast {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ryugi-token-fail {
+  color: #d70015;
+}
+.ryugi-token-error {
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(255, 59, 48, 0.12);
+  color: #d70015;
+}
+.ryugi-token-type {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.ryugi-token-sample {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ryugi-token-bar {
+  height: 12px;
+  border-radius: 2px;
+  background: var(--ryugi-accent);
+}
+.ryugi-token-radius,
+.ryugi-token-size,
+.ryugi-token-shadow {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  background: var(--ryugi-surface);
+  box-shadow: inset 0 0 0 1px var(--ryugi-separator);
+}
+.ryugi-token-size {
+  background: var(--ryugi-fill);
+}
+.ryugi-token-shadow {
+  width: 72px;
+  border-radius: 12px;
+  margin: 8px;
+}
+.ryugi-token-track {
+  position: relative;
+  flex: none;
+  width: 160px;
+  height: 28px;
+  border-radius: 14px;
+  background: var(--ryugi-fill);
+  cursor: pointer;
+}
+.ryugi-token-dot {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--ryugi-accent);
+}
+.ryugi-token-moved .ryugi-token-dot {
+  transform: translateX(132px);
+}
+
+/* iOS controls: the switch, segmented control and slider iOS draws itself, so a mockup does not
+   hand-draw them. At rest the knob is a frosted pill; pressed, dragged or travelling it opens
+   into clear glass that magnifies what lies beneath. */
+:scope:is(ryugi-ios-switch, ryugi-ios-segmented, ryugi-ios-slider) {
+  --ryugi-ios-track: #c6c5c9;
+  --ryugi-ios-segmented-bg: rgba(0, 0, 0, 0.05);
+  --ryugi-ios-segmented-highlight: #fff;
+}
+:scope:is(ryugi-ios-switch, ryugi-ios-segmented, ryugi-ios-slider)[data-appearance='dark'] {
+  --ryugi-ios-track: #34353b;
+  --ryugi-ios-segmented-bg: rgba(255, 255, 255, 0.08);
+  --ryugi-ios-segmented-highlight: #404040;
+}
+.ryugi-ios-lens {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  overflow: hidden;
+  isolation: isolate;
+  pointer-events: none;
+}
+.ryugi-ios-lens > * {
+  position: absolute;
+  border-radius: inherit;
+}
+.ryugi-ios-lens-glass,
+.ryugi-ios-lens-frost,
+.ryugi-ios-lens-rim {
+  inset: 0;
+}
+.ryugi-ios-lens-glass {
+  background: rgba(255, 255, 255, 0.02);
+  -webkit-backdrop-filter: blur(0.6px) saturate(1.8) brightness(1.06);
+  backdrop-filter: blur(0.6px) saturate(1.8) brightness(1.06);
+}
+.ryugi-ios-lens-frost {
+  background: radial-gradient(110% 130% at 50% 35%, #fff 52%, #e9ebef 100%);
+}
+.ryugi-ios-lens-view {
+  left: 0;
+  top: 0;
+  border-radius: 0;
+}
+.ryugi-ios-lens-rim {
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.6),
+    inset 1.5px 2px 1.5px -1px rgba(255, 255, 255, 0.95),
+    inset -1.5px -2px 1.5px -1px rgba(255, 255, 255, 0.55),
+    inset 0 0 6px rgba(255, 255, 255, 0.18),
+    inset 0 -8px 12px -10px rgba(0, 0, 0, 0.22);
+}
+
+:scope:is(ryugi-ios-switch) {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  vertical-align: middle;
+}
+:scope:is(ryugi-ios-switch)[disabled] {
+  opacity: 0.4;
+}
+.ryugi-ios-switch {
+  position: relative;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
+}
+.ryugi-ios-switch:disabled {
+  cursor: not-allowed;
+}
+.ryugi-ios-switch:focus-visible {
+  outline: 2px solid var(--ryugi-accent);
+  outline-offset: 2px;
+}
+.ryugi-ios-switch-track,
+.ryugi-ios-switch-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+}
+.ryugi-ios-lens-view > .ryugi-ios-switch-track,
+.ryugi-ios-lens-view > .ryugi-ios-switch-fill {
+  inset: 0 auto auto 0;
+}
+.ryugi-ios-switch-track {
+  background: var(--ryugi-ios-track);
+}
+.ryugi-ios-switch-fill {
+  background: var(--ryugi-ios-on, var(--ryugi-accent));
+}
+.ryugi-ios-switch-label {
+  display: grid;
+  cursor: pointer;
+  user-select: none;
+}
+.ryugi-ios-switch-title {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+}
+.ryugi-ios-switch-description {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ryugi-secondary);
+}
+
+:scope:is(ryugi-ios-segmented) {
+  display: inline-block;
+  vertical-align: middle;
+}
+:scope:is(ryugi-ios-segmented)[block] {
+  display: block;
+}
+.ryugi-ios-segmented {
+  position: relative;
+  isolation: isolate;
+  display: inline-block;
+  vertical-align: middle;
+  border-radius: 999px;
+}
+.ryugi-ios-segmented-options {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--ryugi-ios-segmented-bg);
+  touch-action: none;
+}
+:scope[block] .ryugi-ios-segmented {
+  display: block;
+}
+:scope[block] .ryugi-ios-segmented-options {
+  display: flex;
+}
+:scope[block] .ryugi-ios-segment {
+  flex: 1;
+}
+.ryugi-ios-segment {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--ryugi-secondary);
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+  transition: color 0.2s;
+}
+.ryugi-ios-segment[aria-checked='true'],
+.ryugi-ios-segment:hover {
+  color: var(--ryugi-text);
+}
+.ryugi-ios-segmented-options[data-traveling] .ryugi-ios-segment[aria-checked='true'] {
+  color: var(--ryugi-secondary);
+}
+.ryugi-ios-segment:focus-visible {
+  box-shadow: 0 0 0 2px var(--ryugi-accent);
+}
+.ryugi-ios-segmented:has(.ryugi-ios-segment[aria-checked='true']:focus-visible) .ryugi-ios-lens {
+  outline: 2px solid var(--ryugi-accent);
+}
+.ryugi-ios-segmented-options[data-size='sm'] .ryugi-ios-segment {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+.ryugi-ios-segmented-options[data-size='md'] .ryugi-ios-segment {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.ryugi-ios-segmented-options[data-size='lg'] .ryugi-ios-segment {
+  height: 40px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+.ryugi-ios-segmented-highlight {
+  background: var(--ryugi-ios-segmented-highlight);
+}
+.ryugi-ios-segmented-copy {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin: 0;
+  background: none;
+  pointer-events: none;
+}
+.ryugi-ios-segmented-copy .ryugi-ios-segment {
+  color: var(--ryugi-text);
+  transition: none;
+}
+.ryugi-ios-segmented-copy-bg {
+  left: 0;
+  top: 0;
+  border-radius: 999px;
+  background: var(--ryugi-ios-segmented-bg);
+}
+
+:scope:is(ryugi-ios-slider) {
+  display: grid;
+  gap: 8px;
+}
+.ryugi-ios-slider-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 4px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+}
+.ryugi-ios-slider-value {
+  color: var(--ryugi-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.ryugi-ios-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--ryugi-secondary);
+}
+.ryugi-ios-slider-area {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  border-radius: 999px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+}
+.ryugi-ios-slider-area:active {
+  cursor: grabbing;
+}
+.ryugi-ios-slider-area:focus-visible {
+  outline: 2px solid var(--ryugi-accent);
+  outline-offset: 4px;
+}
+.ryugi-ios-slider-track,
+.ryugi-ios-slider-fill {
+  position: absolute;
+  left: 0;
+  border-radius: 999px;
+}
+.ryugi-ios-slider-area > .ryugi-ios-slider-track {
+  right: 0;
+}
+.ryugi-ios-slider-track {
+  background: var(--ryugi-ios-track);
+}
+.ryugi-ios-slider-fill {
+  background: var(--ryugi-ios-on, var(--ryugi-accent));
+}
+
+/* The iOS 27 system keyboard, measured on an iPhone 17 simulator in points. */
+:scope:is(ryugi-ios-keyboard) {
+  --ryugi-kb-bg: #e2e3e8;
+  --ryugi-kb-key: #fff;
+  --ryugi-kb-pressed: #c9cace;
+  --ryugi-kb-label: #000;
+  --ryugi-kb-mark: #8e8e93;
+  --ryugi-kb-suggestion: #4a4a4c;
+  --ryugi-kb-separator: #d3d4d9;
+  --ryugi-kb-more-separator: rgba(0, 0, 0, 0.2);
+  --ryugi-kb-selected: #f7f8fa;
+  --ryugi-kb-send: #007aff;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: block;
+}
+:scope:is(ryugi-ios-keyboard)[data-appearance='dark'] {
+  --ryugi-kb-bg: #373737;
+  --ryugi-kb-key: #575757;
+  --ryugi-kb-pressed: #3f3f3f;
+  --ryugi-kb-label: #fff;
+  --ryugi-kb-mark: #9a9a9f;
+  --ryugi-kb-suggestion: #acacac;
+  --ryugi-kb-separator: #48484b;
+  --ryugi-kb-more-separator: rgba(255, 255, 255, 0.22);
+  --ryugi-kb-selected: #575757;
+  --ryugi-kb-send: #0a84ff;
+}
+.ryugi-keyboard-accessory {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+}
+.ryugi-keyboard {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 25px 25px 0 0;
+  background: var(--ryugi-kb-bg);
+  color: var(--ryugi-kb-label);
+  font-family: var(--ryugi-font);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ryugi-keyboard svg {
+  display: block;
+}
+.ryugi-keyboard-bar {
+  display: flex;
+  height: 44px;
+}
+:scope[data-input='pinyin'] .ryugi-keyboard-bar {
+  height: 45px;
+}
+.ryugi-keyboard-suggestion {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 18px;
+  line-height: 24px;
+  color: var(--ryugi-kb-suggestion);
+}
+.ryugi-keyboard-suggestion + .ryugi-keyboard-suggestion::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 13px;
+  bottom: 7px;
+  width: 1px;
+  background: var(--ryugi-kb-separator);
+}
+.ryugi-keyboard-candidates {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 15px;
+  padding: 5.5px 0 0 7px;
+  overflow: hidden;
+}
+.ryugi-keyboard-candidate {
+  flex: none;
+  height: 37px;
+  padding: 0 3px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11px;
+  font-size: 20px;
+  white-space: nowrap;
+}
+.ryugi-keyboard-candidate[data-selected] {
+  background: var(--ryugi-kb-selected);
+}
+.ryugi-keyboard-more {
+  position: relative;
+  flex: none;
+  width: 45px;
+  display: grid;
+  place-items: center;
+}
+.ryugi-keyboard-more::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 1px;
+  width: 1px;
+  background: var(--ryugi-kb-more-separator);
+}
+.ryugi-keyboard-keys {
+  display: grid;
+  row-gap: 11px;
+  padding: 8px 6.5px 0;
+}
+.ryugi-keyboard-row {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  height: 43px;
+}
+.ryugi-keyboard-row:nth-child(3) {
+  justify-content: space-between;
+}
+.ryugi-keyboard-group {
+  display: flex;
+  gap: 6px;
+  width: 270.5px;
+}
+:scope[data-input='pinyin'] .ryugi-keyboard[data-layout='numbers'] .ryugi-keyboard-group {
+  width: 280.5px;
+}
+.ryugi-key {
+  position: relative;
+  flex: none;
+  width: 33.5px;
+  height: 43px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8.5px;
+  background: var(--ryugi-kb-key);
+  color: var(--ryugi-kb-label);
+  padding-bottom: 2px;
+  box-sizing: border-box;
+  font-size: 22px;
+  line-height: 1;
+}
+.ryugi-key:active {
+  background: var(--ryugi-kb-pressed);
+}
+.ryugi-keyboard-group > .ryugi-key {
+  flex: 1;
+  width: auto;
+}
+:scope[data-case='lower'] .ryugi-key[data-letter] {
+  padding-bottom: 5px;
+  font-size: 23px;
+}
+.ryugi-key:is([data-key='shift'], [data-key='delete'], [data-key='symbols']) {
+  width: 45px;
+}
+.ryugi-key:is([data-key='mode'], [data-key='emoji']) {
+  width: 43px;
+}
+.ryugi-key[data-key='mode'] {
+  font-size: 18px;
+}
+.ryugi-key[data-key='symbols'] {
+  font-size: 13px;
+  letter-spacing: 0.5px;
+}
+.ryugi-key[data-key='space'] {
+  flex: 1;
+}
+.ryugi-key[data-key='return'] {
+  width: 92.5px;
+}
+.ryugi-key[data-variant='send'] {
+  background: var(--ryugi-kb-send);
+  color: #fff;
+}
+.ryugi-keyboard-mark {
+  position: absolute;
+  right: 4.5px;
+  bottom: 5px;
+  font-size: 13px;
+  line-height: 13px;
+  font-stretch: condensed;
+  color: var(--ryugi-kb-mark);
+}
+.ryugi-keyboard-globe,
+.ryugi-keyboard-dictation {
+  position: absolute;
+  bottom: 26.5px;
+}
+.ryugi-keyboard-globe {
+  left: 29.5px;
+}
+.ryugi-keyboard-dictation {
+  right: 32.5px;
+  bottom: 26px;
+}
+}
+
+</style>
+</helmet>
+<ryugi-ios-shell class="ryugi-mockup" data-appearance="light"><div class="ryugi-screen"><div class="ryugi-screen-content">
+  <div class="scr">
+    <div class="nav"><h1>任务</h1><div><span>设备</span><span>设置</span><span>新建</span></div></div>
+    <div class="line">3 台设备在线<span class="sort">按项目 · 最近活动 ▾</span></div>
+    <div class="chips"><span class="chip on">全部</span><span class="chip"><i class="nd"></i>Work</span><span class="chip"><i class="nd"></i>Astra</span><span class="chip"><i class="nd"></i>aditideMac-mini-2.local</span></div>
+    <div class="gh">等你处理</div>
+    <div class="card"><i class="dot aw"></i><div class="m"><div class="h"><span class="t">修复设备列表 403：令牌过期没换新</span><span class="tm">刚刚</span></div><div class="d">rift · <i class="nd"></i>Work</div><div class="lab">运行命令</div><div class="ask">make go-check</div><div class="acts"><span class="btn">批准</span><span class="btn no">拒绝</span></div></div></div>
+    <div class="gh"><span class="cv">▾</span>置顶</div>
+    <div class="card"><i class="dot"></i><div class="m"><div class="h"><span class="t">整理 stream-json 事件类型</span><span class="tm">12月20日</span></div><div class="d">rift · <i class="nd"></i>Astra</div></div></div>
+    <div class="card"><i class="dot"></i><div class="m"><div class="h"><span class="t">登录页改成左右两栏</span><span class="tm">12月21日</span></div><div class="d">dev · <i class="nd"></i>Work</div></div></div>
+    <div class="gh"><span class="cv">▾</span>对话</div>
+    <div class="card"><i class="dot run"></i><div class="m"><div class="h"><span class="t">把周会纪要整理成要点</span><span class="tm">2 分钟</span></div><div class="d"><i class="nd"></i>Work</div></div></div>
+    <div class="card"><i class="dot"></i><div class="m"><div class="h"><span class="t">解释 fake-IP 和 tailnet 为什么冲突</span><span class="tm">11:20</span></div><div class="d"><i class="nd"></i>Astra</div></div></div>
+    <div class="card"><i class="dot"></i><div class="m"><div class="h"><span class="t">你好</span><span class="tm">10:48</span></div><div class="d"><i class="nd"></i>Work</div></div></div>
+    <div class="rest">显示其余 40 个</div>
+  </div>
+  <div class="veil" id="veil"><div class="sheet"><div class="sh">分组</div><div class="so on">按项目<span>✓</span></div><div class="so">按设备</div><div class="so">不分组</div><div class="sh">排序</div><div class="so on">最近活动<span>✓</span></div><div class="so">创建时间</div><div class="so">名称</div><div class="si">完成</div></div></div>
+</div><div class="ryugi-status"><span class="ryugi-status-time">9:41</span><span></span><span class="ryugi-status-icons"><svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor" class="ryugi-glyph" data-glyph="signal" aria-hidden="true"><rect y="7.8" width="3.2" height="3.6" rx="1"></rect><rect x="4.8" y="5.6" width="3.2" height="5.8" rx="1"></rect><rect x="9.6" y="3.2" width="3.2" height="8.2" rx="1"></rect><rect x="14.4" y=".4" width="3.2" height="11" rx="1"></rect></svg><svg width="17" height="12" viewBox="0 0 17 12" fill="currentColor" class="ryugi-glyph" data-glyph="wifi" aria-hidden="true"><path d="M8.5 11.4L6.31 9.21A3.1 3.1 0 0 1 10.69 9.21ZM3.69 6.59A6.8 6.8 0 0 1 13.31 6.59L12.25 7.65A5.3 5.3 0 0 0 4.75 7.65ZM1.08 3.98A10.5 10.5 0 0 1 15.92 3.98L14.86 5.04A9 9 0 0 0 2.14 5.04Z" stroke="currentColor" stroke-linejoin="round"></path></svg><svg width="27" height="13" viewBox="0 0 27 13" class="ryugi-glyph" data-glyph="battery" aria-hidden="true"><rect x=".5" y=".5" width="23.5" height="12" rx="3.8" fill="none" stroke="currentColor" stroke-opacity=".35"></rect><rect x="2" y="2" width="20.5" height="9" rx="2.4" fill="currentColor"></rect><path d="M25.5 4.4v4.2c.9-.3 1.5-1.1 1.5-2.1s-.6-1.8-1.5-2.1z" fill="currentColor" fill-opacity=".4"></path></svg></span></div><div class="ryugi-island"></div><div class="ryugi-home-indicator"></div></div></ryugi-ios-shell>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":402,"height":874}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>项目设置</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./_ryugi.css">
+<link rel="stylesheet" href="./pages/tokens.css">
+<link rel="stylesheet" href="./pages/shared/settings.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+
+  /* the project settings page (desktop/src/Projects.tsx, app.css .grp .gr .pfield .inp) with one new field */
+  .crumb { font-size: 13px; color: var(--color-ink-3); margin-bottom: 6px; }
+  .grp { border: 0.5px solid var(--color-separator); border-radius: 12px; background: var(--color-surface); padding: 14px 16px; display: flex; flex-direction: column; gap: 14px; position: relative; }
+  .pf { display: flex; flex-direction: column; gap: 6px; position: relative; }
+  .pf > .l { font: 600 12px/16px var(--font-sans); color: var(--color-ink-3); }
+  .inp { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 0.5px solid var(--color-separator); border-radius: 8px; background: var(--color-bg); font: 400 13px/18px var(--font-sans); }
+  .inp.ph { color: var(--color-ink-3); font-family: var(--font-mono); }
+  .inp.sel2 { width: 360px; border-color: var(--color-border-strong); }
+  .inp.sel2 ryugi-icon { margin-left: auto; color: var(--color-ink-3); }
+  .hint { font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); }
+  .pi.big { width: 28px; height: 28px; border-radius: 7px; font: 600 14px/28px var(--font-sans); }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .row .inp { flex: 1; }
+  .pop { position: absolute; left: 0; top: 84px; z-index: 5; width: 440px; padding: 4px; border: 0.5px solid var(--color-separator); border-radius: 8px; background: var(--color-surface); box-shadow: 0 8px 28px rgb(0 0 0 / 0.12); }
+  .op { display: flex; align-items: flex-start; gap: 8px; padding: 7px 8px; border-radius: 6px; font: 400 13px/18px var(--font-sans); }
+  .op.on { background: var(--color-fill); }
+  .op .ck { width: 14px; height: 18px; display: grid; place-items: center; flex: none; }
+  .op small { display: block; font: 400 12px/16px var(--font-sans); color: var(--color-ink-3); }
+  .op small.m { font-family: var(--font-mono); font-size: 11px; }
+  .op .pi { margin-top: 2px; }
+  .ph2 { padding: 8px 8px 2px; font: 600 11px/16px var(--font-sans); color: var(--color-ink-3); }
+
+</style>
+</helmet>
+<div class="swin">
+  <aside class="nav">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <div class="back"><ryugi-icon name="arrow-left" size="15" aria-hidden="true" style="height: 15px; width: 15px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m12 19-7-7 7-7"></path><path d="M19 12H5"></path></svg></ryugi-icon>返回任务</div>
+    <div class="find"><ryugi-icon name="search" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg></ryugi-icon>搜索设置</div>
+    <div class="list">
+      <div class="it"><ryugi-icon name="sliders-horizontal" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M10 5H3"></path><path d="M12 19H3"></path><path d="M14 3v4"></path><path d="M16 17v4"></path><path d="M21 12h-9"></path><path d="M21 19h-5"></path><path d="M21 5h-7"></path><path d="M8 10v4"></path><path d="M8 12H3"></path></svg></ryugi-icon>通用</div>
+      <div class="it on"><ryugi-icon name="folder" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path></svg></ryugi-icon>项目<span class="n">5</span></div>
+      <div class="it"><ryugi-icon name="messages-square" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path><path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"></path></svg></ryugi-icon>任务和对话<span class="n">170</span></div>
+      <div class="it"><ryugi-icon name="monitor-smartphone" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M10 14v4"></path><path d="M18 5a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h7"></path><path d="M7 18h4"></path><rect x="15" y="9" width="7" height="12" rx="2"></rect></svg></ryugi-icon>设备<span class="n">3 台在线</span></div>
+      <div class="it"><ryugi-icon name="bot" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M12 8V4H8"></path><rect width="16" height="12" x="4" y="8" rx="2"></rect><path d="M2 14h2"></path><path d="M20 14h2"></path><path d="M15 13v2"></path><path d="M9 13v2"></path></svg></ryugi-icon>Agent 配置</div>
+      <div class="it"><ryugi-icon name="plug" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M12 22v-5"></path><path d="M15 8V2"></path><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"></path><path d="M9 8V2"></path></svg></ryugi-icon>模型供应商</div>
+    </div>
+  </aside>
+  <main class="smain">
+    <div class="page">
+      <div class="crumb">项目 ›</div>
+      <div class="phead"><div><h1>rift</h1><p>本机</p></div></div>
+      <div class="grp">
+        <div class="pf"><span class="l">名称</span><div class="row"><span class="pi t2 big">R</span><span class="inp ph" style="font-family:var(--font-sans)">rift</span></div></div>
+        <div class="pf"><span class="l">路径</span><div class="mono" style="font-size:12.5px">~/personal_projects/rift</div></div>
+        <div class="pf">
+          <span class="l">在列表里和谁合成一组</span>
+          <span class="hint">按 git 仓库 github.com/jinglu99/rift 认出来的。只影响左侧栏怎么分组，两台设备的项目设置还是各管各的。</span>
+          <span class="inp sel2">自动：和 Astra 的 rift 一组<ryugi-icon name="chevron-down" size="13" aria-hidden="true" style="height: 13px; width: 13px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m6 9 6 6 6-6"></path></svg></ryugi-icon></span>
+          <div class="pop">
+            <div class="op on"><span class="ck"><ryugi-icon name="check" size="13" aria-hidden="true" style="height: 13px; width: 13px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M20 6 9 17l-5-5"></path></svg></ryugi-icon></span><span>自动<small>先看 git 仓库是不是同一个，看不出来的再比名称</small></span></div>
+            <div class="op"><span class="ck"></span><span>单独一组<small>不和任何项目合并</small></span></div>
+            <div class="ph2">指定和这个项目一组</div>
+            <div class="op"><span class="ck"></span><span class="pi t2">R</span><span>rift · Astra<small class="m">~/rift</small></span></div>
+            <div class="op"><span class="ck"></span><span class="pi t0">D</span><span>dev · 本机<small class="m">~/dev</small></span></div>
+            <div class="op"><span class="ck"></span><span class="pi t3">J</span><span>junction · 本机<small class="m">~/personal_projects/junction</small></span></div>
+          </div>
+        </div>
+        <div class="pf"><span class="l">初始化脚本</span><div class="inp ph" style="height:56px;align-items:flex-start;padding-top:7px">npm install</div></div>
+        <div class="row" style="gap:8px"><span class="sbtn" style="background:var(--color-ink);color:var(--color-on-ink);border-color:var(--color-ink)">保存</span></div>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

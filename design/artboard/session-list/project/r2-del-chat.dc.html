@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>删除对话</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./_ryugi.css">
+<link rel="stylesheet" href="./pages/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: color-mix(in srgb, #000 7%, var(--color-bg)); -webkit-font-smoothing: antialiased; }
+  .pad { padding: 40px; }
+  /* the app's ConfirmDialog (desktop/src/app.css .dialog) */
+  .dialog { width: 400px; padding: 20px; border: 0.5px solid var(--color-separator); border-radius: 12px; background: var(--color-surface); box-shadow: 0 16px 48px rgb(0 0 0 / 0.12); color: var(--color-text); }
+  .t { font: 600 15px/22px var(--font-body); }
+  .b { margin-top: 8px; font: 400 13px/20px var(--font-body); color: var(--color-text-secondary); }
+  .b b { font-weight: 600; color: var(--color-text); }
+  .path { margin-top: 6px; font: 400 12px/18px var(--font-mono); color: var(--color-text-tertiary); overflow-wrap: anywhere; }
+  .ext { margin-top: 12px; }
+  .opt { display: flex; align-items: center; gap: 8px; font: 500 13px/20px var(--font-body); }
+  .cb { width: 14px; height: 14px; flex: none; border-radius: 3px; border: 1px solid var(--color-border-strong); background: var(--color-surface); }
+  .sub { padding-left: 22px; }
+  .hint { font: 400 12px/18px var(--font-body); color: var(--color-text-tertiary); }
+  ul { margin: 8px 0 0; padding-left: 18px; font: 400 13px/20px var(--font-body); color: var(--color-text-secondary); }
+  li + li { margin-top: 2px; }
+  .foot { margin-top: 12px; }
+  .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+  .btn { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border-radius: 8px; font: 600 13px/18px var(--font-body); white-space: nowrap; }
+  .btn.ghost { color: var(--color-text-tertiary); font-weight: 500; }
+  .btn.del { background: var(--color-error); color: #fff; }
+
+</style>
+</helmet>
+<div class="pad"><div class="dialog" role="alertdialog" id="d"><div class="t">删除「把周会纪要整理成要点」？</div><div class="b">聊天记录会删掉，不能恢复。<b>这个对话的文件夹，和 Agent 在里面做出来的文件，也会一起删掉。</b></div><div class="path">~/Rift/chats/2026-12-22-5f0c2a91</div><div class="hint foot">Claude Code 自己留的会话记录不会删。</div><div class="acts"><span class="btn ghost">取消</span><span class="btn del">删除</span></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":480,"height":300}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

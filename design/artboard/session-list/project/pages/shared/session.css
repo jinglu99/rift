@@ -1,0 +1,62 @@
+/* Shared by the session-list boards: the sidebar as the app draws it today, plus what each direction adds. */
+.side-top { padding: 4px 12px 4px; display: flex; flex-direction: column; gap: 2px; }
+.side-btn { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: var(--radius-control); color: var(--color-text-secondary); font: 400 13px/18px var(--font-body); }
+.side-btn kbd { margin-left: auto; font: 400 11px/16px var(--font-mono); opacity: 0.6; }
+
+/* list header: what the list is, and the display menu button (same in every direction) */
+.lhead { display: flex; align-items: center; gap: 6px; padding: 8px 8px 0; font: 600 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+.lhead .disp { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px; border-radius: 6px; font: 500 12px/16px var(--font-body); color: var(--color-text-secondary); }
+
+.side-list { padding: 0 8px; }
+.sec { align-items: center; }
+.sec .chev { display: grid; place-items: center; width: 12px; color: var(--color-text-tertiary); }
+.sec .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sec.dev { color: var(--color-text-secondary); }
+.sec.dir { padding-top: 8px; padding-left: 18px; font-weight: 500; }
+.sec .st { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font: 400 11px/16px var(--font-body); color: var(--color-text-tertiary); white-space: nowrap; }
+.sec.off .nm { color: var(--color-text-tertiary); }
+.item.in { padding-left: 18px; }
+
+/* project letter icon: first letter, tone by the sum of code points mod 5 (shared/projects.ts) */
+.pi { flex: none; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 4px; font: 600 9px/14px var(--font-body); color: #fff; }
+.pi.t0 { background: var(--color-auto); }
+.pi.t1 { background: var(--color-done); }
+.pi.t2 { background: var(--color-awaiting); }
+.pi.t3 { background: var(--color-attention); }
+.pi.t4 { background: var(--color-text-secondary); }
+.pi.off { opacity: 0.45; }
+
+/* device tag: the mono name and online dot the sidebar footer already uses */
+.devtag { display: inline-flex; align-items: center; gap: 4px; font: 400 11px/16px var(--font-mono); color: var(--color-text-secondary); white-space: nowrap; }
+.devtag .nd { width: 6px; height: 6px; }
+.devtag.off { color: var(--color-text-tertiary); }
+.nd.hollow, .devtag.off .nd { background: transparent; box-shadow: inset 0 0 0 1px var(--color-border-strong); }
+.item .s .sep { color: var(--color-text-tertiary); }
+.item .s .er { color: var(--color-error); }
+.item .s .aw-t { color: var(--color-text-secondary); }
+
+/* a device that is offline: its last known sessions stay, greyed */
+.item.off .t { color: var(--color-text-tertiary); font-weight: 400; }
+.item.off .ic { color: var(--color-text-tertiary); opacity: 0.7; }
+.item.off .time { opacity: 0.7; }
+.ic.muted { color: var(--color-text-tertiary); }
+
+/* B: device filter chips */
+.fchips { display: flex; flex-wrap: nowrap; gap: 4px; padding: 6px 8px 2px; overflow: hidden; -webkit-mask-image: linear-gradient(to right, #000 82%, transparent); mask-image: linear-gradient(to right, #000 82%, transparent); }
+.fchip { flex: none; }
+.fchip { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: var(--radius-pill); border: 0.5px solid var(--color-separator); font: 400 11.5px/16px var(--font-mono); color: var(--color-text-secondary); white-space: nowrap; }
+.fchip .nd { width: 6px; height: 6px; }
+.fchip.on { background: var(--color-cta); border-color: var(--color-cta); color: var(--color-cta-text); font: 500 12px/16px var(--font-body); }
+.fchip.off { color: var(--color-text-tertiary); }
+.sec .cnt { margin-left: auto; font: 400 11px/16px var(--font-body); color: var(--color-text-tertiary); white-space: nowrap; }
+
+/* C: filter dropdowns and time sections */
+.fsel-row { display: flex; gap: 4px; padding: 6px 8px 2px; }
+.fsel { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border-radius: var(--radius-control); border: 0.5px solid var(--color-separator); background: var(--color-surface); font: 400 12px/16px var(--font-body); color: var(--color-text-secondary); white-space: nowrap; }
+.fsel .grow { flex: 1; }
+.tsec { padding: 12px 8px 2px; font: 600 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+
+.foot-row .cnt { margin-left: auto; font: 400 12px/18px var(--font-body); color: var(--color-text-tertiary); }
+
+/* the task pane on the right: one waiting task, the same in every direction */
+.crumb { display: inline-flex; align-items: center; gap: 6px; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); white-space: nowrap; }

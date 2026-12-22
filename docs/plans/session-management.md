@@ -3,7 +3,7 @@
 > 更新：2026-12-22
 > 状态：进行中（第 1 步）
 > 里程碑：[milestones.md](../product/milestones.md) 中 M3（多设备）和 F5、F16、F22 的补充功能
-> 设计：Artideck 文档 `document/session-management`（负责人 2026-12-22 批准，指针 [docs/artideck/specs/2026-12-22-session-management-design.md](../artideck/specs/2026-12-22-session-management-design.md)），画板 `artboard/session-list`
+> 设计：Open Artifacts 文档 `design/document/session-management/`（负责人 2026-12-22 批准，指针 [docs/artideck/specs/2026-12-22-session-management-design.md](../artideck/specs/2026-12-22-session-management-design.md)），画板 `design/artboard/session-list/`
 
 界面长什么样、每条规则怎么定的，以设计文档为准；这里写怎么实现、怎么验收。
 

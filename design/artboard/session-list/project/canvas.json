@@ -1,0 +1,500 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-22T11:38:15Z"
+  },
+  "title": "会话管理：多设备列表和批量管理",
+  "launch": {
+    "view": "canvas",
+    "page": "round1"
+  },
+  "pages": [
+    {
+      "id": "round1",
+      "name": "会话管理"
+    }
+  ],
+  "boards": {
+    "layout-device.dc.html": {
+      "x": 0,
+      "y": 473,
+      "w": 1280,
+      "h": 800,
+      "title": "A 按设备分组（现在的结构改良）",
+      "page": "round1"
+    },
+    "layout-project.dc.html": {
+      "x": 1360,
+      "y": 473,
+      "w": 1280,
+      "h": 800,
+      "title": "【推荐·已选】B 按项目分组，设备做标签",
+      "page": "round1"
+    },
+    "layout-timeline.dc.html": {
+      "x": 2720,
+      "y": 473,
+      "w": 1280,
+      "h": 800,
+      "title": "C 不分组，按时间分段，上面筛选",
+      "page": "round1"
+    },
+    "bulk-table.dc.html": {
+      "x": 0,
+      "y": 1705,
+      "w": 1280,
+      "h": 800,
+      "title": "【推荐·已选】A 一张表：筛选、勾选、操作",
+      "page": "round1"
+    },
+    "bulk-cards.dc.html": {
+      "x": 1360,
+      "y": 1705,
+      "w": 1280,
+      "h": 800,
+      "title": "B 按设备分卡片，给出清理建议",
+      "page": "round1"
+    },
+    "record-view.dc.html": {
+      "x": 0,
+      "y": 2937,
+      "w": 1280,
+      "h": 800,
+      "title": "【已选】A 只看",
+      "page": "round1"
+    },
+    "record-act.dc.html": {
+      "x": 1360,
+      "y": 2937,
+      "w": 1280,
+      "h": 800,
+      "title": "【推荐】B 看完能归档、删除这一个",
+      "page": "round1"
+    },
+    "record-pick.dc.html": {
+      "x": 2720,
+      "y": 2937,
+      "w": 1280,
+      "h": 800,
+      "title": "C 看完能勾选、翻到下一个",
+      "page": "round1"
+    },
+    "r2-long-five.dc.html": {
+      "x": 0,
+      "y": 4378,
+      "w": 640,
+      "h": 800,
+      "title": "【推荐·已选】A 每组先显示 5 个，其余点开",
+      "page": "round1"
+    },
+    "r2-long-all.dc.html": {
+      "x": 720,
+      "y": 4378,
+      "w": 640,
+      "h": 800,
+      "title": "B 全部列出来（和现在一样）",
+      "page": "round1"
+    },
+    "r2-sort.dc.html": {
+      "x": 0,
+      "y": 5610,
+      "w": 640,
+      "h": 800,
+      "title": "排序菜单",
+      "page": "round1"
+    },
+    "r2-filter.dc.html": {
+      "x": 720,
+      "y": 5610,
+      "w": 640,
+      "h": 800,
+      "title": "只看一台设备",
+      "page": "round1"
+    },
+    "r2-project.dc.html": {
+      "x": 1440,
+      "y": 5610,
+      "w": 640,
+      "h": 800,
+      "title": "项目菜单：先选是哪台设备的",
+      "page": "round1"
+    },
+    "r2-task.dc.html": {
+      "x": 2160,
+      "y": 5610,
+      "w": 640,
+      "h": 800,
+      "title": "任务菜单多了“删除”",
+      "page": "round1"
+    },
+    "r2-del-task.dc.html": {
+      "x": 0,
+      "y": 6842,
+      "w": 480,
+      "h": 280,
+      "title": "删除任务",
+      "page": "round1"
+    },
+    "r2-del-chat.dc.html": {
+      "x": 560,
+      "y": 6842,
+      "w": 480,
+      "h": 300,
+      "title": "删除对话",
+      "page": "round1"
+    },
+    "r2-del-worktree.dc.html": {
+      "x": 1120,
+      "y": 6842,
+      "w": 480,
+      "h": 343,
+      "title": "删除有 worktree 的任务",
+      "page": "round1"
+    },
+    "r2-del-bulk.dc.html": {
+      "x": 1680,
+      "y": 6842,
+      "w": 480,
+      "h": 400,
+      "title": "在设置里批量删除",
+      "page": "round1"
+    },
+    "r2-phone-list.dc.html": {
+      "x": 0,
+      "y": 7667,
+      "w": 402,
+      "h": 874,
+      "title": "手机首页",
+      "page": "round1"
+    },
+    "r2-phone-menu.dc.html": {
+      "x": 482,
+      "y": 7667,
+      "w": 402,
+      "h": 874,
+      "title": "长按菜单",
+      "page": "round1"
+    },
+    "r3-project.dc.html": {
+      "x": 0,
+      "y": 9182,
+      "w": 640,
+      "h": 1180,
+      "title": "默认：按项目分组",
+      "page": "round1"
+    },
+    "r3-view.dc.html": {
+      "x": 720,
+      "y": 9182,
+      "w": 640,
+      "h": 1180,
+      "title": "显示菜单：分组和排序",
+      "page": "round1"
+    },
+    "r3-device.dc.html": {
+      "x": 1440,
+      "y": 9182,
+      "w": 640,
+      "h": 1180,
+      "title": "按设备分组",
+      "page": "round1"
+    },
+    "r3-flat.dc.html": {
+      "x": 2160,
+      "y": 9182,
+      "w": 640,
+      "h": 1180,
+      "title": "不分组",
+      "page": "round1"
+    },
+    "r3-task.dc.html": {
+      "x": 0,
+      "y": 10614,
+      "w": 640,
+      "h": 1000,
+      "title": "任务菜单：加了置顶和删除",
+      "page": "round1"
+    },
+    "r3-page.dc.html": {
+      "x": 720,
+      "y": 10614,
+      "w": 1000,
+      "h": 1000,
+      "title": "任务页标题栏新加的“⋯”菜单",
+      "page": "round1"
+    },
+    "r3-merge.dc.html": {
+      "x": 1800,
+      "y": 10614,
+      "w": 1280,
+      "h": 800,
+      "title": "项目设置：和谁合成一组",
+      "page": "round1"
+    },
+    "r3-phone-list.dc.html": {
+      "x": 0,
+      "y": 12046,
+      "w": 402,
+      "h": 874,
+      "title": "手机首页",
+      "page": "round1"
+    },
+    "r3-phone-view.dc.html": {
+      "x": 482,
+      "y": 12046,
+      "w": 402,
+      "h": 874,
+      "title": "手机上换分组和排序",
+      "page": "round1"
+    },
+    "r3-del-background.dc.html": {
+      "x": 3160,
+      "y": 10614,
+      "w": 480,
+      "h": 241,
+      "title": "后台还有命令在跑时，多问一次",
+      "page": "round1"
+    }
+  },
+  "order": [
+    "layout-device.dc.html",
+    "layout-project.dc.html",
+    "layout-timeline.dc.html",
+    "bulk-table.dc.html",
+    "bulk-cards.dc.html",
+    "record-view.dc.html",
+    "record-act.dc.html",
+    "record-pick.dc.html",
+    "r2-long-five.dc.html",
+    "r2-long-all.dc.html",
+    "r2-sort.dc.html",
+    "r2-filter.dc.html",
+    "r2-project.dc.html",
+    "r2-task.dc.html",
+    "r2-del-task.dc.html",
+    "r2-del-chat.dc.html",
+    "r2-del-worktree.dc.html",
+    "r2-del-bulk.dc.html",
+    "r2-phone-list.dc.html",
+    "r2-phone-menu.dc.html",
+    "r3-project.dc.html",
+    "r3-view.dc.html",
+    "r3-device.dc.html",
+    "r3-flat.dc.html",
+    "r3-task.dc.html",
+    "r3-page.dc.html",
+    "r3-merge.dc.html",
+    "r3-phone-list.dc.html",
+    "r3-phone-view.dc.html",
+    "r3-del-background.dc.html"
+  ],
+  "notes": {
+    "g-layout": {
+      "kind": "section",
+      "x": -40,
+      "y": 433,
+      "w": 4080,
+      "h": 880,
+      "name": "多设备的会话列表怎么组织？",
+      "page": "round1"
+    },
+    "g-bulk": {
+      "kind": "section",
+      "x": -40,
+      "y": 1665,
+      "w": 2720,
+      "h": 880,
+      "name": "设置里的批量管理长什么样？",
+      "page": "round1"
+    },
+    "g-record": {
+      "kind": "section",
+      "x": -40,
+      "y": 2897,
+      "w": 4080,
+      "h": 880,
+      "name": "点标题看会话记录，对话框里还能做什么？",
+      "page": "round1"
+    },
+    "g-r2-long": {
+      "kind": "section",
+      "x": -40,
+      "y": 4338,
+      "w": 1440,
+      "h": 880,
+      "name": "一组里会话很多时怎么显示？",
+      "page": "round1"
+    },
+    "g-r2-side": {
+      "kind": "section",
+      "x": -40,
+      "y": 5570,
+      "w": 2880,
+      "h": 880,
+      "name": "左侧栏的其他状态（不用选）",
+      "page": "round1"
+    },
+    "g-r2-confirm": {
+      "kind": "section",
+      "x": -40,
+      "y": 6802,
+      "w": 2240,
+      "h": 480,
+      "name": "删除前的确认框（不用选）",
+      "page": "round1"
+    },
+    "g-r2-phone": {
+      "kind": "section",
+      "x": -40,
+      "y": 7627,
+      "w": 964,
+      "h": 954,
+      "name": "手机端（不用选）",
+      "page": "round1"
+    },
+    "g-r3-list": {
+      "kind": "section",
+      "x": -40,
+      "y": 9142,
+      "w": 2880,
+      "h": 1260,
+      "name": "左侧栏：三种分组方式",
+      "page": "round1"
+    },
+    "g-r3-act": {
+      "kind": "section",
+      "x": -40,
+      "y": 10574,
+      "w": 3720,
+      "h": 1080,
+      "name": "置顶、删除和手动指定的入口",
+      "page": "round1"
+    },
+    "g-r3-phone": {
+      "kind": "section",
+      "x": -40,
+      "y": 12006,
+      "w": 964,
+      "h": 954,
+      "name": "手机端",
+      "page": "round1"
+    },
+    "t-round-1": {
+      "kind": "title1",
+      "x": 0,
+      "y": 0,
+      "text": "会话管理 · 第 1 轮",
+      "maxW": 1840,
+      "page": "round1"
+    },
+    "d-round-1": {
+      "x": 0,
+      "y": 110,
+      "w": 720,
+      "text": "每组点选一个方向，然后在页面上提交；没选的组我按推荐来。排序按钮放哪、删除确认框、手机端，等方向定了在第 2 轮画。",
+      "page": "round1"
+    },
+    "s-why-layout": {
+      "x": 4128,
+      "y": 473,
+      "w": 480,
+      "text": "推荐 B：同一个项目在几台设备上的会话放在一起，层级从三层变两层；只看一台设备时点上面的设备筛选。离线设备的会话三个方向都灰着显示（文档第 4 题）。",
+      "page": "round1"
+    },
+    "s-why-bulk": {
+      "x": 2768,
+      "y": 1705,
+      "w": 480,
+      "text": "推荐 A：清理时先按条件筛（设备、项目、多久没动过），再全选，最快；同一张表能删除、归档、取消归档。",
+      "page": "round1"
+    },
+    "s-why-record": {
+      "x": 4128,
+      "y": 2937,
+      "w": 480,
+      "text": "推荐 B：点开看多半就是为了决定留还是删，当场处理，不用关掉再回表里找那一行。三种都只读，内容和任务页一样，关掉后筛选和勾选都还在。上一组选了卡片布局也适用：在「逐个挑选」的列表里点标题。",
+      "page": "round1"
+    },
+    "t-round-2": {
+      "kind": "title1",
+      "x": 0,
+      "y": 3905,
+      "text": "会话管理 · 第 2 轮",
+      "maxW": 2800,
+      "page": "round1"
+    },
+    "d-round-2": {
+      "x": 0,
+      "y": 4015,
+      "w": 720,
+      "text": "第 1 轮你选了：按项目分组、一张表、对话框只看。这一轮只有第一组要选，选完提交；其他三组是照你的选择画的，看着不对就在画板上评论。",
+      "page": "round1"
+    },
+    "s-why-r2-long": {
+      "x": 1488,
+      "y": 4378,
+      "w": 480,
+      "text": "推荐 A：你现在有 43 个没归档的对话，全部列出来，第一屏就全是对话，看不到在等你批准的任务。运行中和等你处理的始终显示，不会被收起来。",
+      "page": "round1"
+    },
+    "s-why-r2-side": {
+      "x": 2928,
+      "y": 5610,
+      "w": 480,
+      "text": "设备名太长会截断，悬停看全名；筛选放不下时可以左右滑动。整组都在一台设备上时，设备标在项目名旁边。任务菜单里的“删除”按文档第 5 题的推荐画。",
+      "page": "round1"
+    },
+    "s-why-r2-confirm": {
+      "x": 2288,
+      "y": 6842,
+      "w": 480,
+      "text": "“Claude Code 自己留的会话记录不会删”按文档第 6 题的推荐写；agy 的记录存在 Rift 自己的文件夹里，会一起删。批量删除时，里面有没提交改动的 worktree 一律保留。",
+      "page": "round1"
+    },
+    "s-why-r2-phone": {
+      "x": 1012,
+      "y": 7667,
+      "w": 480,
+      "text": "手机屏幕小，每组先显示 3 个。“已归档”在列表最下面。",
+      "page": "round1"
+    },
+    "t-round-3": {
+      "kind": "title1",
+      "x": 0,
+      "y": 8709,
+      "text": "会话管理 · 第 3 轮",
+      "maxW": 3640,
+      "page": "round1"
+    },
+    "d-round-3": {
+      "x": 0,
+      "y": 8819,
+      "w": 720,
+      "text": "照你在文档里的答案补的图，不用选。看着不对就在画板上评论，或者在文档最下面选“还要改”。",
+      "page": "round1"
+    },
+    "s-why-r3-list": {
+      "x": 2928,
+      "y": 9182,
+      "w": 480,
+      "text": "“等你处理”和“置顶”单独放在最上面，不在下面的组里重复出现。这样它们始终在最前，下面按名称排时顺序也不会乱。每行标出分组里看不出来的信息：按项目时标设备，按设备时标项目，不分组时两个都标。",
+      "page": "round1"
+    },
+    "s-why-r3-act": {
+      "x": 3768,
+      "y": 10614,
+      "w": 480,
+      "text": "任务页标题栏现在没有菜单，加一个“⋯”，和左侧栏的任务菜单一样。手动指定放在项目设置里，默认是自动。",
+      "page": "round1"
+    },
+    "s-why-r3-phone": {
+      "x": 1012,
+      "y": 12046,
+      "w": 480,
+      "text": "和桌面端同样的规则，每组先显示 3 个。手动指定同一项目只在桌面端和网页版做。",
+      "page": "round1"
+    }
+  },
+  "designSystems": []
+}

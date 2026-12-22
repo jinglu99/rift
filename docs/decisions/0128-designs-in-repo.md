@@ -31,6 +31,6 @@ Artideck 2.0（2026-12-20）把每个项目的作品搬到 `~/.artideck/projects
 
 ## 影响
 
-- `.artideck/artifacts/` 下的 7 个画板、8 篇文档转成 Open Artifacts 格式放进 `design/`：画板是 `project/` 下的画布和每张画板的 HTML，文档是 `doc/` 下的文档和标签页。转换前的原稿留在 git 历史里（这次提交之前的 `.artideck/artifacts/`）。旧的决策、方案、反馈里写的 `.artideck/artifacts/<类型>/<id>/` 就是现在的 `design/<类型>/<id>/`。只在 Artideck 作品库里、没进过仓库的作品（画板 session-list、verify-chat，文档 session-management，验收报告）没有迁。
-- 新增 `.claude/settings.json`、`.agents/open-artifacts/settings.json`；`AGENTS.md` 加「设计稿和作品」一节，并改了文档表、目录表和完成标准第 1、6 条；`docs/README.md`、`docs/design/relay-and-connectivity.md` 和 `docs/artideck/specs/` 下的 4 个指针改用新位置；`test/integration/ciwatch_test.go` 增加只改设计稿的推送。
+- `.artideck/artifacts/` 下的 7 个画板、8 篇文档转成 Open Artifacts 格式放进 `design/`：画板是 `project/` 下的画布和每张画板的 HTML，文档是 `doc/` 下的文档和标签页。转换前的原稿留在 git 历史里（这次提交之前的 `.artideck/artifacts/`）。旧的决策、方案、反馈里写的 `.artideck/artifacts/<类型>/<id>/` 就是现在的 `design/<类型>/<id>/`。负责人当天批准的会话管理设计（文档 session-management、画板 session-list）原来只在 Artideck 作品库里、没进过仓库，也一起转了过来，放在 `design/document/session-management/` 和 `design/artboard/session-list/`，原稿仍只在作品库里；作品库里的其他作品（画板 verify-chat、验收报告）没有迁。
+- 新增 `.claude/settings.json`、`.agents/open-artifacts/settings.json`；`AGENTS.md` 加「设计稿和作品」一节，并改了文档表、目录表和完成标准第 1、6 条；`docs/README.md`、`docs/design/relay-and-connectivity.md`、`docs/artideck/specs/` 下的 5 个指针和 `docs/plans/session-management.md` 开头的设计位置改用新位置；`test/integration/ciwatch_test.go` 增加只改设计稿的推送。
 - 还开着的分支如果改过 `.artideck/artifacts/` 下的文件，变基到包含这次改动的 `dev` 时会冲突：格式不同，不能直接搬文件，要在 Open Artifacts 里把改动重做到 `design/` 下对应的作品。

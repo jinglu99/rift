@@ -1,0 +1,26 @@
+{
+  "format": "open-artifacts-docs",
+  "version": 1,
+  "id": "c4ca4c50-0ab6-4da7-89b7-5a31a5d2cd55",
+  "name": "会话管理：归档、删除、排序和多设备展示",
+  "created": "2026-12-22T11:41:15.964Z",
+  "updated": "2026-12-22T11:41:15.999Z",
+  "head": 3,
+  "tabs": {
+    "37108936-ca9c": {
+      "name": "会话管理：归档、删除、排序和多设备展示",
+      "order": "k",
+      "node": "b4e94a91-65ad"
+    }
+  },
+  "enums": {},
+  "deleted": {
+    "2752a17b-6355": {
+      "name": "Tab 1",
+      "order": "V",
+      "node": "1971a4ab-cf66",
+      "deletedAt": "2026-12-22T11:41:15.998Z",
+      "group": "b4a3fb39-9982"
+    }
+  }
+}
