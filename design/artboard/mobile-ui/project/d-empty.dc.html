@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>新用户的主界面</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./_ryugi.css">
+<link rel="stylesheet" href="./pages/tokens.css">
+<link rel="stylesheet" href="./pages/desktop.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+
+  .center { flex: 1; display: flex; flex-direction: column; align-items: center; padding-top: 120px; }
+  .center h2 { font: 600 22px/28px var(--font-body); margin: 0; }
+  .center p { font: 400 14px/20px var(--font-body); color: var(--color-text-tertiary); margin: 8px 0 28px; }
+  .devs { display: flex; gap: 12px; width: 640px; }
+  .dc { flex: 1; padding: 14px 16px; border-radius: var(--radius-container); background: var(--color-surface); border: 0.5px solid var(--color-separator); }
+  .dc .n { display: flex; align-items: center; gap: 6px; font: 600 14px/20px var(--font-mono); }
+  .dc .s { font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); margin-top: 4px; }
+  .composer { bottom: 28px; }
+
+</style>
+</helmet>
+<div class="win">
+  <aside class="side" data-empty=""><div class="lights"><i></i><i></i><i></i></div><div class="side-top"><div class="new-btn"><ryugi-icon name="plus" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg></ryugi-icon>新建任务<kbd>⌘N</kbd></div><div class="search"><ryugi-icon name="search" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg></ryugi-icon>搜索任务<span style="margin-left:auto" class="kbd">⌘K</span></div></div><div class="side-list"><div class="sec">还没有任务</div><div style="padding:4px 8px;font:400 12px/18px var(--font-body);color:var(--color-text-tertiary)">新建的任务会按设备和工作目录排在这里</div></div><div class="side-foot"><div class="nodes-mini"><span><i class="nd"></i>mom-pc</span><span><i class="nd"></i>gpu-box</span><span><i class="nd"></i>mbp</span></div><div class="foot-row"><ryugi-icon name="settings" size="15" aria-hidden="true" style="height: 15px; width: 15px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"></path><circle cx="12" cy="12" r="3"></circle></svg></ryugi-icon>设置</div></div></aside>
+  <main class="main">
+    <div class="center">
+      <h2>想在哪台设备上做点什么？</h2>
+      <p>这台电脑和别人分享给你的设备都可以用</p>
+      <div class="devs">
+        <div class="dc"><div class="n"><ryugi-icon name="monitor" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><rect width="20" height="14" x="2" y="3" rx="2"></rect><line x1="8" x2="16" y1="21" y2="21"></line><line x1="12" x2="12" y1="17" y2="21"></line></svg></ryugi-icon>mom-pc<i class="nd"></i></div><div class="s">本机 · Windows 11 · 没有登录 Agent</div></div>
+        <div class="dc"><div class="n"><ryugi-icon name="server" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"></rect><rect width="20" height="8" x="2" y="14" rx="2" ry="2"></rect><line x1="6" x2="6.01" y1="6" y2="6"></line><line x1="6" x2="6.01" y1="18" y2="18"></line></svg></ryugi-icon>gpu-box<i class="nd"></i></div><div class="s">陈屿分享 · Claude Code</div></div>
+        <div class="dc"><div class="n"><ryugi-icon name="laptop" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z"></path><path d="M20.054 15.987H3.946"></path></svg></ryugi-icon>mbp<i class="nd"></i></div><div class="s">陈屿分享 · Claude Code · Antigravity</div></div>
+      </div>
+    </div>
+    <div class="composer">
+      <div class="box">
+        <div class="ph">比如：把桌面上的照片按月份整理到文件夹里</div>
+        <div class="bar">
+          <span class="pick mono"><ryugi-icon name="monitor" size="13" aria-hidden="true" style="height: 13px; width: 13px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><rect width="20" height="14" x="2" y="3" rx="2"></rect><line x1="8" x2="16" y1="21" y2="21"></line><line x1="12" x2="12" y1="17" y2="21"></line></svg></ryugi-icon>mom-pc</span>
+          <span class="pick">额度：gpu-box · Claude Code</span>
+          <span class="pick"><ryugi-icon name="shield-check" size="13" aria-hidden="true" style="height: 13px; width: 13px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="m9 12 2 2 4-4"></path></svg></ryugi-icon>自动</span>
+          <span class="grow"></span>
+          <span class="send" style="opacity:.35"><ryugi-icon name="arrow-up" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m5 12 7-7 7 7"></path><path d="M12 19V5"></path></svg></ryugi-icon></span>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+{
+  "sessions": {
+    "arc9mnlcx8z": {
+      "next": 4953,
+      "kind": "cli",
+      "created": "2026-12-22T09:19:50.580Z"
+    },
+    "sbctbgqwf9n": {
+      "next": 0,
+      "kind": "page",
+      "created": "2026-12-22T09:21:06.641Z"
+    },
+    "xta3eoniwix": {
+      "next": 0,
+      "kind": "page",
+      "created": "2026-12-22T09:28:28.743Z"
+    },
+    "xt8i9hvk4zs": {
+      "next": 0,
+      "kind": "page",
+      "created": "2026-12-22T09:43:06.416Z"
+    }
+  },
+  "cli": "arc9mnlcx8z"
+}

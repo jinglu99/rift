@@ -1,0 +1,126 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-22T08:58:01Z"
+  },
+  "title": "Agent 设置改版",
+  "launch": {
+    "view": "canvas",
+    "page": "main"
+  },
+  "pages": [
+    {
+      "id": "main",
+      "name": "第 2 轮"
+    }
+  ],
+  "boards": {
+    "layout-tabs.dc.html": {
+      "x": 0,
+      "y": 416,
+      "w": 1280,
+      "h": 1300,
+      "title": "【推荐】A · 一项「Agent 配置」，页顶 Agent 页签 + 设备切换",
+      "page": "main"
+    },
+    "layout-nav.dc.html": {
+      "x": 1360,
+      "y": 416,
+      "w": 1280,
+      "h": 1300,
+      "title": "B · 设置导航里直接列出各 Agent",
+      "page": "main"
+    },
+    "layout-split.dc.html": {
+      "x": 2720,
+      "y": 416,
+      "w": 1280,
+      "h": 1300,
+      "title": "【已选】C · 页内左侧 Agent 列表，右侧详情",
+      "page": "main"
+    },
+    "menu-two-col.dc.html": {
+      "x": 0,
+      "y": 2148,
+      "w": 1280,
+      "h": 800,
+      "title": "【推荐·已选】A · 两栏：左 Agent，右按额度分组的模型",
+      "page": "main"
+    },
+    "menu-one-col.dc.html": {
+      "x": 1360,
+      "y": 2148,
+      "w": 1280,
+      "h": 800,
+      "title": "B · 单栏：Agent 作分节，下面按额度列模型",
+      "page": "main"
+    },
+    "menu-cascade.dc.html": {
+      "x": 2720,
+      "y": 2148,
+      "w": 1280,
+      "h": 800,
+      "title": "C · 级联：先选 Agent，悬停展开模型",
+      "page": "main"
+    }
+  },
+  "order": [
+    "layout-tabs.dc.html",
+    "layout-nav.dc.html",
+    "layout-split.dc.html",
+    "menu-two-col.dc.html",
+    "menu-one-col.dc.html",
+    "menu-cascade.dc.html"
+  ],
+  "notes": {
+    "g-layout": {
+      "kind": "section",
+      "x": -40,
+      "y": 376,
+      "w": 4080,
+      "h": 1380,
+      "name": "Agent 配置页怎么排？",
+      "page": "main"
+    },
+    "g-model-menu": {
+      "kind": "section",
+      "x": -40,
+      "y": 2108,
+      "w": 4080,
+      "h": 880,
+      "name": "输入框里的「Agent · 模型」菜单怎么排？",
+      "page": "main"
+    },
+    "t-round-2": {
+      "kind": "title1",
+      "x": 0,
+      "y": 0,
+      "text": "Agent 设置改版 · 第 2 轮",
+      "maxW": 1840,
+      "page": "main"
+    },
+    "d-round-2": {
+      "x": 0,
+      "y": 110,
+      "w": 720,
+      "text": "在画板上选好后提交；没选的按推荐算。",
+      "page": "main"
+    },
+    "s-why-layout": {
+      "x": 4128,
+      "y": 416,
+      "w": 480,
+      "text": "推荐 A：设置导航不随 Agent 数量变长；页签切 Agent、右上切设备，两个维度一眼分清，和现在的设置页结构最接近。",
+      "page": "main"
+    },
+    "s-why-menu": {
+      "x": 4128,
+      "y": 2148,
+      "w": 480,
+      "text": "推荐 A：换模型只要点一下，Agent 和额度同时可见；其他设备的账号默认折叠，设备多了菜单也不会太长。级联要悬停两层，单栏在 Agent 多时会很长。",
+      "page": "main"
+    }
+  },
+  "designSystems": []
+}

@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>用户</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./_ryugi.css">
+<link rel="stylesheet" href="./pages/tokens.css">
+<link rel="stylesheet" href="./pages/desktop.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+
+  html, body { height: 800px; }
+  .win.set { grid-template-columns: 264px 1fr; }
+  .win.set.narrow { grid-template-columns: 56px 1fr; }
+  .snav { display: flex; flex-direction: column; border-right: 0.5px solid var(--color-separator); background: color-mix(in srgb, var(--color-fill) 35%, var(--color-bg)); min-height: 0; }
+  .back { position: relative; display: flex; align-items: center; gap: 8px; height: 34px; margin: 4px 12px 10px; padding: 0 8px; border-radius: var(--radius-control); font: 500 13px/18px var(--font-body); color: var(--color-text-secondary); }
+  .back .kbd { margin-left: auto; }
+  .back .wait { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); white-space: nowrap; }
+  .back .wait i { width: 7px; height: 7px; border-radius: 50%; background: var(--color-awaiting); display: block; }
+  .nh { padding: 2px 20px 10px; font: 600 20px/25px var(--font-body); }
+  .nlist { padding: 0 12px; display: flex; flex-direction: column; gap: 2px; }
+  .ni { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: var(--radius-control); font: 400 14px/20px var(--font-body); color: var(--color-text-secondary); white-space: nowrap; }
+  .ni ryugi-icon { color: var(--color-text-tertiary); flex: none; }
+  .ni.on { background: var(--color-fill); color: var(--color-text); font-weight: 500; }
+  .ni.on ryugi-icon { color: var(--color-text); }
+  .ni .m { margin-left: auto; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .nsep { height: 0.5px; background: var(--color-separator); margin: 8px 10px; }
+  .nfoot { margin-top: auto; padding: 12px 20px 16px; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .narrow .back { justify-content: center; margin: 4px 8px 10px; padding: 0; }
+  .narrow .back span, .narrow .back .kbd, .narrow .nh, .narrow .ni span, .narrow .ni .m, .narrow .nfoot, .narrow .back .wait { display: none; }
+  .narrow .nlist { padding: 0 8px; }
+  .narrow .ni { justify-content: center; padding: 0; height: 36px; position: relative; }
+  .narrow .lights { padding: 18px 0 0; justify-content: center; gap: 5px; }
+  .narrow .lights i { width: 10px; height: 10px; }
+  .narrow .page { padding: 24px 24px; }
+  .hint { position: absolute; left: 52px; top: 50%; transform: translateY(-50%); padding: 4px 8px; border-radius: 6px; background: var(--color-cta); color: var(--color-cta-text); font: 500 12px/16px var(--font-body); white-space: nowrap; z-index: 2; display: none; }
+  .narrow .ni.hov { background: var(--color-fill); }
+  .narrow .ni.hov .hint { display: block; }
+  .bwait { position: absolute; top: 6px; right: 10px; width: 7px; height: 7px; border-radius: 50%; background: var(--color-awaiting); display: none; }
+  .narrow .bwait { display: block; }
+
+  .crumb { display: inline-flex; align-items: center; gap: 2px; height: 28px; padding: 0 8px 0 4px; margin-left: -8px; border-radius: var(--radius-control); font: 500 13px/18px var(--font-body); color: var(--color-text-tertiary); }
+  .head .sep { color: var(--color-text-tertiary); }
+  .page .inner { max-width: 720px; }
+  .lead { font: 400 13px/19px var(--font-body); color: var(--color-text-tertiary); margin: -4px 0 18px; }
+  .note { font: 400 12px/18px var(--font-body); color: var(--color-text-tertiary); margin-top: 8px; }
+  .ghr { display: flex; align-items: center; gap: 8px; }
+  .ghr .btn { margin-left: auto; }
+  .gh .dim { font-weight: 400; }
+  .pico { display: inline-grid; flex: none; place-items: center; width: 22px; height: 22px; border-radius: 5px; color: var(--color-cta-text); font: 600 13px/1 var(--font-body); }
+  [data-appearance="dark"] .pico { color: var(--color-bg); }
+  .pico.lg { width: 28px; height: 28px; font-size: 17px; }
+  .t0 { background: var(--color-auto); } .t1 { background: var(--color-done); } .t2 { background: var(--color-awaiting); } .t3 { background: var(--color-attention); } .t4 { background: var(--color-text-secondary); }
+  .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12px/18px var(--font-mono); color: var(--color-text-tertiary); text-align: right; }
+  .gr .chev { color: var(--color-text-tertiary); flex: none; }
+  .gr .nm { white-space: nowrap; }
+  .sub-h { display: flex; align-items: center; gap: 6px; margin: 18px 0 6px; font: 500 13px/18px var(--font-body); color: var(--color-text-secondary); }
+  .sub-h:first-of-type { margin-top: 0; }
+  .sub-h .meta { font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .pf { display: flex; flex-direction: column; gap: 6px; }
+  .pf + .pf { margin-top: 14px; }
+  .pf > label { font: 600 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .fi { flex: 1; height: 32px; padding: 0 10px; border: 0.5px solid var(--color-separator); border-radius: var(--radius-control); background: var(--color-bg); font: 400 13px/30px var(--font-body); color: var(--color-text); }
+  .ta { min-height: 88px; padding: 8px 10px; border: 0.5px solid var(--color-separator); border-radius: var(--radius-control); background: var(--color-bg); font: 400 12.5px/19px var(--font-mono); color: var(--color-text); white-space: pre; }
+  .stack { flex-direction: column; align-items: stretch !important; padding: 14px 16px !important; }
+  .btn.danger { color: var(--color-error); }
+  .gr.dangerrow { color: var(--color-error); }
+  .dgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .card { background: var(--color-surface); border: 0.5px solid var(--color-separator); border-radius: var(--radius-container); padding: 14px 16px; }
+  .card.off { background: transparent; border-style: dashed; }
+  .card.join { background: transparent; border-style: dashed; border-color: var(--color-border-strong); }
+  .ch { display: flex; align-items: center; gap: 8px; }
+  .ch .n { font: 600 15px/20px var(--font-body); }
+  .ch .chev { margin-left: auto; color: var(--color-text-tertiary); }
+  .sub { font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); margin-top: 4px; }
+  .meters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 12px; }
+  .m-l { display: flex; justify-content: space-between; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .m-l b { font-weight: 500; color: var(--color-text-secondary); }
+  .barm { height: 4px; border-radius: 2px; background: var(--color-fill); margin-top: 5px; overflow: hidden; }
+  .barm i { display: block; height: 100%; background: var(--color-text-tertiary); }
+  .barm i.hot { background: var(--color-attention); }
+  .agl { margin-top: 12px; border-top: 0.5px solid var(--color-separator); padding-top: 8px; display: flex; align-items: center; gap: 8px; font: 400 13px/18px var(--font-body); }
+  .agl .w { margin-left: auto; font: 500 12px/16px var(--font-body); color: var(--color-attention); }
+  .agl .ok { margin-left: auto; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .warn-t { color: var(--color-attention); font: 500 13px/18px var(--font-body); }
+  .mono-s { font: 400 12px/16px var(--font-mono); color: var(--color-text-tertiary); }
+  .joinrow { display: flex; gap: 8px; }
+  .joinrow .inp { flex: 1; }
+  .about { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+  .logo { width: 52px; height: 52px; border-radius: 14px; background: var(--color-cta); color: var(--color-cta-text); display: grid; place-items: center; font: 700 22px/1 var(--font-body); }
+  .about .t { font: 600 20px/25px var(--font-body); }
+  .about .s { font: 400 13px/18px var(--font-body); color: var(--color-text-tertiary); margin-top: 2px; }
+  section[data-cat] { display: none; }
+
+</style>
+</helmet>
+<div class="win set" id="win">
+  <aside class="snav">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <div class="back" title="返回任务（Esc）"><ryugi-icon name="arrow-left" size="15" aria-hidden="true" style="height: 15px; width: 15px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m12 19-7-7 7-7"></path><path d="M19 12H5"></path></svg></ryugi-icon><span>返回任务</span><span class="wait"><i></i>1 个等你处理</span><i class="bwait"></i></div>
+    <div class="nh">设置</div>
+    <nav class="nlist" id="nav">
+      <div class="ni" data-nav="general"><ryugi-icon name="sliders-horizontal" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M10 5H3"></path><path d="M12 19H3"></path><path d="M14 3v4"></path><path d="M16 17v4"></path><path d="M21 12h-9"></path><path d="M21 19h-5"></path><path d="M21 5h-7"></path><path d="M8 10v4"></path><path d="M8 12H3"></path></svg></ryugi-icon><span>通用</span><em class="hint">通用</em></div>
+      <div class="ni" data-nav="projects"><ryugi-icon name="folder" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path></svg></ryugi-icon><span>项目</span><em class="hint">项目</em></div>
+      <div class="ni" data-nav="devices"><ryugi-icon name="monitor-smartphone" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M10 14v4"></path><path d="M18 5a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h7"></path><path d="M7 18h4"></path><rect x="15" y="9" width="7" height="12" rx="2"></rect></svg></ryugi-icon><span>设备</span><span class="m">4 台在线</span><em class="hint">设备</em></div>
+      <div class="nsep"></div>
+      <div class="ni" data-nav="account"><ryugi-icon name="circle-user-round" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M17.925 20.056a6 6 0 0 0-11.851.001"></path><circle cx="12" cy="11" r="4"></circle><circle cx="12" cy="12" r="10"></circle></svg></ryugi-icon><span>账号</span><em class="hint">账号</em></div>
+      <div class="ni on" data-nav="users"><ryugi-icon name="users" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><path d="M16 3.128a4 4 0 0 1 0 7.744"></path><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><circle cx="9" cy="7" r="4"></circle></svg></ryugi-icon><span>用户</span><span class="m">管理员</span><em class="hint">用户（管理员）</em></div>
+      <div class="nsep"></div>
+      <div class="ni" data-nav="about"><ryugi-icon name="info" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg></ryugi-icon><span>关于</span><em class="hint">关于</em></div>
+    </nav>
+    <div class="nfoot">⌘, 打开设置 · Esc 返回</div>
+  </aside>
+
+  <main class="main">
+    <div class="head" id="head"><span class="title" id="title">用户</span></div>
+    <div class="page" style="overflow:hidden"><div class="inner">
+
+      <!-- 通用 -->
+      
+
+      <!-- 项目列表 -->
+      
+
+      <!-- 单个项目 -->
+      
+
+      <!-- 设备 -->
+      
+
+      <!-- 单台设备 -->
+      
+
+      <!-- 账号（M4.5） -->
+      
+
+      <!-- 账号（现在：还没加入） -->
+      
+
+      <!-- 用户（管理员，M4.5） -->
+      <section data-cat="users" style="display: block;">
+        <div class="lead ghr" style="margin:-4px 0 18px"><span class="v11">M4.5</span>只有管理员能看到这一类。邀请的人用链接自己设置登录名和密码。<button class="btn secondary"><ryugi-icon name="user-plus" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><line x1="19" x2="19" y1="8" y2="14"></line><line x1="22" x2="16" y1="11" y2="11"></line></svg></ryugi-icon>邀请…</button></div>
+        <div class="grp">
+          <div class="gr"><span class="av">屿</span><div><div>陈屿<span class="bdg">管理员</span></div><div class="mono-s">chen · 4 台设备</div></div><span class="v">你</span></div>
+          <div class="gr"><span class="av">母</span><div><div>妈妈</div><div class="mono-s">mom · 1 台设备</div></div><button class="btn ghost" style="margin-left:auto">重置密码</button><button class="btn ghost">停用</button></div>
+          <div class="gr"><span class="av">舟</span><div><div>林舟</div><div class="mono-s">lin · 2 台设备</div></div><button class="btn ghost" style="margin-left:auto">重置密码</button><button class="btn ghost">停用</button></div>
+          <div class="gr" style="color:var(--color-text-tertiary)"><span class="av">桐</span><div><div>小桐</div><div class="mono-s">已停用</div></div><button class="btn ghost" style="margin-left:auto">恢复</button></div>
+        </div>
+        <div class="gh">等待加入</div>
+        <div class="grp">
+          <div class="gr"><span class="av" style="background:transparent;border:0.5px dashed var(--color-border-strong)">爸</span>爸爸<span class="meta">邀请链接 6 天后过期</span><button class="btn ghost" style="margin-left:auto">复制链接</button><button class="btn ghost">撤回</button></div>
+        </div>
+        <div class="note">停用后，这个人的所有设备立刻不能再用，这个人分享出去的设备也会停止分享。</div>
+      </section>
+
+      <!-- 关于 -->
+      
+
+    </div></div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

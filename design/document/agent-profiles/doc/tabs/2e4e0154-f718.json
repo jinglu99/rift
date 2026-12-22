@@ -1,0 +1,2227 @@
+{
+  "rev": 1,
+  "blocks": [
+    {
+      "id": "dd9idcte5cr.1",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 1
+      },
+      "inline": [
+        {
+          "id": "dd9idcte5cr.2",
+          "text": "Agent 配置：设置里管理，会话里只选一条"
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.24",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "dd9idcte5cr.25",
+          "text": "这是第 1 轮之后整理成的完整设计。有不对的地方直接评论；看完后在文末选“通过”或“需要修改”并提交。"
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.76",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "dd9idcte5cr.77",
+          "text": "为什么做"
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.81",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "dd9idcte5cr.82",
+          "text": "现在新建任务和任务页的输入框工具栏里，“额度”（Claude Code 登录 / 某个模型供应商）和“Agent 和模型”是分开的菜单（决策 0082），每次都要依次选引擎、额度、模型；推理强度完全没有。常用的组合往往只有两三个，逐项选既慢又容易选错（"
+        },
+        {
+          "id": "dd9idcte5cr.208",
+          "text": "我的猜测",
+          "marks": {
+            "italic": true
+          }
+        },
+        {
+          "id": "dd9idcte5cr.212",
+          "text": "）。把组合固化成“Agent 配置”，在设置里统一管理，会话里只选一条。"
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.248",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "dd9idcte5cr.249",
+          "text": "已定"
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.251",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "dd9idcte5cr.252",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.253",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.254",
+                  "text": "设置里新增“Agent 配置”页；会话输入框里不再有单独的 Agent、模型、额度选择，只有一个配置选择器，要新组合就新增一条配置（你定的）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.325",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.326",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.327",
+                  "text": "一条配置 = Agent（Claude Code / agy）+ 额度（该 Agent 的登录，或某个模型供应商）+ 模型 + 默认推理强度；不含 Agent 设备，Agent 设备仍在工具栏单独选（第 1 轮，接受推荐）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.439",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.440",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.441",
+                  "text": "配置跟账号走：存在 rift-server，同账号所有设备看到同一份（第 1 轮，接受推荐）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.488",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.489",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.490",
+                  "text": "会话里可以临时改推理强度：在配置选择器菜单底部，默认取配置里的值，只影响这次会话（第 1 轮，接受推荐）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.543",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.544",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.545",
+                  "text": "任务进行中可以切配置；本期只允许切到 Agent 和额度都相同的配置（等于换模型和推理强度）。跨 Agent / 额度且不丢上下文的切换要单独好好设计，后续做（第 1 轮，你的批注）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.637",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.638",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.639",
+                  "text": "推理强度档位：默认 / 低 / 中 / 高 / 很高 / 最高，对应 "
+                },
+                {
+                  "id": "dd9idcte5cr.674",
+                  "text": "low",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.677",
+                  "text": "–"
+                },
+                {
+                  "id": "dd9idcte5cr.678",
+                  "text": "max",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.681",
+                  "text": "；“默认”表示不传参数（第 1 轮，接受推荐）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.705",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.706",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.707",
+                  "text": "不自动生成配置：没有任何配置时，选择器提示“去设置添加 Agent 配置”，开始按钮不可用（第 1 轮，你选的）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.764",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.765",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.766",
+                  "text": "本期只做桌面端和网页版；手机端等 M4 恢复时跟上，协议和 "
+                },
+                {
+                  "id": "dd9idcte5cr.796",
+                  "text": "shared/",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.803",
+                  "text": " 类型这次一起准备好（第 1 轮，接受推荐）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.826",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.827",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.828",
+                  "text": "作为单独功能插队，不并进 M5，基于最新 dev 开工；技术方案叫 "
+                },
+                {
+                  "id": "dd9idcte5cr.862",
+                  "text": "docs/plans/agent-profiles.md",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.890",
+                  "text": "（你定的）。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.896",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "dd9idcte5cr.897",
+          "text": "目标与不做"
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.902",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "dd9idcte5cr.903",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.904",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.905",
+                  "text": "目标",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.907",
+                  "text": "：设置里增删改配置；新建任务和任务页都只用一个配置选择器；推理强度真正传给 Claude Code。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.957",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.958",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.959",
+                  "text": "不做",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.961",
+                  "text": "：运行中跨 Agent / 跨额度切换（后续单独设计）；配置排序拖拽；手机端界面；按配置限制分享用户能用什么。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.1016",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.1017",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.1018",
+                  "text": "不能变",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.1021",
+                  "text": "：OAuth 订阅路径不设 "
+                },
+                {
+                  "id": "dd9idcte5cr.1035",
+                  "text": "ANTHROPIC_BASE_URL",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.1053",
+                  "text": "、不转发 OAuth token；rift-server 不存任何密钥（配置里本来就没有）。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.1099",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "dd9idcte5cr.1100",
+          "text": "查到的事实"
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.1105",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "dd9idcte5cr.1106",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.1107",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.1108",
+                  "text": "Claude Code 启动参数有 "
+                },
+                {
+                  "id": "dd9idcte5cr.1126",
+                  "text": "--effort low|medium|high|xhigh|max",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.1160",
+                  "text": "；运行中修改疑似走 "
+                },
+                {
+                  "id": "dd9idcte5cr.1170",
+                  "text": "apply_flag_settings",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.1189",
+                  "text": " 控制请求的 "
+                },
+                {
+                  "id": "dd9idcte5cr.1196",
+                  "text": "effortLevel",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.1207",
+                  "text": "，"
+                },
+                {
+                  "id": "dd9idcte5cr.1208",
+                  "text": "实现时先用真实 CLI 验证",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.1222",
+                  "text": "。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.1223",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.1224",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.1225",
+                  "text": "agy 的普通命令行有 "
+                },
+                {
+                  "id": "dd9idcte5cr.1237",
+                  "text": "--effort",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.1245",
+                  "text": "，但 riftd 用的 "
+                },
+                {
+                  "id": "dd9idcte5cr.1257",
+                  "text": "agy acp",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.1264",
+                  "text": " 模式没有这个参数，所以 agy 配置本期不支持推理强度（编辑页这一项灰掉，写“agy 暂不支持”）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.1315",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.1316",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.1317",
+                  "text": "任务现有字段："
+                },
+                {
+                  "id": "dd9idcte5cr.1324",
+                  "text": "agent",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.1329",
+                  "text": "、"
+                },
+                {
+                  "id": "dd9idcte5cr.1330",
+                  "text": "provider_id",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.1341",
+                  "text": "、"
+                },
+                {
+                  "id": "dd9idcte5cr.1342",
+                  "text": "model",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.1347",
+                  "text": "、"
+                },
+                {
+                  "id": "dd9idcte5cr.1348",
+                  "text": "agent_device_id",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.1363",
+                  "text": "；运行中切模型走 "
+                },
+                {
+                  "id": "dd9idcte5cr.1372",
+                  "text": "SetModel",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.1380",
+                  "text": "（Claude Code "
+                },
+                {
+                  "id": "dd9idcte5cr.1393",
+                  "text": "set_model",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.1402",
+                  "text": "、agy "
+                },
+                {
+                  "id": "dd9idcte5cr.1407",
+                  "text": "session/set_model",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.1424",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.1426",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.1427",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.1428",
+                  "text": "模型供应商元数据经 rift-server 同步，写入带 "
+                },
+                {
+                  "id": "dd9idcte5cr.1457",
+                  "text": "revision",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.1465",
+                  "text": " 乐观锁（"
+                },
+                {
+                  "id": "dd9idcte5cr.1470",
+                  "text": "internal/protocol/provider.go",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.1499",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.1501",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "dd9idcte5cr.1502",
+          "text": "设计"
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.1504",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "dd9idcte5cr.1505",
+          "text": "数据"
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.1507",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "dd9idcte5cr.1508",
+          "text": "internal/protocol",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "dd9idcte5cr.1525",
+          "text": " 新增 "
+        },
+        {
+          "id": "dd9idcte5cr.1529",
+          "text": "AgentProfile",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "dd9idcte5cr.1541",
+          "text": "（"
+        },
+        {
+          "id": "dd9idcte5cr.1542",
+          "text": "shared/types.ts",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "dd9idcte5cr.1557",
+          "text": " 同步）："
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.1562",
+      "type": "table",
+      "children": [
+        {
+          "id": "dd9idcte5cr.1563",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "dd9idcte5cr.1564",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "dd9idcte5cr.1565",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "dd9idcte5cr.1566",
+                      "text": "字段"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "dd9idcte5cr.1568",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "dd9idcte5cr.1569",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "dd9idcte5cr.1570",
+                      "text": "含义"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.1572",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "dd9idcte5cr.1573",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "dd9idcte5cr.1574",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "dd9idcte5cr.1575",
+                      "text": "id",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "dd9idcte5cr.1577",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "dd9idcte5cr.1578",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "dd9idcte5cr.1579",
+                      "text": "服务端生成"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.1584",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "dd9idcte5cr.1585",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "dd9idcte5cr.1586",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "dd9idcte5cr.1587",
+                      "text": "name",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "dd9idcte5cr.1591",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "dd9idcte5cr.1592",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "dd9idcte5cr.1593",
+                      "text": "用户起的名字；留空时界面显示“Agent · 模型 · 强度”"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.1624",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "dd9idcte5cr.1625",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "dd9idcte5cr.1626",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "dd9idcte5cr.1627",
+                      "text": "agent",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "dd9idcte5cr.1632",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "dd9idcte5cr.1633",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "dd9idcte5cr.1634",
+                      "text": "claude-code",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "dd9idcte5cr.1645",
+                      "text": " / "
+                    },
+                    {
+                      "id": "dd9idcte5cr.1648",
+                      "text": "agy",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.1651",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "dd9idcte5cr.1652",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "dd9idcte5cr.1653",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "dd9idcte5cr.1654",
+                      "text": "provider_id",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "dd9idcte5cr.1665",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "dd9idcte5cr.1666",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "dd9idcte5cr.1667",
+                      "text": "空 = 该 Agent 自己的登录；否则是模型供应商 ID"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.1696",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "dd9idcte5cr.1697",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "dd9idcte5cr.1698",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "dd9idcte5cr.1699",
+                      "text": "model",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "dd9idcte5cr.1704",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "dd9idcte5cr.1705",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "dd9idcte5cr.1706",
+                      "text": "空 = 默认模型"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.1714",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "dd9idcte5cr.1715",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "dd9idcte5cr.1716",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "dd9idcte5cr.1717",
+                      "text": "effort",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "dd9idcte5cr.1723",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "dd9idcte5cr.1724",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "dd9idcte5cr.1725",
+                      "text": "空 = 默认；否则 "
+                    },
+                    {
+                      "id": "dd9idcte5cr.1735",
+                      "text": "low|medium|high|xhigh|max",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.1760",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "dd9idcte5cr.1761",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "dd9idcte5cr.1762",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "dd9idcte5cr.1763",
+                      "text": "revision",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "dd9idcte5cr.1771",
+                      "text": " / "
+                    },
+                    {
+                      "id": "dd9idcte5cr.1774",
+                      "text": "updated_at",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "dd9idcte5cr.1784",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "dd9idcte5cr.1785",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "dd9idcte5cr.1786",
+                      "text": "同供应商的乐观锁"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.1794",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "dd9idcte5cr.1795",
+          "text": "任务和 "
+        },
+        {
+          "id": "dd9idcte5cr.1799",
+          "text": "CreateTaskRequest",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "dd9idcte5cr.1816",
+          "text": " 增加可选的 "
+        },
+        {
+          "id": "dd9idcte5cr.1823",
+          "text": "effort",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "dd9idcte5cr.1829",
+          "text": " 和 "
+        },
+        {
+          "id": "dd9idcte5cr.1832",
+          "text": "profile_id",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "dd9idcte5cr.1842",
+          "text": "。任务创建时把配置展开成具体字段存下（"
+        },
+        {
+          "id": "dd9idcte5cr.1861",
+          "text": "agent",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "dd9idcte5cr.1866",
+          "text": "、"
+        },
+        {
+          "id": "dd9idcte5cr.1867",
+          "text": "provider_id",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "dd9idcte5cr.1878",
+          "text": "、"
+        },
+        {
+          "id": "dd9idcte5cr.1879",
+          "text": "model",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "dd9idcte5cr.1884",
+          "text": "、"
+        },
+        {
+          "id": "dd9idcte5cr.1885",
+          "text": "effort",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "dd9idcte5cr.1891",
+          "text": "），"
+        },
+        {
+          "id": "dd9idcte5cr.1893",
+          "text": "profile_id",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "dd9idcte5cr.1903",
+          "text": " 只用来显示名字；之后改或删配置不影响已有任务。新增字段都是可选的，不需要把 "
+        },
+        {
+          "id": "dd9idcte5cr.1942",
+          "text": "protocol.Version",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "dd9idcte5cr.1958",
+          "text": " 加一（"
+        },
+        {
+          "id": "dd9idcte5cr.1962",
+          "text": "我的判断",
+          "marks": {
+            "italic": true
+          }
+        },
+        {
+          "id": "dd9idcte5cr.1966",
+          "text": "）。"
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.1968",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "dd9idcte5cr.1969",
+          "text": "存取与同步"
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.1974",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "dd9idcte5cr.1975",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.1976",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.1977",
+                  "text": "rift-server 新增 "
+                },
+                {
+                  "id": "dd9idcte5cr.1992",
+                  "text": "/v1/agent-profiles",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.2010",
+                  "text": " 的增删改查，按账号隔离，写入要带读到的 "
+                },
+                {
+                  "id": "dd9idcte5cr.2031",
+                  "text": "revision",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.2039",
+                  "text": "，冲突返回 409。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.2049",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.2050",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.2051",
+                  "text": "riftd 在本地 socket 上提供同名接口转发给服务端，并在 SQLite 留一份最后同步的副本；服务端连不上时只读这份副本并标 "
+                },
+                {
+                  "id": "dd9idcte5cr.2119",
+                  "text": "synced:false",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.2131",
+                  "text": "，此时编辑被拒并提示“服务端连不上，暂时不能修改”（"
+                },
+                {
+                  "id": "dd9idcte5cr.2157",
+                  "text": "我的判断",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.2161",
+                  "text": "，与供应商一致）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.2170",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.2171",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.2172",
+                  "text": "远程请求（tailnet / 中转）默认拒绝这些接口，只有设备主人能用。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.2208",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.2209",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.2210",
+                  "text": "未登录账号的设备：配置只存在本机 riftd（"
+                },
+                {
+                  "id": "dd9idcte5cr.2233",
+                  "text": "我的判断",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.2237",
+                  "text": "，按供应商未登录时的现有做法对齐）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.2255",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.2256",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.2257",
+                  "text": "网页版：网页没有本机 riftd，改为用网页已有的账号登录直接调 rift-server 的 "
+                },
+                {
+                  "id": "dd9idcte5cr.2304",
+                  "text": "/v1/agent-profiles",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.2322",
+                  "text": "，能看也能改（配置里没有密钥，不经过任何设备）。网页上模型供应商本来就不可用（决策 0077），所以带供应商的配置在网页上不可选，写“网页版暂不支持模型供应商”（"
+                },
+                {
+                  "id": "dd9idcte5cr.2403",
+                  "text": "我的判断",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.2407",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.2409",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "dd9idcte5cr.2410",
+          "text": "设置页"
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.2413",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "dd9idcte5cr.2414",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.2415",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.2416",
+                  "text": "设置导航新增“Agent 配置”，放在“模型供应商”前面。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.2445",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.2446",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.2447",
+                  "text": "列表：每条一行，显示名字、Agent 图标、额度、模型、推理强度；在本机用不了的行写原因（如“未安装 agy”“供应商在本机不可用”）。空列表时显示说明和“添加配置”按钮。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.2533",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.2534",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.2535",
+                  "text": "编辑页（新增和修改共用）：名称、Agent、额度（该 Agent 的登录 + 已配置的模型供应商）、模型（列表来自所选额度，沿用 "
+                },
+                {
+                  "id": "dd9idcte5cr.2600",
+                  "text": "modelChoices",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.2612",
+                  "text": "，可选“默认模型”）、推理强度。换 Agent 或额度时模型重置为默认。删除要二次确认。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.2656",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "dd9idcte5cr.2657",
+          "text": "输入框里的配置选择器"
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.2667",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "dd9idcte5cr.2668",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.2669",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.2670",
+                  "text": "取代决策 0082 里的“额度”菜单和“Agent 和模型”按钮，位置在 Agent 设备之后；按钮显示配置名（或“Agent · 模型”），悬停提示写全部字段。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.2751",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.2752",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.2753",
+                  "text": "选了带模型供应商的配置时，沿用现在的做法：隐藏 Agent 设备选择，Agent 在执行设备上运行；可用性按执行设备判断。本期不做“供应商额度 + 另一台设备上的 Agent”（"
+                },
+                {
+                  "id": "dd9idcte5cr.2842",
+                  "text": "我的判断",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.2846",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.2848",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.2849",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.2850",
+                  "text": "在别人分享给我的设备上：对方的模型供应商对我不可见，只有“用 Agent 自己登录”的配置能选；一条都没有时按钮显示“没有能在这台设备上用的配置”，菜单里给“管理 Agent 配置…”（"
+                },
+                {
+                  "id": "dd9idcte5cr.2943",
+                  "text": "我的判断",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.2947",
+                  "text": "，这是不自动生成配置的直接结果）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.2964",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.2965",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.2966",
+                  "text": "菜单上半部分是全部配置，在当前 Agent 设备上用不了的不可选并写原因（沿用 0082 的不可选菜单项）；最后一项“管理 Agent 配置…”跳到设置页。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.3044",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.3045",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.3046",
+                  "text": "菜单下半部分是“推理强度”一组，默认勾选当前配置的值；Agent 是 agy 时不显示。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.3090",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.3091",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.3092",
+                  "text": "新建任务默认选上次用过的配置（桌面端本地记住）；上次的配置已删除时选第一条可用的；仍在但在这台设备上用不了时不自动换（会悄悄改用别的额度），开始时提示“「X」现在用不了”（实现时的裁定，见决策 0090）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.3195",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.3196",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.3197",
+                  "text": "任务页：Agent 和额度与当前任务相同的配置可选（切换 = 换模型 + 推理强度），其余不可选，写“换 Agent 或额度要新开任务”。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.3266",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.3267",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.3268",
+                  "text": "没有任何配置：按钮显示“添加 Agent 配置”，点开直接去设置；开始按钮不可用。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.3309",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "dd9idcte5cr.3310",
+          "text": "Agent 启动和运行中修改"
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.3324",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "dd9idcte5cr.3325",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.3326",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.3327",
+                  "text": "Claude Code："
+                },
+                {
+                  "id": "dd9idcte5cr.3339",
+                  "text": "effort",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.3345",
+                  "text": " 非空时启动参数加 "
+                },
+                {
+                  "id": "dd9idcte5cr.3355",
+                  "text": "--effort",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.3363",
+                  "text": "；运行中修改发控制请求，并记一条新的 "
+                },
+                {
+                  "id": "dd9idcte5cr.3382",
+                  "text": "effort",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.3388",
+                  "text": " 事件（与 "
+                },
+                {
+                  "id": "dd9idcte5cr.3394",
+                  "text": "model",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.3399",
+                  "text": " 事件同样处理），恢复会话时用最新值。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.3418",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.3419",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.3420",
+                  "text": "如果真实 CLI 不支持运行中修改：改为在下一轮对话开始前用 "
+                },
+                {
+                  "id": "dd9idcte5cr.3451",
+                  "text": "--resume",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.3459",
+                  "text": " 带新参数重启进程，上下文不丢（"
+                },
+                {
+                  "id": "dd9idcte5cr.3475",
+                  "text": "我的判断，作为后备",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.3484",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.3486",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.3487",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.3488",
+                  "text": "agy：忽略 "
+                },
+                {
+                  "id": "dd9idcte5cr.3495",
+                  "text": "effort",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.3501",
+                  "text": "；riftd 收到 agy 任务带 "
+                },
+                {
+                  "id": "dd9idcte5cr.3519",
+                  "text": "effort",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.3525",
+                  "text": " 时拒绝并报错，防止界面以外的调用误以为生效了。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.3549",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.3550",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.3551",
+                  "text": "带模型供应商的 Claude Code 配置照常提供推理强度、照常传 "
+                },
+                {
+                  "id": "dd9idcte5cr.3586",
+                  "text": "--effort",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.3594",
+                  "text": "；供应商不认时由 Agent 报错，任务里看得到（"
+                },
+                {
+                  "id": "dd9idcte5cr.3619",
+                  "text": "我的判断",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.3623",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.3625",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "dd9idcte5cr.3626",
+          "text": "失败情况"
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.3630",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "dd9idcte5cr.3631",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.3632",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.3633",
+                  "text": "配置指向的供应商被删：配置仍在列表里，标“供应商已删除”，不可选，编辑页提示换一个额度。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.3677",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.3678",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.3679",
+                  "text": "配置里的模型不在当前列表里：照样能选（沿用现在对未知模型的处理），任务启动后由 Agent 报错。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.3728",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.3729",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.3730",
+                  "text": "两台设备同时修改同一条配置：后写的收到 409，界面提示“配置已在别处修改”并重新读取。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.3774",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "dd9idcte5cr.3775",
+          "text": "测试"
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.3777",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "dd9idcte5cr.3778",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.3779",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.3780",
+                  "text": "Go：服务端增删改查、乐观锁冲突、跨账号访问被拒；riftd 远程调用被拒、离线副本只读；Claude Code 启动参数带 "
+                },
+                {
+                  "id": "dd9idcte5cr.3843",
+                  "text": "--effort",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.3851",
+                  "text": "、OAuth 路径仍不设 "
+                },
+                {
+                  "id": "dd9idcte5cr.3864",
+                  "text": "ANTHROPIC_BASE_URL",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.3882",
+                  "text": "；agy 任务带 "
+                },
+                {
+                  "id": "dd9idcte5cr.3891",
+                  "text": "effort",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.3897",
+                  "text": " 被拒；运行中修改推理强度（假 Agent）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.3920",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.3921",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.3922",
+                  "text": "shared / 桌面端单测：配置在各设备上的可用性和原因、默认选中规则、任务页可切范围。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.3967",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.3968",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.3969",
+                  "text": "e2e：添加配置 → 新建任务用它启动 → 任务页切推理强度；没有配置时开始按钮不可用。网页版走同一套界面。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.4023",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "dd9idcte5cr.4024",
+          "text": "交给实现时的工作"
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.4032",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "dd9idcte5cr.4033",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.4034",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.4035",
+                  "text": "先在画板 "
+                },
+                {
+                  "id": "dd9idcte5cr.4040",
+                  "text": ".artideck/artifacts/artboard/mobile-ui/",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.4079",
+                  "text": " 补两张稿：设置页 Agent 配置（列表、编辑、空状态）和输入框配置选择器菜单，确认后再写界面（项目规定界面以画板为准）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.4141",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.4142",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.4143",
+                  "text": "写技术方案 "
+                },
+                {
+                  "id": "dd9idcte5cr.4149",
+                  "text": "docs/plans/agent-profiles.md",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.4177",
+                  "text": "；新写决策（取代 0082 中“额度”菜单和“Agent 和模型”按钮两条），登记索引；"
+                },
+                {
+                  "id": "dd9idcte5cr.4221",
+                  "text": "docs/design/accounts-and-devices.md",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.4256",
+                  "text": " 里新建任务的选择部分同步更新。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.4272",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.4273",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.4274",
+                  "text": "本文档："
+                },
+                {
+                  "id": "dd9idcte5cr.4278",
+                  "text": "document/agent-profiles",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.4301",
+                  "text": "（"
+                },
+                {
+                  "id": "dd9idcte5cr.4302",
+                  "text": ".artideck/artifacts/document/agent-profiles/doc.xml",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.4353",
+                  "text": "），第 1 轮的七个问题都在这里定下，结论见“已定”。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.4380",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "dd9idcte5cr.4381",
+          "text": "确认"
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.4383",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "dd9idcte5cr.4384",
+          "text": "这份设计可以开工吗？"
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.4394",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "dd9idcte5cr.4395",
+          "text": "选项",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "dd9idcte5cr.4397",
+          "text": "："
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.4398",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "dd9idcte5cr.4399",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.4400",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.4401",
+                  "text": "通过",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "dd9idcte5cr.4403",
+                  "text": "（已选）"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dd9idcte5cr.4407",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "dd9idcte5cr.4408",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "dd9idcte5cr.4409",
+                  "text": "需要修改"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.4413",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "dd9idcte5cr.4414",
+          "text": "结果",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "dd9idcte5cr.4416",
+          "text": "：已选「通过」（Jinglu Wang，2026-12-16）"
+        }
+      ]
+    },
+    {
+      "id": "dd9idcte5cr.4447",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "dd9idcte5cr.4448",
+          "text": "补充",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "dd9idcte5cr.4450",
+          "text": "（Claude Code，2026-12-16）：设计已通过，按此实现。"
+        }
+      ]
+    }
+  ]
+}

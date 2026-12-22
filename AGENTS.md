@@ -19,7 +19,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `docs/design/testing.md` | 测试分层、假 Agent、e2e、发版检查清单 |
 | `docs/research/cindy-remote-provider.md` | 借用其他设备的 Agent 额度（方案来源） |
 | `docs/research/agent-integration.md` | Claude Code、agy、tsnet 接入调研 |
-| `.artideck/artifacts/artboard/design-overview/` | 最新界面设计总览（手机端、桌面端、设置、设计文档摘要），每个迭代收尾时更新（决策 0106） |
+| `design/artboard/design-overview/` | 最新界面设计总览（手机端、桌面端、设置、设计文档摘要），每个迭代收尾时更新（决策 0106、0128） |
 
 ## 目录
 
@@ -59,6 +59,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `test/fake-gh` | 假的 GitHub CLI，供 `scripts/ci-watch.sh` 的集成测试使用 |
 | `desktop/e2e` | 桌面端 e2e（Playwright） |
 | `deploy/` | 一行安装脚本 `install.sh`（随 Release 发布）、Dockerfile |
+| `design/` | 要留下的 Open Artifacts 作品：画板 `artboard/<id>/`、设计文档 `document/<id>/`，用法见「设计稿和作品」（决策 0128） |
 | `assets/icon/` | 应用图标的 SVG 源稿（由 `make icons` 生成，设计写在 `scripts/icons.cjs`） |
 | `scripts/` | Makefile 用到的脚本 |
 
@@ -96,6 +97,14 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 
 每个迭代（`docs/product/milestones.md` 的里程碑）开始前，必须先按 `docs/plans/TEMPLATE.md` 写好该迭代的技术方案 `docs/plans/m<编号>-<英文名>.md`：细化功能点和验收标准、协议和接口、数据存储、安全、失败情况、测试计划。方案写完才开始写正式代码；开发中方案要变，先改方案再改代码。
 
+## 设计稿和作品
+
+本项目用 Open Artifacts 做画板、设计文档和其他给人看的作品，不用 Artideck（项目的 `.claude/settings.json` 已关掉 Artideck 插件，决策 0128）：
+
+- 要留下的放进 `design/`：画板 `design/artboard/<id>/`，设计文档 `design/document/<id>/`，其他类型 `design/<类型>/<id>/`；新建时用 `folder` 指定这个位置，`<id>` 用英文小写加连字符。没给 `folder` 的新作品会建在当前 worktree 的 `design/<名字>/`（`.agents/open-artifacts/settings.json`）。验收报告这类只在本机看的不放这里。
+- 当前 worktree 第一次改某份作品，先 `Artifact {action: "adopt", folder: "design/<类型>/<id>"}` 登记，再直接改；改完跑它的 `check`，没有问题后把 `design/` 的改动一起提交（`.artifact.json`、`_agent/`、`history/` 是本机状态，作品自带的 `.gitignore` 已排除）。
+- 读设计文档用 Open Artifacts 文档的 `read` 或 `export`（导出 Markdown），不要直接解析 `doc/` 下的 JSON。
+
 ## 决策
 
 - 确认项分两级（定义见 `docs/decisions/README.md`）：**重要**的（改动已定决策或里程碑范围、安全红线、外部服务和费用、不兼容的协议改动、不可逆的数据迁移、重量级依赖或换技术栈）先问用户；**一般**的自己判断，直接做并记录，不要停下来等确认。拿不准时按重要处理。
@@ -106,12 +115,12 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 
 一个改动只有满足以下条件才能说“完成”：
 
-1. `make check` 通过（含三端单测和集成测试），并在回复里贴出结果。只改文档和设计稿（`docs/`、`.artideck/`、`AGENTS.md` 等，不含任何代码、配置、脚本）的改动不跑 `make check`、不跑 CI，直接提交（决策 0113）。
+1. `make check` 通过（含三端单测和集成测试），并在回复里贴出结果。只改文档和设计稿（`docs/`、`design/`、`AGENTS.md` 等，不含任何代码、配置、脚本）的改动不跑 `make check`、不跑 CI，直接提交（决策 0113）。
 2. 每个功能都要有测试覆盖：正常流程、出错流程、拒绝或越权流程都要测到；只有纯界面靠 e2e 或人工验收，只做参数解析和组装的入口（`cmd/`、Electron `main.ts`）靠集成测试覆盖。测试要亲眼看到它失败过：修 bug 先写一个在旧代码上失败的测试；补测试时把被测代码临时改坏，确认测试会失败。纯文案、样式、配置、重命名不需要新测试。
 3. 改了界面或桌面端与 riftd 之间的链路，用 `make e2e-ci`（或推送后看 CI）确认 GitHub Actions 上的 e2e 通过并贴出结果（写明 macOS e2e 是否跑了），不在本机跑 e2e；e2e 覆盖不到的界面，实际启动应用看过；看不了就明说没验证。
 4. 测试不依赖网络、Agent 登录状态或本机已安装的 CLI；需要 Agent 时用 `test/fake-agents/`。
 5. 改了已定的设计或决策，同步更新 `docs/design/` 里对应的文档；新做的技术决策写进 `docs/decisions/`，产品层面的决策写进 `docs/product/requirements.md` 第 7 节；新文档按 `docs/README.md` 的规则放置并登记。
-6. 改了界面的迭代，把定稿并实现的界面更新到总览画板 `design-overview`（对应页签和分组，被取代的移到「没选的方案和旧版」；有设计文档的在「文档」页签加摘要卡），Check 通过。需求沟通阶段另起画板，不在总览里画草稿（决策 0106）。
+6. 改了界面的迭代，把定稿并实现的界面更新到总览画板 `design-overview`（对应页签和分组，被取代的移到「没选的方案和旧版」；有设计文档的在「文档」页签加摘要卡），Open Artifacts 的 `check` 通过后连同 `design/` 一起提交。需求沟通阶段另起画板，不在总览里画草稿（决策 0106、0128）。
 
 测试分层和发版检查清单见 `docs/design/testing.md`。
 

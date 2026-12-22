@@ -1,0 +1,26 @@
+{
+  "format": "open-artifacts-docs",
+  "version": 1,
+  "id": "f977159c-b807-4acd-ace1-e593f6eea553",
+  "name": "一键安装 Agent",
+  "created": "2026-12-22T09:19:50.580Z",
+  "updated": "2026-12-22T09:19:50.658Z",
+  "head": 3,
+  "tabs": {
+    "c4de4a34-6890": {
+      "name": "一键安装 Agent",
+      "order": "k",
+      "node": "27c7cfea-2a0a"
+    }
+  },
+  "enums": {},
+  "deleted": {
+    "dc9095c8-88ab": {
+      "name": "Tab 1",
+      "order": "V",
+      "node": "d0e28987-3a8d",
+      "deletedAt": "2026-12-22T09:19:50.654Z",
+      "group": "e2c20793-0cd7"
+    }
+  }
+}

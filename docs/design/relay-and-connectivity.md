@@ -388,7 +388,7 @@ subnet-devices.md 的“子网 riftd：TLS 固定指纹 + 令牌”可以直接�
 
 ## 12. 界面变化（画板）
 
-在 `.artideck/artifacts/artboard/mobile-ui/` 新增：
+在 `design/artboard/mobile-ui/` 新增：
 
 | 画板 | 内容 |
 |---|---|

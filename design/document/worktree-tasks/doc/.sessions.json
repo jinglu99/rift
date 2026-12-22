@@ -1,0 +1,35 @@
+{
+  "sessions": {
+    "ys3cpc1gfyz": {
+      "next": 7350,
+      "kind": "cli",
+      "created": "2026-12-22T09:20:44.483Z"
+    },
+    "ff6nybpz20g": {
+      "next": 0,
+      "kind": "page",
+      "created": "2026-12-22T09:20:44.587Z"
+    },
+    "hcnbvohnab8": {
+      "next": 0,
+      "kind": "page",
+      "created": "2026-12-22T09:23:13.020Z"
+    },
+    "xecwedurpwu": {
+      "next": 0,
+      "kind": "page",
+      "created": "2026-12-22T09:29:54.052Z"
+    },
+    "dr2uaqurlvq": {
+      "next": 0,
+      "kind": "page",
+      "created": "2026-12-22T09:32:19.082Z"
+    },
+    "nkwzj0lr9vm": {
+      "next": 0,
+      "kind": "page",
+      "created": "2026-12-22T09:37:32.072Z"
+    }
+  },
+  "cli": "ys3cpc1gfyz"
+}

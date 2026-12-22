@@ -1,0 +1,26 @@
+{
+  "format": "open-artifacts-docs",
+  "version": 1,
+  "id": "566c0cf1-f72c-4d9f-964b-54dde0d4bf48",
+  "name": "纯对话：不选项目也能让 Agent 干活",
+  "created": "2026-12-22T09:14:30.990Z",
+  "updated": "2026-12-22T09:38:11.667Z",
+  "head": 3,
+  "tabs": {
+    "c5552e02-b2e2": {
+      "name": "纯对话：不选项目也能让 Agent 干活",
+      "order": "k",
+      "node": "a8b6acd5-51b4"
+    }
+  },
+  "enums": {},
+  "deleted": {
+    "2dc7e048-876a": {
+      "name": "Tab 1",
+      "order": "V",
+      "node": "581e50cf-0e4e",
+      "deletedAt": "2026-12-22T09:38:11.666Z",
+      "group": "e7c918e5-9871"
+    }
+  }
+}

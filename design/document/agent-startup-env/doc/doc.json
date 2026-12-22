@@ -1,0 +1,26 @@
+{
+  "format": "open-artifacts-docs",
+  "version": 1,
+  "id": "508bea18-0420-4972-acc2-03fc8fbd65a6",
+  "name": "Agent 启动环境初始化 · 技术设计",
+  "created": "2026-12-22T09:20:38.359Z",
+  "updated": "2026-12-22T09:20:38.388Z",
+  "head": 3,
+  "tabs": {
+    "b69d93b3-516b": {
+      "name": "Agent 启动环境初始化 · 技术设计",
+      "order": "k",
+      "node": "96c47135-bf60"
+    }
+  },
+  "enums": {},
+  "deleted": {
+    "93ff45db-286b": {
+      "name": "Tab 1",
+      "order": "V",
+      "node": "bf15f56f-edfd",
+      "deletedAt": "2026-12-22T09:20:38.387Z",
+      "group": "9afa5af0-97c1"
+    }
+  }
+}

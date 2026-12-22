@@ -1,0 +1,6680 @@
+{
+  "rev": 1,
+  "blocks": [
+    {
+      "id": "wa8z317x6x9.1",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 1
+      },
+      "inline": [
+        {
+          "id": "wa8z317x6x9.2",
+          "text": "Agent 启动环境初始化 · 技术设计"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.22",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wa8z317x6x9.23",
+          "text": "本设计定义了 Rift 在启动 Agent 进程前按「设备默认 × 项目 × Agent」执行 Shell 环境初始化脚本的完整方案，面向 "
+        },
+        {
+          "id": "wa8z317x6x9.93",
+          "text": "dev",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.96",
+          "text": " 分支（含 "
+        },
+        {
+          "id": "wa8z317x6x9.102",
+          "text": "claude-code",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.113",
+          "text": " / "
+        },
+        {
+          "id": "wa8z317x6x9.116",
+          "text": "agy",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.119",
+          "text": " 适配器、跨机 Agent、模型供应商与网页版）。"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.144",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "wa8z317x6x9.145",
+          "text": "1. 背景与目标"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.153",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wa8z317x6x9.154",
+          "text": "riftd",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.159",
+          "text": " 注册为后台服务（macOS "
+        },
+        {
+          "id": "wa8z317x6x9.174",
+          "text": "launchd",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.181",
+          "text": " / Linux "
+        },
+        {
+          "id": "wa8z317x6x9.190",
+          "text": "systemd --user",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.204",
+          "text": "）时，出于安全隔离只保留了 "
+        },
+        {
+          "id": "wa8z317x6x9.218",
+          "text": "PATH",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.222",
+          "text": "（"
+        },
+        {
+          "id": "wa8z317x6x9.223",
+          "text": "internal/service/service.go",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.250",
+          "text": "），不会继承用户在终端里配置的 "
+        },
+        {
+          "id": "wa8z317x6x9.266",
+          "text": "HTTP_PROXY",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.276",
+          "text": " / "
+        },
+        {
+          "id": "wa8z317x6x9.279",
+          "text": "HTTPS_PROXY",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.290",
+          "text": " / "
+        },
+        {
+          "id": "wa8z317x6x9.293",
+          "text": "NO_PROXY",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.301",
+          "text": "、语言版本管理器或自定义环境变量。现有「项目初始化脚本」（决策 0040）只在新建任务前以独立子进程执行一次，跑完即退出，导出的环境变量不会进入 Agent 进程，空闲超时或 "
+        },
+        {
+          "id": "wa8z317x6x9.389",
+          "text": "riftd",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.394",
+          "text": " 重启后恢复会话也不会再次执行。"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.410",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wa8z317x6x9.411",
+          "text": "与此同时，不同项目、不同 Agent（如 Claude Code 与 Antigravity "
+        },
+        {
+          "id": "wa8z317x6x9.458",
+          "text": "agy",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.461",
+          "text": "）常常需要各自独立的网络代理或环境变量。"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.481",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "wa8z317x6x9.482",
+          "text": "目标"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.484",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "wa8z317x6x9.485",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.486",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.487",
+                  "text": "支持按"
+                },
+                {
+                  "id": "wa8z317x6x9.490",
+                  "text": "「设备默认（按 Agent）」→「项目独立配置（按 Agent）」",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.523",
+                  "text": "两层结构编写 Shell 环境初始化脚本，并默认串联执行，项目可显式关闭继承。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.562",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.563",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.564",
+                  "text": "每次真正拉起 Agent 进程前（新建任务、空闲/重启恢复会话、跨机代跑宿主、拉取 "
+                },
+                {
+                  "id": "wa8z317x6x9.606",
+                  "text": "/",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.607",
+                  "text": " 斜杠命令、应用内 Agent 登录终端）实时执行初始化脚本，并将最终导出的环境变量安全注入 Agent 进程，不污染 stdio 协议流。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.677",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.678",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.679",
+                  "text": "覆盖 "
+                },
+                {
+                  "id": "wa8z317x6x9.682",
+                  "text": "riftd",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.687",
+                  "text": " 后端与桌面端/网页版设置页（支持本机及远程管理自己其他在线设备的配置），并提供仅限设备主人的「测试」能力以便排错。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.745",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.746",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.747",
+                  "text": "严格守住安全边界：脚本与变量值绝不进日志、事件流或错误信息；仅设备主人（"
+                },
+                {
+                  "id": "wa8z317x6x9.783",
+                  "text": "Owner && !Delegated",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.802",
+                  "text": "）可读写与测试；保留决策 0071 的 OAuth 订阅红线与模型供应商优先级。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.842",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "wa8z317x6x9.843",
+          "text": "非目标（明确不做）"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.852",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "wa8z317x6x9.853",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.854",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.855",
+                  "text": "不影响现有「项目初始化脚本」",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.869",
+                  "text": "：决策 0040 的项目初始化脚本继续负责新任务开始前的一次性准备（如 "
+                },
+                {
+                  "id": "wa8z317x6x9.905",
+                  "text": "npm install",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.916",
+                  "text": "），两者互不替代、互不传参。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.930",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.931",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.932",
+                  "text": "不作用于右侧栏终端、",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.942",
+                  "text": "riftd",
+                  "marks": {
+                    "bold": true,
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.947",
+                  "text": " 自身联网与 Agent ",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.960",
+                  "text": "Detect",
+                  "marks": {
+                    "bold": true,
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.966",
+                  "text": " 探活",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.969",
+                  "text": "：终端面板沿用用户登录 Shell；"
+                },
+                {
+                  "id": "wa8z317x6x9.987",
+                  "text": "riftd",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.992",
+                  "text": " 自身连服务端/中转不变；"
+                },
+                {
+                  "id": "wa8z317x6x9.1005",
+                  "text": "GET /v1/info",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1017",
+                  "text": " 触发的 "
+                },
+                {
+                  "id": "wa8z317x6x9.1022",
+                  "text": "Detect",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1028",
+                  "text": " 心跳探活不跑启动环境脚本，避免影响设备发现耗时。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.1053",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.1054",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.1055",
+                  "text": "不新增手机端编辑页与 ",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1066",
+                  "text": "riftd",
+                  "marks": {
+                    "bold": true,
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1071",
+                  "text": " CLI 子命令",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1079",
+                  "text": "：手机端通过 "
+                },
+                {
+                  "id": "wa8z317x6x9.1086",
+                  "text": "shared/types.ts",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1101",
+                  "text": " 保持协议兼容，暂不加编辑入口。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.1117",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.1118",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.1119",
+                  "text": "不提供跨设备同步脚本内容",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1131",
+                  "text": "：每台设备的代理与路径属于该设备本地环境，只存于对应设备的 "
+                },
+                {
+                  "id": "wa8z317x6x9.1161",
+                  "text": "config.json",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1172",
+                  "text": "，"
+                },
+                {
+                  "id": "wa8z317x6x9.1173",
+                  "text": "rift-server",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1184",
+                  "text": " 绝不存储脚本内容。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.1194",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.1195",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.1196",
+                  "text": "不支持 ",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1200",
+                  "text": "protocol.Version",
+                  "marks": {
+                    "bold": true,
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1216",
+                  "text": " 破坏性升级",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1222",
+                  "text": "：所有协议字段与接口均为向后兼容增量新增，"
+                },
+                {
+                  "id": "wa8z317x6x9.1243",
+                  "text": "protocol.Version",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1259",
+                  "text": " 保持为 "
+                },
+                {
+                  "id": "wa8z317x6x9.1264",
+                  "text": "3",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1265",
+                  "text": "。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.1266",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "wa8z317x6x9.1267",
+          "text": "2. 已确认的决策"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.1276",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "wa8z317x6x9.1277",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.1278",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.1279",
+                  "text": "【用户要求】配置粒度",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1289",
+                  "text": "：支持不同项目、不同 Agent（"
+                },
+                {
+                  "id": "wa8z317x6x9.1306",
+                  "text": "claude-code",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1317",
+                  "text": " / "
+                },
+                {
+                  "id": "wa8z317x6x9.1320",
+                  "text": "agy",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1323",
+                  "text": "）独立配置。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.1329",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.1330",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.1331",
+                  "text": "【已确认】配置形式",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1340",
+                  "text": "：Shell 初始化脚本，执行后仅将最终导出的环境变量安全注入 Agent 进程，不污染 stdio。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.1391",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.1392",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.1393",
+                  "text": "【已确认】配置层级与合并方式",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1407",
+                  "text": "：设备默认（按 Agent）+ 项目独立配置（按 Agent）两层；项目默认勾选「继承设备默认」，同一 Shell 内先执行设备默认脚本、再执行项目脚本（可追加、覆盖或 "
+                },
+                {
+                  "id": "wa8z317x6x9.1492",
+                  "text": "unset",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1497",
+                  "text": "）；取消勾选则只执行项目脚本（留空即直连、不跑任何脚本）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.1526",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.1527",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.1528",
+                  "text": "【已确认】作用范围",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1537",
+                  "text": "：该 Agent 的全部运行进程（新建任务、空闲/重启恢复会话、跨机代跑宿主、拉取 "
+                },
+                {
+                  "id": "wa8z317x6x9.1579",
+                  "text": "/",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1580",
+                  "text": " 命令列表，以及【我的判断】应用内 Agent 登录终端 "
+                },
+                {
+                  "id": "wa8z317x6x9.1609",
+                  "text": "GET /v1/agents/{kind}/login",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1636",
+                  "text": "，因它不经 Shell 直接拉起 CLI），不影响项目初始化脚本、右侧栏终端和 "
+                },
+                {
+                  "id": "wa8z317x6x9.1676",
+                  "text": "riftd",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1681",
+                  "text": " 自身。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.1685",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.1686",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.1687",
+                  "text": "【已确认】安全与决策 0071 边界",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1705",
+                  "text": "：仅设备主人（"
+                },
+                {
+                  "id": "wa8z317x6x9.1712",
+                  "text": "Owner && !Delegated",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1731",
+                  "text": "）可读取、修改和测试；脚本与变量值绝不写入日志、事件流或错误信息；保留决策 0071——启动环境脚本产出作为基础环境交给 "
+                },
+                {
+                  "id": "wa8z317x6x9.1792",
+                  "text": "claude.BuildEnv",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1807",
+                  "text": "，OAuth 订阅模式仍严格拦截/剥离 "
+                },
+                {
+                  "id": "wa8z317x6x9.1827",
+                  "text": "ANTHROPIC_BASE_URL",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1845",
+                  "text": "，模型供应商模式由供应商的端点与密钥优先生效。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.1868",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.1869",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.1870",
+                  "text": "【已确认】失败处理与测试能力",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1884",
+                  "text": "：脚本失败或超时即阻断启动 Agent，只返回脱敏原因（退出码/超时/启动失败）；【我的判断】沿用现有 "
+                },
+                {
+                  "id": "wa8z317x6x9.1936",
+                  "text": "CreateAs",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1944",
+                  "text": " / 决策 0078 语义——无项目 "
+                },
+                {
+                  "id": "wa8z317x6x9.1963",
+                  "text": "init_script",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.1974",
+                  "text": " 的新建任务失败时返回 HTTP 400 且不留空任务（保留新建页草稿），已持久化任务（"
+                },
+                {
+                  "id": "wa8z317x6x9.2018",
+                  "text": "init_script",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.2029",
+                  "text": " 后或恢复/续跑）则置为 "
+                },
+                {
+                  "id": "wa8z317x6x9.2042",
+                  "text": "error",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.2047",
+                  "text": " 并暂停队列；设置页提供仅限设备主人的「测试」按钮，返回退出状态、新增/修改/删除的环境变量"
+                },
+                {
+                  "id": "wa8z317x6x9.2093",
+                  "text": "名称",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.2095",
+                  "text": "（绝不回显值）以及截断后的 stderr。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.2116",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.2117",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.2118",
+                  "text": "【已确认】被分享用户边界",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.2130",
+                  "text": "：设备分享给他人后，对方在这台设备上跑任务时仍套用设备主人配好的启动环境（保证需代理才能连通的设备可用），但对方始终无法查看、修改或测试脚本，出错时也只看到脱敏提示。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.2213",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.2214",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.2215",
+                  "text": "【已确认】交付端",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.2223",
+                  "text": "："
+                },
+                {
+                  "id": "wa8z317x6x9.2224",
+                  "text": "riftd",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.2229",
+                  "text": " 后端 + 桌面端/网页版设置页（共享同一套 React 代码与 "
+                },
+                {
+                  "id": "wa8z317x6x9.2262",
+                  "text": "forwardable",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.2273",
+                  "text": " 代理），支持远程管理自己的在线设备；手机端保持兼容。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.2300",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.2301",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.2302",
+                  "text": "【我的判断】执行与存储细节",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.2315",
+                  "text": "：每次启动实时执行不缓存（改完立即生效）；默认超时 30 秒，超时整组 "
+                },
+                {
+                  "id": "wa8z317x6x9.2351",
+                  "text": "SIGKILL",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.2358",
+                  "text": "；空/纯空白脚本零开销直通跳过 Shell；单独建 "
+                },
+                {
+                  "id": "wa8z317x6x9.2384",
+                  "text": "/v1/agent-env",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.2397",
+                  "text": " 接口与 "
+                },
+                {
+                  "id": "wa8z317x6x9.2402",
+                  "text": "config.json",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.2413",
+                  "text": " 的 "
+                },
+                {
+                  "id": "wa8z317x6x9.2416",
+                  "text": "agent_startup_env",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.2433",
+                  "text": " 字段，不与 "
+                },
+                {
+                  "id": "wa8z317x6x9.2440",
+                  "text": "device-settings.md",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.2458",
+                  "text": " 冲突。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.2462",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.2463",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.2464",
+                  "text": "【画板已选】设备详情配置形态",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.2478",
+                  "text": "：采用「并入 Agent 列表行内展开」（画板 "
+                },
+                {
+                  "id": "wa8z317x6x9.2502",
+                  "text": "agent-startup-env/layout-accordion",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.2536",
+                  "text": "），每个 Agent 行带状态徽章与展开按钮，点击就地展开编辑，不另起重复的 Agent 区块。（你的选择）"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.2590",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.2591",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.2592",
+                  "text": "【画板已选】项目继承展示",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.2604",
+                  "text": "：采用「继承开关 + 可展开只读设备默认摘要条」（画板 "
+                },
+                {
+                  "id": "wa8z317x6x9.2632",
+                  "text": "agent-startup-env/inherit-preview",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.2665",
+                  "text": "），串联模式一眼看清将先执行的设备脚本并支持直达设备页修改。（已同意推荐）"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.2702",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.2703",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.2704",
+                  "text": "【画板已选】测试结果反馈",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.2716",
+                  "text": "：采用「紧凑结果卡 + 差异胶囊标签」（画板 "
+                },
+                {
+                  "id": "wa8z317x6x9.2739",
+                  "text": "agent-startup-env/test-inline",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.2768",
+                  "text": "），以 "
+                },
+                {
+                  "id": "wa8z317x6x9.2772",
+                  "text": "+ / ~ / -",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.2781",
+                  "text": " 仅展示变量名，附隐私锁提示、OAuth 告警条与截断后的 stderr。（已同意推荐）"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.2825",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "wa8z317x6x9.2826",
+          "text": "3. 整体架构与数据流"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.2837",
+      "type": "codeBlock",
+      "attrs": {
+        "language": "mermaid"
+      },
+      "inline": [
+        {
+          "id": "wa8z317x6x9.2838",
+          "text": "flowchart LR\n  subgraph UI[\"桌面端 / 网页版设置页\"]\n    DevUI[\"设备详情：Agent 启动环境（设备默认）\"]\n    ProjUI[\"项目设置：按 Agent 独立配置 + 继承开关 + 测试\"]\n  end\n  subgraph LocalOrPeer[\"目标设备 riftd\"]\n    API[\"HTTP API (ownerOnly: Owner && !Delegated)<br/>GET/PUT /v1/agent-env<br/>POST /v1/agent-env/test<br/>GET/PUT /v1/projects\"]\n    Store[\"~/.rift/config.json (0600)<br/>agent_startup_env + projects[path].agent_startup_env\"]\n    Resolver[\"internal/agent: PrepareEnv<br/>POSIX Shell -lc + fd3 env -0\"]\n    Claude[\"claude.Adapter<br/>BuildEnv (保留决策 0071)\"]\n    Agy[\"agy.Adapter<br/>WithPWD\"]\n    RemoteHost[\"remoteagent.Host<br/>仅套用本机设备默认\"]\n  end\n  DevUI --> API\n  ProjUI --> API\n  API --> Store\n  API -. 测试草稿 .-> Resolver\n  Store --> Resolver\n  Resolver -- \"BaseEnv (无 stdout 污染)\" --> Claude\n  Resolver -- \"BaseEnv\" --> Agy\n  Resolver -- \"设备默认 BaseEnv\" --> RemoteHost"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.3673",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "wa8z317x6x9.3674",
+          "text": "4. 数据存储与协议"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.3684",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "wa8z317x6x9.3685",
+          "text": "4.1 配置文件（"
+        },
+        {
+          "id": "wa8z317x6x9.3694",
+          "text": "~/.rift/config.json",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.3713",
+          "text": "）"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.3714",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wa8z317x6x9.3715",
+          "text": "沿用 "
+        },
+        {
+          "id": "wa8z317x6x9.3718",
+          "text": "internal/workdirs",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.3735",
+          "text": " 原子写入（"
+        },
+        {
+          "id": "wa8z317x6x9.3741",
+          "text": "0600",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.3745",
+          "text": "）与失败回滚机制，扩展两个向后兼容字段："
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.3765",
+      "type": "codeBlock",
+      "attrs": {
+        "language": "json"
+      },
+      "inline": [
+        {
+          "id": "wa8z317x6x9.3766",
+          "text": "{\n  \"workdirs\": [\"/Users/alice/repo-a\"],\n  \"chat_root\": \"\",\n  \"agent_startup_env\": {\n    \"claude-code\": \"export HTTPS_PROXY=http://127.0.0.1:7890\\nexport NO_PROXY=localhost,127.0.0.1\",\n    \"agy\": \"export HTTPS_PROXY=http://127.0.0.1:7891\"\n  },\n  \"projects\": {\n    \"/Users/alice/repo-a\": {\n      \"name\": \"Repo A\",\n      \"init_script\": \"npm ci\",\n      \"agent_startup_env\": {\n        \"claude-code\": {\n          \"script\": \"export HTTPS_PROXY=http://10.0.0.2:8080\"\n        },\n        \"agy\": {\n          \"no_inherit\": true\n        }\n      }\n    }\n  }\n}"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.4312",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "wa8z317x6x9.4313",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.4314",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.4315",
+                  "text": "空或纯空白脚本不落盘（从 map 中删除）；项目中某 Agent 同时满足 "
+                },
+                {
+                  "id": "wa8z317x6x9.4353",
+                  "text": "script == \"\"",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.4365",
+                  "text": " 且 "
+                },
+                {
+                  "id": "wa8z317x6x9.4368",
+                  "text": "!no_inherit",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.4379",
+                  "text": " 时不落盘；整个项目设置全为空时删去该项目键。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.4402",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.4403",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.4404",
+                  "text": "移除白名单目录（"
+                },
+                {
+                  "id": "wa8z317x6x9.4412",
+                  "text": "Remove",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.4418",
+                  "text": "）时照旧一并删除该项目下含 "
+                },
+                {
+                  "id": "wa8z317x6x9.4432",
+                  "text": "agent_startup_env",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.4449",
+                  "text": " 在内的设置。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.4456",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.4457",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.4458",
+                  "text": "只接受合法的 "
+                },
+                {
+                  "id": "wa8z317x6x9.4465",
+                  "text": "AgentKind",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.4474",
+                  "text": "（"
+                },
+                {
+                  "id": "wa8z317x6x9.4475",
+                  "text": "claude-code",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.4486",
+                  "text": "、"
+                },
+                {
+                  "id": "wa8z317x6x9.4487",
+                  "text": "agy",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.4490",
+                  "text": "）；未知类型返回 HTTP 400。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.4508",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "wa8z317x6x9.4509",
+          "text": "4.2 协议类型（"
+        },
+        {
+          "id": "wa8z317x6x9.4518",
+          "text": "internal/protocol",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.4535",
+          "text": " 同步 "
+        },
+        {
+          "id": "wa8z317x6x9.4539",
+          "text": "shared/types.ts",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.4554",
+          "text": "）"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.4555",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wa8z317x6x9.4556",
+          "text": "只新增类型与可选字段，"
+        },
+        {
+          "id": "wa8z317x6x9.4567",
+          "text": "protocol.Version",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.4583",
+          "text": " 保持不变，同步通过 "
+        },
+        {
+          "id": "wa8z317x6x9.4594",
+          "text": "internal/protocol/sync_test.go",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.4624",
+          "text": " 校验："
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.4628",
+      "type": "table",
+      "children": [
+        {
+          "id": "wa8z317x6x9.4629",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "wa8z317x6x9.4630",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "wa8z317x6x9.4631",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.4632",
+                      "text": "类型"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.4634",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "wa8z317x6x9.4635",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.4636",
+                      "text": "字段（JSON snake_case）"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.4655",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "wa8z317x6x9.4656",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.4657",
+                      "text": "说明"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.4659",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "wa8z317x6x9.4660",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.4661",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.4662",
+                      "text": "AgentStartupEnv",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.4677",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.4678",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.4679",
+                      "text": "script?: string",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.4694",
+                      "text": "、"
+                    },
+                    {
+                      "id": "wa8z317x6x9.4695",
+                      "text": "no_inherit?: boolean",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.4715",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.4716",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.4717",
+                      "text": "项目下单个 Agent 的启动环境设置；"
+                    },
+                    {
+                      "id": "wa8z317x6x9.4737",
+                      "text": "no_inherit",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.4747",
+                      "text": " 缺省为 "
+                    },
+                    {
+                      "id": "wa8z317x6x9.4752",
+                      "text": "false",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.4757",
+                      "text": "（即继承设备默认）。"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.4767",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "wa8z317x6x9.4768",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.4769",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.4770",
+                      "text": "Project",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.4777",
+                      "text": " / "
+                    },
+                    {
+                      "id": "wa8z317x6x9.4780",
+                      "text": "UpdateProjectRequest",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.4800",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.4801",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.4802",
+                      "text": "新增 "
+                    },
+                    {
+                      "id": "wa8z317x6x9.4805",
+                      "text": "agent_startup_env?: Partial<Record<AgentKind, AgentStartupEnv>>",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.4868",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.4869",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.4870",
+                      "text": "PUT /v1/projects",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.4886",
+                      "text": " 中若 "
+                    },
+                    {
+                      "id": "wa8z317x6x9.4890",
+                      "text": "agent_startup_env",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.4907",
+                      "text": " 缺省（Go 中为 "
+                    },
+                    {
+                      "id": "wa8z317x6x9.4917",
+                      "text": "nil",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.4920",
+                      "text": "），保留原值以兼容旧客户端；若显式传入（含 "
+                    },
+                    {
+                      "id": "wa8z317x6x9.4942",
+                      "text": "{}",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.4944",
+                      "text": "）则整体替换。"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.4951",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "wa8z317x6x9.4952",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.4953",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.4954",
+                      "text": "DeviceAgentEnv",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.4968",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.4969",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.4970",
+                      "text": "agents: Partial<Record<AgentKind, string>>",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.5012",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.5013",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.5014",
+                      "text": "GET/PUT /v1/agent-env",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5035",
+                      "text": " 请求与响应体，键为 "
+                    },
+                    {
+                      "id": "wa8z317x6x9.5046",
+                      "text": "AgentKind",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5055",
+                      "text": "，值为设备默认脚本。"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.5065",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "wa8z317x6x9.5066",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.5067",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.5068",
+                      "text": "TestAgentEnvRequest",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.5087",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.5088",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.5089",
+                      "text": "agent: AgentKind",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5105",
+                      "text": "、"
+                    },
+                    {
+                      "id": "wa8z317x6x9.5106",
+                      "text": "scope: \"device\" | \"project\"",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5133",
+                      "text": "、"
+                    },
+                    {
+                      "id": "wa8z317x6x9.5134",
+                      "text": "project_path?: string",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5155",
+                      "text": "、"
+                    },
+                    {
+                      "id": "wa8z317x6x9.5156",
+                      "text": "script: string",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5170",
+                      "text": "、"
+                    },
+                    {
+                      "id": "wa8z317x6x9.5171",
+                      "text": "no_inherit?: boolean",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.5191",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.5192",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.5193",
+                      "text": "测试未保存的草稿脚本；"
+                    },
+                    {
+                      "id": "wa8z317x6x9.5204",
+                      "text": "scope == \"project\"",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5222",
+                      "text": " 时须提供在白名单中的 "
+                    },
+                    {
+                      "id": "wa8z317x6x9.5234",
+                      "text": "project_path",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5246",
+                      "text": "，并按 "
+                    },
+                    {
+                      "id": "wa8z317x6x9.5250",
+                      "text": "no_inherit",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5260",
+                      "text": " 决定是否先串联当前已保存的设备默认脚本。"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.5281",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "wa8z317x6x9.5282",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.5283",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.5284",
+                      "text": "TestAgentEnvResponse",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.5304",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.5305",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.5306",
+                      "text": "ok: boolean",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5317",
+                      "text": "、"
+                    },
+                    {
+                      "id": "wa8z317x6x9.5318",
+                      "text": "exit_code: number",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5335",
+                      "text": "、"
+                    },
+                    {
+                      "id": "wa8z317x6x9.5336",
+                      "text": "timed_out?: boolean",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5355",
+                      "text": "、"
+                    },
+                    {
+                      "id": "wa8z317x6x9.5356",
+                      "text": "error?: string",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5370",
+                      "text": "、"
+                    },
+                    {
+                      "id": "wa8z317x6x9.5371",
+                      "text": "added?: string[]",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5387",
+                      "text": "、"
+                    },
+                    {
+                      "id": "wa8z317x6x9.5388",
+                      "text": "changed?: string[]",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5406",
+                      "text": "、"
+                    },
+                    {
+                      "id": "wa8z317x6x9.5407",
+                      "text": "removed?: string[]",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5425",
+                      "text": "、"
+                    },
+                    {
+                      "id": "wa8z317x6x9.5426",
+                      "text": "warnings?: string[]",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5445",
+                      "text": "、"
+                    },
+                    {
+                      "id": "wa8z317x6x9.5446",
+                      "text": "stderr?: string",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.5461",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.5462",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.5463",
+                      "text": "仅返回变量"
+                    },
+                    {
+                      "id": "wa8z317x6x9.5468",
+                      "text": "名称",
+                      "marks": {
+                        "bold": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5470",
+                      "text": "（按字母排序），绝不返回任何变量值；"
+                    },
+                    {
+                      "id": "wa8z317x6x9.5488",
+                      "text": "stderr",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5494",
+                      "text": " 截断至 4 KiB 且仅在失败时或非空时返回供主人排错；若包含 "
+                    },
+                    {
+                      "id": "wa8z317x6x9.5527",
+                      "text": "ANTHROPIC_BASE_URL",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5545",
+                      "text": " 则在 "
+                    },
+                    {
+                      "id": "wa8z317x6x9.5549",
+                      "text": "warnings",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5557",
+                      "text": " 中提示 OAuth 订阅模式会忽略它。"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.5577",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "wa8z317x6x9.5578",
+          "text": "4.3 HTTP 接口与转发白名单"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.5595",
+      "type": "table",
+      "children": [
+        {
+          "id": "wa8z317x6x9.5596",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "wa8z317x6x9.5597",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "wa8z317x6x9.5598",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.5599",
+                      "text": "路由"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.5601",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "wa8z317x6x9.5602",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.5603",
+                      "text": "方法"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.5605",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "wa8z317x6x9.5606",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.5607",
+                      "text": "鉴权"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.5609",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "wa8z317x6x9.5610",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.5611",
+                      "text": "转发白名单（"
+                    },
+                    {
+                      "id": "wa8z317x6x9.5617",
+                      "text": "internal/devices.forwardable",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5645",
+                      "text": "）"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.5646",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "wa8z317x6x9.5647",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.5648",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.5649",
+                      "text": "/v1/agent-env",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.5662",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.5663",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.5664",
+                      "text": "GET",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5667",
+                      "text": " / "
+                    },
+                    {
+                      "id": "wa8z317x6x9.5670",
+                      "text": "PUT",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.5673",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.5674",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.5675",
+                      "text": "本地 socket 或 "
+                    },
+                    {
+                      "id": "wa8z317x6x9.5687",
+                      "text": "Owner && !Delegated",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5706",
+                      "text": "（否则 403）"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.5714",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.5715",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.5716",
+                      "text": "放行 "
+                    },
+                    {
+                      "id": "wa8z317x6x9.5719",
+                      "text": "GET",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5722",
+                      "text": "、"
+                    },
+                    {
+                      "id": "wa8z317x6x9.5723",
+                      "text": "PUT",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5726",
+                      "text": "（桌面端远程设备与网页网关共用）"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.5742",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "wa8z317x6x9.5743",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.5744",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.5745",
+                      "text": "/v1/agent-env/test",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.5763",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.5764",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.5765",
+                      "text": "POST",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.5769",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.5770",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.5771",
+                      "text": "本地 socket 或 "
+                    },
+                    {
+                      "id": "wa8z317x6x9.5783",
+                      "text": "Owner && !Delegated",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5802",
+                      "text": "（否则 403）"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.5810",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.5811",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.5812",
+                      "text": "放行 "
+                    },
+                    {
+                      "id": "wa8z317x6x9.5815",
+                      "text": "POST",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.5819",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "wa8z317x6x9.5820",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.5821",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.5822",
+                      "text": "/v1/projects",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.5834",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.5835",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.5836",
+                      "text": "GET",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5839",
+                      "text": " / "
+                    },
+                    {
+                      "id": "wa8z317x6x9.5842",
+                      "text": "PUT",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.5845",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.5846",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.5847",
+                      "text": "已有 "
+                    },
+                    {
+                      "id": "wa8z317x6x9.5850",
+                      "text": "ownerOnly",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5859",
+                      "text": "（补齐/确认拒绝 "
+                    },
+                    {
+                      "id": "wa8z317x6x9.5868",
+                      "text": "Delegated",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5877",
+                      "text": "）"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.5878",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "wa8z317x6x9.5879",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "wa8z317x6x9.5880",
+                      "text": "已放行 "
+                    },
+                    {
+                      "id": "wa8z317x6x9.5884",
+                      "text": "GET",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "wa8z317x6x9.5887",
+                      "text": "、"
+                    },
+                    {
+                      "id": "wa8z317x6x9.5888",
+                      "text": "PUT",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.5891",
+      "type": "blockquote",
+      "children": [
+        {
+          "id": "wa8z317x6x9.5892",
+          "type": "paragraph",
+          "inline": [
+            {
+              "id": "wa8z317x6x9.5893",
+              "text": "重要",
+              "marks": {
+                "bold": true
+              }
+            },
+            {
+              "id": "wa8z317x6x9.5895",
+              "text": "："
+            },
+            {
+              "id": "wa8z317x6x9.5896",
+              "text": "GET /v1/info",
+              "marks": {
+                "code": true
+              }
+            },
+            {
+              "id": "wa8z317x6x9.5908",
+              "text": " 面向被分享用户与心跳发现，"
+            },
+            {
+              "id": "wa8z317x6x9.5922",
+              "text": "绝不",
+              "marks": {
+                "bold": true
+              }
+            },
+            {
+              "id": "wa8z317x6x9.5924",
+              "text": "携带任何启动环境脚本或标记。同时，"
+            },
+            {
+              "id": "wa8z317x6x9.5941",
+              "text": "PUT /v1/agent-env",
+              "marks": {
+                "code": true
+              }
+            },
+            {
+              "id": "wa8z317x6x9.5958",
+              "text": " 与 "
+            },
+            {
+              "id": "wa8z317x6x9.5961",
+              "text": "PUT /v1/projects",
+              "marks": {
+                "code": true
+              }
+            },
+            {
+              "id": "wa8z317x6x9.5977",
+              "text": " 成功写入后须使 "
+            },
+            {
+              "id": "wa8z317x6x9.5986",
+              "text": "tasks.Manager",
+              "marks": {
+                "code": true
+              }
+            },
+            {
+              "id": "wa8z317x6x9.5999",
+              "text": " 的 "
+            },
+            {
+              "id": "wa8z317x6x9.6002",
+              "text": "cmdCache",
+              "marks": {
+                "code": true
+              }
+            },
+            {
+              "id": "wa8z317x6x9.6010",
+              "text": " 对应缓存失效，确保斜杠命令列表立即使用新环境。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.6034",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "wa8z317x6x9.6035",
+          "text": "5. 脚本执行引擎与 Agent 集成"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.6054",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "wa8z317x6x9.6055",
+          "text": "5.1 执行与环境变量捕获机制（"
+        },
+        {
+          "id": "wa8z317x6x9.6071",
+          "text": "internal/agent/envinit.go",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.6096",
+          "text": "）"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.6097",
+      "type": "list",
+      "attrs": {
+        "kind": "ordered"
+      },
+      "children": [
+        {
+          "id": "wa8z317x6x9.6098",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.6099",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.6100",
+                  "text": "零开销快路径",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6106",
+                  "text": "：整理实际待执行脚本列表（若 "
+                },
+                {
+                  "id": "wa8z317x6x9.6121",
+                  "text": "!no_inherit",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6132",
+                  "text": " 且设备默认非空，加入设备脚本；若项目脚本非空，加入项目脚本）。若列表为空，直接返回 "
+                },
+                {
+                  "id": "wa8z317x6x9.6175",
+                  "text": "Env: nil",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6183",
+                  "text": "，不启动任何子 Shell，保持现有启动路径零变化。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.6209",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.6210",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.6211",
+                  "text": "Shell 选择",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6219",
+                  "text": "：读取 "
+                },
+                {
+                  "id": "wa8z317x6x9.6223",
+                  "text": "SHELL",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6228",
+                  "text": "，若 basename 为 POSIX 兼容 Shell（"
+                },
+                {
+                  "id": "wa8z317x6x9.6257",
+                  "text": "sh",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6259",
+                  "text": " / "
+                },
+                {
+                  "id": "wa8z317x6x9.6262",
+                  "text": "bash",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6266",
+                  "text": " / "
+                },
+                {
+                  "id": "wa8z317x6x9.6269",
+                  "text": "zsh",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6272",
+                  "text": " / "
+                },
+                {
+                  "id": "wa8z317x6x9.6275",
+                  "text": "dash",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6279",
+                  "text": " / "
+                },
+                {
+                  "id": "wa8z317x6x9.6282",
+                  "text": "ksh",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6285",
+                  "text": " / "
+                },
+                {
+                  "id": "wa8z317x6x9.6288",
+                  "text": "ash",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6291",
+                  "text": " / "
+                },
+                {
+                  "id": "wa8z317x6x9.6294",
+                  "text": "mksh",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6298",
+                  "text": "）则使用之，否则回退 "
+                },
+                {
+                  "id": "wa8z317x6x9.6309",
+                  "text": "/bin/sh",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6316",
+                  "text": "（避免 "
+                },
+                {
+                  "id": "wa8z317x6x9.6320",
+                  "text": "fish",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6324",
+                  "text": " / "
+                },
+                {
+                  "id": "wa8z317x6x9.6327",
+                  "text": "csh",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6330",
+                  "text": " 语法不兼容）。以 "
+                },
+                {
+                  "id": "wa8z317x6x9.6340",
+                  "text": "-lc",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6343",
+                  "text": " 登录 Shell 方式启动，与 "
+                },
+                {
+                  "id": "wa8z317x6x9.6360",
+                  "text": "initscript.go",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6373",
+                  "text": " 保持一致。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.6379",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.6380",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.6381",
+                  "text": "0600 临时脚本文件（脚本不进命令行参数）",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6403",
+                  "text": "：在 "
+                },
+                {
+                  "id": "wa8z317x6x9.6406",
+                  "text": "os.MkdirTemp(\"\", \"rift-env-*\")",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6436",
+                  "text": "（"
+                },
+                {
+                  "id": "wa8z317x6x9.6437",
+                  "text": "0700",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6441",
+                  "text": "）下写入设备/项目脚本文件与包装脚本（"
+                },
+                {
+                  "id": "wa8z317x6x9.6460",
+                  "text": "0600",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6464",
+                  "text": "），执行完毕 "
+                },
+                {
+                  "id": "wa8z317x6x9.6471",
+                  "text": "defer os.RemoveAll",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6489",
+                  "text": " 立即清理，避免 "
+                },
+                {
+                  "id": "wa8z317x6x9.6498",
+                  "text": "ps aux",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6504",
+                  "text": " 泄露代理密码或令牌，也避免任何引号转义问题。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.6527",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.6528",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.6529",
+                  "text": "fd 3 + ",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6536",
+                  "text": "env -0",
+                  "marks": {
+                    "bold": true,
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6542",
+                  "text": " 隔离捕获",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6547",
+                  "text": "：通过 "
+                },
+                {
+                  "id": "wa8z317x6x9.6551",
+                  "text": "os.Pipe()",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6560",
+                  "text": " 与 "
+                },
+                {
+                  "id": "wa8z317x6x9.6563",
+                  "text": "cmd.ExtraFiles",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6577",
+                  "text": " 传入 fd 3，包装脚本设置 "
+                },
+                {
+                  "id": "wa8z317x6x9.6593",
+                  "text": "EXIT",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6597",
+                  "text": " trap：仅当退出码为 0 时向 "
+                },
+                {
+                  "id": "wa8z317x6x9.6615",
+                  "text": ">&3",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6618",
+                  "text": " 输出 "
+                },
+                {
+                  "id": "wa8z317x6x9.6622",
+                  "text": "/usr/bin/env -0",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6637",
+                  "text": "（不存在则回退 "
+                },
+                {
+                  "id": "wa8z317x6x9.6645",
+                  "text": "env -0",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6651",
+                  "text": "），然后依次执行 "
+                },
+                {
+                  "id": "wa8z317x6x9.6660",
+                  "text": ". '<device>' || exit $?",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6683",
+                  "text": " 与 "
+                },
+                {
+                  "id": "wa8z317x6x9.6686",
+                  "text": ". '<project>' || exit $?",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6710",
+                  "text": "。这样即使用户脚本里执行了 "
+                },
+                {
+                  "id": "wa8z317x6x9.6724",
+                  "text": "source",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6730",
+                  "text": " 打印提示信息到 stdout，也不会污染 Agent 的 "
+                },
+                {
+                  "id": "wa8z317x6x9.6760",
+                  "text": "stream-json",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6771",
+                  "text": " / ACP 管道，也不会因用户写了 "
+                },
+                {
+                  "id": "wa8z317x6x9.6790",
+                  "text": "exit 0",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6796",
+                  "text": " 漏抓环境。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.6802",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.6803",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.6804",
+                  "text": "工作目录与上下文变量",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.6814",
+                  "text": "："
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.6815",
+              "type": "list",
+              "attrs": {
+                "kind": "bullet"
+              },
+              "children": [
+                {
+                  "id": "wa8z317x6x9.6816",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "wa8z317x6x9.6817",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "wa8z317x6x9.6818",
+                          "text": "本地任务 / 斜杠命令："
+                        },
+                        {
+                          "id": "wa8z317x6x9.6830",
+                          "text": "cmd.Dir = workdir",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.6847",
+                          "text": "；匹配到项目时注入 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.6857",
+                          "text": "RIFT_PROJECT_PATH",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.6874",
+                          "text": "（worktree 任务通过 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.6889",
+                          "text": "WorktreeOf",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.6899",
+                          "text": " 匹配原项目，"
+                        },
+                        {
+                          "id": "wa8z317x6x9.6906",
+                          "text": "cmd.Dir",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.6913",
+                          "text": " 仍为 worktree 目录；对话任务不设 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.6936",
+                          "text": "RIFT_PROJECT_PATH",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.6953",
+                          "text": "）。"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "wa8z317x6x9.6955",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "wa8z317x6x9.6956",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "wa8z317x6x9.6957",
+                          "text": "跨机宿主（"
+                        },
+                        {
+                          "id": "wa8z317x6x9.6962",
+                          "text": "remoteagent.Host",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.6978",
+                          "text": "）："
+                        },
+                        {
+                          "id": "wa8z317x6x9.6980",
+                          "text": "cmd.Dir = shadowDir",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.6999",
+                          "text": "，仅执行宿主设备的设备默认脚本，不设 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.7018",
+                          "text": "RIFT_PROJECT_PATH",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.7035",
+                          "text": "。"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "wa8z317x6x9.7036",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "wa8z317x6x9.7037",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "wa8z317x6x9.7038",
+                          "text": "测试接口（"
+                        },
+                        {
+                          "id": "wa8z317x6x9.7043",
+                          "text": "POST /v1/agent-env/test",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.7066",
+                          "text": "）："
+                        },
+                        {
+                          "id": "wa8z317x6x9.7068",
+                          "text": "scope == \"project\"",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.7086",
+                          "text": " 时校验 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.7091",
+                          "text": "project_path",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.7103",
+                          "text": " 在白名单内并设 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.7112",
+                          "text": "cmd.Dir = project_path",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.7134",
+                          "text": "、"
+                        },
+                        {
+                          "id": "wa8z317x6x9.7135",
+                          "text": "RIFT_PROJECT_PATH = project_path",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.7167",
+                          "text": "；"
+                        },
+                        {
+                          "id": "wa8z317x6x9.7168",
+                          "text": "scope == \"device\"",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.7185",
+                          "text": " 时 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.7188",
+                          "text": "cmd.Dir = home",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.7202",
+                          "text": "（兜底 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.7206",
+                          "text": "os.TempDir()",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.7218",
+                          "text": "）。"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "wa8z317x6x9.7220",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "wa8z317x6x9.7221",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "wa8z317x6x9.7222",
+                          "text": "一律注入 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.7227",
+                          "text": "RIFT_AGENT_KIND",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.7242",
+                          "text": "（"
+                        },
+                        {
+                          "id": "wa8z317x6x9.7243",
+                          "text": "claude-code",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.7254",
+                          "text": " / "
+                        },
+                        {
+                          "id": "wa8z317x6x9.7257",
+                          "text": "agy",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.7260",
+                          "text": "）。"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.7262",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.7263",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.7264",
+                  "text": "超时、进程组清理与大小上限",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.7277",
+                  "text": "：默认超时 30 秒（可通过选项注入短超时用于测试）；启用 "
+                },
+                {
+                  "id": "wa8z317x6x9.7307",
+                  "text": "Setpgid: true",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.7320",
+                  "text": "，超时或取消时整组 "
+                },
+                {
+                  "id": "wa8z317x6x9.7330",
+                  "text": "syscall.Kill(-pid, SIGKILL)",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.7357",
+                  "text": "。限制 fd 3 读取上限 1 MiB、测试模式 stderr 缓冲上限 4 KiB，防止异常脚本撑爆内存。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.7411",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.7412",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.7413",
+                  "text": "环境清洗与 diff 计算",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.7426",
+                  "text": "：解析 "
+                },
+                {
+                  "id": "wa8z317x6x9.7430",
+                  "text": "\\x00",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.7434",
+                  "text": " 分隔的 "
+                },
+                {
+                  "id": "wa8z317x6x9.7439",
+                  "text": "K=V",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.7442",
+                  "text": "，移除 "
+                },
+                {
+                  "id": "wa8z317x6x9.7446",
+                  "text": "_",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.7447",
+                  "text": "、"
+                },
+                {
+                  "id": "wa8z317x6x9.7448",
+                  "text": "SHLVL",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.7453",
+                  "text": "、"
+                },
+                {
+                  "id": "wa8z317x6x9.7454",
+                  "text": "OLDPWD",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.7460",
+                  "text": "、"
+                },
+                {
+                  "id": "wa8z317x6x9.7461",
+                  "text": "RIFT_AGENT_KIND",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.7476",
+                  "text": "、"
+                },
+                {
+                  "id": "wa8z317x6x9.7477",
+                  "text": "RIFT_PROJECT_PATH",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.7494",
+                  "text": "，启动 Agent 前通过 "
+                },
+                {
+                  "id": "wa8z317x6x9.7508",
+                  "text": "WithPWD(env, workdir)",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.7529",
+                  "text": " 强制将 "
+                },
+                {
+                  "id": "wa8z317x6x9.7534",
+                  "text": "PWD",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.7537",
+                  "text": " 对齐目标工作目录。测试接口对比 "
+                },
+                {
+                  "id": "wa8z317x6x9.7554",
+                  "text": "os.Environ()",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.7566",
+                  "text": " 与捕获结果（排除上述内部杂项变量与 "
+                },
+                {
+                  "id": "wa8z317x6x9.7585",
+                  "text": "PWD",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.7588",
+                  "text": "），只输出 "
+                },
+                {
+                  "id": "wa8z317x6x9.7594",
+                  "text": "added",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.7599",
+                  "text": " / "
+                },
+                {
+                  "id": "wa8z317x6x9.7602",
+                  "text": "changed",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.7609",
+                  "text": " / "
+                },
+                {
+                  "id": "wa8z317x6x9.7612",
+                  "text": "removed",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.7619",
+                  "text": " 变量名列表。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.7626",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "wa8z317x6x9.7627",
+          "text": "5.2 错误文案（严格脱敏）"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.7641",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wa8z317x6x9.7642",
+          "text": "真实任务或斜杠命令启动失败时，"
+        },
+        {
+          "id": "wa8z317x6x9.7657",
+          "text": "绝不",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.7659",
+          "text": "把脚本原文、环境变量值或脚本输出写入事件流、日志或错误文案，统一返回："
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.7694",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "wa8z317x6x9.7695",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.7696",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.7697",
+                  "text": "非零退出："
+                },
+                {
+                  "id": "wa8z317x6x9.7702",
+                  "text": "Agent 启动环境初始化失败（退出码 N）",
+                  "marks": {
+                    "code": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.7724",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.7725",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.7726",
+                  "text": "超时："
+                },
+                {
+                  "id": "wa8z317x6x9.7729",
+                  "text": "Agent 启动环境初始化超时",
+                  "marks": {
+                    "code": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.7744",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.7745",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.7746",
+                  "text": "启动失败 / 读取环境失败："
+                },
+                {
+                  "id": "wa8z317x6x9.7760",
+                  "text": "Agent 启动环境初始化没能启动",
+                  "marks": {
+                    "code": true
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.7777",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "wa8z317x6x9.7778",
+          "text": "5.3 各 Agent 与调用点集成"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.7796",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "wa8z317x6x9.7797",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.7798",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.7799",
+                  "text": "agent.SessionSpec",
+                  "marks": {
+                    "bold": true,
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.7816",
+                  "text": "：新增 "
+                },
+                {
+                  "id": "wa8z317x6x9.7820",
+                  "text": "BaseEnv []string",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.7836",
+                  "text": "（nil 表示未配置启动环境，沿用默认进程环境）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.7861",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.7862",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.7863",
+                  "text": "claude.Adapter.Start",
+                  "marks": {
+                    "bold": true,
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.7883",
+                  "text": "：若 "
+                },
+                {
+                  "id": "wa8z317x6x9.7886",
+                  "text": "spec.BaseEnv != nil",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.7905",
+                  "text": "，以 "
+                },
+                {
+                  "id": "wa8z317x6x9.7908",
+                  "text": "agent.WithPWD(spec.BaseEnv, spec.Workdir)",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.7949",
+                  "text": " 作为 "
+                },
+                {
+                  "id": "wa8z317x6x9.7953",
+                  "text": "base",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.7957",
+                  "text": " 传给 "
+                },
+                {
+                  "id": "wa8z317x6x9.7961",
+                  "text": "BuildEnv(base, spec)",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.7981",
+                  "text": "。由此自动保留决策 0071："
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.7996",
+              "type": "list",
+              "attrs": {
+                "kind": "bullet"
+              },
+              "children": [
+                {
+                  "id": "wa8z317x6x9.7997",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "wa8z317x6x9.7998",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "wa8z317x6x9.7999",
+                          "text": "OAuth 订阅模式（"
+                        },
+                        {
+                          "id": "wa8z317x6x9.8010",
+                          "text": "!spec.CustomProvider",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.8030",
+                          "text": "）："
+                        },
+                        {
+                          "id": "wa8z317x6x9.8032",
+                          "text": "BuildEnv",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.8040",
+                          "text": " 剥离 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.8044",
+                          "text": "ANTHROPIC_BASE_URL",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.8062",
+                          "text": "，同时代理（"
+                        },
+                        {
+                          "id": "wa8z317x6x9.8068",
+                          "text": "HTTP_PROXY",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.8078",
+                          "text": " / "
+                        },
+                        {
+                          "id": "wa8z317x6x9.8081",
+                          "text": "HTTPS_PROXY",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.8092",
+                          "text": " / "
+                        },
+                        {
+                          "id": "wa8z317x6x9.8095",
+                          "text": "ALL_PROXY",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.8104",
+                          "text": " / "
+                        },
+                        {
+                          "id": "wa8z317x6x9.8107",
+                          "text": "NO_PROXY",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.8115",
+                          "text": "）与自定义 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.8121",
+                          "text": "PATH",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.8125",
+                          "text": " 全部生效。"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "wa8z317x6x9.8131",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "wa8z317x6x9.8132",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "wa8z317x6x9.8133",
+                          "text": "模型供应商模式（"
+                        },
+                        {
+                          "id": "wa8z317x6x9.8141",
+                          "text": "spec.CustomProvider",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.8160",
+                          "text": "）："
+                        },
+                        {
+                          "id": "wa8z317x6x9.8162",
+                          "text": "BuildEnv",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.8170",
+                          "text": " 在保留代理与自定义变量的同时，剥离 OAuth 变量并以供应商的 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.8204",
+                          "text": "ANTHROPIC_BASE_URL",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.8222",
+                          "text": " / "
+                        },
+                        {
+                          "id": "wa8z317x6x9.8225",
+                          "text": "RIFT_PROVIDER_API_KEY",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.8246",
+                          "text": " 覆盖，保证供应商配置始终优先。"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.8262",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.8263",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.8264",
+                  "text": "claude.Adapter.Commands",
+                  "marks": {
+                    "bold": true,
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.8287",
+                  "text": "：在 "
+                },
+                {
+                  "id": "wa8z317x6x9.8290",
+                  "text": "internal/agent",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.8304",
+                  "text": " 新增可选接口 "
+                },
+                {
+                  "id": "wa8z317x6x9.8312",
+                  "text": "EnvCommandLister",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.8328",
+                  "text": "（"
+                },
+                {
+                  "id": "wa8z317x6x9.8329",
+                  "text": "CommandsWithEnv(ctx, workdir, baseEnv)",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.8367",
+                  "text": "），由 "
+                },
+                {
+                  "id": "wa8z317x6x9.8371",
+                  "text": "claude.Adapter",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.8385",
+                  "text": " 实现并透传给 "
+                },
+                {
+                  "id": "wa8z317x6x9.8393",
+                  "text": "probeInit",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.8402",
+                  "text": "，避免改动所有现有测试 stub 适配器。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.8423",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.8424",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.8425",
+                  "text": "agy.Adapter.Start",
+                  "marks": {
+                    "bold": true,
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.8442",
+                  "text": "：若 "
+                },
+                {
+                  "id": "wa8z317x6x9.8445",
+                  "text": "spec.BaseEnv != nil",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.8464",
+                  "text": "，设置 "
+                },
+                {
+                  "id": "wa8z317x6x9.8468",
+                  "text": "cmd.Env = agent.WithPWD(spec.BaseEnv, spec.Workdir)",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.8519",
+                  "text": "。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.8520",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.8521",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.8522",
+                  "text": "tasks.Manager",
+                  "marks": {
+                    "bold": true,
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.8535",
+                  "text": "：在 "
+                },
+                {
+                  "id": "wa8z317x6x9.8538",
+                  "text": "m.spec(ctx, t, resume)",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.8560",
+                  "text": "（本地 Agent，即 "
+                },
+                {
+                  "id": "wa8z317x6x9.8572",
+                  "text": "t.t.AgentDeviceID == \"\"",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.8595",
+                  "text": "）和 "
+                },
+                {
+                  "id": "wa8z317x6x9.8598",
+                  "text": "CommandsAs",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.8608",
+                  "text": " 中调用环境准备器，把结果填入 "
+                },
+                {
+                  "id": "wa8z317x6x9.8624",
+                  "text": "spec.BaseEnv",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.8636",
+                  "text": " / "
+                },
+                {
+                  "id": "wa8z317x6x9.8639",
+                  "text": "CommandsWithEnv",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.8654",
+                  "text": "。无论任务由设备主人还是被分享用户创建（"
+                },
+                {
+                  "id": "wa8z317x6x9.8674",
+                  "text": "t.t.CreatedBy != \"\"",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.8693",
+                  "text": "），本地启动 Agent 时都套用该设备主人配置的启动环境；当 "
+                },
+                {
+                  "id": "wa8z317x6x9.8725",
+                  "text": "t.t.AgentDeviceID != \"\"",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.8748",
+                  "text": " 时，执行设备不跑本地启动脚本，交由远端 Agent 宿主设备使用它自己的设备默认脚本。两条启动路径的失败行为与现有 "
+                },
+                {
+                  "id": "wa8z317x6x9.8807",
+                  "text": "m.spec",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.8813",
+                  "text": " / 决策 0078 完全对齐："
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.8829",
+              "type": "list",
+              "attrs": {
+                "kind": "bullet"
+              },
+              "children": [
+                {
+                  "id": "wa8z317x6x9.8830",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "wa8z317x6x9.8831",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "wa8z317x6x9.8832",
+                          "text": "新建任务且不跑项目 ",
+                          "marks": {
+                            "bold": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.8842",
+                          "text": "init_script",
+                          "marks": {
+                            "bold": true,
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.8853",
+                          "text": "（含 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.8856",
+                          "text": "skip_init_script",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.8872",
+                          "text": " 及对话任务）："
+                        },
+                        {
+                          "id": "wa8z317x6x9.8880",
+                          "text": "CreateAs",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.8888",
+                          "text": " 在 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.8891",
+                          "text": "Store.CreateTask",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.8907",
+                          "text": " 之前调用 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.8913",
+                          "text": "m.spec",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.8919",
+                          "text": "；若初始化失败/超时，清理临时对话目录并经 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.8941",
+                          "text": "abandon",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.8948",
+                          "text": " 释放 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.8952",
+                          "text": "client_msg_id",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.8965",
+                          "text": "，返回 HTTP "
+                        },
+                        {
+                          "id": "wa8z317x6x9.8974",
+                          "text": "400",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.8977",
+                          "text": " 脱敏错误，不持久化死任务，桌面端留在新建任务页保留草稿。"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "wa8z317x6x9.9006",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "wa8z317x6x9.9007",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "wa8z317x6x9.9008",
+                          "text": "已持久化任务",
+                          "marks": {
+                            "bold": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.9014",
+                          "text": "（"
+                        },
+                        {
+                          "id": "wa8z317x6x9.9015",
+                          "text": "init_script",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.9026",
+                          "text": " 结束后的 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.9032",
+                          "text": "deliverFirst",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.9044",
+                          "text": "，或空闲/重启/分叉后通过 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.9058",
+                          "text": "deliver",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.9065",
+                          "text": " 恢复）：经 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.9072",
+                          "text": "m.start",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.9079",
+                          "text": " → "
+                        },
+                        {
+                          "id": "wa8z317x6x9.9082",
+                          "text": "m.spec",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.9088",
+                          "text": "；若初始化失败/超时，写入脱敏 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.9104",
+                          "text": "EventError",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.9114",
+                          "text": "、将任务置为 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.9121",
+                          "text": "error",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.9126",
+                          "text": "（"
+                        },
+                        {
+                          "id": "wa8z317x6x9.9127",
+                          "text": "last_error",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.9137",
+                          "text": "）、按决策 0078 暂停排队消息并释放 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.9158",
+                          "text": "client_msg_id",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.9171",
+                          "text": "，用户修正脚本后可直接重试发消息。"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.9188",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.9189",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.9190",
+                  "text": "remoteagent.Host",
+                  "marks": {
+                    "bold": true,
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.9206",
+                  "text": "："
+                },
+                {
+                  "id": "wa8z317x6x9.9207",
+                  "text": "HostOptions",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.9218",
+                  "text": " 新增可选回调 "
+                },
+                {
+                  "id": "wa8z317x6x9.9226",
+                  "text": "PrepareEnv func(ctx context.Context, kind protocol.AgentKind, dir string) ([]string, error)",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.9317",
+                  "text": "，在 "
+                },
+                {
+                  "id": "wa8z317x6x9.9320",
+                  "text": "handleOpen",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.9330",
+                  "text": " 启动本地 "
+                },
+                {
+                  "id": "wa8z317x6x9.9336",
+                  "text": "adapter.Start",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.9349",
+                  "text": " 前仅按宿主设备的设备默认脚本准备 "
+                },
+                {
+                  "id": "wa8z317x6x9.9367",
+                  "text": "spec.BaseEnv",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.9379",
+                  "text": "。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.9380",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.9381",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.9382",
+                  "text": "应用内 Agent 登录终端（",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.9397",
+                  "text": "GET /v1/agents/{kind}/login",
+                  "marks": {
+                    "bold": true,
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.9424",
+                  "text": "）【我的判断】",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.9431",
+                  "text": "："
+                },
+                {
+                  "id": "wa8z317x6x9.9432",
+                  "text": "internal/api/install.go",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.9455",
+                  "text": " 中的 "
+                },
+                {
+                  "id": "wa8z317x6x9.9459",
+                  "text": "agentLogin",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.9469",
+                  "text": " 不经 Shell 直接通过 "
+                },
+                {
+                  "id": "wa8z317x6x9.9484",
+                  "text": "terminal.Manager.AttachCommand",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.9514",
+                  "text": " 运行登录命令，在需要代理的设备上必须先套用设备默认启动环境才能连通 OAuth 登录。具体做法：在 WebSocket 升级前为 "
+                },
+                {
+                  "id": "wa8z317x6x9.9580",
+                  "text": "kind",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.9584",
+                  "text": " 执行设备默认启动环境脚本（"
+                },
+                {
+                  "id": "wa8z317x6x9.9598",
+                  "text": "cmd.Dir = home",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.9612",
+                  "text": "）；失败/超时直接返回 HTTP "
+                },
+                {
+                  "id": "wa8z317x6x9.9629",
+                  "text": "400",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.9632",
+                  "text": " 脱敏错误，不升级连接；成功后按 OAuth 红线剥离 "
+                },
+                {
+                  "id": "wa8z317x6x9.9660",
+                  "text": "ANTHROPIC_BASE_URL",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.9678",
+                  "text": "，再叠加 "
+                },
+                {
+                  "id": "wa8z317x6x9.9683",
+                  "text": "agentinstall.LoginEnv[kind]",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.9710",
+                  "text": "（决策 0101）和 "
+                },
+                {
+                  "id": "wa8z317x6x9.9721",
+                  "text": "TERM",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.9725",
+                  "text": "，经扩展后的 "
+                },
+                {
+                  "id": "wa8z317x6x9.9732",
+                  "text": "AttachCommand",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.9745",
+                  "text": "（支持传入基础环境 "
+                },
+                {
+                  "id": "wa8z317x6x9.9755",
+                  "text": "baseEnv",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.9762",
+                  "text": "）注入登录进程。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.9770",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "wa8z317x6x9.9771",
+          "text": "6. 界面与交互设计（桌面端与网页版）"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.9790",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wa8z317x6x9.9791",
+          "text": "桌面端与网页版共享 "
+        },
+        {
+          "id": "wa8z317x6x9.9801",
+          "text": "desktop/src/",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.9813",
+          "text": " 组件与 "
+        },
+        {
+          "id": "wa8z317x6x9.9818",
+          "text": "@theme",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.9824",
+          "text": " 样式令牌（暖纸背景 "
+        },
+        {
+          "id": "wa8z317x6x9.9835",
+          "text": "#F9F9F6",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.9842",
+          "text": "、卡片 "
+        },
+        {
+          "id": "wa8z317x6x9.9846",
+          "text": "#FFFFFC",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.9853",
+          "text": "、0.5px "
+        },
+        {
+          "id": "wa8z317x6x9.9860",
+          "text": "#CCCCC8",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.9867",
+          "text": " 分隔线、SF Pro 与 SF Mono、语义色 "
+        },
+        {
+          "id": "wa8z317x6x9.9893",
+          "text": "--color-done",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.9905",
+          "text": " / "
+        },
+        {
+          "id": "wa8z317x6x9.9908",
+          "text": "--color-auto",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.9920",
+          "text": " / "
+        },
+        {
+          "id": "wa8z317x6x9.9923",
+          "text": "--color-attention",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.9940",
+          "text": " / "
+        },
+        {
+          "id": "wa8z317x6x9.9943",
+          "text": "--color-error",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.9956",
+          "text": "），延续 Rift 克制、可验证的仪表盘质感，不引入新的外部 UI 依赖，全部文案用中文面向非技术用户表达。以下三组交互已在画板 "
+        },
+        {
+          "id": "wa8z317x6x9.10021",
+          "text": "artboard/agent-startup-env",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.10047",
+          "text": "（路径 "
+        },
+        {
+          "id": "wa8z317x6x9.10051",
+          "text": ".artideck/artifacts/artboard/agent-startup-env/",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.10098",
+          "text": "）第 1 轮选定："
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.10107",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "wa8z317x6x9.10108",
+          "text": "6.1 设备详情页（"
+        },
+        {
+          "id": "wa8z317x6x9.10118",
+          "text": "desktop/src/Devices.tsx",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.10141",
+          "text": " & "
+        },
+        {
+          "id": "wa8z317x6x9.10144",
+          "text": "AgentSetup.tsx",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.10158",
+          "text": "）"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.10159",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wa8z317x6x9.10160",
+          "text": "选定方案：画板 "
+        },
+        {
+          "id": "wa8z317x6x9.10168",
+          "text": "agent-startup-env/layout-accordion",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.10202",
+          "text": "（并入 Agent 列表行内展开）"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.10219",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "wa8z317x6x9.10220",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.10221",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.10222",
+                  "text": "在「我的在线设备」（"
+                },
+                {
+                  "id": "wa8z317x6x9.10232",
+                  "text": "d.mine !== false && d.online",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.10260",
+                  "text": "）的「Agent」区块内直接融入每个 Agent（"
+                },
+                {
+                  "id": "wa8z317x6x9.10285",
+                  "text": "Claude Code",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.10296",
+                  "text": " / "
+                },
+                {
+                  "id": "wa8z317x6x9.10299",
+                  "text": "Antigravity",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.10310",
+                  "text": "）的设备默认启动环境，不另起第二套 Agent 列表；别人分享给我的设备或离线设备不显示配置入口。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.10359",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.10360",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.10361",
+                  "text": "每个 Agent 行在版本/状态旁展示环境状态徽章（"
+                },
+                {
+                  "id": "wa8z317x6x9.10387",
+                  "text": "已配启动环境",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.10393",
+                  "text": " 绿底 / "
+                },
+                {
+                  "id": "wa8z317x6x9.10399",
+                  "text": "未配置环境",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.10404",
+                  "text": " 灰底）及行内展开按钮（"
+                },
+                {
+                  "id": "wa8z317x6x9.10416",
+                  "text": "配置环境",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.10420",
+                  "text": " / "
+                },
+                {
+                  "id": "wa8z317x6x9.10423",
+                  "text": "收起环境",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.10427",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.10429",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.10430",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.10431",
+                  "text": "展开后在该 Agent 行正下方出现浅底色抽屉区域：等宽多行脚本输入框（placeholder 示例 "
+                },
+                {
+                  "id": "wa8z317x6x9.10482",
+                  "text": "export HTTPS_PROXY=http://127.0.0.1:7890",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.10522",
+                  "text": "）、简短说明（“仅注入导出的环境变量；内容不进日志与事件流。项目默认继承此脚本。”）、操作栏（「保存」按钮、「测试」按钮、已保存/错误提示），以及下方的紧凑测试结果卡。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.10606",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "wa8z317x6x9.10607",
+          "text": "6.2 项目设置页（"
+        },
+        {
+          "id": "wa8z317x6x9.10617",
+          "text": "desktop/src/Projects.tsx",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.10641",
+          "text": "）"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.10642",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wa8z317x6x9.10643",
+          "text": "选定方案：画板 "
+        },
+        {
+          "id": "wa8z317x6x9.10651",
+          "text": "agent-startup-env/inherit-preview",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.10684",
+          "text": "（继承开关 + 可展开设备默认摘要）"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.10702",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "wa8z317x6x9.10703",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.10704",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.10705",
+                  "text": "在现有「初始化脚本」字段下方以分隔线隔开，新增「Agent 启动环境（每次拉起 Agent 前生效）」区块，随项目一起由同一个「保存」按钮提交（"
+                },
+                {
+                  "id": "wa8z317x6x9.10777",
+                  "text": "PUT /v1/projects",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.10793",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.10795",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.10796",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.10797",
+                  "text": "标题右侧为 Agent 分段切换（"
+                },
+                {
+                  "id": "wa8z317x6x9.10814",
+                  "text": "Claude Code",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.10825",
+                  "text": " / "
+                },
+                {
+                  "id": "wa8z317x6x9.10828",
+                  "text": "Antigravity",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.10839",
+                  "text": "），有独立脚本的 Agent 标蓝点、关闭继承的标橙点。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.10867",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.10868",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.10869",
+                  "text": "「继承设备默认」开关行（默认开启）：左侧开关，中间主标题与副文案（如“"
+                },
+                {
+                  "id": "wa8z317x6x9.10904",
+                  "text": "mbp",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.10907",
+                  "text": " 已为 Claude Code 配置默认启动环境（2 行）”或“尚未配置”），右侧模式徽章（"
+                },
+                {
+                  "id": "wa8z317x6x9.10953",
+                  "text": "串联：设备默认 → 项目脚本",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.10967",
+                  "text": " / "
+                },
+                {
+                  "id": "wa8z317x6x9.10970",
+                  "text": "仅用项目脚本（不继承）",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.10981",
+                  "text": " / "
+                },
+                {
+                  "id": "wa8z317x6x9.10984",
+                  "text": "已关闭继承（直连）",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.10993",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.10995",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.10996",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.10997",
+                  "text": "可展开设备默认摘要条",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.11007",
+                  "text": "：当「继承设备默认」开启且该设备为当前 Agent 配了默认脚本时，在项目输入框正上方展示只读摘要条（"
+                },
+                {
+                  "id": "wa8z317x6x9.11058",
+                  "text": "将先执行 <设备名> 的设备默认脚本（N 行）",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.11081",
+                  "text": "），右侧提供「展开查看 / 收起查看」（展开显示只读等宽设备脚本）与「去设备页改」（点击跳转到该设备的详情页）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.11137",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.11138",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.11139",
+                  "text": "下方为等宽多行项目脚本输入框与动态提示文案：勾选继承时提示“在设备默认脚本之后运行，可追加变量、覆盖代理或用 "
+                },
+                {
+                  "id": "wa8z317x6x9.11194",
+                  "text": "unset HTTPS_PROXY",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.11211",
+                  "text": " 清除”；取消勾选时提示“已忽略设备默认；留空表示完全不运行启动环境脚本”。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.11249",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.11250",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.11251",
+                  "text": "操作栏提供「保存」与「测试生效环境」按钮（传当前草稿脚本、继承开关与 "
+                },
+                {
+                  "id": "wa8z317x6x9.11286",
+                  "text": "project_path",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.11298",
+                  "text": "，无需先保存即可验证串联效果）。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.11314",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "wa8z317x6x9.11315",
+          "text": "6.3 测试反馈卡片（共用组件）"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.11331",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wa8z317x6x9.11332",
+          "text": "选定方案：画板 "
+        },
+        {
+          "id": "wa8z317x6x9.11340",
+          "text": "agent-startup-env/test-inline",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.11369",
+          "text": "（紧凑结果卡 + 差异胶囊标签）"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.11385",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "wa8z317x6x9.11386",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.11387",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.11388",
+                  "text": "头部",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.11390",
+                  "text": "：左侧状态徽章（绿底 "
+                },
+                {
+                  "id": "wa8z317x6x9.11401",
+                  "text": "通过 · 退出码 0",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.11411",
+                  "text": " / 红底 "
+                },
+                {
+                  "id": "wa8z317x6x9.11417",
+                  "text": "失败 · 退出码 N",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.11427",
+                  "text": " / "
+                },
+                {
+                  "id": "wa8z317x6x9.11430",
+                  "text": "超时",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.11432",
+                  "text": "）+ 耗时（tabular-nums，项目串联时附“已串联设备默认”）；右侧隐私锁提示（"
+                },
+                {
+                  "id": "wa8z317x6x9.11476",
+                  "text": "仅显示变量名，不显示值",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.11487",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.11489",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.11490",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.11491",
+                  "text": "变量名差异标签",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.11498",
+                  "text": "：新增绿底 "
+                },
+                {
+                  "id": "wa8z317x6x9.11504",
+                  "text": "+ VAR",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.11509",
+                  "text": "、修改蓝底 "
+                },
+                {
+                  "id": "wa8z317x6x9.11515",
+                  "text": "~ VAR",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.11520",
+                  "text": "、移除红底 "
+                },
+                {
+                  "id": "wa8z317x6x9.11526",
+                  "text": "- VAR",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.11531",
+                  "text": "（等宽字体，只显示名称不显示值）；无变化时显示“环境变量相比 riftd 默认环境没有变化”。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.11578",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.11579",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.11580",
+                  "text": "告警与失败",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.11585",
+                  "text": "：若返回 "
+                },
+                {
+                  "id": "wa8z317x6x9.11590",
+                  "text": "warnings",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.11598",
+                  "text": "（如检测到 "
+                },
+                {
+                  "id": "wa8z317x6x9.11604",
+                  "text": "ANTHROPIC_BASE_URL",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.11622",
+                  "text": "），卡片底部展示琥珀色提醒条；失败或超时展示截断后的等宽 stderr 框，并附一句说明“实际任务启动失败时只会提示退出码或超时，不会暴露脚本或输出内容”。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.11700",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "wa8z317x6x9.11701",
+          "text": "6.4 设置搜索与画板同步"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.11714",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "wa8z317x6x9.11715",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.11716",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.11717",
+                  "text": "desktop/src/settingsnav.ts",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.11743",
+                  "text": " 新增搜索词条：「Agent 启动环境」（关键词 "
+                },
+                {
+                  "id": "wa8z317x6x9.11768",
+                  "text": "代理 proxy 环境变量 启动 环境 初始化",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.11791",
+                  "text": "），分别能搜到设备与项目配置入口。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.11808",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.11809",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.11810",
+                  "text": "实现验收后按决策 0106 更新总览画板 "
+                },
+                {
+                  "id": "wa8z317x6x9.11831",
+                  "text": "design-overview",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.11846",
+                  "text": " 中的设备详情与项目设置界面，并通过 "
+                },
+                {
+                  "id": "wa8z317x6x9.11865",
+                  "text": "adeck check",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.11876",
+                  "text": "。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.11877",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "wa8z317x6x9.11878",
+          "text": "7. 留给实现的细节（Builder 自主决定）"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.11902",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "wa8z317x6x9.11903",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.11904",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.11905",
+                  "text": "AgentEnvEditor",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.11919",
+                  "text": " 组件的拆分方式、Tab 样式类名（复用现有 "
+                },
+                {
+                  "id": "wa8z317x6x9.11942",
+                  "text": "app.css",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.11949",
+                  "text": " 变量，不写裸色值）与加载骨架/禁用态细节。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.11971",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.11972",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.11973",
+                  "text": "设备默认配置在桌面端/网页端是进入设备详情/项目设置时按需拉取，还是随项目列表一起缓存刷新（需保证保存后状态一致）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.12031",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.12032",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.12033",
+                  "text": "包装脚本的具体 shell 实现细节与临时文件命名（满足 "
+                },
+                {
+                  "id": "wa8z317x6x9.12062",
+                  "text": "0600",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.12066",
+                  "text": " 权限、零 argv 泄露、POSIX 兼容、退出清理即可）。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.12097",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "wa8z317x6x9.12098",
+          "text": "8. 测试与验收计划"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.12108",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "wa8z317x6x9.12109",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.12110",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.12111",
+                  "text": "Go 单元测试",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.12118",
+                  "text": "："
+                }
+              ]
+            },
+            {
+              "id": "wa8z317x6x9.12119",
+              "type": "list",
+              "attrs": {
+                "kind": "bullet"
+              },
+              "children": [
+                {
+                  "id": "wa8z317x6x9.12120",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "wa8z317x6x9.12121",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "wa8z317x6x9.12122",
+                          "text": "internal/workdirs",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12139",
+                          "text": "："
+                        },
+                        {
+                          "id": "wa8z317x6x9.12140",
+                          "text": "agent_startup_env",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12157",
+                          "text": " 读写、旧配置兼容、空项清理、移除目录级联清理、非法 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.12184",
+                          "text": "AgentKind",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12193",
+                          "text": " 拒绝、"
+                        },
+                        {
+                          "id": "wa8z317x6x9.12197",
+                          "text": "UpdateProject",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12210",
+                          "text": " 缺省字段保留原值。"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "wa8z317x6x9.12220",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "wa8z317x6x9.12221",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "wa8z317x6x9.12222",
+                          "text": "internal/agent",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12236",
+                          "text": "（"
+                        },
+                        {
+                          "id": "wa8z317x6x9.12237",
+                          "text": "envinit_test.go",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12252",
+                          "text": "）：空脚本零开销跳过；单脚本 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.12267",
+                          "text": "export",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12273",
+                          "text": " / "
+                        },
+                        {
+                          "id": "wa8z317x6x9.12276",
+                          "text": "unset",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12281",
+                          "text": "；设备 + 项目串联（追加、覆盖、"
+                        },
+                        {
+                          "id": "wa8z317x6x9.12298",
+                          "text": "unset",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12303",
+                          "text": "）；关闭继承（仅项目、或留空直连）；脚本打印杂音到 stdout 不污染捕获结果；脚本内 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.12348",
+                          "text": "exit 0",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12354",
+                          "text": " 仍捕获环境；非零退出与超时整组杀子进程；测试 diff 仅返回变量名不返回值；"
+                        },
+                        {
+                          "id": "wa8z317x6x9.12394",
+                          "text": "ANTHROPIC_BASE_URL",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12412",
+                          "text": " 告警。"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "wa8z317x6x9.12416",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "wa8z317x6x9.12417",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "wa8z317x6x9.12418",
+                          "text": "internal/agent/claude",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12439",
+                          "text": " & "
+                        },
+                        {
+                          "id": "wa8z317x6x9.12442",
+                          "text": "agy",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12445",
+                          "text": "："
+                        },
+                        {
+                          "id": "wa8z317x6x9.12446",
+                          "text": "BaseEnv",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12453",
+                          "text": " 透传代理与 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.12460",
+                          "text": "PWD",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12463",
+                          "text": "；OAuth 模式下即使 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.12476",
+                          "text": "BaseEnv",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12483",
+                          "text": " 含 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.12486",
+                          "text": "ANTHROPIC_BASE_URL",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12504",
+                          "text": " 也硬剥离（决策 0071）；模型供应商模式下供应商地址与密钥优先且保留代理；"
+                        },
+                        {
+                          "id": "wa8z317x6x9.12543",
+                          "text": "CommandsWithEnv",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12558",
+                          "text": " 生效。"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "wa8z317x6x9.12562",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "wa8z317x6x9.12563",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "wa8z317x6x9.12564",
+                          "text": "internal/tasks",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12578",
+                          "text": " & "
+                        },
+                        {
+                          "id": "wa8z317x6x9.12581",
+                          "text": "internal/remoteagent",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12601",
+                          "text": "：新建、恢复会话、worktree、对话、跨机宿主、斜杠命令均注入对应环境；被分享用户任务套用主人环境；脚本失败阻断启动并置 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.12664",
+                          "text": "error",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12669",
+                          "text": " 且事件/错误里绝不出现脚本原文或变量值；修改配置后 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.12696",
+                          "text": "cmdCache",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12704",
+                          "text": " 失效。"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "wa8z317x6x9.12708",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "wa8z317x6x9.12709",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "wa8z317x6x9.12710",
+                          "text": "internal/api",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12722",
+                          "text": "、"
+                        },
+                        {
+                          "id": "wa8z317x6x9.12723",
+                          "text": "internal/devices",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12739",
+                          "text": " & "
+                        },
+                        {
+                          "id": "wa8z317x6x9.12742",
+                          "text": "internal/terminal",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12759",
+                          "text": "："
+                        },
+                        {
+                          "id": "wa8z317x6x9.12760",
+                          "text": "GET/PUT /v1/agent-env",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12781",
+                          "text": " 与 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.12784",
+                          "text": "POST /v1/agent-env/test",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12807",
+                          "text": " 的正常、400 校验、非主人与 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.12824",
+                          "text": "Delegated",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12833",
+                          "text": " 403 拒绝路径；"
+                        },
+                        {
+                          "id": "wa8z317x6x9.12843",
+                          "text": "forwardable",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12854",
+                          "text": " 放行与远程转发；"
+                        },
+                        {
+                          "id": "wa8z317x6x9.12863",
+                          "text": "GET /v1/agents/{kind}/login",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12890",
+                          "text": " 套用设备默认环境、保留 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.12903",
+                          "text": "LoginEnv",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12911",
+                          "text": "、剥离 "
+                        },
+                        {
+                          "id": "wa8z317x6x9.12915",
+                          "text": "ANTHROPIC_BASE_URL",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "wa8z317x6x9.12933",
+                          "text": " 及脚本失败返回 400。"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.12946",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.12947",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.12948",
+                  "text": "Go 集成测试",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.12955",
+                  "text": "：编译真实 "
+                },
+                {
+                  "id": "wa8z317x6x9.12961",
+                  "text": "riftd",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.12966",
+                  "text": " + 假 "
+                },
+                {
+                  "id": "wa8z317x6x9.12971",
+                  "text": "claude",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.12977",
+                  "text": " / "
+                },
+                {
+                  "id": "wa8z317x6x9.12980",
+                  "text": "agy",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.12983",
+                  "text": "，验证配置设备默认与项目独立脚本后，假 Agent 实际收到的环境变量按预期生效，且失败时任务报脱敏错误。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.13036",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.13037",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.13038",
+                  "text": "前端单测与 E2E",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.13047",
+                  "text": "：桌面端 / 网页版 Vitest 覆盖组件交互（切换 Agent、勾选继承、测试结果渲染、保存请求载荷）；"
+                },
+                {
+                  "id": "wa8z317x6x9.13101",
+                  "text": "make check",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.13111",
+                  "text": " 全绿；通过 "
+                },
+                {
+                  "id": "wa8z317x6x9.13118",
+                  "text": "make e2e-ci",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.13129",
+                  "text": " 验证桌面端与网页版完整链路。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.13144",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "wa8z317x6x9.13145",
+          "text": "9. 相关文档与决策同步"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.13157",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "wa8z317x6x9.13158",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.13159",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.13160",
+                  "text": "落盘本功能决策记录至 "
+                },
+                {
+                  "id": "wa8z317x6x9.13171",
+                  "text": "docs/decisions/NNNN-agent-startup-env.md",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.13211",
+                  "text": " 并登记索引（避开 "
+                },
+                {
+                  "id": "wa8z317x6x9.13221",
+                  "text": "dev",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.13224",
+                  "text": " 已用及 0107–0112 预留号，使用 "
+                },
+                {
+                  "id": "wa8z317x6x9.13246",
+                  "text": "0114",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.13250",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.13252",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.13253",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.13254",
+                  "text": "同步更新 "
+                },
+                {
+                  "id": "wa8z317x6x9.13259",
+                  "text": "docs/product/requirements.md",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.13287",
+                  "text": " 第 7 节（若涉及产品范围说明）及总览画板 "
+                },
+                {
+                  "id": "wa8z317x6x9.13310",
+                  "text": "design-overview",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.13325",
+                  "text": "（决策 0106）。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.13335",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wa8z317x6x9.13336",
+          "text": "如果这份技术设计符合你的预期，请选择并提交确认，我将立即按设计进入开发；如有需要调整的地方请选择“需要修改”并批注："
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.13394",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wa8z317x6x9.13395",
+          "text": "选项",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.13397",
+          "text": "："
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.13398",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "wa8z317x6x9.13399",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.13400",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.13401",
+                  "text": "批准设计，开始实现",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wa8z317x6x9.13410",
+                  "text": "（已选）"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wa8z317x6x9.13414",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wa8z317x6x9.13415",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wa8z317x6x9.13416",
+                  "text": "需要修改"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.13420",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wa8z317x6x9.13421",
+          "text": "结果",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.13423",
+          "text": "：已选「批准设计，开始实现」（Jinglu Wang，2026-12-17）"
+        }
+      ]
+    },
+    {
+      "id": "wa8z317x6x9.13461",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wa8z317x6x9.13462",
+          "text": "补充",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "wa8z317x6x9.13464",
+          "text": "（Antigravity，2026-12-17）：用户已在终端回复 ok 批准设计，进入实现阶段。"
+        }
+      ]
+    }
+  ]
+}

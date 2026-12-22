@@ -1,0 +1,26 @@
+{
+  "format": "open-artifacts-docs",
+  "version": 1,
+  "id": "ffbba785-ada6-4ed6-bd2d-a557c1a231f1",
+  "name": "模型供应商：转发模型请求、自动同步密钥、网页版一致",
+  "created": "2026-12-22T09:20:42.802Z",
+  "updated": "2026-12-22T09:20:42.827Z",
+  "head": 3,
+  "tabs": {
+    "c5aadcfb-4a14": {
+      "name": "模型供应商：转发模型请求、自动同步密钥、网页版一致",
+      "order": "k",
+      "node": "b113f229-5b7d"
+    }
+  },
+  "enums": {},
+  "deleted": {
+    "e926c754-6b8b": {
+      "name": "Tab 1",
+      "order": "V",
+      "node": "1bb623f1-f82e",
+      "deletedAt": "2026-12-22T09:20:42.826Z",
+      "group": "4eebb405-60f4"
+    }
+  }
+}

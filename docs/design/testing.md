@@ -1,6 +1,6 @@
 # 测试与验收
 
-> 更新：2026-12-20
+> 更新：2026-12-22
 
 ## 1. 三层测试
 
@@ -47,7 +47,7 @@
 - **rift-server**：集成测试启动真实的 `rift-server` 二进制（`init` 从标准输入读两次管理员密码），Tailscale API 用 `internal/server/tsapi/tsapitest` 假冒，加入密钥里带着标签，假 tailnet 据此给设备打标签。`RIFT_TEST_PASSWORD_ITERATIONS` 降低密码哈希次数；riftd 的 `--trust-refresh`（只在 `rifttest` 构建里）缩短拉信任快照和设备列表的间隔（决策 0061）。Go 单测用 `internal/server/servertest` 在进程内起服务端。
 - **网页版**：`TestWebGateway` 起真实 rift-server 和 riftd，像浏览器一样带 Cookie、`Origin` 和 `X-Rift-Web` 调 `/web/api/`：登录、设备在线、事件流、建任务和审批、终端 WebSocket（没有 `Origin` 被拒）、分享用户只能用分享目录、撤销分享后断开、退出后 401。服务端单测（`internal/server/web_test.go`）覆盖会话、防跨站、转发白名单、网关令牌和网页托管。
 - **多设备**：`TestTwoDevicesOverFakeTailnet` 覆盖同一账号两台设备登录、互相发现、经 A 转发在 B 上建任务和审批、事件流、tailnet 端口的令牌和来源检查、重复登录、B 下线与重新上线。`TestLoginCLI` / `TestLoginWhileRunning` 覆盖命令行和本地接口登录（登录码、错误密码、http 地址、并发登录、重启后保持、退出保留任务）；`TestSharedDevice` 覆盖邀请注册、分享设备、分享目录限制、主人看不到别人任务的事件、撤销后中断任务并拒绝访问。不在测试里连真实 tailnet。
-- **CI 脚本**：`scripts/e2e-ci.sh` 在临时仓库里用桩 `gh` 和桩 `ci-watch.sh` 跑（`TestE2ECIScriptChecksDevBase`）；`scripts/ci-watch.sh` 用假的 GitHub CLI `test/fake-gh`（零依赖的 Go 程序，按提交和分支找 CI 运行、看一轮的结论和任务；运行记录是测试写的一份 JSON，脚本运行中也能改。脚本没有用到的调用和 jq 表达式一律报错，改脚本时要一起改它）。`TestCiWatchFindsTheRunThatAnswersForTheTip` 覆盖 CI 无论落在哪个提交上都能找到：最新提交改了代码、一次推送改了代码但最新提交只改文档、纯文档推送、文档压着文档、同一个提交在别的分支上跑过、最新提交自己那一轮优先；`TestCiWatchGivesUpWhenNoRunAnswers` 覆盖等不到时的报错，包括下面提交的那一轮被取消过时不再当成分支有新提交而绕圈；`TestCiWatchFollowsANewerPush` 覆盖等的那一轮被新推送取消后改等新的；`TestCiWatchExactWaitsForTheTipItself` 覆盖 `make e2e-ci` 只等快照自己的运行。
+- **CI 脚本**：`scripts/e2e-ci.sh` 在临时仓库里用桩 `gh` 和桩 `ci-watch.sh` 跑（`TestE2ECIScriptChecksDevBase`）；`scripts/ci-watch.sh` 用假的 GitHub CLI `test/fake-gh`（零依赖的 Go 程序，按提交和分支找 CI 运行、看一轮的结论和任务；运行记录是测试写的一份 JSON，脚本运行中也能改。脚本没有用到的调用和 jq 表达式一律报错，改脚本时要一起改它）。`TestCiWatchFindsTheRunThatAnswersForTheTip` 覆盖 CI 无论落在哪个提交上都能找到：最新提交改了代码、一次推送改了代码但最新提交只改文档、纯文档推送、只改 `design/` 的推送、文档压着文档、同一个提交在别的分支上跑过、最新提交自己那一轮优先；`TestCiWatchGivesUpWhenNoRunAnswers` 覆盖等不到时的报错，包括下面提交的那一轮被取消过时不再当成分支有新提交而绕圈；`TestCiWatchFollowsANewerPush` 覆盖等的那一轮被新推送取消后改等新的；`TestCiWatchExactWaitsForTheTipItself` 覆盖 `make e2e-ci` 只等快照自己的运行。
 
 ## 4. e2e
 

@@ -1,0 +1,5304 @@
+{
+  "rev": 1,
+  "blocks": [
+    {
+      "id": "x1mwgxlohrz.1",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 1
+      },
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.2",
+          "text": "模型供应商：转发模型请求、自动同步密钥、网页版一致"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.27",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.28",
+          "text": "M5-B 模型供应商的改进方案。仓库内同步副本："
+        },
+        {
+          "id": "x1mwgxlohrz.52",
+          "text": "docs/plans/provider-proxy-and-key-sync.md",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "x1mwgxlohrz.93",
+          "text": "。状态：已确认（负责人 2026-12-17），之后和修改设备名、设备设置一起开发。"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.135",
+      "type": "blockquote",
+      "children": [
+        {
+          "id": "x1mwgxlohrz.136",
+          "type": "paragraph",
+          "inline": [
+            {
+              "id": "x1mwgxlohrz.137",
+              "text": "注意",
+              "marks": {
+                "bold": true
+              }
+            },
+            {
+              "id": "x1mwgxlohrz.139",
+              "text": "："
+            },
+            {
+              "id": "x1mwgxlohrz.140",
+              "text": "2026-12-17 负责人改定（以本段和仓库 md 为准）",
+              "marks": {
+                "bold": true
+              }
+            },
+            {
+              "id": "x1mwgxlohrz.170",
+              "text": "："
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.171",
+          "type": "list",
+          "attrs": {
+            "kind": "bullet"
+          },
+          "children": [
+            {
+              "id": "x1mwgxlohrz.172",
+              "type": "listItem",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.173",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.174",
+                      "text": "不显示「同步密钥」按钮：密钥"
+                    },
+                    {
+                      "id": "x1mwgxlohrz.188",
+                      "text": "默认自动同步",
+                      "marks": {
+                        "bold": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.194",
+                      "text": "到账号里所有电脑和服务器，改了密钥也自动跟随；服务端只记密钥版本号，不存密钥。"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.233",
+              "type": "listItem",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.234",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.235",
+                      "text": "使用方式默认仍是"
+                    },
+                    {
+                      "id": "x1mwgxlohrz.243",
+                      "text": "经设置供应商的设备转发",
+                      "marks": {
+                        "bold": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.254",
+                      "text": "，可以按设备在路由里手动改为"
+                    },
+                    {
+                      "id": "x1mwgxlohrz.268",
+                      "text": "本机直连",
+                      "marks": {
+                        "bold": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.272",
+                      "text": "。"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.273",
+              "type": "listItem",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.274",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.275",
+                      "text": "新增 PX-7：网页版的「模型供应商」「Agent 配置」与桌面端一致；添加供应商和填写密钥仍只在桌面端（服务端不经手密钥）。"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.338",
+          "type": "paragraph",
+          "inline": [
+            {
+              "id": "x1mwgxlohrz.339",
+              "text": "下文第 4.2 节、接口表里的 "
+            },
+            {
+              "id": "x1mwgxlohrz.355",
+              "text": "sync-key",
+              "marks": {
+                "code": true
+              }
+            },
+            {
+              "id": "x1mwgxlohrz.363",
+              "text": " 和同步按钮已作废；完整细节（同步规则、接口、失败情况、测试）见 "
+            },
+            {
+              "id": "x1mwgxlohrz.396",
+              "text": "docs/plans/provider-proxy-and-key-sync.md",
+              "marks": {
+                "code": true
+              }
+            },
+            {
+              "id": "x1mwgxlohrz.437",
+              "text": "。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.438",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.439",
+          "text": "需要你决定"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.444",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.445",
+          "text": "同步密钥要不要 6 位确认码（决策 0071 第 2 条原计划要）？"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.479",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.480",
+          "text": "选项",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "x1mwgxlohrz.482",
+          "text": "："
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.483",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "x1mwgxlohrz.484",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.485",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.486",
+                  "text": "不要确认码",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.491",
+                  "text": "（推荐，已选）：两台设备都是同账号、双向 TLS 固定公钥；在源设备上主动点击即确认"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.533",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.534",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.535",
+                  "text": "要 6 位确认码：两台设备都要做配对输码界面，接口拆成两步，工作量明显变大"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.572",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.573",
+          "text": "结果",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "x1mwgxlohrz.575",
+          "text": "：已选「不要确认码」（Jinglu Wang，2026-12-17）"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.609",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.610",
+          "text": "补充",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "x1mwgxlohrz.612",
+          "text": "（Claude Code，2026-12-17）：已应用：不要确认码。之后负责人又改定为默认自动同步、无按钮（见文档顶部说明，决策 0108）。"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.684",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.685",
+          "text": "整体方案是否可以开工？"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.696",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.697",
+          "text": "选项",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "x1mwgxlohrz.699",
+          "text": "："
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.700",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "x1mwgxlohrz.701",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.702",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.703",
+                  "text": "可以开工",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.707",
+                  "text": "（推荐，已选）"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.714",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.715",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.716",
+                  "text": "要改，见评论"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.722",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.723",
+          "text": "结果",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "x1mwgxlohrz.725",
+          "text": "：提交时没有改动，按推荐「可以开工」"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.743",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.744",
+          "text": "补充",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "x1mwgxlohrz.746",
+          "text": "（Claude Code，2026-12-17）：已记录：方案定稿，状态改为已确认；开发顺序见 device-settings.md 第 8 节。"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.819",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.820",
+          "text": "1. 背景：为什么改"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.830",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.831",
+          "text": "现在一台没有密钥的设备使用模型供应商时走 "
+        },
+        {
+          "id": "x1mwgxlohrz.852",
+          "text": "via",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "x1mwgxlohrz.855",
+          "text": "：整个 Claude Code 搬到有密钥的设备上运行，文件和命令经 "
+        },
+        {
+          "id": "x1mwgxlohrz.890",
+          "text": "remoteagent",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "x1mwgxlohrz.901",
+          "text": " 的 MCP 工具转回执行设备（M5-A 的 Cindy 式做法）。实际使用中 Agent 不像在本地一样工作："
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.957",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "x1mwgxlohrz.958",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.959",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.960",
+                  "text": "找不到文件",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.965",
+                  "text": "：Claude Code 的工作目录是对方设备上的影子目录（"
+                },
+                {
+                  "id": "x1mwgxlohrz.995",
+                  "text": "~/.rift/remote-runs/…",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.1016",
+                  "text": "），它拼出的绝对路径在执行设备上不存在。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.1036",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.1037",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.1038",
+                  "text": "环境变了",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.1042",
+                  "text": "：系统提示里的系统、目录、git 状态是对方设备的；替代的 "
+                },
+                {
+                  "id": "x1mwgxlohrz.1072",
+                  "text": "Bash",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.1076",
+                  "text": " 每次都是新的 "
+                },
+                {
+                  "id": "x1mwgxlohrz.1084",
+                  "text": "sh -c",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.1089",
+                  "text": "，没有登录 shell 的 PATH，"
+                },
+                {
+                  "id": "x1mwgxlohrz.1108",
+                  "text": "cd",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.1110",
+                  "text": " 不保留，不能后台运行。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.1122",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.1123",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.1124",
+                  "text": "skills 有问题",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.1134",
+                  "text": "：只同步了 "
+                },
+                {
+                  "id": "x1mwgxlohrz.1140",
+                  "text": "CLAUDE.md",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.1149",
+                  "text": "、"
+                },
+                {
+                  "id": "x1mwgxlohrz.1150",
+                  "text": "AGENTS.md",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.1159",
+                  "text": "；"
+                },
+                {
+                  "id": "x1mwgxlohrz.1160",
+                  "text": ".claude/",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.1168",
+                  "text": " 下的 skills、命令、子 Agent、hooks 和本机 MCP 都没有。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.1208",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.1209",
+          "text": "根源是 Agent 进程和文件、命令不在同一台机器上，逐个补替代工具补不完。考虑过的其他做法："
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.1256",
+      "type": "table",
+      "children": [
+        {
+          "id": "x1mwgxlohrz.1257",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.1258",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.1259",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.1260",
+                      "text": "做法"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.1262",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.1263",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.1264",
+                      "text": "结论"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.1266",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.1267",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.1268",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.1269",
+                      "text": "增强 Cindy 式工具转发（路径映射、常驻 shell、对齐内置工具参数）"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.1307",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.1308",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.1309",
+                      "text": "能缓解，但要一直追 Claude Code 内置工具的变化，做不到彻底像本地"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.1347",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.1348",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.1349",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.1350",
+                      "text": "把执行设备的项目挂载到 Agent 设备的同一路径，Bash 经 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.1383",
+                      "text": "CLAUDE_CODE_SHELL_PREFIX",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.1407",
+                      "text": " 转回"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.1410",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.1411",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.1412",
+                      "text": "留作订阅借用的后续方向，需要先验证；macOS 挂载较重"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.1440",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.1441",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.1442",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.1443",
+                      "text": "内嵌 magpie（yetone/magpie）"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.1467",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.1468",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.1469",
+                      "text": "不内嵌：代码全在 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.1478",
+                      "text": "internal/",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.1487",
+                      "text": " 无法当库用，二进制约 95MB 且几乎每天发版；它的 Claude 订阅桥接靠往 Claude Code 注入代码并锁版本，且有服务条款风险；账号、鉴权、遥测与 Rift 重叠"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.1576",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.1577",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.1578",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.1579",
+                      "text": "Agent 在执行设备运行，只转发模型请求；或把密钥同步过去",
+                      "marks": {
+                        "bold": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.1609",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.1610",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.1611",
+                      "text": "采用",
+                      "marks": {
+                        "bold": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.1613",
+                      "text": "（负责人 2026-12-17 确认）。只适用于 API Key 和本地模型，订阅受 OAuth 红线约束不变"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.1668",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.1669",
+          "text": "2. 目标与演示场景"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.1679",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.1680",
+          "text": "API Key 和本地模型这类供应商改成两种方式，"
+        },
+        {
+          "id": "x1mwgxlohrz.1705",
+          "text": "Agent 一律在执行设备上用原版 Claude Code 运行",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "x1mwgxlohrz.1737",
+          "text": "："
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.1738",
+      "type": "list",
+      "attrs": {
+        "kind": "ordered"
+      },
+      "children": [
+        {
+          "id": "x1mwgxlohrz.1739",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.1740",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.1741",
+                  "text": "转发模型请求",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.1747",
+                  "text": "：执行设备没有密钥时，执行设备上的 Claude Code 把模型请求发给本机 riftd，riftd 经设备之间的双向 TLS 连接转给有密钥的设备，由它加上密钥发往供应商。密钥不离开它所在的设备。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.1847",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.1848",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.1849",
+                  "text": "同步密钥",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.1853",
+                  "text": "：用户在有密钥的设备上把密钥发到自己的另一台设备，那台设备从此直接连接供应商。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.1892",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.1893",
+          "text": "演示："
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.1896",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "x1mwgxlohrz.1897",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.1898",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.1899",
+                  "text": "转发：Mac A 上添加「智谱 glm」并填密钥；在 Linux 服务器 B 的项目里新建任务、额度选「智谱 glm」→ Claude Code 在 B 上运行，cwd 是 B 上的项目目录，能用项目里的 skills，"
+                },
+                {
+                  "id": "x1mwgxlohrz.2009",
+                  "text": "Bash",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.2013",
+                  "text": " 用 B 的登录 shell 环境 → 模型请求经 A 发往智谱，B 上任何地方都找不到密钥。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.2060",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.2061",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.2062",
+                  "text": "同步密钥：在 A 的「设置 → 模型供应商 → 智谱 glm」里，B 那一行点「同步密钥」→ B 变成「直接连接」→ A 关机后 B 上的任务照常可用。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.2138",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.2139",
+          "text": "3. 功能点"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.2145",
+      "type": "table",
+      "children": [
+        {
+          "id": "x1mwgxlohrz.2146",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.2147",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.2148",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.2149",
+                      "text": "编号"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.2151",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.2152",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.2153",
+                      "text": "功能点"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.2156",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.2157",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.2158",
+                      "text": "验收标准"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.2162",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.2163",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.2164",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.2165",
+                      "text": "PX-1"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.2169",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.2170",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.2171",
+                      "text": "有密钥的设备提供转发接口"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.2183",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.2184",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.2185",
+                      "text": "远程监听新增 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2192",
+                      "text": "POST /v1/provider-relay/{id}/v1/messages",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2232",
+                      "text": " 和 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2235",
+                      "text": "…/v1/messages/count_tokens",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2261",
+                      "text": "：只接受同账号本人的设备（"
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2274",
+                      "text": "Owner && !Delegated",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2293",
+                      "text": "），本机必须有这个供应商的密钥（"
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2309",
+                      "text": "local_model",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2320",
+                      "text": " 无密钥也可）；请求体原样发往该供应商 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2340",
+                      "text": "base_url",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2348",
+                      "text": " 下对应路径，换上本机密钥，响应（含 SSE 流）边收边回；其他路径 404；被分享用户、代办请求 403；本机没密钥 409「这台设备没有这个供应商的密钥」"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.2427",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.2428",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.2429",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.2430",
+                      "text": "PX-2"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.2434",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.2435",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.2436",
+                      "text": "执行设备本机转发入口"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.2446",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.2447",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.2448",
+                      "text": "riftd 在 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2456",
+                      "text": "127.0.0.1",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2465",
+                      "text": " 随机端口开一个只给 Claude Code 用的入口；每次启动供应商任务分配一个随机令牌，令牌当作 Claude Code 的密钥（经现有 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2536",
+                      "text": "apiKeyHelper",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2548",
+                      "text": "）；令牌只绑“任务 + 供应商”，每个请求都重新解析本机路由找到转发设备，再经 peerlink 发给它的 PX-1（换转发设备立即生效）；令牌不认识 401；路由已不是 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2634",
+                      "text": "via",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2637",
+                      "text": " 时返回错误并结束进程，下一轮按直连启动；进程结束后令牌失效"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.2667",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.2668",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.2669",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.2670",
+                      "text": "PX-3"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.2674",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.2675",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.2676",
+                      "text": "via",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2679",
+                      "text": " 改为转发"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.2684",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.2685",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.2686",
+                      "text": "via",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2689",
+                      "text": " 路由的任务不再在对方设备上开 Agent："
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2711",
+                      "text": "tasks",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2716",
+                      "text": " 在执行设备本机启动 Claude Code，"
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2739",
+                      "text": "ANTHROPIC_BASE_URL",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2757",
+                      "text": " 指向 PX-2 的入口；新建任务选了供应商时不再出现“Agent 设备”；cwd、环境、"
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2802",
+                      "text": ".claude/",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2810",
+                      "text": " 配置全部是执行设备本机的"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.2823",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.2824",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.2825",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.2826",
+                      "text": "PX-4"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.2830",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.2831",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.2832",
+                      "text": "自动同步密钥"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.2838",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.2839",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.2840",
+                      "text": "（已改为自动同步）",
+                      "marks": {
+                        "bold": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2849",
+                      "text": "服务端记 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2854",
+                      "text": "key_revision",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2866",
+                      "text": "；持有当前版本密钥的设备自动推给本账号其他在线的电脑和服务器（"
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2897",
+                      "text": "PUT /v1/provider-key/{id}",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2922",
+                      "text": "，只接受本人的电脑或服务器，不接受网页网关），接收方不改路由。以下为作废的原方案：本地 socket 新增 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.2976",
+                      "text": "POST /v1/providers/{id}/sync-key",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.3008",
+                      "text": "（"
+                    },
+                    {
+                      "id": "x1mwgxlohrz.3009",
+                      "text": "{\"device_id\": \"…\"}",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.3027",
+                      "text": "）：本机必须有密钥，目标必须是本账号的电脑或服务器（不是手机、不是本机），只支持 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.3068",
+                      "text": "api_anthropic",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.3081",
+                      "text": "；本机经 peerlink 调目标设备的远程接口 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.3106",
+                      "text": "PUT /v1/provider-key/{id}",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.3131",
+                      "text": "（"
+                    },
+                    {
+                      "id": "x1mwgxlohrz.3132",
+                      "text": "Owner && !Delegated",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.3151",
+                      "text": "，请求体 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.3156",
+                      "text": "{\"api_key\": \"…\"}",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.3172",
+                      "text": "），目标设备存进自己的 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.3184",
+                      "text": "provider-secrets.json",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.3205",
+                      "text": " 并把自己的路由显式设为 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.3218",
+                      "text": "direct",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.3224",
+                      "text": "；成功后返回最新的供应商视图"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.3238",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.3239",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.3240",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.3241",
+                      "text": "PX-5"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.3245",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.3246",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.3247",
+                      "text": "路由选择与界面"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.3254",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.3255",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.3256",
+                      "text": "（已改）",
+                      "marks": {
+                        "bold": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.3260",
+                      "text": "路由选项「经 X 转发（默认）/ 本机直连 / 不使用」，没有同步按钮；本机直连但还没收到密钥时提示会自动同步。以下为作废的原方案：桌面端「模型供应商」编辑页的设备列表：本机有密钥时，本账号其他电脑和服务器中路由不是显式 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.3371",
+                      "text": "direct",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.3377",
+                      "text": " 的那些行出现「同步密钥」按钮；点击后弹确认（“密钥会保存到那台设备上，之后它直接连接供应商”），成功后这一行变成「直接连接」；“借用某台”的说明改为“模型请求经 X 转发，Agent 在本机运行”"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.3476",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.3477",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.3478",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.3479",
+                      "text": "PX-6"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.3483",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.3484",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.3485",
+                      "text": "移除旧的 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.3490",
+                      "text": "via",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.3493",
+                      "text": " 托管入口"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.3498",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.3499",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.3500",
+                      "text": "删除 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.3503",
+                      "text": "remoteagent",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.3514",
+                      "text": " 打开请求里 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.3521",
+                      "text": "provider_id",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.3532",
+                      "text": " 的处理，不保留新旧版本过渡；已有的旧 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.3552",
+                      "text": "via",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.3555",
+                      "text": " 任务继续发消息时提示“这个任务用的是旧的借用方式，请新建一个任务”；对方是旧版本（新接口返回 404）时提示“X 上的 Rift 版本太旧，请先更新”"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.3631",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.3632",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.3633",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.3634",
+                      "text": "PX-7"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.3638",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.3639",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.3640",
+                      "text": "网页版和桌面端一致"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.3649",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.3650",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.3651",
+                      "text": "网页版供应商页经一台在线的自己的电脑或服务器读写（优先主设备），能看列表和各设备路由、改路由、测试、改名称 / 地址 / 模型、删除；请求里不能带密钥；添加供应商和填写密钥只在桌面端。网页版 Agent 配置能选供应商和它的模型"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.3765",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.3766",
+          "text": "不做的事"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.3770",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "x1mwgxlohrz.3771",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.3772",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.3773",
+                  "text": "本次只做 API Key 和本地模型的转发与同步；订阅（Claude Code 登录、agy 登录）这次不动",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.3827",
+                  "text": "：借用别的设备的订阅暂时仍走现有 "
+                },
+                {
+                  "id": "x1mwgxlohrz.3844",
+                  "text": "remoteagent",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.3855",
+                  "text": "，长期方向见下一节。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.3865",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.3866",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.3867",
+                  "text": "不内嵌 magpie，不做 OpenAI ↔ Anthropic 协议转换。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.3905",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.3906",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.3907",
+                  "text": "不给被分享用户用供应商（沿用 0073 第 7 条）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.3934",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.3935",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.3936",
+                  "text": "主设备离线时其他设备不自动改用本机直连，提示用户手动改。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.3964",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.3965",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.3966",
+                  "text": "local_model",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.3977",
+                  "text": " 不能同步密钥（地址是 home 设备的回环地址），只能转发。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.4008",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.4009",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.4010",
+                  "text": "手机端供应商页不改。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.4020",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.4021",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.4022",
+                  "text": "不做多级转发：PX-1 只用本机密钥直接发往供应商。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.4048",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.4049",
+          "text": "长期方向：订阅共享"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.4058",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.4059",
+          "text": "负责人 2026-12-17 确认：短期只实现 API Key 的转发和同步；长期仍要支持订阅（Claude Code 登录等）跨设备共享，在两条路线中选一条，届时另写方案："
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.4146",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "x1mwgxlohrz.4147",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.4148",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.4149",
+                  "text": "Cindy 路线",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.4157",
+                  "text": "：Agent 跑在订阅所在的设备上，文件和命令转回执行设备。要做到“像本地一样”，需要补齐路径映射、执行设备环境说明、与内置工具对齐的替代工具、常驻 shell、同步 "
+                },
+                {
+                  "id": "x1mwgxlohrz.4241",
+                  "text": ".claude/",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.4249",
+                  "text": " 配置；或改成把项目挂载到同一路径，Bash 经 "
+                },
+                {
+                  "id": "x1mwgxlohrz.4274",
+                  "text": "CLAUDE_CODE_SHELL_PREFIX",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.4298",
+                  "text": " 转回执行设备（需先验证）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.4312",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.4313",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.4314",
+                  "text": "magpie 路线",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.4323",
+                  "text": "：订阅所在设备上运行 magpie（或自研同类桥接），由真正的 "
+                },
+                {
+                  "id": "x1mwgxlohrz.4355",
+                  "text": "claude",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.4361",
+                  "text": " 回答，执行设备上的 Claude Code 的工具经 MCP 桥接回来。体验最接近本地，但要调整 OAuth 红线（执行设备会设置 "
+                },
+                {
+                  "id": "x1mwgxlohrz.4428",
+                  "text": "ANTHROPIC_BASE_URL",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.4446",
+                  "text": "，凭证仍不离开订阅所在设备），并承担服务条款风险和对 magpie / Claude Code 版本的依赖。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.4500",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.4501",
+          "text": "本次的设计为长期方向留好位置：PX-2 的本机入口和 PX-1 的设备间转发与模型协议无关，将来走 magpie 路线时可以把转发目标换成订阅设备上的桥接。"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.4579",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.4580",
+          "text": "4. 技术方案"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.4587",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.4588",
+          "text": "4.1 转发流程"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.4596",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.4597",
+          "text": "执行设备 B 没有密钥，A 有："
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.4613",
+      "type": "codeBlock",
+      "attrs": {
+        "language": "mermaid"
+      },
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.4614",
+          "text": "sequenceDiagram\n  participant CC as B 上的 Claude Code\n  participant RB as B 的 riftd（本机入口）\n  participant RA as A 的 riftd（PX-1）\n  participant P as 供应商\n  CC->>RB: POST 127.0.0.1:port/v1/messages（x-api-key=令牌）\n  RB->>RB: 令牌 → 任务 + 供应商；解析路由得到转发设备 A\n  RB->>RA: peerlink 双向 TLS：POST /v1/provider-relay/{id}/v1/messages\n  RA->>RA: auth.Remote：同账号本人设备；读本机密钥\n  RA->>P: POST {base_url}/v1/messages（x-api-key=A 的密钥）\n  P-->>RA: SSE 流\n  RA-->>RB: 原样流回\n  RB-->>CC: 原样流回"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.5067",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.5068",
+          "text": "4.2 同步密钥流程（已作废，改为自动同步，见顶部说明）"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.5096",
+      "type": "codeBlock",
+      "attrs": {
+        "language": "mermaid"
+      },
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.5097",
+          "text": "sequenceDiagram\n  participant D as A 的桌面端\n  participant RA as A 的 riftd\n  participant RB as B 的 riftd\n  participant S as rift-server\n  D->>RA: 本地 socket POST /v1/providers/{id}/sync-key {device_id: B}\n  RA->>RB: peerlink 双向 TLS：PUT /v1/provider-key/{id} {api_key}\n  RB->>RB: Secrets.Set；SetRoute(B, direct)\n  RB->>S: PUT /v1/provider-routes（只有模式，没有密钥）\n  RB-->>RA: 200\n  RA-->>D: 最新 ProviderView"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.5491",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.5492",
+          "text": "4.3 协议和接口"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.5501",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.5502",
+          "text": "internal/protocol/provider.go",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "x1mwgxlohrz.5531",
+          "text": " 新增两个类型（只新增，"
+        },
+        {
+          "id": "x1mwgxlohrz.5543",
+          "text": "protocol.Version",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "x1mwgxlohrz.5559",
+          "text": " 不变），"
+        },
+        {
+          "id": "x1mwgxlohrz.5564",
+          "text": "shared/types.ts",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "x1mwgxlohrz.5579",
+          "text": " 同步："
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.5583",
+      "type": "codeBlock",
+      "attrs": {
+        "language": "go"
+      },
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.5584",
+          "text": "// SyncProviderKeyRequest asks this device to send its key for a provider to another device of the account.\ntype SyncProviderKeyRequest struct {\n    DeviceID string `json:\"device_id\"`\n}\n\n// ProviderKeyPush is the body of PUT /v1/provider-key/{id} between two devices of one account.\ntype ProviderKeyPush struct {\n    APIKey string `json:\"api_key\"`\n}"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.5933",
+      "type": "table",
+      "children": [
+        {
+          "id": "x1mwgxlohrz.5934",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.5935",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.5936",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.5937",
+                      "text": "接口"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.5939",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.5940",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.5941",
+                      "text": "监听"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.5943",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.5944",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.5945",
+                      "text": "鉴权"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.5947",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.5948",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.5949",
+                      "text": "说明"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.5951",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.5952",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.5953",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.5954",
+                      "text": "POST /v1/provider-relay/{id}/v1/messages",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.5994",
+                      "text": "、"
+                    },
+                    {
+                      "id": "x1mwgxlohrz.5995",
+                      "text": "…/count_tokens",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.6009",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.6010",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.6011",
+                      "text": "远程"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.6013",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.6014",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.6015",
+                      "text": "Owner && !Delegated",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.6034",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.6035",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.6036",
+                      "text": "PX-1；请求体上限 32 MiB；响应头只回传 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6061",
+                      "text": "Content-Type",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6073",
+                      "text": "、"
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6074",
+                      "text": "request-id",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6084",
+                      "text": "、"
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6085",
+                      "text": "anthropic-*",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6096",
+                      "text": "、"
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6097",
+                      "text": "retry-after",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6108",
+                      "text": "、"
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6109",
+                      "text": "x-ratelimit-*",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.6122",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.6123",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.6124",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.6125",
+                      "text": "POST /v1/providers/{id}/sync-key",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.6157",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.6158",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.6159",
+                      "text": "本地 socket"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.6168",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.6169",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.6170",
+                      "text": "设备主人"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.6174",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.6175",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.6176",
+                      "text": "PX-4 发起；404 供应商不存在；409 本机没有密钥 / 是 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6210",
+                      "text": "local_model",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6221",
+                      "text": " / 目标是手机或本机；502 目标不在线或拒绝"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.6245",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.6246",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.6247",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.6248",
+                      "text": "PUT /v1/provider-key/{id}",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.6273",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.6274",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.6275",
+                      "text": "远程"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.6277",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.6278",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.6279",
+                      "text": "Owner && !Delegated",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.6298",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.6299",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.6300",
+                      "text": "PX-4 接收；严格解码；密钥为空 400；供应商不存在 404；类型不是 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6338",
+                      "text": "api_anthropic",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6351",
+                      "text": " 409"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.6355",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.6356",
+          "text": "执行设备本机入口（PX-2）是单独的 "
+        },
+        {
+          "id": "x1mwgxlohrz.6375",
+          "text": "http.Server",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "x1mwgxlohrz.6386",
+          "text": "，只绑 "
+        },
+        {
+          "id": "x1mwgxlohrz.6390",
+          "text": "127.0.0.1:0",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "x1mwgxlohrz.6401",
+          "text": "，只认两条 Messages 路径，按 "
+        },
+        {
+          "id": "x1mwgxlohrz.6421",
+          "text": "x-api-key",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "x1mwgxlohrz.6430",
+          "text": "（或 "
+        },
+        {
+          "id": "x1mwgxlohrz.6433",
+          "text": "Authorization: Bearer",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "x1mwgxlohrz.6454",
+          "text": "）里的令牌查表。"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.6462",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.6463",
+          "text": "4.4 数据存储"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.6471",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "x1mwgxlohrz.6472",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.6473",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.6474",
+                  "text": "不新增表、不改服务端：路由仍是 "
+                },
+                {
+                  "id": "x1mwgxlohrz.6490",
+                  "text": "direct",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.6496",
+                  "text": " / "
+                },
+                {
+                  "id": "x1mwgxlohrz.6499",
+                  "text": "via",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.6502",
+                  "text": " / "
+                },
+                {
+                  "id": "x1mwgxlohrz.6505",
+                  "text": "off",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.6508",
+                  "text": "，"
+                },
+                {
+                  "id": "x1mwgxlohrz.6509",
+                  "text": "via",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.6512",
+                  "text": " 的含义从“Agent 在那台设备跑”改为“模型请求经那台设备转发”。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.6547",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.6548",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.6549",
+                  "text": "同步过来的密钥与手填的一样存在 "
+                },
+                {
+                  "id": "x1mwgxlohrz.6565",
+                  "text": "provider-secrets.json",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.6586",
+                  "text": "（0600），退出登录时清空。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.6601",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.6602",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.6603",
+                  "text": "转发令牌只在内存里，riftd 重启即失效。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.6625",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.6626",
+          "text": "4.5 模块改动"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.6634",
+      "type": "table",
+      "children": [
+        {
+          "id": "x1mwgxlohrz.6635",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.6636",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.6637",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.6638",
+                      "text": "包 / 目录"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.6644",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.6645",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.6646",
+                      "text": "改动"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.6648",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.6649",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.6650",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.6651",
+                      "text": "internal/providers",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.6669",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.6670",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.6671",
+                      "text": "新增 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6674",
+                      "text": "relay.go",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6682",
+                      "text": "：PX-1 转发处理（复用 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6696",
+                      "text": "probe.go",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6704",
+                      "text": " 不跟随重定向、只发往 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6716",
+                      "text": "base_url",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6724",
+                      "text": " 的规则）、PX-2 本机入口和令牌表；"
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6744",
+                      "text": "Launch",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6750",
+                      "text": " 的 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6753",
+                      "text": "via",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6756",
+                      "text": " 分支返回指向本机入口的 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6769",
+                      "text": "Env",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6772",
+                      "text": "；新增 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6776",
+                      "text": "SyncKey",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6783",
+                      "text": "、"
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6784",
+                      "text": "ReceiveKey",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.6794",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.6795",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.6796",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.6797",
+                      "text": "internal/api",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.6809",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.6810",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.6811",
+                      "text": "远程挂载 PX-1 和 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6823",
+                      "text": "PUT /v1/provider-key/{id}",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6848",
+                      "text": "；本地挂载 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6854",
+                      "text": "sync-key",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.6862",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.6863",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.6864",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.6865",
+                      "text": "internal/tasks",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.6879",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.6880",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.6881",
+                      "text": "providerDevice",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6895",
+                      "text": " 不再返回转发设备；"
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6905",
+                      "text": "spec",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6909",
+                      "text": " 对 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6912",
+                      "text": "via",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6915",
+                      "text": " 也在本机启动（"
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6923",
+                      "text": "CustomProvider=true",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6942",
+                      "text": "）；进程结束释放令牌；旧任务按 PX-6 提示新建"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.6967",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.6968",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.6969",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.6970",
+                      "text": "cmd/riftd",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.6979",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.6980",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.6981",
+                      "text": "把 peerlink 拨号器交给 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.6998",
+                      "text": "providers",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.7007",
+                      "text": "；启动本机入口"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.7014",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.7015",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.7016",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.7017",
+                      "text": "internal/remoteagent",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.7037",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.7038",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.7039",
+                      "text": "删除 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.7042",
+                      "text": "HostOptions.Provider",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.7062",
+                      "text": " 和打开请求里 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.7070",
+                      "text": "provider_id",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.7081",
+                      "text": " 的处理"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.7085",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.7086",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.7087",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.7088",
+                      "text": "desktop/",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.7096",
+                      "text": "、"
+                    },
+                    {
+                      "id": "x1mwgxlohrz.7097",
+                      "text": "shared/providers.ts",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.7116",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.7117",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.7118",
+                      "text": "PX-5；新建任务页选了供应商后去掉“Agent 设备”逻辑"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.7148",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.7149",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.7150",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.7151",
+                      "text": "mobile/",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.7158",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.7159",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.7160",
+                      "text": "新建任务页同上；不加同步按钮"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.7174",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.7175",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.7176",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.7177",
+                      "text": "test/fake-anthropic",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.7196",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.7197",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.7198",
+                      "text": "记录收到的 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.7204",
+                      "text": "x-api-key",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.7213",
+                      "text": "，供集成测试断言发往供应商的是 A 的密钥"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.7234",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.7235",
+          "text": "4.6 安全"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.7241",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "x1mwgxlohrz.7242",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.7243",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.7244",
+                  "text": "OAuth 红线",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.7252",
+                  "text": "：订阅任务不经过这里；"
+                },
+                {
+                  "id": "x1mwgxlohrz.7263",
+                  "text": "CustomProvider=false",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.7283",
+                  "text": " 时禁止 "
+                },
+                {
+                  "id": "x1mwgxlohrz.7288",
+                  "text": "ANTHROPIC_BASE_URL",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.7306",
+                  "text": " 的现有单测保留。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.7315",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.7316",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.7317",
+                  "text": "转发时密钥不离开设备",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.7327",
+                  "text": "：B 上的 Claude Code 只拿到转发令牌；A 发往供应商前删掉请求里的 "
+                },
+                {
+                  "id": "x1mwgxlohrz.7368",
+                  "text": "x-api-key",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.7377",
+                  "text": "、"
+                },
+                {
+                  "id": "x1mwgxlohrz.7378",
+                  "text": "Authorization",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.7391",
+                  "text": "，再填本机密钥；令牌不跨设备、不进日志。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.7411",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.7412",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.7413",
+                  "text": "同步密钥",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.7417",
+                  "text": "是唯一让密钥跨设备的路径：只在用户在有密钥的设备上主动点击时发生；走 peerlink 双向 TLS 1.3（经服务端中转时也端到端加密，决策 0048）；对方必须是同账号本人的电脑或服务器；与 0071 第 2 条“同账号设备间点对点传 Key，仅限 API Key”一致。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.7555",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.7556",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.7557",
+                  "text": "远程接口",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.7561",
+                  "text": "都经 "
+                },
+                {
+                  "id": "x1mwgxlohrz.7564",
+                  "text": "auth.Remote",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.7575",
+                  "text": "，只放行 "
+                },
+                {
+                  "id": "x1mwgxlohrz.7580",
+                  "text": "Owner && !Delegated",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.7599",
+                  "text": "。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.7600",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.7601",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.7602",
+                  "text": "不成为开放代理",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.7609",
+                  "text": "：PX-1 只发往同步下来的 "
+                },
+                {
+                  "id": "x1mwgxlohrz.7624",
+                  "text": "base_url",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.7632",
+                  "text": "、不跟随重定向、只有两条路径；PX-2 只绑回环地址且必须带有效令牌。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.7667",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.7668",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.7669",
+                  "text": "日志",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.7671",
+                  "text": "只记供应商 id、状态码、耗时。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.7687",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.7688",
+          "text": "4.7 失败和边界情况"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.7699",
+      "type": "table",
+      "children": [
+        {
+          "id": "x1mwgxlohrz.7700",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.7701",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.7702",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.7703",
+                      "text": "情况"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.7705",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.7706",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.7707",
+                      "text": "行为"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.7709",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.7710",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.7711",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.7712",
+                      "text": "转发设备离线"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.7718",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.7719",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.7720",
+                      "text": "本机入口返回 529 和 Anthropic 格式错误“转发设备 X 不在线”；Claude Code 按自己的逻辑重试，任务界面显示原因"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.7789",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.7790",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.7791",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.7792",
+                      "text": "转发设备的密钥被删"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.7801",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.7802",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.7803",
+                      "text": "PX-1 返回 409，本机入口转成 Anthropic 格式错误，消息原样带出"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.7843",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.7844",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.7845",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.7846",
+                      "text": "任务进行中换了转发设备"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.7857",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.7858",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.7859",
+                      "text": "下一个模型请求就走新设备"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.7871",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.7872",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.7873",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.7874",
+                      "text": "任务进行中从 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.7881",
+                      "text": "via",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.7884",
+                      "text": " 改成 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.7888",
+                      "text": "direct",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.7894",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.7895",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.7896",
+                      "text": "本机入口返回错误并结束进程，下一次发消息按直连重新启动（"
+                    },
+                    {
+                      "id": "x1mwgxlohrz.7924",
+                      "text": "--resume",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.7932",
+                      "text": " 续上会话），不用新建任务"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.7945",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.7946",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.7947",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.7948",
+                      "text": "流中途断开"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.7953",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.7954",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.7955",
+                      "text": "断开连接，Claude Code 按网络错误重试"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.7979",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.7980",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.7981",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.7982",
+                      "text": "同步时目标离线"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.7989",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.7990",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.7991",
+                      "text": "502「X 不在线，稍后再试」，本机不改任何东西"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.8015",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.8016",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8017",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8018",
+                      "text": "对方 riftd 版本旧"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8030",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8031",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8032",
+                      "text": "404 时提示“X 上的 Rift 版本太旧，请先更新”"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.8060",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.8061",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8062",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8063",
+                      "text": "执行设备没装 Claude Code"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8081",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8082",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8083",
+                      "text": "与本机任务相同，提示安装（决策 0099）"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.8104",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.8105",
+          "text": "5. 测试计划"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.8112",
+      "type": "table",
+      "children": [
+        {
+          "id": "x1mwgxlohrz.8113",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.8114",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8115",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8116",
+                      "text": "功能点"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8119",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8120",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8121",
+                      "text": "单测"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8123",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8124",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8125",
+                      "text": "集成测试 / 人工"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.8134",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.8135",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8136",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8137",
+                      "text": "PX-1"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8141",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8142",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8143",
+                      "text": "请求体和 SSE 原样转发、密钥替换、响应头过滤；本机没密钥 409、上游错误原样返回、重定向不跟随；非 Owner、Delegated、未知路径被拒"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8218",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8219",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8220",
+                      "text": "—"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.8221",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.8222",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8223",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8224",
+                      "text": "PX-2"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8228",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8229",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8230",
+                      "text": "令牌查表转发；拨号失败转成 Anthropic 错误；无令牌、未知令牌、释放后的令牌被拒"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8274",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8275",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8276",
+                      "text": "—"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.8277",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.8278",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8279",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8280",
+                      "text": "PX-3"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8284",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8285",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8286",
+                      "text": "via",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.8289",
+                      "text": " 在本机启动、"
+                    },
+                    {
+                      "id": "x1mwgxlohrz.8296",
+                      "text": "Env",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.8299",
+                      "text": " 指向本机入口、不调用 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.8311",
+                      "text": "RemoteAgent",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.8322",
+                      "text": "；路由变 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.8327",
+                      "text": "direct",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.8333",
+                      "text": " 后下一轮改直连"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8341",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8342",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8343",
+                      "text": "两个 riftd + "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.8354",
+                      "text": "fake-anthropic",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.8368",
+                      "text": " + 假 claude：B 上的任务完成一轮，供应商收到 A 的密钥，B 的数据目录和进程环境里找不到它；人工在真机 Mac + Linux 服务器跑演示"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.8445",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.8446",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8447",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8448",
+                      "text": "PX-4"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8452",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8453",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8454",
+                      "text": "存密钥并设 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.8460",
+                      "text": "direct",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.8466",
+                      "text": "；目标离线 502、无密钥 409、"
+                    },
+                    {
+                      "id": "x1mwgxlohrz.8484",
+                      "text": "local_model",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.8495",
+                      "text": " 409；目标是手机或本机、远程 PUT 非 Owner / Delegated 403、未知字段 400"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8548",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8549",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8550",
+                      "text": "两个 riftd：A 同步后 B 直接连接 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.8572",
+                      "text": "fake-anthropic",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.8586",
+                      "text": " 成功"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.8589",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.8590",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8591",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8592",
+                      "text": "PX-5"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8596",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8597",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8598",
+                      "text": "shared/providers.ts",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.8617",
+                      "text": "：何时显示「同步密钥」"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8628",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8629",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8630",
+                      "text": "e2e（CI）：点「同步密钥」后该行变「直接连接」"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.8655",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.8656",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8657",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8658",
+                      "text": "PX-6"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8662",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8663",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8664",
+                      "text": "旧 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.8666",
+                      "text": "via",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.8669",
+                      "text": " 任务发消息返回提示"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8679",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8680",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8681",
+                      "text": "—"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.8682",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.8683",
+          "text": "安全红线测试：订阅任务进程环境没有 "
+        },
+        {
+          "id": "x1mwgxlohrz.8701",
+          "text": "ANTHROPIC_BASE_URL",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "x1mwgxlohrz.8719",
+          "text": "（保留）；新增“转发任务的进程环境和 "
+        },
+        {
+          "id": "x1mwgxlohrz.8738",
+          "text": "--settings",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "x1mwgxlohrz.8748",
+          "text": " 里只有令牌、没有真实密钥”。"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.8763",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.8764",
+          "text": "6. 确认项"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.8770",
+      "type": "table",
+      "children": [
+        {
+          "id": "x1mwgxlohrz.8771",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.8772",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8773",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8774",
+                      "text": "#"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8775",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8776",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8777",
+                      "text": "问题"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8779",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8780",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8781",
+                      "text": "级别"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8783",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8784",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8785",
+                      "text": "结论"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.8787",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.8788",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8789",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8790",
+                      "text": "1"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8791",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8792",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8793",
+                      "text": "供应商的 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.8798",
+                      "text": "via",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.8801",
+                      "text": " 改成“只转发模型请求”"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8813",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8814",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8815",
+                      "text": "重要"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8817",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8818",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8819",
+                      "text": "负责人确认（2026-12-17）：转发 + 同步密钥两种 → 决策 0107"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.8858",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.8859",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8860",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8861",
+                      "text": "2"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8862",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8863",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8864",
+                      "text": "同步密钥是否要 6 位确认码"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8878",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8879",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8880",
+                      "text": "重要"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8882",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8883",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8884",
+                      "text": "负责人确认（2026-12-17）：不要 → 决策 0108"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.8914",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.8915",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8916",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8917",
+                      "text": "3"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8918",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8919",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8920",
+                      "text": "同步后源设备改了密钥是否自动更新"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8936",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8937",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8938",
+                      "text": "一般"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8940",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8941",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8942",
+                      "text": "我的判断：不自动，再点一次同步"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.8957",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.8958",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8959",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8960",
+                      "text": "4"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8961",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8962",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8963",
+                      "text": "已有的旧 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.8968",
+                      "text": "via",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.8971",
+                      "text": " 任务"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8974",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8975",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8976",
+                      "text": "一般"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8978",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8979",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8980",
+                      "text": "我的判断：提示新建，不迁移"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.8993",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.8994",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8995",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8996",
+                      "text": "5"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.8997",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.8998",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.8999",
+                      "text": "本机入口用单独回环端口，不复用调试端口"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.9018",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.9019",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.9020",
+                      "text": "一般"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.9022",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.9023",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.9024",
+                      "text": "我的判断：单独端口（调试端口挂的是完整 API）"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.9048",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.9049",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.9050",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.9051",
+                      "text": "6"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.9052",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.9053",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.9054",
+                      "text": "界面怎么判断对方有没有密钥"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.9067",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.9068",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.9069",
+                      "text": "一般"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.9071",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.9072",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.9073",
+                      "text": "我的判断：用对方路由是否显式 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.9088",
+                      "text": "direct",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.9094",
+                      "text": " 近似，不改服务端"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.9103",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.9104",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.9105",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.9106",
+                      "text": "7"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.9107",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.9108",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.9109",
+                      "text": "新旧版本混用"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.9115",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.9116",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.9117",
+                      "text": "一般"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "x1mwgxlohrz.9119",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "x1mwgxlohrz.9120",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "x1mwgxlohrz.9121",
+                      "text": "我的判断：不兼容旧的 "
+                    },
+                    {
+                      "id": "x1mwgxlohrz.9132",
+                      "text": "via",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "x1mwgxlohrz.9135",
+                      "text": " 托管，直接删除并提示“版本太旧”"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.9152",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "x1mwgxlohrz.9153",
+          "text": "7. 对长期文档的影响"
+        }
+      ]
+    },
+    {
+      "id": "x1mwgxlohrz.9164",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "x1mwgxlohrz.9165",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.9166",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.9167",
+                  "text": "新增决策 0107（"
+                },
+                {
+                  "id": "x1mwgxlohrz.9177",
+                  "text": "via",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.9180",
+                  "text": " 改为转发，部分取代 0073 第 9 条）、0108（同步密钥）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.9214",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.9215",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.9216",
+                  "text": "docs/design/accounts-and-devices.md",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.9251",
+                  "text": " 4.6：供应商任务的 Agent 一律在执行设备运行。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x1mwgxlohrz.9279",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "x1mwgxlohrz.9280",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "x1mwgxlohrz.9281",
+                  "text": "docs/product/requirements.md",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.9309",
+                  "text": " 第 7 节、"
+                },
+                {
+                  "id": "x1mwgxlohrz.9316",
+                  "text": "docs/product/milestones.md",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "x1mwgxlohrz.9342",
+                  "text": " M5-B 各补一条。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,934 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>A · 按状态分组</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./_ryugi.css">
+<link rel="stylesheet" href="./pages/tokens.css">
+<link rel="stylesheet" href="./pages/app.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+
+  .pico { display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; border-radius: var(--radius-micro); color: var(--color-cta-text); font: 600 10px/1 var(--font-body); }
+  .pico.t0 { background: var(--color-auto); } .pico.t1 { background: var(--color-done); } .pico.t2 { background: var(--color-awaiting); } .pico.t3 { background: var(--color-attention); } .pico.t4 { background: var(--color-text-secondary); }
+
+/* round 2: forms, settings rows, banners, qr */
+.group-h { font: 600 13px/18px var(--font-body); color: var(--color-text-secondary); margin: var(--space-xl) 0 var(--space-sm); }
+.group { background: var(--color-surface); border: 0.5px solid var(--color-separator); border-radius: var(--radius-container); overflow: hidden; }
+.gr { display: flex; align-items: center; gap: var(--space-md); min-height: 48px; padding: 0 var(--space-md) 0 var(--space-lg); font: var(--type-body-small); }
+.gr + .gr { border-top: 0.5px solid var(--color-separator); }
+.gr .v { margin-left: auto; color: var(--color-text-tertiary); font: var(--type-footnote); white-space: nowrap; }
+.gr .v.mono { font-family: var(--font-mono); }
+.gr .chev { color: var(--color-text-tertiary); }
+.gr.tall { padding-top: var(--space-md); padding-bottom: var(--space-md); align-items: flex-start; }
+.gr .meta { font: var(--type-caption); color: var(--color-text-tertiary); margin-top: 2px; }
+.gr.danger { color: var(--color-error); justify-content: center; }
+.avatar { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--color-fill); font: 600 15px/20px var(--font-body); color: var(--color-text); }
+.avatar.lg { width: 52px; height: 52px; font-size: 20px; }
+.badge { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--radius-micro); background: var(--color-fill); font: 500 11px/16px var(--font-body); color: var(--color-text-secondary); margin-left: 6px; vertical-align: 2px; }
+.note { display: grid; grid-template-columns: 18px 1fr; gap: var(--space-sm); padding: var(--space-md); border-radius: var(--radius-container); background: var(--color-code); font: var(--type-footnote); color: var(--color-text-secondary); }
+.note ryugi-icon { color: var(--color-attention); margin-top: 1px; }
+.banner { display: flex; align-items: center; gap: var(--space-sm); margin: 0 var(--space-lg) var(--space-md); padding: 10px var(--space-md); border-radius: var(--radius-container); background: var(--color-surface); border: 0.5px solid var(--color-separator); font: var(--type-footnote); color: var(--color-text-secondary); }
+.banner b { color: var(--color-text); font-weight: 600; }
+.banner .r { margin-left: auto; color: var(--color-text); font-weight: 600; }
+.stale { opacity: 0.5; pointer-events: none; }
+.input { display: flex; align-items: center; height: 48px; padding: 0 var(--space-lg); background: var(--color-surface); border: 0.5px solid var(--color-separator); border-radius: var(--radius-container); font: var(--type-body); }
+.input.focus { border-color: var(--color-text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-text) 10%, transparent); }
+.input .caret { width: 2px; height: 20px; background: var(--color-text); margin-left: 1px; }
+.input .ph { color: var(--color-text-tertiary); }
+.qr { width: 168px; height: 168px; padding: 10px; background: #fff; border-radius: var(--radius-container); border: 0.5px solid var(--color-separator); }
+.qr svg { display: block; width: 100%; height: 100%; }
+.mark { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--color-cta); color: var(--color-cta-text); }
+.wordmark { font: 700 22px/28px var(--font-body); letter-spacing: -0.3px; }
+.codebox { display: flex; gap: 8px; }
+.codebox span { width: 44px; height: 52px; display: grid; place-items: center; border-radius: var(--radius-control); background: var(--color-surface); border: 0.5px solid var(--color-separator); font: 600 22px/28px var(--font-mono); }
+.codebox span.cur { border-color: var(--color-text); }
+.tag-v11 { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--radius-micro); background: color-mix(in srgb, var(--color-auto) 14%, transparent); color: var(--color-auto); font: 600 11px/16px var(--font-body); }
+
+@scope (.ryugi-mockup) {
+/* The device around a mockup and the token sheet. Scoped to .ryugi-mockup at build time, so
+   :scope is each element's root. Everything on the screen is the product's own CSS. */
+
+/* Products set --color-* and --font-* in pages/tokens.css: light on :root, dark on
+   [data-appearance="dark"]; the fallbacks are the HIG system values. */
+:scope {
+  --ryugi-font: var(
+    --font-body,
+    -apple-system,
+    BlinkMacSystemFont,
+    'SF Pro Text',
+    'PingFang SC',
+    system-ui,
+    sans-serif
+  );
+  --ryugi-bg: var(--color-bg, #f2f2f7);
+  --ryugi-surface: var(--color-surface, #fff);
+  --ryugi-text: var(--color-text, #000);
+  --ryugi-secondary: var(--color-text-secondary, rgba(60, 60, 67, 0.6));
+  --ryugi-separator: var(--color-separator, rgba(60, 60, 67, 0.29));
+  --ryugi-fill: var(--color-fill, rgba(120, 120, 128, 0.12));
+  --ryugi-accent: var(--color-accent, #007aff);
+  color: var(--ryugi-text);
+  font-family: var(--ryugi-font);
+  -webkit-font-smoothing: antialiased;
+}
+:scope[data-appearance='dark'] {
+  --ryugi-bg: var(--color-bg, #000);
+  --ryugi-surface: var(--color-surface, #1c1c1e);
+  --ryugi-text: var(--color-text, #fff);
+  --ryugi-secondary: var(--color-text-secondary, rgba(235, 235, 245, 0.6));
+  --ryugi-separator: var(--color-separator, rgba(84, 84, 88, 0.6));
+  --ryugi-fill: var(--color-fill, rgba(118, 118, 128, 0.24));
+  --ryugi-accent: var(--color-accent, #0a84ff);
+}
+:scope:is(ryugi-token-sheet) {
+  display: block;
+}
+
+/* Phone frame: iPhone 17 / 17 Pro in points. The safe areas stay when parts are hidden. */
+:scope:is(ryugi-ios-shell) {
+  display: inline-block;
+  vertical-align: top;
+  --safe-top: 62px;
+  --safe-bottom: 34px;
+  --ryugi-island-top: 14px;
+  --ryugi-island-width: 126px;
+  --ryugi-island-height: 37px;
+}
+.ryugi-bezel {
+  width: 442px;
+  height: 914px;
+  padding: 20px;
+  border-radius: 82px;
+  background: #1c1c1e;
+  box-shadow:
+    inset 0 0 0 2px #3a3a3c,
+    inset 0 0 0 6px #111;
+  box-sizing: border-box;
+}
+.ryugi-screen {
+  position: relative;
+  width: 402px;
+  height: 874px;
+  overflow: hidden;
+  border-radius: 62px;
+  background: var(--ryugi-bg);
+  color: var(--ryugi-text);
+  font-size: 17px;
+  line-height: 22px;
+}
+.ryugi-screen-content {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  padding-top: var(--safe-top);
+  box-sizing: border-box;
+}
+/* Time and icons each sit centred over the screen width beside the island. */
+.ryugi-status {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--safe-top);
+  display: grid;
+  grid-template-columns: 1fr var(--ryugi-island-width) 1fr;
+  align-items: start;
+  font: 600 17px/22px var(--ryugi-font);
+  letter-spacing: -0.4px;
+  font-variant-numeric: tabular-nums;
+  z-index: 20;
+  pointer-events: none;
+}
+.ryugi-status-time {
+  justify-self: center;
+  margin-top: calc(var(--ryugi-island-top) + (var(--ryugi-island-height) - 22px) / 2);
+}
+.ryugi-status-icons {
+  justify-self: center;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: calc(var(--ryugi-island-top) + (var(--ryugi-island-height) - 13px) / 2);
+}
+.ryugi-glyph {
+  display: block;
+}
+.ryugi-island {
+  position: absolute;
+  top: var(--ryugi-island-top);
+  left: 50%;
+  width: var(--ryugi-island-width);
+  height: var(--ryugi-island-height);
+  margin-left: calc(var(--ryugi-island-width) / -2);
+  border-radius: 999px;
+  background: #000;
+  z-index: 40;
+}
+.ryugi-home-indicator {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  width: 144px;
+  height: 5px;
+  margin-left: -72px;
+  border-radius: 999px;
+  background: var(--ryugi-text);
+  z-index: 40;
+  pointer-events: none;
+}
+
+/* Token sheet: neutral chrome around the product's own values. */
+.ryugi-tokens {
+  display: grid;
+  gap: 28px;
+  font:
+    13px/18px system-ui,
+    -apple-system,
+    sans-serif;
+  color: var(--ryugi-text);
+}
+.ryugi-token-group > h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ryugi-secondary);
+}
+.ryugi-token-row {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 16px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 0.5px solid var(--ryugi-separator);
+}
+.ryugi-token-name code {
+  font:
+    500 12px/16px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+}
+.ryugi-token-use,
+.ryugi-token-board,
+.ryugi-token-mode {
+  color: var(--ryugi-secondary);
+}
+.ryugi-token-board {
+  font-size: 11px;
+}
+.ryugi-token-cells {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+.ryugi-token-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.ryugi-token-meta {
+  display: grid;
+  gap: 2px;
+}
+.ryugi-token-value {
+  font:
+    11px/14px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  color: var(--ryugi-secondary);
+  overflow-wrap: anywhere;
+}
+.ryugi-token-swatch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 56px;
+  height: 40px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 0.5px rgba(127, 127, 127, 0.4);
+  font:
+    600 17px/1 system-ui,
+    sans-serif;
+}
+.ryugi-token-light,
+.ryugi-token-dark {
+  width: 250px;
+}
+.ryugi-token-light .ryugi-token-swatch {
+  background-color: #fff;
+  outline: 4px solid #fff;
+}
+.ryugi-token-dark .ryugi-token-swatch {
+  background-color: #000;
+  outline: 4px solid #000;
+}
+.ryugi-token-contrast {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ryugi-token-fail {
+  color: #d70015;
+}
+.ryugi-token-error {
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(255, 59, 48, 0.12);
+  color: #d70015;
+}
+.ryugi-token-type {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.ryugi-token-sample {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ryugi-token-bar {
+  height: 12px;
+  border-radius: 2px;
+  background: var(--ryugi-accent);
+}
+.ryugi-token-radius,
+.ryugi-token-size,
+.ryugi-token-shadow {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  background: var(--ryugi-surface);
+  box-shadow: inset 0 0 0 1px var(--ryugi-separator);
+}
+.ryugi-token-size {
+  background: var(--ryugi-fill);
+}
+.ryugi-token-shadow {
+  width: 72px;
+  border-radius: 12px;
+  margin: 8px;
+}
+.ryugi-token-track {
+  position: relative;
+  flex: none;
+  width: 160px;
+  height: 28px;
+  border-radius: 14px;
+  background: var(--ryugi-fill);
+  cursor: pointer;
+}
+.ryugi-token-dot {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--ryugi-accent);
+}
+.ryugi-token-moved .ryugi-token-dot {
+  transform: translateX(132px);
+}
+
+/* iOS controls: the switch, segmented control and slider iOS draws itself, so a mockup does not
+   hand-draw them. At rest the knob is a frosted pill; pressed, dragged or travelling it opens
+   into clear glass that magnifies what lies beneath. */
+:scope:is(ryugi-ios-switch, ryugi-ios-segmented, ryugi-ios-slider) {
+  --ryugi-ios-track: #c6c5c9;
+  --ryugi-ios-segmented-bg: rgba(0, 0, 0, 0.05);
+  --ryugi-ios-segmented-highlight: #fff;
+}
+:scope:is(ryugi-ios-switch, ryugi-ios-segmented, ryugi-ios-slider)[data-appearance='dark'] {
+  --ryugi-ios-track: #34353b;
+  --ryugi-ios-segmented-bg: rgba(255, 255, 255, 0.08);
+  --ryugi-ios-segmented-highlight: #404040;
+}
+.ryugi-ios-lens {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  overflow: hidden;
+  isolation: isolate;
+  pointer-events: none;
+}
+.ryugi-ios-lens > * {
+  position: absolute;
+  border-radius: inherit;
+}
+.ryugi-ios-lens-glass,
+.ryugi-ios-lens-frost,
+.ryugi-ios-lens-rim {
+  inset: 0;
+}
+.ryugi-ios-lens-glass {
+  background: rgba(255, 255, 255, 0.02);
+  -webkit-backdrop-filter: blur(0.6px) saturate(1.8) brightness(1.06);
+  backdrop-filter: blur(0.6px) saturate(1.8) brightness(1.06);
+}
+.ryugi-ios-lens-frost {
+  background: radial-gradient(110% 130% at 50% 35%, #fff 52%, #e9ebef 100%);
+}
+.ryugi-ios-lens-view {
+  left: 0;
+  top: 0;
+  border-radius: 0;
+}
+.ryugi-ios-lens-rim {
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.6),
+    inset 1.5px 2px 1.5px -1px rgba(255, 255, 255, 0.95),
+    inset -1.5px -2px 1.5px -1px rgba(255, 255, 255, 0.55),
+    inset 0 0 6px rgba(255, 255, 255, 0.18),
+    inset 0 -8px 12px -10px rgba(0, 0, 0, 0.22);
+}
+
+:scope:is(ryugi-ios-switch) {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  vertical-align: middle;
+}
+:scope:is(ryugi-ios-switch)[disabled] {
+  opacity: 0.4;
+}
+.ryugi-ios-switch {
+  position: relative;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
+}
+.ryugi-ios-switch:disabled {
+  cursor: not-allowed;
+}
+.ryugi-ios-switch:focus-visible {
+  outline: 2px solid var(--ryugi-accent);
+  outline-offset: 2px;
+}
+.ryugi-ios-switch-track,
+.ryugi-ios-switch-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+}
+.ryugi-ios-lens-view > .ryugi-ios-switch-track,
+.ryugi-ios-lens-view > .ryugi-ios-switch-fill {
+  inset: 0 auto auto 0;
+}
+.ryugi-ios-switch-track {
+  background: var(--ryugi-ios-track);
+}
+.ryugi-ios-switch-fill {
+  background: var(--ryugi-ios-on, var(--ryugi-accent));
+}
+.ryugi-ios-switch-label {
+  display: grid;
+  cursor: pointer;
+  user-select: none;
+}
+.ryugi-ios-switch-title {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+}
+.ryugi-ios-switch-description {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ryugi-secondary);
+}
+
+:scope:is(ryugi-ios-segmented) {
+  display: inline-block;
+  vertical-align: middle;
+}
+:scope:is(ryugi-ios-segmented)[block] {
+  display: block;
+}
+.ryugi-ios-segmented {
+  position: relative;
+  isolation: isolate;
+  display: inline-block;
+  vertical-align: middle;
+  border-radius: 999px;
+}
+.ryugi-ios-segmented-options {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--ryugi-ios-segmented-bg);
+  touch-action: none;
+}
+:scope[block] .ryugi-ios-segmented {
+  display: block;
+}
+:scope[block] .ryugi-ios-segmented-options {
+  display: flex;
+}
+:scope[block] .ryugi-ios-segment {
+  flex: 1;
+}
+.ryugi-ios-segment {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--ryugi-secondary);
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+  transition: color 0.2s;
+}
+.ryugi-ios-segment[aria-checked='true'],
+.ryugi-ios-segment:hover {
+  color: var(--ryugi-text);
+}
+.ryugi-ios-segmented-options[data-traveling] .ryugi-ios-segment[aria-checked='true'] {
+  color: var(--ryugi-secondary);
+}
+.ryugi-ios-segment:focus-visible {
+  box-shadow: 0 0 0 2px var(--ryugi-accent);
+}
+.ryugi-ios-segmented:has(.ryugi-ios-segment[aria-checked='true']:focus-visible) .ryugi-ios-lens {
+  outline: 2px solid var(--ryugi-accent);
+}
+.ryugi-ios-segmented-options[data-size='sm'] .ryugi-ios-segment {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+.ryugi-ios-segmented-options[data-size='md'] .ryugi-ios-segment {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.ryugi-ios-segmented-options[data-size='lg'] .ryugi-ios-segment {
+  height: 40px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+.ryugi-ios-segmented-highlight {
+  background: var(--ryugi-ios-segmented-highlight);
+}
+.ryugi-ios-segmented-copy {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin: 0;
+  background: none;
+  pointer-events: none;
+}
+.ryugi-ios-segmented-copy .ryugi-ios-segment {
+  color: var(--ryugi-text);
+  transition: none;
+}
+.ryugi-ios-segmented-copy-bg {
+  left: 0;
+  top: 0;
+  border-radius: 999px;
+  background: var(--ryugi-ios-segmented-bg);
+}
+
+:scope:is(ryugi-ios-slider) {
+  display: grid;
+  gap: 8px;
+}
+.ryugi-ios-slider-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 4px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+}
+.ryugi-ios-slider-value {
+  color: var(--ryugi-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.ryugi-ios-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--ryugi-secondary);
+}
+.ryugi-ios-slider-area {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  border-radius: 999px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+}
+.ryugi-ios-slider-area:active {
+  cursor: grabbing;
+}
+.ryugi-ios-slider-area:focus-visible {
+  outline: 2px solid var(--ryugi-accent);
+  outline-offset: 4px;
+}
+.ryugi-ios-slider-track,
+.ryugi-ios-slider-fill {
+  position: absolute;
+  left: 0;
+  border-radius: 999px;
+}
+.ryugi-ios-slider-area > .ryugi-ios-slider-track {
+  right: 0;
+}
+.ryugi-ios-slider-track {
+  background: var(--ryugi-ios-track);
+}
+.ryugi-ios-slider-fill {
+  background: var(--ryugi-ios-on, var(--ryugi-accent));
+}
+
+/* The iOS 27 system keyboard, measured on an iPhone 17 simulator in points. */
+:scope:is(ryugi-ios-keyboard) {
+  --ryugi-kb-bg: #e2e3e8;
+  --ryugi-kb-key: #fff;
+  --ryugi-kb-pressed: #c9cace;
+  --ryugi-kb-label: #000;
+  --ryugi-kb-mark: #8e8e93;
+  --ryugi-kb-suggestion: #4a4a4c;
+  --ryugi-kb-separator: #d3d4d9;
+  --ryugi-kb-more-separator: rgba(0, 0, 0, 0.2);
+  --ryugi-kb-selected: #f7f8fa;
+  --ryugi-kb-send: #007aff;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: block;
+}
+:scope:is(ryugi-ios-keyboard)[data-appearance='dark'] {
+  --ryugi-kb-bg: #373737;
+  --ryugi-kb-key: #575757;
+  --ryugi-kb-pressed: #3f3f3f;
+  --ryugi-kb-label: #fff;
+  --ryugi-kb-mark: #9a9a9f;
+  --ryugi-kb-suggestion: #acacac;
+  --ryugi-kb-separator: #48484b;
+  --ryugi-kb-more-separator: rgba(255, 255, 255, 0.22);
+  --ryugi-kb-selected: #575757;
+  --ryugi-kb-send: #0a84ff;
+}
+.ryugi-keyboard-accessory {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+}
+.ryugi-keyboard {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 25px 25px 0 0;
+  background: var(--ryugi-kb-bg);
+  color: var(--ryugi-kb-label);
+  font-family: var(--ryugi-font);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ryugi-keyboard svg {
+  display: block;
+}
+.ryugi-keyboard-bar {
+  display: flex;
+  height: 44px;
+}
+:scope[data-input='pinyin'] .ryugi-keyboard-bar {
+  height: 45px;
+}
+.ryugi-keyboard-suggestion {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 18px;
+  line-height: 24px;
+  color: var(--ryugi-kb-suggestion);
+}
+.ryugi-keyboard-suggestion + .ryugi-keyboard-suggestion::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 13px;
+  bottom: 7px;
+  width: 1px;
+  background: var(--ryugi-kb-separator);
+}
+.ryugi-keyboard-candidates {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 15px;
+  padding: 5.5px 0 0 7px;
+  overflow: hidden;
+}
+.ryugi-keyboard-candidate {
+  flex: none;
+  height: 37px;
+  padding: 0 3px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11px;
+  font-size: 20px;
+  white-space: nowrap;
+}
+.ryugi-keyboard-candidate[data-selected] {
+  background: var(--ryugi-kb-selected);
+}
+.ryugi-keyboard-more {
+  position: relative;
+  flex: none;
+  width: 45px;
+  display: grid;
+  place-items: center;
+}
+.ryugi-keyboard-more::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 1px;
+  width: 1px;
+  background: var(--ryugi-kb-more-separator);
+}
+.ryugi-keyboard-keys {
+  display: grid;
+  row-gap: 11px;
+  padding: 8px 6.5px 0;
+}
+.ryugi-keyboard-row {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  height: 43px;
+}
+.ryugi-keyboard-row:nth-child(3) {
+  justify-content: space-between;
+}
+.ryugi-keyboard-group {
+  display: flex;
+  gap: 6px;
+  width: 270.5px;
+}
+:scope[data-input='pinyin'] .ryugi-keyboard[data-layout='numbers'] .ryugi-keyboard-group {
+  width: 280.5px;
+}
+.ryugi-key {
+  position: relative;
+  flex: none;
+  width: 33.5px;
+  height: 43px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8.5px;
+  background: var(--ryugi-kb-key);
+  color: var(--ryugi-kb-label);
+  padding-bottom: 2px;
+  box-sizing: border-box;
+  font-size: 22px;
+  line-height: 1;
+}
+.ryugi-key:active {
+  background: var(--ryugi-kb-pressed);
+}
+.ryugi-keyboard-group > .ryugi-key {
+  flex: 1;
+  width: auto;
+}
+:scope[data-case='lower'] .ryugi-key[data-letter] {
+  padding-bottom: 5px;
+  font-size: 23px;
+}
+.ryugi-key:is([data-key='shift'], [data-key='delete'], [data-key='symbols']) {
+  width: 45px;
+}
+.ryugi-key:is([data-key='mode'], [data-key='emoji']) {
+  width: 43px;
+}
+.ryugi-key[data-key='mode'] {
+  font-size: 18px;
+}
+.ryugi-key[data-key='symbols'] {
+  font-size: 13px;
+  letter-spacing: 0.5px;
+}
+.ryugi-key[data-key='space'] {
+  flex: 1;
+}
+.ryugi-key[data-key='return'] {
+  width: 92.5px;
+}
+.ryugi-key[data-variant='send'] {
+  background: var(--ryugi-kb-send);
+  color: #fff;
+}
+.ryugi-keyboard-mark {
+  position: absolute;
+  right: 4.5px;
+  bottom: 5px;
+  font-size: 13px;
+  line-height: 13px;
+  font-stretch: condensed;
+  color: var(--ryugi-kb-mark);
+}
+.ryugi-keyboard-globe,
+.ryugi-keyboard-dictation {
+  position: absolute;
+  bottom: 26.5px;
+}
+.ryugi-keyboard-globe {
+  left: 29.5px;
+}
+.ryugi-keyboard-dictation {
+  right: 32.5px;
+  bottom: 26px;
+}
+}
+
+</style>
+</helmet>
+<ryugi-ios-shell class="ryugi-mockup" data-appearance="light"><div class="ryugi-screen"><div class="ryugi-screen-content">
+  <div class="screen">
+    <div class="nav">
+      <span class="nav-title">任务</span>
+      <span class="glass">
+        <span><ryugi-icon symbol="magnifyingglass" name="search" size="20" aria-hidden="true" style="height: 18px; width: 20px;" data-symbol="magnifyingglass"><span class="ryugi-sym ryugi-sym-magnifyingglass-16"></span></ryugi-icon></span>
+        <span><ryugi-icon symbol="line.3.horizontal.decrease" name="list-filter" size="20" aria-hidden="true" style="height: 12px; width: 20px;" data-symbol="line.3.horizontal.decrease"><span class="ryugi-sym ryugi-sym-line-3-horizontal-decrease-16"></span></ryugi-icon></span>
+      </span>
+    </div>
+    <div class="nav-sub">3 台设备在线 · 2 个任务在等你</div>
+
+    <div class="scroll">
+      <div class="section-h" style="margin-top:4px;color:var(--color-text);font:600 15px/20px var(--font-body)"><ryugi-icon name="chevron-down" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m6 9 6 6 6-6"></path></svg></ryugi-icon>mbp</div>
+      <div class="section-h" title="/Users/jinglu/code/rift" style="margin-top:var(--space-sm);font-weight:500"><ryugi-icon name="chevron-down" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m6 9 6 6 6-6"></path></svg></ryugi-icon><span class="pico t2" style="margin-right:6px">R</span>Rift</div>
+      <div class="await">
+        <span class="dot awaiting"><i></i></span>
+        <div>
+          <div class="row-title">修复断线重连后事件重复推送</div>
+          <div class="ask-label">请求执行命令</div>
+          <div class="ask">go test ./internal/stream/... -run TestReplay</div>
+          <div class="actions">
+            <button class="btn primary"><ryugi-icon name="check" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M20 6 9 17l-5-5"></path></svg></ryugi-icon>批准</button>
+            <button class="btn secondary">拒绝</button>
+            <button class="btn ghost">查看</button>
+          </div>
+          <div class="row-meta">
+            <span class="chip">CC</span>
+            <span class="route"><ryugi-icon name="laptop" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z"></path><path d="M20.054 15.987H3.946"></path></svg></ryugi-icon>mbp</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="list" style="margin-top:var(--space-sm)">
+        <div class="row compact"><span class="dot done"><ryugi-icon name="check" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M20 6 9 17l-5-5"></path></svg></ryugi-icon></span><div class="row-title">给 riftd 加 systemd 服务文件</div><span class="row-time">11:40</span></div>
+        <div class="row compact"><span class="dot done"><ryugi-icon name="check" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M20 6 9 17l-5-5"></path></svg></ryugi-icon></span><div class="row-title">整理 Claude Code stream-json 事件类型</div><span class="row-time">10:05</span></div>
+        <div class="row compact"><span class="dot done"><ryugi-icon name="check" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M20 6 9 17l-5-5"></path></svg></ryugi-icon></span><div class="row-title">SQLite 事件表加递增序号</div><span class="row-time">08:31</span></div>
+      </div>
+
+      <div class="section-h" title="/Users/jinglu/code/rift-flutter" style="margin-top:var(--space-sm);font-weight:500"><ryugi-icon name="chevron-down" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m6 9 6 6 6-6"></path></svg></ryugi-icon><span class="pico t0" style="margin-right:6px">R</span>rift-flutter</div>
+      <div class="list">
+        <div class="row">
+          <span class="dot"><span class="spinner"></span></span>
+          <div style="min-width:0">
+            <div class="row-title">Flutter 端接入 tsnet 登录</div>
+            <div class="row-line">正在编辑 lib/net/tailnet_client.dart</div>
+            <div class="row-meta">
+              <span class="chip">agy</span>
+              <span class="route"><ryugi-icon name="laptop" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z"></path><path d="M20.054 15.987H3.946"></path></svg></ryugi-icon>mbp</span>
+            </div>
+          </div>
+          <span class="row-time">6 分钟</span>
+        </div>
+      </div>
+
+      <div class="section-h" style="color:var(--color-text);font:600 15px/20px var(--font-body)"><ryugi-icon name="chevron-down" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m6 9 6 6 6-6"></path></svg></ryugi-icon>gpu-box</div>
+      <div class="section-h" title="/home/jinglu/rift" style="margin-top:var(--space-sm);font-weight:500"><ryugi-icon name="chevron-down" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m6 9 6 6 6-6"></path></svg></ryugi-icon><span class="pico t2" style="margin-right:6px">R</span>Rift</div>
+      <div class="list">
+        <div class="row">
+          <span class="dot"><span class="spinner"></span></span>
+          <div style="min-width:0">
+            <div class="row-title">排查 nightly 构建失败</div>
+            <div class="row-line">运行 make build-linux，已输出 1,204 行</div>
+            <div class="row-meta">
+              <span class="chip">CC</span>
+              <span class="route"><ryugi-icon name="server" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"></rect><rect width="20" height="8" x="2" y="14" rx="2" ry="2"></rect><line x1="6" x2="6.01" y1="6" y2="6"></line><line x1="6" x2="6.01" y1="18" y2="18"></line></svg></ryugi-icon>gpu-box<span class="via">← 额度 mbp</span></span>
+            </div>
+          </div>
+          <span class="row-time">23 分钟</span>
+        </div>
+      </div>
+
+      <div class="section-h" style="color:var(--color-text);font:600 15px/20px var(--font-body)"><ryugi-icon name="chevron-down" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m6 9 6 6 6-6"></path></svg></ryugi-icon>dev-sg</div>
+      <div class="section-h" title="/srv/regress" style="margin-top:var(--space-sm);font-weight:500"><ryugi-icon name="chevron-down" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m6 9 6 6 6-6"></path></svg></ryugi-icon><span class="pico t3" style="margin-right:6px">R</span>regress</div>
+      <div class="list">
+        <div class="row">
+          <span class="dot error"><ryugi-icon name="circle-alert" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><circle cx="12" cy="12" r="10"></circle><line x1="12" x2="12" y1="8" y2="12"></line><line x1="12" x2="12.01" y1="16" y2="16"></line></svg></ryugi-icon></span>
+          <div style="min-width:0">
+            <div class="row-title">升级 Claude Code 后跑回归测试</div>
+            <div class="row-line">CLI 退出：OAuth token 已过期，请在 dev-sg 上重新执行 setup-token</div>
+            <div class="row-meta">
+              <span class="chip">CC</span>
+              <span class="route"><ryugi-icon name="server" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"></rect><rect width="20" height="8" x="2" y="14" rx="2" ry="2"></rect><line x1="6" x2="6.01" y1="6" y2="6"></line><line x1="6" x2="6.01" y1="18" y2="18"></line></svg></ryugi-icon>dev-sg</span>
+            </div>
+          </div>
+          <span class="row-time">09:12</span>
+        </div>
+      </div>
+
+      <div class="section-h" style="color:var(--color-text);font:600 15px/20px var(--font-body)"><ryugi-icon name="chevron-right" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m9 18 6-6-6-6"></path></svg></ryugi-icon>lin-mbp <span class="count tnum" style="margin-left:auto;padding:0 8px;border-radius:9999px;background:var(--color-awaiting);color:#fff">等你处理 1</span></div>
+    </div>
+
+    <div class="dock">
+      <div class="tabs">
+        <span class="tab on"><ryugi-icon name="list-todo" size="18" aria-hidden="true" style="height: 18px; width: 18px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M13 5h8"></path><path d="M13 12h8"></path><path d="M13 19h8"></path><path d="m3 17 2 2 4-4"></path><rect x="3" y="4" width="6" height="6" rx="1"></rect></svg></ryugi-icon>任务</span>
+        <span class="tab"><ryugi-icon name="server" size="18" aria-hidden="true" style="height: 18px; width: 18px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"></rect><rect width="20" height="8" x="2" y="14" rx="2" ry="2"></rect><line x1="6" x2="6.01" y1="6" y2="6"></line><line x1="6" x2="6.01" y1="18" y2="18"></line></svg></ryugi-icon>设备</span>
+        <span class="tab"><ryugi-icon name="settings" size="18" aria-hidden="true" style="height: 18px; width: 18px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"></path><circle cx="12" cy="12" r="3"></circle></svg></ryugi-icon></span>
+      </div>
+      <span class="fab" aria-label="新建任务"><ryugi-icon symbol="plus" name="plus" size="24" aria-hidden="true" style="height: 19px; width: 21px;" data-symbol="plus"><span class="ryugi-sym ryugi-sym-plus-19"></span></ryugi-icon></span>
+    </div>
+  </div>
+</div><div class="ryugi-status"><span class="ryugi-status-time">9:41</span><span></span><span class="ryugi-status-icons"><svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor" class="ryugi-glyph" data-glyph="signal" aria-hidden="true"><rect y="7.8" width="3.2" height="3.6" rx="1"></rect><rect x="4.8" y="5.6" width="3.2" height="5.8" rx="1"></rect><rect x="9.6" y="3.2" width="3.2" height="8.2" rx="1"></rect><rect x="14.4" y=".4" width="3.2" height="11" rx="1"></rect></svg><svg width="17" height="12" viewBox="0 0 17 12" fill="currentColor" class="ryugi-glyph" data-glyph="wifi" aria-hidden="true"><path d="M8.5 11.4L6.31 9.21A3.1 3.1 0 0 1 10.69 9.21ZM3.69 6.59A6.8 6.8 0 0 1 13.31 6.59L12.25 7.65A5.3 5.3 0 0 0 4.75 7.65ZM1.08 3.98A10.5 10.5 0 0 1 15.92 3.98L14.86 5.04A9 9 0 0 0 2.14 5.04Z" stroke="currentColor" stroke-linejoin="round"></path></svg><svg width="27" height="13" viewBox="0 0 27 13" class="ryugi-glyph" data-glyph="battery" aria-hidden="true"><rect x=".5" y=".5" width="23.5" height="12" rx="3.8" fill="none" stroke="currentColor" stroke-opacity=".35"></rect><rect x="2" y="2" width="20.5" height="9" rx="2.4" fill="currentColor"></rect><path d="M25.5 4.4v4.2c.9-.3 1.5-1.1 1.5-2.1s-.6-1.8-1.5-2.1z" fill="currentColor" fill-opacity=".4"></path></svg></span></div><div class="ryugi-island"></div><div class="ryugi-home-indicator"></div></div></ryugi-ios-shell>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":402,"height":874}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

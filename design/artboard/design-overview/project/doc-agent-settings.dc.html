@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>文档 · agent-settings-by-agent</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./_ryugi.css">
+<link rel="stylesheet" href="./pages/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+
+  html, body { margin: 0; background: var(--color-bg); color: var(--color-text); font-family: var(--font-body); }
+  .card { padding: 32px 36px 36px; }
+  .top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .chip { font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: var(--radius-pill); background: var(--color-fill); color: var(--color-text-secondary); }
+  .chip.done { color: var(--color-done); background: var(--color-diff-add); }
+  .id { font-family: var(--font-mono); font-size: 12px; color: var(--color-text-tertiary); }
+  h1 { font-size: 22px; line-height: 30px; margin: 0 0 8px; font-weight: 600; }
+  .goal { font-size: 14px; line-height: 22px; color: var(--color-text-secondary); margin: 0 0 20px; }
+  h2 { font-size: 12px; letter-spacing: .04em; color: var(--color-text-tertiary); font-weight: 500; margin: 20px 0 8px; }
+  ul { margin: 0; padding-left: 18px; }
+  li { font-size: 14px; line-height: 22px; margin: 2px 0; }
+  .meta { display: grid; grid-template-columns: 72px 1fr; gap: 6px 12px; font-size: 13px; line-height: 20px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--color-separator); }
+  .meta dt { color: var(--color-text-tertiary); }
+  .meta dd { margin: 0; }
+  code { font-family: var(--font-mono); font-size: 12px; background: var(--color-code); padding: 1px 5px; border-radius: var(--radius-micro); }
+
+</style>
+</helmet>
+<div class="card" id="card"><div class="top"><span class="chip done">已实现（2026-12-18，决策 0123）</span><span class="id">document/agent-settings-by-agent</span></div><h1>Agent 配置按 Agent 分，对话时随时选 Agent 和模型</h1><p class="goal">去掉“Agent + 额度 + 模型”组合：输入框里直接选 Agent 和模型，设置里每个 Agent 一页管模型、启动环境、技能和 MCP。</p><h2>已定</h2><ul><li>输入框一个「Agent · 模型」按钮，两栏菜单：左 Agent，右按额度分组的模型；「Agent 设备」并入额度分组</li><li>新建任务记住上次选的；用不了时换成 Agent 的默认模型并说明</li><li>运行中只能换同 Agent、同额度的模型，别的灰着，可以用它新开任务</li><li>设置页左边 Agent 列表、右边详情，带设备切换；默认模型、默认推理强度、菜单里显示的模型跟账号走</li><li>技能库每台设备一份、按 Agent 启用；宿主机开关也按 Agent</li><li>组合这一版就删，服务端旧接口回 410 请升级桌面端</li></ul><dl class="meta"><dt>技术方案</dt><dd>docs/plans/agent-settings.md · 决策 0123</dd><dt>界面</dt><dd>「桌面端 · 任务」新建任务里的「Agent · 模型」菜单，「桌面端 · 设置」的 Agent 配置</dd></dl></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":640,"height":486}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

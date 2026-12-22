@@ -1,0 +1,94 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-22T08:50:24Z"
+  },
+  "title": "技能和 MCP",
+  "launch": {
+    "view": "canvas",
+    "page": "main"
+  },
+  "pages": [
+    {
+      "id": "main",
+      "name": "技能和 MCP"
+    }
+  ],
+  "boards": {
+    "ext-local.dc.html": {
+      "x": 0,
+      "y": 587,
+      "w": 1280,
+      "h": 1000,
+      "title": "本机：开关默认关；列表里有启用开关、来源、哪些 Agent 能用；来源没了的标出来",
+      "page": "main"
+    },
+    "ext-other.dc.html": {
+      "x": 1360,
+      "y": 587,
+      "w": 1280,
+      "h": 900,
+      "title": "家里的 4090：开关已打开；从 mbp 复制来的写“复制自 mbp”",
+      "page": "main"
+    },
+    "ext-scan.dc.html": {
+      "x": 0,
+      "y": 2019,
+      "w": 1280,
+      "h": 1000,
+      "title": "扫描本机：按 Agent 和来源分组，已导入的置灰，读不了的写原因",
+      "page": "main"
+    },
+    "ext-from.dc.html": {
+      "x": 1360,
+      "y": 2019,
+      "w": 1280,
+      "h": 1000,
+      "title": "从其他设备导入：先选设备；MCP 带环境变量时写明会一起复制",
+      "page": "main"
+    }
+  },
+  "order": [
+    "ext-local.dc.html",
+    "ext-other.dc.html",
+    "ext-scan.dc.html",
+    "ext-from.dc.html"
+  ],
+  "notes": {
+    "g-ext-pages": {
+      "kind": "section",
+      "x": -40,
+      "y": 547,
+      "w": 2720,
+      "h": 1080,
+      "name": "设备页的「技能和 MCP」",
+      "page": "main"
+    },
+    "g-ext-dialogs": {
+      "kind": "section",
+      "x": -40,
+      "y": 1979,
+      "w": 2720,
+      "h": 1080,
+      "name": "导入",
+      "page": "main"
+    },
+    "t-round-ext": {
+      "x": 0,
+      "y": 0,
+      "w": 720,
+      "text": "技能和 MCP（方案 docs/plans/agent-extensions.md）\n\n已定：Rift 启动的 Agent 默认只加载这里配置的技能和 MCP，加上项目里自带的；宿主机上 Agent 自己装的默认不加载，在这台设备的页面里打开开关才加载。扫描本机导入的是链接，从其他设备导入的是复制（MCP 的环境变量一起复制）。放在单台设备页里，紧跟「Agent」，样式沿用设置页改版第 2 轮。有意见直接在画板上评论。",
+      "bold": false,
+      "page": "main"
+    },
+    "s-why-ext": {
+      "x": 2768,
+      "y": 587,
+      "w": 480,
+      "text": "我的判断：技能和 MCP 分两小节；每行右边是能用的 Agent、启用开关、更多操作（移除）。停用的灰掉但留着，不用重新导入。开关的说明里写出本机装了多少插件，让人知道关掉了什么。“扫描本机”“从其他设备导入…”放在小节标题右边。被分享的设备不显示这一节。",
+      "page": "main"
+    }
+  },
+  "designSystems": []
+}

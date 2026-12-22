@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>设备详情 · 并入 Agent 列表行内展开启动环境</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./_ryugi.css">
+<link rel="stylesheet" href="./pages/tokens.css">
+<link rel="stylesheet" href="./pages/agent-env/shared.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+
+  .env-drawer {
+    border-top: 0.5px solid var(--color-separator);
+    background: color-mix(in srgb, var(--color-fill) 22%, var(--color-surface));
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .env-drawer.hidden { display: none; }
+
+</style>
+</helmet>
+<div class="win">
+  <aside class="snav" data-on="devices"><div class="lights"><i></i><i></i><i></i></div><div class="snav-back"><ryugi-icon name="arrow-left" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m12 19-7-7 7-7"></path><path d="M19 12H5"></path></svg></ryugi-icon><span>返回任务</span></div><div class="snav-h">设置</div><div class="snav-find"><ryugi-icon name="search" size="13" aria-hidden="true" style="height: 13px; width: 13px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg></ryugi-icon><span>搜索设置</span></div><nav class="snav-list"><div class="snav-i"><ryugi-icon name="sliders-horizontal" size="15" aria-hidden="true" style="height: 15px; width: 15px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M10 5H3"></path><path d="M12 19H3"></path><path d="M14 3v4"></path><path d="M16 17v4"></path><path d="M21 12h-9"></path><path d="M21 19h-5"></path><path d="M21 5h-7"></path><path d="M8 10v4"></path><path d="M8 12H3"></path></svg></ryugi-icon><span>通用</span></div><div class="snav-i"><ryugi-icon name="folder" size="15" aria-hidden="true" style="height: 15px; width: 15px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path></svg></ryugi-icon><span>项目</span></div><div class="snav-i on"><ryugi-icon name="monitor" size="15" aria-hidden="true" style="height: 15px; width: 15px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><rect width="20" height="14" x="2" y="3" rx="2"></rect><line x1="8" x2="16" y1="21" y2="21"></line><line x1="12" x2="12" y1="17" y2="21"></line></svg></ryugi-icon><span>设备</span><span class="m">2 台在线</span></div><div class="snav-i"><ryugi-icon name="bot" size="15" aria-hidden="true" style="height: 15px; width: 15px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M12 8V4H8"></path><rect width="16" height="12" x="4" y="8" rx="2"></rect><path d="M2 14h2"></path><path d="M20 14h2"></path><path d="M15 13v2"></path><path d="M9 13v2"></path></svg></ryugi-icon><span>Agent 配置</span></div><div class="snav-i"><ryugi-icon name="plug" size="15" aria-hidden="true" style="height: 15px; width: 15px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M12 22v-5"></path><path d="M15 8V2"></path><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"></path><path d="M9 8V2"></path></svg></ryugi-icon><span>模型供应商</span></div><div class="snav-sep"></div><div class="snav-i"><ryugi-icon name="circle-user" size="15" aria-hidden="true" style="height: 15px; width: 15px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="10" r="3"></circle><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"></path></svg></ryugi-icon><span>账号</span></div><div class="snav-i"><ryugi-icon name="users" size="15" aria-hidden="true" style="height: 15px; width: 15px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><path d="M16 3.128a4 4 0 0 1 0 7.744"></path><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><circle cx="9" cy="7" r="4"></circle></svg></ryugi-icon><span>用户</span></div><div class="snav-sep"></div><div class="snav-i"><ryugi-icon name="info" size="15" aria-hidden="true" style="height: 15px; width: 15px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg></ryugi-icon><span>关于</span></div></nav><div class="snav-foot">⌘, 打开设置 · Esc 返回</div></aside>
+  <main class="main">
+    <div class="head">
+      <button class="crumb" type="button"><ryugi-icon name="chevron-left" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m15 18-6-6 6-6"></path></svg></ryugi-icon>设备</button>
+      <span class="title">mbp</span>
+      <span class="sub">本机</span>
+    </div>
+    <div class="page">
+      <div class="inner">
+        <div class="grp">
+          <div class="gr">
+            <i class="nd"></i>
+            <span>在线</span>
+            <span class="v">macOS · 本机</span>
+          </div>
+          <div class="gr">
+            <div class="meters">
+              <div><div class="ml">CPU<b>23%</b></div><div class="barm"><i style="width:23%"></i></div></div>
+              <div><div class="ml">内存<b>18/36G</b></div><div class="barm"><i style="width:50%"></i></div></div>
+              <div><div class="ml">磁盘<b>61%</b></div><div class="barm"><i style="width:61%"></i></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="gh">Agent 与默认启动环境</div>
+        <div class="grp">
+          <div class="gr">
+            <span>Claude Code</span>
+            <span class="meta mono">2.1.3</span>
+            <span class="bdg ok">已配启动环境</span>
+            <span class="v ok-tag">已登录</span>
+            <button type="button" class="btn ghost sm" id="tog-c">
+              收起环境<ryugi-icon name="chevron-down" size="13" aria-hidden="true" style="height: 13px; width: 13px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m6 9 6 6 6-6"></path></svg></ryugi-icon>
+            </button>
+          </div>
+          <div class="env-drawer" id="box-c">
+            <div class="pfield">
+              <label for="c-ta">Claude Code 默认启动环境（Shell 脚本）</label>
+              <textarea id="c-ta" class="ta" rows="3" spellcheck="false" style="">export HTTPS_PROXY=http://127.0.0.1:7890
+export NO_PROXY=localhost,127.0.0.1</textarea>
+              <div class="meta">仅注入导出的环境变量；内容不进日志与事件流。项目默认继承此脚本。</div>
+            </div>
+            <div class="row">
+              <button type="button" class="btn primary sm">保存</button>
+              <button type="button" class="btn outline sm"><ryugi-icon name="play" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"></path></svg></ryugi-icon>测试</button>
+              <span class="meta">已保存</span>
+            </div>
+            <div class="test-res">
+              <div class="test-head">
+                <span class="bdg ok"><ryugi-icon name="check" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M20 6 9 17l-5-5"></path></svg></ryugi-icon>通过 · 退出码 0</span>
+                <span class="meta tnum">0.14s</span>
+                <span class="priv"><ryugi-icon name="lock" size="11" aria-hidden="true" style="height: 11px; width: 11px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></ryugi-icon>仅显示变量名</span>
+              </div>
+              <div class="chips">
+                <span class="vchip add">+ HTTPS_PROXY</span>
+                <span class="vchip add">+ NO_PROXY</span>
+                <span class="vchip mod">~ PATH</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="gr">
+            <span>Antigravity</span>
+            <span class="meta mono">0.9.4</span>
+            <span class="bdg">未配置环境</span>
+            <span class="v ok-tag">已登录</span>
+            <button type="button" class="btn ghost sm" id="tog-a">
+              配置环境<ryugi-icon name="chevron-right" size="13" aria-hidden="true" style="height: 13px; width: 13px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m9 18 6-6-6-6"></path></svg></ryugi-icon>
+            </button>
+          </div>
+          <div class="env-drawer hidden" id="box-a">
+            <div class="pfield">
+              <label for="a-ta">Antigravity 默认启动环境（Shell 脚本）</label>
+              <textarea id="a-ta" class="ta" rows="3" spellcheck="false" placeholder="export HTTPS_PROXY=http://127.0.0.1:7891" style=""></textarea>
+              <div class="meta">留空表示使用默认进程环境。</div>
+            </div>
+            <div class="row">
+              <button type="button" class="btn primary sm">保存</button>
+              <button type="button" class="btn outline sm"><ryugi-icon name="play" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"></path></svg></ryugi-icon>测试</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="gh">项目</div>
+        <div class="grp">
+          <div class="gr">
+            <span class="pico" style="width:22px;height:22px;font-size:12px">R</span>
+            <span>Rift</span>
+            <span class="meta mono grow" style="text-align:right">/Users/chen/code/rift</span>
+            <ryugi-icon name="chevron-right" size="13" aria-hidden="true" style="height: 13px; width: 13px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m9 18 6-6-6-6"></path></svg></ryugi-icon>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1120,"height":760}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

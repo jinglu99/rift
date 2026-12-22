@@ -1,0 +1,26 @@
+{
+  "format": "open-artifacts-docs",
+  "version": 1,
+  "id": "d920cba7-5ade-495a-9d1c-4dc7f9ae0513",
+  "name": "设置页改版、设备设置与模型供应商 总体技术方案",
+  "created": "2026-12-22T09:20:40.488Z",
+  "updated": "2026-12-22T09:20:40.510Z",
+  "head": 3,
+  "tabs": {
+    "11199efe-096f": {
+      "name": "设置页改版、设备设置与模型供应商 总体技术方案",
+      "order": "k",
+      "node": "d3b0d7f4-ab09"
+    }
+  },
+  "enums": {},
+  "deleted": {
+    "4e98dfa6-51d7": {
+      "name": "Tab 1",
+      "order": "V",
+      "node": "b99ebeb8-0cca",
+      "deletedAt": "2026-12-22T09:20:40.509Z",
+      "group": "87f20424-cb94"
+    }
+  }
+}

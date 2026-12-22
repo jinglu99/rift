@@ -1,0 +1,148 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-22T08:58:01Z"
+  },
+  "title": "模型供应商配置页",
+  "launch": {
+    "view": "canvas",
+    "page": "providers"
+  },
+  "pages": [
+    {
+      "id": "providers",
+      "name": "模型供应商"
+    }
+  ],
+  "boards": {
+    "list.dc.html": {
+      "x": 0,
+      "y": 473,
+      "w": 1280,
+      "h": 800,
+      "title": "列表：每个供应商一张卡，可直接测试",
+      "page": "providers"
+    },
+    "edit-list.dc.html": {
+      "x": 0,
+      "y": 1705,
+      "w": 1280,
+      "h": 900,
+      "title": "【推荐·已选】A 勾选列表为主，手填作为补充",
+      "page": "providers"
+    },
+    "edit-textarea.dc.html": {
+      "x": 1360,
+      "y": 1705,
+      "w": 1280,
+      "h": 900,
+      "title": "B 保留多行文本框，下面放勾选列表",
+      "page": "providers"
+    },
+    "st-fetching.dc.html": {
+      "x": 0,
+      "y": 3037,
+      "w": 1280,
+      "h": 900,
+      "title": "填完密钥后正在获取",
+      "page": "providers"
+    },
+    "st-rejected.dc.html": {
+      "x": 1360,
+      "y": 3037,
+      "w": 1280,
+      "h": 900,
+      "title": "获取时密钥被拒绝",
+      "page": "providers"
+    },
+    "st-unsupported.dc.html": {
+      "x": 2720,
+      "y": 3037,
+      "w": 1280,
+      "h": 900,
+      "title": "服务不提供模型列表（Kimi）",
+      "page": "providers"
+    },
+    "st-testfail.dc.html": {
+      "x": 0,
+      "y": 4097,
+      "w": 1280,
+      "h": 900,
+      "title": "测试失败：没有这个模型",
+      "page": "providers"
+    },
+    "st-urlchanged.dc.html": {
+      "x": 1360,
+      "y": 4097,
+      "w": 1280,
+      "h": 900,
+      "title": "编辑时改了服务地址",
+      "page": "providers"
+    },
+    "st-remote.dc.html": {
+      "x": 2720,
+      "y": 4097,
+      "w": 1280,
+      "h": 900,
+      "title": "在借用的设备上编辑",
+      "page": "providers"
+    }
+  },
+  "order": [
+    "list.dc.html",
+    "edit-list.dc.html",
+    "edit-textarea.dc.html",
+    "st-fetching.dc.html",
+    "st-rejected.dc.html",
+    "st-unsupported.dc.html",
+    "st-testfail.dc.html",
+    "st-urlchanged.dc.html",
+    "st-remote.dc.html"
+  ],
+  "notes": {
+    "g-g-list": {
+      "kind": "section",
+      "x": -40,
+      "y": 433,
+      "w": 1360,
+      "h": 880,
+      "name": "供应商列表",
+      "page": "providers"
+    },
+    "g-q1": {
+      "kind": "section",
+      "x": -40,
+      "y": 1665,
+      "w": 2720,
+      "h": 980,
+      "name": "添加 / 编辑页里，模型怎么选？",
+      "page": "providers"
+    },
+    "g-g-states": {
+      "kind": "section",
+      "x": -40,
+      "y": 2997,
+      "w": 4080,
+      "h": 2040,
+      "name": "添加 / 编辑页的各种情况（按 A 画）",
+      "page": "providers"
+    },
+    "t-round-1": {
+      "kind": "title1",
+      "x": 0,
+      "y": 0,
+      "text": "模型供应商配置页 · 第 1 轮",
+      "maxW": 1840,
+      "page": "providers"
+    },
+    "d-round-1": {
+      "x": 0,
+      "y": 110,
+      "w": 720,
+      "text": "添加和编辑改成单独一页（和项目详情一样有面包屑）。请在「模型怎么选」里挑一个；其他画板有意见直接在上面评论。",
+      "page": "providers"
+    }
+  },
+  "designSystems": []
+}

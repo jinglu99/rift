@@ -1,0 +1,20 @@
+{
+  "sessions": {
+    "dd9idcte5cr": {
+      "next": 4486,
+      "kind": "cli",
+      "created": "2026-12-22T09:20:34.244Z"
+    },
+    "px6qk61xnb5": {
+      "next": 0,
+      "kind": "page",
+      "created": "2026-12-22T09:21:05.907Z"
+    },
+    "djgjkz6u6ts": {
+      "next": 0,
+      "kind": "page",
+      "created": "2026-12-22T09:43:01.135Z"
+    }
+  },
+  "cli": "dd9idcte5cr"
+}

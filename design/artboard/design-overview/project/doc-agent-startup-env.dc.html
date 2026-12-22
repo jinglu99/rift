@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>文档 · agent-startup-env</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./_ryugi.css">
+<link rel="stylesheet" href="./pages/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+
+  html, body { margin: 0; background: var(--color-bg); color: var(--color-text); font-family: var(--font-body); }
+  .card { padding: 32px 36px 36px; }
+  .top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .chip { font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: var(--radius-pill); background: var(--color-fill); color: var(--color-text-secondary); }
+  .chip.done { color: var(--color-done); background: var(--color-diff-add); }
+  .id { font-family: var(--font-mono); font-size: 12px; color: var(--color-text-tertiary); }
+  h1 { font-size: 22px; line-height: 30px; margin: 0 0 8px; font-weight: 600; }
+  .goal { font-size: 14px; line-height: 22px; color: var(--color-text-secondary); margin: 0 0 20px; }
+  h2 { font-size: 12px; letter-spacing: .04em; color: var(--color-text-tertiary); font-weight: 500; margin: 20px 0 8px; }
+  ul { margin: 0; padding-left: 18px; }
+  li { font-size: 14px; line-height: 22px; margin: 2px 0; }
+  .meta { display: grid; grid-template-columns: 72px 1fr; gap: 6px 12px; font-size: 13px; line-height: 20px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--color-separator); }
+  .meta dt { color: var(--color-text-tertiary); }
+  .meta dd { margin: 0; }
+  code { font-family: var(--font-mono); font-size: 12px; background: var(--color-code); padding: 1px 5px; border-radius: var(--radius-micro); }
+
+</style>
+</helmet>
+<div class="card" id="card"><div class="top"><span class="chip done">已实现（2026-12-17，决策 0118）</span><span class="id">document/agent-startup-env</span></div><h1>Agent 启动环境初始化：设备默认 + 项目按 Agent 独立配置</h1><p class="goal">每次拉起 Agent 进程前按「设备默认 × 项目 × Agent」执行 Shell 初始化脚本，仅将导出的环境变量安全注入 Agent 进程。</p><h2>已定</h2><ul><li>两层串联：设备默认（按 Agent）→ 项目独立配置（按 Agent），项目默认继承设备默认并可关闭继承</li><li>通过 0600 临时脚本与 fd 3 env -0 捕获环境变量，不污染 stdio，不进命令行参数</li><li>覆盖新建/恢复会话、跨机宿主、斜杠命令与应用内 Agent 登录终端；保留决策 0071 OAuth 红线</li><li>仅设备主人（Owner &amp;&amp; !Delegated）可读写与测试；脚本与变量值绝不进日志、事件流或错误信息</li><li>桌面端与网页版：设备详情行内展开编辑、项目设置可展开设备默认摘要、测试卡仅展示变量名差异</li></ul><dl class="meta"><dt>技术方案</dt><dd>docs/artideck/specs/2026-12-17-agent-startup-env-design.md · 决策 0118</dd><dt>界面</dt><dd>「桌面端 · 设置」的 Agent 启动环境（原讨论画板 agent-startup-env）</dd></dl></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":640,"height":557}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+{
+  "format": "open-artifacts-docs",
+  "version": 1,
+  "id": "b33db6d7-7223-4aca-b9e2-02963bcaf5d9",
+  "name": "新建任务时开 worktree、归档时删 worktree、worktree 位置可换",
+  "created": "2026-12-22T09:20:44.483Z",
+  "updated": "2026-12-22T09:30:26.252Z",
+  "head": 5,
+  "tabs": {
+    "4f035875-2014": {
+      "name": "新建任务时开 worktree、归档时删 worktree、worktree 位置可换",
+      "order": "k",
+      "node": "e8271384-3480"
+    }
+  },
+  "enums": {},
+  "deleted": {
+    "cc904f35-eb62": {
+      "name": "Tab 1",
+      "order": "V",
+      "node": "106359b7-1d16",
+      "deletedAt": "2026-12-22T09:20:44.506Z",
+      "group": "e8e0d6bb-6fb8"
+    }
+  },
+  "display": {
+    "tabsLocation": "menu"
+  }
+}

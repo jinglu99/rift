@@ -1,0 +1,5311 @@
+{
+  "rev": 1,
+  "blocks": [
+    {
+      "id": "riac28wlswy.1",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 1
+      },
+      "inline": [
+        {
+          "id": "riac28wlswy.2",
+          "text": "Agent 设置改版：对话时自由选 Agent 和模型，设置按 Agent 归拢"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.42",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "riac28wlswy.43",
+          "text": "这是两轮问答收敛后的设计。读完在最后一节选“通过”或“要改”并提交；有意见直接评论。"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.85",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "riac28wlswy.86",
+          "text": "1. 为什么做"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.93",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "riac28wlswy.94",
+          "text": "现在的“Agent 配置”是一条条“Agent + 额度 + 模型 + 默认推理强度”的组合（决策 0090），输入框里只能从组合里挑一条。要解决的时刻是："
+        },
+        {
+          "id": "riac28wlswy.172",
+          "text": "写到一半想换 Sonnet 试试，结果要先去设置里建一条组合",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "riac28wlswy.202",
+          "text": "。组合数量随 Agent × 额度 × 模型增长，越用越难管。"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.233",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "riac28wlswy.234",
+          "text": "另一方面，真正属于某个 Agent 的设置（启动环境、技能、MCP）散在「设备 → 设备详情」里，按设备摆放，想给 Claude Code 配个代理或技能要先想到去设备页。"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.320",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "riac28wlswy.321",
+          "text": "所以这次做两件事：输入框里直接选 Agent 和模型（额度跟着模型一起选）；设置里的「Agent 配置」改成每个 Agent 一份，集中放环境、模型、技能、MCP。"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.403",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "riac28wlswy.404",
+          "text": "2. 目标、不做的事、要避免的"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.419",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "riac28wlswy.420",
+          "text": "目标",
+          "marks": {
+            "bold": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.422",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "riac28wlswy.423",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.424",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.425",
+                  "text": "新建任务页和任务页里，一个“Agent · 模型”按钮就能选 Agent、额度、模型和推理强度，不需要提前在设置里建任何东西。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.488",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.489",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.490",
+                  "text": "任务进行中，同 Agent 同额度的模型一步就能换。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.516",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.517",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.518",
+                  "text": "「设置 → Agent 配置」里，每个 Agent 一份：模型（默认模型、默认推理强度、菜单里显示哪些模型）、启动环境、技能、MCP。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.585",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "riac28wlswy.586",
+          "text": "不做",
+          "marks": {
+            "bold": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.588",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "riac28wlswy.589",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.590",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.591",
+                  "text": "任务进行中跨 Agent 或跨额度且不丢上下文的切换（只提供“用它新开任务”）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.631",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.632",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.633",
+                  "text": "手机端界面（协议和 "
+                },
+                {
+                  "id": "riac28wlswy.643",
+                  "text": "shared/",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.650",
+                  "text": " 保持兼容）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.657",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.658",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.659",
+                  "text": "技能、MCP、启动环境改成跟账号同步：它们仍然每台设备一份。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.689",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.690",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.691",
+                  "text": "按 Agent 限制被分享的用户能用什么。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.712",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "riac28wlswy.713",
+          "text": "要避免的",
+          "marks": {
+            "bold": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.717",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "riac28wlswy.718",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.719",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.720",
+                  "text": "选了一个在当前额度下不存在的模型：模型永远在它所属额度的分组里选。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.753",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.754",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.755",
+                  "text": "悄悄换额度：上次选的用不了时只退回该 Agent 的默认模型，并在输入框上方明确提示换成了什么；默认也用不了就不再自动挑，按钮显示“选一个模型”，开始时说明原因（沿用 0090 不自动换的做法）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.853",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.854",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.855",
+                  "text": "密钥或启动脚本经过服务端：服务端只多存“默认模型 / 推理强度 / 显示哪些模型”这些没有密钥的东西。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.906",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "riac28wlswy.907",
+          "text": "3. 约束"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.912",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "riac28wlswy.913",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.914",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.915",
+                  "text": "安全红线不变：OAuth 订阅路径不设 "
+                },
+                {
+                  "id": "riac28wlswy.935",
+                  "text": "ANTHROPIC_BASE_URL",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.953",
+                  "text": "；rift-server 不存 API Key 和令牌（决策 0071）；启动脚本只设备主人能看能改（决策 0118）；MCP 的密钥只在设备之间直连复制（决策 0114）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.1040",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.1041",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.1042",
+                  "text": "跨进程结构只在 "
+                },
+                {
+                  "id": "riac28wlswy.1050",
+                  "text": "internal/protocol",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.1067",
+                  "text": "，"
+                },
+                {
+                  "id": "riac28wlswy.1068",
+                  "text": "shared/types.ts",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.1083",
+                  "text": " 同步；JSON 字段 snake_case。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.1106",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.1107",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.1108",
+                  "text": "推翻 0090，并改动 0082（Agent 设备按钮）、0114 第 4 条（开关按设备）和 0116（设备设置里的 "
+                },
+                {
+                  "id": "riac28wlswy.1168",
+                  "text": "host_extensions",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.1183",
+                  "text": "）的一部分：新写一条决策，旧的标“已被取代 / 部分被取代”。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.1214",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.1215",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.1216",
+                  "text": "开工前按 "
+                },
+                {
+                  "id": "riac28wlswy.1221",
+                  "text": "docs/plans/TEMPLATE.md",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.1243",
+                  "text": " 写 "
+                },
+                {
+                  "id": "riac28wlswy.1246",
+                  "text": "docs/plans/agent-settings.md",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.1274",
+                  "text": "；界面定稿后更新总览画板 "
+                },
+                {
+                  "id": "riac28wlswy.1287",
+                  "text": "design-overview",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.1302",
+                  "text": "（决策 0106）。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.1312",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "riac28wlswy.1313",
+          "text": "4. 决定"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.1318",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "riac28wlswy.1319",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.1320",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.1321",
+                  "text": "对话时（新建任务和任务页）可以自己选 Agent 和模型，不再必须先建组合。"
+                },
+                {
+                  "id": "riac28wlswy.1359",
+                  "text": "（你定的）",
+                  "marks": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.1364",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.1365",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.1366",
+                  "text": "设置里的「Agent 配置」按 Agent 组织，每个 Agent 下有环境配置、模型配置、技能、MCP。"
+                },
+                {
+                  "id": "riac28wlswy.1419",
+                  "text": "（你定的）",
+                  "marks": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.1424",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.1425",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.1426",
+                  "text": "这会推翻决策 0090 的“输入框只选一条配置”，按规范要新写一条决策，0090 标“已被取代”。"
+                },
+                {
+                  "id": "riac28wlswy.1475",
+                  "text": "（规范要求）",
+                  "marks": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.1481",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.1482",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.1483",
+                  "text": "任务进行中仍只能在同一个 Agent、同一个额度内换模型和推理强度；跨 Agent / 跨额度不丢上下文的切换不在这次做。"
+                },
+                {
+                  "id": "riac28wlswy.1544",
+                  "text": "（我的判断，沿用 0090）",
+                  "marks": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.1558",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.1559",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.1560",
+                  "text": "本期做桌面端和网页版，手机端只保持协议兼容。"
+                },
+                {
+                  "id": "riac28wlswy.1582",
+                  "text": "（我的判断，沿用 0090）",
+                  "marks": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.1596",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.1597",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.1598",
+                  "text": "推理强度保留，放在模型菜单里，agy 不显示。"
+                },
+                {
+                  "id": "riac28wlswy.1621",
+                  "text": "（我的判断）",
+                  "marks": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.1627",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.1628",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.1629",
+                  "text": "去掉组合：设置页和输入框都不再有“Agent 配置组合”，对话时直接选。"
+                },
+                {
+                  "id": "riac28wlswy.1665",
+                  "text": "（第 1 轮，接受推荐）",
+                  "marks": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.1677",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.1678",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.1679",
+                  "text": "输入框一个“Agent · 模型”按钮，菜单里选 Agent，模型按额度分组，底部推理强度。"
+                },
+                {
+                  "id": "riac28wlswy.1725",
+                  "text": "（第 1 轮，接受推荐）",
+                  "marks": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.1737",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.1738",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.1739",
+                  "text": "去掉输入框里的“Agent：设备名”按钮，Agent 设备并进模型菜单的额度分组（“Astra 上登录的账号”）。"
+                },
+                {
+                  "id": "riac28wlswy.1796",
+                  "text": "（第 1 轮，接受推荐）",
+                  "marks": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.1808",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.1809",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.1810",
+                  "text": "「Agent 配置」按 Agent 分页，页内切换设备；环境、技能、MCP 仍按设备存，存储方式不变。设备详情里原来的 Agent 环境和技能区块改成去 Agent 配置的入口。"
+                },
+                {
+                  "id": "riac28wlswy.1899",
+                  "text": "（第 1 轮，接受推荐）",
+                  "marks": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.1911",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.1912",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.1913",
+                  "text": "“模型配置”= 每个 Agent 的默认模型 + 默认推理强度 + 菜单里显示哪些额度和模型；没有密钥，跟账号走，存 rift-server。"
+                },
+                {
+                  "id": "riac28wlswy.1984",
+                  "text": "（第 1 轮，接受推荐）",
+                  "marks": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.1996",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.1997",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.1998",
+                  "text": "技能和 MCP 仍是设备上的一个共用库，每项“启用”按 Agent 分开；“加载宿主机上 Agent 自己装的”开关也按 Agent 分开。"
+                },
+                {
+                  "id": "riac28wlswy.2068",
+                  "text": "（第 1 轮，接受推荐）",
+                  "marks": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.2080",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.2081",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.2082",
+                  "text": "已有组合的表和接口在这一版就删掉。"
+                },
+                {
+                  "id": "riac28wlswy.2099",
+                  "text": "（第 1、2 轮，你定的）",
+                  "marks": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.2112",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.2113",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.2114",
+                  "text": "新建任务默认选上次在这台电脑上选的 Agent 和模型，用不了时退回该 Agent 的默认模型并提示。"
+                },
+                {
+                  "id": "riac28wlswy.2165",
+                  "text": "（第 1 轮，接受推荐）",
+                  "marks": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.2177",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.2178",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.2179",
+                  "text": "要解决的时刻：写到一半想换 Sonnet 试试，结果要先去设置里建一条。所以任务页的菜单要能一步换模型。"
+                },
+                {
+                  "id": "riac28wlswy.2231",
+                  "text": "（第 1 轮，你说的）",
+                  "marks": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.2242",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.2243",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.2244",
+                  "text": "共用库升级时，原来启用的技能和 MCP 对两个 Agent 都启用；原来的宿主机开关值同时给两个 Agent。"
+                },
+                {
+                  "id": "riac28wlswy.2299",
+                  "text": "（我的判断：升级后行为不变）",
+                  "marks": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.2313",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.2314",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.2315",
+                  "text": "新加的账号数据（默认模型、显示哪些模型）存 rift-server 新表，每个账号每个 Agent 一行，乐观锁同模型供应商；不含密钥。"
+                },
+                {
+                  "id": "riac28wlswy.2383",
+                  "text": "（我的判断）",
+                  "marks": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.2389",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.2390",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.2391",
+                  "text": "Agent 配置页：页内左侧列表选 Agent，右侧是详情 画板 "
+                },
+                {
+                  "id": "riac28wlswy.2424",
+                  "text": "agent-settings/layout-split",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.2451",
+                  "text": "。"
+                },
+                {
+                  "id": "riac28wlswy.2452",
+                  "text": "（第 2 轮画板，你定的，没选推荐的页签式）",
+                  "marks": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.2474",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.2475",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.2476",
+                  "text": "输入框菜单：两栏，左栏 Agent，右栏按额度分组的模型，其他设备的组默认折叠，底部推理强度 画板 "
+                },
+                {
+                  "id": "riac28wlswy.2526",
+                  "text": "agent-settings/menu-two-col",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.2553",
+                  "text": "。"
+                },
+                {
+                  "id": "riac28wlswy.2554",
+                  "text": "（第 2 轮画板，接受推荐）",
+                  "marks": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.2568",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.2569",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.2570",
+                  "text": "任务进行中，菜单里别的额度的模型照样列出但灰掉，悬停写“换额度要新开任务”，并提供“用它新开任务”，带上输入框里的内容。"
+                },
+                {
+                  "id": "riac28wlswy.2630",
+                  "text": "（第 2 轮，接受推荐）",
+                  "marks": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.2642",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.2643",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.2644",
+                  "text": "项目里按 Agent 设置的启动环境留在项目设置；Agent 配置页的启动环境只管设备默认，并列出、链接单独设置了的项目。"
+                },
+                {
+                  "id": "riac28wlswy.2705",
+                  "text": "（第 2 轮，接受推荐）",
+                  "marks": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.2717",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "riac28wlswy.2718",
+          "text": "5. 设计"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.2723",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "riac28wlswy.2724",
+          "text": "5.1 输入框的“Agent · 模型”菜单"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.2746",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "riac28wlswy.2747",
+          "text": "新建任务页工具栏：附件 / 执行设备 / "
+        },
+        {
+          "id": "riac28wlswy.2768",
+          "text": "Agent · 模型",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "riac28wlswy.2778",
+          "text": " / 项目 / 权限 / 开始。去掉配置选择器（"
+        },
+        {
+          "id": "riac28wlswy.2802",
+          "text": "ProfilePicker",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "riac28wlswy.2815",
+          "text": "）和“Agent：设备名”按钮。画板 "
+        },
+        {
+          "id": "riac28wlswy.2834",
+          "text": "agent-settings/menu-two-col",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "riac28wlswy.2861",
+          "text": "。"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.2862",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "riac28wlswy.2863",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.2864",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.2865",
+                  "text": "按钮",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.2867",
+                  "text": "显示“Claude Code · Sonnet 4.6”。额度不是执行设备自己登录的账号时，后面加额度名（“· Astra”“· 公司 API”）。"
+                },
+                {
+                  "id": "riac28wlswy.2941",
+                  "text": "（我的判断）",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.2947",
+                  "text": "顶部那行“文件和命令在…运行，Agent 在…运行，用…的账号”保留。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.2982",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.2983",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.2984",
+                  "text": "左栏",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.2986",
+                  "text": "列出 Agent（Claude Code、Antigravity）。在执行设备上、也没有任何别的设备能用的 Agent 灰掉并写原因（没装 / 没登录），沿用现在的可用性判断。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.3074",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.3075",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.3076",
+                  "text": "右栏",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.3078",
+                  "text": "是选中 Agent 的模型，按额度分组："
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.3098",
+              "type": "list",
+              "attrs": {
+                "kind": "bullet"
+              },
+              "children": [
+                {
+                  "id": "riac28wlswy.3099",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.3100",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.3101",
+                          "text": "“这台电脑上登录的账号”（执行设备自己）：模型来自该设备 "
+                        },
+                        {
+                          "id": "riac28wlswy.3130",
+                          "text": "GET /v1/info",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "riac28wlswy.3142",
+                          "text": " 里 "
+                        },
+                        {
+                          "id": "riac28wlswy.3145",
+                          "text": "agents[].models",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "riac28wlswy.3160",
+                          "text": "，默认展开。"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "riac28wlswy.3166",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.3167",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.3168",
+                          "text": "“Astra 上登录的账号”：每台能当 Agent 设备的设备一组（现在 "
+                        },
+                        {
+                          "id": "riac28wlswy.3205",
+                          "text": "hosts",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "riac28wlswy.3210",
+                          "text": " 的来源），默认折叠，点开展开。选这里的模型等于原来的“Agent 设备”选 Astra。agy 不能在别的设备上跑（"
+                        },
+                        {
+                          "id": "riac28wlswy.3269",
+                          "text": "shared/agentchoice.ts",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "riac28wlswy.3290",
+                          "text": "），所以 agy 只有执行设备自己这一组。"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "riac28wlswy.3311",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.3312",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.3313",
+                          "text": "每个模型供应商一组（只对 Claude Code；agy 不支持供应商）：模型来自供应商配置的 "
+                        },
+                        {
+                          "id": "riac28wlswy.3361",
+                          "text": "models",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "riac28wlswy.3367",
+                          "text": "。在这台执行设备上关掉或走不通的供应商灰掉写原因。"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "riac28wlswy.3392",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.3393",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.3394",
+                          "text": "在 Agent 配置里取消勾选的模型不出现；但当前选中的和该 Agent 的默认模型总是出现。"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.3441",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.3442",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.3443",
+                  "text": "底部",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.3445",
+                  "text": "：推理强度分段（默认 / 低 / 中 / 高 / 很高 / 最高，agy 不显示），和“管理 Agent 配置…”（打开该 Agent 的配置页）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.3519",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.3520",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.3521",
+                  "text": "建任务",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.3524",
+                  "text": "时传 "
+                },
+                {
+                  "id": "riac28wlswy.3527",
+                  "text": "agent",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.3532",
+                  "text": "、"
+                },
+                {
+                  "id": "riac28wlswy.3533",
+                  "text": "provider_id",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.3544",
+                  "text": "、"
+                },
+                {
+                  "id": "riac28wlswy.3545",
+                  "text": "model",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.3550",
+                  "text": "、"
+                },
+                {
+                  "id": "riac28wlswy.3551",
+                  "text": "effort",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.3557",
+                  "text": "，选了别的设备的登录账号时再传 "
+                },
+                {
+                  "id": "riac28wlswy.3573",
+                  "text": "agent_device_id",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.3588",
+                  "text": "。和现在一样，只是不再有 "
+                },
+                {
+                  "id": "riac28wlswy.3601",
+                  "text": "profile_id",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.3611",
+                  "text": "。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.3612",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.3613",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.3614",
+                  "text": "默认选中",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.3618",
+                  "text": "：这台电脑上次选的 Agent、额度、模型和推理强度（浏览器存储）。用不了时退回该 Agent 的默认模型（可能换了额度），输入框上方提示“上次用的 X 现在用不了：原因；已换成 Y”；默认也用不了就不自动挑，按钮显示“选一个模型”，不能开始。"
+                },
+                {
+                  "id": "riac28wlswy.3740",
+                  "text": "（我的判断，按评审意见收紧）",
+                  "marks": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.3754",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "riac28wlswy.3755",
+          "text": "任务页",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "riac28wlswy.3758",
+          "text": "用同一个按钮和菜单："
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.3768",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "riac28wlswy.3769",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.3770",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.3771",
+                  "text": "同 Agent、同额度的模型和推理强度直接换，走已有的 "
+                },
+                {
+                  "id": "riac28wlswy.3799",
+                  "text": "PUT /v1/tasks/{id}/model",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.3823",
+                  "text": " 和 "
+                },
+                {
+                  "id": "riac28wlswy.3826",
+                  "text": "/effort",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.3833",
+                  "text": "，对话不中断。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.3840",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.3841",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.3842",
+                  "text": "别的额度和别的 Agent 的模型照样列出但灰掉，悬停写“换额度要新开任务”或“换 Agent 要新开任务”。点它时菜单底部出现“用 Sonnet 4.6 新开任务”：打开新建任务页，带上同一个执行设备、项目、刚选的 Agent / 额度 / 模型，以及当前输入框里的文字和附件。不带上原任务的对话内容。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.3994",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "riac28wlswy.3995",
+          "text": "5.2 「设置 → Agent 配置」页"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.4015",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "riac28wlswy.4016",
+          "text": "左右分栏，画板 "
+        },
+        {
+          "id": "riac28wlswy.4024",
+          "text": "agent-settings/layout-split",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "riac28wlswy.4051",
+          "text": "。设置导航里的位置不变（「设备」之后、「模型供应商」之前），说明改成“每个 Agent 的模型、启动环境、技能和 MCP。对话时在输入框里随时换 Agent 和模型。”"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.4135",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "riac28wlswy.4136",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.4137",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.4138",
+                  "text": "左栏",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.4140",
+                  "text": "：Agent 列表（Claude Code、Antigravity），每项带在所选设备上的状态（已登录 / 需要重新登录 / 没装）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.4207",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.4208",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.4209",
+                  "text": "右栏页头",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.4213",
+                  "text": "：Agent 名、版本和状态，右侧是设备切换，默认“这台电脑”，可选自己账号下的其他设备；不在线的设备能选，但下面按设备存的区块不能改，写“Astra 不在线”。没登录或没装时页头给“去登录 / 去安装”，跳到现有的设备页流程。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.4327",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.4328",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.4329",
+                  "text": "模型",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.4331",
+                  "text": "（跟着账号走，所有设备一样）："
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.4346",
+              "type": "list",
+              "attrs": {
+                "kind": "bullet"
+              },
+              "children": [
+                {
+                  "id": "riac28wlswy.4347",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.4348",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.4349",
+                          "text": "默认模型：下拉，按额度分组，和输入框菜单同样的分组。“设备上登录的账号”在这里不指定设备，意思是“执行设备自己登录的账号”。"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "riac28wlswy.4411",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.4412",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.4413",
+                          "text": "默认推理强度：分段，agy 没有这一行。"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "riac28wlswy.4433",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.4434",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.4435",
+                          "text": "菜单里显示：每个额度一组勾选框，取消勾选的模型不出现在输入框菜单里。"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.4469",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.4470",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.4471",
+                  "text": "启动环境",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.4475",
+                  "text": "（只在所选设备上生效）：原设备详情里的设备默认脚本编辑和“测试”（"
+                },
+                {
+                  "id": "riac28wlswy.4508",
+                  "text": "AgentEnv.tsx",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.4520",
+                  "text": " 的组件搬过来）；下面一行“N 个项目单独设置了启动环境”，点开列出这些项目，每个能跳到项目设置。项目自己的覆盖仍在项目设置里编辑。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.4586",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.4587",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.4588",
+                  "text": "技能",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.4590",
+                  "text": "、"
+                },
+                {
+                  "id": "riac28wlswy.4591",
+                  "text": "MCP",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.4594",
+                  "text": "（所选设备上的库，两个 Agent 共用）："
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.4616",
+              "type": "list",
+              "attrs": {
+                "kind": "bullet"
+              },
+              "children": [
+                {
+                  "id": "riac28wlswy.4617",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.4618",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.4619",
+                          "text": "顶部开关“也加载 Claude Code 自己装的技能和 MCP”：按 Agent 分开。"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "riac28wlswy.4664",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.4665",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.4666",
+                          "text": "库里每一项一个开关，只管当前这个 Agent；另一个 Agent 也启用时带标签“Antigravity 也启用”。只能给某一个 Agent 用的项（看 "
+                        },
+                        {
+                          "id": "riac28wlswy.4743",
+                          "text": "Extension.agents",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "riac28wlswy.4759",
+                          "text": "）在另一个 Agent 页里不出现。"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "riac28wlswy.4777",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.4778",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.4779",
+                          "text": "“扫描本机”“从其他设备导入…”“添加…”沿用 "
+                        },
+                        {
+                          "id": "riac28wlswy.4803",
+                          "text": "Extensions.tsx",
+                          "marks": {
+                            "code": true
+                          }
+                        },
+                        {
+                          "id": "riac28wlswy.4817",
+                          "text": " 现有流程，导入后默认对当前 Agent 启用。"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.4841",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.4842",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.4843",
+                  "text": "设备详情",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.4847",
+                  "text": "：Agent 一栏保留安装和登录状态；原来行内展开的启动环境和下面的“技能和 MCP”区块去掉，改成一行“启动环境、技能和 MCP 在 Agent 配置里设置”，点了打开 Agent 配置并选中这台设备。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.4949",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.4950",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.4951",
+                  "text": "被分享的用户看不到 Agent 配置页里的设备切换（只有自己的设备）；他们的模型设置跟自己的账号走。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.5001",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.5002",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.5003",
+                  "text": "网页版是同一套界面。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.5013",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "riac28wlswy.5014",
+          "text": "5.3 数据和接口"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.5023",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "riac28wlswy.5024",
+          "text": "新增：账号的 Agent 模型设置（rift-server）",
+          "marks": {
+            "bold": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.5054",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "riac28wlswy.5055",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.5056",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.5057",
+                  "text": "表 "
+                },
+                {
+                  "id": "riac28wlswy.5059",
+                  "text": "account_agent_prefs(user_id, agent, default_provider_id, default_model, default_effort, hidden_models, revision, updated_at, PRIMARY KEY(user_id, agent))",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.5212",
+                  "text": "；"
+                },
+                {
+                  "id": "riac28wlswy.5213",
+                  "text": "hidden_models",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.5226",
+                  "text": " 是 "
+                },
+                {
+                  "id": "riac28wlswy.5229",
+                  "text": "[{provider_id, model}]",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.5251",
+                  "text": " 的 JSON，"
+                },
+                {
+                  "id": "riac28wlswy.5259",
+                  "text": "provider_id",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.5270",
+                  "text": " 为空表示 Agent 自己登录的账号。新迁移一条。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.5296",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.5297",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.5298",
+                  "text": "GET /v1/agent-prefs",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.5317",
+                  "text": " → "
+                },
+                {
+                  "id": "riac28wlswy.5320",
+                  "text": "{prefs: [...]}",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.5334",
+                  "text": "；"
+                },
+                {
+                  "id": "riac28wlswy.5335",
+                  "text": "PUT /v1/agent-prefs/{agent}",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.5362",
+                  "text": "，带读到的 "
+                },
+                {
+                  "id": "riac28wlswy.5368",
+                  "text": "revision",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.5376",
+                  "text": "（0 表示第一次），冲突回 409。设备令牌或网页会话鉴权，严格解析，不认识的 "
+                },
+                {
+                  "id": "riac28wlswy.5416",
+                  "text": "agent",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.5421",
+                  "text": " / "
+                },
+                {
+                  "id": "riac28wlswy.5424",
+                  "text": "effort",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.5430",
+                  "text": " / 未知字段回 400；agy 带 "
+                },
+                {
+                  "id": "riac28wlswy.5449",
+                  "text": "default_effort",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.5463",
+                  "text": " 回 400。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.5470",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.5471",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.5472",
+                  "text": "桌面端经 riftd 账号转发、网页版经网页会话转发，加进 "
+                },
+                {
+                  "id": "riac28wlswy.5502",
+                  "text": "protocol.AccountForwardAllowed",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.5532",
+                  "text": " 和 "
+                },
+                {
+                  "id": "riac28wlswy.5535",
+                  "text": "desktop/src/server-routes.ts",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.5563",
+                  "text": "。riftd 不存这份数据，界面在浏览器存储里留最后一份，服务端连不上时用它显示（同 0090 的做法）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.5616",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.5617",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.5618",
+                  "text": "新结构在 "
+                },
+                {
+                  "id": "riac28wlswy.5623",
+                  "text": "internal/protocol/agentprefs.go",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.5654",
+                  "text": "，"
+                },
+                {
+                  "id": "riac28wlswy.5655",
+                  "text": "shared/types.ts",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.5670",
+                  "text": " 同步。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.5674",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "riac28wlswy.5675",
+          "text": "删除：组合",
+          "marks": {
+            "bold": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.5680",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "riac28wlswy.5681",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.5682",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.5683",
+                  "text": "rift-server：删 "
+                },
+                {
+                  "id": "riac28wlswy.5697",
+                  "text": "/v1/agent-profiles",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.5715",
+                  "text": " 路由、"
+                },
+                {
+                  "id": "riac28wlswy.5719",
+                  "text": "internal/server/profiles.go",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.5746",
+                  "text": "，新迁移 "
+                },
+                {
+                  "id": "riac28wlswy.5751",
+                  "text": "DROP TABLE account_agent_profiles",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.5784",
+                  "text": "。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.5785",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.5786",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.5787",
+                  "text": "协议：删 "
+                },
+                {
+                  "id": "riac28wlswy.5792",
+                  "text": "internal/protocol/profile.go",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.5820",
+                  "text": " 里的组合类型和转发白名单条目；"
+                },
+                {
+                  "id": "riac28wlswy.5836",
+                  "text": "CreateTaskRequest",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.5853",
+                  "text": "、"
+                },
+                {
+                  "id": "riac28wlswy.5854",
+                  "text": "Task",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.5858",
+                  "text": " 去掉 "
+                },
+                {
+                  "id": "riac28wlswy.5862",
+                  "text": "profile_id",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.5872",
+                  "text": "。riftd 的 SQLite "
+                },
+                {
+                  "id": "riac28wlswy.5888",
+                  "text": "tasks.profile_id",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.5904",
+                  "text": " 列留着不删、不再写入（设备上不做破坏性迁移）。"
+                },
+                {
+                  "id": "riac28wlswy.5928",
+                  "text": "（我的判断）",
+                  "marks": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.5934",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.5935",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.5936",
+                  "text": "桌面端：删 "
+                },
+                {
+                  "id": "riac28wlswy.5942",
+                  "text": "AgentProfiles.tsx",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.5959",
+                  "text": "、"
+                },
+                {
+                  "id": "riac28wlswy.5960",
+                  "text": "ProfilePicker.tsx",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.5977",
+                  "text": "、"
+                },
+                {
+                  "id": "riac28wlswy.5978",
+                  "text": "profilestore.ts",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.5993",
+                  "text": "；"
+                },
+                {
+                  "id": "riac28wlswy.5994",
+                  "text": "shared/profiles.ts",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.6012",
+                  "text": " 里还要用的可用性判断、推理强度、任务页可切范围搬到新的 "
+                },
+                {
+                  "id": "riac28wlswy.6041",
+                  "text": "shared/agentpick.ts",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.6060",
+                  "text": "。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.6061",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "riac28wlswy.6062",
+          "text": "修改：技能和 MCP 按 Agent 启用（riftd）",
+          "marks": {
+            "bold": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.6090",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "riac28wlswy.6091",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.6092",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.6093",
+                  "text": "protocol.Extension",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.6111",
+                  "text": " 加 "
+                },
+                {
+                  "id": "riac28wlswy.6114",
+                  "text": "enabled_agents []AgentKind",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.6140",
+                  "text": "；"
+                },
+                {
+                  "id": "riac28wlswy.6141",
+                  "text": "enabled",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.6148",
+                  "text": " 保留，表示“至少对一个 Agent 启用”，给旧客户端看。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.6178",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.6179",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.6180",
+                  "text": "库文件读入时迁移：旧的 "
+                },
+                {
+                  "id": "riac28wlswy.6192",
+                  "text": "enabled: true",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.6205",
+                  "text": " → "
+                },
+                {
+                  "id": "riac28wlswy.6208",
+                  "text": "enabled_agents",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.6222",
+                  "text": " 等于它的 "
+                },
+                {
+                  "id": "riac28wlswy.6228",
+                  "text": "agents",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.6234",
+                  "text": "。修改接口接受 "
+                },
+                {
+                  "id": "riac28wlswy.6242",
+                  "text": "enabled_agents",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.6256",
+                  "text": "；旧客户端只发 "
+                },
+                {
+                  "id": "riac28wlswy.6264",
+                  "text": "enabled",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.6271",
+                  "text": " 时，按原意对所有能用的 Agent 开或关。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.6294",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.6295",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.6296",
+                  "text": "加载时按 Agent 过滤：Claude Code 的临时插件目录和 "
+                },
+                {
+                  "id": "riac28wlswy.6331",
+                  "text": "--mcp-config",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.6343",
+                  "text": " 只放对 Claude Code 启用的；agy 的 "
+                },
+                {
+                  "id": "riac28wlswy.6370",
+                  "text": "config/skills",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.6383",
+                  "text": " 链接和 ACP 传入的 MCP 只放对 agy 启用的。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.6412",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "riac28wlswy.6413",
+          "text": "修改：宿主机开关按 Agent（riftd 设备设置）",
+          "marks": {
+            "bold": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.6440",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "riac28wlswy.6441",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.6442",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.6443",
+                  "text": "DeviceSettings",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.6457",
+                  "text": " 加 "
+                },
+                {
+                  "id": "riac28wlswy.6460",
+                  "text": "host_extensions_agents map[AgentKind]bool",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.6501",
+                  "text": "；文件里没有这个字段时，按旧的 "
+                },
+                {
+                  "id": "riac28wlswy.6517",
+                  "text": "host_extensions",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.6532",
+                  "text": " 给每个 Agent 填一样的值。"
+                },
+                {
+                  "id": "riac28wlswy.6549",
+                  "text": "PUT",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.6552",
+                  "text": " 仍只改发来的字段（0116），旧字段 "
+                },
+                {
+                  "id": "riac28wlswy.6572",
+                  "text": "host_extensions",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.6587",
+                  "text": " 写入时同时改所有 Agent。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.6603",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.6604",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.6605",
+                  "text": "Claude Code 的屏蔽（"
+                },
+                {
+                  "id": "riac28wlswy.6621",
+                  "text": "enabledPlugins",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.6635",
+                  "text": " / "
+                },
+                {
+                  "id": "riac28wlswy.6638",
+                  "text": "skillOverrides",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.6652",
+                  "text": " / "
+                },
+                {
+                  "id": "riac28wlswy.6655",
+                  "text": "--strict-mcp-config",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.6674",
+                  "text": "）和 agy 隔离目录的链接，各看自己那一项。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.6697",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "riac28wlswy.6698",
+          "text": "设备之间的协议都是新增可选字段，"
+        },
+        {
+          "id": "riac28wlswy.6714",
+          "text": "protocol.Version",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "riac28wlswy.6730",
+          "text": " 不变。"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.6734",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "riac28wlswy.6735",
+          "text": "5.4 发版和兼容"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.6744",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "riac28wlswy.6745",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.6746",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.6747",
+                  "text": "组合在这一版就删（你定的）",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.6760",
+                  "text": "：还没升级的桌面端连上新服务端时读组合会得到 404，现有提示是“服务端版本太旧，请先升级 rift-server”，而且开不了任务。新服务端在 "
+                },
+                {
+                  "id": "riac28wlswy.6833",
+                  "text": "/v1/agent-profiles",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.6851",
+                  "text": " 上回 410，附一句“请升级桌面端”；旧桌面端会把它当普通错误显示。"
+                },
+                {
+                  "id": "riac28wlswy.6886",
+                  "text": "（我的判断，比 404 少误导一点）",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.6904",
+                  "text": "发版说明写明要同时升级桌面端。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.6919",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.6920",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.6921",
+                  "text": "新桌面端连旧服务端："
+                },
+                {
+                  "id": "riac28wlswy.6931",
+                  "text": "agent-prefs",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.6942",
+                  "text": " 回 404 时，输入框照常能选（默认用每个 Agent 的第一个模型），Agent 配置页的“模型”区块写“服务端版本太旧，升级后才能保存”。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.7014",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.7015",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.7016",
+                  "text": "riftd 和桌面端版本不一致：新桌面端用 "
+                },
+                {
+                  "id": "riac28wlswy.7038",
+                  "text": "enabled_agents",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.7052",
+                  "text": "，旧 riftd 不认识就忽略，界面退回按 "
+                },
+                {
+                  "id": "riac28wlswy.7074",
+                  "text": "enabled",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.7081",
+                  "text": " 显示一个开关，写“这台设备的 riftd 版本旧，技能开关两个 Agent 共用”。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.7124",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "riac28wlswy.7125",
+          "text": "6. 失败和边界情况"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.7135",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "riac28wlswy.7136",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.7137",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.7138",
+                  "text": "上次选的或默认模型所在的供应商被删、在这台设备上关掉：按 5.1 退回默认模型并提示；默认模型的供应商也没了，不自动挑，要用户自己选。Agent 配置页的默认模型写“供应商已删除”。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.7229",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.7230",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.7231",
+                  "text": "把一个额度下的模型全部取消勾选：这一组不出现在菜单里；当前选中的和默认模型照样出现。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.7273",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.7274",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.7275",
+                  "text": "两台电脑同时改模型设置：后保存的回 409，页面提示“刚在别处改过”，换成最新内容。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.7317",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.7318",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.7319",
+                  "text": "选了别的设备的登录账号，而那台设备离线：分组仍在，灰掉写“Astra 不在线”。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.7359",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.7360",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.7361",
+                  "text": "agy：没有推理强度、没有供应商分组；带 "
+                },
+                {
+                  "id": "riac28wlswy.7382",
+                  "text": "effort",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.7388",
+                  "text": " 的任务照旧回 400。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.7400",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.7401",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.7402",
+                  "text": "“菜单里显示”里“设备上登录的账号”一组的勾选对所有设备一起生效（同一个 Agent 登录的账号在各设备上模型列表一样），不按设备分开。"
+                },
+                {
+                  "id": "riac28wlswy.7470",
+                  "text": "（我的判断）",
+                  "marks": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.7476",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.7477",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.7478",
+                  "text": "按 Agent 启用只改变“库里的项给哪个 Agent”，决策 0114 的其他规则不变：被分享用户的任务仍只加载项目自带的；借用别的设备 Agent 的托管运行仍不注入库，"
+                },
+                {
+                  "id": "riac28wlswy.7565",
+                  "text": "remoteagent",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.7576",
+                  "text": " 不用改。"
+                },
+                {
+                  "id": "riac28wlswy.7581",
+                  "text": "（我的判断）",
+                  "marks": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.7587",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.7588",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.7589",
+                  "text": "“用它新开任务”时附件还在上传：等上传完再带过去；失败的附件不带。新任务是普通新任务，不记成从原任务分出来的，协议不变。"
+                },
+                {
+                  "id": "riac28wlswy.7649",
+                  "text": "（我的判断）",
+                  "marks": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.7655",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "riac28wlswy.7656",
+          "text": "7. 测试"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.7661",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "riac28wlswy.7662",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.7663",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.7664",
+                  "text": "internal/server",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.7679",
+                  "text": "："
+                },
+                {
+                  "id": "riac28wlswy.7680",
+                  "text": "agent-prefs",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.7691",
+                  "text": " 增改查、409、跨账号读不到、非法值和未知字段 400、网页会话可用；"
+                },
+                {
+                  "id": "riac28wlswy.7727",
+                  "text": "/v1/agent-profiles",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.7745",
+                  "text": " 回 410；迁移后表不存在。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.7760",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.7761",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.7762",
+                  "text": "internal/protocol",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.7779",
+                  "text": "：结构同步测试；转发白名单有 "
+                },
+                {
+                  "id": "riac28wlswy.7794",
+                  "text": "agent-prefs",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.7805",
+                  "text": "、没有 "
+                },
+                {
+                  "id": "riac28wlswy.7809",
+                  "text": "agent-profiles",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.7823",
+                  "text": "。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.7824",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.7825",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.7826",
+                  "text": "internal/extensions",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.7845",
+                  "text": "：旧库文件迁移成 "
+                },
+                {
+                  "id": "riac28wlswy.7854",
+                  "text": "enabled_agents",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.7868",
+                  "text": "；按 Agent 过滤（只对 agy 启用的技能不进 Claude Code 的插件目录，反过来也测）。先在旧代码上看到失败。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.7931",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.7932",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.7933",
+                  "text": "internal/devicesettings",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.7956",
+                  "text": "："
+                },
+                {
+                  "id": "riac28wlswy.7957",
+                  "text": "host_extensions_agents",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.7979",
+                  "text": " 从旧字段补齐、只改发来的字段、旧字段写入影响所有 Agent。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.8011",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.8012",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.8013",
+                  "text": "internal/agent/claude",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.8034",
+                  "text": "、"
+                },
+                {
+                  "id": "riac28wlswy.8035",
+                  "text": "agy",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.8038",
+                  "text": "：宿主机开关按 Agent 生效；OAuth 路径不设 "
+                },
+                {
+                  "id": "riac28wlswy.8066",
+                  "text": "ANTHROPIC_BASE_URL",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.8084",
+                  "text": " 的已有测试保留。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.8093",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.8094",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.8095",
+                  "text": "shared/agentpick.ts",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.8114",
+                  "text": "（表驱动）：按额度分组、隐藏过滤（当前和默认始终在）、任务页可切 / 灰掉的原因、默认选中和退回顺序。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.8165",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.8166",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.8167",
+                  "text": "集成测试：经本地 socket 用 "
+                },
+                {
+                  "id": "riac28wlswy.8185",
+                  "text": "agent / provider_id / model / effort / agent_device_id",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.8239",
+                  "text": " 建任务，不带 "
+                },
+                {
+                  "id": "riac28wlswy.8247",
+                  "text": "profile_id",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.8257",
+                  "text": "。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.8258",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.8259",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.8260",
+                  "text": "e2e（"
+                },
+                {
+                  "id": "riac28wlswy.8264",
+                  "text": "make e2e-ci",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.8275",
+                  "text": "）：新建任务从菜单选模型并开始；任务页换同额度模型；跨额度灰掉并“用它新开任务”带上文字；Agent 配置页改默认模型、只对一个 Agent 打开某个技能；设备详情的链接跳到 Agent 配置。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.8372",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.8373",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.8374",
+                  "text": "收尾更新总览画板 "
+                },
+                {
+                  "id": "riac28wlswy.8383",
+                  "text": "design-overview",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.8398",
+                  "text": "：新的输入框菜单和 Agent 配置页，旧的组合页面移到「没选的方案和旧版」。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.8437",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "riac28wlswy.8438",
+          "text": "8. 留给实现者"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.8446",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "riac28wlswy.8447",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.8448",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.8449",
+                  "text": "组件怎么拆、浏览器存储的键名、折叠状态要不要记住。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.8474",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.8475",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.8476",
+                  "text": "菜单和配置页的具体文案，在“按不懂技术的用户写”的前提下自己定。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.8508",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.8509",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.8510",
+                  "text": "新决策编号（下一个空号）和 "
+                },
+                {
+                  "id": "riac28wlswy.8524",
+                  "text": "docs/plans/agent-settings.md",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.8552",
+                  "text": " 的写法，按模板。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.8561",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "riac28wlswy.8562",
+          "text": "9. 用到的产物"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.8570",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "riac28wlswy.8571",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.8572",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.8573",
+                  "text": "本文档："
+                },
+                {
+                  "id": "riac28wlswy.8577",
+                  "text": ".artideck/artifacts/document/agent-settings-by-agent/doc.xml",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.8637",
+                  "text": "，两轮问答，结论在第 4 节。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.8652",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.8653",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.8654",
+                  "text": "画板 "
+                },
+                {
+                  "id": "riac28wlswy.8657",
+                  "text": "agent-settings",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.8671",
+                  "text": "（"
+                },
+                {
+                  "id": "riac28wlswy.8672",
+                  "text": ".artideck/artifacts/artboard/agent-settings/",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.8716",
+                  "text": "）第 2 轮：Agent 配置页选了左右分栏 画板 "
+                },
+                {
+                  "id": "riac28wlswy.8742",
+                  "text": "agent-settings/layout-split",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.8769",
+                  "text": "（左边 Agent 列表带登录状态，右边页头带设备切换，下面依次是模型、启动环境、技能、MCP）；输入框菜单选了两栏 画板 "
+                },
+                {
+                  "id": "riac28wlswy.8831",
+                  "text": "agent-settings/menu-two-col",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.8858",
+                  "text": "（左栏 Agent，右栏按额度分组的模型，其他设备的组折叠，底部推理强度和“管理 Agent 配置…”）。没选的 layout-tabs、layout-nav、menu-one-col、menu-cascade 只作记录。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.8969",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "riac28wlswy.8970",
+          "text": "10. 确认"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.8976",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "riac28wlswy.8977",
+          "text": "评审读过一遍，问的四个问题都已按上面的判断写进文档：默认选中只退回到默认模型、不自动挑别的；“显示哪些模型”不按设备分；0114 的被分享和托管规则不变；“用它新开任务”是普通新任务。确认后我先写方案 "
+        },
+        {
+          "id": "riac28wlswy.9078",
+          "text": "docs/plans/agent-settings.md",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "riac28wlswy.9106",
+          "text": " 和新决策，再开始写代码。"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.9119",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "riac28wlswy.9120",
+          "text": "这份设计可以按此开工吗？"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.9132",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "riac28wlswy.9133",
+          "text": "选项",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "riac28wlswy.9135",
+          "text": "："
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.9136",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "riac28wlswy.9137",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.9138",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.9139",
+                  "text": "通过",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.9141",
+                  "text": "（已选）"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.9145",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "riac28wlswy.9146",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.9147",
+                  "text": "要改（请评论）"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.9154",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "riac28wlswy.9155",
+          "text": "结果",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "riac28wlswy.9157",
+          "text": "：已选「通过」（Jinglu Wang，2026-12-18）"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.9188",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "riac28wlswy.9189",
+          "text": "补充",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "riac28wlswy.9191",
+          "text": "（Claude Code，2026-12-18）：已通过，写指针并开工"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.9226",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "riac28wlswy.9227",
+          "text": "历史问答"
+        }
+      ]
+    },
+    {
+      "id": "riac28wlswy.10542",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "riac28wlswy.9231",
+          "type": "listItem",
+          "attrs": {
+            "toggle": true
+          },
+          "children": [
+            {
+              "id": "riac28wlswy.9232",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.9233",
+                  "text": "第 1 轮（已答，答案已记入“已定”）"
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.9252",
+              "type": "list",
+              "attrs": {
+                "kind": "ordered"
+              },
+              "children": [
+                {
+                  "id": "riac28wlswy.9253",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.9254",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.9255",
+                          "text": "原来的“组合”还要不要？"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.9267",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.9268",
+                  "text": "选项",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.9270",
+                  "text": "："
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.9271",
+              "type": "list",
+              "attrs": {
+                "kind": "bullet"
+              },
+              "children": [
+                {
+                  "id": "riac28wlswy.9272",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.9273",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.9274",
+                          "text": "去掉组合，只留直接选",
+                          "marks": {
+                            "bold": true
+                          }
+                        },
+                        {
+                          "id": "riac28wlswy.9284",
+                          "text": "（推荐，已选）"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "riac28wlswy.9291",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.9292",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.9293",
+                          "text": "保留为“收藏”，和直接选并存"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.9307",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.9308",
+                  "text": "结果",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.9310",
+                  "text": "：提交时没有改动，按推荐「去掉组合，只留直接选」"
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.9334",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.9335",
+                  "text": "补充",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.9337",
+                  "text": "（Claude Code，2026-12-18）：按推荐记入“已定”"
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.9371",
+              "type": "list",
+              "attrs": {
+                "kind": "ordered",
+                "start": 2
+              },
+              "children": [
+                {
+                  "id": "riac28wlswy.9372",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.9373",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.9374",
+                          "text": "输入框里怎么选 Agent、额度和模型？"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.9394",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.9395",
+                  "text": "选项",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.9397",
+                  "text": "："
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.9398",
+              "type": "list",
+              "attrs": {
+                "kind": "bullet"
+              },
+              "children": [
+                {
+                  "id": "riac28wlswy.9399",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.9400",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.9401",
+                          "text": "一个菜单：Agent + 按额度分组的模型",
+                          "marks": {
+                            "bold": true
+                          }
+                        },
+                        {
+                          "id": "riac28wlswy.9422",
+                          "text": "（推荐，已选）"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "riac28wlswy.9429",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.9430",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.9431",
+                          "text": "额度单独一个菜单，Agent 和模型一个按钮"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.9453",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.9454",
+                  "text": "结果",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.9456",
+                  "text": "：提交时没有改动，按推荐「一个菜单：Agent + 按额度分组的模型」"
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.9491",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.9492",
+                  "text": "补充",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.9494",
+                  "text": "（Claude Code，2026-12-18）：按推荐记入“已定”"
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.9528",
+              "type": "list",
+              "attrs": {
+                "kind": "ordered",
+                "start": 3
+              },
+              "children": [
+                {
+                  "id": "riac28wlswy.9529",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.9530",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.9531",
+                          "text": "「Agent 配置」页和设备的关系"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.9548",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.9549",
+                  "text": "选项",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.9551",
+                  "text": "："
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.9552",
+              "type": "list",
+              "attrs": {
+                "kind": "bullet"
+              },
+              "children": [
+                {
+                  "id": "riac28wlswy.9553",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.9554",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.9555",
+                          "text": "按 Agent 分页，页内切换设备",
+                          "marks": {
+                            "bold": true
+                          }
+                        },
+                        {
+                          "id": "riac28wlswy.9572",
+                          "text": "（推荐，已选）"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "riac28wlswy.9579",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.9580",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.9581",
+                          "text": "仍在设备详情里，按 Agent 分组"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "riac28wlswy.9599",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.9600",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.9601",
+                          "text": "改成跟账号走，所有设备一份"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.9614",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.9615",
+                  "text": "结果",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.9617",
+                  "text": "：提交时没有改动，按推荐「按 Agent 分页，页内切换设备」"
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.9648",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.9649",
+                  "text": "补充",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.9651",
+                  "text": "（Claude Code，2026-12-18）：按推荐记入“已定”"
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.9685",
+              "type": "list",
+              "attrs": {
+                "kind": "ordered",
+                "start": 4
+              },
+              "children": [
+                {
+                  "id": "riac28wlswy.9686",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.9687",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.9688",
+                          "text": "“模型配置”具体管什么？"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.9700",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.9701",
+                  "text": "选项",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.9703",
+                  "text": "（可多选）："
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.9709",
+              "type": "list",
+              "attrs": {
+                "kind": "bullet"
+              },
+              "children": [
+                {
+                  "id": "riac28wlswy.9710",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.9711",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.9712",
+                          "text": "默认模型 + 默认推理强度",
+                          "marks": {
+                            "bold": true
+                          }
+                        },
+                        {
+                          "id": "riac28wlswy.9725",
+                          "text": "（推荐，已选）"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "riac28wlswy.9732",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.9733",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.9734",
+                          "text": "选择器里显示哪些额度和模型",
+                          "marks": {
+                            "bold": true
+                          }
+                        },
+                        {
+                          "id": "riac28wlswy.9747",
+                          "text": "（推荐，已选）"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "riac28wlswy.9754",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.9755",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.9756",
+                          "text": "别的"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.9758",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.9759",
+                  "text": "结果",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.9761",
+                  "text": "：提交时没有改动，按推荐「默认模型 + 默认推理强度」「选择器里显示哪些额度和模型」"
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.9803",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.9804",
+                  "text": "补充",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.9806",
+                  "text": "（Claude Code，2026-12-18）：按推荐记入“已定”"
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.9840",
+              "type": "list",
+              "attrs": {
+                "kind": "ordered",
+                "start": 5
+              },
+              "children": [
+                {
+                  "id": "riac28wlswy.9841",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.9842",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.9843",
+                          "text": "技能和 MCP 按 Agent 还是共用？"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.9864",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.9865",
+                  "text": "选项",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.9867",
+                  "text": "："
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.9868",
+              "type": "list",
+              "attrs": {
+                "kind": "bullet"
+              },
+              "children": [
+                {
+                  "id": "riac28wlswy.9869",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.9870",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.9871",
+                          "text": "共用库，启用按 Agent",
+                          "marks": {
+                            "bold": true
+                          }
+                        },
+                        {
+                          "id": "riac28wlswy.9884",
+                          "text": "（推荐，已选）"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "riac28wlswy.9891",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.9892",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.9893",
+                          "text": "每个 Agent 一个独立的库"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "riac28wlswy.9908",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.9909",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.9910",
+                          "text": "共用库，启用也共用"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.9919",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.9920",
+                  "text": "结果",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.9922",
+                  "text": "：提交时没有改动，按推荐「共用库，启用按 Agent」"
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.9949",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.9950",
+                  "text": "补充",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.9952",
+                  "text": "（Claude Code，2026-12-18）：按推荐记入“已定”"
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.9986",
+              "type": "list",
+              "attrs": {
+                "kind": "ordered",
+                "start": 6
+              },
+              "children": [
+                {
+                  "id": "riac28wlswy.9987",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.9988",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.9989",
+                          "text": "已有的组合数据怎么处理？"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10001",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.10002",
+                  "text": "选项",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.10004",
+                  "text": "："
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10005",
+              "type": "list",
+              "attrs": {
+                "kind": "bullet"
+              },
+              "children": [
+                {
+                  "id": "riac28wlswy.10006",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.10007",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.10008",
+                          "text": "保留不用，不迁移（推荐）"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "riac28wlswy.10020",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.10021",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.10022",
+                          "text": "转成各 Agent 的默认模型，之后不用"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "riac28wlswy.10042",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.10043",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.10044",
+                          "text": "删掉表和接口",
+                          "marks": {
+                            "bold": true
+                          }
+                        },
+                        {
+                          "id": "riac28wlswy.10050",
+                          "text": "（已选）"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10054",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.10055",
+                  "text": "结果",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.10057",
+                  "text": "：已选「删掉表和接口」（Jinglu Wang，2026-12-18）"
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10092",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.10093",
+                  "text": "补充",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.10095",
+                  "text": "（Claude Code，2026-12-18）：记入已定：删表和接口；删的时机在第 2 轮第 1 题确认（老桌面端兼容）"
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10156",
+              "type": "list",
+              "attrs": {
+                "kind": "ordered",
+                "start": 7
+              },
+              "children": [
+                {
+                  "id": "riac28wlswy.10157",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.10158",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.10159",
+                          "text": "新建任务时默认选中什么？"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10171",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.10172",
+                  "text": "选项",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.10174",
+                  "text": "："
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10175",
+              "type": "list",
+              "attrs": {
+                "kind": "bullet"
+              },
+              "children": [
+                {
+                  "id": "riac28wlswy.10176",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.10177",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.10178",
+                          "text": "记住上次选的",
+                          "marks": {
+                            "bold": true
+                          }
+                        },
+                        {
+                          "id": "riac28wlswy.10184",
+                          "text": "（推荐，已选）"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "riac28wlswy.10191",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.10192",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.10193",
+                          "text": "每次都用 Agent 的默认模型"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10209",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.10210",
+                  "text": "结果",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.10212",
+                  "text": "：提交时没有改动，按推荐「记住上次选的」"
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10232",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.10233",
+                  "text": "补充",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.10235",
+                  "text": "（Claude Code，2026-12-18）：按推荐记入“已定”"
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10269",
+              "type": "list",
+              "attrs": {
+                "kind": "ordered",
+                "start": 8
+              },
+              "children": [
+                {
+                  "id": "riac28wlswy.10270",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.10271",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.10272",
+                          "text": "现在按组合用，最让你别扭的是哪个时刻？"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10291",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.10292",
+                  "text": "填空",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.10294",
+                  "text": "：描述一个具体时刻"
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10303",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.10304",
+                  "text": "结果",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.10306",
+                  "text": "：答复：写到一半想换 Sonnet 试试，结果要先去设置里建一条（Jinglu Wang，2026-12-18）"
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10362",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.10363",
+                  "text": "补充",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.10365",
+                  "text": "（Claude Code，2026-12-18）：记入已定，第 2 轮第 2 题据此设计任务页换模型"
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10415",
+              "type": "list",
+              "attrs": {
+                "kind": "ordered",
+                "start": 9
+              },
+              "children": [
+                {
+                  "id": "riac28wlswy.10416",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.10417",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.10418",
+                          "text": "去掉输入框里的“Agent：设备名”按钮？"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10439",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.10440",
+                  "text": "选项",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.10442",
+                  "text": "："
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10443",
+              "type": "list",
+              "attrs": {
+                "kind": "bullet"
+              },
+              "children": [
+                {
+                  "id": "riac28wlswy.10444",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.10445",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.10446",
+                          "text": "并进模型菜单，去掉这个按钮",
+                          "marks": {
+                            "bold": true
+                          }
+                        },
+                        {
+                          "id": "riac28wlswy.10459",
+                          "text": "（推荐，已选）"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "riac28wlswy.10466",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.10467",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.10468",
+                          "text": "保留单独的按钮"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10475",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.10476",
+                  "text": "结果",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.10478",
+                  "text": "：提交时没有改动，按推荐「并进模型菜单，去掉这个按钮」"
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10505",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.10506",
+                  "text": "补充",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.10508",
+                  "text": "（Claude Code，2026-12-18）：按推荐记入“已定”"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "riac28wlswy.10543",
+          "type": "listItem",
+          "attrs": {
+            "toggle": true
+          },
+          "children": [
+            {
+              "id": "riac28wlswy.10544",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.10545",
+                  "text": "第 2 轮文字题（已答，答案已记入“决定”）"
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10567",
+              "type": "list",
+              "attrs": {
+                "kind": "ordered"
+              },
+              "children": [
+                {
+                  "id": "riac28wlswy.10568",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.10569",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.10570",
+                          "text": "组合的表和接口什么时候删？"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10583",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.10584",
+                  "text": "选项",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.10586",
+                  "text": "："
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10587",
+              "type": "list",
+              "attrs": {
+                "kind": "bullet"
+              },
+              "children": [
+                {
+                  "id": "riac28wlswy.10588",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.10589",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.10590",
+                          "text": "这一版停用，下一版删（推荐）：多留一个版本，老桌面端照常能用"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "riac28wlswy.10620",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.10621",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.10622",
+                          "text": "这一版就删",
+                          "marks": {
+                            "bold": true
+                          }
+                        },
+                        {
+                          "id": "riac28wlswy.10627",
+                          "text": "（已选）：老桌面端升级前开不了任务"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10644",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.10645",
+                  "text": "结果",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.10647",
+                  "text": "：已选「这一版就删」（Jinglu Wang，2026-12-18）"
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10681",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.10682",
+                  "text": "补充",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.10684",
+                  "text": "（Claude Code，2026-12-18）：记入决定：这一版就删组合的表和接口；老桌面端升级前开不了任务，写进风险和发版说明"
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10749",
+              "type": "list",
+              "attrs": {
+                "kind": "ordered",
+                "start": 2
+              },
+              "children": [
+                {
+                  "id": "riac28wlswy.10750",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.10751",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.10752",
+                          "text": "任务进行中，菜单里别的额度的模型怎么显示？"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10773",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.10774",
+                  "text": "选项",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.10776",
+                  "text": "："
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10777",
+              "type": "list",
+              "attrs": {
+                "kind": "bullet"
+              },
+              "children": [
+                {
+                  "id": "riac28wlswy.10778",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.10779",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.10780",
+                          "text": "灰掉并提供“用它新开任务”",
+                          "marks": {
+                            "bold": true
+                          }
+                        },
+                        {
+                          "id": "riac28wlswy.10793",
+                          "text": "（推荐，已选）：多一个“新开任务”入口"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "riac28wlswy.10812",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.10813",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.10814",
+                          "text": "只灰掉，写原因"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "riac28wlswy.10821",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.10822",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.10823",
+                          "text": "只显示当前额度的模型：菜单最短，但看不到别的模型"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10847",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.10848",
+                  "text": "结果",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.10850",
+                  "text": "：已选「灰掉并提供“用它新开任务”」（Jinglu Wang，2026-12-18）"
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10892",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.10893",
+                  "text": "补充",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.10895",
+                  "text": "（Claude Code，2026-12-18）：记入决定：跨额度的模型灰掉，并提供“用它新开任务”，带上输入框内容"
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10953",
+              "type": "list",
+              "attrs": {
+                "kind": "ordered",
+                "start": 3
+              },
+              "children": [
+                {
+                  "id": "riac28wlswy.10954",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.10955",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.10956",
+                          "text": "项目里按 Agent 设置的启动环境放哪？"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10977",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.10978",
+                  "text": "选项",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.10980",
+                  "text": "："
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.10981",
+              "type": "list",
+              "attrs": {
+                "kind": "bullet"
+              },
+              "children": [
+                {
+                  "id": "riac28wlswy.10982",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.10983",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.10984",
+                          "text": "留在项目设置，Agent 页只列出并链接",
+                          "marks": {
+                            "bold": true
+                          }
+                        },
+                        {
+                          "id": "riac28wlswy.11004",
+                          "text": "（推荐，已选）"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "riac28wlswy.11011",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "riac28wlswy.11012",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "riac28wlswy.11013",
+                          "text": "都搬到 Agent 配置页：Agent 页按项目列出所有覆盖，项目设置里不再有"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.11052",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.11053",
+                  "text": "结果",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.11055",
+                  "text": "：提交时没有改动，按推荐「留在项目设置，Agent 页只列出并链接」"
+                }
+              ]
+            },
+            {
+              "id": "riac28wlswy.11089",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "riac28wlswy.11090",
+                  "text": "补充",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "riac28wlswy.11092",
+                  "text": "（Claude Code，2026-12-18）：记入决定：项目的启动环境留在项目设置，Agent 页列出并链接"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

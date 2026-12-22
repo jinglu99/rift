@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh" data-appearance="dark">
+<head>
+<meta charset="utf-8">
+<title>项目 · 深色</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./_ryugi.css">
+<link rel="stylesheet" href="./pages/tokens.css">
+<link rel="stylesheet" href="./pages/desktop.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+
+  html, body { height: 800px; }
+  .win.set { grid-template-columns: 264px 1fr; }
+  .win.set.narrow { grid-template-columns: 56px 1fr; }
+  .snav { display: flex; flex-direction: column; border-right: 0.5px solid var(--color-separator); background: color-mix(in srgb, var(--color-fill) 35%, var(--color-bg)); min-height: 0; }
+  .back { position: relative; display: flex; align-items: center; gap: 8px; height: 34px; margin: 4px 12px 10px; padding: 0 8px; border-radius: var(--radius-control); font: 500 13px/18px var(--font-body); color: var(--color-text-secondary); }
+  .back .kbd { margin-left: auto; }
+  .back .wait { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); white-space: nowrap; }
+  .back .wait i { width: 7px; height: 7px; border-radius: 50%; background: var(--color-awaiting); display: block; }
+  .nh { padding: 2px 20px 10px; font: 600 20px/25px var(--font-body); }
+  .nlist { padding: 0 12px; display: flex; flex-direction: column; gap: 2px; }
+  .ni { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: var(--radius-control); font: 400 14px/20px var(--font-body); color: var(--color-text-secondary); white-space: nowrap; }
+  .ni ryugi-icon { color: var(--color-text-tertiary); flex: none; }
+  .ni.on { background: var(--color-fill); color: var(--color-text); font-weight: 500; }
+  .ni.on ryugi-icon { color: var(--color-text); }
+  .ni .m { margin-left: auto; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .nsep { height: 0.5px; background: var(--color-separator); margin: 8px 10px; }
+  .nfoot { margin-top: auto; padding: 12px 20px 16px; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .narrow .back { justify-content: center; margin: 4px 8px 10px; padding: 0; }
+  .narrow .back span, .narrow .back .kbd, .narrow .nh, .narrow .ni span, .narrow .ni .m, .narrow .nfoot, .narrow .back .wait { display: none; }
+  .narrow .nlist { padding: 0 8px; }
+  .narrow .ni { justify-content: center; padding: 0; height: 36px; position: relative; }
+  .narrow .lights { padding: 18px 0 0; justify-content: center; gap: 5px; }
+  .narrow .lights i { width: 10px; height: 10px; }
+  .narrow .page { padding: 24px 24px; }
+  .hint { position: absolute; left: 52px; top: 50%; transform: translateY(-50%); padding: 4px 8px; border-radius: 6px; background: var(--color-cta); color: var(--color-cta-text); font: 500 12px/16px var(--font-body); white-space: nowrap; z-index: 2; display: none; }
+  .narrow .ni.hov { background: var(--color-fill); }
+  .narrow .ni.hov .hint { display: block; }
+  .bwait { position: absolute; top: 6px; right: 10px; width: 7px; height: 7px; border-radius: 50%; background: var(--color-awaiting); display: none; }
+  .narrow .bwait { display: block; }
+
+  .crumb { display: inline-flex; align-items: center; gap: 2px; height: 28px; padding: 0 8px 0 4px; margin-left: -8px; border-radius: var(--radius-control); font: 500 13px/18px var(--font-body); color: var(--color-text-tertiary); }
+  .head .sep { color: var(--color-text-tertiary); }
+  .page .inner { max-width: 720px; }
+  .lead { font: 400 13px/19px var(--font-body); color: var(--color-text-tertiary); margin: -4px 0 18px; }
+  .note { font: 400 12px/18px var(--font-body); color: var(--color-text-tertiary); margin-top: 8px; }
+  .ghr { display: flex; align-items: center; gap: 8px; }
+  .ghr .btn { margin-left: auto; }
+  .gh .dim { font-weight: 400; }
+  .pico { display: inline-grid; flex: none; place-items: center; width: 22px; height: 22px; border-radius: 5px; color: var(--color-cta-text); font: 600 13px/1 var(--font-body); }
+  [data-appearance="dark"] .pico { color: var(--color-bg); }
+  .pico.lg { width: 28px; height: 28px; font-size: 17px; }
+  .t0 { background: var(--color-auto); } .t1 { background: var(--color-done); } .t2 { background: var(--color-awaiting); } .t3 { background: var(--color-attention); } .t4 { background: var(--color-text-secondary); }
+  .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12px/18px var(--font-mono); color: var(--color-text-tertiary); text-align: right; }
+  .gr .chev { color: var(--color-text-tertiary); flex: none; }
+  .gr .nm { white-space: nowrap; }
+  .sub-h { display: flex; align-items: center; gap: 6px; margin: 18px 0 6px; font: 500 13px/18px var(--font-body); color: var(--color-text-secondary); }
+  .sub-h:first-of-type { margin-top: 0; }
+  .sub-h .meta { font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .pf { display: flex; flex-direction: column; gap: 6px; }
+  .pf + .pf { margin-top: 14px; }
+  .pf > label { font: 600 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .fi { flex: 1; height: 32px; padding: 0 10px; border: 0.5px solid var(--color-separator); border-radius: var(--radius-control); background: var(--color-bg); font: 400 13px/30px var(--font-body); color: var(--color-text); }
+  .ta { min-height: 88px; padding: 8px 10px; border: 0.5px solid var(--color-separator); border-radius: var(--radius-control); background: var(--color-bg); font: 400 12.5px/19px var(--font-mono); color: var(--color-text); white-space: pre; }
+  .stack { flex-direction: column; align-items: stretch !important; padding: 14px 16px !important; }
+  .btn.danger { color: var(--color-error); }
+  .gr.dangerrow { color: var(--color-error); }
+  .dgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .card { background: var(--color-surface); border: 0.5px solid var(--color-separator); border-radius: var(--radius-container); padding: 14px 16px; }
+  .card.off { background: transparent; border-style: dashed; }
+  .card.join { background: transparent; border-style: dashed; border-color: var(--color-border-strong); }
+  .ch { display: flex; align-items: center; gap: 8px; }
+  .ch .n { font: 600 15px/20px var(--font-body); }
+  .ch .chev { margin-left: auto; color: var(--color-text-tertiary); }
+  .sub { font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); margin-top: 4px; }
+  .meters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 12px; }
+  .m-l { display: flex; justify-content: space-between; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .m-l b { font-weight: 500; color: var(--color-text-secondary); }
+  .barm { height: 4px; border-radius: 2px; background: var(--color-fill); margin-top: 5px; overflow: hidden; }
+  .barm i { display: block; height: 100%; background: var(--color-text-tertiary); }
+  .barm i.hot { background: var(--color-attention); }
+  .agl { margin-top: 12px; border-top: 0.5px solid var(--color-separator); padding-top: 8px; display: flex; align-items: center; gap: 8px; font: 400 13px/18px var(--font-body); }
+  .agl .w { margin-left: auto; font: 500 12px/16px var(--font-body); color: var(--color-attention); }
+  .agl .ok { margin-left: auto; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .warn-t { color: var(--color-attention); font: 500 13px/18px var(--font-body); }
+  .mono-s { font: 400 12px/16px var(--font-mono); color: var(--color-text-tertiary); }
+  .joinrow { display: flex; gap: 8px; }
+  .joinrow .inp { flex: 1; }
+  .about { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+  .logo { width: 52px; height: 52px; border-radius: 14px; background: var(--color-cta); color: var(--color-cta-text); display: grid; place-items: center; font: 700 22px/1 var(--font-body); }
+  .about .t { font: 600 20px/25px var(--font-body); }
+  .about .s { font: 400 13px/18px var(--font-body); color: var(--color-text-tertiary); margin-top: 2px; }
+  section[data-cat] { display: none; }
+
+</style>
+</helmet>
+<div class="win set" id="win">
+  <aside class="snav">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <div class="back" title="返回任务（Esc）"><ryugi-icon name="arrow-left" size="15" aria-hidden="true" style="height: 15px; width: 15px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m12 19-7-7 7-7"></path><path d="M19 12H5"></path></svg></ryugi-icon><span>返回任务</span><span class="wait"><i></i>1 个等你处理</span><i class="bwait"></i></div>
+    <div class="nh">设置</div>
+    <nav class="nlist" id="nav">
+      <div class="ni" data-nav="general"><ryugi-icon name="sliders-horizontal" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M10 5H3"></path><path d="M12 19H3"></path><path d="M14 3v4"></path><path d="M16 17v4"></path><path d="M21 12h-9"></path><path d="M21 19h-5"></path><path d="M21 5h-7"></path><path d="M8 10v4"></path><path d="M8 12H3"></path></svg></ryugi-icon><span>通用</span><em class="hint">通用</em></div>
+      <div class="ni on" data-nav="projects"><ryugi-icon name="folder" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path></svg></ryugi-icon><span>项目</span><em class="hint">项目</em></div>
+      <div class="ni" data-nav="devices"><ryugi-icon name="monitor-smartphone" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M10 14v4"></path><path d="M18 5a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h7"></path><path d="M7 18h4"></path><rect x="15" y="9" width="7" height="12" rx="2"></rect></svg></ryugi-icon><span>设备</span><span class="m">4 台在线</span><em class="hint">设备</em></div>
+      <div class="nsep"></div>
+      <div class="ni" data-nav="account"><ryugi-icon name="circle-user-round" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M17.925 20.056a6 6 0 0 0-11.851.001"></path><circle cx="12" cy="11" r="4"></circle><circle cx="12" cy="12" r="10"></circle></svg></ryugi-icon><span>账号</span><em class="hint">账号</em></div>
+      <div class="ni" data-nav="users"><ryugi-icon name="users" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><path d="M16 3.128a4 4 0 0 1 0 7.744"></path><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><circle cx="9" cy="7" r="4"></circle></svg></ryugi-icon><span>用户</span><span class="m">管理员</span><em class="hint">用户（管理员）</em></div>
+      <div class="nsep"></div>
+      <div class="ni" data-nav="about"><ryugi-icon name="info" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg></ryugi-icon><span>关于</span><em class="hint">关于</em></div>
+    </nav>
+    <div class="nfoot">⌘, 打开设置 · Esc 返回</div>
+  </aside>
+
+  <main class="main">
+    <div class="head" id="head"><span class="title" id="title">项目</span></div>
+    <div class="page" style="overflow:hidden"><div class="inner">
+
+      <!-- 通用 -->
+      
+
+      <!-- 项目列表 -->
+      <section data-cat="projects" style="display: block;">
+        <div class="lead ghr" style="margin:-4px 0 18px">项目是允许 Agent 读写的文件夹。新建任务时从这里选。<button class="btn secondary">添加项目…</button></div>
+        <div class="sub-h"><ryugi-icon name="laptop" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z"></path><path d="M20.054 15.987H3.946"></path></svg></ryugi-icon>mbp<span class="meta">本机</span></div>
+        <div class="grp">
+          <div class="gr"><span class="pico t3">R</span><span class="nm">Rift</span><span class="path">/Users/chen/code/rift</span><ryugi-icon class="chev" name="chevron-right" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m9 18 6-6-6-6"></path></svg></ryugi-icon></div>
+          <div class="gr"><span class="pico t0">网</span><span class="nm">网站前端</span><span class="path">/Users/chen/code/web</span><ryugi-icon class="chev" name="chevron-right" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m9 18 6-6-6-6"></path></svg></ryugi-icon></div>
+          <div class="gr"><span class="pico t2">A</span><span class="nm">api · work/api</span><span class="path">/Users/chen/work/api</span><ryugi-icon class="chev" name="chevron-right" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m9 18 6-6-6-6"></path></svg></ryugi-icon></div>
+          <div class="gr"><span class="pico t2">A</span><span class="nm">api · old/api</span><span class="path">/Users/chen/old/api</span><ryugi-icon class="chev" name="chevron-right" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m9 18 6-6-6-6"></path></svg></ryugi-icon></div>
+        </div>
+        <div class="sub-h"><ryugi-icon name="server" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"></rect><rect width="20" height="8" x="2" y="14" rx="2" ry="2"></rect><line x1="6" x2="6.01" y1="6" y2="6"></line><line x1="6" x2="6.01" y1="18" y2="18"></line></svg></ryugi-icon>gpu-box</div>
+        <div class="grp">
+          <div class="gr"><span class="pico t1">B</span><span class="nm">build</span><span class="path">/srv/build</span><ryugi-icon class="chev" name="chevron-right" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m9 18 6-6-6-6"></path></svg></ryugi-icon></div>
+        </div>
+        <div class="sub-h"><ryugi-icon name="server" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"></rect><rect width="20" height="8" x="2" y="14" rx="2" ry="2"></rect><line x1="6" x2="6.01" y1="6" y2="6"></line><line x1="6" x2="6.01" y1="18" y2="18"></line></svg></ryugi-icon>home-nas<span class="meta">离线</span></div>
+        <div class="grp">
+          <div class="gr meta" style="color:var(--color-text-tertiary);font-size:13px">设备上线后才能看到它的项目</div>
+        </div>
+        <div class="note">每台设备管理自己的项目：添加和移除只能在那台设备上做；名称和初始化脚本在这里就能改。</div>
+      </section>
+
+      <!-- 单个项目 -->
+      
+
+      <!-- 设备 -->
+      
+
+      <!-- 单台设备 -->
+      
+
+      <!-- 账号（M4.5） -->
+      
+
+      <!-- 账号（现在：还没加入） -->
+      
+
+      <!-- 用户（管理员，M4.5） -->
+      
+
+      <!-- 关于 -->
+      
+
+    </div></div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

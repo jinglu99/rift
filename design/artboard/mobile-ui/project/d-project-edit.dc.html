@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>旧版 · 项目设置 · 名称、图标、路径、初始化脚本</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./_ryugi.css">
+<link rel="stylesheet" href="./pages/tokens.css">
+<link rel="stylesheet" href="./pages/desktop.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+
+  .pico { display: inline-grid; flex: none; place-items: center; width: 22px; height: 22px; border-radius: 5px; color: #fff; font: 600 13px/1 var(--font-body); }
+  .pico.lg { width: 28px; height: 28px; font-size: 17px; }
+  .t0 { background: var(--color-auto); } .t1 { background: var(--color-done); } .t2 { background: var(--color-awaiting); } .t3 { background: var(--color-attention); } .t4 { background: var(--color-text-secondary); }
+  .sub-h { margin: 12px 0 6px; font: 400 13px/19px var(--font-body); color: var(--color-text-tertiary); }
+  .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12px/18px var(--font-mono); color: var(--color-text-tertiary); }
+  .note { font: 400 12px/18px var(--font-body); color: var(--color-text-tertiary); margin-top: 8px; }
+  .pf { display: flex; flex-direction: column; gap: 6px; }
+  .pf + .pf { margin-top: 14px; }
+  .pf > label { font: 600 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .inp { flex: 1; height: 32px; padding: 0 10px; border: 0.5px solid var(--color-separator); border-radius: 8px; background: var(--color-bg); font: 400 13px/30px var(--font-body); color: var(--color-text); }
+  .ta { min-height: 96px; padding: 8px 10px; border: 0.5px solid var(--color-separator); border-radius: 8px; background: var(--color-bg); font: 400 12.5px/19px var(--font-mono); color: var(--color-text); white-space: pre; }
+  .btn.danger { color: var(--color-error); }
+  .stack { flex-direction: column; align-items: stretch !important; padding: 14px 16px !important; }
+
+</style>
+</helmet>
+<div class="win">
+  <aside class="side" data-active="settings"><div class="lights"><i></i><i></i><i></i></div><div class="side-top"><div class="new-btn"><ryugi-icon name="plus" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg></ryugi-icon>新建任务<kbd>⌘N</kbd></div><div class="search"><ryugi-icon name="search" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg></ryugi-icon>搜索任务<span style="margin-left:auto" class="kbd">⌘K</span></div></div><div class="side-list"><div class="sec" style="color:var(--color-text-secondary)"><ryugi-icon name="chevron-down" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m6 9 6 6 6-6"></path></svg></ryugi-icon>本机</div><div class="sec" title="/Users/jinglu/code/rift" style="padding-top:8px;padding-left:18px;font-weight:500"><ryugi-icon name="chevron-down" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m6 9 6 6 6-6"></path></svg></ryugi-icon>rift</div><div class="item "><span class="ic "><i class="aw"></i></span><div style="min-width:0"><div class="t">修复断线重连后事件重复推送</div><div class="s">等你批准命令</div></div><span class="time">刚刚</span></div><div class="item muted"><span class="ic done"><ryugi-icon name="check" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M20 6 9 17l-5-5"></path></svg></ryugi-icon></span><div style="min-width:0"><div class="t">给 riftd 加 systemd 服务文件</div></div><span class="time">11:40</span></div><div class="item muted"><span class="ic done"><ryugi-icon name="check" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M20 6 9 17l-5-5"></path></svg></ryugi-icon></span><div style="min-width:0"><div class="t">SQLite 事件表加递增序号</div></div><span class="time">08:31</span></div><div class="sec" title="/Users/jinglu/code/rift-flutter" style="padding-top:8px;padding-left:18px;font-weight:500"><ryugi-icon name="chevron-down" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m6 9 6 6 6-6"></path></svg></ryugi-icon>rift-flutter</div><div class="item "><span class="ic "><span class="spin"></span></span><div style="min-width:0"><div class="t">Flutter 端接入 tsnet 登录</div><div class="s">agy</div></div><span class="time">6 分钟</span></div><div class="sec" style="color:var(--color-text-secondary)"><ryugi-icon name="chevron-down" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m6 9 6 6 6-6"></path></svg></ryugi-icon>gpu-box</div><div class="sec" title="/home/jinglu/rift" style="padding-top:8px;padding-left:18px;font-weight:500"><ryugi-icon name="chevron-down" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m6 9 6 6 6-6"></path></svg></ryugi-icon>rift</div><div class="item "><span class="ic "><span class="spin"></span></span><div style="min-width:0"><div class="t">排查 nightly 构建失败</div><div class="s">额度 mbp</div></div><span class="time">23 分钟</span></div><div class="item muted"><span class="ic done"><ryugi-icon name="check" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M20 6 9 17l-5-5"></path></svg></ryugi-icon></span><div style="min-width:0"><div class="t">整理 stream-json 事件类型</div></div><span class="time">10:05</span></div><div class="sec" style="color:var(--color-text-secondary)"><ryugi-icon name="chevron-right" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m9 18 6-6-6-6"></path></svg></ryugi-icon>dev-sg<span class="tnum" style="margin-left:auto;padding:0 5px;border-radius:8px;background:var(--color-awaiting);color:#fff">1</span></div></div><div class="side-foot"><div class="nodes-mini"><span><i class="nd"></i>mbp</span><span><i class="nd"></i>gpu-box</span><span><i class="nd"></i>dev-sg</span><span><i class="nd off"></i>home-nas</span><span><i class="nd"></i>lin-mbp</span></div><div class="foot-row" style="background:var(--color-fill);border-radius:8px;color:var(--color-text)"><ryugi-icon name="settings" size="15" aria-hidden="true" style="height: 15px; width: 15px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"></path><circle cx="12" cy="12" r="3"></circle></svg></ryugi-icon>设置</div></div></aside>
+  <main class="main">
+    <div class="head"><span class="title" id="title">项目设置</span></div>
+    <div class="page" style="overflow:auto"><div class="inner">
+      
+      <div id="edit">
+        <div class="gh"><button class="btn ghost"><ryugi-icon name="chevron-left" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m15 18-6-6 6-6"></path></svg></ryugi-icon>项目</button><span style="font-weight:400">mbp</span></div>
+        <div class="grp"><div class="gr stack">
+          <div class="pf"><label>名称</label><div class="row"><span class="pico lg t0">网</span><span class="inp">网站前端</span><button class="btn ghost">恢复默认</button></div></div>
+          <div class="pf"><label>路径</label><div class="row"><span class="mono" style="flex:1">/Users/chen/code/web</span><button class="btn ghost">在访达中显示</button></div></div>
+          <div class="pf"><label>初始化脚本</label><div class="ta">git pull --ff-only
+npm install</div><div class="note" style="margin-top:0">每个新任务开始前在项目目录里运行，比如安装依赖、拉最新代码。</div></div>
+          <div class="row" style="margin-top:14px"><button class="btn primary">保存</button><span class="note" style="margin:0">已保存</span></div>
+        </div></div>
+        <div class="grp" style="margin-top:16px"><div class="gr"><button class="btn ghost danger">移除项目</button></div></div>
+        <div class="note">点“移除项目”后先确认：移除后 Agent 不能再访问这个目录，已有的任务不会删除。远程设备的项目没有“在访达中显示”和“移除项目”。</div>
+      </div>
+    </div></div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

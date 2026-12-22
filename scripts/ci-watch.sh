@@ -23,7 +23,7 @@ kept_run='[.[] | select(.conclusion != "cancelled")][0].databaseId'
 # lists the same).
 docs_only() {
   [ "$(git rev-list --parents -n 1 "$1" | wc -w)" -eq 2 ] &&
-    git diff --quiet "$1^" "$1" -- . ':(exclude)docs' ':(exclude).artideck' ':(exclude,glob)**/*.md'
+    git diff --quiet "$1^" "$1" -- . ':(exclude)docs' ':(exclude)design' ':(exclude,glob)**/*.md'
 }
 
 # same_code lists the commits that have the tip's code. GitHub judges a whole push: one that changes code

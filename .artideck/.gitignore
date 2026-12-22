@@ -1,5 +1,0 @@
-config.json
-artifacts/*
-!artifacts/document/
-artifacts/document/*/.artifact-id
-!artifacts/artboard/

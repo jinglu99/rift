@@ -1,0 +1,2456 @@
+{
+  "rev": 1,
+  "blocks": [
+    {
+      "id": "arc9mnlcx8z.1",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 1
+      },
+      "inline": [
+        {
+          "id": "arc9mnlcx8z.2",
+          "text": "一键安装 Agent"
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.12",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "arc9mnlcx8z.13",
+          "text": "在「设置 → 设备」和「设置 → Agent 配置」里，对本机或账号里的其他设备，一键安装 Claude Code 或 agy，装完一键进入登录。"
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.86",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "arc9mnlcx8z.87",
+          "text": "为什么做"
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.91",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "arc9mnlcx8z.92",
+          "text": "新加一台设备（Linux 服务器、另一台 Mac）后，界面只会显示「未安装」。用户得登录到那台机器、找官方安装命令、处理 PATH、再手动登录，任务才开得起来。Rift 的用户按不懂技术来设计，这一步是新设备上手最大的坎。目标是：看到「未安装」，点「安装」，等它装好，点「登录」，在自己浏览器里授权，回到 Rift 就能开任务。"
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.256",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "arc9mnlcx8z.257",
+          "text": "目标"
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.259",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "arc9mnlcx8z.260",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.261",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.262",
+                  "text": "本机和账号里在线的其他设备，都能一键安装 Claude Code 和 agy。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.301",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.302",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.303",
+                  "text": "安装过程有状态：正在安装 / 已装好 / 失败（附原因），可以展开看安装输出。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.342",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.343",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.344",
+                  "text": "装好、但还没登录的 Agent 有「登录」按钮：打开一个连到那台设备的终端窗口，自动运行官方登录命令。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.395",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.396",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.397",
+                  "text": "装完和登录完，设备的 Agent 状态、Agent 配置的可用性提示自动刷新，不用重启 riftd。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.447",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "arc9mnlcx8z.448",
+          "text": "不做的事"
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.452",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "arc9mnlcx8z.453",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.454",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.455",
+                  "text": "更新已安装的 Agent（Claude Code 自己会自动更新）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.489",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.490",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.491",
+                  "text": "卸载。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.494",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.495",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.496",
+                  "text": "代理和镜像设置：设备下载不了安装脚本时，只提示原因并给出可复制的手动安装命令。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.535",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.536",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.537",
+                  "text": "手机端。本期只做桌面端和网页版。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.553",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.554",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.555",
+                  "text": "Windows（riftd 目前只跑在 macOS 和 Linux 上）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.592",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.593",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.594",
+                  "text": "被分享的用户安装或登录别人的设备。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.611",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "arc9mnlcx8z.612",
+          "text": "绝对不能出现的情况（反目标）："
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.627",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "arc9mnlcx8z.628",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.629",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.630",
+                  "text": "新接口变成「远程执行任意命令」。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.646",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.647",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.648",
+                  "text": "登录凭证或授权码离开那台设备，或者被写进日志、SQLite、错误信息。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.683",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "arc9mnlcx8z.684",
+          "text": "已定的决策"
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.689",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "arc9mnlcx8z.690",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.691",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.692",
+                  "text": "入口在配置设备的地方，本机和远程设备都能装（"
+                },
+                {
+                  "id": "arc9mnlcx8z.714",
+                  "text": "负责人定",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.718",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.720",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.721",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.722",
+                  "text": "装完给「登录」按钮（"
+                },
+                {
+                  "id": "arc9mnlcx8z.732",
+                  "text": "负责人选了推荐",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.739",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.741",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.742",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.743",
+                  "text": "Claude Code 和 agy 都支持（"
+                },
+                {
+                  "id": "arc9mnlcx8z.765",
+                  "text": "负责人选了推荐",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.772",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.774",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.775",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.776",
+                  "text": "用官方安装脚本，不走 npm（"
+                },
+                {
+                  "id": "arc9mnlcx8z.791",
+                  "text": "负责人选了推荐",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.798",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.800",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.801",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.802",
+                  "text": "按钮放两处：设备详情里每个 Agent 的状态旁边，Agent 配置列表里「agy 未安装」这类提示旁边。新建任务的配置菜单只把提示写成「未安装，去设置里安装」（"
+                },
+                {
+                  "id": "arc9mnlcx8z.883",
+                  "text": "负责人选了推荐",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.890",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.892",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.893",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.894",
+                  "text": "安装过程显示状态，外加可展开的安装输出（"
+                },
+                {
+                  "id": "arc9mnlcx8z.914",
+                  "text": "负责人选了推荐",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.921",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.923",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.924",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.925",
+                  "text": "本期不做更新（"
+                },
+                {
+                  "id": "arc9mnlcx8z.932",
+                  "text": "负责人选了推荐",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.939",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.941",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.942",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.943",
+                  "text": "登录用终端窗口：自动运行登录命令，窗口顶部写一句「打开下面的链接授权，再把授权码粘贴到这里」（"
+                },
+                {
+                  "id": "arc9mnlcx8z.990",
+                  "text": "负责人选了推荐",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.997",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.999",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.1000",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.1001",
+                  "text": "下载不了安装脚本时，提示「这台设备下载不了安装脚本」，并附上可复制的手动安装命令（"
+                },
+                {
+                  "id": "arc9mnlcx8z.1042",
+                  "text": "负责人选了推荐",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.1049",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.1051",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.1052",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.1053",
+                  "text": "只做桌面端和网页版（"
+                },
+                {
+                  "id": "arc9mnlcx8z.1063",
+                  "text": "负责人选了推荐",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.1070",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.1072",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.1073",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.1074",
+                  "text": "网页版只列出账号里的设备，给它们装；网页版没有「本机」（"
+                },
+                {
+                  "id": "arc9mnlcx8z.1102",
+                  "text": "负责人选了推荐",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.1109",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.1111",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.1112",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.1113",
+                  "text": "只有设备主人（本地 socket，或同账号的设备）能安装和登录；被分享的用户调这些接口一律 403，界面上也不显示这两个按钮（"
+                },
+                {
+                  "id": "arc9mnlcx8z.1176",
+                  "text": "我的判断",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.1180",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.1182",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.1183",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.1184",
+                  "text": "安装以运行 riftd 的用户身份进行，装到 "
+                },
+                {
+                  "id": "arc9mnlcx8z.1207",
+                  "text": "~/.local/bin",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.1219",
+                  "text": "，不用 sudo（"
+                },
+                {
+                  "id": "arc9mnlcx8z.1228",
+                  "text": "我的判断",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.1232",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.1234",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.1235",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.1236",
+                  "text": "riftd 只执行写死在代码里的两个官方脚本地址和两条登录命令，接口只接受 Agent 种类，传不进命令、参数或网址（"
+                },
+                {
+                  "id": "arc9mnlcx8z.1295",
+                  "text": "我的判断",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.1299",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.1301",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.1302",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.1303",
+                  "text": "脚本由 riftd 自己用 HTTPS 下载，再通过标准输入交给 "
+                },
+                {
+                  "id": "arc9mnlcx8z.1336",
+                  "text": "bash",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.1340",
+                  "text": "，不依赖设备上有没有 "
+                },
+                {
+                  "id": "arc9mnlcx8z.1351",
+                  "text": "curl",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.1355",
+                  "text": "；只接受 HTTPS，不跟随跳到别的域名（"
+                },
+                {
+                  "id": "arc9mnlcx8z.1376",
+                  "text": "我的判断",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.1380",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.1382",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.1383",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.1384",
+                  "text": "riftd 找 Agent 命令时，先找服务的 PATH，找不到再固定找 "
+                },
+                {
+                  "id": "arc9mnlcx8z.1421",
+                  "text": "~/.local/bin",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.1433",
+                  "text": "；装完立刻重新检测（"
+                },
+                {
+                  "id": "arc9mnlcx8z.1443",
+                  "text": "我的判断",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.1447",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.1449",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.1450",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.1451",
+                  "text": "同一台设备同一时间只装一个 Agent；正在装时再点，返回当前这次安装的状态（"
+                },
+                {
+                  "id": "arc9mnlcx8z.1490",
+                  "text": "我的判断",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.1494",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.1496",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.1497",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.1498",
+                  "text": "安装状态按 Agent 分开记。正在装 A 时点 A 的「安装」，返回 A 当前的状态；点 B 的「安装」回 409，提示「正在安装 Claude Code，装完再试」（"
+                },
+                {
+                  "id": "arc9mnlcx8z.1583",
+                  "text": "我的判断",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.1587",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.1589",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.1590",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.1591",
+                  "text": "Agent 配置列表补上 Claude Code 的「未安装」「未登录」和 agy 的「未登录」提示，旁边放对应按钮；这只是列表上的提示，新建任务菜单里 Claude Code 仍按决策 0082 保持可选（"
+                },
+                {
+                  "id": "arc9mnlcx8z.1695",
+                  "text": "我的判断",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.1699",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.1701",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.1702",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.1703",
+                  "text": "网页版的 Agent 配置列表不放安装和登录按钮（它没有本机，不知道装到哪台），网页版只在「设置 → 设备」的设备详情里装（"
+                },
+                {
+                  "id": "arc9mnlcx8z.1765",
+                  "text": "我的判断",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.1769",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.1771",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.1772",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.1773",
+                  "text": "实现第一步先在一台没有界面的 Linux 上实测 "
+                },
+                {
+                  "id": "arc9mnlcx8z.1798",
+                  "text": "claude auth login",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.1815",
+                  "text": " 和 "
+                },
+                {
+                  "id": "arc9mnlcx8z.1818",
+                  "text": "agy login --no-browser",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.1840",
+                  "text": " 能否走「打印链接、粘贴授权码」；有一个走不通就停下来找负责人，不硬做（"
+                },
+                {
+                  "id": "arc9mnlcx8z.1876",
+                  "text": "我的判断",
+                  "marks": {
+                    "italic": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.1880",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.1882",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "arc9mnlcx8z.1883",
+          "text": "调研结论"
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.1887",
+      "type": "table",
+      "children": [
+        {
+          "id": "arc9mnlcx8z.1888",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.1889",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "arc9mnlcx8z.1890",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "arc9mnlcx8z.1891",
+                      "text": "项目"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "arc9mnlcx8z.1893",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "arc9mnlcx8z.1894",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "arc9mnlcx8z.1895",
+                      "text": "Claude Code"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "arc9mnlcx8z.1906",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "arc9mnlcx8z.1907",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "arc9mnlcx8z.1908",
+                      "text": "agy"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.1911",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.1912",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "arc9mnlcx8z.1913",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "arc9mnlcx8z.1914",
+                      "text": "安装脚本"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "arc9mnlcx8z.1918",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "arc9mnlcx8z.1919",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "arc9mnlcx8z.1920",
+                      "text": "https://claude.ai/install.sh",
+                      "marks": {
+                        "link": "https://claude.ai/install.sh",
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "arc9mnlcx8z.1948",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "arc9mnlcx8z.1949",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "arc9mnlcx8z.1950",
+                      "text": "https://antigravity.google/cli/install.sh",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "arc9mnlcx8z.1991",
+                      "text": "（脚本自己校验 SHA-512）"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.2007",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.2008",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "arc9mnlcx8z.2009",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "arc9mnlcx8z.2010",
+                      "text": "装到哪"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "arc9mnlcx8z.2013",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "arc9mnlcx8z.2014",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "arc9mnlcx8z.2015",
+                      "text": "~/.local/bin/claude",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "arc9mnlcx8z.2034",
+                      "text": "（指向 "
+                    },
+                    {
+                      "id": "arc9mnlcx8z.2038",
+                      "text": "~/.local/share/claude/versions/",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "arc9mnlcx8z.2069",
+                      "text": "）"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "arc9mnlcx8z.2070",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "arc9mnlcx8z.2071",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "arc9mnlcx8z.2072",
+                      "text": "~/.local/bin/agy",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "arc9mnlcx8z.2088",
+                      "text": "，装完自动跑 "
+                    },
+                    {
+                      "id": "arc9mnlcx8z.2095",
+                      "text": "agy install",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "arc9mnlcx8z.2106",
+                      "text": " 改 shell 配置"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.2117",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.2118",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "arc9mnlcx8z.2119",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "arc9mnlcx8z.2120",
+                      "text": "管理员权限"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "arc9mnlcx8z.2125",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "arc9mnlcx8z.2126",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "arc9mnlcx8z.2127",
+                      "text": "不要"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "arc9mnlcx8z.2129",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "arc9mnlcx8z.2130",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "arc9mnlcx8z.2131",
+                      "text": "不要"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.2133",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.2134",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "arc9mnlcx8z.2135",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "arc9mnlcx8z.2136",
+                      "text": "登录命令"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "arc9mnlcx8z.2140",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "arc9mnlcx8z.2141",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "arc9mnlcx8z.2142",
+                      "text": "claude auth login",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "arc9mnlcx8z.2159",
+                      "text": "（交互式）"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "arc9mnlcx8z.2164",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "arc9mnlcx8z.2165",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "arc9mnlcx8z.2166",
+                      "text": "agy login --no-browser",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "arc9mnlcx8z.2188",
+                      "text": "（打印链接，粘回授权码）"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.2200",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.2201",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "arc9mnlcx8z.2202",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "arc9mnlcx8z.2203",
+                      "text": "查登录状态"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "arc9mnlcx8z.2208",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "arc9mnlcx8z.2209",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "arc9mnlcx8z.2210",
+                      "text": "claude auth status",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "arc9mnlcx8z.2228",
+                      "text": "（现有 "
+                    },
+                    {
+                      "id": "arc9mnlcx8z.2232",
+                      "text": "Detect",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "arc9mnlcx8z.2238",
+                      "text": " 已在用）"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "arc9mnlcx8z.2243",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "arc9mnlcx8z.2244",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "arc9mnlcx8z.2245",
+                      "text": "agy login --status",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.2263",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "arc9mnlcx8z.2264",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.2265",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.2266",
+                  "text": "两个脚本都只支持 macOS 和 Linux，和 riftd 支持的系统一致。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.2305",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.2306",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.2307",
+                  "text": "两条登录命令都要交互终端，不能在后台静默完成。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.2330",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.2331",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.2332",
+                  "text": "riftd 注册成后台服务时，把当时终端的 PATH 写进服务配置（"
+                },
+                {
+                  "id": "arc9mnlcx8z.2366",
+                  "text": "internal/service",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.2382",
+                  "text": "）。那时 PATH 里没有 "
+                },
+                {
+                  "id": "arc9mnlcx8z.2396",
+                  "text": "~/.local/bin",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.2408",
+                  "text": " 的话，新装的命令找不到，所以需要上面「固定再找 "
+                },
+                {
+                  "id": "arc9mnlcx8z.2433",
+                  "text": "~/.local/bin",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.2445",
+                  "text": "」这条。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.2449",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.2450",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.2451",
+                  "text": "来源：本机 "
+                },
+                {
+                  "id": "arc9mnlcx8z.2457",
+                  "text": "claude --help",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.2470",
+                  "text": "、"
+                },
+                {
+                  "id": "arc9mnlcx8z.2471",
+                  "text": "agy --help",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.2481",
+                  "text": "，以及第三方安装指南，官方页面没有直接打开。实现时以脚本实际行为为准。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.2516",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "arc9mnlcx8z.2517",
+          "text": "怎么做"
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.2520",
+      "type": "codeBlock",
+      "attrs": {
+        "language": "mermaid"
+      },
+      "inline": [
+        {
+          "id": "arc9mnlcx8z.2521",
+          "text": "sequenceDiagram\n    participant U as 桌面端/网页版\n    participant D as 目标设备 riftd\n    participant N as 官方下载地址\n    U->>D: POST /v1/agents/{kind}/install（设备主人）\n    D->>N: HTTPS 下载 install.sh\n    D->>D: bash 执行，输出写入安装记录\n    U->>D: GET /v1/agents/{kind}/install（轮询状态和输出）\n    D->>D: 结束后重新检测 Agent\n    U->>D: 打开登录终端 /v1/agents/{kind}/login（WebSocket）\n    D->>D: 在 PTY 里运行登录命令\n    U-->>D: 用户粘贴授权码\n    D->>D: 登录命令退出后重新检测"
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.2928",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "arc9mnlcx8z.2929",
+          "text": "riftd"
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.2934",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "arc9mnlcx8z.2935",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.2936",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.2937",
+                  "text": "新增 "
+                },
+                {
+                  "id": "arc9mnlcx8z.2940",
+                  "text": "POST /v1/agents/{kind}/install",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.2970",
+                  "text": " 和 "
+                },
+                {
+                  "id": "arc9mnlcx8z.2973",
+                  "text": "GET /v1/agents/{kind}/install",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.3002",
+                  "text": "。kind 只认 "
+                },
+                {
+                  "id": "arc9mnlcx8z.3011",
+                  "text": "claude-code",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.3022",
+                  "text": "、"
+                },
+                {
+                  "id": "arc9mnlcx8z.3023",
+                  "text": "agy",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.3026",
+                  "text": "，其他一律 400。只有设备主人能调，被分享的用户 403，远程调用照常走双向 TLS 和 "
+                },
+                {
+                  "id": "arc9mnlcx8z.3072",
+                  "text": "auth.Remote",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.3083",
+                  "text": "。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.3084",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.3085",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.3086",
+                  "text": "安装状态："
+                },
+                {
+                  "id": "arc9mnlcx8z.3091",
+                  "text": "idle | running | done | failed",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.3121",
+                  "text": "，加上开始时间、结束时间、失败原因（给用户看的中文），以及最近的安装输出（限制大小，例如最后 64 KB）。只放内存，riftd 重启就清空；重启时正在装的那次算失败。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.3205",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.3206",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.3207",
+                  "text": "失败原因至少区分三类：下载不了脚本（提示「这台设备下载不了安装脚本」，附手动安装命令）、脚本执行失败（附退出码）、装完仍找不到命令。超时给一个上限，例如 10 分钟。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.3290",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.3291",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.3292",
+                  "text": "输出里可能有用户目录路径，但不会有凭证；仍要过一遍现有的日志脱敏规则再存、再返回。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.3333",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.3334",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.3335",
+                  "text": "Agent 适配器（"
+                },
+                {
+                  "id": "arc9mnlcx8z.3345",
+                  "text": "internal/agent/claude",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.3366",
+                  "text": "、"
+                },
+                {
+                  "id": "arc9mnlcx8z.3367",
+                  "text": "agy",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.3370",
+                  "text": "）找命令时，PATH 里找不到就再找 "
+                },
+                {
+                  "id": "arc9mnlcx8z.3389",
+                  "text": "$HOME/.local/bin/<命令>",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.3410",
+                  "text": "。启动任务、检测、登录都用同一个查找结果。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.3431",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.3432",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.3433",
+                  "text": "新增登录终端："
+                },
+                {
+                  "id": "arc9mnlcx8z.3440",
+                  "text": "/v1/agents/{kind}/login",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.3463",
+                  "text": " 的 WebSocket，复用 "
+                },
+                {
+                  "id": "arc9mnlcx8z.3479",
+                  "text": "internal/terminal",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.3496",
+                  "text": " 的 PTY 和帧格式，但不属于任何任务，只运行固定的登录命令，不开 shell。命令退出后关闭终端并重新检测。同一个 Agent 同时只允许一个登录终端。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.3574",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.3575",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.3576",
+                  "text": "协议："
+                },
+                {
+                  "id": "arc9mnlcx8z.3579",
+                  "text": "internal/protocol",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.3596",
+                  "text": " 新增 "
+                },
+                {
+                  "id": "arc9mnlcx8z.3600",
+                  "text": "AgentInstallState",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.3617",
+                  "text": "；"
+                },
+                {
+                  "id": "arc9mnlcx8z.3618",
+                  "text": "shared/types.ts",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.3633",
+                  "text": " 同步。这是新增接口，不改旧字段，不需要提升 "
+                },
+                {
+                  "id": "arc9mnlcx8z.3656",
+                  "text": "protocol.Version",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.3672",
+                  "text": "。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.3673",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "arc9mnlcx8z.3674",
+          "text": "桌面端和网页版"
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.3681",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "arc9mnlcx8z.3682",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.3683",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.3684",
+                  "text": "「设置 → 设备 → 某台设备」的 Agent 行：未安装时显示「安装」按钮；正在安装显示进度和可展开的输出；失败显示原因、手动安装命令（可复制）和「重试」；已安装未登录显示「登录」按钮；已登录不显示按钮。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.3787",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.3788",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.3789",
+                  "text": "「设置 → Agent 配置」列表：可用性提示是「未安装」时，旁边给「安装」；是「未登录」时给「登录」。装的是哪台设备由提示所指的设备决定，本机就装本机。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.3866",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.3867",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.3868",
+                  "text": "「登录」打开一个终端窗口（复用现有终端组件），顶部一句说明：「打开下面的链接，在浏览器里授权，再把授权码粘贴到这里」。登录命令结束后窗口显示结果，关闭后刷新状态。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.3949",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.3950",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.3951",
+                  "text": "新建任务的配置菜单：不可用原因是未安装或未登录时，提示写成「未安装，去设置里安装」「未登录，去设置里登录」。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.4005",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.4006",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.4007",
+                  "text": "网页版：设备列表只有账号里的设备，没有「本机」；安装和登录都发到所选设备。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.4044",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.4045",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.4046",
+                  "text": "被分享的设备上不显示这两个按钮。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.4062",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "arc9mnlcx8z.4063",
+          "text": "安全"
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.4065",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "arc9mnlcx8z.4066",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.4067",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.4068",
+                  "text": "新接口默认拒绝，只放行设备主人；kind 走白名单；脚本网址和登录命令写死在代码里。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.4110",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.4111",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.4112",
+                  "text": "OAuth 订阅路径不变：登录在那台设备上由 Agent 自己完成，凭证留在那台设备上；不设置 "
+                },
+                {
+                  "id": "arc9mnlcx8z.4160",
+                  "text": "ANTHROPIC_BASE_URL",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.4178",
+                  "text": "，不读取、不转发 OAuth token。授权码只作为终端输入经双向 TLS 通道传给那台设备的 PTY，riftd 不记录终端输入。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.4245",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.4246",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.4247",
+                  "text": "安装输出和终端内容不进 SQLite、不进日志。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.4271",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "arc9mnlcx8z.4272",
+          "text": "测试"
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.4274",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "arc9mnlcx8z.4275",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.4276",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.4277",
+                  "text": "单测：kind 白名单；被分享用户 403；同时只装一个；失败原因分类；"
+                },
+                {
+                  "id": "arc9mnlcx8z.4313",
+                  "text": "~/.local/bin",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.4325",
+                  "text": " 兜底查找；输出截断。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.4336",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.4337",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.4338",
+                  "text": "集成测试：用假的安装脚本地址（测试里注入，例如指向本地 HTTP 服务、写一个假 "
+                },
+                {
+                  "id": "arc9mnlcx8z.4379",
+                  "text": "claude",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.4385",
+                  "text": " 到临时 HOME 的 "
+                },
+                {
+                  "id": "arc9mnlcx8z.4397",
+                  "text": "~/.local/bin",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.4409",
+                  "text": "）走完「未安装 → 安装 → 已安装」；下载失败、脚本非零退出两种失败。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.4445",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.4446",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.4447",
+                  "text": "e2e：设备页点「安装」看到进度、装好后状态变化；「登录」打开终端（假 Agent 的登录命令）。不在测试里访问外网、不装真的 Agent。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.4517",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "arc9mnlcx8z.4518",
+          "text": "留给实现者"
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.4523",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "arc9mnlcx8z.4524",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.4525",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.4526",
+                  "text": "安装输出的大小上限、超时时长、轮询间隔（建议 1 秒）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.4554",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.4555",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.4556",
+                  "text": "脚本网址在测试里如何注入（构造函数参数，生产固定官方地址）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.4586",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.4587",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.4588",
+                  "text": "按钮和进度的具体样式：沿用设置页现有的按钮和状态文字样式，颜色只用主题变量。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.4626",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.4627",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.4628",
+                  "text": "技术方案按 "
+                },
+                {
+                  "id": "arc9mnlcx8z.4634",
+                  "text": "docs/plans/TEMPLATE.md",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.4656",
+                  "text": " 写，决策编号取当时下一个空号。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.4672",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "arc9mnlcx8z.4673",
+          "text": "用到的文档和画板"
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.4681",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "arc9mnlcx8z.4682",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.4683",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.4684",
+                  "text": "本文档："
+                },
+                {
+                  "id": "arc9mnlcx8z.4688",
+                  "text": "document/agent-install",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.4710",
+                  "text": "（"
+                },
+                {
+                  "id": "arc9mnlcx8z.4711",
+                  "text": ".artideck/artifacts/document/agent-install/doc.xml",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.4761",
+                  "text": "），两轮问答都已写进上面的「已定的决策」。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.4782",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.4783",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.4784",
+                  "text": "没有用画板；界面沿用设置页现有样式，实现前如需画稿在 "
+                },
+                {
+                  "id": "arc9mnlcx8z.4811",
+                  "text": "artboard/mobile-ui",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.4829",
+                  "text": " 的桌面端页补。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.4837",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "arc9mnlcx8z.4838",
+          "text": "批准"
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.4840",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "arc9mnlcx8z.4841",
+          "text": "这份设计可以开工了吗？"
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.4852",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "arc9mnlcx8z.4853",
+          "text": "选项",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "arc9mnlcx8z.4855",
+          "text": "："
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.4856",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "arc9mnlcx8z.4857",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.4858",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.4859",
+                  "text": "批准",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "arc9mnlcx8z.4861",
+                  "text": "（已选）"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "arc9mnlcx8z.4865",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "arc9mnlcx8z.4866",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "arc9mnlcx8z.4867",
+                  "text": "还要改"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.4870",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "arc9mnlcx8z.4871",
+          "text": "结果",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "arc9mnlcx8z.4873",
+          "text": "：已选「批准」（Jinglu Wang，2026-12-16）"
+        }
+      ]
+    },
+    {
+      "id": "arc9mnlcx8z.4904",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "arc9mnlcx8z.4905",
+          "text": "补充",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "arc9mnlcx8z.4907",
+          "text": "（Claude Code，2026-12-16）：已批准（2026-12-16），按设计开工"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,3927 @@
+{
+  "rev": 1,
+  "blocks": [
+    {
+      "id": "ys3cpc1gfyz.1",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 1
+      },
+      "inline": [
+        {
+          "id": "ys3cpc1gfyz.2",
+          "text": "新建任务时开 worktree、归档时删 worktree、worktree 位置可换"
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.45",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "ys3cpc1gfyz.46",
+          "text": "状态：已确认（负责人 2026-12-18）。仓库里的方案文件："
+        },
+        {
+          "id": "ys3cpc1gfyz.78",
+          "text": "docs/plans/worktree-tasks.md",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "ys3cpc1gfyz.106",
+          "text": "。本迭代不属于里程碑，来源是负责人 2026-12-18 的需求。它放开了决策 0097 里的三条：只在分叉时能建 worktree、不提供删除按钮、位置不做设置项。"
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.189",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "ys3cpc1gfyz.190",
+          "text": "需要你确认"
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.195",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "ys3cpc1gfyz.196",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.197",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.198",
+                  "text": "方案整体："
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.203",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.204",
+                  "text": "选项",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.206",
+                  "text": "："
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.207",
+              "type": "list",
+              "attrs": {
+                "kind": "bullet"
+              },
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.208",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "ys3cpc1gfyz.209",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "ys3cpc1gfyz.210",
+                          "text": "通过，按这个开发",
+                          "marks": {
+                            "bold": true
+                          }
+                        },
+                        {
+                          "id": "ys3cpc1gfyz.218",
+                          "text": "（推荐，已选）"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "ys3cpc1gfyz.225",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "ys3cpc1gfyz.226",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "ys3cpc1gfyz.227",
+                          "text": "要改，看我的评论"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.235",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.236",
+                  "text": "结果",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.238",
+                  "text": "：提交时没有改动，按推荐「通过，按这个开发」"
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.260",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.261",
+                  "text": "补充",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.263",
+                  "text": "（Claude Code，2026-12-18）：方案已确认，状态改为已确认，开始开发"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.306",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.307",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.308",
+                  "text": "归档时勾选「同时删除 worktree」，分支怎么处理："
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.336",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.337",
+                  "text": "选项",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.339",
+                  "text": "："
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.340",
+              "type": "list",
+              "attrs": {
+                "kind": "bullet"
+              },
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.341",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "ys3cpc1gfyz.342",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "ys3cpc1gfyz.343",
+                          "text": "只删目录，分支保留（推荐）：不会丢没合并的提交，分支会越积越多"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "ys3cpc1gfyz.374",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "ys3cpc1gfyz.375",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "ys3cpc1gfyz.376",
+                          "text": "分支已合并就一起删",
+                          "marks": {
+                            "bold": true
+                          }
+                        },
+                        {
+                          "id": "ys3cpc1gfyz.385",
+                          "text": "（已选）：已合并的分支删掉，没合并的保留"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "ys3cpc1gfyz.405",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "ys3cpc1gfyz.406",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "ys3cpc1gfyz.407",
+                          "text": "总是一起删分支：不可逆，没合并的提交会丢"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.427",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.428",
+                  "text": "结果",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.430",
+                  "text": "：已选「分支已合并就一起删」（Jinglu Wang，2026-12-18）"
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.468",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.469",
+                  "text": "补充",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.471",
+                  "text": "（Claude Code，2026-12-18）：删 worktree 后用 git branch -d：已合并的分支一起删，没合并的保留；worktree-status 增加 branch、branch_merged 供确认框提示"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.587",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.588",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.589",
+                  "text": "顺手发现的两个小问题（见文末），要不要另开改动修："
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.614",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.615",
+                  "text": "选项",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.617",
+                  "text": "："
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.618",
+              "type": "list",
+              "attrs": {
+                "kind": "bullet"
+              },
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.619",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "ys3cpc1gfyz.620",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "ys3cpc1gfyz.621",
+                          "text": "另开一个改动修（推荐）"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "ys3cpc1gfyz.632",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "ys3cpc1gfyz.633",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "ys3cpc1gfyz.634",
+                          "text": "并进这次一起做",
+                          "marks": {
+                            "bold": true
+                          }
+                        },
+                        {
+                          "id": "ys3cpc1gfyz.641",
+                          "text": "（已选）"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "ys3cpc1gfyz.645",
+                  "type": "listItem",
+                  "children": [
+                    {
+                      "id": "ys3cpc1gfyz.646",
+                      "type": "paragraph",
+                      "inline": [
+                        {
+                          "id": "ys3cpc1gfyz.647",
+                          "text": "先不管"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.650",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.651",
+                  "text": "结果",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.653",
+                  "text": "：已选「并进这次一起做」（Jinglu Wang，2026-12-18）"
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.689",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.690",
+                  "text": "补充",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.692",
+                  "text": "（Claude Code，2026-12-18）：新增 WT-5：项目级归档和免打扰覆盖 worktree 任务，测试计划同步"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.755",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "ys3cpc1gfyz.756",
+          "text": "演示场景"
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.760",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "ys3cpc1gfyz.761",
+          "text": "在桌面端新建任务："
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.770",
+      "type": "list",
+      "attrs": {
+        "kind": "ordered"
+      },
+      "children": [
+        {
+          "id": "ys3cpc1gfyz.771",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.772",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.773",
+                  "text": "选项目 "
+                },
+                {
+                  "id": "ys3cpc1gfyz.777",
+                  "text": "~/code/rift",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.788",
+                  "text": "，打开「新建 worktree」，分支名用默认的 "
+                },
+                {
+                  "id": "ys3cpc1gfyz.813",
+                  "text": "rift/a1b2c3",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.824",
+                  "text": "，「基于分支」下拉选 "
+                },
+                {
+                  "id": "ys3cpc1gfyz.835",
+                  "text": "dev",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.838",
+                  "text": "，发出第一条消息。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.847",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.848",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.849",
+                  "text": "侧栏 rift 项目下出现带分支名的任务；Agent、终端面板、文件面板都在 "
+                },
+                {
+                  "id": "ys3cpc1gfyz.888",
+                  "text": "~/Rift/worktrees/rift-xxxxxx/rift-a1b2c3",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.928",
+                  "text": " 里工作，原项目目录不受影响。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.943",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.944",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.945",
+                  "text": "任务做完后归档，在确认框里勾选「同时删除 worktree」，目录被删掉；分支已合并的一起删，没合并的保留。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.999",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.1000",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.1001",
+                  "text": "在设置「通用」里把 worktree 位置改成 "
+                },
+                {
+                  "id": "ys3cpc1gfyz.1025",
+                  "text": "/Volumes/data/worktrees",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.1048",
+                  "text": "，之后新建的都放在那里，以前的不搬。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.1066",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "ys3cpc1gfyz.1067",
+          "text": "功能点"
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.1070",
+      "type": "table",
+      "children": [
+        {
+          "id": "ys3cpc1gfyz.1071",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.1072",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.1073",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.1074",
+                      "text": "编号"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.1076",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.1077",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.1078",
+                      "text": "功能点"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.1081",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.1082",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.1083",
+                      "text": "验收标准"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.1087",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.1088",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.1089",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.1090",
+                      "text": "WT-1"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.1094",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.1095",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.1096",
+                      "text": "新建任务时开 worktree"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.1111",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.1112",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.1113",
+                      "text": "选了项目后出现「新建 worktree」开关，默认关。打开后：填分支名（默认 "
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.1152",
+                      "text": "rift/<6 位随机>",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.1164",
+                      "text": "）；选基于哪个分支（列出本地分支和远程跟踪分支，默认是项目当前所在的分支）；基于当前分支时，多一个「带上未提交的改动」勾选，默认不勾。项目有初始化脚本时在新 worktree 里运行。不能建时开关变灰，并显示原因。"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.1271",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.1272",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.1273",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.1274",
+                      "text": "WT-2"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.1278",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.1279",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.1280",
+                      "text": "归档时删除 worktree"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.1294",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.1295",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.1296",
+                      "text": "归档 worktree 任务时，确认框多一个「同时删除 worktree 目录」勾选，默认不勾。目录里有未提交的改动时写明「删除后找不回」。还有别的未归档任务在用这个目录时，不能勾选。删目录后用 "
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.1394",
+                      "text": "git branch -d",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.1407",
+                      "text": " 删分支：已合并进项目当前分支的删掉，没合并的保留，确认框事先说明会不会删。"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.1445",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.1446",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.1447",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.1448",
+                      "text": "WT-3"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.1452",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.1453",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.1454",
+                      "text": "终端、文件面板在 worktree 目录"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.1474",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.1475",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.1476",
+                      "text": "分叉时已经做了（"
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.1484",
+                      "text": "TerminalDir",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.1495",
+                      "text": "、"
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.1496",
+                      "text": "openInProject",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.1509",
+                      "text": "），本迭代只补测试：新建任务开出的 worktree 任务，终端 "
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.1542",
+                      "text": "pwd",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.1545",
+                      "text": " 和文件面板都在 worktree 目录；worktree 被删后，终端和文件面板提示目录不存在。"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.1594",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.1595",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.1596",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.1597",
+                      "text": "WT-4"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.1601",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.1602",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.1603",
+                      "text": "worktree 位置可换"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.1616",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.1617",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.1618",
+                      "text": "设置「通用」里，在「对话文件夹位置」下面加「worktree 位置」：可选文件夹、可恢复默认。换位置只影响之后新建的 worktree，分叉和新建任务都算。"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.1696",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.1697",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.1698",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.1699",
+                      "text": "WT-6"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.1703",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.1704",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.1705",
+                      "text": "对话也能分叉（像 /branch）"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.1722",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.1723",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.1724",
+                      "text": "对话里的「分叉」按钮不再置灰：点了直接分出一个新对话，带着到这一轮为止的聊天记录，Agent 记得之前的内容。新对话和原对话共用同一个文件夹（/branch 也不复制文件）。归档对话时，只有没有别的未归档对话在用这个文件夹才删除，否则保留，并在确认框里说明。"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.1853",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.1854",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.1855",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.1856",
+                      "text": "WT-5"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.1860",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.1861",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.1862",
+                      "text": "项目级操作覆盖 worktree 任务"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.1881",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.1882",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.1883",
+                      "text": "「归档整个项目」也归档这个项目下已结束的 worktree 任务，只归档、不删目录；项目设为免打扰后，它的 worktree 任务也不再发通知。"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.1955",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "ys3cpc1gfyz.1956",
+          "text": "不做的事"
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.1960",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "ys3cpc1gfyz.1961",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.1962",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.1963",
+                  "text": "合并回原分支的按钮。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.1973",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.1974",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.1975",
+                  "text": "归档整个项目时删除 worktree：批量操作不做不可逆的删除（但会归档 worktree 任务，见 WT-5）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.2032",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.2033",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.2034",
+                  "text": "手机端新建任务不加 worktree 选项。网页版复用桌面端界面，会一起有。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.2072",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.2073",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.2074",
+                  "text": "新建任务前拉取远程（"
+                },
+                {
+                  "id": "ys3cpc1gfyz.2084",
+                  "text": "git fetch",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.2093",
+                  "text": "）：分支列表只列本机已有的引用，不联网。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.2113",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "ys3cpc1gfyz.2114",
+          "text": "整体流程"
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.2118",
+      "type": "codeBlock",
+      "attrs": {
+        "language": "mermaid"
+      },
+      "inline": [
+        {
+          "id": "ys3cpc1gfyz.2119",
+          "text": "sequenceDiagram\n  participant D as 桌面端\n  participant R as riftd\n  participant G as git\n  D->>R: GET /v1/worktree-options?workdir=项目\n  R->>G: rev-parse / for-each-ref / status\n  R-->>D: 能否建、原因、分支列表、当前分支、默认分支名、有没有未提交改动\n  D->>R: POST /v1/tasks（带 worktree: branch, base, carry_changes）\n  R->>G: worktree add -b 分支 -- 根目录/项目-哈希/分支 base\n  R-->>D: Task（workdir=worktree, worktree_of=项目, branch）\n  Note over D,R: 归档\n  D->>R: GET /v1/tasks/{id}/worktree-status\n  R-->>D: 有没有未提交改动、有没有别的任务在用\n  D->>R: POST /v1/tasks/{id}/archive（delete_worktree: true）\n  R->>G: worktree remove --force -- 目录，再 worktree prune"
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.2715",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "ys3cpc1gfyz.2716",
+          "text": "建 worktree（WT-1）"
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.2732",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "ys3cpc1gfyz.2733",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.2734",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.2735",
+                  "text": "复用 "
+                },
+                {
+                  "id": "ys3cpc1gfyz.2738",
+                  "text": "worktree.go",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.2749",
+                  "text": " 里已有的校验、建目录和回滚逻辑；"
+                },
+                {
+                  "id": "ys3cpc1gfyz.2766",
+                  "text": "addWorktree",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.2777",
+                  "text": " 增加 "
+                },
+                {
+                  "id": "ys3cpc1gfyz.2781",
+                  "text": "base",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.2785",
+                  "text": " 参数。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.2789",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.2790",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.2791",
+                  "text": "base",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.2795",
+                  "text": " 只能是本地分支（"
+                },
+                {
+                  "id": "ys3cpc1gfyz.2804",
+                  "text": "refs/heads/…",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.2816",
+                  "text": "）或远程跟踪分支（"
+                },
+                {
+                  "id": "ys3cpc1gfyz.2825",
+                  "text": "refs/remotes/…",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.2839",
+                  "text": "）：先用 "
+                },
+                {
+                  "id": "ys3cpc1gfyz.2844",
+                  "text": "rev-parse --verify",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.2862",
+                  "text": " 确认存在，以 "
+                },
+                {
+                  "id": "ys3cpc1gfyz.2870",
+                  "text": "-",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.2871",
+                  "text": " 开头的直接拒绝；空值表示当前 HEAD。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.2892",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.2893",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.2894",
+                  "text": "「带上未提交的改动」只在基于当前分支时允许，因为改动是相对当前 HEAD 的。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.2933",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.2934",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.2935",
+                  "text": "条件和 0097 一样：执行设备装了 git；项目是仓库根目录且至少有一个提交；新建的人是设备主人；不是对话任务。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.2992",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.2993",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.2994",
+                  "text": "选了「Agent 在其他设备上运行」时照样可以开：worktree 建在执行设备上。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.3036",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.3037",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.3038",
+                  "text": "建了 worktree 但任务没建成时，删掉 worktree 和分支。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.3074",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "ys3cpc1gfyz.3075",
+          "text": "删 worktree（WT-2）"
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.3091",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "ys3cpc1gfyz.3092",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.3093",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.3094",
+                  "text": "只删 "
+                },
+                {
+                  "id": "ys3cpc1gfyz.3097",
+                  "text": "git worktree list",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.3114",
+                  "text": " 里登记过、并且属于这个任务的目录：执行 "
+                },
+                {
+                  "id": "ys3cpc1gfyz.3135",
+                  "text": "git worktree remove --force",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.3162",
+                  "text": "，再执行 "
+                },
+                {
+                  "id": "ys3cpc1gfyz.3167",
+                  "text": "prune",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.3172",
+                  "text": "。之后若没有别的未归档任务用这个分支，执行 "
+                },
+                {
+                  "id": "ys3cpc1gfyz.3194",
+                  "text": "git branch -d",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.3207",
+                  "text": "：没合并时 git 拒绝删除，分支保留，归档照样成功。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.3234",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.3235",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.3236",
+                  "text": "还有别的未归档任务在用这个目录时（留在同一目录的分叉会共用 worktree），返回 409，整个请求不归档。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.3291",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.3292",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.3293",
+                  "text": "删除前先结束这个任务的 Agent 进程和终端。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.3317",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.3318",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.3319",
+                  "text": "删过目录的任务仍可取消归档，但发消息、开终端、看文件时提示「目录已不存在」。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.3357",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "ys3cpc1gfyz.3358",
+          "text": "worktree 位置（WT-4）"
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.3375",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "ys3cpc1gfyz.3376",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.3377",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.3378",
+                  "text": "做法照搬对话文件夹（决策 0087、0111）。"
+                },
+                {
+                  "id": "ys3cpc1gfyz.3402",
+                  "text": "~/.rift/config.json",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.3421",
+                  "text": " 新增 "
+                },
+                {
+                  "id": "ys3cpc1gfyz.3425",
+                  "text": "worktree_root",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.3438",
+                  "text": "，空值表示默认的 "
+                },
+                {
+                  "id": "ys3cpc1gfyz.3447",
+                  "text": "~/Rift/worktrees",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.3463",
+                  "text": "。读写接口是 "
+                },
+                {
+                  "id": "ys3cpc1gfyz.3470",
+                  "text": "GET/PUT /v1/worktree-root",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.3495",
+                  "text": "，只给设备主人。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.3503",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.3504",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.3505",
+                  "text": "位置必须是绝对路径、可以写入，并且不能在任何白名单项目里或对话文件夹里，否则项目任务能直接读写 worktree。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.3562",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.3563",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.3564",
+                  "text": "被分享的用户访问不到以下目录：当前和默认的 worktree 根目录，以及每个 worktree 任务自己的目录。这样换过位置后，旧的 worktree 他们也碰不到。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.3648",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "ys3cpc1gfyz.3649",
+          "text": "协议和接口"
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.3654",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "ys3cpc1gfyz.3655",
+          "text": "都是新增的字段和接口，旧客户端不受影响，"
+        },
+        {
+          "id": "ys3cpc1gfyz.3675",
+          "text": "protocol.Version",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "ys3cpc1gfyz.3691",
+          "text": " 不变；"
+        },
+        {
+          "id": "ys3cpc1gfyz.3695",
+          "text": "shared/types.ts",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "ys3cpc1gfyz.3710",
+          "text": " 同步。"
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.3714",
+      "type": "codeBlock",
+      "attrs": {
+        "language": "go"
+      },
+      "inline": [
+        {
+          "id": "ys3cpc1gfyz.3715",
+          "text": "// CreateTaskRequest 新增\nWorktree *NewWorktree `json:\"worktree,omitempty\"`\n\ntype NewWorktree struct {\n    Branch       string `json:\"branch\"`\n    Base         string `json:\"base,omitempty\"`          // 本地分支或 origin/dev 这样的远程跟踪分支；空 = 当前 HEAD\n    CarryChanges bool   `json:\"carry_changes,omitempty\"` // 只在基于当前分支时允许\n}\n\n// GET /v1/worktree-options?workdir=\ntype WorktreeOptions struct {\n    OK            bool     `json:\"ok\"`\n    Reason        string   `json:\"reason,omitempty\"`\n    DefaultBranch string   `json:\"default_branch,omitempty\"`\n    Current       string   `json:\"current,omitempty\"`  // 分离 HEAD 时为空\n    Branches      []string `json:\"branches,omitempty\"` // 本地在前，再是远程，最多 500 个\n    HasChanges    bool     `json:\"has_changes\"`\n    Root          string   `json:\"root,omitempty\"`\n}\n\n// ArchiveTaskRequest 新增\nDeleteWorktree bool `json:\"delete_worktree,omitempty\"`\n\n// GET /v1/tasks/{id}/worktree-status\ntype WorktreeStatus struct {\n    Exists     bool   `json:\"exists\"`\n    HasChanges bool   `json:\"has_changes\"`\n    Branch       string `json:\"branch,omitempty\"`\n    BranchMerged bool   `json:\"branch_merged\"` // 已合并，删 worktree 时会一起删\n    Blocker    string `json:\"blocker,omitempty\"`\n}"
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.4899",
+      "type": "table",
+      "children": [
+        {
+          "id": "ys3cpc1gfyz.4900",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.4901",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.4902",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.4903",
+                      "text": "接口"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.4905",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.4906",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.4907",
+                      "text": "用途"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.4909",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.4910",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.4911",
+                      "text": "错误"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.4913",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.4914",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.4915",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.4916",
+                      "text": "GET /v1/worktree-options",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.4940",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.4941",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.4942",
+                      "text": "新建任务页"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.4947",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.4948",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.4949",
+                      "text": "403 不是设备主人；400 目录不在白名单"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.4971",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.4972",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.4973",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.4974",
+                      "text": "POST /v1/tasks",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.4988",
+                      "text": "（带 worktree）"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.5000",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5001",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5002",
+                      "text": "建 worktree 和任务"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.5016",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5017",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5018",
+                      "text": "400 分支名不合法或已存在、base 不存在、带改动但不是基于当前分支；403 被分享用户；500 git 失败"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.5075",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.5076",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5077",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5078",
+                      "text": "GET /v1/tasks/{id}/worktree-status",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.5112",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5113",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5114",
+                      "text": "归档确认框"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.5119",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5120",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5121",
+                      "text": "404；403"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.5128",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.5129",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5130",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5131",
+                      "text": "POST /v1/tasks/{id}/archive",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.5158",
+                      "text": "（带 delete_worktree）"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.5177",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5178",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5179",
+                      "text": "归档并删除"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.5184",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5185",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5186",
+                      "text": "409 还有别的任务在用、不是登记过的 worktree；403；500"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.5222",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.5223",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5224",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5225",
+                      "text": "GET/PUT /v1/worktree-root",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.5250",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5251",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5252",
+                      "text": "设置页"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.5255",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5256",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5257",
+                      "text": "400 路径不合法、在项目或对话文件夹里、不能写入；403"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.5286",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "ys3cpc1gfyz.5287",
+          "text": "模块改动"
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.5291",
+      "type": "table",
+      "children": [
+        {
+          "id": "ys3cpc1gfyz.5292",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.5293",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5294",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5295",
+                      "text": "位置"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.5297",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5298",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5299",
+                      "text": "改动"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.5301",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.5302",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5303",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5304",
+                      "text": "internal/tasks/worktree.go",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.5330",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5331",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5332",
+                      "text": "支持 base；列分支；只删登记过的 worktree"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.5359",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.5360",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5361",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5362",
+                      "text": "internal/tasks/tasks.go",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.5385",
+                      "text": "、"
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.5386",
+                      "text": "fork.go",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.5393",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5394",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5395",
+                      "text": "CreateAs",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.5403",
+                      "text": " 接 worktree；根目录改为从设置读取；被分享用户排除 worktree 目录"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.5445",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.5446",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5447",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5448",
+                      "text": "internal/tasks/archive.go",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.5473",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5474",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5475",
+                      "text": "归档时可删 worktree；"
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.5490",
+                      "text": "WorktreeStatus",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.5504",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.5505",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5506",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5507",
+                      "text": "internal/workdirs",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.5524",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5525",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5526",
+                      "text": "worktree_root",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.5539",
+                      "text": " 的读写和校验"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.5546",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.5547",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5548",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5549",
+                      "text": "internal/api",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.5561",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5562",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5563",
+                      "text": "三个新接口，归档接口加字段"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.5576",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.5577",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5578",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5579",
+                      "text": "desktop/src/NewTask.tsx",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.5602",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5603",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5604",
+                      "text": "worktree 开关、分支名、基于分支下拉、带上改动勾选"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.5633",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.5634",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5635",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5636",
+                      "text": "desktop/src/Sidebar.tsx",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.5659",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5660",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5661",
+                      "text": "归档确认框里的删除勾选和提示"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.5675",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.5676",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5677",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5678",
+                      "text": "desktop/src/SettingsView.tsx",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.5706",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5707",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5708",
+                      "text": "「worktree 位置」"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.5721",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.5722",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5723",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5724",
+                      "text": "rift.ts",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.5731",
+                      "text": "、"
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.5732",
+                      "text": "preload.ts",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.5742",
+                      "text": "、"
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.5743",
+                      "text": "riftd.ts",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.5751",
+                      "text": "、"
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.5752",
+                      "text": "desktop/src/web",
+                      "marks": {
+                        "code": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.5767",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.5768",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.5769",
+                      "text": "新接口的 IPC 和网页版实现"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.5784",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "ys3cpc1gfyz.5785",
+          "text": "安全"
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.5787",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "ys3cpc1gfyz.5788",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.5789",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.5790",
+                  "text": "不涉及凭证和 Agent 请求，OAuth 红线不受影响。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.5819",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.5820",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.5821",
+                  "text": "建 worktree、删 worktree、改位置只给设备主人；被分享的用户一律 403。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.5866",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.5867",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.5868",
+                  "text": "git 命令不经过 shell、逐个传参、30 秒超时；分支名和 base 先过字符白名单再过 git 校验，路径参数前加 "
+                },
+                {
+                  "id": "ys3cpc1gfyz.5930",
+                  "text": "--",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.5932",
+                  "text": "。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.5933",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.5934",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.5935",
+                  "text": "worktree 路径只由 riftd 拼出，不接受客户端传来的路径；删除只针对登记过的、属于这个任务的目录。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.5990",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "ys3cpc1gfyz.5991",
+          "text": "失败和边界情况"
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.5998",
+      "type": "table",
+      "children": [
+        {
+          "id": "ys3cpc1gfyz.5999",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.6000",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6001",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6002",
+                      "text": "情况"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6004",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6005",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6006",
+                      "text": "行为"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.6008",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.6009",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6010",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6011",
+                      "text": "同一个 "
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.6015",
+                      "text": "client_msg_id",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.6028",
+                      "text": " 重复提交"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6033",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6034",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6035",
+                      "text": "409，先查重再建，不会建第二个 worktree"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.6060",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.6061",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6062",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6063",
+                      "text": "base 是远程跟踪分支"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6075",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6076",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6077",
+                      "text": "新分支从它的提交出发，不设上游，不联网"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.6096",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.6097",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6098",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6099",
+                      "text": "分离 HEAD"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6106",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6107",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6108",
+                      "text": "默认选第一个本地分支；只有选「当前 HEAD」时才出现带改动的勾选"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.6141",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.6142",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6143",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6144",
+                      "text": "删除时目录已被手动删掉"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6155",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6156",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6157",
+                      "text": "执行 "
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.6160",
+                      "text": "prune",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.6165",
+                      "text": " 后视为成功"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.6171",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.6172",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6173",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6174",
+                      "text": "换位置时旧位置下还有 worktree"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6193",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6194",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6195",
+                      "text": "不搬也不删，旧任务照常使用原路径"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.6211",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.6212",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6213",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6214",
+                      "text": "新位置所在的磁盘被卸载"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6225",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6226",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6227",
+                      "text": "新建时返回 git 的报错；已有任务提示目录不存在"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.6252",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "ys3cpc1gfyz.6253",
+          "text": "测试计划"
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.6257",
+      "type": "table",
+      "children": [
+        {
+          "id": "ys3cpc1gfyz.6258",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.6259",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6260",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6261",
+                      "text": "功能点"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6264",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6265",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6266",
+                      "text": "单测"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6268",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6269",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6270",
+                      "text": "集成测试"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6274",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6275",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6276",
+                      "text": "e2e"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.6279",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.6280",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6281",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6282",
+                      "text": "WT-1"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6286",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6287",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6288",
+                      "text": "基于本地分支、远程分支、当前 HEAD 各建一次；base 不存在、以 - 开头、带改动但不是当前分支时被拒；被分享用户 403；建任务失败时回滚"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6361",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6362",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6363",
+                      "text": "真实 riftd 新建带 worktree 的任务，初始化脚本在新目录运行"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6400",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6401",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6402",
+                      "text": "新建任务页开 worktree，侧栏出现带分支名的任务"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.6429",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.6430",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6431",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6432",
+                      "text": "WT-2"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6436",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6437",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6438",
+                      "text": "删除后分支保留；别的任务在用时 409 且不归档；目录已不在时成功；被分享用户 403"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6481",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6482",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6483",
+                      "text": "归档后目录消失，"
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.6491",
+                      "text": "git worktree list",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.6508",
+                      "text": " 里也没有"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6513",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6514",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6515",
+                      "text": "在确认框勾选后目录被删"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.6526",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.6527",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6528",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6529",
+                      "text": "WT-3"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6533",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6534",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6535",
+                      "text": "—"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6536",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6537",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6538",
+                      "text": "终端 "
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.6541",
+                      "text": "pwd",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.6544",
+                      "text": " 和文件列表在 worktree 目录；删除后报目录不存在"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6573",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6574",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6575",
+                      "text": "—"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.6576",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.6577",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6578",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6579",
+                      "text": "WT-4"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6583",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6584",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6585",
+                      "text": "路径校验；换位置后新 worktree 在新位置；被分享用户访问不到新旧位置"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6623",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6624",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6625",
+                      "text": "PUT /v1/worktree-root",
+                      "marks": {
+                        "code": true
+                      }
+                    },
+                    {
+                      "id": "ys3cpc1gfyz.6646",
+                      "text": " 生效"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6649",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6650",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6651",
+                      "text": "设置页改位置后显示新路径"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.6663",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "ys3cpc1gfyz.6664",
+          "text": "替你定的事"
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.6669",
+      "type": "table",
+      "children": [
+        {
+          "id": "ys3cpc1gfyz.6670",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.6671",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6672",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6673",
+                      "text": "#"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6674",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6675",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6676",
+                      "text": "问题"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6678",
+              "type": "cell",
+              "attrs": {
+                "header": true
+              },
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6679",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6680",
+                      "text": "结论"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.6682",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.6683",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6684",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6685",
+                      "text": "1"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6686",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6687",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6688",
+                      "text": "放开 0097 的三条限制"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6701",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6702",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6703",
+                      "text": "负责人提出；新写决策 0122，部分取代 0097"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.6728",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.6729",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6730",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6731",
+                      "text": "2"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6732",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6733",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6734",
+                      "text": "worktree 开关默认关，带改动默认不勾"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6756",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6757",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6758",
+                      "text": "新建任务多数从干净的代码开始；分叉默认带改动，是因为 Agent 记得对话里改过的东西，这个理由在新建任务时不成立"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.6815",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.6816",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6817",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6818",
+                      "text": "3"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6819",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6820",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6821",
+                      "text": "有别的任务在用时拒绝删除"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6833",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6834",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6835",
+                      "text": "留在同一目录的分叉会共用 worktree"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.6856",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.6857",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6858",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6859",
+                      "text": "4"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6860",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6861",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6862",
+                      "text": "只列本机已有的分支，不 fetch"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6879",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6880",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6881",
+                      "text": "不联网，也不碰用户的 git 凭证"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.6898",
+          "type": "tableRow",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.6899",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6900",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6901",
+                      "text": "5"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6902",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6903",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6904",
+                      "text": "位置不能放在项目或对话文件夹里"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ys3cpc1gfyz.6919",
+              "type": "cell",
+              "children": [
+                {
+                  "id": "ys3cpc1gfyz.6920",
+                  "type": "paragraph",
+                  "inline": [
+                    {
+                      "id": "ys3cpc1gfyz.6921",
+                      "text": "否则项目任务能读写 worktree"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.6939",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "ys3cpc1gfyz.6940",
+          "text": "顺手发现的两个问题（负责人确认并进本迭代，即 WT-5）"
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.6968",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "ys3cpc1gfyz.6969",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.6970",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.6971",
+                  "text": "「归档整个项目」会漏掉这个项目下的 worktree 任务：它按 "
+                },
+                {
+                  "id": "ys3cpc1gfyz.7004",
+                  "text": "workdir",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.7011",
+                  "text": " 完全相等来找（"
+                },
+                {
+                  "id": "ys3cpc1gfyz.7019",
+                  "text": "internal/tasks/archive.go:128",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.7048",
+                  "text": "、"
+                },
+                {
+                  "id": "ys3cpc1gfyz.7049",
+                  "text": "shared/archive.ts:24",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.7069",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.7071",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.7072",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.7073",
+                  "text": "项目设成免打扰后，它的 worktree 任务照样会发通知：判断用的是 "
+                },
+                {
+                  "id": "ys3cpc1gfyz.7109",
+                  "text": "workdir",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.7116",
+                  "text": "（"
+                },
+                {
+                  "id": "ys3cpc1gfyz.7117",
+                  "text": "desktop/src/notify.ts:42",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.7141",
+                  "text": "）。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.7143",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "ys3cpc1gfyz.7144",
+          "text": "对长期文档的影响"
+        }
+      ]
+    },
+    {
+      "id": "ys3cpc1gfyz.7152",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "ys3cpc1gfyz.7153",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.7154",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.7155",
+                  "text": "新决策 "
+                },
+                {
+                  "id": "ys3cpc1gfyz.7159",
+                  "text": "docs/decisions/0122-worktree-on-new-task.md",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.7202",
+                  "text": "，0097 标记为部分被取代。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.7217",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.7218",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.7219",
+                  "text": "docs/product/requirements.md",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.7247",
+                  "text": " 第 7 节加一条；"
+                },
+                {
+                  "id": "ys3cpc1gfyz.7257",
+                  "text": "docs/README.md",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.7271",
+                  "text": " 登记方案。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ys3cpc1gfyz.7277",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "ys3cpc1gfyz.7278",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "ys3cpc1gfyz.7279",
+                  "text": "总览画板 "
+                },
+                {
+                  "id": "ys3cpc1gfyz.7284",
+                  "text": "design-overview",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "ys3cpc1gfyz.7299",
+                  "text": "：新建任务页（worktree 展开时的样子）、归档确认框、设置「通用」里的 worktree 位置。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

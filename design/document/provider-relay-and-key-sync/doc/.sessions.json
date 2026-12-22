@@ -1,0 +1,25 @@
+{
+  "sessions": {
+    "x1mwgxlohrz": {
+      "next": 9353,
+      "kind": "cli",
+      "created": "2026-12-22T09:20:42.802Z"
+    },
+    "mt8czk16y5q": {
+      "next": 0,
+      "kind": "page",
+      "created": "2026-12-22T09:21:02.630Z"
+    },
+    "humka4lyjvn": {
+      "next": 0,
+      "kind": "page",
+      "created": "2026-12-22T09:27:17.883Z"
+    },
+    "a6qyxov98lx": {
+      "next": 0,
+      "kind": "page",
+      "created": "2026-12-22T09:37:33.095Z"
+    }
+  },
+  "cli": "x1mwgxlohrz"
+}

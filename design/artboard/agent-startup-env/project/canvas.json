@@ -1,0 +1,160 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-22T08:58:01Z"
+  },
+  "title": "Agent 启动环境 · 界面设计",
+  "launch": {
+    "view": "canvas",
+    "page": "r1"
+  },
+  "pages": [
+    {
+      "id": "r1",
+      "name": "第 1 轮 · 布局与交互"
+    }
+  ],
+  "boards": {
+    "layout-tabs.dc.html": {
+      "x": 80,
+      "y": 513,
+      "w": 1120,
+      "h": 760,
+      "title": "【推荐】A · 分段标签切换 Agent（推荐）",
+      "page": "r1"
+    },
+    "layout-accordion.dc.html": {
+      "x": 1260,
+      "y": 513,
+      "w": 1120,
+      "h": 760,
+      "title": "【已选】B · 并入 Agent 列表行内展开",
+      "page": "r1"
+    },
+    "layout-stacked.dc.html": {
+      "x": 2440,
+      "y": 513,
+      "w": 1120,
+      "h": 880,
+      "title": "C · 各 Agent 卡片垂直平铺",
+      "page": "r1"
+    },
+    "inherit-preview.dc.html": {
+      "x": 80,
+      "y": 1613,
+      "w": 1120,
+      "h": 820,
+      "title": "【推荐·已选】A · 继承开关 + 可展开设备默认摘要（推荐）",
+      "page": "r1"
+    },
+    "inherit-simple.dc.html": {
+      "x": 1260,
+      "y": 1613,
+      "w": 1120,
+      "h": 800,
+      "title": "B · 纯开关 + 一行状态文字",
+      "page": "r1"
+    },
+    "inherit-threeway.dc.html": {
+      "x": 2440,
+      "y": 1613,
+      "w": 1120,
+      "h": 820,
+      "title": "C · 三态分段模式（仅默认 / 追加 / 自定义）",
+      "page": "r1"
+    },
+    "test-inline.dc.html": {
+      "x": 80,
+      "y": 2693,
+      "w": 720,
+      "h": 620,
+      "title": "【推荐·已选】A · 紧凑结果卡 + 差异胶囊标签（推荐）",
+      "page": "r1"
+    },
+    "test-table.dc.html": {
+      "x": 860,
+      "y": 2693,
+      "w": 720,
+      "h": 640,
+      "title": "B · 分类列表 + 终端错误区",
+      "page": "r1"
+    }
+  },
+  "order": [
+    "layout-tabs.dc.html",
+    "layout-accordion.dc.html",
+    "layout-stacked.dc.html",
+    "inherit-preview.dc.html",
+    "inherit-simple.dc.html",
+    "inherit-threeway.dc.html",
+    "test-inline.dc.html",
+    "test-table.dc.html"
+  ],
+  "notes": {
+    "g-g-layout": {
+      "kind": "section",
+      "x": 40,
+      "y": 473,
+      "w": 3560,
+      "h": 960,
+      "name": "1. 【关键分叉】设备详情里的 Agent 启动环境形态",
+      "page": "r1"
+    },
+    "g-g-inherit": {
+      "kind": "section",
+      "x": 40,
+      "y": 1573,
+      "w": 3560,
+      "h": 900,
+      "name": "2. 项目设置里的「继承设备默认」与串联关系",
+      "page": "r1"
+    },
+    "g-g-test": {
+      "kind": "section",
+      "x": 40,
+      "y": 2653,
+      "w": 1580,
+      "h": 720,
+      "name": "3. 「测试」按钮反馈卡片（成功 + OAuth 告警 + 失败）",
+      "page": "r1"
+    },
+    "t-r1-title": {
+      "kind": "title1",
+      "x": 80,
+      "y": 40,
+      "text": "Agent 启动环境初始化 · 界面设计（第 1 轮）",
+      "maxW": 1840,
+      "page": "r1"
+    },
+    "d-r1-title": {
+      "x": 80,
+      "y": 150,
+      "w": 720,
+      "text": "请在每组里选出偏好的界面方案，或直接点画板批注；未选的分组将按「推荐」处理，确认完后请点底部提交。带交互的画板可点「PLAY」切换标签和开关体验。",
+      "page": "r1"
+    },
+    "s-n-layout": {
+      "x": 3640,
+      "y": 513,
+      "w": 480,
+      "text": "推荐 A（分段标签）：高度紧凑、与 Rift 现有 .seg 控件一致，以后新增第 3 个 Agent 也不会拉长整页；已配脚本的 Agent 用绿点标出，一目了然。设备详情与项目设置复用同一个 AgentEnvEditor。",
+      "page": "r1"
+    },
+    "s-n-inherit": {
+      "x": 3640,
+      "y": 1613,
+      "w": 480,
+      "text": "推荐 A（开关 + 可展开摘要）：串联模式下最怕忘了设备默认里配了什么；默认折叠不占高度，点「查看」能直接核对将先执行的设备脚本，点「去设备页改」可一键跳转。",
+      "page": "r1"
+    },
+    "s-n-test": {
+      "x": 1660,
+      "y": 2693,
+      "w": 480,
+      "text": "推荐 A（紧凑结果卡）：+ / ~ / - 胶囊标签一眼区分新增、覆盖、清除的变量名，锁图标强调「不回显值」，告警和截断后的 stderr 同卡收口，不抢主表单焦点。",
+      "page": "r1"
+    }
+  },
+  "designSystems": []
+}

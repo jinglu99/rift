@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>主界面 · 重命名任务</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./_ryugi.css">
+<link rel="stylesheet" href="./pages/tokens.css">
+<link rel="stylesheet" href="./pages/desktop.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+
+  /* 对话里的步骤折叠、子 agent 卡片和 Markdown 回答（决策 0031） */
+  .say ul { margin: 8px 0 0; padding-left: 20px; }
+  .say li + li { margin-top: 4px; }
+  .say b { font-weight: 600; }
+  .sub { display: flex; flex-direction: column; gap: 8px; margin: -6px 0 0 6px; padding-left: 14px; border-left: 0.5px solid var(--color-separator); }
+  .st { color: var(--color-text-tertiary); white-space: nowrap; font: 400 13px/18px var(--font-body); }
+  .agent { border: 0.5px solid var(--color-separator); background: var(--color-surface); border-radius: var(--radius-container); }
+  .agent .ah { display: flex; align-items: center; gap: 8px; padding: 9px 12px; font: 400 13px/18px var(--font-body); color: var(--color-text-tertiary); }
+  .agent .ah .n { color: var(--color-text); font-weight: 500; }
+  /* 子 agent 卡片只是一行按钮，点开在右侧抽屉看它的完整对话（和「改动」面板占同一位置） */
+  .agent.on { border-color: var(--color-text-tertiary); }
+  .ibtn { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border-radius: var(--radius-control); font: 500 13px/18px var(--font-body); color: var(--color-text-secondary); white-space: nowrap; }
+  .ibtn.icon { width: 28px; padding: 0; justify-content: center; }
+  /* 右侧栏左边缘的拖拽把手：看不见的 6px 热区，悬停和拖动时分隔线高亮，光标变左右箭头；最窄 280px，给对话区留至少 420px，双击恢复 360px（决策 0034） */
+  .insp { position: relative; }
+  .shandle { position: absolute; top: 0; bottom: 0; left: -3px; width: 6px; z-index: 2; cursor: col-resize; }
+  .shandle::after { content: ''; position: absolute; top: 0; bottom: 0; left: 2px; width: 2px; }
+  .shandle:hover::after, .shandle.on::after { background: var(--color-border-strong); }
+  .shandle .cur { position: absolute; top: 320px; left: -7px; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; color: var(--color-text); }
+  .dtitle { flex: 1; min-width: 0; padding-left: 4px; font: 600 13px/18px var(--font-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dfeed { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 16px; overflow: hidden; }
+  .dfeed .me { align-self: stretch; max-width: none; }
+  .dfeed .say { font: 400 14px/23px var(--font-body); }
+  .result { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 0.5px solid var(--color-separator); border-radius: var(--radius-container); background: var(--color-surface); }
+  .result .lbl { font: 500 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .result.err { border-color: var(--color-error); }
+  .result.err .lbl, .result.err .say { color: var(--color-error); }
+  .dnow { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 0.5px solid var(--color-separator); font: 400 13px/18px var(--font-body); color: var(--color-text-secondary); }
+  /* 左侧栏项目分组：悬停出现「更多操作」和「新建任务」，菜单可用方向键操作（决策 0045） */
+  .sec-acts { position: absolute; right: 12px; display: flex; gap: 2px; }
+  .sec-act { display: grid; place-items: center; width: 22px; height: 20px; border-radius: 5px; color: var(--color-text-tertiary); }
+  .sec-act.on { background: var(--color-fill); color: var(--color-text); }
+  .ctx-menu .mi { background: transparent; }
+  .ctx-menu .mi.on { background: var(--color-fill); }
+  .ctx-menu .mi.off { color: var(--color-text-tertiary); }
+  .ctx-menu .mi small { display: block; font: 400 11px/14px var(--font-body); color: var(--color-text-tertiary); }
+  /* 重命名：侧边栏右键菜单、双击标题原地编辑（决策 0033） */
+  .ctx-menu { position: absolute; z-index: 5; min-width: 140px; padding: 4px; border: 0.5px solid var(--color-separator); border-radius: 8px; background: var(--color-surface); box-shadow: 0 8px 28px rgb(0 0 0 / 0.12); }
+  .ctx-menu div { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; font: 400 13px/18px var(--font-body); background: var(--color-fill); }
+  .title-input { width: 340px; padding: 1px 6px; margin: -2px -7px; border: 1px solid var(--color-text-tertiary); border-radius: 6px; background: var(--color-surface); font: 600 15px/20px var(--font-body); color: var(--color-text); }
+  /* 往上翻后对话区底部中间浮出「回到最新」，翻上去期间有新输出时带小圆点（决策 0035） */
+  .tolatest { position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 14px; border: 0.5px solid var(--color-separator); border-radius: 15px; background: var(--color-surface); color: var(--color-text); font: 500 12.5px/16px var(--font-body); white-space: nowrap; box-shadow: 0 8px 28px rgb(0 0 0 / 0.07); }
+  .tolatest .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--color-attention); }
+  /* 斜杠命令：输入框开头输入 / 弹出 Claude 返回的命令列表（决策 0036） */
+  .box { position: relative; }
+  .slash { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); padding: 4px; border: 0.5px solid var(--color-separator); border-radius: var(--radius-container); background: var(--color-surface); box-shadow: 0 8px 28px rgb(0 0 0 / 0.07); }
+  .slash div { display: flex; align-items: baseline; gap: 8px; padding: 6px 10px; border-radius: 8px; font: 400 13px/20px var(--font-body); white-space: nowrap; }
+  .slash div.on { background: var(--color-fill); }
+  .slash .sn { font: 400 12.5px/20px var(--font-mono); color: var(--color-text); }
+  .slash .sh { font: 400 12px/20px var(--font-mono); color: var(--color-text-tertiary); }
+  .slash .sd { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--color-text-secondary); }
+  /* 步骤和子 agent 的运行状态、单独终止和转到后台（决策 0038） */
+  .run { display: inline-flex; align-items: center; gap: 4px; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); white-space: nowrap; }
+  .run.bg { color: var(--color-auto); }
+  .run.done { color: var(--color-done); }
+  .run.err { color: var(--color-error); }
+  .run.stopped { color: var(--color-attention); }
+  .sacts { display: inline-flex; gap: 4px; }
+  .sbtn { height: 22px; padding: 0 8px; border: 0.5px solid var(--color-separator); border-radius: 6px; background: var(--color-surface); font: 500 12px/20px var(--font-body); color: var(--color-text-secondary); white-space: nowrap; }
+  .sbtn.hover { border-color: var(--color-border-strong); color: var(--color-text); }
+  .form-err { max-width: 720px; margin: 0 auto; font: 400 12px/16px var(--font-body); color: var(--color-error); padding: 0 4px 6px; }
+  /* 右侧栏是面板容器：顶部是已打开面板的标签和 +，空着或点 + 显示“添加面板”页（决策 0039） */
+  .ptab { display: inline-flex; align-items: center; gap: 2px; height: 28px; padding: 0 3px 0 10px; border-radius: var(--radius-control); font: 500 13px/18px var(--font-body); color: var(--color-text-secondary); }
+  .ptab.on { background: var(--color-fill); color: var(--color-text); }
+  .ptab .tnum { color: var(--color-text-tertiary); margin-left: 4px; }
+  .ptab .x { display: inline-flex; width: 22px; height: 22px; align-items: center; justify-content: center; color: var(--color-text-tertiary); }
+  .ibtn.on { background: var(--color-fill); color: var(--color-text); }
+  .addp { flex: 1; padding: 28px 20px 20px; overflow: hidden; }
+  .addp .eb { font: 500 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .addp h2 { margin: 4px 0 0; font: 600 20px/28px var(--font-body); color: var(--color-text); }
+  .addp p { margin: 6px 0 18px; font: 400 13px/19px var(--font-body); color: var(--color-text-secondary); }
+  .addp .row { display: flex; align-items: center; gap: 12px; padding: 12px 4px; border-bottom: 0.5px solid var(--color-separator); color: var(--color-text-tertiary); }
+  .addp .row:last-of-type { border-bottom: 0; }
+  .addp .row.off { opacity: 0.55; }
+  .addp .ic { display: inline-flex; width: 32px; height: 32px; align-items: center; justify-content: center; border-radius: 8px; background: var(--color-fill); color: var(--color-text-secondary); }
+  .addp .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .addp .nm { font: 500 14px/20px var(--font-body); color: var(--color-text); }
+  .addp .ds { font: 400 12px/17px var(--font-body); color: var(--color-text-tertiary); }
+  .addp .foot { margin-top: 16px; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .rv { flex: 1; padding: 8px; overflow: hidden; }
+  .rv .diff { margin: 4px 0 8px; border: 0.5px solid var(--color-separator); border-radius: 8px; padding: 0; flex: none; }
+  .rv .diff .hh { display: block; padding: 2px 8px; background: var(--color-code); font: 500 11px/18px var(--font-body); color: var(--color-text-tertiary); }
+  .arow { display: flex; align-items: center; gap: 8px; height: 34px; padding-right: 8px; border-radius: var(--radius-control); font: 400 13px/18px var(--font-body); color: var(--color-text-tertiary); }
+  .arow .n { color: var(--color-text); font-weight: 500; }
+  .adhead { display: flex; align-items: center; gap: 4px; padding: 8px 12px; border-bottom: 0.5px solid var(--color-separator); }
+  /* 后台任务和侧边追问面板（决策 0043） */
+  .brow { display: flex; align-items: center; gap: 4px; }
+  .brow .arow { flex: 1; min-width: 0; }
+  .bout { margin: 0; padding: 8px 10px; border: 0.5px solid var(--color-separator); border-radius: 8px; background: var(--color-code); font: 400 12px/18px var(--font-mono); white-space: pre-wrap; }
+  .pnote { margin: 0 2px 6px; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .perr { font: 400 12px/17px var(--font-body); color: var(--color-error); }
+  .sq { flex: 1; padding: 12px; overflow: hidden; display: flex; flex-direction: column; gap: 8px; }
+  .sq .me { max-width: 85%; padding: 8px 12px; font: 400 13px/19px var(--font-body); }
+  .sq .say { font: 400 13px/20px var(--font-body); margin-bottom: 8px; }
+  .sqwait { display: flex; align-items: center; gap: 6px; font: 400 13px/18px var(--font-body); color: var(--color-text-tertiary); }
+  .sqask { padding: 8px 12px 12px; border-top: 0.5px solid var(--color-separator); }
+  .sqbox { display: flex; align-items: flex-end; gap: 8px; padding: 8px; border: 0.5px solid var(--color-separator); border-radius: 12px; background: var(--color-surface); }
+  .sqbox .ph { flex: 1; min-height: 38px; font: 400 13px/19px var(--font-body); color: var(--color-text-tertiary); }
+  .sqbox .go { display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; border-radius: 50%; background: var(--color-text); color: var(--color-surface); opacity: 0.4; }
+  .spin { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--color-separator); border-top-color: var(--color-text-tertiary); }
+  /* 一轮进行中的排队与插话（决策 0037） */
+  .queue { max-width: 720px; margin: 0 auto 8px; padding: 6px 6px 6px 12px; border: 0.5px solid var(--color-separator); border-radius: 12px; background: var(--color-surface); }
+  .qhead { display: flex; align-items: center; gap: 8px; min-height: 28px; font: 500 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .qhead .grow { flex: 1; }
+  .qrow { display: flex; align-items: center; gap: 6px; min-height: 30px; border-top: 0.5px solid var(--color-separator); }
+  .qn { width: 16px; flex: none; font: 500 12px/18px var(--font-body); color: var(--color-text-tertiary); }
+  .qt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 13px/18px var(--font-body); }
+  .qbtn { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 7px; font: 500 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .qbtn.text { color: var(--color-text-secondary); }
+  .qbtn.hover { background: var(--color-fill); color: var(--color-text); }
+  .btn.sm { height: 28px; padding: 0 10px; font-size: 12px; }
+  .bar .btn.sm { margin-left: 4px; }
+  .box .typed { color: var(--color-text); font: 400 14px/22px var(--font-body); min-height: 44px; }
+  /* 思考中与思考过程：和步骤行同一层级，状态靠文字流光，不另加颜色 */
+  .think { display: flex; align-items: center; gap: 8px; font: 400 13px/18px var(--font-body); color: var(--color-text-tertiary); }
+  .think .n { color: var(--color-text-secondary); }
+  .think.on .n { background: linear-gradient(90deg, var(--color-text-tertiary) 0%, var(--color-text-tertiary) 35%, var(--color-text) 50%, var(--color-text-tertiary) 65%, var(--color-text-tertiary) 100%); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 2s linear infinite; }
+  @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+  @media (prefers-reduced-motion: reduce) { .think.on .n { animation: none; color: var(--color-text-secondary); } }
+  .thought { margin: -6px 0 0 6px; padding-left: 14px; border-left: 0.5px solid var(--color-separator); font: 400 13px/20px var(--font-body); color: var(--color-text-tertiary); white-space: pre-wrap; }
+  .thought.streaming { max-height: 100px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 20px); mask-image: linear-gradient(to bottom, transparent 0, #000 20px); }
+  .thought .caret { display: inline-block; width: 6px; height: 13px; margin-left: 2px; vertical-align: -2px; background: var(--color-text-tertiary); animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  /* 输入框左上方的状态：和对话流里的「思考中」同时出现，滚到上面看历史时也能看到任务在推进 */
+  .cthink { max-width: 720px; margin: 0 auto 8px; padding-left: 16px; display: flex; align-items: center; gap: 8px; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .cthink .dots { display: inline-flex; gap: 3px; }
+  .cthink .dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--color-text-tertiary); animation: hop 1.2s ease-in-out infinite; }
+  .cthink .dots i:nth-child(2) { animation-delay: 0.15s; }
+  .cthink .dots i:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes hop { 0%, 60%, 100% { transform: translateY(0); opacity: 0.4; } 30% { transform: translateY(-3px); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .cthink .dots i { animation: none; opacity: 0.7; } }
+  /* 思考原文默认折叠，点「思考中 / 思考过程」那一行展开或收起；没有原文（Claude 官方模型）时不给箭头 */
+  .tb { display: flex; flex-direction: column; gap: 14px; }
+  .tb:not(.open) > .thought { display: none; }
+  .tb .think { cursor: pointer; }
+  .tb .chev { transition: transform 0.15s ease-out; }
+  .tb.open .chev { transform: rotate(90deg); }
+  /* 思考那一行：箭头和「在侧边栏打开」靠右，和步骤行的箭头对齐 */
+  .think .grow { flex: 1; min-width: 0; }
+  .topen { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: 6px; color: var(--color-text-tertiary); }
+  /* 右侧栏「思考过程」面板：本轮每段思考按顺序排，正在思考的一段在最下面并跟到最新 */
+  .tp { flex: 1; padding: 12px 16px; overflow: hidden; display: flex; flex-direction: column; gap: 16px; }
+  .tp .tps { display: flex; flex-direction: column; gap: 6px; }
+  .tp .tph { display: flex; align-items: center; gap: 6px; font: 500 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  .tp .tph .think { font-weight: 500; font-size: 12px; }
+  .tp .tpx { font: 400 13px/21px var(--font-body); color: var(--color-text-secondary); white-space: pre-wrap; }
+  .tp .tpn { font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  /* 在右侧栏看详情：每个具体步骤行末尾一个按钮，悬停才出现；正在右侧栏显示的那一项常亮 */
+  .topen { opacity: 0; }
+  .think:hover .topen, .tool:hover .topen, .agent .ah:hover .topen, .topen.on, .topen.hover { opacity: 1; }
+  .topen.on, .topen.hover { background: var(--color-fill); color: var(--color-text); }
+  .topen { position: relative; }
+  .topen .tip { position: absolute; top: calc(100% + 6px); right: -4px; z-index: 1; padding: 4px 8px; border-radius: 6px; background: var(--color-text); color: var(--color-bg); font: 400 12px/16px var(--font-body); white-space: nowrap; }
+  .agent .ah .grow { flex: 1; min-width: 0; }
+  .dsec { font: 500 12px/16px var(--font-body); color: var(--color-text-tertiary); margin: 4px 0 6px; }
+  .dcmd { margin: 0 0 12px; padding: 8px 10px; border-radius: 8px; background: var(--color-code); font: 400 12px/18px var(--font-mono); white-space: pre-wrap; word-break: break-all; color: var(--color-text); }
+  .dmeta { display: flex; gap: 12px; margin-bottom: 12px; font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+  /* 命令的终止、转到后台用图标按钮，和「在右侧栏看详情」同尺寸；悬停显示文字提示 */
+  .iact { position: relative; display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: 6px; color: var(--color-text-tertiary); }
+  .iact:hover, .iact.hover { background: var(--color-fill); color: var(--color-text); }
+  .iact .tip, .iact:hover::after { pointer-events: none; }
+  .iact .tip { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 1; padding: 4px 8px; border-radius: 6px; background: var(--color-text); color: var(--color-bg); font: 400 12px/16px var(--font-body); white-space: nowrap; display: none; }
+  .iact:hover .tip, .iact.hover .tip { display: block; }
+
+</style>
+</helmet>
+<div class="win">
+  <aside class="side" data-active="replay"><div class="lights"><i></i><i></i><i></i></div><div class="side-top"><div class="new-btn"><ryugi-icon name="plus" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg></ryugi-icon>新建任务<kbd>⌘N</kbd></div><div class="search"><ryugi-icon name="search" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg></ryugi-icon>搜索任务<span style="margin-left:auto" class="kbd">⌘K</span></div></div><div class="side-list"><div class="sec" style="color:var(--color-text-secondary)"><ryugi-icon name="chevron-down" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m6 9 6 6 6-6"></path></svg></ryugi-icon>本机</div><div class="sec" title="/Users/jinglu/code/rift" style="padding-top:8px;padding-left:18px;font-weight:500"><ryugi-icon name="chevron-down" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m6 9 6 6 6-6"></path></svg></ryugi-icon>rift</div><div class="item  on"><span class="ic "><i class="aw"></i></span><div style="min-width:0"><div class="t">修复断线重连后事件重复推送</div><div class="s">等你批准命令</div></div><span class="time">刚刚</span></div><div class="item muted"><span class="ic done"><ryugi-icon name="check" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M20 6 9 17l-5-5"></path></svg></ryugi-icon></span><div style="min-width:0"><div class="t">给 riftd 加 systemd 服务文件</div></div><span class="time">11:40</span></div><div class="item muted"><span class="ic done"><ryugi-icon name="check" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M20 6 9 17l-5-5"></path></svg></ryugi-icon></span><div style="min-width:0"><div class="t">SQLite 事件表加递增序号</div></div><span class="time">08:31</span></div><div class="sec" title="/Users/jinglu/code/rift-flutter" style="padding-top:8px;padding-left:18px;font-weight:500"><ryugi-icon name="chevron-down" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m6 9 6 6 6-6"></path></svg></ryugi-icon>rift-flutter</div><div class="item "><span class="ic "><span class="spin"></span></span><div style="min-width:0"><div class="t">Flutter 端接入 tsnet 登录</div><div class="s">agy</div></div><span class="time">6 分钟</span></div><div class="sec" style="color:var(--color-text-secondary)"><ryugi-icon name="chevron-down" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m6 9 6 6 6-6"></path></svg></ryugi-icon>gpu-box</div><div class="sec" title="/home/jinglu/rift" style="padding-top:8px;padding-left:18px;font-weight:500"><ryugi-icon name="chevron-down" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m6 9 6 6 6-6"></path></svg></ryugi-icon>rift</div><div class="item "><span class="ic "><span class="spin"></span></span><div style="min-width:0"><div class="t">排查 nightly 构建失败</div><div class="s">额度 mbp</div></div><span class="time">23 分钟</span></div><div class="item muted"><span class="ic done"><ryugi-icon name="check" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M20 6 9 17l-5-5"></path></svg></ryugi-icon></span><div style="min-width:0"><div class="t">整理 stream-json 事件类型</div></div><span class="time">10:05</span></div><div class="sec" style="color:var(--color-text-secondary)"><ryugi-icon name="chevron-right" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m9 18 6-6-6-6"></path></svg></ryugi-icon>dev-sg<span class="tnum" style="margin-left:auto;padding:0 5px;border-radius:8px;background:var(--color-awaiting);color:#fff">1</span></div></div><div class="side-foot"><div class="nodes-mini"><span><i class="nd"></i>mbp</span><span><i class="nd"></i>gpu-box</span><span><i class="nd"></i>dev-sg</span><span><i class="nd off"></i>home-nas</span><span><i class="nd"></i>lin-mbp</span></div><div class="foot-row"><ryugi-icon name="settings" size="15" aria-hidden="true" style="height: 15px; width: 15px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"></path><circle cx="12" cy="12" r="3"></circle></svg></ryugi-icon>设置</div></div></aside>
+
+  <main class="main">
+    <div class="head">
+      <span class="title-input">修复断线重连后事件重复推送<span style="border-left:1px solid var(--color-text);margin-left:1px"></span></span>
+      <span class="chip">CC</span>
+      <span class="route"><ryugi-icon name="laptop" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z"></path><path d="M20.054 15.987H3.946"></path></svg></ryugi-icon>mbp · ~/code/rift</span>
+      <span class="grow"></span>
+      <span class="hbtn"><ryugi-icon name="smartphone" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><rect x="6" y="2" width="12" height="20" rx="2" ry="2"></rect><path d="M12 18h.01"></path></svg></ryugi-icon>手机上也在看</span>
+      <span class="hbtn line" id="panel-btn" title="右侧栏" style="width:30px;padding:0;justify-content:center"><ryugi-icon name="panel-right" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M15 3v18"></path></svg></ryugi-icon></span>
+      <span class="hbtn line"><ryugi-icon name="square" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><rect width="18" height="18" x="3" y="3" rx="2"></rect></svg></ryugi-icon>中断</span>
+      <span class="hbtn"><ryugi-icon name="ellipsis" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg></ryugi-icon></span>
+    </div>
+
+    <div class="feed">
+      <div class="col">
+        <div class="me">手机切后台再回来，会收到重复的事件。帮我查一下 replay 逻辑，修完跑相关测试。</div>
+        <!-- 两段回答之间连续的步骤折叠成一行摘要，点开逐条列出 -->
+        <div class="tool"><ryugi-icon name="wrench" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"></path></svg></ryugi-icon><span class="grow"><span class="n">运行了 2 条命令，读取 3 个文件，搜索 1 次</span></span><ryugi-icon name="chevron-right" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m9 18 6-6-6-6"></path></svg></ryugi-icon></div>
+        <!-- 子 agent：一行卡片，整张可点，点开右侧抽屉 -->
+        <div class="agent" id="agent-card">
+          <div class="ah"><ryugi-icon name="bot" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M12 8V4H8"></path><rect width="16" height="12" x="4" y="8" rx="2"></rect><path d="M2 14h2"></path><path d="M20 14h2"></path><path d="M15 13v2"></path><path d="M9 13v2"></path></svg></ryugi-icon><span class="grow"><span class="n">子 agent · 查找 replay 的调用方</span></span><span class="st">已完成 · 5 步</span><ryugi-icon name="chevron-right" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m9 18 6-6-6-6"></path></svg></ryugi-icon></div>
+        </div>
+        <div class="say">问题在 replay：客户端带上来的 <code>last_seq</code> 是它已经收到的最后一条，但查询时<b>包含了这一条</b>，所以重连后它会被再推一次。我做了两处改动：
+          <ul><li>查询改成从 <code>last_seq + 1</code> 开始</li><li>补测试，覆盖“重连后不重复”和“从 0 开始全量补拉”</li></ul>
+        </div>
+        <!-- 展开的一组：每步仍可展开看完整命令和输出；单条命令标签只显示第一行 -->
+        <div class="tool"><ryugi-icon name="wrench" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"></path></svg></ryugi-icon><span class="grow"><span class="n">编辑 1 处，写入 1 个文件</span></span><ryugi-icon name="chevron-down" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m6 9 6 6 6-6"></path></svg></ryugi-icon></div>
+        <div class="sub">
+          <div class="tool"><ryugi-icon name="file-pen" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M12.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v9.34"></path><path d="M14 2v5a1 1 0 0 0 1 1h5"></path><path d="M10.378 12.622a1 1 0 0 1 3 3.003L8.36 20.637a2 2 0 0 1-.854.506l-2.867.837a.5.5 0 0 1-.62-.62l.836-2.869a2 2 0 0 1 .506-.853z"></path></svg></ryugi-icon><span class="grow"><span class="n">编辑 internal/stream/replay.go</span></span><ryugi-icon name="chevron-right" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m9 18 6-6-6-6"></path></svg></ryugi-icon></div>
+          <div class="tool"><ryugi-icon name="file-plus" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"></path><path d="M14 2v5a1 1 0 0 0 1 1h5"></path><path d="M9 15h6"></path><path d="M12 18v-6"></path></svg></ryugi-icon><span class="grow"><span class="n">写入 internal/stream/replay_test.go</span></span><ryugi-icon name="chevron-right" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m9 18 6-6-6-6"></path></svg></ryugi-icon></div>
+        </div>
+        <!-- 还在执行的一组：摘要行显示当前这一步 -->
+        <div class="tool"><ryugi-icon name="terminal" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M12 19h8"></path><path d="m4 17 6-6-6-6"></path></svg></ryugi-icon><span class="grow"><span class="n">运行 go test ./internal/stream/... -run TestReplay -count=1</span></span><span class="st">第 1 步</span><i class="spin"></i><ryugi-icon name="chevron-right" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m9 18 6-6-6-6"></path></svg></ryugi-icon></div>
+      </div>
+    </div>
+
+    <div class="composer">
+      <div class="dock-perm">
+        <span class="ic" style="height:20px"><i class="aw"></i></span>
+        <div style="min-width:0">
+          <div class="h">想执行命令<small>任务暂停中，手机和电脑都可以处理</small></div>
+          <div class="code">go test ./internal/stream/... -run TestReplay -count=1</div>
+          <div class="acts">
+            <button class="btn primary">批准<span class="kbd">⌘↵</span></button>
+            <button class="btn secondary">本任务内总是允许 go test</button>
+            <span style="flex:1"></span>
+            <button class="btn ghost">拒绝并说明…</button>
+          </div>
+        </div>
+      </div>
+      <div class="box attached">
+        <div class="ph">拒绝时可以在这里说明原因，或追加指令…</div>
+        <div class="bar">
+          <span class="pick mono"><ryugi-icon name="laptop" size="13" aria-hidden="true" style="height: 13px; width: 13px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z"></path><path d="M20.054 15.987H3.946"></path></svg></ryugi-icon>mbp</span>
+          <span class="pick">Claude Code · Opus 5.5</span>
+          <span class="pick"><ryugi-icon name="shield-check" size="13" aria-hidden="true" style="height: 13px; width: 13px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="m9 12 2 2 4-4"></path></svg></ryugi-icon>每次询问</span>
+          <span class="pick" id="plan-pick">先出计划</span>
+          <span class="grow"></span>
+          <span class="send" aria-label="中断"><i></i></span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  
+
+  
+</div>
+
+<div class="ctx-menu" style="left: 128px; top: 263px;"><div><ryugi-icon name="pencil" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"></path><path d="m15 5 4 4"></path></svg></ryugi-icon>重命名</div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

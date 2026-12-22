@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>文档 · worktree-tasks</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./_ryugi.css">
+<link rel="stylesheet" href="./pages/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+
+  html, body { margin: 0; background: var(--color-bg); color: var(--color-text); font-family: var(--font-body); }
+  .card { padding: 32px 36px 36px; }
+  .top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .chip { font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: var(--radius-pill); background: var(--color-fill); color: var(--color-text-secondary); }
+  .chip.done { color: var(--color-done); background: var(--color-diff-add); }
+  .id { font-family: var(--font-mono); font-size: 12px; color: var(--color-text-tertiary); }
+  h1 { font-size: 22px; line-height: 30px; margin: 0 0 8px; font-weight: 600; }
+  .goal { font-size: 14px; line-height: 22px; color: var(--color-text-secondary); margin: 0 0 20px; }
+  h2 { font-size: 12px; letter-spacing: .04em; color: var(--color-text-tertiary); font-weight: 500; margin: 20px 0 8px; }
+  ul { margin: 0; padding-left: 18px; }
+  li { font-size: 14px; line-height: 22px; margin: 2px 0; }
+  .meta { display: grid; grid-template-columns: 72px 1fr; gap: 6px 12px; font-size: 13px; line-height: 20px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--color-separator); }
+  .meta dt { color: var(--color-text-tertiary); }
+  .meta dd { margin: 0; }
+  code { font-family: var(--font-mono); font-size: 12px; background: var(--color-code); padding: 1px 5px; border-radius: var(--radius-micro); }
+
+</style>
+</helmet>
+<div class="card" id="card"><div class="top"><span class="chip done">已实现（2026-12-18，决策 0122）</span><span class="id">document/worktree-tasks</span></div><h1>新建任务开 worktree、归档删 worktree、worktree 位置可换、对话可分叉</h1><p class="goal">新建任务时就能在独立分支目录里工作，做完归档时顺手清理；对话像 /branch 一样直接分出带着记录的新对话。</p><h2>已定</h2><ul><li>新建任务的「新建 worktree」默认关；基于本地或远程跟踪分支，不联网；带上未提交的改动只在基于当前分支时出现</li><li>归档 worktree 任务时可勾选删除 worktree：已合并的分支一起删，没合并的保留；别的任务还在用时不能删</li><li>worktree 位置在设备页改，不能放在项目或对话文件夹里，已有的不搬；被分享的用户碰不到任何 worktree</li><li>对话的分叉不弹框，新对话和原对话共用文件夹，最后一个归档时才删文件夹</li><li>归档整个项目、项目免打扰也覆盖它的 worktree 任务</li></ul><dl class="meta"><dt>技术方案</dt><dd>docs/plans/worktree-tasks.md · 决策 0122</dd><dt>界面</dt><dd>「桌面端 · 任务」的新建任务和 worktree 与分叉分组；「桌面端 · 设置」的设备详情</dd></dl></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":640,"height":557}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>其他情况</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./_ryugi.css">
+<link rel="stylesheet" href="./pages/tokens.css">
+<link rel="stylesheet" href="./pages/shell.css">
+<link rel="stylesheet" href="./pages/addr.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+
+</style>
+</helmet>
+<div class="cases" id="cases">
+  <div class="case">
+    <div class="cap"><b>1</b>本机：地址多时自动换行</div>
+    <div class="sub">mbp 开着 VPN：tailnet 的 IPv4、IPv6 在前，然后是网卡上的地址。本机没有“连接方式”这一行。</div>
+    <div class="page"><div class="dh"><div class="tile"><ryugi-icon name="laptop" size="24" aria-hidden="true" style="height: 24px; width: 24px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z"></path><path d="M20.054 15.987H3.946"></path></svg></ryugi-icon></div><div><h1><span>mbp</span><button class="rn" aria-label="改名"><ryugi-icon name="pen" size="15" aria-hidden="true" style="height: 15px; width: 15px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"></path></svg></ryugi-icon></button><span class="tag">本机</span></h1><div class="meta">macOS 15.4 · Apple M5 Pro · 这台电脑</div></div><span class="st"><i class="nd"></i>在线</span></div><section class="blk"><h2>状态</h2><div class="grp"><div class="gr"><div class="meters">
+  <div><div class="ml">CPU<b>23%</b></div><div class="barm"><i style="width:23%"></i></div></div>
+  <div><div class="ml">内存<b>18/36G</b></div><div class="barm"><i style="width:50%"></i></div></div>
+  <div><div class="ml">磁盘<b>61%</b></div><div class="barm"><i style="width:61%"></i></div></div>
+</div></div><div class="gr ip-row new"><span>IP 地址</span><span class="ips v"><button class="ip" data-copy="100.101.102.103" title="点击复制">100.101.102.103<small>tailnet</small><ryugi-icon name="copy" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg></ryugi-icon></button><button class="ip" data-copy="fd7a:115c:a1e0::a1:b2:c3:d4" title="点击复制">fd7a:115c:a1e0::a1:b2:c3:d4<small>tailnet</small><ryugi-icon name="copy" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg></ryugi-icon></button><button class="ip" data-copy="192.168.2.23" title="点击复制">192.168.2.23<small>en0</small><ryugi-icon name="copy" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg></ryugi-icon></button><button class="ip" data-copy="10.7.7.5" title="点击复制">10.7.7.5<small>utun5</small><ryugi-icon name="copy" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg></ryugi-icon></button><span class="tag-new">新增</span></span></div></div></section></div>
+  </div>
+  <div class="case">
+    <div class="cap"><b>2</b>别人分享给你的设备：只看得到 tailnet 地址</div>
+    <div class="sub">网卡和 VPN 的地址是设备所在网络的内部信息，只给设备主人；被分享的用户只拿到 tailnet 地址。</div>
+    <div class="page"><div class="dh"><div class="tile"><ryugi-icon name="monitor" size="24" aria-hidden="true" style="height: 24px; width: 24px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><rect width="20" height="14" x="2" y="3" rx="2"></rect><line x1="8" x2="16" y1="21" y2="21"></line><line x1="12" x2="12" y1="17" y2="21"></line></svg></ryugi-icon></div><div><h1><span>alice-studio</span><span class="tag">Alice 分享给你</span></h1><div class="meta">macOS 15.1 · 服务端中转 · 92 ms</div></div><span class="st"><i class="nd"></i>在线</span></div><div class="banner"><ryugi-icon name="share-2" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"></line><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"></line></svg></ryugi-icon><div><b>Alice 把这台设备分享给你</b><div class="d">你可以在上面跑任务、用它的 Agent；它的设置只有 Alice 能改。</div></div></div><section class="blk"><h2>状态</h2><div class="grp"><div class="gr"><div class="meters">
+  <div><div class="ml">CPU<b>41%</b></div><div class="barm"><i style="width:41%"></i></div></div>
+  <div><div class="ml">内存<b>30/64G</b></div><div class="barm"><i style="width:47%"></i></div></div>
+  <div><div class="ml">磁盘<b>37%</b></div><div class="barm"><i style="width:37%"></i></div></div>
+</div></div><div class="gr"><span>连接方式</span><span class="v">服务端中转 · 92 ms · 经服务端中转，通信全程加密，服务端看不到内容</span></div><div class="gr ip-row new"><span>IP 地址</span><span class="ips v"><button class="ip" data-copy="100.66.21.7" title="点击复制">100.66.21.7<small>tailnet</small><ryugi-icon name="copy" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg></ryugi-icon></button><span class="tag-new">新增</span></span></div></div></section></div>
+  </div>
+  <div class="case">
+    <div class="cap"><b>3</b>旧版 Rift，或者一个地址都没有：没有“IP 地址”这一行</div>
+    <div class="sub">旧版 riftd 不上报地址，界面和现在完全一样；升级后这一行自己出现。</div>
+    <div class="page"><div class="dh"><div class="tile"><ryugi-icon name="monitor" size="24" aria-hidden="true" style="height: 24px; width: 24px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><rect width="20" height="14" x="2" y="3" rx="2"></rect><line x1="8" x2="16" y1="21" y2="21"></line><line x1="12" x2="12" y1="17" y2="21"></line></svg></ryugi-icon></div><div><h1><span>test-vm</span></h1><div class="meta">Ubuntu 22.04 · Tailscale 中转 · 210 ms</div></div><span class="st"><i class="nd"></i>在线</span></div><section class="blk"><h2>状态</h2><div class="grp"><div class="gr"><div class="meters">
+  <div><div class="ml">CPU<b>5%</b></div><div class="barm"><i style="width:5%"></i></div></div>
+  <div><div class="ml">内存<b>0.9/7.7G</b></div><div class="barm"><i style="width:12%"></i></div></div>
+  <div><div class="ml">磁盘<b>12%</b></div><div class="barm"><i style="width:12%"></i></div></div>
+</div></div><div class="gr"><span>连接方式</span><span class="v">Tailscale 中转 · 210 ms · 经公共中转节点连接，通信全程加密</span></div></div></section></div>
+  </div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1068}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

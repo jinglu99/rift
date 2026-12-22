@@ -86,4 +86,4 @@
 - 文件名用英文小写加连字符，放进上面六个目录之一，并在本索引登记。
 - 开头写一行 `> 更新：YYYY-MM-DD`。
 - 文档之间用相对路径链接。
-- 界面稿不放这里：最新界面汇总在 `.artideck/artifacts/artboard/design-overview/`，需求沟通时另起画板（决策 0106）。
+- 界面稿不放这里：最新界面汇总在 `design/artboard/design-overview/`，需求沟通时另起画板（决策 0106）。`design/` 里的画板和设计文档用 Open Artifacts 直接改，做法见 `AGENTS.md` 的「设计稿和作品」（决策 0128）。

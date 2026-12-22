@@ -1,0 +1,26 @@
+{
+  "format": "open-artifacts-docs",
+  "version": 1,
+  "id": "3cc3328c-1bfa-4777-ae22-f46be2542b62",
+  "name": "Agent 设置改版：对话时自由选 Agent 和模型，设置按 Agent 归拢",
+  "created": "2026-12-22T09:20:36.612Z",
+  "updated": "2026-12-22T09:20:36.637Z",
+  "head": 3,
+  "tabs": {
+    "f3eb9a2f-0b91": {
+      "name": "Agent 设置改版：对话时自由选 Agent 和模型，设置按 Agent 归拢",
+      "order": "k",
+      "node": "f85dbedc-6a25"
+    }
+  },
+  "enums": {},
+  "deleted": {
+    "b4d094b3-3dd4": {
+      "name": "Tab 1",
+      "order": "V",
+      "node": "062f9d0f-ec9d",
+      "deletedAt": "2026-12-22T09:20:36.636Z",
+      "group": "ee189d6f-538c"
+    }
+  }
+}

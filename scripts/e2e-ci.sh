@@ -45,7 +45,7 @@ echo "已推送 $ref（$commit），等待 CI 开始…"
 
 # A snapshot whose own change is docs only (or nothing) starts no push run (paths-ignore, decision 0113), yet
 # the commits under it are what this run is for: start it by hand. Keep the list the same as ci.yml.
-if git diff --quiet "$base" "$commit" -- . ':(exclude)docs' ':(exclude).artideck' ':(exclude,glob)**/*.md'; then
+if git diff --quiet "$base" "$commit" -- . ':(exclude)docs' ':(exclude)design' ':(exclude,glob)**/*.md'; then
   gh workflow run ci.yml --ref "$ref" >/dev/null
   echo "快照本身只改了文档，已手动触发 CI"
 fi

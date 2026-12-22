@@ -5,7 +5,7 @@ name: dev-build
 on:
   push:
     branches: [dev]
-    paths-ignore: ['docs/**', '.artideck/**', '**/*.md']
+    paths-ignore: ['docs/**', 'design/**', '**/*.md']
   workflow_dispatch:
 
 permissions:

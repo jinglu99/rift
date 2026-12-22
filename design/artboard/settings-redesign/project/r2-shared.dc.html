@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>别人分享给我的设备</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./_ryugi.css">
+<link rel="stylesheet" href="./pages/tokens.css">
+<link rel="stylesheet" href="./pages/shell.css">
+<link rel="stylesheet" href="./pages/nav-a.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+
+  .card { background: var(--color-surface); border-radius: 12px; box-shadow: 0 0 0 1px var(--color-separator), 0 1px 3px var(--color-shadow); overflow: visible; }
+  .tile { width: 40px; height: 40px; border-radius: 10px; background: var(--color-fill); display: grid; place-items: center; color: var(--color-ink-2); flex: none; }
+  .tag { font-size: 11px; font-weight: 500; color: var(--color-ink-3); background: var(--color-fill); padding: 1px 6px; border-radius: 4px; letter-spacing: 0; line-height: 18px; }
+  .st { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--color-ink-2); }
+  .ghost { border: none; background: transparent; padding: 5px 10px; border-radius: 7px; color: var(--color-ink-2); font-weight: 500; }
+  .win { height: auto; min-height: 800px; position: relative; }
+  .main { flex: 1; overflow: visible; }
+  .page { max-width: 880px; margin: 0 auto; padding: 28px 48px 56px; }
+  .crumb { display: inline-flex; align-items: center; gap: 4px; color: var(--color-ink-3); font-weight: 500; margin-bottom: 18px; }
+  .dh { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
+  .dh .tile { width: 52px; height: 52px; border-radius: 14px; }
+  .dh h1 { font-size: 24px; line-height: 32px; margin: 0; font-weight: 650; letter-spacing: -0.01em; display: flex; align-items: center; gap: 10px; }
+  .dh .meta { font-size: 13px; margin-top: 2px; }
+  .dh .right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .rn { border: none; background: transparent; color: var(--color-ink-3); padding: 4px; border-radius: 6px; display: grid; place-items: center; }
+  .edit { display: flex; align-items: center; gap: 8px; }
+  .edit input { font: 650 24px/32px var(--font-sans); letter-spacing: -0.01em; color: var(--color-ink); border: none; outline: none; background: var(--color-surface); border-radius: 8px; padding: 0 10px; width: 300px; box-shadow: 0 0 0 2px var(--color-error); }
+  .err { color: var(--color-error); font-size: 12px; margin-top: 6px; display: flex; align-items: center; gap: 6px; }
+  .keys { font-size: 12px; color: var(--color-ink-3); }
+
+  .sec { margin-top: 28px; }
+  .sec > h2 { font-size: 13px; font-weight: 600; margin: 0 4px 8px; display: flex; align-items: center; gap: 8px; color: var(--color-ink); }
+  .sec > h2 .aside { margin-left: auto; font-weight: 400; color: var(--color-ink-3); font-size: 12px; }
+  .sec > p.hint { margin: 8px 4px 0; font-size: 12px; color: var(--color-ink-3); }
+  .kv { display: grid; grid-template-columns: 28px 1fr auto; gap: 12px; align-items: center; padding: 12px 18px; position: relative; min-height: 52px; }
+  .kv + .kv::before { content: ''; position: absolute; top: 0; left: 58px; right: 0; height: 1px; background: var(--color-separator); opacity: .6; }
+  .kv .ic { width: 28px; height: 28px; border-radius: 7px; background: var(--color-fill); display: grid; place-items: center; color: var(--color-ink-2); }
+  .kv .t { font-weight: 500; }
+  .kv .d { font-size: 12px; color: var(--color-ink-3); margin-top: 1px; }
+  .kv .r { display: flex; align-items: center; gap: 8px; justify-self: end; font-size: 12px; color: var(--color-ink-2); }
+  .mono2 { font-family: var(--font-mono); font-size: 12px; }
+  .loads3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; padding: 14px 18px 16px; }
+  .loads3 label { display: flex; justify-content: space-between; font-size: 12px; color: var(--color-ink-3); margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+  .pill { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--color-fill); color: var(--color-ink-2); }
+  .pill.ok { color: var(--color-done); background: var(--color-diff-add); }
+  .pill.new { color: var(--color-auto); background: var(--color-fill); }
+  .sw2 { width: 32px; height: 18px; border-radius: 9px; background: var(--color-separator); position: relative; flex: none; }
+  .sw2::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--color-surface); box-shadow: 0 1px 2px var(--color-shadow); }
+  .sw2.on { background: var(--color-ink); }
+  .sw2.on::after { left: 16px; }
+  .sbtn { font-size: 12px; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--color-separator); background: var(--color-surface); font-weight: 500; display: inline-flex; align-items: center; gap: 5px; }
+  .sbtn.primary { background: var(--color-ink); color: var(--color-on-ink); border-color: var(--color-ink); }
+  .sbtn.bad { color: var(--color-error); }
+  .link { font-size: 12px; color: var(--color-auto); font-weight: 500; display: inline-flex; align-items: center; gap: 4px; }
+  .sel { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 3px 8px; border-radius: 6px; box-shadow: 0 0 0 1px var(--color-separator); background: var(--color-surface); color: var(--color-ink-2); }
+  .menu { position: absolute; right: 18px; top: 44px; background: var(--color-surface); border-radius: 10px; box-shadow: 0 0 0 1px var(--color-separator), 0 8px 24px var(--color-shadow); padding: 4px; width: 180px; z-index: 2; }
+  .menu div { padding: 6px 10px; border-radius: 6px; display: flex; align-items: center; gap: 8px; }
+  .menu .bad { color: var(--color-error); }
+  .note2 { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; color: var(--color-ink-2); background: var(--color-fill); border-radius: 10px; padding: 10px 12px; margin-top: 10px; }
+  .note2.warn { color: var(--color-attention); }
+  .danger { display: flex; align-items: center; gap: 12px; padding: 14px 18px; }
+  .danger .t { font-weight: 500; }
+  .banner { display: flex; gap: 10px; align-items: center; background: var(--color-surface); border-radius: 12px; box-shadow: 0 0 0 1px var(--color-separator); padding: 12px 16px; margin-bottom: 8px; }
+  .scrim { position: absolute; inset: 0; background: rgb(15 15 15 / 0.32); display: grid; place-items: center; z-index: 5; }
+  .dlg { width: 440px; background: var(--color-surface); border-radius: 14px; box-shadow: 0 20px 60px rgb(0 0 0 / 0.2); padding: 22px 24px 18px; }
+  .dlg h3 { margin: 0 0 8px; font-size: 16px; font-weight: 650; }
+  .dlg p { margin: 0 0 10px; color: var(--color-ink-2); }
+  .dlg ul { margin: 0 0 14px; padding-left: 18px; color: var(--color-ink-2); font-size: 12px; }
+  .dlg .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+
+</style>
+</helmet>
+<div class="win" data-on="devices" style="height: 800px;">
+  <aside class="nav">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <div class="back"><ryugi-icon name="arrow-left" size="15" aria-hidden="true" style="height: 15px; width: 15px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m12 19-7-7 7-7"></path><path d="M19 12H5"></path></svg></ryugi-icon>返回任务<span class="wait"><span class="dot"></span>1 个等你处理</span></div>
+    <div class="find"><ryugi-icon name="search" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg></ryugi-icon>搜索设置</div>
+    <div class="list">
+      <div class="it" data-k="general"><ryugi-icon name="sliders-horizontal" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M10 5H3"></path><path d="M12 19H3"></path><path d="M14 3v4"></path><path d="M16 17v4"></path><path d="M21 12h-9"></path><path d="M21 19h-5"></path><path d="M21 5h-7"></path><path d="M8 10v4"></path><path d="M8 12H3"></path></svg></ryugi-icon>通用</div>
+      <div class="it" data-k="projects"><ryugi-icon name="folder" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path></svg></ryugi-icon>项目<span class="n">6</span></div>
+      <div class="it on" data-k="devices"><ryugi-icon name="monitor-smartphone" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M10 14v4"></path><path d="M18 5a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h7"></path><path d="M7 18h4"></path><rect x="15" y="9" width="7" height="12" rx="2"></rect></svg></ryugi-icon>设备<span class="n">3 台在线</span></div>
+      <div class="it" data-k="profiles"><ryugi-icon name="bot" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M12 8V4H8"></path><rect width="16" height="12" x="4" y="8" rx="2"></rect><path d="M2 14h2"></path><path d="M20 14h2"></path><path d="M15 13v2"></path><path d="M9 13v2"></path></svg></ryugi-icon>Agent 配置<span class="n">4</span></div>
+      <div class="it" data-k="providers"><ryugi-icon name="plug" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M12 22v-5"></path><path d="M15 8V2"></path><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"></path><path d="M9 8V2"></path></svg></ryugi-icon>模型供应商<span class="n">3</span></div>
+      <div class="sep"></div>
+      <div class="it" data-k="account"><ryugi-icon name="circle-user" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="10" r="3"></circle><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"></path></svg></ryugi-icon>账号</div>
+      <div class="it" data-k="users"><ryugi-icon name="users" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><path d="M16 3.128a4 4 0 0 1 0 7.744"></path><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><circle cx="9" cy="7" r="4"></circle></svg></ryugi-icon>用户<span class="n">管理员</span></div>
+      <div class="sep"></div>
+      <div class="it" data-k="about"><ryugi-icon name="info" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg></ryugi-icon>关于</div>
+    </div>
+    <div class="foot">⌘, 打开设置 · Esc 返回</div>
+  </aside>
+  <main class="main"><div class="page" id="page"><div class="crumb"><ryugi-icon name="chevron-left" size="14" aria-hidden="true" style="height: 14px; width: 14px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m15 18-6-6 6-6"></path></svg></ryugi-icon>设备</div>
+<div class="dh"><div class="tile"><ryugi-icon name="monitor" size="24" aria-hidden="true" style="height: 24px; width: 24px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><rect width="20" height="14" x="2" y="3" rx="2"></rect><line x1="8" x2="16" y1="21" y2="21"></line><line x1="12" x2="12" y1="17" y2="21"></line></svg></ryugi-icon></div><div><h1>alice-studio<span class="tag">Alice 分享给你</span></h1><div class="meta muted">macOS 15.1 · Mac Studio M2 Ultra · 服务端中转 · 92 ms</div></div><div class="right"><span class="st"><span class="dot on"></span>在线</span></div></div><div class="banner"><ryugi-icon name="share-2" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"></line><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"></line></svg></ryugi-icon><div><b>Alice 把这台设备分享给你</b><div class="d muted" style="font-size:12px">你可以在上面跑任务、用它的 Agent；它的设置只有 Alice 能改。</div></div></div><section class="sec"><h2>状态</h2><div class="card"><div class="loads3">
+  <div><label>CPU<span>88%</span></label><div class="meter"><b class="hot" style="width:88%"></b></div></div>
+  <div><label>内存<span>41/64G</span></label><div class="meter"><b style="width:64%"></b></div></div>
+  <div><label>磁盘<span>37%</span></label><div class="meter"><b style="width:37%"></b></div></div>
+</div><div class="kv"><span class="ic"><ryugi-icon name="arrow-left-right" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M8 3 4 7l4 4"></path><path d="M4 7h16"></path><path d="m16 21 4-4-4-4"></path><path d="M20 17H4"></path></svg></ryugi-icon></span><div><div class="t">连接方式</div><div class="d">服务端中转 · 92 ms · 对方没有加入 Tailscale</div></div><div class="r"><span class="link">看拓扑<ryugi-icon name="chevron-right" size="12" aria-hidden="true" style="height: 12px; width: 12px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="m9 18 6-6-6-6"></path></svg></ryugi-icon></span></div></div></div></section><section class="sec"><h2>Agent</h2><div class="card"><div class="kv"><span class="ic"><ryugi-icon name="bot" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M12 8V4H8"></path><rect width="16" height="12" x="4" y="8" rx="2"></rect><path d="M2 14h2"></path><path d="M20 14h2"></path><path d="M15 13v2"></path><path d="M9 13v2"></path></svg></ryugi-icon></span><div><div class="t">Claude Code</div><div class="d">2.1.3 · 已登录</div></div><div class="r"><span class="pill ok">可用</span></div></div><div class="kv"><span class="ic"><ryugi-icon name="bot" size="16" aria-hidden="true" style="height: 16px; width: 16px;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;position:static;margin:0;width:100%;height:100%"><path d="M12 8V4H8"></path><rect width="16" height="12" x="4" y="8" rx="2"></rect><path d="M2 14h2"></path><path d="M20 14h2"></path><path d="M15 13v2"></path><path d="M9 13v2"></path></svg></ryugi-icon></span><div><div class="t">agy</div><div class="d">未安装</div></div><div class="r"><span class="muted">只有设备主人能安装</span></div></div></div></section><p class="hint" style="margin:16px 4px 0;font-size:12px;color:var(--color-ink-3)">项目、模型供应商、后台服务等设置只有设备主人能看到和修改。</p></div></main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

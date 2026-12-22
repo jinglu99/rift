@@ -1,0 +1,20 @@
+{
+  "sessions": {
+    "wsa8dd74t9h": {
+      "next": 3259,
+      "kind": "cli",
+      "created": "2026-12-22T09:14:30.990Z"
+    },
+    "vawtzcr9ycv": {
+      "next": 0,
+      "kind": "page",
+      "created": "2026-12-22T09:45:38.263Z"
+    },
+    "auytti39sea": {
+      "next": 0,
+      "kind": "page",
+      "created": "2026-12-22T10:01:33.496Z"
+    }
+  },
+  "cli": "wsa8dd74t9h"
+}

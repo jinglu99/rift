@@ -1,0 +1,1534 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-22T09:21:05Z"
+  },
+  "title": "Rift 设计总览",
+  "launch": {
+    "view": "canvas",
+    "page": "docs"
+  },
+  "pages": [
+    {
+      "id": "docs",
+      "name": "文档"
+    },
+    {
+      "id": "mobile",
+      "name": "手机端"
+    },
+    {
+      "id": "desktop",
+      "name": "桌面端 · 任务"
+    },
+    {
+      "id": "settings",
+      "name": "桌面端 · 设置"
+    },
+    {
+      "id": "history",
+      "name": "没选的方案和旧版"
+    }
+  ],
+  "boards": {
+    "doc-pure-chat.dc.html": {
+      "x": 0,
+      "y": 587,
+      "w": 640,
+      "h": 463,
+      "title": "文档 · pure-chat",
+      "page": "docs"
+    },
+    "doc-agent-install.dc.html": {
+      "x": 720,
+      "y": 587,
+      "w": 640,
+      "h": 463,
+      "title": "文档 · agent-install",
+      "page": "docs"
+    },
+    "doc-agent-profiles.dc.html": {
+      "x": 4080,
+      "y": 8000,
+      "w": 640,
+      "h": 463,
+      "title": "文档 · agent-profiles",
+      "page": "history"
+    },
+    "home-status.dc.html": {
+      "x": 0,
+      "y": 473,
+      "w": 402,
+      "h": 874,
+      "title": "A · 按状态分组（Cindy 式）",
+      "page": "mobile"
+    },
+    "home-offline.dc.html": {
+      "x": 482,
+      "y": 473,
+      "w": 402,
+      "h": 874,
+      "title": "断线时的首页",
+      "page": "mobile"
+    },
+    "empty.dc.html": {
+      "x": 964,
+      "y": 473,
+      "w": 402,
+      "h": 874,
+      "title": "新用户的首页（没有任务）",
+      "page": "mobile"
+    },
+    "home-dark.dc.html": {
+      "x": 1446,
+      "y": 473,
+      "w": 402,
+      "h": 874,
+      "title": "首页 · 深色",
+      "page": "mobile"
+    },
+    "detail.dc.html": {
+      "x": 0,
+      "y": 1779,
+      "w": 402,
+      "h": 874,
+      "title": "任务详情",
+      "page": "mobile"
+    },
+    "approval.dc.html": {
+      "x": 482,
+      "y": 1779,
+      "w": 402,
+      "h": 874,
+      "title": "权限审批",
+      "page": "mobile"
+    },
+    "new-task.dc.html": {
+      "x": 964,
+      "y": 1779,
+      "w": 402,
+      "h": 874,
+      "title": "新建任务",
+      "page": "mobile"
+    },
+    "detail-dark.dc.html": {
+      "x": 1446,
+      "y": 1779,
+      "w": 402,
+      "h": 874,
+      "title": "任务详情 · 深色",
+      "page": "mobile"
+    },
+    "m-ask.dc.html": {
+      "x": 0,
+      "y": 2813,
+      "w": 402,
+      "h": 874,
+      "title": "提问卡片（手机回答）",
+      "page": "mobile"
+    },
+    "m-plan.dc.html": {
+      "x": 482,
+      "y": 2813,
+      "w": 402,
+      "h": 874,
+      "title": "计划卡片",
+      "page": "mobile"
+    },
+    "m-task-menu.dc.html": {
+      "x": 964,
+      "y": 2813,
+      "w": 402,
+      "h": 874,
+      "title": "长按任务 · 菜单",
+      "page": "mobile"
+    },
+    "m-task-rename.dc.html": {
+      "x": 1446,
+      "y": 2813,
+      "w": 402,
+      "h": 874,
+      "title": "长按任务 · 重命名",
+      "page": "mobile"
+    },
+    "m-think-wait.dc.html": {
+      "x": 0,
+      "y": 4119,
+      "w": 402,
+      "h": 874,
+      "title": "回复前：「思考中」",
+      "page": "mobile"
+    },
+    "m-think-live.dc.html": {
+      "x": 482,
+      "y": 4119,
+      "w": 402,
+      "h": 874,
+      "title": "第三方模型思考时：实时原文",
+      "page": "mobile"
+    },
+    "m-think-done.dc.html": {
+      "x": 964,
+      "y": 4119,
+      "w": 402,
+      "h": 874,
+      "title": "思考结束：收起，可展开",
+      "page": "mobile"
+    },
+    "m-think-live-dark.dc.html": {
+      "x": 1446,
+      "y": 4119,
+      "w": 402,
+      "h": 874,
+      "title": "思考时 · 深色",
+      "page": "mobile"
+    },
+    "nodes.dc.html": {
+      "x": 0,
+      "y": 5425,
+      "w": 402,
+      "h": 874,
+      "title": "设备",
+      "page": "mobile"
+    },
+    "nodes2.dc.html": {
+      "x": 482,
+      "y": 5425,
+      "w": 402,
+      "h": 874,
+      "title": "设备 · 我的 / 别人分享给我",
+      "page": "mobile"
+    },
+    "devices-path.dc.html": {
+      "x": 964,
+      "y": 5425,
+      "w": 402,
+      "h": 874,
+      "title": "设备 · 直连 / 中转标签",
+      "page": "mobile"
+    },
+    "devices-path-detail.dc.html": {
+      "x": 1446,
+      "y": 5425,
+      "w": 402,
+      "h": 874,
+      "title": "点开中转设备：说明连接方式",
+      "page": "mobile"
+    },
+    "subnet.dc.html": {
+      "x": 1928,
+      "y": 5425,
+      "w": 402,
+      "h": 874,
+      "title": "添加子网服务器（V1.1）",
+      "page": "mobile"
+    },
+    "welcome.dc.html": {
+      "x": 0,
+      "y": 6731,
+      "w": 402,
+      "h": 874,
+      "title": "首次打开",
+      "page": "mobile"
+    },
+    "join.dc.html": {
+      "x": 482,
+      "y": 6731,
+      "w": 402,
+      "h": 874,
+      "title": "点开邀请链接后",
+      "page": "mobile"
+    },
+    "share.dc.html": {
+      "x": 964,
+      "y": 6731,
+      "w": 402,
+      "h": 874,
+      "title": "分享一台设备",
+      "page": "mobile"
+    },
+    "users.dc.html": {
+      "x": 1446,
+      "y": 6731,
+      "w": 402,
+      "h": 874,
+      "title": "用户（只有管理员能看到）",
+      "page": "mobile"
+    },
+    "users-invite.dc.html": {
+      "x": 1928,
+      "y": 6731,
+      "w": 402,
+      "h": 874,
+      "title": "邀请一个人",
+      "page": "mobile"
+    },
+    "settings.dc.html": {
+      "x": 2410,
+      "y": 6731,
+      "w": 402,
+      "h": 874,
+      "title": "设置",
+      "page": "mobile"
+    },
+    "d-main.dc.html": {
+      "x": 0,
+      "y": 473,
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 右侧栏默认收起",
+      "page": "desktop"
+    },
+    "d-main-steps.dc.html": {
+      "x": 1360,
+      "y": 473,
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 命令和子 agent 的运行状态，运行中可以单独终止、转到后台",
+      "page": "desktop"
+    },
+    "d-main-dark.dc.html": {
+      "x": 2720,
+      "y": 473,
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 深色",
+      "page": "desktop"
+    },
+    "d-offline.dc.html": {
+      "x": 0,
+      "y": 1433,
+      "w": 1280,
+      "h": 800,
+      "title": "本机后台服务断开",
+      "page": "desktop"
+    },
+    "d-empty.dc.html": {
+      "x": 1360,
+      "y": 1433,
+      "w": 1280,
+      "h": 800,
+      "title": "新用户的主界面（没有任务）",
+      "page": "desktop"
+    },
+    "d-new.dc.html": {
+      "x": 0,
+      "y": 2665,
+      "w": 1280,
+      "h": 800,
+      "title": "新建任务 · 可勾选“先出计划，确认后再动手”",
+      "page": "desktop"
+    },
+    "d-new-project.dc.html": {
+      "x": 1360,
+      "y": 2665,
+      "w": 1280,
+      "h": 800,
+      "title": "新建任务 · 选项目（图标 + 名称，最近用过的在前；有脚本时显示“运行初始化脚本”）",
+      "page": "desktop"
+    },
+    "d-new-manage.dc.html": {
+      "x": 2720,
+      "y": 2665,
+      "w": 1280,
+      "h": 800,
+      "title": "新建任务 · 项目下拉最后多一项“管理项目…”，直达设置的项目分类",
+      "page": "desktop"
+    },
+    "d-ap-menu.dc.html": {
+      "x": 0,
+      "y": 6900,
+      "w": 1280,
+      "h": 800,
+      "title": "新建任务 · Agent 配置菜单（推理强度只改这一次）",
+      "page": "history"
+    },
+    "d-ap-none.dc.html": {
+      "x": 1360,
+      "y": 6900,
+      "w": 1280,
+      "h": 800,
+      "title": "新建任务 · 没有配置时不能开始",
+      "page": "history"
+    },
+    "d-main-rename.dc.html": {
+      "x": 0,
+      "y": 4857,
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 重命名任务（右键菜单、双击标题）",
+      "page": "desktop"
+    },
+    "d-main-latest.dc.html": {
+      "x": 1360,
+      "y": 4857,
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 往上翻后浮出「回到最新」，有新输出带小圆点",
+      "page": "desktop"
+    },
+    "d-main-slash.dc.html": {
+      "x": 2720,
+      "y": 4857,
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 输入 / 弹出斜杠命令（前缀优先，再按说明匹配）",
+      "page": "desktop"
+    },
+    "d-main-queue.dc.html": {
+      "x": 4080,
+      "y": 4857,
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 一轮进行中：排队（回车）或插话（⌘↵），排着的消息可编辑、撤回、立即插话",
+      "page": "desktop"
+    },
+    "d-main-queue-paused.dc.html": {
+      "x": 0,
+      "y": 5817,
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 中断或出错后排队暂停，点「继续」接着发",
+      "page": "desktop"
+    },
+    "d-main-ask.dc.html": {
+      "x": 1360,
+      "y": 5817,
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · Claude 提问：单选、多选、其他，全部答完才能提交，也可以跳过",
+      "page": "desktop"
+    },
+    "d-main-plan.dc.html": {
+      "x": 2720,
+      "y": 5817,
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 计划已写好：批准并开始，或把输入框里的话作为修改意见退回；输入框工具栏显示“计划中”，点一下可切换",
+      "page": "desktop"
+    },
+    "d-main-enter.dc.html": {
+      "x": 4080,
+      "y": 5817,
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · Claude 想先出计划：好，先出计划；或不用，直接做（带上输入框里的话）",
+      "page": "desktop"
+    },
+    "d-main-project-menu.dc.html": {
+      "x": 0,
+      "y": 6777,
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 悬停项目分组出现「更多操作」和「新建任务」，菜单：项目设置、新建任务、在访达中打开、复制路径、隐藏项目",
+      "page": "desktop"
+    },
+    "d-main-project-menu-remote.dc.html": {
+      "x": 1360,
+      "y": 6777,
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 其他设备上的项目：「在访达中打开」置灰并提示「项目在另一台设备上」",
+      "page": "desktop"
+    },
+    "d-main-open.dc.html": {
+      "x": 0,
+      "y": 8009,
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 右侧栏「审查」面板：点文件展开看差异（⌘D）",
+      "page": "desktop"
+    },
+    "d-main-agent.dc.html": {
+      "x": 1360,
+      "y": 8009,
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 点子 agent 卡片，在「子 agent」面板里看它的完整对话",
+      "page": "desktop"
+    },
+    "d-main-resize.dc.html": {
+      "x": 2720,
+      "y": 8009,
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 拖动右侧栏左边缘调整宽度（悬停高亮，双击恢复 360px）",
+      "page": "desktop"
+    },
+    "d-panels-add.dc.html": {
+      "x": 4080,
+      "y": 8009,
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 右侧栏空着或点 + 时显示「添加面板」（文件浏览器、浏览器、终端即将推出）",
+      "page": "desktop"
+    },
+    "d-panels-agents.dc.html": {
+      "x": 0,
+      "y": 8969,
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 「子 agent」面板列出本任务所有子 agent（嵌套的缩进）",
+      "page": "desktop"
+    },
+    "d-panels-background.dc.html": {
+      "x": 1360,
+      "y": 8969,
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 「后台任务」面板列出在后台跑过的命令和子 agent，运行中的可以终止",
+      "page": "desktop"
+    },
+    "d-panels-bgout.dc.html": {
+      "x": 2720,
+      "y": 8969,
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 点后台命令看它最近的输出（运行中每 2 秒刷新，只显示最后 8 KB）",
+      "page": "desktop"
+    },
+    "d-panels-side.dc.html": {
+      "x": 4080,
+      "y": 8969,
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 「侧边追问」面板：基于主任务上下文提问，回答只在这里，不打断主任务",
+      "page": "desktop"
+    },
+    "d-think-wait.dc.html": {
+      "x": 0,
+      "y": 10201,
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 回复前：对话最下方「思考中」流光，输入框左上方同时显示跳动的点；Claude 官方模型只有这两处，回答一开始输出就消失",
+      "page": "desktop"
+    },
+    "d-think-live.dc.html": {
+      "x": 1360,
+      "y": 10201,
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 第三方模型思考时：「思考中」下方滚动思考原文，限高、跟到最新；输入框左上方同样显示「思考中」",
+      "page": "desktop"
+    },
+    "d-think-done.dc.html": {
+      "x": 2720,
+      "y": 10201,
+      "w": 1280,
+      "h": 800,
+      "title": "主界面 · 思考结束：收成「思考过程」一行，默认收起，点开看全文",
+      "page": "desktop"
+    },
+    "d-think-live-dark.dc.html": {
+      "x": 4080,
+      "y": 10201,
+      "w": 1280,
+      "h": 800,
+      "title": "思考时 · 深色",
+      "page": "desktop"
+    },
+    "d-detail-hover.dc.html": {
+      "x": 0,
+      "y": 11433,
+      "w": 1280,
+      "h": 800,
+      "title": "悬停任一步骤（命令、子 agent、思考、文件编辑），行末出现「在右侧栏看详情」；汇总行没有，展开后的每一条有",
+      "page": "desktop"
+    },
+    "d-detail-cmd.dc.html": {
+      "x": 1360,
+      "y": 11433,
+      "w": 1280,
+      "h": 800,
+      "title": "命令详情：完整命令、工作目录、开始时间，输出跟到最新；运行中可以终止、转到后台。对应那一行的按钮常亮",
+      "page": "desktop"
+    },
+    "d-detail-agent.dc.html": {
+      "x": 2720,
+      "y": 11433,
+      "w": 1280,
+      "h": 800,
+      "title": "子 agent 详情：它收到的指令、步骤和交回的结果；点卡片本身也打开这里",
+      "page": "desktop"
+    },
+    "d-detail-think.dc.html": {
+      "x": 4080,
+      "y": 11433,
+      "w": 1280,
+      "h": 800,
+      "title": "思考详情：这一段思考的全文",
+      "page": "desktop"
+    },
+    "d-install-join.dc.html": {
+      "x": 0,
+      "y": 12665,
+      "w": 820,
+      "h": 560,
+      "title": "Windows 安装 · 扫码加入",
+      "page": "desktop"
+    },
+    "d-install-done.dc.html": {
+      "x": 900,
+      "y": 12665,
+      "w": 820,
+      "h": 560,
+      "title": "Windows 安装 · 完成",
+      "page": "desktop"
+    },
+    "d-set-general.dc.html": {
+      "x": 0,
+      "y": 644,
+      "w": 1280,
+      "h": 800,
+      "title": "通用（第一次打开设置时的默认分类）",
+      "page": "settings"
+    },
+    "d-set-about.dc.html": {
+      "x": 1360,
+      "y": 644,
+      "w": 1280,
+      "h": 800,
+      "title": "关于：版本、更新、帮助",
+      "page": "settings"
+    },
+    "d-set-narrow.dc.html": {
+      "x": 2720,
+      "y": 644,
+      "w": 720,
+      "h": 800,
+      "title": "窗口窄于 860px：导航收成图标栏，悬停显示名称",
+      "page": "settings"
+    },
+    "d-set-projects.dc.html": {
+      "x": 0,
+      "y": 1876,
+      "w": 1280,
+      "h": 800,
+      "title": "项目：按设备分组，本机在前，离线设备显示一行提示",
+      "page": "settings"
+    },
+    "d-set-project.dc.html": {
+      "x": 1360,
+      "y": 1876,
+      "w": 1280,
+      "h": 800,
+      "title": "项目子页：左上角“‹ 项目”返回，左侧导航仍停在“项目”",
+      "page": "settings"
+    },
+    "d-set-projects-dark.dc.html": {
+      "x": 0,
+      "y": 2836,
+      "w": 1280,
+      "h": 800,
+      "title": "项目 · 深色",
+      "page": "settings"
+    },
+    "d-set-project-dark.dc.html": {
+      "x": 1360,
+      "y": 2836,
+      "w": 1280,
+      "h": 800,
+      "title": "项目子页 · 深色",
+      "page": "settings"
+    },
+    "d-set-devices.dc.html": {
+      "x": 0,
+      "y": 3940,
+      "w": 1280,
+      "h": 800,
+      "title": "设备：我的设备卡片，点卡片进单台设备",
+      "page": "history"
+    },
+    "d-set-device.dc.html": {
+      "x": 1360,
+      "y": 3940,
+      "w": 1280,
+      "h": 800,
+      "title": "单台设备：状态、Agent、它的项目、分享（M4.5）、移除",
+      "page": "history"
+    },
+    "d-nodes.dc.html": {
+      "x": 2720,
+      "y": 3940,
+      "w": 1280,
+      "h": 800,
+      "title": "设备",
+      "page": "history"
+    },
+    "d-nodes2.dc.html": {
+      "x": 4080,
+      "y": 3940,
+      "w": 1280,
+      "h": 800,
+      "title": "设备 · 我的 / 别人分享给我",
+      "page": "history"
+    },
+    "d-subnet.dc.html": {
+      "x": 0,
+      "y": 5028,
+      "w": 1280,
+      "h": 800,
+      "title": "添加子网服务器（V1.1）",
+      "page": "settings"
+    },
+    "d-devices-path.dc.html": {
+      "x": 0,
+      "y": 5000,
+      "w": 1280,
+      "h": 800,
+      "title": "设置 · 我的设备：每台显示“直连 / 中转”，悬停看说明；版本不兼容、身份变了",
+      "page": "history"
+    },
+    "d-devices-offline.dc.html": {
+      "x": 2720,
+      "y": 5028,
+      "w": 1280,
+      "h": 800,
+      "title": "服务端连不上时的提示：说明哪些经中转的设备暂时用不了",
+      "page": "settings"
+    },
+    "d-set-account.dc.html": {
+      "x": 0,
+      "y": 6260,
+      "w": 1280,
+      "h": 800,
+      "title": "账号 · M4.5：显示名、登录名、服务端、修改密码、退出登录",
+      "page": "settings"
+    },
+    "d-set-users.dc.html": {
+      "x": 1360,
+      "y": 6260,
+      "w": 1280,
+      "h": 800,
+      "title": "用户（只有管理员看得到，M4.5）",
+      "page": "settings"
+    },
+    "d-settings-server.dc.html": {
+      "x": 2720,
+      "y": 6260,
+      "w": 1280,
+      "h": 800,
+      "title": "设置 · 账号：服务端支持的连接方式、中转说明；本机后台服务里的“尝试直连”",
+      "page": "settings"
+    },
+    "d-ap-list.dc.html": {
+      "x": 1360,
+      "y": 5000,
+      "w": 1280,
+      "h": 800,
+      "title": "设置 · Agent 配置列表（用不了的写明原因）",
+      "page": "history"
+    },
+    "d-ap-edit.dc.html": {
+      "x": 2720,
+      "y": 6900,
+      "w": 1280,
+      "h": 800,
+      "title": "设置 · 编辑配置",
+      "page": "history"
+    },
+    "d-ap-empty.dc.html": {
+      "x": 4080,
+      "y": 6900,
+      "w": 1280,
+      "h": 800,
+      "title": "设置 · 还没有配置",
+      "page": "history"
+    },
+    "pv-list.dc.html": {
+      "x": 2720,
+      "y": 5000,
+      "w": 1280,
+      "h": 800,
+      "title": "列表：每个供应商一张卡，可直接测试",
+      "page": "history"
+    },
+    "pv-edit-list.dc.html": {
+      "x": 1360,
+      "y": 9224,
+      "w": 1280,
+      "h": 900,
+      "title": "A 勾选列表为主，手填作为补充",
+      "page": "settings"
+    },
+    "pv-st-fetching.dc.html": {
+      "x": 2720,
+      "y": 9224,
+      "w": 1280,
+      "h": 900,
+      "title": "填完密钥后正在获取",
+      "page": "settings"
+    },
+    "pv-st-rejected.dc.html": {
+      "x": 4080,
+      "y": 9224,
+      "w": 1280,
+      "h": 900,
+      "title": "获取时密钥被拒绝",
+      "page": "settings"
+    },
+    "pv-st-unsupported.dc.html": {
+      "x": 0,
+      "y": 10284,
+      "w": 1280,
+      "h": 900,
+      "title": "服务不提供模型列表（Kimi）",
+      "page": "settings"
+    },
+    "pv-st-testfail.dc.html": {
+      "x": 1360,
+      "y": 10284,
+      "w": 1280,
+      "h": 900,
+      "title": "测试失败：没有这个模型",
+      "page": "settings"
+    },
+    "pv-st-urlchanged.dc.html": {
+      "x": 2720,
+      "y": 10284,
+      "w": 1280,
+      "h": 900,
+      "title": "编辑时改了服务地址",
+      "page": "settings"
+    },
+    "pv-st-remote.dc.html": {
+      "x": 4080,
+      "y": 5000,
+      "w": 1280,
+      "h": 900,
+      "title": "在借用的设备上编辑（旧的借用方式，已被转发和自动同步密钥取代）",
+      "page": "history"
+    },
+    "home-node.dc.html": {
+      "x": 0,
+      "y": 416,
+      "w": 402,
+      "h": 874,
+      "title": "B · 按设备分组（Shioji 式）",
+      "page": "history"
+    },
+    "pv-edit-textarea.dc.html": {
+      "x": 482,
+      "y": 416,
+      "w": 1280,
+      "h": 900,
+      "title": "B 保留多行文本框，下面放勾选列表",
+      "page": "history"
+    },
+    "d-settings.dc.html": {
+      "x": 0,
+      "y": 1748,
+      "w": 1280,
+      "h": 800,
+      "title": "旧版 · 设置（一整页从上往下排）",
+      "page": "history"
+    },
+    "d-settings-projects.dc.html": {
+      "x": 1360,
+      "y": 1748,
+      "w": 1280,
+      "h": 800,
+      "title": "旧版 · 设置 · 项目（按设备分组，本机在前）",
+      "page": "history"
+    },
+    "d-project-edit.dc.html": {
+      "x": 2720,
+      "y": 1748,
+      "w": 1280,
+      "h": 800,
+      "title": "旧版 · 项目设置 · 名称、图标、路径、初始化脚本",
+      "page": "history"
+    },
+    "d-share.dc.html": {
+      "x": 0,
+      "y": 2708,
+      "w": 1280,
+      "h": 800,
+      "title": "我分享的设备",
+      "page": "history"
+    },
+    "d-users.dc.html": {
+      "x": 1360,
+      "y": 2708,
+      "w": 1280,
+      "h": 800,
+      "title": "用户 · 邀请一个人",
+      "page": "history"
+    },
+    "d-set-account-now.dc.html": {
+      "x": 2720,
+      "y": 2708,
+      "w": 1280,
+      "h": 800,
+      "title": "账号 · 现在（M4.5 前）：原“服务端”一节搬到这里",
+      "page": "history"
+    },
+    "ext-local.dc.html": {
+      "x": 1360,
+      "y": 8000,
+      "w": 1280,
+      "h": 1000,
+      "title": "单台设备 ·「技能和 MCP」：宿主机开关默认关；库里每条有启用开关、来源、哪些 Agent 能用；来源没了的标出来",
+      "page": "history"
+    },
+    "ext-other.dc.html": {
+      "x": 2720,
+      "y": 8000,
+      "w": 1280,
+      "h": 900,
+      "title": "自己的另一台设备：开关已打开；从其他设备复制来的写“复制自 …”。设备离线时整块不显示（和 Agent、项目一样）",
+      "page": "history"
+    },
+    "ext-scan.dc.html": {
+      "x": 0,
+      "y": 15848,
+      "w": 1280,
+      "h": 1000,
+      "title": "扫描本机导入：按 Agent 和来源分组，已导入的置灰，读不了的写原因；导入用链接",
+      "page": "settings"
+    },
+    "ext-from.dc.html": {
+      "x": 1360,
+      "y": 15848,
+      "w": 1280,
+      "h": 1000,
+      "title": "从自己的其他设备复制：先选设备；MCP 带环境变量时写明会一起复制",
+      "page": "settings"
+    },
+    "doc-agent-extensions.dc.html": {
+      "x": 2160,
+      "y": 587,
+      "w": 640,
+      "h": 487,
+      "title": "文档 · agent-extensions",
+      "page": "docs"
+    },
+    "doc-devices-and-providers.dc.html": {
+      "x": 0,
+      "y": 1131,
+      "w": 640,
+      "h": 485,
+      "title": "文档 · devices-and-providers",
+      "page": "docs"
+    },
+    "doc-agent-startup-env.dc.html": {
+      "x": 720,
+      "y": 1131,
+      "w": 640,
+      "h": 557,
+      "title": "文档 · agent-startup-env",
+      "page": "docs"
+    },
+    "sa-pages.dc.html": {
+      "x": 0,
+      "y": 11384,
+      "w": 1280,
+      "h": 2600,
+      "title": "设置页方向 A：设备（列表/拓扑切换）、模型供应商、Agent 配置的页头和行样式",
+      "page": "settings"
+    },
+    "sa-dev-other.dc.html": {
+      "x": 1360,
+      "y": 11384,
+      "w": 1280,
+      "h": 1900,
+      "title": "设备详情 · 其他设备：改名、状态（负载、连接方式和直连的对端地址、IP 地址）、Agent、项目、模型供应商路由、对话文件夹、worktree 位置、后台服务、终端",
+      "page": "settings"
+    },
+    "sa-dev-local.dc.html": {
+      "x": 2720,
+      "y": 11384,
+      "w": 1280,
+      "h": 1900,
+      "title": "设备详情 · 本机：状态里有自己的 IP 地址，允许替其他设备转发模型请求，后台服务随桌面端更新",
+      "page": "settings"
+    },
+    "sa-dev-rename.dc.html": {
+      "x": 4080,
+      "y": 11384,
+      "w": 1280,
+      "h": 800,
+      "title": "设备详情 · 改名：名字跟账号走，所有设备看到新名字",
+      "page": "settings"
+    },
+    "sa-dev-remove.dc.html": {
+      "x": 5440,
+      "y": 11384,
+      "w": 1280,
+      "h": 1900,
+      "title": "设备详情 · 移除项目：只取消登记，不删文件",
+      "page": "settings"
+    },
+    "sa-dev-shared.dc.html": {
+      "x": 6800,
+      "y": 11384,
+      "w": 1280,
+      "h": 800,
+      "title": "设备详情 · 分享区保留完整列表：改目录、撤销、选择要分享给谁；IP 地址只有 tailnet 的",
+      "page": "settings"
+    },
+    "sa-topo.dc.html": {
+      "x": 8160,
+      "y": 11384,
+      "w": 1280,
+      "h": 800,
+      "title": "拓扑：本机居中，离线在左，在线按点对点 / Tailscale / 服务端分组在右，线上写连接方式和延迟；节点下是它的地址，直连的线上第二行是对端地址",
+      "page": "settings"
+    },
+    "d-env-device.dc.html": {
+      "x": 0,
+      "y": 8000,
+      "w": 1120,
+      "h": 760,
+      "title": "设备详情 · 并入 Agent 列表行内展开启动环境",
+      "page": "history"
+    },
+    "d-env-project.dc.html": {
+      "x": 1200,
+      "y": 17300,
+      "w": 1120,
+      "h": 820,
+      "title": "项目设置 · 按 Agent 独立配置与设备默认摘要",
+      "page": "settings"
+    },
+    "d-env-test.dc.html": {
+      "x": 2400,
+      "y": 17300,
+      "w": 720,
+      "h": 620,
+      "title": "启动环境测试反馈 · 成功 / OAuth 告警 / 失败",
+      "page": "settings"
+    },
+    "d-new-worktree.dc.html": {
+      "x": 2720,
+      "y": 3625,
+      "w": 1280,
+      "h": 800,
+      "title": "新建任务 · 打开「新建 worktree」：填新分支名、选基于哪个分支（决策 0122）",
+      "page": "desktop"
+    },
+    "d-wt-archive.dc.html": {
+      "x": 0,
+      "y": 13657,
+      "w": 1280,
+      "h": 800,
+      "title": "归档 worktree 任务 · 可勾选同时删除 worktree，说明会丢什么、分支会不会删",
+      "page": "desktop"
+    },
+    "d-wt-archive-busy.dc.html": {
+      "x": 1360,
+      "y": 13657,
+      "w": 1280,
+      "h": 800,
+      "title": "归档 worktree 任务 · 别的任务还在用这个 worktree 时不能删",
+      "page": "desktop"
+    },
+    "d-chat-fork-archive.dc.html": {
+      "x": 2720,
+      "y": 13657,
+      "w": 1280,
+      "h": 800,
+      "title": "对话分叉后共用文件夹 · 归档时文件夹保留，最后一个归档才删",
+      "page": "desktop"
+    },
+    "doc-worktree-tasks.dc.html": {
+      "x": 1440,
+      "y": 1131,
+      "w": 640,
+      "h": 557,
+      "title": "文档 · worktree-tasks",
+      "page": "docs"
+    },
+    "d-am-menu.dc.html": {
+      "x": 0,
+      "y": 3625,
+      "w": 1280,
+      "h": 800,
+      "title": "输入框 ·「Agent · 模型」菜单：左栏选 Agent，右栏按额度分组选模型；其他设备的登录账号默认折叠；运行中的任务里别的额度灰着，可以用它新开任务",
+      "page": "desktop"
+    },
+    "s-agents.dc.html": {
+      "x": 0,
+      "y": 7492,
+      "w": 1280,
+      "h": 1300,
+      "title": "设置 · Agent 配置：左边 Agent 列表，右边一个 Agent 的模型（跟账号走）和所选设备上的启动环境、技能和 MCP",
+      "page": "settings"
+    },
+    "doc-agent-settings.dc.html": {
+      "x": 1440,
+      "y": 587,
+      "w": 640,
+      "h": 486,
+      "title": "文档 · agent-settings-by-agent",
+      "page": "docs"
+    }
+  },
+  "order": [
+    "doc-pure-chat.dc.html",
+    "doc-agent-install.dc.html",
+    "doc-agent-profiles.dc.html",
+    "home-status.dc.html",
+    "home-offline.dc.html",
+    "empty.dc.html",
+    "home-dark.dc.html",
+    "detail.dc.html",
+    "approval.dc.html",
+    "new-task.dc.html",
+    "detail-dark.dc.html",
+    "m-ask.dc.html",
+    "m-plan.dc.html",
+    "m-task-menu.dc.html",
+    "m-task-rename.dc.html",
+    "m-think-wait.dc.html",
+    "m-think-live.dc.html",
+    "m-think-done.dc.html",
+    "m-think-live-dark.dc.html",
+    "nodes.dc.html",
+    "nodes2.dc.html",
+    "devices-path.dc.html",
+    "devices-path-detail.dc.html",
+    "subnet.dc.html",
+    "welcome.dc.html",
+    "join.dc.html",
+    "share.dc.html",
+    "users.dc.html",
+    "users-invite.dc.html",
+    "settings.dc.html",
+    "d-main.dc.html",
+    "d-main-steps.dc.html",
+    "d-main-dark.dc.html",
+    "d-offline.dc.html",
+    "d-empty.dc.html",
+    "d-new.dc.html",
+    "d-new-project.dc.html",
+    "d-new-manage.dc.html",
+    "d-ap-menu.dc.html",
+    "d-ap-none.dc.html",
+    "d-main-rename.dc.html",
+    "d-main-latest.dc.html",
+    "d-main-slash.dc.html",
+    "d-main-queue.dc.html",
+    "d-main-queue-paused.dc.html",
+    "d-main-ask.dc.html",
+    "d-main-plan.dc.html",
+    "d-main-enter.dc.html",
+    "d-main-project-menu.dc.html",
+    "d-main-project-menu-remote.dc.html",
+    "d-main-open.dc.html",
+    "d-main-agent.dc.html",
+    "d-main-resize.dc.html",
+    "d-panels-add.dc.html",
+    "d-panels-agents.dc.html",
+    "d-panels-background.dc.html",
+    "d-panels-bgout.dc.html",
+    "d-panels-side.dc.html",
+    "d-think-wait.dc.html",
+    "d-think-live.dc.html",
+    "d-think-done.dc.html",
+    "d-think-live-dark.dc.html",
+    "d-detail-hover.dc.html",
+    "d-detail-cmd.dc.html",
+    "d-detail-agent.dc.html",
+    "d-detail-think.dc.html",
+    "d-install-join.dc.html",
+    "d-install-done.dc.html",
+    "d-set-general.dc.html",
+    "d-set-about.dc.html",
+    "d-set-narrow.dc.html",
+    "d-set-projects.dc.html",
+    "d-set-project.dc.html",
+    "d-set-projects-dark.dc.html",
+    "d-set-project-dark.dc.html",
+    "d-set-devices.dc.html",
+    "d-set-device.dc.html",
+    "d-nodes.dc.html",
+    "d-nodes2.dc.html",
+    "d-subnet.dc.html",
+    "d-devices-path.dc.html",
+    "d-devices-offline.dc.html",
+    "d-set-account.dc.html",
+    "d-set-users.dc.html",
+    "d-settings-server.dc.html",
+    "d-ap-list.dc.html",
+    "d-ap-edit.dc.html",
+    "d-ap-empty.dc.html",
+    "pv-list.dc.html",
+    "pv-edit-list.dc.html",
+    "pv-st-fetching.dc.html",
+    "pv-st-rejected.dc.html",
+    "pv-st-unsupported.dc.html",
+    "pv-st-testfail.dc.html",
+    "pv-st-urlchanged.dc.html",
+    "pv-st-remote.dc.html",
+    "home-node.dc.html",
+    "pv-edit-textarea.dc.html",
+    "d-settings.dc.html",
+    "d-settings-projects.dc.html",
+    "d-project-edit.dc.html",
+    "d-share.dc.html",
+    "d-users.dc.html",
+    "d-set-account-now.dc.html",
+    "ext-local.dc.html",
+    "ext-other.dc.html",
+    "ext-scan.dc.html",
+    "ext-from.dc.html",
+    "doc-agent-extensions.dc.html",
+    "doc-devices-and-providers.dc.html",
+    "doc-agent-startup-env.dc.html",
+    "sa-pages.dc.html",
+    "sa-dev-other.dc.html",
+    "sa-dev-local.dc.html",
+    "sa-dev-rename.dc.html",
+    "sa-dev-remove.dc.html",
+    "sa-dev-shared.dc.html",
+    "sa-topo.dc.html",
+    "d-env-device.dc.html",
+    "d-env-project.dc.html",
+    "d-env-test.dc.html",
+    "d-new-worktree.dc.html",
+    "d-wt-archive.dc.html",
+    "d-wt-archive-busy.dc.html",
+    "d-chat-fork-archive.dc.html",
+    "doc-worktree-tasks.dc.html",
+    "d-am-menu.dc.html",
+    "s-agents.dc.html",
+    "doc-agent-settings.dc.html"
+  ],
+  "notes": {
+    "g-g-docs": {
+      "kind": "section",
+      "x": -40,
+      "y": 547,
+      "w": 2880,
+      "h": 1181,
+      "name": "设计文档（都已实现）",
+      "page": "docs"
+    },
+    "g-m-home": {
+      "kind": "section",
+      "x": -40,
+      "y": 433,
+      "w": 1928,
+      "h": 954,
+      "name": "首页",
+      "page": "mobile"
+    },
+    "g-m-task": {
+      "kind": "section",
+      "x": -40,
+      "y": 1739,
+      "w": 1928,
+      "h": 1988,
+      "name": "任务详情、审批、新建",
+      "page": "mobile"
+    },
+    "g-m-think": {
+      "kind": "section",
+      "x": -40,
+      "y": 4079,
+      "w": 1928,
+      "h": 954,
+      "name": "思考中与思考过程",
+      "page": "mobile"
+    },
+    "g-m-devices": {
+      "kind": "section",
+      "x": -40,
+      "y": 5385,
+      "w": 2410,
+      "h": 954,
+      "name": "设备与连接方式",
+      "page": "mobile"
+    },
+    "g-m-onboard": {
+      "kind": "section",
+      "x": -40,
+      "y": 6691,
+      "w": 2892,
+      "h": 954,
+      "name": "加入、分享、用户、设置",
+      "page": "mobile"
+    },
+    "g-d-g-main": {
+      "kind": "section",
+      "x": -40,
+      "y": 433,
+      "w": 4080,
+      "h": 1840,
+      "name": "主界面与各种状态",
+      "page": "desktop"
+    },
+    "g-d-g-new": {
+      "kind": "section",
+      "x": -40,
+      "y": 2625,
+      "w": 4080,
+      "h": 1840,
+      "name": "新建任务",
+      "page": "desktop"
+    },
+    "g-d-g-chat": {
+      "kind": "section",
+      "x": -40,
+      "y": 4817,
+      "w": 5440,
+      "h": 2800,
+      "name": "对话里的交互",
+      "page": "desktop"
+    },
+    "g-d-g-panels": {
+      "kind": "section",
+      "x": -40,
+      "y": 7969,
+      "w": 5440,
+      "h": 1840,
+      "name": "右侧栏面板",
+      "page": "desktop"
+    },
+    "g-d-g-think": {
+      "kind": "section",
+      "x": -40,
+      "y": 10161,
+      "w": 5440,
+      "h": 880,
+      "name": "思考中与思考过程",
+      "page": "desktop"
+    },
+    "g-d-g-detail": {
+      "kind": "section",
+      "x": -40,
+      "y": 11393,
+      "w": 5440,
+      "h": 880,
+      "name": "步骤在右侧栏看详情",
+      "page": "desktop"
+    },
+    "g-d-g-install": {
+      "kind": "section",
+      "x": -40,
+      "y": 12625,
+      "w": 1800,
+      "h": 640,
+      "name": "Windows 安装",
+      "page": "desktop"
+    },
+    "g-s-nav": {
+      "kind": "section",
+      "x": -40,
+      "y": 604,
+      "w": 3520,
+      "h": 880,
+      "name": "通用、关于、窄窗口",
+      "page": "settings"
+    },
+    "g-s-proj": {
+      "kind": "section",
+      "x": -40,
+      "y": 1836,
+      "w": 2720,
+      "h": 1840,
+      "name": "项目",
+      "page": "settings"
+    },
+    "g-s-dev": {
+      "kind": "section",
+      "x": -40,
+      "y": 4988,
+      "w": 4080,
+      "h": 880,
+      "name": "设备与连接方式",
+      "page": "settings"
+    },
+    "g-s-acct": {
+      "kind": "section",
+      "x": -40,
+      "y": 6220,
+      "w": 4080,
+      "h": 880,
+      "name": "账号与用户",
+      "page": "settings"
+    },
+    "g-s-ap": {
+      "kind": "section",
+      "x": -40,
+      "y": 7452,
+      "w": 1360,
+      "h": 1380,
+      "name": "Agent 配置（按 Agent，决策 0123）",
+      "page": "settings"
+    },
+    "g-s-pv": {
+      "kind": "section",
+      "x": -40,
+      "y": 9184,
+      "w": 5440,
+      "h": 2040,
+      "name": "模型供应商",
+      "page": "settings"
+    },
+    "g-h-alt": {
+      "kind": "section",
+      "x": -40,
+      "y": 376,
+      "w": 1842,
+      "h": 980,
+      "name": "没选的方案",
+      "page": "history"
+    },
+    "g-h-old": {
+      "kind": "section",
+      "x": -40,
+      "y": 1708,
+      "w": 4080,
+      "h": 1840,
+      "name": "旧版设置（已被设置页改版取代）",
+      "page": "history"
+    },
+    "g-s-ext": {
+      "kind": "section",
+      "x": -40,
+      "y": 15808,
+      "w": 2720,
+      "h": 1080,
+      "name": "技能和 MCP 的导入（在 Agent 配置页里打开，决策 0114）",
+      "page": "settings"
+    },
+    "g-h-new-old": {
+      "kind": "section",
+      "x": -40,
+      "y": 3900,
+      "w": 5440,
+      "h": 2040,
+      "name": "旧版设备、Agent 配置列表和模型供应商列表（已被设置页方向 A 取代）",
+      "page": "history"
+    },
+    "g-s-a": {
+      "kind": "section",
+      "x": -40,
+      "y": 11344,
+      "w": 9520,
+      "h": 2680,
+      "name": "设置页方向 A、设备详情第 2 轮、设备连接拓扑（已实现，da13d22–7edfc3e）",
+      "page": "settings"
+    },
+    "g-s-env": {
+      "kind": "section",
+      "x": 1160,
+      "y": 17260,
+      "w": 2000,
+      "h": 900,
+      "name": "项目的 Agent 启动环境和测试（决策 0118）",
+      "page": "settings"
+    },
+    "g-d-g-worktree": {
+      "kind": "section",
+      "x": -40,
+      "y": 13617,
+      "w": 4080,
+      "h": 880,
+      "name": "worktree 与分叉（决策 0122）",
+      "page": "desktop"
+    },
+    "g-h-ap-old": {
+      "kind": "section",
+      "x": -40,
+      "y": 6860,
+      "w": 5440,
+      "h": 2180,
+      "name": "旧版 Agent 配置组合、设备页上的启动环境和技能库（已被按 Agent 配置取代，决策 0123）",
+      "page": "history"
+    },
+    "t-t-docs": {
+      "kind": "title1",
+      "x": 0,
+      "y": 0,
+      "text": "Rift 设计总览",
+      "maxW": 1840,
+      "page": "docs"
+    },
+    "d-t-docs": {
+      "x": 0,
+      "y": 110,
+      "w": 720,
+      "text": "最新界面设计的汇总（决策 0106）：每个迭代收尾时把定稿并实现的界面更新到这里；需求沟通阶段另起画板。初版按 dev 分支（origin/dev 4ffd783，2026-12-17）整理自 mobile-ui、provider-settings 和 3 份设计文档。页签：文档｜手机端｜桌面端 · 任务｜桌面端 · 设置（含模型供应商）｜没选的方案和旧版。",
+      "page": "docs"
+    },
+    "t-t-mobile": {
+      "kind": "title1",
+      "x": 0,
+      "y": 0,
+      "text": "手机端",
+      "maxW": 1840,
+      "page": "mobile"
+    },
+    "d-t-mobile": {
+      "x": 0,
+      "y": 110,
+      "w": 720,
+      "text": "来自 mobile-ui。暖白底、墨黑主色，只有需要你处理的东西才上色；首页已定按状态分组（方案 A）。",
+      "page": "mobile"
+    },
+    "t-t-desktop": {
+      "kind": "title1",
+      "x": 0,
+      "y": 0,
+      "text": "桌面端 · 任务",
+      "maxW": 1840,
+      "page": "desktop"
+    },
+    "d-t-desktop": {
+      "x": 0,
+      "y": 110,
+      "w": 720,
+      "text": "来自 mobile-ui。三栏：左侧按状态分组的任务、中间对话、右侧面板；权限请求直接出现在对话里。",
+      "page": "desktop"
+    },
+    "t-t-settings": {
+      "kind": "title1",
+      "x": 0,
+      "y": 0,
+      "text": "桌面端 · 设置",
+      "maxW": 1840,
+      "page": "settings"
+    },
+    "d-t-settings": {
+      "x": 0,
+      "y": 110,
+      "w": 720,
+      "text": "设置页改版后的版本（反馈 #21）：左侧设置导航，分类为通用、项目、设备｜账号、用户（管理员）｜关于；按 Agent 分的 Agent 配置（模型、启动环境、技能和 MCP，决策 0123）、模型供应商（来自 provider-settings，模型选择已定方案 A 勾选列表）。 设置页方向 A、设备详情第 2 轮和拓扑（devices-and-providers）在最下面一组；被它取代的旧设备页、Agent 配置列表和供应商列表移到「没选的方案和旧版」。",
+      "page": "settings"
+    },
+    "t-t-history": {
+      "kind": "title1",
+      "x": 0,
+      "y": 0,
+      "text": "没选的方案和旧版",
+      "maxW": 1840,
+      "page": "history"
+    },
+    "d-t-history": {
+      "x": 0,
+      "y": 110,
+      "w": 720,
+      "text": "留作记录：两轮选择里没选的方案，以及被设置页改版取代的旧版设置页。 被按 Agent 配置（决策 0123）取代的 Agent 配置组合、设备页上的启动环境和技能库也在这里。",
+      "page": "history"
+    },
+    "s-n-signature": {
+      "x": 1976,
+      "y": 1779,
+      "w": 480,
+      "text": "路由标签「执行 → 额度」：每个任务都标明文件在哪台设备、用的是哪台设备的 Agent 额度；两者相同时只显示一个设备名。",
+      "page": "mobile"
+    },
+    "s-n-trust": {
+      "x": 2940,
+      "y": 6731,
+      "w": 480,
+      "text": "分享页顶部固定提示：被分享的人能执行任意命令，只分享给信任的人。",
+      "page": "mobile"
+    }
+  },
+  "designSystems": []
+}

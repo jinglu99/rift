@@ -1,0 +1,7 @@
+ryugi-icon{display:inline-flex;vertical-align:middle;flex:none}
+.ryugi-sym{display:block;width:100%;height:100%;background:currentColor;-webkit-mask:no-repeat center/contain;mask:no-repeat center/contain}
+.ryugi-sym-magnifyingglass-16{-webkit-mask-image:url("./_sym/magnifyingglass@16.png");mask-image:url("./_sym/magnifyingglass@16.png")}
+.ryugi-sym-line-3-horizontal-decrease-16{-webkit-mask-image:url("./_sym/line.3.horizontal.decrease@16.png");mask-image:url("./_sym/line.3.horizontal.decrease@16.png")}
+.ryugi-sym-plus-19{-webkit-mask-image:url("./_sym/plus@19.png");mask-image:url("./_sym/plus@19.png")}
+.ryugi-sym-chevron-left-18{-webkit-mask-image:url("./_sym/chevron.left@18.png");mask-image:url("./_sym/chevron.left@18.png")}
+.ryugi-sym-ellipsis-18{-webkit-mask-image:url("./_sym/ellipsis@18.png");mask-image:url("./_sym/ellipsis@18.png")}

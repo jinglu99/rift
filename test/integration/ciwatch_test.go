@@ -84,8 +84,8 @@ func (r *ciWatchRepo) git(dir string, args ...string) string {
 	return string(out)
 }
 
-// push puts new commits on dev, one per letter of kinds: "c" changes code and "d" changes only docs and
-// designs, which GitHub starts no CI for (decision 0113); a space ends a push.
+// push puts new commits on dev, one per letter of kinds: "c" changes code, "d" changes only docs and "g" only
+// the designs in design/, which GitHub starts no CI for (decisions 0113, 0128); a space ends a push.
 func (r *ciWatchRepo) push(kinds string) {
 	r.t.Helper()
 	r.pushFrom(r.work, kinds)
@@ -97,8 +97,11 @@ func (r *ciWatchRepo) pushFrom(dir, kinds string) {
 	for _, p := range strings.Fields(kinds) {
 		for _, kind := range p {
 			file := filepath.Join(dir, "code.txt")
-			if kind == 'd' {
+			switch kind {
+			case 'd':
 				file = filepath.Join(dir, "docs", "notes.md")
+			case 'g':
+				file = filepath.Join(dir, "design", "artboard", "ui", "canvas.json")
 			}
 			if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 				r.t.Fatal(err)
@@ -251,6 +254,11 @@ func TestCiWatchFindsTheRunThatAnswersForTheTip(t *testing.T) {
 			name: "docs pushed on top of docs", pushes: "cd d",
 			runs:   []runSpec{passed(104, 2, "dev")},
 			wantID: 104, reused: 2,
+		},
+		{
+			name: "a later push of designs only", pushes: "c g",
+			runs:   []runSpec{passed(108, 1, "dev")},
+			wantID: 108, reused: 1,
 		},
 		{
 			name: "the run of the same code is on another branch", pushes: "cd",

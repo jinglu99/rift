@@ -1,0 +1,1263 @@
+{
+  "rev": 1,
+  "blocks": [
+    {
+      "id": "wsa8dd74t9h.1",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 1
+      },
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.2",
+          "text": "纯对话：不选项目也能让 Agent 干活"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.22",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.23",
+          "text": "每个问题点选或写评论；没动的我按推荐处理。这一轮答完在页面底部提交。"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.57",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.58",
+          "text": "我目前的理解"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.64",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.65",
+          "text": "你想在 Rift 里像开一个普通聊天那样发起任务：不用先挑项目，直接打字就开始。和“纯问答”不同，Agent 在这种对话里仍然能跑命令、读写文件、装东西——只是它不在任何一个项目目录里干活。"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.160",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.161",
+          "text": "我的猜测：典型场景是临时的活儿，比如“帮我查一下这台服务器的磁盘为什么满了”“写个脚本把这批图片转一下格式”“随便问个问题，顺手让它试一下”。这些活儿不属于哪个代码仓库，现在却必须先把某个目录加成项目才能开始，很别扭。"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.270",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.271",
+          "text": "我的猜测：既然 Agent 要干活，就得有一个它“站着”的目录。现在 riftd 每个任务都要求目录在白名单里，分享规则也按目录算，所以“对话放在哪个目录、这个目录算不算白名单、谁能用”是这次要定的核心。其余部分（执行设备、额度、权限模式、审批、计划、终端、文件浏览）我打算完全沿用项目任务的做法。"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.420",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.421",
+          "text": "已经定了的"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.426",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "wsa8dd74t9h.427",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.428",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.429",
+                  "text": "不用选项目，但 Agent 仍能跑命令、读写文件（你定的）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wsa8dd74t9h.459",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.460",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.461",
+                  "text": "新建对话仍然要选执行设备、引擎和权限模式，命令和文件改动照常按权限模式审批（我的判断）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wsa8dd74t9h.505",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.506",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.507",
+                  "text": "对话页的功能和项目任务一样：排队插话、计划、提问卡片、终端、文件浏览、审查面板都有；没有初始化脚本（我的判断）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wsa8dd74t9h.563",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.564",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.565",
+                  "text": "“把对话转成项目”不在这次范围（我的判断）。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wsa8dd74t9h.587",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.588",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.589",
+                  "text": "它不属于现有里程碑，按项目规范先写技术方案 "
+                },
+                {
+                  "id": "wsa8dd74t9h.611",
+                  "text": "docs/plans/chat.md",
+                  "marks": {
+                    "code": true
+                  }
+                },
+                {
+                  "id": "wsa8dd74t9h.629",
+                  "text": " 再写代码，不打断 M4.5 的收尾（我的判断）。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.654",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.655",
+          "text": "第 1 轮"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.660",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.661",
+          "text": "1.【先定这个】对话的文件夹放在哪？"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.679",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.680",
+          "text": "选项",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "wsa8dd74t9h.682",
+          "text": "："
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.683",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "wsa8dd74t9h.684",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.685",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.686",
+                  "text": "每个对话自动新建一个自己的文件夹",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wsa8dd74t9h.702",
+                  "text": "（推荐，已选）：例如 ~/Rift/chats/2026-12-15-磁盘排查；每个对话的文件互不干扰"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wsa8dd74t9h.753",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.754",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.755",
+                  "text": "所有对话共用一个固定文件夹：所有对话的文件混在一起，后一个对话能看到前一个留下的东西"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wsa8dd74t9h.797",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.798",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.799",
+                  "text": "直接在用户主目录里：最自由，但文件浏览和审查面板会面对整个主目录"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.831",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.832",
+          "text": "结果",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "wsa8dd74t9h.834",
+          "text": "：已选「每个对话自动新建一个自己的文件夹」（Jinglu Wang，2026-12-15）"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.879",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.880",
+          "text": "补充",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "wsa8dd74t9h.882",
+          "text": "（Claude Code，2026-12-15）：已写进 docs/plans/chat.md C-1：~/Rift/对话/<日期>-<ID 前 8 位>/，riftd 自建，只对这个对话放行"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.978",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.979",
+          "text": "为什么推荐：每个对话一个文件夹，产物不会互相覆盖，文件浏览和审查面板也只显示这次对话的东西；这个文件夹由 riftd 自己建，只对这个对话放行，不需要用户去改白名单。"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.1062",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.1063",
+          "text": "2. 被分享了这台设备的人，能不能在上面开对话？"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.1087",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.1088",
+          "text": "选项",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "wsa8dd74t9h.1090",
+          "text": "："
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.1091",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "wsa8dd74t9h.1092",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.1093",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.1094",
+                  "text": "先只给设备主人",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wsa8dd74t9h.1101",
+                  "text": "（推荐，已选）：同账号的设备主人才行；分享出去的人仍只能在分享给他的目录里开任务"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wsa8dd74t9h.1141",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.1142",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.1143",
+                  "text": "被分享的人也可以，文件夹建在他自己的目录里：放在他被分享的目录下面，例如 ~/Rift/<登录名>/chats/…；没有可用目录就不能开"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.1211",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.1212",
+          "text": "结果",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "wsa8dd74t9h.1214",
+          "text": "：已选「先只给设备主人」（Jinglu Wang，2026-12-15）"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.1250",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.1251",
+          "text": "补充",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "wsa8dd74t9h.1253",
+          "text": "（Claude Code，2026-12-15）：C-2：被分享的用户建对话 403"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.1295",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.1296",
+          "text": "为什么推荐：分享规则按目录算，让被分享的人开对话就得规定文件夹必须落在他的目录里，多一套检查和测试；先做主人自己用，分享的场景等真有需要再加。"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.1367",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.1368",
+          "text": "3. 从哪里开一个对话？"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.1380",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.1381",
+          "text": "选项",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "wsa8dd74t9h.1383",
+          "text": "（可多选）："
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.1389",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "wsa8dd74t9h.1390",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.1391",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.1392",
+                  "text": "新建任务的“项目”下拉里选“不选项目”（推荐）：下拉第一项“不选项目”，其余字段不变"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wsa8dd74t9h.1434",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.1435",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.1436",
+                  "text": "侧边栏顶部一个“新对话”按钮（推荐）：点了打开新建页，项目已经是“不选项目”"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.1474",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.1475",
+          "text": "结果",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "wsa8dd74t9h.1477",
+          "text": "：答复：“不选项目” 改成 “对话”  然后加 侧边栏 新对话按钮（Jinglu Wang，2026-12-15）"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.1534",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.1535",
+          "text": "补充",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "wsa8dd74t9h.1537",
+          "text": "（Claude Code，2026-12-15）：C-6、C-7：下拉第一项叫“对话”，侧边栏顶部加“新对话”按钮"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.1594",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.1595",
+          "text": "为什么推荐：下拉里加一项改动最小、手机端也能照搬；侧边栏按钮让“随手开个对话”少点一下。"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.1639",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.1640",
+          "text": "4. 对话在侧边栏里放哪？"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.1653",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.1654",
+          "text": "选项",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "wsa8dd74t9h.1656",
+          "text": "："
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.1657",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "wsa8dd74t9h.1658",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.1659",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.1660",
+                  "text": "每台设备下面一组“对话”，排在项目前面（推荐）：和现在“设备 → 项目”的分组一致，每台设备在项目上面多一组"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wsa8dd74t9h.1714",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.1715",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.1716",
+                  "text": "侧边栏最上面一组“对话”，汇总所有设备",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wsa8dd74t9h.1735",
+                  "text": "（已选）：一眼看到所有对话，每行带设备名；和现有分组方式不一样"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.1766",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.1767",
+          "text": "结果",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "wsa8dd74t9h.1769",
+          "text": "：已选「侧边栏最上面一组“对话”，汇总所有设备」（Jinglu Wang，2026-12-15）"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.1817",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.1818",
+          "text": "补充",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "wsa8dd74t9h.1820",
+          "text": "（Claude Code，2026-12-15）：C-8：最上面一组“对话”汇总所有设备，每行带设备名"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.1871",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.1872",
+          "text": "为什么推荐：现在的任务列表按设备、再按项目分组，对话当成每台设备下的一个特殊分组最顺；批量归档、搜索的“按项目”范围也能直接套用。"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.1937",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.1938",
+          "text": "5. 对话的文件夹什么时候删？"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.1953",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.1954",
+          "text": "选项",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "wsa8dd74t9h.1956",
+          "text": "："
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.1957",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "wsa8dd74t9h.1958",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.1959",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.1960",
+                  "text": "不自动删（推荐）：归档只是从列表里收起，文件夹留着，用户自己删"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wsa8dd74t9h.1991",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.1992",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.1993",
+                  "text": "归档对话时一起删",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wsa8dd74t9h.2001",
+                  "text": "（已选）：归档即删；误归档就找不回 Agent 做出来的文件"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.2031",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.2032",
+          "text": "结果",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "wsa8dd74t9h.2034",
+          "text": "：已选「归档对话时一起删」（Jinglu Wang，2026-12-15）"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.2071",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.2072",
+          "text": "补充",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "wsa8dd74t9h.2074",
+          "text": "（Claude Code，2026-12-15）：C-4、C-9：归档时删文件夹并弹确认；补了 C-5：取消归档后重建空文件夹继续聊"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.2140",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.2141",
+          "text": "为什么推荐：Agent 做出来的东西可能就是你要的结果，自动删不可逆；占用空间的问题以后可以加一个“清理已归档对话的文件夹”。"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.2204",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.2205",
+          "text": "6. 手机端这次一起做吗？"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.2218",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.2219",
+          "text": "选项",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "wsa8dd74t9h.2221",
+          "text": "："
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.2222",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "wsa8dd74t9h.2223",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.2224",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.2225",
+                  "text": "桌面端和手机端一起做",
+                  "marks": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "wsa8dd74t9h.2235",
+                  "text": "（推荐，已选）：手机新建任务的项目选择里也有“不选项目”，任务列表也有“对话”分组"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wsa8dd74t9h.2276",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.2277",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.2278",
+                  "text": "先做桌面端，手机端下一步：手机端先能看、能继续对话，但不能新建"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.2309",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.2310",
+          "text": "结果",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "wsa8dd74t9h.2312",
+          "text": "：已选「桌面端和手机端一起做」（Jinglu Wang，2026-12-15）"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.2351",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.2352",
+          "text": "补充",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "wsa8dd74t9h.2354",
+          "text": "（Claude Code，2026-12-15）：C-10、C-11：手机端一起做"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.2395",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.2396",
+          "text": "为什么推荐：“随手开个对话”在手机上最常用；手机端已经追平桌面端（决策 0059），多出来的只是一个选项和一个分组。"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.2454",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 3
+      },
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.2455",
+          "text": "7. 你最想用它干的一件事是什么？"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.2472",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.2473",
+          "text": "说一个真实的场景就行，它会决定默认的标题、文件夹命名和新建页的默认值。"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.2508",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.2509",
+          "text": "填空",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "wsa8dd74t9h.2511",
+          "text": "：比如：在手机上让家里的 Mac 帮我整理下载文件夹"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.2537",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.2538",
+          "text": "结果",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "wsa8dd74t9h.2540",
+          "text": "：答复：不一定（Jinglu Wang，2026-12-15）"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.2571",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.2572",
+          "text": "补充",
+          "marks": {
+            "bold": true
+          }
+        },
+        {
+          "id": "wsa8dd74t9h.2574",
+          "text": "（Claude Code，2026-12-15）：没有特定场景，默认值按“最近一次新建的是对话就默认对话”处理（方案第 5 节第 9 项）"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.2643",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.2644",
+          "text": "实现结论"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.2648",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.2649",
+          "text": "验收报告 "
+        },
+        {
+          "id": "wsa8dd74t9h.2654",
+          "text": "verify/chat",
+          "marks": {
+            "code": true
+          }
+        },
+        {
+          "id": "wsa8dd74t9h.2665",
+          "text": "（Artideck 验收报告，没有迁移）"
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.2685",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.2686",
+          "text": "和方案不一样的地方："
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.2696",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "wsa8dd74t9h.2697",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.2698",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.2699",
+                  "text": "旧版客户端不能归档对话（提示先更新）：归档会删文件夹，riftd 要求请求明确带“确认删除”；如果你希望旧客户端也能归档，这条就不对。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wsa8dd74t9h.2766",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.2767",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.2768",
+                  "text": "对话里的文件工具除了自己的文件夹，也放行白名单项目：沿用现有规则；如果对话只该碰自己的文件夹，这条就不对。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wsa8dd74t9h.2821",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.2822",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.2823",
+                  "text": "手机端只给对话加了归档，项目任务在手机上仍不能归档：手机端原来就没有归档；如果项目任务也要，需另做。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wsa8dd74t9h.2873",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.2874",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.2875",
+                  "text": "手机端对话组也列出已归档的对话（点开只读）：手机列表本来不区分已归档；如果应该隐藏，这条就不对。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wsa8dd74t9h.2923",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.2924",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.2925",
+                  "text": "把 ~ 或 ~/Rift 分享给别人时，对方能看到对话文件夹：分享按目录算；如果对话文件夹应始终排除，这条就不对。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.2982",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.2983",
+          "text": "方案没说、这次自己定的："
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.2995",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "wsa8dd74t9h.2996",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.2997",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.2998",
+                  "text": "设备上一个项目都没有时，新建页默认选“对话”。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wsa8dd74t9h.3021",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.3022",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.3023",
+                  "text": "“新对话”按钮用这个窗口上次新建任务的设备；那台是别人分享的设备时改用本机，分享设备的新建页也不显示“对话”。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wsa8dd74t9h.3078",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.3079",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.3080",
+                  "text": "已归档对话仍可改标题、权限档位（只改字段，不会再运行）。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.3108",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "wsa8dd74t9h.3109",
+          "text": "踩过的坑："
+        }
+      ]
+    },
+    {
+      "id": "wsa8dd74t9h.3114",
+      "type": "list",
+      "attrs": {
+        "kind": "bullet"
+      },
+      "children": [
+        {
+          "id": "wsa8dd74t9h.3115",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.3116",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.3117",
+                  "text": "最终评审发现旧版桌面端归档对话不弹确认就会删文件夹：原因是删除由 riftd 在归档时直接做；改成请求必须带 delete_chat_folder，旧客户端被拒。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wsa8dd74t9h.3198",
+          "type": "listItem",
+          "children": [
+            {
+              "id": "wsa8dd74t9h.3199",
+              "type": "paragraph",
+              "inline": [
+                {
+                  "id": "wsa8dd74t9h.3200",
+                  "text": "归档请求经设备转发时没有 Content-Length，按长度判断有没有请求体会误判：改成读到空体（EOF）就当没带。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

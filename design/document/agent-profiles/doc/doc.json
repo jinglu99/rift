@@ -1,0 +1,26 @@
+{
+  "format": "open-artifacts-docs",
+  "version": 1,
+  "id": "159446e7-a8d6-4067-822e-72823ef2f682",
+  "name": "Agent 配置：设置里管理，会话里只选一条",
+  "created": "2026-12-22T09:20:34.244Z",
+  "updated": "2026-12-22T09:20:34.434Z",
+  "head": 3,
+  "tabs": {
+    "2e4e0154-f718": {
+      "name": "Agent 配置：设置里管理，会话里只选一条",
+      "order": "k",
+      "node": "60accdab-5316"
+    }
+  },
+  "enums": {},
+  "deleted": {
+    "a0022238-7f22": {
+      "name": "Tab 1",
+      "order": "V",
+      "node": "a93d0fe8-f3b7",
+      "deletedAt": "2026-12-22T09:20:34.433Z",
+      "group": "217ef6bf-d073"
+    }
+  }
+}

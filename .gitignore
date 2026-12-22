@@ -26,3 +26,6 @@ mobile/modules/rift-node/android/build/
 # Web app build copied into rift-server (make web)
 internal/server/web/dist/*
 !internal/server/web/dist/.keep
+
+# Not used here since decision 0128, Artideck may still leave a link to its store in the main checkout
+/.artideck

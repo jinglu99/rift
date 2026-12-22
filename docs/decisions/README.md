@@ -154,13 +154,13 @@
 | [0103](0103-web-picks-providers.md) | 网页版新建任务可以选用执行设备上已有的模型供应商（只读设备的供应商列表）；添加、修改供应商和填写密钥仍只在桌面端，密钥不经过服务端 | 生效（第 3 条和第 1 条里“写请求仍然不转发”已被 0110 取代） |
 | [0104](0104-chat-remote-agent.md) | 对话可以用其他设备上的 Agent（显式选择或经供应商借用），读写和命令照旧回到执行设备的对话文件夹；取代 0073 第 13 条中对话的限制 | 生效 |
 | [0105](0105-add-project-on-another-device.md) | 可以给自己的其他设备添加项目：`GET /v1/folders` 浏览文件夹、`POST /v1/workdirs` 远程提供，只给设备主人；移除仍只在本机；部分取代 0040 | 生效（第 2 条里“移除仍只在本机”被 0111 取代） |
-| [0106](0106-design-overview-artboard.md) | 界面设计统一收进总览画板 `design-overview`，每个迭代收尾时更新；需求沟通阶段另起画板 | 生效 |
+| [0106](0106-design-overview-artboard.md) | 界面设计统一收进总览画板 `design-overview`，每个迭代收尾时更新；需求沟通阶段另起画板（总览改为 Open Artifacts 画布 `design/artboard/design-overview/`，0128） | 生效 |
 | [0107](0107-provider-relay.md) | 模型供应商的 `via` 改为只转发模型请求：Claude Code 一律在执行设备运行，经本机回环入口（任务令牌当密钥、每个请求重新解析路由）和设备间的 `POST /v1/provider-relay/{id}/v1/messages` 发往转发设备，由它加上密钥发往供应商；路由变了就结束进程、下一轮按新路由启动；删除 `remoteagent` 的 `provider_id` 托管，旧的 `via` 任务提示新建；不考虑新旧版本兼容（取代 0073 第 9 条） | 生效 |
 | [0108](0108-provider-key-sync.md) | 模型供应商的密钥自动同步到同账号的电脑和服务器，不要确认码、不要同步按钮：服务端只记密钥版本号；密钥和保存时的服务地址绑定，版本或地址不对的不使用；保存时本机先存，服务端冲突就重读再写一次，失败则恢复原来的密钥；清除是全账号一起清除；设备向还没确认的在线电脑和服务器推送 `PUT /v1/provider-key/{id}`，接收方只认同账号本人的电脑或服务器、不改路由；手机、网页网关、被分享用户的设备永远收不到（取代 0071 第 2 条的确认码和 0073 第 2 条的“填了密钥就改成本机直连”） | 生效 |
 | [0109](0109-device-rename.md) | 设备名可以修改：`PATCH /v1/devices/{id}`，只给设备主人，1–40 个字符、不能重名；改过后 `Register` 不再用主机名覆盖；riftd 一律以服务端列表里的名字为准（在线、离线设备和本机 `/v1/info`），发起改名的一端立即更新目录，其他设备下一次心跳跟着变；不考虑新旧版本兼容 | 生效 |
 | [0111](0111-device-settings.md) | 设备主人可以从自己的其他设备和网页版修改那台设备的设置，对方只放行设备主人：移除项目（有运行中或等待中的任务时 409，本机和远程一样）、读写对话文件夹（要能写入）、读写开关 `GET/PUT /v1/device-settings`（允许替其他设备转发模型请求、允许从其他设备打开终端，默认开，存在设备本地、不同步服务端）；`/v1/info` 新增 `service`（是否注册为服务、随桌面端 / 安装脚本 / 手动启动）；设备列表新增 `path_since`、`rtt_ms`（取代 0105 第 2 条的“移除仍只在本机”和 0087 的“只挂在本地 socket、只改本机”） | 部分被 0116 取代（设备设置的存储和接口） |
 | [0110](0110-web-edits-providers.md) | 网页版的模型供应商和桌面端一致：改名称、地址、模型，删除，改路由，获取模型和测试连接，在 riftd 的本地 socket 和远程监听上都提供，只给设备主人（网页网关也算）；从其他设备或网页版调用时请求里一出现 `api_key` 或 `clear_key` 就 400「密钥只能在设备上填写」，获取和测试必须带 `provider_id` 并用那台设备保存的密钥；添加供应商和填写密钥仍只在桌面端（取代 0077 的“网页上只显示说明”和 0103 第 3 条） | 生效 |
-| [0113](0113-docs-only-commits.md) | 只改文档和设计稿的提交不跑 `make check` 和 CI，直接提交；混了代码的照旧（0107–0112 已被待开发方案预留） | 生效 |
+| [0113](0113-docs-only-commits.md) | 只改文档和设计稿的提交不跑 `make check` 和 CI，直接提交；混了代码的照旧（0107–0112 已被待开发方案预留；设计稿的路径改为 `design/`，0128） | 生效 |
 | [0114](0114-agent-extensions.md) | 技能和 MCP 由 Rift 管理：每台设备一个库，宿主机上 Agent 自己装的默认不加载（按设备开关）；注入的技能目录只读放行；被分享用户只加载项目自带的；复制 MCP 连同密钥只走设备直连 | 部分被 0116 取代（第 11 条）；第 4 条“开关按设备”被 0123 改为按 Agent |
 | [0115](0115-owner-reads-outside-allowlist.md) | 对话不检查工作目录白名单；项目任务读白名单外的路径时问设备主人，可记住为只读目录；agy 的技能复制进 Rift 的 agy 目录 | 生效 |
 | [0116](0116-one-device-settings.md) | 设备设置合成一份：`host_extensions`、`relay_providers`、`remote_terminal` 同在一个 `protocol.DeviceSettings`、一个 `device-settings.json`（`internal/devicesettings`）和一个 `GET/PUT /v1/device-settings`；`PUT` 只改发来的字段，`relay_providers` 只改列出的供应商；只给设备主人，委托设备也拒绝（部分取代 0111 第 1、2 条和 0114 第 11 条的存储与接口） | 生效（`host_extensions` 被 0123 改为按 Agent） |
@@ -175,5 +175,6 @@
 | [0125](0125-background-subagent-result.md) | 后台子 agent 的结果是它随 `task_finished` 交回的结论，不是 `Agent` 调用立刻返回的启动回执；结论前面 Claude Code 写给模型的 `[harness: …]` 在适配器里去掉；同步子 agent 不变 | 生效 |
 | [0126](0126-credential-folders-not-remembered.md) | 「以后都允许读」不建议 `.ssh`、`.aws`、`.claude`、`.gemini`、`.rift`、`Library/Keychains` 等凭证目录；`Library` 和 `.config` 只建议文件所在的目录；其他照旧（修改 0115 第 2 条的取法，负责人确认） | 生效 |
 | [0127](0127-ci-watch-run-of-a-docs-only-tip.md) | `make ci-watch` 先等最新提交自己那一轮 CI，没有才沿用代码相同的提交（沿只改文档的提交往下到最近一个改了代码的提交；下面提交被取消过的运行不算），判断分支有没有新提交时和最新提交比较；`RIFT_CI_WAIT`、`RIFT_CI_POLL` 设最长等待和查询间隔；新增 `test/fake-gh` 代替 GitHub CLI（修改 0113 第 5 条的找法） | 生效 |
+| [0128](0128-designs-in-repo.md) | 本项目的画板和设计文档改用 Open Artifacts，不用 Artideck：项目的 `.claude/settings.json` 打开 Open Artifacts 插件、关掉 Artideck 插件；要留下的放在仓库 `design/<类型>/<id>/`（`.agents/open-artifacts/settings.json` 让新作品默认建在这里），直接改、`check` 通过后一起提交，每个 worktree 第一次改前先 `adopt` 登记；不用 Artideck Cloud（修改 0106 第 1、3 条和 0113 的路径，负责人确认） | 生效 |
 | [0129](0129-delete-tasks.md) | 任务和对话可以删除：`DELETE /v1/tasks/{id}`，设备主人和创建者能删，运行中和等你处理的不能删、后台还有命令时再问一次；数据库行、附件、对话文件夹、勾选了的 worktree 和 Rift 文件夹里的 agy 记录一起删，项目文件和 Claude Code 自己的记录不碰；库打开 `secure_delete`；`kept_dirs` 记着留下的目录；事件流加 `removed`、`synced` 两种帧（负责人 2026-12-22 批准设计；0128 被设计稿放回仓库的任务占用） | 生效 |
 | [0130](0130-session-list-and-same-project.md) | 任务列表最上面是“等你处理”和“置顶”，默认按项目分组，可换按设备、不分组和三种排序；几台设备上的项目按 git 仓库认成同一个，认不出按名称，也能手动指定（`Project.repo`、`repo_dir`、`group`）；置顶存在 riftd；搜索可带多个目录并搜到 worktree；归档所有任务由客户端逐个归档（负责人 2026-12-22 批准设计） | 生效 |

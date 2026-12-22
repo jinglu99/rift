@@ -1,0 +1,6 @@
+{
+  "enabledPlugins": {
+    "open-artifacts@open-artifacts": true,
+    "adeck@ryugi-dev": false
+  }
+}

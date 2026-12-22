@@ -1,0 +1,487 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-22T08:58:01Z"
+  },
+  "title": "设置页改版",
+  "launch": {
+    "view": "canvas",
+    "page": "settings"
+  },
+  "pages": [
+    {
+      "id": "settings",
+      "name": "设置"
+    },
+    {
+      "id": "verify",
+      "name": "Verify"
+    }
+  ],
+  "boards": {
+    "now.dc.html": {
+      "x": 0,
+      "y": 530,
+      "w": 1280,
+      "h": 800,
+      "title": "现在：设备页（参照）",
+      "page": "settings"
+    },
+    "dir-a.dc.html": {
+      "x": 0,
+      "y": 1762,
+      "w": 1280,
+      "h": 2600,
+      "title": "【推荐·已选】A 精修：结构不变，加图标、页头说明，每行一眼看完",
+      "page": "settings"
+    },
+    "dir-b.dc.html": {
+      "x": 1360,
+      "y": 1762,
+      "w": 1280,
+      "h": 2600,
+      "title": "B 看板：每项一张卡片，状态和关键数字放大",
+      "page": "settings"
+    },
+    "dir-c.dc.html": {
+      "x": 2720,
+      "y": 1762,
+      "w": 1280,
+      "h": 2600,
+      "title": "C 系统设置风：彩色图标导航、居中分组列表",
+      "page": "settings"
+    },
+    "now-providers.dc.html": {
+      "x": 1360,
+      "y": 530,
+      "w": 1280,
+      "h": 800,
+      "title": "现在：模型供应商页（参照）",
+      "page": "settings"
+    },
+    "now-profiles.dc.html": {
+      "x": 2720,
+      "y": 530,
+      "w": 1280,
+      "h": 800,
+      "title": "现在：Agent 配置页（参照）",
+      "page": "settings"
+    },
+    "topo-graph.dc.html": {
+      "x": 0,
+      "y": 5060,
+      "w": 1280,
+      "h": 800,
+      "title": "【推荐·已选，提交时按推荐】拓扑图：按参考图，本机居中，离线在左，在线按连接方式分组在右",
+      "page": "settings"
+    },
+    "topo-matrix.dc.html": {
+      "x": 1360,
+      "y": 5060,
+      "w": 1280,
+      "h": 800,
+      "title": "连接表：设备 × 设备，每格写连接方式",
+      "page": "settings"
+    },
+    "r2-other.dc.html": {
+      "x": 0,
+      "y": 6558,
+      "w": 1280,
+      "h": 1672,
+      "title": "其他设备（gpu-box，已改名“家里的 4090”）：所有可改的设置都在这一页",
+      "page": "settings"
+    },
+    "r2-local.dc.html": {
+      "x": 1360,
+      "y": 6558,
+      "w": 1280,
+      "h": 1428,
+      "title": "本机：后台服务随桌面端更新；有密钥的供应商可以关掉“替其他设备转发”",
+      "page": "settings"
+    },
+    "r2-rename.dc.html": {
+      "x": 0,
+      "y": 8662,
+      "w": 1280,
+      "h": 800,
+      "title": "改名：点铅笔，标题变成输入框；重名时提示",
+      "page": "settings"
+    },
+    "r2-remove.dc.html": {
+      "x": 2720,
+      "y": 8662,
+      "w": 1280,
+      "h": 800,
+      "title": "移除项目：项目行的更多操作里",
+      "page": "settings"
+    },
+    "r2-updating.dc.html": {
+      "x": 0,
+      "y": 9622,
+      "w": 1280,
+      "h": 1732,
+      "title": "空闲时更新：等任务跑完再更新，可取消（第二步再做）",
+      "page": "settings"
+    },
+    "r2-shared.dc.html": {
+      "x": 1360,
+      "y": 9622,
+      "w": 1280,
+      "h": 800,
+      "title": "别人分享给我的设备：只看状态和 Agent",
+      "page": "settings"
+    },
+    "addr-a.dc.html": {
+      "x": 0,
+      "y": 12109,
+      "w": 1280,
+      "h": 1701,
+      "title": "【推荐】A 小标签：每个地址一个，带网卡名，点一下复制",
+      "page": "settings"
+    },
+    "addr-b.dc.html": {
+      "x": 1360,
+      "y": 12109,
+      "w": 1280,
+      "h": 1687,
+      "title": "B 文字列表：和“连接方式”一样的灰字",
+      "page": "settings"
+    },
+    "addr-topo.dc.html": {
+      "x": 0,
+      "y": 14242,
+      "w": 1280,
+      "h": 800,
+      "title": "拓扑图：节点下是 tailnet 地址，直连的线上第二行是对端地址",
+      "page": "settings"
+    },
+    "addr-states.dc.html": {
+      "x": 1360,
+      "y": 14242,
+      "w": 1280,
+      "h": 1068,
+      "title": "其他情况：本机地址很多、别人分享的设备、旧版没有地址",
+      "page": "settings"
+    },
+    "v-design-device.dc.html": {
+      "x": 0,
+      "y": 530,
+      "w": 1280,
+      "h": 1701,
+      "title": "界面稿 A：小标签",
+      "page": "verify"
+    },
+    "v-device-light.dc.html": {
+      "x": 1360,
+      "y": 530,
+      "w": 890,
+      "h": 208,
+      "title": "实际界面：另一台设备的“状态”，浅色",
+      "page": "verify"
+    },
+    "v-device-copied.dc.html": {
+      "x": 0,
+      "y": 2391,
+      "w": 890,
+      "h": 208,
+      "title": "实际界面：点了一个地址，变绿打勾，剪贴板里是它",
+      "page": "verify"
+    },
+    "v-device-dark.dc.html": {
+      "x": 970,
+      "y": 2391,
+      "w": 890,
+      "h": 208,
+      "title": "实际界面：深色",
+      "page": "verify"
+    },
+    "v-device-reported.dc.html": {
+      "x": 0,
+      "y": 2759,
+      "w": 890,
+      "h": 185,
+      "title": "实际界面：预览环境里设备真的上报的地址（没有 tailnet，只有网卡的）",
+      "page": "verify"
+    },
+    "v-design-topo.dc.html": {
+      "x": 0,
+      "y": 3376,
+      "w": 1280,
+      "h": 800,
+      "title": "界面稿：拓扑图",
+      "page": "verify"
+    },
+    "v-topology-light.dc.html": {
+      "x": 1360,
+      "y": 3376,
+      "w": 820,
+      "h": 431,
+      "title": "实际界面：一台直连、一台中转、两台离线",
+      "page": "verify"
+    },
+    "v-topology-copied.dc.html": {
+      "x": 0,
+      "y": 4336,
+      "w": 820,
+      "h": 431,
+      "title": "实际界面：键盘 Tab 到地址、按回车之后，显示“已复制”",
+      "page": "verify"
+    },
+    "v-topology-pair.dc.html": {
+      "x": 900,
+      "y": 4336,
+      "w": 820,
+      "h": 406,
+      "title": "实际界面：两台都是直连，线上的第二行一上一下",
+      "page": "verify"
+    },
+    "v-topology-dark.dc.html": {
+      "x": 0,
+      "y": 4927,
+      "w": 820,
+      "h": 431,
+      "title": "实际界面：深色",
+      "page": "verify"
+    }
+  },
+  "order": [
+    "now.dc.html",
+    "dir-a.dc.html",
+    "dir-b.dc.html",
+    "dir-c.dc.html",
+    "now-providers.dc.html",
+    "now-profiles.dc.html",
+    "topo-graph.dc.html",
+    "topo-matrix.dc.html",
+    "r2-other.dc.html",
+    "r2-local.dc.html",
+    "r2-rename.dc.html",
+    "r2-remove.dc.html",
+    "r2-updating.dc.html",
+    "r2-shared.dc.html",
+    "addr-a.dc.html",
+    "addr-b.dc.html",
+    "addr-topo.dc.html",
+    "addr-states.dc.html",
+    "v-design-device.dc.html",
+    "v-device-light.dc.html",
+    "v-device-copied.dc.html",
+    "v-device-dark.dc.html",
+    "v-device-reported.dc.html",
+    "v-design-topo.dc.html",
+    "v-topology-light.dc.html",
+    "v-topology-copied.dc.html",
+    "v-topology-pair.dc.html",
+    "v-topology-dark.dc.html"
+  ],
+  "notes": {
+    "g-ref": {
+      "kind": "section",
+      "x": -40,
+      "y": 490,
+      "w": 4080,
+      "h": 880,
+      "name": "现在的样子",
+      "page": "settings"
+    },
+    "g-q1": {
+      "kind": "section",
+      "x": -40,
+      "y": 1722,
+      "w": 4080,
+      "h": 2680,
+      "name": "设置页整体走哪个方向？",
+      "page": "settings"
+    },
+    "g-q-topo": {
+      "kind": "section",
+      "x": -40,
+      "y": 5020,
+      "w": 2720,
+      "h": 880,
+      "name": "设备之间的连接怎么展示？",
+      "page": "settings"
+    },
+    "g-r2-pages": {
+      "kind": "section",
+      "x": -40,
+      "y": 6518,
+      "w": 2720,
+      "h": 1752,
+      "name": "单台设备页",
+      "page": "settings"
+    },
+    "g-r2-states": {
+      "kind": "section",
+      "x": -40,
+      "y": 8622,
+      "w": 4080,
+      "h": 2772,
+      "name": "改名、移除项目、更新、分享给我的设备",
+      "page": "settings"
+    },
+    "g-q-addr": {
+      "kind": "section",
+      "x": -40,
+      "y": 12069,
+      "w": 2720,
+      "h": 1781,
+      "name": "设备页的“IP 地址”一行用哪种样子？",
+      "page": "settings"
+    },
+    "g-r3-rest": {
+      "kind": "section",
+      "x": -40,
+      "y": 14202,
+      "w": 2720,
+      "h": 1148,
+      "name": "拓扑图和其他情况",
+      "page": "settings"
+    },
+    "g-v-device-page": {
+      "kind": "section",
+      "x": -40,
+      "y": 490,
+      "w": 2330,
+      "h": 2494,
+      "name": "设备页的“IP 地址”一行和连接方式里的对端地址，这样行吗？",
+      "page": "verify"
+    },
+    "g-v-topology": {
+      "kind": "section",
+      "x": -40,
+      "y": 3336,
+      "w": 2260,
+      "h": 2062,
+      "name": "拓扑图的地址，这样行吗？",
+      "page": "verify"
+    },
+    "t-round-1": {
+      "kind": "title1",
+      "x": 0,
+      "y": 0,
+      "text": "设置页改版 · 第 1 轮：整体方向",
+      "maxW": 1840,
+      "page": "settings"
+    },
+    "d-round-1": {
+      "x": 0,
+      "y": 110,
+      "w": 720,
+      "text": "每个方向都画了设备、模型供应商、Agent 配置三页（竖着排），颜色字体只用现有变量；模型供应商页已按新方案画出“经 X 转发”和“同步密钥”。在画板上选一个方向并提交，或在评论里说想混搭哪几处；没选的我按推荐处理。选定后下一轮细化单台设备（含改名）、编辑页等。",
+      "page": "settings"
+    },
+    "s-why": {
+      "x": 4128,
+      "y": 1762,
+      "w": 480,
+      "text": "推荐 A：和任务界面同一套语言，8 个分类都能套用；供应商的“哪台设备怎么连”嵌在卡片下方，Agent 配置一行看清 Agent、额度、模型。B 的设备和供应商很出彩，但全是开关的页面套不上；C 最像 macOS，但彩色方块和 Rift 现在克制的风格不搭，信息也被拆得最散。",
+      "page": "settings"
+    },
+    "t-round-topo": {
+      "kind": "title1",
+      "x": 0,
+      "y": 4530,
+      "text": "设备连接拓扑",
+      "maxW": 2640,
+      "page": "settings"
+    },
+    "d-round-topo": {
+      "x": 0,
+      "y": 4640,
+      "w": 720,
+      "text": "已定：拓扑图，按负责人给的参考图样式。本机是中间的圆形节点；左边离线设备用灰色点线汇过来，可收起；右边在线设备按直连 / Tailscale 中转 / 服务端中转分组，曲线连到本机，线上写方式和延迟。只看本机视角，不画 rift-server，不画其他设备之间的连接。",
+      "page": "settings"
+    },
+    "s-why-topo": {
+      "x": 2768,
+      "y": 5060,
+      "w": 480,
+      "text": "已定：参考图样式。直连用蓝色虚线并高亮那台设备，Tailscale 中转深灰虚线，服务端中转灰色点线，离线浅灰点线。",
+      "page": "settings"
+    },
+    "t-round-2": {
+      "kind": "title1",
+      "x": 0,
+      "y": 6028,
+      "text": "设置页改版 · 第 2 轮：单台设备",
+      "maxW": 4000,
+      "page": "settings"
+    },
+    "d-round-2": {
+      "x": 0,
+      "y": 6138,
+      "w": 720,
+      "text": "方向 A 已定。在「设置 → 设备」点开任意一台自己的设备，就能改它的名字、项目、模型供应商、对话文件夹、后台服务和终端开关（方案 device-settings.md、device-rename.md）。连接拓扑见上面一轮，已经是 A 的样式。有意见直接在画板上评论。",
+      "page": "settings"
+    },
+    "s-why-2": {
+      "x": 2768,
+      "y": 6558,
+      "w": 480,
+      "text": "我的判断：本机和其他设备用同一页，只是本机没有“连接方式”“正在使用”和“移除这台设备”，后台服务写“随桌面端更新”。负责人 2026-12-17 改定：密钥自动同步到所有电脑和服务器，没有同步按钮；每台默认经设置供应商的设备转发，可在路由里改成本机直连。“允许替其他设备转发”放在有密钥那台设备的供应商行上。远程更新放到第二步，只对安装脚本装的服务器显示。网页版的设备页、模型供应商、Agent 配置与桌面端相同，只是网页版不能填写密钥、不显示拓扑。",
+      "page": "settings"
+    },
+    "s-r2-ok": {
+      "x": 4128,
+      "y": 8662,
+      "w": 480,
+      "text": "已定（负责人 2026-12-17）：第 2 轮单台设备页按这里的稿子做。",
+      "fill": "green",
+      "page": "settings"
+    },
+    "t-round-3": {
+      "kind": "title1",
+      "x": 0,
+      "y": 11522,
+      "text": "设置页改版 · 第 3 轮：设备地址",
+      "maxW": 2640,
+      "page": "settings"
+    },
+    "d-round-3": {
+      "x": 0,
+      "y": 11632,
+      "w": 720,
+      "text": "方案 device-addresses.md：每台设备上报自己的 tailnet 地址，以及本机网卡、VPN 的地址。设备页“状态”里多一行“IP 地址”；拓扑图的节点下显示地址，直连的线上多一行对端地址。先选设备页这一行用哪种样子，再看下面的拓扑图和其他情况。稿子按已经实现的界面画，蓝色标出的是这次新增的部分，地址可以点。有意见直接在画板上评论。",
+      "page": "settings"
+    },
+    "s-why-3": {
+      "x": 2768,
+      "y": 12109,
+      "w": 480,
+      "text": "推荐 A（小标签）：地址是拿来点的，每个地址一个标签，后面跟网卡名，一眼看得出哪个是 VPN、哪个是局域网，点一下就复制。B（文字列表）更安静，和上面“连接方式”一行一个样子，但几个地址连成一段，想点其中一个不好点。两种都是 tailnet 地址在最前面。",
+      "page": "settings"
+    },
+    "t-v-title": {
+      "kind": "title1",
+      "x": 0,
+      "y": 0,
+      "text": "设备地址：实现出来的样子",
+      "maxW": 1840,
+      "page": "verify"
+    },
+    "d-v-title": {
+      "x": 0,
+      "y": 110,
+      "w": 720,
+      "text": "左边是界面稿，右边是实际界面（决策 0120）。两组各给一个结论：通过，或者点出要改的地方。实际界面来自网页版对着本机预览环境，界面代码和桌面端是同一套；真实 tailnet 环境里（本机和 Astra）的样子，要等测试包装到设备上再看。",
+      "page": "verify"
+    },
+    "s-v-ask-device": {
+      "x": 2378,
+      "y": 530,
+      "w": 480,
+      "text": "看右边四张实际界面。要你看的：这一行用小标签（每个地址一个，后面跟来源）好不好认、好不好点；点一下后变绿、打勾，够不够明显；直连时“连接方式”里带上 192.168.0.6:34599 会不会太长。前三张的 tailnet 地址和直连的对端地址是补进设备列表的数据（预览环境没有 tailnet），最后一张是两台设备真的上报的地址。更想要 B（文字列表），或者哪个地址不该显示，就在这里说。",
+      "page": "verify"
+    },
+    "s-v-ask-topo": {
+      "x": 2308,
+      "y": 3376,
+      "w": 480,
+      "text": "实际界面是真实的拓扑图组件在浏览器里的样子（网页版没有拓扑图，所以挂在临时页面上，设备是给定的数据）。要你看的：节点下面的地址和直连线上的第二行，会不会让图显得挤；地址能点一下复制，也能用键盘 Tab 过去按回车复制，点完原地变成“已复制”一秒多，够不够明显。离线的设备不显示地址。",
+      "page": "verify"
+    }
+  },
+  "designSystems": []
+}
