@@ -63,6 +63,13 @@ func TestWatchKeepsSettingsAndForgetsWhenStopped(t *testing.T) {
 	if err != nil || !strings.Contains(string(raw), `"dir:d:/w"`) || strings.Contains(string(raw), "d/t") {
 		t.Fatalf("kept %s, %v", raw, err)
 	}
+	// The screens say what is on them before they ask to watch.
+	if got := b.watchSettings(); got.Viewing != "d/t" {
+		t.Fatalf("starts with %+v", got)
+	}
+	if got := NewNode(dir, "phone").watchSettings(); !got.Enabled || len(got.Muted) != 1 || got.Viewing != "" {
+		t.Fatalf("without screens starts with %+v", got)
+	}
 	// The service watches on its own when the system starts it again without the screens.
 	if err := b.Watch(deaf{}); err != nil {
 		t.Fatal(err)

@@ -1,0 +1,40 @@
+package rift.node
+
+import android.content.Context
+import android.view.KeyEvent
+import android.view.MotionEvent
+import com.facebook.react.uimanager.events.NativeGestureUtil
+import expo.modules.kotlin.AppContext
+import expo.modules.kotlin.viewevent.EventDispatcher
+import expo.modules.kotlin.views.ExpoView
+
+// InputView tells of what a keyboard and a mouse do to what is inside it, which React Native keeps to itself.
+class InputView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
+  // Enter does something instead of starting a new line.
+  var takesEnter = false
+  // The other mouse button opens a menu, as a long press does.
+  var takesSecondary = false
+  private val onEnter by EventDispatcher()
+  private val onSecondary by EventDispatcher()
+
+  private fun isEnter(e: KeyEvent) =
+    takesEnter && (e.keyCode == KeyEvent.KEYCODE_ENTER || e.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) &&
+      e.hasNoModifiers() && e.flags and KeyEvent.FLAG_SOFT_KEYBOARD == 0
+
+  // An input method has had the key before: the Enter that picks a word never gets here.
+  override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+    if (!isEnter(e)) return super.dispatchKeyEvent(e)
+    if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) onEnter(mapOf())
+    return true
+  }
+
+  override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+    if (takesSecondary && e.actionMasked == MotionEvent.ACTION_DOWN && e.buttonState and MotionEvent.BUTTON_SECONDARY != 0) {
+      // Taken back from the row, which would open otherwise.
+      NativeGestureUtil.notifyNativeGestureStarted(this, e)
+      onSecondary(mapOf())
+      return true
+    }
+    return super.dispatchTouchEvent(e)
+  }
+}

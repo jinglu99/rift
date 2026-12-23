@@ -5,6 +5,7 @@ import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
+import { RightClick } from '@/components/input-view';
 import { UnseenDot } from '@/components/unseen-dot';
 import { Spinner } from '@/components/spinner';
 import { space } from '@/theme/tokens';
@@ -62,57 +63,59 @@ export const TaskRow = memo(function TaskRow({
       : '';
   // The whole row opens the task; the title carries the link for screen readers.
   return (
-    <Pressable
-      accessible={false}
-      onPress={() => onOpen(task)}
-      onLongPress={() => onLongPress(task)}
-      style={({ pressed }) => [
-        styles.row,
-        (selected || pressed) && { backgroundColor: c.selected },
-      ]}
-    >
-      <View style={styles.main}>
-        <Text
-          accessibilityRole="link"
-          accessibilityHint={offline ? '设备离线' : '长按打开操作菜单'}
-          accessibilityState={{ selected }}
-          onPress={() => onOpen(task)}
-          onLongPress={() => onLongPress(task)}
-          numberOfLines={1}
-          style={[styles.title, { color: offline ? c.textTertiary : c.text }]}
-        >
-          {task.title || '未命名任务'}
-        </Text>
-        {meta !== '' && (
+    <RightClick onMenu={() => onLongPress(task)}>
+      <Pressable
+        accessible={false}
+        onPress={() => onOpen(task)}
+        onLongPress={() => onLongPress(task)}
+        style={({ pressed }) => [
+          styles.row,
+          (selected || pressed) && { backgroundColor: c.selected },
+        ]}
+      >
+        <View style={styles.main}>
           <Text
+            accessibilityRole="link"
+            accessibilityHint={offline ? '设备离线' : '长按打开操作菜单'}
+            accessibilityState={{ selected }}
+            onPress={() => onOpen(task)}
+            onLongPress={() => onLongPress(task)}
             numberOfLines={1}
-            style={[styles.meta, { color: c.textTertiary }]}
+            style={[styles.title, { color: offline ? c.textTertiary : c.text }]}
           >
-            {meta}
+            {task.title || '未命名任务'}
+          </Text>
+          {meta !== '' && (
+            <Text
+              numberOfLines={1}
+              style={[styles.meta, { color: c.textTertiary }]}
+            >
+              {meta}
+            </Text>
+          )}
+          {bad !== '' && (
+            <Text
+              accessibilityRole={problem ? 'alert' : undefined}
+              numberOfLines={2}
+              style={[styles.meta, { color: c.textError }]}
+            >
+              {bad}
+            </Text>
+          )}
+        </View>
+        {unseen && <UnseenDot />}
+        {isPinned(task, me) && (
+          <Icon name="pin" size={14} color={c.textTertiary} />
+        )}
+        {running ? (
+          <Spinner />
+        ) : (
+          <Text style={[styles.meta, { color: c.textTertiary }]}>
+            {relativeTime(row.time, now)}
           </Text>
         )}
-        {bad !== '' && (
-          <Text
-            accessibilityRole={problem ? 'alert' : undefined}
-            numberOfLines={2}
-            style={[styles.meta, { color: c.textError }]}
-          >
-            {bad}
-          </Text>
-        )}
-      </View>
-      {unseen && <UnseenDot />}
-      {isPinned(task, me) && (
-        <Icon name="pin" size={14} color={c.textTertiary} />
-      )}
-      {running ? (
-        <Spinner />
-      ) : (
-        <Text style={[styles.meta, { color: c.textTertiary }]}>
-          {relativeTime(row.time, now)}
-        </Text>
-      )}
-    </Pressable>
+      </Pressable>
+    </RightClick>
   );
 });
 

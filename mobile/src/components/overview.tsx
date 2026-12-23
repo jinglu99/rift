@@ -20,6 +20,7 @@ import {
 
 import { AwaitingDot } from '@/components/awaiting-dot';
 import { Icon } from '@/components/icon';
+import { RightClick } from '@/components/input-view';
 import { ArchiveLink, Line, NoTasks, Waiting } from '@/components/list-parts';
 import { ProjectIcon } from '@/components/project-icon';
 import { ProjectMenu } from '@/components/project-menu';
@@ -225,61 +226,65 @@ function NowCard(props: {
     row.device === undefined ? '' : deviceName(row.device),
   ].filter(Boolean);
   return (
-    <Pressable
-      accessible={false}
-      onPress={() => listing.openTask(task)}
-      onLongPress={() => listing.openMenu(task)}
-      style={({ pressed }) => [
-        styles.card,
-        props.alone ? styles.alone : styles.one,
-        {
-          backgroundColor: c.surface,
-          boxShadow: shadow.token,
-          opacity: pressed ? 0.7 : 1,
-        },
-      ]}
+    <RightClick
+      onMenu={() => listing.openMenu(task)}
+      style={props.alone ? styles.alone : styles.one}
     >
-      <View style={styles.cardTop}>
-        <GroupIcon name={row.project ?? ''} chat={!!task.chat} size={18} />
-        <Text
-          numberOfLines={1}
-          style={[styles.cardPlace, { color: c.textSecondary }]}
-        >
-          {place.join('，')}
-        </Text>
-        {task.status === 'running' && !row.offline ? (
-          <Spinner size={14} />
-        ) : (
-          <>
-            {isUnseen(task, me, seen) && <UnseenDot />}
-            {isPinned(task, me) && (
-              <Icon name="pin" size={14} color={c.textTertiary} />
-            )}
-            <Text
-              style={[
-                styles.meta,
-                { color: failed ? c.textError : c.textTertiary },
-              ]}
-            >
-              {failed ? '出错' : relativeTime(activeAt(task), listing.now)}
-            </Text>
-          </>
-        )}
-      </View>
-      <Text
-        numberOfLines={1}
-        accessibilityRole="link"
-        accessibilityHint={row.offline ? '设备离线' : '长按打开操作菜单'}
+      <Pressable
+        accessible={false}
         onPress={() => listing.openTask(task)}
         onLongPress={() => listing.openMenu(task)}
-        style={[
-          styles.cardTitle,
-          { color: row.offline ? c.textTertiary : c.text },
+        style={({ pressed }) => [
+          styles.card,
+          {
+            backgroundColor: c.surface,
+            boxShadow: shadow.token,
+            opacity: pressed ? 0.7 : 1,
+          },
         ]}
       >
-        {task.title || '未命名任务'}
-      </Text>
-    </Pressable>
+        <View style={styles.cardTop}>
+          <GroupIcon name={row.project ?? ''} chat={!!task.chat} size={18} />
+          <Text
+            numberOfLines={1}
+            style={[styles.cardPlace, { color: c.textSecondary }]}
+          >
+            {place.join('，')}
+          </Text>
+          {task.status === 'running' && !row.offline ? (
+            <Spinner size={14} />
+          ) : (
+            <>
+              {isUnseen(task, me, seen) && <UnseenDot />}
+              {isPinned(task, me) && (
+                <Icon name="pin" size={14} color={c.textTertiary} />
+              )}
+              <Text
+                style={[
+                  styles.meta,
+                  { color: failed ? c.textError : c.textTertiary },
+                ]}
+              >
+                {failed ? '出错' : relativeTime(activeAt(task), listing.now)}
+              </Text>
+            </>
+          )}
+        </View>
+        <Text
+          numberOfLines={1}
+          accessibilityRole="link"
+          accessibilityHint={row.offline ? '设备离线' : '长按打开操作菜单'}
+          onPress={() => listing.openTask(task)}
+          onLongPress={() => listing.openMenu(task)}
+          style={[
+            styles.cardTitle,
+            { color: row.offline ? c.textTertiary : c.text },
+          ]}
+        >
+          {task.title || '未命名任务'}
+        </Text>
+      </Pressable>
+    </RightClick>
   );
 }
 
@@ -357,67 +362,74 @@ const GroupRow = memo(function GroupRow(props: {
     props.unseen ? '有没看过的' : '',
     props.muted ? '免打扰' : '',
   ];
+  const menu = s.kind === 'project' ? () => props.onMenu(s) : undefined;
   return (
-    <Pressable
-      testID="group"
-      accessibilityRole="button"
-      accessibilityLabel={said.filter(Boolean).join('，')}
-      accessibilityHint={s.kind === 'project' ? '长按打开操作菜单' : undefined}
-      onPress={() => props.onGroup(s)}
-      onLongPress={s.kind === 'project' ? () => props.onMenu(s) : undefined}
-      style={({ pressed }) => [
-        styles.group,
-        (pressed || props.selected) && {
-          backgroundColor: c.selected,
-        },
-      ]}
-    >
-      <GroupIcon
-        name={s.name.split(' · ')[0]}
-        chat={s.kind === 'chats'}
-        device={s.kind === 'device'}
-        size={split ? 36 : 44}
-      />
-      <View style={styles.words}>
-        <View style={styles.row}>
-          <Text numberOfLines={1} style={[styles.name, { color }]}>
-            {s.name}
-          </Text>
-          <Text
-            numberOfLines={1}
-            style={[styles.where, { color: c.textTertiary }]}
-          >
-            {where}
-          </Text>
-          {props.muted && (
-            <Icon name="bell-off" size={13} color={c.textTertiary} />
-          )}
-          <Text style={[styles.meta, { color: c.textTertiary }]}>
-            {relativeTime(newest.time, props.now)}
-          </Text>
+    <RightClick onMenu={menu}>
+      <Pressable
+        testID="group"
+        accessibilityRole="button"
+        accessibilityLabel={said.filter(Boolean).join('，')}
+        accessibilityHint={
+          s.kind === 'project' ? '长按打开操作菜单' : undefined
+        }
+        onPress={() => props.onGroup(s)}
+        onLongPress={menu}
+        style={({ pressed }) => [
+          styles.group,
+          (pressed || props.selected) && {
+            backgroundColor: c.selected,
+          },
+        ]}
+      >
+        <GroupIcon
+          name={s.name.split(' · ')[0]}
+          chat={s.kind === 'chats'}
+          device={s.kind === 'device'}
+          size={split ? 36 : 44}
+        />
+        <View style={styles.words}>
+          <View style={styles.row}>
+            <Text numberOfLines={1} style={[styles.name, { color }]}>
+              {s.name}
+            </Text>
+            <Text
+              numberOfLines={1}
+              style={[styles.where, { color: c.textTertiary }]}
+            >
+              {where}
+            </Text>
+            {props.muted && (
+              <Icon name="bell-off" size={13} color={c.textTertiary} />
+            )}
+            <Text style={[styles.meta, { color: c.textTertiary }]}>
+              {relativeTime(newest.time, props.now)}
+            </Text>
+          </View>
+          <View style={styles.row}>
+            <Text
+              numberOfLines={1}
+              style={[styles.newest, { color: c.textTertiary }]}
+            >
+              {newest.task.title || '未命名任务'}
+            </Text>
+            {waits ? (
+              <AwaitingDot />
+            ) : runs ? (
+              <Spinner size={13} />
+            ) : failed ? (
+              <Text style={[styles.meta, { color: c.textError }]}>出错</Text>
+            ) : null}
+            {props.unseen && <UnseenDot />}
+            <Text
+              style={[styles.meta, styles.total, { color: c.textSecondary }]}
+            >
+              {s.total} 个
+            </Text>
+          </View>
         </View>
-        <View style={styles.row}>
-          <Text
-            numberOfLines={1}
-            style={[styles.newest, { color: c.textTertiary }]}
-          >
-            {newest.task.title || '未命名任务'}
-          </Text>
-          {waits ? (
-            <AwaitingDot />
-          ) : runs ? (
-            <Spinner size={13} />
-          ) : failed ? (
-            <Text style={[styles.meta, { color: c.textError }]}>出错</Text>
-          ) : null}
-          {props.unseen && <UnseenDot />}
-          <Text style={[styles.meta, styles.total, { color: c.textSecondary }]}>
-            {s.total} 个
-          </Text>
-        </View>
-      </View>
-      {!split && <Icon name="chevron" size={17} color={c.textTertiary} />}
-    </Pressable>
+        {!split && <Icon name="chevron" size={17} color={c.textTertiary} />}
+      </Pressable>
+    </RightClick>
   );
 });
 

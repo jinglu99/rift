@@ -6,7 +6,7 @@ VERSION := $(shell cat VERSION)
 RELEASE_TAG ?= dev-build
 LDFLAGS := -X main.version=$(VERSION) -X main.releaseTag=$(RELEASE_TAG)
 
-.PHONY: setup setup-desktop setup-mobile build web dist release check go-check desktop-check mobile-check mobile-native mobile-apk e2e e2e-ci e2e-lan lan-ci-install ci-watch desktop-riftd desktop-package desktop-mac-zip icons fmt dev-riftd dev-desktop dev-mobile clean
+.PHONY: setup setup-desktop setup-mobile build web dist release check go-check desktop-check mobile-check mobile-native mobile-native-ios mobile-apk e2e e2e-ci e2e-lan lan-ci-install ci-watch desktop-riftd desktop-package desktop-mac-zip icons fmt dev-riftd dev-desktop dev-mobile clean
 
 setup: setup-desktop setup-mobile
 
@@ -115,6 +115,10 @@ dev-desktop:
 # Needs gomobile, the Android SDK/NDK and JDK 17; not part of check or CI.
 mobile-native:
 	scripts/mobile-native.sh
+
+# The same for iOS; only on a Mac with Xcode.
+mobile-native-ios:
+	scripts/mobile-native.sh ios
 
 # Apple-silicon Mac zip of the desktop app, buildable on Linux too (rcodesign signs it there; decision 0075).
 desktop-mac-zip:

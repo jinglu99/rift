@@ -73,12 +73,13 @@ export function useNotifying(viewing: string | undefined) {
   }, [notifier, enabled, muted, seeing]);
 
   // A service can only be started while the app is on screen, so it is there before the app is put away.
-  const on = !!user && enabled && (active || background);
+  const stays = background && !!notifier?.background;
+  const on = !!user && enabled && (active || stays);
   useEffect(() => {
     if (!notifier || user === undefined) return;
     // What cannot be watched now is tried again the next time the app comes to the front.
-    (on ? notifier.watch(background) : notifier.unwatch()).catch(() => {});
-  }, [notifier, user, on, background]);
+    (on ? notifier.watch(stays) : notifier.unwatch()).catch(() => {});
+  }, [notifier, user, on, stays]);
 
   // Asked once, when there is something to tell of.
   const busy = Object.values(state.tasks).some(
@@ -87,6 +88,9 @@ export function useNotifying(viewing: string | undefined) {
   useEffect(() => {
     if (!notifier || !on || !busy || local.getItem(ASKED)) return;
     local.setItem(ASKED, 'true');
-    if (!notifier.mayNotify()) void notifier.askToNotify();
+    void notifier
+      .mayNotify()
+      .then((may) => (may ? undefined : notifier.askToNotify()))
+      .catch(() => {});
   }, [notifier, on, busy]);
 }

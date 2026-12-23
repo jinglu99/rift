@@ -33,6 +33,7 @@ import { DockError } from '@/components/dock';
 import { AttachButton, DraftStrip } from '@/components/draft-strip';
 import { Icon, type IconName } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
+import { EnterSends } from '@/components/input-view';
 import { ModelSheet } from '@/components/model-sheet';
 import { ModeSheet } from '@/components/mode-sheet';
 import { ProjectIcon } from '@/components/project-icon';
@@ -337,20 +338,25 @@ export function NewTask(props: { device?: string; dir?: string }) {
           <View style={styles.nav}>
             <IconButton icon="close" label="取消" onPress={goBack} />
           </View>
-          <TextInput
-            accessibilityLabel="要做的事"
-            autoFocus
-            multiline
-            value={form.prompt}
-            onChangeText={(prompt) => set({ prompt })}
-            placeholder="要做什么"
-            placeholderTextColor={c.textTertiary}
-            style={[
-              styles.prompt,
-              form.prompt.length > 120 && styles.long,
-              { color: c.text },
-            ]}
-          />
+          <EnterSends
+            onSend={chosen && !busy ? () => void start() : undefined}
+            style={styles.fill}
+          >
+            <TextInput
+              accessibilityLabel="要做的事"
+              autoFocus
+              multiline
+              value={form.prompt}
+              onChangeText={(prompt) => set({ prompt })}
+              placeholder="要做什么"
+              placeholderTextColor={c.textTertiary}
+              style={[
+                styles.prompt,
+                form.prompt.length > 120 && styles.long,
+                { color: c.text },
+              ]}
+            />
+          </EnterSends>
           {commands.items.length > 0 && (
             <View style={styles.files}>
               <CommandList
@@ -579,6 +585,7 @@ export function NewTask(props: { device?: string; dir?: string }) {
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   root: { flex: 1 },
   veil: { opacity: 0.4 },
   middle: { alignItems: 'center', justifyContent: 'center', padding: space.xl },

@@ -23,8 +23,9 @@ type Node struct {
 	mu sync.Mutex
 	n  *mobilenode.Node
 
-	watcher *mobilenode.Watcher
-	unwatch context.CancelFunc
+	watcher  *mobilenode.Watcher
+	settings *mobilenode.WatchSettings
+	unwatch  context.CancelFunc
 }
 
 func NewNode(dataDir, name string) *Node { return &Node{dir: dataDir, name: name} }

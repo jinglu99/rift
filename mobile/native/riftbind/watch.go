@@ -28,12 +28,14 @@ func (b *Node) SetWatch(settings string) error {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.settings = &s
 	if b.watcher != nil {
 		b.watcher.Set(s)
 	}
+	kept := s
 	// What is on screen now is not after a restart.
-	s.Viewing = ""
-	raw, err := json.Marshal(s)
+	kept.Viewing = ""
+	raw, err := json.Marshal(kept)
 	if err != nil {
 		return err
 	}
@@ -41,6 +43,18 @@ func (b *Node) SetWatch(settings string) error {
 		return err
 	}
 	return os.WriteFile(b.settingsFile(), raw, 0o600)
+}
+
+// watchSettings are those of the screens, or without any the kept ones.
+func (b *Node) watchSettings() mobilenode.WatchSettings {
+	var s mobilenode.WatchSettings
+	if b.settings != nil {
+		return *b.settings
+	}
+	if raw, err := os.ReadFile(b.settingsFile()); err == nil {
+		_ = json.Unmarshal(raw, &s)
+	}
+	return s
 }
 
 // Watch tells l of tasks that wait for the user or came to an end, until StopWatch. Watching already, it goes on.
@@ -56,13 +70,9 @@ func (b *Node) Watch(l Listener) error {
 	if b.n == nil {
 		return errors.New("Rift 已经停止")
 	}
-	var s mobilenode.WatchSettings
-	if raw, err := os.ReadFile(b.settingsFile()); err == nil {
-		_ = json.Unmarshal(raw, &s)
-	}
 	ctx, cancel := context.WithCancel(context.Background())
 	b.unwatch = cancel
-	b.watcher = b.n.Watch(ctx, b.stateFile(), s, func(c mobilenode.Change) {
+	b.watcher = b.n.Watch(ctx, b.stateFile(), b.watchSettings(), func(c mobilenode.Change) {
 		l.OnChange(c.Device, c.Task, c.Title, c.Body)
 	})
 	return nil

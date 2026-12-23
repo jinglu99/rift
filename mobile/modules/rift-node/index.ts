@@ -11,11 +11,13 @@ type RiftNodeModule = {
   // mobilenode.WatchSettings as JSON.
   setWatch(settings: string): void;
   dismiss(taskKey: string): void;
-  mayNotify(): boolean;
-  // Whether the system lets the app work on while the phone sleeps.
-  mayRunFreely(): boolean;
-  askToRunFreely(): void;
-  openNotificationSettings(): void;
+  mayNotify(): boolean | Promise<boolean>;
+  // iOS only; Android's question comes with React Native.
+  askToNotify?(): Promise<boolean>;
+  // Android only: whether the system lets the app work on while the phone sleeps.
+  mayRunFreely?(): boolean;
+  askToRunFreely?(): void;
+  openNotificationSettings(): void | Promise<void>;
 };
 
 export default requireNativeModule<RiftNodeModule>('RiftNode');

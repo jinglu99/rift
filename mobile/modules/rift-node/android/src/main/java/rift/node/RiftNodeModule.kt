@@ -52,6 +52,11 @@ class RiftNodeModule : Module() {
     Function("askToRunFreely") {
       show(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx().packageName)))
     }
+    View(InputView::class) {
+      Events("onEnter", "onSecondary")
+      Prop("takesEnter") { v: InputView, on: Boolean -> v.takesEnter = on }
+      Prop("takesSecondary") { v: InputView, on: Boolean -> v.takesSecondary = on }
+    }
     Function("openNotificationSettings") {
       show(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx().packageName))
     }

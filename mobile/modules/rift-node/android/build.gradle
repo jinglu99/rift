@@ -15,6 +15,7 @@ android {
 }
 
 dependencies {
+  implementation 'com.facebook.react:react-android'
   // make mobile-native publishes the gomobile AAR to libs/repo; app.config.js adds that repo to the project.
   implementation 'rift:riftbind:0.0.0'
 }

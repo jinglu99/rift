@@ -21,11 +21,13 @@ export type WatchSettings = {
 // Notifier tells of tasks that wait for the user or came to an end. The node does it, not the screens: those are gone
 // when the system ends the app and starts only its service again (decision 0151).
 export type Notifier = {
+  // Whether it can go on while the app is put away, which iOS does not let it.
+  background: boolean;
   watch(background: boolean): Promise<void>;
   unwatch(): Promise<void>;
   set(s: WatchSettings): void;
   dismiss(taskKey: string): void;
-  mayNotify(): boolean;
+  mayNotify(): Promise<boolean>;
   // Resolves once the user has answered; only asks where the system has such a question.
   askToNotify(): Promise<void>;
   mayRunFreely(): boolean;
@@ -50,6 +52,7 @@ export function nativeNode(): RiftNode {
     start: async () => JSON.parse(await mod.start()) as NodeAddress,
     resume: () => mod.resume(),
     notifier: {
+      background: Platform.OS === 'android',
       watch: (background) =>
         mod.watch(
           Array.isArray(scheme) ? scheme[0] : (scheme ?? 'rift'),
@@ -58,17 +61,18 @@ export function nativeNode(): RiftNode {
       unwatch: () => mod.unwatch(),
       set: (s) => mod.setWatch(JSON.stringify(s)),
       dismiss: (key) => mod.dismiss(key),
-      mayNotify: () => mod.mayNotify(),
+      mayNotify: async () => mod.mayNotify(),
       askToNotify: async () => {
+        await mod.askToNotify?.();
         // Before Android 13 notifications are allowed from the start.
         if (Platform.OS === 'android' && Number(Platform.Version) >= 33)
           await PermissionsAndroid.request(
             PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
           );
       },
-      mayRunFreely: () => mod.mayRunFreely(),
-      askToRunFreely: () => mod.askToRunFreely(),
-      openSettings: () => mod.openNotificationSettings(),
+      mayRunFreely: () => mod.mayRunFreely?.() ?? true,
+      askToRunFreely: () => mod.askToRunFreely?.(),
+      openSettings: () => void mod.openNotificationSettings(),
     },
   };
 }

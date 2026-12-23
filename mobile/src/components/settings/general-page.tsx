@@ -56,17 +56,22 @@ function Notifications() {
   // The user may have changed either in the settings of the phone.
   useEffect(() => {
     if (!notifier || !active) return;
-    setAllowed({
-      notify: notifier.mayNotify(),
-      free: notifier.mayRunFreely(),
-    });
+    let live = true;
+    notifier.mayNotify().then(
+      (notify) => live && setAllowed({ notify, free: notifier.mayRunFreely() }),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
   }, [notifier, active, enabled, background]);
   if (!notifier) return null;
   const turn = async (on: boolean) => {
     setNotifyPrefs({ enabled: on });
-    if (!on || notifier.mayNotify()) return;
+    if (!on || (await notifier.mayNotify())) return;
     await notifier.askToNotify();
-    setAllowed((a) => ({ ...a, notify: notifier.mayNotify() }));
+    const notify = await notifier.mayNotify();
+    setAllowed((a) => ({ ...a, notify }));
   };
   return (
     <Group
@@ -86,17 +91,23 @@ function Notifications() {
           onPress={notifier.openSettings}
         />
       )}
-      <SheetSwitch
-        label="后台保持连接"
-        note={
-          background
-            ? '锁屏或用别的应用时也能收到。通知栏会一直有一条提示，也会多用一些电'
-            : '没打开：只有 Rift 开着时才能收到'
-        }
-        on={background}
-        disabled={!enabled}
-        onChange={(on) => setNotifyPrefs({ background: on })}
-      />
+      {notifier.background ? (
+        <SheetSwitch
+          label="后台保持连接"
+          note={
+            background
+              ? '锁屏或用别的应用时也能收到。通知栏会一直有一条提示，也会多用一些电'
+              : '没打开：只有 Rift 开着时才能收到'
+          }
+          on={background}
+          disabled={!enabled}
+          onChange={(on) => setNotifyPrefs({ background: on })}
+        />
+      ) : (
+        <Note>
+          只有 Rift 开着时才能收到：iPad 和 iPhone 不让它在后台保持连接。
+        </Note>
+      )}
       {enabled && background && !allowed.free && (
         <Entry
           label="允许在后台不受限制地运行"

@@ -9,6 +9,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AwaitingDot } from '@/components/awaiting-dot';
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
+import { RightClick } from '@/components/input-view';
 import { radius, shadow, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
@@ -108,95 +109,98 @@ export const WaitingCard = memo(function WaitingCard(props: CardProps) {
         { backgroundColor: c.surface, boxShadow: shadow.card },
       ]}
     >
-      <Pressable
-        accessible={false}
-        onPress={() => onOpen(task)}
-        onLongPress={() => onLongPress(task)}
-        style={styles.first}
-      >
-        <View style={styles.line}>
-          <AwaitingDot />
-          <Text
-            accessibilityRole="header"
-            style={[styles.count, { color: c.textAwaiting }]}
-          >
-            {`${items.length} 件事等你`}
-          </Text>
-          <Text style={[styles.meta, { color: c.textTertiary }]}>
-            {relativeTime(first.row.time, now)}
-          </Text>
-        </View>
-        <View>
-          {title(task, true)}
-          <Text
-            numberOfLines={1}
-            style={[styles.meta, { color: c.textTertiary }]}
-          >
-            {place(first.row)}，{askText(ask)}
-          </Text>
-        </View>
-        {ask && !talk && (
-          <Text
-            numberOfLines={3}
-            style={[styles.code, { color: c.text, backgroundColor: c.code }]}
-          >
-            {requestDetail(ask, task.workdir)}
-          </Text>
-        )}
-        {ask &&
-          (talk ? (
-            <Button label={talk} primary onPress={() => onOpen(task)} />
-          ) : (
-            <View style={styles.actions}>
-              <Button
-                label="拒绝"
-                disabled={busy}
-                onPress={() => void decide('deny')}
-                style={styles.half}
-              />
-              <Button
-                label="批准"
-                primary
-                disabled={busy}
-                onPress={() => void decide('allow')}
-                style={styles.half}
-              />
-            </View>
-          ))}
-        {why !== '' && (
-          <Text
-            accessibilityRole="alert"
-            style={[styles.meta, { color: c.textError }]}
-          >
-            {why}
-          </Text>
-        )}
-      </Pressable>
-      {rest.map(({ row, ask: a, problem }) => (
+      <RightClick onMenu={() => onLongPress(task)}>
         <Pressable
-          key={row.task.key}
           accessible={false}
-          onPress={() => onOpen(row.task)}
-          onLongPress={() => onLongPress(row.task)}
-          style={({ pressed }) => [
-            styles.other,
-            { borderTopColor: c.separator, opacity: pressed ? 0.5 : 1 },
-          ]}
+          onPress={() => onOpen(task)}
+          onLongPress={() => onLongPress(task)}
+          style={styles.first}
         >
-          <View style={styles.words}>
-            {title(row.task)}
+          <View style={styles.line}>
+            <AwaitingDot />
             <Text
-              numberOfLines={1}
-              style={[
-                styles.meta,
-                { color: problem ? c.textError : c.textTertiary },
-              ]}
+              accessibilityRole="header"
+              style={[styles.count, { color: c.textAwaiting }]}
             >
-              {problem ? `没能加载：${problem}` : askText(a)}
+              {`${items.length} 件事等你`}
+            </Text>
+            <Text style={[styles.meta, { color: c.textTertiary }]}>
+              {relativeTime(first.row.time, now)}
             </Text>
           </View>
-          <Icon name="chevron" size={17} color={c.textTertiary} />
+          <View>
+            {title(task, true)}
+            <Text
+              numberOfLines={1}
+              style={[styles.meta, { color: c.textTertiary }]}
+            >
+              {place(first.row)}，{askText(ask)}
+            </Text>
+          </View>
+          {ask && !talk && (
+            <Text
+              numberOfLines={3}
+              style={[styles.code, { color: c.text, backgroundColor: c.code }]}
+            >
+              {requestDetail(ask, task.workdir)}
+            </Text>
+          )}
+          {ask &&
+            (talk ? (
+              <Button label={talk} primary onPress={() => onOpen(task)} />
+            ) : (
+              <View style={styles.actions}>
+                <Button
+                  label="拒绝"
+                  disabled={busy}
+                  onPress={() => void decide('deny')}
+                  style={styles.half}
+                />
+                <Button
+                  label="批准"
+                  primary
+                  disabled={busy}
+                  onPress={() => void decide('allow')}
+                  style={styles.half}
+                />
+              </View>
+            ))}
+          {why !== '' && (
+            <Text
+              accessibilityRole="alert"
+              style={[styles.meta, { color: c.textError }]}
+            >
+              {why}
+            </Text>
+          )}
         </Pressable>
+      </RightClick>
+      {rest.map(({ row, ask: a, problem }) => (
+        <RightClick key={row.task.key} onMenu={() => onLongPress(row.task)}>
+          <Pressable
+            accessible={false}
+            onPress={() => onOpen(row.task)}
+            onLongPress={() => onLongPress(row.task)}
+            style={({ pressed }) => [
+              styles.other,
+              { borderTopColor: c.separator, opacity: pressed ? 0.5 : 1 },
+            ]}
+          >
+            <View style={styles.words}>
+              {title(row.task)}
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.meta,
+                  { color: problem ? c.textError : c.textTertiary },
+                ]}
+              >
+                {problem ? `没能加载：${problem}` : askText(a)}
+              </Text>
+            </View>
+            <Icon name="chevron" size={17} color={c.textTertiary} />
+          </Pressable>
+        </RightClick>
       ))}
     </View>
   );

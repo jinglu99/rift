@@ -18,6 +18,7 @@ afterEach(() => {
 function fake(allowed = { notify: true, free: true }) {
   const does: string[] = [];
   const n = {
+    background: true,
     watch: jest.fn(async (background: boolean) => {
       does.push(background ? 'watch, also in the background' : 'watch');
     }),
@@ -26,7 +27,7 @@ function fake(allowed = { notify: true, free: true }) {
     }),
     set: jest.fn(),
     dismiss: jest.fn(),
-    mayNotify: jest.fn(() => allowed.notify),
+    mayNotify: jest.fn(async () => allowed.notify),
     askToNotify: jest.fn(async () => {}),
     mayRunFreely: jest.fn(() => allowed.free),
     askToRunFreely: jest.fn(),
@@ -119,6 +120,17 @@ describe('the settings', () => {
     await app!.set('active');
     expect(screen.queryByText(/没有允许/)).toBeNull();
     expect(screen.queryByText('允许在后台不受限制地运行')).toBeNull();
+  });
+
+  it('offer no background where the system allows none', async () => {
+    local.setItem('rift.notify.background', 'true');
+    const n = { ...fake(), background: false };
+    app = fakeAppState();
+    await openApp({ notifier: n, url: '/settings/general' });
+    expect(screen.queryByText('后台保持连接')).toBeNull();
+    expect(n.does).toEqual(['watch']);
+    await app.set('background');
+    expect(n.does).toEqual(['watch', 'unwatch']);
   });
 
   it('are not there where the app cannot notify', async () => {

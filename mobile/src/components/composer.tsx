@@ -8,6 +8,7 @@ import { Dock, DockError } from '@/components/dock';
 import { CommandList } from '@/components/command-list';
 import { DraftStrip } from '@/components/draft-strip';
 import { Icon } from '@/components/icon';
+import { EnterSends } from '@/components/input-view';
 import { Planning, TaskOptions } from '@/components/task-options';
 import { useKept } from '@/rift/kept';
 import { useAttachments } from '@/rift/use-attachments';
@@ -127,18 +128,27 @@ export function Composer({
             return text;
           }}
         />
-        <TextInput
-          accessibilityLabel="消息"
-          editable={!blocked}
-          multiline
-          value={text}
-          onChangeText={setText}
-          placeholder={
-            blocked ?? (active ? '插话，或者排到这一轮后面' : '继续说')
+        <EnterSends
+          onSend={
+            canSend
+              ? () => void send(mode === 'queue' ? 'queue' : undefined)
+              : undefined
           }
-          placeholderTextColor={c.textTertiary}
-          style={[styles.field, sized(16, 24), { color: c.text }]}
-        />
+          style={styles.field}
+        >
+          <TextInput
+            accessibilityLabel="消息"
+            editable={!blocked}
+            multiline
+            value={text}
+            onChangeText={setText}
+            placeholder={
+              blocked ?? (active ? '插话，或者排到这一轮后面' : '继续说')
+            }
+            placeholderTextColor={c.textTertiary}
+            style={[styles.text, sized(16, 24), { color: c.text }]}
+          />
+        </EnterSends>
         {canSend && mode === 'send' && (
           <Pressable
             accessibilityRole="button"
@@ -201,8 +211,8 @@ const styles = StyleSheet.create({
     minHeight: 44,
     margin: -space.xs,
   },
-  field: {
-    flex: 1,
+  field: { flex: 1, minWidth: 0 },
+  text: {
     maxHeight: 168,
     paddingVertical: 10,
     paddingHorizontal: space.sm,

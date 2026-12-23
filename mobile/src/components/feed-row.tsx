@@ -44,6 +44,7 @@ import {
 } from 'react-native';
 
 import { Icon, type IconName } from '@/components/icon';
+import { RightClick } from '@/components/input-view';
 import { Attached } from '@/components/media';
 import type { Held } from '@/components/message-menu';
 import { Spinner } from '@/components/spinner';
@@ -255,38 +256,46 @@ function BlockRow({
   switch (b.kind) {
     case 'user':
       return (
-        <Pressable
-          accessible={false}
-          onLongPress={hold(b.text)}
-          style={styles.mine}
-        >
-          {!!b.attachments?.length && <Attached list={b.attachments} own />}
-          {b.text !== '' && (
-            <Text
-              onLongPress={hold(b.text)}
-              style={[
-                styles.me,
-                sized(16, 24),
-                { backgroundColor: c.fill, color: c.text },
-              ]}
-            >
-              {b.text}
-            </Text>
-          )}
-          {!!sent && (
-            <Text style={[styles.sent, { color: c.textTertiary }]}>{sent}</Text>
-          )}
-        </Pressable>
+        <RightClick onMenu={hold(b.text) || undefined}>
+          <Pressable
+            accessible={false}
+            onLongPress={hold(b.text)}
+            style={styles.mine}
+          >
+            {!!b.attachments?.length && <Attached list={b.attachments} own />}
+            {b.text !== '' && (
+              <Text
+                onLongPress={hold(b.text)}
+                style={[
+                  styles.me,
+                  sized(16, 24),
+                  { backgroundColor: c.fill, color: c.text },
+                ]}
+              >
+                {b.text}
+              </Text>
+            )}
+            {!!sent && (
+              <Text style={[styles.sent, { color: c.textTertiary }]}>
+                {sent}
+              </Text>
+            )}
+          </Pressable>
+        </RightClick>
       );
     case 'say':
       return (
-        <Pressable
-          accessible={false}
-          disabled={!ctx.onHold}
-          onLongPress={() => ctx.onHold?.({ text: b.text })}
+        <RightClick
+          onMenu={ctx.onHold && (() => ctx.onHold!({ text: b.text }))}
         >
-          <Markdown text={b.text} cursor={b.streaming ? ' ▍' : undefined} />
-        </Pressable>
+          <Pressable
+            accessible={false}
+            disabled={!ctx.onHold}
+            onLongPress={() => ctx.onHold?.({ text: b.text })}
+          >
+            <Markdown text={b.text} cursor={b.streaming ? ' ▍' : undefined} />
+          </Pressable>
+        </RightClick>
       );
     case 'error':
       return (
