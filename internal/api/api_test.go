@@ -265,6 +265,8 @@ func TestTaskEndpoints(t *testing.T) {
 			t.Fatalf("message: %d", code)
 		}
 	}
+	// A turn that starts while plan mode is on asks to leave it and waits; the modes below are switched on an idle task.
+	e.wait(t, task.ID, protocol.TaskIdle)
 	var updated protocol.Task
 	if code := e.do(t, "PUT", "/v1/tasks/"+task.ID+"/permission_mode", protocol.SetPermissionModeRequest{PermissionMode: protocol.PermissionAuto}, &updated); code != 200 || updated.PermissionMode != protocol.PermissionAuto {
 		t.Fatalf("mode: %d %+v", code, updated)
