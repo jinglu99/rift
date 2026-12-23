@@ -50,6 +50,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `desktop/` | Electron Forge + Vite + React + Tailwind |
 | `desktop/src/web` | 网页版的 `window.rift` 实现（fetch、事件流、终端 WebSocket、浏览器通知），界面复用桌面端渲染进程代码（决策 0076、0077） |
 | `mobile/` | Expo + expo-router；另见 `mobile/AGENTS.md` |
+| `mobile/src/layout` | 手机端按窗口宽度分栏、列表收起、界面重建后恢复所在页面（决策 0145） |
 | `mobile/native/riftbind` | gomobile 绑定入口，把 `internal/mobilenode` 包成 Android 库（决策 0027） |
 | `shared/` | 桌面和手机共用的纯 TS：协议类型、状态归约、格式化；不能引用 Node、Electron、React Native 或任何 npm 包（决策 0024） |
 | `test/integration` | 集成测试：编译真实 riftd 并经本地 socket 调用 |
