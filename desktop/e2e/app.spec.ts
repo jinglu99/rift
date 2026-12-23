@@ -1488,8 +1488,10 @@ test('a new task can start in its own worktree from a chosen branch, and archivi
   await dialog.getByRole('button', { name: '归档并删除' }).click();
   await expect(dialog).toHaveCount(0);
   await expect.poll(() => fs.existsSync(dir)).toBe(false);
-  // Nothing was committed on top of dev, so the branch goes too (decision 0138).
-  expect(git(workdir, 'branch', '--list', 'rift/new').toString()).toBe('');
+  // Nothing was committed on top of dev, so the branch goes too (decision 0138), a moment after the folder.
+  await expect
+    .poll(() => git(workdir, 'branch', '--list', 'rift/new').toString())
+    .toBe('');
 });
 
 test('a chat forks straight into a new chat that shares its folder, as /branch does', async () => {
