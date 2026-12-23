@@ -33,40 +33,27 @@ const card = (
   items,
 });
 
+const group = (key: string, steps: Step[]): Block => ({
+  kind: 'steps',
+  key,
+  steps,
+  rows: steps,
+});
+
 describe('backgroundList', () => {
   it('lists background steps and sub-agents in order, nested ones too', () => {
     const items: Block[] = [
       { kind: 'user', key: '0', text: 'hi' },
-      {
-        kind: 'steps',
-        key: '1',
-        steps: [
-          step('1', { command: 'ls' }),
-          step(
-            '2',
-            { command: 'npm run dev', description: '启动开发服务器' },
-            true,
-          ),
-        ],
-      },
-      card('3', [
-        {
-          kind: 'steps',
-          key: '4',
-          steps: [step('4', { command: 'sleep 9' }, true)],
-        },
+      group('1', [
+        step('1', { command: 'ls' }),
+        step(
+          '2',
+          { command: 'npm run dev', description: '启动开发服务器' },
+          true,
+        ),
       ]),
-      card(
-        '5',
-        [
-          {
-            kind: 'steps',
-            key: '6',
-            steps: [step('6', { command: 'x' }, true)],
-          },
-        ],
-        true,
-      ),
+      card('3', [group('4', [step('4', { command: 'sleep 9' }, true)])]),
+      card('5', [group('6', [step('6', { command: 'x' }, true)])], true),
     ];
     expect(backgroundList(items).map((e) => [e.kind, e.key, e.label])).toEqual([
       ['step', '2', '启动开发服务器'],
@@ -80,19 +67,13 @@ describe('backgroundList', () => {
 
   it('falls back to the tool name when a step has no description or command', () => {
     const items: Block[] = [
-      {
-        kind: 'steps',
-        key: '1',
-        steps: [{ ...step('1', { command: '  ' }, true), tool: 'Monitor' }],
-      },
+      group('1', [{ ...step('1', { command: '  ' }, true), tool: 'Monitor' }]),
     ];
     expect(backgroundList(items)[0].label).toBe('Monitor');
   });
 
   it('is empty when nothing ran in the background', () => {
-    expect(
-      backgroundList([{ kind: 'steps', key: '1', steps: [step('1', {})] }]),
-    ).toEqual([]);
+    expect(backgroundList([group('1', [step('1', {})])])).toEqual([]);
   });
 });
 

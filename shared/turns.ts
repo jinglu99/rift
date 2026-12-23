@@ -89,14 +89,14 @@ export function turnEnds(
 }
 
 // endedSteps lists the groups of steps whose turn is over, so that what the reader opened in them
-// folds. Everything up to the newest turn end is over; a group counts by its newest step, so one
+// folds. Everything up to the newest turn end is over; a group counts by its newest row, so one
 // the agent goes on with afterwards belongs to the turn that is still running.
 export function endedSteps(items: Block[], ended: TurnEnd[]): Set<string> {
   const last = ended[ended.length - 1]?.endSeq ?? -1;
   return new Set(
     items.flatMap((b) => {
       if (b.kind !== 'steps') return [];
-      const newest = Math.max(...b.steps.map((s) => Number(s.key)));
+      const newest = Math.max(...b.rows.map((r) => Number(r.key)));
       return newest <= last ? [b.key] : [];
     }),
   );

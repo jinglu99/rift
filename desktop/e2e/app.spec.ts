@@ -956,6 +956,23 @@ test('forks into a new git worktree that carries the uncommitted changes and sit
   expect(git('status', '--porcelain').toString()).toBe('?? draft.txt\n');
 });
 
+test('folds thinking between steps into their one line', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '[[thinksteps]]');
+  const feed = page.locator('.feed');
+  const line = feed.locator('.tool-group > summary .n');
+  await expect(line).toHaveText('思考中', { timeout: 10_000 });
+  await expect(page.locator('.cthink')).toBeVisible();
+  await expect(page.getByText('都看过了')).toBeVisible({ timeout: 10_000 });
+  await expect(line).toHaveText('运行了 2 条命令，思考 3 次');
+  await expect(feed.getByText('思考过程')).toHaveCount(3);
+  await expect(feed.getByText('思考过程').first()).toBeHidden();
+  await line.click();
+  await feed.getByText('思考过程').nth(1).click();
+  await expect(feed.getByText('再跑测试')).toBeVisible();
+});
+
 test('says it is thinking, folds the thinking and opens steps in the right sidebar', async () => {
   rig = await launch();
   const { page } = rig;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentCard, Block } from '../../../shared/state';
+import type { AgentCard, Block, Step } from '../../../shared/state';
 import { agentList, currentStep, findAgent } from './agents';
 
 const card = (key: string, items: Block[] = []): AgentCard => ({
@@ -83,21 +83,24 @@ describe('currentStep', () => {
     state: done ? ('done' as const) : ('running' as const),
   });
 
+  const group = (key: string, steps: Step[]): Block => ({
+    kind: 'steps',
+    key,
+    steps,
+    rows: steps,
+  });
+
   it('is the unfinished last step', () => {
     expect(
-      currentStep([
-        { kind: 'steps', key: '1', steps: [step('a', true), step('b', false)] },
-      ])?.key,
+      currentStep([group('1', [step('a', true), step('b', false)])])?.key,
     ).toBe('b');
   });
 
   it('is null when the last step finished or the sub-agent is talking', () => {
-    expect(
-      currentStep([{ kind: 'steps', key: '1', steps: [step('a', true)] }]),
-    ).toBeNull();
+    expect(currentStep([group('1', [step('a', true)])])).toBeNull();
     expect(
       currentStep([
-        { kind: 'steps', key: '1', steps: [step('a', false)] },
+        group('1', [step('a', false)]),
         { kind: 'say', key: '2', text: '…', streaming: true },
       ]),
     ).toBeNull();

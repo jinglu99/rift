@@ -240,6 +240,10 @@ describe('endedSteps', () => {
         ev('tool_call', 6, { tool: 'Read', tool_use_id: 'u3', input: {} }),
       ]),
     ).toEqual([]);
+    seq = 0;
+    expect(
+      over([...run(), ev('turn_done', 5), ev('thinking', 6, { text: '想' })]),
+    ).toEqual([]);
   });
 });
 

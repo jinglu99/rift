@@ -15,7 +15,7 @@ export function findDetail(items: Block[], key: string): DetailItem | null {
   for (const b of items) {
     if (b.kind === 'think' && b.key === key) return b;
     if (b.kind === 'steps') {
-      const s = b.steps.find((x) => x.key === key);
+      const s = b.rows.find((x) => x.key === key);
       if (s) return s;
     }
     if (b.kind === 'agent') {

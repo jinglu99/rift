@@ -14,6 +14,9 @@ import {
   requestDetail,
   requestField,
   resolvedText,
+  groupLine,
+  loneStep,
+  type StepGroup,
   stepsSummary,
   toolLabel,
   type State,
@@ -703,7 +706,7 @@ describe('conversation', () => {
     ]);
     const g = steps[0] as Extract<(typeof steps)[number], { kind: 'steps' }>;
     expect(stepsSummary(g.steps)).toBe(
-      '运行了 1 条命令，搜索 1 次，编辑 1 处，写入 1 个文件，访问 1 次网页，其他 1 步',
+      '运行了 1 条命令，搜索 1 次，编辑 1 处，写入 1 个文件，访问 1 次网页，使用 1 个技能',
     );
   });
 
@@ -1075,7 +1078,8 @@ describe('conversation', () => {
     ];
     for (const [name, rest] of cases) {
       const b = conversation([ev('thinking_delta', { text: '想' }), ...rest]);
-      expect(b[0], name).toMatchObject({
+      const at = b[0].kind === 'steps' ? b[0].rows[0] : b[0];
+      expect(at, name).toMatchObject({
         kind: 'think',
         text: '想',
         streaming: false,
@@ -1095,6 +1099,94 @@ describe('conversation', () => {
       { kind: 'think', text: '子', streaming: true },
     ]);
   });
+
+  // What models that think out loud send: a thought before nearly every step.
+  const thoughtful = [
+    ev('user_message', { text: '查一下' }),
+    ev('thinking', { text: '先看' }),
+    call('u1', 'Bash', { command: 'ls' }),
+    result('u1', 'a'),
+    ev('thinking', { text: '再看' }),
+    call('u2', 'Skill', { skill: 'x' }),
+    result('u2', 'b'),
+    ev('thinking', { text: '够了' }),
+  ];
+  const groupOf = (b: Block) => b as StepGroup;
+
+  it('folds thinking and the steps around it into one group, in order', () => {
+    const b = conversation([
+      ...thoughtful,
+      ev('assistant_text', { text: '好' }),
+    ]);
+    expect(b.map((x) => x.kind)).toEqual(['user', 'steps', 'say']);
+    const g = groupOf(b[1]);
+    expect(g.rows.map((r) => (r.kind === 'think' ? r.text : r.id))).toEqual([
+      '先看',
+      'u1',
+      '再看',
+      'u2',
+      '够了',
+    ]);
+    expect(g.steps.map((s) => s.id)).toEqual(['u1', 'u2']);
+    expect(g.key).toBe(g.rows[0].key);
+    expect(groupLine(g, '/w')).toBe(
+      '运行了 1 条命令，使用 1 个技能，思考 3 次',
+    );
+  });
+
+  it('says on that one line what the agent is doing now', () => {
+    const line = (...more: Event[]) => {
+      const b = conversation([...thoughtful, ...more]);
+      return groupLine(groupOf(b[1]), '/w');
+    };
+    expect(line(ev('thinking_delta', { text: '还' }))).toBe('思考中');
+    expect(line(call('u3', 'Bash', { command: 'pwd' }))).toBe('运行 pwd');
+    expect(
+      line(
+        call('u3', 'Bash', { command: 'pwd' }),
+        ev('status', { status: 'interrupted' }),
+      ),
+    ).toBe('运行了 2 条命令，使用 1 个技能，思考 3 次');
+  });
+
+  it('names a single step instead of counting it', () => {
+    const one = [
+      ev('thinking', { text: '看' }),
+      call('u1', 'Bash', { command: 'ls' }),
+      result('u1', 'a'),
+    ];
+    const g = groupOf(conversation(one)[0]);
+    expect([groupLine(g, '/w'), loneStep(g)?.id]).toEqual(['运行 ls', 'u1']);
+    const on = groupOf(
+      conversation([...one, ev('thinking_delta', { text: '再' })])[0],
+    );
+    expect([groupLine(on, '/w'), loneStep(on)]).toEqual(['思考中', null]);
+  });
+
+  it('never folds a reply, a question, a plan or a sub-agent in', () => {
+    const kinds = (...mid: Event[]) =>
+      conversation([
+        ...thoughtful,
+        ...mid,
+        ev('thinking', { text: '接着' }),
+        call('u9', 'Bash', { command: 'ls' }),
+      ]).map((b) => (b.kind === 'steps' ? b.rows.length : b.kind));
+    expect(kinds(ev('assistant_text', { text: '说一句' }))).toEqual([
+      'user',
+      5,
+      'say',
+      2,
+    ]);
+    expect(kinds(call('q', 'AskUserQuestion', {}))).toEqual(['user', 5, 1, 2]);
+    expect(kinds(call('a', 'Agent', {}))).toEqual(['user', 5, 'agent', 2]);
+    // The thought before a question stays apart from it: the question must not be hidden in a fold.
+    expect(
+      conversation([
+        ev('thinking', { text: '问' }),
+        call('q', 'AskUserQuestion', {}),
+      ]).map((b) => b.kind),
+    ).toEqual(['think', 'steps']);
+  });
 });
 
 describe('awaitingReply', () => {
@@ -1113,6 +1205,16 @@ describe('awaitingReply', () => {
         true,
       ],
       ['after a thought', [ev('thinking', { text: '想' })], 'running', true],
+      [
+        'thinking streaming after a step',
+        [
+          ev('tool_call', { tool: 'Bash', tool_use_id: 'u1' }),
+          ev('tool_result', { tool_use_id: 'u1', text: 'ok' }),
+          ev('thinking_delta', { text: '想' }),
+        ],
+        'running',
+        false,
+      ],
       ['reply streaming', [ev('text_delta', { text: '好' })], 'running', false],
       [
         'thinking streaming',

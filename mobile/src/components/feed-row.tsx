@@ -9,13 +9,16 @@ import {
   type AgentCard,
   type Block,
   editDiff,
+  groupLine,
   type InitBlock,
   isLive,
+  loneStep,
   type RunState,
   runText,
   type Step,
-  stepsSummary,
+  type StepGroup,
   type ThinkBlock,
+  thinkingIn,
   toolLabel,
 } from '@shared/state';
 import { type ReactNode, useLayoutEffect, useState } from 'react';
@@ -86,9 +89,7 @@ function BlockRow({ block: b, ctx }: { block: Block; ctx: Ctx }) {
         <Text style={[styles.note, { color: c.textTertiary }]}>{b.text}</Text>
       );
     case 'steps':
-      return (
-        <StepsRow steps={b.steps} ended={!!ctx.ended?.has(b.key)} ctx={ctx} />
-      );
+      return <StepsRow group={b} ended={!!ctx.ended?.has(b.key)} ctx={ctx} />;
     case 'agent':
       return <AgentRow card={b} ctx={ctx} />;
     case 'init':
@@ -242,35 +243,50 @@ function useFold(ended?: boolean) {
   return [open, setOpen] as const;
 }
 
-// StepsRow folds consecutive tool calls into one line; a lone step is shown as itself.
+// StepsRow folds the steps between two replies, and the thinking around them, into one line; a lone step is shown as
+// itself.
 function StepsRow({
-  steps,
+  group,
   ended,
   ctx,
 }: {
-  steps: Step[];
+  group: StepGroup;
   ended?: boolean;
   ctx: Ctx;
 }) {
   const c = usePalette();
   const [open, setOpen] = useFold(ended);
-  if (steps.length === 1)
+  const { steps, rows } = group;
+  if (rows.length === 1)
     return <StepRow step={steps[0]} ended={ended} ctx={ctx} />;
-  const current = steps[steps.length - 1];
   const live = steps.filter((s) => isLive(s.state)).length;
+  const lone = loneStep(group);
   return (
     <View style={styles.tool}>
       <Head
         open={open}
         canOpen
         onToggle={() => setOpen(!open)}
-        label={
-          current.state === 'running'
-            ? toolLabel(current.tool, current.input, ctx.workdir)
-            : stepsSummary(steps)
-        }
+        label={groupLine(group, ctx.workdir)}
       >
-        {live > 0 && (
+        {thinkingIn(group) && live === 0 && (
+          <ActivityIndicator size="small" color={c.textTertiary} />
+        )}
+        {lone && (
+          <>
+            <Text style={[styles.meta, { color: c.textTertiary }]}>
+              思考 {rows.length - 1} 次
+            </Text>
+            {lone.denied ? (
+              <Text style={[styles.meta, { color: colors.status.error }]}>
+                {lone.denied}
+              </Text>
+            ) : (
+              <RunStatus state={lone.state} />
+            )}
+          </>
+        )}
+        {!lone && live > 0 && (
           <>
             <Text style={[styles.meta, { color: c.textTertiary }]}>
               {live} 个运行中
@@ -281,9 +297,13 @@ function StepsRow({
       </Head>
       {open && (
         <View style={[styles.sub, { borderLeftColor: c.separator }]}>
-          {steps.map((s) => (
-            <StepRow key={s.key} step={s} ended={ended} ctx={ctx} />
-          ))}
+          {rows.map((r) =>
+            r.kind === 'think' ? (
+              <ThinkRow key={r.key} block={r} />
+            ) : (
+              <StepRow key={r.key} step={r} ended={ended} ctx={ctx} />
+            ),
+          )}
         </View>
       )}
     </View>

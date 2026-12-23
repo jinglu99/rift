@@ -1069,7 +1069,8 @@ button.sec:hover {
 .think .n {
   color: var(--color-ink-2);
 }
-.think.on .n {
+.think.on .n,
+.tool-group > summary .n.on {
   background: linear-gradient(
     90deg,
     var(--color-ink-3) 0%,

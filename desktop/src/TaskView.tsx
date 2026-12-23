@@ -114,7 +114,10 @@ import {
   type RunState,
   runText,
   type Step,
-  stepsSummary,
+  groupLine,
+  loneStep,
+  type StepGroup,
+  thinkingIn,
   type ThinkBlock,
   toolLabel,
 } from '../../shared/state';
@@ -360,20 +363,22 @@ function StepRow({
   );
 }
 
-// StepsRow folds consecutive tool calls into one line; a lone step is shown as itself.
+// StepsRow folds the steps between two replies, and the thinking around them, into one line; a lone step is shown as
+// itself.
 function StepsRow({
-  steps,
+  group,
   ended,
   workdir,
   onStep,
 }: {
-  steps: Step[];
+  group: StepGroup;
   ended?: boolean;
   workdir: string;
   onStep: OnStep;
 }) {
   const ref = useFoldOnEnd(ended);
-  if (steps.length === 1)
+  const { steps, rows } = group;
+  if (rows.length === 1)
     return (
       <StepRow
         step={steps[0]}
@@ -382,19 +387,37 @@ function StepsRow({
         onStep={onStep}
       />
     );
-  const current = steps[steps.length - 1];
   const tools = new Set(steps.map((s) => s.tool));
   const live = steps.filter((s) => isLive(s.state)).length;
+  const lone = loneStep(group);
   return (
     <details className="tool tool-group" ref={ref}>
       <summary>
-        <Icon name={tools.size === 1 ? toolIcon(current.tool) : 'tool'} />
-        <span className="n grow">
-          {current.state === 'running'
-            ? toolLabel(current.tool, current.input, workdir)
-            : stepsSummary(steps)}
+        <Icon
+          name={
+            thinkingIn(group)
+              ? 'brain'
+              : tools.size === 1
+                ? toolIcon(steps[0].tool)
+                : 'tool'
+          }
+        />
+        <span className={`n grow${thinkingIn(group) ? ' on' : ''}`}>
+          {groupLine(group, workdir)}
         </span>
-        {live > 0 && (
+        {lone && (
+          <>
+            <span className="cnt tnum">思考 {rows.length - 1} 次</span>
+            {lone.denied ? (
+              <span className="denied" title={lone.denied}>
+                {lone.denied}
+              </span>
+            ) : (
+              <RunStatus state={lone.state} />
+            )}
+          </>
+        )}
+        {!lone && live > 0 && (
           <>
             <span className="cnt tnum">{live} 个运行中</span>
             <span className="spin" aria-label="进行中" />
@@ -403,15 +426,19 @@ function StepsRow({
         <Icon name="chevron" />
       </summary>
       <div className="sub">
-        {steps.map((s) => (
-          <StepRow
-            key={s.key}
-            step={s}
-            ended={ended}
-            workdir={workdir}
-            onStep={onStep}
-          />
-        ))}
+        {rows.map((r) =>
+          r.kind === 'think' ? (
+            <ThinkRow key={r.key} block={r} />
+          ) : (
+            <StepRow
+              key={r.key}
+              step={r}
+              ended={ended}
+              workdir={workdir}
+              onStep={onStep}
+            />
+          ),
+        )}
       </div>
     </details>
   );
@@ -768,7 +795,7 @@ function BlockView({
       return (
         <StepsRow
           key={b.key}
-          steps={b.steps}
+          group={b}
           ended={ended?.has(b.key)}
           workdir={workdir}
           onStep={onStep}
@@ -1137,7 +1164,7 @@ export function TaskView(props: {
   };
   const last = items[items.length - 1];
   const waitingReply = awaitingReply(items, task.status);
-  const thinking = waitingReply || (last?.kind === 'think' && last.streaming);
+  const thinking = waitingReply || thinkingIn(last);
 
   const follow = useFollow(feedRef, items, task.id);
   const { stay } = follow;

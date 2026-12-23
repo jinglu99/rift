@@ -614,6 +614,29 @@ describe('folded conversation', () => {
     expect(screen.queryByLabelText('Agent 正在思考')).toBeNull();
   });
 
+  it('folds thinking between steps into their one line', async () => {
+    await running([
+      { type: 'thinking', text: '先看目录' },
+      {
+        type: 'tool_call',
+        tool: 'Bash',
+        tool_use_id: 'u1',
+        input: { command: 'ls' },
+      },
+      { type: 'tool_result', tool_use_id: 'u1', text: 'a.go' },
+      { type: 'thinking', text: '够了' },
+      { type: 'assistant_text', text: '看完了' },
+    ]);
+    expect(screen.queryByText('思考过程')).toBeNull();
+    expect(screen.getByText('思考 2 次')).toBeOnTheScreen();
+    expect(screen.getByText('✓ 已完成')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('运行 ls'));
+    expect(screen.getAllByText('运行 ls')).toHaveLength(2);
+    expect(screen.getAllByText('思考过程')).toHaveLength(2);
+    await fireEvent.press(screen.getAllByText('思考过程')[0]);
+    expect(screen.getByText('先看目录')).toBeOnTheScreen();
+  });
+
   it('renders replies as Markdown', async () => {
     await running([{ type: 'assistant_text', text: '## 结论\n\n- **一**' }]);
     expect(screen.getByRole('header')).toHaveTextContent('结论');

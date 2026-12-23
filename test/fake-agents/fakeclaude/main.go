@@ -26,6 +26,7 @@
 //	[[enterplan]]       calls EnterPlanMode; with a PreToolUse hook registered for it the hook is asked first and an "ask"
 //	                    answer turns into a can_use_tool request, without one it enters plan mode at once (as Claude does)
 //	[[think]]           thinks out loud in four slow deltas (800ms apart), closes the thinking block, then replies
+//	[[thinksteps]]      thinks before each of two commands and before the reply, pausing in each thought
 //	[[steps [ms]]]      runs a few tools without asking, waits <ms> after them, then replies in Markdown
 //	[[subagent]]        runs an Agent call whose sub-agent runs a command and reports back
 //	[[nested]]          runs a sub-agent that starts its own sub-agent, which fails
@@ -836,6 +837,19 @@ func (f *fake) turn(text string) {
 		f.emit(map[string]any{"type": "assistant", "session_id": f.session, "parent_tool_use_id": nil,
 			"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "thinking", "thinking": strings.Join(parts, ""), "signature": "sig"}}}})
 		f.reply("想好了：查询从下一条开始")
+	case text == "[[thinksteps]]":
+		think := func(s string) {
+			f.thinkDelta(s)
+			time.Sleep(700 * time.Millisecond)
+			f.emit(map[string]any{"type": "assistant", "session_id": f.session, "parent_tool_use_id": nil,
+				"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "thinking", "thinking": s, "signature": "sig"}}}})
+		}
+		think("先看目录")
+		f.quietTool("", "Bash", map[string]any{"command": "ls"}, "README.md")
+		think("再跑测试")
+		f.quietTool("", "Bash", map[string]any{"command": "go test ./..."}, "ok")
+		think("可以回答了")
+		f.reply("都看过了")
 	case text == "[[steps]]", strings.HasPrefix(text, "[[steps "):
 		f.quietTool("", "Bash", map[string]any{"command": "go vet ./...\necho 第二行"}, "vet ok")
 		f.quietTool("", "Bash", map[string]any{"command": "go test ./..."}, "ok  rift/internal")

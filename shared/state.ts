@@ -376,10 +376,19 @@ export type ThinkBlock = {
   streaming: boolean;
 };
 
+// StepGroup is what the agent did between two things it said: rows holds its steps and the thinking around them in
+// order, steps only the former. There is always a step; thinking without any stays a block of its own.
+export type StepGroup = {
+  kind: 'steps';
+  key: string;
+  steps: Step[];
+  rows: (Step | ThinkBlock)[];
+};
+
 export type Block =
   | Exclude<FeedItem, { kind: 'tool' }>
   | ThinkBlock
-  | { kind: 'steps'; key: string; steps: Step[] }
+  | StepGroup
   | AgentCard
   | InitBlock;
 
@@ -399,7 +408,40 @@ const agentTools = new Set(['Agent', 'Task']);
 const standalone = (tool: string) =>
   tool === askTool || tool === planTool || tool === enterPlanTool;
 
-// conversation is feed with consecutive tool calls folded into groups and each sub-agent's
+// addThought puts a thought with the steps before it: models that think out loud do so before nearly every step, and
+// none would fold if each thought set them apart (decision 0139).
+function addThought(items: Block[], t: ThinkBlock) {
+  const last = items[items.length - 1];
+  if (last?.kind === 'steps' && !standalone(last.steps[0].tool))
+    last.rows.push(t);
+  else items.push(t);
+}
+
+// addStep puts a step with those before it, and with the thinking that led to the first of them.
+function addStep(items: Block[], step: Step) {
+  const alone = standalone(step.tool);
+  const last = items[items.length - 1];
+  if (last?.kind === 'steps' && !alone && !standalone(last.steps[0].tool)) {
+    last.steps.push(step);
+    last.rows.push(step);
+    return;
+  }
+  const led: ThinkBlock[] = [];
+  while (!alone) {
+    const t = items[items.length - 1];
+    if (t?.kind !== 'think') break;
+    led.unshift(t);
+    items.pop();
+  }
+  items.push({
+    kind: 'steps',
+    key: led[0]?.key ?? step.key,
+    steps: [step],
+    rows: [...led, step],
+  });
+}
+
+// conversation is feed with the steps between two replies folded into groups and each sub-agent's
 // events (marked by parent_tool_use_id) moved into its card, the way the desktop shows them.
 export function conversation(events: Event[]): Block[] {
   type Box = {
@@ -474,7 +516,7 @@ export function conversation(events: Event[]): Block[] {
         const b = boxOf(e);
         if (!b.think) {
           b.think = { kind: 'think', key: key(e), text: '', streaming: true };
-          b.items.push(b.think);
+          addThought(b.items, b.think);
         }
         b.think.text += e.text ?? '';
         break;
@@ -483,7 +525,7 @@ export function conversation(events: Event[]): Block[] {
         const b = boxOf(e);
         if (b.think) b.think.text = e.text ?? '';
         else
-          b.items.push({
+          addThought(b.items, {
             kind: 'think',
             key: key(e),
             text: e.text ?? '',
@@ -557,14 +599,7 @@ export function conversation(events: Event[]): Block[] {
             input,
             state: 'running',
           };
-          const last = b.items[b.items.length - 1];
-          if (
-            last?.kind === 'steps' &&
-            !standalone(tool) &&
-            !standalone(last.steps[last.steps.length - 1].tool)
-          )
-            last.steps.push(step);
-          else b.items.push({ kind: 'steps', key: key(e), steps: [step] });
+          addStep(b.items, step);
           if (id) {
             calls.set(id, step);
             runs.set(id, {
@@ -717,6 +752,12 @@ function runState(
   return 'running';
 }
 
+// thinkingIn says the agent is thinking in this block right now, on its own or among its steps.
+export function thinkingIn(b: Block | undefined): boolean {
+  const last = b?.kind === 'steps' ? b.rows[b.rows.length - 1] : b;
+  return last?.kind === 'think' && last.streaming;
+}
+
 // awaitingReply: the agent is working on its answer and nothing on screen shows it yet: no reply
 // or thought streaming, no step, sub-agent or init script running, no request waiting for the user.
 export function awaitingReply(items: Block[], status: Task['status']): boolean {
@@ -727,7 +768,9 @@ export function awaitingReply(items: Block[], status: Task['status']): boolean {
     case 'think':
       return !last.streaming;
     case 'steps':
-      return !last.steps.some((s) => s.state === 'running');
+      return (
+        !thinkingIn(last) && !last.steps.some((s) => s.state === 'running')
+      );
     case 'agent':
     case 'init':
       return last.state !== 'running';
@@ -765,10 +808,11 @@ const stepKinds: [(tool: string) => boolean, (n: number) => string][] = [
   ],
   [(t) => t === 'Write', (n) => `写入 ${n} 个文件`],
   [(t) => t === 'WebFetch' || t === 'WebSearch', (n) => `访问 ${n} 次网页`],
+  [(t) => t === 'Skill', (n) => `使用 ${n} 个技能`],
 ];
 
-// stepsSummary is the one line a folded group of steps shows, counted by kind.
-export function stepsSummary(steps: Step[]): string {
+// stepsSummary counts steps by kind, and the thoughts between them.
+export function stepsSummary(steps: Step[], thoughts = 0): string {
   const counts = stepKinds.map(() => 0);
   let other = 0;
   let denied = 0;
@@ -782,8 +826,24 @@ export function stepsSummary(steps: Step[]): string {
     .map(([, say], i) => (counts[i] ? say(counts[i]) : ''))
     .filter(Boolean);
   if (other) parts.push(`其他 ${other} 步`);
+  if (thoughts) parts.push(`思考 ${thoughts} 次`);
   if (denied) parts.push(`${denied} 步被拒绝`);
   return parts.join('，');
+}
+
+// loneStep is the only step of a group, unless the agent is thinking after it.
+export const loneStep = (g: StepGroup): Step | null =>
+  g.steps.length === 1 && !thinkingIn(g) ? g.steps[0] : null;
+
+// groupLine is the one line a folded group shows: what the agent is doing in it now, else what it did. A single step
+// says more than its count; what it came to and the thinking around it are shown beside it (loneStep).
+export function groupLine(g: StepGroup, workdir: string): string {
+  if (thinkingIn(g)) return '思考中';
+  const last = g.rows[g.rows.length - 1];
+  const now =
+    last.kind === 'tool' && last.state === 'running' ? last : loneStep(g);
+  if (now) return toolLabel(now.tool, now.input, workdir);
+  return stepsSummary(g.steps, g.rows.length - g.steps.length);
 }
 
 // Events that are not output of the turn, so they leave a retry notice standing.
