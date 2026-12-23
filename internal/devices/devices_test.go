@@ -185,6 +185,9 @@ func TestProxy(t *testing.T) {
 		{http.MethodDelete, "/v1/workdirs"},
 		{http.MethodGet, "/v1/chat-root"},
 		{http.MethodPut, "/v1/chat-root"},
+		{http.MethodGet, "/v1/worktree-root"},
+		{http.MethodPut, "/v1/worktree-root"},
+		{http.MethodGet, "/v1/worktree-options"},
 		// The owner edits a saved provider there and probes it with the key kept there (decision 0110).
 		{http.MethodPut, "/v1/providers/p_1"},
 		{http.MethodDelete, "/v1/providers/p_1"},
@@ -208,6 +211,8 @@ func TestProxy(t *testing.T) {
 		{http.MethodGet, "/v1/devices/d_Nope/v1/info", 404},
 		{http.MethodPost, "/v1/devices/d_B/v1/chat-root", 404},
 		{http.MethodDelete, "/v1/devices/d_B/v1/chat-root", 404},
+		{http.MethodDelete, "/v1/devices/d_B/v1/worktree-root", 404},
+		{http.MethodPost, "/v1/devices/d_B/v1/worktree-options", 404},
 		{http.MethodDelete, "/v1/devices/d_B/v1/device-settings", 404},
 		{http.MethodPost, "/v1/devices/d_B/v1/device-settings", 404},
 		{http.MethodPost, "/v1/devices/d_B/v1/folders", 404},

@@ -149,7 +149,10 @@ func forwardable(method, path string) bool {
 	case path == "/v1/workdirs":
 		// Adding and removing a project; the peer lets only its owner through (decisions 0105, 0111).
 		return method == http.MethodGet || method == http.MethodPost || method == http.MethodDelete
-	case path == "/v1/chat-root", path == "/v1/device-settings":
+	case path == "/v1/worktree-options":
+		// What the new-task page offers for a project there (decision 0122).
+		return method == http.MethodGet
+	case path == "/v1/chat-root", path == "/v1/worktree-root", path == "/v1/device-settings":
 		// Looking after that device from here; the peer lets only its owner through (decision 0111).
 		return method == http.MethodGet || method == http.MethodPut
 	case path == "/v1/providers":

@@ -96,6 +96,18 @@ func TestDeviceSettingsFromAnotherDevice(t *testing.T) {
 	if code := bd.do("GET", "/v1/chat-root", nil, &root); code != 200 || root.Path != chats {
 		t.Fatalf("B still uses the old chat folder: %d %+v", code, root)
 	}
+	// So does where B puts new worktrees.
+	treesDir := filepath.Join(bd.home(), "elsewhere", "trees")
+	if err := os.MkdirAll(treesDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var trees protocol.WorktreeRoot
+	if code := a.do("PUT", viaA+"/v1/worktree-root", protocol.SetWorktreeRootRequest{Path: treesDir}, &trees); code != 200 || trees.Path != treesDir || trees.Default {
+		t.Fatalf("move the worktree folder from A: %d %+v", code, trees)
+	}
+	if code := bd.do("GET", "/v1/worktree-root", nil, &trees); code != 200 || trees.Path != treesDir {
+		t.Fatalf("B still uses the old worktree folder: %d %+v", code, trees)
+	}
 	// A folder B cannot write into is refused on the spot with the reason; the setting stays where it was.
 	if os.Geteuid() != 0 {
 		locked := filepath.Join(bd.home(), "locked")
