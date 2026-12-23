@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { type Socket, TerminalClient, type TerminalEvent } from './terminal';
+import {
+  type Socket,
+  TerminalClient,
+  type TerminalEvent,
+} from '../../shared/terminal';
 
 type Handlers = Record<string, ((...a: never[]) => void)[]>;
 

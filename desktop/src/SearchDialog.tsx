@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
-import { asked, type DeviceResult, highlight, merge } from './search';
+import {
+  asked,
+  type DeviceResult,
+  highlight,
+  merge,
+} from '../../shared/search';
 import { taskKey } from '../../shared/state';
 import { taskPlace } from '../../shared/chat';
 import type { Place } from '../../shared/sameproject';

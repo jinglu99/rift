@@ -17,7 +17,7 @@ import {
   reposSummary,
   SORT_KEY,
   withBase,
-} from './groupworktree';
+} from '../../shared/groupworktree';
 
 const opts: WorktreeOptions = {
   ok: true,

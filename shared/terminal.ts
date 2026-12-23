@@ -1,4 +1,4 @@
-import type { TerminalMessage } from '../../shared/types';
+import type { TerminalMessage } from './types';
 
 // What the renderer hears about one open terminal panel (decision 0058).
 export type TerminalEvent =

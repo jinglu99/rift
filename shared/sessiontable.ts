@@ -1,7 +1,7 @@
-import { chatFolderUsers } from '../../shared/chat';
-import { placeKey, type SameProject, taskDir } from '../../shared/sameproject';
-import { byName, CHATS, isPinned } from '../../shared/sessionlist';
-import { activeAt, dirName, type DeviceTask } from '../../shared/state';
+import { chatFolderUsers } from './chat';
+import { placeKey, type SameProject, taskDir } from './sameproject';
+import { byName, CHATS, isPinned } from './sessionlist';
+import { activeAt, dirName, type DeviceTask } from './state';
 
 // The settings page that lists every task to clean them up: which rows it shows, and what a button does to the picked
 // ones and says about it.

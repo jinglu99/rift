@@ -61,20 +61,24 @@ import {
   canSendMessage,
   hasUploading,
   readyAttachmentIds,
-} from './attachments';
+} from '../../shared/attachments';
 import { EnterPlanCard } from './EnterPlanCard';
 import { Icon, type IconName } from './Icon';
 import { useFollow } from './follow';
-import { jumpTarget } from './search';
+import { jumpTarget } from '../../shared/search';
 import { Markdown, MdImages, MdLinks } from './Markdown';
-import { cachedLoader, fileGeneration, imageLoader } from './mdimage';
+import {
+  cachedLoader,
+  fileGeneration,
+  imageLoader,
+} from '../../shared/mdimage';
 import { Menu } from './Menu';
-import { existsLoader } from './pathlinks';
+import { existsLoader } from '../../shared/pathlinks';
 import { isLocalUrl } from './panels/browser';
 import { isWeb } from './platform';
-import type { Reveal } from './panels/files';
+import type { Reveal } from '../../shared/files';
 import { agentList, currentStep, findAgent } from './panels/agents';
-import { backgroundList } from './panels/background';
+import { backgroundList } from '../../shared/background';
 import {
   type DetailItem,
   detailName,

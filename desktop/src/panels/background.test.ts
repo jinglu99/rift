@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentCard, Block, Step } from '../../../shared/state';
-import { backgroundList, startTime } from './background';
+import { backgroundList, startTime } from '../../../shared/background';
 
 const step = (
   key: string,

@@ -1,4 +1,4 @@
-import type { Note } from './notify';
+import type { Note } from '../../shared/notify';
 
 // Shows one system notification; onClick runs when the user clicks it.
 export type Notifier = (note: Note, onClick: () => void) => void;

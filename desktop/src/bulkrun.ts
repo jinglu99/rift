@@ -4,7 +4,11 @@ import { deleteReply, leftBehind } from '../../shared/deletion';
 import { placeKey } from '../../shared/sameproject';
 import type { DeviceTask } from '../../shared/state';
 import type { Rift } from './rift';
-import { type BulkPlan, bulkResult, type BulkVerb } from './sessiontable';
+import {
+  type BulkPlan,
+  bulkResult,
+  type BulkVerb,
+} from '../../shared/sessiontable';
 
 export type BulkCalls = Pick<Rift, 'deleteTask' | 'setArchived'>;
 

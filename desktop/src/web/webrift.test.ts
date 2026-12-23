@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Note } from '../notify';
+import type { Note } from '../../../shared/notify';
 import type { Connection } from '../rift';
 import { createWebRift, type WebDeps } from './webrift';
 

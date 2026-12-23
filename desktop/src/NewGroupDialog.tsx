@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Project } from '../../shared/types';
 import { FolderPicker } from './FolderPicker';
-import { addresses } from './groupworktree';
+import { addresses } from '../../shared/groupworktree';
 
 // Where riftd puts a group when no folder is picked.
 const usualPlace = '~/Rift/projects';

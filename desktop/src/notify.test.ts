@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DeviceTask } from '../../shared/state';
 import type { TaskStatus } from '../../shared/types';
-import { hiddenKey } from './hidden';
+import { hiddenKey } from '../../shared/hidden';
 import {
   type Context,
   ENABLED_KEY,
@@ -12,7 +12,7 @@ import {
   saveEnabled,
   setMuted,
   StatusWatcher,
-} from './notify';
+} from '../../shared/notify';
 
 function memory(init: Record<string, string> = {}) {
   const data = { ...init };

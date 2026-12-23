@@ -13,7 +13,11 @@ import ReactMarkdown, {
 } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { externalUrl, remarkTrimAddresses } from './links';
-import { attachmentId, type ImageLoader, projectImagePath } from './mdimage';
+import {
+  attachmentId,
+  type ImageLoader,
+  projectImagePath,
+} from '../../shared/mdimage';
 import {
   type ExistsLoader,
   type Kind,
@@ -21,7 +25,7 @@ import {
   pathRef,
   previewTitle,
   remarkPathLinks,
-} from './pathlinks';
+} from '../../shared/pathlinks';
 
 // external is true when the user asked for the system browser (Cmd, Ctrl, Shift or middle click).
 type Open = (url: string, external?: boolean) => void;

@@ -1,11 +1,14 @@
-import type { AttachmentData, UploadedAttachment } from './attachments';
+import type {
+  AttachmentData,
+  UploadedAttachment,
+} from '../../shared/attachments';
 import type { Reply } from './riftd';
 import type { DeviceNotice } from './hub';
 import type { Connection } from './stream';
 import type { DeleteOptions } from './routes';
 import type { PanelCommand } from './panels/command';
 import type { ServiceState } from './service';
-import type { TerminalEvent } from './terminal';
+import type { TerminalEvent } from '../../shared/terminal';
 import type {
   AgentInstallState,
   AgentKind,
@@ -404,7 +407,7 @@ export type Rift = {
   ): () => void;
 };
 
-import type { Note } from './notify';
+import type { Note } from '../../shared/notify';
 
 declare global {
   interface Window {

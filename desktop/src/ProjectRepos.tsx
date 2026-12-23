@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Project, ProjectRepo } from '../../shared/types';
 import type { Reply } from './riftd';
-import { addresses, downloading } from './groupworktree';
+import { addresses, downloading } from '../../shared/groupworktree';
 
 // useDownloads reads a device's projects again every two seconds while something downloads into the given one.
 export function useDownloads(

@@ -7,7 +7,7 @@ import {
   preview,
   revealFolders,
   sizeText,
-} from './files';
+} from '../../../shared/files';
 
 const file = (f: Partial<FileContent>): FileContent => ({
   path: 'a.txt',

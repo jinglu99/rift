@@ -37,7 +37,7 @@ import {
   sidebarWidth,
 } from './sidebarwidth';
 import { SearchDialog, type SearchScope } from './SearchDialog';
-import { loadHidden, setHidden, wholeProject } from './hidden';
+import { loadHidden, setHidden, wholeProject } from '../../shared/hidden';
 import {
   type Context,
   loadEnabled,
@@ -45,7 +45,7 @@ import {
   saveEnabled,
   setMuted,
   StatusWatcher,
-} from './notify';
+} from '../../shared/notify';
 import type { ProjectRef } from './Projects';
 import type { ServiceState } from './rift';
 import { useHistory } from './history';

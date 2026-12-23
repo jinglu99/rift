@@ -1,4 +1,4 @@
-import type { DirListing, FileContent } from '../../../shared/types';
+import type { DirListing, FileContent } from './types';
 
 // What the file browser knows about one directory; folders are read the first time they open.
 export type DirState =

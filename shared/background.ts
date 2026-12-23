@@ -1,4 +1,4 @@
-import type { AgentCard, Block, Step } from '../../../shared/state';
+import type { AgentCard, Block, Step } from './state';
 
 // A step or sub-agent that ran in the background; sub-agents carry the path that opens them.
 export type BackgroundEntry =

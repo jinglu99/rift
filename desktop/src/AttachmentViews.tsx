@@ -2,19 +2,21 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AttachmentRef } from '../../shared/types';
 import {
   type AttachmentData,
-  defaultClipboardName,
   type DraftAttachment,
   dropSent,
-  extractClipboardFiles,
-  extractDroppedFiles,
   isImageFile,
   MAX_ATTACHMENTS,
   remainingSlots,
   validateFileInput,
+} from '../../shared/attachments';
+import {
+  defaultClipboardName,
+  extractClipboardFiles,
+  extractDroppedFiles,
 } from './attachments';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
-import { gutter, sizeText } from './panels/files';
+import { gutter, sizeText } from '../../shared/files';
 import { newId } from './uuid';
 
 const previewCache = new Map<string, AttachmentData>();

@@ -37,7 +37,7 @@ import {
   undoOf,
   whereOffline,
   withWorktree,
-} from './sessiontable';
+} from '../../shared/sessiontable';
 
 // Rows drawn at first, and added each time the end comes into view.
 const page = 100;

@@ -23,7 +23,7 @@ import {
   canSendMessage,
   hasUploading,
   readyAttachmentIds,
-} from './attachments';
+} from '../../shared/attachments';
 import { Icon } from './Icon';
 import { PickMenu, type PickItem } from './PickMenu';
 import { AgentModelPicker } from './AgentModelPicker';
@@ -49,7 +49,7 @@ import {
   readChoice,
   readyRepos,
   rememberChoice,
-} from './groupworktree';
+} from '../../shared/groupworktree';
 import { NewGroupDialog } from './NewGroupDialog';
 import { useDownloads } from './ProjectRepos';
 import type { DeviceTask } from '../../shared/state';

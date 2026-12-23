@@ -5,7 +5,7 @@ import {
   matchCommands,
   shouldFetchCommands,
   slashKey,
-} from './slash';
+} from '../../shared/slash';
 
 // chat: a new chat with no folder yet; riftd reads its menu in the chat root.
 export type SlashTarget = {

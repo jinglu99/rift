@@ -1,4 +1,4 @@
-import type { Reveal } from './files';
+import type { Reveal } from '../../../shared/files';
 import { type PanelKind, type Panels, showPanel } from './state';
 
 // PanelCommand opens a panel at something: it goes to the panels beside the conversation, or to the task's own panel

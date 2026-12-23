@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { isLive } from '../../shared/state';
 import { Icon } from './Icon';
-import { type BackgroundEntry, startTime } from './panels/background';
+import { type BackgroundEntry, startTime } from '../../shared/background';
 
 const shown = 3;
 

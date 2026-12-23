@@ -24,7 +24,7 @@ import {
   sortNames,
   usable,
   withBase,
-} from './groupworktree';
+} from '../../shared/groupworktree';
 import { Icon } from './Icon';
 
 // WorktreeTray is the strip under the new-task box: whether the task gets its own worktree, the new branch's name, and

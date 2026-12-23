@@ -1,4 +1,4 @@
-import type { DirListing } from '../../shared/types';
+import type { DirListing } from './types';
 import { projectImagePath } from './mdimage';
 
 // A place in the project an agent reply points at (decision 0067).

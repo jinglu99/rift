@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { DirListing } from '../../shared/types';
-import { existsLoader, findPaths, pathRef, remarkPathLinks } from './pathlinks';
+import {
+  existsLoader,
+  findPaths,
+  pathRef,
+  remarkPathLinks,
+} from '../../shared/pathlinks';
 
 const W = '/w/proj';
 

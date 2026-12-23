@@ -6,7 +6,7 @@ import {
 } from 'electron';
 import type { PanelCommand } from './panels/command';
 import type { Rift } from './rift';
-import type { TerminalEvent } from './terminal';
+import type { TerminalEvent } from '../../shared/terminal';
 
 const rift: Rift = {
   platform: 'desktop',

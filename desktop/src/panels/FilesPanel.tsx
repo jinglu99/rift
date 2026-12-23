@@ -12,7 +12,7 @@ import {
   type Reveal,
   revealFolders,
   sizeText,
-} from './files';
+} from '../../../shared/files';
 
 type Where = { device: string; taskId: string };
 

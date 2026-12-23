@@ -1,5 +1,5 @@
-import type { Block } from '../../shared/state';
-import type { TaskSearchHit } from '../../shared/types';
+import type { Block } from './state';
+import type { TaskSearchHit } from './types';
 
 export type Segment = { text: string; mark: boolean };
 

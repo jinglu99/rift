@@ -5,7 +5,7 @@ import {
   matchCommands,
   shouldFetchCommands,
   slashKey,
-} from './slash';
+} from '../../shared/slash';
 
 const cmd = (name: string, description = '', argument_hint = '') => ({
   name,

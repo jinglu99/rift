@@ -6,7 +6,7 @@ import {
   fileGeneration,
   imageLoader,
   projectImagePath,
-} from './mdimage';
+} from '../../shared/mdimage';
 
 describe('projectImagePath', () => {
   it.each([

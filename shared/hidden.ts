@@ -1,4 +1,4 @@
-import { placeKey, type SameProject } from '../../shared/sameproject';
+import { placeKey, type SameProject } from './sameproject';
 
 // Projects hidden from the sidebar, kept only on this desktop (not in riftd) so other clients still show them.
 export const HIDDEN_KEY = 'rift.sidebar.hiddenProjects';

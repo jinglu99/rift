@@ -3,12 +3,12 @@ import {
   MAX_ATTACHMENTS,
   type UploadedAttachment,
   validateFileInput,
-} from '../attachments';
+} from '../../../shared/attachments';
 import { externalUrl } from '../links';
 import { checkNote, type Notifier } from '../notifier';
 import type { Connection, Rift, TerminalEvent } from '../rift';
 import type { Reply } from '../riftd';
-import { TerminalClient } from '../terminal';
+import { TerminalClient } from '../../../shared/terminal';
 import type {
   AttachmentRef,
   Device,

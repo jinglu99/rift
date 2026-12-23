@@ -16,12 +16,12 @@ import { isWeb } from './platform';
 import { FolderPicker } from './FolderPicker';
 import { Icon } from './Icon';
 import { Menu } from './Menu';
-import { groupLabel } from './groupworktree';
+import { groupLabel } from '../../shared/groupworktree';
 import { NewGroupDialog } from './NewGroupDialog';
 import { groupSetting } from './projectgroup';
 import { ProjectRepos, useDownloads } from './ProjectRepos';
 import { ProjectIcon } from './ProjectIcon';
-import { hiddenKey } from './hidden';
+import { hiddenKey } from '../../shared/hidden';
 
 export type ProjectRef = { device: string; path: string };
 

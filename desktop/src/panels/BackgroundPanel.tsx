@@ -3,7 +3,7 @@ import { isLive, type Step } from '../../../shared/state';
 import type { StepOutput } from '../../../shared/types';
 import { Icon } from '../Icon';
 import { RunStatus } from '../RunStatus';
-import { type BackgroundEntry, startTime } from './background';
+import { type BackgroundEntry, startTime } from '../../../shared/background';
 import { usePoll } from './usePoll';
 
 type Where = { device: string; taskId: string };

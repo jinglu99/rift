@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { dirName, type DeviceTask } from '../../shared/state';
 import type { TaskGit } from '../../shared/types';
-import { repoBranch, reposLabel } from './groupworktree';
+import { repoBranch, reposLabel } from '../../shared/groupworktree';
 import { Icon } from './Icon';
 import { Menu } from './Menu';
 

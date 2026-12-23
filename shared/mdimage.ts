@@ -1,8 +1,4 @@
-import {
-  attachmentUrlPrefix,
-  type Event,
-  type FileContent,
-} from '../../shared/types';
+import { attachmentUrlPrefix, type Event, type FileContent } from './types';
 
 // projectImagePath maps a Markdown image address to a path relative to the project root, or ''
 // for anything outside the project or not a local path. riftd checks the boundary again.

@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { Markdown, MdImages, MdLink, MdLinks } from './Markdown';
-import type { ImageLoader } from './mdimage';
-import type { ExistsLoader } from './pathlinks';
+import type { ImageLoader } from '../../shared/mdimage';
+import type { ExistsLoader } from '../../shared/pathlinks';
 
 const html = (text: string) =>
   renderToStaticMarkup(<Markdown text={text} open={() => {}} />);

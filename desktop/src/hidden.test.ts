@@ -7,7 +7,7 @@ import {
   loadHidden,
   setHidden,
   wholeProject,
-} from './hidden';
+} from '../../shared/hidden';
 import { aTask } from './testtask';
 
 function memory(init: Record<string, string> = {}) {

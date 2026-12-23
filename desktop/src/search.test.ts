@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asked, highlight, jumpTarget, merge } from './search';
+import { asked, highlight, jumpTarget, merge } from '../../shared/search';
 import { conversation } from '../../shared/state';
 import type { Event, TaskSearchHit } from '../../shared/types';
 

@@ -1,4 +1,4 @@
-import type { Socket } from '../terminal';
+import type { Socket } from '../../../shared/terminal';
 import type { Fetch } from './request';
 
 // The slice of the browser WebSocket used here; tests pass a fake.

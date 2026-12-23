@@ -7,7 +7,7 @@ import type {
   WorktreeBranch,
   WorktreeOptions,
   WorktreeRepoOption,
-} from '../../shared/types';
+} from './types';
 
 // What the new-task page picks for a project group's worktrees (decision 0138). off names the repositories left out, so
 // one that joins the group later is taken along; base and carry hold only what was changed.

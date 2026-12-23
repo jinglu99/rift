@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { RunState } from '../../shared/state';
 import { BackgroundBarView } from './BackgroundBar';
-import type { BackgroundEntry } from './panels/background';
+import type { BackgroundEntry } from '../../shared/background';
 
 const step = (
   key: string,

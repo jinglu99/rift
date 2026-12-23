@@ -17,7 +17,7 @@ import {
   undoOf,
   whereOffline,
   withWorktree,
-} from './sessiontable';
+} from '../../shared/sessiontable';
 import { aTask } from './testtask';
 
 const now = new Date('2026-12-22T12:00:00Z');

@@ -1,6 +1,6 @@
-import type { DeviceNotice } from '../../shared/notice';
-import { type DeviceTask, taskKey } from '../../shared/state';
-import type { TaskStatus } from '../../shared/types';
+import type { DeviceNotice } from './notice';
+import { type DeviceTask, taskKey } from './state';
+import type { TaskStatus } from './types';
 import { hiddenKey } from './hidden';
 
 // Kept only on this desktop, like hidden projects: other clients decide their own alerts.

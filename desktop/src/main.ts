@@ -15,11 +15,10 @@ import path from 'node:path';
 import started from 'electron-squirrel-startup';
 import WebSocket from 'ws';
 import {
-  attachmentLimit,
   decodeAttachmentPreview,
-  uploadPicked,
   validateFileInput,
-} from './attachments';
+} from '../../shared/attachments';
+import { attachmentLimit, uploadPicked } from './attachments';
 import {
   defaultSocketPath,
   type Reply,
@@ -27,7 +26,7 @@ import {
   riftdRequest,
   riftdUpload,
 } from './riftd';
-import { type Socket, TerminalClient } from './terminal';
+import { type Socket, TerminalClient } from '../../shared/terminal';
 import { externalUrl } from './links';
 import { folderTarget } from './openfolder';
 import { browserPartition, guardGuest, hardenWebview } from './webview';

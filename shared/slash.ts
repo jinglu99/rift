@@ -1,4 +1,4 @@
-import type { SlashCommand } from '../../shared/types';
+import type { SlashCommand } from './types';
 
 // Commands matching what is typed, or undefined when the text is not a bare "/name" at the start.
 // Name prefixes come first, then names or descriptions that merely contain the query; Claude's order is kept within each.

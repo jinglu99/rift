@@ -2,25 +2,27 @@ import { describe, expect, it } from 'vitest';
 import { conversation, feed } from '../../shared/state';
 import type { AttachmentRef, Event } from '../../shared/types';
 import {
-  attachmentLimit,
   canSendMessage,
   decodeAttachmentPreview,
-  defaultClipboardName,
   dropSent,
   type DraftAttachment,
-  extractClipboardFiles,
-  extractDroppedFiles,
   isImageFile,
   MAX_ATTACHMENTS,
   MAX_FILE_BYTES,
   MAX_IMAGE_BYTES,
   MAX_TEXT_PREVIEW_BYTES,
-  type PickedFilesIO,
-  type PickedUpload,
   readyAttachmentIds,
   remainingSlots,
-  uploadPicked,
   validateFileInput,
+} from '../../shared/attachments';
+import {
+  attachmentLimit,
+  defaultClipboardName,
+  extractClipboardFiles,
+  extractDroppedFiles,
+  type PickedFilesIO,
+  type PickedUpload,
+  uploadPicked,
 } from './attachments';
 
 const ref = (id: string, kind: 'image' | 'file' = 'image'): AttachmentRef => ({
