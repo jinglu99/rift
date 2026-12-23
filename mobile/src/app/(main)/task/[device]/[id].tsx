@@ -1,9 +1,15 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 
 import { AgentDetail } from '@/components/agent-detail';
+import { BackgroundPanel } from '@/components/background-panel';
 import { TaskMedia } from '@/components/media';
+import {
+  type OpenPanel,
+  type PanelParams,
+  PanelsContext,
+} from '@/components/panels';
 import { TaskDetail } from '@/components/task-detail';
 import { ThoughtDetail } from '@/components/thought-detail';
 import { usePanes } from '@/layout/panes';
@@ -13,101 +19,108 @@ import { usePalette } from '@/theme/use-palette';
 // its own: a conversation is slow to draw again, and folding the device must not start it over.
 export default function TaskScreen() {
   const c = usePalette();
-  const { device, id, agent, think } = useLocalSearchParams<{
-    device: string;
-    id: string;
-    // The chain of sub-agent card keys from the task's conversation down to the one shown.
-    agent?: string;
-    // The key of the thought shown, over the sub-agent it may be of.
-    think?: string;
-  }>();
+  const { device, id, agent, think, panel, file } = useLocalSearchParams<
+    { device: string; id: string } & PanelParams
+  >();
   const { size, split, list } = usePanes();
   const path = (agent ?? '').split(',').filter(Boolean);
-  const show = (to: string[]) =>
-    router.setParams({
-      agent: to.length ? to.join(',') : undefined,
-      think: undefined,
-    });
-  const showThought = (key: string) => router.setParams({ think: key });
-  const back = path.length > 0 || !!think;
+  const open = useCallback<OpenPanel>(
+    (to, over) => router.setParams(over ? to : { ...none, ...to }),
+    [],
+  );
+  const close = () => open({});
+  // What a step back shows, or undefined when no panel is open.
+  const back: PanelParams | undefined = think
+    ? { think: undefined }
+    : path.length
+      ? { agent: path.slice(0, -1).join(',') || undefined }
+      : panel && file
+        ? { file: undefined, line: undefined }
+        : panel
+          ? none
+          : undefined;
+  const latest = useRef(back);
+  latest.current = back;
+  const covered = !!back;
   useEffect(() => {
-    if (!back) return;
+    if (!covered) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      router.setParams(
-        think
-          ? { think: undefined }
-          : { agent: agent?.split(',').slice(0, -1).join(',') || undefined },
-      );
+      if (latest.current) router.setParams(latest.current);
       return true;
     });
     return () => sub.remove();
-  }, [back, agent, think]);
+  }, [covered]);
+  // The way back to what lies under the one on top, if anything does.
+  const under =
+    [think, path.length > 0, panel].filter(Boolean).length > 1 ||
+    (!think && path.length > 1)
+      ? () => latest.current && router.setParams(latest.current)
+      : undefined;
+  const at = { device, id, onBack: under, onClose: close };
 
   return (
-    <TaskMedia device={device} id={id}>
-      <View style={styles.row}>
-        <View
-          style={styles.task}
-          // Under a panel that covers it, it is out of reach.
-          accessibilityElementsHidden={back && !split}
-          importantForAccessibility={
-            back && !split ? 'no-hide-descendants' : 'auto'
-          }
-        >
-          <TaskDetail
-            device={device}
-            id={id}
-            beside={back && split}
-            agent={path[0]}
-            onOpenAgent={(k) => show([k])}
-            onOpenThought={showThought}
-          />
-        </View>
-        {back && (
+    <PanelsContext.Provider value={open}>
+      <TaskMedia device={device} id={id}>
+        <View style={styles.row}>
           <View
-            style={
-              split
-                ? [
-                    {
-                      width: size === 'medium' ? '46%' : list ? 360 : 440,
-                      borderLeftColor: c.separator,
-                    },
-                    styles.panel,
-                  ]
-                : styles.cover
+            style={styles.task}
+            // Under a panel that covers it, it is out of reach.
+            accessibilityElementsHidden={covered && !split}
+            importantForAccessibility={
+              covered && !split ? 'no-hide-descendants' : 'auto'
             }
           >
-            {think ? (
-              <ThoughtDetail
-                key={think}
-                device={device}
-                id={id}
-                thought={think}
-                onBack={
-                  path.length
-                    ? () => router.setParams({ think: undefined })
-                    : undefined
-                }
-                onClose={() => show([])}
-              />
-            ) : (
-              <AgentDetail
-                key={agent}
-                device={device}
-                id={id}
-                path={path}
-                onOpen={(k) => show([...path, k])}
-                onOpenThought={showThought}
-                onBack={() => show(path.slice(0, -1))}
-                onClose={() => show([])}
-              />
-            )}
+            <TaskDetail
+              device={device}
+              id={id}
+              beside={covered && split}
+              agent={path[0]}
+              onOpenAgent={(k) => open({ agent: k })}
+              onOpenThought={(think) => open({ think })}
+            />
           </View>
-        )}
-      </View>
-    </TaskMedia>
+          {covered && (
+            <View
+              style={
+                split
+                  ? [
+                      {
+                        width: size === 'medium' ? '46%' : list ? 360 : 440,
+                        borderLeftColor: c.separator,
+                      },
+                      styles.panel,
+                    ]
+                  : styles.cover
+              }
+            >
+              {think ? (
+                <ThoughtDetail key={think} {...at} thought={think} />
+              ) : path.length ? (
+                <AgentDetail
+                  key={agent}
+                  {...at}
+                  path={path}
+                  onOpen={(k) => open({ agent: [...path, k].join(',') }, true)}
+                  onOpenThought={(think) => open({ think }, true)}
+                />
+              ) : (
+                <BackgroundPanel {...at} />
+              )}
+            </View>
+          )}
+        </View>
+      </TaskMedia>
+    </PanelsContext.Provider>
   );
 }
+
+const none: PanelParams = {
+  panel: undefined,
+  file: undefined,
+  line: undefined,
+  agent: undefined,
+  think: undefined,
+};
 
 const styles = StyleSheet.create({
   row: { flex: 1, flexDirection: 'row' },

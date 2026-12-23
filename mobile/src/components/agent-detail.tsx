@@ -16,11 +16,10 @@ import { useEffect, useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Blocks, StepActions } from '@/components/feed-row';
-import { IconButton } from '@/components/icon-button';
+import { PanelPage } from '@/components/panel-page';
 import { Spinner } from '@/components/spinner';
+import { ToLatest } from '@/components/to-latest';
 import { useFollow } from '@/components/use-follow';
-import { Page, PageHead } from '@/layout/page';
-import { usePanes } from '@/layout/panes';
 import { Markdown } from '@/markdown/markdown';
 import { useTaskStore } from '@/rift/tasks';
 import { useStepAction } from '@/rift/use-step-action';
@@ -35,12 +34,12 @@ export function AgentDetail(props: {
   path: string[];
   onOpen(key: string): void;
   onOpenThought(key: string): void;
-  onBack(): void;
+  // Absent for one there is nothing under.
+  onBack?(): void;
   onClose(): void;
 }) {
   const { device, id, path } = props;
   const c = usePalette();
-  const { split } = usePanes();
   const { state, history, openHistory } = useTaskStore();
   const key = taskKey(device, id);
   const task = state.tasks[key];
@@ -66,35 +65,21 @@ export function AgentDetail(props: {
     [card],
   );
   const step = useStepAction(device, id);
-  const follow = useFollow();
+  const follow = useFollow('end', events?.length);
   const live = !!card && isLive(card.state);
   const now = live ? currentStep(card.items) : null;
   const workdir = task?.workdir ?? '';
   const label = { color: c.textTertiary };
 
   return (
-    <Page as="panel">
-      <PageHead
-        small
-        title={card?.description || '子 agent'}
-        sub={
-          card
-            ? `子 agent，${runText(card.state)}，${card.steps} 步`
-            : undefined
-        }
-        back={
-          path.length > 1
-            ? { label: '返回上一层', go: props.onBack }
-            : split
-              ? false
-              : { go: props.onClose }
-        }
-        right={
-          split ? (
-            <IconButton icon="close" label="关闭" onPress={props.onClose} />
-          ) : undefined
-        }
-      />
+    <PanelPage
+      title={card?.description || '子 agent'}
+      sub={
+        card ? `子 agent，${runText(card.state)}，${card.steps} 步` : undefined
+      }
+      onBack={props.onBack}
+      onClose={props.onClose}
+    >
       {card && (
         <View style={styles.acts}>
           <StepActions
@@ -126,51 +111,58 @@ export function AgentDetail(props: {
                 : '找不到这个子 agent。'}
         </Text>
       ) : (
-        <ScrollView
-          {...follow}
-          style={styles.scroll}
-          contentContainerStyle={styles.feed}
-        >
-          {card.prompt !== '' && (
-            <View style={styles.part}>
-              <Text style={[styles.label, label]}>它收到的指令</Text>
-              <View
-                accessibilityLabel="指令"
-                style={[styles.box, { backgroundColor: c.surface }]}
-              >
-                <Markdown text={card.prompt} />
+        <View style={styles.scroll}>
+          <ScrollView
+            {...follow.props}
+            style={styles.scroll}
+            contentContainerStyle={styles.feed}
+          >
+            {card.prompt !== '' && (
+              <View style={styles.part}>
+                <Text style={[styles.label, label]}>它收到的指令</Text>
+                <View
+                  accessibilityLabel="指令"
+                  style={[styles.box, { backgroundColor: c.surface }]}
+                >
+                  <Markdown text={card.prompt} />
+                </View>
               </View>
-            </View>
-          )}
-          <Blocks
-            items={card.items}
-            ended={ended}
-            recent={recent}
-            asking={asking}
-            workdir={workdir}
-            onOpenAgent={props.onOpen}
-            onOpenThought={props.onOpenThought}
-            onStep={step.run}
-          />
-          {card.denied && (
-            <Text style={[styles.text, { color: c.textError }]}>
-              {card.denied}
-            </Text>
-          )}
-          {card.result !== undefined && (
-            <View accessibilityLabel="结果" style={styles.part}>
-              <Text
-                style={[
-                  styles.label,
-                  card.isError ? { color: c.textError } : label,
-                ]}
-              >
-                {card.isError ? '出错，交回主 agent' : '交回主 agent 的结果'}
+            )}
+            <Blocks
+              items={card.items}
+              ended={ended}
+              recent={recent}
+              asking={asking}
+              workdir={workdir}
+              onOpenAgent={props.onOpen}
+              onOpenThought={props.onOpenThought}
+              onStep={step.run}
+            />
+            {card.denied && (
+              <Text style={[styles.text, { color: c.textError }]}>
+                {card.denied}
               </Text>
-              <Markdown text={card.result || '（没有输出）'} />
-            </View>
-          )}
-        </ScrollView>
+            )}
+            {card.result !== undefined && (
+              <View accessibilityLabel="结果" style={styles.part}>
+                <Text
+                  style={[
+                    styles.label,
+                    card.isError ? { color: c.textError } : label,
+                  ]}
+                >
+                  {card.isError ? '出错，交回主 agent' : '交回主 agent 的结果'}
+                </Text>
+                <Markdown text={card.result || '（没有输出）'} />
+              </View>
+            )}
+          </ScrollView>
+          <ToLatest
+            away={follow.away}
+            unread={follow.unread}
+            onPress={follow.latest}
+          />
+        </View>
       )}
       {live && (
         <View
@@ -188,7 +180,7 @@ export function AgentDetail(props: {
           </Text>
         </View>
       )}
-    </Page>
+    </PanelPage>
   );
 }
 

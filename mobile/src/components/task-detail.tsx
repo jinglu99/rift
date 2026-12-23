@@ -1,7 +1,9 @@
 import { askTool, enterPlanTool, planOf, planTool } from '@shared/ask';
 import { chatReadOnly, chatReadOnlyNote } from '@shared/chat';
 import { agentName } from '@shared/format';
+import { reposLabel } from '@shared/groupworktree';
 import { projectLabels } from '@shared/projects';
+import { fileGeneration } from '@shared/mdimage';
 import { routes } from '@shared/routes';
 import { taskDir } from '@shared/sameproject';
 import {
@@ -14,15 +16,17 @@ import {
   retryNotice,
   taskKey,
 } from '@shared/state';
-import { visibleEvents } from '@shared/rewind';
+import { hiddenSeqs, rewindTargets, visibleEvents } from '@shared/rewind';
 import {
   endedSteps,
   recentCountPhone,
   recentRows,
+  turnEnds,
   turnTimes,
 } from '@shared/turns';
-import type { PermissionDecisionRequest } from '@shared/types';
-import { useEffect, useMemo, useState } from 'react';
+import type { AttachmentRef, PermissionDecisionRequest } from '@shared/types';
+import { router } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   ScrollView,
@@ -32,21 +36,30 @@ import {
 } from 'react-native';
 
 import { ApprovalCard } from '@/components/approval-card';
+import { BackgroundBar } from '@/components/background-bar';
 import { AskCard, EnterPlanCard, PlanCard } from '@/components/ask-card';
 import { Button } from '@/components/button';
 import { Composer } from '@/components/composer';
 import { LINE } from '@/components/dock';
-import { Blocks, Thinking } from '@/components/feed-row';
+import { Blocks, Elapsed, Thinking } from '@/components/feed-row';
+import { ForkSheet } from '@/components/fork-sheet';
 import { IconButton } from '@/components/icon-button';
+import { type Held, MessageMenu } from '@/components/message-menu';
 import { QueueList } from '@/components/queue-list';
 import { RenameTask } from '@/components/rename-task';
+import { RewindSheet } from '@/components/rewind-sheet';
 import { useTaskMenu } from '@/components/task-menu';
+import { TaskTools } from '@/components/task-tools';
 import { TextButton } from '@/components/text-button';
+import { ToLatest } from '@/components/to-latest';
 import { useFollow } from '@/components/use-follow';
 import { useSeeing } from '@/components/use-seeing';
 import { Page, PageHead } from '@/layout/page';
 import { Markdown } from '@/markdown/markdown';
+import { useKept } from '@/rift/kept';
+import { taskHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
+import { useTaskGit } from '@/rift/use-task-git';
 import { useStepAction } from '@/rift/use-step-action';
 import { space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
@@ -104,9 +117,23 @@ export function TaskDetail(props: {
   }, [readable, openHistory, device, id]);
   const loading = history(device, id);
   // Like the desktop, without what rewinds went back on (decision 0144).
-  const visible = useMemo(() => visibleEvents(events ?? []), [events]);
+  const [shown, setShown] = useState<ReadonlySet<number>>(new Set());
+  const visible = useMemo(
+    () => visibleEvents(events ?? [], shown),
+    [events, shown],
+  );
+  const hidden = useMemo(() => hiddenSeqs(events ?? []), [events]);
+  const targets = useMemo(
+    () => rewindTargets(visibleEvents(events ?? [])),
+    [events],
+  );
+  const times = useMemo(
+    () => new Map((events ?? []).map((e) => [String(e.seq), e.ts])),
+    [events],
+  );
   const items = useMemo(() => conversation(visible), [visible]);
   const turns = useMemo(() => turnTimes(visible), [visible]);
+  const ends = useMemo(() => turnEnds(items, turns.ended), [items, turns]);
   const ended = useMemo(() => endedSteps(items, turns.ended), [items, turns]);
   const recent = useMemo(
     () => recentRows(items, turns, recentCountPhone),
@@ -125,7 +152,22 @@ export function TaskDetail(props: {
     [events, task],
   );
   const step = useStepAction(device, id);
-  const follow = useFollow();
+  const follow = useFollow('end', visible.length);
+  const git = useTaskGit(
+    task,
+    deviceOnline(device),
+    useMemo(() => fileGeneration(events ?? []), [events]),
+  );
+  const [held, setHeld] = useState<Held | null>(null);
+  const [tools, setTools] = useState(false);
+  const [rewindAt, setRewindAt] = useState<number | null>(null);
+  const [forkAt, setForkAt] = useState<number | null>(null);
+  // What went back into the message box: written again there, by its count.
+  const [, setDraft] = useKept(`draft:${key}`, () => '');
+  const [restore, setRestore] = useState<{ n: number; refs: AttachmentRef[] }>({
+    n: 0,
+    refs: [],
+  });
 
   useSeeing(task);
 
@@ -143,6 +185,29 @@ export function TaskDetail(props: {
     onRespond: respond,
   };
   const quiet = { color: c.textTertiary };
+  const own = task?.agent === 'claude-code' && !task.agent_device_id;
+  const forkWhy = !own
+    ? '只有在这台设备上运行的 Claude Code 任务能分叉'
+    : offline
+      ? '连不上任务所在的设备'
+      : undefined;
+  const rewindWhy = !own
+    ? '只有在这台设备上运行的 Claude Code 任务能回退'
+    : offline
+      ? '连不上任务所在的设备'
+      : active || firstPending
+        ? '任务正在运行，等这一轮结束再回退'
+        : undefined;
+  const lastFork = turns.ended.findLast((t) => t.fork)?.fork;
+  const toggle = useCallback(
+    (seq: number) =>
+      setShown((s) => {
+        const next = new Set(s);
+        if (!next.delete(seq)) next.add(seq);
+        return next;
+      }),
+    [],
+  );
   const loud = { color: c.textAttention };
 
   return (
@@ -158,7 +223,13 @@ export function TaskDetail(props: {
               : syncing.includes(device)
                 ? '正在同步…'
                 : [
-                    project,
+                    [
+                      project,
+                      git?.branch ??
+                        (git?.repos?.length ? reposLabel(git.repos) : ''),
+                    ]
+                      .filter(Boolean)
+                      .join(' · '),
                     `在 ${name} 上`,
                     task.model || agentName[task.agent],
                   ].join('，')
@@ -166,11 +237,18 @@ export function TaskDetail(props: {
           onLongPress={task ? () => setRenaming(true) : undefined}
           right={
             task && (
-              <IconButton
-                icon="more"
-                label="更多操作"
-                onPress={() => menu(task)}
-              />
+              <>
+                <IconButton
+                  icon="panel"
+                  label="任务的工具"
+                  onPress={() => setTools(true)}
+                />
+                <IconButton
+                  icon="more"
+                  label="更多操作"
+                  onPress={() => menu(task)}
+                />
+              </>
             )
           }
         />
@@ -227,62 +305,89 @@ export function TaskDetail(props: {
                 </Text>
               ))}
             </View>
-            <ScrollView
-              {...follow}
-              testID="feed"
-              style={styles.root}
-              contentContainerStyle={styles.feed}
-            >
-              {items.length === 0 && !loading.loading && !loading.error && (
-                <Text style={[styles.p, quiet]}>
-                  {offline ? '等设备上线后才能看到对话记录。' : '还没有内容。'}
-                </Text>
-              )}
-              <Blocks
-                items={items}
-                ended={ended}
-                recent={recent}
-                asking={asking}
-                agent={props.agent}
-                workdir={task.workdir}
-                onOpenAgent={props.onOpenAgent}
-                onOpenThought={props.onOpenThought}
-                onStep={step.run}
-              />
-              {ask?.tool === planTool && (
-                <View accessibilityLabel="计划">
-                  <Markdown
-                    text={planOf(ask.input ?? {}) || '（计划是空的）'}
-                  />
-                </View>
-              )}
-              {!offline && awaitingReply(items, task.status) && <Thinking />}
-              {firstPending && !active && (
-                <View style={styles.rerun}>
+            <View style={styles.root}>
+              <ScrollView
+                {...follow.props}
+                testID="feed"
+                style={styles.root}
+                contentContainerStyle={styles.feed}
+              >
+                {items.length === 0 && !loading.loading && !loading.error && (
                   <Text style={[styles.p, quiet]}>
-                    第一条消息还没交给
-                    Agent，改好项目的初始化脚本后可以重新运行。
+                    {offline
+                      ? '等设备上线后才能看到对话记录。'
+                      : '还没有内容。'}
                   </Text>
-                  <Button
-                    label="重新运行初始化脚本"
-                    disabled={!!blocked}
-                    onPress={() =>
-                      void act(routes.retryInitScript(device, id)).then((e) =>
-                        setNotice(e ?? ''),
-                      )
-                    }
-                  />
-                </View>
-              )}
-              {task.status === 'error' && task.last_error !== '' && (
-                <Text
-                  accessibilityRole="alert"
-                  style={[styles.p, { color: c.textError }]}
-                >
-                  {task.last_error}
-                </Text>
-              )}
-            </ScrollView>
+                )}
+                <Blocks
+                  items={items}
+                  ended={ended}
+                  recent={recent}
+                  asking={asking}
+                  agent={props.agent}
+                  workdir={task.workdir}
+                  onOpenAgent={props.onOpenAgent}
+                  onOpenThought={props.onOpenThought}
+                  onStep={step.run}
+                  times={times}
+                  ends={ends}
+                  onHold={setHeld}
+                  rewind={{
+                    to: targets,
+                    why: rewindWhy,
+                    go: setRewindAt,
+                    shown,
+                    hidden,
+                    toggle,
+                  }}
+                  fork={{ why: forkWhy, go: setForkAt }}
+                />
+                {ask?.tool === planTool && (
+                  <View accessibilityLabel="计划">
+                    <Markdown
+                      text={planOf(ask.input ?? {}) || '（计划是空的）'}
+                    />
+                  </View>
+                )}
+                {!offline && awaitingReply(items, task.status) && <Thinking />}
+                {active && !!turns.running && <Elapsed since={turns.running} />}
+                {firstPending && !active && (
+                  <View style={styles.rerun}>
+                    <Text style={[styles.p, quiet]}>
+                      第一条消息还没交给
+                      Agent，改好项目的初始化脚本后可以重新运行。
+                    </Text>
+                    <Button
+                      label="重新运行初始化脚本"
+                      disabled={!!blocked}
+                      onPress={() =>
+                        void act(routes.retryInitScript(device, id)).then((e) =>
+                          setNotice(e ?? ''),
+                        )
+                      }
+                    />
+                  </View>
+                )}
+                {task.status === 'error' && task.last_error !== '' && (
+                  <Text
+                    accessibilityRole="alert"
+                    style={[styles.p, { color: c.textError }]}
+                  >
+                    {task.last_error}
+                  </Text>
+                )}
+              </ScrollView>
+              <ToLatest
+                away={follow.away}
+                unread={follow.unread}
+                onPress={follow.latest}
+              />
+            </View>
+            <BackgroundBar
+              items={items}
+              disabled={!!blocked}
+              onStep={step.run}
+            />
             {ask?.request_id ? (
               ask.tool === askTool ? (
                 <AskCard key={card.id} input={ask.input ?? {}} {...card} />
@@ -316,6 +421,7 @@ export function TaskDetail(props: {
                 />
                 <Composer
                   task={task}
+                  restore={restore}
                   active={active}
                   blocked={blocked}
                   firstPending={firstPending}
@@ -329,6 +435,52 @@ export function TaskDetail(props: {
           </>
         )}
       </KeyboardAvoidingView>
+      {held && <MessageMenu of={held} onClose={() => setHeld(null)} />}
+      {tools && task && (
+        <TaskTools
+          task={task}
+          git={git}
+          fork={{
+            go: () => lastFork && setForkAt(lastFork.seq),
+            why:
+              forkWhy ??
+              (!lastFork
+                ? '还没有一轮结束'
+                : lastFork.ok
+                  ? undefined
+                  : '这一轮早于分叉功能，不能从这里分叉'),
+          }}
+          onClose={() => setTools(false)}
+        />
+      )}
+      {forkAt !== null && task && (
+        <ForkSheet
+          device={device}
+          id={id}
+          seq={forkAt}
+          chat={!!task.chat}
+          onDone={(t) => {
+            setForkAt(null);
+            router.push(taskHref(device, t.id));
+          }}
+          onClose={() => setForkAt(null)}
+        />
+      )}
+      {rewindAt !== null && (
+        <RewindSheet
+          device={device}
+          id={id}
+          seq={rewindAt}
+          onDone={(talk) => {
+            setRewindAt(null);
+            if (!talk) return;
+            const said = events?.find((e) => e.seq === rewindAt);
+            setDraft(said?.text ?? '');
+            setRestore((r) => ({ n: r.n + 1, refs: said?.attachments ?? [] }));
+          }}
+          onClose={() => setRewindAt(null)}
+        />
+      )}
       {renaming && task && (
         <RenameTask
           device={device}

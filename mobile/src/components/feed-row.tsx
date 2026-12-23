@@ -1,3 +1,5 @@
+import { clockTime, duration } from '@shared/format';
+import type { TurnEnd } from '@shared/turns';
 import {
   askTool,
   planOf,
@@ -26,6 +28,8 @@ import {
 import {
   type ComponentRef,
   type ReactNode,
+  Fragment,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -41,6 +45,7 @@ import {
 
 import { Icon, type IconName } from '@/components/icon';
 import { Attached } from '@/components/media';
+import type { Held } from '@/components/message-menu';
 import { Spinner } from '@/components/spinner';
 import { Markdown } from '@/markdown/markdown';
 import type { StepAction } from '@/rift/client';
@@ -76,8 +81,24 @@ type Ctx = {
   asking?: ReadonlySet<string>;
   // The sub-agent open beside the conversation, by its card's key.
   agent?: string;
-  // Opens all of a thought, by its key.
+  // Opens all of a thought, or a command with its output, by its key.
   onOpenThought(key: string): void;
+  // Only the conversation of the task itself has these: when each message was sent, by its key, where each turn ended,
+  // and what can be done with either.
+  times?: ReadonlyMap<string, string>;
+  ends?: ReadonlyMap<string, TurnEnd>;
+  onHold?(h: Held): void;
+  rewind?: {
+    // The messages that can be gone back to; none that were gone back on already.
+    to: ReadonlySet<string>;
+    why?: string;
+    go(seq: number): void;
+    // Rewinds whose turns are shown again, and the events they went back on.
+    shown: ReadonlySet<number>;
+    hidden: ReadonlySet<number>;
+    toggle(seq: number): void;
+  };
+  fork?: { why?: string; go(seq: number): void };
 };
 
 const toolIcon = (tool: string): IconName => {
@@ -121,9 +142,63 @@ function groupIcon({ steps }: StepGroup): IconName {
 // Blocks is a conversation as conversation() folds it: replies, folded steps and sub-agent cards.
 export function Blocks(props: Ctx & { items: Block[] }) {
   const { items, ...ctx } = props;
-  return items.map((b, i) => (
-    <BlockRow key={b.key} block={b} newest={i === items.length - 1} ctx={ctx} />
-  ));
+  return items.map((b, i) => {
+    const end = ctx.ends?.get(b.key);
+    return (
+      <Fragment key={b.key}>
+        <BlockRow block={b} newest={i === items.length - 1} ctx={ctx} />
+        {end && <TurnFoot end={end} ctx={ctx} />}
+      </Fragment>
+    );
+  });
+}
+
+// TurnFoot closes a turn with when it ended, how long it ran, and a way to go on from there in another task.
+function TurnFoot({ end, ctx }: { end: TurnEnd; ctx: Ctx }) {
+  const c = usePalette();
+  const says = [
+    clockTime(end.end, new Date()),
+    end.ms === undefined ? '' : `用时 ${duration(end.ms)}`,
+  ].filter(Boolean);
+  const fork = ctx.fork && end.fork;
+  const gone = ctx.rewind?.hidden.has(end.endSeq);
+  if (!says.length && !fork) return null;
+  return (
+    <View style={styles.foot}>
+      <Text style={[styles.meta, { color: c.textTertiary }]}>
+        {says.join('，')}
+      </Text>
+      {fork && fork.ok && !gone && !ctx.fork!.why && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="从这一轮分叉"
+          hitSlop={8}
+          onPress={() => ctx.fork!.go(fork.seq)}
+          style={({ pressed }) => [styles.fork, { opacity: pressed ? 0.5 : 1 }]}
+        >
+          <Icon name="fork" size={14} color={c.textTertiary} />
+          <Text style={[styles.meta, { color: c.textTertiary }]}>分叉</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+// Elapsed counts up from since while a turn runs.
+export function Elapsed({ since }: { since: string }) {
+  const c = usePalette();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const ms = now - Date.parse(since);
+  if (Number.isNaN(ms)) return null;
+  return (
+    <Text style={[styles.meta, { color: c.textTertiary }]}>
+      已运行 {duration(ms)}
+    </Text>
+  );
 }
 
 function BlockRow({
@@ -136,22 +211,47 @@ function BlockRow({
   ctx: Ctx;
 }) {
   const c = usePalette();
+  const back = ctx.rewind?.to.has(b.key)
+    ? {
+        go: () => ctx.rewind!.go(Number(b.key)),
+        ...(ctx.rewind.why ? { why: ctx.rewind.why } : {}),
+      }
+    : undefined;
+  const hold = (text: string) =>
+    ctx.onHold && (() => ctx.onHold!({ text, rewind: back }));
+  const sent = clockTime(ctx.times?.get(b.key) ?? '', new Date());
   switch (b.kind) {
     case 'user':
       return (
-        <View style={styles.mine}>
+        <Pressable
+          accessible={false}
+          onLongPress={hold(b.text)}
+          style={styles.mine}
+        >
           {!!b.attachments?.length && <Attached list={b.attachments} own />}
           {b.text !== '' && (
             <Text
+              onLongPress={hold(b.text)}
               style={[styles.me, { backgroundColor: c.fill, color: c.text }]}
             >
               {b.text}
             </Text>
           )}
-        </View>
+          {!!sent && (
+            <Text style={[styles.sent, { color: c.textTertiary }]}>{sent}</Text>
+          )}
+        </Pressable>
       );
     case 'say':
-      return <Markdown text={b.text} cursor={b.streaming ? ' ▍' : undefined} />;
+      return (
+        <Pressable
+          accessible={false}
+          disabled={!ctx.onHold}
+          onLongPress={() => ctx.onHold?.({ text: b.text })}
+        >
+          <Markdown text={b.text} cursor={b.streaming ? ' ▍' : undefined} />
+        </Pressable>
+      );
     case 'error':
       return (
         <Text
@@ -161,8 +261,28 @@ function BlockRow({
           {b.text}
         </Text>
       );
+    case 'rewound': {
+      const { rewind } = ctx;
+      const open = !!rewind?.shown.has(Number(b.key));
+      return (
+        <View style={styles.rewound}>
+          <Text style={[styles.note, { color: c.textTertiary }]}>{b.text}</Text>
+          {b.conversation && rewind && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded: open }}
+              hitSlop={10}
+              onPress={() => rewind.toggle(Number(b.key))}
+            >
+              <Text style={[styles.sbtnText, { color: c.text }]}>
+                {open ? '收起' : '显示'}
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      );
+    }
     case 'note':
-    case 'rewound':
       return (
         <Text style={[styles.note, { color: c.textTertiary }]}>{b.text}</Text>
       );
@@ -629,6 +749,19 @@ function StepRow({
         ) : (
           <>
             <RunStatus state={step.state} />
+            {open && step.tool === 'Bash' && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => ctx.onOpenThought(step.key)}
+                hitSlop={{ top: 4, bottom: 4 }}
+                style={({ pressed }) => [
+                  styles.sbtn,
+                  { opacity: pressed ? 0.5 : 1 },
+                ]}
+              >
+                <Text style={[styles.sbtnText, { color: c.text }]}>看详情</Text>
+              </Pressable>
+            )}
             {live && !open && (
               <StepActions
                 id={step.id}
@@ -838,6 +971,20 @@ function InitRow({ block }: { block: InitBlock }) {
 
 const styles = StyleSheet.create({
   mine: { gap: space.sm },
+  sent: { alignSelf: 'flex-end', fontSize: 12, lineHeight: 16, marginTop: -2 },
+  foot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.lg,
+    marginTop: -space.xs,
+  },
+  fork: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  rewound: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: space.sm,
+  },
   images: { paddingBottom: space.sm },
   me: {
     alignSelf: 'flex-end',

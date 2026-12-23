@@ -11,6 +11,8 @@ import {
   View,
 } from 'react-native';
 
+import { Icon } from '@/components/icon';
+import { copy } from '@/components/toast';
 import { radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
@@ -241,16 +243,26 @@ function BlockView(props: {
       );
     case 'code':
       return (
-        <ScrollView
-          horizontal
-          style={[styles.code, { backgroundColor: c.code }]}
-          contentContainerStyle={styles.codeIn}
-        >
-          <Text selectable style={[styles.mono, { color: c.text }]}>
-            {b.text}
-            {props.cursor}
-          </Text>
-        </ScrollView>
+        <View style={[styles.code, { backgroundColor: c.code }]}>
+          <ScrollView horizontal contentContainerStyle={styles.codeIn}>
+            <Text selectable style={[styles.mono, { color: c.text }]}>
+              {b.text}
+              {props.cursor}
+            </Text>
+          </ScrollView>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="复制代码"
+            hitSlop={8}
+            onPress={() => void copy(b.text)}
+            style={({ pressed }) => [
+              styles.copy,
+              { backgroundColor: c.code, opacity: pressed ? 0.5 : 1 },
+            ]}
+          >
+            <Icon name="copy" size={16} color={c.textTertiary} />
+          </Pressable>
+        </View>
       );
     case 'image':
       return <Picture {...b} />;
@@ -331,7 +343,14 @@ const styles = StyleSheet.create({
   link: { textDecorationLine: 'underline' },
   picture: { maxWidth: '100%', maxHeight: 420, borderRadius: radius.control },
   icode: { fontFamily: 'monospace', fontSize: 14 },
-  code: { borderRadius: radius.control, flexGrow: 0 },
+  code: { borderRadius: radius.control, overflow: 'hidden' },
+  copy: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    padding: 6,
+    borderRadius: radius.small,
+  },
   codeIn: { padding: space.md },
   mono: { fontFamily: 'monospace', fontSize: 13, lineHeight: 20 },
   hr: { height: StyleSheet.hairlineWidth, marginVertical: space.xs },

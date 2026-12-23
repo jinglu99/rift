@@ -728,7 +728,8 @@ describe('folded conversation', () => {
     f.client.stepAction.mockRejectedValueOnce(
       new RiftError(409, '这一步已经结束了'),
     );
-    await fireEvent.press(screen.getByText('终止'));
+    // Also over the message box, where what runs in the background stays in sight.
+    await fireEvent.press(screen.getAllByText('终止')[0]);
     expect(f.client.stepAction).toHaveBeenLastCalledWith(
       'nA',
       't1',

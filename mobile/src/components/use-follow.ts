@@ -1,4 +1,11 @@
-import { type ComponentRef, useMemo, useRef, useState } from 'react';
+import {
+  type ComponentRef,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -8,17 +15,25 @@ import type {
 // useFollow keeps a conversation at its newest output until the reader scrolls up, and again once they are back at the
 // bottom. Only moving up counts as leaving: when a long history arrives at once, Android reports the old offset with the
 // new height, and a scroll asked for before the new height is laid out goes nowhere, so it is asked for again.
-// from says where it starts: over and done with, it is read from its beginning.
-export function useFollow(from: 'end' | 'start' = 'end') {
+// from says where it starts: over and done with, it is read from its beginning. news changes with what comes in, so that
+// a reader who is away can be told.
+export function useFollow(from: 'end' | 'start' = 'end', news?: unknown) {
   const ref = useRef<ComponentRef<typeof ScrollView>>(null);
   const [first] = useState(from);
+  const [away, setAway] = useState(false);
+  const [unread, setUnread] = useState(false);
+  const [state] = useState(() => ({ follow: first === 'end' }));
   const props = useMemo(() => {
-    let follow = first === 'end';
     // Under a finger nothing else moves it.
     let held = false;
     let last = 0;
     const toEnd = () => {
-      if (follow && !held) ref.current?.scrollToEnd({ animated: false });
+      if (state.follow && !held) ref.current?.scrollToEnd({ animated: false });
+    };
+    const keep = (on: boolean) => {
+      state.follow = on;
+      setAway(!on);
+      if (on) setUnread(false);
     };
     type Scroll = NativeSyntheticEvent<NativeScrollEvent>;
     return {
@@ -34,8 +49,8 @@ export function useFollow(from: 'end' | 'start' = 'end') {
         const up = y < last - 1;
         last = y;
         if (y + e.layoutMeasurement.height >= e.contentSize.height - 48)
-          follow = true;
-        else if (up) follow = false;
+          keep(true);
+        else if (up) keep(false);
         else toEnd();
       },
       scrollEventThrottle: 100,
@@ -44,6 +59,23 @@ export function useFollow(from: 'end' | 'start' = 'end') {
         requestAnimationFrame(toEnd);
       },
     };
-  }, [first]);
-  return { ref, ...props };
+  }, [state]);
+  const seen = useRef(news);
+  useEffect(() => {
+    if (seen.current === news) return;
+    seen.current = news;
+    if (away) setUnread(true);
+  }, [news, away]);
+  const latest = useCallback(() => {
+    state.follow = true;
+    setAway(false);
+    setUnread(false);
+    ref.current?.scrollToEnd({ animated: true });
+  }, [state]);
+  // stay keeps it from being taken away from what it was led to.
+  const stay = useCallback(() => {
+    state.follow = false;
+    setAway(true);
+  }, [state]);
+  return { props: { ref, ...props }, ref, away, unread, latest, stay };
 }

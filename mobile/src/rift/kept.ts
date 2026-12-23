@@ -1,8 +1,10 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 
 // Android can take the screens down and build them again in the same process (another display density, Back and
 // reopening), so what the user has not sent yet lives outside of them. Never written to disk.
 const kept = new Map<string, unknown>();
+// Who shows what is under a key, so that a change from one place shows in all.
+const shown = new Map<string, Set<(value: unknown) => void>>();
 
 // useKept is state that outlives the screen it is on, by key.
 export function useKept<T>(
@@ -24,9 +26,18 @@ export function useKept<T>(
       const value = typeof to === 'function' ? (to as (old: T) => T)(old) : to;
       kept.set(key, value);
       hold({ key, value });
+      for (const tell of shown.get(key) ?? []) tell(value);
     },
     [key, first],
   );
+  useLayoutEffect(() => {
+    const tell = (value: unknown) => hold({ key, value: value as T });
+    const all = shown.get(key) ?? new Set();
+    shown.set(key, all.add(tell));
+    return () => {
+      all.delete(tell);
+    };
+  }, [key]);
   return [now.value, set];
 }
 

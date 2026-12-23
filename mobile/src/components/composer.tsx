@@ -1,6 +1,6 @@
 import type { DeviceTask } from '@shared/state';
-import type { SendMode } from '@shared/types';
-import { useState } from 'react';
+import type { AttachmentRef, SendMode } from '@shared/types';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/button';
@@ -18,6 +18,8 @@ import { usePalette } from '@/theme/use-palette';
 type Props = {
   // The task it writes to, whose draft it keeps.
   task: DeviceTask;
+  // A message that was gone back on, by its count: its files are to go with the next one again.
+  restore?: { n: number; refs: AttachmentRef[] };
   // The agent is working, so a message becomes an interjection and the stop button shows.
   active: boolean;
   // Why nothing can be sent right now; replaces the placeholder and locks the input.
@@ -45,6 +47,7 @@ export function composerMode(
 
 export function Composer({
   task,
+  restore,
   active,
   blocked,
   firstPending = false,
@@ -55,6 +58,11 @@ export function Composer({
   const [text, setText] = useKept(`draft:${task.key}`, () => '');
   const { device, id: taskId } = task;
   const files = useAttachments({ key: task.key, device, taskId });
+  const back = useRef(files.restore);
+  back.current = files.restore;
+  useEffect(() => {
+    if (restore?.n) back.current(restore.refs);
+  }, [restore]);
   const commands = useCommands({
     device,
     agent: task.agent,
