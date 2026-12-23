@@ -1,0 +1,993 @@
+import type {
+  AdminUser,
+  Device,
+  DeviceAgentEnv,
+  Extension,
+  Project,
+  ProvidersView,
+  ProviderView,
+  Share,
+} from '@shared/types';
+import { act, fireEvent, screen } from 'expo-router/testing-library';
+
+import { RiftError } from '@/rift/client';
+import { local } from '@/rift/local';
+import { hiddenProjects, mutedProjects } from '@/rift/marks';
+import { dev, task } from '@/test-utils/fixtures';
+import { listed, openApp, wait } from '@/test-utils/open-app';
+import { tablet } from '@/test-utils/pages';
+
+const mockCopied = jest.fn();
+jest.mock('expo-clipboard', () => ({
+  setStringAsync: (t: string) => mockCopied(t),
+}));
+
+beforeEach(() => {
+  mockCopied.mockReset().mockResolvedValue(true);
+  jest.useFakeTimers({ now: new Date('2026-12-24T10:30:00') });
+});
+afterEach(() => void jest.useRealTimers());
+
+const own = (id: string, name: string, over: Partial<Device> = {}): Device => ({
+  ...dev(id, name, true),
+  mine: true,
+  kind: 'computer',
+  ...over,
+});
+const mbp = own('nA', 'mbp');
+const box = own('nB', 'box', { kind: 'server' });
+const project = (path: string, over: Partial<Project> = {}): Project => ({
+  path,
+  name: path.split('/').pop()!,
+  default_name: true,
+  init_script: '',
+  group: { mode: 'auto' },
+  ...over,
+});
+type App = Awaited<ReturnType<typeof openApp>>;
+type Prep = NonNullable<Parameters<typeof openApp>[0]>['prep'];
+
+const press = (name: string | RegExp) =>
+  fireEvent.press(screen.getByLabelText(name));
+const button = (name: string | RegExp) =>
+  fireEvent.press(screen.getByRole('button', { name }));
+const text = (name: string) => fireEvent.press(screen.getByText(name));
+const type = (label: string, value: string) =>
+  fireEvent.changeText(screen.getByLabelText(label), value);
+const alert = () => screen.getByRole('alert');
+const at = (d: string, rest: string) => `/v1/devices/${d}/v1${rest}`;
+const server = (rest: string) => `/v1/account/server/${rest}`;
+
+describe('the list of settings', () => {
+  const names = () =>
+    screen
+      .getAllByRole('link')
+      .map((l) => String(l.props.accessibilityLabel).split('，')[0]);
+
+  it('has what the desktop has, users only for admins', async () => {
+    await openApp({ url: '/settings' });
+    expect(names()).toEqual([
+      '账号',
+      '通用',
+      '界面',
+      '项目',
+      '任务和对话',
+      '设备',
+      'Agent 配置',
+      '模型供应商',
+      '关于',
+    ]);
+  });
+
+  it('finds settings, projects and devices by the words people use', async () => {
+    await openApp({
+      devices: [mbp],
+      url: '/settings',
+      prep: (f) =>
+        f.client.projects.mockResolvedValue([project('/code/billing')]),
+    });
+    await type('搜索设置', '密码');
+    expect(names()).toEqual(['修改密码']);
+    await type('搜索设置', '开机');
+    expect(screen.getByText(/没有找到/)).toBeOnTheScreen();
+    await type('搜索设置', 'mbp');
+    expect(names()).toEqual(['mbp']);
+    await type('搜索设置', 'bill');
+    await press('billing，项目 · mbp');
+    expect(screen).toHavePathname('/settings/project');
+    await press('返回');
+    expect(screen).toHavePathname('/settings');
+  });
+
+  it('keeps the setting marked while one of its pages is open beside it', async () => {
+    await openApp({
+      devices: [mbp],
+      url: '/settings/projects',
+      size: tablet,
+      prep: (f) => {
+        f.client.projects.mockResolvedValue([project('/code/billing')]);
+        f.reply('GET', at('nA', '/projects'), [project('/code/billing')]);
+      },
+    });
+    await button('billing');
+    expect(screen).toHavePathname('/settings/project');
+    expect(screen.getByRole('link', { name: '项目' })).toBeSelected();
+    await fireEvent.press(screen.getByRole('link', { name: '通用' }));
+    expect(screen).toHavePathname('/settings/general');
+    await press('返回');
+    expect(screen).toHavePathname('/');
+  });
+});
+
+describe('what only this phone keeps', () => {
+  it('is the permission new tasks start with', async () => {
+    await openApp({ url: '/settings/general' });
+    expect(screen.getByRole('radio', { name: /^自动/ })).toBeChecked();
+    await fireEvent.press(screen.getByRole('radio', { name: /^每次询问/ }));
+    expect(screen.getByRole('radio', { name: /^每次询问/ })).toBeChecked();
+    expect(local.getItem('rift.permission_mode')).toBe('ask');
+  });
+
+  it('is the size of messages and the background, shown at once', async () => {
+    await openApp({ url: '/settings/appearance' });
+    const said = () =>
+      Object.assign(
+        {},
+        ...[screen.getByText('登录偶尔会失败，查一下原因').props.style].flat(9),
+      ) as { fontSize: number };
+    expect(said().fontSize).toBe(16);
+    expect(screen.queryByText('恢复默认')).toBeNull();
+    for (let i = 0; i < 9; i++) await button('大一点');
+    expect(said().fontSize).toBe(22);
+    expect(screen.getByRole('button', { name: '大一点' })).toBeDisabled();
+    await fireEvent.press(screen.getByLabelText('浅色模式，米黄'));
+    expect(screen.getByLabelText('浅色模式，米黄')).toBeChecked();
+    expect(JSON.parse(local.getItem('rift.look')!)).toEqual({
+      size: 22,
+      light: '#f7f0e1',
+      dark: '',
+    });
+    await text('恢复默认');
+    expect(said().fontSize).toBe(16);
+    expect(screen.getByLabelText('浅色模式，默认')).toBeChecked();
+  });
+});
+
+describe('the account', () => {
+  const change = async (f: App, old: string, next: string, again: string) => {
+    await button('修改密码');
+    await type('现在的密码', old);
+    await type('新密码', next);
+    await type('再输一次新密码', again);
+    await button('保存新密码');
+    return f.sent(`PUT ${server('password')}`);
+  };
+
+  it('has its password changed, and says what is wrong with a new one', async () => {
+    const f = await openApp({
+      url: '/settings/account',
+      prep: (f) => f.reply('PUT', server('password'), {}),
+    });
+    expect(await change(f, 'old', 'short', 'short')).toHaveLength(0);
+    expect(alert()).toHaveTextContent('新密码至少 8 位');
+    await type('新密码', 'long enough');
+    await button('保存新密码');
+    expect(alert()).toHaveTextContent('两次输入的新密码不一样');
+    await type('再输一次新密码', 'long enough');
+    await button('保存新密码');
+    expect(f.sent(`PUT ${server('password')}`)).toEqual([
+      { old_password: 'old', new_password: 'long enough' },
+    ]);
+    expect(alert()).toHaveTextContent(/密码已修改/);
+  });
+
+  it('keeps nothing typed when the server refuses', async () => {
+    const f = await openApp({
+      url: '/settings/account',
+      prep: (f) =>
+        f.reply(
+          'PUT',
+          server('password'),
+          new RiftError(403, '现在的密码不对', { error: '现在的密码不对' }),
+        ),
+    });
+    await change(f, 'wrong', 'long enough', 'long enough');
+    expect(alert()).toHaveTextContent('现在的密码不对');
+    expect(screen.getByLabelText('现在的密码')).toHaveDisplayValue('');
+  });
+
+  it('offers a direct connection only when there is a choice', async () => {
+    const f = await openApp({
+      url: '/settings/account',
+      account: { server_tailnet: true, server_relay: true, try_direct: true },
+      prep: (f) => f.reply('PUT', '/v1/account/direct', {}),
+    });
+    const sw = screen.getByRole('switch', { name: '尝试直连' });
+    expect(sw).toBeChecked();
+    await fireEvent.press(sw);
+    expect(
+      f.client.run.mock.calls.map(([r]) => r).filter((r) => r.method !== 'GET'),
+    ).toEqual([expect.objectContaining({ body: { try_direct: false } })]);
+  });
+
+  it('comes before anything else when an admin has reset the password', async () => {
+    await openApp({
+      account: { account: { must_change_password: true } as never },
+    });
+    expect(screen.getByText('设置新密码')).toBeOnTheScreen();
+    expect(screen.queryByText('任务')).toBeNull();
+  });
+});
+
+describe('users', () => {
+  const user = (login: string, over: Partial<AdminUser> = {}): AdminUser => ({
+    user_id: `u-${login}`,
+    login,
+    display_name: '',
+    is_admin: false,
+    disabled: false,
+    devices: 1,
+    must_change_password: false,
+    created_at: '',
+    ...over,
+  });
+  const admin = { account: { is_admin: true } as never };
+  const prep: Prep = (f) => {
+    f.reply('GET', server('admin/users'), [
+      user('jinglu', { user_id: 'u1', is_admin: true }),
+      user('chen'),
+    ]);
+    f.reply('POST', server('admin/users/u-chen/reset-password'), {
+      temporary_password: 'tmp-1',
+    });
+    f.reply('POST', server('admin/users/u-chen/disable'), {});
+    f.reply('POST', server('admin/invites'), {
+      link: 'https://r/invite/x',
+    });
+  };
+
+  it('are not for others than admins', async () => {
+    const f = await openApp({ url: '/settings/users', prep });
+    expect(screen.getByText('只有管理员能管理用户。')).toBeOnTheScreen();
+    expect(screen.queryByText('邀请用户')).toBeNull();
+    expect(f).toBeTruthy();
+  });
+
+  it('get a new password that is shown once, after confirming', async () => {
+    const f = await openApp({ url: '/settings/users', account: admin, prep });
+    expect(screen.getByRole('button', { name: 'jinglu' })).toBeDisabled();
+    await button('chen');
+    await button('重置密码');
+    expect(
+      f.sent(`POST ${server('admin/users/u-chen/reset-password')}`),
+    ).toHaveLength(0);
+    await button('重置');
+    expect(screen.getByText('tmp-1')).toBeOnTheScreen();
+    await button('复制');
+    expect(mockCopied).toHaveBeenLastCalledWith('tmp-1');
+  });
+
+  it('are disabled after confirming, and invited by a link', async () => {
+    const f = await openApp({ url: '/settings/users', account: admin, prep });
+    await button('chen');
+    await button('停用');
+    await button('取消');
+    expect(f.sent(`POST ${server('admin/users/u-chen/disable')}`)).toHaveLength(
+      0,
+    );
+    await button('chen');
+    await button('停用');
+    await button('停用');
+    expect(f.sent(`POST ${server('admin/users/u-chen/disable')}`)).toHaveLength(
+      1,
+    );
+    expect(screen.getByRole('button', { name: '生成邀请链接' })).toBeDisabled();
+    await type('对方的名字', ' 小陈 ');
+    await button('生成邀请链接');
+    expect(f.sent(`POST ${server('admin/invites')}`)).toEqual([
+      { display_name: '小陈' },
+    ]);
+    expect(screen.getByText('https://r/invite/x')).toBeOnTheScreen();
+  });
+});
+
+describe('projects', () => {
+  const folders = {
+    path: '/home/me',
+    parent: '/home',
+    dirs: [{ name: 'code', path: '/home/me/code' }],
+  };
+  const prep: Prep = (f) => {
+    f.client.projects.mockImplementation(async (d: string) =>
+      d === 'nA' ? [project('/code/web')] : [],
+    );
+    f.reply('GET', at('nA', '/projects'), [
+      project('/code/web', { init_script: 'npm ci' }),
+    ]);
+    f.reply('GET', at('nA', '/agent-env'), {
+      agents: { 'claude-code': 'export A=1\nexport B=2' },
+    } satisfies DeviceAgentEnv);
+    f.reply('GET', at('nA', '/folders'), folders);
+    f.reply('GET', at('nA', '/folders?path=%2Fhome%2Fme%2Fcode'), {
+      path: '/home/me/code',
+      parent: '/home/me',
+      dirs: [],
+    });
+    f.reply('POST', at('nA', '/workdirs'), {});
+  };
+  const open = (url: string, more: Prep = () => {}) =>
+    openApp({
+      devices: [mbp, own('nC', 'nas', { online: false })],
+      url,
+      prep: (f) => {
+        prep(f);
+        more(f);
+      },
+    });
+  const web = '/settings/project?device=nA&path=%2Fcode%2Fweb';
+
+  it('are listed per device, and one is added by its folder', async () => {
+    const f = await open('/settings/projects');
+    expect(screen.getByText('/code/web')).toBeOnTheScreen();
+    expect(screen.getByText('nas，离线')).toBeOnTheScreen();
+    await button('添加项目');
+    await button('code');
+    expect(screen.getByText('/home/me/code')).toBeOnTheScreen();
+    await button('添加这个文件夹');
+    expect(f.sent(`POST ${at('nA', '/workdirs')}`)).toEqual([
+      { path: '/home/me/code' },
+    ]);
+    expect(screen.queryByText('添加这个文件夹')).toBeNull();
+  });
+
+  it('stay in the folder with the reason when one cannot be added', async () => {
+    await open('/settings/projects', (f) =>
+      f.reply(
+        'POST',
+        at('nA', '/workdirs'),
+        new RiftError(400, '这个文件夹不能写', { error: '这个文件夹不能写' }),
+      ),
+    );
+    await button('添加项目');
+    await button('添加这个文件夹');
+    expect(alert()).toHaveTextContent('这个文件夹不能写');
+  });
+
+  it('are changed as a whole', async () => {
+    const f = await open(web, (f) =>
+      f.reply('PUT', at('nA', '/projects'), () =>
+        project('/code/web', { name: '官网', default_name: false }),
+      ),
+    );
+    await type('名称', '官网');
+    await type('初始化脚本', 'npm ci && npm run gen');
+    expect(screen.getByText('mbp 给 Claude Code 设了 2 行')).toBeOnTheScreen();
+    await fireEvent.press(
+      screen.getByRole('switch', { name: '先用设备默认的' }),
+    );
+    await type('Claude Code 在这个项目里的启动环境', 'export C=3');
+    await button('保存');
+    expect(f.sent(`PUT ${at('nA', '/projects')}`)).toEqual([
+      {
+        path: '/code/web',
+        name: '官网',
+        init_script: 'npm ci && npm run gen',
+        agent_startup_env: {
+          'claude-code': { script: 'export C=3', no_inherit: true },
+        },
+      },
+    ]);
+    expect(alert()).toHaveTextContent('已保存');
+  });
+
+  it('say what a startup script changed, not to what', async () => {
+    const f = await open(web, (f) =>
+      f.reply('POST', at('nA', '/agent-env/test'), {
+        ok: true,
+        exit_code: 0,
+        added: ['HTTPS_PROXY'],
+        elapsed_ms: 120,
+      }),
+    );
+    await button('测试');
+    expect(screen.getByText('+ HTTPS_PROXY')).toBeOnTheScreen();
+    expect(screen.getByText('通过，0.12s')).toBeOnTheScreen();
+    expect(f.sent(`POST ${at('nA', '/agent-env/test')}`)).toEqual([
+      expect.objectContaining({ scope: 'project', project_path: '/code/web' }),
+    ]);
+    // It is of what was tested.
+    await type('Claude Code 在这个项目里的启动环境', 'x');
+    expect(screen.queryByText('+ HTTPS_PROXY')).toBeNull();
+  });
+
+  it('are removed after confirming', async () => {
+    const f = await open(web, (f) => {
+      f.reply('DELETE', at('nA', '/workdirs'), {});
+    });
+    await button('移除项目');
+    expect(screen.getByText(/都不会删除/)).toBeOnTheScreen();
+    await button('移除');
+    expect(
+      f.client.run.mock.calls.filter(([r]) => r.method === 'DELETE'),
+    ).toHaveLength(1);
+    expect(screen).not.toHavePathname('/settings/project');
+  });
+
+  it('cannot be changed while the device is away', async () => {
+    await open('/settings/project?device=nC&path=%2Fx');
+    expect(screen.getByText(/设备离线/)).toBeOnTheScreen();
+    expect(screen.queryByText('保存')).toBeNull();
+  });
+});
+
+describe('the menu of a project', () => {
+  const open = async () => {
+    const f = await openApp({
+      devices: [mbp],
+      prep: (f) => {
+        f.client.projects.mockResolvedValue([project('/code/web')]);
+        f.reply('POST', at('nA', '/tasks/t1/archive'), {});
+      },
+    });
+    await act(async () => {
+      f.emit('nA', {
+        kind: 'task',
+        task: task('t1', 'idle', { workdir: '/code/web' }),
+      });
+      f.emit('nA', {
+        kind: 'task',
+        task: task('t2', 'running', { workdir: '/code/web' }),
+      });
+    });
+    await fireEvent(screen.getByTestId('group'), 'longPress');
+    return f;
+  };
+
+  it('silences and hides it, which settings take back', async () => {
+    await open();
+    await button('消息免打扰');
+    expect([...mutedProjects.get()]).toHaveLength(1);
+    expect(screen.getByTestId('group')).toHaveAccessibleName(/免打扰/);
+    await fireEvent(screen.getByTestId('group'), 'longPress');
+    await button('取消免打扰');
+    expect([...mutedProjects.get()]).toHaveLength(0);
+    await fireEvent(screen.getByTestId('group'), 'longPress');
+    await button('隐藏项目');
+    expect(screen.queryByTestId('group')).toBeNull();
+    expect([...hiddenProjects.get()]).toHaveLength(1);
+  });
+
+  it('archives what has ended, and says what stays', async () => {
+    const f = await open();
+    await button('归档所有任务');
+    expect(screen.getByText(/里 1 个已结束的任务/)).toBeOnTheScreen();
+    expect(screen.getByText(/不会归档的：1 个运行中/)).toBeOnTheScreen();
+    await button('归档');
+    const sent = f.client.run.mock.calls
+      .map(([r]) => r)
+      .filter((r) => r.method !== 'GET');
+    expect(sent).toHaveLength(1);
+    expect(sent[0].path).toContain('/tasks/t1');
+  });
+
+  it('comes back from being hidden on the page of projects', async () => {
+    hiddenProjects.set(['nA:/code/web'], false);
+    await open();
+    await button('隐藏项目');
+    expect(listed()).not.toContain('> web');
+  });
+});
+
+describe('all tasks and chats', () => {
+  const open = async () => {
+    const f = await openApp({
+      devices: [mbp, own('nC', 'nas', { online: false })],
+      url: '/settings/sessions',
+      prep: (f) => {
+        for (const id of ['t1', 't2']) {
+          f.reply('POST', at('nA', `/tasks/${id}/archive`), {});
+          f.reply('POST', at('nA', `/tasks/${id}/unarchive`), {});
+          f.reply('DELETE', at('nA', `/tasks/${id}?keep_dirty=1`), {});
+        }
+      },
+    });
+    await act(async () => {
+      for (const t of [
+        task('t1', 'idle', { title: '登录页' }),
+        task('t2', 'idle', { title: '支付页' }),
+        task('t3', 'running', { title: '在跑' }),
+      ])
+        f.emit('nA', { kind: 'task', task: t });
+    });
+    return f;
+  };
+  const box = (name: string) =>
+    screen.getByRole('checkbox', { name: `选中 ${name}` });
+  const changes = (f: App) =>
+    f.client.run.mock.calls
+      .map(([r]) => r)
+      .filter((r) => r.method !== 'GET')
+      .map((r) => `${r.method} ${r.path.split('/v1/')[2]}`);
+
+  it('drop from the picked ones what is filtered out', async () => {
+    await open();
+    await text('全选');
+    expect(screen.getByText('已选 3 个')).toBeOnTheScreen();
+    await type('按标题筛选', '登录');
+    expect(screen.getByText('已选 1 个')).toBeOnTheScreen();
+    await type('按标题筛选', '没有这个');
+    expect(screen.queryByText(/^已选/)).toBeNull();
+    await text('清除筛选');
+    expect(box('支付页')).not.toBeChecked();
+  });
+
+  it('are deleted only after being told what goes', async () => {
+    const f = await open();
+    await text('全选');
+    await button('删除 2 个');
+    expect(screen.getByText('删除 2 个任务？')).toBeOnTheScreen();
+    expect(screen.getByText(/另外选中的 1 个/)).toBeOnTheScreen();
+    expect(changes(f)).toEqual([]);
+    await fireEvent.press(
+      screen.getAllByRole('button', { name: '删除 2 个' }).at(-1)!,
+    );
+    await wait();
+    expect(changes(f).sort()).toEqual([
+      expect.stringMatching(/^DELETE tasks\/t1/),
+      expect.stringMatching(/^DELETE tasks\/t2/),
+    ]);
+    expect(alert()).toHaveTextContent(/删掉了 2 个/);
+  });
+
+  it('keep picked what failed, with the reason', async () => {
+    const f = await open();
+    f.client.run.mockImplementation(async ({ path }) => {
+      if (path.includes('t2')) throw new RiftError(409, '磁盘满了', {});
+      return {};
+    });
+    await fireEvent.press(box('登录页'));
+    await fireEvent.press(box('支付页'));
+    await button('归档 2 个');
+    await wait();
+    expect(alert()).toHaveTextContent(/归档了 1 个，1 个没归档：磁盘满了/);
+    expect(box('登录页')).not.toBeChecked();
+    expect(box('支付页')).toBeChecked();
+    await button('知道了');
+    expect(screen.queryByText(/没归档/)).toBeNull();
+  });
+
+  it('open from here', async () => {
+    await open();
+    await fireEvent.press(screen.getByRole('link', { name: '登录页' }));
+    expect(screen).toHavePathname('/task/nA/t1');
+  });
+});
+
+describe('a device', () => {
+  const agent = (
+    kind: 'claude-code' | 'agy',
+    installed: boolean,
+    on: boolean,
+  ) => ({
+    kind,
+    installed,
+    logged_in: on,
+    ...(installed ? { version: '2' } : {}),
+  });
+  const full = own('nA', 'mbp', {
+    path: 'direct',
+    info: {
+      ...mbp.info,
+      agents: [agent('claude-code', true, true), agent('agy', false, false)],
+      addresses: [{ kind: 'tailnet', ip: '100.64.0.2' }],
+    } as Device['info'],
+  });
+  const share: Share = {
+    user_id: 'u2',
+    login: 'chen',
+    display_name: '小陈',
+    workdirs: ['~/Rift/chen'],
+    created_at: '',
+  };
+  const prep: Prep = (f) => {
+    f.client.projects.mockResolvedValue([project('/code/web')]);
+    f.reply('GET', at('nA', '/device-settings'), {});
+    f.reply('GET', at('nA', '/providers'), { providers: [], synced: true });
+    f.reply('GET', at('nA', '/chat-root'), {
+      path: '~/Rift/chats',
+      default: true,
+    });
+    f.reply('GET', at('nA', '/worktree-root'), { path: '/wt', default: false });
+    f.reply('GET', at('nA', '/read-dirs'), { dirs: ['/etc/nginx'] });
+    f.reply('GET', server('devices'), [
+      {
+        device_id: 'nA',
+        name: 'mbp',
+        kind: 'computer',
+        platform: '',
+        node_id: '',
+        created_at: '',
+        last_seen_at: '',
+        current: false,
+      },
+    ]);
+    f.reply('GET', server('devices/nA/shares'), [share]);
+    f.reply('GET', server('users'), [
+      { user_id: 'u1', login: 'jinglu', display_name: '' },
+      { user_id: 'u2', login: 'chen', display_name: '小陈' },
+      { user_id: 'u3', login: 'lin', display_name: '小林' },
+    ]);
+  };
+  const open = (more: Prep = () => {}, d = full) =>
+    openApp({
+      devices: [d],
+      url: '/devices/nA',
+      prep: (f) => {
+        prep(f);
+        more(f);
+      },
+    });
+
+  it('is renamed, and says when a name will not do', async () => {
+    const f = await open((f) => f.reply('PATCH', server('devices/nA'), {}));
+    await press('改名');
+    await type('设备名', ' ');
+    await button('保存');
+    expect(alert()).toBeOnTheScreen();
+    await type('设备名', ' 书房 ');
+    await button('保存');
+    expect(f.sent(`PATCH ${server('devices/nA')}`)).toEqual([{ name: '书房' }]);
+  });
+
+  it('has its terminal closed to other devices', async () => {
+    const f = await open((f) =>
+      f.reply('PUT', at('nA', '/device-settings'), {
+        remote_terminal: false,
+      }),
+    );
+    const sw = () =>
+      screen.getByRole('switch', { name: '允许从其他设备打开终端' });
+    expect(sw()).toBeChecked();
+    await fireEvent.press(sw());
+    expect(sw()).not.toBeChecked();
+    expect(f.sent(`PUT ${at('nA', '/device-settings')}`)).toEqual([
+      { remote_terminal: false },
+    ]);
+  });
+
+  it('gives an agent, following how far that is', async () => {
+    let state: object = { agent: 'agy', status: 'idle' };
+    const f = await open((f) => {
+      f.reply('GET', at('nA', '/agents/agy/install'), () => state);
+      f.reply('GET', at('nA', '/agents/claude-code/install'), () => state);
+      f.reply('POST', at('nA', '/agents/agy/install'), () => {
+        state = { agent: 'agy', status: 'running', output: '下载中' };
+        return state;
+      });
+    });
+    await text('安装');
+    expect(screen.getByText('正在安装…')).toBeOnTheScreen();
+    state = {
+      agent: 'agy',
+      status: 'failed',
+      error: '没有网络',
+      manual_command: 'curl x | sh',
+    };
+    await wait(1500);
+    expect(alert()).toHaveTextContent('没有网络');
+    expect(screen.getByText('curl x | sh')).toBeOnTheScreen();
+    expect(f.sent(`POST ${at('nA', '/agents/agy/install')}`)).toHaveLength(1);
+    await text('重试');
+    expect(f.sent(`POST ${at('nA', '/agents/agy/install')}`)).toHaveLength(2);
+  });
+
+  it('is shared with somebody by folders, and taken back after confirming', async () => {
+    const f = await open((f) => {
+      f.reply('PUT', server('devices/nA/shares'), {});
+      f.reply('DELETE', server('devices/nA/shares?user_id=u2'), {});
+    });
+    await button('分享给别人');
+    expect(screen.queryByText('jinglu')).toBeNull();
+    await fireEvent.press(screen.getByRole('radio', { name: /^小林/ }));
+    expect(screen.getByLabelText('可以访问的目录')).toHaveDisplayValue(
+      '~/Rift/lin',
+    );
+    await type('可以访问的目录', '/code/web\n\n/code/web\n/docs');
+    await button('保存');
+    expect(f.sent(`PUT ${server('devices/nA/shares')}`)).toEqual([
+      { user_id: 'u3', workdirs: ['/code/web', '/docs'] },
+    ]);
+    await text('撤销');
+    expect(
+      f.sent(`DELETE ${server('devices/nA/shares?user_id=u2')}`),
+    ).toHaveLength(0);
+    await fireEvent.press(
+      screen.getAllByRole('button', { name: '撤销' }).at(-1)!,
+    );
+    expect(
+      f.sent(`DELETE ${server('devices/nA/shares?user_id=u2')}`),
+    ).toHaveLength(1);
+  });
+
+  it('lets nobody but its owner see or change what is on it', async () => {
+    await open(() => {}, { ...full, mine: false, owner_name: '小林' });
+    expect(screen.getByText(/只有设备主人能看到和修改/)).toBeOnTheScreen();
+    for (const t of ['改名', '安装', '分享', '移除设备', '对话文件夹'])
+      expect(screen.queryByLabelText(t)).toBeNull();
+    expect(screen.queryByText('安装')).toBeNull();
+  });
+
+  it('can only be shared or removed while it is away', async () => {
+    const f = await open((f) => f.reply('DELETE', server('devices/nA'), {}), {
+      ...full,
+      online: false,
+    });
+    expect(screen.getByText(/不在线，上线后才能修改/)).toBeOnTheScreen();
+    expect(screen.queryByText('对话文件夹')).toBeNull();
+    await button('移除设备');
+    await button('确定移除');
+    expect(f.sent(`DELETE ${server('devices/nA')}`)).toHaveLength(1);
+  });
+
+  it('says when its Rift is too old for a setting', async () => {
+    await open((f) =>
+      f.reply(
+        'GET',
+        at('nA', '/worktree-root'),
+        new RiftError(404, '404 page not found'),
+      ),
+    );
+    expect(alert()).toHaveTextContent(/版本太旧/);
+  });
+});
+
+describe('agents', () => {
+  const skill = (id: string, on: boolean): Extension =>
+    ({
+      id,
+      kind: 'skill',
+      name: id,
+      description: '说明',
+      status: 'ok',
+      agents: ['claude-code', 'agy'],
+      enabled_agents: on ? ['claude-code'] : [],
+      source: 'claude',
+      origin: 'link',
+    }) as unknown as Extension;
+  const withModels = own('nA', 'mbp', {
+    info: {
+      ...mbp.info,
+      agents: [
+        {
+          kind: 'claude-code',
+          installed: true,
+          logged_in: true,
+          models: [
+            { id: 'opus', name: 'Opus' },
+            { id: 'sonnet', name: 'Sonnet' },
+          ],
+        },
+      ],
+    } as unknown as Device['info'],
+  });
+  const prep: Prep = (f) => {
+    f.reply('GET', server('agent-prefs'), { prefs: [] });
+    f.reply('PUT', server('agent-prefs/claude-code'), {});
+    f.reply('GET', at('nA', '/projects'), []);
+    f.reply('GET', at('nA', '/device-settings'), {});
+    f.reply('GET', at('nA', '/agent-env'), {
+      agents: { agy: 'export KEEP=1' },
+    });
+    f.reply('PUT', at('nA', '/agent-env'), (() => ({
+      agents: { agy: 'export KEEP=1', 'claude-code': 'export P=1' },
+    })) as never);
+    f.reply('GET', at('nA', '/extensions'), {
+      items: [skill('review', false)],
+    });
+  };
+  const open = (more: Prep = () => {}) =>
+    openApp({
+      devices: [withModels, box],
+      url: '/settings/agents?device=nA',
+      prep: (f) => {
+        prep(f);
+        more(f);
+      },
+    });
+
+  it('get a default model and hide others, for the whole account', async () => {
+    const f = await open();
+    await button(/^默认模型/);
+    await fireEvent.press(screen.getByRole('radio', { name: /^Sonnet/ }));
+    await button(/^菜单里显示哪些模型/);
+    await fireEvent.press(screen.getByRole('switch', { name: 'Opus' }));
+    await button('保存模型设置');
+    expect(f.sent(`PUT ${server('agent-prefs/claude-code')}`)).toEqual([
+      expect.objectContaining({
+        default_model: 'sonnet',
+        hidden_models: [{ provider_id: '', model: 'opus' }],
+      }),
+    ]);
+  });
+
+  it('cannot have their models changed while the server is away', async () => {
+    await open((f) =>
+      f.reply('GET', server('agent-prefs'), new RiftError(502, '连不上', {})),
+    );
+    expect(screen.getByRole('button', { name: '保存模型设置' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^默认模型/ })).toBeDisabled();
+  });
+
+  it('have their startup script saved without touching that of another', async () => {
+    const f = await open();
+    await type('脚本', 'export P=1');
+    await button('保存启动环境');
+    expect(f.sent(`PUT ${at('nA', '/agent-env')}`)).toEqual([
+      { agents: { agy: 'export KEEP=1', 'claude-code': 'export P=1' } },
+    ]);
+  });
+
+  it('use a skill or not, and lose one after confirming', async () => {
+    const f = await open((f) => {
+      f.reply('PATCH', at('nA', '/extensions/review'), skill('review', true));
+      f.reply('DELETE', at('nA', '/extensions/review'), {});
+    });
+    await button('review，没启用');
+    await button('启用');
+    expect(f.sent(`PATCH ${at('nA', '/extensions/review')}`)).toEqual([
+      { enabled_agents: ['claude-code'] },
+    ]);
+    await button('review，已启用');
+    await button('移除');
+    await button('移除');
+    expect(f.sent(`DELETE ${at('nA', '/extensions/review')}`)).toHaveLength(1);
+    expect(screen.queryByText('review')).toBeNull();
+  });
+
+  it('import what the device has of its own', async () => {
+    const f = await open((f) => {
+      f.reply('GET', at('nA', '/extensions/scan'), {
+        found: [
+          { ...skill('deploy', false), imported: false },
+          { ...skill('old', false), imported: true },
+        ],
+      });
+      f.reply('POST', at('nA', '/extensions/import'), {
+        items: [skill('deploy', true)],
+      });
+    });
+    await button('扫描这台设备');
+    expect(screen.getByRole('radio', { name: /^old/ })).toBeDisabled();
+    await fireEvent.press(screen.getByRole('radio', { name: /^deploy/ }));
+    await button(/^导入 1/);
+    expect(f.sent(`POST ${at('nA', '/extensions/import')}`)).toEqual([
+      { ids: ['deploy'] },
+    ]);
+    expect(screen.getByText('deploy')).toBeOnTheScreen();
+  });
+});
+
+describe('model providers', () => {
+  const view = (over: Partial<ProviderView> = {}): ProviderView => ({
+    provider: {
+      id: 'p1',
+      kind: 'api_anthropic',
+      name: '智谱',
+      base_url: 'https://a.example',
+      models: [{ id: 'glm-5', name: '' }],
+      home_device_id: 'nA',
+      revision: 3,
+    } as unknown as ProviderView['provider'],
+    has_key: true,
+    self: { device_id: 'nA', mode: 'direct', explicit: false, ready: true },
+    devices: [
+      { device_id: 'nA', mode: 'direct', explicit: false, ready: true },
+      {
+        device_id: 'nB',
+        mode: 'via',
+        via_device_id: 'nA',
+        explicit: false,
+        ready: true,
+      },
+    ],
+    ...over,
+  });
+  const prep: Prep = (f) => {
+    f.reply('GET', server('providers'), { providers: [view().provider] });
+    f.reply('GET', at('nA', '/providers'), {
+      providers: [view()],
+      synced: true,
+      self_device_id: 'nA',
+    } satisfies ProvidersView);
+    f.reply('POST', at('nA', '/providers/models'), {
+      models: [
+        { id: 'glm-5', name: '' },
+        { id: 'glm-5-air', name: '' },
+      ],
+    });
+  };
+  const open = (url: string, more: Prep = () => {}, devices = [mbp, box]) =>
+    openApp({
+      devices,
+      url,
+      prep: (f) => {
+        prep(f);
+        more(f);
+      },
+    });
+
+  it('have the way each device uses them changed', async () => {
+    const f = await open('/settings/providers', (f) =>
+      f.reply('PUT', at('nA', '/providers/p1/route'), view()),
+    );
+    await button('box');
+    await fireEvent.press(screen.getByRole('radio', { name: '本机直连' }));
+    expect(f.sent(`PUT ${at('nA', '/providers/p1/route')}`)).toEqual([
+      { provider_id: 'p1', device_id: 'nB', mode: 'direct' },
+    ]);
+  });
+
+  it('are tested without anything being saved', async () => {
+    const f = await open('/settings/providers', (f) =>
+      f.reply('POST', at('nA', '/providers/test'), {
+        ok: false,
+        message: '密钥不对',
+      }),
+    );
+    await text('测试');
+    expect(alert()).toHaveTextContent(/密钥不对/);
+    expect(
+      f.client.run.mock.calls.filter(([r]) => r.method === 'PUT'),
+    ).toHaveLength(0);
+  });
+
+  it('are changed without a key ever being sent or asked for', async () => {
+    const f = await open('/settings/provider?id=p1', (f) =>
+      f.reply('PUT', at('nA', '/providers/p1'), {}),
+    );
+    expect(screen.queryByLabelText('密钥')).toBeNull();
+    expect(screen.getByText('已有，在电脑上才能改')).toBeOnTheScreen();
+    await type('名称', '智谱 GLM');
+    await fireEvent.press(screen.getByRole('radio', { name: 'glm-5-air' }));
+    await button('保存');
+    const [sent] = f.sent(`PUT ${at('nA', '/providers/p1')}`) as Record<
+      string,
+      unknown
+    >[];
+    expect(sent).toMatchObject({ name: '智谱 GLM', revision: 3 });
+    expect((sent.models as { id: string }[]).map((m) => m.id)).toEqual([
+      'glm-5',
+      'glm-5-air',
+    ]);
+    expect(sent).not.toHaveProperty('api_key');
+  });
+
+  it('are not tried at another address with the saved key', async () => {
+    const f = await open('/settings/provider?id=p1');
+    const asked = f.sent(`POST ${at('nA', '/providers/models')}`).length;
+    await type('服务地址', 'https://evil.example');
+    expect(screen.getByText(/不会发到新地址/)).toBeOnTheScreen();
+    expect(screen.queryByText('重新获取')).toBeNull();
+    expect(screen.getByRole('button', { name: '测试' })).toBeDisabled();
+    expect(f.sent(`POST ${at('nA', '/providers/models')}`)).toHaveLength(asked);
+  });
+
+  it('can only be looked at while no device is there', async () => {
+    await open('/settings/providers', () => {}, [
+      own('nA', 'mbp', { online: false }),
+    ]);
+    expect(screen.getByText(/都不在线/)).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: '编辑' })).toBeDisabled();
+  });
+
+  it('are deleted after confirming', async () => {
+    const f = await open('/settings/provider?id=p1', (f) =>
+      f.reply('DELETE', at('nA', '/providers/p1?revision=3'), {}),
+    );
+    await button('删除供应商');
+    await button('删除');
+    expect(
+      f.sent(`DELETE ${at('nA', '/providers/p1?revision=3')}`),
+    ).toHaveLength(1);
+  });
+});

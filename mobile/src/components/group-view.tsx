@@ -1,11 +1,13 @@
 import { CHAT } from '@shared/chat';
 import { taskDir } from '@shared/sameproject';
 import type { Section } from '@shared/sessionlist';
+import { useState } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 
 import { IconButton } from '@/components/icon-button';
 import { Line } from '@/components/list-parts';
 import { GroupIcon, SeenAll } from '@/components/overview';
+import { ProjectMenu } from '@/components/project-menu';
 import { devicesText } from '@/components/task-list';
 import { TaskRow } from '@/components/task-row';
 import type { TaskListing } from '@/components/use-task-list';
@@ -37,6 +39,7 @@ export function GroupView(props: {
 }) {
   const c = usePalette();
   const { section: s, listing } = props;
+  const [menu, setMenu] = useState(false);
   const { split, task, hideList } = usePanes();
   const { deviceName, deviceOnline } = useTaskStore();
   const where =
@@ -80,11 +83,18 @@ export function GroupView(props: {
           <SeenAll listing={listing} />
         ) : (
           s.kind === 'project' && (
-            <IconButton
-              icon="search"
-              label={`搜索 ${s.name}`}
-              onPress={() => open(searchHref(s.rows[0].task.key), false)}
-            />
+            <>
+              <IconButton
+                icon="search"
+                label={`搜索 ${s.name}`}
+                onPress={() => open(searchHref(s.rows[0].task.key), false)}
+              />
+              <IconButton
+                icon="more"
+                label={`${s.name} 的更多操作`}
+                onPress={() => setMenu(true)}
+              />
+            </>
           )
         )}
       </View>
@@ -97,6 +107,7 @@ export function GroupView(props: {
         ItemSeparatorComponent={Line}
         renderItem={({ item }) => <TaskRow {...listing.rowProps(item)} />}
       />
+      {menu && <ProjectMenu section={s} onClose={() => setMenu(false)} />}
     </>
   );
 }

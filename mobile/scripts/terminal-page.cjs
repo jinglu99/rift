@@ -12,6 +12,20 @@ const inline = (js) =>
     .replace(/\/\/# sourceMappingURL=.*$/gm, '')
     .replace(/<\/script/gi, '<\\/script');
 
+// lastLink is the last address on the screen. One that is too long for a line goes on in the next, which the terminal knows
+// of only when it broke the line itself: programs that lay out their own text break it there as well.
+function lastLink(rows, cols) {
+  var all = '';
+  rows.forEach(function (r, i) {
+    var on =
+      r.wrapped ||
+      (i > 0 && rows[i - 1].text.length >= cols && /^\S/.test(r.text));
+    all += (on ? '' : '\n') + r.text;
+  });
+  var found = all.match(/https?:\/\/[^\s"'<>│]+/g);
+  return found ? found[found.length - 1] : '';
+}
+
 const page = () => `<!doctype html>
 <html>
 <head>
@@ -39,6 +53,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
     for (var i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
     return out;
   };
+  ${lastLink.toString()}
   // What the app asks of the page.
   window.rift = {
     open: function (o) {
@@ -67,6 +82,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
     },
     focus: function () { if (term) term.focus(); },
     blur: function () { if (term) term.blur(); },
+    link: function () {
+      if (!term) return;
+      var b = term.buffer.active, rows = [];
+      for (var i = 0; i < b.length; i++) {
+        var l = b.getLine(i);
+        rows.push({ text: l.translateToString(true), wrapped: l.isWrapped });
+      }
+      tell({ type: 'link', url: lastLink(rows, term.cols) });
+    },
     copy: function () {
       if (!term) return;
       var b = term.buffer.active, lines = [];
@@ -82,6 +106,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
 `;
 
 module.exports = page;
+module.exports.lastLink = lastLink;
 if (require.main === module)
   fs.writeFileSync(
     path.join(root, 'assets/terminal/page.json'),

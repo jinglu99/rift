@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Icon, type IconName } from '@/components/icon';
 import { OfflineBanner } from '@/components/offline-banner';
+import { OtherDevices } from '@/components/settings/other-devices';
 import { goBack, open } from '@/layout/go';
 import { Page, PageHead } from '@/layout/page';
 import { usePanes } from '@/layout/panes';
@@ -132,6 +133,7 @@ export function DeviceList() {
           </Text>
         )}
         {theirs.map(row)}
+        {devices !== null && <OtherDevices devices={devices} />}
       </ScrollView>
     </Page>
   );

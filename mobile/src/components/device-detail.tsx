@@ -1,28 +1,54 @@
-import { agentLabel, agentStatus, deviceHead, meters } from '@shared/devices';
+import {
+  connectionText,
+  deviceHead,
+  deviceNameError,
+  meters,
+} from '@shared/devices';
 import { projectLabels } from '@shared/projects';
+import { routes } from '@shared/routes';
 import { taskDir } from '@shared/sameproject';
 import { activeAt, dirName, pendingRequests } from '@shared/state';
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { IconButton } from '@/components/icon-button';
+import { Entry, Fact, Group, Note } from '@/components/setting-page';
+import { AgentSetup } from '@/components/settings/agent-setup';
+import { settingsHref } from '@/components/settings/at';
+import {
+  DeviceAccount,
+  DeviceSettingsPart,
+} from '@/components/settings/device-settings';
 import { useTaskMenu } from '@/components/task-menu';
 import { TaskRow } from '@/components/task-row';
+import { TextPrompt } from '@/components/text-prompt';
+import { copy } from '@/components/toast';
 import { askText } from '@/components/waiting-card';
 import { goBack } from '@/layout/go';
 import { Page, PageHead } from '@/layout/page';
 import { usePanes } from '@/layout/panes';
 import { taskHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
+import { useAsk } from '@/rift/use-ask';
 import { useNow } from '@/rift/use-now';
 import { colors, shadow, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
 // DeviceDetail is how one device is doing: its load, its agents and what they are at.
-export function DeviceDetail({ id }: { id: string }) {
+export function DeviceDetail(props: {
+  id: string;
+  // An agent the user came to install or sign in.
+  setup?: string;
+  need?: 'install' | 'login';
+}) {
+  const { id } = props;
   const c = usePalette();
   const { split } = usePanes();
   const { devices, state, projects, me, deviceName } = useTaskStore();
   const menu = useTaskMenu();
+  const ask = useAsk();
+  const [renaming, setRenaming] = useState(false);
   const now = useNow();
   const d = devices?.find((x) => x.info.device_id === id);
   const labels = projectLabels(projects[id] ?? []);
@@ -43,11 +69,22 @@ export function DeviceDetail({ id }: { id: string }) {
     </Text>
   );
   const agents = d?.info.agents ?? [];
+  const mine = d?.mine !== false;
   return (
     <Page>
       <PageHead
         title={d?.info.name || deviceName(id) || '设备'}
         back={split ? false : { go: goBack }}
+        right={
+          d &&
+          mine && (
+            <IconButton
+              icon="pen"
+              label="改名"
+              onPress={() => setRenaming(true)}
+            />
+          )
+        }
       />
       <ScrollView contentContainerStyle={styles.body}>
         <Text style={[styles.about, { color: c.textTertiary }]}>
@@ -98,35 +135,6 @@ export function DeviceDetail({ id }: { id: string }) {
                 </View>
               ))}
             </View>
-            {agents.length > 0 && head('Agent')}
-            {agents.map((a) => {
-              const st = agentStatus(a);
-              return (
-                <View
-                  key={a.kind}
-                  style={[styles.agent, { borderTopColor: c.separator }]}
-                >
-                  <Text style={[styles.name, { color: c.text }]}>
-                    {agentLabel(a)}
-                  </Text>
-                  <View style={styles.right}>
-                    <Text
-                      style={[
-                        styles.state,
-                        { color: st.warn ? c.textAttention : c.textSecondary },
-                      ]}
-                    >
-                      {st.text}
-                    </Text>
-                    {!!a.version && (
-                      <Text style={[styles.meta, { color: c.textTertiary }]}>
-                        {a.version}
-                      </Text>
-                    )}
-                  </View>
-                </View>
-              );
-            })}
             {at.length > 0 && head('正在跑')}
             {at.map((t) => (
               <TaskRow
@@ -154,9 +162,76 @@ export function DeviceDetail({ id }: { id: string }) {
                 onLongPress={menu}
               />
             ))}
+            <Group title="状态">
+              <Fact name="连接方式" value={connectionText(d)} />
+              {(d.info.addresses ?? []).map((a) => (
+                <Entry
+                  key={`${a.kind} ${a.interface ?? ''} ${a.ip}`}
+                  label={a.kind === 'tailnet' ? 'tailnet 地址' : 'IP 地址'}
+                  value={a.ip}
+                  note={a.kind === 'tailnet' ? undefined : a.interface}
+                  end={null}
+                  onPress={() => void copy(a.ip)}
+                />
+              ))}
+            </Group>
+            <Group title="Agent">
+              {!agents.length && <Note>没有检查到 Agent</Note>}
+              {agents.map((a) => (
+                <AgentSetup
+                  key={a.kind}
+                  device={id}
+                  a={a}
+                  mine={mine}
+                  start={props.setup === a.kind ? props.need : undefined}
+                />
+              ))}
+              {mine && agents.length > 0 && (
+                <Entry
+                  label="模型、启动环境、技能和 MCP"
+                  onPress={() =>
+                    router.push(
+                      settingsHref({
+                        cat: 'agents',
+                        agent: agents[0].kind,
+                        host: id,
+                      }),
+                    )
+                  }
+                />
+              )}
+            </Group>
+            {mine && <DeviceSettingsPart key={id} d={d} />}
           </>
         )}
+        {d && mine && !d.online && (
+          <Note>
+            这台设备不在线，上线后才能修改它的项目、模型供应商和其他设置。
+          </Note>
+        )}
+        {d && !mine && (
+          <Note>
+            项目、模型供应商、后台服务等设置只有设备主人能看到和修改。
+          </Note>
+        )}
+        {d && mine && <DeviceAccount key={`account ${id}`} d={d} />}
       </ScrollView>
+      {renaming && d && (
+        <TextPrompt
+          title="给设备改名"
+          label="设备名"
+          initial={d.info.name}
+          onSave={async (text) => {
+            const bad = deviceNameError(text);
+            if (bad) return bad;
+            const r = await ask(
+              routes.server('PATCH', `devices/${id}`, { name: text.trim() })!,
+            );
+            return r.ok ? null : r.error;
+          }}
+          onClose={() => setRenaming(false)}
+        />
+      )}
     </Page>
   );
 }

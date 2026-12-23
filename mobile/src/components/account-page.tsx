@@ -1,72 +1,82 @@
+import { serverCapabilitiesLabel } from '@shared/devices';
+import { routes } from '@shared/routes';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
 
-import { Button } from '@/components/button';
-import { Fact, SettingPage } from '@/components/setting-page';
-import { Sheet, SheetError } from '@/components/sheet';
-import { TextButton } from '@/components/text-button';
+import {
+  Entry,
+  Fact,
+  Group,
+  Problem,
+  SettingPage,
+} from '@/components/setting-page';
+import { Confirm } from '@/components/settings/confirm';
+import { PasswordForm } from '@/components/settings/password-form';
+import { Sheet, SheetSwitch } from '@/components/sheet';
+import { toast } from '@/components/toast';
 import { useSession } from '@/rift/session';
-import { space } from '@/theme/tokens';
-import { usePalette } from '@/theme/use-palette';
+import { useAsk } from '@/rift/use-ask';
 
 export function AccountPage() {
-  const c = usePalette();
   const session = useSession();
-  const [leaving, setLeaving] = useState(false);
+  const ask = useAsk();
+  const [open, setOpen] = useState<'password' | 'logout' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const me = session.account?.account;
-  const logout = async () => {
+  const { account } = session;
+  const me = account?.account;
+  const setDirect = async (on: boolean) => {
     setBusy(true);
-    setError('');
-    try {
-      await session.logout();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      setBusy(false);
-    }
+    const r = await ask(routes.setTryDirect(on));
+    if (r.ok) await session.refresh();
+    setError(r.ok ? '' : r.error);
+    setBusy(false);
   };
   return (
     <SettingPage title="账号">
       <Fact name="名字" value={me?.display_name || me?.login || '—'} />
       <Fact name="登录名" value={me?.login ?? '—'} />
-      <Fact name="服务端" value={session.account?.server_url ?? '—'} />
-      <View style={styles.out}>
-        <TextButton label="退出登录" danger onPress={() => setLeaving(true)} />
-      </View>
-      {leaving && (
-        <Sheet
-          label="退出登录"
-          title="退出登录？"
-          onClose={() => setLeaving(false)}
-        >
-          <Text style={[styles.p, { color: c.textSecondary }]}>
-            退出后，这部手机就用不了你的设备了，需要重新登录。
-          </Text>
-          <SheetError>{error}</SheetError>
-          <View style={styles.pair}>
-            <Button
-              label="取消"
-              onPress={() => setLeaving(false)}
-              style={styles.half}
-            />
-            <Button
-              label="确定退出"
-              danger
-              busy={busy}
-              onPress={() => void logout()}
-              style={styles.half}
-            />
-          </View>
+      <Fact name="服务端" value={account?.server_url ?? '—'} />
+      {account && (account.server_tailnet || account.server_relay) && (
+        <Fact name="连接能力" value={serverCapabilitiesLabel(account)} />
+      )}
+      {account?.server_tailnet && account.server_relay && (
+        <SheetSwitch
+          label="尝试直连"
+          note="能直接连到设备时不绕服务端，速度更快"
+          on={account.try_direct ?? true}
+          disabled={busy}
+          onChange={(on) => void setDirect(on)}
+        />
+      )}
+      <Problem>{error}</Problem>
+      <Group>
+        <Entry label="修改密码" onPress={() => setOpen('password')} />
+        <Entry label="退出登录" danger onPress={() => setOpen('logout')} />
+      </Group>
+      {open === 'password' && (
+        <Sheet label="修改密码" title="修改密码" onClose={() => setOpen(null)}>
+          <PasswordForm
+            onDone={() => {
+              setOpen(null);
+              toast('密码已修改，已登录的设备不受影响');
+            }}
+          />
         </Sheet>
+      )}
+      {open === 'logout' && (
+        <Confirm
+          title="退出登录？"
+          body="退出后，这部手机就用不了你的设备了，需要重新登录。"
+          action="确定退出"
+          onYes={() =>
+            session.logout().then(
+              () => null,
+              (e: unknown) => (e instanceof Error ? e.message : String(e)),
+            )
+          }
+          onClose={() => setOpen(null)}
+        />
       )}
     </SettingPage>
   );
 }
-
-const styles = StyleSheet.create({
-  out: { flexDirection: 'row', marginTop: space.lg, marginLeft: -space.md },
-  p: { fontSize: 15, lineHeight: 22, paddingBottom: space.md },
-  pair: { flexDirection: 'row', gap: space.sm, paddingTop: space.sm },
-  half: { flex: 1 },
-});

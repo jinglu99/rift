@@ -1,4 +1,5 @@
 import { relativeTime } from '@shared/format';
+import { isMuted } from '@shared/projectmenu';
 import { isUnseen } from '@shared/seen';
 import { activeAt } from '@shared/state';
 import {
@@ -21,6 +22,7 @@ import { AwaitingDot } from '@/components/awaiting-dot';
 import { Icon } from '@/components/icon';
 import { ArchiveLink, Line, NoTasks, Waiting } from '@/components/list-parts';
 import { ProjectIcon } from '@/components/project-icon';
+import { ProjectMenu } from '@/components/project-menu';
 import { Spinner } from '@/components/spinner';
 import { devicesText } from '@/components/task-list';
 import { TaskRow } from '@/components/task-row';
@@ -29,6 +31,7 @@ import { UnseenDot } from '@/components/unseen-dot';
 import type { TaskListing } from '@/components/use-task-list';
 import { usePanes } from '@/layout/panes';
 import { keep, peekKept } from '@/rift/kept';
+import { mutedProjects } from '@/rift/marks';
 import { useTaskStore } from '@/rift/tasks';
 import { radius, shadow, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
@@ -52,6 +55,8 @@ export function Overview(props: {
   const { view, me, deviceName, deviceOnline, seen } = useTaskStore();
   const [start] = useState(() => peekKept<number>('home.at') || 0);
   const groups = list.sections.filter((s) => s.total);
+  const muted = mutedProjects.useAll();
+  const [menu, setMenu] = useState<Section | null>(null);
   // Beside a page they are rows: there is no room for cards, and a swipe there folds the list.
   const rows = (name: string, of: Row[], mark?: ReactNode, right?: ReactNode) =>
     of.length > 0 && (
@@ -83,70 +88,75 @@ export function Overview(props: {
     </>
   );
   return (
-    <FlatList
-      data={groups}
-      keyExtractor={(s) => s.key}
-      initialNumToRender={16}
-      style={styles.list}
-      contentContainerStyle={styles.content}
-      contentOffset={{ x: 0, y: start }}
-      scrollEventThrottle={100}
-      onScroll={(e) => keep('home.at', e.nativeEvent.contentOffset.y)}
-      ListHeaderComponent={
-        <>
-          {props.top}
-          <Waiting listing={listing} />
-          {split ? (
-            <>
-              {rows('等你处理', list.waiting, <AwaitingDot />)}
-              {rows(nowName, first, undefined, actions)}
-            </>
-          ) : (
-            now.length > 0 && (
+    <>
+      <FlatList
+        data={groups}
+        keyExtractor={(s) => s.key}
+        initialNumToRender={16}
+        style={styles.list}
+        contentContainerStyle={styles.content}
+        contentOffset={{ x: 0, y: start }}
+        scrollEventThrottle={100}
+        onScroll={(e) => keep('home.at', e.nativeEvent.contentOffset.y)}
+        ListHeaderComponent={
+          <>
+            {props.top}
+            <Waiting listing={listing} />
+            {split ? (
+              <>
+                {rows('等你处理', list.waiting, <AwaitingDot />)}
+                {rows(nowName, first, undefined, actions)}
+              </>
+            ) : (
+              now.length > 0 && (
+                <View style={styles.part}>
+                  <Heading right={actions}>{nowName}</Heading>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    style={styles.strip}
+                    contentContainerStyle={styles.cards}
+                  >
+                    {first.map((row) => (
+                      <NowCard
+                        key={row.task.key}
+                        row={row}
+                        alone={now.length === 1}
+                        listing={listing}
+                      />
+                    ))}
+                  </ScrollView>
+                </View>
+              )
+            )}
+            {groups.length > 0 && (
               <View style={styles.part}>
-                <Heading right={actions}>{nowName}</Heading>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  style={styles.strip}
-                  contentContainerStyle={styles.cards}
-                >
-                  {first.map((row) => (
-                    <NowCard
-                      key={row.task.key}
-                      row={row}
-                      alone={now.length === 1}
-                      listing={listing}
-                    />
-                  ))}
-                </ScrollView>
+                <Heading>{view.group === 'device' ? '设备' : '项目'}</Heading>
               </View>
-            )
-          )}
-          {groups.length > 0 && (
-            <View style={styles.part}>
-              <Heading>{view.group === 'device' ? '设备' : '项目'}</Heading>
-            </View>
-          )}
-        </>
-      }
-      ListEmptyComponent={<NoTasks only={only} />}
-      ItemSeparatorComponent={Line}
-      renderItem={({ item }) => (
-        <GroupRow
-          section={item}
-          now={listing.now}
-          me={me}
-          split={split}
-          selected={split && item.rows.some((r) => r.task.key === shown)}
-          unseen={item.rows.some((r) => isUnseen(r.task, me, seen))}
-          deviceName={deviceName}
-          deviceOnline={deviceOnline}
-          onGroup={props.onGroup}
-        />
-      )}
-      ListFooterComponent={<ArchiveLink listing={listing} />}
-    />
+            )}
+          </>
+        }
+        ListEmptyComponent={<NoTasks only={only} />}
+        ItemSeparatorComponent={Line}
+        renderItem={({ item }) => (
+          <GroupRow
+            section={item}
+            now={listing.now}
+            me={me}
+            split={split}
+            selected={split && item.rows.some((r) => r.task.key === shown)}
+            unseen={item.rows.some((r) => isUnseen(r.task, me, seen))}
+            deviceName={deviceName}
+            deviceOnline={deviceOnline}
+            muted={!!item.places && isMuted(item.places, muted)}
+            onGroup={props.onGroup}
+            onMenu={setMenu}
+          />
+        )}
+        ListFooterComponent={<ArchiveLink listing={listing} />}
+      />
+      {menu && <ProjectMenu section={menu} onClose={() => setMenu(null)} />}
+    </>
   );
 }
 
@@ -318,7 +328,10 @@ const GroupRow = memo(function GroupRow(props: {
   unseen: boolean;
   deviceName(device: string): string;
   deviceOnline(device: string): boolean;
+  // Its tasks send no notifications.
+  muted: boolean;
   onGroup(section: Section): void;
+  onMenu(section: Section): void;
 }) {
   const c = usePalette();
   const { section: s, split, me, deviceName, deviceOnline } = props;
@@ -342,13 +355,16 @@ const GroupRow = memo(function GroupRow(props: {
     `${s.total} 个任务`,
     waits ? '有任务等你处理' : runs ? '有任务在跑' : '',
     props.unseen ? '有没看过的' : '',
+    props.muted ? '免打扰' : '',
   ];
   return (
     <Pressable
       testID="group"
       accessibilityRole="button"
       accessibilityLabel={said.filter(Boolean).join('，')}
+      accessibilityHint={s.kind === 'project' ? '长按打开操作菜单' : undefined}
       onPress={() => props.onGroup(s)}
+      onLongPress={s.kind === 'project' ? () => props.onMenu(s) : undefined}
       style={({ pressed }) => [
         styles.group,
         (pressed || props.selected) && {
@@ -373,6 +389,9 @@ const GroupRow = memo(function GroupRow(props: {
           >
             {where}
           </Text>
+          {props.muted && (
+            <Icon name="bell-off" size={13} color={c.textTertiary} />
+          )}
           <Text style={[styles.meta, { color: c.textTertiary }]}>
             {relativeTime(newest.time, props.now)}
           </Text>

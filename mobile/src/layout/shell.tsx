@@ -17,9 +17,10 @@ import {
 
 import { DeviceList } from '@/components/device-list';
 import { Home } from '@/components/home';
-import { noPanel, panelParams, type PanelParams } from '@/components/panels';
+import { noPanel, panelParams } from '@/components/panels';
+import { MustChangePassword } from '@/components/settings/must-change-password';
 import { SettingsList } from '@/components/settings-list';
-import { useUser } from '@/rift/session';
+import { useAccount, useUser } from '@/rift/session';
 import { useStored } from '@/rift/stored';
 import { useTaskStore } from '@/rift/tasks';
 import { radius } from '@/theme/tokens';
@@ -47,11 +48,14 @@ const asWidths = (v: unknown): Widths => {
 // panel is what is open beside the task or over it, as the page's parameters say it.
 type At = { path: string; panel: string };
 
+// Which one a page of the settings is about.
+const settingParams = ['device', 'path', 'id', 'agent'];
+
 // Where the user is under a page that covers everything, such as the one for a new task.
 function useAt(): At {
   const path = usePathname();
-  const params = useGlobalSearchParams<PanelParams>();
-  const panel = panelParams
+  const params = useGlobalSearchParams<Record<string, string>>();
+  const panel = (path.startsWith('/settings/') ? settingParams : panelParams)
     .filter((k) => params[k])
     .map((k) => `${k}=${encodeURIComponent(params[k]!)}`)
     .join('&');
@@ -84,6 +88,7 @@ export function Shell() {
   const size = sizeOf(width);
   const split = size !== 'narrow';
   const user = useUser();
+  const account = useAccount();
   const { state, me, deviceOnline } = useTaskStore();
   const at = useAt();
   useResume(at.panel ? `${at.path}?${at.panel}` : at.path);
@@ -175,6 +180,7 @@ export function Shell() {
   if (!list && drag !== undefined) setDrag(undefined);
 
   if (user === '') return <Redirect href="/login" />;
+  if (account?.account?.must_change_password) return <MustChangePassword />;
   return (
     <PanesContext.Provider value={panes}>
       <View style={[styles.row, { backgroundColor: c.bg }]}>

@@ -1,5 +1,5 @@
 import { taskKey } from '@shared/state';
-import type { Device } from '@shared/types';
+import type { Device, LocalAccount } from '@shared/types';
 import { act, fireEvent, screen } from 'expo-router/testing-library';
 import { type ComponentProps, type ReactNode, useState } from 'react';
 
@@ -18,13 +18,15 @@ type User = string | undefined;
 const session = (
   user: User,
   online: boolean,
+  more?: Partial<LocalAccount>,
 ): ComponentProps<typeof SessionContext>['value'] => ({
   status:
     user === undefined ? 'starting' : user === '' ? 'needs-login' : 'ready',
   account: user
     ? {
         ...loggedIn,
-        account: { ...loggedIn.account!, user_id: user },
+        ...more,
+        account: { ...loggedIn.account!, ...more?.account, user_id: user },
         server_online: online,
       }
     : null,
@@ -32,6 +34,7 @@ const session = (
   logout: async () => {},
   client: null,
   retry: () => {},
+  refresh: async () => {},
 });
 
 // wait lets time pass. A tap only counts once what it lands on has been on screen for half a second.
@@ -60,6 +63,8 @@ export async function openApp(p?: {
   prep?: (f: Fake) => void;
   user?: User;
   serverOnline?: boolean;
+  // What else is said of the account.
+  account?: Partial<LocalAccount>;
   url?: string;
   size?: readonly [number, number];
   // The project that is open on the first page: by its key, or that of a task of its.
@@ -79,7 +84,7 @@ export async function openApp(p?: {
     setUser = change;
     setServer = changeServer;
     return (
-      <SessionContext.Provider value={session(user, online)}>
+      <SessionContext.Provider value={session(user, online, p?.account)}>
         <RiftContext.Provider value={user ? f.client : null}>
           {children}
         </RiftContext.Provider>

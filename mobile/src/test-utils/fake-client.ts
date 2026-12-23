@@ -70,7 +70,9 @@ export function fakeClient(devices: () => Promise<Device[]>) {
   // What loading a task's history gives, by "device/id": its stored events or the error it fails with.
   const histories = new Map<string, Event[] | Error>();
   // What other requests give, by "METHOD /path": a value, an error, or what works one out.
-  const replies = new Map<string, unknown>();
+  const replies = new Map<string, unknown>([
+    ['GET /v1/account/server/devices', []],
+  ]);
   const client = {
     devices: jest.fn(devices),
     events: jest.fn(
@@ -226,6 +228,11 @@ export function fakeClient(devices: () => Promise<Device[]>) {
     emit: (device: string, n: Notice) => streams.get(device)?.onNotice(n),
     connection: (device: string, c: Connection) =>
       streams.get(device)?.onConnection(c),
+    // The bodies a request was made with, as "METHOD /path".
+    sent: (route: string) =>
+      (client.run.mock.calls as [Route][])
+        .filter(([r]) => `${r.method} ${r.path}` === route)
+        .map(([r]) => r.body),
     reply: (method: string, path: string, got: unknown) =>
       replies.set(`${method} ${path}`, got),
     history: (device: string, id: string, got: Event[] | Error) =>

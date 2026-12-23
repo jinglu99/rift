@@ -106,7 +106,7 @@ describe('one device', () => {
     expect(screen.getByText('Linux，服务端中转')).toBeOnTheScreen();
     expect(screen.getByLabelText('CPU 91%')).toBeOnTheScreen();
     expect(screen.getByLabelText('内存 18/36G')).toBeOnTheScreen();
-    expect(screen.getByText('2.3.1')).toBeOnTheScreen();
+    expect(screen.getByText('已登录，2.3.1')).toBeOnTheScreen();
     expect(screen.getByText('未登录')).toBeOnTheScreen();
     expect(screen.queryByText('任务 t2')).toBeNull();
     await fireEvent.press(screen.getByText('任务 t1'));

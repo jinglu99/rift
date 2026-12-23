@@ -1,6 +1,7 @@
 // Line icons (Lucide, ISC licence) as paths in a 24 by 24 box, so no client needs an icon dependency.
 export const iconPaths = {
   plus: 'M5 12h14M12 5v14',
+  minus: 'M5 12h14',
   check: 'M20 6 9 17l-5-5',
   alert: 'M12 8v4M12 16h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
   square: 'M5 5h14v14H5z',

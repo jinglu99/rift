@@ -31,6 +31,8 @@ type Session = SessionStatus & {
   // The node's client even before login, for the settings screen's server requests.
   client: RiftClient | null;
   retry(): void;
+  // Reads the account again after a change to it.
+  refresh(): Promise<void>;
 };
 
 export const SessionContext = createContext<Session | null>(null);
@@ -90,10 +92,11 @@ export function RiftProvider({
 
   useEffect(start, [start]);
 
-  const refresh = useCallback(() => {
+  const refresh = useCallback(
     // A failed poll keeps the last account; the next one tries again.
-    client?.account().then(apply, () => {});
-  }, [client, apply]);
+    async () => client?.account().then(apply, () => {}),
+    [client, apply],
+  );
 
   useEffect(() => {
     // Connections pooled before the app was suspended may be dead (prototype C).
@@ -101,7 +104,7 @@ export function RiftProvider({
       active.current = s === 'active';
       if (s === 'active') {
         node.resume();
-        refresh();
+        void refresh();
       }
     });
     return () => sub.remove();
@@ -111,7 +114,7 @@ export function RiftProvider({
   useEffect(() => {
     if (!loggedIn) return;
     const t = setInterval(() => {
-      if (active.current) refresh();
+      if (active.current) void refresh();
     }, pollMs);
     return () => clearInterval(t);
   }, [loggedIn, refresh]);
@@ -134,8 +137,16 @@ export function RiftProvider({
   }, [client]);
 
   const session = useMemo(
-    () => ({ ...status, account, login, logout, client, retry: start }),
-    [status, account, login, logout, client, start],
+    () => ({
+      ...status,
+      account,
+      login,
+      logout,
+      client,
+      retry: start,
+      refresh,
+    }),
+    [status, account, login, logout, client, start, refresh],
   );
   return (
     <SessionContext.Provider value={session}>

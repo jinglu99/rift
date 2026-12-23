@@ -10,8 +10,16 @@ import HomeScreen from '@/app/(main)/index';
 import SearchScreen from '@/app/(main)/search';
 import AboutScreen from '@/app/(main)/settings/about';
 import AccountScreen from '@/app/(main)/settings/account';
-import AccountDevicesScreen from '@/app/(main)/settings/devices';
+import AgentsScreen from '@/app/(main)/settings/agents';
+import AppearanceScreen from '@/app/(main)/settings/appearance';
+import GeneralScreen from '@/app/(main)/settings/general';
 import SettingsScreen from '@/app/(main)/settings/index';
+import ProjectScreen from '@/app/(main)/settings/project';
+import ProjectsScreen from '@/app/(main)/settings/projects';
+import ProviderScreen from '@/app/(main)/settings/provider';
+import ProvidersScreen from '@/app/(main)/settings/providers';
+import SessionsScreen from '@/app/(main)/settings/sessions';
+import UsersScreen from '@/app/(main)/settings/users';
 import TaskScreen from '@/app/(main)/task/[device]/[id]';
 import LoginScreen from '@/app/login';
 import NewTaskScreen from '@/app/new';
@@ -31,7 +39,15 @@ const pages = {
   '(main)/devices/[id]': DeviceScreen,
   '(main)/settings/index': SettingsScreen,
   '(main)/settings/account': AccountScreen,
-  '(main)/settings/devices': AccountDevicesScreen,
+  '(main)/settings/agents': AgentsScreen,
+  '(main)/settings/appearance': AppearanceScreen,
+  '(main)/settings/general': GeneralScreen,
+  '(main)/settings/project': ProjectScreen,
+  '(main)/settings/projects': ProjectsScreen,
+  '(main)/settings/provider': ProviderScreen,
+  '(main)/settings/providers': ProvidersScreen,
+  '(main)/settings/sessions': SessionsScreen,
+  '(main)/settings/users': UsersScreen,
   '(main)/settings/about': AboutScreen,
   '(main)/task/[device]/[id]': TaskScreen,
   new: NewTaskScreen,

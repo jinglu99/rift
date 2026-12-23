@@ -9,6 +9,7 @@ import { useSettled } from '@/components/use-settled';
 import { askText } from '@/components/waiting-card';
 import { open } from '@/layout/go';
 import { usePanes } from '@/layout/panes';
+import { hiddenProjects } from '@/rift/marks';
 import { taskHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
 import { useNow } from '@/rift/use-now';
@@ -31,6 +32,7 @@ export function useTaskList(p: {
   const store = useTaskStore();
   const { state, decide, me, order, deviceName, deviceOnline, same } = store;
   const { view, history, seen } = store;
+  const hidden = hiddenProjects.useAll();
   const now = useNow();
   const openMenu = useTaskMenu();
   const { split, task: shown } = usePanes();
@@ -56,7 +58,7 @@ export function useTaskList(p: {
         me,
         online: deviceOnline,
         same,
-        hidden: nothing,
+        hidden,
         order,
         deviceName,
         expanded,
@@ -73,6 +75,7 @@ export function useTaskList(p: {
       me,
       deviceOnline,
       same,
+      hidden,
       order,
       deviceName,
       expanded,

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AppState,
   Keyboard,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,7 +18,7 @@ import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import page from '../../assets/terminal/page.json';
 import { Icon, type IconName } from '@/components/icon';
 import { TextButton } from '@/components/text-button';
-import { copy } from '@/components/toast';
+import { copy, toast } from '@/components/toast';
 import { useRiftClient } from '@/rift/context';
 import { radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
@@ -33,7 +34,8 @@ type FromPage =
   | { type: 'ready'; cols: number; rows: number }
   | { type: 'size'; cols: number; rows: number }
   | { type: 'input'; data: string }
-  | { type: 'text'; selected: string; all: string };
+  | { type: 'text'; selected: string; all: string }
+  | { type: 'link'; url: string };
 
 const ESC = '\u001b';
 // What a phone's keyboard lacks.
@@ -173,6 +175,9 @@ export function Terminal({ path }: { path: string }) {
     else if (m.type === 'size') link.current?.resize(m.cols, m.rows);
     else if (m.type === 'input') send(m.data);
     else if (m.type === 'text') void copy(m.selected || m.all);
+    else if (m.type === 'link')
+      if (m.url) void Linking.openURL(m.url).catch(() => toast('没能打开链接'));
+      else toast('终端里没有链接');
   };
   const key = (
     label: string,
@@ -252,6 +257,7 @@ export function Terminal({ path }: { path: string }) {
           void Clipboard.getStringAsync().then((t) => t && send(t));
         })}
         {key('复制', () => ask('copy'))}
+        {key('打开链接', () => ask('link'))}
         {key('收起键盘', () => {
           ask('blur');
           Keyboard.dismiss();
