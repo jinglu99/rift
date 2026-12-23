@@ -1,0 +1,91 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-23T07:03:02Z"
+ },
+ "title": "新建 worktree 改版",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 860,
+   "h": 320,
+   "title": "A 默认：一行就够，直接开始"
+  },
+  "a-repos.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 860,
+   "h": 690,
+   "title": "A 点「仓库」：勾选、搜索；只有和默认不同的才加底色"
+  },
+  "a-branch.dc.html": {
+   "x": 0,
+   "y": 440,
+   "w": 860,
+   "h": 560,
+   "title": "A 点「从」：一次改全部仓库的起点"
+  },
+  "a-states.dc.html": {
+   "x": 0,
+   "y": 1120,
+   "w": 860,
+   "h": 690,
+   "title": "A 其他状态：关掉、单仓库、起点不同"
+  },
+  "a-dark.dc.html": {
+   "x": 940,
+   "y": 1120,
+   "w": 860,
+   "h": 690,
+   "title": "A 深色"
+  },
+  "b-default.dc.html": {
+   "x": 0,
+   "y": 2010,
+   "w": 860,
+   "h": 440,
+   "title": "B 默认：仓库全部摊开，点一下去掉"
+  },
+  "b-picked.dc.html": {
+   "x": 940,
+   "y": 2010,
+   "w": 860,
+   "h": 640,
+   "title": "B 去掉一部分，给一个仓库单独选分支"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "a-repos.dc.html",
+  "a-branch.dc.html",
+  "a-states.dc.html",
+  "a-dark.dc.html",
+  "b-default.dc.html",
+  "b-picked.dc.html"
+ ],
+ "notes": {
+  "s-a": {
+   "kind": "section",
+   "x": -40,
+   "y": -40,
+   "w": 1880,
+   "h": 1890,
+   "name": "方向 A · 输入框底部一行，点开再细选（推荐）"
+  },
+  "s-b": {
+   "kind": "section",
+   "x": -40,
+   "y": 1970,
+   "w": 1880,
+   "h": 720,
+   "name": "方向 B · 仓库摊成标签，点一下增减"
+  }
+ },
+ "designSystems": []
+}

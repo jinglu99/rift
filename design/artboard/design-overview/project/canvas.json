@@ -1005,7 +1005,7 @@
       "y": 7689,
       "w": 1280,
       "h": 800,
-      "title": "新建任务 · 打开「新建 worktree」：填新分支名、选基于哪个分支（决策 0122）",
+      "title": "新建任务 · 输入框底部一行开 worktree：改分支名、搜索并选起点（决策 0122、0138）",
       "page": "desktop"
     },
     "d-wt-archive.dc.html": {
@@ -1301,7 +1301,7 @@
       "y": 18760,
       "w": 1280,
       "h": 800,
-      "title": "新建任务 · 项目组：默认给每个仓库建 worktree，可去掉几个、按仓库改基于的分支（决策 0138）",
+      "title": "新建任务 · 项目组：同一行里选仓库，按仓库改起点（决策 0138）",
       "page": "desktop"
     },
     "d-group-archive.dc.html": {
@@ -1327,6 +1327,14 @@
       "h": 800,
       "title": "项目子页 · 项目组：每个仓库的下载状态、添加仓库、默认分支",
       "page": "settings"
+    },
+    "d-new-worktree-old.dc.html": {
+      "x": 0,
+      "y": 10426,
+      "w": 1280,
+      "h": 800,
+      "title": "旧版 · 新建任务的 worktree：输入框下面的勾选和表单（被输入框底部一行取代，决策 0138）",
+      "page": "history"
     }
   },
   "order": [
@@ -1491,7 +1499,8 @@
     "d-new-group.dc.html",
     "d-group-archive.dc.html",
     "d-set-group-new.dc.html",
-    "d-set-group.dc.html"
+    "d-set-group.dc.html",
+    "d-new-worktree-old.dc.html"
   ],
   "notes": {
     "g-g-docs": {
