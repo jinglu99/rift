@@ -17,6 +17,7 @@ import {
 
 import { DeviceList } from '@/components/device-list';
 import { Home } from '@/components/home';
+import { noPanel, panelParams, type PanelParams } from '@/components/panels';
 import { SettingsList } from '@/components/settings-list';
 import { useUser } from '@/rift/session';
 import { useStored } from '@/rift/stored';
@@ -49,13 +50,10 @@ type At = { path: string; panel: string };
 // Where the user is under a page that covers everything, such as the one for a new task.
 function useAt(): At {
   const path = usePathname();
-  const { agent, think } = useGlobalSearchParams<{
-    agent?: string;
-    think?: string;
-  }>();
-  const panel = Object.entries({ agent, think })
-    .filter(([, v]) => v)
-    .map(([k, v]) => `${k}=${encodeURIComponent(v!)}`)
+  const params = useGlobalSearchParams<PanelParams>();
+  const panel = panelParams
+    .filter((k) => params[k])
+    .map((k) => `${k}=${encodeURIComponent(params[k]!)}`)
     .join('&');
   const [at, setAt] = useState<At>({
     path: path === '/new' ? '/' : path,
@@ -124,7 +122,7 @@ export function Shell() {
       setting: area === 'settings' ? first : undefined,
       showList: () => {
         changeFolded((f) => ({ ...f, [way]: false }));
-        if (crowded) router.setParams({ agent: undefined, think: undefined });
+        if (crowded) router.setParams(noPanel);
       },
       hideList: () => changeFolded((f) => ({ ...f, [way]: true })),
     }),

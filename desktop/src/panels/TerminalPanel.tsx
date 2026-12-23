@@ -5,7 +5,10 @@ import { useEffect, useRef, useState } from 'react';
 import { APPEARANCE_EVENT } from '../appearance';
 import type { TerminalEvent } from '../rift';
 import type { AgentKind } from '../../../shared/types';
-import { terminalStatus, type TerminalView } from './terminalView';
+import {
+  terminalStatus,
+  type TerminalView,
+} from '../../../shared/terminalview';
 import { newId } from '../uuid';
 
 // Which shell each task's panel last saw, so a remount can tell a restarted terminal from the same one.

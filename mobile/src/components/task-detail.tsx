@@ -6,6 +6,7 @@ import { projectLabels } from '@shared/projects';
 import { fileGeneration } from '@shared/mdimage';
 import { routes } from '@shared/routes';
 import { taskDir } from '@shared/sameproject';
+import { jumpTarget } from '@shared/search';
 import {
   awaitingReply,
   conversation,
@@ -26,7 +27,7 @@ import {
 } from '@shared/turns';
 import type { AttachmentRef, PermissionDecisionRequest } from '@shared/types';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   ScrollView,
@@ -67,6 +68,8 @@ import { usePalette } from '@/theme/use-palette';
 export function TaskDetail(props: {
   device: string;
   id: string;
+  // The event a search found, whose message is to be shown.
+  at?: string;
   // There is a panel to its right.
   beside: boolean;
   // The sub-agent shown in it, by its card's key.
@@ -157,6 +160,22 @@ export function TaskDetail(props: {
     task,
     deviceOnline(device),
     useMemo(() => fileGeneration(events ?? []), [events]),
+  );
+  const { stay, ref: feed } = follow;
+  const target = useMemo(
+    () => (props.at ? jumpTarget(items, Number(props.at)) : null),
+    [items, props.at],
+  );
+  const led = useRef<string>(undefined);
+  // Once: what comes in after that moves nothing.
+  const lead = useCallback(
+    (y: number) => {
+      if (led.current === props.at) return;
+      led.current = props.at;
+      stay();
+      feed.current?.scrollTo({ y: Math.max(0, y - 80), animated: false });
+    },
+    [props.at, stay, feed],
   );
   const [held, setHeld] = useState<Held | null>(null);
   const [tools, setTools] = useState(false);
@@ -341,6 +360,7 @@ export function TaskDetail(props: {
                     toggle,
                   }}
                   fork={{ why: forkWhy, go: setForkAt }}
+                  target={target ? { key: target, found: lead } : undefined}
                 />
                 {ask?.tool === planTool && (
                   <View accessibilityLabel="计划">

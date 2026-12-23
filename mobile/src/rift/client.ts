@@ -22,6 +22,8 @@ import type {
   WorktreeStatus,
 } from '@shared/types';
 
+import { type BrowserSocket, webSocket } from '@shared/socket';
+import type { Socket } from '@shared/terminal';
 import { EventStream, type Stream, type Xhr } from './stream';
 
 // Everything the screens need from the Rift node running inside the app.
@@ -101,6 +103,8 @@ export type RiftClient = {
     id: string,
   ): Promise<{ mime: string; bytes: Uint8Array }>;
   readFile(device: string, taskId: string, path: string): Promise<FileContent>;
+  // A terminal's connection, at the path routes give.
+  connect(path: string): Socket;
 };
 
 // A file on the phone, where the pickers put it.
@@ -163,6 +167,16 @@ export function httpClient(
   makeXhr?: () => Xhr,
   makeUpload: () => UploadXhr = () =>
     new XMLHttpRequest() as unknown as UploadXhr,
+  makeSocket: (
+    url: string,
+    headers: Record<string, string>,
+  ) => BrowserSocket = (url, headers) =>
+    // React Native's own third argument; a browser has no way to send a header.
+    new (WebSocket as unknown as new (
+      url: string,
+      protocols: string[],
+      options: { headers: Record<string, string> },
+    ) => BrowserSocket)(url, [], { headers }),
 ): RiftClient {
   const auth = { Authorization: `Local ${secret}` };
   const failure = (status: number, text: string) => {
@@ -347,6 +361,14 @@ export function httpClient(
         bytes: new Uint8Array(await res.arrayBuffer()),
       };
     },
+    connect: (path) =>
+      webSocket(
+        path,
+        (url) => makeSocket(url, auth),
+        // A connection that is refused does not say why, so the same is asked over HTTP.
+        (p) => doFetch(base + p, { method: 'GET', headers: auth }),
+        { protocol: 'http:', host: base.replace(/^https?:\/\//, '') },
+      ),
     readFile: (device, taskId, path) =>
       call<FileContent>('GET', routes.readFile(device, taskId, path).path),
   };

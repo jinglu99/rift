@@ -10,6 +10,8 @@ import { devicesText } from '@/components/task-list';
 import { TaskRow } from '@/components/task-row';
 import type { TaskListing } from '@/components/use-task-list';
 import { usePanes } from '@/layout/panes';
+import { open } from '@/layout/go';
+import { searchHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
 import { space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
@@ -74,7 +76,17 @@ export function GroupView(props: {
             {[`${s.total} 个任务`, where].filter(Boolean).join('，')}
           </Text>
         </View>
-        {s.key === RECENT && <SeenAll listing={listing} />}
+        {s.key === RECENT ? (
+          <SeenAll listing={listing} />
+        ) : (
+          s.kind === 'project' && (
+            <IconButton
+              icon="search"
+              label={`搜索 ${s.name}`}
+              onPress={() => open(searchHref(s.rows[0].task.key), false)}
+            />
+          )
+        )}
       </View>
       <FlatList
         data={s.rows}

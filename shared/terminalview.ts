@@ -1,4 +1,4 @@
-import type { TerminalEvent } from '../../../shared/terminal';
+import type { TerminalEvent } from './terminal';
 
 // What the terminal panel's status bar shows; live with no text hides it.
 export type TerminalView = {

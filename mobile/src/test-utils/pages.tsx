@@ -7,6 +7,7 @@ import ArchivedScreen from '@/app/(main)/archived';
 import DeviceScreen from '@/app/(main)/devices/[id]';
 import DevicesScreen from '@/app/(main)/devices/index';
 import HomeScreen from '@/app/(main)/index';
+import SearchScreen from '@/app/(main)/search';
 import AboutScreen from '@/app/(main)/settings/about';
 import AccountScreen from '@/app/(main)/settings/account';
 import AccountDevicesScreen from '@/app/(main)/settings/devices';
@@ -25,6 +26,7 @@ const pages = {
   },
   '(main)/index': HomeScreen,
   '(main)/archived': ArchivedScreen,
+  '(main)/search': SearchScreen,
   '(main)/devices/index': DevicesScreen,
   '(main)/devices/[id]': DeviceScreen,
   '(main)/settings/index': SettingsScreen,

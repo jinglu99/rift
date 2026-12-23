@@ -99,6 +99,8 @@ type Ctx = {
     toggle(seq: number): void;
   };
   fork?: { why?: string; go(seq: number): void };
+  // The block to lead the reader to, by its key, and where it turned out to be.
+  target?: { key: string; found(y: number): void };
 };
 
 const toolIcon = (tool: string): IconName => {
@@ -146,11 +148,39 @@ export function Blocks(props: Ctx & { items: Block[] }) {
     const end = ctx.ends?.get(b.key);
     return (
       <Fragment key={b.key}>
-        <BlockRow block={b} newest={i === items.length - 1} ctx={ctx} />
+        {ctx.target?.key === b.key ? (
+          <Target found={ctx.target.found}>
+            <BlockRow block={b} newest={i === items.length - 1} ctx={ctx} />
+          </Target>
+        ) : (
+          <BlockRow block={b} newest={i === items.length - 1} ctx={ctx} />
+        )}
         {end && <TurnFoot end={end} ctx={ctx} />}
       </Fragment>
     );
   });
+}
+
+const MARKED = 1800;
+
+// Target tells where it is and stands out for a moment.
+function Target(props: { found(y: number): void; children: ReactNode }) {
+  const c = usePalette();
+  const [marked, setMarked] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setMarked(false), MARKED);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <View
+      testID="target"
+      collapsable={false}
+      onLayout={(e) => props.found(e.nativeEvent.layout.y)}
+      style={[styles.target, marked && { backgroundColor: c.ring }]}
+    >
+      {props.children}
+    </View>
+  );
 }
 
 // TurnFoot closes a turn with when it ended, how long it ran, and a way to go on from there in another task.
@@ -970,6 +1000,11 @@ function InitRow({ block }: { block: InitBlock }) {
 }
 
 const styles = StyleSheet.create({
+  target: {
+    margin: -space.sm,
+    padding: space.sm,
+    borderRadius: radius.control,
+  },
   mine: { gap: space.sm },
   sent: { alignSelf: 'flex-end', fontSize: 12, lineHeight: 16, marginTop: -2 },
   foot: {

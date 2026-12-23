@@ -1,5 +1,6 @@
 import type { Connection, Notice } from '@shared/notice';
 import type { Route } from '@shared/routes';
+import type { Socket } from '@shared/terminal';
 import type {
   AccessibleDevice,
   AccountDevice,
@@ -211,6 +212,9 @@ export function fakeClient(devices: () => Promise<Device[]>) {
       (): Promise<{ mime: string; bytes: Uint8Array }> =>
         Promise.resolve({ mime: 'text/plain', bytes: new Uint8Array() }),
     ),
+    connect: jest.fn((_path: string): Socket => {
+      throw new Error('no terminal in this test');
+    }),
     readFile: jest.fn(
       (_d: string, _t: string, path: string): Promise<FileContent> =>
         Promise.resolve({ path, size: 0, kind: 'text', text: '' }),

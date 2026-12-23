@@ -19,10 +19,11 @@ import { OfflineBanner } from '@/components/offline-banner';
 import { Overview } from '@/components/overview';
 import { TaskList } from '@/components/task-list';
 import { useTaskList } from '@/components/use-task-list';
-import { openNew } from '@/layout/go';
+import { open, openNew } from '@/layout/go';
 import { Page } from '@/layout/page';
 import { usePanes } from '@/layout/panes';
 import { useKept } from '@/rift/kept';
+import { searchHref } from '@/rift/routes';
 import { useSession } from '@/rift/session';
 import { useTaskStore } from '@/rift/tasks';
 import { radius, shadow, space } from '@/theme/tokens';
@@ -143,6 +144,11 @@ function HomeHead() {
       >
         任务
       </Text>
+      <IconButton
+        icon="search"
+        label="搜索"
+        onPress={() => open(searchHref(), split && !!task)}
+      />
       <IconButton
         icon="monitor"
         label="设备"

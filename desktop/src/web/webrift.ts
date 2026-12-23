@@ -17,7 +17,7 @@ import type {
 import { routes, type Route } from '../../../shared/routes';
 import { WebEvents } from './events';
 import { BASE, type Fetch, noLocal, WebClient } from './request';
-import { type BrowserSocket, webSocket } from './socket';
+import { type BrowserSocket, webSocket } from '../../../shared/socket';
 import {
   devicesOfflineNote,
   providerReader,

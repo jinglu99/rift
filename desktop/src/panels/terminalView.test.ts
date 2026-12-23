@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { terminalStatus, type TerminalView } from './terminalView';
+import {
+  terminalStatus,
+  type TerminalView,
+} from '../../../shared/terminalview';
 
 const start: TerminalView = { state: 'connecting', text: '正在连接…' };
 const hello = (session: string, restarted = false, truncated = false) =>

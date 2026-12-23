@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { type BrowserSocket, webSocket } from './socket';
+import { type BrowserSocket, webSocket } from '../../../shared/socket';
 
 function fake() {
   const ws: BrowserSocket & { url: string; sent: unknown[] } = {

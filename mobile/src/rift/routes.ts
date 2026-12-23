@@ -1,8 +1,14 @@
-export function taskHref(device: string, id: string) {
+// at is the event of the message to show, when it is not the newest.
+export function taskHref(device: string, id: string, at?: number) {
   return {
     pathname: '/task/[device]/[id]' as const,
-    params: { device, id },
+    params: { device, id, ...(at ? { at: String(at) } : {}) },
   };
+}
+
+// The search, of one project when a task of it is given by its key.
+export function searchHref(of?: string) {
+  return { pathname: '/search' as const, params: of ? { of } : {} };
 }
 
 // The archived tasks, of one device when it is given.

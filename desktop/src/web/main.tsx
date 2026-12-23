@@ -5,7 +5,7 @@ import '../app.css';
 import { App } from '../App';
 import { startAppearance } from '../appearance';
 import { browserNotifier, type NotificationCtor, pickFiles } from './browser';
-import type { BrowserSocket } from './socket';
+import type { BrowserSocket } from '../../../shared/socket';
 import { createWebRift } from './webrift';
 
 declare const __RIFT_VERSION__: string;

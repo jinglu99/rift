@@ -1,5 +1,6 @@
-import type { Socket } from '../../../shared/terminal';
-import type { Fetch } from './request';
+import type { Socket } from './terminal';
+
+type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 // The slice of the browser WebSocket used here; tests pass a fake.
 export type BrowserSocket = {
