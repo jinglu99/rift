@@ -567,7 +567,7 @@ func TestSetPermissionMode(t *testing.T) {
 	}
 }
 
-// Switching the mode also settles what is already waiting, except what only the user can answer (decision 0141).
+// Switching the mode also settles what is already waiting, except what only the user can answer (decision 0142).
 func TestSwitchingModeSettlesPending(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()

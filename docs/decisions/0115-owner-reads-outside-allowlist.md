@@ -1,6 +1,6 @@
 # 0115 对话不检查工作目录白名单；项目任务读白名单外的路径时问设备主人
 
-> 日期：2026-12-17 ｜ 状态：生效（第 2 条里建议目录的取法已被 [0126](0126-credential-folders-not-remembered.md) 修改；第 2、4 条在“完全放行”下的做法已被 [0141](0141-full-access-never-asks.md) 修改） ｜ 级别：重要（安全红线，负责人 2026-12-17 确认）｜ 来源：[agent-extensions 方案](../plans/agent-extensions.md) EX-12 至 EX-14
+> 日期：2026-12-17 ｜ 状态：生效（第 2 条里建议目录的取法已被 [0126](0126-credential-folders-not-remembered.md) 修改；第 2、4 条在“完全放行”下的做法已被 [0142](0142-full-access-never-asks.md) 修改） ｜ 级别：重要（安全红线，负责人 2026-12-17 确认）｜ 来源：[agent-extensions 方案](../plans/agent-extensions.md) EX-12 至 EX-14
 
 ## 背景
 

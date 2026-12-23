@@ -58,7 +58,7 @@ func TestDecide(t *testing.T) {
 }
 
 // The owner's own project task asks before reading outside the allowlist and may not write there (decision 0115);
-// in "all" it does both without asking (decision 0141).
+// in "all" it does both without asking (decision 0142).
 func TestDecideOwnTaskOutside(t *testing.T) {
 	readOut := map[string]any{"file_path": "/etc/passwd"}
 	for _, tc := range []struct {

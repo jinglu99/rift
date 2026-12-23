@@ -43,7 +43,7 @@ func Confined(tool string) bool {
 }
 
 // Decide applies the allowlist first, then the task's permission mode. For the owner's own task a read outside the
-// allowlist goes to the user instead of being denied (decision 0115), and "all" sets the allowlist aside (decision 0141);
+// allowlist goes to the user instead of being denied (decision 0115), and "all" sets the allowlist aside (decision 0142);
 // for anyone else no mode does.
 func Decide(mode protocol.PermissionMode, tool string, input map[string]any, allowed func(path string) bool, own bool, alwaysPrefixes []string) (Outcome, string) {
 	if p, ok := ToolPath(tool, input); ok {

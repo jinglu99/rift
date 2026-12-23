@@ -78,7 +78,7 @@ func TestReadOutsideAsksAndRemembers(t *testing.T) {
 	}
 }
 
-// In "all" the owner is not asked about files outside the project, folders of keys included (decision 0141).
+// In "all" the owner is not asked about files outside the project, folders of keys included (decision 0142).
 func TestAllReachesOutsideWithoutAsking(t *testing.T) {
 	e := setup(t)
 	file, _ := outsideDoc(t)

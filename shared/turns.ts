@@ -103,7 +103,7 @@ export function endedSteps(items: Block[], ended: TurnEnd[]): Set<string> {
   );
 }
 
-// recentCount is how many of the newest steps and thoughts stay in sight while the agent works (decision 0140).
+// recentCount is how many of the newest steps and thoughts stay in sight while the agent works (decision 0141).
 export const recentCount = 5;
 
 function newestRows(items: Block[], after: number): Set<string> {
