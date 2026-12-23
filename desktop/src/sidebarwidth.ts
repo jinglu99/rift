@@ -14,7 +14,7 @@ export function sidebarWidth(s: SidebarState, windowWidth: number): number {
   return Math.max(SIDEBAR.min, Math.min(Math.round(s.width), max));
 }
 
-// dragged is the state with its edge pulled to x; folding keeps the width it comes back with.
+// dragged is what a drag that began at s makes of it with the edge at x; folding keeps the width from before.
 export function dragged(s: SidebarState, x: number): SidebarState {
   if (x < FOLD_AT) return { ...s, folded: true };
   const width = Math.max(SIDEBAR.min, Math.min(SIDEBAR.max, Math.round(x)));

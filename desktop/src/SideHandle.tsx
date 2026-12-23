@@ -75,7 +75,8 @@ export function SidebarHandle(props: {
 }) {
   const { state, onChange } = props;
   const win = useWindowWidth();
-  const [drag, setDrag] = useState(false);
+  // How the sidebar was when the drag began: folded by it, that is the width it comes back with.
+  const [drag, setDrag] = useState<SidebarState | null>(null);
   if (state.folded && !drag) return null;
   const width = sidebarWidth(state, win);
   return (
@@ -91,14 +92,14 @@ export function SidebarHandle(props: {
         if (e.button !== 0) return;
         e.preventDefault();
         e.currentTarget.setPointerCapture(e.pointerId);
-        setDrag(true);
+        setDrag(state);
       }}
       onPointerMove={(e) => {
-        if (drag) onChange(dragged(state, e.clientX), false);
+        if (drag) onChange(dragged(drag, e.clientX), false);
       }}
       onPointerUp={() => {
         if (!drag) return;
-        setDrag(false);
+        setDrag(null);
         onChange(state, true);
       }}
       onDoubleClick={() =>
