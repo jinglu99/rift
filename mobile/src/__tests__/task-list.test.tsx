@@ -4,7 +4,7 @@ import type {
   Project,
   Task,
 } from '@shared/types';
-import { act, fireEvent, screen } from 'expo-router/testing-library';
+import { act, fireEvent, screen, within } from 'expo-router/testing-library';
 import { BackHandler } from 'react-native';
 
 import { RiftError } from '@/rift/client';
@@ -194,6 +194,94 @@ describe('what the list shows', () => {
     // A project still has all of its tasks inside.
     await enter('w');
     expect(listed()).toHaveLength(7);
+  });
+
+  it('shows four at the top, and the others on a page of their own', async () => {
+    const f = await openApp();
+    const some = (n: number) =>
+      Array.from({ length: n }, (_, i) =>
+        task(`t${i + 1}`, 'idle', {
+          updated_at: new Date(Date.now() - (i + 1) * 60_000).toISOString(),
+        }),
+      );
+    const top = () => listed().slice(0, listed().indexOf('# 项目'));
+    await tell(f, 'nA', ...some(4));
+    expect(top()).toHaveLength(5);
+    expect(screen.queryByText('更多')).toBeNull();
+    await tell(f, 'nA', ...some(6));
+    expect(top()).toEqual([
+      '# 最近',
+      '任务 t1',
+      '任务 t2',
+      '任务 t3',
+      '任务 t4',
+    ]);
+    await tap('更多，还有 2 个');
+    expect(listed()).toEqual(['# 最近', ...some(6).map((t) => t.title)]);
+    // It says of each which project it is in, and new ones start as from the first page.
+    expect(screen.getAllByText('w')).toHaveLength(6);
+    expect(screen.getByText('让 Agent 做点什么')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('任务 t6'));
+    await fireEvent.press(screen.getByLabelText('返回'));
+    expect(screen.getByText('任务 t5')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByLabelText('返回全部项目'));
+    expect(top()).toHaveLength(5);
+    // With nothing left on it the page leads back by itself.
+    await tap('更多，还有 2 个');
+    await wait(3 * 60 * 60_000);
+    expect(listed()).toEqual(['# 项目', '> w，6 个任务']);
+  });
+
+  it('leads to the others from the right end of the line above, also with something to put aside', async () => {
+    const f = await openApp();
+    const all = [1, 2, 3, 4, 5].map((n) => task(`t${n}`, 'running'));
+    await tell(f, 'nA', ...all);
+    await wait(60_000);
+    const more = () => screen.getByLabelText('更多，还有 1 个');
+    expect(within(more()).queryByLabelText('还没看过')).toBeNull();
+    await tell(
+      f,
+      'nA',
+      ...all.map((t) => ({
+        ...t,
+        status: 'idle' as const,
+        updated_at: new Date().toISOString(),
+      })),
+    );
+    // What is not shown has news too.
+    expect(within(more()).getByLabelText('还没看过')).toBeOnTheScreen();
+    expect(
+      screen.getAllByText(/^(全部看过|更多)$/).map((t) => t.props.children),
+    ).toEqual(['全部看过', '更多']);
+    await tap('全部看过');
+    expect(within(more()).queryByLabelText('还没看过')).toBeNull();
+  });
+
+  it('puts what ended while another runs before that, and what ended earlier after it', async () => {
+    const f = await openApp();
+    const ago = (minutes: number) =>
+      new Date(Date.now() - minutes * 60_000).toISOString();
+    const top = () => listed().slice(1, listed().indexOf('# 项目'));
+    await tell(
+      f,
+      'nA',
+      task('early', 'idle', { updated_at: ago(30) }),
+      task('long', 'running', { updated_at: ago(20) }),
+      task('short', 'running', { updated_at: ago(10) }),
+    );
+    expect(top()).toEqual(['任务 short', '任务 long', '任务 early']);
+    await tell(f, 'nA', task('short', 'idle', { updated_at: ago(5) }));
+    // The long one goes on, and with every step it was changed last; also when it had to ask.
+    await tell(f, 'nA', task('long', 'waiting', { updated_at: ago(4) }));
+    await tell(f, 'nA', task('long', 'running', { updated_at: ago(0) }));
+    expect(top()).toEqual(['任务 short', '任务 long', '任务 early']);
+    // Looked at, it stays where it is.
+    await fireEvent.press(screen.getAllByText('任务 short')[0]);
+    await fireEvent.press(screen.getByLabelText('返回'));
+    expect(top()).toEqual(['任务 short', '任务 long', '任务 early']);
+    // Once the long one ends it is the last that did.
+    await tell(f, 'nA', task('long', 'idle', { updated_at: ago(0) }));
+    expect(top()).toEqual(['任务 long', '任务 short', '任务 early']);
   });
 
   it('puts one project on two devices into one group and says where each task is', async () => {

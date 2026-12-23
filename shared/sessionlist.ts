@@ -65,9 +65,8 @@ export type Section<T extends DeviceTask = DeviceTask> = {
 export type SessionList<T extends DeviceTask = DeviceTask> = {
   waiting: Row<T>[];
   pinned: Row<T>[];
-  // What agents are at now, but for what waits.
-  running: Row<T>[];
-  // What came to an end and was not looked at yet, or was open a short while ago; the last first.
+  // What came to an end and was not looked at yet, then what agents are at now and what was open a short while ago, by
+  // when the one began and the other ended: what ends while another runs comes before that. The last first.
   recent: Row<T>[];
   sections: Section<T>[];
 };
@@ -319,24 +318,18 @@ export function sessionList<T extends DeviceTask>(
     pinned: pinned
       .sort((a, b) => newest(a.pinned_at ?? '', b.pinned_at ?? ''))
       .map((t) => row(t, both)),
-    running: sorted
-      .filter(
-        (t) =>
-          t.status === 'running' && online(t.device) && !waiting.includes(t),
-      )
-      .map((t) => row(t, both)),
     recent: sorted
-      .filter(
-        (t) =>
-          t.status !== 'running' &&
-          t.status !== 'waiting' &&
-          (isUnseen(t, me, p.seen) ||
-            p.now.getTime() - lastOpened(t, p.seen) < recentFor),
+      .filter((t) =>
+        t.status === 'running'
+          ? online(t.device)
+          : t.status !== 'waiting' &&
+            (isUnseen(t, me, p.seen) ||
+              p.now.getTime() - lastOpened(t, p.seen) < recentFor),
       )
       .sort(
         (a, b) =>
           Number(isUnseen(b, me, p.seen)) - Number(isUnseen(a, me, p.seen)) ||
-          newest(a.updated_at, b.updated_at),
+          newest(a.since ?? a.updated_at, b.since ?? b.updated_at),
       )
       .map((t) => row(t, both)),
     sections: sections(),

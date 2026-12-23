@@ -32,8 +32,8 @@ import { useTaskStore } from '@/rift/tasks';
 import { radius, shadow, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
-// How many of the recent ones there are at first where they are rows, so that the projects stay in sight.
-const FIRST = 5;
+// How many there are at the top; the others are one tap away.
+const FIRST = 4;
 
 // Overview is the first page: what needs the user, what is going on, and then only the projects, each leading to its
 // tasks (decision 0148). Grouped by device it is the same with devices.
@@ -42,15 +42,13 @@ export function Overview(props: {
   // Shown above it all, and scrolls away with it.
   top?: ReactNode;
   onGroup(section: Section): void;
+  // Leads to all that is at the top.
+  onRecent(): void;
 }) {
   const { listing } = props;
   const { list, only } = listing;
   const { split, task: shown } = usePanes();
-  const { view, me, deviceName, deviceOnline, seen, dismiss } = useTaskStore();
-  const unseen = list.recent
-    .map((r) => r.task)
-    .filter((t) => isUnseen(t, me, seen));
-  const [all, setAll] = useState(false);
+  const { view, me, deviceName, deviceOnline, seen } = useTaskStore();
   const [start] = useState(() => peekKept<number>('home.at') || 0);
   const groups = list.sections.filter((s) => s.total);
   // Beside a page they are rows: there is no room for cards, and a swipe there folds the list.
@@ -68,17 +66,20 @@ export function Overview(props: {
         ))}
       </View>
     );
-  const running = new Set(list.running.map((r) => r.task.key));
-  const recent = [...list.running, ...list.recent];
-  const there = new Set(recent.map((r) => r.task.key));
-  const pinned = list.pinned.filter((r) => !there.has(r.task.key));
-  const now = [...recent, ...pinned];
-  const nowName = [recent.length && '最近', pinned.length && '置顶']
-    .filter(Boolean)
-    .join('和');
-  // They stay until they are looked at, also those the user followed on a computer.
-  const clear = unseen.length > 1 && (
-    <TextButton label="全部看过" quiet onPress={() => dismiss(unseen)} />
+  const { rows: now, name: nowName } = listing.top;
+  const first = now.slice(0, FIRST);
+  const more = now.length - first.length;
+  const actions = (
+    <>
+      <SeenAll listing={listing} />
+      {more > 0 && (
+        <More
+          count={more}
+          unseen={now.slice(FIRST).some((r) => isUnseen(r.task, me, seen))}
+          onPress={props.onRecent}
+        />
+      )}
+    </>
   );
   return (
     <FlatList
@@ -97,30 +98,22 @@ export function Overview(props: {
           {split ? (
             <>
               {rows('等你处理', list.waiting, <AwaitingDot />)}
-              {rows(nowName, all ? now : now.slice(0, FIRST), undefined, clear)}
-              {now.length > FIRST && (
-                <TextButton
-                  label={all ? '收起' : `还有 ${now.length - FIRST} 个`}
-                  quiet
-                  onPress={() => setAll(!all)}
-                />
-              )}
+              {rows(nowName, first, undefined, actions)}
             </>
           ) : (
             now.length > 0 && (
               <View style={styles.part}>
-                <Heading right={clear}>{nowName}</Heading>
+                <Heading right={actions}>{nowName}</Heading>
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
                   style={styles.strip}
                   contentContainerStyle={styles.cards}
                 >
-                  {now.map((row) => (
+                  {first.map((row) => (
                     <NowCard
                       key={row.task.key}
                       row={row}
-                      running={running.has(row.task.key)}
                       alone={now.length === 1}
                       listing={listing}
                     />
@@ -172,10 +165,37 @@ function Heading(p: { mark?: ReactNode; right?: ReactNode; children: string }) {
   );
 }
 
+// SeenAll puts aside what stays until it is looked at, also what the user followed on a computer.
+export function SeenAll({ listing }: { listing: TaskListing }) {
+  const { me, seen, dismiss } = useTaskStore();
+  const unseen = listing.list.recent
+    .map((r) => r.task)
+    .filter((t) => isUnseen(t, me, seen));
+  if (unseen.length < 2) return null;
+  return <TextButton label="全部看过" quiet onPress={() => dismiss(unseen)} />;
+}
+
+// More leads to all of what only the first few show of; it says when there is something new among the others.
+function More(props: { count: number; unseen: boolean; onPress(): void }) {
+  const c = usePalette();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`更多，还有 ${props.count} 个`}
+      hitSlop={{ top: 6, bottom: 6 }}
+      onPress={props.onPress}
+      style={({ pressed }) => [styles.more, { opacity: pressed ? 0.5 : 1 }]}
+    >
+      {props.unseen && <UnseenDot />}
+      <Text style={[styles.moreText, { color: c.textSecondary }]}>更多</Text>
+      <Icon name="chevron" size={16} color={c.textTertiary} />
+    </Pressable>
+  );
+}
+
 // NowCard is a task that is worked on, came to an end a short while ago or was pinned.
 function NowCard(props: {
   row: Row;
-  running: boolean;
   // The only one, which takes the whole width.
   alone: boolean;
   listing: TaskListing;
@@ -212,7 +232,7 @@ function NowCard(props: {
         >
           {place.join('，')}
         </Text>
-        {props.running ? (
+        {task.status === 'running' && !row.offline ? (
           <Spinner size={14} />
         ) : (
           <>
@@ -388,6 +408,8 @@ const styles = StyleSheet.create({
     gap: space.sm,
     minHeight: 32,
   },
+  more: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 32 },
+  moreText: { fontSize: 15, lineHeight: 21, fontWeight: '600' },
   headingText: { flex: 1, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   strip: { marginHorizontal: -20, flexGrow: 0 },
   // Room for the shadows, which the strip would cut off.

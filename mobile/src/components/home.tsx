@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 
 import { Button } from '@/components/button';
-import { GroupView, startIn } from '@/components/group-view';
+import { GroupView, RECENT, startIn } from '@/components/group-view';
 import { Icon } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
 import { ListLine } from '@/components/list-parts';
@@ -45,11 +45,25 @@ export function Home() {
   const ready = session.status === 'ready';
   const groups = listing.list.sections.filter((s) => s.total);
   // One that has lost its last task, or is not of the kind shown now, leads back to all of them.
+  const { top } = listing;
+  const recent: Section | undefined = top.rows.length
+    ? {
+        key: RECENT,
+        kind: 'day',
+        name: top.name,
+        devices: [],
+        rows: top.rows,
+        more: 0,
+        total: top.rows.length,
+      }
+    : undefined;
   const section =
-    ready && view.group !== 'none'
-      ? (groups.find((s) => s.key === group?.key) ??
-        groups.find((s) => s.rows.some((r) => r.task.key === group?.task)))
-      : undefined;
+    group?.key === RECENT && ready && view.group !== 'none'
+      ? recent
+      : ready && view.group !== 'none'
+        ? (groups.find((s) => s.key === group?.key) ??
+          groups.find((s) => s.rows.some((r) => r.task.key === group?.task)))
+        : undefined;
   const enter = useCallback(
     (s: Section) => setGroup({ key: s.key, task: s.rows[0].task.key }),
     [setGroup],
@@ -84,18 +98,21 @@ export function Home() {
               listing={listing}
               top={<OfflineBanner />}
               onGroup={enter}
+              onRecent={() => setGroup({ key: RECENT, task: '' })}
             />
           )}
           <Entry
             hint={
-              !section
+              !section || section === recent
                 ? '让 Agent 做点什么'
                 : section.kind === 'chats'
                   ? '聊点什么'
                   : `在 ${section.name} 里做点什么`
             }
             onPress={() =>
-              section ? openNew(...startIn(section)) : openNew(only)
+              section && section !== recent
+                ? openNew(...startIn(section))
+                : openNew(only)
             }
           />
         </View>

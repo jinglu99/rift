@@ -5,7 +5,7 @@ import { FlatList, StyleSheet, Text, View } from 'react-native';
 
 import { IconButton } from '@/components/icon-button';
 import { Line } from '@/components/list-parts';
-import { GroupIcon } from '@/components/overview';
+import { GroupIcon, SeenAll } from '@/components/overview';
 import { devicesText } from '@/components/task-list';
 import { TaskRow } from '@/components/task-row';
 import type { TaskListing } from '@/components/use-task-list';
@@ -13,6 +13,9 @@ import { usePanes } from '@/layout/panes';
 import { useTaskStore } from '@/rift/tasks';
 import { space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
+
+// The key of all that is at the top of the first page, which is shown as a project is.
+export const RECENT = 'recent';
 
 // startIn is where a new task of the group starts: where its newest one is that can take another.
 export function startIn(s: Section): [device?: string, dir?: string] {
@@ -48,12 +51,14 @@ export function GroupView(props: {
           />
         )}
         <IconButton icon="back" label="返回全部项目" onPress={props.onBack} />
-        <GroupIcon
-          name={s.name.split(' · ')[0]}
-          chat={s.kind === 'chats'}
-          device={s.kind === 'device'}
-          size={32}
-        />
+        {s.key !== RECENT && (
+          <GroupIcon
+            name={s.name.split(' · ')[0]}
+            chat={s.kind === 'chats'}
+            device={s.kind === 'device'}
+            size={32}
+          />
+        )}
         <View style={styles.words}>
           <Text
             numberOfLines={1}
@@ -69,6 +74,7 @@ export function GroupView(props: {
             {[`${s.total} 个任务`, where].filter(Boolean).join('，')}
           </Text>
         </View>
+        {s.key === RECENT && <SeenAll listing={listing} />}
       </View>
       <FlatList
         data={s.rows}

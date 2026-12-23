@@ -14,7 +14,14 @@ import type {
 } from './types';
 
 // A task as the desktop sees it: which device runs it ('' is this one) and its key across devices.
-export type DeviceTask = Task & { device: string; key: string };
+export type DeviceTask = Task & {
+  device: string;
+  key: string;
+  // While it is at work, when it began as far as this client saw: updated_at moves on with every step.
+  since?: string;
+};
+
+const atWork = (t: Task) => t.status === 'running' || t.status === 'waiting';
 
 export function taskKey(device: string, id: string): string {
   return device ? `${device}/${id}` : id;
@@ -123,9 +130,15 @@ export function reduce(s: State, a: Action): State {
     // A snapshot replayed after a reconnect may be older than one already applied.
     if (old && old.last_seq > n.task.last_seq) return s;
     const { [key]: back, ...rest } = s.gone;
+    const since = atWork(n.task) && {
+      since: (old && atWork(old) && old.since) || n.task.updated_at,
+    };
     return {
       ...s,
-      tasks: { ...s.tasks, [key]: { ...n.task, device: n.device, key } },
+      tasks: {
+        ...s.tasks,
+        [key]: { ...n.task, device: n.device, key, ...since },
+      },
       gone: back ? rest : s.gone,
     };
   }

@@ -336,6 +336,24 @@ it('marks nothing in the list that comes to its end beside it', async () => {
   expect(screen.getAllByLabelText('还没看过')).toHaveLength(1);
 });
 
+it('shows four of the recent ones beside a page, the others in the same place', async () => {
+  const f = await openInW({ size: tablet, group: undefined });
+  await tell(
+    f,
+    ...[1, 2, 3, 4, 5].map((n) =>
+      task(`t${n}`, 'idle', {
+        updated_at: new Date(Date.now() - n * 60_000).toISOString(),
+      }),
+    ),
+  );
+  expect(screen.queryByText('任务 t5')).toBeNull();
+  await press('更多，还有 1 个');
+  expect(screen.getByText('任务 t5')).toBeOnTheScreen();
+  expect(list()).toBeOnTheScreen();
+  await press('返回全部项目');
+  expect(screen.queryByText('任务 t5')).toBeNull();
+});
+
 it('keeps a draft per task', async () => {
   await open(tablet);
   await fireEvent.changeText(screen.getByLabelText('消息'), '先别跑测试');

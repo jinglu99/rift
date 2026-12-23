@@ -101,10 +101,21 @@ export function useTaskList(p: {
         : Promise.resolve(null),
     [settled, decide],
   );
+  // What is at the top of the first page: what is going on, what was a short while ago and what was pinned.
+  const { recent } = list;
+  const there = new Set(recent.map((r) => r.task.key));
+  const pinned = list.pinned.filter((r) => !there.has(r.task.key));
+  const top = {
+    rows: [...recent, ...pinned],
+    name: [recent.length && '最近', pinned.length && '置顶']
+      .filter(Boolean)
+      .join('和'),
+  };
   const problem = (t: DeviceTask) =>
     asks.has(t.key) ? history(t.device, t.id).error : '';
   return {
     list,
+    top,
     tasks,
     only,
     now,

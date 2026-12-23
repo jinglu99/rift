@@ -25,7 +25,8 @@ import {
   type AgentCard,
   type Block,
 } from '../../shared/state';
-import type { Event, Task } from '../../shared/types';
+import { pack, unpack } from '../../shared/lastseen';
+import type { Event, Task, TaskStatus } from '../../shared/types';
 
 const task = (over: Partial<Task>): Task => ({
   id: 't1',
@@ -92,6 +93,35 @@ describe('reduce', () => {
       },
     });
     expect(s.tasks.t1.permission_mode).toBe('all');
+  });
+
+  it('remembers when a task began to work until it ends, also over a restart', () => {
+    const tell = (s: State, status: TaskStatus, updated_at: string) =>
+      reduce(s, {
+        type: 'notice',
+        notice: {
+          kind: 'task',
+          task: task({ status, updated_at }),
+          device: 'nB',
+        },
+      });
+    const since = (s: State) => s.tasks['nB/t1'].since;
+    let s = tell(initialState, 'idle', '1');
+    expect(since(s)).toBeUndefined();
+    s = tell(s, 'running', '2');
+    s = tell(s, 'waiting', '3');
+    s = tell(s, 'running', '4');
+    expect(since(s)).toBe('2');
+    const kept = unpack(
+      pack('u1', Object.values(s.tasks), {}, () => 'box'),
+      'u1',
+    );
+    s = reduce(initialState, { type: 'restore', tasks: kept!.tasks });
+    s = tell(s, 'running', '5');
+    expect(since(s)).toBe('2');
+    s = tell(s, 'idle', '6');
+    expect(since(s)).toBeUndefined();
+    expect(since(tell(s, 'running', '7'))).toBe('7');
   });
 
   it('keeps the same task id on different devices apart', () => {
