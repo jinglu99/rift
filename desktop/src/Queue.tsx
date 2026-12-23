@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import type { Queue } from '../../shared/state';
 import { Icon } from './Icon';
+import { breakLine, enterDoes, SendKeys } from './sendkey';
 
 // What the composer's right-hand buttons do: an empty box during a turn stops it, text during a
 // turn can be queued or steered into it, and otherwise text is simply sent.
@@ -32,6 +33,7 @@ export function QueueList(props: {
   actions: QueueActions;
 }) {
   const { queue, disabled, actions } = props;
+  const sendKey = useContext(SendKeys);
   const [editing, setEditing] = useState<{
     id: string;
     text: string;
@@ -79,7 +81,9 @@ export function QueueList(props: {
               }
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing) return;
-                if (e.key === 'Enter' && !e.shiftKey) {
+                const does = enterDoes(e.nativeEvent, sendKey);
+                if (does === 'newline') breakLine(e);
+                else if (does) {
                   e.preventDefault();
                   void save();
                 } else if (e.key === 'Escape') setEditing(null);

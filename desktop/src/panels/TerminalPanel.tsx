@@ -2,6 +2,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { useEffect, useRef, useState } from 'react';
+import { APPEARANCE_EVENT } from '../appearance';
 import type { TerminalEvent } from '../rift';
 import type { AgentKind } from '../../../shared/types';
 import { terminalStatus, type TerminalView } from './terminalView';
@@ -16,6 +17,13 @@ export const forgetTerminal = (device: string, taskId: string) =>
 
 const cssVar = (name: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+const colors = () => ({
+  background: cssVar('--color-code'),
+  foreground: cssVar('--color-ink'),
+  cursor: cssVar('--color-ink'),
+  selectionBackground: cssVar('--color-separator'),
+});
 
 // TerminalPanel is a shell in the task's project directory on its execution device (decision 0058),
 // or, given login, the agent's own login command on that device (decision 0099).
@@ -41,17 +49,18 @@ export function TerminalPanel(props: {
       fontSize: 12,
       cursorBlink: true,
       scrollback: 5000,
-      theme: {
-        background: cssVar('--color-code'),
-        foreground: cssVar('--color-ink'),
-        cursor: cssVar('--color-ink'),
-        selectionBackground: cssVar('--color-separator'),
-      },
+      theme: colors(),
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(el);
     fit.fit();
+    const restyle = () => {
+      term.options.fontFamily = cssVar('--font-mono');
+      term.options.theme = colors();
+      fit.fit();
+    };
+    window.addEventListener(APPEARANCE_EVENT, restyle);
     const handle = newId();
     const off = window.rift.onTerminal(handle, (ev: TerminalEvent) => {
       if (ev.type === 'data') {
@@ -88,6 +97,7 @@ export function TerminalPanel(props: {
         ));
     term.focus();
     return () => {
+      window.removeEventListener(APPEARANCE_EVENT, restyle);
       window.clearTimeout(pending);
       ro.disconnect();
       input.dispose();

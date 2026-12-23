@@ -3,6 +3,7 @@ import type { Reply } from './riftd';
 import type { DeviceNotice } from './hub';
 import type { Connection } from './stream';
 import type { DeleteOptions } from './routes';
+import type { PanelCommand } from './panels/command';
 import type { ServiceState } from './service';
 import type { TerminalEvent } from './terminal';
 import type {
@@ -85,6 +86,18 @@ export type Rift = {
   ): Promise<Reply<T>>;
   devices(): Promise<Reply<Device[]>>;
   copy(text: string): Promise<void>;
+  // Windows holding one task's right-hand panels; absent on the web.
+  panelWindows?: {
+    // Opens the task's window, or brings it to the front, and has it carry out the command.
+    show(taskKey: string, cmd: PanelCommand | null): Promise<void>;
+    close(taskKey: string): Promise<void>;
+    // Tells which tasks have one, now and on every change; returns an unsubscribe.
+    onOpen(cb: (taskKeys: string[]) => void): () => void;
+    // In such a window: what it should open, starting with what was asked for before it was ready.
+    onCommand(taskKey: string, cb: (cmd: PanelCommand) => void): () => void;
+  };
+  // Scales the whole window; absent on the web, where the browser does that.
+  setZoom?: (factor: number) => void;
   // The desktop app's own version, for the About page.
   appVersion(): Promise<string>;
   // Opens an http or https address in the default browser; other addresses are ignored.

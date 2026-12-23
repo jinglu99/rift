@@ -82,13 +82,15 @@ import {
   findDetail,
 } from './panels/detail';
 import { SidePanels } from './panels/SidePanels';
-import { showPanel, togglePanels } from './panels/state';
+import { togglePanels } from './panels/state';
 import { usePanels } from './panels/usePanels';
 import { PickMenu, type PickItem } from './PickMenu';
 import { AgentModelPicker } from './AgentModelPicker';
 import { PlanCard, PlanStepBody } from './PlanCard';
 import { clearSent, composerMode, QueueList } from './Queue';
 import { RunStatus } from './RunStatus';
+import { breakLine, enterDoes, sendHint, SendKeys } from './sendkey';
+import { carried, commanded, type PanelCommand } from './panels/command';
 import { useSideWidth } from './SideHandle';
 import { SlashMenu, useSlash } from './SlashMenu';
 import { type TaskAction, taskMenu } from './taskmenu';
@@ -1102,6 +1104,14 @@ export function TaskView(props: {
   onForked: (t: Task) => void;
   // A search hit to scroll to; n changes for every jump, even to the same message.
   focus?: { seq: number; n: number };
+  // Shown at the start of the head.
+  lead?: React.ReactNode;
+  // How wide the left sidebar is.
+  leftWidth: number;
+  // This window is the task's panel window: only the right-hand panels show.
+  panelsOnly?: boolean;
+  // The panels are in a window of their own.
+  poppedOut?: boolean;
   // hosts are where an agent may run for this task's device, for the model menu (agentHosts).
   hosts: AgentHost[];
   prefs: AgentPrefs[];
@@ -1157,7 +1167,14 @@ export function TaskView(props: {
   );
   const agents = useMemo(() => agentList(items), [items]);
   const background = useMemo(() => backgroundList(items), [items]);
-  const [panels, setPanels] = usePanels(task.device, task.id);
+  const { panelsOnly = false, poppedOut = false } = props;
+  const [panels, setPanels] = usePanels(task.device, task.id, poppedOut);
+  const [full, setFull] = useState(false);
+  const panelPlace = panelsOnly
+    ? 'window'
+    : full && panels.open && !poppedOut
+      ? 'full'
+      : 'side';
   const [agentPath, setAgentPath] = useState<string[]>([]);
   const [backgroundKey, setBackgroundKey] = useState('');
   const [detailKey, setDetailKey] = useState<string | null>(null);
@@ -1166,7 +1183,8 @@ export function TaskView(props: {
     () => (detailKey === null ? null : findDetail(items, detailKey)),
     [items, detailKey],
   );
-  const sideWidth = useSideWidth();
+  const sideWidth = useSideWidth(props.leftWidth);
+  const sendKey = useContext(SendKeys);
   const agent = findAgent(items, agentPath);
   const [text, setText] = useState('');
   const [error, setError] = useState('');
@@ -1177,6 +1195,25 @@ export function TaskView(props: {
   const here = task.device === '' && !isWeb();
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [visit, setVisit] = useState<string | null>(null);
+  const carryOut = useCallback(
+    (c: PanelCommand) => {
+      if ('reveal' in c) setReveal(c.reveal);
+      if ('visit' in c) setVisit(c.visit);
+      if ('path' in c) setAgentPath(c.path);
+      if ('focus' in c) setReviewFocus(c.focus);
+      if (c.kind === 'background' && 'key' in c) setBackgroundKey(c.key);
+      if (c.kind === 'detail') setDetailKey(c.key);
+      setPanels((p) => commanded(p, c));
+    },
+    [setPanels],
+  );
+  const openPanel = useCallback(
+    (c: PanelCommand) => {
+      if (poppedOut) void window.rift.panelWindows?.show(task.key, c);
+      else carryOut(c);
+    },
+    [poppedOut, task.key, carryOut],
+  );
   const clearReveal = useCallback(() => setReveal(null), []);
   const clearVisit = useCallback(() => setVisit(null), []);
   const clearReviewFocus = useCallback(() => setReviewFocus(null), []);
@@ -1189,17 +1226,18 @@ export function TaskView(props: {
           .then((r) => (r.ok ? r.data : null)),
       ),
       openPath: (ref: Reveal) => {
-        setReveal({ rel: ref.rel, kind: ref.kind, line: ref.line });
-        setPanels((p) => showPanel(p, 'files'));
+        openPanel({
+          kind: 'files',
+          reveal: { rel: ref.rel, kind: ref.kind, line: ref.line },
+        });
       },
       openUrl: (url: string, external?: boolean) => {
-        if (!external && task.device === '' && isLocalUrl(url)) {
-          setVisit(url);
-          setPanels((p) => showPanel(p, 'browser'));
-        } else void window.rift.openExternal(url);
+        if (!external && task.device === '' && isLocalUrl(url))
+          openPanel({ kind: 'browser', visit: url });
+        else void window.rift.openExternal(url);
       },
     }),
-    [task.device, task.id, task.workdir, setPanels],
+    [task.device, task.id, task.workdir, openPanel],
   );
   const mdLinks = useMemo(
     () => ({ ...links, gen: mdImages.gen }),
@@ -1237,6 +1275,7 @@ export function TaskView(props: {
     setBackgroundKey('');
     setDetailKey(null);
     setPreviewAtt(null);
+    setFull(false);
     inputRef.current?.focus();
   }, [task.id]);
 
@@ -1251,7 +1290,7 @@ export function TaskView(props: {
       if (e.isComposing || e.defaultPrevented) return;
       if (e.key === 'd' && e.metaKey && !e.shiftKey && !e.altKey) {
         e.preventDefault();
-        setPanels((p) => showPanel(p, 'review'));
+        openPanel({ kind: 'review' });
       }
     };
     window.addEventListener('keydown', onKey);
@@ -1271,29 +1310,26 @@ export function TaskView(props: {
         e.target instanceof HTMLInputElement
       )
         return;
-      setPanels((p) => (p.open ? { ...p, open: false } : p));
+      if (panelsOnly || poppedOut) return;
+      if (panelPlace === 'full') setFull(false);
+      else setPanels((p) => (p.open ? { ...p, open: false } : p));
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const openAgent = (path: string[]) => {
-    setAgentPath(path);
-    setPanels((p) => showPanel(p, 'agents'));
-  };
+  const openAgent = (path: string[]) => openPanel({ kind: 'agents', path });
 
   const openFolder = async () => {
-    if (!here) return setPanels((p) => showPanel(p, 'files'));
+    if (!here) return openPanel({ kind: 'files' });
     const r = await window.rift.openTaskFolder(task.id);
     setError(r.ok ? '' : `没能打开目录：${r.error}`);
   };
 
-  const openBackground = (key: string) => {
-    setBackgroundKey(key);
-    setPanels((p) => showPanel(p, 'background'));
-  };
+  const openBackground = (key: string) =>
+    openPanel({ kind: 'background', key });
 
-  const shown = panels.open ? panels.active : null;
+  const shown = panels.open && !poppedOut ? panels.active : null;
   const detail = {
     on: (key: string) =>
       (shown === 'detail' && key === detailKey) ||
@@ -1301,17 +1337,16 @@ export function TaskView(props: {
     show: (item: DetailItem) => {
       if (detailOf(item) === 'review' && item.kind === 'tool') {
         const input = item.input;
-        setReviewFocus(
-          relative(
+        openPanel({
+          kind: 'review',
+          focus: relative(
             String(input.file_path ?? input.notebook_path ?? ''),
             task.workdir,
           ),
-        );
-        setPanels((p) => showPanel(p, 'review'));
+        });
         return;
       }
-      setDetailKey(item.key);
-      setPanels((p) => showPanel(p, 'detail'));
+      openPanel({ kind: 'detail', key: item.key });
     },
   };
   const last = items[items.length - 1];
@@ -1323,6 +1358,11 @@ export function TaskView(props: {
   const jumped = useRef(0);
 
   const historyReady = !props.history.loading && !props.history.error;
+  // Only once the conversation is there: an agent or a step it should open is looked up in it.
+  const canOpen = panelsOnly && historyReady && events.length > 0;
+  useEffect(() => {
+    if (canOpen) return window.rift.panelWindows?.onCommand(task.key, carryOut);
+  }, [canOpen, task.key, carryOut]);
   useEffect(() => {
     const f = props.focus;
     if (!f || jumped.current === f.n || !historyReady) return;
@@ -1456,16 +1496,17 @@ export function TaskView(props: {
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing || slash.onKeyDown(e)) return;
-    if (e.key === 'Enter' && e.metaKey && req) {
+    const does = enterDoes(e.nativeEvent, sendKey);
+    if (does === null) return;
+    if (req && e.metaKey) {
       e.preventDefault();
       // The question card submits itself once every question is answered.
       if (card !== 'ask') void respond('allow');
-    } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !req) {
+    } else if (req || does === 'newline') breakLine(e);
+    else {
       e.preventDefault();
-      if (mode === 'queue' && !firstPending) void send('steer');
-    } else if (e.key === 'Enter' && !e.shiftKey && !req) {
-      e.preventDefault();
-      void send(mode === 'queue' ? 'queue' : undefined);
+      if (does === 'send') void send(mode === 'queue' ? 'queue' : undefined);
+      else if (mode === 'queue' && !firstPending) void send('steer');
     }
   };
 
@@ -1513,522 +1554,546 @@ export function TaskView(props: {
 
   return (
     <>
-      <MdLinks.Provider value={mdLinks}>
-        <MdImages.Provider value={mdImages}>
-          <StepMedia.Provider value={stepMedia}>
-            <main className="main">
-              <div className="head">
-                {editingTitle ? (
-                  <TitleEditor
-                    className="title-input"
-                    value={task.title}
-                    onSave={props.onRename}
-                    onClose={() => setEditingTitle(false)}
-                  />
-                ) : (
-                  <span
-                    className="title"
-                    title="双击改名"
-                    onDoubleClick={() =>
-                      props.deviceOnline && setEditingTitle(true)
-                    }
-                  >
-                    {task.title}
-                  </span>
-                )}
-                <span className="chip">{agentShort[task.agent]}</span>
-                <Workplace
-                  task={task}
-                  deviceName={props.deviceName}
-                  git={git}
-                  here={here}
-                  disabled={!online}
-                  onOpen={() => void openFolder()}
-                />
-                {lastFork && (
-                  <button
-                    className="hbtn icon"
-                    aria-label="从最新一轮分叉"
-                    title={
-                      forkBlocked ??
-                      (lastFork.ok
-                        ? task.chat
-                          ? '从最新一轮分叉出一个新对话'
-                          : '从最新一轮分叉出一个新任务'
-                        : '这一轮早于分叉功能，不能从这里分叉')
-                    }
-                    disabled={
-                      forkBlocked !== undefined || !lastFork.ok || forking
-                    }
-                    onClick={() => askFork(lastFork.seq)}
-                  >
-                    <Icon name="fork" />
-                  </button>
-                )}
-                <button
-                  className={`hbtn icon${menuAt ? ' on' : ''}`}
-                  aria-label="更多操作"
-                  aria-haspopup="menu"
-                  aria-expanded={menuAt !== null}
-                  title="更多操作"
-                  onClick={(e) => {
-                    const r = e.currentTarget.getBoundingClientRect();
-                    setMenuAt(
-                      menuAt ? null : { x: r.right - 168, y: r.bottom + 4 },
-                    );
-                  }}
-                >
-                  <Icon name="more" />
-                </button>
-                <button
-                  className={`hbtn icon${panels.open ? ' on' : ''}`}
-                  aria-label="右侧栏"
-                  aria-pressed={panels.open}
-                  title={panels.open ? '收起右侧栏' : '打开右侧栏'}
-                  onClick={() => setPanels(togglePanels)}
-                >
-                  <Icon name="panel" />
-                </button>
-              </div>
-              {props.connected && !props.deviceOnline && (
-                <div className="banner-d" role="status">
-                  <Icon name="alert" />
-                  <span>
-                    <b>{props.deviceName} 离线</b>
-                    {events.length > 0
-                      ? '，等它上线后才能继续。'
-                      : '。对话记录存在那台设备上，等它上线后就能看。'}
-                  </span>
-                </div>
-              )}
-              {!props.connected && props.everConnected && (
-                <div className="banner-d" role="status">
-                  <span className="spin" />
-                  {isWeb() ? (
-                    <span>
-                      <b>连不上 Rift 服务端</b>，正在重连…
-                      任务记录不会丢，恢复后自动补齐这段时间的输出。
-                    </span>
+      {!panelsOnly && (
+        <MdLinks.Provider value={mdLinks}>
+          <MdImages.Provider value={mdImages}>
+            <StepMedia.Provider value={stepMedia}>
+              <main className="main">
+                <div className="head">
+                  {props.lead}
+                  {editingTitle ? (
+                    <TitleEditor
+                      className="title-input"
+                      value={task.title}
+                      onSave={props.onRename}
+                      onClose={() => setEditingTitle(false)}
+                    />
                   ) : (
-                    <span>
-                      <b>本机后台服务 riftd 没有响应</b>，正在重连…
-                      任务记录不会丢，恢复后自动补齐这段时间的输出。一直连不上的话，退出
-                      Rift 再打开，它会重新启动后台服务。
+                    <span
+                      className="title"
+                      title="双击改名"
+                      onDoubleClick={() =>
+                        props.deviceOnline && setEditingTitle(true)
+                      }
+                    >
+                      {task.title}
                     </span>
                   )}
-                </div>
-              )}
-              {retry && (
-                <div className="banner-d" role="status">
-                  <span className="spin" />
-                  <span>{retry}</span>
-                </div>
-              )}
-              {forkErr && (
-                <div className="banner-d" role="alert">
-                  <span className="grow">没能分叉：{forkErr}</span>
-                  <button className="hbtn" onClick={() => setForkErr('')}>
-                    知道了
-                  </button>
-                </div>
-              )}
-              {props.history.loading && <LoadingHistory key={task.key} />}
-              {props.history.error && (
-                <div className="banner-d" role="alert">
-                  <span className="grow">
-                    没能加载对话记录：{props.history.error}
-                  </span>
-                  <button className="hbtn" onClick={props.history.retry}>
-                    重试
-                  </button>
-                </div>
-              )}
-              <div className={`feed${online ? '' : ' dim'}`} ref={feedRef}>
-                <div className="col">
-                  <Detail.Provider value={detail}>
-                    <Blocks
-                      items={items}
-                      workdir={task.workdir}
-                      device={task.device}
-                      taskId={task.id}
-                      onOpenAttachment={setPreviewAtt}
-                      onOpen={(key) => openAgent([key])}
-                      onStep={onStep}
-                      times={sentAt}
-                      ends={ends}
-                      ended={ended}
-                      recent={recent}
-                      onFork={askFork}
-                      forkBlocked={forkBlocked}
-                    />
-                  </Detail.Provider>
-                  {waitingReply && <Thinking />}
-                </div>
-                {follow.away && (
-                  <ToLatest
-                    unread={follow.unread}
-                    onClick={() => follow.toBottom(true)}
+                  <span className="chip">{agentShort[task.agent]}</span>
+                  <Workplace
+                    task={task}
+                    deviceName={props.deviceName}
+                    git={git}
+                    here={here}
+                    disabled={!online}
+                    onOpen={() => void openFolder()}
                   />
-                )}
-              </div>
-              <div className="composer">
-                {chatReadOnly(task) ? (
-                  <div className="chat-ro meta">{chatReadOnlyNote}</div>
-                ) : (
-                  <>
-                    {thinking && (
-                      <div className="cthink" aria-label="Agent 正在思考">
-                        <span className="dots">
-                          <i />
-                          <i />
-                          <i />
-                        </span>
-                        思考中
-                        {runningSince && (
-                          <>
-                            <span aria-hidden>·</span>
-                            <Elapsed since={runningSince} />
-                          </>
-                        )}
-                      </div>
-                    )}
-                    {!thinking && runningSince && (
-                      <div className="crun">
-                        <Elapsed since={runningSince} />
-                      </div>
-                    )}
-                    {error && (
-                      <div className="form-err" role="alert">
-                        {error}
-                      </div>
-                    )}
-                    {retryInit && (
-                      <div className="init-retry">
-                        <span className="meta grow">
-                          第一条消息还没交给
-                          Agent，改好项目的初始化脚本后可以重新运行。
-                        </span>
-                        <button
-                          className="btn primary"
-                          onClick={rerunInit}
-                          disabled={disabled}
-                        >
-                          重新运行初始化脚本
-                        </button>
-                      </div>
-                    )}
-                    <BackgroundBar
-                      entries={background}
-                      disabled={!online}
-                      onOpen={(e) =>
-                        e.kind === 'agent'
-                          ? openAgent(e.path)
-                          : openBackground(e.key)
+                  {lastFork && (
+                    <button
+                      className="hbtn icon"
+                      aria-label="从最新一轮分叉"
+                      title={
+                        forkBlocked ??
+                        (lastFork.ok
+                          ? task.chat
+                            ? '从最新一轮分叉出一个新对话'
+                            : '从最新一轮分叉出一个新任务'
+                          : '这一轮早于分叉功能，不能从这里分叉')
                       }
-                      onOpenAll={() => openBackground('')}
-                      onStop={(id) => void onStep(id, 'stop')}
+                      disabled={
+                        forkBlocked !== undefined || !lastFork.ok || forking
+                      }
+                      onClick={() => askFork(lastFork.seq)}
+                    >
+                      <Icon name="fork" />
+                    </button>
+                  )}
+                  <button
+                    className={`hbtn icon${menuAt ? ' on' : ''}`}
+                    aria-label="更多操作"
+                    aria-haspopup="menu"
+                    aria-expanded={menuAt !== null}
+                    title="更多操作"
+                    onClick={(e) => {
+                      const r = e.currentTarget.getBoundingClientRect();
+                      setMenuAt(
+                        menuAt ? null : { x: r.right - 168, y: r.bottom + 4 },
+                      );
+                    }}
+                  >
+                    <Icon name="more" />
+                  </button>
+                  {poppedOut ? (
+                    <button
+                      className="hbtn"
+                      title="把独立窗口里的面板放回右侧"
+                      onClick={() =>
+                        void window.rift.panelWindows?.close(task.key)
+                      }
+                    >
+                      <Icon name="panel" />
+                      放回右侧
+                    </button>
+                  ) : (
+                    <button
+                      className={`hbtn icon${panels.open ? ' on' : ''}`}
+                      aria-label="右侧栏"
+                      aria-pressed={panels.open}
+                      title={panels.open ? '收起右侧栏' : '打开右侧栏'}
+                      onClick={() => setPanels(togglePanels)}
+                    >
+                      <Icon name="panel" />
+                    </button>
+                  )}
+                </div>
+                {props.connected && !props.deviceOnline && (
+                  <div className="banner-d" role="status">
+                    <Icon name="alert" />
+                    <span>
+                      <b>{props.deviceName} 离线</b>
+                      {events.length > 0
+                        ? '，等它上线后才能继续。'
+                        : '。对话记录存在那台设备上，等它上线后就能看。'}
+                    </span>
+                  </div>
+                )}
+                {!props.connected && props.everConnected && (
+                  <div className="banner-d" role="status">
+                    <span className="spin" />
+                    {isWeb() ? (
+                      <span>
+                        <b>连不上 Rift 服务端</b>，正在重连…
+                        任务记录不会丢，恢复后自动补齐这段时间的输出。
+                      </span>
+                    ) : (
+                      <span>
+                        <b>本机后台服务 riftd 没有响应</b>，正在重连…
+                        任务记录不会丢，恢复后自动补齐这段时间的输出。一直连不上的话，退出
+                        Rift 再打开，它会重新启动后台服务。
+                      </span>
+                    )}
+                  </div>
+                )}
+                {retry && (
+                  <div className="banner-d" role="status">
+                    <span className="spin" />
+                    <span>{retry}</span>
+                  </div>
+                )}
+                {forkErr && (
+                  <div className="banner-d" role="alert">
+                    <span className="grow">没能分叉：{forkErr}</span>
+                    <button className="hbtn" onClick={() => setForkErr('')}>
+                      知道了
+                    </button>
+                  </div>
+                )}
+                {props.history.loading && <LoadingHistory key={task.key} />}
+                {props.history.error && (
+                  <div className="banner-d" role="alert">
+                    <span className="grow">
+                      没能加载对话记录：{props.history.error}
+                    </span>
+                    <button className="hbtn" onClick={props.history.retry}>
+                      重试
+                    </button>
+                  </div>
+                )}
+                <div className={`feed${online ? '' : ' dim'}`} ref={feedRef}>
+                  <div className="col">
+                    <Detail.Provider value={detail}>
+                      <Blocks
+                        items={items}
+                        workdir={task.workdir}
+                        device={task.device}
+                        taskId={task.id}
+                        onOpenAttachment={setPreviewAtt}
+                        onOpen={(key) => openAgent([key])}
+                        onStep={onStep}
+                        times={sentAt}
+                        ends={ends}
+                        ended={ended}
+                        recent={recent}
+                        onFork={askFork}
+                        forkBlocked={forkBlocked}
+                      />
+                    </Detail.Provider>
+                    {waitingReply && <Thinking />}
+                  </div>
+                  {follow.away && (
+                    <ToLatest
+                      unread={follow.unread}
+                      onClick={() => follow.toBottom(true)}
                     />
-                    <QueueList
-                      queue={queue}
-                      disabled={disabled}
-                      actions={queueActions}
-                    />
-                    {req && card === 'ask' && (
-                      <AskCard
-                        key={req.request_id}
-                        input={req.input ?? {}}
-                        more={pending.length - 1}
-                        disabled={disabled}
-                        onSubmit={(answers) =>
-                          void respond('allow', { answers })
+                  )}
+                </div>
+                <div className="composer">
+                  {chatReadOnly(task) ? (
+                    <div className="chat-ro meta">{chatReadOnlyNote}</div>
+                  ) : (
+                    <>
+                      {thinking && (
+                        <div className="cthink" aria-label="Agent 正在思考">
+                          <span className="dots">
+                            <i />
+                            <i />
+                            <i />
+                          </span>
+                          思考中
+                          {runningSince && (
+                            <>
+                              <span aria-hidden>·</span>
+                              <Elapsed since={runningSince} />
+                            </>
+                          )}
+                        </div>
+                      )}
+                      {!thinking && runningSince && (
+                        <div className="crun">
+                          <Elapsed since={runningSince} />
+                        </div>
+                      )}
+                      {error && (
+                        <div className="form-err" role="alert">
+                          {error}
+                        </div>
+                      )}
+                      {retryInit && (
+                        <div className="init-retry">
+                          <span className="meta grow">
+                            第一条消息还没交给
+                            Agent，改好项目的初始化脚本后可以重新运行。
+                          </span>
+                          <button
+                            className="btn primary"
+                            onClick={rerunInit}
+                            disabled={disabled}
+                          >
+                            重新运行初始化脚本
+                          </button>
+                        </div>
+                      )}
+                      <BackgroundBar
+                        entries={background}
+                        disabled={!online}
+                        onOpen={(e) =>
+                          e.kind === 'agent'
+                            ? openAgent(e.path)
+                            : openBackground(e.key)
                         }
-                        onSkip={() =>
-                          void respond('deny', {
-                            message: text.trim()
-                              ? `${skipMessage}用户补充：${text.trim()}`
-                              : skipMessage,
-                          })
-                        }
+                        onOpenAll={() => openBackground('')}
+                        onStop={(id) => void onStep(id, 'stop')}
                       />
-                    )}
-                    {req && card === 'plan' && (
-                      <PlanCard
-                        input={req.input ?? {}}
-                        more={pending.length - 1}
+                      <QueueList
+                        queue={queue}
                         disabled={disabled}
-                        onApprove={() => void respond('allow')}
-                        onRevise={() =>
-                          void respond('deny', {
-                            message: text.trim() || reviseMessage,
-                          })
-                        }
+                        actions={queueActions}
                       />
-                    )}
-                    {req && card === 'enter' && (
-                      <EnterPlanCard
-                        more={pending.length - 1}
-                        disabled={disabled}
-                        onApprove={() => void respond('allow')}
-                        onDecline={() =>
-                          void respond('deny', {
-                            message: text.trim() || directMessage,
-                          })
-                        }
-                      />
-                    )}
-                    {req && card === 'perm' && (
+                      {req && card === 'ask' && (
+                        <AskCard
+                          key={req.request_id}
+                          input={req.input ?? {}}
+                          more={pending.length - 1}
+                          disabled={disabled}
+                          onSubmit={(answers) =>
+                            void respond('allow', { answers })
+                          }
+                          onSkip={() =>
+                            void respond('deny', {
+                              message: text.trim()
+                                ? `${skipMessage}用户补充：${text.trim()}`
+                                : skipMessage,
+                            })
+                          }
+                        />
+                      )}
+                      {req && card === 'plan' && (
+                        <PlanCard
+                          input={req.input ?? {}}
+                          more={pending.length - 1}
+                          disabled={disabled}
+                          onApprove={() => void respond('allow')}
+                          onRevise={() =>
+                            void respond('deny', {
+                              message: text.trim() || reviseMessage,
+                            })
+                          }
+                        />
+                      )}
+                      {req && card === 'enter' && (
+                        <EnterPlanCard
+                          more={pending.length - 1}
+                          disabled={disabled}
+                          onApprove={() => void respond('allow')}
+                          onDecline={() =>
+                            void respond('deny', {
+                              message: text.trim() || directMessage,
+                            })
+                          }
+                        />
+                      )}
+                      {req && card === 'perm' && (
+                        <div
+                          className="dock-perm"
+                          role="region"
+                          aria-label="权限确认"
+                        >
+                          <span className="ic" style={{ height: 20 }}>
+                            <i className="aw" />
+                          </span>
+                          <div style={{ minWidth: 0 }}>
+                            <div className="h">
+                              {req.suggested_read_dir
+                                ? '想读取项目以外的文件'
+                                : permissionTitle(req.tool ?? '')}
+                              <small>
+                                任务暂停中，等你决定
+                                {pending.length > 1
+                                  ? `（还有 ${pending.length - 1} 个）`
+                                  : ''}
+                              </small>
+                            </div>
+                            <div className="code">
+                              {requestDetail(req, task.workdir)}
+                            </div>
+                            <div className="acts">
+                              <button
+                                className="btn primary"
+                                onClick={() => respond('allow')}
+                                disabled={disabled}
+                              >
+                                批准<span className="kbd">⌘↵</span>
+                              </button>
+                              {req.suggested_prefix && (
+                                <button
+                                  className="btn secondary"
+                                  onClick={() =>
+                                    respond('allow', {
+                                      always_prefix: req.suggested_prefix,
+                                    })
+                                  }
+                                  disabled={disabled}
+                                >
+                                  本任务内总是允许 {req.suggested_prefix}
+                                </button>
+                              )}
+                              {req.suggested_read_dir && (
+                                <button
+                                  className="btn secondary"
+                                  title={req.suggested_read_dir}
+                                  onClick={() =>
+                                    respond('allow', {
+                                      always_read_dir: req.suggested_read_dir,
+                                    })
+                                  }
+                                  disabled={disabled}
+                                >
+                                  以后都允许读{' '}
+                                  {baseName(req.suggested_read_dir)}
+                                </button>
+                              )}
+                              <span style={{ flex: 1 }} />
+                              <button
+                                className="btn ghost"
+                                onClick={() =>
+                                  respond(
+                                    'deny',
+                                    text.trim() ? { message: text.trim() } : {},
+                                  )
+                                }
+                                disabled={disabled}
+                              >
+                                拒绝并说明…
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
                       <div
-                        className="dock-perm"
-                        role="region"
-                        aria-label="权限确认"
+                        className={`box${req ? ' attached' : ''}${att.dragging ? ' dropping' : ''}`}
+                        {...att.dragProps}
                       >
-                        <span className="ic" style={{ height: 20 }}>
-                          <i className="aw" />
-                        </span>
-                        <div style={{ minWidth: 0 }}>
-                          <div className="h">
-                            {req.suggested_read_dir
-                              ? '想读取项目以外的文件'
-                              : permissionTitle(req.tool ?? '')}
-                            <small>
-                              任务暂停中，等你决定
-                              {pending.length > 1
-                                ? `（还有 ${pending.length - 1} 个）`
-                                : ''}
-                            </small>
-                          </div>
-                          <div className="code">
-                            {requestDetail(req, task.workdir)}
-                          </div>
-                          <div className="acts">
+                        <SlashMenu
+                          items={slash.items}
+                          selected={slash.selected}
+                          onPick={slash.pick}
+                        />
+                        <DraftStrip
+                          drafts={att.drafts}
+                          disabled={disabled}
+                          onRemove={att.remove}
+                        />
+                        <textarea
+                          ref={inputRef}
+                          value={text}
+                          rows={req ? 1 : 2}
+                          placeholder={
+                            card === 'ask'
+                              ? '跳过时可以在这里补充说明'
+                              : card === 'plan'
+                                ? '想怎么改计划写在这里，再点「继续完善」'
+                                : card === 'enter'
+                                  ? '不用计划时可以在这里补充说明'
+                                  : req
+                                    ? '拒绝时可以在这里说明原因'
+                                    : `追加指令，可粘贴或拖入图片和文件，${sendHint(sendKey)}`
+                          }
+                          aria-label="消息"
+                          onChange={(e) => setText(e.target.value)}
+                          onPaste={req ? undefined : att.onPaste}
+                          onKeyDown={onKeyDown}
+                        />
+                        <div className="bar">
+                          <div className="opts">
                             <button
-                              className="btn primary"
-                              onClick={() => respond('allow')}
-                              disabled={disabled}
+                              type="button"
+                              className="pick"
+                              aria-label="添加附件"
+                              title="添加图片或文件"
+                              disabled={disabled || !!req}
+                              onClick={() => void att.pick()}
                             >
-                              批准<span className="kbd">⌘↵</span>
+                              <Icon name="paperclip" size={14} />
                             </button>
-                            {req.suggested_prefix && (
-                              <button
-                                className="btn secondary"
-                                onClick={() =>
-                                  respond('allow', {
-                                    always_prefix: req.suggested_prefix,
-                                  })
-                                }
-                                disabled={disabled}
-                              >
-                                本任务内总是允许 {req.suggested_prefix}
-                              </button>
-                            )}
-                            {req.suggested_read_dir && (
-                              <button
-                                className="btn secondary"
-                                title={req.suggested_read_dir}
-                                onClick={() =>
-                                  respond('allow', {
-                                    always_read_dir: req.suggested_read_dir,
-                                  })
-                                }
-                                disabled={disabled}
-                              >
-                                以后都允许读 {baseName(req.suggested_read_dir)}
-                              </button>
-                            )}
-                            <span style={{ flex: 1 }} />
-                            <button
-                              className="btn ghost"
-                              onClick={() =>
-                                respond(
-                                  'deny',
-                                  text.trim() ? { message: text.trim() } : {},
+                            <span
+                              className="pick mono shrink"
+                              title={props.deviceName}
+                            >
+                              <Icon name="laptop" size={13} />
+                              <span className="ell hide-narrow">
+                                {props.deviceName}
+                              </span>
+                            </span>
+                            <AgentModelPicker
+                              className="first"
+                              place={place}
+                              prefs={props.prefs}
+                              current={current}
+                              fallback={`${agentName[task.agent]} · ${modelText}`}
+                              title={pickLabel(current, place)}
+                              disabled={disabled}
+                              check={(p) => switchTo(task, p)}
+                              onPick={(p) => void run(() => switchModel(p))}
+                              onEffort={(e) =>
+                                takesEffort(task.agent) &&
+                                void run(() =>
+                                  window.rift.setEffort(
+                                    task.device,
+                                    task.id,
+                                    e,
+                                  ),
                                 )
                               }
+                              onManage={props.onManageAgent}
+                              onNewTask={(p) => props.onNewTask(p, text)}
+                            />
+                            <PickMenu
+                              label="权限模式"
+                              className={task.plan_mode ? 'on' : ''}
+                              title={`权限：${modeName[task.permission_mode]}${task.plan_mode ? '；计划中：先写计划，你确认后再动手' : ''}`}
                               disabled={disabled}
-                            >
-                              拒绝并说明…
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                    <div
-                      className={`box${req ? ' attached' : ''}${att.dragging ? ' dropping' : ''}`}
-                      {...att.dragProps}
-                    >
-                      <SlashMenu
-                        items={slash.items}
-                        selected={slash.selected}
-                        onPick={slash.pick}
-                      />
-                      <DraftStrip
-                        drafts={att.drafts}
-                        disabled={disabled}
-                        onRemove={att.remove}
-                      />
-                      <textarea
-                        ref={inputRef}
-                        value={text}
-                        rows={req ? 1 : 2}
-                        placeholder={
-                          card === 'ask'
-                            ? '跳过时可以在这里补充说明'
-                            : card === 'plan'
-                              ? '想怎么改计划写在这里，再点「继续完善」'
-                              : card === 'enter'
-                                ? '不用计划时可以在这里补充说明'
-                                : req
-                                  ? '拒绝时可以在这里说明原因'
-                                  : '追加指令，可粘贴或拖入图片和文件…'
-                        }
-                        aria-label="消息"
-                        onChange={(e) => setText(e.target.value)}
-                        onPaste={req ? undefined : att.onPaste}
-                        onKeyDown={onKeyDown}
-                      />
-                      <div className="bar">
-                        <div className="opts">
-                          <button
-                            type="button"
-                            className="pick"
-                            aria-label="添加附件"
-                            title="添加图片或文件"
-                            disabled={disabled || !!req}
-                            onClick={() => void att.pick()}
-                          >
-                            <Icon name="paperclip" size={14} />
-                          </button>
-                          <span
-                            className="pick mono shrink"
-                            title={props.deviceName}
-                          >
-                            <Icon name="laptop" size={13} />
-                            <span className="ell hide-narrow">
-                              {props.deviceName}
-                            </span>
-                          </span>
-                          <AgentModelPicker
-                            className="first"
-                            place={place}
-                            prefs={props.prefs}
-                            current={current}
-                            fallback={`${agentName[task.agent]} · ${modelText}`}
-                            title={pickLabel(current, place)}
-                            disabled={disabled}
-                            check={(p) => switchTo(task, p)}
-                            onPick={(p) => void run(() => switchModel(p))}
-                            onEffort={(e) =>
-                              takesEffort(task.agent) &&
-                              void run(() =>
-                                window.rift.setEffort(task.device, task.id, e),
-                              )
-                            }
-                            onManage={props.onManageAgent}
-                            onNewTask={(p) => props.onNewTask(p, text)}
-                          />
-                          <PickMenu
-                            label="权限模式"
-                            className={task.plan_mode ? 'on' : ''}
-                            title={`权限：${modeName[task.permission_mode]}${task.plan_mode ? '；计划中：先写计划，你确认后再动手' : ''}`}
-                            disabled={disabled}
-                            items={[
-                              { kind: 'heading', label: '权限' },
-                              ...(
-                                Object.keys(modeName) as PermissionMode[]
-                              ).map(
-                                (m): PickItem => ({
-                                  kind: 'radio',
-                                  label: modeName[m],
-                                  icon: modeIcon[m],
-                                  checked: task.permission_mode === m,
+                              items={[
+                                { kind: 'heading', label: '权限' },
+                                ...(
+                                  Object.keys(modeName) as PermissionMode[]
+                                ).map(
+                                  (m): PickItem => ({
+                                    kind: 'radio',
+                                    label: modeName[m],
+                                    icon: modeIcon[m],
+                                    checked: task.permission_mode === m,
+                                    onPick: () =>
+                                      run(() =>
+                                        window.rift.setPermissionMode(
+                                          task.device,
+                                          task.id,
+                                          m,
+                                        ),
+                                      ),
+                                  }),
+                                ),
+                                { kind: 'divider' },
+                                {
+                                  kind: 'check',
+                                  label: '先出计划',
+                                  hint: '先写计划，你确认后再动手',
+                                  icon: 'plan',
+                                  checked: !!task.plan_mode,
                                   onPick: () =>
                                     run(() =>
-                                      window.rift.setPermissionMode(
+                                      window.rift.setPlanMode(
                                         task.device,
                                         task.id,
-                                        m,
+                                        !task.plan_mode,
                                       ),
                                     ),
-                                }),
-                              ),
-                              { kind: 'divider' },
-                              {
-                                kind: 'check',
-                                label: '先出计划',
-                                hint: '先写计划，你确认后再动手',
-                                icon: 'plan',
-                                checked: !!task.plan_mode,
-                                onPick: () =>
-                                  run(() =>
-                                    window.rift.setPlanMode(
-                                      task.device,
-                                      task.id,
-                                      !task.plan_mode,
-                                    ),
-                                  ),
-                              },
-                            ]}
-                          >
-                            <Icon
-                              name={modeIcon[task.permission_mode]}
-                              size={14}
-                            />
-                            {task.plan_mode && <Icon name="plan" size={14} />}
-                          </PickMenu>
-                          <ContextMeter task={task} />
-                        </div>
-                        {mode === 'interrupt' ? (
-                          <button
-                            className="send"
-                            aria-label="中断"
-                            onClick={interrupt}
-                            disabled={disabled}
-                          >
-                            <i />
-                          </button>
-                        ) : mode === 'queue' ? (
-                          <>
-                            {!firstPending && (
-                              <button
-                                className="btn secondary sm"
-                                title="立刻交给正在进行的这一轮"
-                                onClick={() => send('steer')}
-                                disabled={
-                                  disabled || !!req || uploading || !canSend
-                                }
-                              >
-                                插话<span className="kbd">⌘↵</span>
-                              </button>
-                            )}
-                            <button
-                              className="btn primary sm"
-                              title="这一轮结束后再发"
-                              onClick={() => send('queue')}
-                              disabled={disabled || uploading || !canSend}
+                                },
+                              ]}
                             >
-                              排队<span className="kbd">↵</span>
+                              <Icon
+                                name={modeIcon[task.permission_mode]}
+                                size={14}
+                              />
+                              {task.plan_mode && <Icon name="plan" size={14} />}
+                            </PickMenu>
+                            <ContextMeter task={task} />
+                          </div>
+                          {mode === 'interrupt' ? (
+                            <button
+                              className="send"
+                              aria-label="中断"
+                              onClick={interrupt}
+                              disabled={disabled}
+                            >
+                              <i />
                             </button>
-                          </>
-                        ) : (
-                          <button
-                            className="send"
-                            aria-label="发送"
-                            onClick={() => send()}
-                            disabled={disabled || !!req || !canSend}
-                          >
-                            <Icon name="up" size={16} />
-                          </button>
-                        )}
+                          ) : mode === 'queue' ? (
+                            <>
+                              {!firstPending && (
+                                <button
+                                  className="btn secondary sm"
+                                  title="立刻交给正在进行的这一轮"
+                                  onClick={() => send('steer')}
+                                  disabled={
+                                    disabled || !!req || uploading || !canSend
+                                  }
+                                >
+                                  插话
+                                  <span className="kbd">
+                                    {sendKey === 'enter' ? '⌘↵' : '⌘⇧↵'}
+                                  </span>
+                                </button>
+                              )}
+                              <button
+                                className="btn primary sm"
+                                title="这一轮结束后再发"
+                                onClick={() => send('queue')}
+                                disabled={disabled || uploading || !canSend}
+                              >
+                                排队<span className="kbd">↵</span>
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              className="send"
+                              aria-label="发送"
+                              onClick={() => send()}
+                              disabled={disabled || !!req || !canSend}
+                            >
+                              <Icon name="up" size={16} />
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  </>
-                )}
-              </div>
-            </main>
-          </StepMedia.Provider>
-        </MdImages.Provider>
-      </MdLinks.Provider>
-      {panels.open && (
+                    </>
+                  )}
+                </div>
+              </main>
+            </StepMedia.Provider>
+          </MdImages.Provider>
+        </MdLinks.Provider>
+      )}
+      {(panelsOnly || (panels.open && !poppedOut)) && (
         <SidePanels
           key={task.key}
           panels={panels}
@@ -2075,6 +2140,20 @@ export function TaskView(props: {
           onReviewFocused={clearReviewFocus}
           device={task.device}
           taskId={task.id}
+          place={panelPlace}
+          title={task.title}
+          onFull={setFull}
+          onPopOut={
+            window.rift.panelWindows &&
+            (() => {
+              setFull(false);
+              void window.rift.panelWindows?.show(
+                task.key,
+                carried(panels, { agentPath, backgroundKey, detailKey }),
+              );
+            })
+          }
+          onDock={() => void window.rift.panelWindows?.close(task.key)}
           width={sideWidth.width}
           handle={sideWidth.handle}
           reveal={reveal}

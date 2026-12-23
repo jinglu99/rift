@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import { breakLine, enterDoes, sendHint, SendKeys } from './sendkey';
 import { agentHosts } from '../../shared/agentchoice';
 import { sortDevices } from '../../shared/devices';
 import {
@@ -246,6 +254,9 @@ export function NewTask(props: {
   info: Info | null;
   devices: Device[];
   online: boolean;
+  // Shown at the start of the head.
+  lead?: ReactNode;
+  defaultMode: PermissionMode;
   // False while settings covers it; providers are read again when it comes back, as they may have changed there.
   shown: boolean;
   // Projects per device ('' is this one), loaded by App; onProjects reloads one device.
@@ -283,7 +294,10 @@ export function NewTask(props: {
   const [wtErr, setWtErr] = useState('');
   const [wtRepos, setWtRepos] = useState(freshChoice);
   const [plan, setPlan] = useState(false);
-  const [mode, setMode] = useState<PermissionMode>('auto');
+  // null follows the default from settings, which may change while this page waits behind them.
+  const [ownMode, setMode] = useState<PermissionMode | null>(null);
+  const mode = ownMode ?? props.defaultMode;
+  const sendKey = useContext(SendKeys);
   // userPick is what the user chose here; null follows the last pick or the agent's default (initialPick).
   const [userPick, setUserPick] = useState<ModelPick | null>(
     initial.pick ?? null,
@@ -517,6 +531,7 @@ export function NewTask(props: {
   return (
     <main className="main">
       <div className="head">
+        {props.lead}
         <span className="title">新建任务</span>
       </div>
       <div className="center">
@@ -562,16 +577,14 @@ export function NewTask(props: {
                 ref={ref}
                 value={prompt}
                 aria-label="要做的事"
-                placeholder="描述要做的事，可粘贴或拖入图片和文件，回车开始"
+                placeholder={`描述要做的事，可粘贴或拖入图片和文件，${sendHint(sendKey)}`}
                 onChange={(e) => setPrompt(e.target.value)}
                 onPaste={att.onPaste}
                 onKeyDown={(e) => {
                   if (slash.onKeyDown(e)) return;
-                  if (
-                    e.key === 'Enter' &&
-                    !e.shiftKey &&
-                    !e.nativeEvent.isComposing
-                  ) {
+                  const does = enterDoes(e.nativeEvent, sendKey);
+                  if (does === 'newline') breakLine(e);
+                  else if (does) {
                     e.preventDefault();
                     void start();
                   }

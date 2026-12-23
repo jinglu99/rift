@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
 import type { SideQuestion } from '../../../shared/types';
 import { Icon } from '../Icon';
 import { Markdown } from '../Markdown';
+import { breakLine, enterDoes, sendHint, SendKeys } from '../sendkey';
 import { usePoll } from './usePoll';
 
 // SideQuestionPanel asks questions about the task without touching its conversation; answers
 // come back only here and stay with the task.
 export function SideQuestionPanel(props: { device: string; taskId: string }) {
   const { device, taskId } = props;
+  const sendKey = useContext(SendKeys);
   const [list, setList] = useState<SideQuestion[]>([]);
   const [text, setText] = useState('');
   const [error, setError] = useState('');
@@ -73,13 +75,14 @@ export function SideQuestionPanel(props: { device: string; taskId: string }) {
         <div className="sqbox">
           <textarea
             aria-label="追问"
-            placeholder="问一个和主任务有关的问题"
+            placeholder={`问一个和主任务有关的问题，${sendHint(sendKey)}`}
             rows={2}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return;
-              if (e.key === 'Enter' && !e.shiftKey) {
+              const does = enterDoes(e.nativeEvent, sendKey);
+              if (does === 'newline') breakLine(e);
+              else if (does) {
                 e.preventDefault();
                 void ask();
               }

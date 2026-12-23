@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  type BrowserWindowConstructorOptions,
   clipboard,
   dialog,
   ipcMain,
@@ -31,6 +32,8 @@ import { externalUrl } from './links';
 import { folderTarget } from './openfolder';
 import { browserPartition, guardGuest, hardenWebview } from './webview';
 import { StreamHub } from './hub';
+import { panelHash } from './panels/command';
+import { PanelWindows } from './panelwindows';
 import { type DeleteOptions, type Route, routes } from './routes';
 import { checkNote, electronNotifier, type Notifier } from './notifier';
 import { fileNotifier } from './filenotifier';
@@ -61,12 +64,16 @@ if (started) {
   app.quit();
 }
 
-const createWindow = () => {
-  const mainWindow = new BrowserWindow({
-    width: 1280,
-    height: 800,
-    minWidth: 720,
-    minHeight: 500,
+// appWindow opens the app's page in a window; hash tells the page what it is for.
+const appWindow = (
+  size: Pick<
+    BrowserWindowConstructorOptions,
+    'width' | 'height' | 'minWidth' | 'minHeight'
+  >,
+  hash = '',
+) => {
+  const win = new BrowserWindow({
+    ...size,
     titleBarStyle: 'hiddenInset',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -74,18 +81,54 @@ const createWindow = () => {
       webviewTag: true,
     },
   });
-  mainWindow.webContents.on('will-attach-webview', (e, prefs, params) => {
+  win.webContents.on('will-attach-webview', (e, prefs, params) => {
     if (!hardenWebview(prefs, params)) e.preventDefault();
   });
 
   if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
-    mainWindow.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
+    void win.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL + hash);
   } else {
-    mainWindow.loadFile(
+    void win.loadFile(
       path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`),
+      { hash },
     );
   }
+  return win;
 };
+
+let mainWindow: BrowserWindow | null = null;
+const createWindow = () => {
+  const win = appWindow({
+    width: 1280,
+    height: 800,
+    minWidth: 720,
+    minHeight: 500,
+  });
+  mainWindow = win;
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null;
+    panelWindows.closeAll();
+  });
+};
+
+const panelWindows = new PanelWindows(
+  (key) => {
+    const win = appWindow(
+      { width: 900, height: 700, minWidth: 420, minHeight: 320 },
+      panelHash(key),
+    );
+    return {
+      show: () => {
+        if (win.isMinimized()) win.restore();
+        win.show();
+      },
+      close: () => win.close(),
+      send: (cmd) => win.webContents.send('rift:panels-command', cmd),
+      onClosed: (f) => void win.on('closed', f),
+    };
+  },
+  (keys) => mainWindow?.webContents.send('rift:panels-open', keys),
+);
 
 const call = (r: Route) => riftdRequest(r.method, r.path, r.body);
 
@@ -104,11 +147,25 @@ const size = (v: unknown, fallback: number) => {
   return n >= 1 && n <= 1000 ? n : fallback;
 };
 
-let target: WebContents | null = null;
-const stream = new StreamHub({
-  onNotice: (n) => target?.send('rift:notice', n),
-  onConnection: (c) => target?.send('rift:connection', c),
-});
+// Each window follows the events by itself, from its own start.
+const hubs = new Map<WebContents, StreamHub>();
+const hubOf = (sender: WebContents) => {
+  const had = hubs.get(sender);
+  if (had) return had;
+  const send = (channel: string, v: unknown) => {
+    if (!sender.isDestroyed()) sender.send(channel, v);
+  };
+  const hub = new StreamHub({
+    onNotice: (n) => send('rift:notice', n),
+    onConnection: (c) => send('rift:connection', c),
+  });
+  hubs.set(sender, hub);
+  sender.once('destroyed', () => {
+    hubs.delete(sender);
+    hub.stop();
+  });
+  return hub;
+};
 
 // RIFT_NOTIFY_LOG swaps real notifications for a log e2e can read.
 const notifier: Notifier = process.env.RIFT_NOTIFY_LOG
@@ -731,28 +788,27 @@ app.whenReady().then(() => {
   ipcMain.handle('riftd:terminal-close', (_e, device: string, id: string) =>
     call(routes.closeTerminal(device, id)),
   );
-  ipcMain.handle('riftd:load-history', (_e, device: string, id: string) =>
-    stream.loadHistory(String(device ?? ''), String(id ?? '')),
+  ipcMain.handle('riftd:load-history', (e, device: string, id: string) =>
+    hubOf(e.sender).loadHistory(String(device ?? ''), String(id ?? '')),
   );
-  ipcMain.handle('riftd:watch-devices', (_e, ids: string[]) =>
-    stream.watch(Array.isArray(ids) ? ids.map(String) : []),
+  ipcMain.handle('riftd:watch-devices', (e, ids: string[]) =>
+    hubOf(e.sender).watch(Array.isArray(ids) ? ids.map(String) : []),
   );
-  ipcMain.handle('riftd:subscribe', (e) => {
-    target = e.sender;
-    e.sender.once('destroyed', () => {
-      if (target === e.sender) {
-        target = null;
-        stream.stop();
-      }
-    });
-    stream.start();
-  });
+  ipcMain.handle('riftd:subscribe', (e) => hubOf(e.sender).start());
+  ipcMain.handle('rift:panels-show', (_e, key: unknown, cmd: unknown) =>
+    panelWindows.show(String(key), cmd),
+  );
+  ipcMain.handle('rift:panels-close', (_e, key: unknown) =>
+    panelWindows.close(String(key)),
+  );
+  ipcMain.handle('rift:panels-list', () => panelWindows.keys());
+  ipcMain.handle('rift:panels-ready', (_e, key: unknown) =>
+    panelWindows.ready(String(key)),
+  );
   createWindow();
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
-    }
+    if (!mainWindow) createWindow();
   });
 });
 

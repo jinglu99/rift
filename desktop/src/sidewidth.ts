@@ -2,13 +2,17 @@
 export const WIDTH_KEY = 'rift.side.width';
 export const DEFAULT_WIDTH = 360;
 export const MIN_WIDTH = 280;
-const SIDEBAR = 264;
 const MIN_MAIN = 420;
 
-// clampWidth keeps the panel at least MIN_WIDTH while leaving the conversation MIN_MAIN in a window this wide.
-export function clampWidth(w: number, windowWidth: number): number {
+// clampWidth keeps the panel at least MIN_WIDTH while leaving the conversation MIN_MAIN in a window this wide, with a
+// left sidebar of the given width.
+export function clampWidth(
+  w: number,
+  windowWidth: number,
+  sidebar: number,
+): number {
   if (!Number.isFinite(w)) return DEFAULT_WIDTH;
-  const max = windowWidth - SIDEBAR - MIN_MAIN;
+  const max = windowWidth - sidebar - MIN_MAIN;
   return Math.max(MIN_WIDTH, Math.min(Math.round(w), max));
 }
 

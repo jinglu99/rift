@@ -76,6 +76,7 @@ export function Sidebar(props: {
   onSearch: (scope?: { name: string; places: Place[] }) => void;
   settingsOpen: boolean;
   onSettings: () => void;
+  onFold: () => void;
   now: Date;
 }) {
   const { tasks, me, deviceOnline: online, deviceName, only } = props;
@@ -289,7 +290,16 @@ export function Sidebar(props: {
 
   return (
     <aside className="side">
-      <div className="drag" />
+      <div className="drag">
+        <button
+          className="side-fold"
+          aria-label="收起左侧栏"
+          title="收起左侧栏（⌘B）"
+          onClick={props.onFold}
+        >
+          <Icon name="sidebar" size={16} />
+        </button>
+      </div>
       <div className="side-top">
         <button className="side-btn" onClick={props.onNew}>
           <Icon name="plus" size={15} />

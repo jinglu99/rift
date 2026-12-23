@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>9 深色模式选了深蓝，对话字号 16</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}a{color:var(--ink2)}a:hover{color:var(--ink)}
+.r{--bg:#f9f9f6;--surface:#fffffc;--fill:#eaeae6;--code:#f1f1ec;--sep:#ccccc8;--strong:#858581;--ink:#0f0f0f;--ink2:#4d4d4a;--ink3:#686864;--on:#fff;--acc:#417cdd;
+--sans:-apple-system,"SF Pro Text","PingFang SC",system-ui,sans-serif;--mono:"SF Mono",ui-monospace,Menlo,monospace;position:relative;box-sizing:border-box;overflow:hidden;background:var(--bg);color:var(--ink);font:400 14px/20px var(--sans);-webkit-font-smoothing:antialiased;display:flex}
+.r.green{--bg:#eef4ee;--surface:#fafdf9;--fill:#dce7dc;--code:#e4ede4;--sep:#bccbbd;--strong:#74857a;--ink3:#59655b;--ink2:#424d44}
+.r.navy{--bg:#10161f;--surface:#1a222e;--fill:#263141;--code:#151d28;--sep:#344154;--strong:#8492a6;--ink:#e9edf3;--ink2:#b8c2d0;--ink3:#93a0b2;--on:#10161f}
+.r *{box-sizing:border-box}.r button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;text-align:left}
+.lights{display:flex;gap:8px;padding:16px 0 0 16px;height:44px;flex:none;align-items:flex-start}.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}.lights i+i{background:#febc2e}.lights i+i+i{background:#28c840}
+.side{position:relative;flex:none;display:flex;flex-direction:column;border-right:.5px solid var(--sep);background:color-mix(in srgb,var(--fill) 35%,var(--bg))}
+.side .tg{position:absolute;top:8px;right:10px}
+.r .ib{display:grid;place-items:center;width:28px;height:28px;border-radius:7px;color:var(--ink2);flex:none}.r .ib.on{background:var(--fill);color:var(--ink)}
+.r .sb{display:flex;align-items:center;gap:8px;height:32px;margin:0 12px;padding:0 8px;border-radius:7px;font:500 13px/18px var(--sans)}.sb kbd{margin-left:auto;font:400 11px/16px var(--sans);color:var(--ink3)}
+.lh{padding:14px 20px 6px;font:600 12px/16px var(--sans);color:var(--ink3)}
+.gp{padding:8px 20px 4px;font:500 12px/16px var(--sans);color:var(--ink2)}
+.r .it{display:grid;grid-template-columns:16px 1fr auto;gap:8px;margin:0 12px;padding:7px 8px;border-radius:8px;font:400 13px/18px var(--sans);color:var(--ink2)}
+.it.on{background:var(--fill)}.it.on,.it.b{color:var(--ink)}.it.on span,.it.b span{font-weight:500}.it span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.it em{font:400 11px/18px var(--sans);color:var(--ink3)}
+.it .k{color:#2aae5b;display:grid;place-items:center}
+.aw{width:8px;height:8px;border-radius:50%;background:#19d2c1;box-shadow:0 0 0 3px rgb(25 210 193/.22);margin:5px 4px}
+.r .ft{display:flex;align-items:center;gap:8px;margin-top:auto;padding:14px 16px;border-top:.5px solid var(--sep);font-size:13px;color:var(--ink2)}
+.hd{position:absolute;top:0;bottom:0;width:2px;background:var(--acc);z-index:3}
+.tip{position:absolute;z-index:4;padding:5px 9px;border-radius:7px;background:var(--ink);color:var(--bg);font:500 12px/16px var(--sans);white-space:nowrap}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.head{display:flex;align-items:center;gap:8px;height:52px;flex:none;padding:0 14px 0 24px;border-bottom:.5px solid var(--sep);font:600 15px/20px var(--sans)}.head .m{font:400 12px/16px var(--sans);color:var(--ink3)}.g{flex:1}
+.feed{flex:1;min-height:0;overflow:hidden;padding:24px 0}
+.col{display:flex;flex-direction:column;gap:16px;margin:0 auto;padding:0 32px}
+.me{align-self:flex-end;max-width:80%;padding:10px 14px;border-radius:14px;background:var(--fill)}
+.say{line-height:1.65}.say p{margin:0 0 10px}.say ul{margin:0;padding-left:20px}.say code{font-family:var(--mono);font-size:.88em;background:var(--code);padding:1px 5px;border-radius:4px}
+.st{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2)}.st .g{flex:1}
+.pre{padding:12px 14px;border-radius:10px;background:var(--code);font:400 12.5px/20px var(--mono);white-space:pre;overflow:hidden}
+.cp{flex:none;padding:0 32px 20px}.bx{margin:0 auto;padding:14px 14px 10px 16px;border:.5px solid var(--sep);border-radius:16px;background:var(--surface);color:var(--ink3)}.bx .f{display:flex;align-items:center;gap:8px;margin-top:20px;font:500 12px/16px var(--sans);color:var(--ink2)}.send{margin-left:auto;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--bg)}
+.in{position:relative;flex:none;display:flex;flex-direction:column;border-left:.5px solid var(--sep);background:var(--bg)}
+.tabs{display:flex;align-items:center;gap:4px;height:52px;flex:none;padding:0 10px;border-bottom:.5px solid var(--sep)}
+.r .pt{display:flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:7px;font:500 13px/18px var(--sans);color:var(--ink2)}.pt.on{background:var(--fill);color:var(--ink)}.pt em{font-style:normal;color:var(--ink3)}
+.fl{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:.5px solid var(--sep);font:500 12.5px/18px var(--mono)}.fl b{margin-left:auto;font:400 12px/16px var(--mono);color:#1f7d43}.fl b+b{margin-left:0;color:#d91f37}
+.df{padding:8px 0;font:400 12.5px/21px var(--mono);white-space:pre;overflow:hidden}.df div{padding:0 16px}.df .a{background:rgb(42 174 91/.14)}.df .d{background:rgb(217 31 55/.11)}.df i{display:inline-block;width:34px;font-style:normal;color:var(--ink3)}
+.two{display:flex;flex:1;min-height:0}.two>div{flex:1;min-width:0;overflow:hidden}.two>div+div{border-left:.5px solid var(--sep)}
+.r .bt{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:.5px solid var(--sep);border-radius:7px;background:var(--surface);font:500 12px/16px var(--sans);color:var(--ink)}
+.win{position:absolute;display:flex;overflow:hidden;border-radius:12px;background:var(--bg);box-shadow:0 0 0 .5px rgb(0 0 0/.25),0 18px 50px rgb(0 0 0/.22)}
+.ni{display:flex;align-items:center;gap:10px;height:34px;margin:0 12px 2px;padding:0 10px;border-radius:8px;color:var(--ink2);font-size:14px}.r button.ni{display:flex;width:calc(100% - 24px)}.r button.ni,.r button.ni.on{padding:0 10px}.ni.on{background:var(--fill);color:var(--ink);font-weight:500}
+.pg{padding:26px 40px;overflow:hidden}.pg h1{margin:0;font:650 24px/32px var(--sans)}.pg .ld{margin:4px 0 18px;font-size:13px;color:var(--ink3)}
+.gh{margin:18px 0 7px;font:600 12px/16px var(--sans);color:var(--ink3)}
+.gr{border:.5px solid var(--sep);border-radius:12px;background:var(--surface)}.ln{display:flex;align-items:center;gap:10px;min-height:46px;padding:8px 16px}.ln+.ln{border-top:.5px solid var(--sep)}.ln .d{font:400 12px/16px var(--sans);color:var(--ink3)}
+.sel{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 10px;border:.5px solid var(--sep);border-radius:8px;background:var(--bg);font-size:13px}
+.r button.sel{display:inline-flex;padding:0 10px;border:.5px solid var(--sep);background:var(--bg)}
+.sg{display:inline-flex;padding:2px;border-radius:9px;background:var(--fill)}.r .sg button{height:26px;padding:0 13px;border-radius:7px;font:500 12px/26px var(--sans);color:var(--ink2)}.r .sg button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgb(0 0 0/.12)}
+.stp{display:inline-flex;align-items:center;border:.5px solid var(--sep);border-radius:8px;background:var(--bg);font-size:13px}.r .stp button{width:30px;height:28px;text-align:center;color:var(--ink2)}.stp b{min-width:48px;text-align:center;font-weight:500}
+.sws{display:flex;gap:10px}.r .sw{width:30px;height:30px;border-radius:50%;border:1px solid var(--sep)}.r .sw.on{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--ink)}.r .sw.cu{background:conic-gradient(#f3c6c6,#f2e6bd,#cfe8c9,#c3e3ea,#ccd0f0,#ecc9e6,#f3c6c6)}
+.pv{padding:14px 16px;border:.5px solid var(--sep);border-radius:12px;background:var(--bg);display:flex;flex-direction:column;gap:8px}
+</style>
+</helmet>
+<div class="r navy" style="width: 1280px; height: 800px"><div class="side" style="width:264px"><div class="lights"><i></i><i></i><i></i></div><button class="sb" style="margin-bottom:8px"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"></path></svg>返回</button><div style="padding:2px 22px 10px;font:600 20px/25px var(--sans)">设置</div><button class="ni"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-9M14 17H5M20 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0M10 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0"></path></svg>通用</button><button class="ni on"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19 11 5l7 14M6.5 14h9"></path></svg>界面</button><button class="ni"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"></path></svg>项目</button><button class="ni"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2zM18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"></path></svg>任务和对话</button><button class="ni"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v10H4zM2 19h20"></path></svg>设备</button><button class="ni"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2M2 14h2M20 14h2M15 13v2M9 13v2"></path></svg>Agent 配置</button><button class="ni"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path></svg>模型供应商</button><button class="ni"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0M7 20.66V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.66"></path></svg>账号</button><button class="ni"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 16v-4M12 8h.01"></path></svg>关于</button></div>
+<div class="main"><div class="pg"><div style="max-width:720px;margin:0 auto"><div style="display:flex;align-items:flex-start"><div><h1>界面</h1><div class="ld">字体、背景和对话区的宽度。改了马上生效，只影响这台电脑。</div></div><span class="g"></span><button class="bt"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"></path></svg>恢复默认</button></div>
+<div class="pv" style="font-size:16px"><div class="me" style="font-size:16px">登录偶尔会失败，查一下原因</div><div class="say">判断过期时用的是本机时钟，改成留出 <code>30s</code> 余量就好了。</div></div>
+<div class="gh">字体</div><div class="gr"><div class="ln"><div><div>界面字体</div></div><span class="g"></span><button class="sel">系统默认<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg></button></div><div class="ln"><div><div>代码字体</div><div class="d">代码、命令、终端和文件改动</div></div><span class="g"></span><button class="sel" style="font-family:var(--mono)">SF Mono<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg></button></div><div class="ln"><div><div>对话字号</div><div class="d">你和 Agent 的消息</div></div><span class="g"></span><div class="stp"><button aria-label="减小">−</button><b>16</b><button aria-label="增大">+</button></div></div><div class="ln"><div><div>界面缩放</div><div class="d">按钮、列表、对话一起变大变小</div></div><span class="g"></span><div class="stp"><button aria-label="减小">−</button><b>100%</b><button aria-label="增大">+</button></div></div></div>
+<div class="gh">背景颜色</div><div class="gr"><div class="ln"><div><div>浅色模式</div></div><span class="g"></span><div class="sws"><button class="sw on" style="background:#f9f9f6" aria-label="默认"></button><button class="sw" style="background:#ffffff" aria-label="纯白"></button><button class="sw" style="background:#f7f0e1" aria-label="米黄"></button><button class="sw" style="background:#eef4ee" aria-label="浅绿"></button><button class="sw" style="background:#edf3f9" aria-label="浅蓝"></button><button class="sw" style="background:#faf0f1" aria-label="浅粉"></button><button class="sw cu" aria-label="自定义颜色"></button></div></div><div class="ln"><div><div>深色模式</div></div><span class="g"></span><div class="sws"><button class="sw" style="background:#121212" aria-label="默认"></button><button class="sw" style="background:#000000" aria-label="纯黑"></button><button class="sw" style="background:#1b1713" aria-label="深棕"></button><button class="sw" style="background:#101813" aria-label="墨绿"></button><button class="sw on" style="background:#10161f" aria-label="深蓝"></button><button class="sw" style="background:#17131d" aria-label="深紫"></button><button class="sw cu" aria-label="自定义颜色"></button></div></div></div>
+<div class="gh">布局</div><div class="gr"><div class="ln"><div><div>对话宽度</div><div class="d">窗口够宽时才看得出差别</div></div><span class="g"></span><div class="sg"><button class="on">标准</button><button class="">宽</button><button class="">更宽</button><button class="">铺满</button></div></div></div></div></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

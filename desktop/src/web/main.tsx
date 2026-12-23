@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import '../index.css';
 import '../app.css';
 import { App } from '../App';
+import { startAppearance } from '../appearance';
 import { browserNotifier, type NotificationCtor, pickFiles } from './browser';
 import type { BrowserSocket } from './socket';
 import { createWebRift } from './webrift';
@@ -25,8 +26,10 @@ window.rift = createWebRift({
   clearTimeout: (t) => window.clearTimeout(t as number),
 });
 
+const onAppearance = startAppearance();
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <App onAppearance={onAppearance} />
   </StrictMode>,
 );

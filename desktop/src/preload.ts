@@ -1,4 +1,10 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import {
+  contextBridge,
+  ipcRenderer,
+  type IpcRendererEvent,
+  webFrame,
+} from 'electron';
+import type { PanelCommand } from './panels/command';
 import type { Rift } from './rift';
 import type { TerminalEvent } from './terminal';
 
@@ -23,6 +29,29 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:server', method, rest, body),
   devices: () => ipcRenderer.invoke('riftd:devices'),
   copy: (text) => ipcRenderer.invoke('rift:copy', text),
+  setZoom: (factor) => webFrame.setZoomFactor(factor),
+  panelWindows: {
+    show: (key, cmd) => ipcRenderer.invoke('rift:panels-show', key, cmd),
+    close: (key) => ipcRenderer.invoke('rift:panels-close', key),
+    onOpen: (cb) => {
+      const h = (_e: IpcRendererEvent, keys: string[]) => cb(keys);
+      ipcRenderer.on('rift:panels-open', h);
+      void ipcRenderer.invoke('rift:panels-list').then(cb);
+      return () => {
+        ipcRenderer.off('rift:panels-open', h);
+      };
+    },
+    onCommand: (key, cb) => {
+      const h = (_e: IpcRendererEvent, cmd: PanelCommand) => cb(cmd);
+      ipcRenderer.on('rift:panels-command', h);
+      void ipcRenderer
+        .invoke('rift:panels-ready', key)
+        .then((cmds: PanelCommand[]) => cmds.forEach(cb));
+      return () => {
+        ipcRenderer.off('rift:panels-command', h);
+      };
+    },
+  },
   appVersion: () => ipcRenderer.invoke('rift:app-version'),
   openExternal: (url) => ipcRenderer.invoke('rift:open-external', url),
   addWorkdir: () => ipcRenderer.invoke('riftd:add-workdir'),

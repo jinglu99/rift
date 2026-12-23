@@ -1,6 +1,7 @@
 import type { AgentKind } from '../../shared/types';
 export type SettingsCategory =
   | 'general'
+  | 'appearance'
   | 'projects'
   | 'sessions'
   | 'devices'
@@ -31,6 +32,7 @@ export const categories: {
   group: number;
 }[] = [
   { id: 'general', label: '通用', group: 0 },
+  { id: 'appearance', label: '界面', group: 0 },
   { id: 'projects', label: '项目', group: 0 },
   { id: 'sessions', label: '任务和对话', group: 0 },
   { id: 'devices', label: '设备', group: 0 },
@@ -50,8 +52,12 @@ export function categoryDesc(c: SettingsCategory, web: boolean): string {
   switch (c) {
     case 'general':
       return web
-        ? '网页版的通知提醒。'
-        : '通知提醒、对话和工作区的位置，以及这台电脑上的后台服务。';
+        ? '通知提醒、怎么发送消息，以及新任务的默认权限。只影响这个浏览器。'
+        : '通知提醒、怎么发送消息、新任务的默认权限、对话和工作区的位置，以及这台电脑上的后台服务。';
+    case 'appearance':
+      return web
+        ? '字体、背景和对话区的宽度。改了马上生效，只影响这个浏览器。'
+        : '字体、背景和对话区的宽度。改了马上生效，只影响这台电脑。';
     case 'projects':
       return '项目是允许 Agent 读写的目录，新建任务时从这里选。';
     case 'sessions':
@@ -99,6 +105,47 @@ const entries: {
     cat: 'general',
     label: '系统通知',
     words: '通知 提醒 消息 免打扰 弹窗 声音',
+  },
+  {
+    cat: 'general',
+    label: '发送消息',
+    words: '发送 换行 回车 快捷键 输入 输入框 enter',
+  },
+  {
+    cat: 'general',
+    label: '默认权限模式',
+    words: '权限 审批 批准 完全放行 自动 每次询问 默认 新建任务',
+  },
+  {
+    cat: 'appearance',
+    label: '界面字体',
+    words: '字体 界面 外观 font',
+  },
+  {
+    cat: 'appearance',
+    label: '代码字体',
+    words: '字体 代码 等宽 终端 font mono',
+  },
+  {
+    cat: 'appearance',
+    label: '对话字号',
+    words: '字号 字体大小 大小 对话 外观',
+  },
+  {
+    cat: 'appearance',
+    label: '界面缩放',
+    words: '缩放 放大 缩小 大小 外观 zoom',
+    desktop: true,
+  },
+  {
+    cat: 'appearance',
+    label: '背景颜色',
+    words: '背景 颜色 主题 外观 深色 浅色 theme',
+  },
+  {
+    cat: 'appearance',
+    label: '对话宽度',
+    words: '宽度 宽 窄 布局 对话 外观',
   },
   {
     cat: 'general',

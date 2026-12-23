@@ -28,6 +28,7 @@ describe('categories', () => {
   it('shows users only to admins', () => {
     expect(visibleCategories(false).map((c) => c.label)).toEqual([
       '通用',
+      '界面',
       '项目',
       '任务和对话',
       '设备',
@@ -38,6 +39,7 @@ describe('categories', () => {
     ]);
     expect(visibleCategories(true).map((c) => c.label)).toEqual([
       '通用',
+      '界面',
       '项目',
       '任务和对话',
       '设备',
@@ -53,6 +55,10 @@ describe('categories', () => {
 describe('searchSettings', () => {
   const tests: { query: string; labels: string[] }[] = [
     { query: '开机', labels: ['开机自动启动'] },
+    { query: '换行', labels: ['发送消息'] },
+    { query: '审批', labels: ['默认权限模式'] },
+    { query: '字体', labels: ['界面字体', '代码字体', '对话字号'] },
+    { query: '背景', labels: ['背景颜色'] },
     { query: 'chats', labels: ['对话文件夹'] },
     { query: '工作区', labels: ['工作区位置'] },
     { query: 'worktree', labels: ['工作区位置'] },

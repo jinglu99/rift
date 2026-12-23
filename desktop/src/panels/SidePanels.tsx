@@ -43,6 +43,14 @@ export function SidePanels(props: {
   onReviewFocused?: () => void;
   device: string;
   taskId: string;
+  // Beside the conversation, over the whole window, or in a window of its own.
+  place: 'side' | 'full' | 'window';
+  title: string;
+  onFull: (full: boolean) => void;
+  // Moves the panels to a window of their own; absent where there are none.
+  onPopOut?: () => void;
+  // Back beside the conversation, from a window of their own.
+  onDock: () => void;
   width: number;
   handle: ReactNode;
   reveal?: Reveal | null;
@@ -50,7 +58,7 @@ export function SidePanels(props: {
   visit?: string | null;
   onVisited?: () => void;
 }) {
-  const { panels, onChange } = props;
+  const { panels, onChange, place } = props;
   const [openFiles, setOpenFiles] = useState<ReadonlySet<string>>(new Set());
   const toggleFile = (path: string) =>
     setOpenFiles((s) => {
@@ -85,8 +93,12 @@ export function SidePanels(props: {
   };
 
   return (
-    <aside className="insp" aria-label="右侧栏" style={{ width: props.width }}>
-      {props.handle}
+    <aside
+      className={`insp${place === 'side' ? '' : ` ${place}`}`}
+      aria-label="右侧栏"
+      style={place === 'side' ? { width: props.width } : undefined}
+    >
+      {place === 'side' && props.handle}
       <div className="itabs">
         <div className="ptabs" role="tablist" aria-label="面板">
           {panels.tabs.map((t) => (
@@ -120,7 +132,46 @@ export function SidePanels(props: {
         >
           <Icon name="plus" />
         </button>
+        {place === 'window' ? (
+          <button className="hbtn sm" onClick={props.onDock}>
+            <Icon name="panel" size={13} />
+            放回
+          </button>
+        ) : (
+          <>
+            {place === 'full' ? (
+              <button
+                className="hbtn sm"
+                title="退出全屏（Esc）"
+                onClick={() => props.onFull(false)}
+              >
+                <Icon name="minimize" size={13} />
+                退出全屏
+              </button>
+            ) : (
+              <button
+                className="ibtn icon"
+                aria-label="全屏"
+                title="全屏"
+                onClick={() => props.onFull(true)}
+              >
+                <Icon name="maximize" />
+              </button>
+            )}
+            {props.onPopOut && (
+              <button
+                className="ibtn icon"
+                aria-label="在独立窗口打开"
+                title="在独立窗口打开"
+                onClick={props.onPopOut}
+              >
+                <Icon name="popout" />
+              </button>
+            )}
+          </>
+        )}
       </div>
+      {place === 'window' && <div className="insp-title">{props.title}</div>}
       {panels.active === null && (
         <AddPanel onPick={(k) => onChange((p) => showPanel(p, k))} />
       )}

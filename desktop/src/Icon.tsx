@@ -81,6 +81,11 @@ const paths = {
   paperclip:
     'm21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48',
   play: 'M6 4l14 8-14 8V4z',
+  font: 'M4 19 11 5l7 14M6.5 14h9',
+  sidebar: 'M4 5h16v14H4zM9 5v14',
+  maximize: 'M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5',
+  minimize: 'M3 8h5V3M21 8h-5V3M3 16h5v5M21 16h-5v5',
+  popout: 'M9 4H4v16h16v-5M13 4h7v7M20 4l-9 9',
   lock: 'M7 11V7a5 5 0 0 1 10 0v4M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z',
 } as const;
 

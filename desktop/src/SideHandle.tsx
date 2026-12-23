@@ -1,20 +1,33 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  dragged,
+  type SidebarState,
+  SIDEBAR,
+  sidebarWidth,
+} from './sidebarwidth';
 import { clampWidth, DEFAULT_WIDTH, loadWidth, saveWidth } from './sidewidth';
 
-// useSideWidth gives the right-hand panel's width and the drag handle on its left edge.
-export function useSideWidth(): { width: number; handle: ReactNode } {
-  const [saved, setSaved] = useState(() => loadWidth(window.localStorage));
+export function useWindowWidth(): number {
   const [win, setWin] = useState(window.innerWidth);
-  const [drag, setDrag] = useState<{ x: number; w: number } | null>(null);
-  const latest = useRef(saved);
-
   useEffect(() => {
     const onResize = () => setWin(window.innerWidth);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
+  return win;
+}
 
-  const width = clampWidth(saved, win);
+// useSideWidth gives the right-hand panel's width and the drag handle on its left edge, beside a left sidebar this wide.
+export function useSideWidth(sidebar: number): {
+  width: number;
+  handle: ReactNode;
+} {
+  const [saved, setSaved] = useState(() => loadWidth(window.localStorage));
+  const win = useWindowWidth();
+  const [drag, setDrag] = useState<{ x: number; w: number } | null>(null);
+  const latest = useRef(saved);
+
+  const width = clampWidth(saved, win, sidebar);
   const set = (w: number) => {
     latest.current = w;
     setSaved(w);
@@ -36,7 +49,9 @@ export function useSideWidth(): { width: number; handle: ReactNode } {
       }}
       onPointerMove={(e) => {
         if (drag)
-          set(clampWidth(drag.w + drag.x - e.clientX, window.innerWidth));
+          set(
+            clampWidth(drag.w + drag.x - e.clientX, window.innerWidth, sidebar),
+          );
       }}
       onPointerUp={() => {
         if (!drag) return;
@@ -50,4 +65,45 @@ export function useSideWidth(): { width: number; handle: ReactNode } {
     />
   );
   return { width, handle };
+}
+
+// SidebarHandle is the left sidebar's right edge. It sits beside the sidebar, not in it, so that a drag which folds the
+// sidebar can go on and unfold it.
+export function SidebarHandle(props: {
+  state: SidebarState;
+  onChange: (s: SidebarState, done: boolean) => void;
+}) {
+  const { state, onChange } = props;
+  const win = useWindowWidth();
+  const [drag, setDrag] = useState(false);
+  if (state.folded && !drag) return null;
+  const width = sidebarWidth(state, win);
+  return (
+    <div
+      className={`shandle left${drag ? ' on' : ''}`}
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="调整左侧栏宽度"
+      aria-valuenow={width}
+      title="拖动调整宽度，双击恢复默认"
+      style={{ left: width - 3 }}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setDrag(true);
+      }}
+      onPointerMove={(e) => {
+        if (drag) onChange(dragged(state, e.clientX), false);
+      }}
+      onPointerUp={() => {
+        if (!drag) return;
+        setDrag(false);
+        onChange(state, true);
+      }}
+      onDoubleClick={() =>
+        onChange({ width: SIDEBAR.usual, folded: false }, true)
+      }
+    />
+  );
 }

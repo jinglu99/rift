@@ -29,7 +29,11 @@ describe('clampWidth', () => {
     ['rounds fractional drags', 400.6, 1280, 401],
     ['not a number falls back to the default', Number.NaN, 1280, 360],
   ])('%s', (_, w, win, want) => {
-    expect(clampWidth(w, win)).toBe(want);
+    expect(clampWidth(w, win, 264)).toBe(want);
+  });
+
+  it('may be wider while the sidebar is folded', () => {
+    expect(clampWidth(900, 1280, 0)).toBe(1280 - 420);
   });
 });
 

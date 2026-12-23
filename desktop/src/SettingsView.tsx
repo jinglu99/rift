@@ -10,6 +10,12 @@ import { accountDeviceFor } from './account';
 import { AgentSettingsPage } from './AgentSettings';
 import { DeviceDetail } from './DeviceDetail';
 import { DevicesSection } from './Devices';
+import type { Appearance } from './appearance';
+import { AppearanceSection } from './AppearanceSection';
+import { modeDesc } from './defaultmode';
+import { modeName } from '../../shared/format';
+import { sendDesc, type SendKey, sendKeys } from './sendkey';
+import { Segmented, SettingRow } from './SettingRow';
 import { Icon, type IconName } from './Icon';
 import { type ProjectRef, ProjectSettings, ProjectsSection } from './Projects';
 import { ProviderEditorPage, ProvidersSection } from './Providers';
@@ -28,7 +34,13 @@ import type { ServiceState } from './rift';
 import type { Reply } from './riftd';
 import { sortDevices } from '../../shared/devices';
 import { type ListedProject, projectLabels } from '../../shared/projects';
-import type { Device, Info, LocalAccount, Project } from '../../shared/types';
+import type {
+  Device,
+  Info,
+  LocalAccount,
+  PermissionMode,
+  Project,
+} from '../../shared/types';
 
 function ServiceSection({
   info,
@@ -243,6 +255,7 @@ function AboutSection({ info }: { info: Info | null }) {
 
 const icons: Record<SettingsCategory, IconName> = {
   general: 'settings',
+  appearance: 'font',
   projects: 'folder',
   sessions: 'messages',
   devices: 'monitor',
@@ -254,6 +267,7 @@ const icons: Record<SettingsCategory, IconName> = {
 };
 
 const ownHead = new Set<SettingsCategory>([
+  'appearance',
   'projects',
   'devices',
   'agents',
@@ -287,6 +301,12 @@ export function SettingsView(props: {
   onUnhide: (p: ProjectRef) => void;
   notify: boolean;
   onNotify: (on: boolean) => void;
+  sendKey: SendKey;
+  onSendKey: (k: SendKey) => void;
+  defaultMode: PermissionMode;
+  onDefaultMode: (m: PermissionMode) => void;
+  appearance: Appearance;
+  onAppearance: (a: Appearance) => void;
   sessions: SessionsProps;
 }) {
   const { at } = props;
@@ -440,6 +460,39 @@ export function SettingsView(props: {
     page = (
       <>
         <GeneralSection notify={props.notify} onNotify={props.onNotify} />
+        <section aria-label="输入">
+          <div className="gh">输入</div>
+          <div className="grp">
+            <SettingRow label="发送消息" desc={sendDesc[props.sendKey]}>
+              <Segmented
+                label="发送消息"
+                value={props.sendKey}
+                options={sendKeys}
+                onPick={props.onSendKey}
+              />
+            </SettingRow>
+          </div>
+        </section>
+        <section aria-label="新建任务">
+          <div className="gh">新建任务</div>
+          <div className="grp">
+            <SettingRow
+              label="默认权限模式"
+              desc={`${modeName[props.defaultMode]}：${modeDesc[props.defaultMode]}`}
+            >
+              <Segmented
+                label="默认权限模式"
+                value={props.defaultMode}
+                options={Object.entries(modeName) as [PermissionMode, string][]}
+                onPick={props.onDefaultMode}
+              />
+            </SettingRow>
+          </div>
+          <div className="gh-note">
+            新建时还可以改，已有的任务不受影响。Agent
+            向你提问，或者先出计划等你确认时，哪种模式都会等你。
+          </div>
+        </section>
         {!isWeb() && <RootSections online={props.online} />}
         {!isWeb() && (
           <ServiceSection
@@ -449,6 +502,13 @@ export function SettingsView(props: {
           />
         )}
       </>
+    );
+  else if (at.cat === 'appearance')
+    page = (
+      <AppearanceSection
+        value={props.appearance}
+        onChange={props.onAppearance}
+      />
     );
   else if (at.cat === 'projects')
     page = (

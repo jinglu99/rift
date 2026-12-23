@@ -24,7 +24,18 @@ import {
 import { checkTitle } from './rename';
 import { projectsToLoad } from './remoteprojects';
 import { TaskView } from './TaskView';
+import { panelTask } from './panels/command';
 import { isWeb } from './platform';
+import { APPEARANCE_KEY, loadAppearance, saveAppearance } from './appearance';
+import { loadDefaultMode, saveDefaultMode } from './defaultmode';
+import { loadSendKey, saveSendKey, SendKeys } from './sendkey';
+import { SidebarHandle, useWindowWidth } from './SideHandle';
+import {
+  loadSidebar,
+  saveSidebar,
+  type SidebarState,
+  sidebarWidth,
+} from './sidebarwidth';
 import { SearchDialog, type SearchScope } from './SearchDialog';
 import { loadHidden, setHidden, wholeProject } from './hidden';
 import {
@@ -75,9 +86,13 @@ const typing = (e: KeyboardEvent) =>
     ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) &&
   e.target.checkVisibility();
 
-export function App() {
+export function App(props: { onAppearance: () => void }) {
   const [state, dispatch] = useReducer(reduce, initialState);
-  const [selected, setSelected] = useState<string | null>(null);
+  // Set in a window that only holds this task's right-hand panels.
+  const [panelsFor] = useState(() => panelTask(window.location.hash));
+  const [selected, setSelected] = useState<string | null>(panelsFor);
+  // The tasks whose panels are in such a window.
+  const [popped, setPopped] = useState<string[]>([]);
   const [info, setInfo] = useState<Info | null>(null);
   const [settings, setSettings] = useState<SettingsAt | null>(null);
   // Where settings was last left this run, so opening it again goes back there.
@@ -102,6 +117,21 @@ export function App() {
   const [notifyOn, setNotifyOn] = useState(() =>
     loadEnabled(window.localStorage),
   );
+  const [sendKey, setSendKey] = useState(() =>
+    loadSendKey(window.localStorage),
+  );
+  const [defaultMode, setDefaultMode] = useState(() =>
+    loadDefaultMode(window.localStorage),
+  );
+  const [appearance, setAppearance] = useState(() =>
+    loadAppearance(window.localStorage),
+  );
+  const [side, setSide] = useState(() => loadSidebar(window.localStorage));
+  const leftWidth = sidebarWidth(side, useWindowWidth());
+  const changeSide = (s: SidebarState, done = true) => {
+    setSide(s);
+    if (done) saveSidebar(window.localStorage, s);
+  };
   // Where the new-task page starts, and with what; each new one is another object.
   const [draft, setDraft] = useState<{
     device?: string;
@@ -149,11 +179,15 @@ export function App() {
           ...notifyCtx.current,
           focused: document.hasFocus(),
         });
-        if (note) void window.rift.notify(note);
+        if (note && panelsFor === null) void window.rift.notify(note);
       },
       (connection) => dispatch({ type: 'connection', connection }),
     );
-  }, [ready, watcher]);
+  }, [ready, watcher, panelsFor]);
+
+  useEffect(() => {
+    if (panelsFor === null) return window.rift.panelWindows?.onOpen(setPopped);
+  }, [panelsFor]);
 
   useEffect(
     () =>
@@ -371,6 +405,7 @@ export function App() {
   };
 
   useEffect(() => {
+    if (panelsFor !== null) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey && e.key === 'k' && !e.shiftKey && !e.altKey) {
         e.preventDefault();
@@ -379,6 +414,15 @@ export function App() {
       if (e.metaKey && e.key === 'n') {
         e.preventDefault();
         newTaskHere();
+      } else if (
+        e.metaKey &&
+        e.key === 'b' &&
+        !e.shiftKey &&
+        !e.altKey &&
+        settings === null
+      ) {
+        e.preventDefault();
+        changeSide({ ...side, folded: !side.folded });
       } else if (e.metaKey && e.key === ',') {
         e.preventDefault();
         openSettings();
@@ -388,6 +432,20 @@ export function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
+
+  // Another window of this app changed them.
+  const { onAppearance } = props;
+  useEffect(() => {
+    const changed = (e: StorageEvent) => {
+      setSendKey(loadSendKey(window.localStorage));
+      setDefaultMode(loadDefaultMode(window.localStorage));
+      if (e.key !== null && e.key !== APPEARANCE_KEY) return;
+      setAppearance(loadAppearance(window.localStorage));
+      onAppearance();
+    };
+    window.addEventListener('storage', changed);
+    return () => window.removeEventListener('storage', changed);
+  }, [onAppearance]);
 
   useEffect(() => {
     if (!notice) return;
@@ -437,6 +495,9 @@ export function App() {
   });
 
   const task = selected ? state.tasks[selected] : undefined;
+  useEffect(() => {
+    if (panelsFor !== null && task) document.title = task.title;
+  }, [panelsFor, task]);
   const taskOnline = !!task && deviceOnline(task.device);
   const deleted =
     !!selected &&
@@ -499,7 +560,69 @@ export function App() {
       onSearch={(scope) => openSearch(scope ?? null)}
       settingsOpen={false}
       onSettings={() => openSettings()}
+      onFold={() => changeSide({ ...side, folded: true })}
       now={now}
+    />
+  );
+
+  // What the page's head starts with while the sidebar is folded away.
+  const lead = side.folded && !inSettings && (
+    <>
+      <button
+        className="hbtn icon plain"
+        aria-label={
+          waiting > 0 ? `展开左侧栏，${waiting} 个等你处理` : '展开左侧栏'
+        }
+        title="展开左侧栏（⌘B）"
+        onClick={() => changeSide({ ...side, folded: false })}
+      >
+        <Icon name="sidebar" size={16} />
+        {waiting > 0 && <i className="lead-dot" />}
+      </button>
+      <button
+        className="hbtn icon plain"
+        aria-label="新建"
+        title="新建（⌘N）"
+        onClick={newTaskHere}
+      >
+        <Icon name="plus" size={16} />
+      </button>
+    </>
+  );
+
+  const taskView = task && (
+    <TaskView
+      task={task}
+      deviceName={deviceName(task.device)}
+      agentHost={taskAgentHost(task, info, devices)}
+      events={state.events[task.key] ?? []}
+      history={history}
+      connected={online}
+      deviceOnline={taskOnline}
+      everConnected={state.everConnected}
+      me={me}
+      onRename={(title) => void rename(task, title)}
+      onAct={(action) => actions.act(task, action)}
+      onForked={(t) => select(taskKey(task.device, t.id))}
+      focus={focus}
+      lead={lead}
+      leftWidth={leftWidth}
+      panelsOnly={panelsFor !== null}
+      poppedOut={panelsFor === null && popped.includes(task.key)}
+      hosts={agentHosts(task.device, info, devices)}
+      prefs={prefsList(prefs.state)}
+      onManageAgent={(agent) =>
+        openSettings({ cat: 'agents', agent, host: task.device })
+      }
+      onNewTask={(pick, prompt) => {
+        setDraft({
+          device: task.device,
+          workdir: task.chat ? CHAT : task.workdir,
+          pick,
+          prompt,
+        });
+        select(null);
+      }}
     />
   );
 
@@ -511,141 +634,158 @@ export function App() {
   if (account?.account?.must_change_password)
     return <MustChangePassword onDone={() => accountChanged(false)} />;
 
+  if (panelsFor !== null)
+    return (
+      <SendKeys.Provider value={sendKey}>
+        <div className={`win panelwin${isWeb() ? '' : ' lights'}`}>
+          {taskView ?? (
+            <main className="main">
+              <div className="drag" />
+              <div className="task-gone">
+                <p>{deleted ? '这个任务已经删除' : '正在加载…'}</p>
+              </div>
+            </main>
+          )}
+        </div>
+      </SendKeys.Provider>
+    );
+
   return (
-    <div className={inSettings ? 'win set' : 'win'}>
-      <ServerBanner
-        banner={banner(
-          account,
-          now,
-          devices.some((d) => d.path === 'server_relay'),
-        )}
-      />
-      {inSettings && settings && account ? (
-        <SettingsView
-          at={settings}
-          onGo={goSettings}
-          onBack={() => setSettings(null)}
-          waiting={waiting}
-          hidden={hidden}
-          onUnhide={(p) => hide(wholeProject(same, p), false)}
-          notify={notifyOn}
-          onNotify={(on) => setNotifyOn(saveEnabled(window.localStorage, on))}
-          info={info}
-          online={online}
-          service={service}
-          devices={devices}
-          now={now}
-          account={account}
-          onAccountChanged={() => window.location.reload()}
-          projects={projects}
-          listed={listed}
-          order={order}
-          self={self}
-          deviceName={deviceName}
-          onProjects={loadProjects}
-          sessions={{
-            tasks,
-            me,
+    <SendKeys.Provider value={sendKey}>
+      <div
+        className={`win${inSettings ? ' set' : side.folded ? ' folded' : ''}${isWeb() ? '' : ' lights'}`}
+        style={
+          inSettings
+            ? undefined
+            : ({ '--side': `${leftWidth}px` } as React.CSSProperties)
+        }
+      >
+        <ServerBanner
+          banner={banner(
+            account,
             now,
-            order,
-            deviceName,
-            deviceOnline,
-            owns,
-            same,
-            bulk,
-            events: state.events,
-            loaded: state.loaded,
-            onOpenTask: select,
-          }}
+            devices.some((d) => d.path === 'server_relay'),
+          )}
         />
-      ) : (
-        sidebar
-      )}
-      {task && !inSettings && (
-        <TaskView
-          task={task}
-          deviceName={deviceName(task.device)}
-          agentHost={taskAgentHost(task, info, devices)}
-          events={state.events[task.key] ?? []}
-          history={history}
-          connected={online}
-          deviceOnline={taskOnline}
-          everConnected={state.everConnected}
-          me={me}
-          onRename={(title) => void rename(task, title)}
-          onAct={(action) => actions.act(task, action)}
-          onForked={(t) => select(taskKey(task.device, t.id))}
-          focus={focus}
-          hosts={agentHosts(task.device, info, devices)}
-          prefs={prefsList(prefs.state)}
-          onManageAgent={(agent) =>
-            openSettings({ cat: 'agents', agent, host: task.device })
-          }
-          onNewTask={(pick, prompt) => {
-            setDraft({
-              device: task.device,
-              workdir: task.chat ? CHAT : task.workdir,
-              pick,
-              prompt,
-            });
-            select(null);
-          }}
-        />
-      )}
-      {deleted && !inSettings && (
-        <main className="main">
-          <div className="task-gone">
-            <Icon name="trash" size={20} />
-            <p>这个任务已经删除</p>
-            <button className="btn secondary" onClick={newTaskHere}>
-              新建任务
-            </button>
-          </div>
-        </main>
-      )}
-      {/* Kept mounted behind settings so a draft survives a trip to "管理项目…". */}
-      {!task && !deleted && (
-        <div style={{ display: inSettings ? 'none' : 'contents' }}>
-          <NewTask
-            initial={draft}
-            info={info}
-            devices={devices}
-            online={online}
-            shown={!inSettings}
-            projects={projects}
-            tasks={tasks}
-            onProjects={loadProjects}
-            onCreated={(t, device) => {
-              void loadProjects(device);
-              select(taskKey(device, t.id));
+        {inSettings && settings && account ? (
+          <SettingsView
+            at={settings}
+            onGo={goSettings}
+            onBack={() => setSettings(null)}
+            waiting={waiting}
+            hidden={hidden}
+            onUnhide={(p) => hide(wholeProject(same, p), false)}
+            notify={notifyOn}
+            onNotify={(on) => setNotifyOn(saveEnabled(window.localStorage, on))}
+            sendKey={sendKey}
+            onSendKey={(k) => {
+              setSendKey(k);
+              saveSendKey(window.localStorage, k);
             }}
-            onManageProjects={() => openSettings({ cat: 'projects' })}
-            prefs={prefsList(prefs.state)}
-            onManageAgent={(agent) => openSettings({ cat: 'agents', agent })}
+            defaultMode={defaultMode}
+            onDefaultMode={(m) => {
+              setDefaultMode(m);
+              saveDefaultMode(window.localStorage, m);
+            }}
+            appearance={appearance}
+            onAppearance={(a) => {
+              setAppearance(a);
+              saveAppearance(window.localStorage, a);
+              props.onAppearance();
+            }}
+            info={info}
+            online={online}
+            service={service}
+            devices={devices}
+            now={now}
+            account={account}
+            onAccountChanged={() => window.location.reload()}
+            projects={projects}
+            listed={listed}
+            order={order}
+            self={self}
+            deviceName={deviceName}
+            onProjects={loadProjects}
+            sessions={{
+              tasks,
+              me,
+              now,
+              order,
+              deviceName,
+              deviceOnline,
+              owns,
+              same,
+              bulk,
+              events: state.events,
+              loaded: state.loaded,
+              onOpenTask: select,
+            }}
           />
-        </div>
-      )}
-      {search && (
-        <SearchDialog
-          key={search.n}
-          scope={search.scope}
-          devices={order.map((id) => ({ id, online: deviceOnline(id) }))}
-          deviceName={deviceName}
-          projectName={projectNamer(listed)}
-          onClose={() => setSearch(null)}
-          onOpen={(key, seq) => {
-            setSearch(null);
-            select(key);
-            setFocus((f) => (seq ? { seq, n: (f?.n ?? 0) + 1 } : undefined));
-          }}
-        />
-      )}
-      {actions.dialog}
-      {notice && (
-        <div className="toast" role="alert">
-          {notice}
-        </div>
-      )}
-    </div>
+        ) : (
+          <>
+            {sidebar}
+            <SidebarHandle state={side} onChange={changeSide} />
+          </>
+        )}
+        {!inSettings && taskView}
+        {deleted && !inSettings && (
+          <main className="main">
+            {lead && <div className="head">{lead}</div>}
+            <div className="task-gone">
+              <Icon name="trash" size={20} />
+              <p>这个任务已经删除</p>
+              <button className="btn secondary" onClick={newTaskHere}>
+                新建任务
+              </button>
+            </div>
+          </main>
+        )}
+        {/* Kept mounted behind settings so a draft survives a trip to "管理项目…". */}
+        {!task && !deleted && (
+          <div style={{ display: inSettings ? 'none' : 'contents' }}>
+            <NewTask
+              initial={draft}
+              info={info}
+              devices={devices}
+              online={online}
+              shown={!inSettings}
+              lead={lead}
+              defaultMode={defaultMode}
+              projects={projects}
+              tasks={tasks}
+              onProjects={loadProjects}
+              onCreated={(t, device) => {
+                void loadProjects(device);
+                select(taskKey(device, t.id));
+              }}
+              onManageProjects={() => openSettings({ cat: 'projects' })}
+              prefs={prefsList(prefs.state)}
+              onManageAgent={(agent) => openSettings({ cat: 'agents', agent })}
+            />
+          </div>
+        )}
+        {search && (
+          <SearchDialog
+            key={search.n}
+            scope={search.scope}
+            devices={order.map((id) => ({ id, online: deviceOnline(id) }))}
+            deviceName={deviceName}
+            projectName={projectNamer(listed)}
+            onClose={() => setSearch(null)}
+            onOpen={(key, seq) => {
+              setSearch(null);
+              select(key);
+              setFocus((f) => (seq ? { seq, n: (f?.n ?? 0) + 1 } : undefined));
+            }}
+          />
+        )}
+        {actions.dialog}
+        {notice && (
+          <div className="toast" role="alert">
+            {notice}
+          </div>
+        )}
+      </div>
+    </SendKeys.Provider>
   );
 }
