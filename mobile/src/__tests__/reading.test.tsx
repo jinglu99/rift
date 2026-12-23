@@ -67,6 +67,55 @@ const button = (name: string | RegExp) =>
 const hold = (text: string) => fireEvent(screen.getByText(text), 'longPress');
 const on = '/v1/devices/nA/v1/tasks/t1';
 
+describe('a long conversation', () => {
+  const long = () =>
+    Array.from({ length: 200 }, (_, i) => turn(`问 ${i}`, `答 ${i}`)).flat();
+  const scroll = (y: number) =>
+    fireEvent.scroll(screen.getByTestId('feed'), {
+      nativeEvent: {
+        contentOffset: { x: 0, y },
+        contentSize: { width: 390, height: 9000 },
+        layoutMeasurement: { width: 390, height: 600 },
+      },
+    });
+
+  it('is drawn from its end, and further back as the reader goes up', async () => {
+    const f = await open(long());
+    expect(screen.getByText('问 199')).toBeOnTheScreen();
+    expect(screen.queryByText('问 160')).toBeNull();
+    await scroll(8400);
+    await scroll(5000);
+    expect(screen.queryByText('问 160')).toBeNull();
+    await scroll(500);
+    expect(screen.getByText('问 160')).toBeOnTheScreen();
+    // What comes in takes nothing away from who reads further up.
+    await more(f, ...turn('又问', '又答'));
+    expect(screen.getByText('问 160')).toBeOnTheScreen();
+    await button('看更早的内容');
+    await button('看更早的内容');
+    expect(screen.getByText('问 80')).toBeOnTheScreen();
+    // Back at the end only that is left.
+    await scroll(8400);
+    await wait();
+    expect(screen.queryByText('问 80')).toBeNull();
+    expect(screen.getByText('又答')).toBeOnTheScreen();
+  });
+
+  it('starts further back when the reader is led there', async () => {
+    const events = long();
+    const f = await openInW({
+      devices: [dev('nA', 'mbp', true)],
+      url: `/task/nA/t1?at=${events[30].seq}`,
+      prep: (f) => f.history('nA', 't1', events),
+    });
+    await act(async () =>
+      f.emit('nA', { kind: 'task', task: task('t1', 'idle') }),
+    );
+    expect(screen.getByText('问 10')).toBeOnTheScreen();
+    expect(screen.getByTestId('target')).toBeOnTheScreen();
+  });
+});
+
 describe('copying', () => {
   it('copies what was asked, what was answered and a block of code', async () => {
     await open(turn('修一下重连', '改好了：\n\n```sh\ngo test\n```'));

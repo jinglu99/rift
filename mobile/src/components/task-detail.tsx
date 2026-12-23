@@ -54,6 +54,7 @@ import { TaskTools } from '@/components/task-tools';
 import { TextButton } from '@/components/text-button';
 import { ToLatest } from '@/components/to-latest';
 import { useFollow } from '@/components/use-follow';
+import { useTail } from '@/components/use-tail';
 import { useSeeing } from '@/components/use-seeing';
 import { Page, PageHead } from '@/layout/page';
 import { Markdown } from '@/markdown/markdown';
@@ -165,6 +166,11 @@ export function TaskDetail(props: {
   const target = useMemo(
     () => (props.at ? jumpTarget(items, Number(props.at)) : null),
     [items, props.at],
+  );
+  const earlier = useTail(
+    items.length,
+    follow.away,
+    target ? items.findIndex((b) => b.key === target) : -1,
   );
   const led = useRef<string>(undefined);
   // Once: what comes in after that moves nothing.
@@ -328,6 +334,12 @@ export function TaskDetail(props: {
               <ScrollView
                 {...follow.props}
                 testID="feed"
+                onScroll={(e) => {
+                  follow.props.onScroll(e);
+                  earlier.onScroll(e);
+                }}
+                // What is added above moves nothing under the reader.
+                maintainVisibleContentPosition={keepPlace}
                 style={styles.root}
                 contentContainerStyle={styles.feed}
               >
@@ -338,8 +350,15 @@ export function TaskDetail(props: {
                       : '还没有内容。'}
                   </Text>
                 )}
+                {earlier.start > 0 && (
+                  <TextButton
+                    label="看更早的内容"
+                    quiet
+                    onPress={earlier.more}
+                  />
+                )}
                 <Blocks
-                  items={items}
+                  items={items.slice(earlier.start)}
                   ended={ended}
                   recent={recent}
                   asking={asking}
@@ -519,6 +538,8 @@ const column = {
   alignSelf: 'center',
   paddingHorizontal: 20,
 } as const;
+
+const keepPlace = { minIndexForVisible: 1 };
 
 const styles = StyleSheet.create({
   root: { flex: 1 },

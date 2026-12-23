@@ -13,6 +13,7 @@ import { useKept } from '@/rift/kept';
 import { useAttachments } from '@/rift/use-attachments';
 import { useCommands } from '@/rift/use-commands';
 import { radius, space } from '@/theme/tokens';
+import { useSized } from '@/theme/look';
 import { usePalette } from '@/theme/use-palette';
 
 type Props = {
@@ -55,6 +56,7 @@ export function Composer({
   onInterrupt,
 }: Props) {
   const c = usePalette();
+  const sized = useSized();
   const [text, setText] = useKept(`draft:${task.key}`, () => '');
   const { device, id: taskId } = task;
   const files = useAttachments({ key: task.key, device, taskId });
@@ -135,7 +137,7 @@ export function Composer({
             blocked ?? (active ? '插话，或者排到这一轮后面' : '继续说')
           }
           placeholderTextColor={c.textTertiary}
-          style={[styles.field, { color: c.text }]}
+          style={[styles.field, sized(16, 24), { color: c.text }]}
         />
         {canSend && mode === 'send' && (
           <Pressable
@@ -201,8 +203,6 @@ const styles = StyleSheet.create({
   },
   field: {
     flex: 1,
-    fontSize: 16,
-    lineHeight: 24,
     maxHeight: 168,
     paddingVertical: 10,
     paddingHorizontal: space.sm,

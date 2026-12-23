@@ -1,11 +1,5 @@
-import {
-  type Appearance,
-  defaults,
-  presets,
-  SIZE,
-  widths,
-  ZOOM,
-} from './appearance';
+import { type Appearance, defaults, SIZE, widths, ZOOM } from './appearance';
+import { presets } from '../../shared/palette';
 import { FontPicker } from './FontPicker';
 import { Icon } from './Icon';
 import { PageHead } from './PageHead';

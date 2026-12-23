@@ -8,10 +8,7 @@ import type {
   ProvidersView,
 } from '../../shared/types';
 import { projectsOverriding } from '../../shared/agentenv';
-import {
-  ModelPrefsBlock,
-  ownDevices,
-} from './AgentSettings';
+import { ModelPrefsBlock, ownDevices } from './AgentSettings';
 import type { PrefsState } from './agentprefs';
 
 const info = {

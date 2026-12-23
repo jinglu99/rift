@@ -29,7 +29,7 @@ import {
 import { type PrefsState, saveAgentPrefs, useAgentPrefs } from './agentprefs';
 import { ExtensionsSection } from './Extensions';
 import { PageHead } from './PageHead';
-import { clientKind, isWeb } from './platform';
+import { clientKind } from './platform';
 import type { Reply } from './riftd';
 import { categoryDesc } from '../../shared/settingsnav';
 
@@ -40,9 +40,9 @@ type DeviceChoice = { id: string; name: string; d: Device };
 
 export function ownDevices(devices: Device[]): DeviceChoice[] {
   return ownMachines(devices).map((d) => ({
-      id: d.local ? '' : d.info.device_id,
-      name: d.local ? `${d.info.name}（本机）` : d.info.name,
-      d,
+    id: d.local ? '' : d.info.device_id,
+    name: d.local ? `${d.info.name}（本机）` : d.info.name,
+    d,
   }));
 }
 
@@ -372,7 +372,10 @@ export function AgentSettingsPage(props: {
   const status = a ? agentStatus(a) : { text: '没有检查到', warn: true };
   return (
     <section aria-label="Agent 配置">
-      <PageHead title="Agent 配置" desc={categoryDesc('agents', clientKind())} />
+      <PageHead
+        title="Agent 配置"
+        desc={categoryDesc('agents', clientKind())}
+      />
       <div className="as-split">
         <nav className="as-list" aria-label="Agent">
           {agents.map((k) => {

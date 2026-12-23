@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   APPEARANCE_KEY,
-  contrast,
   defaults,
   loadAppearance,
-  palette,
-  presets,
   saveAppearance,
 } from './appearance';
+import { contrast, palette, presets } from '../../shared/palette';
 
 const load = (v: unknown) =>
   loadAppearance({

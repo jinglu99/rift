@@ -287,7 +287,10 @@ export function ProvidersSection(props: {
 
   return (
     <section aria-label="模型供应商">
-      <PageHead title="模型供应商" desc={categoryDesc('providers', clientKind())}>
+      <PageHead
+        title="模型供应商"
+        desc={categoryDesc('providers', clientKind())}
+      >
         <button
           className="btn primary"
           disabled={web}

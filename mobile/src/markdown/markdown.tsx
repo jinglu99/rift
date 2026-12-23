@@ -14,6 +14,7 @@ import {
 import { Icon } from '@/components/icon';
 import { copy } from '@/components/toast';
 import { radius, space } from '@/theme/tokens';
+import { useSized } from '@/theme/look';
 import { usePalette } from '@/theme/use-palette';
 
 import { useMedia } from './context';
@@ -100,6 +101,7 @@ function PathText(props: { to: PathRef; children: ReactNode }) {
 
 function Picture(props: { url: string; alt: string; mentioned?: boolean }) {
   const c = usePalette();
+  const sized = useSized();
   const media = useMedia();
   const aid = attachmentId(props.url);
   const rel = aid || !media ? '' : projectImagePath(props.url, media.workdir);
@@ -118,7 +120,7 @@ function Picture(props: { url: string; alt: string; mentioned?: boolean }) {
       : undefined;
   if (!source || failed)
     return props.mentioned ? null : (
-      <Text style={[styles.para, { color: c.text }]}>{props.alt}</Text>
+      <Text style={[sized(16, 26), { color: c.text }]}>{props.alt}</Text>
     );
   const name = props.alt || rel || '图片';
   return (
@@ -145,6 +147,7 @@ function Picture(props: { url: string; alt: string; mentioned?: boolean }) {
 
 function Spans({ nodes, open }: { nodes: Inline[]; open: Open }): ReactNode {
   const c = usePalette();
+  const sized = useSized();
   return nodes.map((n, i) => {
     switch (n.kind) {
       case 'text':
@@ -153,7 +156,13 @@ function Spans({ nodes, open }: { nodes: Inline[]; open: Open }): ReactNode {
         return '\n';
       case 'code':
         return (
-          <Text key={i} style={[styles.icode, { backgroundColor: c.code }]}>
+          <Text
+            key={i}
+            style={[
+              styles.icode,
+              { fontSize: sized(14, 0).fontSize, backgroundColor: c.code },
+            ]}
+          >
             {n.text}
           </Text>
         );
@@ -215,7 +224,9 @@ function BlockView(props: {
 }): ReactNode {
   const c = usePalette();
   const { block: b, open } = props;
+  const sized = useSized();
   const text = { color: c.text };
+  const para = sized(16, 26);
   switch (b.kind) {
     case 'heading':
       return (
@@ -224,10 +235,7 @@ function BlockView(props: {
           style={[
             styles.heading,
             text,
-            {
-              fontSize: headingSize[b.level - 1],
-              lineHeight: headingSize[b.level - 1] + 8,
-            },
+            sized(headingSize[b.level - 1], headingSize[b.level - 1] + 8),
           ]}
         >
           <Spans nodes={b.text} open={open} />
@@ -236,7 +244,7 @@ function BlockView(props: {
       );
     case 'para':
       return (
-        <Text style={[styles.para, text]}>
+        <Text style={[para, text]}>
           <Spans nodes={b.text} open={open} />
           {props.cursor}
         </Text>
@@ -245,7 +253,10 @@ function BlockView(props: {
       return (
         <View style={[styles.code, { backgroundColor: c.code }]}>
           <ScrollView horizontal contentContainerStyle={styles.codeIn}>
-            <Text selectable style={[styles.mono, { color: c.text }]}>
+            <Text
+              selectable
+              style={[styles.mono, sized(13, 20), { color: c.text }]}
+            >
               {b.text}
               {props.cursor}
             </Text>
@@ -281,9 +292,7 @@ function BlockView(props: {
         <View style={styles.list}>
           {b.items.map((item, i) => (
             <View key={i} style={styles.item}>
-              <Text
-                style={[styles.para, styles.marker, { color: c.textSecondary }]}
-              >
+              <Text style={[para, styles.marker, { color: c.textSecondary }]}>
                 {b.ordered ? `${b.start + i}.` : '•'}
               </Text>
               <View style={styles.itemBody}>
@@ -320,7 +329,12 @@ function BlockView(props: {
                 {row.map((cell, j) => (
                   <Text
                     key={j}
-                    style={[styles.td, text, i === 0 && styles.strong]}
+                    style={[
+                      styles.td,
+                      sized(14, 20),
+                      text,
+                      i === 0 && styles.strong,
+                    ]}
                   >
                     <Spans nodes={cell} open={open} />
                   </Text>
@@ -335,14 +349,13 @@ function BlockView(props: {
 
 const styles = StyleSheet.create({
   doc: { gap: space.md },
-  para: { fontSize: 16, lineHeight: 26 },
   heading: { fontWeight: '700', marginTop: space.xs },
   strong: { fontWeight: '700' },
   em: { fontStyle: 'italic' },
   del: { textDecorationLine: 'line-through' },
   link: { textDecorationLine: 'underline' },
   picture: { maxWidth: '100%', maxHeight: 420, borderRadius: radius.control },
-  icode: { fontFamily: 'monospace', fontSize: 14 },
+  icode: { fontFamily: 'monospace' },
   code: { borderRadius: radius.control, overflow: 'hidden' },
   copy: {
     position: 'absolute',
@@ -352,7 +365,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.small,
   },
   codeIn: { padding: space.md },
-  mono: { fontFamily: 'monospace', fontSize: 13, lineHeight: 20 },
+  mono: { fontFamily: 'monospace' },
   hr: { height: StyleSheet.hairlineWidth, marginVertical: space.xs },
   quote: { borderLeftWidth: 3, paddingLeft: space.md, gap: space.sm },
   list: { gap: space.xs },
@@ -365,5 +378,5 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   tr: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth },
-  td: { width: 140, padding: space.sm, fontSize: 14, lineHeight: 20 },
+  td: { width: 140, padding: space.sm },
 });

@@ -50,6 +50,7 @@ import { Spinner } from '@/components/spinner';
 import { Markdown } from '@/markdown/markdown';
 import type { StepAction } from '@/rift/client';
 import { radius, space } from '@/theme/tokens';
+import { useSized } from '@/theme/look';
 import { usePalette } from '@/theme/use-palette';
 
 import { Working } from './working';
@@ -241,6 +242,7 @@ function BlockRow({
   ctx: Ctx;
 }) {
   const c = usePalette();
+  const sized = useSized();
   const back = ctx.rewind?.to.has(b.key)
     ? {
         go: () => ctx.rewind!.go(Number(b.key)),
@@ -262,7 +264,11 @@ function BlockRow({
           {b.text !== '' && (
             <Text
               onLongPress={hold(b.text)}
-              style={[styles.me, { backgroundColor: c.fill, color: c.text }]}
+              style={[
+                styles.me,
+                sized(16, 24),
+                { backgroundColor: c.fill, color: c.text },
+              ]}
             >
               {b.text}
             </Text>
@@ -286,7 +292,7 @@ function BlockRow({
       return (
         <Text
           accessibilityRole="alert"
-          style={[styles.say, { color: c.textError }]}
+          style={[sized(16, 26), { color: c.textError }]}
         >
           {b.text}
         </Text>
@@ -1028,8 +1034,6 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 6,
     paddingVertical: space.md,
     paddingHorizontal: space.lg,
-    fontSize: 16,
-    lineHeight: 24,
     overflow: 'hidden',
   },
   say: { fontSize: 16, lineHeight: 26 },

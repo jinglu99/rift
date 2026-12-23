@@ -1,6 +1,4 @@
 import type {
-  AccountDevice,
-  Device,
   DeviceKind,
   LocalAccount,
   LocalLoginRequest,

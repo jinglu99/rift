@@ -1,6 +1,9 @@
 import { useColorScheme } from 'react-native';
-import { colors, type Palette } from './tokens';
+
+import { paletteOf, useLook } from './look';
+import type { Palette } from './tokens';
 
 export function usePalette(): Palette {
-  return useColorScheme() === 'dark' ? colors.dark : colors.light;
+  const mode = useColorScheme() === 'dark' ? 'dark' : 'light';
+  return paletteOf(useLook()[mode], mode);
 }
