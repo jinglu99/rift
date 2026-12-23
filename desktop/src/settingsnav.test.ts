@@ -54,6 +54,8 @@ describe('searchSettings', () => {
   const tests: { query: string; labels: string[] }[] = [
     { query: '开机', labels: ['开机自动启动'] },
     { query: 'chats', labels: ['对话文件夹'] },
+    { query: '工作区', labels: ['工作区位置'] },
+    { query: 'worktree', labels: ['工作区位置'] },
     { query: 'ollama', labels: ['模型供应商'] },
     { query: '通知', labels: ['系统通知'] },
     { query: '提醒', labels: ['系统通知'] },
@@ -136,6 +138,7 @@ describe('searchSettings on the web', () => {
     ['后台', ['本机后台服务'], []],
     ['开机', ['开机自动启动'], []],
     ['对话文件夹', ['对话文件夹'], []],
+    ['工作区位置', ['工作区位置'], []],
     ['添加项目', ['添加项目'], []],
     ['通知', ['系统通知'], ['系统通知']],
   ])('%s', (q, desktop, web) => {

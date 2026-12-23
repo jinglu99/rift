@@ -571,6 +571,14 @@ export type ArchiveTaskRequest = {
   delete_worktree?: boolean;
 };
 
+// Where a task's folder stands in git; all empty outside a repository.
+export type TaskGit = {
+  branch?: string;
+  // Set instead of branch when HEAD is on none.
+  commit?: string;
+  worktree: boolean;
+};
+
 export type WorktreeStatus = {
   exists: boolean;
   has_changes: boolean;

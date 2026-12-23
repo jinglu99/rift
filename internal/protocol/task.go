@@ -365,6 +365,15 @@ type ArchiveTaskRequest struct {
 	DeleteWorktree bool `json:"delete_worktree,omitempty"`
 }
 
+// TaskGit is where a task's folder stands in git (GET /v1/tasks/{id}/git); all empty outside a repository.
+type TaskGit struct {
+	// Branch is the branch checked out now; Commit is set instead when HEAD is on none.
+	Branch string `json:"branch,omitempty"`
+	Commit string `json:"commit,omitempty"`
+	// Worktree means the folder is in a linked worktree, whoever made it.
+	Worktree bool `json:"worktree"`
+}
+
 // WorktreeStatus is what deleting a worktree task's worktree would lose (GET /v1/tasks/{id}/worktree-status).
 type WorktreeStatus struct {
 	Exists     bool   `json:"exists"`

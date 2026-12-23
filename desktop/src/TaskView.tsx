@@ -92,6 +92,7 @@ import { SlashMenu, useSlash } from './SlashMenu';
 import { type TaskAction, taskMenu } from './taskmenu';
 import { TitleEditor } from './TitleEditor';
 import { newId } from './uuid';
+import { useTaskGit, Workplace } from './Workplace';
 import { ForkDialog } from './ForkDialog';
 import { reviewFiles } from '../../shared/review';
 import type { TaskHistory } from './history';
@@ -993,6 +994,8 @@ export function TaskView(props: {
   const [busy, setBusy] = useState(false);
   const [previewAtt, setPreviewAtt] = useState<AttachmentRef | null>(null);
   const mdImages = useTaskImages(task, events, setPreviewAtt);
+  const git = useTaskGit(task, online, mdImages.gen);
+  const here = task.device === '' && !isWeb();
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [visit, setVisit] = useState<string | null>(null);
   const clearReveal = useCallback(() => setReveal(null), []);
@@ -1098,6 +1101,12 @@ export function TaskView(props: {
   const openAgent = (path: string[]) => {
     setAgentPath(path);
     setPanels((p) => showPanel(p, 'agents'));
+  };
+
+  const openFolder = async () => {
+    if (!here) return setPanels((p) => showPanel(p, 'files'));
+    const r = await window.rift.openTaskFolder(task.id);
+    setError(r.ok ? '' : `没能打开目录：${r.error}`);
   };
 
   const openBackground = (key: string) => {
@@ -1329,10 +1338,14 @@ export function TaskView(props: {
                   </span>
                 )}
                 <span className="chip">{agentShort[task.agent]}</span>
-                <span className="route grow">
-                  <Icon name="laptop" size={12} />
-                  {props.deviceName} · {task.workdir}
-                </span>
+                <Workplace
+                  task={task}
+                  deviceName={props.deviceName}
+                  git={git}
+                  here={here}
+                  disabled={!online}
+                  onOpen={() => void openFolder()}
+                />
                 {lastFork && (
                   <button
                     className="hbtn icon"

@@ -51,7 +51,7 @@ export function categoryDesc(c: SettingsCategory, web: boolean): string {
     case 'general':
       return web
         ? '网页版的通知提醒。'
-        : '通知提醒、对话文件夹和这台电脑上的后台服务。';
+        : '通知提醒、对话和工作区的位置，以及这台电脑上的后台服务。';
     case 'projects':
       return '项目是允许 Agent 读写的目录，新建任务时从这里选。';
     case 'sessions':
@@ -104,6 +104,12 @@ const entries: {
     cat: 'general',
     label: '对话文件夹',
     words: '对话 文件夹 目录 位置 路径 根目录 chats',
+    desktop: true,
+  },
+  {
+    cat: 'general',
+    label: '工作区位置',
+    words: '工作区 worktree 文件夹 目录 位置 路径 根目录 分支 git',
     desktop: true,
   },
   {

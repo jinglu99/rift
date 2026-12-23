@@ -88,6 +88,8 @@ export function startFakeRiftd(socket: string): Promise<FakeRiftd> {
     if (route === 'GET /v1/projects') return json(res, 200, []);
     if (route === 'GET /v1/chat-root')
       return json(res, 200, { path: '/fake/Rift/chats', default: true });
+    if (route === 'GET /v1/worktree-root')
+      return json(res, 200, { path: '/fake/Rift/worktrees', default: true });
     if (route === 'GET /v1/tasks') return json(res, 200, []);
     if (route === 'GET /v1/devices') {
       const me: Device = { info, online: true, local: true, mine: true };

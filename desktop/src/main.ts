@@ -21,12 +21,14 @@ import {
 } from './attachments';
 import {
   defaultSocketPath,
+  type Reply,
   riftdDownload,
   riftdRequest,
   riftdUpload,
 } from './riftd';
 import { type Socket, TerminalClient } from './terminal';
 import { externalUrl } from './links';
+import { folderTarget } from './openfolder';
 import { browserPartition, guardGuest, hardenWebview } from './webview';
 import { StreamHub } from './hub';
 import { type DeleteOptions, type Route, routes } from './routes';
@@ -48,6 +50,7 @@ import type {
   ProviderDeviceRoute,
   SaveProviderRequest,
   SendMessageRequest,
+  Task,
   TestAgentEnvRequest,
   UpdateProjectRequest,
 } from '../../shared/types';
@@ -547,6 +550,26 @@ app.whenReady().then(() => {
       archived: boolean,
       deleteWorktree?: boolean,
     ) => call(routes.setArchived(device, id, archived, deleteWorktree)),
+  );
+  ipcMain.handle('riftd:task-git', (_e, device: string, id: string) =>
+    call(routes.taskGit(device, id)),
+  );
+  // The folder comes from riftd's own record of the task, so the renderer cannot point the file manager anywhere.
+  ipcMain.handle(
+    'rift:open-task-folder',
+    async (_e, id: string): Promise<Reply<null>> => {
+      const r = await riftdRequest<Task>('GET', routes.task('', id).path);
+      if (!r.ok) return r;
+      const at = folderTarget(r.data.workdir);
+      if (!at)
+        return {
+          ok: false,
+          status: 404,
+          error: `目录已经不在了：${r.data.workdir}`,
+        };
+      shell.showItemInFolder(at);
+      return { ok: true, status: 200, data: null };
+    },
   );
   ipcMain.handle('riftd:worktree-status', (_e, device: string, id: string) =>
     call(routes.worktreeStatus(device, id)),

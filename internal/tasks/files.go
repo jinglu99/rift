@@ -166,6 +166,32 @@ func (m *Manager) ReadFile(ctx context.Context, id, rel string) (protocol.FileCo
 	return out, nil
 }
 
+// browseRoot is the folder the owner may look at for a task: its chat folder, its worktree or its project.
+func (m *Manager) browseRoot(snap protocol.Task) (string, error) {
+	switch {
+	case snap.Chat:
+		root, err := filepath.EvalSymlinks(snap.Workdir)
+		if err != nil {
+			return "", ErrChatFolderGone
+		}
+		return root, nil
+	case snap.WorktreeOf != "":
+		if !m.inOwnWorktree(snap, snap.Workdir, "") {
+			return "", workdirs.ErrNotProject
+		}
+		root, err := filepath.EvalSymlinks(snap.Workdir)
+		if err != nil {
+			return "", ErrProjectGone
+		}
+		return root, nil
+	}
+	p, ok := m.opt.Workdirs.ProjectFor(snap.Workdir)
+	if !ok {
+		return "", workdirs.ErrNotProject
+	}
+	return p.Path, nil
+}
+
 // openInProject resolves rel inside the task's project and opens it through os.Root, so a link swapped
 // in after the check still cannot reach outside the project.
 func (m *Manager) openInProject(id, rel string) (*os.Root, *os.File, string, error) {
@@ -175,30 +201,13 @@ func (m *Manager) openInProject(id, rel string) (*os.Root, *os.File, string, err
 	}
 	snap := t.t
 	t.mu.Unlock()
-	dir, chat := snap.Workdir, snap.Chat
 	clean, err := cleanRel(rel)
 	if err != nil {
 		return nil, nil, "", err
 	}
-	root := dir
-	switch {
-	case chat:
-		if root, err = filepath.EvalSymlinks(dir); err != nil {
-			return nil, nil, "", ErrChatFolderGone
-		}
-	case snap.WorktreeOf != "":
-		if !m.inOwnWorktree(snap, dir, "") {
-			return nil, nil, "", workdirs.ErrNotProject
-		}
-		if root, err = filepath.EvalSymlinks(dir); err != nil {
-			return nil, nil, "", ErrProjectGone
-		}
-	default:
-		p, ok := m.opt.Workdirs.ProjectFor(dir)
-		if !ok {
-			return nil, nil, "", workdirs.ErrNotProject
-		}
-		root = p.Path
+	root, err := m.browseRoot(snap)
+	if err != nil {
+		return nil, nil, "", err
 	}
 	if err := checkInside(root, clean); err != nil {
 		return nil, nil, "", err

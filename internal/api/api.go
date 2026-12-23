@@ -485,6 +485,10 @@ func (s Services) mount(mux *http.ServeMux) {
 		}
 		reply(w, http.StatusOK, t, err)
 	}))
+	mux.Handle("GET /v1/tasks/{id}/git", ownerGuard("只有设备主人能查看分支", s.task(false, func(w http.ResponseWriter, r *http.Request) {
+		g, err := s.Tasks.Git(r.Context(), r.PathValue("id"))
+		reply(w, http.StatusOK, g, err)
+	})))
 	mux.HandleFunc("GET /v1/tasks/{id}/worktree-status", s.task(true, func(w http.ResponseWriter, r *http.Request) {
 		if p, _ := s.caller(r); !p.Owner || p.Delegated {
 			writeError(w, http.StatusForbidden, "只有设备主人能删除 worktree")

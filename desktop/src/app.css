@@ -612,6 +612,46 @@ button.sec:hover {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.route .wp-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.route {
+  gap: 10px;
+}
+.route .wp-dev {
+  flex: none;
+}
+.wp-t {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wp-dir {
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.wp-dir:hover:not(:disabled) {
+  background: var(--color-fill);
+  color: var(--color-ink);
+}
+.wp-dir:disabled {
+  cursor: default;
+}
+.wp-tag {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--color-fill);
+  font: 500 11px/16px var(--font-sans);
+}
 .hbtn {
   display: inline-flex;
   align-items: center;

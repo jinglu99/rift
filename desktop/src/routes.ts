@@ -271,6 +271,9 @@ export const routes = {
           ...(deleteWorktree === true ? { delete_worktree: true } : {}),
         })
       : r('POST', `${taskPath(device, id)}/unarchive`),
+  task: (device: unknown, id: unknown) => r('GET', taskPath(device, id)),
+  taskGit: (device: unknown, id: unknown) =>
+    r('GET', `${taskPath(device, id)}/git`),
   worktreeStatus: (device: unknown, id: unknown) =>
     r('GET', `${taskPath(device, id)}/worktree-status`),
   setPinned: (device: unknown, id: unknown, pinned: unknown) =>

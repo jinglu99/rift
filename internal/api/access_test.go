@@ -224,6 +224,8 @@ func TestSharedUserAccess(t *testing.T) {
 		{"owner switches amy's plan mode", "owner", "POST", "/v1/tasks/" + amys.ID + "/plan", protocol.SetPlanModeRequest{Plan: true}, 403},
 		{"amy browses files", "amy", "GET", "/v1/tasks/" + amys.ID + "/files", nil, 403},
 		{"amy reads a file", "amy", "GET", "/v1/tasks/" + amys.ID + "/files/content?path=x", nil, 403},
+		{"amy reads her task's branch", "amy", "GET", "/v1/tasks/" + amys.ID + "/git", nil, 403},
+		{"owner reads a task's branch", "owner", "GET", "/v1/tasks/" + mine.ID + "/git", nil, 200},
 		{"amy archives the owner's task", "amy", "POST", "/v1/tasks/" + mine.ID + "/archive", nil, 404},
 		{"amy reads her task's worktree status", "amy", "GET", "/v1/tasks/" + amys.ID + "/worktree-status", nil, 403},
 		{"amy archives her task deleting a worktree", "amy", "POST", "/v1/tasks/" + amys.ID + "/archive", protocol.ArchiveTaskRequest{DeleteWorktree: true}, 403},

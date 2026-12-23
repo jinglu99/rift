@@ -12,6 +12,7 @@ import type {
   ChatRoot,
   WorktreeOptions,
   WorktreeRoot,
+  TaskGit,
   WorktreeStatus,
   ContextUsage,
   CreateTaskRequest,
@@ -287,6 +288,9 @@ export type Rift = {
     deleteWorktree?: boolean,
   ): Promise<Reply<Task>>;
   // What deleting a worktree task's worktree would lose.
+  taskGit(device: string, id: string): Promise<Reply<TaskGit>>;
+  // Opens the folder a task on this computer works in, in the file manager.
+  openTaskFolder(id: string): Promise<Reply<null>>;
   worktreeStatus(device: string, id: string): Promise<Reply<WorktreeStatus>>;
   setPinned(device: string, id: string, pinned: boolean): Promise<Reply<Task>>;
   // Deletes a task for good; a 409 whose data has code background_running asks first (decision 0129).

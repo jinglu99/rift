@@ -1354,6 +1354,28 @@ test('the composer picks Agent and model in one menu, and permission behind its 
   await expect(page.getByRole('menu', { name: '权限模式' })).toHaveCount(0);
 });
 
+test('a task shows its folder and the branch it is on now', async () => {
+  rig = await launch();
+  const { page, workdir } = rig;
+  const git = (...args: string[]) =>
+    execFileSync('git', args, { cwd: workdir, stdio: 'pipe' });
+  git('init', '-q');
+  git('symbolic-ref', 'HEAD', 'refs/heads/dev');
+  await newTask(rig, '你好');
+  const head = page.locator('main .head');
+  await expect(
+    head.getByRole('button', {
+      name: `打开项目目录 ${path.basename(workdir)}`,
+    }),
+  ).toBeVisible();
+  await expect(head.getByTitle('当前分支：dev')).toBeVisible();
+
+  git('symbolic-ref', 'HEAD', 'refs/heads/feature/next');
+  await page.getByLabel('消息').fill('[[steps]]');
+  await page.getByLabel('消息').press('Enter');
+  await expect(head.getByTitle('当前分支：feature/next')).toBeVisible();
+});
+
 test('a new task can start in its own worktree from a chosen branch, and archiving can delete that worktree', async () => {
   const git = (cwd: string, ...args: string[]) =>
     execFileSync(

@@ -28,13 +28,7 @@ import type { ServiceState } from './rift';
 import type { Reply } from './riftd';
 import { sortDevices } from '../../shared/devices';
 import { type ListedProject, projectLabels } from '../../shared/projects';
-import type {
-  ChatRoot,
-  Device,
-  Info,
-  LocalAccount,
-  Project,
-} from '../../shared/types';
+import type { Device, Info, LocalAccount, Project } from '../../shared/types';
 
 function ServiceSection({
   info,
@@ -70,31 +64,31 @@ function ServiceSection({
   );
 }
 
-function ChatRootSection({ online }: { online: boolean }) {
-  const [root, setRoot] = useState<ChatRoot | null>(null);
+type FolderRoot = { path: string; default: boolean };
+
+// A folder riftd makes things in on this computer: shown, picked and put back to the default.
+function RootSection(props: {
+  title: string;
+  note: string;
+  online: boolean;
+  load: () => Promise<Reply<FolderRoot>>;
+  pick: () => Promise<Reply<FolderRoot> | null>;
+  reset: () => Promise<Reply<FolderRoot>>;
+}) {
+  const { online, load } = props;
+  const [root, setRoot] = useState<FolderRoot | null>(null);
   const [error, setError] = useState('');
-  useEffect(() => {
-    if (!online) return;
-    void window.rift.chatRoot('').then((r) => {
-      if (r.ok) {
-        setRoot(r.data);
-        setError('');
-      } else setError(r.error);
-    });
-  }, [online]);
-  const apply = async (p: Promise<Reply<ChatRoot> | null>) => {
-    const r = await p;
+  const apply = (r: Reply<FolderRoot> | null) => {
     if (!r) return;
-    if (!r.ok) {
-      setError(r.error);
-      return;
-    }
-    setError('');
-    setRoot(r.data);
+    if (r.ok) setRoot(r.data);
+    setError(r.ok ? '' : r.error);
   };
+  useEffect(() => {
+    if (online) void load().then(apply);
+  }, [online, load]);
   return (
-    <section aria-label="对话文件夹">
-      <div className="gh">对话文件夹</div>
+    <section aria-label={props.title}>
+      <div className="gh">{props.title}</div>
       <div className="grp">
         <div className="gr">
           <span className="mono">{root?.path ?? ''}</span>
@@ -103,14 +97,14 @@ function ChatRootSection({ online }: { online: boolean }) {
         <div className="gr">
           <button
             className="btn secondary"
-            onClick={() => void apply(window.rift.pickChatRoot())}
+            onClick={() => void props.pick().then(apply)}
           >
             选择…
           </button>
           {root && !root.default && (
             <button
               className="btn ghost"
-              onClick={() => void apply(window.rift.setChatRoot('', ''))}
+              onClick={() => void props.reset().then(apply)}
             >
               恢复默认
             </button>
@@ -122,10 +116,35 @@ function ChatRootSection({ online }: { online: boolean }) {
           {error}
         </div>
       )}
-      <div className="gh-note">
-        新对话的文件夹建在这里。换位置不会搬动已有的对话。
-      </div>
+      <div className="gh-note">{props.note}</div>
     </section>
+  );
+}
+
+const chatRoot = () => window.rift.chatRoot('');
+const worktreeRoot = () => window.rift.worktreeRoot('');
+
+// RootSections are where new chats and new worktrees of this computer go.
+function RootSections({ online }: { online: boolean }) {
+  return (
+    <>
+      <RootSection
+        title="对话文件夹"
+        note="新对话的文件夹建在这里。换位置不会搬动已有的对话。"
+        online={online}
+        load={chatRoot}
+        pick={() => window.rift.pickChatRoot()}
+        reset={() => window.rift.setChatRoot('', '')}
+      />
+      <RootSection
+        title="工作区位置"
+        note="新建的工作区（git worktree）放在这里。换位置不会搬动已有的工作区。不能选项目里面或对话文件夹里面的文件夹。"
+        online={online}
+        load={worktreeRoot}
+        pick={() => window.rift.pickWorktreeRoot()}
+        reset={() => window.rift.setWorktreeRoot('', '')}
+      />
+    </>
   );
 }
 
@@ -421,7 +440,7 @@ export function SettingsView(props: {
     page = (
       <>
         <GeneralSection notify={props.notify} onNotify={props.onNotify} />
-        {!isWeb() && <ChatRootSection online={props.online} />}
+        {!isWeb() && <RootSections online={props.online} />}
         {!isWeb() && (
           <ServiceSection
             info={props.info}

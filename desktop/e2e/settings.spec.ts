@@ -369,6 +369,29 @@ test('a waiting task shows on the way back, and a narrow window folds the naviga
   await expect(search).toBeHidden();
 });
 
+test('工作区位置 shows where new worktrees go, follows a change and goes back to the default', async () => {
+  const r = await launch();
+  rig = r;
+  const { page } = r;
+  await openSettings(page, '通用');
+  const sec = page.getByRole('region', { name: '工作区位置' });
+  await expect(sec).toContainText('/Rift/worktrees');
+  await expect(sec).toContainText('默认');
+
+  const moved = path.join(path.dirname(r.workdir), 'my trees');
+  fs.mkdirSync(moved);
+  const set = await riftdCall(r.socket, 'PUT', '/v1/worktree-root', {
+    path: moved,
+  });
+  expect(set.status).toBe(200);
+  await openSettings(page, '项目');
+  await openSettings(page, '通用');
+  await expect(sec).toContainText(moved);
+  await sec.getByRole('button', { name: '恢复默认' }).click();
+  await expect(sec).toContainText('/Rift/worktrees');
+  await expect(sec.getByRole('button', { name: '恢复默认' })).toHaveCount(0);
+});
+
 test('对话文件夹 shows where new chats go, follows a change, goes back to the default and waits for riftd', async () => {
   const r = await launch();
   rig = r;

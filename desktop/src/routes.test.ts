@@ -432,6 +432,12 @@ describe('routes', () => {
       routes.worktreeStatus('n/1', 't 1'),
       { method: 'GET', path: `${T}/worktree-status` },
     ],
+    ['one task', routes.task('n/1', 't 1'), { method: 'GET', path: T }],
+    [
+      'the branch a task is on',
+      routes.taskGit('n/1', 't 1'),
+      { method: 'GET', path: `${T}/git` },
+    ],
     [
       'worktree options on another device',
       routes.worktreeOptions('n/1', '/w d'),
