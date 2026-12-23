@@ -121,6 +121,19 @@ export const routes = {
       'GET',
       devicePath(s(device), `/v1/worktree-options?workdir=${enc(workdir)}`),
     ),
+  worktreeBranches: (
+    device: unknown,
+    workdir: unknown,
+    q: unknown,
+    sort: unknown,
+  ) =>
+    r(
+      'GET',
+      devicePath(
+        s(device),
+        `/v1/worktree-branches?workdir=${enc(workdir)}&q=${enc(q)}&sort=${enc(sort)}`,
+      ),
+    ),
   removeWorkdir: (device: unknown, path: unknown) =>
     r('DELETE', devicePath(s(device), '/v1/workdirs'), { path: s(path) }),
   deviceSettings: (device: unknown) =>

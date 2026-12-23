@@ -233,6 +233,7 @@ func TestSharedUserAccess(t *testing.T) {
 		{"amy reads the owner's worktree status", "amy", "GET", "/v1/tasks/" + mine.ID + "/worktree-status", nil, 404},
 		{"owner reads the status of a task outside worktrees", "owner", "GET", "/v1/tasks/" + mine.ID + "/worktree-status", nil, 400},
 		{"amy reads worktree options", "amy", "GET", "/v1/worktree-options?workdir=" + url.QueryEscape(r.share), nil, 403},
+		{"amy searches branches", "amy", "GET", "/v1/worktree-branches?workdir=" + url.QueryEscape(r.share), nil, 403},
 		{"amy makes a project group", "amy", "POST", "/v1/project-repos", protocol.AddReposRequest{Name: "g", URLs: []string{"https://git.example.com/a/b"}}, 403},
 		{"amy drops a repository", "amy", "DELETE", "/v1/project-repos", protocol.RemoveRepoRequest{Path: r.share, Name: "b"}, 403},
 		{"amy archives a whole project", "amy", "POST", "/v1/tasks/archive", protocol.ArchiveTasksRequest{Workdir: r.share}, 403},

@@ -163,7 +163,7 @@ func repoAddress(raw string) (workdirs.Clone, error) {
 // cleanDefaultBranch checks a project group's default branch; empty means each repository's own main branch.
 func cleanDefaultBranch(b string) (string, error) {
 	b = strings.TrimSpace(b)
-	if b != "" && (!baseName.MatchString(b) || strings.HasPrefix(b, "-") || strings.Contains(b, "..")) {
+	if b != "" && !lookupName(b) {
 		return "", &UserError{"默认分支的名字不对：" + b}
 	}
 	return b, nil

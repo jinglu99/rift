@@ -251,6 +251,11 @@ app.whenReady().then(() => {
     (_e, device: string, workdir: string) =>
       call(routes.worktreeOptions(device, workdir)),
   );
+  ipcMain.handle(
+    'riftd:worktree-branches',
+    (_e, device: string, workdir: string, q: string, sort: string) =>
+      call(routes.worktreeBranches(device, workdir, q, sort)),
+  );
   ipcMain.handle('riftd:remove-workdir', (_e, device: string, dir: string) =>
     call(routes.removeWorkdir(device, dir)),
   );

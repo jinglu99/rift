@@ -57,22 +57,24 @@ Agent、终端、文件面板都在这个目录里，目录结构和 `dev` 一�
 
 ### 3.1 界面
 
-新建任务页（选中项目组时）：
+新建任务页，输入框底部一行（画板 `design/artboard/group-worktree`，负责人 2026-12-23 选方向 A，单仓库项目用同一行）：
 
 ```
-[✓] 新建 worktree   给 14 个仓库各建一个，放在 ~/Rift/worktrees
-    新分支名  [ rift/a1b2c3            ]
-    仓库      已选 14 / 14   [全选] [全不选]           ▾ 展开
-      [✓] api                  基于 [origin/master ▾]
-      [✓] common               基于 [origin/master ▾]
-      [ ] tools                基于 [origin/master ▾]
-      [–] new-repo             还没有提交，不能新建 worktree
+┌──────────────────────────────────────────────────────────────┐
+│ 要做的事…                                                      │
+│ 📎  这台电脑  Claude Code · …  dev                          ( ↑ )│
+├──────────────────────────────────────────────────────────────┤
+│ (●) 新建 worktree │ rift/a1b2c3   14 个仓库 ⌄   从 origin/master ⌄   ⓘ │
+└──────────────────────────────────────────────────────────────┘
 ```
 
-- 仓库列表默认收起，不改就只有分支名一项。
+- 平时只有一行。关掉时写“直接改原目录里的文件”，不能建时写原因。
+- **分支名**：直接在这一行里改。
+- **仓库**：点开是可搜索的列表，勾选、全选、全不选；每行右侧是它基于的分支，和多数不同的才加底色；不能建的置灰写原因；基于当前分支且有未提交的改动时，可勾“带上未提交的改动”。
+- **从**：点开搜索分支，一次改全部选中的仓库；有的仓库没有这个分支时写明“3 / 14 个仓库有”，没有的保持各自默认。几个仓库起点不同时写“origin/master 等 2 个分支”。在仓库列表里点某一行的分支，只改它。
+- **搜索分支**由 riftd 做：`GET /v1/worktree-branches?workdir=&q=&sort=`，空格分开的词都要包含、不分大小写；一次最多 60 个。排序可选“最近提交”（单仓库默认）、“名称”，项目组还有“最多仓库有”（默认），客户端记住上次选的。搜索和排序都不在界面里做，因为一个仓库可以有上千个分支。
 - 客户端按“设备 + 项目”记住上次开关和取消勾选了哪些仓库；新出现的仓库默认勾选。
-- 某个仓库改成基于它的当前分支、且有未提交的改动时，该行出现“带上未提交的改动”，规则同 0122。
-- 点“开始”后按钮显示“正在为 14 个仓库新建 worktree…”。
+- 点“开始”后显示“正在为 14 个仓库新建 worktree…”。
 
 新建项目组（设置“项目”里和新建任务的项目菜单里都有入口）：
 
@@ -105,8 +107,8 @@ sequenceDiagram
   D->>R: GET /v1/worktree-options?workdir=<项目组>
   R->>G: 每个仓库：能不能建、当前分支、origin 主分支、有没有改动
   R-->>D: repos[]
-  opt 用户改某个仓库的基于分支
-    D->>R: GET /v1/worktree-options?workdir=<项目组>/<仓库>（现有接口）
+  opt 用户改基于的分支
+    D->>R: GET /v1/worktree-branches?workdir=<项目组或仓库>&q=
   end
   D->>R: POST /v1/tasks {workdir, worktree: {branch, repos[]}}
   R->>R: 检查全部仓库，有一个不行就返回，什么都不建
@@ -130,8 +132,9 @@ sequenceDiagram
 |---|---|
 | `POST /v1/project-repos` | `{path, urls}` 给已有项目组加仓库或重试失败的；`{parent, name, urls, default_branch}` 新建项目组。返回 `Project`，不等下载完 |
 | `DELETE /v1/project-repos` | `{path, name}` 去掉一个没下完或失败的仓库，已下载的不能删 |
+| `GET /v1/worktree-branches?workdir=&q=&sort=` | 搜索能作为起点的分支：`{branches: [{name, repos}], more}`，`repos` 只在项目组时有；`sort` 是 `shared`、`recent` 或 `name`，其他值 400 |
 
-两个接口只给设备主人，加进设备转发白名单。`PUT /v1/projects` 新增 `default_branch`，不带时保持原值。
+这些接口只给设备主人，加进设备转发白名单。`PUT /v1/projects` 新增 `default_branch`，不带时保持原值。
 
 ```go
 // Project 新增
@@ -207,7 +210,7 @@ ExtraFiles []string     `json:"extra_files,omitempty"` // 外层目录里仓库�
 
 ### 3.7 安全
 
-- 不涉及模型请求。建、看、删 worktree 和两个新接口都只给设备主人。
+- 不涉及模型请求。建、看、删 worktree 和新接口都只给设备主人。
 - git 地址只接受 `https`、`http`、`ssh`、`git`、`file` 和 `git@host:path`；带用户名密码、令牌或 `?` 参数的直接拒绝，所以 `config.json` 和接口里不会有凭证。下载用那台设备上已有的 git 登录和 SSH 密钥，不弹出输入框；git 的报错去掉地址里的登录信息再显示，不写日志。`ext::` 这类能运行命令的地址拒绝，并用 `GIT_ALLOW_PROTOCOL` 再挡一层。
 - 客户端只能传仓库名，riftd 只接受自己识别出来的名字，路径由 riftd 拼。
 - 分享用户碰不到：外层目录在 worktree 根目录下，并登记进 `worktreeDirs`，沿用 `inPrivateFolders`。
@@ -263,3 +266,4 @@ ExtraFiles []string     `json:"extra_files,omitempty"` // 外层目录里仓库�
 |---|---|
 | 2026-12-23 | 初稿 |
 | 2026-12-23 | 负责人确认并补充：可填 git 地址新建项目组（PG-5）、项目组默认分支（PG-6）、所有非仓库内容软链、合并后的分支删除 |
+| 2026-12-23 | 试用后负责人要求重做新建 worktree 的界面、分支可搜索、可排序：改成输入框底部一行，新增分支搜索接口；基于的分支名不再限制为英文字母 |

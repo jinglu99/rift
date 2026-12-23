@@ -325,6 +325,7 @@ test('a project group is made from git addresses, and a new task gets a worktree
     git(dir, 'init', '-q', '-b', 'main');
     git(dir, 'commit', '-q', '--allow-empty', '-m', 'init');
   }
+  git(path.join(origins, 'api'), 'branch', 'next');
 
   await openSettings(page, '项目');
   await page.getByRole('button', { name: '新建项目组…' }).click();
@@ -355,9 +356,26 @@ test('a project group is made from git addresses, and a new task gets a worktree
   const wt = page.getByRole('checkbox', { name: /新建 worktree/ });
   await expect(wt).toBeChecked({ timeout: 10_000 });
   await page.getByLabel('新分支名').fill('rift/team');
-  await page.getByRole('button', { name: '已选 2 / 2 个仓库' }).click();
-  await expect(page.getByLabel('api 基于分支')).toHaveValue('origin/main');
-  await page.getByRole('checkbox', { name: 'web' }).uncheck();
+  // A branch only one of them has: the other keeps its default.
+  await page.getByRole('button', { name: '基于分支：origin/main' }).click();
+  await page.getByRole('textbox', { name: '搜索分支' }).fill('next');
+  const next = page.getByRole('option', { name: /origin\/next/ });
+  await expect(next).toContainText('1 / 2 个仓库有');
+  await next.click();
+  await page.getByRole('button', { name: '仓库：2 个仓库' }).click();
+  const repos = page.getByRole('dialog', { name: /^仓库/ });
+  await expect(
+    repos.getByRole('button', { name: 'web 基于分支：origin/main' }),
+  ).toBeVisible();
+  await repos
+    .getByRole('button', { name: 'api 基于分支：origin/next' })
+    .click();
+  await repos.getByRole('textbox', { name: '搜索分支' }).press('Escape');
+  await repos.getByRole('textbox', { name: '搜索仓库' }).fill('we');
+  await expect(repos.getByRole('checkbox')).toHaveCount(1);
+  await repos.getByRole('checkbox', { name: 'web' }).uncheck();
+  await page.keyboard.press('Escape');
+  await expect(repos).toHaveCount(0);
   await page.getByLabel('要做的事').fill('[[pwd]]');
   await page.getByLabel('要做的事').press('Enter');
 

@@ -2,15 +2,21 @@ import { describe, expect, it } from 'vitest';
 import type { WorktreeOptions } from '../../shared/types';
 import {
   addresses,
+  baseSummary,
   canCarryRepo,
+  chosenRepos,
+  commonBase,
   freshChoice,
   GROUP_KEY,
-  groupHint,
   groupLabel,
   groupRequest,
   readChoice,
+  readSort,
   rememberChoice,
   reposLabel,
+  reposSummary,
+  SORT_KEY,
+  withBase,
 } from './groupworktree';
 
 const opts: WorktreeOptions = {
@@ -84,6 +90,42 @@ describe('groupRequest', () => {
   });
 });
 
+describe('where the branches start', () => {
+  const c = { ...freshChoice, off: ['raw'] };
+  it('names the common branch and how many others there are', () => {
+    expect(baseSummary(chosenRepos(opts, c), c)).toBe(
+      'origin/main 等 2 个分支',
+    );
+    const same = { ...c, base: { web: 'origin/main' } };
+    expect(baseSummary(chosenRepos(opts, same), same)).toBe('origin/main');
+    expect(commonBase([], c)).toBe('');
+  });
+
+  it('changes every repository that has the branch, and leaves the others at their default', () => {
+    const picked = withBase(
+      opts,
+      { ...c, base: { web: 'old', api: 'old' } },
+      { name: 'release', repos: ['api', 'raw', 'gone'] },
+    );
+    expect(picked.base).toEqual({ api: 'release', raw: 'release' });
+    expect(picked.off).toEqual(['raw']);
+    expect(groupRequest(opts, 'x', picked)?.repos).toEqual([
+      { name: 'api', base: 'release' },
+      { name: 'web', base: 'origin/dev' },
+    ]);
+  });
+
+  it('counts the repositories', () => {
+    expect(reposSummary(opts, freshChoice)).toBe('3 / 4 个仓库');
+    expect(
+      reposSummary({ ...opts, repos: opts.repos!.slice(0, 3) }, freshChoice),
+    ).toBe('3 个仓库');
+    expect(
+      reposSummary(opts, { ...freshChoice, off: ['api', 'web', 'raw'] }),
+    ).toBe('没选仓库');
+  });
+});
+
 describe('the remembered choice', () => {
   it('is per device and group, and forgets branches', () => {
     const s = store();
@@ -110,6 +152,17 @@ describe('the remembered choice', () => {
   });
 });
 
+describe('the order of branches', () => {
+  it('is kept, and falls back where it makes no sense', () => {
+    expect(readSort(store(), true)).toBe('shared');
+    expect(readSort(store(), false)).toBe('recent');
+    for (const group of [true, false])
+      expect(readSort(store({ [SORT_KEY]: 'name' }), group)).toBe('name');
+    expect(readSort(store({ [SORT_KEY]: 'shared' }), false)).toBe('recent');
+    expect(readSort(store({ [SORT_KEY]: 'size' }), true)).toBe('shared');
+  });
+});
+
 describe('labels', () => {
   it('name the number of repositories and the branch they share', () => {
     expect(groupLabel({ multi_repo: true, repos: [] })).toBe(
@@ -128,9 +181,6 @@ describe('labels', () => {
         { name: 'b', commit: 'abc1234' },
       ]),
     ).toBe('2 个仓库 · 分支不同');
-    expect(groupHint({ ...opts, ok: false, reason: '没有仓库' }, '')).toBe(
-      '没有仓库',
-    );
   });
 
   it('read one address per line', () => {

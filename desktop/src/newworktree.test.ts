@@ -3,7 +3,8 @@ import {
   canCarry,
   deleteOptions,
   worktreeArchiveNote,
-  worktreeHint,
+  worktreeInfo,
+  worktreeNote,
   worktreeRequest,
 } from './newworktree';
 import type { WorktreeOptions, WorktreeStatus } from '../../shared/types';
@@ -70,16 +71,15 @@ describe('worktreeRequest', () => {
   });
 });
 
-describe('worktreeHint', () => {
-  it('says why the switch is off', () => {
-    expect(worktreeHint(null, '')).toBe('正在检查…');
-    expect(worktreeHint(null, 'boom')).toBe('没能检查：boom');
+describe('worktreeNote', () => {
+  it('says why the switch cannot be on, or what off means', () => {
+    expect(worktreeNote(null, '')).toBe('正在检查…');
+    expect(worktreeNote(null, 'boom')).toBe('没能检查：boom');
     expect(
-      worktreeHint(opts({ ok: false, reason: '任务目录不是 git 仓库' }), ''),
+      worktreeNote(opts({ ok: false, reason: '任务目录不是 git 仓库' }), ''),
     ).toBe('任务目录不是 git 仓库');
-    expect(worktreeHint(opts(), '')).toBe(
-      '在新分支的独立目录里工作，放在 /home/me/Rift/worktrees',
-    );
+    expect(worktreeNote(opts(), '')).toBe('直接改原目录里的文件');
+    expect(worktreeInfo(opts())).toContain('/home/me/Rift/worktrees');
   });
 });
 

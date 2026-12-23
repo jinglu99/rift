@@ -152,7 +152,7 @@ func forwardable(method, path string) bool {
 	case path == "/v1/project-repos":
 		// Making a project group there and downloading into it; the peer lets only its owner through (decision 0138).
 		return method == http.MethodPost || method == http.MethodDelete
-	case path == "/v1/worktree-options":
+	case path == "/v1/worktree-options", path == "/v1/worktree-branches":
 		// What the new-task page offers for a project there (decision 0122).
 		return method == http.MethodGet
 	case path == "/v1/chat-root", path == "/v1/worktree-root", path == "/v1/device-settings":

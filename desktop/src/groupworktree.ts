@@ -1,8 +1,10 @@
 import type {
+  BranchSort,
   NewWorktree,
   NewWorktreeRepo,
   Project,
   RepoGit,
+  WorktreeBranch,
   WorktreeOptions,
   WorktreeRepoOption,
 } from '../../shared/types';
@@ -63,6 +65,20 @@ export function rememberChoice(
   s.setItem(GROUP_KEY, JSON.stringify(all));
 }
 
+export const sortNames: Record<BranchSort, string> = {
+  shared: '最多仓库有',
+  recent: '最近提交',
+  name: '名称',
+};
+export const SORT_KEY = 'rift.newTask.branchSort';
+
+// How branches were last sorted here; one repository alone has nothing to share a branch with.
+export function readSort(s: Store, group: boolean): BranchSort {
+  const v = s.getItem(SORT_KEY);
+  if (v === 'name' || v === 'recent' || (v === 'shared' && group)) return v;
+  return group ? 'shared' : 'recent';
+}
+
 export const usable = (o: WorktreeRepoOption) => !o.reason;
 
 export const chosenRepos = (opts: WorktreeOptions, c: GroupChoice) =>
@@ -99,11 +115,44 @@ export function groupRequest(
   };
 }
 
-export function groupHint(opts: WorktreeOptions | null, error: string): string {
-  if (error) return `没能检查：${error}`;
-  if (!opts) return '正在检查…';
-  if (!opts.ok) return opts.reason ?? '不能新建 worktree';
-  return `每个仓库各建一个，放在 ${opts.root ?? ''}；根目录下的其他文件是软链，改了原文件也会变`;
+// The branch most of the chosen repositories start from; the others are the exceptions worth pointing out.
+export function commonBase(
+  chosen: WorktreeRepoOption[],
+  c: GroupChoice,
+): string {
+  const count = new Map<string, number>();
+  for (const o of chosen) {
+    const b = baseOf(o, c);
+    count.set(b, (count.get(b) ?? 0) + 1);
+  }
+  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+}
+
+export function baseSummary(
+  chosen: WorktreeRepoOption[],
+  c: GroupChoice,
+): string {
+  const n = new Set(chosen.map((o) => baseOf(o, c))).size;
+  const common = commonBase(chosen, c);
+  return n > 1 ? `${common || '当前提交'} 等 ${n} 个分支` : common;
+}
+
+export function reposSummary(opts: WorktreeOptions, c: GroupChoice): string {
+  const [n, all] = [chosenRepos(opts, c).length, opts.repos?.length ?? 0];
+  if (!n) return '没选仓库';
+  return n === all ? `${n} 个仓库` : `${n} / ${all} 个仓库`;
+}
+
+// Starts every repository that has the branch from it; one that lacks it goes back to its own default.
+export function withBase(
+  opts: WorktreeOptions,
+  c: GroupChoice,
+  b: WorktreeBranch,
+): GroupChoice {
+  const base: Record<string, string> = {};
+  for (const o of opts.repos ?? [])
+    if (b.repos?.includes(o.name)) base[o.name] = b.name;
+  return { ...c, base };
 }
 
 export const groupLabel = (p: Pick<Project, 'multi_repo' | 'repos'>) =>

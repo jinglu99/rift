@@ -21,7 +21,8 @@ const gitTimeout = 30 * time.Second
 var (
 	branchName = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,64}$`)
 	// baseName also admits remote-tracking names such as origin/feature/x, which may run longer than a new branch.
-	baseName = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,200}$`)
+	// Any name git allows for a branch will do: riftd only looks it up, and people name branches in their own language.
+	baseName = regexp.MustCompile(`^[^\s\x00-\x20\x7f~^:?*\[\\]{1,200}$`)
 )
 
 // maxBranches caps the branch list the new-task page shows.
@@ -127,12 +128,17 @@ func listBranches(ctx context.Context, dir string) (string, []string, error) {
 	return current, all, nil
 }
 
+// lookupName reports whether name can be a branch's, so git reads it as that and not as an option or an expression.
+func lookupName(name string) bool {
+	return baseName.MatchString(name) && !strings.HasPrefix(name, "-") && !strings.Contains(name, "..") && !strings.Contains(name, "@{")
+}
+
 // resolveBase is the ref a new worktree starts from: "" is HEAD, otherwise a local branch, else a remote-tracking one.
 func resolveBase(ctx context.Context, dir, base string) (string, error) {
 	if base == "" {
 		return "HEAD", nil
 	}
-	if !baseName.MatchString(base) || strings.HasPrefix(base, "-") || strings.Contains(base, "..") {
+	if !lookupName(base) {
 		return "", &UserError{"找不到分支：" + base}
 	}
 	for _, ref := range []string{"refs/heads/" + base, "refs/remotes/" + base} {

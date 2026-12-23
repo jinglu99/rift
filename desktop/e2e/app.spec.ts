@@ -1410,9 +1410,28 @@ test('a new task can start in its own worktree from a chosen branch, and archivi
   const branch = page.getByLabel('新分支名');
   await expect(branch).toHaveValue(/^rift\/[0-9a-f]{6}$/);
   await branch.fill('rift/new');
-  const base = page.getByLabel('基于分支');
-  await expect(base).toHaveValue('main');
-  await base.selectOption('dev');
+  await page.getByRole('button', { name: '基于分支：main' }).click();
+  const search = page.getByRole('textbox', { name: '搜索分支' });
+  const rows = page
+    .getByRole('listbox', { name: '分支', exact: true })
+    .getByRole('option');
+  await expect(search).toBeFocused();
+  await expect(rows).toHaveCount(2);
+  // dev has the later commit.
+  await expect(rows).toHaveText([/^dev/, /^main/]);
+  const order = page.getByLabel('分支排序');
+  await expect(order).toHaveValue('recent');
+  await order.selectOption('name');
+  await expect(order).toHaveValue('name');
+  await expect(search).toBeFocused();
+  await search.fill('nope');
+  await expect(page.getByText('没有匹配的分支')).toBeVisible();
+  await search.fill('DE');
+  await expect(rows).toHaveText(['dev']);
+  await search.press('Enter');
+  await expect(
+    page.getByRole('button', { name: '基于分支：dev' }),
+  ).toBeVisible();
   await page.getByLabel('要做的事').fill('[[pwd]]');
   await page.getByLabel('要做的事').press('Enter');
 

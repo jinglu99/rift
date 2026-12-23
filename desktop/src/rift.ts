@@ -10,6 +10,8 @@ import type {
   AgentKind,
   AttachmentRef,
   ChatRoot,
+  BranchSort,
+  WorktreeBranches,
   WorktreeOptions,
   WorktreeRoot,
   TaskGit,
@@ -111,6 +113,13 @@ export type Rift = {
     device: string,
     workdir: string,
   ): Promise<Reply<WorktreeOptions>>;
+  // The branches there that match a search, in the project or in every repository of the project group.
+  worktreeBranches(
+    device: string,
+    workdir: string,
+    q: string,
+    sort: BranchSort,
+  ): Promise<Reply<WorktreeBranches>>;
   // That device's own settings; a change sends only the fields it changes (decision 0116).
   deviceSettings(device: string): Promise<Reply<DeviceSettings>>;
   setDeviceSettings(

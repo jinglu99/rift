@@ -41,6 +41,8 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:set-worktree-root', device, path),
   worktreeOptions: (device, workdir) =>
     ipcRenderer.invoke('riftd:worktree-options', device, workdir),
+  worktreeBranches: (device, workdir, q, sort) =>
+    ipcRenderer.invoke('riftd:worktree-branches', device, workdir, q, sort),
   deviceSettings: (device) =>
     ipcRenderer.invoke('riftd:device-settings', device),
   setDeviceSettings: (device, settings) =>

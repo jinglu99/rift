@@ -327,6 +327,30 @@ type WorktreeOptions struct {
 	Repos []WorktreeRepoOption `json:"repos,omitempty"`
 }
 
+// WorktreeBranches are the branches a new worktree can start from that match a search
+// (GET /v1/worktree-branches?workdir=&q=&sort=), in the order BranchSort names.
+type WorktreeBranches struct {
+	Branches []WorktreeBranch `json:"branches"`
+	// More means there are others; a longer search finds them.
+	More bool `json:"more"`
+}
+
+// BranchSort is how found branches are ordered; empty is BranchShared.
+type BranchSort string
+
+const (
+	// BranchShared puts those of most repositories first, then the latest worked on.
+	BranchShared BranchSort = "shared"
+	BranchRecent BranchSort = "recent"
+	BranchName   BranchSort = "name"
+)
+
+// WorktreeBranch is a local or remote-tracking branch; Repos names the project group's repositories that have it.
+type WorktreeBranch struct {
+	Name  string   `json:"name"`
+	Repos []string `json:"repos,omitempty"`
+}
+
 type SendMessageRequest struct {
 	Text          string   `json:"text"`
 	ClientMsgID   string   `json:"client_msg_id"`

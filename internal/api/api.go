@@ -217,6 +217,11 @@ func (s Services) mount(mux *http.ServeMux) {
 		opts, err := s.Tasks.WorktreeOptions(r.Context(), tasks.Creator{}, r.URL.Query().Get("workdir"))
 		reply(w, http.StatusOK, opts, err)
 	}))
+	mux.Handle("GET /v1/worktree-branches", ownerGuard(tasks.ErrWorktreeOwnerOnly.Error(), func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		found, err := s.Tasks.WorktreeBranches(r.Context(), q.Get("workdir"), q.Get("q"), protocol.BranchSort(q.Get("sort")))
+		reply(w, http.StatusOK, found, err)
+	}))
 	mux.Handle("GET /v1/worktree-root", ownerGuard(projectsOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, s.Tasks.WorktreeRoot())
 	}))

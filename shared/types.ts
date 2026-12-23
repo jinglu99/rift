@@ -424,6 +424,21 @@ export type WorktreeOptions = {
   repos?: WorktreeRepoOption[];
 };
 
+// Branches a new worktree can start from that match a search; more means a longer search finds others.
+export type WorktreeBranches = {
+  branches: WorktreeBranch[];
+  more: boolean;
+};
+
+// How found branches are ordered: those of most repositories first, the latest worked on first, or by name.
+export type BranchSort = 'shared' | 'recent' | 'name';
+
+// repos names the project group's repositories that have it.
+export type WorktreeBranch = {
+  name: string;
+  repos?: string[];
+};
+
 export type SendMessageRequest = {
   text: string;
   client_msg_id: string;

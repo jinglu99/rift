@@ -29,6 +29,7 @@ const paths = {
   pen: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
   search: 'M21 21l-4.3-4.3M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
   chevron: 'm9 18 6-6-6-6',
+  'chevron-down': 'm6 9 6 6 6-6',
   back: 'm15 18-6-6 6-6',
   refresh: 'M21 12a9 9 0 1 1-2.64-6.36L21 8M21 3v5h-5',
   external:

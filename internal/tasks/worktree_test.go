@@ -265,7 +265,7 @@ func TestResolveBase(t *testing.T) {
 			t.Errorf("resolveBase(%q) = %q %v, want %q", base, got, err, want)
 		}
 	}
-	for _, bad := range []string{"nope", "-x", "--orphan", "main..feature", "HEAD~1", "main^{tree}", "a b"} {
+	for _, bad := range []string{"nope", "-x", "--orphan", "main..feature", "HEAD~1", "main^{tree}", "a b", "@{-1}", "main:kept.txt"} {
 		var ue *UserError
 		if _, err := resolveBase(ctx, dir, bad); !errors.As(err, &ue) {
 			t.Errorf("resolveBase(%q) = %v, want UserError", bad, err)

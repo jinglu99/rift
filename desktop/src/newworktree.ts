@@ -33,15 +33,19 @@ export function worktreeRequest(
   };
 }
 
-export function worktreeHint(
+// What the new-task page says while the worktree is off, or cannot be on.
+export function worktreeNote(
   opts: WorktreeOptions | null,
   error: string,
 ): string {
   if (error) return `没能检查：${error}`;
   if (!opts) return '正在检查…';
   if (!opts.ok) return opts.reason ?? '不能新建 worktree';
-  return `在新分支的独立目录里工作，放在 ${opts.root ?? ''}`;
+  return '直接改原目录里的文件';
 }
+
+export const worktreeInfo = (opts: WorktreeOptions | null) =>
+  `在新分支的独立目录里工作，不动原来的代码。放在 ${opts?.root ?? ''}`;
 
 // What the dialogs that archive or delete a worktree's task say about its worktree; st is null until riftd has told, and
 // for good when it will not (why): the worktree stays then.

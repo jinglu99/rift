@@ -226,6 +226,8 @@ export function createWebRift(d: WebDeps): Rift {
       call(device ? routes.setWorktreeRoot(device, path) : null),
     worktreeOptions: (device, workdir) =>
       call(device ? routes.worktreeOptions(device, workdir) : null),
+    worktreeBranches: (device, workdir, q, sort) =>
+      call(device ? routes.worktreeBranches(device, workdir, q, sort) : null),
     setChatRoot: (device, path) =>
       call(device ? routes.setChatRoot(device, path) : null),
     deviceSettings: (device) =>

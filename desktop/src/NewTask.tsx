@@ -27,8 +27,13 @@ import { SlashMenu, useSlash } from './SlashMenu';
 import { newId } from './uuid';
 import { projectLabels, sortProjects } from '../../shared/projects';
 import { CHAT, defaultPick } from '../../shared/chat';
-import { canCarry, worktreeHint, worktreeRequest } from './newworktree';
-import { GroupWorktrees } from './GroupWorktrees';
+import {
+  canCarry,
+  worktreeInfo,
+  worktreeNote,
+  worktreeRequest,
+} from './newworktree';
+import { BasePicker, Carry, GroupPickers, WorktreeTray } from './WorktreeTray';
 import {
   freshChoice,
   groupLabel,
@@ -538,229 +543,199 @@ export function NewTask(props: {
           {!error && notice && (
             <div className="gh-note pick-note">{notice}</div>
           )}
-          <div
-            className={`box${att.dragging ? ' dropping' : ''}`}
-            {...att.dragProps}
-          >
-            <SlashMenu
-              items={slash.items}
-              selected={slash.selected}
-              onPick={slash.pick}
-            />
-            <DraftStrip
-              drafts={att.drafts}
-              disabled={busy || !props.online}
-              onRemove={att.remove}
-            />
-            <textarea
-              ref={ref}
-              value={prompt}
-              aria-label="要做的事"
-              placeholder="描述要做的事，可粘贴或拖入图片和文件，回车开始"
-              onChange={(e) => setPrompt(e.target.value)}
-              onPaste={att.onPaste}
-              onKeyDown={(e) => {
-                if (slash.onKeyDown(e)) return;
-                if (
-                  e.key === 'Enter' &&
-                  !e.shiftKey &&
-                  !e.nativeEvent.isComposing
-                ) {
-                  e.preventDefault();
-                  void start();
-                }
-              }}
-            />
-            <div className="bar">
-              <div className="opts">
+          <div className={offersWorktree ? 'wt-wrap' : undefined}>
+            <div
+              className={`box${att.dragging ? ' dropping' : ''}`}
+              {...att.dragProps}
+            >
+              <SlashMenu
+                items={slash.items}
+                selected={slash.selected}
+                onPick={slash.pick}
+              />
+              <DraftStrip
+                drafts={att.drafts}
+                disabled={busy || !props.online}
+                onRemove={att.remove}
+              />
+              <textarea
+                ref={ref}
+                value={prompt}
+                aria-label="要做的事"
+                placeholder="描述要做的事，可粘贴或拖入图片和文件，回车开始"
+                onChange={(e) => setPrompt(e.target.value)}
+                onPaste={att.onPaste}
+                onKeyDown={(e) => {
+                  if (slash.onKeyDown(e)) return;
+                  if (
+                    e.key === 'Enter' &&
+                    !e.shiftKey &&
+                    !e.nativeEvent.isComposing
+                  ) {
+                    e.preventDefault();
+                    void start();
+                  }
+                }}
+              />
+              <div className="bar">
+                <div className="opts">
+                  <button
+                    type="button"
+                    className="pick"
+                    aria-label="添加附件"
+                    title="添加图片或文件"
+                    disabled={busy || !props.online}
+                    onClick={() => void att.pick()}
+                  >
+                    <Icon name="paperclip" size={14} />
+                  </button>
+                  <PickMenu
+                    label="执行设备"
+                    className="mono shrink"
+                    title={`执行设备：${chosen.name}，文件和命令在这台设备上运行`}
+                    items={[
+                      { kind: 'heading', label: '执行设备' },
+                      ...options.map(
+                        (o): PickItem => ({
+                          kind: 'radio',
+                          label: o.name,
+                          hint: o.id ? undefined : '本机',
+                          checked: o.id === chosen.id,
+                          onPick: () => pickDevice(o.id),
+                        }),
+                      ),
+                    ]}
+                  >
+                    <Icon name="laptop" size={13} />
+                    <span className="ell hide-narrow">{chosen.name}</span>
+                  </PickMenu>
+                  <AgentModelPicker
+                    className="first"
+                    place={place}
+                    prefs={props.prefs}
+                    current={pick}
+                    fallback="选一个模型"
+                    title={
+                      pick ? pickLabel(pick, place) : notice || 'Agent 和模型'
+                    }
+                    check={null}
+                    onPick={setUserPick}
+                    onEffort={(effort) =>
+                      pick && setUserPick({ ...pick, effort })
+                    }
+                    onManage={props.onManageAgent}
+                  />
+                  <ProjectPicker
+                    projects={projects}
+                    chat={canChat}
+                    value={workdir}
+                    empty={
+                      chosen.id && !chosen.mine
+                        ? '这台设备还没有项目，请在它上面添加'
+                        : chosen.id
+                          ? '这台设备还没有项目'
+                          : '还没有项目'
+                    }
+                    onPick={pickProject}
+                    onNewGroup={
+                      none || !chosen.mine ? undefined : () => setNewGroup(true)
+                    }
+                    onAdd={
+                      none
+                        ? undefined
+                        : !chosen.id
+                          ? () => void addProject()
+                          : chosen.mine
+                            ? () => setBrowsing(true)
+                            : undefined
+                    }
+                    onManage={props.onManageProjects}
+                  />
+                  <PickMenu
+                    label="权限模式"
+                    className={plan ? 'on' : ''}
+                    title={`权限：${modeName[mode]}${plan ? '；先出计划：Agent 先写计划，你确认后再动手' : ''}`}
+                    items={[
+                      { kind: 'heading', label: '权限' },
+                      ...(Object.keys(modeName) as PermissionMode[]).map(
+                        (m): PickItem => ({
+                          kind: 'radio',
+                          label: modeName[m],
+                          icon: modeIcon[m],
+                          checked: mode === m,
+                          onPick: () => setMode(m),
+                        }),
+                      ),
+                      { kind: 'divider' },
+                      {
+                        kind: 'check',
+                        label: '先出计划',
+                        hint: '先写计划，你确认后再动手',
+                        icon: 'plan',
+                        checked: plan,
+                        onPick: () => setPlan((v) => !v),
+                      },
+                    ]}
+                  >
+                    <Icon name={modeIcon[mode]} size={14} />
+                    {plan && <Icon name="plan" size={14} />}
+                  </PickMenu>
+                </div>
                 <button
-                  type="button"
-                  className="pick"
-                  aria-label="添加附件"
-                  title="添加图片或文件"
-                  disabled={busy || !props.online}
-                  onClick={() => void att.pick()}
+                  className="send"
+                  aria-label="开始"
+                  onClick={start}
+                  disabled={
+                    busy ||
+                    !props.online ||
+                    !pick ||
+                    !canSendMessage(prompt, att.drafts)
+                  }
                 >
-                  <Icon name="paperclip" size={14} />
+                  <Icon name="up" size={16} />
                 </button>
-                <PickMenu
-                  label="执行设备"
-                  className="mono shrink"
-                  title={`执行设备：${chosen.name}，文件和命令在这台设备上运行`}
-                  items={[
-                    { kind: 'heading', label: '执行设备' },
-                    ...options.map(
-                      (o): PickItem => ({
-                        kind: 'radio',
-                        label: o.name,
-                        hint: o.id ? undefined : '本机',
-                        checked: o.id === chosen.id,
-                        onPick: () => pickDevice(o.id),
-                      }),
-                    ),
-                  ]}
-                >
-                  <Icon name="laptop" size={13} />
-                  <span className="ell hide-narrow">{chosen.name}</span>
-                </PickMenu>
-                <AgentModelPicker
-                  className="first"
-                  place={place}
-                  prefs={props.prefs}
-                  current={pick}
-                  fallback="选一个模型"
-                  title={
-                    pick ? pickLabel(pick, place) : notice || 'Agent 和模型'
-                  }
-                  check={null}
-                  onPick={setUserPick}
-                  onEffort={(effort) =>
-                    pick && setUserPick({ ...pick, effort })
-                  }
-                  onManage={props.onManageAgent}
-                />
-                <ProjectPicker
-                  projects={projects}
-                  chat={canChat}
-                  value={workdir}
-                  empty={
-                    chosen.id && !chosen.mine
-                      ? '这台设备还没有项目，请在它上面添加'
-                      : chosen.id
-                        ? '这台设备还没有项目'
-                        : '还没有项目'
-                  }
-                  onPick={pickProject}
-                  onNewGroup={
-                    none || !chosen.mine ? undefined : () => setNewGroup(true)
-                  }
-                  onAdd={
-                    none
-                      ? undefined
-                      : !chosen.id
-                        ? () => void addProject()
-                        : chosen.mine
-                          ? () => setBrowsing(true)
-                          : undefined
-                  }
-                  onManage={props.onManageProjects}
-                />
-                <PickMenu
-                  label="权限模式"
-                  className={plan ? 'on' : ''}
-                  title={`权限：${modeName[mode]}${plan ? '；先出计划：Agent 先写计划，你确认后再动手' : ''}`}
-                  items={[
-                    { kind: 'heading', label: '权限' },
-                    ...(Object.keys(modeName) as PermissionMode[]).map(
-                      (m): PickItem => ({
-                        kind: 'radio',
-                        label: modeName[m],
-                        icon: modeIcon[m],
-                        checked: mode === m,
-                        onPick: () => setMode(m),
-                      }),
-                    ),
-                    { kind: 'divider' },
-                    {
-                      kind: 'check',
-                      label: '先出计划',
-                      hint: '先写计划，你确认后再动手',
-                      icon: 'plan',
-                      checked: plan,
-                      onPick: () => setPlan((v) => !v),
-                    },
-                  ]}
-                >
-                  <Icon name={modeIcon[mode]} size={14} />
-                  {plan && <Icon name="plan" size={14} />}
-                </PickMenu>
               </div>
-              <button
-                className="send"
-                aria-label="开始"
-                onClick={start}
-                disabled={
-                  busy ||
-                  !props.online ||
-                  !pick ||
-                  !canSendMessage(prompt, att.drafts)
-                }
-              >
-                <Icon name="up" size={16} />
-              </button>
             </div>
+            {offersWorktree && (
+              <WorktreeTray
+                on={isGroup ? wtRepos.on : wtOn}
+                ok={!!wtOpts?.ok}
+                note={worktreeNote(wtOpts, wtErr)}
+                info={worktreeInfo(wtOpts)}
+                onToggle={(on) =>
+                  isGroup ? setWtRepos((c) => ({ ...c, on })) : setWtOn(on)
+                }
+                branch={wtBranch}
+                onBranch={setWtBranch}
+              >
+                {isGroup && wtOpts ? (
+                  <GroupPickers
+                    device={chosen.id}
+                    path={workdir}
+                    opts={wtOpts}
+                    choice={wtRepos}
+                    onChange={setWtRepos}
+                  />
+                ) : (
+                  <>
+                    <BasePicker
+                      device={chosen.id}
+                      workdir={workdir}
+                      value={wtBase}
+                      known={wtOpts?.branches ?? []}
+                      onPick={(b) => setWtBase(b.name)}
+                    />
+                    {wtOpts?.has_changes && canCarry(wtOpts, wtBase) && (
+                      <Carry checked={wtCarry} onChange={setWtCarry} />
+                    )}
+                  </>
+                )}
+              </WorktreeTray>
+            )}
           </div>
-          {offersWorktree && isGroup && (
-            <GroupWorktrees
-              device={chosen.id}
-              path={workdir}
-              opts={wtOpts}
-              error={wtErr}
-              branch={wtBranch}
-              onBranch={setWtBranch}
-              choice={wtRepos}
-              onChange={setWtRepos}
-            />
-          )}
           {busy && !!wt?.repos && (
             <div className="gh-note" role="status">
               正在为 {wt.repos.length} 个仓库新建 worktree…
-            </div>
-          )}
-          {offersWorktree && !isGroup && (
-            <div className="nt-wt">
-              <label className={`init-opt${wtOpts?.ok ? '' : ' off'}`}>
-                <input
-                  type="checkbox"
-                  checked={wtOn}
-                  disabled={!wtOpts?.ok}
-                  onChange={(e) => setWtOn(e.target.checked)}
-                />
-                新建 worktree
-                <span className="nt-wt-s">{worktreeHint(wtOpts, wtErr)}</span>
-              </label>
-              {wtOn && wtOpts?.ok && (
-                <div className="nt-wt-f">
-                  <div className="pfield">
-                    <label htmlFor="nt-branch">新分支名</label>
-                    <input
-                      id="nt-branch"
-                      className="inp mono"
-                      value={wtBranch}
-                      spellCheck={false}
-                      onChange={(e) => setWtBranch(e.target.value)}
-                    />
-                  </div>
-                  <div className="pfield">
-                    <label htmlFor="nt-base">基于分支</label>
-                    <select
-                      id="nt-base"
-                      className="pv-sel mono"
-                      value={wtBase}
-                      onChange={(e) => setWtBase(e.target.value)}
-                    >
-                      {!wtOpts.current && (
-                        <option value="">当前所在的提交</option>
-                      )}
-                      {(wtOpts.branches ?? []).map((b) => (
-                        <option key={b} value={b}>
-                          {b === wtOpts.current ? `${b}（当前）` : b}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  {wtOpts.has_changes && canCarry(wtOpts, wtBase) && (
-                    <label className="init-opt">
-                      <input
-                        type="checkbox"
-                        checked={wtCarry}
-                        onChange={(e) => setWtCarry(e.target.checked)}
-                      />
-                      带上项目里未提交的改动
-                    </label>
-                  )}
-                </div>
-              )}
             </div>
           )}
           {hasScript && (

@@ -97,6 +97,14 @@ describe('routes', () => {
       },
     ],
     [
+      'a search for branches',
+      routes.worktreeBranches('n/1', '/w d', '城市 a&b', 'name'),
+      {
+        method: 'GET',
+        path: '/v1/devices/n%2F1/v1/worktree-branches?workdir=%2Fw%20d&q=%E5%9F%8E%E5%B8%82%20a%26b&sort=name',
+      },
+    ],
+    [
       'a new project group on another device',
       routes.addRepos('n/1', { name: 'dev', urls: ['git@h:a/b'] }),
       {
