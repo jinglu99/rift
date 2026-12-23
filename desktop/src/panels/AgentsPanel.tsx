@@ -18,6 +18,7 @@ export function AgentsPanel(props: {
         <button
           key={path.join('/')}
           className="arow"
+          title={card.description}
           style={{ paddingLeft: 12 + depth * 16 }}
           onClick={() => props.onOpen(path)}
         >

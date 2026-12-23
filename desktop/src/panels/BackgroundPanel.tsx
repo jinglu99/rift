@@ -49,6 +49,7 @@ export function BackgroundPanel(
               onClick={() =>
                 e.kind === 'step'
                   ? setOpenKey(e.key)
+              title={e.label}
                   : props.onOpenAgent(e.path)
               }
             >
