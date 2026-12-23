@@ -103,7 +103,7 @@ export function groupHint(opts: WorktreeOptions | null, error: string): string {
   if (error) return `没能检查：${error}`;
   if (!opts) return '正在检查…';
   if (!opts.ok) return opts.reason ?? '不能新建 worktree';
-  return `每个仓库一个新分支，和原目录互不影响，放在 ${opts.root ?? ''}`;
+  return `每个仓库各建一个，放在 ${opts.root ?? ''}；根目录下的其他文件是软链，改了原文件也会变`;
 }
 
 export const groupLabel = (p: Pick<Project, 'multi_repo' | 'repos'>) =>

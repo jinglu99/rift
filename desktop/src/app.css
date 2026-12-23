@@ -5083,6 +5083,9 @@ input.pv-fi:focus,
 .nt-wt-f > .btn {
   align-self: flex-end;
 }
+.nt-wt-f .pfield .inp {
+  flex: none;
+}
 .dialog.new-group {
   width: min(520px, calc(100vw - 48px));
   max-height: calc(100vh - 48px);
@@ -5093,6 +5096,10 @@ input.pv-fi:focus,
 }
 .new-group .pfield .inp {
   flex: none;
+}
+.new-group .pfield .mono:not(.inp),
+.repo-list .mono {
+  font-size: 13px;
 }
 .new-group .form-err {
   margin: 12px 0 0;
