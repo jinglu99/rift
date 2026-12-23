@@ -41,8 +41,10 @@ class DeviceStream {
     });
   }
 
+  // start follows the device, from where it stopped when it was followed before.
   start() {
     this.stopped = false;
+    this.attempt = 0;
     void this.connect();
   }
 
@@ -69,6 +71,7 @@ class DeviceStream {
           headers: { Accept: 'text/event-stream' },
         },
       );
+      if (this.abort !== abort) return;
       if (res.status === 200 && res.body) {
         this.attempt = 0;
         this.cursor.connected();
@@ -76,6 +79,7 @@ class DeviceStream {
         const text = new TextDecoder();
         for (;;) {
           const { done, value } = await reader.read();
+          if (this.abort !== abort) return;
           if (done) break;
           this.cursor.feed(text.decode(value, { stream: true }));
         }
@@ -98,6 +102,9 @@ class DeviceStream {
 // WebEvents follows the events of every watched device; there is no "this device" on the web.
 export class WebEvents {
   private streams = new Map<string, DeviceStream>();
+  // Streams of devices that went offline, kept so one that comes back goes on from where it was: starting over would
+  // empty the conversation on screen until its history is loaded again.
+  private parked = new Map<string, DeviceStream>();
   private watched: string[] = [];
   private running = false;
 
@@ -121,6 +128,7 @@ export class WebEvents {
     this.running = false;
     for (const s of this.streams.values()) s.stop();
     this.streams.clear();
+    this.parked.clear();
   }
 
   // loadHistory loads a task's history through the stream that follows its device (decision 0095).
@@ -146,21 +154,26 @@ export class WebEvents {
       if (!this.watched.includes(id)) {
         s.stop();
         this.streams.delete(id);
+        this.parked.set(id, s);
       }
     }
     for (const id of this.watched) {
       if (this.streams.has(id)) continue;
-      const s = new DeviceStream(
-        id,
-        this.opt.fetch,
-        this.opt.timers ?? {
-          setTimeout: (f, ms) => setTimeout(f, ms),
-          clearTimeout: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
-        },
-        this.opt.retryMs ?? [500, 1000, 2000, 5000],
-        this.opt.get,
-        this.opt.onNotice,
-      );
+      const s =
+        this.parked.get(id) ??
+        new DeviceStream(
+          id,
+          this.opt.fetch,
+          this.opt.timers ?? {
+            setTimeout: (f, ms) => setTimeout(f, ms),
+            clearTimeout: (t) =>
+              clearTimeout(t as ReturnType<typeof setTimeout>),
+          },
+          this.opt.retryMs ?? [500, 1000, 2000, 5000],
+          this.opt.get,
+          this.opt.onNotice,
+        );
+      this.parked.delete(id);
       this.streams.set(id, s);
       s.start();
     }

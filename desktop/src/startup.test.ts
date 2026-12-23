@@ -11,6 +11,7 @@ const at = (
     service,
     connection: 'connecting',
     everConnected: false,
+    accountKnown: false,
     now: 10_000,
     ...o,
   });
@@ -91,6 +92,20 @@ describe('boot', () => {
     expect(down?.failed).toBe(true);
     expect(down?.steps[1]).toEqual({ label: '连接本机', state: 'failed' });
     expect(down?.detail).toBe('现在连不上它，Rift 会自动重连。');
+  });
+
+  it('stays on the web until the account is known, so the app does not flash before the login page', () => {
+    const web = {
+      web: true,
+      everConnected: true,
+      connection: 'up',
+    } as const;
+    const ready = { state: 'ready', managed: false } as const;
+    expect(at(ready, web)?.title).toBe('正在连接 Rift');
+    expect(at(ready, { ...web, accountKnown: true })).toBeNull();
+    expect(
+      at(ready, { ...web, accountKnown: true, connection: 'down' }),
+    ).toBeNull();
   });
 
   it('only talks about the server on the web', () => {

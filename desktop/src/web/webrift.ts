@@ -43,26 +43,50 @@ const size = (v: unknown, fallback: number) => {
   return n >= 1 && n <= 1000 ? n : fallback;
 };
 
+// One failed request says little on a shaky network, and coming back up asks for everything again, so the connection
+// counts as lost only after this long without any answer.
+const DOWN_AFTER = 4_000;
+
 // createWebRift implements Rift for the browser over rift-server's web gateway (decision 0077).
 export function createWebRift(d: WebDeps): Rift {
   let onConnection: ((c: Connection) => void) | null = null;
   let up: boolean | null = null;
   let probing: unknown = null;
-  const reachable = (ok: boolean) => {
+  let doubt: unknown = null;
+  const settle = () => {
+    if (probing !== null) d.clearTimeout(probing);
+    if (doubt !== null) d.clearTimeout(doubt);
+    probing = null;
+    doubt = null;
+  };
+  const turn = (ok: boolean) => {
     if (ok === up) return;
     up = ok;
     onConnection?.(ok ? 'up' : 'down');
-    if (!ok) probe();
+  };
+  const reachable = (ok: boolean) => {
+    if (!onConnection) return;
+    if (ok) {
+      settle();
+      turn(true);
+      return;
+    }
+    if (up !== true) turn(false);
+    else
+      doubt ??= d.setTimeout(() => {
+        doubt = null;
+        turn(false);
+      }, DOWN_AFTER);
+    // While rift-server does not answer, keep asking so the app comes back on its own.
+    probing ??= d.setTimeout(
+      () => {
+        probing = null;
+        void client.request(routes.account());
+      },
+      up ? 1_000 : 3_000,
+    );
   };
   const client = new WebClient(d.fetch, reachable);
-  // While rift-server does not answer, keep asking so the app comes back on its own.
-  const probe = () => {
-    if (probing !== null) return;
-    probing = d.setTimeout(() => {
-      probing = null;
-      if (up === false) void client.request(routes.account());
-    }, 3000);
-  };
   const call = <T>(r: Parameters<WebClient['request']>[0] | null) =>
     r ? client.request<T>(r) : Promise.resolve(noLocal);
 
@@ -429,6 +453,7 @@ export function createWebRift(d: WebDeps): Rift {
     },
     subscribe: (onNotice, conn) => {
       events?.stop();
+      settle();
       onConnection = conn;
       up = null;
       conn('connecting');
@@ -444,6 +469,7 @@ export function createWebRift(d: WebDeps): Rift {
       return () => {
         events?.stop();
         events = null;
+        settle();
         onConnection = null;
       };
     },

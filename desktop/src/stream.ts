@@ -33,9 +33,15 @@ export class EventStream {
 
   // start forgets what was forwarded, so a reloaded window starts from a clean slate.
   start() {
+    this.cursor.reset();
+    this.resume();
+  }
+
+  // resume follows again after a stop, from the last seq forwarded.
+  resume() {
     this.stop();
     this.stopped = false;
-    this.cursor.reset();
+    this.attempt = 0;
     this.connect();
   }
 

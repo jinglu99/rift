@@ -458,6 +458,7 @@ export function App() {
     service,
     connection: state.connection,
     everConnected: state.everConnected,
+    accountKnown: account !== null,
     now: tick,
   });
   const inSettings = settings !== null;
@@ -504,10 +505,10 @@ export function App() {
 
   if (starting) return <BootPage boot={starting} onRetry={retry} />;
 
-  const gate = ready && online && account;
-  if (gate && !account.logged_in)
+  // Also while the connection is down: the app behind these pages is of no use, and what was typed would be lost.
+  if (account && !account.logged_in)
     return <LoginPage onDone={(switched) => accountChanged(switched)} />;
-  if (gate && account.account?.must_change_password)
+  if (account?.account?.must_change_password)
     return <MustChangePassword onDone={() => accountChanged(false)} />;
 
   return (

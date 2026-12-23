@@ -186,4 +186,57 @@ describe('WebEvents', () => {
     expect(calls[0].signal.aborted).toBe(true);
     expect(tm.pending).toHaveLength(0);
   });
+
+  it('picks up where it left off when a device goes offline and comes back', async () => {
+    const { calls, fetch } = fakeFetch();
+    const seen: DeviceNotice[] = [];
+    const w = new WebEvents({
+      fetch,
+      get: noGet,
+      onNotice: (n) => seen.push(n),
+      timers: timers().t,
+    });
+    w.watch(['d1']);
+    w.start();
+    await flush();
+    calls[0].push(ev('t1', 1) + ev('t1', 2));
+    await flush();
+    w.watch([]);
+    expect(await w.loadHistory('d1', 't1')).toMatchObject({ ok: false });
+    w.watch(['d1']);
+    await flush();
+    // No second reset: it would empty the conversation on screen until its history is loaded again.
+    expect(calls[1].url).toBe('/web/api/v1/devices/d1/v1/events?since=t1%3A2');
+    calls[1].push(ev('t1', 3));
+    await flush();
+    expect(seen.map((n) => n.kind)).toEqual([
+      'reset',
+      'event',
+      'event',
+      'event',
+    ]);
+  });
+
+  it('starts over after a stop', async () => {
+    const { calls, fetch } = fakeFetch();
+    const seen: DeviceNotice[] = [];
+    const w = new WebEvents({
+      fetch,
+      get: noGet,
+      onNotice: (n) => seen.push(n),
+      timers: timers().t,
+    });
+    w.watch(['d1']);
+    w.start();
+    await flush();
+    calls[0].push(ev('t1', 1));
+    await flush();
+    w.watch([]);
+    w.stop();
+    w.watch(['d1']);
+    w.start();
+    await flush();
+    expect(calls[1].url).toBe('/web/api/v1/devices/d1/v1/events');
+    expect(seen.map((n) => n.kind)).toEqual(['reset', 'event', 'reset']);
+  });
 });

@@ -97,6 +97,23 @@ test('the web app signs in, runs and approves a task on a device, opens its term
   await expect(form).toBeVisible({ timeout: 30_000 });
 });
 
+test('the web app keeps the login page, and what was typed there, while rift-server does not answer', async () => {
+  const rig = await launchWeb({ withDevice: false });
+  close = rig.close;
+  const { page } = rig;
+  const form = page.getByRole('form', { name: '登录' });
+  await form.getByLabel('登录名').fill(admin.login);
+  await form.getByLabel('密码').fill('whatever');
+  await page.route('**/web/api/**', (r) => r.abort());
+  await form.getByRole('button', { name: '登录' }).click();
+  await expect(form.getByRole('alert')).toHaveText('连不上 Rift 服务端');
+  // Longer than it takes to count the connection as lost.
+  await page.waitForTimeout(6_000);
+  await expect(form.getByLabel('登录名')).toHaveValue(admin.login);
+  await page.unroute('**/web/api/**');
+  await loginWeb(page);
+});
+
 // A permission card can be on the task page the moment it first shows, when its events arrived together; ⌘↵
 // pressed that soon, with the input not focused yet, still has to approve it.
 test('the web app answers ⌘↵ on a permission card as soon as it is committed', async () => {

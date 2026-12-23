@@ -132,6 +132,24 @@ func TestWebLogin(t *testing.T) {
 	}
 }
 
+// A session that cannot be looked up right now is not a session that ended: the page would jump to the login form.
+func TestWebAccountWhenSessionLookupFails(t *testing.T) {
+	r := newRig(t)
+	_, client := r.web(t)
+	c := client()
+	c.login("admin", adminPass)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	req := httptest.NewRequest("GET", "/web/api/v1/account", nil).WithContext(ctx)
+	req.AddCookie(c.cookie)
+	w := httptest.NewRecorder()
+	r.s.Handler().ServeHTTP(w, req)
+	if w.Code < 500 || strings.Contains(w.Body.String(), "logged_in") {
+		t.Fatalf("account = %d %s, want an error", w.Code, w.Body)
+	}
+}
+
 func TestWebCrossSiteRefused(t *testing.T) {
 	r := newRig(t)
 	srv, client := r.web(t)

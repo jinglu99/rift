@@ -340,32 +340,93 @@ describe('createWebRift', () => {
     expect(d.fetch).not.toHaveBeenCalled();
   });
 
-  it('reports the connection from whether rift-server answers', async () => {
-    let down = false;
-    const { d, timers } = deps({
+  // A gateway whose answers can be turned off, on a clock moved by hand.
+  const flaky = async () => {
+    let at = 0;
+    let n = 0;
+    const waiting = new Map<number, { at: number; f: () => void }>();
+    const net = { down: false };
+    const { d } = deps({
       fetch: vi.fn(async (url: string) => {
-        if (down) throw new TypeError('offline');
+        if (net.down) throw new TypeError('offline');
         return url.endsWith('/events')
           ? new Response(new ReadableStream(), { status: 200 })
           : json(200, { logged_in: true });
       }),
+      setTimeout: (f, ms) => {
+        waiting.set(++n, { at: at + ms, f });
+        return n;
+      },
+      clearTimeout: (t) => void waiting.delete(t as number),
     });
+    const pass = async (ms: number) => {
+      const end = at + ms;
+      for (;;) {
+        const next = [...waiting]
+          .filter(([, w]) => w.at <= end)
+          .sort((a, b) => a[1].at - b[1].at)[0];
+        if (!next) break;
+        waiting.delete(next[0]);
+        at = next[1].at;
+        next[1].f();
+        await flush();
+      }
+      at = end;
+    };
     const rift = createWebRift(d);
+    const seen: Connection[] = [];
+    const stop = rift.subscribe(
+      () => {},
+      (c) => seen.push(c),
+    );
+    await flush();
+    return { rift, net, seen, pass, stop, waiting };
+  };
+
+  it('reports the connection down once rift-server has not answered for a while, and up when it does', async () => {
+    const { rift, net, seen, pass } = await flaky();
+    expect(seen).toEqual(['connecting', 'up']);
+    net.down = true;
+    await rift.devices();
+    await pass(3_900);
+    expect(seen).toEqual(['connecting', 'up']);
+    await pass(200);
+    expect(seen).toEqual(['connecting', 'up', 'down']);
+    // However long the outage, it keeps asking.
+    await pass(60_000);
+    net.down = false;
+    await pass(3_000);
+    expect(seen).toEqual(['connecting', 'up', 'down', 'up']);
+  });
+
+  it('stays up while only some requests fail', async () => {
+    const { rift, net, seen, pass, waiting } = await flaky();
+    for (let i = 0; i < 10; i++) {
+      net.down = true;
+      await rift.devices();
+      net.down = false;
+      await rift.devices();
+      await pass(1_000);
+    }
+    await pass(60_000);
+    expect(seen).toEqual(['connecting', 'up']);
+    expect(waiting.size).toBe(0);
+  });
+
+  it('says so at once when rift-server does not answer from the start', async () => {
+    const { rift, net, stop, pass } = await flaky();
+    stop();
+    net.down = true;
     const seen: Connection[] = [];
     rift.subscribe(
       () => {},
       (c) => seen.push(c),
     );
     await flush();
-    expect(seen).toEqual(['connecting', 'up']);
-    down = true;
-    await rift.devices();
-    expect(seen).toEqual(['connecting', 'up', 'down']);
-    expect(timers).toHaveLength(1);
-    down = false;
-    timers[0]();
-    await flush();
-    expect(seen).toEqual(['connecting', 'up', 'down', 'up']);
+    expect(seen).toEqual(['connecting', 'down']);
+    net.down = false;
+    await pass(3_000);
+    expect(seen).toEqual(['connecting', 'down', 'up']);
   });
 
   it('opens only http and https links, in a new tab', async () => {

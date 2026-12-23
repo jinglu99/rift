@@ -9,6 +9,7 @@ export type { DeviceNotice };
 
 type Stream = {
   start(): void;
+  resume(): void;
   stop(): void;
   loadHistory(taskId: string): Promise<void>;
 };
@@ -30,6 +31,9 @@ export { devicePath };
 export class StreamHub {
   private local: Stream | null = null;
   private remote = new Map<string, Stream>();
+  // Streams of devices that went offline, kept so one that comes back goes on from where it was: starting over would
+  // empty the conversation on screen until its history is loaded again.
+  private parked = new Map<string, Stream>();
   private watched: string[] = [];
   private running = false;
 
@@ -61,6 +65,7 @@ export class StreamHub {
     this.local = null;
     for (const s of this.remote.values()) s.stop();
     this.remote.clear();
+    this.parked.clear();
   }
 
   // loadHistory loads a task's history through the stream that follows its device (decision 0095).
@@ -87,10 +92,18 @@ export class StreamHub {
       if (!this.watched.includes(id)) {
         s.stop();
         this.remote.delete(id);
+        this.parked.set(id, s);
       }
     }
     for (const id of this.watched) {
       if (this.remote.has(id)) continue;
+      const back = this.parked.get(id);
+      if (back) {
+        this.parked.delete(id);
+        this.remote.set(id, back);
+        back.resume();
+        continue;
+      }
       const s = this.make(id);
       this.remote.set(id, s);
       s.start();

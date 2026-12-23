@@ -36,8 +36,12 @@ func (s *Server) webAPI(api http.Handler) http.Handler {
 	})
 	mux.HandleFunc("GET /web/api/v1/account", func(w http.ResponseWriter, r *http.Request) {
 		c, err := s.webCaller(r)
-		if err != nil {
+		if errors.Is(err, ErrWebSession) {
 			writeJSON(w, http.StatusOK, protocol.LocalAccount{ServerOnline: true, ServerRelay: s.relay != nil})
+			return
+		}
+		if err != nil {
+			reply(w, r, nil, err)
 			return
 		}
 		s.writeWebAccount(w, r, c)

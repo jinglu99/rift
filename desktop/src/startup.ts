@@ -42,10 +42,13 @@ export function boot(o: {
   service: ServiceState;
   connection: Connection;
   everConnected: boolean;
+  accountKnown: boolean;
   now: number;
 }): Boot | null {
   const { service: s } = o;
-  if (s.state === 'ready' && o.everConnected) return null;
+  // The web waits for the account too: without it the app would show for a moment before the login page.
+  if (s.state === 'ready' && o.everConnected && (!o.web || o.accountKnown))
+    return null;
   if (o.web) {
     const down = s.state === 'ready' && o.connection === 'down';
     return down

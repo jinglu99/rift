@@ -10,6 +10,7 @@ function rig() {
       emit: (n: Notice) => void;
       conn: (c: Connection) => void;
       loads: string[];
+      fresh: number;
     }
   >();
   const notices: DeviceNotice[] = [];
@@ -23,10 +24,15 @@ function rig() {
         emit: onNotice,
         conn: onConnection,
         loads: [] as string[],
+        fresh: 0,
       };
       streams.set(device, s);
       return {
-        start: () => (s.running = true),
+        start: () => {
+          s.running = true;
+          s.fresh++;
+        },
+        resume: () => (s.running = true),
         stop: () => (s.running = false),
         loadHistory: async (id: string) => {
           if (id === 'broken') throw new Error('设备不在线');
@@ -60,6 +66,21 @@ describe('StreamHub', () => {
     expect(streams.get('nC')!.running).toBe(true);
     hub.stop();
     expect([...streams.values()].some((s) => s.running)).toBe(false);
+  });
+
+  it('resumes the stream of a device that comes back instead of starting over', async () => {
+    const { hub, streams } = rig();
+    hub.start();
+    hub.watch(['nB']);
+    const first = streams.get('nB')!;
+    hub.watch([]);
+    expect(await hub.loadHistory('nB', 't1')).toMatchObject({ ok: false });
+    hub.watch(['nB']);
+    expect(streams.get('nB')).toBe(first);
+    expect(first).toMatchObject({ running: true, fresh: 1 });
+    // A reloaded window has nothing on screen to keep.
+    hub.start();
+    expect(streams.get('nB')).not.toBe(first);
   });
 
   it('reports only this device connection', () => {
