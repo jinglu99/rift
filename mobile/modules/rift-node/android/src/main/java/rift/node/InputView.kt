@@ -17,6 +17,14 @@ class InputView(context: Context, appContext: AppContext) : ExpoView(context, ap
   private val onEnter by EventDispatcher()
   private val onSecondary by EventDispatcher()
 
+  init {
+    clipChildren = false
+    clipToPadding = false
+  }
+
+  // React Native places what is inside; the LinearLayout this is would move it back within its own bounds.
+  override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {}
+
   private fun isEnter(e: KeyEvent) =
     takesEnter && (e.keyCode == KeyEvent.KEYCODE_ENTER || e.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) &&
       e.hasNoModifiers() && e.flags and KeyEvent.FLAG_SOFT_KEYBOARD == 0
