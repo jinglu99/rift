@@ -52,6 +52,8 @@ import type {
   SendMessageRequest,
   Task,
   TestAgentEnvRequest,
+  AddReposRequest,
+  RemoveRepoRequest,
   UpdateProjectRequest,
 } from '../../shared/types';
 
@@ -267,6 +269,16 @@ app.whenReady().then(() => {
     'riftd:update-project',
     (_e, device: string, req: UpdateProjectRequest) =>
       call(routes.updateProject(device, req)),
+  );
+  ipcMain.handle(
+    'riftd:add-repos',
+    (_e, device: string, req: AddReposRequest) =>
+      call(routes.addRepos(device, req)),
+  );
+  ipcMain.handle(
+    'riftd:remove-repo',
+    (_e, device: string, req: RemoveRepoRequest) =>
+      call(routes.removeRepo(device, req)),
   );
   ipcMain.handle('riftd:device-agent-env', (_e, device: string) =>
     call(routes.deviceAgentEnv(device)),

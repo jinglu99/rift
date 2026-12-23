@@ -22,6 +22,9 @@ func (m *Manager) Git(ctx context.Context, id string) (protocol.TaskGit, error) 
 	if _, err := m.browseRoot(snap); err != nil {
 		return protocol.TaskGit{}, err
 	}
+	if len(snap.WorktreeRepos) > 0 {
+		return groupGit(ctx, snap), nil
+	}
 	dir := snap.Workdir
 	dirs, err := git(ctx, dir, nil, "rev-parse", "--git-dir", "--git-common-dir")
 	if err != nil {

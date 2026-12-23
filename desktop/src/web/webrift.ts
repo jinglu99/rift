@@ -234,6 +234,10 @@ export function createWebRift(d: WebDeps): Rift {
       call(device ? routes.setDeviceSettings(device, settings) : null),
     projects: (device) => call(routes.projects(device)),
     updateProject: (device, req) => call(routes.updateProject(device, req)),
+    addRepos: (device, req) =>
+      call(device ? routes.addRepos(device, req) : null),
+    removeRepo: (device, req) =>
+      call(device ? routes.removeRepo(device, req) : null),
     deviceAgentEnv: (device) => call(routes.deviceAgentEnv(device)),
     setDeviceAgentEnv: (device, req) =>
       call(routes.setDeviceAgentEnv(device, req)),

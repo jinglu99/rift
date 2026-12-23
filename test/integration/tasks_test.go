@@ -659,7 +659,7 @@ func TestNewTaskInWorktree(t *testing.T) {
 	}
 
 	var st protocol.WorktreeStatus
-	if code := r.do("GET", "/v1/tasks/"+task.ID+"/worktree-status", nil, &st); code != 200 || !st.Exists || st.BranchMerged {
+	if code := r.do("GET", "/v1/tasks/"+task.ID+"/worktree-status", nil, &st); code != 200 || !st.Exists || !st.BranchMerged {
 		t.Fatalf("worktree status: %d %+v", code, st)
 	}
 	var archived protocol.Task
@@ -669,9 +669,98 @@ func TestNewTaskInWorktree(t *testing.T) {
 	if _, err := os.Stat(task.Workdir); !os.IsNotExist(err) {
 		t.Fatalf("worktree kept: %v", err)
 	}
-	git(workdir, "rev-parse", "--verify", "--quiet", "refs/heads/rift/n")
+	// Nothing was committed on top of dev, so the branch goes as well (decision 0138).
+	left := exec.Command("git", "rev-parse", "--verify", "--quiet", "refs/heads/rift/n")
+	left.Dir = workdir
+	if left.Run() == nil {
+		t.Fatal("an untouched branch was kept")
+	}
 	var er protocol.ErrorResponse
 	if code := r.do("GET", "/v1/tasks/"+task.ID+"/files", nil, &er); code == 200 {
 		t.Fatalf("files after the worktree was deleted: %d", code)
+	}
+}
+
+func TestProjectGroupIsDownloadedAndEachTaskGetsItsOwnCheckouts(t *testing.T) {
+	r := newRiftd(t)
+	git := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	var urls []string
+	for _, n := range []string{"api", "web"} {
+		dir := filepath.Join(r.home(), "origins", n)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		git(dir, "init", "-q", "-b", "main")
+		git(dir, "commit", "-q", "--allow-empty", "-m", "init")
+		urls = append(urls, "file://"+dir)
+	}
+	git(filepath.Join(r.home(), "origins", "web"), "branch", "dev")
+
+	var p protocol.Project
+	if code := r.do("POST", "/v1/project-repos", protocol.AddReposRequest{Name: "team", URLs: urls, DefaultBranch: "dev"}, &p); code != 200 || !p.MultiRepo {
+		t.Fatalf("new group: %d %+v", code, p)
+	}
+	if want, err := filepath.EvalSymlinks(filepath.Join(r.home(), "Rift", "projects", "team")); err != nil || p.Path != want {
+		t.Fatalf("group in %s, want %s %v", p.Path, want, err)
+	}
+	ready := func() bool {
+		var list []protocol.Project
+		if code := r.do("GET", "/v1/projects", nil, &list); code != 200 || len(list) != 1 {
+			t.Fatalf("projects: %d %+v", code, list)
+		}
+		for _, repo := range list[0].Repos {
+			if repo.State == protocol.RepoFailed {
+				t.Fatalf("download: %+v", repo)
+			}
+			if repo.State != protocol.RepoReady {
+				return false
+			}
+		}
+		return len(list[0].Repos) == 2
+	}
+	for end := time.Now().Add(30 * time.Second); !ready(); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("still downloading")
+		}
+	}
+	if err := os.WriteFile(filepath.Join(p.Path, "agent.md"), []byte("规范"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var opts protocol.WorktreeOptions
+	if code := r.do("GET", "/v1/worktree-options?workdir="+url.QueryEscape(p.Path), nil, &opts); code != 200 || !opts.OK || len(opts.Repos) != 2 ||
+		opts.Repos[0].Base != "origin/main" || !opts.Repos[0].NoDefault || opts.Repos[1].Base != "origin/dev" {
+		t.Fatalf("options: %d %+v", code, opts)
+	}
+	var task protocol.Task
+	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: p.Path, Agent: protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAsk, Prompt: "一", ClientMsgID: "g1", Worktree: &protocol.NewWorktree{Branch: "rift/g"}}, &task); code != 200 {
+		t.Fatalf("create: %d", code)
+	}
+	r.wait(task.ID, protocol.TaskIdle)
+	for _, n := range []string{"api/.git", "web/.git", "agent.md"} {
+		if _, err := os.Stat(filepath.Join(task.Workdir, n)); err != nil {
+			t.Fatalf("the task's folder: %v", err)
+		}
+	}
+	var g protocol.TaskGit
+	if code := r.do("GET", "/v1/tasks/"+task.ID+"/git", nil, &g); code != 200 || len(g.Repos) != 2 || g.Repos[1].Branch != "rift/g" {
+		t.Fatalf("git: %d %+v", code, g)
+	}
+	if code := r.do("POST", "/v1/tasks/"+task.ID+"/archive", protocol.ArchiveTaskRequest{DeleteWorktree: true}, nil); code != 200 {
+		t.Fatalf("archive: %d", code)
+	}
+	if _, err := os.Stat(task.Workdir); !os.IsNotExist(err) {
+		t.Fatalf("the task's folder was kept: %v", err)
+	}
+	if b, err := os.ReadFile(filepath.Join(p.Path, "agent.md")); err != nil || string(b) != "规范" {
+		t.Fatalf("the group's own file: %q %v", b, err)
 	}
 }

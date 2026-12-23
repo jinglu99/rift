@@ -249,6 +249,22 @@ func (s Services) mount(mux *http.ServeMux) {
 		p, err := s.Tasks.UpdateProject(r.Context(), req)
 		reply(w, http.StatusOK, p, err)
 	}))
+	mux.Handle("POST /v1/project-repos", ownerGuard(projectsOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.AddReposRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		p, err := s.Tasks.AddRepos(r.Context(), req)
+		reply(w, http.StatusOK, p, err)
+	}))
+	mux.Handle("DELETE /v1/project-repos", ownerGuard(projectsOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.RemoveRepoRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		p, err := s.Tasks.RemoveRepo(r.Context(), req)
+		reply(w, http.StatusOK, p, err)
+	}))
 	mux.Handle("GET /v1/agent-env", ownerGuard(agentEnvOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, s.Tasks.DeviceAgentEnv())
 	}))
@@ -594,7 +610,7 @@ func (s Services) removeWorkdir(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "这个项目里还有任务在运行")
 		return
 	}
-	list, err := s.Workdirs.Remove(req.Path)
+	list, err := s.Tasks.RemoveProject(req.Path)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

@@ -56,6 +56,13 @@ func (m *Manager) Projects(ctx context.Context) ([]protocol.Project, error) {
 }
 
 func (m *Manager) UpdateProject(ctx context.Context, req protocol.UpdateProjectRequest) (protocol.Project, error) {
+	if b := req.DefaultBranch; b != nil {
+		clean, err := cleanDefaultBranch(*b)
+		if err != nil {
+			return protocol.Project{}, err
+		}
+		req.DefaultBranch = &clean
+	}
 	p, err := m.opt.Workdirs.UpdateProjectSettings(req)
 	var ne *workdirs.NameError
 	if errors.As(err, &ne) {

@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -58,7 +59,13 @@ test('a renamed project shows its name in new task and the sidebar, and can go b
   await picker.click();
   await expect(
     page.getByRole('listbox', { name: '选择项目' }).getByRole('option'),
-  ).toContainText(['对话', '网站前端', '添加项目…', '管理项目…']);
+  ).toContainText([
+    '对话',
+    '网站前端',
+    '添加项目…',
+    '新建项目组…',
+    '管理项目…',
+  ]);
   await page.getByRole('option', { name: '网站前端' }).click();
   await page.getByLabel('要做的事').fill('你好');
   await page.getByLabel('要做的事').press('Enter');
@@ -300,4 +307,85 @@ test('removing a project from project settings deletes it from riftd and returns
   expect(dirs.status).toBe(200);
   expect(dirs.data).toEqual([r.workdir]);
   expect(dirs.data).not.toContain(extra);
+});
+
+test('a project group is made from git addresses, and a new task gets a worktree of the chosen repositories', async () => {
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync(
+      'git',
+      ['-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com', ...args],
+      { cwd, env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' } },
+    );
+  rig = await launch();
+  const { page, workdir } = rig;
+  const origins = path.join(path.dirname(workdir), 'origins');
+  for (const n of ['api', 'web']) {
+    const dir = path.join(origins, n);
+    fs.mkdirSync(dir, { recursive: true });
+    git(dir, 'init', '-q', '-b', 'main');
+    git(dir, 'commit', '-q', '--allow-empty', '-m', 'init');
+  }
+
+  await openSettings(page, '项目');
+  await page.getByRole('button', { name: '新建项目组…' }).click();
+  const dialog = page.getByRole('dialog', { name: /新建项目组/ });
+  const create = dialog.getByRole('button', { name: '创建并下载' });
+  await expect(create).toBeDisabled();
+  await dialog.getByLabel('名称').fill('team');
+  await dialog.getByLabel('git 地址').fill('https://me:pw@example.com/a/b');
+  await create.click();
+  await expect(dialog.getByRole('alert')).toContainText('不要带用户名、密码');
+  await dialog
+    .getByLabel('git 地址')
+    .fill(['api', 'web'].map((n) => `file://${origins}/${n}`).join('\n'));
+  await dialog.getByLabel('默认分支').fill('main');
+  await create.click();
+
+  const settings = page.getByRole('region', { name: '项目设置' });
+  await expect(settings.getByText('已下载')).toHaveCount(2, {
+    timeout: 20_000,
+  });
+  await expect(settings.getByLabel('默认分支')).toHaveValue('main');
+  const group = (await settings.getByLabel('项目路径').textContent())!.trim();
+  fs.writeFileSync(path.join(group, 'agent.md'), '规范\n');
+
+  await openNewTask(page);
+  await page.getByRole('button', { name: '项目', exact: true }).click();
+  await page.getByRole('option', { name: /team.*项目组 · 2 个仓库/ }).click();
+  const wt = page.getByRole('checkbox', { name: /新建 worktree/ });
+  await expect(wt).toBeChecked({ timeout: 10_000 });
+  await page.getByLabel('新分支名').fill('rift/team');
+  await page.getByRole('button', { name: '已选 2 / 2 个仓库' }).click();
+  await expect(page.getByLabel('api 基于分支')).toHaveValue('origin/main');
+  await page.getByRole('checkbox', { name: 'web' }).uncheck();
+  await page.getByLabel('要做的事').fill('[[pwd]]');
+  await page.getByLabel('要做的事').press('Enter');
+
+  const cwd = page.locator('.feed').getByText(/^cwd: /);
+  await expect(cwd).toBeVisible({ timeout: 15_000 });
+  const dir = (await cwd.textContent())!.slice('cwd: '.length).trim();
+  expect(fs.readdirSync(dir).sort()).toEqual(['agent.md', 'api']);
+  expect(fs.readFileSync(path.join(dir, 'agent.md'), 'utf8')).toBe('规范\n');
+  await page.getByRole('button', { name: '1 个仓库 · rift/team' }).click();
+  await expect(
+    page.getByRole('menu', { name: /每个仓库现在的分支/ }),
+  ).toContainText('api');
+  await page.keyboard.press('Escape');
+
+  fs.writeFileSync(path.join(dir, 'api', 'draft.txt'), '草稿\n');
+  await taskGroup(page, 'team')
+    .locator('.item', { hasText: '[[pwd]]' })
+    .click({ button: 'right' });
+  await page
+    .getByRole('menu', { name: '任务操作' })
+    .getByRole('menuitem', { name: '归档' })
+    .click();
+  const ask = page.getByRole('alertdialog', { name: '归档「[[pwd]]」？' });
+  await expect(ask).toContainText(
+    '1 个仓库有未提交的改动，删除后找不回：api。',
+  );
+  await ask.getByRole('checkbox', { name: '同时删除 worktree 目录' }).check();
+  await ask.getByRole('button', { name: '归档并删除' }).click();
+  await expect.poll(() => fs.existsSync(dir)).toBe(false);
+  expect(fs.readFileSync(path.join(group, 'agent.md'), 'utf8')).toBe('规范\n');
 });

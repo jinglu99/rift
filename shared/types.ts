@@ -235,6 +235,12 @@ export type Info = {
   addresses?: DeviceAddress[] | null;
 };
 
+// One repository of a project group a task works in, and the branch its worktree started from.
+export type TaskRepo = {
+  name: string;
+  base?: string;
+};
+
 export type Task = {
   id: string;
   title: string;
@@ -273,6 +279,10 @@ export type Task = {
   context_max_tokens?: number;
   // When its creator pinned it to the top of task lists (decision 0130); absent when it is not pinned.
   pinned_at?: string;
+  // The branch the worktree's branch started from; empty means the project's HEAD.
+  worktree_base?: string;
+  // The repositories with a worktree in workdir when worktree_of is a project group (decision 0138).
+  worktree_repos?: TaskRepo[];
 };
 
 export type Event = {
@@ -373,12 +383,32 @@ export type CreateTaskRequest = {
   worktree?: NewWorktree;
 };
 
+// An empty base is the repository's default branch.
+export type NewWorktreeRepo = {
+  name: string;
+  base?: string;
+  carry_changes?: boolean;
+};
+
+// Whether one repository of a project group can get a worktree, and from where by default.
+export type WorktreeRepoOption = {
+  name: string;
+  reason?: string;
+  current?: string;
+  base?: string;
+  has_changes: boolean;
+  // The repository lacks the group's default branch, so base is another one.
+  no_default?: boolean;
+};
+
 export type NewWorktree = {
   branch: string;
   // Local or remote-tracking branch (such as origin/dev) the new branch starts from; empty is HEAD.
   base?: string;
   // Only when base is empty or the current branch.
   carry_changes?: boolean;
+  // The repositories of a project group; none means every one that can.
+  repos?: NewWorktreeRepo[];
 };
 
 export type WorktreeOptions = {
@@ -390,6 +420,8 @@ export type WorktreeOptions = {
   branches?: string[];
   has_changes: boolean;
   root?: string;
+  // A project group's repositories; current, branches and has_changes are not used then.
+  repos?: WorktreeRepoOption[];
 };
 
 export type SendMessageRequest = {
@@ -578,21 +610,39 @@ export type SetTaskProviderRequest = {
 };
 
 // Where a task's folder stands in git; all empty outside a repository.
+export type RepoGit = {
+  name: string;
+  branch?: string;
+  commit?: string;
+};
+
 export type TaskGit = {
   branch?: string;
   // Set instead of branch when HEAD is on none.
   commit?: string;
   worktree: boolean;
+  // Each repository of a project group's task instead.
+  repos?: RepoGit[];
+};
+
+export type RepoWorktreeStatus = {
+  name: string;
+  has_changes: boolean;
+  branch_merged: boolean;
 };
 
 export type WorktreeStatus = {
   exists: boolean;
   has_changes: boolean;
   branch?: string;
-  // The branch is part of the project's HEAD and goes with the worktree.
+  // The branch is part of the project's HEAD, origin's main branch or the one it started from: it goes with the worktree.
   branch_merged: boolean;
   // Why the worktree cannot be deleted now.
   blocker?: string;
+  // Each repository of a project group's task; has_changes and branch_merged then sum them up.
+  repos?: RepoWorktreeStatus[];
+  // What else is in a project group task's folder, neither a repository nor a link to the group.
+  extra_files?: string[];
 };
 
 export type FolderState = 'deleted' | 'kept' | 'failed';
@@ -672,6 +722,30 @@ export type ProjectGroup = {
 };
 
 // Project is an allowlisted directory with its settings (decision 0040).
+export type RepoState = 'ready' | 'cloning' | 'failed';
+
+// url and error are only there until the repository is ready.
+export type ProjectRepo = {
+  name: string;
+  state: RepoState;
+  url?: string;
+  error?: string;
+};
+
+// Downloads repositories into the project group at path; without path the folder name in parent becomes a new group.
+export type AddReposRequest = {
+  path?: string;
+  parent?: string;
+  name?: string;
+  default_branch?: string;
+  urls: string[];
+};
+
+export type RemoveRepoRequest = {
+  path: string;
+  name: string;
+};
+
 export type Project = {
   path: string;
   name: string;
@@ -684,6 +758,11 @@ export type Project = {
   repo_dir?: string;
   // Absent from a riftd that does not know it, which counts as auto.
   group?: ProjectGroup;
+  // A project group: a folder that is no repository itself and holds several (decision 0138).
+  multi_repo?: boolean;
+  repos?: ProjectRepo[];
+  // The branch a project group's new worktrees start from where a repository has it.
+  default_branch?: string;
 };
 
 // An empty name restores the default.
@@ -712,6 +791,7 @@ export type UpdateProjectRequest = {
   agent_startup_env?: Partial<Record<AgentKind, AgentStartupEnv>>;
   // Left out, the project keeps the group it has.
   group?: ProjectGroup;
+  default_branch?: string;
 };
 
 export type WorkdirRequest = {

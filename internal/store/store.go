@@ -4,6 +4,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -82,6 +83,8 @@ var migrations = []string{
 	ALTER TABLE tasks ADD COLUMN fork_init INTEGER NOT NULL DEFAULT 0;
 	CREATE TABLE kept_dirs (path TEXT PRIMARY KEY, maker TEXT NOT NULL DEFAULT '');`,
 	secureEventText,
+	`ALTER TABLE tasks ADD COLUMN worktree_base TEXT NOT NULL DEFAULT '';
+	ALTER TABLE tasks ADD COLUMN worktree_repos TEXT NOT NULL DEFAULT '';`,
 }
 
 const (
@@ -156,14 +159,37 @@ func migrate(ctx context.Context, db *sql.DB, migrations []string, program strin
 
 func (s *Store) stamp() string { return s.now().UTC().Format(time.RFC3339Nano) }
 
-const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived, plan_mode, created_by, created_by_name, chat, agent_device_id, provider_id, effort, forked_from_task_id, forked_from_seq, worktree_of, branch, context_tokens, context_max_tokens, agent_home, pinned_at`
+const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived, plan_mode, created_by, created_by_name, chat, agent_device_id, provider_id, effort, forked_from_task_id, forked_from_seq, worktree_of, branch, context_tokens, context_max_tokens, agent_home, pinned_at, worktree_base, worktree_repos`
 
 // taskFields are t's fields in taskCols order, for scanning and inserting.
 func taskFields(t *protocol.Task) []any {
 	return []any{&t.ID, &t.Title, &t.Agent, &t.Workdir, &t.PermissionMode, &t.Status, &t.AgentSessionID,
 		&t.Model, &t.CreatedAt, &t.UpdatedAt, &t.LastSeq, &t.LastError, &t.Archived, &t.PlanMode, &t.CreatedBy, &t.CreatedByName, &t.Chat,
 		&t.AgentDeviceID, &t.ProviderID, &t.Effort, &t.ForkedFromTaskID, &t.ForkedFromSeq, &t.WorktreeOf, &t.Branch,
-		&t.ContextTokens, &t.ContextMaxTokens, &t.AgentHome, &t.PinnedAt}
+		&t.ContextTokens, &t.ContextMaxTokens, &t.AgentHome, &t.PinnedAt,
+		&t.WorktreeBase, &taskRepos{&t.WorktreeRepos}}
+}
+
+// taskRepos stores a task's repositories as JSON in one column, empty when it has none.
+type taskRepos struct{ list *[]protocol.TaskRepo }
+
+func (r taskRepos) Value() (driver.Value, error) {
+	if len(*r.list) == 0 {
+		return "", nil
+	}
+	b, err := json.Marshal(*r.list)
+	return string(b), err
+}
+
+func (r *taskRepos) Scan(v any) error {
+	s, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("worktree_repos is a %T", v)
+	}
+	if s == "" {
+		return nil
+	}
+	return json.Unmarshal([]byte(s), r.list)
 }
 
 func scanTask(row interface{ Scan(...any) error }) (protocol.Task, error) {

@@ -58,6 +58,10 @@ type Task struct {
 	// WorktreeOf is the project a task in a riftd-made git worktree belongs to; Branch is the worktree's branch.
 	WorktreeOf string `json:"worktree_of,omitempty"`
 	Branch     string `json:"branch,omitempty"`
+	// WorktreeBase is the branch Branch started from; empty means the project's HEAD, or a task older than the field.
+	WorktreeBase string `json:"worktree_base,omitempty"`
+	// WorktreeRepos are the repositories with a worktree in Workdir when WorktreeOf is a project group (decision 0138).
+	WorktreeRepos []TaskRepo `json:"worktree_repos,omitempty"`
 	// ContextTokens of ContextMaxTokens is the context the agent used when its last turn ended; 0 means not known.
 	ContextTokens    int64 `json:"context_tokens,omitempty"`
 	ContextMaxTokens int64 `json:"context_max_tokens,omitempty"`
@@ -65,6 +69,12 @@ type Task struct {
 	AgentHome string `json:"-"`
 	// PinnedAt is when the task's creator pinned it to the top of task lists; empty means not pinned (decision 0130).
 	PinnedAt string `json:"pinned_at,omitempty"`
+}
+
+// TaskRepo is one repository of a project group a task works in: its folder name, and the branch its worktree started from.
+type TaskRepo struct {
+	Name string `json:"name"`
+	Base string `json:"base,omitempty"`
 }
 
 type EventType string
@@ -279,6 +289,26 @@ type NewWorktree struct {
 	Base string `json:"base,omitempty"`
 	// CarryChanges copies the project's uncommitted changes; only when Base is empty or the current branch.
 	CarryChanges bool `json:"carry_changes,omitempty"`
+	// Repos picks the repositories of a project group; none means every one that can, each from its default branch.
+	Repos []NewWorktreeRepo `json:"repos,omitempty"`
+}
+
+// NewWorktreeRepo is one repository of a project group to make a worktree of; an empty Base is its default branch.
+type NewWorktreeRepo struct {
+	Name         string `json:"name"`
+	Base         string `json:"base,omitempty"`
+	CarryChanges bool   `json:"carry_changes,omitempty"`
+}
+
+// WorktreeRepoOption says whether one repository of a project group can get a worktree, and from where by default.
+type WorktreeRepoOption struct {
+	Name       string `json:"name"`
+	Reason     string `json:"reason,omitempty"`
+	Current    string `json:"current,omitempty"`
+	Base       string `json:"base,omitempty"`
+	HasChanges bool   `json:"has_changes"`
+	// NoDefault means the repository lacks the group's default branch, so Base is another one.
+	NoDefault bool `json:"no_default,omitempty"`
 }
 
 // WorktreeOptions says whether a new task in a project can get a new worktree (GET /v1/worktree-options).
@@ -293,6 +323,8 @@ type WorktreeOptions struct {
 	HasChanges bool     `json:"has_changes"`
 	// Root is the folder the worktree will be made under.
 	Root string `json:"root,omitempty"`
+	// Repos lists a project group's repositories; Current, Branches and HasChanges are not used then.
+	Repos []WorktreeRepoOption `json:"repos,omitempty"`
 }
 
 type SendMessageRequest struct {
@@ -378,6 +410,15 @@ type TaskGit struct {
 	Commit string `json:"commit,omitempty"`
 	// Worktree means the folder is in a linked worktree, whoever made it.
 	Worktree bool `json:"worktree"`
+	// Repos says it for each repository of a project group's task instead.
+	Repos []RepoGit `json:"repos,omitempty"`
+}
+
+// RepoGit is the branch, or else the commit, one repository of a project group's task is on now.
+type RepoGit struct {
+	Name   string `json:"name"`
+	Branch string `json:"branch,omitempty"`
+	Commit string `json:"commit,omitempty"`
 }
 
 // WorktreeStatus is what deleting a worktree task's worktree would lose (GET /v1/tasks/{id}/worktree-status).
@@ -385,10 +426,22 @@ type WorktreeStatus struct {
 	Exists     bool   `json:"exists"`
 	HasChanges bool   `json:"has_changes"`
 	Branch     string `json:"branch,omitempty"`
-	// BranchMerged means the branch is part of the project's HEAD and goes with the worktree.
+	// BranchMerged means the branch is part of the project's HEAD, of origin's main branch or of the branch it started
+	// from, and goes with the worktree.
 	BranchMerged bool `json:"branch_merged"`
 	// Blocker says why the worktree cannot be deleted now.
 	Blocker string `json:"blocker,omitempty"`
+	// Repos says it for each repository of a project group's task; HasChanges and BranchMerged then sum them up.
+	Repos []RepoWorktreeStatus `json:"repos,omitempty"`
+	// ExtraFiles are what else is in a project group task's folder, neither a repository nor a link to the group.
+	ExtraFiles []string `json:"extra_files,omitempty"`
+}
+
+// RepoWorktreeStatus is what deleting one repository's worktree would lose.
+type RepoWorktreeStatus struct {
+	Name         string `json:"name"`
+	HasChanges   bool   `json:"has_changes"`
+	BranchMerged bool   `json:"branch_merged"`
 }
 
 // FolderState is what became of a folder when its task was deleted.
@@ -512,6 +565,44 @@ type Project struct {
 	Repo    string       `json:"repo,omitempty"`
 	RepoDir string       `json:"repo_dir,omitempty"`
 	Group   ProjectGroup `json:"group"`
+	// MultiRepo marks a project group: a folder that is no repository itself and holds several (decision 0138).
+	MultiRepo bool          `json:"multi_repo,omitempty"`
+	Repos     []ProjectRepo `json:"repos,omitempty"`
+	// DefaultBranch is the branch a project group's new worktrees start from where a repository has it.
+	DefaultBranch string `json:"default_branch,omitempty"`
+}
+
+// RepoState is how far a project group's repository is.
+type RepoState string
+
+const (
+	RepoReady   RepoState = "ready"
+	RepoCloning RepoState = "cloning"
+	RepoFailed  RepoState = "failed"
+)
+
+// ProjectRepo is a repository of a project group; URL and Error are only there until it is ready.
+type ProjectRepo struct {
+	Name  string    `json:"name"`
+	State RepoState `json:"state"`
+	URL   string    `json:"url,omitempty"`
+	Error string    `json:"error,omitempty"`
+}
+
+// AddReposRequest clones repositories into the project group at Path (POST /v1/project-repos). Without Path a new group
+// is made first: the folder Name in Parent, which when empty is riftd's own place for them.
+type AddReposRequest struct {
+	Path          string   `json:"path,omitempty"`
+	Parent        string   `json:"parent,omitempty"`
+	Name          string   `json:"name,omitempty"`
+	DefaultBranch string   `json:"default_branch,omitempty"`
+	URLs          []string `json:"urls"`
+}
+
+// RemoveRepoRequest drops a repository that is not downloaded yet (DELETE /v1/project-repos).
+type RemoveRepoRequest struct {
+	Path string `json:"path"`
+	Name string `json:"name"`
 }
 
 // ChatRoot is where this device makes new chat folders; Default is true when the settings name none.
@@ -537,13 +628,14 @@ type SetWorktreeRootRequest struct {
 }
 
 // UpdateProjectRequest replaces a project's settings; an empty Name restores the default.
-// A nil AgentStartupEnv or Group keeps what the project has, since older clients send neither.
+// A nil AgentStartupEnv, Group or DefaultBranch keeps what the project has, since older clients send neither.
 type UpdateProjectRequest struct {
 	Path            string                        `json:"path"`
 	Name            string                        `json:"name"`
 	InitScript      string                        `json:"init_script"`
 	AgentStartupEnv map[AgentKind]AgentStartupEnv `json:"agent_startup_env,omitempty"`
 	Group           *ProjectGroup                 `json:"group,omitempty"`
+	DefaultBranch   *string                       `json:"default_branch,omitempty"`
 }
 
 type WorkdirRequest struct {

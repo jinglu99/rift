@@ -83,6 +83,38 @@ describe('routes', () => {
       },
     ],
     [
+      "a project group's default branch, also when it is cleared",
+      routes.updateProject('', {
+        path: '/srv/a',
+        name: '',
+        init_script: '',
+        default_branch: '',
+      }),
+      {
+        method: 'PUT',
+        path: '/v1/projects',
+        body: { path: '/srv/a', name: '', init_script: '', default_branch: '' },
+      },
+    ],
+    [
+      'a new project group on another device',
+      routes.addRepos('n/1', { name: 'dev', urls: ['git@h:a/b'] }),
+      {
+        method: 'POST',
+        path: '/v1/devices/n%2F1/v1/project-repos',
+        body: { name: 'dev', urls: ['git@h:a/b'] },
+      },
+    ],
+    [
+      'a repository that is not to be downloaded after all',
+      routes.removeRepo('', { path: '/srv/dev', name: 'b' }),
+      {
+        method: 'DELETE',
+        path: '/v1/project-repos',
+        body: { path: '/srv/dev', name: 'b' },
+      },
+    ],
+    [
       'folders from the home of another device',
       routes.folders('n/1', ''),
       { method: 'GET', path: '/v1/devices/n%2F1/v1/folders' },

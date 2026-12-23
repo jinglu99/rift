@@ -48,6 +48,9 @@ const rift: Rift = {
   projects: (device) => ipcRenderer.invoke('riftd:projects', device),
   updateProject: (device, req) =>
     ipcRenderer.invoke('riftd:update-project', device, req),
+  addRepos: (device, req) => ipcRenderer.invoke('riftd:add-repos', device, req),
+  removeRepo: (device, req) =>
+    ipcRenderer.invoke('riftd:remove-repo', device, req),
   deviceAgentEnv: (device) =>
     ipcRenderer.invoke('riftd:device-agent-env', device),
   setDeviceAgentEnv: (device, req) =>

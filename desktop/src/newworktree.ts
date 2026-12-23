@@ -1,5 +1,6 @@
 import type {
   NewWorktree,
+  RepoWorktreeStatus,
   WorktreeOptions,
   WorktreeStatus,
 } from '../../shared/types';
@@ -51,6 +52,7 @@ export function worktreeArchiveNote(
   if (!st) return why ? `目录会留着：${why}` : '正在检查这个目录…';
   if (st.blocker) return st.blocker;
   if (!st.exists) return 'worktree 目录已经不在了。';
+  if (st.repos) return groupArchiveNote(st, st.repos);
   const parts: string[] = [];
   if (st.has_changes) parts.push('里面有未提交的改动，删除后找不回。');
   if (st.branch)
@@ -58,6 +60,34 @@ export function worktreeArchiveNote(
       st.branch_merged
         ? `分支 ${st.branch} 已经合并，会一起删除。`
         : `分支 ${st.branch} 还没合并，会保留。`,
+    );
+  return parts.join('');
+}
+
+// The same for a project group's task, naming the repositories where something is lost or stays.
+function groupArchiveNote(
+  st: WorktreeStatus,
+  repos: RepoWorktreeStatus[],
+): string {
+  const parts: string[] = [];
+  const names = (list: RepoWorktreeStatus[]) =>
+    list.map((r) => r.name).join('、');
+  const changed = repos.filter((r) => r.has_changes);
+  const kept = repos.filter((r) => !r.branch_merged);
+  if (changed.length)
+    parts.push(
+      `${changed.length} 个仓库有未提交的改动，删除后找不回：${names(changed)}。`,
+    );
+  if (st.extra_files?.length)
+    parts.push(`这些不属于任何仓库，也会删除：${st.extra_files.join('、')}。`);
+  if (kept.length)
+    parts.push(
+      `${kept.length} 个仓库的分支 ${st.branch ?? ''} 还没合并，会保留：${names(kept)}。`,
+    );
+  const gone = repos.length - kept.length;
+  if (gone)
+    parts.push(
+      `${kept.length ? '其余 ' : ''}${gone} 个仓库的分支没有新提交或已经合并，会一起删除。`,
     );
   return parts.join('');
 }

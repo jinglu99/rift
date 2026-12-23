@@ -21,7 +21,10 @@ const (
 // projectRepo is the git repository a project is in and where in it, as last read.
 type projectRepo struct {
 	remote, dir string
-	expires     time.Time
+	// repos are the repositories in a folder that is in none itself; inRepo tells such a folder from an empty one.
+	repos   []string
+	inRepo  bool
+	expires time.Time
 	// reading is there while git is asked, and closed once its time is up: a git that cannot be ended, as on a network
 	// disk that is gone, must not hold up every list from then on.
 	reading <-chan struct{}
@@ -54,6 +57,7 @@ func (m *Manager) addRepos(list []protocol.Project) {
 	for i := range list {
 		r := m.repoCache[list[i].Path]
 		list[i].Repo, list[i].RepoDir = r.remote, r.dir
+		m.addGroupRepos(&list[i], r)
 	}
 }
 
@@ -75,7 +79,7 @@ func (m *Manager) startRead(dir string, r *projectRepo, slots chan struct{}) {
 		m.repoMu.Lock()
 		defer m.repoMu.Unlock()
 		if answered {
-			r.remote, r.dir = got.remote, got.dir
+			r.remote, r.dir, r.repos, r.inRepo = got.remote, got.dir, got.repos, got.inRepo
 		}
 		r.reading = nil
 	}()
@@ -89,18 +93,18 @@ func readRepo(ctx context.Context, dir string) (repo projectRepo, answered bool)
 		return projectRepo{}, false
 	}
 	if !inRepo(real) {
-		return projectRepo{}, true
+		return projectRepo{repos: reposIn(real)}, true
 	}
 	url, err := git(ctx, dir, nil, "config", "--get", "remote.origin.url")
 	remote := normalizeRemote(url)
 	if err != nil || remote == "" {
-		return projectRepo{}, ctx.Err() == nil
+		return projectRepo{inRepo: true}, ctx.Err() == nil
 	}
 	prefix, err := git(ctx, dir, nil, "rev-parse", "--show-prefix")
 	if err != nil {
-		return projectRepo{}, ctx.Err() == nil
+		return projectRepo{inRepo: true}, ctx.Err() == nil
 	}
-	return projectRepo{remote: remote, dir: strings.TrimSuffix(prefix, "/")}, true
+	return projectRepo{inRepo: true, remote: remote, dir: strings.TrimSuffix(prefix, "/")}, true
 }
 
 // inRepo looks for a repository without git: on a Mac without the developer tools, each call of git opens a dialog

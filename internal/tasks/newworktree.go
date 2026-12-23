@@ -24,6 +24,10 @@ func (m *Manager) WorktreeOptions(ctx context.Context, by Creator, workdir strin
 		return protocol.WorktreeOptions{}, &UserError{"这个目录不在允许的工作目录里：" + workdir}
 	}
 	opts := protocol.WorktreeOptions{DefaultBranch: "rift/" + randHex(3), Root: m.worktreeRoot()}
+	if repos, ok := m.groupRepos(workdir); ok {
+		m.groupOptions(ctx, by, workdir, repos, &opts)
+		return opts, nil
+	}
 	if opts.Reason = m.worktreeRefusalIn(ctx, by, workdir); opts.Reason != "" {
 		return opts, nil
 	}
@@ -40,14 +44,35 @@ func (m *Manager) WorktreeOptions(ctx context.Context, by Creator, workdir strin
 
 // worktreePlan is a checked request for a new worktree, made once the task is sure to be created.
 type worktreePlan struct {
-	project, dir, branch, start string
-	carry                       bool
+	project, dir, branch, base, start string
+	carry                             bool
+	// repos are the ones to make worktrees of when project is a project group; base, start and carry are theirs then.
+	repos []repoPlan
+}
+
+// makeWorktree makes what p plans; undoWorktree takes it back.
+func makeWorktree(ctx context.Context, p worktreePlan) error {
+	if len(p.repos) > 0 {
+		return makeGroupWorktree(ctx, p)
+	}
+	return addWorktree(ctx, p.project, p.dir, p.branch, p.start, p.carry)
+}
+
+func undoWorktree(p worktreePlan) {
+	if len(p.repos) > 0 {
+		undoGroupWorktree(p)
+		return
+	}
+	removeWorktree(context.Background(), p.project, p.dir, p.branch)
 }
 
 // planWorktree checks a new task's worktree request against the project in workdir.
 func (m *Manager) planWorktree(ctx context.Context, by Creator, workdir string, wt protocol.NewWorktree) (worktreePlan, error) {
 	if by.UserID != "" {
 		return worktreePlan{}, ErrWorktreeOwnerOnly
+	}
+	if repos, ok := m.groupRepos(workdir); ok {
+		return m.planGroupWorktree(ctx, by, workdir, repos, wt)
 	}
 	if reason := m.worktreeRefusalIn(ctx, by, workdir); reason != "" {
 		return worktreePlan{}, &UserError{reason}
@@ -66,5 +91,5 @@ func (m *Manager) planWorktree(ctx context.Context, by Creator, workdir string, 
 		}
 	}
 	return worktreePlan{project: workdir, dir: worktreeDir(m.worktreeRoot(), workdir, wt.Branch), branch: wt.Branch,
-		start: start, carry: wt.CarryChanges}, nil
+		base: wt.Base, start: start, carry: wt.CarryChanges}, nil
 }

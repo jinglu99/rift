@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"rift/internal/protocol"
@@ -40,7 +41,7 @@ func TestArchiveDeletesAMergedWorktree(t *testing.T) {
 	ctx := context.Background()
 	task := e.worktreeTask(t, "rift/m")
 	st, err := e.m.WorktreeStatus(ctx, task.ID)
-	if err != nil || st != (protocol.WorktreeStatus{Exists: true, Branch: "rift/m", BranchMerged: true}) {
+	if err != nil || !reflect.DeepEqual(st, protocol.WorktreeStatus{Exists: true, Branch: "rift/m", BranchMerged: true}) {
 		t.Fatalf("status = %+v %v", st, err)
 	}
 	got, err := e.m.ArchiveWithWorktree(ctx, task.ID)

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { PageHead } from './PageHead';
 import { categoryDesc } from './settingsnav';
 import { sortDevices } from '../../shared/devices';
@@ -16,7 +16,10 @@ import { isWeb } from './platform';
 import { FolderPicker } from './FolderPicker';
 import { Icon } from './Icon';
 import { Menu } from './Menu';
+import { groupLabel } from './groupworktree';
+import { NewGroupDialog } from './NewGroupDialog';
 import { groupSetting } from './projectgroup';
+import { ProjectRepos, useDownloads } from './ProjectRepos';
 import { ProjectIcon } from './ProjectIcon';
 import { hiddenKey } from './hidden';
 
@@ -63,6 +66,9 @@ export function ProjectsSection(props: {
   const [picking, setPicking] = useState<{ id: string; name: string } | null>(
     null,
   );
+  const [grouping, setGrouping] = useState<{ id: string; name: string } | null>(
+    null,
+  );
   const addAt = async (device: string, path: string) => {
     const r = await window.rift.addWorkdirAt(device, path);
     if (!r.ok) return r.error;
@@ -86,10 +92,21 @@ export function ProjectsSection(props: {
     <section aria-label="项目">
       <PageHead title="项目" desc={categoryDesc('projects', web)}>
         {!web && (
-          <button className="btn secondary" onClick={() => void add()}>
-            <Icon name="plus" size={14} />
-            添加项目…
-          </button>
+          <>
+            <button
+              className="btn secondary"
+              onClick={() =>
+                setGrouping({ id: '', name: props.info?.name ?? '本机' })
+              }
+            >
+              <Icon name="plus" size={14} />
+              新建项目组…
+            </button>
+            <button className="btn secondary" onClick={() => void add()}>
+              <Icon name="plus" size={14} />
+              添加项目…
+            </button>
+          </>
         )}
       </PageHead>
       {error && (
@@ -128,6 +145,9 @@ export function ProjectsSection(props: {
                     <>
                       <ProjectIcon name={p.name} size={22} />
                       <span>{labels.get(p.path)}</span>
+                      {p.multi_repo && (
+                        <span className="meta">{groupLabel(p)}</span>
+                      )}
                       <span className="path grow">{p.path}</span>
                       <Icon name="chevron" size={12} />
                     </>
@@ -177,13 +197,38 @@ export function ProjectsSection(props: {
                   <span className="grow">添加项目…</span>
                 </button>
               )}
+              {g.id && g.online && g.mine && (
+                <button
+                  className="gr prow"
+                  aria-label={`在 ${g.name} 上新建项目组`}
+                  onClick={() => setGrouping({ id: g.id, name: g.name })}
+                >
+                  <Icon name="plus" size={14} />
+                  <span className="grow">新建项目组…</span>
+                </button>
+              )}
             </div>
           </div>
         );
       })}
       <div className="gh-note">
-        添加、移除项目和修改名称、初始化脚本，都可以在这里给任意一台自己的设备做。移除只取消登记，不删除那台设备上的文件。
+        一个文件夹里直接放着几个 git
+        仓库时，添加它就是项目组。添加、移除项目和修改名称、初始化脚本，都可以在这里给任意一台自己的设备做。移除只取消登记，不删除那台设备上的文件。
       </div>
+      {grouping && (
+        <NewGroupDialog
+          device={grouping.id}
+          deviceName={grouping.name}
+          onCreated={(p) => {
+            const { id } = grouping;
+            setGrouping(null);
+            void props
+              .onProjects(id)
+              .then(() => props.onOpen({ device: id, path: p.path }));
+          }}
+          onCancel={() => setGrouping(null)}
+        />
+      )}
       {picking && (
         <FolderPicker
           device={picking.id}
@@ -212,6 +257,7 @@ export function ProjectSettings(props: {
   const { project, device } = props;
   const local = device === '';
   const [name, setName] = useState(project.default_name ? '' : project.name);
+  const [branch, setBranch] = useState(project.default_branch ?? '');
   const [script, setScript] = useState(project.init_script ?? '');
   const [agentEnv, setAgentEnv] = useState<
     Partial<Record<AgentKind, AgentStartupEnv>>
@@ -236,6 +282,9 @@ export function ProjectSettings(props: {
       setSaved(false);
     },
   });
+  const { onProjects } = props;
+  const reload = useCallback(() => onProjects(device), [onProjects, device]);
+  useDownloads(project, reload);
   const fallback = baseName(project.path);
   const shown = name.trim() || fallback;
 
@@ -249,6 +298,7 @@ export function ProjectSettings(props: {
       init_script: script,
       agent_startup_env: agentEnv,
       ...(group ? { group } : {}),
+      ...(project.multi_repo ? { default_branch: branch } : {}),
     });
     setBusy(false);
     if (!r.ok) {
@@ -257,6 +307,7 @@ export function ProjectSettings(props: {
     }
     setName(r.data.default_name ? '' : r.data.name);
     setAgentEnv(r.data.agent_startup_env ?? {});
+    setBranch(r.data.default_branch ?? '');
     setSaved(true);
     await props.onProjects(device);
     setGroup(undefined);
@@ -357,6 +408,34 @@ export function ProjectSettings(props: {
               />
             )}
           </div>
+          {project.multi_repo && (
+            <>
+              <ProjectRepos
+                project={project}
+                device={device}
+                onChanged={reload}
+              />
+              <div className="pfield">
+                <label htmlFor="project-branch">默认分支</label>
+                <input
+                  id="project-branch"
+                  className="inp mono"
+                  value={branch}
+                  spellCheck={false}
+                  placeholder="不填就用每个仓库的主分支"
+                  onChange={(e) => {
+                    setBranch(e.target.value);
+                    setSaved(false);
+                  }}
+                />
+                <div className="meta">
+                  新任务的 worktree
+                  默认从这个分支开始，新建任务时还能按仓库改。优先用远端的，比如填
+                  master 就从 origin/master 开始。
+                </div>
+              </div>
+            </>
+          )}
           <div className="pfield">
             <label htmlFor="project-script">初始化脚本</label>
             <textarea

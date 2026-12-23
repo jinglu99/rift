@@ -50,6 +50,8 @@ import type {
   TaskSearchHit,
   TestAgentEnvRequest,
   TestAgentEnvResponse,
+  AddReposRequest,
+  RemoveRepoRequest,
   UpdateProjectRequest,
   FolderList,
 } from '../../shared/types';
@@ -120,6 +122,10 @@ export type Rift = {
     device: string,
     req: UpdateProjectRequest,
   ): Promise<Reply<Project>>;
+  // Downloads repositories into a project group there, making the group first when req names none (decision 0138).
+  addRepos(device: string, req: AddReposRequest): Promise<Reply<Project>>;
+  // Stops or forgets one that is not downloaded.
+  removeRepo(device: string, req: RemoveRepoRequest): Promise<Reply<Project>>;
   deviceAgentEnv(device: string): Promise<Reply<DeviceAgentEnv>>;
   setDeviceAgentEnv(
     device: string,

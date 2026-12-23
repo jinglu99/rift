@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"rift/internal/protocol"
@@ -15,7 +16,7 @@ func TestGitTellsTheBranchTheFolderIsOnNow(t *testing.T) {
 	ctx := context.Background()
 	want := func(id string, w protocol.TaskGit) {
 		t.Helper()
-		if got, err := e.m.Git(ctx, id); err != nil || got != w {
+		if got, err := e.m.Git(ctx, id); err != nil || !reflect.DeepEqual(got, w) {
 			t.Fatalf("git = %+v %v, want %+v", got, err, w)
 		}
 	}
@@ -50,7 +51,7 @@ func TestGitOfAProjectFolderInsideARepository(t *testing.T) {
 	e := setup(t)
 	gitRepo(t, filepath.Dir(e.workdir))
 	task := e.create(t, protocol.PermissionAsk, "一")
-	if got, err := e.m.Git(context.Background(), task.ID); err != nil || got != (protocol.TaskGit{Branch: "main"}) {
+	if got, err := e.m.Git(context.Background(), task.ID); err != nil || !reflect.DeepEqual(got, protocol.TaskGit{Branch: "main"}) {
 		t.Fatalf("git in a subfolder = %+v %v", got, err)
 	}
 }
@@ -59,7 +60,7 @@ func TestGitOutsideARepositoryAndOutsideProjects(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
 	task := e.create(t, protocol.PermissionAsk, "一")
-	if got, err := e.m.Git(ctx, task.ID); err != nil || got != (protocol.TaskGit{}) {
+	if got, err := e.m.Git(ctx, task.ID); err != nil || !reflect.DeepEqual(got, protocol.TaskGit{}) {
 		t.Fatalf("git without a repository = %+v %v", got, err)
 	}
 	if _, err := e.m.Git(ctx, "t_none"); !errors.Is(err, ErrNotFound) {

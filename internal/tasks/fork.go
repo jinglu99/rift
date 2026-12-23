@@ -56,6 +56,9 @@ func (m *Manager) worktreeRefusal(ctx context.Context, by Creator, src protocol.
 	if src.Chat {
 		return "对话不能新建 worktree"
 	}
+	if _, group := m.groupRepos(src.Workdir); group || len(src.WorktreeRepos) > 0 {
+		return "项目组的任务暂时不能分叉到新的 worktree"
+	}
 	return m.worktreeRefusalIn(ctx, by, src.Workdir)
 }
 
@@ -144,6 +147,7 @@ func (m *Manager) Fork(ctx context.Context, by Creator, id string, req protocol.
 		PermissionMode: src.PermissionMode, Status: protocol.TaskIdle, AgentSessionID: newUUID(), Model: src.Model,
 		CreatedBy: by.UserID, CreatedByName: by.Name, ProviderID: src.ProviderID, Effort: src.Effort,
 		ForkedFromTaskID: src.ID, ForkedFromSeq: req.AtSeq, WorktreeOf: src.WorktreeOf, Branch: src.Branch, Chat: src.Chat,
+		WorktreeBase: src.WorktreeBase, WorktreeRepos: src.WorktreeRepos,
 	}}
 	undo := func() {}
 	if wt := req.Worktree; wt != nil {
@@ -156,7 +160,7 @@ func (m *Manager) Fork(ctx context.Context, by Creator, id string, req protocol.
 			return abandon(err)
 		}
 		undo = func() { removeWorktree(context.Background(), src.Workdir, dir, wt.Branch) }
-		f.t.Workdir, f.t.WorktreeOf, f.t.Branch, f.forkInit = dir, project, wt.Branch, true
+		f.t.Workdir, f.t.WorktreeOf, f.t.Branch, f.t.WorktreeBase, f.forkInit = dir, project, wt.Branch, "", true
 	}
 	copies, err := m.copyAttachments(ctx, src.ID, f.t.ID, events[:indexOf(events, req.AtSeq)+1])
 	if err != nil {

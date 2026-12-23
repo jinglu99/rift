@@ -222,26 +222,37 @@ func worktreeRegistered(ctx context.Context, project, dir string) (bool, error) 
 	return false, nil
 }
 
-// realOrClean resolves the links in p, or in the folder above when p itself is gone.
+// realOrClean resolves the links in p, or in the nearest folder above that is still there.
 func realOrClean(p string) string {
 	if r, err := filepath.EvalSymlinks(p); err == nil {
 		return r
 	}
-	if up, err := filepath.EvalSymlinks(filepath.Dir(p)); err == nil {
-		return filepath.Join(up, filepath.Base(p))
+	if up := filepath.Dir(p); up != p {
+		return filepath.Join(realOrClean(up), filepath.Base(p))
 	}
-	return filepath.Clean(p)
+	return p
 }
 
-// branchMerged reports whether branch is already part of project's HEAD, so git branch -d will delete it.
-func branchMerged(ctx context.Context, project, branch string) bool {
-	_, err := git(ctx, project, nil, "merge-base", "--is-ancestor", "refs/heads/"+branch, "HEAD")
-	return err == nil
+// branchMerged reports whether deleting branch loses nothing: it is part of project's HEAD, of origin's main branch, or
+// of base, the branch it started from. HEAD alone would keep every branch started from an origin the local one is behind.
+func branchMerged(ctx context.Context, project, branch, base string) bool {
+	into := []string{"HEAD", "refs/remotes/origin/HEAD"}
+	if base != "" {
+		if ref, err := resolveBase(ctx, project, base); err == nil {
+			into = append(into, ref)
+		}
+	}
+	for _, ref := range into {
+		if _, err := git(ctx, project, nil, "merge-base", "--is-ancestor", "refs/heads/"+branch, ref); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // dropWorktree removes project's worktree in dir, changes and all, then deletes branch if it is merged. It leaves the
 // project's other worktrees alone: git worktree prune would also take those on a disk that is not connected.
-func dropWorktree(ctx context.Context, project, dir, branch string, keepBranch bool) error {
+func dropWorktree(ctx context.Context, project, dir, branch, base string, keepBranch bool) error {
 	listed, err := worktreeRegistered(ctx, project, dir)
 	if err != nil {
 		return err
@@ -252,9 +263,9 @@ func dropWorktree(ctx context.Context, project, dir, branch string, keepBranch b
 			return err
 		}
 	}
-	if !keepBranch && branch != "" {
-		// -d refuses a branch with commits HEAD does not have, which is what keeps unmerged work.
-		_, _ = git(ctx, project, nil, "branch", "-d", "--", branch)
+	if !keepBranch && branch != "" && branchMerged(ctx, project, branch, base) {
+		// -d would only compare with HEAD. -D still refuses a branch another worktree has checked out.
+		_, _ = git(ctx, project, nil, "branch", "-D", "--", branch)
 	}
 	return nil
 }

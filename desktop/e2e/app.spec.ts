@@ -1437,16 +1437,15 @@ test('a new task can start in its own worktree from a chosen branch, and archivi
     .getByRole('menuitem', { name: '归档' })
     .click();
   const dialog = page.getByRole('alertdialog', { name: '归档「[[pwd]]」？' });
-  await expect(dialog).toContainText('分支 rift/new 还没合并，会保留。');
+  await expect(dialog).toContainText('分支 rift/new 已经合并，会一起删除。');
   await dialog
     .getByRole('checkbox', { name: '同时删除 worktree 目录' })
     .check();
   await dialog.getByRole('button', { name: '归档并删除' }).click();
   await expect(dialog).toHaveCount(0);
   await expect.poll(() => fs.existsSync(dir)).toBe(false);
-  expect(git(workdir, 'branch', '--list', 'rift/new').toString()).toContain(
-    'rift/new',
-  );
+  // Nothing was committed on top of dev, so the branch goes too (decision 0138).
+  expect(git(workdir, 'branch', '--list', 'rift/new').toString()).toBe('');
 });
 
 test('a chat forks straight into a new chat that shares its folder, as /branch does', async () => {

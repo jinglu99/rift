@@ -62,12 +62,27 @@ func (m *Manager) ListFiles(ctx context.Context, id, rel string) (protocol.DirLi
 		e    fs.DirEntry
 		kind protocol.FileKind
 	}
+	// What a project group's task shows of the group itself is behind links that lead out of its own folder.
+	var group *os.Root
+	if gr, err := m.groupRoot(id, clean); err == nil && gr != "" {
+		if group, err = os.OpenRoot(gr); err != nil {
+			return none, fmt.Errorf("open project group: %w", err)
+		}
+		defer group.Close()
+	}
+	behind := func(e fs.DirEntry) (*os.Root, string) {
+		if group != nil && linksTo(filepath.Join(root, e.Name()), filepath.Join(group.Name(), e.Name())) {
+			return group, group.Name()
+		}
+		return r, root
+	}
 	items := make([]item, 0, len(ents))
 	for _, e := range ents {
 		if e.Name() == ".git" {
 			continue
 		}
-		items = append(items, item{e, entryKind(r, root, filepath.Join(clean, e.Name()), e)})
+		er, eroot := behind(e)
+		items = append(items, item{e, entryKind(er, eroot, filepath.Join(clean, e.Name()), e)})
 	}
 	slices.SortFunc(items, func(a, b item) int {
 		if ad, bd := a.kind == protocol.FileDir, b.kind == protocol.FileDir; ad != bd {
@@ -87,7 +102,8 @@ func (m *Manager) ListFiles(ctx context.Context, id, rel string) (protocol.DirLi
 	for _, it := range items {
 		fe := protocol.FileEntry{Name: it.e.Name(), Kind: it.kind}
 		if it.kind == protocol.FileRegular {
-			if info, err := r.Stat(filepath.Join(clean, it.e.Name())); err == nil {
+			er, _ := behind(it.e)
+			if info, err := er.Stat(filepath.Join(clean, it.e.Name())); err == nil {
 				fe.Size = info.Size()
 			}
 		}
@@ -192,6 +208,20 @@ func (m *Manager) browseRoot(snap protocol.Task) (string, error) {
 	return p.Path, nil
 }
 
+// groupRoot is the project group whose content the top folder of a task's worktrees links to; "" anywhere else.
+func (m *Manager) groupRoot(id, clean string) (string, error) {
+	t, err := m.lock(id)
+	if err != nil {
+		return "", err
+	}
+	snap := t.t
+	t.mu.Unlock()
+	if len(snap.WorktreeRepos) == 0 || clean != "." {
+		return "", nil
+	}
+	return filepath.EvalSymlinks(snap.WorktreeOf)
+}
+
 // openInProject resolves rel inside the task's project and opens it through os.Root, so a link swapped
 // in after the check still cannot reach outside the project.
 func (m *Manager) openInProject(id, rel string) (*os.Root, *os.File, string, error) {
@@ -208,6 +238,11 @@ func (m *Manager) openInProject(id, rel string) (*os.Root, *os.File, string, err
 	root, err := m.browseRoot(snap)
 	if err != nil {
 		return nil, nil, "", err
+	}
+	if first, _, _ := strings.Cut(clean, string(filepath.Separator)); len(snap.WorktreeRepos) > 0 && first != "." {
+		if group, err := filepath.EvalSymlinks(snap.WorktreeOf); err == nil && linksTo(filepath.Join(root, first), filepath.Join(group, first)) {
+			root = group
+		}
 	}
 	if err := checkInside(root, clean); err != nil {
 		return nil, nil, "", err

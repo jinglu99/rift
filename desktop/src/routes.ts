@@ -1,5 +1,6 @@
 import { loginBody, serverPath } from './server-routes';
 import type {
+  AddReposRequest,
   AgentKind,
   CreateTaskRequest,
   DeviceAgentEnv,
@@ -10,6 +11,7 @@ import type {
   PermissionMode,
   ProbeProviderRequest,
   ProviderDeviceRoute,
+  RemoveRepoRequest,
   SaveProviderRequest,
   SendMessageRequest,
   TestAgentEnvRequest,
@@ -140,6 +142,16 @@ export const routes = {
         ? { agent_startup_env: req.agent_startup_env }
         : {}),
       ...(req?.group ? { group: req.group } : {}),
+      ...(req?.default_branch !== undefined
+        ? { default_branch: s(req.default_branch) }
+        : {}),
+    }),
+  addRepos: (device: unknown, req: AddReposRequest) =>
+    r('POST', devicePath(s(device), '/v1/project-repos'), req),
+  removeRepo: (device: unknown, req: RemoveRepoRequest) =>
+    r('DELETE', devicePath(s(device), '/v1/project-repos'), {
+      path: s(req?.path),
+      name: s(req?.name),
     }),
   deviceAgentEnv: (device: unknown) =>
     r('GET', devicePath(s(device), '/v1/agent-env')),

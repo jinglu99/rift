@@ -153,3 +153,44 @@ describe('deleteOptions', () => {
     });
   });
 });
+
+describe("a project group's note", () => {
+  const group = (o: Partial<WorktreeStatus>): WorktreeStatus => ({
+    exists: true,
+    has_changes: false,
+    branch: 'rift/x',
+    branch_merged: true,
+    repos: [
+      { name: 'api', has_changes: false, branch_merged: true },
+      { name: 'web', has_changes: false, branch_merged: true },
+    ],
+    ...o,
+  });
+  it('says every branch goes when nothing is lost', () => {
+    expect(worktreeArchiveNote(group({}))).toBe(
+      '2 个仓库的分支没有新提交或已经合并，会一起删除。',
+    );
+  });
+  it('names what is lost and what stays', () => {
+    const note = worktreeArchiveNote(
+      group({
+        has_changes: true,
+        branch_merged: false,
+        repos: [
+          { name: 'api', has_changes: true, branch_merged: true },
+          { name: 'web', has_changes: false, branch_merged: false },
+        ],
+        extra_files: ['notes.txt'],
+      }),
+    );
+    expect(note).toContain('1 个仓库有未提交的改动，删除后找不回：api。');
+    expect(note).toContain('notes.txt');
+    expect(note).toContain('1 个仓库的分支 rift/x 还没合并，会保留：web。');
+    expect(note).toContain('其余 1 个仓库');
+  });
+  it('gives the reason first when it cannot be deleted', () => {
+    expect(worktreeArchiveNote(group({ blocker: '还有任务在用' }))).toBe(
+      '还有任务在用',
+    );
+  });
+});

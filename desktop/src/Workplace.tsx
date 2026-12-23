@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { dirName, type DeviceTask } from '../../shared/state';
 import type { TaskGit } from '../../shared/types';
+import { repoBranch, reposLabel } from './groupworktree';
 import { Icon } from './Icon';
+import { Menu } from './Menu';
 
 // How long after a step the branch is read again: steps often come in bursts.
 const settleMs = 1000;
@@ -49,6 +51,7 @@ export function Workplace(props: {
   onOpen: () => void;
 }) {
   const { task, git } = props;
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const tree = git?.worktree || !!task.worktree_of;
   const kind = task.chat ? '对话文件夹' : tree ? '工作区' : '项目目录';
   return (
@@ -68,6 +71,34 @@ export function Workplace(props: {
         <span className="wp-t">{dirName(task.workdir)}</span>
         {tree && <span className="wp-tag">工作区</span>}
       </button>
+      {!!git?.repos?.length && (
+        <button
+          className="wp-part wp-dir"
+          aria-haspopup="menu"
+          aria-expanded={menu !== null}
+          title="查看每个仓库现在的分支"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setMenu(menu ? null : { x: r.left, y: r.bottom + 4 });
+          }}
+        >
+          <Icon name="branch" size={12} />
+          <span className="wp-t">{reposLabel(git.repos)}</span>
+        </button>
+      )}
+      {menu && !!git?.repos?.length && (
+        <Menu
+          x={menu.x}
+          y={menu.y}
+          label="每个仓库现在的分支，点一下复制"
+          items={git.repos.map((r) => ({
+            label: r.name,
+            path: repoBranch(r),
+            onPick: () => void window.rift.copy(r.branch || r.commit || ''),
+          }))}
+          onClose={() => setMenu(null)}
+        />
+      )}
       {git?.branch && (
         <span className="wp-part" title={`当前分支：${git.branch}`}>
           <Icon name="branch" size={12} />

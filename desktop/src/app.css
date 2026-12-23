@@ -5048,3 +5048,77 @@ input.pv-fi:focus,
     flex-direction: row;
   }
 }
+
+/* Project groups: the repositories of a new task, of a project's settings, and the dialog that makes a group. */
+.nt-repos {
+  max-height: 280px;
+  margin-top: 8px;
+  padding: 6px 10px;
+  overflow: auto;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 8px;
+}
+.nt-repos-h {
+  display: flex;
+  gap: 4px;
+}
+.nt-repo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 32px;
+}
+.nt-repo > .init-opt {
+  margin-top: 0;
+}
+.nt-repo > .init-opt:first-child {
+  flex: 0 1 220px;
+  min-width: 0;
+}
+.nt-repo > .inp {
+  flex: 0 1 200px;
+  height: 26px;
+}
+.nt-wt-f > .btn {
+  align-self: flex-end;
+}
+.dialog.new-group {
+  width: min(520px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+}
+.new-group .pfield {
+  margin-top: 14px;
+}
+.new-group .pfield .inp {
+  flex: none;
+}
+.new-group .form-err {
+  margin: 12px 0 0;
+}
+.repo-list {
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.repo-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+.repo-err {
+  flex-basis: 100%;
+  font: 400 12px/18px var(--font-mono);
+  color: var(--color-error);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.repo-add {
+  flex: none;
+  min-height: 56px;
+}

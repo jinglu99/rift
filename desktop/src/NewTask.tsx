@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { agentHosts } from '../../shared/agentchoice';
 import { sortDevices } from '../../shared/devices';
 import {
@@ -28,6 +28,17 @@ import { newId } from './uuid';
 import { projectLabels, sortProjects } from '../../shared/projects';
 import { CHAT, defaultPick } from '../../shared/chat';
 import { canCarry, worktreeHint, worktreeRequest } from './newworktree';
+import { GroupWorktrees } from './GroupWorktrees';
+import {
+  freshChoice,
+  groupLabel,
+  groupRequest,
+  readChoice,
+  readyRepos,
+  rememberChoice,
+} from './groupworktree';
+import { NewGroupDialog } from './NewGroupDialog';
+import { useDownloads } from './ProjectRepos';
 import type { DeviceTask } from '../../shared/state';
 import type {
   AgentKind,
@@ -89,6 +100,7 @@ function ProjectPicker(props: {
   empty: string;
   onPick: (path: string) => void;
   onAdd?: () => void;
+  onNewGroup?: () => void;
   onManage: () => void;
 }) {
   // Where the list opens: fixed to the window, since the toolbar clips what overflows it.
@@ -186,6 +198,9 @@ function ProjectPicker(props: {
             >
               <ProjectIcon name={p.name} size={16} />
               <span className="slash-name">{labels.get(p.path)}</span>
+              {p.multi_repo && (
+                <span className="slash-hint">{groupLabel(p)}</span>
+              )}
             </div>
           ))}
           {props.onAdd && (
@@ -196,6 +211,16 @@ function ProjectPicker(props: {
               onClick={() => pick(props.onAdd!)}
             >
               <span className="slash-hint">添加项目…</span>
+            </div>
+          )}
+          {props.onNewGroup && (
+            <div
+              role="option"
+              aria-selected={false}
+              className="slash-row"
+              onClick={() => pick(props.onNewGroup!)}
+            >
+              <span className="slash-hint">新建项目组…</span>
             </div>
           )}
           <div
@@ -251,6 +276,7 @@ export function NewTask(props: {
   const [wtCarry, setWtCarry] = useState(false);
   const [wtOpts, setWtOpts] = useState<WorktreeOptions | null>(null);
   const [wtErr, setWtErr] = useState('');
+  const [wtRepos, setWtRepos] = useState(freshChoice);
   const [plan, setPlan] = useState(false);
   const [mode, setMode] = useState<PermissionMode>('auto');
   // userPick is what the user chose here; null follows the last pick or the agent's default (initialPick).
@@ -330,6 +356,18 @@ export function NewTask(props: {
 
   // Only the owner may make worktrees, so a shared device never offers one.
   const offersWorktree = !chat && !!workdir && chosen.mine;
+  const isGroup = !!project?.multi_repo;
+  const reload = useCallback(() => onProjects(target), [onProjects, target]);
+  useDownloads(project, reload);
+  const ready = readyRepos(project);
+  useEffect(() => {
+    if (!isGroup) return;
+    try {
+      setWtRepos(readChoice(window.localStorage, target, workdir));
+    } catch {
+      setWtRepos(freshChoice);
+    }
+  }, [isGroup, target, workdir]);
   useEffect(() => {
     setWtOpts(null);
     setWtErr('');
@@ -347,13 +385,15 @@ export function NewTask(props: {
     return () => {
       live = false;
     };
-  }, [offersWorktree, chosen.id, workdir, props.online]);
-  const wt = worktreeRequest(wtOpts, {
-    on: wtOn,
-    branch: wtBranch,
-    base: wtBase,
-    carry: wtCarry,
-  });
+  }, [offersWorktree, chosen.id, workdir, props.online, ready]);
+  const wt = isGroup
+    ? groupRequest(wtOpts, wtBranch, wtRepos)
+    : worktreeRequest(wtOpts, {
+        on: wtOn,
+        branch: wtBranch,
+        base: wtBase,
+        carry: wtCarry,
+      });
 
   const pickProject = (path: string) => {
     setWorkdir(path);
@@ -391,6 +431,7 @@ export function NewTask(props: {
   };
   // Another device of the owner gets its project picked from its own folders (decision 0105).
   const [browsing, setBrowsing] = useState(false);
+  const [newGroup, setNewGroup] = useState(false);
   const addRemoteProject = async (path: string) => {
     const r = await window.rift.addWorkdirAt(target, path);
     if (!r.ok) return r.error;
@@ -427,6 +468,14 @@ export function NewTask(props: {
       setError('先填写 worktree 的分支名');
       return;
     }
+    if (isGroup && wtRepos.on && !wtOpts && !wtErr) {
+      setError('还在检查项目组里的仓库，请稍等');
+      return;
+    }
+    if (wt?.repos?.length === 0) {
+      setError('至少选一个仓库，或者关掉“新建 worktree”');
+      return;
+    }
     const usable = pickAvailability(pick, place);
     if (!usable.ok) {
       setError(`「${pickLabel(pick, place)}」现在用不了：${usable.note}`);
@@ -450,6 +499,8 @@ export function NewTask(props: {
     if (r.ok) {
       try {
         rememberPick(window.localStorage, pick);
+        if (isGroup && wtOpts?.ok)
+          rememberChoice(window.localStorage, chosen.id, workdir, wtRepos);
       } catch {
         // Without storage the agent's default is picked next time.
       }
@@ -580,6 +631,9 @@ export function NewTask(props: {
                         : '还没有项目'
                   }
                   onPick={pickProject}
+                  onNewGroup={
+                    none || !chosen.mine ? undefined : () => setNewGroup(true)
+                  }
                   onAdd={
                     none
                       ? undefined
@@ -636,7 +690,24 @@ export function NewTask(props: {
               </button>
             </div>
           </div>
-          {offersWorktree && (
+          {offersWorktree && isGroup && (
+            <GroupWorktrees
+              device={chosen.id}
+              path={workdir}
+              opts={wtOpts}
+              error={wtErr}
+              branch={wtBranch}
+              onBranch={setWtBranch}
+              choice={wtRepos}
+              onChange={setWtRepos}
+            />
+          )}
+          {busy && !!wt?.repos && (
+            <div className="gh-note" role="status">
+              正在为 {wt.repos.length} 个仓库新建 worktree…
+            </div>
+          )}
+          {offersWorktree && !isGroup && (
             <div className="nt-wt">
               <label className={`init-opt${wtOpts?.ok ? '' : ' off'}`}>
                 <input
@@ -704,6 +775,17 @@ export function NewTask(props: {
           )}
         </div>
       </div>
+      {newGroup && (
+        <NewGroupDialog
+          device={target}
+          deviceName={chosen.name || '本机'}
+          onCreated={(p) => {
+            setNewGroup(false);
+            void onProjects(target).then(() => pickProject(p.path));
+          }}
+          onCancel={() => setNewGroup(false)}
+        />
+      )}
       {browsing && (
         <FolderPicker
           device={target}

@@ -83,6 +83,8 @@ type Options struct {
 	ChatRoot string
 	// WorktreeRoot holds the git worktrees forks get, outside every project; empty means none.
 	WorktreeRoot string
+	// GroupRoot is where new project groups go unless another folder is picked; empty means one must be (decision 0138).
+	GroupRoot string
 	// RemoteAgent returns an adapter hosting the agent on another device; nil disables cross-device agents.
 	// onBehalfOf is the shared user who created the task, for whom the agent device must see a delegation (decision 0072).
 	RemoteAgent func(ctx context.Context, deviceID string, kind protocol.AgentKind, onBehalfOf string) (agent.Adapter, error)
@@ -148,6 +150,13 @@ type Manager struct {
 	repoMu      sync.Mutex
 	repoCache   map[string]*projectRepo // by the project's path
 	repoTimeout time.Duration
+
+	cloneMu   sync.Mutex
+	clones    map[string]map[string]*cloneJob // by the project group's path, then the repository's name
+	cloneCtx  context.Context
+	stopClone context.CancelFunc
+	cloneWG   sync.WaitGroup
+	cloneSlot chan struct{}
 
 	tokMu  sync.Mutex
 	tokens map[string]*task // agent tool token -> task
@@ -258,7 +267,8 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	}
 	m := &Manager{opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
 		cmdCache: map[string]cachedCommands{}, cmdWait: map[string]chan struct{}{}, now: time.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{}),
-		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, tokens: map[string]*task{}, agentTemp: claudeTempDirs()}
+		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, agentTemp: claudeTempDirs()}
+	m.cloneCtx, m.stopClone = context.WithCancel(context.Background())
 	if opt.DataDir != "" {
 		_, _ = m.CleanStaging(ctx)
 		interval := max(m.stagingTTL()/3, time.Second)
@@ -331,6 +341,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 			}
 		}
 	}
+	m.resumeClones()
 	return m, nil
 }
 
@@ -608,14 +619,17 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 		m.chatMu.Unlock()
 		t.t.Workdir, t.t.Chat = dir, true
 	} else if req.Worktree != nil {
-		if err := addWorktree(ctx, wt.project, wt.dir, wt.branch, wt.start, wt.carry); err != nil {
+		if err := makeWorktree(ctx, wt); err != nil {
 			return abandon(err)
 		}
-		undo = func() { removeWorktree(context.Background(), wt.project, wt.dir, wt.branch) }
+		undo = func() { undoWorktree(wt) }
 		m.chatMu.Lock()
 		m.worktreeDirs = append(m.worktreeDirs, wt.dir)
 		m.chatMu.Unlock()
-		t.t.Workdir, t.t.WorktreeOf, t.t.Branch = wt.dir, wt.project, wt.branch
+		t.t.Workdir, t.t.WorktreeOf, t.t.Branch, t.t.WorktreeBase = wt.dir, wt.project, wt.branch, wt.base
+		for _, r := range wt.repos {
+			t.t.WorktreeRepos = append(t.t.WorktreeRepos, protocol.TaskRepo{Name: r.name, Base: r.base})
+		}
 	}
 	if proj, script := m.taskInitScript(t.t); !t.t.Chat && script != "" && !req.SkipInitScript {
 		return m.createWithInit(ctx, t, prompt, staged, proj, script, abandon)
@@ -1850,9 +1864,11 @@ func (m *Manager) SetTitle(ctx context.Context, id, title string) (protocol.Task
 // Close stops every agent process; their tasks end up interrupted.
 func (m *Manager) Close() {
 	m.cleanOnce.Do(func() { close(m.stopClean) })
+	m.stopClone()
 	m.closeSessions()
 	m.pumps.Wait()
 	m.cleanWG.Wait()
+	m.cloneWG.Wait()
 }
 
 // Purge stops every agent and deletes all tasks and attachments, for logging in as another account.

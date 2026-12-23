@@ -163,13 +163,13 @@ func (m *Manager) dropDeletedWorktree(ctx context.Context, t protocol.Task, keep
 	reason, err := m.worktreeBlocked(ctx, t)
 	if err == nil && reason == "" && keepDirty && !gone {
 		var changed bool
-		if changed, err = dirty(ctx, t.Workdir); changed {
+		if changed, err = taskDirty(ctx, t); changed {
 			reason = "里面有没提交的改动"
 		}
 	}
 	if err == nil && reason == "" {
 		_, onBranch := m.worktreeSharers(t)
-		err = dropWorktree(ctx, t.WorktreeOf, t.Workdir, t.Branch, onBranch > 0)
+		err = dropTaskWorktree(ctx, t, onBranch > 0)
 	}
 	switch {
 	case gone:

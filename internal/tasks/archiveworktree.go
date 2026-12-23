@@ -59,6 +59,9 @@ func (m *Manager) worktreeBlocked(ctx context.Context, snap protocol.Task) (stri
 	case !fi.IsDir():
 		return "worktree 目录被换成了别的东西，没有删除", nil
 	}
+	if len(snap.WorktreeRepos) > 0 {
+		return groupBlocked(ctx, snap)
+	}
 	ok, err := worktreeRegistered(ctx, snap.WorktreeOf, snap.Workdir)
 	if err != nil {
 		return "", err
@@ -81,6 +84,11 @@ func (m *Manager) WorktreeStatus(ctx context.Context, id string) (protocol.Workt
 		return protocol.WorktreeStatus{}, &UserError{"这个任务不在 worktree 里"}
 	}
 	st := protocol.WorktreeStatus{Branch: snap.Branch}
+	if len(snap.WorktreeRepos) > 0 {
+		groupStatus(ctx, snap, &st)
+		st.Blocker, err = m.worktreeBlocked(ctx, snap)
+		return st, err
+	}
 	if fi, err := os.Stat(snap.Workdir); err == nil && fi.IsDir() {
 		st.Exists = true
 		if st.HasChanges, err = dirty(ctx, snap.Workdir); err != nil {
@@ -89,7 +97,7 @@ func (m *Manager) WorktreeStatus(ctx context.Context, id string) (protocol.Workt
 	}
 	if snap.Branch != "" {
 		_, onBranch := m.worktreeSharers(snap)
-		st.BranchMerged = onBranch == 0 && branchMerged(ctx, snap.WorktreeOf, snap.Branch)
+		st.BranchMerged = onBranch == 0 && branchMerged(ctx, snap.WorktreeOf, snap.Branch, snap.WorktreeBase)
 	}
 	if st.Blocker, err = m.worktreeBlocked(ctx, snap); err != nil {
 		return protocol.WorktreeStatus{}, err
@@ -137,7 +145,7 @@ func (m *Manager) ArchiveWithWorktree(ctx context.Context, id string) (protocol.
 	if err := archivable(t); err != nil {
 		return protocol.Task{}, err
 	}
-	if err := dropWorktree(ctx, snap.WorktreeOf, snap.Workdir, snap.Branch, onBranch > 0); err != nil {
+	if err := dropTaskWorktree(ctx, snap, onBranch > 0); err != nil {
 		return protocol.Task{}, err
 	}
 	m.forgetFolder(ctx, snap.Workdir)

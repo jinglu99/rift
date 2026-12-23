@@ -43,10 +43,20 @@ type settings struct {
 	InitScript      string                                          `json:"init_script,omitempty"`
 	AgentStartupEnv map[protocol.AgentKind]protocol.AgentStartupEnv `json:"agent_startup_env,omitempty"`
 	Group           *protocol.ProjectGroup                          `json:"group,omitempty"` // nil is GroupAuto
+	// MultiRepo is a project group riftd made, which is one before its repositories are there (decision 0138).
+	MultiRepo     bool    `json:"multi_repo,omitempty"`
+	DefaultBranch string  `json:"default_branch,omitempty"`
+	Clones        []Clone `json:"clones,omitempty"`
+}
+
+// Clone is a repository a project group still has to download: its folder name and address.
+type Clone struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
 }
 
 func (s settings) empty() bool {
-	return s.Name == "" && s.InitScript == "" && len(s.AgentStartupEnv) == 0 && s.Group == nil
+	return s.Name == "" && s.InitScript == "" && len(s.AgentStartupEnv) == 0 && s.Group == nil && !s.MultiRepo && s.DefaultBranch == "" && len(s.Clones) == 0
 }
 
 type config struct {
@@ -431,15 +441,74 @@ func (l *List) UpdateProjectSettings(req protocol.UpdateProjectRequest) (protoco
 	if req.Group == nil {
 		group = l.projects[real].Group
 	}
-	if s := (settings{Name: name, InitScript: req.InitScript, AgentStartupEnv: envToSave, Group: group}); s.empty() {
-		delete(l.projects, real)
-	} else {
-		l.projects[real] = s
+	s := l.projects[real]
+	s.Name, s.InitScript, s.AgentStartupEnv, s.Group = name, req.InitScript, envToSave, group
+	if req.DefaultBranch != nil {
+		s.DefaultBranch = *req.DefaultBranch
 	}
+	l.put(real, s)
 	if err := l.commit(l.dirs, projects); err != nil {
 		return protocol.Project{}, err
 	}
 	return l.project(real), nil
+}
+
+// put replaces dir's settings, keeping none for a project without any. Caller holds l.mu.
+func (l *List) put(dir string, s settings) {
+	if s.empty() {
+		delete(l.projects, dir)
+	} else {
+		l.projects[dir] = s
+	}
+}
+
+// change edits the settings of the project at dir and saves them.
+func (l *List) change(dir string, edit func(*settings)) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !slices.Contains(l.dirs, dir) {
+		return ErrNotProject
+	}
+	projects := maps.Clone(l.projects)
+	s := l.projects[dir]
+	edit(&s)
+	l.put(dir, s)
+	return l.commit(l.dirs, projects)
+}
+
+// MarkMultiRepo makes the project at dir a project group whatever is in it, with its default branch.
+func (l *List) MarkMultiRepo(dir, defaultBranch string) error {
+	return l.change(dir, func(s *settings) { s.MultiRepo, s.DefaultBranch = true, defaultBranch })
+}
+
+// PutClones notes repositories the project group at dir has to download, replacing those of the same name.
+func (l *List) PutClones(dir string, add []Clone) error {
+	return l.change(dir, func(s *settings) {
+		s.Clones = slices.DeleteFunc(slices.Clone(s.Clones), func(c Clone) bool {
+			return slices.ContainsFunc(add, func(a Clone) bool { return a.Name == c.Name })
+		})
+		s.Clones = append(s.Clones, add...)
+	})
+}
+
+// DropClone forgets a repository that is downloaded or no longer wanted.
+func (l *List) DropClone(dir, name string) error {
+	return l.change(dir, func(s *settings) {
+		s.Clones = slices.DeleteFunc(slices.Clone(s.Clones), func(c Clone) bool { return c.Name == name })
+	})
+}
+
+// Clones lists what each project group still has to download, by its path.
+func (l *List) Clones() map[string][]Clone {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	out := map[string][]Clone{}
+	for dir, s := range l.projects {
+		if len(s.Clones) > 0 && slices.Contains(l.dirs, dir) {
+			out[dir] = slices.Clone(s.Clones)
+		}
+	}
+	return out
 }
 
 // cleanGroup checks how a project is to be grouped and drops what that way does not use; nil for GroupAuto.
@@ -460,7 +529,8 @@ func cleanGroup(g *protocol.ProjectGroup) (*protocol.ProjectGroup, error) {
 // project is called with l.mu held.
 func (l *List) project(dir string) protocol.Project {
 	s := l.projects[dir]
-	p := protocol.Project{Path: dir, Name: s.Name, InitScript: s.InitScript, Group: protocol.ProjectGroup{Mode: protocol.GroupAuto}}
+	p := protocol.Project{Path: dir, Name: s.Name, InitScript: s.InitScript, Group: protocol.ProjectGroup{Mode: protocol.GroupAuto},
+		MultiRepo: s.MultiRepo, DefaultBranch: s.DefaultBranch}
 	if s.Group != nil {
 		p.Group = *s.Group
 	}

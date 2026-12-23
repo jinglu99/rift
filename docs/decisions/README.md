@@ -169,7 +169,7 @@
 | [0119](0119-tsnet-follows-system-routing.md) | riftd 里的 tsnet 不再把套接字绑定到默认路由的网卡（`netns.SetEnabled(false)`）：控制连接、DERP 连接和 UDP 套接字按系统路由走，开着透明代理（TUN 加虚构地址）的主机才连得上 Tailscale、加得进 tailnet；Rift 的 tsnet 是纯用户态成员，不存在 `netns` 要防的回环（负责人 2026-12-18 决定） | 生效 |
 | [0120](0120-agy-plan-toggle.md) | 任务页的“先出计划”开关对 agy 也显示，agy 的 ACP `current_mode_update` 同步到任务的计划状态；计划中一律询问不变 | 生效 |
 | [0121](0121-device-addresses.md) | 设备在 `/v1/info` 里上报自己的地址（`addresses`：tailnet 在前，然后是网卡和 VPN 的 IPv4 地址，带网卡名；新包 `internal/deviceaddr`），网卡地址只给设备主人，被分享的用户只得到 tailnet 地址；经 tailnet 直连时设备目录记下对端地址（`direct_addr`）；设备页和拓扑图显示地址、点一下复制；只新增字段，`protocol.Version` 不变（负责人 2026-12-18 确认） | 生效 |
-| [0122](0122-worktree-on-new-task.md) | 新建任务可开 worktree 并选基于哪个分支（本地或远程跟踪分支，不联网）；归档 worktree 任务时可删 worktree，已合并的分支一起删、没合并的保留；worktree 位置可在设备页换；对话可像 `/branch` 一样直接分叉出共用文件夹的新对话，最后一个归档时才删文件夹（部分取代 0096、0097，负责人 2026-12-18 确认） | 生效 |
+| [0122](0122-worktree-on-new-task.md) | 新建任务可开 worktree 并选基于哪个分支（本地或远程跟踪分支，不联网）；归档 worktree 任务时可删 worktree，已合并的分支一起删、没合并的保留；worktree 位置可在设备页换；对话可像 `/branch` 一样直接分叉出共用文件夹的新对话，最后一个归档时才删文件夹（部分取代 0096、0097，负责人 2026-12-18 确认） | 生效；删分支的判断被 0138 修改 |
 | [0123](0123-agent-settings-by-agent.md) | 去掉 Agent 配置组合：输入框一个“Agent · 模型”两栏菜单（模型按额度分组，Agent 设备并入），任务页跨额度灰掉并可“用它新开任务”；「Agent 配置」按 Agent 左右分栏，含模型（跟账号走，`account_agent_prefs`）、启动环境、技能、MCP；技能和 MCP 启用、宿主机开关按 Agent；组合表和接口这一版就删（取代 0090，部分取代 0082、0114 第 4 条、0116） | 生效 |
 | [0124](0124-plan-request-input.md) | Claude Code 2.1.327 请求批准 `ExitPlanMode` 时不带 `input`：适配器按 `tool_use_id` 用前面那次工具调用的 `input` 补上审批请求（最近 32 次）；假 Agent 同样不带，和真实程序一致 | 生效 |
 | [0125](0125-background-subagent-result.md) | 后台子 agent 的结果是它随 `task_finished` 交回的结论，不是 `Agent` 调用立刻返回的启动回执；结论前面 Claude Code 写给模型的 `[harness: …]` 在适配器里去掉；同步子 agent 不变 | 生效 |
@@ -185,3 +185,4 @@
 | [0135](0135-slim-task-history.md) | 任务历史不再重复发送流式碎片：后面有完整正文或思考时只留第一条增量，存储不变；历史接口支持 gzip；客户端每页 5000 条；加载超过半秒才显示提示（补充 0095） | 生效 |
 | [0136](0136-task-workplace-and-branch.md) | 对话标题栏显示设备、工作区和当前分支（`GET /v1/tasks/{id}/git`），点目录名在访达或右侧文件浏览器里打开；工作区位置在通用设置里也能改；`/v1/worktree-root`、`/v1/worktree-options` 补进设备转发白名单（补充 0122） | 生效 |
 | [0137](0137-unified-model-entry.md) | 供应商任务一律连本机入口，Agent 只认模型、拿不到真实密钥；任务中可以直接换到另一个供应商的模型，不重启、不断后台任务（`PUT /v1/tasks/{id}/provider`）；直连不等服务端、沿用任务的代理；登录账号和供应商之间仍要新开任务（修改 0073 第 8 条、0107 第 4 条、0123 第 3 条，负责人确认） | 生效 |
+| [0138](0138-project-groups.md) | 项目组：装着多个仓库的文件夹当成一个项目，可添加已有的或填 git 地址新建并自动下载；任务给每个仓库建 worktree，其余内容软链；可设默认分支；合并进 `origin` 主分支或创建时基于的分支后，分支随 worktree 一起删（修改 0122，负责人确认） | 生效 |

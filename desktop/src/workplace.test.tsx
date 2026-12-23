@@ -56,4 +56,16 @@ describe('Workplace', () => {
     );
     expect(show(task({ chat: true }), null)).toContain('打开对话文件夹 rift');
   });
+
+  it("sums up the branches of a project group's repositories", () => {
+    const out = show(task({ worktree_of: '/me/dev' }), {
+      worktree: true,
+      repos: [
+        { name: 'api', branch: 'rift/x' },
+        { name: 'web', branch: 'rift/x' },
+      ],
+    });
+    expect(out).toContain('2 个仓库 · rift/x');
+    expect(out).not.toContain('当前分支');
+  });
 });
