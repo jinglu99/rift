@@ -1,3 +1,4 @@
+import { tooOld } from '@shared/deletion';
 import type { Connection, Notice } from '@shared/notice';
 import { type DeleteOptions, type Route, routes } from '@shared/routes';
 import type {
@@ -185,7 +186,10 @@ export function httpClient(
     try {
       parsed = JSON.parse(text);
       msg = (parsed as ErrorResponse).error || msg;
-    } catch {}
+    } catch {
+      // An older riftd has no such route, and says so in plain text.
+      if (status === 404) msg = tooOld;
+    }
     return new RiftError(status, msg || `请求失败（${status}）`, parsed);
   };
   const unreachable = () =>
@@ -327,6 +331,12 @@ export function httpClient(
           'Content-Type',
           file.mime || 'application/octet-stream',
         );
+        // iOS drops a header with anything but ASCII in it.
+        xhr.setRequestHeader(
+          'Content-Disposition',
+          `attachment; filename*=UTF-8''${encodeURIComponent(file.name).replace(/['()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16)}`)}`,
+        );
+        // An older riftd knows only this.
         xhr.setRequestHeader('X-Filename', file.name);
         xhr.upload.onprogress = (e) => {
           if (e.total > 0) onProgress?.(e.loaded / e.total);

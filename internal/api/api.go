@@ -865,7 +865,11 @@ func (s Services) uploadAttachment(w http.ResponseWriter, r *http.Request, taskI
 		}
 	} else {
 		src = r.Body
+		// Older apps name it in X-Filename alone.
 		filename = r.Header.Get("X-Filename")
+		if _, params, err := mime.ParseMediaType(r.Header.Get("Content-Disposition")); err == nil && params["filename"] != "" {
+			filename = params["filename"]
+		}
 		hintedMIME = ct
 	}
 

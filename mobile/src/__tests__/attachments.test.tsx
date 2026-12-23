@@ -211,6 +211,21 @@ describe('sending files', () => {
     expect(f.client.upload).toHaveBeenCalledTimes(1);
   });
 
+  it('sends a photo in a form that an Agent can look at', async () => {
+    mockSaved.mockResolvedValue({ uri: 'file:///cache/out.jpg' });
+    const f = await open();
+    mockLibrary.mockResolvedValue(
+      picked(photo('IMG_1.heic', { mimeType: 'image/heic' })),
+    );
+    await add('从相册选图片');
+    expect(mockSaved).toHaveBeenCalledWith({ compress: 0.8, format: 'jpeg' });
+    expect(mockResize).not.toHaveBeenCalled();
+    expect(f.client.upload.mock.calls[0][2]).toMatchObject({
+      name: 'IMG_1.jpg',
+      mime: 'image/jpeg',
+    });
+  });
+
   it('takes five at most and says so', async () => {
     const f = await open();
     mockLibrary.mockResolvedValue(

@@ -37,7 +37,10 @@ export function dropFile(uri: string) {
 // A camera makes pictures larger than a message takes, and more detailed than a model looks at.
 const LONGEST = 2600;
 
-async function shrink(
+// What an Agent can look at; an iPhone or iPad takes its photos as HEIC.
+const SEEN = /^image\/(png|jpeg|gif|webp)$/;
+
+async function toJpeg(
   a: ImagePicker.ImagePickerAsset,
   name: string,
 ): Promise<LocalFile> {
@@ -78,9 +81,9 @@ async function images(got: ImagePicker.ImagePickerResult): Promise<Picked> {
       mime: a.mimeType ?? 'image/jpeg',
       size: a.fileSize ?? sizeOf(a.uri),
     };
-    if (file.size > MAX_IMAGE_BYTES) {
+    if (file.size > MAX_IMAGE_BYTES || !SEEN.test(file.mime)) {
       try {
-        file = await shrink(a, name);
+        file = await toJpeg(a, name);
       } catch {
         // Its size then says why it cannot be sent.
       }

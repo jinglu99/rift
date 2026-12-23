@@ -353,6 +353,32 @@ func TestAttachmentUploadRefusesWhatItCannotRead(t *testing.T) {
 	}
 }
 
+func TestRawUploadIsNamedByContentDisposition(t *testing.T) {
+	e := setup(t)
+	for _, tc := range []struct{ disposition, old, want string }{
+		{"attachment; filename*=UTF-8''%E6%8A%A5%E9%94%99%20%E6%97%A5%E5%BF%97%231.txt", "", "报错 日志#1.txt"},
+		{"attachment; filename*=UTF-8''%E6%96%B0.txt", "old.txt", "新.txt"},
+		{"attachment; filename*=UTF-8''..%2F..%2Fetc%2Fpasswd", "", "passwd"},
+		{"broken; filename*", "old.txt", "old.txt"},
+		{"", "old.txt", "old.txt"},
+	} {
+		req, _ := http.NewRequest(http.MethodPost, e.srv.URL+"/v1/attachments", strings.NewReader("x"))
+		req.Header.Set("Content-Type", "text/plain")
+		req.Header.Set("Content-Disposition", tc.disposition)
+		req.Header.Set("X-Filename", tc.old)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got protocol.AttachmentRef
+		_ = json.NewDecoder(resp.Body).Decode(&got)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || got.Name != tc.want {
+			t.Errorf("%q, %q = %d %q, want %q", tc.disposition, tc.old, resp.StatusCode, got.Name, tc.want)
+		}
+	}
+}
+
 func TestAttachmentReadReportsWhatIsMissing(t *testing.T) {
 	e := setup(t)
 	task := e.create(t, "hi", "c-missing")

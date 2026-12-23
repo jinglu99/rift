@@ -1,3 +1,5 @@
+import { routes } from '@shared/routes';
+
 import { type Fetch, httpClient, RiftError, type UploadXhr } from './client';
 
 const reply = (status: number, body: string) =>
@@ -50,7 +52,12 @@ describe('httpClient', () => {
         undefined,
         () => xhr,
       );
-      const file = { uri: 'file:///a', name: '图 1.png', mime: '', size: 3 };
+      const file = {
+        uri: 'file:///a',
+        name: "图 1('a').png",
+        mime: '',
+        size: 3,
+      };
       return { xhr, c, file };
     };
 
@@ -67,7 +74,11 @@ describe('httpClient', () => {
       expect(xhr.setRequestHeader.mock.calls).toEqual([
         ['Authorization', 'Local s'],
         ['Content-Type', 'application/octet-stream'],
-        ['X-Filename', '图 1.png'],
+        [
+          'Content-Disposition',
+          "attachment; filename*=UTF-8''%E5%9B%BE%201%28%27a%27%29.png",
+        ],
+        ['X-Filename', "图 1('a').png"],
       ]);
       expect(xhr.send).toHaveBeenCalledWith({ uri: 'file:///a' });
       xhr.upload.onprogress!({ loaded: 1, total: 4 });
@@ -115,6 +126,21 @@ describe('httpClient', () => {
     expect(err).toBeInstanceOf(RiftError);
     expect((err as RiftError).status).toBe(401);
     expect((err as RiftError).message).toBe('unauthorized');
+  });
+
+  it('says that a device is too old for what it has never heard of', async () => {
+    const old = httpClient('http://x', 's', reply(404, '404 page not found\n'));
+    await expect(old.run(routes.rewindOptions('nA', 't1', 3))).rejects.toEqual(
+      new RiftError(404, '这台设备的 Rift 版本太旧，更新后才能用'),
+    );
+    const gone = httpClient(
+      'http://x',
+      's',
+      reply(404, '{"error":"没有这个任务"}'),
+    );
+    await expect(gone.run(routes.rewindOptions('nA', 't1', 3))).rejects.toThrow(
+      '没有这个任务',
+    );
   });
 
   it('explains when the node cannot be reached', async () => {
