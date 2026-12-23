@@ -66,19 +66,19 @@
     },
     "home-offline.dc.html": {
       "x": 1928,
-      "y": 473,
+      "y": 11986,
       "w": 402,
       "h": 874,
-      "title": "断线时的首页",
-      "page": "mobile"
+      "title": "旧版 · 断线时的首页",
+      "page": "history"
     },
     "empty.dc.html": {
       "x": 2410,
-      "y": 473,
+      "y": 11986,
       "w": 402,
       "h": 874,
-      "title": "新用户的首页（没有任务）",
-      "page": "mobile"
+      "title": "旧版 · 新用户的首页（没有任务）",
+      "page": "history"
     },
     "home-dark.dc.html": {
       "x": 482,
@@ -90,51 +90,51 @@
     },
     "detail.dc.html": {
       "x": 0,
-      "y": 3085,
+      "y": 14598,
       "w": 402,
       "h": 874,
-      "title": "任务详情",
-      "page": "mobile"
+      "title": "旧版 · 任务详情",
+      "page": "history"
     },
     "approval.dc.html": {
       "x": 482,
-      "y": 3085,
+      "y": 14598,
       "w": 402,
       "h": 874,
-      "title": "权限审批",
-      "page": "mobile"
+      "title": "旧版 · 权限审批",
+      "page": "history"
     },
     "new-task.dc.html": {
       "x": 964,
-      "y": 3085,
+      "y": 14598,
       "w": 402,
       "h": 874,
-      "title": "新建任务",
-      "page": "mobile"
+      "title": "旧版 · 新建任务",
+      "page": "history"
     },
     "detail-dark.dc.html": {
       "x": 1446,
-      "y": 3085,
+      "y": 14598,
       "w": 402,
       "h": 874,
-      "title": "任务详情 · 深色",
-      "page": "mobile"
+      "title": "旧版 · 任务详情 · 深色",
+      "page": "history"
     },
     "m-ask.dc.html": {
       "x": 0,
-      "y": 4119,
+      "y": 15632,
       "w": 402,
       "h": 874,
-      "title": "提问卡片（手机回答）",
-      "page": "mobile"
+      "title": "旧版 · 提问卡片（手机回答）",
+      "page": "history"
     },
     "m-plan.dc.html": {
       "x": 482,
-      "y": 4119,
+      "y": 15632,
       "w": 402,
       "h": 874,
-      "title": "计划卡片",
-      "page": "mobile"
+      "title": "旧版 · 计划卡片",
+      "page": "history"
     },
     "m-task-menu.dc.html": {
       "x": 964,
@@ -146,131 +146,131 @@
     },
     "m-task-rename.dc.html": {
       "x": 2410,
-      "y": 1779,
+      "y": 13292,
       "w": 402,
       "h": 874,
-      "title": "长按任务 · 重命名",
-      "page": "mobile"
+      "title": "旧版 · 长按任务 · 重命名",
+      "page": "history"
     },
     "m-think-wait.dc.html": {
       "x": 0,
-      "y": 5425,
+      "y": 16938,
       "w": 402,
       "h": 874,
-      "title": "回复前：「思考中」",
-      "page": "mobile"
+      "title": "旧版 · 回复前：「思考中」",
+      "page": "history"
     },
     "m-think-live.dc.html": {
       "x": 482,
-      "y": 5425,
+      "y": 16938,
       "w": 402,
       "h": 874,
-      "title": "第三方模型思考时：实时原文",
-      "page": "mobile"
+      "title": "旧版 · 第三方模型思考时：实时原文",
+      "page": "history"
     },
     "m-think-done.dc.html": {
       "x": 964,
-      "y": 5425,
+      "y": 16938,
       "w": 402,
       "h": 874,
-      "title": "思考结束：收起，可展开",
-      "page": "mobile"
+      "title": "旧版 · 思考结束：收起，可展开",
+      "page": "history"
     },
     "m-think-live-dark.dc.html": {
       "x": 1446,
-      "y": 5425,
+      "y": 16938,
       "w": 402,
       "h": 874,
-      "title": "思考时 · 深色",
-      "page": "mobile"
+      "title": "旧版 · 思考时 · 深色",
+      "page": "history"
     },
     "nodes.dc.html": {
       "x": 0,
-      "y": 6731,
+      "y": 18244,
       "w": 402,
       "h": 874,
-      "title": "设备",
-      "page": "mobile"
+      "title": "旧版 · 设备",
+      "page": "history"
     },
     "nodes2.dc.html": {
       "x": 482,
-      "y": 6731,
+      "y": 18244,
       "w": 402,
       "h": 874,
-      "title": "设备 · 我的 / 别人分享给我",
-      "page": "mobile"
+      "title": "旧版 · 设备 · 我的 / 别人分享给我",
+      "page": "history"
     },
     "devices-path.dc.html": {
       "x": 964,
-      "y": 6731,
+      "y": 18244,
       "w": 402,
       "h": 874,
-      "title": "设备 · 直连 / 中转标签",
-      "page": "mobile"
+      "title": "旧版 · 设备 · 直连 / 中转标签",
+      "page": "history"
     },
     "devices-path-detail.dc.html": {
       "x": 1446,
-      "y": 6731,
+      "y": 18244,
       "w": 402,
       "h": 874,
-      "title": "点开中转设备：说明连接方式",
-      "page": "mobile"
+      "title": "旧版 · 点开中转设备：说明连接方式",
+      "page": "history"
     },
     "subnet.dc.html": {
       "x": 1928,
-      "y": 6731,
+      "y": 18244,
       "w": 402,
       "h": 874,
-      "title": "添加子网服务器（V1.1）",
-      "page": "mobile"
+      "title": "旧版 · 添加子网服务器（V1.1）",
+      "page": "history"
     },
     "welcome.dc.html": {
       "x": 0,
-      "y": 8037,
+      "y": 19550,
       "w": 402,
       "h": 874,
-      "title": "首次打开",
-      "page": "mobile"
+      "title": "旧版 · 首次打开",
+      "page": "history"
     },
     "join.dc.html": {
       "x": 482,
-      "y": 8037,
+      "y": 19550,
       "w": 402,
       "h": 874,
-      "title": "点开邀请链接后",
-      "page": "mobile"
+      "title": "旧版 · 点开邀请链接后",
+      "page": "history"
     },
     "share.dc.html": {
       "x": 964,
-      "y": 8037,
+      "y": 19550,
       "w": 402,
       "h": 874,
-      "title": "分享一台设备",
-      "page": "mobile"
+      "title": "旧版 · 分享一台设备",
+      "page": "history"
     },
     "users.dc.html": {
       "x": 1446,
-      "y": 8037,
+      "y": 19550,
       "w": 402,
       "h": 874,
-      "title": "用户（只有管理员能看到）",
-      "page": "mobile"
+      "title": "旧版 · 用户（只有管理员能看到）",
+      "page": "history"
     },
     "users-invite.dc.html": {
       "x": 1928,
-      "y": 8037,
+      "y": 19550,
       "w": 402,
       "h": 874,
-      "title": "邀请一个人",
-      "page": "mobile"
+      "title": "旧版 · 邀请一个人",
+      "page": "history"
     },
     "settings.dc.html": {
       "x": 2410,
-      "y": 8037,
+      "y": 19550,
       "w": 402,
       "h": 874,
-      "title": "设置",
-      "page": "mobile"
+      "title": "旧版 · 设置",
+      "page": "history"
     },
     "d-main.dc.html": {
       "x": 0,
@@ -1210,83 +1210,83 @@
     },
     "m-list.dc.html": {
       "x": 0,
-      "y": 473,
+      "y": 11986,
       "w": 402,
       "h": 874,
-      "title": "首页 · 最上面是“等你处理”和“置顶”，下面按项目分组，每组先显示 3 个",
-      "page": "mobile"
+      "title": "旧版 · 首页 · 最上面是“等你处理”和“置顶”，下面按项目分组，每组先显示 3 个",
+      "page": "history"
     },
     "m-list-end.dc.html": {
       "x": 482,
-      "y": 473,
+      "y": 11986,
       "w": 402,
       "h": 874,
-      "title": "首页往下 · 几台设备上的同一个项目合成一组；离线设备上的灰着；最下面是已归档",
-      "page": "mobile"
+      "title": "旧版 · 首页往下 · 几台设备上的同一个项目合成一组；离线设备上的灰着；最下面是已归档",
+      "page": "history"
     },
     "m-list-view.dc.html": {
       "x": 964,
-      "y": 473,
+      "y": 11986,
       "w": 402,
       "h": 874,
-      "title": "首页 · 换分组和排序",
-      "page": "mobile"
+      "title": "旧版 · 首页 · 换分组和排序",
+      "page": "history"
     },
     "m-list-dark.dc.html": {
       "x": 1446,
-      "y": 473,
+      "y": 11986,
       "w": 402,
       "h": 874,
-      "title": "首页 · 深色",
-      "page": "mobile"
+      "title": "旧版 · 首页 · 深色",
+      "page": "history"
     },
     "m-menu.dc.html": {
       "x": 0,
-      "y": 1779,
+      "y": 13292,
       "w": 402,
       "h": 874,
-      "title": "长按任务 · 置顶、重命名、归档、删除",
-      "page": "mobile"
+      "title": "旧版 · 长按任务 · 置顶、重命名、归档、删除",
+      "page": "history"
     },
     "m-menu-running.dc.html": {
       "x": 482,
-      "y": 1779,
+      "y": 13292,
       "w": 402,
       "h": 874,
-      "title": "长按任务 · 运行中的不能归档和删除，写明原因",
-      "page": "mobile"
+      "title": "旧版 · 长按任务 · 运行中的不能归档和删除，写明原因",
+      "page": "history"
     },
     "m-del-chat.dc.html": {
       "x": 964,
-      "y": 1779,
+      "y": 13292,
       "w": 402,
       "h": 874,
-      "title": "删除对话 · 连同它的文件夹一起删",
-      "page": "mobile"
+      "title": "旧版 · 删除对话 · 连同它的文件夹一起删",
+      "page": "history"
     },
     "m-del-worktree.dc.html": {
       "x": 1446,
-      "y": 1779,
+      "y": 13292,
       "w": 402,
       "h": 874,
-      "title": "删除有 worktree 的任务 · 手机上不删 worktree 目录，要一起删到电脑上做",
-      "page": "mobile"
+      "title": "旧版 · 删除有 worktree 的任务 · 手机上不删 worktree 目录，要一起删到电脑上做",
+      "page": "history"
     },
     "m-archived.dc.html": {
       "x": 1928,
-      "y": 1779,
+      "y": 13292,
       "w": 402,
       "h": 874,
-      "title": "已归档 · 单独一页，长按可以取消归档或删除",
-      "page": "mobile"
+      "title": "旧版 · 已归档 · 单独一页，长按可以取消归档或删除",
+      "page": "history"
     },
     "m-task-offline.dc.html": {
       "x": 964,
-      "y": 4119,
+      "y": 15632,
       "w": 402,
       "h": 874,
-      "title": "任务详情 · 设备离线时，写明等它上线才能看对话",
-      "page": "mobile"
+      "title": "旧版 · 任务详情 · 设备离线时，写明等它上线才能看对话",
+      "page": "history"
     },
     "doc-session-management.dc.html": {
       "x": 2160,
@@ -1479,6 +1479,222 @@
       "h": 560,
       "title": "展开回退掉的轮次 · 只能看，不能再回退或分叉",
       "page": "desktop"
+    },
+    "phone-p-home.dc.html": {
+      "x": 0,
+      "y": 520,
+      "w": 400,
+      "h": 889,
+      "title": "首页：等你处理、最近、项目",
+      "page": "mobile"
+    },
+    "phone-p-task.dc.html": {
+      "x": 480,
+      "y": 520,
+      "w": 400,
+      "h": 889,
+      "title": "对话",
+      "page": "mobile"
+    },
+    "phone-p-approve.dc.html": {
+      "x": 960,
+      "y": 520,
+      "w": 400,
+      "h": 889,
+      "title": "批准命令",
+      "page": "mobile"
+    },
+    "phone-p-ask.dc.html": {
+      "x": 1440,
+      "y": 520,
+      "w": 400,
+      "h": 889,
+      "title": "回答提问",
+      "page": "mobile"
+    },
+    "phone-p-plan.dc.html": {
+      "x": 1920,
+      "y": 520,
+      "w": 400,
+      "h": 889,
+      "title": "确认计划",
+      "page": "mobile"
+    },
+    "phone-p-new.dc.html": {
+      "x": 0,
+      "y": 1729,
+      "w": 400,
+      "h": 889,
+      "title": "新建任务",
+      "page": "mobile"
+    },
+    "phone-p-diff.dc.html": {
+      "x": 480,
+      "y": 1729,
+      "w": 400,
+      "h": 889,
+      "title": "改动",
+      "page": "mobile"
+    },
+    "phone-p-files.dc.html": {
+      "x": 960,
+      "y": 1729,
+      "w": 400,
+      "h": 889,
+      "title": "看代码",
+      "page": "mobile"
+    },
+    "phone-p-term.dc.html": {
+      "x": 1440,
+      "y": 1729,
+      "w": 400,
+      "h": 889,
+      "title": "终端",
+      "page": "mobile"
+    },
+    "phone-p-settings.dc.html": {
+      "x": 0,
+      "y": 2938,
+      "w": 400,
+      "h": 889,
+      "title": "设置",
+      "page": "mobile"
+    },
+    "phone-p-general.dc.html": {
+      "x": 480,
+      "y": 2938,
+      "w": 400,
+      "h": 889,
+      "title": "通用：通知和默认权限",
+      "page": "mobile"
+    },
+    "phone-p-look.dc.html": {
+      "x": 960,
+      "y": 2938,
+      "w": 400,
+      "h": 889,
+      "title": "界面：字号和背景",
+      "page": "mobile"
+    },
+    "phone-p-projects.dc.html": {
+      "x": 1440,
+      "y": 2938,
+      "w": 400,
+      "h": 889,
+      "title": "项目",
+      "page": "mobile"
+    },
+    "phone-p-project.dc.html": {
+      "x": 1920,
+      "y": 2938,
+      "w": 400,
+      "h": 889,
+      "title": "项目设置",
+      "page": "mobile"
+    },
+    "phone-p-sessions.dc.html": {
+      "x": 2400,
+      "y": 2938,
+      "w": 400,
+      "h": 889,
+      "title": "任务和对话：批量管理",
+      "page": "mobile"
+    },
+    "phone-p-agents.dc.html": {
+      "x": 2880,
+      "y": 2938,
+      "w": 400,
+      "h": 889,
+      "title": "Agent 配置",
+      "page": "mobile"
+    },
+    "phone-p-devices.dc.html": {
+      "x": 3360,
+      "y": 2938,
+      "w": 400,
+      "h": 889,
+      "title": "设备",
+      "page": "mobile"
+    },
+    "phone-p-device.dc.html": {
+      "x": 3840,
+      "y": 2938,
+      "w": 400,
+      "h": 889,
+      "title": "一台设备",
+      "page": "mobile"
+    },
+    "phone-p-dark.dc.html": {
+      "x": 0,
+      "y": 4147,
+      "w": 400,
+      "h": 889,
+      "title": "首页",
+      "page": "mobile"
+    },
+    "phone-p-dark2.dc.html": {
+      "x": 480,
+      "y": 4147,
+      "w": 400,
+      "h": 889,
+      "title": "对话",
+      "page": "mobile"
+    },
+    "phone-f-task.dc.html": {
+      "x": 0,
+      "y": 5356,
+      "w": 760,
+      "h": 829,
+      "title": "列表和对话",
+      "page": "mobile"
+    },
+    "phone-f-review.dc.html": {
+      "x": 840,
+      "y": 5356,
+      "w": 760,
+      "h": 829,
+      "title": "打开右侧面板时列表让位",
+      "page": "mobile"
+    },
+    "phone-f-settings.dc.html": {
+      "x": 1680,
+      "y": 5356,
+      "w": 760,
+      "h": 829,
+      "title": "设置",
+      "page": "mobile"
+    },
+    "phone-t-task.dc.html": {
+      "x": 0,
+      "y": 6505,
+      "w": 1120,
+      "h": 700,
+      "title": "列表、对话、改动",
+      "page": "mobile"
+    },
+    "phone-t-term.dc.html": {
+      "x": 1200,
+      "y": 6505,
+      "w": 1120,
+      "h": 700,
+      "title": "列表、对话、终端",
+      "page": "mobile"
+    },
+    "phone-t-agents.dc.html": {
+      "x": 2400,
+      "y": 6505,
+      "w": 1120,
+      "h": 700,
+      "title": "设置",
+      "page": "mobile"
+    },
+    "phone-t-dark.dc.html": {
+      "x": 3600,
+      "y": 6505,
+      "w": 1120,
+      "h": 700,
+      "title": "深色",
+      "page": "mobile"
     }
   },
   "order": [
@@ -1662,7 +1878,34 @@
     "d-rewind-hover.dc.html",
     "d-rewind-dialog.dc.html",
     "d-rewind-after.dc.html",
-    "d-rewind-open.dc.html"
+    "d-rewind-open.dc.html",
+    "phone-p-home.dc.html",
+    "phone-p-task.dc.html",
+    "phone-p-approve.dc.html",
+    "phone-p-ask.dc.html",
+    "phone-p-plan.dc.html",
+    "phone-p-new.dc.html",
+    "phone-p-diff.dc.html",
+    "phone-p-files.dc.html",
+    "phone-p-term.dc.html",
+    "phone-p-settings.dc.html",
+    "phone-p-general.dc.html",
+    "phone-p-look.dc.html",
+    "phone-p-projects.dc.html",
+    "phone-p-project.dc.html",
+    "phone-p-sessions.dc.html",
+    "phone-p-agents.dc.html",
+    "phone-p-devices.dc.html",
+    "phone-p-device.dc.html",
+    "phone-p-dark.dc.html",
+    "phone-p-dark2.dc.html",
+    "phone-f-task.dc.html",
+    "phone-f-review.dc.html",
+    "phone-f-settings.dc.html",
+    "phone-t-task.dc.html",
+    "phone-t-term.dc.html",
+    "phone-t-agents.dc.html",
+    "phone-t-dark.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -1677,47 +1920,47 @@
     "g-m-home": {
       "kind": "section",
       "x": -40,
-      "y": 433,
+      "y": 11946,
       "w": 2892,
       "h": 954,
-      "name": "首页（决策 0130）",
-      "page": "mobile"
+      "name": "旧版手机端：首页（决策 0130）",
+      "page": "history"
     },
     "g-m-task": {
       "kind": "section",
       "x": -40,
-      "y": 3045,
+      "y": 14558,
       "w": 1928,
       "h": 1988,
-      "name": "任务详情、审批、新建",
-      "page": "mobile"
+      "name": "旧版手机端：任务详情、审批、新建",
+      "page": "history"
     },
     "g-m-think": {
       "kind": "section",
       "x": -40,
-      "y": 5385,
+      "y": 16898,
       "w": 1928,
       "h": 954,
-      "name": "思考中与思考过程",
-      "page": "mobile"
+      "name": "旧版手机端：思考中与思考过程",
+      "page": "history"
     },
     "g-m-devices": {
       "kind": "section",
       "x": -40,
-      "y": 6691,
+      "y": 18204,
       "w": 2410,
       "h": 954,
-      "name": "设备与连接方式",
-      "page": "mobile"
+      "name": "旧版手机端：设备与连接方式",
+      "page": "history"
     },
     "g-m-onboard": {
       "kind": "section",
       "x": -40,
-      "y": 7997,
+      "y": 19510,
       "w": 2892,
       "h": 954,
-      "name": "加入、分享、用户、设置",
-      "page": "mobile"
+      "name": "旧版手机端：加入、分享、用户、设置",
+      "page": "history"
     },
     "g-d-g-main": {
       "kind": "section",
@@ -1935,7 +2178,7 @@
       "x": 0,
       "y": 110,
       "w": 720,
-      "text": "来自 mobile-ui。暖白底、墨黑主色，只有需要你处理的东西才上色；首页最上面是“等你处理”和“置顶”，下面默认按项目分组（决策 0130）。「首页」前四张和长按菜单是照实际界面画的；「断线时的首页」「新用户的首页」「重命名」还是早先的设计稿，背景里的列表是旧的。",
+      "text": "决策 0145、0148。暖白底、墨黑主色，只有需要你处理的东西才上色；首页最上面是“等你处理”和最近的任务，下面先列项目。按窗口宽度分三档：手机一次一页，折叠屏展开两栏，平板三栏。下面都是安卓模拟器上的真实截图，数据是假的。以前画的手机稿移到「没选的方案和旧版」。",
       "page": "mobile"
     },
     "t-t-desktop": {
@@ -1985,17 +2228,17 @@
     },
     "s-n-signature": {
       "x": 1976,
-      "y": 3085,
+      "y": 14598,
       "w": 480,
       "text": "路由标签「执行 → 额度」：每个任务都标明文件在哪台设备、用的是哪台设备的 Agent 额度；两者相同时只显示一个设备名。",
-      "page": "mobile"
+      "page": "history"
     },
     "s-n-trust": {
       "x": 2940,
-      "y": 8037,
+      "y": 19550,
       "w": 480,
       "text": "分享页顶部固定提示：被分享的人能执行任意命令，只分享给信任的人。",
-      "page": "mobile"
+      "page": "history"
     },
     "g-d-g-list": {
       "kind": "section",
@@ -2027,11 +2270,11 @@
     "g-m-menu": {
       "kind": "section",
       "x": -40,
-      "y": 1739,
+      "y": 13252,
       "w": 2892,
       "h": 954,
-      "name": "长按任务：置顶、重命名、归档、删除；已归档（决策 0129、0130）",
-      "page": "mobile"
+      "name": "旧版手机端：长按任务：置顶、重命名、归档、删除；已归档（决策 0129、0130）",
+      "page": "history"
     },
     "g-h-list-old": {
       "kind": "section",
@@ -2095,6 +2338,68 @@
       "w": 3360,
       "h": 680,
       "name": "回退对话和代码（决策 0144）"
+    },
+    "g-h-phone": {
+      "kind": "title1",
+      "x": 0,
+      "y": 11546,
+      "text": "旧版手机端（已被追平桌面端时的新界面取代，决策 0145、0148）",
+      "maxW": 1840,
+      "page": "history"
+    },
+    "g-m-now0": {
+      "kind": "section",
+      "x": -40,
+      "y": 480,
+      "w": 2400,
+      "h": 969,
+      "name": "首页、对话和要你处理的",
+      "page": "mobile"
+    },
+    "g-m-now1": {
+      "kind": "section",
+      "x": -40,
+      "y": 1689,
+      "w": 1920,
+      "h": 969,
+      "name": "新建、看改动、看文件、终端",
+      "page": "mobile"
+    },
+    "g-m-now2": {
+      "kind": "section",
+      "x": -40,
+      "y": 2898,
+      "w": 4320,
+      "h": 969,
+      "name": "设置和管理",
+      "page": "mobile"
+    },
+    "g-m-now3": {
+      "kind": "section",
+      "x": -40,
+      "y": 4107,
+      "w": 960,
+      "h": 969,
+      "name": "深色",
+      "page": "mobile"
+    },
+    "g-m-now4": {
+      "kind": "section",
+      "x": -40,
+      "y": 5316,
+      "w": 2520,
+      "h": 909,
+      "name": "折叠屏展开：两栏",
+      "page": "mobile"
+    },
+    "g-m-now5": {
+      "kind": "section",
+      "x": -40,
+      "y": 6465,
+      "w": 4800,
+      "h": 780,
+      "name": "平板横屏：三栏",
+      "page": "mobile"
     }
   },
   "designSystems": []
