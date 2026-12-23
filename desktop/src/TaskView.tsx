@@ -925,7 +925,7 @@ function BlockView({
               {rewind && (
                 <button
                   className="me-rewind"
-                  aria-label="回退到这条消息之前"
+                  aria-label="回退到这里"
                   title={rewindBlocked ?? '回退到这条消息发出之前'}
                   disabled={rewindBlocked !== undefined}
                   onClick={() => onRewind(Number(b.key))}

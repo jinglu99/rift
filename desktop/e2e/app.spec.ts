@@ -789,11 +789,11 @@ test('during a turn, queued messages wait for it and steered ones go in at once'
   await expect(mine.filter({ hasText: '撤回这条' })).toHaveCount(0);
   await expect(mine).toHaveCount(3);
   // A message steered into a turn did not open one, so there is nothing to go back to before it.
-  const back = page.getByRole('button', { name: '回退到这条消息之前' });
+  const back = page.getByRole('button', { name: '回退到这里' });
   await expect(back).toHaveCount(2);
   await expect(
     mine.filter({ hasText: '插一句' }).getByRole('button', {
-      name: '回退到这条消息之前',
+      name: '回退到这里',
     }),
   ).toHaveCount(0);
 });
@@ -924,7 +924,7 @@ test('rewinds to a message: the files go back, the message returns to the box an
   await expect(said('已写入 b.txt')).toBeVisible({ timeout: 15_000 });
 
   const second = feed.locator('.me').nth(1);
-  const back = second.getByRole('button', { name: '回退到这条消息之前' });
+  const back = second.getByRole('button', { name: '回退到这里' });
   await second.hover();
   await expect(back).toBeEnabled({ timeout: 10_000 });
   await back.click();
@@ -950,9 +950,7 @@ test('rewinds to a message: the files go back, the message returns to the box an
   // The turns it went back on are still there to read, but not to go back to or fork from again.
   await feed.getByRole('button', { name: '显示' }).click();
   await expect(feed.locator('.me')).toHaveCount(3);
-  await expect(
-    feed.getByRole('button', { name: '回退到这条消息之前' }),
-  ).toHaveCount(1);
+  await expect(feed.getByRole('button', { name: '回退到这里' })).toHaveCount(1);
   await expect(
     feed.getByRole('button', { name: '从这一轮分叉' }).last(),
   ).toBeDisabled();
