@@ -32,6 +32,7 @@
 - `internal/auth` 的拒绝路径必须有测试守住：远程请求默认 403，不能到达业务处理函数。新增接口时把路径加进 `TestRemoteDeniesWithoutTrust`。
 - `internal/protocol` 和 `shared/types.ts` 的同步由 `TestDesktopTypesMirrorProtocol`、`TestDesktopEnumsMirrorProtocol` 对照：Go 侧每个带 JSON 字段的结构体都要登记在 `protocolTypes` 里并在 TS 侧有同名类型、字段名一致，漏登记测试会报出名字；TS 侧不能多出 Go 没有的类型，字符串类型的取值要和 TS 侧的同名联合一致。新增类型或枚举值时两边一起改。
 - 要等一段真实时间的测试，时长取刚好够用的值（假 Agent 的 `[[slow 3000]]`、几十毫秒的 `IdleTimeout`），不写死十秒；等某个状态或事件用轮询加最后期限。
+- 新写或新编译出的可执行文件，第一次运行不要落在带时限的等待里：macOS 会先扫描它，负载高时要好几秒（[决策 0132](../decisions/0132-first-run-of-new-executables.md)）。只运行一次的脚本显式给 30 秒的期限；`TestMain` 里编译出来的程序先空跑一次。测试里很短的真实时限（比如一百多毫秒的超时）要先放大到进程启动时间的几倍。
 - 多个用例用表驱动（Go）或 `it.each`（TS）。
 - 不测界面细节（像素、样式）；界面看 e2e 和画板。
 

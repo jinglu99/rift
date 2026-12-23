@@ -28,6 +28,9 @@ func TestMain(m *testing.M) {
 	if out, err := exec.Command("go", "build", "-o", fakeBin, "rift/test/fake-agents/fakeclaude").CombinedOutput(); err != nil {
 		panic(fmt.Sprintf("build fakeclaude: %v\n%s", err, out))
 	}
+	// macOS scans each new executable on first exec; under a loaded test run that outlasts a test's
+	// timeout, so it happens here, where nothing is timed.
+	_, _ = exec.Command(fakeBin, "--version").Output()
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)

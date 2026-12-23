@@ -95,12 +95,14 @@ func TestPrepareEnvFailureAndTimeoutAreSanitized(t *testing.T) {
 	}
 
 	// Timeout kills the process group and reports sanitized timeout error.
+	// A login shell takes a few hundred milliseconds to start on a loaded Mac, and nothing in the
+	// script runs before it has, so the limit has to leave that room.
 	pidFile := filepath.Join(t.TempDir(), "child.pid")
 	_, err = PrepareEnv(context.Background(), EnvInitRequest{
 		Agent:        protocol.AgentClaudeCode,
 		Shell:        "/bin/sh",
 		BaseEnv:      baseTestEnv(),
-		Timeout:      150 * time.Millisecond,
+		Timeout:      2 * time.Second,
 		DeviceScript: "sleep 30 & echo $! > " + shQuote(pidFile) + "\nwait",
 	})
 	if err == nil || err.Error() != "Agent 启动环境初始化超时" {

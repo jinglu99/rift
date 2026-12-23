@@ -93,7 +93,10 @@ func TestLookPathFallsBackToLocalBin(t *testing.T) {
 	if err != nil || got != filepath.Join(bin, "rift-fake-cli") {
 		t.Fatalf("LookPath = %q, %v", got, err)
 	}
-	if v, ok := CLIVersion(context.Background(), "rift-fake-cli"); !ok || v != "9.1.0" {
+	// macOS scans each new executable on first exec; under a loaded test run that exceeds the default timeout.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if v, ok := CLIVersion(ctx, "rift-fake-cli"); !ok || v != "9.1.0" {
 		t.Fatalf("CLIVersion = %q, %v", v, ok)
 	}
 	if _, err := LookPath("rift-not-exec"); err == nil {
