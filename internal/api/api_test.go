@@ -476,6 +476,46 @@ func TestEventStreamReplaysThenFollows(t *testing.T) {
 	}
 }
 
+func TestEventStreamOfTasksOnly(t *testing.T) {
+	e := setup(t)
+	task := e.create(t, "hello", "c1")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", e.srv.URL+"/v1/events?only=tasks", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	items := make(chan sseItem, 1024)
+	go readSSE(t, resp.Body, items)
+	if code := e.do(t, "POST", "/v1/tasks/"+task.ID+"/messages", protocol.SendMessageRequest{Text: "more", ClientMsgID: "m1"}, nil); code != 202 {
+		t.Fatalf("message %d", code)
+	}
+	var seen []protocol.TaskStatus
+	timeout := time.After(10 * time.Second)
+	for {
+		select {
+		case it := <-items:
+			if it.name == "event" {
+				t.Fatalf("got an event: %s", it.data)
+			}
+			if it.name != "task" {
+				continue
+			}
+			var got protocol.Task
+			json.Unmarshal([]byte(it.data), &got)
+			seen = append(seen, got.Status)
+			if got.Status == protocol.TaskIdle && slices.Contains(seen, protocol.TaskRunning) {
+				return
+			}
+		case <-timeout:
+			t.Fatalf("saw %v", seen)
+		}
+	}
+}
+
 // A new connection lists every task first and replays history only for tasks named in since (decision 0095).
 func TestEventStreamReplaysOnlyListedTasks(t *testing.T) {
 	e := setup(t)

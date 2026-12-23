@@ -669,6 +669,8 @@ func (s Services) stream(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	// only=tasks leaves out what is said in them, for a phone that only waits for one to end.
+	onlyTasks := r.URL.Query().Get("only") == "tasks"
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		writeError(w, http.StatusInternalServerError, "不支持事件流")
@@ -763,7 +765,8 @@ func (s Services) stream(w http.ResponseWriter, r *http.Request) {
 				if !sse(w, "task", n.Task) {
 					return
 				}
-			case n.Event.Type == protocol.EventRaw:
+			case onlyTasks || n.Event.Type == protocol.EventRaw:
+				continue
 			case !canStream(n.Event.TaskID):
 			case n.Event.Seq > sent[n.Event.TaskID]:
 				if !sse(w, "event", n.Event) {

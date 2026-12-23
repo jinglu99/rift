@@ -81,8 +81,7 @@ export function OtherDevices({ devices }: { devices: Device[] }) {
                   />
                 )
               }
-              disabled={d.current}
-              onPress={() => setRemoving(d)}
+              onPress={d.current ? undefined : () => setRemoving(d)}
             />
           ))}
         </Group>

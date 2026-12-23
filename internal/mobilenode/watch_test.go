@@ -1,0 +1,199 @@
+package mobilenode
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"rift/internal/protocol"
+)
+
+const (
+	before = "2020-01-01T00:00:00Z"
+	later  = "2999-01-01T00:00:00Z"
+)
+
+// station is one device whose event stream the test writes.
+type station struct {
+	w     *Watcher
+	out   chan *io.PipeWriter
+	told  chan string
+	file  string
+	stop  context.CancelFunc
+	lines *io.PipeWriter
+}
+
+func watch(t *testing.T, file string, s WatchSettings) *station {
+	t.Helper()
+	st := &station{out: make(chan *io.PipeWriter, 8), told: make(chan string, 16), file: file}
+	st.w = &Watcher{
+		devices: func() []protocol.Device {
+			return []protocol.Device{
+				{Online: true, Info: protocol.Info{DeviceID: "d1"}},
+				{Online: false, Info: protocol.Info{DeviceID: "away"}},
+				{Online: true, Local: true, Info: protocol.Info{DeviceID: "phone"}},
+			}
+		},
+		open: func(_ context.Context, device string) (io.ReadCloser, error) {
+			if device != "d1" {
+				t.Errorf("follows %s", device)
+			}
+			r, w := io.Pipe()
+			st.out <- w
+			return r, nil
+		},
+		notify: func(c Change) { st.told <- fmt.Sprintf("%s/%s %s：%s", c.Device, c.Task, c.Title, c.Body) },
+		file:   file, settings: s,
+	}
+	st.w.load()
+	ctx, cancel := context.WithCancel(context.Background())
+	st.stop = cancel
+	t.Cleanup(cancel)
+	go st.w.run(ctx)
+	st.connected(t)
+	return st
+}
+
+func (s *station) connected(t *testing.T) {
+	t.Helper()
+	select {
+	case s.lines = <-s.out:
+	case <-time.After(10 * time.Second):
+		t.Fatal("not connected")
+	}
+}
+
+func (s *station) task(id string, status protocol.TaskStatus, seq int64, created string, edit ...func(*protocol.Task)) {
+	task := protocol.Task{ID: id, Title: "任务 " + id, Status: status, LastSeq: seq, CreatedAt: created, Workdir: "/w"}
+	for _, f := range edit {
+		f(&task)
+	}
+	b, _ := json.Marshal(task)
+	fmt.Fprintf(s.lines, "event: task\ndata: %s\n\n", b)
+}
+
+// markers only grows, as a task's events do.
+var markers int64
+
+// heard is everything told once a marker task has come through.
+func (s *station) heard(t *testing.T) []string {
+	t.Helper()
+	markers += 2
+	s.task("end", protocol.TaskRunning, markers, before)
+	s.task("end", protocol.TaskIdle, markers+1, before)
+	var out []string
+	for {
+		select {
+		case m := <-s.told:
+			if strings.HasPrefix(m, "d1/end ") {
+				return out
+			}
+			out = append(out, m)
+		case <-time.After(5 * time.Second):
+			t.Fatalf("no marker after %v", out)
+		}
+	}
+}
+
+func TestWatchTellsOfChangesOnly(t *testing.T) {
+	s := watch(t, filepath.Join(t.TempDir(), "w.json"), WatchSettings{Enabled: true})
+	// As they are when the phone starts to look: no news.
+	s.task("a", protocol.TaskIdle, 5, before)
+	s.task("b", protocol.TaskRunning, 5, before)
+	if got := s.heard(t); len(got) != 0 {
+		t.Fatalf("told of the state at the start: %v", got)
+	}
+	s.task("b", protocol.TaskWaiting, 6, before)
+	s.task("b", protocol.TaskWaiting, 7, before)
+	s.task("b", protocol.TaskRunning, 8, before)
+	// One that arrives late.
+	s.task("b", protocol.TaskWaiting, 7, before)
+	s.task("b", protocol.TaskError, 9, before, func(x *protocol.Task) { x.LastError = "密钥 sk-1 无效" })
+	s.task("c", protocol.TaskIdle, 3, later)
+	s.task("b", protocol.TaskRunning, 10, before)
+	s.task("b", protocol.TaskInterrupted, 11, before)
+	want := []string{"d1/b 任务 b：等你处理", "d1/b 任务 b：出错了", "d1/c 任务 c：已完成"}
+	if got := s.heard(t); !slices.Equal(got, want) {
+		t.Fatalf("told %q, want %q", got, want)
+	}
+	fmt.Fprint(s.lines, "event: removed\ndata: {\"id\":\"b\"}\n\n")
+	s.heard(t)
+	if raw, _ := os.ReadFile(s.file); strings.Contains(string(raw), "d1/b") || !strings.Contains(string(raw), "d1/c") {
+		t.Fatalf("a deleted task is kept: %s", raw)
+	}
+}
+
+func TestWatchKeepsQuiet(t *testing.T) {
+	s := watch(t, filepath.Join(t.TempDir(), "w.json"), WatchSettings{Enabled: true, Muted: []string{"dir:d1:/muted"}, Viewing: "d1/seen"})
+	muted := func(x *protocol.Task) { x.Workdir = "/muted" }
+	tree := func(x *protocol.Task) { x.Workdir, x.WorktreeOf = "/trees/1", "/muted" }
+	for _, id := range []string{"m", "t", "seen"} {
+		s.task(id, protocol.TaskRunning, 1, before)
+	}
+	s.task("m", protocol.TaskIdle, 2, before, muted)
+	s.task("t", protocol.TaskIdle, 2, before, tree)
+	s.task("seen", protocol.TaskIdle, 2, before)
+	if got := s.heard(t); len(got) != 0 {
+		t.Fatalf("told %v", got)
+	}
+	s.w.Set(WatchSettings{})
+	s.task("m", protocol.TaskWaiting, 3, before)
+	s.w.mu.Lock()
+	for s.w.known["d1/m"].Status != protocol.TaskWaiting {
+		s.w.mu.Unlock()
+		time.Sleep(time.Millisecond)
+		s.w.mu.Lock()
+	}
+	s.w.mu.Unlock()
+	// What happened while it was off is not told once it is on again.
+	s.w.Set(WatchSettings{Enabled: true})
+	s.task("m", protocol.TaskWaiting, 4, before)
+	if got := s.heard(t); len(got) != 0 {
+		t.Fatalf("told %v", got)
+	}
+}
+
+func TestWatchKnowsWhatHappenedWhileItWasEnded(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "w.json")
+	s := watch(t, file, WatchSettings{Enabled: true})
+	s.task("a", protocol.TaskRunning, 5, before)
+	s.task("b", protocol.TaskIdle, 5, before)
+	s.heard(t)
+	s.stop()
+	s.lines.Close()
+	info, err := os.Stat(file)
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("state file %v %v", info, err)
+	}
+	if raw, _ := os.ReadFile(file); strings.Contains(string(raw), "任务") {
+		t.Fatalf("titles are kept: %s", raw)
+	}
+	s = watch(t, file, WatchSettings{Enabled: true})
+	s.task("a", protocol.TaskIdle, 9, before)
+	s.task("b", protocol.TaskIdle, 5, before)
+	s.task("old", protocol.TaskIdle, 5, before)
+	want := []string{"d1/a 任务 a：已完成"}
+	if got := s.heard(t); !slices.Equal(got, want) {
+		t.Fatalf("told %q, want %q", got, want)
+	}
+}
+
+func TestWatchConnectsAgain(t *testing.T) {
+	s := watch(t, filepath.Join(t.TempDir(), "w.json"), WatchSettings{Enabled: true})
+	s.task("a", protocol.TaskRunning, 1, before)
+	s.heard(t)
+	s.lines.Close()
+	s.connected(t)
+	s.task("a", protocol.TaskIdle, 2, before)
+	want := []string{"d1/a 任务 a：已完成"}
+	if got := s.heard(t); !slices.Equal(got, want) {
+		t.Fatalf("told %q, want %q", got, want)
+	}
+}

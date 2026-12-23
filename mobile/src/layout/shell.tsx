@@ -20,6 +20,7 @@ import { Home } from '@/components/home';
 import { noPanel, panelParams } from '@/components/panels';
 import { MustChangePassword } from '@/components/settings/must-change-password';
 import { SettingsList } from '@/components/settings-list';
+import { useNotifying } from '@/rift/notify';
 import { useAccount, useUser } from '@/rift/session';
 import { useStored } from '@/rift/stored';
 import { useTaskStore } from '@/rift/tasks';
@@ -97,6 +98,8 @@ export function Shell() {
     area === 'task' ? taskKey(decodeURIComponent(first), second) : undefined;
   const side = area === 'devices' || area === 'settings' ? area : 'tasks';
 
+  // Another page may lie over it.
+  useNotifying(usePathname() === at.path ? task : undefined);
   const [folded, changeFolded] = useStored('rift.layout.folded', asFolded);
   const way = height > width ? 'tall' : 'flat';
   // Two columns have no room for a third: a panel takes the place of the list until it is closed.

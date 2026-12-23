@@ -90,9 +90,7 @@ export function UsersPage() {
                 .filter(Boolean)
                 .join('，')}
               warn={u.disabled}
-              disabled={own}
-              end={own ? null : undefined}
-              onPress={() => setPicked(u)}
+              onPress={own ? undefined : () => setPicked(u)}
             />
           );
         })}

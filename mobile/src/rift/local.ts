@@ -32,7 +32,13 @@ export const local = {
 };
 
 // How the app looks and asks is the phone's; the rest names devices and folders of whoever was logged in.
-const stays = new Set(['rift.permission_mode', 'rift.look']);
+const stays = new Set([
+  'rift.permission_mode',
+  'rift.look',
+  'rift.notify.enabled',
+  'rift.notify.background',
+  'rift.notify.asked',
+]);
 
 export function forgetLocal() {
   for (const k of Array.from(cache.keys()))

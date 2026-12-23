@@ -5,6 +5,7 @@ import { type ComponentProps, type ReactNode, useState } from 'react';
 
 import { RiftContext } from '@/rift/context';
 import { keep } from '@/rift/kept';
+import type { Notifier } from '@/rift/node';
 import { SessionContext } from '@/rift/session';
 import { fakeClient, loggedIn } from '@/test-utils/fake-client';
 import { dev } from '@/test-utils/fixtures';
@@ -19,6 +20,7 @@ const session = (
   user: User,
   online: boolean,
   more?: Partial<LocalAccount>,
+  notifier?: Notifier,
 ): ComponentProps<typeof SessionContext>['value'] => ({
   status:
     user === undefined ? 'starting' : user === '' ? 'needs-login' : 'ready',
@@ -33,6 +35,7 @@ const session = (
   login: async () => {},
   logout: async () => {},
   client: null,
+  notifier: notifier ?? null,
   retry: () => {},
   refresh: async () => {},
 });
@@ -65,6 +68,7 @@ export async function openApp(p?: {
   serverOnline?: boolean;
   // What else is said of the account.
   account?: Partial<LocalAccount>;
+  notifier?: Notifier;
   url?: string;
   size?: readonly [number, number];
   // The project that is open on the first page: by its key, or that of a task of its.
@@ -84,7 +88,9 @@ export async function openApp(p?: {
     setUser = change;
     setServer = changeServer;
     return (
-      <SessionContext.Provider value={session(user, online, p?.account)}>
+      <SessionContext.Provider
+        value={session(user, online, p?.account, p?.notifier)}
+      >
         <RiftContext.Provider value={user ? f.client : null}>
           {children}
         </RiftContext.Provider>

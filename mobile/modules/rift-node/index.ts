@@ -5,6 +5,17 @@ type RiftNodeModule = {
   start(): Promise<string>;
   resume(): void;
   stop(): Promise<void>;
+  // Shows notifications of tasks until unwatch; in the background too when asked, which keeps one of its own in sight.
+  watch(scheme: string, background: boolean): Promise<void>;
+  unwatch(): Promise<void>;
+  // mobilenode.WatchSettings as JSON.
+  setWatch(settings: string): void;
+  dismiss(taskKey: string): void;
+  mayNotify(): boolean;
+  // Whether the system lets the app work on while the phone sleeps.
+  mayRunFreely(): boolean;
+  askToRunFreely(): void;
+  openNotificationSettings(): void;
 };
 
 export default requireNativeModule<RiftNodeModule>('RiftNode');

@@ -15,7 +15,7 @@ import { type Fetch, httpClient, type RiftClient } from './client';
 import { RiftContext } from './context';
 import { keepFor } from './kept';
 import { forgetLocal } from './local';
-import { nodeErrorMessage, type RiftNode } from './node';
+import { nodeErrorMessage, type Notifier, type RiftNode } from './node';
 
 export type SessionStatus =
   | { status: 'starting' }
@@ -30,6 +30,7 @@ type Session = SessionStatus & {
   logout(): Promise<void>;
   // The node's client even before login, for the settings screen's server requests.
   client: RiftClient | null;
+  notifier: Notifier | null;
   retry(): void;
   // Reads the account again after a change to it.
   refresh(): Promise<void>;
@@ -143,10 +144,11 @@ export function RiftProvider({
       login,
       logout,
       client,
+      notifier: node.notifier ?? null,
       retry: start,
       refresh,
     }),
-    [status, account, login, logout, client, start, refresh],
+    [status, account, login, logout, client, node, start, refresh],
   );
   return (
     <SessionContext.Provider value={session}>

@@ -1,8 +1,10 @@
 import {
-  connectionText,
   deviceHead,
   deviceNameError,
   meters,
+  pathDetail,
+  pathName,
+  rttText,
 } from '@shared/devices';
 import { projectLabels } from '@shared/projects';
 import { routes } from '@shared/routes';
@@ -13,7 +15,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { IconButton } from '@/components/icon-button';
-import { Entry, Fact, Group, Note } from '@/components/setting-page';
+import { Entry, Group, Note } from '@/components/setting-page';
 import { AgentSetup } from '@/components/settings/agent-setup';
 import { settingsHref } from '@/components/settings/at';
 import {
@@ -163,7 +165,15 @@ export function DeviceDetail(props: {
               />
             ))}
             <Group title="状态">
-              <Fact name="连接方式" value={connectionText(d)} />
+              <Entry
+                label="连接方式"
+                value={[pathName(d.path), rttText(d.rtt_ms)]
+                  .filter(Boolean)
+                  .join('，')}
+                note={[pathDetail(d.path), d.path === 'direct' && d.direct_addr]
+                  .filter(Boolean)
+                  .join('，')}
+              />
               {(d.info.addresses ?? []).map((a) => (
                 <Entry
                   key={`${a.kind} ${a.interface ?? ''} ${a.ip}`}

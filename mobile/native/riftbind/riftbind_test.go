@@ -3,11 +3,15 @@ package riftbind
 import (
 	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
 func TestStartServesLoopbackWhileLoggedOut(t *testing.T) {
+	// Start points it into the data directory, which is gone after this test.
+	t.Setenv("TMPDIR", os.TempDir())
 	b := NewNode(t.TempDir(), "phone")
 	out, err := b.Start()
 	if err != nil {
@@ -36,6 +40,45 @@ func TestStartServesLoopbackWhileLoggedOut(t *testing.T) {
 		t.Fatalf("account = %d %+v", resp.StatusCode, acct)
 	}
 	b.Resume()
+	if err := b.Stop(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type deaf struct{}
+
+func (deaf) OnChange(_, _, _, _ string) {}
+
+func TestWatchKeepsSettingsAndForgetsWhenStopped(t *testing.T) {
+	t.Setenv("TMPDIR", os.TempDir())
+	dir := t.TempDir()
+	b := NewNode(dir, "phone")
+	if err := b.SetWatch("{"); err == nil {
+		t.Fatal("took broken settings")
+	}
+	if err := b.SetWatch(`{"enabled":true,"muted":["dir:d:/w"],"viewing":"d/t"}`); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "watch-settings.json"))
+	if err != nil || !strings.Contains(string(raw), `"dir:d:/w"`) || strings.Contains(string(raw), "d/t") {
+		t.Fatalf("kept %s, %v", raw, err)
+	}
+	// The service watches on its own when the system starts it again without the screens.
+	if err := b.Watch(deaf{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Watch(deaf{}); err != nil {
+		t.Fatalf("watching already: %v", err)
+	}
+	state := filepath.Join(dir, "watch-state.json")
+	if err := os.WriteFile(state, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b.StopWatch()
+	if _, err := os.Stat(state); !os.IsNotExist(err) {
+		t.Fatalf("state is kept: %v", err)
+	}
+	b.StopWatch()
 	if err := b.Stop(); err != nil {
 		t.Fatal(err)
 	}

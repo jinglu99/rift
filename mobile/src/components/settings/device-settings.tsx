@@ -110,11 +110,9 @@ function ReadOnly({ device }: { device: string }) {
           label={dir.split('/').pop() || dir}
           note={dir}
           mono
-          disabled
           end={
             <TextButton label="移除" danger onPress={() => void remove(dir)} />
           }
-          onPress={() => {}}
         />
       ))}
       <Problem>{error || dirs.error}</Problem>

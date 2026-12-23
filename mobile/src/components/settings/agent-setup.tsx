@@ -93,7 +93,6 @@ export function AgentSetup(props: {
             : [status.text, a.version].filter(Boolean).join('，')
         }
         warn={status.warn && act.type !== 'installing'}
-        disabled={act.type === 'none' || act.type === 'installing'}
         end={
           act.type === 'install' ? (
             <TextButton label="安装" onPress={() => void run()} />

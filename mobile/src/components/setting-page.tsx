@@ -131,9 +131,11 @@ export function Entry(props: {
   selected?: boolean;
   // What is at its end instead of the arrow.
   end?: ReactNode;
-  onPress(): void;
+  // Without it there is only something to see.
+  onPress?(): void;
 }) {
   const c = usePalette();
+  const off = !!props.disabled || !props.onPress;
   const color = props.danger ? c.textError : c.text;
   return (
     <View style={[styles.line, { borderBottomColor: c.separator }]}>
@@ -142,8 +144,8 @@ export function Entry(props: {
         accessibilityLabel={[props.label, props.value]
           .filter(Boolean)
           .join('，')}
-        accessibilityState={{ disabled: !!props.disabled }}
-        disabled={props.disabled}
+        accessibilityState={{ disabled: off }}
+        disabled={off}
         onPress={props.onPress}
         style={({ pressed }) => [
           styles.entry,
@@ -175,7 +177,7 @@ export function Entry(props: {
             {props.value}
           </Text>
         )}
-        {props.end === undefined && !props.danger && (
+        {props.end === undefined && !props.danger && !!props.onPress && (
           <Icon name="chevron" size={17} color={c.textTertiary} />
         )}
       </Pressable>

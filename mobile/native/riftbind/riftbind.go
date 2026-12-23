@@ -22,6 +22,9 @@ type Node struct {
 
 	mu sync.Mutex
 	n  *mobilenode.Node
+
+	watcher *mobilenode.Watcher
+	unwatch context.CancelFunc
 }
 
 func NewNode(dataDir, name string) *Node { return &Node{dir: dataDir, name: name} }
@@ -77,6 +80,7 @@ func (b *Node) Stop() error {
 	if b.n == nil {
 		return nil
 	}
+	b.stopWatch()
 	err := b.n.Close()
 	b.n = nil
 	return err

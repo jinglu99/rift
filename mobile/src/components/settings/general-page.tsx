@@ -6,13 +6,15 @@ import {
 import { modeName } from '@shared/format';
 import { categoryDesc } from '@shared/settingsnav';
 import type { PermissionMode } from '@shared/types';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Icon } from '@/components/icon';
 import { modeIcon } from '@/components/mode-sheet';
-import { Group, Note, SettingPage } from '@/components/setting-page';
-import { Choice } from '@/components/sheet';
+import { Entry, Group, Note, SettingPage } from '@/components/setting-page';
+import { Choice, SheetSwitch } from '@/components/sheet';
 import { local } from '@/rift/local';
+import { setNotifyPrefs, useActive, useNotifyPrefs } from '@/rift/notify';
+import { useSession } from '@/rift/session';
 import { usePalette } from '@/theme/use-palette';
 
 const modes = Object.keys(modeName) as PermissionMode[];
@@ -23,6 +25,7 @@ export function GeneralPage() {
   return (
     <SettingPage title="通用">
       <Note>{categoryDesc('general', 'phone')}</Note>
+      <Notifications />
       <Group
         title="新任务的默认权限"
         note="新建任务时还能单独改。已经在做的任务不受影响。"
@@ -42,5 +45,66 @@ export function GeneralPage() {
         ))}
       </Group>
     </SettingPage>
+  );
+}
+
+function Notifications() {
+  const { notifier } = useSession();
+  const { enabled, background } = useNotifyPrefs();
+  const active = useActive();
+  const [allowed, setAllowed] = useState({ notify: true, free: true });
+  // The user may have changed either in the settings of the phone.
+  useEffect(() => {
+    if (!notifier || !active) return;
+    setAllowed({
+      notify: notifier.mayNotify(),
+      free: notifier.mayRunFreely(),
+    });
+  }, [notifier, active, enabled, background]);
+  if (!notifier) return null;
+  const turn = async (on: boolean) => {
+    setNotifyPrefs({ enabled: on });
+    if (!on || notifier.mayNotify()) return;
+    await notifier.askToNotify();
+    setAllowed((a) => ({ ...a, notify: notifier.mayNotify() }));
+  };
+  return (
+    <Group
+      title="通知"
+      note="任务等你处理、做完或出错时提醒。不想收某个项目的，在任务列表里长按它，选“消息免打扰”。"
+    >
+      <SheetSwitch
+        label="任务通知"
+        on={enabled}
+        onChange={(on) => void turn(on)}
+      />
+      {enabled && !allowed.notify && (
+        <Entry
+          label="手机没有允许 Rift 发通知"
+          note="点这里到系统设置里打开，才能收到"
+          warn
+          onPress={notifier.openSettings}
+        />
+      )}
+      <SheetSwitch
+        label="后台保持连接"
+        note={
+          background
+            ? '锁屏或用别的应用时也能收到。通知栏会一直有一条提示，也会多用一些电'
+            : '没打开：只有 Rift 开着时才能收到'
+        }
+        on={background}
+        disabled={!enabled}
+        onChange={(on) => setNotifyPrefs({ background: on })}
+      />
+      {enabled && background && !allowed.free && (
+        <Entry
+          label="允许在后台不受限制地运行"
+          note="不允许的话，手机休眠后可能收不到，或很晚才收到"
+          warn
+          onPress={notifier.askToRunFreely}
+        />
+      )}
+    </Group>
   );
 }
