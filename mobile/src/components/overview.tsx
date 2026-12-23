@@ -172,7 +172,11 @@ export function SeenAll({ listing }: { listing: TaskListing }) {
     .map((r) => r.task)
     .filter((t) => isUnseen(t, me, seen));
   if (unseen.length < 2) return null;
-  return <TextButton label="全部看过" quiet onPress={() => dismiss(unseen)} />;
+  return (
+    <View style={styles.flat}>
+      <TextButton label="全部看过" quiet onPress={() => dismiss(unseen)} />
+    </View>
+  );
 }
 
 // More leads to all of what only the first few show of; it says when there is something new among the others.
@@ -408,6 +412,8 @@ const styles = StyleSheet.create({
     gap: space.sm,
     minHeight: 32,
   },
+  // The line it is on stays as high as it is without it.
+  flat: { marginVertical: -space.sm },
   more: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 32 },
   moreText: { fontSize: 15, lineHeight: 21, fontWeight: '600' },
   headingText: { flex: 1, fontSize: 14, lineHeight: 20, fontWeight: '600' },
