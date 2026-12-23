@@ -7,10 +7,10 @@ import type {
   Project,
   ProvidersView,
 } from '../../shared/types';
+import { projectsOverriding } from '../../shared/agentenv';
 import {
   ModelPrefsBlock,
   ownDevices,
-  projectsOverriding,
 } from './AgentSettings';
 import type { PrefsState } from './agentprefs';
 

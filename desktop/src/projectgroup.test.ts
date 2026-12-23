@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Project, ProjectGroup } from '../../shared/types';
 import type { MenuItem } from './Menu';
-import { groupSetting } from './projectgroup';
+import { groupSetting } from '../../shared/projectgroup';
 
 const project = (path: string, over: Partial<Project> = {}): Project => ({
   path,

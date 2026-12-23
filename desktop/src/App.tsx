@@ -13,7 +13,7 @@ import { boot } from './startup';
 import { prefsList, useAgentPrefs } from './agentprefs';
 import { NewTask } from './NewTask';
 import { SettingsView } from './SettingsView';
-import { type SettingsAt, firstSettings } from './settingsnav';
+import { type SettingsAt, firstSettings } from '../../shared/settingsnav';
 import { Sidebar } from './Sidebar';
 import {
   type DeviceTask,

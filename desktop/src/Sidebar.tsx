@@ -24,7 +24,7 @@ import {
 } from './listview';
 import { Menu } from './Menu';
 import { isWeb } from './platform';
-import { isMuted, newIn, projectMenu } from './projectmenu';
+import { isMuted, newIn, projectMenu } from '../../shared/projectmenu';
 import {
   DeviceTag,
   Group,

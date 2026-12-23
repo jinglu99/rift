@@ -1,4 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import {
+  AGENT_ENV_KINDS,
+  countScriptLines,
+  formatElapsed,
+} from '../../shared/agentenv';
 import type {
   AgentKind,
   AgentStartupEnv,
@@ -7,22 +12,6 @@ import type {
 } from '../../shared/types';
 import type { Reply } from './rift';
 import { Icon } from './Icon';
-
-export const AGENT_ENV_KINDS: { kind: AgentKind; label: string }[] = [
-  { kind: 'claude-code', label: 'Claude Code' },
-  { kind: 'agy', label: 'Antigravity' },
-];
-
-export function countScriptLines(script: string | undefined): number {
-  const s = (script ?? '').trim();
-  if (!s) return 0;
-  return s.split('\n').length;
-}
-
-function formatElapsed(ms: number | undefined): string {
-  if (ms === undefined || ms < 0) return '';
-  return `${(ms / 1000).toFixed(2)}s`;
-}
 
 // Compact result card matching the approved `test-inline` design: shows variable names only, never values.
 export function AgentEnvTestResult(props: {

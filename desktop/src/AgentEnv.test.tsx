@@ -1,9 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { DeviceAgentEnv } from '../../shared/types';
+import { countScriptLines } from '../../shared/agentenv';
 import {
   AgentEnvTestResult,
-  countScriptLines,
   createDeviceAgentEnvController,
   DeviceAgentEnvDrawer,
   ProjectAgentEnvSection,

@@ -7,18 +7,20 @@ import {
   useState,
 } from 'react';
 import {
-  accountDeviceFor,
   type Banner,
   checkLoginForm,
-  checkNewPassword,
-  defaultShareDir,
   emptyLoginForm,
   kindLabel,
   type LoginForm,
   loginRequest,
-  shareDirs,
   switchFrom,
 } from './account';
+import {
+  accountDeviceFor,
+  checkNewPassword,
+  defaultShareDir,
+  shareDirs,
+} from '../../shared/account';
 import { ago, serverCapabilitiesLabel } from '../../shared/devices';
 import type {
   Account,

@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   accountDeviceFor,
-  banner,
-  checkLoginForm,
   checkNewPassword,
   defaultShareDir,
+  shareDirs,
+} from '../../shared/account';
+import {
+  banner,
+  checkLoginForm,
   emptyLoginForm,
   kindLabel,
   loginRequest,
-  shareDirs,
   switchFrom,
 } from './account';
 import { checkServerURL } from '../../shared/serverurl';

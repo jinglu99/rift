@@ -9,9 +9,9 @@ import {
 import { FontPicker } from './FontPicker';
 import { Icon } from './Icon';
 import { PageHead } from './PageHead';
-import { isWeb } from './platform';
+import { clientKind, isWeb } from './platform';
 import { Segmented, SettingRow, Stepper } from './SettingRow';
-import { categoryDesc } from './settingsnav';
+import { categoryDesc } from '../../shared/settingsnav';
 
 const builtIn = { light: '#f9f9f6', dark: '#121212' };
 
@@ -70,7 +70,7 @@ export function AppearanceSection(props: {
   );
   return (
     <>
-      <PageHead title="界面" desc={categoryDesc('appearance', isWeb())}>
+      <PageHead title="界面" desc={categoryDesc('appearance', clientKind())}>
         <button
           className="btn secondary sm"
           disabled={same}

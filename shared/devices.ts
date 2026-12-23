@@ -88,6 +88,10 @@ export function sortDevices(list: Device[]): Device[] {
   );
 }
 
+// ownMachines are the user's own devices that agents run on.
+export const ownMachines = (list: Device[]): Device[] =>
+  sortDevices(list).filter((d) => d.mine !== false && d.kind !== 'phone');
+
 // deviceOrder is the devices tasks can be on, in the order of the device list, this one first; known are those the list
 // does not have yet.
 export function deviceOrder(

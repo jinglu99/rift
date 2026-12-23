@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PageHead } from './PageHead';
-import { categoryDesc } from './settingsnav';
+import { categoryDesc } from '../../shared/settingsnav';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
-import { isWeb } from './platform';
+import { clientKind, isWeb } from './platform';
 import {
   addModel,
   allChecked,
@@ -287,7 +287,7 @@ export function ProvidersSection(props: {
 
   return (
     <section aria-label="模型供应商">
-      <PageHead title="模型供应商" desc={categoryDesc('providers', web)}>
+      <PageHead title="模型供应商" desc={categoryDesc('providers', clientKind())}>
         <button
           className="btn primary"
           disabled={web}

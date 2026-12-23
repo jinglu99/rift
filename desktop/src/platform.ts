@@ -4,3 +4,5 @@ export const isWeb = () =>
 
 export const noDeviceOnline =
   '现在没有在线的设备。在电脑或服务器上安装 Rift 并登录这个账号后，就能在这里使用它。';
+
+export const clientKind = () => (isWeb() ? 'web' : 'desktop');

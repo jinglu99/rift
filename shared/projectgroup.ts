@@ -1,12 +1,7 @@
-import {
-  type Place,
-  placeKey,
-  placesOf,
-  sameProjects,
-} from '../../shared/sameproject';
-import type { ListedProject } from '../../shared/projects';
-import type { ProjectGroup } from '../../shared/types';
-import type { MenuEntry } from './Menu';
+import { type Place, placeKey, placesOf, sameProjects } from './sameproject';
+import type { ListedProject } from './projects';
+import type { ProjectGroup } from './types';
+import type { MenuEntry } from './menu';
 
 const sameName = (a: ListedProject, b: ListedProject) =>
   a.name.toLowerCase() === b.name.toLowerCase();

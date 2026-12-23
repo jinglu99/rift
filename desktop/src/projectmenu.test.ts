@@ -3,7 +3,7 @@ import type { Place } from '../../shared/sameproject';
 import type { DeviceTask } from '../../shared/state';
 import type { Project, Task } from '../../shared/types';
 import type { MenuItem } from './Menu';
-import { newIn, projectMenu, type ProjectMenu } from './projectmenu';
+import { newIn, projectMenu, type ProjectMenu } from '../../shared/projectmenu';
 import { aTask } from './testtask';
 
 const place = (device: string, path: string, used = ''): Place => ({

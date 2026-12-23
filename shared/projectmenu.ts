@@ -1,7 +1,7 @@
-import { archiveAll } from '../../shared/archive';
-import { type Place, placeKey, taskDir } from '../../shared/sameproject';
-import type { DeviceTask } from '../../shared/state';
-import type { MenuEntry, MenuItem } from './Menu';
+import { archiveAll } from './archive';
+import { type Place, placeKey, taskDir } from './sameproject';
+import type { DeviceTask } from './state';
+import type { MenuEntry, MenuItem } from './menu';
 
 export type ProjectMenu = {
   tasks: DeviceTask[];

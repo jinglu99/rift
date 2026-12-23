@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { PageHead } from './PageHead';
-import { categoryDesc } from './settingsnav';
+import { categoryDesc } from '../../shared/settingsnav';
 import { sortDevices } from '../../shared/devices';
 import { type ListedProject, projectLabels } from '../../shared/projects';
 import type {
@@ -12,13 +12,13 @@ import type {
   ProjectGroup,
 } from '../../shared/types';
 import { ProjectAgentEnvSection } from './AgentEnv';
-import { isWeb } from './platform';
+import { clientKind, isWeb } from './platform';
 import { FolderPicker } from './FolderPicker';
 import { Icon } from './Icon';
 import { Menu } from './Menu';
 import { groupLabel } from '../../shared/groupworktree';
 import { NewGroupDialog } from './NewGroupDialog';
-import { groupSetting } from './projectgroup';
+import { groupSetting } from '../../shared/projectgroup';
 import { ProjectRepos, useDownloads } from './ProjectRepos';
 import { ProjectIcon } from './ProjectIcon';
 import { hiddenKey } from '../../shared/hidden';
@@ -90,7 +90,7 @@ export function ProjectsSection(props: {
 
   return (
     <section aria-label="项目">
-      <PageHead title="项目" desc={categoryDesc('projects', web)}>
+      <PageHead title="项目" desc={categoryDesc('projects', clientKind())}>
         {!web && (
           <>
             <button

@@ -6,7 +6,7 @@ import {
   UsersSection,
   useAccountDevices,
 } from './AccountViews';
-import { accountDeviceFor } from './account';
+import { accountDeviceFor } from '../../shared/account';
 import { AgentSettingsPage } from './AgentSettings';
 import { DeviceDetail } from './DeviceDetail';
 import { DevicesSection } from './Devices';
@@ -21,7 +21,7 @@ import { type ProjectRef, ProjectSettings, ProjectsSection } from './Projects';
 import { ProviderEditorPage, ProvidersSection } from './Providers';
 import { PageHead } from './PageHead';
 import { SessionsPage, type SessionsProps } from './Sessions';
-import { isWeb } from './platform';
+import { clientKind, isWeb } from './platform';
 import {
   type SettingsAt,
   type SettingsCategory,
@@ -29,7 +29,7 @@ import {
   categoryDesc,
   categoryLabel,
   searchSettings,
-} from './settingsnav';
+} from '../../shared/settingsnav';
 import type { ServiceState } from './rift';
 import type { Reply } from './riftd';
 import { sortDevices } from '../../shared/devices';
@@ -341,7 +341,7 @@ export function SettingsView(props: {
       name: d.info.name || d.info.device_id,
     })),
     admin,
-    web: isWeb(),
+    client: clientKind(),
   });
 
   const go = (next: SettingsAt) => {
@@ -575,7 +575,7 @@ export function SettingsView(props: {
   if (!crumb && !ownHead.has(at.cat))
     page = (
       <>
-        <PageHead title={title} desc={categoryDesc(at.cat, isWeb())} />
+        <PageHead title={title} desc={categoryDesc(at.cat, clientKind())} />
         {page}
       </>
     );

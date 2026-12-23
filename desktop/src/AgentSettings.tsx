@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { projectsOverriding } from '../../shared/agentenv';
 import {
   effortLabel,
   efforts,
@@ -8,7 +9,7 @@ import {
   takesEffort,
   withHidden,
 } from '../../shared/agentpick';
-import { agentStatus, sortDevices } from '../../shared/devices';
+import { agentStatus, ownMachines } from '../../shared/devices';
 import { agentName } from '../../shared/format';
 import type {
   AgentKind,
@@ -28,9 +29,9 @@ import {
 import { type PrefsState, saveAgentPrefs, useAgentPrefs } from './agentprefs';
 import { ExtensionsSection } from './Extensions';
 import { PageHead } from './PageHead';
-import { isWeb } from './platform';
+import { clientKind, isWeb } from './platform';
 import type { Reply } from './riftd';
-import { categoryDesc } from './settingsnav';
+import { categoryDesc } from '../../shared/settingsnav';
 
 const agents: AgentKind[] = ['claude-code', 'agy'];
 
@@ -38,13 +39,11 @@ const agents: AgentKind[] = ['claude-code', 'agy'];
 type DeviceChoice = { id: string; name: string; d: Device };
 
 export function ownDevices(devices: Device[]): DeviceChoice[] {
-  return sortDevices(devices)
-    .filter((d) => d.mine !== false && d.kind !== 'phone')
-    .map((d) => ({
+  return ownMachines(devices).map((d) => ({
       id: d.local ? '' : d.info.device_id,
       name: d.local ? `${d.info.name}（本机）` : d.info.name,
       d,
-    }));
+  }));
 }
 
 function Err({ text }: { text: string }) {
@@ -235,17 +234,6 @@ export function ModelPrefsBlock(props: {
   );
 }
 
-// projectsOverriding lists the projects that set their own startup environment for agent.
-export function projectsOverriding(
-  projects: Project[],
-  agent: AgentKind,
-): Project[] {
-  return projects.filter((p) => {
-    const e = p.agent_startup_env?.[agent];
-    return !!e && (!!e.script?.trim() || !!e.no_inherit);
-  });
-}
-
 function StartupEnvBlock(props: {
   device: string;
   agent: AgentKind;
@@ -384,7 +372,7 @@ export function AgentSettingsPage(props: {
   const status = a ? agentStatus(a) : { text: '没有检查到', warn: true };
   return (
     <section aria-label="Agent 配置">
-      <PageHead title="Agent 配置" desc={categoryDesc('agents', isWeb())} />
+      <PageHead title="Agent 配置" desc={categoryDesc('agents', clientKind())} />
       <div className="as-split">
         <nav className="as-list" aria-label="Agent">
           {agents.map((k) => {

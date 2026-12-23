@@ -1,4 +1,8 @@
-import type { AgentKind } from '../../shared/types';
+import type { AgentKind } from './types';
+
+// Which app settings is open in: some settings are only in some of them.
+export type Client = 'desktop' | 'web' | 'phone';
+
 export type SettingsCategory =
   | 'general'
   | 'appearance'
@@ -48,14 +52,18 @@ export const categoryLabel = (c: SettingsCategory) =>
   categories.find((x) => x.id === c)!.label;
 
 // categoryDesc is the line under a settings page's title.
-export function categoryDesc(c: SettingsCategory, web: boolean): string {
+export function categoryDesc(c: SettingsCategory, client: Client): string {
   switch (c) {
     case 'general':
-      return web
+      if (client === 'phone')
+        return '通知提醒和新任务的默认权限。只影响这部手机。';
+      return client === 'web'
         ? '通知提醒、怎么发送消息，以及新任务的默认权限。只影响这个浏览器。'
         : '通知提醒、怎么发送消息、新任务的默认权限、对话和工作区的位置，以及这台电脑上的后台服务。';
     case 'appearance':
-      return web
+      if (client === 'phone')
+        return '对话字号和背景。改了马上生效，只影响这部手机。';
+      return client === 'web'
         ? '字体、背景和对话区的宽度。改了马上生效，只影响这个浏览器。'
         : '字体、背景和对话区的宽度。改了马上生效，只影响这台电脑。';
     case 'projects':
@@ -92,14 +100,14 @@ const entries: {
   label: string;
   words: string;
   admin?: boolean;
-  // Not on the web app, which has no device of its own (decision 0077).
-  desktop?: boolean;
+  // The apps that have it, when not all do: the web app and the phone are no device to work on (decision 0077).
+  on?: Client[];
 }[] = [
   {
     cat: 'general',
     label: '本机后台服务',
     words: 'riftd 后台 服务 运行 状态 守护',
-    desktop: true,
+    on: ['desktop'],
   },
   {
     cat: 'general',
@@ -110,6 +118,7 @@ const entries: {
     cat: 'general',
     label: '发送消息',
     words: '发送 换行 回车 快捷键 输入 输入框 enter',
+    on: ['desktop', 'web'],
   },
   {
     cat: 'general',
@@ -120,11 +129,13 @@ const entries: {
     cat: 'appearance',
     label: '界面字体',
     words: '字体 界面 外观 font',
+    on: ['desktop', 'web'],
   },
   {
     cat: 'appearance',
     label: '代码字体',
     words: '字体 代码 等宽 终端 font mono',
+    on: ['desktop', 'web'],
   },
   {
     cat: 'appearance',
@@ -135,7 +146,7 @@ const entries: {
     cat: 'appearance',
     label: '界面缩放',
     words: '缩放 放大 缩小 大小 外观 zoom',
-    desktop: true,
+    on: ['desktop'],
   },
   {
     cat: 'appearance',
@@ -146,30 +157,31 @@ const entries: {
     cat: 'appearance',
     label: '对话宽度',
     words: '宽度 宽 窄 布局 对话 外观',
+    on: ['desktop', 'web'],
   },
   {
     cat: 'general',
     label: '对话文件夹',
     words: '对话 文件夹 目录 位置 路径 根目录 chats',
-    desktop: true,
+    on: ['desktop'],
   },
   {
     cat: 'general',
     label: '工作区位置',
     words: '工作区 worktree 文件夹 目录 位置 路径 根目录 分支 git',
-    desktop: true,
+    on: ['desktop'],
   },
   {
     cat: 'general',
     label: '开机自动启动',
     words: '开机 启动 登录 自动',
-    desktop: true,
+    on: ['desktop'],
   },
   {
     cat: 'projects',
     label: '添加项目',
     words: '项目 目录 文件夹 工作目录 添加 新增',
-    desktop: true,
+    on: ['desktop', 'phone'],
   },
   { cat: 'projects', label: '项目名称', words: '名称 改名 重命名 别名' },
   {
@@ -264,7 +276,7 @@ export function searchSettings(
     projects: { device: string; path: string; name: string; where: string }[];
     devices: { id: string; name: string }[];
     admin?: boolean;
-    web?: boolean;
+    client: Client;
   },
 ): SearchResult[] {
   const q = query.trim().toLowerCase();
@@ -274,7 +286,7 @@ export function searchSettings(
   for (const e of entries)
     if (
       (!e.admin || ctx.admin) &&
-      !(e.desktop && ctx.web) &&
+      (!e.on || e.on.includes(ctx.client)) &&
       has(e.label, e.words)
     )
       out.push({

@@ -10,8 +10,8 @@ import {
 import { Icon } from './Icon';
 import { PageHead } from './PageHead';
 import { Topology } from './Topology';
-import { categoryDesc } from './settingsnav';
-import { isWeb } from './platform';
+import { categoryDesc } from '../../shared/settingsnav';
+import { clientKind, isWeb } from './platform';
 import { useState, type ReactNode } from 'react';
 import type { Device } from '../../shared/types';
 
@@ -117,7 +117,7 @@ export function DevicesSection({
       desc={
         topo
           ? '这台电脑现在怎么连到你的其他设备，线上写的是连接方式和延迟。'
-          : categoryDesc('devices', web)
+          : categoryDesc('devices', clientKind())
       }
     >
       {!web && (

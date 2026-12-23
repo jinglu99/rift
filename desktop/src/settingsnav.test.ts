@@ -3,9 +3,10 @@ import {
   firstSettings,
   searchSettings,
   visibleCategories,
-} from './settingsnav';
+} from '../../shared/settingsnav';
 
 const ctx = {
+  client: 'desktop' as const,
   projects: [
     {
       device: '',
@@ -139,7 +140,11 @@ describe('searchSettings', () => {
 });
 
 describe('searchSettings on the web', () => {
-  const ctx = { projects: [], devices: [] };
+  const ctx = {
+    client: 'desktop' as const,
+    projects: [],
+    devices: [],
+  };
   it.each([
     ['后台', ['本机后台服务'], []],
     ['开机', ['开机自动启动'], []],
@@ -150,8 +155,22 @@ describe('searchSettings on the web', () => {
   ])('%s', (q, desktop, web) => {
     expect(searchSettings(q, ctx).map((r) => r.label)).toEqual(desktop);
     expect(
-      searchSettings(q, { ...ctx, web: true }).map((r) => r.label),
+      searchSettings(q, { ...ctx, client: 'web' as const }).map((r) => r.label),
     ).toEqual(web);
+  });
+});
+
+describe('searchSettings on the phone', () => {
+  const ctx = { client: 'phone' as const, projects: [], devices: [] };
+  it.each([
+    ['开机', []],
+    ['回车', []],
+    ['字体', ['对话字号']],
+    ['背景', ['背景颜色']],
+    ['添加项目', ['添加项目']],
+    ['通知', ['系统通知']],
+  ])('%s', (q, found) => {
+    expect(searchSettings(q, ctx).map((r) => r.label)).toEqual(found);
   });
 });
 
@@ -166,7 +185,7 @@ describe('agent settings', () => {
       '启动环境',
     ])
       expect(
-        searchSettings(q, { ...ctx, web: true }).map((r) => r.at),
+        searchSettings(q, { ...ctx, client: 'web' as const }).map((r) => r.at),
       ).toContainEqual({ cat: 'agents' });
   });
 });
