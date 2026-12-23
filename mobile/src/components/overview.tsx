@@ -169,6 +169,7 @@ function Heading(p: { mark?: ReactNode; right?: ReactNode; children: string }) {
       {p.mark}
       <Text
         accessibilityRole="header"
+        numberOfLines={1}
         style={[styles.headingText, { color: c.textSecondary }]}
       >
         {p.children}
