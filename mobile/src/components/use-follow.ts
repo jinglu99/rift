@@ -5,31 +5,35 @@ import type {
   ScrollView,
 } from 'react-native';
 
-// useFollow keeps a conversation at its newest output until the reader drags up, and again once they are back at the
-// bottom. Only a drag counts as leaving: when a long history arrives at once, Android reports the old offset with the
+// useFollow keeps a conversation at its newest output until the reader scrolls up, and again once they are back at the
+// bottom. Only moving up counts as leaving: when a long history arrives at once, Android reports the old offset with the
 // new height, and a scroll asked for before the new height is laid out goes nowhere, so it is asked for again.
 export function useFollow() {
   const ref = useRef<ComponentRef<typeof ScrollView>>(null);
   const props = useMemo(() => {
     let follow = true;
-    let dragged = false;
+    // Under a finger nothing else moves it.
+    let held = false;
+    let last = 0;
     const toEnd = () => {
-      if (follow) ref.current?.scrollToEnd({ animated: false });
+      if (follow && !held) ref.current?.scrollToEnd({ animated: false });
     };
+    type Scroll = NativeSyntheticEvent<NativeScrollEvent>;
     return {
-      onScrollBeginDrag: () => {
-        dragged = true;
+      onScrollBeginDrag: ({ nativeEvent: e }: Scroll) => {
+        held = true;
+        last = e.contentOffset.y;
       },
-      onScroll: ({
-        nativeEvent: e,
-      }: NativeSyntheticEvent<NativeScrollEvent>) => {
-        const bottom =
-          e.contentOffset.y + e.layoutMeasurement.height >=
-          e.contentSize.height - 48;
-        if (bottom) {
+      onScrollEndDrag: () => {
+        held = false;
+      },
+      onScroll: ({ nativeEvent: e }: Scroll) => {
+        const { y } = e.contentOffset;
+        const up = y < last - 1;
+        last = y;
+        if (y + e.layoutMeasurement.height >= e.contentSize.height - 48)
           follow = true;
-          dragged = false;
-        } else if (dragged) follow = false;
+        else if (up) follow = false;
         else toEnd();
       },
       scrollEventThrottle: 100,

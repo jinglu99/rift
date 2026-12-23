@@ -1331,6 +1331,37 @@ describe('following the newest output', () => {
     expect(end).toHaveBeenCalled();
   });
 
+  it('lets go of the bottom however slowly it is dragged up', async () => {
+    const { end, feed } = await opened();
+    await fireEvent(feed, 'contentSizeChange', ...size(5000));
+    await fireEvent.scroll(feed, at(4400, 5000));
+    await act(async () => jest.advanceTimersByTime(50));
+    end.mockClear();
+    await fireEvent(feed, 'scrollBeginDrag', at(4400, 5000));
+    for (const y of [4390, 4370]) await fireEvent.scroll(feed, at(y, 5000));
+    // What arrives meanwhile does not pull it out from under the finger.
+    await fireEvent(feed, 'contentSizeChange', ...size(5020));
+    await fireEvent.scroll(feed, at(4340, 5020));
+    await fireEvent(feed, 'scrollEndDrag', at(4330, 5020));
+    await fireEvent.scroll(feed, at(4300, 5020));
+    await fireEvent(feed, 'contentSizeChange', ...size(5200));
+    await act(async () => jest.advanceTimersByTime(50));
+    expect(end).not.toHaveBeenCalled();
+  });
+
+  it('lets go when it is flicked away from close to the bottom', async () => {
+    const { end, feed } = await opened();
+    await fireEvent(feed, 'contentSizeChange', ...size(5000));
+    await act(async () => jest.advanceTimersByTime(50));
+    end.mockClear();
+    await fireEvent(feed, 'scrollBeginDrag', at(4400, 5000));
+    await fireEvent.scroll(feed, at(4380, 5000));
+    await fireEvent(feed, 'scrollEndDrag', at(4380, 5000));
+    for (const y of [4365, 4200, 3900])
+      await fireEvent.scroll(feed, at(y, 5000));
+    expect(end).not.toHaveBeenCalled();
+  });
+
   it('stays put once the reader has dragged up, and follows again at the bottom', async () => {
     const { end, feed } = await opened();
     await fireEvent(feed, 'contentSizeChange', ...size(5000));
@@ -1340,6 +1371,7 @@ describe('following the newest output', () => {
     await fireEvent(feed, 'contentSizeChange', ...size(5200));
     expect(end).not.toHaveBeenCalled();
     await fireEvent.scroll(feed, at(4600, 5200));
+    await fireEvent(feed, 'scrollEndDrag', at(4600, 5200));
     await fireEvent(feed, 'contentSizeChange', ...size(5400));
     expect(end).toHaveBeenCalled();
   });
