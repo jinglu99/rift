@@ -41,6 +41,7 @@ func (s *Store) CreateFork(ctx context.Context, t protocol.Task, f Fork) (protoc
 		return protocol.Task{}, ErrNotFound
 	}
 	t.CreatedAt, t.UpdatedAt, t.LastSeq = s.stamp(), s.stamp(), 0
+	t.ActiveAt = t.CreatedAt
 	if err := insertTask(ctx, tx, t); err != nil {
 		return protocol.Task{}, err
 	}

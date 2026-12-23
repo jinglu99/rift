@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { agentName, clockTime } from '../../shared/format';
-import { awaitingReply, conversation } from '../../shared/state';
+import { activeAt, awaitingReply, conversation } from '../../shared/state';
 import type { DeviceTask } from '../../shared/state';
 import {
   endedSteps,
@@ -94,7 +94,7 @@ export function RecordDialog(props: {
                 <span>{agentName[task.agent]}</span>
                 <span>
                   {clockTime(task.created_at, props.now)} 创建，
-                  {clockTime(task.updated_at, props.now)} 最近活动
+                  {clockTime(activeAt(task), props.now)} 最近活动
                 </span>
               </div>
             </div>

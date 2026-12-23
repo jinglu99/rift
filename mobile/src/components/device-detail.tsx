@@ -1,7 +1,7 @@
 import { agentLabel, agentStatus, deviceHead, meters } from '@shared/devices';
 import { projectLabels } from '@shared/projects';
 import { taskDir } from '@shared/sameproject';
-import { dirName, pendingRequests } from '@shared/state';
+import { activeAt, dirName, pendingRequests } from '@shared/state';
 import { router } from 'expo-router';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -33,7 +33,7 @@ export function DeviceDetail({ id }: { id: string }) {
         !t.archived &&
         (t.status === 'running' || t.status === 'waiting'),
     )
-    .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+    .sort((a, b) => Date.parse(activeAt(b)) - Date.parse(activeAt(a)));
   const head = (words: string) => (
     <Text
       accessibilityRole="header"
@@ -137,7 +137,7 @@ export function DeviceDetail({ id }: { id: string }) {
                     ? '对话'
                     : (labels.get(taskDir(t)) ?? dirName(taskDir(t))),
                   offline: false,
-                  time: t.updated_at,
+                  time: activeAt(t),
                 }}
                 me={me}
                 ask={

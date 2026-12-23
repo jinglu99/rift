@@ -284,6 +284,56 @@ describe('what the list shows', () => {
     expect(top()).toEqual(['任务 long', '任务 short', '任务 early']);
   });
 
+  it('goes by when the user last sent something or a turn last ended, everywhere', async () => {
+    const f = await openApp();
+    await wait(60 * 60_000);
+    const ago = (minutes: number) =>
+      new Date(Date.now() - minutes * 60_000).toISOString();
+    const own = (id: string, status: Task['status'], minutes: number) =>
+      task(id, status, {
+        workdir: `/code/${id}`,
+        // Every step of one that runs changes it.
+        updated_at: ago(status === 'running' ? 0 : minutes),
+        active_at: ago(minutes),
+      });
+    const order = (...ids: string[]) =>
+      expect(listed()).toEqual([
+        '# 最近',
+        ...ids.map((id) => `任务 ${id}`),
+        '# 项目',
+        ...ids.map((id) => expect.stringContaining(`> ${id}，`)),
+      ]);
+    await tell(f, 'nA', own('old', 'idle', 30), own('long', 'running', 20));
+    order('long', 'old');
+    // It ends while the long one runs. That the old one was not looked at yet does not put it first.
+    await tell(f, 'nA', own('short', 'running', 10));
+    await tell(f, 'nA', own('short', 'idle', 5));
+    order('short', 'long', 'old');
+    expect(screen.getAllByLabelText('还没看过')).toHaveLength(4);
+    await tell(f, 'nA', own('new', 'running', 3));
+    order('new', 'short', 'long', 'old');
+    // Another message to the long one while it runs.
+    await act(async () =>
+      f.emit('nA', {
+        kind: 'event',
+        event: { task_id: 'long', seq: 9, ts: ago(1), type: 'user_message' },
+      }),
+    );
+    order('long', 'new', 'short', 'old');
+  });
+
+  it('keeps to that order inside a project', async () => {
+    const f = await openApp();
+    await tell(
+      f,
+      'nA',
+      task('t1', 'running', { updated_at: at(9), active_at: at(1) }),
+      task('t2', 'idle', { updated_at: at(3), active_at: at(3) }),
+    );
+    await enter('w');
+    expect(listed()).toEqual(['# w', '任务 t2', '任务 t1']);
+  });
+
   it('puts one project on two devices into one group and says where each task is', async () => {
     const repo = 'github.com/x/rift';
     const f = await openApp({

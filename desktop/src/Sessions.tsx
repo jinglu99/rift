@@ -10,7 +10,7 @@ import {
 import { fullTime, relativeTime } from '../../shared/format';
 import type { SameProject } from '../../shared/sameproject';
 import { isPinned } from '../../shared/sessionlist';
-import type { DeviceTask } from '../../shared/state';
+import { activeAt, type DeviceTask } from '../../shared/state';
 import type { Event } from '../../shared/types';
 import type { Bulk } from './bulkrun';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -242,7 +242,7 @@ export function SessionsPage(props: SessionsProps) {
                   device={manyDevices ? deviceName(t.device) : ''}
                   project={projectOf(t, same).name}
                   made={relativeTime(t.created_at, now)}
-                  active={relativeTime(t.updated_at, now)}
+                  active={relativeTime(activeAt(t), now)}
                   failed={bulk.last?.failed[t.key]}
                   onPick={pick}
                   onRead={setReading}
@@ -568,7 +568,7 @@ const TableRow = memo(function TableRow(props: {
       <td className="tm" title={fullTime(t.created_at)}>
         {props.made}
       </td>
-      <td className="tm" title={fullTime(t.updated_at)}>
+      <td className="tm" title={fullTime(activeAt(t))}>
         {props.active}
       </td>
     </tr>

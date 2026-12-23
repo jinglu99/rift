@@ -1,7 +1,7 @@
 import { type Place, placeKey, type SameProject, taskDir } from './sameproject';
 import { agentShort } from './format';
 import { isUnseen, lastOpened, type Seen } from './seen';
-import { dirName, type DeviceTask } from './state';
+import { activeAt, dirName, type DeviceTask } from './state';
 
 export type Grouping = 'project' | 'device' | 'none';
 export type Sorting = 'activity' | 'created' | 'name';
@@ -65,8 +65,8 @@ export type Section<T extends DeviceTask = DeviceTask> = {
 export type SessionList<T extends DeviceTask = DeviceTask> = {
   waiting: Row<T>[];
   pinned: Row<T>[];
-  // What came to an end and was not looked at yet, then what agents are at now and what was open a short while ago, by
-  // when the one began and the other ended: what ends while another runs comes before that. The last first.
+  // What agents are at now, what came to an end and was not looked at yet, and what was open a short while ago; the last
+  // active first (decision 0150).
   recent: Row<T>[];
   sections: Section<T>[];
 };
@@ -150,8 +150,7 @@ export function sessionList<T extends DeviceTask>(
   p: ListInput<T>,
 ): SessionList<T> {
   const { view, me, online } = p;
-  const time = (t: T) =>
-    view.sort === 'created' ? t.created_at : t.updated_at;
+  const time = (t: T) => (view.sort === 'created' ? t.created_at : activeAt(t));
   const sorted = p.tasks
     .filter(
       (t) =>
@@ -326,11 +325,7 @@ export function sessionList<T extends DeviceTask>(
             (isUnseen(t, me, p.seen) ||
               p.now.getTime() - lastOpened(t, p.seen) < recentFor),
       )
-      .sort(
-        (a, b) =>
-          Number(isUnseen(b, me, p.seen)) - Number(isUnseen(a, me, p.seen)) ||
-          newest(a.since ?? a.updated_at, b.since ?? b.updated_at),
-      )
+      .sort((a, b) => newest(activeAt(a), activeAt(b)))
       .map((t) => row(t, both)),
     sections: sections(),
   };

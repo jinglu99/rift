@@ -280,6 +280,8 @@ export type Task = {
   context_max_tokens?: number;
   // When its creator pinned it to the top of task lists (decision 0130); absent when it is not pinned.
   pinned_at?: string;
+  // When the user last sent something or a turn last ended (decision 0150); riftd before it omits the field.
+  active_at?: string;
   // The branch the worktree's branch started from; empty means the project's HEAD.
   worktree_base?: string;
   // The repositories with a worktree in workdir when worktree_of is a project group (decision 0138).

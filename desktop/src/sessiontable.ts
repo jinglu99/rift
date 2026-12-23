@@ -1,7 +1,7 @@
 import { chatFolderUsers } from '../../shared/chat';
 import { placeKey, type SameProject, taskDir } from '../../shared/sameproject';
 import { byName, CHATS, isPinned } from '../../shared/sessionlist';
-import { dirName, type DeviceTask } from '../../shared/state';
+import { activeAt, dirName, type DeviceTask } from '../../shared/state';
 
 // The settings page that lists every task to clean them up: which rows it shows, and what a button does to the picked
 // ones and says about it.
@@ -69,14 +69,14 @@ export function tableRows(
       ? byName(a.title, b.title)
       : sort.by === 'created'
         ? Date.parse(a.created_at) - Date.parse(b.created_at)
-        : Date.parse(a.updated_at) - Date.parse(b.updated_at);
+        : Date.parse(activeAt(a)) - Date.parse(activeAt(b));
   return tasks
     .filter(
       (t) =>
         (f.device === undefined || t.device === f.device) &&
         (f.project === undefined || projectOf(t, same).key === f.project) &&
         (f.state === 'all' || !!t.archived === (f.state === 'archived')) &&
-        (!f.idleDays || Date.parse(t.updated_at) <= before) &&
+        (!f.idleDays || Date.parse(activeAt(t)) <= before) &&
         t.title.toLowerCase().includes(title),
     )
     .sort(

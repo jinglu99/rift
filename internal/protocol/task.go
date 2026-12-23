@@ -69,6 +69,8 @@ type Task struct {
 	AgentHome string `json:"-"`
 	// PinnedAt is when the task's creator pinned it to the top of task lists; empty means not pinned (decision 0130).
 	PinnedAt string `json:"pinned_at,omitempty"`
+	// ActiveAt is when the user last sent something or a turn last ended, which task lists go by (decision 0150).
+	ActiveAt string `json:"active_at,omitempty"`
 }
 
 // TaskRepo is one repository of a project group a task works in: its folder name, and the branch its worktree started from.
@@ -204,6 +206,20 @@ type Event struct {
 	// Images hands a tool result's images from the agent adapter to the task manager, which stores
 	// them as attachments; never serialized (decision 0065).
 	Images []InlineImage `json:"-"`
+}
+
+// ActiveAt is when the activity happened that ev tells of, or empty when it tells of none (decision 0150).
+func (ev Event) ActiveAt() string {
+	switch {
+	case ev.ParentToolUseID != "":
+	case ev.Type == EventUserMessage, ev.Type == EventTurnDone,
+		ev.Type == EventStatus && (ev.Status == TaskError || ev.Status == TaskInterrupted),
+		ev.Type == EventPermissionResolved && len(ev.Answers) > 0:
+		return ev.TS
+	case ev.Type == EventQueue && len(ev.Queue) > 0:
+		return ev.Queue[len(ev.Queue)-1].CreatedAt
+	}
+	return ""
 }
 
 // InlineImage is one decoded image an agent returned inside a tool result.

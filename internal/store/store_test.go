@@ -585,3 +585,98 @@ func TestAgentHomeSurvivesReopen(t *testing.T) {
 		t.Fatalf("agent home %q, %v", got.AgentHome, err)
 	}
 }
+
+func TestActiveAtMovesWithInputAndAnswersOnly(t *testing.T) {
+	ctx := context.Background()
+	s := open(t, filepath.Join(t.TempDir(), "riftd.db"))
+	clock := time.Date(2026, 12, 24, 8, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return clock }
+	made, err := s.CreateTask(ctx, newTask("a"))
+	if err != nil || made.ActiveAt != made.CreatedAt {
+		t.Fatalf("created %+v %v", made, err)
+	}
+	for _, c := range []struct {
+		name  string
+		ev    protocol.Event
+		moves bool
+	}{
+		{"message", protocol.Event{Type: protocol.EventUserMessage}, true},
+		{"started", protocol.Event{Type: protocol.EventStatus, Status: protocol.TaskRunning}, false},
+		{"output", protocol.Event{Type: protocol.EventTextDelta}, false},
+		{"tool", protocol.Event{Type: protocol.EventToolResult}, false},
+		{"sub-agent done", protocol.Event{Type: protocol.EventTurnDone, ParentToolUseID: "x"}, false},
+		{"asks", protocol.Event{Type: protocol.EventPermissionRequest}, false},
+		{"allowed", protocol.Event{Type: protocol.EventPermissionResolved, Reason: protocol.ResolvedByUser}, false},
+		{"question answered", protocol.Event{Type: protocol.EventPermissionResolved, Answers: map[string]any{"q": "a"}}, true},
+		{"renamed", protocol.Event{Type: protocol.EventTitle}, false},
+		{"turn done", protocol.Event{Type: protocol.EventTurnDone}, true},
+		{"idle", protocol.Event{Type: protocol.EventStatus, Status: protocol.TaskIdle}, false},
+		{"failed", protocol.Event{Type: protocol.EventStatus, Status: protocol.TaskError}, true},
+		{"stopped", protocol.Event{Type: protocol.EventStatus, Status: protocol.TaskInterrupted}, true},
+		{"queue emptied", protocol.Event{Type: protocol.EventQueue}, false},
+	} {
+		before, _ := s.Task(ctx, "a")
+		clock = clock.Add(time.Minute)
+		c.ev.TaskID = "a"
+		ev, err := s.AppendEvent(ctx, c.ev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := before.ActiveAt
+		if c.moves {
+			want = ev.TS
+		}
+		if got, _ := s.Task(ctx, "a"); got.ActiveAt != want || got.UpdatedAt != ev.TS {
+			t.Errorf("%s: active_at %s, want %s", c.name, got.ActiveAt, want)
+		}
+	}
+
+	// A queued message counts from when it was sent, and not again when another one is taken out.
+	sent := clock.Add(time.Minute)
+	for _, later := range []time.Duration{time.Minute, time.Hour} {
+		clock = clock.Add(later)
+		if _, err := s.AppendEvent(ctx, protocol.Event{TaskID: "a", Type: protocol.EventQueue,
+			Queue: []protocol.QueuedMessage{{ID: "q", CreatedAt: sent.Format(time.RFC3339Nano)}}}); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := s.Task(ctx, "a"); got.ActiveAt != sent.Format(time.RFC3339Nano) {
+			t.Fatalf("queued: active_at %s, want %s", got.ActiveAt, sent)
+		}
+	}
+	// Changing its settings leaves it where it is.
+	before, _ := s.Task(ctx, "a")
+	clock = clock.Add(time.Minute)
+	if got, err := s.UpdateTask(ctx, before); err != nil || got.ActiveAt != before.ActiveAt {
+		t.Fatalf("updated: %+v %v", got, err)
+	}
+}
+
+// Tasks from before active_at get it from their events.
+func TestActiveAtIsFilledInForOldTasks(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "riftd.db")
+	db, err := OpenSQLite(ctx, path, migrations[:16], "riftd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"talked", "silent"} {
+		if _, err := db.ExecContext(ctx, `INSERT INTO tasks (id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at) VALUES (?,'t','claude-code','/a','ask','idle','s','','1','9')`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, data := range []string{
+		`{"type":"user_message","ts":"2"}`, `{"type":"turn_done","ts":"3"}`,
+		`{"type":"turn_done","ts":"4","parent_tool_use_id":"x"}`, `{"type":"title","ts":"5"}`,
+	} {
+		if _, err := db.ExecContext(ctx, `INSERT INTO events VALUES ('talked', ?, ?)`, i+1, data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+	s := open(t, path)
+	for id, want := range map[string]string{"talked": "3", "silent": "9"} {
+		if got, err := s.Task(ctx, id); err != nil || got.ActiveAt != want {
+			t.Errorf("%s: active_at %q %v, want %s", id, got.ActiveAt, err, want)
+		}
+	}
+}

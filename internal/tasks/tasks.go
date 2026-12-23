@@ -408,6 +408,7 @@ func (m *Manager) emit(ctx context.Context, t *task, ev protocol.Event) error {
 		return err
 	}
 	t.t.LastSeq, t.t.UpdatedAt = stored.Seq, stored.TS
+	t.t.ActiveAt = max(t.t.ActiveAt, stored.ActiveAt())
 	m.broadcast(Notice{Event: &stored})
 	return nil
 }

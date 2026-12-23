@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  activeAt,
   awaitingReply,
   conversation,
   dirName,
@@ -26,7 +27,8 @@ import {
   type Block,
 } from '../../shared/state';
 import { pack, unpack } from '../../shared/lastseen';
-import type { Event, Task, TaskStatus } from '../../shared/types';
+import type { DeviceNotice } from '../../shared/notice';
+import type { Event, Task } from '../../shared/types';
 
 const task = (over: Partial<Task>): Task => ({
   id: 't1',
@@ -95,33 +97,63 @@ describe('reduce', () => {
     expect(s.tasks.t1.permission_mode).toBe('all');
   });
 
-  it('remembers when a task began to work until it ends, also over a restart', () => {
-    const tell = (s: State, status: TaskStatus, updated_at: string) =>
-      reduce(s, {
-        type: 'notice',
-        notice: {
-          kind: 'task',
-          task: task({ status, updated_at }),
+  describe('when a task was last active', () => {
+    const on = (s: State, notice: DeviceNotice) =>
+      reduce(s, { type: 'notice', notice });
+    const says = (s: State, over: Partial<Task>) =>
+      on(s, { kind: 'task', task: task(over), device: 'nB' });
+    const at = (n: number) => `2026-12-24T08:0${n}:00Z`;
+    const active = (s: State) => activeAt(s.tasks['nB/t1']);
+
+    it('is what its device says, and moves with input and answers only', () => {
+      let s = says(initialState, { updated_at: at(3), active_at: at(1) });
+      expect(active(s)).toBe(at(1));
+      const step = (over: Partial<Event>, n: number) => {
+        const { type, ...rest } = over;
+        s = on(s, {
+          kind: 'event',
+          event: ev(type!, { ...rest, ts: at(n) }),
           device: 'nB',
-        },
-      });
-    const since = (s: State) => s.tasks['nB/t1'].since;
-    let s = tell(initialState, 'idle', '1');
-    expect(since(s)).toBeUndefined();
-    s = tell(s, 'running', '2');
-    s = tell(s, 'waiting', '3');
-    s = tell(s, 'running', '4');
-    expect(since(s)).toBe('2');
-    const kept = unpack(
-      pack('u1', Object.values(s.tasks), {}, () => 'box'),
-      'u1',
-    );
-    s = reduce(initialState, { type: 'restore', tasks: kept!.tasks });
-    s = tell(s, 'running', '5');
-    expect(since(s)).toBe('2');
-    s = tell(s, 'idle', '6');
-    expect(since(s)).toBeUndefined();
-    expect(since(tell(s, 'running', '7'))).toBe('7');
+        });
+        return active(s);
+      };
+      expect(step({ type: 'user_message' }, 2)).toBe(at(2));
+      expect(step({ type: 'assistant_text' }, 3)).toBe(at(2));
+      expect(step({ type: 'permission_resolved' }, 3)).toBe(at(2));
+      expect(step({ type: 'turn_done', parent_tool_use_id: 'x' }, 3)).toBe(
+        at(2),
+      );
+      expect(
+        step({ type: 'permission_resolved', answers: { q: 'a' } }, 4),
+      ).toBe(at(4));
+      expect(
+        step(
+          { type: 'queue', queue: [{ id: 'q', text: '', created_at: at(5) }] },
+          6,
+        ),
+      ).toBe(at(5));
+      expect(step({ type: 'turn_done' }, 7)).toBe(at(7));
+      expect(step({ type: 'status', status: 'idle' }, 8)).toBe(at(7));
+      expect(step({ type: 'status', status: 'error' }, 9)).toBe(at(9));
+      // One that comes again does not take it back.
+      expect(step({ type: 'user_message' }, 2)).toBe(at(9));
+    });
+
+    it('is kept through a turn, also over a restart, where the device is too old to say', () => {
+      let s = says(initialState, { status: 'running', updated_at: at(2) });
+      s = says(s, { status: 'waiting', updated_at: at(3) });
+      const kept = unpack(
+        pack('u1', Object.values(s.tasks), {}, () => 'box'),
+        'u1',
+      );
+      s = reduce(initialState, { type: 'restore', tasks: kept!.tasks });
+      s = says(s, { status: 'running', updated_at: at(4) });
+      expect(active(s)).toBe(at(2));
+      s = says(s, { status: 'idle', updated_at: at(5) });
+      expect(active(s)).toBe(at(5));
+      s = says(s, { status: 'running', updated_at: at(6) });
+      expect(active(s)).toBe(at(6));
+    });
   });
 
   it('keeps the same task id on different devices apart', () => {

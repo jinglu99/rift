@@ -85,6 +85,12 @@ var migrations = []string{
 	secureEventText,
 	`ALTER TABLE tasks ADD COLUMN worktree_base TEXT NOT NULL DEFAULT '';
 	ALTER TABLE tasks ADD COLUMN worktree_repos TEXT NOT NULL DEFAULT '';`,
+	`ALTER TABLE tasks ADD COLUMN active_at TEXT NOT NULL DEFAULT '';
+	UPDATE tasks SET active_at = coalesce((
+		SELECT json_extract(data, '$.ts') FROM events
+		WHERE task_id = tasks.id AND json_extract(data, '$.type') IN ('user_message', 'turn_done')
+			AND coalesce(json_extract(data, '$.parent_tool_use_id'), '') = ''
+		ORDER BY seq DESC LIMIT 1), updated_at);`,
 }
 
 const (
@@ -159,7 +165,7 @@ func migrate(ctx context.Context, db *sql.DB, migrations []string, program strin
 
 func (s *Store) stamp() string { return s.now().UTC().Format(time.RFC3339Nano) }
 
-const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived, plan_mode, created_by, created_by_name, chat, agent_device_id, provider_id, effort, forked_from_task_id, forked_from_seq, worktree_of, branch, context_tokens, context_max_tokens, agent_home, pinned_at, worktree_base, worktree_repos`
+const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived, plan_mode, created_by, created_by_name, chat, agent_device_id, provider_id, effort, forked_from_task_id, forked_from_seq, worktree_of, branch, context_tokens, context_max_tokens, agent_home, pinned_at, worktree_base, worktree_repos, active_at`
 
 // taskFields are t's fields in taskCols order, for scanning and inserting.
 func taskFields(t *protocol.Task) []any {
@@ -167,7 +173,7 @@ func taskFields(t *protocol.Task) []any {
 		&t.Model, &t.CreatedAt, &t.UpdatedAt, &t.LastSeq, &t.LastError, &t.Archived, &t.PlanMode, &t.CreatedBy, &t.CreatedByName, &t.Chat,
 		&t.AgentDeviceID, &t.ProviderID, &t.Effort, &t.ForkedFromTaskID, &t.ForkedFromSeq, &t.WorktreeOf, &t.Branch,
 		&t.ContextTokens, &t.ContextMaxTokens, &t.AgentHome, &t.PinnedAt,
-		&t.WorktreeBase, &taskRepos{&t.WorktreeRepos}}
+		&t.WorktreeBase, &taskRepos{&t.WorktreeRepos}, &t.ActiveAt}
 }
 
 // taskRepos stores a task's repositories as JSON in one column, empty when it has none.
@@ -218,6 +224,7 @@ func insertTask(ctx context.Context, db execer, t protocol.Task) error {
 // CreateTask inserts t, filling in the timestamps; LastSeq starts at 0.
 func (s *Store) CreateTask(ctx context.Context, t protocol.Task) (protocol.Task, error) {
 	t.CreatedAt, t.UpdatedAt, t.LastSeq = s.stamp(), s.stamp(), 0
+	t.ActiveAt = t.CreatedAt
 	if err := insertTask(ctx, s.db, t); err != nil {
 		return protocol.Task{}, err
 	}
@@ -316,8 +323,8 @@ func (s *Store) AppendEvent(ctx context.Context, ev protocol.Event) (protocol.Ev
 	}
 	defer tx.Rollback()
 	ev.TS = s.stamp()
-	if err := tx.QueryRowContext(ctx, `UPDATE tasks SET last_seq = last_seq + 1, updated_at = ? WHERE id = ? RETURNING last_seq`,
-		ev.TS, ev.TaskID).Scan(&ev.Seq); err != nil {
+	if err := tx.QueryRowContext(ctx, `UPDATE tasks SET last_seq = last_seq + 1, updated_at = ?, active_at = max(active_at, ?) WHERE id = ? RETURNING last_seq`,
+		ev.TS, ev.ActiveAt(), ev.TaskID).Scan(&ev.Seq); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return protocol.Event{}, ErrNotFound
 		}

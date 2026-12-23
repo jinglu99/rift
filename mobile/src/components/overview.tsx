@@ -1,5 +1,6 @@
 import { relativeTime } from '@shared/format';
 import { isUnseen } from '@shared/seen';
+import { activeAt } from '@shared/state';
 import {
   isPinned,
   needsYou,
@@ -250,7 +251,7 @@ function NowCard(props: {
                 { color: failed ? c.textError : c.textTertiary },
               ]}
             >
-              {failed ? '出错' : relativeTime(task.updated_at, listing.now)}
+              {failed ? '出错' : relativeTime(activeAt(task), listing.now)}
             </Text>
           </>
         )}

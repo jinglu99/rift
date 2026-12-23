@@ -14,14 +14,30 @@ import type {
 } from './types';
 
 // A task as the desktop sees it: which device runs it ('' is this one) and its key across devices.
-export type DeviceTask = Task & {
-  device: string;
-  key: string;
-  // While it is at work, when it began as far as this client saw: updated_at moves on with every step.
-  since?: string;
-};
+export type DeviceTask = Task & { device: string; key: string };
 
 const atWork = (t: Task) => t.status === 'running' || t.status === 'waiting';
+
+// activeAt is what task lists go by: when the user last sent something or a turn last ended (decision 0150).
+export const activeAt = (t: Task): string => t.active_at || t.updated_at;
+
+// activityOf mirrors protocol.Event.ActiveAt: when the activity was that e tells of, or ''.
+function activityOf(e: Event): string {
+  if (e.parent_tool_use_id) return '';
+  switch (e.type) {
+    case 'user_message':
+    case 'turn_done':
+      return e.ts;
+    case 'status':
+      return e.status === 'error' || e.status === 'interrupted' ? e.ts : '';
+    case 'permission_resolved':
+      return e.answers && Object.keys(e.answers).length ? e.ts : '';
+    case 'queue':
+      return e.queue?.at(-1)?.created_at ?? '';
+    default:
+      return '';
+  }
+}
 
 export function taskKey(device: string, id: string): string {
   return device ? `${device}/${id}` : id;
@@ -130,14 +146,16 @@ export function reduce(s: State, a: Action): State {
     // A snapshot replayed after a reconnect may be older than one already applied.
     if (old && old.last_seq > n.task.last_seq) return s;
     const { [key]: back, ...rest } = s.gone;
-    const since = atWork(n.task) && {
-      since: (old && atWork(old) && old.since) || n.task.updated_at,
-    };
+    // An older riftd does not say; updated_at moves on with every step, so what was seen of the turn goes before it.
+    const active_at =
+      n.task.active_at ||
+      (old && atWork(old) && atWork(n.task) && old.active_at) ||
+      n.task.updated_at;
     return {
       ...s,
       tasks: {
         ...s.tasks,
-        [key]: { ...n.task, device: n.device, key, ...since },
+        [key]: { ...n.task, device: n.device, key, active_at },
       },
       gone: back ? rest : s.gone,
     };
@@ -178,6 +196,9 @@ export function reduce(s: State, a: Action): State {
   const t = s.tasks[key];
   if (ev.type === 'title' && t && ev.text)
     next.tasks = { ...s.tasks, [key]: { ...t, title: ev.text } };
+  const active_at = activityOf(ev);
+  if (t && active_at && !(Date.parse(active_at) <= Date.parse(activeAt(t))))
+    next.tasks = { ...s.tasks, [key]: { ...t, active_at } };
   return next;
 }
 
