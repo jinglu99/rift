@@ -14,17 +14,18 @@ const inline = (js) =>
 
 // lastLink is the last address on the screen. One that is too long for a line goes on in the next, which the terminal knows
 // of only when it broke the line itself: programs that lay out their own text break it there as well.
-function lastLink(rows, cols) {
+// Kept as text, which jest does not rewrite.
+const lastLink = `function lastLink(rows, cols) {
   var all = '';
   rows.forEach(function (r, i) {
     var on =
       r.wrapped ||
-      (i > 0 && rows[i - 1].text.length >= cols && /^\S/.test(r.text));
-    all += (on ? '' : '\n') + r.text;
+      (i > 0 && rows[i - 1].text.length >= cols && /^\\S/.test(r.text));
+    all += (on ? '' : '\\n') + r.text;
   });
-  var found = all.match(/https?:\/\/[^\s"'<>│]+/g);
+  var found = all.match(/https?:\\/\\/[^\\s"'<>│]+/g);
   return found ? found[found.length - 1] : '';
-}
+}`;
 
 const page = () => `<!doctype html>
 <html>
@@ -53,7 +54,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
     for (var i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
     return out;
   };
-  ${lastLink.toString()}
+  ${lastLink}
   // What the app asks of the page.
   window.rift = {
     open: function (o) {
@@ -106,7 +107,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
 `;
 
 module.exports = page;
-module.exports.lastLink = lastLink;
+module.exports.lastLink = new Function(`return ${lastLink}`)();
 if (require.main === module)
   fs.writeFileSync(
     path.join(root, 'assets/terminal/page.json'),

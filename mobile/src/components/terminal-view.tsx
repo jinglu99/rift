@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AppState,
   Keyboard,
+  KeyboardAvoidingView,
   Linking,
   Pressable,
   ScrollView,
@@ -209,7 +210,8 @@ export function Terminal({ path }: { path: string }) {
     </Pressable>
   );
   return (
-    <View style={styles.root}>
+    // The keys above the keyboard are what it lacks.
+    <KeyboardAvoidingView behavior="padding" style={styles.root}>
       {!!view.text && (
         <View style={styles.bar}>
           <Text
@@ -263,7 +265,7 @@ export function Terminal({ path }: { path: string }) {
           Keyboard.dismiss();
         })}
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
