@@ -31,6 +31,9 @@ export function asView(stored: unknown): ListView {
 
 export const CHATS = '对话';
 
+// How long a task that came to an end stays among the recent ones (decision 0149).
+export const recentFor = 2 * 60 * 60 * 1000;
+
 // A task in the list. project and device ('' is this one) are given only where the list around it does not say so.
 export type Row<T extends DeviceTask = DeviceTask> = {
   task: T;
@@ -63,6 +66,8 @@ export type SessionList<T extends DeviceTask = DeviceTask> = {
   pinned: Row<T>[];
   // What agents are at now, but for what waits.
   running: Row<T>[];
+  // What came to an end a short while ago, the last first.
+  recent: Row<T>[];
   sections: Section<T>[];
 };
 
@@ -316,6 +321,15 @@ export function sessionList<T extends DeviceTask>(
         (t) =>
           t.status === 'running' && online(t.device) && !waiting.includes(t),
       )
+      .map((t) => row(t, both)),
+    recent: sorted
+      .filter(
+        (t) =>
+          t.status !== 'running' &&
+          t.status !== 'waiting' &&
+          p.now.getTime() - Date.parse(t.updated_at) < recentFor,
+      )
+      .sort((a, b) => newest(a.updated_at, b.updated_at))
       .map((t) => row(t, both)),
     sections: sections(),
   };

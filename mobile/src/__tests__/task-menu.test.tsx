@@ -130,7 +130,10 @@ describe('pinning', () => {
     await tell(
       f,
       'nA',
-      task('t1', 'idle', { pinned_at: '2026-12-22T00:00:00Z' }),
+      task('t1', 'idle', {
+        updated_at: '2026-12-01T00:00:00Z',
+        pinned_at: '2026-12-22T00:00:00Z',
+      }),
     );
     await overview();
     expect(listed()).toEqual(['# 置顶', '任务 t1', '# 项目', '> w，1 个任务']);
@@ -511,7 +514,12 @@ describe('the archive', () => {
     );
     await tell(f, 'nB', chat('c1', { archived: true }));
     await overview();
-    expect(listed()).toEqual(['# 项目', '> w，mbp，1 个任务']);
+    expect(listed()).toEqual([
+      '# 最近',
+      '任务 t1',
+      '# 项目',
+      '> w，mbp，1 个任务',
+    ]);
     await fireEvent.press(screen.getByRole('link', { name: '已归档，2 个' }));
     expect(screen).toHavePathname('/archived');
     expect(listed()).toEqual(['# 对话，box', '任务 c1', '# w，mbp', '任务 t2']);

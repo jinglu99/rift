@@ -122,7 +122,7 @@ describe('what the list shows', () => {
     expect(listed()).toEqual([
       '# 1 件事等你',
       '任务 t1',
-      '# 正在跑',
+      '# 最近',
       '任务 t2',
       '# 项目',
       '> w，mbp，4 个任务，有任务等你处理',
@@ -159,28 +159,41 @@ describe('what the list shows', () => {
     expect(f.stream('nA')?.loads).toEqual([]);
   });
 
-  it('puts what is worked on and what was pinned above the projects, each once', async () => {
+  it('puts what is going on, what has just ended and what was pinned above the projects, each once', async () => {
     const f = await openApp();
+    const ago = (minutes: number) =>
+      new Date(Date.now() - minutes * 60_000).toISOString();
     await tell(
       f,
       'nA',
-      task('t1', 'idle', { pinned_at: at(1) }),
+      task('t1', 'idle', { updated_at: ago(600), pinned_at: at(1) }),
       task('t2', 'running', { pinned_at: at(2) }),
       task('t3', 'waiting', { pinned_at: at(3) }),
-      task('t4', 'idle'),
+      task('t4', 'idle', { updated_at: ago(90) }),
+      task('t5', 'error', { updated_at: ago(20) }),
+      task('t6', 'idle', { updated_at: ago(130) }),
     );
-    expect(listed()).toEqual([
+    const top = () => listed().slice(0, listed().indexOf('# 项目'));
+    expect(top()).toEqual([
       '# 1 件事等你',
       '任务 t3',
-      '# 正在跑和置顶',
+      '# 最近和置顶',
       '任务 t2',
+      '任务 t5',
+      '任务 t4',
       '任务 t1',
-      '# 项目',
-      '> w，4 个任务，有任务等你处理',
+    ]);
+    // Two hours after it ended one leaves by itself; what was pinned stays.
+    await wait(31 * 60_000);
+    expect(top().slice(2)).toEqual([
+      '# 最近和置顶',
+      '任务 t2',
+      '任务 t5',
+      '任务 t1',
     ]);
     // A project still has all of its tasks inside.
     await enter('w');
-    expect(listed()).toHaveLength(5);
+    expect(listed()).toHaveLength(7);
   });
 
   it('puts one project on two devices into one group and says where each task is', async () => {
@@ -255,7 +268,14 @@ describe('what the list shows', () => {
 
   it('says on a project what became of its newest task', async () => {
     const f = await openApp();
-    await tell(f, 'nA', task('t1', 'error', { last_error: '没有登录' }));
+    await tell(
+      f,
+      'nA',
+      task('t1', 'error', {
+        last_error: '没有登录',
+        updated_at: at(1),
+      }),
+    );
     expect(screen.getByText('出错')).toBeOnTheScreen();
     await tell(f, 'nA', task('t1', 'running'));
     expect(screen.queryByText('出错')).toBeNull();
@@ -271,7 +291,7 @@ describe('what the list shows', () => {
         return { remove: () => void back.splice(back.indexOf(handler), 1) };
       });
     const f = await openApp();
-    await tell(f, 'nA', task('t1', 'idle'));
+    await tell(f, 'nA', task('t1', 'idle', { updated_at: at(1) }));
     const before = back.length;
     await enter('w');
     expect(back).toHaveLength(before + 1);
@@ -414,13 +434,13 @@ describe('grouping and sorting', () => {
 
   it('is the same after a restart', async () => {
     const f = await openApp({ devices: both });
-    await tell(f, 'nA', task('t1', 'idle'));
+    await tell(f, 'nA', task('t1', 'idle', { updated_at: at(1) }));
     await arrange('按设备', '名称');
     await screen.unmount();
     forgetKept();
 
     const g = await openApp({ devices: both });
-    await tell(g, 'nA', task('t1', 'idle'));
+    await tell(g, 'nA', task('t1', 'idle', { updated_at: at(1) }));
     expect(screen.getByText('按设备，名称')).toBeOnTheScreen();
     expect(listed()).toEqual(['# 设备', '> mbp，1 个任务']);
   });
@@ -448,7 +468,7 @@ describe('one device only', () => {
 
   it('shows its tasks, says where else something waits, and is over after a restart', async () => {
     const f = await openApp({ devices: both });
-    await tell(f, 'nA', task('t1', 'idle'));
+    await tell(f, 'nA', task('t1', 'idle', { updated_at: at(1) }));
     await tell(
       f,
       'nB',
@@ -489,7 +509,7 @@ describe('one device only', () => {
 
   it('goes back to all of them when it leaves the account', async () => {
     const f = await openApp({ devices: both });
-    await tell(f, 'nB', task('t2', 'idle'));
+    await tell(f, 'nB', task('t2', 'idle', { updated_at: at(1) }));
     await only('mbp');
     expect(screen.getByText('这台设备上还没有任务。')).toBeOnTheScreen();
     await f.setDevices([dev('nB', 'box', true)]);
@@ -646,7 +666,7 @@ describe('devices that come and go', () => {
   it('shows the names projects got elsewhere when the app comes back', async () => {
     const app = fakeAppState();
     const f = await openApp();
-    await tell(f, 'nA', task('t1', 'idle'));
+    await tell(f, 'nA', task('t1', 'idle', { updated_at: at(1) }));
     expect(listed()).toEqual(['# 项目', '> w，1 个任务']);
     f.client.projects.mockResolvedValue([project('/w', { name: 'Rift 仓库' })]);
     await app.set('background');

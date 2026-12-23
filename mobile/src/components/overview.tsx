@@ -1,5 +1,10 @@
 import { relativeTime } from '@shared/format';
-import { needsYou, type Row, type Section } from '@shared/sessionlist';
+import {
+  isPinned,
+  needsYou,
+  type Row,
+  type Section,
+} from '@shared/sessionlist';
 import { memo, type ReactNode, useState } from 'react';
 import {
   FlatList,
@@ -52,9 +57,11 @@ export function Overview(props: {
       </View>
     );
   const running = new Set(list.running.map((r) => r.task.key));
-  const pinned = list.pinned.filter((r) => !running.has(r.task.key));
-  const now = [...list.running, ...pinned];
-  const nowName = [list.running.length && '正在跑', pinned.length && '置顶']
+  const recent = [...list.running, ...list.recent];
+  const there = new Set(recent.map((r) => r.task.key));
+  const pinned = list.pinned.filter((r) => !there.has(r.task.key));
+  const now = [...recent, ...pinned];
+  const nowName = [recent.length && '最近', pinned.length && '置顶']
     .filter(Boolean)
     .join('和');
   return (
@@ -140,7 +147,7 @@ function Heading(p: { mark?: ReactNode; children: string }) {
   );
 }
 
-// NowCard is a task that is worked on or was pinned.
+// NowCard is a task that is worked on, came to an end a short while ago or was pinned.
 function NowCard(props: {
   row: Row;
   running: boolean;
@@ -151,7 +158,8 @@ function NowCard(props: {
   const c = usePalette();
   const { row, listing } = props;
   const { task } = row;
-  const { deviceName } = useTaskStore();
+  const { deviceName, me } = useTaskStore();
+  const failed = task.status === 'error';
   const place = [
     row.project,
     row.device === undefined ? '' : deviceName(row.device),
@@ -182,7 +190,19 @@ function NowCard(props: {
         {props.running ? (
           <Spinner size={14} />
         ) : (
-          <Icon name="pin" size={14} color={c.textTertiary} />
+          <>
+            {isPinned(task, me) && (
+              <Icon name="pin" size={14} color={c.textTertiary} />
+            )}
+            <Text
+              style={[
+                styles.meta,
+                { color: failed ? c.textError : c.textTertiary },
+              ]}
+            >
+              {failed ? '出错' : relativeTime(task.updated_at, listing.now)}
+            </Text>
+          </>
         )}
       </View>
       <Text
