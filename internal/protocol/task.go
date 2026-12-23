@@ -159,6 +159,8 @@ type Event struct {
 	SuggestedPrefix string         `json:"suggested_prefix,omitempty"`
 	// SuggestedReadDir is set on a request to read outside the allowlist: the folder "always allow" would remember.
 	SuggestedReadDir string `json:"suggested_read_dir,omitempty"`
+	// Auto is set on a permission_request riftd settles itself: nobody is asked.
+	Auto bool `json:"auto,omitempty"`
 	// Answers is set on a permission_resolved that answered AskUserQuestion.
 	Answers  map[string]any `json:"answers,omitempty"`
 	PlanMode bool           `json:"plan_mode,omitempty"`

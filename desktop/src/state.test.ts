@@ -361,6 +361,27 @@ describe('pendingRequests', () => {
       ev('permission_request', { request_id: 'b' }),
       ev('permission_request', { request_id: 'c' }),
       ev('permission_resolved', { request_id: 'b' }),
+      ev('status', { status: 'waiting' }),
+    ]);
+    expect(p.map((e) => e.request_id)).toEqual(['a', 'c']);
+  });
+
+  // riftd logs a request before settling it itself; only a task that waits has something to ask.
+  it('leaves out a request until the task waits for an answer', () => {
+    const first = ev('permission_request', { request_id: 'a' });
+    expect(pendingRequests([first])).toEqual([]);
+    const running = [ev('status', { status: 'running' }), first];
+    expect(pendingRequests(running)).toEqual([]);
+    const waiting = [...running, ev('status', { status: 'waiting' })];
+    expect(pendingRequests(waiting)).toEqual([first]);
+  });
+
+  it('leaves out a request settled automatically while another one waits', () => {
+    const p = pendingRequests([
+      ev('permission_request', { request_id: 'a' }),
+      ev('status', { status: 'waiting' }),
+      ev('permission_request', { request_id: 'b', auto: true }),
+      ev('permission_request', { request_id: 'c' }),
     ]);
     expect(p.map((e) => e.request_id)).toEqual(['a', 'c']);
   });

@@ -119,10 +119,18 @@ test('new tasks default to 自动: reading a file goes through, a command still 
   const { page } = rig;
   await openNewTask(page);
   await expectPicked(page, '权限模式', '自动');
+  // A card that shows for a moment and goes away counts too.
+  const cards = await page.evaluateHandle(() => {
+    const seen = { count: 0 };
+    new MutationObserver(() => {
+      if (document.querySelector('[aria-label="权限确认"]')) seen.count++;
+    }).observe(document.body, { childList: true, subtree: true });
+    return seen;
+  });
   await newTask(rig, `[[read ${rig.workdir}/README.md]]`);
   const dock = page.getByRole('region', { name: '权限确认' });
   await expect(page.locator('.side-list .ic.done')).toHaveCount(1);
-  await expect(dock).toHaveCount(0);
+  expect(await cards.evaluate((s) => s.count)).toBe(0);
   await page.getByText('读取 README.md').click();
   await expect(
     page.getByText(`ok: ${rig.workdir}/README.md`, { exact: true }),

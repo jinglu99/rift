@@ -1333,6 +1333,7 @@ func (m *Manager) permissionRequest(ctx context.Context, t *task, sess agent.Ses
 		home, _ := os.UserHomeDir()
 		ev.SuggestedReadDir = policy.SuggestReadDir(p, home)
 	}
+	ev.Auto = outcome != policy.Ask
 	if err := m.emit(ctx, t, ev); err != nil {
 		return err
 	}

@@ -25,6 +25,17 @@ const ask: Event = {
   input: { command: 'go test ./...' },
 };
 const ask2: Event = { ...ask, task_id: 't2', request_id: 'r2' };
+// riftd logs that the task waits right after the request.
+const asked = (e: Event): Event[] => [
+  e,
+  {
+    task_id: e.task_id,
+    seq: e.seq + 1,
+    ts: '',
+    type: 'status',
+    status: 'waiting',
+  },
+];
 const project = (path: string, over: Partial<Project> = {}): Project => ({
   path,
   name: path.split('/').at(-1) ?? '',
@@ -84,7 +95,9 @@ describe('what the list shows', () => {
       }),
       task('t4', 'idle', { updated_at: at(2) }),
     );
-    await act(async () => f.emit('nA', { kind: 'event', event: ask }));
+    await act(async () => {
+      for (const event of asked(ask)) f.emit('nA', { kind: 'event', event });
+    });
     expect(screen.getByText('1 台设备在线 · 1 个等你处理')).toBeOnTheScreen();
     expect(listed()).toEqual([
       '# 等你处理',
@@ -103,7 +116,7 @@ describe('what the list shows', () => {
 
   it('leaves somebody else’s waiting task in its group, without buttons', async () => {
     const f = await openApp({
-      prep: (f) => f.history('nA', 't1', [ask]),
+      prep: (f) => f.history('nA', 't1', asked(ask)),
     });
     await tell(
       f,
@@ -406,7 +419,7 @@ describe('one device only', () => {
 
 describe('answering from the list', () => {
   it('loads the history of tasks waiting for you, so their request shows', async () => {
-    const f = await openApp({ prep: (f) => f.history('nA', 't1', [ask]) });
+    const f = await openApp({ prep: (f) => f.history('nA', 't1', asked(ask)) });
     await tell(f, 'nA', task('t1', 'waiting'), task('t2', 'running'));
     expect(f.stream('nA')?.loads).toEqual(['t1']);
     expect(screen.getByText('运行 go test ./...')).toBeOnTheScreen();
@@ -422,7 +435,7 @@ describe('answering from the list', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       '没能加载要你处理的内容：设备暂时连不上',
     );
-    f.history('nA', 't1', [ask]);
+    f.history('nA', 't1', asked(ask));
     await act(async () => f.connection('nA', 'connecting'));
     expect(f.stream('nA')?.loads).toEqual(['t1']);
     await act(async () => f.connection('nA', 'up'));
@@ -434,8 +447,8 @@ describe('answering from the list', () => {
   it('takes no tap that was meant for what a new request pushed away', async () => {
     const f = await openApp({
       prep: (f) => {
-        f.history('nA', 't1', [ask]);
-        f.history('nA', 't2', [ask2]);
+        f.history('nA', 't1', asked(ask));
+        f.history('nA', 't2', asked(ask2));
       },
     });
     const allow = (i: number) =>
@@ -455,17 +468,17 @@ describe('answering from the list', () => {
   });
 
   it('does not answer the next request with a second tap on the last one', async () => {
-    const f = await openApp({ prep: (f) => f.history('nA', 't1', [ask]) });
+    const f = await openApp({ prep: (f) => f.history('nA', 't1', asked(ask)) });
     await tell(f, 'nA', task('t1', 'waiting'));
     await press('批准');
     await act(async () => {
       f.emit('nA', {
         kind: 'event',
-        event: { ...ask, seq: 2, type: 'permission_resolved' },
+        event: { ...ask, seq: 3, type: 'permission_resolved' },
       });
       f.emit('nA', {
         kind: 'event',
-        event: { ...ask, seq: 3, request_id: 'r3' },
+        event: { ...ask, seq: 4, request_id: 'r3' },
       });
     });
     await tap('批准');
@@ -477,7 +490,7 @@ describe('answering from the list', () => {
   });
 
   it('sends one answer at a time', async () => {
-    const f = await openApp({ prep: (f) => f.history('nA', 't1', [ask]) });
+    const f = await openApp({ prep: (f) => f.history('nA', 't1', asked(ask)) });
     const reply = later<PermissionDecisionResponse>();
     f.client.respond.mockReturnValueOnce(reply.answer);
     await tell(f, 'nA', task('t1', 'waiting'));
@@ -489,7 +502,7 @@ describe('answering from the list', () => {
   });
 
   it('answers a permission request', async () => {
-    const f = await openApp({ prep: (f) => f.history('nA', 't1', [ask]) });
+    const f = await openApp({ prep: (f) => f.history('nA', 't1', asked(ask)) });
     await tell(f, 'nA', task('t1', 'waiting'));
     await press('拒绝');
     expect(f.client.respond).toHaveBeenCalledWith('nA', 't1', 'r1', {
@@ -498,7 +511,7 @@ describe('answering from the list', () => {
   });
 
   it('shows why an answer was not accepted', async () => {
-    const f = await openApp({ prep: (f) => f.history('nA', 't1', [ask]) });
+    const f = await openApp({ prep: (f) => f.history('nA', 't1', asked(ask)) });
     f.client.respond.mockRejectedValueOnce(
       new RiftError(409, '这个请求已经在其他设备上处理过了'),
     );
@@ -524,7 +537,7 @@ describe('answering from the list', () => {
 });
 
 it('draws no row again while a reply streams in', async () => {
-  const f = await openApp({ prep: (f) => f.history('nA', 't2', [ask2]) });
+  const f = await openApp({ prep: (f) => f.history('nA', 't2', asked(ask2)) });
   await tell(f, 'nA', task('t1', 'running'), task('t2', 'waiting'));
   const rows = () => [
     screen.getByText('任务 t1').props,
@@ -567,7 +580,7 @@ describe('devices that come and go', () => {
   it('keeps the tasks of one that went offline, with nothing to answer', async () => {
     const f = await openApp({
       devices: both,
-      prep: (f) => f.history('nA', 't1', [ask]),
+      prep: (f) => f.history('nA', 't1', asked(ask)),
     });
     await tell(f, 'nA', task('t1', 'waiting'), task('t2', 'running'));
     expect(screen.getByText('任务 t1')).toHaveStyle({

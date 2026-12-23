@@ -841,16 +841,19 @@ export function queueOf(events: Event[]): Queue {
   return { items: [], paused: false };
 }
 
-// pendingRequests are permission requests still waiting for an answer, oldest first.
+// pendingRequests are permission requests still waiting for an answer, oldest first. riftd also logs the ones it is
+// about to settle itself; the task does not wait for those, and showing them would flash a card (decision 0134).
 export function pendingRequests(events: Event[]): Event[] {
   const open = new Map<string, Event>();
+  let waiting = false;
   for (const e of events) {
-    if (e.type === 'permission_request' && e.request_id)
+    if (e.type === 'status') waiting = e.status === 'waiting';
+    if (e.type === 'permission_request' && e.request_id && !e.auto)
       open.set(e.request_id, e);
     if (e.type === 'permission_resolved' && e.request_id)
       open.delete(e.request_id);
   }
-  return [...open.values()];
+  return waiting ? [...open.values()] : [];
 }
 
 export type DiffLine = { sign: '+' | '-' | ' '; text: string };

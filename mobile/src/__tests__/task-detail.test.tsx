@@ -445,6 +445,10 @@ describe('approval card', () => {
           ...over,
         }),
       });
+      f.emit('nA', {
+        kind: 'event',
+        event: ev({ status: 'waiting' }),
+      });
     });
     return f;
   }
@@ -995,6 +999,10 @@ describe('questions and plans', () => {
           input,
         }),
       });
+      f.emit('nA', {
+        kind: 'event',
+        event: ev({ status: 'waiting' }),
+      });
     });
     return f;
   }
@@ -1091,6 +1099,10 @@ describe('questions and plans', () => {
           input: { plan: 'x' },
         }),
       });
+      f.emit('nA', {
+        kind: 'event',
+        event: ev({ status: 'waiting' }),
+      });
     });
     expect(screen.queryByText('批准')).toBeNull();
     await fireEvent.press(screen.getByText('去确认'));
@@ -1135,6 +1147,10 @@ it('shows the project name of the task and in its approval card', async () => {
         input: { command: 'ls' },
       }),
     });
+    f.emit('nA', {
+      kind: 'event',
+      event: ev({ status: 'waiting' }),
+    });
   });
   expect(screen.getByText('mbp · Rift 仓库')).toBeOnTheScreen();
   expect(screen.getByText('项目')).toBeOnTheScreen();
@@ -1165,6 +1181,10 @@ it('calls a project what its own device calls it, whatever the others do', async
         tool: 'Bash',
         input: { command: 'ls' },
       }),
+    });
+    f.emit('nA', {
+      kind: 'event',
+      event: ev({ status: 'waiting' }),
     });
   });
   expect(screen.getByText('mbp · Rift 仓库')).toBeOnTheScreen();

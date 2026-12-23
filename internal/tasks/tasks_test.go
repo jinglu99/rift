@@ -204,6 +204,9 @@ func TestDenyIsPassedToAgent(t *testing.T) {
 	task := e.create(t, protocol.PermissionAsk, "[[bash rm -rf build]]")
 	rid := waitingRequest(t, e, task.ID)
 	if _, err := e.m.Respond(context.Background(), task.ID, rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionDeny, Message: "别删"}); err != nil {
+	if req := find(e.events(t, task.ID), protocol.EventPermissionRequest); len(req) != 1 || req[0].Auto {
+		t.Fatalf("requests %+v", req)
+	}
 		t.Fatal(err)
 	}
 	e.wait(t, task.ID, protocol.TaskIdle)
@@ -236,6 +239,9 @@ func TestPolicyOutcomes(t *testing.T) {
 				t.Fatal("asked the user")
 			}
 		})
+			if req := find(e.events(t, task.ID), protocol.EventPermissionRequest); len(req) != 1 || !req[0].Auto {
+				t.Fatalf("requests %+v", req)
+			}
 	}
 }
 

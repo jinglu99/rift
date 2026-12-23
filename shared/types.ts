@@ -290,6 +290,8 @@ export type Event = {
   reason?: ResolveReason;
   suggested_prefix?: string;
   suggested_read_dir?: string;
+  // permission_request riftd settles itself: nobody is asked.
+  auto?: boolean;
   // permission_resolved of an answered AskUserQuestion.
   answers?: Answers;
   plan_mode?: boolean;
