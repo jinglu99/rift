@@ -1372,6 +1372,31 @@ describe('following the newest output', () => {
     expect(end).toHaveBeenCalled();
   });
 
+  it('stays at the end when the keyboard leaves less room, unless the reader has gone up', async () => {
+    const { end, feed } = await opened();
+    await fireEvent(feed, 'contentSizeChange', ...size(5000));
+    await act(async () => jest.advanceTimersByTime(50));
+    end.mockClear();
+    // iOS reports no scroll for this.
+    await fireEvent(feed, 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 260 } },
+    });
+    expect(end).toHaveBeenCalled();
+    await act(async () => jest.advanceTimersByTime(50));
+    end.mockClear();
+    await act(async () => jest.advanceTimersByTime(300));
+    expect(end).toHaveBeenCalled();
+    await fireEvent(feed, 'scrollBeginDrag', at(4400, 5000));
+    await fireEvent.scroll(feed, at(1000, 5000));
+    await fireEvent(feed, 'scrollEndDrag', at(1000, 5000));
+    end.mockClear();
+    await fireEvent(feed, 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 600 } },
+    });
+    await act(async () => jest.advanceTimersByTime(400));
+    expect(end).not.toHaveBeenCalled();
+  });
+
   it('lets go of the bottom however slowly it is dragged up', async () => {
     const { end, feed } = await opened();
     await fireEvent(feed, 'contentSizeChange', ...size(5000));

@@ -30,6 +30,10 @@ export function useFollow(from: 'end' | 'start' = 'end', news?: unknown) {
     const toEnd = () => {
       if (state.follow && !held) ref.current?.scrollToEnd({ animated: false });
     };
+    const settle = () => {
+      toEnd();
+      requestAnimationFrame(toEnd);
+    };
     const keep = (on: boolean) => {
       state.follow = on;
       setAway(!on);
@@ -54,9 +58,12 @@ export function useFollow(from: 'end' | 'start' = 'end', news?: unknown) {
         else toEnd();
       },
       scrollEventThrottle: 100,
-      onContentSizeChange: () => {
-        toEnd();
-        requestAnimationFrame(toEnd);
+      onContentSizeChange: settle,
+      // The keyboard takes room from it, which iOS reports no scroll for; it slides in for a quarter of a second, and a
+      // scroll asked for meanwhile can stop short.
+      onLayout: () => {
+        settle();
+        setTimeout(toEnd, 300);
       },
     };
   }, [state]);

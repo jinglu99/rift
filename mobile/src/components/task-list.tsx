@@ -117,6 +117,7 @@ export function TaskList(props: {
     <>
       {props.onOnly && <ListLine listing={listing} onOnly={props.onOnly} />}
       <SectionList
+        keyboardShouldPersistTaps="handled"
         sections={parts}
         keyExtractor={(row) => row.task.key}
         stickySectionHeadersEnabled={false}

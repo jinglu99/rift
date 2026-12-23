@@ -99,6 +99,7 @@ export function GroupView(props: {
         )}
       </View>
       <FlatList
+        keyboardShouldPersistTaps="handled"
         data={s.rows}
         keyExtractor={(r) => r.task.key}
         initialNumToRender={20}

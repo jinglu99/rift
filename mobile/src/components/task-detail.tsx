@@ -333,6 +333,7 @@ export function TaskDetail(props: {
             <View style={styles.root}>
               <ScrollView
                 {...follow.props}
+                keyboardShouldPersistTaps="handled"
                 testID="feed"
                 onScroll={(e) => {
                   follow.props.onScroll(e);

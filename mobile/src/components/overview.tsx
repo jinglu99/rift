@@ -91,6 +91,7 @@ export function Overview(props: {
   return (
     <>
       <FlatList
+        keyboardShouldPersistTaps="handled"
         data={groups}
         keyExtractor={(s) => s.key}
         initialNumToRender={16}
