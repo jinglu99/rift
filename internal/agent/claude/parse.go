@@ -30,6 +30,11 @@ type message struct {
 	IsBackgrounded bool   `json:"is_backgrounded"`
 	Status         string `json:"status"`
 	Summary        string `json:"summary"`
+	// background_tasks_changed lists every task now in the background, including what Claude moved
+	// there itself (a command past its timeout); it names tasks by task_id only.
+	Tasks []struct {
+		TaskID string `json:"task_id"`
+	} `json:"tasks"`
 	// init and status report Claude's permission mode; riftd only tells plan from not plan.
 	PermissionMode string `json:"permissionMode"`
 	// api_retry; error_status is null when the request got no response at all.
@@ -217,6 +222,12 @@ func parseMessage(m message, line []byte, customProvider bool) []protocol.Event 
 			return []protocol.Event{ev}
 		case m.Subtype == "task_started":
 			return []protocol.Event{{Type: protocol.EventTaskStarted, ToolUseID: m.ToolUseID, AgentTaskID: m.TaskID, Background: m.IsBackgrounded}}
+		case m.Subtype == "background_tasks_changed":
+			var evs []protocol.Event
+			for _, t := range m.Tasks {
+				evs = append(evs, protocol.Event{Type: protocol.EventTaskStarted, AgentTaskID: t.TaskID, Background: true})
+			}
+			return evs
 		case m.Subtype == "task_notification":
 			return []protocol.Event{{Type: protocol.EventTaskFinished, ToolUseID: m.ToolUseID, AgentTaskID: m.TaskID, StepStatus: stepStatus(m.Status), Text: dropHarnessNote(m.Summary)}}
 		}

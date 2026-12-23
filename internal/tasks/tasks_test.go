@@ -919,6 +919,36 @@ func TestBackgroundStepOutlivesTheTurn(t *testing.T) {
 	}
 }
 
+func TestStepMovedToBackgroundByAgent(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	task := e.create(t, protocol.PermissionAll, "[[longtask bash 10000 autobg]]")
+	started := e.waitEvent(t, task.ID, "task_started", isType(protocol.EventTaskStarted))
+	e.wait(t, task.ID, protocol.TaskIdle)
+	bg := e.waitEvent(t, task.ID, "task_started in background", func(ev protocol.Event) bool {
+		return ev.Type == protocol.EventTaskStarted && ev.Background
+	})
+	if bg.ToolUseID != started.ToolUseID || bg.AgentTaskID != started.AgentTaskID {
+		t.Fatalf("background event %+v for %+v", bg, started)
+	}
+	if err := e.m.BackgroundStep(ctx, task.ID, started.ToolUseID); err == nil || !strings.Contains(err.Error(), "已经在后台") {
+		t.Fatalf("background a step the agent already moved = %v", err)
+	}
+	if err := e.m.StopStep(ctx, task.ID, started.ToolUseID); err != nil {
+		t.Fatalf("stop a step the agent moved to the background: %v", err)
+	}
+	e.waitEvent(t, task.ID, "task_finished", finished(protocol.StepStopped))
+	n := 0
+	for _, ev := range e.events(t, task.ID) {
+		if ev.Type == protocol.EventTaskStarted && ev.Background {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d task_started events in the background, want 1", n)
+	}
+}
+
 func TestStopStepStartedInBackground(t *testing.T) {
 	e := setup(t)
 	e.opt.IdleTimeout = 100 * time.Millisecond

@@ -227,6 +227,9 @@ func TestParseTaskMessages(t *testing.T) {
 		{"killed counts as stopped", `{"type":"system","subtype":"task_notification","task_id":"b1","status":"killed"}`,
 			[]protocol.Event{{Type: protocol.EventTaskFinished, AgentTaskID: "b1", StepStatus: protocol.StepStopped}}},
 		{"progress is dropped", `{"type":"system","subtype":"task_progress","task_id":"b1","tool_use_id":"toolu_1"}`, nil},
+		{"what Claude moved to the background", `{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"b1","run_id":"r1","task_type":"local_bash","description":"Query Hive"},{"task_id":"a2","task_type":"local_agent"}],"session_id":"s"}`,
+			[]protocol.Event{{Type: protocol.EventTaskStarted, AgentTaskID: "b1", Background: true}, {Type: protocol.EventTaskStarted, AgentTaskID: "a2", Background: true}}},
+		{"nothing left in the background", `{"type":"system","subtype":"background_tasks_changed","tasks":[],"session_id":"s"}`, nil},
 		{"update is dropped", `{"type":"system","subtype":"task_updated","task_id":"b1","patch":{"is_backgrounded":true}}`, nil},
 		{"thinking token counts are dropped", `{"type":"system","subtype":"thinking_tokens","estimated_tokens":1,"estimated_tokens_delta":1,"session_id":"s"}`, nil},
 	} {

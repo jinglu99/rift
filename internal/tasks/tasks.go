@@ -1248,11 +1248,12 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		}
 		return m.emit(ctx, t, ev)
 	case protocol.EventTaskStarted:
-		if ev.ToolUseID != "" {
-			s := t.step(ev.ToolUseID)
-			s.agentTaskID = ev.AgentTaskID
-			s.background = s.background || ev.Background
+		if ev.ToolUseID == "" {
+			return m.movedToBackground(ctx, t, ev.AgentTaskID)
 		}
+		s := t.step(ev.ToolUseID)
+		s.agentTaskID = ev.AgentTaskID
+		s.background = s.background || ev.Background
 		return m.emit(ctx, t, ev)
 	case protocol.EventTaskFinished:
 		if ev.ToolUseID == "" {
@@ -1563,6 +1564,22 @@ func (m *Manager) BackgroundStep(ctx context.Context, id, toolUseID string) erro
 	}
 	run.background = true
 	return m.emit(ctx, t, protocol.Event{Type: protocol.EventTaskStarted, ToolUseID: toolUseID, AgentTaskID: run.agentTaskID, Background: true})
+}
+
+// movedToBackground marks the step of an agent task the agent lists as in the background. Only what is
+// news is sent: a task started in the background, or moved there from the client, was announced already.
+func (m *Manager) movedToBackground(ctx context.Context, t *task, agentTaskID string) error {
+	for id, s := range t.steps {
+		if agentTaskID == "" || s.agentTaskID != agentTaskID {
+			continue
+		}
+		if s.background || s.notified {
+			return nil
+		}
+		s.background = true
+		return m.emit(ctx, t, protocol.Event{Type: protocol.EventTaskStarted, ToolUseID: id, AgentTaskID: agentTaskID, Background: true})
+	}
+	return nil
 }
 
 // stepControl checks that a step can be controlled and returns a copy of its state; the agent is
