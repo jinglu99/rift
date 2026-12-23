@@ -483,7 +483,8 @@ describe('what the list shows', () => {
       await tell(g, 'nA', task('t1', 'idle', { updated_at: ago(0) }));
       expect(marks()).toBe(2);
       app.restore();
-    });
+      // It starts the app twice, which takes a slow machine a while.
+    }, 20_000);
 
     it('is nothing from before this was kept, nor what others started or the user renamed', async () => {
       const f = await openApp();
