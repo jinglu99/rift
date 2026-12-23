@@ -5,7 +5,7 @@ import {
   type ThinkBlock,
 } from '../../../shared/state';
 import type { Event } from '../../../shared/types';
-import { detailName, detailOf, findDetail } from './detail';
+import { detailName, detailOf, findDetail } from '../../../shared/detail';
 
 let seq = 0;
 const ev = (type: Event['type'], over: Partial<Event> = {}): Event => ({

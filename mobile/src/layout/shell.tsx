@@ -43,18 +43,26 @@ const asWidths = (v: unknown): Widths => {
   return { tall: of(w.tall), flat: of(w.flat) };
 };
 
-type At = { path: string; agent: string };
+// panel is what is open beside the task or over it, as the page's parameters say it.
+type At = { path: string; panel: string };
 
 // Where the user is under a page that covers everything, such as the one for a new task.
 function useAt(): At {
   const path = usePathname();
-  const { agent = '' } = useGlobalSearchParams<{ agent?: string }>();
+  const { agent, think } = useGlobalSearchParams<{
+    agent?: string;
+    think?: string;
+  }>();
+  const panel = Object.entries({ agent, think })
+    .filter(([, v]) => v)
+    .map(([k, v]) => `${k}=${encodeURIComponent(v!)}`)
+    .join('&');
   const [at, setAt] = useState<At>({
     path: path === '/new' ? '/' : path,
-    agent,
+    panel,
   });
-  if (path === '/new' || (path === at.path && agent === at.agent)) return at;
-  const now = { path, agent };
+  if (path === '/new' || (path === at.path && panel === at.panel)) return at;
+  const now = { path, panel };
   setAt(now);
   return now;
 }
@@ -80,9 +88,7 @@ export function Shell() {
   const user = useUser();
   const { state, me, deviceOnline } = useTaskStore();
   const at = useAt();
-  useResume(
-    at.agent ? `${at.path}?agent=${encodeURIComponent(at.agent)}` : at.path,
-  );
+  useResume(at.panel ? `${at.path}?${at.panel}` : at.path);
   const [, area, first, second] = at.path.split('/');
   const task =
     area === 'task' ? taskKey(decodeURIComponent(first), second) : undefined;
@@ -96,7 +102,7 @@ export function Shell() {
   const wide = fit(widths[way] ?? (size === 'medium' ? 288 : 320), most);
   // While it is dragged; it is kept once the finger is off.
   const [drag, setDrag] = useState<number>();
-  const crowded = size === 'medium' && !!task && !!at.agent;
+  const crowded = size === 'medium' && !!task && !!at.panel;
   const list =
     split && (side !== 'tasks' || !task || (!folded[way] && !crowded));
   const waiting = useMemo(
@@ -118,7 +124,7 @@ export function Shell() {
       setting: area === 'settings' ? first : undefined,
       showList: () => {
         changeFolded((f) => ({ ...f, [way]: false }));
-        if (crowded) router.setParams({ agent: undefined });
+        if (crowded) router.setParams({ agent: undefined, think: undefined });
       },
       hideList: () => changeFolded((f) => ({ ...f, [way]: true })),
     }),

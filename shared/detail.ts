@@ -1,4 +1,4 @@
-import type { Block, Step, ThinkBlock } from '../../../shared/state';
+import type { Block, Step, ThinkBlock } from './state';
 
 // DetailItem is what the right sidebar's detail slot can show.
 export type DetailItem = Step | ThinkBlock;

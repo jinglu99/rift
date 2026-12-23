@@ -30,6 +30,7 @@ export function AgentDetail(props: {
   id: string;
   path: string[];
   onOpen(key: string): void;
+  onOpenThought(key: string): void;
   onBack(): void;
   onClose(): void;
 }) {
@@ -144,6 +145,7 @@ export function AgentDetail(props: {
             asking={asking}
             workdir={workdir}
             onOpenAgent={props.onOpen}
+            onOpenThought={props.onOpenThought}
             onStep={step.run}
           />
           {card.denied && (

@@ -1,4 +1,4 @@
-import { type ComponentRef, useMemo, useRef } from 'react';
+import { type ComponentRef, useMemo, useRef, useState } from 'react';
 import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -8,10 +8,12 @@ import type {
 // useFollow keeps a conversation at its newest output until the reader scrolls up, and again once they are back at the
 // bottom. Only moving up counts as leaving: when a long history arrives at once, Android reports the old offset with the
 // new height, and a scroll asked for before the new height is laid out goes nowhere, so it is asked for again.
-export function useFollow() {
+// from says where it starts: over and done with, it is read from its beginning.
+export function useFollow(from: 'end' | 'start' = 'end') {
   const ref = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [first] = useState(from);
   const props = useMemo(() => {
-    let follow = true;
+    let follow = first === 'end';
     // Under a finger nothing else moves it.
     let held = false;
     let last = 0;
@@ -42,6 +44,6 @@ export function useFollow() {
         requestAnimationFrame(toEnd);
       },
     };
-  }, []);
+  }, [first]);
   return { ref, ...props };
 }

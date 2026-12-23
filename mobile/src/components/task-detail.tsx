@@ -51,6 +51,7 @@ export function TaskDetail(props: {
   // The sub-agent shown in it, by its card's key.
   agent?: string;
   onOpenAgent(key: string): void;
+  onOpenThought(key: string): void;
 }) {
   const { device, id } = props;
   const c = usePalette();
@@ -231,6 +232,7 @@ export function TaskDetail(props: {
                 agent={props.agent}
                 workdir={task.workdir}
                 onOpenAgent={props.onOpenAgent}
+                onOpenThought={props.onOpenThought}
                 onStep={step.run}
               />
               {ask?.tool === planTool && (

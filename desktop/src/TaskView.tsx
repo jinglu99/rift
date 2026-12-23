@@ -80,7 +80,7 @@ import {
   detailName,
   detailOf,
   findDetail,
-} from './panels/detail';
+} from '../../shared/detail';
 import { SidePanels } from './panels/SidePanels';
 import { togglePanels } from './panels/state';
 import { usePanels } from './panels/usePanels';
@@ -600,8 +600,8 @@ function AgentRow({
   );
 }
 
-// ThinkRow is one stretch of thinking, folded to one line; it opens to the text, which follows the
-// newest words while the agent is still thinking.
+// ThinkRow is one stretch of thinking, folded to one line; it opens to a few lines of it, which follow the newest words
+// while the agent is still thinking. All of a long one is in the right sidebar only (decision 0146).
 function ThinkRow({
   block,
   lined,
@@ -612,15 +612,23 @@ function ThinkRow({
   onOpen?: (open: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
+  // Opened while the agent thought, it stays at the end it was read at.
+  const [atEnd, setAtEnd] = useState(false);
+  const [long, setLong] = useState(false);
+  const detail = useContext(Detail);
   const toggle = () => {
     setOpen(!open);
+    setAtEnd(block.streaming);
+    setLong(false);
     onOpen?.(!open);
   };
   const textRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = textRef.current;
-    if (el && block.streaming) el.scrollTop = el.scrollHeight;
-  }, [block.text, block.streaming, open]);
+    if (!el) return;
+    if (atEnd) el.scrollTop = el.scrollHeight;
+    setLong(el.scrollHeight > el.clientHeight + 1);
+  }, [block.text, atEnd, open]);
   return (
     <div className={`tb${open ? ' open' : ''}`} data-key={block.key}>
       <div
@@ -640,13 +648,25 @@ function ThinkRow({
         <span className="pv grow">
           {lined && !open && block.text && `· ${thoughtLine(block.text)}`}
         </span>
+        {open && long && detail && (
+          <button
+            className="twhole"
+            onClick={(e) => {
+              e.stopPropagation();
+              detail.show(block);
+            }}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            看全文
+          </button>
+        )}
         <ItemDetailButton item={block} />
         <Icon name="chevron" />
       </div>
       {open && (
         <div
           ref={textRef}
-          className={`thought${block.streaming ? ' streaming' : ''}`}
+          className={`thought${long ? (atEnd ? ' tail' : ' start') : ''}`}
           aria-label="思考过程"
         >
           {block.text}
@@ -678,6 +698,14 @@ function DetailView(props: {
   const { item } = props;
   const bodyRef = useRef<HTMLDivElement>(null);
   useFollow(bodyRef, item?.kind === 'think' ? item.text : item, item?.key);
+  // One that is over is read from its beginning.
+  const over = item?.kind === 'think' && !item.streaming;
+  const opened = useRef<string>(undefined);
+  useLayoutEffect(() => {
+    if (opened.current === item?.key) return;
+    opened.current = item?.key;
+    if (over) bodyRef.current?.scrollTo({ top: 0, behavior: 'instant' });
+  }, [item?.key, over]);
   if (!item)
     return (
       <div className="insp-empty">在对话里点步骤右边的按钮，在这里看详情</div>

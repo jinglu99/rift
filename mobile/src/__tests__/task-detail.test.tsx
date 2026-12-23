@@ -1,7 +1,7 @@
 import type { Device, Event } from '@shared/types';
-import { act, fireEvent, screen } from 'expo-router/testing-library';
+import { act, fireEvent, screen, within } from 'expo-router/testing-library';
 
-import { ScrollView } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 
 import { tail } from '@/components/feed-row';
 import { RiftError } from '@/rift/client';
@@ -580,6 +580,48 @@ describe('folded conversation', () => {
     await fireEvent.press(screen.getByText('思考过程'));
     expect(screen.queryByText('先看 Since 的条件')).toBeNull();
     expect(screen.queryByLabelText('Agent 正在思考')).toBeNull();
+  });
+
+  it('keeps a long thought a few lines high, with all of it in a panel only', async () => {
+    const text = Array.from({ length: 300 }, (_, i) => `第 ${i + 1} 行想法`);
+    const f = await running([
+      { type: 'user_message', text: '查一下' },
+      { type: 'thinking_delta', text: text.join('\n') },
+    ]);
+    await fireEvent.press(screen.getByText('思考中'));
+    const box = () => screen.getByTestId('thought');
+    const high = (height: number) =>
+      fireEvent(screen.getByTestId('thought-text'), 'layout', {
+        nativeEvent: { layout: { height } },
+      });
+    await high(54);
+    expect(screen.queryByText('看全文')).toBeNull();
+    await high(5400);
+    const most = StyleSheet.flatten(box().props.style).maxHeight;
+    expect(most).toBe(90);
+    expect(box()).toHaveTextContent(/第 300 行想法$/);
+    await act(async () => {
+      f.emit('nA', {
+        kind: 'event',
+        event: ev({ type: 'thinking', text: text.join('\n') }),
+      });
+      f.emit('nA', {
+        kind: 'event',
+        event: ev({ type: 'assistant_text', text: '改好了' }),
+      });
+    });
+    // Over, it is no higher, and still at the end it was read at.
+    expect(StyleSheet.flatten(box().props.style).maxHeight).toBe(most);
+    expect(box()).toHaveTextContent(/第 300 行想法$/);
+
+    await fireEvent.press(screen.getByText('看全文'));
+    expect(screen).toHavePathnameWithParams('/task/nA/t1?think=2');
+    const whole = within(screen.getByTestId('thought-panel'));
+    expect(whole.getByText(/^第 1 行想法/)).toBeOnTheScreen();
+    expect(whole.getByText(/第 300 行想法$/)).toBeOnTheScreen();
+    await fireEvent.press(screen.getAllByLabelText('返回').at(-1)!);
+    expect(screen).toHavePathnameWithParams('/task/nA/t1');
+    expect(screen.queryByTestId('thought-panel')).toBeNull();
   });
 
   it('keeps the newest five steps in sight while it works, and those opened, until the turn ends', async () => {

@@ -24,7 +24,13 @@ import {
   toolLabel,
 } from '@shared/state';
 import { type ReactNode, useLayoutEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import { Icon, type IconName } from '@/components/icon';
 import { Spinner } from '@/components/spinner';
@@ -62,6 +68,8 @@ type Ctx = {
   asking?: ReadonlySet<string>;
   // The sub-agent open beside the conversation, by its card's key.
   agent?: string;
+  // Opens all of a thought, by its key.
+  onOpenThought(key: string): void;
 };
 
 const toolIcon = (tool: string): IconName => {
@@ -165,25 +173,37 @@ function BlockRow({
   }
 }
 
-// While thinking, an opened thought shows only its newest words.
-const THOUGHT_TAIL = 240;
+const THOUGHT_LINES = 5;
+const THOUGHT_LINE = 18;
 
-// ThinkRow is one stretch of thinking, folded to one line until tapped.
+// What can show of a thought in a few lines. The end moves on a chunk at a time, as the lines would be broken anew with
+// every word if it moved with them.
+const CHUNK = 1000;
+export const thoughtPart = (text: string, end: boolean) =>
+  end
+    ? text.slice(Math.max(0, Math.floor(text.length / CHUNK) - 1) * CHUNK)
+    : text.slice(0, 2 * CHUNK);
+
+// ThinkRow is one stretch of thinking, folded to one line until tapped. Open it is a few lines high at most, also once
+// it is over; all of a long one is in a panel only (decision 0146).
 function ThinkRow({
   block,
   lined,
   onOpen,
+  ctx,
 }: {
   block: ThinkBlock;
   lined?: boolean;
   onOpen?(open: boolean): void;
+  ctx: Ctx;
 }) {
   const c = usePalette();
+  const { fontScale } = useWindowDimensions();
   const [open, setOpen] = useState(false);
-  const text =
-    block.streaming && block.text.length > THOUGHT_TAIL
-      ? `…${block.text.slice(-THOUGHT_TAIL)}`
-      : block.text;
+  // Opened while the agent thought, it stays at the end it was read at.
+  const [atEnd, setAtEnd] = useState(false);
+  const [height, setHeight] = useState(0);
+  const most = THOUGHT_LINES * THOUGHT_LINE * fontScale;
   return (
     <View style={styles.tool}>
       <Head
@@ -191,16 +211,49 @@ function ThinkRow({
         canOpen={block.text !== ''}
         onToggle={() => {
           setOpen(!open);
+          setAtEnd(block.streaming);
+          setHeight(0);
           onOpen?.(!open);
         }}
         label={block.streaming ? '思考中' : '思考过程'}
         about={lined && !open ? thoughtLine(block.text) : ''}
         icon="brain"
         working={block.streaming}
-      />
+      >
+        {open && height > most + 1 && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => ctx.onOpenThought(block.key)}
+            hitSlop={{ top: 4, bottom: 4 }}
+            style={({ pressed }) => [
+              styles.sbtn,
+              { opacity: pressed ? 0.5 : 1 },
+            ]}
+          >
+            <Text style={[styles.sbtnText, { color: c.text }]}>看全文</Text>
+          </Pressable>
+        )}
+      </Head>
       {open && (
         <View style={[styles.sub, { borderLeftColor: c.separator }]}>
-          <Text style={[styles.meta, { color: c.textTertiary }]}>{text}</Text>
+          <View
+            testID="thought"
+            style={[
+              styles.thought,
+              {
+                maxHeight: most,
+                justifyContent: atEnd ? 'flex-end' : 'flex-start',
+              },
+            ]}
+          >
+            <Text
+              testID="thought-text"
+              onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
+              style={[styles.meta, styles.whole, { color: c.textTertiary }]}
+            >
+              {thoughtPart(block.text, atEnd)}
+            </Text>
+          </View>
         </View>
       )}
     </View>
@@ -414,7 +467,13 @@ function StepsRow({
           style={lined && [styles.lined, { borderLeftColor: c.separator }]}
         >
           {r.kind === 'think' ? (
-            <ThinkRow key="row" block={r} lined={lined} onOpen={hold(r.key)} />
+            <ThinkRow
+              key="row"
+              block={r}
+              lined={lined}
+              onOpen={hold(r.key)}
+              ctx={ctx}
+            />
           ) : (
             <StepRow
               key="row"
@@ -481,7 +540,7 @@ function FoldedSteps({
         <View style={[styles.sub, { borderLeftColor: c.separator }]}>
           {rows.map((r) =>
             r.kind === 'think' ? (
-              <ThinkRow key={r.key} block={r} />
+              <ThinkRow key={r.key} block={r} ctx={ctx} />
             ) : (
               <StepRow key={r.key} step={r} ended={ended} ctx={ctx} />
             ),
@@ -788,6 +847,8 @@ const styles = StyleSheet.create({
     borderLeftWidth: 1.5,
     paddingLeft: 18,
   },
+  thought: { overflow: 'hidden' },
+  whole: { flexShrink: 0 },
   agent: {
     marginHorizontal: -space.sm,
     paddingHorizontal: space.sm,

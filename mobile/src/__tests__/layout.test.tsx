@@ -273,6 +273,31 @@ describe('a sub-agent', () => {
   });
 });
 
+describe('a whole thought', () => {
+  const think = (): Event[] => [
+    ev({ type: 'user_message', text: '查一下' }),
+    ev({ type: 'thinking', text: '先看 Since 的条件' }),
+    ev({ type: 'assistant_text', text: '改好了' }),
+  ];
+  it('is beside the task where there is room, in place of the list if need be', async () => {
+    const f = await openApp({
+      devices: [dev('nA', 'mbp', true)],
+      url: '/task/nA/t1?think=2',
+      size: foldable,
+      prep: (f) => f.history('nA', 't1', think()),
+    });
+    await tell(f, task('t1', 'idle'));
+    expect(screen.getByTestId('thought-panel')).toHaveTextContent(
+      '先看 Since 的条件',
+    );
+    expect(screen.getByText('改好了')).toBeOnTheScreen();
+    expect(list()).toBeNull();
+    await press('关闭');
+    expect(screen.queryByTestId('thought-panel')).toBeNull();
+    expect(list()).toBeOnTheScreen();
+  });
+});
+
 describe('folding, unfolding and turning', () => {
   it('keeps the task, what was written to it and the open sub-agent', async () => {
     await open(phone);

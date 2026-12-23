@@ -4,6 +4,7 @@ import { BackHandler, StyleSheet, View } from 'react-native';
 
 import { AgentDetail } from '@/components/agent-detail';
 import { TaskDetail } from '@/components/task-detail';
+import { ThoughtDetail } from '@/components/thought-detail';
 import { usePanes } from '@/layout/panes';
 import { usePalette } from '@/theme/use-palette';
 
@@ -11,27 +12,35 @@ import { usePalette } from '@/theme/use-palette';
 // its own: a conversation is slow to draw again, and folding the device must not start it over.
 export default function TaskScreen() {
   const c = usePalette();
-  const { device, id, agent } = useLocalSearchParams<{
+  const { device, id, agent, think } = useLocalSearchParams<{
     device: string;
     id: string;
     // The chain of sub-agent card keys from the task's conversation down to the one shown.
     agent?: string;
+    // The key of the thought shown, over the sub-agent it may be of.
+    think?: string;
   }>();
   const { size, split, list } = usePanes();
   const path = (agent ?? '').split(',').filter(Boolean);
   const show = (to: string[]) =>
-    router.setParams({ agent: to.length ? to.join(',') : undefined });
-  const back = path.length > 0;
+    router.setParams({
+      agent: to.length ? to.join(',') : undefined,
+      think: undefined,
+    });
+  const showThought = (key: string) => router.setParams({ think: key });
+  const back = path.length > 0 || !!think;
   useEffect(() => {
     if (!back) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      router.setParams({
-        agent: agent?.split(',').slice(0, -1).join(',') || undefined,
-      });
+      router.setParams(
+        think
+          ? { think: undefined }
+          : { agent: agent?.split(',').slice(0, -1).join(',') || undefined },
+      );
       return true;
     });
     return () => sub.remove();
-  }, [back, agent]);
+  }, [back, agent, think]);
 
   return (
     <View style={styles.row}>
@@ -49,6 +58,7 @@ export default function TaskScreen() {
           beside={back && split}
           agent={path[0]}
           onOpenAgent={(k) => show([k])}
+          onOpenThought={showThought}
         />
       </View>
       {back && (
@@ -65,15 +75,31 @@ export default function TaskScreen() {
               : styles.cover
           }
         >
-          <AgentDetail
-            key={agent}
-            device={device}
-            id={id}
-            path={path}
-            onOpen={(k) => show([...path, k])}
-            onBack={() => show(path.slice(0, -1))}
-            onClose={() => show([])}
-          />
+          {think ? (
+            <ThoughtDetail
+              key={think}
+              device={device}
+              id={id}
+              thought={think}
+              onBack={
+                path.length
+                  ? () => router.setParams({ think: undefined })
+                  : undefined
+              }
+              onClose={() => show([])}
+            />
+          ) : (
+            <AgentDetail
+              key={agent}
+              device={device}
+              id={id}
+              path={path}
+              onOpen={(k) => show([...path, k])}
+              onOpenThought={showThought}
+              onBack={() => show(path.slice(0, -1))}
+              onClose={() => show([])}
+            />
+          )}
         </View>
       )}
     </View>

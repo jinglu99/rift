@@ -29,6 +29,7 @@
 //	[[enterplan]]       calls EnterPlanMode; with a PreToolUse hook registered for it the hook is asked first and an "ask"
 //	                    answer turns into a can_use_tool request, without one it enters plan mode at once (as Claude does)
 //	[[think]]           thinks out loud in four slow deltas (800ms apart), closes the thinking block, then replies
+//	[[thinklong]]       thinks 40 lines, one every 60ms, then replies
 //	[[thinksteps]]      thinks before each of two commands and before the reply, pausing in each thought
 //	[[steps [ms]]]      runs a few tools without asking, waits <ms> after them, then replies in Markdown
 //	[[subagent]]        runs an Agent call whose sub-agent runs a command and reports back
@@ -1041,6 +1042,17 @@ func (f *fake) turn(text string) {
 		f.emit(map[string]any{"type": "assistant", "session_id": f.session, "parent_tool_use_id": nil,
 			"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "thinking", "thinking": strings.Join(parts, ""), "signature": "sig"}}}})
 		f.reply("想好了：查询从下一条开始")
+	case text == "[[thinklong]]":
+		var all strings.Builder
+		for i := 1; i <= 40; i++ {
+			line := fmt.Sprintf("第 %d 行想法\n", i)
+			all.WriteString(line)
+			f.thinkDelta(line)
+			time.Sleep(60 * time.Millisecond)
+		}
+		f.emit(map[string]any{"type": "assistant", "session_id": f.session, "parent_tool_use_id": nil,
+			"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "thinking", "thinking": all.String(), "signature": "sig"}}}})
+		f.reply("想得很长")
 	case text == "[[thinksteps]]":
 		think := func(s string) {
 			f.thinkDelta(s)

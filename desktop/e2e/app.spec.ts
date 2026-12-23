@@ -1044,6 +1044,35 @@ test('folds thinking between steps into their one line', async () => {
   await expect(feed.getByText('再跑测试')).toBeVisible();
 });
 
+test('keeps a long thought a few lines high, with all of it in the right sidebar only', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '[[thinklong]]');
+  const feed = page.locator('.feed');
+  const row = feed.locator('.tb > .think');
+  const thought = feed.getByLabel('思考过程');
+  await expect(row.locator('.n')).toHaveText('思考中');
+  await row.click();
+  await expect(row.getByRole('button', { name: '看全文' })).toBeVisible();
+  const height = async () => (await thought.boundingBox())!.height;
+  const top = () => thought.evaluate((el) => el.scrollTop);
+  expect(await height()).toBe(100);
+  await expect(page.getByText('想得很长')).toBeVisible({ timeout: 10_000 });
+  // Over, it is no higher, and still at the end it was read at.
+  expect(await height()).toBe(100);
+  expect(await top()).toBeGreaterThan(0);
+  await row.click();
+  await row.click();
+  expect(await height()).toBe(100);
+  expect(await top()).toBe(0);
+
+  await row.getByRole('button', { name: '看全文' }).click();
+  await expect(thought).toBeVisible();
+  const panel = page.getByRole('tabpanel', { name: '思考过程' });
+  await expect(panel.locator('.dthought')).toContainText('第 40 行想法');
+  expect(await panel.locator('.dbody').evaluate((el) => el.scrollTop)).toBe(0);
+});
+
 test('says it is thinking, folds the thinking and opens steps in the right sidebar', async () => {
   rig = await launch();
   const { page } = rig;
