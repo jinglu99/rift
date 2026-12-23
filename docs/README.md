@@ -37,6 +37,7 @@
 | [m3-multi-device.md](plans/m3-multi-device.md) | M3 多设备技术方案（已完成） |
 | [settings-nav.md](plans/settings-nav.md) | 桌面端设置页改版：左侧导航 + 右侧设置项（反馈 #21，已确认，决策 0044） |
 | [m4-mobile-app.md](plans/m4-mobile-app.md) | M4 手机 App 技术方案（开发中，M4.5 期间暂停） |
+| [mobile-parity.md](plans/mobile-parity.md) | 手机端追平桌面端：附件、任务控制、对话、通知、面板、设置，并适配折叠屏和平板，分 8 批，另有 iPad（进行中，决策 0145） |
 | [m4.5-accounts.md](plans/m4.5-accounts.md) | M4.5 账号与多设备技术方案（已完成，已合入 main） |
 | [m4.6-relay.md](plans/m4.6-relay.md) | M4.6 服务端中转与可选 tailnet 技术方案（进行中） |
 | [m5-remote-agent-and-providers.md](plans/m5-remote-agent-and-providers.md) | M5 跨机本地 Agent 与统一模型供应商技术方案（草稿，决策 0071） |
@@ -71,6 +72,7 @@
 | 文档 | 内容 |
 |---|---|
 | [2026-12-15-desktop-trial.md](feedback/2026-12-15-desktop-trial.md) | 清空本机数据后从头体验桌面端 |
+| [2026-12-23-mobile-baseline.md](feedback/2026-12-23-mobile-baseline.md) | 手机端第 0 批：模拟器上检查现有版本、通知常驻后台试验 |
 
 ## decisions
 

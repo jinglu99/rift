@@ -1,0 +1,551 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-23T11:01:32Z"
+ },
+ "title": "手机端界面重新设计",
+ "launch": {
+  "view": "canvas",
+  "page": "b1"
+ },
+ "pages": [
+  {
+   "id": "b1",
+   "name": "第 1 批（按 A 画）"
+  },
+  {
+   "id": "dir",
+   "name": "三个方向"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "A 首页",
+   "radius": 36,
+   "page": "dir"
+  },
+  "A-task.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "A 任务页",
+   "radius": 36,
+   "page": "dir"
+  },
+  "A-new.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "A 新建",
+   "radius": 36,
+   "page": "dir"
+  },
+  "A-fold.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 820,
+   "h": 880,
+   "title": "A 折叠屏展开",
+   "radius": 28,
+   "page": "dir"
+  },
+  "A-pad.dc.html": {
+   "x": 2310,
+   "y": 0,
+   "w": 1180,
+   "h": 820,
+   "title": "A 平板横屏",
+   "radius": 28,
+   "page": "dir"
+  },
+  "B-home.dc.html": {
+   "x": 0,
+   "y": 1240,
+   "w": 390,
+   "h": 844,
+   "title": "B 首页",
+   "radius": 36,
+   "page": "dir"
+  },
+  "B-task.dc.html": {
+   "x": 470,
+   "y": 1240,
+   "w": 390,
+   "h": 844,
+   "title": "B 任务页",
+   "radius": 36,
+   "page": "dir"
+  },
+  "B-new.dc.html": {
+   "x": 940,
+   "y": 1240,
+   "w": 390,
+   "h": 844,
+   "title": "B 新建",
+   "radius": 36,
+   "page": "dir"
+  },
+  "B-fold.dc.html": {
+   "x": 1410,
+   "y": 1240,
+   "w": 820,
+   "h": 880,
+   "title": "B 折叠屏展开",
+   "radius": 28,
+   "page": "dir"
+  },
+  "B-pad.dc.html": {
+   "x": 2310,
+   "y": 1240,
+   "w": 1180,
+   "h": 820,
+   "title": "B 平板横屏",
+   "radius": 28,
+   "page": "dir"
+  },
+  "C-home.dc.html": {
+   "x": 0,
+   "y": 2480,
+   "w": 390,
+   "h": 844,
+   "title": "C 首页",
+   "radius": 36,
+   "page": "dir"
+  },
+  "C-task.dc.html": {
+   "x": 470,
+   "y": 2480,
+   "w": 390,
+   "h": 844,
+   "title": "C 任务页",
+   "radius": 36,
+   "page": "dir"
+  },
+  "C-new.dc.html": {
+   "x": 940,
+   "y": 2480,
+   "w": 390,
+   "h": 844,
+   "title": "C 新建",
+   "radius": 36,
+   "page": "dir"
+  },
+  "C-fold.dc.html": {
+   "x": 1410,
+   "y": 2480,
+   "w": 820,
+   "h": 880,
+   "title": "C 折叠屏展开",
+   "radius": 28,
+   "page": "dir"
+  },
+  "C-pad.dc.html": {
+   "x": 2310,
+   "y": 2480,
+   "w": 1180,
+   "h": 820,
+   "title": "C 平板横屏",
+   "radius": 28,
+   "page": "dir"
+  },
+  "b1-home.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "首页",
+   "page": "b1",
+   "radius": 36
+  },
+  "b1-home2.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "首页往下滑",
+   "page": "b1",
+   "radius": 36
+  },
+  "b1-run.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "运行中",
+   "page": "b1",
+   "radius": 36
+  },
+  "b1-ask.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "等你批准",
+   "page": "b1",
+   "radius": 36
+  },
+  "b1-q.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Agent 提问",
+   "page": "b1",
+   "radius": 36
+  },
+  "b1-plan.dc.html": {
+   "x": 2350,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "确认计划",
+   "page": "b1",
+   "radius": 36
+  },
+  "b1-new.dc.html": {
+   "x": 0,
+   "y": 1244,
+   "w": 390,
+   "h": 844,
+   "title": "新建",
+   "page": "b1",
+   "radius": 36
+  },
+  "b1-pick.dc.html": {
+   "x": 470,
+   "y": 1244,
+   "w": 390,
+   "h": 844,
+   "title": "选项目",
+   "page": "b1",
+   "radius": 36
+  },
+  "b1-menu.dc.html": {
+   "x": 940,
+   "y": 1244,
+   "w": 390,
+   "h": 844,
+   "title": "长按任务",
+   "page": "b1",
+   "radius": 36
+  },
+  "b1-login.dc.html": {
+   "x": 1410,
+   "y": 1244,
+   "w": 390,
+   "h": 844,
+   "title": "登录",
+   "page": "b1",
+   "radius": 36
+  },
+  "b1-empty.dc.html": {
+   "x": 1880,
+   "y": 1244,
+   "w": 390,
+   "h": 844,
+   "title": "还没有设备",
+   "page": "b1",
+   "radius": 36
+  },
+  "b1-off.dc.html": {
+   "x": 2350,
+   "y": 1244,
+   "w": 390,
+   "h": 844,
+   "title": "服务端连不上",
+   "page": "b1",
+   "radius": 36
+  },
+  "b1-devices.dc.html": {
+   "x": 0,
+   "y": 2488,
+   "w": 390,
+   "h": 844,
+   "title": "设备",
+   "page": "b1",
+   "radius": 36
+  },
+  "b1-device.dc.html": {
+   "x": 470,
+   "y": 2488,
+   "w": 390,
+   "h": 844,
+   "title": "一台设备",
+   "page": "b1",
+   "radius": 36
+  },
+  "b1-settings.dc.html": {
+   "x": 940,
+   "y": 2488,
+   "w": 390,
+   "h": 844,
+   "title": "设置",
+   "page": "b1",
+   "radius": 36
+  },
+  "b1-dhome.dc.html": {
+   "x": 1410,
+   "y": 2488,
+   "w": 390,
+   "h": 844,
+   "title": "首页，深色",
+   "page": "b1",
+   "radius": 36
+  },
+  "b1-drun.dc.html": {
+   "x": 1880,
+   "y": 2488,
+   "w": 390,
+   "h": 844,
+   "title": "运行中，深色",
+   "page": "b1",
+   "radius": 36
+  },
+  "b1-dask.dc.html": {
+   "x": 2350,
+   "y": 2488,
+   "w": 390,
+   "h": 844,
+   "title": "等你批准，深色",
+   "page": "b1",
+   "radius": 36
+  },
+  "b1-f-run.dc.html": {
+   "x": 0,
+   "y": 3732,
+   "w": 820,
+   "h": 880,
+   "title": "运行中",
+   "page": "b1",
+   "radius": 28
+  },
+  "b1-f-new.dc.html": {
+   "x": 900,
+   "y": 3732,
+   "w": 820,
+   "h": 880,
+   "title": "新建，居中窗口",
+   "page": "b1",
+   "radius": 28
+  },
+  "b1-f-dev.dc.html": {
+   "x": 1800,
+   "y": 3732,
+   "w": 820,
+   "h": 880,
+   "title": "设备",
+   "page": "b1",
+   "radius": 28
+  },
+  "b1-p-ask.dc.html": {
+   "x": 2700,
+   "y": 3732,
+   "w": 820,
+   "h": 1180,
+   "title": "平板竖屏，等你批准",
+   "page": "b1",
+   "radius": 28
+  },
+  "b1-l-sub.dc.html": {
+   "x": 0,
+   "y": 5312,
+   "w": 1180,
+   "h": 820,
+   "title": "运行中，右边看子 agent",
+   "page": "b1",
+   "radius": 28
+  },
+  "b1-l-empty.dc.html": {
+   "x": 1260,
+   "y": 5312,
+   "w": 1180,
+   "h": 820,
+   "title": "还没选任务",
+   "page": "b1",
+   "radius": 28
+  },
+  "b1-l-set.dc.html": {
+   "x": 2520,
+   "y": 5312,
+   "w": 1180,
+   "h": 820,
+   "title": "设置",
+   "page": "b1",
+   "radius": 28
+  },
+  "b1-l-dark.dc.html": {
+   "x": 3780,
+   "y": 5312,
+   "w": 1180,
+   "h": 820,
+   "title": "深色，等你批准",
+   "page": "b1",
+   "radius": 28
+  },
+  "b1-c-f.dc.html": {
+   "x": 0,
+   "y": 6532,
+   "w": 820,
+   "h": 880,
+   "title": "折叠屏，列表收起",
+   "page": "b1",
+   "radius": 28
+  },
+  "b1-c-f2.dc.html": {
+   "x": 900,
+   "y": 6532,
+   "w": 820,
+   "h": 880,
+   "title": "折叠屏，列表收起后并排看改动",
+   "page": "b1",
+   "radius": 28
+  },
+  "b1-c-l.dc.html": {
+   "x": 1800,
+   "y": 6532,
+   "w": 1180,
+   "h": 820,
+   "title": "平板横屏，列表收起",
+   "page": "b1",
+   "radius": 28
+  },
+  "b1-c-p.dc.html": {
+   "x": 3060,
+   "y": 6532,
+   "w": 820,
+   "h": 1180,
+   "title": "平板竖屏，列表收起",
+   "page": "b1",
+   "radius": 28
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "A-task.dc.html",
+  "A-new.dc.html",
+  "A-fold.dc.html",
+  "A-pad.dc.html",
+  "B-home.dc.html",
+  "B-task.dc.html",
+  "B-new.dc.html",
+  "B-fold.dc.html",
+  "B-pad.dc.html",
+  "C-home.dc.html",
+  "C-task.dc.html",
+  "C-new.dc.html",
+  "C-fold.dc.html",
+  "C-pad.dc.html",
+  "b1-home.dc.html",
+  "b1-home2.dc.html",
+  "b1-run.dc.html",
+  "b1-ask.dc.html",
+  "b1-q.dc.html",
+  "b1-plan.dc.html",
+  "b1-new.dc.html",
+  "b1-pick.dc.html",
+  "b1-menu.dc.html",
+  "b1-login.dc.html",
+  "b1-empty.dc.html",
+  "b1-off.dc.html",
+  "b1-devices.dc.html",
+  "b1-device.dc.html",
+  "b1-settings.dc.html",
+  "b1-dhome.dc.html",
+  "b1-drun.dc.html",
+  "b1-dask.dc.html",
+  "b1-f-run.dc.html",
+  "b1-f-new.dc.html",
+  "b1-f-dev.dc.html",
+  "b1-p-ask.dc.html",
+  "b1-l-sub.dc.html",
+  "b1-l-empty.dc.html",
+  "b1-l-set.dc.html",
+  "b1-l-dark.dc.html",
+  "b1-c-f.dc.html",
+  "b1-c-f2.dc.html",
+  "b1-c-l.dc.html",
+  "b1-c-p.dc.html"
+ ],
+ "notes": {
+  "ta": {
+   "x": 0,
+   "y": -260,
+   "text": "A 安静：延续桌面端，去掉卡片，只突出要你处理的",
+   "kind": "title1",
+   "maxW": 3490,
+   "page": "dir"
+  },
+  "tb": {
+   "x": 0,
+   "y": 980,
+   "text": "B 机房：深色，以设备为中心",
+   "kind": "title1",
+   "maxW": 3490,
+   "page": "dir"
+  },
+  "tc": {
+   "x": 0,
+   "y": 2220,
+   "text": "C 直给：大字大色块，打开就处理",
+   "kind": "title1",
+   "maxW": 3490,
+   "page": "dir"
+  },
+  "b1n0": {
+   "x": 0,
+   "y": -260,
+   "text": "手机：任务",
+   "kind": "title1",
+   "maxW": 2740,
+   "page": "b1"
+  },
+  "b1n1": {
+   "x": 0,
+   "y": 984,
+   "text": "手机：新建和菜单",
+   "kind": "title1",
+   "maxW": 2740,
+   "page": "b1"
+  },
+  "b1n2": {
+   "x": 0,
+   "y": 2228,
+   "text": "手机：设备、设置和深色",
+   "kind": "title1",
+   "maxW": 2740,
+   "page": "b1"
+  },
+  "b1n3": {
+   "x": 0,
+   "y": 3472,
+   "text": "折叠屏展开和平板竖屏：左列表，右内容",
+   "kind": "title1",
+   "maxW": 3520,
+   "page": "b1"
+  },
+  "b1n4": {
+   "x": 0,
+   "y": 5052,
+   "text": "平板横屏：多一个右侧面板",
+   "kind": "title1",
+   "maxW": 4960,
+   "page": "b1"
+  },
+  "b1n5": {
+   "x": 0,
+   "y": 6272,
+   "text": "任务列表可收起：左上角同一个按钮，收起后有事等你时带圆点",
+   "kind": "title1",
+   "maxW": 3880,
+   "page": "b1"
+  }
+ },
+ "designSystems": []
+}
