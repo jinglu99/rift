@@ -63,8 +63,13 @@ export function BackgroundPanel(
               <Icon name="chevron" />
             </button>
             {isLive(state) && id && (
-              <button className="sbtn" onClick={() => props.onStop(id)}>
-                终止
+              <button
+                className="iact"
+                aria-label="终止"
+                onClick={() => props.onStop(id)}
+              >
+                <Icon name="square" />
+                <span className="tip">终止</span>
               </button>
             )}
           </div>
@@ -110,8 +115,13 @@ function StepOutputView(
           <RunStatus state={step.state} />
         </span>
         {live && (
-          <button className="sbtn" onClick={() => props.onStop(step.id)}>
-            终止
+          <button
+            className="iact"
+            aria-label="终止"
+            onClick={() => props.onStop(step.id)}
+          >
+            <Icon name="square" />
+            <span className="tip">终止</span>
           </button>
         )}
       </div>
