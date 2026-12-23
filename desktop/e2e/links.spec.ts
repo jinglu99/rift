@@ -72,6 +72,45 @@ test('paths and local addresses in a reply open in the side panels', async () =>
   await expect(browser.getByLabel('地址')).toHaveValue(local);
 });
 
+test('links and images stay in place while the agent thinks, and a new file becomes a link', async () => {
+  rig = await launch();
+  const { page, workdir } = rig;
+  fs.writeFileSync(path.join(workdir, 'a.md'), '# 说明');
+  fs.writeFileSync(
+    path.join(workdir, 'shot.png'),
+    Buffer.from(onePixelBase64, 'base64'),
+  );
+
+  await openNewTask(page);
+  await page
+    .getByLabel('要做的事')
+    .fill('见 `a.md` 和 `later.md`，截图 ![图](shot.png)');
+  await page.getByRole('button', { name: '开始' }).click();
+  const reply = page.locator('.say').first();
+  const link = reply.getByRole('link', { name: 'a.md' });
+  await expect(link).toBeVisible();
+  await expect(reply.locator('img.md-img')).toBeVisible();
+  await expect(reply.getByRole('link', { name: 'later.md' })).toHaveCount(0);
+
+  // Every new event renders the reply again; its link and image must stay the same elements.
+  const kept = await reply.evaluateHandle((el) => [
+    el.querySelector('a.path-link'),
+    el.querySelector('img.md-img'),
+  ]);
+  await page.getByLabel('消息').fill('[[think]]');
+  await page.getByLabel('消息').press('Enter');
+  await expect(page.getByText('思考过程')).toBeVisible();
+  expect(await kept.evaluate((els) => els.map((e) => e?.isConnected))).toEqual([
+    true,
+    true,
+  ]);
+
+  fs.writeFileSync(path.join(workdir, 'later.md'), '# 后来写的');
+  await page.getByLabel('消息').fill('[[steps]]');
+  await page.getByLabel('消息').press('Enter');
+  await expect(reply.getByRole('link', { name: 'later.md' })).toBeVisible();
+});
+
 test('images a reply only mentions show under the paragraph', async () => {
   rig = await launch();
   const { page, workdir } = rig;

@@ -26,6 +26,8 @@ import {
 // external is true when the user asked for the system browser (Cmd, Ctrl, Shift or middle click).
 type Open = (url: string, external?: boolean) => void;
 
+const openExternal: Open = (url) => void window.rift.openExternal(url);
+
 // MdLink opens http and https links in the browser through the main process; anything else is plain text.
 export function MdLink(props: {
   href?: string;
@@ -69,6 +71,8 @@ export const MdImages = createContext<{
 export const MdLinks = createContext<{
   workdir: string;
   exists: ExistsLoader;
+  // Rises when the agent may have changed files, so missing paths are looked for again.
+  gen?: number;
   openPath: (ref: PathRef & { kind: Kind }) => void;
   openUrl: Open;
 } | null>(null);
@@ -77,21 +81,23 @@ function PathLink(props: { href?: string; children?: ReactNode }) {
   const ctx = useContext(MdLinks);
   const ref = ctx && props.href ? pathRef(props.href, ctx.workdir) : null;
   const rel = ref?.rel ?? '';
-  const [kind, setKind] = useState(() => (rel ? ctx?.exists.peek(rel) : null));
+  const exists = ctx?.exists;
+  const gen = ctx?.gen;
+  const [kind, setKind] = useState(() => (rel ? exists?.peek(rel) : null));
   useEffect(() => {
-    if (!rel || !ctx) {
+    if (!rel || !exists) {
       setKind(null);
       return;
     }
     let live = true;
-    setKind(ctx.exists.peek(rel));
-    void ctx.exists.check(rel).then((k) => {
+    setKind(exists.peek(rel));
+    void exists.check(rel, gen).then((k) => {
       if (live) setKind(k);
     });
     return () => {
       live = false;
     };
-  }, [rel, ctx]);
+  }, [rel, exists, gen]);
   if (!ctx || !ref || !kind || (ref.dir && kind !== 'dir'))
     return <span>{props.children}</span>;
   const where = ref.line ? `${rel}:${ref.line}` : rel;
@@ -166,10 +172,8 @@ const urlTransform: UrlTransform = (url, key, node) => {
 // its attachments, never from the network.
 export function Markdown(props: { text: string; open?: Open }) {
   const links = useContext(MdLinks);
-  const open =
-    props.open ??
-    links?.openUrl ??
-    ((url: string) => void window.rift.openExternal(url));
+  // Must keep its identity between renders: a new one remounts every link and image.
+  const open = props.open ?? links?.openUrl ?? openExternal;
   const workdir = links?.workdir ?? '';
   const plugins = useMemo(
     () =>

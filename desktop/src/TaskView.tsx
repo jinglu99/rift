@@ -980,7 +980,7 @@ export function TaskView(props: {
   const clearReveal = useCallback(() => setReveal(null), []);
   const clearVisit = useCallback(() => setVisit(null), []);
   const clearReviewFocus = useCallback(() => setReviewFocus(null), []);
-  const mdLinks = useMemo(
+  const links = useMemo(
     () => ({
       workdir: task.workdir,
       exists: existsLoader((rel) =>
@@ -1019,6 +1019,10 @@ export function TaskView(props: {
           : 'perm';
   const active = task.status === 'running' || task.status === 'waiting';
   // Until the first message reaches the agent only queueing works (decision 0040).
+  const mdLinks = useMemo(
+    () => ({ ...links, gen: mdImages.gen }),
+    [links, mdImages.gen],
+  );
   const firstPending = useMemo(() => initPending(events), [events]);
   const retry = useMemo(
     () => retryNotice(events, task.status),

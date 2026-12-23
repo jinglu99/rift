@@ -188,7 +188,8 @@ export type Kind = 'file' | 'dir';
 
 export type ExistsLoader = {
   peek(rel: string): Kind | null | undefined;
-  check(rel: string): Promise<Kind | null>;
+  // check looks again for a missing path when its result is older than gen, which grows as the agent changes files.
+  check(rel: string, gen?: number): Promise<Kind | null>;
 };
 
 const parentOf = (rel: string) => {
@@ -196,16 +197,17 @@ const parentOf = (rel: string) => {
   return i < 0 ? '' : rel.slice(0, i);
 };
 
-// existsLoader lists each parent folder once to tell whether a path exists and what it is.
+// existsLoader lists each parent folder at most once per generation to tell whether a path exists and what it is.
 export function existsLoader(
   list: (rel: string) => Promise<DirListing | null>,
 ): ExistsLoader {
-  const dirs = new Map<string, Promise<Map<string, Kind> | null>>();
-  const done = new Map<string, Kind | null>();
-  const listing = (rel: string) => {
-    let p = dirs.get(rel);
-    if (!p) {
-      p = list(rel)
+  type Names = Map<string, Kind> | null;
+  const dirs = new Map<string, { p: Promise<Names>; gen: number }>();
+  const done = new Map<string, { kind: Kind | null; gen: number }>();
+  const listing = (rel: string, gen: number) => {
+    let d = dirs.get(rel);
+    if (!d || d.gen < gen) {
+      const p = list(rel)
         .then((l) => {
           if (!l) return null;
           const m = new Map<string, Kind>();
@@ -215,18 +217,22 @@ export function existsLoader(
           return m;
         })
         .catch(() => null);
-      dirs.set(rel, p);
+      d = { p, gen };
+      dirs.set(rel, d);
     }
-    return p;
+    return d.p;
   };
   return {
-    peek: (rel) => done.get(rel),
-    async check(rel) {
-      if (done.has(rel)) return done.get(rel) ?? null;
-      const m = await listing(parentOf(rel));
-      const k = m?.get(rel.slice(rel.lastIndexOf('/') + 1)) ?? null;
-      done.set(rel, k);
-      return k;
+    peek: (rel) => done.get(rel)?.kind,
+    async check(rel, gen = 0) {
+      const known = done.get(rel);
+      if (known && (known.kind || known.gen >= gen)) return known.kind;
+      const m = await listing(parentOf(rel), gen);
+      const kind = m?.get(rel.slice(rel.lastIndexOf('/') + 1)) ?? null;
+      const newer = done.get(rel);
+      if (newer && newer.gen > gen) return newer.kind;
+      done.set(rel, { kind, gen });
+      return kind;
     },
   };
 }

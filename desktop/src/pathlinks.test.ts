@@ -150,6 +150,37 @@ describe('existsLoader', () => {
     expect(l.peek('q')).toBeUndefined();
     expect(calls).toEqual(['a', '', 'z']);
   });
+  it('looks again for missing paths once the agent may have changed files, and keeps found ones', async () => {
+    const calls: string[] = [];
+    let names = ['a.md'];
+    const l = existsLoader(async (rel) => {
+      calls.push(rel);
+      return listing(names.map((name) => ({ name, kind: 'file', size: 1 })));
+    });
+    expect(await l.check('docs/a.md', 1)).toBe('file');
+    expect(await l.check('docs/new.md', 1)).toBeNull();
+    expect(calls).toEqual(['docs']);
+
+    names = ['new.md'];
+    expect(await l.check('docs/new.md', 1)).toBeNull();
+    const again = l.check('docs/new.md', 2);
+    expect(l.peek('docs/new.md')).toBeNull();
+    expect(await again).toBe('file');
+    expect(await l.check('docs/a.md', 2)).toBe('file');
+    expect(await l.check('docs/other.md', 2)).toBeNull();
+    expect(calls).toEqual(['docs', 'docs']);
+  });
+  it('does not let a slow older listing replace a newer result', async () => {
+    const answers: Array<(l: DirListing) => void> = [];
+    const l = existsLoader(() => new Promise((r) => answers.push(r)));
+    const older = l.check('new.md', 1);
+    const newer = l.check('new.md', 2);
+    answers[1](listing([{ name: 'new.md', kind: 'file', size: 1 }]));
+    expect(await newer).toBe('file');
+    answers[0](listing([]));
+    expect(await older).toBe('file');
+    expect(l.peek('new.md')).toBe('file');
+  });
   it('treats a failed listing as missing', async () => {
     const l = existsLoader(() => Promise.reject(new Error('offline')));
     expect(await l.check('a/b.go')).toBeNull();
