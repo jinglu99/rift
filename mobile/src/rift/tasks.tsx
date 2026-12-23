@@ -40,6 +40,7 @@ import { useDevices } from './use-devices';
 import { useLastSeen } from './use-last-seen';
 import { useProjects } from './use-projects';
 import { useResumeGrace } from './use-resume-grace';
+import { type SeenStore, useSeen } from './use-seen';
 import { useTasks } from './use-tasks';
 
 // Each action resolves with an error message to show, or null when it was accepted.
@@ -81,6 +82,10 @@ export type TaskStore = {
   interrupt(device: string, taskId: string): Done;
   rename(device: string, taskId: string, title: string): Done;
   setPinned(device: string, taskId: string, pinned: boolean): Done;
+  // What the user has looked at on this phone (decision 0149).
+  seen: SeenStore['seen'];
+  see: SeenStore['see'];
+  dismiss: SeenStore['dismiss'];
   archive(device: string, taskId: string): Done;
   unarchive(device: string, taskId: string): Done;
   // left names a folder that is still there although it should have gone too.
@@ -146,8 +151,10 @@ export function TasksProvider({ children }: { children: ReactNode }) {
   } = useProjects(client, devices);
   const account = useAccount();
   const me = account?.account?.user_id ?? '';
+  const user = useUser();
+  const { seen, see, dismiss, changing } = useSeen(user);
   const { names, listed: projects } = useLastSeen({
-    user: useUser(),
+    user,
     client,
     serverOnline: !!account?.server_online,
     devices,
@@ -237,8 +244,14 @@ export function TasksProvider({ children }: { children: ReactNode }) {
           }),
         ),
       interrupt: (device, taskId) => with_((c) => c.interrupt(device, taskId)),
-      rename: (device, taskId, title) =>
-        with_((c) => c.setTitle(device, taskId, title)),
+      rename: (device, taskId, title) => {
+        const t = state.tasks[taskKey(device, taskId)];
+        if (t) changing(t);
+        return with_((c) => c.setTitle(device, taskId, title));
+      },
+      seen,
+      see,
+      dismiss,
       setPinned: (device, taskId, pinned) =>
         with_((c) =>
           c.setPinned(device, taskId, pinned).catch((e: unknown) => {
@@ -297,6 +310,10 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       with_,
       loader,
       histories,
+      seen,
+      see,
+      dismiss,
+      changing,
     ],
   );
   return (

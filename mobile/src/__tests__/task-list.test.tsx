@@ -282,6 +282,129 @@ describe('what the list shows', () => {
     expect(listed()).toContain('> w，1 个任务，有任务在跑');
   });
 
+  describe('what ended while nobody looked', () => {
+    const ago = (minutes: number) =>
+      new Date(Date.now() - minutes * 60_000).toISOString();
+    const top = () => listed().slice(0, listed().indexOf('# 项目'));
+    const marks = () => screen.queryAllByLabelText('还没看过').length;
+    const hours = (n: number) => wait(n * 60 * 60_000);
+
+    // t1 runs, and comes to its end once the test says so.
+    const running = async () => {
+      const f = await openApp();
+      await tell(f, 'nA', task('t1', 'running'), task('t2', 'idle'));
+      return {
+        ...f,
+        end: (over: Partial<Task> = {}) =>
+          tell(f, 'nA', task('t1', 'idle', { updated_at: ago(0), ...over })),
+      };
+    };
+
+    it('stays, marked, until it was looked at and then left alone for a while', async () => {
+      const f = await running();
+      await wait(60_000);
+      await f.end();
+      // On its card and on its project.
+      expect(marks()).toBe(2);
+      await hours(30);
+      expect(top()).toEqual(['# 最近', '任务 t1']);
+      expect(listed()).toContain('> w，2 个任务，有没看过的');
+
+      await fireEvent.press(screen.getAllByText('任务 t1')[0]);
+      expect(screen).toHavePathname('/task/nA/t1');
+      await fireEvent.press(screen.getByLabelText('返回'));
+      expect(marks()).toBe(0);
+      expect(top()).toEqual(['# 最近', '任务 t1']);
+      await hours(1);
+      // Opened again, it has its time again.
+      await fireEvent.press(screen.getAllByText('任务 t1')[0]);
+      await fireEvent.press(screen.getByLabelText('返回'));
+      await hours(1.5);
+      expect(top()).toEqual(['# 最近', '任务 t1']);
+      await hours(1);
+      expect(top()).toEqual([]);
+    });
+
+    it('is not what ended before the eyes of the user, but what did with the app put away', async () => {
+      const app = fakeAppState();
+      const f = await running();
+      await fireEvent.press(screen.getAllByText('任务 t1')[0]);
+      await wait(60_000);
+      await f.end();
+      await fireEvent.press(screen.getByLabelText('返回'));
+      expect(marks()).toBe(0);
+
+      await tell(f, 'nA', task('t1', 'running'));
+      await fireEvent.press(screen.getAllByText('任务 t1')[0]);
+      await app.set('background');
+      await wait(60_000);
+      await f.end();
+      await screen.unmount();
+      forgetKept();
+      const g = await openApp();
+      await tell(g, 'nA', task('t1', 'idle', { updated_at: ago(0) }));
+      expect(marks()).toBe(2);
+      app.restore();
+    });
+
+    it('is nothing from before this was kept, nor what others started or the user renamed', async () => {
+      const f = await openApp();
+      await tell(f, 'nA', task('t1', 'idle', { updated_at: ago(300) }));
+      await wait(60_000);
+      await tell(
+        f,
+        'nA',
+        task('t2', 'idle', {
+          updated_at: ago(0),
+          created_by: 'u2',
+          created_by_name: '小陈',
+        }),
+      );
+      expect(marks()).toBe(0);
+      await enter('w');
+      await fireEvent(screen.getByText('任务 t1'), 'longPress');
+      await press('重命名');
+      await fireEvent.changeText(screen.getByLabelText('任务名称'), '新名字');
+      await press('保存');
+      await tell(
+        f,
+        'nA',
+        task('t1', 'idle', { title: '新名字', updated_at: ago(0) }),
+      );
+      expect(marks()).toBe(0);
+    });
+
+    it('can all be put aside at once', async () => {
+      const f = await openApp();
+      await wait(60_000);
+      await tell(f, 'nA', task('t1', 'idle', { updated_at: ago(0) }));
+      expect(screen.queryByText('全部看过')).toBeNull();
+      await tell(f, 'nA', task('t2', 'error', { updated_at: ago(0) }));
+      await hours(3);
+      expect(top()).toHaveLength(3);
+      await press('全部看过');
+      expect(marks()).toBe(0);
+      expect(top()).toEqual([]);
+    });
+
+    it('is kept for the next start, and not for the next account', async () => {
+      const f = await openApp();
+      await wait(60_000);
+      const t1 = task('t1', 'idle', { updated_at: ago(0) });
+      await tell(f, 'nA', t1);
+      await screen.unmount();
+      forgetKept();
+      const g = await openApp();
+      await tell(g, 'nA', t1);
+      expect(marks()).toBe(2);
+      await screen.unmount();
+      forgetKept();
+      const h = await openApp({ user: 'u2' });
+      await tell(h, 'nA', t1);
+      expect(marks()).toBe(0);
+    });
+  });
+
   it('leads out of a project with Back, and when its last task has gone', async () => {
     const back: Parameters<typeof BackHandler.addEventListener>[1][] = [];
     const spy = jest

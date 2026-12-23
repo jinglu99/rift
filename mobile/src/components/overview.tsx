@@ -1,4 +1,5 @@
 import { relativeTime } from '@shared/format';
+import { isUnseen } from '@shared/seen';
 import {
   isPinned,
   needsYou,
@@ -22,12 +23,17 @@ import { ProjectIcon } from '@/components/project-icon';
 import { Spinner } from '@/components/spinner';
 import { devicesText } from '@/components/task-list';
 import { TaskRow } from '@/components/task-row';
+import { TextButton } from '@/components/text-button';
+import { UnseenDot } from '@/components/unseen-dot';
 import type { TaskListing } from '@/components/use-task-list';
 import { usePanes } from '@/layout/panes';
 import { keep, peekKept } from '@/rift/kept';
 import { useTaskStore } from '@/rift/tasks';
 import { radius, shadow, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
+
+// How many of the recent ones there are at first where they are rows, so that the projects stay in sight.
+const FIRST = 5;
 
 // Overview is the first page: what needs the user, what is going on, and then only the projects, each leading to its
 // tasks (decision 0148). Grouped by device it is the same with devices.
@@ -40,14 +46,20 @@ export function Overview(props: {
   const { listing } = props;
   const { list, only } = listing;
   const { split, task: shown } = usePanes();
-  const { view, me, deviceName, deviceOnline } = useTaskStore();
+  const { view, me, deviceName, deviceOnline, seen, dismiss } = useTaskStore();
+  const unseen = list.recent
+    .map((r) => r.task)
+    .filter((t) => isUnseen(t, me, seen));
+  const [all, setAll] = useState(false);
   const [start] = useState(() => peekKept<number>('home.at') || 0);
   const groups = list.sections.filter((s) => s.total);
   // Beside a page they are rows: there is no room for cards, and a swipe there folds the list.
-  const rows = (name: string, of: Row[], mark?: ReactNode) =>
+  const rows = (name: string, of: Row[], mark?: ReactNode, right?: ReactNode) =>
     of.length > 0 && (
       <View style={styles.part}>
-        <Heading mark={mark}>{name}</Heading>
+        <Heading mark={mark} right={right}>
+          {name}
+        </Heading>
         {of.map((row, i) => (
           <View key={row.task.key}>
             {i > 0 && <Line />}
@@ -64,6 +76,10 @@ export function Overview(props: {
   const nowName = [recent.length && '最近', pinned.length && '置顶']
     .filter(Boolean)
     .join('和');
+  // They stay until they are looked at, also those the user followed on a computer.
+  const clear = unseen.length > 1 && (
+    <TextButton label="全部看过" quiet onPress={() => dismiss(unseen)} />
+  );
   return (
     <FlatList
       data={groups}
@@ -81,12 +97,19 @@ export function Overview(props: {
           {split ? (
             <>
               {rows('等你处理', list.waiting, <AwaitingDot />)}
-              {rows(nowName, now)}
+              {rows(nowName, all ? now : now.slice(0, FIRST), undefined, clear)}
+              {now.length > FIRST && (
+                <TextButton
+                  label={all ? '收起' : `还有 ${now.length - FIRST} 个`}
+                  quiet
+                  onPress={() => setAll(!all)}
+                />
+              )}
             </>
           ) : (
             now.length > 0 && (
               <View style={styles.part}>
-                <Heading>{nowName}</Heading>
+                <Heading right={clear}>{nowName}</Heading>
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
@@ -122,6 +145,7 @@ export function Overview(props: {
           me={me}
           split={split}
           selected={split && item.rows.some((r) => r.task.key === shown)}
+          unseen={item.rows.some((r) => isUnseen(r.task, me, seen))}
           deviceName={deviceName}
           deviceOnline={deviceOnline}
           onGroup={props.onGroup}
@@ -132,7 +156,7 @@ export function Overview(props: {
   );
 }
 
-function Heading(p: { mark?: ReactNode; children: string }) {
+function Heading(p: { mark?: ReactNode; right?: ReactNode; children: string }) {
   const c = usePalette();
   return (
     <View style={styles.heading}>
@@ -143,6 +167,7 @@ function Heading(p: { mark?: ReactNode; children: string }) {
       >
         {p.children}
       </Text>
+      {p.right}
     </View>
   );
 }
@@ -158,7 +183,7 @@ function NowCard(props: {
   const c = usePalette();
   const { row, listing } = props;
   const { task } = row;
-  const { deviceName, me } = useTaskStore();
+  const { deviceName, me, seen } = useTaskStore();
   const failed = task.status === 'error';
   const place = [
     row.project,
@@ -191,6 +216,7 @@ function NowCard(props: {
           <Spinner size={14} />
         ) : (
           <>
+            {isUnseen(task, me, seen) && <UnseenDot />}
             {isPinned(task, me) && (
               <Icon name="pin" size={14} color={c.textTertiary} />
             )}
@@ -263,6 +289,8 @@ const GroupRow = memo(function GroupRow(props: {
   split: boolean;
   // The task beside the list is one of its own.
   selected: boolean;
+  // One of them ended and was not looked at yet.
+  unseen: boolean;
   deviceName(device: string): string;
   deviceOnline(device: string): boolean;
   onGroup(section: Section): void;
@@ -288,6 +316,7 @@ const GroupRow = memo(function GroupRow(props: {
     where,
     `${s.total} 个任务`,
     waits ? '有任务等你处理' : runs ? '有任务在跑' : '',
+    props.unseen ? '有没看过的' : '',
   ];
   return (
     <Pressable
@@ -337,6 +366,7 @@ const GroupRow = memo(function GroupRow(props: {
           ) : failed ? (
             <Text style={[styles.meta, { color: c.textError }]}>出错</Text>
           ) : null}
+          {props.unseen && <UnseenDot />}
           <Text style={[styles.meta, styles.total, { color: c.textSecondary }]}>
             {s.total} 个
           </Text>
@@ -358,7 +388,7 @@ const styles = StyleSheet.create({
     gap: space.sm,
     minHeight: 32,
   },
-  headingText: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  headingText: { flex: 1, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   strip: { marginHorizontal: -20, flexGrow: 0 },
   // Room for the shadows, which the strip would cut off.
   cards: {

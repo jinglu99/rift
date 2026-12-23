@@ -325,6 +325,17 @@ describe('folding, unfolding and turning', () => {
   });
 });
 
+it('marks nothing in the list that comes to its end beside it', async () => {
+  const f = await open(tablet);
+  await act(async () => jest.advanceTimersByTime(60_000));
+  const end = (id: string) =>
+    tell(f, task(id, 'idle', { updated_at: new Date().toISOString() }));
+  await end('t1');
+  expect(screen.queryByLabelText('还没看过')).toBeNull();
+  await end('t2');
+  expect(screen.getAllByLabelText('还没看过')).toHaveLength(1);
+});
+
 it('keeps a draft per task', async () => {
   await open(tablet);
   await fireEvent.changeText(screen.getByLabelText('消息'), '先别跑测试');

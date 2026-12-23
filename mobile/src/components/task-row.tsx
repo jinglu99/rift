@@ -5,6 +5,7 @@ import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
+import { UnseenDot } from '@/components/unseen-dot';
 import { Spinner } from '@/components/spinner';
 import { space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
@@ -19,6 +20,8 @@ type Props = {
   problem: string;
   // It is open beside the list.
   selected: boolean;
+  // It ended and was not looked at yet.
+  unseen: boolean;
   deviceName(device: string): string;
   now: Date;
   onOpen(task: DeviceTask): void;
@@ -32,6 +35,7 @@ export const TaskRow = memo(function TaskRow({
   ask,
   problem,
   selected,
+  unseen,
   deviceName,
   now,
   onOpen,
@@ -97,6 +101,7 @@ export const TaskRow = memo(function TaskRow({
           </Text>
         )}
       </View>
+      {unseen && <UnseenDot />}
       {isPinned(task, me) && (
         <Icon name="pin" size={14} color={c.textTertiary} />
       )}

@@ -147,6 +147,7 @@ export function DeviceDetail({ id }: { id: string }) {
                 }
                 problem=""
                 selected={false}
+                unseen={false}
                 deviceName={deviceName}
                 now={now}
                 onOpen={(x) => router.push(taskHref(x.device, x.id))}

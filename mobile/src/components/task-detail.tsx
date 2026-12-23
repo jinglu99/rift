@@ -41,6 +41,7 @@ import { RenameTask } from '@/components/rename-task';
 import { useTaskMenu } from '@/components/task-menu';
 import { TextButton } from '@/components/text-button';
 import { useFollow } from '@/components/use-follow';
+import { useSeeing } from '@/components/use-seeing';
 import { Page, PageHead } from '@/layout/page';
 import { Markdown } from '@/markdown/markdown';
 import { useTaskStore } from '@/rift/tasks';
@@ -122,6 +123,8 @@ export function TaskDetail(props: {
   );
   const step = useStepAction(device, id);
   const follow = useFollow();
+
+  useSeeing(task);
 
   const active = task?.status === 'running' || task?.status === 'waiting';
   const blocked = offline ? '设备离线' : null;

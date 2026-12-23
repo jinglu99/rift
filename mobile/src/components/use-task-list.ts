@@ -1,3 +1,4 @@
+import { isUnseen } from '@shared/seen';
 import { needsYou, type Row, sessionList } from '@shared/sessionlist';
 import { type DeviceTask, pendingRequests } from '@shared/state';
 import type { Decision } from '@shared/types';
@@ -29,7 +30,7 @@ export function useTaskList(p: {
   const { expanded = nothing } = p;
   const store = useTaskStore();
   const { state, decide, me, order, deviceName, deviceOnline, same } = store;
-  const { view, history } = store;
+  const { view, history, seen } = store;
   const now = useNow();
   const openMenu = useTaskMenu();
   const { split, task: shown } = usePanes();
@@ -61,6 +62,7 @@ export function useTaskList(p: {
         expanded,
         limit,
         whole,
+        seen,
         now,
       }),
     [
@@ -76,6 +78,7 @@ export function useTaskList(p: {
       expanded,
       limit,
       whole,
+      seen,
       now,
     ],
   );
@@ -123,6 +126,7 @@ export function useTaskList(p: {
       ask: asks.has(row.task.key) ? askText(asks.get(row.task.key)) : undefined,
       problem: problem(row.task),
       selected: split && row.task.key === shown,
+      unseen: isUnseen(row.task, me, seen),
       deviceName,
       now,
       onOpen: openTask,
