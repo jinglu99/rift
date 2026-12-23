@@ -38,12 +38,12 @@ func lastRequest(t *testing.T, e *env, id string) protocol.Event {
 	return reqs[len(reqs)-1]
 }
 
-// Reading outside the allowlist asks the owner even in "all", offering the folder under home (decision 0115).
+// Reading outside the allowlist asks the owner, offering the folder under home (decision 0115).
 func TestReadOutsideAsksAndRemembers(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
 	file, dir := outsideDoc(t)
-	task := e.create(t, protocol.PermissionAll, "[[read "+file+"]]")
+	task := e.create(t, protocol.PermissionAuto, "[[read "+file+"]]")
 	e.wait(t, task.ID, protocol.TaskWaiting)
 	req := lastRequest(t, e, task.ID)
 	if req.SuggestedReadDir != dir {
@@ -75,6 +75,27 @@ func TestReadOutsideAsksAndRemembers(t *testing.T) {
 	res := find(e.events(t, again.ID), protocol.EventPermissionResolved)
 	if len(res) != 1 || res[0].Decision != protocol.DecisionAllow || res[0].Reason != protocol.ResolvedByPolicy {
 		t.Fatalf("second read resolved %+v", res)
+	}
+}
+
+// In "all" the owner is not asked about files outside the project, folders of keys included (decision 0141).
+func TestAllReachesOutsideWithoutAsking(t *testing.T) {
+	e := setup(t)
+	file, _ := outsideDoc(t)
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, prompt := range []string{"[[read " + file + "]]", "[[read " + filepath.Join(home, ".claude", "skills", "x.md") + "]]", "[[write " + filepath.Join(home, "note.txt") + "]]"} {
+		task := e.create(t, protocol.PermissionAll, prompt)
+		e.wait(t, task.ID, protocol.TaskIdle)
+		if slices.Contains(e.types(t, task.ID), "status:waiting") {
+			t.Fatalf("%s asked the user", prompt)
+		}
+		res := find(e.events(t, task.ID), protocol.EventPermissionResolved)
+		if len(res) != 1 || res[0].Decision != protocol.DecisionAllow || res[0].Reason != protocol.ResolvedByPolicy {
+			t.Fatalf("%s resolved %+v", prompt, res)
+		}
 	}
 }
 
@@ -115,7 +136,7 @@ func TestReadOutsideCredentialFolderNotOffered(t *testing.T) {
 		if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		task := e.create(t, protocol.PermissionAll, "[[read "+file+"]]")
+		task := e.create(t, protocol.PermissionAuto, "[[read "+file+"]]")
 		e.wait(t, task.ID, protocol.TaskWaiting)
 		req := lastRequest(t, e, task.ID)
 		if req.SuggestedReadDir != "" {

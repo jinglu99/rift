@@ -567,6 +567,35 @@ func TestSetPermissionMode(t *testing.T) {
 	}
 }
 
+// Switching the mode also settles what is already waiting, except what only the user can answer (decision 0141).
+func TestSwitchingModeSettlesPending(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	task := e.create(t, protocol.PermissionAsk, "[[bash make]]")
+	waitingRequest(t, e, task.ID)
+	if _, err := e.m.SetPermissionMode(ctx, task.ID, protocol.PermissionAuto); err != nil {
+		t.Fatal(err)
+	}
+	if res := find(e.events(t, task.ID), protocol.EventPermissionResolved); len(res) != 0 {
+		t.Fatalf("auto settled a command: %+v", res)
+	}
+	got, err := e.m.SetPermissionMode(ctx, task.ID, protocol.PermissionAll)
+	if err != nil || got.Status != protocol.TaskRunning {
+		t.Fatalf("after switching: %+v, %v", got, err)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	res := find(e.events(t, task.ID), protocol.EventPermissionResolved)
+	if len(res) != 1 || res[0].Decision != protocol.DecisionAllow || res[0].Reason != protocol.ResolvedByPolicy {
+		t.Fatalf("resolved %+v", res)
+	}
+
+	asked := e.create(t, protocol.PermissionAsk, "[[ask]]")
+	waitingRequest(t, e, asked.ID)
+	if got, err := e.m.SetPermissionMode(ctx, asked.ID, protocol.PermissionAll); err != nil || got.Status != protocol.TaskWaiting {
+		t.Fatalf("a question was answered for the user: %+v, %v", got, err)
+	}
+}
+
 // stubAdapter starts sessions that ignore interrupts, to exercise the kill after InterruptGrace.
 type stubAdapter struct{}
 

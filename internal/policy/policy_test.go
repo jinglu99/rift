@@ -57,8 +57,9 @@ func TestDecide(t *testing.T) {
 	}
 }
 
-// The owner's project task asks before reading outside the allowlist, in every mode; writes there stay denied (decision 0115).
-func TestDecideAsksForReadsOutside(t *testing.T) {
+// The owner's own project task asks before reading outside the allowlist and may not write there (decision 0115);
+// in "all" it does both without asking (decision 0141).
+func TestDecideOwnTaskOutside(t *testing.T) {
 	readOut := map[string]any{"file_path": "/etc/passwd"}
 	for _, tc := range []struct {
 		mode  protocol.PermissionMode
@@ -66,16 +67,20 @@ func TestDecideAsksForReadsOutside(t *testing.T) {
 		input map[string]any
 		want  Outcome
 	}{
-		{protocol.PermissionAll, "Read", readOut, Ask},
+		{protocol.PermissionAll, "Read", readOut, Allow},
+		{protocol.PermissionAuto, "Read", readOut, Ask},
 		{protocol.PermissionAuto, "Grep", map[string]any{"pattern": "x", "path": "/etc"}, Ask},
 		{protocol.PermissionAsk, "LS", map[string]any{"path": "/etc"}, Ask},
 		{protocol.PermissionAll, "Read", map[string]any{"file_path": "/w/a.go"}, Allow},
-		{protocol.PermissionAll, "Write", map[string]any{"file_path": "/etc/x", "content": "x"}, Deny},
-		{protocol.PermissionAll, "Edit", map[string]any{"file_path": "/etc/x"}, Deny},
+		{protocol.PermissionAll, "Write", map[string]any{"file_path": "/etc/x", "content": "x"}, Allow},
+		{protocol.PermissionAll, "Edit", map[string]any{"file_path": "/etc/x"}, Allow},
+		{protocol.PermissionAuto, "Write", map[string]any{"file_path": "/etc/x", "content": "x"}, Deny},
+		{protocol.PermissionAsk, "Edit", map[string]any{"file_path": "/etc/x"}, Deny},
+		{protocol.PermissionAll, "AskUserQuestion", map[string]any{"questions": []any{}}, Ask},
 		{protocol.PermissionAll, "Read", map[string]any{}, Deny},
 	} {
 		if got, _ := Decide(tc.mode, tc.tool, tc.input, inside, true, nil); got != tc.want {
-			t.Errorf("Decide(%s, %s, %v, askReads) = %v, want %v", tc.mode, tc.tool, tc.input, got, tc.want)
+			t.Errorf("Decide(%s, %s, %v, own) = %v, want %v", tc.mode, tc.tool, tc.input, got, tc.want)
 		}
 	}
 }

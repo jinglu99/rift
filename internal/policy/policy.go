@@ -42,15 +42,16 @@ func Confined(tool string) bool {
 	return ok || tool == "TodoWrite" || tool == AskUserQuestion || tool == ExitPlanMode || tool == "EnterPlanMode" || tool == SendImage
 }
 
-// Decide applies the allowlist first (no mode can override it), then the task's permission mode. With askReads,
-// a read outside the allowlist goes to the user instead of being denied (decision 0115).
-func Decide(mode protocol.PermissionMode, tool string, input map[string]any, allowed func(path string) bool, askReads bool, alwaysPrefixes []string) (Outcome, string) {
+// Decide applies the allowlist first, then the task's permission mode. For the owner's own task a read outside the
+// allowlist goes to the user instead of being denied (decision 0115), and "all" sets the allowlist aside (decision 0141);
+// for anyone else no mode does.
+func Decide(mode protocol.PermissionMode, tool string, input map[string]any, allowed func(path string) bool, own bool, alwaysPrefixes []string) (Outcome, string) {
 	if p, ok := ToolPath(tool, input); ok {
 		if p == "" && !optionalPath[tool] {
 			return Deny, "缺少文件路径"
 		}
-		if p != "" && !allowed(p) {
-			if askReads && readOnly[tool] {
+		if p != "" && !allowed(p) && !(own && mode == protocol.PermissionAll) {
+			if own && readOnly[tool] {
 				return Ask, ""
 			}
 			return Deny, "路径不在工作目录白名单内：" + p

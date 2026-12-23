@@ -1344,19 +1344,22 @@ func (m *Manager) ownAgent(t *task) bool {
 	return t.t.CreatedBy == "" && t.t.AgentDeviceID == ""
 }
 
-func (m *Manager) permissionRequest(ctx context.Context, t *task, sess agent.Session, ev protocol.Event) error {
-	allowed := func(p string) bool { return m.toolAllows(t, ev.Tool, p) }
+// decide is what the task's settings say about a tool call. Caller holds t.mu.
+func (m *Manager) decide(t *task, tool string, input map[string]any) (policy.Outcome, string) {
+	if t.t.CreatedBy != "" && !policy.Confined(tool) {
+		return policy.Deny, "分享给你的设备上不能运行命令或使用这个工具"
+	}
 	mode := t.t.PermissionMode
 	// Until the user approves the plan nothing is approved on their behalf (decision 0046).
 	if t.t.PlanMode {
 		mode = protocol.PermissionAsk
 	}
-	owner := t.t.CreatedBy == ""
-	outcome, why := policy.Decide(mode, ev.Tool, ev.Input, allowed, m.ownAgent(t), t.always)
-	if !owner && !policy.Confined(ev.Tool) {
-		outcome, why = policy.Deny, "分享给你的设备上不能运行命令或使用这个工具"
-	}
-	if p, ok := policy.ToolPath(ev.Tool, ev.Input); ok && outcome == policy.Ask && m.ownAgent(t) && p != "" && !allowed(p) {
+	return policy.Decide(mode, tool, input, func(p string) bool { return m.toolAllows(t, tool, p) }, m.ownAgent(t), t.always)
+}
+
+func (m *Manager) permissionRequest(ctx context.Context, t *task, sess agent.Session, ev protocol.Event) error {
+	outcome, why := m.decide(t, ev.Tool, ev.Input)
+	if p, ok := policy.ToolPath(ev.Tool, ev.Input); ok && outcome == policy.Ask && m.ownAgent(t) && p != "" && !m.toolAllows(t, ev.Tool, p) {
 		if !filepath.IsAbs(p) {
 			p = filepath.Join(t.t.Workdir, p)
 		}
@@ -1647,7 +1650,32 @@ func (m *Manager) SetPermissionMode(ctx context.Context, id string, mode protoco
 	if err := m.saveTask(ctx, t); err != nil {
 		return protocol.Task{}, err
 	}
+	if err := m.settlePending(ctx, t); err != nil {
+		return protocol.Task{}, err
+	}
 	return t.t, nil
+}
+
+// settlePending approves the waiting requests the task's mode allows by now. Caller holds t.mu.
+func (m *Manager) settlePending(ctx context.Context, t *task) error {
+	settled := false
+	for rid, p := range t.pending {
+		if outcome, _ := m.decide(t, p.tool, p.input); outcome != policy.Allow {
+			continue
+		}
+		if err := t.sess.Respond(ctx, rid, protocol.DecisionAllow, "", nil); err != nil {
+			return err
+		}
+		delete(t.pending, rid)
+		settled = true
+		if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventPermissionResolved, RequestID: rid, Decision: protocol.DecisionAllow, Reason: protocol.ResolvedByPolicy}); err != nil {
+			return err
+		}
+	}
+	if settled && len(t.pending) == 0 {
+		return m.setStatus(ctx, t, protocol.TaskRunning, "")
+	}
+	return nil
 }
 
 // setPlan records a plan mode change once; Claude repeats its mode in every init. Caller holds t.mu.

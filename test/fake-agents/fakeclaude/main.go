@@ -4,6 +4,7 @@
 //	(plain text)        streams "收到：<text>" and finishes the turn
 //	[[bash <command>]]  asks to run Bash; allow → result "ok: <command>", deny → denied result
 //	[[read <path>]]     asks to Read the path, same as bash
+//	[[write <path>]]    asks to Write the path, same as bash; nothing is written
 //	[[slow [ms]]]       streams numbers every 20ms for 10s, or for <ms>; an interrupt ends the turn early
 //	[[stream]]          streams 60 paragraphs at once, then one every 100ms for 60s or until interrupted
 //	[[cancelperm]]      asks for Bash, then withdraws the request with control_cancel_request
@@ -831,6 +832,9 @@ func (f *fake) turn(text string) {
 		}
 		arg := strings.TrimSuffix(strings.TrimPrefix(text[7:], " "), "]]")
 		f.toolTurn(tool, map[string]any{key: arg}, false)
+	case strings.HasPrefix(text, "[[write "):
+		path := strings.TrimSuffix(strings.TrimPrefix(text, "[[write "), "]]")
+		f.toolTurn("Write", map[string]any{"file_path": path, "content": "x"}, false)
 	case text == "[[cancelperm]]":
 		f.toolTurn("Bash", map[string]any{"command": "sleep 100"}, true)
 	case text == "[[slow]]", strings.HasPrefix(text, "[[slow "):
