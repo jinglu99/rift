@@ -65,7 +65,7 @@ export function AppearancePage() {
       </View>
       <Group
         title="对话字号"
-        note="你和 Agent 的消息。手机系统里的字体大小也会一起生效。"
+        note="你和 Agent 的消息。系统里的字体大小也会一起生效。"
       >
         <View style={styles.steps}>
           {step(-1, '小一点', 'minus')}
@@ -78,7 +78,7 @@ export function AppearancePage() {
           {step(1, '大一点', 'plus')}
         </View>
       </Group>
-      <Group title="背景颜色" note="用浅色还是深色跟随手机系统。">
+      <Group title="背景颜色" note="用浅色还是深色跟随系统。">
         {(
           [
             ['light', '浅色模式'],

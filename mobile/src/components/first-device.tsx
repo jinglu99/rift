@@ -10,7 +10,7 @@ export function FirstDevice() {
   const login = useAccount()?.account?.login;
   const steps = [
     ['在电脑上装 Rift', 'Mac 用安装包，Linux 服务器用一条命令'],
-    ['用同一个账号登录', login ? `登录名是 ${login}` : '和这部手机一样'],
+    ['用同一个账号登录', login ? `登录名是 ${login}` : '和这里一样'],
     ['回到这里', '它会自动出现，不用刷新'],
   ];
   return (

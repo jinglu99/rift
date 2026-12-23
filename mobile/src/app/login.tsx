@@ -124,8 +124,8 @@ export default function LoginScreen() {
           ) : switching ? (
             <View style={styles.form}>
               <Text style={[styles.p, { color: c.text }]}>
-                这部手机之前登录的是 {switching.from}
-                。换账号会清空这部手机上的任务记录，确定要换吗？
+                这台设备之前登录的是 {switching.from}
+                。换账号会清空这台设备上的任务记录，确定要换吗？
               </Text>
               <Button
                 label="换账号"

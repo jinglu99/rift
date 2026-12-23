@@ -107,7 +107,7 @@ describe('the settings', () => {
     app = fakeAppState();
     await openApp({ notifier: n, url: '/settings/general' });
     await fireEvent.press(
-      screen.getByRole('button', { name: '手机没有允许 Rift 发通知' }),
+      screen.getByRole('button', { name: '系统没有允许 Rift 发通知' }),
     );
     expect(n.openSettings).toHaveBeenCalledTimes(1);
     await fireEvent.press(

@@ -85,7 +85,7 @@ function Notifications() {
       />
       {enabled && !allowed.notify && (
         <Entry
-          label="手机没有允许 Rift 发通知"
+          label="系统没有允许 Rift 发通知"
           note="点这里到系统设置里打开，才能收到"
           warn
           onPress={notifier.openSettings}

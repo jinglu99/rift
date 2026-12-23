@@ -67,7 +67,7 @@ export function OtherDevices({ devices }: { devices: Device[] }) {
               }
               note={`${kindLabel(d.kind)}，${
                 d.current
-                  ? '这部手机'
+                  ? '这台设备'
                   : d.last_seen_at
                     ? `${ago(d.last_seen_at, now)}在线`
                     : '离线'

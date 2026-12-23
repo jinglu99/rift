@@ -56,13 +56,13 @@ export function categoryDesc(c: SettingsCategory, client: Client): string {
   switch (c) {
     case 'general':
       if (client === 'phone')
-        return '通知提醒和新任务的默认权限。只影响这部手机。';
+        return '通知提醒和新任务的默认权限。只影响这台设备。';
       return client === 'web'
         ? '通知提醒、怎么发送消息，以及新任务的默认权限。只影响这个浏览器。'
         : '通知提醒、怎么发送消息、新任务的默认权限、对话和工作区的位置，以及这台电脑上的后台服务。';
     case 'appearance':
       if (client === 'phone')
-        return '对话字号和背景。改了马上生效，只影响这部手机。';
+        return '对话字号和背景。改了马上生效，只影响这台设备。';
       return client === 'web'
         ? '字体、背景和对话区的宽度。改了马上生效，只影响这个浏览器。'
         : '字体、背景和对话区的宽度。改了马上生效，只影响这台电脑。';

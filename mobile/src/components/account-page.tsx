@@ -66,7 +66,7 @@ export function AccountPage() {
       {open === 'logout' && (
         <Confirm
           title="退出登录？"
-          body="退出后，这部手机就用不了你的设备了，需要重新登录。"
+          body="退出后，这台设备就用不了你的其他设备了，需要重新登录。"
           action="确定退出"
           onYes={() =>
             session.logout().then(

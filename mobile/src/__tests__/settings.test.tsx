@@ -128,7 +128,7 @@ describe('the devices of the account', () => {
   it('are listed with how each is when no task can be on them', async () => {
     await open(phone(), url);
     expect(row('Pixel')).toBeDisabled();
-    expect(screen.getByText('手机，这部手机')).toBeOnTheScreen();
+    expect(screen.getByText('手机，这台设备')).toBeOnTheScreen();
     expect(screen.getByText('服务器，3 小时前在线')).toBeOnTheScreen();
     // It is in the list above.
     expect(screen.queryByRole('button', { name: 'MacBook' })).toBeNull();

@@ -186,14 +186,14 @@ describe('login', () => {
           ? { status: 200, body: loggedIn }
           : {
               status: 409,
-              body: { error: '这部手机登录过别的账号', switch_from: 'amy' },
+              body: { error: '这台设备登录过别的账号', switch_from: 'amy' },
             },
     });
     await open(p, '/login');
     await fillPassword();
     await fireEvent.press(screen.getByText('登录'));
     expect(screen.getByText(/之前登录的是 amy/)).toHaveTextContent(
-      /换账号会清空这部手机上的任务记录/,
+      /换账号会清空这台设备上的任务记录/,
     );
     await fireEvent.press(screen.getByText('换账号'));
     expect(p.sent('POST /v1/login')).toEqual([

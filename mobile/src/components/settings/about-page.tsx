@@ -26,7 +26,7 @@ export function AboutPage() {
         <Fact name="手机端版本" value={appVersion} />
         <Fact name="服务端" value={account?.server_url ?? '—'} />
       </Group>
-      <Group title="帮助" note="会用手机的浏览器打开。">
+      <Group title="帮助" note="会用浏览器打开。">
         <Entry label="使用说明" onPress={() => open(REPO)} />
         <Entry label="反馈问题" onPress={() => open(`${REPO}/issues`)} />
       </Group>
