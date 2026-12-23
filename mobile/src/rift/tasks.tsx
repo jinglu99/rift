@@ -8,6 +8,7 @@ import { deviceOrder } from '@shared/devices';
 import type { HistoryStatus } from '@shared/history';
 import { unlisted } from '@shared/lastseen';
 import type { ListedProject } from '@shared/projects';
+import type { DeleteOptions, Route } from '@shared/routes';
 import { placesOf, type SameProject, sameProjects } from '@shared/sameproject';
 import { asView, type ListView, needsYou } from '@shared/sessionlist';
 import {
@@ -92,18 +93,15 @@ export type TaskStore = {
   seen: SeenStore['seen'];
   see: SeenStore['see'];
   dismiss: SeenStore['dismiss'];
-  archive(device: string, taskId: string): Done;
+  archive(device: string, taskId: string, deleteWorktree?: boolean): Done;
   unarchive(device: string, taskId: string): Done;
   // left names a folder that is still there although it should have gone too.
   remove(
     task: DeviceTask,
-    opt?: { stopBackground?: boolean },
+    opt?: DeleteOptions,
   ): Promise<Deleted & { left?: string }>;
-  // null when the device does not say, as to anybody but its owner.
-  worktreeStatus(
-    device: string,
-    taskId: string,
-  ): Promise<WorktreeStatus | null>;
+  // Fails with why the device does not say, as to anybody but its owner.
+  worktreeStatus(device: string, taskId: string): Promise<WorktreeStatus>;
   stepAction(
     device: string,
     taskId: string,
@@ -112,6 +110,8 @@ export type TaskStore = {
   ): Done;
   queued(device: string, taskId: string, qid: string, op: QueueOp): Done;
   resumeQueue(device: string, taskId: string): Done;
+  // Any other change, as every client words it.
+  act(route: Route): Done;
 };
 
 // Only has to tell retries of one message apart from other messages, so it need not be secret.
@@ -268,7 +268,8 @@ export function TasksProvider({ children }: { children: ReactNode }) {
             throw e;
           }),
         ),
-      archive: (device, taskId) => with_((c) => c.archive(device, taskId)),
+      archive: (device, taskId, deleteWorktree) =>
+        with_((c) => c.archive(device, taskId, deleteWorktree)),
       unarchive: (device, taskId) => with_((c) => c.unarchive(device, taskId)),
       remove: async (t, opt) => {
         if (!client) return { error: noClient };
@@ -288,14 +289,15 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       },
       worktreeStatus: (device, taskId) =>
         client
-          ? client.worktreeStatus(device, taskId).catch(() => null)
-          : Promise.resolve(null),
+          ? client.worktreeStatus(device, taskId)
+          : Promise.reject(new Error(noClient)),
       stepAction: (device, taskId, toolUseId, action) =>
         with_((c) => c.stepAction(device, taskId, toolUseId, action)),
       queued: (device, taskId, qid, op) =>
         with_((c) => c.queued(device, taskId, qid, op)),
       resumeQueue: (device, taskId) =>
         with_((c) => c.resumeQueue(device, taskId)),
+      act: (route) => with_((c) => c.run(route)),
     }),
     [
       devices,

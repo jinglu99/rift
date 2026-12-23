@@ -14,6 +14,7 @@ import { AppState } from 'react-native';
 import { type Fetch, httpClient, type RiftClient } from './client';
 import { RiftContext } from './context';
 import { keepFor } from './kept';
+import { forgetLocal } from './local';
 import { nodeErrorMessage, type RiftNode } from './node';
 
 export type SessionStatus =
@@ -127,6 +128,7 @@ export function RiftProvider({
     if (!client) return;
     await client.logout();
     keepFor('');
+    forgetLocal();
     setAccount(null);
     setStatus({ status: 'needs-login' });
   }, [client]);

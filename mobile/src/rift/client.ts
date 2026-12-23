@@ -1,9 +1,8 @@
 import type { Connection, Notice } from '@shared/notice';
-import { type Route, routes } from '@shared/routes';
+import { type DeleteOptions, type Route, routes } from '@shared/routes';
 import type {
   AccessibleDevice,
   AccountDevice,
-  ArchiveTaskRequest,
   AttachmentRef,
   CreateTaskRequest,
   DeleteTaskResponse,
@@ -48,14 +47,18 @@ export type RiftClient = {
   providers(device: string): Promise<ProvidersView>;
   createTask(device: string, req: CreateTaskRequest): Promise<Task>;
   setTitle(device: string, taskId: string, title: string): Promise<Task>;
-  archive(device: string, taskId: string): Promise<Task>;
+  // A chat's folder always goes; the worktree of a task only when it is said.
+  archive(
+    device: string,
+    taskId: string,
+    deleteWorktree?: boolean,
+  ): Promise<Task>;
   unarchive(device: string, taskId: string): Promise<Task>;
   setPinned(device: string, taskId: string, pinned: boolean): Promise<Task>;
-  // A worktree stays: only a computer offers to delete it too.
   deleteTask(
     device: string,
     taskId: string,
-    opt?: { stopBackground?: boolean },
+    opt?: DeleteOptions,
   ): Promise<DeleteTaskResponse>;
   // Only for the device's owner, who can delete the worktree.
   worktreeStatus(device: string, taskId: string): Promise<WorktreeStatus>;
@@ -194,6 +197,7 @@ export function httpClient(
     if (!res.ok) throw failure(res.status, text);
     return (text ? JSON.parse(text) : undefined) as T;
   };
+  const run = <T>({ method, path, body }: Route) => call<T>(method, path, body);
   return {
     devices: () => call<Device[]>('GET', '/v1/devices'),
     events: (device, onNotice, onConnection) =>
@@ -240,12 +244,8 @@ export function httpClient(
       call<Task>('PUT', devicePath(device, `/v1/tasks/${enc(taskId)}/title`), {
         title,
       }),
-    archive: (device, taskId) =>
-      call<Task>(
-        'POST',
-        devicePath(device, `/v1/tasks/${enc(taskId)}/archive`),
-        { delete_chat_folder: true } satisfies ArchiveTaskRequest,
-      ),
+    archive: (device, taskId, deleteWorktree) =>
+      run<Task>(routes.setArchived(device, taskId, true, deleteWorktree)),
     unarchive: (device, taskId) =>
       call<Task>(
         'POST',
@@ -256,11 +256,7 @@ export function httpClient(
         pinned,
       } satisfies SetPinnedRequest),
     deleteTask: (device, taskId, opt) =>
-      call<DeleteTaskResponse>(
-        'DELETE',
-        devicePath(device, `/v1/tasks/${enc(taskId)}`) +
-          (opt?.stopBackground ? '?stop_background=1' : ''),
-      ),
+      run<DeleteTaskResponse>(routes.deleteTask(device, taskId, opt)),
     worktreeStatus: (device, taskId) =>
       call<WorktreeStatus>(
         'GET',
@@ -307,7 +303,7 @@ export function httpClient(
     removeDevice: async (id) => {
       await call('DELETE', `/v1/account/server/devices/${enc(id)}`);
     },
-    run: <T>({ method, path, body }: Route) => call<T>(method, path, body),
+    run,
     upload: (device, taskId, file, { onProgress, signal } = {}) =>
       new Promise((done, fail) => {
         const xhr = makeUpload();

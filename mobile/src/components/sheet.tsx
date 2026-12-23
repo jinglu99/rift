@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/icon';
 import { useSplit } from '@/layout/size';
-import { radius, space } from '@/theme/tokens';
+import { radius, shadow, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
 // Sheet is a panel at the bottom of the page, or in its middle where there is room; a tap beside it closes it.
@@ -164,6 +164,101 @@ export function Choice(props: {
   );
 }
 
+// SheetSwitch is something that is on or off.
+export function SheetSwitch(props: {
+  label: string;
+  icon?: IconName;
+  note?: string;
+  on: boolean;
+  disabled?: boolean;
+  onChange(on: boolean): void;
+}) {
+  const c = usePalette();
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={props.label}
+      accessibilityState={{ checked: props.on, disabled: !!props.disabled }}
+      disabled={props.disabled}
+      onPress={() => props.onChange(!props.on)}
+      style={({ pressed }) => [
+        styles.item,
+        { opacity: props.disabled ? 0.45 : pressed ? 0.6 : 1 },
+      ]}
+    >
+      {props.icon && <Icon name={props.icon} color={c.text} />}
+      <View style={styles.words}>
+        <Text style={[styles.text, { color: c.text }]}>{props.label}</Text>
+        {!!props.note && (
+          <Text style={[styles.under, { color: c.textTertiary }]}>
+            {props.note}
+          </Text>
+        )}
+      </View>
+      <View
+        style={[
+          styles.track,
+          { backgroundColor: props.on ? c.cta : c.borderStrong },
+        ]}
+      >
+        <View
+          style={[
+            styles.knob,
+            props.on && styles.knobOn,
+            { backgroundColor: props.on ? c.ctaText : c.onTone },
+          ]}
+        />
+      </View>
+    </Pressable>
+  );
+}
+
+// Segments are a few short choices side by side.
+export function Segments<T extends string>(props: {
+  label: string;
+  options: readonly (readonly [T, string])[];
+  value: T;
+  disabled?: boolean;
+  onPick(value: T): void;
+}) {
+  const c = usePalette();
+  return (
+    <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel={props.label}
+      style={[styles.segments, { backgroundColor: c.fill }]}
+    >
+      {props.options.map(([value, label]) => {
+        const on = value === props.value;
+        return (
+          <Pressable
+            key={value}
+            accessibilityRole="radio"
+            accessibilityLabel={label}
+            accessibilityState={{ checked: on, disabled: !!props.disabled }}
+            disabled={props.disabled}
+            onPress={() => props.onPick(value)}
+            style={[
+              styles.segment,
+              on && { backgroundColor: c.surface, boxShadow: shadow.token },
+            ]}
+          >
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.segmentText,
+                { color: on ? c.text : c.textSecondary },
+              ]}
+            >
+              {label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 // SheetHeading names a group of choices.
 export function SheetHeading({ children }: { children: string }) {
   const c = usePalette();
@@ -219,6 +314,24 @@ const styles = StyleSheet.create({
   text: { fontSize: 17, lineHeight: 24, fontWeight: '500' },
   on: { fontWeight: '700' },
   under: { fontSize: 13, lineHeight: 18 },
+  track: { width: 46, height: 28, borderRadius: radius.pill, padding: 3 },
+  knob: { width: 22, height: 22, borderRadius: radius.pill },
+  knobOn: { alignSelf: 'flex-end' },
+  segments: {
+    flexDirection: 'row',
+    padding: 3,
+    marginVertical: space.xs,
+    borderRadius: radius.control,
+  },
+  segment: {
+    flex: 1,
+    minHeight: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: space.xs,
+    borderRadius: 10,
+  },
+  segmentText: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
   heading: {
     fontSize: 13,
     lineHeight: 18,

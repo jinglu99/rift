@@ -202,24 +202,44 @@ describe('archiving', () => {
     const f = await openInW();
     await tell(f, 'nA', task('t1', 'idle'));
     await pick('任务 t1', '归档');
-    expect(f.client.archive).toHaveBeenCalledWith('nA', 't1');
+    expect(f.client.archive).toHaveBeenCalledWith('nA', 't1', false);
     expect(screen.queryByLabelText('任务 t1 的操作')).toBeNull();
   });
 
-  it('says first that a worktree stays, and where', async () => {
+  it('asks whether a worktree goes too, and says what is lost', async () => {
+    const f = await openInW();
+    const reply = later<WorktreeStatus>();
+    f.client.worktreeStatus.mockReturnValueOnce(reply.answer);
+    await tell(f, 'nA', inWorktree('t1'));
+    await pick('任务 t1', '归档');
+    const also = () =>
+      screen.getByRole('switch', { name: '同时删除 worktree 目录' });
+    expect(also()).toBeDisabled();
+    expect(screen.getByText('正在检查这个目录…')).toBeOnTheScreen();
+    expect(screen.getByText('/w/.rift/t1')).toBeOnTheScreen();
+    await reply.done({
+      exists: true,
+      has_changes: true,
+      branch: 'fix/a',
+      branch_merged: false,
+    });
+    expect(
+      screen.getByText(
+        '里面有未提交的改动，删除后找不回。分支 fix/a 还没合并，会保留。',
+      ),
+    ).toBeOnTheScreen();
+    expect(also()).not.toBeChecked();
+    await fireEvent.press(also());
+    await press('归档');
+    expect(f.client.archive).toHaveBeenCalledWith('nA', 't1', true);
+  });
+
+  it('leaves the worktree unless it is asked for', async () => {
     const f = await openInW();
     await tell(f, 'nA', inWorktree('t1'));
     await pick('任务 t1', '归档');
-    expect(f.client.worktreeStatus).toHaveBeenCalledWith('nA', 't1');
-    expect(f.client.archive).not.toHaveBeenCalled();
-    expect(
-      screen.getByText(
-        '它的 worktree 目录会留着，要一起删的话，请到电脑上归档这个任务。',
-      ),
-    ).toBeOnTheScreen();
-    expect(screen.getByText('/w/.rift/t1')).toBeOnTheScreen();
     await press('归档');
-    expect(f.client.archive).toHaveBeenCalledWith('nA', 't1');
+    expect(f.client.archive).toHaveBeenCalledWith('nA', 't1', false);
   });
 
   it('archives a chat, whose folder goes, only after confirming', async () => {
@@ -236,7 +256,7 @@ describe('archiving', () => {
 
     await pick('任务 c1', '归档');
     await press('归档并删除');
-    expect(f.client.archive).toHaveBeenCalledWith('nA', 'c1');
+    expect(f.client.archive).toHaveBeenCalledWith('nA', 'c1', false);
     expect(screen.queryByText(/归档会删除/)).toBeNull();
   });
 
@@ -246,7 +266,7 @@ describe('archiving', () => {
     await pick('任务 c1', '归档');
     expect(screen.getByText(/文件夹会保留/)).toBeOnTheScreen();
     await press('归档');
-    expect(f.client.archive).toHaveBeenCalledWith('nA', 'c1');
+    expect(f.client.archive).toHaveBeenCalledWith('nA', 'c1', false);
   });
 
   it('keeps the question open with the reason when the device refuses', async () => {
@@ -289,9 +309,9 @@ describe('deleting', () => {
     expect(screen.queryByText('任务 t1')).toBeNull();
   });
 
-  it('names the files that go with a chat, and the worktree that stays', async () => {
+  it('names the files that go with a chat', async () => {
     const f = await openInW();
-    await tell(f, 'nA', chat('c1'), inWorktree('t1'));
+    await tell(f, 'nA', chat('c1'));
     await enter('对话');
     await pick('任务 c1', '删除');
     expect(f.client.worktreeStatus).not.toHaveBeenCalled();
@@ -301,32 +321,37 @@ describe('deleting', () => {
       ),
     ).toBeOnTheScreen();
     expect(screen.getByText('/u/Rift/对话/c1')).toBeOnTheScreen();
-    await press('取消');
+  });
 
-    await enter('w');
+  it('deletes the worktree as it was when the user agreed, also when it has to ask again', async () => {
+    const f = await openInW();
+    f.client.deleteTask.mockRejectedValueOnce(running);
+    await tell(f, 'nA', inWorktree('t1'));
     await pick('任务 t1', '删除');
-    expect(
-      screen.getByText(
-        '它的 worktree 目录会留着，要一起删的话，请到电脑上删除这个任务。',
-      ),
-    ).toBeOnTheScreen();
-    expect(screen.getByText('/w/.rift/t1')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('switch'));
+    await press('删除');
+    await press('停掉并删除');
+    // Nothing was uncommitted then; what is by now is not to be lost.
+    expect(f.client.deleteTask.mock.calls.map((c) => c[2])).toEqual([
+      { worktree: true, keepDirty: true, stopBackground: false },
+      { worktree: true, keepDirty: true, stopBackground: true },
+    ]);
   });
 
   it.each<[string, Partial<WorktreeStatus> | RiftError, string]>([
-    ['is gone', { exists: false }, '它的 worktree 目录已经不在了。'],
+    ['is gone', { exists: false }, 'worktree 目录已经不在了。'],
     [
       'is in use elsewhere',
       { blocker: '任务「重构」也在用这个 worktree' },
-      '它的 worktree 目录会留着。',
+      '任务「重构」也在用这个 worktree',
     ],
     [
       'is on somebody else’s device',
       new RiftError(403, '只有设备主人能删除 worktree'),
-      '它的 worktree 目录会留着。',
+      '目录会留着：只有设备主人能删除 worktree',
     ],
   ])(
-    'does not send the user to a computer for a worktree that %s',
+    'cannot delete a worktree that %s, and says so',
     async (_, status, says) => {
       const f = await openInW();
       if (status instanceof RiftError)
@@ -342,31 +367,13 @@ describe('deleting', () => {
       for (const verb of ['归档', '删除']) {
         await pick('任务 t1', verb);
         expect(screen.getByText(says)).toBeOnTheScreen();
-        expect(screen.queryByText(/到电脑上/)).toBeNull();
+        const also = screen.queryByRole('switch');
+        if (also) expect(also).toBeDisabled();
         expect(screen.getByText('/w/.rift/t1')).toBeOnTheScreen();
         await press('取消');
       }
     },
   );
-
-  it('says that a worktree stays before the device has answered', async () => {
-    const f = await openInW();
-    const reply = later<WorktreeStatus>();
-    f.client.worktreeStatus.mockReturnValueOnce(reply.answer);
-    await tell(f, 'nA', inWorktree('t1'));
-    await pick('任务 t1', '删除');
-    expect(screen.getByText('它的 worktree 目录会留着。')).toBeOnTheScreen();
-    await reply.done({
-      exists: false,
-      has_changes: false,
-      branch_merged: false,
-    });
-    expect(
-      screen.getByText('它的 worktree 目录已经不在了。'),
-    ).toBeOnTheScreen();
-    await tell(f, 'nA', task('t2', 'running'));
-    expect(f.client.worktreeStatus).toHaveBeenCalledTimes(1);
-  });
 
   it('says whose task it is', async () => {
     const f = await openInW();

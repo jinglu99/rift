@@ -12,7 +12,7 @@ import { DeviceDetail } from './DeviceDetail';
 import { DevicesSection } from './Devices';
 import type { Appearance } from './appearance';
 import { AppearanceSection } from './AppearanceSection';
-import { modeDesc } from './defaultmode';
+import { modeDesc } from '../../shared/defaultmode';
 import { modeName } from '../../shared/format';
 import { sendDesc, type SendKey, sendKeys } from './sendkey';
 import { Segmented, SettingRow } from './SettingRow';

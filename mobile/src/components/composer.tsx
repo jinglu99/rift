@@ -1,21 +1,23 @@
+import type { DeviceTask } from '@shared/state';
 import type { SendMode } from '@shared/types';
 import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Dock, DockError } from '@/components/dock';
-import { AttachButton, DraftStrip } from '@/components/draft-strip';
+import { CommandList } from '@/components/command-list';
+import { DraftStrip } from '@/components/draft-strip';
 import { Icon } from '@/components/icon';
+import { Planning, TaskOptions } from '@/components/task-options';
 import { useKept } from '@/rift/kept';
 import { useAttachments } from '@/rift/use-attachments';
+import { useCommands } from '@/rift/use-commands';
 import { radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
 type Props = {
-  // The task it writes to, whose draft it keeps under its key.
-  task: string;
-  device: string;
-  taskId: string;
+  // The task it writes to, whose draft it keeps.
+  task: DeviceTask;
   // The agent is working, so a message becomes an interjection and the stop button shows.
   active: boolean;
   // Why nothing can be sent right now; replaces the placeholder and locks the input.
@@ -43,8 +45,6 @@ export function composerMode(
 
 export function Composer({
   task,
-  device,
-  taskId,
   active,
   blocked,
   firstPending = false,
@@ -52,8 +52,16 @@ export function Composer({
   onInterrupt,
 }: Props) {
   const c = usePalette();
-  const [text, setText] = useKept(`draft:${task}`, () => '');
-  const files = useAttachments({ key: task, device, taskId });
+  const [text, setText] = useKept(`draft:${task.key}`, () => '');
+  const { device, id: taskId } = task;
+  const files = useAttachments({ key: task.key, device, taskId });
+  const commands = useCommands({
+    device,
+    agent: task.agent,
+    workdir: task.workdir,
+    ready: !blocked,
+    text,
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -93,9 +101,22 @@ export function Composer({
   return (
     <Dock>
       <DockError>{error || files.error}</DockError>
+      <CommandList
+        items={commands.items}
+        onPick={(x) => setText(commands.complete(x))}
+      />
+      <Planning task={task} disabled={!!blocked} />
       <DraftStrip files={files} device={device} taskId={taskId} />
       <View style={styles.row}>
-        <AttachButton files={files} disabled={!!blocked} />
+        <TaskOptions
+          task={task}
+          files={files}
+          disabled={!!blocked}
+          takeDraft={() => {
+            setText('');
+            return text;
+          }}
+        />
         <TextInput
           accessibilityLabel="消息"
           editable={!blocked}

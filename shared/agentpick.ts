@@ -283,6 +283,15 @@ export function taskSwitch(task: Task, p: ModelPick): Availability {
   return ok;
 }
 
+// switchTo: a running task can only change model and effort, and the default model cannot be chosen again once another is set.
+export function switchTo(task: Task, p: ModelPick): Availability {
+  const a = taskSwitch(task, p);
+  if (!a.ok) return a;
+  if (!p.model && task.model)
+    return { ok: false, note: '对话中不能换回默认模型' };
+  return a;
+}
+
 export type PrefsGroup = {
   provider_id: string;
   title: string;

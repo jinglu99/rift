@@ -93,7 +93,7 @@ const open = async (events: Event[] = [], over: Partial<Task> = {}) => {
 const press = (name: string | RegExp) =>
   fireEvent.press(screen.getByLabelText(name));
 const add = async (how: string) => {
-  await press('添加附件');
+  await press(/^(添加附件|附件和设置)$/);
   await fireEvent.press(screen.getByRole('button', { name: how }));
   // The sheet goes first.
   await wait();
@@ -219,7 +219,7 @@ describe('sending files', () => {
     await add('从相册选图片');
     expect(f.client.upload).toHaveBeenCalledTimes(5);
     expect(screen.getByText('一条消息最多带 5 个附件')).toBeOnTheScreen();
-    await press('添加附件');
+    await press('附件和设置');
     expect(
       screen.getByRole('button', { name: /^拍照（一条消息最多/ }),
     ).toBeDisabled();

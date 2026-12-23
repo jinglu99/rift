@@ -192,6 +192,14 @@ export function useAttachments(p: {
             }),
           ),
       ]),
+    // take gives away what the phone holds, for another message.
+    take: () => {
+      const mine = latest.current.drafts.filter((d) => d.uri);
+      for (const d of mine) running.get(d.localId)?.abort();
+      setDrafts(() => []);
+      // One that was on its way starts over where it is going now.
+      return mine.map((d) => ({ ...d, at: d.at || place }));
+    },
     ready: readyAttachmentIds(drafts).length > 0,
     // ids are what to send, or undefined when one of them has to be sent again and does not get there.
     ids: async (): Promise<string[] | undefined> => {

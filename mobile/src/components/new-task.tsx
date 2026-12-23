@@ -1,21 +1,20 @@
-import { agentHosts, engines, modelLabel, modelsOf } from '@shared/agentchoice';
-import { CHAT, defaultPick } from '@shared/chat';
-import { sortDevices } from '@shared/devices';
-import { agentName, modeName } from '@shared/format';
-import { projectLabels, sortProjects } from '@shared/projects';
+import { agentHosts } from '@shared/agentchoice';
 import {
-  pickQuota,
-  providerTaskFields,
-  quotaChoices,
-  quotaProblem,
-} from '@shared/providers';
+  initialPick,
+  type ModelPick,
+  pickAvailability,
+  pickLabel,
+  type PickPlace,
+  pickTaskFields,
+} from '@shared/agentpick';
+import { CHAT, defaultPick } from '@shared/chat';
+import { loadDefaultMode } from '@shared/defaultmode';
+import { sortDevices } from '@shared/devices';
+import { modeName } from '@shared/format';
+import { groupLabel } from '@shared/groupworktree';
+import { projectLabels, sortProjects } from '@shared/projects';
 import { dirName } from '@shared/state';
-import type {
-  AgentKind,
-  PermissionMode,
-  Project,
-  ProvidersView,
-} from '@shared/types';
+import type { PermissionMode, Project } from '@shared/types';
 import { router } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
@@ -29,20 +28,30 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
+import { CommandList } from '@/components/command-list';
 import { DockError } from '@/components/dock';
 import { AttachButton, DraftStrip } from '@/components/draft-strip';
 import { Icon, type IconName } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
+import { ModelSheet } from '@/components/model-sheet';
+import { ModeSheet } from '@/components/mode-sheet';
 import { ProjectIcon } from '@/components/project-icon';
-import { Choice, Sheet, SheetHeading } from '@/components/sheet';
+import { Choice, Sheet } from '@/components/sheet';
+import { WorktreeSheet } from '@/components/worktree-sheet';
 import { goBack } from '@/layout/go';
 import { useSplit } from '@/layout/size';
 import type { RiftClient } from '@/rift/client';
 import { useRiftClient } from '@/rift/context';
 import { drop, useKept } from '@/rift/kept';
+import { readPick, rememberPick } from '@/rift/last-pick';
+import { local } from '@/rift/local';
 import { taskHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
 import { useAttachments } from '@/rift/use-attachments';
+import { useCommands } from '@/rift/use-commands';
+import { usePrefs } from '@/rift/use-prefs';
+import { useProviders } from '@/rift/use-providers';
+import { useWorktree, WORKTREE } from '@/rift/use-worktree';
 import { radius, shadow, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
@@ -67,12 +76,6 @@ async function readProjects(
     }));
   }
 }
-
-const modeNote: Record<PermissionMode, string> = {
-  ask: '每一步都先问你',
-  auto: '读写项目里的文件直接做，运行命令先问你',
-  all: '直接做，不再问你',
-};
 
 const deviceIcon = (kind?: string): IconName =>
   kind === 'server' ? 'server' : 'laptop';
@@ -104,17 +107,18 @@ function Token(props: {
   );
 }
 
-type Form = {
+export type Form = {
   prompt: string;
   device: string;
   workdir: string;
   // Once the user picks, the choice is kept instead of following the default.
   touched: boolean;
-  quota: string;
-  host: string;
-  agent: AgentKind;
-  model: string;
-  mode: PermissionMode;
+  // null follows the last pick, or the agent's default.
+  pick: ModelPick | null;
+  // null follows the default of the settings.
+  mode: PermissionMode | null;
+  plan: boolean;
+  runInit: boolean;
 };
 
 export const blank: Form = {
@@ -122,14 +126,13 @@ export const blank: Form = {
   device: '',
   workdir: '',
   touched: false,
-  quota: '',
-  host: '',
-  agent: 'claude-code',
-  model: '',
-  mode: 'auto',
+  pick: null,
+  mode: null,
+  plan: false,
+  runInit: true,
 };
 
-const FORM = 'new.form';
+export const FORM = 'new.form';
 
 // NewTask asks what to do and says where and how in one sentence. device is the one to start with, when it is online,
 // and dir the folder on it.
@@ -145,10 +148,11 @@ export function NewTask(props: { device?: string; dir?: string }) {
   const [given, setGiven] = useState(props.device);
   const picked = given || form.device;
   const [choosing, setChoosing] = useState<
-    '' | 'device' | 'project' | 'model' | 'mode'
+    '' | 'device' | 'project' | 'model' | 'mode' | 'worktree'
   >('');
   const [projects, setProjects] = useState<Project[] | null>(null);
-  const [providers, setProviders] = useState<ProvidersView | null>(null);
+  const [last] = useState(readPick);
+  const { prefs } = usePrefs();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -211,39 +215,39 @@ export function NewTask(props: { device?: string; dir?: string }) {
     };
   }, [client, device]);
 
-  // A device that cannot list providers (older riftd, not logged in, shared with me) offers only its own sign-in.
-  useEffect(() => {
-    if (!client || !device) return;
-    let live = true;
-    setProviders(null);
-    client.providers(device).then(
-      (v) => live && setProviders(v),
-      () => live && setProviders(null),
-    );
-    return () => {
-      live = false;
-    };
-  }, [client, device]);
-
   const { workdir } = form;
   const chat = workdir === CHAT;
   const names = projectLabels(projects ?? []);
   const project = projects?.find((p) => p.path === workdir);
   // The phone never runs tasks itself, so the execution device is always addressed by ID.
-  const hosts = agentHosts(device, null, devices ?? []);
-  const host = hosts.find((h) => h.id === form.host) ?? hosts[0];
-  const engineList = engines(host);
-  const engine = engineList.find((e) => e.kind === form.agent && e.enabled)
-    ? form.agent
-    : 'claude-code';
-  const quotas = quotaChoices(providers);
-  const quota = pickQuota(quotas, form.quota);
-  const models = quota.id ? quota.models : modelsOf(host.info, engine);
-  const model = models.some((m) => m.id === form.model)
-    ? form.model
-    : quota.id
-      ? (models[0]?.id ?? '')
-      : '';
+  // The phone never runs tasks itself, so the execution device is always addressed by ID.
+  const providers = useProviders(device);
+  const place: PickPlace = {
+    execName: chosen?.info.name ?? '',
+    hosts: agentHosts(device, null, devices ?? []),
+    providers: providers.view,
+    web: false,
+  };
+  // Whether the last provider still works is only known once the device has told; until then nothing takes its place.
+  const unsure = providers.loading && !!(form.pick ?? last)?.provider_id;
+  const auto = form.pick || unsure ? null : initialPick(last, prefs, place);
+  const pick = form.pick ?? (unsure ? last : (auto?.pick ?? null));
+  const notice = auto?.notice ?? '';
+  const mode = form.mode ?? loadDefaultMode(local);
+  const hasScript = !chat && !!project?.init_script?.trim();
+  const worktree = useWorktree({
+    device,
+    workdir,
+    project,
+    offered: !chat && !!workdir && canChat,
+  });
+  const commands = useCommands({
+    device,
+    agent: pick?.agent ?? 'claude-code',
+    workdir: chat ? '' : workdir,
+    ready: !!device && !!workdir,
+    text: form.prompt,
+  });
 
   const start = async () => {
     const prompt = form.prompt.trim();
@@ -251,8 +255,12 @@ export function NewTask(props: { device?: string; dir?: string }) {
     if (!prompt && !files.ready) return setError('先写下要做的事');
     if (files.uploading) return setError('附件还在上传，等它传完');
     if (!workdir) return setError('先选一个项目');
-    const problem = quotaProblem(quota);
-    if (problem) return setError(problem);
+    if (unsure) return setError('正在读取模型供应商，请稍等');
+    if (!pick) return setError(notice || '先选一个模型');
+    if (worktree.problem) return setError(worktree.problem);
+    const can = pickAvailability(pick, place);
+    if (!can.ok)
+      return setError(`「${pickLabel(pick, place)}」现在用不了：${can.note}`);
     setBusy(true);
     setError('');
     try {
@@ -261,19 +269,19 @@ export function NewTask(props: { device?: string; dir?: string }) {
       const t = await client.createTask(device, {
         workdir: chat ? '' : workdir,
         ...(chat ? { chat: true } : {}),
-        permission_mode: form.mode,
+        permission_mode: mode,
+        ...pickTaskFields(pick),
         prompt,
         client_msg_id: msgId(),
         ...(ids.length ? { attachment_ids: ids } : {}),
-        ...(quota.id
-          ? providerTaskFields(quota, model)
-          : {
-              agent: engine,
-              ...(host.id ? { agent_device_id: host.id } : {}),
-              ...(model ? { model } : {}),
-            }),
+        ...(hasScript && !form.runInit ? { skip_init_script: true } : {}),
+        ...(form.plan ? { plan: true } : {}),
+        ...(worktree.request ? { worktree: worktree.request } : {}),
       });
+      rememberPick(pick);
+      worktree.started();
       drop(FORM);
+      drop(WORKTREE);
       files.sent(ids);
       reloadProjects(device);
       router.dismissTo(taskHref(device, t.id));
@@ -283,10 +291,6 @@ export function NewTask(props: { device?: string; dir?: string }) {
     }
   };
 
-  const named = models.find((m) => m.id === model);
-  const runs = named ? modelLabel(named) : agentName[engine];
-  // Whose quota it takes, where that is not the device's own.
-  const from = quota.id ? quota.name : host.id ? host.name : '';
   const say = (words: string) => (
     <Text style={[styles.say, { color: c.textTertiary }]}>{words}</Text>
   );
@@ -347,6 +351,14 @@ export function NewTask(props: { device?: string; dir?: string }) {
               { color: c.text },
             ]}
           />
+          {commands.items.length > 0 && (
+            <View style={styles.files}>
+              <CommandList
+                items={commands.items}
+                onPick={(x) => set({ prompt: commands.complete(x) })}
+              />
+            </View>
+          )}
           {files.drafts.length > 0 && (
             <View style={styles.files}>
               <DraftStrip files={files} device={device} taskId="" />
@@ -396,7 +408,7 @@ export function NewTask(props: { device?: string; dir?: string }) {
                 {say('用')}
                 <Token
                   what="模型"
-                  text={from ? `${from} 的 ${runs}` : runs}
+                  text={pick ? pickLabel(pick, place) : '选一个模型'}
                   onPress={() => setChoosing('model')}
                 />
               </View>
@@ -404,11 +416,37 @@ export function NewTask(props: { device?: string; dir?: string }) {
                 {say('权限')}
                 <Token
                   what="权限"
-                  text={modeName[form.mode]}
+                  text={
+                    form.plan ? `${modeName[mode]}，先出计划` : modeName[mode]
+                  }
                   onPress={() => setChoosing('mode')}
                 />
               </View>
+              {worktree.offered && (
+                <View style={styles.pair}>
+                  {say('改动放在')}
+                  <Token
+                    what="worktree"
+                    text={
+                      worktree.on
+                        ? `新 worktree ${worktree.form.branch}`
+                        : '原目录'
+                    }
+                    onPress={() => setChoosing('worktree')}
+                  />
+                </View>
+              )}
+              {hasScript && (
+                <Token
+                  what="初始化脚本"
+                  text={form.runInit ? '先跑初始化脚本' : '不跑初始化脚本'}
+                  onPress={() => set({ runInit: !form.runInit })}
+                />
+              )}
             </View>
+          )}
+          {error === '' && notice !== '' && (
+            <Text style={[styles.p, { color: c.textAttention }]}>{notice}</Text>
           )}
           {error !== '' && (
             <Text
@@ -456,11 +494,10 @@ export function NewTask(props: { device?: string; dir?: string }) {
               disabled={!d.online}
               onPress={() => {
                 setGiven(undefined);
+                // Another device's login is told by its place beside this one, so it is chosen again there.
                 set({
                   device: d.info.device_id,
-                  host: '',
-                  model: '',
-                  quota: '',
+                  pick: form.pick && { ...form.pick, host: '' },
                 });
                 setError('');
                 close();
@@ -491,11 +528,11 @@ export function NewTask(props: { device?: string; dir?: string }) {
                 <Choice
                   key={p.path}
                   label={names.get(p.path) ?? p.name}
-                  sub={p.path}
+                  sub={[groupLabel(p), p.path].filter(Boolean).join('，')}
                   mark={<ProjectIcon name={p.name} size={32} />}
                   on={p.path === workdir}
                   onPress={() => {
-                    set({ workdir: p.path, touched: true });
+                    set({ workdir: p.path, touched: true, runInit: true });
                     close();
                   }}
                 />
@@ -511,94 +548,31 @@ export function NewTask(props: { device?: string; dir?: string }) {
         </Sheet>
       )}
       {choosing === 'model' && (
-        <Sheet label="模型" title="用什么来做" onClose={close}>
-          {(quotas.length > 1 || quota.id !== '') && (
-            <>
-              <SheetHeading>额度</SheetHeading>
-              {!quotas.includes(quota) && (
-                <Choice
-                  label={quota.name}
-                  sub={quota.note}
-                  on
-                  disabled
-                  onPress={() => {}}
-                />
-              )}
-              {quotas.map((q) => (
-                <Choice
-                  key={q.id}
-                  label={q.name}
-                  sub={q.note || undefined}
-                  on={q.id === quota.id}
-                  disabled={!q.enabled}
-                  onPress={() => set({ quota: q.id, model: '' })}
-                />
-              ))}
-            </>
-          )}
-          {quota.id === '' && (
-            <>
-              <SheetHeading>用哪台设备上登录的账号</SheetHeading>
-              {hosts.map((h) => (
-                <Choice
-                  key={h.id}
-                  label={h.name}
-                  sub={h.id ? 'Agent 在它上面运行，文件和命令不变' : undefined}
-                  on={h.id === host.id}
-                  onPress={() => set({ host: h.id, model: '' })}
-                />
-              ))}
-              <SheetHeading>Agent</SheetHeading>
-              {engineList.map((e) => (
-                <Choice
-                  key={e.kind}
-                  label={agentName[e.kind]}
-                  sub={e.note || undefined}
-                  on={e.kind === engine}
-                  disabled={!e.enabled}
-                  onPress={() => set({ agent: e.kind, model: '' })}
-                />
-              ))}
-            </>
-          )}
-          {models.length > 0 && (
-            <>
-              <SheetHeading>模型</SheetHeading>
-              {quota.id === '' && (
-                <Choice
-                  label="默认"
-                  on={model === ''}
-                  onPress={() => set({ model: '' })}
-                />
-              )}
-              {models.map((m) => (
-                <Choice
-                  key={m.id}
-                  label={modelLabel(m)}
-                  on={m.id === model}
-                  onPress={() => set({ model: m.id })}
-                />
-              ))}
-            </>
-          )}
-          <Button label="好了" onPress={close} style={styles.done} />
-        </Sheet>
+        <ModelSheet
+          place={place}
+          prefs={prefs}
+          current={pick}
+          onPick={(to) => set({ pick: to })}
+          onEffort={(effort) => pick && set({ pick: { ...pick, effort } })}
+          onClose={close}
+        />
       )}
       {choosing === 'mode' && (
-        <Sheet label="权限" title="什么时候先问你" onClose={close}>
-          {(Object.keys(modeName) as PermissionMode[]).map((m) => (
-            <Choice
-              key={m}
-              label={modeName[m]}
-              sub={modeNote[m]}
-              on={m === form.mode}
-              onPress={() => {
-                set({ mode: m });
-                close();
-              }}
-            />
-          ))}
-        </Sheet>
+        <ModeSheet
+          mode={mode}
+          plan={form.plan}
+          onMode={(m) => set({ mode: m })}
+          onPlan={(plan) => set({ plan })}
+          onClose={close}
+        />
+      )}
+      {choosing === 'worktree' && (
+        <WorktreeSheet
+          device={device}
+          workdir={workdir}
+          worktree={worktree}
+          onClose={close}
+        />
       )}
     </View>
   );
@@ -680,5 +654,4 @@ const styles = StyleSheet.create({
   files: { paddingHorizontal: 20, paddingVertical: space.sm },
   grow: { flex: 1 },
   start: { minHeight: 52, paddingHorizontal: 30, borderRadius: radius.pill },
-  done: { marginTop: space.md },
 });

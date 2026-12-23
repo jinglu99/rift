@@ -2,6 +2,7 @@ import {
   answerOf,
   buildAnswers,
   type Choice,
+  directMessage,
   emptyChoice,
   pickOption,
   pickOther,
@@ -231,6 +232,38 @@ export function AskCard(props: CardProps) {
           </View>
         </>
       )}
+    </Dock>
+  );
+}
+
+// EnterPlanCard is where Claude asks to write a plan first (decision 0046).
+export function EnterPlanCard(props: Omit<CardProps, 'input'>) {
+  const { busy, error, respond } = useRespond(props.onRespond);
+  const disabled = busy || !props.online;
+  return (
+    <Dock>
+      <DockHead
+        title="想先写个计划"
+        note={waitNote(props.online, props.more, '写好后你确认再动手')}
+      />
+      <DockError>{error}</DockError>
+      <View style={dockStyles.pair}>
+        <Button
+          label="不用，直接做"
+          disabled={disabled}
+          onPress={() =>
+            void respond({ decision: 'deny', message: directMessage })
+          }
+          style={dockStyles.less}
+        />
+        <Button
+          label="先写计划"
+          primary
+          disabled={disabled}
+          onPress={() => void respond({ decision: 'allow' })}
+          style={dockStyles.more}
+        />
+      </View>
     </Dock>
   );
 }

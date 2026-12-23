@@ -1,4 +1,4 @@
-import type { PermissionMode } from '../../shared/types';
+import type { PermissionMode } from './types';
 
 // The permission mode a new task starts with on this computer, kept in localStorage.
 const KEY = 'rift.permission_mode';

@@ -5,6 +5,11 @@ import { type DeviceTask, dirName } from '@shared/state';
 import { type TaskAction, taskChoices } from '@shared/taskmenu';
 import type { WorktreeStatus } from '@shared/types';
 import {
+  canDeleteWorktree,
+  deleteOptions,
+  worktreeArchiveNote,
+} from '@shared/newworktree';
+import {
   createContext,
   type Dispatch,
   type ReactNode,
@@ -20,7 +25,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/components/button';
 import type { IconName } from '@/components/icon';
 import { RenameTask } from '@/components/rename-task';
-import { Sheet, SheetError, SheetItem } from '@/components/sheet';
+import { Sheet, SheetError, SheetItem, SheetSwitch } from '@/components/sheet';
 import { useSettled } from '@/components/use-settled';
 import { useTaskStore } from '@/rift/tasks';
 import { radius, space } from '@/theme/tokens';
@@ -35,6 +40,9 @@ type Ask = {
   // Why what was asked for did not work.
   error?: string;
   note?: string;
+  // Its worktree, once the device has told, and whether it goes too.
+  worktree?: WorktreeStatus;
+  also?: boolean;
 };
 
 type Move =
@@ -129,10 +137,14 @@ function TaskSheet({ ask, move }: { ask: Ask; move: Dispatch<Move> }) {
   };
   const plain = (act: TaskAction, does: () => Promise<string | null>) =>
     void run(act, async () => ({ error: await does() }));
-  const archive = () => plain('archive', () => store.archive(device, id));
+  const goes = !!ask.also && canDeleteWorktree(ask.worktree ?? null);
+  const archive = () => plain('archive', () => store.archive(device, id, goes));
   const remove = (stopBackground: boolean) =>
     void run('delete', async () => {
-      const got = await store.remove(task, { stopBackground });
+      const got = await store.remove(task, {
+        ...deleteOptions(!!ask.also, ask.worktree ?? null),
+        stopBackground,
+      });
       if (got.background) return { next: { at: 'running' } };
       if (got.left) return { next: { at: 'note', note: got.left } };
       return { error: got.error };
@@ -209,7 +221,9 @@ function TaskSheet({ ask, move }: { ask: Ask; move: Dispatch<Move> }) {
               : '归档后可以在列表最下面的“已归档”里找回。'
           }
           worktree={
-            task.chat ? undefined : <Worktree task={task} verb="归档" />
+            task.chat ? undefined : (
+              <Worktree task={task} ask={ask} move={move} />
+            )
           }
           confirm={loses ? '归档并删除' : '归档'}
           danger={loses}
@@ -224,7 +238,9 @@ function TaskSheet({ ask, move }: { ask: Ask; move: Dispatch<Move> }) {
         <Question
           ask={ask}
           {...p}
-          worktree={p.worktree && <Worktree task={task} verb="删除" />}
+          worktree={
+            p.worktree && <Worktree task={task} ask={ask} move={move} />
+          }
           confirm={ask.busy ? '正在删除…' : '删除'}
           danger
           onConfirm={meant(() => remove(false))}
@@ -260,34 +276,44 @@ function TaskSheet({ ask, move }: { ask: Ask; move: Dispatch<Move> }) {
   }
 }
 
-// Worktree says what becomes of the folder of a task in a worktree. The phone leaves it; its device's owner can delete
-// it too, on a computer.
-function Worktree({ task, verb }: { task: DeviceTask; verb: string }) {
+// Worktree says what becomes of the folder of a task in a worktree, and lets the device's owner delete it too.
+function Worktree(props: { task: DeviceTask; ask: Ask; move: Dispatch<Move> }) {
   const c = usePalette();
   const { worktreeStatus } = useTaskStore();
-  const { device, id } = task;
-  const [st, setSt] = useState<WorktreeStatus | null>(null);
+  const { device, id } = props.task;
+  const [error, setError] = useState('');
+  const latest = useRef(props);
+  latest.current = props;
   useEffect(() => {
     let live = true;
-    void worktreeStatus(device, id).then((s) => {
-      if (live) setSt(s);
-    });
+    worktreeStatus(device, id).then(
+      (worktree) => {
+        const { ask, move } = latest.current;
+        if (live) move({ type: 'show', ask: { ...ask, worktree } });
+      },
+      (e: unknown) =>
+        live && setError(e instanceof Error ? e.message : String(e)),
+    );
     return () => {
       live = false;
     };
   }, [worktreeStatus, device, id]);
-  const says =
-    !st || (st.exists && st.blocker)
-      ? '会留着。'
-      : st.exists
-        ? `会留着，要一起删的话，请到电脑上${verb}这个任务。`
-        : '已经不在了。';
+  const { ask, move } = props;
+  const st = ask.worktree ?? null;
   return (
     <>
-      <Text style={[styles.body, { color: c.textSecondary }]}>
-        它的 worktree 目录{says}
+      <Path>{props.task.workdir}</Path>
+      {st?.exists !== false && (
+        <SheetSwitch
+          label="同时删除 worktree 目录"
+          on={!!ask.also && canDeleteWorktree(st)}
+          disabled={!canDeleteWorktree(st) || ask.busy}
+          onChange={(also) => move({ type: 'show', ask: { ...ask, also } })}
+        />
+      )}
+      <Text style={[styles.note, { color: c.textTertiary }]}>
+        {worktreeArchiveNote(st, error)}
       </Text>
-      <Path>{task.workdir}</Path>
     </>
   );
 }

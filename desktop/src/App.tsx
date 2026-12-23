@@ -27,7 +27,7 @@ import { TaskView } from './TaskView';
 import { panelTask } from './panels/command';
 import { isWeb } from './platform';
 import { APPEARANCE_KEY, loadAppearance, saveAppearance } from './appearance';
-import { loadDefaultMode, saveDefaultMode } from './defaultmode';
+import { loadDefaultMode, saveDefaultMode } from '../../shared/defaultmode';
 import { loadSendKey, saveSendKey, SendKeys } from './sendkey';
 import { SidebarHandle, useWindowWidth } from './SideHandle';
 import {

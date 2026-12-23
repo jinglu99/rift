@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadDefaultMode, saveDefaultMode } from './defaultmode';
+import { loadDefaultMode, saveDefaultMode } from '../../shared/defaultmode';
 
 describe('the default permission mode', () => {
   it('is kept, and is 自动 for anything it does not know', () => {

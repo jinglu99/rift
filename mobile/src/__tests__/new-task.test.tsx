@@ -1,11 +1,20 @@
-import type { Device, Project, ProvidersView } from '@shared/types';
+import type {
+  Device,
+  Project,
+  ProvidersView,
+  WorktreeOptions,
+} from '@shared/types';
 import { act, fireEvent, screen } from 'expo-router/testing-library';
 
 import { blank } from '@/components/new-task';
 import { RiftError } from '@/rift/client';
 import { keep } from '@/rift/kept';
+import { rememberPick } from '@/rift/last-pick';
 import { dev, task } from '@/test-utils/fixtures';
-import { openApp } from '@/test-utils/open-app';
+import { later, openApp, wait } from '@/test-utils/open-app';
+
+beforeEach(() => void jest.useFakeTimers());
+afterEach(() => void jest.useRealTimers());
 
 const proj = (path: string, name: string, last?: string): Project => ({
   path,
@@ -254,29 +263,41 @@ describe('chats', () => {
   });
 });
 
-it('runs the agent on another device with a chosen model', async () => {
-  const withModels = dev('nA', 'mbp', true);
-  withModels.info.agents = [
+const withAgents = (id: string, name: string) => {
+  const d = dev(id, name, true);
+  d.info.agents = [
     {
       kind: 'claude-code',
       installed: true,
       logged_in: true,
-      models: [{ id: 'claude-opus-4-6', name: 'Opus' }],
+      models: [
+        { id: 'claude-opus-4-6', name: 'Opus' },
+        { id: 'claude-haiku', name: 'Haiku' },
+      ],
     },
     { kind: 'agy', installed: true, logged_in: true },
   ];
-  const f = await open([dev('nB', 'box', true), withModels], {
+  return d;
+};
+const model = (name: string) =>
+  fireEvent.press(screen.getByRole('radio', { name }));
+const done = () => fireEvent.press(screen.getByText('好了'));
+
+it('runs the agent on another device with a chosen model and effort', async () => {
+  const f = await open([dev('nB', 'box', true), withAgents('nA', 'mbp')], {
     nB: [proj('/srv/app', 'App')],
   });
-  expect(says('模型')).toBe('Claude Code');
+  expect(says('模型')).toBe('Claude Code · 默认模型');
   await change('模型');
-  // box executes; agy may run there but not on mbp, and mbp's models appear once it hosts the agent.
-  expect(screen.getByRole('radio', { name: /^Antigravity/ })).toBeDisabled();
-  await fireEvent.press(screen.getByRole('radio', { name: /^mbp/ }));
-  expect(screen.getByRole('radio', { name: /^Antigravity/ })).toBeDisabled();
-  await fireEvent.press(screen.getByRole('radio', { name: 'Opus' }));
-  await fireEvent.press(screen.getByText('好了'));
-  expect(says('模型')).toBe('mbp 的 Opus');
+  // What other devices are logged in to is folded at first.
+  expect(screen.queryByRole('radio', { name: 'Opus' })).toBeNull();
+  await fireEvent.press(
+    screen.getByRole('button', { name: /^mbp 上登录的账号/ }),
+  );
+  await model('Opus');
+  await model('高');
+  await done();
+  expect(says('模型')).toBe('Claude Code · Opus · mbp');
   await write('修复重连');
   await start();
   expect(f.client.createTask).toHaveBeenCalledWith('nB', {
@@ -287,7 +308,58 @@ it('runs the agent on another device with a chosen model', async () => {
     client_msg_id: expect.any(String),
     agent_device_id: 'nA',
     model: 'claude-opus-4-6',
+    effort: 'high',
   });
+  // The next one starts the same way.
+  await fireEvent.press(screen.getByLabelText('返回'));
+  await fireEvent.press(screen.getByRole('link', { name: '新建' }));
+  expect(says('模型')).toBe('Claude Code · Opus · mbp');
+});
+
+it('has no effort for agy, and says why it cannot run', async () => {
+  await open([withAgents('nA', 'mbp'), dev('nB', 'box', true)], {
+    nA: [proj('/w/rift', 'Rift')],
+    nB: [proj('/srv/app', 'App')],
+  });
+  await pick('设备', 'mbp');
+  await change('模型');
+  expect(screen.getByLabelText('推理强度')).toBeOnTheScreen();
+  await model('Antigravity');
+  expect(screen.queryByLabelText('推理强度')).toBeNull();
+  await model('默认模型');
+  expect(screen.queryByLabelText('推理强度')).toBeNull();
+  await done();
+  expect(says('模型')).toBe('Antigravity · 默认模型');
+  await pick('设备', 'box');
+  await write('修复重连');
+  await start();
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    '「Antigravity · 默认模型」现在用不了：未安装，去设置里安装',
+  );
+});
+
+it('follows the account: its default model, without those it hides', async () => {
+  await open(
+    [withAgents('nA', 'mbp')],
+    { nA: [proj('/w/rift', 'Rift')] },
+    (f) =>
+      f.reply('GET', '/v1/account/server/agent-prefs', {
+        prefs: [
+          {
+            agent: 'claude-code',
+            default_provider_id: '',
+            default_model: 'claude-opus-4-6',
+            default_effort: 'low',
+            hidden_models: [{ provider_id: '', model: 'claude-haiku' }],
+            revision: 1,
+          },
+        ],
+      }),
+  );
+  expect(says('模型')).toBe('Claude Code · Opus');
+  await change('模型');
+  expect(screen.queryByRole('radio', { name: 'Haiku' })).toBeNull();
+  expect(screen.getByRole('radio', { name: '低' })).toBeChecked();
 });
 
 const gateway = (ready: boolean): ProvidersView => ({
@@ -325,13 +397,10 @@ it('runs on a model provider the execution device can use', async () => {
     (f) => f.client.providers.mockResolvedValue(gateway(true)),
   );
   expect(f.client.providers).toHaveBeenCalledWith('nB');
-  await pick('模型', /^公司网关/);
-  // The provider decides where the agent runs, so those choices go away.
-  expect(screen.queryByText('用哪台设备上登录的账号')).toBeNull();
-  expect(screen.queryByRole('radio', { name: '默认' })).toBeNull();
-  await fireEvent.press(screen.getByRole('radio', { name: 'gw-opus' }));
-  await fireEvent.press(screen.getByText('好了'));
-  expect(says('模型')).toBe('公司网关 的 gw-opus');
+  await change('模型');
+  await model('gw-opus');
+  await done();
+  expect(says('模型')).toBe('Claude Code · gw-opus · 公司网关');
   await write('修复重连');
   await start();
   expect(f.client.createTask).toHaveBeenCalledWith('nB', {
@@ -350,8 +419,8 @@ it('shows why a provider cannot be used', async () => {
     f.client.providers.mockResolvedValue(gateway(false)),
   );
   await change('模型');
-  expect(screen.getByRole('radio', { name: /公司网关/ })).toBeDisabled();
-  expect(screen.getByText(/借用的设备已不在你的设备里/)).toBeOnTheScreen();
+  expect(screen.getByRole('radio', { name: 'gw-opus' })).toBeDisabled();
+  expect(screen.getByText('借用的设备已不在你的设备里')).toBeOnTheScreen();
 });
 
 it('offers only the sign-in when the device cannot list providers', async () => {
@@ -361,7 +430,203 @@ it('offers only the sign-in when the device cannot list providers', async () => 
     ),
   );
   await change('模型');
-  expect(screen.queryByText('额度')).toBeNull();
   expect(screen.queryByText('只有设备主人能查看')).toBeNull();
-  expect(screen.getByText('用哪台设备上登录的账号')).toBeOnTheScreen();
+  expect(screen.getByText('box 上登录的账号')).toBeOnTheScreen();
+});
+
+it('waits for the device to say whether the last provider still works', async () => {
+  rememberPick({
+    agent: 'claude-code',
+    host: '',
+    provider_id: 'p_gw',
+    model: 'gw-opus',
+    effort: '',
+  });
+  const answer = later<ProvidersView>();
+  const f = await open(
+    [dev('nB', 'box', true)],
+    { nB: [proj('/srv/app', 'App')] },
+    (f) => f.client.providers.mockReturnValue(answer.answer),
+  );
+  await write('修复重连');
+  await start();
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    '正在读取模型供应商，请稍等',
+  );
+  expect(f.client.createTask).not.toHaveBeenCalled();
+  await answer.done(gateway(false));
+  expect(says('模型')).toBe('Claude Code · 默认模型');
+  await write('修复重连。');
+  await start();
+  expect(f.client.createTask).toHaveBeenCalled();
+});
+
+it('plans first when asked to, and can leave out the init script', async () => {
+  const f = await open([dev('nA', 'mbp', true)], {
+    nA: [{ ...proj('/w/rift', 'Rift'), init_script: 'npm ci' }],
+  });
+  await change('权限');
+  await fireEvent.press(screen.getByRole('switch', { name: '先出计划' }));
+  await fireEvent.press(screen.getByLabelText('关闭弹窗'));
+  expect(says('权限')).toBe('自动，先出计划');
+  expect(says('初始化脚本')).toBe('先跑初始化脚本');
+  await change('初始化脚本');
+  await write('重构');
+  await start();
+  expect(f.client.createTask).toHaveBeenCalledWith(
+    'nA',
+    expect.objectContaining({ plan: true, skip_init_script: true }),
+  );
+});
+
+it('completes a slash command with those of the agent there', async () => {
+  const f = await open(
+    [dev('nA', 'mbp', true)],
+    { nA: [proj('/w/rift', 'Rift')] },
+    (f) =>
+      f.reply(
+        'GET',
+        '/v1/devices/nA/v1/commands?agent=claude-code&workdir=%2Fw%2Frift',
+        [
+          { name: 'review', description: '审查改动', argument_hint: '<pr>' },
+          { name: 'init', description: '写 CLAUDE.md', argument_hint: '' },
+        ],
+      ),
+  );
+  expect(screen.queryByLabelText('斜杠命令')).toBeNull();
+  await write('/re');
+  expect(screen.queryByLabelText(/^\/init/)).toBeNull();
+  await fireEvent.press(screen.getByLabelText('/review，审查改动'));
+  expect(screen.getByLabelText('要做的事')).toHaveDisplayValue('/review ');
+  expect(screen.queryByLabelText('斜杠命令')).toBeNull();
+  expect(f.client.run).toHaveBeenCalled();
+});
+
+describe('worktrees', () => {
+  const options = '/v1/devices/nA/v1/worktree-options?workdir=%2Fw%2Frift';
+  const branches = (q: string, sort: string, dir = '%2Fw%2Frift') =>
+    `/v1/devices/nA/v1/worktree-branches?workdir=${dir}&q=${q}&sort=${sort}`;
+  const plain: WorktreeOptions = {
+    ok: true,
+    default_branch: 'rift/1224',
+    current: 'dev',
+    has_changes: true,
+    root: '/w/.worktrees',
+  };
+  const setup = (opts: WorktreeOptions | Error, over: Partial<Project> = {}) =>
+    open(
+      [dev('nA', 'mbp', true)],
+      { nA: [{ ...proj('/w/rift', 'Rift'), ...over }] },
+      (f) => f.reply('GET', options, opts),
+    );
+  const flip = (name: string) =>
+    fireEvent.press(screen.getByRole('switch', { name }));
+
+  it('works in one on a branch from where it is told to', async () => {
+    const f = await setup(plain);
+    f.reply('GET', branches('', 'recent'), {
+      branches: [{ name: 'dev' }, { name: 'main' }],
+      more: true,
+    });
+    f.reply('GET', branches('mai', 'recent'), {
+      branches: [{ name: 'main' }],
+      more: false,
+    });
+    expect(says('worktree')).toBe('原目录');
+    await change('worktree');
+    expect(screen.getByText('直接改原目录里的文件')).toBeOnTheScreen();
+    await flip('新建 worktree');
+    await flip('带上未提交的改动');
+    await fireEvent.changeText(screen.getByLabelText('新分支名'), ' fix/a ');
+    await fireEvent.press(screen.getByLabelText('基于分支：dev'));
+    await wait();
+    expect(screen.getByText(/只列出一部分/)).toBeOnTheScreen();
+    await fireEvent.changeText(screen.getByLabelText('搜索分支'), 'mai');
+    await wait();
+    expect(screen.queryByRole('radio', { name: 'dev' })).toBeNull();
+    await fireEvent.press(screen.getByRole('radio', { name: 'main' }));
+    // They only go onto the branch they were made on.
+    expect(screen.queryByRole('switch', { name: /带上/ })).toBeNull();
+    await done();
+    expect(says('worktree')).toBe('新 worktree  fix/a ');
+    await write('修复');
+    await start();
+    expect(f.client.createTask).toHaveBeenCalledWith(
+      'nA',
+      expect.objectContaining({ worktree: { branch: 'fix/a', base: 'main' } }),
+    );
+  });
+
+  it('needs a name for the branch', async () => {
+    const f = await setup(plain);
+    await change('worktree');
+    await flip('新建 worktree');
+    await fireEvent.changeText(screen.getByLabelText('新分支名'), ' ');
+    await done();
+    await write('修复');
+    await start();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '先填写 worktree 的分支名',
+    );
+    expect(f.client.createTask).not.toHaveBeenCalled();
+  });
+
+  it('says why there cannot be one', async () => {
+    await setup({ ok: false, reason: '不是 git 仓库', has_changes: false });
+    await change('worktree');
+    expect(screen.getByText('不是 git 仓库')).toBeOnTheScreen();
+    expect(
+      screen.getByRole('switch', { name: '新建 worktree' }),
+    ).toBeDisabled();
+  });
+
+  it('is not offered on the device of somebody else', async () => {
+    await open([{ ...dev('nA', 'mbp', true), mine: false }], {
+      nA: [proj('/w/rift', 'Rift')],
+    });
+    expect(screen.queryByLabelText(/^worktree：/)).toBeNull();
+  });
+
+  it('makes one in each repository of a group that is chosen', async () => {
+    const f = await setup(
+      {
+        ok: true,
+        default_branch: 'rift/1224',
+        has_changes: false,
+        repos: [
+          { name: 'api', current: 'dev', base: 'dev', has_changes: true },
+          { name: 'web', current: 'dev', base: 'dev', has_changes: false },
+          { name: 'old', reason: '还没有提交', has_changes: false },
+        ],
+      },
+      { multi_repo: true },
+    );
+    f.reply('GET', branches('', 'recent', '%2Fw%2Frift%2Fapi'), {
+      branches: [{ name: 'main' }],
+      more: false,
+    });
+    // A group starts with one: there is no other way to work on several repositories at once.
+    expect(says('worktree')).toBe('新 worktree rift/1224');
+    await change('worktree');
+    expect(screen.getByRole('switch', { name: 'old' })).toBeDisabled();
+    await flip('web');
+    await flip('带上 api 里未提交的改动');
+    await done();
+    await write('修复');
+    await start();
+    expect(f.client.createTask).toHaveBeenCalledWith(
+      'nA',
+      expect.objectContaining({
+        worktree: {
+          branch: 'rift/1224',
+          repos: [{ name: 'api', base: 'dev', carry_changes: true }],
+        },
+      }),
+    );
+    // Which repositories it was is remembered.
+    await fireEvent.press(screen.getByLabelText('返回'));
+    await fireEvent.press(screen.getByRole('link', { name: '新建' }));
+    await change('worktree');
+    expect(screen.getByRole('switch', { name: 'web' })).not.toBeChecked();
+  });
 });

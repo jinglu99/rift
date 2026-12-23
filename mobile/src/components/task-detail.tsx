@@ -1,7 +1,8 @@
-import { askTool, planOf, planTool } from '@shared/ask';
+import { askTool, enterPlanTool, planOf, planTool } from '@shared/ask';
 import { chatReadOnly, chatReadOnlyNote } from '@shared/chat';
 import { agentName } from '@shared/format';
 import { projectLabels } from '@shared/projects';
+import { routes } from '@shared/routes';
 import { taskDir } from '@shared/sameproject';
 import {
   awaitingReply,
@@ -31,7 +32,8 @@ import {
 } from 'react-native';
 
 import { ApprovalCard } from '@/components/approval-card';
-import { AskCard, PlanCard } from '@/components/ask-card';
+import { AskCard, EnterPlanCard, PlanCard } from '@/components/ask-card';
+import { Button } from '@/components/button';
 import { Composer } from '@/components/composer';
 import { LINE } from '@/components/dock';
 import { Blocks, Thinking } from '@/components/feed-row';
@@ -70,6 +72,7 @@ export function TaskDetail(props: {
     decide,
     queued,
     resumeQueue,
+    act,
     projects,
     order,
     deviceName,
@@ -254,6 +257,23 @@ export function TaskDetail(props: {
                 </View>
               )}
               {!offline && awaitingReply(items, task.status) && <Thinking />}
+              {firstPending && !active && (
+                <View style={styles.rerun}>
+                  <Text style={[styles.p, quiet]}>
+                    第一条消息还没交给
+                    Agent，改好项目的初始化脚本后可以重新运行。
+                  </Text>
+                  <Button
+                    label="重新运行初始化脚本"
+                    disabled={!!blocked}
+                    onPress={() =>
+                      void act(routes.retryInitScript(device, id)).then((e) =>
+                        setNotice(e ?? ''),
+                      )
+                    }
+                  />
+                </View>
+              )}
               {task.status === 'error' && task.last_error !== '' && (
                 <Text
                   accessibilityRole="alert"
@@ -268,6 +288,8 @@ export function TaskDetail(props: {
                 <AskCard key={card.id} input={ask.input ?? {}} {...card} />
               ) : ask.tool === planTool ? (
                 <PlanCard key={card.id} {...card} />
+              ) : ask.tool === enterPlanTool ? (
+                <EnterPlanCard key={card.id} {...card} />
               ) : (
                 <ApprovalCard
                   key={card.id}
@@ -293,9 +315,7 @@ export function TaskDetail(props: {
                   }
                 />
                 <Composer
-                  task={key}
-                  device={device}
-                  taskId={id}
+                  task={task}
                   active={active}
                   blocked={blocked}
                   firstPending={firstPending}
@@ -340,6 +360,7 @@ const styles = StyleSheet.create({
     paddingBottom: space.lg,
     gap: space.md,
   },
+  rerun: { gap: space.sm, alignItems: 'flex-start' },
   p: { fontSize: 15, lineHeight: 22 },
   alone: { padding: 20 },
   readOnly: {

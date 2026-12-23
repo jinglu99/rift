@@ -21,13 +21,12 @@ import { chatReadOnly, chatReadOnlyNote } from '../../shared/chat';
 import { modelChoices as listModels, modelsOf } from '../../shared/agentchoice';
 import type { AgentHost } from '../../shared/agentchoice';
 import {
-  type Availability,
   type ModelPick,
   type PickPlace,
   pickLabel,
   takesEffort,
   taskPick,
-  taskSwitch,
+  switchTo,
 } from '../../shared/agentpick';
 import {
   agentName,
@@ -1145,15 +1144,6 @@ export function AgentDetail(props: {
       )}
     </>
   );
-}
-
-// switchTo: a running task can only change model and effort, and the default model cannot be chosen again once another is set.
-function switchTo(task: DeviceTask, p: ModelPick): Availability {
-  const a = taskSwitch(task, p);
-  if (!a.ok) return a;
-  if (!p.model && task.model)
-    return { ok: false, note: '对话中不能换回默认模型' };
-  return a;
 }
 
 // LoadingHistory shows up only when loading takes a while: most tasks open sooner, and it would just flash.
