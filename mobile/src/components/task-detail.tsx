@@ -13,8 +13,13 @@ import {
   retryNotice,
   taskKey,
 } from '@shared/state';
-import { endedSteps, recentRows, turnTimes } from '@shared/turns';
 import { visibleEvents } from '@shared/rewind';
+import {
+  endedSteps,
+  recentCountPhone,
+  recentRows,
+  turnTimes,
+} from '@shared/turns';
 import type { PermissionDecisionRequest } from '@shared/types';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -99,7 +104,10 @@ export function TaskDetail(props: {
   const items = useMemo(() => conversation(visible), [visible]);
   const turns = useMemo(() => turnTimes(visible), [visible]);
   const ended = useMemo(() => endedSteps(items, turns.ended), [items, turns]);
-  const recent = useMemo(() => recentRows(items, turns), [items, turns]);
+  const recent = useMemo(
+    () => recentRows(items, turns, recentCountPhone),
+    [items, turns],
+  );
   const pending = useMemo(() => pendingRequests(events ?? []), [events]);
   const asking = useMemo(
     () => new Set(pending.map((p) => p.tool_use_id ?? '')),

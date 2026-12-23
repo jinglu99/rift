@@ -622,7 +622,7 @@ describe('folded conversation', () => {
     expect(screen.queryByTestId('thought-panel')).toBeNull();
   });
 
-  it('keeps the newest five steps in sight while it works, and those opened, until the turn ends', async () => {
+  it('keeps the newest three steps in sight while it works, and those opened, until the turn ends', async () => {
     const cmd = (n: number): Partial<Event>[] => [
       {
         type: 'tool_call',
@@ -647,23 +647,23 @@ describe('folded conversation', () => {
 
     await send([2, 3, 4, 5, 6, 7].flatMap(cmd));
     expect(screen.getByText('运行了 7 条命令')).toBeOnTheScreen();
-    expect(screen.getByText('展开前 2 步')).toBeOnTheScreen();
-    expect(screen.queryByText('运行 cmd2')).toBeNull();
-    expect(screen.getByText('运行 cmd3')).toBeOnTheScreen();
+    expect(screen.getByText('展开前 4 步')).toBeOnTheScreen();
+    expect(screen.queryByText('运行 cmd4')).toBeNull();
+    expect(screen.getByText('运行 cmd5')).toBeOnTheScreen();
     await fireEvent.press(screen.getByText('运行了 7 条命令'));
-    expect(screen.getByText('运行 cmd2')).toBeOnTheScreen();
-    await fireEvent.press(screen.getByText('收起前 2 步'));
-    expect(screen.queryByText('运行 cmd2')).toBeNull();
+    expect(screen.getByText('运行 cmd4')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('收起前 4 步'));
+    expect(screen.queryByText('运行 cmd4')).toBeNull();
 
-    await fireEvent.press(screen.getByText('运行 cmd3'));
+    await fireEvent.press(screen.getByText('运行 cmd5'));
     await send(cmd(8));
-    expect(screen.getByText('out3')).toBeOnTheScreen();
-    expect(screen.queryByText('运行 cmd2')).toBeNull();
+    expect(screen.getByText('out5')).toBeOnTheScreen();
+    expect(screen.queryByText('运行 cmd4')).toBeNull();
 
     await send([{ type: 'turn_done' }]);
     expect(screen.getByText('运行了 8 条命令')).toBeOnTheScreen();
     expect(screen.queryByText(/^运行 cmd/)).toBeNull();
-    expect(screen.queryByText('out3')).toBeNull();
+    expect(screen.queryByText('out5')).toBeNull();
   });
 
   it('folds thinking between steps into their one line', async () => {

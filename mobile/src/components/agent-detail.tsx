@@ -7,7 +7,11 @@ import {
   taskKey,
   toolLabel,
 } from '@shared/state';
-import { agentRecentRows, agentStepsEnded } from '@shared/turns';
+import {
+  agentRecentRows,
+  agentStepsEnded,
+  recentCountPhone,
+} from '@shared/turns';
 import { useEffect, useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -58,7 +62,7 @@ export function AgentDetail(props: {
     [card],
   );
   const recent = useMemo(
-    () => (card ? agentRecentRows(card) : undefined),
+    () => (card ? agentRecentRows(card, recentCountPhone) : undefined),
     [card],
   );
   const step = useStepAction(device, id);

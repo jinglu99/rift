@@ -103,17 +103,19 @@ export function endedSteps(items: Block[], ended: TurnEnd[]): Set<string> {
   );
 }
 
-// recentCount is how many of the newest steps and thoughts stay in sight while the agent works (decision 0141).
+// How many of the newest steps and thoughts stay in sight while the agent works (decision 0141); the phone has less
+// room (decision 0147).
 export const recentCount = 5;
+export const recentCountPhone = 3;
 
-function newestRows(items: Block[], after: number): Set<string> {
+function newestRows(items: Block[], after: number, count: number): Set<string> {
   const out = new Set<string>();
   for (let i = items.length - 1; i >= 0; i--) {
     const b = items[i];
     const rows = b.kind === 'steps' ? b.rows : b.kind === 'think' ? [b] : [];
     for (let j = rows.length - 1; j >= 0; j--) {
       const r = rows[j];
-      if (out.size === recentCount || Number(r.key) <= after) return out;
+      if (out.size === count || Number(r.key) <= after) return out;
       // A question or a plan is always in sight, so it takes nothing's place.
       if (r.kind === 'think' || !standalone(r.tool)) out.add(r.key);
     }
@@ -123,14 +125,25 @@ function newestRows(items: Block[], after: number): Set<string> {
 
 // recentRows lists the newest steps and thoughts of the turn that is running, across the replies between them; none
 // once it is over.
-export function recentRows(items: Block[], turns: TurnTimes): Set<string> {
+export function recentRows(
+  items: Block[],
+  turns: TurnTimes,
+  count = recentCount,
+): Set<string> {
   if (turns.running === undefined) return new Set();
-  return newestRows(items, turns.ended[turns.ended.length - 1]?.endSeq ?? -1);
+  return newestRows(
+    items,
+    turns.ended[turns.ended.length - 1]?.endSeq ?? -1,
+    count,
+  );
 }
 
 // agentRecentRows is recentRows for a sub-agent's conversation.
-export const agentRecentRows = (card: AgentCard): Set<string> =>
-  isLive(card.state) ? newestRows(card.items, -1) : new Set();
+export const agentRecentRows = (
+  card: AgentCard,
+  count = recentCount,
+): Set<string> =>
+  isLive(card.state) ? newestRows(card.items, -1, count) : new Set();
 
 // agentStepsEnded is endedSteps for a sub-agent's conversation: its steps end with the sub-agent,
 // which may outlive the turn that started it.
