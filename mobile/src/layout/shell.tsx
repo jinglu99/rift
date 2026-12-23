@@ -167,6 +167,8 @@ export function Shell() {
     return { keep, pan: pan.panHandlers };
   }, [wide, most, way, changeWidths]);
   const shown = drag ?? wide;
+  // Folded shut under the finger, which then never lets go of it.
+  if (!list && drag !== undefined) setDrag(undefined);
 
   if (user === '') return <Redirect href="/login" />;
   return (
@@ -197,10 +199,10 @@ export function Shell() {
         )}
         <View
           key="page"
-          // Laid out again only once the finger is off: a long conversation cannot keep up with it.
-          style={
-            list && drag !== undefined ? { width: width - wide } : styles.page
-          }
+          testID="page-pane"
+          // As wide as before until the finger is off: a long conversation cannot keep up with it. Never by a width of
+          // its own, which Android keeps after it is taken away.
+          style={[styles.page, { marginRight: wide - shown }]}
           {...show.panHandlers}
         >
           <Stack

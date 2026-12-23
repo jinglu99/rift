@@ -139,6 +139,7 @@ describe('the list folded away', () => {
 
 describe('the width of the list', () => {
   const wide = () => StyleSheet.flatten(list()!.props.style).width;
+  const page = () => screen.getByTestId('page-pane');
   // What React Native keeps of one finger, in the shape its gestures read.
   const touch = (from: number, x: number, before: number, t: number) => ({
     nativeEvent: { touches: [{}], changedTouches: [{}] },
@@ -176,6 +177,12 @@ describe('the width of the list', () => {
     expect(wide()).toBe(288);
     expect(await drag(288, 240)).toBe(240);
     expect(wide()).toBe(240);
+    // The page takes what is left, with nothing of the drag staying behind.
+    expect(StyleSheet.flatten(page().props.style)).toEqual({
+      flex: 1,
+      minWidth: 0,
+      marginRight: 0,
+    });
     await drag(240, 20);
     expect(wide()).toBe(220);
     await drag(220, 800);
@@ -190,6 +197,18 @@ describe('the width of the list', () => {
     expect(wide()).toBe(250);
     await resize(tablet);
     expect(wide()).toBe(320);
+  });
+
+  it('forgets a drag that folding the device cut short', async () => {
+    await open(foldable);
+    const edge = () => screen.getByTestId('list-edge');
+    await fireEvent(edge(), 'responderGrant', touch(288, 288, 288, 1));
+    await fireEvent(edge(), 'responderMove', touch(288, 400, 288, 2));
+    expect(wide()).toBe(400);
+    await resize(phone);
+    await resize(foldable);
+    expect(wide()).toBe(288);
+    expect(StyleSheet.flatten(page().props.style).marginRight).toBe(0);
   });
 
   it('can be changed without dragging', async () => {
