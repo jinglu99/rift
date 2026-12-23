@@ -1295,6 +1295,38 @@
       "h": 557,
       "title": "文档 · session-management",
       "page": "docs"
+    },
+    "d-new-group.dc.html": {
+      "x": 0,
+      "y": 18760,
+      "w": 1280,
+      "h": 800,
+      "title": "新建任务 · 项目组：默认给每个仓库建 worktree，可去掉几个、按仓库改基于的分支（决策 0138）",
+      "page": "desktop"
+    },
+    "d-group-archive.dc.html": {
+      "x": 1360,
+      "y": 18760,
+      "w": 1280,
+      "h": 800,
+      "title": "归档项目组任务 · 列出哪些仓库会丢改动、哪些分支会保留",
+      "page": "desktop"
+    },
+    "d-set-group-new.dc.html": {
+      "x": 0,
+      "y": 18640,
+      "w": 1280,
+      "h": 800,
+      "title": "新建项目组 · 填名称、位置、git 地址和默认分支，创建后在后台下载（决策 0138）",
+      "page": "settings"
+    },
+    "d-set-group.dc.html": {
+      "x": 1360,
+      "y": 18640,
+      "w": 1280,
+      "h": 800,
+      "title": "项目子页 · 项目组：每个仓库的下载状态、添加仓库、默认分支",
+      "page": "settings"
     }
   },
   "order": [
@@ -1455,7 +1487,11 @@
     "m-del-worktree.dc.html",
     "m-archived.dc.html",
     "m-task-offline.dc.html",
-    "doc-session-management.dc.html"
+    "doc-session-management.dc.html",
+    "d-new-group.dc.html",
+    "d-group-archive.dc.html",
+    "d-set-group-new.dc.html",
+    "d-set-group.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -1834,6 +1870,24 @@
       "h": 954,
       "name": "旧版任务列表：先按设备、再按项目分两层（已被按项目分组取代，决策 0130）",
       "page": "history"
+    },
+    "g-d-g-group": {
+      "kind": "section",
+      "x": -40,
+      "y": 18720,
+      "w": 2720,
+      "h": 880,
+      "name": "项目组：多个仓库一起开 worktree（决策 0138）",
+      "page": "desktop"
+    },
+    "g-s-g-group": {
+      "kind": "section",
+      "x": -40,
+      "y": 18600,
+      "w": 2720,
+      "h": 880,
+      "name": "项目组：新建和设置（决策 0138）",
+      "page": "settings"
     }
   },
   "designSystems": []
