@@ -587,8 +587,10 @@ func TestThinkingIsStoredAndReplayed(t *testing.T) {
 		}
 	}
 	whole := lastOf(r.events(task.ID), protocol.EventThinking).Text
-	if fmt.Sprint(order) != "[thinking_delta thinking assistant_text]" || whole == "" || deltas.String() != whole {
-		t.Fatalf("order %v, deltas %q, thinking %q", order, deltas.String(), whole)
+	// Of the pieces only the first is sent again: the whole thought follows (decision 0135).
+	first := deltas.String()
+	if fmt.Sprint(order) != "[thinking_delta thinking assistant_text]" || first == "" || first == whole || !strings.HasPrefix(whole, first) {
+		t.Fatalf("order %v, deltas %q, thinking %q", order, first, whole)
 	}
 }
 

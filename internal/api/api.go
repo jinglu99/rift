@@ -2,6 +2,7 @@
 package api
 
 import (
+	"compress/gzip"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -304,6 +305,8 @@ func (s Services) mount(mux *http.ServeMux) {
 			return
 		}
 		evs, err := s.Tasks.Events(r.Context(), r.PathValue("id"), since, int(limit))
+		w, done := compressed(w, r)
+		defer done()
 		reply(w, http.StatusOK, evs, err)
 	}))
 	mux.HandleFunc("POST /v1/attachments", func(w http.ResponseWriter, r *http.Request) {
@@ -936,6 +939,24 @@ func reply(w http.ResponseWriter, status int, v any, err error) {
 
 func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, protocol.ErrorResponse{Error: msg})
+}
+
+type gzipWriter struct {
+	http.ResponseWriter
+	zip *gzip.Writer
+}
+
+func (g gzipWriter) Write(b []byte) (int, error) { return g.zip.Write(b) }
+
+// compressed packs the response when the caller can read that; the devices on the way pass it on or unpack it.
+func compressed(w http.ResponseWriter, r *http.Request) (http.ResponseWriter, func()) {
+	w.Header().Set("Vary", "Accept-Encoding")
+	if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		return w, func() {}
+	}
+	w.Header().Set("Content-Encoding", "gzip")
+	zip := gzip.NewWriter(w)
+	return gzipWriter{w, zip}, func() { _ = zip.Close() }
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

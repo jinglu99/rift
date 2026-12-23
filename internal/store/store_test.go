@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -101,6 +102,61 @@ func TestClientEventsSkipRaw(t *testing.T) {
 	}
 	if all, _ := s.Events(ctx, "a", 0, 0); len(all) != 6 {
 		t.Fatalf("raw output must stay stored: %d events", len(all))
+	}
+}
+
+// The pieces of a reply or thought whose whole text follows are left out, but for the first, which says where it began.
+func TestClientEventsLeaveOutRepeatedDeltas(t *testing.T) {
+	const (
+		text, think         = protocol.EventTextDelta, protocol.EventThinkingDelta
+		wholeText, wholeThk = protocol.EventAssistantText, protocol.EventThinking
+	)
+	type ev = protocol.Event
+	sub := func(typ protocol.EventType) ev { return ev{Type: typ, ParentToolUseID: "agent1"} }
+	cases := []struct {
+		name  string
+		evs   []ev
+		since int64
+		limit int
+		want  []int64
+	}{
+		{"finished thought and reply", []ev{{Type: think}, {Type: think}, {Type: think}, {Type: wholeThk}, {Type: text}, {Type: text}, {Type: wholeText}, {Type: protocol.EventTurnDone}}, 0, 0, []int64{1, 4, 5, 7, 8}},
+		{"still streaming", []ev{{Type: text}, {Type: text}, {Type: wholeText}, {Type: text}, {Type: text}}, 0, 0, []int64{1, 3, 4, 5}},
+		{"interrupted before the whole text", []ev{{Type: text}, {Type: text}, {Type: protocol.EventStatus, Status: protocol.TaskInterrupted}, {Type: protocol.EventUserMessage}, {Type: text}, {Type: text}, {Type: wholeText}}, 0, 0, []int64{1, 2, 3, 4, 5, 7}},
+		{"message sent while it streams", []ev{{Type: text}, {Type: text}, {Type: protocol.EventUserMessage}, {Type: wholeText}}, 0, 0, []int64{1, 2, 3, 4}},
+		{"tool call in between", []ev{{Type: text}, {Type: text}, {Type: protocol.EventToolCall}, {Type: wholeText}}, 0, 0, []int64{1, 2, 3, 4}},
+		{"sub-agent streams alongside", []ev{{Type: text}, sub(text), {Type: text}, sub(text), sub(wholeText), {Type: text}}, 0, 0, []int64{1, 2, 3, 5, 6}},
+		{"from the middle of a reply", []ev{{Type: text}, {Type: text}, {Type: text}, {Type: text}, {Type: wholeText}}, 2, 0, []int64{3, 5}},
+		{"limit counts what is left", []ev{{Type: think}, {Type: think}, {Type: wholeThk}, {Type: text}, {Type: text}, {Type: wholeText}}, 0, 3, []int64{1, 3, 4}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			s := open(t, filepath.Join(t.TempDir(), "riftd.db"))
+			if _, err := s.CreateTask(ctx, newTask("a")); err != nil {
+				t.Fatal(err)
+			}
+			for _, e := range tc.evs {
+				e.TaskID = "a"
+				if _, err := s.AppendEvent(ctx, e); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := s.ClientEvents(ctx, "a", tc.since, tc.limit)
+			if err != nil {
+				t.Fatal(err)
+			}
+			seqs := []int64{}
+			for _, e := range got {
+				seqs = append(seqs, e.Seq)
+			}
+			if !slices.Equal(seqs, tc.want) {
+				t.Fatalf("got %v, want %v", seqs, tc.want)
+			}
+			if all, _ := s.Events(ctx, "a", 0, 0); len(all) != len(tc.evs) {
+				t.Fatalf("all of it must stay stored: %d events", len(all))
+			}
+		})
 	}
 }
 

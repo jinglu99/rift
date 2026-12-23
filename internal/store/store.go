@@ -311,33 +311,44 @@ func (s *Store) Events(ctx context.Context, taskID string, since int64, limit in
 	return s.events(ctx, `SELECT data FROM events WHERE task_id=? AND seq>? ORDER BY seq LIMIT ?`, taskID, since, limit)
 }
 
-// ClientEvents is Events without raw agent output, which no client shows (decision 0093).
+// ClientEvents is Events without what no client needs: raw agent output (decision 0093) and the pieces of a reply or
+// thought whose whole text follows (decision 0135). limit counts what is left.
 func (s *Store) ClientEvents(ctx context.Context, taskID string, since int64, limit int) ([]protocol.Event, error) {
-	return s.events(ctx, `SELECT data FROM events WHERE task_id=? AND seq>? AND json_extract(data, '$.type') != 'raw' ORDER BY seq LIMIT ?`, taskID, since, limit)
+	var h history
+	err := s.eachEvent(ctx, `SELECT data FROM events WHERE task_id=? AND seq>? AND json_extract(data, '$.type') != 'raw' ORDER BY seq LIMIT ?`, taskID, since, -1, h.add)
+	if err != nil {
+		return nil, err
+	}
+	return h.events(limit), nil
 }
 
 func (s *Store) events(ctx context.Context, query, taskID string, since int64, limit int) ([]protocol.Event, error) {
 	if limit <= 0 {
 		limit = -1
 	}
+	out := []protocol.Event{}
+	err := s.eachEvent(ctx, query, taskID, since, limit, func(ev protocol.Event) { out = append(out, ev) })
+	return out, err
+}
+
+func (s *Store) eachEvent(ctx context.Context, query, taskID string, since int64, limit int, f func(protocol.Event)) error {
 	rows, err := s.db.QueryContext(ctx, query, taskID, since, limit)
 	if err != nil {
-		return nil, fmt.Errorf("list events: %w", err)
+		return fmt.Errorf("list events: %w", err)
 	}
 	defer rows.Close()
-	out := []protocol.Event{}
 	for rows.Next() {
 		var data string
 		if err := rows.Scan(&data); err != nil {
-			return nil, fmt.Errorf("scan event: %w", err)
+			return fmt.Errorf("scan event: %w", err)
 		}
 		var ev protocol.Event
 		if err := json.Unmarshal([]byte(data), &ev); err != nil {
-			return nil, fmt.Errorf("decode event: %w", err)
+			return fmt.Errorf("decode event: %w", err)
 		}
-		out = append(out, ev)
+		f(ev)
 	}
-	return out, rows.Err()
+	return rows.Err()
 }
 
 // ClaimClientMsg records a client message id; false means it was already seen.

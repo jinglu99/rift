@@ -887,6 +887,22 @@ function switchTo(task: DeviceTask, p: ModelPick): Availability {
 }
 
 export function TaskView(props: {
+// LoadingHistory shows up only when loading takes a while: most tasks open sooner, and it would just flash.
+export function LoadingHistory() {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setLate(true), 500);
+    return () => clearTimeout(id);
+  }, []);
+  if (!late) return null;
+  return (
+    <div className="banner-d" role="status">
+      <span className="spin" />
+      <span>正在加载对话记录…</span>
+    </div>
+  );
+}
+
   task: DeviceTask;
   // Name of the device running the task; '本机' for this one.
   deviceName: string;
@@ -1396,12 +1412,7 @@ export function TaskView(props: {
                   </button>
                 </div>
               )}
-              {props.history.loading && (
-                <div className="banner-d" role="status">
-                  <span className="spin" />
-                  <span>正在加载对话记录…</span>
-                </div>
-              )}
+              {props.history.loading && <LoadingHistory key={task.key} />}
               {props.history.error && (
                 <div className="banner-d" role="alert">
                   <span className="grow">

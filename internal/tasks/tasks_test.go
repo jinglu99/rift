@@ -120,13 +120,14 @@ func (e *env) wait(t *testing.T, id string, want protocol.TaskStatus) protocol.T
 	}
 }
 
+// events is the task's whole log but for raw output; clients get less of it (decision 0135).
 func (e *env) events(t *testing.T, id string) []protocol.Event {
 	t.Helper()
-	evs, err := e.m.Events(context.Background(), id, 0, 0)
+	evs, err := e.st.Events(context.Background(), id, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return evs
+	return slices.DeleteFunc(evs, func(ev protocol.Event) bool { return ev.Type == protocol.EventRaw })
 }
 
 func (e *env) types(t *testing.T, id string) []string {
@@ -203,10 +204,10 @@ func TestDenyIsPassedToAgent(t *testing.T) {
 	e := setup(t)
 	task := e.create(t, protocol.PermissionAsk, "[[bash rm -rf build]]")
 	rid := waitingRequest(t, e, task.ID)
-	if _, err := e.m.Respond(context.Background(), task.ID, rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionDeny, Message: "别删"}); err != nil {
 	if req := find(e.events(t, task.ID), protocol.EventPermissionRequest); len(req) != 1 || req[0].Auto {
 		t.Fatalf("requests %+v", req)
 	}
+	if _, err := e.m.Respond(context.Background(), task.ID, rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionDeny, Message: "别删"}); err != nil {
 		t.Fatal(err)
 	}
 	e.wait(t, task.ID, protocol.TaskIdle)
@@ -238,10 +239,10 @@ func TestPolicyOutcomes(t *testing.T) {
 			if slices.Contains(e.types(t, task.ID), "status:waiting") {
 				t.Fatal("asked the user")
 			}
-		})
 			if req := find(e.events(t, task.ID), protocol.EventPermissionRequest); len(req) != 1 || !req[0].Auto {
 				t.Fatalf("requests %+v", req)
 			}
+		})
 	}
 }
 

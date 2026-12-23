@@ -8,7 +8,8 @@ export type Page = (
   limit: number,
 ) => Promise<Event[]>;
 
-const pageSize = 1000;
+// Large, as every page is another round trip to the device.
+const pageSize = 5000;
 const loadTries = 3;
 
 // Decodes riftd's /v1/events SSE and remembers the last seq forwarded per task, so a client that

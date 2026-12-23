@@ -156,7 +156,7 @@ describe('EventStream', () => {
   it("loads a task's history page by page and resumes after it", async () => {
     const socket = socketPath();
     const urls: string[] = [];
-    const stored = Array.from({ length: 1500 }, (_, i) => ({
+    const stored = Array.from({ length: 6000 }, (_, i) => ({
       task_id: 't1',
       seq: i + 1,
       ts: '',
@@ -183,16 +183,16 @@ describe('EventStream', () => {
     await until(() => conns.includes('up'));
     await s.loadHistory('t1');
     const h = notices.find((n) => n.kind === 'history');
-    expect(h?.kind === 'history' && h.events.length).toBe(1500);
+    expect(h?.kind === 'history' && h.events.length).toBe(6000);
     expect(urls).toContain(
-      '/v1/devices/nB/v1/tasks/t1/events?since=0&limit=1000',
+      '/v1/devices/nB/v1/tasks/t1/events?since=0&limit=5000',
     );
     expect(urls).toContain(
-      '/v1/devices/nB/v1/tasks/t1/events?since=1000&limit=1000',
+      '/v1/devices/nB/v1/tasks/t1/events?since=5000&limit=5000',
     );
     await until(() => urls.some((u) => u.includes('since=t1')));
     expect(urls.find((u) => u.includes('v1/events?'))).toBe(
-      '/v1/devices/nB/v1/events?since=t1%3A1500',
+      '/v1/devices/nB/v1/events?since=t1%3A6000',
     );
   });
 

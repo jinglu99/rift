@@ -18,6 +18,7 @@ import {
   StepMedia,
   Thinking,
   ToLatest,
+  LoadingHistory,
   useTaskImages,
 } from './TaskView';
 
@@ -164,12 +165,7 @@ function Record(props: {
   return (
     <MdImages.Provider value={images}>
       <StepMedia.Provider value={media}>
-        {history.loading && (
-          <div className="banner-d" role="status">
-            <span className="spin" />
-            <span>正在加载对话记录…</span>
-          </div>
-        )}
+        {history.loading && <LoadingHistory />}
         {history.error && (
           <div className="banner-d" role="alert">
             <span className="grow">没能加载对话记录：{history.error}</span>

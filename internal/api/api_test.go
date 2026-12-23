@@ -3,6 +3,7 @@ package api
 import (
 	"bufio"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -576,8 +577,8 @@ func TestEventStreamSkipsRaw(t *testing.T) {
 	}
 	var page []protocol.Event
 	e.do(t, "GET", "/v1/tasks/"+task.ID+"/events", nil, &page)
-	if len(page) != len(stored)-raws || page[len(page)-1].Seq != last {
-		t.Fatalf("paged %d events ending at %d, want %d ending at %d", len(page), page[len(page)-1].Seq, len(stored)-raws, last)
+	if slices.ContainsFunc(page, func(ev protocol.Event) bool { return ev.Type == protocol.EventRaw }) || page[len(page)-1].Seq != last {
+		t.Fatalf("paged %+v, want no raw events, ending at %d", page, last)
 	}
 
 	timeout := time.After(10 * time.Second)
@@ -599,6 +600,42 @@ func TestEventStreamSkipsRaw(t *testing.T) {
 		case <-timeout:
 			t.Fatal("stream did not reach the last event")
 		}
+	}
+}
+
+// A long history travels compressed to whoever can read that, and says the same either way.
+func TestTaskHistoryIsCompressed(t *testing.T) {
+	e := setup(t)
+	task := e.create(t, strings.Repeat("很长的一段话。", 200), "c1")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	get := func(accept string) (*http.Response, []byte) {
+		req, _ := http.NewRequest("GET", e.srv.URL+"/v1/tasks/"+task.ID+"/events", nil)
+		req.Header.Set("Accept-Encoding", accept)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp, b
+	}
+	plain, want := get("identity")
+	if enc := plain.Header.Get("Content-Encoding"); enc != "" || plain.StatusCode != 200 {
+		t.Fatalf("plain: %d %q", plain.StatusCode, enc)
+	}
+	packed, body := get("gzip, deflate, br")
+	if packed.Header.Get("Content-Encoding") != "gzip" || packed.Header.Get("Vary") != "Accept-Encoding" || len(body) >= len(want)/2 {
+		t.Fatalf("compressed: %v, %d of %d bytes", packed.Header, len(body), len(want))
+	}
+	zr, err := gzip.NewReader(bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := io.ReadAll(zr); err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("unpacked differs: %v", err)
 	}
 }
 
