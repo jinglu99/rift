@@ -7,6 +7,8 @@ import {
   screen,
 } from 'expo-router/testing-library';
 
+import { ScrollView } from 'react-native';
+
 import AgentScreen from '@/app/agent/[device]/[id]';
 import TaskScreen from '@/app/task/[device]/[id]';
 import { TaskList } from '@/components/task-list';
@@ -1303,4 +1305,59 @@ it('keeps the message box for a chat that is not archived', async () => {
   );
   expect(screen.getByLabelText('消息')).toBeOnTheScreen();
   expect(screen.queryByText(/只能查看/)).toBeNull();
+});
+
+describe('following the newest output', () => {
+  const size = (height: number) => [300, height] as const;
+  const at = (y: number, height: number) => ({
+    nativeEvent: {
+      contentOffset: { x: 0, y },
+      contentSize: { width: 300, height },
+      layoutMeasurement: { width: 300, height: 600 },
+    },
+  });
+  async function opened() {
+    const end = jest
+      .spyOn(ScrollView.prototype, 'scrollToEnd')
+      .mockImplementation(() => {});
+    const f = await open(undefined, '/task/nA/t1');
+    await act(async () =>
+      f.emit('nA', { kind: 'task', task: task('t1', 'idle') }),
+    );
+    return { end, feed: screen.getByTestId('feed') };
+  }
+  afterEach(() => jest.restoreAllMocks());
+
+  it('goes to the end of a long conversation that arrives after the page opened', async () => {
+    const { end, feed } = await opened();
+    await fireEvent(feed, 'contentSizeChange', ...size(5000));
+    end.mockClear();
+    // Android reports the old offset with the new size before it has scrolled; nobody touched the screen.
+    await fireEvent.scroll(feed, at(0, 5000));
+    expect(end).toHaveBeenCalled();
+    end.mockClear();
+    await fireEvent(feed, 'contentSizeChange', ...size(9000));
+    expect(end).toHaveBeenCalled();
+  });
+
+  it('goes to the end once the new height is laid out, even when nothing reports a scroll', async () => {
+    const { end, feed } = await opened();
+    await fireEvent(feed, 'contentSizeChange', ...size(5000));
+    end.mockClear();
+    await act(async () => jest.advanceTimersByTime(50));
+    expect(end).toHaveBeenCalled();
+  });
+
+  it('stays put once the reader has dragged up, and follows again at the bottom', async () => {
+    const { end, feed } = await opened();
+    await fireEvent(feed, 'contentSizeChange', ...size(5000));
+    await fireEvent(feed, 'scrollBeginDrag', at(4400, 5000));
+    await fireEvent.scroll(feed, at(1000, 5000));
+    end.mockClear();
+    await fireEvent(feed, 'contentSizeChange', ...size(5200));
+    expect(end).not.toHaveBeenCalled();
+    await fireEvent.scroll(feed, at(4600, 5200));
+    await fireEvent(feed, 'contentSizeChange', ...size(5400));
+    expect(end).toHaveBeenCalled();
+  });
 });

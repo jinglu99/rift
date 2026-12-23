@@ -17,7 +17,7 @@ import { endedSteps, recentRows, turnTimes } from '@shared/turns';
 import { visibleEvents } from '@shared/rewind';
 import type { PermissionDecisionRequest } from '@shared/types';
 import { router } from 'expo-router';
-import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Pressable,
@@ -34,6 +34,7 @@ import { Composer } from '@/components/composer';
 import { Blocks, Thinking } from '@/components/feed-row';
 import { QueueList } from '@/components/queue-list';
 import { RenameTask } from '@/components/rename-task';
+import { useFollow } from '@/components/use-follow';
 import { agentHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
 import { useStepAction } from '@/rift/use-step-action';
@@ -105,9 +106,7 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
     [events, task],
   );
   const step = useStepAction(device, id);
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  // Follow new output only while the reader is at the bottom, so scrolling up to read stays put.
-  const atBottom = useRef(true);
+  const follow = useFollow();
 
   const active = task?.status === 'running' || task?.status === 'waiting';
   const blocked = offline ? '设备离线' : null;
@@ -236,20 +235,9 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
               ))}
             </View>
             <ScrollView
-              ref={scroll}
+              {...follow}
+              testID="feed"
               contentContainerStyle={styles.feed}
-              onScroll={(e) => {
-                const { contentOffset, contentSize, layoutMeasurement } =
-                  e.nativeEvent;
-                atBottom.current =
-                  contentOffset.y + layoutMeasurement.height >=
-                  contentSize.height - 48;
-              }}
-              scrollEventThrottle={100}
-              onContentSizeChange={() => {
-                if (atBottom.current)
-                  scroll.current?.scrollToEnd({ animated: false });
-              }}
             >
               {items.length === 0 && !loading.loading && !loading.error && (
                 <Text style={[styles.p, { color: c.textTertiary }]}>

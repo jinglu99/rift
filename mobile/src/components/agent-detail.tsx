@@ -8,7 +8,7 @@ import {
 } from '@shared/state';
 import { agentRecentRows, agentStepsEnded } from '@shared/turns';
 import { router } from 'expo-router';
-import { type ComponentRef, useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -21,6 +21,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Blocks, RunStatus, StepActions } from '@/components/feed-row';
 import { Markdown } from '@/markdown/markdown';
+import { useFollow } from '@/components/use-follow';
 import { agentHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
 import { useStepAction } from '@/rift/use-step-action';
@@ -56,8 +57,7 @@ export function AgentDetail(props: {
     [card],
   );
   const step = useStepAction(device, id);
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const atBottom = useRef(true);
+  const follow = useFollow();
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
   const now = card && isLive(card.state) ? currentStep(card.items) : null;
   const workdir = task?.workdir ?? '';
@@ -112,22 +112,7 @@ export function AgentDetail(props: {
                 : '找不到这个子 agent。'}
         </Text>
       ) : (
-        <ScrollView
-          ref={scroll}
-          contentContainerStyle={styles.feed}
-          onScroll={(e) => {
-            const { contentOffset, contentSize, layoutMeasurement } =
-              e.nativeEvent;
-            atBottom.current =
-              contentOffset.y + layoutMeasurement.height >=
-              contentSize.height - 48;
-          }}
-          scrollEventThrottle={100}
-          onContentSizeChange={() => {
-            if (atBottom.current)
-              scroll.current?.scrollToEnd({ animated: false });
-          }}
-        >
+        <ScrollView {...follow} contentContainerStyle={styles.feed}>
           {card.prompt !== '' && (
             <View
               accessibilityLabel="指令"
