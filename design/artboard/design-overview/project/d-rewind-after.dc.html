@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>回退之后 · 回退掉的几轮折叠成一行，消息原文和附件回到输入框</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pages/sessions/app.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 760px; height: 560px; overflow: hidden; }
+#root { background: var(--color-bg); color: var(--color-ink); font: 400 13px/18px var(--font-sans); }
+#root .main { height: 100%; }
+.note { font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); text-align: center; }
+.rewound { display: flex; justify-content: center; align-items: center; gap: 6px; }
+.me-side { position: absolute; right: calc(100% + 8px); bottom: 10px; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.me-side .me-time { position: static; opacity: 1; }
+.me-rewind { display: inline-flex; align-items: center; gap: 3px; padding: 0 4px; border: 0; border-radius: 4px; background: var(--color-fill); font: 400 11px/16px var(--font-sans); color: var(--color-ink-2); }
+.turn-fork:disabled { opacity: .5; }
+.rewind-files { margin: 12px 0 0 24px; }
+.rewind-files ul { margin: 4px 0; padding: 0; list-style: none; font: 400 12px/18px var(--font-mono); color: var(--color-ink-2); }
+.add { color: var(--color-done); } .del { color: var(--color-error); }
+.dialog-scrim { position: absolute; }
+.hint { position: absolute; left: 16px; top: 12px; font: 400 11px/16px var(--font-sans); color: var(--color-ink-3); }
+</style>
+</helmet>
+<div id="root" style="width: 760px; height: 560px; position: relative"><main class="main"><div class="feed"><div class="col"><div class="me">把登录页的错误提示改成中文</div><div class="say md"><p>改好了：<code>login.tsx</code> 里的 6 条提示都换成了中文。</p></div><div class="turn-end"><span>14:30 · 用时 42秒</span><button class="turn-fork" title="从这一轮分叉出一个新任务"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0M9 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0M21 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0M18 9v2a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V9M12 12v3"></path></svg>分叉</button></div><div class="note rewound">已回退 2 轮，恢复了 3 个文件<button class="turn-fork">显示</button></div></div></div><div class="composer"><div class="box"><div class="drafts" style="display:flex;gap:6px;margin-bottom:8px"><span class="pick" style="background:var(--color-fill)">按钮截图.png</span></div><div class="ph" style="color:var(--color-ink)">再把按钮颜色换成主题色</div><div class="bar"><span class="pick">Claude Code · Opus 5.5</span><span class="pick">自动</span><span class="grow"></span><span class="send" aria-label="发送"><i></i></span></div></div></div></main></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":760,"height":560}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

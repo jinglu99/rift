@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>回退对话框 · 三种方式，列出会恢复的文件</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pages/sessions/app.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+html, body { width: 760px; height: 560px; overflow: hidden; }
+#root { background: var(--color-bg); color: var(--color-ink); font: 400 13px/18px var(--font-sans); }
+#root .main { height: 100%; }
+.note { font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); text-align: center; }
+.rewound { display: flex; justify-content: center; align-items: center; gap: 6px; }
+.me-side { position: absolute; right: calc(100% + 8px); bottom: 10px; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.me-side .me-time { position: static; opacity: 1; }
+.me-rewind { display: inline-flex; align-items: center; gap: 3px; padding: 0 4px; border: 0; border-radius: 4px; background: var(--color-fill); font: 400 11px/16px var(--font-sans); color: var(--color-ink-2); }
+.turn-fork:disabled { opacity: .5; }
+.rewind-files { margin: 12px 0 0 24px; }
+.rewind-files ul { margin: 4px 0; padding: 0; list-style: none; font: 400 12px/18px var(--font-mono); color: var(--color-ink-2); }
+.add { color: var(--color-done); } .del { color: var(--color-error); }
+.dialog-scrim { position: absolute; }
+.hint { position: absolute; left: 16px; top: 12px; font: 400 11px/16px var(--font-sans); color: var(--color-ink-3); }
+.fork-where { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.fork-opt { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.fork-opt input { margin-top: 3px; accent-color: var(--color-ink); }
+.fork-opt-t { display: block; font: 500 13px/20px var(--font-sans); color: var(--color-ink); }
+.fork-opt-s { display: block; font: 400 12px/18px var(--font-sans); color: var(--color-ink-3); }
+</style>
+</helmet>
+<div id="root" style="width: 760px; height: 560px; position: relative"><main class="main"><div class="feed"><div class="col"><div class="me">把登录页的错误提示改成中文</div><div class="say md"><p>改好了：<code>login.tsx</code> 里的 6 条提示都换成了中文。</p></div><div class="turn-end"><span>14:30 · 用时 42秒</span><button class="turn-fork" title="从这一轮分叉出一个新任务"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0M9 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0M21 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0M18 9v2a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V9M12 12v3"></path></svg>分叉</button></div><div class="me">再把按钮颜色换成主题色</div><div class="say md"><p>已把 <code>Button.tsx</code> 和 <code>theme.ts</code> 里的按钮颜色改成主题色。</p></div><div class="turn-end"><span>14:33 · 用时 1分05秒</span><button class="turn-fork" title="从这一轮分叉出一个新任务"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0M9 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0M21 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0M18 9v2a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V9M12 12v3"></path></svg>分叉</button></div><div class="me">顺便删掉旧的样式文件</div><div class="say md"><p>删掉了 <code>legacy.css</code>，并去掉了它的引用。</p></div><div class="turn-end"><span>14:35 · 用时 38秒</span><button class="turn-fork" title="从这一轮分叉出一个新任务"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0M9 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0M21 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0M18 9v2a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V9M12 12v3"></path></svg>分叉</button></div></div></div><div class="composer"><div class="box"><div class="ph">追加指令…</div><div class="bar"><span class="pick">Claude Code · Opus 5.5</span><span class="pick">自动</span><span class="grow"></span><span class="send" aria-label="发送"><i></i></span></div></div></div></main><div class="dialog-scrim"><div class="dialog" role="alertdialog"><div class="dialog-title">回退到这条消息之前？</div><div class="dialog-body">回退对话后，这条消息会放回输入框，Claude 不再记得之后的内容；回退掉的几轮仍保留在记录里，可以展开查看。</div>
+<div class="fork-where" role="radiogroup"><label class="fork-opt"><input type="radio" name="k" checked><span><span class="fork-opt-t">对话和代码</span><span class="fork-opt-s">对话回到这条消息之前，Claude 改过的文件也恢复到那时</span></span></label><label class="fork-opt"><input type="radio" name="k"><span><span class="fork-opt-t">只回退对话</span><span class="fork-opt-s">文件保持现在的样子</span></span></label><label class="fork-opt"><input type="radio" name="k"><span><span class="fork-opt-t">只回退代码</span><span class="fork-opt-s">对话不动，只把文件恢复到这条消息发出之前</span></span></label></div>
+<div class="rewind-files"><div class="fork-opt-s">会恢复 3 个文件（<span class="add">+12</span> <span class="del">−31</span>）</div><ul><li>src/Button.tsx</li><li>src/theme.ts</li><li>src/legacy.css</li></ul><div class="fork-opt-s">只能恢复 Claude 用编辑、写文件工具改过的文件；它在终端里跑命令改出的东西恢复不了。</div></div>
+<div class="dialog-acts"><button class="btn ghost">取消</button><button class="btn primary">回退</button></div></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":760,"height":560}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

@@ -1447,6 +1447,38 @@
       "h": 800,
       "title": "深色模式选了深蓝，对话字号 16",
       "page": "settings"
+    },
+    "d-rewind-hover.dc.html": {
+      "x": 0,
+      "y": 22036,
+      "w": 760,
+      "h": 560,
+      "title": "鼠标移到开启一轮的消息上 · 左边出现“回退”",
+      "page": "desktop"
+    },
+    "d-rewind-dialog.dc.html": {
+      "x": 840,
+      "y": 22036,
+      "w": 760,
+      "h": 560,
+      "title": "回退对话框 · 三种方式，列出会恢复的文件",
+      "page": "desktop"
+    },
+    "d-rewind-after.dc.html": {
+      "x": 1680,
+      "y": 22036,
+      "w": 760,
+      "h": 560,
+      "title": "回退之后 · 折叠成一行，消息原文和附件回到输入框",
+      "page": "desktop"
+    },
+    "d-rewind-open.dc.html": {
+      "x": 2520,
+      "y": 22036,
+      "w": 760,
+      "h": 560,
+      "title": "展开回退掉的轮次 · 只能看，不能再回退或分叉",
+      "page": "desktop"
     }
   },
   "order": [
@@ -1626,7 +1658,11 @@
     "d-set-look.dc.html",
     "d-set-general-new.dc.html",
     "d-set-look-green.dc.html",
-    "d-set-look-navy.dc.html"
+    "d-set-look-navy.dc.html",
+    "d-rewind-hover.dc.html",
+    "d-rewind-dialog.dc.html",
+    "d-rewind-after.dc.html",
+    "d-rewind-open.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -2050,6 +2086,15 @@
       "w": 5440,
       "h": 880,
       "name": "界面设置、发送方式、默认权限模式（决策 0142、0143）"
+    },
+    "g-d-g-rewind": {
+      "page": "desktop",
+      "kind": "section",
+      "x": -40,
+      "y": 21996,
+      "w": 3360,
+      "h": 680,
+      "name": "回退对话和代码（决策 0144）"
     }
   },
   "designSystems": []
