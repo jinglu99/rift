@@ -156,6 +156,7 @@ describe('EventStream', () => {
   it("loads a task's history page by page and resumes after it", async () => {
     const socket = socketPath();
     const urls: string[] = [];
+    let drop = () => {};
     const stored = Array.from({ length: 6000 }, (_, i) => ({
       task_id: 't1',
       seq: i + 1,
@@ -175,8 +176,8 @@ describe('EventStream', () => {
         return;
       }
       res.writeHead(200);
-      if (urls.filter((u) => u.includes('/v1/events')).length === 1) res.end();
-      else res.write(': ping\n\n');
+      res.write(': ping\n\n');
+      drop = () => res.end();
     });
     const { s, notices, conns } = collect(socket, 'nB');
     s.start();
@@ -190,6 +191,8 @@ describe('EventStream', () => {
     expect(urls).toContain(
       '/v1/devices/nB/v1/tasks/t1/events?since=5000&limit=5000',
     );
+    // Only once the history is there: a connection that came back earlier would not ask for what follows it.
+    drop();
     await until(() => urls.some((u) => u.includes('since=t1')));
     expect(urls.find((u) => u.includes('v1/events?'))).toBe(
       '/v1/devices/nB/v1/events?since=t1%3A6000',

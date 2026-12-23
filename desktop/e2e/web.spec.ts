@@ -167,11 +167,11 @@ test('the web app starts a task on a model provider the device already has, and 
   await expect(
     page.getByText('Agent 使用模型供应商「公司网关」'),
   ).toBeVisible();
-  await page.getByLabel('要做的事').fill('[[env]]');
+  await page.getByLabel('要做的事').fill('[[apimessage]]');
   await page.getByLabel('要做的事').press('Enter');
-  await expect(
-    page.getByText(`环境：ANTHROPIC_BASE_URL=${fake.url}`, { exact: false }),
-  ).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('.say').last()).toContainText('模型请求：200', {
+    timeout: 20_000,
+  });
 
   // The web shows the same providers as the desktop, read through the online device, and changes how a device
   // reaches one there; a key is never typed in here, nor a provider added (decision 0110).

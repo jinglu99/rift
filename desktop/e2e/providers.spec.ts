@@ -175,9 +175,14 @@ test('add a model provider with fetched models and a test, then run a new task o
   ).toBeVisible();
   await page.getByLabel('要做的事').fill('[[env]]');
   await page.getByLabel('要做的事').press('Enter');
-  await expect(
-    page.getByText(`环境：ANTHROPIC_BASE_URL=${fake.url}`, { exact: false }),
-  ).toBeVisible({ timeout: 20_000 });
+  // The agent only knows this device's entry: neither the provider's address nor its key.
+  const env = page.locator('.say').last();
+  await expect(env).toContainText(
+    /环境：ANTHROPIC_BASE_URL=http:\/\/127\.0\.0\.1:\d+/,
+    { timeout: 20_000 },
+  );
+  await expect(env).not.toContainText(fake.url);
+  await expect(env).not.toContainText(key);
   // A provider run never sees the subscription's sign-in.
   await expect(page.getByText(/CLAUDE_CODE_OAUTH_TOKEN=-/)).toBeVisible();
 
