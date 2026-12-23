@@ -31,6 +31,8 @@ export function SidePanels(props: {
   agentDetail: ReactNode;
   onOpenAgent: (path: string[]) => void;
   background: BackgroundEntry[];
+  backgroundKey: string;
+  onBackgroundKey: (key: string) => void;
   onStop: (toolUseId: string) => void;
   onShowAgent: (path: string[]) => void;
   detail: ReactNode;
@@ -157,6 +159,8 @@ export function SidePanels(props: {
             device={props.device}
             taskId={props.taskId}
             entries={props.background}
+            openKey={props.backgroundKey}
+            onOpenKey={props.onBackgroundKey}
             onStop={props.onStop}
             onOpenAgent={props.onShowAgent}
           />

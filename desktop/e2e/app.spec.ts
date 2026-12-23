@@ -1122,6 +1122,22 @@ test("the background panel follows a background command's output and stops it", 
   ).toHaveCount(0);
 });
 
+test('what runs in the background shows above the message box until it ends', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '[[longtask bash 60000 bg]]');
+  const bar = page.getByRole('region', { name: '正在运行的后台任务' });
+  await expect(bar).toContainText('sleep 30');
+
+  await bar.getByRole('button', { name: /sleep 30/ }).click();
+  const out = page.getByRole('tabpanel', { name: '后台任务' });
+  await expect(out.getByLabel('后台输出')).toContainText('第 1 行');
+
+  await bar.getByRole('button', { name: '终止' }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(out.locator('.adhead .run')).toHaveText('已终止');
+});
+
 test('the background panel says why output cannot be read and opens background sub-agents', async () => {
   rig = await launch();
   const { page } = rig;

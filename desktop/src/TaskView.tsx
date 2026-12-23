@@ -46,6 +46,7 @@ import {
   turnTimes,
 } from '../../shared/turns';
 import { AskCard, AskStepBody } from './AskCard';
+import { BackgroundBar } from './BackgroundBar';
 import { ContextMeter } from './ContextMeter';
 import {
   AttachmentLightbox,
@@ -886,7 +887,6 @@ function switchTo(task: DeviceTask, p: ModelPick): Availability {
   return a;
 }
 
-export function TaskView(props: {
 // LoadingHistory shows up only when loading takes a while: most tasks open sooner, and it would just flash.
 export function LoadingHistory() {
   const [late, setLate] = useState(false);
@@ -903,6 +903,7 @@ export function LoadingHistory() {
   );
 }
 
+export function TaskView(props: {
   task: DeviceTask;
   // Name of the device running the task; '本机' for this one.
   deviceName: string;
@@ -978,6 +979,7 @@ export function LoadingHistory() {
   const background = useMemo(() => backgroundList(items), [items]);
   const [panels, setPanels] = usePanels(task.device, task.id);
   const [agentPath, setAgentPath] = useState<string[]>([]);
+  const [backgroundKey, setBackgroundKey] = useState('');
   const [detailKey, setDetailKey] = useState<string | null>(null);
   const [reviewFocus, setReviewFocus] = useState<string | null>(null);
   const detailItem = useMemo(
@@ -1017,6 +1019,10 @@ export function LoadingHistory() {
     }),
     [task.device, task.id, task.workdir, setPanels],
   );
+  const mdLinks = useMemo(
+    () => ({ ...links, gen: mdImages.gen }),
+    [links, mdImages.gen],
+  );
   const stepMedia = useMemo(
     () => ({ device: task.device, taskId: task.id, onOpen: setPreviewAtt }),
     [task.device, task.id],
@@ -1035,10 +1041,6 @@ export function LoadingHistory() {
           : 'perm';
   const active = task.status === 'running' || task.status === 'waiting';
   // Until the first message reaches the agent only queueing works (decision 0040).
-  const mdLinks = useMemo(
-    () => ({ ...links, gen: mdImages.gen }),
-    [links, mdImages.gen],
-  );
   const firstPending = useMemo(() => initPending(events), [events]);
   const retry = useMemo(
     () => retryNotice(events, task.status),
@@ -1050,6 +1052,7 @@ export function LoadingHistory() {
     setText('');
     setError('');
     setAgentPath([]);
+    setBackgroundKey('');
     setDetailKey(null);
     setPreviewAtt(null);
     inputRef.current?.focus();
@@ -1095,6 +1098,11 @@ export function LoadingHistory() {
   const openAgent = (path: string[]) => {
     setAgentPath(path);
     setPanels((p) => showPanel(p, 'agents'));
+  };
+
+  const openBackground = (key: string) => {
+    setBackgroundKey(key);
+    setPanels((p) => showPanel(p, 'background'));
   };
 
   const shown = panels.open ? panels.active : null;
@@ -1496,6 +1504,17 @@ export function LoadingHistory() {
                         </button>
                       </div>
                     )}
+                    <BackgroundBar
+                      entries={background}
+                      disabled={!online}
+                      onOpen={(e) =>
+                        e.kind === 'agent'
+                          ? openAgent(e.path)
+                          : openBackground(e.key)
+                      }
+                      onOpenAll={() => openBackground('')}
+                      onStop={(id) => void onStep(id, 'stop')}
+                    />
                     <QueueList
                       queue={queue}
                       disabled={disabled}
@@ -1836,6 +1855,8 @@ export function LoadingHistory() {
           }
           onOpenAgent={setAgentPath}
           background={background}
+          backgroundKey={backgroundKey}
+          onBackgroundKey={setBackgroundKey}
           onStop={(id) => void onStep(id, 'stop')}
           onShowAgent={openAgent}
           detail={

@@ -1516,6 +1516,42 @@ button.pick {
   align-items: flex-start;
   padding: 6px 0;
 }
+.bgbar {
+  padding-block: 2px;
+}
+.bgbar .qrow:first-child {
+  border-top: 0;
+}
+.bgopen {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-3);
+  text-align: left;
+  cursor: pointer;
+}
+.bgopen:hover,
+.bgopen .qt {
+  color: var(--color-ink);
+}
+.bgopen .spin {
+  flex: none;
+  width: 10px;
+  height: 10px;
+}
+.bgat {
+  flex: none;
+  margin-left: auto;
+  padding-right: 8px;
+  color: var(--color-ink-3);
+}
 .qn {
   flex: none;
   width: 16px;

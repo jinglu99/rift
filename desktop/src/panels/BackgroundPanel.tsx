@@ -12,11 +12,14 @@ type Where = { device: string; taskId: string };
 export function BackgroundPanel(
   props: Where & {
     entries: BackgroundEntry[];
+    // Key of the command whose output is open, or '' for the list.
+    openKey: string;
+    onOpenKey: (key: string) => void;
     onStop: (toolUseId: string) => void;
     onOpenAgent: (path: string[]) => void;
   },
 ) {
-  const [openKey, setOpenKey] = useState('');
+  const { openKey, onOpenKey } = props;
   const open = props.entries.find(
     (e): e is Extract<BackgroundEntry, { kind: 'step' }> =>
       e.kind === 'step' && e.key === openKey,
@@ -29,7 +32,7 @@ export function BackgroundPanel(
         label={open.label}
         step={open.step}
         onStop={props.onStop}
-        onBack={() => setOpenKey('')}
+        onBack={() => onOpenKey('')}
       />
     );
   if (props.entries.length === 0)
@@ -46,11 +49,9 @@ export function BackgroundPanel(
           <div key={e.key} className="brow">
             <button
               className="arow"
-              onClick={() =>
-                e.kind === 'step'
-                  ? setOpenKey(e.key)
               title={e.label}
-                  : props.onOpenAgent(e.path)
+              onClick={() =>
+                e.kind === 'step' ? onOpenKey(e.key) : props.onOpenAgent(e.path)
               }
             >
               <Icon name={e.kind === 'step' ? 'terminal' : 'bot'} />
