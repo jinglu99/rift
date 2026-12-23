@@ -1,4 +1,4 @@
-import type { Block } from './state';
+import { type AgentCard, type Block, isLive } from './state';
 import type { Event } from './types';
 
 // TurnEnd is how one turn ended: a turn runs from the message (or init script) that started it
@@ -86,4 +86,28 @@ export function turnEnds(
     if (last !== undefined && !out.has(last)) out.set(last, t);
   }
   return out;
+}
+
+// endedSteps lists the groups of steps whose turn is over, so that what the reader opened in them
+// folds. Everything up to the newest turn end is over; a group counts by its newest step, so one
+// the agent goes on with afterwards belongs to the turn that is still running.
+export function endedSteps(items: Block[], ended: TurnEnd[]): Set<string> {
+  const last = ended[ended.length - 1]?.endSeq ?? -1;
+  return new Set(
+    items.flatMap((b) => {
+      if (b.kind !== 'steps') return [];
+      const newest = Math.max(...b.steps.map((s) => Number(s.key)));
+      return newest <= last ? [b.key] : [];
+    }),
+  );
+}
+
+// agentStepsEnded is endedSteps for a sub-agent's conversation: its steps end with the sub-agent,
+// which may outlive the turn that started it.
+export function agentStepsEnded(card: AgentCard): Set<string> {
+  return new Set(
+    isLive(card.state)
+      ? []
+      : card.items.flatMap((b) => (b.kind === 'steps' ? [b.key] : [])),
+  );
 }

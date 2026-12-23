@@ -38,7 +38,13 @@ import {
   fullTime,
   modeName,
 } from '../../shared/format';
-import { type TurnEnd, turnEnds, turnTimes } from '../../shared/turns';
+import {
+  agentStepsEnded,
+  endedSteps,
+  type TurnEnd,
+  turnEnds,
+  turnTimes,
+} from '../../shared/turns';
 import { AskCard, AskStepBody } from './AskCard';
 import { ContextMeter } from './ContextMeter';
 import {
@@ -267,20 +273,33 @@ function StepActions(props: {
   );
 }
 
+// useFoldOnEnd closes a <details> once the turn or sub-agent behind its steps is over; what the
+// reader opens after that stays open.
+function useFoldOnEnd(ended?: boolean) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  useLayoutEffect(() => {
+    if (ended) ref.current?.removeAttribute('open');
+  }, [ended]);
+  return ref;
+}
+
 function StepRow({
   step,
+  ended,
   workdir,
   onStep,
 }: {
   step: Step;
+  ended?: boolean;
   workdir: string;
   onStep: OnStep;
 }) {
+  const ref = useFoldOnEnd(ended);
   const media = useContext(StepMedia);
   const command = step.tool === 'Bash' ? String(step.input.command ?? '') : '';
   if (step.tool === askTool || step.tool === planTool)
     return (
-      <details className="tool">
+      <details className="tool" ref={ref}>
         <summary>
           <Icon name="tool" />
           <span className="n grow">
@@ -297,7 +316,7 @@ function StepRow({
       </details>
     );
   return (
-    <details className="tool">
+    <details className="tool" ref={ref}>
       <summary>
         <Icon name={toolIcon(step.tool)} />
         <span className="n grow">
@@ -342,20 +361,30 @@ function StepRow({
 // StepsRow folds consecutive tool calls into one line; a lone step is shown as itself.
 function StepsRow({
   steps,
+  ended,
   workdir,
   onStep,
 }: {
   steps: Step[];
+  ended?: boolean;
   workdir: string;
   onStep: OnStep;
 }) {
+  const ref = useFoldOnEnd(ended);
   if (steps.length === 1)
-    return <StepRow step={steps[0]} workdir={workdir} onStep={onStep} />;
+    return (
+      <StepRow
+        step={steps[0]}
+        ended={ended}
+        workdir={workdir}
+        onStep={onStep}
+      />
+    );
   const current = steps[steps.length - 1];
   const tools = new Set(steps.map((s) => s.tool));
   const live = steps.filter((s) => isLive(s.state)).length;
   return (
-    <details className="tool tool-group">
+    <details className="tool tool-group" ref={ref}>
       <summary>
         <Icon name={tools.size === 1 ? toolIcon(current.tool) : 'tool'} />
         <span className="n grow">
@@ -373,7 +402,13 @@ function StepsRow({
       </summary>
       <div className="sub">
         {steps.map((s) => (
-          <StepRow key={s.key} step={s} workdir={workdir} onStep={onStep} />
+          <StepRow
+            key={s.key}
+            step={s}
+            ended={ended}
+            workdir={workdir}
+            onStep={onStep}
+          />
         ))}
       </div>
     </details>
@@ -586,6 +621,8 @@ type BlocksProps = {
   // Only the main conversation passes these: when each message was sent and where each turn ended.
   times?: Map<string, string>;
   ends?: Map<string, TurnEnd>;
+  // Groups of steps whose turn or sub-agent is over, so that what the reader opened in them folds.
+  ended?: Set<string>;
   // onFork offers a fork at each turn end; forkBlocked says why the whole task cannot fork.
   onFork?: (seq: number) => void;
   forkBlocked?: string;
@@ -673,6 +710,7 @@ function BlockView({
   onOpen,
   onStep,
   times,
+  ended,
 }: BlocksProps & { b: Block; now: Date }) {
   switch (b.kind) {
     case 'user': {
@@ -729,6 +767,7 @@ function BlockView({
         <StepsRow
           key={b.key}
           steps={b.steps}
+          ended={ended?.has(b.key)}
           workdir={workdir}
           onStep={onStep}
         />
@@ -766,6 +805,7 @@ export function AgentDetail(props: {
   onBack: () => void;
 }) {
   const { card, workdir } = props;
+  const ended = useMemo(() => agentStepsEnded(card), [card]);
   const now = isLive(card.state) ? currentStep(card.items) : null;
   const feedRef = useRef<HTMLDivElement>(null);
   const follow = useFollow(feedRef, card, card.key);
@@ -797,6 +837,7 @@ export function AgentDetail(props: {
         )}
         <Blocks
           items={card.items}
+          ended={ended}
           workdir={workdir}
           onOpen={props.onOpen}
           onStep={props.onStep}
@@ -902,6 +943,7 @@ export function TaskView(props: {
   const items = useMemo(() => conversation(events), [events]);
   const turns = useMemo(() => turnTimes(events), [events]);
   const ends = useMemo(() => turnEnds(items, turns.ended), [items, turns]);
+  const ended = useMemo(() => endedSteps(items, turns.ended), [items, turns]);
   const sentAt = useMemo(
     () => new Map(events.map((e) => [String(e.seq), e.ts])),
     [events],
@@ -1379,6 +1421,7 @@ export function TaskView(props: {
                       onStep={onStep}
                       times={sentAt}
                       ends={ends}
+                      ended={ended}
                       onFork={askFork}
                       forkBlocked={forkBlocked}
                     />

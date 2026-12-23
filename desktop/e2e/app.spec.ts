@@ -99,11 +99,18 @@ test('new task waits for approval, ⌘↵ approves, and it finishes', async () =
   // After the reload the list holds only snapshots; opening the task loads the request it waits on.
   await expect(page.getByRole('region', { name: '权限确认' })).toBeVisible();
 
+  // A step opened while its turn waits for approval folds again once the turn is over.
+  const row = page.getByText('运行 go test ./...');
+  await row.click();
+  await expect(page.locator('pre.full')).toBeVisible();
+
   await page.keyboard.press('Meta+Enter');
   await expect(dock).toHaveCount(0);
   await expect(dir.locator('.ic.done')).toHaveCount(1);
   await expect(needsMe).toHaveCount(0);
-  await page.getByText('运行 go test ./...').click();
+  await expect(page.locator('pre.full')).toBeHidden();
+  await expect(page.getByText('ok: go test ./...')).toBeHidden();
+  await row.click();
   await expect(page.getByText('ok: go test ./...')).toBeVisible();
 });
 
@@ -257,6 +264,38 @@ test('folds steps, shows a sub-agent as a card and renders Markdown', async () =
     'aria-selected',
     'true',
   );
+});
+
+test('steps opened while the agent works fold when its turn ends; opened later, they stay open', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '[[steps 8000]]');
+
+  const summary = page.getByText('运行了 2 条命令，读取 1 个文件');
+  const vet = page.getByText('运行 go vet ./...', { exact: true });
+  const full = page.locator('pre.full', { hasText: '第二行' });
+  await summary.click();
+  await vet.click();
+  await expect(full).toBeVisible();
+  await expect(page.getByText('vet ok')).toBeVisible();
+  // The turn is still running: it has no end yet.
+  await expect(page.locator('.turn-end')).toHaveCount(0);
+
+  // The fake agent waits 8 seconds before it replies, longer than an expectation waits by default.
+  await expect(page.locator('.turn-end')).toHaveCount(1, { timeout: 15_000 });
+  await expect(page.locator('.say strong', { hasText: 'vet' })).toBeVisible();
+  await expect(full).toBeHidden();
+  await expect(page.getByText('vet ok')).toBeHidden();
+  await expect(vet).toBeHidden();
+
+  // Opened after the turn, the group stays open through the next one.
+  await summary.click();
+  await vet.click();
+  await expect(full).toBeVisible();
+  await page.getByLabel('消息').fill('[[steps]]');
+  await page.getByLabel('消息').press('Enter');
+  await expect(page.locator('.turn-end')).toHaveCount(2);
+  await expect(full.first()).toBeVisible();
 });
 
 test('opens nested sub-agents in the drawer and marks a failed result', async () => {

@@ -13,6 +13,7 @@ import {
   retryNotice,
   taskKey,
 } from '@shared/state';
+import { endedSteps, turnTimes } from '@shared/turns';
 import type { PermissionDecisionRequest } from '@shared/types';
 import { router } from 'expo-router';
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
@@ -89,6 +90,8 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
   }, [readable, openHistory, device, id]);
   const loading = history(device, id);
   const items = useMemo(() => conversation(events ?? []), [events]);
+  const turns = useMemo(() => turnTimes(events ?? []), [events]);
+  const ended = useMemo(() => endedSteps(items, turns.ended), [items, turns]);
   const pending = useMemo(() => pendingRequests(events ?? []), [events]);
   const ask = pending[0];
   const queue = useMemo(() => queueOf(events ?? []), [events]);
@@ -251,6 +254,7 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
               )}
               <Blocks
                 items={items}
+                ended={ended}
                 workdir={task.workdir}
                 onOpenAgent={(k) => router.push(agentHref(device, id, [k]))}
                 onStep={step.run}

@@ -6,6 +6,7 @@ import {
   taskKey,
   toolLabel,
 } from '@shared/state';
+import { agentStepsEnded } from '@shared/turns';
 import { router } from 'expo-router';
 import { type ComponentRef, useEffect, useMemo, useRef } from 'react';
 import {
@@ -46,6 +47,10 @@ export function AgentDetail(props: {
   const loading = history(device, id);
   const items = useMemo(() => conversation(events ?? []), [events]);
   const card = findAgent(items, path);
+  const ended = useMemo(
+    () => (card ? agentStepsEnded(card) : undefined),
+    [card],
+  );
   const step = useStepAction(device, id);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const atBottom = useRef(true);
@@ -129,6 +134,7 @@ export function AgentDetail(props: {
           )}
           <Blocks
             items={card.items}
+            ended={ended}
             workdir={workdir}
             onOpenAgent={(k) =>
               router.push(agentHref(device, id, [...path, k]))

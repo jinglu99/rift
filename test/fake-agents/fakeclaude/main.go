@@ -26,7 +26,7 @@
 //	[[enterplan]]       calls EnterPlanMode; with a PreToolUse hook registered for it the hook is asked first and an "ask"
 //	                    answer turns into a can_use_tool request, without one it enters plan mode at once (as Claude does)
 //	[[think]]           thinks out loud in four slow deltas (800ms apart), closes the thinking block, then replies
-//	[[steps]]           runs a few tools without asking, then replies in Markdown
+//	[[steps [ms]]]      runs a few tools without asking, waits <ms> after them, then replies in Markdown
 //	[[subagent]]        runs an Agent call whose sub-agent runs a command and reports back
 //	[[nested]]          runs a sub-agent that starts its own sub-agent, which fails
 //	[[image_result <kinds>]]
@@ -836,10 +836,18 @@ func (f *fake) turn(text string) {
 		f.emit(map[string]any{"type": "assistant", "session_id": f.session, "parent_tool_use_id": nil,
 			"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "thinking", "thinking": strings.Join(parts, ""), "signature": "sig"}}}})
 		f.reply("想好了：查询从下一条开始")
-	case text == "[[steps]]":
+	case text == "[[steps]]", strings.HasPrefix(text, "[[steps "):
 		f.quietTool("", "Bash", map[string]any{"command": "go vet ./...\necho 第二行"}, "vet ok")
 		f.quietTool("", "Bash", map[string]any{"command": "go test ./..."}, "ok  rift/internal")
 		f.quietTool("", "Read", map[string]any{"file_path": "README.md"}, "# Rift")
+		if ms, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(text, "[[steps "), "]]")); err == nil && ms > 0 {
+			select {
+			case <-f.interrupt:
+				f.result(true, "", "error_during_execution")
+				return
+			case <-time.After(time.Duration(ms) * time.Millisecond):
+			}
+		}
 		f.reply("检查完了：\n\n- **vet** 通过\n- 测试 `go test` 通过")
 	case text == "[[subagent]]":
 		agent := f.nextToolID()

@@ -1,6 +1,6 @@
 # 开发决策记录
 
-> 更新：2026-12-22
+> 更新：2026-12-23
 
 开发过程中做出的技术和工程决策，一条一个文件，作为以后开发的规范。和代码冲突时以这里为准；要推翻某条决策，新写一条并在旧的那条里把状态改为“已被 NNNN 取代”，不删除旧记录。
 
@@ -178,3 +178,4 @@
 | [0128](0128-designs-in-repo.md) | 本项目的画板和设计文档改用 Open Artifacts，不用 Artideck：项目的 `.claude/settings.json` 打开 Open Artifacts 插件、关掉 Artideck 插件；要留下的放在仓库 `design/<类型>/<id>/`（`.agents/open-artifacts/settings.json` 让新作品默认建在这里），直接改、`check` 通过后一起提交，每个 worktree 第一次改前先 `adopt` 登记；不用 Artideck Cloud（修改 0106 第 1、3 条和 0113 的路径，负责人确认） | 生效 |
 | [0129](0129-delete-tasks.md) | 任务和对话可以删除：`DELETE /v1/tasks/{id}`，设备主人和创建者能删，运行中和等你处理的不能删、后台还有命令时再问一次；数据库行、附件、对话文件夹、勾选了的 worktree 和 Rift 文件夹里的 agy 记录一起删，项目文件和 Claude Code 自己的记录不碰；库打开 `secure_delete`；`kept_dirs` 记着留下的目录；事件流加 `removed`、`synced` 两种帧（负责人 2026-12-22 批准设计；0128 被设计稿放回仓库的任务占用） | 生效 |
 | [0130](0130-session-list-and-same-project.md) | 任务列表最上面是“等你处理”和“置顶”，默认按项目分组，可换按设备、不分组和三种排序；几台设备上的项目按 git 仓库认成同一个，认不出按名称，也能手动指定（`Project.repo`、`repo_dir`、`group`）；置顶存在 riftd；搜索可带多个目录并搜到 worktree；归档所有任务由客户端逐个归档（负责人 2026-12-22 批准设计） | 生效 |
+| [0131](0131-fold-steps-when-a-turn-ends.md) | 一轮结束后自动收起这一轮里展开的步骤：只收进行中点开的，出错和中断也算结束，子 agent 的步骤随子 agent 结束才收；判断复用 `turnTimes`，思考过程不在此列（补充 0031） | 生效 |

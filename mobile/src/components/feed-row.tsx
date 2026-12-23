@@ -18,7 +18,7 @@ import {
   type ThinkBlock,
   toolLabel,
 } from '@shared/state';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useLayoutEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -51,6 +51,8 @@ type Ctx = {
   // Opens the sub-agent card with this key, one level below the current conversation.
   onOpenAgent(key: string): void;
   onStep: OnStep;
+  // Groups of steps whose turn or sub-agent is over, so that what the reader opened in them folds.
+  ended?: Set<string>;
 };
 
 // Blocks is a conversation as conversation() folds it: replies, folded steps and sub-agent cards.
@@ -84,7 +86,9 @@ function BlockRow({ block: b, ctx }: { block: Block; ctx: Ctx }) {
         <Text style={[styles.note, { color: c.textTertiary }]}>{b.text}</Text>
       );
     case 'steps':
-      return <StepsRow steps={b.steps} ctx={ctx} />;
+      return (
+        <StepsRow steps={b.steps} ended={!!ctx.ended?.has(b.key)} ctx={ctx} />
+      );
     case 'agent':
       return <AgentRow card={b} ctx={ctx} />;
     case 'init':
@@ -228,11 +232,30 @@ function Head(props: {
   );
 }
 
-// StepsRow folds consecutive tool calls into one line; a lone step is shown as itself.
-function StepsRow({ steps, ctx }: { steps: Step[]; ctx: Ctx }) {
-  const c = usePalette();
+// useFold is the open state of a step row: what the reader opened folds again once the turn or
+// sub-agent behind the steps is over; what they open after that stays open.
+function useFold(ended?: boolean) {
   const [open, setOpen] = useState(false);
-  if (steps.length === 1) return <StepRow step={steps[0]} ctx={ctx} />;
+  useLayoutEffect(() => {
+    if (ended) setOpen(false);
+  }, [ended]);
+  return [open, setOpen] as const;
+}
+
+// StepsRow folds consecutive tool calls into one line; a lone step is shown as itself.
+function StepsRow({
+  steps,
+  ended,
+  ctx,
+}: {
+  steps: Step[];
+  ended?: boolean;
+  ctx: Ctx;
+}) {
+  const c = usePalette();
+  const [open, setOpen] = useFold(ended);
+  if (steps.length === 1)
+    return <StepRow step={steps[0]} ended={ended} ctx={ctx} />;
   const current = steps[steps.length - 1];
   const live = steps.filter((s) => isLive(s.state)).length;
   return (
@@ -259,7 +282,7 @@ function StepsRow({ steps, ctx }: { steps: Step[]; ctx: Ctx }) {
       {open && (
         <View style={[styles.sub, { borderLeftColor: c.separator }]}>
           {steps.map((s) => (
-            <StepRow key={s.key} step={s} ctx={ctx} />
+            <StepRow key={s.key} step={s} ended={ended} ctx={ctx} />
           ))}
         </View>
       )}
@@ -267,9 +290,17 @@ function StepsRow({ steps, ctx }: { steps: Step[]; ctx: Ctx }) {
   );
 }
 
-function StepRow({ step, ctx }: { step: Step; ctx: Ctx }) {
+function StepRow({
+  step,
+  ended,
+  ctx,
+}: {
+  step: Step;
+  ended?: boolean;
+  ctx: Ctx;
+}) {
   const c = usePalette();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useFold(ended);
   const user = step.tool === askTool || step.tool === planTool;
   const diff = editDiff(step.tool, step.input);
   const added = diff?.filter((l) => l.sign === '+').length ?? 0;

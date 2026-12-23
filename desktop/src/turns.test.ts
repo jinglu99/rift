@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { conversation } from '../../shared/state';
-import { turnEnds, turnTimes } from '../../shared/turns';
+import { type AgentCard, conversation } from '../../shared/state';
+import {
+  agentStepsEnded,
+  endedSteps,
+  turnEnds,
+  turnTimes,
+} from '../../shared/turns';
 import type { Event } from '../../shared/types';
 
 let seq = 0;
@@ -174,5 +179,99 @@ describe('turnEnds', () => {
     ];
     const items = conversation(events);
     expect(turnEnds(items, turnTimes(events).ended).size).toBe(0);
+  });
+});
+
+describe('endedSteps', () => {
+  // Two commands in one group, keyed by the first (seq 2).
+  const run = () => [
+    ev('user_message', 0, { text: '检查' }),
+    ev('tool_call', 1, { tool: 'Bash', tool_use_id: 'u1', input: {} }),
+    ev('tool_result', 2, { tool_use_id: 'u1', text: 'ok' }),
+    ev('tool_call', 3, { tool: 'Bash', tool_use_id: 'u2', input: {} }),
+  ];
+  const over = (events: Event[]) => [
+    ...endedSteps(conversation(events), turnTimes(events).ended),
+  ];
+
+  it('lists nothing while the turn runs, also while it waits for an answer', () => {
+    seq = 0;
+    expect(
+      over([
+        ...run(),
+        ev('permission_request', 4, { request_id: 'r2', tool_use_id: 'u2' }),
+      ]),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ['a reply', () => [ev('assistant_text', 5), ev('turn_done', 6)]],
+    ['an interruption', () => [ev('status', 5, { status: 'interrupted' })]],
+    [
+      'an error',
+      () => [
+        ev('error', 5, { text: '坏了' }),
+        ev('status', 6, { status: 'error' }),
+      ],
+    ],
+  ] as const)('ends the steps of a turn that ended with %s', (_, ending) => {
+    seq = 0;
+    expect(over([...run(), ...ending()])).toEqual(['2']);
+  });
+
+  it('keeps the steps of earlier turns ended and those of the running turn open', () => {
+    seq = 0;
+    expect(
+      over([
+        ...run(),
+        ev('turn_done', 5),
+        ev('user_message', 10, { text: '再查' }),
+        ev('tool_call', 11, { tool: 'Read', tool_use_id: 'u3', input: {} }),
+      ]),
+    ).toEqual(['2']);
+  });
+
+  it('counts a group by its newest step, so one the agent adds to is still open', () => {
+    seq = 0;
+    expect(
+      over([
+        ...run(),
+        ev('turn_done', 5),
+        ev('tool_call', 6, { tool: 'Read', tool_use_id: 'u3', input: {} }),
+      ]),
+    ).toEqual([]);
+  });
+});
+
+describe('agentStepsEnded', () => {
+  it('ends the steps of a sub-agent with the sub-agent, after the main turn', () => {
+    seq = 0;
+    const events = [
+      ev('tool_call', 0, {
+        tool: 'Agent',
+        tool_use_id: 'a1',
+        input: { description: '后台检查' },
+      }),
+      ev('task_started', 1, { tool_use_id: 'a1', background: true }),
+      ev('tool_result', 2, { tool_use_id: 'a1', text: '已在后台启动' }),
+      ev('tool_call', 3, {
+        tool: 'Bash',
+        tool_use_id: 's1',
+        input: {},
+        parent_tool_use_id: 'a1',
+      }),
+      ev('turn_done', 4),
+    ];
+    const card = (list: Event[]) => conversation(list)[0] as AgentCard;
+    expect(card(events).state).toBe('background');
+    expect([...agentStepsEnded(card(events))]).toEqual([]);
+    const ended = card([
+      ...events,
+      ev('task_finished', 5, {
+        tool_use_id: 'a1',
+        step_status: 'completed',
+      }),
+    ]);
+    expect([...agentStepsEnded(ended)]).toEqual(['4']);
   });
 });

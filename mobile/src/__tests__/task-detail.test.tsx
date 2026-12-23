@@ -694,6 +694,117 @@ describe('folded conversation', () => {
     expect(screen.getByText('1 个运行中')).toBeOnTheScreen();
   });
 
+  it('folds the steps opened during a turn once it ends, and keeps what is opened after', async () => {
+    const f = await running([
+      { type: 'user_message', text: '查一下' },
+      {
+        type: 'tool_call',
+        tool: 'Read',
+        tool_use_id: 'u1',
+        input: { file_path: '/w/a.go' },
+      },
+      { type: 'tool_result', tool_use_id: 'u1', text: 'package a' },
+      {
+        type: 'tool_call',
+        tool: 'Bash',
+        tool_use_id: 'u2',
+        input: { command: 'go test' },
+      },
+    ]);
+    const send = (events: Partial<Event>[]) =>
+      act(async () => {
+        for (const e of events) f.emit('nA', { kind: 'event', event: ev(e) });
+      });
+    // While the turn runs, the group shows the step it is on.
+    expect(screen.getByText('运行 go test')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('运行 go test'));
+    await fireEvent.press(screen.getByText('读取 a.go'));
+    expect(screen.getByText('package a')).toBeOnTheScreen();
+
+    await send([
+      { type: 'tool_result', tool_use_id: 'u2', text: 'ok' },
+      { type: 'assistant_text', text: '都通过了' },
+      { type: 'turn_done' },
+    ]);
+    expect(screen.getByText('都通过了')).toBeOnTheScreen();
+    expect(screen.queryByText('package a')).toBeNull();
+    expect(screen.queryByText('读取 a.go')).toBeNull();
+    expect(
+      screen.getByText('运行了 1 条命令，读取 1 个文件'),
+    ).toBeOnTheScreen();
+
+    // Opened after the turn, it stays open through the next one.
+    await fireEvent.press(screen.getByText('运行了 1 条命令，读取 1 个文件'));
+    await fireEvent.press(screen.getByText('读取 a.go'));
+    expect(screen.getByText('package a')).toBeOnTheScreen();
+    await send([
+      { type: 'user_message', text: '再跑一遍' },
+      { type: 'assistant_text', text: '这就跑' },
+      { type: 'turn_done' },
+    ]);
+    expect(screen.getByText('这就跑')).toBeOnTheScreen();
+    expect(screen.getByText('package a')).toBeOnTheScreen();
+  });
+
+  it('folds a single step that was opened during the turn', async () => {
+    const f = await running([
+      { type: 'user_message', text: '查一下' },
+      {
+        type: 'tool_call',
+        tool: 'Bash',
+        tool_use_id: 'u1',
+        input: { command: 'go test ./...\n  -count=1' },
+      },
+    ]);
+    await fireEvent.press(screen.getByText('运行 go test ./...'));
+    expect(screen.getByText(/-count=1/)).toBeOnTheScreen();
+    await act(async () =>
+      f.emit('nA', { kind: 'event', event: ev({ type: 'turn_done' }) }),
+    );
+    expect(screen.queryByText(/-count=1/)).toBeNull();
+    expect(screen.getByText('运行 go test ./...')).toBeOnTheScreen();
+  });
+
+  it('folds the steps of a sub-agent when it hands back its result', async () => {
+    const f = await running([
+      {
+        type: 'tool_call',
+        tool: 'Agent',
+        tool_use_id: 'a1',
+        input: { description: '查日志', prompt: '找出超时的原因' },
+      },
+      {
+        type: 'tool_call',
+        tool: 'Grep',
+        tool_use_id: 'g1',
+        parent_tool_use_id: 'a1',
+        input: { pattern: 'timeout' },
+      },
+    ]);
+    await fireEvent.press(screen.getByText('子 agent · 查日志'));
+    expect(screen).toHavePathname('/agent/nA/t1');
+    await act(async () =>
+      f.emit('nA', {
+        kind: 'event',
+        event: ev({
+          type: 'tool_result',
+          tool_use_id: 'g1',
+          text: 'hub.go:12',
+        }),
+      }),
+    );
+    await fireEvent.press(screen.getByText('搜索 timeout'));
+    expect(screen.getByText('hub.go:12')).toBeOnTheScreen();
+    await act(async () =>
+      f.emit('nA', {
+        kind: 'event',
+        event: ev({ type: 'tool_result', tool_use_id: 'a1', text: '是 DNS' }),
+      }),
+    );
+    expect(screen.getByLabelText('结果')).toBeOnTheScreen();
+    expect(screen.queryByText('hub.go:12')).toBeNull();
+  });
+
   it('opens a sub-agent with its instructions, steps and result, and nested ones below it', async () => {
     const f = await running([
       {
