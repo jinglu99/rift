@@ -233,6 +233,10 @@ func (w *Watcher) change(ctx context.Context, device string, t protocol.Task) (C
 		if err != nil || made.Before(w.since) {
 			return Change{}, false
 		}
+		// A fork starts out idle without having done anything.
+		if t.ForkedFromTaskID != "" && t.Status == protocol.TaskIdle {
+			return Change{}, false
+		}
 	}
 	project := t.WorktreeOf
 	if project == "" {

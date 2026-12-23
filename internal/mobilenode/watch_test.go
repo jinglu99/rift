@@ -117,9 +117,14 @@ func TestWatchTellsOfChangesOnly(t *testing.T) {
 	s.task("b", protocol.TaskWaiting, 7, before)
 	s.task("b", protocol.TaskError, 9, before, func(x *protocol.Task) { x.LastError = "密钥 sk-1 无效" })
 	s.task("c", protocol.TaskIdle, 3, later)
+	// A fork starts out idle, with nothing done.
+	fork := func(x *protocol.Task) { x.ForkedFromTaskID = "c" }
+	s.task("f", protocol.TaskIdle, 3, later, fork)
 	s.task("b", protocol.TaskRunning, 10, before)
 	s.task("b", protocol.TaskInterrupted, 11, before)
-	want := []string{"d1/b 任务 b：等你处理", "d1/b 任务 b：出错了", "d1/c 任务 c：已完成"}
+	s.task("f", protocol.TaskRunning, 4, later, fork)
+	s.task("f", protocol.TaskIdle, 5, later, fork)
+	want := []string{"d1/b 任务 b：等你处理", "d1/b 任务 b：出错了", "d1/c 任务 c：已完成", "d1/f 任务 f：已完成"}
 	if got := s.heard(t); !slices.Equal(got, want) {
 		t.Fatalf("told %q, want %q", got, want)
 	}

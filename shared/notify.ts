@@ -60,7 +60,9 @@ export class StatusWatcher {
     if (old && old.seq > n.task.last_seq) return null;
     this.last.set(key, { status: n.task.status, seq: n.task.last_seq });
     const fresh = Date.parse(n.task.created_at) >= this.startedAt;
-    const prev = old?.status ?? (fresh ? 'running' : undefined);
+    // A fork starts out idle without having done anything.
+    const first = n.task.forked_from_task_id ? 'idle' : 'running';
+    const prev = old?.status ?? (fresh ? first : undefined);
     return noteFor(prev, { ...n.task, device: n.device, key }, ctx);
   }
 }

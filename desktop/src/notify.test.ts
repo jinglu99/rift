@@ -187,6 +187,17 @@ describe('StatusWatcher', () => {
     expect(w.see(n, ctx())?.body).toBe('等你处理');
   });
 
+  it('says nothing of a fork until it has done something of its own', () => {
+    const w = new StatusWatcher(started);
+    const fork = (status: TaskStatus, seq: number) => {
+      const n = notice(status, seq, '2026-12-15T10:00:01Z');
+      return { ...n, task: { ...n.task, forked_from_task_id: 't0' } };
+    };
+    expect(w.see(fork('idle', 5), ctx())).toBeNull();
+    expect(w.see(fork('running', 6), ctx())).toBeNull();
+    expect(w.see(fork('idle', 7), ctx())?.body).toBe('已完成');
+  });
+
   it('ignores a replayed snapshot older than one already seen', () => {
     const w = new StatusWatcher(started);
     w.see(notice('running', 4), ctx());
