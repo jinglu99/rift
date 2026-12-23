@@ -1,5 +1,6 @@
 import { askTool, enterPlanTool, planTool } from './ask';
 import type { Connection, DeviceNotice } from './notice';
+import { rewoundText } from './rewind';
 import type {
   Answers,
   AttachmentRef,
@@ -274,6 +275,9 @@ export function feed(events: Event[]): FeedItem[] {
       case 'forked':
         items.push({ kind: 'note', key: key(e), text: forkedNote(e, turns) });
         break;
+      case 'rewound':
+        items.push({ kind: 'note', key: key(e), text: rewoundText(e) });
+        break;
       case 'notice':
         items.push({ kind: 'note', key: key(e), text: e.text ?? '' });
         break;
@@ -385,8 +389,17 @@ export type StepGroup = {
   rows: (Step | ThinkBlock)[];
 };
 
+// RewoundBlock stands in for a rewind; with conversation it closes the turns it went back on, which may be shown.
+export type RewoundBlock = {
+  kind: 'rewound';
+  key: string;
+  text: string;
+  conversation: boolean;
+};
+
 export type Block =
   | Exclude<FeedItem, { kind: 'tool' }>
+  | RewoundBlock
   | ThinkBlock
   | StepGroup
   | AgentCard
@@ -676,6 +689,15 @@ export function conversation(events: Event[]): Block[] {
           kind: 'note',
           key: key(e),
           text: forkedNote(e, turns),
+        });
+        break;
+      case 'rewound':
+        endTurn();
+        main.items.push({
+          kind: 'rewound',
+          key: key(e),
+          text: rewoundText(e),
+          conversation: !!e.rewind?.conversation,
         });
         break;
       case 'notice':

@@ -89,15 +89,15 @@ func BuildEnv(base []string, spec agent.SessionSpec) ([]string, error) {
 				return nil, fmt.Errorf("OAuth 订阅模式禁止设置 %s", k)
 			}
 		}
-		out := make([]string, 0, len(base)+len(spec.Env))
+		out := make([]string, 0, len(base)+len(spec.Env)+1)
 		for _, kv := range base {
 			k, _, _ := strings.Cut(kv, "=")
-			if strings.EqualFold(k, "ANTHROPIC_BASE_URL") {
+			if strings.EqualFold(k, "ANTHROPIC_BASE_URL") || k == checkpointEnv {
 				continue
 			}
 			out = append(out, kv)
 		}
-		return append(out, spec.Env...), nil
+		return append(append(out, spec.Env...), checkpointEnv+"=1"), nil
 	}
 	overrides := map[string]string{}
 	for _, kv := range spec.Env {
@@ -116,7 +116,7 @@ func BuildEnv(base []string, spec agent.SessionSpec) ([]string, error) {
 		// Either would let Claude Code send the user's own login to the provider's endpoint.
 		case "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN":
 			continue
-		case providerKeyEnv:
+		case providerKeyEnv, checkpointEnv:
 			continue
 		}
 		if _, replaced := overrides[strings.ToUpper(k)]; replaced {
@@ -131,8 +131,12 @@ func BuildEnv(base []string, spec agent.SessionSpec) ([]string, error) {
 		}
 		out = append(out, kv)
 	}
-	return out, nil
+	return append(out, checkpointEnv+"=1"), nil
 }
+
+// checkpointEnv makes Claude Code back up each file before its edit and write tools change it, so rewind_files can put
+// the files back to how they were at a user message.
+const checkpointEnv = "CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING"
 
 // providerKeyEnv carries a provider run's key to the apiKeyHelper set in settingsJSON.
 const providerKeyEnv = "RIFT_PROVIDER_API_KEY"
@@ -629,8 +633,56 @@ func (s *session) Send(ctx context.Context, in agent.UserInput) error {
 	if err != nil {
 		return err
 	}
-	return s.write(map[string]any{"type": "user", "session_id": "", "parent_tool_use_id": nil,
-		"message": map[string]any{"role": "user", "content": content}})
+	msg := map[string]any{"type": "user", "session_id": "", "parent_tool_use_id": nil,
+		"message": map[string]any{"role": "user", "content": content}}
+	// Claude Code keeps the message, and the file checkpoint taken for it, under this uuid.
+	if in.ID != "" {
+		msg["uuid"] = in.ID
+	}
+	return s.write(msg)
+}
+
+func (s *session) RewindFiles(ctx context.Context, userMsgID string, dryRun bool) (agent.FileRewind, error) {
+	extra := map[string]any{"user_message_id": userMsgID}
+	if dryRun {
+		extra["dry_run"] = true
+	}
+	raw, err := s.request(ctx, "rewind_files", extra)
+	if err != nil {
+		var refused *agent.RefusedError
+		if errors.As(err, &refused) {
+			return agent.FileRewind{Reason: rewindReason(refused.Msg)}, nil
+		}
+		return agent.FileRewind{}, err
+	}
+	var r struct {
+		CanRewind    bool     `json:"canRewind"`
+		Error        string   `json:"error"`
+		FilesChanged []string `json:"filesChanged"`
+		Insertions   int      `json:"insertions"`
+		Deletions    int      `json:"deletions"`
+	}
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return agent.FileRewind{}, fmt.Errorf("decode rewind_files: %w", err)
+	}
+	out := agent.FileRewind{CanRewind: r.CanRewind, Files: r.FilesChanged, Insertions: r.Insertions, Deletions: r.Deletions}
+	if !r.CanRewind {
+		out.Reason = rewindReason(r.Error)
+	}
+	return out, nil
+}
+
+// rewindReason says in the user's words why Claude Code cannot put the files back.
+func rewindReason(msg string) string {
+	switch {
+	case strings.Contains(msg, "not enabled"):
+		return "Claude Code 没有打开文件快照"
+	case strings.Contains(msg, "No file checkpoint"):
+		return "Claude Code 没有这条消息的文件快照"
+	case msg == "":
+		return "Claude Code 不能恢复这些文件"
+	}
+	return "Claude Code 不能恢复这些文件：" + msg
 }
 
 // buildUserContent encodes plain text as a string and multimodal turns as Anthropic content blocks.

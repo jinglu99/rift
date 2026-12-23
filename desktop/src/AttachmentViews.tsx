@@ -76,6 +76,24 @@ export function useDraftAttachments(
     setDrafts((list) => dropSent(list, ids));
   }, []);
 
+  // addRefs puts attachments the task already has back on the draft, as a rewound message had them.
+  const addRefs = useCallback((refs: AttachmentRef[]) => {
+    setDrafts((list) => [
+      ...list,
+      ...refs
+        .filter((r) => !list.some((d) => d.ref?.id === r.id))
+        .map((r) => ({
+          localId: `ref-${r.id}`,
+          name: r.name,
+          size: r.size,
+          mime: r.mime,
+          kind: r.kind,
+          status: 'ready' as const,
+          ref: r,
+        })),
+    ]);
+  }, []);
+
   const addFiles = useCallback(
     async (files: File[]) => {
       if (files.length === 0) return;
@@ -262,6 +280,7 @@ export function useDraftAttachments(
     addFiles,
     remove,
     removeSent,
+    addRefs,
     reset,
     onPaste,
     dragProps,

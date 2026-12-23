@@ -98,6 +98,8 @@ import { TitleEditor } from './TitleEditor';
 import { newId } from './uuid';
 import { useTaskGit, Workplace } from './Workplace';
 import { ForkDialog } from './ForkDialog';
+import { RewindDialog, type RewindKind } from './RewindDialog';
+import { hiddenSeqs, rewindTargets, visibleEvents } from '../../shared/rewind';
 import { reviewFiles } from '../../shared/review';
 import type { TaskHistory } from './history';
 import {
@@ -790,6 +792,15 @@ type BlocksProps = {
   // onFork offers a fork at each turn end; forkBlocked says why the whole task cannot fork.
   onFork?: (seq: number) => void;
   forkBlocked?: string;
+  // onRewind offers going back to each message in rewindable; rewindBlocked says why the task cannot now.
+  onRewind?: (seq: number) => void;
+  rewindable?: ReadonlySet<string>;
+  rewindBlocked?: string;
+  // hidden are the events rewinds went back on, here only because they are shown: no fork or rewind from them.
+  hidden?: ReadonlySet<number>;
+  // shown are the rewinds whose turns are on view; onToggleRewound shows or folds them again.
+  shown?: ReadonlySet<number>;
+  onToggleRewound?: (seq: number) => void;
 };
 
 export function Blocks(props: BlocksProps) {
@@ -813,7 +824,11 @@ export function Blocks(props: BlocksProps) {
         end={end}
         now={now}
         onFork={props.onFork}
-        forkBlocked={props.forkBlocked}
+        forkBlocked={
+          props.hidden?.has(end.endSeq)
+            ? '这一轮已经回退掉了，不能从这里分叉'
+            : props.forkBlocked
+        }
       />,
     ];
   });
@@ -885,11 +900,19 @@ function BlockView({
   ended,
   recent,
   newest,
+  onRewind,
+  rewindable,
+  rewindBlocked,
+  hidden,
+  shown,
+  onToggleRewound,
 }: BlocksProps & { b: Block; newest?: Block; now: Date }) {
   switch (b.kind) {
     case 'user': {
       const ts = times?.get(b.key) ?? '';
       const at = clockTime(ts, now);
+      const rewind =
+        onRewind && rewindable?.has(b.key) && !hidden?.has(Number(b.key));
       return (
         <div
           key={b.key}
@@ -897,9 +920,25 @@ function BlockView({
           data-key={b.key}
           title={fullTime(ts) || undefined}
         >
-          {at && (
-            <span className="me-time" aria-hidden>
-              {at}
+          {(at || rewind) && (
+            <span className="me-side">
+              {rewind && (
+                <button
+                  className="me-rewind"
+                  aria-label="回退到这条消息之前"
+                  title={rewindBlocked ?? '回退到这条消息发出之前'}
+                  disabled={rewindBlocked !== undefined}
+                  onClick={() => onRewind(Number(b.key))}
+                >
+                  <Icon name="rewind" size={12} />
+                  回退
+                </button>
+              )}
+              {at && (
+                <span className="me-time" aria-hidden>
+                  {at}
+                </span>
+              )}
             </span>
           )}
           {b.attachments &&
@@ -936,6 +975,23 @@ function BlockView({
           {b.text}
         </div>
       );
+    case 'rewound': {
+      const open = shown?.has(Number(b.key));
+      return (
+        <div key={b.key} className="note rewound" data-key={b.key}>
+          {b.text}
+          {b.conversation && onToggleRewound && (
+            <button
+              className="turn-fork"
+              aria-expanded={open}
+              onClick={() => onToggleRewound(Number(b.key))}
+            >
+              {open ? '收起' : '显示'}
+            </button>
+          )}
+        </div>
+      );
+    }
     // A thought may turn into the first row of a group; as one of its own it keeps its place and stays open.
     case 'think':
     case 'steps':
@@ -1146,8 +1202,22 @@ export function TaskView(props: {
   const [forkAt, setForkAt] = useState<number | null>(null);
   const [forking, setForking] = useState(false);
   const [forkErr, setForkErr] = useState('');
-  const items = useMemo(() => conversation(events), [events]);
-  const turns = useMemo(() => turnTimes(events), [events]);
+  // rewindAt is the user_message seq the rewind dialog asks about; shown are the rewinds whose turns are on view.
+  const [rewindAt, setRewindAt] = useState<number | null>(null);
+  const [rewinding, setRewinding] = useState(false);
+  const [rewindErr, setRewindErr] = useState('');
+  const [unfolded, setUnfolded] = useState<ReadonlySet<number>>(new Set());
+  const visible = useMemo(
+    () => visibleEvents(events, unfolded),
+    [events, unfolded],
+  );
+  const hidden = useMemo(() => hiddenSeqs(events), [events]);
+  const rewindable = useMemo(
+    () => rewindTargets(visibleEvents(events)),
+    [events],
+  );
+  const items = useMemo(() => conversation(visible), [visible]);
+  const turns = useMemo(() => turnTimes(visible), [visible]);
   const ends = useMemo(() => turnEnds(items, turns.ended), [items, turns]);
   const ended = useMemo(() => endedSteps(items, turns.ended), [items, turns]);
   const recent = useMemo(() => recentRows(items, turns), [items, turns]);
@@ -1271,6 +1341,8 @@ export function TaskView(props: {
   useEffect(() => {
     setText('');
     setError('');
+    setRewindAt(null);
+    setUnfolded(new Set());
     setAgentPath([]);
     setBackgroundKey('');
     setDetailKey(null);
@@ -1538,6 +1610,39 @@ export function TaskView(props: {
   // A chat's fork shares its folder, as /branch does, so there is nothing to ask.
   const askFork = (seq: number) =>
     task.chat ? void fork(seq) : setForkAt(seq);
+  const rewindBlocked =
+    task.agent !== 'claude-code' || task.agent_device_id
+      ? '只有在这台设备上运行的 Claude Code 任务能回退'
+      : !online
+        ? '连不上任务所在的设备'
+        : active || firstPending
+          ? '任务正在运行，等这一轮结束再回退'
+          : undefined;
+  const toggleRewound = (seq: number) =>
+    setUnfolded((s) => {
+      const next = new Set(s);
+      if (!next.delete(seq)) next.add(seq);
+      return next;
+    });
+  const rewind = async (seq: number, kind: RewindKind) => {
+    setRewinding(true);
+    setRewindErr('');
+    const talk = kind !== 'code';
+    const r = await window.rift.rewind(task.device, task.id, {
+      at_seq: seq,
+      conversation: talk,
+      code: kind !== 'conversation',
+    });
+    setRewinding(false);
+    if (!r.ok) return setRewindErr(r.error);
+    setRewindAt(null);
+    if (!talk) return;
+    // The message goes back into the composer, to be changed and sent again.
+    const msg = events.find((e) => e.seq === seq);
+    setText(msg?.text ?? '');
+    if (msg?.attachments?.length) att.addRefs(msg.attachments);
+    inputRef.current?.focus();
+  };
   const fork = async (seq: number, worktree?: ForkWorktree) => {
     setForking(true);
     setForkErr('');
@@ -1716,6 +1821,15 @@ export function TaskView(props: {
                         recent={recent}
                         onFork={askFork}
                         forkBlocked={forkBlocked}
+                        onRewind={(seq) => {
+                          setRewindErr('');
+                          setRewindAt(seq);
+                        }}
+                        rewindable={rewindable}
+                        rewindBlocked={rewindBlocked}
+                        hidden={hidden}
+                        shown={unfolded}
+                        onToggleRewound={toggleRewound}
                       />
                     </Detail.Provider>
                     {waitingReply && <Thinking />}
@@ -2182,6 +2296,17 @@ export function TaskView(props: {
             onAct: props.onAct,
           })}
           onClose={() => setMenuAt(null)}
+        />
+      )}
+      {rewindAt !== null && (
+        <RewindDialog
+          device={task.device}
+          taskId={task.id}
+          seq={rewindAt}
+          busy={rewinding}
+          error={rewindErr}
+          onConfirm={(kind) => void rewind(rewindAt, kind)}
+          onCancel={() => !rewinding && setRewindAt(null)}
         />
       )}
       {forkAt !== null && (

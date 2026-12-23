@@ -149,6 +149,10 @@ const rift: Rift = {
   forkOptions: (device, id) =>
     ipcRenderer.invoke('riftd:fork-options', device, id),
   fork: (device, id, req) => ipcRenderer.invoke('riftd:fork', device, id, req),
+  rewindOptions: (device, id, seq) =>
+    ipcRenderer.invoke('riftd:rewind-options', device, id, seq),
+  rewind: (device, id, req) =>
+    ipcRenderer.invoke('riftd:rewind', device, id, req),
   sideQuestions: (device, id) =>
     ipcRenderer.invoke('riftd:side-questions', device, id),
   askSide: (device, id, question) =>

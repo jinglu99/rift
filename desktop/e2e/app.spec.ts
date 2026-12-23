@@ -788,6 +788,14 @@ test('during a turn, queued messages wait for it and steered ones go in at once'
   });
   await expect(mine.filter({ hasText: '撤回这条' })).toHaveCount(0);
   await expect(mine).toHaveCount(3);
+  // A message steered into a turn did not open one, so there is nothing to go back to before it.
+  const back = page.getByRole('button', { name: '回退到这条消息之前' });
+  await expect(back).toHaveCount(2);
+  await expect(
+    mine.filter({ hasText: '插一句' }).getByRole('button', {
+      name: '回退到这条消息之前',
+    }),
+  ).toHaveCount(0);
 });
 
 test('a queued message goes into the turn from the list, and an interrupted turn pauses the queue until 继续', async () => {
@@ -896,6 +904,64 @@ test('forks a task at a finished turn into a new task that remembers up to there
   await page.getByLabel('消息').fill('[[history]]');
   await page.getByLabel('消息').press('Enter');
   await expect(feed.getByText('历史：一', { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
+});
+
+test('rewinds to a message: the files go back, the message returns to the box and the agent forgets what came after', async () => {
+  rig = await launch();
+  const { page, workdir } = rig;
+  await newTask(rig, '[[edit a.txt one]]');
+  const feed = page.locator('.feed');
+  const input = page.getByLabel('消息', { exact: true });
+  const said = (text: string) => feed.getByText(text, { exact: true });
+  await expect(said('已写入 a.txt')).toHaveCount(1, { timeout: 15_000 });
+  await input.fill('[[edit a.txt two]]');
+  await input.press('Enter');
+  await expect(said('已写入 a.txt')).toHaveCount(2, { timeout: 15_000 });
+  await input.fill('[[edit b.txt bee]]');
+  await input.press('Enter');
+  await expect(said('已写入 b.txt')).toBeVisible({ timeout: 15_000 });
+
+  const second = feed.locator('.me').nth(1);
+  const back = second.getByRole('button', { name: '回退到这条消息之前' });
+  await second.hover();
+  await expect(back).toBeEnabled({ timeout: 10_000 });
+  await back.click();
+  const dialog = page.getByRole('alertdialog', {
+    name: '回退到这条消息之前？',
+  });
+  const files = dialog.getByRole('list', { name: '会恢复的文件' });
+  await expect(files).toContainText('a.txt', { timeout: 15_000 });
+  await expect(files).toContainText('b.txt');
+  await expect(dialog.getByRole('radio', { name: /对话和代码/ })).toBeChecked();
+  await expect(dialog).toContainText('在终端里跑命令改出的东西恢复不了');
+  await dialog.getByRole('button', { name: '回退', exact: true }).click();
+  await expect(dialog).toHaveCount(0, { timeout: 15_000 });
+
+  await expect
+    .poll(() => fs.readFileSync(path.join(workdir, 'a.txt'), 'utf8'))
+    .toBe('one');
+  expect(fs.existsSync(path.join(workdir, 'b.txt'))).toBe(false);
+  await expect(feed.getByText('已回退 2 轮，恢复了 2 个文件')).toBeVisible();
+  await expect(feed.locator('.me')).toHaveCount(1);
+  await expect(input).toHaveValue('[[edit a.txt two]]');
+
+  // The turns it went back on are still there to read, but not to go back to or fork from again.
+  await feed.getByRole('button', { name: '显示' }).click();
+  await expect(feed.locator('.me')).toHaveCount(3);
+  await expect(
+    feed.getByRole('button', { name: '回退到这条消息之前' }),
+  ).toHaveCount(1);
+  await expect(
+    feed.getByRole('button', { name: '从这一轮分叉' }).last(),
+  ).toBeDisabled();
+  await feed.getByRole('button', { name: '收起' }).click();
+  await expect(feed.locator('.me')).toHaveCount(1);
+
+  await input.fill('[[history]]');
+  await input.press('Enter');
+  await expect(said('历史：[[edit a.txt one]]')).toBeVisible({
     timeout: 15_000,
   });
 });

@@ -121,6 +121,8 @@ const (
 	EventThinking EventType = "thinking"
 	// EventForked follows the history a forked task copied; Text is the source task's title.
 	EventForked EventType = "forked"
+	// EventRewound records a rewind to the user_message Rewind.ToSeq; Text is that message's text.
+	EventRewound EventType = "rewound"
 	// EventNotice is a line riftd adds to the task's log for the user, such as a skill that could not be loaded; Text says it.
 	EventNotice EventType = "notice"
 )
@@ -183,8 +185,11 @@ type Event struct {
 	Background      bool       `json:"background,omitempty"`
 	StepStatus      StepStatus `json:"step_status,omitempty"`
 	CostUSD         float64    `json:"cost_usd,omitempty"`
-	// AgentMsgID on turn_done is the agent's id of the turn's last top-level message, where a fork resumes.
+	// AgentMsgID on turn_done is the agent's id of the turn's last top-level message, where a fork resumes; on
+	// user_message it is the message's own id, which the agent keeps its file checkpoint under.
 	AgentMsgID string `json:"agent_msg_id,omitempty"`
+	// Rewind is set on rewound events.
+	Rewind *RewindInfo `json:"rewind,omitempty"`
 	// RetryAttempt of RetryMax comes with api_retry, the next try RetryDelayMS later; HTTPStatus 0 means no response.
 	RetryAttempt int             `json:"retry_attempt,omitempty"`
 	RetryMax     int             `json:"retry_max,omitempty"`
@@ -823,6 +828,35 @@ type ForkTaskRequest struct {
 	AtSeq       int64         `json:"at_seq"`
 	Worktree    *ForkWorktree `json:"worktree,omitempty"`
 	ClientMsgID string        `json:"client_msg_id"`
+}
+
+// RewindInfo says what a rewind went back on; with Conversation the events from ToSeq up to the rewound event are hidden.
+type RewindInfo struct {
+	ToSeq        int64 `json:"to_seq"`
+	Conversation bool  `json:"conversation,omitempty"`
+	Code         bool  `json:"code,omitempty"`
+	// Turns is how many turns the conversation went back on.
+	Turns int `json:"turns,omitempty"`
+	// Files are the files put back, relative to the task's directory when inside it.
+	Files []string `json:"files,omitempty"`
+}
+
+// RewindOptions says whether a task can go back to one of its messages, and which files that would put back.
+type RewindOptions struct {
+	ConversationOK     bool     `json:"conversation_ok"`
+	ConversationReason string   `json:"conversation_reason,omitempty"`
+	CodeOK             bool     `json:"code_ok"`
+	CodeReason         string   `json:"code_reason,omitempty"`
+	Files              []string `json:"files,omitempty"`
+	Insertions         int      `json:"insertions,omitempty"`
+	Deletions          int      `json:"deletions,omitempty"`
+}
+
+// RewindRequest goes back to the user_message AtSeq: its conversation, the files the agent changed since, or both.
+type RewindRequest struct {
+	AtSeq        int64 `json:"at_seq"`
+	Conversation bool  `json:"conversation"`
+	Code         bool  `json:"code"`
 }
 
 // ForkWorktree asks for the fork to run in a new git worktree on a new branch.

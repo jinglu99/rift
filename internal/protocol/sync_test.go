@@ -34,7 +34,7 @@ var protocolTypes = []any{
 	ProviderConfig{}, ProviderDeviceRoute{}, ProvidersResponse{}, ProviderDeviceState{}, ProviderView{}, ProvidersView{}, SaveProviderRequest{},
 	ModelRef{}, AgentPrefs{}, AgentPrefsResponse{}, SaveAgentPrefsRequest{},
 	ProbeProviderRequest{}, ProviderModelsResponse{}, ProviderTestResult{},
-	ContextUsage{}, ContextUsageCategory{}, ForkOptions{}, ForkTaskRequest{}, ForkWorktree{},
+	ContextUsage{}, ContextUsageCategory{}, ForkOptions{}, ForkTaskRequest{}, ForkWorktree{}, RewindInfo{}, RewindOptions{}, RewindRequest{},
 	ExtensionSource{}, MCPSummary{}, Extension{}, FoundExtension{}, ExtensionsResponse{}, ScanExtensionsResponse{},
 	ImportExtensionsRequest{}, ImportFromDeviceRequest{}, SetExtensionRequest{}, ExportFile{}, ExtensionExport{},
 }

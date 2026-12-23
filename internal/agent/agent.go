@@ -146,6 +146,21 @@ type ContextReader interface {
 	ContextUsage(ctx context.Context) (protocol.ContextUsage, error)
 }
 
+// FileRewinder is implemented by sessions whose agent keeps a checkpoint of the files it changes for each user message.
+type FileRewinder interface {
+	// RewindFiles puts the files the agent changed back to how they were when userMsgID was sent; dryRun only says which.
+	RewindFiles(ctx context.Context, userMsgID string, dryRun bool) (FileRewind, error)
+}
+
+// FileRewind is what putting files back changes or would change; CanRewind false comes with the agent's Reason.
+type FileRewind struct {
+	CanRewind  bool
+	Reason     string
+	Files      []string
+	Insertions int
+	Deletions  int
+}
+
 // RefusedError carries the agent's own reason for rejecting a control request.
 type RefusedError struct{ Msg string }
 
@@ -163,6 +178,8 @@ type Attachment struct {
 
 // UserInput is one user turn sent to an agent session.
 type UserInput struct {
+	// ID is the message's id in the agent, given by riftd; empty lets the agent pick one.
+	ID          string
 	Text        string
 	Attachments []Attachment
 }

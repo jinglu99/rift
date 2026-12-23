@@ -282,6 +282,24 @@ describe('routes', () => {
       },
     ],
     [
+      'rewind options on another device',
+      routes.rewindOptions('n/1', 't 1', 12),
+      { method: 'GET', path: `${T}/rewind-options?at_seq=12` },
+    ],
+    [
+      'rewind on another device',
+      routes.rewind('n/1', 't 1', {
+        at_seq: 12,
+        conversation: true,
+        code: false,
+      }),
+      {
+        method: 'POST',
+        path: `${T}/rewind`,
+        body: { at_seq: 12, conversation: true, code: false },
+      },
+    ],
+    [
       'task effort on another device',
       routes.setEffort('n/1', 't 1', 'high'),
       { method: 'PUT', path: `${T}/effort`, body: { effort: 'high' } },

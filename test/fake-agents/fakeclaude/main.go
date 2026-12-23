@@ -5,6 +5,8 @@
 //	[[bash <command>]]  asks to run Bash; allow → result "ok: <command>", deny → denied result
 //	[[read <path>]]     asks to Read the path, same as bash
 //	[[write <path>]]    asks to Write the path, same as bash; nothing is written
+//	[[edit <path> <text>]]
+//	                    writes <text> to <path> (relative to the working directory) with the Write tool, without asking
 //	[[slow [ms]]]       streams numbers every 20ms for 10s, or for <ms>; an interrupt ends the turn early
 //	[[stream]]          streams 60 paragraphs at once, then one every 100ms for 60s or until interrupted
 //	[[cancelperm]]      asks for Bash, then withdraws the request with control_cancel_request
@@ -70,6 +72,11 @@
 // Every assistant message carries a uuid. --resume <id> --fork-session continues that conversation under the --session-id
 // (or a new random id); --resume-session-at <uuid> first cuts it after the turn whose last main-thread message had that
 // uuid, and an unknown uuid exits with an error.
+// With CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING set, each user message starts a file checkpoint under its uuid (one
+// riftd gives in the message, else a random one) and [[edit]] backs a file up before changing it, like Claude Code
+// 2.1.336; rewind_files {user_message_id, dry_run} puts the files back to that checkpoint, answering as Claude Code
+// does when checkpointing is off or the message has none. Checkpoints are kept with the conversation and copied by
+// --fork-session.
 // FAKE_CLAUDE_LINGER=1 keeps the process running after its input closes, until it is killed. Each invocation's arguments
 // are appended to $HOME/.fakeclaude/argv.log; conversations persist in $HOME/.fakeclaude/<session>.
 package main
@@ -136,7 +143,22 @@ type fake struct {
 	// whether it is already kept beside the id of its last message.
 	turnText string
 	recorded bool
+	// checkpoints holds, for each user message in order, how every file the agent changed was before that message.
+	checkpoints []checkpoint
 }
+
+// checkpoint is the state of the changed files when one user message arrived; a missing file is Exists false.
+type checkpoint struct {
+	Msg   string                `json:"msg"`
+	Files map[string]fileBackup `json:"files"`
+}
+
+type fileBackup struct {
+	Exists  bool   `json:"exists"`
+	Content string `json:"content"`
+}
+
+type userMsg struct{ text, uuid string }
 
 // longTask is a step that runs until it finishes, is stopped, or is moved to the background.
 type longTask struct {
@@ -237,6 +259,9 @@ func main() {
 			f.uuids = strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
 		}
 		f.uuids = append(f.uuids, make([]string, max(0, len(f.history)-len(f.uuids)))...)[:len(f.history)]
+		if b, err := os.ReadFile(f.store + ".files"); err == nil {
+			_ = json.Unmarshal(b, &f.checkpoints)
+		}
 	}
 	if fork {
 		// Like Claude Code: the conversation up to --resume-session-at goes on under a new session id.
@@ -256,7 +281,7 @@ func main() {
 		f.save()
 	}
 
-	turns := make(chan string, 16)
+	turns := make(chan userMsg, 16)
 	go f.turnLoop(turns)
 	sc := bufio.NewScanner(os.Stdin)
 	sc.Buffer(make([]byte, 1<<20), 64<<20)
@@ -329,6 +354,8 @@ func main() {
 				go f.sideQuestion(m["request_id"], req)
 			case "get_context_usage":
 				f.contextUsage(m["request_id"])
+			case "rewind_files":
+				f.rewindFiles(m["request_id"], req)
 			}
 		case "control_response":
 			resp, _ := m["response"].(map[string]any)
@@ -343,7 +370,11 @@ func main() {
 			}
 		case "user":
 			msg, _ := m["message"].(map[string]any)
-			turns <- extractUserContent(msg["content"])
+			id, _ := m["uuid"].(string)
+			if id == "" {
+				id = newUUID()
+			}
+			turns <- userMsg{extractUserContent(msg["content"]), id}
 		}
 	}
 	close(turns)
@@ -629,6 +660,115 @@ func newUUID() string {
 func (f *fake) save() {
 	f.replace(f.store, strings.Join(f.history, "\n")+"\n")
 	f.replace(f.store+".uuids", strings.Join(f.uuids, "\n")+"\n")
+	f.mu.Lock()
+	b, _ := json.Marshal(f.checkpoints)
+	f.mu.Unlock()
+	f.replace(f.store+".files", string(b))
+}
+
+func checkpointing() bool { return os.Getenv("CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING") != "" }
+
+// checkpoint opens the checkpoint of a user message with every file changed so far as it is now.
+func (f *fake) checkpoint(msg string) {
+	if !checkpointing() {
+		return
+	}
+	f.mu.Lock()
+	cp := checkpoint{Msg: msg, Files: map[string]fileBackup{}}
+	for _, c := range f.checkpoints {
+		for p := range c.Files {
+			cp.Files[p] = readBackup(p)
+		}
+	}
+	f.checkpoints = append(f.checkpoints, cp)
+	f.mu.Unlock()
+	f.save()
+}
+
+func readBackup(p string) fileBackup {
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return fileBackup{}
+	}
+	return fileBackup{Exists: true, Content: string(b)}
+}
+
+// backup keeps p as it is before its first change: untouched until now, it was the same at every earlier message.
+func (f *fake) backup(p string) {
+	if !checkpointing() {
+		return
+	}
+	f.mu.Lock()
+	b := readBackup(p)
+	for _, c := range f.checkpoints {
+		if _, ok := c.Files[p]; !ok {
+			c.Files[p] = b
+		}
+	}
+	f.mu.Unlock()
+	f.save()
+}
+
+// rewindFiles answers rewind_files the way Claude Code 2.1.336 does.
+func (f *fake) rewindFiles(id any, req map[string]any) {
+	msg, _ := req["user_message_id"].(string)
+	dry, _ := req["dry_run"].(bool)
+	fail := func(why string) {
+		if dry {
+			f.answer(id, map[string]any{"canRewind": false, "error": why}, "")
+		} else {
+			f.answer(id, nil, "Failed to rewind: "+why)
+		}
+	}
+	if !checkpointing() {
+		fail("File rewinding is not enabled.")
+		return
+	}
+	f.mu.Lock()
+	var cp *checkpoint
+	for i := range f.checkpoints {
+		if f.checkpoints[i].Msg == msg {
+			cp = &f.checkpoints[i]
+		}
+	}
+	var files []string
+	ins, del := 0, 0
+	if cp != nil {
+		for p, was := range cp.Files {
+			now := readBackup(p)
+			if now == was {
+				continue
+			}
+			files = append(files, p)
+			ins += lineCount(now.Content)
+			del += lineCount(was.Content)
+			if dry {
+				continue
+			}
+			if was.Exists {
+				_ = os.WriteFile(p, []byte(was.Content), 0o644)
+			} else {
+				_ = os.Remove(p)
+			}
+		}
+	}
+	f.mu.Unlock()
+	switch {
+	case cp == nil:
+		fail("No file checkpoint found for this message.")
+	case dry:
+		slices.Sort(files)
+		f.answer(id, map[string]any{"canRewind": true, "filesChanged": files, "insertions": ins, "deletions": del}, "")
+	default:
+		f.answer(id, map[string]any{"canRewind": true, "skippedLinks": 0}, "")
+	}
+}
+
+func lineCount(s string) int {
+	if s == "" {
+		return 0
+	}
+	return strings.Count(strings.TrimSuffix(s, "\n"), "\n") + 1
 }
 
 // replace puts content into path under its final name in one step.
@@ -658,8 +798,10 @@ func (f *fake) record() {
 	f.save()
 }
 
-func (f *fake) turnLoop(turns chan string) {
-	for text := range turns {
+func (f *fake) turnLoop(turns chan userMsg) {
+	for msg := range turns {
+		text := msg.text
+		f.checkpoint(msg.uuid)
 		select {
 		case <-f.interrupt:
 		default:
@@ -832,6 +974,22 @@ func (f *fake) turn(text string) {
 		}
 		arg := strings.TrimSuffix(strings.TrimPrefix(text[7:], " "), "]]")
 		f.toolTurn(tool, map[string]any{key: arg}, false)
+	case strings.HasPrefix(text, "[[edit "):
+		rel, content, _ := strings.Cut(strings.TrimSuffix(strings.TrimPrefix(text, "[[edit "), "]]"), " ")
+		wd, _ := os.Getwd()
+		p := filepath.Join(wd, rel)
+		id := f.nextToolID()
+		f.emit(map[string]any{"type": "assistant", "session_id": f.session, "parent_tool_use_id": nil,
+			"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "tool_use", "id": id, "name": "Write",
+				"input": map[string]any{"file_path": p, "content": content}}}}})
+		f.backup(p)
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			f.toolResult(id, err.Error(), true)
+			f.reply("没写成：" + err.Error())
+			return
+		}
+		f.toolResult(id, "已写入", false)
+		f.reply("已写入 " + rel)
 	case strings.HasPrefix(text, "[[write "):
 		path := strings.TrimSuffix(strings.TrimPrefix(text, "[[write "), "]]")
 		f.toolTurn("Write", map[string]any{"file_path": path, "content": "x"}, false)

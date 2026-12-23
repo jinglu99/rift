@@ -382,6 +382,9 @@ export function createWebRift(d: WebDeps): Rift {
     contextUsage: (device, id) => call(routes.contextUsage(device, id)),
     forkOptions: (device, id) => call(routes.forkOptions(device, id)),
     fork: (device, id, req) => call(routes.fork(device, id, req)),
+    rewindOptions: (device, id, seq) =>
+      call(routes.rewindOptions(device, id, seq)),
+    rewind: (device, id, req) => call(routes.rewind(device, id, req)),
     sideQuestions: (device, id) => call(routes.sideQuestions(device, id)),
     askSide: (device, id, question) =>
       call(routes.askSide(device, id, question)),

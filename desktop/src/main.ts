@@ -45,6 +45,7 @@ import type {
   DeviceSettings,
   ForkTaskRequest,
   Info,
+  RewindRequest,
   LocalLoginRequest,
   PermissionDecisionRequest,
   PermissionMode,
@@ -581,6 +582,16 @@ app.whenReady().then(() => {
     'riftd:fork',
     (_e, device: string, id: string, req: ForkTaskRequest) =>
       call(routes.fork(device, id, req)),
+  );
+  ipcMain.handle(
+    'riftd:rewind-options',
+    (_e, device: string, id: string, seq: number) =>
+      call(routes.rewindOptions(device, id, seq)),
+  );
+  ipcMain.handle(
+    'riftd:rewind',
+    (_e, device: string, id: string, req: RewindRequest) =>
+      call(routes.rewind(device, id, req)),
   );
   ipcMain.handle('riftd:side-questions', (_e, device: string, id: string) =>
     call(routes.sideQuestions(device, id)),

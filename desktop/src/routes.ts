@@ -6,6 +6,7 @@ import type {
   DeviceAgentEnv,
   DeviceSettings,
   ForkTaskRequest,
+  RewindRequest,
   LocalLoginRequest,
   PermissionDecisionRequest,
   PermissionMode,
@@ -265,6 +266,14 @@ export const routes = {
     r('GET', `${taskPath(device, id)}/fork-options`),
   fork: (device: unknown, id: unknown, req: ForkTaskRequest) =>
     r('POST', `${taskPath(device, id)}/fork`, req),
+  rewindOptions: (device: unknown, id: unknown, seq: unknown) =>
+    r('GET', `${taskPath(device, id)}/rewind-options?at_seq=${enc(seq)}`),
+  rewind: (device: unknown, id: unknown, req: RewindRequest) =>
+    r('POST', `${taskPath(device, id)}/rewind`, {
+      at_seq: Number(req.at_seq),
+      conversation: !!req.conversation,
+      code: !!req.code,
+    }),
   sideQuestions: (device: unknown, id: unknown) =>
     r('GET', `${taskPath(device, id)}/side-questions`),
   askSide: (device: unknown, id: unknown, question: unknown) =>

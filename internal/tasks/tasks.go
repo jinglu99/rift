@@ -833,7 +833,11 @@ func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Sessio
 		release()
 		return nil, nil, err
 	}
-	if from != "" {
+	switch {
+	// A rewind to the first turn starts the conversation over.
+	case from != "" && at == "":
+		spec.Resume = false
+	case from != "":
 		spec.ForkFrom, spec.ForkAt, spec.Resume = from, at, false
 	}
 	sess, err := ad.Start(ctx, spec)
@@ -1139,13 +1143,18 @@ func (m *Manager) send(ctx context.Context, t *task, text string, refs []protoco
 	if err != nil {
 		return err
 	}
-	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventUserMessage, Text: text, Attachments: refs}); err != nil {
+	ev := protocol.Event{Type: protocol.EventUserMessage, Text: text, Attachments: refs}
+	// Claude Code keeps its file checkpoint for the message under this id, which a rewind names (decision 0144).
+	if t.t.Agent == protocol.AgentClaudeCode && t.t.AgentDeviceID == "" {
+		ev.AgentMsgID = newUUID()
+	}
+	if err := m.emit(ctx, t, ev); err != nil {
 		return err
 	}
 	if err := m.setStatus(ctx, t, protocol.TaskRunning, ""); err != nil {
 		return err
 	}
-	if err := t.sess.Send(ctx, agent.UserInput{Text: text, Attachments: atts}); err != nil {
+	if err := t.sess.Send(ctx, agent.UserInput{ID: ev.AgentMsgID, Text: text, Attachments: atts}); err != nil {
 		// A process that exited before this write reports its exit through the pump, which ends the turn;
 		// failing the send too would make the outcome depend on which happened first.
 		if !errors.Is(err, agent.ErrClosed) {
@@ -1173,6 +1182,11 @@ func (m *Manager) pump(t *task, sess agent.Session, release func()) {
 		if t.lock() != nil {
 			continue
 		}
+		// A process a rewind took off the task has nothing more to say to it.
+		if t.sess != sess {
+			t.mu.Unlock()
+			continue
+		}
 		if err := m.handle(ctx, t, sess, ev); err != nil {
 			log.Printf("task %s: %v", t.t.ID, err)
 		}
@@ -1181,6 +1195,7 @@ func (m *Manager) pump(t *task, sess agent.Session, release func()) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.sess != sess {
+		release()
 		return
 	}
 	t.sess = nil

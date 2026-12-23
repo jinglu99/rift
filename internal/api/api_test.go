@@ -1269,3 +1269,57 @@ func TestSideQuestionEndpoints(t *testing.T) {
 		})
 	}
 }
+
+func TestRewindEndpoint(t *testing.T) {
+	e := setup(t)
+	task := e.create(t, "你好", "c1")
+	var first int64
+	deadline := time.Now().Add(10 * time.Second)
+	for first == 0 {
+		var evs []protocol.Event
+		e.do(t, "GET", "/v1/tasks/"+task.ID+"/events", nil, &evs)
+		for _, ev := range evs {
+			if ev.Type == protocol.EventTurnDone {
+				first = evs[0].Seq
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the first turn never ended")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	var opts protocol.RewindOptions
+	if code := e.do(t, "GET", fmt.Sprintf("/v1/tasks/%s/rewind-options?at_seq=%d", task.ID, first), nil, &opts); code != 200 || !opts.ConversationOK {
+		t.Fatalf("options: %d %+v", code, opts)
+	}
+	for _, tc := range []struct {
+		name, method, path string
+		body               any
+		code               int
+	}{
+		{"options without a seq", "GET", "/v1/tasks/" + task.ID + "/rewind-options", nil, 400},
+		{"options for something else", "GET", "/v1/tasks/" + task.ID + "/rewind-options?at_seq=999", nil, 400},
+		{"options of an unknown task", "GET", "/v1/tasks/t_nope/rewind-options?at_seq=1", nil, 404},
+		{"neither kind", "POST", "/v1/tasks/" + task.ID + "/rewind", protocol.RewindRequest{AtSeq: first}, 400},
+	} {
+		if code := e.do(t, tc.method, tc.path, tc.body, nil); code != tc.code {
+			t.Errorf("%s: %d, want %d", tc.name, code, tc.code)
+		}
+	}
+	var got protocol.Task
+	if code := e.do(t, "POST", "/v1/tasks/"+task.ID+"/rewind", protocol.RewindRequest{AtSeq: first, Conversation: true}, &got); code != 200 || got.ID != task.ID {
+		t.Fatalf("rewind: %d %+v", code, got)
+	}
+	for _, err := range []error{tasks.ErrRewindUnsupported, tasks.ErrRewindBusy, tasks.ErrRewindBackground} {
+		rec := httptest.NewRecorder()
+		reply(rec, http.StatusOK, nil, err)
+		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), err.Error()) {
+			t.Errorf("%v: %d %s", err, rec.Code, rec.Body)
+		}
+	}
+	rec := httptest.NewRecorder()
+	reply(rec, http.StatusOK, nil, &agent.RefusedError{Msg: "Claude Code 不能恢复这些文件"})
+	if rec.Code != http.StatusBadGateway {
+		t.Errorf("refused: %d", rec.Code)
+	}
+}

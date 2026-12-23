@@ -41,6 +41,7 @@ export type EventType =
   | 'thinking_delta'
   | 'thinking'
   | 'forked'
+  | 'rewound'
   | 'notice';
 export type SendMode = 'queue' | 'steer';
 
@@ -317,8 +318,11 @@ export type Event = {
   background?: boolean;
   step_status?: StepStatus;
   cost_usd?: number;
-  // On turn_done: the agent's id of the turn's last top-level message, where a fork resumes.
+  // On turn_done: the agent's id of the turn's last top-level message, where a fork resumes. On user_message: the
+  // message's own id, which the agent keeps its file checkpoint under.
   agent_msg_id?: string;
+  // On rewound events.
+  rewind?: RewindInfo;
   // api_retry: attempt retry_attempt of retry_max, the next one retry_delay_ms later; no http_status means no response.
   retry_attempt?: number;
   retry_max?: number;
@@ -483,6 +487,33 @@ export type ForkTaskRequest = {
   at_seq: number;
   worktree?: ForkWorktree;
   client_msg_id: string;
+};
+
+// What a rewind went back on; with conversation the events from to_seq up to the rewound event are hidden.
+export type RewindInfo = {
+  to_seq: number;
+  conversation?: boolean;
+  code?: boolean;
+  turns?: number;
+  // Files put back, relative to the task's directory when inside it.
+  files?: string[];
+};
+
+export type RewindOptions = {
+  conversation_ok: boolean;
+  conversation_reason?: string;
+  code_ok: boolean;
+  code_reason?: string;
+  files?: string[];
+  insertions?: number;
+  deletions?: number;
+};
+
+// Goes back to the user_message at_seq: its conversation, the files the agent changed since, or both.
+export type RewindRequest = {
+  at_seq: number;
+  conversation: boolean;
+  code: boolean;
 };
 
 export type ForkWorktree = {

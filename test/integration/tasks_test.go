@@ -764,3 +764,59 @@ func TestProjectGroupIsDownloadedAndEachTaskGetsItsOwnCheckouts(t *testing.T) {
 		t.Fatalf("the group's own file: %q %v", b, err)
 	}
 }
+
+// TestRewindAcrossRestart: after a restart riftd starts Claude again to put the files back, and the next message
+// continues the conversation from before the message it went back to.
+func TestRewindAcrossRestart(t *testing.T) {
+	r := newRiftd(t)
+	workdir := filepath.Join(r.home(), "proj")
+	if err := os.Mkdir(workdir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if code := r.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: workdir}, nil); code != 200 {
+		t.Fatalf("add workdir: %d", code)
+	}
+	var task protocol.Task
+	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: workdir, Agent: protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAuto, Prompt: "[[edit a.txt one]]", ClientMsgID: "c1"}, &task); code != 200 {
+		t.Fatalf("create: %d", code)
+	}
+	r.wait(task.ID, protocol.TaskIdle)
+	if code := r.do("POST", "/v1/tasks/"+task.ID+"/messages", protocol.SendMessageRequest{Text: "[[edit a.txt two]]", ClientMsgID: "m1"}, nil); code != 202 {
+		t.Fatalf("send: %d", code)
+	}
+	r.wait(task.ID, protocol.TaskIdle)
+	var second int64
+	for _, ev := range r.events(task.ID) {
+		if ev.Type == protocol.EventUserMessage {
+			second = ev.Seq
+		}
+	}
+	r.kill()
+	r.start()
+
+	var opts protocol.RewindOptions
+	if code := r.do("GET", fmt.Sprintf("/v1/tasks/%s/rewind-options?at_seq=%d", task.ID, second), nil, &opts); code != 200 ||
+		!opts.CodeOK || !opts.ConversationOK || len(opts.Files) != 1 || opts.Files[0] != "a.txt" {
+		t.Fatalf("options: %d %+v", code, opts)
+	}
+	if code := r.do("POST", "/v1/tasks/"+task.ID+"/rewind", protocol.RewindRequest{AtSeq: second, Conversation: true, Code: true}, nil); code != 200 {
+		t.Fatalf("rewind: %d", code)
+	}
+	if b, err := os.ReadFile(filepath.Join(workdir, "a.txt")); err != nil || string(b) != "one" {
+		t.Fatalf("a.txt = %q %v", b, err)
+	}
+	if code := r.do("POST", "/v1/tasks/"+task.ID+"/messages", protocol.SendMessageRequest{Text: "[[history]]", ClientMsgID: "m2"}, nil); code != 202 {
+		t.Fatalf("send: %d", code)
+	}
+	r.wait(task.ID, protocol.TaskIdle)
+	var reply string
+	for _, ev := range r.events(task.ID) {
+		if ev.Type == protocol.EventAssistantText {
+			reply = ev.Text
+		}
+	}
+	if reply != "历史：[[edit a.txt one]]" {
+		t.Fatalf("after rewind the agent remembers %q", reply)
+	}
+}

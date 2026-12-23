@@ -102,6 +102,7 @@ function BlockRow({
         </Text>
       );
     case 'note':
+    case 'rewound':
       return (
         <Text style={[styles.note, { color: c.textTertiary }]}>{b.text}</Text>
       );

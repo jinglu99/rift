@@ -116,6 +116,9 @@ func (m *Manager) Fork(ctx context.Context, by Creator, id string, req protocol.
 	if err != nil {
 		return protocol.Task{}, err
 	}
+	if indexOf(visibleEvents(events), req.AtSeq) < 0 && indexOf(events, req.AtSeq) >= 0 {
+		return protocol.Task{}, &UserError{"这一轮已经回退掉了，不能从这里分叉"}
+	}
 	var end *protocol.Event
 	for i := range events {
 		if events[i].Seq == req.AtSeq {
@@ -201,6 +204,12 @@ func indexOf(events []protocol.Event, seq int64) int {
 
 // sessionAt is the agent session that holds the turn ending at seq: a turn copied into a fork happened in its source.
 func (m *Manager) sessionAt(ctx context.Context, t protocol.Task, seq int64) (string, error) {
+	// Until its next start a rewound or forked task's turns are in the conversation it will continue.
+	if from, at, err := m.opt.Store.PendingFork(ctx, t.ID); err != nil {
+		return "", err
+	} else if from != "" && at != "" {
+		return from, nil
+	}
 	for t.ForkedFromTaskID != "" && seq <= t.ForkedFromSeq {
 		parent, err := m.opt.Store.Task(ctx, t.ForkedFromTaskID)
 		if errors.Is(err, store.ErrNotFound) {

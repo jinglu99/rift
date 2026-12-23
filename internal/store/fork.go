@@ -138,6 +138,18 @@ func (s *Store) PendingFork(ctx context.Context, id string) (sessionID, at strin
 	return sessionID, at, nil
 }
 
+// SetPendingFork makes the task's next start continue sessionID after its message at, or start afresh when at is empty.
+func (s *Store) SetPendingFork(ctx context.Context, id, sessionID, at string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE tasks SET fork_session_id=?, fork_at=? WHERE id=?`, sessionID, at, id)
+	if err != nil {
+		return fmt.Errorf("set pending fork: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // ClearPendingFork marks a forked task's agent as started on its own session.
 func (s *Store) ClearPendingFork(ctx context.Context, id string) error {
 	if _, err := s.db.ExecContext(ctx, `UPDATE tasks SET fork_session_id='', fork_at='' WHERE id=?`, id); err != nil {

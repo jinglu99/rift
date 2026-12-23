@@ -31,6 +31,8 @@ import type {
   FileContent,
   ForkOptions,
   ForkTaskRequest,
+  RewindOptions,
+  RewindRequest,
   Info,
   LocalAccount,
   LocalLoginRequest,
@@ -289,6 +291,14 @@ export type Rift = {
   forkOptions(device: string, id: string): Promise<Reply<ForkOptions>>;
   // fork makes a new task with this task's conversation up to the turn that ended at req.at_seq.
   fork(device: string, id: string, req: ForkTaskRequest): Promise<Reply<Task>>;
+  // rewindOptions says whether the task can go back to its message at seq, and which files that would put back.
+  rewindOptions(
+    device: string,
+    id: string,
+    seq: number,
+  ): Promise<Reply<RewindOptions>>;
+  // rewind takes the task back to its message at req.at_seq: the conversation, the files, or both.
+  rewind(device: string, id: string, req: RewindRequest): Promise<Reply<Task>>;
   sideQuestions(device: string, id: string): Promise<Reply<SideQuestion[]>>;
   // askSide starts a side question; the answer arrives later in sideQuestions.
   askSide(

@@ -1344,19 +1344,64 @@ button.sec:hover {
   color: var(--color-ink-3);
   text-align: center;
 }
-.me-time {
+.me-side {
   position: absolute;
   right: calc(100% + 8px);
   bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   white-space: nowrap;
-  font: 400 11px/16px var(--font-sans);
-  color: var(--color-ink-3);
   opacity: 0;
   transition: opacity 0.15s;
   pointer-events: none;
 }
-.me:hover .me-time {
+.me:hover .me-side,
+.me-side:focus-within {
   opacity: 1;
+  pointer-events: auto;
+}
+.me-time {
+  font: 400 11px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.me-rewind {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: 400 11px/16px var(--font-sans);
+  color: var(--color-ink-3);
+  cursor: pointer;
+}
+.me-rewind:hover:not(:disabled) {
+  background: var(--color-fill);
+  color: var(--color-ink-2);
+}
+.me-rewind:disabled {
+  cursor: default;
+}
+.rewound {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+}
+.rewind-gap {
+  margin-top: 14px;
+}
+.rewind-files {
+  margin: 12px 0 0 24px;
+}
+.rewind-files ul {
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-2);
 }
 .turn-end {
   display: flex;

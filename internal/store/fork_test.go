@@ -139,3 +139,22 @@ func TestSetContextKeepsTheTaskInPlace(t *testing.T) {
 		t.Errorf("missing task: %v", err)
 	}
 }
+
+func TestSetPendingFork(t *testing.T) {
+	ctx := context.Background()
+	s := open(t, filepath.Join(t.TempDir(), "riftd.db"))
+	if _, err := s.CreateTask(ctx, newTask("t1")); err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range []string{"m2", ""} {
+		if err := s.SetPendingFork(ctx, "t1", "s-old", at); err != nil {
+			t.Fatal(err)
+		}
+		if session, got, err := s.PendingFork(ctx, "t1"); err != nil || session != "s-old" || got != at {
+			t.Errorf("pending = %q %q %v, want s-old %q", session, got, err, at)
+		}
+	}
+	if err := s.SetPendingFork(ctx, "nope", "s", "m"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("missing task: %v", err)
+	}
+}
