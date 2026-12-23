@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import {
+  KeyboardAvoidingView,
   Modal,
   Pressable,
   ScrollView,
@@ -9,39 +10,69 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, radius, space } from '@/theme/tokens';
+import { Icon, type IconName } from '@/components/icon';
+import { useSplit } from '@/layout/size';
+import { radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
-// Sheet is a panel at the bottom of the page; a tap beside it closes it.
+// Sheet is a panel at the bottom of the page, or in its middle where there is room; a tap beside it closes it.
 export function Sheet(props: {
   label: string;
+  // Said at its top; label alone only names it for screen readers.
+  title?: string;
   onClose(): void;
   children: ReactNode;
 }) {
   const c = usePalette();
+  const split = useSplit();
   // Above the system's own bar, which on Android lies over the app.
-  const bottom = Math.max(useSafeAreaInsets().bottom, space.md);
+  const bottom = Math.max(useSafeAreaInsets().bottom, space.lg);
   return (
-    <Modal transparent animationType="fade" onRequestClose={props.onClose}>
+    <Modal
+      transparent
+      animationType="fade"
+      supportedOrientations={['portrait', 'landscape']}
+      onRequestClose={props.onClose}
+    >
       <Pressable
-        accessibilityLabel="关闭"
+        accessibilityRole="button"
+        accessibilityLabel="关闭弹窗"
         onPress={props.onClose}
         style={[styles.veil, { backgroundColor: c.veil }]}
       />
-      <View
+      <KeyboardAvoidingView
+        behavior="padding"
         pointerEvents="box-none"
-        style={[styles.back, { paddingBottom: bottom }]}
+        style={split ? styles.middle : styles.bottom}
       >
         <View
           accessibilityLabel={props.label}
           style={[
             styles.sheet,
-            { backgroundColor: c.surface, borderColor: c.separator },
+            split ? styles.card : styles.low,
+            { backgroundColor: c.bg },
           ]}
         >
-          <ScrollView bounces={false}>{props.children}</ScrollView>
+          <ScrollView
+            bounces={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={[
+              styles.in,
+              { paddingBottom: split ? space.lg : bottom },
+            ]}
+          >
+            {!!props.title && (
+              <Text
+                accessibilityRole="header"
+                style={[styles.title, { color: c.text }]}
+              >
+                {props.title}
+              </Text>
+            )}
+            {props.children}
+          </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -49,6 +80,9 @@ export function Sheet(props: {
 // SheetItem is one thing to do; why says what keeps it from being done now.
 export function SheetItem(props: {
   label: string;
+  icon?: IconName;
+  // What comes of it.
+  note?: string;
   why?: string;
   disabled?: boolean;
   danger?: boolean;
@@ -56,35 +90,101 @@ export function SheetItem(props: {
   onPress(): void;
 }) {
   const c = usePalette();
-  const label = props.why ? `${props.label}（${props.why}）` : props.label;
   const color = props.disabled
     ? c.textTertiary
     : props.danger
-      ? colors.status.error
+      ? c.textError
       : props.quiet
         ? c.textSecondary
         : c.text;
+  const under = props.why ?? props.note;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={
+        props.why ? `${props.label}（${props.why}）` : props.label
+      }
       accessibilityState={{ disabled: !!props.disabled }}
       disabled={props.disabled}
       onPress={props.onPress}
-      style={[styles.item, { borderTopColor: c.separator }]}
+      style={({ pressed }) => [styles.item, { opacity: pressed ? 0.5 : 1 }]}
     >
-      <Text style={[styles.text, { color }]}>{label}</Text>
+      {props.icon && <Icon name={props.icon} color={color} />}
+      <View style={styles.words}>
+        <Text style={[styles.text, { color }]}>{props.label}</Text>
+        {!!under && (
+          <Text style={[styles.under, { color: c.textTertiary }]}>{under}</Text>
+        )}
+      </View>
     </Pressable>
+  );
+}
+
+// Choice is one of several of which one is picked.
+export function Choice(props: {
+  label: string;
+  sub?: string;
+  mark?: ReactNode;
+  on: boolean;
+  disabled?: boolean;
+  onPress(): void;
+}) {
+  const c = usePalette();
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityLabel={[props.label, props.sub].filter(Boolean).join('，')}
+      accessibilityState={{ checked: props.on, disabled: !!props.disabled }}
+      disabled={props.disabled}
+      onPress={props.onPress}
+      style={({ pressed }) => [
+        styles.item,
+        { opacity: props.disabled ? 0.45 : pressed ? 0.5 : 1 },
+      ]}
+    >
+      {props.mark}
+      <View style={styles.words}>
+        <Text
+          numberOfLines={1}
+          style={[styles.text, props.on && styles.on, { color: c.text }]}
+        >
+          {props.label}
+        </Text>
+        {!!props.sub && (
+          <Text
+            numberOfLines={2}
+            style={[styles.under, { color: c.textTertiary }]}
+          >
+            {props.sub}
+          </Text>
+        )}
+      </View>
+      {props.on && <Icon name="check" size={20} weight={2.2} color={c.text} />}
+    </Pressable>
+  );
+}
+
+// SheetHeading names a group of choices.
+export function SheetHeading({ children }: { children: string }) {
+  const c = usePalette();
+  return (
+    <Text
+      accessibilityRole="header"
+      style={[styles.heading, { color: c.textTertiary }]}
+    >
+      {children}
+    </Text>
   );
 }
 
 // SheetError is why something the sheet was asked to do did not work.
 export function SheetError({ children }: { children: string }) {
+  const c = usePalette();
   if (!children) return null;
   return (
     <Text
       accessibilityRole="alert"
-      style={[styles.error, { color: colors.status.error }]}
+      style={[styles.error, { color: c.textError }]}
     >
       {children}
     </Text>
@@ -92,26 +192,39 @@ export function SheetError({ children }: { children: string }) {
 }
 
 const styles = StyleSheet.create({
-  veil: { ...StyleSheet.absoluteFill, opacity: 0.32 },
-  back: { flex: 1, justifyContent: 'flex-end', padding: space.md },
-  sheet: {
-    maxHeight: '90%',
-    borderRadius: radius.container,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: 'hidden',
+  veil: { ...StyleSheet.absoluteFill, opacity: 0.4 },
+  bottom: { flex: 1, justifyContent: 'flex-end', paddingTop: 64 },
+  middle: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  sheet: { flexShrink: 1, overflow: 'hidden' },
+  low: {
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+  },
+  card: { width: 420, maxHeight: '84%', borderRadius: radius.sheet },
+  in: { paddingHorizontal: 20, paddingTop: space.lg },
+  title: {
+    fontSize: 20,
+    lineHeight: 28,
+    fontWeight: '700',
+    paddingVertical: space.xs,
   },
   item: {
-    minHeight: 52,
-    justifyContent: 'center',
+    minHeight: 54,
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: space.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    gap: 14,
+    paddingVertical: 6,
   },
-  text: { fontSize: 16, lineHeight: 22, textAlign: 'center' },
-  error: {
-    fontSize: 15,
-    lineHeight: 21,
-    paddingHorizontal: space.lg,
-    paddingBottom: space.md,
+  words: { flex: 1, minWidth: 0 },
+  text: { fontSize: 17, lineHeight: 24, fontWeight: '500' },
+  on: { fontWeight: '700' },
+  under: { fontSize: 13, lineHeight: 18 },
+  heading: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
+    paddingTop: 14,
+    paddingBottom: 2,
   },
+  error: { fontSize: 15, lineHeight: 21, paddingVertical: space.sm },
 });

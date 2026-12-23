@@ -1,10 +1,14 @@
 import type { Queue } from '@shared/state';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { LINE } from '@/components/dock';
+import { Icon } from '@/components/icon';
+import { Sheet, SheetItem } from '@/components/sheet';
+import { TextButton } from '@/components/text-button';
 import { TextPrompt } from '@/components/text-prompt';
 import type { QueueOp } from '@/rift/client';
-import { radius, space } from '@/theme/tokens';
+import { space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
 type Props = {
@@ -15,65 +19,85 @@ type Props = {
   onResume(): void;
 };
 
-// QueueList shows the messages riftd holds until the running turn ends; each can be edited,
-// withdrawn or sent into the turn now.
+type Shown = { id: string; text: string; at: 'menu' | 'edit' };
+
+// QueueList shows the messages riftd holds until the running turn ends; each can be sent into the turn now, and a tap
+// on one offers to edit or withdraw it.
 export function QueueList({ queue, disabled, onOp, onResume }: Props) {
   const c = usePalette();
-  const [editing, setEditing] = useState<{ id: string; text: string } | null>(
-    null,
-  );
-  if (queue.items.length === 0) return null;
-  const btn = (label: string, onPress: () => void) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      disabled={disabled}
-      onPress={onPress}
-      style={[styles.btn, { opacity: disabled ? 0.5 : 1 }]}
-    >
-      <Text style={[styles.btnText, { color: c.text }]}>{label}</Text>
-    </Pressable>
-  );
+  const [shown, setShown] = useState<Shown | null>(null);
+  const n = queue.items.length;
+  if (n === 0) return null;
   return (
-    <View
-      accessibilityLabel="排队的消息"
-      style={[
-        styles.box,
-        { backgroundColor: c.surface, borderColor: c.separator },
-      ]}
-    >
-      <View style={styles.head}>
-        <Text style={[styles.meta, { color: c.textTertiary, flex: 1 }]}>
-          {queue.paused
-            ? '排队的消息已暂停'
-            : `排队中 ${queue.items.length} 条，这一轮结束后依次发出`}
-        </Text>
-        {queue.paused && btn('继续', onResume)}
-      </View>
-      {queue.items.map((q, i) => (
-        <View key={q.id} style={[styles.row, { borderTopColor: c.separator }]}>
-          <Text numberOfLines={2} style={[styles.text, { color: c.text }]}>
-            {i + 1}. {q.text}
+    <View accessibilityLabel="排队的消息" style={styles.box}>
+      {queue.paused && (
+        <View style={styles.row}>
+          <Text style={[styles.text, { color: c.textAttention }]}>
+            排队的消息已暂停
           </Text>
-          <View style={styles.acts}>
-            {btn('编辑', () => setEditing({ id: q.id, text: q.text }))}
-            {btn('撤回', () => void onOp(q.id, 'withdraw'))}
-            {btn('立即插话', () => void onOp(q.id, 'steer'))}
-          </View>
+          <TextButton label="继续" disabled={disabled} onPress={onResume} />
         </View>
-      ))}
-      {editing && (
+      )}
+      <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
+        {queue.items.map((q, i) => (
+          <View key={q.id} style={styles.row}>
+            <Icon name="down" size={17} color={c.textTertiary} />
+            <Text
+              accessibilityRole="button"
+              accessibilityHint="编辑或撤回"
+              disabled={disabled}
+              onPress={() => setShown({ id: q.id, text: q.text, at: 'menu' })}
+              numberOfLines={1}
+              style={[styles.text, { color: c.textSecondary }]}
+            >
+              {i === 0 ? `排队 ${n} 条：` : ''}
+              {q.text}
+            </Text>
+            <TextButton
+              label="现在就说"
+              disabled={disabled}
+              onPress={() => void onOp(q.id, 'steer')}
+            />
+          </View>
+        ))}
+      </ScrollView>
+      {shown?.at === 'menu' && (
+        <Sheet
+          label="排队的消息"
+          title="排队的消息"
+          onClose={() => setShown(null)}
+        >
+          <Text style={[styles.whole, { color: c.textSecondary }]}>
+            {shown.text}
+          </Text>
+          <SheetItem
+            label="编辑"
+            icon="pen"
+            onPress={() => setShown({ ...shown, at: 'edit' })}
+          />
+          <SheetItem
+            label="撤回"
+            icon="trash"
+            danger
+            onPress={() => {
+              setShown(null);
+              void onOp(shown.id, 'withdraw');
+            }}
+          />
+        </Sheet>
+      )}
+      {shown?.at === 'edit' && (
         <TextPrompt
           title="编辑排队的消息"
           label="消息内容"
           multiline
-          initial={editing.text}
+          initial={shown.text}
           onSave={(t) =>
             t.trim()
-              ? onOp(editing.id, { edit: t.trim() })
+              ? onOp(shown.id, { edit: t.trim() })
               : Promise.resolve('消息不能为空')
           }
-          onClose={() => setEditing(null)}
+          onClose={() => setShown(null)}
         />
       )}
     </View>
@@ -82,22 +106,16 @@ export function QueueList({ queue, disabled, onOp, onResume }: Props) {
 
 const styles = StyleSheet.create({
   box: {
-    marginHorizontal: space.md,
-    marginBottom: space.xs,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.container,
-    paddingHorizontal: space.md,
-    paddingVertical: space.xs,
+    width: '100%',
+    maxWidth: LINE + 40,
+    alignSelf: 'center',
+    paddingLeft: 20,
+    paddingRight: space.sm,
+    paddingBottom: space.xs,
   },
-  head: { flexDirection: 'row', alignItems: 'center', minHeight: 32 },
-  meta: { fontSize: 12, lineHeight: 16 },
-  row: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingVertical: space.xs,
-    gap: 2,
-  },
-  text: { fontSize: 14, lineHeight: 20 },
-  acts: { flexDirection: 'row', gap: space.xs, justifyContent: 'flex-end' },
-  btn: { minHeight: 32, paddingHorizontal: space.sm, justifyContent: 'center' },
-  btnText: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  // Three, and part of the next to show that there are more.
+  list: { maxHeight: 154, flexGrow: 0 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
+  text: { flex: 1, fontSize: 14, lineHeight: 20 },
+  whole: { fontSize: 15, lineHeight: 22, paddingVertical: space.sm },
 });

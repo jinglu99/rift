@@ -1,18 +1,12 @@
 import type { Device } from '@shared/types';
-import { Stack } from 'expo-router';
-import { act, renderRouter, screen } from 'expo-router/testing-library';
-import { type ComponentProps, useState } from 'react';
+import { act, screen } from 'expo-router/testing-library';
+import { type ComponentProps, type ReactNode, useState } from 'react';
 
-import ArchivedScreen from '@/app/archived';
-import HomeScreen from '@/app/index';
-import NewTaskScreen from '@/app/new';
-import TaskScreen from '@/app/task/[device]/[id]';
-import { TaskMenuProvider } from '@/components/task-menu';
 import { RiftContext } from '@/rift/context';
 import { SessionContext } from '@/rift/session';
-import { TasksProvider } from '@/rift/tasks';
 import { fakeClient, loggedIn } from '@/test-utils/fake-client';
 import { dev } from '@/test-utils/fixtures';
+import { openPages } from '@/test-utils/pages';
 
 type Fake = ReturnType<typeof fakeClient>;
 
@@ -65,6 +59,7 @@ export async function openApp(p?: {
   user?: User;
   serverOnline?: boolean;
   url?: string;
+  size?: readonly [number, number];
 }) {
   const devices = jest
     .fn<Promise<Device[]>, []>()
@@ -73,7 +68,7 @@ export async function openApp(p?: {
   p?.prep?.(f);
   let setUser: (user: User) => void = () => {};
   let setServer: (online: boolean) => void = () => {};
-  const Layout = () => {
+  const Around = ({ children }: { children: ReactNode }) => {
     const [user, change] = useState(p && 'user' in p ? p.user : 'u1');
     const [online, changeServer] = useState(p?.serverOnline ?? true);
     setUser = change;
@@ -81,26 +76,12 @@ export async function openApp(p?: {
     return (
       <SessionContext.Provider value={session(user, online)}>
         <RiftContext.Provider value={user ? f.client : null}>
-          <TasksProvider>
-            <TaskMenuProvider>
-              <Stack screenOptions={{ headerShown: false }} />
-            </TaskMenuProvider>
-          </TasksProvider>
+          {children}
         </RiftContext.Provider>
       </SessionContext.Provider>
     );
   };
-  await renderRouter(
-    {
-      _layout: Layout,
-      index: HomeScreen,
-      archived: ArchivedScreen,
-      new: NewTaskScreen,
-      login: () => null,
-      'task/[device]/[id]': TaskScreen,
-    },
-    { initialUrl: p?.url ?? '/' },
-  );
+  await openPages(Around, p);
   return {
     ...f,
     devices,
@@ -115,12 +96,15 @@ export async function openApp(p?: {
   };
 }
 
+const pageTitles = ['任务', '已归档'];
+
 // listed is the task list from the top: its heads as "# name" and the titles of the tasks under them.
 export function listed(): string[] {
   return screen
     .getAllByRole(/^(header|button|link)$/)
     .flatMap(({ props: p }) => {
-      if (p.accessibilityRole === 'header') return [`# ${p.children}`];
+      if (p.accessibilityRole === 'header')
+        return pageTitles.includes(p.children) ? [] : [`# ${p.children}`];
       if (p.accessibilityState?.expanded !== undefined)
         return [`# ${p.accessibilityLabel}`];
       // Only a task's title says what a long press does.

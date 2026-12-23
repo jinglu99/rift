@@ -1,19 +1,11 @@
 import type { Device, Project, ProvidersView } from '@shared/types';
-import { Stack } from 'expo-router';
-import {
-  act,
-  fireEvent,
-  renderRouter,
-  screen,
-} from 'expo-router/testing-library';
+import { act, fireEvent, screen } from 'expo-router/testing-library';
 
-import NewTaskScreen from '@/app/new';
-import TaskScreen from '@/app/task/[device]/[id]';
+import { blank } from '@/components/new-task';
 import { RiftError } from '@/rift/client';
-import { RiftContext } from '@/rift/context';
-import { TasksProvider } from '@/rift/tasks';
-import { fakeClient } from '@/test-utils/fake-client';
+import { keep } from '@/rift/kept';
 import { dev, task } from '@/test-utils/fixtures';
+import { openApp } from '@/test-utils/open-app';
 
 const proj = (path: string, name: string, last?: string): Project => ({
   path,
@@ -23,34 +15,40 @@ const proj = (path: string, name: string, last?: string): Project => ({
   ...(last ? { last_used_at: last } : {}),
 });
 
-async function open(
+const open = (
   devices: Device[],
   projects: Record<string, Project[]>,
-  prep?: (f: ReturnType<typeof fakeClient>) => void,
-) {
-  const f = fakeClient(() => Promise.resolve(devices));
-  f.client.projects.mockImplementation((d: string) =>
-    Promise.resolve(projects[d] ?? []),
-  );
-  prep?.(f);
-  const Layout = () => (
-    <RiftContext.Provider value={f.client}>
-      <TasksProvider>
-        <Stack screenOptions={{ headerShown: false }} />
-      </TasksProvider>
-    </RiftContext.Provider>
-  );
-  await renderRouter(
-    {
-      _layout: Layout,
-      index: () => null,
-      new: NewTaskScreen,
-      'task/[device]/[id]': TaskScreen,
+  prep?: NonNullable<Parameters<typeof openApp>[0]>['prep'],
+) =>
+  openApp({
+    devices,
+    url: '/new',
+    prep: (f) => {
+      f.client.projects.mockImplementation((d: string) =>
+        Promise.resolve(projects[d] ?? []),
+      );
+      prep?.(f);
     },
-    { initialUrl: '/new' },
+  });
+
+// The sentence that says where and how, a part at a time.
+const says = (what: string) =>
+  String(
+    screen.getByRole('button', { name: new RegExp(`^${what}：`) }).props
+      .accessibilityLabel,
+  ).slice(what.length + 1);
+const change = (what: string) =>
+  fireEvent.press(
+    screen.getByRole('button', { name: new RegExp(`^${what}：`) }),
   );
-  return f;
-}
+const pick = async (what: string, ...names: (string | RegExp)[]) => {
+  await change(what);
+  for (const name of names)
+    await fireEvent.press(screen.getByRole('radio', { name }));
+};
+const write = (text: string) =>
+  fireEvent.changeText(screen.getByLabelText('要做的事'), text);
+const start = () => fireEvent.press(screen.getByText('开始'));
 
 const three = [
   dev('nB', 'box', true),
@@ -66,26 +64,25 @@ it('starts a task in the chosen project and opens it', async () => {
     ],
     nB: [proj('/srv/app', 'App')],
   });
-  expect(await screen.findByText('App')).toBeOnTheScreen();
-  expect(screen.getByText('/srv/app')).toBeOnTheScreen();
-  expect(screen.getByRole('radio', { name: /nas/ })).toBeDisabled();
-
-  await fireEvent.press(screen.getAllByText('mbp')[0]);
-  expect(await screen.findByText('官网')).toBeOnTheScreen();
+  expect(says('设备')).toBe('box');
+  expect(says('项目')).toBe('App');
+  await change('设备');
+  expect(screen.getByRole('radio', { name: 'nas，离线' })).toBeDisabled();
+  await fireEvent.press(screen.getByRole('radio', { name: 'mbp' }));
   expect(f.client.projects).toHaveBeenLastCalledWith('nA');
+  expect(says('项目')).toBe('官网');
+  await change('项目');
   expect(
-    screen
-      .getAllByRole('radio', { name: /^(官网|Rift)$/ })
-      .map((r) => (r.props.accessibilityState.selected ? '*' : '')),
-  ).toEqual(['*', '']);
-  expect(screen.getByText('/w/web')).toBeOnTheScreen();
-  await fireEvent.press(screen.getByText('Rift'));
-  expect(screen.getByText('/w/rift')).toBeOnTheScreen();
-  await fireEvent.press(screen.getByText('官网'));
-  expect(screen.getByRole('radio', { name: '自动' })).toBeSelected();
-  await fireEvent.changeText(screen.getByLabelText('要做的事'), ' 修复重连 ');
+    screen.getAllByRole('radio').map((r) => r.props.accessibilityLabel),
+  ).toEqual(['只是聊聊，不用选项目', '官网，/w/web', 'Rift，/w/rift']);
+  expect(screen.getByRole('radio', { name: '官网，/w/web' })).toBeChecked();
+  await fireEvent.press(screen.getByRole('radio', { name: 'Rift，/w/rift' }));
+  expect(says('项目')).toBe('Rift');
+  await pick('项目', '官网，/w/web');
+  expect(says('权限')).toBe('自动');
+  await write(' 修复重连 ');
   const reads = f.client.projects.mock.calls.length;
-  await fireEvent.press(screen.getByText('开始'));
+  await start();
 
   expect(f.client.createTask).toHaveBeenCalledWith('nA', {
     workdir: '/w/web',
@@ -97,14 +94,43 @@ it('starts a task in the chosen project and opens it', async () => {
   expect(screen).toHavePathname('/task/nA/tnew');
   // Read again so the project just used moves to the front next time.
   expect(f.client.projects).toHaveBeenCalledTimes(reads + 1);
+  await fireEvent.press(screen.getByLabelText('返回'));
+  expect(screen).toHavePathname('/');
+});
+
+it('keeps what was written when it is closed, and nothing once the task has started', async () => {
+  const f = await open([dev('nA', 'mbp', true)], {
+    nA: [proj('/w/rift', 'Rift')],
+  });
+  await write('修复重连');
+  await pick('权限', /^每次询问/);
+  await fireEvent.press(screen.getByLabelText('取消'));
+  expect(screen).toHavePathname('/');
+  await fireEvent.press(screen.getByRole('link', { name: '新建' }));
+  expect(screen.getByLabelText('要做的事')).toHaveDisplayValue('修复重连');
+  expect(says('权限')).toBe('每次询问');
+  await start();
+  expect(f.client.createTask).toHaveBeenCalledTimes(1);
+  await fireEvent.press(screen.getByLabelText('返回'));
+  await fireEvent.press(screen.getByRole('link', { name: '新建' }));
+  expect(screen.getByLabelText('要做的事')).toHaveDisplayValue('');
+});
+
+it('starts with the device it was opened for, until another is picked', async () => {
+  keep('new.form', { ...blank, device: 'nB' });
+  await openApp({ devices: three, url: '/new?device=nA' });
+  expect(says('设备')).toBe('mbp');
+  await pick('设备', 'box');
+  expect(says('设备')).toBe('box');
 });
 
 it('tells projects with the same name apart by their path', async () => {
   await open([dev('nA', 'mbp', true)], {
     nA: [proj('/a/x/app', 'app'), proj('/b/y/app', 'app')],
   });
-  expect(await screen.findByText('app · x/app')).toBeOnTheScreen();
-  expect(screen.getByText('app · y/app')).toBeOnTheScreen();
+  await change('项目');
+  for (const name of [/^app · x\/app/, /^app · y\/app/])
+    expect(screen.getByRole('radio', { name })).toBeOnTheScreen();
 });
 
 it('falls back to allowed directories when the device has no projects to offer', async () => {
@@ -112,10 +138,10 @@ it('falls back to allowed directories when the device has no projects to offer',
     g.client.projects.mockRejectedValue(new RiftError(404, 'not found'));
     g.client.workdirs.mockResolvedValue(['/w/rift']);
   });
-  expect(await screen.findByText('rift')).toBeOnTheScreen();
+  expect(says('项目')).toBe('rift');
   expect(screen.queryByRole('alert')).toBeNull();
-  await fireEvent.changeText(screen.getByLabelText('要做的事'), '修复重连');
-  await fireEvent.press(screen.getByText('开始'));
+  await write('修复重连');
+  await start();
   expect(f.client.createTask).toHaveBeenCalledWith(
     'nA',
     expect.objectContaining({ workdir: '/w/rift' }),
@@ -126,10 +152,9 @@ it('can still start a task that asks every time', async () => {
   const f = await open([dev('nA', 'mbp', true)], {
     nA: [proj('/w/rift', 'Rift')],
   });
-  await screen.findByText('Rift');
-  await fireEvent.press(screen.getByText('每次询问'));
-  await fireEvent.changeText(screen.getByLabelText('要做的事'), '修复重连');
-  await fireEvent.press(screen.getByText('开始'));
+  await pick('权限', /^每次询问/);
+  await write('修复重连');
+  await start();
   expect(f.client.createTask).toHaveBeenCalledWith(
     'nA',
     expect.objectContaining({ permission_mode: 'ask' }),
@@ -139,17 +164,18 @@ it('can still start a task that asks every time', async () => {
 it('asks for the missing pieces before starting', async () => {
   const shared = { ...dev('nA', 'mbp', true), mine: false };
   const f = await open([shared], {});
+  expect(says('项目')).toBe('选项目');
+  await change('项目');
   expect(
-    await screen.findByText(
-      /mbp 还没有项目。请在那台设备的 Rift 设置里添加项目/,
-    ),
+    screen.getByText(/mbp 还没有项目。请在那台设备的 Rift 设置里添加项目/),
   ).toBeOnTheScreen();
   // A device shared by someone else cannot hold chats.
-  expect(screen.queryByRole('radio', { name: /^对话/ })).toBeNull();
-  await fireEvent.press(screen.getByText('开始'));
+  expect(screen.queryByRole('radio')).toBeNull();
+  await fireEvent.press(screen.getByLabelText('关闭弹窗'));
+  await start();
   expect(screen.getByRole('alert')).toHaveTextContent('先写下要做的事');
-  await fireEvent.changeText(screen.getByLabelText('要做的事'), '修复重连');
-  await fireEvent.press(screen.getByText('开始'));
+  await write('修复重连');
+  await start();
   expect(screen.getByRole('alert')).toHaveTextContent('先选一个项目');
   expect(f.client.createTask).not.toHaveBeenCalled();
 });
@@ -161,30 +187,29 @@ it('stays on the form and says why when the device refuses', async () => {
   f.client.createTask.mockRejectedValueOnce(
     new RiftError(400, '工作目录不在允许列表里'),
   );
-  await screen.findByText('Rift');
-  await fireEvent.changeText(screen.getByLabelText('要做的事'), '修复重连');
-  await fireEvent.press(screen.getByText('开始'));
+  await write('修复重连');
+  await start();
   expect(screen.getByRole('alert')).toHaveTextContent('工作目录不在允许列表里');
   expect(screen).toHavePathname('/new');
+  expect(screen.getByLabelText('要做的事')).toHaveDisplayValue('修复重连');
 });
 
 it('explains when no device is online', async () => {
   await open([dev('nC', 'nas', false)], {});
-  expect(await screen.findByRole('radio', { name: /nas/ })).toBeDisabled();
-  expect(screen.getByText('项目')).toBeOnTheScreen();
+  expect(screen.getByText(/你的电脑都离线了/)).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: '开始' })).toBeDisabled();
 });
 
 describe('chats', () => {
-  it('offers 对话 first and starts a chat without a project', async () => {
+  it('starts a chat without a project', async () => {
     const f = await open([dev('nA', 'mbp', true)], {
       nA: [proj('/w/rift', 'Rift')],
     });
-    await screen.findByText('Rift');
-    expect(screen.getByRole('radio', { name: /^Rift$/ })).toBeSelected();
-    await fireEvent.press(screen.getByRole('radio', { name: /^对话/ }));
-    expect(screen.queryByText('/w/rift')).toBeNull();
-    await fireEvent.changeText(screen.getByLabelText('要做的事'), '聊聊');
-    await fireEvent.press(screen.getByText('开始'));
+    expect(says('项目')).toBe('Rift');
+    await pick('项目', /^只是聊聊/);
+    expect(says('项目')).toBe('只是聊聊');
+    await write('聊聊');
+    await start();
     expect(f.client.createTask).toHaveBeenCalledWith('nA', {
       workdir: '',
       chat: true,
@@ -195,24 +220,24 @@ describe('chats', () => {
     });
   });
 
-  it('defaults to 对话 on a device without projects', async () => {
+  it('is the default on a device without projects', async () => {
     const f = await open([dev('nA', 'mbp', true)], {});
-    await screen.findByText(/mbp 还没有项目/);
-    await fireEvent.changeText(screen.getByLabelText('要做的事'), '聊聊');
-    await fireEvent.press(screen.getByText('开始'));
+    await write('聊聊');
+    await start();
     expect(f.client.createTask).toHaveBeenCalledWith(
       'nA',
       expect.objectContaining({ workdir: '', chat: true }),
     );
   });
 
-  it('defaults to 对话 when the device last started a chat', async () => {
-    let release = (_: Project[]) => {};
+  it('is the default when the device last started a chat', async () => {
+    let release = (_projects: Project[]) => {};
     const f = await open([dev('nA', 'mbp', true)], {}, (g) =>
       g.client.projects.mockReturnValue(
         new Promise<Project[]>((r) => (release = r)),
       ),
     );
+    expect(says('项目')).toBe('正在读取…');
     await act(async () =>
       f.emit('nA', {
         kind: 'task',
@@ -225,8 +250,7 @@ describe('chats', () => {
     await act(async () =>
       release([proj('/w/rift', 'Rift', '2026-12-14T09:00:00Z')]),
     );
-    await screen.findByText('Rift');
-    expect(screen.getByRole('radio', { name: /^对话/ })).toBeSelected();
+    expect(says('项目')).toBe('只是聊聊');
   });
 });
 
@@ -244,14 +268,17 @@ it('runs the agent on another device with a chosen model', async () => {
   const f = await open([dev('nB', 'box', true), withModels], {
     nB: [proj('/srv/app', 'App')],
   });
-  await screen.findByText('App');
+  expect(says('模型')).toBe('Claude Code');
+  await change('模型');
   // box executes; agy may run there but not on mbp, and mbp's models appear once it hosts the agent.
-  expect(screen.getByRole('radio', { name: /Antigravity|agy/ })).toBeDisabled();
-  await fireEvent.press(screen.getAllByText('mbp')[1]);
-  expect(screen.getByRole('radio', { name: /Antigravity|agy/ })).toBeDisabled();
-  await fireEvent.press(screen.getByText('Opus'));
-  await fireEvent.changeText(screen.getByLabelText('要做的事'), '修复重连');
-  await fireEvent.press(screen.getByText('开始'));
+  expect(screen.getByRole('radio', { name: /^Antigravity/ })).toBeDisabled();
+  await fireEvent.press(screen.getByRole('radio', { name: /^mbp/ }));
+  expect(screen.getByRole('radio', { name: /^Antigravity/ })).toBeDisabled();
+  await fireEvent.press(screen.getByRole('radio', { name: 'Opus' }));
+  await fireEvent.press(screen.getByText('好了'));
+  expect(says('模型')).toBe('mbp 的 Opus');
+  await write('修复重连');
+  await start();
   expect(f.client.createTask).toHaveBeenCalledWith('nB', {
     workdir: '/srv/app',
     agent: 'claude-code',
@@ -297,15 +324,16 @@ it('runs on a model provider the execution device can use', async () => {
     { nB: [proj('/srv/app', 'App')] },
     (f) => f.client.providers.mockResolvedValue(gateway(true)),
   );
-  await screen.findByText('App');
   expect(f.client.providers).toHaveBeenCalledWith('nB');
-  await fireEvent.press(await screen.findByText('公司网关'));
+  await pick('模型', /^公司网关/);
   // The provider decides where the agent runs, so those choices go away.
-  expect(screen.queryByText('Agent 设备 · Agent 在这里运行')).toBeNull();
+  expect(screen.queryByText('用哪台设备上登录的账号')).toBeNull();
   expect(screen.queryByRole('radio', { name: '默认' })).toBeNull();
-  await fireEvent.press(screen.getByText('gw-opus'));
-  await fireEvent.changeText(screen.getByLabelText('要做的事'), '修复重连');
-  await fireEvent.press(screen.getByText('开始'));
+  await fireEvent.press(screen.getByRole('radio', { name: 'gw-opus' }));
+  await fireEvent.press(screen.getByText('好了'));
+  expect(says('模型')).toBe('公司网关 的 gw-opus');
+  await write('修复重连');
+  await start();
   expect(f.client.createTask).toHaveBeenCalledWith('nB', {
     workdir: '/srv/app',
     permission_mode: 'auto',
@@ -321,7 +349,8 @@ it('shows why a provider cannot be used', async () => {
   await open([dev('nB', 'box', true)], { nB: [proj('/srv/app', 'App')] }, (f) =>
     f.client.providers.mockResolvedValue(gateway(false)),
   );
-  expect(await screen.findByRole('radio', { name: /公司网关/ })).toBeDisabled();
+  await change('模型');
+  expect(screen.getByRole('radio', { name: /公司网关/ })).toBeDisabled();
   expect(screen.getByText(/借用的设备已不在你的设备里/)).toBeOnTheScreen();
 });
 
@@ -331,8 +360,8 @@ it('offers only the sign-in when the device cannot list providers', async () => 
       new RiftError(403, '只有设备主人能查看'),
     ),
   );
-  await screen.findByText('App');
+  await change('模型');
   expect(screen.queryByText('额度')).toBeNull();
   expect(screen.queryByText('只有设备主人能查看')).toBeNull();
-  expect(screen.getByText('Agent 设备 · Agent 在这里运行')).toBeOnTheScreen();
+  expect(screen.getByText('用哪台设备上登录的账号')).toBeOnTheScreen();
 });

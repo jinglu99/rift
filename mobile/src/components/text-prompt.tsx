@@ -1,15 +1,9 @@
 import { useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
 
-import { colors, radius, space } from '@/theme/tokens';
+import { Button } from '@/components/button';
+import { Sheet, SheetError } from '@/components/sheet';
+import { radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
 type Props = {
@@ -22,7 +16,7 @@ type Props = {
   onClose(): void;
 };
 
-// TextPrompt asks for one piece of text in a dialog; it stays open with the reason when saving fails.
+// TextPrompt asks for one piece of text; it stays open with the reason when saving fails.
 export function TextPrompt(props: Props) {
   const c = usePalette();
   const [text, setText] = useState(props.initial);
@@ -38,97 +32,50 @@ export function TextPrompt(props: Props) {
     else props.onClose();
   };
   return (
-    <Modal transparent animationType="fade" onRequestClose={props.onClose}>
-      <KeyboardAvoidingView behavior="padding" style={styles.back}>
-        <Pressable
-          accessibilityLabel="关闭"
-          style={StyleSheet.absoluteFill}
-          onPress={props.onClose}
+    <Sheet label={props.title} title={props.title} onClose={props.onClose}>
+      <TextInput
+        accessibilityLabel={props.label}
+        autoFocus
+        multiline={props.multiline}
+        value={text}
+        onChangeText={setText}
+        onSubmitEditing={props.multiline ? undefined : save}
+        style={[
+          styles.input,
+          props.multiline && styles.multi,
+          { color: c.text, backgroundColor: c.fill },
+        ]}
+      />
+      <SheetError>{error}</SheetError>
+      <View style={styles.pair}>
+        <Button label="取消" onPress={props.onClose} style={styles.half} />
+        <Button
+          label="保存"
+          primary
+          busy={busy}
+          onPress={() => void save()}
+          style={styles.half}
         />
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: c.surface, borderColor: c.separator },
-          ]}
-        >
-          <Text style={[styles.title, { color: c.text }]}>{props.title}</Text>
-          <TextInput
-            accessibilityLabel={props.label}
-            autoFocus
-            multiline={props.multiline}
-            value={text}
-            onChangeText={setText}
-            onSubmitEditing={props.multiline ? undefined : save}
-            style={[
-              styles.input,
-              props.multiline && styles.multi,
-              { color: c.text, borderColor: c.separator },
-            ]}
-          />
-          {error !== '' && (
-            <Text
-              accessibilityRole="alert"
-              style={[styles.err, { color: colors.status.error }]}
-            >
-              {error}
-            </Text>
-          )}
-          <View style={styles.row}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={props.onClose}
-              style={[styles.btn, { backgroundColor: c.fill }]}
-            >
-              <Text style={[styles.btnText, { color: c.text }]}>取消</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              disabled={busy}
-              onPress={save}
-              style={[
-                styles.btn,
-                { backgroundColor: c.cta, opacity: busy ? 0.6 : 1 },
-              ]}
-            >
-              <Text style={[styles.btnText, { color: c.ctaText }]}>保存</Text>
-            </Pressable>
-          </View>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+      </View>
+    </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  back: { flex: 1, justifyContent: 'center', padding: space.xl },
-  card: {
-    borderRadius: radius.container,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: space.lg,
-    gap: space.md,
-  },
-  title: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
   input: {
-    minHeight: 44,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.control,
-    paddingHorizontal: space.md,
-    fontSize: 15,
+    minHeight: 50,
+    borderRadius: radius.container,
+    paddingHorizontal: 14,
+    marginTop: space.sm,
+    fontSize: 16,
   },
   multi: {
-    minHeight: 96,
-    maxHeight: 200,
-    paddingVertical: space.sm,
+    minHeight: 110,
+    maxHeight: 240,
+    lineHeight: 24,
+    paddingVertical: space.md,
     textAlignVertical: 'top',
   },
-  err: { fontSize: 13, lineHeight: 18 },
-  row: { flexDirection: 'row', gap: space.sm, justifyContent: 'flex-end' },
-  btn: {
-    minHeight: 40,
-    paddingHorizontal: space.lg,
-    borderRadius: radius.control,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  btnText: { fontSize: 15, fontWeight: '600' },
+  pair: { flexDirection: 'row', gap: space.sm, marginTop: space.md },
+  half: { flex: 1 },
 });

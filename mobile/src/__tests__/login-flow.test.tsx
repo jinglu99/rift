@@ -1,23 +1,13 @@
 import { act, fireEvent } from '@testing-library/react-native';
-import { Stack } from 'expo-router';
-import { renderRouter, screen } from 'expo-router/testing-library';
+import { screen } from 'expo-router/testing-library';
 
 import type { LocalAccount } from '@shared/types';
-import DevicesScreen from '@/app/devices';
-import IndexScreen from '@/app/index';
-import LoginScreen from '@/app/login';
-import SettingsScreen from '@/app/settings';
+import { keep, peekKept } from '@/rift/kept';
 import { RiftProvider } from '@/rift/session';
-import { TasksProvider } from '@/rift/tasks';
 import { fakeAppState } from '@/test-utils/app-state';
 import { loggedIn } from '@/test-utils/fake-client';
 import { fakeNode, type Reply } from '@/test-utils/fake-node';
-
-jest.mock('react-native-safe-area-context', () => {
-  const actual = jest.requireActual('react-native-safe-area-context');
-  const { View } = require('react-native');
-  return { ...actual, SafeAreaView: View };
-});
+import { openPages } from '@/test-utils/pages';
 
 const loggedOut: LocalAccount = { logged_in: false, server_online: false };
 
@@ -35,25 +25,15 @@ function phone(
   });
 }
 
-async function open(p: Phone, initialUrl = '/') {
-  const Layout = () => (
-    <RiftProvider node={p.node} fetch={p.fetch}>
-      <TasksProvider>
-        <Stack screenOptions={{ headerShown: false }} />
-      </TasksProvider>
-    </RiftProvider>
+const open = (p: Phone, url = '/') =>
+  openPages(
+    ({ children }) => (
+      <RiftProvider node={p.node} fetch={p.fetch}>
+        {children}
+      </RiftProvider>
+    ),
+    { url },
   );
-  await renderRouter(
-    {
-      _layout: Layout,
-      index: IndexScreen,
-      login: LoginScreen,
-      settings: SettingsScreen,
-      devices: DevicesScreen,
-    },
-    { initialUrl },
-  );
-}
 
 async function fill(label: string, text: string) {
   await fireEvent.changeText(screen.getByLabelText(label), text);
@@ -78,8 +58,34 @@ describe('launch', () => {
   it('opens the task list for a logged-in phone', async () => {
     await open(phone(() => loggedIn));
     expect(screen).toHavePathname('/');
-    await fireEvent.press(screen.getByText('设置'));
+    await fireEvent.press(screen.getByLabelText('设置'));
     expect(screen).toHavePathname('/settings');
+  });
+
+  it('gives the next account nothing of what the last one wrote', async () => {
+    let account = loggedIn;
+    const p = phone(() => account, {
+      'POST /v1/logout': () => {
+        account = loggedOut;
+        return { status: 204 };
+      },
+      'POST /v1/login': () => {
+        account = {
+          ...loggedIn,
+          account: { ...loggedIn.account!, user_id: 'u2' },
+        };
+        return { status: 200, body: account };
+      },
+    });
+    await open(p, '/settings/account');
+    keep('draft:nA/t1', '还没发出去的话');
+    await fireEvent.press(screen.getByText('退出登录'));
+    await fireEvent.press(screen.getByText('确定退出'));
+    expect(screen).toHavePathname('/login');
+    expect(peekKept('draft:nA/t1')).toBeUndefined();
+    await fillPassword();
+    await fireEvent.press(screen.getByText('登录'));
+    expect(screen).toHavePathname('/');
   });
 
   it('shows why the node did not start and retries', async () => {
@@ -153,7 +159,7 @@ describe('login', () => {
       'POST /v1/login': () => ({ status: 200, body: loggedIn }),
     });
     await open(p, '/login');
-    await fireEvent(screen.getByLabelText('我有邀请链接'), 'valueChange', true);
+    await fireEvent.press(screen.getByText('我有邀请链接'));
     expect(screen.queryByLabelText('服务端地址')).toBeNull();
     await fill('邀请链接', 'https://rift.example.com/x');
     await fill('新的登录名', 'amy');

@@ -1,16 +1,17 @@
 import { Redirect } from 'expo-router';
 import { useState } from 'react';
 import {
+  KeyboardAvoidingView,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
+  type TextInputProps,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { PrimaryButton } from '@/components/primary-button';
+import { Button } from '@/components/button';
 import { TextButton } from '@/components/text-button';
 import {
   checkLoginForm,
@@ -21,7 +22,7 @@ import {
 } from '@/rift/account';
 import { nodeErrorMessage } from '@/rift/node';
 import { useSession } from '@/rift/session';
-import { colors, radius, space } from '@/theme/tokens';
+import { space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
 export default function LoginScreen() {
@@ -70,152 +71,147 @@ export default function LoginScreen() {
     void send(f, false);
   };
 
-  const input = [
-    styles.input,
-    { color: c.text, backgroundColor: c.surface, borderColor: c.borderStrong },
-  ];
+  const input = (
+    label: string,
+    field: 'server' | 'link' | 'login' | 'password',
+    more?: TextInputProps,
+  ) => (
+    <View style={styles.field}>
+      <Text style={[styles.label, { color: c.textSecondary }]}>{label}</Text>
+      <TextInput
+        accessibilityLabel={label}
+        autoCapitalize="none"
+        autoCorrect={false}
+        placeholderTextColor={c.textTertiary}
+        value={form[field]}
+        onChangeText={(text) => set({ [field]: text })}
+        {...more}
+        style={[
+          styles.input,
+          {
+            color: c.text,
+            backgroundColor: c.surface,
+            borderColor: c.separator,
+          },
+        ]}
+      />
+    </View>
+  );
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]}>
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        keyboardShouldPersistTaps="handled"
-      >
-        <Text style={[styles.h1, { color: c.text }]}>登录 Rift</Text>
-        <Text style={[styles.p, { color: c.textSecondary }]}>
-          {form.invite
-            ? '用管理员发给你的邀请链接，给自己设一个登录名和密码。'
-            : '用你在电脑上登录 Rift 的同一个账号，登录后就能用你所有的设备。'}
-        </Text>
-        {session.status === 'error' ? (
-          <View style={styles.form}>
-            <Text
-              accessibilityRole="alert"
-              style={[styles.error, { color: colors.status.error }]}
-            >
-              {session.error}
-            </Text>
-            <PrimaryButton label="重试" onPress={session.retry} />
-          </View>
-        ) : switching ? (
-          <View style={styles.form}>
-            <Text style={[styles.p, { color: c.text }]}>
-              这部手机之前登录的是 {switching.from}
-              。换账号会清空这部手机上的任务记录，确定要换吗？
-            </Text>
-            <PrimaryButton
-              label="换账号"
-              busy={busy}
-              onPress={() => void send(switching.form, true)}
-            />
-            <TextButton label="取消" onPress={() => setSwitching(null)} />
-          </View>
-        ) : (
-          <View style={styles.form}>
-            <View style={styles.switchRow}>
-              <Text style={[styles.label, { color: c.text }]}>
-                我有邀请链接
+      <KeyboardAvoidingView style={styles.root} behavior="padding">
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+        >
+          <Text style={[styles.h1, { color: c.text }]}>Rift</Text>
+          <Text style={[styles.p, { color: c.textSecondary }]}>
+            {form.invite
+              ? '用管理员发给你的邀请链接，给自己设一个登录名和密码。'
+              : '登录后，这里能用你所有的电脑和它们上面的 Agent。'}
+          </Text>
+          {session.status === 'error' ? (
+            <View style={styles.form}>
+              <Text
+                accessibilityRole="alert"
+                style={[styles.error, { color: c.textError }]}
+              >
+                {session.error}
               </Text>
-              <Switch
-                accessibilityLabel="我有邀请链接"
-                value={form.invite}
-                onValueChange={(invite) => {
+              <Button label="重试" primary onPress={session.retry} />
+            </View>
+          ) : switching ? (
+            <View style={styles.form}>
+              <Text style={[styles.p, { color: c.text }]}>
+                这部手机之前登录的是 {switching.from}
+                。换账号会清空这部手机上的任务记录，确定要换吗？
+              </Text>
+              <Button
+                label="换账号"
+                primary
+                busy={busy}
+                onPress={() => void send(switching.form, true)}
+              />
+              <Button label="取消" onPress={() => setSwitching(null)} />
+            </View>
+          ) : (
+            <View style={styles.form}>
+              {form.invite
+                ? input('邀请链接', 'link', {
+                    keyboardType: 'url',
+                    placeholder: 'https://…/invite/…',
+                  })
+                : input('服务端地址', 'server', {
+                    keyboardType: 'url',
+                    placeholder: 'https://…',
+                  })}
+              {input(form.invite ? '新的登录名' : '登录名', 'login')}
+              {input('密码', 'password', {
+                secureTextEntry: true,
+                placeholder: form.invite ? '设一个密码' : undefined,
+              })}
+              {error !== '' && (
+                <Text
+                  accessibilityRole="alert"
+                  style={[styles.error, { color: c.textError }]}
+                >
+                  {error}
+                </Text>
+              )}
+              <Button
+                label={form.invite ? '注册并登录' : '登录'}
+                primary
+                busy={busy || session.status === 'starting'}
+                onPress={submit}
+                style={styles.go}
+              />
+              <TextButton
+                label={form.invite ? '我已经有账号' : '我有邀请链接'}
+                quiet
+                onPress={() => {
                   setError('');
-                  set({ invite });
+                  set({ invite: !form.invite });
                 }}
               />
             </View>
-            {form.invite ? (
-              <TextInput
-                accessibilityLabel="邀请链接"
-                autoCapitalize="none"
-                autoCorrect={false}
-                placeholder="https://…/invite/…"
-                placeholderTextColor={c.textTertiary}
-                value={form.link}
-                onChangeText={(link) => set({ link })}
-                style={input}
-              />
-            ) : (
-              <TextInput
-                accessibilityLabel="服务端地址"
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="url"
-                placeholder="https://…"
-                placeholderTextColor={c.textTertiary}
-                value={form.server}
-                onChangeText={(server) => set({ server })}
-                style={input}
-              />
-            )}
-            <TextInput
-              accessibilityLabel={form.invite ? '新的登录名' : '登录名'}
-              autoCapitalize="none"
-              autoCorrect={false}
-              placeholder={form.invite ? '新的登录名' : '登录名'}
-              placeholderTextColor={c.textTertiary}
-              value={form.login}
-              onChangeText={(login) => set({ login })}
-              style={input}
-            />
-            <TextInput
-              accessibilityLabel="密码"
-              secureTextEntry
-              placeholder={form.invite ? '设一个密码' : '密码'}
-              placeholderTextColor={c.textTertiary}
-              value={form.password}
-              onChangeText={(password) => set({ password })}
-              style={input}
-            />
-            {error !== '' && (
-              <Text
-                accessibilityRole="alert"
-                style={[styles.error, { color: colors.status.error }]}
-              >
-                {error}
-              </Text>
-            )}
-            <PrimaryButton
-              label={form.invite ? '注册并登录' : '登录'}
-              busy={busy || session.status === 'starting'}
-              onPress={submit}
-            />
-          </View>
-        )}
-      </ScrollView>
+          )}
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  // A little above the middle.
   scroll: {
-    paddingTop: 72,
-    paddingHorizontal: space.lg,
-    paddingBottom: space.xxl,
+    flexGrow: 1,
+    justifyContent: 'center',
+    width: '100%',
+    maxWidth: 440,
+    alignSelf: 'center',
+    paddingHorizontal: space.xl,
+    paddingTop: space.xl,
+    paddingBottom: 72,
   },
   h1: {
-    fontSize: 34,
-    lineHeight: 41,
-    fontWeight: '700',
-    letterSpacing: -0.4,
-    marginBottom: space.sm,
+    fontSize: 38,
+    lineHeight: 46,
+    fontWeight: '800',
+    marginBottom: 6,
   },
-  p: { fontSize: 15, lineHeight: 21 },
-  form: { marginTop: space.xl, gap: space.md },
-  switchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  label: { fontSize: 16, lineHeight: 22 },
+  p: { fontSize: 17, lineHeight: 25 },
+  form: { marginTop: 30, gap: 14 },
+  field: { gap: 6 },
+  label: { fontSize: 14, lineHeight: 20, fontWeight: '500' },
   input: {
-    minHeight: 48,
-    borderRadius: radius.control,
+    minHeight: 54,
+    borderRadius: 17,
     borderWidth: 1,
-    paddingHorizontal: space.md,
-    fontSize: 15,
+    paddingHorizontal: space.lg,
+    fontSize: 16,
   },
-  error: { fontSize: 13, lineHeight: 18 },
+  go: { minHeight: 54, marginTop: space.sm },
+  error: { fontSize: 15, lineHeight: 21 },
 });

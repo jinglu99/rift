@@ -1,6 +1,6 @@
-import { askTool, planTool } from '@shared/ask';
+import { askTool, planOf, planTool } from '@shared/ask';
 import { chatReadOnly, chatReadOnlyNote } from '@shared/chat';
-import { agentShort } from '@shared/format';
+import { agentName } from '@shared/format';
 import { projectLabels } from '@shared/projects';
 import { taskDir } from '@shared/sameproject';
 import {
@@ -16,42 +16,43 @@ import {
 import { endedSteps, recentRows, turnTimes } from '@shared/turns';
 import { visibleEvents } from '@shared/rewind';
 import type { PermissionDecisionRequest } from '@shared/types';
-import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApprovalCard } from '@/components/approval-card';
 import { AskCard, PlanCard } from '@/components/ask-card';
 import { Composer } from '@/components/composer';
+import { LINE } from '@/components/dock';
 import { Blocks, Thinking } from '@/components/feed-row';
+import { IconButton } from '@/components/icon-button';
 import { QueueList } from '@/components/queue-list';
 import { RenameTask } from '@/components/rename-task';
+import { useTaskMenu } from '@/components/task-menu';
+import { TextButton } from '@/components/text-button';
 import { useFollow } from '@/components/use-follow';
-import { agentHref } from '@/rift/routes';
+import { Page, PageHead } from '@/layout/page';
+import { Markdown } from '@/markdown/markdown';
 import { useTaskStore } from '@/rift/tasks';
 import { useStepAction } from '@/rift/use-step-action';
-import { colors, radius, space } from '@/theme/tokens';
+import { space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
-const statusText = {
-  running: '运行中',
-  waiting: '等你审批',
-  error: '出错',
-  idle: '已完成',
-  interrupted: '已中断',
-} as const;
-
-const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
-
-export function TaskDetail({ device, id }: { device: string; id: string }) {
+export function TaskDetail(props: {
+  device: string;
+  id: string;
+  // There is a panel to its right.
+  beside: boolean;
+  // The sub-agent shown in it, by its card's key.
+  agent?: string;
+  onOpenAgent(key: string): void;
+}) {
+  const { device, id } = props;
   const c = usePalette();
   const {
     devices,
@@ -70,6 +71,7 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
     openHistory,
     retryHistory,
   } = useTaskStore();
+  const menu = useTaskMenu();
   // Outlives the approval card, which closes as soon as the request is settled anywhere.
   const [notice, setNotice] = useState('');
   const [renaming, setRenaming] = useState(false);
@@ -98,6 +100,10 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
   const ended = useMemo(() => endedSteps(items, turns.ended), [items, turns]);
   const recent = useMemo(() => recentRows(items, turns), [items, turns]);
   const pending = useMemo(() => pendingRequests(events ?? []), [events]);
+  const asking = useMemo(
+    () => new Set(pending.map((p) => p.tool_use_id ?? '')),
+    [pending],
+  );
   const ask = pending[0];
   const queue = useMemo(() => queueOf(events ?? []), [events]);
   const firstPending = useMemo(() => initPending(events ?? []), [events]);
@@ -115,53 +121,47 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
     setNotice(err ?? '');
     return err;
   };
+  const card = {
+    id: `${key}/${ask?.request_id}`,
+    more: pending.length - 1,
+    online: !blocked,
+    onRespond: respond,
+  };
+  const quiet = { color: c.textTertiary };
+  const loud = { color: c.textAttention };
 
   return (
-    <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]}>
+    <Page beside={props.beside}>
       {/* Edge-to-edge Android does not resize the window for the keyboard, so pad on both platforms. */}
       <KeyboardAvoidingView style={styles.root} behavior="padding">
-        <View style={[styles.nav, { borderBottomColor: c.separator }]}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="返回"
-            onPress={back}
-            style={styles.back}
-          >
-            <Text style={[styles.backText, { color: c.text }]}>‹</Text>
-          </Pressable>
-          <View style={styles.navMain}>
-            <Text
-              numberOfLines={1}
-              accessibilityHint={task ? '长按可以重命名' : undefined}
-              onLongPress={task ? () => setRenaming(true) : undefined}
-              style={[styles.t1, { color: c.text }]}
-            >
-              {task ? task.title || '未命名任务' : '任务'}
-            </Text>
-            {task && (
-              <View style={styles.t2}>
-                <Text
-                  style={[
-                    styles.chip,
-                    { backgroundColor: c.fill, color: c.textSecondary },
-                  ]}
-                >
-                  {agentShort[task.agent]}
-                </Text>
-                <Text
-                  numberOfLines={1}
-                  style={[styles.route, { color: c.textTertiary }]}
-                >
-                  {name} · {project}
-                </Text>
-              </View>
-            )}
-          </View>
-          <View style={styles.back} />
-        </View>
+        <PageHead
+          small
+          title={task ? task.title || '未命名任务' : '任务'}
+          sub={
+            !task
+              ? undefined
+              : syncing.includes(device)
+                ? '正在同步…'
+                : [
+                    project,
+                    `在 ${name} 上`,
+                    task.model || agentName[task.agent],
+                  ].join('，')
+          }
+          onLongPress={task ? () => setRenaming(true) : undefined}
+          right={
+            task && (
+              <IconButton
+                icon="more"
+                label="更多操作"
+                onPress={() => menu(task)}
+              />
+            )
+          }
+        />
 
         {!task ? (
-          <Text style={[styles.p, { color: c.textTertiary }]}>
+          <Text style={[styles.p, styles.alone, quiet]}>
             {state.gone[key]
               ? '这个任务已经删除。'
               : offline && !order.includes(device)
@@ -172,63 +172,41 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
           </Text>
         ) : (
           <>
-            <View style={styles.status}>
-              <Text style={[styles.statusText, { color: c.textTertiary }]}>
-                {statusText[task.status]}
-                {offline ? ' · 设备离线' : ''}
-                {offline && items.length ? '，显示的是离线前收到的内容' : ''}
-                {syncing.includes(device) ? ' · 正在同步…' : ''}
-              </Text>
+            <View style={styles.notes}>
+              {offline && items.length > 0 && (
+                <Text style={[styles.note, quiet]}>
+                  设备离线，显示的是离线前收到的内容
+                </Text>
+              )}
               {retry !== '' && (
-                <Text
-                  accessibilityRole="summary"
-                  style={[
-                    styles.statusText,
-                    { color: colors.status.attention },
-                  ]}
-                >
+                <Text accessibilityRole="summary" style={[styles.note, loud]}>
                   {retry}
                 </Text>
               )}
               {loading.loading && (
-                <Text
-                  accessibilityRole="summary"
-                  style={[styles.statusText, { color: c.textTertiary }]}
-                >
+                <Text accessibilityRole="summary" style={[styles.note, quiet]}>
                   正在加载对话记录…
                 </Text>
               )}
               {loading.error !== '' && (
-                <View style={styles.loadFail}>
+                <View style={styles.failed}>
                   <Text
                     accessibilityRole="alert"
-                    style={[
-                      styles.statusText,
-                      styles.grow,
-                      { color: colors.status.attention },
-                    ]}
+                    style={[styles.note, styles.grow, loud]}
                   >
                     没能加载对话记录：{loading.error}
                   </Text>
-                  <Pressable
-                    accessibilityRole="button"
+                  <TextButton
+                    label="重试"
                     onPress={() => retryHistory(device, id)}
-                    style={styles.retryBtn}
-                  >
-                    <Text style={[styles.statusText, { color: c.text }]}>
-                      重试
-                    </Text>
-                  </Pressable>
+                  />
                 </View>
               )}
               {[notice, step.notice].filter(Boolean).map((n) => (
                 <Text
                   key={n}
                   accessibilityRole="alert"
-                  style={[
-                    styles.statusText,
-                    { color: colors.status.attention },
-                  ]}
+                  style={[styles.note, loud]}
                 >
                   {n}
                 </Text>
@@ -237,10 +215,11 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
             <ScrollView
               {...follow}
               testID="feed"
+              style={styles.root}
               contentContainerStyle={styles.feed}
             >
               {items.length === 0 && !loading.loading && !loading.error && (
-                <Text style={[styles.p, { color: c.textTertiary }]}>
+                <Text style={[styles.p, quiet]}>
                   {offline ? '等设备上线后才能看到对话记录。' : '还没有内容。'}
                 </Text>
               )}
@@ -248,15 +227,24 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
                 items={items}
                 ended={ended}
                 recent={recent}
+                asking={asking}
+                agent={props.agent}
                 workdir={task.workdir}
-                onOpenAgent={(k) => router.push(agentHref(device, id, [k]))}
+                onOpenAgent={props.onOpenAgent}
                 onStep={step.run}
               />
+              {ask?.tool === planTool && (
+                <View accessibilityLabel="计划">
+                  <Markdown
+                    text={planOf(ask.input ?? {}) || '（计划是空的）'}
+                  />
+                </View>
+              )}
               {!offline && awaitingReply(items, task.status) && <Thinking />}
               {task.status === 'error' && task.last_error !== '' && (
                 <Text
                   accessibilityRole="alert"
-                  style={[styles.p, { color: colors.status.error }]}
+                  style={[styles.p, { color: c.textError }]}
                 >
                   {task.last_error}
                 </Text>
@@ -264,37 +252,19 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
             </ScrollView>
             {ask?.request_id ? (
               ask.tool === askTool ? (
-                <AskCard
-                  key={ask.request_id}
-                  input={ask.input ?? {}}
-                  more={pending.length - 1}
-                  online={!blocked}
-                  onRespond={respond}
-                />
+                <AskCard key={card.id} input={ask.input ?? {}} {...card} />
               ) : ask.tool === planTool ? (
-                <PlanCard
-                  key={ask.request_id}
-                  input={ask.input ?? {}}
-                  more={pending.length - 1}
-                  online={!blocked}
-                  onRespond={respond}
-                />
+                <PlanCard key={card.id} {...card} />
               ) : (
                 <ApprovalCard
-                  key={ask.request_id}
+                  key={card.id}
                   request={ask}
-                  agent={task.agent}
-                  deviceName={name}
                   workdir={task.workdir}
-                  project={project}
-                  online={!blocked}
-                  onRespond={respond}
+                  {...card}
                 />
               )
             ) : chatReadOnly(task) ? (
-              <Text style={[styles.readOnly, { color: c.textTertiary }]}>
-                {chatReadOnlyNote}
-              </Text>
+              <Text style={[styles.readOnly, quiet]}>{chatReadOnlyNote}</Text>
             ) : (
               <>
                 <QueueList
@@ -310,6 +280,7 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
                   }
                 />
                 <Composer
+                  task={key}
                   active={active}
                   blocked={blocked}
                   firstPending={firstPending}
@@ -329,60 +300,35 @@ export function TaskDetail({ device, id }: { device: string; id: string }) {
           onClose={() => setRenaming(false)}
         />
       )}
-    </SafeAreaView>
+    </Page>
   );
 }
 
+const column = {
+  width: '100%',
+  maxWidth: LINE + 40,
+  alignSelf: 'center',
+  paddingHorizontal: 20,
+} as const;
+
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  notes: { ...column, gap: 2 },
+  note: { fontSize: 13, lineHeight: 18 },
+  failed: { flexDirection: 'row', alignItems: 'center' },
+  grow: { flex: 1 },
+  feed: {
+    ...column,
+    paddingTop: space.md,
+    paddingBottom: space.lg,
+    gap: space.md,
+  },
+  p: { fontSize: 15, lineHeight: 22 },
+  alone: { padding: 20 },
   readOnly: {
     fontSize: 14,
     lineHeight: 20,
     textAlign: 'center',
     padding: space.lg,
   },
-  nav: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    paddingHorizontal: space.md,
-    height: 56,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  back: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  backText: { fontSize: 30, lineHeight: 34 },
-  navMain: { flex: 1, minWidth: 0, alignItems: 'center' },
-  t1: { fontSize: 16, lineHeight: 22, fontWeight: '600' },
-  t2: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 1,
-    maxWidth: '100%',
-  },
-  chip: {
-    fontSize: 11,
-    lineHeight: 16,
-    fontWeight: '600',
-    paddingHorizontal: 6,
-    borderRadius: radius.micro,
-    overflow: 'hidden',
-  },
-  route: { fontSize: 12, lineHeight: 16, flexShrink: 1 },
-  status: { paddingHorizontal: space.lg, paddingTop: space.sm, gap: 2 },
-  statusText: { fontSize: 12, lineHeight: 16 },
-  loadFail: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  grow: { flex: 1 },
-  retryBtn: {
-    minHeight: 44,
-    justifyContent: 'center',
-    paddingHorizontal: space.md,
-  },
-  feed: { padding: space.lg, gap: space.md },
-  p: { fontSize: 15, lineHeight: 21, padding: space.lg },
 });

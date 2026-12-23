@@ -1,15 +1,9 @@
-import { act, render, screen } from '@testing-library/react-native';
-
 import type { Device } from '@shared/types';
-import type { RiftClient } from '@/rift/client';
-import { RiftContext } from '@/rift/context';
-import DevicesScreen from '@/app/devices';
-import { fakeClient } from '@/test-utils/fake-client';
+import { act, fireEvent, screen } from 'expo-router/testing-library';
 
-jest.mock('react-native-safe-area-context', () => {
-  const { View } = require('react-native');
-  return { SafeAreaView: View };
-});
+import { task } from '@/test-utils/fixtures';
+import { openApp } from '@/test-utils/open-app';
+import { foldable } from '@/test-utils/pages';
 
 function dev(name: string, over: Partial<Device> = {}): Device {
   return {
@@ -45,71 +39,99 @@ function dev(name: string, over: Partial<Device> = {}): Device {
   };
 }
 
-async function show(c: Pick<RiftClient, 'devices'> | null) {
-  const client = c && { ...fakeClient(c.devices).client, devices: c.devices };
-  await render(
-    <RiftContext.Provider value={client}>
-      <DevicesScreen />
-    </RiftContext.Provider>,
-  );
-}
+const box = dev('box', { path: 'server_relay' });
+const zeta = dev('zeta', {
+  online: false,
+  last_seen: new Date().toISOString(),
+});
 
-beforeEach(() => jest.useFakeTimers());
-afterEach(() => jest.useRealTimers());
+const names = () =>
+  screen
+    .getAllByRole('link')
+    .map((l) => String(l.props.accessibilityLabel).split('，')[0]);
 
-describe('DevicesScreen', () => {
-  it('lists online and offline devices with load and agents', async () => {
-    const devices = jest.fn(async () => [
-      dev('zeta', { online: false, last_seen: new Date().toISOString() }),
-      dev('box', { path: 'server_relay' }),
-    ]);
-    await show({ devices });
+beforeEach(() => void jest.useFakeTimers());
+afterEach(() => void jest.useRealTimers());
 
-    expect(await screen.findByText('2 台设备，1 台在线')).toBeTruthy();
-    expect(screen.getByText('我的设备 2')).toBeTruthy();
-    expect(screen.getByText('Linux · 2 个任务运行中')).toBeTruthy();
-    expect(screen.getByText('中转')).toBeTruthy();
-    expect(screen.getByText('91%')).toBeTruthy();
-    expect(screen.getByText('18/36G')).toBeTruthy();
-    expect(screen.getByText('2.3.1')).toBeTruthy();
-    expect(screen.getByText('未登录')).toBeTruthy();
-    expect(screen.getByText('离线 · 最后在线 刚刚')).toBeTruthy();
-    // Offline cards show no meters, so only box's CPU is on screen.
-    expect(screen.getAllByText('CPU')).toHaveLength(1);
+describe('the list', () => {
+  it('says how each device is reached and what it is at', async () => {
+    const mei = dev('mei-mac', { mine: false, owner_name: '小林' });
+    mei.info.load.running_tasks = 0;
+    await openApp({ devices: [zeta, box, mei], url: '/devices' });
+    expect(screen.getByText('2 台在线，2 个任务在跑')).toBeOnTheScreen();
+    expect(names()).toEqual(['box', 'zeta', 'mei-mac']);
+    expect(screen.getByText('经服务端中转，2 个任务运行中')).toBeOnTheScreen();
+    expect(screen.getByText('离线，刚刚在线')).toBeOnTheScreen();
+    expect(screen.getByText('别人分享给你')).toBeOnTheScreen();
+    expect(screen.getByText('小林的，空闲')).toBeOnTheScreen();
   });
 
   it('keeps the last list and shows the error when a refresh fails', async () => {
-    const devices = jest
-      .fn<Promise<Device[]>, []>()
-      .mockResolvedValueOnce([dev('box')])
-      .mockRejectedValueOnce(new Error('连不上手机里的 Rift，请重新打开 App'));
-    await show({ devices });
-    expect(await screen.findByText('box')).toBeTruthy();
-
-    await act(async () => {
-      jest.advanceTimersByTime(5_000);
-    });
+    const f = await openApp({ devices: [box], url: '/devices' });
+    f.devices.mockRejectedValue(
+      new Error('连不上手机里的 Rift，请重新打开 App'),
+    );
+    await act(async () => jest.advanceTimersByTime(5_000));
     expect(screen.getByRole('alert')).toHaveTextContent(
       '连不上手机里的 Rift，请重新打开 App',
     );
-    expect(screen.getByText('box')).toBeTruthy();
+    expect(names()).toEqual(['box']);
   });
 
   it('says so when the first load fails', async () => {
-    await show({
-      devices: jest.fn(async () => Promise.reject(new Error('服务端不可用'))),
+    await openApp({
+      url: '/devices',
+      prep: (f) =>
+        f.client.devices.mockRejectedValue(new Error('服务端不可用')),
     });
-    expect(await screen.findByText('没能读取设备')).toBeTruthy();
+    expect(screen.getByText('没能读取设备')).toBeOnTheScreen();
     expect(screen.getByRole('alert')).toHaveTextContent('服务端不可用');
   });
 
   it('explains an empty list', async () => {
-    await show({ devices: jest.fn(async () => []) });
-    expect(await screen.findByText(/还没有设备/)).toBeTruthy();
+    await openApp({ devices: [], url: '/devices' });
+    expect(screen.getByText(/还没有设备/)).toBeOnTheScreen();
+  });
+});
+
+describe('one device', () => {
+  it('shows its load, its agents and what they are at', async () => {
+    const f = await openApp({ devices: [box], url: '/devices' });
+    await act(async () => {
+      f.emit('n-box', { kind: 'task', task: task('t1', 'running') });
+      f.emit('n-box', { kind: 'task', task: task('t2', 'idle') });
+    });
+    await fireEvent.press(screen.getByRole('link', { name: /^box/ }));
+    expect(screen).toHavePathname('/devices/n-box');
+    expect(screen.getByText('Linux，服务端中转')).toBeOnTheScreen();
+    expect(screen.getByLabelText('CPU 91%')).toBeOnTheScreen();
+    expect(screen.getByLabelText('内存 18/36G')).toBeOnTheScreen();
+    expect(screen.getByText('2.3.1')).toBeOnTheScreen();
+    expect(screen.getByText('未登录')).toBeOnTheScreen();
+    expect(screen.queryByText('任务 t2')).toBeNull();
+    await fireEvent.press(screen.getByText('任务 t1'));
+    expect(screen).toHavePathname('/task/n-box/t1');
+    await fireEvent.press(screen.getByLabelText('返回'));
+    await fireEvent.press(screen.getByLabelText('返回'));
+    expect(screen).toHavePathname('/devices');
   });
 
-  it('does not poll before the app has joined', async () => {
-    await show(null);
-    expect(screen.getByText('正在读取设备…')).toBeTruthy();
+  it('shows no load of one that is offline, and says when one is gone', async () => {
+    const f = await openApp({ devices: [zeta], url: '/devices/n-zeta' });
+    expect(screen.getByText('离线，最后在线 刚刚')).toBeOnTheScreen();
+    expect(screen.queryByText('CPU')).toBeNull();
+    await f.setDevices([box]);
+    expect(screen.getByText(/找不到这台设备/)).toBeOnTheScreen();
+  });
+
+  it('is beside the list where there is room, the first when none was chosen', async () => {
+    await openApp({ devices: [box, zeta], url: '/devices', size: foldable });
+    expect(screen.getByLabelText('CPU 91%')).toBeOnTheScreen();
+    expect(screen.getByRole('link', { name: /^box/ })).toBeSelected();
+    await fireEvent.press(screen.getByRole('link', { name: /^zeta/ }));
+    expect(screen.queryByLabelText('CPU 91%')).toBeNull();
+    expect(screen.getByRole('link', { name: /^zeta/ })).toBeSelected();
+    await fireEvent.press(screen.getByLabelText('返回'));
+    expect(screen).toHavePathname('/');
   });
 });

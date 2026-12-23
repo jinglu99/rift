@@ -89,7 +89,7 @@ function Spans({ nodes, open }: { nodes: Inline[]; open: Open }): ReactNode {
   });
 }
 
-const headingSize = [22, 19, 17, 16, 15, 15];
+const headingSize = [22, 20, 18, 17, 16, 16];
 
 function BlockView(props: {
   block: Block;
@@ -205,17 +205,17 @@ function BlockView(props: {
 }
 
 const styles = StyleSheet.create({
-  doc: { gap: space.sm },
-  para: { fontSize: 15, lineHeight: 22 },
+  doc: { gap: space.md },
+  para: { fontSize: 16, lineHeight: 26 },
   heading: { fontWeight: '700', marginTop: space.xs },
   strong: { fontWeight: '700' },
   em: { fontStyle: 'italic' },
   del: { textDecorationLine: 'line-through' },
   link: { textDecorationLine: 'underline' },
-  icode: { fontFamily: 'monospace', fontSize: 13 },
+  icode: { fontFamily: 'monospace', fontSize: 14 },
   code: { borderRadius: radius.control, flexGrow: 0 },
-  codeIn: { padding: space.sm },
-  mono: { fontFamily: 'monospace', fontSize: 12, lineHeight: 18 },
+  codeIn: { padding: space.md },
+  mono: { fontFamily: 'monospace', fontSize: 13, lineHeight: 20 },
   hr: { height: StyleSheet.hairlineWidth, marginVertical: space.xs },
   quote: { borderLeftWidth: 3, paddingLeft: space.md, gap: space.sm },
   list: { gap: space.xs },

@@ -1,36 +1,50 @@
 export const colors = {
   light: {
     bg: '#F9F9F6',
-    surface: '#FFFFFC',
-    fill: '#EAEAE6',
-    code: '#F1F1EC',
-    separator: '#CCCCC8',
+    side: '#F2F2ED',
+    surface: '#FFFFFF',
+    fill: '#EDEDE8',
+    selected: '#E6E6E0',
+    code: '#F3F3EE',
+    separator: '#E3E3DD',
     borderStrong: '#858581',
     text: '#0F0F0F',
     textSecondary: '#4D4D4A',
     textTertiary: '#686864',
+    textAwaiting: '#0B7269',
+    textError: '#C01B31',
+    textDone: '#1B7A40',
+    textAttention: '#A84A0B',
     cta: '#0F0F0F',
     ctaText: '#FFFFFF',
-    diffAdd: '#E0F0E3',
-    diffDel: '#F6E3E3',
+    ring: '#CFF3EF',
+    diffAdd: '#E3F3E7',
+    diffDel: '#FBE7E9',
     onTone: '#FFFFFF',
     veil: '#000000',
   },
   dark: {
     bg: '#121212',
-    surface: '#1E1E1E',
-    fill: '#2A2A2A',
-    code: '#1A1A1A',
-    separator: '#383838',
+    side: '#181818',
+    surface: '#1F1F1F',
+    fill: '#2B2B2B',
+    selected: '#2B2B2B',
+    code: '#161616',
+    separator: '#303030',
     borderStrong: '#6E6E6E',
     text: '#EDEDED',
-    textSecondary: '#BDBDBD',
-    textTertiary: '#999999',
+    textSecondary: '#C2C2C2',
+    textTertiary: '#9A9A9A',
+    textAwaiting: '#3FDCCD',
+    textError: '#FF7D8B',
+    textDone: '#6BD594',
+    textAttention: '#F59B5B',
     cta: '#EDEDED',
     ctaText: '#121212',
-    diffAdd: '#162E1F',
-    diffDel: '#361419',
-    onTone: '#121212',
+    ring: '#15403C',
+    diffAdd: '#12291D',
+    diffDel: '#351820',
+    onTone: '#FFFFFF',
     veil: '#000000',
   },
   status: {
@@ -42,12 +56,32 @@ export const colors = {
   },
 } as const;
 
+// Behind the white letter of a project, by the tone its name gives it.
+export const projectTones = [
+  '#3565B5',
+  '#1F8A48',
+  '#0F8F84',
+  '#B4530F',
+  '#6B6B66',
+] as const;
+
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
 export const radius = {
-  micro: 4,
-  control: 8,
-  container: 12,
+  micro: 5,
+  small: 8,
+  control: 12,
+  button: 15,
+  container: 16,
+  card: 22,
+  sheet: 26,
   pill: 9999,
+} as const;
+
+// Lifts what floats over the page; in the dark its lighter surface does that.
+export const shadow = {
+  token: '0px 1px 2px rgba(15, 15, 15, 0.1)',
+  card: '0px 1px 2px rgba(15, 15, 15, 0.05), 0px 10px 28px rgba(15, 15, 15, 0.07)',
+  dock: '0px 1px 2px rgba(15, 15, 15, 0.06), 0px -4px 32px rgba(15, 15, 15, 0.09)',
 } as const;
 
 export type Palette = (typeof colors)['light'] | (typeof colors)['dark'];

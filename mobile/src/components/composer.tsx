@@ -1,11 +1,17 @@
 import type { SendMode } from '@shared/types';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
-import { colors, radius, space } from '@/theme/tokens';
+import { Button } from '@/components/button';
+import { Dock, DockError } from '@/components/dock';
+import { Icon } from '@/components/icon';
+import { useKept } from '@/rift/kept';
+import { radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
 type Props = {
+  // The task it writes to, whose draft it keeps.
+  task: string;
   // The agent is working, so a message becomes an interjection and the stop button shows.
   active: boolean;
   // Why nothing can be sent right now; replaces the placeholder and locks the input.
@@ -28,6 +34,7 @@ export function composerMode(
 }
 
 export function Composer({
+  task,
   active,
   blocked,
   firstPending = false,
@@ -35,7 +42,7 @@ export function Composer({
   onInterrupt,
 }: Props) {
   const c = usePalette();
-  const [text, setText] = useState('');
+  const [text, setText] = useKept(`draft:${task}`, () => '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -58,139 +65,99 @@ export function Composer({
   const mode = composerMode(active || (firstPending && hasText), hasText);
   const canSend = hasText && !busy && !blocked;
   return (
-    <View style={styles.wrap}>
-      {error !== '' && (
-        <Text
-          accessibilityRole="alert"
-          style={[styles.err, { color: colors.status.error }]}
-        >
-          {error}
-        </Text>
-      )}
+    <Dock>
+      <DockError>{error}</DockError>
       <View style={styles.row}>
-        <View
-          style={[
-            styles.input,
-            { backgroundColor: c.surface, borderColor: c.separator },
-          ]}
-        >
-          <TextInput
-            accessibilityLabel="消息"
-            editable={!blocked}
-            multiline
-            value={text}
-            onChangeText={setText}
-            placeholder={blocked ?? (active ? '插话或追加指令…' : '继续对话…')}
-            placeholderTextColor={c.textTertiary}
-            style={[styles.field, { color: c.text }]}
-          />
-          {canSend && mode === 'send' && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="发送"
-              onPress={() => send()}
-              style={[styles.send, { backgroundColor: c.cta }]}
-            >
-              <Text style={[styles.sendText, { color: c.ctaText }]}>↑</Text>
-            </Pressable>
-          )}
-        </View>
-        {mode === 'queue' && (
-          <View style={styles.pair}>
-            {!firstPending && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="插话"
-                accessibilityHint="立刻交给正在进行的这一轮"
-                disabled={!canSend}
-                onPress={() => send('steer')}
-                style={[
-                  styles.pill,
-                  { backgroundColor: c.fill, opacity: canSend ? 1 : 0.5 },
-                ]}
-              >
-                <Text style={[styles.pillText, { color: c.text }]}>插话</Text>
-              </Pressable>
-            )}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="排队"
-              accessibilityHint="这一轮结束后再发"
-              disabled={!canSend}
-              onPress={() => send('queue')}
-              style={[
-                styles.pill,
-                { backgroundColor: c.cta, opacity: canSend ? 1 : 0.5 },
-              ]}
-            >
-              <Text style={[styles.pillText, { color: c.ctaText }]}>排队</Text>
-            </Pressable>
-          </View>
+        <TextInput
+          accessibilityLabel="消息"
+          editable={!blocked}
+          multiline
+          value={text}
+          onChangeText={setText}
+          placeholder={
+            blocked ?? (active ? '插话，或者排到这一轮后面' : '继续说')
+          }
+          placeholderTextColor={c.textTertiary}
+          style={[styles.field, { color: c.text }]}
+        />
+        {canSend && mode === 'send' && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="发送"
+            onPress={() => void send()}
+            style={({ pressed }) => [
+              styles.round,
+              { backgroundColor: c.cta, opacity: pressed ? 0.7 : 1 },
+            ]}
+          >
+            <Icon name="up" color={c.ctaText} />
+          </Pressable>
         )}
         {mode === 'interrupt' && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="中断"
-            disabled={busy || blocked === '设备离线'}
-            onPress={() => run(onInterrupt)}
-            style={[
-              styles.stop,
-              { backgroundColor: c.cta, opacity: busy ? 0.6 : 1 },
+            disabled={busy || !!blocked}
+            onPress={() => void run(onInterrupt)}
+            style={({ pressed }) => [
+              styles.round,
+              {
+                backgroundColor: c.cta,
+                opacity: busy || blocked ? 0.5 : pressed ? 0.7 : 1,
+              },
             ]}
           >
             <View style={[styles.square, { backgroundColor: c.ctaText }]} />
           </Pressable>
         )}
       </View>
-    </View>
+      {mode === 'queue' && (
+        <View style={styles.pair}>
+          {!firstPending && (
+            <Button
+              label="插话"
+              disabled={!canSend}
+              onPress={() => void send('steer')}
+              style={styles.half}
+            />
+          )}
+          <Button
+            label="排队"
+            primary
+            disabled={!canSend}
+            onPress={() => void send('queue')}
+            style={styles.half}
+          />
+        </View>
+      )}
+    </Dock>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { paddingHorizontal: space.md, paddingBottom: space.sm, gap: space.xs },
-  err: { fontSize: 13, lineHeight: 18, paddingHorizontal: space.sm },
-  row: { flexDirection: 'row', alignItems: 'flex-end', gap: space.sm },
-  input: {
-    flex: 1,
+  row: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    minHeight: 48,
-    borderRadius: 24,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingLeft: space.lg,
-    paddingRight: 6,
-    paddingVertical: 6,
+    gap: space.sm,
+    minHeight: 44,
+    margin: -space.xs,
   },
   field: {
     flex: 1,
-    fontSize: 15,
-    lineHeight: 21,
-    maxHeight: 120,
-    paddingVertical: 6,
+    fontSize: 16,
+    lineHeight: 24,
+    maxHeight: 168,
+    paddingVertical: 10,
+    paddingHorizontal: space.sm,
   },
-  send: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sendText: { fontSize: 18, lineHeight: 22, fontWeight: '700' },
-  stop: {
-    width: 48,
-    height: 48,
+  round: {
+    width: 44,
+    height: 44,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
   square: { width: 14, height: 14, borderRadius: 3 },
-  pair: { flexDirection: 'row', gap: space.xs },
-  pill: {
-    height: 48,
-    paddingHorizontal: space.md,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pillText: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
+  pair: { flexDirection: 'row', gap: space.sm },
+  half: { flex: 1 },
 });

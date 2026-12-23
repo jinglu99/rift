@@ -1,17 +1,20 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
 
-import { colors, space } from '@/theme/tokens';
+import { space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
 export function TextButton({
   label,
   onPress,
   danger = false,
+  quiet = false,
   disabled = false,
 }: {
   label: string;
   onPress(): void;
   danger?: boolean;
+  // For what is seldom wanted.
+  quiet?: boolean;
   disabled?: boolean;
 }) {
   const c = usePalette();
@@ -27,7 +30,10 @@ export function TextButton({
       ]}
     >
       <Text
-        style={[styles.label, { color: danger ? colors.status.error : c.text }]}
+        style={[
+          styles.label,
+          { color: danger ? c.textError : quiet ? c.textSecondary : c.text },
+        ]}
       >
         {label}
       </Text>
@@ -37,7 +43,7 @@ export function TextButton({
 
 const styles = StyleSheet.create({
   btn: {
-    minHeight: 40,
+    minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: space.md,

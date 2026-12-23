@@ -4,10 +4,10 @@ import type {
   Project,
   Task,
 } from '@shared/types';
-import { act, fireEvent, screen, within } from 'expo-router/testing-library';
-import { ScrollView } from 'react-native';
+import { act, fireEvent, screen } from 'expo-router/testing-library';
 
 import { RiftError } from '@/rift/client';
+import { forgetKept } from '@/rift/kept';
 import { fakeAppState } from '@/test-utils/app-state';
 import { dev, task } from '@/test-utils/fixtures';
 import { later, listed, openApp, wait } from '@/test-utils/open-app';
@@ -72,6 +72,19 @@ const arrange = async (...choices: string[]) => {
     await fireEvent.press(screen.getByRole('radio', { name: c }));
   await press('完成');
 };
+// The devices the list can be narrowed to, as the sheet names them.
+const devices = async () => {
+  await fireEvent.press(screen.getByLabelText(/^只看一台设备：/));
+  const names = screen
+    .getAllByRole('radio')
+    .map((r) => String(r.props.accessibilityLabel));
+  await press('关闭弹窗');
+  return names;
+};
+const only = async (name: string) => {
+  await fireEvent.press(screen.getByLabelText(/^只看一台设备：/));
+  await fireEvent.press(screen.getByRole('radio', { name }));
+};
 
 beforeEach(() => void jest.useFakeTimers());
 afterEach(() => void jest.useRealTimers());
@@ -98,20 +111,20 @@ describe('what the list shows', () => {
     await act(async () => {
       for (const event of asked(ask)) f.emit('nA', { kind: 'event', event });
     });
-    expect(screen.getByText('1 台设备在线 · 1 个等你处理')).toBeOnTheScreen();
     expect(listed()).toEqual([
-      '# 等你处理',
+      '# 1 件事等你',
       '任务 t1',
       '# w，mbp',
       '任务 t2',
       '任务 t3',
       '任务 t4',
     ]);
-    expect(screen.getByText('想执行命令')).toBeOnTheScreen();
-    expect(screen.getByText('运行 go test ./...')).toBeOnTheScreen();
+    expect(screen.getByText('w，在 mbp 上，想执行命令')).toBeOnTheScreen();
+    expect(screen.getByText('go test ./...')).toBeOnTheScreen();
     expect(screen.getByText('OAuth token 已过期')).toBeOnTheScreen();
-    // The dot says that it runs, and the request that it waits.
-    expect(screen.queryByText(/CC|等你批准/)).toBeNull();
+    // The ring says that it runs, and the request that it waits.
+    expect(screen.getAllByLabelText('运行中')).toHaveLength(1);
+    expect(screen.queryByText(/运行中|等你批准/)).toBeNull();
   });
 
   it('leaves somebody else’s waiting task in its group, without buttons', async () => {
@@ -124,7 +137,6 @@ describe('what the list shows', () => {
       task('t1', 'waiting', { created_by: 'u2', created_by_name: '小陈' }),
     );
     expect(listed()).toEqual(['# w', '任务 t1']);
-    expect(screen.getByText('1 台设备在线')).toBeOnTheScreen();
     expect(screen.getByText('等小陈批准')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: '批准' })).toBeNull();
     expect(f.stream('nA')?.loads).toEqual([]);
@@ -141,7 +153,7 @@ describe('what the list shows', () => {
       task('t4', 'idle'),
     );
     expect(listed()).toEqual([
-      '# 等你处理',
+      '# 1 件事等你',
       '任务 t3',
       '# 置顶',
       '任务 t2',
@@ -186,9 +198,9 @@ describe('what the list shows', () => {
       '# web，mbp',
       '任务 t2',
     ]);
-    // Once in the filter, once per row of the shared group, and for mbp on the head of web.
-    expect(screen.getAllByText('box')).toHaveLength(2);
-    expect(screen.getAllByText('mbp')).toHaveLength(3);
+    // On the rows of the shared group, and for mbp on the head of web.
+    expect(screen.getAllByText('box')).toHaveLength(1);
+    expect(screen.getAllByText('mbp')).toHaveLength(2);
   });
 
   it('keeps chats in a group of their own, before the projects', async () => {
@@ -221,11 +233,11 @@ describe('what the list shows', () => {
       '任务 t3',
       '任务 t5',
     ]);
-    await press('显示其余 1 个');
+    await press('还有 1 个');
     expect(listed()).toHaveLength(6);
     await press('收起');
     expect(listed()).toHaveLength(5);
-    await press('显示其余 1 个');
+    await press('还有 1 个');
     await act(async () => {
       for (const task_id of ['t4', 't5'])
         f.emit('nA', { kind: 'removed', task_id });
@@ -236,8 +248,17 @@ describe('what the list shows', () => {
 
   it('says so when no device is online', async () => {
     await openApp({ devices: [dev('nA', 'mbp', false)] });
-    expect(screen.getByText('0 台设备在线')).toBeOnTheScreen();
+    expect(screen.getByText('没有设备在线')).toBeOnTheScreen();
     expect(screen.getByText(/没有在线的设备/)).toBeOnTheScreen();
+  });
+
+  it('says how to begin when the account has no computer', async () => {
+    const f = await openApp({ devices: [] });
+    expect(listed()).toEqual(['# 先接上一台电脑']);
+    expect(screen.getByText('登录名是 jinglu')).toBeOnTheScreen();
+    await f.setDevices([dev('nA', 'mbp', true)]);
+    expect(screen.queryByText('先接上一台电脑')).toBeNull();
+    expect(screen.getByText(/还没有任务/)).toBeOnTheScreen();
   });
 });
 
@@ -272,7 +293,7 @@ describe('grouping and sorting', () => {
       },
     ]);
     expect(listed()[0]).toBe('# mbp，在线');
-    expect(listed()[2]).toBe('# box，离线 · 2 小时前');
+    expect(listed()[2]).toBe('# box，离线，2 小时前');
   });
 
   it('splits an ungrouped list by day, and by name it does not', async () => {
@@ -324,25 +345,20 @@ describe('grouping and sorting', () => {
     await tell(f, 'nA', task('t1', 'idle'), task('t2', 'waiting'));
     await arrange('按设备', '名称');
     await press('mbp，在线');
-    expect(listed()).toEqual(['# 等你处理', '任务 t2', '# mbp，在线']);
+    expect(listed()).toEqual(['# 1 件事等你', '任务 t2', '# mbp，在线']);
     await screen.unmount();
 
     const g = await openApp({ devices: both });
     await tell(g, 'nA', task('t1', 'idle'), task('t2', 'waiting'));
-    expect(screen.getByText('按设备 · 名称 ▾')).toBeOnTheScreen();
+    expect(screen.getByText('按设备，名称')).toBeOnTheScreen();
     expect(screen.getByLabelText('mbp，在线')).not.toBeExpanded();
-    expect(listed()).toEqual(['# 等你处理', '任务 t2', '# mbp，在线']);
+    expect(listed()).toEqual(['# 1 件事等你', '任务 t2', '# mbp，在线']);
     await press('mbp，在线');
     expect(listed()).toContain('任务 t1');
   });
 });
 
 describe('one device only', () => {
-  const chips = () =>
-    within(screen.getByLabelText('只看一台设备'))
-      .getAllByRole('button')
-      .map((b) => b.props.accessibilityLabel);
-
   it('is no choice when there is one that can have tasks', async () => {
     const phone = { ...dev('phone1', '手机', true), kind: 'phone' as const };
     await openApp({
@@ -352,21 +368,14 @@ describe('one device only', () => {
         { ...phone, info: { ...phone.info, device_id: 'phone2' } },
       ],
     });
-    expect(screen.getByText('1 台设备在线')).toBeOnTheScreen();
-    expect(screen.queryByLabelText('只看一台设备')).toBeNull();
+    expect(screen.getByText(/还没有任务/)).toBeOnTheScreen();
+    expect(screen.queryByLabelText(/^只看一台设备/)).toBeNull();
   });
 
-  it('is in sight when the archive opens with it', async () => {
-    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo');
+  it('is chosen already when the archive opens with it', async () => {
     await openApp({ devices: both, url: '/archived?device=nA' });
-    const at = (x: number) => ({ nativeEvent: { layout: { x, width: 80 } } });
-    await fireEvent(screen.getByLabelText('box'), 'layout', at(60));
-    expect(scrollTo).not.toHaveBeenCalled();
-    await fireEvent(screen.getByLabelText('mbp'), 'layout', at(400));
-    expect(scrollTo).toHaveBeenCalledWith({ x: 384, animated: false });
-    // From here on the row is the user's own to move.
-    await fireEvent(screen.getByLabelText('mbp'), 'layout', at(420));
-    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('mbp')).toBeOnTheScreen();
+    expect(screen.getByLabelText('只看一台设备：mbp')).toBeOnTheScreen();
   });
 
   it('shows its tasks, says where else something waits, and is over after a restart', async () => {
@@ -378,30 +387,28 @@ describe('one device only', () => {
       task('t2', 'waiting'),
       task('t3', 'waiting', { created_by: 'u2', created_by_name: '小陈' }),
     );
-    expect(chips()).toEqual(['全部', 'box', 'mbp']);
-    await press('mbp');
+    expect(await devices()).toEqual(['全部设备', 'box，1 个等你处理', 'mbp']);
+    expect(screen.queryByText(/别处有/)).toBeNull();
+    await only('mbp');
     expect(listed()).toEqual(['# w', '任务 t1']);
-    expect(chips()).toEqual(['全部', 'box，1 个等你处理', 'mbp']);
-    expect(screen.getByLabelText('mbp')).toBeSelected();
-    await press('box，1 个等你处理');
-    expect(chips()).toEqual(['全部', 'box', 'mbp']);
-    await press('全部');
+    expect(screen.getByText('mbp，别处有 1 个等你')).toBeOnTheScreen();
+    await only('box，1 个等你处理');
+    expect(screen.queryByText(/别处有/)).toBeNull();
+    await only('全部设备');
     expect(listed()).toHaveLength(5);
-    await press('mbp');
-    // A second tap lets go of it.
-    await press('mbp');
-    expect(listed()).toHaveLength(5);
-    await press('mbp');
+    await only('mbp');
     await screen.unmount();
+    // Closing the app ends its process.
+    forgetKept();
 
     await openApp({ devices: both });
-    expect(screen.getByLabelText('全部')).toBeSelected();
+    expect(screen.getByLabelText('只看一台设备：全部设备')).toBeOnTheScreen();
   });
 
   it('starts a new task on it', async () => {
     const f = await openApp({ devices: both });
     await tell(f, 'nA', task('t1', 'idle'));
-    await press('mbp');
+    await only('mbp');
     await fireEvent.press(screen.getByRole('link', { name: '新建' }));
     expect(screen).toHavePathnameWithParams('/new?device=nA');
     expect(f.client.projects).toHaveBeenLastCalledWith('nA');
@@ -410,7 +417,7 @@ describe('one device only', () => {
   it('goes back to all of them when it leaves the account', async () => {
     const f = await openApp({ devices: both });
     await tell(f, 'nB', task('t2', 'idle'));
-    await press('mbp');
+    await only('mbp');
     expect(screen.getByText('这台设备上还没有任务。')).toBeOnTheScreen();
     await f.setDevices([dev('nB', 'box', true)]);
     expect(listed()).toEqual(['# w', '任务 t2']);
@@ -422,7 +429,7 @@ describe('answering from the list', () => {
     const f = await openApp({ prep: (f) => f.history('nA', 't1', asked(ask)) });
     await tell(f, 'nA', task('t1', 'waiting'), task('t2', 'running'));
     expect(f.stream('nA')?.loads).toEqual(['t1']);
-    expect(screen.getByText('运行 go test ./...')).toBeOnTheScreen();
+    expect(screen.getByText('go test ./...')).toBeOnTheScreen();
     await tell(f, 'nA', task('t2', 'waiting'));
     expect(f.stream('nA')?.loads).toEqual(['t1', 't2']);
   });
@@ -441,7 +448,7 @@ describe('answering from the list', () => {
     await act(async () => f.connection('nA', 'up'));
     expect(f.stream('nA')?.loads).toEqual(['t1', 't1']);
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByText('运行 go test ./...')).toBeOnTheScreen();
+    expect(screen.getByText('go test ./...')).toBeOnTheScreen();
   });
 
   it('takes no tap that was meant for what a new request pushed away', async () => {
@@ -451,18 +458,14 @@ describe('answering from the list', () => {
         f.history('nA', 't2', asked(ask2));
       },
     });
-    const allow = (i: number) =>
-      fireEvent.press(screen.getAllByRole('button', { name: '批准' })[i]);
     await tell(f, 'nA', task('t1', 'waiting', { updated_at: at(1) }));
     await wait();
     await tell(f, 'nA', task('t2', 'waiting', { updated_at: at(2) }));
-    expect(listed()).toEqual(['# 等你处理', '任务 t2', '任务 t1']);
-    await allow(0);
-    await allow(1);
+    expect(listed()).toEqual(['# 2 件事等你', '任务 t2', '任务 t1']);
+    await tap('批准');
     expect(f.client.respond).not.toHaveBeenCalled();
-    await wait();
-    await allow(1);
-    expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
+    await press('批准');
+    expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't2', 'r2', {
       decision: 'allow',
     });
   });
@@ -520,7 +523,7 @@ describe('answering from the list', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       '这个请求已经在其他设备上处理过了',
     );
-    // It stays with its task when another comes in above.
+    // It is not said of another that comes in above.
     await tell(
       f,
       'nA',
@@ -528,11 +531,8 @@ describe('answering from the list', () => {
         updated_at: new Date(Date.now() + 1_000).toISOString(),
       }),
     );
-    expect(
-      screen
-        .getAllByText(/^任务 t\d$|处理过了/)
-        .map((n) => String(n.props.children)),
-    ).toEqual(['任务 t2', '任务 t1', '这个请求已经在其他设备上处理过了']);
+    expect(listed()).toEqual(['# 2 件事等你', '任务 t2', '任务 t1']);
+    expect(screen.queryByText(/处理过了/)).toBeNull();
   });
 });
 
@@ -588,16 +588,15 @@ describe('devices that come and go', () => {
     });
     await f.setDevices([dev('nA', 'mbp', false), dev('nB', 'box', true)]);
     expect(f.stream('nA')?.running).toBe(false);
-    expect(listed()).toEqual(['# w，mbp', '任务 t1', '任务 t2']);
-    expect(screen.getByText('1 台设备在线')).toBeOnTheScreen();
+    expect(listed()).toEqual(['# w，mbp 离线', '任务 t1', '任务 t2']);
     expect(screen.queryByRole('button', { name: '批准' })).toBeNull();
-    expect(screen.queryByText(/等你批准|CC/)).toBeNull();
+    expect(screen.queryByText(/等你/)).toBeNull();
+    expect(screen.queryByLabelText('运行中')).toBeNull();
     for (const title of ['任务 t1', '任务 t2'])
       expect(screen.getByText(title)).toHaveStyle({
         color: colors.light.textTertiary,
       });
-    // In the filter and on the head of the group.
-    expect(screen.getAllByLabelText('mbp，离线')).toHaveLength(2);
+    expect(await devices()).toEqual(['全部设备', 'box', 'mbp，离线']);
     expect(screen.getByText('任务 t1').props.accessibilityHint).toBe(
       '设备离线',
     );
@@ -607,7 +606,7 @@ describe('devices that come and go', () => {
     const app = fakeAppState();
     const f = await openApp();
     await act(async () => f.connection('nA', 'up'));
-    expect(screen.getByText('1 台设备在线')).toBeOnTheScreen();
+    expect(screen.queryByText('正在同步…')).toBeNull();
 
     await app.set('background');
     expect(f.stream('nA')?.running).toBe(false);
@@ -616,16 +615,16 @@ describe('devices that come and go', () => {
     expect(f.client.events).toHaveBeenCalledTimes(1);
 
     await act(async () => f.connection('nA', 'connecting'));
-    expect(screen.getByText('1 台设备在线 · 正在同步…')).toBeOnTheScreen();
+    expect(screen.getByText('正在同步…')).toBeOnTheScreen();
     await act(async () => f.connection('nA', 'up'));
-    expect(screen.getByText('1 台设备在线')).toBeOnTheScreen();
+    expect(screen.queryByText('正在同步…')).toBeNull();
     app.restore();
   });
 
   it('catches up from the last seq when a device comes back online', async () => {
     const f = await openApp();
     await f.setDevices([dev('nA', 'mbp', false)]);
-    expect(screen.getByText('0 台设备在线')).toBeOnTheScreen();
+    expect(screen.getByText('没有设备在线')).toBeOnTheScreen();
     expect(f.stream('nA')?.running).toBe(false);
 
     await f.setDevices([dev('nA', 'mbp', true)]);
@@ -647,11 +646,11 @@ describe('devices that come and go', () => {
     await act(async () => f.connection('nA', 'connecting'));
     await act(async () => jest.advanceTimersByTime(4_000));
     expect(f.devices).toHaveBeenCalledTimes(2);
-    expect(screen.getByText('1 台设备在线 · 正在同步…')).toBeOnTheScreen();
+    expect(screen.getByText('正在同步…')).toBeOnTheScreen();
     expect(f.stream('nA')?.running).toBe(true);
 
     await act(async () => jest.advanceTimersByTime(1_000));
-    expect(screen.getByText('0 台设备在线')).toBeOnTheScreen();
+    expect(screen.getByText('没有设备在线')).toBeOnTheScreen();
     app.restore();
   });
 });

@@ -13,7 +13,6 @@ import {
   type InitBlock,
   isLive,
   loneStep,
-  rowState,
   stepsSummary,
   thoughtLine,
   type RunState,
@@ -25,20 +24,16 @@ import {
   toolLabel,
 } from '@shared/state';
 import { type ReactNode, useLayoutEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { Icon, type IconName } from '@/components/icon';
+import { Spinner } from '@/components/spinner';
 import { Markdown } from '@/markdown/markdown';
 import type { StepAction } from '@/rift/client';
-import { colors, radius, space } from '@/theme/tokens';
+import { radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
-import { StepDot, Working } from './working';
+import { Working } from './working';
 
 const MAX_LINES = 40;
 
@@ -63,7 +58,49 @@ type Ctx = {
   ended?: Set<string>;
   // Steps and thoughts to keep in sight while the agent works.
   recent?: ReadonlySet<string>;
+  // Steps that wait for the user to allow them, by tool_use_id: they have not begun.
+  asking?: ReadonlySet<string>;
+  // The sub-agent open beside the conversation, by its card's key.
+  agent?: string;
 };
+
+const toolIcon = (tool: string): IconName => {
+  switch (tool) {
+    case 'Bash':
+      return 'terminal';
+    case 'Edit':
+    case 'MultiEdit':
+    case 'Write':
+    case 'NotebookEdit':
+      return 'pen';
+    case 'Glob':
+    case 'Grep':
+      return 'search';
+    case 'WebFetch':
+    case 'WebSearch':
+      return 'globe';
+    case 'Read':
+    case 'NotebookRead':
+    case 'LS':
+      return 'file';
+    case 'Agent':
+    case 'Task':
+      return 'bot';
+    case askTool:
+      return 'message';
+    case planTool:
+      return 'plan';
+    default:
+      return 'tool';
+  }
+};
+
+function groupIcon({ steps }: StepGroup): IconName {
+  if (!steps.length) return 'brain';
+  return new Set(steps.map((s) => s.tool)).size === 1
+    ? toolIcon(steps[0].tool)
+    : 'layers-down';
+}
 
 // Blocks is a conversation as conversation() folds it: replies, folded steps and sub-agent cards.
 export function Blocks(props: Ctx & { items: Block[] }) {
@@ -96,7 +133,7 @@ function BlockRow({
       return (
         <Text
           accessibilityRole="alert"
-          style={[styles.say, { color: colors.status.error }]}
+          style={[styles.say, { color: c.textError }]}
         >
           {b.text}
         </Text>
@@ -158,12 +195,9 @@ function ThinkRow({
         }}
         label={block.streaming ? '思考中' : '思考过程'}
         about={lined && !open ? thoughtLine(block.text) : ''}
+        icon="brain"
         working={block.streaming}
-      >
-        {block.streaming && !lined && (
-          <ActivityIndicator size="small" color={c.textTertiary} />
-        )}
-      </Head>
+      />
       {open && (
         <View style={[styles.sub, { borderLeftColor: c.separator }]}>
           <Text style={[styles.meta, { color: c.textTertiary }]}>{text}</Text>
@@ -179,44 +213,31 @@ export function Thinking() {
     <View
       accessibilityRole="text"
       accessibilityLabel="Agent 正在思考"
-      style={styles.lined}
+      style={styles.head}
     >
-      <StepDot state="live" />
-      <View style={styles.head}>
-        <Working style={styles.toolName}>思考中</Working>
-      </View>
+      <Spinner />
+      <Working style={styles.toolName}>思考中</Working>
     </View>
   );
 }
 
 const stateColor = (s: RunState, c: ReturnType<typeof usePalette>) =>
   s === 'error'
-    ? colors.status.error
+    ? c.textError
     : s === 'stopped'
-      ? colors.status.attention
+      ? c.textAttention
       : s === 'done'
-        ? colors.status.done
+        ? c.textDone
         : c.textTertiary;
 
-// RunStatus names a step's state; still leaves out the spinner where something else already turns.
-export function RunStatus({
-  state,
-  still,
-}: {
-  state: RunState;
-  still?: boolean;
-}) {
+// RunStatus names a step's state where its icon does not: a turning ring runs, and what is over is over.
+function RunStatus({ state }: { state: RunState }) {
   const c = usePalette();
+  if (state === 'done' || state === 'running') return null;
   return (
-    <View style={styles.run}>
-      {isLive(state) && !still && (
-        <ActivityIndicator size="small" color={c.textTertiary} />
-      )}
-      <Text style={[styles.meta, { color: stateColor(state, c) }]}>
-        {state === 'done' ? '✓ ' : ''}
-        {runText(state)}
-      </Text>
-    </View>
+    <Text style={[styles.meta, { color: stateColor(state, c) }]}>
+      {runText(state)}
+    </Text>
   );
 }
 
@@ -228,6 +249,8 @@ export function StepActions(props: {
   id: string;
   tool: string;
   state: RunState;
+  // Only the one there is room for beside a step.
+  brief?: boolean;
   onStep: OnStep;
 }) {
   const c = usePalette();
@@ -237,7 +260,8 @@ export function StepActions(props: {
     <Pressable
       accessibilityRole="button"
       onPress={() => props.onStep(props.id, action)}
-      style={[styles.sbtn, { borderColor: c.separator }]}
+      hitSlop={{ top: 4, bottom: 4 }}
+      style={({ pressed }) => [styles.sbtn, { opacity: pressed ? 0.5 : 1 }]}
     >
       <Text style={[styles.sbtnText, { color: c.text }]}>{label}</Text>
     </Pressable>
@@ -245,7 +269,9 @@ export function StepActions(props: {
   return (
     <View style={styles.acts}>
       {btn('终止', 'stop')}
-      {props.state === 'running' && btn('转到后台', 'background')}
+      {props.state === 'running' &&
+        !props.brief &&
+        btn('转到后台', 'background')}
     </View>
   );
 }
@@ -256,6 +282,7 @@ function Head(props: {
   canOpen: boolean;
   onToggle(): void;
   label: string;
+  icon: IconName;
   // Said beside the label, in what room is left.
   about?: string;
   // The agent is at it now: the label changes colour as long as it is.
@@ -269,8 +296,13 @@ function Head(props: {
       accessibilityState={{ expanded: props.open }}
       disabled={!props.canOpen}
       onPress={props.onToggle}
-      style={styles.head}
+      style={({ pressed }) => [styles.head, { opacity: pressed ? 0.5 : 1 }]}
     >
+      {props.working ? (
+        <Spinner />
+      ) : (
+        <Icon name={props.icon} size={17} color={c.textTertiary} />
+      )}
       {props.working ? (
         <Working style={props.about ? styles.toolNameFit : styles.toolName}>
           {props.label}
@@ -296,9 +328,11 @@ function Head(props: {
       )}
       {props.children}
       {props.canOpen && (
-        <Text style={[styles.meta, { color: c.textTertiary }]}>
-          {props.open ? '⌄' : '›'}
-        </Text>
+        <Icon
+          name={props.open ? 'chevron-down' : 'chevron'}
+          size={16}
+          color={c.textTertiary}
+        />
       )}
     </Pressable>
   );
@@ -342,6 +376,7 @@ function StepsRow({
   const { rows } = group;
   const near = (key: string) => !!ctx.recent?.has(key) || held.has(key);
   const lined = !ended && rows.some((r) => near(r.key));
+  const waits = group.steps.some((s) => ctx.asking?.has(s.id));
   if (!lined && rows.length > 1)
     return <FoldedSteps group={group} ended={ended} ctx={ctx} />;
   const hold = (key: string) => (open: boolean) =>
@@ -359,11 +394,12 @@ function StepsRow({
       {lined && (
         <Head
           key="head"
+          icon={groupIcon(group)}
           open={all}
           canOpen={hidden > 0}
           onToggle={() => setAll(!all)}
           label={stepsSummary(group.steps, rows.length - group.steps.length)}
-          working={working}
+          working={working && !waits}
         >
           {hidden > 0 && (
             <Text style={[styles.meta, { color: c.textTertiary }]}>
@@ -373,8 +409,10 @@ function StepsRow({
         </Head>
       )}
       {shown.map((r) => (
-        <View key={r.key} style={lined && styles.lined}>
-          {lined && <StepDot state={rowState(r)} />}
+        <View
+          key={r.key}
+          style={lined && [styles.lined, { borderLeftColor: c.separator }]}
+        >
           {r.kind === 'think' ? (
             <ThinkRow key="row" block={r} lined={lined} onOpen={hold(r.key)} />
           ) : (
@@ -382,7 +420,6 @@ function StepsRow({
               key="row"
               step={r}
               ended={ended}
-              lined={lined}
               onOpen={hold(r.key)}
               ctx={ctx}
             />
@@ -406,16 +443,19 @@ function FoldedSteps({
   const c = usePalette();
   const [open, setOpen] = useFold(ended);
   const { steps, rows } = group;
-  const live = steps.filter((s) => isLive(s.state)).length;
+  const live = steps.filter(
+    (s) => isLive(s.state) && !ctx.asking?.has(s.id),
+  ).length;
   const lone = loneStep(group);
   return (
     <View style={styles.tool}>
       <Head
+        icon={groupIcon(group)}
         open={open}
         canOpen
         onToggle={() => setOpen(!open)}
         label={groupLine(group, ctx.workdir)}
-        working={thinkingIn(group)}
+        working={live > 0 || thinkingIn(group)}
       >
         {lone && (
           <>
@@ -423,7 +463,7 @@ function FoldedSteps({
               思考 {rows.length - 1} 次
             </Text>
             {lone.denied ? (
-              <Text style={[styles.meta, { color: colors.status.error }]}>
+              <Text style={[styles.meta, { color: c.textError }]}>
                 {lone.denied}
               </Text>
             ) : (
@@ -432,12 +472,9 @@ function FoldedSteps({
           </>
         )}
         {!lone && live > 0 && (
-          <>
-            <Text style={[styles.meta, { color: c.textTertiary }]}>
-              {live} 个运行中
-            </Text>
-            <ActivityIndicator size="small" color={c.textTertiary} />
-          </>
+          <Text style={[styles.meta, { color: c.textTertiary }]}>
+            {live} 个运行中
+          </Text>
         )}
       </Head>
       {open && (
@@ -458,28 +495,32 @@ function FoldedSteps({
 function StepRow({
   step,
   ended,
-  lined,
   onOpen,
   ctx,
 }: {
   step: Step;
   ended?: boolean;
-  // lined rows have a circle in front that says they are over.
-  lined?: boolean;
   onOpen?(open: boolean): void;
   ctx: Ctx;
 }) {
   const c = usePalette();
   const [open, setOpen] = useFold(ended);
   const user = step.tool === askTool || step.tool === planTool;
+  const asking = !user && !!ctx.asking?.has(step.id);
+  const live = isLive(step.state) && !asking;
   const diff = editDiff(step.tool, step.input);
   const added = diff?.filter((l) => l.sign === '+').length ?? 0;
   const removed = diff?.filter((l) => l.sign === '-').length ?? 0;
   const command = step.tool === 'Bash' ? String(step.input.command ?? '') : '';
   const out =
     step.result !== undefined ? tail(step.result || '（没有输出）') : null;
+  // What runs can be moved to the background from inside.
   const canOpen =
-    user || diff !== null || out !== null || command.includes('\n');
+    user ||
+    diff !== null ||
+    out !== null ||
+    command.includes('\n') ||
+    (live && step.state === 'running' && controllable(step.tool));
   return (
     <View style={styles.tool}>
       <Head
@@ -489,34 +530,48 @@ function StepRow({
           setOpen(!open);
           onOpen?.(!open);
         }}
+        icon={asking ? 'shield' : toolIcon(step.tool)}
         label={toolLabel(step.tool, step.input, ctx.workdir)}
-        working={lined && isLive(step.state)}
+        working={live && !user}
       >
         {user ? (
           <Text style={[styles.meta, { color: c.textTertiary }]}>
             {userStepStatus(step)}
           </Text>
+        ) : asking ? (
+          <Text style={[styles.meta, { color: c.textAwaiting }]}>等你批准</Text>
         ) : step.denied ? (
-          <Text style={[styles.meta, { color: colors.status.error }]}>
+          <Text style={[styles.meta, { color: c.textError }]}>
             {step.denied}
           </Text>
         ) : diff ? (
           <Text style={styles.meta}>
-            <Text style={{ color: colors.status.done }}>+{added}</Text>{' '}
-            <Text style={{ color: colors.status.error }}>−{removed}</Text>
+            <Text style={{ color: c.textDone }}>+{added}</Text>{' '}
+            <Text style={{ color: c.textError }}>−{removed}</Text>
           </Text>
         ) : (
-          !(lined && step.state === 'done') && (
-            <RunStatus state={step.state} still={lined} />
-          )
+          <>
+            <RunStatus state={step.state} />
+            {live && !open && (
+              <StepActions
+                id={step.id}
+                tool={step.tool}
+                state={step.state}
+                brief
+                onStep={ctx.onStep}
+              />
+            )}
+          </>
         )}
       </Head>
-      <StepActions
-        id={step.id}
-        tool={step.tool}
-        state={step.state}
-        onStep={ctx.onStep}
-      />
+      {live && open && (
+        <StepActions
+          id={step.id}
+          tool={step.tool}
+          state={step.state}
+          onStep={ctx.onStep}
+        />
+      )}
       {open && step.tool === askTool && <AskStepBody step={step} />}
       {open && step.tool === planTool && <PlanStepBody step={step} />}
       {open && diff && (
@@ -555,7 +610,7 @@ function StepRow({
               selectable
               style={[
                 styles.mono,
-                { color: step.isError ? colors.status.error : c.textSecondary },
+                { color: step.isError ? c.textError : c.textSecondary },
               ]}
             >
               {out.text}
@@ -610,30 +665,33 @@ function AgentRow({ card, ctx }: { card: AgentCard; ctx: Ctx }) {
   const c = usePalette();
   return (
     <View
+      // Android drops the round corners of a view it first left out for having nothing to draw.
+      collapsable={false}
       style={[
         styles.agent,
-        { borderColor: c.separator, backgroundColor: c.surface },
+        card.key === ctx.agent && { backgroundColor: c.fill },
       ]}
     >
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => ctx.onOpenAgent(card.key)}
-        style={styles.head}
+      <Head
+        open={false}
+        canOpen
+        onToggle={() => ctx.onOpenAgent(card.key)}
+        icon="bot"
+        label={`子 agent${card.description ? ` · ${card.description}` : ''}`}
+        working={isLive(card.state)}
       >
-        <Text numberOfLines={1} style={[styles.toolName, { color: c.text }]}>
-          子 agent{card.description ? ` · ${card.description}` : ''}
-        </Text>
         <RunStatus state={card.state} />
         <Text style={[styles.meta, { color: c.textTertiary }]}>
-          {card.steps} 步 ›
+          {card.steps} 步
         </Text>
-      </Pressable>
-      <StepActions
-        id={card.id}
-        tool={card.tool}
-        state={card.state}
-        onStep={ctx.onStep}
-      />
+        <StepActions
+          id={card.id}
+          tool={card.tool}
+          state={card.state}
+          brief
+          onStep={ctx.onStep}
+        />
+      </Head>
     </View>
   );
 }
@@ -658,15 +716,15 @@ function InitRow({ block }: { block: InitBlock }) {
         open={shownOpen}
         canOpen
         onToggle={() => setOpen(!shownOpen)}
+        icon="terminal"
         label="初始化脚本"
+        working={block.state === 'running'}
       >
-        {block.state === 'running' ? (
-          <ActivityIndicator size="small" color={c.textTertiary} />
-        ) : (
+        {block.state !== 'running' && (
           <Text
             style={[
               styles.meta,
-              { color: failed ? colors.status.error : c.textTertiary },
+              { color: failed ? c.textError : c.textTertiary },
             ]}
           >
             {initText(block)}
@@ -680,7 +738,7 @@ function InitRow({ block }: { block: InitBlock }) {
           <Text
             style={[
               styles.mono,
-              { color: failed ? colors.status.error : c.textSecondary },
+              { color: failed ? c.textError : c.textSecondary },
             ]}
           >
             {
@@ -699,60 +757,54 @@ function InitRow({ block }: { block: InitBlock }) {
 const styles = StyleSheet.create({
   me: {
     alignSelf: 'flex-end',
-    maxWidth: '82%',
-    borderRadius: radius.container,
-    paddingVertical: 10,
-    paddingHorizontal: space.md,
-    fontSize: 15,
-    lineHeight: 21,
+    maxWidth: '84%',
+    borderRadius: 20,
+    borderBottomRightRadius: 6,
+    paddingVertical: space.md,
+    paddingHorizontal: space.lg,
+    fontSize: 16,
+    lineHeight: 24,
     overflow: 'hidden',
   },
-  say: { fontSize: 15, lineHeight: 22 },
+  say: { fontSize: 16, lineHeight: 26 },
   note: { fontSize: 13, lineHeight: 18, textAlign: 'center' },
-  tool: { gap: space.sm },
-  rows: { gap: space.sm },
-  lined: { paddingLeft: 38 },
+  tool: { gap: space.xs },
+  rows: {},
+  lined: { marginLeft: space.sm, paddingLeft: 18, borderLeftWidth: 1.5 },
   head: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.sm,
-    minHeight: 24,
+    gap: 10,
+    minHeight: 44,
   },
-  toolName: { flex: 1, fontSize: 13, lineHeight: 18 },
-  toolNameFit: { flexShrink: 0, fontSize: 13, lineHeight: 18 },
+  toolName: { flex: 1, fontSize: 15, lineHeight: 21 },
+  toolNameFit: { flexShrink: 0, fontSize: 15, lineHeight: 21 },
   meta: { fontSize: 13, lineHeight: 18 },
-  run: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  acts: { flexDirection: 'row', gap: space.sm },
-  sbtn: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.control,
-    paddingHorizontal: space.md,
-    minHeight: 32,
-    justifyContent: 'center',
-  },
-  sbtnText: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  acts: { flexDirection: 'row', gap: space.lg },
+  sbtn: { minHeight: 36, justifyContent: 'center' },
+  sbtnText: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
   sub: {
-    borderLeftWidth: 2,
-    paddingLeft: space.md,
-    gap: space.sm,
+    marginLeft: space.sm,
+    borderLeftWidth: 1.5,
+    paddingLeft: 18,
   },
   agent: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.container,
-    padding: space.md,
-    gap: space.sm,
+    marginHorizontal: -space.sm,
+    paddingHorizontal: space.sm,
+    borderRadius: radius.control,
   },
   box: {
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.control,
-    paddingVertical: space.xs,
+    paddingVertical: space.sm,
+    marginBottom: space.sm,
     overflow: 'hidden',
   },
-  pad: { padding: space.sm, gap: space.sm },
+  pad: { padding: space.md, gap: space.sm },
   mono: {
     fontFamily: 'monospace',
     fontSize: 12,
     lineHeight: 20,
-    paddingHorizontal: space.sm,
+    paddingHorizontal: space.md,
   },
 });

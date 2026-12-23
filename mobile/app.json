@@ -3,12 +3,13 @@
     "name": "Rift",
     "slug": "rift",
     "version": "0.1.2",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "rift",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "wang.jinglu.rift"
+      "bundleIdentifier": "wang.jinglu.rift",
+      "supportsTablet": true
     },
     "android": {
       "adaptiveIcon": {

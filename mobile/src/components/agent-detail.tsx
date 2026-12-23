@@ -2,30 +2,25 @@ import { currentStep, findAgent } from '@shared/agents';
 import {
   conversation,
   isLive,
+  pendingRequests,
   runText,
   taskKey,
   toolLabel,
 } from '@shared/state';
 import { agentRecentRows, agentStepsEnded } from '@shared/turns';
-import { router } from 'expo-router';
 import { useEffect, useMemo } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Blocks, RunStatus, StepActions } from '@/components/feed-row';
-import { Markdown } from '@/markdown/markdown';
+import { Blocks, StepActions } from '@/components/feed-row';
+import { IconButton } from '@/components/icon-button';
+import { Spinner } from '@/components/spinner';
 import { useFollow } from '@/components/use-follow';
-import { agentHref } from '@/rift/routes';
+import { Page, PageHead } from '@/layout/page';
+import { usePanes } from '@/layout/panes';
+import { Markdown } from '@/markdown/markdown';
 import { useTaskStore } from '@/rift/tasks';
 import { useStepAction } from '@/rift/use-step-action';
-import { colors, radius, space } from '@/theme/tokens';
+import { radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
 // AgentDetail is one sub-agent's whole conversation: its instructions, what it did and said, and
@@ -34,9 +29,13 @@ export function AgentDetail(props: {
   device: string;
   id: string;
   path: string[];
+  onOpen(key: string): void;
+  onBack(): void;
+  onClose(): void;
 }) {
   const { device, id, path } = props;
   const c = usePalette();
+  const { split } = usePanes();
   const { state, history, openHistory } = useTaskStore();
   const key = taskKey(device, id);
   const task = state.tasks[key];
@@ -47,6 +46,11 @@ export function AgentDetail(props: {
   }, [shown, openHistory, device, id]);
   const loading = history(device, id);
   const items = useMemo(() => conversation(events ?? []), [events]);
+  const asking = useMemo(
+    () =>
+      new Set(pendingRequests(events ?? []).map((p) => p.tool_use_id ?? '')),
+    [events],
+  );
   const card = findAgent(items, path);
   const ended = useMemo(
     () => (card ? agentStepsEnded(card) : undefined),
@@ -58,29 +62,34 @@ export function AgentDetail(props: {
   );
   const step = useStepAction(device, id);
   const follow = useFollow();
-  const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
-  const now = card && isLive(card.state) ? currentStep(card.items) : null;
+  const live = !!card && isLive(card.state);
+  const now = live ? currentStep(card.items) : null;
   const workdir = task?.workdir ?? '';
+  const label = { color: c.textTertiary };
 
   return (
-    <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]}>
-      <View style={[styles.nav, { borderBottomColor: c.separator }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={path.length > 1 ? '返回上一层' : '返回'}
-          onPress={back}
-          style={styles.back}
-        >
-          <Text style={[styles.backText, { color: c.text }]}>‹</Text>
-        </Pressable>
-        <View style={styles.navMain}>
-          <Text numberOfLines={1} style={[styles.t1, { color: c.text }]}>
-            子 agent{card?.description ? ` · ${card.description}` : ''}
-          </Text>
-          {card && <RunStatus state={card.state} />}
-        </View>
-        <View style={styles.back} />
-      </View>
+    <Page as="panel">
+      <PageHead
+        small
+        title={card?.description || '子 agent'}
+        sub={
+          card
+            ? `子 agent，${runText(card.state)}，${card.steps} 步`
+            : undefined
+        }
+        back={
+          path.length > 1
+            ? { label: '返回上一层', go: props.onBack }
+            : split
+              ? false
+              : { go: props.onClose }
+        }
+        right={
+          split ? (
+            <IconButton icon="close" label="关闭" onPress={props.onClose} />
+          ) : undefined
+        }
+      />
       {card && (
         <View style={styles.acts}>
           <StepActions
@@ -94,13 +103,13 @@ export function AgentDetail(props: {
       {step.notice !== '' && (
         <Text
           accessibilityRole="alert"
-          style={[styles.notice, { color: colors.status.attention }]}
+          style={[styles.notice, { color: c.textAttention }]}
         >
           {step.notice}
         </Text>
       )}
       {!card ? (
-        <Text style={[styles.p, { color: c.textTertiary }]}>
+        <Text style={[styles.p, label]}>
           {!task
             ? state.gone[key]
               ? '这个任务已经删除。'
@@ -112,46 +121,42 @@ export function AgentDetail(props: {
                 : '找不到这个子 agent。'}
         </Text>
       ) : (
-        <ScrollView {...follow} contentContainerStyle={styles.feed}>
+        <ScrollView
+          {...follow}
+          style={styles.scroll}
+          contentContainerStyle={styles.feed}
+        >
           {card.prompt !== '' && (
-            <View
-              accessibilityLabel="指令"
-              style={[styles.me, { backgroundColor: c.fill }]}
-            >
-              <Markdown text={card.prompt} />
+            <View style={styles.part}>
+              <Text style={[styles.label, label]}>它收到的指令</Text>
+              <View
+                accessibilityLabel="指令"
+                style={[styles.box, { backgroundColor: c.surface }]}
+              >
+                <Markdown text={card.prompt} />
+              </View>
             </View>
           )}
           <Blocks
             items={card.items}
             ended={ended}
             recent={recent}
+            asking={asking}
             workdir={workdir}
-            onOpenAgent={(k) =>
-              router.push(agentHref(device, id, [...path, k]))
-            }
+            onOpenAgent={props.onOpen}
             onStep={step.run}
           />
           {card.denied && (
-            <Text style={[styles.p, { color: colors.status.error }]}>
+            <Text style={[styles.text, { color: c.textError }]}>
               {card.denied}
             </Text>
           )}
           {card.result !== undefined && (
-            <View
-              accessibilityLabel="结果"
-              style={[
-                styles.result,
-                {
-                  borderColor: card.isError ? colors.status.error : c.separator,
-                },
-              ]}
-            >
+            <View accessibilityLabel="结果" style={styles.part}>
               <Text
                 style={[
-                  styles.lbl,
-                  {
-                    color: card.isError ? colors.status.error : c.textTertiary,
-                  },
+                  styles.label,
+                  card.isError ? { color: c.textError } : label,
                 ]}
               >
                 {card.isError ? '出错，交回主 agent' : '交回主 agent 的结果'}
@@ -161,12 +166,12 @@ export function AgentDetail(props: {
           )}
         </ScrollView>
       )}
-      {card && isLive(card.state) && (
+      {live && (
         <View
           accessibilityRole="summary"
           style={[styles.now, { borderTopColor: c.separator }]}
         >
-          <ActivityIndicator size="small" color={c.textTertiary} />
+          <Spinner />
           <Text
             numberOfLines={1}
             style={[styles.nowText, { color: c.textSecondary }]}
@@ -177,53 +182,27 @@ export function AgentDetail(props: {
           </Text>
         </View>
       )}
-    </SafeAreaView>
+    </Page>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  nav: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    paddingHorizontal: space.md,
-    minHeight: 56,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  back: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  backText: { fontSize: 30, lineHeight: 34 },
-  navMain: { flex: 1, minWidth: 0, alignItems: 'center', gap: 2 },
-  t1: { fontSize: 16, lineHeight: 22, fontWeight: '600' },
-  acts: { paddingHorizontal: space.lg, paddingTop: space.sm },
-  notice: { fontSize: 12, lineHeight: 16, paddingHorizontal: space.lg },
-  feed: { padding: space.lg, gap: space.md },
-  me: {
-    alignSelf: 'flex-end',
-    maxWidth: '90%',
-    borderRadius: radius.container,
-    padding: space.md,
-  },
-  result: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.container,
-    padding: space.md,
-    gap: space.sm,
-  },
-  lbl: { fontSize: 12, lineHeight: 16 },
-  p: { fontSize: 15, lineHeight: 21, padding: space.lg },
+  acts: { paddingHorizontal: 20 },
+  notice: { fontSize: 13, lineHeight: 18, paddingHorizontal: 20 },
+  scroll: { flex: 1 },
+  feed: { paddingHorizontal: 20, paddingVertical: space.sm, gap: space.md },
+  part: { gap: space.sm },
+  label: { fontSize: 13, lineHeight: 18 },
+  box: { borderRadius: radius.container, padding: 14 },
+  text: { fontSize: 15, lineHeight: 21 },
+  p: { fontSize: 15, lineHeight: 21, paddingHorizontal: 20 },
   now: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.sm,
+    minHeight: 48,
+    paddingHorizontal: 20,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  nowText: { flex: 1, fontSize: 13, lineHeight: 18 },
+  nowText: { flex: 1, fontSize: 14, lineHeight: 20 },
 });

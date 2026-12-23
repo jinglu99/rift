@@ -1,11 +1,13 @@
-import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 
 import { TaskMenuProvider } from '@/components/task-menu';
+import { RootStack } from '@/layout/root-stack';
 import { nativeNode } from '@/rift/node';
 import { RiftProvider } from '@/rift/session';
 import { TasksProvider } from '@/rift/tasks';
+
+export const unstable_settings = { anchor: '(main)' };
 
 export default function RootLayout() {
   const [node] = useState(nativeNode);
@@ -14,7 +16,7 @@ export default function RootLayout() {
       <TasksProvider>
         <TaskMenuProvider>
           <StatusBar style="auto" />
-          <Stack screenOptions={{ headerShown: false }} />
+          <RootStack />
         </TaskMenuProvider>
       </TasksProvider>
     </RiftProvider>

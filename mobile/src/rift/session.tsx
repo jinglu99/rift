@@ -13,6 +13,7 @@ import { AppState } from 'react-native';
 
 import { type Fetch, httpClient, type RiftClient } from './client';
 import { RiftContext } from './context';
+import { keepFor } from './kept';
 import { nodeErrorMessage, type RiftNode } from './node';
 
 export type SessionStatus =
@@ -69,6 +70,7 @@ export function RiftProvider({
   const active = useRef(true);
 
   const apply = useCallback((a: LocalAccount) => {
+    keepFor((a.logged_in && a.account?.user_id) || '');
     setAccount(a);
     setStatus({ status: a.logged_in ? 'ready' : 'needs-login' });
   }, []);
@@ -124,6 +126,7 @@ export function RiftProvider({
   const logout = useCallback(async () => {
     if (!client) return;
     await client.logout();
+    keepFor('');
     setAccount(null);
     setStatus({ status: 'needs-login' });
   }, [client]);

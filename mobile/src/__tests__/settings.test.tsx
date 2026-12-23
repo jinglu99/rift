@@ -1,19 +1,20 @@
 import { fireEvent } from '@testing-library/react-native';
-import { Stack } from 'expo-router';
-import { renderRouter, screen, within } from 'expo-router/testing-library';
+import { screen, within } from 'expo-router/testing-library';
 
 import type { AccountDevice, Device } from '@shared/types';
-import LoginScreen from '@/app/login';
-import SettingsScreen from '@/app/settings';
 import { RiftProvider } from '@/rift/session';
 import { loggedIn } from '@/test-utils/fake-client';
 import { fakeNode, type Reply } from '@/test-utils/fake-node';
+import { openPages, tablet } from '@/test-utils/pages';
 
-jest.mock('react-native-safe-area-context', () => {
-  const actual = jest.requireActual('react-native-safe-area-context');
-  const { View } = require('react-native');
-  return { ...actual, SafeAreaView: View };
-});
+// The event streams of the devices, which say nothing here.
+class Silent {
+  open() {}
+  setRequestHeader() {}
+  send() {}
+  abort() {}
+}
+beforeAll(() => Object.assign(globalThis, { XMLHttpRequest: Silent }));
 
 function mine(
   name: string,
@@ -76,76 +77,116 @@ function phone(routes: Record<string, (body: unknown) => Reply> = {}) {
   return p;
 }
 
-async function open(p: ReturnType<typeof fakeNode>, initialUrl = '/settings') {
-  const Layout = () => (
-    <RiftProvider node={p.node} fetch={p.fetch}>
-      <Stack screenOptions={{ headerShown: false }} />
-    </RiftProvider>
+const open = (
+  p: ReturnType<typeof fakeNode>,
+  url: string,
+  size?: readonly [number, number],
+) =>
+  openPages(
+    ({ children }) => (
+      <RiftProvider node={p.node} fetch={p.fetch}>
+        {children}
+      </RiftProvider>
+    ),
+    { url, size },
   );
-  await renderRouter(
-    {
-      _layout: Layout,
-      index: () => null,
-      login: LoginScreen,
-      settings: SettingsScreen,
-    },
-    { initialUrl },
-  );
-}
 
 const row = (name: string) => within(screen.getByLabelText(name));
 
-describe('SettingsScreen', () => {
-  it('shows the account and my devices', async () => {
-    await open(phone());
-    expect(await screen.findByText('景路')).toBeOnTheScreen();
-    expect(screen.getByText('登录名 jinglu')).toBeOnTheScreen();
-    expect(row('Pixel').getByText('手机 · 这部手机')).toBeOnTheScreen();
-    expect(row('MacBook').getByText('电脑 · 在线')).toBeOnTheScreen();
-    expect(row('box').getByText('服务器 · 3 小时前在线')).toBeOnTheScreen();
+describe('settings', () => {
+  it('leads from the list to each page and back', async () => {
+    await open(phone(), '/settings');
+    await fireEvent.press(screen.getByRole('link', { name: '账号，景路' }));
+    expect(screen).toHavePathname('/settings/account');
+    expect(screen.getByText('jinglu')).toBeOnTheScreen();
+    expect(screen.getByText('https://rift.example.com')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByLabelText('返回'));
+    await fireEvent.press(screen.getByRole('link', { name: /关于/ }));
+    expect(screen).toHavePathname('/settings/about');
+    await fireEvent.press(screen.getByLabelText('返回'));
+    await fireEvent.press(screen.getByLabelText('返回'));
+    expect(screen).toHavePathname('/');
+  });
+
+  it('shows the list and a page side by side where there is room', async () => {
+    await open(phone(), '/settings', tablet);
+    // The account is open when nothing was chosen.
+    expect(screen.getByText('退出登录')).toBeOnTheScreen();
+    expect(screen.getByRole('link', { name: '账号，景路' })).toBeSelected();
+    await fireEvent.press(screen.getByRole('link', { name: '登录过的设备' }));
+    expect(screen.getByLabelText('MacBook')).toBeOnTheScreen();
+    expect(screen.getByRole('link', { name: '登录过的设备' })).toBeSelected();
+    expect(screen.queryByText('退出登录')).toBeNull();
+    // One step leads out, however many pages were looked at.
+    await fireEvent.press(screen.getByLabelText('返回'));
+    expect(screen).toHavePathname('/');
+  });
+});
+
+describe('the devices of the account', () => {
+  const url = '/settings/devices';
+
+  it('are listed with how each is', async () => {
+    await open(phone(), url);
+    expect(row('Pixel').getByText('手机，这部手机')).toBeOnTheScreen();
+    expect(row('MacBook').getByText('电脑，在线')).toBeOnTheScreen();
+    expect(row('box').getByText('服务器，3 小时前在线')).toBeOnTheScreen();
     expect(row('Pixel').queryByText('移除')).toBeNull();
     expect(row('box').getByText('移除')).toBeOnTheScreen();
   });
 
-  it('removes another device only after confirming', async () => {
+  it('are removed only after confirming', async () => {
     const p = phone();
-    await open(p);
-    await fireEvent.press(await row('box').findByText('移除'));
-    expect(row('box').getByText(/马上和你的其他设备断开/)).toBeOnTheScreen();
-    await fireEvent.press(row('box').getByText('取消'));
+    await open(p, url);
+    await fireEvent.press(row('box').getByText('移除'));
+    expect(screen.getByText(/马上和你的其他设备断开/)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('取消'));
     expect(p.sent('DELETE /v1/account/server/devices/d-box')).toHaveLength(0);
     await fireEvent.press(row('box').getByText('移除'));
-    await fireEvent.press(row('box').getByText('确定移除'));
+    await fireEvent.press(screen.getByText('确定移除'));
     expect(p.sent('DELETE /v1/account/server/devices/d-box')).toHaveLength(1);
     expect(screen.queryByLabelText('box')).toBeNull();
     expect(screen.getByLabelText('MacBook')).toBeOnTheScreen();
   });
 
-  it('shows why a removal failed and keeps the device', async () => {
+  it('stay when a removal failed, which says why', async () => {
     const p = phone({
       'DELETE /v1/account/server/devices/d-box': () => ({
         status: 503,
         body: { error: '服务端暂时连不上，稍后再移除' },
       }),
     });
-    await open(p);
-    await fireEvent.press(await row('box').findByText('移除'));
-    await fireEvent.press(row('box').getByText('确定移除'));
+    await open(p, url);
+    await fireEvent.press(row('box').getByText('移除'));
+    await fireEvent.press(screen.getByText('确定移除'));
     expect(screen.getByRole('alert')).toHaveTextContent(
       '服务端暂时连不上，稍后再移除',
     );
     expect(screen.getByLabelText('box')).toBeOnTheScreen();
   });
+});
 
-  it('logs out after confirming and returns to the login screen', async () => {
+describe('logging out', () => {
+  it('asks first, and leads to the login screen', async () => {
     const p = phone();
-    await open(p);
-    await fireEvent.press(await screen.findByText('退出登录'));
+    await open(p, '/settings/account');
+    await fireEvent.press(screen.getByText('退出登录'));
     await fireEvent.press(screen.getByText('取消'));
     expect(p.sent('POST /v1/logout')).toHaveLength(0);
     await fireEvent.press(screen.getByText('退出登录'));
     await fireEvent.press(screen.getByText('确定退出'));
     expect(p.sent('POST /v1/logout')).toHaveLength(1);
     expect(screen).toHavePathname('/login');
+  });
+
+  it('says why it did not work', async () => {
+    const p = phone({
+      'POST /v1/logout': () => ({ status: 500, body: { error: '磁盘满了' } }),
+    });
+    await open(p, '/settings/account');
+    await fireEvent.press(screen.getByText('退出登录'));
+    await fireEvent.press(screen.getByText('确定退出'));
+    expect(screen.getByRole('alert')).toHaveTextContent('磁盘满了');
+    expect(screen).toHavePathname('/settings/account');
   });
 });

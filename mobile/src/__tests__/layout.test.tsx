@@ -1,0 +1,262 @@
+import type { Event, Task } from '@shared/types';
+import { router } from 'expo-router';
+import { act, fireEvent, screen } from 'expo-router/testing-library';
+import { BackHandler } from 'react-native';
+
+import { dev, task } from '@/test-utils/fixtures';
+import { openApp } from '@/test-utils/open-app';
+import { foldable, phone, resize, tablet } from '@/test-utils/pages';
+
+type App = Awaited<ReturnType<typeof openApp>>;
+
+let seq = 0;
+beforeEach(() => {
+  seq = 0;
+  jest.useFakeTimers();
+});
+afterEach(() => void jest.useRealTimers());
+
+const ev = (over: Partial<Event>): Event => ({
+  task_id: 't1',
+  seq: ++seq,
+  ts: '',
+  type: 'status',
+  ...over,
+});
+const agents = (): Event[] => [
+  ev({ type: 'user_message', text: '修一下重连' }),
+  ev({
+    type: 'tool_call',
+    tool: 'Agent',
+    tool_use_id: 'a1',
+    input: { description: '查日志', prompt: '找出超时的原因' },
+  }),
+  ev({
+    type: 'tool_call',
+    tool: 'Task',
+    tool_use_id: 'a2',
+    parent_tool_use_id: 'a1',
+    input: { description: '再细查', prompt: '看 dial' },
+  }),
+];
+const tell = (f: App, ...tasks: Task[]) =>
+  act(async () => {
+    for (const task of tasks) f.emit('nA', { kind: 'task', task });
+  });
+
+async function open(
+  size: readonly [number, number],
+  url = '/task/nA/t1',
+): Promise<App> {
+  const f = await openApp({
+    devices: [dev('nA', 'mbp', true)],
+    url,
+    size,
+    prep: (f) => f.history('nA', 't1', agents()),
+  });
+  await tell(f, task('t1', 'running'), task('t2', 'idle'));
+  return f;
+}
+
+const list = () => screen.queryByTestId('list-pane');
+const show = () => screen.queryByLabelText(/^展开任务列表/);
+const press = (label: string | RegExp) =>
+  fireEvent.press(screen.getByLabelText(label));
+
+describe('how many columns there are', () => {
+  it('is one on a phone, with the way back on the page', async () => {
+    await open(phone);
+    expect(list()).toBeNull();
+    expect(screen.getByLabelText('返回')).toBeOnTheScreen();
+    expect(screen.queryByText('任务 t2')).toBeNull();
+  });
+
+  it.each([
+    ['an unfolded phone', foldable],
+    ['a tablet', tablet],
+  ])('is two on %s: the tasks, and the one that is open', async (_, size) => {
+    await open(size);
+    expect(list()).toBeOnTheScreen();
+    expect(screen.queryByLabelText('返回')).toBeNull();
+    expect(screen.getByText('修一下重连')).toBeOnTheScreen();
+    expect(screen.getByRole('link', { name: '任务 t1' })).toBeSelected();
+    await fireEvent.press(screen.getByRole('link', { name: '任务 t2' }));
+    expect(screen).toHavePathname('/task/nA/t2');
+    expect(screen.getByRole('link', { name: '任务 t2' })).toBeSelected();
+    expect(screen.queryByText('修一下重连')).toBeNull();
+  });
+
+  it('asks to pick a task while none is open', async () => {
+    await open(tablet, '/');
+    expect(screen.getByText('选一个任务')).toBeOnTheScreen();
+    expect(screen.getByLabelText('收起任务列表')).toBeDisabled();
+  });
+});
+
+describe('the list folded away', () => {
+  it('gives its room to the task, and leaves the way to it and to a new task', async () => {
+    await open(foldable);
+    await press('收起任务列表');
+    expect(list()).toBeNull();
+    expect(screen.getByText('修一下重连')).toBeOnTheScreen();
+    expect(screen.getByLabelText('新建任务')).toBeOnTheScreen();
+    await press('展开任务列表');
+    expect(list()).toBeOnTheScreen();
+    expect(show()).toBeNull();
+  });
+
+  it('says when something else waits, not when it is the task on screen', async () => {
+    const f = await open(foldable);
+    await press('收起任务列表');
+    await tell(f, task('t1', 'waiting'));
+    expect(screen.getByLabelText('展开任务列表')).toBeOnTheScreen();
+    await tell(f, task('t2', 'waiting'));
+    expect(
+      screen.getByLabelText('展开任务列表，有任务等你处理'),
+    ).toBeOnTheScreen();
+  });
+
+  it('stays so after a restart, upright and on its side apart', async () => {
+    await open(foldable);
+    await press('收起任务列表');
+    await screen.unmount();
+    await open(foldable);
+    expect(list()).toBeNull();
+    await resize(tablet);
+    expect(list()).toBeOnTheScreen();
+    await resize(foldable);
+    expect(list()).toBeNull();
+  });
+
+  it('is back while no task is open', async () => {
+    await open(foldable);
+    await press('收起任务列表');
+    await act(async () => router.replace('/'));
+    expect(screen).toHavePathname('/');
+    expect(list()).toBeOnTheScreen();
+  });
+});
+
+describe('a sub-agent', () => {
+  it('covers the task on a phone, and Back leads out one level at a time', async () => {
+    type Handler = Parameters<typeof BackHandler.addEventListener>[1];
+    const back: Handler[] = [];
+    jest
+      .spyOn(BackHandler, 'addEventListener')
+      .mockImplementation((_, handler) => {
+        back.push(handler);
+        return {
+          remove: () => void back.splice(back.indexOf(handler), 1),
+        };
+      });
+    const press = () => act(async () => void back.at(-1)?.({} as never));
+    await open(phone);
+    await fireEvent.press(screen.getByText('子 agent · 查日志'));
+    await fireEvent.press(screen.getByText('子 agent · 再细查'));
+    expect(screen.getByText('看 dial')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('消息')).toBeNull();
+    await press();
+    expect(screen.getByText('找出超时的原因')).toBeOnTheScreen();
+    await press();
+    expect(screen).toHavePathnameWithParams('/task/nA/t1');
+    expect(screen.getByLabelText('消息')).toBeOnTheScreen();
+    jest.restoreAllMocks();
+  });
+
+  it('is a third column on a tablet', async () => {
+    await open(tablet);
+    await fireEvent.press(screen.getByText('子 agent · 查日志'));
+    expect(list()).toBeOnTheScreen();
+    expect(screen.getByLabelText('消息')).toBeOnTheScreen();
+    expect(screen.getByText('找出超时的原因')).toBeOnTheScreen();
+    await press('关闭');
+    expect(screen.queryByText('找出超时的原因')).toBeNull();
+  });
+
+  it('takes the place of the list where there is no room for three, until one of them is asked for', async () => {
+    await open(foldable);
+    await fireEvent.press(screen.getByText('子 agent · 查日志'));
+    expect(list()).toBeNull();
+    await press('关闭');
+    expect(list()).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('子 agent · 查日志'));
+    await press('展开任务列表');
+    expect(list()).toBeOnTheScreen();
+    expect(screen.queryByText('找出超时的原因')).toBeNull();
+  });
+});
+
+describe('folding, unfolding and turning', () => {
+  it('keeps the task, what was written to it and the open sub-agent', async () => {
+    await open(phone);
+    await fireEvent.changeText(screen.getByLabelText('消息'), '先别跑测试');
+    await fireEvent.press(screen.getByText('子 agent · 查日志'));
+    for (const size of [foldable, tablet, phone]) {
+      await resize(size);
+      expect(screen).toHavePathnameWithParams('/task/nA/t1?agent=2');
+      expect(screen.getByText('找出超时的原因')).toBeOnTheScreen();
+    }
+    await press('返回');
+    expect(screen.getByLabelText('消息')).toHaveDisplayValue('先别跑测试');
+  });
+
+  it('keeps a new task that is being written', async () => {
+    await open(phone, '/');
+    await fireEvent.press(screen.getByRole('link', { name: '新建' }));
+    await fireEvent.changeText(screen.getByLabelText('要做的事'), '修复重连');
+    const field = screen.getByLabelText('要做的事');
+    await resize(foldable);
+    expect(screen).toHavePathname('/new');
+    expect(screen.getByLabelText('要做的事')).toHaveDisplayValue('修复重连');
+    // The very same field, so the keyboard stays up.
+    expect(screen.getByLabelText('要做的事')).toBe(field);
+  });
+});
+
+it('keeps a draft per task', async () => {
+  await open(tablet);
+  await fireEvent.changeText(screen.getByLabelText('消息'), '先别跑测试');
+  await fireEvent.press(screen.getByRole('link', { name: '任务 t2' }));
+  expect(screen.getByLabelText('消息')).toHaveDisplayValue('');
+  await fireEvent.press(screen.getByRole('link', { name: '任务 t1' }));
+  expect(screen.getByLabelText('消息')).toHaveDisplayValue('先别跑测试');
+});
+
+it('returns to where the user was when the system builds the screens anew', async () => {
+  await open(phone);
+  await fireEvent.press(screen.getByLabelText('返回'));
+  await fireEvent.press(screen.getByRole('link', { name: '任务 t2' }));
+  expect(screen).toHavePathname('/task/nA/t2');
+  await fireEvent.changeText(screen.getByLabelText('消息'), '再试一次');
+  await screen.unmount();
+  // The same process: nothing kept in memory is lost, and the app starts at its first page.
+  await open(phone, '/');
+  expect(screen).toHavePathname('/task/nA/t2');
+  expect(screen.getByLabelText('消息')).toHaveDisplayValue('再试一次');
+});
+
+it('says that a step waits for the user, with no way to stop what has not begun', async () => {
+  const f = await open(phone);
+  await act(async () => {
+    for (const event of [
+      ev({
+        type: 'tool_call',
+        tool: 'Bash',
+        tool_use_id: 'b1',
+        input: { command: 'rm -rf build' },
+      }),
+      ev({
+        type: 'permission_request',
+        request_id: 'r1',
+        tool: 'Bash',
+        tool_use_id: 'b1',
+        input: { command: 'rm -rf build' },
+      }),
+      ev({ status: 'waiting' }),
+    ])
+      f.emit('nA', { kind: 'event', event });
+  });
+  expect(screen.getByText('等你批准')).toBeOnTheScreen();
+  // The one there is belongs to the sub-agent.
+  expect(screen.getAllByText('终止')).toHaveLength(1);
+});

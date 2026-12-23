@@ -1,24 +1,12 @@
 import type { Device, Event } from '@shared/types';
-import { Stack } from 'expo-router';
-import {
-  act,
-  fireEvent,
-  renderRouter,
-  screen,
-} from 'expo-router/testing-library';
+import { act, fireEvent, screen } from 'expo-router/testing-library';
 
 import { ScrollView } from 'react-native';
 
-import AgentScreen from '@/app/agent/[device]/[id]';
-import TaskScreen from '@/app/task/[device]/[id]';
-import { TaskList } from '@/components/task-list';
 import { tail } from '@/components/feed-row';
 import { RiftError } from '@/rift/client';
-import { TaskMenuProvider } from '@/components/task-menu';
-import { RiftContext } from '@/rift/context';
-import { TasksProvider } from '@/rift/tasks';
-import { fakeClient } from '@/test-utils/fake-client';
 import { dev, task } from '@/test-utils/fixtures';
+import { openApp } from '@/test-utils/open-app';
 
 let seq = 0;
 const ev = (over: Partial<Event>): Event => ({
@@ -33,45 +21,21 @@ beforeEach(() => {
   seq = 0;
 });
 
-async function open(
+const open = (
   devices: Device[] = [dev('nA', 'mbp', true)],
-  initialUrl = '/',
-  prep?: (f: ReturnType<typeof fakeClient>) => void,
-) {
-  const f = fakeClient(() => Promise.resolve(devices));
-  prep?.(f);
-  const Layout = () => (
-    <RiftContext.Provider value={f.client}>
-      <TasksProvider>
-        <TaskMenuProvider>
-          <Stack screenOptions={{ headerShown: false }} />
-        </TaskMenuProvider>
-      </TasksProvider>
-    </RiftContext.Provider>
-  );
-  await renderRouter(
-    {
-      _layout: Layout,
-      index: () => <TaskList only={undefined} onOnly={() => {}} />,
-      'task/[device]/[id]': TaskScreen,
-      'agent/[device]/[id]': AgentScreen,
-    },
-    { initialUrl },
-  );
-  return f;
-}
+  url = '/',
+  prep?: NonNullable<Parameters<typeof openApp>[0]>['prep'],
+) => openApp({ devices, url, prep });
 
 it('opens a task from the list and goes back', async () => {
   const f = await open();
-  await screen.findByText(/台设备在线/);
   await act(async () =>
     f.emit('nA', { kind: 'task', task: task('t1', 'idle') }),
   );
   await fireEvent.press(screen.getByText('任务 t1'));
   expect(screen).toHavePathname('/task/nA/t1');
   expect(screen.getByText('任务 t1')).toBeOnTheScreen();
-  expect(screen.getByText('mbp · w')).toBeOnTheScreen();
-  expect(screen.getByText('已完成')).toBeOnTheScreen();
+  expect(screen.getByText('w，在 mbp 上，Claude Code')).toBeOnTheScreen();
   await fireEvent.press(screen.getByLabelText('返回'));
   expect(screen).toHavePathname('/');
 });
@@ -128,7 +92,7 @@ it('loads the conversation by itself once the device answers again', async () =>
 });
 
 it('loads the conversation when a sub-agent is opened directly', async () => {
-  const f = await open(undefined, '/agent/nA/t1?path=1', (f) =>
+  const f = await open(undefined, '/task/nA/t1?agent=1', (f) =>
     f.history('nA', 't1', [
       ev({
         type: 'tool_call',
@@ -326,12 +290,12 @@ it('shows no sign of work on a device that is offline', async () => {
   await act(async () => jest.advanceTimersByTime(5_000));
   expect(screen.queryByText('思考中')).toBeNull();
   expect(
-    screen.getByText(/设备离线，显示的是离线前收到的内容/),
+    screen.getByText('设备离线，显示的是离线前收到的内容'),
   ).toBeOnTheScreen();
 });
 
 it('says that a task was deleted while its sub-agent is open', async () => {
-  const f = await open(undefined, '/agent/nA/t1?path=1');
+  const f = await open(undefined, '/task/nA/t1?agent=1');
   expect(screen.getByText('正在读取任务…')).toBeOnTheScreen();
   await act(async () => f.emit('nA', { kind: 'removed', task_id: 't1' }));
   expect(screen.getByText('这个任务已经删除。')).toBeOnTheScreen();
@@ -347,11 +311,11 @@ it('says it is catching up only while its own device reconnects', async () => {
     f.connection('nA', 'up');
     f.connection('nB', 'down');
   });
-  expect(screen.getByText('已完成')).toBeOnTheScreen();
+  expect(screen.queryByText('正在同步…')).toBeNull();
   await act(async () => f.connection('nA', 'connecting'));
-  expect(screen.getByText('已完成 · 正在同步…')).toBeOnTheScreen();
+  expect(screen.getByText('正在同步…')).toBeOnTheScreen();
   await act(async () => f.connection('nA', 'up'));
-  expect(screen.getByText('已完成')).toBeOnTheScreen();
+  expect(screen.queryByText('正在同步…')).toBeNull();
 });
 
 it('keeps the tail of long tool output', () => {
@@ -369,7 +333,7 @@ describe('conversation', () => {
     await act(async () =>
       f.emit('nA', { kind: 'task', task: task('t1', 'idle') }),
     );
-    expect(screen.getByPlaceholderText('继续对话…')).toBeOnTheScreen();
+    expect(screen.getByPlaceholderText('继续说')).toBeOnTheScreen();
     expect(screen.queryByLabelText('中断')).toBeNull();
     expect(screen.queryByLabelText('发送')).toBeNull();
     await fireEvent.changeText(
@@ -401,7 +365,9 @@ describe('conversation', () => {
     await act(async () =>
       f.emit('nA', { kind: 'task', task: task('t1', 'running') }),
     );
-    expect(screen.getByPlaceholderText('插话或追加指令…')).toBeOnTheScreen();
+    expect(
+      screen.getByPlaceholderText('插话，或者排到这一轮后面'),
+    ).toBeOnTheScreen();
     await fireEvent.press(screen.getByLabelText('中断'));
     expect(f.client.interrupt).toHaveBeenCalledWith('nA', 't1');
   });
@@ -460,18 +426,17 @@ describe('approval card', () => {
       { command: 'go test ./...' },
       { suggested_prefix: 'go test' },
     );
-    expect(screen.getByText('Claude Code 想执行命令')).toBeOnTheScreen();
-    expect(screen.getByText('命令')).toBeOnTheScreen();
+    expect(screen.getByText('想执行命令')).toBeOnTheScreen();
+    expect(screen.getByText('任务暂停中')).toBeOnTheScreen();
     expect(screen.getByText('go test ./...')).toBeOnTheScreen();
-    expect(screen.getAllByText('mbp').length).toBeGreaterThan(0);
-    expect(screen.getByText('/w/rift')).toBeOnTheScreen();
+    expect(screen.getByText('rift，在 mbp 上，Claude Code')).toBeOnTheScreen();
     expect(screen.queryByLabelText('消息')).toBeNull();
 
-    await fireEvent.press(screen.getByText('批准这一次'));
+    await fireEvent.press(screen.getByText('批准'));
     expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
       decision: 'allow',
     });
-    await fireEvent.press(screen.getByText('本任务内总是允许 go test'));
+    await fireEvent.press(screen.getByText('本任务总是允许 go test'));
     expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
       decision: 'allow',
       always_prefix: 'go test',
@@ -483,9 +448,7 @@ describe('approval card', () => {
       { file_path: '/Users/me/.hotspot_doc/repos/a.md' },
       { tool: 'Read', suggested_read_dir: '/Users/me/.hotspot_doc' },
     );
-    expect(
-      screen.getByText('Claude Code 想读取项目以外的文件'),
-    ).toBeOnTheScreen();
+    expect(screen.getByText('想读取项目以外的文件')).toBeOnTheScreen();
     await fireEvent.press(screen.getByText('以后都允许读 .hotspot_doc'));
     expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
       decision: 'allow',
@@ -500,11 +463,13 @@ describe('approval card', () => {
     expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
       decision: 'deny',
     });
+    await fireEvent.press(screen.getByText('拒绝并说明'));
+    expect(screen.getByRole('button', { name: '拒绝并告诉它' })).toBeDisabled();
     await fireEvent.changeText(
       screen.getByLabelText('拒绝理由'),
       ' 别删构建目录 ',
     );
-    await fireEvent.press(screen.getByText('拒绝'));
+    await fireEvent.press(screen.getByText('拒绝并告诉它'));
     expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
       decision: 'deny',
       message: '别删构建目录',
@@ -516,7 +481,7 @@ describe('approval card', () => {
       { file_path: '/w/rift/replay.go', old_string: 'a', new_string: 'b' },
       { tool: 'Edit' },
     );
-    expect(screen.getByText('Claude Code 想修改文件')).toBeOnTheScreen();
+    expect(screen.getByText('想修改文件')).toBeOnTheScreen();
     expect(screen.getByText('replay.go')).toBeOnTheScreen();
     expect(screen.getByText('− a')).toBeOnTheScreen();
     expect(screen.getByText('+ b')).toBeOnTheScreen();
@@ -531,7 +496,7 @@ describe('approval card', () => {
         error: '这个审批已经处理过了',
       }),
     );
-    await fireEvent.press(screen.getByText('批准这一次'));
+    await fireEvent.press(screen.getByText('批准'));
     await act(async () => {
       f.emit('nA', {
         kind: 'event',
@@ -547,7 +512,7 @@ describe('approval card', () => {
         task: task('t1', 'running', { last_seq: 9 }),
       });
     });
-    expect(screen.queryByText('批准这一次')).toBeNull();
+    expect(screen.queryByText('批准')).toBeNull();
     expect(screen.getByRole('alert')).toHaveTextContent(
       '这个请求已经在别处拒绝了',
     );
@@ -565,8 +530,8 @@ describe('approval card', () => {
       expect(
         screen.getByText('设备离线，重新上线后才能处理'),
       ).toBeOnTheScreen();
-      expect(screen.getByRole('button', { name: '批准这一次' })).toBeDisabled();
-      await fireEvent.press(screen.getByText('批准这一次'));
+      expect(screen.getByRole('button', { name: '批准' })).toBeDisabled();
+      await fireEvent.press(screen.getByText('批准'));
       expect(f.client.respond).not.toHaveBeenCalled();
     } finally {
       jest.useRealTimers();
@@ -676,7 +641,6 @@ describe('folded conversation', () => {
     ]);
     expect(screen.queryByText('思考过程')).toBeNull();
     expect(screen.getByText('思考 2 次')).toBeOnTheScreen();
-    expect(screen.getByText('✓ 已完成')).toBeOnTheScreen();
     await fireEvent.press(screen.getByText('运行 ls'));
     expect(screen.getAllByText('运行 ls')).toHaveLength(2);
     expect(screen.getAllByText('思考过程')).toHaveLength(2);
@@ -686,7 +650,7 @@ describe('folded conversation', () => {
 
   it('renders replies as Markdown', async () => {
     await running([{ type: 'assistant_text', text: '## 结论\n\n- **一**' }]);
-    expect(screen.getByRole('header')).toHaveTextContent('结论');
+    expect(screen.getByRole('header', { name: '结论' })).toBeOnTheScreen();
     expect(screen.getByText('一')).toBeOnTheScreen();
   });
 
@@ -699,8 +663,8 @@ describe('folded conversation', () => {
         input: { command: 'npm test' },
       },
     ]);
-    // The task's own status line and the step both say so.
-    expect(screen.getAllByText('运行中')).toHaveLength(2);
+    expect(screen.queryByText('转到后台')).toBeNull();
+    await fireEvent.press(screen.getByText('运行 npm test'));
     await fireEvent.press(screen.getByText('转到后台'));
     expect(f.client.stepAction).toHaveBeenLastCalledWith(
       'nA',
@@ -856,7 +820,7 @@ describe('folded conversation', () => {
       },
     ]);
     await fireEvent.press(screen.getByText('子 agent · 查日志'));
-    expect(screen).toHavePathname('/agent/nA/t1');
+    expect(screen).toHavePathnameWithParams('/task/nA/t1?agent=1');
     await act(async () =>
       f.emit('nA', {
         kind: 'event',
@@ -904,9 +868,9 @@ describe('folded conversation', () => {
     ]);
     // Steps of the sub-agent stay inside its card.
     expect(screen.queryByText('搜索 timeout')).toBeNull();
-    expect(screen.getByText('2 步 ›')).toBeOnTheScreen();
+    expect(screen.getByText('2 步')).toBeOnTheScreen();
     await fireEvent.press(screen.getByText('子 agent · 查日志'));
-    expect(screen).toHavePathname('/agent/nA/t1');
+    expect(screen).toHavePathnameWithParams('/task/nA/t1?agent=1');
     expect(screen.getByLabelText('指令')).toHaveTextContent('找出超时的原因');
     expect(screen.getByText('搜索 timeout')).toBeOnTheScreen();
 
@@ -997,14 +961,15 @@ describe('queue and steer', () => {
       });
     });
     expect(screen.getByText('排队的消息已暂停')).toBeOnTheScreen();
-    expect(screen.getByText('1. 改文档')).toBeOnTheScreen();
-    await fireEvent.press(screen.getByLabelText('继续'));
+    expect(screen.getByText('排队 1 条：改文档')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: '继续' }));
     expect(f.client.resumeQueue).toHaveBeenCalledWith('nA', 't1');
-    await fireEvent.press(screen.getByLabelText('立即插话'));
+    await fireEvent.press(screen.getByText('现在就说'));
     expect(f.client.queued).toHaveBeenLastCalledWith('nA', 't1', 'q1', 'steer');
     f.client.queued.mockRejectedValueOnce(
       new RiftError(409, '这条消息已经发出了'),
     );
+    await fireEvent.press(screen.getByText('排队 1 条：改文档'));
     await fireEvent.press(screen.getByLabelText('撤回'));
     expect(f.client.queued).toHaveBeenLastCalledWith(
       'nA',
@@ -1014,6 +979,7 @@ describe('queue and steer', () => {
     );
     expect(screen.getByRole('alert')).toHaveTextContent('这条消息已经发出了');
 
+    await fireEvent.press(screen.getByText('排队 1 条：改文档'));
     await fireEvent.press(screen.getByLabelText('编辑'));
     await fireEvent.changeText(screen.getByLabelText('消息内容'), '  ');
     await fireEvent.press(screen.getByText('保存'));
@@ -1079,22 +1045,32 @@ describe('questions and plans', () => {
 
   it('answers single, multiple and own-words questions', async () => {
     const f = await asking('AskUserQuestion', questions);
-    expect(screen.getByText('Claude 有问题想问你')).toBeOnTheScreen();
-    expect(screen.queryByText('批准这一次')).toBeNull();
-    const submit = screen.getByRole('button', { name: '提交回答' });
-    expect(submit).toBeDisabled();
+    expect(screen.getByText('有问题想问你')).toBeOnTheScreen();
+    expect(screen.getByText('第 1 题，共 2 题')).toBeOnTheScreen();
+    expect(screen.queryByText('批准')).toBeNull();
+    expect(screen.queryByText(/要哪些平台/)).toBeNull();
+    const next = screen.getByRole('button', { name: '下一题' });
+    expect(next).toBeDisabled();
     await fireEvent.press(screen.getByLabelText('yup'));
     await fireEvent.press(screen.getByLabelText('zod'));
     expect(screen.getByLabelText('zod')).toBeChecked();
     expect(screen.getByLabelText('yup')).not.toBeChecked();
-    await fireEvent.press(screen.getByLabelText('Android'));
-    await fireEvent.press(screen.getAllByLabelText('其他')[1]);
+    await fireEvent.press(next);
+    expect(screen.getByText('第 2 题，共 2 题')).toBeOnTheScreen();
+    const submit = screen.getByRole('button', { name: '提交回答' });
     expect(submit).toBeDisabled();
+    await fireEvent.press(screen.getByLabelText('Android'));
+    await fireEvent.press(screen.getByLabelText('其他'));
+    expect(submit).toBeDisabled();
+    // Going back shows what was picked.
+    await fireEvent.press(screen.getByText('上一题'));
+    expect(screen.getByLabelText('zod')).toBeChecked();
+    await fireEvent.press(screen.getByText('下一题'));
     await fireEvent.changeText(
       screen.getByLabelText('其他：要哪些平台？'),
       ' 网页 ',
     );
-    await fireEvent.press(submit);
+    await fireEvent.press(screen.getByText('提交回答'));
     expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
       decision: 'allow',
       answers: { '用哪个库？': 'zod', '要哪些平台？': ['Android', '网页'] },
@@ -1103,11 +1079,17 @@ describe('questions and plans', () => {
 
   it('skips the questions, with a note when given', async () => {
     const f = await asking('AskUserQuestion', questions);
+    await fireEvent.press(screen.getByText('全部跳过'));
+    expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
+      decision: 'deny',
+      message: expect.stringMatching(/用户跳过了这些问题[^：]*$/),
+    });
+    await fireEvent.press(screen.getByText('跳过并说明'));
     await fireEvent.changeText(
       screen.getByLabelText('跳过时的补充说明'),
       '你定',
     );
-    await fireEvent.press(screen.getByText('跳过'));
+    await fireEvent.press(screen.getByText('跳过并告诉它'));
     expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
       decision: 'deny',
       message: expect.stringMatching(/用户跳过了这些问题.*用户补充：你定$/),
@@ -1136,15 +1118,15 @@ describe('questions and plans', () => {
 
   it('approves a plan or sends it back with what to change', async () => {
     const f = await asking('ExitPlanMode', { plan: '## 计划\n\n1. 改重连' });
-    expect(screen.getByText('计划已写好，等你确认')).toBeOnTheScreen();
+    expect(screen.getByText('计划写好了')).toBeOnTheScreen();
     expect(screen.getByLabelText('计划')).toHaveTextContent(/改重连/);
-    await fireEvent.press(screen.getByText('继续完善'));
+    await fireEvent.press(screen.getByText('让它改'));
     expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
       decision: 'deny',
       message: '用户希望继续完善这个计划，请改进后再提交。',
     });
     await fireEvent.changeText(screen.getByLabelText('修改意见'), '先写测试');
-    await fireEvent.press(screen.getByText('继续完善'));
+    await fireEvent.press(screen.getByText('让它改'));
     expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
       decision: 'deny',
       message: '先写测试',
@@ -1157,7 +1139,6 @@ describe('questions and plans', () => {
 
   it('leads from the task list to the card instead of approving blindly', async () => {
     const f = await open();
-    await screen.findByText(/台设备在线/);
     await act(async () => {
       f.emit('nA', { kind: 'task', task: task('t1', 'waiting') });
       f.emit('nA', {
@@ -1200,7 +1181,7 @@ it('renames the task by long-pressing its title and shows the new name from the 
   expect(screen.getByText('修登录')).toBeOnTheScreen();
 });
 
-it('shows the project name of the task and in its approval card', async () => {
+it('shows the project name of the task', async () => {
   const f = await open(undefined, '/task/nA/t1', (g) =>
     g.client.projects.mockResolvedValue([
       { path: '/w', name: 'Rift 仓库', default_name: false, init_script: '' },
@@ -1222,10 +1203,9 @@ it('shows the project name of the task and in its approval card', async () => {
       event: ev({ status: 'waiting' }),
     });
   });
-  expect(screen.getByText('mbp · Rift 仓库')).toBeOnTheScreen();
-  expect(screen.getByText('项目')).toBeOnTheScreen();
-  expect(screen.getByText('Rift 仓库')).toBeOnTheScreen();
-  expect(screen.getByText('/w')).toBeOnTheScreen();
+  expect(
+    screen.getByText('Rift 仓库，在 mbp 上，Claude Code'),
+  ).toBeOnTheScreen();
 });
 
 it('calls a project what its own device calls it, whatever the others do', async () => {
@@ -1257,8 +1237,9 @@ it('calls a project what its own device calls it, whatever the others do', async
       event: ev({ status: 'waiting' }),
     });
   });
-  expect(screen.getByText('mbp · Rift 仓库')).toBeOnTheScreen();
-  expect(screen.getByText('Rift 仓库')).toBeOnTheScreen();
+  expect(
+    screen.getByText('Rift 仓库，在 mbp 上，Claude Code'),
+  ).toBeOnTheScreen();
 });
 
 it('names the project of a task that works in a worktree', async () => {
@@ -1273,7 +1254,9 @@ it('names the project of a task that works in a worktree', async () => {
       task: task('t1', 'idle', { workdir: '/w/.rift/t1', worktree_of: '/w' }),
     }),
   );
-  expect(screen.getByText('mbp · Rift 仓库')).toBeOnTheScreen();
+  expect(
+    screen.getByText('Rift 仓库，在 mbp 上，Claude Code'),
+  ).toBeOnTheScreen();
 });
 
 it('shows an archived chat read-only, without the message box', async () => {
@@ -1292,7 +1275,7 @@ it('shows an archived chat read-only, without the message box', async () => {
     screen.getByText('这个对话已归档，文件夹已删除，只能查看'),
   ).toBeOnTheScreen();
   expect(screen.queryByLabelText('消息')).toBeNull();
-  expect(screen.getByText('mbp · 对话')).toBeOnTheScreen();
+  expect(screen.getByText('对话，在 mbp 上，Claude Code')).toBeOnTheScreen();
 });
 
 it('keeps the message box for a chat that is not archived', async () => {

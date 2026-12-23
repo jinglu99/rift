@@ -1,6 +1,7 @@
 import { chatArchivePrompt, chatFolderUsers } from '@shared/chat';
 import { deletePrompt, runningPrompt } from '@shared/deletion';
-import type { DeviceTask } from '@shared/state';
+import { taskDir } from '@shared/sameproject';
+import { type DeviceTask, dirName } from '@shared/state';
 import { type TaskAction, taskChoices } from '@shared/taskmenu';
 import type { WorktreeStatus } from '@shared/types';
 import {
@@ -16,6 +17,8 @@ import {
 } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { Button } from '@/components/button';
+import type { IconName } from '@/components/icon';
 import { RenameTask } from '@/components/rename-task';
 import { Sheet, SheetError, SheetItem } from '@/components/sheet';
 import { useSettled } from '@/components/use-settled';
@@ -66,6 +69,15 @@ const verbs: Record<TaskAction, string> = {
   archive: '归档',
   unarchive: '取消归档',
   delete: '删除',
+};
+
+const icons: Record<TaskAction, IconName> = {
+  pin: 'pin',
+  unpin: 'pin-off',
+  rename: 'pen',
+  archive: 'archive',
+  unarchive: 'archive',
+  delete: 'trash',
 };
 
 const MenuContext = createContext<(task: DeviceTask) => void>(() => {});
@@ -139,26 +151,39 @@ function TaskSheet({ ask, move }: { ask: Ask; move: Dispatch<Move> }) {
       const online = store.deviceOnline(device);
       return (
         <Sheet label={`${nameOf(task)} 的操作`} onClose={close}>
-          <Text numberOfLines={1} style={[styles.head, quiet]}>
-            {nameOf(task)}
-          </Text>
-          {!online && (
-            <Text style={[styles.head, styles.under, quiet]}>
-              设备离线，现在不能操作
+          <View style={[styles.head, { borderBottomColor: c.separator }]}>
+            <Text
+              numberOfLines={2}
+              accessibilityRole="header"
+              style={[styles.name, { color: c.text }]}
+            >
+              {nameOf(task)}
             </Text>
-          )}
+            <Text numberOfLines={1} style={[styles.note, quiet]}>
+              {task.chat ? '对话' : dirName(taskDir(task))}，在{' '}
+              {store.deviceName(device)} 上
+            </Text>
+            {!online && (
+              <Text style={[styles.note, quiet]}>设备离线，现在不能操作</Text>
+            )}
+          </View>
           <SheetError>{ask.error ?? ''}</SheetError>
           {taskChoices(task, store.me, online).map(({ act, label, off }) => (
             <SheetItem
               key={act}
               label={label}
+              icon={icons[act]}
+              note={
+                act === 'delete' && !task.chat
+                  ? '删了不能恢复，项目里的文件不动'
+                  : undefined
+              }
               why={online ? off : undefined}
               disabled={ask.busy || off !== undefined}
               danger={act === 'delete'}
               onPress={() => pick(act)}
             />
           ))}
-          <SheetItem label="取消" quiet onPress={close} />
         </Sheet>
       );
     }
@@ -229,7 +254,7 @@ function TaskSheet({ ask, move }: { ask: Ask; move: Dispatch<Move> }) {
           >
             {ask.note}
           </Text>
-          <SheetItem label="知道了" onPress={meant(close)} />
+          <Button label="知道了" onPress={meant(close)} />
         </Sheet>
       );
   }
@@ -295,14 +320,8 @@ function Question(props: {
   const c = usePalette();
   const { ask } = props;
   return (
-    <Sheet label={props.title} onClose={props.onClose}>
+    <Sheet label={props.title} title={props.title} onClose={props.onClose}>
       <View style={styles.question}>
-        <Text
-          accessibilityRole="header"
-          style={[styles.title, { color: c.text }]}
-        >
-          {props.title}
-        </Text>
         <Text style={[styles.body, { color: c.textSecondary }]}>
           {props.body}
         </Text>
@@ -320,32 +339,36 @@ function Question(props: {
         ))}
       </View>
       <SheetError>{ask.error ?? ''}</SheetError>
-      <SheetItem
-        label={props.confirm}
-        danger={props.danger}
-        disabled={ask.busy}
-        onPress={props.onConfirm}
-      />
-      {/* What is under way goes on when the sheet is closed. */}
-      <SheetItem
-        label={ask.busy ? '关闭' : '取消'}
-        quiet
-        onPress={props.onClose}
-      />
+      <View style={styles.pair}>
+        {/* What is under way goes on when the sheet is closed. */}
+        <Button
+          label={ask.busy ? '关闭' : '取消'}
+          onPress={props.onClose}
+          style={styles.half}
+        />
+        <Button
+          label={props.confirm}
+          primary={!props.danger}
+          danger={props.danger}
+          disabled={ask.busy}
+          onPress={props.onConfirm}
+          style={styles.half}
+        />
+      </View>
     </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
   head: {
-    fontSize: 13,
-    lineHeight: 18,
-    padding: space.md,
-    textAlign: 'center',
+    paddingBottom: 10,
+    marginBottom: space.xs,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  under: { paddingTop: 0 },
-  question: { padding: space.lg, gap: space.sm },
-  title: { fontSize: 17, lineHeight: 23, fontWeight: '600' },
+  name: { fontSize: 17, lineHeight: 24, fontWeight: '600' },
+  question: { paddingTop: space.xs, paddingBottom: space.lg, gap: space.sm },
+  pair: { flexDirection: 'row', gap: space.sm },
+  half: { flex: 1 },
   body: { fontSize: 15, lineHeight: 21 },
   loud: { fontWeight: '600' },
   path: {

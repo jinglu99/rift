@@ -44,7 +44,7 @@ it('still shows the tasks of an offline device after a restart, but no keys', as
   expect(await kept()).not.toContain('sk-secret');
   await openApp({ devices: [dev('nA', 'mbp', false)] });
   expect(listed()).toEqual(['# Rift 仓库', '任务 t1']);
-  expect(screen.getByText('0 台设备在线')).toBeOnTheScreen();
+  expect(screen.getByText('没有设备在线')).toBeOnTheScreen();
   expect(screen.getByText('任务 t1').props.accessibilityHint).toBe('设备离线');
 });
 
@@ -91,7 +91,7 @@ it('knows the name of a device the list does not have yet', async () => {
     devices: [dev('nB', 'box', true)],
     prep: (f) => f.client.accessibleDevices.mockResolvedValue([known('nA')]),
   });
-  expect(listed()).toEqual(['# Rift 仓库，mbp', '任务 t1']);
+  expect(listed()).toEqual(['# Rift 仓库，mbp 离线', '任务 t1']);
 });
 
 it('takes the word of a device that is back over what it kept', async () => {
@@ -116,7 +116,7 @@ it('forgets a device that left the account, once rift-server says so', async () 
   await f.server(true);
   expect(f.client.accessibleDevices).toHaveBeenCalledTimes(1);
   expect(screen.queryByText('任务 t1')).toBeNull();
-  expect(screen.queryByLabelText('只看一台设备')).toBeNull();
+  expect(screen.queryByLabelText(/^只看一台设备/)).toBeNull();
   await wait(2_000);
   expect(await kept()).not.toMatch(/任务 t1|Rift 仓库/);
 });
@@ -147,9 +147,9 @@ it('forgets the projects of a device that leaves while the app is open', async (
     prep: (f) => f.client.projects.mockResolvedValue([rift]),
   });
   f.client.accessibleDevices.mockResolvedValue([known('nA')]);
-  expect(screen.getByLabelText('只看一台设备')).toBeOnTheScreen();
+  expect(screen.getByLabelText(/^只看一台设备/)).toBeOnTheScreen();
   await f.setDevices([dev('nA', 'mbp', true)]);
-  expect(screen.queryByLabelText('只看一台设备')).toBeNull();
+  expect(screen.queryByLabelText(/^只看一台设备/)).toBeNull();
 });
 
 it('deletes what it kept when somebody logs out, and shows the next account nothing of it', async () => {
@@ -172,9 +172,9 @@ it('deletes what it kept when somebody logs out, and shows the next account noth
   expect(screen.getByText('正在读取设备…')).toBeOnTheScreen();
   expect(screen.queryByText('任务 t1')).toBeNull();
   await f.setDevices([dev('nB', 'box', true)]);
-  expect(screen.getByText('1 台设备在线')).toBeOnTheScreen();
+  expect(screen.getByText(/还没有任务/)).toBeOnTheScreen();
   expect(screen.queryByText('任务 t1')).toBeNull();
-  expect(screen.queryByLabelText('只看一台设备')).toBeNull();
+  expect(screen.queryByLabelText(/^只看一台设备/)).toBeNull();
 });
 
 it('gives the next account no projects that were asked for by the one before', async () => {
@@ -191,8 +191,8 @@ it('gives the next account no projects that were asked for by the one before', a
   await f.login('u2');
   await testRouter.replace('/');
   await reply.done([rift]);
-  expect(screen.getByText('1 台设备在线')).toBeOnTheScreen();
-  expect(screen.queryByLabelText('只看一台设备')).toBeNull();
+  expect(screen.getByText(/还没有任务/)).toBeOnTheScreen();
+  expect(screen.queryByLabelText(/^只看一台设备/)).toBeNull();
   await wait(2_000);
   expect(await kept()).not.toContain('Rift 仓库');
 });

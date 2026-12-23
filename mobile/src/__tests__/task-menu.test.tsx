@@ -23,6 +23,10 @@ const pick = async (title: string, item: string) => {
   await longPress(title);
   await press(item);
 };
+const only = async (name: string) => {
+  await fireEvent.press(screen.getByLabelText(/^只看一台设备：/));
+  await fireEvent.press(screen.getByRole('radio', { name }));
+};
 const items = (title: string) =>
   screen.getByLabelText(`${title} 的操作`) &&
   screen
@@ -61,7 +65,7 @@ describe('the menu', () => {
     );
     await longPress('任务 t1');
     expect(items('任务 t1')).toEqual(['置顶', '重命名', '归档', '删除']);
-    await press('取消');
+    await press('关闭弹窗');
     await longPress('任务 t2');
     expect(items('任务 t2')).toEqual([
       '置顶',
@@ -69,11 +73,11 @@ describe('the menu', () => {
       '归档（正在运行，不能归档） ×',
       '删除（正在运行，不能删除） ×',
     ]);
-    expect(screen.getByText('归档（正在运行，不能归档）')).toBeOnTheScreen();
-    expect(screen.getByText('删除（正在运行，不能删除）')).toBeOnTheScreen();
+    expect(screen.getByText('正在运行，不能归档')).toBeOnTheScreen();
+    expect(screen.getByText('正在运行，不能删除')).toBeOnTheScreen();
     await press('删除（正在运行，不能删除）');
     expect(items('任务 t2')).toHaveLength(4);
-    await press('取消');
+    await press('关闭弹窗');
     // Pins are the creator's own.
     await longPress('任务 t3');
     expect(items('任务 t3')).toEqual(['重命名', '归档', '删除']);
@@ -495,7 +499,6 @@ describe('the archive', () => {
     expect(listed()).toEqual(['# w，mbp', '任务 t1']);
     await fireEvent.press(screen.getByRole('link', { name: '已归档，2 个' }));
     expect(screen).toHavePathname('/archived');
-    expect(screen.getByText('共 2 个')).toBeOnTheScreen();
     expect(listed()).toEqual(['# 对话，box', '任务 c1', '# w，mbp', '任务 t2']);
     expect(screen.queryByRole('link', { name: /已归档/ })).toBeNull();
     await press('返回');
@@ -506,11 +509,11 @@ describe('the archive', () => {
     const f = await openApp({ devices: both });
     await tell(f, 'nA', task('t2', 'idle', { archived: true }));
     await tell(f, 'nB', task('t3', 'idle', { archived: true }));
-    await press('mbp');
+    await only('mbp');
     await fireEvent.press(screen.getByRole('link', { name: '已归档，1 个' }));
     expect(screen).toHavePathnameWithParams('/archived?device=nA');
     expect(listed()).toEqual(['# w', '任务 t2']);
-    await press('全部');
+    await only('全部设备');
     expect(listed()).toEqual(['# w，2 台设备', '任务 t2', '任务 t3']);
   });
 

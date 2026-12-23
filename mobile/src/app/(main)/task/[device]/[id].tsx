@@ -1,0 +1,88 @@
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect } from 'react';
+import { BackHandler, StyleSheet, View } from 'react-native';
+
+import { AgentDetail } from '@/components/agent-detail';
+import { TaskDetail } from '@/components/task-detail';
+import { usePanes } from '@/layout/panes';
+import { usePalette } from '@/theme/use-palette';
+
+// A task, with a panel to its right, or over it where there is no room. The panel is part of the page rather than one of
+// its own: a conversation is slow to draw again, and folding the device must not start it over.
+export default function TaskScreen() {
+  const c = usePalette();
+  const { device, id, agent } = useLocalSearchParams<{
+    device: string;
+    id: string;
+    // The chain of sub-agent card keys from the task's conversation down to the one shown.
+    agent?: string;
+  }>();
+  const { size, split, list } = usePanes();
+  const path = (agent ?? '').split(',').filter(Boolean);
+  const show = (to: string[]) =>
+    router.setParams({ agent: to.length ? to.join(',') : undefined });
+  const back = path.length > 0;
+  useEffect(() => {
+    if (!back) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      router.setParams({
+        agent: agent?.split(',').slice(0, -1).join(',') || undefined,
+      });
+      return true;
+    });
+    return () => sub.remove();
+  }, [back, agent]);
+
+  return (
+    <View style={styles.row}>
+      <View
+        style={styles.task}
+        // Under a panel that covers it, it is out of reach.
+        accessibilityElementsHidden={back && !split}
+        importantForAccessibility={
+          back && !split ? 'no-hide-descendants' : 'auto'
+        }
+      >
+        <TaskDetail
+          device={device}
+          id={id}
+          beside={back && split}
+          agent={path[0]}
+          onOpenAgent={(k) => show([k])}
+        />
+      </View>
+      {back && (
+        <View
+          style={
+            split
+              ? [
+                  {
+                    width: size === 'medium' ? '46%' : list ? 360 : 440,
+                    borderLeftColor: c.separator,
+                  },
+                  styles.panel,
+                ]
+              : styles.cover
+          }
+        >
+          <AgentDetail
+            key={agent}
+            device={device}
+            id={id}
+            path={path}
+            onOpen={(k) => show([...path, k])}
+            onBack={() => show(path.slice(0, -1))}
+            onClose={() => show([])}
+          />
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flex: 1, flexDirection: 'row' },
+  task: { flex: 1, minWidth: 0 },
+  panel: { borderLeftWidth: StyleSheet.hairlineWidth },
+  cover: { ...StyleSheet.absoluteFill },
+});

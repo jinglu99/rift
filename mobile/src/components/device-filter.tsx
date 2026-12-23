@@ -1,15 +1,28 @@
-import { type ComponentRef, type ReactNode, useRef } from 'react';
-import {
-  type LayoutChangeEvent,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-} from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text } from 'react-native';
 
-import { DeviceDot } from '@/components/device-tag';
-import { colors, radius, space } from '@/theme/tokens';
+import { Icon } from '@/components/icon';
+import { Choice, Sheet } from '@/components/sheet';
+import { space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
+
+// Drop is a choice made elsewhere, shown as what it is now.
+export function Drop(props: { text: string; label: string; onPress(): void }) {
+  const c = usePalette();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={props.label}
+      onPress={props.onPress}
+      style={({ pressed }) => [styles.drop, { opacity: pressed ? 0.5 : 1 }]}
+    >
+      <Text numberOfLines={1} style={[styles.text, { color: c.textSecondary }]}>
+        {props.text}
+      </Text>
+      <Icon name="chevron-down" size={15} color={c.textTertiary} />
+    </Pressable>
+  );
+}
 
 export type FilterDevice = {
   id: string;
@@ -19,137 +32,65 @@ export type FilterDevice = {
   waiting: number;
 };
 
-// A row of devices above the list: picking one shows only its tasks (decision 0130).
+const about = (d: FilterDevice) =>
+  [d.online ? '' : '离线', d.waiting ? `${d.waiting} 个等你处理` : '']
+    .filter(Boolean)
+    .join('，');
+
+// DeviceFilter shows the tasks of one device only (decision 0130).
 export function DeviceFilter(props: {
   devices: FilterDevice[];
   only: string | undefined;
   onOnly(device: string | undefined): void;
 }) {
-  const { only, onOnly } = props;
-  const bar = useRef<ComponentRef<typeof ScrollView>>(null);
-  // The archive opens with the device the list had, which may be out of sight; from then on the row is the user's.
-  const show = useRef(only);
+  const { devices, only } = props;
+  const [choosing, setChoosing] = useState(false);
+  const at = devices.find((d) => d.id === only);
+  const text = at ? at.name : '全部设备';
+  // With all of them in the list, what waits is at its top already.
+  const elsewhere = at
+    ? devices.reduce((n, d) => n + (d.id === at.id ? 0 : d.waiting), 0)
+    : 0;
+  const pick = (id: string | undefined) => {
+    props.onOnly(id);
+    setChoosing(false);
+  };
   return (
-    <ScrollView
-      ref={bar}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      accessibilityLabel="只看一台设备"
-      style={styles.bar}
-      contentContainerStyle={styles.chips}
-    >
-      <Chip
-        label="全部"
-        on={only === undefined}
-        onPress={() => onOnly(undefined)}
+    <>
+      <Drop
+        text={elsewhere ? `${text}，别处有 ${elsewhere} 个等你` : text}
+        label={`只看一台设备：${text}`}
+        onPress={() => setChoosing(true)}
       />
-      {props.devices.map((d) => {
-        // With all of them in the list, what waits is at its top already.
-        const waiting = only === undefined || only === d.id ? 0 : d.waiting;
-        return (
-          <Chip
-            key={d.id}
-            label={[
-              d.name,
-              d.online ? '' : '离线',
-              waiting ? `${waiting} 个等你处理` : '',
-            ]
-              .filter(Boolean)
-              .join('，')}
-            name={d.name}
-            on={only === d.id}
-            mark={<DeviceDot online={d.online} />}
-            count={waiting}
-            onLayout={(e) => {
-              if (show.current !== d.id) return;
-              show.current = undefined;
-              const x = e.nativeEvent.layout.x - space.lg;
-              bar.current?.scrollTo({ x, animated: false });
-            }}
-            onPress={() => onOnly(only === d.id ? undefined : d.id)}
-          />
-        );
-      })}
-    </ScrollView>
-  );
-}
-
-function Chip(props: {
-  label: string;
-  name?: string;
-  on: boolean;
-  mark?: ReactNode;
-  count?: number;
-  onLayout?(e: LayoutChangeEvent): void;
-  onPress(): void;
-}) {
-  const c = usePalette();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={props.label}
-      accessibilityState={{ selected: props.on }}
-      hitSlop={{ top: 6, bottom: 6 }}
-      onLayout={props.onLayout}
-      onPress={props.onPress}
-      style={[
-        styles.chip,
-        {
-          backgroundColor: props.on ? c.cta : 'transparent',
-          borderColor: props.on ? c.cta : c.separator,
-        },
-      ]}
-    >
-      {props.mark}
-      <Text
-        numberOfLines={1}
-        style={[
-          styles.name,
-          {
-            color: props.on ? c.ctaText : c.textSecondary,
-            fontWeight: props.on ? '600' : '400',
-          },
-        ]}
-      >
-        {props.name ?? props.label}
-      </Text>
-      {!!props.count && (
-        <Text
-          style={[
-            styles.count,
-            { color: c.onTone, backgroundColor: colors.status.awaiting },
-          ]}
+      {choosing && (
+        <Sheet
+          label="只看一台设备"
+          title="看哪台设备的任务"
+          onClose={() => setChoosing(false)}
         >
-          {props.count}
-        </Text>
+          <Choice label="全部设备" on={!at} onPress={() => pick(undefined)} />
+          {devices.map((d) => (
+            <Choice
+              key={d.id}
+              label={d.name}
+              sub={about(d)}
+              on={d.id === only}
+              onPress={() => pick(d.id)}
+            />
+          ))}
+        </Sheet>
       )}
-    </Pressable>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  // Reaches the edge of the screen, so a chip that is cut off shows there is more.
-  bar: { flexGrow: 0, marginHorizontal: -space.lg, marginTop: 6 },
-  chips: { gap: space.sm, paddingHorizontal: space.lg },
-  chip: {
+  drop: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    height: 34,
-    maxWidth: 200,
-    paddingHorizontal: space.md,
-    borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
+    gap: space.xs,
+    minHeight: 44,
+    flexShrink: 1,
   },
-  name: { fontSize: 14, lineHeight: 18, flexShrink: 1 },
-  count: {
-    minWidth: 18,
-    paddingHorizontal: 5,
-    borderRadius: radius.pill,
-    overflow: 'hidden',
-    fontSize: 12,
-    lineHeight: 18,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
+  text: { fontSize: 14, lineHeight: 20, fontWeight: '500', flexShrink: 1 },
 });

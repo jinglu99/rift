@@ -1,7 +1,7 @@
 import { letterIcon } from '@shared/projects';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { colors, radius } from '@/theme/tokens';
+import { projectTones } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
 // The project's first letter on a color fixed by its name, as on the desktop.
@@ -14,28 +14,26 @@ export function ProjectIcon({
 }) {
   const c = usePalette();
   const { letter, tone } = letterIcon(name);
-  const tones = [
-    colors.status.auto,
-    colors.status.done,
-    colors.status.awaiting,
-    colors.status.attention,
-    c.textSecondary,
-  ];
   return (
     <View
       accessible={false}
       importantForAccessibility="no-hide-descendants"
       style={[
         styles.box,
-        { width: size, height: size, backgroundColor: tones[tone] },
+        {
+          width: size,
+          height: size,
+          borderRadius: Math.round(size * 0.3),
+          backgroundColor: projectTones[tone],
+        },
       ]}
     >
       <Text
         style={{
           color: c.onTone,
-          fontSize: Math.round(size * 0.6),
+          fontSize: Math.round(size * 0.55),
           lineHeight: size,
-          fontWeight: '600',
+          fontWeight: '700',
         }}
       >
         {letter}
@@ -46,7 +44,6 @@ export function ProjectIcon({
 
 const styles = StyleSheet.create({
   box: {
-    borderRadius: radius.micro,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -9,25 +9,26 @@ import {
 import { type DeviceTask, pendingRequests } from '@shared/state';
 import type { Decision } from '@shared/types';
 import { router } from 'expo-router';
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from 'react';
+import { type ReactNode, useCallback, useMemo, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 
-import { DeviceFilter } from '@/components/device-filter';
-import { DeviceTag } from '@/components/device-tag';
+import { AwaitingDot } from '@/components/awaiting-dot';
+import { DeviceFilter, Drop } from '@/components/device-filter';
+import { Icon } from '@/components/icon';
+import { FirstDevice } from '@/components/first-device';
 import { ProjectIcon } from '@/components/project-icon';
 import { useTaskMenu } from '@/components/task-menu';
 import { TaskRow } from '@/components/task-row';
 import { useSettled } from '@/components/use-settled';
 import { ViewSheet } from '@/components/view-sheet';
+import { askText, WaitingCard } from '@/components/waiting-card';
+import { open } from '@/layout/go';
+import { usePanes } from '@/layout/panes';
+import { keep, peekKept } from '@/rift/kept';
 import { archivedHref, taskHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
-import { colors, space } from '@/theme/tokens';
+import { useNow } from '@/rift/use-now';
+import { space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
 // How many tasks a group shows before the rest are folded away.
@@ -35,14 +36,13 @@ const LIMIT = 3;
 
 const nothing: ReadonlySet<string> = new Set();
 
-const openTask = (t: DeviceTask) => router.push(taskHref(t.device, t.id));
-
 // One head with the rows under it. section is missing for the two that are always on top.
 type Part = {
   key: string;
   name: string;
   folds: boolean;
   open: boolean;
+  count?: number;
   section?: Section;
   data: Row[];
 };
@@ -54,6 +54,8 @@ export function TaskList(props: {
   // The one device to show, if any.
   only: string | undefined;
   onOnly(device: string | undefined): void;
+  // Shown above the tasks, and scrolls away with them.
+  top?: ReactNode;
 }) {
   const archived = !!props.archived;
   const c = usePalette();
@@ -74,14 +76,21 @@ export function TaskList(props: {
     toggleFolded,
     history,
   } = useTaskStore();
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 60_000);
-    return () => clearInterval(t);
-  }, []);
+  const now = useNow();
   const [expanded, setExpanded] = useState(nothing);
   const [choosing, setChoosing] = useState(false);
   const openMenu = useTaskMenu();
+  const { split, task: shown } = usePanes();
+  const openTask = useCallback(
+    (t: DeviceTask) => {
+      if (t.key !== shown || !split)
+        open(taskHref(t.device, t.id), split && shown !== undefined);
+    },
+    [split, shown],
+  );
+  // Where the reader was, for when the list moves beside a page or back.
+  const place = archived ? '' : 'home.at';
+  const [start] = useState(() => (place && peekKept<number>(place)) || 0);
 
   // A device that is gone from the account takes the filter with it.
   const only =
@@ -156,9 +165,17 @@ export function TaskList(props: {
     return { ...p, open, data: open ? rows : [] };
   };
   const parts: Part[] = [];
-  if (list.waiting.length)
+  if (list.waiting.length && split)
     parts.push(
-      part({ key: 'waiting', name: '等你处理', folds: false }, list.waiting),
+      part(
+        {
+          key: 'waiting',
+          name: '等你处理',
+          folds: false,
+          count: list.waiting.length,
+        },
+        list.waiting,
+      ),
     );
   if (list.pinned.length)
     parts.push(part({ key: 'pinned', name: '置顶', folds: true }, list.pinned));
@@ -172,11 +189,20 @@ export function TaskList(props: {
         ),
       );
 
-  const online = order.filter(deviceOnline).length;
-  const waiting = tasks.filter((t) => needsYou(t, me, deviceOnline)).length;
-  const status = archived
-    ? [inArchive ? `共 ${inArchive} 个` : '']
-    : [`${online} 台设备在线`, waiting ? `${waiting} 个等你处理` : ''];
+  const online = order.some(deviceOnline);
+  const problem = (t: DeviceTask) =>
+    asks.has(t.key) ? history(t.device, t.id).error : '';
+  // What is out of the ordinary; that all is well needs no words.
+  const status =
+    devices === null
+      ? '正在读取设备…'
+      : !order.length
+        ? ''
+        : !online
+          ? '没有设备在线'
+          : syncing.length
+            ? '正在同步…'
+            : '';
   const toggleRest = (key: string) =>
     setExpanded((keys) => {
       const next = new Set(keys);
@@ -185,65 +211,55 @@ export function TaskList(props: {
     });
 
   // What a head says besides its name: where its tasks are, or how its device is.
-  function aside(s: Section | undefined): Aside | undefined {
-    if (!s) return undefined;
+  function aside(s: Section | undefined): string {
+    if (!s) return '';
+    const off = (id: string) => (deviceOnline(id) ? '' : ' 离线');
     if (s.kind === 'device') {
       const id = s.device ?? '';
       const at = lastSeen.get(id);
-      return deviceOnline(id)
-        ? { device: '在线', online: true }
-        : { device: `离线${at ? ` · ${ago(at, now)}` : ''}`, online: false };
+      return deviceOnline(id) ? '在线' : `离线${at ? `，${ago(at, now)}` : ''}`;
     }
     if (s.devices.length === 1)
-      return {
-        device: deviceName(s.devices[0]),
-        online: deviceOnline(s.devices[0]),
-      };
+      return `${deviceName(s.devices[0])}${off(s.devices[0])}`;
     return s.kind === 'project' && s.devices.length > 1
       ? `${s.devices.length} 台设备`
-      : undefined;
+      : '';
   }
 
   return (
     <>
       <View style={styles.line}>
-        <Text style={[styles.sub, { color: c.textTertiary }]}>
-          {devices === null
-            ? '正在读取设备…'
-            : [...status, syncing.length ? '正在同步…' : '']
-                .filter(Boolean)
-                .join(' · ')}
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`分组和排序：${viewLabel(view)}`}
-          hitSlop={{ top: 6, bottom: 6, left: 8 }}
+        {order.length > 1 && (
+          <DeviceFilter
+            devices={order.map((id) => ({
+              id,
+              name: deviceName(id),
+              online: deviceOnline(id),
+              waiting: tasks.filter(
+                (t) => t.device === id && needsYou(t, me, deviceOnline),
+              ).length,
+            }))}
+            only={only}
+            onOnly={props.onOnly}
+          />
+        )}
+        <Drop
+          text={viewLabel(view).replace(' · ', '，')}
+          label={`分组和排序：${viewLabel(view)}`}
           onPress={() => setChoosing(true)}
-          style={styles.view}
-        >
-          <Text style={[styles.viewText, { color: c.textSecondary }]}>
-            {viewLabel(view)} ▾
-          </Text>
-        </Pressable>
-      </View>
-      {order.length > 1 && (
-        <DeviceFilter
-          devices={order.map((id) => ({
-            id,
-            name: deviceName(id),
-            online: deviceOnline(id),
-            waiting: tasks.filter(
-              (t) => t.device === id && needsYou(t, me, deviceOnline),
-            ).length,
-          }))}
-          only={only}
-          onOnly={props.onOnly}
         />
-      )}
+        <Text
+          numberOfLines={1}
+          accessibilityRole="summary"
+          style={[styles.status, { color: c.textTertiary }]}
+        >
+          {status}
+        </Text>
+      </View>
       {error && (
         <Text
           accessibilityRole="alert"
-          style={[styles.p, { color: colors.status.error }]}
+          style={[styles.p, styles.pad, { color: c.textError }]}
         >
           {error}
         </Text>
@@ -255,15 +271,43 @@ export function TaskList(props: {
         initialNumToRender={20}
         style={styles.list}
         contentContainerStyle={styles.content}
+        contentOffset={{ x: 0, y: start }}
+        scrollEventThrottle={100}
+        onScroll={(e) => {
+          if (place) keep(place, e.nativeEvent.contentOffset.y);
+        }}
+        ListHeaderComponent={
+          <>
+            {props.top}
+            {!split && list.waiting.length > 0 && (
+              <WaitingCard
+                items={list.waiting.map((row) => ({
+                  row,
+                  ask: asks.get(row.task.key),
+                  problem: problem(row.task),
+                }))}
+                deviceName={deviceName}
+                now={now}
+                onDecide={answer}
+                onOpen={openTask}
+                onLongPress={openMenu}
+              />
+            )}
+          </>
+        }
         ListEmptyComponent={
-          devices === null ? undefined : (
+          devices === null ||
+          (list.waiting.length > 0 && !split) ? undefined : !order.length &&
+            !archived ? (
+            <FirstDevice />
+          ) : (
             <Text style={[styles.p, { color: c.textTertiary }]}>
               {archived
                 ? '没有已归档的任务。'
                 : only !== undefined
                   ? '这台设备上还没有任务。'
                   : online
-                    ? '还没有任务。在电脑上新建一个任务后，它会出现在这里。'
+                    ? '还没有任务。在下面写一句，让 Agent 开始做。'
                     : '没有在线的设备。电脑开机并运行 Rift 后，这里会列出它上面的任务。'}
             </Text>
           )
@@ -279,15 +323,15 @@ export function TaskList(props: {
           <TaskRow
             row={row}
             me={me}
-            ask={asks.get(row.task.key)}
-            problem={
+            ask={
               asks.has(row.task.key)
-                ? history(row.task.device, row.task.id).error
-                : ''
+                ? askText(asks.get(row.task.key))
+                : undefined
             }
+            problem={problem(row.task)}
+            selected={split && row.task.key === shown}
             deviceName={deviceName}
             now={now}
-            onDecide={answer}
             onOpen={openTask}
             onLongPress={openMenu}
           />
@@ -309,12 +353,14 @@ export function TaskList(props: {
               onPress={() => router.push(archivedHref(only))}
               style={[styles.archived, { borderTopColor: c.separator }]}
             >
+              <Icon name="archive" size={19} color={c.textTertiary} />
               <Text style={[styles.archivedText, { color: c.textSecondary }]}>
-                已归档 {inArchive}
+                已归档
               </Text>
-              <Text style={[styles.archivedText, { color: c.textTertiary }]}>
-                ›
+              <Text style={[styles.aside, { color: c.textTertiary }]}>
+                {inArchive}
               </Text>
+              <Icon name="chevron" size={17} color={c.textTertiary} />
             </Pressable>
           ) : undefined
         }
@@ -330,53 +376,40 @@ export function TaskList(props: {
   );
 }
 
-type Aside = string | { device: string; online: boolean };
-
-function GroupHead(props: {
-  part: Part;
-  aside: Aside | undefined;
-  onToggle(): void;
-}) {
+function GroupHead(props: { part: Part; aside: string; onToggle(): void }) {
   const c = usePalette();
   const { part, aside } = props;
   if (!part.name) return null;
-  const name = (
-    <Text
-      numberOfLines={1}
-      accessibilityRole={part.folds ? undefined : 'header'}
-      style={[styles.name, { color: c.text }]}
-    >
-      {part.name}
-    </Text>
+  const words = (
+    <>
+      {part.key === 'waiting' && <AwaitingDot />}
+      {part.section?.places?.some((p) => p.project) && (
+        <ProjectIcon name={part.name.split(' · ')[0]} size={20} />
+      )}
+      <Text
+        numberOfLines={1}
+        accessibilityRole={part.folds ? undefined : 'header'}
+        style={[styles.name, { color: c.textSecondary }]}
+      >
+        {part.name}
+      </Text>
+      {!part.open && <Icon name="chevron" size={15} color={c.textTertiary} />}
+      <View style={styles.grow} />
+      <Text numberOfLines={1} style={[styles.aside, { color: c.textTertiary }]}>
+        {part.count ?? aside}
+      </Text>
+    </>
   );
-  if (!part.folds) return <View style={styles.head}>{name}</View>;
-  let end: ReactNode = null;
-  if (typeof aside === 'string')
-    end = (
-      <Text style={[styles.aside, { color: c.textTertiary }]}>{aside}</Text>
-    );
-  else if (aside) end = <DeviceTag name={aside.device} online={aside.online} />;
+  if (!part.folds) return <View style={styles.head}>{words}</View>;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[
-        part.name,
-        typeof aside === 'string' ? aside : aside?.device,
-      ]
-        .filter(Boolean)
-        .join('，')}
+      accessibilityLabel={[part.name, aside].filter(Boolean).join('，')}
       accessibilityState={{ expanded: part.open }}
       onPress={props.onToggle}
       style={styles.head}
     >
-      <Text style={[styles.chev, { color: c.textTertiary }]}>
-        {part.open ? '▾' : '▸'}
-      </Text>
-      {part.section?.places?.some((p) => p.project) && (
-        <ProjectIcon name={part.name.split(' · ')[0]} size={16} />
-      )}
-      {name}
-      <View style={styles.end}>{end}</View>
+      {words}
     </Pressable>
   );
 }
@@ -391,8 +424,8 @@ function Rest(props: { more: number; all: boolean; onPress(): void }) {
       onPress={props.onPress}
       style={styles.rest}
     >
-      <Text style={[styles.restText, { color: c.textTertiary }]}>
-        {props.more ? `显示其余 ${props.more} 个` : '收起'}
+      <Text style={[styles.restText, { color: c.textSecondary }]}>
+        {props.more ? `还有 ${props.more} 个` : '收起'}
       </Text>
     </Pressable>
   );
@@ -402,36 +435,35 @@ const styles = StyleSheet.create({
   line: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
-    marginTop: space.xs,
+    gap: 18,
+    paddingHorizontal: 20,
+    minHeight: 44,
   },
-  sub: { flex: 1, fontSize: 13, lineHeight: 18 },
-  view: { minHeight: 32, justifyContent: 'center' },
-  viewText: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  status: { flex: 1, fontSize: 13, lineHeight: 18, textAlign: 'right' },
   p: { fontSize: 15, lineHeight: 21, marginTop: space.md },
+  pad: { marginTop: 0, paddingHorizontal: 20, paddingBottom: space.sm },
   list: { flex: 1 },
-  content: { paddingBottom: space.xxl },
+  // Clear of the entry for a new task that floats over its end.
+  content: { paddingHorizontal: 20, paddingBottom: 96 },
   head: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
-    minHeight: 32,
-    marginTop: space.md,
-    marginBottom: -space.xs,
+    minHeight: 44,
+    marginTop: space.sm,
   },
-  chev: { fontSize: 18, lineHeight: 20, width: 14 },
-  name: { fontSize: 15, lineHeight: 20, fontWeight: '600', flexShrink: 1 },
-  end: { flex: 1, minWidth: 60, alignItems: 'flex-end' },
-  aside: { fontSize: 12, lineHeight: 16 },
-  rest: { minHeight: 40, justifyContent: 'center', paddingLeft: 38 },
-  restText: { fontSize: 14, lineHeight: 20 },
+  name: { fontSize: 14, lineHeight: 20, fontWeight: '600', flexShrink: 1 },
+  grow: { flex: 1 },
+  aside: { fontSize: 13, lineHeight: 18 },
+  rest: { minHeight: 44, justifyContent: 'center' },
+  restText: { fontSize: 14, lineHeight: 20, fontWeight: '500' },
   archived: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 48,
+    gap: 10,
+    minHeight: 52,
     marginTop: space.lg,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  archivedText: { fontSize: 15, lineHeight: 20 },
+  archivedText: { flex: 1, fontSize: 15, lineHeight: 21, fontWeight: '500' },
 });
