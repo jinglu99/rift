@@ -229,7 +229,12 @@ test('a task runs on another device, chosen as the execution device, and its ter
   const needsMe = taskGroup(page, '等你处理');
   await expect(needsMe).toContainText('等你批准');
   await expect(needsMe.locator('.devtag')).toHaveText('box');
-  await expect(page.getByText(`box · ${real}`)).toBeVisible();
+  // The title bar names the device and the folder there, with the whole path on hover.
+  const place = page.locator('main .head .route');
+  await expect(place).toContainText('box');
+  await expect(
+    place.getByRole('button', { name: '打开项目目录 proj' }),
+  ).toHaveAttribute('title', new RegExp(`^项目目录：${real}\n`));
   await expect(page.locator('.composer .pick.mono')).toHaveText('box');
   await page.keyboard.press('Meta+Enter');
   // Both devices have a project called proj, which makes them one group.
