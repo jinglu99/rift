@@ -17,8 +17,9 @@ func TestStartServesLoopbackWhileLoggedOut(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &addr); err != nil || !strings.HasPrefix(addr.URL, "http://127.0.0.1:") || addr.Secret == "" {
 		t.Fatalf("start = %s %v", out, err)
 	}
-	if _, err := b.Start(); err == nil {
-		t.Fatal("started twice")
+	// Android rebuilds the screens in the same process, e.g. after Back and reopening; they start the node again.
+	if again, err := b.Start(); err != nil || again != out {
+		t.Fatalf("second start = %s %v, want the running node %s", again, err, out)
 	}
 	req, _ := http.NewRequest("GET", addr.URL+"/v1/account", nil)
 	req.Header.Set("Authorization", "Local "+addr.Secret)

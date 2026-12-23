@@ -4,7 +4,6 @@ package riftbind
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -27,13 +26,14 @@ type Node struct {
 
 func NewNode(dataDir, name string) *Node { return &Node{dir: dataDir, name: name} }
 
-// Start serves the loopback API, comes back online if logged in, and returns {"url","secret"} as JSON.
+// Start serves the loopback API, comes back online if logged in, and returns {"url","secret"} as JSON; a node that already
+// runs is returned as it is.
 // It blocks while the saved login rejoins the tailnet, so call it off the main thread; login happens over the loopback API.
 func (b *Node) Start() (string, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.n != nil {
-		return "", errors.New("Rift 已经在运行")
+		return address(b.n), nil
 	}
 	tmp := filepath.Join(b.dir, "tmp")
 	if err := os.MkdirAll(tmp, 0o700); err != nil {
@@ -54,8 +54,12 @@ func (b *Node) Start() (string, error) {
 		return "", err
 	}
 	b.n = n
+	return address(n), nil
+}
+
+func address(n *mobilenode.Node) string {
 	out, _ := json.Marshal(map[string]string{"url": n.URL(), "secret": n.Secret()})
-	return string(out), nil
+	return string(out)
 }
 
 // Resume is called when the app returns to the foreground.
