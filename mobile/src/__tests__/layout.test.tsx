@@ -1,7 +1,7 @@
 import type { Event, Task } from '@shared/types';
 import { router } from 'expo-router';
 import { act, fireEvent, screen } from 'expo-router/testing-library';
-import { BackHandler } from 'react-native';
+import { BackHandler, StyleSheet } from 'react-native';
 
 import { dev, task } from '@/test-utils/fixtures';
 import { openApp } from '@/test-utils/open-app';
@@ -134,6 +134,74 @@ describe('the list folded away', () => {
     await act(async () => router.replace('/'));
     expect(screen).toHavePathname('/');
     expect(list()).toBeOnTheScreen();
+  });
+});
+
+describe('the width of the list', () => {
+  const wide = () => StyleSheet.flatten(list()!.props.style).width;
+  // What React Native keeps of one finger, in the shape its gestures read.
+  const touch = (from: number, x: number, before: number, t: number) => ({
+    nativeEvent: { touches: [{}], changedTouches: [{}] },
+    touchHistory: {
+      indexOfSingleActiveTouch: 0,
+      mostRecentTimeStamp: t,
+      numberActiveTouches: 1,
+      touchBank: [
+        {
+          touchActive: true,
+          startPageX: from,
+          startPageY: 400,
+          startTimeStamp: 0,
+          currentPageX: x,
+          currentPageY: 400,
+          currentTimeStamp: t,
+          previousPageX: before,
+          previousPageY: 400,
+          previousTimeStamp: t - 1,
+        },
+      ],
+    },
+  });
+  const drag = async (from: number, to: number) => {
+    const edge = () => screen.getByTestId('list-edge');
+    await fireEvent(edge(), 'responderGrant', touch(from, from, from, 1));
+    await fireEvent(edge(), 'responderMove', touch(from, to, from, 2));
+    const during = wide();
+    await fireEvent(edge(), 'responderRelease', touch(from, to, to, 3));
+    return during;
+  };
+
+  it('follows the finger, within what both columns need', async () => {
+    await open(foldable);
+    expect(wide()).toBe(288);
+    expect(await drag(288, 240)).toBe(240);
+    expect(wide()).toBe(240);
+    await drag(240, 20);
+    expect(wide()).toBe(220);
+    await drag(220, 800);
+    expect(wide()).toBe(480);
+  });
+
+  it('stays so after a restart, upright and on its side apart', async () => {
+    await open(foldable);
+    await drag(288, 250);
+    await screen.unmount();
+    await open(foldable);
+    expect(wide()).toBe(250);
+    await resize(tablet);
+    expect(wide()).toBe(320);
+  });
+
+  it('can be changed without dragging', async () => {
+    await open(foldable);
+    await fireEvent(
+      screen.getByLabelText('侧边栏宽度'),
+      'accessibilityAction',
+      {
+        nativeEvent: { actionName: 'decrement' },
+      },
+    );
+    expect(wide()).toBe(248);
   });
 });
 

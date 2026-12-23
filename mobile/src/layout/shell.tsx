@@ -21,19 +21,26 @@ import { SettingsList } from '@/components/settings-list';
 import { useUser } from '@/rift/session';
 import { useStored } from '@/rift/stored';
 import { useTaskStore } from '@/rift/tasks';
+import { radius } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
 import { type Panes, PanesContext } from './panes';
 import { useResume } from './resume';
 import { sizeOf } from './size';
 
-const LIST = 340;
-
 // Whether the list is folded away, for a window that is taller than wide and one that is not.
 type Folded = { tall: boolean; flat: boolean };
 const asFolded = (v: unknown): Folded => {
   const f = (v ?? {}) as Partial<Folded>;
   return { tall: f.tall === true, flat: f.flat === true };
+};
+
+// How wide the user made it, for the same two; missing until they do.
+type Widths = { tall?: number; flat?: number };
+const asWidths = (v: unknown): Widths => {
+  const w = (v ?? {}) as Partial<Record<keyof Widths, unknown>>;
+  const of = (x: unknown) => (typeof x === 'number' ? x : undefined);
+  return { tall: of(w.tall), flat: of(w.flat) };
 };
 
 type At = { path: string; agent: string };
@@ -51,6 +58,15 @@ function useAt(): At {
   setAt(now);
   return now;
 }
+
+const LEAST = 220;
+// As wide as a finger needs to take hold of it.
+const EDGE = 28;
+// The page beside the list keeps at least as much room as a small phone has.
+const mostWide = (window: number) =>
+  Math.max(LEAST, Math.min(520, window - 340));
+const fit = (to: number, most: number) =>
+  Math.round(Math.min(most, Math.max(LEAST, to)));
 
 const swiped = (dx: number, dy: number) => Math.abs(dx) > 2 * Math.abs(dy);
 
@@ -75,6 +91,11 @@ export function Shell() {
   const [folded, changeFolded] = useStored('rift.layout.folded', asFolded);
   const way = height > width ? 'tall' : 'flat';
   // Two columns have no room for a third: a panel takes the place of the list until it is closed.
+  const [widths, changeWidths] = useStored('rift.layout.width', asWidths);
+  const most = mostWide(width);
+  const wide = fit(widths[way] ?? (size === 'medium' ? 288 : 320), most);
+  // While it is dragged; it is kept once the finger is off.
+  const [drag, setDrag] = useState<number>();
   const crowded = size === 'medium' && !!task && !!at.agent;
   const list =
     split && (side !== 'tasks' || !task || (!folded[way] && !crowded));
@@ -129,6 +150,24 @@ export function Shell() {
     [canShow, panes],
   );
 
+  const edge = useMemo(() => {
+    const keep = (to: number) =>
+      changeWidths((w) => ({ ...w, [way]: fit(to, most) }));
+    const pan = PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: () => setDrag(wide),
+      onPanResponderMove: (_, g) => setDrag(fit(wide + g.dx, most)),
+      onPanResponderRelease: (_, g) => {
+        if (g.dx) keep(wide + g.dx);
+        setDrag(undefined);
+      },
+      onPanResponderTerminate: () => setDrag(undefined),
+    });
+    return { keep, pan: pan.panHandlers };
+  }, [wide, most, way, changeWidths]);
+  const shown = drag ?? wide;
+
   if (user === '') return <Redirect href="/login" />;
   return (
     <PanesContext.Provider value={panes}>
@@ -139,7 +178,11 @@ export function Shell() {
             testID="list-pane"
             style={[
               styles.list,
-              { backgroundColor: c.side, borderRightColor: c.separator },
+              {
+                width: shown,
+                backgroundColor: c.side,
+                borderRightColor: c.separator,
+              },
             ]}
             {...hide.panHandlers}
           >
@@ -152,7 +195,14 @@ export function Shell() {
             )}
           </View>
         )}
-        <View key="page" style={styles.page} {...show.panHandlers}>
+        <View
+          key="page"
+          // Laid out again only once the finger is off: a long conversation cannot keep up with it.
+          style={
+            list && drag !== undefined ? { width: width - wide } : styles.page
+          }
+          {...show.panHandlers}
+        >
           <Stack
             screenOptions={{
               headerShown: false,
@@ -161,13 +211,51 @@ export function Shell() {
             }}
           />
         </View>
+        {list && (
+          <View
+            key="edge"
+            testID="list-edge"
+            accessible
+            accessibilityRole="adjustable"
+            accessibilityLabel="侧边栏宽度"
+            accessibilityValue={{ min: LEAST, max: most, now: shown }}
+            accessibilityActions={[
+              { name: 'increment', label: '加宽' },
+              { name: 'decrement', label: '收窄' },
+            ]}
+            onAccessibilityAction={({ nativeEvent: { actionName } }) =>
+              edge.keep(wide + (actionName === 'increment' ? 40 : -40))
+            }
+            style={[styles.edge, { left: shown - EDGE / 2 }]}
+            {...edge.pan}
+          >
+            <View
+              style={[
+                styles.grip,
+                {
+                  backgroundColor:
+                    drag === undefined ? c.separator : c.textTertiary,
+                },
+              ]}
+            />
+          </View>
+        )}
       </View>
     </PanesContext.Provider>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flex: 1, flexDirection: 'row' },
-  list: { width: LIST, borderRightWidth: StyleSheet.hairlineWidth },
+  row: { flex: 1, flexDirection: 'row', overflow: 'hidden' },
+  list: { borderRightWidth: StyleSheet.hairlineWidth },
+  edge: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: EDGE,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  grip: { width: 5, height: 44, borderRadius: radius.pill },
   page: { flex: 1, minWidth: 0 },
 });
