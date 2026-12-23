@@ -294,10 +294,14 @@ export function TaskDetail(props: {
                 />
                 <Composer
                   task={key}
+                  device={device}
+                  taskId={id}
                   active={active}
                   blocked={blocked}
                   firstPending={firstPending}
-                  onSend={(text, mode) => send(device, id, text, mode)}
+                  onSend={(text, mode, files) =>
+                    send(device, id, text, mode, files)
+                  }
                   onInterrupt={() => interrupt(device, id)}
                 />
               </>

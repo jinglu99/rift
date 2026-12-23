@@ -29,6 +29,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
+import { DockError } from '@/components/dock';
+import { AttachButton, DraftStrip } from '@/components/draft-strip';
 import { Icon, type IconName } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
 import { ProjectIcon } from '@/components/project-icon';
@@ -40,6 +42,7 @@ import { useRiftClient } from '@/rift/context';
 import { drop, useKept } from '@/rift/kept';
 import { taskHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
+import { useAttachments } from '@/rift/use-attachments';
 import { radius, shadow, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
@@ -158,6 +161,7 @@ export function NewTask(props: { device?: string; dir?: string }) {
   const device = chosen?.info.device_id ?? '';
   // riftd only opens chats for the device's owner, not for users it is shared with.
   const canChat = chosen?.mine !== false;
+  const files = useAttachments({ key: FORM, device, taskId: '' });
 
   // Read when projects arrive, without refetching them on every task update.
   const latest = useRef({ canChat, tasks: state.tasks });
@@ -244,19 +248,23 @@ export function NewTask(props: { device?: string; dir?: string }) {
   const start = async () => {
     const prompt = form.prompt.trim();
     if (!client || !device || busy) return;
-    if (!prompt) return setError('先写下要做的事');
+    if (!prompt && !files.ready) return setError('先写下要做的事');
+    if (files.uploading) return setError('附件还在上传，等它传完');
     if (!workdir) return setError('先选一个项目');
     const problem = quotaProblem(quota);
     if (problem) return setError(problem);
     setBusy(true);
     setError('');
     try {
+      const ids = await files.ids();
+      if (!ids) throw new Error('附件没有传上去，先重试或移除它');
       const t = await client.createTask(device, {
         workdir: chat ? '' : workdir,
         ...(chat ? { chat: true } : {}),
         permission_mode: form.mode,
         prompt,
         client_msg_id: msgId(),
+        ...(ids.length ? { attachment_ids: ids } : {}),
         ...(quota.id
           ? providerTaskFields(quota, model)
           : {
@@ -266,6 +274,7 @@ export function NewTask(props: { device?: string; dir?: string }) {
             }),
       });
       drop(FORM);
+      files.sent(ids);
       reloadProjects(device);
       router.dismissTo(taskHref(device, t.id));
     } catch (e) {
@@ -338,6 +347,11 @@ export function NewTask(props: { device?: string; dir?: string }) {
               { color: c.text },
             ]}
           />
+          {files.drafts.length > 0 && (
+            <View style={styles.files}>
+              <DraftStrip files={files} device={device} taskId="" />
+            </View>
+          )}
           {!chosen ? (
             <Text style={[styles.p, { color: c.textTertiary }]}>
               {devices === null
@@ -404,7 +418,14 @@ export function NewTask(props: { device?: string; dir?: string }) {
               {error}
             </Text>
           )}
+          {files.error !== '' && (
+            <View style={styles.files}>
+              <DockError>{files.error}</DockError>
+            </View>
+          )}
           <View style={[styles.foot, { borderTopColor: c.separator }]}>
+            <AttachButton files={files} disabled={!chosen} />
+            <View style={styles.grow} />
             <Button
               label="开始"
               primary
@@ -651,11 +672,13 @@ const styles = StyleSheet.create({
   },
   foot: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
+    alignItems: 'center',
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: space.lg,
     paddingVertical: space.md,
   },
+  files: { paddingHorizontal: 20, paddingVertical: space.sm },
+  grow: { flex: 1 },
   start: { minHeight: 52, paddingHorizontal: 30, borderRadius: radius.pill },
   done: { marginTop: space.md },
 });

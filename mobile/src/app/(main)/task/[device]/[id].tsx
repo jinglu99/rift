@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 
 import { AgentDetail } from '@/components/agent-detail';
+import { TaskMedia } from '@/components/media';
 import { TaskDetail } from '@/components/task-detail';
 import { ThoughtDetail } from '@/components/thought-detail';
 import { usePanes } from '@/layout/panes';
@@ -43,66 +44,68 @@ export default function TaskScreen() {
   }, [back, agent, think]);
 
   return (
-    <View style={styles.row}>
-      <View
-        style={styles.task}
-        // Under a panel that covers it, it is out of reach.
-        accessibilityElementsHidden={back && !split}
-        importantForAccessibility={
-          back && !split ? 'no-hide-descendants' : 'auto'
-        }
-      >
-        <TaskDetail
-          device={device}
-          id={id}
-          beside={back && split}
-          agent={path[0]}
-          onOpenAgent={(k) => show([k])}
-          onOpenThought={showThought}
-        />
-      </View>
-      {back && (
+    <TaskMedia device={device} id={id}>
+      <View style={styles.row}>
         <View
-          style={
-            split
-              ? [
-                  {
-                    width: size === 'medium' ? '46%' : list ? 360 : 440,
-                    borderLeftColor: c.separator,
-                  },
-                  styles.panel,
-                ]
-              : styles.cover
+          style={styles.task}
+          // Under a panel that covers it, it is out of reach.
+          accessibilityElementsHidden={back && !split}
+          importantForAccessibility={
+            back && !split ? 'no-hide-descendants' : 'auto'
           }
         >
-          {think ? (
-            <ThoughtDetail
-              key={think}
-              device={device}
-              id={id}
-              thought={think}
-              onBack={
-                path.length
-                  ? () => router.setParams({ think: undefined })
-                  : undefined
-              }
-              onClose={() => show([])}
-            />
-          ) : (
-            <AgentDetail
-              key={agent}
-              device={device}
-              id={id}
-              path={path}
-              onOpen={(k) => show([...path, k])}
-              onOpenThought={showThought}
-              onBack={() => show(path.slice(0, -1))}
-              onClose={() => show([])}
-            />
-          )}
+          <TaskDetail
+            device={device}
+            id={id}
+            beside={back && split}
+            agent={path[0]}
+            onOpenAgent={(k) => show([k])}
+            onOpenThought={showThought}
+          />
         </View>
-      )}
-    </View>
+        {back && (
+          <View
+            style={
+              split
+                ? [
+                    {
+                      width: size === 'medium' ? '46%' : list ? 360 : 440,
+                      borderLeftColor: c.separator,
+                    },
+                    styles.panel,
+                  ]
+                : styles.cover
+            }
+          >
+            {think ? (
+              <ThoughtDetail
+                key={think}
+                device={device}
+                id={id}
+                thought={think}
+                onBack={
+                  path.length
+                    ? () => router.setParams({ think: undefined })
+                    : undefined
+                }
+                onClose={() => show([])}
+              />
+            ) : (
+              <AgentDetail
+                key={agent}
+                device={device}
+                id={id}
+                path={path}
+                onOpen={(k) => show([...path, k])}
+                onOpenThought={showThought}
+                onBack={() => show(path.slice(0, -1))}
+                onClose={() => show([])}
+              />
+            )}
+          </View>
+        )}
+      </View>
+    </TaskMedia>
   );
 }
 

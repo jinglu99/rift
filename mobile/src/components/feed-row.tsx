@@ -40,6 +40,7 @@ import {
 } from 'react-native';
 
 import { Icon, type IconName } from '@/components/icon';
+import { Attached } from '@/components/media';
 import { Spinner } from '@/components/spinner';
 import { Markdown } from '@/markdown/markdown';
 import type { StepAction } from '@/rift/client';
@@ -138,9 +139,16 @@ function BlockRow({
   switch (b.kind) {
     case 'user':
       return (
-        <Text style={[styles.me, { backgroundColor: c.fill, color: c.text }]}>
-          {b.text}
-        </Text>
+        <View style={styles.mine}>
+          {!!b.attachments?.length && <Attached list={b.attachments} own />}
+          {b.text !== '' && (
+            <Text
+              style={[styles.me, { backgroundColor: c.fill, color: c.text }]}
+            >
+              {b.text}
+            </Text>
+          )}
+        </View>
       );
     case 'say':
       return <Markdown text={b.text} cursor={b.streaming ? ' ▍' : undefined} />;
@@ -587,6 +595,7 @@ function StepRow({
     user ||
     diff !== null ||
     out !== null ||
+    !!step.attachments?.length ||
     command.includes('\n') ||
     (live && step.state === 'running' && controllable(step.tool));
   return (
@@ -657,6 +666,11 @@ function StepRow({
               {l.sign === '-' ? '−' : '+'} {l.text}
             </Text>
           ))}
+        </View>
+      )}
+      {open && !!step.attachments?.length && (
+        <View style={styles.images}>
+          <Attached list={step.attachments} />
         </View>
       )}
       {open && !user && !diff && (command || out) && (
@@ -823,6 +837,8 @@ function InitRow({ block }: { block: InitBlock }) {
 }
 
 const styles = StyleSheet.create({
+  mine: { gap: space.sm },
+  images: { paddingBottom: space.sm },
   me: {
     alignSelf: 'flex-end',
     maxWidth: '84%',

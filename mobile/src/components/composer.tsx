@@ -4,14 +4,18 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Dock, DockError } from '@/components/dock';
+import { AttachButton, DraftStrip } from '@/components/draft-strip';
 import { Icon } from '@/components/icon';
 import { useKept } from '@/rift/kept';
+import { useAttachments } from '@/rift/use-attachments';
 import { radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
 type Props = {
-  // The task it writes to, whose draft it keeps.
+  // The task it writes to, whose draft it keeps under its key.
   task: string;
+  device: string;
+  taskId: string;
   // The agent is working, so a message becomes an interjection and the stop button shows.
   active: boolean;
   // Why nothing can be sent right now; replaces the placeholder and locks the input.
@@ -19,7 +23,11 @@ type Props = {
   // The first message still waits for the init script, so text can only be queued.
   firstPending?: boolean;
   // Each resolves with an error message to show, or null on success.
-  onSend(text: string, mode?: SendMode): Promise<string | null>;
+  onSend(
+    text: string,
+    mode?: SendMode,
+    attachments?: string[],
+  ): Promise<string | null>;
   onInterrupt(): Promise<string | null>;
 };
 
@@ -35,6 +43,8 @@ export function composerMode(
 
 export function Composer({
   task,
+  device,
+  taskId,
   active,
   blocked,
   firstPending = false,
@@ -43,6 +53,7 @@ export function Composer({
 }: Props) {
   const c = usePalette();
   const [text, setText] = useKept(`draft:${task}`, () => '');
+  const files = useAttachments({ key: task, device, taskId });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -57,17 +68,34 @@ export function Composer({
 
   const send = async (mode?: SendMode) => {
     const t = text.trim();
-    if (!t || busy || blocked) return;
-    if (await run(() => onSend(t, mode))) setText('');
+    if (!hasText || files.uploading || busy || blocked) return;
+    let ids: string[] = [];
+    const sent = await run(async () => {
+      const got = await files.ids();
+      if (!got) return '附件没有传上去，先重试或移除它';
+      ids = got;
+      return onSend(t, mode, ids);
+    });
+    if (!sent) return;
+    // More may have been written while it was on its way.
+    setText((now) => (now.trim() === t ? '' : now));
+    files.sent(ids);
   };
 
-  const hasText = text.trim() !== '';
+  // A file alone is a message too.
+  const hasText = text.trim() !== '' || files.drafts.length > 0;
   const mode = composerMode(active || (firstPending && hasText), hasText);
-  const canSend = hasText && !busy && !blocked;
+  const canSend =
+    (text.trim() !== '' || files.ready) &&
+    !files.uploading &&
+    !busy &&
+    !blocked;
   return (
     <Dock>
-      <DockError>{error}</DockError>
+      <DockError>{error || files.error}</DockError>
+      <DraftStrip files={files} device={device} taskId={taskId} />
       <View style={styles.row}>
+        <AttachButton files={files} disabled={!!blocked} />
         <TextInput
           accessibilityLabel="消息"
           editable={!blocked}

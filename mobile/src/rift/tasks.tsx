@@ -78,7 +78,13 @@ export type TaskStore = {
     requestId: string,
     req: PermissionDecisionRequest,
   ): Done;
-  send(device: string, taskId: string, text: string, mode?: SendMode): Done;
+  send(
+    device: string,
+    taskId: string,
+    text: string,
+    mode?: SendMode,
+    attachments?: string[],
+  ): Done;
   interrupt(device: string, taskId: string): Done;
   rename(device: string, taskId: string, title: string): Done;
   setPinned(device: string, taskId: string, pinned: boolean): Done;
@@ -235,12 +241,13 @@ export function TasksProvider({ children }: { children: ReactNode }) {
         loader.retry({ key: taskKey(device, taskId), device, id: taskId }),
       decide: (device, taskId, requestId, req) =>
         with_((c) => c.respond(device, taskId, requestId, req)),
-      send: (device, taskId, text, mode) =>
+      send: (device, taskId, text, mode, attachments) =>
         with_((c) =>
           c.send(device, taskId, {
             text,
             client_msg_id: msgId(),
             ...(mode ? { mode } : {}),
+            ...(attachments?.length ? { attachment_ids: attachments } : {}),
           }),
         ),
       interrupt: (device, taskId) => with_((c) => c.interrupt(device, taskId)),

@@ -1,4 +1,5 @@
 import type { Queue } from '@shared/state';
+import type { AttachmentRef } from '@shared/types';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -19,7 +20,12 @@ type Props = {
   onResume(): void;
 };
 
-type Shown = { id: string; text: string; at: 'menu' | 'edit' };
+type Shown = {
+  id: string;
+  text: string;
+  files: AttachmentRef[];
+  at: 'menu' | 'edit';
+};
 
 // QueueList shows the messages riftd holds until the running turn ends; each can be sent into the turn now, and a tap
 // on one offers to edit or withdraw it.
@@ -46,12 +52,21 @@ export function QueueList({ queue, disabled, onOp, onResume }: Props) {
               accessibilityRole="button"
               accessibilityHint="编辑或撤回"
               disabled={disabled}
-              onPress={() => setShown({ id: q.id, text: q.text, at: 'menu' })}
+              onPress={() =>
+                setShown({
+                  id: q.id,
+                  text: q.text,
+                  files: q.attachments ?? [],
+                  at: 'menu',
+                })
+              }
               numberOfLines={1}
               style={[styles.text, { color: c.textSecondary }]}
             >
               {i === 0 ? `排队 ${n} 条：` : ''}
-              {q.text}
+              {[q.text, ...(q.attachments ?? []).map((a) => a.name)]
+                .filter(Boolean)
+                .join('、')}
             </Text>
             <TextButton
               label="现在就说"
@@ -67,9 +82,16 @@ export function QueueList({ queue, disabled, onOp, onResume }: Props) {
           title="排队的消息"
           onClose={() => setShown(null)}
         >
-          <Text style={[styles.whole, { color: c.textSecondary }]}>
-            {shown.text}
-          </Text>
+          {shown.text !== '' && (
+            <Text style={[styles.whole, { color: c.textSecondary }]}>
+              {shown.text}
+            </Text>
+          )}
+          {shown.files.length > 0 && (
+            <Text style={[styles.whole, { color: c.textTertiary }]}>
+              附件：{shown.files.map((a) => a.name).join('、')}
+            </Text>
+          )}
           <SheetItem
             label="编辑"
             icon="pen"
@@ -93,7 +115,7 @@ export function QueueList({ queue, disabled, onOp, onResume }: Props) {
           multiline
           initial={shown.text}
           onSave={(t) =>
-            t.trim()
+            t.trim() || shown.files.length
               ? onOp(shown.id, { edit: t.trim() })
               : Promise.resolve('消息不能为空')
           }

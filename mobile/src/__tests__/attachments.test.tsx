@@ -1,0 +1,386 @@
+import type { AttachmentRef, Event, Task } from '@shared/types';
+import { act, fireEvent, screen, within } from 'expo-router/testing-library';
+
+import { RiftError, type UploadOptions } from '@/rift/client';
+import { dev, task } from '@/test-utils/fixtures';
+import { later, openApp, openInW, wait } from '@/test-utils/open-app';
+
+const mockCamera = jest.fn();
+const mockLibrary = jest.fn();
+const mockAllowed = jest.fn();
+const mockLost = jest.fn();
+const mockDocument = jest.fn();
+const mockDeleted = jest.fn();
+const mockSaved = jest.fn();
+const mockResize = jest.fn();
+jest.mock('expo-image-picker', () => ({
+  requestCameraPermissionsAsync: () => mockAllowed(),
+  launchCameraAsync: (o: unknown) => mockCamera(o),
+  launchImageLibraryAsync: (o: unknown) => mockLibrary(o),
+  getPendingResultAsync: () => mockLost(),
+}));
+jest.mock('expo-document-picker', () => ({
+  getDocumentAsync: (o: unknown) => mockDocument(o),
+}));
+jest.mock('expo-file-system', () => ({
+  File: function File(this: { size: number; delete(): void }, uri: string) {
+    this.size = 1000;
+    this.delete = () => mockDeleted(uri);
+  },
+}));
+jest.mock('expo-image-manipulator', () => ({
+  SaveFormat: { JPEG: 'jpeg' },
+  ImageManipulator: {
+    manipulate: () => ({
+      resize: mockResize,
+      renderAsync: async () => ({ saveAsync: mockSaved }),
+    }),
+  },
+}));
+
+const photo = (name: string, over = {}) => ({
+  uri: `file:///cache/${name}`,
+  fileName: name,
+  fileSize: 2000,
+  mimeType: 'image/jpeg',
+  width: 400,
+  height: 300,
+  ...over,
+});
+const picked = (...assets: unknown[]) => ({ canceled: false, assets });
+
+beforeEach(() => void jest.useFakeTimers());
+afterEach(() => void jest.useRealTimers());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockAllowed.mockResolvedValue({ granted: true });
+  mockLost.mockResolvedValue(null);
+});
+
+let seq = 0;
+const ev = (over: Partial<Event>): Event => ({
+  task_id: 't1',
+  seq: ++seq,
+  ts: '',
+  type: 'user_message',
+  ...over,
+});
+beforeEach(() => {
+  seq = 0;
+});
+
+const ref = (
+  name: string,
+  kind: 'image' | 'file' = 'image',
+): AttachmentRef => ({
+  id: `id-${name}`,
+  name,
+  mime: kind === 'image' ? 'image/png' : 'text/plain',
+  size: 2048,
+  kind,
+});
+
+const open = async (events: Event[] = [], over: Partial<Task> = {}) => {
+  const f = await openInW({
+    url: '/task/nA/t1',
+    prep: (f) => f.history('nA', 't1', events),
+  });
+  await act(async () =>
+    f.emit('nA', { kind: 'task', task: task('t1', 'idle', over) }),
+  );
+  return f;
+};
+const press = (name: string | RegExp) =>
+  fireEvent.press(screen.getByLabelText(name));
+const add = async (how: string) => {
+  await press('添加附件');
+  await fireEvent.press(screen.getByRole('button', { name: how }));
+  // The sheet goes first.
+  await wait();
+};
+const strip = () => screen.queryByLabelText('要发送的附件');
+
+describe('sending files', () => {
+  it('uploads a photo at once, says how far it is, and sends it without words', async () => {
+    const f = await open();
+    const up = later<AttachmentRef>();
+    f.client.upload.mockReturnValueOnce(up.answer);
+    mockCamera.mockResolvedValue(picked(photo('屏幕.jpg')));
+    await add('拍照');
+    expect(f.client.upload.mock.calls[0].slice(0, 3)).toEqual([
+      'nA',
+      't1',
+      {
+        uri: 'file:///cache/屏幕.jpg',
+        name: '屏幕.jpg',
+        mime: 'image/jpeg',
+        size: 2000,
+      },
+    ]);
+    const { onProgress } = f.client.upload.mock.calls[0][3] as UploadOptions;
+    await act(async () => onProgress?.(0.42));
+    expect(screen.getByText('正在上传 42%')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('发送')).toBeNull();
+    await up.done(ref('屏幕.jpg'));
+    await press('发送');
+    expect(f.client.send).toHaveBeenCalledWith(
+      'nA',
+      't1',
+      expect.objectContaining({ text: '', attachment_ids: ['id-屏幕.jpg'] }),
+    );
+    expect(strip()).toBeNull();
+    expect(mockDeleted).toHaveBeenCalledWith('file:///cache/屏幕.jpg');
+  });
+
+  it('keeps words and files when the message is refused, and what is written meanwhile', async () => {
+    const f = await open();
+    mockLibrary.mockResolvedValue(picked(photo('a.jpg'), photo('b.jpg')));
+    await add('从相册选图片');
+    expect(mockLibrary).toHaveBeenCalledWith(
+      expect.objectContaining({ selectionLimit: 5 }),
+    );
+    await fireEvent.changeText(screen.getByLabelText('消息'), '看看这两张');
+    f.client.send.mockRejectedValueOnce(new RiftError(502, '设备暂时连不上'));
+    await press('发送');
+    expect(screen.getByText('设备暂时连不上')).toBeOnTheScreen();
+    expect(screen.getByLabelText('消息')).toHaveProp('value', '看看这两张');
+    expect(within(strip()!).getAllByLabelText(/^移除/)).toHaveLength(2);
+    const sent = later<void>();
+    f.client.send.mockReturnValueOnce(sent.answer);
+    await press('发送');
+    await fireEvent.changeText(screen.getByLabelText('消息'), '还有一件事');
+    await sent.done();
+    expect(screen.getByLabelText('消息')).toHaveProp('value', '还有一件事');
+    expect(strip()).toBeNull();
+  });
+
+  it('says why a file did not get there and tries again, or leaves it out', async () => {
+    const f = await open();
+    f.client.upload.mockRejectedValueOnce(new RiftError(0, '上传中断了'));
+    mockDocument.mockResolvedValue(
+      picked({
+        uri: 'file:///cache/x',
+        name: '日志.txt',
+        size: 9,
+        mimeType: 'text/plain',
+      }),
+    );
+    await add('选文件');
+    expect(screen.getByText('上传中断了，点一下重试')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('发送')).toBeNull();
+    await press(/^日志.txt，上传中断了/);
+    expect(screen.getByText('9 字节')).toBeOnTheScreen();
+    expect(screen.getByLabelText('发送')).toBeOnTheScreen();
+    await press('移除 日志.txt');
+    expect(strip()).toBeNull();
+    expect(mockDeleted).toHaveBeenCalledWith('file:///cache/x');
+
+    f.client.upload.mockRejectedValueOnce(
+      new RiftError(404, '404 page not found'),
+    );
+    await add('选文件');
+    expect(screen.getByText(/太旧，请先更新它/)).toBeOnTheScreen();
+  });
+
+  it('makes a large picture smaller, and refuses what is too large still', async () => {
+    const f = await open();
+    mockSaved.mockResolvedValue({ uri: 'file:///cache/small' });
+    mockCamera.mockResolvedValue(
+      picked(
+        photo('大.heic', { fileSize: 9_000_000, width: 8000, height: 6000 }),
+      ),
+    );
+    await add('拍照');
+    expect(mockResize).toHaveBeenCalledWith({ width: 2600 });
+    expect(f.client.upload.mock.calls[0][2]).toEqual({
+      uri: 'file:///cache/small',
+      name: '大.jpg',
+      mime: 'image/jpeg',
+      size: 1000,
+    });
+    mockDocument.mockResolvedValue(
+      picked(
+        { uri: 'file:///cache/v', name: '录像.mp4', size: 30 << 20 },
+        { uri: 'file:///cache/e', name: '空.txt', size: 0 },
+      ),
+    );
+    await add('选文件');
+    expect(
+      screen.getByText('录像.mp4超过 20 MB 上限；空.txt是空的，不能上传'),
+    ).toBeOnTheScreen();
+    expect(f.client.upload).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes five at most and says so', async () => {
+    const f = await open();
+    mockLibrary.mockResolvedValue(
+      picked(...[1, 2, 3, 4, 5, 6].map((n) => photo(`${n}.jpg`))),
+    );
+    await add('从相册选图片');
+    expect(f.client.upload).toHaveBeenCalledTimes(5);
+    expect(screen.getByText('一条消息最多带 5 个附件')).toBeOnTheScreen();
+    await press('添加附件');
+    expect(
+      screen.getByRole('button', { name: /^拍照（一条消息最多/ }),
+    ).toBeDisabled();
+  });
+
+  it('says how to allow the camera, and does nothing when the user changes their mind', async () => {
+    const f = await open();
+    mockAllowed.mockResolvedValue({ granted: false });
+    await add('拍照');
+    expect(screen.getByText(/^没有相机权限/)).toBeOnTheScreen();
+    expect(mockCamera).not.toHaveBeenCalled();
+    mockLibrary.mockResolvedValue({ canceled: true, assets: null });
+    await add('从相册选图片');
+    expect(screen.queryByText(/^没有相机权限/)).toBeNull();
+    expect(f.client.upload).not.toHaveBeenCalled();
+  });
+
+  it('gets the photo back that was taken while Android had closed the app', async () => {
+    mockLost.mockResolvedValue(picked(photo('回来.jpg')));
+    jest.replaceProperty(require('react-native').Platform, 'OS', 'android');
+    await open();
+    expect(screen.getByText('回来.jpg')).toBeOnTheScreen();
+    jest.restoreAllMocks();
+  });
+
+  it('starts a task with files, and sends them again when the device is changed', async () => {
+    const f = await openApp({
+      devices: [dev('nA', 'mbp', true), dev('nB', 'box', true)],
+      url: '/new',
+      prep: (f) =>
+        f.client.projects.mockResolvedValue([
+          { path: '/w', name: 'w', default_name: true, init_script: '' },
+        ]),
+    });
+    mockLibrary.mockResolvedValue(picked(photo('a.jpg')));
+    await add('从相册选图片');
+    const to = () => f.client.upload.mock.calls.map((c) => c.slice(0, 2));
+    expect(to()).toEqual([['nB', '']]);
+    await press(/^设备：/);
+    await fireEvent.press(screen.getByRole('radio', { name: 'mbp' }));
+    expect(to()).toEqual([
+      ['nB', ''],
+      ['nA', ''],
+    ]);
+    // Long after, the device has thrown it away.
+    await act(async () => jest.advanceTimersByTime(0));
+    const now = Date.now();
+    jest.spyOn(Date, 'now').mockReturnValue(now + 26 * 60_000);
+    await fireEvent.press(screen.getByText('开始'));
+    expect(to()).toHaveLength(3);
+    expect(f.client.createTask).toHaveBeenCalledWith(
+      'nA',
+      expect.objectContaining({ prompt: '', attachment_ids: ['a-a.jpg'] }),
+    );
+    jest.restoreAllMocks();
+  });
+});
+
+describe('showing files', () => {
+  it('shows what a message came with, without an empty bubble, and opens it', async () => {
+    const f = await open([
+      ev({ text: '', attachments: [ref('a.png'), ref('说明.txt', 'file')] }),
+    ]);
+    expect(screen.getByLabelText('查看 a.png').props.accessibilityRole).toBe(
+      'imagebutton',
+    );
+    expect(screen.queryByText('')).toBeNull();
+    await press('查看 a.png');
+    expect(
+      within(screen.getByLabelText('附件内容')).getByText('2 KB'),
+    ).toBeOnTheScreen();
+    await press('关闭');
+    f.client.readAttachment.mockResolvedValueOnce({
+      mime: 'text/plain; charset=utf-8',
+      bytes: new TextEncoder().encode('第一行\n第二行'),
+    });
+    await press('查看 说明.txt');
+    expect(f.client.readAttachment).toHaveBeenCalledWith(
+      'nA',
+      't1',
+      'id-说明.txt',
+    );
+    expect(screen.getByText('第一行\n第二行')).toBeOnTheScreen();
+    await press('关闭');
+    f.client.readAttachment.mockRejectedValueOnce(
+      new RiftError(404, '附件不存在'),
+    );
+    await press('查看 说明.txt');
+    expect(screen.getByText('读不到附件：附件不存在')).toBeOnTheScreen();
+  });
+
+  it('shows the images a tool gave back once its step is opened', async () => {
+    await open([
+      ev({
+        type: 'tool_call',
+        tool: 'Read',
+        tool_use_id: 'u1',
+        input: { file_path: '/w/a.png' },
+      }),
+      ev({
+        type: 'tool_result',
+        tool_use_id: 'u1',
+        text: '',
+        attachments: [ref('a.png')],
+      }),
+      ev({ type: 'turn_done' }),
+    ]);
+    expect(screen.queryByLabelText('查看 a.png')).toBeNull();
+    await fireEvent.press(screen.getByText(/a\.png/));
+    expect(screen.getByLabelText('查看 a.png')).toBeOnTheScreen();
+  });
+
+  it('names the files of a queued message', async () => {
+    await open(
+      [
+        ev({
+          type: 'queue',
+          queue: [
+            { id: 'q1', text: '', created_at: '', attachments: [ref('a.png')] },
+          ],
+        }),
+      ],
+      { status: 'running' },
+    );
+    await fireEvent.press(screen.getByText(/a\.png/));
+    expect(screen.getByText('附件：a.png')).toBeOnTheScreen();
+  });
+
+  it('shows images of the project a reply holds or only names, and none from the network', async () => {
+    const f = await openInW({
+      url: '/task/nA/t1',
+      prep: (f) => {
+        f.history('nA', 't1', [
+          ev({
+            type: 'assistant_text',
+            text: '![首页](shots/home.png)\n\n另见 `shots/list.png` 和 shots/none.png\n\n![外面](https://a.dev/x.png)\n\n![成品](rift-attachment://out1)',
+          }),
+        ]);
+        f.client.readFile.mockImplementation(async (_d, _t, path) => {
+          if (path === 'shots/none.png')
+            throw new RiftError(404, '没有这个文件');
+          return {
+            path,
+            size: 1,
+            kind: 'image',
+            mime: 'image/png',
+            data: 'AAAA',
+          };
+        });
+      },
+    });
+    await act(async () =>
+      f.emit('nA', { kind: 'task', task: task('t1', 'idle') }),
+    );
+    const images = () =>
+      screen.getAllByRole('imagebutton').map((b) => b.props.accessibilityLabel);
+    expect(images()).toEqual(['查看 首页', '查看 shots/list.png', '查看 成品']);
+    expect(screen.getByText('外面')).toBeOnTheScreen();
+    // One that is not there is only named.
+    expect(screen.getAllByText(/none\.png/)).toHaveLength(1);
+    await press('查看 首页');
+    expect(screen.getByLabelText('首页')).toBeOnTheScreen();
+  });
+});

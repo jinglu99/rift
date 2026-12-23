@@ -1,11 +1,14 @@
 import type { Connection, Notice } from '@shared/notice';
+import type { Route } from '@shared/routes';
 import type {
   AccessibleDevice,
   AccountDevice,
+  AttachmentRef,
   CreateTaskRequest,
   DeleteTaskResponse,
   Device,
   Event,
+  FileContent,
   LocalAccount,
   LocalLoginRequest,
   PermissionDecisionResponse,
@@ -15,7 +18,12 @@ import type {
   WorktreeStatus,
 } from '@shared/types';
 
-import type { RiftClient } from '@/rift/client';
+import {
+  type LocalFile,
+  type RiftClient,
+  RiftError,
+  type UploadOptions,
+} from '@/rift/client';
 
 type Handlers = {
   onNotice(n: Notice): void;
@@ -60,6 +68,8 @@ export function fakeClient(devices: () => Promise<Device[]>) {
   const streams = new Map<string, Handlers>();
   // What loading a task's history gives, by "device/id": its stored events or the error it fails with.
   const histories = new Map<string, Event[] | Error>();
+  // What other requests give, by "METHOD /path": a value, an error, or what works one out.
+  const replies = new Map<string, unknown>();
   const client = {
     devices: jest.fn(devices),
     events: jest.fn(
@@ -172,6 +182,39 @@ export function fakeClient(devices: () => Promise<Device[]>) {
       (): Promise<AccessibleDevice[]> => Promise.resolve([]),
     ),
     removeDevice: jest.fn((_id: string): Promise<void> => Promise.resolve()),
+    run: jest.fn(async <T>({ method, path }: Route): Promise<T> => {
+      const got = replies.get(`${method} ${path}`);
+      if (got instanceof Error) throw got;
+      if (got === undefined) throw new RiftError(404, '404 page not found');
+      return (typeof got === 'function' ? await got() : got) as T;
+    }) as jest.Mock & RiftClient['run'],
+    upload: jest.fn(
+      (
+        _device: string,
+        _taskId: string,
+        file: LocalFile,
+        _opt?: UploadOptions,
+      ): Promise<AttachmentRef> =>
+        Promise.resolve({
+          id: `a-${file.name}`,
+          name: file.name,
+          mime: file.mime,
+          size: file.size,
+          kind: file.mime.startsWith('image/') ? 'image' : 'file',
+        }),
+    ),
+    attachment: (device: string, taskId: string, id: string) => ({
+      uri: `http://node/${device}/${taskId}/${id}`,
+      headers: { Authorization: 'Local s' },
+    }),
+    readAttachment: jest.fn(
+      (): Promise<{ mime: string; bytes: Uint8Array }> =>
+        Promise.resolve({ mime: 'text/plain', bytes: new Uint8Array() }),
+    ),
+    readFile: jest.fn(
+      (_d: string, _t: string, path: string): Promise<FileContent> =>
+        Promise.resolve({ path, size: 0, kind: 'text', text: '' }),
+    ),
   } satisfies RiftClient;
   return {
     client,
@@ -179,6 +222,8 @@ export function fakeClient(devices: () => Promise<Device[]>) {
     emit: (device: string, n: Notice) => streams.get(device)?.onNotice(n),
     connection: (device: string, c: Connection) =>
       streams.get(device)?.onConnection(c),
+    reply: (method: string, path: string, got: unknown) =>
+      replies.set(`${method} ${path}`, got),
     history: (device: string, id: string, got: Event[] | Error) =>
       histories.set(`${device}/${id}`, got),
   };

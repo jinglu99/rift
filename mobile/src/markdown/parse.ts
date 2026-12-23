@@ -1,3 +1,5 @@
+import type { PathRef } from '@shared/pathlinks';
+
 // A small Markdown reader for agent replies. The app may add only one dependency (decision 0059),
 // so this covers what agents write: headings, lists, quotes, code, tables and inline formatting.
 
@@ -6,14 +8,20 @@ export type Inline =
   | { kind: 'br' }
   | { kind: 'code'; text: string }
   | { kind: 'strong' | 'em' | 'del'; children: Inline[] }
-  // url is null when the address is not a web page; the text then shows as plain text.
-  | { kind: 'link'; url: string | null; children: Inline[] };
+  // url is null when the address, as written in raw, is not a web page; the text then shows as plain text.
+  | { kind: 'link'; url: string | null; raw: string; children: Inline[] }
+  // An image has a block of its own but in a heading or a table, where only its text shows.
+  | { kind: 'image'; url: string; alt: string }
+  // A place in the project; only withPaths makes these.
+  | { kind: 'path'; ref: PathRef; children: Inline[] };
 
 export type Block =
   | { kind: 'heading'; level: number; text: Inline[] }
   | { kind: 'para'; text: Inline[] }
   | { kind: 'code'; lang: string; text: string }
   | { kind: 'hr' }
+  // mentioned: the reply only named it, so it shows when it is there and says nothing when not.
+  | { kind: 'image'; url: string; alt: string; mentioned?: true }
   | { kind: 'quote'; blocks: Block[] }
   | { kind: 'list'; ordered: boolean; start: number; items: Block[][] }
   | { kind: 'table'; head: Inline[][]; rows: Inline[][][] };
@@ -122,8 +130,31 @@ function blocks(lines: string[]): Block[] {
       (para.length === 0 || !starts(lines[i], lines[i + 1]))
     )
       para.push(lines[i++].trim());
-    out.push({ kind: 'para', text: joinLines(para) });
+    out.push(...paragraph(joinLines(para)));
   }
+  return out;
+}
+
+// paragraph gives the images in a paragraph blocks of their own.
+function paragraph(nodes: Inline[]): Block[] {
+  const out: Block[] = [];
+  let text: Inline[] = [];
+  const flush = () => {
+    while (text[0]?.kind === 'br') text.shift();
+    while (text[text.length - 1]?.kind === 'br') text.pop();
+    const empty = text.every((n) => n.kind === 'text' && !n.text.trim());
+    if (!empty) out.push({ kind: 'para', text });
+    text = [];
+  };
+  for (const n of nodes) {
+    if (n.kind !== 'image') {
+      text.push(n);
+      continue;
+    }
+    flush();
+    out.push(n);
+  }
+  flush();
   return out;
 }
 
@@ -239,7 +270,7 @@ export function inline(src: string): Inline[] {
     if (ch === '!' && src[i + 1] === '[') {
       const l = link(src, i + 1);
       if (l) {
-        text += l.label;
+        push({ kind: 'image', url: l.url, alt: l.label });
         i = l.end;
         continue;
       }
@@ -247,7 +278,12 @@ export function inline(src: string): Inline[] {
     if (ch === '[') {
       const l = link(src, i);
       if (l) {
-        push({ kind: 'link', url: safeUrl(l.url), children: inline(l.label) });
+        push({
+          kind: 'link',
+          url: safeUrl(l.url),
+          raw: l.url,
+          children: inline(l.label),
+        });
         i = l.end;
         continue;
       }
@@ -274,7 +310,12 @@ export function inline(src: string): Inline[] {
       (i === 0 || !inAddress.test(src[i - 1]))
     ) {
       const url = trimAddress(bareAddress.exec(src.slice(i))![0]);
-      push({ kind: 'link', url, children: [{ kind: 'text', text: url }] });
+      push({
+        kind: 'link',
+        url,
+        raw: url,
+        children: [{ kind: 'text', text: url }],
+      });
       i += url.length;
       continue;
     }

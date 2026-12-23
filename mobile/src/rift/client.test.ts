@@ -1,4 +1,4 @@
-import { type Fetch, httpClient, RiftError } from './client';
+import { type Fetch, httpClient, RiftError, type UploadXhr } from './client';
 
 const reply = (status: number, body: string) =>
   jest.fn(
@@ -27,6 +27,86 @@ describe('httpClient', () => {
     await expect(c.devices()).rejects.toEqual(
       new RiftError(502, '服务端不可用'),
     );
+  });
+
+  describe('uploading', () => {
+    const setup = () => {
+      const xhr = {
+        status: 0,
+        responseText: '',
+        upload: { onprogress: null },
+        onload: null,
+        onerror: null,
+        onabort: null,
+        open: jest.fn(),
+        setRequestHeader: jest.fn(),
+        send: jest.fn(),
+        abort: jest.fn(),
+      } as unknown as jest.Mocked<UploadXhr>;
+      const c = httpClient(
+        'http://x',
+        's',
+        reply(200, ''),
+        undefined,
+        () => xhr,
+      );
+      const file = { uri: 'file:///a', name: '图 1.png', mime: '', size: 3 };
+      return { xhr, c, file };
+    };
+
+    it('sends the file itself with its name, and says how far it is', async () => {
+      const { xhr, c, file } = setup();
+      const parts: number[] = [];
+      const got = c.upload('n/A', 't1', file, {
+        onProgress: (p) => parts.push(p),
+      });
+      expect(xhr.open).toHaveBeenCalledWith(
+        'POST',
+        'http://x/v1/devices/n%2FA/v1/tasks/t1/attachments',
+      );
+      expect(xhr.setRequestHeader.mock.calls).toEqual([
+        ['Authorization', 'Local s'],
+        ['Content-Type', 'application/octet-stream'],
+        ['X-Filename', '图 1.png'],
+      ]);
+      expect(xhr.send).toHaveBeenCalledWith({ uri: 'file:///a' });
+      xhr.upload.onprogress!({ loaded: 1, total: 4 });
+      xhr.upload.onprogress!({ loaded: 1, total: 0 });
+      expect(parts).toEqual([0.25]);
+      xhr.status = 200;
+      xhr.responseText = '{"id":"a1"}';
+      xhr.onload!();
+      await expect(got).resolves.toEqual({ id: 'a1' });
+    });
+
+    it('goes ahead of a task to where the next one finds it', () => {
+      const { xhr, c, file } = setup();
+      void c.upload('nA', '', file);
+      expect(xhr.open).toHaveBeenCalledWith(
+        'POST',
+        'http://x/v1/devices/nA/v1/attachments',
+      );
+    });
+
+    it('fails with what the device says, and when it is cut off or called off', async () => {
+      const a = setup();
+      const refused = a.c.upload('nA', 't1', a.file);
+      a.xhr.status = 413;
+      a.xhr.responseText = '{"error":"图片不能超过 5 MB"}';
+      a.xhr.onload!();
+      await expect(refused).rejects.toEqual(
+        new RiftError(413, '图片不能超过 5 MB'),
+      );
+      const b = setup();
+      const cut = b.c.upload('nA', 't1', b.file);
+      b.xhr.onerror!();
+      await expect(cut).rejects.toThrow('上传中断了');
+      const d = setup();
+      const stop = new AbortController();
+      void d.c.upload('nA', 't1', d.file, { signal: stop.signal });
+      stop.abort();
+      expect(d.xhr.abort).toHaveBeenCalled();
+    });
   });
 
   it('reports a rejected secret', async () => {

@@ -165,6 +165,7 @@ describe('inline', () => {
     const link = (url: string) => ({
       kind: 'link',
       url,
+      raw: url,
       children: [{ kind: 'text', text: url }],
     });
     expect(inline('见 https://a.dev/x。还有')).toEqual([
@@ -227,11 +228,18 @@ describe('inline', () => {
       {
         kind: 'link',
         url: 'https://a.dev/x',
+        raw: 'https://a.dev/x',
         children: [{ kind: 'text', text: '文档' }],
       },
       { kind: 'text', text: ' ' },
-      { kind: 'link', url: null, children: [{ kind: 'text', text: '本地' }] },
-      { kind: 'text', text: ' 图' },
+      {
+        kind: 'link',
+        url: null,
+        raw: 'file:///etc',
+        children: [{ kind: 'text', text: '本地' }],
+      },
+      { kind: 'text', text: ' ' },
+      { kind: 'image', url: 'https://a.dev/i.png', alt: '图' },
     ]);
   });
 });

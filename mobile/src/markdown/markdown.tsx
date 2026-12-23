@@ -1,23 +1,40 @@
-import { type ReactNode, useMemo } from 'react';
-import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { attachmentId, projectImagePath } from '@shared/mdimage';
+import type { Kind, PathRef } from '@shared/pathlinks';
+import { Image, type ImageSource } from 'expo-image';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import {
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
 import { radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
+import { useMedia } from './context';
 import { type Block, type Inline, parse } from './parse';
+import { withPaths } from './paths';
 
 type Open = (url: string) => void;
 
 const openUrl: Open = (url) => void Linking.openURL(url);
 
-// Markdown renders an agent reply; only web links open, raw HTML shows as text and images as their alt text.
+// Markdown renders an agent reply; only web links and paths of the project open, raw HTML shows as text, and images come
+// from the task or its project, never from the network.
 export function Markdown(props: {
   text: string;
   // Appended to the last paragraph while the reply is still streaming.
   cursor?: string;
   open?: Open;
 }) {
-  const doc = useMemo(() => parse(props.text), [props.text]);
+  const workdir = useMedia()?.workdir;
+  const doc = useMemo(() => {
+    const doc = parse(props.text);
+    return workdir ? withPaths(doc, workdir) : doc;
+  }, [props.text, workdir]);
   const open = props.open ?? openUrl;
   return (
     <View style={styles.doc}>
@@ -31,6 +48,96 @@ export function Markdown(props: {
       ))}
       {doc.length === 0 && props.cursor ? <Text>{props.cursor}</Text> : null}
     </View>
+  );
+}
+
+// useFound looks something up now and whenever the agent may have changed it.
+function useFound<T>(
+  key: string,
+  gen: number,
+  peek: ((key: string) => T | undefined) | undefined,
+  look: ((key: string, gen: number) => Promise<T>) | undefined,
+): T | undefined {
+  const [got, setGot] = useState(() => (key ? peek?.(key) : undefined));
+  useEffect(() => {
+    if (!key || !look) return;
+    let live = true;
+    setGot(peek?.(key));
+    void look(key, gen).then((v) => {
+      if (live) setGot(v);
+    });
+    return () => {
+      live = false;
+    };
+  }, [key, gen, peek, look]);
+  return got;
+}
+
+function PathText(props: { to: PathRef; children: ReactNode }) {
+  const media = useMedia();
+  const { to } = props;
+  const open = media?.openPath;
+  const kind = useFound<Kind | null>(
+    open ? to.rel : '',
+    media?.gen ?? 0,
+    media?.exists.peek,
+    media?.exists.check,
+  );
+  if (!open || !kind || (to.dir && kind !== 'dir'))
+    return <Text>{props.children}</Text>;
+  return (
+    <Text
+      accessibilityRole="link"
+      onPress={() => open({ ...to, kind })}
+      style={styles.link}
+    >
+      {props.children}
+    </Text>
+  );
+}
+
+function Picture(props: { url: string; alt: string; mentioned?: boolean }) {
+  const c = usePalette();
+  const media = useMedia();
+  const aid = attachmentId(props.url);
+  const rel = aid || !media ? '' : projectImagePath(props.url, media.workdir);
+  const data = useFound<string | null>(
+    rel,
+    media?.gen ?? 0,
+    media?.images.peek,
+    media?.images.load,
+  );
+  const [shape, setShape] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const source: ImageSource | undefined = aid
+    ? media?.attachment(aid)
+    : data
+      ? { uri: data }
+      : undefined;
+  if (!source || failed)
+    return props.mentioned ? null : (
+      <Text style={[styles.para, { color: c.text }]}>{props.alt}</Text>
+    );
+  const name = props.alt || rel || '图片';
+  return (
+    <Pressable
+      accessibilityRole="imagebutton"
+      accessibilityLabel={`查看 ${name}`}
+      onPress={() => media?.openImage(name, source)}
+      style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1 }]}
+    >
+      <Image
+        source={source}
+        contentFit="contain"
+        contentPosition="left"
+        onError={() => setFailed(true)}
+        onLoad={({ source: s }) => setShape(s.height ? s.width / s.height : 0)}
+        style={[
+          styles.picture,
+          shape ? { aspectRatio: shape } : { height: 160 },
+        ]}
+      />
+    </Pressable>
   );
 }
 
@@ -65,6 +172,14 @@ function Spans({ nodes, open }: { nodes: Inline[]; open: Open }): ReactNode {
           <Text key={i} style={styles.del}>
             <Spans nodes={n.children} open={open} />
           </Text>
+        );
+      case 'image':
+        return n.alt;
+      case 'path':
+        return (
+          <PathText key={i} to={n.ref}>
+            <Spans nodes={n.children} open={open} />
+          </PathText>
         );
       case 'link': {
         const url = n.url;
@@ -137,6 +252,8 @@ function BlockView(props: {
           </Text>
         </ScrollView>
       );
+    case 'image':
+      return <Picture {...b} />;
     case 'hr':
       return <View style={[styles.hr, { backgroundColor: c.separator }]} />;
     case 'quote':
@@ -212,6 +329,7 @@ const styles = StyleSheet.create({
   em: { fontStyle: 'italic' },
   del: { textDecorationLine: 'line-through' },
   link: { textDecorationLine: 'underline' },
+  picture: { maxWidth: '100%', maxHeight: 420, borderRadius: radius.control },
   icode: { fontFamily: 'monospace', fontSize: 14 },
   code: { borderRadius: radius.control, flexGrow: 0 },
   codeIn: { padding: space.md },

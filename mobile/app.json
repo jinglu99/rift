@@ -28,6 +28,14 @@
     "plugins": [
       "expo-router",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "选中的图片会发给你电脑上的 Agent",
+          "cameraPermission": "拍的照片会发给你电脑上的 Agent",
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "backgroundColor": "#F9F9F6",

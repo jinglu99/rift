@@ -1,13 +1,16 @@
 import type { Connection, Notice } from '@shared/notice';
+import { type Route, routes } from '@shared/routes';
 import type {
   AccessibleDevice,
   AccountDevice,
   ArchiveTaskRequest,
+  AttachmentRef,
   CreateTaskRequest,
   DeleteTaskResponse,
   Device,
   ErrorResponse,
   Event,
+  FileContent,
   LocalAccount,
   LocalLoginRequest,
   PermissionDecisionRequest,
@@ -78,6 +81,53 @@ export type RiftClient = {
   // Mine and those shared with me, as rift-server knows them.
   accessibleDevices(): Promise<AccessibleDevice[]>;
   removeDevice(id: string): Promise<void>;
+  // Any other request, as every client words it.
+  run<T = unknown>(route: Route): Promise<T>;
+  // Sends a file of the phone to a task, or ahead of one when taskId is ''.
+  upload(
+    device: string,
+    taskId: string,
+    file: LocalFile,
+    opt?: UploadOptions,
+  ): Promise<AttachmentRef>;
+  // Where an image view finds an attachment.
+  attachment(device: string, taskId: string, id: string): ImageSource;
+  readAttachment(
+    device: string,
+    taskId: string,
+    id: string,
+  ): Promise<{ mime: string; bytes: Uint8Array }>;
+  readFile(device: string, taskId: string, path: string): Promise<FileContent>;
+};
+
+// A file on the phone, where the pickers put it.
+export type LocalFile = {
+  uri: string;
+  name: string;
+  mime: string;
+  size: number;
+};
+export type UploadOptions = {
+  // From 0 to 1.
+  onProgress?(part: number): void;
+  signal?: AbortSignal;
+};
+export type ImageSource = { uri: string; headers: Record<string, string> };
+
+// The subset of XMLHttpRequest an upload uses: fetch says nothing of how far it is.
+export type UploadXhr = {
+  status: number;
+  responseText: string;
+  upload: {
+    onprogress: ((e: { loaded: number; total: number }) => void) | null;
+  };
+  onload: (() => void) | null;
+  onerror: (() => void) | null;
+  onabort: (() => void) | null;
+  open(method: string, url: string): void;
+  setRequestHeader(name: string, value: string): void;
+  send(body: { uri: string }): void;
+  abort(): void;
 };
 
 export type StepAction = 'stop' | 'background';
@@ -108,15 +158,27 @@ export function httpClient(
   secret: string,
   doFetch: Fetch = fetch,
   makeXhr?: () => Xhr,
+  makeUpload: () => UploadXhr = () =>
+    new XMLHttpRequest() as unknown as UploadXhr,
 ): RiftClient {
+  const auth = { Authorization: `Local ${secret}` };
+  const failure = (status: number, text: string) => {
+    let msg = text.trim();
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+      msg = (parsed as ErrorResponse).error || msg;
+    } catch {}
+    return new RiftError(status, msg || `请求失败（${status}）`, parsed);
+  };
+  const unreachable = () =>
+    new RiftError(0, '连不上手机里的 Rift，请重新打开 App');
   const call = async <T>(
     method: string,
     path: string,
     body?: unknown,
   ): Promise<T> => {
-    const headers: Record<string, string> = {
-      Authorization: `Local ${secret}`,
-    };
+    const headers: Record<string, string> = { ...auth };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     let res: Response;
     try {
@@ -126,22 +188,10 @@ export function httpClient(
         body: body === undefined ? undefined : JSON.stringify(body),
       });
     } catch {
-      throw new RiftError(0, '连不上手机里的 Rift，请重新打开 App');
+      throw unreachable();
     }
     const text = await res.text();
-    if (!res.ok) {
-      let msg = text.trim();
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(text);
-        msg = (parsed as ErrorResponse).error || msg;
-      } catch {}
-      throw new RiftError(
-        res.status,
-        msg || `请求失败（${res.status}）`,
-        parsed,
-      );
-    }
+    if (!res.ok) throw failure(res.status, text);
     return (text ? JSON.parse(text) : undefined) as T;
   };
   return {
@@ -257,5 +307,51 @@ export function httpClient(
     removeDevice: async (id) => {
       await call('DELETE', `/v1/account/server/devices/${enc(id)}`);
     },
+    run: <T>({ method, path, body }: Route) => call<T>(method, path, body),
+    upload: (device, taskId, file, { onProgress, signal } = {}) =>
+      new Promise((done, fail) => {
+        const xhr = makeUpload();
+        xhr.open('POST', base + routes.attachmentUpload(device, taskId));
+        for (const [k, v] of Object.entries(auth)) xhr.setRequestHeader(k, v);
+        xhr.setRequestHeader(
+          'Content-Type',
+          file.mime || 'application/octet-stream',
+        );
+        xhr.setRequestHeader('X-Filename', file.name);
+        xhr.upload.onprogress = (e) => {
+          if (e.total > 0) onProgress?.(e.loaded / e.total);
+        };
+        xhr.onload = () => {
+          if (xhr.status < 200 || xhr.status > 299)
+            return fail(failure(xhr.status, xhr.responseText));
+          done(JSON.parse(xhr.responseText) as AttachmentRef);
+        };
+        xhr.onerror = () => fail(new RiftError(0, '上传中断了'));
+        xhr.onabort = () => fail(new RiftError(0, '已取消'));
+        signal?.addEventListener('abort', () => xhr.abort());
+        xhr.send({ uri: file.uri });
+      }),
+    attachment: (device, taskId, id) => ({
+      uri: base + routes.readAttachment(device, taskId, id).path,
+      headers: auth,
+    }),
+    readAttachment: async (device, taskId, id) => {
+      let res: Response;
+      try {
+        res = await doFetch(
+          base + routes.readAttachment(device, taskId, id).path,
+          { method: 'GET', headers: auth },
+        );
+      } catch {
+        throw unreachable();
+      }
+      if (!res.ok) throw failure(res.status, await res.text());
+      return {
+        mime: res.headers.get('Content-Type') ?? '',
+        bytes: new Uint8Array(await res.arrayBuffer()),
+      };
+    },
+    readFile: (device, taskId, path) =>
+      call<FileContent>('GET', routes.readFile(device, taskId, path).path),
   };
 }
