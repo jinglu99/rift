@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,8 +23,9 @@ var (
 	errNoDial = errors.New("没有登录")
 )
 
-// Entry is the loopback listener this device's Claude Code sends model requests to for a provider it reaches through
-// another device (decision 0107). A task's token stands in for the key, and every request resolves the route again.
+// Entry is the loopback listener every provider task's Claude Code sends its model requests to (decisions 0107, 0137):
+// the agent knows models only. A task's token stands in for the key; which provider a request goes to, and how this
+// device reaches it, is settled per request.
 type Entry struct {
 	svc    *Service
 	ln     net.Listener
@@ -32,12 +34,91 @@ type Entry struct {
 	client *http.Client
 
 	mu     sync.Mutex
-	tokens map[string]relayToken
+	tokens map[string]*taskRoute
 }
 
-// relayToken is what one token is good for: the model requests of one task, to one provider.
-type relayToken struct {
-	taskID, providerID string
+// taskRoute is what one token is good for: the model requests of one task.
+type taskRoute struct {
+	taskID string
+	// direct sends to providers this device reaches itself, through the proxies of the task's environment.
+	direct *http.Client
+
+	mu sync.Mutex
+	// current serves the models nobody picked, such as the small one Claude Code uses on its own.
+	current string
+	// picked is the provider each model of this task was picked from.
+	picked map[string]string
+}
+
+// Switch makes model of provider providerID the task's; requests still under way with an earlier model keep its provider.
+func (t *taskRoute) Switch(providerID, model string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.current = providerID
+	if model != "" {
+		t.picked[model] = providerID
+	}
+}
+
+// mixed says whether the task has had models of more than one provider.
+func (t *taskRoute) mixed() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, id := range t.picked {
+		if id != t.current {
+			return true
+		}
+	}
+	return false
+}
+
+// maxTrouble bounds how much of an error answer is read.
+const maxTrouble = 64 << 10
+
+// ask sends body with send. Claude Code leaves out what an earlier model thought once the model is another one, and
+// some providers refuse a turn that began with thinking and goes on without: such a request goes again with thinking
+// off. The next turn starts afresh.
+func (t *taskRoute) ask(body []byte, send func([]byte) (*http.Response, error)) (*http.Response, error) {
+	resp, err := send(body)
+	if err != nil || resp.StatusCode != http.StatusBadRequest || !t.mixed() {
+		return resp, err
+	}
+	said, _ := io.ReadAll(io.LimitReader(resp.Body, maxTrouble))
+	_ = resp.Body.Close()
+	resp.Body = io.NopCloser(bytes.NewReader(said))
+	if !bytes.Contains(bytes.ToLower(said), []byte("thinking")) {
+		return resp, nil
+	}
+	plain, ok := withoutThinking(body)
+	if !ok {
+		return resp, nil
+	}
+	return send(plain)
+}
+
+// withoutThinking is a Messages request with thinking off; false when it asks for none.
+func withoutThinking(body []byte) ([]byte, bool) {
+	var q map[string]json.RawMessage
+	var th struct {
+		Type string `json:"type"`
+	}
+	if json.Unmarshal(body, &q) != nil || json.Unmarshal(q["thinking"], &th) != nil || th.Type == "disabled" {
+		return nil, false
+	}
+	q["thinking"] = json.RawMessage(`{"type":"disabled"}`)
+	// Its edits are about thinking blocks, which providers take only with thinking on.
+	delete(q, "context_management")
+	b, err := json.Marshal(q)
+	return b, err == nil
+}
+
+func (t *taskRoute) providerOf(model string) string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if id := t.picked[model]; id != "" {
+		return id
+	}
+	return t.current
 }
 
 // OpenEntry starts the loopback entry on a random port; it stays up whatever the login state.
@@ -46,7 +127,7 @@ func (s *Service) OpenEntry() (*Entry, error) {
 	if err != nil {
 		return nil, fmt.Errorf("listen on loopback for the provider entry: %w", err)
 	}
-	e := &Entry{svc: s, ln: ln, url: "http://" + ln.Addr().String(), tokens: map[string]relayToken{}}
+	e := &Entry{svc: s, ln: ln, url: "http://" + ln.Addr().String(), tokens: map[string]*taskRoute{}}
 	e.client = &http.Client{Transport: e}
 	e.srv = &http.Server{Handler: e, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
@@ -65,21 +146,27 @@ func (e *Entry) URL() string { return e.url }
 
 func (e *Entry) Close() error {
 	e.mu.Lock()
-	e.tokens = map[string]relayToken{}
+	e.tokens = map[string]*taskRoute{}
 	e.mu.Unlock()
 	return e.srv.Close()
 }
 
-// forTask issues a task its token and the environment that points Claude Code at the entry.
-func (e *Entry) forTask(taskID, providerID string) ([]string, func()) {
+// forTask issues a task its token and the environment that points Claude Code at the entry; base is the environment
+// the task's agent starts with.
+func (e *Entry) forTask(taskID, providerID string, base []string) ([]string, *taskRoute, func()) {
 	tok := randHex(32)
+	client, bypass := proxied(e.svc.prober().client, base)
+	t := &taskRoute{taskID: taskID, direct: client, current: providerID, picked: map[string]string{}}
 	e.mu.Lock()
-	e.tokens[tok] = relayToken{taskID: taskID, providerID: providerID}
+	e.tokens[tok] = t
 	e.mu.Unlock()
-	return []string{"ANTHROPIC_BASE_URL=" + e.url, "ANTHROPIC_API_KEY=" + tok}, func() {
+	return append([]string{"ANTHROPIC_BASE_URL=" + e.url, "ANTHROPIC_API_KEY=" + tok}, bypass...), t, func() {
 		e.mu.Lock()
 		delete(e.tokens, tok)
 		e.mu.Unlock()
+		if len(bypass) > 0 {
+			client.CloseIdleConnections()
+		}
 	}
 }
 
@@ -115,16 +202,27 @@ func (e *Entry) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		anthropicReply(w, http.StatusUnauthorized, "authentication_error", "令牌无效，请重新发送这条消息")
 		return
 	}
-	l, err := e.svc.Launch(r.Context(), "", t.providerID)
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRelayBody))
+	if err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			anthropicReply(w, http.StatusRequestEntityTooLarge, "request_too_large", errTooBig.Msg)
+		}
+		return
+	}
+	var asked struct {
+		Model string `json:"model"`
+	}
+	_ = json.Unmarshal(body, &asked)
+	providerID := t.providerOf(asked.Model)
+	l, err := e.svc.reach(r.Context(), providerID)
 	stop := ""
 	switch {
 	case err == nil && l.Mode == protocol.RouteVia:
-		stop = e.forward(w, r, l, t)
-	case l.Mode == protocol.RouteDirect:
-		// Next message starts the process again, on the route there is now, once it has what it needs.
-		stop = "这台设备已改为本机直连，请重新发送"
-		anthropicReply(w, http.StatusConflict, "invalid_request_error", stop)
-	case err != nil:
+		stop = e.forward(w, r, l, t, body)
+	case err == nil:
+		e.send(w, r, l, t, body)
+	default:
 		// The provider is gone, switched off or out of reach for good: the process cannot be answered any more, so it ends.
 		// rift-server or the key file being out of reach says nothing about the route, so there the process stays.
 		var se *ServiceError
@@ -132,7 +230,7 @@ func (e *Entry) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			stop = se.Msg
 			anthropicReply(w, se.Status, "invalid_request_error", stop)
 		} else {
-			log.Printf("providers: relay route of %s refused: %v", t.providerID, err)
+			log.Printf("providers: route of %s refused: %v", providerID, err)
 			anthropicReply(w, http.StatusBadGateway, "api_error", "暂时连不上服务端，请稍后再试")
 		}
 	}
@@ -143,25 +241,25 @@ func (e *Entry) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // forward sends the request to the forwarding device's relay and streams the answer back; it returns why the task's
 // process has to end, or "" when the task can go on.
-func (e *Entry) forward(w http.ResponseWriter, r *http.Request, l Launch, t relayToken) string {
-	target := fmt.Sprintf("https://%s:%d/v1/provider-relay/%s%s", l.ViaDeviceID, protocol.Port, url.PathEscape(t.providerID), r.URL.Path)
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, target, http.MaxBytesReader(w, r.Body, maxRelayBody))
-	if err != nil {
-		anthropicReply(w, http.StatusBadGateway, "api_error", "这台设备没法把这个请求转出去")
-		return ""
+func (e *Entry) forward(w http.ResponseWriter, r *http.Request, l Launch, t *taskRoute, body []byte) string {
+	target := fmt.Sprintf("https://%s:%d/v1/provider-relay/%s%s", l.ViaDeviceID, protocol.Port, url.PathEscape(l.Provider.ID), r.URL.Path)
+	if r.URL.RawQuery != "" {
+		target += "?" + r.URL.RawQuery
 	}
-	req.ContentLength = r.ContentLength
-	for k, v := range r.Header {
-		if relayRequestHeader(k) {
-			req.Header[k] = v
+	resp, err := t.ask(body, func(body []byte) (*http.Response, error) {
+		req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, target, bytes.NewReader(body))
+		if err != nil {
+			return nil, err
 		}
-	}
-	resp, err := e.client.Do(req)
+		for k, v := range r.Header {
+			if relayRequestHeader(k) {
+				req.Header[k] = v
+			}
+		}
+		return e.client.Do(req)
+	})
 	if err != nil {
-		var tooBig *http.MaxBytesError
 		switch {
-		case errors.As(err, &tooBig):
-			anthropicReply(w, http.StatusRequestEntityTooLarge, "request_too_large", "请求太大，最多 32 MB")
 		case errors.Is(err, errNoDial):
 			anthropicReply(w, http.StatusServiceUnavailable, "invalid_request_error", ErrNotLoggedIn.Error())
 			return ErrNotLoggedIn.Error()
@@ -177,14 +275,24 @@ func (e *Entry) forward(w http.ResponseWriter, r *http.Request, l Launch, t rela
 		e.peerTrouble(w, resp, e.name(l.ViaDeviceID))
 		return ""
 	}
-	for k, v := range resp.Header {
-		if relayResponseHeader(k) {
-			w.Header()[k] = v
-		}
-	}
-	w.WriteHeader(resp.StatusCode)
-	stream(w, resp.Body)
+	answer(w, resp)
 	return ""
+}
+
+// send answers from a provider this device reaches itself, with its key in place of the task's token.
+func (e *Entry) send(w http.ResponseWriter, r *http.Request, l Launch, t *taskRoute, body []byte) {
+	resp, err := t.ask(body, func(body []byte) (*http.Response, error) {
+		return toProvider(r, t.direct, l.Provider, l.key, r.URL.Path, bytes.NewReader(body), int64(len(body)))
+	})
+	if err != nil {
+		if r.Context().Err() == nil {
+			log.Printf("providers: request to %s failed: %v", l.Provider.ID, err)
+		}
+		anthropicReply(w, http.StatusBadGateway, "api_error", "这台设备连不上模型供应商「"+l.Provider.Name+"」")
+		return
+	}
+	defer resp.Body.Close()
+	answer(w, resp)
 }
 
 // statusOverloaded is Anthropic's own status for a server that cannot take the request right now.
@@ -199,9 +307,20 @@ func (e *Entry) name(deviceID string) string {
 	return deviceID
 }
 
-// peerTrouble turns the forwarding device's own refusal into Anthropic's error shape, keeping its words.
+// peerTrouble passes on what the provider said through the forwarding device, and turns that device's own refusal into
+// Anthropic's error shape, keeping its words.
 func (e *Entry) peerTrouble(w http.ResponseWriter, resp *http.Response, device string) {
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, maxTrouble))
+	var theirs struct {
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(body, &theirs) == nil && theirs.Error.Message != "" {
+		resp.Body = io.NopCloser(bytes.NewReader(body))
+		answer(w, resp)
+		return
+	}
 	var ours protocol.ErrorResponse
 	if json.Unmarshal(body, &ours) == nil && ours.Error != "" {
 		anthropicReply(w, resp.StatusCode, "invalid_request_error", ours.Error)

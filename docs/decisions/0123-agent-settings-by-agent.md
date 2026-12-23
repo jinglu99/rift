@@ -1,6 +1,6 @@
 # 0123 对话时直接选 Agent 和模型，设置按 Agent 归拢
 
-> 日期：2026-12-18 ｜ 状态：生效 ｜ 级别：重要（推翻 0090、删除服务端数据，负责人 2026-12-18 在设计文档里确认）｜ 来源：设计 `.artideck/artifacts/document/agent-settings-by-agent/doc.xml`（指针 `docs/artideck/specs/2026-12-18-agent-settings-by-agent-design.md`），画板 `artboard/agent-settings`（取代 0090；部分取代 0082 的“Agent 设备”按钮、0114 第 4 条和 0116 的 `host_extensions`）
+> 日期：2026-12-18 ｜ 状态：生效 ｜ 级别：重要（推翻 0090、删除服务端数据，负责人 2026-12-18 在设计文档里确认）｜ 来源：设计 `.artideck/artifacts/document/agent-settings-by-agent/doc.xml`（指针 `docs/artideck/specs/2026-12-18-agent-settings-by-agent-design.md`），画板 `artboard/agent-settings`（取代 0090；部分取代 0082 的“Agent 设备”按钮、0114 第 4 条和 0116 的 `host_extensions`） ｜ 第 3 条的“换额度要新开任务”被 [0137](0137-unified-model-entry.md) 修改
 
 ## 背景
 

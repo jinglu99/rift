@@ -113,14 +113,3 @@ func Resolve(p protocol.ProviderConfig, routes []protocol.ProviderDeviceRoute, d
 }
 
 var ErrNoKey = errors.New("这台设备还没有填写这个供应商的密钥")
-
-// Env is the extra environment for Claude Code to talk to p directly from this device; only ever for non-OAuth runs.
-func Env(p protocol.ProviderConfig, key string) ([]string, error) {
-	if key == "" {
-		if p.Kind != protocol.ProviderLocal {
-			return nil, ErrNoKey
-		}
-		key = localPlaceholderKey
-	}
-	return []string{"ANTHROPIC_BASE_URL=" + strings.TrimSpace(p.BaseURL), "ANTHROPIC_API_KEY=" + key}, nil
-}

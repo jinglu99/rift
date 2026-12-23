@@ -63,7 +63,7 @@ func newProviderRig(t *testing.T) *providerRig {
 		// fail is what the provider lookup answers instead of a route, as riftd does for a route that is off.
 		fail: map[string]error{"p_off": errors.New("这台设备已关闭这个模型供应商")}}
 	r.env = setup(t, r.local, &specAdapter{kind: protocol.AgentAntigravity})
-	r.opt.Provider = func(_ context.Context, taskID, id string) (ProviderRoute, error) {
+	r.opt.Provider = func(_ context.Context, taskID, id string, _ []string) (ProviderRoute, error) {
 		if err := r.fail[id]; err != nil {
 			return ProviderRoute{}, err
 		}

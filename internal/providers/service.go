@@ -65,6 +65,9 @@ type Service struct {
 	mu     sync.Mutex
 	cache  protocol.ProvidersResponse
 	cached bool
+	// readAt is when cache was last asked for; refreshing is set while reach asks in the background.
+	readAt     time.Time
+	refreshing bool
 	// keyOnce makes the in-memory record for a service that was given none.
 	keyOnce sync.Once
 	// lastTry is when a push last failed, per provider and device.
@@ -83,10 +86,14 @@ type Launch struct {
 	Mode     protocol.RouteMode
 	// ViaDeviceID forwards the model requests when Mode is via.
 	ViaDeviceID string
-	// Env is the environment for the task's Claude Code: set when Mode is direct, and for via once a task is named.
+	// Env is the environment for the task's Claude Code, once a task is named.
 	Env []string
-	// Release gives back what Env borrowed for one task, its relay token; nil when there is none.
+	// Switch makes a model of a provider, this one or another, the task's from its next model request on.
+	Switch func(providerID, model string)
+	// Release gives back what Env borrowed for one task, its token; nil when there is none.
 	Release func()
+	// key is what this device sends the provider when Mode is direct.
+	key string
 }
 
 func (s *Service) account() (Backend, string, []string, error) {
@@ -108,6 +115,7 @@ func (s *Service) fetch(ctx context.Context, b Backend) (protocol.ProvidersRespo
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.readAt = time.Now()
 	if err == nil {
 		s.cache, s.cached = resp, true
 		if err := s.reconcileKeys(resp); err != nil {
@@ -456,10 +464,11 @@ func (s *Service) setRoute(ctx context.Context, b Backend, r protocol.ProviderDe
 	return b.PutProviderRoute(ctx, r)
 }
 
-// Launch resolves how a task on this device reaches provider id right now. Given a task, a via route also carries what
-// that task's process needs: the loopback entry's address and a token standing in for the key, ours until Release.
-func (s *Service) Launch(ctx context.Context, taskID, id string) (Launch, error) {
-	b, self, own, err := s.account()
+// Launch resolves how this device reaches provider id right now. Given a task it also carries what that task's process
+// needs: the loopback entry's address and a token standing in for the key, good until Release. base is the environment
+// the process starts with, for the proxies in it.
+func (s *Service) Launch(ctx context.Context, taskID, id string, base []string) (Launch, error) {
+	b, _, _, err := s.account()
 	if err != nil {
 		return Launch{}, err
 	}
@@ -467,7 +476,27 @@ func (s *Service) Launch(ctx context.Context, taskID, id string) (Launch, error)
 	if err != nil {
 		return Launch{}, err
 	}
-	// The mode goes back with a failure too: a process started on one route has to end once the route is another.
+	l, err := s.route(p, routes)
+	if err != nil || taskID == "" {
+		return l, err
+	}
+	s.mu.Lock()
+	entry := s.entry
+	s.mu.Unlock()
+	if entry == nil {
+		return Launch{}, errNoEntry
+	}
+	env, t, release := entry.forTask(taskID, p.ID, base)
+	l.Env, l.Switch, l.Release = env, t.Switch, release
+	return l, nil
+}
+
+// route is how this device reaches p now. The mode goes back with a failure too.
+func (s *Service) route(p protocol.ProviderConfig, routes []protocol.ProviderDeviceRoute) (Launch, error) {
+	_, self, own, err := s.account()
+	if err != nil {
+		return Launch{}, err
+	}
 	st := Resolve(p, routes, self)
 	l := Launch{Provider: p, Mode: st.Mode, ViaDeviceID: st.ViaDeviceID}
 	switch st.Mode {
@@ -477,35 +506,62 @@ func (s *Service) Launch(ctx context.Context, taskID, id string) (Launch, error)
 		if ok, reason := ready(p, st, self, own, false); !ok {
 			return l, &ServiceError{409, reason}
 		}
-		if taskID == "" {
-			return Launch{Provider: p, Mode: st.Mode, ViaDeviceID: st.ViaDeviceID}, nil
-		}
-		s.mu.Lock()
-		entry := s.entry
-		s.mu.Unlock()
-		if entry == nil {
-			return Launch{}, errNoEntry
-		}
-		env, release := entry.forTask(taskID, p.ID)
-		return Launch{Provider: p, Mode: st.Mode, ViaDeviceID: st.ViaDeviceID, Env: env, Release: release}, nil
+		return l, nil
 	}
-	env, err := s.directEnv(p)
-	if err != nil {
-		return l, err
-	}
-	l.Env = env
-	return l, nil
+	l.key, err = s.directKey(p)
+	return l, err
 }
 
-func (s *Service) directEnv(p protocol.ProviderConfig) ([]string, error) {
+// routeFresh is how long a direct route is used as last read before it is read again.
+const routeFresh = 30 * time.Second
+
+// reach is route for one model request. A provider this device reaches itself does not wait for rift-server: the last
+// copy serves, and is read again in the background.
+func (s *Service) reach(ctx context.Context, id string) (Launch, error) {
+	b, _, _, err := s.account()
+	if err != nil {
+		return Launch{}, err
+	}
+	s.mu.Lock()
+	resp, cached := s.cache, s.cached
+	refresh := cached && !s.refreshing && time.Since(s.readAt) > routeFresh
+	if refresh {
+		s.refreshing = true
+	}
+	s.mu.Unlock()
+	if refresh {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), routeFresh)
+			defer cancel()
+			_, _, _ = s.fetch(ctx, b)
+			s.mu.Lock()
+			s.refreshing = false
+			s.mu.Unlock()
+		}()
+	}
+	if at := slices.IndexFunc(resp.Providers, func(p protocol.ProviderConfig) bool { return p.ID == id }); cached && at >= 0 {
+		if l, err := s.route(resp.Providers[at], resp.Routes); err == nil && l.Mode == protocol.RouteDirect {
+			return l, nil
+		}
+	}
+	return s.Launch(ctx, "", id, nil)
+}
+
+func (s *Service) directKey(p protocol.ProviderConfig) (string, error) {
 	k, _, err := s.Secrets.Get(p.ID)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	if p.Kind == protocol.ProviderAnthropic && !current(k, p) {
-		return nil, &ServiceError{http.StatusConflict, missingKey(p)}
+		return "", &ServiceError{http.StatusConflict, missingKey(p)}
 	}
-	return Env(p, k.Value)
+	if k.Value == "" {
+		if p.Kind != protocol.ProviderLocal {
+			return "", ErrNoKey
+		}
+		return localPlaceholderKey, nil
+	}
+	return k.Value, nil
 }
 
 func randHex(n int) string {

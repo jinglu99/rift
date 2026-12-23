@@ -197,7 +197,7 @@ func TestSavingAKeyMakesItTheAccountVersion(t *testing.T) {
 	if has, ready, reason := seen(t, a, id); has || ready || reason != waitingForKey {
 		t.Fatalf("A with an old key: has=%v ready=%v %q", has, ready, reason)
 	}
-	l, err := a.Launch(ctx, "", id)
+	l, err := a.Launch(ctx, "", id, nil)
 	if err == nil || l.Mode != protocol.RouteDirect {
 		t.Fatalf("A launched on an old key: %+v %v", l, err)
 	}
@@ -238,7 +238,7 @@ func TestStaleKeyIsNotUsedUntilTheNewOneArrives(t *testing.T) {
 	if has, ready, reason := seen(t, b, id); has || ready || reason != waitingForKey {
 		t.Fatalf("B with a stale key: has=%v ready=%v %q", has, ready, reason)
 	}
-	if _, err := b.Launch(ctx, "", id); err == nil {
+	if _, err := b.Launch(ctx, "", id, nil); err == nil {
 		t.Fatal("B launched on a stale key")
 	}
 	n.set(func(n *keyNet) { n.down["dev_b"] = false })
@@ -593,8 +593,8 @@ func TestLegacyKeysCountAsCurrent(t *testing.T) {
 	if err := os.WriteFile(a.Secrets.path, []byte(`{"keys":{"p_old":"sk-legacy"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	l, err := a.Launch(ctx, "", "p_old")
-	if err != nil || l.Mode != protocol.RouteDirect || !strings.Contains(strings.Join(l.Env, " "), "ANTHROPIC_API_KEY=sk-legacy") {
+	l, err := a.Launch(ctx, "", "p_old", nil)
+	if err != nil || l.Mode != protocol.RouteDirect || l.key != "sk-legacy" {
 		t.Fatalf("launch with a legacy key = %+v %v", l, err)
 	}
 	if k, _, _ := NewSecrets(a.Secrets.path).Get("p_old"); k != (Key{Value: "sk-legacy", BaseURL: gateway.BaseURL}) {

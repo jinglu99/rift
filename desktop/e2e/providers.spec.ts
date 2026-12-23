@@ -3,6 +3,7 @@ import {
   launch,
   openNewTask,
   openSettings,
+  riftdCall,
   type Rig,
   startFakeAnthropic,
 } from './launch';
@@ -192,6 +193,66 @@ test('add a model provider with fetched models and a test, then run a new task o
     section.getByRole('button', { name: '添加供应商' }),
   ).toBeVisible();
   await expect(saved).toHaveCount(0);
+});
+
+test('a task moves to a model of another provider and keeps its conversation', async () => {
+  const [glm, ds] = await Promise.all([
+    startFakeAnthropic('sk-glm'),
+    startFakeAnthropic('sk-ds'),
+  ]);
+  stops.push(glm.stop, ds.stop);
+  const r = await launch();
+  rig = r;
+  const { page } = r;
+  await expect(page.getByText('要做什么？')).toBeVisible();
+  const add = async (
+    name: string,
+    url: string,
+    api_key: string,
+    id: string,
+  ) => {
+    const made = await riftdCall(r.socket, 'POST', '/v1/providers', {
+      kind: 'api_anthropic',
+      name,
+      base_url: url,
+      models: [{ id }],
+      api_key,
+    });
+    expect(made.status).toBe(200);
+    return (made.data as { provider: { id: string } }).provider.id;
+  };
+  const from = await add('智谱', glm.url, 'sk-glm', 'claude-sonnet-fake');
+  await add('DeepSeek', ds.url, 'sk-ds', 'claude-opus-fake');
+  const made = await riftdCall(r.socket, 'POST', '/v1/tasks', {
+    workdir: r.workdir,
+    agent: 'claude-code',
+    permission_mode: 'ask',
+    prompt: '换供应商',
+    client_msg_id: 'switch1',
+    provider_id: from,
+    model: 'claude-sonnet-fake',
+  });
+  expect(made.status).toBe(200);
+  // A new window reads the providers made behind its back.
+  await page.reload();
+  await page
+    .getByRole('navigation', { name: '任务' })
+    .getByText('换供应商')
+    .click();
+  await expect(page.locator('.say').last()).toContainText('收到：换供应商');
+
+  const picker = page.getByRole('button', { name: 'Agent 和模型' });
+  await expect(picker).toContainText('智谱');
+  await picker.click();
+  await page
+    .getByRole('group', { name: 'DeepSeek' })
+    .getByRole('menuitemradio', { name: 'claude-opus-fake' })
+    .click();
+  await expect(picker).toContainText('claude-opus-fake · DeepSeek');
+  await page.getByLabel('消息').fill('[[apimessage]]');
+  await page.getByLabel('消息').press('Enter');
+  await expect(page.locator('.say').last()).toContainText('模型请求：200');
+  await expect(page.getByText('收到：换供应商')).toBeVisible();
 });
 
 test('a local model without a key lists its models with the placeholder key', async () => {

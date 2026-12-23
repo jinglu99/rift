@@ -432,6 +432,15 @@ describe('routes', () => {
       routes.worktreeStatus('n/1', 't 1'),
       { method: 'GET', path: `${T}/worktree-status` },
     ],
+    [
+      'a model of another provider',
+      routes.setProvider('n/1', 't 1', 'p_2', 'm'),
+      {
+        method: 'PUT',
+        path: `${T}/provider`,
+        body: { provider_id: 'p_2', model: 'm' },
+      },
+    ],
     ['one task', routes.task('n/1', 't 1'), { method: 'GET', path: T }],
     [
       'the branch a task is on',

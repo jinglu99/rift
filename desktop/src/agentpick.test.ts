@@ -296,8 +296,18 @@ describe('task page', () => {
 
   it.each<[string, ModelPick, boolean, string]>([
     ['same quota', pick({ model: 'haiku' }), true, ''],
-    ['other device', pick({ host: 'd_astra' }), false, '换额度要新开任务'],
-    ['provider', pick({ provider_id: 'p_api' }), false, '换额度要新开任务'],
+    [
+      'other device',
+      pick({ host: 'd_astra' }),
+      false,
+      '换到别的设备上的账号，要新开任务',
+    ],
+    [
+      'login to provider',
+      pick({ provider_id: 'p_api' }),
+      false,
+      '登录的账号和模型供应商之间切换，要新开任务',
+    ],
     [
       'other agent',
       pick({ agent: 'agy', model: 'g' }),
@@ -306,6 +316,14 @@ describe('task page', () => {
     ],
   ])('%s', (_n, p, ok, note) => {
     expect(taskSwitch(task, p)).toEqual({ ok, note });
+  });
+
+  it('moves between model providers, but not back to a login', () => {
+    const glm = { ...task, provider_id: 'p_glm', model: 'glm-5' } as Task;
+    const to = (p: ModelPick) => taskSwitch(glm, p).ok;
+    expect(to(pick({ provider_id: 'p_ds', model: 'deepseek-4' }))).toBe(true);
+    expect(to(pick({ provider_id: 'p_glm', model: 'glm-6' }))).toBe(true);
+    expect(to(pick({ model: 'opus' }))).toBe(false);
   });
 });
 

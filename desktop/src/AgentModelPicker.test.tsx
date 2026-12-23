@@ -71,12 +71,12 @@ describe('ModelMenuBody', () => {
     const html = render({
       check: (p) =>
         p.host
-          ? { ok: false, note: '换额度要新开任务' }
+          ? { ok: false, note: '换到别的设备上的账号，要新开任务' }
           : { ok: true, note: '' },
       state: { agent: 'claude-code', open: { 'login:d_astra': true }, pending },
       onNewTask: () => {},
     });
-    expect(html).toContain('title="换额度要新开任务"');
+    expect(html).toContain('title="换到别的设备上的账号，要新开任务"');
     expect(html).toContain('am-model off');
     expect(html).toContain('用「Claude Code · opus · Astra」新开任务');
   });

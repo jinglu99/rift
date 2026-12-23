@@ -272,6 +272,16 @@ export const routes = {
         })
       : r('POST', `${taskPath(device, id)}/unarchive`),
   task: (device: unknown, id: unknown) => r('GET', taskPath(device, id)),
+  setProvider: (
+    device: unknown,
+    id: unknown,
+    provider_id: unknown,
+    model: unknown,
+  ) =>
+    r('PUT', `${taskPath(device, id)}/provider`, {
+      provider_id: s(provider_id),
+      model: s(model),
+    }),
   taskGit: (device: unknown, id: unknown) =>
     r('GET', `${taskPath(device, id)}/git`),
   worktreeStatus: (device: unknown, id: unknown) =>

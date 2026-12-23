@@ -1176,6 +1176,26 @@ export function TaskView(props: {
     }
   };
 
+  const switchModel = async (p: ModelPick) => {
+    if (p.provider_id !== (task.provider_id ?? '')) {
+      const r = await window.rift.setProvider(
+        task.device,
+        task.id,
+        p.provider_id,
+        p.model,
+      );
+      // Only a riftd from before decision 0137 lacks the route.
+      return !r.ok && r.status === 404
+        ? {
+            ok: false,
+            error: '这台设备上的 Rift 版本太旧，更新后才能在对话中换供应商。',
+          }
+        : r;
+    }
+    if (p.model === (task.model ?? '')) return null;
+    return window.rift.setModel(task.device, task.id, p.model);
+  };
+
   const respond = (
     decision: 'allow' | 'deny',
     extra: {
@@ -1716,17 +1736,7 @@ export function TaskView(props: {
                             title={pickLabel(current, place)}
                             disabled={disabled}
                             check={(p) => switchTo(task, p)}
-                            onPick={(p) =>
-                              void run(() =>
-                                p.model !== (task.model ?? '')
-                                  ? window.rift.setModel(
-                                      task.device,
-                                      task.id,
-                                      p.model,
-                                    )
-                                  : Promise.resolve(null),
-                              )
-                            }
+                            onPick={(p) => void run(() => switchModel(p))}
                             onEffort={(e) =>
                               takesEffort(task.agent) &&
                               void run(() =>

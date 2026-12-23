@@ -90,7 +90,8 @@ type Options struct {
 	SelfDeviceID func() string
 	// Provider resolves how this device reaches a model provider now, for one task when taskID is given; nil means
 	// providers are unavailable (logged out).
-	Provider func(ctx context.Context, taskID, providerID string) (ProviderRoute, error)
+	// env is the environment the task's agent starts with.
+	Provider func(ctx context.Context, taskID, providerID string, env []string) (ProviderRoute, error)
 	// Extensions supplies the skills and MCP servers local tasks load; nil leaves the agents' own setup alone.
 	Extensions Extensions
 }
@@ -100,6 +101,9 @@ type Options struct {
 type ProviderRoute struct {
 	ViaDeviceID string
 	Env         []string
+	// Switch makes a model of a provider the running task's from its next model request on; the agent does not notice
+	// that the provider is another one (decision 0137).
+	Switch func(providerID, model string)
 	// Release gives back what Env borrowed for this task, its relay token; nil when there is none. Called once its process is gone.
 	Release func()
 }
@@ -188,6 +192,8 @@ type task struct {
 	toolToken string
 	// forking is set while the agent runs from a fork's copied conversation that no turn has finished in yet.
 	forking bool
+	// switchTo is how the running process gets a model of another provider; nil when it uses none.
+	switchTo func(providerID, model string)
 	// extRoots are the skill folders the running agent loaded, open to its read-only tools.
 	extRoots []string
 	// forkInit is set on a fork in a new worktree until its first message: the project's init script runs before it.
@@ -853,7 +859,7 @@ func (m *Manager) providerUsable(ctx context.Context, by Creator, kind protocol.
 	case m.opt.Provider == nil:
 		return &UserError{"这台设备还没有登录，不能使用模型供应商"}
 	}
-	if _, err := m.opt.Provider(ctx, "", providerID); err != nil {
+	if _, err := m.opt.Provider(ctx, "", providerID, nil); err != nil {
 		return &UserError{err.Error()}
 	}
 	return nil
@@ -877,17 +883,26 @@ func (m *Manager) spec(ctx context.Context, t *task, resume bool) (agent.Session
 		}
 		spec.BaseEnv = baseEnv
 	}
+	t.switchTo = nil
 	if t.t.ProviderID == "" {
 		return spec, nothing, nil
 	}
 	if m.opt.Provider == nil {
 		return spec, nothing, errors.New("这台设备还没有登录，不能使用模型供应商")
 	}
-	route, err := m.opt.Provider(ctx, t.t.ID, t.t.ProviderID)
+	env := spec.BaseEnv
+	if env == nil {
+		env = os.Environ()
+	}
+	route, err := m.opt.Provider(ctx, t.t.ID, t.t.ProviderID, env)
 	if err != nil {
 		return spec, nothing, err
 	}
 	spec.Env, spec.CustomProvider = route.Env, true
+	if route.Switch != nil {
+		route.Switch(t.t.ProviderID, t.t.Model)
+		t.switchTo = route.Switch
+	}
 	if route.Release == nil {
 		return spec, nothing, nil
 	}
@@ -1686,6 +1701,62 @@ func (m *Manager) SetModel(ctx context.Context, id, model string) (protocol.Task
 		return t.t, nil
 	}
 	t.t.Model = model
+	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventModel, Model: model}); err != nil {
+		return protocol.Task{}, err
+	}
+	if err := m.saveTask(ctx, t); err != nil {
+		return protocol.Task{}, err
+	}
+	return t.t, nil
+}
+
+// SetProvider switches the task to a model of another provider. A running process goes on as it is: the loopback entry
+// sends its model requests elsewhere, so the turn, the conversation and background work are kept (decision 0137).
+func (m *Manager) SetProvider(ctx context.Context, id, providerID, model string) (protocol.Task, error) {
+	providerID, model = strings.TrimSpace(providerID), strings.TrimSpace(model)
+	if providerID == "" || model == "" || len(model) > 200 {
+		return protocol.Task{}, &UserError{"请选择一个供应商的模型"}
+	}
+	t, err := m.lock(id)
+	if err != nil {
+		return protocol.Task{}, err
+	}
+	was, sess, switchTo := t.t, t.sess, t.switchTo
+	t.mu.Unlock()
+	switch {
+	case was.ProviderID == providerID:
+		return m.SetModel(ctx, id, model)
+	case was.ProviderID == "":
+		return protocol.Task{}, &UserError{"用登录账号的任务不能换到模型供应商，请新开任务"}
+	case was.AgentDeviceID != "":
+		return protocol.Task{}, &UserError{"这个任务用的是旧的借用方式，请新建一个任务"}
+	}
+	if err := m.providerUsable(ctx, Creator{UserID: was.CreatedBy}, was.Agent, providerID); err != nil {
+		return protocol.Task{}, err
+	}
+	if sess != nil {
+		mc, ok := sess.(agent.ModelController)
+		if !ok || switchTo == nil {
+			return protocol.Task{}, &UserError{"这个 Agent 不支持在对话中切换模型"}
+		}
+		// The entry learns the model first: the agent may ask for it as soon as it is told.
+		switchTo(providerID, model)
+		stepCtx, cancel := context.WithTimeout(ctx, m.opt.StepTimeout)
+		err := mc.SetModel(stepCtx, model)
+		cancel()
+		if err != nil {
+			switchTo(was.ProviderID, was.Model)
+			return protocol.Task{}, stepErr(err)
+		}
+	}
+	if err := t.lock(); err != nil {
+		return protocol.Task{}, err
+	}
+	defer t.mu.Unlock()
+	if t.sess != nil && t.sess != sess {
+		return protocol.Task{}, &ConflictError{Msg: "这个任务刚刚重新启动，请再选一次模型"}
+	}
+	t.t.ProviderID, t.t.Model = providerID, model
 	if err := m.emit(ctx, t, protocol.Event{Type: protocol.EventModel, Model: model}); err != nil {
 		return protocol.Task{}, err
 	}

@@ -423,6 +423,14 @@ func (s Services) mount(mux *http.ServeMux) {
 		t, err := s.Tasks.SetModel(r.Context(), r.PathValue("id"), req.Model)
 		reply(w, http.StatusOK, t, err)
 	}))
+	mux.Handle("PUT /v1/tasks/{id}/provider", ownerGuard("模型供应商只能设备主人自己使用", s.task(true, func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.SetTaskProviderRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		t, err := s.Tasks.SetProvider(r.Context(), r.PathValue("id"), req.ProviderID, req.Model)
+		reply(w, http.StatusOK, t, err)
+	})))
 	mux.HandleFunc("PUT /v1/tasks/{id}/effort", s.task(true, func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.SetEffortRequest
 		if !decode(w, r, &req) {

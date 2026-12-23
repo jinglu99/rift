@@ -116,6 +116,81 @@ func TestProviderTaskRelaysThroughTheHomeDevice(t *testing.T) {
 	}
 }
 
+// A running task moves to another provider's model without a restart: its Claude Code keeps the one address and token it
+// started with, and each provider sees its own key (decision 0137).
+func TestTaskSwitchesProviderWhileItRuns(t *testing.T) {
+	base := startRelayOnlyServer(t)
+	r := prepareRiftd(t, buildRiftd(t, "rifttest"), []string{"--name", "desk", "--trust-refresh=200ms"})
+	r.start()
+	login(t, r, base)
+	add := func(name, key, model string) (id, seen string) {
+		t.Helper()
+		up, seen := startFakeAnthropic(t, key, model)
+		var view protocol.ProviderView
+		if code := r.do("POST", "/v1/providers", protocol.SaveProviderRequest{Kind: protocol.ProviderAnthropic, Name: name, BaseURL: up,
+			Models: []protocol.ModelInfo{{ID: model}}, APIKey: key}, &view); code != 200 {
+			t.Fatalf("create provider %s = %d", name, code)
+		}
+		return view.Provider.ID, seen
+	}
+	glm, glmSeen := add("智谱", "sk-glm", "glm-5")
+	ds, dsSeen := add("DeepSeek", "sk-ds", "deepseek-4")
+	proj := filepath.Join(r.home(), "proj")
+	if err := os.Mkdir(proj, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if code := r.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: proj}, nil); code != 200 {
+		t.Fatalf("add workdir: %d", code)
+	}
+
+	var task protocol.Task
+	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: proj, Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAsk,
+		Prompt: "[[env]]", ClientMsgID: "sw1", ProviderID: glm, Model: "glm-5"}, &task); code/100 != 2 {
+		t.Fatalf("create task = %d", code)
+	}
+	n := 1
+	ask := func(prompt string) string {
+		t.Helper()
+		n++
+		if code := r.do("POST", "/v1/tasks/"+task.ID+"/messages", protocol.SendMessageRequest{Text: prompt, ClientMsgID: fmt.Sprint("sw", n)}, nil); code != 202 {
+			t.Fatalf("send %q = %d", prompt, code)
+		}
+		r.wait(task.ID, protocol.TaskIdle)
+		return lastText(r.events(task.ID))
+	}
+	r.wait(task.ID, protocol.TaskIdle)
+	env := lastText(r.events(task.ID))
+	if !strings.Contains(env, "ANTHROPIC_BASE_URL=http://127.0.0.1:") || !relayToken.MatchString(env) || strings.Contains(env, "sk-") {
+		t.Fatalf("agent env = %q", env)
+	}
+	if got := ask("[[apimessage]]"); !strings.Contains(got, "模型请求：200") {
+		t.Fatalf("on glm = %q", got)
+	}
+
+	if code := r.do("PUT", "/v1/tasks/"+task.ID+"/provider", protocol.SetTaskProviderRequest{ProviderID: ds, Model: "deepseek-4"}, &task); code != 200 || task.ProviderID != ds || task.Model != "deepseek-4" {
+		t.Fatalf("switch = %d %+v", code, task)
+	}
+	if got := ask("[[apimessage]]"); !strings.Contains(got, "模型请求：200") {
+		t.Fatalf("on deepseek = %q", got)
+	}
+	if again := ask("[[env]]"); again != env {
+		t.Fatalf("the agent was started again: %q, was %q", again, env)
+	}
+	for file, want := range map[string]string{glmSeen: "sk-glm", dsSeen: "sk-ds"} {
+		if b, err := os.ReadFile(file); err != nil || strings.TrimSpace(string(b)) != want {
+			t.Fatalf("keys seen = %q %v, want one %s", b, err, want)
+		}
+	}
+
+	var e protocol.ErrorResponse
+	if code := r.do("PUT", "/v1/tasks/"+task.ID+"/provider", protocol.SetTaskProviderRequest{ProviderID: glm, Model: "bad-model"}, &e); code/100 == 2 {
+		t.Fatalf("a model the agent refuses = %d", code)
+	}
+	if got := ask("[[apimessage]]"); !strings.Contains(got, "模型请求：200") {
+		t.Fatalf("after a refused switch = %q", got)
+	}
+}
+
 // realOf is path with its symlinks resolved (/var and /private/var on macOS).
 func realOf(path string) string {
 	real, _ := filepath.EvalSymlinks(path)

@@ -61,6 +61,7 @@
 | [provider-proxy-and-key-sync.md](plans/provider-proxy-and-key-sync.md) | 模型供应商：转发模型请求、自动同步密钥、网页版与桌面端一致（已完成，决策 0107、0108、0110） |
 | [agent-extensions.md](plans/agent-extensions.md) | 技能和 MCP：Agent 默认只加载 Rift 为设备配置的，扫描本机各 Agent 全局装的一键导入，可从其他设备复制（已完成开发，待合入） |
 | [session-management.md](plans/session-management.md) | 会话管理：删除、置顶、换分组和排序，同一个项目跨设备放在一起，设置里批量管理（已完成，决策 0129、0130） |
+| [unified-model-entry.md](plans/unified-model-entry.md) | 模型供应商统一从本机入口走，Agent 只认模型，任务中直接换供应商（已实现，决策 0137） |
 
 ## feedback
 

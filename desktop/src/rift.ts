@@ -288,6 +288,13 @@ export type Rift = {
     deleteWorktree?: boolean,
   ): Promise<Reply<Task>>;
   // What deleting a worktree task's worktree would lose.
+  // Switches a task to a model of another provider, also while it runs.
+  setProvider(
+    device: string,
+    id: string,
+    providerId: string,
+    model: string,
+  ): Promise<Reply<Task>>;
   taskGit(device: string, id: string): Promise<Reply<TaskGit>>;
   // Opens the folder a task on this computer works in, in the file manager.
   openTaskFolder(id: string): Promise<Reply<null>>;

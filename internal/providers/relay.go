@@ -15,7 +15,10 @@ import (
 // maxRelayBody bounds one forwarded model request, pictures included.
 const maxRelayBody = 32 << 20
 
-var errRelayPath = &ServiceError{http.StatusNotFound, "不支持转发这个请求"}
+var (
+	errRelayPath = &ServiceError{http.StatusNotFound, "不支持转发这个请求"}
+	errTooBig    = &ServiceError{http.StatusRequestEntityTooLarge, "请求太大，最多 32 MB"}
+)
 
 // relayPath keeps the relay from becoming an open proxy to the provider: only the two Messages routes go through.
 func relayPath(path string) bool {
@@ -76,7 +79,7 @@ func relayRequestHeader(k string) bool {
 // relayResponseHeader tells which of the provider's headers go back to Claude Code.
 func relayResponseHeader(k string) bool {
 	k = strings.ToLower(k)
-	return k == "content-type" || k == "request-id" || k == "retry-after" ||
+	return k == "content-type" || k == "request-id" || k == "retry-after" || k == "x-should-retry" ||
 		strings.HasPrefix(k, "anthropic-") || strings.HasPrefix(k, "x-ratelimit-")
 }
 
@@ -92,12 +95,32 @@ func (s *Service) Relay(w http.ResponseWriter, r *http.Request, id, path string)
 		relayError(w, err)
 		return
 	}
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, endpoint(p.BaseURL, path), http.MaxBytesReader(w, r.Body, maxRelayBody))
+	resp, err := toProvider(r, s.prober().client, p, key, path, http.MaxBytesReader(w, r.Body, maxRelayBody), r.ContentLength)
 	if err != nil {
-		relayError(w, &ServiceError{http.StatusBadGateway, "这个供应商的服务地址不对"})
+		// Go hands back the body's own read error, and only the request's size limit can make it fail here.
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			relayError(w, errTooBig)
+			return
+		}
+		relayError(w, &ServiceError{http.StatusBadGateway, "这台设备连不上模型供应商"})
 		return
 	}
-	req.ContentLength = r.ContentLength
+	defer resp.Body.Close()
+	answer(w, resp)
+}
+
+// toProvider sends r's model request to p as Claude Code made it, but with key as its credentials.
+func toProvider(r *http.Request, client *http.Client, p protocol.ProviderConfig, key, path string, body io.Reader, size int64) (*http.Response, error) {
+	target := endpoint(p.BaseURL, path)
+	if r.URL.RawQuery != "" {
+		target += "?" + r.URL.RawQuery
+	}
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, target, body)
+	if err != nil {
+		return nil, err
+	}
+	req.ContentLength = size
 	for k, v := range r.Header {
 		if relayRequestHeader(k) {
 			req.Header[k] = v
@@ -106,18 +129,11 @@ func (s *Service) Relay(w http.ResponseWriter, r *http.Request, id, path string)
 	// The key travels the way Claude Code sends it (decision 0083): in both headers.
 	req.Header.Set("x-api-key", key)
 	req.Header.Set("Authorization", "Bearer "+key)
-	resp, err := s.prober().client.Do(req)
-	if err != nil {
-		// Go hands back the body's own read error, and only the request's size limit can make it fail here.
-		var tooBig *http.MaxBytesError
-		if errors.As(err, &tooBig) {
-			relayError(w, &ServiceError{http.StatusRequestEntityTooLarge, "请求太大，最多 32 MB"})
-			return
-		}
-		relayError(w, &ServiceError{http.StatusBadGateway, "这台设备连不上模型供应商"})
-		return
-	}
-	defer resp.Body.Close()
+	return client.Do(req)
+}
+
+// answer passes a model's answer on as it comes, with only the headers Claude Code needs.
+func answer(w http.ResponseWriter, resp *http.Response) {
 	for k, v := range resp.Header {
 		if relayResponseHeader(k) {
 			w.Header()[k] = v

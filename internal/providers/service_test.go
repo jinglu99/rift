@@ -125,14 +125,14 @@ func TestServiceCreateRoutesOtherDevicesViaHome(t *testing.T) {
 		}
 	}
 
-	la, err := a.Launch(ctx, "", id)
+	la, err := a.Launch(ctx, "", id, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if la.Mode != protocol.RouteDirect || !slices.Contains(la.Env, "ANTHROPIC_API_KEY=sk-secret") {
+	if la.Mode != protocol.RouteDirect || la.key != "sk-secret" || len(la.Env) != 0 {
 		t.Fatalf("A launch = %+v", la)
 	}
-	lb, err := b.Launch(ctx, "", id)
+	lb, err := b.Launch(ctx, "", id, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,10 +196,10 @@ func TestServiceRefusals(t *testing.T) {
 	if _, err := a.SetRoute(ctx, created.Provider.ID, protocol.ProviderDeviceRoute{DeviceID: "dev_a", Mode: protocol.RouteOff}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Launch(ctx, "", created.Provider.ID); !errors.Is(err, ErrOff) {
+	if _, err := a.Launch(ctx, "", created.Provider.ID, nil); !errors.Is(err, ErrOff) {
 		t.Fatalf("off launch err = %v", err)
 	}
-	if _, err := a.Launch(ctx, "", "p_missing"); !errors.Is(err, ErrNotFound) {
+	if _, err := a.Launch(ctx, "", "p_missing", nil); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing launch err = %v", err)
 	}
 	out := &Service{Secrets: a.Secrets, Account: func() (Backend, string, []string, bool) { return nil, "", nil, false }}
@@ -220,7 +220,7 @@ func TestServiceOutageUsesLastCopy(t *testing.T) {
 	if err != nil || v.Synced || len(v.Providers) != 1 {
 		t.Fatalf("offline list = %+v %v", v, err)
 	}
-	if _, err := a.Launch(ctx, "", created.Provider.ID); err != nil {
+	if _, err := a.Launch(ctx, "", created.Provider.ID, nil); err != nil {
 		t.Fatalf("offline launch: %v", err)
 	}
 	if err := a.Forget(); err != nil {
@@ -302,7 +302,7 @@ func TestServiceAdoptsProviderWhoseHomeLeft(t *testing.T) {
 	if st := after.Providers[0].Self; st.Mode != protocol.RouteVia || st.ViaDeviceID != "dev_a" || !st.Ready {
 		t.Fatalf("B after A adopted = %+v", st)
 	}
-	l, err := b.Launch(ctx, "", "p_1")
+	l, err := b.Launch(ctx, "", "p_1", nil)
 	if err != nil || l.ViaDeviceID != "dev_a" {
 		t.Fatalf("B launch = %+v %v", l, err)
 	}

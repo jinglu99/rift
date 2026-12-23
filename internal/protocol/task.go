@@ -343,6 +343,12 @@ type SetModelRequest struct {
 	Model string `json:"model"`
 }
 
+// SetTaskProviderRequest switches a task to a model of another provider (PUT /v1/tasks/{id}/provider).
+type SetTaskProviderRequest struct {
+	ProviderID string `json:"provider_id"`
+	Model      string `json:"model"`
+}
+
 // SetEffortRequest changes a task's reasoning effort; empty goes back to the agent's default.
 type SetEffortRequest struct {
 	Effort Effort `json:"effort"`

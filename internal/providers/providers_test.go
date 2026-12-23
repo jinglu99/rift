@@ -1,7 +1,6 @@
 package providers
 
 import (
-	"slices"
 	"strings"
 	"testing"
 
@@ -95,26 +94,22 @@ func TestResolve(t *testing.T) {
 	}
 }
 
-func TestEnv(t *testing.T) {
-	env, err := Env(valid(), "sk-abc")
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []string{"ANTHROPIC_BASE_URL=https://api.example.com", "ANTHROPIC_API_KEY=sk-abc"}
-	if !slices.Equal(env, want) {
-		t.Fatalf("Env = %v, want %v", env, want)
-	}
-	if _, err := Env(valid(), ""); err == nil {
+func TestDirectKey(t *testing.T) {
+	a, _, _ := twoDevices(t)
+	p := valid()
+	if _, err := a.directKey(p); err == nil {
 		t.Fatal("an API provider without a key on this device must not start")
 	}
-	local := valid()
-	local.Kind, local.BaseURL = protocol.ProviderLocal, "http://127.0.0.1:11434"
-	env, err = Env(local, "")
-	if err != nil {
+	if err := a.Secrets.Set(p.ID, Key{Value: "sk-abc", Revision: p.KeyRevision, BaseURL: p.BaseURL}); err != nil {
 		t.Fatal(err)
 	}
-	// A key is always set so Claude Code never falls back to its OAuth login against this endpoint.
-	if !slices.Contains(env, "ANTHROPIC_API_KEY="+localPlaceholderKey) {
-		t.Fatalf("local model env %v has no placeholder key", env)
+	if k, err := a.directKey(p); err != nil || k != "sk-abc" {
+		t.Fatalf("key = %q %v", k, err)
+	}
+	// A local model needs none; its placeholder only satisfies servers that want to see one.
+	local := valid()
+	local.ID, local.Kind, local.BaseURL = "p_local", protocol.ProviderLocal, "http://127.0.0.1:11434"
+	if k, err := a.directKey(local); err != nil || k != localPlaceholderKey {
+		t.Fatalf("local key = %q %v", k, err)
 	}
 }

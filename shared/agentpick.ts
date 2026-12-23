@@ -270,12 +270,16 @@ export function taskPick(task: Task): ModelPick {
   };
 }
 
-// taskSwitch: a running task keeps its agent and quota, so only models under the same two can be switched to.
+// taskSwitch: a running task keeps its agent, and a login stays a login; between model providers it moves freely, as its
+// agent never knows which one answers (decision 0137).
 export function taskSwitch(task: Task, p: ModelPick): Availability {
   const t = taskPick(task);
   if (p.agent !== t.agent) return { ok: false, note: '换 Agent 要新开任务' };
-  if (p.provider_id !== t.provider_id || p.host !== t.host)
-    return { ok: false, note: '换额度要新开任务' };
+  if (p.provider_id && t.provider_id) return ok;
+  if (p.provider_id !== t.provider_id)
+    return { ok: false, note: '登录的账号和模型供应商之间切换，要新开任务' };
+  if (p.host !== t.host)
+    return { ok: false, note: '换到别的设备上的账号，要新开任务' };
   return ok;
 }
 

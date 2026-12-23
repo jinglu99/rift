@@ -225,6 +225,7 @@ func TestSharedUserAccess(t *testing.T) {
 		{"amy browses files", "amy", "GET", "/v1/tasks/" + amys.ID + "/files", nil, 403},
 		{"amy reads a file", "amy", "GET", "/v1/tasks/" + amys.ID + "/files/content?path=x", nil, 403},
 		{"amy reads her task's branch", "amy", "GET", "/v1/tasks/" + amys.ID + "/git", nil, 403},
+		{"amy changes her task's provider", "amy", "PUT", "/v1/tasks/" + amys.ID + "/provider", protocol.SetTaskProviderRequest{ProviderID: "p_1", Model: "m"}, 403},
 		{"owner reads a task's branch", "owner", "GET", "/v1/tasks/" + mine.ID + "/git", nil, 200},
 		{"amy archives the owner's task", "amy", "POST", "/v1/tasks/" + mine.ID + "/archive", nil, 404},
 		{"amy reads her task's worktree status", "amy", "GET", "/v1/tasks/" + amys.ID + "/worktree-status", nil, 403},

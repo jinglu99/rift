@@ -131,6 +131,8 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:effort', device, id, effort),
   setArchived: (device, id, archived, deleteWorktree) =>
     ipcRenderer.invoke('riftd:archive', device, id, archived, deleteWorktree),
+  setProvider: (device, id, provider, model) =>
+    ipcRenderer.invoke('riftd:set-provider', device, id, provider, model),
   taskGit: (device, id) => ipcRenderer.invoke('riftd:task-git', device, id),
   openTaskFolder: (id) => ipcRenderer.invoke('rift:open-task-folder', id),
   worktreeStatus: (device, id) =>

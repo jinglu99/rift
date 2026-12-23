@@ -551,6 +551,11 @@ app.whenReady().then(() => {
       deleteWorktree?: boolean,
     ) => call(routes.setArchived(device, id, archived, deleteWorktree)),
   );
+  ipcMain.handle(
+    'riftd:set-provider',
+    (_e, device: string, id: string, provider: string, model: string) =>
+      call(routes.setProvider(device, id, provider, model)),
+  );
   ipcMain.handle('riftd:task-git', (_e, device: string, id: string) =>
     call(routes.taskGit(device, id)),
   );

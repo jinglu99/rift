@@ -571,6 +571,12 @@ export type ArchiveTaskRequest = {
   delete_worktree?: boolean;
 };
 
+// Switches a task to a model of another provider.
+export type SetTaskProviderRequest = {
+  provider_id: string;
+  model: string;
+};
+
 // Where a task's folder stands in git; all empty outside a repository.
 export type TaskGit = {
   branch?: string;

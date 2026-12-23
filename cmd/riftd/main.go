@@ -17,6 +17,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -441,9 +442,9 @@ func up(args []string) error {
 			return sh.Workdirs, ok && shared && !t.Disabled[uid]
 		},
 		SelfDeviceID: selfID,
-		Provider: func(ctx context.Context, taskID, id string) (tasks.ProviderRoute, error) {
-			l, err := provSvc.Launch(ctx, taskID, id)
-			return tasks.ProviderRoute{ViaDeviceID: l.ViaDeviceID, Env: l.Env, Release: l.Release}, err
+		Provider: func(ctx context.Context, taskID, id string, env []string) (tasks.ProviderRoute, error) {
+			l, err := provSvc.Launch(ctx, taskID, id, append(slices.Clone(env), claude.SettingsProxies(home)...))
+			return tasks.ProviderRoute{ViaDeviceID: l.ViaDeviceID, Env: l.Env, Switch: l.Switch, Release: l.Release}, err
 		},
 		RemoteAgent: func(ctx context.Context, deviceID string, kind protocol.AgentKind, onBehalfOf string) (agent.Adapter, error) {
 			rm := sess.cur.Load()

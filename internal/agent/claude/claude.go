@@ -146,8 +146,9 @@ func settingsJSON(spec agent.SessionSpec) string {
 		// The empty ANTHROPIC_API_KEY hands the key to apiKeyHelper, which reads it from the process env so it stays off the command line.
 		env := map[string]string{"ANTHROPIC_API_KEY": "", "ANTHROPIC_AUTH_TOKEN": "", "CLAUDE_CODE_OAUTH_TOKEN": ""}
 		for _, kv := range spec.Env {
-			if k, v, _ := strings.Cut(kv, "="); strings.EqualFold(k, "ANTHROPIC_BASE_URL") {
-				env["ANTHROPIC_BASE_URL"] = v
+			switch k, v, _ := strings.Cut(kv, "="); k {
+			case "ANTHROPIC_BASE_URL", "NO_PROXY", "no_proxy":
+				env[k] = v
 			}
 		}
 		s["env"] = env

@@ -121,7 +121,7 @@ func newEntryRig(t *testing.T) *entryRig {
 // token is what a task's Claude Code gets for provider p_1: the loopback entry and its stand-in for the key.
 func (r *entryRig) token(t *testing.T, taskID string) (env []string, release func()) {
 	t.Helper()
-	l, err := r.svc.Launch(context.Background(), taskID, "p_1")
+	l, err := r.svc.Launch(context.Background(), taskID, "p_1", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +219,7 @@ func TestLaunchViaPointsAtTheEntry(t *testing.T) {
 	}
 
 	// Without a task there is nothing to issue a token for: a route check needs no secret.
-	l, err := r.svc.Launch(context.Background(), "", "p_1")
+	l, err := r.svc.Launch(context.Background(), "", "p_1", nil)
 	if err != nil || l.Mode != protocol.RouteVia || len(l.Env) != 0 || l.Release != nil {
 		t.Fatalf("route check = %+v %v", l, err)
 	}
@@ -332,6 +332,9 @@ func TestEntryReportsTrouble(t *testing.T) {
 			p.answer = statusBody{status: 403, body: `{"error":"只有同账号的电脑和服务器能转发模型请求"}`}
 		}, 403, "只有同账号的电脑和服务器能转发模型请求"},
 		{"old version", func(p *fakePeer) { p.answer = statusBody{status: 404, body: "404 page not found\n"} }, 502, "mbp 上的 Rift 版本太旧，请先更新"},
+		{"the provider's own refusal", func(p *fakePeer) {
+			p.answer = statusBody{status: 400, body: `{"type":"error","error":{"type":"invalid_request_error","message":"model not found"}}`}
+		}, 400, "model not found"},
 		{"broken answer", func(p *fakePeer) { p.answer = statusBody{status: 500, body: "<html>boom</html>"} }, 502, "转发设备 mbp 返回了错误（500）"},
 	} {
 		r.peer.set(func(p *fakePeer) { p.offline, p.answer = false, statusBody{} })
@@ -349,14 +352,15 @@ func TestEntryEndsTheTaskWhenTheRouteChanged(t *testing.T) {
 	base, key := envKey(env)
 	r.peer.set(func(p *fakePeer) { p.answer = statusBody{status: 200, body: `{"type":"message"}`} })
 
-	// Switched to direct: the process must go, and the next message starts it again on the new route.
+	// Switched to direct, but this device has no key for it.
 	r.srv.mu.Lock()
 	r.srv.resp.Routes = []protocol.ProviderDeviceRoute{{ProviderID: "p_1", DeviceID: r.self, Mode: protocol.RouteDirect}}
 	r.srv.mu.Unlock()
 	status, _, body := post(t, base+"/v1/messages", key, `{}`, false)
-	if status != 409 || message(t, status, body) != "这台设备已改为本机直连，请重新发送" {
+	if status != 409 {
 		t.Fatalf("route now direct = %d %s", status, body)
 	}
+	noKey := message(t, status, body)
 	// Switched off.
 	r.srv.mu.Lock()
 	r.srv.resp.Routes = []protocol.ProviderDeviceRoute{{ProviderID: "p_1", DeviceID: r.self, Mode: protocol.RouteOff}}
@@ -364,7 +368,7 @@ func TestEntryEndsTheTaskWhenTheRouteChanged(t *testing.T) {
 	if status, _, body := post(t, base+"/v1/messages/count_tokens", key, `{}`, false); status != 409 || message(t, status, body) != ErrOff.Error() {
 		t.Fatalf("route now off = %d %s", status, body)
 	}
-	want := []string{"t_1: 这台设备已改为本机直连，请重新发送", "t_1: " + ErrOff.Error()}
+	want := []string{"t_1: " + noKey, "t_1: " + ErrOff.Error()}
 	if strings.Join(r.ended, "|") != strings.Join(want, "|") {
 		t.Fatalf("ended = %v", r.ended)
 	}
