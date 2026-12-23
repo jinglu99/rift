@@ -39,8 +39,10 @@ import {
   modeName,
 } from '../../shared/format';
 import {
+  agentRecentRows,
   agentStepsEnded,
   endedSteps,
+  recentRows,
   type TurnEnd,
   turnEnds,
   turnTimes,
@@ -116,6 +118,9 @@ import {
   type Step,
   groupLine,
   loneStep,
+  rowState,
+  stepsSummary,
+  thoughtLine,
   type StepGroup,
   thinkingIn,
   type ThinkBlock,
@@ -291,11 +296,16 @@ function useFoldOnEnd(ended?: boolean) {
 function StepRow({
   step,
   ended,
+  lined,
+  onOpen,
   workdir,
   onStep,
 }: {
   step: Step;
   ended?: boolean;
+  // lined rows have a circle in front that says they are over.
+  lined?: boolean;
+  onOpen?: (open: boolean) => void;
   workdir: string;
   onStep: OnStep;
 }) {
@@ -321,10 +331,14 @@ function StepRow({
       </details>
     );
   return (
-    <details className="tool" ref={ref}>
+    <details
+      className="tool"
+      ref={ref}
+      onToggle={(e) => onOpen?.(e.currentTarget.open)}
+    >
       <summary>
         <Icon name={toolIcon(step.tool)} />
-        <span className="n grow">
+        <span className={`n grow${lined && isLive(step.state) ? ' on' : ''}`}>
           {toolLabel(step.tool, step.input, workdir)}
         </span>
         {step.denied ? (
@@ -332,7 +346,7 @@ function StepRow({
             {step.denied}
           </span>
         ) : (
-          <RunStatus state={step.state} />
+          !(lined && step.state === 'done') && <RunStatus state={step.state} />
         )}
         <StepActions
           id={step.id}
@@ -363,9 +377,128 @@ function StepRow({
   );
 }
 
-// StepsRow folds the steps between two replies, and the thinking around them, into one line; a lone step is shown as
-// itself.
+// StepDot is the circle in front of a step in sight while the agent works: a turning ring until it is over, then solid.
+function StepDot({ state }: { state: ReturnType<typeof rowState> }) {
+  return (
+    <span
+      className={`sdot ${state}`}
+      {...(state === 'over'
+        ? { role: 'img', 'aria-label': '已完成' }
+        : { 'aria-hidden': true })}
+    />
+  );
+}
+
+const noRows: ReadonlySet<string> = new Set();
+
+// StepsRow is the steps between two replies and the thinking around them. While the agent works its newest rows stay in
+// sight under a line that sums the group up, and so do those the reader opened; once the turn is over only the line is
+// left.
 function StepsRow({
+  group,
+  ended,
+  recent,
+  working,
+  workdir,
+  onStep,
+}: {
+  group: StepGroup;
+  ended?: boolean;
+  recent?: ReadonlySet<string>;
+  // The agent is at this very group.
+  working: boolean;
+  workdir: string;
+  onStep: OnStep;
+}) {
+  const [held, setHeld] = useState(noRows);
+  const [all, setAll] = useState(false);
+  useLayoutEffect(() => {
+    if (!ended) return;
+    setHeld(noRows);
+    setAll(false);
+  }, [ended]);
+  const { rows } = group;
+  const near = (key: string) => !!recent?.has(key) || held.has(key);
+  const lined = !ended && rows.some((r) => near(r.key));
+  if (!lined && rows.length > 1)
+    return (
+      <FoldedSteps
+        group={group}
+        ended={ended}
+        workdir={workdir}
+        onStep={onStep}
+      />
+    );
+  const hold = (key: string) => (open: boolean) =>
+    setHeld((h) => {
+      if (h.has(key) === open) return h;
+      const next = new Set(h);
+      if (open) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  // A row alone stays where it is when the turn ends, so a thought being read stays open (decision 0131).
+  const shown = lined && !all ? rows.filter((r) => near(r.key)) : rows;
+  const hidden = lined ? rows.filter((r) => !near(r.key)).length : 0;
+  return (
+    <div className="step-rows">
+      {lined && (
+        <button
+          key="head"
+          type="button"
+          className="tl-head"
+          aria-expanded={hidden ? all : undefined}
+          disabled={!hidden}
+          onClick={() => setAll(!all)}
+        >
+          <Icon name={groupIcon(group)} />
+          <span className={`n grow${working ? ' on' : ''}`}>
+            {stepsSummary(group.steps, rows.length - group.steps.length)}
+          </span>
+          {hidden > 0 && (
+            <>
+              <span className="cnt tnum">
+                {all ? '收起' : '展开'}前 {hidden} 步
+              </span>
+              <Icon name="chevron" />
+            </>
+          )}
+        </button>
+      )}
+      {shown.map((r) => (
+        <div
+          key={r.key}
+          className={lined ? `tl-row ${rowState(r)}` : undefined}
+        >
+          {lined && <StepDot state={rowState(r)} />}
+          {r.kind === 'think' ? (
+            <ThinkRow key="row" block={r} lined={lined} onOpen={hold(r.key)} />
+          ) : (
+            <StepRow
+              key="row"
+              step={r}
+              ended={ended}
+              lined={lined}
+              onOpen={hold(r.key)}
+              workdir={workdir}
+              onStep={onStep}
+            />
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function groupIcon({ steps }: StepGroup): IconName {
+  if (!steps.length) return 'brain';
+  return new Set(steps.map((s) => s.tool)).size === 1
+    ? toolIcon(steps[0].tool)
+    : 'tool';
+}
+
+// FoldedSteps is a whole group folded into one line.
+function FoldedSteps({
   group,
   ended,
   workdir,
@@ -378,30 +511,12 @@ function StepsRow({
 }) {
   const ref = useFoldOnEnd(ended);
   const { steps, rows } = group;
-  if (rows.length === 1)
-    return (
-      <StepRow
-        step={steps[0]}
-        ended={ended}
-        workdir={workdir}
-        onStep={onStep}
-      />
-    );
-  const tools = new Set(steps.map((s) => s.tool));
   const live = steps.filter((s) => isLive(s.state)).length;
   const lone = loneStep(group);
   return (
     <details className="tool tool-group" ref={ref}>
       <summary>
-        <Icon
-          name={
-            thinkingIn(group)
-              ? 'brain'
-              : tools.size === 1
-                ? toolIcon(steps[0].tool)
-                : 'tool'
-          }
-        />
+        <Icon name={thinkingIn(group) ? 'brain' : groupIcon(group)} />
         <span className={`n grow${thinkingIn(group) ? ' on' : ''}`}>
           {groupLine(group, workdir)}
         </span>
@@ -483,8 +598,20 @@ function AgentRow({
 
 // ThinkRow is one stretch of thinking, folded to one line; it opens to the text, which follows the
 // newest words while the agent is still thinking.
-function ThinkRow({ block }: { block: ThinkBlock }) {
+function ThinkRow({
+  block,
+  lined,
+  onOpen,
+}: {
+  block: ThinkBlock;
+  lined?: boolean;
+  onOpen?: (open: boolean) => void;
+}) {
   const [open, setOpen] = useState(false);
+  const toggle = () => {
+    setOpen(!open);
+    onOpen?.(!open);
+  };
   const textRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = textRef.current;
@@ -497,16 +624,17 @@ function ThinkRow({ block }: { block: ThinkBlock }) {
         role="button"
         tabIndex={0}
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onClick={toggle}
         onKeyDown={(e) => {
           if (e.key !== 'Enter' && e.key !== ' ') return;
           e.preventDefault();
-          setOpen(!open);
+          toggle();
         }}
       >
         <Icon name="brain" />
-        <span className="n grow">
-          {block.streaming ? '思考中' : '思考过程'}
+        <span className="n">{block.streaming ? '思考中' : '思考过程'}</span>
+        <span className="pv grow">
+          {lined && !open && block.text && `· ${thoughtLine(block.text)}`}
         </span>
         <ItemDetailButton item={block} />
         <Icon name="chevron" />
@@ -527,9 +655,12 @@ function ThinkRow({ block }: { block: ThinkBlock }) {
 // Thinking is the last line of a feed while the agent works on its answer and nothing else shows it.
 export function Thinking() {
   return (
-    <div className="think on" role="status">
-      <Icon name="brain" />
-      <span className="n">思考中</span>
+    <div className="tl-row live">
+      <StepDot state="live" />
+      <div className="think on" role="status">
+        <Icon name="brain" />
+        <span className="n">思考中</span>
+      </div>
     </div>
   );
 }
@@ -652,6 +783,8 @@ type BlocksProps = {
   ends?: Map<string, TurnEnd>;
   // Groups of steps whose turn or sub-agent is over, so that what the reader opened in them folds.
   ended?: Set<string>;
+  // Steps and thoughts to keep in sight while the agent works.
+  recent?: ReadonlySet<string>;
   // onFork offers a fork at each turn end; forkBlocked says why the whole task cannot fork.
   onFork?: (seq: number) => void;
   forkBlocked?: string;
@@ -660,7 +793,15 @@ type BlocksProps = {
 export function Blocks(props: BlocksProps) {
   const now = new Date();
   return props.items.map((b) => {
-    const block = <BlockView key={b.key} b={b} now={now} {...props} />;
+    const block = (
+      <BlockView
+        key={b.key}
+        b={b}
+        newest={props.items[props.items.length - 1]}
+        now={now}
+        {...props}
+      />
+    );
     const end = props.ends?.get(b.key);
     if (!end) return block;
     return [
@@ -740,7 +881,9 @@ function BlockView({
   onStep,
   times,
   ended,
-}: BlocksProps & { b: Block; now: Date }) {
+  recent,
+  newest,
+}: BlocksProps & { b: Block; newest?: Block; now: Date }) {
   switch (b.kind) {
     case 'user': {
       const ts = times?.get(b.key) ?? '';
@@ -791,12 +934,20 @@ function BlockView({
           {b.text}
         </div>
       );
+    // A thought may turn into the first row of a group; as one of its own it keeps its place and stays open.
+    case 'think':
     case 'steps':
       return (
         <StepsRow
           key={b.key}
-          group={b}
+          group={
+            b.kind === 'steps'
+              ? b
+              : { kind: 'steps', key: b.key, steps: [], rows: [b] }
+          }
           ended={ended?.has(b.key)}
+          recent={recent}
+          working={b === newest}
           workdir={workdir}
           onStep={onStep}
         />
@@ -805,8 +956,6 @@ function BlockView({
       return <AgentRow key={b.key} card={b} onOpen={onOpen} onStep={onStep} />;
     case 'init':
       return <InitRow key={b.key} block={b} />;
-    case 'think':
-      return <ThinkRow key={b.key} block={b} />;
   }
 }
 
@@ -835,6 +984,7 @@ export function AgentDetail(props: {
 }) {
   const { card, workdir } = props;
   const ended = useMemo(() => agentStepsEnded(card), [card]);
+  const recent = useMemo(() => agentRecentRows(card), [card]);
   const now = isLive(card.state) ? currentStep(card.items) : null;
   const feedRef = useRef<HTMLDivElement>(null);
   const follow = useFollow(feedRef, card, card.key);
@@ -867,6 +1017,7 @@ export function AgentDetail(props: {
         <Blocks
           items={card.items}
           ended={ended}
+          recent={recent}
           workdir={workdir}
           onOpen={props.onOpen}
           onStep={props.onStep}
@@ -989,6 +1140,7 @@ export function TaskView(props: {
   const turns = useMemo(() => turnTimes(events), [events]);
   const ends = useMemo(() => turnEnds(items, turns.ended), [items, turns]);
   const ended = useMemo(() => endedSteps(items, turns.ended), [items, turns]);
+  const recent = useMemo(() => recentRows(items, turns), [items, turns]);
   const sentAt = useMemo(
     () => new Map(events.map((e) => [String(e.seq), e.ts])),
     [events],
@@ -1505,6 +1657,7 @@ export function TaskView(props: {
                       times={sentAt}
                       ends={ends}
                       ended={ended}
+                      recent={recent}
                       onFork={askFork}
                       forkBlocked={forkBlocked}
                     />

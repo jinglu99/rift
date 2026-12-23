@@ -13,6 +13,9 @@ import {
   type InitBlock,
   isLive,
   loneStep,
+  rowState,
+  stepsSummary,
+  thoughtLine,
   type RunState,
   runText,
   type Step,
@@ -35,6 +38,8 @@ import type { StepAction } from '@/rift/client';
 import { colors, radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
+import { StepDot, Working } from './working';
+
 const MAX_LINES = 40;
 
 // Long tool output keeps its tail, where errors and test summaries usually are.
@@ -56,15 +61,27 @@ type Ctx = {
   onStep: OnStep;
   // Groups of steps whose turn or sub-agent is over, so that what the reader opened in them folds.
   ended?: Set<string>;
+  // Steps and thoughts to keep in sight while the agent works.
+  recent?: ReadonlySet<string>;
 };
 
 // Blocks is a conversation as conversation() folds it: replies, folded steps and sub-agent cards.
 export function Blocks(props: Ctx & { items: Block[] }) {
   const { items, ...ctx } = props;
-  return items.map((b) => <BlockRow key={b.key} block={b} ctx={ctx} />);
+  return items.map((b, i) => (
+    <BlockRow key={b.key} block={b} newest={i === items.length - 1} ctx={ctx} />
+  ));
 }
 
-function BlockRow({ block: b, ctx }: { block: Block; ctx: Ctx }) {
+function BlockRow({
+  block: b,
+  newest,
+  ctx,
+}: {
+  block: Block;
+  newest: boolean;
+  ctx: Ctx;
+}) {
   const c = usePalette();
   switch (b.kind) {
     case 'user':
@@ -88,14 +105,25 @@ function BlockRow({ block: b, ctx }: { block: Block; ctx: Ctx }) {
       return (
         <Text style={[styles.note, { color: c.textTertiary }]}>{b.text}</Text>
       );
+    // A thought may turn into the first row of a group; as one of its own it keeps its place and stays open.
+    case 'think':
     case 'steps':
-      return <StepsRow group={b} ended={!!ctx.ended?.has(b.key)} ctx={ctx} />;
+      return (
+        <StepsRow
+          group={
+            b.kind === 'steps'
+              ? b
+              : { kind: 'steps', key: b.key, steps: [], rows: [b] }
+          }
+          ended={!!ctx.ended?.has(b.key)}
+          working={newest}
+          ctx={ctx}
+        />
+      );
     case 'agent':
       return <AgentRow card={b} ctx={ctx} />;
     case 'init':
       return <InitRow block={b} />;
-    case 'think':
-      return <ThinkRow block={b} />;
   }
 }
 
@@ -103,7 +131,15 @@ function BlockRow({ block: b, ctx }: { block: Block; ctx: Ctx }) {
 const THOUGHT_TAIL = 240;
 
 // ThinkRow is one stretch of thinking, folded to one line until tapped.
-function ThinkRow({ block }: { block: ThinkBlock }) {
+function ThinkRow({
+  block,
+  lined,
+  onOpen,
+}: {
+  block: ThinkBlock;
+  lined?: boolean;
+  onOpen?(open: boolean): void;
+}) {
   const c = usePalette();
   const [open, setOpen] = useState(false);
   const text =
@@ -115,10 +151,15 @@ function ThinkRow({ block }: { block: ThinkBlock }) {
       <Head
         open={open}
         canOpen={block.text !== ''}
-        onToggle={() => setOpen(!open)}
+        onToggle={() => {
+          setOpen(!open);
+          onOpen?.(!open);
+        }}
         label={block.streaming ? '思考中' : '思考过程'}
+        about={lined && !open ? thoughtLine(block.text) : ''}
+        working={block.streaming}
       >
-        {block.streaming && (
+        {block.streaming && !lined && (
           <ActivityIndicator size="small" color={c.textTertiary} />
         )}
       </Head>
@@ -133,15 +174,16 @@ function ThinkRow({ block }: { block: ThinkBlock }) {
 
 // Thinking is the last line while the agent works on its answer and nothing else shows it.
 export function Thinking() {
-  const c = usePalette();
   return (
     <View
       accessibilityRole="text"
       accessibilityLabel="Agent 正在思考"
-      style={styles.head}
+      style={styles.lined}
     >
-      <ActivityIndicator size="small" color={c.textTertiary} />
-      <Text style={[styles.toolName, { color: c.textSecondary }]}>思考中</Text>
+      <StepDot state="live" />
+      <View style={styles.head}>
+        <Working style={styles.toolName}>思考中</Working>
+      </View>
     </View>
   );
 }
@@ -155,11 +197,18 @@ const stateColor = (s: RunState, c: ReturnType<typeof usePalette>) =>
         ? colors.status.done
         : c.textTertiary;
 
-export function RunStatus({ state }: { state: RunState }) {
+// RunStatus names a step's state; still leaves out the spinner where something else already turns.
+export function RunStatus({
+  state,
+  still,
+}: {
+  state: RunState;
+  still?: boolean;
+}) {
   const c = usePalette();
   return (
     <View style={styles.run}>
-      {isLive(state) && (
+      {isLive(state) && !still && (
         <ActivityIndicator size="small" color={c.textTertiary} />
       )}
       <Text style={[styles.meta, { color: stateColor(state, c) }]}>
@@ -206,6 +255,10 @@ function Head(props: {
   canOpen: boolean;
   onToggle(): void;
   label: string;
+  // Said beside the label, in what room is left.
+  about?: string;
+  // The agent is at it now: the label changes colour as long as it is.
+  working?: boolean;
   children?: ReactNode;
 }) {
   const c = usePalette();
@@ -217,12 +270,29 @@ function Head(props: {
       onPress={props.onToggle}
       style={styles.head}
     >
-      <Text
-        numberOfLines={1}
-        style={[styles.toolName, { color: c.textSecondary }]}
-      >
-        {props.label}
-      </Text>
+      {props.working ? (
+        <Working style={props.about ? styles.toolNameFit : styles.toolName}>
+          {props.label}
+        </Working>
+      ) : (
+        <Text
+          numberOfLines={1}
+          style={[
+            props.about ? styles.toolNameFit : styles.toolName,
+            { color: c.textSecondary },
+          ]}
+        >
+          {props.label}
+        </Text>
+      )}
+      {!!props.about && (
+        <Text
+          numberOfLines={1}
+          style={[styles.toolName, { color: c.textTertiary }]}
+        >
+          {props.about}
+        </Text>
+      )}
       {props.children}
       {props.canOpen && (
         <Text style={[styles.meta, { color: c.textTertiary }]}>
@@ -243,9 +313,87 @@ function useFold(ended?: boolean) {
   return [open, setOpen] as const;
 }
 
-// StepsRow folds the steps between two replies, and the thinking around them, into one line; a lone step is shown as
-// itself.
+const noRows: ReadonlySet<string> = new Set();
+
+// StepsRow is the steps between two replies and the thinking around them. While the agent works its newest rows stay in
+// sight under a line that sums the group up, and so do those the reader opened; once the turn is over only the line is
+// left.
 function StepsRow({
+  group,
+  ended,
+  working,
+  ctx,
+}: {
+  group: StepGroup;
+  ended?: boolean;
+  // The agent is at this very group.
+  working: boolean;
+  ctx: Ctx;
+}) {
+  const c = usePalette();
+  const [held, setHeld] = useState(noRows);
+  const [all, setAll] = useState(false);
+  useLayoutEffect(() => {
+    if (!ended) return;
+    setHeld(noRows);
+    setAll(false);
+  }, [ended]);
+  const { rows } = group;
+  const near = (key: string) => !!ctx.recent?.has(key) || held.has(key);
+  const lined = !ended && rows.some((r) => near(r.key));
+  if (!lined && rows.length > 1)
+    return <FoldedSteps group={group} ended={ended} ctx={ctx} />;
+  const hold = (key: string) => (open: boolean) =>
+    setHeld((h) => {
+      const next = new Set(h);
+      if (open) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  // A row alone stays where it is when the turn ends, so a thought being read stays open (decision 0131).
+  const shown = lined && !all ? rows.filter((r) => near(r.key)) : rows;
+  const hidden = lined ? rows.filter((r) => !near(r.key)).length : 0;
+  return (
+    <View style={styles.rows}>
+      {lined && (
+        <Head
+          key="head"
+          open={all}
+          canOpen={hidden > 0}
+          onToggle={() => setAll(!all)}
+          label={stepsSummary(group.steps, rows.length - group.steps.length)}
+          working={working}
+        >
+          {hidden > 0 && (
+            <Text style={[styles.meta, { color: c.textTertiary }]}>
+              {all ? '收起' : '展开'}前 {hidden} 步
+            </Text>
+          )}
+        </Head>
+      )}
+      {shown.map((r) => (
+        <View key={r.key} style={lined && styles.lined}>
+          {lined && <StepDot state={rowState(r)} />}
+          {r.kind === 'think' ? (
+            <ThinkRow key="row" block={r} lined={lined} onOpen={hold(r.key)} />
+          ) : (
+            <StepRow
+              key="row"
+              step={r}
+              ended={ended}
+              lined={lined}
+              onOpen={hold(r.key)}
+              ctx={ctx}
+            />
+          )}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+// FoldedSteps is a whole group folded into one line.
+function FoldedSteps({
   group,
   ended,
   ctx,
@@ -257,8 +405,6 @@ function StepsRow({
   const c = usePalette();
   const [open, setOpen] = useFold(ended);
   const { steps, rows } = group;
-  if (rows.length === 1)
-    return <StepRow step={steps[0]} ended={ended} ctx={ctx} />;
   const live = steps.filter((s) => isLive(s.state)).length;
   const lone = loneStep(group);
   return (
@@ -268,10 +414,8 @@ function StepsRow({
         canOpen
         onToggle={() => setOpen(!open)}
         label={groupLine(group, ctx.workdir)}
+        working={thinkingIn(group)}
       >
-        {thinkingIn(group) && live === 0 && (
-          <ActivityIndicator size="small" color={c.textTertiary} />
-        )}
         {lone && (
           <>
             <Text style={[styles.meta, { color: c.textTertiary }]}>
@@ -313,10 +457,15 @@ function StepsRow({
 function StepRow({
   step,
   ended,
+  lined,
+  onOpen,
   ctx,
 }: {
   step: Step;
   ended?: boolean;
+  // lined rows have a circle in front that says they are over.
+  lined?: boolean;
+  onOpen?(open: boolean): void;
   ctx: Ctx;
 }) {
   const c = usePalette();
@@ -335,8 +484,12 @@ function StepRow({
       <Head
         open={open}
         canOpen={canOpen}
-        onToggle={() => setOpen(!open)}
+        onToggle={() => {
+          setOpen(!open);
+          onOpen?.(!open);
+        }}
         label={toolLabel(step.tool, step.input, ctx.workdir)}
+        working={lined && isLive(step.state)}
       >
         {user ? (
           <Text style={[styles.meta, { color: c.textTertiary }]}>
@@ -352,7 +505,9 @@ function StepRow({
             <Text style={{ color: colors.status.error }}>−{removed}</Text>
           </Text>
         ) : (
-          <RunStatus state={step.state} />
+          !(lined && step.state === 'done') && (
+            <RunStatus state={step.state} still={lined} />
+          )
         )}
       </Head>
       <StepActions
@@ -554,6 +709,8 @@ const styles = StyleSheet.create({
   say: { fontSize: 15, lineHeight: 22 },
   note: { fontSize: 13, lineHeight: 18, textAlign: 'center' },
   tool: { gap: space.sm },
+  rows: { gap: space.sm },
+  lined: { paddingLeft: 38 },
   head: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -561,6 +718,7 @@ const styles = StyleSheet.create({
     minHeight: 24,
   },
   toolName: { flex: 1, fontSize: 13, lineHeight: 18 },
+  toolNameFit: { flexShrink: 0, fontSize: 13, lineHeight: 18 },
   meta: { fontSize: 13, lineHeight: 18 },
   run: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   acts: { flexDirection: 'row', gap: space.sm },

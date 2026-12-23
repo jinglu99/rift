@@ -588,14 +588,14 @@ describe('folded conversation', () => {
     await act(async () => {
       f.emit('nA', {
         kind: 'event',
-        event: ev({ type: 'thinking_delta', text: '先看 Since' }),
+        event: ev({ type: 'thinking_delta', text: '先看 Since\n再看' }),
       });
     });
     expect(screen.queryByLabelText('Agent 正在思考')).toBeNull();
     expect(screen.getByText('思考中')).toBeOnTheScreen();
-    expect(screen.queryByText('先看 Since')).toBeNull();
+    expect(screen.queryByText(/再看/)).toBeNull();
     await fireEvent.press(screen.getByText('思考中'));
-    expect(screen.getByText('先看 Since')).toBeOnTheScreen();
+    expect(screen.getByText(/再看/)).toBeOnTheScreen();
     await act(async () => {
       f.emit('nA', {
         kind: 'event',
@@ -605,6 +605,7 @@ describe('folded conversation', () => {
         kind: 'event',
         event: ev({ type: 'assistant_text', text: '改好了' }),
       });
+      f.emit('nA', { kind: 'event', event: ev({ type: 'turn_done' }) });
       f.emit('nA', { kind: 'task', task: task('t1', 'idle') });
     });
     expect(screen.getByText('思考过程')).toBeOnTheScreen();
@@ -612,6 +613,50 @@ describe('folded conversation', () => {
     await fireEvent.press(screen.getByText('思考过程'));
     expect(screen.queryByText('先看 Since 的条件')).toBeNull();
     expect(screen.queryByLabelText('Agent 正在思考')).toBeNull();
+  });
+
+  it('keeps the newest five steps in sight while it works, and those opened, until the turn ends', async () => {
+    const cmd = (n: number): Partial<Event>[] => [
+      {
+        type: 'tool_call',
+        tool: 'Bash',
+        tool_use_id: `u${n}`,
+        input: { command: `cmd${n}` },
+      },
+      { type: 'tool_result', tool_use_id: `u${n}`, text: `out${n}` },
+    ];
+    const f = await running([
+      { type: 'user_message', text: '查一下' },
+      ...cmd(1),
+    ]);
+    const send = (events: Partial<Event>[]) =>
+      act(async () => {
+        for (const e of events) f.emit('nA', { kind: 'event', event: ev(e) });
+      });
+    // The line that sums them up is there from the first step on.
+    expect(screen.getByText('运行了 1 条命令')).toBeOnTheScreen();
+    expect(screen.getByText('运行 cmd1')).toBeOnTheScreen();
+    expect(screen.queryByText(/展开前/)).toBeNull();
+
+    await send([2, 3, 4, 5, 6, 7].flatMap(cmd));
+    expect(screen.getByText('运行了 7 条命令')).toBeOnTheScreen();
+    expect(screen.getByText('展开前 2 步')).toBeOnTheScreen();
+    expect(screen.queryByText('运行 cmd2')).toBeNull();
+    expect(screen.getByText('运行 cmd3')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('运行了 7 条命令'));
+    expect(screen.getByText('运行 cmd2')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('收起前 2 步'));
+    expect(screen.queryByText('运行 cmd2')).toBeNull();
+
+    await fireEvent.press(screen.getByText('运行 cmd3'));
+    await send(cmd(8));
+    expect(screen.getByText('out3')).toBeOnTheScreen();
+    expect(screen.queryByText('运行 cmd2')).toBeNull();
+
+    await send([{ type: 'turn_done' }]);
+    expect(screen.getByText('运行了 8 条命令')).toBeOnTheScreen();
+    expect(screen.queryByText(/^运行 cmd/)).toBeNull();
+    expect(screen.queryByText('out3')).toBeNull();
   });
 
   it('folds thinking between steps into their one line', async () => {

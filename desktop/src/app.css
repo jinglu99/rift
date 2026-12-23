@@ -908,6 +908,105 @@ button.sec:hover {
   width: 10px;
   height: 10px;
 }
+/* Rows in sight while the agent works, set in from the folded line above them; a line joins their circles. */
+.step-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tl-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: 400 13px/18px var(--font-sans);
+  color: var(--color-ink-3);
+  text-align: left;
+  cursor: pointer;
+}
+.tl-head:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.tl-head svg {
+  flex: none;
+}
+.tl-head .n {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tl-head .cnt {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.tl-head > svg:last-child {
+  transition: transform 0.15s ease-out;
+}
+.tl-head[aria-expanded='true'] > svg:last-child {
+  transform: rotate(90deg);
+}
+.tl-row {
+  position: relative;
+  padding-left: 42px;
+}
+/* As tall as a row with buttons, so the circles line up whether it has any or not. */
+.tl-row > .tool > summary,
+.tl-row > .tb > .think,
+.tl-row > .think {
+  min-height: 24px;
+}
+/* The circle already turns. */
+.tl-row > .tool > summary .run .spin {
+  display: none;
+}
+.tl-row + .tl-row {
+  margin-top: -6px;
+}
+.tl-row + .tl-row::before {
+  position: absolute;
+  top: calc(-100% + 12px);
+  left: 27px;
+  width: 1px;
+  height: 100%;
+  background: var(--color-separator);
+  content: '';
+}
+.sdot {
+  position: absolute;
+  top: 8px;
+  left: 23px;
+  z-index: 1;
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--color-bg);
+  border-radius: 50%;
+  background: var(--color-ink-3);
+}
+.sdot.error {
+  background: var(--color-error);
+}
+.sdot.live {
+  top: 6px;
+  left: 21px;
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--color-separator);
+  border-top-color: var(--color-auto);
+  background: var(--color-bg);
+  animation: spin 0.9s linear infinite;
+}
+.think .pv {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .tool-group > .sub {
   display: flex;
   flex-direction: column;
@@ -1079,14 +1178,16 @@ button.sec:hover {
   color: var(--color-ink-2);
 }
 .think.on .n,
-.tool-group > summary .n.on {
+.tl-head .n.on,
+.tool summary .n.on {
   background: linear-gradient(
     90deg,
-    var(--color-ink-3) 0%,
-    var(--color-ink-3) 35%,
-    var(--color-ink) 50%,
-    var(--color-ink-3) 65%,
-    var(--color-ink-3) 100%
+    var(--color-ink-2) 0%,
+    var(--color-ink-2) 30%,
+    var(--color-auto) 45%,
+    var(--color-awaiting) 55%,
+    var(--color-ink-2) 70%,
+    var(--color-ink-2) 100%
   );
   background-size: 300% 100%;
   background-clip: text;
@@ -1162,6 +1263,9 @@ button.sec:hover {
 }
 @media (prefers-reduced-motion: reduce) {
   .think.on .n,
+  .tl-head .n.on,
+  .tool summary .n.on,
+  .sdot.live,
   .cthink .dots i {
     animation: none;
   }

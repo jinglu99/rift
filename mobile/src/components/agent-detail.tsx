@@ -6,7 +6,7 @@ import {
   taskKey,
   toolLabel,
 } from '@shared/state';
-import { agentStepsEnded } from '@shared/turns';
+import { agentRecentRows, agentStepsEnded } from '@shared/turns';
 import { router } from 'expo-router';
 import { type ComponentRef, useEffect, useMemo, useRef } from 'react';
 import {
@@ -49,6 +49,10 @@ export function AgentDetail(props: {
   const card = findAgent(items, path);
   const ended = useMemo(
     () => (card ? agentStepsEnded(card) : undefined),
+    [card],
+  );
+  const recent = useMemo(
+    () => (card ? agentRecentRows(card) : undefined),
     [card],
   );
   const step = useStepAction(device, id);
@@ -135,6 +139,7 @@ export function AgentDetail(props: {
           <Blocks
             items={card.items}
             ended={ended}
+            recent={recent}
             workdir={workdir}
             onOpenAgent={(k) =>
               router.push(agentHref(device, id, [...path, k]))

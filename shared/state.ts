@@ -377,7 +377,7 @@ export type ThinkBlock = {
 };
 
 // StepGroup is what the agent did between two things it said: rows holds its steps and the thinking around them in
-// order, steps only the former. There is always a step; thinking without any stays a block of its own.
+// order, steps only the former. In a conversation there is always a step; thinking without any stays a block of its own.
 export type StepGroup = {
   kind: 'steps';
   key: string;
@@ -405,7 +405,7 @@ export function initPending(events: Event[]): boolean {
 const agentTools = new Set(['Agent', 'Task']);
 
 // Questions and plans are conversations with the user, so they never fold into a group of steps.
-const standalone = (tool: string) =>
+export const standalone = (tool: string) =>
   tool === askTool || tool === planTool || tool === enterPlanTool;
 
 // addThought puts a thought with the steps before it: models that think out loud do so before nearly every step, and
@@ -829,6 +829,24 @@ export function stepsSummary(steps: Step[], thoughts = 0): string {
   if (thoughts) parts.push(`思考 ${thoughts} 次`);
   if (denied) parts.push(`${denied} 步被拒绝`);
   return parts.join('，');
+}
+
+// rowState is what the circle in front of a step or thought says.
+export function rowState(r: Step | ThinkBlock): 'live' | 'error' | 'over' {
+  if (r.kind === 'think') return r.streaming ? 'live' : 'over';
+  if (isLive(r.state)) return 'live';
+  return r.state === 'error' ? 'error' : 'over';
+}
+
+// thoughtLine is what a thought opens with, short enough to go beside its name.
+export function thoughtLine(text: string): string {
+  const line =
+    text
+      .split('\n')
+      .map((l) => l.replace(/^[\s#>*-]+|[*`]+/g, '').trim())
+      .find((l) => l !== '') ?? '';
+  const end = line.search(/[。！？]|[.!?](\s|$)/);
+  return end > 0 ? line.slice(0, end) : line;
 }
 
 // loneStep is the only step of a group, unless the agent is thinking after it.

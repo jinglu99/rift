@@ -282,7 +282,11 @@ test('steps opened while the agent works fold when its turn ends; opened later, 
   const summary = page.getByText('运行了 2 条命令，读取 1 个文件');
   const vet = page.getByText('运行 go vet ./...', { exact: true });
   const full = page.locator('pre.full', { hasText: '第二行' });
-  await summary.click();
+  // While it works its newest steps are in sight under the line that sums them up.
+  await expect(page.locator('.tl-head')).toHaveText(
+    '运行了 2 条命令，读取 1 个文件',
+  );
+  await expect(page.locator('.step-rows .tl-row')).toHaveCount(3);
   await vet.click();
   await expect(full).toBeVisible();
   await expect(page.getByText('vet ok')).toBeVisible();
@@ -295,6 +299,7 @@ test('steps opened while the agent works fold when its turn ends; opened later, 
   await expect(full).toBeHidden();
   await expect(page.getByText('vet ok')).toBeHidden();
   await expect(vet).toBeHidden();
+  await expect(page.locator('.tl-row')).toHaveCount(0);
 
   // Opened after the turn, the group stays open through the next one.
   await summary.click();
@@ -962,7 +967,9 @@ test('folds thinking between steps into their one line', async () => {
   await newTask(rig, '[[thinksteps]]');
   const feed = page.locator('.feed');
   const line = feed.locator('.tool-group > summary .n');
-  await expect(line).toHaveText('思考中', { timeout: 10_000 });
+  await expect(
+    feed.locator('.tl-row', { hasText: '思考过程 · 先看目录' }),
+  ).toBeVisible({ timeout: 10_000 });
   await expect(page.locator('.cthink')).toBeVisible();
   await expect(page.getByText('都看过了')).toBeVisible({ timeout: 10_000 });
   await expect(line).toHaveText('运行了 2 条命令，思考 3 次');
@@ -989,7 +996,7 @@ test('says it is thinking, folds the thinking and opens steps in the right sideb
   await expect(thought).toContainText('再确认一下调用方。');
   await expect(page.getByText('想好了：查询从下一条开始')).toBeVisible();
   await expect(page.locator('.cthink')).toHaveCount(0);
-  await expect(feed.locator('.col > .think')).toHaveCount(0);
+  await expect(feed.locator('.tl-row > .think')).toHaveCount(0);
   await row.click();
   await expect(thought).toHaveCount(0);
 
@@ -1004,6 +1011,7 @@ test('says it is thinking, folds the thinking and opens steps in the right sideb
 
   await page.getByLabel('消息').fill('[[steps]]');
   await page.getByLabel('消息').press('Enter');
+  await expect(page.locator('.turn-end')).toHaveCount(2);
   await page.getByText('运行了 2 条命令，读取 1 个文件').click();
   const step = feed.locator('.sub details.tool', {
     hasText: '运行 go test ./...',
@@ -1020,7 +1028,7 @@ test('says it is thinking, folds the thinking and opens steps in the right sideb
 
   await page.getByLabel('消息').fill('[[edits]]');
   await page.getByLabel('消息').press('Enter');
-  await expect(page.getByText('改好了', { exact: true })).toBeVisible();
+  await expect(page.locator('.turn-end')).toHaveCount(3);
   await page.getByText('编辑 1 处，写入 1 个文件').click();
   const edit = feed.locator('.sub details.tool', {
     hasText: '编辑 internal/stream/replay.go',

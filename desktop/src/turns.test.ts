@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { type AgentCard, conversation } from '../../shared/state';
 import {
+  agentRecentRows,
   agentStepsEnded,
   endedSteps,
+  recentRows,
   turnEnds,
   turnTimes,
 } from '../../shared/turns';
@@ -231,6 +233,16 @@ describe('endedSteps', () => {
     ).toEqual(['2']);
   });
 
+  it('ends a thought without steps with its turn', () => {
+    seq = 0;
+    const events = [
+      ev('user_message', 0, { text: '想想' }),
+      ev('thinking', 1, { text: '想' }),
+    ];
+    expect(over(events)).toEqual([]);
+    expect(over([...events, ev('turn_done', 2)])).toEqual(['2']);
+  });
+
   it('counts a group by its newest step, so one the agent adds to is still open', () => {
     seq = 0;
     expect(
@@ -244,6 +256,116 @@ describe('endedSteps', () => {
     expect(
       over([...run(), ev('turn_done', 5), ev('thinking', 6, { text: '想' })]),
     ).toEqual([]);
+  });
+});
+
+describe('recentRows', () => {
+  const cmd = (id: string, sec = 1) => [
+    ev('tool_call', sec, { tool: 'Bash', tool_use_id: id, input: {} }),
+    ev('tool_result', sec, { tool_use_id: id, text: 'ok' }),
+  ];
+  const recent = (events: Event[]) => [
+    ...recentRows(conversation(events), turnTimes(events)),
+  ];
+
+  it('is the newest five steps and thoughts, counted across the replies between them', () => {
+    seq = 0;
+    const events = [
+      ev('user_message', 0, { text: '查' }),
+      ...cmd('u1'), // 2
+      ...cmd('u2'), // 4
+      ev('thinking', 1, { text: '想' }), // 6
+      ...cmd('u3'), // 7
+      ev('assistant_text', 2, { text: '查到了' }),
+      ...cmd('u4'), // 10
+    ];
+    expect(recent(events)).toEqual(['10', '7', '6', '4', '2']);
+    expect(recent([...events, ...cmd('u5')])).toEqual([
+      '12',
+      '10',
+      '7',
+      '6',
+      '4',
+    ]);
+  });
+
+  it('counts a thought that has no step yet', () => {
+    seq = 0;
+    expect(
+      recent([
+        ev('user_message', 0, { text: '查' }),
+        ev('thinking_delta', 1, { text: '想' }),
+      ]),
+    ).toEqual(['2']);
+  });
+
+  it('leaves out questions, which are never folded', () => {
+    seq = 0;
+    const events = [
+      ev('user_message', 0, { text: '查' }),
+      ...cmd('u1'), // 2
+      ev('tool_call', 1, {
+        tool: 'AskUserQuestion',
+        tool_use_id: 'q1',
+        input: {},
+      }),
+      ev('tool_result', 1, { tool_use_id: 'q1', text: '好' }),
+      ...cmd('u2'), // 6
+    ];
+    expect(recent(events)).toEqual(['6', '2']);
+  });
+
+  it('never reaches back into an earlier turn, and is empty once the turn is over', () => {
+    seq = 0;
+    const events = [
+      ev('user_message', 0, { text: '一' }),
+      ...cmd('u1'),
+      ev('turn_done', 2),
+      ev('user_message', 3, { text: '二' }),
+      ...cmd('u2', 4), // 6
+    ];
+    expect(recent(events)).toEqual(['6']);
+    expect(recent([...events, ev('turn_done', 5)])).toEqual([]);
+    expect(
+      recent([...events, ev('status', 5, { status: 'interrupted' })]),
+    ).toEqual([]);
+  });
+});
+
+describe('agentRecentRows', () => {
+  it('keeps the newest five of a sub-agent until it ends', () => {
+    seq = 0;
+    const events = [
+      ev('tool_call', 0, {
+        tool: 'Agent',
+        tool_use_id: 'a1',
+        input: { description: '检查' },
+      }),
+      ...[1, 2, 3, 4, 5, 6].map((n) =>
+        ev('tool_call', n, {
+          tool: 'Bash',
+          tool_use_id: `s${n}`,
+          input: {},
+          parent_tool_use_id: 'a1',
+        }),
+      ),
+    ];
+    const card = (list: Event[]) => conversation(list)[0] as AgentCard;
+    expect([...agentRecentRows(card(events))]).toEqual([
+      '7',
+      '6',
+      '5',
+      '4',
+      '3',
+    ]);
+    expect([
+      ...agentRecentRows(
+        card([
+          ...events,
+          ev('tool_result', 7, { tool_use_id: 'a1', text: '好' }),
+        ]),
+      ),
+    ]).toEqual([]);
   });
 });
 

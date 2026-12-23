@@ -2,7 +2,12 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { agentName, clockTime } from '../../shared/format';
 import { awaitingReply, conversation } from '../../shared/state';
 import type { DeviceTask } from '../../shared/state';
-import { endedSteps, turnEnds, turnTimes } from '../../shared/turns';
+import {
+  endedSteps,
+  recentRows,
+  turnEnds,
+  turnTimes,
+} from '../../shared/turns';
 import type { AttachmentRef, Event } from '../../shared/types';
 import { AttachmentLightbox } from './AttachmentViews';
 import { useFollow } from './follow';
@@ -147,6 +152,7 @@ function Record(props: {
   const turns = useMemo(() => turnTimes(events), [events]);
   const ends = useMemo(() => turnEnds(items, turns.ended), [items, turns]);
   const ended = useMemo(() => endedSteps(items, turns.ended), [items, turns]);
+  const recent = useMemo(() => recentRows(items, turns), [items, turns]);
   const sentAt = useMemo(
     () => new Map(events.map((e) => [String(e.seq), e.ts])),
     [events],
@@ -212,6 +218,7 @@ function Record(props: {
               times={sentAt}
               ends={ends}
               ended={ended}
+              recent={recent}
             />
             {awaitingReply(items, task.status) && <Thinking />}
           </div>

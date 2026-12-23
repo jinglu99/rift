@@ -16,8 +16,10 @@ import {
   resolvedText,
   groupLine,
   loneStep,
+  rowState,
   type StepGroup,
   stepsSummary,
+  thoughtLine,
   toolLabel,
   type State,
   type AgentCard,
@@ -708,6 +710,39 @@ describe('conversation', () => {
     expect(stepsSummary(g.steps)).toBe(
       '运行了 1 条命令，搜索 1 次，编辑 1 处，写入 1 个文件，访问 1 次网页，使用 1 个技能',
     );
+  });
+
+  it('says of each step and thought whether it runs, failed or is over', () => {
+    const rows = (events: Event[]) =>
+      (conversation(events)[0] as StepGroup).rows.map(rowState);
+    const events = [
+      call('u1', 'Bash', { command: 'a' }),
+      ev('tool_result', { tool_use_id: 'u1', text: '坏了', is_error: true }),
+      ev('thinking', { text: '想' }),
+      call('u2', 'Bash', { command: 'b' }),
+    ];
+    expect(rows(events)).toEqual(['error', 'over', 'live']);
+    expect(rows([...events, ev('turn_done')])).toEqual([
+      'error',
+      'over',
+      'over',
+    ]);
+    expect(
+      rows([
+        call('u1', 'Bash', { command: 'a' }),
+        ev('thinking_delta', { text: '想' }),
+      ])[1],
+    ).toBe('live');
+  });
+
+  it.each([
+    ['先看目录。再跑测试', '先看目录'],
+    ['\n\n## **先看** `main.go`\n然后', '先看 main.go'],
+    ['Check v1.2 first. Then run', 'Check v1.2 first'],
+    ['- 还没说完', '还没说完'],
+    ['', ''],
+  ])('opens the thought %j with %j', (text, line) => {
+    expect(thoughtLine(text)).toBe(line);
   });
 
   it('marks only the step still running; the turn ending stops it', () => {
