@@ -1,24 +1,59 @@
+import { useState } from 'react';
 import { isLive } from '../../shared/state';
+import { Icon } from './Icon';
 import { type BackgroundEntry, startTime } from './panels/background';
 
 const shown = 3;
 
-// BackgroundBar keeps what still runs in the background in sight above the message box; each opens in the side panel.
-export function BackgroundBar(props: {
+type Props = {
   entries: BackgroundEntry[];
   disabled: boolean;
   onOpen: (e: BackgroundEntry) => void;
   onOpenAll: () => void;
   onStop: (toolUseId: string) => void;
-}) {
+};
+
+// BackgroundBar keeps what still runs in the background in sight above the message box; each opens in the side panel.
+export function BackgroundBar(props: Props) {
+  const [open, setOpen] = useState(false);
+  return (
+    <BackgroundBarView
+      {...props}
+      open={open}
+      onToggle={() => setOpen((o) => !o)}
+    />
+  );
+}
+
+// BackgroundBarView folds two or more into a single line so they do not push the conversation up.
+export function BackgroundBarView(
+  props: Props & { open: boolean; onToggle: () => void },
+) {
   const live = props.entries
     .map((e) => ({ e, run: e.kind === 'step' ? e.step : e.card }))
     .filter(({ run }) => isLive(run.state));
   if (live.length === 0) return null;
-  const more = live.length - shown;
+  const folds = live.length > 1;
+  const rows = folds && !props.open ? [] : live.slice(0, shown);
+  const more = rows.length > 0 ? live.length - rows.length : 0;
   return (
     <div className="queue bgbar" role="region" aria-label="正在运行的后台任务">
-      {live.slice(0, shown).map(({ e, run }) => {
+      {folds && (
+        <div className="qrow">
+          <button
+            className="bgopen"
+            aria-expanded={props.open}
+            onClick={props.onToggle}
+          >
+            <span className="spin" aria-hidden />
+            <span className="qt">{live.length} 个后台任务在运行</span>
+            <span className={props.open ? 'bgfold on' : 'bgfold'}>
+              <Icon name="chevron" />
+            </span>
+          </button>
+        </div>
+      )}
+      {rows.map(({ e, run }) => {
         const at = startTime(run.startedAt);
         return (
           <div key={e.key} className="qrow">
@@ -35,11 +70,13 @@ export function BackgroundBar(props: {
             </button>
             {run.id && (
               <button
-                className="sbtn"
+                className="iact"
+                aria-label="终止"
                 disabled={props.disabled}
                 onClick={() => props.onStop(run.id)}
               >
-                终止
+                <Icon name="square" />
+                <span className="tip">终止</span>
               </button>
             )}
           </div>

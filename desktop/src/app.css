@@ -1051,6 +1051,15 @@ button.sec:hover {
 .topen:hover .tip {
   display: block;
 }
+.iact:disabled {
+  background: transparent;
+  color: var(--color-ink-3);
+  opacity: 0.4;
+  cursor: default;
+}
+.iact:disabled .tip {
+  display: none;
+}
 .tb {
   display: flex;
   flex-direction: column;
@@ -1586,6 +1595,17 @@ button.pick {
   flex: none;
   width: 10px;
   height: 10px;
+}
+.bgfold {
+  display: inline-flex;
+  flex: none;
+  width: 24px;
+  justify-content: center;
+  margin-left: auto;
+  color: var(--color-ink-3);
+}
+.bgfold.on svg {
+  transform: rotate(90deg);
 }
 .bgat {
   flex: none;
