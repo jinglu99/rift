@@ -6,7 +6,7 @@ import { ScrollView, StyleSheet } from 'react-native';
 import { tail } from '@/components/feed-row';
 import { RiftError } from '@/rift/client';
 import { dev, task } from '@/test-utils/fixtures';
-import { openApp } from '@/test-utils/open-app';
+import { openInW } from '@/test-utils/open-app';
 
 let seq = 0;
 const ev = (over: Partial<Event>): Event => ({
@@ -24,8 +24,8 @@ beforeEach(() => {
 const open = (
   devices: Device[] = [dev('nA', 'mbp', true)],
   url = '/',
-  prep?: NonNullable<Parameters<typeof openApp>[0]>['prep'],
-) => openApp({ devices, url, prep });
+  prep?: NonNullable<Parameters<typeof openInW>[0]>['prep'],
+) => openInW({ devices, url, prep });
 
 it('opens a task from the list and goes back', async () => {
   const f = await open();
@@ -1178,7 +1178,7 @@ describe('questions and plans', () => {
   });
 
   it('leads from the task list to the card instead of approving blindly', async () => {
-    const f = await open();
+    const f = await openInW({ group: undefined });
     await act(async () => {
       f.emit('nA', { kind: 'task', task: task('t1', 'waiting') });
       f.emit('nA', {

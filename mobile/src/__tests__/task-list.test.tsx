@@ -5,12 +5,20 @@ import type {
   Task,
 } from '@shared/types';
 import { act, fireEvent, screen } from 'expo-router/testing-library';
+import { BackHandler } from 'react-native';
 
 import { RiftError } from '@/rift/client';
 import { forgetKept } from '@/rift/kept';
 import { fakeAppState } from '@/test-utils/app-state';
 import { dev, task } from '@/test-utils/fixtures';
-import { later, listed, openApp, wait } from '@/test-utils/open-app';
+import {
+  enter,
+  later,
+  listed,
+  openApp,
+  overview,
+  wait,
+} from '@/test-utils/open-app';
 import { colors } from '@/theme/tokens';
 
 type App = Awaited<ReturnType<typeof openApp>>;
@@ -114,13 +122,21 @@ describe('what the list shows', () => {
     expect(listed()).toEqual([
       '# 1 件事等你',
       '任务 t1',
-      '# w，mbp',
+      '# 正在跑',
       '任务 t2',
-      '任务 t3',
-      '任务 t4',
+      '# 项目',
+      '> w，mbp，4 个任务，有任务等你处理',
     ]);
     expect(screen.getByText('w，在 mbp 上，想执行命令')).toBeOnTheScreen();
     expect(screen.getByText('go test ./...')).toBeOnTheScreen();
+    await enter('w');
+    expect(listed()).toEqual([
+      '# w',
+      '任务 t2',
+      '任务 t3',
+      '任务 t4',
+      '任务 t1',
+    ]);
     expect(screen.getByText('OAuth token 已过期')).toBeOnTheScreen();
     // The ring says that it runs, and the request that it waits.
     expect(screen.getAllByLabelText('运行中')).toHaveLength(1);
@@ -136,34 +152,35 @@ describe('what the list shows', () => {
       'nA',
       task('t1', 'waiting', { created_by: 'u2', created_by_name: '小陈' }),
     );
-    expect(listed()).toEqual(['# w', '任务 t1']);
+    expect(listed()).toEqual(['# 项目', '> w，1 个任务']);
+    await enter('w');
     expect(screen.getByText('等小陈批准')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: '批准' })).toBeNull();
     expect(f.stream('nA')?.loads).toEqual([]);
   });
 
-  it('shows pinned tasks once, above the groups, the last one pinned first', async () => {
+  it('puts what is worked on and what was pinned above the projects, each once', async () => {
     const f = await openApp();
     await tell(
       f,
       'nA',
       task('t1', 'idle', { pinned_at: at(1) }),
-      task('t2', 'idle', { pinned_at: at(2) }),
+      task('t2', 'running', { pinned_at: at(2) }),
       task('t3', 'waiting', { pinned_at: at(3) }),
       task('t4', 'idle'),
     );
     expect(listed()).toEqual([
       '# 1 件事等你',
       '任务 t3',
-      '# 置顶',
+      '# 正在跑和置顶',
       '任务 t2',
       '任务 t1',
-      '# w',
-      '任务 t4',
+      '# 项目',
+      '> w，4 个任务，有任务等你处理',
     ]);
-    // A project whose tasks are all on top has nothing to show under its name.
-    await tell(f, 'nA', task('t4', 'idle', { pinned_at: at(4) }));
-    expect(listed()).not.toContain('# w');
+    // A project still has all of its tasks inside.
+    await enter('w');
+    expect(listed()).toHaveLength(5);
   });
 
   it('puts one project on two devices into one group and says where each task is', async () => {
@@ -192,15 +209,17 @@ describe('what the list shows', () => {
       }),
     );
     expect(listed()).toEqual([
-      '# rift-server，2 台设备',
-      '任务 t3',
-      '任务 t1',
-      '# web，mbp',
-      '任务 t2',
+      '# 项目',
+      '> rift-server，2 台设备，2 个任务',
+      '> web，mbp，1 个任务',
     ]);
-    // On the rows of the shared group, and for mbp on the head of web.
-    expect(screen.getAllByText('box')).toHaveLength(1);
-    expect(screen.getAllByText('mbp')).toHaveLength(2);
+    await enter('rift-server');
+    expect(listed()).toEqual(['# rift-server', '任务 t3', '任务 t1']);
+    expect(screen.getByText('2 个任务，2 台设备')).toBeOnTheScreen();
+    for (const name of ['box', 'mbp'])
+      expect(screen.getByText(name)).toBeOnTheScreen();
+    await enter('web');
+    expect(screen.getByText('1 个任务，mbp')).toBeOnTheScreen();
   });
 
   it('keeps chats in a group of their own, before the projects', async () => {
@@ -214,36 +233,86 @@ describe('what the list shows', () => {
       task('c2', 'idle', { ...chat, updated_at: at(2) }),
     );
     expect(listed()).toEqual([
-      '# 对话，mbp',
-      '任务 c2',
-      '任务 c1',
-      '# w，mbp',
-      '任务 t1',
+      '# 项目',
+      '> 对话，mbp，2 个任务',
+      '> w，mbp，1 个任务',
     ]);
+    await enter('对话');
+    expect(listed()).toEqual(['# 对话', '任务 c2', '任务 c1']);
   });
 
-  it('shows three tasks of a group, the rest when asked, and always one that runs', async () => {
+  it('shows the newest task of a project, and all of them inside', async () => {
     const f = await openApp();
-    const [t1, t2, t3, t4, t5] = several(5);
-    await tell(f, 'nA', t1, t2, t3, t4, { ...t5, status: 'running' });
-    expect(listed()).toEqual([
-      '# w',
-      '任务 t1',
-      '任务 t2',
-      '任务 t3',
-      '任务 t5',
-    ]);
-    await press('还有 1 个');
+    await tell(f, 'nA', ...several(5));
+    expect(listed()).toEqual(['# 项目', '> w，5 个任务']);
+    expect(screen.getByText('任务 t1')).toBeOnTheScreen();
+    expect(screen.queryByText('任务 t2')).toBeNull();
+    await enter('w');
     expect(listed()).toHaveLength(6);
-    await press('收起');
-    expect(listed()).toHaveLength(5);
-    await press('还有 1 个');
-    await act(async () => {
-      for (const task_id of ['t4', 't5'])
-        f.emit('nA', { kind: 'removed', task_id });
+    await fireEvent.press(screen.getByLabelText('返回全部项目'));
+    expect(listed()).toEqual(['# 项目', '> w，5 个任务']);
+  });
+
+  it('says on a project what became of its newest task', async () => {
+    const f = await openApp();
+    await tell(f, 'nA', task('t1', 'error', { last_error: '没有登录' }));
+    expect(screen.getByText('出错')).toBeOnTheScreen();
+    await tell(f, 'nA', task('t1', 'running'));
+    expect(screen.queryByText('出错')).toBeNull();
+    expect(listed()).toContain('> w，1 个任务，有任务在跑');
+  });
+
+  it('leads out of a project with Back, and when its last task has gone', async () => {
+    const back: Parameters<typeof BackHandler.addEventListener>[1][] = [];
+    const spy = jest
+      .spyOn(BackHandler, 'addEventListener')
+      .mockImplementation((_, handler) => {
+        back.push(handler);
+        return { remove: () => void back.splice(back.indexOf(handler), 1) };
+      });
+    const f = await openApp();
+    await tell(f, 'nA', task('t1', 'idle'));
+    const before = back.length;
+    await enter('w');
+    expect(back).toHaveLength(before + 1);
+    await act(async () => void back.at(-1)?.({} as never));
+    expect(listed()).toEqual(['# 项目', '> w，1 个任务']);
+    // Back is the system's again.
+    expect(back).toHaveLength(before);
+    await enter('w');
+    await act(async () => f.emit('nA', { kind: 'removed', task_id: 't1' }));
+    expect(screen.queryByLabelText('返回全部项目')).toBeNull();
+    expect(screen.getByText(/还没有任务/)).toBeOnTheScreen();
+    spy.mockRestore();
+  });
+
+  it('stays in a project that goes by another name now', async () => {
+    const app = fakeAppState();
+    const f = await openApp();
+    await tell(f, 'nA', task('t1', 'idle'));
+    await enter('w');
+    f.client.projects.mockResolvedValue([
+      project('/w', { name: 'Rift 仓库', repo: 'github.com/x/rift' }),
+    ]);
+    await app.set('background');
+    await app.set('active');
+    expect(listed()).toEqual(['# Rift 仓库', '任务 t1']);
+    app.restore();
+  });
+
+  it('starts a new task in the project that is open', async () => {
+    const f = await openApp({
+      devices: both,
+      prep: (f) =>
+        f.client.projects.mockResolvedValue([project('/w'), project('/x')]),
     });
-    expect(listed()).toHaveLength(4);
-    expect(screen.queryByText('收起')).toBeNull();
+    await tell(f, 'nB', task('t1', 'idle', { workdir: '/x' }));
+    await enter('x');
+    expect(screen.getByText('在 x 里做点什么')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('link', { name: '新建' }));
+    expect(screen).toHavePathnameWithParams('/new?device=nB&dir=%2Fx');
+    expect(screen.getByLabelText('设备：box')).toBeOnTheScreen();
+    expect(screen.getByLabelText('项目：x')).toBeOnTheScreen();
   });
 
   it('says so when no device is online', async () => {
@@ -276,14 +345,11 @@ describe('grouping and sorting', () => {
     await tell(f, 'nB', task('t2', 'idle', { updated_at: at(9) }));
     await tell(f, 'nA', task('t1', 'idle', { updated_at: at(1) }));
     await arrange('按设备');
-    expect(listed()).toEqual([
-      '# box，在线',
-      '任务 t2',
-      '# mbp，在线',
-      '任务 t1',
-    ]);
+    expect(listed()).toEqual(['# 设备', '> box，1 个任务', '> mbp，1 个任务']);
     // Under its device a task says which project it is in.
-    expect(screen.getAllByText('w')).toHaveLength(2);
+    await enter('box');
+    expect(screen.getByText('w')).toBeOnTheScreen();
+    await overview();
 
     await f.setDevices([
       dev('nA', 'mbp', true),
@@ -292,8 +358,11 @@ describe('grouping and sorting', () => {
         last_seen: new Date(Date.now() - 7_500_000).toISOString(),
       },
     ]);
-    expect(listed()[0]).toBe('# mbp，在线');
-    expect(listed()[2]).toBe('# box，离线，2 小时前');
+    expect(listed()).toEqual([
+      '# 设备',
+      '> mbp，1 个任务',
+      '> box，离线，1 个任务',
+    ]);
   });
 
   it('splits an ungrouped list by day, and by name it does not', async () => {
@@ -334,27 +403,26 @@ describe('grouping and sorting', () => {
         updated_at: at(1),
       }),
     );
+    await enter('w');
     expect(listed()).toEqual(['# w', '任务 t1', '任务 t2']);
+    await overview();
     await arrange('创建时间');
+    await enter('w');
     expect(listed()).toEqual(['# w', '任务 t2', '任务 t1']);
     expect(screen.getByText(/3月4日/)).toBeOnTheScreen();
   });
 
-  it('is the same after a restart, and so are the folded groups', async () => {
+  it('is the same after a restart', async () => {
     const f = await openApp({ devices: both });
-    await tell(f, 'nA', task('t1', 'idle'), task('t2', 'waiting'));
+    await tell(f, 'nA', task('t1', 'idle'));
     await arrange('按设备', '名称');
-    await press('mbp，在线');
-    expect(listed()).toEqual(['# 1 件事等你', '任务 t2', '# mbp，在线']);
     await screen.unmount();
+    forgetKept();
 
     const g = await openApp({ devices: both });
-    await tell(g, 'nA', task('t1', 'idle'), task('t2', 'waiting'));
+    await tell(g, 'nA', task('t1', 'idle'));
     expect(screen.getByText('按设备，名称')).toBeOnTheScreen();
-    expect(screen.getByLabelText('mbp，在线')).not.toBeExpanded();
-    expect(listed()).toEqual(['# 1 件事等你', '任务 t2', '# mbp，在线']);
-    await press('mbp，在线');
-    expect(listed()).toContain('任务 t1');
+    expect(listed()).toEqual(['# 设备', '> mbp，1 个任务']);
   });
 });
 
@@ -390,12 +458,17 @@ describe('one device only', () => {
     expect(await devices()).toEqual(['全部设备', 'box，1 个等你处理', 'mbp']);
     expect(screen.queryByText(/别处有/)).toBeNull();
     await only('mbp');
-    expect(listed()).toEqual(['# w', '任务 t1']);
+    expect(listed()).toEqual(['# 项目', '> w，1 个任务']);
     expect(screen.getByText('mbp，别处有 1 个等你')).toBeOnTheScreen();
     await only('box，1 个等你处理');
     expect(screen.queryByText(/别处有/)).toBeNull();
     await only('全部设备');
-    expect(listed()).toHaveLength(5);
+    expect(listed()).toEqual([
+      '# 1 件事等你',
+      '任务 t2',
+      '# 项目',
+      '> w，2 台设备，3 个任务，有任务等你处理',
+    ]);
     await only('mbp');
     await screen.unmount();
     // Closing the app ends its process.
@@ -420,7 +493,7 @@ describe('one device only', () => {
     await only('mbp');
     expect(screen.getByText('这台设备上还没有任务。')).toBeOnTheScreen();
     await f.setDevices([dev('nB', 'box', true)]);
-    expect(listed()).toEqual(['# w', '任务 t2']);
+    expect(listed()).toEqual(['# 项目', '> w，1 个任务']);
   });
 });
 
@@ -461,7 +534,11 @@ describe('answering from the list', () => {
     await tell(f, 'nA', task('t1', 'waiting', { updated_at: at(1) }));
     await wait();
     await tell(f, 'nA', task('t2', 'waiting', { updated_at: at(2) }));
-    expect(listed()).toEqual(['# 2 件事等你', '任务 t2', '任务 t1']);
+    expect(listed().slice(0, 3)).toEqual([
+      '# 2 件事等你',
+      '任务 t2',
+      '任务 t1',
+    ]);
     await tap('批准');
     expect(f.client.respond).not.toHaveBeenCalled();
     await press('批准');
@@ -531,7 +608,11 @@ describe('answering from the list', () => {
         updated_at: new Date(Date.now() + 1_000).toISOString(),
       }),
     );
-    expect(listed()).toEqual(['# 2 件事等你', '任务 t2', '任务 t1']);
+    expect(listed().slice(0, 3)).toEqual([
+      '# 2 件事等你',
+      '任务 t2',
+      '任务 t1',
+    ]);
     expect(screen.queryByText(/处理过了/)).toBeNull();
   });
 });
@@ -540,7 +621,7 @@ it('draws no row again while a reply streams in', async () => {
   const f = await openApp({ prep: (f) => f.history('nA', 't2', asked(ask2)) });
   await tell(f, 'nA', task('t1', 'running'), task('t2', 'waiting'));
   const rows = () => [
-    screen.getByText('任务 t1').props,
+    screen.getByTestId('group').props,
     screen.getByRole('button', { name: '批准' }).props,
   ];
   const [t1, allow] = rows();
@@ -566,14 +647,14 @@ describe('devices that come and go', () => {
     const app = fakeAppState();
     const f = await openApp();
     await tell(f, 'nA', task('t1', 'idle'));
-    expect(listed()).toEqual(['# w', '任务 t1']);
+    expect(listed()).toEqual(['# 项目', '> w，1 个任务']);
     f.client.projects.mockResolvedValue([project('/w', { name: 'Rift 仓库' })]);
     await app.set('background');
     await app.set('active');
-    expect(listed()).toEqual(['# Rift 仓库', '任务 t1']);
+    expect(listed()).toEqual(['# 项目', '> Rift 仓库，1 个任务']);
     f.client.projects.mockRejectedValue(new Error('连不上'));
     await app.set('active');
-    expect(listed()).toEqual(['# Rift 仓库', '任务 t1']);
+    expect(listed()).toEqual(['# 项目', '> Rift 仓库，1 个任务']);
     app.restore();
   });
 
@@ -583,20 +664,18 @@ describe('devices that come and go', () => {
       prep: (f) => f.history('nA', 't1', asked(ask)),
     });
     await tell(f, 'nA', task('t1', 'waiting'), task('t2', 'running'));
-    expect(screen.getByText('任务 t1')).toHaveStyle({
-      color: colors.light.text,
-    });
     await f.setDevices([dev('nA', 'mbp', false), dev('nB', 'box', true)]);
     expect(f.stream('nA')?.running).toBe(false);
-    expect(listed()).toEqual(['# w，mbp 离线', '任务 t1', '任务 t2']);
+    expect(listed()).toEqual(['# 项目', '> w，mbp 离线，2 个任务']);
     expect(screen.queryByRole('button', { name: '批准' })).toBeNull();
     expect(screen.queryByText(/等你/)).toBeNull();
     expect(screen.queryByLabelText('运行中')).toBeNull();
+    expect(await devices()).toEqual(['全部设备', 'box', 'mbp，离线']);
+    await enter('w');
     for (const title of ['任务 t1', '任务 t2'])
       expect(screen.getByText(title)).toHaveStyle({
         color: colors.light.textTertiary,
       });
-    expect(await devices()).toEqual(['全部设备', 'box', 'mbp，离线']);
     expect(screen.getByText('任务 t1').props.accessibilityHint).toBe(
       '设备离线',
     );

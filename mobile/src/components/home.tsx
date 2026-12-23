@@ -1,6 +1,9 @@
-import { router } from 'expo-router';
+import type { Section } from '@shared/sessionlist';
+import { router, usePathname } from 'expo-router';
+import { useCallback, useEffect } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   Pressable,
   StyleSheet,
   Text,
@@ -8,106 +11,192 @@ import {
 } from 'react-native';
 
 import { Button } from '@/components/button';
+import { GroupView, startIn } from '@/components/group-view';
 import { Icon } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
+import { ListLine } from '@/components/list-parts';
 import { OfflineBanner } from '@/components/offline-banner';
+import { Overview } from '@/components/overview';
 import { TaskList } from '@/components/task-list';
+import { useTaskList } from '@/components/use-task-list';
 import { openNew } from '@/layout/go';
 import { Page } from '@/layout/page';
 import { usePanes } from '@/layout/panes';
 import { useKept } from '@/rift/kept';
 import { useSession } from '@/rift/session';
+import { useTaskStore } from '@/rift/tasks';
 import { radius, shadow, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
-// Home is the tasks of every device: a page of its own, or the list beside one.
+const none = () => undefined;
+
+// The project that is open: by its key, or by one of its tasks once it goes by another, as when it was renamed or its
+// repository became known.
+type Opened = { key: string; task: string };
+
+// Home is the tasks of every device: a page of its own, or the list beside one. The project that was opened is shown in
+// its place instead of on a page of its own, so that it is the same in both and folding the device keeps it.
 export function Home() {
-  const c = usePalette();
   const session = useSession();
-  const { split, hideList, task } = usePanes();
-  const [only, setOnly] = useKept<string | undefined>(
-    'home.only',
-    () => undefined,
+  const [only, setOnly] = useKept<string | undefined>('home.only', none);
+  const [group, setGroup] = useKept<Opened | undefined>('home.group', none);
+  const { view } = useTaskStore();
+  const listing = useTaskList({ only, whole: true });
+  const ready = session.status === 'ready';
+  const groups = listing.list.sections.filter((s) => s.total);
+  // One that has lost its last task, or is not of the kind shown now, leads back to all of them.
+  const section =
+    ready && view.group !== 'none'
+      ? (groups.find((s) => s.key === group?.key) ??
+        groups.find((s) => s.rows.some((r) => r.task.key === group?.task)))
+      : undefined;
+  const enter = useCallback(
+    (s: Section) => setGroup({ key: s.key, task: s.rows[0].task.key }),
+    [setGroup],
   );
+  const path = usePathname();
+  const inside = !!section && path === '/';
+  useEffect(() => {
+    if (!inside) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setGroup(undefined);
+      return true;
+    });
+    return () => sub.remove();
+  }, [inside, setGroup]);
   return (
     <Page as="list">
-      <View style={[styles.head, split && styles.beside]}>
-        {split && (
-          <IconButton
-            icon="sidebar"
-            label="收起任务列表"
-            // Without a task there would be nothing left on screen.
-            disabled={!task}
-            onPress={hideList}
-          />
-        )}
-        <Text
-          accessibilityRole="header"
-          style={[split ? styles.small : styles.title, { color: c.text }]}
-        >
-          任务
-        </Text>
-        <IconButton
-          icon="monitor"
-          label="设备"
-          onPress={() => router.push('/devices')}
-        />
-        <IconButton
-          icon="settings"
-          label="设置"
-          onPress={() => router.push('/settings')}
-        />
-      </View>
-      {session.status === 'error' ? (
-        <View style={styles.body}>
-          <Text
-            accessibilityRole="alert"
-            style={[styles.p, { color: c.textError }]}
-          >
-            {session.error}
-          </Text>
-          <Button label="重试" primary onPress={session.retry} />
-        </View>
-      ) : session.status === 'ready' ? (
+      {!section && <HomeHead />}
+      {ready ? (
         // Inside the edges of the screen, which the page keeps clear of by its padding.
         <View style={styles.main}>
-          <TaskList only={only} onOnly={setOnly} top={<OfflineBanner />} />
-          <View pointerEvents="box-none" style={styles.foot}>
-            <View
-              pointerEvents="none"
-              style={[styles.under, { backgroundColor: split ? c.side : c.bg }]}
+          {!section && <ListLine listing={listing} onOnly={setOnly} />}
+          {section ? (
+            <GroupView
+              section={section}
+              listing={listing}
+              onBack={() => setGroup(undefined)}
             />
-            <Pressable
-              accessibilityRole="link"
-              accessibilityLabel="新建"
-              onPress={() => openNew(only)}
-              style={({ pressed }) => [
-                styles.entry,
-                {
-                  backgroundColor: c.surface,
-                  boxShadow: shadow.card,
-                  opacity: pressed ? 0.8 : 1,
-                },
-              ]}
-            >
-              <Text style={[styles.hint, { color: c.textTertiary }]}>
-                让 Agent 做点什么
-              </Text>
-              <View style={[styles.plus, { backgroundColor: c.cta }]}>
-                <Icon name="plus" color={c.ctaText} />
-              </View>
-            </Pressable>
-          </View>
+          ) : view.group === 'none' ? (
+            <TaskList only={only} top={<OfflineBanner />} />
+          ) : (
+            <Overview
+              listing={listing}
+              top={<OfflineBanner />}
+              onGroup={enter}
+            />
+          )}
+          <Entry
+            hint={
+              !section
+                ? '让 Agent 做点什么'
+                : section.kind === 'chats'
+                  ? '聊点什么'
+                  : `在 ${section.name} 里做点什么`
+            }
+            onPress={() =>
+              section ? openNew(...startIn(section)) : openNew(only)
+            }
+          />
         </View>
       ) : (
-        <View style={styles.body}>
-          <ActivityIndicator color={c.textTertiary} />
-          <Text style={[styles.p, { color: c.textTertiary }]}>
-            正在连接 Rift…
-          </Text>
-        </View>
+        <NotReady />
       )}
     </Page>
+  );
+}
+
+function HomeHead() {
+  const c = usePalette();
+  const { split, hideList, task } = usePanes();
+  return (
+    <View style={[styles.head, split && styles.beside]}>
+      {split && (
+        <IconButton
+          icon="sidebar"
+          label="收起任务列表"
+          // Without a task there would be nothing left on screen.
+          disabled={!task}
+          onPress={hideList}
+        />
+      )}
+      <Text
+        accessibilityRole="header"
+        style={[split ? styles.small : styles.title, { color: c.text }]}
+      >
+        任务
+      </Text>
+      <IconButton
+        icon="monitor"
+        label="设备"
+        onPress={() => router.push('/devices')}
+      />
+      <IconButton
+        icon="settings"
+        label="设置"
+        onPress={() => router.push('/settings')}
+      />
+    </View>
+  );
+}
+
+function NotReady() {
+  const c = usePalette();
+  const session = useSession();
+  if (session.status === 'error')
+    return (
+      <View style={styles.body}>
+        <Text
+          accessibilityRole="alert"
+          style={[styles.p, { color: c.textError }]}
+        >
+          {session.error}
+        </Text>
+        <Button label="重试" primary onPress={session.retry} />
+      </View>
+    );
+  return (
+    <View style={styles.body}>
+      <ActivityIndicator color={c.textTertiary} />
+      <Text style={[styles.p, { color: c.textTertiary }]}>正在连接 Rift…</Text>
+    </View>
+  );
+}
+
+// Entry leads to a new task.
+function Entry(props: { hint: string; onPress(): void }) {
+  const c = usePalette();
+  const { split } = usePanes();
+  return (
+    <View pointerEvents="box-none" style={styles.foot}>
+      <View
+        pointerEvents="none"
+        style={[styles.under, { backgroundColor: split ? c.side : c.bg }]}
+      />
+      <Pressable
+        accessibilityRole="link"
+        accessibilityLabel="新建"
+        onPress={props.onPress}
+        style={({ pressed }) => [
+          styles.entry,
+          {
+            backgroundColor: c.surface,
+            boxShadow: shadow.card,
+            opacity: pressed ? 0.8 : 1,
+          },
+        ]}
+      >
+        <Text
+          numberOfLines={1}
+          style={[styles.hint, { color: c.textTertiary }]}
+        >
+          {props.hint}
+        </Text>
+        <View style={[styles.plus, { backgroundColor: c.cta }]}>
+          <Icon name="plus" color={c.ctaText} />
+        </View>
+      </Pressable>
+    </View>
   );
 }
 

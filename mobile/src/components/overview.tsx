@@ -1,0 +1,374 @@
+import { relativeTime } from '@shared/format';
+import { needsYou, type Row, type Section } from '@shared/sessionlist';
+import { memo, type ReactNode, useState } from 'react';
+import {
+  FlatList,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+
+import { AwaitingDot } from '@/components/awaiting-dot';
+import { Icon } from '@/components/icon';
+import { ArchiveLink, Line, NoTasks, Waiting } from '@/components/list-parts';
+import { ProjectIcon } from '@/components/project-icon';
+import { Spinner } from '@/components/spinner';
+import { devicesText } from '@/components/task-list';
+import { TaskRow } from '@/components/task-row';
+import type { TaskListing } from '@/components/use-task-list';
+import { usePanes } from '@/layout/panes';
+import { keep, peekKept } from '@/rift/kept';
+import { useTaskStore } from '@/rift/tasks';
+import { radius, shadow, space } from '@/theme/tokens';
+import { usePalette } from '@/theme/use-palette';
+
+// Overview is the first page: what needs the user, what is going on, and then only the projects, each leading to its
+// tasks (decision 0148). Grouped by device it is the same with devices.
+export function Overview(props: {
+  listing: TaskListing;
+  // Shown above it all, and scrolls away with it.
+  top?: ReactNode;
+  onGroup(section: Section): void;
+}) {
+  const { listing } = props;
+  const { list, only } = listing;
+  const { split, task: shown } = usePanes();
+  const { view, me, deviceName, deviceOnline } = useTaskStore();
+  const [start] = useState(() => peekKept<number>('home.at') || 0);
+  const groups = list.sections.filter((s) => s.total);
+  // Beside a page they are rows: there is no room for cards, and a swipe there folds the list.
+  const rows = (name: string, of: Row[], mark?: ReactNode) =>
+    of.length > 0 && (
+      <View style={styles.part}>
+        <Heading mark={mark}>{name}</Heading>
+        {of.map((row, i) => (
+          <View key={row.task.key}>
+            {i > 0 && <Line />}
+            <TaskRow {...listing.rowProps(row)} />
+          </View>
+        ))}
+      </View>
+    );
+  const running = new Set(list.running.map((r) => r.task.key));
+  const pinned = list.pinned.filter((r) => !running.has(r.task.key));
+  const now = [...list.running, ...pinned];
+  const nowName = [list.running.length && '正在跑', pinned.length && '置顶']
+    .filter(Boolean)
+    .join('和');
+  return (
+    <FlatList
+      data={groups}
+      keyExtractor={(s) => s.key}
+      initialNumToRender={16}
+      style={styles.list}
+      contentContainerStyle={styles.content}
+      contentOffset={{ x: 0, y: start }}
+      scrollEventThrottle={100}
+      onScroll={(e) => keep('home.at', e.nativeEvent.contentOffset.y)}
+      ListHeaderComponent={
+        <>
+          {props.top}
+          <Waiting listing={listing} />
+          {split ? (
+            <>
+              {rows('等你处理', list.waiting, <AwaitingDot />)}
+              {rows(nowName, now)}
+            </>
+          ) : (
+            now.length > 0 && (
+              <View style={styles.part}>
+                <Heading>{nowName}</Heading>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  style={styles.strip}
+                  contentContainerStyle={styles.cards}
+                >
+                  {now.map((row) => (
+                    <NowCard
+                      key={row.task.key}
+                      row={row}
+                      running={running.has(row.task.key)}
+                      alone={now.length === 1}
+                      listing={listing}
+                    />
+                  ))}
+                </ScrollView>
+              </View>
+            )
+          )}
+          {groups.length > 0 && (
+            <View style={styles.part}>
+              <Heading>{view.group === 'device' ? '设备' : '项目'}</Heading>
+            </View>
+          )}
+        </>
+      }
+      ListEmptyComponent={<NoTasks only={only} />}
+      ItemSeparatorComponent={Line}
+      renderItem={({ item }) => (
+        <GroupRow
+          section={item}
+          now={listing.now}
+          me={me}
+          split={split}
+          selected={split && item.rows.some((r) => r.task.key === shown)}
+          deviceName={deviceName}
+          deviceOnline={deviceOnline}
+          onGroup={props.onGroup}
+        />
+      )}
+      ListFooterComponent={<ArchiveLink listing={listing} />}
+    />
+  );
+}
+
+function Heading(p: { mark?: ReactNode; children: string }) {
+  const c = usePalette();
+  return (
+    <View style={styles.heading}>
+      {p.mark}
+      <Text
+        accessibilityRole="header"
+        style={[styles.headingText, { color: c.textSecondary }]}
+      >
+        {p.children}
+      </Text>
+    </View>
+  );
+}
+
+// NowCard is a task that is worked on or was pinned.
+function NowCard(props: {
+  row: Row;
+  running: boolean;
+  // The only one, which takes the whole width.
+  alone: boolean;
+  listing: TaskListing;
+}) {
+  const c = usePalette();
+  const { row, listing } = props;
+  const { task } = row;
+  const { deviceName } = useTaskStore();
+  const place = [
+    row.project,
+    row.device === undefined ? '' : deviceName(row.device),
+  ].filter(Boolean);
+  return (
+    <Pressable
+      accessible={false}
+      onPress={() => listing.openTask(task)}
+      onLongPress={() => listing.openMenu(task)}
+      style={({ pressed }) => [
+        styles.card,
+        props.alone ? styles.alone : styles.one,
+        {
+          backgroundColor: c.surface,
+          boxShadow: shadow.token,
+          opacity: pressed ? 0.7 : 1,
+        },
+      ]}
+    >
+      <View style={styles.cardTop}>
+        <GroupIcon name={row.project ?? ''} chat={!!task.chat} size={18} />
+        <Text
+          numberOfLines={1}
+          style={[styles.cardPlace, { color: c.textSecondary }]}
+        >
+          {place.join('，')}
+        </Text>
+        {props.running ? (
+          <Spinner size={14} />
+        ) : (
+          <Icon name="pin" size={14} color={c.textTertiary} />
+        )}
+      </View>
+      <Text
+        numberOfLines={1}
+        accessibilityRole="link"
+        accessibilityHint={row.offline ? '设备离线' : '长按打开操作菜单'}
+        onPress={() => listing.openTask(task)}
+        onLongPress={() => listing.openMenu(task)}
+        style={[
+          styles.cardTitle,
+          { color: row.offline ? c.textTertiary : c.text },
+        ]}
+      >
+        {task.title || '未命名任务'}
+      </Text>
+    </Pressable>
+  );
+}
+
+// GroupIcon is a project's letter, or what stands for chats.
+export function GroupIcon(props: {
+  name: string;
+  chat?: boolean;
+  device?: boolean;
+  size: number;
+}) {
+  const c = usePalette();
+  const { size } = props;
+  if (!props.chat && !props.device)
+    return <ProjectIcon name={props.name} size={size} />;
+  return (
+    <View
+      style={[
+        styles.icon,
+        {
+          width: size,
+          height: size,
+          borderRadius: Math.round(size * 0.3),
+          backgroundColor: c.fill,
+        },
+      ]}
+    >
+      <Icon
+        name={props.chat ? 'message' : 'laptop'}
+        size={Math.round(size * 0.55)}
+        color={c.textSecondary}
+      />
+    </View>
+  );
+}
+
+// GroupRow is a project with the newest of its tasks. The page is drawn again with every event of any task, most of which
+// change none of its rows.
+const GroupRow = memo(function GroupRow(props: {
+  section: Section;
+  now: Date;
+  me: string;
+  split: boolean;
+  // The task beside the list is one of its own.
+  selected: boolean;
+  deviceName(device: string): string;
+  deviceOnline(device: string): boolean;
+  onGroup(section: Section): void;
+}) {
+  const c = usePalette();
+  const { section: s, split, me, deviceName, deviceOnline } = props;
+  const newest = s.rows.reduce((a, b) =>
+    Date.parse(b.time) > Date.parse(a.time) ? b : a,
+  );
+  const offline = s.rows.every((r) => r.offline);
+  const waits = s.rows.some((r) => needsYou(r.task, me, deviceOnline));
+  const runs = s.rows.some((r) => r.task.status === 'running' && !r.offline);
+  const failed = newest.task.status === 'error';
+  const where =
+    s.kind === 'device'
+      ? offline
+        ? '离线'
+        : ''
+      : devicesText(s, deviceName, deviceOnline);
+  const color = offline ? c.textTertiary : c.text;
+  const said = [
+    s.name,
+    where,
+    `${s.total} 个任务`,
+    waits ? '有任务等你处理' : runs ? '有任务在跑' : '',
+  ];
+  return (
+    <Pressable
+      testID="group"
+      accessibilityRole="button"
+      accessibilityLabel={said.filter(Boolean).join('，')}
+      onPress={() => props.onGroup(s)}
+      style={({ pressed }) => [
+        styles.group,
+        (pressed || props.selected) && {
+          backgroundColor: c.selected,
+        },
+      ]}
+    >
+      <GroupIcon
+        name={s.name.split(' · ')[0]}
+        chat={s.kind === 'chats'}
+        device={s.kind === 'device'}
+        size={split ? 36 : 44}
+      />
+      <View style={styles.words}>
+        <View style={styles.row}>
+          <Text numberOfLines={1} style={[styles.name, { color }]}>
+            {s.name}
+          </Text>
+          <Text
+            numberOfLines={1}
+            style={[styles.where, { color: c.textTertiary }]}
+          >
+            {where}
+          </Text>
+          <Text style={[styles.meta, { color: c.textTertiary }]}>
+            {relativeTime(newest.time, props.now)}
+          </Text>
+        </View>
+        <View style={styles.row}>
+          <Text
+            numberOfLines={1}
+            style={[styles.newest, { color: c.textTertiary }]}
+          >
+            {newest.task.title || '未命名任务'}
+          </Text>
+          {waits ? (
+            <AwaitingDot />
+          ) : runs ? (
+            <Spinner size={13} />
+          ) : failed ? (
+            <Text style={[styles.meta, { color: c.textError }]}>出错</Text>
+          ) : null}
+          <Text style={[styles.meta, styles.total, { color: c.textSecondary }]}>
+            {s.total} 个
+          </Text>
+        </View>
+      </View>
+      {!split && <Icon name="chevron" size={17} color={c.textTertiary} />}
+    </Pressable>
+  );
+});
+
+const styles = StyleSheet.create({
+  list: { flex: 1 },
+  // Clear of the entry for a new task that floats over its end.
+  content: { paddingHorizontal: 20, paddingBottom: 96 },
+  part: { marginTop: space.lg },
+  heading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    minHeight: 32,
+  },
+  headingText: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  strip: { marginHorizontal: -20, flexGrow: 0 },
+  // Room for the shadows, which the strip would cut off.
+  cards: {
+    minWidth: '100%',
+    gap: 10,
+    paddingHorizontal: 20,
+    paddingTop: space.xs,
+    paddingBottom: space.sm,
+  },
+  card: { gap: 6, padding: 14, borderRadius: 18 },
+  one: { width: 232 },
+  alone: { flex: 1 },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  cardPlace: { flex: 1, fontSize: 13, lineHeight: 18, fontWeight: '500' },
+  cardTitle: { fontSize: 16, lineHeight: 22, fontWeight: '600' },
+  icon: { alignItems: 'center', justifyContent: 'center' },
+  group: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    minHeight: 74,
+    marginHorizontal: -space.md,
+    paddingHorizontal: space.md,
+    borderRadius: radius.container,
+  },
+  words: { flex: 1, minWidth: 0, gap: 2 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  name: { fontSize: 18, lineHeight: 25, fontWeight: '700', flexShrink: 1 },
+  where: { flex: 1, minWidth: 0, fontSize: 13, lineHeight: 18 },
+  meta: { fontSize: 13, lineHeight: 18 },
+  newest: { flex: 1, minWidth: 0, fontSize: 14, lineHeight: 20 },
+  total: { fontWeight: '500' },
+});

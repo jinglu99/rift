@@ -3,9 +3,16 @@ import { act, fireEvent, screen } from 'expo-router/testing-library';
 
 import { RiftError } from '@/rift/client';
 import { dev, task } from '@/test-utils/fixtures';
-import { later, listed, openApp, wait } from '@/test-utils/open-app';
+import {
+  enter,
+  later,
+  listed,
+  openInW,
+  overview,
+  wait,
+} from '@/test-utils/open-app';
 
-type App = Awaited<ReturnType<typeof openApp>>;
+type App = Awaited<ReturnType<typeof openInW>>;
 
 const tell = (f: App, device: string, ...tasks: Task[]) =>
   act(async () => {
@@ -43,6 +50,7 @@ const items = (title: string) =>
 
 const chat = (id: string, over: Partial<Task> = {}) =>
   task(id, 'idle', { chat: true, workdir: `/u/Rift/对话/${id}`, ...over });
+const chats = { key: 'chats', task: '' };
 const inWorktree = (id: string) =>
   task(id, 'idle', { workdir: `/w/.rift/${id}`, worktree_of: '/w' });
 const running = new RiftError(409, '后台还有命令在运行', {
@@ -55,7 +63,7 @@ afterEach(() => void jest.useRealTimers());
 
 describe('the menu', () => {
   it('offers what can be done with a task now, and says why not', async () => {
-    const f = await openApp();
+    const f = await openInW();
     await tell(
       f,
       'nA',
@@ -84,7 +92,7 @@ describe('the menu', () => {
   });
 
   it('offers nothing while the device is offline, also when that happens meanwhile', async () => {
-    const f = await openApp();
+    const f = await openInW();
     await tell(f, 'nA', task('t1', 'idle'));
     await longPress('任务 t1');
     await f.setDevices([dev('nA', 'mbp', false)]);
@@ -99,7 +107,7 @@ describe('the menu', () => {
 });
 
 it('goes by what the task is doing now, not when the menu was opened', async () => {
-  const f = await openApp();
+  const f = await openInW();
   await tell(f, 'nA', task('t1', 'idle'));
   await longPress('任务 t1');
   await tell(f, 'nA', task('t1', 'running'));
@@ -113,7 +121,7 @@ it('goes by what the task is doing now, not when the menu was opened', async () 
 
 describe('pinning', () => {
   it('pins and unpins', async () => {
-    const f = await openApp();
+    const f = await openInW();
     await tell(f, 'nA', task('t1', 'idle'));
     await pick('任务 t1', '置顶');
     expect(f.client.setPinned).toHaveBeenLastCalledWith('nA', 't1', true);
@@ -124,13 +132,15 @@ describe('pinning', () => {
       'nA',
       task('t1', 'idle', { pinned_at: '2026-12-22T00:00:00Z' }),
     );
-    expect(listed()).toEqual(['# 置顶', '任务 t1']);
+    await overview();
+    expect(listed()).toEqual(['# 置顶', '任务 t1', '# 项目', '> w，1 个任务']);
+    await enter('w');
     await pick('任务 t1', '取消置顶');
     expect(f.client.setPinned).toHaveBeenLastCalledWith('nA', 't1', false);
   });
 
   it('says that a device has too old a Rift, not that the task is missing', async () => {
-    const f = await openApp();
+    const f = await openInW();
     f.client.setPinned
       .mockRejectedValueOnce(new RiftError(404, '404 page not found'))
       .mockRejectedValueOnce(
@@ -148,7 +158,7 @@ describe('pinning', () => {
 
 describe('renaming', () => {
   it('renames a task', async () => {
-    const f = await openApp();
+    const f = await openInW();
     await tell(f, 'nA', task('t1', 'idle'));
     await pick('任务 t1', '重命名');
     const input = screen.getByLabelText('任务名称');
@@ -169,7 +179,7 @@ describe('renaming', () => {
   });
 
   it('keeps what was typed, with the reason, when it fails', async () => {
-    const f = await openApp();
+    const f = await openInW();
     f.client.setTitle.mockRejectedValueOnce(
       new RiftError(403, '你没有这个任务的权限'),
     );
@@ -186,7 +196,7 @@ describe('renaming', () => {
 
 describe('archiving', () => {
   it('archives a task of a project at once: nothing is lost', async () => {
-    const f = await openApp();
+    const f = await openInW();
     await tell(f, 'nA', task('t1', 'idle'));
     await pick('任务 t1', '归档');
     expect(f.client.archive).toHaveBeenCalledWith('nA', 't1');
@@ -194,7 +204,7 @@ describe('archiving', () => {
   });
 
   it('says first that a worktree stays, and where', async () => {
-    const f = await openApp();
+    const f = await openInW();
     await tell(f, 'nA', inWorktree('t1'));
     await pick('任务 t1', '归档');
     expect(f.client.worktreeStatus).toHaveBeenCalledWith('nA', 't1');
@@ -210,7 +220,7 @@ describe('archiving', () => {
   });
 
   it('archives a chat, whose folder goes, only after confirming', async () => {
-    const f = await openApp();
+    const f = await openInW({ group: chats });
     await tell(f, 'nA', chat('c1'));
     await pick('任务 c1', '归档');
     expect(
@@ -228,7 +238,7 @@ describe('archiving', () => {
   });
 
   it('says that a folder stays when another chat uses it', async () => {
-    const f = await openApp();
+    const f = await openInW({ group: chats });
     await tell(f, 'nA', chat('c1'), chat('c2', { workdir: '/u/Rift/对话/c1' }));
     await pick('任务 c1', '归档');
     expect(screen.getByText(/文件夹会保留/)).toBeOnTheScreen();
@@ -237,7 +247,7 @@ describe('archiving', () => {
   });
 
   it('keeps the question open with the reason when the device refuses', async () => {
-    const f = await openApp();
+    const f = await openInW({ group: chats });
     f.client.archive.mockRejectedValueOnce(
       new RiftError(409, '任务正在运行，不能归档'),
     );
@@ -254,7 +264,7 @@ describe('archiving', () => {
 
 describe('deleting', () => {
   it('asks first, says what is lost, and deletes', async () => {
-    const f = await openApp();
+    const f = await openInW();
     await tell(f, 'nA', task('t1', 'idle'));
     await pick('任务 t1', '删除');
     expect(screen.getByText('删除「任务 t1」？')).toBeOnTheScreen();
@@ -277,8 +287,9 @@ describe('deleting', () => {
   });
 
   it('names the files that go with a chat, and the worktree that stays', async () => {
-    const f = await openApp();
+    const f = await openInW();
     await tell(f, 'nA', chat('c1'), inWorktree('t1'));
+    await enter('对话');
     await pick('任务 c1', '删除');
     expect(f.client.worktreeStatus).not.toHaveBeenCalled();
     expect(
@@ -289,6 +300,7 @@ describe('deleting', () => {
     expect(screen.getByText('/u/Rift/对话/c1')).toBeOnTheScreen();
     await press('取消');
 
+    await enter('w');
     await pick('任务 t1', '删除');
     expect(
       screen.getByText(
@@ -313,7 +325,7 @@ describe('deleting', () => {
   ])(
     'does not send the user to a computer for a worktree that %s',
     async (_, status, says) => {
-      const f = await openApp();
+      const f = await openInW();
       if (status instanceof RiftError)
         f.client.worktreeStatus.mockRejectedValue(status);
       else
@@ -335,7 +347,7 @@ describe('deleting', () => {
   );
 
   it('says that a worktree stays before the device has answered', async () => {
-    const f = await openApp();
+    const f = await openInW();
     const reply = later<WorktreeStatus>();
     f.client.worktreeStatus.mockReturnValueOnce(reply.answer);
     await tell(f, 'nA', inWorktree('t1'));
@@ -354,7 +366,7 @@ describe('deleting', () => {
   });
 
   it('says whose task it is', async () => {
-    const f = await openApp();
+    const f = await openInW();
     await tell(
       f,
       'nA',
@@ -365,7 +377,7 @@ describe('deleting', () => {
   });
 
   it('takes no second tap of a double tap for an answer', async () => {
-    const f = await openApp();
+    const f = await openInW();
     f.client.deleteTask.mockRejectedValueOnce(running);
     await tell(f, 'nA', task('t1', 'idle'), chat('c1'));
     await pick('任务 t1', '删除');
@@ -378,13 +390,14 @@ describe('deleting', () => {
     await press('停掉并删除');
     expect(f.client.deleteTask).toHaveBeenCalledTimes(2);
 
+    await enter('对话');
     await pick('任务 c1', '归档');
     await tap('归档并删除');
     expect(f.client.archive).not.toHaveBeenCalled();
   });
 
   it('asks again before it stops what runs in the background', async () => {
-    const f = await openApp();
+    const f = await openInW();
     f.client.deleteTask.mockRejectedValueOnce(running);
     await tell(f, 'nA', task('t1', 'idle'));
     await pick('任务 t1', '删除');
@@ -399,7 +412,7 @@ describe('deleting', () => {
   });
 
   it('says which folder is left and why', async () => {
-    const f = await openApp();
+    const f = await openInW({ group: chats });
     f.client.deleteTask.mockResolvedValueOnce({
       chat_folder: { state: 'failed', reason: '没有权限' },
     });
@@ -414,7 +427,7 @@ describe('deleting', () => {
   });
 
   it('cannot be asked twice, and closing the question does not stop it', async () => {
-    const f = await openApp();
+    const f = await openInW();
     const reply = later<DeleteTaskResponse>();
     f.client.deleteTask.mockReturnValueOnce(reply.answer);
     await tell(f, 'nA', task('t1', 'idle'), task('t2', 'idle'));
@@ -443,7 +456,7 @@ describe('deleting', () => {
   });
 
   it('keeps to one question at a time from one page to the next', async () => {
-    const f = await openApp();
+    const f = await openInW();
     const reply = later<DeleteTaskResponse>();
     f.client.deleteTask.mockReturnValueOnce(reply.answer);
     await tell(
@@ -457,6 +470,7 @@ describe('deleting', () => {
     await fireEvent.press(
       screen.getAllByRole('button', { name: '关闭' }).at(-1)!,
     );
+    await overview();
     await fireEvent.press(screen.getByRole('link', { name: '已归档，1 个' }));
     await pick('任务 t2', '删除');
     await reply.fail(new RiftError(500, '磁盘满了'));
@@ -471,7 +485,7 @@ describe('deleting', () => {
   });
 
   it('says that a device has too old a Rift', async () => {
-    const f = await openApp();
+    const f = await openInW();
     f.client.deleteTask.mockRejectedValueOnce(
       new RiftError(405, 'Method Not Allowed'),
     );
@@ -488,7 +502,7 @@ describe('the archive', () => {
   const both = [dev('nA', 'mbp', true), dev('nB', 'box', true)];
 
   it('is a page of its own, reached from the end of the list', async () => {
-    const f = await openApp({ devices: both });
+    const f = await openInW({ devices: both });
     await tell(
       f,
       'nA',
@@ -496,7 +510,8 @@ describe('the archive', () => {
       task('t2', 'idle', { archived: true, pinned_at: '2026-12-22T00:00:00Z' }),
     );
     await tell(f, 'nB', chat('c1', { archived: true }));
-    expect(listed()).toEqual(['# w，mbp', '任务 t1']);
+    await overview();
+    expect(listed()).toEqual(['# 项目', '> w，mbp，1 个任务']);
     await fireEvent.press(screen.getByRole('link', { name: '已归档，2 个' }));
     expect(screen).toHavePathname('/archived');
     expect(listed()).toEqual(['# 对话，box', '任务 c1', '# w，mbp', '任务 t2']);
@@ -506,7 +521,7 @@ describe('the archive', () => {
   });
 
   it('opens with the one device that was picked', async () => {
-    const f = await openApp({ devices: both });
+    const f = await openInW({ devices: both });
     await tell(f, 'nA', task('t2', 'idle', { archived: true }));
     await tell(f, 'nB', task('t3', 'idle', { archived: true }));
     await only('mbp');
@@ -518,7 +533,7 @@ describe('the archive', () => {
   });
 
   it('brings a task back, and deletes; a chat has lost its folder for good', async () => {
-    const f = await openApp({ url: '/archived' });
+    const f = await openInW({ url: '/archived' });
     await tell(
       f,
       'nA',
@@ -542,13 +557,13 @@ describe('the archive', () => {
   });
 
   it('says so when it is empty', async () => {
-    await openApp({ url: '/archived' });
+    await openInW({ url: '/archived' });
     expect(screen.getByText('没有已归档的任务。')).toBeOnTheScreen();
   });
 });
 
 it('says on an open task’s page that it was deleted, and leads back', async () => {
-  const f = await openApp();
+  const f = await openInW();
   await tell(f, 'nA', task('t1', 'idle'), task('t2', 'idle'));
   await fireEvent.press(screen.getByText('任务 t1'));
   expect(screen).toHavePathname('/task/nA/t1');

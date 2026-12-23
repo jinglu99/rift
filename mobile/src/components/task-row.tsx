@@ -1,9 +1,10 @@
 import { relativeTime } from '@shared/format';
-import { type Row, rowNote } from '@shared/sessionlist';
+import { isPinned, type Row, rowNote } from '@shared/sessionlist';
 import type { DeviceTask } from '@shared/state';
 import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { Icon } from '@/components/icon';
 import { Spinner } from '@/components/spinner';
 import { space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
@@ -96,6 +97,9 @@ export const TaskRow = memo(function TaskRow({
           </Text>
         )}
       </View>
+      {isPinned(task, me) && (
+        <Icon name="pin" size={14} color={c.textTertiary} />
+      )}
       {running ? (
         <Spinner />
       ) : (

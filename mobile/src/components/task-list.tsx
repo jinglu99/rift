@@ -1,40 +1,28 @@
 import { ago } from '@shared/devices';
-import {
-  needsYou,
-  type Row,
-  type Section,
-  sessionList,
-  viewLabel,
-} from '@shared/sessionlist';
-import { type DeviceTask, pendingRequests } from '@shared/state';
-import type { Decision } from '@shared/types';
-import { router } from 'expo-router';
-import { type ReactNode, useCallback, useMemo, useState } from 'react';
+import type { Row, Section } from '@shared/sessionlist';
+import { type ReactNode, useMemo, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 
 import { AwaitingDot } from '@/components/awaiting-dot';
-import { DeviceFilter, Drop } from '@/components/device-filter';
 import { Icon } from '@/components/icon';
-import { FirstDevice } from '@/components/first-device';
+import {
+  ArchiveLink,
+  Line,
+  ListLine,
+  NoTasks,
+  Waiting,
+} from '@/components/list-parts';
 import { ProjectIcon } from '@/components/project-icon';
-import { useTaskMenu } from '@/components/task-menu';
 import { TaskRow } from '@/components/task-row';
-import { useSettled } from '@/components/use-settled';
-import { ViewSheet } from '@/components/view-sheet';
-import { askText, WaitingCard } from '@/components/waiting-card';
-import { open } from '@/layout/go';
+import { useTaskList } from '@/components/use-task-list';
 import { usePanes } from '@/layout/panes';
 import { keep, peekKept } from '@/rift/kept';
-import { archivedHref, taskHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
-import { useNow } from '@/rift/use-now';
 import { space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
 // How many tasks a group shows before the rest are folded away.
 const LIMIT = 3;
-
-const nothing: ReadonlySet<string> = new Set();
 
 // One head with the rows under it. section is missing for the two that are always on top.
 type Part = {
@@ -47,117 +35,36 @@ type Part = {
   data: Row[];
 };
 
-// The tasks of every device, laid out by the same rules as the desktop sidebar (decision 0130).
+// TaskList shows the tasks themselves, under the heads of their groups if they are in any: the archive, and the first page
+// for those who want no groups.
 export function TaskList(props: {
   // The archived tasks instead of the others.
   archived?: boolean;
   // The one device to show, if any.
   only: string | undefined;
-  onOnly(device: string | undefined): void;
+  // Given, the line to change what is shown is above it.
+  onOnly?(device: string | undefined): void;
   // Shown above the tasks, and scrolls away with them.
   top?: ReactNode;
 }) {
   const archived = !!props.archived;
-  const c = usePalette();
-  const {
-    devices,
-    devicesError: error,
-    state,
-    syncing,
-    decide,
-    me,
-    order,
-    deviceName,
-    deviceOnline,
-    same,
-    view,
-    setView,
-    folded,
-    toggleFolded,
-    history,
-  } = useTaskStore();
-  const now = useNow();
-  const [expanded, setExpanded] = useState(nothing);
-  const [choosing, setChoosing] = useState(false);
-  const openMenu = useTaskMenu();
-  const { split, task: shown } = usePanes();
-  const openTask = useCallback(
-    (t: DeviceTask) => {
-      if (t.key !== shown || !split)
-        open(taskHref(t.device, t.id), split && shown !== undefined);
-    },
-    [split, shown],
-  );
+  const { devices, deviceName, deviceOnline, folded, toggleFolded } =
+    useTaskStore();
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const listing = useTaskList({
+    archived,
+    only: props.only,
+    limit: LIMIT,
+    expanded,
+  });
+  const { list, now, only } = listing;
+  const { split } = usePanes();
   // Where the reader was, for when the list moves beside a page or back.
   const place = archived ? '' : 'home.at';
   const [start] = useState(() => (place && peekKept<number>(place)) || 0);
-
-  // A device that is gone from the account takes the filter with it.
-  const only =
-    props.only !== undefined && order.includes(props.only)
-      ? props.only
-      : undefined;
-  const tasks = useMemo(() => Object.values(state.tasks), [state.tasks]);
-  const list = useMemo(
-    () =>
-      sessionList({
-        tasks,
-        archived,
-        view,
-        device: only,
-        me,
-        online: deviceOnline,
-        same,
-        hidden: nothing,
-        order,
-        deviceName,
-        expanded,
-        limit: LIMIT,
-        now,
-      }),
-    [
-      tasks,
-      archived,
-      view,
-      only,
-      me,
-      deviceOnline,
-      same,
-      order,
-      deviceName,
-      expanded,
-      now,
-    ],
-  );
-  const inArchive = useMemo(
-    () =>
-      tasks.filter(
-        (t) => t.archived && (only === undefined || t.device === only),
-      ).length,
-    [tasks, only],
-  );
   const lastSeen = useMemo(
     () => new Map(devices?.map((d) => [d.info.device_id, d.last_seen])),
     [devices],
-  );
-
-  // The request of each task that waits for the user, once its history is there.
-  const asks = new Map(
-    list.waiting.map(({ task: t }) => [
-      t.key,
-      pendingRequests(state.events[t.key] ?? [])[0],
-    ]),
-  );
-  // Another request at the top moves all the others, under a tap that was meant for one of them.
-  const settled = useSettled(
-    [...asks].map(([key, ask]) => `${key} ${ask?.request_id}`).join(),
-  );
-  const answer = useCallback(
-    (t: DeviceTask, requestId: string, decision: Decision) =>
-      settled()
-        ? decide(t.device, t.id, requestId, { decision })
-        : Promise.resolve(null),
-    [settled, decide],
   );
 
   const part = (p: Omit<Part, 'open' | 'data'>, rows: Row[]): Part => {
@@ -188,21 +95,6 @@ export function TaskList(props: {
           s.rows,
         ),
       );
-
-  const online = order.some(deviceOnline);
-  const problem = (t: DeviceTask) =>
-    asks.has(t.key) ? history(t.device, t.id).error : '';
-  // What is out of the ordinary; that all is well needs no words.
-  const status =
-    devices === null
-      ? '正在读取设备…'
-      : !order.length
-        ? ''
-        : !online
-          ? '没有设备在线'
-          : syncing.length
-            ? '正在同步…'
-            : '';
   const toggleRest = (key: string) =>
     setExpanded((keys) => {
       const next = new Set(keys);
@@ -213,57 +105,17 @@ export function TaskList(props: {
   // What a head says besides its name: where its tasks are, or how its device is.
   function aside(s: Section | undefined): string {
     if (!s) return '';
-    const off = (id: string) => (deviceOnline(id) ? '' : ' 离线');
     if (s.kind === 'device') {
       const id = s.device ?? '';
       const at = lastSeen.get(id);
       return deviceOnline(id) ? '在线' : `离线${at ? `，${ago(at, now)}` : ''}`;
     }
-    if (s.devices.length === 1)
-      return `${deviceName(s.devices[0])}${off(s.devices[0])}`;
-    return s.kind === 'project' && s.devices.length > 1
-      ? `${s.devices.length} 台设备`
-      : '';
+    return devicesText(s, deviceName, deviceOnline);
   }
 
   return (
     <>
-      <View style={styles.line}>
-        {order.length > 1 && (
-          <DeviceFilter
-            devices={order.map((id) => ({
-              id,
-              name: deviceName(id),
-              online: deviceOnline(id),
-              waiting: tasks.filter(
-                (t) => t.device === id && needsYou(t, me, deviceOnline),
-              ).length,
-            }))}
-            only={only}
-            onOnly={props.onOnly}
-          />
-        )}
-        <Drop
-          text={viewLabel(view).replace(' · ', '，')}
-          label={`分组和排序：${viewLabel(view)}`}
-          onPress={() => setChoosing(true)}
-        />
-        <Text
-          numberOfLines={1}
-          accessibilityRole="summary"
-          style={[styles.status, { color: c.textTertiary }]}
-        >
-          {status}
-        </Text>
-      </View>
-      {error && (
-        <Text
-          accessibilityRole="alert"
-          style={[styles.p, styles.pad, { color: c.textError }]}
-        >
-          {error}
-        </Text>
-      )}
+      {props.onOnly && <ListLine listing={listing} onOnly={props.onOnly} />}
       <SectionList
         sections={parts}
         keyExtractor={(row) => row.task.key}
@@ -279,39 +131,15 @@ export function TaskList(props: {
         ListHeaderComponent={
           <>
             {props.top}
-            {!split && list.waiting.length > 0 && (
-              <WaitingCard
-                items={list.waiting.map((row) => ({
-                  row,
-                  ask: asks.get(row.task.key),
-                  problem: problem(row.task),
-                }))}
-                deviceName={deviceName}
-                now={now}
-                onDecide={answer}
-                onOpen={openTask}
-                onLongPress={openMenu}
-              />
-            )}
+            {!archived && <Waiting listing={listing} />}
           </>
         }
         ListEmptyComponent={
-          devices === null ||
-          (list.waiting.length > 0 && !split) ? undefined : !order.length &&
-            !archived ? (
-            <FirstDevice />
-          ) : (
-            <Text style={[styles.p, { color: c.textTertiary }]}>
-              {archived
-                ? '没有已归档的任务。'
-                : only !== undefined
-                  ? '这台设备上还没有任务。'
-                  : online
-                    ? '还没有任务。在下面写一句，让 Agent 开始做。'
-                    : '没有在线的设备。电脑开机并运行 Rift 后，这里会列出它上面的任务。'}
-            </Text>
+          list.waiting.length > 0 && !split ? undefined : (
+            <NoTasks archived={archived} only={only} />
           )
         }
+        ItemSeparatorComponent={Line}
         renderSectionHeader={({ section: p }) => (
           <GroupHead
             part={p}
@@ -319,23 +147,7 @@ export function TaskList(props: {
             onToggle={() => toggleFolded(p.key)}
           />
         )}
-        renderItem={({ item: row }) => (
-          <TaskRow
-            row={row}
-            me={me}
-            ask={
-              asks.has(row.task.key)
-                ? askText(asks.get(row.task.key))
-                : undefined
-            }
-            problem={problem(row.task)}
-            selected={split && row.task.key === shown}
-            deviceName={deviceName}
-            now={now}
-            onOpen={openTask}
-            onLongPress={openMenu}
-          />
-        )}
+        renderItem={({ item: row }) => <TaskRow {...listing.rowProps(row)} />}
         renderSectionFooter={({ section: { section: s, open } }) =>
           s && open ? (
             <Rest
@@ -346,34 +158,25 @@ export function TaskList(props: {
           ) : null
         }
         ListFooterComponent={
-          !archived && inArchive > 0 ? (
-            <Pressable
-              accessibilityRole="link"
-              accessibilityLabel={`已归档，${inArchive} 个`}
-              onPress={() => router.push(archivedHref(only))}
-              style={[styles.archived, { borderTopColor: c.separator }]}
-            >
-              <Icon name="archive" size={19} color={c.textTertiary} />
-              <Text style={[styles.archivedText, { color: c.textSecondary }]}>
-                已归档
-              </Text>
-              <Text style={[styles.aside, { color: c.textTertiary }]}>
-                {inArchive}
-              </Text>
-              <Icon name="chevron" size={17} color={c.textTertiary} />
-            </Pressable>
-          ) : undefined
+          archived ? undefined : <ArchiveLink listing={listing} />
         }
       />
-      {choosing && (
-        <ViewSheet
-          view={view}
-          onView={setView}
-          onClose={() => setChoosing(false)}
-        />
-      )}
     </>
   );
+}
+
+// devicesText names where the tasks of a group are: one device, and whether it is there, or how many.
+export function devicesText(
+  s: Section,
+  deviceName: (id: string) => string,
+  online: (id: string) => boolean,
+): string {
+  const [first] = s.devices;
+  if (s.devices.length === 1)
+    return `${deviceName(first)}${online(first) ? '' : ' 离线'}`;
+  return s.kind === 'project' && s.devices.length > 1
+    ? `${s.devices.length} 台设备`
+    : '';
 }
 
 function GroupHead(props: { part: Part; aside: string; onToggle(): void }) {
@@ -389,7 +192,7 @@ function GroupHead(props: { part: Part; aside: string; onToggle(): void }) {
       <Text
         numberOfLines={1}
         accessibilityRole={part.folds ? undefined : 'header'}
-        style={[styles.name, { color: c.textSecondary }]}
+        style={[styles.name, { color: c.text }]}
       >
         {part.name}
       </Text>
@@ -432,16 +235,6 @@ function Rest(props: { more: number; all: boolean; onPress(): void }) {
 }
 
 const styles = StyleSheet.create({
-  line: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 18,
-    paddingHorizontal: 20,
-    minHeight: 44,
-  },
-  status: { flex: 1, fontSize: 13, lineHeight: 18, textAlign: 'right' },
-  p: { fontSize: 15, lineHeight: 21, marginTop: space.md },
-  pad: { marginTop: 0, paddingHorizontal: 20, paddingBottom: space.sm },
   list: { flex: 1 },
   // Clear of the entry for a new task that floats over its end.
   content: { paddingHorizontal: 20, paddingBottom: 96 },
@@ -450,20 +243,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.sm,
     minHeight: 44,
-    marginTop: space.sm,
+    marginTop: space.lg,
   },
-  name: { fontSize: 14, lineHeight: 20, fontWeight: '600', flexShrink: 1 },
+  name: { fontSize: 17, lineHeight: 24, fontWeight: '700', flexShrink: 1 },
   grow: { flex: 1 },
   aside: { fontSize: 13, lineHeight: 18 },
   rest: { minHeight: 44, justifyContent: 'center' },
   restText: { fontSize: 14, lineHeight: 20, fontWeight: '500' },
-  archived: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    minHeight: 52,
-    marginTop: space.lg,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  archivedText: { flex: 1, fontSize: 15, lineHeight: 21, fontWeight: '500' },
 });

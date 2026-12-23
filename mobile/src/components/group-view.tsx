@@ -1,0 +1,100 @@
+import { CHAT } from '@shared/chat';
+import { taskDir } from '@shared/sameproject';
+import type { Section } from '@shared/sessionlist';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
+
+import { IconButton } from '@/components/icon-button';
+import { Line } from '@/components/list-parts';
+import { GroupIcon } from '@/components/overview';
+import { devicesText } from '@/components/task-list';
+import { TaskRow } from '@/components/task-row';
+import type { TaskListing } from '@/components/use-task-list';
+import { usePanes } from '@/layout/panes';
+import { useTaskStore } from '@/rift/tasks';
+import { space } from '@/theme/tokens';
+import { usePalette } from '@/theme/use-palette';
+
+// startIn is where a new task of the group starts: where its newest one is that can take another.
+export function startIn(s: Section): [device?: string, dir?: string] {
+  const row = s.rows.find((r) => !r.offline);
+  if (!row) return [];
+  const { task } = row;
+  return s.kind === 'device'
+    ? [task.device]
+    : [task.device, task.chat ? CHAT : taskDir(task)];
+}
+
+// GroupView is all the tasks of one project.
+export function GroupView(props: {
+  section: Section;
+  listing: TaskListing;
+  onBack(): void;
+}) {
+  const c = usePalette();
+  const { section: s, listing } = props;
+  const { split, task, hideList } = usePanes();
+  const { deviceName, deviceOnline } = useTaskStore();
+  const where =
+    s.kind === 'device' ? '' : devicesText(s, deviceName, deviceOnline);
+  return (
+    <>
+      <View style={styles.head}>
+        {split && (
+          <IconButton
+            icon="sidebar"
+            label="收起任务列表"
+            disabled={!task}
+            onPress={hideList}
+          />
+        )}
+        <IconButton icon="back" label="返回全部项目" onPress={props.onBack} />
+        <GroupIcon
+          name={s.name.split(' · ')[0]}
+          chat={s.kind === 'chats'}
+          device={s.kind === 'device'}
+          size={32}
+        />
+        <View style={styles.words}>
+          <Text
+            numberOfLines={1}
+            accessibilityRole="header"
+            style={[styles.name, { color: c.text }]}
+          >
+            {s.name}
+          </Text>
+          <Text
+            numberOfLines={1}
+            style={[styles.about, { color: c.textTertiary }]}
+          >
+            {[`${s.total} 个任务`, where].filter(Boolean).join('，')}
+          </Text>
+        </View>
+      </View>
+      <FlatList
+        data={s.rows}
+        keyExtractor={(r) => r.task.key}
+        initialNumToRender={20}
+        style={styles.list}
+        contentContainerStyle={styles.content}
+        ItemSeparatorComponent={Line}
+        renderItem={({ item }) => <TaskRow {...listing.rowProps(item)} />}
+      />
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  head: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 60,
+    paddingLeft: space.sm,
+    paddingRight: 20,
+  },
+  words: { flex: 1, minWidth: 0, marginLeft: space.md },
+  name: { fontSize: 20, lineHeight: 27, fontWeight: '700' },
+  about: { fontSize: 13, lineHeight: 18 },
+  list: { flex: 1 },
+  // Clear of the entry for a new task that floats over its end.
+  content: { paddingHorizontal: 20, paddingTop: space.sm, paddingBottom: 96 },
+});

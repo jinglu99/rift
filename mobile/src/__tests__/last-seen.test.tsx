@@ -9,9 +9,9 @@ import {
 
 import { fakeAppState } from '@/test-utils/app-state';
 import { dev, task } from '@/test-utils/fixtures';
-import { later, listed, openApp, wait } from '@/test-utils/open-app';
+import { later, listed, openInW, wait } from '@/test-utils/open-app';
 
-type App = Awaited<ReturnType<typeof openApp>>;
+type App = Awaited<ReturnType<typeof openInW>>;
 
 const tell = (f: App, device: string, ...tasks: Task[]) =>
   act(async () => {
@@ -28,7 +28,7 @@ const rift: Project = {
 
 // The app has seen task t1 on mbp, and was then closed.
 async function seen() {
-  const f = await openApp({
+  const f = await openInW({
     prep: (f) => f.client.projects.mockResolvedValue([rift]),
   });
   await tell(f, 'nA', task('t1', 'idle'));
@@ -42,15 +42,14 @@ afterEach(() => void jest.useRealTimers());
 it('still shows the tasks of an offline device after a restart, but no keys', async () => {
   await seen();
   expect(await kept()).not.toContain('sk-secret');
-  await openApp({ devices: [dev('nA', 'mbp', false)] });
+  await openInW({ devices: [dev('nA', 'mbp', false)] });
   expect(listed()).toEqual(['# Rift 仓库', '任务 t1']);
-  expect(screen.getByText('没有设备在线')).toBeOnTheScreen();
   expect(screen.getByText('任务 t1').props.accessibilityHint).toBe('设备离线');
 });
 
 it('says why the conversation of a remembered task is not there, not that there is none', async () => {
   await seen();
-  const f = await openApp({ devices: [dev('nA', 'mbp', false)] });
+  const f = await openInW({ devices: [dev('nA', 'mbp', false)] });
   await fireEvent.press(screen.getByText('任务 t1'));
   expect(screen).toHavePathname('/task/nA/t1');
   expect(screen.queryByText('还没有内容。')).toBeNull();
@@ -65,7 +64,7 @@ it('says why the conversation of a remembered task is not there, not that there 
 });
 
 it('says so too of a device that went offline just now', async () => {
-  const f = await openApp();
+  const f = await openInW();
   await tell(f, 'nA', task('t1', 'idle'));
   await f.setDevices([dev('nA', 'mbp', false)]);
   await fireEvent.press(screen.getByText('任务 t1'));
@@ -76,7 +75,7 @@ it('says so too of a device that went offline just now', async () => {
 
 it('waits until it knows who is logged in', async () => {
   await seen();
-  const f = await openApp({
+  const f = await openInW({
     devices: [dev('nA', 'mbp', false)],
     user: undefined,
   });
@@ -87,16 +86,17 @@ it('waits until it knows who is logged in', async () => {
 
 it('knows the name of a device the list does not have yet', async () => {
   await seen();
-  await openApp({
+  await openInW({
     devices: [dev('nB', 'box', true)],
     prep: (f) => f.client.accessibleDevices.mockResolvedValue([known('nA')]),
   });
-  expect(listed()).toEqual(['# Rift 仓库，mbp 离线', '任务 t1']);
+  expect(listed()).toEqual(['# Rift 仓库', '任务 t1']);
+  expect(screen.getByText('1 个任务，mbp 离线')).toBeOnTheScreen();
 });
 
 it('takes the word of a device that is back over what it kept', async () => {
   await seen();
-  const f = await openApp();
+  const f = await openInW();
   // It has no projects any more.
   expect(listed()).toEqual(['# w', '任务 t1']);
   await tell(f, 'nA', task('t2', 'idle'));
@@ -106,7 +106,7 @@ it('takes the word of a device that is back over what it kept', async () => {
 
 it('forgets a device that left the account, once rift-server says so', async () => {
   await seen();
-  const f = await openApp({
+  const f = await openInW({
     devices: [dev('nB', 'box', true)],
     serverOnline: false,
     prep: (f) => f.client.accessibleDevices.mockResolvedValue([known('nB')]),
@@ -123,7 +123,7 @@ it('forgets a device that left the account, once rift-server says so', async () 
 
 it('forgets nothing while rift-server does not answer', async () => {
   await seen();
-  await openApp({
+  await openInW({
     devices: [],
     prep: (f) =>
       f.client.accessibleDevices.mockRejectedValue(new Error('连不上')),
@@ -133,7 +133,7 @@ it('forgets nothing while rift-server does not answer', async () => {
 
 it('keeps the latest when the app goes to the background at once', async () => {
   const app = fakeAppState();
-  const f = await openApp();
+  const f = await openInW();
   await tell(f, 'nA', task('t1', 'idle'));
   expect(await kept()).toBeNull();
   await app.set('background');
@@ -142,7 +142,7 @@ it('keeps the latest when the app goes to the background at once', async () => {
 });
 
 it('forgets the projects of a device that leaves while the app is open', async () => {
-  const f = await openApp({
+  const f = await openInW({
     devices: [dev('nA', 'mbp', true), dev('nB', 'box', true)],
     prep: (f) => f.client.projects.mockResolvedValue([rift]),
   });
@@ -154,7 +154,7 @@ it('forgets the projects of a device that leaves while the app is open', async (
 
 it('deletes what it kept when somebody logs out, and shows the next account nothing of it', async () => {
   await seen();
-  const f = await openApp({
+  const f = await openInW({
     prep: (f) => f.client.projects.mockResolvedValue([rift]),
   });
   expect(listed()).toEqual(['# Rift 仓库', '任务 t1']);
@@ -179,7 +179,7 @@ it('deletes what it kept when somebody logs out, and shows the next account noth
 
 it('gives the next account no projects that were asked for by the one before', async () => {
   const reply = later<Project[]>();
-  const f = await openApp({
+  const f = await openInW({
     prep: (f) => {
       f.client.projects.mockReturnValueOnce(reply.answer);
       // Else rift-server would soon say that the device is not theirs.
@@ -199,6 +199,6 @@ it('gives the next account no projects that were asked for by the one before', a
 
 it('gives nothing to another account that is logged in at the next start', async () => {
   await seen();
-  await openApp({ devices: [dev('nA', 'mbp', false)], user: 'u2' });
+  await openInW({ devices: [dev('nA', 'mbp', false)], user: 'u2' });
   expect(screen.queryByText('任务 t1')).toBeNull();
 });

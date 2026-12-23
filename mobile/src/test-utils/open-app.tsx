@@ -1,8 +1,10 @@
+import { taskKey } from '@shared/state';
 import type { Device } from '@shared/types';
-import { act, screen } from 'expo-router/testing-library';
+import { act, fireEvent, screen } from 'expo-router/testing-library';
 import { type ComponentProps, type ReactNode, useState } from 'react';
 
 import { RiftContext } from '@/rift/context';
+import { keep } from '@/rift/kept';
 import { SessionContext } from '@/rift/session';
 import { fakeClient, loggedIn } from '@/test-utils/fake-client';
 import { dev } from '@/test-utils/fixtures';
@@ -60,7 +62,10 @@ export async function openApp(p?: {
   serverOnline?: boolean;
   url?: string;
   size?: readonly [number, number];
+  // The project that is open on the first page: by its key, or that of a task of its.
+  group?: { key: string; task: string };
 }) {
+  if (p?.group) keep('home.group', p.group);
   const devices = jest
     .fn<Promise<Device[]>, []>()
     .mockResolvedValue(p?.devices ?? [dev('nA', 'mbp', true)]);
@@ -96,15 +101,35 @@ export async function openApp(p?: {
   };
 }
 
+// openInW starts it inside the project the tasks of fixtures.ts are in.
+export const openInW = (p?: Parameters<typeof openApp>[0]) =>
+  openApp({ group: { key: 'name:w', task: taskKey('nA', 't1') }, ...p });
+
+// overview leads from a project back to all of them, and enter to the tasks of another.
+export async function overview() {
+  const back = screen.queryByLabelText('返回全部项目');
+  if (back) await fireEvent.press(back);
+}
+export async function enter(name: string) {
+  await overview();
+  await fireEvent.press(
+    screen
+      .getAllByTestId('group')
+      .find((g) => g.props.accessibilityLabel.split('，')[0] === name)!,
+  );
+}
+
 const pageTitles = ['任务', '已归档'];
 
-// listed is the task list from the top: its heads as "# name" and the titles of the tasks under them.
+// listed is the task list from the top: its heads as "# name", the titles of the tasks under them, and the projects that
+// lead to theirs as "> name".
 export function listed(): string[] {
   return screen
     .getAllByRole(/^(header|button|link)$/)
     .flatMap(({ props: p }) => {
       if (p.accessibilityRole === 'header')
         return pageTitles.includes(p.children) ? [] : [`# ${p.children}`];
+      if (p.testID === 'group') return [`> ${p.accessibilityLabel}`];
       if (p.accessibilityState?.expanded !== undefined)
         return [`# ${p.accessibilityLabel}`];
       // Only a task's title says what a long press does.

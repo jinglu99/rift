@@ -128,8 +128,9 @@ export const blank: Form = {
 
 const FORM = 'new.form';
 
-// NewTask asks what to do and says where and how in one sentence. device is the one to start with, when it is online.
-export function NewTask(props: { device?: string }) {
+// NewTask asks what to do and says where and how in one sentence. device is the one to start with, when it is online,
+// and dir the folder on it.
+export function NewTask(props: { device?: string; dir?: string }) {
   const c = usePalette();
   const split = useSplit();
   const inset = useSafeAreaInsets();
@@ -161,6 +162,7 @@ export function NewTask(props: { device?: string }) {
   // Read when projects arrive, without refetching them on every task update.
   const latest = useRef({ canChat, tasks: state.tasks });
   latest.current = { canChat, tasks: state.tasks };
+  const dir = useRef(props.dir);
   const changeLater = useRef(change);
   changeLater.current = change;
   useEffect(() => {
@@ -172,6 +174,14 @@ export function NewTask(props: { device?: string }) {
         if (!live) return;
         setProjects(list);
         const { canChat, tasks } = latest.current;
+        const asked = dir.current;
+        dir.current = undefined;
+        if (asked === CHAT ? canChat : list.some((p) => p.path === asked))
+          return changeLater.current((f) => ({
+            ...f,
+            workdir: asked!,
+            touched: true,
+          }));
         changeLater.current((f) => {
           const { workdir: w } = f;
           if (

@@ -61,6 +61,8 @@ export type Section<T extends DeviceTask = DeviceTask> = {
 export type SessionList<T extends DeviceTask = DeviceTask> = {
   waiting: Row<T>[];
   pinned: Row<T>[];
+  // What agents are at now, but for what waits.
+  running: Row<T>[];
   sections: Section<T>[];
 };
 
@@ -86,6 +88,8 @@ export type ListInput<T extends DeviceTask> = {
   open?: string | null;
   // How many rows a section shows at first.
   limit: number;
+  // Groups also hold what is on top, for a client that shows a group by itself (decision 0148).
+  whole?: boolean;
   now: Date;
 };
 
@@ -180,7 +184,7 @@ export function sessionList<T extends DeviceTask>(
   const pinned = p.archived
     ? []
     : sorted.filter((t) => isPinned(t, me) && !waiting.includes(t));
-  const top = new Set([...waiting, ...pinned]);
+  const top = new Set(p.whole ? [] : [...waiting, ...pinned]);
   const kept = sorted.filter(
     (t) => t.chat || !p.hidden.has(placeKey(t.device, taskDir(t))),
   );
@@ -306,6 +310,12 @@ export function sessionList<T extends DeviceTask>(
       .map((t) => row(t, both)),
     pinned: pinned
       .sort((a, b) => newest(a.pinned_at ?? '', b.pinned_at ?? ''))
+      .map((t) => row(t, both)),
+    running: sorted
+      .filter(
+        (t) =>
+          t.status === 'running' && online(t.device) && !waiting.includes(t),
+      )
       .map((t) => row(t, both)),
     sections: sections(),
   };

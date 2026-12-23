@@ -4,10 +4,10 @@ import { act, fireEvent, screen } from 'expo-router/testing-library';
 import { BackHandler, StyleSheet } from 'react-native';
 
 import { dev, task } from '@/test-utils/fixtures';
-import { openApp } from '@/test-utils/open-app';
+import { openInW } from '@/test-utils/open-app';
 import { foldable, phone, resize, tablet } from '@/test-utils/pages';
 
-type App = Awaited<ReturnType<typeof openApp>>;
+type App = Awaited<ReturnType<typeof openInW>>;
 
 let seq = 0;
 beforeEach(() => {
@@ -48,7 +48,7 @@ async function open(
   size: readonly [number, number],
   url = '/task/nA/t1',
 ): Promise<App> {
-  const f = await openApp({
+  const f = await openInW({
     devices: [dev('nA', 'mbp', true)],
     url,
     size,
@@ -280,7 +280,7 @@ describe('a whole thought', () => {
     ev({ type: 'assistant_text', text: '改好了' }),
   ];
   it('is beside the task where there is room, in place of the list if need be', async () => {
-    const f = await openApp({
+    const f = await openInW({
       devices: [dev('nA', 'mbp', true)],
       url: '/task/nA/t1?think=2',
       size: foldable,
