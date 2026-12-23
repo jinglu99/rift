@@ -202,6 +202,8 @@ func (n *Node) handler() http.Handler {
 			writeJSON(w, http.StatusConflict, protocol.ErrorResponse{Error: "还没有登录"})
 			return
 		}
+		// React Native adds the loopback address to every WebSocket, and the device takes only its own host for one.
+		r.Header.Del("Origin")
 		devices.Proxy(o.dir, o.rt, o.delegate).ServeHTTP(w, r)
 	})
 	want := []byte("Local " + n.secret)

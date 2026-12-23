@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
+
 	"rift/internal/peerlink"
 	"rift/internal/protocol"
 	"rift/internal/relay"
@@ -294,6 +296,14 @@ func TestPhonePureRelayWithoutTailnet(t *testing.T) {
 	mux.HandleFunc("GET /v1/tasks", func(w http.ResponseWriter, req *http.Request) {
 		_, _ = io.WriteString(w, `[{"id":"t1"}]`)
 	})
+	mux.HandleFunc("GET /v1/tasks/t1/terminal", func(w http.ResponseWriter, req *http.Request) {
+		c, err := websocket.Accept(w, req, nil)
+		if err != nil {
+			return
+		}
+		_ = c.Write(req.Context(), websocket.MessageText, []byte("hello"))
+		c.Close(websocket.StatusNormalClosure, "")
+	})
 	desk := &http.Server{Handler: mux, ConnContext: peerlink.ConnContext}
 	go func() { _ = desk.Serve(peerlink.NewTLSListener(rl, peerlink.ServerTLS(deskKey, nil))) }()
 	t.Cleanup(func() { _ = desk.Close() })
@@ -314,5 +324,17 @@ func TestPhonePureRelayWithoutTailnet(t *testing.T) {
 	})
 	if c, b := get(t, n.URL()+"/v1/devices/"+login.DeviceID+"/v1/tasks", auth); c != 200 || b != `[{"id":"t1"}]` {
 		t.Fatalf("relay forward = %d %s", c, b)
+	}
+
+	// React Native names the loopback address as the Origin of every WebSocket, which is never the device's own host.
+	c, _, err := websocket.Dial(ctx, n.URL()+"/v1/devices/"+login.DeviceID+"/v1/tasks/t1/terminal", &websocket.DialOptions{
+		HTTPHeader: http.Header{"Authorization": {auth}, "Origin": {n.URL()}},
+	})
+	if err != nil {
+		t.Fatalf("terminal: %v", err)
+	}
+	defer c.CloseNow()
+	if _, b, err := c.Read(ctx); err != nil || string(b) != "hello" {
+		t.Fatalf("terminal said %q, %v", b, err)
 	}
 }
