@@ -591,9 +591,7 @@ describe('folded conversation', () => {
     await fireEvent.press(screen.getByText('思考中'));
     const box = () => screen.getByTestId('thought');
     const high = (height: number) =>
-      fireEvent(screen.getByTestId('thought-text'), 'layout', {
-        nativeEvent: { layout: { height } },
-      });
+      fireEvent(box(), 'contentSizeChange', 300, height);
     await high(54);
     expect(screen.queryByText('看全文')).toBeNull();
     await high(5400);

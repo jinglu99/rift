@@ -23,9 +23,16 @@ import {
   thinkingIn,
   toolLabel,
 } from '@shared/state';
-import { type ReactNode, useLayoutEffect, useState } from 'react';
+import {
+  type ComponentRef,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -181,7 +188,9 @@ const THOUGHT_LINE = 18;
 const CHUNK = 1000;
 export const thoughtPart = (text: string, end: boolean) =>
   end
-    ? text.slice(Math.max(0, Math.floor(text.length / CHUNK) - 1) * CHUNK)
+    ? text
+        .slice(Math.max(0, Math.floor(text.length / CHUNK) - 1) * CHUNK)
+        .trimEnd()
     : text.slice(0, 2 * CHUNK);
 
 // ThinkRow is one stretch of thinking, folded to one line until tapped. Open it is a few lines high at most, also once
@@ -203,6 +212,7 @@ function ThinkRow({
   // Opened while the agent thought, it stays at the end it was read at.
   const [atEnd, setAtEnd] = useState(false);
   const [height, setHeight] = useState(0);
+  const box = useRef<ComponentRef<typeof ScrollView>>(null);
   const most = THOUGHT_LINES * THOUGHT_LINE * fontScale;
   return (
     <View style={styles.tool}>
@@ -236,24 +246,23 @@ function ThinkRow({
       </Head>
       {open && (
         <View style={[styles.sub, { borderLeftColor: c.separator }]}>
-          <View
+          {/* A text inside a plain view would be measured no higher than that, and never known to be longer. It takes
+              no touches, which are the conversation's to scroll by. */}
+          <ScrollView
+            ref={box}
             testID="thought"
-            style={[
-              styles.thought,
-              {
-                maxHeight: most,
-                justifyContent: atEnd ? 'flex-end' : 'flex-start',
-              },
-            ]}
+            scrollEnabled={false}
+            showsVerticalScrollIndicator={false}
+            style={[styles.thought, { maxHeight: most }]}
+            onContentSizeChange={(_, h) => {
+              setHeight(h);
+              if (atEnd) box.current?.scrollToEnd({ animated: false });
+            }}
           >
-            <Text
-              testID="thought-text"
-              onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
-              style={[styles.meta, styles.whole, { color: c.textTertiary }]}
-            >
+            <Text style={[styles.meta, { color: c.textTertiary }]}>
               {thoughtPart(block.text, atEnd)}
             </Text>
-          </View>
+          </ScrollView>
         </View>
       )}
     </View>
@@ -847,8 +856,7 @@ const styles = StyleSheet.create({
     borderLeftWidth: 1.5,
     paddingLeft: 18,
   },
-  thought: { overflow: 'hidden' },
-  whole: { flexShrink: 0 },
+  thought: { flexGrow: 0 },
   agent: {
     marginHorizontal: -space.sm,
     paddingHorizontal: space.sm,
