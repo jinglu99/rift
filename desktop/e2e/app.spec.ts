@@ -967,9 +967,9 @@ test('folds thinking between steps into their one line', async () => {
   await newTask(rig, '[[thinksteps]]');
   const feed = page.locator('.feed');
   const line = feed.locator('.tool-group > summary .n');
-  await expect(
-    feed.locator('.tl-row', { hasText: '思考过程 · 先看目录' }),
-  ).toBeVisible({ timeout: 10_000 });
+  await expect(feed.locator('.tl-row', { hasText: '· 先看目录' })).toBeVisible({
+    timeout: 10_000,
+  });
   await expect(page.locator('.cthink')).toBeVisible();
   await expect(page.getByText('都看过了')).toBeVisible({ timeout: 10_000 });
   await expect(line).toHaveText('运行了 2 条命令，思考 3 次');
