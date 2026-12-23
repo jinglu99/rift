@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { deletePrompt, runningPrompt } from '../../shared/deletion';
 import type { DeviceTask } from '../../shared/state';
 import { ConfirmDialog } from './ConfirmDialog';
-import { deleteOptions } from './newworktree';
-import type { DeleteOptions } from './routes';
+import { deleteOptions } from '../../shared/newworktree';
+import type { DeleteOptions } from '../../shared/routes';
 import { useWorktreeStatus, WorktreeChoice } from './WorktreeArchiveDialog';
 
 // Asks before a task is deleted, naming what goes with it (decision 0129).

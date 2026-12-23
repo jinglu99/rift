@@ -6,7 +6,7 @@ import {
   worktreeInfo,
   worktreeNote,
   worktreeRequest,
-} from './newworktree';
+} from '../../shared/newworktree';
 import type { WorktreeOptions, WorktreeStatus } from '../../shared/types';
 
 const opts = (o: Partial<WorktreeOptions> = {}): WorktreeOptions => ({

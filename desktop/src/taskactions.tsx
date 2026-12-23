@@ -4,7 +4,7 @@ import { deleteReply, leftBehind, tooOld } from '../../shared/deletion';
 import type { DeviceTask } from '../../shared/state';
 import { ConfirmDialog } from './ConfirmDialog';
 import { DeleteDialog, DeleteRunningDialog } from './DeleteDialog';
-import type { DeleteOptions } from './routes';
+import type { DeleteOptions } from '../../shared/routes';
 import type { TaskAction } from './taskmenu';
 import { WorktreeArchiveDialog } from './WorktreeArchiveDialog';
 

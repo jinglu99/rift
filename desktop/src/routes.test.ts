@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DeviceSettings } from '../../shared/types';
-import { type Route, routes } from './routes';
+import { type Route, routes } from '../../shared/routes';
 
 const T = '/v1/devices/n%2F1/v1/tasks/t%201';
 

@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { defaultSocketPath, riftdRequest } from './riftd';
-import { routes } from './routes';
+import { routes } from '../../shared/routes';
 import type { Connection, Notice } from '../../shared/notice';
 import { EventCursor } from '../../shared/sse';
 import type { Event } from '../../shared/types';

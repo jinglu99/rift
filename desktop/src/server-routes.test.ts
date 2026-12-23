@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loginBody, serverPath } from './server-routes';
+import { loginBody, serverPath } from '../../shared/server-routes';
 
 describe('serverPath', () => {
   it.each([

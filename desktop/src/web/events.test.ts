@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DeviceNotice } from '../../../shared/notice';
 import type { Reply } from '../riftd';
-import type { Route } from '../routes';
+import type { Route } from '../../../shared/routes';
 import { WebEvents } from './events';
 
 const noGet = async <T>(): Promise<Reply<T>> => ({

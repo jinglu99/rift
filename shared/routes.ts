@@ -17,7 +17,7 @@ import type {
   SendMessageRequest,
   TestAgentEnvRequest,
   UpdateProjectRequest,
-} from '../../shared/types';
+} from './types';
 
 // How each Rift call reaches riftd; the desktop main process and the web app both build requests here,
 // so the two cannot drift apart (decision 0077). Pure: no Node, no DOM.

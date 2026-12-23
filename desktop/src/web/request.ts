@@ -1,5 +1,5 @@
 import type { Reply } from '../riftd';
-import type { Route } from '../routes';
+import type { Route } from '../../../shared/routes';
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 

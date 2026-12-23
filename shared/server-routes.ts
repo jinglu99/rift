@@ -1,4 +1,4 @@
-import type { LocalLoginRequest } from '../../shared/types';
+import type { LocalLoginRequest } from './types';
 
 // The account routes the window may reach through riftd; anything else is refused before it leaves
 // the main process. Keep in step with serverclient.Forward's allowlist.

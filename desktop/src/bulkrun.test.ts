@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DeviceTask } from '../../shared/state';
 import type { Task } from '../../shared/types';
 import { type BulkCalls, runBulk } from './bulkrun';
-import type { DeleteOptions } from './routes';
+import type { DeleteOptions } from '../../shared/routes';
 import { aTask } from './testtask';
 
 const t = (id: string, over: Partial<Task> = {}, device = ''): DeviceTask => ({

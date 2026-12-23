@@ -33,7 +33,7 @@ import { browserPartition, guardGuest, hardenWebview } from './webview';
 import { StreamHub } from './hub';
 import { panelHash } from './panels/command';
 import { PanelWindows } from './panelwindows';
-import { type DeleteOptions, type Route, routes } from './routes';
+import { type DeleteOptions, type Route, routes } from '../../shared/routes';
 import { checkNote, electronNotifier, type Notifier } from './notifier';
 import { fileNotifier } from './filenotifier';
 import { ensureService, type ServiceState, systemDeps } from './service';

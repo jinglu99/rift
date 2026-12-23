@@ -3,7 +3,7 @@ import type {
   RepoWorktreeStatus,
   WorktreeOptions,
   WorktreeStatus,
-} from '../../shared/types';
+} from './types';
 import type { DeleteOptions } from './routes';
 
 export type WorktreeChoice = {

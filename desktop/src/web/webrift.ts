@@ -14,7 +14,7 @@ import type {
   Device,
   ProvidersResponse,
 } from '../../../shared/types';
-import { routes, type Route } from '../routes';
+import { routes, type Route } from '../../../shared/routes';
 import { WebEvents } from './events';
 import { BASE, type Fetch, noLocal, WebClient } from './request';
 import { type BrowserSocket, webSocket } from './socket';

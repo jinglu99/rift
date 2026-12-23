@@ -2,7 +2,7 @@ import type { DeviceNotice } from '../../../shared/notice';
 import { EventCursor } from '../../../shared/sse';
 import type { Event } from '../../../shared/types';
 import type { Reply } from '../riftd';
-import { type Route, routes } from '../routes';
+import { type Route, routes } from '../../../shared/routes';
 import { BASE, type Fetch } from './request';
 
 type Get = <T>(r: Route) => Promise<Reply<T>>;

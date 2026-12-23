@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { routes } from '../routes';
+import { routes } from '../../../shared/routes';
 import { WebClient, webUrl } from './request';
 
 const json = (status: number, body: unknown) =>

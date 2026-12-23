@@ -40,7 +40,7 @@ import {
   worktreeInfo,
   worktreeNote,
   worktreeRequest,
-} from './newworktree';
+} from '../../shared/newworktree';
 import { BasePicker, Carry, GroupPickers, WorktreeTray } from './WorktreeTray';
 import {
   freshChoice,

@@ -1,6 +1,6 @@
 import { type Connection, EventStream, type Notice } from './stream';
 import type { Reply } from './riftd';
-import { devicePath } from './routes';
+import { devicePath } from '../../shared/routes';
 
 // A notice tagged with the device it came from; '' is this device.
 import type { DeviceNotice } from '../../shared/notice';

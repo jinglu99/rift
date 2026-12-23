@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react';
 import type { WorktreeStatus } from '../../shared/types';
 import type { DeviceTask } from '../../shared/state';
 import { ConfirmDialog } from './ConfirmDialog';
-import { canDeleteWorktree, worktreeArchiveNote } from './newworktree';
+import {
+  canDeleteWorktree,
+  worktreeArchiveNote,
+} from '../../shared/newworktree';
 
 type Worktree = { status: WorktreeStatus | null; error: string };
 
