@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>4 右侧栏全屏：占满整个窗口，Esc 退出</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}a{color:var(--ink2)}a:hover{color:var(--ink)}
+.r{--bg:#f9f9f6;--surface:#fffffc;--fill:#eaeae6;--code:#f1f1ec;--sep:#ccccc8;--strong:#858581;--ink:#0f0f0f;--ink2:#4d4d4a;--ink3:#686864;--on:#fff;--acc:#417cdd;
+--sans:-apple-system,"SF Pro Text","PingFang SC",system-ui,sans-serif;--mono:"SF Mono",ui-monospace,Menlo,monospace;position:relative;box-sizing:border-box;overflow:hidden;background:var(--bg);color:var(--ink);font:400 14px/20px var(--sans);-webkit-font-smoothing:antialiased;display:flex}
+.r.green{--bg:#eef4ee;--surface:#fafdf9;--fill:#dce7dc;--code:#e4ede4;--sep:#bccbbd;--strong:#74857a;--ink3:#59655b;--ink2:#424d44}
+.r.navy{--bg:#10161f;--surface:#1a222e;--fill:#263141;--code:#151d28;--sep:#344154;--strong:#8492a6;--ink:#e9edf3;--ink2:#b8c2d0;--ink3:#93a0b2;--on:#10161f}
+.r *{box-sizing:border-box}.r button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;text-align:left}
+.lights{display:flex;gap:8px;padding:16px 0 0 16px;height:44px;flex:none;align-items:flex-start}.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}.lights i+i{background:#febc2e}.lights i+i+i{background:#28c840}
+.side{position:relative;flex:none;display:flex;flex-direction:column;border-right:.5px solid var(--sep);background:color-mix(in srgb,var(--fill) 35%,var(--bg))}
+.side .tg{position:absolute;top:8px;right:10px}
+.r .ib{display:grid;place-items:center;width:28px;height:28px;border-radius:7px;color:var(--ink2);flex:none}.r .ib.on{background:var(--fill);color:var(--ink)}
+.r .sb{display:flex;align-items:center;gap:8px;height:32px;margin:0 12px;padding:0 8px;border-radius:7px;font:500 13px/18px var(--sans)}.sb kbd{margin-left:auto;font:400 11px/16px var(--sans);color:var(--ink3)}
+.lh{padding:14px 20px 6px;font:600 12px/16px var(--sans);color:var(--ink3)}
+.gp{padding:8px 20px 4px;font:500 12px/16px var(--sans);color:var(--ink2)}
+.r .it{display:grid;grid-template-columns:16px 1fr auto;gap:8px;margin:0 12px;padding:7px 8px;border-radius:8px;font:400 13px/18px var(--sans);color:var(--ink2)}
+.it.on{background:var(--fill)}.it.on,.it.b{color:var(--ink)}.it.on span,.it.b span{font-weight:500}.it span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.it em{font:400 11px/18px var(--sans);color:var(--ink3)}
+.it .k{color:#2aae5b;display:grid;place-items:center}
+.aw{width:8px;height:8px;border-radius:50%;background:#19d2c1;box-shadow:0 0 0 3px rgb(25 210 193/.22);margin:5px 4px}
+.r .ft{display:flex;align-items:center;gap:8px;margin-top:auto;padding:14px 16px;border-top:.5px solid var(--sep);font-size:13px;color:var(--ink2)}
+.hd{position:absolute;top:0;bottom:0;width:2px;background:var(--acc);z-index:3}
+.tip{position:absolute;z-index:4;padding:5px 9px;border-radius:7px;background:var(--ink);color:var(--bg);font:500 12px/16px var(--sans);white-space:nowrap}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.head{display:flex;align-items:center;gap:8px;height:52px;flex:none;padding:0 14px 0 24px;border-bottom:.5px solid var(--sep);font:600 15px/20px var(--sans)}.head .m{font:400 12px/16px var(--sans);color:var(--ink3)}.g{flex:1}
+.feed{flex:1;min-height:0;overflow:hidden;padding:24px 0}
+.col{display:flex;flex-direction:column;gap:16px;margin:0 auto;padding:0 32px}
+.me{align-self:flex-end;max-width:80%;padding:10px 14px;border-radius:14px;background:var(--fill)}
+.say{line-height:1.65}.say p{margin:0 0 10px}.say ul{margin:0;padding-left:20px}.say code{font-family:var(--mono);font-size:.88em;background:var(--code);padding:1px 5px;border-radius:4px}
+.st{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2)}.st .g{flex:1}
+.pre{padding:12px 14px;border-radius:10px;background:var(--code);font:400 12.5px/20px var(--mono);white-space:pre;overflow:hidden}
+.cp{flex:none;padding:0 32px 20px}.bx{margin:0 auto;padding:14px 14px 10px 16px;border:.5px solid var(--sep);border-radius:16px;background:var(--surface);color:var(--ink3)}.bx .f{display:flex;align-items:center;gap:8px;margin-top:20px;font:500 12px/16px var(--sans);color:var(--ink2)}.send{margin-left:auto;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--bg)}
+.in{position:relative;flex:none;display:flex;flex-direction:column;border-left:.5px solid var(--sep);background:var(--bg)}
+.tabs{display:flex;align-items:center;gap:4px;height:52px;flex:none;padding:0 10px;border-bottom:.5px solid var(--sep)}
+.r .pt{display:flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:7px;font:500 13px/18px var(--sans);color:var(--ink2)}.pt.on{background:var(--fill);color:var(--ink)}.pt em{font-style:normal;color:var(--ink3)}
+.fl{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:.5px solid var(--sep);font:500 12.5px/18px var(--mono)}.fl b{margin-left:auto;font:400 12px/16px var(--mono);color:#1f7d43}.fl b+b{margin-left:0;color:#d91f37}
+.df{padding:8px 0;font:400 12.5px/21px var(--mono);white-space:pre;overflow:hidden}.df div{padding:0 16px}.df .a{background:rgb(42 174 91/.14)}.df .d{background:rgb(217 31 55/.11)}.df i{display:inline-block;width:34px;font-style:normal;color:var(--ink3)}
+.two{display:flex;flex:1;min-height:0}.two>div{flex:1;min-width:0;overflow:hidden}.two>div+div{border-left:.5px solid var(--sep)}
+.r .bt{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:.5px solid var(--sep);border-radius:7px;background:var(--surface);font:500 12px/16px var(--sans);color:var(--ink)}
+.win{position:absolute;display:flex;overflow:hidden;border-radius:12px;background:var(--bg);box-shadow:0 0 0 .5px rgb(0 0 0/.25),0 18px 50px rgb(0 0 0/.22)}
+.ni{display:flex;align-items:center;gap:10px;height:34px;margin:0 12px 2px;padding:0 10px;border-radius:8px;color:var(--ink2);font-size:14px}.r button.ni{display:flex;width:calc(100% - 24px)}.r button.ni,.r button.ni.on{padding:0 10px}.ni.on{background:var(--fill);color:var(--ink);font-weight:500}
+.pg{padding:26px 40px;overflow:hidden}.pg h1{margin:0;font:650 24px/32px var(--sans)}.pg .ld{margin:4px 0 18px;font-size:13px;color:var(--ink3)}
+.gh{margin:18px 0 7px;font:600 12px/16px var(--sans);color:var(--ink3)}
+.gr{border:.5px solid var(--sep);border-radius:12px;background:var(--surface)}.ln{display:flex;align-items:center;gap:10px;min-height:46px;padding:8px 16px}.ln+.ln{border-top:.5px solid var(--sep)}.ln .d{font:400 12px/16px var(--sans);color:var(--ink3)}
+.sel{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 10px;border:.5px solid var(--sep);border-radius:8px;background:var(--bg);font-size:13px}
+.r button.sel{display:inline-flex;padding:0 10px;border:.5px solid var(--sep);background:var(--bg)}
+.sg{display:inline-flex;padding:2px;border-radius:9px;background:var(--fill)}.r .sg button{height:26px;padding:0 13px;border-radius:7px;font:500 12px/26px var(--sans);color:var(--ink2)}.r .sg button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgb(0 0 0/.12)}
+.stp{display:inline-flex;align-items:center;border:.5px solid var(--sep);border-radius:8px;background:var(--bg);font-size:13px}.r .stp button{width:30px;height:28px;text-align:center;color:var(--ink2)}.stp b{min-width:48px;text-align:center;font-weight:500}
+.sws{display:flex;gap:10px}.r .sw{width:30px;height:30px;border-radius:50%;border:1px solid var(--sep)}.r .sw.on{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--ink)}.r .sw.cu{background:conic-gradient(#f3c6c6,#f2e6bd,#cfe8c9,#c3e3ea,#ccd0f0,#ecc9e6,#f3c6c6)}
+.pv{padding:14px 16px;border:.5px solid var(--sep);border-radius:12px;background:var(--bg);display:flex;flex-direction:column;gap:8px}
+</style>
+</helmet>
+<div class="r " style="width: 1280px; height: 800px"><div style="flex:1;display:flex;flex-direction:column;min-width:0"><div class="tabs"><span style="display:flex;gap:8px;margin:0 14px 0 6px"><i style="width:12px;height:12px;border-radius:50%;background:#ff5f57"></i><i style="width:12px;height:12px;border-radius:50%;background:#febc2e"></i><i style="width:12px;height:12px;border-radius:50%;background:#28c840"></i></span><button class="pt on">审查 <em>2</em></button><button class="pt">终端</button><button class="pt">文件浏览器</button><button class="ib" aria-label="添加面板"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"></path></svg></button><span class="g"></span><button class="bt"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h5V3M21 8h-5V3M3 16h5v5M21 16h-5v5"></path></svg>退出全屏</button><button class="ib" aria-label="在独立窗口打开"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v16h16v-5M13 4h7v7M20 4l-9 9"></path></svg></button></div><div class="fl"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg>auth/login.go<b>+2</b><b>−1</b></div><div class="df"><div class=""><i>40</i>func valid(t Token) bool {</div><div class="d"><i>41</i>-   return time.Now().Before(t.ExpiresAt)</div><div class="a"><i>41</i>+   left := time.Until(t.ExpiresAt)</div><div class="a"><i>42</i>+   return left &gt; 30*time.Second</div><div class=""><i>43</i>}</div><div class=""><i>44</i></div><div class=""><i>45</i>func refresh(ctx context.Context, t Token) {</div><div class=""><i>46</i>    req := newRequest(ctx, t.Refresh)</div><div class=""><i>47</i>    res, err := client.Do(req)</div><div class=""><i>48</i>    if err != nil {</div><div class=""><i>49</i>        return Token{}, fmt.Errorf("refresh: %w", err)</div><div class=""><i>50</i>    }</div></div><div class="fl"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg>auth/login_test.go<b>+6</b><b>−0</b></div><div class="df"><div class="a"><i>12</i>+func TestRefreshBeforeExpiry(t *testing.T) {</div><div class="a"><i>13</i>+   tok := Token{ExpiresAt: soon(10)}</div><div class="a"><i>14</i>+   if valid(tok) {</div><div class="a"><i>15</i>+       t.Fatal("快过期的令牌还在用")</div><div class="a"><i>16</i>+   }</div><div class="a"><i>17</i>+}</div></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

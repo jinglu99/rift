@@ -1335,6 +1335,118 @@
       "h": 800,
       "title": "旧版 · 新建任务的 worktree：输入框下面的勾选和表单（被输入框底部一行取代，决策 0138）",
       "page": "history"
+    },
+    "d-lay-side.dc.html": {
+      "x": 0,
+      "y": 19992,
+      "w": 1280,
+      "h": 800,
+      "title": "左侧栏 · 拖右边线改宽度，右上角按钮或 ⌘B 收起",
+      "page": "desktop"
+    },
+    "d-lay-folded.dc.html": {
+      "x": 1360,
+      "y": 19992,
+      "w": 1280,
+      "h": 800,
+      "title": "左侧栏收起 · 左上角留展开和新建，有任务等你处理时带圆点；对话宽度设为“宽”",
+      "page": "desktop"
+    },
+    "d-lay-panel.dc.html": {
+      "x": 2720,
+      "y": 19992,
+      "w": 1280,
+      "h": 800,
+      "title": "右侧栏 · 右上角的全屏和独立窗口",
+      "page": "desktop"
+    },
+    "d-lay-full.dc.html": {
+      "x": 4080,
+      "y": 19992,
+      "w": 1280,
+      "h": 800,
+      "title": "右侧栏全屏 · 占满 Rift 窗口，Esc 退出",
+      "page": "desktop"
+    },
+    "d-lay-window.dc.html": {
+      "x": 5440,
+      "y": 19992,
+      "w": 1280,
+      "h": 800,
+      "title": "右侧栏独立窗口 · 主窗口切换任务时不受影响，关掉就放回右侧（只有桌面端）",
+      "page": "desktop"
+    },
+    "d-run-1.dc.html": {
+      "x": 0,
+      "y": 21224,
+      "w": 640,
+      "h": 420,
+      "title": "刚开始 · 汇总行从第一步就在",
+      "page": "desktop"
+    },
+    "d-run-2.dc.html": {
+      "x": 720,
+      "y": 21224,
+      "w": 640,
+      "h": 420,
+      "title": "超过 5 步 · 最近 5 步留着，更早的收进汇总行",
+      "page": "desktop"
+    },
+    "d-run-3.dc.html": {
+      "x": 1440,
+      "y": 21224,
+      "w": 640,
+      "h": 420,
+      "title": "中途说了话 · 最近 5 步跨过这段话一起数",
+      "page": "desktop"
+    },
+    "d-run-4.dc.html": {
+      "x": 2160,
+      "y": 21224,
+      "w": 640,
+      "h": 420,
+      "title": "一轮结束 · 全部收成一行",
+      "page": "desktop"
+    },
+    "d-run-dark.dc.html": {
+      "x": 2880,
+      "y": 21224,
+      "w": 640,
+      "h": 420,
+      "title": "深色",
+      "page": "desktop"
+    },
+    "d-set-look.dc.html": {
+      "x": 0,
+      "y": 19872,
+      "w": 1280,
+      "h": 800,
+      "title": "界面 · 字体、对话字号、缩放、背景颜色、对话宽度，最上面实时预览",
+      "page": "settings"
+    },
+    "d-set-general-new.dc.html": {
+      "x": 1360,
+      "y": 19872,
+      "w": 1280,
+      "h": 800,
+      "title": "通用 · 新增“发送消息”和“默认权限模式”（其他设置见最上面的通用页）",
+      "page": "settings"
+    },
+    "d-set-look-green.dc.html": {
+      "x": 2720,
+      "y": 19872,
+      "w": 1280,
+      "h": 800,
+      "title": "背景选了浅绿 · 侧边栏、卡片、边线跟着算出来",
+      "page": "settings"
+    },
+    "d-set-look-navy.dc.html": {
+      "x": 4080,
+      "y": 19872,
+      "w": 1280,
+      "h": 800,
+      "title": "深色模式选了深蓝，对话字号 16",
+      "page": "settings"
     }
   },
   "order": [
@@ -1500,7 +1612,21 @@
     "d-group-archive.dc.html",
     "d-set-group-new.dc.html",
     "d-set-group.dc.html",
-    "d-new-worktree-old.dc.html"
+    "d-new-worktree-old.dc.html",
+    "d-lay-side.dc.html",
+    "d-lay-folded.dc.html",
+    "d-lay-panel.dc.html",
+    "d-lay-full.dc.html",
+    "d-lay-window.dc.html",
+    "d-run-1.dc.html",
+    "d-run-2.dc.html",
+    "d-run-3.dc.html",
+    "d-run-4.dc.html",
+    "d-run-dark.dc.html",
+    "d-set-look.dc.html",
+    "d-set-general-new.dc.html",
+    "d-set-look-green.dc.html",
+    "d-set-look-navy.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -1897,6 +2023,33 @@
       "h": 880,
       "name": "项目组：新建和设置（决策 0138）",
       "page": "settings"
+    },
+    "g-d-g-layout": {
+      "page": "desktop",
+      "kind": "section",
+      "x": -40,
+      "y": 19952,
+      "w": 6800,
+      "h": 880,
+      "name": "可调布局：左侧栏收起和拖宽、右侧栏全屏和独立窗口（决策 0142）"
+    },
+    "g-d-g-run": {
+      "page": "desktop",
+      "kind": "section",
+      "x": -40,
+      "y": 21184,
+      "w": 3600,
+      "h": 500,
+      "name": "运行中留着最近 5 步（决策 0140）"
+    },
+    "g-s-look": {
+      "page": "settings",
+      "kind": "section",
+      "x": -40,
+      "y": 19832,
+      "w": 5440,
+      "h": 880,
+      "name": "界面设置、发送方式、默认权限模式（决策 0141、0142）"
     }
   },
   "designSystems": []
