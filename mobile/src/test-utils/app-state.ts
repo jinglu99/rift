@@ -6,13 +6,14 @@ import { AppState, type AppStateStatus } from 'react-native';
 export function fakeAppState() {
   const mock = AppState.addEventListener as unknown as jest.Mock;
   const before = mock.getMockImplementation();
-  const listeners: ((s: AppStateStatus) => void)[] = [];
+  const listeners = new Set<(s: AppStateStatus) => void>();
   mock.mockImplementation((_type: string, l: (s: AppStateStatus) => void) => {
-    listeners.push(l);
-    return { remove: jest.fn() };
+    listeners.add(l);
+    return { remove: () => listeners.delete(l) };
   });
   return {
-    set: (s: AppStateStatus) => act(async () => listeners.forEach((l) => l(s))),
+    set: (s: AppStateStatus) =>
+      act(async () => [...listeners].forEach((l) => l(s))),
     restore: () => mock.mockImplementation(before),
   };
 }

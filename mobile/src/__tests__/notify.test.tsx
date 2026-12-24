@@ -58,6 +58,29 @@ describe('telling of tasks', () => {
     expect(last(n).enabled).toBe(false);
   });
 
+  it('starts again on return what the system ended meanwhile', async () => {
+    local.setItem('rift.notify.background', 'true');
+    const n = fake();
+    app = fakeAppState();
+    await openApp({ notifier: n });
+    n.does.length = 0;
+    await app!.set('background');
+    expect(n.does).toEqual([]);
+    await app!.set('active');
+    expect(n.does).toEqual(['watch, also in the background']);
+  });
+
+  it('stays off on return when the user turned it off', async () => {
+    local.setItem('rift.notify.background', 'true');
+    local.setItem('rift.notify.enabled', 'false');
+    const n = fake();
+    app = fakeAppState();
+    await openApp({ notifier: n });
+    await app!.set('background');
+    await app!.set('active');
+    expect(n.watch).not.toHaveBeenCalled();
+  });
+
   it('ends when the user logs out', async () => {
     local.setItem('rift.notify.background', 'true');
     const n = fake();

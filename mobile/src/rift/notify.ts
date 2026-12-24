@@ -77,8 +77,16 @@ export function useNotifying(viewing: string | undefined) {
   const on = !!user && enabled && (active || stays);
   useEffect(() => {
     if (!notifier || user === undefined) return;
-    // What cannot be watched now is tried again the next time the app comes to the front.
-    (on ? notifier.watch(stays) : notifier.unwatch()).catch(() => {});
+    const apply = () => {
+      (on ? notifier.watch(stays) : notifier.unwatch()).catch(() => {});
+    };
+    apply();
+    if (!on) return;
+    // Whatever could not be started, or the system ended while the app was put away, starts again on return.
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') apply();
+    });
+    return () => sub.remove();
   }, [notifier, user, on, stays]);
 
   // Asked once, when there is something to tell of.
