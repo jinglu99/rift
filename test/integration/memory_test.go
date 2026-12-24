@@ -113,6 +113,47 @@ func TestMemoryAcrossTasks(t *testing.T) {
 	}
 }
 
+// TestAnotherAccountFindsNoMemories: what one account's agents remember is theirs; the next one on the device is told
+// that it goes, and then it is gone from the disk too.
+func TestAnotherAccountFindsNoMemories(t *testing.T) {
+	b := buildRiftd(t, "rifttest")
+	base, _, _ := startRelayOnlyServerDir(t)
+	r := prepareRiftd(t, b, []string{"--name", "desk"})
+	r.start()
+	login(t, r, base)
+	const body = "body-of-the-first-account"
+	if code := r.do("POST", "/v1/memories", protocol.SaveMemoryRequest{Scope: "user", Title: "偏好", Body: body}, nil); code != 200 {
+		t.Fatalf("save = %d", code)
+	}
+	var inv protocol.InviteResponse
+	if code := r.do("POST", "/v1/account/server/admin/invites", protocol.CreateInviteRequest{DisplayName: "Amy"}, &inv); code != 200 {
+		t.Fatalf("invite = %d", code)
+	}
+	if code := r.do("POST", "/v1/logout", nil, nil); code/100 != 2 {
+		t.Fatalf("logout = %d", code)
+	}
+	left := func() int {
+		var ms []protocol.Memory
+		r.do("GET", "/v1/memories?scope=user", nil, &ms)
+		return len(ms)
+	}
+	amy := protocol.LocalLoginRequest{InviteLink: inv.Link, Login: "amy", Password: "correct-horse-battery"}
+	if code, said := r.doRaw("POST", "/v1/login", amy, nil); code != 409 || !strings.Contains(said, "记忆") || left() != 1 {
+		t.Fatalf("without agreeing = %d %s, %d left", code, said, left())
+	}
+	amy.ConfirmSwitch = true
+	if code, said := r.doRaw("POST", "/v1/login", amy, nil); code != 200 {
+		t.Fatalf("login = %d %s", code, said)
+	}
+	if n := left(); n != 0 {
+		t.Errorf("%d memories are left", n)
+	}
+	r.kill()
+	if where := holdsAny(filepath.Join(r.home(), ".rift"), body); where != "" {
+		t.Errorf("still on the disk: %s", where)
+	}
+}
+
 // project is one repository checked out on r.
 func (a *envAccount) project(r *riftd) memoryRun {
 	a.t.Helper()

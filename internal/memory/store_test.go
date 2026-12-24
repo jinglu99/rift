@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -129,6 +130,55 @@ func TestOldVersionsAreCleanedUp(t *testing.T) {
 	put(t, s, edit(protocol.Memory{ID: "n", Scope: "user"}, "a", "别的"), nil, false)
 	if old, _ := s.Versions(ctx, "m"); len(old) != 1 || !old[0].Conflict {
 		t.Errorf("after 31 days: %+v, want only the conflict", old)
+	}
+}
+
+func TestWhatIsDroppedLeavesTheDisk(t *testing.T) {
+	ctx := context.Background()
+	for name, drop := range map[string]func(*Store, *time.Time, string) error{
+		"wiped":     func(s *Store, _ *time.Time, _ string) error { return s.Wipe(ctx, "user") },
+		"all of it": func(s *Store, _ *time.Time, _ string) error { return s.DeleteAll(ctx) },
+		"deleted a month ago": func(s *Store, now *time.Time, _ string) error {
+			*now = now.Add(keepFor + time.Hour)
+			return s.Put(ctx, edit(protocol.Memory{ID: "n", Scope: "user"}, "a", "别的"), nil, false)
+		},
+		"deleted a month before riftd starts": func(s *Store, now *time.Time, path string) error {
+			if err := s.Close(); err != nil {
+				return err
+			}
+			old := time.Now().Add(-keepFor - time.Hour).UTC().Format(timeFormat)
+			db, err := sql.Open("sqlite", path)
+			if err != nil {
+				return err
+			}
+			if _, err := db.Exec("UPDATE memory_versions SET saved_at = ?", old); err != nil {
+				return err
+			}
+			if err := db.Close(); err != nil {
+				return err
+			}
+			again, err := Open(ctx, path)
+			if err == nil {
+				t.Cleanup(func() { again.Close() })
+			}
+			return err
+		},
+	} {
+		s, path := openStore(t)
+		now := time.Now()
+		s.now = func() time.Time { return now }
+		m := edit(protocol.Memory{ID: "m", Scope: "user"}, "a", "text-to-forget")
+		put(t, s, m, nil, false)
+		put(t, s, edit(m, "a", ""), &m, false)
+		if err := drop(s, &now, path); err != nil {
+			t.Fatal(name, err)
+		}
+		files, _ := filepath.Glob(path + "*")
+		for _, f := range files {
+			if b, _ := os.ReadFile(f); strings.Contains(string(b), "text-to-forget") {
+				t.Errorf("%s: %s still has it", name, filepath.Base(f))
+			}
+		}
 	}
 }
 

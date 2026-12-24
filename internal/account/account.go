@@ -826,7 +826,7 @@ func (m *Manager) Login(ctx context.Context, req protocol.LocalLoginRequest) err
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
 	defer cancel()
 
-	switchErr := &Error{Status: http.StatusConflict, Msg: "这台设备上次登录的是另一个账号，换账号会清空本机的任务记录", SwitchFrom: last.Login}
+	switchErr := &Error{Status: http.StatusConflict, Msg: "这台设备上次登录的是另一个账号，换账号会清空本机的任务记录和记忆", SwitchFrom: last.Login}
 	// Without confirmation the server is told which account to expect, so a code or password for another one is refused before anything is spent.
 	var requireUser string
 	if last.UserID != "" && !req.ConfirmSwitch {

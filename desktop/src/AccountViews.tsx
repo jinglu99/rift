@@ -200,7 +200,7 @@ export function LoginPage({ onDone }: { onDone: (switched: boolean) => void }) {
         <Err text={error} />
         {switching ? (
           <Confirm
-            text={`这台设备上次登录的是 ${switching}，换账号会清空本机的任务记录。`}
+            text={`这台设备上次登录的是 ${switching}，换账号会清空本机的任务记录和记忆。`}
             action="清空并登录"
             busy={busy}
             onYes={() => void send(true)}

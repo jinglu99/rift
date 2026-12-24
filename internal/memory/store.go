@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"strings"
 	"time"
@@ -68,7 +69,33 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Store{db: db, now: time.Now}, nil
+	s := &Store{db: db, now: time.Now}
+	if err := s.clean(ctx, db, ""); err != nil {
+		db.Close()
+		return nil, err
+	}
+	s.wipeWAL(ctx)
+	return s, nil
+}
+
+// clean drops the old versions that are past their time, and beyond their number those of memory id.
+func (s *Store) clean(ctx context.Context, db interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, id string) error {
+	if _, err := db.ExecContext(ctx, `DELETE FROM memory_versions WHERE conflict = 0 AND (saved_at < ? OR
+		(memory_id = ? AND (n, by_device) NOT IN (SELECT n, by_device FROM memory_versions
+			WHERE memory_id = ? AND conflict = 0 ORDER BY saved_at DESC, n DESC LIMIT ?)))`,
+		s.now().UTC().Add(-keepFor).Format(timeFormat), id, id, maxVersions); err != nil {
+		return fmt.Errorf("clean old versions: %w", err)
+	}
+	return nil
+}
+
+// wipeWAL takes what was deleted out of SQLite's log too (decision 0129). What it cannot do now is done by a later one.
+func (s *Store) wipeWAL(ctx context.Context) {
+	if _, err := s.db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+		log.Printf("memory: deleted text stays in the log for now: %v", err)
+	}
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -172,15 +199,13 @@ func (s *Store) Put(ctx context.Context, m protocol.Memory, prev *protocol.Memor
 			return fmt.Errorf("save old version: %w", err)
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM memory_versions WHERE conflict = 0 AND (saved_at < ? OR
-		(memory_id = ? AND (n, by_device) NOT IN (SELECT n, by_device FROM memory_versions
-			WHERE memory_id = ? AND conflict = 0 ORDER BY saved_at DESC, n DESC LIMIT ?)))`,
-		now.Add(-keepFor).Format(timeFormat), m.ID, m.ID, maxVersions); err != nil {
-		return fmt.Errorf("clean old versions: %w", err)
+	if err := s.clean(ctx, tx, m.ID); err != nil {
+		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("save memory: %w", err)
 	}
+	s.wipeWAL(ctx)
 	return nil
 }
 
@@ -230,6 +255,7 @@ func (s *Store) Wipe(ctx context.Context, scope string) error {
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("wipe memories: %w", err)
 	}
+	s.wipeWAL(ctx)
 	return nil
 }
 
@@ -383,5 +409,6 @@ func (s *Store) DeleteAll(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, "DELETE FROM memories; DELETE FROM shares; DELETE FROM legacy_done"); err != nil {
 		return fmt.Errorf("delete memories: %w", err)
 	}
+	s.wipeWAL(ctx)
 	return nil
 }
