@@ -220,7 +220,8 @@ func TestTailnetFailoverToRelayAndDirectToggle(t *testing.T) {
 	if code := a.do("PUT", "/v1/account/direct", protocol.SetDirectRequest{TryDirect: true}, &acc); code != 200 || !acc.Tailnet || !acc.TryDirect {
 		t.Fatalf("direct on = %d %+v", code, acc)
 	}
-	eventually(t, "A switches B back to direct after re-enabling try_direct", func() bool {
+	// On a busy machine the relay can win the first dial, and then direct is not tried again for 30 seconds.
+	patiently(t, "A switches B back to direct after re-enabling try_direct", func() bool {
 		var list []protocol.Device
 		a.do("GET", "/v1/devices", nil, &list)
 		d, ok := device(list, bInfo.DeviceID)

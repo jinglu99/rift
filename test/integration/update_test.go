@@ -116,7 +116,8 @@ func realRelease(t *testing.T) func(b riftdBuild, pub ed25519.PublicKey) string 
 	}
 }
 
-// patiently is eventually for what has to run a new program first, which a busy Mac takes its time to scan.
+// patiently is eventually for what may well take longer than that, like running a new program, which a busy Mac takes
+// its time to scan first.
 func patiently(t *testing.T, what string, ok func() bool) {
 	t.Helper()
 	for end := time.Now().Add(time.Minute); !ok(); time.Sleep(50 * time.Millisecond) {
