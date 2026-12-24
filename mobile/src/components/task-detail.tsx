@@ -389,7 +389,10 @@ export function TaskDetail(props: {
                     />
                   </View>
                 ) : earlierLoading.loading ? (
-                  <Text accessibilityRole="status" style={[styles.note, quiet]}>
+                  <Text
+                    accessibilityRole="summary"
+                    style={[styles.note, quiet]}
+                  >
                     正在加载更早的消息…
                   </Text>
                 ) : tail.start > 0 ? (

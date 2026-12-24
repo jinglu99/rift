@@ -101,6 +101,20 @@ describe('a long conversation', () => {
     expect(screen.getByText('问 1')).toBeOnTheScreen();
   });
 
+  // Android closes the app over a role it does not know, such as status.
+  it('says that older messages are loading in a role Android knows', async () => {
+    const f = await open(
+      Array.from({ length: 150 }, () => ev({ type: 'thinking_delta' })),
+    );
+    const stream = f.client.events.mock.results[0].value;
+    stream.loadEarlier = () => new Promise(() => {});
+    await button('加载更早的消息');
+    expect(screen.getByText('正在加载更早的消息…')).toHaveProp(
+      'accessibilityRole',
+      'summary',
+    );
+  });
+
   it('starts further back when the reader is led there', async () => {
     const events = long();
     const f = await openInW({
