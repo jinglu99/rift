@@ -1,6 +1,7 @@
 # 自动更新第 1 步：发布流程、检查和下载 实施计划
 
 > 更新：2026-12-24
+> 状态：已完成，已合入 dev
 >
 > **执行者：** 用 superpowers:subagent-driven-development 或 superpowers:executing-plans 按任务逐个做，做完勾选。
 
@@ -336,7 +337,7 @@ var updateKey = "" // 只有集成测试写入；空表示用内置公钥
 - [x] **步骤 2：同步文档。** `requirements.md` 第 4、7 节的自动更新改成新方案，旧说法标明已被取代；DS-4b 指向 `auto-update.md`；`AGENTS.md` 的目录表加 `internal/update` 和 `cmd/rift-release`，`make release` 一行说明清单由流水线生成。
 - [x] **步骤 3：** 运行 `make fmt` 和这一步涉及的测试，全部通过。
 - [x] **步骤 4：提交** `docs(docs): 记录自动更新的决策`
-- [ ] **步骤 5：** 变基到最新的 `dev`，用 `make e2e-ci` 跑完整 CI。用 `make land` 推到 `dev` 前先问负责人。
-- [ ] **步骤 6：** 写第 2 步（riftd 安装和更新方式）的实施计划。
+- [x] **步骤 5：** 变基到最新的 `dev`，用 `make e2e-ci` 跑完整 CI。用 `make land` 推到 `dev` 前先问负责人。
+- [x] **步骤 6：** 写第 2 步（riftd 安装和更新方式）的实施计划。
 
 **这一步合进 `dev` 后先不发正式版**：四步都完成再发，各端只需手动装一次。
