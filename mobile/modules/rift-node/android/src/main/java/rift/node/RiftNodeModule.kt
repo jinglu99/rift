@@ -57,6 +57,7 @@ class RiftNodeModule : Module() {
       Prop("takesEnter") { v: InputView, on: Boolean -> v.takesEnter = on }
       Prop("takesSecondary") { v: InputView, on: Boolean -> v.takesSecondary = on }
     }
+    View(SideScrollView::class) {}
     Function("openNotificationSettings") {
       show(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx().packageName))
     }

@@ -3,7 +3,7 @@ import {
   decodeAttachmentPreview,
 } from '@shared/attachments';
 import { sizeText } from '@shared/files';
-import { Image, type ImageSource } from 'expo-image';
+import type { ImageSource } from 'expo-image';
 import { type ReactNode, useEffect, useState } from 'react';
 import {
   Modal,
@@ -29,6 +29,7 @@ import { LINE } from '@/components/dock';
 import { IconButton } from '@/components/icon-button';
 import { Spinner } from '@/components/spinner';
 import { Markdown } from '@/markdown/markdown';
+import { TaskImage } from '@/markdown/task-image';
 import { space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
@@ -162,7 +163,7 @@ function Zoom({ source, name }: { source: ImageSource; name: string }) {
   return (
     <GestureDetector gesture={Gesture.Simultaneous(pinch, pan, twice)}>
       <Animated.View style={[styles.root, style]}>
-        <Image
+        <TaskImage
           accessibilityLabel={name}
           source={source}
           contentFit="contain"

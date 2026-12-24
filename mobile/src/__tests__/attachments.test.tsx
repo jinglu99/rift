@@ -373,6 +373,10 @@ describe('showing files', () => {
             text: '![首页](shots/home.png)\n\n另见 `shots/list.png` 和 shots/none.png\n\n![外面](https://a.dev/x.png)\n\n![成品](rift-attachment://out1)',
           }),
         ]);
+        f.client.readAttachment.mockResolvedValue({
+          mime: 'image/png',
+          bytes: new Uint8Array([1]),
+        });
         f.client.readFile.mockImplementation(async (_d, _t, path) => {
           if (path === 'shots/none.png')
             throw new RiftError(404, '没有这个文件');
@@ -397,5 +401,118 @@ describe('showing files', () => {
     expect(screen.getAllByText(/none\.png/)).toHaveLength(1);
     await press('查看 首页');
     expect(screen.getByLabelText('首页')).toBeOnTheScreen();
+  });
+
+  describe('an SVG', () => {
+    const moving =
+      '<svg><circle r="1"><animate attributeName="r" values="1;2"/></circle></svg>';
+    const styled = '<svg><style>@keyframes a{to{r:2}}</style></svg>';
+    const still = '<svg><circle r="1"/></svg>';
+    const players = () => screen.queryAllByTestId('moving-image');
+    const drawn = async (files: Record<string, string>) => {
+      const f = await openInW({
+        url: '/task/nA/t1',
+        prep: (f) => {
+          f.history('nA', 't1', [
+            ev({
+              type: 'assistant_text',
+              text: Object.keys(files)
+                .map((n) => `![${n}](${n})`)
+                .join('\n\n'),
+            }),
+          ]);
+          f.client.readFile.mockImplementation(async (_d, _t, path) => ({
+            path,
+            size: 1,
+            kind: 'image',
+            mime: 'image/svg+xml',
+            data: btoa(files[path]),
+          }));
+        },
+      });
+      await act(async () =>
+        f.emit('nA', { kind: 'task', task: task('t1', 'idle') }),
+      );
+      return f;
+    };
+
+    it('that moves is played, by a page that runs no script and goes nowhere', async () => {
+      await drawn({ 'a.svg': moving, 'b.svg': styled, 'c.svg': still });
+      expect(players()).toHaveLength(2);
+      const { props } = players()[0];
+      expect(props.source.html).toContain(
+        `<img src="data:image/svg+xml;base64,${btoa(moving)}">`,
+      );
+      expect(props.source.html).toContain(`default-src 'none'; img-src data:;`);
+      expect(props.javaScriptEnabled).toBe(false);
+      expect(props.onShouldStartLoadWithRequest({ url: 'about:blank' })).toBe(
+        true,
+      );
+      expect(props.onShouldStartLoadWithRequest({ url: 'https://a.dev' })).toBe(
+        false,
+      );
+      await press('查看 a.svg');
+      expect(players()).toHaveLength(3);
+    });
+
+    it('an agent hands over by its attachment address is played', async () => {
+      const f = await openInW({
+        url: '/task/nA/t1',
+        prep: (f) => {
+          f.history('nA', 't1', [
+            ev({
+              type: 'assistant_text',
+              text: '![动画](rift-attachment://out1)\n\n![没了](rift-attachment://out2)',
+            }),
+          ]);
+          f.client.readAttachment.mockImplementation((async (
+            _d: string,
+            _t: string,
+            aid: string,
+          ) => {
+            if (aid === 'out2') throw new RiftError(404, '附件不存在');
+            return {
+              mime: 'image/svg+xml',
+              bytes: new TextEncoder().encode(moving),
+            };
+          }) as never);
+        },
+      });
+      await act(async () =>
+        f.emit('nA', { kind: 'task', task: task('t1', 'idle') }),
+      );
+      expect(players()).toHaveLength(1);
+      expect(screen.getByText('没了')).toBeOnTheScreen();
+    });
+
+    it('sent as an attachment is played too, and a photo is not read for it', async () => {
+      const f = await openInW({
+        url: '/task/nA/t1',
+        prep: (f) => {
+          f.history('nA', 't1', [
+            ev({
+              text: '',
+              attachments: [
+                { ...ref('a.svg'), mime: 'image/svg+xml' },
+                ref('b.png'),
+              ],
+            }),
+          ]);
+          f.client.readAttachment.mockResolvedValue({
+            mime: 'image/svg+xml',
+            bytes: new TextEncoder().encode(moving),
+          });
+        },
+      });
+      await act(async () =>
+        f.emit('nA', { kind: 'task', task: task('t1', 'idle') }),
+      );
+      expect(players()).toHaveLength(1);
+      expect(f.client.readAttachment.mock.calls).toEqual([
+        ['nA', 't1', 'id-a.svg'],
+      ]);
+      await press('查看 a.svg');
+      expect(players()).toHaveLength(2);
+    });
   });
 });

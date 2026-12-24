@@ -2,7 +2,6 @@ import { childPath, preview, sizeText } from '@shared/files';
 import { routes } from '@shared/routes';
 import { dirName, taskKey } from '@shared/state';
 import type { DirListing } from '@shared/types';
-import { Image } from 'expo-image';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FlatList,
@@ -22,6 +21,7 @@ import { TextButton } from '@/components/text-button';
 import { copy } from '@/components/toast';
 import { useMedia } from '@/markdown/context';
 import { Markdown } from '@/markdown/markdown';
+import { TaskImage } from '@/markdown/task-image';
 import { useRiftClient } from '@/rift/context';
 import { useTaskStore } from '@/rift/tasks';
 import { space } from '@/theme/tokens';
@@ -266,7 +266,9 @@ function FilePage(props: Where & { path: string; line?: number }) {
 }
 
 function Picture({ uri }: { uri: string }) {
-  return <Image source={{ uri }} contentFit="contain" style={styles.fill} />;
+  return (
+    <TaskImage source={{ uri }} contentFit="contain" style={styles.fill} />
+  );
 }
 
 // Code is a text with its lines numbered, wider than the page where it has to be, with line in sight and marked.

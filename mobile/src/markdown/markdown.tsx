@@ -1,23 +1,18 @@
 import { attachmentId, projectImagePath } from '@shared/mdimage';
 import type { Kind, PathRef } from '@shared/pathlinks';
-import { Image, type ImageSource } from 'expo-image';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import {
-  Linking,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import type { ImageSource } from 'expo-image';
+import { type ReactNode, useMemo, useState } from 'react';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
+import { SideScroll } from '@/components/side-scroll';
 import { copy } from '@/components/toast';
 import { radius, space } from '@/theme/tokens';
 import { useSized } from '@/theme/look';
 import { usePalette } from '@/theme/use-palette';
 
-import { useMedia } from './context';
+import { useFound, useMedia } from './context';
+import { TaskImage } from './task-image';
 import { type Block, type Inline, parse } from './parse';
 import { withPaths } from './paths';
 
@@ -54,28 +49,6 @@ export function Markdown(props: {
   );
 }
 
-// useFound looks something up now and whenever the agent may have changed it.
-function useFound<T>(
-  key: string,
-  gen: number,
-  peek: ((key: string) => T | undefined) | undefined,
-  look: ((key: string, gen: number) => Promise<T>) | undefined,
-): T | undefined {
-  const [got, setGot] = useState(() => (key ? peek?.(key) : undefined));
-  useEffect(() => {
-    if (!key || !look) return;
-    let live = true;
-    setGot(peek?.(key));
-    void look(key, gen).then((v) => {
-      if (live) setGot(v);
-    });
-    return () => {
-      live = false;
-    };
-  }, [key, gen, peek, look]);
-  return got;
-}
-
 function PathText(props: { to: PathRef; children: ReactNode }) {
   const media = useMedia();
   const { to } = props;
@@ -105,19 +78,16 @@ function Picture(props: { url: string; alt: string; mentioned?: boolean }) {
   const media = useMedia();
   const aid = attachmentId(props.url);
   const rel = aid || !media ? '' : projectImagePath(props.url, media.workdir);
+  const from = aid ? media?.attached : media?.images;
   const data = useFound<string | null>(
-    rel,
-    media?.gen ?? 0,
-    media?.images.peek,
-    media?.images.load,
+    aid || rel,
+    aid ? 0 : (media?.gen ?? 0),
+    from?.peek,
+    from?.load,
   );
   const [shape, setShape] = useState(0);
   const [failed, setFailed] = useState(false);
-  const source: ImageSource | undefined = aid
-    ? media?.attachment(aid)
-    : data
-      ? { uri: data }
-      : undefined;
+  const source: ImageSource | undefined = data ? { uri: data } : undefined;
   if (!source || failed)
     return props.mentioned ? null : (
       <Text style={[sized(16, 26), { color: c.text }]}>{props.alt}</Text>
@@ -130,7 +100,7 @@ function Picture(props: { url: string; alt: string; mentioned?: boolean }) {
       onPress={() => media?.openImage(name, source)}
       style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1 }]}
     >
-      <Image
+      <TaskImage
         source={source}
         contentFit="contain"
         contentPosition="left"
@@ -252,7 +222,7 @@ function BlockView(props: {
     case 'code':
       return (
         <View style={[styles.code, { backgroundColor: c.code }]}>
-          <ScrollView horizontal contentContainerStyle={styles.codeIn}>
+          <SideScroll contentContainerStyle={styles.codeIn}>
             <Text
               selectable
               style={[styles.mono, sized(13, 20), { color: c.text }]}
@@ -260,7 +230,7 @@ function BlockView(props: {
               {b.text}
               {props.cursor}
             </Text>
-          </ScrollView>
+          </SideScroll>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="复制代码"
@@ -315,7 +285,7 @@ function BlockView(props: {
       );
     case 'table':
       return (
-        <ScrollView horizontal>
+        <SideScroll>
           <View style={[styles.table, { borderColor: c.separator }]}>
             {[b.head, ...b.rows].map((row, i) => (
               <View
@@ -342,7 +312,7 @@ function BlockView(props: {
               </View>
             ))}
           </View>
-        </ScrollView>
+        </SideScroll>
       );
   }
 }

@@ -1,10 +1,10 @@
+import { decodeAttachmentPreview } from '@shared/attachments';
 import { sizeText } from '@shared/files';
 import { cachedLoader, fileGeneration } from '@shared/mdimage';
 import { existsLoader, type Kind, type PathRef } from '@shared/pathlinks';
 import { routes } from '@shared/routes';
 import { taskKey } from '@shared/state';
 import type { AttachmentRef, DirListing } from '@shared/types';
-import { Image } from 'expo-image';
 import {
   createContext,
   type ReactNode,
@@ -16,7 +16,13 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
 import { type Viewed, Viewer } from '@/components/viewer';
-import { type Media, MediaContext, useMedia } from '@/markdown/context';
+import {
+  type Media,
+  MediaContext,
+  useFound,
+  useMedia,
+} from '@/markdown/context';
+import { TaskImage } from '@/markdown/task-image';
 import { useRiftClient } from '@/rift/context';
 import { useTaskStore } from '@/rift/tasks';
 import { radius, space } from '@/theme/tokens';
@@ -51,6 +57,11 @@ export function TaskMedia(props: {
           ? `data:${f.mime};base64,${f.data}`
           : null;
       }),
+      attached: cachedLoader(async (aid) => {
+        const f = await ask?.readAttachment(device, id, aid);
+        const got = f && decodeAttachmentPreview('', f.mime, f.bytes);
+        return got?.kind === 'image' ? got.src : null;
+      }),
       exists: existsLoader(
         async (rel) =>
           (await ask?.run<DirListing>(routes.listFiles(device, id, rel))) ??
@@ -74,7 +85,7 @@ export function TaskMedia(props: {
       if (!client) return;
       const { name, size } = a;
       setViewed(
-        a.kind === 'image'
+        a.kind === 'image' && !isSvg(a)
           ? {
               kind: 'image',
               name,
@@ -101,10 +112,30 @@ export function TaskMedia(props: {
   );
 }
 
+const isSvg = (a: AttachmentRef) => a.mime.startsWith('image/svg+xml');
+
+function Thumb(props: { of: AttachmentRef; alone: boolean }) {
+  const c = usePalette();
+  const media = useMedia();
+  const { of: a, alone } = props;
+  const svg = useFound<string | null>(
+    isSvg(a) ? a.id : '',
+    0,
+    media?.attached.peek,
+    media?.attached.load,
+  );
+  return (
+    <TaskImage
+      source={svg ? { uri: svg } : media?.attachment(a.id)}
+      contentFit="cover"
+      style={[alone ? styles.only : styles.image, { backgroundColor: c.fill }]}
+    />
+  );
+}
+
 // Attached is what came with a message, or what a tool gave back; own is for what the user sent.
 export function Attached(props: { list: AttachmentRef[]; own?: boolean }) {
   const c = usePalette();
-  const media = useMedia();
   const open = useContext(OpenAttachment);
   const images = props.list.filter((a) => a.kind === 'image');
   const files = props.list.filter((a) => a.kind !== 'image');
@@ -121,14 +152,7 @@ export function Attached(props: { list: AttachmentRef[]; own?: boolean }) {
               onPress={() => open(a)}
               style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1 }]}
             >
-              <Image
-                source={media?.attachment(a.id)}
-                contentFit="cover"
-                style={[
-                  images.length === 1 ? styles.only : styles.image,
-                  { backgroundColor: c.fill },
-                ]}
-              />
+              <Thumb of={a} alone={images.length === 1} />
             </Pressable>
           ))}
         </View>
