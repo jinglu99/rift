@@ -307,6 +307,10 @@ func (s *Server) removeDevice(ctx context.Context, deviceID string, loggedOut bo
 			return fmt.Errorf("drop shares: %w", err)
 		}
 	}
+	// A device that leaves drops its variables, also when it only logs out and comes back as the same one.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM account_env_var_devices WHERE device_id = ?`, deviceID); err != nil {
+		return fmt.Errorf("drop held env vars: %w", err)
+	}
 	if node != "" {
 		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO node_deletions (node_id) VALUES (?)`, node); err != nil {
 			return fmt.Errorf("queue node deletion: %w", err)

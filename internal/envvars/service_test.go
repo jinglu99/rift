@@ -731,3 +731,17 @@ func TestSaveFromAnAgent(t *testing.T) {
 	wantErr(t, w.dev["a"].Save(ctx, "PATH", "", "x"), 400, "PATH")
 	wantErr(t, w.dev["a"].Save(ctx, "NEW", "", " \n"), 400, "值")
 }
+
+// A device that had the value and lost it, as after logging out and in again, gets it without waiting out the retry.
+func TestLostValueIsSentAgainAtOnce(t *testing.T) {
+	w := newWorld(t, "a", "b")
+	w.dev["a"].RetryEvery = time.Hour
+	w.create("a", "a", "b")
+	if err := w.dev["b"].Forget(); err != nil {
+		t.Fatal(err)
+	}
+	w.settle()
+	if w.value("b", "TOKEN") != secret {
+		t.Error("b did not get it back")
+	}
+}

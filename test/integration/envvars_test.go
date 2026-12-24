@@ -42,6 +42,7 @@ type envAccount struct {
 	box        *riftd
 	rack       *riftd
 	id         map[*riftd]string
+	base       string
 	serverData string
 	serverLog  *lockedBuffer
 	logs       []*lockedBuffer
@@ -50,7 +51,7 @@ type envAccount struct {
 func newEnvAccount(t *testing.T) *envAccount {
 	b := buildRiftd(t, "rifttest")
 	base, data, log := startRelayOnlyServerDir(t)
-	a := &envAccount{t: t, id: map[*riftd]string{}, serverData: data, serverLog: log}
+	a := &envAccount{t: t, id: map[*riftd]string{}, base: base, serverData: data, serverLog: log}
 	start := func(name string) *riftd {
 		r := prepareRiftd(t, b, []string{"--name", name, "--trust-refresh=200ms"})
 		buf := &lockedBuffer{}
@@ -378,4 +379,27 @@ func TestVariableAddedMidTask(t *testing.T) {
 		return r.do("GET", "/v1/env-vars", nil, &l) == 200 && len(l.Vars) == 1
 	})
 	use("mid3")
+}
+
+// TestValueComesBackAfterLoggingInAgain: logging out drops the values here; the same account on the same device is the same
+// device (decision 0159), still picked, so another device sends them again.
+func TestValueComesBackAfterLoggingInAgain(t *testing.T) {
+	a := newEnvAccount(t)
+	const value = "comes-back-value"
+	if code := a.desk.do("POST", "/v1/env-vars", protocol.SaveEnvVarRequest{Name: "TOKEN", Value: value}, nil); code != 200 {
+		t.Fatalf("create = %d", code)
+	}
+	a.pick(a.desk, a.desk, a.box)
+	eventually(t, "box holds the value", func() bool { return envHeldBy(a.box, "TOKEN") == value })
+	if code := a.box.do("POST", "/v1/logout", nil, nil); code/100 != 2 {
+		t.Fatalf("logout = %d", code)
+	}
+	eventually(t, "box dropped it", func() bool { return envHeldBy(a.box, "TOKEN") == "" })
+	login(t, a.box, a.base)
+	var info protocol.Info
+	a.box.do("GET", "/v1/info", nil, &info)
+	if info.DeviceID != a.id[a.box] {
+		t.Fatalf("box came back as %s, was %s", info.DeviceID, a.id[a.box])
+	}
+	eventually(t, "box holds the value again", func() bool { return envHeldBy(a.box, "TOKEN") == value })
 }

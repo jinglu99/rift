@@ -217,3 +217,22 @@ func TestWebCannotWriteEnvVars(t *testing.T) {
 		t.Errorf("the web reports held values = %d", st)
 	}
 }
+
+// A device that logged out has dropped its values: signed in again as the same device, it does not show as having them.
+func TestLoggingOutForgetsWhatWasHeld(t *testing.T) {
+	r := newProviderRig(t)
+	ctx := context.Background()
+	if _, err := r.s.PutEnvVar(ctx, r.mac.DeviceCredential, "ev_1", r.envVar("TOKEN", r.mac.DeviceID, r.box.DeviceID)); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.s.PutEnvVarHeld(ctx, r.box.DeviceCredential, protocol.EnvVarHeld{Held: map[string]int64{"ev_1": 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.s.Logout(ctx, r.box.DeviceCredential); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := r.s.db.QueryRow(`SELECT COUNT(*) FROM account_env_var_devices`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("%d records of what it held stayed, %v", n, err)
+	}
+}

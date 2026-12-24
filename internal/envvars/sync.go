@@ -19,12 +19,15 @@ import (
 const (
 	pushTimeout = 10 * time.Second
 	retryEvery  = time.Minute
+	// reportWithin is how long a device that took a value has to report it before it is sent again.
+	reportWithin = 5 * time.Second
 )
 
-// push is the last time a revision was sent to a device.
+// push is the last time a revision was sent to a device, and whether the device took it.
 type push struct {
-	rev int64
-	at  time.Time
+	rev  int64
+	at   time.Time
+	took bool
 }
 
 var errTooOld = errors.New("its Rift does not take variables yet")
@@ -115,14 +118,23 @@ func (s *Service) carry(ctx context.Context, vars []protocol.EnvVarMeta, self st
 		}
 		for _, d := range r.Devices {
 			dev, mine := own[d.DeviceID]
-			if d.DeviceID == self || !mine || !dev.Online || v.Held[d.DeviceID] == r.Revision && !r.Leaving {
-				continue
-			}
 			at := id + " " + d.DeviceID
+			held := v.Held[d.DeviceID] == r.Revision
 			s.mu.Lock()
+			if held {
+				// It arrived. Should the device lose it later, by logging out, there is nothing to wait for.
+				delete(s.lastPush, at)
+			}
 			last := s.lastPush[at]
 			s.mu.Unlock()
-			if last.rev == r.Revision && time.Since(last.at) < every {
+			if d.DeviceID == self || !mine || !dev.Online || held && !r.Leaving {
+				continue
+			}
+			wait := every
+			if last.took {
+				wait = min(every, reportWithin)
+			}
+			if last.rev == r.Revision && time.Since(last.at) < wait {
 				continue
 			}
 			err := s.send(ctx, d, r)
@@ -130,7 +142,7 @@ func (s *Service) carry(ctx context.Context, vars []protocol.EnvVarMeta, self st
 			if s.lastPush == nil {
 				s.lastPush, s.outdated = map[string]push{}, map[string]bool{}
 			}
-			s.lastPush[at] = push{r.Revision, time.Now()}
+			s.lastPush[at] = push{r.Revision, time.Now(), err == nil}
 			s.outdated[d.DeviceID] = errors.Is(err, errTooOld)
 			// Only the device's own answer counts here: the server's word must not make the last copy go.
 			if now, aerr := s.Store.All(); err == nil && r.Leaving && aerr == nil && now[id].WriteID == r.WriteID {
