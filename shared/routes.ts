@@ -7,6 +7,7 @@ import type {
   DeviceAgentEnv,
   DeviceSettings,
   ForkTaskRequest,
+  ImportMemoriesRequest,
   RewindRequest,
   LocalLoginRequest,
   PermissionDecisionRequest,
@@ -16,8 +17,10 @@ import type {
   PutPortGrantRequest,
   RemoveRepoRequest,
   SaveEnvVarRequest,
+  SaveMemoryRequest,
   SaveProviderRequest,
   SendMessageRequest,
+  SetMemoryDevicesRequest,
   TestAgentEnvRequest,
   UpdateProjectRequest,
 } from './types';
@@ -46,6 +49,7 @@ export function devicePath(device: string, path: string): string {
 export const taskPath = (device: unknown, id: unknown) =>
   devicePath(s(device), `/v1/tasks/${enc(id)}`);
 
+const memory = (id: unknown, what = '') => `/v1/memories/${enc(id)}${what}`;
 const provider = (id: unknown) => `/v1/providers/${enc(id)}`;
 const ext = (device: unknown, rest: string) =>
   devicePath(s(device), `/v1/extensions${rest}`);
@@ -251,6 +255,42 @@ export const routes = {
       `/v1/env-vars/${enc(id)}?revision=${Math.trunc(Number(revision) || 0)}`,
     ),
   envVarsSole: () => r('GET', '/v1/env-vars-sole'),
+  memoryScopes: (device: unknown) =>
+    r('GET', devicePath(s(device), '/v1/memory-scopes')),
+  // Which devices share memories decides where the text goes, so it is settled on this device's socket only.
+  setMemoryDevices: (req: SetMemoryDevicesRequest) =>
+    r('PUT', '/v1/memory-scopes', req),
+  // With deleted, those that can still be brought back.
+  memories: (device: unknown, scope: unknown, deleted: unknown) =>
+    r(
+      'GET',
+      devicePath(
+        s(device),
+        `/v1/memories?scope=${enc(scope)}${deleted ? '&deleted=1' : ''}`,
+      ),
+    ),
+  saveMemory: (device: unknown, req: SaveMemoryRequest) =>
+    r('POST', devicePath(s(device), '/v1/memories'), req),
+  deleteMemory: (device: unknown, id: unknown) =>
+    r('DELETE', devicePath(s(device), memory(id))),
+  memoryVersions: (device: unknown, id: unknown) =>
+    r('GET', devicePath(s(device), memory(id, '/versions'))),
+  restoreMemory: (device: unknown, id: unknown, version: unknown) =>
+    r('POST', devicePath(s(device), memory(id, '/restore')), {
+      version: s(version),
+    }),
+  // Settles a conflict in favour of what the memory says now.
+  keepMemory: (device: unknown, id: unknown) =>
+    r('POST', devicePath(s(device), memory(id, '/keep'))),
+  undoMemory: (device: unknown, id: unknown, version: unknown, task: unknown) =>
+    r('POST', devicePath(s(device), memory(id, '/undo')), {
+      version: s(version),
+      task_id: s(task),
+    }),
+  legacyMemories: (device: unknown) =>
+    r('GET', devicePath(s(device), '/v1/legacy-memories')),
+  importMemories: (device: unknown, req: ImportMemoriesRequest) =>
+    r('POST', devicePath(s(device), '/v1/legacy-memories'), req),
   extensions: (device: unknown) => r('GET', ext(device, '')),
   scanExtensions: (device: unknown) => r('GET', ext(device, '/scan')),
   importExtensions: (device: unknown, list: unknown) =>

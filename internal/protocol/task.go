@@ -132,6 +132,8 @@ const (
 	EventNotice EventType = "notice"
 	// EventMemory: the agent changed what it remembers.
 	EventMemory EventType = "memory_saved"
+	// EventLegacyMemory: the agent goes on with memories of its own until the user has imported or skipped them.
+	EventLegacyMemory EventType = "legacy_memory"
 )
 
 // StepStatus is how an agent task ended.

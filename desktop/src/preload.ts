@@ -118,6 +118,27 @@ const rift: Rift = {
   deleteEnvVar: (id, revision) =>
     ipcRenderer.invoke('riftd:delete-env-var', id, revision),
   envVarsSole: () => ipcRenderer.invoke('riftd:env-vars-sole'),
+  memoryScopes: (device) => ipcRenderer.invoke('riftd:memory-scopes', device),
+  setMemoryDevices: (req) =>
+    ipcRenderer.invoke('riftd:set-memory-devices', req),
+  memories: (device, scope, deleted) =>
+    ipcRenderer.invoke('riftd:memories', device, scope, deleted),
+  saveMemory: (device, req) =>
+    ipcRenderer.invoke('riftd:save-memory', device, req),
+  deleteMemory: (device, id) =>
+    ipcRenderer.invoke('riftd:delete-memory', device, id),
+  memoryVersions: (device, id) =>
+    ipcRenderer.invoke('riftd:memory-versions', device, id),
+  restoreMemory: (device, id, version) =>
+    ipcRenderer.invoke('riftd:restore-memory', device, id, version),
+  keepMemory: (device, id) =>
+    ipcRenderer.invoke('riftd:keep-memory', device, id),
+  undoMemory: (device, id, version, task) =>
+    ipcRenderer.invoke('riftd:undo-memory', device, id, version, task),
+  legacyMemories: (device) =>
+    ipcRenderer.invoke('riftd:legacy-memories', device),
+  importMemories: (device, req) =>
+    ipcRenderer.invoke('riftd:import-memories', device, req),
   extensions: (device) => ipcRenderer.invoke('riftd:extensions', device),
   scanExtensions: (device) =>
     ipcRenderer.invoke('riftd:scan-extensions', device),

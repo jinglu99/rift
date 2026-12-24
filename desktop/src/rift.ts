@@ -55,7 +55,16 @@ import type {
   EnvVarsSole,
   EnvVarsView,
   EnvVarView,
+  ImportMemoriesRequest,
+  ImportMemoriesResponse,
+  LegacyProject,
+  Memory,
+  MemoryScopeView,
+  MemoryVersion,
   SaveEnvVarRequest,
+  SaveMemoryRequest,
+  SetMemoryDevicesRequest,
+  SetMemoryDevicesResponse,
   SaveProviderRequest,
   SendMessageRequest,
   SideQuestion,
@@ -209,6 +218,36 @@ export type Rift = {
   replaceEnvVar(id: string, req: SaveEnvVarRequest): Promise<Reply<EnvVarView>>;
   deleteEnvVar(id: string, revision: number): Promise<Reply<unknown>>;
   envVarsSole(): Promise<Reply<EnvVarsSole>>;
+  // What agents remember, as that device has it; '' is this device. Which devices share it is settled on this one.
+  memoryScopes(device: string): Promise<Reply<MemoryScopeView[]>>;
+  setMemoryDevices(
+    req: SetMemoryDevicesRequest,
+  ): Promise<Reply<SetMemoryDevicesResponse>>;
+  memories(
+    device: string,
+    scope: string,
+    deleted: boolean,
+  ): Promise<Reply<Memory[]>>;
+  saveMemory(device: string, req: SaveMemoryRequest): Promise<Reply<Memory>>;
+  deleteMemory(device: string, id: string): Promise<Reply<unknown>>;
+  memoryVersions(device: string, id: string): Promise<Reply<MemoryVersion[]>>;
+  restoreMemory(
+    device: string,
+    id: string,
+    version: string,
+  ): Promise<Reply<Memory>>;
+  keepMemory(device: string, id: string): Promise<Reply<unknown>>;
+  undoMemory(
+    device: string,
+    id: string,
+    version: string,
+    task: string,
+  ): Promise<Reply<unknown>>;
+  legacyMemories(device: string): Promise<Reply<LegacyProject[]>>;
+  importMemories(
+    device: string,
+    req: ImportMemoriesRequest,
+  ): Promise<Reply<ImportMemoriesResponse>>;
   // A device's skill and MCP library and its switch for the agents' own; '' is this device.
   extensions(device: string): Promise<Reply<ExtensionsResponse>>;
   scanExtensions(device: string): Promise<Reply<ScanExtensionsResponse>>;

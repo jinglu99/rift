@@ -299,6 +299,27 @@ export function createWebRift(d: WebDeps): Rift {
     replaceEnvVar: async () => noLocal,
     deleteEnvVar: async () => noLocal,
     envVarsSole: async () => noLocal,
+    // The browser has no device of its own, so one is always named; which devices share is left to the desktop app.
+    memoryScopes: (device) => call(device ? routes.memoryScopes(device) : null),
+    setMemoryDevices: async () => noLocal,
+    memories: (device, scope, deleted) =>
+      call(device ? routes.memories(device, scope, deleted) : null),
+    saveMemory: (device, req) =>
+      call(device ? routes.saveMemory(device, req) : null),
+    deleteMemory: (device, id) =>
+      call(device ? routes.deleteMemory(device, id) : null),
+    memoryVersions: (device, id) =>
+      call(device ? routes.memoryVersions(device, id) : null),
+    restoreMemory: (device, id, version) =>
+      call(device ? routes.restoreMemory(device, id, version) : null),
+    keepMemory: (device, id) =>
+      call(device ? routes.keepMemory(device, id) : null),
+    undoMemory: (device, id, version, task) =>
+      call(device ? routes.undoMemory(device, id, version, task) : null),
+    legacyMemories: (device) =>
+      call(device ? routes.legacyMemories(device) : null),
+    importMemories: (device, req) =>
+      call(device ? routes.importMemories(device, req) : null),
     // The browser has no device of its own: each device's library is managed through the gateway.
     extensions: (device) => call(device ? routes.extensions(device) : null),
     scanExtensions: (device) =>

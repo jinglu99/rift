@@ -43,7 +43,8 @@ export type EventType =
   | 'forked'
   | 'rewound'
   | 'notice'
-  | 'memory_saved';
+  | 'memory_saved'
+  | 'legacy_memory';
 export type SendMode = 'queue' | 'steer';
 
 export type StepStatus = 'completed' | 'failed' | 'stopped';
@@ -128,7 +129,7 @@ export type AgentMemoryResponse = {
   text: string;
 };
 
-export type MemoryChange = 'created' | 'updated' | 'deleted';
+export type MemoryChange = 'created' | 'updated' | 'deleted' | 'undone';
 
 /** 对话里留下的一行：找得到是哪条记忆，不含内容。 */
 export type MemoryNote = {
@@ -153,6 +154,8 @@ export type SaveMemoryRequest = {
 
 export type MemoryVersionRequest = {
   version: string;
+  /** 在哪个对话里撤销，那里会留下记录。 */
+  task_id?: string;
 };
 
 /** Claude Code 自己以前记下的一条；problem 不为空时不能导入，内容是原因。 */

@@ -112,9 +112,6 @@ func TestMemoriesAreTheOwners(t *testing.T) {
 	if rec := send(local, owner, "GET", "/v1/memories?scope=user", ""); rec.Code != 200 || !strings.Contains(rec.Body.String(), "喜欢简短") {
 		t.Errorf("list: %d %s", rec.Code, rec.Body)
 	}
-	if rec := send(local, owner, "POST", "/v1/memories/"+m.ID+"/undo", `{"version":"9.x"}`); rec.Code != 409 {
-		t.Errorf("taking back another version: %d %s", rec.Code, rec.Body)
-	}
 	for _, c := range []struct{ method, path, body string }{
 		{"GET", "/v1/memories?scope=user", ""},
 		{"POST", "/v1/memories", `{"scope":"user","title":"x"}`},

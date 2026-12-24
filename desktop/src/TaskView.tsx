@@ -62,6 +62,7 @@ import {
   readyAttachmentIds,
 } from '../../shared/attachments';
 import { EnvOnCard, EnvRequestCard } from './EnvVars';
+import { MemoryLine } from './Memory';
 import { asksForEnvVar } from '../../shared/envvars';
 import { EnterPlanCard } from './EnterPlanCard';
 import { Icon, type IconName } from './Icon';
@@ -838,6 +839,8 @@ type BlocksProps = {
   // shown are the rewinds whose turns are on view; onToggleRewound shows or folds them again.
   shown?: ReadonlySet<number>;
   onToggleRewound?: (seq: number) => void;
+  // onLegacyMemory opens the import of what Claude Code remembered before.
+  onLegacyMemory?: () => void;
 };
 
 export function Blocks(props: BlocksProps) {
@@ -943,6 +946,7 @@ function BlockView({
   hidden,
   shown,
   onToggleRewound,
+  onLegacyMemory,
 }: BlocksProps & { b: Block; newest?: Block; now: Date }) {
   switch (b.kind) {
     case 'user': {
@@ -1012,6 +1016,28 @@ function BlockView({
       return (
         <div key={b.key} className="note">
           {b.text}
+        </div>
+      );
+    case 'memory':
+      return (
+        <MemoryLine
+          key={b.key}
+          note={b.note}
+          undone={b.undone}
+          device={device ?? ''}
+          taskId={taskId ?? ''}
+        />
+      );
+    case 'legacy':
+      return (
+        <div key={b.key} className="mm-line wrap" role="note">
+          <Icon name="bookmark" size={14} />
+          <span>
+            {b.text}
+            {onLegacyMemory && (
+              <button onClick={onLegacyMemory}>选择导入或跳过</button>
+            )}
+          </span>
         </div>
       );
     case 'rewound': {
@@ -1237,6 +1263,7 @@ export function TaskView(props: {
   hosts: AgentHost[];
   prefs: AgentPrefs[];
   onManageAgent: (agent: AgentKind) => void;
+  onLegacyMemory: () => void;
   // onNewTask opens a new task with a model this one cannot switch to, carrying what was typed.
   onNewTask: (pick: ModelPick, prompt: string) => void;
 }) {
@@ -1956,6 +1983,7 @@ export function TaskView(props: {
                         hidden={hidden}
                         shown={unfolded}
                         onToggleRewound={toggleRewound}
+                        onLegacyMemory={props.onLegacyMemory}
                       />
                     </Detail.Provider>
                     {waitingReply && <Thinking />}

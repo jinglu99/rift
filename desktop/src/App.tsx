@@ -670,6 +670,9 @@ export function App(props: { onAppearance: () => void }) {
       onManageAgent={(agent) =>
         openSettings({ cat: 'agents', agent, host: task.device })
       }
+      onLegacyMemory={() =>
+        openSettings({ cat: 'memory', on: task.device, legacy: true })
+      }
       onNewTask={(pick, prompt) => {
         setDraft({
           device: task.device,

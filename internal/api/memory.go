@@ -22,7 +22,6 @@ type Memories interface {
 	Versions(ctx context.Context, id string) ([]protocol.MemoryVersion, error)
 	Restore(ctx context.Context, id, version string) (protocol.Memory, error)
 	KeepCurrent(ctx context.Context, id string) error
-	Undo(ctx context.Context, id, version string) error
 	SetDevices(ctx context.Context, req protocol.SetMemoryDevicesRequest) (protocol.SetMemoryDevicesResponse, error)
 	// Receive answers another of the account's devices; keyHash is the key that device proved to have.
 	Receive(ctx context.Context, fromDevice, keyHash string, req protocol.MemorySync) (protocol.MemorySyncReply, error)
@@ -86,7 +85,7 @@ func (s Services) mountMemories(mux *http.ServeMux) {
 		return struct{}{}, m.KeepCurrent(r.Context(), r.PathValue("id"))
 	}))
 	mux.Handle("POST /v1/memories/{id}/undo", owned(func(r *http.Request, req protocol.MemoryVersionRequest) (any, error) {
-		return struct{}{}, m.Undo(r.Context(), r.PathValue("id"), req.Version)
+		return struct{}{}, s.Tasks.UndoMemory(r.Context(), r.PathValue("id"), req)
 	}))
 	mux.Handle("GET /v1/legacy-memories", get(func(r *http.Request) (any, error) { return s.Tasks.LegacyMemories(r.Context()) }))
 	mux.Handle("POST /v1/legacy-memories", owned(func(r *http.Request, req protocol.ImportMemoriesRequest) (any, error) {

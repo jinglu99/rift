@@ -13,6 +13,7 @@ import { DevicesSection } from './Devices';
 import type { Appearance } from './appearance';
 import { AppearanceSection } from './AppearanceSection';
 import { modeDesc } from '../../shared/defaultmode';
+import type { MemoryAt } from '../../shared/memory';
 import { modeName } from '../../shared/format';
 import { sendDesc, type SendKey, sendKeys } from './sendkey';
 import { Segmented, SettingRow } from './SettingRow';
@@ -20,6 +21,7 @@ import { EnvVarPage, EnvVarsSection } from './EnvVars';
 import { Icon, type IconName } from './Icon';
 import { AppVersion } from './AppUpdate';
 import { type ProjectRef, ProjectSettings, ProjectsSection } from './Projects';
+import { memoryCrumb, MemorySettings } from './Memory';
 import { ProviderEditorPage, ProvidersSection } from './Providers';
 import { PageHead } from './PageHead';
 import { SessionsPage, type SessionsProps } from './Sessions';
@@ -40,6 +42,7 @@ import type {
   Device,
   Info,
   LocalAccount,
+  MemoryScopeView,
   PermissionMode,
   Project,
 } from '../../shared/types';
@@ -261,12 +264,14 @@ const icons: Record<SettingsCategory, IconName> = {
   agents: 'tool',
   providers: 'bot',
   envvars: 'key',
+  memory: 'bookmark',
   account: 'user',
   users: 'users',
   about: 'info',
 };
 
 const ownHead = new Set<SettingsCategory>([
+  'memory',
   'appearance',
   'projects',
   'devices',
@@ -378,6 +383,16 @@ export function SettingsView(props: {
   // Provider pages name themselves once riftd has answered.
   const [providerTitle, setProviderTitle] = useState('');
   const [envVarTitle, setEnvVarTitle] = useState('');
+  // The crumbs of the memory pages name a project, which only the device knows.
+  const memoryOn = at.cat === 'memory' && 'on' in at ? at.on : '';
+  const inMemory = at.cat === 'memory' && 'scope' in at && !!at.scope;
+  const [memoryScopes, setMemoryScopes] = useState<MemoryScopeView[]>([]);
+  useEffect(() => {
+    if (inMemory)
+      void window.rift
+        .memoryScopes(memoryOn)
+        .then((r) => r.ok && setMemoryScopes(r.data));
+  }, [inMemory, memoryOn]);
   const user = me?.user_id ?? '';
   let crumb: { label: string; to: SettingsAt; sep?: boolean } | null = null;
   let title = categoryLabel(at.cat);
@@ -432,6 +447,21 @@ export function SettingsView(props: {
         devices={props.devices}
         onTitle={setEnvVarTitle}
         onDone={() => props.onGo({ cat: 'envvars' })}
+      />
+    );
+  } else if (at.cat === 'memory') {
+    const where: MemoryAt = 'on' in at ? at : { on: '' };
+    const c = memoryCrumb(where, memoryScopes);
+    if (c) {
+      crumb = { label: c.back, to: { cat: 'memory', ...c.to }, sep: true };
+      title = c.title;
+    }
+    page = (
+      <MemorySettings
+        at={where}
+        devices={props.devices}
+        now={props.now}
+        onGo={(to) => props.onGo({ cat: 'memory', ...to })}
       />
     );
   } else if ('device' in at && device) {

@@ -93,6 +93,7 @@ export const iconPaths = {
   minimize: 'M3 8h5V3M21 8h-5V3M3 16h5v5M21 16h-5v5',
   popout: 'M9 4H4v16h16v-5M13 4h7v7M20 4l-9 9',
   lock: 'M7 11V7a5 5 0 0 1 10 0v4M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z',
+  bookmark: 'm19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z',
   key: 'M13 15.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0M21 2l-9.6 9.6M15.5 7.5l3 3L22 7l-3-3',
 } as const;
 

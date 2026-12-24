@@ -264,7 +264,7 @@ func TestClaudesOwnMemoriesComeFirst(t *testing.T) {
 	}
 	writeFile(t, filepath.Join(own, "a.md"), "---\nname: 以前记的\n---\n\n以前的正文")
 
-	notices := func(id string) int { return len(find(e.events(t, id), protocol.EventNotice)) }
+	notices := func(id string) int { return len(find(e.events(t, id), protocol.EventLegacyMemory)) }
 	first := e.startIn(t, protocol.CreateTaskRequest{Workdir: repo})
 	if s := told(t); s != "" || notices(first) != 1 {
 		t.Errorf("told %q, %d notices; want Claude's own memory and one notice", s, notices(first))
@@ -334,5 +334,33 @@ func TestMemoryResultsAreNotKept(t *testing.T) {
 	}
 	if got := shownResult("没有保存：已经改过\n标题：甲\n正文", true); got != "没有保存：已经改过" {
 		t.Errorf("a refusal is kept as %q", got)
+	}
+}
+
+func TestUndoIsNotedInItsConversation(t *testing.T) {
+	e := memoryEnv(t)
+	ctx := context.Background()
+	id := e.startIn(t, protocol.CreateTaskRequest{Workdir: e.workdir})
+	e.remember(t, id, "记错了")
+	made := find(e.events(t, id), protocol.EventMemory)[0].Memory
+	req := protocol.MemoryVersionRequest{Version: made.Version, TaskID: id}
+	if err := e.m.UndoMemory(ctx, made.ID, req); err != nil {
+		t.Fatal(err)
+	}
+	if e.recalls(t, id, "记错了") {
+		t.Error("it is still remembered")
+	}
+	noted := find(e.events(t, id), protocol.EventMemory)
+	if len(noted) != 2 || noted[1].Memory.Change != protocol.MemoryUndone || noted[1].Memory.ID != made.ID || noted[1].Memory.Version != made.Version {
+		t.Errorf("noted %+v", noted)
+	}
+	if err := e.m.UndoMemory(ctx, made.ID, req); err == nil || len(find(e.events(t, id), protocol.EventMemory)) != 2 {
+		t.Errorf("twice: %v", err)
+	}
+	// A conversation that is gone does not keep the change from being taken back.
+	e.remember(t, id, "又记错了")
+	made = find(e.events(t, id), protocol.EventMemory)[2].Memory
+	if err := e.m.UndoMemory(ctx, made.ID, protocol.MemoryVersionRequest{Version: made.Version, TaskID: "t_gone"}); err != nil {
+		t.Error(err)
 	}
 }

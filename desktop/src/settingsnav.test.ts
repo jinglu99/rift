@@ -36,6 +36,7 @@ describe('categories', () => {
       'Agent 配置',
       '模型供应商',
       '环境变量',
+      '记忆',
       '账号',
       '关于',
     ]);
@@ -48,6 +49,7 @@ describe('categories', () => {
       'Agent 配置',
       '模型供应商',
       '环境变量',
+      '记忆',
       '账号',
       '用户',
       '关于',
@@ -102,7 +104,14 @@ describe('searchSettings', () => {
     { query: '分享', labels: ['分享设备'] },
     { query: '密码', labels: ['修改密码'] },
     { query: '版本', labels: ['版本'] },
-    { query: 'CLAUDE', labels: ['Agent 登录状态', 'Agent 默认模型'] },
+    {
+      query: 'CLAUDE',
+      labels: [
+        'Agent 登录状态',
+        'Agent 默认模型',
+        '导入 Claude Code 以前的记忆',
+      ],
+    },
     { query: '网站', labels: ['网站前端'] },
     { query: '/srv', labels: ['build'] },
     { query: 'gpu', labels: ['gpu-box'] },

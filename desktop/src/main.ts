@@ -57,7 +57,10 @@ import type {
   ProbeProviderRequest,
   ProviderDeviceRoute,
   PutPortGrantRequest,
+  ImportMemoriesRequest,
   SaveEnvVarRequest,
+  SaveMemoryRequest,
+  SetMemoryDevicesRequest,
   SaveProviderRequest,
   SendMessageRequest,
   Task,
@@ -491,6 +494,50 @@ app.whenReady().then(() => {
     call(routes.deleteEnvVar(id, revision)),
   );
   ipcMain.handle('riftd:env-vars-sole', () => call(routes.envVarsSole()));
+  ipcMain.handle('riftd:memory-scopes', (_e, device: string) =>
+    call(routes.memoryScopes(device)),
+  );
+  ipcMain.handle(
+    'riftd:set-memory-devices',
+    (_e, req: SetMemoryDevicesRequest) => call(routes.setMemoryDevices(req)),
+  );
+  ipcMain.handle(
+    'riftd:memories',
+    (_e, device: string, scope: string, deleted: boolean) =>
+      call(routes.memories(device, scope, deleted)),
+  );
+  ipcMain.handle(
+    'riftd:save-memory',
+    (_e, device: string, req: SaveMemoryRequest) =>
+      call(routes.saveMemory(device, req)),
+  );
+  ipcMain.handle('riftd:delete-memory', (_e, device: string, id: string) =>
+    call(routes.deleteMemory(device, id)),
+  );
+  ipcMain.handle('riftd:memory-versions', (_e, device: string, id: string) =>
+    call(routes.memoryVersions(device, id)),
+  );
+  ipcMain.handle(
+    'riftd:restore-memory',
+    (_e, device: string, id: string, version: string) =>
+      call(routes.restoreMemory(device, id, version)),
+  );
+  ipcMain.handle('riftd:keep-memory', (_e, device: string, id: string) =>
+    call(routes.keepMemory(device, id)),
+  );
+  ipcMain.handle(
+    'riftd:undo-memory',
+    (_e, device: string, id: string, version: string, task: string) =>
+      call(routes.undoMemory(device, id, version, task)),
+  );
+  ipcMain.handle('riftd:legacy-memories', (_e, device: string) =>
+    call(routes.legacyMemories(device)),
+  );
+  ipcMain.handle(
+    'riftd:import-memories',
+    (_e, device: string, req: ImportMemoriesRequest) =>
+      call(routes.importMemories(device, req)),
+  );
   ipcMain.handle('riftd:extensions', (_e, device: string) =>
     call(routes.extensions(device)),
   );

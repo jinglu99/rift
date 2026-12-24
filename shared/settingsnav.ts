@@ -1,4 +1,5 @@
 import { envVarsLead } from './envvars';
+import { memoryLead, type MemoryAt } from './memory';
 import type { AgentKind } from './types';
 
 // Which app settings is open in: some settings are only in some of them.
@@ -13,6 +14,7 @@ export type SettingsCategory =
   | 'agents'
   | 'providers'
   | 'envvars'
+  | 'memory'
   | 'account'
   | 'users'
   | 'about';
@@ -31,6 +33,7 @@ export type SettingsAt =
   | { cat: 'providers'; provider: string }
   // 'new' adds a variable; otherwise the variable ID to edit.
   | { cat: 'envvars'; envvar: string }
+  | ({ cat: 'memory' } & MemoryAt)
   // One agent's settings; host is the device whose environment and library show ('' this one), absent for the default.
   | { cat: 'agents'; agent: AgentKind; host?: string };
 
@@ -47,6 +50,7 @@ export const categories: {
   { id: 'agents', label: 'Agent 配置', group: 0 },
   { id: 'providers', label: '模型供应商', group: 0 },
   { id: 'envvars', label: '环境变量', group: 0 },
+  { id: 'memory', label: '记忆', group: 0 },
   { id: 'account', label: '账号', group: 1 },
   // Only admins see it.
   { id: 'users', label: '用户', group: 1 },
@@ -83,6 +87,8 @@ export function categoryDesc(c: SettingsCategory, client: Client): string {
       return '除了设备上登录的 Agent 账号，还可以接入第三方 API 或电脑上的本地模型。密钥会自动同步到你的电脑和服务器，不经过服务端；默认经设置它的设备转发，可以按设备改成本机直连。';
     case 'envvars':
       return envVarsLead;
+    case 'memory':
+      return memoryLead;
     case 'account':
       return '你登录的账号和连接的服务端。';
     case 'users':
@@ -258,6 +264,16 @@ const entries: {
     label: '环境变量',
     words: '环境变量 变量 凭证 密钥 token 令牌 api key secret env',
     on: ['desktop', 'web'],
+  },
+  {
+    cat: 'memory',
+    label: 'Agent 的记忆',
+    words: '记忆 记住 忘记 偏好 习惯 memory 同步',
+  },
+  {
+    cat: 'memory',
+    label: '导入 Claude Code 以前的记忆',
+    words: '迁移 旧记忆 memory.md',
   },
   {
     cat: 'account',

@@ -25,6 +25,8 @@ type Memory interface {
 	// Brief is what an agent in project is told at its start.
 	Brief(ctx context.Context, project string) (string, error)
 	Scope(ctx context.Context, scope string) (protocol.MemoryScopeView, error)
+	// Undo takes back the change that made version, unless there has been another since.
+	Undo(ctx context.Context, id, version string) error
 	// Scopes are all that hold a memory here or are shared.
 	Scopes(ctx context.Context) ([]string, error)
 	// LegacyPending is whether Claude Code has memories of its own of the project at paths, not decided about yet.
@@ -131,8 +133,8 @@ func (m *Manager) legacyPaths(ctx context.Context, dir string) []string {
 // noteLegacy tells the user, in a new task, why its agent does not share its memories yet. Caller holds t.mu.
 func (m *Manager) noteLegacy(ctx context.Context, t *task) {
 	if t.keepsOwnMemory {
-		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventNotice,
-			Text: "这个项目有 Claude Code 以前记下的内容，还没有放进 Rift 的记忆，所以这个任务仍用它自己的记忆。请到设置的“记忆”里选择导入或跳过"})
+		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventLegacyMemory,
+			Text: "这个项目有 Claude Code 以前记下的内容，这个任务先用它自己的记忆。"})
 	}
 }
 
@@ -209,6 +211,19 @@ func (m *Manager) memoryProjects(ctx context.Context) ([]memoryProject, error) {
 		out = append(out, memoryProject{p, scope})
 	}
 	return out, nil
+}
+
+// UndoMemory takes back a change an agent made, and has its conversation say so.
+func (m *Manager) UndoMemory(ctx context.Context, id string, req protocol.MemoryVersionRequest) error {
+	if err := m.opt.Memory.Undo(ctx, id, req.Version); err != nil || req.TaskID == "" {
+		return err
+	}
+	t, err := m.lock(req.TaskID)
+	if err != nil {
+		return nil // The conversation was deleted meanwhile; the change is undone all the same.
+	}
+	defer t.mu.Unlock()
+	return m.emit(ctx, t, protocol.Event{Type: protocol.EventMemory, Memory: &protocol.MemoryNote{ID: id, Change: protocol.MemoryUndone, Version: req.Version}})
 }
 
 // LegacyMemories lists what Claude Code itself remembers of each project here.

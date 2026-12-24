@@ -1,11 +1,13 @@
 import { asksForEnvVar, listEnvTool, requestEnvTool } from './envvars';
 import { askTool, enterPlanTool, planTool } from './ask';
+import { memoryToolLabel } from './memory';
 import type { Connection, DeviceNotice } from './notice';
 import { rewoundText } from './rewind';
 import type {
   Answers,
   AttachmentRef,
   Event,
+  MemoryNote,
   PermissionDecisionResponse,
   QueuedMessage,
   ResolveReason,
@@ -261,11 +263,38 @@ export type FeedItem =
       attachments?: AttachmentRef[];
     }
   | { kind: 'error'; key: string; text: string }
-  | { kind: 'note'; key: string; text: string };
+  | { kind: 'note'; key: string; text: string }
+  // What the agent changed in its memory; undone once the user took it back.
+  | { kind: 'memory'; key: string; note: MemoryNote; undone: boolean }
+  // Why the task goes on with the memory of Claude Code itself.
+  | { kind: 'legacy'; key: string; text: string };
 
 // forkedNote marks where a forked task's copied history ends; turns counts the source's turns before it.
 const forkedNote = (e: Event, turns: number) =>
   `从「${e.text ?? ''}」第 ${e.forked_turns || turns} 轮分叉`;
+
+// noteMemory adds a change the agent made to its memory, or marks the one that was taken back.
+function noteMemory(items: { kind: string }[], e: Event) {
+  const note = e.memory;
+  if (!note) return;
+  if (note.change !== 'undone') {
+    const item: FeedItem = {
+      kind: 'memory',
+      key: `${e.seq}`,
+      note,
+      undone: false,
+    };
+    items.push(item);
+    return;
+  }
+  for (const i of items as FeedItem[])
+    if (
+      i.kind === 'memory' &&
+      i.note.id === note.id &&
+      i.note.version === note.version
+    )
+      i.undone = true;
+}
 
 // feed turns the event log into what the conversation pane shows. Streaming deltas build a
 // provisional reply that the final assistant_text replaces, so replay and live look the same.
@@ -353,6 +382,12 @@ export function feed(events: Event[]): FeedItem[] {
         break;
       case 'notice':
         items.push({ kind: 'note', key: key(e), text: e.text ?? '' });
+        break;
+      case 'memory_saved':
+        noteMemory(items, e);
+        break;
+      case 'legacy_memory':
+        items.push({ kind: 'legacy', key: key(e), text: e.text ?? '' });
         break;
       case 'error':
         items.push({ kind: 'error', key: key(e), text: e.text ?? '' });
@@ -777,6 +812,12 @@ export function conversation(events: Event[]): Block[] {
       case 'notice':
         main.items.push({ kind: 'note', key: key(e), text: e.text ?? '' });
         break;
+      case 'memory_saved':
+        noteMemory(main.items, e);
+        break;
+      case 'legacy_memory':
+        main.items.push({ kind: 'legacy', key: key(e), text: e.text ?? '' });
+        break;
       case 'error':
         main.items.push({ kind: 'error', key: key(e), text: e.text ?? '' });
         break;
@@ -1077,6 +1118,8 @@ export function toolLabel(
   workdir: string,
 ): string {
   const s = (k: string) => String(input[k] ?? '');
+  const memory = memoryToolLabel(tool);
+  if (memory) return memory;
   switch (tool) {
     case 'Bash':
       return `运行 ${s('command').split('\n')[0]}`;

@@ -65,6 +65,8 @@ const (
 	MemoryCreated MemoryChange = "created"
 	MemoryUpdated MemoryChange = "updated"
 	MemoryDeleted MemoryChange = "deleted"
+	// MemoryUndone: the user took back the change that made Version.
+	MemoryUndone MemoryChange = "undone"
 )
 
 // MemoryNote is what a conversation keeps of a change its agent made: enough to find the memory, never its text.
@@ -92,6 +94,8 @@ type SaveMemoryRequest struct {
 // MemoryVersionRequest names a version to restore, or whose making to take back.
 type MemoryVersionRequest struct {
 	Version string `json:"version"`
+	// TaskID is the conversation a change is taken back in; it keeps a note of that.
+	TaskID string `json:"task_id,omitempty"`
 }
 
 // LegacyMemory is one Claude Code kept by itself before Rift did. Problem, when set, says why it cannot be imported.
