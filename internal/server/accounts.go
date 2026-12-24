@@ -159,7 +159,8 @@ func validDevice(d protocol.LoginDevice) error {
 	return nil
 }
 
-// newDevice issues a tailnet key when Tailscale is configured; otherwise devices connect through the relay (decision 0047).
+// newDevice issues a credential, for the record the same device has in the account or else for a new one, and a tailnet
+// key when Tailscale is configured; otherwise devices connect through the relay (decision 0047).
 func (s *Server) newDevice(ctx context.Context, u user, d protocol.LoginDevice) (protocol.LoginResponse, error) {
 	if s.tailnet == nil && s.relay == nil {
 		return protocol.LoginResponse{}, ErrNoTransport
@@ -176,16 +177,26 @@ func (s *Server) newDevice(ctx context.Context, u user, d protocol.LoginDevice) 
 			return protocol.LoginResponse{}, fmt.Errorf("签发 tailnet 加入密钥失败：%w", err)
 		}
 	}
-	id := "d_" + randomString(9)
+	id, err := s.endedRecord(ctx, u.id, d.Pubkey)
+	if err != nil {
+		return protocol.LoginResponse{}, err
+	}
 	cred := randomString(32)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return protocol.LoginResponse{}, fmt.Errorf("begin login: %w", err)
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO devices (id, user_id, name, kind, platform, pubkey, protocol, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		id, u.id, strings.TrimSpace(d.Name), d.Kind, d.Platform, d.Pubkey, protocol.Version, s.stamp(), s.stamp()); err != nil {
-		return protocol.LoginResponse{}, fmt.Errorf("store device: %w", err)
+	resumed, err := s.resumeDevice(ctx, tx, id, u.id, d)
+	if err != nil {
+		return protocol.LoginResponse{}, err
+	}
+	if !resumed {
+		id = "d_" + randomString(9)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO devices (id, user_id, name, kind, platform, pubkey, protocol, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			id, u.id, strings.TrimSpace(d.Name), d.Kind, d.Platform, d.Pubkey, protocol.Version, s.stamp(), s.stamp()); err != nil {
+			return protocol.LoginResponse{}, fmt.Errorf("store device: %w", err)
+		}
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO credentials (hash, device_id, created_at) VALUES (?, ?, ?)`, hash(cred), id, s.stamp()); err != nil {
 		return protocol.LoginResponse{}, fmt.Errorf("store credential: %w", err)
@@ -193,7 +204,52 @@ func (s *Server) newDevice(ctx context.Context, u user, d protocol.LoginDevice) 
 	if err := tx.Commit(); err != nil {
 		return protocol.LoginResponse{}, fmt.Errorf("commit login: %w", err)
 	}
+	if resumed && s.relay != nil {
+		// Devices that remember this one as removed refuse its tokens until they read the trust snapshot again.
+		s.relay.NotifyTrustChanged()
+	}
 	return protocol.LoginResponse{DeviceID: id, DeviceCredential: cred, AuthKey: key, ServerPubkey: s.Pubkey(), Account: u.account()}, nil
+}
+
+// endedRecord finds the account's record of the device that has pubkey, logged out by the time it returns; "" if there is
+// none. A record still logged in is one whose logout never reached the server. A device its owner removed starts afresh.
+func (s *Server) endedRecord(ctx context.Context, userID, pubkey string) (string, error) {
+	var id string
+	var active bool
+	err := s.db.QueryRowContext(ctx, `SELECT id, removed_at IS NULL FROM devices WHERE user_id = ? AND pubkey = ?
+		AND (removed_at IS NULL OR logged_out = 1) ORDER BY removed_at IS NULL DESC, removed_at DESC LIMIT 1`, userID, pubkey).Scan(&id, &active)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("find device record: %w", err)
+	}
+	if active {
+		if err := s.removeDevice(ctx, id, true); err != nil {
+			return "", err
+		}
+	}
+	return id, nil
+}
+
+// resumeDevice makes the logged-out record id current again, unless something else ended it meanwhile. A chosen name
+// stays unless another device took it (decision 0109).
+func (s *Server) resumeDevice(ctx context.Context, tx *sql.Tx, id, userID string, d protocol.LoginDevice) (bool, error) {
+	if id == "" {
+		return false, nil
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE devices SET name_custom = 0 WHERE id = ? AND EXISTS (SELECT 1 FROM devices o
+		WHERE o.user_id = ? AND o.id != devices.id AND o.removed_at IS NULL AND o.name = devices.name COLLATE NOCASE)`, id, userID); err != nil {
+		return false, fmt.Errorf("check device name: %w", err)
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE devices SET removed_at = NULL, logged_out = 0, tailnet_node_id = '', kind = ?, platform = ?, protocol = ?,
+		last_seen_at = ?, name = CASE WHEN name_custom = 0 THEN ? ELSE name END WHERE id = ? AND logged_out = 1`,
+		d.Kind, d.Platform, protocol.Version, s.stamp(), strings.TrimSpace(d.Name), id)
+	if err != nil {
+		return false, fmt.Errorf("resume device: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
 }
 
 // InviteLink is where an invite is opened: the server's own web page, also accepted by the Rift login screen.
@@ -409,9 +465,16 @@ func (s *Server) SetDisabled(ctx context.Context, cred, userID string, disabled 
 	}
 	rows.Close()
 	for _, id := range ids {
-		if err := s.removeDevice(ctx, id); err != nil {
+		if err := s.removeDevice(ctx, id, false); err != nil {
 			return err
 		}
+	}
+	// Devices that had logged out before are gone for good too, with the shares kept for them.
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM shares WHERE device_id IN (SELECT id FROM devices WHERE user_id = ? AND logged_out = 1)`, userID); err != nil {
+		return fmt.Errorf("drop shares of logged-out devices: %w", err)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE devices SET logged_out = 0 WHERE user_id = ?`, userID); err != nil {
+		return fmt.Errorf("forget logged-out devices: %w", err)
 	}
 	if err := s.dropWebSessions(ctx, userID, ""); err != nil {
 		return err

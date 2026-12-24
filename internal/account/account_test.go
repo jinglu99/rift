@@ -226,7 +226,7 @@ func TestLoginAndLogout(t *testing.T) {
 	if len(r.stopped) != 1 || r.stopped[0] {
 		t.Fatalf("stopped = %v", r.stopped)
 	}
-	for _, f := range []string{"account.json", "trust.json", "device.key", "peers.json", "tailnet"} {
+	for _, f := range []string{"account.json", "trust.json", "peers.json", "tailnet"} {
 		if _, err := os.Stat(filepath.Join(r.dir, f)); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("%s kept after logout", f)
 		}
@@ -536,6 +536,87 @@ func TestRemovedDeviceLogsOut(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(r.dir, "account.json")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("removed device kept account.json")
+	}
+	if _, err := os.Stat(filepath.Join(r.dir, "device.key")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("removed device kept its key")
+	}
+}
+
+// Logging in again on the same device keeps the record rift-server has of it, so its name and shares stay (decision 0159).
+func TestLoginAgainIsTheSameDevice(t *testing.T) {
+	r := newRig(t)
+	m := r.open(t)
+	ctx := context.Background()
+	in := func() string {
+		t.Helper()
+		if err := m.Login(ctx, r.login("admin", servertest.AdminPassword)); err != nil {
+			t.Fatal(err)
+		}
+		return m.Status().DeviceID
+	}
+	first := in()
+	if err := m.Logout(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(filepath.Join(r.dir, "device.key")); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("device.key after logout = %v %v", fi, err)
+	}
+	// A login that fails in between costs nothing.
+	if err := m.Login(ctx, r.login("admin", "wrong password")); err == nil {
+		t.Fatal("wrong password accepted")
+	}
+	if got := in(); got != first {
+		t.Fatalf("login again = %s, want %s", got, first)
+	}
+
+	// Another account is another device, for either account.
+	r.srv.User(t, "bob", "bob password")
+	if err := m.Logout(ctx); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(filepath.Join(r.dir, "device.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := r.login("bob", "bob password")
+	req.ConfirmSwitch = true
+	if err := m.Login(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := os.ReadFile(filepath.Join(r.dir, "device.key")); string(after) == string(before) || m.Status().DeviceID == first {
+		t.Fatal("another account got the first account's device key")
+	}
+}
+
+// A login that breaks off after the server accepted it leaves the device able to come back as itself.
+func TestFailedLoginKeepsTheDeviceKey(t *testing.T) {
+	r := newRig(t)
+	fail := false
+	r.opt.Start = func(*Session) error {
+		if fail {
+			return errors.New("boom")
+		}
+		return nil
+	}
+	m := r.open(t)
+	ctx := context.Background()
+	if err := m.Login(ctx, r.login("admin", servertest.AdminPassword)); err != nil {
+		t.Fatal(err)
+	}
+	first := m.Status().DeviceID
+	if err := m.Logout(ctx); err != nil {
+		t.Fatal(err)
+	}
+	fail = true
+	if err := m.Login(ctx, r.login("admin", servertest.AdminPassword)); err == nil {
+		t.Fatal("login succeeded")
+	}
+	fail = false
+	if err := m.Login(ctx, r.login("admin", servertest.AdminPassword)); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.Status().DeviceID; got != first {
+		t.Fatalf("device = %s, want %s", got, first)
 	}
 }
 

@@ -726,13 +726,21 @@ func (m *Manager) stop(removed bool) {
 		}
 	}
 	m.clearFiles()
+	if removed {
+		m.remove("device.key")
+	}
 }
 
+func (m *Manager) remove(f string) {
+	if err := os.Remove(m.path(f)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Printf("删除 %s 失败：%v", f, err)
+	}
+}
+
+// clearFiles removes the login but not device.key, by which rift-server knows the device when it logs in again (decision 0159).
 func (m *Manager) clearFiles() {
-	for _, f := range []string{"account.json", "trust.json", "device.key", "peers.json"} {
-		if err := os.Remove(m.path(f)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			log.Printf("删除 %s 失败：%v", f, err)
-		}
+	for _, f := range []string{"account.json", "trust.json", "peers.json"} {
+		m.remove(f)
 	}
 	if err := os.RemoveAll(m.path("tailnet")); err != nil {
 		log.Printf("清除 tailnet 状态失败：%v", err)
@@ -794,9 +802,22 @@ func (m *Manager) Login(ctx context.Context, req protocol.LocalLoginRequest) err
 	default:
 		return &Error{Status: http.StatusBadRequest, Msg: "不认识的设备类型"}
 	}
-	key, err := peerlink.GenerateKey()
+	var last lastAccount
+	_ = serverclient.LoadJSON(m.path("last_account.json"), &last)
+	// The key that logged out from this account makes it the same device again (decision 0159); for another account the
+	// device is a new one.
+	kept, err := peerlink.LoadKey(m.path("device.key"))
 	if err != nil {
-		return &Error{Status: http.StatusInternalServerError, Msg: "生成设备密钥失败"}
+		if !errors.Is(err, os.ErrNotExist) {
+			log.Printf("不能沿用原来的设备密钥，这台设备会登记成新设备：%v", err)
+		}
+		kept = nil
+	}
+	key := kept
+	if key == nil || last.UserID == "" || req.ConfirmSwitch {
+		if key, err = peerlink.GenerateKey(); err != nil {
+			return &Error{Status: http.StatusInternalServerError, Msg: "生成设备密钥失败"}
+		}
 	}
 	pub := peerlink.EncodePubkey(key.Public().(ed25519.PublicKey))
 	dev := protocol.LoginDevice{Name: m.opt.Name, Kind: kind, Platform: m.opt.Platform, Pubkey: pub}
@@ -804,8 +825,6 @@ func (m *Manager) Login(ctx context.Context, req protocol.LocalLoginRequest) err
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
 	defer cancel()
 
-	var last lastAccount
-	_ = serverclient.LoadJSON(m.path("last_account.json"), &last)
 	switchErr := &Error{Status: http.StatusConflict, Msg: "这台设备上次登录的是另一个账号，换账号会清空本机的任务记录", SwitchFrom: last.Login}
 	// Without confirmation the server is told which account to expect, so a code or password for another one is refused before anything is spent.
 	var requireUser string
@@ -874,6 +893,17 @@ func (m *Manager) Login(ctx context.Context, req protocol.LocalLoginRequest) err
 	}
 	si = m.usable(si)
 
+	// undo puts back what was there before a login that breaks off from here on.
+	undo := func() {
+		m.clearFiles()
+		m.remove("device.key")
+		if kept != nil {
+			if err := peerlink.SaveKey(m.path("device.key"), kept); err != nil {
+				log.Printf("恢复原来的设备密钥失败：%v", err)
+			}
+		}
+		abandon()
+	}
 	m.clearFiles()
 	if err := peerlink.SaveKey(m.path("device.key"), key); err != nil {
 		abandon()
@@ -881,8 +911,7 @@ func (m *Manager) Login(ctx context.Context, req protocol.LocalLoginRequest) err
 	}
 	pins, err := peerlink.OpenPins(m.path("peers.json"))
 	if err != nil {
-		m.clearFiles()
-		abandon()
+		undo()
 		return &Error{Status: http.StatusInternalServerError, Msg: "初始化设备密钥记录失败"}
 	}
 
@@ -891,8 +920,7 @@ func (m *Manager) Login(ctx context.Context, req protocol.LocalLoginRequest) err
 		if nw != nil {
 			_ = nw.Close()
 		}
-		m.clearFiles()
-		abandon()
+		undo()
 		log.Printf("%s：%v", msg, err)
 		return &Error{Status: http.StatusBadGateway, Msg: msg}
 	}
@@ -940,8 +968,7 @@ func (m *Manager) Login(ctx context.Context, req protocol.LocalLoginRequest) err
 		trust = t
 	}
 	if err := m.start(key, pins, nw, client, trust, si, registered); err != nil {
-		m.clearFiles()
-		abandon()
+		undo()
 		log.Printf("启动登录后的服务失败：%v", err)
 		return &Error{Status: http.StatusInternalServerError, Msg: "启动登录后的服务失败，请稍后重试"}
 	}

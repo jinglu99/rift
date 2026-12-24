@@ -289,3 +289,45 @@ func TestShareRevokeOverPureRelay(t *testing.T) {
 	}
 	box.wait(amys.ID, protocol.TaskInterrupted)
 }
+
+// Logging out and in again on one device leaves it the device it was, and the others deal with it at once: the released
+// build reads the trust snapshot only every minute, so this also shows that the server tells them (decision 0159).
+func TestLoginAgainIsTheSameDeviceForTheOthers(t *testing.T) {
+	base := startRelayOnlyServer(t)
+	b := buildRiftd(t, "")
+	desk := prepareRiftd(t, b, []string{"--name", "desk"})
+	desk.start()
+	deskID := login(t, desk, base).DeviceID
+	box := prepareRiftd(t, b, []string{"--name", "box"})
+	box.start()
+	boxID := login(t, box, base).DeviceID
+	reach := func(from *riftd, id, name string) func() bool {
+		return func() bool {
+			var info protocol.Info
+			return from.do("GET", "/v1/devices/"+id+"/v1/info", nil, &info) == 200 && info.Name == name
+		}
+	}
+	eventually(t, "box reaches desk", reach(box, deskID, "desk"))
+	if code := desk.do("PATCH", "/v1/account/server/devices/"+boxID, protocol.RenameDeviceRequest{Name: "Work"}, nil); code != 200 {
+		t.Fatalf("rename = %d", code)
+	}
+
+	if code := box.do("POST", "/v1/logout", nil, nil); code != 200 {
+		t.Fatalf("logout = %d", code)
+	}
+	var devs []protocol.AccountDevice
+	if desk.do("GET", "/v1/account/server/devices", nil, &devs); len(devs) != 1 {
+		t.Fatalf("devices while box is logged out = %+v", devs)
+	}
+	if got := login(t, box, base).DeviceID; got != boxID {
+		t.Fatalf("box is now %s, was %s", got, boxID)
+	}
+	if desk.do("GET", "/v1/account/server/devices", nil, &devs); len(devs) != 2 || devs[1].Name != "Work" {
+		t.Fatalf("devices after the login = %+v", devs)
+	}
+	eventually(t, "box reaches desk again", reach(box, deskID, "desk"))
+	// desk lists devices every minute; a restart does it now, and keeps the key it remembers for box.
+	desk.kill()
+	desk.start()
+	eventually(t, "desk reaches box again", reach(desk, boxID, "Work"))
+}

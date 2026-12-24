@@ -77,6 +77,7 @@ var migrations = []string{
 		default_model TEXT NOT NULL, default_effort TEXT NOT NULL, hidden_models_json TEXT NOT NULL, revision INTEGER NOT NULL,
 		updated_at TEXT NOT NULL, PRIMARY KEY (user_id, agent));`,
 	`DROP TABLE account_agent_profiles;`,
+	`ALTER TABLE devices ADD COLUMN logged_out INTEGER NOT NULL DEFAULT 0;`,
 }
 
 // Tailnet issues auth keys and deletes nodes: the Tailscale API client in production, a fake in tests.

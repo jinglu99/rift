@@ -221,7 +221,7 @@ func (s *Server) RemoveDevice(ctx context.Context, cred, deviceID string) error 
 	if err != nil {
 		return fmt.Errorf("find device: %w", err)
 	}
-	return s.removeDevice(ctx, deviceID)
+	return s.removeDevice(ctx, deviceID, false)
 }
 
 // maxDeviceNameLen keeps a device name readable where it is picked (decision 0109).
@@ -274,16 +274,18 @@ func (s *Server) RenameDevice(ctx context.Context, cred, deviceID, name string) 
 	return d, tx.Commit()
 }
 
+// Logout ends the device's login; the same device logging in to the account again continues its record (decision 0159).
 func (s *Server) Logout(ctx context.Context, cred string) error {
 	c, err := s.authenticate(ctx, cred)
 	if err != nil {
 		return err
 	}
-	return s.removeDevice(ctx, c.deviceID)
+	return s.removeDevice(ctx, c.deviceID, true)
 }
 
 // removeDevice revokes the credential at once; kicking the node off the tailnet is retried until it succeeds (decision 0061).
-func (s *Server) removeDevice(ctx context.Context, deviceID string) error {
+// loggedOut keeps the shares for when the device logs in again; until then they give nobody access.
+func (s *Server) removeDevice(ctx context.Context, deviceID string, loggedOut bool) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin remove: %w", err)
@@ -291,7 +293,7 @@ func (s *Server) removeDevice(ctx context.Context, deviceID string) error {
 	defer tx.Rollback()
 	now := s.now().Unix()
 	var node string
-	if err := tx.QueryRowContext(ctx, `UPDATE devices SET removed_at = ? WHERE id = ? AND removed_at IS NULL RETURNING tailnet_node_id`, now, deviceID).Scan(&node); err != nil {
+	if err := tx.QueryRowContext(ctx, `UPDATE devices SET removed_at = ?, logged_out = ? WHERE id = ? AND removed_at IS NULL RETURNING tailnet_node_id`, now, loggedOut, deviceID).Scan(&node); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -300,8 +302,10 @@ func (s *Server) removeDevice(ctx context.Context, deviceID string) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE credentials SET revoked_at = ? WHERE device_id = ? AND revoked_at IS NULL`, now, deviceID); err != nil {
 		return fmt.Errorf("revoke credential: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM shares WHERE device_id = ?`, deviceID); err != nil {
-		return fmt.Errorf("drop shares: %w", err)
+	if !loggedOut {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM shares WHERE device_id = ?`, deviceID); err != nil {
+			return fmt.Errorf("drop shares: %w", err)
+		}
 	}
 	if node != "" {
 		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO node_deletions (node_id) VALUES (?)`, node); err != nil {
