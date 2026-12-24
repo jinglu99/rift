@@ -178,6 +178,8 @@ type Event struct {
 	SuggestedReadDir string `json:"suggested_read_dir,omitempty"`
 	// EnvVars is set on a request to run a command that uses variables of the account (decision 0160).
 	EnvVars []EnvVarRef `json:"env_vars,omitempty"`
+	// EnvSaves is set on a request to run a command that saves a variable; HasValue means it replaces the value here.
+	EnvSaves []EnvVarRef `json:"env_saves,omitempty"`
 	// Auto is set on a permission_request riftd settles itself: nobody is asked.
 	Auto bool `json:"auto,omitempty"`
 	// Answers is set on a permission_resolved that answered AskUserQuestion.

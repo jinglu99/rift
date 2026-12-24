@@ -12,6 +12,7 @@ import (
 
 	"rift/internal/agent"
 	"rift/internal/envrun"
+	"rift/internal/envvars"
 	"rift/internal/policy"
 	"rift/internal/protocol"
 )
@@ -21,15 +22,25 @@ type EnvVars interface {
 	// Values is what this device holds for names; missing lists those it has no value for.
 	Values(names []string) (values map[string]string, missing []string, err error)
 	Refs(ctx context.Context) ([]protocol.EnvVarRef, error)
+	// Save keeps value as name on this device, replacing the value name has here.
+	Save(ctx context.Context, name, note, value string) error
 }
 
 // envRefsTimeout bounds asking the server for notes while a request waits to be shown.
 const envRefsTimeout = 2 * time.Second
 
 // EnvDeniedError means the task asked for variables nobody approved in it; the agent reads the text.
-type EnvDeniedError struct{ Names []string }
+type EnvDeniedError struct {
+	Names []string
+	// Saving is set when the task wanted to save them, not use them.
+	Saving bool
+}
 
 func (e *EnvDeniedError) Error() string {
+	if e.Saving {
+		return fmt.Sprintf("用户还没有批准保存 %s。请把“… | rift-env --set %s”直接写在要运行的命令里（不要放在脚本、引号或变量里），每次保存都会请用户批准。",
+			strings.Join(e.Names, "、"), strings.Join(e.Names, " "))
+	}
 	return fmt.Sprintf("用户还没有批准这个任务使用 %s。请把“rift-env %s -- 命令”直接写在要运行的命令里（不要放在脚本、引号或变量里），这样会请用户批准。",
 		strings.Join(e.Names, "、"), strings.Join(e.Names, " "))
 }
@@ -50,12 +61,47 @@ func (m *Manager) envUse(t *task, tool string, input map[string]any) (names []st
 	return names, inner
 }
 
+// envSets is which variables a command of the task saves. Caller holds t.mu.
+func (m *Manager) envSets(t *task, tool string, input map[string]any) []string {
+	if tool != "Bash" || m.opt.EnvVars == nil || !m.ownAgent(t) {
+		return nil
+	}
+	cmd, _ := input["command"].(string)
+	return policy.EnvSets(cmd)
+}
+
+// fullAccess is whether the user has the task run without asking. Caller holds t.mu.
+func (t *task) fullAccess() bool {
+	return t.t.PermissionMode == protocol.PermissionAll && !t.t.PlanMode
+}
+
 // envUnapproved is which of names the user has not approved in this task. Caller holds t.mu.
 func (m *Manager) envUnapproved(t *task, names []string) []string {
-	if t.t.PermissionMode == protocol.PermissionAll && !t.t.PlanMode {
+	if t.fullAccess() {
 		return nil
 	}
 	return slices.DeleteFunc(slices.Clone(names), func(n string) bool { return t.envOK[n] })
+}
+
+// decideRequestEnv is what becomes of the agent asking for a variable. The user is asked in every mode, as nobody else
+// has the value; one whose value is here already needs no asking. Caller holds t.mu.
+func (m *Manager) decideRequestEnv(t *task, input map[string]any) (policy.Outcome, string) {
+	if m.opt.EnvVars == nil || !m.ownAgent(t) {
+		return policy.Deny, "这个任务不能使用环境变量"
+	}
+	name, _ := input["name"].(string)
+	if err := envvars.CheckName(name); err != nil {
+		return policy.Deny, err.Error()
+	}
+	if m.envHere(name) {
+		return policy.Allow, ""
+	}
+	return policy.Ask, ""
+}
+
+func (m *Manager) envHere(name string) bool {
+	_, missing, err := m.opt.EnvVars.Values([]string{name})
+	return err == nil && len(missing) == 0
 }
 
 // approveEnv remembers, for this run of riftd, that the user approved names in the task. Caller holds t.mu.
@@ -66,6 +112,31 @@ func (t *task) approveEnv(names []string) {
 	for _, n := range names {
 		t.envOK[n] = true
 	}
+}
+
+// approveSaves lets each of names be saved once. Caller holds t.mu.
+func (t *task) approveSaves(names []string) {
+	if t.envSaveOK == nil {
+		t.envSaveOK = map[string]bool{}
+	}
+	for _, n := range names {
+		t.envSaveOK[n] = true
+	}
+}
+
+// EnvSave saves a credential a command of the token's task found on this device, once per approval.
+func (m *Manager) EnvSave(ctx context.Context, token string, req protocol.AgentSaveEnvRequest) error {
+	t, err := m.envTask(token)
+	if err != nil {
+		return err
+	}
+	ok := t.fullAccess() || t.envSaveOK[req.Name]
+	delete(t.envSaveOK, req.Name)
+	t.mu.Unlock()
+	if !ok {
+		return &EnvDeniedError{Names: []string{req.Name}, Saving: true}
+	}
+	return m.opt.EnvVars.Save(ctx, req.Name, req.Note, req.Value)
 }
 
 // envShown is what the approval card says of names.
@@ -145,7 +216,7 @@ func (m *Manager) EnvValues(ctx context.Context, token string, names []string) (
 	denied := m.envUnapproved(t, names)
 	t.mu.Unlock()
 	if len(denied) > 0 {
-		return nil, &EnvDeniedError{denied}
+		return nil, &EnvDeniedError{Names: denied}
 	}
 	vals, missing, err := m.opt.EnvVars.Values(names)
 	if err != nil {

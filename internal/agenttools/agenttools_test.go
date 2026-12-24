@@ -116,7 +116,7 @@ func TestServeStopsWithContext(t *testing.T) {
 }
 
 func TestToolNameMatchesPolicy(t *testing.T) {
-	if "mcp__"+ServerName+"__"+ToolName != policy.SendImage || "mcp__"+ServerName+"__"+EnvToolName != policy.ListEnv {
+	if "mcp__"+ServerName+"__"+ToolName != policy.SendImage || "mcp__"+ServerName+"__"+EnvToolName != policy.ListEnv || "mcp__"+ServerName+"__"+RequestEnvName != policy.RequestEnv {
 		t.Fatalf("policy names %q %q", policy.SendImage, policy.ListEnv)
 	}
 }
@@ -250,7 +250,7 @@ func TestAgentsAreToldOfTheVariables(t *testing.T) {
 			t.Errorf("the instructions lack %q:\n%s", want, told)
 		}
 	}
-	if got, _ := toolNames(t, r[1]); strings.Join(got, " ") != "send_image list_env" {
+	if got, _ := toolNames(t, r[1]); strings.Join(got, " ") != "send_image list_env request_env" {
 		t.Errorf("tools = %v", got)
 	}
 	text := r[2]["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
@@ -285,12 +285,28 @@ func TestInstructionsStayShort(t *testing.T) {
 
 // agy does not read a server's instructions, so its one tool says everything itself.
 func TestOnlyOneTool(t *testing.T) {
-	r := sessionWith(t, Tools{EnvRefs: refs(protocol.EnvVarRef{Name: "TOKEN", HasValue: true}), Only: EnvToolName}, list, image, names)
+	r := sessionWith(t, Tools{EnvRefs: refs(protocol.EnvVarRef{Name: "TOKEN", HasValue: true}), Only: EnvTools}, list, image, names)
 	got, described := toolNames(t, r[0])
-	if strings.Join(got, " ") != "list_env" || !strings.Contains(described["list_env"], "rift-env 变量名 -- 命令") || !strings.Contains(described["list_env"], "- TOKEN") {
+	if strings.Join(got, " ") != "list_env request_env" || !strings.Contains(described["list_env"], "rift-env 变量名 -- 命令") || !strings.Contains(described["list_env"], "- TOKEN") {
 		t.Errorf("tools = %v %v", got, described)
 	}
 	if r[1]["error"] == nil || r[2]["error"] != nil {
 		t.Errorf("send_image = %v, list_env = %v", r[1], r[2])
+	}
+}
+
+func TestRequestEnvSaysWhatCameOfIt(t *testing.T) {
+	ask := func(args string, r EnvRefs) (string, bool) {
+		res := sessionWith(t, Tools{EnvRefs: r}, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"request_env","arguments":`+args+`}}`)[0]["result"].(map[string]any)
+		return res["content"].([]any)[0].(map[string]any)["text"].(string), res["isError"] == true
+	}
+	have := refs(protocol.EnvVarRef{Name: "NEW_KEY", HasValue: true}, protocol.EnvVarRef{Name: "AWAY", Devices: []string{"Work"}})
+	if text, bad := ask(`{"name":"NEW_KEY","note":"部署博客"}`, have); bad || !strings.Contains(text, "rift-env NEW_KEY -- ") {
+		t.Errorf("saved = %q %v", text, bad)
+	}
+	for _, args := range []string{`{"name":"AWAY"}`, `{"name":"NOPE"}`, `{}`} {
+		if text, bad := ask(args, have); !bad || strings.Contains(text, "已保存") {
+			t.Errorf("%s = %q %v", args, text, bad)
+		}
 	}
 }

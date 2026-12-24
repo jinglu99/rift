@@ -33,6 +33,13 @@ func (taskEnvVars) Refs(context.Context) ([]protocol.EnvVarRef, error) {
 	return []protocol.EnvVarRef{{Name: "TOKEN", HasValue: true}}, nil
 }
 
+var savedByAgent []string
+
+func (taskEnvVars) Save(_ context.Context, name, note, value string) error {
+	savedByAgent = append(savedByAgent, name+" "+note+" "+value)
+	return nil
+}
+
 func TestAgentEnvAPI(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -82,6 +89,19 @@ func TestAgentEnvAPI(t *testing.T) {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
 		return rec
+	}
+	const save = `{"name":"NEW","note":"n","value":"v-1"}`
+	if rec := call(local, "PUT", "Bearer "+all, save); rec.Code != 200 || len(savedByAgent) != 1 || savedByAgent[0] != "NEW n v-1" || strings.Contains(rec.Body.String(), "v-1") {
+		t.Errorf("saving = %d %s, saved %q", rec.Code, rec.Body, savedByAgent)
+	}
+	for name, tc := range map[string]struct {
+		h      http.Handler
+		authz  string
+		status int
+	}{"not approved": {local, "Bearer " + ask, 403}, "no token": {local, "", 404}, "over the network": {remote, "Bearer " + all, 404}} {
+		if rec := call(tc.h, "PUT", tc.authz, save); rec.Code != tc.status || len(savedByAgent) != 1 {
+			t.Errorf("saving, %s = %d %s", name, rec.Code, rec.Body)
+		}
 	}
 	const want = `{"names":["TOKEN"]}`
 	if rec := call(local, "POST", "Bearer "+all, want); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"TOKEN":"the-value"`) {

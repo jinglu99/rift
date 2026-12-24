@@ -38,9 +38,11 @@ const (
 	askTimeout     = 30 * time.Second
 	pipeGrace      = 5 * time.Second
 	maxAnswerBytes = 8 << 20
+	// maxPiped is past the longest value, so a longer one is refused rather than cut.
+	maxPiped = 64 << 10
 )
 
-const usage = "用法：rift-env 变量名 [变量名…] -- 命令 [参数…]\n      rift-env --list\n" +
+const usage = "用法：rift-env 变量名 [变量名…] -- 命令 [参数…]\n      rift-env --list\n      取得值的命令 | rift-env --set 变量名 [--note 说明]\n" +
 	"命令里要直接写变量时用单引号：rift-env TOKEN -- sh -c 'curl -H \"Authorization: $TOKEN\" 网址'"
 
 var name = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*\z`)
@@ -73,11 +75,40 @@ func Install(dir, exe string) error {
 	return nil
 }
 
+// save keeps what is piped in as a variable, without showing it.
+func save(args []string, o Options, refuse func(string) int) int {
+	withNote := len(args) == 4 && args[2] == "--note"
+	if len(args) != 2 && !withNote || !name.MatchString(args[1]) {
+		return refuse(usage)
+	}
+	r, err := open(o.TaskFile)
+	if err != nil {
+		return refuse(err.Error())
+	}
+	b, err := io.ReadAll(io.LimitReader(o.Stdin, maxPiped))
+	v := strings.TrimSpace(string(b))
+	if err != nil || v == "" {
+		return refuse("没有读到值，请用管道把值传进来：取得值的命令 | rift-env --set " + args[1])
+	}
+	req := protocol.AgentSaveEnvRequest{Name: args[1], Value: v}
+	if withNote {
+		req.Note = args[3]
+	}
+	if err := r.ask(http.MethodPut, req, &struct{}{}); err != nil {
+		return refuse(err.Error())
+	}
+	fmt.Fprintf(o.Stdout, "已保存 %s。这样使用：rift-env %s -- 命令\n", args[1], args[1])
+	return 0
+}
+
 // Run does what args say and returns the exit status: the command's own, or 125 when it was not started.
 func Run(args []string, o Options) int {
 	refuse := func(msg string) int {
 		fmt.Fprintln(o.Stderr, "rift-env: "+msg)
 		return exitRefused
+	}
+	if len(args) > 0 && args[0] == "--set" {
+		return save(args, o, refuse)
 	}
 	list := len(args) == 1 && args[0] == "--list"
 	at := slices.Index(args, "--")

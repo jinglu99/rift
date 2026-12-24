@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 
 	"rift/internal/protocol"
@@ -40,7 +41,8 @@ type Tools struct {
 }
 
 func (t Tools) has(name string) bool {
-	return (t.Only == "" || t.Only == name) && (name == ToolName || name == EnvToolName && t.EnvRefs != nil)
+	offered := t.Only == "" || slices.Contains(strings.Split(t.Only, ","), name)
+	return offered && (name == ToolName || (name == EnvToolName || name == RequestEnvName) && t.EnvRefs != nil)
 }
 
 var imageTool = map[string]any{
@@ -72,6 +74,9 @@ func (t Tools) list(ctx context.Context) []map[string]any {
 			}
 		}
 		out = append(out, map[string]any{"name": EnvToolName, "description": desc, "inputSchema": map[string]any{"type": "object", "properties": map[string]any{}}})
+	}
+	if t.has(RequestEnvName) {
+		out = append(out, requestEnvTool)
 	}
 	return out
 }
@@ -173,6 +178,7 @@ func handle(ctx context.Context, line []byte, tools Tools) (response, bool) {
 			Name      string `json:"name"`
 			Arguments struct {
 				Path string `json:"path"`
+				Name string `json:"name"`
 				Alt  string `json:"alt"`
 			} `json:"arguments"`
 		}
@@ -182,6 +188,10 @@ func handle(ctx context.Context, line []byte, tools Tools) (response, bool) {
 		}
 		if p.Name == EnvToolName {
 			resp.Result = tools.callListEnv(ctx)
+			break
+		}
+		if p.Name == RequestEnvName {
+			resp.Result = tools.callRequestEnv(ctx, p.Arguments.Name)
 			break
 		}
 		resp.Result = callSendImage(ctx, tools.Publish, p.Arguments.Path, p.Arguments.Alt)

@@ -27,11 +27,11 @@ func EnvUse(cmd string) (names []string, inner string, ok bool) {
 	last := 0
 	for i := 0; i < len(words); i++ {
 		w := words[i]
-		if !w.plain || w.text != "rift-env" && !strings.HasSuffix(w.text, "/rift-env") {
+		if !w.isRiftEnv() {
 			continue
 		}
 		j := i + 1
-		if j < len(words) && words[j].plain && words[j].text == "--list" {
+		if j < len(words) && words[j].plain && (words[j].text == "--list" || words[j].text == "--set") {
 			continue
 		}
 		var here []string
@@ -61,6 +61,26 @@ func EnvUse(cmd string) (names []string, inner string, ok bool) {
 	}
 	out.WriteString(cmd[last:])
 	return names, out.String(), true
+}
+
+func (w word) isRiftEnv() bool {
+	return w.plain && (w.text == "rift-env" || strings.HasSuffix(w.text, "/rift-env"))
+}
+
+// EnvSets finds the variables a shell command saves with `rift-env --set NAME`; one that does not say its name plainly is
+// left out, and refused when it runs.
+func EnvSets(cmd string) []string {
+	words, closed := shellWords(cmd)
+	if !closed {
+		return nil
+	}
+	var names []string
+	for i := 0; i+2 < len(words); i++ {
+		if n := words[i+2]; words[i].isRiftEnv() && words[i+1].plain && words[i+1].text == "--set" && n.plain && envName.MatchString(n.text) && !slices.Contains(names, n.text) {
+			names = append(names, n.text)
+		}
+	}
+	return names
 }
 
 // shellWords splits cmd the way a shell would, as far as telling plain words apart needs. An operator is a word of its

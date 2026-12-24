@@ -20,6 +20,11 @@ const token, value = "task-token-0123456789", "acme-secret-value"
 // riftd is a stand-in for riftd's socket; it answers status and body to a caller with the task's token.
 func riftd(t *testing.T, status int, body any) string {
 	t.Helper()
+	return riftdSeeing(t, status, body, func(*http.Request) {})
+}
+
+func riftdSeeing(t *testing.T, status int, body any, see func(*http.Request)) string {
+	t.Helper()
 	// macOS caps unix socket paths at 104 bytes; t.TempDir is too deep.
 	dir, err := os.MkdirTemp("", "renv")
 	if err != nil {
@@ -35,6 +40,7 @@ func riftd(t *testing.T, status int, body any) string {
 		if r.Header.Get("Authorization") != "Bearer "+token || r.URL.Path != "/v1/agent/env" {
 			t.Errorf("asked %s as %q", r.URL.Path, r.Header.Get("Authorization"))
 		}
+		see(r)
 		w.WriteHeader(status)
 		_ = json.NewEncoder(w).Encode(body)
 	})}
@@ -165,5 +171,40 @@ func TestInstall(t *testing.T) {
 	}
 	if fi, _ := os.Stat(dir); fi.Mode().Perm() != 0o700 {
 		t.Errorf("mode = %v", fi.Mode().Perm())
+	}
+}
+
+func TestSet(t *testing.T) {
+	var got protocol.AgentSaveEnvRequest
+	saving := func(status int, body any) string {
+		return riftdSeeing(t, status, body, func(r *http.Request) {
+			if r.Method != http.MethodPut {
+				t.Errorf("saved with %s", r.Method)
+			}
+			got = protocol.AgentSaveEnvRequest{}
+			_ = json.NewDecoder(r.Body).Decode(&got)
+		})
+	}
+	code, out, errs := run(t, saving(200, struct{}{}), value+"\n", "--set", "TOKEN", "--note", "推代码")
+	if code != 0 || got != (protocol.AgentSaveEnvRequest{Name: "TOKEN", Note: "推代码", Value: value}) || !strings.Contains(out, "已保存 TOKEN") || strings.Contains(out+errs, value) {
+		t.Errorf("= %d %q %q, sent %+v", code, out, errs, got)
+	}
+	for name, tc := range map[string]struct {
+		stdin string
+		args  []string
+		says  string
+	}{
+		"nothing piped in": {" \n", []string{"--set", "TOKEN"}, "没有读到值"},
+		"no name":          {value, []string{"--set"}, "用法"},
+		"a bad name":       {value, []string{"--set", "A-B"}, "用法"},
+		"value as a word":  {"", []string{"--set", "TOKEN", value}, "用法"},
+		"note without one": {value, []string{"--set", "TOKEN", "--note"}, "用法"},
+	} {
+		if code, out, errs := run(t, saving(200, struct{}{}), tc.stdin, tc.args...); code != 125 || !strings.Contains(errs, tc.says) || strings.Contains(out+errs, value) {
+			t.Errorf("%s = %d %q %q", name, code, out, errs)
+		}
+	}
+	if code, out, errs := run(t, saving(403, protocol.ErrorResponse{Error: "用户还没有批准"}), value, "--set", "TOKEN"); code != 125 || !strings.Contains(errs, "还没有批准") || strings.Contains(out+errs, value) {
+		t.Errorf("refused = %d %q %q", code, out, errs)
 	}
 }

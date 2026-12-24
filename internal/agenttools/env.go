@@ -15,6 +15,12 @@ import (
 // EnvToolName lists the names of the account's variables; agents get their values through rift-env (decision 0160).
 const EnvToolName = "list_env"
 
+// RequestEnvName asks the user for a variable: the agent gives its name and purpose, the user types the value into Rift.
+const RequestEnvName = "request_env"
+
+// EnvTools is Only for an agent that gets the tools about variables and nothing else.
+const EnvTools = EnvToolName + "," + RequestEnvName
+
 const (
 	// maxGuide keeps clear of where Claude Code cuts a server's instructions off, near 4000 characters.
 	maxGuide = 3500
@@ -31,7 +37,8 @@ const guide = `Rift 环境变量：用户把凭证存在 Rift 里，你只知道
   rift-env TOKEN -- sh -c 'curl -H "Authorization: $TOKEN" 网址'
 - 第一次用某个变量时会请用户批准。把 rift-env 直接写在要运行的命令里，不要藏进脚本。
 - 不要把凭证的值写进记忆、文件或回复，写变量名。命令输出里的值会显示成 [变量名]。
-- 用户直接发来凭证的值时，建议用户存到 Rift 设置的“环境变量”里。`
+- 用户让你把这台设备上已有的凭证存进来时，用管道直接传，不要先打印出来：取得值的命令 | rift-env --set 变量名 --note "用途"。每次保存都会请用户批准。
+- 需要的凭证还没有时，用 request_env 工具申请，写清名字和用途，用户会在 Rift 里填值。不要让用户把值发到对话里。`
 
 // FormatEnv is one line per variable: its name, whether it can be used on this device, and its note.
 func FormatEnv(refs []protocol.EnvVarRef) string {
@@ -100,6 +107,38 @@ func (t Tools) callListEnv(ctx context.Context) map[string]any {
 		return textResult("没能读取环境变量："+err.Error(), true)
 	}
 	return textResult(FormatEnv(refs)+"\n"+guide, false)
+}
+
+const requestEnvDescription = "Ask the user to add a credential to Rift that a command needs and list_env does not show. " +
+	"Give its name (letters, digits, underscores, like GITHUB_TOKEN) and what it is for; the user types the value into Rift, where you do not see it. " +
+	"Never ask for a credential in the conversation."
+
+var requestEnvTool = map[string]any{
+	"name":        RequestEnvName,
+	"description": requestEnvDescription,
+	"inputSchema": map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"name": map[string]any{"type": "string", "description": "Name of the variable, such as GITHUB_TOKEN"},
+			"note": map[string]any{"type": "string", "description": "What it is for and where to get it, in the user's language; never a value"},
+		},
+		"required": []string{"name", "note"},
+	},
+}
+
+// callRequestEnv runs once the user has answered: the asking itself is the tool's approval, so all that is left is to say
+// whether the value is there.
+func (t Tools) callRequestEnv(ctx context.Context, name string) map[string]any {
+	refs, err := t.EnvRefs(ctx)
+	if err != nil {
+		return textResult("没能读取环境变量："+err.Error(), true)
+	}
+	for _, v := range refs {
+		if v.Name == name && v.HasValue {
+			return textResult(fmt.Sprintf("用户已保存 %s。这样使用：rift-env %s -- 命令", name, name), false)
+		}
+	}
+	return textResult("用户还没有填写这个变量的值。请告诉用户可以在 Rift 设置的“环境变量”里添加，不要让用户把值发到对话里。", true)
 }
 
 // SocketEnvRefs asks riftd over its local socket with the task's token.

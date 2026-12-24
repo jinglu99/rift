@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"rift/internal/agent"
+	"rift/internal/envvars"
 	"rift/internal/policy"
 	"rift/internal/protocol"
 	"rift/internal/store"
@@ -204,6 +205,8 @@ type task struct {
 	toolToken string
 	// envOK holds the variables the user approved in this task; only in memory, so a restart of riftd asks again.
 	envOK map[string]bool
+	// envSaveOK holds the variables the user approved saving and that are not saved yet.
+	envSaveOK map[string]bool
 	// forking is set while the agent runs from a fork's copied conversation that no turn has finished in yet.
 	forking bool
 	// switchTo is how the running process gets a model of another provider; nil when it uses none.
@@ -1418,13 +1421,16 @@ func (m *Manager) decide(t *task, tool string, input map[string]any) (policy.Out
 	if t.t.CreatedBy != "" && !policy.Confined(tool) {
 		return policy.Deny, "分享给你的设备上不能运行命令或使用这个工具"
 	}
+	if tool == policy.RequestEnv {
+		return m.decideRequestEnv(t, input)
+	}
 	mode := t.t.PermissionMode
 	// Until the user approves the plan nothing is approved on their behalf (decision 0046).
 	if t.t.PlanMode {
 		mode = protocol.PermissionAsk
 	}
 	names, inner := m.envUse(t, tool, input)
-	if len(m.envUnapproved(t, names)) > 0 {
+	if len(m.envUnapproved(t, names)) > 0 || !t.fullAccess() && len(m.envSets(t, tool, input)) > 0 {
 		return policy.Ask, ""
 	}
 	if tool == "Bash" && m.opt.EnvVars != nil && m.ownAgent(t) && strings.TrimSpace(inner) == policy.ListEnvCommand {
@@ -1449,6 +1455,16 @@ func (m *Manager) permissionRequest(ctx context.Context, t *task, sess agent.Ses
 	}
 	if names, inner := m.envUse(t, ev.Tool, ev.Input); len(names) > 0 {
 		ev.EnvVars, ev.SuggestedPrefix = m.envShown(ctx, names), policy.SuggestPrefix(inner)
+	}
+	if sets := m.envSets(t, ev.Tool, ev.Input); len(sets) > 0 {
+		// Each save is asked for, so there is nothing to allow from now on.
+		ev.EnvSaves, ev.SuggestedPrefix = m.envShown(ctx, sets), ""
+	}
+	if name, _ := ev.Input["name"].(string); ev.Tool == policy.RequestEnv && outcome == policy.Ask {
+		ev.EnvVars = m.envShown(ctx, []string{name})
+		if note, _ := ev.Input["note"].(string); ev.EnvVars[0].Note == "" {
+			ev.EnvVars[0].Note = envvars.CleanNote(note)
+		}
 	}
 	ev.Auto = outcome != policy.Ask
 	if err := m.emit(ctx, t, ev); err != nil {
@@ -1502,6 +1518,9 @@ func (m *Manager) Respond(ctx context.Context, id, rid string, req protocol.Perm
 	if !ok {
 		return protocol.PermissionDecisionResponse{}, m.settled(ctx, id, rid)
 	}
+	if name, _ := p.input["name"].(string); p.tool == policy.RequestEnv && req.Decision == protocol.DecisionAllow && !m.envHere(name) {
+		return protocol.PermissionDecisionResponse{}, &UserError{"请先在电脑上填写 " + name + " 的值"}
+	}
 	if req.AlwaysPrefix != "" {
 		_, cmd := m.envUse(t, p.tool, p.input)
 		if p.tool != "Bash" || req.Decision != protocol.DecisionAllow || !policy.MatchPrefix(cmd, req.AlwaysPrefix) {
@@ -1529,6 +1548,7 @@ func (m *Manager) Respond(ctx context.Context, id, rid string, req protocol.Perm
 	if req.Decision == protocol.DecisionAllow {
 		names, _ := m.envUse(t, p.tool, p.input)
 		t.approveEnv(names)
+		t.approveSaves(m.envSets(t, p.tool, p.input))
 	}
 	if err := t.sess.Respond(ctx, rid, req.Decision, req.Message, updated); err != nil {
 		return protocol.PermissionDecisionResponse{}, err

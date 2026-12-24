@@ -110,6 +110,15 @@ func (s Services) agentEnv(w http.ResponseWriter, r *http.Request) {
 	agentEnvReply(w, protocol.AgentEnvResponse{Values: vals}, err)
 }
 
+// agentEnvSave keeps a credential a running task found on this device; what it answers never repeats the value.
+func (s Services) agentEnvSave(w http.ResponseWriter, r *http.Request) {
+	var req protocol.AgentSaveEnvRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	agentEnvReply(w, struct{}{}, s.Tasks.EnvSave(r.Context(), bearerToken(r), req))
+}
+
 func (s Services) agentEnvList(w http.ResponseWriter, r *http.Request) {
 	refs, err := s.Tasks.EnvRefs(r.Context(), bearerToken(r))
 	agentEnvReply(w, protocol.AgentEnvList{Vars: append([]protocol.EnvVarRef{}, refs...)}, err)

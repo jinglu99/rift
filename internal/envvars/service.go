@@ -451,6 +451,53 @@ func (s *Service) Replace(ctx context.Context, id string, req protocol.SaveEnvVa
 	return s.write(ctx, b, self, r)
 }
 
+// Save is an agent on this device saving a credential it found here: a new variable on this device alone, or a new value
+// for one whose value is here, which keeps its devices and, unless there is a new one, its note.
+func (s *Service) Save(ctx context.Context, name, note, value string) error {
+	b, _, err := s.account()
+	if err != nil {
+		return err
+	}
+	vars, synced, err := s.fetch(ctx, b)
+	if err != nil {
+		return err
+	}
+	if !synced {
+		return errOffline
+	}
+	defer func() { go s.Sync(context.WithoutCancel(ctx)) }()
+	i := slices.IndexFunc(vars, func(v protocol.EnvVarMeta) bool { return strings.EqualFold(v.Name, name) })
+	if i < 0 {
+		_, err := s.Create(ctx, protocol.SaveEnvVarRequest{Name: name, Note: note, Value: value})
+		return err
+	}
+	cur := vars[i]
+	recs, err := s.Store.All()
+	if err != nil {
+		return stored(err)
+	}
+	if r, ok := recs[cur.ID]; !ok || r.Leaving {
+		own, where := s.own(), []string{}
+		for _, id := range cur.DeviceIDs {
+			if d, ok := own[id]; ok {
+				where = append(where, d.Info.Name)
+			}
+		}
+		return &Error{http.StatusConflict, "已经有叫 " + cur.Name + " 的环境变量，值不在这台设备上（" + strings.Join(where, "、") + "），请用户在设置里处理"}
+	}
+	if value, err = CleanValue(value); err != nil {
+		return &Error{http.StatusBadRequest, err.Error()}
+	}
+	if note == "" {
+		note = cur.Note
+	}
+	own := s.own()
+	_, self, _ := s.account()
+	ids := slices.DeleteFunc(slices.Clone(cur.DeviceIDs), func(id string) bool { return id != self && own[id].Info.DeviceID == "" })
+	_, err = s.Update(ctx, cur.ID, protocol.SaveEnvVarRequest{Name: cur.Name, Note: note, Value: value, DeviceIDs: ids, Revision: cur.Revision})
+	return err
+}
+
 // Values is what this device holds for names; missing lists those it has no value for.
 func (s *Service) Values(names []string) (values map[string]string, missing []string, err error) {
 	recs, err := s.Store.All()

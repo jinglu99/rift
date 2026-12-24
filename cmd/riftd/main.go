@@ -267,7 +267,7 @@ func mcpCmd(v variant.Variant, args []string) error {
 	fs := flag.NewFlagSet("mcp", flag.ExitOnError)
 	home, _ := os.UserHomeDir()
 	socket := fs.String("socket", filepath.Join(home, v.DataDir, "riftd.sock"), "local socket of the running riftd")
-	only := fs.String("only", "", "offer just this tool")
+	only := fs.String("only", "", "offer just these tools, separated by commas")
 	_ = fs.Parse(args)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

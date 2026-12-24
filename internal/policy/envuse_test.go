@@ -61,3 +61,24 @@ func FuzzEnvUse(f *testing.F) {
 		}
 	})
 }
+
+func TestEnvSets(t *testing.T) {
+	for cmd, want := range map[string]string{
+		"gh auth token | rift-env --set GITHUB_TOKEN --note '推代码'": "GITHUB_TOKEN",
+		"a | /p/rift-env --set A; b | rift-env --set B":            "A B",
+		"rift-env X -- sh -c 'a' | rift-env --set A":               "A",
+		"a | rift-env --set $N":                                    "",
+		`a | rift-env --set "A"`:                                   "",
+		"echo 'rift-env --set A'":                                  "",
+		"rift-env --set":                                           "",
+		"rift-env A -- x":                                          "",
+		"a | rift-env --set A 'open":                               "",
+	} {
+		if got := strings.Join(EnvSets(cmd), " "); got != want {
+			t.Errorf("EnvSets(%q) = %q, want %q", cmd, got, want)
+		}
+	}
+	if names, inner, ok := EnvUse("rift-env X -- a | rift-env --set A"); !ok || strings.Join(names, " ") != "X" || inner != "a | rift-env --set A" {
+		t.Errorf("used beside a set: %v %q %v", names, inner, ok)
+	}
+}

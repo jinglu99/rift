@@ -285,6 +285,19 @@ func TestRiftEnvEndToEnd(t *testing.T) {
 	if out := allow(); out != "got [ACME_APP_KEY]\nright\n" {
 		t.Fatalf("the command printed %q", out)
 	}
+	// The agent moves a credential already on this machine into Rift without printing it.
+	const found = "found-on-this-machine"
+	if err := os.WriteFile(filepath.Join(proj, "old.conf"), []byte(found+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run("cat old.conf | rift-env --set MOVED --note moved")
+	r.wait(task.ID, protocol.TaskWaiting)
+	if req := last(protocol.EventPermissionRequest); len(req.EnvSaves) != 1 || req.EnvSaves[0].Name != "MOVED" {
+		t.Fatalf("the request shows %+v", req)
+	}
+	if out := allow(); !strings.Contains(out, "已保存 MOVED") || strings.Contains(out, found) || envHeldBy(r, "MOVED") != found {
+		t.Fatalf("moving it printed %q, held %q", out, envHeldBy(r, "MOVED"))
+	}
 	run("env; rift-env --list")
 	out := allow()
 	if !strings.Contains(out, "RIFT_TASK_FILE=") || strings.Contains(out, value) || !strings.Contains(out, "ACME_APP_KEY\t可以使用") {
@@ -301,7 +314,7 @@ func TestRiftEnvEndToEnd(t *testing.T) {
 	}
 	r.kill()
 	for _, f := range []string{"riftd.db", "riftd.db-wal"} {
-		if b, _ := os.ReadFile(filepath.Join(r.home(), ".rift", f)); strings.Contains(string(b), value) || strings.Contains(string(b), token) {
+		if b, _ := os.ReadFile(filepath.Join(r.home(), ".rift", f)); strings.Contains(string(b), value) || strings.Contains(string(b), token) || strings.Contains(string(b), found) {
 			t.Errorf("%s holds the value or the token", f)
 		}
 	}

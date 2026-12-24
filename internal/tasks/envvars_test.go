@@ -31,6 +31,11 @@ func (s envVarsStub) Refs(context.Context) ([]protocol.EnvVarRef, error) {
 	return []protocol.EnvVarRef{{Name: "TOKEN", Note: "查数用", HasValue: true}, {Name: "OTHER", HasValue: true}, {Name: "AWAY", Devices: []string{"Work"}}}, nil
 }
 
+func (s envVarsStub) Save(_ context.Context, name, _, value string) error {
+	s.vals[name] = value
+	return nil
+}
+
 func envVarsEnv(t *testing.T) *env {
 	t.Helper()
 	e := setup(t)
@@ -276,5 +281,130 @@ func TestListEnvToolNeedsNoApproval(t *testing.T) {
 	tk.t.CreatedBy = ""
 	if got := args(); strings.Contains(got, "--only") {
 		t.Errorf("the owner's agent is offered %s", got)
+	}
+}
+
+func TestAgentAsksForAVariable(t *testing.T) {
+	e := envVarsEnv(t)
+	vals := e.opt.EnvVars.(envVarsStub).vals
+	ctx := context.Background()
+	// Even with full access: only the user has the value.
+	task := e.create(t, protocol.PermissionAll, "[[request_env NEW_KEY 部署博客]]")
+	rid := waitingRequest(t, e, task.ID)
+	if r := lastRequest(t, e, task.ID); r.Tool != policy.RequestEnv || len(r.EnvVars) != 1 || r.EnvVars[0].Name != "NEW_KEY" || r.EnvVars[0].HasValue || r.EnvVars[0].Note != "部署博客" {
+		t.Fatalf("request = %+v", r)
+	}
+	var ue *UserError
+	if _, err := e.m.Respond(ctx, task.ID, rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}); !errors.As(err, &ue) || !strings.Contains(err.Error(), "NEW_KEY") {
+		t.Fatalf("approved before there is a value: %v", err)
+	}
+	vals["NEW_KEY"] = "typed-by-the-user"
+	if _, err := e.m.Respond(ctx, task.ID, rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}); err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	// Adding it is not using it: a task that asks still asks before the first command.
+	ask := e.create(t, protocol.PermissionAsk, "[[request_env NEW_KEY again]]")
+	e.wait(t, ask.ID, protocol.TaskIdle)
+	if r := lastRequest(t, e, ask.ID); !r.Auto {
+		t.Errorf("asked for a value that is here: %+v", r)
+	}
+	denied, err := e.values(t, ask.ID, "NEW_KEY")
+	wantDenied(t, denied, err)
+
+	for name, says := range map[string]string{"PATH": "PATH", "1BAD": "名字"} {
+		bad := e.create(t, protocol.PermissionAsk, "[[request_env "+name+" x]]")
+		e.wait(t, bad.ID, protocol.TaskIdle)
+		res := find(e.events(t, bad.ID), protocol.EventPermissionResolved)
+		if len(res) != 1 || res[0].Decision != protocol.DecisionDeny || !strings.Contains(res[0].Text, says) {
+			t.Errorf("%s = %+v", name, res)
+		}
+	}
+	shared, err := e.m.CreateAs(ctx, Creator{UserID: "u_alice", Name: "Alice"}, protocol.CreateTaskRequest{Workdir: e.workdir,
+		Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAll, Prompt: "[[request_env ALICES x]]", ClientMsgID: "envshared3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, shared.ID, protocol.TaskIdle)
+	if res := find(e.events(t, shared.ID), protocol.EventPermissionResolved); len(res) != 1 || res[0].Decision != protocol.DecisionDeny {
+		t.Errorf("a shared user's agent asked the owner: %+v", res)
+	}
+}
+
+func TestAgentSavesAVariable(t *testing.T) {
+	e := envVarsEnv(t)
+	vals := e.opt.EnvVars.(envVarsStub).vals
+	ctx := context.Background()
+	save := func(id, name, value string) error {
+		return e.m.EnvSave(ctx, tokenOf(t, e, id), protocol.AgentSaveEnvRequest{Name: name, Value: value})
+	}
+	var denied *EnvDeniedError
+	task := e.create(t, protocol.PermissionAsk, "[[bash gh auth token | rift-env --set GH]]")
+	waitingRequest(t, e, task.ID)
+	r := lastRequest(t, e, task.ID)
+	if len(r.EnvSaves) != 1 || r.EnvSaves[0].Name != "GH" || r.EnvSaves[0].HasValue || r.SuggestedPrefix != "" || len(r.EnvVars) != 0 {
+		t.Fatalf("request = %+v", r)
+	}
+	if err := save(task.ID, "GH", "v"); !errors.As(err, &denied) {
+		t.Errorf("saved before the user agreed: %v", err)
+	}
+	e.allow(t, task.ID, "")
+	if err := save(task.ID, "OTHER", "v"); !errors.As(err, &denied) || vals["OTHER"] != "other-value" {
+		t.Errorf("saved another name: %v", err)
+	}
+	if err := save(task.ID, "GH", "first"); err != nil || vals["GH"] != "first" {
+		t.Fatalf("approved, yet %v", err)
+	}
+	// One approval is one save, and saving is not using.
+	if err := save(task.ID, "GH", "second"); !errors.As(err, &denied) || vals["GH"] != "first" {
+		t.Errorf("saved twice on one approval: %v", err)
+	}
+	got, err := e.values(t, task.ID, "GH")
+	wantDenied(t, got, err)
+	// Replacing what is there is asked for again, also behind an allowed prefix.
+	e.send(t, task.ID, "[[bash python q.py]]")
+	e.allow(t, task.ID, "python")
+	e.send(t, task.ID, "[[bash python t.py | rift-env --set TOKEN]]")
+	waitingRequest(t, e, task.ID)
+	if r := lastRequest(t, e, task.ID); len(r.EnvSaves) != 1 || !r.EnvSaves[0].HasValue {
+		t.Errorf("replacing shows %+v", r.EnvSaves)
+	}
+	rid := lastRequest(t, e, task.ID).RequestID
+	if _, err := e.m.Respond(ctx, task.ID, rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionDeny}); err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	if err := save(task.ID, "TOKEN", "x"); !errors.As(err, &denied) {
+		t.Errorf("saved after a refusal: %v", err)
+	}
+
+	full := e.create(t, protocol.PermissionAll, "[[bash x | rift-env --set FULL]]")
+	e.wait(t, full.ID, protocol.TaskIdle)
+	if err := save(full.ID, "FULL", "v"); err != nil {
+		t.Errorf("with full access = %v", err)
+	}
+	if err := e.m.EnvSave(ctx, "not-a-token", protocol.AgentSaveEnvRequest{Name: "A", Value: "v"}); !errors.Is(err, ErrAgentToken) {
+		t.Errorf("a made-up token = %v", err)
+	}
+	shared, err := e.m.CreateAs(ctx, Creator{UserID: "u_alice", Name: "Alice"}, protocol.CreateTaskRequest{Workdir: e.workdir,
+		Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAll, Prompt: "hi", ClientMsgID: "envshared4"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, shared.ID, protocol.TaskIdle)
+	if err := save(shared.ID, "ALICES", "v"); !errors.Is(err, ErrAgentToken) {
+		t.Errorf("a shared user's agent = %v", err)
+	}
+}
+
+// Letting every command that begins with rift-env run does not let the next one save something else.
+func TestEverySaveIsAskedFor(t *testing.T) {
+	e := envVarsEnv(t)
+	task := e.create(t, protocol.PermissionAsk, "[[bash rift-env --set GH]]")
+	e.allow(t, task.ID, "rift-env")
+	e.send(t, task.ID, "[[bash rift-env --set TOKEN]]")
+	waitingRequest(t, e, task.ID)
+	if r := lastRequest(t, e, task.ID); r.Auto || len(r.EnvSaves) != 1 || r.EnvSaves[0].Name != "TOKEN" {
+		t.Errorf("request = %+v", r)
 	}
 }

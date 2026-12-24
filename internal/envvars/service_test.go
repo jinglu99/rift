@@ -704,3 +704,30 @@ func TestSyncLeavesAWriteOnItsWayAlone(t *testing.T) {
 		t.Errorf("err = %v, during the write %q, after it %q", err, during, w.value("a", "TOKEN"))
 	}
 }
+
+func TestSaveFromAnAgent(t *testing.T) {
+	w := newWorld(t, "a", "b", "c")
+	ctx := context.Background()
+	if err := w.dev["a"].Save(ctx, "TOKEN", "推代码", secret+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	v := w.view("a")
+	if w.value("a", "TOKEN") != secret || !slices.Equal(v.Var.DeviceIDs, []string{"a"}) || v.Var.Note != "推代码" {
+		t.Fatalf("saved %+v", v)
+	}
+	if err := w.edit("a", func(r *protocol.SaveEnvVarRequest) { r.DeviceIDs = []string{"a", "b"} }); err != nil {
+		t.Fatal(err)
+	}
+	w.settle()
+	// A new value keeps the note and the devices the user picked.
+	if err := w.dev["a"].Save(ctx, "TOKEN", "", "second-value"); err != nil {
+		t.Fatal(err)
+	}
+	w.settle()
+	if v = w.view("a"); w.value("b", "TOKEN") != "second-value" || v.Var.Note != "推代码" || len(v.Var.DeviceIDs) != 2 {
+		t.Errorf("replaced: b has %q, %+v", w.value("b", "TOKEN"), v.Var)
+	}
+	wantErr(t, w.dev["c"].Save(ctx, "TOKEN", "", "third-value"), 409, "name-a")
+	wantErr(t, w.dev["a"].Save(ctx, "PATH", "", "x"), 400, "PATH")
+	wantErr(t, w.dev["a"].Save(ctx, "NEW", "", " \n"), 400, "值")
+}

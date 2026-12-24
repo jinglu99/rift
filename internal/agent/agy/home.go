@@ -285,7 +285,7 @@ func servers(spec agent.SessionSpec) []acpServer {
 	return acpServers(all)
 }
 
-// listEnvServer is riftd's server from the task's config, offering list_env alone; nil when it cannot be read.
+// listEnvServer is riftd's server from the task's config, offering only the tools about variables; nil when it cannot be read.
 func listEnvServer(config string) json.RawMessage {
 	b, err := os.ReadFile(config)
 	if err != nil {
@@ -302,7 +302,7 @@ func listEnvServer(config string) json.RawMessage {
 	if !ok {
 		return nil
 	}
-	s["args"] = append(args, "--only", agenttools.EnvToolName)
+	s["args"] = append(args, "--only", agenttools.EnvTools)
 	raw, err := json.Marshal(s)
 	if err != nil {
 		return nil

@@ -174,6 +174,12 @@ export type AgentEnvResponse = {
   values: Record<string, string>;
 };
 
+export type AgentSaveEnvRequest = {
+  name: string;
+  note?: string;
+  value: string;
+};
+
 export type AgentEnvList = {
   vars: EnvVarRef[];
 };
@@ -420,6 +426,8 @@ export type Event = {
   suggested_read_dir?: string;
   // permission_request to run a command that uses variables of the account (decision 0160).
   env_vars?: EnvVarRef[];
+  // permission_request to run a command that saves variables; has_value means it replaces the value here.
+  env_saves?: EnvVarRef[];
   // permission_request riftd settles itself: nobody is asked.
   auto?: boolean;
   // permission_resolved of an answered AskUserQuestion.

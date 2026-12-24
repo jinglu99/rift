@@ -104,6 +104,13 @@ type AgentEnvResponse struct {
 	Values map[string]string `json:"values"`
 }
 
+// AgentSaveEnvRequest is a running task saving a credential it found on the device; the value never passes the conversation.
+type AgentSaveEnvRequest struct {
+	Name  string `json:"name"`
+	Note  string `json:"note,omitempty"`
+	Value string `json:"value"`
+}
+
 type AgentEnvList struct {
 	Vars []EnvVarRef `json:"vars"`
 }

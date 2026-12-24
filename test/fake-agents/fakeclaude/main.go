@@ -976,6 +976,15 @@ func (f *fake) turn(text string) {
 		}
 		arg := strings.TrimSuffix(strings.TrimPrefix(text[7:], " "), "]]")
 		f.toolTurn(tool, map[string]any{key: arg}, false)
+	case strings.HasPrefix(text, "[[request_env "):
+		name, note, _ := strings.Cut(strings.TrimSuffix(strings.TrimPrefix(text, "[[request_env "), "]]"), " ")
+		id, resp := f.askPermission("mcp__rift__request_env", map[string]any{"name": name, "note": note})
+		if resp == nil {
+			return
+		}
+		msg, _ := resp["message"].(string)
+		f.toolResult(id, msg, resp["behavior"] != "allow")
+		f.reply("申请完了")
 	case strings.HasPrefix(text, "[[run "):
 		// Unlike [[bash]], an approved command really runs, in the agent's own environment and folder.
 		input := map[string]any{"command": strings.TrimSuffix(strings.TrimPrefix(text, "[[run "), "]]")}

@@ -176,6 +176,7 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 			// Agents' MCP servers call back here; the tailnet never gets this route.
 			mux.HandleFunc("POST /v1/agent/images", svc.publishImage)
 			mux.HandleFunc("POST /v1/agent/env", svc.agentEnv)
+			mux.HandleFunc("PUT /v1/agent/env", svc.agentEnvSave)
 			mux.HandleFunc("GET /v1/agent/env", svc.agentEnvList)
 		}
 	}

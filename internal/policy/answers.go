@@ -18,6 +18,9 @@ const SendImage = "mcp__rift__send_image"
 // ListEnv is riftd's own MCP tool too; it tells names, never values.
 const ListEnv = "mcp__rift__list_env"
 
+// RequestEnv asks the user to type in a variable the agent needs; approving it means the value is there.
+const RequestEnv = "mcp__rift__request_env"
+
 // MaxAnswerLen bounds one answer, in characters.
 const MaxAnswerLen = 2000
 
