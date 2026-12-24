@@ -589,7 +589,7 @@
       "y": 644,
       "w": 1280,
       "h": 800,
-      "title": "关于：版本、更新、帮助",
+      "title": "关于：版本和更新状态、重启更新、帮助",
       "page": "settings"
     },
     "d-set-narrow.dc.html": {
@@ -1701,7 +1701,7 @@
       "y": 2665,
       "w": 640,
       "h": 1240,
-      "title": "左侧栏 · 默认按项目分组：等你处理的可以直接批准；最近和置顶在一段里按时间排，项目组里照样列出",
+      "title": "左侧栏 · 默认按项目分组：等你处理的可以直接批准；最近和置顶在一段里按时间排，项目组里照样列出；有新版时底部提示重启更新",
       "page": "desktop"
     },
     "ev-list.dc.html": {
@@ -1838,6 +1838,14 @@
       "w": 390,
       "h": 760,
       "title": "手机端：Agent 保存已有的凭证",
+      "page": "mobile"
+    },
+    "phone-p-update.dc.html": {
+      "x": 4320,
+      "y": 2938,
+      "w": 400,
+      "h": 889,
+      "title": "更新 App：首页提示、关于页、第一次安装前的说明",
       "page": "mobile"
     }
   },
@@ -2067,7 +2075,8 @@
     "ev-phone1.dc.html",
     "ev-phone3.dc.html",
     "ev-phone-req.dc.html",
-    "ev-phone-save.dc.html"
+    "ev-phone-save.dc.html",
+    "phone-p-update.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -2531,7 +2540,7 @@
       "kind": "section",
       "x": -40,
       "y": 2898,
-      "w": 4320,
+      "w": 4800,
       "h": 969,
       "name": "设置和管理",
       "page": "mobile"

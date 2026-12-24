@@ -1,6 +1,6 @@
 # 0172 各端怎么自动更新
 
-> 日期：2026-12-24 ｜ 状态：生效，分四步实现（见方案第 5 节）｜ 级别：重要（负责人 2026-12-24 确认）｜ 来源：方案 [auto-update.md](../plans/auto-update.md)；取代 [device-settings.md](../plans/device-settings.md) 的 DS-4b
+> 日期：2026-12-24 ｜ 状态：生效｜ 级别：重要（负责人 2026-12-24 确认）｜ 来源：方案 [auto-update.md](../plans/auto-update.md)；取代 [device-settings.md](../plans/device-settings.md) 的 DS-4b
 
 ## 背景
 
@@ -13,17 +13,19 @@
   - 换之前再核对一次大小和 SHA-256，并运行新程序的 `version`；替换前最后再看一次是否空闲。任何一步不对都保留旧程序，6 小时后或用户点“重试”再试。
   - 用改名原子替换，正常关闭后用 `Exec` 在同一个进程里换成新程序，不依赖 launchd 或 systemd 的重启规则，也不改服务文件。关闭最多等 15 秒，到时直接换：Agent 留下的子进程可能一直不结束，而这时没有服务管理器来强制结束它。
   - 不自动退回旧版：数据库可能已经升级。
-- Mac 桌面端：不买苹果开发者账号，由应用自己下载和替换。准备好后提示，点“重启更新”或空闲时退出应用才替换，riftd 随应用一起换。
-- 安卓：非计费网络自动下载，点“安装”后更新。
+- Mac 桌面端：不买苹果开发者账号，由应用自己下载和替换。准备好后提示，点“重启更新”或空闲时退出应用才替换，riftd 随应用一起换。解压、验签、核对都做完才提示；注销和关机时不替换；第二次改名失败就放回旧应用。
+  - 关掉桌面端的 Cookie 加密（Electron 的 `EnableCookieEncryption`）：它的密钥在钥匙串里，临时签名的应用每次更新后都会被要求输密码。它只保护内置浏览器面板的 Cookie；现在和 riftd 的登录信息一样，只靠用户目录的文件权限保护。已有的面板登录状态会失效一次。
+  - 替换和删除应用用 `original-fs`，不用 Electron 自己的 `fs`。
+- 安卓：非计费网络自动下载，计费网络点“下载”才下；点“安装”后更新，Android 12 及以上请求系统免确认。更新后由系统广播恢复“后台保持连接”，并通知用户。
 - 测试版、iOS、rift-server 不自动更新。
 - 更新接口只给设备主人用，不接受请求传来的地址、版本或文件；下载文件的位置不告诉其他设备。
 
 ## 原因与取舍
 
 - 跟随 rift-server 能让各设备版本更一致，但每次要先升级服务端。现在的代价是：协议不兼容的版本发布后，没更新完的设备会暂时连不上。
-- Mac 买账号每年 99 美元，首次安装不会被系统拦，替换也由框架完成。不买的代价是首次安装要手动放行，更新后系统可能重新询问权限。实现 Mac 端之前先用小应用试，不行就退回到只提示下载。
+- Mac 买账号每年 99 美元，首次安装不会被系统拦，替换也由框架完成。不买的代价是首次安装要手动放行，更新后系统可能重新询问文件夹权限。买了账号就可以重新打开 Cookie 加密。
 - 检查和下载只写一份 Go 代码，riftd 和手机节点共用。代价是 Mac 上的后台服务坏了时不能靠它更新自己，要手动下载。
 
 ## 影响
 
-`internal/update`、`internal/devicesettings`、`internal/api`、`internal/devices`、`cmd/riftd`、`shared/update.ts`、桌面端和手机端的设备页。前两步（检查下载、脚本安装的 riftd）已实现，安卓和 Mac 应用还没做。
+`internal/update`、`internal/devicesettings`、`internal/api`、`internal/devices`、`cmd/riftd`、`shared/update.ts`、桌面端和手机端的设备页，`desktop/src/updater.ts`、`internal/mobilenode`、`mobile/modules/rift-node`、`scripts/mobile-native.sh`。

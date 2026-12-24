@@ -1,6 +1,7 @@
 # 自动更新第 3 步：安卓更新 实施计划
 
 > 更新：2026-12-24
+> 状态：已完成
 >
 > **执行者：** 用 superpowers:executing-plans 按任务逐个做，做完勾选。
 
@@ -54,10 +55,10 @@ func (b *Node) UpdatePackage() (string, error)
 
 回环接口：`GET /v1/update`；`POST /v1/update/check`，可带 `{"download": true}`，不带时按当前网络决定下不下载。都要带节点密钥，没登录也能用。状态里不带 `file`。
 
-- [ ] 步骤 1：写失败的测试：下载好后是 `ready`；计费网络是 `available`，带 `download` 后 `ready`；没有地址时 `off` 且零请求；没有密钥的请求 401；`UpdatePackage` 对被改过的包返回错误并删掉；节点关闭后不再检查；等待中的检查不受别人取消影响。
-- [ ] 步骤 2：确认失败，实现，再确认通过。
-- [ ] 步骤 3：`mobile-native.sh` 把 `VERSION`、`UPDATE_URL`、`UPDATE_KEY` 传给 `gomobile bind -ldflags`。
-- [ ] 步骤 4：提交 `feat(mobile): 手机节点检查新版本并下载安装包`
+- [x] 步骤 1：写失败的测试：下载好后是 `ready`；计费网络是 `available`，带 `download` 后 `ready`；没有地址时 `off` 且零请求；没有密钥的请求 401；`UpdatePackage` 对被改过的包返回错误并删掉；节点关闭后不再检查；等待中的检查不受别人取消影响。
+- [x] 步骤 2：确认失败，实现，再确认通过。
+- [x] 步骤 3：`mobile-native.sh` 把 `VERSION`、`UPDATE_URL`、`UPDATE_KEY` 传给 `gomobile bind -ldflags`。
+- [x] 步骤 4：提交 `feat(mobile): 手机节点检查新版本并下载安装包`
 
 ### 任务 2：状态文案
 
