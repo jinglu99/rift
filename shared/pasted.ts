@@ -2,7 +2,7 @@
 // words, between tags that tell the Agent and the screens where it starts and ends. internal/protocol/pasted.go reads
 // the same form.
 
-const LONG_LINES = 20;
+const LONG_LINES = 5;
 const LONG_CHARS = 1500;
 // riftd takes requests of at most 1 MiB; the rest of the request needs a little of it.
 const MOST_BYTES = (1 << 20) - 4096;

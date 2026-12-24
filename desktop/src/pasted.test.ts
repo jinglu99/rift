@@ -65,8 +65,8 @@ describe('a message with pasted texts', () => {
 
 describe('what is long', () => {
   it('counts lines and characters', () => {
-    expect(isLongPaste(lines(20) + '\n')).toBe(false);
-    expect(isLongPaste(lines(21))).toBe(true);
+    expect(isLongPaste(lines(5) + '\n')).toBe(false);
+    expect(isLongPaste(lines(6))).toBe(true);
     expect(isLongPaste('a'.repeat(1500))).toBe(false);
     expect(isLongPaste('a'.repeat(1501))).toBe(true);
   });
