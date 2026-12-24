@@ -52,6 +52,9 @@ type Services struct {
 	Providers Providers
 	// EnvVars serves /v1/env-vars; nil leaves it unmounted. Remotely the list is read-only and devices push to each other.
 	EnvVars EnvVars
+	// Memories serves /v1/memories and /v1/memory-scopes to the owner, and remotely the devices that share with this one;
+	// nil leaves them unmounted.
+	Memories Memories
 	// Installer serves /v1/agents/{kind}/install for the owner, locally and from the account's other devices.
 	Installer Installer
 	// Extensions serves the skill and MCP library and device settings to the owner; nil leaves them unmounted.
@@ -132,6 +135,9 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 	}
 	if svc.EnvVars != nil {
 		svc.mountEnvVars(mux)
+	}
+	if svc.Memories != nil {
+		svc.mountMemories(mux)
 	}
 	if svc.Extensions != nil {
 		svc.mountExtensions(mux)

@@ -243,6 +243,25 @@ func (s *Store) Untouched(ctx context.Context, scope string) (bool, error) {
 	return none, nil
 }
 
+// Scopes are those with a memory, or that are shared.
+func (s *Store) Scopes(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT scope FROM memories WHERE deleted = 0 UNION
+		SELECT scope FROM shares WHERE EXISTS (SELECT 1 FROM share_members m WHERE m.scope = shares.scope AND m.is_in = 1) ORDER BY 1`)
+	if err != nil {
+		return nil, fmt.Errorf("list scopes: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var scope string
+		if err := rows.Scan(&scope); err != nil {
+			return nil, fmt.Errorf("list scopes: %w", err)
+		}
+		out = append(out, scope)
+	}
+	return out, rows.Err()
+}
+
 // Rescope moves what a folder remembered to the repository it has become part of.
 func (s *Store) Rescope(ctx context.Context, from, to string) (moved bool, err error) {
 	res, err := s.db.ExecContext(ctx, "UPDATE memories SET scope = ? WHERE scope = ?", to, from)

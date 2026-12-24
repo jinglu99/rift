@@ -24,6 +24,9 @@ type Memory interface {
 	Adopt(ctx context.Context, folder, repo string) error
 	// Brief is what an agent in project is told at its start.
 	Brief(ctx context.Context, project string) (string, error)
+	Scope(ctx context.Context, scope string) (protocol.MemoryScopeView, error)
+	// Scopes are all that hold a memory here or are shared.
+	Scopes(ctx context.Context) ([]string, error)
 	// LegacyPending is whether Claude Code has memories of its own of the project at paths, not decided about yet.
 	LegacyPending(ctx context.Context, paths []string) (bool, error)
 	Legacy(ctx context.Context, paths []string, project string) (protocol.LegacyProject, error)
@@ -131,6 +134,81 @@ func (m *Manager) noteLegacy(ctx context.Context, t *task) {
 		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventNotice,
 			Text: "这个项目有 Claude Code 以前记下的内容，还没有放进 Rift 的记忆，所以这个任务仍用它自己的记忆。请到设置的“记忆”里选择导入或跳过"})
 	}
+}
+
+// MemoryScopes lists the user's own memories, those of each project here, and those kept here for projects that only
+// other devices have.
+func (m *Manager) MemoryScopes(ctx context.Context) ([]protocol.MemoryScopeView, error) {
+	projects, err := m.memoryProjects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rest, err := m.opt.Memory.Scopes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []protocol.MemoryScopeView{}
+	seen := map[string]bool{}
+	add := func(scope string, p protocol.Project) error {
+		if seen[scope] {
+			return nil
+		}
+		seen[scope] = true
+		v, err := m.opt.Memory.Scope(ctx, scope)
+		v.Name, v.Path = p.Name, p.Path
+		out = append(out, v)
+		return err
+	}
+	if err := add(memory.UserScope, protocol.Project{}); err != nil {
+		return nil, err
+	}
+	for _, p := range projects {
+		if err := add(p.scope, p.Project); err != nil {
+			return nil, err
+		}
+	}
+	for _, scope := range rest {
+		if err := add(scope, protocol.Project{}); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// NamedMemoryScope adds the project v is about, if there is one here.
+func (m *Manager) NamedMemoryScope(ctx context.Context, v protocol.MemoryScopeView) protocol.MemoryScopeView {
+	projects, _ := m.memoryProjects(ctx)
+	for _, p := range projects {
+		if p.scope == v.Scope {
+			v.Name, v.Path = p.Name, p.Path
+			break
+		}
+	}
+	return v
+}
+
+type memoryProject struct {
+	protocol.Project
+	scope string
+}
+
+// memoryProjects are the projects here with their scopes; one whose repository cannot be told now is left out.
+func (m *Manager) memoryProjects(ctx context.Context) ([]memoryProject, error) {
+	projects, err := m.Projects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []memoryProject
+	for _, p := range projects {
+		scope := memory.RepoScope(p.Repo, p.RepoDir)
+		if p.Repo == "" {
+			if scope, err = m.memoryScope(ctx, p.Path); err != nil {
+				continue
+			}
+		}
+		out = append(out, memoryProject{p, scope})
+	}
+	return out, nil
 }
 
 // LegacyMemories lists what Claude Code itself remembers of each project here.

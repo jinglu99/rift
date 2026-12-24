@@ -40,6 +40,8 @@ func (s *Service) List(ctx context.Context, scope string, deleted bool) ([]proto
 	return out, nil
 }
 
+func (s *Service) Scopes(ctx context.Context) ([]string, error) { return s.Store.Scopes(ctx) }
+
 func (s *Service) Versions(ctx context.Context, id string) ([]protocol.MemoryVersion, error) {
 	old, err := s.Store.Versions(ctx, id)
 	for i := range old {

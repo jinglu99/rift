@@ -563,7 +563,9 @@ func up(v variant.Variant, args []string) error {
 		return err
 	}
 	defer memStore.Close()
-	memSvc := &memory.Service{Store: memStore, Self: selfID, Known: envSvc.AllValues, Home: home}
+	memSvc := &memory.Service{Store: memStore, Self: selfID, Known: envSvc.AllValues, Home: home,
+		Devices: provSvc.Devices, Dial: provSvc.Dial, SelfKey: envSvc.SelfKey, DeviceKey: envSvc.DeviceKey, Usual: devSettings.MemoryDevices}
+	memSvc.Nudge = func() { memSvc.Sync(ctx) }
 	tm, err := tasks.New(ctx, tasks.Options{Store: st, Workdirs: wd, Adapters: adapters, DataDir: *dataDir, AgentTools: agentTools(*socket), ChatRoot: filepath.Join(home, v.FilesDir, "chats"),
 		Extensions:   extSvc.Provider,
 		EnvVars:      envSvc,
@@ -691,7 +693,7 @@ func up(v variant.Variant, args []string) error {
 		return err
 	}
 	// Remotely the directory is what tells the account's own computers from everything else (decision 0107).
-	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true, RemoteAgent: agentHost.Handler(), Providers: provSvc, EnvVars: envSvc,
+	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true, RemoteAgent: agentHost.Handler(), Providers: provSvc, EnvVars: envSvc, Memories: memSvc,
 		Installer: installer, LoginDone: forgetDetect, Joined: sess.services, Extensions: extSvc, DeviceSettings: devSettings, Ports: ports,
 		PortGrants: grants, SharedWith: sharedWith, Updates: updates}
 	sampler := sysload.New(*dataDir)
@@ -811,7 +813,7 @@ func up(v variant.Variant, args []string) error {
 	acct.Store(m)
 	defer m.Close()
 
-	svc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Joined: sess.services, Account: m, Providers: provSvc, EnvVars: envSvc, Installer: installer, LoginDone: forgetDetect,
+	svc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Joined: sess.services, Account: m, Providers: provSvc, EnvVars: envSvc, Memories: memSvc, Installer: installer, LoginDone: forgetDetect,
 		Extensions: extSvc, DeviceSettings: devSettings, PortMaps: portMaps, PortReach: sess.ports,
 		PortGrants: grants, SharedWith: sharedWith, Updates: updates}
 	local := auth.Local(api.Handler(info, svc))
@@ -938,6 +940,7 @@ func serveRemote(s *account.Session, sess *sessionHolder, trust func() (auth.Tru
 		Refreshed: func(ctx context.Context) {
 			go svc.Providers.SyncKeys(ctx)
 			go svc.EnvVars.Sync(ctx)
+			go svc.Memories.Sync(ctx)
 		},
 	}
 	go d.Run(s.Ctx)

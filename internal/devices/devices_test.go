@@ -627,6 +627,36 @@ func TestForwardableAgentEnvRoutes(t *testing.T) {
 	}
 }
 
+func TestForwardableMemoryRoutes(t *testing.T) {
+	for _, tc := range []struct {
+		method, path string
+		want         bool
+	}{
+		{http.MethodGet, "/v1/memory-scopes", true},
+		{http.MethodPut, "/v1/memory-scopes", false},
+		{http.MethodPost, "/v1/memory-sync", false},
+		{http.MethodPost, "/v1/agent/memories", false},
+		{http.MethodGet, "/v1/memories", true},
+		{http.MethodPost, "/v1/memories", true},
+		{http.MethodDelete, "/v1/memories", false},
+		{http.MethodDelete, "/v1/memories/m_1", true},
+		{http.MethodGet, "/v1/memories/m_1", false},
+		{http.MethodGet, "/v1/memories/m_1/versions", true},
+		{http.MethodPost, "/v1/memories/m_1/versions", false},
+		{http.MethodPost, "/v1/memories/m_1/restore", true},
+		{http.MethodPost, "/v1/memories/m_1/keep", true},
+		{http.MethodPost, "/v1/memories/m_1/undo", true},
+		{http.MethodPost, "/v1/memories/m_1/other", false},
+		{http.MethodPost, "/v1/memories//undo", false},
+		{http.MethodGet, "/v1/legacy-memories", true},
+		{http.MethodPost, "/v1/legacy-memories", true},
+	} {
+		if got := forwardable(tc.method, tc.path); got != tc.want {
+			t.Errorf("forwardable(%s, %s) = %v, want %v", tc.method, tc.path, got, tc.want)
+		}
+	}
+}
+
 func TestForwardableUpdateRoutes(t *testing.T) {
 	for _, tc := range []struct {
 		method, path string

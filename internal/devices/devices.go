@@ -164,6 +164,23 @@ func forwardable(method, path string) bool {
 	case path == "/v1/env-vars":
 		// Only the read: values are typed in on the device that keeps them (decision 0180).
 		return method == http.MethodGet
+	case path == "/v1/memory-scopes":
+		// Only the read: which devices share memories is settled on one of them.
+		return method == http.MethodGet
+	case path == "/v1/memories", path == "/v1/legacy-memories":
+		return method == http.MethodGet || method == http.MethodPost
+	case strings.HasPrefix(path, "/v1/memories/"):
+		// One memory: deleting it, its old versions, and going back to one.
+		switch id, what, _ := strings.Cut(strings.TrimPrefix(path, "/v1/memories/"), "/"); {
+		case id == "":
+			return false
+		case what == "":
+			return method == http.MethodDelete
+		case what == "versions":
+			return method == http.MethodGet
+		default:
+			return method == http.MethodPost && (what == "restore" || what == "keep" || what == "undo")
+		}
 	case path == "/v1/providers/test", path == "/v1/providers/models":
 		// A probe of a saved provider with the key kept there; the peer refuses one that carries a key (decision 0110).
 		return method == http.MethodPost

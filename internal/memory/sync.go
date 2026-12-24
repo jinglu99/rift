@@ -49,6 +49,7 @@ type meeting struct {
 	keeps   bool // the other stays, and said that it has everything
 	tooOld  bool
 	away    bool // the other was offline when last looked for
+	silent  bool // it was online and did not answer
 	// apart is set while the other has memories of its own that the user has not agreed to mix.
 	apart *protocol.MemorySyncReply
 }
@@ -528,7 +529,9 @@ func (s *Service) exchange(ctx context.Context, scope, device string) (how meeti
 			return how, nil
 		}
 		if len(give) == 0 && !stored && !more && !r.More {
-			return how, errors.New("it keeps asking for the same")
+			// Either it sent the same by itself at that moment, which counts as a change here and has Sync look again, or
+			// something about it is not sound.
+			return how, nil
 		}
 	}
 	return how, errors.New("there was no end to it")
@@ -591,7 +594,7 @@ func (s *Service) due(scope, device string, online bool) bool {
 	if last.settled {
 		wait = lookAgain
 	}
-	return !met || last.away || last.settled && last.rev != s.revs[scope] || time.Since(last.at) >= wait
+	return !met || last.away || !last.silent && last.rev != s.revs[scope] || time.Since(last.at) >= wait
 }
 
 // meet exchanges with a device and notes how it went. If this device was taken out and the other stays and has
@@ -609,7 +612,7 @@ func (s *Service) meet(ctx context.Context, scope, device string) error {
 	if s.met == nil {
 		s.met = map[string]meeting{}
 	}
-	how.rev, how.at, how.tooOld = rev, time.Now(), errors.Is(err, errTooOld)
+	how.rev, how.at, how.tooOld, how.silent = rev, time.Now(), errors.Is(err, errTooOld), errors.Is(err, errNoAnswer)
 	s.met[meetingKey(scope, device)] = how
 	// What was written here meanwhile has not been handed over: the next time, then.
 	if err != nil || !how.keeps || s.revs[scope] != rev {

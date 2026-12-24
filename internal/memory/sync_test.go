@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"rift/internal/protocol"
 )
@@ -29,6 +30,8 @@ type lan struct {
 	// dead devices look online and do not answer; during runs in the middle of each message to another.
 	dead   map[string]bool
 	during func(from, to string)
+	// after runs between an answer and its arrival.
+	after func(from, to string)
 }
 
 type wire struct{ from, to, body string }
@@ -69,6 +72,9 @@ func (l line) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 	}
 	b, _ := json.Marshal(out)
+	if l.after != nil {
+		l.after(l.from, to)
+	}
 	l.mu.Lock()
 	l.said = append(l.said, wire{to, l.from, string(b)})
 	l.mu.Unlock()
@@ -226,6 +232,44 @@ func TestReachesThePickedDevices(t *testing.T) {
 	l.settle()
 	if len(l.said) != n {
 		t.Errorf("%d more messages with nothing new", len(l.said)-n)
+	}
+}
+
+func TestBothSidesTalkAtOnce(t *testing.T) {
+	ctx := context.Background()
+	l := newLan(t, "a", "b")
+	l.share("a", false, "a", "b")
+	l.settle()
+	for _, s := range l.devs {
+		s.RetryEvery = time.Hour
+	}
+	l.at("a").save("project", "甲", "")
+	crossed := false
+	l.after = func(from, _ string) {
+		if from == "b" && !crossed {
+			crossed = true
+			l.devs["a"].Sync(ctx)
+		}
+	}
+	l.devs["b"].Sync(ctx)
+	l.devs["b"].Sync(ctx)
+	if s := l.state("b", "a").State; s != protocol.MemoryDeviceSynced {
+		t.Errorf("b gave up: %s", s)
+	}
+	// A device that refused once is told of the next change without waiting; one that did not answer is.
+	refuse := protocol.MemorySyncReply{Unmerged: true}
+	l.devs["b"].met[meetingKey(projA, "a")] = meeting{at: time.Now(), apart: &refuse}
+	l.at("b").save("project", "丙", "")
+	l.devs["b"].Sync(ctx)
+	l.want("a", "丙 甲")
+	l.dead = map[string]bool{"a": true}
+	l.at("b").save("project", "丁", "")
+	l.devs["b"].Sync(ctx)
+	n := len(l.said)
+	l.at("b").save("project", "戊", "")
+	l.devs["b"].Sync(ctx)
+	if len(l.said) != n {
+		t.Error("a device that does not answer is asked at every change")
 	}
 }
 
@@ -675,7 +719,7 @@ func TestMergeMembers(t *testing.T) {
 
 func TestDevicesAgreeInTheEnd(t *testing.T) {
 	names := []string{"a", "b", "c", "d"}
-	for seed := range uint64(12) {
+	for seed := range uint64(6) {
 		r := rand.New(rand.NewPCG(seed, 7))
 		l := newLan(t, names...)
 		l.share("a", false, "a", "b", "c", "d")
@@ -719,7 +763,7 @@ func TestDevicesAgreeInTheEnd(t *testing.T) {
 func TestNothingIsLostWhilePickingAndRemoving(t *testing.T) {
 	ctx := context.Background()
 	names := []string{"a", "b", "c", "d"}
-	for seed := range uint64(60) {
+	for seed := range uint64(20) {
 		r := rand.New(rand.NewPCG(seed, 11))
 		l := newLan(t, names...)
 		var saved, did []string

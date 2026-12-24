@@ -88,3 +88,63 @@ func TestAgentMemoryAPI(t *testing.T) {
 		}
 	}
 }
+
+func TestMemoriesAreTheOwners(t *testing.T) {
+	ctx := context.Background()
+	mem, err := memory.Open(ctx, filepath.Join(t.TempDir(), "memory.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { mem.Close() })
+	s := &memory.Service{Store: mem, Self: func() string { return "n1" }, SelfKey: func() string { return "key-1" }, Known: func() (map[string]string, error) { return nil, nil }}
+	svc := Services{Memories: s}
+	local := Handler(noInfo, svc)
+	svc.Remote = true
+	remote := Handler(noInfo, svc)
+	owner, guest := &auth.Principal{Owner: true, UserID: "u_me"}, &auth.Principal{UserID: "u_alice"}
+	delegated := &auth.Principal{Owner: true, UserID: "u_me", Delegated: true}
+
+	rec := send(remote, owner, "POST", "/v1/memories", `{"scope":"user","title":"喜欢简短","summary":"","body":"正文"}`)
+	var m protocol.Memory
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &m) != nil || m.Version == "" {
+		t.Fatalf("the owner from another device: %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(local, owner, "GET", "/v1/memories?scope=user", ""); rec.Code != 200 || !strings.Contains(rec.Body.String(), "喜欢简短") {
+		t.Errorf("list: %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(local, owner, "POST", "/v1/memories/"+m.ID+"/undo", `{"version":"9.x"}`); rec.Code != 409 {
+		t.Errorf("taking back another version: %d %s", rec.Code, rec.Body)
+	}
+	for _, c := range []struct{ method, path, body string }{
+		{"GET", "/v1/memories?scope=user", ""},
+		{"POST", "/v1/memories", `{"scope":"user","title":"x"}`},
+		{"DELETE", "/v1/memories/" + m.ID, ""},
+		{"GET", "/v1/memories/" + m.ID + "/versions", ""},
+		{"POST", "/v1/memories/" + m.ID + "/restore", `{"version":"1.n1"}`},
+		{"POST", "/v1/memories/" + m.ID + "/keep", ""},
+		{"POST", "/v1/memories/" + m.ID + "/undo", `{"version":"1.n1"}`},
+		{"GET", "/v1/memory-scopes", ""},
+		{"GET", "/v1/legacy-memories", ""},
+		{"POST", "/v1/legacy-memories", `{"path":"/x","files":[]}`},
+		{"POST", "/v1/memory-sync", `{"scope":"user"}`},
+	} {
+		for who, p := range map[string]*auth.Principal{"a guest": guest, "a delegated agent": delegated} {
+			if rec := send(remote, p, c.method, c.path, c.body); rec.Code != http.StatusForbidden {
+				t.Errorf("%s, %s %s: %d %s", who, c.method, c.path, rec.Code, rec.Body)
+			}
+		}
+	}
+	// Where memories go is settled on the device itself, and they are only exchanged between devices.
+	if rec := send(remote, owner, "PUT", "/v1/memory-scopes", `{"scope":"user","device_ids":["n1"]}`); rec.Code != 404 && rec.Code != 405 {
+		t.Errorf("picking devices from another one: %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(local, owner, "POST", "/v1/memory-sync", `{"scope":"user"}`); rec.Code != 404 {
+		t.Errorf("syncing over the local socket: %d", rec.Code)
+	}
+	if rec := send(remote, owner, "POST", "/v1/memory-sync", `{"scope":"user"}`); rec.Code != http.StatusForbidden {
+		t.Errorf("syncing with what is no computer of the account: %d %s", rec.Code, rec.Body)
+	}
+	if left, _ := s.List(ctx, "user", false); len(left) != 1 {
+		t.Errorf("left: %+v", left)
+	}
+}
