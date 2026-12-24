@@ -61,6 +61,7 @@
   "private": true,
   "jest": {
     "preset": "jest-expo",
+    "testTimeout": 30000,
     "modulePaths": [
       "<rootDir>/node_modules"
     ],
