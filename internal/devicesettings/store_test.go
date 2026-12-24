@@ -267,3 +267,23 @@ func TestAutoUpdateSwitch(t *testing.T) {
 		t.Fatalf("the default is written down: %s %v", b, err)
 	}
 }
+
+func TestMemorySwitch(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "device-settings.json")
+	s, err := Open(path)
+	if err != nil || !s.Memory() {
+		t.Fatalf("default: %v", err)
+	}
+	if got, err := s.Update(protocol.DeviceSettings{Memory: ptr(false)}); err != nil || got.Memory == nil || *got.Memory || s.Memory() {
+		t.Fatalf("off = %+v %v", got, err)
+	}
+	if _, err := s.Update(protocol.DeviceSettings{RemotePorts: ptr(false)}); err != nil || s.Memory() {
+		t.Fatalf("another switch turned it back on: %v", err)
+	}
+	if again, err := Open(path); err != nil || again.Memory() {
+		t.Fatalf("a restart forgot it: %v", err)
+	}
+	if _, err := s.Update(protocol.DeviceSettings{Memory: ptr(true)}); err != nil || !s.Memory() || s.RemotePorts() {
+		t.Fatalf("on again: %v", err)
+	}
+}

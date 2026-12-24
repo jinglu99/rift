@@ -102,6 +102,8 @@ type Options struct {
 	EnvVars EnvVars
 	// Memory is what the owner's agents remember; nil gives them no memory tools.
 	Memory Memory
+	// MemoryOn is the device's switch for Memory; nil means on.
+	MemoryOn func() bool
 }
 
 // ProviderRoute is how a task's process reaches its model provider: straight there, or through another device by
@@ -196,6 +198,8 @@ type task struct {
 	idle   *time.Timer
 	killer *time.Timer
 	steps  map[string]*stepRun // by tool_use_id
+	// remembers is whether the agent running now was given Rift's memory.
+	remembers bool
 	// firstPrompt and firstAttachments hold the first message while it waits for the init script.
 	firstPending     bool
 	firstPrompt      string
@@ -359,6 +363,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 			}
 		}
 	}
+	m.dropBriefs()
 	m.resumeClones()
 	return m, nil
 }
@@ -948,6 +953,16 @@ func (m *Manager) providerUsable(ctx context.Context, by Creator, kind protocol.
 // spec is the session spec for the next start and what to release once its process is gone; a provider task reads its
 // route again, since keys and routes may change between turns.
 func (m *Manager) spec(ctx context.Context, t *task, resume bool) (agent.SessionSpec, func(), error) {
+	t.remembers = m.remembers(t)
+	spec, release, err := m.routedSpec(ctx, t, resume)
+	if err != nil {
+		return spec, nothing, err
+	}
+	release = m.offerMemory(ctx, t, &spec, release)
+	return spec, release, nil
+}
+
+func (m *Manager) routedSpec(ctx context.Context, t *task, resume bool) (agent.SessionSpec, func(), error) {
 	spec := m.specOf(t, resume)
 	if t.t.AgentDeviceID == "" {
 		lookup := t.t.Workdir

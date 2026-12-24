@@ -86,6 +86,8 @@ type DeviceSettings struct {
 	RemotePorts *bool `json:"remote_ports,omitempty"`
 	// AutoUpdate lets riftd install a new version by itself once the device has nothing to do; nil means yes.
 	AutoUpdate *bool `json:"auto_update,omitempty"`
+	// Memory has the owner's agents here remember with Rift's tools instead of their own; nil means yes.
+	Memory *bool `json:"memory,omitempty"`
 }
 
 // OpenPortRequest asks this device to make a port of another device reachable here (decision 0167).

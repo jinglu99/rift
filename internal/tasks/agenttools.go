@@ -55,10 +55,10 @@ func (m *Manager) toolsConfig(t *task) string {
 		return ""
 	}
 	args := []string{"mcp", "--socket", m.opt.AgentTools.Socket}
-	switch own := m.ownAgent(t); {
-	case !own && (m.opt.EnvVars != nil || m.opt.Memory != nil):
+	switch {
+	case !m.ownAgent(t) && (m.opt.EnvVars != nil || m.opt.Memory != nil):
 		args = append(args, "--only", agenttools.ToolName)
-	case own && m.opt.Memory != nil:
+	case t.remembers:
 		args = append(args, "--memory")
 	}
 	cfg := map[string]any{"mcpServers": map[string]any{agenttools.ServerName: map[string]any{

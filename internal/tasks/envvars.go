@@ -181,7 +181,7 @@ func (m *Manager) offerEnv(t *task, spec *agent.SessionSpec) {
 		bin += string(os.PathListSeparator) + path
 	}
 	spec.BaseEnv = append(env, "PATH="+bin, envrun.TaskFileEnv+"="+spec.ToolsConfig)
-	spec.AskCommands, spec.ListEnv = append(spec.AskCommands, envrun.Name), true
+	spec.AskCommands, spec.RiftTools = append(spec.AskCommands, envrun.Name), true
 }
 
 // EnvBinDir is the folder with rift-env in riftd's data directory; it goes first in the PATH of the owner's agents.

@@ -271,22 +271,23 @@ func pairs(m map[string]string) []nameValue {
 	return out
 }
 
-// servers are the MCP servers a session gets: the library's, and riftd's own to tell which variables there are.
+// servers are the MCP servers a session gets: the library's, and riftd's own for variables and memories.
 func servers(spec agent.SessionSpec) []acpServer {
 	all := map[string]json.RawMessage{}
 	if spec.Extensions != nil {
 		maps.Copy(all, spec.Extensions.MCP)
 	}
-	if spec.ListEnv {
-		if raw := listEnvServer(spec.ToolsConfig); raw != nil {
+	if spec.RiftTools {
+		if raw := riftServer(spec.ToolsConfig); raw != nil {
 			all[agenttools.ServerName] = raw
 		}
 	}
 	return acpServers(all)
 }
 
-// listEnvServer is riftd's server from the task's config, offering only the tools about variables; nil when it cannot be read.
-func listEnvServer(config string) json.RawMessage {
+// riftServer is riftd's server from the task's config, offering only the tools about variables and memories; nil when it
+// cannot be read.
+func riftServer(config string) json.RawMessage {
 	b, err := os.ReadFile(config)
 	if err != nil {
 		return nil
@@ -302,7 +303,7 @@ func listEnvServer(config string) json.RawMessage {
 	if !ok {
 		return nil
 	}
-	s["args"] = append(args, "--only", agenttools.EnvTools)
+	s["args"] = append(args, "--only", agenttools.EnvTools+","+agenttools.MemoryTools)
 	raw, err := json.Marshal(s)
 	if err != nil {
 		return nil

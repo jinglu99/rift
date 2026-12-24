@@ -47,8 +47,12 @@ type SessionSpec struct {
 	Plan bool
 	// ToolsConfig is an MCP config file with riftd's agent tools; empty starts the agent without them.
 	ToolsConfig string
-	// ListEnv has ToolsConfig's server tell which variables there are, for agents not given that server otherwise.
-	ListEnv bool
+	// RiftTools has ToolsConfig's server tell which variables there are and keep memories, for agents not given that
+	// server otherwise.
+	RiftTools bool
+	// Remember is a file for the agent's system prompt, saying how to remember with ToolsConfig's server and what there
+	// is; the agent's own memory is off then. Empty leaves both alone.
+	Remember string
 	// AskCommands are commands the agent asks about before running, whatever its user's own settings allow.
 	AskCommands []string
 	// DisallowedTools disables built-in CLI tools (used when tools execute remotely via MCP).

@@ -302,18 +302,18 @@ func TestPrepareHomeAsksFirst(t *testing.T) {
 	}
 }
 
-func TestStartListsVariables(t *testing.T) {
+func TestStartOffersRiftsTools(t *testing.T) {
 	conf := filepath.Join(t.TempDir(), "t.json")
 	write(t, conf, `{"mcpServers":{"rift":{"type":"stdio","command":"/x/riftd","args":["mcp","--socket","/s"],"env":{"RIFT_AGENT_TOKEN":"tok"}}}}`)
 	lib := map[string]json.RawMessage{"rift": json.RawMessage(`{"command":"/not/ours"}`), "other": json.RawMessage(`{"command":"/o"}`)}
-	got, _ := json.Marshal(servers(agent.SessionSpec{ToolsConfig: conf, ListEnv: true, Extensions: &agent.Extensions{MCP: lib}}))
-	if want := `[{"name":"other","command":"/o"},{"name":"rift","command":"/x/riftd","args":["mcp","--socket","/s","--only","list_env,request_env"],"env":[{"name":"RIFT_AGENT_TOKEN","value":"tok"}]}]`; string(got) != want {
+	got, _ := json.Marshal(servers(agent.SessionSpec{ToolsConfig: conf, RiftTools: true, Extensions: &agent.Extensions{MCP: lib}}))
+	if want := `[{"name":"other","command":"/o"},{"name":"rift","command":"/x/riftd","args":["mcp","--socket","/s","--only","list_env,request_env,save_memory,read_memory,search_memory,delete_memory"],"env":[{"name":"RIFT_AGENT_TOKEN","value":"tok"}]}]`; string(got) != want {
 		t.Errorf("servers = %s\nwant      %s", got, want)
 	}
 	if got := servers(agent.SessionSpec{ToolsConfig: conf}); len(got) != 0 {
-		t.Errorf("a task without variables gets %+v", got)
+		t.Errorf("a task without them gets %+v", got)
 	}
-	if got := servers(agent.SessionSpec{ToolsConfig: "/gone", ListEnv: true}); len(got) != 0 {
+	if got := servers(agent.SessionSpec{ToolsConfig: "/gone", RiftTools: true}); len(got) != 0 {
 		t.Errorf("without its config = %+v", got)
 	}
 }

@@ -72,6 +72,7 @@ function settingsChange(v: unknown): DeviceSettings {
     out.remote_terminal = c.remote_terminal;
   if (typeof c.remote_ports === 'boolean') out.remote_ports = c.remote_ports;
   if (typeof c.auto_update === 'boolean') out.auto_update = c.auto_update;
+  if (typeof c.memory === 'boolean') out.memory = c.memory;
   if (c.relay_providers && typeof c.relay_providers === 'object') {
     const relay: Record<string, boolean> = {};
     for (const [id, on] of Object.entries(c.relay_providers)) {

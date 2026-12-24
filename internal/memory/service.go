@@ -247,16 +247,17 @@ func (s *Service) search(ctx context.Context, project, query string) (string, er
 			fmt.Fprintf(&b, "\n还有 %d 条没有列出，请换更具体的词。", len(hits)-i)
 			break
 		}
-		b.WriteString("\n" + entry(h.m))
+		fmt.Fprintf(&b, "\n%s", entry(h.m))
 	}
 	return b.String(), nil
 }
 
 // entry is a memory's one line in a list.
 func entry(m protocol.Memory) string {
-	line := "- [" + m.ID + "] " + m.Title
+	// One that came from another device may hold line breaks this device would not have stored.
+	line := "- [" + m.ID + "] " + oneLine(m.Title)
 	if m.Summary != "" {
-		line += "：" + m.Summary
+		line += "：" + oneLine(m.Summary)
 	}
 	return line
 }

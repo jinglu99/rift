@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"log"
+	"os"
+	"path/filepath"
 	"strings"
 
+	"rift/internal/agent"
 	"rift/internal/memory"
 	"rift/internal/policy"
 	"rift/internal/protocol"
@@ -17,6 +20,8 @@ type Memory interface {
 	Agent(ctx context.Context, project string, req protocol.AgentMemoryRequest, w memory.Writer) (text string, note *protocol.MemoryNote, err error)
 	// Adopt gives what a folder remembered to the repository it has become part of.
 	Adopt(ctx context.Context, folder, repo string) error
+	// Brief is what an agent in project is told at its start.
+	Brief(ctx context.Context, project string) (string, error)
 }
 
 // memoryElsewhere stands in a conversation's record for text of a memory: deleting the memory must delete all of it.
@@ -33,21 +38,16 @@ func (m *Manager) AgentMemory(ctx context.Context, token string, req protocol.Ag
 	if err := t.lock(); err != nil {
 		return "", ErrAgentToken
 	}
-	own, chat, dir := m.ownAgent(t) && t.sess != nil, t.t.Chat, t.t.Workdir
-	if t.t.WorktreeOf != "" {
-		dir = t.t.WorktreeOf
-	}
+	own := t.remembers && t.sess != nil
+	projectOf := m.memoryProject(t)
 	w := memory.Writer{TaskID: t.t.ID, TaskTitle: t.t.Title}
 	t.mu.Unlock()
 	if !own {
 		return "", ErrAgentToken
 	}
-	project := ""
-	if !chat {
-		var err error
-		if project, err = m.memoryScope(ctx, dir); err != nil {
-			return "", err
-		}
+	project, err := projectOf(ctx)
+	if err != nil {
+		return "", err
 	}
 	text, note, err := m.opt.Memory.Agent(ctx, project, req, w)
 	if err != nil || note == nil {
@@ -61,6 +61,66 @@ func (m *Manager) AgentMemory(ctx context.Context, token string, req protocol.Ag
 		t.mu.Unlock()
 	}
 	return text, nil
+}
+
+// remembers is whether the task's next agent gets Rift's memory: only the owner's own, running here. Caller holds t.mu
+// or owns t.
+func (m *Manager) remembers(t *task) bool {
+	return m.opt.Memory != nil && (m.opt.MemoryOn == nil || m.opt.MemoryOn()) && m.ownAgent(t)
+}
+
+// memoryProject finds the scope of t's project, "" for a chat, without t's lock. Caller holds t.mu or owns t.
+func (m *Manager) memoryProject(t *task) func(context.Context) (string, error) {
+	if t.t.Chat {
+		return func(context.Context) (string, error) { return "", nil }
+	}
+	dir := t.t.Workdir
+	if t.t.WorktreeOf != "" {
+		dir = t.t.WorktreeOf
+	}
+	return func(ctx context.Context) (string, error) { return m.memoryScope(ctx, dir) }
+}
+
+// briefFiles matches what offerMemory writes in the folder of toolsConfig.
+const briefFiles = "*.memory-*.md"
+
+// offerMemory tells the agent how to remember and what there is; the returned release also removes the file that says
+// it. An agent must start without, too. Caller holds t.mu.
+func (m *Manager) offerMemory(ctx context.Context, t *task, spec *agent.SessionSpec, release func()) func() {
+	if !t.remembers || spec.ToolsConfig == "" {
+		return release
+	}
+	spec.RiftTools = true
+	project, err := m.memoryProject(t)(ctx)
+	if err != nil {
+		log.Printf("task %s: starts without its project's memories: %v", t.t.ID, err)
+	}
+	text, err := m.opt.Memory.Brief(ctx, project)
+	if err != nil {
+		log.Printf("task %s: starts without memories: %v", t.t.ID, err)
+		return release
+	}
+	f, err := os.CreateTemp(filepath.Dir(spec.ToolsConfig), strings.Replace(briefFiles, "*", t.t.ID, 1))
+	if err != nil {
+		log.Printf("task %s: starts without memories: %v", t.t.ID, err)
+		return release
+	}
+	_, err = f.WriteString(text)
+	if err := errors.Join(err, f.Close()); err != nil {
+		log.Printf("task %s: starts without memories: %v", t.t.ID, err)
+		_ = os.Remove(f.Name())
+		return release
+	}
+	spec.Remember = f.Name()
+	return func() { _ = os.Remove(f.Name()); release() }
+}
+
+// dropBriefs removes what agents were told before riftd was killed: it holds titles that may be deleted by now.
+func (m *Manager) dropBriefs() {
+	old, _ := filepath.Glob(filepath.Join(m.opt.DataDir, "agent-tools", briefFiles))
+	for _, p := range old {
+		_ = os.Remove(p)
+	}
 }
 
 // memoryScope is whose memories the project in dir has: its repository's, shared by every clone and worktree of it, or

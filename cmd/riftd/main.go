@@ -568,6 +568,7 @@ func up(v variant.Variant, args []string) error {
 		Extensions:   extSvc.Provider,
 		EnvVars:      envSvc,
 		Memory:       memSvc,
+		MemoryOn:     devSettings.Memory,
 		WorktreeRoot: filepath.Join(home, v.FilesDir, "worktrees"),
 		GroupRoot:    filepath.Join(home, v.FilesDir, "projects"),
 		Shared: func(uid string) ([]string, bool) {

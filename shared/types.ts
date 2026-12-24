@@ -1150,6 +1150,8 @@ export type DeviceSettings = {
   remote_ports?: boolean;
   // Missing means yes: riftd installs a new version by itself once the device has nothing to do.
   auto_update?: boolean;
+  // Absent means on.
+  memory?: boolean;
 };
 
 // A port of another device made reachable on this one (decision 0167).

@@ -55,8 +55,8 @@ func Open(path string) (*Store, error) {
 	return s, nil
 }
 
-// Get is the settings with HostExtensions spelled out; a provider missing from RelayProviders and a nil RemoteTerminal
-// or RemotePorts mean allowed, a nil AutoUpdate that riftd updates itself.
+// Get is the settings with HostExtensions spelled out; a provider missing from RelayProviders and a nil RemoteTerminal,
+// RemotePorts, AutoUpdate or Memory mean on.
 func (s *Store) Get() protocol.DeviceSettings {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -113,7 +113,7 @@ func (s *Store) update(change protocol.DeviceSettings) (protocol.DeviceSettings,
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next := protocol.DeviceSettings{RemoteTerminal: s.cur.RemoteTerminal, RemotePorts: s.cur.RemotePorts, AutoUpdate: s.cur.AutoUpdate}
+	next := protocol.DeviceSettings{RemoteTerminal: s.cur.RemoteTerminal, RemotePorts: s.cur.RemotePorts, AutoUpdate: s.cur.AutoUpdate, Memory: s.cur.Memory}
 	host := map[protocol.AgentKind]bool{}
 	if change.HostExtensions != nil {
 		host = allOn(*change.HostExtensions)
@@ -146,6 +146,12 @@ func (s *Store) update(change protocol.DeviceSettings) (protocol.DeviceSettings,
 	}
 	if next.AutoUpdate != nil && *next.AutoUpdate {
 		next.AutoUpdate = nil
+	}
+	if change.Memory != nil {
+		next.Memory = change.Memory
+	}
+	if next.Memory != nil && *next.Memory {
+		next.Memory = nil
 	}
 	off := maps.Clone(s.cur.RelayProviders)
 	if off == nil {
@@ -213,6 +219,13 @@ func (s *Store) RemoteTerminal() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.cur.RemoteTerminal == nil || *s.cur.RemoteTerminal
+}
+
+// Memory says whether the owner's agents here remember with Rift's tools.
+func (s *Store) Memory() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cur.Memory == nil || *s.cur.Memory
 }
 
 // RemotePorts says whether other devices and the web may open pages served on this device.

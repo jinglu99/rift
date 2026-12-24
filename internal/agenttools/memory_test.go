@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"rift/internal/memory"
 	"rift/internal/policy"
 	"rift/internal/protocol"
 )
@@ -37,6 +38,14 @@ func TestMemoryTools(t *testing.T) {
 	for i, isErr := range []bool{false, true, true} {
 		if r := replies[i]["result"].(map[string]any); r["isError"] != isErr {
 			t.Errorf("reply %d: %v", i, r)
+		}
+	}
+
+	// agy is given no system prompt, so the tool it should start with says how to remember.
+	for only, told := range map[string]bool{"": false, EnvTools + "," + MemoryTools: true} {
+		_, described := toolNames(t, sessionWith(t, Tools{Memory: tools.Memory, Only: only}, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)[0])
+		if got := strings.Contains(described[SearchMemoryName], memory.Guide); got != told {
+			t.Errorf("only %q: the rules are in the description: %v", only, got)
 		}
 	}
 

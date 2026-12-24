@@ -681,6 +681,23 @@ func TestArgsToolsConfig(t *testing.T) {
 	}
 }
 
+func TestArgsRemember(t *testing.T) {
+	for _, file := range []string{"", "/d/agent-tools/t.md"} {
+		args := Args(agent.SessionSpec{SessionID: "a", Resume: true, Remember: file})
+		i := slices.Index(args, "--append-system-prompt-file")
+		if (i >= 0) != (file != "") || i >= 0 && args[i+1] != file {
+			t.Errorf("%q: args = %v", file, args)
+		}
+		var s map[string]any
+		if err := json.Unmarshal([]byte(args[slices.Index(args, "--settings")+1]), &s); err != nil {
+			t.Fatal(err)
+		}
+		if on, set := s["autoMemoryEnabled"]; set != (file != "") || set && on != false {
+			t.Errorf("%q: Claude's own memory = %v", file, s)
+		}
+	}
+}
+
 var tinyPNG = []byte{
 	0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
 	0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,

@@ -9,11 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"slices"
 	"strings"
 
+	"rift/internal/memory"
 	"rift/internal/protocol"
 )
 
@@ -61,7 +63,8 @@ var imageTool = map[string]any{
 
 const envToolDescription = "List the names of the credentials the user keeps in Rift, and how to run a command with one. Never shows a value."
 
-// list describes the offered tools. An agent given only list_env does not read instructions, so its description has them.
+// list describes the offered tools. An agent given only some is not given instructions either, so
+// the descriptions have them.
 func (t Tools) list(ctx context.Context) []map[string]any {
 	out := []map[string]any{}
 	if t.has(ToolName) {
@@ -80,9 +83,14 @@ func (t Tools) list(ctx context.Context) []map[string]any {
 		out = append(out, requestEnvTool)
 	}
 	for _, m := range memoryTools {
-		if t.has(m["name"].(string)) {
-			out = append(out, m)
+		if !t.has(m["name"].(string)) {
+			continue
 		}
+		if t.Only != "" && m["name"] == SearchMemoryName {
+			m = maps.Clone(m)
+			m["description"] = fmt.Sprintf("%s Call it once with an empty query before you start working, to see what there is.\n\n%s", m["description"], memory.Guide)
+		}
+		out = append(out, m)
 	}
 	return out
 }

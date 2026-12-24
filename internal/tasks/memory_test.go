@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -170,6 +171,65 @@ func toolArgs(t *testing.T, e *env, id string) string {
 		t.Fatal(err)
 	}
 	return strings.Join(cfg.MCPServers[agenttools.ServerName].Args, " ")
+}
+
+// told is what the agent process started last was given to read about memories; "" when nothing.
+func told(t *testing.T) string {
+	t.Helper()
+	lines := strings.Split(strings.TrimSpace(readFile(t, filepath.Join(os.Getenv("HOME"), ".fakeclaude", "argv.log"))), "\n")
+	_, after, ok := strings.Cut(lines[len(lines)-1], "--append-system-prompt-file ")
+	if !ok {
+		return ""
+	}
+	path, _, _ := strings.Cut(after, " ")
+	return readFile(t, path)
+}
+
+func TestAgentsStartKnowingWhatThereIs(t *testing.T) {
+	e := memoryEnv(t)
+	id := e.startIn(t, protocol.CreateTaskRequest{Workdir: e.workdir})
+	if s := told(t); !strings.Contains(s, "# Rift 记忆") || strings.Contains(s, "头一条") {
+		t.Fatalf("told %q", s)
+	}
+	e.remember(t, id, "头一条")
+	e.startIn(t, protocol.CreateTaskRequest{Workdir: e.workdir})
+	if s := told(t); !strings.Contains(s, "头一条") {
+		t.Errorf("a new task is told %q", s)
+	}
+	// riftd ends, and starts again: the task goes on with what there is then.
+	briefs := func() int {
+		left, _ := filepath.Glob(filepath.Join(e.opt.DataDir, "agent-tools", "*.md"))
+		return len(left)
+	}
+	e.remember(t, id, "第二条")
+	e.m.Close()
+	if n := briefs(); n != 0 {
+		t.Errorf("%d files with titles are left behind", n)
+	}
+	writeFile(t, filepath.Join(e.opt.DataDir, "agent-tools", id+".memory-1.md"), "riftd 被杀掉时留下的")
+	e.m = e.newManager(t)
+	if n := briefs(); n != 0 {
+		t.Errorf("%d files with titles survive a restart", n)
+	}
+	e.send(t, id, "继续")
+	e.wait(t, id, protocol.TaskIdle)
+	if s := told(t); !strings.Contains(s, "第二条") {
+		t.Errorf("a resumed task is told %q", s)
+	}
+}
+
+func TestMemorySwitchedOff(t *testing.T) {
+	e := memoryEnv(t)
+	e.opt.MemoryOn = func() bool { return false }
+	e.m.Close()
+	e.m = e.newManager(t)
+	id := e.startIn(t, protocol.CreateTaskRequest{Workdir: e.workdir})
+	if s := told(t); s != "" || strings.Contains(toolArgs(t, e, id), "--memory") {
+		t.Errorf("told %q, tools %s", s, toolArgs(t, e, id))
+	}
+	if _, err := e.memory(t, id, protocol.AgentMemoryRequest{Action: protocol.MemorySearch}); !errors.Is(err, ErrAgentToken) {
+		t.Errorf("its agent still remembers: %v", err)
+	}
 }
 
 func TestConversationKeepsNoMemoryText(t *testing.T) {
