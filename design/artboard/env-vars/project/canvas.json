@@ -86,6 +86,48 @@
       "w": 560,
       "h": 300,
       "title": "退出登录提示"
+    },
+    "req.dc.html": {
+      "x": 0,
+      "y": 3400,
+      "w": 760,
+      "h": 520,
+      "title": "桌面端：Agent 申请，你来填值"
+    },
+    "req-remote.dc.html": {
+      "x": 840,
+      "y": 3400,
+      "w": 760,
+      "h": 520,
+      "title": "桌面端：任务在 Astra 上"
+    },
+    "save.dc.html": {
+      "x": 0,
+      "y": 4000,
+      "w": 760,
+      "h": 400,
+      "title": "桌面端：Agent 保存已有的凭证"
+    },
+    "save-replace.dc.html": {
+      "x": 840,
+      "y": 4000,
+      "w": 760,
+      "h": 400,
+      "title": "桌面端：会替换现有的值"
+    },
+    "phone-req.dc.html": {
+      "x": 1680,
+      "y": 3400,
+      "w": 390,
+      "h": 760,
+      "title": "手机端：提醒到电脑上填"
+    },
+    "phone-save.dc.html": {
+      "x": 2150,
+      "y": 3400,
+      "w": 390,
+      "h": 760,
+      "title": "手机端：Agent 保存已有的凭证"
     }
   },
   "order": [
@@ -99,7 +141,13 @@
     "phone1.dc.html",
     "phone3.dc.html",
     "del.dc.html",
-    "logout.dc.html"
+    "logout.dc.html",
+    "req.dc.html",
+    "req-remote.dc.html",
+    "save.dc.html",
+    "save-replace.dc.html",
+    "phone-req.dc.html",
+    "phone-save.dc.html"
   ],
   "notes": {
     "s-list": {
@@ -138,6 +186,14 @@
       "y": 110,
       "w": 720,
       "text": "网页版用同样的列表，但只能看，没有添加、编辑、删除按钮。有意见直接在画板上评论。"
+    },
+    "s-agent": {
+      "kind": "section",
+      "x": -40,
+      "y": 3360,
+      "w": 2620,
+      "h": 1080,
+      "name": "Agent 申请变量、保存已有的凭证"
     }
   },
   "designSystems": []

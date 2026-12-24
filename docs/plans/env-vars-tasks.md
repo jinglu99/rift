@@ -320,6 +320,11 @@ const ListEnv = "mcp__rift__list_env" // internal/policy，自动放行
   - 集成 `TestVariableAddedMidTask`：任务运行后再加变量，`list_env` 能看到，`rift-env` 经批准能用；riftd 重启、任务恢复后也能用，但要重新批准。
 - [ ] **Step 3: 确认失败** · **Step 4: 实现** · **Step 5: 通过，提交** `feat(riftd): 告诉 Claude Code 和 agy 有哪些环境变量、怎么用`
 
+### Task 7b: Agent 申请变量、保存系统里已有的凭证（2026-12-24 追加）
+
+- [x] `request_env` 工具、`rift-env --set`、`PUT /v1/agent/env`、事件字段 `env_saves`，测试 `TestAgentAsksForAVariable`、`TestAgentSavesAVariable`、`TestEnvSets`、`TestSet`、`TestSaveFromAnAgent` 和 `TestRiftEnvEndToEnd`。
+- [x] 提交 `feat(riftd): Agent 可以申请环境变量，也可以把已有的凭证直接存进来`
+
 ### Task 8: 界面画板（负责人确认后才能做 Task 9、10）
 
 - [ ] **Step 1:** 用 Open Artifacts 建 `design/artboard/env-vars/`，画：设置里的列表（已就绪、等待送达、上线后删除、没有设备保存着值、需要更新 Rift、空状态）；添加和修改表单（设备勾选、短值提示、不要把凭证写进说明）；没有值的设备上的只读状态和“重新填写”；桌面端和手机端审批卡片（一个变量、三个变量、这台没有值）；退出登录提示。
@@ -333,6 +338,7 @@ const ListEnv = "mcp__rift__list_env" // internal/policy，自动放行
 **Interfaces — Produces:** `shared/envvars.ts`：`envVarStateText(v: EnvVarView, d: EnvVarDeviceState, name: (id: string) => string): string`、`checkEnvName(name: string): string`（和 Go 的规则、提示一致）、`isShortValue(value: string): boolean`；设置分类 `{ cat: 'envvars' }`，名称“环境变量”。
 
 - [ ] **Step 1: 写失败的测试**：vitest 覆盖上面三个函数（名字用例和 `TestCheckName` 相同）；e2e 覆盖添加、修改说明时不用重填值、改设备、删除确认、409 提示、保存后页面里搜不到值、审批卡片显示变量、退出登录提示数量、网页版只读。
+还要覆盖：Agent 申请时先保存再批准，保存失败不批准；任务在另一台设备上时等它就绪；保存类命令的卡片。
 - [ ] **Step 2: 确认单测失败** · **Step 3: 按确认的画板实现**。值输入框用密码框，保存或离开后清空，不写进 `localStorage`。
 - [ ] **Step 4:** `make check`，再 `make e2e-ci`；启动应用看过主要状态。**不能直接运行打包出来的 Rift**，会重启正在用的后台服务；用 `RIFT_APP_VARIANT=test`。
 - [ ] **Step 5: 提交** `feat(desktop): 设置里管理环境变量，审批卡片显示会用到的变量`
@@ -341,7 +347,7 @@ const ListEnv = "mcp__rift__list_env" // internal/policy，自动放行
 
 **Files:** Modify `mobile/src/components/approval-card.tsx`、`mobile/src/__tests__/task-detail.test.tsx`
 
-- [ ] **Step 1: 写失败的测试**：带 `env_vars` 时显示名字和说明；`has_value: false` 显示“这台设备没有这个值”；没有 `env_vars` 时和现在一样。
+- [ ] **Step 1: 写失败的测试**：带 `env_vars` 时显示名字和说明；`has_value: false` 显示“这台设备没有这个值”；没有 `env_vars` 时和现在一样；`env_saves` 显示会保存或替换；`request_env` 只能拒绝，并提示到电脑上填写。
 - [ ] **Step 2: 确认失败** · **Step 3: 按画板实现**，看过手机、折叠屏展开、平板三种宽度 · **Step 4:** `make mobile-check` · **Step 5: 提交** `feat(mobile): 审批卡片显示会用到的环境变量`
 
 ### Task 11: 文档、真实验证、合入
