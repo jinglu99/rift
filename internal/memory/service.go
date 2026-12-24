@@ -195,7 +195,7 @@ func (s *Service) check(m protocol.Memory, sure bool) error {
 	}
 	known, err := s.Known()
 	if err != nil {
-		return &Error{http.StatusConflict, "没有保存：暂时不能检查里面有没有环境变量的值"}
+		return &Error{http.StatusServiceUnavailable, "没有保存：暂时不能检查里面有没有环境变量的值"}
 	}
 	text := m.Title + "\n" + m.Summary + "\n" + m.Body
 	why := knownValue(text, known)
@@ -215,6 +215,12 @@ func (s *Service) write(ctx context.Context, m protocol.Memory, prev *protocol.M
 		var err error
 		if device, err = s.Store.LocalID(ctx); err != nil {
 			return m, err
+		}
+	}
+	// A task is named after what the user said first, which may hold anything, and the name goes where the memory goes.
+	if w.TaskTitle != "" {
+		if known, err := s.Known(); err != nil || Secret(w.TaskTitle, known) != "" {
+			w.TaskTitle = ""
 		}
 	}
 	m.TaskID, m.TaskTitle, m.UpdatedAt = w.TaskID, w.TaskTitle, s.Store.now().UTC().Format(timeFormat)
@@ -342,10 +348,29 @@ func randomID() string {
 	return hex.EncodeToString(b)
 }
 
-// Adopt gives a project's memories to the repository its folder has become part of.
+// Adopt gives a project's memories to the repository its folder has become part of. Where other devices share that, they
+// wait for Join: the user was told that they stay on this device.
 func (s *Service) Adopt(ctx context.Context, folder, repo string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	sh, err := s.Store.Share(ctx, repo)
+	if err != nil {
+		return err
+	}
+	if self := s.Self(); sh.active(self) && !sh.alone(self) {
+		return nil
+	}
+	return s.join(ctx, folder, repo)
+}
+
+// Join is Adopt once the user has seen where the memories go then.
+func (s *Service) Join(ctx context.Context, folder, repo string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.join(ctx, folder, repo)
+}
+
+func (s *Service) join(ctx context.Context, folder, repo string) error {
 	moved, err := s.Store.Rescope(ctx, folder, repo)
 	if moved {
 		s.touched(repo)

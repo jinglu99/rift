@@ -205,11 +205,14 @@ type MemoryDevice struct {
 type MemoryScopeView struct {
 	Scope string `json:"scope"`
 	// Name and Path are of the project here; both are empty when this device has none for the scope.
-	Name      string         `json:"name,omitempty"`
-	Path      string         `json:"path,omitempty"`
-	Count     int            `json:"count"`
-	Conflicts int            `json:"conflicts"`
-	Shareable bool           `json:"shareable"`
+	Name      string `json:"name,omitempty"`
+	Path      string `json:"path,omitempty"`
+	Count     int    `json:"count"`
+	Conflicts int    `json:"conflicts"`
+	Shareable bool   `json:"shareable"`
+	// JoinScope is set on what a folder remembered before it became part of a repository whose memories other devices
+	// share: the scope it goes to once the user agrees.
+	JoinScope string         `json:"join_scope,omitempty"`
 	Devices   []MemoryDevice `json:"devices"`
 }
 
@@ -219,6 +222,11 @@ type SetMemoryDevicesRequest struct {
 	Scope     string   `json:"scope"`
 	DeviceIDs []string `json:"device_ids"`
 	Agreed    []string `json:"agreed,omitempty"`
+}
+
+// JoinMemoryScopeRequest puts what the folder of Scope remembered into the scope of its project.
+type JoinMemoryScopeRequest struct {
+	Scope string `json:"scope"`
 }
 
 // SetMemoryDevicesResponse is the scope afterwards. With Unmerged, nothing was changed: the user has to agree first.

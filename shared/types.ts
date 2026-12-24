@@ -249,7 +249,13 @@ export type MemoryScopeView = {
   count: number;
   conflicts: number;
   shareable: boolean;
+  /** 文件夹配上仓库地址之前记的，用户同意后放进这个范围；那份已经和别的设备共享。 */
+  join_scope?: string;
   devices: MemoryDevice[];
+};
+
+export type JoinMemoryScopeRequest = {
+  scope: string;
 };
 
 export type SetMemoryDevicesRequest = {

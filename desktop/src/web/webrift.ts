@@ -299,6 +299,7 @@ export function createWebRift(d: WebDeps): Rift {
     replaceEnvVar: async () => noLocal,
     deleteEnvVar: async () => noLocal,
     envVarsSole: async () => noLocal,
+    joinMemoryScope: async () => noLocal,
     // The browser has no device of its own, so one is always named; which devices share is left to the desktop app.
     memoryScopes: (device) => call(device ? routes.memoryScopes(device) : null),
     setMemoryDevices: async () => noLocal,

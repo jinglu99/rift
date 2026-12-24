@@ -159,15 +159,18 @@ func (s *Service) Undo(ctx context.Context, id, want string) error {
 	if version(m) != want {
 		return errChanged
 	}
-	old, err := s.Store.Versions(ctx, id)
-	if err != nil {
-		return err
-	}
-	if !slices.ContainsFunc(old, func(v protocol.MemoryVersion) bool { return !v.Conflict }) {
+	if m.N == 1 {
 		_, err = s.erase(ctx, m, Writer{})
 		return err
 	}
-	_, err = s.restore(ctx, id, func(v protocol.MemoryVersion) bool { return !v.Conflict })
+	// The one it was written over, not one that came from elsewhere since.
+	_, err = s.restore(ctx, id, func(v protocol.MemoryVersion) bool {
+		sum := int64(0)
+		for _, n := range v.Memory.Clock {
+			sum += n
+		}
+		return sum == m.N-1 && v.Memory.Clock[m.By] == m.Clock[m.By]-1
+	})
 	return err
 }
 

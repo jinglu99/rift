@@ -635,6 +635,7 @@ func TestForwardableMemoryRoutes(t *testing.T) {
 		{http.MethodGet, "/v1/memory-scopes", true},
 		{http.MethodPut, "/v1/memory-scopes", false},
 		{http.MethodPost, "/v1/memory-sync", false},
+		{http.MethodPost, "/v1/memory-scopes/join", false},
 		{http.MethodPost, "/v1/agent/memories", false},
 		{http.MethodGet, "/v1/memories", true},
 		{http.MethodPost, "/v1/memories", true},

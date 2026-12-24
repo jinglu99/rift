@@ -68,13 +68,14 @@ func legacyFiles(dir string) []string {
 	return out
 }
 
-// LegacyPending is whether Claude Code has memories of the project at paths that the user has not decided about.
+// LegacyPending is whether Claude Code has memories of the project at paths, its own path first, that the user has not
+// decided about.
 func (s *Service) LegacyPending(ctx context.Context, paths []string) (bool, error) {
 	for _, dir := range s.legacyDirs(paths) {
 		if len(legacyFiles(dir)) == 0 {
 			continue
 		}
-		done, err := s.Store.LegacyDone(ctx, dir)
+		done, err := s.Store.LegacyDone(ctx, dir, paths[0])
 		if err != nil || !done {
 			return !done && err == nil, err
 		}
@@ -176,7 +177,7 @@ func (s *Service) Legacy(ctx context.Context, paths []string, project string) (p
 		for _, m := range ms {
 			out.Memories = append(out.Memories, m.LegacyMemory)
 		}
-		done, err := s.Store.LegacyDone(ctx, dir)
+		done, err := s.Store.LegacyDone(ctx, dir, paths[0])
 		if err != nil {
 			return out, err
 		}
@@ -221,7 +222,7 @@ func (s *Service) ImportLegacy(ctx context.Context, paths []string, project stri
 		}
 	}
 	for _, dir := range dirs {
-		if err := s.Store.SettleLegacy(ctx, dir); err != nil {
+		if err := s.Store.SettleLegacy(ctx, dir, paths[0]); err != nil {
 			return resp, err
 		}
 	}

@@ -46,7 +46,7 @@ var migrations = []string{
 		scope TEXT NOT NULL REFERENCES shares (scope) ON DELETE CASCADE, device_id TEXT NOT NULL, key_hash TEXT NOT NULL,
 		is_in INTEGER NOT NULL, n INTEGER NOT NULL, gone INTEGER NOT NULL, agreed TEXT NOT NULL,
 		PRIMARY KEY (scope, device_id));
-	CREATE TABLE legacy_done (dir TEXT PRIMARY KEY);
+	CREATE TABLE legacy_done (dir TEXT NOT NULL, project TEXT NOT NULL, PRIMARY KEY (dir, project));
 	CREATE TABLE local (id TEXT NOT NULL);
 	INSERT INTO local (id) VALUES ('local_' || lower(hex(randomblob(9))));`,
 }
@@ -381,17 +381,18 @@ func (s *Store) Everything(ctx context.Context, scope string) (map[string]protoc
 	return out, nil
 }
 
-// LegacyDone is whether the user has decided about what Claude Code keeps in dir.
-func (s *Store) LegacyDone(ctx context.Context, dir string) (bool, error) {
+// LegacyDone is whether the user has decided, for the project at a path, about what Claude Code keeps in dir: all projects
+// of a repository may find the same there.
+func (s *Store) LegacyDone(ctx context.Context, dir, project string) (bool, error) {
 	var done bool
-	if err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM legacy_done WHERE dir = ?)", dir).Scan(&done); err != nil {
+	if err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM legacy_done WHERE dir = ? AND project = ?)", dir, project).Scan(&done); err != nil {
 		return false, fmt.Errorf("read imported memories: %w", err)
 	}
 	return done, nil
 }
 
-func (s *Store) SettleLegacy(ctx context.Context, dir string) error {
-	if _, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO legacy_done (dir) VALUES (?)", dir); err != nil {
+func (s *Store) SettleLegacy(ctx context.Context, dir, project string) error {
+	if _, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO legacy_done (dir, project) VALUES (?, ?)", dir, project); err != nil {
 		return fmt.Errorf("note imported memories: %w", err)
 	}
 	return nil

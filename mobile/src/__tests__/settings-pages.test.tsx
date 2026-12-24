@@ -1352,3 +1352,26 @@ describe('what agents remember', () => {
     ]);
   });
 });
+
+it('says of a folder’s memories that they wait on their computer', async () => {
+  await openApp({
+    devices: [mbp],
+    url: '/settings/memory',
+    prep: (f) => {
+      f.reply('GET', at('nA', '/device-settings'), {});
+      f.reply('GET', at('nA', '/legacy-memories'), []);
+      f.reply('GET', at('nA', '/memory-scopes'), [
+        {
+          scope: 'dir:/code/app',
+          name: 'app',
+          count: 1,
+          conflicts: 0,
+          shareable: false,
+          join_scope: 'repo:example.com/a/app#',
+          devices: [{ device_id: 'nA', state: 'self' }],
+        },
+      ]);
+    },
+  });
+  expect(screen.getByText(/还没放进项目/)).toBeOnTheScreen();
+});

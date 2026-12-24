@@ -2,6 +2,7 @@ package memory
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -17,20 +18,29 @@ var (
 		`|\b[rs]k_live_[A-Za-z0-9]{16,}` +
 		`|\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`)
 
-	secretWords = `password|passwd|pwd|passphrase|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|密码|口令|密钥|令牌|凭证`
+	secretWords = `password|passwd|pwd|(?:\b|_)pass|passphrase|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credentials?|密码|口令|密钥|令牌|凭证`
+	// What may stand between such a word and the secret itself.
+	sets = "[\"']?" + `\s*(?:(?:是|为)\s*[:：=]?|\bis\b|:=|=|:|：)\s*` + "[\"']?"
 	// Each finds a place where a secret would stand; plausible decides whether the text there is one.
 	secretPlaces = []*regexp.Regexp{
-		regexp.MustCompile("(?i)(?:" + secretWords + ")[\"'`]?" + `\s*(?::=|=|:|：|是|为)\s*` + "[\"'`]?([^\\s\"'`，。；、]{8,})"),
-		regexp.MustCompile("(?i)--?(?:" + secretWords + ")\\s+[\"'`]?([^\\s\"'`，。；、]{8,})"),
-		regexp.MustCompile(`(?i)\b(?:bearer|basic)\s+([^\s"'` + "`" + `]{16,})`),
+		regexp.MustCompile("(?i)(?:" + secretWords + ")" + sets + `([^\s"'，。；、|]{8,})`),
+		regexp.MustCompile("(?i)--?(?:" + secretWords + `)\s+["']?([^\s"'，。；、|]{8,})`),
+		regexp.MustCompile(`(?i)\b(?:bearer|basic)\s+([^\s"'|]{16,})`),
 		regexp.MustCompile(`\b(sk-[A-Za-z0-9_-]{20,})`),
-		regexp.MustCompile(`://[^/\s:@]+:([^/\s@]{4,})@`),
 	}
-	passwordDigits = regexp.MustCompile("(?i)(?:password|passwd|pwd|密码|口令)[\"'`]?" + `\s*(?:=|:|：|是|为)\s*["']?\d{8,}`)
+	inAddress      = regexp.MustCompile(`://[^/\s:@]*:([^/\s@]{4,})@`)
+	passwordDigits = regexp.MustCompile("(?i)(?:password|passwd|pwd|密码|口令)" + sets + `\d{8,}`)
+	secretColumn   = regexp.MustCompile("(?i)" + secretWords)
 
 	placeholder = regexp.MustCompile(`(?i)^[$<{\[%*]|x{4,}|\*{3,}|\.{3}|^[~./]|your[_-]`)
+	sampleWord  = regexp.MustCompile(`(?i)^(?:password|passwd|pwd|pass|secret|token|user|test|example)$`)
 	algorithm   = regexp.MustCompile(`(?i)pbkdf2|sha-?\d|argon2|[bs]crypt|[hre]s256|ed25519|oauth2|base64|utf-?8`)
-	codeOrPath  = regexp.MustCompile(`[(\[]|/.*\.|^process\.|\.env\b|^os\.`)
+	codeOrPath  = regexp.MustCompile(`^[\w.]+\([^)]*\)?$|/.*\.|^process\.|\.env\b|^os\.`)
+	// Names of variables, which is what should stand there, and names made of words, as of models and resources.
+	variable = regexp.MustCompile(`^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$`)
+	wordName = regexp.MustCompile(`^(?:[a-z]+|[a-z0-9]{1,3})(?:[-_.](?:[a-z]+|[a-z0-9]{1,3}))+$`)
+	// Agents write Markdown, whose marks come between a word and what it is set to.
+	markdown = strings.NewReplacer("*", "", "`", "")
 )
 
 // Secret says why text should not be remembered, in words that do not repeat it; empty when nothing stands out. known
@@ -40,8 +50,17 @@ func Secret(text string, known map[string]string) (why string) {
 		return why
 	}
 	const found = "里面有像密码或密钥的内容。凭证请存成环境变量，记忆里只写变量名"
-	if secretFormats.MatchString(text) || passwordDigits.MatchString(text) {
+	if secretFormats.MatchString(text) {
 		return found
+	}
+	text = markdown.Replace(text)
+	if passwordDigits.MatchString(text) || inTable(text) {
+		return found
+	}
+	for _, m := range inAddress.FindAllStringSubmatch(text, -1) {
+		if !placeholder.MatchString(m[1]) && !sampleWord.MatchString(m[1]) {
+			return found
+		}
 	}
 	for _, place := range secretPlaces {
 		for _, m := range place.FindAllStringSubmatch(text, -1) {
@@ -51,6 +70,35 @@ func Secret(text string, known map[string]string) (why string) {
 		}
 	}
 	return ""
+}
+
+// inTable looks for a secret in a Markdown table: beside a cell that names it, or below in the same column.
+func inTable(text string) bool {
+	var columns []int
+	for line := range strings.Lines(text) {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "|") {
+			columns = nil
+			continue
+		}
+		cells := strings.Split(strings.Trim(line, "|"), "|")
+		for i, c := range cells {
+			c = strings.TrimSpace(c)
+			named := i > 0 && secretColumn.MatchString(cells[i-1]) || slices.Contains(columns, i)
+			if named && len(c) >= 8 && !strings.ContainsAny(c, " \t") && plausible(c) {
+				return true
+			}
+		}
+		if columns == nil {
+			columns = []int{}
+			for i, c := range cells {
+				if secretColumn.MatchString(c) {
+					columns = append(columns, i)
+				}
+			}
+		}
+	}
+	return false
 }
 
 func knownValue(text string, known map[string]string) (why string) {
@@ -64,7 +112,7 @@ func knownValue(text string, known map[string]string) (why string) {
 
 // plausible tells a password or key from the words, names and paths that stand in the same places.
 func plausible(s string) bool {
-	if placeholder.MatchString(s) || algorithm.MatchString(s) || codeOrPath.MatchString(s) {
+	if placeholder.MatchString(s) || algorithm.MatchString(s) || codeOrPath.MatchString(s) || variable.MatchString(s) || wordName.MatchString(s) {
 		return false
 	}
 	letter, digit := false, false

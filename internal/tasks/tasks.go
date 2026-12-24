@@ -202,6 +202,8 @@ type task struct {
 	remembers bool
 	// keepsOwnMemory is set when it was not because Claude Code has memories of its own to decide about.
 	keepsOwnMemory bool
+	// memoryMissing is set when the agent started without the memories there are.
+	memoryMissing bool
 	// firstPrompt and firstAttachments hold the first message while it waits for the init script.
 	firstPending     bool
 	firstPrompt      string
@@ -752,7 +754,7 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 	snap := t.t
 	m.broadcast(Notice{Task: &snap})
 	m.noteSkipped(ctx, t, spec.Extensions)
-	m.noteLegacy(ctx, t)
+	m.noteMemory(ctx, t, true)
 	m.attach(t, sess, release)
 	if err := m.send(ctx, t, prompt, refs); err != nil {
 		return protocol.Task{}, err
@@ -917,9 +919,7 @@ func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Sessio
 	}
 	t.forking = from != ""
 	m.noteSkipped(ctx, t, spec.Extensions)
-	if !resume {
-		m.noteLegacy(ctx, t)
-	}
+	m.noteMemory(ctx, t, !resume)
 	if adoptSessionID(t, sess) || spec.AgentHome != home {
 		if err := m.saveTask(ctx, t); err != nil {
 			_ = sess.Close()

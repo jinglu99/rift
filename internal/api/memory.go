@@ -59,6 +59,11 @@ func (s Services) mountMemories(mux *http.ServeMux) {
 			return v, err
 		}))
 	}
+	if !s.Remote {
+		mux.Handle("POST /v1/memory-scopes/join", owned(func(r *http.Request, req protocol.JoinMemoryScopeRequest) (any, error) {
+			return struct{}{}, s.Tasks.JoinMemoryScope(r.Context(), req.Scope)
+		}))
+	}
 	get := func(do func(*http.Request) (any, error)) http.Handler {
 		return ownerGuard(memoryOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
 			v, err := do(r)

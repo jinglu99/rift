@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  agreedTo,
   difference,
   legacyLeft,
   legacyPicked,
@@ -18,6 +19,7 @@ import type {
   Event,
   LegacyProject,
   Memory,
+  MemoryDevice,
   MemoryDeviceState,
   MemoryNote,
   MemoryScopeView,
@@ -107,6 +109,12 @@ describe('memory settings', () => {
       name,
     );
     expect(none.body.join('')).toMatch(/aditi 已经和别的设备共享.*Astra/);
+    // Agreeing covers what was said, a device without a name too.
+    const all = [{ device_id: 'b', state: 'unmerged', others: ['c', 'x'] }];
+    expect(agreedTo(all as MemoryDevice[])).toEqual(['b', 'c', 'x']);
+    expect(
+      mergeText(view(), all as MemoryDevice[], name).body.join(''),
+    ).toContain('Astra、另一台设备');
   });
 
   it('says when, where and in which task a memory was written', () => {

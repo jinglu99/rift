@@ -118,6 +118,8 @@ const rift: Rift = {
   deleteEnvVar: (id, revision) =>
     ipcRenderer.invoke('riftd:delete-env-var', id, revision),
   envVarsSole: () => ipcRenderer.invoke('riftd:env-vars-sole'),
+  joinMemoryScope: (scope) =>
+    ipcRenderer.invoke('riftd:join-memory-scope', scope),
   memoryScopes: (device) => ipcRenderer.invoke('riftd:memory-scopes', device),
   setMemoryDevices: (req) =>
     ipcRenderer.invoke('riftd:set-memory-devices', req),

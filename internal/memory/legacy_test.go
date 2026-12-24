@@ -160,3 +160,25 @@ func TestLegacySkippedOrAbsent(t *testing.T) {
 		t.Error("the next account is not asked")
 	}
 }
+
+// Two projects of one repository both have what Claude Code filed under the repository: each decides for itself.
+func TestProjectsOfOneRepositoryDecideApart(t *testing.T) {
+	ctx := context.Background()
+	home := t.TempDir()
+	claudeMemory(t, home, "-mono", map[string]string{"a.md": "---\nname: 旧的\n---\n正文"})
+	s := newService(t)
+	s.Home = home
+	one, two := []string{"/mono/a", "/mono"}, []string{"/mono/b", "/mono"}
+	if _, err := s.ImportLegacy(ctx, one, projA, []string{"a.md"}); err != nil {
+		t.Fatal(err)
+	}
+	if pending, _ := s.LegacyPending(ctx, one); pending {
+		t.Error("the first is asked again")
+	}
+	if pending, _ := s.LegacyPending(ctx, two); !pending {
+		t.Error("the second lost its old memories without being asked")
+	}
+	if l, _ := s.Legacy(ctx, two, projB); l.Done {
+		t.Error("the settings do not offer them")
+	}
+}

@@ -22,6 +22,8 @@ type Memory interface {
 	Agent(ctx context.Context, project string, req protocol.AgentMemoryRequest, w memory.Writer) (text string, note *protocol.MemoryNote, err error)
 	// Adopt gives what a folder remembered to the repository it has become part of.
 	Adopt(ctx context.Context, folder, repo string) error
+	// Join is Adopt also where other devices share the repository's: the user has seen where the memories go.
+	Join(ctx context.Context, folder, repo string) error
 	// Brief is what an agent in project is told at its start.
 	Brief(ctx context.Context, project string) (string, error)
 	Scope(ctx context.Context, scope string) (protocol.MemoryScopeView, error)
@@ -130,9 +132,13 @@ func (m *Manager) legacyPaths(ctx context.Context, dir string) []string {
 	return paths
 }
 
-// noteLegacy tells the user, in a new task, why its agent does not share its memories yet. Caller holds t.mu.
-func (m *Manager) noteLegacy(ctx context.Context, t *task) {
-	if t.keepsOwnMemory {
+// noteMemory tells the user what the agent just started does not know: each time that its memories could not be loaded,
+// and in a new task that it goes on with its own. Caller holds t.mu.
+func (m *Manager) noteMemory(ctx context.Context, t *task, fresh bool) {
+	if t.memoryMissing {
+		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventNotice, Text: "这次没有加载记忆，Agent 可能不知道以前记下的内容"})
+	}
+	if t.keepsOwnMemory && fresh {
 		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventLegacyMemory,
 			Text: "这个项目有 Claude Code 以前记下的内容，这个任务先用它自己的记忆。"})
 	}
@@ -170,11 +176,39 @@ func (m *Manager) MemoryScopes(ctx context.Context) ([]protocol.MemoryScopeView,
 		}
 	}
 	for _, scope := range rest {
-		if err := add(scope, protocol.Project{}); err != nil {
+		before := len(out)
+		p, into := folderProject(projects, scope)
+		if err := add(scope, p.Project); err != nil {
 			return nil, err
+		}
+		if into && len(out) > before {
+			out[before].JoinScope = p.scope
 		}
 	}
 	return out, nil
+}
+
+// folderProject is the project here whose folder scope is, if that has become part of a repository since.
+func folderProject(projects []memoryProject, scope string) (memoryProject, bool) {
+	for _, p := range projects {
+		if scope == memory.FolderScope(p.Path) && p.scope != scope {
+			return p, true
+		}
+	}
+	return memoryProject{}, false
+}
+
+// JoinMemoryScope puts what a project's folder remembered into the scope of its repository.
+func (m *Manager) JoinMemoryScope(ctx context.Context, scope string) error {
+	projects, err := m.memoryProjects(ctx)
+	if err != nil {
+		return err
+	}
+	p, ok := folderProject(projects, scope)
+	if !ok {
+		return workdirs.ErrNotProject
+	}
+	return m.opt.Memory.Join(ctx, scope, p.scope)
 }
 
 // NamedMemoryScope adds the project v is about, if there is one here.
@@ -274,6 +308,7 @@ const briefFiles = "*.memory-*.md"
 // offerMemory tells the agent how to remember and what there is; the returned release also removes the file that says
 // it. An agent must start without, too. Caller holds t.mu.
 func (m *Manager) offerMemory(ctx context.Context, t *task, spec *agent.SessionSpec, release func()) func() {
+	t.memoryMissing = false
 	if !t.remembers || spec.ToolsConfig == "" {
 		return release
 	}
@@ -281,20 +316,24 @@ func (m *Manager) offerMemory(ctx context.Context, t *task, spec *agent.SessionS
 	project, err := m.memoryProject(t)(ctx)
 	if err != nil {
 		log.Printf("task %s: starts without its project's memories: %v", t.t.ID, err)
+		t.memoryMissing = true
 	}
 	text, err := m.opt.Memory.Brief(ctx, project)
 	if err != nil {
 		log.Printf("task %s: starts without memories: %v", t.t.ID, err)
+		t.memoryMissing = true
 		return release
 	}
 	f, err := os.CreateTemp(filepath.Dir(spec.ToolsConfig), strings.Replace(briefFiles, "*", t.t.ID, 1))
 	if err != nil {
 		log.Printf("task %s: starts without memories: %v", t.t.ID, err)
+		t.memoryMissing = true
 		return release
 	}
 	_, err = f.WriteString(text)
 	if err := errors.Join(err, f.Close()); err != nil {
 		log.Printf("task %s: starts without memories: %v", t.t.ID, err)
+		t.memoryMissing = true
 		_ = os.Remove(f.Name())
 		return release
 	}

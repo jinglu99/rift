@@ -494,6 +494,9 @@ app.whenReady().then(() => {
     call(routes.deleteEnvVar(id, revision)),
   );
   ipcMain.handle('riftd:env-vars-sole', () => call(routes.envVarsSole()));
+  ipcMain.handle('riftd:join-memory-scope', (_e, scope: string) =>
+    call(routes.joinMemoryScope(scope)),
+  );
   ipcMain.handle('riftd:memory-scopes', (_e, device: string) =>
     call(routes.memoryScopes(device)),
   );

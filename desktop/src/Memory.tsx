@@ -7,6 +7,7 @@ import {
 } from 'react';
 import type { EnvDevice } from '../../shared/envvars';
 import {
+  agreedTo,
   difference,
   legacyLeft,
   legacyPicked,
@@ -108,7 +109,11 @@ function Dots({ v, rows }: { v: MemoryScopeView; rows: EnvDevice[] }) {
           </span>
         );
       })}
-      {!v.shareable && <em>没有仓库地址，只能留在这台</em>}
+      {v.join_scope ? (
+        <em>还没放进项目，只在这台</em>
+      ) : (
+        !v.shareable && <em>没有仓库地址，只能留在这台</em>
+      )}
     </span>
   );
 }
@@ -350,7 +355,11 @@ function MemoryList({ at, devices, onGo }: PageProps) {
           </div>
         </>
       )}
-      {web && <div className="gh-note">保存到哪些设备，请在桌面端设置。</div>}
+      {web && (
+        <div className="gh-note">
+          保存到哪些设备，请在桌面端设置。在网页版里看记忆时，内容和对话一样会经过服务端。
+        </div>
+      )}
     </section>
   );
 }
@@ -373,12 +382,12 @@ function ShareDevices(props: {
   const [error, setError] = useState('');
   const picked = pickedDevices(v);
   const self = rows.find(isSelf)?.id ?? '';
-  const pick = async (ids: string[], merge: boolean) => {
+  const pick = async (ids: string[], agreed: string[] = []) => {
     setBusy(true);
     const r = await window.rift.setMemoryDevices({
       scope: v.scope,
       device_ids: ids,
-      merge,
+      agreed,
     });
     setBusy(false);
     setError(r.ok ? '' : r.error);
@@ -407,12 +416,8 @@ function ShareDevices(props: {
         }}
         onToggle={(id, on) => {
           setError('');
-          if (on) void pick([...picked, id], false);
-          else if (id !== self)
-            void pick(
-              picked.filter((x) => x !== id),
-              false,
-            );
+          if (on) void pick([...picked, id]);
+          else if (id !== self) void pick(picked.filter((x) => x !== id));
           else if (stay.length === 0)
             setError(
               '至少要留一台设备。要换到别的设备，先勾选它，等它同步好。',
@@ -437,7 +442,7 @@ function ShareDevices(props: {
         </div>
       )}
       <div className="gh-note">
-        勾选的设备各存一份，改动互相同步。内容经服务端中转时是加密的，服务端看不到。
+        勾选的设备各存一份，改动互相同步。内容经服务端中转时是加密的，服务端看不到。设备丢了的话，它上面已有的内容没法远程删除。
       </div>
       {merging && text && (
         <ConfirmDialog
@@ -449,7 +454,7 @@ function ShareDevices(props: {
           ))}
           confirmLabel="合并"
           disabled={busy}
-          onConfirm={() => void pick(merging.ids, true)}
+          onConfirm={() => void pick(merging.ids, agreedTo(merging.unmerged))}
           onCancel={() => setMerging(null)}
         />
       )}
@@ -461,14 +466,52 @@ function ShareDevices(props: {
           confirmLabel="移除"
           onConfirm={() => {
             setLeaving(false);
-            void pick(
-              picked.filter((x) => x !== self),
-              false,
-            );
+            void pick(picked.filter((x) => x !== self));
           }}
           onCancel={() => setLeaving(false)}
         />
       )}
+    </>
+  );
+}
+
+// JoinProject is for what a folder remembered before it had a repository, whose own memories other devices share.
+function JoinProject(props: {
+  v: MemoryScopeView;
+  into?: MemoryScopeView;
+  nameOf: (id: string) => string;
+  here: boolean;
+  onJoined: () => void;
+}) {
+  const { v, into } = props;
+  const [error, setError] = useState('');
+  const others = (into?.devices ?? [])
+    .filter((d) => d.state !== 'self' && d.state !== 'removing')
+    .map((d) => props.nameOf(d.device_id) || '另一台设备');
+  const join = async () => {
+    const r = await window.rift.joinMemoryScope(v.scope);
+    if (r.ok) props.onJoined();
+    else setError(r.error);
+  };
+  return (
+    <>
+      <div className="pv-banner mm-banner" role="note">
+        <Icon name="info" size={15} />
+        <div>
+          这些是 {scopeName(v)} 配上仓库地址之前记的，现在只在这台设备上，Agent
+          还看不到。放进项目后，
+          {others.length > 0
+            ? `会同步到 ${others.join('、')}。`
+            : '就能接着用。'}
+          {!props.here && '请到这台设备的桌面端操作。'}
+        </div>
+        {props.here && (
+          <button className="btn secondary" onClick={() => void join()}>
+            放进项目
+          </button>
+        )}
+      </div>
+      <Err text={error} />
     </>
   );
 }
@@ -509,7 +552,16 @@ function ScopePage({ at, devices, now, onGo }: PageProps) {
           onChanged={() => void reload()}
         />
       )}
-      {v && !v.shareable && (
+      {v?.join_scope && (
+        <JoinProject
+          v={v}
+          into={scopes.data.find((x) => x.scope === v.join_scope)}
+          nameOf={nameOf}
+          here={!isWeb() && !on}
+          onJoined={() => onGo({ on, scope: v.join_scope })}
+        />
+      )}
+      {v && !v.shareable && !v.join_scope && (
         <div className="gh-note mm-first">
           这个项目没有 git
           仓库地址，认不出别的设备上哪个文件夹是同一个项目，所以记忆只留在这台设备。
@@ -620,6 +672,7 @@ function MemoryPage({ at, devices, now, onGo }: PageProps) {
   const scope = at.scope ?? '';
   const [m, setM] = useState<Memory | null>(null);
   const [old, setOld] = useState<MemoryVersion[]>([]);
+  const [typing, setTyping] = useState(false);
   const [error, setError] = useState('');
   const load = useCallback(async () => {
     if (id === 'new') return;
@@ -638,13 +691,15 @@ function MemoryPage({ at, devices, now, onGo }: PageProps) {
   const nameOf = nameIn(devices);
   const act = async (r: Promise<Reply<unknown>>) => {
     const done = await r;
-    if (!done.ok) return setError(done.error);
-    setError('');
-    await load();
+    setError(done.ok ? '' : done.error);
+    if (done.ok) await load();
+    return done.ok;
   };
   if (error && !m) return <Err text={error} />;
   if (id !== 'new' && !m) return null;
-  const rival = m?.conflict ? old.find((v) => v.conflict) : undefined;
+  // Whoever is writing goes on with that; what came in between is settled afterwards.
+  const rival =
+    m?.conflict && !typing ? old.find((v) => v.conflict) : undefined;
   if (m && rival) {
     const [mine, theirs] = difference(m.body, rival.memory.body);
     const at = (x: Memory) => memoryBy(x, nameOf, now);
@@ -694,7 +749,10 @@ function MemoryPage({ at, devices, now, onGo }: PageProps) {
         m={m ?? undefined}
         on={on}
         scope={scope}
-        onChanged={load}
+        onChanged={() => {
+          setTyping(true);
+          return load();
+        }}
         onDone={back}
       />
       {old.length > 0 && (
@@ -702,7 +760,9 @@ function MemoryPage({ at, devices, now, onGo }: PageProps) {
           old={old}
           say={(x) => memoryBy(x, nameOf, now)}
           onRestore={(version) =>
-            void act(window.rift.restoreMemory(on, id, version)).then(back)
+            void act(window.rift.restoreMemory(on, id, version)).then(
+              (done) => done && back(),
+            )
           }
         />
       )}

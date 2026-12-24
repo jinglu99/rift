@@ -218,6 +218,7 @@ export type Rift = {
   replaceEnvVar(id: string, req: SaveEnvVarRequest): Promise<Reply<EnvVarView>>;
   deleteEnvVar(id: string, revision: number): Promise<Reply<unknown>>;
   envVarsSole(): Promise<Reply<EnvVarsSole>>;
+  joinMemoryScope(scope: string): Promise<Reply<unknown>>;
   // What agents remember, as that device has it; '' is this device. Which devices share it is settled on this one.
   memoryScopes(device: string): Promise<Reply<MemoryScopeView[]>>;
   setMemoryDevices(

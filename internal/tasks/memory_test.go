@@ -364,3 +364,60 @@ func TestUndoIsNotedInItsConversation(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// unreadable cannot say what there is.
+type unreadable struct{ Memory }
+
+func (unreadable) Brief(context.Context, string) (string, error) { return "", errors.New("disk") }
+
+func TestStartingWithoutMemoriesIsSaid(t *testing.T) {
+	e := memoryEnv(t)
+	e.opt.Memory = unreadable{e.opt.Memory}
+	e.m.Close()
+	e.m = e.newManager(t)
+	id := e.startIn(t, protocol.CreateTaskRequest{Workdir: e.workdir})
+	if said := find(e.events(t, id), protocol.EventNotice); len(said) != 1 || !strings.Contains(said[0].Text, "没有加载记忆") {
+		t.Errorf("notices %+v", said)
+	}
+}
+
+// waiting is a repository whose memories other devices share, so a folder's own wait for the user.
+type waiting struct{ Memory }
+
+func (waiting) Adopt(context.Context, string, string) error { return nil }
+
+func TestFolderMemoriesAreOfferedToTheProject(t *testing.T) {
+	e := memoryEnv(t)
+	ctx := context.Background()
+	dir := e.project(t, "young", "")
+	id := e.startIn(t, protocol.CreateTaskRequest{Workdir: dir})
+	e.remember(t, id, "早先记的")
+	setRemote(t, dir, "https://example.com/a/young.git")
+	e.opt.Memory = waiting{e.opt.Memory}
+	e.m.Close()
+	e.m = e.newManager(t)
+	list, err := e.m.MemoryScopes(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var folder protocol.MemoryScopeView
+	for _, v := range list {
+		if v.JoinScope != "" {
+			folder = v
+		}
+	}
+	if folder.Name != "young" || folder.Count != 1 || folder.JoinScope != "repo:example.com/a/young#" {
+		t.Fatalf("offered %+v in %+v", folder, list)
+	}
+	if err := e.m.JoinMemoryScope(ctx, "dir:/etc"); err == nil {
+		t.Error("joined a folder that is no project")
+	}
+	if err := e.m.JoinMemoryScope(ctx, folder.Scope); err != nil {
+		t.Fatal(err)
+	}
+	e.send(t, id, "继续")
+	e.wait(t, id, protocol.TaskIdle)
+	if !e.recalls(t, id, "早先记的") {
+		t.Error("the project does not have it afterwards")
+	}
+}

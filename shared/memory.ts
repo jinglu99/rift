@@ -84,8 +84,9 @@ const listed = (names: string[]) => names.join('、');
 export function mergeText(
   v: MemoryScopeView,
   unmerged: MemoryDevice[],
-  nameOf: (id: string) => string,
+  known: (id: string) => string,
 ): { title: string; body: string[] } {
+  const nameOf = (id: string) => known(id) || '另一台设备';
   const names = unmerged.map((d) => nameOf(d.device_id));
   const total = unmerged.reduce((n, d) => n + (d.count ?? 0), v.count);
   const theirs = unmerged
@@ -102,6 +103,11 @@ export function mergeText(
   ];
   return { title: `和 ${listed(names)} 上的记忆合并？`, body };
 }
+
+// agreedTo are the devices the user has seen in mergeText: agreeing covers these and no other.
+export const agreedTo = (unmerged: MemoryDevice[]) => [
+  ...new Set(unmerged.flatMap((d) => [d.device_id, ...(d.others ?? [])])),
+];
 
 // memoryBy is when and where a memory was last written.
 export function memoryBy(

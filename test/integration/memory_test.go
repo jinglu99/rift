@@ -184,9 +184,9 @@ func (a *envAccount) remembers(r *riftd) string {
 	return strings.Join(out, " ")
 }
 
-func (a *envAccount) shareMemory(on *riftd, merge bool, devices ...*riftd) protocol.SetMemoryDevicesResponse {
+func (a *envAccount) shareMemory(on *riftd, devices ...*riftd) protocol.SetMemoryDevicesResponse {
 	a.t.Helper()
-	req := protocol.SetMemoryDevicesRequest{Scope: appScope, Merge: merge}
+	req := protocol.SetMemoryDevicesRequest{Scope: appScope}
 	for _, d := range devices {
 		req.DeviceIDs = append(req.DeviceIDs, a.id[d])
 	}
@@ -223,7 +223,7 @@ func TestMemoriesFollowTheirDevices(t *testing.T) {
 	if got := a.remembers(a.box); got != "" {
 		t.Fatalf("box knows %q before it was picked", got)
 	}
-	a.shareMemory(a.desk, false, a.desk, a.box)
+	a.shareMemory(a.desk, a.desk, a.box)
 	eventually(t, "box knows what desk does", func() bool { return a.remembers(a.box) == "fact-one" })
 	if said, _ := box.call("read_memory", `{"id":"`+first+`"}`); !strings.Contains(said, "body-of-fact-one") {
 		t.Errorf("an agent on box reads %s", said)
@@ -238,7 +238,7 @@ func TestMemoriesFollowTheirDevices(t *testing.T) {
 	})
 
 	// desk is off while box forgets one, and rack, which has no such project, carries it on.
-	a.shareMemory(a.desk, false, a.desk, a.box, a.rack)
+	a.shareMemory(a.desk, a.desk, a.box, a.rack)
 	eventually(t, "rack keeps them too", func() bool { return a.remembers(a.rack) == "fact-one fact-two" })
 	a.desk.kill()
 	if said, _ := box.call("delete_memory", `{"id":"`+first+`"}`); !strings.Contains(said, "已删除") {
@@ -257,7 +257,7 @@ func TestMemoriesFollowTheirDevices(t *testing.T) {
 	}
 	save(box, "fact-three")
 	a.desk.start()
-	a.shareMemory(a.desk, false, a.desk)
+	a.shareMemory(a.desk, a.desk)
 	eventually(t, "desk has what only box knew", func() bool { return a.remembers(a.desk) == "fact-three fact-two" })
 	eventually(t, "box dropped them", func() bool { return a.remembers(a.box) == "" })
 

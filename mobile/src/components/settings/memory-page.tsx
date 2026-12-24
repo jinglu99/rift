@@ -24,8 +24,8 @@ import type {
   MemoryScopeView,
   MemoryVersion,
 } from '@shared/types';
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/button';
@@ -57,6 +57,7 @@ const nameIn = (devices: Device[] | null) => (id: string) =>
 
 // where is one line for the devices that share a scope and how far each is.
 function where(v: MemoryScopeView, devices: Device[] | null): string {
+  if (v.join_scope) return '还没放进项目，只在那台设备上，请到它的桌面端操作';
   const rows = memoryRows(devices ?? []);
   return v.devices
     .map((d) => {
@@ -105,10 +106,10 @@ function Scopes({ on, devices }: { on: string; devices: Device[] | null }) {
     refreshEvery,
   );
   const settings = useRead<DeviceSettings>(routes.deviceSettings(on));
-  const legacy = useRead<LegacyProject[]>(
-    routes.legacyMemories(on),
-    refreshEvery,
-  );
+  const legacy = useRead<LegacyProject[]>(routes.legacyMemories(on));
+  // Read when the page is looked at, not all the time: the device goes through all its projects for it.
+  const { reload } = legacy;
+  useFocusEffect(useCallback(() => void reload(), [reload]));
   const [error, setError] = useState('');
   const save = async (memory: boolean) => {
     const r = await ask<DeviceSettings>(

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"testing"
+	"time"
 
 	"rift/internal/protocol"
 )
@@ -167,4 +168,91 @@ func TestNewProjectsStartWithTheUsualDevices(t *testing.T) {
 	if s := l.state("c", "b").State; s != protocol.MemoryDeviceUnmerged || l.heard("c", "body-of-b") {
 		t.Errorf("b has its own: state %s", s)
 	}
+}
+
+// The version before is gone: taking the change back must not take the memory with it, nor claim to have worked.
+func TestUndoAfterTheOldTextIsGone(t *testing.T) {
+	ctx := context.Background()
+	for _, change := range []protocol.MemoryAction{protocol.MemorySave, protocol.MemoryDelete} {
+		s := newService(t)
+		now := time.Now()
+		s.Store.now = func() time.Time { return now }
+		a := caller{t, s, projA}
+		made := a.save("project", "起初", "一")
+		m, _ := s.Store.Get(ctx, made.ID)
+		_, note := a.do(protocol.AgentMemoryRequest{Action: change, ID: m.ID, Version: version(m), Title: "改过", Body: "二"})
+		now = now.Add(keepFor + time.Hour)
+		a.save("project", "别的", "") // cleans up
+		wantStatus(t, string(change), s.Undo(ctx, note.ID, note.Version), http.StatusNotFound)
+		if after, _ := s.Store.Get(ctx, m.ID); version(after) != note.Version {
+			t.Errorf("%s: it changed all the same: %+v", change, after)
+		}
+	}
+}
+
+func TestUndoGoesBackToWhatTheAgentChanged(t *testing.T) {
+	ctx := context.Background()
+	l := newLan(t, "a", "b")
+	note := l.at("a").save("project", "起初", "")
+	l.share("a", "a", "b")
+	l.settle()
+	l.online("b", false)
+	l.at("b").edit(note, "乙改的")
+	l.at("a").edit(note, "甲改一")
+	m, _ := l.devs["a"].Store.Get(ctx, note.ID)
+	_, last := l.at("a").do(protocol.AgentMemoryRequest{Action: protocol.MemorySave, ID: m.ID, Version: version(m), Title: "甲改二"})
+	l.online("b", true)
+	l.settle()
+	s := l.devs["a"]
+	if err := s.KeepCurrent(ctx, note.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Undo(ctx, note.ID, last.Version); err != nil {
+		t.Fatal(err)
+	}
+	l.want("a", "甲改一")
+}
+
+func TestTaskTitlesHoldNoSecret(t *testing.T) {
+	ctx := context.Background()
+	s := newService(t)
+	for title, want := range map[string]string{
+		"密码是 " + "Qw3rty-2026，帮我登录": "",
+		"用 blue-horse-battery 连一下":  "",
+		"修登录":                       "修登录",
+	} {
+		_, note, err := s.Agent(ctx, projA, protocol.AgentMemoryRequest{Action: protocol.MemorySave, Scope: "project", Title: "x"}, Writer{TaskID: "t", TaskTitle: title})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m, _ := s.Store.Get(ctx, note.ID); m.TaskTitle != want || m.TaskID != "t" {
+			t.Errorf("%q is kept as %q", title, m.TaskTitle)
+		}
+	}
+}
+
+// What a folder remembered before it was part of a repository was said to stay on its device.
+func TestAFoldersMemoriesWaitForTheUserWhereOthersShare(t *testing.T) {
+	ctx := context.Background()
+	l := newLan(t, "a", "b")
+	folder := FolderScope("/x")
+	if _, err := l.devs["a"].Save(ctx, protocol.SaveMemoryRequest{Scope: folder, Title: "只在这台"}); err != nil {
+		t.Fatal(err)
+	}
+	l.share("a", "a", "b")
+	l.settle()
+	if err := l.devs["a"].Adopt(ctx, folder, projA); err != nil {
+		t.Fatal(err)
+	}
+	l.settle()
+	l.want("a", "")
+	if l.heard("b", "只在这台") {
+		t.Error("it went to b without a word")
+	}
+	if err := l.devs["a"].Join(ctx, folder, projA); err != nil {
+		t.Fatal(err)
+	}
+	l.settle()
+	l.want("a", "只在这台")
+	l.want("b", "只在这台")
 }
