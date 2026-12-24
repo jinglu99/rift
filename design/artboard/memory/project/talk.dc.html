@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>对话里：记住、更新、删除，都能撤销（最后一条是撤销后）</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pages/tokens.css">
+<link rel="stylesheet" href="./pages/desktop.css">
+<link rel="stylesheet" href="./pages/providers.css">
+<link rel="stylesheet" href="./pages/env.css">
+<link rel="stylesheet" href="./pages/memory.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="talkw" style="width:760px;height:400px">
+<div class="me">以后重启服务这种步骤别自己跑，给我命令就行，不然对话会断。</div>
+<div class="memo"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg><span>记住了</span><b>重启服务的命令交给用户执行</b><button>撤销</button></div>
+<div class="say">好的。命令准备好了，在系统终端里运行：<code>launchctl kickstart -k gui/501/dev.rift.riftd</code></div>
+<div class="me">对了，发版前要先更新服务端。</div>
+<div class="memo"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg><span>更新了记忆</span><b>发布流程</b><button>撤销</button></div>
+<div class="say">记下了，之后会先更新服务端，再更新各台设备。</div>
+<div class="me">测试 Mac 那条忘掉吧，现在有两台了。</div>
+<div class="memo"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg><span>删除了记忆</span><b>测试 Mac 同一时刻只能跑一轮</b><span>· 已撤销</span></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":760,"height":400}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

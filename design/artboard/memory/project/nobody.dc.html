@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>没有别的设备在线时</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pages/tokens.css">
+<link rel="stylesheet" href="./pages/desktop.css">
+<link rel="stylesheet" href="./pages/providers.css">
+<link rel="stylesheet" href="./pages/env.css">
+<link rel="stylesheet" href="./pages/memory.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="stage" style="width:560px;height:330px"><div class="dlg"><h2>现在还不能移除</h2><p>要先有另一台选中的设备在线，把记忆收齐后，才能从这台设备上移除。</p><p>Astra 现在离线，等它上线后再试。</p><div class="acts"><button class="btn primary">知道了</button></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":560,"height":330}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

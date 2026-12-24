@@ -1,0 +1,216 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-24T14:00:00Z"
+  },
+  "title": "记忆界面",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 300,
+      "w": 1280,
+      "h": 860,
+      "title": "列表：偏好和各个项目"
+    },
+    "empty.dc.html": {
+      "x": 1360,
+      "y": 300,
+      "w": 1280,
+      "h": 860,
+      "title": "还没有记忆"
+    },
+    "project.dc.html": {
+      "x": 0,
+      "y": 1420,
+      "w": 1280,
+      "h": 860,
+      "title": "一个项目：设备和记忆"
+    },
+    "memory.dc.html": {
+      "x": 1360,
+      "y": 1420,
+      "w": 1280,
+      "h": 860,
+      "title": "一条记忆：查看、修改、旧版本"
+    },
+    "conflict.dc.html": {
+      "x": 2720,
+      "y": 1420,
+      "w": 1280,
+      "h": 620,
+      "title": "有冲突：选一份"
+    },
+    "import.dc.html": {
+      "x": 0,
+      "y": 2400,
+      "w": 1280,
+      "h": 800,
+      "title": "导入 Claude Code 以前的记忆"
+    },
+    "merge.dc.html": {
+      "x": 1360,
+      "y": 2400,
+      "w": 560,
+      "h": 330,
+      "title": "勾选的设备已有记忆：先问合并"
+    },
+    "leave.dc.html": {
+      "x": 2000,
+      "y": 2400,
+      "w": 560,
+      "h": 330,
+      "title": "从当前设备移除"
+    },
+    "nobody.dc.html": {
+      "x": 2640,
+      "y": 2400,
+      "w": 560,
+      "h": 330,
+      "title": "没有别的设备在线时"
+    },
+    "secret.dc.html": {
+      "x": 1360,
+      "y": 2810,
+      "w": 560,
+      "h": 330,
+      "title": "自己保存时像密码"
+    },
+    "delete.dc.html": {
+      "x": 2000,
+      "y": 2810,
+      "w": 560,
+      "h": 330,
+      "title": "删除确认"
+    },
+    "off.dc.html": {
+      "x": 2640,
+      "y": 2810,
+      "w": 560,
+      "h": 330,
+      "title": "关掉记忆"
+    },
+    "talk.dc.html": {
+      "x": 0,
+      "y": 3340,
+      "w": 760,
+      "h": 400,
+      "title": "对话里：记住、更新、删除，都能撤销（最后一条是撤销后）"
+    },
+    "talk-old.dc.html": {
+      "x": 840,
+      "y": 3340,
+      "w": 760,
+      "h": 180,
+      "title": "对话里：项目还有以前的记忆"
+    },
+    "phone-list.dc.html": {
+      "x": 0,
+      "y": 3880,
+      "w": 390,
+      "h": 844,
+      "title": "手机端：选一台设备后看列表"
+    },
+    "phone-project.dc.html": {
+      "x": 470,
+      "y": 3880,
+      "w": 390,
+      "h": 844,
+      "title": "手机端：一个项目"
+    },
+    "phone-memory.dc.html": {
+      "x": 940,
+      "y": 3880,
+      "w": 390,
+      "h": 844,
+      "title": "手机端：看一条，可以改和删"
+    },
+    "phone-talk.dc.html": {
+      "x": 1410,
+      "y": 3880,
+      "w": 390,
+      "h": 844,
+      "title": "手机端：对话里的一行"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "empty.dc.html",
+    "project.dc.html",
+    "memory.dc.html",
+    "conflict.dc.html",
+    "import.dc.html",
+    "merge.dc.html",
+    "leave.dc.html",
+    "nobody.dc.html",
+    "secret.dc.html",
+    "delete.dc.html",
+    "off.dc.html",
+    "talk.dc.html",
+    "talk-old.dc.html",
+    "phone-list.dc.html",
+    "phone-project.dc.html",
+    "phone-memory.dc.html",
+    "phone-talk.dc.html"
+  ],
+  "notes": {
+    "t1": {
+      "kind": "title1",
+      "x": 0,
+      "y": 0,
+      "text": "记忆 · 第 1 轮",
+      "maxW": 1840
+    },
+    "d1": {
+      "x": 0,
+      "y": 110,
+      "w": 720,
+      "text": "网页版和手机端能看、能改、能删，选设备只能在电脑上做。有意见直接在画板上评论。"
+    },
+    "s-list": {
+      "kind": "section",
+      "x": -40,
+      "y": 260,
+      "w": 2720,
+      "h": 940,
+      "name": "设置 › 记忆"
+    },
+    "s-one": {
+      "kind": "section",
+      "x": -40,
+      "y": 1380,
+      "w": 4080,
+      "h": 940,
+      "name": "一个项目、一条记忆"
+    },
+    "s-dlg": {
+      "kind": "section",
+      "x": -40,
+      "y": 2360,
+      "w": 3280,
+      "h": 880,
+      "name": "导入和确认框"
+    },
+    "s-talk": {
+      "kind": "section",
+      "x": -40,
+      "y": 3300,
+      "w": 1680,
+      "h": 480,
+      "name": "对话里"
+    },
+    "s-phone": {
+      "kind": "section",
+      "x": -40,
+      "y": 3840,
+      "w": 1880,
+      "h": 924,
+      "name": "手机端"
+    }
+  },
+  "designSystems": []
+}

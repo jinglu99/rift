@@ -1,0 +1,54 @@
+.mr { display: flex; align-items: flex-start; gap: 16px; width: 100%; padding: 13px 16px; border: 0; background: transparent; text-align: left; color: var(--color-text); }
+.mr + .mr, .gr + .mr { border-top: 0.5px solid var(--color-separator); }
+.mr .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.mr .nm { display: flex; align-items: center; gap: 8px; font: 600 14px/20px var(--font-body); }
+.mr .ct { font: 400 13px/20px var(--font-body); color: var(--color-text-tertiary); }
+.mr .nt { font: 400 13px/18px var(--font-body); color: var(--color-text-secondary); }
+.mr .by { font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+.mr > svg { margin-top: 2px; color: var(--color-text-tertiary); }
+.tagw { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--radius-micro); background: color-mix(in srgb, var(--color-attention) 14%, transparent); color: #A3470B; font: 500 11px/16px var(--font-body); }
+.gtop { display: flex; align-items: center; margin: 22px 0 8px; }
+.gtop .gh { margin: 0; }
+.gtop .btn, .gtop .inp { margin-left: auto; }
+.gtop .inp { width: 220px; height: 30px; }
+.gtop .inp + .btn { margin-left: 8px; }
+.gr .btn { margin-left: auto; }
+.gr .btn + .btn { margin-left: 0; }
+textarea.inp { height: 190px; padding: 9px 10px; line-height: 20px; resize: none; display: block; }
+.banner .btn { margin-left: auto; height: 26px; flex: none; }
+.banner { align-items: center; margin-bottom: 18px; }
+.ver { display: flex; align-items: center; gap: 12px; padding: 10px 16px; font: 400 13px/18px var(--font-body); color: var(--color-text-secondary); }
+.ver + .ver { border-top: 0.5px solid var(--color-separator); }
+.ver .btn { margin-left: auto; height: 26px; }
+.two2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.side2 { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.side2 h3 { margin: 0; font: 600 14px/20px var(--font-body); }
+.side2 p { margin: 0; font: 400 13px/21px var(--font-body); color: var(--color-text-secondary); }
+.side2 .by { font: 400 12px/16px var(--font-body); color: var(--color-text-tertiary); }
+.side2 mark { background: color-mix(in srgb, var(--color-attention) 18%, transparent); color: inherit; border-radius: 3px; padding: 0 2px; }
+.side2 .btn { align-self: flex-start; margin-top: auto; }
+.memo { display: flex; align-items: center; gap: 8px; font: 400 13px/20px var(--font-body); color: var(--color-text-tertiary); }
+.memo svg { flex: none; }
+.memo b { font-weight: 500; color: var(--color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.memo button { border: 0; background: transparent; padding: 0 4px; font: 500 13px/20px var(--font-body); color: var(--color-text-secondary); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--color-separator); white-space: nowrap; }
+.talkw { padding: 28px 32px; display: flex; flex-direction: column; gap: 14px; background: var(--color-bg); }
+.pk .st.warn { color: #A3470B; }
+.pk.dim span:first-of-type { color: var(--color-text-tertiary); }
+.pk .why { font: 400 12px/16px var(--font-body); color: #A3470B; margin-left: auto; }
+.pk .sm { color: var(--color-text-tertiary); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ph3 { background: var(--color-bg); display: flex; flex-direction: column; overflow: hidden; }
+.ph3 header { display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 8px; flex: none; }
+.ph3 header button { width: 44px; height: 44px; border: 0; background: transparent; color: var(--color-text); display: grid; place-items: center; }
+.ph3 header h1 { margin: 0; font: 600 17px/22px var(--font-body); }
+.ph3 .pb { flex: 1; min-height: 0; padding: 8px 16px 24px; display: flex; flex-direction: column; gap: 8px; }
+.ph3 .mr { padding: 14px 16px; }
+.ph3 .mr .nm { font-size: 16px; line-height: 22px; }
+.ph3 .mr .nt, .ph3 .mr .ct { font-size: 14px; line-height: 20px; }
+.ph3 .gh { margin: 12px 4px 4px; font-size: 13px; }
+.ph3 .memo { font-size: 15px; line-height: 22px; }
+.ph3 .memo button { min-height: 44px; font-size: 15px; }
+.ph3 .txt { padding: 16px; font: 400 15px/24px var(--font-body); color: var(--color-text-secondary); }
+.ph3 .me { font-size: 16px; line-height: 24px; }
+.ph3 .say { font-size: 16px; line-height: 25px; }
+.big { height: 46px; border: 0; border-radius: 9999px; background: var(--color-fill); color: var(--color-text); font: 600 16px/20px var(--font-body); }
+.big.red { color: #B51A2E; background: color-mix(in srgb, var(--color-error) 10%, var(--color-surface)); }
