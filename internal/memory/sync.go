@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"rift/internal/protocol"
@@ -152,6 +153,10 @@ func (sh share) says(list []protocol.MemoryMember, device string) (m protocol.Me
 	return m, true, m.In
 }
 
+func in(list []protocol.MemoryMember, device string) bool {
+	return slices.ContainsFunc(list, func(m protocol.MemoryMember) bool { return m.DeviceID == device && m.In })
+}
+
 func marks(all map[string]protocol.Memory) []protocol.MemoryMark {
 	out := make([]protocol.MemoryMark, 0, len(all))
 	for _, id := range slices.Sorted(maps.Keys(all)) {
@@ -274,6 +279,12 @@ func (s *Service) take(ctx context.Context, scope string, ms []protocol.Memory) 
 func (s *Service) adopt(ctx context.Context, scope string, sh share, group string, list []protocol.MemoryMember) (share, error) {
 	next, changed := sh.join(group, list)
 	self := s.Self()
+	// One that takes no part has nothing to hand over: what it has of the scope is its own.
+	if m, ok := next.members[self]; ok && !m.In && !m.Gone && !sh.active(self) {
+		m.Gone = true
+		next.members[self] = m
+		changed = m != sh.members[self] || next.group != sh.group
+	}
 	// Several can leave at once, each counting on another. The last to notice stays, or what only it has would be lost.
 	if m := next.members[self]; !m.In && !m.Gone && !slices.ContainsFunc(next.list(), func(o protocol.MemoryMember) bool { return o.In }) {
 		m.In, m.N = true, m.N+1
@@ -315,13 +326,17 @@ func (s *Service) Receive(ctx context.Context, from, fromKey string, req protoco
 	if key := meetingKey(req.Scope, from); s.met[key].silent {
 		delete(s.met, key)
 	}
+	// Picked and taken off again before it ever heard of it.
+	if req.Group != sh.group && !listed && !me.In {
+		return protocol.MemorySyncReply{Gone: true}, nil
+	}
 	if !sh.active(self) {
 		if req.Group != sh.group {
 			// Whatever this device left before has nothing to do with this.
 			sh, selfIn = share{}, me.In
 		}
 		switch {
-		case !picked:
+		case !picked, sh.group == "" && !selfIn:
 			return protocol.MemorySyncReply{Gone: true}, nil
 		case !selfIn && !req.Probe:
 			sh, err = s.adopt(ctx, req.Scope, sh, req.Group, req.Members)
@@ -353,7 +368,12 @@ func (s *Service) consider(ctx context.Context, from string, sh share, req proto
 		return protocol.MemorySyncReply{}, err
 	}
 	// One that shares the scope already brings its other devices, so there is something to agree to even with no memory.
-	if apart := len(mine) > 0 || sh.active(s.Self()); req.Probe || apart && !req.Merge {
+	apart := len(mine) > 0 || sh.active(s.Self())
+	agreed := slices.Contains(req.Agreed, s.Self())
+	for id, m := range sh.members {
+		agreed = agreed && (!m.In || slices.Contains(req.Agreed, id) || in(req.Members, id))
+	}
+	if req.Probe || apart && !agreed {
 		return protocol.MemorySyncReply{Group: sh.group, Members: sh.list(), Unmerged: apart, Count: len(mine)}, nil
 	}
 	return s.compare(ctx, from, sh, req)
@@ -481,7 +501,7 @@ func (s *Service) exchange(ctx context.Context, scope, device string) (how meeti
 		if err != nil || to.DeviceID == "" || self == "" {
 			return how, err
 		}
-		req := protocol.MemorySync{Scope: scope, Group: sh.group, Members: sh.list(), Merge: to.merge}
+		req := protocol.MemorySync{Scope: scope, Group: sh.group, Members: sh.list(), Agreed: strings.Fields(to.agreed)}
 		// One taken out is only told so; what it still has comes from it.
 		if to.In && sh.active(self) {
 			req.Compare, req.Have = true, marks(all)
@@ -567,6 +587,9 @@ func (s *Service) Sync(ctx context.Context) {
 			continue
 		}
 		staying := members[self].In
+		if !staying && !s.keeperLeft(ctx, scope, members, online) {
+			continue
+		}
 		for _, id := range slices.Sorted(maps.Keys(members)) {
 			m := members[id]
 			// Whoever is leaving hands over to one that stays; whoever stays reminds the ones leaving.
@@ -576,6 +599,52 @@ func (s *Service) Sync(ctx context.Context) {
 			down[id] = errors.Is(s.meet(ctx, scope, id), errNoAnswer)
 		}
 	}
+}
+
+// keeperLeft is whether, of a scope this device is leaving, any device that stays is still the account's. With none for a
+// while there is nobody to hand over to, so this one stays after all.
+func (s *Service) keeperLeft(ctx context.Context, scope string, members map[string]member, own map[string]bool) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, m := range members {
+		if _, mine := own[id]; mine && m.In {
+			delete(s.lost, scope)
+			return true
+		}
+	}
+	if s.lost == nil {
+		s.lost = map[string]time.Time{}
+	}
+	since, seen := s.lost[scope]
+	if !seen {
+		// The directory may only not be there yet.
+		s.lost[scope] = time.Now()
+		return false
+	}
+	wait := retryEvery
+	if s.RetryEvery > 0 {
+		wait = s.RetryEvery
+	}
+	if time.Since(since) < wait {
+		return false
+	}
+	sh, err := s.Store.Share(ctx, scope)
+	if err != nil {
+		return false
+	}
+	var list []protocol.MemoryMember
+	for id, m := range sh.members {
+		if m.In {
+			m.In, m.Gone, m.N = false, true, m.N+1
+			sh.members[id] = m
+			list = append(list, m.MemoryMember)
+		}
+	}
+	delete(s.lost, scope)
+	if _, err := s.adopt(ctx, scope, share{sh.group, maps.Clone(sh.members)}, sh.group, list); err != nil {
+		log.Printf("memory: could not stay with a scope nobody else has: %v", err)
+	}
+	return false
 }
 
 // due is whether there is a reason to talk to a device now.

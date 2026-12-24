@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 
 	"rift/internal/protocol"
 )
@@ -51,7 +52,8 @@ func (s *Service) Scope(ctx context.Context, scope string) (protocol.MemoryScope
 		d := protocol.MemoryDevice{DeviceID: id, State: protocol.MemoryDeviceWaiting}
 		_, mine := own[id]
 		switch {
-		case id == self || !m.In && (m.Gone || !mine):
+		case id == self || !mine || !m.In && m.Gone:
+			// One that left the account cannot be reached any more; the next change of the devices takes it out.
 			continue
 		case !m.In:
 			d.State = protocol.MemoryDeviceRemoving
@@ -78,14 +80,19 @@ func unmerged(id string, r protocol.MemorySyncReply, sh share) protocol.MemoryDe
 	return d
 }
 
+// covers is whether the user has agreed knowing of d and of every device it brings.
+func covers(agreed []string, d protocol.MemoryDevice) bool {
+	return !slices.ContainsFunc(append([]string{d.DeviceID}, d.Others...), func(id string) bool { return !slices.Contains(agreed, id) })
+}
+
 // SetDevices makes the picked devices the ones that share a scope. Where one has memories of its own, nothing changes
 // until the user has agreed to mix them.
 func (s *Service) SetDevices(ctx context.Context, req protocol.SetMemoryDevicesRequest) (protocol.SetMemoryDevicesResponse, error) {
 	return s.setDevices(ctx, req, true)
 }
 
-// setDevices with ask off picks the devices even where the user has something to agree to; that waits, then.
-func (s *Service) setDevices(ctx context.Context, req protocol.SetMemoryDevicesRequest, ask bool) (resp protocol.SetMemoryDevicesResponse, err error) {
+// setDevices with wait off picks the devices even where the user has something to agree to; that waits, then.
+func (s *Service) setDevices(ctx context.Context, req protocol.SetMemoryDevicesRequest, wait bool) (resp protocol.SetMemoryDevicesResponse, err error) {
 	self := s.Self()
 	switch {
 	case self == "":
@@ -106,19 +113,31 @@ func (s *Service) setDevices(ctx context.Context, req protocol.SetMemoryDevicesR
 	if err != nil {
 		return resp, err
 	}
-	for _, id := range s.toAsk(req.Scope, next, added, self) {
+	ask := added
+	if len(req.Agreed) > 0 {
+		ask = s.toAsk(req.Scope, next, added, self)
+	}
+	for _, id := range ask {
 		r, ok := s.probe(ctx, req.Scope, next, id)
 		if !ok {
 			continue
 		}
 		d := unmerged(id, r, next)
-		if r.Unmerged && d.Count+len(d.Others) > 0 && !req.Merge {
-			if ask {
+		if r.Unmerged && d.Count+len(d.Others) > 0 && !covers(req.Agreed, d) {
+			if wait {
 				resp.Unmerged = append(resp.Unmerged, d)
 			}
 			continue
 		}
-		next.mix(id, r)
+		next.outdo(r.Members)
+	}
+	if len(req.Agreed) > 0 {
+		for id, m := range next.members {
+			if slices.Contains(req.Agreed, id) && m.In {
+				m.agreed = strings.Join(req.Agreed, " ")
+				next.members[id] = m
+			}
+		}
 	}
 	if len(resp.Unmerged) == 0 {
 		if err := s.change(ctx, req.Scope, before, next); err != nil {
@@ -159,7 +178,7 @@ func (s *Service) pick(sh share, ids []string, self string) (next share, added [
 	}
 	for id, m := range next.members {
 		if m.In && id != self && !slices.Contains(ids, id) {
-			m.In, m.Gone, m.merge, m.N = false, false, false, m.N+1
+			m.In, m.Gone, m.agreed, m.N = false, false, "", m.N+1
 			next.members[id] = m
 		}
 	}
@@ -172,7 +191,7 @@ func (s *Service) toAsk(scope string, next share, added []string, self string) [
 	defer s.mu.Unlock()
 	out := slices.Clone(added)
 	for _, id := range slices.Sorted(maps.Keys(next.members)) {
-		if m := next.members[id]; id != self && m.In && !m.merge && !slices.Contains(out, id) && s.met[meetingKey(scope, id)].apart != nil {
+		if m := next.members[id]; id != self && m.In && !slices.Contains(out, id) && s.met[meetingKey(scope, id)].apart != nil {
 			out = append(out, id)
 		}
 	}
@@ -193,13 +212,10 @@ func (s *Service) probe(ctx context.Context, scope string, next share, id string
 	return r, true
 }
 
-// mix agrees to share with what r tells of. A device that r's group once took out is picked again now, so that entry
-// has to count for more.
-func (sh share) mix(id string, r protocol.MemorySyncReply) {
-	m := sh.members[id]
-	m.merge = m.merge || r.Unmerged
-	sh.members[id] = m
-	for _, o := range r.Members {
+// outdo has the devices picked here count for more than what list says of them: a group may have taken one out once that
+// is picked again now.
+func (sh share) outdo(list []protocol.MemoryMember) {
+	for _, o := range list {
 		if m := sh.members[o.DeviceID]; m.In && !o.In && o.N >= m.N && o.N < maxChanges {
 			m.N = o.N + 1
 			sh.members[o.DeviceID] = m

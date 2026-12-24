@@ -153,8 +153,9 @@ type MemorySync struct {
 	// Group is the same on all devices that share a scope; two that began to share it apart have different ones.
 	Group   string         `json:"group"`
 	Members []MemoryMember `json:"members"`
-	// Merge is set once the user has agreed to mix the memories of two groups.
-	Merge bool `json:"merge,omitempty"`
+	// Agreed are the devices the user knew of when agreeing to mix the memories of two groups. Were there others by now,
+	// the user has to be asked again.
+	Agreed []string `json:"agreed,omitempty"`
 	// Probe only asks what a merge would mix; nothing changes.
 	Probe    bool         `json:"probe,omitempty"`
 	Compare  bool         `json:"compare,omitempty"`
@@ -212,11 +213,12 @@ type MemoryScopeView struct {
 	Devices   []MemoryDevice `json:"devices"`
 }
 
-// SetMemoryDevicesRequest picks the devices that share a scope. Merge agrees to mix what they had apart.
+// SetMemoryDevicesRequest picks the devices that share a scope. Agreed are those of an answer's Unmerged, with their
+// Others, that the user agreed to mix memories with.
 type SetMemoryDevicesRequest struct {
 	Scope     string   `json:"scope"`
 	DeviceIDs []string `json:"device_ids"`
-	Merge     bool     `json:"merge,omitempty"`
+	Agreed    []string `json:"agreed,omitempty"`
 }
 
 // SetMemoryDevicesResponse is the scope afterwards. With Unmerged, nothing was changed: the user has to agree first.

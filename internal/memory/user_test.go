@@ -112,7 +112,7 @@ func TestSettlingAConflict(t *testing.T) {
 	for _, restore := range []bool{false, true} {
 		l := newLan(t, "a", "b")
 		note := l.at("a").save("project", "起初", "")
-		l.share("a", false, "a", "b")
+		l.share("a", "a", "b")
 		l.settle()
 		l.online("b", false)
 		l.at("a").edit(note, "甲改的")
@@ -154,7 +154,7 @@ func TestNewProjectsStartWithTheUsualDevices(t *testing.T) {
 		t.Errorf("what applies to the user went out by itself: %+v", v.Devices)
 	}
 	// The user took b off: the next memory does not bring it back.
-	l.share("a", false, "a")
+	l.share("a", "a")
 	l.settle()
 	l.at("a").save("project", "甲二", "")
 	l.settle()

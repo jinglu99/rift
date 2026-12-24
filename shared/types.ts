@@ -205,7 +205,7 @@ export type MemorySync = {
   scope: string;
   group: string;
   members: MemoryMember[];
-  merge?: boolean;
+  agreed?: string[];
   probe?: boolean;
   compare?: boolean;
   have?: MemoryMark[];
@@ -255,7 +255,8 @@ export type MemoryScopeView = {
 export type SetMemoryDevicesRequest = {
   scope: string;
   device_ids: string[];
-  merge?: boolean;
+  /** 用户看过说明后同意合并的设备，连同它们已经共享到的设备。 */
+  agreed?: string[];
 };
 
 /** unmerged 不为空时什么都没改，要用户先同意合并。 */

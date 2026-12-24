@@ -44,7 +44,7 @@ var migrations = []string{
 	CREATE TABLE shares (scope TEXT PRIMARY KEY, group_id TEXT NOT NULL);
 	CREATE TABLE share_members (
 		scope TEXT NOT NULL REFERENCES shares (scope) ON DELETE CASCADE, device_id TEXT NOT NULL, key_hash TEXT NOT NULL,
-		is_in INTEGER NOT NULL, n INTEGER NOT NULL, gone INTEGER NOT NULL, merge INTEGER NOT NULL,
+		is_in INTEGER NOT NULL, n INTEGER NOT NULL, gone INTEGER NOT NULL, agreed TEXT NOT NULL,
 		PRIMARY KEY (scope, device_id));
 	CREATE TABLE legacy_done (dir TEXT PRIMARY KEY);
 	CREATE TABLE local (id TEXT NOT NULL);
@@ -298,10 +298,11 @@ func (s *Store) Rescope(ctx context.Context, from, to string) (moved bool, err e
 	return n > 0, err
 }
 
-// member is one device of a share as kept here. merge is only this device's: its user agreed to mix what the two have.
+// member is one device of a share as kept here. agreed is only this device's: the devices, separated by spaces, that its
+// user knew of when agreeing to mix what the two have; empty when that never came up.
 type member struct {
 	protocol.MemoryMember
-	merge bool
+	agreed string
 }
 
 // share is who has a scope; one without members is only here.
@@ -314,7 +315,7 @@ func (sh share) shared() bool { return len(sh.members) > 0 }
 
 // Shares are the scopes that are not only here.
 func (s *Store) Shares(ctx context.Context) (map[string]share, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT s.scope, s.group_id, m.device_id, m.key_hash, m.is_in, m.n, m.gone, m.merge
+	rows, err := s.db.QueryContext(ctx, `SELECT s.scope, s.group_id, m.device_id, m.key_hash, m.is_in, m.n, m.gone, m.agreed
 		FROM shares s JOIN share_members m ON m.scope = s.scope`)
 	if err != nil {
 		return nil, fmt.Errorf("list shares: %w", err)
@@ -324,7 +325,7 @@ func (s *Store) Shares(ctx context.Context) (map[string]share, error) {
 	for rows.Next() {
 		var scope, group string
 		var m member
-		if err := rows.Scan(&scope, &group, &m.DeviceID, &m.KeyHash, &m.In, &m.N, &m.Gone, &m.merge); err != nil {
+		if err := rows.Scan(&scope, &group, &m.DeviceID, &m.KeyHash, &m.In, &m.N, &m.Gone, &m.agreed); err != nil {
 			return nil, fmt.Errorf("list shares: %w", err)
 		}
 		if out[scope].members == nil {
@@ -353,8 +354,8 @@ func (s *Store) PutShare(ctx context.Context, scope string, sh share) error {
 		return fmt.Errorf("save share: %w", err)
 	}
 	for _, m := range sh.members {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO share_members (scope, device_id, key_hash, is_in, n, gone, merge) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			scope, m.DeviceID, m.KeyHash, m.In, m.N, m.Gone, m.merge); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO share_members (scope, device_id, key_hash, is_in, n, gone, agreed) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			scope, m.DeviceID, m.KeyHash, m.In, m.N, m.Gone, m.agreed); err != nil {
 			return fmt.Errorf("save share: %w", err)
 		}
 	}

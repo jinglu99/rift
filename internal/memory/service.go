@@ -91,6 +91,7 @@ type Service struct {
 	mu   sync.Mutex
 	revs map[string]int64 // by scope: local changes since riftd started
 	met  map[string]meeting
+	lost map[string]time.Time // scopes being left with nobody to hand over to, and since when
 }
 
 // Agent does what a task's agent asks for. It reaches the memories of project, "" for a chat, and the user's own.
