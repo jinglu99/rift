@@ -4,10 +4,14 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
+	"rift/internal/agent"
+	"rift/internal/envrun"
 	"rift/internal/policy"
 	"rift/internal/protocol"
 )
@@ -84,6 +88,37 @@ func (m *Manager) envShown(ctx context.Context, names []string) []protocol.EnvVa
 	}
 	return out
 }
+
+// offerEnv lets the owner's agent find rift-env and rift-env find the task. The token stays in its file: agents print
+// their environment freely, and what they print is kept. Caller holds t.mu or owns t.
+func (m *Manager) offerEnv(t *task, spec *agent.SessionSpec) {
+	if m.opt.EnvVars == nil || spec.ToolsConfig == "" || !m.ownAgent(t) {
+		return
+	}
+	base := spec.BaseEnv
+	if base == nil {
+		base = os.Environ()
+	}
+	env, path := make([]string, 0, len(base)+2), ""
+	for _, kv := range base {
+		switch k, v, _ := strings.Cut(kv, "="); k {
+		case "PATH":
+			path = v
+		case envrun.TaskFileEnv:
+		default:
+			env = append(env, kv)
+		}
+	}
+	bin := EnvBinDir(m.opt.DataDir)
+	if path != "" {
+		bin += string(os.PathListSeparator) + path
+	}
+	spec.BaseEnv = append(env, "PATH="+bin, envrun.TaskFileEnv+"="+spec.ToolsConfig)
+	spec.AskCommands = append(spec.AskCommands, envrun.Name)
+}
+
+// EnvBinDir is the folder with rift-env in riftd's data directory; it goes first in the PATH of the owner's agents.
+func EnvBinDir(dataDir string) string { return filepath.Join(dataDir, "bin") }
 
 // envTask is the task of token if it may use variables: the owner's own, its agent here and running.
 func (m *Manager) envTask(token string) (*task, error) {

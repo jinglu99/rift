@@ -158,6 +158,14 @@ func settingsJSON(spec agent.SessionSpec) string {
 		s["env"] = env
 		s["apiKeyHelper"] = "printenv " + providerKeyEnv
 	}
+	if len(spec.AskCommands) > 0 {
+		// Claude Code runs what the user's settings allow without a word to riftd; an ask rule goes before those.
+		ask := make([]string, len(spec.AskCommands))
+		for i, c := range spec.AskCommands {
+			ask[i] = "Bash(" + c + ":*)"
+		}
+		s["permissions"] = map[string]any{"ask": ask}
+	}
 	hostOverrides(s, spec)
 	b, _ := json.Marshal(s)
 	return string(b)

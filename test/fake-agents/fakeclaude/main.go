@@ -976,6 +976,25 @@ func (f *fake) turn(text string) {
 		}
 		arg := strings.TrimSuffix(strings.TrimPrefix(text[7:], " "), "]]")
 		f.toolTurn(tool, map[string]any{key: arg}, false)
+	case strings.HasPrefix(text, "[[run "):
+		// Unlike [[bash]], an approved command really runs, in the agent's own environment and folder.
+		input := map[string]any{"command": strings.TrimSuffix(strings.TrimPrefix(text, "[[run "), "]]")}
+		id, resp := f.askPermission("Bash", input)
+		if resp == nil {
+			return
+		}
+		if resp["behavior"] != "allow" {
+			msg, _ := resp["message"].(string)
+			f.toolResult(id, msg, true)
+			f.reply("已被拒绝")
+			return
+		}
+		out, err := exec.Command("/bin/sh", "-c", fmt.Sprint(input["command"])).CombinedOutput()
+		if err != nil {
+			out = append(out, []byte(err.Error())...)
+		}
+		f.toolResult(id, string(out), err != nil)
+		f.reply("已执行")
 	case strings.HasPrefix(text, "[[edit "):
 		rel, content, _ := strings.Cut(strings.TrimSuffix(strings.TrimPrefix(text, "[[edit "), "]]"), " ")
 		wd, _ := os.Getwd()

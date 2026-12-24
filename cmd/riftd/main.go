@@ -37,6 +37,7 @@ import (
 	"rift/internal/devices"
 	"rift/internal/devicesettings"
 	"rift/internal/discovery"
+	"rift/internal/envrun"
 	"rift/internal/envvars"
 	"rift/internal/extensions"
 	"rift/internal/peerlink"
@@ -76,6 +77,11 @@ func main() {
 	v, err := variant.Named(variantName)
 	if err != nil {
 		log.Fatal(err)
+	}
+	// Agents start this binary through a link of that name (decision 0160).
+	if filepath.Base(os.Args[0]) == envrun.Name {
+		os.Exit(envrun.Run(os.Args[1:], envrun.Options{TaskFile: os.Getenv(envrun.TaskFileEnv), Environ: os.Environ(),
+			Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr}))
 	}
 	if len(os.Args) < 2 {
 		usage()
@@ -595,6 +601,9 @@ func up(v variant.Variant, args []string) error {
 	self, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("find my own program: %w", err)
+	}
+	if err := envrun.Install(tasks.EnvBinDir(*dataDir), self); err != nil {
+		log.Printf("没能准备 rift-env，任务里用不了环境变量：%v", err)
 	}
 	// How riftd was installed only changes with a restart: registering the service starts it afresh.
 	installed := service.Info(v, runtime.GOOS, home, self)

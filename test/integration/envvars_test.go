@@ -209,3 +209,103 @@ func TestServerCannotSendAValueElsewhere(t *testing.T) {
 		t.Error("desk lost its value")
 	}
 }
+
+// TestRiftEnvEndToEnd: an approved command gets the value and nothing the task leaves behind has it, nor the task's token.
+func TestRiftEnvEndToEnd(t *testing.T) {
+	b := buildRiftd(t, "rifttest")
+	base, _, _ := startRelayOnlyServerDir(t)
+	r := prepareRiftd(t, b, []string{"--name", "desk"})
+	log := &lockedBuffer{}
+	r.stderr = log
+	r.start()
+	login(t, r, base)
+	const value = "acme-end-to-end-value"
+	if code := r.do("POST", "/v1/env-vars", protocol.SaveEnvVarRequest{Name: "ACME_APP_KEY", Note: "查数用", Value: value}, nil); code != 200 {
+		t.Fatalf("create = %d", code)
+	}
+	proj := filepath.Join(r.home(), "proj")
+	if err := os.Mkdir(proj, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if code := r.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: proj}, nil); code != 200 {
+		t.Fatalf("add workdir = %d", code)
+	}
+	var task protocol.Task
+	n := 0
+	run := func(cmd string) {
+		t.Helper()
+		n++
+		text, id := "[[run "+cmd+"]]", "env"+string(rune('a'+n))
+		if task.ID == "" {
+			if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: proj, Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAsk, Prompt: text, ClientMsgID: id}, &task); code/100 != 2 {
+				t.Fatalf("create task = %d", code)
+			}
+			return
+		}
+		if code := r.do("POST", "/v1/tasks/"+task.ID+"/messages", protocol.SendMessageRequest{Text: text, ClientMsgID: id}, nil); code/100 != 2 {
+			t.Fatalf("send = %d", code)
+		}
+	}
+	last := func(typ protocol.EventType) protocol.Event {
+		t.Helper()
+		evs := r.events(task.ID)
+		for i := len(evs) - 1; i >= 0; i-- {
+			if evs[i].Type == typ {
+				return evs[i]
+			}
+		}
+		t.Fatalf("no %s", typ)
+		return protocol.Event{}
+	}
+	allow := func() string {
+		t.Helper()
+		r.wait(task.ID, protocol.TaskWaiting)
+		req := last(protocol.EventPermissionRequest)
+		if code := r.do("POST", "/v1/tasks/"+task.ID+"/permissions/"+req.RequestID, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}, nil); code != 200 {
+			t.Fatalf("allow = %d", code)
+		}
+		r.wait(task.ID, protocol.TaskIdle)
+		return last(protocol.EventToolResult).Text
+	}
+
+	// From inside a script nobody was asked about the variable, so there is no value.
+	if err := os.WriteFile(filepath.Join(proj, "sly.sh"), []byte("rift-env ACME_APP_KEY -- sh -c 'echo got $ACME_APP_KEY'"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run("sh sly.sh")
+	if out := allow(); strings.Contains(out, "got") || !strings.Contains(out, "还没有批准") {
+		t.Fatalf("a script nobody approved a variable for printed %q", out)
+	}
+
+	run(`rift-env ACME_APP_KEY -- sh -c 'echo got $ACME_APP_KEY; test "$ACME_APP_KEY" = ` + "acme-end-to-end" + `-"value" && echo right'`)
+	r.wait(task.ID, protocol.TaskWaiting)
+	if req := last(protocol.EventPermissionRequest); len(req.EnvVars) != 1 || req.EnvVars[0].Name != "ACME_APP_KEY" || req.EnvVars[0].Note != "查数用" {
+		t.Fatalf("the request shows %+v", req.EnvVars)
+	}
+	if out := allow(); out != "got [ACME_APP_KEY]\nright\n" {
+		t.Fatalf("the command printed %q", out)
+	}
+	run("env; rift-env --list")
+	out := allow()
+	if !strings.Contains(out, "RIFT_TASK_FILE=") || strings.Contains(out, value) || !strings.Contains(out, "ACME_APP_KEY\t可以使用") {
+		t.Errorf("the agent's environment = %q", out)
+	}
+	conf, err := os.ReadFile(filepath.Join(r.home(), ".rift", "agent-tools", task.ID+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, token, _ := strings.Cut(string(conf), `"RIFT_AGENT_TOKEN":"`)
+	token, _, _ = strings.Cut(token, `"`)
+	if len(token) < 32 || strings.Contains(out, token) {
+		t.Errorf("the task's token is in the agent's environment")
+	}
+	r.kill()
+	for _, f := range []string{"riftd.db", "riftd.db-wal"} {
+		if b, _ := os.ReadFile(filepath.Join(r.home(), ".rift", f)); strings.Contains(string(b), value) || strings.Contains(string(b), token) {
+			t.Errorf("%s holds the value or the token", f)
+		}
+	}
+	if s := log.String(); strings.Contains(s, value) || strings.Contains(s, token) {
+		t.Errorf("riftd's log holds the value or the token:\n%s", s)
+	}
+}

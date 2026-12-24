@@ -655,6 +655,21 @@ func TestArgsTurnOffAutoModeDuringPlan(t *testing.T) {
 	}
 }
 
+func TestSettingsAskCommands(t *testing.T) {
+	var s struct {
+		Permissions *struct{ Ask []string }
+	}
+	if err := json.Unmarshal([]byte(settingsJSON(agent.SessionSpec{AskCommands: []string{"rift-env"}})), &s); err != nil {
+		t.Fatal(err)
+	}
+	if s.Permissions == nil || !slices.Equal(s.Permissions.Ask, []string{"Bash(rift-env:*)"}) {
+		t.Errorf("permissions = %+v", s.Permissions)
+	}
+	if got := settingsJSON(agent.SessionSpec{}); strings.Contains(got, "permissions") {
+		t.Errorf("without commands to ask about: %s", got)
+	}
+}
+
 func TestArgsToolsConfig(t *testing.T) {
 	if args := Args(agent.SessionSpec{SessionID: "a"}); slices.Contains(args, "--mcp-config") {
 		t.Fatalf("no tools: %v", args)

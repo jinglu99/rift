@@ -47,6 +47,8 @@ type SessionSpec struct {
 	Plan bool
 	// ToolsConfig is an MCP config file with riftd's agent tools; empty starts the agent without them.
 	ToolsConfig string
+	// AskCommands are commands the agent asks about before running, whatever its user's own settings allow.
+	AskCommands []string
 	// DisallowedTools disables built-in CLI tools (used when tools execute remotely via MCP).
 	DisallowedTools []string
 	// MCPConfig is passed via --mcp-config: a JSON string or the path of a JSON file (e.g. the loopback rift_exec tunnel).

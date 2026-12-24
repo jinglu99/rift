@@ -952,6 +952,7 @@ func (m *Manager) spec(ctx context.Context, t *task, resume bool) (agent.Session
 			return spec, nothing, err
 		}
 		spec.BaseEnv = baseEnv
+		m.offerEnv(t, &spec)
 	}
 	t.switchTo = nil
 	if t.t.ProviderID == "" {

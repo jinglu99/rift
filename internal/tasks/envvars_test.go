@@ -221,3 +221,26 @@ func TestEnvListNeedsNoApproval(t *testing.T) {
 	e.send(t, task.ID, "[[bash rift-env --list; rm x]]")
 	waitingRequest(t, e, task.ID)
 }
+
+func TestEnvReachesTheOwnersAgentOnly(t *testing.T) {
+	e := envVarsEnv(t)
+	task := e.create(t, protocol.PermissionAsk, "[[env:PATH,RIFT_TASK_FILE,HOME]]")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	said := func(id string) string {
+		evs := find(e.events(t, id), protocol.EventAssistantText)
+		return evs[len(evs)-1].Text
+	}
+	dir := e.opt.DataDir
+	if got := said(task.ID); !strings.Contains(got, "PATH="+dir+"/bin:") || !strings.Contains(got, "RIFT_TASK_FILE="+dir+"/agent-tools/"+task.ID+".json") || !strings.Contains(got, "HOME="+dir) {
+		t.Errorf("the owner's agent sees %q", got)
+	}
+	shared, err := e.m.CreateAs(context.Background(), Creator{UserID: "u_alice", Name: "Alice"}, protocol.CreateTaskRequest{Workdir: e.workdir,
+		Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAsk, Prompt: "[[env:PATH,RIFT_TASK_FILE]]", ClientMsgID: "envshared2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, shared.ID, protocol.TaskIdle)
+	if got := said(shared.ID); strings.Contains(got, dir+"/bin") || !strings.Contains(got, "RIFT_TASK_FILE=-") {
+		t.Errorf("a shared user's agent sees %q", got)
+	}
+}
