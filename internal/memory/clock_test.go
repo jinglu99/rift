@@ -98,6 +98,12 @@ func TestMergeAnyOrder(t *testing.T) {
 					found[held[d].Body] = true
 					held[d] = edit(held[d], d, "")
 				}
+			case 3:
+				// Both send before either has merged.
+				o := devices[r.IntN(3)]
+				mine, theirs := held[d], held[o]
+				put(d, theirs)
+				put(o, mine)
 			default:
 				put(d, held[devices[r.IntN(3)]])
 			}

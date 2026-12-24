@@ -53,8 +53,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open memory: %w", err)
 	}
-	err = errors.Join(f.Chmod(0o600), f.Close())
-	if err != nil {
+	if err := f.Close(); err != nil {
 		return nil, fmt.Errorf("open memory: %w", err)
 	}
 	db, err := store.OpenSQLite(ctx, path, migrations, "riftd", "secure_delete(1)")
