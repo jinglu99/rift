@@ -11,6 +11,7 @@ import {
   deviceTag,
   relayAllowed,
   serviceLabel,
+  pagesAllowed,
   terminalAllowed,
   deviceStatus,
   deviceSubtitle,
@@ -359,6 +360,8 @@ describe('device page', () => {
     expect(relayAllowed({ relay_providers: { p1: false } }, 'p2')).toBe(true);
     expect(terminalAllowed({})).toBe(true);
     expect(terminalAllowed({ remote_terminal: false })).toBe(false);
+    expect(pagesAllowed({})).toBe(true);
+    expect(pagesAllowed({ remote_ports: false })).toBe(false);
   });
 });
 

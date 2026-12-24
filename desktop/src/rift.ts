@@ -62,6 +62,9 @@ import type {
   RemoveRepoRequest,
   UpdateProjectRequest,
   FolderList,
+  PortGrants,
+  PortMap,
+  PutPortGrantRequest,
 } from '../../shared/types';
 
 export type { Connection, DeviceNotice, Reply, ServiceState, TerminalEvent };
@@ -107,6 +110,21 @@ export type Rift = {
   appVersion(): Promise<string>;
   // Opens an http or https address in the default browser; other addresses are ignored.
   openExternal(url: string): Promise<void>;
+  // Makes a port of another device reachable on this computer (decision 0167).
+  openPort(device: string, port: number): Promise<Reply<PortMap>>;
+  // Pages of a device opened to people it is shared with (decision 0169).
+  portGrants(device: string): Promise<Reply<PortGrants>>;
+  putPortGrant(
+    device: string,
+    req: PutPortGrantRequest,
+  ): Promise<Reply<PortGrants>>;
+  removePortGrant(
+    device: string,
+    port: number,
+    user: string,
+  ): Promise<Reply<PortGrants>>;
+  // Web only: opens a page of a device in a new tab, through the server (decision 0168); gives back why it could not.
+  openPreview?(device: string, url: string): Promise<string | null>;
   addWorkdir(): Promise<Reply<string[]> | null>;
   // Adds a project on another device of the owner, picked with folders (decision 0105).
   addWorkdirAt(device: string, path: string): Promise<Reply<string[]>>;

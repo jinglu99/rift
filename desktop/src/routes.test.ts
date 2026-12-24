@@ -5,7 +5,11 @@ import { type Route, routes } from '../../shared/routes';
 const T = '/v1/devices/n%2F1/v1/tasks/t%201';
 
 describe('routes', () => {
-  const cases: [string, Route | string | null, Route | string | null][] = [
+  const cases: [
+    string,
+    Route | string | null | (Route | null)[],
+    Route | string | null | (Route | null)[],
+  ][] = [
     ['info', routes.info(), { method: 'GET', path: '/v1/info' }],
     [
       'device agent env on another device',
@@ -246,12 +250,68 @@ describe('routes', () => {
       routes.setDeviceSettings('', {
         relay_providers: { p_1: false, p_2: 'no' },
         remote_terminal: 'off',
+        remote_ports: 'off',
         extra: 1,
       } as unknown as DeviceSettings),
       {
         method: 'PUT',
         path: '/v1/device-settings',
         body: { relay_providers: { p_1: false } },
+      },
+    ],
+    [
+      'pages closed to other devices',
+      routes.setDeviceSettings('n1', { remote_ports: false }),
+      {
+        method: 'PUT',
+        path: '/v1/devices/n1/v1/device-settings',
+        body: { remote_ports: false },
+      },
+    ],
+    [
+      'pages opened to people',
+      [
+        routes.portGrants('n1'),
+        routes.putPortGrant('n1', { port: 3000, user_id: 'u_a' }),
+        routes.removePortGrant('n1', 3000, 'u/a'),
+      ],
+      [
+        { method: 'GET', path: '/v1/devices/n1/v1/port-grants' },
+        {
+          method: 'PUT',
+          path: '/v1/devices/n1/v1/port-grants',
+          body: { port: 3000, user_id: 'u_a' },
+        },
+        {
+          method: 'DELETE',
+          path: '/v1/devices/n1/v1/port-grants/3000/u%2Fa',
+        },
+      ],
+    ],
+    [
+      'a page of a device shown by the server',
+      routes.openPreview('n/1', 'http://localhost/a?b=1#c'),
+      {
+        method: 'POST',
+        path: '/v1/account/server/previews',
+        body: { device_id: 'n/1', port: 80, path: '/a?b=1#c' },
+      },
+    ],
+    [
+      'only plain http pages of a device go through the server',
+      [
+        routes.openPreview('n1', 'https://localhost:3000/'),
+        routes.openPreview('n1', 'http://example.com/'),
+      ],
+      [null, null],
+    ],
+    [
+      'a port of another device is asked of this one',
+      routes.openPort('n/1', 3000),
+      {
+        method: 'POST',
+        path: '/v1/port-maps',
+        body: { device_id: 'n/1', port: 3000 },
       },
     ],
     [

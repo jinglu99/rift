@@ -2,8 +2,13 @@ import type { WebviewTag } from 'electron';
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../Icon';
 import { isWeb } from '../platform';
-import { browserPartition } from '../webview';
+import { partitionFor } from '../webview';
 import { browserKey, browserUrl, loadAddress, saveAddress } from './browser';
+import { isLocalUrl, portOf } from '../../../shared/localpage';
+import { OpenedPages } from '../PortGrants';
+import { PreviewPanel } from './PreviewPanel';
+import { openHere, shownUrl } from './remotepage';
+import type { PortMap } from '../../../shared/types';
 import './browser.css';
 
 // Electron's code for a navigation replaced by another one; not worth showing.
@@ -18,62 +23,35 @@ function attached<T>(f: () => T): T | undefined {
   }
 }
 
-// BrowserPanel shows a web page, such as a local preview, for tasks running on this computer.
-// visit opens a link from the conversation; onVisited is called once it is opened.
-export function BrowserPanel({
-  device,
-  taskId,
-  visit,
-  onVisited,
-}: {
+type Props = {
   device: string;
+  deviceName: string;
   taskId: string;
   visit?: string | null;
   onVisited?: () => void;
-}) {
-  if (device !== '')
-    return (
-      <div className="pbody">
-        <div className="insp-empty" role="status">
-          {isWeb() ? (
-            <>
-              <div className="bnote-title">网页版暂不支持浏览器面板</div>
-              任务的本地网页在它所在的设备上，要在那台设备的 Rift 桌面端里打开。
-            </>
-          ) : (
-            <>
-              <div className="bnote-title">暂时只能打开本机任务的网页</div>
-              这个任务在另一台设备上运行，它的本地地址要经设备之间的网络转发才能打开，以后再支持。
-            </>
-          )}
-        </div>
-      </div>
-    );
-  return (
-    <LocalBrowser
-      device={device}
-      taskId={taskId}
-      visit={visit}
-      onVisited={onVisited}
-    />
-  );
+};
+
+// BrowserPanel shows a web page, such as a local preview. A page served by the task's own device is reached through a
+// port mapping (decision 0167); the address bar keeps saying where it is on that device.
+// visit opens a link from the conversation; onVisited is called once it is opened.
+export function BrowserPanel(props: Props) {
+  if (isWeb()) return <PreviewPanel {...props} />;
+  return <Browser {...props} />;
 }
 
-function LocalBrowser({
-  device,
-  taskId,
-  visit,
-  onVisited,
-}: {
-  device: string;
-  taskId: string;
-  visit?: string | null;
-  onVisited?: () => void;
-}) {
+function Browser({ device, deviceName, taskId, visit, onVisited }: Props) {
   const key = browserKey(device, taskId);
-  const [src, setSrc] = useState(() => loadAddress(window.localStorage, key));
-  const [address, setAddress] = useState(src ?? '');
-  const [current, setCurrent] = useState(src);
+  const [saved] = useState(() => loadAddress(window.localStorage, key));
+  // What the webview loads; current and the address bar have the page's address on its own device.
+  const [src, setSrc] = useState(device === '' ? saved : null);
+  const [address, setAddress] = useState(saved ?? '');
+  const [current, setCurrent] = useState(saved);
+  const [moved, setMoved] = useState<PortMap | null>(null);
+  const [connecting, setConnecting] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const maps = useRef(new Map<number, PortMap>());
+  // Only the latest address asked for may open: reaching another device takes a moment.
+  const asked = useRef(0);
   const [invalid, setInvalid] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -91,15 +69,21 @@ function LocalBrowser({
       const forward = attached(() => wv.canGoForward());
       if (back !== undefined) setNav({ back, forward: forward ?? false });
     };
-    const moved = (url: string) => {
+    const arrived = (at: string) => {
+      const url = shownUrl(device, at, maps.current.values());
+      if (url === null) {
+        // A link to another port of that device: what loaded, if anything, is this computer's.
+        void goRef.current(at);
+        return;
+      }
       setCurrent(url);
       if (!edited.current) setAddress(url);
       saveAddress(window.localStorage, key, url);
       sync();
     };
-    const onNavigate = (e: Electron.DidNavigateEvent) => moved(e.url);
+    const onNavigate = (e: Electron.DidNavigateEvent) => arrived(e.url);
     const onInPage = (e: Electron.DidNavigateInPageEvent) => {
-      if (e.isMainFrame) moved(e.url);
+      if (e.isMainFrame) arrived(e.url);
     };
     const onStart = () => {
       setLoading(true);
@@ -110,8 +94,14 @@ function LocalBrowser({
       sync();
     };
     const onFail = (e: Electron.DidFailLoadEvent) => {
-      if (e.isMainFrame && e.errorCode !== ABORTED)
-        setFailed(e.errorDescription || `错误 ${e.errorCode}`);
+      if (!e.isMainFrame || e.errorCode === ABORTED) return;
+      setFailed(e.errorDescription || `错误 ${e.errorCode}`);
+      const url = shownUrl(device, e.validatedURL, maps.current.values());
+      const at = asked.current;
+      // The mapping only drops the connection; the device knows why.
+      void openHere(window.rift.openPort, device, url ?? e.validatedURL).then(
+        (o) => !o.ok && at === asked.current && setFailed(o.error),
+      );
     };
     wv.addEventListener('dom-ready', sync);
     wv.addEventListener('did-navigate', onNavigate);
@@ -127,8 +117,29 @@ function LocalBrowser({
       wv.removeEventListener('did-stop-loading', onStop);
       wv.removeEventListener('did-fail-load', onFail);
     };
-  }, [mounted, key]);
+  }, [mounted, key, device]);
 
+  const show = async (url: string, again: boolean) => {
+    const at = ++asked.current;
+    setConnecting(device !== '');
+    const o = await openHere(window.rift.openPort, device, url);
+    if (at !== asked.current) return;
+    setConnecting(false);
+    if (!o.ok) {
+      setFailed(o.error);
+      return;
+    }
+    if (o.map) maps.current.set(o.map.local_port, o.map);
+    setMoved(o.map && o.map.local_port !== o.map.port ? o.map : null);
+    const wv = view.current;
+    if (again && wv && attached(() => wv.getURL()) === o.url) {
+      attached(() => wv.reload());
+      return;
+    }
+    // Before the page is attached its methods throw; setting src navigates instead.
+    const started = wv && attached(() => wv.loadURL(o.url).catch(() => {}));
+    if (!started) setSrc(o.url);
+  };
   const go = (input: string): boolean => {
     if (!input.trim()) return false;
     const url = browserUrl(input);
@@ -139,12 +150,15 @@ function LocalBrowser({
     setAddress(url);
     setCurrent(url);
     saveAddress(window.localStorage, key, url);
-    const wv = view.current;
-    // Before the page is attached its methods throw; setting src navigates instead.
-    const started = wv && attached(() => wv.loadURL(url).catch(() => {}));
-    if (!started) setSrc(url);
+    void show(url, false);
     return true;
   };
+  // What this task had open on another device needs its port reached again first.
+  useEffect(() => {
+    if (device !== '' && saved && !visit) goRef.current(saved);
+    // Only when the panel opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const goRef = useRef(go);
   goRef.current = go;
   useEffect(() => {
@@ -192,8 +206,13 @@ function LocalBrowser({
             className="ibtn icon"
             aria-label="刷新"
             title="刷新"
-            disabled={!mounted}
-            onClick={act((wv) => wv.reload())}
+            disabled={!current}
+            onClick={() => {
+              setFailed(null);
+              // An unused port closes after a while, so another device's is asked for again.
+              if (current && device !== '') void show(current, true);
+              else act((wv) => wv.reload())();
+            }}
           >
             <Icon name="refresh" />
           </button>
@@ -223,14 +242,45 @@ function LocalBrowser({
         />
         <button
           className="ibtn icon"
+          aria-label="开放给别人"
+          title="开放给别人"
+          aria-expanded={sharing}
+          disabled={!current || !isLocalUrl(current)}
+          onClick={() => setSharing((v) => !v)}
+        >
+          <Icon name="users" />
+        </button>
+        <button
+          className="ibtn icon"
           aria-label="在外部浏览器打开"
           title="在外部浏览器打开"
           disabled={!current}
-          onClick={() => current && void window.rift.openExternal(current)}
+          onClick={() => {
+            if (!current) return;
+            void openHere(window.rift.openPort, device, current).then((o) =>
+              o.ok ? window.rift.openExternal(o.url) : setFailed(o.error),
+            );
+          }}
         >
           <Icon name="external" />
         </button>
       </div>
+      {sharing && current && isLocalUrl(current) && (
+        <section className="bshare" aria-label="开放给别人">
+          <OpenedPages device={device} port={portOf(current)} />
+        </section>
+      )}
+      {device !== '' && (
+        <div className="bfrom" role="status">
+          {connecting
+            ? `正在连接 ${deviceName}…`
+            : `来自 ${deviceName}${
+                moved
+                  ? `，这台电脑的 ${moved.port} 端口被占用，改用 ${moved.local_port}`
+                  : ''
+              }`}
+        </div>
+      )}
       {invalid && (
         <div className="perr bmsg" role="alert">
           只能打开 http 或 https 网页
@@ -249,7 +299,7 @@ function LocalBrowser({
           className="bview"
           aria-label="网页"
           src={src}
-          partition={browserPartition}
+          partition={partitionFor(device)}
           {...({ allowpopups: 'true' } as object)}
         />
       ) : (

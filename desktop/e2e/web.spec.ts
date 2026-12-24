@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import http from 'node:http';
+import type net from 'node:net';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import {
@@ -265,4 +267,68 @@ test('with no device online, a new task says where to get one', async () => {
   await loginWeb(page);
   await openNewTask(page);
   await expect(page.getByText('现在没有在线的设备')).toBeVisible();
+});
+
+// Chrome drops a page's path from the address bar in the sandbox, so this also covers routers (decision 0168).
+test('the web app opens a page served on a device in a tab of its own, out of reach of the login', async () => {
+  const site = http.createServer((req, res) => {
+    if (req.url === '/app.js') {
+      res.writeHead(200, { 'Content-Type': 'text/javascript' });
+      return res.end(`
+        const show = () => { document.querySelector('h1').textContent = window.location.pathname; };
+        show();
+        document.querySelector('button').onclick = () => { history.pushState(null, '', '/two'); show(); };
+        fetch('/api').then((r) => r.text()).then((t) => { document.querySelector('p').textContent = t; });
+      `);
+    }
+    if (req.url === '/api') return res.end(`api ${req.headers.host}`);
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(
+      '<h1></h1><p></p><button>走</button><script src="/app.js"></script>',
+    );
+  });
+  await new Promise<void>((r) => site.listen(0, '127.0.0.1', r));
+  const port = (site.address() as net.AddressInfo).port;
+  const rig = await launchWeb();
+  close = async () => {
+    await rig.close();
+    site.closeAllConnections();
+    await new Promise((r) => site.close(r));
+  };
+  const { page } = rig;
+  await loginWeb(page);
+  await openNewTask(page);
+  await expect(
+    page.getByRole('button', { name: '项目', exact: true }),
+  ).toHaveAttribute('title', rig.workdir, { timeout: 20_000 });
+  await page.getByLabel('要做的事').fill('预览');
+  await page.getByLabel('要做的事').press('Enter');
+  await expect(page.getByText('收到：预览')).toBeVisible();
+  await page.getByRole('button', { name: '右侧栏' }).click();
+  await page
+    .getByRole('region', { name: '添加面板' })
+    .getByRole('button', { name: /^浏览器/ })
+    .click();
+  const panel = page.getByRole('tabpanel', { name: '浏览器' });
+  await expect(panel).toContainText('服务端能看到网页内容');
+  const open = panel.getByRole('button', { name: '在新标签页打开' });
+  await panel.getByLabel('地址').fill('localhost:1');
+  await open.click();
+  await expect(panel.getByRole('alert')).toContainText('没有服务在运行');
+
+  await panel.getByLabel('地址').fill(`localhost:${port}/one`);
+  const popup = page.context().waitForEvent('page');
+  await open.click();
+  const tab = await popup;
+  await expect(tab.locator('h1')).toHaveText('/one', { timeout: 20_000 });
+  await expect(tab.locator('p')).toHaveText(`api localhost:${port}`);
+  await tab.getByRole('button', { name: '走' }).click();
+  await expect(tab.locator('h1')).toHaveText('/two');
+  await tab.reload();
+  await expect(tab.locator('h1')).toHaveText('/two');
+  expect(await tab.evaluate(() => [self.origin, window.opener])).toEqual([
+    'null',
+    null,
+  ]);
+  await tab.close();
 });

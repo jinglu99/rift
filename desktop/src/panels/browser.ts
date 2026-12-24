@@ -1,8 +1,5 @@
+import { localHost } from '../../../shared/localpage';
 import { externalUrl } from '../links';
-
-// Hosts that only make sense on this computer, so a bare "localhost:3000" opens over http.
-const localHost =
-  /^(localhost|[^/:]+\.localhost|127(\.\d{1,3}){3}|0\.0\.0\.0|\[::1\])(:\d+)?(\/|$)/i;
 
 // browserUrl turns what was typed in the address bar into an http(s) address, or null.
 export function browserUrl(input: string): string | null {
@@ -13,19 +10,6 @@ export function browserUrl(input: string): string | null {
   if (!localHost.test(s) && /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(s)) return null;
   if (/\s/.test(s)) return null;
   return externalUrl(`${localHost.test(s) ? 'http' : 'https'}://${s}`);
-}
-
-// isLocalUrl is true for http(s) pages served by this computer, which the side browser can show.
-export function isLocalUrl(url: string): boolean {
-  try {
-    const u = new URL(url);
-    return (
-      (u.protocol === 'http:' || u.protocol === 'https:') &&
-      localHost.test(`${u.host}/`)
-    );
-  } catch {
-    return false;
-  }
 }
 
 export const browserKey = (device: string, id: string) =>

@@ -74,7 +74,8 @@ import {
 import { Menu } from './Menu';
 import { joinMessage, messageProblem, splitMessage } from '../../shared/pasted';
 import { existsLoader } from '../../shared/pathlinks';
-import { isLocalUrl } from './panels/browser';
+import { isLocalUrl } from '../../shared/localpage';
+import { openHere } from './panels/remotepage';
 import { isWeb } from './platform';
 import type { Reveal } from '../../shared/files';
 import { agentList, currentStep, findAgent } from './panels/agents';
@@ -1367,9 +1368,15 @@ export function TaskView(props: {
         });
       },
       openUrl: (url: string, external?: boolean) => {
-        if (!external && task.device === '' && isLocalUrl(url))
-          openPanel({ kind: 'browser', visit: url });
-        else void window.rift.openExternal(url);
+        const inPanel = () => openPanel({ kind: 'browser', visit: url });
+        if (!isLocalUrl(url)) void window.rift.openExternal(url);
+        // On the web the panel opens it in a tab, having said who can see it.
+        else if (!external || isWeb()) inPanel();
+        else
+          void openHere(window.rift.openPort, task.device, url).then((r) =>
+            // The panel says why it cannot be opened.
+            r.ok ? window.rift.openExternal(r.url) : inPanel(),
+          );
       },
     }),
     [task.device, task.id, task.workdir, openPanel],
@@ -2373,6 +2380,7 @@ export function TaskView(props: {
           reviewFocus={reviewFocus}
           onReviewFocused={clearReviewFocus}
           device={task.device}
+          deviceName={props.deviceName}
           taskId={task.id}
           place={panelPlace}
           title={task.title}

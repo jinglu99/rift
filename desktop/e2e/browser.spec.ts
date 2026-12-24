@@ -144,7 +144,7 @@ test('opens a local page in the browser panel: address bar, back, forward, reloa
   await expect.poll(pageText(page)).toContain('第一页');
 });
 
-test('the browser panel of a task on another device says it only opens pages of local tasks', async () => {
+test('a page served on another device opens in the panel under its own address', async () => {
   const r = await launch();
   rig = r;
   const { page } = r;
@@ -171,9 +171,51 @@ test('the browser panel of a task on another device says it only opens pages of 
   await expect(page.getByText('收到：在 box 上')).toBeVisible();
 
   const panel = await openBrowser(page);
-  await expect(panel.getByRole('status')).toContainText(
-    '暂时只能打开本机任务的网页',
-  );
-  await expect(panel.getByLabel('地址')).toHaveCount(0);
+  const address = panel.getByLabel('地址');
+  await address.fill('localhost:1');
+  await address.press('Enter');
+  await expect(panel.getByRole('alert')).toContainText('没有服务在运行');
   await expect(panel.locator('webview')).toHaveCount(0);
+
+  const host = await startSite();
+  await address.fill(host);
+  await address.press('Enter');
+  await expect.poll(pageText(page)).toContain('访问 1 次');
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await expect(address).toHaveValue(`http://${host}/`);
+  // Both devices are this machine, so the page's own port is taken here.
+  const port = host.split(':')[1];
+  await expect(panel.getByRole('status')).toContainText('来自 box');
+  await expect(panel.getByRole('status')).toContainText(`${port} 端口被占用`);
+  expect(await inPage(page, 'location.port')).not.toBe(port);
+  await expect(panel.locator('webview')).toHaveAttribute(
+    'partition',
+    /^persist:rift-browser-./,
+  );
+
+  await inPage(page, "document.querySelector('a').click()");
+  await expect.poll(pageText(page)).toContain('第二页');
+  await expect(address).toHaveValue(`http://${host}/two`);
+
+  await reloadToTasks(page);
+  await page
+    .getByRole('navigation', { name: '任务' })
+    .getByText('在 box 上')
+    .first()
+    .click();
+  await expect(address).toHaveValue(`http://${host}/two`);
+  await expect.poll(pageText(page)).toContain('第二页');
+
+  // Turned off on that device: what is open is cut and it says why.
+  expect(
+    (
+      await riftdCall(box.socket, 'PUT', '/v1/device-settings', {
+        remote_ports: false,
+      })
+    ).status,
+  ).toBe(200);
+  await panel.getByRole('button', { name: '刷新' }).click();
+  await expect(panel.getByRole('alert')).toContainText(
+    '不允许从其他设备打开本机网页',
+  );
 });

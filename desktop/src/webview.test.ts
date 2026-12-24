@@ -1,6 +1,11 @@
 import type { WebPreferences } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
-import { browserPartition, guardGuest, hardenWebview } from './webview';
+import {
+  browserPartition,
+  guardGuest,
+  hardenWebview,
+  partitionFor,
+} from './webview';
 
 describe('hardenWebview', () => {
   it('drops the preload and forces isolation whatever the renderer asked for', () => {
@@ -35,6 +40,23 @@ describe('hardenWebview', () => {
       src: 'http://localhost:3000',
       partition: browserPartition,
     });
+  });
+
+  it.each([
+    [partitionFor('d_Ab-1'), 'persist:rift-browser-d_Ab-1'],
+    [partitionFor(''), browserPartition],
+    ['persist:rift-browser-../x', browserPartition],
+    ['persist:rift-browser2', browserPartition],
+    ['persist:main', browserPartition],
+    ['', browserPartition],
+  ])('partition %j becomes %j', (asked, got) => {
+    const prefs: WebPreferences = {};
+    const params: Record<string, string> = {
+      src: 'http://localhost:3000',
+      partition: asked,
+    };
+    expect(hardenWebview(prefs, params)).toBe(true);
+    expect([prefs.partition, params.partition]).toEqual([got, got]);
   });
 
   it.each([

@@ -54,6 +54,13 @@ const rift: Rift = {
   },
   appVersion: () => ipcRenderer.invoke('rift:app-version'),
   openExternal: (url) => ipcRenderer.invoke('rift:open-external', url),
+  openPort: (device, port) =>
+    ipcRenderer.invoke('riftd:open-port', device, port),
+  portGrants: (device) => ipcRenderer.invoke('riftd:port-grants', device),
+  putPortGrant: (device, req) =>
+    ipcRenderer.invoke('riftd:put-port-grant', device, req),
+  removePortGrant: (device, port, user) =>
+    ipcRenderer.invoke('riftd:remove-port-grant', device, port, user),
   addWorkdir: () => ipcRenderer.invoke('riftd:add-workdir'),
   addWorkdirAt: (device, path) =>
     ipcRenderer.invoke('riftd:add-workdir-at', device, path),

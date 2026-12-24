@@ -27,6 +27,12 @@
   outline: none;
   border-color: var(--color-border-strong);
 }
+.bfrom {
+  padding: 4px 12px;
+  border-bottom: 0.5px solid var(--color-separator);
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-2);
+}
 .bmsg {
   margin: 6px 10px 0;
 }
@@ -42,6 +48,24 @@
   font: 500 14px/20px var(--font-sans);
   color: var(--color-ink);
 }
+.bopen {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+.bopen .baddr {
+  flex: none;
+  margin: 0;
+}
+.bopen .btn {
+  align-self: flex-start;
+}
+.bopen-note {
+  margin: 0;
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink-2);
+}
 .blink {
   display: block;
   margin-top: 6px;
@@ -54,4 +78,26 @@
 }
 .blink:hover {
   text-decoration: underline;
+}
+.bshare {
+  border-bottom: 0.5px solid var(--color-separator);
+}
+.pg-form {
+  flex-wrap: wrap;
+}
+.pg-form .pg-port {
+  width: 72px;
+}
+.pg-form .pg-port,
+.pg-form select {
+  height: 28px;
+  padding: 0 8px;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 8px;
+  background: var(--color-surface);
+  font: 400 13px/18px var(--font-sans);
+  color: var(--color-ink);
+}
+.pg-note {
+  flex-basis: 100%;
 }

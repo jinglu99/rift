@@ -207,11 +207,12 @@ export function serviceLabel(s: ServiceInfo): string {
   return `${managedBy[s.managed_by]} · ${s.installed ? '已设为开机自启' : '没有设为开机自启'}`;
 }
 
-// Both switches only record the ones turned off (decision 0111).
+// The switches only record the ones turned off (decision 0111).
 export const relayAllowed = (s: DeviceSettings, provider: string) =>
   s.relay_providers?.[provider] !== false;
 export const terminalAllowed = (s: DeviceSettings) =>
   s.remote_terminal !== false;
+export const pagesAllowed = (s: DeviceSettings) => s.remote_ports !== false;
 
 export function pathBadge(path?: ConnectionPath): string {
   if (path === 'direct') return '直连';

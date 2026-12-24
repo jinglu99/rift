@@ -29,7 +29,7 @@ import {
 import { type Socket, TerminalClient } from '../../shared/terminal';
 import { externalUrl } from './links';
 import { folderTarget } from './openfolder';
-import { browserPartition, guardGuest, hardenWebview } from './webview';
+import { guardGuest, hardenWebview } from './webview';
 import { StreamHub } from './hub';
 import { panelHash } from './panels/command';
 import { PanelWindows } from './panelwindows';
@@ -52,6 +52,7 @@ import type {
   Project,
   ProbeProviderRequest,
   ProviderDeviceRoute,
+  PutPortGrantRequest,
   SaveProviderRequest,
   SendMessageRequest,
   Task,
@@ -83,7 +84,11 @@ const appWindow = (
     },
   });
   win.webContents.on('will-attach-webview', (e, prefs, params) => {
-    if (!hardenWebview(prefs, params)) e.preventDefault();
+    if (!hardenWebview(prefs, params) || !prefs.partition)
+      return e.preventDefault();
+    const pages = session.fromPartition(prefs.partition);
+    pages.setPermissionRequestHandler((_wc, _p, done) => done(false));
+    pages.setPermissionCheckHandler(() => false);
   });
 
   if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
@@ -206,9 +211,6 @@ app.on('web-contents-created', (_e, wc) => {
 });
 
 app.whenReady().then(() => {
-  const browser = session.fromPartition(browserPartition);
-  browser.setPermissionRequestHandler((_wc, _p, done) => done(false));
-  browser.setPermissionCheckHandler(() => false);
   void startService();
   ipcMain.handle('rift:service', async () => {
     await ensuring;
@@ -242,6 +244,22 @@ app.whenReady().then(() => {
     },
   );
   ipcMain.handle('riftd:devices', () => call(routes.devices()));
+  ipcMain.handle('riftd:open-port', (_e, device: unknown, port: unknown) =>
+    call(routes.openPort(device, port)),
+  );
+  ipcMain.handle('riftd:port-grants', (_e, device: unknown) =>
+    call(routes.portGrants(device)),
+  );
+  ipcMain.handle(
+    'riftd:put-port-grant',
+    (_e, device: unknown, req: PutPortGrantRequest) =>
+      call(routes.putPortGrant(device, req)),
+  );
+  ipcMain.handle(
+    'riftd:remove-port-grant',
+    (_e, device: unknown, port: unknown, user: unknown) =>
+      call(routes.removePortGrant(device, port, user)),
+  );
   ipcMain.handle('rift:app-version', () => app.getVersion());
   ipcMain.handle('rift:copy', (_e, text: string) => {
     clipboard.writeText(String(text));

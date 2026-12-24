@@ -8,6 +8,7 @@ import {
   pathName,
   relayAllowed,
   serviceLabel,
+  pagesAllowed,
   terminalAllowed,
 } from '../../shared/devices';
 import { projectLabels } from '../../shared/projects';
@@ -24,6 +25,7 @@ import { AgentSetup } from './AgentSetup';
 import { ConfirmDialog } from './ConfirmDialog';
 import { deviceIcon, Meters } from './Devices';
 import { FolderPicker } from './FolderPicker';
+import { OpenedPages, PagesForMe } from './PortGrants';
 import { Icon } from './Icon';
 import { isWeb } from './platform';
 import { ProjectIcon } from './ProjectIcon';
@@ -659,7 +661,7 @@ export function DeviceDetail(props: {
               )}
             </div>
           </Block>
-          <Block title="终端">
+          <Block title="终端和网页">
             <div className="gr">
               <Icon name="terminal" size={16} />
               <div className="pv-dev">
@@ -682,6 +684,25 @@ export function DeviceDetail(props: {
                 }
               />
             </div>
+            <div className="gr">
+              <Icon name="globe" size={16} />
+              <div className="pv-dev">
+                <span className="pv-dn">允许从其他设备打开这台设备的网页</span>
+                <span className="pv-dm">
+                  任务在这台设备上起的 localhost 网页；关闭后正在打开的也会断开
+                </span>
+              </div>
+              <span className="grow" />
+              <Switch
+                label="允许从其他设备打开这台设备的网页"
+                checked={!settings || pagesAllowed(settings)}
+                disabled={!settings}
+                onChange={(on) =>
+                  void saveSettings({ remote_ports: on }).then(setSettingsError)
+                }
+              />
+            </div>
+            <OpenedPages device={device} />
             {settingsError && (
               <div className="gr form-err" role="alert">
                 {settingsError}
@@ -691,6 +712,7 @@ export function DeviceDetail(props: {
         </>
       )}
 
+      {!mine && d.online && <PagesForMe device={device} />}
       {!mine && (
         <p className="dblk-hint">
           项目、模型供应商、后台服务等设置只有设备主人能看到和修改。

@@ -46,6 +46,7 @@ export function SidePanels(props: {
   reviewFocus?: string | null;
   onReviewFocused?: () => void;
   device: string;
+  deviceName: string;
   taskId: string;
   // Beside the conversation, over the whole window, or in a window of its own.
   place: 'side' | 'full' | 'window';
@@ -246,6 +247,7 @@ export function SidePanels(props: {
         <div className="ppanel" role="tabpanel" aria-label="浏览器">
           <BrowserPanel
             device={props.device}
+            deviceName={props.deviceName}
             taskId={props.taskId}
             visit={props.visit}
             onVisited={props.onVisited}

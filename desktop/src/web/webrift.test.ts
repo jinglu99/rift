@@ -17,6 +17,7 @@ function deps(over: Partial<WebDeps> = {}) {
     origin: { protocol: 'https:', host: 'rift.test' },
     version: '1.2.3',
     open: vi.fn(),
+    tab: vi.fn(() => null),
     copy: vi.fn(async () => {}),
     pickFiles: async () => null,
     notifier: (note, click) => shown.push({ note, click }),
@@ -437,6 +438,43 @@ describe('createWebRift', () => {
     await rift.openExternal('https://example.com/a');
     expect(d.open).toHaveBeenCalledTimes(1);
     expect(d.open).toHaveBeenCalledWith('https://example.com/a');
+  });
+
+  it('opens a page of a device in a tab of its own, through the server', async () => {
+    const tab = { go: vi.fn(), close: vi.fn() };
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) =>
+      Response.json({ path: '/preview/ab/x?y=1', expires_at: '' }),
+    );
+    const { d } = deps({ tab: () => tab, fetch });
+    const rift = createWebRift(d);
+    expect(
+      await rift.openPreview!('box', 'http://localhost:3000/x?y=1'),
+    ).toBeNull();
+    expect(fetch.mock.calls[0][0]).toBe('/web/api/v1/account/server/previews');
+    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({
+      device_id: 'box',
+      port: 3000,
+      path: '/x?y=1',
+    });
+    expect(tab.go).toHaveBeenCalledWith('https://rift.test/preview/ab/x?y=1');
+
+    fetch.mockImplementation(async () =>
+      Response.json({ error: '这个端口没有服务在运行' }, { status: 502 }),
+    );
+    expect(await rift.openPreview!('box', 'http://localhost:3000/')).toBe(
+      '这个端口没有服务在运行',
+    );
+    expect(tab.close).toHaveBeenCalledTimes(1);
+
+    fetch.mockClear();
+    expect(await rift.openPreview!('box', 'https://localhost/')).toContain(
+      'https',
+    );
+    const blocked = createWebRift(deps({ fetch }).d);
+    expect(await blocked.openPreview!('box', 'http://localhost/')).toContain(
+      '浏览器拦住了',
+    );
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('uploads picked files within the limits', async () => {

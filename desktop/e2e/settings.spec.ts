@@ -189,7 +189,7 @@ test('my devices: add a server, share a device with a user, remove it; admins in
   const invite = (await link.locator('span').textContent())!.trim();
 
   // Amy accepts the invite on her own laptop; 用户 shows her once reopened.
-  await net.addDevice('laptop', {
+  const laptop = await net.addDevice('laptop', {
     invite_link: invite,
     login: 'amy',
     password: 'amy password',
@@ -215,6 +215,35 @@ test('my devices: add a server, share a device with a user, remove it; admins in
     .fill('~/Rift/amy\n~/data\n~/Rift/amy');
   await amyShare.getByRole('button', { name: '保存' }).click();
   await expect(amyShare).toContainText('~/Rift/amy、~/data');
+
+  // Amy may open just the page opened to her, until that is taken back.
+  const pages = page.getByRole('region', { name: '终端和网页' });
+  const opening = pages.getByRole('form', { name: '开放网页' });
+  await opening.getByLabel('端口').fill('70000');
+  await opening.getByRole('button', { name: '开放', exact: true }).click();
+  await expect(pages.getByRole('alert')).toContainText('1 到 65535');
+  await opening.getByLabel('端口').fill('3000');
+  await opening.getByRole('button', { name: '开放', exact: true }).click();
+  await expect(pages).toContainText('localhost:3000 开放给 Amy');
+  const amyGrants = async () => {
+    const devices = await riftdCall(laptop.socket, 'GET', '/v1/devices');
+    const id = (
+      devices.data as { info: { device_id: string; name: string } }[]
+    ).find((d) => d.info.name === 'box')?.info.device_id;
+    const got = await riftdCall(
+      laptop.socket,
+      'GET',
+      `/v1/devices/${id}/v1/port-grants`,
+    );
+    return (got.data as { grants?: { port: number }[] }).grants?.map(
+      (g) => g.port,
+    );
+  };
+  await expect.poll(amyGrants, { timeout: 20_000 }).toEqual([3000]);
+  await pages.getByRole('button', { name: '收回 Amy 的 3000' }).click();
+  await expect(pages).not.toContainText('开放给 Amy');
+  await expect.poll(amyGrants).toEqual([]);
+
   await amyShare.getByRole('button', { name: '撤销' }).click();
   await expect(share).toContainText('还没有分享给任何人');
 

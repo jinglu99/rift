@@ -1,3 +1,4 @@
+import { isLocalUrl, portOf } from './localpage';
 import { loginBody, serverPath } from './server-routes';
 import type {
   AddReposRequest,
@@ -12,6 +13,7 @@ import type {
   PermissionMode,
   ProbeProviderRequest,
   ProviderDeviceRoute,
+  PutPortGrantRequest,
   RemoveRepoRequest,
   SaveProviderRequest,
   SendMessageRequest,
@@ -67,6 +69,7 @@ function settingsChange(v: unknown): DeviceSettings {
   }
   if (typeof c.remote_terminal === 'boolean')
     out.remote_terminal = c.remote_terminal;
+  if (typeof c.remote_ports === 'boolean') out.remote_ports = c.remote_ports;
   if (c.relay_providers && typeof c.relay_providers === 'object') {
     const relay: Record<string, boolean> = {};
     for (const [id, on] of Object.entries(c.relay_providers)) {
@@ -96,6 +99,32 @@ export const routes = {
     return p ? r(method as Method, p, body) : null;
   },
   devices: () => r('GET', '/v1/devices'),
+  // Always asked of this device: it is the one that listens (decision 0167).
+  openPort: (device: unknown, port: unknown) =>
+    r('POST', '/v1/port-maps', { device_id: s(device), port: Number(port) }),
+  portGrants: (device: unknown) =>
+    r('GET', devicePath(s(device), '/v1/port-grants')),
+  putPortGrant: (device: unknown, req: PutPortGrantRequest) =>
+    r('PUT', devicePath(s(device), '/v1/port-grants'), {
+      port: Number(req?.port),
+      user_id: s(req?.user_id),
+    }),
+  removePortGrant: (device: unknown, port: unknown, user: unknown) =>
+    r(
+      'DELETE',
+      devicePath(s(device), `/v1/port-grants/${Number(port)}/${enc(user)}`),
+    ),
+  // Has the server show a page of that device under its own address (decision 0168); null for one it cannot.
+  openPreview: (device: unknown, url: unknown): Route | null => {
+    if (!isLocalUrl(s(url))) return null;
+    const u = new URL(s(url));
+    if (u.protocol !== 'http:') return null;
+    return r('POST', '/v1/account/server/previews', {
+      device_id: s(device),
+      port: portOf(u.href),
+      path: u.pathname + u.search + u.hash,
+    });
+  },
   addWorkdir: (path: string) => r('POST', '/v1/workdirs', { path }),
   addWorkdirAt: (device: unknown, path: unknown) =>
     r('POST', devicePath(s(device), '/v1/workdirs'), { path: s(path) }),

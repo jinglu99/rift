@@ -12,6 +12,7 @@ import { TerminalClient } from '../../../shared/terminal';
 import type {
   AttachmentRef,
   Device,
+  Preview,
   ProvidersResponse,
 } from '../../../shared/types';
 import { routes, type Route } from '../../../shared/routes';
@@ -30,6 +31,8 @@ export type WebDeps = {
   origin: { protocol: string; host: string };
   version: string;
   open: (url: string) => void;
+  // A new tab, to be sent somewhere later: a browser lets a page open one only right at the click.
+  tab: () => { go: (url: string) => void; close: () => void } | null;
   copy: (text: string) => Promise<void>;
   // Resolves with the files the user picked, or null when they cancelled.
   pickFiles: () => Promise<File[] | null>;
@@ -210,6 +213,26 @@ export function createWebRift(d: WebDeps): Rift {
     openExternal: async (url) => {
       const u = externalUrl(url);
       if (u) d.open(u);
+    },
+    // A browser cannot listen on a port.
+    openPort: () => call(null),
+    portGrants: (device) => call(device ? routes.portGrants(device) : null),
+    putPortGrant: (device, req) =>
+      call(device ? routes.putPortGrant(device, req) : null),
+    removePortGrant: (device, port, user) =>
+      call(device ? routes.removePortGrant(device, port, user) : null),
+    openPreview: async (device, url) => {
+      const route = routes.openPreview(device, url);
+      if (!route) return 'https 的本机网页不能经服务端打开，请用桌面端';
+      const tab = d.tab();
+      if (!tab) return '浏览器拦住了新标签页，请允许这个网站弹出窗口';
+      const r = await call<Preview>(route);
+      if (!r.ok) {
+        tab.close();
+        return r.error;
+      }
+      tab.go(`${d.origin.protocol}//${d.origin.host}${r.data.path}`);
+      return null;
     },
     addWorkdir: async () => null,
     addWorkdirAt: (device, path) =>

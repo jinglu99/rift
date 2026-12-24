@@ -16,6 +16,16 @@ window.rift = createWebRift({
   origin: window.location,
   version: __RIFT_VERSION__,
   open: (url) => void window.open(url, '_blank', 'noopener,noreferrer'),
+  tab: () => {
+    const w = window.open('about:blank', '_blank');
+    if (!w) return null;
+    // The page to come must not reach back into this one.
+    w.opener = null;
+    return {
+      go: (url) => w.location.replace(url),
+      close: () => w.close(),
+    };
+  },
   copy: (text) => navigator.clipboard.writeText(text),
   pickFiles: () => pickFiles(document),
   notifier: browserNotifier(
