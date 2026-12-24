@@ -213,7 +213,7 @@ M0 检查遗留、在本迭代修复的工程问题（写进 M2 方案的功能�
 
 目标：家人能自己安装、日常使用，不需要你远程帮忙。
 
-范围：riftd 和 rift-server 的 Docker 镜像、rift-server 的正式部署位置和 HTTPS（均从 M3 推迟，负责人 2026-12-15 确认）；riftd 和桌面端静默自动更新；Android 自动下载新版本并提示安装；服务端按协议版本拒绝过旧客户端；macOS / Windows 安装包；iOS 自签安装说明；发版流程。
+范围：riftd 和 rift-server 的 Docker 镜像、rift-server 的正式部署位置和 HTTPS（均从 M3 推迟，负责人 2026-12-15 确认）；自动更新（提前单独做，见 [auto-update.md](../plans/auto-update.md)）；服务端按协议版本拒绝过旧客户端；macOS / Windows 安装包；iOS 自签安装说明；发版流程。
 
 完成标准：
 

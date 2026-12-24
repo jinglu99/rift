@@ -27,6 +27,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 |---|---|
 | `cmd/riftd` | 设备后台服务入口：`riftd up` / `join` / `workdir` / `service` / `version` |
 | `cmd/rift-server` | 服务端入口 |
+| `cmd/rift-release` | 发布工具，只给 `release.yml` 用：生成更新签名密钥、给安装包写签名清单，不随 Release 发布（决策 0167） |
 | `internal/protocol` | 所有跨进程、跨设备的数据结构（唯一来源） |
 | `internal/agent` | 引擎无关的 `Adapter` / `Session` 接口；`claude/`、`agy/` 是各引擎实现 |
 | `internal/api` | riftd 的 HTTP API |
@@ -42,6 +43,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `internal/relay` | 服务端中转中心与设备中转客户端（控制连接 + 每流 WebSocket，决策 0050、0052） |
 | `internal/tailnet` | tailnet 接口；`ts/` 是 tsnet 实现，正式编译不接入（决策 0157）；`fake/` 是测试用假实现 |
 | `internal/variant` | 正式版和测试版各自的数据目录、默认文件夹、后台服务名；桌面端和手机端的对应部分在 `shared/variant.ts`（决策 0156） |
+| `internal/update` | 检查 GitHub 上的新版本，验签、下载本机对应的安装包（决策 0167、0168） |
 | `internal/discovery` | 监听 tailnet 成员和服务端设备列表 |
 | `internal/devices` | 本机设备目录 |
 | `internal/mobilenode` | 手机里的 Rift 节点：加入、发现、转发，经带密钥的回环接口给 App 用（决策 0025） |
@@ -90,7 +92,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `make build` | 编译 Go 程序到 `bin/` |
 | `make web` | 构建网页版并拷进 `internal/server/web/dist`，之后编译的 rift-server 就带网页；`make dist`、`make e2e` 会先跑它 |
 | `make dist` | 编译 Linux amd64、Linux arm64 和 macOS arm64 的 riftd、rift-server 到 `bin/<系统>-<架构>/`，用于部署 |
-| `make release` | 在 `make dist` 基础上把二进制、`install.sh` 和 `SHA256SUMS` 整理到 `bin/release/`；`install.sh` 和 rift-server 生成的安装命令都指向 `RELEASE_TAG`（默认 `dev-build` 测试包页面，推送 `v<版本>` 标签后 GitHub Actions 传 `v<版本>` 发布正式 Release，决策 0094） |
+| `make release` | 在 `make dist` 基础上把二进制、`install.sh` 和 `SHA256SUMS` 整理到 `bin/release/`；`install.sh` 和 rift-server 生成的安装命令都指向 `RELEASE_TAG`（默认 `dev-build` 测试包页面，推送 `v<版本>` 标签后 GitHub Actions 传 `v<版本>` 发布正式 Release，决策 0094）。正式版的签名清单由 `release.yml` 在安装包传齐后生成，之后才公开 Release（决策 0167） |
 | `make icons` | 按 `scripts/icons.cjs` 里的设计重新生成桌面端（`desktop/assets/`）和手机端（`mobile/assets/images/`）的全部图标，仅 macOS |
 | `make dev-riftd` | 启动本机 riftd（本地 socket `~/.rift/riftd.sock` + 调试端口 `127.0.0.1:17443`） |
 | `make mobile-native` | 用 gomobile 把手机节点打成 AAR（需要 Android SDK/NDK、JDK 17；不进 check 和 CI，下载不通时设 `GOPROXY`） |
