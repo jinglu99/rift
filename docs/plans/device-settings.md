@@ -1,7 +1,7 @@
 # 在设备页修改其他设备的设置 技术方案
 
 > 更新：2026-12-17
-> 状态：已完成第一步（2026-12-17），DS-4b 远程更新没做，由 [auto-update.md](auto-update.md) 取代（决策 0168）；当初和 [device-rename.md](device-rename.md)、[provider-proxy-and-key-sync.md](provider-proxy-and-key-sync.md) 一起开发；界面按设置页改版方向 A
+> 状态：已完成第一步（2026-12-17），DS-4b 远程更新没做，由 [auto-update.md](auto-update.md) 取代（决策 0172）；当初和 [device-rename.md](device-rename.md)、[provider-proxy-and-key-sync.md](provider-proxy-and-key-sync.md) 一起开发；界面按设置页改版方向 A
 > 总体方案：[devices-and-providers.md](devices-and-providers.md)
 > 里程碑：[milestones.md](../product/milestones.md) 中 M4.5（账号与多设备）的补充功能；界面随「设置页改版」一起做
 > 界面稿：画板 `settings-redesign` 方向 A（设备列表）、「设备连接拓扑」一轮（`topo-graph`）、第 2 轮「单台设备」（`pages/device.html`，`r2-*` 画板；`r2-sync` 同步密钥确认框已作废，见 PX-4）
