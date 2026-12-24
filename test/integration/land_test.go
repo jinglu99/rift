@@ -74,6 +74,18 @@ func TestLandPushesToDev(t *testing.T) {
 			r.passCI()
 			r.commitFile(r.work, "docs/notes.md", "x\n")
 		}},
+		{name: "only comments changed since CI passed", setup: func(r *e2eCIRepo) {
+			r.commitFile(r.work, "a.go", "package a\n\n// one\nvar a = 1\n")
+			r.commitFile(r.work, "b.ts", "  // one\nexport const b = 1;\n")
+			r.passCI()
+			r.commitFile(r.work, "a.go", "package a\n\n// two,\n//\n// in three lines\n\nvar a = 1\n")
+			r.commitFile(r.work, "b.ts", "export const b = 1;\n")
+		}},
+		{name: "only comments changed at all", setup: func(r *e2eCIRepo) {
+			r.commitFile(r.work, "a.go", "package a\n\n// one\nvar a = 1\n")
+			r.git(r.work, "push", "-q", "origin", "HEAD:refs/heads/dev")
+			r.commitFile(r.work, "a.go", "package a\n\n// two\nvar a = 1\n")
+		}},
 		{name: "a conflict in docs resolved by hand", setup: func(r *e2eCIRepo) {
 			r.commitFile(r.work, "docs/index.md", "mine\n")
 			r.passCI()
@@ -157,6 +169,31 @@ func TestLandStops(t *testing.T) {
 		{name: "changed since CI passed", setup: func(r *e2eCIRepo) {
 			r.passCI()
 			r.commitFile(r.work, "code.txt", numbered+"mine, again\n")
+		}, wantIn: "make e2e-ci"},
+		{name: "code beside a comment changed since CI passed", setup: func(r *e2eCIRepo) {
+			r.commitFile(r.work, "a.go", "package a\n\n// one\nvar a = 1\n")
+			r.passCI()
+			r.commitFile(r.work, "a.go", "package a\n\n// two\nvar a = 2\n")
+		}, wantIn: "make e2e-ci"},
+		{name: "a comment behind code changed since CI passed", setup: func(r *e2eCIRepo) {
+			r.commitFile(r.work, "a.go", "package a\n\nvar a = 1 // one\n")
+			r.passCI()
+			r.commitFile(r.work, "a.go", "package a\n\nvar a = 1 // two\n")
+		}, wantIn: "make e2e-ci"},
+		{name: "a build tag changed since CI passed", setup: func(r *e2eCIRepo) {
+			r.commitFile(r.work, "a.go", "//go:build linux\n\npackage a\n")
+			r.passCI()
+			r.commitFile(r.work, "a.go", "//go:build darwin\n\npackage a\n")
+		}, wantIn: "make e2e-ci"},
+		{name: "a directive for a checker went away since CI passed", setup: func(r *e2eCIRepo) {
+			r.commitFile(r.work, "b.ts", "// @ts-expect-error -- no types\nimport 'x';\n")
+			r.passCI()
+			r.commitFile(r.work, "b.ts", "import 'x';\n")
+		}, wantIn: "make e2e-ci"},
+		{name: "what looks like a comment changed in another kind of file", setup: func(r *e2eCIRepo) {
+			r.commitFile(r.work, "notes.txt", "// one\n")
+			r.passCI()
+			r.commitFile(r.work, "notes.txt", "// two\n")
 		}, wantIn: "make e2e-ci"},
 		{name: "a binary file changed since CI passed", setup: func(r *e2eCIRepo) {
 			r.commitFile(r.work, "icon.png", "\x00\x01")

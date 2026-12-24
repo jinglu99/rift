@@ -181,7 +181,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 
 1. 在自己的开发分支上完成开发并提交，先 `git fetch origin` 再变基到最新的 `origin/dev`。
 2. 用 `make e2e-ci`（或推送开发分支）跑完整 CI；全部通过才能进下一步。`make e2e-ci` 发现 dev 上有新提交会直接停下（决策 0091），回第 1 步变基；改用推送开发分支跑 CI 时，推送前自己确认 `git log HEAD..origin/dev` 为空。
-3. 用 `make land` 推到远端 `dev`（决策 0164）。CI 期间 dev 进了新提交时它会变基到新的 `origin/dev`，没有冲突就直接推，**不重跑开发分支 CI**，由第 4 步兜底；有冲突会停下，解完再 `make land`：只有文档冲突就直接推，代码变了它会让你回第 2 步重跑完整 CI（决策 0091，负责人确认）。第 2 步是推送开发分支跑的 CI 时 `make land` 不认，按同样的规则手动变基后 `git push origin HEAD:dev`，不强推。`dev` 是专用的集成分支。推送后 GitHub Actions 同时把测试包（全部是测试版，决策 0156）发到 Releases 的 `dev-build` 预发布页（决策 0075）。
+3. 用 `make land` 推到远端 `dev`（决策 0164）。CI 期间 dev 进了新提交时它会变基到新的 `origin/dev`，没有冲突就直接推，**不重跑开发分支 CI**，由第 4 步兜底；有冲突会停下，解完再 `make land`：没改代码（只动了文档、设计稿或整行注释）就直接推，代码变了它会让你回第 2 步重跑完整 CI（决策 0091、0174，负责人确认）。第 2 步是推送开发分支跑的 CI 时 `make land` 不认，按同样的规则手动变基后 `git push origin HEAD:dev`，不强推。`dev` 是专用的集成分支。推送后 GitHub Actions 同时把测试包（全部是测试版，决策 0156）发到 Releases 的 `dev-build` 预发布页（决策 0075）。
 4. `dev` 上的这次推送再跑一遍完整 CI（`make ci-watch BRANCH=dev`），验证合到一起之后的结果。
 5. `dev` 通过后跑完整测试 `make ci-watch BRANCH=dev FULL=1`（要求 macOS e2e 通过，GitHub 超过 15 分钟分不到 Mac 时由局域网测试 Mac 代跑），把结果报告负责人，**负责人确认后**才把 `dev` 快进推送到 `main`；不从开发分支直接推 `main`。
 
