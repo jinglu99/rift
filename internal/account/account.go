@@ -725,10 +725,11 @@ func (m *Manager) stop(removed bool) {
 		case <-time.After(5 * time.Second):
 		}
 	}
-	m.clearFiles()
+	// First, so that a login that is gone never leaves the key of a removed device behind.
 	if removed {
 		m.remove("device.key")
 	}
+	m.clearFiles()
 }
 
 func (m *Manager) remove(f string) {
