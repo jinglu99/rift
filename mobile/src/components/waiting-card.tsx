@@ -1,8 +1,11 @@
-import { askTool, planTool } from '@shared/ask';
-import { asksForEnvVar } from '@shared/envvars';
 import { relativeTime } from '@shared/format';
 import type { Row } from '@shared/sessionlist';
-import { askText, type DeviceTask, requestDetail } from '@shared/state';
+import {
+  answerInTask,
+  askText,
+  type DeviceTask,
+  requestDetail,
+} from '@shared/state';
 import type { Decision, Event } from '@shared/types';
 import { memo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -67,15 +70,7 @@ export const WaitingCard = memo(function WaitingCard(props: CardProps) {
     const at = `在 ${props.deviceName(r.task.device)} 上`;
     return r.project ? `${r.project}，${at}` : at;
   };
-  // Questions, plans and variables need the whole card to answer, so the list only leads there.
-  const talk =
-    ask?.tool === askTool
-      ? '去回答'
-      : ask?.tool === planTool
-        ? '去确认'
-        : asksForEnvVar(ask)
-          ? '去看看'
-          : '';
+  const talk = answerInTask(ask);
   const title = (t: DeviceTask, big?: boolean) => (
     <Text
       accessibilityRole="link"

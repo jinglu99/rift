@@ -1,4 +1,4 @@
-import { asksForEnvVar, requestEnvTool } from './envvars';
+import { asksForEnvVar, listEnvTool, requestEnvTool } from './envvars';
 import { askTool, enterPlanTool, planTool } from './ask';
 import type { Connection, DeviceNotice } from './notice';
 import { rewoundText } from './rewind';
@@ -1081,6 +1081,10 @@ export function toolLabel(
       return `使用技能 ${s('skill')}`;
     case sendImageTool:
       return `发送图片 ${relative(s('path'), workdir)}`;
+    case requestEnvTool:
+      return `申请环境变量 ${s('name')}`;
+    case listEnvTool:
+      return '查看有哪些环境变量';
     case askTool:
       return '提问';
     case planTool:
@@ -1137,6 +1141,16 @@ export function permissionTitle(tool: string): string {
     default:
       return `想使用 ${tool}`;
   }
+}
+
+// answerInTask is the button that leads to the task's page for a request a list cannot answer: questions and plans need
+// their whole card, and so do variables, for the user to see which are used, saved or replaced. '' when it can.
+export function answerInTask(ask: Event | undefined): string {
+  if (ask?.tool === askTool) return '去回答';
+  if (ask?.tool === planTool) return '去确认';
+  return asksForEnvVar(ask) || ask?.env_vars?.length || ask?.env_saves?.length
+    ? '去看看'
+    : '';
 }
 
 // askText is what a task waits for, in a few words; without the request it is not known yet.

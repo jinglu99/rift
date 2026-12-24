@@ -1,8 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { askTool, planTool } from '../../shared/ask';
 import { relativeTime } from '../../shared/format';
 import type { Row } from '../../shared/sessionlist';
-import { askText, type DeviceTask, requestDetail } from '../../shared/state';
+import {
+  askText,
+  type DeviceTask,
+  requestDetail,
+  answerInTask,
+} from '../../shared/state';
 import type { Decision, Event } from '../../shared/types';
 import { type RowContext, RowNotes, SessionRow } from './SessionList';
 
@@ -92,13 +96,7 @@ function Card(props: {
     setBusy(false);
     if (why) setFailed(why);
   };
-  // Questions and plans need the whole card on the task's page to answer.
-  const talk =
-    request?.tool === askTool
-      ? '去回答'
-      : request?.tool === planTool
-        ? '去确认'
-        : '';
+  const talk = answerInTask(request);
   const open = () => c.onSelect(task.key);
   return (
     <div

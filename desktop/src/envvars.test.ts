@@ -13,6 +13,7 @@ import {
   saveNote,
   waitForValue,
 } from '../../shared/envvars';
+import { answerInTask, toolLabel } from '../../shared/state';
 import type { Device, EnvVarRef, EnvVarView, Event } from '../../shared/types';
 
 const dev = (id: string, extra: Partial<Device> = {}): Device =>
@@ -229,6 +230,26 @@ it('says where a saved value goes', () => {
   expect(saveMark(ref({ has_value: true, sends_to: ['Astra', 'Air'] }))).toBe(
     '会替换现有的值，并送到 Astra、Air',
   );
+});
+
+it('names the steps about variables', () => {
+  expect(toolLabel('mcp__rift__request_env', { name: 'A' }, '/w')).toBe(
+    '申请环境变量 A',
+  );
+  expect(toolLabel('mcp__rift__list_env', {}, '/w')).toBe('查看有哪些环境变量');
+});
+
+it('leads to the task for what a list cannot show', () => {
+  const ev = (x: Partial<Event>) =>
+    ({ type: 'permission_request', tool: 'Bash', ...x }) as unknown as Event;
+  const ref = [{ name: 'A', has_value: true }];
+  expect(answerInTask(undefined)).toBe('');
+  expect(answerInTask(ev({}))).toBe('');
+  expect(answerInTask(ev({ tool: 'AskUserQuestion' }))).toBe('去回答');
+  expect(answerInTask(ev({ tool: 'ExitPlanMode' }))).toBe('去确认');
+  expect(answerInTask(ev({ tool: 'mcp__rift__request_env' }))).toBe('去看看');
+  expect(answerInTask(ev({ env_vars: ref }))).toBe('去看看');
+  expect(answerInTask(ev({ env_saves: ref }))).toBe('去看看');
 });
 
 it('recognises the agent asking for a variable', () => {
