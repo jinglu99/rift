@@ -25,6 +25,7 @@ type Node struct {
 	settings *mobilenode.WatchSettings
 	unwatch  context.CancelFunc
 	pages    PagesListener
+	network  Network
 }
 
 func NewNode(dataDir, name string) *Node { return &Node{dir: dataDir, name: name} }
@@ -51,6 +52,7 @@ func (b *Node) Start() (string, error) {
 		DataDir:  b.dir,
 		Name:     b.name,
 		Platform: runtime.GOOS + "/" + runtime.GOARCH,
+		Updates:  b.updates(),
 		// No NewNetwork: Tailscale is off until it is redesigned (decision 0157).
 	})
 	if err != nil {

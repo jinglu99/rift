@@ -25,6 +25,7 @@ import (
 	"rift/internal/protocol"
 	"rift/internal/relay"
 	"rift/internal/tailnet"
+	"rift/internal/update"
 )
 
 // dialTimeout is short because a request right after the app resumes can sit on a dead path (prototype C).
@@ -39,6 +40,8 @@ type Options struct {
 	NewNetwork func(stateDir string) tailnet.Network
 	// HTTP reaches rift-server; nil uses the default client.
 	HTTP *http.Client
+	// Updates follows the app's own releases; Dir and Asset are filled in here, and without a URL it is off.
+	Updates update.Options
 }
 
 // online is what exists while the phone is logged in.
@@ -58,6 +61,9 @@ type Node struct {
 	ports  *portmap.Mapper
 	// telling makes WatchPorts hear of changes one at a time, so the last word is the latest.
 	telling sync.Mutex
+	updates *updates
+	// stop ends what runs for as long as the node does.
+	stop context.CancelFunc
 
 	mu  sync.Mutex
 	cur *online
@@ -69,7 +75,7 @@ func Start(ctx context.Context, o Options) (*Node, error) {
 	if err != nil {
 		return nil, err
 	}
-	n := &Node{secret: secret, ports: portmap.NewMapper()}
+	n := &Node{secret: secret, ports: portmap.NewMapper(), updates: newUpdates(o.Updates, o.DataDir)}
 	acct, err := account.Open(ctx, account.Options{
 		DataDir: o.DataDir, Name: o.Name, Platform: o.Platform, Kind: protocol.KindPhone,
 		NewNetwork: o.NewNetwork, HTTP: o.HTTP,
@@ -88,6 +94,9 @@ func Start(ctx context.Context, o Options) (*Node, error) {
 	n.url = "http://" + ln.Addr().String()
 	n.srv = &http.Server{Handler: n.handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = n.srv.Serve(ln) }()
+	running, stop := context.WithCancel(context.Background())
+	n.stop = stop
+	go n.updates.checker.Run(running)
 	return n, nil
 }
 
@@ -212,6 +221,7 @@ func (n *Node) openPages() string {
 func (n *Node) Close() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
+	n.stop()
 	n.ports.CloseAll()
 	err := n.srv.Shutdown(ctx)
 	n.acct.Close()
@@ -222,6 +232,7 @@ func (n *Node) Close() error {
 func (n *Node) handler() http.Handler {
 	mux := http.NewServeMux()
 	api.MountAccount(mux, n.acct)
+	n.updates.mount(mux)
 	api.MountPortMaps(mux, n.ports, func() api.PortReach {
 		o := n.get()
 		if o == nil {
@@ -255,7 +266,7 @@ func (n *Node) handler() http.Handler {
 			return
 		}
 		p := r.URL.Path
-		if strings.HasPrefix(p, "/v1/devices") || strings.HasPrefix(p, "/v1/account") || strings.HasPrefix(p, "/v1/port-maps") || p == "/v1/login" || p == "/v1/logout" {
+		if strings.HasPrefix(p, "/v1/devices") || strings.HasPrefix(p, "/v1/account") || strings.HasPrefix(p, "/v1/port-maps") || p == "/v1/update" || p == "/v1/update/check" || p == "/v1/login" || p == "/v1/logout" {
 			mux.ServeHTTP(w, r)
 			return
 		}

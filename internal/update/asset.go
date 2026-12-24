@@ -18,3 +18,6 @@ func Asset(managedBy, goos, goarch, version string) string {
 	}
 	return ""
 }
+
+// PhoneAsset names the Android app of a release.
+func PhoneAsset(version string) string { return "rift-" + version + "-android-arm64.apk" }

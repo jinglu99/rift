@@ -73,7 +73,7 @@ func packages(version string) []string {
 		update.Asset(protocol.ManagedByScript, "linux", "arm64", version),
 		update.Asset(protocol.ManagedByScript, "darwin", "arm64", version),
 		update.Asset(protocol.ManagedByDesktop, "darwin", "arm64", version),
-		"rift-" + version + "-android-arm64.apk",
+		update.PhoneAsset(version),
 	}
 }
 

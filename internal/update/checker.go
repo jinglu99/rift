@@ -127,6 +127,19 @@ func (c *Checker) Package() (version, path string, f File, ok bool) {
 	return c.st.Latest, c.st.File, c.pkg, true
 }
 
+// Verified is the downloaded package after reading it once more; one that is no longer what was downloaded is dropped.
+func (c *Checker) Verified() (string, error) {
+	_, path, f, ok := c.Package()
+	if !ok {
+		return "", ErrNotReady
+	}
+	if !matches(path, f) {
+		c.drop(path, f)
+		return "", ErrInvalid
+	}
+	return path, nil
+}
+
 // drop throws away the package at path that should have been f and turned out to be damaged since it was downloaded; not
 // a newer one that has taken its place, and its file name, in the meantime.
 func (c *Checker) drop(path string, f File) {
@@ -205,6 +218,10 @@ func (c *Checker) Check(ctx context.Context, download bool) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-r.done:
+		}
+		// Given up by whoever asked for it, which says nothing about this one.
+		if errors.Is(r.err, context.Canceled) {
+			continue
 		}
 		// The other check may have been one that was not allowed to download.
 		if r.err != nil || !download || c.Status().State != protocol.UpdateAvailable {

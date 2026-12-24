@@ -360,6 +360,30 @@ func TestOneDownloadAtATime(t *testing.T) {
 	}
 }
 
+// Whoever waits for another's check does not go down with it.
+func TestAWaitingCheckOutlivesTheOneItWaitsFor(t *testing.T) {
+	s := newSource(t)
+	s.release("0.1.5", []byte("new riftd"))
+	c := s.checker(t.TempDir())
+	started := make(chan struct{})
+	first, cancel := context.WithCancel(context.Background())
+	s.hold = func(r *http.Request) { close(started); <-r.Context().Done() }
+	gone, done := make(chan error, 1), make(chan error, 1)
+	go func() { gone <- c.Check(first, true) }()
+	<-started
+	go func() { done <- c.Check(context.Background(), true) }()
+	time.Sleep(50 * time.Millisecond)
+	s.set(func() { s.hold = nil })
+	cancel()
+	if err := <-gone; err == nil {
+		t.Error("the cancelled one worked")
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	wantReady(t, c, "0.1.5", "new riftd")
+}
+
 func TestStoppedDownloadLeavesNothingUsable(t *testing.T) {
 	s := newSource(t)
 	s.release("0.1.5", []byte("new riftd"))
