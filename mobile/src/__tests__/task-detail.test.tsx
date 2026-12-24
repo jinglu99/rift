@@ -365,9 +365,7 @@ describe('conversation', () => {
     await act(async () =>
       f.emit('nA', { kind: 'task', task: task('t1', 'running') }),
     );
-    expect(
-      screen.getByPlaceholderText('插话，或者排到这一轮后面'),
-    ).toBeOnTheScreen();
+    expect(screen.getByPlaceholderText('插话或排队')).toBeOnTheScreen();
     await fireEvent.press(screen.getByLabelText('中断'));
     expect(f.client.interrupt).toHaveBeenCalledWith('nA', 't1');
   });

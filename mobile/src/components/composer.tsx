@@ -156,9 +156,7 @@ export function Composer({
             multiline
             value={text}
             onChangeText={draft.type}
-            placeholder={
-              blocked ?? (active ? '插话，或者排到这一轮后面' : '继续说')
-            }
+            placeholder={blocked ?? (active ? '插话或排队' : '继续说')}
             placeholderTextColor={c.textTertiary}
             style={[styles.text, sized(16, 24), { color: c.text }]}
           />
