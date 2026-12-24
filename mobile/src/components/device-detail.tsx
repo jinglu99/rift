@@ -18,6 +18,7 @@ import { IconButton } from '@/components/icon-button';
 import { Entry, Group, Note } from '@/components/setting-page';
 import { AgentSetup } from '@/components/settings/agent-setup';
 import { settingsHref } from '@/components/settings/at';
+import { PagesForMe } from '@/components/settings/opened-pages';
 import {
   DeviceAccount,
   DeviceSettingsPart,
@@ -211,6 +212,9 @@ export function DeviceDetail(props: {
               )}
             </Group>
             {mine && <DeviceSettingsPart key={id} d={d} />}
+            {!mine && d.online && (
+              <PagesForMe key={`pages ${id}`} device={id} />
+            )}
           </>
         )}
         {d && mine && !d.online && (

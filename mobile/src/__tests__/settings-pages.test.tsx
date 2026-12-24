@@ -655,6 +655,59 @@ describe('a device', () => {
     ]);
   });
 
+  it('has its pages closed to other devices', async () => {
+    const f = await open((f) =>
+      f.reply('PUT', at('nA', '/device-settings'), { remote_ports: false }),
+    );
+    const sw = () =>
+      screen.getByRole('switch', { name: '允许从其他设备打开网页' });
+    expect(sw()).toBeChecked();
+    await fireEvent.press(sw());
+    expect(sw()).not.toBeChecked();
+    expect(f.sent(`PUT ${at('nA', '/device-settings')}`)).toEqual([
+      { remote_ports: false },
+    ]);
+  });
+
+  it('opens a page to someone it is shared with, and takes it back', async () => {
+    const people = [
+      { user_id: 'u_a', name: '小林' },
+      { user_id: 'u_b', name: '阿明' },
+    ];
+    const f = await open((f) => {
+      f.reply('GET', at('nA', '/port-grants'), { grants: [], people });
+      f.reply('PUT', at('nA', '/port-grants'), {
+        grants: [
+          {
+            port: 3000,
+            user_id: 'u_b',
+            user_name: '阿明',
+            expires_at: '2026-12-25T10:30:00',
+          },
+        ],
+        people,
+      });
+      f.reply('DELETE', at('nA', '/port-grants/3000/u_b'), {
+        grants: [],
+        people,
+      });
+    });
+    await button('开放一个网页');
+    await type('端口', '70000');
+    await button('开放');
+    expect(alert()).toHaveTextContent('端口是 1 到 65535 之间的数字');
+    await type('端口', '3000');
+    await press('阿明');
+    await button('开放');
+    expect(f.sent(`PUT ${at('nA', '/port-grants')}`)).toEqual([
+      { port: 3000, user_id: 'u_b' },
+    ]);
+    expect(screen.getByText('localhost:3000 开放给 阿明')).toBeOnTheScreen();
+    expect(screen.getByText('还有 24 小时自动收回')).toBeOnTheScreen();
+    await button('收回');
+    expect(screen.queryByText('localhost:3000 开放给 阿明')).toBeNull();
+  });
+
   it('gives an agent, following how far that is', async () => {
     let state: object = { agent: 'agy', status: 'idle' };
     const f = await open((f) => {

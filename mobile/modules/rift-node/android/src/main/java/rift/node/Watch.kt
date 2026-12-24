@@ -27,7 +27,10 @@ object SharedNode {
   @Synchronized
   fun get(ctx: Context): Node =
     // filesDir is private to the app, so the login and tailnet state are not readable by other apps.
-    node ?: Riftbind.newNode(ctx.filesDir.absolutePath + "/rift", Build.MODEL).also { node = it }
+    node ?: Riftbind.newNode(ctx.filesDir.absolutePath + "/rift", Build.MODEL).also {
+      it.watchPages(Pages(ctx.applicationContext))
+      node = it
+    }
 }
 
 // Watch shows what the node tells of tasks as notifications.

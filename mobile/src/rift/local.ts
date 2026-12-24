@@ -38,6 +38,7 @@ const stays = new Set([
   'rift.notify.enabled',
   'rift.notify.background',
   'rift.notify.asked',
+  'rift.pages.server',
 ]);
 
 export function forgetLocal() {

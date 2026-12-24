@@ -13,6 +13,7 @@ import { modeIcon } from '@/components/mode-sheet';
 import { Entry, Group, Note, SettingPage } from '@/components/setting-page';
 import { Choice, SheetSwitch } from '@/components/sheet';
 import { local } from '@/rift/local';
+import { mayConnect, setViaServer, viaServer } from '@/rift/pages';
 import { setNotifyPrefs, useActive, useNotifyPrefs } from '@/rift/notify';
 import { useSession } from '@/rift/session';
 import { usePalette } from '@/theme/use-palette';
@@ -26,6 +27,7 @@ export function GeneralPage() {
     <SettingPage title="通用">
       <Note>{categoryDesc('general', 'phone')}</Note>
       <Notifications />
+      <Pages />
       <Group
         title="新任务的默认权限"
         note="新建任务时还能单独改。已经在做的任务不受影响。"
@@ -45,6 +47,29 @@ export function GeneralPage() {
         ))}
       </Group>
     </SettingPage>
+  );
+}
+
+// Pages is how a page a task serves reaches the phone's browser; only Android has the choice (decision 0167).
+function Pages() {
+  const [on, setOn] = useState(viaServer);
+  if (!mayConnect()) return null;
+  return (
+    <Group title="任务起的网页">
+      <SheetSwitch
+        label="经服务端打开"
+        note={
+          on
+            ? '由服务端转发，切到浏览器后不会断，但服务端能看到网页内容'
+            : '直接连那台设备，服务端看不到内容。切到浏览器后总是断开时再打开'
+        }
+        on={on}
+        onChange={(v) => {
+          setViaServer(v);
+          setOn(v);
+        }}
+      />
+    </Group>
   );
 }
 

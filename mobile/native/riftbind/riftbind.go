@@ -24,6 +24,7 @@ type Node struct {
 	watcher  *mobilenode.Watcher
 	settings *mobilenode.WatchSettings
 	unwatch  context.CancelFunc
+	pages    PagesListener
 }
 
 func NewNode(dataDir, name string) *Node { return &Node{dir: dataDir, name: name} }
@@ -56,6 +57,9 @@ func (b *Node) Start() (string, error) {
 		return "", err
 	}
 	b.n = n
+	if b.pages != nil {
+		n.WatchPorts(b.pages.OnPages)
+	}
 	return address(n), nil
 }
 

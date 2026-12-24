@@ -24,6 +24,7 @@ import {
 } from '@/markdown/context';
 import { TaskImage } from '@/markdown/task-image';
 import { useRiftClient } from '@/rift/context';
+import { openPage } from '@/rift/pages';
 import { useTaskStore } from '@/rift/tasks';
 import { radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
@@ -77,6 +78,7 @@ export function TaskMedia(props: {
       attachment: (aid) => client?.attachment(device, id, aid),
       openImage: (name, source) => setViewed({ kind: 'image', name, source }),
       openPath: onOpenPath,
+      openUrl: (url) => void openPage(client, device, url),
     }),
     [workdir, loaders, gen, client, device, id, onOpenPath],
   );

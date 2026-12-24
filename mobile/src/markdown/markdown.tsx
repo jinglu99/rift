@@ -28,12 +28,13 @@ export function Markdown(props: {
   cursor?: string;
   open?: Open;
 }) {
-  const workdir = useMedia()?.workdir;
+  const media = useMedia();
+  const workdir = media?.workdir;
   const doc = useMemo(() => {
     const doc = parse(props.text);
     return workdir ? withPaths(doc, workdir) : doc;
   }, [props.text, workdir]);
-  const open = props.open ?? openUrl;
+  const open = props.open ?? media?.openUrl ?? openUrl;
   return (
     <View style={styles.doc}>
       {doc.map((b, i) => (

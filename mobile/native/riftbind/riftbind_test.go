@@ -45,6 +45,30 @@ func TestStartServesLoopbackWhileLoggedOut(t *testing.T) {
 	}
 }
 
+type heard struct{ said []string }
+
+func (h *heard) OnPages(text string) { h.said = append(h.said, text) }
+
+func TestWatchPagesHearsAtOnceAndAfterEveryStart(t *testing.T) {
+	t.Setenv("TMPDIR", os.TempDir())
+	b := NewNode(t.TempDir(), "phone")
+	b.ClosePages() // nothing runs yet
+	h := &heard{}
+	b.WatchPages(h)
+	if len(h.said) != 0 {
+		t.Fatalf("heard %q before the start", h.said)
+	}
+	if _, err := b.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer b.Stop()
+	late := &heard{}
+	b.WatchPages(late)
+	if len(h.said) != 1 || h.said[0] != "" || len(late.said) != 1 {
+		t.Fatalf("heard %q, then %q", h.said, late.said)
+	}
+}
+
 type deaf struct{}
 
 func (deaf) OnChange(_, _, _, _ string) {}

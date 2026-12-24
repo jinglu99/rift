@@ -18,6 +18,8 @@ export type Media = {
   openImage(name: string, source: ImageSource): void;
   // Absent where there is nothing to open a path with.
   openPath?(ref: PathRef & { kind: Kind }): void;
+  // Opens an address in the phone's browser, wherever the page is served.
+  openUrl(url: string): void;
 };
 
 export const MediaContext = createContext<Media | null>(null);

@@ -20,6 +20,7 @@ import page from '../../assets/terminal/page.json';
 import { Icon, type IconName } from '@/components/icon';
 import { TextButton } from '@/components/text-button';
 import { copy, toast } from '@/components/toast';
+import { useMedia } from '@/markdown/context';
 import { useRiftClient } from '@/rift/context';
 import { radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
@@ -66,6 +67,8 @@ export function withCtrl(data: string): string {
 export function Terminal({ path }: { path: string }) {
   const c = usePalette();
   const client = useRiftClient();
+  // Absent for a login's terminal, which belongs to no task.
+  const media = useMedia();
   const web = useRef<WebView<object>>(null);
   const link = useRef<TerminalClient | null>(null);
   const [view, setView] = useState<TerminalView>({
@@ -177,7 +180,9 @@ export function Terminal({ path }: { path: string }) {
     else if (m.type === 'input') send(m.data);
     else if (m.type === 'text') void copy(m.selected || m.all);
     else if (m.type === 'link')
-      if (m.url) void Linking.openURL(m.url).catch(() => toast('没能打开链接'));
+      if (m.url && media) media.openUrl(m.url);
+      else if (m.url)
+        void Linking.openURL(m.url).catch(() => toast('没能打开链接'));
       else toast('终端里没有链接');
   };
   const key = (

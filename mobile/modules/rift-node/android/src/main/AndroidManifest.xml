@@ -12,5 +12,13 @@
         android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
         android:value="Keeps the connection to the user's own computers to tell when their tasks need them" />
     </service>
+    <service
+      android:name="rift.node.PagesService"
+      android:exported="false"
+      android:foregroundServiceType="specialUse">
+      <property
+        android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+        android:value="Keeps the connection to a page on the user's own computer while the phone's browser shows it" />
+    </service>
   </application>
 </manifest>

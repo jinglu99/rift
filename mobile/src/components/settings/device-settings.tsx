@@ -1,5 +1,10 @@
 import { accountDeviceFor } from '@shared/account';
-import { relayAllowed, serviceLabel, terminalAllowed } from '@shared/devices';
+import {
+  relayAllowed,
+  serviceLabel,
+  pagesAllowed,
+  terminalAllowed,
+} from '@shared/devices';
 import { projectLabels } from '@shared/projects';
 import { routeLabel } from '@shared/providers';
 import { type Route, routes } from '@shared/routes';
@@ -21,6 +26,7 @@ import { FolderPicker } from '@/components/settings/folder-picker';
 import { removalOf } from '@/components/settings/other-devices';
 import { AddProject } from '@/components/settings/projects-page';
 import { RoutePick } from '@/components/settings/route-pick';
+import { OpenedPages } from '@/components/settings/opened-pages';
 import { ShareDevice } from '@/components/settings/share-device';
 import { SheetSwitch } from '@/components/sheet';
 import { TextButton } from '@/components/text-button';
@@ -210,7 +216,7 @@ export function DeviceSettingsPart({ d }: { d: Device }) {
         put={(path) => routes.setWorktreeRoot(id, path)}
       />
       <ReadOnly device={id} />
-      <Group title="终端">
+      <Group title="终端和网页">
         <SheetSwitch
           label="允许从其他设备打开终端"
           note="关闭后，手机和其他电脑都不能打开这台设备的终端"
@@ -218,8 +224,16 @@ export function DeviceSettingsPart({ d }: { d: Device }) {
           disabled={!settings.data}
           onChange={(on) => void save({ remote_terminal: on })}
         />
+        <SheetSwitch
+          label="允许从其他设备打开网页"
+          note="任务在这台设备上起的 localhost 网页；关闭后正在打开的也会断开"
+          on={!settings.data || pagesAllowed(settings.data)}
+          disabled={!settings.data}
+          onChange={(on) => void save({ remote_ports: on })}
+        />
         <Problem>{error || settings.error}</Problem>
       </Group>
+      <OpenedPages device={id} />
       <Group title="后台服务">
         <Fact name="版本" value={d.info.riftd_version} />
         {d.info.service && (

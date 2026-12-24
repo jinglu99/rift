@@ -1,5 +1,6 @@
 import type { Device } from '@shared/types';
 import { act, fireEvent, screen } from 'expo-router/testing-library';
+import { Linking, Platform } from 'react-native';
 
 import { task } from '@/test-utils/fixtures';
 import { openApp } from '@/test-utils/open-app';
@@ -133,5 +134,42 @@ describe('one device', () => {
     expect(screen.getByRole('link', { name: /^zeta/ })).toBeSelected();
     await fireEvent.press(screen.getByLabelText('返回'));
     expect(screen).toHavePathname('/');
+  });
+});
+
+describe("someone else's device", () => {
+  it('lists the pages opened to this user, and opens one', async () => {
+    const f = await openApp({
+      devices: [dev('mei-mac', { mine: false, owner_name: '小林' })],
+      url: '/devices/n-mei-mac',
+      prep: (f) => {
+        f.reply('GET', '/v1/devices/n-mei-mac/v1/port-grants', {
+          grants: [
+            {
+              port: 3000,
+              user_id: 'me',
+              user_name: '我',
+              expires_at: new Date(Date.now() + 7_200_000).toISOString(),
+            },
+          ],
+        });
+        f.reply('POST', '/v1/port-maps', {
+          id: 'm',
+          device_id: 'n-mei-mac',
+          port: 3000,
+          local_port: 3000,
+        });
+      },
+    });
+    jest.replaceProperty(Platform, 'OS', 'android');
+    const browser = jest.spyOn(Linking, 'openURL').mockResolvedValue();
+    expect(screen.getByText('还有 2 小时自动收回')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('localhost:3000'));
+    await act(async () => {});
+    expect(f.sent('POST /v1/port-maps')).toEqual([
+      { device_id: 'n-mei-mac', port: 3000 },
+    ]);
+    expect(browser).toHaveBeenCalledWith('http://localhost:3000/');
+    jest.restoreAllMocks();
   });
 });
