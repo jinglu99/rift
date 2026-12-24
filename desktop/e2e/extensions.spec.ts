@@ -2,6 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  groups,
   launch,
   openNewTask,
   openSettings,
@@ -167,7 +168,7 @@ test('a task asks before reading outside the projects, remembers the folder, and
   const dock = page.getByRole('region', { name: '权限确认' });
   await expect(dock.getByText('想读取项目以外的文件')).toBeVisible();
   await dock.getByRole('button', { name: '以后都允许读 .hotspot_doc' }).click();
-  await expect(page.locator('.side-list .ic.done')).toHaveCount(1);
+  await expect(groups(page).locator('.ic.done')).toHaveCount(1);
   await expect
     .poll(async () =>
       (

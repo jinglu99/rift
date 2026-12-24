@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
+  groups,
   launch,
   openNewTask,
   openSettings,
@@ -240,10 +241,7 @@ test('a task moves to a model of another provider and keeps its conversation', a
   expect(made.status).toBe(200);
   // A new window reads the providers made behind its back.
   await page.reload();
-  await page
-    .getByRole('navigation', { name: '任务' })
-    .getByText('换供应商')
-    .click();
+  await groups(page).getByText('换供应商').click();
   await expect(page.locator('.say').last()).toContainText('收到：换供应商');
 
   const picker = page.getByRole('button', { name: 'Agent 和模型' });

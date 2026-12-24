@@ -227,7 +227,7 @@ test('a task runs on another device, chosen as the execution device, and its ter
   await page.getByLabel('要做的事').press('Enter');
 
   const needsMe = taskGroup(page, '等你处理');
-  await expect(needsMe).toContainText('等你批准');
+  await expect(needsMe).toContainText('想执行命令');
   await expect(needsMe.locator('.devtag')).toHaveText('box');
   // The title bar names the device and the folder there, with the whole path on hover.
   const place = page.locator('main .head .route');

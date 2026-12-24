@@ -6,6 +6,7 @@ import type { Task } from '../../shared/types';
 import {
   arrange,
   expectPicked,
+  groups,
   launch,
   openNewTask,
   openProjectMenu,
@@ -88,7 +89,7 @@ test('groups and sorts the tasks as picked, and still does after a restart', asy
   await start(page, 'c 对话', '对话');
   await expect(page.getByText('收到：c 对话')).toBeVisible();
 
-  const heads = tasks(page).locator('.sec .name');
+  const heads = groups(page).locator('.sec .name');
   await expect(heads).toHaveText(['对话', 'site', 'proj']);
 
   await arrange(page, '按设备');
@@ -105,14 +106,14 @@ test('groups and sorts the tasks as picked, and still does after a restart', asy
   await expect(titles).toHaveText(['a 后建的', 'b 先建的', 'c 对话']);
   await arrange(page, '不分组');
   await expect(heads).toHaveCount(0);
-  await expect(tasks(page).locator('.item .t')).toHaveText([
+  await expect(groups(page).locator('.item .t')).toHaveText([
     'a 后建的',
     'b 先建的',
     'c 对话',
   ]);
 });
 
-test('a pinned task stays on top until it is unpinned on its own page', async () => {
+test('a pinned task is among the recent ones, in the order of time, and marked until it is unpinned on its own page', async () => {
   rig = await launch();
   const { page } = rig;
   await start(page, '先做的');
@@ -120,20 +121,109 @@ test('a pinned task stays on top until it is unpinned on its own page', async ()
   await start(page, '后做的');
   await expect(page.getByText('收到：后做的')).toBeVisible();
 
-  await tasks(page).getByText('先做的').click({ button: 'right' });
+  await groups(page).getByText('先做的').click({ button: 'right' });
   await taskMenu(page).getByRole('menuitem', { name: '置顶' }).click();
-  const pinned = taskGroup(page, '置顶');
-  await expect(pinned.locator('.item .t')).toHaveText('先做的');
-  await expect(taskGroup(page, 'proj').locator('.item .t')).toHaveText(
-    '后做的',
-  );
+  const recent = taskGroup(page, '最近');
+  const pins = recent.getByRole('img', { name: '已置顶' });
+  await expect(pins).toHaveCount(1);
+  for (const part of [recent, taskGroup(page, 'proj')])
+    await expect(part.locator('.item .t')).toHaveText(['后做的', '先做的']);
 
   await reloadToTasks(page);
-  await pinned.getByText('先做的').click();
+  await expect(pins).toHaveCount(1);
+  await recent.getByText('先做的').click();
   await page.getByRole('button', { name: '更多操作', exact: true }).click();
   await taskMenu(page).getByRole('menuitem', { name: '取消置顶' }).click();
-  await expect(pinned).toHaveCount(0);
+  await expect(pins).toHaveCount(0);
   await expect(taskGroup(page, 'proj').locator('.item')).toHaveCount(2);
+});
+
+test('what waits is answered in the sidebar from any page, and what ends meanwhile is marked until it is opened', async () => {
+  rig = await launch();
+  const { page } = rig;
+  const needsMe = taskGroup(page, '等你处理');
+  const recent = taskGroup(page, '最近');
+  const dots = tasks(page).getByRole('img', { name: '还没看过' });
+  const answer = async (name: string) => {
+    const button = needsMe.getByRole('button', { name, exact: true });
+    await expect(button).toBeVisible();
+    // A click right after the card came up is not taken.
+    await page.waitForTimeout(600);
+    await button.click();
+    await expect(needsMe).toHaveCount(0);
+  };
+
+  await start(page, '[[bash go test ./...]]');
+  await expect(page.getByRole('region', { name: '权限确认' })).toBeVisible();
+  await expect(needsMe.getByRole('button', { name: '批准' })).toHaveCount(0);
+  await openNewTask(page);
+  await expect(needsMe).toContainText('1 件事等你');
+  await expect(needsMe.locator('.wait-code')).toHaveText('go test ./...');
+  await answer('批准');
+  await expect(page.locator('.head .title:visible')).toHaveText('新建任务');
+  // Both in the recent ones and in its project.
+  await expect(dots).toHaveCount(2);
+
+  await reloadToTasks(page);
+  await expect(dots).toHaveCount(2);
+  await recent.getByText('[[bash go test ./...]]').click();
+  await expect(page.getByText('运行 go test ./...')).toBeVisible();
+  await expect(dots).toHaveCount(0);
+  await reloadToTasks(page);
+  await expect(recent.locator('.item')).toHaveCount(1);
+  await expect(dots).toHaveCount(0);
+
+  await start(page, '[[bash make deploy]]');
+  await expect(page.getByRole('region', { name: '权限确认' })).toBeVisible();
+  // After a reload the request is loaded for the card alone.
+  await reloadToTasks(page);
+  await expect(needsMe.locator('.wait-code')).toHaveText('make deploy');
+  await answer('拒绝');
+  await recent.getByText('[[bash make deploy]]').click();
+  await expect(page.getByRole('region', { name: '权限确认' })).toHaveCount(0);
+
+  await start(page, '[[ask]]');
+  await expect(page.getByRole('region', { name: '提问' })).toBeVisible();
+  await openNewTask(page);
+  await expect(needsMe).toContainText('有问题想问你');
+  await needsMe.getByRole('button', { name: '去回答' }).click();
+  await expect(page.getByRole('region', { name: '提问' })).toBeVisible();
+});
+
+test('the recent tasks show four, the others on demand, and can all be marked as looked at', async () => {
+  const r = await launch();
+  rig = r;
+  const { page, socket, workdir } = r;
+  await openNewTask(page);
+  for (const n of [1, 2, 3, 4, 5]) {
+    const made = await riftdCall(socket, 'POST', '/v1/tasks', {
+      agent: 'claude-code',
+      workdir,
+      prompt: `第 ${n} 个`,
+      client_msg_id: `recent${n}`,
+    });
+    expect(made.status).toBe(200);
+  }
+  const recent = taskGroup(page, '最近');
+  const dots = groups(page).getByRole('img', { name: '还没看过' });
+  await expect(dots).toHaveCount(5, { timeout: 20_000 });
+  await expect(recent.locator('.item')).toHaveCount(4);
+  await recent
+    .getByRole('button', { name: '更多，还有 1 个，有没看过的' })
+    .click();
+  await expect(recent.locator('.item')).toHaveCount(5);
+  await recent.getByRole('button', { name: '收起' }).click();
+  await expect(recent.locator('.item')).toHaveCount(4);
+  await recent.getByRole('button', { name: '全部看过' }).click();
+  await expect(dots).toHaveCount(0);
+
+  // The task shows twice; only the row that was asked for turns into an input.
+  await recent.getByText('第 5 个').click({ button: 'right' });
+  await taskMenu(page).getByRole('menuitem', { name: '重命名' }).click();
+  await recent.getByLabel('任务名称').fill('改了名');
+  await recent.getByLabel('任务名称').press('Enter');
+  await expect(tasks(page).getByText('改了名')).toHaveCount(2);
+  await expect(dots).toHaveCount(0);
 });
 
 test('deletes a task after asking, and says so when it is deleted somewhere else', async () => {
@@ -224,7 +314,7 @@ test('a project on two devices is one group, until it is set to stand alone', as
   await expectPicked(page, '执行设备', '本机');
   await page.getByLabel('要做的事').fill('先写好的');
   await devices(page).getByRole('button', { name: 'box' }).click();
-  await expect(tasks(page).locator('.item .t')).toHaveText(['那边的']);
+  await expect(groups(page).locator('.item .t')).toHaveText(['那边的']);
   await expect(tasks(page).locator('.devtag')).toHaveCount(0);
   await openNewTask(page);
   await expectPicked(page, '执行设备', 'box');
@@ -276,7 +366,7 @@ test('a project on two devices is one group, until it is set to stand alone', as
 
   // Two groups of one name are told apart by where they are.
   await expect(group).toHaveCount(0);
-  await expect(tasks(page).locator('.sec .name')).toHaveText([
+  await expect(groups(page).locator('.sec .name')).toHaveText([
     /^proj · .+\/proj$/,
     /^proj · .+\/proj$/,
   ]);
@@ -291,7 +381,7 @@ test('the tasks of a device that goes offline stay in the list, also after a res
     { timeout: 20_000 },
   );
   await page.getByRole('button', { name: '返回任务' }).click();
-  const row = tasks(page).locator('.item.off');
+  const row = groups(page).locator('.item.off');
   await expect(row).toHaveText(/那边的/);
 
   await reloadToTasks(page);
@@ -331,7 +421,7 @@ test('the tasks of a device that goes offline stay in the list, also after a res
 test('a task deleted while this device was away is gone once it is back', async () => {
   const r = await launchTwo();
   const { page, box } = r;
-  await expect(tasks(page).locator('.item .t')).toHaveText([
+  await expect(groups(page).locator('.item .t')).toHaveText([
     '那边的',
     '这里的',
   ]);
@@ -346,7 +436,7 @@ test('a task deleted while this device was away is gone once it is back', async 
     .toBe(200);
   await expect(tasks(page)).toContainText('那边的');
   await r.startRiftd();
-  await expect(tasks(page).locator('.item .t')).toHaveText(['这里的'], {
+  await expect(groups(page).locator('.item .t')).toHaveText(['这里的'], {
     timeout: 20_000,
   });
 });
@@ -538,5 +628,5 @@ test('a batch takes a worktree along only when asked to, and goes on after setti
     box.resume();
   }
   await expect(page.locator('.toast')).toContainText('删掉了 1 个。');
-  await expect(tasks(page).locator('.item .t')).toHaveText(['这里的']);
+  await expect(groups(page).locator('.item .t')).toHaveText(['这里的']);
 });

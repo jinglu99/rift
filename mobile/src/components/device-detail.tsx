@@ -9,7 +9,7 @@ import {
 import { projectLabels } from '@shared/projects';
 import { routes } from '@shared/routes';
 import { taskDir } from '@shared/sameproject';
-import { activeAt, dirName, pendingRequests } from '@shared/state';
+import { activeAt, askText, dirName, pendingRequests } from '@shared/state';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -26,7 +26,6 @@ import { useTaskMenu } from '@/components/task-menu';
 import { TaskRow } from '@/components/task-row';
 import { TextPrompt } from '@/components/text-prompt';
 import { copy } from '@/components/toast';
-import { askText } from '@/components/waiting-card';
 import { goBack } from '@/layout/go';
 import { Page, PageHead } from '@/layout/page';
 import { usePanes } from '@/layout/panes';

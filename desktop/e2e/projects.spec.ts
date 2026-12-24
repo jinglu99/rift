@@ -12,6 +12,7 @@ import {
   type Rig,
   pick,
   expectPicked,
+  groups,
   taskGroup,
 } from './launch';
 
@@ -110,7 +111,7 @@ test('a failing init script stops the task with its output; fixed and rerun, the
   await openProject(page, 'proj');
   await setScript(page, 'echo 依赖装好了');
   await page.getByRole('button', { name: '返回任务' }).click();
-  await tasks(page).getByText('开始干活').click();
+  await groups(page).getByText('开始干活').click();
   await rerun.click();
   await expect(init).toContainText('已完成');
   await expect(page.getByText('收到：开始干活')).toBeVisible();
@@ -245,7 +246,7 @@ test('a hidden project leaves the sidebar and comes back from the settings proje
   await expect(projects).not.toContainText('已从左侧栏隐藏');
   await page.getByRole('button', { name: '返回任务' }).click();
   await expect(dir).toBeVisible();
-  await expect(tasks(page).getByText('你好')).toBeVisible();
+  await expect(groups(page).getByText('你好')).toBeVisible();
 });
 
 test('the menu of a project on another device cannot open it in Finder', async () => {

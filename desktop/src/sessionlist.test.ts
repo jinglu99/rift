@@ -66,13 +66,13 @@ const shape = (l: SessionList<DeviceTask>) =>
 // marks is what a row says besides its title.
 const marks = (l: SessionList<DeviceTask>) =>
   Object.fromEntries(
-    [...l.waiting, ...l.pinned, ...l.sections.flatMap((s) => s.rows)].map(
+    [...l.sections.flatMap((s) => s.rows), ...l.waiting, ...l.pinned].map(
       (r) => [r.task.key, [r.project, r.device].filter((x) => x !== undefined)],
     ),
   );
 
 describe('the two parts on top', () => {
-  it('hold what waits for you and what you pinned, and nothing shows twice', () => {
+  it('hold what waits for you and what you pinned; only what waits is missing from its group', () => {
     const tasks = [
       t('waits', { status: 'waiting', updated_at: at(20), pinned_at: at(1) }),
       chat('waits too', { status: 'waiting', updated_at: at(21), on: 'd1' }),
@@ -86,7 +86,9 @@ describe('the two parts on top', () => {
     const byName = list(tasks, { view: { group: 'none', sort: 'name' } });
     expect(ids(byName.waiting)).toEqual(ids(l.waiting));
     expect(ids(byName.pinned)).toEqual(ids(l.pinned));
-    expect(shape(l)).toEqual([['rift', 'plain']]);
+    expect(shape(l)).toEqual([
+      ['rift', 'pinned early', 'plain', 'd1/pinned late'],
+    ]);
     expect(marks(l)['d1/waits too']).toEqual(['对话', 'd1']);
     expect(marks(l)['pinned early']).toEqual(['rift', '']);
   });
@@ -104,6 +106,7 @@ describe('the two parts on top', () => {
     expect(l.pinned[0].offline).toBe(true);
     expect(l.sections.flatMap((s) => ids(s.rows)).sort()).toEqual([
       'd2/gone',
+      'd2/pin on it',
       'her pin',
       'hers',
     ]);
@@ -130,12 +133,12 @@ describe('the two parts on top', () => {
     expect(shape(c)).toEqual([['对话', 'c']]);
   });
 
-  it('leave a project or device its head when all of its tasks are up there', () => {
+  it('leave a project or device its head when all of its tasks wait for you', () => {
     const tasks = [
       t('waits', { workdir: '/dev', status: 'waiting', updated_at: at(21) }),
-      chat('c', { pinned_at: at(1), updated_at: at(20) }),
+      chat('c', { status: 'waiting', updated_at: at(20) }),
       t('old', { workdir: '/srv/rift', on: 'd1', updated_at: at(3) }),
-      t('pinned', { workdir: '/notes', pinned_at: at(1), updated_at: at(2) }),
+      t('too', { workdir: '/notes', status: 'waiting', updated_at: at(2) }),
     ];
     const l = list(tasks);
     // Each where its latest task puts it; the chats have nothing to do in their head.

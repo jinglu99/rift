@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  askText,
   activeAt,
   awaitingReply,
   conversation,
@@ -455,6 +456,17 @@ describe('pendingRequests', () => {
 });
 
 describe('approval card', () => {
+  it('says in a list what a task waits for', () => {
+    const ask = (tool: string) =>
+      askText({ type: 'permission_request', tool } as Event);
+    expect(ask('Bash')).toBe('想执行命令');
+    expect(ask('AskUserQuestion')).toBe('有问题想问你');
+    expect(ask('ExitPlanMode')).toBe('计划写好了，等你确认');
+    expect(ask('EnterPlanMode')).toBe('想先出计划');
+    // Not loaded yet.
+    expect(askText(undefined)).toBe('等你处理');
+  });
+
   const req = (tool: string, input: Record<string, unknown>) =>
     ({
       task_id: 't',

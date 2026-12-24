@@ -6,6 +6,7 @@ import {
   pick,
   reloadToTasks,
   type Rig,
+  groups,
   taskGroup,
 } from './launch';
 
@@ -39,7 +40,7 @@ test('archives a finished task from its menu, finds it under 已归档 and bring
   await expect(page.getByText('收到：你好')).toBeVisible();
   await expect(archivedButton(page)).toHaveCount(0);
 
-  await tasks(page).getByText('你好').click({ button: 'right' });
+  await groups(page).getByText('你好').click({ button: 'right' });
   const menu = page.getByRole('menu', { name: '任务操作' });
   await expect(menu.getByRole('menuitem')).toHaveText([
     '置顶',
@@ -69,7 +70,7 @@ test('archives a finished task from its menu, finds it under 已归档 and bring
   await menu.getByRole('menuitem', { name: '取消归档' }).click();
   await expect(archived(page)).toContainText('没有已归档的任务');
   await page.getByRole('button', { name: '返回任务列表' }).click();
-  await expect(tasks(page).getByText('你好')).toBeVisible();
+  await expect(groups(page).getByText('你好')).toBeVisible();
   await expect(archivedButton(page)).toHaveCount(0);
 });
 
@@ -77,7 +78,7 @@ test('a task waiting for approval cannot be archived and says why', async () => 
   rig = await launch();
   const { page } = rig;
   await newTask(rig, '[[bash make deploy]]', '每次询问');
-  await expect(page.getByText('想执行命令')).toBeVisible();
+  await expect(page.getByRole('region', { name: '权限确认' })).toBeVisible();
   await tasks(page)
     .getByText('[[bash make deploy]]')
     .click({ button: 'right' });
@@ -96,7 +97,7 @@ test('archive all asks first with the count, then archives only finished tasks o
   await newTask(rig, '第二个');
   await expect(page.getByText('收到：第二个')).toBeVisible();
   await newTask(rig, '[[bash make deploy]]', '每次询问');
-  await expect(page.getByText('想执行命令')).toBeVisible();
+  await expect(page.getByRole('region', { name: '权限确认' })).toBeVisible();
 
   const dir = taskGroup(page, 'proj');
   const openMenu = () => openProjectMenu(page, 'proj');

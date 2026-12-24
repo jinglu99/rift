@@ -1,6 +1,6 @@
 # 0130 任务列表按项目分组、可换分组和排序；几台设备上的项目按 git 仓库认成同一个
 
-> 日期：2026-12-22 ｜ 状态：生效 ｜ 级别：重要（负责人 2026-12-22 批准设计 `document/session-management`）｜ 来源：[会话管理方案](../plans/session-management.md)；取代需求第 7 节“任务列表分组（2026-12-15）”，修改 [0045](0045-sidebar-project-menu.md)（项目菜单作用于整组）、[0054](0054-task-search.md)（搜索范围）、[0055](0055-task-archive.md)（归档所有任务由客户端逐个归档）
+> 日期：2026-12-22 ｜ 状态：生效（第 1 条由 [0161](0161-desktop-recent-and-waiting-card.md) 修改） ｜ 级别：重要（负责人 2026-12-22 批准设计 `document/session-management`）｜ 来源：[会话管理方案](../plans/session-management.md)；取代需求第 7 节“任务列表分组（2026-12-15）”，修改 [0045](0045-sidebar-project-menu.md)（项目菜单作用于整组）、[0054](0054-task-search.md)（搜索范围）、[0055](0055-task-archive.md)（归档所有任务由客户端逐个归档）
 
 ## 背景
 

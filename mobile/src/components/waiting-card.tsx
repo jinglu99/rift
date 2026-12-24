@@ -1,7 +1,7 @@
-import { askTool, enterPlanTool, planTool } from '@shared/ask';
+import { askTool, planTool } from '@shared/ask';
 import { relativeTime } from '@shared/format';
 import type { Row } from '@shared/sessionlist';
-import { type DeviceTask, permissionTitle, requestDetail } from '@shared/state';
+import { askText, type DeviceTask, requestDetail } from '@shared/state';
 import type { Decision, Event } from '@shared/types';
 import { memo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -18,22 +18,6 @@ export type Decide = (
   requestId: string,
   decision: Decision,
 ) => Promise<string | null>;
-
-// What a task waits for, in a few words.
-export function askText(ask: Event | undefined): string {
-  switch (ask?.tool) {
-    case undefined:
-      return '等你处理';
-    case askTool:
-      return '有问题想问你';
-    case planTool:
-      return '计划写好了，等你确认';
-    case enterPlanTool:
-      return '想先出计划';
-    default:
-      return permissionTitle(ask!.tool!);
-  }
-}
 
 type Waits = { row: Row; ask?: Event; problem: string };
 

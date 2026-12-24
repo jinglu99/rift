@@ -580,7 +580,13 @@ export async function expectPicked(page: Page, menu: string, choice: string) {
 export const pageTitle = (page: Page) =>
   page.locator('.head .title:visible, .phead h1, .dhead h1 .n');
 
-// taskGroup is a group of the sidebar by its name: 等你处理, 置顶, 对话, a project or a device.
+// groups are the parts of the sidebar without 最近, whose tasks are in their groups as well.
+export const groups = (page: Page) =>
+  page
+    .getByRole('navigation', { name: '任务' })
+    .locator('section:not([aria-label="最近"])');
+
+// taskGroup is a part of the sidebar by its name: 等你处理, 最近, 对话, a project or a device.
 export const taskGroup = (page: Page, name: string) =>
   page
     .getByRole('navigation', { name: '任务' })

@@ -4,6 +4,7 @@ import http from 'node:http';
 import type net from 'node:net';
 import path from 'node:path';
 import {
+  groups,
   launch,
   openNewTask,
   openSettings,
@@ -137,10 +138,7 @@ test('opens a local page in the browser panel: address bar, back, forward, reloa
   await expect(other.locator('webview')).toHaveCount(0);
 
   await reloadToTasks(page);
-  await page
-    .getByRole('navigation', { name: '任务' })
-    .getByText('预览')
-    .click();
+  await groups(page).getByText('预览').click();
   const again = page.getByRole('tabpanel', { name: '浏览器' });
   await expect(again.getByLabel('地址')).toHaveValue(`http://${host}/`);
   await expect.poll(pageText(page)).toContain('第一页');

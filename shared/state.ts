@@ -1118,6 +1118,21 @@ export function permissionTitle(tool: string): string {
   }
 }
 
+// askText is what a task waits for, in a few words; without the request it is not known yet.
+export function askText(ask: Event | undefined): string {
+  if (!ask?.tool) return '等你处理';
+  switch (ask.tool) {
+    case askTool:
+      return '有问题想问你';
+    case planTool:
+      return '计划写好了，等你确认';
+    case enterPlanTool:
+      return '想先出计划';
+    default:
+      return permissionTitle(ask.tool);
+  }
+}
+
 // requestField names what the approval card shows for a tool.
 export function requestField(tool: string): string {
   if (tool === 'Bash') return '命令';

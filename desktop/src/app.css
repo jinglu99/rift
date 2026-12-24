@@ -256,6 +256,103 @@ button.sec:hover {
   color: var(--color-ink-3);
   white-space: nowrap;
 }
+/* What a part on top offers for all of its rows. */
+.sec-links {
+  display: inline-flex;
+  flex: none;
+  gap: 10px;
+  margin-left: auto;
+}
+.sec-links button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: 500 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+  white-space: nowrap;
+}
+.sec-links button:hover {
+  color: var(--color-ink);
+}
+.unseen {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-auto);
+}
+.wait-head {
+  align-items: center;
+  gap: 12px;
+  padding-left: 12px;
+}
+.wait-card {
+  margin: 4px 0 6px;
+  padding: 10px;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 12px;
+  background: var(--color-surface);
+  box-shadow: 0 0 0 3px
+    color-mix(in srgb, var(--color-awaiting) 18%, transparent);
+}
+.wait-open {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+.wait-open .t {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font: 600 13px/18px var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.wait-open .time {
+  font: 400 11px/18px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.wait-open .s {
+  grid-column: 1 / -1;
+}
+/* All of it can be read before it is approved. */
+.wait-code {
+  max-height: 92px;
+  margin-top: 8px;
+  padding: 6px 8px;
+  overflow-y: auto;
+  border-radius: 8px;
+  background: var(--color-code);
+  font: 400 12px/18px var(--font-mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.wait-acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.wait-acts .btn {
+  flex: 1;
+  justify-content: center;
+}
+.wait-acts .btn:disabled {
+  opacity: 0.5;
+}
+.wait-err {
+  margin-top: 8px;
+  font: 400 12px/16px var(--font-sans);
+  color: var(--color-error);
+}
 .tsec {
   padding: 12px 8px 2px;
   font: 600 12px/16px var(--font-sans);
@@ -375,7 +472,9 @@ button.sec:hover {
 .item .t-fork {
   margin-right: 4px;
 }
-.item .s {
+.item .s,
+.wait-open .s {
+  display: block;
   margin-top: 1px;
   font: 400 12px/16px var(--font-sans);
   color: var(--color-ink-3);

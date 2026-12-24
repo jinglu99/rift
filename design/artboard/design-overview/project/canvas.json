@@ -1066,11 +1066,11 @@
     },
     "d-list-project.dc.html": {
       "x": 0,
-      "y": 2665,
+      "y": 20624,
       "w": 640,
       "h": 1240,
-      "title": "左侧栏 · 默认按项目分组：最上面是“等你处理”和“置顶”，同一个项目在几台设备上的合成一组，每组先显示 5 个",
-      "page": "desktop"
+      "title": "旧版 · 左侧栏：“等你处理”只是普通的行，“置顶”单独一段（决策 0161 改掉）",
+      "page": "history"
     },
     "d-list-view.dc.html": {
       "x": 720,
@@ -1695,6 +1695,14 @@
       "h": 700,
       "title": "深色",
       "page": "mobile"
+    },
+    "d-list-recent.dc.html": {
+      "x": 0,
+      "y": 2665,
+      "w": 640,
+      "h": 1240,
+      "title": "左侧栏 · 默认按项目分组：等你处理的可以直接批准；最近和置顶在一段里按时间排，项目组里照样列出",
+      "page": "desktop"
     }
   },
   "order": [
@@ -1827,6 +1835,7 @@
     "d-am-menu.dc.html",
     "s-agents.dc.html",
     "doc-agent-settings.dc.html",
+    "d-list-recent.dc.html",
     "d-list-project.dc.html",
     "d-list-view.dc.html",
     "d-list-device.dc.html",
@@ -2246,7 +2255,7 @@
       "y": 2625,
       "w": 4240,
       "h": 2720,
-      "name": "左侧栏：分组、排序、筛选、置顶，和任务菜单（决策 0130）",
+      "name": "左侧栏：等你处理、最近、分组、排序、筛选，和任务菜单（决策 0130、0161）",
       "page": "desktop"
     },
     "g-d-g-delete": {

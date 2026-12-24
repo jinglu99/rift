@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import {
+  groups,
   launch,
   openNewTask,
   openSettings,
@@ -205,7 +206,7 @@ test('the right-hand panels fill the window, and move to one of their own and ba
   // Another task in the main window leaves it alone, and it follows its own task's events.
   await newTask(rig, '你好');
   await expect(own.getByRole('tabpanel', { name: '审查' })).toBeVisible();
-  await page.locator('.side .item', { hasText: '[[edits]]' }).click();
+  await groups(page).locator('.item', { hasText: '[[edits]]' }).click();
   await page.getByRole('button', { name: '放回右侧' }).click();
   await expect(panels.getByRole('tabpanel', { name: '审查' })).toBeVisible();
   await expect.poll(() => own.isClosed()).toBe(true);

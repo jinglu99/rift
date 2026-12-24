@@ -95,7 +95,7 @@ export type ListInput<T extends DeviceTask> = {
   limit: number;
   // What the user has looked at; without it nothing is unseen.
   seen?: Seen;
-  // Groups also hold what is on top, for a client that shows a group by itself (decision 0148).
+  // Groups also hold what waits for the user, for a client that shows a group by itself (decision 0148).
   whole?: boolean;
   now: Date;
 };
@@ -144,8 +144,8 @@ export const byName = (a: string, b: string) =>
 
 const newest = (a: string, b: string) => Date.parse(b) - Date.parse(a);
 
-// sessionList lays the tasks out as every client shows them (decision 0130): what needs you, what you pinned, then the
-// rest in groups, each task once.
+// sessionList lays the tasks out as every client shows them (decisions 0130, 0161): what needs you, and the others in
+// groups; what you pinned and what is recent only leads to tasks that are in their groups as well.
 export function sessionList<T extends DeviceTask>(
   p: ListInput<T>,
 ): SessionList<T> {
@@ -190,7 +190,7 @@ export function sessionList<T extends DeviceTask>(
   const pinned = p.archived
     ? []
     : sorted.filter((t) => isPinned(t, me) && !waiting.includes(t));
-  const top = new Set(p.whole ? [] : [...waiting, ...pinned]);
+  const top = new Set(p.whole ? [] : waiting);
   const kept = sorted.filter(
     (t) => t.chat || !p.hidden.has(placeKey(t.device, taskDir(t))),
   );

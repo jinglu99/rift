@@ -1,12 +1,11 @@
 import { isUnseen } from '@shared/seen';
 import { needsYou, type Row, sessionList } from '@shared/sessionlist';
-import { type DeviceTask, pendingRequests } from '@shared/state';
+import { askText, type DeviceTask, pendingRequests } from '@shared/state';
 import type { Decision } from '@shared/types';
 import { useCallback, useMemo } from 'react';
 
 import { useTaskMenu } from '@/components/task-menu';
 import { useSettled } from '@/components/use-settled';
-import { askText } from '@/components/waiting-card';
 import { open } from '@/layout/go';
 import { usePanes } from '@/layout/panes';
 import { hiddenProjects } from '@/rift/marks';

@@ -343,7 +343,7 @@ test('a waiting task shows on the way back, and a narrow window folds the naviga
   await pick(page, '权限模式', '每次询问');
   await page.getByLabel('要做的事').fill('[[bash go test ./...]]');
   await page.getByLabel('要做的事').press('Enter');
-  await expect(page.getByText('想执行命令')).toBeVisible();
+  await expect(page.getByRole('region', { name: '权限确认' })).toBeVisible();
 
   await page.keyboard.press('Meta+,');
   const back = page.getByRole('button', { name: '返回任务' });

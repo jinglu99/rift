@@ -1,6 +1,11 @@
 import type { ReactNode } from 'react';
 import { relativeTime } from '../../shared/format';
-import { type Row, rowNote, type Section } from '../../shared/sessionlist';
+import {
+  isPinned,
+  type Row,
+  rowNote,
+  type Section,
+} from '../../shared/sessionlist';
 import type { DeviceTask } from '../../shared/state';
 import { Icon } from './Icon';
 import { ProjectIcon } from './ProjectIcon';
@@ -63,6 +68,11 @@ export function DeviceTag(props: { name: string; online: boolean }) {
   );
 }
 
+// The mark of what ended while the user was not looking.
+export const UnseenDot = () => (
+  <i className="unseen" role="img" aria-label="还没看过" title="还没看过" />
+);
+
 // What every row needs to know besides its own task.
 export type RowContext = {
   me: string;
@@ -76,39 +86,26 @@ export type RowContext = {
   deleting: ReadonlySet<string>;
   // The title of the task this one was forked from; '' when that task is gone.
   forkedFrom: (t: DeviceTask) => string | undefined;
+  // It ended and the user has not looked since.
+  unseen: (t: DeviceTask) => boolean;
   onSelect: (key: string) => void;
   onMenu: (t: DeviceTask, x: number, y: number) => void;
   onRename: (t: DeviceTask, title: string) => void;
   onEdited: () => void;
 };
 
-export function SessionRow({
+// RowNotes is the line below a task's title: where it is and how it is doing, or note instead of the latter.
+export function RowNotes({
   row,
-  pinned,
+  note,
   c,
 }: {
   row: Row;
-  pinned?: boolean;
+  note?: string;
   c: RowContext;
 }) {
   const t = row.task;
-  const on = t.key === c.selected ? ' on' : '';
-  if (c.editing === t.key)
-    return (
-      <div className={`item editing${on}`}>
-        <StatusIcon task={t} offline={row.offline} />
-        <TitleEditor
-          className="t-input"
-          value={t.title}
-          onSave={(title) => c.onRename(t, title)}
-          onClose={c.onEdited}
-        />
-      </div>
-    );
-  const finished = t.status === 'idle' || t.status === 'interrupted';
-  const from = c.forkedFrom(t);
-  const going = c.deleting.has(t.key);
-  const sub = rowNote(t, c.me, row.offline);
+  const sub = note ?? rowNote(t, c.me, row.offline);
   let parts: [string, ReactNode][] = [];
   if (row.project !== undefined) parts.push(['project', row.project]);
   if (row.device !== undefined)
@@ -132,7 +129,47 @@ export function SessionRow({
       'sub',
       <span className={t.status === 'error' ? 'er' : undefined}>{sub}</span>,
     ]);
-  if (going) parts = [['sub', '正在删除…']];
+  if (c.deleting.has(t.key)) parts = [['sub', '正在删除…']];
+  if (parts.length === 0) return null;
+  return (
+    <span className="s">
+      {parts.map(([key, part], i) => (
+        <span key={key} className="sp">
+          {i > 0 && <span className="sep"> · </span>}
+          {part}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+export function SessionRow({
+  row,
+  note,
+  c,
+}: {
+  row: Row;
+  // Said instead of its state.
+  note?: string;
+  c: RowContext;
+}) {
+  const t = row.task;
+  const on = t.key === c.selected ? ' on' : '';
+  if (c.editing === t.key)
+    return (
+      <div className={`item editing${on}`}>
+        <StatusIcon task={t} offline={row.offline} />
+        <TitleEditor
+          className="t-input"
+          value={t.title}
+          onSave={(title) => c.onRename(t, title)}
+          onClose={c.onEdited}
+        />
+      </div>
+    );
+  const finished = t.status === 'idle' || t.status === 'interrupted';
+  const from = c.forkedFrom(t);
+  const going = c.deleting.has(t.key);
   return (
     <button
       className={`item${on}${row.offline || going ? ' off' : finished ? ' muted' : ''}`}
@@ -158,19 +195,15 @@ export function SessionRow({
           )}
           {t.title}
         </div>
-        {parts.length > 0 && (
-          <div className="s">
-            {parts.map(([key, part], i) => (
-              <span key={key} className="sp">
-                {i > 0 && <span className="sep"> · </span>}
-                {part}
-              </span>
-            ))}
-          </div>
-        )}
+        <RowNotes row={row} note={note} c={c} />
       </div>
       <span className="time">
-        {pinned && <Icon name="pin" size={11} />}
+        {c.unseen(t) && <UnseenDot />}
+        {isPinned(t, c.me) && (
+          <span role="img" aria-label="已置顶" title="已置顶">
+            <Icon name="pin" size={11} />
+          </span>
+        )}
         {relativeTime(row.time, c.now)}
       </span>
     </button>

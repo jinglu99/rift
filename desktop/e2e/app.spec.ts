@@ -14,6 +14,7 @@ import {
   pick,
   expectPicked,
   pressAtCommit,
+  groups,
   taskGroup,
 } from './launch';
 
@@ -86,11 +87,12 @@ test('new task waits for approval, ⌘↵ approves, and it finishes', async () =
   const dock = page.getByRole('region', { name: '权限确认' });
   await expect(dock.getByText('想执行命令')).toBeVisible();
   await expect(dock.getByText('go test ./...', { exact: true })).toBeVisible();
-  // It is on top of the list while it waits, and only there; its project keeps its head.
+  // It is on top of the list while it waits, and only there; its project keeps its head. Its page has the buttons.
   const needsMe = taskGroup(page, '等你处理');
   const dir = taskGroup(page, 'proj');
   await expect(needsMe).toContainText('[[bash go test ./...]]');
-  await expect(needsMe).toContainText('proj · 等你批准');
+  await expect(needsMe).toContainText('proj · 想执行命令');
+  await expect(needsMe.getByRole('button', { name: '批准' })).toHaveCount(0);
   await expect(dir.locator('.sec')).toHaveAttribute('title', /\/proj$/);
   await expect(dir.locator('.item')).toHaveCount(0);
 
@@ -129,7 +131,7 @@ test('new tasks default to 自动: reading a file goes through, a command still 
   });
   await newTask(rig, `[[read ${rig.workdir}/README.md]]`);
   const dock = page.getByRole('region', { name: '权限确认' });
-  await expect(page.locator('.side-list .ic.done')).toHaveCount(1);
+  await expect(groups(page).locator('.ic.done')).toHaveCount(1);
   expect(await cards.evaluate((s) => s.count)).toBe(0);
   await page.getByText('读取 README.md').click();
   await expect(
@@ -208,7 +210,7 @@ test('deny with a reason, then always allow a command prefix', async () => {
   await page.getByLabel('消息').fill('[[bash go test ./b]]');
   await page.getByLabel('消息').press('Enter');
   await expect(page.getByText('运行 go test ./b')).toBeVisible();
-  await expect(page.locator('.side-list .ic.done')).toHaveCount(1);
+  await expect(groups(page).locator('.ic.done')).toHaveCount(1);
   await expect(dock).toHaveCount(0);
 });
 
@@ -386,19 +388,13 @@ test('drags the side panel wider, keeps it after a reload, double-click restores
   await expect.poll(() => width(drawer)).toBe(460);
 
   await reloadToTasks(page);
-  await page
-    .getByRole('navigation', { name: '任务' })
-    .getByText('[[subagent]]')
-    .click();
+  await groups(page).getByText('[[subagent]]').click();
   await expect.poll(() => width(changes)).toBe(460);
 
   await handle.dblclick();
   await expect.poll(() => width(changes)).toBe(360);
   await reloadToTasks(page);
-  await page
-    .getByRole('navigation', { name: '任务' })
-    .getByText('[[subagent]]')
-    .click();
+  await groups(page).getByText('[[subagent]]').click();
   await expect.poll(() => width(changes)).toBe(360);
 });
 
@@ -543,7 +539,7 @@ test('each task keeps its own panels after a reload', async () => {
   );
 
   await reloadToTasks(page);
-  const tasks = page.getByRole('navigation', { name: '任务' });
+  const tasks = groups(page);
   await tasks.getByText('[[edits]]').click();
   await expect(page.getByRole('tab')).toHaveText(['审查 2', '子 agent 1']);
   await expect(page.getByRole('tab', { name: /^子 agent/ })).toHaveAttribute(
@@ -613,7 +609,7 @@ test('renames a task from its title or the sidebar menu', async () => {
   await newTask(rig, '你好');
   await expect(page.getByText('收到：你好')).toBeVisible();
   const title = page.locator('.head .title:visible');
-  const side = page.getByRole('navigation', { name: '任务' });
+  const side = groups(page);
   const input = page.getByLabel('任务名称');
   const toast = page.locator('.toast');
   await expect(title).toHaveText('你好');
@@ -1004,8 +1000,7 @@ test('forks into a new git worktree that carries the uncommitted changes and sit
   });
 
   // The worktree's task is in its project's group, the only one there is.
-  const nav = page.getByRole('navigation', { name: '任务' });
-  await expect(nav.getByRole('region')).toHaveCount(1);
+  await expect(groups(page)).toHaveCount(1);
   const row = taskGroup(page, 'proj').locator('.item', {
     hasText: '一（分叉）',
   });
@@ -1296,10 +1291,7 @@ test('side questions answer in the panel only, survive a reload and say when the
     '侧边追问',
   );
   const reopen = () =>
-    page
-      .getByRole('navigation', { name: '任务' })
-      .getByText('[[longtask bash 60000 bg]]')
-      .click();
+    groups(page).getByText('[[longtask bash 60000 bg]]').click();
   const ask = async (q: string) => {
     await side.getByRole('textbox', { name: '追问' }).fill(q);
     await side.getByRole('textbox', { name: '追问' }).press('Enter');
@@ -1377,10 +1369,7 @@ test('the terminal runs commands in the project directory, keeps its shell while
   await newTask(rig, '[[subagent]]');
   await expect(page.locator('.agent').getByText('已完成 · 1 步')).toBeVisible();
   await expect(page.getByRole('tabpanel', { name: '终端' })).toHaveCount(0);
-  await page
-    .getByRole('navigation', { name: '任务' })
-    .getByText('[[edits]]')
-    .click();
+  await groups(page).getByText('[[edits]]').click();
   const back = page.getByRole('tabpanel', { name: '终端' });
   await expect(screen(back)).toContainText('[kept]');
   await run(rig, back, 'echo "again[$MARK]"');
@@ -1561,8 +1550,7 @@ test('a new task can start in its own worktree from a chosen branch, and archivi
   expect(dir.endsWith('rift-new')).toBe(true);
   expect(fs.readFileSync(path.join(dir, 'dev.txt'), 'utf8')).toBe('dev\n');
 
-  const nav = page.getByRole('navigation', { name: '任务' });
-  await expect(nav.getByRole('region')).toHaveCount(1);
+  await expect(groups(page)).toHaveCount(1);
   const row = taskGroup(page, 'proj').locator('.item', {
     hasText: '[[pwd]]',
   });

@@ -50,7 +50,7 @@ test('the web app signs in, runs and approves a task on a device, opens its term
   await page.getByLabel('要做的事').press('Enter');
 
   const group = taskGroup(page, 'proj');
-  await expect(taskGroup(page, '等你处理')).toContainText('等你批准');
+  await expect(taskGroup(page, '等你处理')).toContainText('想执行命令');
   // The sidebar hears of the request before the task view shows it, and ⌘↵ answers the card.
   await expect(page.getByRole('region', { name: '权限确认' })).toBeVisible();
   await page.keyboard.press('Meta+Enter');

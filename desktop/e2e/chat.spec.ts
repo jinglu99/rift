@@ -6,6 +6,7 @@ import {
   openSettings,
   pick,
   type Rig,
+  groups,
   taskGroup,
 } from './launch';
 
@@ -15,7 +16,6 @@ test.afterEach(async () => {
   rig = undefined;
 });
 
-const tasks = (page: Page) => page.getByRole('navigation', { name: '任务' });
 const picker = (page: Page) =>
   page.getByRole('button', { name: '项目', exact: true });
 
@@ -54,7 +54,7 @@ test('a chat picked in 新建 starts a chat in its own folder; archiving asks, d
   const chats = taskGroup(page, '对话');
   await expect(chats.locator('.item .t')).toHaveText('[[pwd]]');
   // It is in no other group.
-  await expect(tasks(page).getByRole('region')).toHaveCount(1);
+  await expect(groups(page)).toHaveCount(1);
 
   // The latest new task was a chat, so new task starts on 对话; the project is one pick away.
   await openNewTask(page);
@@ -134,5 +134,5 @@ test('chats from every device gather in the top group, each with its device name
   const chats = taskGroup(page, '对话');
   await expect(chats.locator('.item .t')).toHaveText(['[[pwd]]', '本机上聊']);
   await expect(chats.locator('.item .devtag')).toHaveText(['box', '本机']);
-  await expect(tasks(page).getByRole('region')).toHaveCount(1);
+  await expect(groups(page)).toHaveCount(1);
 });

@@ -9,6 +9,7 @@ import {
   type SessionList,
   viewLabel,
 } from '../../shared/sessionlist';
+import { isUnseen, type Seen } from '../../shared/seen';
 import type { DeviceTask } from '../../shared/state';
 import type { Device } from '../../shared/types';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -23,22 +24,19 @@ import {
   viewMenu,
 } from './listview';
 import { Menu } from './Menu';
+import { Recent } from './Recent';
+import { recentRows } from './recentrows';
 import { isWeb } from './platform';
 import { isMuted, newIn, projectMenu } from '../../shared/projectmenu';
-import {
-  DeviceTag,
-  Group,
-  type RowContext,
-  SectionRows,
-  SessionRow,
-} from './SessionList';
+import { DeviceTag, Group, type RowContext, SectionRows } from './SessionList';
 import { type TaskAction, taskMenu } from './taskmenu';
+import { type Asked, type Decide, Waiting } from './Waiting';
 
 // How many tasks a group shows before the rest are folded away.
 const LIMIT = 5;
 
 type Open =
-  | { kind: 'task'; key: string; x: number; y: number }
+  | { kind: 'task'; key: string; recent: boolean; x: number; y: number }
   | { kind: 'project'; key: string; x: number; y: number }
   | { kind: 'view'; x: number; y: number };
 
@@ -62,6 +60,12 @@ export function Sidebar(props: {
   onAct: (task: DeviceTask, action: TaskAction) => void;
   // The tasks being deleted, by key.
   deleting: ReadonlySet<string>;
+  // What each task that waits for the user asks, by key.
+  asked: ReadonlyMap<string, Asked>;
+  onDecide: Decide;
+  // What the user has looked at, undefined until known.
+  seen: Seen | undefined;
+  onDismiss: (tasks: DeviceTask[]) => void;
   onArchiveAll: (tasks: DeviceTask[]) => void;
   onNew: () => void;
   // Opens new task with the device, and the project when given, already chosen.
@@ -85,10 +89,14 @@ export function Sidebar(props: {
   const [folded, setFolded] = useState(() => loadFolded(window.localStorage));
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [menu, setMenu] = useState<Open | null>(null);
-  const [editing, setEditing] = useState<string | null>(null);
+  // The task being renamed, and which of its two rows is: both would take the focus from each other.
+  const [editing, setEditing] = useState<{
+    key: string;
+    recent: boolean;
+  } | null>(null);
   const [confirm, setConfirm] = useState<Section | null>(null);
 
-  const { same, hidden, order, selected, now } = props;
+  const { same, hidden, order, selected, seen, now } = props;
   // The app draws itself anew for every piece of an answer; the list only changes with what it is made of.
   const lay = (inArchive: boolean): SessionList =>
     sessionList({
@@ -105,6 +113,7 @@ export function Sidebar(props: {
       expanded,
       open: selected,
       limit: LIMIT,
+      seen,
       now,
     });
   const made = [
@@ -119,6 +128,7 @@ export function Sidebar(props: {
     deviceName,
     expanded,
     selected,
+    seen,
     now,
   ];
   const list = useMemo(() => lay(archived), [archived, ...made]);
@@ -138,20 +148,22 @@ export function Sidebar(props: {
           (s) => s.device === t.device && s.id === t.forked_from_task_id,
         )?.title ?? '')
       : undefined;
-  const c: RowContext = {
+  const rowsIn = (recent: boolean): RowContext => ({
     me,
     now: props.now,
     selected: props.selected,
-    editing,
+    editing: editing?.recent === recent ? editing.key : null,
     deviceName,
     deviceOnline: online,
     deleting: props.deleting,
     forkedFrom,
+    unseen: (t) => isUnseen(t, me, seen),
     onSelect: props.onSelect,
-    onMenu: (t, x, y) => setMenu({ kind: 'task', key: t.key, x, y }),
+    onMenu: (t, x, y) => setMenu({ kind: 'task', key: t.key, recent, x, y }),
     onRename: props.onRename,
     onEdited: () => setEditing(null),
-  };
+  });
+  const c = rowsIn(false);
   const toggle = (key: string) =>
     setFolded((f) => toggleFolded(window.localStorage, f, key));
 
@@ -360,26 +372,18 @@ export function Sidebar(props: {
                 : '这台设备上还没有任务'}
           </div>
         )}
-        {list.waiting.length > 0 && (
-          <section aria-label="等你处理">
-            <div className="sec top">
-              <span className="name">等你处理</span>
-            </div>
-            {list.waiting.map((r) => (
-              <SessionRow key={r.task.key} row={r} c={c} />
-            ))}
-          </section>
-        )}
-        {list.pinned.length > 0 && (
-          <Group
-            name="置顶"
-            open={!folded.has('pinned')}
-            onToggle={() => toggle('pinned')}
-          >
-            {list.pinned.map((r) => (
-              <SessionRow key={r.task.key} row={r} pinned c={c} />
-            ))}
-          </Group>
+        <Waiting
+          rows={list.waiting}
+          asked={props.asked}
+          c={c}
+          onDecide={props.onDecide}
+        />
+        {!archived && (
+          <Recent
+            rows={recentRows(list, hidden)}
+            c={rowsIn(true)}
+            onDismiss={props.onDismiss}
+          />
         )}
         {list.sections.map(section)}
       </nav>
@@ -394,7 +398,7 @@ export function Sidebar(props: {
           onClose={() => setMenu(null)}
         />
       )}
-      {menu && menuTask && (
+      {menu?.kind === 'task' && menuTask && (
         <Menu
           x={menu.x}
           y={menu.y}
@@ -402,7 +406,8 @@ export function Sidebar(props: {
           items={taskMenu(menuTask, {
             me,
             online: online(menuTask.device),
-            onRename: () => setEditing(menuTask.key),
+            onRename: () =>
+              setEditing({ key: menuTask.key, recent: menu.recent }),
             onAct: (a) => props.onAct(menuTask, a),
           })}
           onClose={() => setMenu(null)}

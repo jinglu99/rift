@@ -177,7 +177,7 @@
 | [0127](0127-ci-watch-run-of-a-docs-only-tip.md) | `make ci-watch` 先等最新提交自己那一轮 CI，没有才沿用代码相同的提交（沿只改文档的提交往下到最近一个改了代码的提交；下面提交被取消过的运行不算），判断分支有没有新提交时和最新提交比较；`RIFT_CI_WAIT`、`RIFT_CI_POLL` 设最长等待和查询间隔；新增 `test/fake-gh` 代替 GitHub CLI（修改 0113 第 5 条的找法） | 生效 |
 | [0128](0128-designs-in-repo.md) | 本项目的画板和设计文档改用 Open Artifacts，不用 Artideck：项目的 `.claude/settings.json` 打开 Open Artifacts 插件、关掉 Artideck 插件；要留下的放在仓库 `design/<类型>/<id>/`（`.agents/open-artifacts/settings.json` 让新作品默认建在这里），直接改、`check` 通过后一起提交，每个 worktree 第一次改前先 `adopt` 登记；不用 Artideck Cloud（修改 0106 第 1、3 条和 0113 的路径，负责人确认） | 生效 |
 | [0129](0129-delete-tasks.md) | 任务和对话可以删除：`DELETE /v1/tasks/{id}`，设备主人和创建者能删，运行中和等你处理的不能删、后台还有命令时再问一次；数据库行、附件、对话文件夹、勾选了的 worktree 和 Rift 文件夹里的 agy 记录一起删，项目文件和 Claude Code 自己的记录不碰；库打开 `secure_delete`；`kept_dirs` 记着留下的目录；事件流加 `removed`、`synced` 两种帧（负责人 2026-12-22 批准设计；0128 被设计稿放回仓库的任务占用） | 生效 |
-| [0130](0130-session-list-and-same-project.md) | 任务列表最上面是“等你处理”和“置顶”，默认按项目分组，可换按设备、不分组和三种排序；几台设备上的项目按 git 仓库认成同一个，认不出按名称，也能手动指定（`Project.repo`、`repo_dir`、`group`）；置顶存在 riftd；搜索可带多个目录并搜到 worktree；归档所有任务由客户端逐个归档（负责人 2026-12-22 批准设计） | 生效 |
+| [0130](0130-session-list-and-same-project.md) | 任务列表最上面是“等你处理”和“置顶”，默认按项目分组，可换按设备、不分组和三种排序；几台设备上的项目按 git 仓库认成同一个，认不出按名称，也能手动指定（`Project.repo`、`repo_dir`、`group`）；置顶存在 riftd；搜索可带多个目录并搜到 worktree；归档所有任务由客户端逐个归档（负责人 2026-12-22 批准设计） | 生效（第 1 条由 0161 修改） |
 | [0131](0131-fold-steps-when-a-turn-ends.md) | 一轮结束后自动收起这一轮里展开的步骤：只收进行中点开的，出错和中断也算结束，子 agent 的步骤随子 agent 结束才收；判断复用 `turnTimes`，思考过程不在此列（补充 0031） | 生效 |
 | [0132](0132-first-run-of-new-executables.md) | 新可执行文件的第一次运行不落在用例的时限里：只跑一次的脚本显式给 30 秒期限，`TestMain` 编译出的程序先空跑预热；很短的真实时限先放大到进程启动时间的几倍 | 生效 |
 | [0133](0133-steady-connection-state.md) | 网页版连续 4 秒没有任何回应才算断线，断线后每 3 秒探测直到恢复；设备离线再上线时桌面端和网页版从上次的 `seq` 续接事件流，不清空对话；登录页不看连接状态，网页版启动屏等到知道账号状态才消失；查询网页会话出错不当成未登录 | 生效 |
@@ -208,3 +208,4 @@
 | [0158](0158-phone-side-scroll-and-moving-svg.md) | 手机端表格、代码块斜着拖也能横向滚动（安卓原生视图判断方向）；会动的 SVG 用禁脚本、禁联网的网页组件播放 | 生效 |
 | [0159](0159-login-again-same-device.md) | 同一台设备用同一账号重新登录，沿用原来的设备记录（ID、名字、分享、供应商规则）；被移除、账号停用过或换账号才算新设备 | 生效 |
 | [0160](0160-phone-one-task-drawer.md) | 手机端任务页右上角只留一个“⋯”，工具、任务操作和任务信息放在同一个底部抽屉里 | 生效 |
+| [0161](0161-desktop-recent-and-waiting-card.md) | 桌面端左侧栏：“等你处理”里直接批准或拒绝；最近和置顶合成一段按时间排；项目组里始终是全部任务（修改 0130，扩展 0149） | 生效 |

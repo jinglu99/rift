@@ -18,7 +18,9 @@ import { Sidebar } from './Sidebar';
 import {
   type DeviceTask,
   initialState,
+  pendingRequests,
   reduce,
+  resolvedText,
   taskKey,
 } from '../../shared/state';
 import { checkTitle } from './rename';
@@ -48,7 +50,9 @@ import {
 } from '../../shared/notify';
 import type { ProjectRef } from './Projects';
 import type { ServiceState } from './rift';
-import { useHistory } from './history';
+import { useHistories } from './history';
+import { useSeeing, useSeen } from './seen';
+import type { Asked, Decide } from './Waiting';
 import { Icon } from './Icon';
 import { departed, unlisted } from '../../shared/lastseen';
 import { useLastSeen } from './lastseen';
@@ -67,6 +71,7 @@ import type {
   Device,
   Info,
   LocalAccount,
+  PermissionDecisionResponse,
   Project,
 } from '../../shared/types';
 
@@ -317,8 +322,15 @@ export function App(props: { onAppearance: () => void }) {
   }, [devices]);
 
   const me = account?.account?.user_id ?? '';
+  const user = account ? (account.logged_in ? me : '') : undefined;
+  const looked = useSeen(user);
+  // A window of panels does not show the conversation.
+  useSeeing(
+    viewing && panelsFor === null ? state.tasks[viewing] : undefined,
+    looked,
+  );
   const lastNames = useLastSeen({
-    user: account ? (account.logged_in ? me : '') : undefined,
+    user,
     tasks: state.tasks,
     projects: listed,
     deviceName: (id) => deviceName(id),
@@ -462,6 +474,7 @@ export function App(props: { onAppearance: () => void }) {
       return;
     }
     if (c.title === t.title) return;
+    looked.changing(t);
     const r = await window.rift.setTitle(t.device, t.id, c.title);
     if (!r.ok) setNotice(`没能改名：${r.error}`);
   };
@@ -505,12 +518,35 @@ export function App(props: { onAppearance: () => void }) {
     !!state.gone[selected] &&
     !actions.deleting.has(selected);
   // A device that is offline cannot answer; its task loads once it is back.
-  const history = useHistory(
-    taskOnline ? task : undefined,
-    !!task && !!state.loaded[task.key],
+  // The list shows what a task waits for, so those that do need theirs at once.
+  const waits = tasks.filter((t) => needsYou(t, me, deviceOnline));
+  const waiting = waits.length;
+  const histories = useHistories(
+    [
+      ...(task && taskOnline ? [task] : []),
+      ...(panelsFor === null ? waits.filter((t) => t !== task) : []),
+    ],
+    (key) => !!state.loaded[key],
   );
-
-  const waiting = tasks.filter((t) => needsYou(t, me, deviceOnline)).length;
+  const history = histories(task?.key);
+  const asked = new Map(
+    waits.map((t): [string, Asked] => {
+      const [request] = pendingRequests(state.events[t.key] ?? []);
+      return [
+        t.key,
+        { request, problem: request ? '' : histories(t.key).error },
+      ];
+    }),
+  );
+  const decide: Decide = async (t, requestId, decision) => {
+    const r = await window.rift.respond(t.device, t.id, requestId, {
+      decision,
+    });
+    if (r.ok) return null;
+    // A late answer gets back the decision that won, which says more than that there was one.
+    const won = r.data as PermissionDecisionResponse | undefined;
+    return r.status === 409 && won?.decision ? resolvedText(won) : r.error;
+  };
 
   const installing = service.state === 'starting' && !!service.install;
   const tick = useTick(installing, 1_000);
@@ -547,6 +583,10 @@ export function App(props: { onAppearance: () => void }) {
       onRename={(t, title) => void rename(t, title)}
       onAct={actions.act}
       deleting={actions.deleting}
+      asked={asked}
+      onDecide={decide}
+      seen={looked.seen}
+      onDismiss={looked.dismiss}
       onArchiveAll={(list) => void archiveMany(list)}
       onNew={newTaskHere}
       onNewIn={newTask}
