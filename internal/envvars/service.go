@@ -178,11 +178,29 @@ func (s *Service) List(ctx context.Context) (protocol.EnvVarsView, error) {
 	if err != nil {
 		return protocol.EnvVarsView{}, stored(err)
 	}
-	out := protocol.EnvVarsView{Vars: []protocol.EnvVarView{}, Synced: synced, SelfDeviceID: self}
+	out := protocol.EnvVarsView{Vars: []protocol.EnvVarView{}, Synced: synced, SelfDeviceID: self, Codes: s.codes(self)}
 	for _, v := range vars {
 		out.Vars = append(out.Vars, s.view(v, recs, self))
 	}
 	return out, nil
+}
+
+func (s *Service) codes(self string) map[string]string {
+	out := map[string]string{}
+	add := func(id, hash string) {
+		if c := Code(hash); c != "" {
+			out[id] = c
+		}
+	}
+	if s.SelfKey != nil {
+		add(self, s.SelfKey())
+	}
+	for id := range s.own() {
+		if hash, err := s.DeviceKey(id); err == nil {
+			add(id, hash)
+		}
+	}
+	return out
 }
 
 func (s *Service) view(v protocol.EnvVarMeta, recs map[string]Record, self string) protocol.EnvVarView {

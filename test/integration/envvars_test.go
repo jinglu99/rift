@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -402,4 +403,22 @@ func TestValueComesBackAfterLoggingInAgain(t *testing.T) {
 		t.Fatalf("box came back as %s, was %s", info.DeviceID, a.id[a.box])
 	}
 	eventually(t, "box holds the value again", func() bool { return envHeldBy(a.box, "TOKEN") == value })
+}
+
+// TestCodesMatchOnBothDevices: the code desk shows for box is the one box tells of itself, also without a riftd running.
+func TestCodesMatchOnBothDevices(t *testing.T) {
+	a := newEnvAccount(t)
+	var l protocol.EnvVarsView
+	if code := a.desk.do("GET", "/v1/env-vars", nil, &l); code != 200 {
+		t.Fatalf("list = %d", code)
+	}
+	cmd := exec.Command(a.box.bin, "code")
+	cmd.Env = a.box.env
+	out, err := cmd.Output()
+	if got := strings.TrimSpace(string(out)); err != nil || got == "" || got != l.Codes[a.id[a.box]] {
+		t.Errorf("box says %q (%v), desk shows %q", got, err, l.Codes[a.id[a.box]])
+	}
+	if l.Codes[a.id[a.desk]] == "" || l.Codes[a.id[a.desk]] == l.Codes[a.id[a.box]] {
+		t.Errorf("codes = %v", l.Codes)
+	}
 }

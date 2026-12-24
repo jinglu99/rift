@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   asksForEnvVar,
   checkEnvName,
+  codeToCheck,
   deviceStateText,
   envVarRows,
   isShortValue,
@@ -104,6 +105,17 @@ it('notices a variable whose value is nowhere', () => {
   gone.var.held = {};
   expect(nobodyHolds(gone)).toBe(true);
   expect(nobodyHolds({ ...gone, has_value: true })).toBe(false);
+});
+
+it('shows the check code of a device ticked for the first time', () => {
+  const codes = { me: 'M', a: 'A', b: 'B' };
+  const show = (id: string, on: boolean) =>
+    codeToCheck(codes, id, on, { self: 'me', known: ['a'] });
+  expect(show('b', true)).toBe('B');
+  expect(show('b', false)).toBe('');
+  expect(show('a', true)).toBe('');
+  expect(show('me', true)).toBe('');
+  expect(show('nokey', true)).toBe('');
 });
 
 it('offers the account’s own computers and servers, this one first', () => {

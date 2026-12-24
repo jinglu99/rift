@@ -157,6 +157,8 @@ export type EnvVarsView = {
   vars: EnvVarView[];
   synced: boolean;
   self_device_id: string;
+  // Check codes by device ID, to compare with what the device says of itself.
+  codes?: Record<string, string>;
 };
 
 // What an agent and an approval card see of a variable; devices are the names of those that have the value.

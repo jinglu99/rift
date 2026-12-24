@@ -51,6 +51,15 @@ export function deviceStateText(d: EnvVarDeviceState, online: boolean): string {
 export const nobodyHolds = (v: EnvVarView) =>
   !v.has_value && !Object.values(v.var.held ?? {}).some((rev) => rev > 0);
 
+// codeToCheck is the code to show beside a device: one being ticked that this computer has not sent the value to before,
+// since its key is known only from the server; '' for the others.
+export const codeToCheck = (
+  codes: Record<string, string> | undefined,
+  id: string,
+  on: boolean,
+  is: { self: string; known: string[] },
+) => (on && id !== is.self && !is.known.includes(id) && codes?.[id]) || '';
+
 export type EnvDevice = { id: string; name: string; online: boolean };
 
 // envVarRows are the devices a value may go to: the account's own computers and servers, this one first.

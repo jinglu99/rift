@@ -25,7 +25,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 
 | 路径 | 职责 |
 |---|---|
-| `cmd/riftd` | 设备后台服务入口：`riftd up` / `join` / `workdir` / `service` / `version` |
+| `cmd/riftd` | 设备后台服务入口：`riftd up` / `join` / `workdir` / `service` / `code` / `version` |
 | `cmd/rift-server` | 服务端入口 |
 | `cmd/rift-release` | 发布工具，只给 `release.yml` 用：生成更新签名密钥、给安装包写签名清单，不随 Release 发布（决策 0171） |
 | `internal/protocol` | 所有跨进程、跨设备的数据结构（唯一来源） |

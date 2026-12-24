@@ -108,6 +108,11 @@ func main() {
 		if err := mcpCmd(v, os.Args[2:]); err != nil {
 			log.Fatal(err)
 		}
+	case "code":
+		if err := codeCmd(v, os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 	case "version":
 		fmt.Println(version)
 	default:
@@ -116,7 +121,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: riftd up [--name 设备名] [--socket path] [--data-dir dir] [--dev-listen addr] [--no-tailnet] | riftd login <服务端地址> | riftd login <服务端地址>#<登录码> [--switch] [--name 设备名] [--data-dir dir] [--no-tailnet] | riftd workdir list|add <目录>|remove <目录> | riftd service install|uninstall [--name 设备名] [--dry-run] | riftd mcp [--socket path] | riftd version")
+	fmt.Fprintln(os.Stderr, "usage: riftd up [--name 设备名] [--socket path] [--data-dir dir] [--dev-listen addr] [--no-tailnet] | riftd login <服务端地址> | riftd login <服务端地址>#<登录码> [--switch] [--name 设备名] [--data-dir dir] [--no-tailnet] | riftd workdir list|add <目录>|remove <目录> | riftd service install|uninstall [--name 设备名] [--dry-run] | riftd mcp [--socket path] | riftd code [--data-dir dir] | riftd version")
 	os.Exit(2)
 }
 
@@ -260,6 +265,23 @@ func agentTools(socket string) *tasks.AgentTools {
 		return nil
 	}
 	return &tasks.AgentTools{Command: exe, Socket: abs}
+}
+
+// codeCmd prints this device's check code, for a server without a screen of its own; it asks no one, riftd included.
+func codeCmd(v variant.Variant, args []string) error {
+	fs := flag.NewFlagSet("code", flag.ExitOnError)
+	home, _ := os.UserHomeDir()
+	dataDir := fs.String("data-dir", filepath.Join(home, v.DataDir), "where the device key lives")
+	_ = fs.Parse(args)
+	key, err := peerlink.LoadKey(filepath.Join(*dataDir, "device.key"))
+	if errors.Is(err, os.ErrNotExist) {
+		return errors.New("这台设备还没有登录过，没有核对码")
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Println(envvars.Code(token.KeyHash(key.Public().(ed25519.PublicKey))))
+	return nil
 }
 
 // mcpCmd is the MCP server an agent starts over stdio; it reaches riftd through the local socket with its task's token.

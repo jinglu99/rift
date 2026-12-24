@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   canEdit,
   checkEnvName,
+  codeToCheck,
   deviceStateText,
   type EnvDevice,
   envVarRows,
@@ -168,6 +169,12 @@ export function EnvVarsSection(props: {
           ))}
         </div>
       )}
+      {!web && list?.codes?.[list.self_device_id] && (
+        <div className="ev-self">
+          这台电脑的核对码 <b>{list.codes[list.self_device_id]}</b>
+          。在别的电脑上第一次勾选它时，用来确认没有认错设备。
+        </div>
+      )}
       {deleting && (
         <ConfirmDialog
           danger
@@ -231,6 +238,10 @@ function DevicePicks(props: {
   rows: EnvDevice[];
   picked: string[];
   note?: (row: EnvDevice, on: boolean) => string;
+  codes?: Record<string, string>;
+  self: string;
+  // Devices this computer has recorded for the variable before.
+  known: string[];
   // Devices that cannot be unticked here.
   fixed?: string[];
   onChange: (picked: string[]) => void;
@@ -239,29 +250,41 @@ function DevicePicks(props: {
     <div className="pv-mbox" role="group" aria-label="保存到哪些设备">
       {props.rows.map((r) => {
         const on = props.picked.includes(r.id);
+        const code = codeToCheck(props.codes, r.id, on, props);
         return (
-          <label key={r.id} className="pv-mrow ev-pick">
-            <input
-              type="checkbox"
-              className="pv-cbin"
-              checked={on}
-              disabled={props.fixed?.includes(r.id)}
-              onChange={() =>
-                props.onChange(
-                  on
-                    ? props.picked.filter((x) => x !== r.id)
-                    : [...props.picked, r.id],
-                )
-              }
-            />
-            <span className={`pv-cb${on ? ' on' : ''}`}>
-              {on && <Icon name="check" size={11} />}
-            </span>
-            {r.name}
-            <span className="pv-tag">
-              {props.note?.(r, on) || (r.online ? '在线' : '离线')}
-            </span>
-          </label>
+          <div key={r.id} className="ev-pickrow">
+            <label className="pv-mrow ev-pick">
+              <input
+                type="checkbox"
+                className="pv-cbin"
+                checked={on}
+                disabled={props.fixed?.includes(r.id)}
+                onChange={() =>
+                  props.onChange(
+                    on
+                      ? props.picked.filter((x) => x !== r.id)
+                      : [...props.picked, r.id],
+                  )
+                }
+              />
+              <span className={`pv-cb${on ? ' on' : ''}`}>
+                {on && <Icon name="check" size={11} />}
+              </span>
+              {r.name}
+              <span className="pv-tag">
+                {props.note?.(r, on) || (r.online ? '在线' : '离线')}
+              </span>
+            </label>
+            {code && (
+              <div className="ev-code">
+                核对码 <b>{code}</b>
+                <span>
+                  第一次送到这台设备前，建议核对：在 {r.name}{' '}
+                  上打开“环境变量”设置，或运行 riftd code，看到的应该一样。
+                </span>
+              </div>
+            )}
+          </div>
         );
       })}
     </div>
@@ -313,6 +336,7 @@ export function EnvVarPage(props: {
       key={`${id}:${v?.var.revision ?? 0}`}
       v={v}
       self={list.self_device_id}
+      codes={list.codes}
       devices={props.devices}
       value={value}
       onValue={setValue}
@@ -327,6 +351,7 @@ export function EnvVarPage(props: {
 function EnvVarForm(props: {
   v?: EnvVarView;
   self: string;
+  codes?: Record<string, string>;
   devices: Device[];
   value: string;
   onValue: (value: string) => void;
@@ -470,6 +495,9 @@ function EnvVarForm(props: {
             rows={rows}
             picked={picked}
             note={stateNote}
+            codes={props.codes}
+            self={self}
+            known={v?.picked ?? []}
             onChange={setPicked}
           />
           <div className="pv-help">
@@ -690,6 +718,9 @@ export function EnvRequestCard(props: {
                   rows={rows}
                   picked={[...new Set([...picked, ...already])]}
                   fixed={[self, device, ...already]}
+                  codes={list?.codes}
+                  self={self}
+                  known={already}
                   note={(r) => (r.id === device ? '任务在这台设备上' : '')}
                   onChange={setPicked}
                 />

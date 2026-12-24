@@ -86,6 +86,9 @@ type EnvVarsView struct {
 	// Synced is false when rift-server could not be asked and this is the last known list.
 	Synced       bool   `json:"synced"`
 	SelfDeviceID string `json:"self_device_id"`
+	// Codes are the check codes of this device and the others a value may go to, by device ID, for the user to compare with
+	// what that device says of itself: the first time one is picked, its key is known on the server's word only.
+	Codes map[string]string `json:"codes,omitempty"`
 }
 
 // EnvVarRef is what an agent and an approval card see of a variable.
