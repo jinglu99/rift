@@ -295,6 +295,7 @@ func (s *Store) DeleteAll(ctx context.Context) error {
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("delete tasks: %w", err)
 	}
+	s.wipeWAL(ctx)
 	return nil
 }
 

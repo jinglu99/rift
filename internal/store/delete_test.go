@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"rift/internal/protocol"
@@ -304,5 +305,32 @@ func TestSetPinned(t *testing.T) {
 	}
 	if _, err := s.SetPinned(ctx, "nope", true); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("pin an unknown task: %v", err)
+	}
+}
+
+// Another account is taking over: nothing of the last one's conversations may be left in any of the files.
+func TestDeleteAllLeavesTheDisk(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "riftd.db")
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	task, err := s.CreateTask(ctx, protocol.Task{ID: "t_1", Title: "title-to-forget", Agent: protocol.AgentClaudeCode, Workdir: "/x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AppendEvent(ctx, protocol.Event{TaskID: task.ID, Type: protocol.EventUserMessage, Text: "words-to-forget"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	files, _ := filepath.Glob(path + "*")
+	for _, f := range files {
+		if b, _ := os.ReadFile(f); strings.Contains(string(b), "to-forget") {
+			t.Errorf("%s still has it", filepath.Base(f))
+		}
 	}
 }
