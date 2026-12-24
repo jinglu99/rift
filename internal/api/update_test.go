@@ -12,13 +12,14 @@ import (
 )
 
 type fakeUpdates struct {
+	st      protocol.UpdateStatus
 	started chan bool
 	release chan struct{}
 	ctx     context.Context
 }
 
 func (f *fakeUpdates) Status() protocol.UpdateStatus {
-	return protocol.UpdateStatus{State: protocol.UpdateReady, Latest: "0.1.5", Size: 9, File: "/home/me/.rift/update/riftd-linux-amd64"}
+	return f.st
 }
 
 func (f *fakeUpdates) Check(ctx context.Context, download bool) error {
@@ -29,7 +30,8 @@ func (f *fakeUpdates) Check(ctx context.Context, download bool) error {
 }
 
 func TestUpdatesAreTheOwners(t *testing.T) {
-	f := &fakeUpdates{started: make(chan bool, 1), release: make(chan struct{})}
+	f := &fakeUpdates{st: protocol.UpdateStatus{State: protocol.UpdateReady, Latest: "0.1.5", Size: 9, File: "/home/me/.rift/update/riftd-linux-amd64"},
+		started: make(chan bool, 1), release: make(chan struct{})}
 	defer close(f.release)
 	call := func(remote bool, who *auth.Principal, method, path string) *httptest.ResponseRecorder {
 		h := Handler(infoOnly, Services{Remote: remote, Updates: f})
@@ -87,5 +89,25 @@ func TestUpdatesAreTheOwners(t *testing.T) {
 	case <-f.started:
 		t.Error("someone else started a check")
 	case <-time.After(50 * time.Millisecond):
+	}
+}
+
+// The answer to "check now" must not repeat the last check's failure as if it were this one's.
+func TestCheckAnswersThatItIsChecking(t *testing.T) {
+	for _, c := range []struct{ before, want protocol.UpdateState }{
+		{protocol.UpdateFailed, protocol.UpdateChecking}, {protocol.UpdateCurrent, protocol.UpdateChecking},
+		{protocol.UpdateDownloading, protocol.UpdateDownloading}, {protocol.UpdateReady, protocol.UpdateReady}, {protocol.UpdateOff, protocol.UpdateOff},
+	} {
+		f := &fakeUpdates{st: protocol.UpdateStatus{State: c.before}, started: make(chan bool, 1), release: make(chan struct{})}
+		close(f.release)
+		if c.before == protocol.UpdateFailed {
+			f.st.Error = "连不上 GitHub，稍后会再试"
+		}
+		rec := httptest.NewRecorder()
+		auth.Local(Handler(infoOnly, Services{Updates: f})).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/update/check", nil))
+		var got protocol.UpdateStatus
+		if into(rec, &got) != http.StatusAccepted || got != (protocol.UpdateStatus{State: c.want}) {
+			t.Errorf("%s: %d %s", c.before, rec.Code, rec.Body)
+		}
 	}
 }

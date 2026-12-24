@@ -213,6 +213,7 @@ export type ServiceInfo = {
 // off: never updates itself; available: waits for the user to allow the download.
 export type UpdateState =
   | 'off'
+  | 'checking'
   | 'current'
   | 'available'
   | 'downloading'

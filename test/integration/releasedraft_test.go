@@ -1,0 +1,72 @@
+package integration
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// fakeReleases is a gh that keeps its releases for one tag as files: draft.1, draft.2, … or public.
+const fakeReleases = `#!/bin/sh
+echo "$*" >>"$STATE/log"
+found=$(ls "$STATE" | grep -E '^(public|draft)' | sort -r | head -1)
+case "$1 $2" in
+"release view") [ -n "$found" ] || { echo "release not found" >&2; exit 1; }
+	case "$found" in public) echo false ;; *) echo true ;; esac ;;
+"release delete") rm "$STATE/$found" ;;
+"release create") : >"$STATE/draft.new" ;;
+"release upload") ;;
+*) echo "unexpected: $*" >&2; exit 2 ;;
+esac
+`
+
+func releaseDraft(t *testing.T, state []string, args ...string) (left []string, calls string, err error) {
+	t.Helper()
+	dir, bin := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(fakeReleases), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range state {
+		if err := os.WriteFile(filepath.Join(dir, f), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command("../../scripts/release-draft.sh", args...)
+	cmd.Env = []string{"PATH=" + bin + ":/usr/bin:/bin", "STATE=" + dir, "RIFT_RELEASE_WAIT=0"}
+	out, err := cmd.CombinedOutput()
+	t.Logf("%v: %s", args, out)
+	log, _ := os.ReadFile(filepath.Join(dir, "log"))
+	es, _ := os.ReadDir(dir)
+	for _, e := range es {
+		if e.Name() != "log" {
+			left = append(left, e.Name())
+		}
+	}
+	return left, string(log), err
+}
+
+// Running the release job again must neither leave two drafts nor touch what people already download.
+func TestReleaseDraftStartsOver(t *testing.T) {
+	for name, state := range map[string][]string{"first run": nil, "left half uploaded": {"draft.1"}, "left twice": {"draft.1", "draft.2"}} {
+		left, calls, err := releaseDraft(t, state, "create", "v0.1.5", "a", "b")
+		if err != nil || strings.Join(left, " ") != "draft.new" || !strings.Contains(calls, "release create v0.1.5 a b --draft") {
+			t.Errorf("%s: left %v, err %v, calls:\n%s", name, left, err, calls)
+		}
+	}
+	if left, calls, err := releaseDraft(t, []string{"public"}, "create", "v0.1.5", "a"); err == nil || strings.Join(left, " ") != "public" || strings.Contains(calls, "delete") || strings.Contains(calls, "create") {
+		t.Errorf("public: left %v, err %v, calls:\n%s", left, err, calls)
+	}
+}
+
+func TestReleaseUploadsOnlyToADraft(t *testing.T) {
+	if _, calls, err := releaseDraft(t, []string{"draft.1"}, "upload", "v0.1.5", "a.zip"); err != nil || !strings.Contains(calls, "release upload v0.1.5 a.zip --clobber") {
+		t.Errorf("draft: err %v, calls:\n%s", err, calls)
+	}
+	for name, state := range map[string][]string{"public": {"public"}, "nothing": nil} {
+		if _, calls, err := releaseDraft(t, state, "upload", "v0.1.5", "a.zip"); err == nil || strings.Contains(calls, "upload") {
+			t.Errorf("%s: err %v, calls:\n%s", name, err, calls)
+		}
+	}
+}

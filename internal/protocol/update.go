@@ -5,8 +5,10 @@ type UpdateState string
 
 const (
 	// UpdateOff is a build or install that never updates itself.
-	UpdateOff     UpdateState = "off"
-	UpdateCurrent UpdateState = "current"
+	UpdateOff UpdateState = "off"
+	// UpdateChecking is also the state before the first check.
+	UpdateChecking UpdateState = "checking"
+	UpdateCurrent  UpdateState = "current"
 	// UpdateAvailable waits for the user to allow the download.
 	UpdateAvailable   UpdateState = "available"
 	UpdateDownloading UpdateState = "downloading"

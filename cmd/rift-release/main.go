@@ -77,11 +77,19 @@ func packages(version string) []string {
 	}
 }
 
+// others are the rest of a release: what the install command and new servers download.
+var others = []string{"install.sh", "SHA256SUMS", "rift-server-linux-amd64", "rift-server-linux-arm64", "rift-server-darwin-arm64"}
+
 // writeManifest signs the packages in dir, provided apps that trust the key trusted would accept the result.
 func writeManifest(dir, version, seed string, trusted ed25519.PublicKey) error {
 	s, err := base64.StdEncoding.DecodeString(strings.TrimSpace(seed))
 	if err != nil || len(s) != ed25519.SeedSize {
 		return errors.New("UPDATE_SIGNING_KEY 没有设置或不是有效的私钥")
+	}
+	for _, name := range others {
+		if _, err := describe(filepath.Join(dir, name)); err != nil {
+			return fmt.Errorf("附件 %s：%w", name, err)
+		}
 	}
 	m := update.Manifest{Version: version, Files: map[string]update.File{}}
 	for _, name := range packages(version) {

@@ -8,12 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"rift/internal/protocol"
@@ -21,9 +23,9 @@ import (
 
 const (
 	defaultEvery = 6 * time.Hour
-	// checkLimit bounds one check with its download, so a stalled connection cannot hold off all later ones.
-	checkLimit  = time.Hour
-	maxManifest = 64 << 10
+	defaultRetry = time.Minute
+	defaultStall = time.Minute
+	maxManifest  = 64 << 10
 )
 
 var (
@@ -45,6 +47,10 @@ type Options struct {
 	Client *http.Client
 	// Every is the time between checks; 0 means 6 hours.
 	Every time.Duration
+	// Retry is the wait after a check that got no answer, doubling up to Every; 0 means a minute.
+	Retry time.Duration
+	// Stall is how long a connection may stay silent before it is given up; 0 means a minute.
+	Stall time.Duration
 	// AutoDownload lets the timed checks download what they find; nil means yes.
 	AutoDownload func() bool
 }
@@ -67,16 +73,36 @@ func New(opt Options) *Checker {
 	if opt.Every == 0 {
 		opt.Every = defaultEvery
 	}
-	if opt.Client == nil {
-		tr := http.DefaultTransport.(*http.Transport).Clone()
-		tr.ResponseHeaderTimeout = 30 * time.Second
-		opt.Client = &http.Client{Transport: tr}
+	if opt.Retry == 0 {
+		opt.Retry = defaultRetry
 	}
-	c := &Checker{opt: opt, st: protocol.UpdateStatus{State: protocol.UpdateCurrent}}
+	if opt.Stall == 0 {
+		opt.Stall = defaultStall
+	}
+	if opt.Client == nil {
+		opt.Client = &http.Client{}
+	}
+	c := &Checker{opt: opt, st: protocol.UpdateStatus{State: protocol.UpdateChecking}}
 	if opt.URL == "" {
 		c.st.State = protocol.UpdateOff
 	}
 	return c
+}
+
+// message is what the owner is told of err, on other devices too: no paths, those are only logged.
+func message(err error) string {
+	for _, known := range []error{errOffline, errNoPackage, ErrInvalid} {
+		if errors.Is(err, known) {
+			return known.Error()
+		}
+	}
+	switch {
+	case errors.Is(err, syscall.ENOSPC):
+		return errSave.Error() + "：磁盘满了"
+	case errors.Is(err, fs.ErrPermission), errors.Is(err, syscall.EROFS):
+		return errSave.Error() + "：没有写入权限"
+	}
+	return errSave.Error()
 }
 
 func (c *Checker) Status() protocol.UpdateStatus {
@@ -96,16 +122,33 @@ func (c *Checker) Run(ctx context.Context) {
 	if c.opt.URL == "" {
 		return
 	}
-	t := time.NewTicker(c.opt.Every)
+	// Timers stand still while a laptop sleeps, so the time of the next check is looked up on the wall clock.
+	t := time.NewTicker(min(time.Minute, c.opt.Retry, c.opt.Every))
 	defer t.Stop()
+	retry := c.opt.Retry
 	for {
-		if err := c.Check(ctx, c.opt.AutoDownload == nil || c.opt.AutoDownload()); err != nil && ctx.Err() == nil {
+		err := c.Check(ctx, c.opt.AutoDownload == nil || c.opt.AutoDownload())
+		if err != nil && ctx.Err() == nil {
 			log.Printf("检查更新：%v", err)
 		}
-		select {
-		case <-ctx.Done():
+		wait := c.opt.Every
+		// Without a usable answer (no network yet, or a Wi-Fi's login page instead) the next try costs nothing. A bad
+		// package would only be downloaded in vain again.
+		if err != nil && (errors.Is(err, errOffline) || c.Status().Latest == "") {
+			wait = min(retry, c.opt.Every)
+			retry = wait * 2
+		} else {
+			retry = c.opt.Retry
+		}
+		for next := time.Now().Round(0).Add(wait); time.Now().Round(0).Before(next); {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+		if ctx.Err() != nil {
 			return
-		case <-t.C:
 		}
 	}
 }
@@ -144,9 +187,10 @@ func (c *Checker) Check(ctx context.Context, download bool) error {
 }
 
 func (c *Checker) check(ctx context.Context, download bool) error {
-	ctx, cancel := context.WithTimeout(ctx, checkLimit)
-	defer cancel()
 	before := c.Status()
+	if before.State != protocol.UpdateReady {
+		c.set(protocol.UpdateStatus{State: protocol.UpdateChecking})
+	}
 	st, err := c.look(ctx, download)
 	if err == nil {
 		c.set(st)
@@ -159,13 +203,7 @@ func (c *Checker) check(ctx context.Context, download bool) error {
 			return err
 		}
 	}
-	st = protocol.UpdateStatus{State: protocol.UpdateFailed, Latest: st.Latest, Size: st.Size, Error: err.Error()}
-	for _, known := range []error{errOffline, errNoPackage, ErrInvalid} {
-		if errors.Is(err, known) {
-			st.Error = known.Error()
-		}
-	}
-	c.set(st)
+	c.set(protocol.UpdateStatus{State: protocol.UpdateFailed, Latest: st.Latest, Size: st.Size, Error: message(err)})
 	return err
 }
 
@@ -221,19 +259,51 @@ func (c *Checker) manifest(ctx context.Context) (Manifest, error) {
 // get reads from the releases page; packages come from their own version's address, so a release published in between
 // cannot mix files of two versions.
 func (c *Checker) get(ctx context.Context, path string) (io.ReadCloser, error) {
+	ctx, cancel := context.WithCancel(ctx)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(c.opt.URL, "/")+path, nil)
 	if err != nil {
+		cancel()
 		return nil, fmt.Errorf("%w：%w", errOffline, err)
 	}
+	b := &body{cancel: cancel, stall: c.opt.Stall, silent: time.AfterFunc(c.opt.Stall, cancel)}
 	resp, err := c.opt.Client.Do(req)
 	if err != nil {
+		b.stop()
 		return nil, fmt.Errorf("%w：%w", errOffline, err)
 	}
+	b.ReadCloser = resp.Body
 	if resp.StatusCode != http.StatusOK {
-		resp.Body.Close()
+		b.Close()
 		return nil, fmt.Errorf("%w：%s 返回 %d", errOffline, path, resp.StatusCode)
 	}
-	return resp.Body, nil
+	return b, nil
+}
+
+// body gives up a response that has stopped arriving. A slow one may take as long as it needs.
+type body struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+	silent *time.Timer
+	stall  time.Duration
+}
+
+func (b *body) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if n > 0 {
+		b.silent.Reset(b.stall)
+	}
+	return n, err
+}
+
+func (b *body) Close() error {
+	err := b.ReadCloser.Close()
+	b.stop()
+	return err
+}
+
+func (b *body) stop() {
+	b.silent.Stop()
+	b.cancel()
 }
 
 func (c *Checker) download(ctx context.Context, version, name string, f File) error {

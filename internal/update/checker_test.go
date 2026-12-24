@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -403,8 +405,148 @@ func TestSaysWhenItCannotSave(t *testing.T) {
 	if err := c.Check(context.Background(), true); err == nil {
 		t.Fatal("no error")
 	}
-	if st := c.Status(); st.State != protocol.UpdateFailed || !strings.HasPrefix(st.Error, "没能保存更新包") {
+	// The status goes to the owner's other devices and the web, which are not told where the device keeps things.
+	if st := c.Status(); st.State != protocol.UpdateFailed || st.Error != "没能保存更新包" {
 		t.Fatalf("status = %+v", st)
+	}
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	if os.Getuid() == 0 {
+		return
+	}
+	c = s.checker(dir)
+	if err := c.Check(context.Background(), true); err == nil {
+		t.Fatal("no error")
+	}
+	if st := c.Status(); st.Error != "没能保存更新包：没有写入权限" {
+		t.Fatalf("status = %+v", st)
+	}
+}
+
+func TestSaysTheDiskIsFull(t *testing.T) {
+	err := fmt.Errorf("%w：%w", errSave, &os.PathError{Op: "write", Path: "/home/me/.rift/update/x", Err: syscall.ENOSPC})
+	if got := message(err); got != "没能保存更新包：磁盘满了" {
+		t.Fatalf("message = %q", got)
+	}
+}
+
+// riftd starts with the computer, often before its Wi-Fi is up.
+func TestRunTriesAgainSoonAfterBeingOffline(t *testing.T) {
+	s := newSource(t)
+	c := New(Options{URL: s.URL, Key: s.pub, Version: "0.1.4", Dir: t.TempDir(), Every: time.Hour, Retry: time.Millisecond,
+		Asset: func(string) string { return pkg }})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go c.Run(ctx)
+	until(t, c, protocol.UpdateFailed)
+	s.release("0.1.5", []byte("new riftd"))
+	until(t, c, protocol.UpdateReady)
+}
+
+func TestRunTriesAgainSoonAfterACaptivePortal(t *testing.T) {
+	s := newSource(t)
+	s.html = true
+	s.release("0.1.5", []byte("new riftd"))
+	c := New(Options{URL: s.URL, Key: s.pub, Version: "0.1.4", Dir: t.TempDir(), Every: time.Hour, Retry: time.Millisecond,
+		Asset: func(string) string { return pkg }})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go c.Run(ctx)
+	until(t, c, protocol.UpdateFailed)
+	s.set(func() { s.html = false })
+	until(t, c, protocol.UpdateReady)
+}
+
+// A failure that another try does not mend waits for the next regular check.
+func TestRunDoesNotDownloadABadPackageOverAndOver(t *testing.T) {
+	s := newSource(t)
+	s.release("0.1.5", []byte("new riftd"))
+	s.set(func() { s.files[path("0.1.5")] = []byte("new r1ftd") })
+	c := New(Options{URL: s.URL, Key: s.pub, Version: "0.1.4", Dir: t.TempDir(), Every: time.Hour, Retry: time.Millisecond,
+		Asset: func(string) string { return pkg }})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go c.Run(ctx)
+	until(t, c, protocol.UpdateFailed)
+	time.Sleep(100 * time.Millisecond)
+	if n := s.count(path("0.1.5")); n != 1 {
+		t.Fatalf("downloaded %d times", n)
+	}
+}
+
+func TestSaysItIsChecking(t *testing.T) {
+	s := newSource(t)
+	c := s.checker(t.TempDir())
+	if st := c.Status(); st.State != protocol.UpdateChecking {
+		t.Fatalf("before the first check: %+v", st)
+	}
+	if err := c.Check(context.Background(), true); err == nil {
+		t.Fatal("no error")
+	}
+	asked, answer := make(chan struct{}), make(chan struct{})
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked <- struct{}{}
+		<-answer
+		http.NotFound(w, r)
+	}))
+	defer slow.Close()
+	c.opt.URL = slow.URL
+	done := make(chan error, 1)
+	go func() { done <- c.Check(context.Background(), true) }()
+	<-asked
+	if st := c.Status(); st != (protocol.UpdateStatus{State: protocol.UpdateChecking}) {
+		t.Errorf("while checking: %+v", st)
+	}
+	close(answer)
+	<-done
+	if st := c.Status(); st.State != protocol.UpdateFailed {
+		t.Errorf("after: %+v", st)
+	}
+}
+
+func TestGivesUpOnlyWhenNothingArrives(t *testing.T) {
+	s := newSource(t)
+	content := []byte(strings.Repeat("riftd ", 8))
+	s.release("0.1.5", content)
+	const stall = 2 * time.Second
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/download/") {
+			http.Redirect(w, r, s.URL+r.URL.Path, http.StatusFound)
+			return
+		}
+		// Slower altogether than the stall limit, never silent for as long.
+		for i := range content {
+			_, _ = w.Write(content[i : i+1])
+			w.(http.Flusher).Flush()
+			time.Sleep(stall / 24)
+		}
+	}))
+	defer slow.Close()
+	checker := func(url string) *Checker {
+		return New(Options{URL: url, Key: s.pub, Version: "0.1.4", Dir: t.TempDir(), Stall: stall, Asset: func(string) string { return pkg }})
+	}
+	c := checker(slow.URL)
+	mustCheck(t, c)
+	wantReady(t, c, "0.1.5", string(content))
+
+	s.hold = func(r *http.Request) { <-r.Context().Done() }
+	c = checker(s.URL)
+	if err := c.Check(context.Background(), true); err == nil {
+		t.Fatal("a silent download finished")
+	}
+	if st := c.Status(); st.State != protocol.UpdateFailed || st.Error != "连不上 GitHub，稍后会再试" {
+		t.Fatalf("status = %+v", st)
+	}
+}
+
+func until(t *testing.T, c *Checker, state protocol.UpdateState) {
+	t.Helper()
+	for end := time.Now().Add(30 * time.Second); c.Status().State != state; time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("waiting for %s: status = %+v", state, c.Status())
+		}
 	}
 }
 
@@ -417,17 +559,9 @@ func TestRunChecksAgainAndAgain(t *testing.T) {
 		Asset: func(string) string { return pkg }, AutoDownload: func() bool { return false }})
 	done := make(chan struct{})
 	go func() { c.Run(ctx); close(done) }()
-	wait := func(what string, state protocol.UpdateState) {
-		t.Helper()
-		for end := time.Now().Add(30 * time.Second); c.Status().State != state; time.Sleep(time.Millisecond) {
-			if time.Now().After(end) {
-				t.Fatalf("%s: status = %+v", what, c.Status())
-			}
-		}
-	}
-	wait("nothing new", protocol.UpdateCurrent)
+	until(t, c, protocol.UpdateCurrent)
 	s.release("0.1.5", []byte("new riftd"))
-	wait("found later, not downloaded", protocol.UpdateAvailable)
+	until(t, c, protocol.UpdateAvailable)
 	cancel()
 	<-done
 }

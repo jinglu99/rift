@@ -33,7 +33,7 @@ jobs:
       - run: make setup-desktop
       - run: make release RELEASE_TAG="$GITHUB_REF_NAME"
       - name: Upload to a draft GitHub Release
-        run: gh release create "$GITHUB_REF_NAME" bin/release/* --draft --title "$GITHUB_REF_NAME" --generate-notes
+        run: scripts/release-draft.sh create "$GITHUB_REF_NAME" bin/release/*
         env:
           GH_TOKEN: ${{ github.token }}
 
@@ -64,7 +64,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - run: make desktop-mac-zip
-      - run: gh release upload "$GITHUB_REF_NAME" bin/rift-*-macos-arm64.zip --clobber
+      - run: scripts/release-draft.sh upload "$GITHUB_REF_NAME" bin/rift-*-macos-arm64.zip
         env:
           GH_TOKEN: ${{ github.token }}
 
@@ -110,7 +110,7 @@ jobs:
           signing_file=$(scripts/ci-android-signing.sh "$signing_dir")
           RIFT_ANDROID_SIGNING="$signing_file" make mobile-apk
       - name: Upload Android APK to GitHub Release
-        run: gh release upload "$GITHUB_REF_NAME" bin/rift-*-android-arm64.apk --clobber
+        run: scripts/release-draft.sh upload "$GITHUB_REF_NAME" bin/rift-*-android-arm64.apk
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Clean up Android signing files
@@ -133,5 +133,5 @@ jobs:
       - run: go run ./cmd/rift-release manifest --version "$(cat VERSION)" --dir release
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
-      - run: gh release upload "$GITHUB_REF_NAME" release/update.json release/update.json.sig --clobber
+      - run: scripts/release-draft.sh upload "$GITHUB_REF_NAME" release/update.json release/update.json.sig
       - run: gh release edit "$GITHUB_REF_NAME" --draft=false --latest

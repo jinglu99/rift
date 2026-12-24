@@ -14,10 +14,10 @@ import (
 	"rift/internal/update"
 )
 
-func fiveFiles(t *testing.T) string {
+func wholeRelease(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	for _, name := range packages("0.1.5") {
+	for _, name := range append(packages("0.1.5"), others...) {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("content of "+name), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -53,7 +53,7 @@ func TestPackages(t *testing.T) {
 
 func TestKeygenThenManifest(t *testing.T) {
 	seed, pub := newKey(t)
-	dir := fiveFiles(t)
+	dir := wholeRelease(t)
 	if err := writeManifest(dir, "0.1.5", seed, pub); err != nil {
 		t.Fatal(err)
 	}
@@ -77,12 +77,12 @@ func TestKeygenThenManifest(t *testing.T) {
 
 func TestManifestNeedsEveryPackage(t *testing.T) {
 	seed, pub := newKey(t)
-	for _, name := range packages("0.1.5") {
+	for _, name := range append(packages("0.1.5"), "install.sh", "SHA256SUMS", "rift-server-linux-amd64", "rift-server-linux-arm64", "rift-server-darwin-arm64") {
 		for what, spoil := range map[string]func(string) error{
 			"missing": os.Remove,
 			"empty":   func(p string) error { return os.Truncate(p, 0) },
 		} {
-			dir := fiveFiles(t)
+			dir := wholeRelease(t)
 			if err := spoil(filepath.Join(dir, name)); err != nil {
 				t.Fatal(err)
 			}
@@ -100,7 +100,7 @@ func TestManifestNeedsEveryPackage(t *testing.T) {
 func TestManifestRefusesAKeyTheAppsDoNotTrust(t *testing.T) {
 	seed, pub := newKey(t)
 	_, other := newKey(t)
-	dir := fiveFiles(t)
+	dir := wholeRelease(t)
 	for name, c := range map[string]struct {
 		seed    string
 		trusted ed25519.PublicKey
@@ -123,7 +123,7 @@ func TestManifestRefusesAKeyTheAppsDoNotTrust(t *testing.T) {
 func TestManifestRefusesAVersionTheAppsWouldNotTake(t *testing.T) {
 	seed, pub := newKey(t)
 	dir := t.TempDir()
-	for _, name := range packages("v0.1.5") {
+	for _, name := range append(packages("v0.1.5"), others...) {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -162,8 +162,8 @@ func TestReleaseStaysADraftUntilSigned(t *testing.T) {
 	}
 	yml := string(b)
 	for _, line := range strings.Split(yml, "\n") {
-		if strings.Contains(line, "gh release create") && !strings.Contains(line, "--draft") {
-			t.Errorf("published right away: %s", line)
+		if strings.Contains(line, "gh release create") || strings.Contains(line, "gh release upload") {
+			t.Errorf("does not go through scripts/release-draft.sh: %s", line)
 		}
 	}
 	_, publish, ok := strings.Cut(yml, "\n  publish:\n")
