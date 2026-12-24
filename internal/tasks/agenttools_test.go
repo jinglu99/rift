@@ -196,6 +196,50 @@ func TestPublishImageSharedUser(t *testing.T) {
 	}
 }
 
+func TestPublishImageChat(t *testing.T) {
+	e, tmp := toolsEnv(t, "")
+	e.m.Close()
+	e.opt.ChatRoot = filepath.Join(filepath.Dir(e.workdir), "chats")
+	e.m = e.newManager(t)
+	e.m.agentTemp = []string{tmp}
+	ctx := context.Background()
+	chat, other := e.createChat(t, "hi"), e.createChat(t, "hi")
+	e.wait(t, chat.ID, protocol.TaskIdle)
+	e.wait(t, other.ID, protocol.TaskIdle)
+	tok := tokenOf(t, e, chat.ID)
+
+	own := write(t, filepath.Join(chat.Workdir, "own.png"), pngHead)
+	outside := write(t, filepath.Join(filepath.Dir(e.workdir), "outside", "pic.png"), pngHead)
+	others := write(t, filepath.Join(other.Workdir, "other.png"), pngHead)
+	if err := os.Symlink(outside, filepath.Join(chat.Workdir, "link.png")); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, p := range []string{"own.png", own, outside} {
+		if _, err := e.m.PublishImage(ctx, tok, p); err != nil {
+			t.Errorf("own agent, %s: %v", p, err)
+		}
+	}
+
+	// A borrowed agent's chat stays inside its own folder (decision 0115).
+	tk, err := e.m.get(chat.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tk.mu.Lock()
+	tk.t.AgentDeviceID = "d_lender"
+	tk.mu.Unlock()
+	if _, err := e.m.PublishImage(ctx, tok, "own.png"); err != nil {
+		t.Errorf("borrowed agent, own folder: %v", err)
+	}
+	for _, p := range []string{outside, others, "link.png"} {
+		var ue *UserError
+		if _, err := e.m.PublishImage(ctx, tok, p); !errors.As(err, &ue) {
+			t.Errorf("borrowed agent, %s: want UserError, got %v", p, err)
+		}
+	}
+}
+
 func TestNoAgentToolsWithoutOption(t *testing.T) {
 	e := setup(t)
 	task := e.create(t, protocol.PermissionAuto, "hi")

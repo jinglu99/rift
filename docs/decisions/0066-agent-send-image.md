@@ -10,7 +10,7 @@
 
 - **工具**：riftd 自带一个最小的 MCP stdio 服务（`riftd mcp --socket <路径>`，实现在新包 `internal/agenttools`，只用标准库），服务名 `rift`，工具 `send_image(path, alt?)`。tasks 在启动 Agent 前为任务写 `<data-dir>/agent-tools/<task>.json`（目录 0700、文件 0600），claude 适配器加 `--mcp-config <文件>`；不加 `--strict-mcp-config`，用户自己的 MCP 服务照常可用。
 - **回调**：MCP 子进程经本地 socket 调 `POST /v1/agent/images`（`Authorization: Bearer <任务令牌>`）。令牌每个任务一个、随机 32 字节、只在 riftd 内存和这个 0600 文件里；接口只挂在本地监听上，tailnet 上不存在；令牌无效回 404。
-- **范围**：路径相对项目解析，`EvalSymlinks` 后检查，和这个任务的 `Read` 用同一套判断（`tasks.allowed`）：设备主人的任务是工作目录白名单，再加 Claude Code 的临时目录（`/tmp/claude-<uid>`、系统临时目录下的 `claude-<uid>`）；分享用户的任务只有当前分享给他的目录，取消分享后立即失效，不含临时目录。只收嗅探出的 png / jpeg / gif / webp，最多 5 MiB；打开后用 `os.SameFile` 确认文件没被换掉。
+- **范围**：路径相对项目解析，`EvalSymlinks` 后检查，和这个任务的 `Read` 用同一套判断（`tasks.taskAllows`）：设备主人的任务是工作目录白名单，再加 Claude Code 的临时目录（`/tmp/claude-<uid>`、系统临时目录下的 `claude-<uid>`）；分享用户的任务只有当前分享给他的目录，取消分享后立即失效，不含临时目录。设备主人的对话按 [0115](0115-owner-reads-outside-allowlist.md) 不检查白名单；借用其他设备的 Agent 时，对话在上述范围之外只多放行自己的文件夹（2026-12-24 补上，之前漏了对话，对话文件夹里的图片发不出去）。只收嗅探出的 png / jpeg / gif / webp，最多 5 MiB；打开后用 `os.SameFile` 确认文件没被换掉。
 - **存储和显示**：存成任务附件（复用 0064 的 `saveAttachment`），返回 `rift-attachment://<附件 id>`。桌面端 Markdown 图片遇到这种地址经附件接口读取、用 `data:` URL 显示，点击打开大图预览；权限沿用附件规则，跨设备照常转发。
 - **权限策略**：`mcp__rift__send_image` 在任何权限模式下直接放行，并算作受限工具（分享用户可用），范围检查由 riftd 负责。
 - **工具说明**：告诉 Agent 发图要调用这个工具，自己看图不等于发给用户，回答里用返回的地址嵌入一次，不要只说“已发送”或只给本机路径。
