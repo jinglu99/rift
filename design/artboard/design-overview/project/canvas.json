@@ -1847,6 +1847,150 @@
       "h": 889,
       "title": "更新 App：首页提示、关于页、第一次安装前的说明",
       "page": "mobile"
+    },
+    "mm-list.dc.html": {
+      "x": 0,
+      "y": 22104,
+      "w": 1280,
+      "h": 860,
+      "title": "列表：偏好和各个项目",
+      "page": "settings"
+    },
+    "mm-empty.dc.html": {
+      "x": 1360,
+      "y": 22104,
+      "w": 1280,
+      "h": 860,
+      "title": "还没有记忆",
+      "page": "settings"
+    },
+    "mm-project.dc.html": {
+      "x": 2720,
+      "y": 22104,
+      "w": 1280,
+      "h": 860,
+      "title": "一个项目：设备和记忆",
+      "page": "settings"
+    },
+    "mm-memory.dc.html": {
+      "x": 4080,
+      "y": 22104,
+      "w": 1280,
+      "h": 860,
+      "title": "一条记忆：查看、修改、旧版本",
+      "page": "settings"
+    },
+    "mm-conflict.dc.html": {
+      "x": 0,
+      "y": 23084,
+      "w": 1280,
+      "h": 620,
+      "title": "有冲突：选一份",
+      "page": "settings"
+    },
+    "mm-import.dc.html": {
+      "x": 1360,
+      "y": 23084,
+      "w": 1280,
+      "h": 800,
+      "title": "导入 Claude Code 以前的记忆",
+      "page": "settings"
+    },
+    "mm-merge.dc.html": {
+      "x": 2720,
+      "y": 23084,
+      "w": 560,
+      "h": 330,
+      "title": "勾选的设备已有记忆：先问合并",
+      "page": "settings"
+    },
+    "mm-leave.dc.html": {
+      "x": 3360,
+      "y": 23084,
+      "w": 560,
+      "h": 330,
+      "title": "从当前设备移除",
+      "page": "settings"
+    },
+    "mm-nobody.dc.html": {
+      "x": 4000,
+      "y": 23084,
+      "w": 560,
+      "h": 330,
+      "title": "没有别的设备在线时",
+      "page": "settings"
+    },
+    "mm-secret.dc.html": {
+      "x": 2720,
+      "y": 23494,
+      "w": 560,
+      "h": 330,
+      "title": "自己保存时像密码",
+      "page": "settings"
+    },
+    "mm-delete.dc.html": {
+      "x": 3360,
+      "y": 23494,
+      "w": 560,
+      "h": 330,
+      "title": "删除确认",
+      "page": "settings"
+    },
+    "mm-off.dc.html": {
+      "x": 4000,
+      "y": 23494,
+      "w": 560,
+      "h": 330,
+      "title": "关掉记忆",
+      "page": "settings"
+    },
+    "mm-talk.dc.html": {
+      "x": 0,
+      "y": 23798,
+      "w": 760,
+      "h": 400,
+      "title": "对话里：记住、更新、删除，都能撤销（最后一条是撤销后）",
+      "page": "desktop"
+    },
+    "mm-talk-old.dc.html": {
+      "x": 840,
+      "y": 23798,
+      "w": 760,
+      "h": 180,
+      "title": "对话里：项目还有以前的记忆",
+      "page": "desktop"
+    },
+    "mm-phone-list.dc.html": {
+      "x": 0,
+      "y": 8597,
+      "w": 390,
+      "h": 844,
+      "title": "手机端：选一台设备后看列表",
+      "page": "mobile"
+    },
+    "mm-phone-project.dc.html": {
+      "x": 470,
+      "y": 8597,
+      "w": 390,
+      "h": 844,
+      "title": "手机端：一个项目",
+      "page": "mobile"
+    },
+    "mm-phone-memory.dc.html": {
+      "x": 940,
+      "y": 8597,
+      "w": 390,
+      "h": 844,
+      "title": "手机端：看一条，可以改和删",
+      "page": "mobile"
+    },
+    "mm-phone-talk.dc.html": {
+      "x": 1410,
+      "y": 8597,
+      "w": 390,
+      "h": 844,
+      "title": "手机端：对话里的一行",
+      "page": "mobile"
     }
   },
   "order": [
@@ -2076,7 +2220,25 @@
     "ev-phone3.dc.html",
     "ev-phone-req.dc.html",
     "ev-phone-save.dc.html",
-    "phone-p-update.dc.html"
+    "phone-p-update.dc.html",
+    "mm-list.dc.html",
+    "mm-empty.dc.html",
+    "mm-project.dc.html",
+    "mm-memory.dc.html",
+    "mm-conflict.dc.html",
+    "mm-import.dc.html",
+    "mm-merge.dc.html",
+    "mm-leave.dc.html",
+    "mm-nobody.dc.html",
+    "mm-secret.dc.html",
+    "mm-delete.dc.html",
+    "mm-off.dc.html",
+    "mm-talk.dc.html",
+    "mm-talk-old.dc.html",
+    "mm-phone-list.dc.html",
+    "mm-phone-project.dc.html",
+    "mm-phone-memory.dc.html",
+    "mm-phone-talk.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -2597,6 +2759,33 @@
       "w": 1880,
       "h": 840,
       "name": "环境变量（决策 0180）",
+      "page": "mobile"
+    },
+    "mm-settings": {
+      "kind": "section",
+      "x": -40,
+      "y": 22064,
+      "w": 5440,
+      "h": 1860,
+      "name": "记忆（决策 0185）",
+      "page": "settings"
+    },
+    "mm-desktop": {
+      "kind": "section",
+      "x": -40,
+      "y": 23758,
+      "w": 1680,
+      "h": 480,
+      "name": "记忆：对话里的一行（决策 0185）",
+      "page": "desktop"
+    },
+    "mm-mobile": {
+      "kind": "section",
+      "x": -40,
+      "y": 8557,
+      "w": 1880,
+      "h": 924,
+      "name": "记忆（决策 0185）",
       "page": "mobile"
     }
   },

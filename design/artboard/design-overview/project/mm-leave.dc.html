@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>从当前设备移除</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pages/memory/tokens.css">
+<link rel="stylesheet" href="./pages/memory/desktop.css">
+<link rel="stylesheet" href="./pages/memory/providers.css">
+<link rel="stylesheet" href="./pages/memory/env.css">
+<link rel="stylesheet" href="./pages/memory/memory.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="stage" style="width:560px;height:330px"><div class="dlg"><h2>不在这台设备上保存 rift 的记忆？</h2><p>先把最新内容交给 Astra，它确认收齐后，再删掉这台上的 34 条。</p><p>之后这台设备上的 Agent 看不到这些内容。</p><div class="acts"><button class="btn secondary">取消</button><button class="btn danger">移除</button></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":560,"height":330}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

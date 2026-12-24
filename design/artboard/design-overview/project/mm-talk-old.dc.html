@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>对话里：项目还有以前的记忆</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pages/memory/tokens.css">
+<link rel="stylesheet" href="./pages/memory/desktop.css">
+<link rel="stylesheet" href="./pages/memory/providers.css">
+<link rel="stylesheet" href="./pages/memory/env.css">
+<link rel="stylesheet" href="./pages/memory/memory.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="talkw" style="width:760px;height:180px">
+<div class="me">看一下首页为什么加载慢</div>
+<div class="memo" style="align-items:flex-start"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg><span style="white-space:normal;color:var(--color-text-secondary)">这个项目有 Claude Code 以前记下的内容，这个任务先用它自己的记忆。<button>选择导入或跳过</button></span></div>
+<div class="say">我先看首页的请求。首屏一共发了 14 个接口，其中 3 个串行等待。</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":760,"height":180}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>
