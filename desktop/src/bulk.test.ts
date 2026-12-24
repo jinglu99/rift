@@ -16,15 +16,21 @@ describe('forEachTask', () => {
     const now: Record<string, number> = {};
     const most: Record<string, number> = {};
     const order: string[] = [];
-    const wait = { slow: 20, quick: 1 } as Record<string, number>;
+    // The slow device answers nothing until the quick one is through: no clock decides who is first.
+    let quickLeft = 9;
+    let release = () => {};
+    const quickDone = new Promise<void>((ok) => (release = ok));
     const seen: number[] = [];
     const r = await forEachTask(
       [...many('slow', 6), ...many('quick', 9)],
       async (x) => {
         now[x.device] = (now[x.device] ?? 0) + 1;
         most[x.device] = Math.max(most[x.device] ?? 0, now[x.device]);
-        await new Promise((ok) => setTimeout(ok, wait[x.device]));
+        await (x.device === 'slow'
+          ? quickDone
+          : new Promise((ok) => setTimeout(ok)));
         now[x.device]--;
+        if (x.device === 'quick' && --quickLeft === 0) release();
         order.push(x.device);
         return '';
       },
