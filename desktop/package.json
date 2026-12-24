@@ -1,7 +1,7 @@
 {
   "name": "rift-desktop",
   "productName": "Rift",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "description": "Rift desktop client",
   "keywords": [],
