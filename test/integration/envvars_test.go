@@ -199,6 +199,11 @@ func TestServerCannotSendAValueElsewhere(t *testing.T) {
 		if got := envHeldBy(a.rack, "TOKEN"); got != "" {
 			t.Fatalf("rack holds %q on the server's word (revision +%d)", got, bump)
 		}
+		// Rack turning the value down is no comfort: a machine the server made up would not. Every try that does not end in
+		// rack's file ends in desk's log.
+		if l := a.logs[0].String(); strings.Contains(l, "did not reach "+a.id[a.rack]) {
+			t.Fatalf("desk sent rack the value on the server's word (revision +%d):\n%s", bump, l)
+		}
 	}
 	if envHeldBy(a.desk, "TOKEN") != "stay-on-desk" {
 		t.Error("desk lost its value")
