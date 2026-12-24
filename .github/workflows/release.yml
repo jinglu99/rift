@@ -7,6 +7,10 @@ on:
 permissions:
   contents: write
 
+# Built into riftd: only released programs look for newer releases.
+env:
+  UPDATE_URL: https://github.com/jinglu99/rift/releases
+
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -17,6 +21,10 @@ jobs:
           go-version-file: go.mod
       - name: Tag matches VERSION
         run: test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
+      - name: Check the update signing key
+        run: test -n "$UPDATE_SIGNING_KEY" || { echo "缺少 Secret UPDATE_SIGNING_KEY" >&2; exit 1; }
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -24,8 +32,8 @@ jobs:
           cache-dependency-path: desktop/package-lock.json
       - run: make setup-desktop
       - run: make release RELEASE_TAG="$GITHUB_REF_NAME"
-      - name: Upload to GitHub Release
-        run: gh release create "$GITHUB_REF_NAME" bin/release/* --title "$GITHUB_REF_NAME" --generate-notes
+      - name: Upload to a draft GitHub Release
+        run: gh release create "$GITHUB_REF_NAME" bin/release/* --draft --title "$GITHUB_REF_NAME" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
 
@@ -108,3 +116,22 @@ jobs:
       - name: Clean up Android signing files
         if: always()
         run: rm -rf "$RUNNER_TEMP/rift-android-signing"
+
+  # Nothing is public until every package is there and the manifest that lists them is signed.
+  publish:
+    needs: [release, desktop-mac, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: gh release download "$GITHUB_REF_NAME" --dir release
+      - run: go run ./cmd/rift-release manifest --version "$(cat VERSION)" --dir release
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+      - run: gh release upload "$GITHUB_REF_NAME" release/update.json release/update.json.sig --clobber
+      - run: gh release edit "$GITHUB_REF_NAME" --draft=false --latest

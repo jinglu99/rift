@@ -4,8 +4,10 @@ PUBLIC_NPM := https://registry.npmjs.org
 VERSION := $(shell cat VERSION)
 # Only the release workflow builds from a version tag; every other build is a dev build (decision 0094).
 RELEASE_TAG ?= dev-build
+# Where installed apps look for new releases; only the release workflow sets it, so no other build updates itself.
+UPDATE_URL ?=
 # RIFT_APP_VARIANT=test builds the test edition, which runs beside the release one (decision 0156); unset is the release.
-LDFLAGS := -X main.version=$(VERSION) -X main.releaseTag=$(RELEASE_TAG) -X main.variantName=$(RIFT_APP_VARIANT)
+LDFLAGS := -X main.version=$(VERSION) -X main.releaseTag=$(RELEASE_TAG) -X main.variantName=$(RIFT_APP_VARIANT) -X main.updateURL=$(UPDATE_URL)
 
 .PHONY: setup setup-desktop setup-mobile build web dist release check go-check desktop-check mobile-check mobile-native mobile-native-ios mobile-apk e2e e2e-ci land e2e-lan lan-ci-install ci-watch desktop-riftd desktop-package desktop-mac-zip icons fmt dev-riftd dev-desktop dev-mobile clean
 
