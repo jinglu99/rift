@@ -209,6 +209,8 @@ type task struct {
 	forkInit bool
 	// deleting is set with mu held when the task's deletion begins, and stays set once it is gone; see lock.
 	deleting atomic.Bool
+	// inBackground is t.BackgroundRunning for the task list, which is read without mu.
+	inBackground atomic.Int32
 }
 
 // stepRun is what riftd knows about one tool call of the running agent.
@@ -236,14 +238,17 @@ func (t *task) step(id string) *stepRun {
 	return s
 }
 
-func (t *task) backgroundRunning() bool {
+func (t *task) backgroundCount() int {
+	n := 0
 	for _, s := range t.steps {
 		if s.background && !s.finished() {
-			return true
+			n++
 		}
 	}
-	return false
+	return n
 }
+
+func (t *task) backgroundRunning() bool { return t.backgroundCount() > 0 }
 
 // New loads stored tasks; anything left running or waiting by a previous riftd becomes interrupted.
 func New(ctx context.Context, opt Options) (*Manager, error) {
@@ -410,7 +415,22 @@ func (m *Manager) emit(ctx context.Context, t *task, ev protocol.Event) error {
 	t.t.LastSeq, t.t.UpdatedAt = stored.Seq, stored.TS
 	t.t.ActiveAt = max(t.t.ActiveAt, stored.ActiveAt())
 	m.broadcast(Notice{Event: &stored})
+	if ev.Type == protocol.EventTaskStarted || ev.Type == protocol.EventTaskFinished {
+		m.countBackground(t)
+	}
 	return nil
+}
+
+// countBackground tells clients when the number of steps running in the background changed. Caller holds t.mu.
+func (m *Manager) countBackground(t *task) {
+	n := t.backgroundCount()
+	if n == t.t.BackgroundRunning {
+		return
+	}
+	t.t.BackgroundRunning = n
+	t.inBackground.Store(int32(n))
+	snap := t.t
+	m.broadcast(Notice{Task: &snap})
 }
 
 // setStatus persists the task and records the change in the log. Caller holds t.mu.
@@ -434,10 +454,16 @@ func (m *Manager) saveTask(ctx context.Context, t *task) error {
 	if err != nil {
 		return err
 	}
-	t.t = saved
-	snap := saved
-	m.broadcast(Notice{Task: &snap})
+	m.stored(t, saved)
 	return nil
+}
+
+// stored takes over the row a change was written to and tells clients; what runs in the background is not in the row.
+// Caller holds t.mu.
+func (m *Manager) stored(t *task, saved protocol.Task) {
+	saved.BackgroundRunning = t.t.BackgroundRunning
+	t.t = saved
+	m.broadcast(Notice{Task: &saved})
 }
 
 func (m *Manager) get(id string) (*task, error) {
@@ -473,7 +499,20 @@ func (t *task) lock() error {
 	return nil
 }
 
-func (m *Manager) Tasks(ctx context.Context) ([]protocol.Task, error) { return m.opt.Store.Tasks(ctx) }
+func (m *Manager) Tasks(ctx context.Context) ([]protocol.Task, error) {
+	list, err := m.opt.Store.Tasks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range list {
+		if t := m.tasks[list[i].ID]; t != nil {
+			list[i].BackgroundRunning = int(t.inBackground.Load())
+		}
+	}
+	return list, nil
+}
 
 func (m *Manager) Task(ctx context.Context, id string) (protocol.Task, error) {
 	t, err := m.lock(id)

@@ -21,8 +21,6 @@ func (m *Manager) SetPinned(ctx context.Context, id string, pinned bool) (protoc
 	if err != nil {
 		return protocol.Task{}, err
 	}
-	t.t = saved
-	snap := saved
-	m.broadcast(Notice{Task: &snap})
-	return saved, nil
+	m.stored(t, saved)
+	return t.t, nil
 }

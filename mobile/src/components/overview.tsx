@@ -1,11 +1,12 @@
 import { relativeTime } from '@shared/format';
 import { isMuted } from '@shared/projectmenu';
 import { isUnseen } from '@shared/seen';
-import { activeAt } from '@shared/state';
+import { activeAt, onlyBackground } from '@shared/state';
 import {
   isPinned,
   needsYou,
   type Row,
+  rowNote,
   type Section,
 } from '@shared/sessionlist';
 import { memo, type ReactNode, useState } from 'react';
@@ -223,9 +224,11 @@ function NowCard(props: {
   const { task } = row;
   const { deviceName, me, seen } = useTaskStore();
   const failed = task.status === 'error';
+  const background = onlyBackground(task) && !row.offline;
   const place = [
     row.project,
     row.device === undefined ? '' : deviceName(row.device),
+    background ? rowNote(task, me, row.offline) : '',
   ].filter(Boolean);
   return (
     <RightClick
@@ -261,14 +264,18 @@ function NowCard(props: {
               {isPinned(task, me) && (
                 <Icon name="pin" size={14} color={c.textTertiary} />
               )}
-              <Text
-                style={[
-                  styles.meta,
-                  { color: failed ? c.textError : c.textTertiary },
-                ]}
-              >
-                {failed ? '出错' : relativeTime(activeAt(task), listing.now)}
-              </Text>
+              {background ? (
+                <Spinner size={14} />
+              ) : (
+                <Text
+                  style={[
+                    styles.meta,
+                    { color: failed ? c.textError : c.textTertiary },
+                  ]}
+                >
+                  {failed ? '出错' : relativeTime(activeAt(task), listing.now)}
+                </Text>
+              )}
             </>
           )}
         </View>
@@ -347,7 +354,10 @@ const GroupRow = memo(function GroupRow(props: {
   );
   const offline = s.rows.every((r) => r.offline);
   const waits = s.rows.some((r) => needsYou(r.task, me, deviceOnline));
-  const runs = s.rows.some((r) => r.task.status === 'running' && !r.offline);
+  const runs = s.rows.some(
+    (r) =>
+      (r.task.status === 'running' || onlyBackground(r.task)) && !r.offline,
+  );
   const failed = newest.task.status === 'error';
   const where =
     s.kind === 'device'

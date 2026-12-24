@@ -1,7 +1,7 @@
 import { type Place, placeKey, type SameProject, taskDir } from './sameproject';
 import { agentShort } from './format';
 import { isUnseen, lastOpened, type Seen } from './seen';
-import { activeAt, dirName, type DeviceTask } from './state';
+import { activeAt, dirName, type DeviceTask, onlyBackground } from './state';
 
 export type Grouping = 'project' | 'device' | 'none';
 export type Sorting = 'activity' | 'created' | 'name';
@@ -130,7 +130,7 @@ export function rowNote(t: DeviceTask, me: string, offline: boolean): string {
     case 'interrupted':
       return '已中断';
     default:
-      return '';
+      return onlyBackground(t) && !offline ? '后台运行中' : '';
   }
 }
 

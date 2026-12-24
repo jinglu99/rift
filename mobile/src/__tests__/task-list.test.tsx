@@ -143,6 +143,29 @@ describe('what the list shows', () => {
     expect(screen.queryByText(/运行中|等你批准/)).toBeNull();
   });
 
+  it('says that something still runs in the background after a turn ended', async () => {
+    const f = await openApp({ devices: both });
+    const left = (n?: number) =>
+      task('t1', 'idle', {
+        updated_at: at(1),
+        pinned_at: at(1),
+        ...(n === undefined ? {} : { background_running: n }),
+      });
+    await tell(f, 'nA', left(1), task('t2', 'idle', { updated_at: at(2) }));
+    const group = () => listed().find((l) => l.startsWith('> w'));
+    expect(group()).toContain('有任务在跑');
+    // On the card at the top and on the project.
+    expect(screen.getAllByLabelText('运行中')).toHaveLength(2);
+    expect(screen.getAllByText(/后台运行中/)).toHaveLength(1);
+    await enter('w');
+    expect(screen.getAllByLabelText('运行中')).toHaveLength(1);
+    expect(screen.getAllByText(/后台运行中/)).toHaveLength(1);
+
+    await tell(f, 'nA', left());
+    expect(screen.queryByLabelText('运行中')).toBeNull();
+    expect(screen.queryByText(/后台运行中/)).toBeNull();
+  });
+
   it('leaves somebody else’s waiting task in its group, without buttons', async () => {
     const f = await openApp({
       prep: (f) => f.history('nA', 't1', asked(ask)),

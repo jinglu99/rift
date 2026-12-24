@@ -1,6 +1,6 @@
 import { relativeTime } from '@shared/format';
 import { isPinned, type Row, rowNote } from '@shared/sessionlist';
-import type { DeviceTask } from '@shared/state';
+import { type DeviceTask, onlyBackground } from '@shared/state';
 import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -107,7 +107,7 @@ export const TaskRow = memo(function TaskRow({
         {isPinned(task, me) && (
           <Icon name="pin" size={14} color={c.textTertiary} />
         )}
-        {running ? (
+        {running || (onlyBackground(task) && !offline) ? (
           <Spinner />
         ) : (
           <Text style={[styles.meta, { color: c.textTertiary }]}>

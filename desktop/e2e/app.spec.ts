@@ -1241,6 +1241,10 @@ test('what runs in the background shows above the message box until it ends', as
   await newTask(rig, '[[longtask bash 60000 bg]]');
   const bar = page.getByRole('region', { name: '正在运行的后台任务' });
   await expect(bar).toContainText('sleep 30');
+  // The turn is over, and the list says what still runs instead of a check mark.
+  const row = taskGroup(page, 'proj').locator('.item');
+  await expect(row).toContainText('后台运行中');
+  await expect(row.locator('.ic .spin')).toBeVisible();
 
   await bar.getByRole('button', { name: /sleep 30/ }).click();
   const out = page.getByRole('tabpanel', { name: '后台任务' });
@@ -1248,6 +1252,8 @@ test('what runs in the background shows above the message box until it ends', as
 
   await bar.getByRole('button', { name: '终止' }).click();
   await expect(bar).toHaveCount(0);
+  await expect(row).not.toContainText('后台运行中');
+  await expect(row.locator('.ic.done')).toBeVisible();
   await expect(out.locator('.adhead .run')).toHaveText('已终止');
 });
 

@@ -18,6 +18,10 @@ export type DeviceTask = Task & { device: string; key: string };
 
 const atWork = (t: Task) => t.status === 'running' || t.status === 'waiting';
 
+// onlyBackground: the last turn ended well, but commands or sub-agents it started still run (decision 0162).
+export const onlyBackground = (t: Task): boolean =>
+  t.status === 'idle' && !!t.background_running;
+
 // activeAt is what task lists go by: when the user last sent something or a turn last ended (decision 0150).
 export const activeAt = (t: Task): string => t.active_at || t.updated_at;
 

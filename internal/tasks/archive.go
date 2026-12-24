@@ -156,8 +156,6 @@ func (m *Manager) saveArchived(ctx context.Context, t *task, archived bool) (pro
 	if err != nil {
 		return protocol.Task{}, err
 	}
-	t.t = saved
-	snap := saved
-	m.broadcast(Notice{Task: &snap})
-	return saved, nil
+	m.stored(t, saved)
+	return t.t, nil
 }

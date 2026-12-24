@@ -71,6 +71,9 @@ type Task struct {
 	PinnedAt string `json:"pinned_at,omitempty"`
 	// ActiveAt is when the user last sent something or a turn last ended, which task lists go by (decision 0150).
 	ActiveAt string `json:"active_at,omitempty"`
+	// BackgroundRunning is how many commands and sub-agents run in the background, also after a turn ended; Status
+	// does not follow it (decision 0162). It is not stored: they end with the agent's process.
+	BackgroundRunning int `json:"background_running,omitempty"`
 }
 
 // TaskRepo is one repository of a project group a task works in: its folder name, and the branch its worktree started from.

@@ -6,7 +6,7 @@ import {
   rowNote,
   type Section,
 } from '../../shared/sessionlist';
-import type { DeviceTask } from '../../shared/state';
+import { type DeviceTask, onlyBackground } from '../../shared/state';
 import { Icon } from './Icon';
 import { ProjectIcon } from './ProjectIcon';
 import { TitleEditor } from './TitleEditor';
@@ -19,7 +19,11 @@ export function StatusIcon({
   offline?: boolean;
 }) {
   // What it was doing when last seen is not news any more.
-  if (offline && (task.status === 'running' || task.status === 'waiting'))
+  const background = onlyBackground(task);
+  if (
+    offline &&
+    (task.status === 'running' || task.status === 'waiting' || background)
+  )
     return (
       <span className="ic muted">
         <i className="nd hollow" />
@@ -51,7 +55,11 @@ export function StatusIcon({
         </span>
       );
     default:
-      return (
+      return background ? (
+        <span className="ic">
+          <span className="spin" />
+        </span>
+      ) : (
         <span className="ic done">
           <Icon name="check" />
         </span>
@@ -167,7 +175,8 @@ export function SessionRow({
         />
       </div>
     );
-  const finished = t.status === 'idle' || t.status === 'interrupted';
+  const finished =
+    (t.status === 'idle' && !onlyBackground(t)) || t.status === 'interrupted';
   const from = c.forkedFrom(t);
   const going = c.deleting.has(t.key);
   return (

@@ -282,6 +282,9 @@ export type Task = {
   pinned_at?: string;
   // When the user last sent something or a turn last ended (decision 0150); riftd before it omits the field.
   active_at?: string;
+  // How many commands and sub-agents run in the background, also after a turn ended (decision 0162); riftd omits 0, and
+  // riftd before it always does.
+  background_running?: number;
   // The branch the worktree's branch started from; empty means the project's HEAD.
   worktree_base?: string;
   // The repositories with a worktree in workdir when worktree_of is a project group (decision 0138).
