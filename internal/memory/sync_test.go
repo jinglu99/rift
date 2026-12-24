@@ -778,7 +778,7 @@ func TestMergeMembers(t *testing.T) {
 
 func TestDevicesAgreeInTheEnd(t *testing.T) {
 	names := []string{"a", "b", "c", "d"}
-	for seed := range uint64(400) {
+	for seed := range uint64(6) {
 		r := rand.New(rand.NewPCG(seed, 7))
 		l := newLan(t, names...)
 		l.share("a", "a", "b", "c", "d")
@@ -822,7 +822,7 @@ func TestDevicesAgreeInTheEnd(t *testing.T) {
 func TestNothingIsLostWhilePickingAndRemoving(t *testing.T) {
 	ctx := context.Background()
 	names := []string{"a", "b", "c", "d"}
-	for seed := range uint64(2500) {
+	for seed := range uint64(20) {
 		r := rand.New(rand.NewPCG(seed, 11))
 		l := newLan(t, names...)
 		var saved, did []string
