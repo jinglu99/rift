@@ -267,11 +267,13 @@ func mcpCmd(v variant.Variant, args []string) error {
 	fs := flag.NewFlagSet("mcp", flag.ExitOnError)
 	home, _ := os.UserHomeDir()
 	socket := fs.String("socket", filepath.Join(home, v.DataDir, "riftd.sock"), "local socket of the running riftd")
+	only := fs.String("only", "", "offer just this tool")
 	_ = fs.Parse(args)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	publish := agenttools.SocketPublisher(*socket, os.Getenv(agenttools.TokenEnv))
-	if err := agenttools.Serve(ctx, os.Stdin, os.Stdout, publish); err != nil && !errors.Is(err, context.Canceled) {
+	tok := os.Getenv(agenttools.TokenEnv)
+	tools := agenttools.Tools{Publish: agenttools.SocketPublisher(*socket, tok), EnvRefs: agenttools.SocketEnvRefs(*socket, tok), Only: *only}
+	if err := agenttools.Serve(ctx, os.Stdin, os.Stdout, tools); err != nil && !errors.Is(err, context.Canceled) {
 		return err
 	}
 	return nil

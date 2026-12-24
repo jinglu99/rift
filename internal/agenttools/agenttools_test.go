@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -19,8 +20,13 @@ import (
 // session runs Serve over the given input lines and returns each reply line decoded.
 func session(t *testing.T, publish Publisher, lines ...string) []map[string]any {
 	t.Helper()
+	return sessionWith(t, Tools{Publish: publish}, lines...)
+}
+
+func sessionWith(t *testing.T, tools Tools, lines ...string) []map[string]any {
+	t.Helper()
 	var out strings.Builder
-	if err := Serve(context.Background(), strings.NewReader(strings.Join(lines, "\n")+"\n"), &out, publish); err != nil {
+	if err := Serve(context.Background(), strings.NewReader(strings.Join(lines, "\n")+"\n"), &out, tools); err != nil {
 		t.Fatal(err)
 	}
 	var replies []map[string]any
@@ -104,14 +110,14 @@ func TestServeStopsWithContext(t *testing.T) {
 	pr, _ := io.Pipe()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := Serve(ctx, pr, io.Discard, nil); err != nil && !errors.Is(err, context.Canceled) {
+	if err := Serve(ctx, pr, io.Discard, Tools{}); err != nil && !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }
 
 func TestToolNameMatchesPolicy(t *testing.T) {
-	if "mcp__"+ServerName+"__"+ToolName != policy.SendImage {
-		t.Fatalf("policy name %q", policy.SendImage)
+	if "mcp__"+ServerName+"__"+ToolName != policy.SendImage || "mcp__"+ServerName+"__"+EnvToolName != policy.ListEnv {
+		t.Fatalf("policy names %q %q", policy.SendImage, policy.ListEnv)
 	}
 }
 
@@ -192,7 +198,7 @@ func TestServeAnswersWhatItCan(t *testing.T) {
 func TestServeBoundsWhatItReads(t *testing.T) {
 	var out strings.Builder
 	huge := strings.Repeat("a", 4<<20+1)
-	err := Serve(context.Background(), strings.NewReader(huge+"\n"), &out, nil)
+	err := Serve(context.Background(), strings.NewReader(huge+"\n"), &out, Tools{})
 	if err == nil || !strings.Contains(err.Error(), "read mcp request") || out.Len() != 0 {
 		t.Fatalf("oversized line = %v, answered %d bytes", err, out.Len())
 	}
@@ -205,10 +211,86 @@ func TestServeReportsAWriteThatFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pw.Close()
-	err := Serve(context.Background(), strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`+"\n"), pw, nil)
+	err := Serve(context.Background(), strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`+"\n"), pw, Tools{})
 	if err == nil || !strings.Contains(err.Error(), "write mcp response") {
 		t.Fatalf("closed pipe = %v", err)
 	}
 }
 
 func replyID(r map[string]any) float64 { return r["id"].(float64) }
+
+func refs(vars ...protocol.EnvVarRef) EnvRefs {
+	return func(context.Context) ([]protocol.EnvVarRef, error) { return vars, nil }
+}
+
+const (
+	hello = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`
+	list  = `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`
+	names = `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_env","arguments":{}}}`
+	image = `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"send_image","arguments":{"path":"a.png"}}}`
+)
+
+func toolNames(t *testing.T, reply map[string]any) (names []string, described map[string]string) {
+	t.Helper()
+	described = map[string]string{}
+	for _, x := range reply["result"].(map[string]any)["tools"].([]any) {
+		m := x.(map[string]any)
+		names = append(names, m["name"].(string))
+		described[m["name"].(string)] = m["description"].(string)
+	}
+	return names, described
+}
+
+func TestAgentsAreToldOfTheVariables(t *testing.T) {
+	two := refs(protocol.EnvVarRef{Name: "TOKEN", Note: "查数用", HasValue: true}, protocol.EnvVarRef{Name: "AWAY", Devices: []string{"Work"}})
+	r := sessionWith(t, Tools{EnvRefs: two}, hello, list, names)
+	told, _ := r[0]["result"].(map[string]any)["instructions"].(string)
+	for _, want := range []string{"rift-env 变量名 -- 命令", "sh -c '", "- TOKEN：查数用", "- AWAY（这台设备没有值，Work 上有）", "不要把凭证的值写进记忆"} {
+		if !strings.Contains(told, want) {
+			t.Errorf("the instructions lack %q:\n%s", want, told)
+		}
+	}
+	if got, _ := toolNames(t, r[1]); strings.Join(got, " ") != "send_image list_env" {
+		t.Errorf("tools = %v", got)
+	}
+	text := r[2]["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	if !strings.Contains(text, "TOKEN\t可以使用\t查数用") || !strings.Contains(text, "AWAY\t这台设备没有值，Work 上有") {
+		t.Errorf("list_env = %q", text)
+	}
+
+	for name, tools := range map[string]Tools{"none yet": {EnvRefs: refs()}, "no variables here": {},
+		"cannot be read": {EnvRefs: func(context.Context) ([]protocol.EnvVarRef, error) { return nil, errors.New("riftd 返回 500") }}} {
+		res := sessionWith(t, tools, hello)[0]["result"].(map[string]any)
+		if _, has := res["instructions"]; has || res["serverInfo"] == nil {
+			t.Errorf("%s: initialize = %v", name, res)
+		}
+	}
+	if got, _ := toolNames(t, sessionWith(t, Tools{}, list)[0]); strings.Join(got, " ") != "send_image" {
+		t.Errorf("without variables the tools are %v", got)
+	}
+}
+
+// Claude Code cuts a server's instructions off near 4000 characters; how to use the variables must survive that.
+func TestInstructionsStayShort(t *testing.T) {
+	var many []protocol.EnvVarRef
+	for i := range 80 {
+		many = append(many, protocol.EnvVarRef{Name: fmt.Sprintf("NAME_%02d", i), Note: strings.Repeat("说明", 60), HasValue: true})
+	}
+	told := sessionWith(t, Tools{EnvRefs: refs(many...)}, hello)[0]["result"].(map[string]any)["instructions"].(string)
+	shown := strings.Count(told, "\n- NAME_")
+	if n := len([]rune(told)); n > 3500 || shown < 10 || !strings.Contains(told, fmt.Sprintf("还有 %d 个", 80-shown)) || !strings.Contains(told, "list_env") {
+		t.Errorf("%d characters, %d shown, ends %q", n, shown, told[len(told)-60:])
+	}
+}
+
+// agy does not read a server's instructions, so its one tool says everything itself.
+func TestOnlyOneTool(t *testing.T) {
+	r := sessionWith(t, Tools{EnvRefs: refs(protocol.EnvVarRef{Name: "TOKEN", HasValue: true}), Only: EnvToolName}, list, image, names)
+	got, described := toolNames(t, r[0])
+	if strings.Join(got, " ") != "list_env" || !strings.Contains(described["list_env"], "rift-env 变量名 -- 命令") || !strings.Contains(described["list_env"], "- TOKEN") {
+		t.Errorf("tools = %v %v", got, described)
+	}
+	if r[1]["error"] == nil || r[2]["error"] != nil {
+		t.Errorf("send_image = %v, list_env = %v", r[1], r[2])
+	}
+}

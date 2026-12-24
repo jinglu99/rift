@@ -93,7 +93,7 @@ func Run(args []string, o Options) int {
 		if err := r.ask(http.MethodGet, nil, &l); err != nil {
 			return refuse(err.Error())
 		}
-		printList(o.Stdout, l.Vars)
+		fmt.Fprint(o.Stdout, agenttools.FormatEnv(l.Vars))
 		return 0
 	}
 	names, command := args[:at], args[at+1:]
@@ -152,23 +152,6 @@ func start(command, env []string, values map[string]string, o Options) int {
 		return 128 + int(ws.Signal())
 	}
 	return cmd.ProcessState.ExitCode()
-}
-
-func printList(w io.Writer, vars []protocol.EnvVarRef) {
-	if len(vars) == 0 {
-		fmt.Fprintln(w, "没有环境变量。用户可以在 Rift 的设置里添加。")
-		return
-	}
-	for _, v := range vars {
-		where := "可以使用"
-		if !v.HasValue {
-			where = "这台设备没有值"
-			if len(v.Devices) > 0 {
-				where += "，" + strings.Join(v.Devices, "、") + " 上有"
-			}
-		}
-		fmt.Fprintf(w, "%s\t%s\t%s\n", v.Name, where, v.Note)
-	}
 }
 
 // daemon is where the task's riftd listens and the token that says which task is asking.

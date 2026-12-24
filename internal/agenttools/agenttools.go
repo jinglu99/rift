@@ -1,4 +1,5 @@
-// Package agenttools is the MCP stdio server riftd hands to agents so they can deliver images into the conversation.
+// Package agenttools is the MCP stdio server riftd hands to agents: it delivers images into the conversation and tells
+// which variables there are.
 package agenttools
 
 import (
@@ -31,7 +32,18 @@ const toolDescription = "Show an image to the user in the Rift conversation. " +
 	"Use it whenever you created or found an image the user should see: looking at an image yourself does not show it to the user, " +
 	"and saying it was sent or giving a local path is not enough."
 
-var tools = []map[string]any{{
+// Tools is what the server offers; what is nil or, with Only set, called otherwise is left out.
+type Tools struct {
+	Publish Publisher
+	EnvRefs EnvRefs
+	Only    string
+}
+
+func (t Tools) has(name string) bool {
+	return (t.Only == "" || t.Only == name) && (name == ToolName || name == EnvToolName && t.EnvRefs != nil)
+}
+
+var imageTool = map[string]any{
 	"name":        ToolName,
 	"description": toolDescription,
 	"inputSchema": map[string]any{
@@ -42,7 +54,27 @@ var tools = []map[string]any{{
 		},
 		"required": []string{"path"},
 	},
-}}
+}
+
+const envToolDescription = "List the names of the credentials the user keeps in Rift, and how to run a command with one. Never shows a value."
+
+// list describes the offered tools. An agent given only list_env does not read instructions, so its description has them.
+func (t Tools) list(ctx context.Context) []map[string]any {
+	out := []map[string]any{}
+	if t.has(ToolName) {
+		out = append(out, imageTool)
+	}
+	if t.has(EnvToolName) {
+		desc := envToolDescription
+		if t.Only != "" {
+			if g := t.guideNow(ctx); g != "" {
+				desc += "\n\n" + g
+			}
+		}
+		out = append(out, map[string]any{"name": EnvToolName, "description": desc, "inputSchema": map[string]any{"type": "object", "properties": map[string]any{}}})
+	}
+	return out
+}
 
 type request struct {
 	ID     json.RawMessage `json:"id,omitempty"`
@@ -63,7 +95,7 @@ type response struct {
 }
 
 // Serve answers newline-delimited JSON-RPC requests from r on w until r ends or ctx is done.
-func Serve(ctx context.Context, r io.Reader, w io.Writer, publish Publisher) error {
+func Serve(ctx context.Context, r io.Reader, w io.Writer, tools Tools) error {
 	lines := make(chan []byte)
 	scanErr := make(chan error, 1)
 	go func() {
@@ -93,7 +125,7 @@ func Serve(ctx context.Context, r io.Reader, w io.Writer, publish Publisher) err
 			if len(strings.TrimSpace(string(line))) == 0 {
 				continue
 			}
-			resp, ok := handle(ctx, line, publish)
+			resp, ok := handle(ctx, line, tools)
 			if !ok {
 				continue
 			}
@@ -105,7 +137,7 @@ func Serve(ctx context.Context, r io.Reader, w io.Writer, publish Publisher) err
 }
 
 // handle returns false for notifications, which get no reply.
-func handle(ctx context.Context, line []byte, publish Publisher) (response, bool) {
+func handle(ctx context.Context, line []byte, tools Tools) (response, bool) {
 	var req request
 	if err := json.Unmarshal(line, &req); err != nil {
 		return response{JSONRPC: "2.0", ID: json.RawMessage("null"), Error: &rpcError{-32700, "parse error"}}, true
@@ -123,15 +155,19 @@ func handle(ctx context.Context, line []byte, publish Publisher) (response, bool
 		if p.ProtocolVersion == "" {
 			p.ProtocolVersion = "2025-06-18"
 		}
-		resp.Result = map[string]any{
+		result := map[string]any{
 			"protocolVersion": p.ProtocolVersion,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo":      map[string]any{"name": ServerName, "version": fmt.Sprint(protocol.Version)},
 		}
+		if g := tools.guideNow(ctx); g != "" {
+			result["instructions"] = g
+		}
+		resp.Result = result
 	case "ping":
 		resp.Result = map[string]any{}
 	case "tools/list":
-		resp.Result = map[string]any{"tools": tools}
+		resp.Result = map[string]any{"tools": tools.list(ctx)}
 	case "tools/call":
 		var p struct {
 			Name      string `json:"name"`
@@ -140,21 +176,27 @@ func handle(ctx context.Context, line []byte, publish Publisher) (response, bool
 				Alt  string `json:"alt"`
 			} `json:"arguments"`
 		}
-		if err := json.Unmarshal(req.Params, &p); err != nil || p.Name != ToolName {
+		if err := json.Unmarshal(req.Params, &p); err != nil || !tools.has(p.Name) {
 			resp.Error = &rpcError{-32602, "unknown tool"}
 			break
 		}
-		resp.Result = callSendImage(ctx, publish, p.Arguments.Path, p.Arguments.Alt)
+		if p.Name == EnvToolName {
+			resp.Result = tools.callListEnv(ctx)
+			break
+		}
+		resp.Result = callSendImage(ctx, tools.Publish, p.Arguments.Path, p.Arguments.Alt)
 	default:
 		resp.Error = &rpcError{-32601, "method not found: " + req.Method}
 	}
 	return resp, true
 }
 
+func textResult(s string, isErr bool) map[string]any {
+	return map[string]any{"content": []map[string]any{{"type": "text", "text": s}}, "isError": isErr}
+}
+
 func callSendImage(ctx context.Context, publish Publisher, path, alt string) map[string]any {
-	text := func(s string, isErr bool) map[string]any {
-		return map[string]any{"content": []map[string]any{{"type": "text", "text": s}}, "isError": isErr}
-	}
+	text := textResult
 	if strings.TrimSpace(path) == "" {
 		return text("send_image needs a path", true)
 	}
@@ -171,14 +213,18 @@ func callSendImage(ctx context.Context, publish Publisher, path, alt string) map
 	return text(fmt.Sprintf("Image ready: %s\nInclude it in your reply exactly like this so the user sees it:\n![%s](%s)", out.URL, alt, out.URL), false)
 }
 
-// SocketPublisher publishes through riftd's local socket using the task token.
-func SocketPublisher(socket, token string) Publisher {
-	client := &http.Client{Transport: &http.Transport{
+func socketClient(socket string) *http.Client {
+	return &http.Client{Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			var d net.Dialer
 			return d.DialContext(ctx, "unix", socket)
 		},
 	}}
+}
+
+// SocketPublisher publishes through riftd's local socket using the task token.
+func SocketPublisher(socket, token string) Publisher {
+	client := socketClient(socket)
 	return func(ctx context.Context, path string) (protocol.PublishImageResponse, error) {
 		var out protocol.PublishImageResponse
 		body, err := json.Marshal(protocol.PublishImageRequest{Path: path})

@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 
 	"rift/internal/agent"
+	"rift/internal/agenttools"
 )
 
 const tokenFile = "antigravity-oauth-token"
@@ -21,7 +23,8 @@ var errNoLogin = errors.New("agy 还没有登录")
 
 // prepareHome makes dir a --gemini-dir with the user's agy login (a link) and copies of Rift's skills. agy's own skills
 // are copied in, and its plugins and MCP servers linked in, only while x allows the host's. realHome is the user's home.
-func prepareHome(dir, realHome string, x *agent.Extensions) error {
+// ask are commands agy must ask about whatever the user's settings allow.
+func prepareHome(dir, realHome string, x *agent.Extensions, ask ...string) error {
 	gemini := filepath.Join(realHome, ".gemini")
 	own := filepath.Join(gemini, "antigravity-cli")
 	if _, err := os.Stat(filepath.Join(own, tokenFile)); err != nil {
@@ -35,7 +38,12 @@ func prepareHome(dir, realHome string, x *agent.Extensions) error {
 	if err := ensureLink(filepath.Join(cli, tokenFile), filepath.Join(own, tokenFile)); err != nil {
 		return fmt.Errorf("link agy login: %w", err)
 	}
-	if b, err := os.ReadFile(filepath.Join(own, "settings.json")); err == nil {
+	if b, err := os.ReadFile(filepath.Join(own, "settings.json")); err == nil || len(ask) > 0 {
+		if len(ask) > 0 {
+			if b, err = askFirst(b, ask); err != nil {
+				return fmt.Errorf("edit agy settings: %w", err)
+			}
+		}
 		if err := os.WriteFile(filepath.Join(cli, "settings.json"), b, 0o600); err != nil {
 			return fmt.Errorf("copy agy settings: %w", err)
 		}
@@ -70,6 +78,33 @@ func prepareHome(dir, realHome string, x *agent.Extensions) error {
 		}
 	}
 	return nil
+}
+
+// askFirst adds ask rules for commands to agy's settings: agy runs what an allow rule covers without a word to riftd, and
+// an ask rule goes before those. Settings it cannot read are not the user's any more to agy either.
+func askFirst(settings []byte, commands []string) ([]byte, error) {
+	all, perms := map[string]json.RawMessage{}, map[string]json.RawMessage{}
+	if json.Unmarshal(settings, &all) != nil || all == nil {
+		all = map[string]json.RawMessage{}
+	}
+	if json.Unmarshal(all["permissions"], &perms) != nil || perms == nil {
+		perms = map[string]json.RawMessage{}
+	}
+	var ask []string
+	_ = json.Unmarshal(perms["ask"], &ask)
+	for _, c := range commands {
+		if rule := "command(" + c + ")"; !slices.Contains(ask, rule) {
+			ask = append(ask, rule)
+		}
+	}
+	var err error
+	if perms["ask"], err = json.Marshal(ask); err != nil {
+		return nil, err
+	}
+	if all["permissions"], err = json.Marshal(perms); err != nil {
+		return nil, err
+	}
+	return json.Marshal(all)
 }
 
 // ensureLink makes path a link to target, leaving it alone when it already is one.
@@ -234,6 +269,45 @@ func pairs(m map[string]string) []nameValue {
 		return 0
 	})
 	return out
+}
+
+// servers are the MCP servers a session gets: the library's, and riftd's own to tell which variables there are.
+func servers(spec agent.SessionSpec) []acpServer {
+	all := map[string]json.RawMessage{}
+	if spec.Extensions != nil {
+		maps.Copy(all, spec.Extensions.MCP)
+	}
+	if spec.ListEnv {
+		if raw := listEnvServer(spec.ToolsConfig); raw != nil {
+			all[agenttools.ServerName] = raw
+		}
+	}
+	return acpServers(all)
+}
+
+// listEnvServer is riftd's server from the task's config, offering list_env alone; nil when it cannot be read.
+func listEnvServer(config string) json.RawMessage {
+	b, err := os.ReadFile(config)
+	if err != nil {
+		return nil
+	}
+	var cfg struct {
+		Servers map[string]map[string]any `json:"mcpServers"`
+	}
+	if json.Unmarshal(b, &cfg) != nil {
+		return nil
+	}
+	s := cfg.Servers[agenttools.ServerName]
+	args, ok := s["args"].([]any)
+	if !ok {
+		return nil
+	}
+	s["args"] = append(args, "--only", agenttools.EnvToolName)
+	raw, err := json.Marshal(s)
+	if err != nil {
+		return nil
+	}
+	return raw
 }
 
 // acpServers turns Claude-form server configs into ACP's mcpServers list, sorted by name; one it cannot read is left out.

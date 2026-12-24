@@ -101,7 +101,7 @@ sequenceDiagram
   - 任务是“完全放行”：直接放行，取值时也不查批准记录，所以脚本里面调用 `rift-env` 也能用。计划模式照旧按“每次询问”。
 - 批准记录只在内存里，按任务存；riftd 重启后重新询问。
 - 名字写成 `$NAME` 等认不出的形式：照常按普通命令审批，但不记批准；除“完全放行”外，取值时拒绝，并提示 Agent 把 `rift-env 变量名 --` 直接写在命令里，这样就会出现审批卡片。脚本里面调用 `rift-env` 也一样。
-- Claude Code 的用户设置可能直接放行命令、不来问 riftd。启动时在 `--settings` 里加 `permissions.ask: ["Bash(rift-env:*)"]`。已验证：在 `allow: ["Bash"]` 时，加了这条仍会发出审批请求。漏过去的情况由取值时的检查兜底：没有批准记录就拒绝。agy 的用户设置能否跳过审批还没验证，开发第一步先查；能跳过的话，在 Rift 给 agy 用的那份设置里把 `rift-env` 改成必须询问。
+- Claude Code 的用户设置可能直接放行命令、不来问 riftd。启动时在 `--settings` 里加 `permissions.ask: ["Bash(rift-env:*)"]`。已验证：在 `allow: ["Bash"]` 时，加了这条仍会发出审批请求。漏过去的情况由取值时的检查兜底：没有批准记录就拒绝。agy 实测同样会按用户设置直接放行，所以在 Rift 给 agy 用的那份 `settings.json` 里加 `permissions.ask: ["command(rift-env)"]`，它优先于放行。agy 没有登录凭证、退回默认目录时加不了，由取值检查兜底。
 
 审批卡片：
 
@@ -145,7 +145,7 @@ sequenceDiagram
 用 Rift 自己的 MCP 服务。目前只有 Claude Code 接了它（提供 `send_image`），这次给 agy 也接上，但**只提供 `list_env`**，不顺带加 `send_image` **【自定】**。agy 调用 MCP 工具时的审批请求格式不同，要专门认出 `list_env` 并自动放行。
 
 - `initialize` 返回 `instructions`：用法、变量名、说明、这台有没有值，并写明“不要把凭证的值写进记忆、文件或回复，记变量名”。
-- 新增只读工具 `list_env`，返回最新列表，不需要审批。任务中途新加的变量靠它查到；不支持 `instructions` 的 Agent 也靠它。
+- 新增只读工具 `list_env`，返回最新列表，不需要审批。任务中途新加的变量靠它查到；agy 看不到 `instructions`（已实测），所以给它的 `list_env` 描述里带上用法和变量清单。
 - 说明最长 200 字，去掉控制字符。`instructions` 总长不超过 3500 字，用法写在最前面，变量放得下多少写多少，其余提示用 `list_env`：已实测 Claude Code 在约 4000 字处截断。
 - 没有任何变量时不加 `instructions`，减少干扰。
 

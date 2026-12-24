@@ -56,7 +56,7 @@ func tokenOf(t *testing.T, e *env, id string) string {
 		t.Fatal(err)
 	}
 	s := cfg.MCPServers[agenttools.ServerName]
-	if s.Type != "stdio" || s.Command != "/opt/rift/riftd" || len(s.Args) != 3 || s.Args[2] != "/s/riftd.sock" {
+	if s.Type != "stdio" || s.Command != "/opt/rift/riftd" || len(s.Args) < 3 || s.Args[2] != "/s/riftd.sock" {
 		t.Fatalf("config: %s", data)
 	}
 	tok := s.Env[agenttools.TokenEnv]

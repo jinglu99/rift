@@ -3,10 +3,12 @@ package tasks
 import (
 	"context"
 	"errors"
+	"os"
 	"slices"
 	"strings"
 	"testing"
 
+	"rift/internal/policy"
 	"rift/internal/protocol"
 )
 
@@ -242,5 +244,37 @@ func TestEnvReachesTheOwnersAgentOnly(t *testing.T) {
 	e.wait(t, shared.ID, protocol.TaskIdle)
 	if got := said(shared.ID); strings.Contains(got, dir+"/bin") || !strings.Contains(got, "RIFT_TASK_FILE=-") {
 		t.Errorf("a shared user's agent sees %q", got)
+	}
+}
+
+func TestListEnvToolNeedsNoApproval(t *testing.T) {
+	e := envVarsEnv(t)
+	task := e.create(t, protocol.PermissionAsk, "hi")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	tk, err := e.m.lock(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tk.mu.Unlock()
+	if o, _ := e.m.decide(tk, policy.ListEnv, nil); o != policy.Allow {
+		t.Errorf("the owner's = %v", o)
+	}
+	tk.t.CreatedBy = "u_alice"
+	if o, _ := e.m.decide(tk, policy.ListEnv, nil); o != policy.Deny {
+		t.Errorf("a shared user's = %v", o)
+	}
+	args := func() string {
+		b, err := os.ReadFile(e.m.toolsConfig(tk))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	if got := args(); !strings.Contains(got, `"--only","send_image"`) {
+		t.Errorf("a shared user's agent is offered %s", got)
+	}
+	tk.t.CreatedBy = ""
+	if got := args(); strings.Contains(got, "--only") {
+		t.Errorf("the owner's agent is offered %s", got)
 	}
 }

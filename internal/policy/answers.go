@@ -15,6 +15,9 @@ const (
 // SendImage is riftd's own MCP tool; it only publishes a file riftd itself checks, so no mode needs to ask.
 const SendImage = "mcp__rift__send_image"
 
+// ListEnv is riftd's own MCP tool too; it tells names, never values.
+const ListEnv = "mcp__rift__list_env"
+
 // MaxAnswerLen bounds one answer, in characters.
 const MaxAnswerLen = 2000
 

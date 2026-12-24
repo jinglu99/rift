@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"rift/internal/agent"
+	"rift/internal/agenttools"
 	"rift/internal/policy"
 	"rift/internal/protocol"
 )
@@ -135,7 +136,7 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 			x = &agent.Extensions{HostAllowed: true}
 		}
 		home, _ := os.UserHomeDir()
-		switch err := prepareHome(spec.AgentHome, home, x); {
+		switch err := prepareHome(spec.AgentHome, home, x, spec.AskCommands...); {
 		case errors.Is(err, errNoLogin) && x.HostAllowed:
 		case errors.Is(err, errNoLogin):
 			// agy's own folder still works for whatever login it has; the user is told it loaded agy's own skills.
@@ -146,10 +147,7 @@ func (a *Adapter) Start(ctx context.Context, spec agent.SessionSpec) (agent.Sess
 			args = append(args, "--gemini-dir", spec.AgentHome)
 		}
 	}
-	servers := []acpServer{}
-	if spec.Extensions != nil {
-		servers = acpServers(spec.Extensions.MCP)
-	}
+	servers := servers(spec)
 	cmd := exec.Command(path, args...)
 	cmd.Dir = spec.Workdir
 	if spec.BaseEnv != nil {
@@ -631,6 +629,9 @@ func normalizeTool(name, kind string, args map[string]any) (string, map[string]a
 	case lower == "find_by_name" || lower == "glob":
 		copyFirstString(out, "path", "SearchDirectory", "Path")
 		return "Glob", out
+	case lower == "call_mcp_tool" && out["ServerName"] == agenttools.ServerName:
+		tool, _ := out["ToolName"].(string)
+		return "mcp__" + agenttools.ServerName + "__" + tool, out
 	default:
 		if name == "" {
 			return kind, out

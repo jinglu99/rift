@@ -54,10 +54,14 @@ func (m *Manager) toolsConfig(t *task) string {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return ""
 	}
+	args := []string{"mcp", "--socket", m.opt.AgentTools.Socket}
+	if m.opt.EnvVars != nil && !m.ownAgent(t) {
+		args = append(args, "--only", agenttools.ToolName)
+	}
 	cfg := map[string]any{"mcpServers": map[string]any{agenttools.ServerName: map[string]any{
 		"type":    "stdio",
 		"command": m.opt.AgentTools.Command,
-		"args":    []string{"mcp", "--socket", m.opt.AgentTools.Socket},
+		"args":    args,
 		"env":     map[string]string{agenttools.TokenEnv: t.toolToken},
 	}}}
 	data, err := json.Marshal(cfg)

@@ -273,3 +273,16 @@ tsnet（D1、D2、D4、F1）挪到 M3 开工前，iOS（R1、R6、D3）挪到 M4
 | 未验证 | agy 在隔离目录里完整回答一轮、令牌刷新后链接是否仍有效（开发机所在地区 agy 不可用） |
 
 结论写进决策 [0114](../decisions/0114-agent-extensions.md)。
+
+## 8. 命令审批与工具说明（2026-12-24 实测，Claude Code 2.1.336、agy 1.6.4）
+
+为环境变量（[方案](../plans/env-vars.md)）测的，用隔离目录、假的 `rift-env` 和假的 MCP 服务。
+
+| 项 | Claude Code | agy |
+|---|---|---|
+| 启动时把目录放进 `PATH`，命令行工具能否找到里面的程序 | 能 | 能 |
+| 用户设置放行过的命令 | 直接运行，不发审批请求（`permissions.allow: ["Bash"]`） | 直接运行，不发审批请求（`permissions.allow: ["command(rift-env)"]` 或 `command(*)`） |
+| 让某个命令始终先询问 | `--settings` 里 `permissions.ask: ["Bash(rift-env:*)"]`，优先于放行 | `settings.json` 里 `permissions.ask: ["command(rift-env)"]`，优先于放行，`echo hi && rift-env …` 这样的组合命令也会询问 |
+| 只对本次生效的设置 | `--settings` | `agy acp` 不支持 `--settings`，只能写进 `--gemini-dir` 里的 `settings.json` |
+| MCP 服务的 `instructions` | 能看到，约 4000 字处截断；`--append-system-prompt` 不截断 | 看不到，用法要写进工具描述 |
+| MCP 工具的审批 | 工具名 `mcp__<服务>__<工具>` | `call_mcp_tool`，`rawInput` 含 `ServerName`、`ToolName` |

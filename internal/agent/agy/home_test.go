@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"rift/internal/policy"
 	"slices"
 	"strings"
 	"testing"
@@ -268,5 +269,63 @@ func TestCommandsWithoutLogin(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	if _, err := (&Adapter{Bin: fakeAgyBin}).Commands(context.Background(), t.TempDir()); err == nil {
 		t.Fatal("listed commands with no agy login")
+	}
+}
+
+// What the user lets agy run without asking still asks when it hands out variables; the rest of the settings stay.
+func TestPrepareHomeAsksFirst(t *testing.T) {
+	home := loggedInHome(t)
+	own := filepath.Join(home, ".gemini", "antigravity-cli", "settings.json")
+	for name, tc := range map[string]struct{ have, want string }{
+		"allowed before": {`{"model":"m","permissions":{"allow":["command(*)"],"ask":["command(rm)"]}}`, `{"model":"m","permissions":{"allow":["command(*)"],"ask":["command(rm)","command(rift-env)"]}}`},
+		"no permissions": {`{"model":"m"}`, `{"model":"m","permissions":{"ask":["command(rift-env)"]}}`},
+		"no settings":    {``, `{"permissions":{"ask":["command(rift-env)"]}}`},
+		"cannot be read": {`{"model"`, `{"permissions":{"ask":["command(rift-env)"]}}`},
+	} {
+		if err := os.Remove(own); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		if tc.have != "" {
+			write(t, own, tc.have)
+		}
+		dir := filepath.Join(t.TempDir(), "agy")
+		if err := prepareHome(dir, home, &agent.Extensions{}, "rift-env"); err != nil {
+			t.Fatal(err)
+		}
+		got, _ := os.ReadFile(filepath.Join(dir, "antigravity-cli", "settings.json"))
+		if string(got) != tc.want {
+			t.Errorf("%s: %s\nwant %s", name, got, tc.want)
+		}
+		if b, _ := os.ReadFile(own); string(b) != tc.have {
+			t.Errorf("%s: the user's own settings changed to %s", name, b)
+		}
+	}
+}
+
+func TestStartListsVariables(t *testing.T) {
+	conf := filepath.Join(t.TempDir(), "t.json")
+	write(t, conf, `{"mcpServers":{"rift":{"type":"stdio","command":"/x/riftd","args":["mcp","--socket","/s"],"env":{"RIFT_AGENT_TOKEN":"tok"}}}}`)
+	lib := map[string]json.RawMessage{"rift": json.RawMessage(`{"command":"/not/ours"}`), "other": json.RawMessage(`{"command":"/o"}`)}
+	got, _ := json.Marshal(servers(agent.SessionSpec{ToolsConfig: conf, ListEnv: true, Extensions: &agent.Extensions{MCP: lib}}))
+	if want := `[{"name":"other","command":"/o"},{"name":"rift","command":"/x/riftd","args":["mcp","--socket","/s","--only","list_env"],"env":[{"name":"RIFT_AGENT_TOKEN","value":"tok"}]}]`; string(got) != want {
+		t.Errorf("servers = %s\nwant      %s", got, want)
+	}
+	if got := servers(agent.SessionSpec{ToolsConfig: conf}); len(got) != 0 {
+		t.Errorf("a task without variables gets %+v", got)
+	}
+	if got := servers(agent.SessionSpec{ToolsConfig: "/gone", ListEnv: true}); len(got) != 0 {
+		t.Errorf("without its config = %+v", got)
+	}
+}
+
+func TestOwnToolIsNamedLikeClaudes(t *testing.T) {
+	call := func(server string) map[string]any {
+		return map[string]any{"ServerName": server, "ToolName": "list_env", "Arguments": map[string]any{}}
+	}
+	if tool, _ := normalizeTool("call_mcp_tool", "", call("rift")); tool != policy.ListEnv {
+		t.Errorf("rift's own = %q", tool)
+	}
+	if tool, _ := normalizeTool("call_mcp_tool", "", call("other")); tool != "call_mcp_tool" {
+		t.Errorf("another server's = %q", tool)
 	}
 }

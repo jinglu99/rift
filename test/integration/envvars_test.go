@@ -309,3 +309,60 @@ func TestRiftEnvEndToEnd(t *testing.T) {
 		t.Errorf("riftd's log holds the value or the token:\n%s", s)
 	}
 }
+
+// TestVariableAddedMidTask: a running task can use a variable added after it began, and a resumed one asks anew.
+func TestVariableAddedMidTask(t *testing.T) {
+	b := buildRiftd(t, "rifttest")
+	base, _, _ := startRelayOnlyServerDir(t)
+	r := prepareRiftd(t, b, []string{"--name", "desk"})
+	r.start()
+	login(t, r, base)
+	proj := filepath.Join(r.home(), "proj")
+	if err := os.Mkdir(proj, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	r.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: proj}, nil)
+	var task protocol.Task
+	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: proj, Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAsk, Prompt: "hi", ClientMsgID: "mid1"}, &task); code/100 != 2 {
+		t.Fatalf("create task = %d", code)
+	}
+	r.wait(task.ID, protocol.TaskIdle)
+	if code := r.do("POST", "/v1/env-vars", protocol.SaveEnvVarRequest{Name: "LATE", Value: "added-later"}, nil); code != 200 {
+		t.Fatalf("create = %d", code)
+	}
+	use := func(id string) {
+		t.Helper()
+		if code := r.do("POST", "/v1/tasks/"+task.ID+"/messages", protocol.SendMessageRequest{Text: `[[run rift-env LATE -- sh -c 'test -n "$LATE" && echo has it']]`, ClientMsgID: id}, nil); code/100 != 2 {
+			t.Fatalf("send = %d", code)
+		}
+		r.wait(task.ID, protocol.TaskWaiting)
+		evs := r.events(task.ID)
+		req := evs[slices.IndexFunc(evs, func(e protocol.Event) bool { return e.Type == protocol.EventPermissionRequest })]
+		for _, e := range evs {
+			if e.Type == protocol.EventPermissionRequest {
+				req = e
+			}
+		}
+		if len(req.EnvVars) != 1 || !req.EnvVars[0].HasValue {
+			t.Fatalf("the request shows %+v", req.EnvVars)
+		}
+		r.do("POST", "/v1/tasks/"+task.ID+"/permissions/"+req.RequestID, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}, nil)
+		r.wait(task.ID, protocol.TaskIdle)
+		for _, e := range r.events(task.ID) {
+			if e.Type == protocol.EventToolResult {
+				evs = append(evs, e)
+			}
+		}
+		if out := evs[len(evs)-1].Text; out != "has it\n" {
+			t.Fatalf("the command printed %q", out)
+		}
+	}
+	use("mid2")
+	r.kill()
+	r.start()
+	eventually(t, "logged in again", func() bool {
+		var l protocol.EnvVarsView
+		return r.do("GET", "/v1/env-vars", nil, &l) == 200 && len(l.Vars) == 1
+	})
+	use("mid3")
+}
