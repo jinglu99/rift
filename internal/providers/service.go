@@ -109,6 +109,7 @@ func (s *Service) account() (Backend, string, []string, error) {
 
 // fetch reads the server's copy, falling back to the last one when it is unreachable; synced says which.
 func (s *Service) fetch(ctx context.Context, b Backend) (protocol.ProvidersResponse, bool, error) {
+	known := s.settledKeys()
 	resp, err := b.Providers(ctx)
 	if err == nil {
 		resp = s.adopt(ctx, b, resp)
@@ -118,7 +119,7 @@ func (s *Service) fetch(ctx context.Context, b Backend) (protocol.ProvidersRespo
 	s.readAt = time.Now()
 	if err == nil {
 		s.cache, s.cached = resp, true
-		if err := s.reconcileKeys(resp); err != nil {
+		if err := s.reconcileKeys(resp, known); err != nil {
 			return protocol.ProvidersResponse{}, false, err
 		}
 		return resp, true, nil
@@ -163,9 +164,23 @@ func (s *Service) adopt(ctx context.Context, b Backend, resp protocol.ProvidersR
 	return resp
 }
 
+// settledKeys are the providers whose key was here, and that the server had, before a list is read.
+func (s *Service) settledKeys() map[string]bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// Unreadable keys are none to delete; reconcileKeys reports the error.
+	keys, _ := s.Secrets.All()
+	known := map[string]bool{}
+	for id := range keys {
+		known[id] = !s.creating[id]
+	}
+	return known
+}
+
 // reconcileKeys lines this device's keys up with the server's list (decision 0108): a deleted provider's key goes, so
-// does one the account cleared, and a key from before addresses were recorded takes the address in use. Caller holds s.mu.
-func (s *Service) reconcileKeys(resp protocol.ProvidersResponse) error {
+// does one the account cleared, and a key from before addresses were recorded takes the address in use. A provider not
+// known before the list was read may be newer than it, so its key stays. Caller holds s.mu.
+func (s *Service) reconcileKeys(resp protocol.ProvidersResponse, known map[string]bool) error {
 	keys, err := s.Secrets.All()
 	if err != nil {
 		return err
@@ -173,7 +188,7 @@ func (s *Service) reconcileKeys(resp protocol.ProvidersResponse) error {
 	for id, k := range keys {
 		at := slices.IndexFunc(resp.Providers, func(p protocol.ProviderConfig) bool { return p.ID == id })
 		if at < 0 {
-			if !s.creating[id] {
+			if known[id] {
 				if err := s.Secrets.Delete(id); err != nil {
 					return err
 				}

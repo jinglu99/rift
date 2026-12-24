@@ -21,6 +21,8 @@ type fakeBackend struct {
 	// stale makes every provider write lose to a concurrent one.
 	stale  bool
 	bodies []string
+	// read runs after a list was taken and before it is handed over; writing runs before a provider is stored.
+	read, writing func()
 }
 
 type statusErr int
@@ -34,6 +36,9 @@ func (f *fakeBackend) record(v any) {
 }
 
 func (f *fakeBackend) Providers(context.Context) (protocol.ProvidersResponse, error) {
+	if f.read != nil {
+		defer f.read()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.down {
@@ -46,6 +51,9 @@ func (f *fakeBackend) Providers(context.Context) (protocol.ProvidersResponse, er
 }
 
 func (f *fakeBackend) PutProvider(_ context.Context, p protocol.ProviderConfig) (protocol.ProviderConfig, error) {
+	if f.writing != nil {
+		f.writing()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.record(p)
@@ -107,6 +115,45 @@ func twoDevices(t *testing.T) (a, b *Service, srv *fakeBackend) {
 
 var gateway = protocol.SaveProviderRequest{Kind: protocol.ProviderAnthropic, Name: "网关", BaseURL: "https://api.example.com",
 	Models: []protocol.ModelInfo{{ID: "claude-sonnet"}}, APIKey: "sk-secret"}
+
+// A sync that read the server's list before a provider was made must not take the new provider's key for a deleted one's.
+func TestKeyOfNewProviderOutlivesOlderList(t *testing.T) {
+	ctx := context.Background()
+	t.Run("made while the list was on its way", func(t *testing.T) {
+		a, _, srv := twoDevices(t)
+		var created protocol.ProviderView
+		srv.read = func() {
+			srv.read = nil
+			var err error
+			if created, err = a.Create(ctx, gateway); err != nil {
+				t.Error(err)
+			}
+		}
+		a.SyncKeys(ctx)
+		if _, err := a.Launch(ctx, "", created.Provider.ID, nil); err != nil {
+			t.Fatalf("launch after the sync: %v", err)
+		}
+	})
+	t.Run("list read with the key already saved", func(t *testing.T) {
+		a, _, srv := twoDevices(t)
+		read, made, synced := make(chan struct{}), make(chan struct{}), make(chan struct{})
+		srv.writing = func() {
+			srv.read = func() { close(read); <-made }
+			go func() { a.SyncKeys(ctx); close(synced) }()
+			<-read
+			srv.read = nil
+		}
+		created, err := a.Create(ctx, gateway)
+		if err != nil {
+			t.Fatal(err)
+		}
+		close(made)
+		<-synced
+		if _, err := a.Launch(ctx, "", created.Provider.ID, nil); err != nil {
+			t.Fatalf("launch after the sync: %v", err)
+		}
+	})
+}
 
 func TestServiceCreateRoutesOtherDevicesViaHome(t *testing.T) {
 	ctx := context.Background()
