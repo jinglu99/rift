@@ -1,5 +1,5 @@
 import { joinMessage } from '@shared/pasted';
-import type { Event, Task } from '@shared/types';
+import type { Event, MemoryNote, Task } from '@shared/types';
 import { act, fireEvent, screen, within } from 'expo-router/testing-library';
 import { BackHandler } from 'react-native';
 
@@ -581,5 +581,47 @@ describe('forking', () => {
     expect(
       screen.getByRole('button', { name: /^分叉（只有在这台设备上/ }),
     ).toBeDisabled();
+  });
+});
+
+describe('what the agent remembers', () => {
+  const note = (over: Partial<MemoryNote> = {}): MemoryNote => ({
+    id: 'm_1',
+    scope: 'user',
+    title: '喜欢简短',
+    change: 'created',
+    version: '1.nA',
+    ...over,
+  });
+  const path = '/v1/devices/nA/v1/memories/m_1/undo';
+
+  it('is shown where it happened, and can be taken back', async () => {
+    const f = await open([
+      ...turn('以后简短点', '好'),
+      ev({ type: 'memory_saved', memory: note() }),
+    ]);
+    f.reply('POST', path, {});
+    expect(screen.getByText('记住了')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByLabelText('撤销，喜欢简短'));
+    expect(f.sent(`POST ${path}`)).toEqual([
+      { version: '1.nA', task_id: 't1' },
+    ]);
+    await more(
+      f,
+      ev({ type: 'memory_saved', memory: note({ change: 'undone' }) }),
+    );
+    expect(screen.getByText('已撤销')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('撤销，喜欢简短')).toBeNull();
+  });
+
+  it('says why a change cannot be taken back', async () => {
+    const f = await open([ev({ type: 'memory_saved', memory: note() })]);
+    f.reply(
+      'POST',
+      path,
+      new RiftError(409, '这条记忆刚刚又改过', { error: '这条记忆刚刚又改过' }),
+    );
+    await fireEvent.press(screen.getByLabelText('撤销，喜欢简短'));
+    expect(screen.getByRole('alert')).toHaveTextContent('这条记忆刚刚又改过');
   });
 });

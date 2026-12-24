@@ -40,6 +40,7 @@ const icons: Record<SettingsCategory, IconName> = {
   agents: 'tool',
   providers: 'cloud',
   envvars: 'key',
+  memory: 'bookmark',
   account: 'user',
   users: 'users',
   about: 'info',

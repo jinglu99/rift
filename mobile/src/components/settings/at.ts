@@ -7,6 +7,7 @@ import { deviceHref } from '@/rift/routes';
 export const under: Record<string, string> = {
   project: 'projects',
   provider: 'providers',
+  'memory-in': 'memory',
 };
 
 export function projectHref(device: string, path: string): Href {
@@ -21,6 +22,19 @@ export function settingsHref(at: SettingsAt): Href {
       pathname: '/settings/provider',
       params: { id: at.provider },
     } as Href;
+  if (at.cat === 'memory' && 'on' in at) {
+    const { on, scope, memory, legacy } = at;
+    const inside = !!scope || !!legacy;
+    return {
+      pathname: inside ? '/settings/memory-in' : '/settings/memory',
+      params: {
+        on,
+        ...(scope ? { scope } : {}),
+        ...(memory ? { memory } : {}),
+        ...(legacy ? { legacy: '1' } : {}),
+      },
+    } as Href;
+  }
   if ('agent' in at)
     return {
       pathname: '/settings/agents',

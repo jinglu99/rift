@@ -1,6 +1,8 @@
 import { clockTime, duration } from '@shared/format';
+import { memoryChangeText } from '@shared/memory';
 import { plainMessage, splitMessage } from '@shared/pasted';
 import type { TurnEnd } from '@shared/turns';
+import type { MemoryNote } from '@shared/types';
 import {
   askTool,
   planOf,
@@ -103,6 +105,12 @@ type Ctx = {
     toggle(seq: number): void;
   };
   fork?: { why?: string; go(seq: number): void };
+  memory?: {
+    // Takes back what the agent changed; answers why it could not.
+    undo(note: MemoryNote): Promise<string | null>;
+    // Opens the import of what Claude Code remembered before.
+    old(): void;
+  };
   // The block to lead the reader to, by its key, and where it turned out to be.
   target?: { key: string; found(y: number): void };
 };
@@ -332,6 +340,30 @@ function BlockRow({
         </View>
       );
     }
+    case 'memory':
+      return <MemoryLine note={b.note} undone={b.undone} ctx={ctx} />;
+    case 'legacy':
+      return (
+        <View style={styles.memory}>
+          <Icon name="bookmark" size={16} color={c.textTertiary} />
+          <View style={styles.memoryWords}>
+            <Text style={[styles.memoryText, { color: c.textTertiary }]}>
+              {b.text}
+            </Text>
+            {ctx.memory && (
+              <Pressable
+                accessibilityRole="button"
+                hitSlop={10}
+                onPress={ctx.memory.old}
+              >
+                <Text style={[styles.sbtnText, { color: c.text }]}>
+                  选择导入或跳过
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        </View>
+      );
     case 'note':
       return (
         <Text style={[styles.note, { color: c.textTertiary }]}>{b.text}</Text>
@@ -1057,6 +1089,17 @@ const styles = StyleSheet.create({
   },
   say: { fontSize: 16, lineHeight: 26 },
   note: { fontSize: 13, lineHeight: 18, textAlign: 'center' },
+  memory: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
+  memoryWords: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: space.sm,
+  },
+  memoryText: { fontSize: 15, lineHeight: 22 },
+  memoryTitle: { flexShrink: 1, fontWeight: '500' },
   tool: { gap: space.xs },
   rows: {},
   lined: { marginLeft: space.sm, paddingLeft: 18, borderLeftWidth: 1.5 },
@@ -1100,3 +1143,66 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
   },
 });
+
+// MemoryLine is a change the agent made to its memory, in the conversation it made it in.
+function MemoryLine(props: { note: MemoryNote; undone: boolean; ctx: Ctx }) {
+  const { note, undone, ctx } = props;
+  const c = usePalette();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  if (note.change === 'undone') return null;
+  const undo = async () => {
+    setBusy(true);
+    const why = await ctx.memory!.undo(note);
+    setBusy(false);
+    setError(why ?? '');
+  };
+  return (
+    <View accessibilityLabel="记忆" style={styles.memory}>
+      <View style={{ paddingTop: 3 }}>
+        <Icon name="bookmark" size={16} color={c.textTertiary} />
+      </View>
+      <View style={styles.memoryWords}>
+        <Text style={[styles.memoryText, { color: c.textTertiary }]}>
+          {memoryChangeText[note.change]}
+        </Text>
+        <Text
+          numberOfLines={2}
+          style={[
+            styles.memoryText,
+            styles.memoryTitle,
+            { color: c.textSecondary },
+          ]}
+        >
+          {note.title}
+        </Text>
+        {undone ? (
+          <Text style={[styles.memoryText, { color: c.textTertiary }]}>
+            已撤销
+          </Text>
+        ) : (
+          ctx.memory && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`撤销，${note.title}`}
+              accessibilityState={{ disabled: busy }}
+              disabled={busy}
+              hitSlop={12}
+              onPress={() => void undo()}
+            >
+              <Text style={[styles.sbtnText, { color: c.text }]}>撤销</Text>
+            </Pressable>
+          )
+        )}
+        {!!error && (
+          <Text
+            accessibilityRole="alert"
+            style={[styles.memoryText, { color: c.textError }]}
+          >
+            {error}
+          </Text>
+        )}
+      </View>
+    </View>
+  );
+}

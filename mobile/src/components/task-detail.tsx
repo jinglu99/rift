@@ -27,7 +27,11 @@ import {
   turnEnds,
   turnTimes,
 } from '@shared/turns';
-import type { AttachmentRef, PermissionDecisionRequest } from '@shared/types';
+import type {
+  AttachmentRef,
+  MemoryNote,
+  PermissionDecisionRequest,
+} from '@shared/types';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -52,6 +56,7 @@ import { QueueList } from '@/components/queue-list';
 import { RenameTask } from '@/components/rename-task';
 import { RewindSheet } from '@/components/rewind-sheet';
 import { TaskTools } from '@/components/task-tools';
+import { settingsHref } from '@/components/settings/at';
 import { TextButton } from '@/components/text-button';
 import { ToLatest } from '@/components/to-latest';
 import { useFollow } from '@/components/use-follow';
@@ -62,6 +67,7 @@ import { Markdown } from '@/markdown/markdown';
 import { useKept } from '@/rift/kept';
 import { taskHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
+import { useAsk } from '@/rift/use-ask';
 import { useTaskGit } from '@/rift/use-task-git';
 import { useStepAction } from '@/rift/use-step-action';
 import { space } from '@/theme/tokens';
@@ -80,6 +86,20 @@ export function TaskDetail(props: {
   onOpenThought(key: string): void;
 }) {
   const { device, id } = props;
+  const askDevice = useAsk();
+  const memory = useMemo(
+    () => ({
+      undo: async (note: MemoryNote) => {
+        const r = await askDevice(
+          routes.undoMemory(device, note.id, note.version, id),
+        );
+        return r.ok ? null : r.error;
+      },
+      old: () =>
+        router.push(settingsHref({ cat: 'memory', on: device, legacy: true })),
+    }),
+    [askDevice, device, id],
+  );
   const c = usePalette();
   const {
     devices,
@@ -439,6 +459,7 @@ export function TaskDetail(props: {
                     toggle,
                   }}
                   fork={{ why: forkWhy, go: setForkAt }}
+                  memory={memory}
                   target={target ? { key: target, found: lead } : undefined}
                 />
                 {ask?.tool === planTool && (

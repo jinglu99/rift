@@ -3,6 +3,9 @@ import type {
   Device,
   DeviceAgentEnv,
   Extension,
+  LegacyProject,
+  Memory,
+  MemoryScopeView,
   Project,
   ProvidersView,
   ProviderView,
@@ -76,6 +79,7 @@ describe('the list of settings', () => {
       '设备',
       'Agent 配置',
       '模型供应商',
+      '记忆',
       '关于',
     ]);
   });
@@ -1179,5 +1183,172 @@ describe('model providers', () => {
     expect(
       f.sent(`DELETE ${at('nA', '/providers/p1?revision=3')}`),
     ).toHaveLength(1);
+  });
+});
+
+describe('what agents remember', () => {
+  const scope = 'repo:example.com/a/app#';
+  const listPath = (sc: string, deleted = false) =>
+    at(
+      'nA',
+      `/memories?scope=${encodeURIComponent(sc)}${deleted ? '&deleted=1' : ''}`,
+    );
+  const memory = (over: Partial<Memory> = {}): Memory => ({
+    id: 'm_1',
+    scope,
+    title: '发布流程',
+    summary: '先跑 CI',
+    body: '细节',
+    clock: { nA: 1 },
+    n: 1,
+    by: 'nA',
+    updated_at: new Date('2026-12-23T21:14:00').toISOString(),
+    version: '1.nA',
+    ...over,
+  });
+  const views: MemoryScopeView[] = [
+    {
+      scope: 'user',
+      count: 12,
+      conflicts: 0,
+      shareable: true,
+      devices: [{ device_id: 'nA', state: 'self' }],
+    },
+    {
+      scope,
+      name: 'app',
+      count: 1,
+      conflicts: 0,
+      shareable: true,
+      devices: [
+        { device_id: 'nA', state: 'self' },
+        { device_id: 'nB', state: 'waiting' },
+      ],
+    },
+  ];
+  const prep =
+    (list: Memory[], legacy: LegacyProject[] = []): NonNullable<Prep> =>
+    (f) => {
+      f.reply('GET', at('nA', '/memory-scopes'), views);
+      f.reply('GET', at('nA', '/device-settings'), {});
+      f.reply('GET', at('nA', '/legacy-memories'), legacy);
+      f.reply('GET', listPath(scope), list);
+      f.reply('GET', listPath(scope, true), []);
+      f.reply('GET', at('nA', '/memories/m_1/versions'), []);
+    };
+  const open = (list: Memory[], more: NonNullable<Prep> = () => {}) =>
+    openApp({
+      devices: [mbp, { ...box, online: false }],
+      url: '/settings/memory',
+      prep: (f) => {
+        prep(list)(f);
+        more(f);
+      },
+    });
+
+  it('lists the projects of a device and leaves picking devices to a computer', async () => {
+    await open([memory()]);
+    expect(screen.getByText(/box（上线后送达）/)).toBeOnTheScreen();
+    expect(screen.getByText(/请在电脑上设置/)).toBeOnTheScreen();
+    await button('app，1 条');
+    expect(screen).toHavePathname('/settings/memory-in');
+    expect(screen.getByText(/昨天 21:14 · mbp/)).toBeOnTheScreen();
+  });
+
+  it('changes a memory as of the version read', async () => {
+    const f = await open([memory()], (f) =>
+      f.reply('POST', at('nA', '/memories'), memory({ version: '2.nA' })),
+    );
+    await button('app，1 条');
+    await button('发布流程');
+    await button('编辑');
+    await type('标题', ' ');
+    await button('保存');
+    expect(alert()).toHaveTextContent('请填写标题');
+    await type('标题', '怎么发布');
+    await button('保存');
+    expect(f.sent(`POST ${at('nA', '/memories')}`)).toEqual([
+      {
+        id: 'm_1',
+        version: '1.nA',
+        scope,
+        title: '怎么发布',
+        summary: '先跑 CI',
+        body: '细节',
+      },
+    ]);
+  });
+
+  it('asks before keeping what looks like a password', async () => {
+    const f = await open([memory()], (f) =>
+      f.reply(
+        'POST',
+        at('nA', '/memories'),
+        new RiftError(422, '没有保存：里面有像密码的内容', {
+          error: '没有保存：里面有像密码的内容',
+        }),
+      ),
+    );
+    await button('app，1 条');
+    await button('添加记忆');
+    await type('标题', '测试库');
+    await button('保存');
+    expect(screen.getByText('里面有像密码的内容')).toBeOnTheScreen();
+    await button('不是凭证，仍要保存');
+    expect(f.sent(`POST ${at('nA', '/memories')}`)).toEqual([
+      { scope, title: '测试库', summary: '', body: '' },
+      { scope, title: '测试库', summary: '', body: '', not_a_secret: true },
+    ]);
+  });
+
+  it('has the user choose where two devices changed the same', async () => {
+    const f = await open([memory({ conflict: true })], (f) => {
+      f.reply('GET', at('nA', '/memories/m_1/versions'), [
+        {
+          saved_at: '',
+          conflict: true,
+          memory: memory({ body: '另外的细节', by: 'nB', version: '1.nB' }),
+        },
+      ]);
+      f.reply('POST', at('nA', '/memories/m_1/restore'), memory());
+    });
+    await button('app，1 条');
+    await button('发布流程');
+    expect(screen.getByText('另外的细节')).toBeOnTheScreen();
+    await button('改用这份');
+    expect(f.sent(`POST ${at('nA', '/memories/m_1/restore')}`)).toEqual([
+      { version: '1.nB' },
+    ]);
+  });
+
+  it('imports what Claude Code remembered, but nothing that cannot be', async () => {
+    const old: LegacyProject = {
+      path: '/code/app',
+      name: 'app',
+      done: false,
+      memories: [
+        { file: 'a.md', title: '旧的一条', summary: '', scope: 'project' },
+        {
+          file: 'b.md',
+          title: '测试库',
+          summary: '',
+          scope: 'project',
+          problem: '里面有像密码的内容',
+        },
+      ],
+    };
+    const f = await open([], (f) => {
+      f.reply('GET', at('nA', '/legacy-memories'), [old]);
+      f.reply('POST', at('nA', '/legacy-memories'), {
+        imported: 1,
+        refused: [],
+      });
+    });
+    await button('Claude Code 以前的记忆');
+    expect(screen.getByText('里面有像密码的内容')).toBeOnTheScreen();
+    await button('导入选中的 1 条');
+    expect(f.sent(`POST ${at('nA', '/legacy-memories')}`)).toEqual([
+      { path: '/code/app', files: ['a.md'] },
+    ]);
   });
 });

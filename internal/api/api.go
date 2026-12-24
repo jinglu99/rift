@@ -164,6 +164,10 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 			if !decode(w, r, &req) {
 				return
 			}
+			if svc.Remote && req.MemoryDevices != nil {
+				writeError(w, http.StatusForbidden, "新项目的记忆默认共享到哪些设备，请到那台设备上设置")
+				return
+			}
 			cur, err := d.Update(req)
 			var ve *devicesettings.ValidationError
 			if errors.As(err, &ve) {

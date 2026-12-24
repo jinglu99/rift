@@ -16,6 +16,8 @@ import GeneralScreen from '@/app/(main)/settings/general';
 import SettingsScreen from '@/app/(main)/settings/index';
 import ProjectScreen from '@/app/(main)/settings/project';
 import ProjectsScreen from '@/app/(main)/settings/projects';
+import MemoryScreen from '@/app/(main)/settings/memory';
+import MemoryInsideScreen from '@/app/(main)/settings/memory-in';
 import ProviderScreen from '@/app/(main)/settings/provider';
 import ProvidersScreen from '@/app/(main)/settings/providers';
 import SessionsScreen from '@/app/(main)/settings/sessions';
@@ -44,6 +46,8 @@ const pages = {
   '(main)/settings/general': GeneralScreen,
   '(main)/settings/project': ProjectScreen,
   '(main)/settings/projects': ProjectsScreen,
+  '(main)/settings/memory': MemoryScreen,
+  '(main)/settings/memory-in': MemoryInsideScreen,
   '(main)/settings/provider': ProviderScreen,
   '(main)/settings/providers': ProvidersScreen,
   '(main)/settings/sessions': SessionsScreen,

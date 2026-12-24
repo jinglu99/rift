@@ -320,3 +320,19 @@ func TestOwnerLooksAfterProjectsAndChatsFromAnywhere(t *testing.T) {
 		t.Fatalf("remove once the task stopped = %v", left)
 	}
 }
+
+// Which devices new projects share their memories with decides where text goes, so only this device settles it.
+func TestMemoryDevicesAreSetOnTheDeviceOnly(t *testing.T) {
+	st, err := devicesettings.Open(filepath.Join(t.TempDir(), "device-settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := &auth.Principal{Owner: true, UserID: "u_me"}
+	const body = `{"memory_devices":["d_2"]}`
+	if rec := send(Handler(noInfo, Services{DeviceSettings: st, Remote: true}), owner, "PUT", "/v1/device-settings", body); rec.Code != http.StatusForbidden || len(st.MemoryDevices()) != 0 {
+		t.Errorf("from another device = %d %s, now %v", rec.Code, rec.Body, st.MemoryDevices())
+	}
+	if rec := send(Handler(noInfo, Services{DeviceSettings: st}), owner, "PUT", "/v1/device-settings", body); rec.Code != 200 || len(st.MemoryDevices()) != 1 {
+		t.Errorf("on the device = %d %s", rec.Code, rec.Body)
+	}
+}
