@@ -57,6 +57,7 @@
 | [worktree-tasks.md](plans/worktree-tasks.md) | 新建任务开 worktree、归档删 worktree、worktree 位置可换、对话可分叉（已完成，决策 0122） |
 | [rewind.md](plans/rewind.md) | 回退对话和代码：像 Claude Code `/rewind` 一样回到之前某条消息（已完成，决策 0144） |
 | [test-edition.md](plans/test-edition.md) | 测试版和正式版装在同一台电脑上、数据互不影响；先停用 Tailscale 直连（进行中，决策 0156、0157） |
+| [remote-web-preview.md](plans/remote-web-preview.md) | 在其他设备上打开任务起的本地网页：端口映射、服务端转发、开放给被分享的人（进行中，决策 0167–0169） |
 | [acceptance-fixes.md](plans/acceptance-fixes.md) | 发版验收修复：计划卡片拿不到正文、后台子 agent 的结果、「以后都允许读」的建议范围（已完成，决策 0124–0126） |
 | [devices-and-providers.md](plans/devices-and-providers.md) | 总体方案：设置页改版、设备设置、模型供应商转发与自动同步密钥、网页版一致（已完成，远程更新没做，决策 0106–0111） |
 | [device-rename.md](plans/device-rename.md) | 修改设备名，服务端为准（已完成，决策 0109） |

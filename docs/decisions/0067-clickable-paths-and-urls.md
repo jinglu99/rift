@@ -1,6 +1,6 @@
 # 0067 回答里的文件路径和网址可点击
 
-> 日期：2026-12-15 ｜ 状态：生效 ｜ 级别：一般（负责人 2026-12-15 选定识别范围） ｜ 方案：[plans/agent-media-links.md](../plans/agent-media-links.md)
+> 日期：2026-12-15 ｜ 状态：生效（其他设备上任务的本机网址已被 [0167](0167-remote-port-mapping.md) 取代） ｜ 级别：一般（负责人 2026-12-15 选定识别范围） ｜ 方案：[plans/agent-media-links.md](../plans/agent-media-links.md)
 
 ## 背景
 
