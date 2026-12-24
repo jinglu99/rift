@@ -79,7 +79,7 @@ test('a task waiting for approval cannot be archived and says why', async () => 
   const { page } = rig;
   await newTask(rig, '[[bash make deploy]]', '每次询问');
   await expect(page.getByRole('region', { name: '权限确认' })).toBeVisible();
-  await tasks(page)
+  await taskGroup(page, '等你处理')
     .getByText('[[bash make deploy]]')
     .click({ button: 'right' });
   const item = page
