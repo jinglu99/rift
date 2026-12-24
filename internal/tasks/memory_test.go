@@ -1,0 +1,211 @@
+package tasks
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"rift/internal/agenttools"
+	"rift/internal/memory"
+	"rift/internal/protocol"
+)
+
+func memoryEnv(t *testing.T) *env {
+	t.Helper()
+	e := setup(t)
+	st, err := memory.Open(context.Background(), filepath.Join(e.opt.DataDir, "memory.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	e.opt.AgentTools = &AgentTools{Command: "/opt/rift/riftd", Socket: "/s/riftd.sock"}
+	e.opt.Memory = &memory.Service{Store: st, Self: func() string { return "d_a" }, Known: func() (map[string]string, error) { return nil, nil }}
+	e.opt.Shared = func(uid string) ([]string, bool) { return []string{e.workdir}, uid == "u_alice" }
+	e.opt.ChatRoot = filepath.Join(e.opt.DataDir, "chats")
+	e.opt.WorktreeRoot = filepath.Join(e.opt.DataDir, "trees")
+	e.m.Close()
+	e.m = e.newManager(t)
+	return e
+}
+
+func (e *env) startIn(t *testing.T, req protocol.CreateTaskRequest) string {
+	t.Helper()
+	msgN++
+	req.Agent, req.PermissionMode, req.ClientMsgID = protocol.AgentClaudeCode, protocol.PermissionAsk, fmt.Sprint("mem", msgN)
+	if req.Prompt == "" {
+		req.Prompt = "你好"
+	}
+	task, err := e.m.Create(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	return task.ID
+}
+
+func (e *env) memory(t *testing.T, id string, req protocol.AgentMemoryRequest) (string, error) {
+	t.Helper()
+	return e.m.AgentMemory(context.Background(), tokenOf(t, e, id), req)
+}
+
+func (e *env) remember(t *testing.T, id, title string) {
+	t.Helper()
+	if _, err := e.memory(t, id, protocol.AgentMemoryRequest{Action: protocol.MemorySave, Scope: "project", Title: title, Body: title + "的正文"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (e *env) recalls(t *testing.T, id, title string) bool {
+	t.Helper()
+	text, err := e.memory(t, id, protocol.AgentMemoryRequest{Action: protocol.MemorySearch, Query: title})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Contains(text, "] "+title)
+}
+
+func (e *env) project(t *testing.T, name, remote string) string {
+	t.Helper()
+	dir := filepath.Join(filepath.Dir(e.workdir), name)
+	gitRepo(t, dir)
+	if remote != "" {
+		setRemote(t, dir, remote)
+	}
+	if _, err := e.wd.Add(dir); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func setRemote(t *testing.T, dir, remote string) {
+	t.Helper()
+	if _, err := git(context.Background(), dir, nil, "remote", "add", "origin", remote); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestMemoryBelongsToTheRepository(t *testing.T) {
+	e := memoryEnv(t)
+	first := e.startIn(t, protocol.CreateTaskRequest{Workdir: e.project(t, "one", "https://user:pw@example.com/a/x.git")})
+	clone := e.project(t, "two", "git@example.com:a/x.git")
+	second := e.startIn(t, protocol.CreateTaskRequest{Workdir: clone})
+	other := e.startIn(t, protocol.CreateTaskRequest{Workdir: e.project(t, "three", "https://example.com/a/y.git")})
+	plain := e.startIn(t, protocol.CreateTaskRequest{Workdir: e.workdir})
+	tree := e.startIn(t, protocol.CreateTaskRequest{Workdir: clone, Worktree: &protocol.NewWorktree{Branch: "side", Base: "main"}})
+	chat := e.startIn(t, protocol.CreateTaskRequest{Chat: true})
+
+	names := map[string]string{first: "first", second: "clone", tree: "worktree", other: "other repository", plain: "plain folder", chat: "chat"}
+	e.remember(t, first, "同一个仓库")
+	e.remember(t, tree, "在工作树里记的")
+	for id, want := range map[string]bool{first: true, second: true, tree: true, other: false, plain: false, chat: false} {
+		for _, title := range []string{"同一个仓库", "在工作树里记的"} {
+			if got := e.recalls(t, id, title); got != want {
+				t.Errorf("%s sees %q: %v, want %v", names[id], title, got, want)
+			}
+		}
+	}
+}
+
+func TestWorktreeRemembersWithItsProject(t *testing.T) {
+	e := memoryEnv(t)
+	dir := e.project(t, "no-address", "")
+	tree := e.startIn(t, protocol.CreateTaskRequest{Workdir: dir, Worktree: &protocol.NewWorktree{Branch: "side", Base: "main"}})
+	e.remember(t, tree, "在工作树里记的")
+	if !e.recalls(t, e.startIn(t, protocol.CreateTaskRequest{Workdir: dir}), "在工作树里记的") {
+		t.Error("what a worktree's task remembered stayed with the worktree")
+	}
+}
+
+func TestFolderGainsARepo(t *testing.T) {
+	e := memoryEnv(t)
+	dir := e.project(t, "young", "")
+	id := e.startIn(t, protocol.CreateTaskRequest{Workdir: dir})
+	e.remember(t, id, "早先记的")
+	setRemote(t, dir, "https://example.com/a/young.git")
+	if !e.recalls(t, id, "早先记的") {
+		t.Error("the project lost what it remembered when it got an address")
+	}
+	clone := e.startIn(t, protocol.CreateTaskRequest{Workdir: e.project(t, "young2", "https://example.com/a/young.git")})
+	if !e.recalls(t, clone, "早先记的") {
+		t.Error("what the folder remembered did not become the repository's")
+	}
+}
+
+func TestMemoryIsForTheOwnersOwnTasks(t *testing.T) {
+	e := memoryEnv(t)
+	ask := protocol.AgentMemoryRequest{Action: protocol.MemorySearch}
+	for _, token := range []string{"", "nonsense"} {
+		if _, err := e.m.AgentMemory(context.Background(), token, ask); !errors.Is(err, ErrAgentToken) {
+			t.Errorf("token %q: %v", token, err)
+		}
+	}
+	task, err := e.m.CreateAs(context.Background(), Creator{UserID: "u_alice", Name: "Alice"}, protocol.CreateTaskRequest{Workdir: e.workdir,
+		Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAsk, Prompt: "你好", ClientMsgID: "alice"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	if _, err := e.memory(t, task.ID, ask); !errors.Is(err, ErrAgentToken) {
+		t.Errorf("a guest's task: %v", err)
+	}
+	if args := toolArgs(t, e, task.ID); !strings.Contains(args, "--only "+agenttools.ToolName) || strings.Contains(args, "--memory") {
+		t.Errorf("a guest's agent is started with %s", args)
+	}
+	if args := toolArgs(t, e, e.create(t, protocol.PermissionAsk, "你好").ID); !strings.Contains(args, "--memory") {
+		t.Errorf("the owner's agent is started with %s", args)
+	}
+}
+
+func toolArgs(t *testing.T, e *env, id string) string {
+	t.Helper()
+	tokenOf(t, e, id)
+	var cfg struct {
+		MCPServers map[string]struct{ Args []string } `json:"mcpServers"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(e.opt.DataDir, "agent-tools", id+".json"))), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(cfg.MCPServers[agenttools.ServerName].Args, " ")
+}
+
+func TestConversationKeepsNoMemoryText(t *testing.T) {
+	e := memoryEnv(t)
+	id := e.startIn(t, protocol.CreateTaskRequest{Workdir: e.workdir,
+		Prompt: `[[rift save_memory {"scope":"project","title":"标题甲","summary":"摘要甲","body":"正文甲"}]]`})
+	calls := find(e.events(t, id), protocol.EventToolCall)
+	if len(calls) != 1 || calls[0].Input["scope"] != "project" {
+		t.Fatalf("calls %+v", calls)
+	}
+	if len(find(e.events(t, id), protocol.EventPermissionResolved)) != len(find(e.events(t, id), protocol.EventPermissionRequest)) {
+		t.Error("remembering waits for an approval")
+	}
+	e.remember(t, id, "标题乙")
+	noted := find(e.events(t, id), protocol.EventMemory)
+	if len(noted) != 1 || noted[0].Memory.Title != "标题乙" || noted[0].Memory.Change != protocol.MemoryCreated || noted[0].Memory.ID == "" {
+		t.Errorf("noted %+v", noted)
+	}
+	all, _ := json.Marshal(e.events(t, id)[1:]) // the first is the message that told the fake agent what to write
+	for _, text := range []string{"标题甲", "摘要甲", "正文甲", "标题乙的正文"} {
+		if strings.Contains(string(all), text) {
+			t.Errorf("the events hold %q", text)
+		}
+	}
+}
+
+func TestMemoryResultsAreNotKept(t *testing.T) {
+	for in, want := range map[string]string{
+		"标题：甲\n正文": memoryElsewhere,
+		"":         memoryElsewhere,
+	} {
+		if got := shownResult(in, false); got != want {
+			t.Errorf("%q kept as %q", in, got)
+		}
+	}
+	if got := shownResult("没有保存：已经改过\n标题：甲\n正文", true); got != "没有保存：已经改过" {
+		t.Errorf("a refusal is kept as %q", got)
+	}
+}

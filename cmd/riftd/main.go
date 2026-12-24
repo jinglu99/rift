@@ -40,6 +40,7 @@ import (
 	"rift/internal/envrun"
 	"rift/internal/envvars"
 	"rift/internal/extensions"
+	"rift/internal/memory"
 	"rift/internal/peerlink"
 	"rift/internal/portmap"
 	"rift/internal/prompt"
@@ -306,11 +307,15 @@ func mcpCmd(v variant.Variant, args []string) error {
 	home, _ := os.UserHomeDir()
 	socket := fs.String("socket", filepath.Join(home, v.DataDir, "riftd.sock"), "local socket of the running riftd")
 	only := fs.String("only", "", "offer just these tools, separated by commas")
+	remember := fs.Bool("memory", false, "offer the memory tools")
 	_ = fs.Parse(args)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	tok := os.Getenv(agenttools.TokenEnv)
 	tools := agenttools.Tools{Publish: agenttools.SocketPublisher(*socket, tok), EnvRefs: agenttools.SocketEnvRefs(*socket, tok), Only: *only}
+	if *remember {
+		tools.Memory = agenttools.SocketMemory(*socket, tok)
+	}
 	if err := agenttools.Serve(ctx, os.Stdin, os.Stdout, tools); err != nil && !errors.Is(err, context.Canceled) {
 		return err
 	}
@@ -355,9 +360,15 @@ func loginAlone(ctx context.Context, dataDir, name string, noTailnet bool, newNe
 		return protocol.LocalAccount{}, err
 	}
 	defer st.Close()
+	mem, err := memory.Open(ctx, filepath.Join(dataDir, "memory.db"))
+	if err != nil {
+		return protocol.LocalAccount{}, err
+	}
+	defer mem.Close()
 	home, _ := os.UserHomeDir()
 	m, err := account.Open(ctx, account.Options{DataDir: dataDir, Name: name, Platform: platform(), Kind: protocol.KindServer,
-		Home: home, NewNetwork: newNetwork, NoTailnet: noTailnet, NoRelayListen: true, Switch: st.DeleteAll})
+		Home: home, NewNetwork: newNetwork, NoTailnet: noTailnet, NoRelayListen: true,
+		Switch: func(ctx context.Context) error { return errors.Join(st.DeleteAll(ctx), mem.DeleteAll(ctx)) }})
 	if err != nil {
 		return protocol.LocalAccount{}, err
 	}
@@ -547,9 +558,16 @@ func up(v variant.Variant, args []string) error {
 		}
 		return ""
 	}
+	memStore, err := memory.Open(ctx, filepath.Join(*dataDir, "memory.db"))
+	if err != nil {
+		return err
+	}
+	defer memStore.Close()
+	memSvc := &memory.Service{Store: memStore, Self: selfID, Known: envSvc.AllValues}
 	tm, err := tasks.New(ctx, tasks.Options{Store: st, Workdirs: wd, Adapters: adapters, DataDir: *dataDir, AgentTools: agentTools(*socket), ChatRoot: filepath.Join(home, v.FilesDir, "chats"),
 		Extensions:   extSvc.Provider,
 		EnvVars:      envSvc,
+		Memory:       memSvc,
 		WorktreeRoot: filepath.Join(home, v.FilesDir, "worktrees"),
 		GroupRoot:    filepath.Join(home, v.FilesDir, "projects"),
 		Shared: func(uid string) ([]string, bool) {
@@ -715,7 +733,7 @@ func up(v variant.Variant, args []string) error {
 		DataDir: *dataDir, Name: *name, Platform: platform(), Kind: protocol.KindComputer, Home: home,
 		NewNetwork: newNetwork, NoTailnet: *noTailnet, Refresh: *refresh,
 		Switch: func(ctx context.Context) error {
-			return errors.Join(tm.Purge(ctx), provSvc.Forget(), envSvc.Forget())
+			return errors.Join(tm.Purge(ctx), provSvc.Forget(), envSvc.Forget(), memSvc.Forget(ctx))
 		},
 		OnTailnetUp: func(nw tailnet.Network) {
 			rm := sess.cur.Load()

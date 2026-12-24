@@ -130,6 +130,8 @@ const (
 	EventRewound EventType = "rewound"
 	// EventNotice is a line riftd adds to the task's log for the user, such as a skill that could not be loaded; Text says it.
 	EventNotice EventType = "notice"
+	// EventMemory: the agent changed what it remembers.
+	EventMemory EventType = "memory_saved"
 )
 
 // StepStatus is how an agent task ended.
@@ -212,6 +214,8 @@ type Event struct {
 	Attachments []AttachmentRef `json:"attachments,omitempty"`
 	// ForkedTurns is the number of source turns before a fork; absent on forks made before it existed.
 	ForkedTurns int `json:"forked_turns,omitempty"`
+	// Memory is set on memory_saved events.
+	Memory *MemoryNote `json:"memory,omitempty"`
 	// Carried marks an event from before the latest page that came with it because it still holds: the queue, and what
 	// started each run still in the background (decision 0176). It is never stored.
 	Carried bool `json:"carried,omitempty"`

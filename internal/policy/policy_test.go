@@ -48,6 +48,8 @@ func TestDecide(t *testing.T) {
 		{protocol.PermissionAll, "Bash", bash, []string{"go test"}, Allow},
 		{protocol.PermissionAsk, SendImage, map[string]any{"path": "/etc/x.png"}, nil, Allow},
 		{protocol.PermissionAuto, SendImage, map[string]any{"path": "a.png"}, nil, Allow},
+		{protocol.PermissionAsk, "mcp__rift__save_memory", map[string]any{"title": "x"}, nil, Allow},
+		{protocol.PermissionAsk, "mcp__other__save_memory", map[string]any{"title": "x"}, nil, Ask},
 		{protocol.PermissionAsk, "mcp__other__send_image", map[string]any{}, nil, Ask},
 	} {
 		got, _ := Decide(tc.mode, tc.tool, tc.input, inside, false, tc.always)
@@ -141,7 +143,7 @@ func TestSuggestReadDir(t *testing.T) {
 }
 
 func TestConfined(t *testing.T) {
-	for tool, want := range map[string]bool{"Read": true, SendImage: true, "Bash": false, "mcp__other__send_image": false, "WebFetch": false} {
+	for tool, want := range map[string]bool{"Read": true, SendImage: true, "Bash": false, "mcp__other__send_image": false, "mcp__rift__read_memory": false, "WebFetch": false} {
 		if got := Confined(tool); got != want {
 			t.Errorf("Confined(%s) = %v, want %v", tool, got, want)
 		}

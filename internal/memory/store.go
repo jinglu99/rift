@@ -39,7 +39,9 @@ var migrations = []string{
 	CREATE TABLE memory_versions (
 		memory_id TEXT NOT NULL REFERENCES memories (id) ON DELETE CASCADE,
 		n INTEGER NOT NULL, by_device TEXT NOT NULL, data TEXT NOT NULL, conflict INTEGER NOT NULL, saved_at TEXT NOT NULL,
-		PRIMARY KEY (memory_id, n, by_device));`,
+		PRIMARY KEY (memory_id, n, by_device));
+	CREATE TABLE local (id TEXT NOT NULL);
+	INSERT INTO local (id) VALUES ('local_' || lower(hex(randomblob(9))));`,
 }
 
 type Store struct {
@@ -205,6 +207,23 @@ func (s *Store) Wipe(ctx context.Context, scope string) error {
 		return fmt.Errorf("wipe memories: %w", err)
 	}
 	return nil
+}
+
+// Rescope moves what a folder remembered to the repository it has become part of.
+func (s *Store) Rescope(ctx context.Context, from, to string) error {
+	if _, err := s.db.ExecContext(ctx, "UPDATE memories SET scope = ? WHERE scope = ?", to, from); err != nil {
+		return fmt.Errorf("move memories: %w", err)
+	}
+	return nil
+}
+
+// LocalID stands for this device where it has no account to name it. It is random, so no two devices share one.
+func (s *Store) LocalID(ctx context.Context) (string, error) {
+	var id string
+	if err := s.db.QueryRowContext(ctx, "SELECT id FROM local").Scan(&id); err != nil {
+		return "", fmt.Errorf("read local id: %w", err)
+	}
+	return id, nil
 }
 
 func (s *Store) DeleteAll(ctx context.Context) error {

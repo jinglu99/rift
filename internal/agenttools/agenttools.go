@@ -1,5 +1,5 @@
-// Package agenttools is the MCP stdio server riftd hands to agents: it delivers images into the conversation and tells
-// which variables there are.
+// Package agenttools is the MCP stdio server riftd hands to agents: it delivers images into the conversation, tells
+// which variables there are, and keeps memories.
 package agenttools
 
 import (
@@ -37,12 +37,13 @@ const toolDescription = "Show an image to the user in the Rift conversation. " +
 type Tools struct {
 	Publish Publisher
 	EnvRefs EnvRefs
+	Memory  Memory
 	Only    string
 }
 
 func (t Tools) has(name string) bool {
 	offered := t.Only == "" || slices.Contains(strings.Split(t.Only, ","), name)
-	return offered && (name == ToolName || (name == EnvToolName || name == RequestEnvName) && t.EnvRefs != nil)
+	return offered && (name == ToolName || (name == EnvToolName || name == RequestEnvName) && t.EnvRefs != nil || memoryActions[name] != "" && t.Memory != nil)
 }
 
 var imageTool = map[string]any{
@@ -77,6 +78,11 @@ func (t Tools) list(ctx context.Context) []map[string]any {
 	}
 	if t.has(RequestEnvName) {
 		out = append(out, requestEnvTool)
+	}
+	for _, m := range memoryTools {
+		if t.has(m["name"].(string)) {
+			out = append(out, m)
+		}
 	}
 	return out
 }
@@ -175,26 +181,32 @@ func handle(ctx context.Context, line []byte, tools Tools) (response, bool) {
 		resp.Result = map[string]any{"tools": tools.list(ctx)}
 	case "tools/call":
 		var p struct {
-			Name      string `json:"name"`
-			Arguments struct {
-				Path string `json:"path"`
-				Name string `json:"name"`
-				Alt  string `json:"alt"`
-			} `json:"arguments"`
+			Name      string          `json:"name"`
+			Arguments json.RawMessage `json:"arguments"`
 		}
 		if err := json.Unmarshal(req.Params, &p); err != nil || !tools.has(p.Name) {
 			resp.Error = &rpcError{-32602, "unknown tool"}
 			break
 		}
+		if memoryActions[p.Name] != "" {
+			resp.Result = tools.callMemory(ctx, p.Name, p.Arguments)
+			break
+		}
+		var args struct {
+			Path string `json:"path"`
+			Name string `json:"name"`
+			Alt  string `json:"alt"`
+		}
+		_ = json.Unmarshal(p.Arguments, &args)
 		if p.Name == EnvToolName {
 			resp.Result = tools.callListEnv(ctx)
 			break
 		}
 		if p.Name == RequestEnvName {
-			resp.Result = tools.callRequestEnv(ctx, p.Arguments.Name)
+			resp.Result = tools.callRequestEnv(ctx, args.Name)
 			break
 		}
-		resp.Result = callSendImage(ctx, tools.Publish, p.Arguments.Path, p.Arguments.Alt)
+		resp.Result = callSendImage(ctx, tools.Publish, args.Path, args.Alt)
 	default:
 		resp.Error = &rpcError{-32601, "method not found: " + req.Method}
 	}

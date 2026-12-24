@@ -3,6 +3,7 @@ package policy
 import (
 	"errors"
 	"maps"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -17,6 +18,16 @@ const SendImage = "mcp__rift__send_image"
 
 // ListEnv is riftd's own MCP tool too; it tells names, never values.
 const ListEnv = "mcp__rift__list_env"
+
+// MemoryTool is true for riftd's own tools that keep and read memories. They touch nothing else, and the user sees and
+// can undo each change, so no mode asks.
+func MemoryTool(tool string) bool {
+	switch strings.TrimPrefix(tool, "mcp__rift__") {
+	case "save_memory", "read_memory", "search_memory", "delete_memory":
+		return strings.HasPrefix(tool, "mcp__rift__")
+	}
+	return false
+}
 
 // RequestEnv asks the user to type in a variable the agent needs; approving it means the value is there.
 const RequestEnv = "mcp__rift__request_env"

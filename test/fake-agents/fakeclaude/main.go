@@ -40,6 +40,8 @@
 //	[[send_image <path>]]
 //	                    asks for mcp__rift__send_image, then calls it on the MCP server named rift in --mcp-config
 //	                    (started like Claude does: command, args, env) and replies with the returned image in Markdown
+//	[[rift <tool> <json>]]
+//	                    calls riftd's MCP tool with that input as Claude Code does, then replies with the result
 //	[[longtask <kind> <ms> <flags>]]
 //	                    starts a Bash (kind bash) or Agent (kind agent) step announced by task_started that
 //	                    finishes after <ms>; stop_task ends it as stopped, background_tasks moves it to the
@@ -1146,6 +1148,11 @@ func (f *fake) turn(text string) {
 		f.reply("梳理完了")
 	case strings.HasPrefix(text, "[[send_image "):
 		f.sendImage(strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(text, "[[send_image "), "]]")))
+	case strings.HasPrefix(text, "[[rift "):
+		tool, raw, _ := strings.Cut(strings.TrimSuffix(strings.TrimPrefix(text, "[[rift "), "]]"), " ")
+		var input map[string]any
+		_ = json.Unmarshal([]byte(raw), &input)
+		f.riftTool(tool, input)
 	case strings.HasPrefix(text, "[[image_result "):
 		f.imageResult(strings.Split(strings.TrimSuffix(strings.TrimPrefix(text, "[[image_result "), "]]"), ","))
 	case strings.HasPrefix(text, "[[longtask"):
@@ -1697,6 +1704,22 @@ func (f *fake) sendImage(path string) {
 		return
 	}
 	f.reply("没能交付图片：" + out)
+}
+
+func (f *fake) riftTool(tool string, input map[string]any) {
+	id, resp := f.askPermission("mcp__rift__"+tool, input)
+	if resp == nil {
+		return
+	}
+	if resp["behavior"] != "allow" {
+		msg, _ := resp["message"].(string)
+		f.toolResult(id, msg, true)
+		f.reply("已被拒绝")
+		return
+	}
+	out, isErr := f.callMCP("rift", tool, input)
+	f.toolResult(id, out, isErr)
+	f.reply("工具结果：" + out)
 }
 
 // callMCP starts the named server from --mcp-config, initializes it and calls one tool, as Claude Code does.

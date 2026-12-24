@@ -24,6 +24,55 @@ type Memory struct {
 	Conflict bool `json:"conflict,omitempty"`
 }
 
+type MemoryAction string
+
+const (
+	MemorySave   MemoryAction = "save"
+	MemoryRead   MemoryAction = "read"
+	MemorySearch MemoryAction = "search"
+	MemoryDelete MemoryAction = "delete"
+)
+
+// Where an agent may save: its project's memories, or its user's own, which every project gets.
+const (
+	MemoryScopeProject = "project"
+	MemoryScopeUser    = "user"
+)
+
+// AgentMemoryRequest is one call of a memory tool, sent with the task's token. Changing a memory takes the Version it
+// was read at, so nobody overwrites what they have not seen.
+type AgentMemoryRequest struct {
+	Action  MemoryAction `json:"action"`
+	ID      string       `json:"id,omitempty"`
+	Version string       `json:"version,omitempty"`
+	Scope   string       `json:"scope,omitempty"`
+	Title   string       `json:"title,omitempty"`
+	Summary string       `json:"summary,omitempty"`
+	Body    string       `json:"body,omitempty"`
+	Query   string       `json:"query,omitempty"`
+}
+
+// AgentMemoryResponse is what the agent reads.
+type AgentMemoryResponse struct {
+	Text string `json:"text"`
+}
+
+type MemoryChange string
+
+const (
+	MemoryCreated MemoryChange = "created"
+	MemoryUpdated MemoryChange = "updated"
+	MemoryDeleted MemoryChange = "deleted"
+)
+
+// MemoryNote is what a conversation keeps of a change its agent made: enough to find the memory, never its text.
+type MemoryNote struct {
+	ID     string       `json:"id"`
+	Scope  string       `json:"scope"`
+	Title  string       `json:"title"`
+	Change MemoryChange `json:"change"`
+}
+
 // MemoryVersion is what a memory said before.
 type MemoryVersion struct {
 	Memory   Memory `json:"memory"`

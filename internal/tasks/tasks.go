@@ -100,6 +100,8 @@ type Options struct {
 	Extensions Extensions
 	// EnvVars are the variables the owner's tasks may use by name; nil offers none.
 	EnvVars EnvVars
+	// Memory is what the owner's agents remember; nil gives them no memory tools.
+	Memory Memory
 }
 
 // ProviderRoute is how a task's process reaches its model provider: straight there, or through another device by
@@ -230,6 +232,7 @@ type stepRun struct {
 	resulted    bool // got a tool_result; a backgrounded step returns one at once and keeps running
 	notified    bool // got task_finished
 	ended       bool // its turn or process ended
+	memory      bool // a memory tool, whose text is not kept
 }
 
 func (s *stepRun) finished() bool {
@@ -1307,6 +1310,7 @@ func (m *Manager) endSteps(ctx context.Context, t *task) error {
 }
 
 func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev protocol.Event) error {
+	t.hideMemory(&ev)
 	switch ev.Type {
 	case protocol.EventToolCall:
 		if ev.ToolUseID != "" {

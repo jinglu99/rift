@@ -42,7 +42,8 @@ export type EventType =
   | 'thinking'
   | 'forked'
   | 'rewound'
-  | 'notice';
+  | 'notice'
+  | 'memory_saved';
 export type SendMode = 'queue' | 'steer';
 
 export type StepStatus = 'completed' | 'failed' | 'stopped';
@@ -106,6 +107,33 @@ export type Memory = {
   task_title?: string;
   /** 这台设备上还有一份同时修改的旧版本等用户看。 */
   conflict?: boolean;
+};
+
+export type MemoryAction = 'save' | 'read' | 'search' | 'delete';
+
+export type AgentMemoryRequest = {
+  action: MemoryAction;
+  id?: string;
+  version?: string;
+  scope?: string;
+  title?: string;
+  summary?: string;
+  body?: string;
+  query?: string;
+};
+
+export type AgentMemoryResponse = {
+  text: string;
+};
+
+export type MemoryChange = 'created' | 'updated' | 'deleted';
+
+/** 对话里留下的一行：找得到是哪条记忆，不含内容。 */
+export type MemoryNote = {
+  id: string;
+  scope: string;
+  title: string;
+  change: MemoryChange;
 };
 
 export type MemoryVersion = {
@@ -525,6 +553,8 @@ export type Event = {
   // From before the latest page, which it came with because it still holds: the queue, and what started each run still
   // in the background (decision 0176).
   carried?: boolean;
+  /** memory_saved 事件：Agent 改了哪条记忆。 */
+  memory?: MemoryNote;
 };
 
 export type AttachmentKind = 'image' | 'file';
