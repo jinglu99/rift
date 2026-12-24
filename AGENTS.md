@@ -74,7 +74,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | 命令 | 作用 |
 |---|---|
 | `make setup` | 安装桌面端和手机端依赖（`setup-desktop` / `setup-mobile` 只装一端，CI 用） |
-| `make check` | gofmt、go vet、go 单测和集成测试；桌面端类型检查、lint、vitest；手机端类型检查、jest |
+| `make check` | gofmt、go vet、go 单测和集成测试；桌面端类型检查、lint、vitest；手机端类型检查、jest。不在本机跑完整的，由 `make e2e-ci` 在 GitHub 上跑（决策 0166） |
 | `make e2e` | 编译 riftd 和带网页的 rift-server、打包桌面端，用 Playwright 跑 e2e（含网页版）；只由 CI 的 Linux 和 macOS e2e 任务调用，不在本机跑（决策 0068、0074） |
 | `make e2e-ci` | 把当前工作区（含未提交改动）推到临时分支，等 GitHub Actions 跑完 check 和 e2e 后打印结果并删分支；不跑 macOS e2e（决策 0164）。推送前先取最新 `origin/dev`，当前提交没包含它就列出 dev 上的新提交并停下，不推不跑；确需在旧基线上跑时加 `STALE=1`（决策 0091） |
 | `make land` | 把通过了 `make e2e-ci` 的当前分支推到 `dev`：自动变基到最新的 `origin/dev` 再快进推送，被抢先就重来；改动没通过 CI、有冲突、`dev` 上 CI 失败时停下，推的就是修复时加 `FIX=1`（决策 0164） |
@@ -118,7 +118,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 
 一个改动只有满足以下条件才能说“完成”：
 
-1. `make check` 通过（含三端单测和集成测试），并在回复里贴出结果。只改文档和设计稿（`docs/`、`design/`、`AGENTS.md` 等，不含任何代码、配置、脚本）的改动不跑 `make check`、不跑 CI，直接提交（决策 0113）。
+1. 完整检查（三端单测、集成测试和 Linux e2e）用 `make e2e-ci` 在 GitHub 上通过，并在回复里贴出结果；**不在本机跑完整的 `make check`**，本机只跑 `make fmt` 和直接相关的几个测试（决策 0166）。只改文档和设计稿（`docs/`、`design/`、`AGENTS.md` 等，不含任何代码、配置、脚本）的改动不跑测试、不跑 CI，直接提交（决策 0113）。
 2. 每个功能都要有测试覆盖：正常流程、出错流程、拒绝或越权流程都要测到；只有纯界面靠 e2e 或人工验收，只做参数解析和组装的入口（`cmd/`、Electron `main.ts`）靠集成测试覆盖。测试要亲眼看到它失败过：修 bug 先写一个在旧代码上失败的测试；补测试时把被测代码临时改坏，确认测试会失败。纯文案、样式、配置、重命名不需要新测试。
 3. 改了界面或桌面端与 riftd 之间的链路，用 `make e2e-ci`（或推送后看 CI）确认 GitHub Actions 上的 e2e 通过并贴出结果（写明 macOS e2e 是否跑了），不在本机跑 e2e；e2e 覆盖不到的界面，实际启动应用看过；看不了就明说没验证。
 4. 测试不依赖网络、Agent 登录状态或本机已安装的 CLI；需要 Agent 时用 `test/fake-agents/`。
@@ -170,7 +170,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 ## 提交
 
 - 格式：`<类型>(<范围>): <说明>`，类型用 feat / fix / refactor / test / docs / chore，范围用 riftd / server / protocol / desktop / mobile / docs。例：`feat(riftd): 接入 Claude Code stream-json`。
-- 一个提交只做一件事；提交前必须自己跑 `make check` 并通过（没有本地钩子兜底，CI 会再跑一遍）。只改文档和设计稿的提交例外：不跑 `make check`，也不跑 CI，直接提交；GitHub 上的 CI 也会自动跳过它，`make ci-watch` 遇到它时沿用最近一个改了代码的提交的结果（决策 0113）。
+- 一个提交只做一件事；提交前跑 `make fmt` 和直接相关的几个测试（如 `go test ./<包> -run <用例>`、`npx vitest run <文件>`、`npx jest <文件>`），完整检查交给 `make e2e-ci`（决策 0166）。只改文档和设计稿的提交例外：不跑测试，也不跑 CI，直接提交；GitHub 上的 CI 也会自动跳过它，`make ci-watch` 遇到它时沿用最近一个改了代码的提交的结果（决策 0113）。
 
 ## 分支与集成（决策 0069）
 

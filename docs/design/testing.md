@@ -6,8 +6,8 @@
 
 | 层 | 命令 | 何时跑 | 依赖 |
 |---|---|---|---|
-| 单测 | `make check` | 每次改动、CI | 无网络、无登录、无真实 Agent |
-| 集成测试 | `make check`（`go test -count=1 ./test/integration/...`） | 每次改动、CI | 编译出的真实 riftd + `test/fake-agents/` |
+| 单测 | `make check` | CI；本机只跑相关的几个（决策 0166） | 无网络、无登录、无真实 Agent |
+| 集成测试 | `make check`（`go test -count=1 ./test/integration/...`） | CI；本机只跑相关的几个（决策 0166） | 编译出的真实 riftd + `test/fake-agents/` |
 | e2e | `make e2e`（只在 CI 的 Linux 和 macOS runner 上跑；提交前用 `make e2e-ci`） | 每次推送、PR | 打包后的桌面端 + 真实 riftd + 假 Agent |
 | 发版检查清单 | 人工 | 发版前 | 真实 Agent、真实 tailnet、真机 |
 
@@ -94,7 +94,7 @@
 
 `AGENTS.md` 的完成标准要求：
 
-1. `make check` 通过（含单测和集成测试）；
+1. `make e2e-ci` 在 GitHub 上通过（含单测、集成测试和 Linux e2e），不在本机跑完整的 `make check`（决策 0166）；
 2. 改了行为有测试，并看到它失败过；
 3. 改了界面或桌面端与 riftd 的链路，CI 上的 e2e 通过（提交前用 `make e2e-ci`）；e2e 覆盖不到的界面，实际启动看过；
 4. 发版前过一遍第 5 节清单。

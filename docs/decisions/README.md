@@ -212,3 +212,4 @@
 | [0162](0162-background-running-in-lists.md) | 一轮结束后后台还有命令或子 agent 在跑，列表转圈并写“后台运行中”；任务加 `background_running` 字段，状态仍是 `idle`（补充 0038、0130） | 生效 |
 | [0163](0163-lazy-history-window.md) | 大对话分页懒加载：`/events` 支持 `before` 取最新/更早一页，打开只拉最近 100 条可见事件、向上滚动加载更早；搜索/审批/审查按需补页；分叉事件带 `forked_turns`；`protocol.Version` 4（负责人 2026-12-24 确认，部分取代 0095、0135） | 生效 |
 | [0164](0164-make-land.md) | `make land` 自动变基并推送到 `dev`，只推通过了 `make e2e-ci` 的改动（按改动内容的哈希认，变基后仍有效）；`make e2e-ci` 不再重复触发 CI；开发分支不跑 macOS e2e（补充 0091，修改 0074；负责人 2026-12-24 确认） | 生效 |
+| [0166](0166-full-check-in-ci.md) | 不在本机跑完整的 `make check`，提交前只跑 `make fmt` 和直接相关的几个测试，完整检查交给 `make e2e-ci`（修改 0004、0068；负责人 2026-12-24 确认） | 生效 |
