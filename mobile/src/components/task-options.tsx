@@ -1,7 +1,7 @@
 import { agentHosts } from '@shared/agentchoice';
 import {
   type ModelPick,
-  pickLabel,
+  pickBrief,
   type PickPlace,
   switchTo,
   taskPick,
@@ -35,7 +35,7 @@ import { usePalette } from '@/theme/use-palette';
 
 const oldProvider = '这台设备上的 Rift 版本太旧，更新后才能在对话中换供应商。';
 
-// TaskOptions is the button beside the message box: what goes with a message, and how the task goes on.
+// TaskOptions are the buttons under the message box: what goes with a message, and how the task goes on.
 export function TaskOptions(props: {
   task: DeviceTask;
   files: Attachments;
@@ -46,6 +46,14 @@ export function TaskOptions(props: {
   const c = usePalette();
   const [at, setAt] = useState<'' | 'more' | 'model' | 'mode'>('');
   const close = () => setAt('');
+  const { devices, deviceName } = useTaskStore();
+  const { task } = props;
+  const model = pickBrief(taskPick(task), {
+    execName: deviceName(task.device),
+    hosts: agentHosts(task.device, null, devices ?? []),
+    providers: null,
+    web: false,
+  });
   return (
     <>
       <Pressable
@@ -60,6 +68,24 @@ export function TaskOptions(props: {
       >
         <Icon name="plus" color={c.textSecondary} />
       </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`模型：${model}`}
+        disabled={props.disabled}
+        onPress={() => setAt('model')}
+        style={({ pressed }) => [
+          styles.model,
+          { opacity: pressed || props.disabled ? 0.5 : 1 },
+        ]}
+      >
+        <Text
+          numberOfLines={1}
+          style={[styles.modelText, { color: c.textSecondary }]}
+        >
+          {model}
+        </Text>
+        <Icon name="chevron-down" size={14} color={c.textTertiary} />
+      </Pressable>
       {at !== '' && <Options {...props} at={at} show={setAt} onClose={close} />}
     </>
   );
@@ -68,7 +94,7 @@ export function TaskOptions(props: {
 function Options(
   props: Parameters<typeof TaskOptions>[0] & {
     at: 'more' | 'model' | 'mode';
-    show(at: 'model' | 'mode'): void;
+    show(at: 'mode'): void;
     onClose(): void;
   },
 ) {
@@ -170,12 +196,6 @@ function Options(
       <AttachItems files={props.files} onClose={onClose} />
       <View style={[styles.line, { backgroundColor: c.separator }]} />
       <SheetItem
-        label="模型"
-        icon="bot"
-        note={pickLabel(current, place)}
-        onPress={() => props.show('model')}
-      />
-      <SheetItem
         label="权限"
         icon={modeIcon[task.permission_mode]}
         note={[modeName[task.permission_mode], task.plan_mode ? '先出计划' : '']
@@ -221,6 +241,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  model: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    flexShrink: 1,
+    minHeight: 44,
+  },
+  modelText: { flexShrink: 1, fontSize: 14, lineHeight: 20 },
   line: { height: StyleSheet.hairlineWidth, marginVertical: space.xs },
   planning: {
     flexDirection: 'row',

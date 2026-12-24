@@ -131,6 +131,24 @@ export function Composer({
         onRemove={draft.remove}
         onOpen={draft.open}
       />
+      <EnterSends
+        onSend={
+          canSend
+            ? () => void send(mode === 'queue' ? 'queue' : undefined)
+            : undefined
+        }
+      >
+        <TextInput
+          accessibilityLabel="消息"
+          editable={!blocked}
+          multiline
+          value={text}
+          onChangeText={draft.type}
+          placeholder={blocked ?? (active ? '插话或排队' : '继续说')}
+          placeholderTextColor={c.textTertiary}
+          style={[styles.text, sized(16, 24), { color: c.text }]}
+        />
+      </EnterSends>
       <View style={styles.row}>
         <TaskOptions
           task={task}
@@ -142,25 +160,7 @@ export function Composer({
             return { text, pastes };
           }}
         />
-        <EnterSends
-          onSend={
-            canSend
-              ? () => void send(mode === 'queue' ? 'queue' : undefined)
-              : undefined
-          }
-          style={styles.field}
-        >
-          <TextInput
-            accessibilityLabel="消息"
-            editable={!blocked}
-            multiline
-            value={text}
-            onChangeText={draft.type}
-            placeholder={blocked ?? (active ? '插话或排队' : '继续说')}
-            placeholderTextColor={c.textTertiary}
-            style={[styles.text, sized(16, 24), { color: c.text }]}
-          />
-        </EnterSends>
+        <View style={styles.space} />
         {canSend && mode === 'send' && (
           <Pressable
             accessibilityRole="button"
@@ -191,26 +191,22 @@ export function Composer({
             <View style={[styles.square, { backgroundColor: c.ctaText }]} />
           </Pressable>
         )}
-      </View>
-      {mode === 'queue' && (
-        <View style={styles.pair}>
-          {!firstPending && (
-            <Button
-              label="插话"
-              disabled={!canSend}
-              onPress={() => void send('steer')}
-              style={styles.half}
-            />
-          )}
+        {mode === 'queue' && !firstPending && (
+          <Button
+            label="插话"
+            disabled={!canSend}
+            onPress={() => void send('steer')}
+          />
+        )}
+        {mode === 'queue' && (
           <Button
             label="排队"
             primary
             disabled={!canSend}
             onPress={() => void send('queue')}
-            style={styles.half}
           />
-        </View>
-      )}
+        )}
+      </View>
     </Dock>
   );
 }
@@ -218,12 +214,12 @@ export function Composer({
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     gap: space.sm,
     minHeight: 44,
     margin: -space.xs,
   },
-  field: { flex: 1, minWidth: 0 },
+  space: { flex: 1 },
   text: {
     maxHeight: 168,
     paddingVertical: 10,
@@ -237,6 +233,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   square: { width: 14, height: 14, borderRadius: 3 },
-  pair: { flexDirection: 'row', gap: space.sm },
-  half: { flex: 1 },
 });

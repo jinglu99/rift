@@ -201,6 +201,13 @@ function modelName(p: ModelPick, place: PickPlace): string {
 }
 
 // pickLabel is the composer button: agent and model, and the quota when it is not the execution device's own login.
+// pickBrief is a pick where only its model and effort can change.
+export function pickBrief(p: ModelPick, place: PickPlace): string {
+  return [modelName(p, place), p.effort && effortLabel[p.effort]]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 export function pickLabel(p: ModelPick, place: PickPlace): string {
   const parts = [agentName[p.agent], modelName(p, place)];
   if (p.provider_id)

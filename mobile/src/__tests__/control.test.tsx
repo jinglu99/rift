@@ -71,6 +71,7 @@ const button = (name: string | RegExp) =>
 const pick = (name: string | RegExp) =>
   fireEvent.press(screen.getByRole('radio', { name }));
 const settings = async (which: string) => {
+  if (which === '模型') return press(/^模型：/);
   await press('附件和设置');
   await button(which);
 };
@@ -87,9 +88,7 @@ const asked = (f: Awaited<ReturnType<typeof open>>) =>
 
 it('changes model and effort of a task that has begun', async () => {
   const f = await open();
-  await press('附件和设置');
-  expect(screen.getByText('Claude Code · Opus')).toBeOnTheScreen();
-  await button('模型');
+  await press('模型：Opus');
   expect(screen.getByRole('radio', { name: 'Opus' })).toBeChecked();
   await pick('Haiku');
   await pick('很高');
@@ -97,6 +96,17 @@ it('changes model and effort of a task that has begun', async () => {
     ['PUT', '/model', { model: 'haiku' }],
     ['PUT', '/effort', { effort: 'xhigh' }],
   ]);
+});
+
+it('shows the model and effort under the message box, and what a task cannot be switched to', async () => {
+  await open({ effort: 'high' });
+  await press('模型：Opus · 高');
+  expect(
+    screen.getByRole('button', { name: 'mbp 上登录的账号' }),
+  ).toBeOnTheScreen();
+  expect(
+    screen.getByRole('button', { name: '网关一，要新开任务' }),
+  ).toBeOnTheScreen();
 });
 
 it('says why a model was not changed', async () => {

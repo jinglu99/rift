@@ -30,6 +30,8 @@ const agents = (['claude-code', 'agy'] as const).map(
 );
 const levels = efforts.map((e) => [e, effortLabel[e]] as const);
 
+const APART = '要新开任务';
+
 const same = (a: ModelPick | null, b: ModelPick) =>
   a?.agent === b.agent &&
   a.host === b.host &&
@@ -77,11 +79,22 @@ export function ModelSheet(props: {
       />
       {groups.map((g) => {
         const open = folds[g.key] ?? !g.collapsed;
+        // Said before anything is tapped, as most of the list may be so.
+        const apart = g.models.every(
+          (m) =>
+            props.check?.({
+              agent,
+              host: g.host,
+              provider_id: g.provider_id,
+              model: m.id,
+              effort: '',
+            }).ok === false,
+        );
         return (
           <View key={g.key} accessibilityLabel={g.title}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={[g.title, g.usable.note]
+              accessibilityLabel={[g.title, g.usable.note, apart && APART]
                 .filter(Boolean)
                 .join('，')}
               accessibilityState={{ expanded: open }}
@@ -91,6 +104,11 @@ export function ModelSheet(props: {
               <Text style={[styles.title, { color: c.textTertiary }]}>
                 {g.title}
               </Text>
+              {apart && (
+                <Text style={[styles.note, { color: c.textTertiary }]}>
+                  {APART}
+                </Text>
+              )}
               <Icon
                 name={open ? 'chevron-down' : 'chevron'}
                 size={16}
@@ -160,7 +178,12 @@ export function ModelSheet(props: {
 }
 
 const styles = StyleSheet.create({
-  head: { flexDirection: 'row', alignItems: 'center', minHeight: 40 },
+  head: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    minHeight: 40,
+  },
   title: { flex: 1, fontSize: 13, lineHeight: 18, fontWeight: '600' },
   note: { fontSize: 13, lineHeight: 18 },
   refused: { gap: space.sm, paddingBottom: space.sm },
