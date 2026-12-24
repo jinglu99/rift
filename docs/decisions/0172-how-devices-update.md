@@ -9,7 +9,10 @@
 ## 决定
 
 - 新版本以 GitHub 上最新的正式 Release 为准，不跟随 rift-server 的版本。启动时和之后每 6 小时检查一次。
-- 用安装脚本装的 riftd：默认空闲时自动更新并重启，每台设备可以改成“手动更新”，只下载和提示，点了才换。手动启动的不更新。
+- 用安装脚本装的 riftd：默认空闲时自动更新并重启，每台设备可以改成“手动更新”（设备设置 `auto_update`），只下载和提示，点了才换。手动启动的不更新。
+  - 换之前再核对一次大小和 SHA-256，并运行新程序的 `version`；替换前最后再看一次是否空闲。任何一步不对都保留旧程序，6 小时后或用户点“重试”再试。
+  - 用改名原子替换，正常关闭后用 `Exec` 在同一个进程里换成新程序，不依赖 launchd 或 systemd 的重启规则，也不改服务文件。
+  - 不自动退回旧版：数据库可能已经升级。
 - Mac 桌面端：不买苹果开发者账号，由应用自己下载和替换。准备好后提示，点“重启更新”或空闲时退出应用才替换，riftd 随应用一起换。
 - 安卓：非计费网络自动下载，点“安装”后更新。
 - 测试版、iOS、rift-server 不自动更新。
@@ -23,4 +26,4 @@
 
 ## 影响
 
-`internal/update`、`internal/api`、`internal/devices`、`cmd/riftd`；后续几步改 `internal/devicesettings`、`desktop/`、`mobile/`、`shared/`。
+`internal/update`、`internal/devicesettings`、`internal/api`、`internal/devices`、`cmd/riftd`、`shared/update.ts`、桌面端和手机端的设备页。前两步（检查下载、脚本安装的 riftd）已实现，安卓和 Mac 应用还没做。
