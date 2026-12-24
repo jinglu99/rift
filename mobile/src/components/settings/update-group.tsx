@@ -10,10 +10,11 @@ import {
   updateAction,
   updateText,
   type Updating,
+  updatingFrom,
   wayLabel,
   ways,
 } from '@shared/update';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Entry, Fact, Group, Problem } from '@/components/setting-page';
 import { Confirm } from '@/components/settings/confirm';
@@ -27,7 +28,7 @@ export function UpdateGroup(props: {
   d: Device;
   settings: DeviceSettings | undefined;
   updating: Updating | null;
-  onUpdating(u: Updating): void;
+  onUpdating(u: Updating | null): void;
   onSettings(s: DeviceSettings): Promise<void>;
 }) {
   const { info } = props.d;
@@ -43,7 +44,17 @@ export function UpdateGroup(props: {
   const [error, setError] = useState('');
   const [asking, setAsking] = useState('');
 
-  const away = stillUpdating(props.updating, info.riftd_version, now.getTime());
+  // What the page keeps of it outlives this group, which goes while the device is away.
+  const told = update.data;
+  const tell = useRef(props.onUpdating);
+  tell.current = props.onUpdating;
+  useEffect(() => {
+    if (told) tell.current(updatingFrom(told, Date.now()));
+  }, [told]);
+
+  // The list of devices can be a minute behind.
+  const running = told?.version || info.riftd_version;
+  const away = stillUpdating(props.updating, running, now.getTime());
   const u: UpdateStatus | undefined =
     update.data && away
       ? { ...update.data, state: 'installing', latest: props.updating?.to }
@@ -53,13 +64,17 @@ export function UpdateGroup(props: {
   const install = async () => {
     const r = await ask<UpdateStatus>(routes.installUpdate(id));
     if (!r.ok) return r.error;
-    props.onUpdating({ to: r.data.latest ?? '', since: Date.now() });
+    update.set(r.data);
     return null;
   };
   const press = async () => {
     setError('');
     if (act === 'install') {
-      const busy = u?.busy ? busyText(u.busy) : '';
+      // Something may have begun since the last look.
+      const r = await ask<UpdateStatus>(routes.update(id));
+      if (!r.ok) return setError(r.error);
+      update.set(r.data);
+      const busy = r.data.busy ? busyText(r.data.busy) : '';
       if (busy) setAsking(busy);
       else setError((await install()) ?? '');
       return;
@@ -70,7 +85,7 @@ export function UpdateGroup(props: {
   };
 
   const version = u
-    ? updateText(info.riftd_version, u).replace(' · ', '，')
+    ? updateText(running, u).replace(' · ', '，')
     : info.service?.managed_by === 'desktop'
       ? `${info.riftd_version}，随桌面端更新`
       : info.riftd_version;

@@ -53,7 +53,7 @@ export function DeviceDetail(props: {
   const ask = useAsk();
   const [renaming, setRenaming] = useState(false);
   // Of the device it was started on: beside the list this page goes from one to the next.
-  const [update, setUpdate] = useState<{ id: string; u: Updating }>();
+  const [update, setUpdate] = useState<{ id: string; u: Updating | null }>();
   const updating = update?.id === id ? update.u : null;
   const now = useNow();
   const d = devices?.find((x) => x.info.device_id === id);

@@ -127,7 +127,7 @@ function ReadOnly({ device }: { device: string }) {
 export function DeviceSettingsPart(props: {
   d: Device;
   updating: Updating | null;
-  onUpdating(u: Updating): void;
+  onUpdating(u: Updating | null): void;
 }) {
   const { d } = props;
   const id = d.info.device_id;

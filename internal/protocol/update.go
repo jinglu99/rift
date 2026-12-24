@@ -37,6 +37,8 @@ type UpdateBusy struct {
 // UpdateStatus is the answer of GET /v1/update.
 type UpdateStatus struct {
 	State UpdateState `json:"state"`
+	// Version is the one running now.
+	Version string `json:"version,omitempty"`
 	// Latest is the newer release's version, and Size its package's size in bytes.
 	Latest string `json:"latest,omitempty"`
 	Size   int64  `json:"size,omitempty"`

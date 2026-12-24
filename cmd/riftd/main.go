@@ -76,8 +76,14 @@ var updateKey = ""
 // updateEvery shortens the time between looks at whether the device is idle, also only for integration tests.
 var updateEvery = "1m"
 
-// errRestart is how up asks to go on as the program that has just been put in this one's place.
-var errRestart = errors.New("restart into the new version")
+// restartInto is how up asks to go on as the program that has just been put in this one's place, at that path.
+type restartInto string
+
+func (p restartInto) Error() string { return "restart into " + string(p) }
+
+// closeLimit is how long up may take to close before the new program starts regardless. Closing waits for agents, and one
+// can leave a process behind that never ends; a service manager would put an end to that, but none is stopping riftd here.
+const closeLimit = 15 * time.Second
 
 func main() {
 	v, err := variant.Named(variantName)
@@ -95,8 +101,8 @@ func main() {
 	switch os.Args[1] {
 	case "up":
 		err := up(v, os.Args[2:])
-		if errors.Is(err, errRestart) {
-			err = goOnAsNew()
+		if next, ok := errors.AsType[restartInto](err); ok {
+			err = goOnAs(string(next))
 		}
 		if err != nil {
 			log.Fatal(err)
@@ -652,7 +658,14 @@ func up(v variant.Variant, args []string) error {
 		Auto: devSettings.AutoUpdate,
 		Restart: func() {
 			// Whoever asked for it over the API still gets an answer.
-			time.AfterFunc(time.Second, func() { restarting.Store(true); stop() })
+			time.AfterFunc(time.Second, func() {
+				restarting.Store(true)
+				time.AfterFunc(closeLimit, func() {
+					log.Printf("%s 内没能全部关闭，直接启动新版本", closeLimit)
+					log.Fatal(goOnAs(self))
+				})
+				stop()
+			})
 		},
 	})
 	if err != nil {
@@ -809,20 +822,16 @@ func up(v variant.Variant, args []string) error {
 	}
 	<-ctx.Done()
 	if restarting.Load() {
-		return errRestart
+		return restartInto(self)
 	}
 	return nil
 }
 
-// goOnAsNew replaces this process with the program now at its path, once up has closed everything. The service manager
-// sees neither an end nor a start, so it does not matter which one it is or how it was told to restart riftd.
-func goOnAsNew() error {
-	self, err := os.Executable()
-	if err != nil {
-		return fmt.Errorf("find my own program: %w", err)
-	}
+// goOnAs replaces this process with the program now at path. The service manager sees neither an end nor a start, so it
+// does not matter which one it is or how it was told to restart riftd.
+func goOnAs(path string) error {
 	// Only returns when it fails; the service manager then starts the new program.
-	return fmt.Errorf("start the new version: %w", syscall.Exec(self, os.Args, os.Environ()))
+	return fmt.Errorf("start the new version: %w", syscall.Exec(path, os.Args, os.Environ()))
 }
 
 // serveRemote starts discovery and the mutual-TLS-1.3 listener (tailnet + relay) for a session; every remote request goes through auth.Remote.

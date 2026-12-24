@@ -8,7 +8,8 @@ import (
 
 // Busy counts what stopping riftd now would cut off. It takes no task's lock, which may be held for a while.
 func (m *Manager) Busy(ctx context.Context) (protocol.UpdateBusy, error) {
-	var b protocol.UpdateBusy
+	// First, so that a task is counted here until it is in the list.
+	b := protocol.UpdateBusy{Tasks: int(m.making.Load())}
 	list, err := m.Tasks(ctx)
 	if err != nil {
 		return b, err

@@ -360,3 +360,19 @@ func TestDoesNotRetryAFailedInstallEveryMinute(t *testing.T) {
 	}
 	r.reaches(t, protocol.UpdateInstalling)
 }
+
+// The packages of two versions have the same file name; only the damaged one goes.
+func TestDropKeepsANewerPackage(t *testing.T) {
+	r := newRig(t, saying("0.1.5"))
+	r.download(t)
+	_, path, old, _ := r.c.Package()
+	r.release("0.1.6", []byte(saying("0.1.6")))
+	r.download(t)
+	r.c.drop(path, old)
+	if st := r.c.Status(); st.State != protocol.UpdateReady || st.Latest != "0.1.6" {
+		t.Fatalf("status = %+v", st)
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != saying("0.1.6") {
+		t.Fatalf("package = %q, %v", b, err)
+	}
+}

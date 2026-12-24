@@ -68,8 +68,12 @@ export function busyText(b: UpdateBusy): string {
     .join('，');
 }
 
-// Updating is an update this client asked for: the device goes away for a moment, which is no failure.
+// Updating is an update a device said it is at: it goes away for a moment, which is no failure.
 export type Updating = { to: string; since: number };
+
+// updatingFrom is what an answer of the device says of that; one that is not installing is not, or no longer, updating.
+export const updatingFrom = (u: UpdateStatus, now: number): Updating | null =>
+  u.state === 'installing' ? { to: u.latest ?? '', since: now } : null;
 
 export function stillUpdating(
   at: Updating | null,

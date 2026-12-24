@@ -168,6 +168,20 @@ func TestOffWithoutAnAddress(t *testing.T) {
 	}
 }
 
+// The page asking may know the device's version only as of a minute ago.
+func TestStatusNamesTheRunningVersion(t *testing.T) {
+	s := newSource(t)
+	s.release("0.1.4", []byte("x"))
+	c := s.checker(t.TempDir())
+	i := NewInstaller(InstallOptions{Checker: c})
+	for range 2 {
+		if st := i.Status(); st.Version != "0.1.4" {
+			t.Fatalf("status = %+v", st)
+		}
+		mustCheck(t, c)
+	}
+}
+
 type refuse struct{ t *testing.T }
 
 func (r refuse) RoundTrip(req *http.Request) (*http.Response, error) {

@@ -119,6 +119,12 @@ func (i *Installer) Check(ctx context.Context, download bool) error {
 }
 
 func (i *Installer) Status() protocol.UpdateStatus {
+	st := i.status()
+	st.Version = i.opt.Checker.opt.Version
+	return st
+}
+
+func (i *Installer) status() protocol.UpdateStatus {
 	st := i.opt.Checker.Status()
 	i.mu.Lock()
 	installing, failed := i.installing, i.failed
@@ -175,7 +181,7 @@ func (i *Installer) install(ctx context.Context, onlyIdle bool) error {
 	case errors.Is(err, errBusy), ctx.Err() != nil:
 		i.set(func() { i.installing = "" })
 	case errors.Is(err, ErrInvalid):
-		i.opt.Checker.drop(path)
+		i.opt.Checker.drop(path, f)
 		i.set(func() { i.installing = "" })
 	default:
 		i.set(func() { i.installing, i.failed, i.failedOn, i.failedAt = "", err, version, time.Now().Round(0) })

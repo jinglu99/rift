@@ -127,12 +127,13 @@ func (c *Checker) Package() (version, path string, f File, ok bool) {
 	return c.st.Latest, c.st.File, c.pkg, true
 }
 
-// drop throws away the package at path, which turned out to be damaged since it was downloaded.
-func (c *Checker) drop(path string) {
+// drop throws away the package at path that should have been f and turned out to be damaged since it was downloaded; not
+// a newer one that has taken its place, and its file name, in the meantime.
+func (c *Checker) drop(path string, f File) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	_ = os.Remove(path)
-	if c.st.State == protocol.UpdateReady && c.st.File == path {
+	if c.st.State == protocol.UpdateReady && c.st.File == path && c.pkg == f {
+		_ = os.Remove(path)
 		c.st = protocol.UpdateStatus{State: protocol.UpdateFailed, Latest: c.st.Latest, Size: c.st.Size, Error: ErrInvalid.Error()}
 	}
 }

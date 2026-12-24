@@ -83,6 +83,8 @@ func (m *Manager) Fork(ctx context.Context, by Creator, id string, req protocol.
 	if req.ClientMsgID == "" {
 		return protocol.Task{}, &UserError{"缺少 client_msg_id"}
 	}
+	m.making.Add(1)
+	defer m.making.Add(-1)
 	defer func() {
 		if err == nil {
 			return

@@ -110,6 +110,12 @@ describe('the rows on the device page', () => {
     );
   });
 
+  it('believes the device about its version', () => {
+    expect(
+      rows({ update: u({ state: 'current', version: '0.1.5' }) }),
+    ).toContain('后台服务 0.1.5 · 已是最新');
+  });
+
   it('cannot change the way to update before the settings are read', () => {
     expect(rows({ auto: undefined })).toMatch(/<select[^>]*disabled=""/);
   });

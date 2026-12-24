@@ -160,6 +160,8 @@ type Manager struct {
 	cloneCtx  context.Context
 	stopClone context.CancelFunc
 	cloneWG   sync.WaitGroup
+	// making counts the tasks being created or forked, which may check out a worktree first.
+	making    atomic.Int32
 	cloneSlot chan struct{}
 
 	tokMu  sync.Mutex
@@ -585,6 +587,8 @@ func (m *Manager) Create(ctx context.Context, req protocol.CreateTaskRequest) (p
 
 // CreateAs creates a task on behalf of by; a shared user may only use the directories shared with them.
 func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateTaskRequest) (protocol.Task, error) {
+	m.making.Add(1)
+	defer m.making.Add(-1)
 	prompt := strings.TrimSpace(req.Prompt)
 	switch {
 	case prompt == "" && len(req.AttachmentIDs) == 0:

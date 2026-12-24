@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -212,6 +213,44 @@ func TestRiftdUpdatesOnRequest(t *testing.T) {
 	}
 }
 
+// An agent can leave a process behind that keeps its output open, and closing the agent waits for that. Nobody is there
+// to put an end to it as a service manager would, and until the restart the device is gone from the owner's list.
+func TestRiftdRestartsThoughAnAgentLeftSomethingBehind(t *testing.T) {
+	r := installedRiftd(t, realRelease(t))
+	dir := t.TempDir()
+	fakes, _, _ := strings.Cut(strings.TrimPrefix(r.env[0], "PATH="), ":")
+	script := "#!/bin/sh\n[ \"$1\" = --version ] || sleep 300 &\nexec " + filepath.Join(fakes, "claude") + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "claude"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r.env[0] = "PATH=" + dir + ":" + strings.TrimPrefix(r.env[0], "PATH=")
+	if err := os.MkdirAll(filepath.Join(r.home(), ".rift"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(r.home(), ".rift", "device-settings.json"), []byte(`{"auto_update":false}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.start()
+	proj := t.TempDir()
+	if code := r.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: proj}, nil); code != http.StatusOK {
+		t.Fatalf("add project = %d", code)
+	}
+	var task protocol.Task
+	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: proj, Agent: protocol.AgentClaudeCode, Prompt: "你好", PermissionMode: protocol.PermissionAll, ClientMsgID: "c1"}, &task); code != http.StatusOK {
+		t.Fatalf("create = %d", code)
+	}
+	r.taskIs(task.ID, protocol.TaskIdle)
+	var st protocol.UpdateStatus
+	patiently(t, "the new release is ready", func() bool {
+		return r.answers("/v1/update", &st) && st.State == protocol.UpdateReady && st.Busy == nil
+	})
+	if code := r.do("POST", "/v1/update/install", nil, nil); code != http.StatusAccepted {
+		t.Fatalf("install = %d", code)
+	}
+	r.becomes("0.1.5")
+	r.taskIs(task.ID, protocol.TaskIdle)
+}
+
 func TestRiftdStaysWhenTheNewOneDoesNotRun(t *testing.T) {
 	r := installedRiftd(t, func(riftdBuild, ed25519.PublicKey) string { return "#!/bin/sh\nexit 1\n" })
 	r.start()
@@ -251,7 +290,7 @@ func TestRiftdDownloadsANewRelease(t *testing.T) {
 		}
 		r.start()
 		var st protocol.UpdateStatus
-		if code := r.do("POST", "/v1/update/check", nil, &st); code != http.StatusAccepted || st != (protocol.UpdateStatus{State: protocol.UpdateOff}) {
+		if code := r.do("POST", "/v1/update/check", nil, &st); code != http.StatusAccepted || st.State != protocol.UpdateOff || st.Version != "0.1.4" {
 			t.Errorf("%s: %d %+v", name, code, st)
 		}
 		if hits.Load() != 0 {

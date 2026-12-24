@@ -347,6 +347,8 @@ export type UpdateBusy = {
 
 export type UpdateStatus = {
   state: UpdateState;
+  // The one running now.
+  version?: string;
   // The newer release's version, and its package's size in bytes.
   latest?: string;
   size?: number;

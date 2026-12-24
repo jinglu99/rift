@@ -719,6 +719,37 @@ describe('a device', () => {
       expect(screen.getByText('0.1.5，已是最新')).toBeOnTheScreen();
     });
 
+    it('looks again before it decides whether to ask', async () => {
+      const f = await open((f) => {
+        update({ state: 'waiting' })(f);
+        f.reply('POST', at('nA', '/update/install'), {
+          state: 'installing',
+          latest: '0.1.5',
+        });
+      }, served('script'));
+      // A task has begun since the page last read.
+      update({ state: 'waiting', busy: { tasks: 1 } })(f);
+      await button('立即更新');
+      expect(screen.getByText('1 个任务没做完。')).toBeOnTheScreen();
+      expect(f.sent(`POST ${at('nA', '/update/install')}`)).toHaveLength(0);
+    });
+
+    it('knows of an update that was started elsewhere, and believes the device about its version', async () => {
+      const f = await open(
+        update({ state: 'installing', version: '0.1.4' }),
+        served('script'),
+      );
+      expect(screen.getByText('0.1.4，正在更新到 0.1.5')).toBeOnTheScreen();
+      await f.setDevices([served('script', '0.1.4', false)]);
+      expect(
+        screen.getByText('正在更新到 0.1.5，马上回来。'),
+      ).toBeOnTheScreen();
+      // Back, while the list of devices still has the version it had.
+      update({ state: 'current', version: '0.1.5' })(f);
+      await f.setDevices([served('script', '0.1.4')]);
+      expect(screen.getByText('0.1.5，已是最新')).toBeOnTheScreen();
+    });
+
     it('updates right away when there is nothing to cut off, and says why it could not', async () => {
       const f = await open((f) => {
         update({ state: 'waiting' })(f);

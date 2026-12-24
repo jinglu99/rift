@@ -2,6 +2,8 @@ package tasks
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -87,4 +89,44 @@ func TestBusyCountsDownloadsButNotFailedOnes(t *testing.T) {
 		<-e.m.cloneSlot
 	}
 	e.waitBusy(t, protocol.UpdateBusy{})
+}
+
+// Checking out a big repository takes a while, and the task is in no list until it is done.
+func TestBusyCountsATaskThatIsStillBeingMade(t *testing.T) {
+	e, _ := worktreeEnv(t)
+	src := e.create(t, protocol.PermissionAsk, "一")
+	e.wait(t, src.ID, protocol.TaskIdle)
+	at := e.turnEnds(t, src.ID)[0]
+	for name, begin := range map[string]func() error{
+		"created": func() error {
+			_, err := e.createIn(Creator{}, &protocol.NewWorktree{Branch: "rift/new"}, false)
+			return err
+		},
+		"forked": func() error {
+			_, err := e.m.Fork(context.Background(), Creator{}, src.ID, protocol.ForkTaskRequest{AtSeq: at, ClientMsgID: "f_busy", Worktree: &protocol.ForkWorktree{Branch: "rift/f"}})
+			return err
+		},
+	} {
+		started, goOn := filepath.Join(t.TempDir(), "started"), filepath.Join(t.TempDir(), "go")
+		hook := "#!/bin/sh\ntouch '" + started + "'\nwhile [ ! -e '" + goOn + "' ]; do sleep 0.02; done\n"
+		if err := os.WriteFile(filepath.Join(e.workdir, ".git", "hooks", "post-checkout"), []byte(hook), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() { done <- begin() }()
+		for end := time.Now().Add(30 * time.Second); !exists(t, started); time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("%s: the worktree was never begun", name)
+			}
+		}
+		got, err := e.m.Busy(context.Background())
+		writeFile(t, goOn, "")
+		if err != nil || got != (protocol.UpdateBusy{Tasks: 1}) {
+			t.Errorf("%s: busy = %+v, %v", name, got, err)
+		}
+		if err := <-done; err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		e.waitBusy(t, protocol.UpdateBusy{})
+	}
 }

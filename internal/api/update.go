@@ -43,7 +43,7 @@ func (s Services) mountUpdate(mux *http.ServeMux) {
 		// The check may not have got to saying so yet, and the last one's outcome is not this one's.
 		switch st.State {
 		case protocol.UpdateCurrent, protocol.UpdateAvailable, protocol.UpdateFailed:
-			st = protocol.UpdateStatus{State: protocol.UpdateChecking}
+			st = protocol.UpdateStatus{State: protocol.UpdateChecking, Version: st.Version}
 		}
 		reply(w, http.StatusAccepted, st, nil)
 	}))

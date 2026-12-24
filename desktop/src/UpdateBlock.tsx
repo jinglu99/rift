@@ -16,6 +16,7 @@ import {
   type UpdateAction,
   updateText,
   type Updating,
+  updatingFrom,
   wayLabel,
   ways,
 } from '../../shared/update';
@@ -39,13 +40,15 @@ export function UpdateRows(props: {
   const shown: UpdateStatus | null =
     own && props.updating ? { ...own, state: 'installing' } : own;
   const act = shown && updateAction(shown);
+  // The list of devices can be a minute behind.
+  const version = own?.version || props.version;
   return (
     <>
       <div className="gr">
         <Icon name="server" size={16} />
         <div className="pv-dev">
           <span className="pv-dn">
-            后台服务 {shown ? updateText(props.version, shown) : props.version}
+            后台服务 {shown ? updateText(version, shown) : version}
           </span>
           {props.service && (
             <span className="pv-dm">{serviceLabel(props.service)}</span>
@@ -104,7 +107,7 @@ export function UpdateBlock(props: {
   device: string;
   settings: DeviceSettings | null;
   updating: Updating | null;
-  onUpdating: (u: Updating) => void;
+  onUpdating: (u: Updating | null) => void;
   onSettings: (s: DeviceSettings) => Promise<string>;
 }) {
   const { d, device, onUpdating } = props;
@@ -113,11 +116,19 @@ export function UpdateBlock(props: {
   const [asking, setAsking] = useState('');
   const script = d.info.service?.managed_by === 'script';
 
+  const told = useCallback(
+    (u: UpdateStatus) => {
+      setUpdate(u);
+      onUpdating(updatingFrom(u, Date.now()));
+    },
+    [onUpdating],
+  );
   const read = useCallback(async () => {
     const r = await window.rift.update(device);
-    if (r.ok) setUpdate(r.data);
+    if (r.ok) told(r.data);
     else if (r.status === 404) setUpdate(null);
-  }, [device]);
+    return r;
+  }, [device, told]);
   useEffect(() => {
     if (!script) return;
     void read();
@@ -129,20 +140,23 @@ export function UpdateBlock(props: {
     setAsking('');
     setError('');
     const r = await window.rift.installUpdate(device);
-    if (r.ok) onUpdating({ to: r.data.latest ?? '', since: Date.now() });
-    else setError(r.error);
+    if (r.ok) return told(r.data);
+    setError(r.error);
     void read();
   };
   const act = async (a: UpdateAction) => {
     setError('');
     if (a === 'install') {
-      const busy = update?.busy ? busyText(update.busy) : '';
+      // Something may have begun since the last look.
+      const now = await read();
+      if (!now.ok) return setError(now.error);
+      const busy = now.data.busy ? busyText(now.data.busy) : '';
       if (busy) setAsking(busy);
       else await install();
       return;
     }
     const r = await window.rift.checkUpdate(device);
-    if (r.ok) setUpdate(r.data);
+    if (r.ok) told(r.data);
     else setError(r.error);
   };
 
@@ -155,7 +169,7 @@ export function UpdateBlock(props: {
         auto={props.settings ? autoUpdates(props.settings) : undefined}
         updating={stillUpdating(
           props.updating,
-          d.info.riftd_version,
+          update?.version ?? d.info.riftd_version,
           Date.now(),
         )}
         error={error}

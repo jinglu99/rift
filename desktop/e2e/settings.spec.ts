@@ -463,7 +463,7 @@ test('a device says what is new, how it updates, and asks before an update cuts 
   fake.update = {
     state: 'waiting',
     latest: '0.1.5',
-    busy: { tasks: 2, terminals: 1 },
+    busy: { tasks: 1 },
   };
   const form = page.getByRole('form', { name: '登录' });
   await form.getByLabel('服务端地址').fill(fakeServer);
@@ -482,6 +482,8 @@ test('a device says what is new, how it updates, and asks before an update cuts 
   await way.selectOption('手动更新');
   await expect.poll(() => fake.settings.auto_update).toBe(false);
 
+  // Asked with what the device is doing now, not when the page last looked.
+  fake.update = { ...fake.update, busy: { tasks: 2, terminals: 1 } };
   await block.getByRole('button', { name: '立即更新' }).click();
   const ask = page.getByRole('alertdialog');
   await expect(ask).toContainText('2 个任务没做完，1 个终端开着');
