@@ -198,6 +198,7 @@ test('the recent tasks show four, the others on demand, and can all be marked as
   for (const n of [1, 2, 3, 4, 5]) {
     const made = await riftdCall(socket, 'POST', '/v1/tasks', {
       agent: 'claude-code',
+      permission_mode: 'ask',
       workdir,
       prompt: `第 ${n} 个`,
       client_msg_id: `recent${n}`,
@@ -218,7 +219,7 @@ test('the recent tasks show four, the others on demand, and can all be marked as
   await expect(dots).toHaveCount(0);
 
   // The task shows twice; only the row that was asked for turns into an input.
-  await recent.getByText('第 5 个').click({ button: 'right' });
+  await recent.locator('.item').first().click({ button: 'right' });
   await taskMenu(page).getByRole('menuitem', { name: '重命名' }).click();
   await recent.getByLabel('任务名称').fill('改了名');
   await recent.getByLabel('任务名称').press('Enter');
