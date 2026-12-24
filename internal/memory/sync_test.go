@@ -273,6 +273,27 @@ func TestBothSidesTalkAtOnce(t *testing.T) {
 	}
 }
 
+func TestADeviceThatCallsIsBack(t *testing.T) {
+	ctx := context.Background()
+	l := newLan(t, "a", "b")
+	l.share("a", false, "a", "b")
+	l.settle()
+	for _, s := range l.devs {
+		s.RetryEvery = time.Hour
+	}
+	// a restarts so fast that b never sees it offline, only that it does not answer.
+	l.dead = map[string]bool{"a": true}
+	l.at("b").save("project", "只在乙上", "")
+	l.devs["b"].Sync(ctx)
+	l.dead = nil
+	l.share("a", false, "a")
+	l.devs["a"].Sync(ctx)
+	l.devs["b"].Sync(ctx)
+	l.devs["b"].Sync(ctx)
+	l.want("a", "只在乙上")
+	l.want("b", "")
+}
+
 func TestAThirdDeviceCarriesOn(t *testing.T) {
 	l := newLan(t, "a", "b", "c", "d")
 	l.share("a", false, "a", "b", "c")

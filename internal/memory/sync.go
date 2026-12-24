@@ -311,6 +311,10 @@ func (s *Service) Receive(ctx context.Context, from, fromKey string, req protoco
 	if picked && me.KeyHash != s.SelfKey() {
 		return none, errNotShared
 	}
+	// It did not answer a moment ago, but is there now: no reason to go on waiting.
+	if key := meetingKey(req.Scope, from); s.met[key].silent {
+		delete(s.met, key)
+	}
 	if !sh.active(self) {
 		if req.Group != sh.group {
 			// Whatever this device left before has nothing to do with this.
