@@ -32,13 +32,21 @@ class DeviceStream {
   }
 
   loadHistory(id: string): Promise<void> {
-    return this.cursor.loadHistory(id, async (task, since, limit) => {
+    return this.cursor.loadHistory(id, this.page());
+  }
+
+  loadEarlier(id: string, before: number): Promise<void> {
+    return this.cursor.loadEarlier(id, before, this.page());
+  }
+
+  private page() {
+    return async (task: string, before: number, limit: number) => {
       const r = await this.get<Event[] | null>(
-        routes.taskEvents(this.device, task, since, limit),
+        routes.taskEventsBefore(this.device, task, before, limit),
       );
       if (!r.ok) throw new Error(r.error);
       return r.data ?? [];
-    });
+    };
   }
 
   // start follows the device, from where it stopped when it was followed before.
@@ -131,13 +139,28 @@ export class WebEvents {
     this.parked.clear();
   }
 
-  // loadHistory loads a task's history through the stream that follows its device (decision 0095).
+  // loadHistory loads a task's latest page through the stream that follows its device (decision 0095).
   async loadHistory(device: string, id: string): Promise<Reply<null>> {
+    return this.run(device, (s) => s.loadHistory(id));
+  }
+
+  async loadEarlier(
+    device: string,
+    id: string,
+    before: number,
+  ): Promise<Reply<null>> {
+    return this.run(device, (s) => s.loadEarlier(id, before));
+  }
+
+  private async run(
+    device: string,
+    fn: (s: DeviceStream) => Promise<void>,
+  ): Promise<Reply<null>> {
     const s = this.streams.get(device);
     if (!s)
       return { ok: false, status: 0, error: '还没连上这台设备，请稍后重试' };
     try {
-      await s.loadHistory(id);
+      await fn(s);
       return { ok: true, status: 200, data: null };
     } catch (e) {
       return { ok: false, status: 0, error: (e as Error).message };

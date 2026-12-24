@@ -153,11 +153,11 @@ describe('EventStream', () => {
     ]);
   });
 
-  it("loads a task's history page by page and resumes after it", async () => {
+  it("loads a task's latest page, then older pages, and resumes after the latest", async () => {
     const socket = socketPath();
     const urls: string[] = [];
     let drop = () => {};
-    const stored = Array.from({ length: 6000 }, (_, i) => ({
+    const stored = Array.from({ length: 150 }, (_, i) => ({
       task_id: 't1',
       seq: i + 1,
       ts: '',
@@ -167,12 +167,12 @@ describe('EventStream', () => {
       const url = new URL(req.url ?? '', 'http://x');
       urls.push(req.url ?? '');
       if (url.pathname.endsWith('/v1/tasks/t1/events')) {
-        const since = Number(url.searchParams.get('since'));
+        const before = Number(url.searchParams.get('before'));
         const limit = Number(url.searchParams.get('limit'));
+        const older =
+          before > 0 ? stored.filter((e) => e.seq < before) : stored;
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify(stored.filter((e) => e.seq > since).slice(0, limit)),
-        );
+        res.end(JSON.stringify(older.slice(-limit)));
         return;
       }
       res.writeHead(200);
@@ -184,18 +184,27 @@ describe('EventStream', () => {
     await until(() => conns.includes('up'));
     await s.loadHistory('t1');
     const h = notices.find((n) => n.kind === 'history');
-    expect(h?.kind === 'history' && h.events.length).toBe(6000);
-    expect(urls).toContain(
-      '/v1/devices/nB/v1/tasks/t1/events?since=0&limit=5000',
+    expect(h?.kind === 'history' && h.events.map((e) => e.seq)).toEqual(
+      Array.from({ length: 100 }, (_, i) => i + 51),
     );
-    expect(urls).toContain(
-      '/v1/devices/nB/v1/tasks/t1/events?since=5000&limit=5000',
+    expect(h?.kind === 'history' && h.complete).toBe(false);
+    expect(urls.find((u) => u.includes('/v1/tasks/t1/events'))).toBe(
+      '/v1/devices/nB/v1/tasks/t1/events?before=0&limit=100',
     );
-    // Only once the history is there: a connection that came back earlier would not ask for what follows it.
+    await s.loadEarlier('t1', 51);
+    const older = notices.find((n) => n.kind === 'earlier');
+    expect(older?.kind === 'earlier' && older.events.map((e) => e.seq)).toEqual(
+      Array.from({ length: 50 }, (_, i) => i + 1),
+    );
+    expect(older?.kind === 'earlier' && older.complete).toBe(true);
+    expect(urls.find((u) => u.includes('before=51'))).toBe(
+      '/v1/devices/nB/v1/tasks/t1/events?before=51&limit=100',
+    );
+    // Only once the latest page is there: a connection that came back earlier would not ask for what follows it.
     drop();
     await until(() => urls.some((u) => u.includes('since=t1')));
     expect(urls.find((u) => u.includes('v1/events?'))).toBe(
-      '/v1/devices/nB/v1/events?since=t1%3A6000',
+      '/v1/devices/nB/v1/events?since=t1%3A150',
     );
   });
 

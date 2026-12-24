@@ -160,6 +160,58 @@ func TestClientEventsLeaveOutRepeatedDeltas(t *testing.T) {
 	}
 }
 
+// ClientEventsBefore takes the latest page before a seq, using the same visible-event rules as ClientEvents.
+func TestClientEventsBefore(t *testing.T) {
+	const (
+		text, think         = protocol.EventTextDelta, protocol.EventThinkingDelta
+		wholeText, wholeThk = protocol.EventAssistantText, protocol.EventThinking
+	)
+	type ev = protocol.Event
+	cases := []struct {
+		name   string
+		evs    []ev
+		before int64
+		limit  int
+		want   []int64
+	}{
+		{"latest with raw and deltas", []ev{
+			{Type: text}, {Type: protocol.EventRaw, Raw: []byte(`{"type":"system"}`)}, {Type: text}, {Type: text}, {Type: text}, {Type: text},
+		}, 0, 2, []int64{5, 6}},
+		{"before a seq excludes it", []ev{{Type: think}, {Type: think}, {Type: wholeThk}, {Type: text}, {Type: text}, {Type: wholeText}, {Type: protocol.EventTurnDone}}, 6, 2, []int64{3, 4}},
+		{"page ends at the whole reply", []ev{{Type: think}, {Type: think}, {Type: wholeThk}, {Type: text}, {Type: text}, {Type: wholeText}, {Type: protocol.EventTurnDone}}, 0, 2, []int64{6, 7}},
+		{"before the whole reply keeps only the first delta", []ev{{Type: think}, {Type: think}, {Type: wholeThk}, {Type: text}, {Type: text}, {Type: wholeText}, {Type: protocol.EventTurnDone}}, 5, 10, []int64{1, 3, 4}},
+		{"short page", []ev{{Type: protocol.EventUserMessage}, {Type: protocol.EventAssistantText}}, 0, 10, []int64{1, 2}},
+		{"empty window", []ev{{Type: protocol.EventUserMessage}, {Type: protocol.EventAssistantText}}, 1, 10, nil},
+		{"empty task", nil, 0, 10, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			s := open(t, filepath.Join(t.TempDir(), "riftd.db"))
+			if _, err := s.CreateTask(ctx, newTask("a")); err != nil {
+				t.Fatal(err)
+			}
+			for _, e := range tc.evs {
+				e.TaskID = "a"
+				if _, err := s.AppendEvent(ctx, e); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := s.ClientEventsBefore(ctx, "a", tc.before, tc.limit)
+			if err != nil {
+				t.Fatal(err)
+			}
+			seqs := []int64{}
+			for _, e := range got {
+				seqs = append(seqs, e.Seq)
+			}
+			if !slices.Equal(seqs, tc.want) {
+				t.Fatalf("got %v, want %v", seqs, tc.want)
+			}
+		})
+	}
+}
+
 func TestSeqIsPerTaskAndGapFreeUnderConcurrency(t *testing.T) {
 	ctx := context.Background()
 	s := open(t, filepath.Join(t.TempDir(), "riftd.db"))

@@ -118,6 +118,18 @@ describe('what was changed', () => {
     expect(screen.getByText('+ n399')).toBeOnTheScreen();
   });
 
+  it('loads the whole history for the review when only the latest page is loaded', async () => {
+    const edits = edit('src/old.ts', 'a', 'b');
+    const filler = Array.from({ length: 100 }, (_, i) =>
+      ev({ type: 'user_message', text: `消息 ${i}` }),
+    );
+    const f = await open([...edits, ...filler]);
+    await tool('看改动');
+    await wait();
+    expect(f.stream('nA')?.earlier).toEqual(['t1@3']);
+    expect(screen.getByText('1 个文件，+1 −1')).toBeOnTheScreen();
+  });
+
   it('says when there is nothing', async () => {
     await open([ev({ type: 'user_message', text: '看看' })]);
     await tool('看改动');

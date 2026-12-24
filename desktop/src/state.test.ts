@@ -216,6 +216,7 @@ describe('reduce', () => {
         kind: 'history',
         task_id: 't1',
         events: [1, 2, 3, 7].map(at),
+        complete: false,
         device: 'nB',
       },
     });
@@ -231,10 +232,78 @@ describe('reduce', () => {
   it('marks a task without history as loaded', () => {
     const s = reduce(initialState, {
       type: 'notice',
-      notice: { kind: 'history', task_id: 't1', events: [], device: '' },
+      notice: {
+        kind: 'history',
+        task_id: 't1',
+        events: [],
+        complete: true,
+        device: '',
+      },
     });
     expect(s.loaded.t1).toBe(true);
     expect(s.events.t1).toEqual([]);
+  });
+
+  it('prepends an older page, merges by seq, and remembers when the start is reached', () => {
+    const at = (n: number) => ({
+      task_id: 't1',
+      seq: n,
+      ts: '',
+      type: 'text_delta' as const,
+    });
+    let s = reduce(initialState, {
+      type: 'notice',
+      notice: {
+        kind: 'history',
+        task_id: 't1',
+        events: [4, 5].map(at),
+        complete: false,
+        device: '',
+      },
+    });
+    expect(s.events.t1.map((e) => e.seq)).toEqual([4, 5]);
+    expect(s.complete.t1).toBeUndefined();
+    s = reduce(s, {
+      type: 'notice',
+      notice: {
+        kind: 'earlier',
+        task_id: 't1',
+        events: [1, 2, 4].map(at),
+        complete: false,
+        device: '',
+      },
+    });
+    expect(s.events.t1.map((e) => e.seq)).toEqual([1, 2, 4, 5]);
+    expect(s.complete.t1).toBeUndefined();
+    s = reduce(s, {
+      type: 'notice',
+      notice: {
+        kind: 'earlier',
+        task_id: 't1',
+        events: [at(1)],
+        complete: true,
+        device: '',
+      },
+    });
+    expect(s.complete.t1).toBe(true);
+    s = reduce(s, { type: 'notice', notice: { kind: 'reset', device: '' } });
+    expect(s.complete.t1).toBeUndefined();
+  });
+
+  it('ignores a child event whose sub-agent call is not in the window yet', () => {
+    const child = ev('text_delta', {
+      parent_tool_use_id: 'agent1',
+      text: '子 agent 说的话',
+    });
+    const call = ev('tool_call', {
+      tool: 'Agent',
+      tool_use_id: 'agent1',
+      input: { description: '做事', prompt: '做' },
+    });
+    expect(conversation([child])).toEqual([]);
+    const items = conversation([call, child]);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ kind: 'agent', id: 'agent1' });
   });
 
   it('forgets the events of one device when its stream starts over', () => {
@@ -250,6 +319,7 @@ describe('reduce', () => {
           kind: 'history',
           task_id: 't1',
           events: [ev('user_message')],
+          complete: true,
           device,
         },
       });
@@ -407,6 +477,17 @@ describe('forked', () => {
       ev('forked', { text: '修登录' }),
     ];
     const note = { kind: 'note', text: '从「修登录」第 2 轮分叉' };
+    expect(feed(events).at(-1)).toMatchObject(note);
+    expect(conversation(events).at(-1)).toMatchObject(note);
+  });
+
+  it('uses the turn count the fork recorded even when older turns are not loaded', () => {
+    const events = [
+      ev('user_message', { text: '现在的窗口' }),
+      ev('turn_done'),
+      ev('forked', { text: '修登录', forked_turns: 5 }),
+    ];
+    const note = { kind: 'note', text: '从「修登录」第 5 轮分叉' };
     expect(feed(events).at(-1)).toMatchObject(note);
     expect(conversation(events).at(-1)).toMatchObject(note);
   });

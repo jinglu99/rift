@@ -449,6 +449,10 @@ export function createWebRift(d: WebDeps): Rift {
       events
         ? events.loadHistory(String(device), String(id))
         : { ok: false, status: 0, error: '还没连上服务端，请稍后重试' },
+    loadEarlier: async (device, id, before) =>
+      events
+        ? events.loadEarlier(String(device), String(id), Number(before))
+        : { ok: false, status: 0, error: '还没连上服务端，请稍后重试' },
     watchDevices: async (ids) => {
       watched = Array.isArray(ids) ? ids.map(String) : [];
       events?.watch(watched);

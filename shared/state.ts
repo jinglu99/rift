@@ -54,6 +54,8 @@ export type State = {
   events: Record<string, Event[]>;
   // Tasks whose stored history has been loaded; events of others are only what arrived live.
   loaded: Record<string, true>;
+  // Tasks whose earliest stored event has been loaded: no older page is left to ask for.
+  complete: Record<string, true>;
   // Tasks deleted since this client started, for one that was open at the time.
   gone: Record<string, true>;
   // Devices that have answered since this client started: what they say goes before what was last seen of them.
@@ -66,6 +68,7 @@ export const initialState: State = {
   tasks: {},
   events: {},
   loaded: {},
+  complete: {},
   gone: {},
   heard: {},
 };
@@ -101,6 +104,7 @@ function drop(s: State, keys: string[]): State {
     tasks: rest(s.tasks),
     events: rest(s.events),
     loaded: rest(s.loaded),
+    complete: rest(s.complete),
   };
 }
 
@@ -169,6 +173,7 @@ export function reduce(s: State, a: Action): State {
       ...s,
       events: without(s.events, n.device),
       loaded: without(s.loaded, n.device),
+      complete: without(s.complete, n.device),
       heard: { ...s.heard, [n.device]: true },
     };
   }
@@ -182,13 +187,20 @@ export function reduce(s: State, a: Action): State {
       ),
     );
   }
-  if (n.kind === 'history') {
+  if (n.kind === 'history' || n.kind === 'earlier') {
     const key = taskKey(n.device, n.task_id);
     if (s.gone[key]) return s;
+    let complete = s.complete;
+    if (n.complete) complete = { ...complete, [key]: true };
+    else if (complete[key]) {
+      const { [key]: _, ...rest } = complete;
+      complete = rest;
+    }
     return {
       ...s,
       events: { ...s.events, [key]: merge(n.events, s.events[key] ?? []) },
-      loaded: { ...s.loaded, [key]: true },
+      loaded: n.kind === 'history' ? { ...s.loaded, [key]: true } : s.loaded,
+      complete,
     };
   }
   const ev = n.event;
@@ -231,7 +243,7 @@ export type FeedItem =
 
 // forkedNote marks where a forked task's copied history ends; turns counts the source's turns before it.
 const forkedNote = (e: Event, turns: number) =>
-  `从「${e.text ?? ''}」第 ${turns} 轮分叉`;
+  `从「${e.text ?? ''}」第 ${e.forked_turns || turns} 轮分叉`;
 
 // feed turns the event log into what the conversation pane shows. Streaming deltas build a
 // provisional reply that the final assistant_text replaces, so replay and live look the same.
@@ -243,6 +255,7 @@ export function feed(events: Event[]): FeedItem[] {
   let turns = 0;
   const key = (e: Event) => `${e.seq}`;
   for (const e of events) {
+    if (e.parent_tool_use_id && !tools.has(e.parent_tool_use_id)) continue;
     switch (e.type) {
       case 'user_message':
         live = null;
@@ -524,6 +537,7 @@ export function conversation(events: Event[]): Block[] {
     for (const r of runs.values()) r.ended = true;
   };
   for (const e of events) {
+    if (e.parent_tool_use_id && !boxes.has(e.parent_tool_use_id)) continue;
     switch (e.type) {
       // One step at the top however often it reran; a rerun starts it over.
       case 'init_script_start':

@@ -802,6 +802,15 @@ app.whenReady().then(() => {
   ipcMain.handle('riftd:load-history', (e, device: string, id: string) =>
     hubOf(e.sender).loadHistory(String(device ?? ''), String(id ?? '')),
   );
+  ipcMain.handle(
+    'riftd:load-earlier',
+    (e, device: string, id: string, before: number) =>
+      hubOf(e.sender).loadEarlier(
+        String(device ?? ''),
+        String(id ?? ''),
+        Number(before),
+      ),
+  );
   ipcMain.handle('riftd:watch-devices', (e, ids: string[]) =>
     hubOf(e.sender).watch(Array.isArray(ids) ? ids.map(String) : []),
   );

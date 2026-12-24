@@ -812,6 +812,23 @@ describe('answering from the list', () => {
     expect(f.stream('nA')?.loads).toEqual(['t1', 't2']);
   });
 
+  it('loads older pages until a waiting request on an older page shows', async () => {
+    const filler = Array.from({ length: 100 }, (_, i) => ({
+      task_id: 't1',
+      seq: i + 3,
+      ts: '',
+      type: 'assistant_text' as const,
+      text: `答 ${i}`,
+    }));
+    const f = await openApp({
+      prep: (f) => f.history('nA', 't1', [...asked(ask), ...filler]),
+    });
+    await tell(f, 'nA', task('t1', 'waiting'));
+    await wait();
+    expect(f.stream('nA')?.earlier).toEqual(['t1@3']);
+    expect(screen.getByText('go test ./...')).toBeOnTheScreen();
+  });
+
   it('says why it cannot show a request, and gets it once the device answers again', async () => {
     const f = await openApp({
       prep: (f) => f.history('nA', 't1', new RiftError(502, '设备暂时连不上')),

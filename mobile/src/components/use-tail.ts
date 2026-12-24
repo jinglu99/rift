@@ -10,7 +10,12 @@ const end = (count: number) => Math.max(0, count - STEP);
 // useTail draws only the end of a long conversation at first, and more of it as the reader comes near the top: drawing
 // thousands of blocks takes seconds. at is the block the reader is led to, or -1; away is that they are not at the end,
 // where nothing may be taken from above them.
-export function useTail(count: number, away: boolean, at = -1) {
+export function useTail(
+  count: number,
+  away: boolean,
+  at = -1,
+  onNeedMore?: () => void,
+) {
   const [first, setFirst] = useState(() => end(count));
   let start = first;
   if (start > count) start = end(count);
@@ -21,7 +26,9 @@ export function useTail(count: number, away: boolean, at = -1) {
   const onScroll = ({
     nativeEvent: e,
   }: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (start > 0 && e.contentOffset.y < NEAR) more();
+    if (e.contentOffset.y >= NEAR) return;
+    if (start > 0) more();
+    else onNeedMore?.();
   };
   return { start, more, onScroll };
 }

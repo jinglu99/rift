@@ -27,6 +27,7 @@ export type Tasks = {
   // Loads tasks' histories through the stream of their device (decision 0095), and how that goes, by task key.
   loader: HistoryLoader;
   histories: Record<string, HistoryStatus>;
+  earlierHistories: Record<string, HistoryStatus>;
 };
 
 // The next account must not see the tasks of the one that logged out.
@@ -45,9 +46,16 @@ export function useTasks(
   // Streams of devices that went offline keep their last seq per task, to catch up when back.
   const parked = useRef(new Map<string, Stream>());
   const [histories, setHistories] = useState<Record<string, HistoryStatus>>({});
+  const [earlierHistories, setEarlierHistories] = useState<
+    Record<string, HistoryStatus>
+  >({});
   const [loader] = useState(() => {
-    const load = async (device: string, id: string): Promise<LoadResult> => {
+    const stream = (device: string) => {
       const s = streams.current.get(device);
+      return s ?? null;
+    };
+    const load = async (device: string, id: string): Promise<LoadResult> => {
+      const s = stream(device);
       if (!s) return { ok: false, error: '设备不在线，等它上线后再试' };
       try {
         await s.loadHistory(id);
@@ -56,8 +64,27 @@ export function useTasks(
         return { ok: false, error: e instanceof Error ? e.message : String(e) };
       }
     };
-    const l = new HistoryLoader(load, (key) =>
-      setHistories((h) => ({ ...h, [key]: l.status(key) })),
+    const loadEarlier = async (
+      device: string,
+      id: string,
+      before: number,
+    ): Promise<LoadResult> => {
+      const s = stream(device);
+      if (!s) return { ok: false, error: '设备不在线，等它上线后再试' };
+      try {
+        await s.loadEarlier(id, before);
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, error: e instanceof Error ? e.message : String(e) };
+      }
+    };
+    const l = new HistoryLoader(
+      load,
+      (key) => {
+        setHistories((h) => ({ ...h, [key]: l.status(key) }));
+        setEarlierHistories((h) => ({ ...h, [key]: l.earlierStatus(key) }));
+      },
+      loadEarlier,
     );
     return l;
   });
@@ -125,5 +152,5 @@ export function useTasks(
 
   const want = online ? online.split(',') : [];
   const syncing = want.filter((id) => conns[id] && conns[id] !== 'up');
-  return { state, dispatch, syncing, loader, histories };
+  return { state, dispatch, syncing, loader, histories, earlierHistories };
 }

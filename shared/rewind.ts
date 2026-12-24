@@ -37,9 +37,10 @@ const turnEnded = (e: Event) =>
 
 // rewindTargets are the seqs of the messages that opened a turn: what a task can go back to. A message sent while a
 // turn ran (a steer) is not one.
-export function rewindTargets(events: Event[]): Set<string> {
+export function rewindTargets(events: Event[], complete = true): Set<string> {
   const out = new Set<string>();
-  let open = false;
+  // A partial window may begin in the middle of a turn: its first message is not known to open one.
+  let open = !complete;
   for (const e of events) {
     if (e.parent_tool_use_id) continue;
     if (e.type === 'user_message') {

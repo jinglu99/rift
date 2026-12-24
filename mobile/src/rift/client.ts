@@ -222,12 +222,12 @@ export function httpClient(
       new EventStream({
         url: base + devicePath(device, '/v1/events'),
         secret,
-        page: async (taskId, since, limit) =>
+        page: async (taskId, before, limit) =>
           (await call<Event[] | null>(
             'GET',
             devicePath(
               device,
-              `/v1/tasks/${enc(taskId)}/events?since=${since}&limit=${limit}`,
+              `/v1/tasks/${enc(taskId)}/events?before=${before}&limit=${limit}`,
             ),
           )) ?? [],
         onNotice,

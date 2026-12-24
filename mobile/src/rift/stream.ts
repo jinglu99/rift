@@ -20,8 +20,10 @@ export type Stream = {
   start(): void;
   stop(): void;
   resume(): void;
-  // Loads a task's stored events as one history notice (decision 0095).
+  // Loads a task's latest stored page as a history notice (decision 0095).
   loadHistory(taskId: string): Promise<void>;
+  // Loads the stored page before a seq as an earlier notice.
+  loadEarlier(taskId: string, before: number): Promise<void>;
 };
 
 type Options = {
@@ -66,6 +68,10 @@ export class EventStream implements Stream {
 
   loadHistory(taskId: string): Promise<void> {
     return this.cursor.loadHistory(taskId, this.opt.page);
+  }
+
+  loadEarlier(taskId: string, before: number): Promise<void> {
+    return this.cursor.loadEarlier(taskId, before, this.opt.page);
   }
 
   stop() {

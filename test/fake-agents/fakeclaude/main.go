@@ -32,6 +32,7 @@
 //	[[thinklong]]       thinks 40 lines, one every 60ms, then replies
 //	[[thinksteps]]      thinks before each of two commands and before the reply, pausing in each thought
 //	[[steps [ms]]]      runs a few tools without asking, waits <ms> after them, then replies in Markdown
+//	[[many [n]]]        runs n tools without asking (60 by default), then replies, to fill more than one history page
 //	[[subagent]]        runs an Agent call whose sub-agent runs a command and reports back
 //	[[nested]]          runs a sub-agent that starts its own sub-agent, which fails
 //	[[image_result <kinds>]]
@@ -1079,6 +1080,15 @@ func (f *fake) turn(text string) {
 			}
 		}
 		f.reply("检查完了：\n\n- **vet** 通过\n- 测试 `go test` 通过")
+	case text == "[[many]]", strings.HasPrefix(text, "[[many "):
+		count := 60
+		if n, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(text, "[[many "), "]]")); err == nil && n > 0 {
+			count = n
+		}
+		for i := 1; i <= count; i++ {
+			f.quietTool("", "Bash", map[string]any{"command": fmt.Sprintf("echo %d", i)}, fmt.Sprintf("out %d", i))
+		}
+		f.reply("全部完成")
 	case text == "[[subagent]]":
 		agent := f.nextToolID()
 		f.emit(map[string]any{"type": "assistant", "session_id": f.session, "parent_tool_use_id": nil,

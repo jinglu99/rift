@@ -1,6 +1,10 @@
 package store
 
-import "rift/internal/protocol"
+import (
+	"slices"
+
+	"rift/internal/protocol"
+)
 
 // history collects a task's events for clients. Once the whole text of a reply or thought arrives, the deltas it was
 // streamed in are dropped except the first, whose seq is what clients know the block by.
@@ -62,5 +66,18 @@ func (h *history) events(limit int) []protocol.Event {
 		}
 		out = append(out, *ev)
 	}
+	return out
+}
+
+func (h *history) tailBefore(before int64, limit int) []protocol.Event {
+	out := []protocol.Event{}
+	for i := len(h.evs) - 1; i >= 0 && (limit <= 0 || len(out) < limit); i-- {
+		ev := h.evs[i]
+		if ev == nil || before > 0 && ev.Seq >= before {
+			continue
+		}
+		out = append(out, *ev)
+	}
+	slices.Reverse(out)
 	return out
 }

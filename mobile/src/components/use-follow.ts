@@ -17,7 +17,11 @@ import type {
 // new height, and a scroll asked for before the new height is laid out goes nowhere, so it is asked for again.
 // from says where it starts: over and done with, it is read from its beginning. news changes with what comes in, so that
 // a reader who is away can be told.
-export function useFollow(from: 'end' | 'start' = 'end', news?: unknown) {
+export function useFollow(
+  from: 'end' | 'start' = 'end',
+  news?: unknown,
+  head?: unknown,
+) {
   const ref = useRef<ComponentRef<typeof ScrollView>>(null);
   const [first] = useState(from);
   const [away, setAway] = useState(false);
@@ -68,11 +72,18 @@ export function useFollow(from: 'end' | 'start' = 'end', news?: unknown) {
     };
   }, [state]);
   const seen = useRef(news);
+  const seenHead = useRef(head);
   useEffect(() => {
+    const prepended =
+      head !== undefined &&
+      seenHead.current !== undefined &&
+      seenHead.current !== head;
+    seenHead.current = head;
     if (seen.current === news) return;
     seen.current = news;
+    if (prepended) return;
     if (away) setUnread(true);
-  }, [news, away]);
+  }, [news, away, head]);
   const latest = useCallback(() => {
     state.follow = true;
     setAway(false);

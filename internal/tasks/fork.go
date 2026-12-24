@@ -170,8 +170,17 @@ func (m *Manager) Fork(ctx context.Context, by Creator, id string, req protocol.
 		undo()
 		return abandon(err)
 	}
+	turns := 0
+	for _, ev := range visibleEvents(events) {
+		if ev.Seq > req.AtSeq {
+			break
+		}
+		if ev.Type == protocol.EventTurnDone && ev.ParentToolUseID == "" {
+			turns++
+		}
+	}
 	created, err := m.opt.Store.CreateFork(ctx, f.t, store.Fork{SourceID: src.ID, UpTo: req.AtSeq, SessionID: session,
-		At: end.AgentMsgID, Attachments: copies, Note: src.Title})
+		At: end.AgentMsgID, Attachments: copies, Note: src.Title, Turns: turns})
 	if err != nil {
 		if root, rerr := m.attachmentsRoot(); rerr == nil && len(copies) > 0 {
 			_ = os.RemoveAll(filepath.Join(root, f.t.ID))

@@ -19,6 +19,7 @@ const history = (device: string, id: string): DeviceNotice => ({
   device,
   task_id: id,
   events: [],
+  complete: true,
 });
 const run = (steps: (DeviceNotice | Action)[], from = initialState): State =>
   steps.reduce(

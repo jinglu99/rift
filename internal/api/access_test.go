@@ -196,6 +196,7 @@ func TestSharedUserAccess(t *testing.T) {
 		{"amy reads her own events", "amy", "GET", "/v1/tasks/" + amys.ID + "/events", nil, 200},
 		{"owner sees amy's task", "owner", "GET", "/v1/tasks/" + amys.ID, nil, 200},
 		{"owner reads amy's events", "owner", "GET", "/v1/tasks/" + amys.ID + "/events", nil, 403},
+		{"owner reads amy's events before", "owner", "GET", "/v1/tasks/" + amys.ID + "/events?before=0&limit=2", nil, 403},
 		{"owner writes to amy's task", "owner", "POST", "/v1/tasks/" + amys.ID + "/messages", protocol.SendMessageRequest{Text: "x", ClientMsgID: "m2"}, 403},
 		{"owner answers amy's permission", "owner", "POST", "/v1/tasks/" + amys.ID + "/permissions/r1", protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}, 403},
 		{"owner changes amy's mode", "owner", "PUT", "/v1/tasks/" + amys.ID + "/permission_mode", protocol.SetPermissionModeRequest{PermissionMode: protocol.PermissionAll}, 403},

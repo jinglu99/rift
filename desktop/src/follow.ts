@@ -26,8 +26,11 @@ export function useFollow(
   ref: RefObject<HTMLElement | null>,
   content: unknown,
   reset: unknown,
+  // Identifies what is first on screen: a page added above it must not look like new output.
+  head?: unknown,
 ) {
   const follow = useRef(true);
+  const firstHead = useRef<unknown>(head);
   // A smooth jump passes through positions away from the bottom; those must not stop following.
   const jumping = useRef(false);
   const [away, setAway] = useState(false);
@@ -38,6 +41,7 @@ export function useFollow(
       follow.current = true;
       setAway(false);
       setUnread(false);
+      firstHead.current = undefined;
       const el = ref.current;
       if (!el) return;
       jumping.current = smooth;
@@ -52,11 +56,17 @@ export function useFollow(
   useLayoutEffect(() => toBottom(), [reset, toBottom]);
 
   useLayoutEffect(() => {
+    const prepended =
+      head !== undefined &&
+      firstHead.current !== undefined &&
+      firstHead.current !== head;
+    firstHead.current = head;
+    if (prepended) return;
     const el = ref.current;
     if (!el) return;
     if (follow.current) el.scrollTop = el.scrollHeight;
     else setUnread(true);
-  }, [ref, content]);
+  }, [ref, content, head]);
 
   useEffect(() => {
     const el = ref.current;

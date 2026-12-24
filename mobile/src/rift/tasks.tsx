@@ -13,6 +13,7 @@ import { placesOf, type SameProject, sameProjects } from '@shared/sameproject';
 import { asView, type ListView, needsYou } from '@shared/sessionlist';
 import {
   type DeviceTask,
+  pendingRequests,
   resolvedText,
   taskKey,
   type State,
@@ -73,6 +74,10 @@ export type TaskStore = {
   history(device: string, taskId: string): HistoryStatus;
   openHistory(device: string, taskId: string): void;
   retryHistory(device: string, taskId: string): void;
+  // The older page above the loaded window, loaded as the reader scrolls up.
+  earlierHistory(device: string, taskId: string): HistoryStatus;
+  openEarlier(device: string, taskId: string, before: number): void;
+  retryEarlierHistory(device: string, taskId: string): void;
   decide(
     device: string,
     taskId: string,
@@ -146,10 +151,8 @@ export function TasksProvider({ children }: { children: ReactNode }) {
   const client = useRiftClient();
   const { devices: polled, error } = useDevices(client);
   const devices = useResumeGrace(polled);
-  const { state, dispatch, syncing, loader, histories } = useTasks(
-    client,
-    devices,
-  );
+  const { state, dispatch, syncing, loader, histories, earlierHistories } =
+    useTasks(client, devices);
   const {
     projects: own,
     reload: reloadProjects,
@@ -207,6 +210,29 @@ export function TasksProvider({ children }: { children: ReactNode }) {
           !!state.loaded[t.key],
         );
   }, [loader, state.tasks, state.loaded, me, deviceOnline]);
+
+  // An approval request on an older page is loaded as well, until the card can be shown.
+  useEffect(() => {
+    for (const t of Object.values(state.tasks)) {
+      if (!needsYou(t, me, deviceOnline)) continue;
+      if (!state.loaded[t.key] || state.complete[t.key]) continue;
+      const evs = state.events[t.key] ?? [];
+      if (evs.length === 0 || pendingRequests(evs).length > 0) continue;
+      loader.ensureEarlier(
+        { key: t.key, device: t.device, id: t.id },
+        evs[0].seq,
+        false,
+      );
+    }
+  }, [
+    loader,
+    state.tasks,
+    state.events,
+    state.loaded,
+    state.complete,
+    me,
+    deviceOnline,
+  ]);
   const with_ = useCallback(
     (fn: (c: NonNullable<typeof client>) => Promise<unknown>): Done =>
       client ? attempt(() => fn(client)) : Promise.resolve(noClient),
@@ -239,6 +265,22 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       },
       retryHistory: (device, taskId) =>
         loader.retry({ key: taskKey(device, taskId), device, id: taskId }),
+      earlierHistory: (device, taskId) =>
+        earlierHistories[taskKey(device, taskId)] ?? idle,
+      openEarlier: (device, taskId, before) => {
+        const key = taskKey(device, taskId);
+        loader.ensureEarlier(
+          { key, device, id: taskId },
+          before,
+          !!state.complete[key],
+        );
+      },
+      retryEarlierHistory: (device, taskId) =>
+        loader.retryEarlier({
+          key: taskKey(device, taskId),
+          device,
+          id: taskId,
+        }),
       decide: (device, taskId, requestId, req) =>
         with_((c) => c.respond(device, taskId, requestId, req)),
       send: (device, taskId, text, mode, attachments) =>
@@ -319,6 +361,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       with_,
       loader,
       histories,
+      earlierHistories,
       seen,
       see,
       dismiss,

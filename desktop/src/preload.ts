@@ -210,6 +210,8 @@ const rift: Rift = {
   },
   loadHistory: (device, id) =>
     ipcRenderer.invoke('riftd:load-history', device, id),
+  loadEarlier: (device, id, before) =>
+    ipcRenderer.invoke('riftd:load-earlier', device, id, before),
   deviceInfo: (device) => ipcRenderer.invoke('riftd:device-info', device),
   installAgent: (device, kind) =>
     ipcRenderer.invoke('riftd:install-agent', device, kind),

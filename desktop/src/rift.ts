@@ -375,8 +375,10 @@ export type Rift = {
   // closeTerminal ends the task's terminal and everything running in it.
   closeTerminal(device: string, id: string): Promise<Reply<unknown>>;
   onTerminal(handle: string, f: (ev: TerminalEvent) => void): () => void;
-  // Loads a task's stored events into the stream as one history notice (decision 0095).
+  // Loads a task's latest stored page into the stream as a history notice (decision 0095).
   loadHistory(device: string, id: string): Promise<Reply<null>>;
+  // Loads the stored page before a seq into the stream as an earlier notice.
+  loadEarlier(device: string, id: string, before: number): Promise<Reply<null>>;
   // deviceInfo reads that device's own info, newer than the device list's copy.
   deviceInfo(device: string): Promise<Reply<Info>>;
   // installAgent starts installing the agent on that device (owner only); installState reports how it is going.

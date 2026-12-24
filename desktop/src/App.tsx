@@ -534,10 +534,24 @@ export function App(props: { onAppearance: () => void }) {
       const [request] = pendingRequests(state.events[t.key] ?? []);
       return [
         t.key,
-        { request, problem: request ? '' : histories(t.key).error },
+        {
+          request,
+          problem: request
+            ? ''
+            : histories(t.key).error || histories(t.key).earlier.error,
+        },
       ];
     }),
   );
+  // An approval request on an older page is loaded as well, until the sidebar card can show it.
+  useEffect(() => {
+    for (const t of waits) {
+      if (!state.loaded[t.key] || state.complete[t.key]) continue;
+      const evs = state.events[t.key] ?? [];
+      if (evs.length === 0 || pendingRequests(evs).length > 0) continue;
+      histories(t.key).ensureEarlier(evs[0].seq, false);
+    }
+  });
   const decide: Decide = async (t, requestId, decision) => {
     const r = await window.rift.respond(t.device, t.id, requestId, {
       decision,
@@ -637,6 +651,7 @@ export function App(props: { onAppearance: () => void }) {
       agentHost={taskAgentHost(task, info, devices)}
       events={state.events[task.key] ?? []}
       history={history}
+      complete={!!state.complete[task.key]}
       connected={online}
       deviceOnline={taskOnline}
       everConnected={state.everConnected}
@@ -758,6 +773,7 @@ export function App(props: { onAppearance: () => void }) {
               bulk,
               events: state.events,
               loaded: state.loaded,
+              complete: state.complete,
               onOpenTask: select,
             }}
           />

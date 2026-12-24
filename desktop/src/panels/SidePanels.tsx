@@ -27,6 +27,10 @@ export function SidePanels(props: {
   panels: Panels;
   onChange: (f: (p: Panels) => Panels) => void;
   files: ReviewFile[];
+  // Set while the task's full history is still loading for the review panel.
+  reviewLoading?: boolean;
+  reviewError?: string;
+  onRetryReview?: () => void;
   agents: AgentEntry[];
   agentDetail: ReactNode;
   onOpenAgent: (path: string[]) => void;
@@ -188,11 +192,27 @@ export function SidePanels(props: {
       )}
       {panels.active === 'review' && (
         <div className="ppanel" role="tabpanel" aria-label="审查">
-          <ReviewPanel
-            files={props.files}
-            open={openFiles}
-            onToggle={toggleFile}
-          />
+          {props.reviewError ? (
+            <div className="insp-empty" role="alert">
+              <span className="grow">
+                没能加载全部改动：{props.reviewError}
+              </span>
+              <button className="hbtn" onClick={props.onRetryReview}>
+                重试
+              </button>
+            </div>
+          ) : props.reviewLoading ? (
+            <div className="insp-empty" role="status">
+              <span className="spin" />
+              <span>正在加载全部改动…</span>
+            </div>
+          ) : (
+            <ReviewPanel
+              files={props.files}
+              open={openFiles}
+              onToggle={toggleFile}
+            />
+          )}
         </div>
       )}
       {panels.active === 'agents' && (

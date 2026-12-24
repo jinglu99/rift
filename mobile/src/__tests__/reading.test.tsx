@@ -80,26 +80,25 @@ describe('a long conversation', () => {
       },
     });
 
-  it('is drawn from its end, and further back as the reader goes up', async () => {
-    const f = await open(long());
-    expect(screen.getByText('问 199')).toBeOnTheScreen();
-    expect(screen.queryByText('问 160')).toBeNull();
+  it('loads only the latest page at first, then older pages as the reader goes up', async () => {
+    const messages = Array.from({ length: 150 }, (_, i) =>
+      ev({ type: 'user_message', text: `问 ${i + 1}` }),
+    );
+    const f = await open(messages);
+    expect(screen.getByText('问 150')).toBeOnTheScreen();
+    expect(screen.getByText('问 51')).toBeOnTheScreen();
+    expect(screen.queryByText('问 50')).toBeNull();
+    expect(f.stream('nA')?.loads).toEqual(['t1']);
+    // Coming near the top asks the device for the next older page.
     await scroll(8400);
     await scroll(5000);
-    expect(screen.queryByText('问 160')).toBeNull();
     await scroll(500);
-    expect(screen.getByText('问 160')).toBeOnTheScreen();
-    // What comes in takes nothing away from who reads further up.
-    await more(f, ...turn('又问', '又答'));
-    expect(screen.getByText('问 160')).toBeOnTheScreen();
-    await button('看更早的内容');
-    await button('看更早的内容');
-    expect(screen.getByText('问 80')).toBeOnTheScreen();
-    // Back at the end only that is left.
-    await scroll(8400);
     await wait();
-    expect(screen.queryByText('问 80')).toBeNull();
-    expect(screen.getByText('又答')).toBeOnTheScreen();
+    expect(f.stream('nA')?.earlier).toEqual(['t1@51']);
+    expect(screen.getByText('问 1')).toBeOnTheScreen();
+    // What comes in takes nothing away from who reads further up.
+    await more(f, ev({ type: 'user_message', text: '又问' }));
+    expect(screen.getByText('问 1')).toBeOnTheScreen();
   });
 
   it('starts further back when the reader is led there', async () => {

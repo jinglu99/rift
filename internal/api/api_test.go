@@ -308,6 +308,63 @@ func TestTaskEndpoints(t *testing.T) {
 	}
 }
 
+func TestTaskEventsBefore(t *testing.T) {
+	e := setup(t)
+	task := e.create(t, "你好", "c1")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	var all []protocol.Event
+	e.do(t, "GET", "/v1/tasks/"+task.ID+"/events", nil, &all)
+	if len(all) < 3 {
+		t.Fatalf("task events too few: %d", len(all))
+	}
+	var tail []protocol.Event
+	if code := e.do(t, "GET", "/v1/tasks/"+task.ID+"/events?before=0&limit=2", nil, &tail); code != 200 {
+		t.Fatalf("latest page status %d", code)
+	}
+	if len(tail) != 2 || tail[0].Seq != all[len(all)-2].Seq || tail[1].Seq != all[len(all)-1].Seq {
+		t.Fatalf("latest page seqs %v, all ends %v", seqs(tail), seqs(all[len(all)-2:]))
+	}
+	before := all[len(all)-2].Seq
+	var older []protocol.Event
+	if code := e.do(t, "GET", fmt.Sprintf("/v1/tasks/%s/events?before=%d&limit=100", task.ID, before), nil, &older); code != 200 {
+		t.Fatalf("older page status %d", code)
+	}
+	want := []int64{}
+	for _, ev := range all {
+		if ev.Seq < before {
+			want = append(want, ev.Seq)
+		}
+	}
+	if !slices.Equal(seqs(older), want) {
+		t.Fatalf("older page %v, want %v", seqs(older), want)
+	}
+	for _, c := range []struct {
+		name, query string
+		want        int
+		errText     string
+	}{
+		{"since and before", "?since=1&before=0&limit=2", 400, "before"},
+		{"zero limit", "?before=0&limit=0", 400, "limit"},
+		{"negative limit", "?before=0&limit=-1", 400, "limit"},
+		{"bad before", "?before=abc&limit=2", 400, "before"},
+		{"negative before", "?before=-1&limit=2", 400, "before"},
+		{"empty before", "?before=&limit=2", 400, "before"},
+	} {
+		var got map[string]string
+		if code := e.do(t, "GET", "/v1/tasks/"+task.ID+"/events"+c.query, nil, &got); code != c.want || !strings.Contains(got["error"], c.errText) {
+			t.Fatalf("%s: status %d body %v", c.name, code, got)
+		}
+	}
+}
+
+func seqs(evs []protocol.Event) []int64 {
+	out := make([]int64, len(evs))
+	for i, ev := range evs {
+		out[i] = ev.Seq
+	}
+	return out
+}
+
 func TestWorkdirEndpoints(t *testing.T) {
 	e := setup(t)
 	extra := t.TempDir()

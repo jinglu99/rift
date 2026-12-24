@@ -3,8 +3,10 @@ import type { Event, Task } from './types';
 export type Notice =
   | { kind: 'task'; task: Task }
   | { kind: 'event'; event: Event }
-  // A task's stored history, loaded when it is opened (decision 0095).
-  | { kind: 'history'; task_id: string; events: Event[] }
+  // The latest page of a task's stored history, loaded when it is opened (decision 0095).
+  | { kind: 'history'; task_id: string; events: Event[]; complete: boolean }
+  // An older page of a task's stored history, loaded as the reader scrolls up.
+  | { kind: 'earlier'; task_id: string; events: Event[]; complete: boolean }
   // The stream starts over from nothing, so the events held so far may have gaps.
   | { kind: 'reset' }
   // Every task there is has been listed since connecting: one held but not named here was deleted while away.

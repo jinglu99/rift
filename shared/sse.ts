@@ -1,20 +1,21 @@
 import type { Notice } from './notice';
 import type { Event, Task, TaskRemoved } from './types';
 
-// Page fetches a task's stored events after since, at most limit of them (GET /v1/tasks/{id}/events).
+// Page fetches up to limit client-visible events before before, or the latest page when before is 0
+// (GET /v1/tasks/{id}/events?before=&limit=).
 export type Page = (
   taskId: string,
-  since: number,
+  before: number,
   limit: number,
 ) => Promise<Event[]>;
 
-// Large, as every page is another round trip to the device.
-const pageSize = 5000;
+// Enough for a few screens, small enough that opening a long task does not wait for its whole history.
+export const pageSize = 100;
 const loadTries = 3;
 
 // Decodes riftd's /v1/events SSE and remembers the last seq forwarded per task, so a client that
 // reconnects with since() sees every event exactly once. The stream carries no history: a task's
-// is loaded with loadHistory when it is opened (decision 0095).
+// latest page is loaded with loadHistory when it is opened, older pages with loadEarlier.
 export class EventCursor {
   private seqs = new Map<string, number>();
   private buf = '';
@@ -49,25 +50,55 @@ export class EventCursor {
     this.fresh = true;
   }
 
-  // loadHistory fetches a task's whole history and has the next connection resume after it. A
+  // loadHistory fetches a task's latest page and has the next connection resume after it. A
   // reconnect during the fetch may have skipped this task's events, so the fetch starts again.
   async loadHistory(taskId: string, page: Page, size = pageSize) {
+    const events = await this.page(taskId, 0, page, size, '没能加载完任务记录');
+    const last = events.length ? events[events.length - 1].seq : 0;
+    if (last > (this.seqs.get(taskId) ?? 0)) this.seqs.set(taskId, last);
+    this.onNotice({
+      kind: 'history',
+      task_id: taskId,
+      events,
+      complete: events.length < size,
+    });
+  }
+
+  // loadEarlier fetches the page before a seq. It does not move the resume cursor.
+  async loadEarlier(
+    taskId: string,
+    before: number,
+    page: Page,
+    size = pageSize,
+  ) {
+    const events = await this.page(
+      taskId,
+      before,
+      page,
+      size,
+      '没能加载更早的记录',
+    );
+    this.onNotice({
+      kind: 'earlier',
+      task_id: taskId,
+      events,
+      complete: events.length < size,
+    });
+  }
+
+  private async page(
+    taskId: string,
+    before: number,
+    page: Page,
+    size: number,
+    why: string,
+  ): Promise<Event[]> {
     for (let i = 0; i < loadTries; i++) {
       const generation = this.generation;
-      const events: Event[] = [];
-      for (let since = 0; ; ) {
-        const got = await page(taskId, since, size);
-        events.push(...got);
-        if (got.length < size) break;
-        since = got[got.length - 1].seq;
-      }
-      if (generation !== this.generation) continue;
-      const last = events.length ? events[events.length - 1].seq : 0;
-      if (last > (this.seqs.get(taskId) ?? 0)) this.seqs.set(taskId, last);
-      this.onNotice({ kind: 'history', task_id: taskId, events });
-      return;
+      const got = await page(taskId, before, size);
+      if (generation === this.generation) return got;
     }
-    throw new Error('连接一直在断开重连，没能加载完任务记录，请重试');
+    throw new Error(`连接一直在断开重连，${why}，请重试`);
   }
 
   feed(chunk: string) {

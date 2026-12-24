@@ -206,6 +206,8 @@ type Event struct {
 	QueuePaused bool            `json:"queue_paused,omitempty"`
 	// Attachments carries lightweight metadata on user_message, init_script_start and tool_result events.
 	Attachments []AttachmentRef `json:"attachments,omitempty"`
+	// ForkedTurns is the number of source turns before a fork; absent on forks made before it existed.
+	ForkedTurns int `json:"forked_turns,omitempty"`
 	// Images hands a tool result's images from the agent adapter to the task manager, which stores
 	// them as attachments; never serialized (decision 0065).
 	Images []InlineImage `json:"-"`

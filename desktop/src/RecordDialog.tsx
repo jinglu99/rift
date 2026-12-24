@@ -11,7 +11,7 @@ import {
 import type { AttachmentRef, Event } from '../../shared/types';
 import { AttachmentLightbox } from './AttachmentViews';
 import { useFollow } from './follow';
-import { useHistory } from './history';
+import { useEarlierFeed, useHistory } from './history';
 import { Icon } from './Icon';
 import { MdImages } from './Markdown';
 import { findAgent } from './panels/agents';
@@ -24,6 +24,7 @@ import {
   Thinking,
   ToLatest,
   LoadingHistory,
+  EarlierRow,
   useTaskImages,
 } from './TaskView';
 
@@ -36,6 +37,7 @@ export function RecordDialog(props: {
   task: DeviceTask | undefined;
   events: Event[] | undefined;
   loaded: boolean;
+  complete: boolean;
   online: boolean;
   // '' when there is only one.
   deviceName: string;
@@ -111,6 +113,7 @@ export function RecordDialog(props: {
               task={task}
               events={props.events ?? noEvents}
               loaded={props.loaded}
+              complete={props.complete}
               online={props.online}
               onImage={setImage}
             />
@@ -143,11 +146,13 @@ function Record(props: {
   task: DeviceTask;
   events: Event[];
   loaded: boolean;
+  complete: boolean;
   online: boolean;
   onImage: (att: AttachmentRef) => void;
 }) {
-  const { task, events, onImage } = props;
+  const { task, events, complete, onImage } = props;
   const history = useHistory(props.online ? task : undefined, props.loaded);
+  const historyReady = !history.loading && !history.error;
   const items = useMemo(() => conversation(events), [events]);
   const turns = useMemo(() => turnTimes(events), [events]);
   const ends = useMemo(() => turnEnds(items, turns.ended), [items, turns]);
@@ -165,7 +170,15 @@ function Record(props: {
   const [path, setPath] = useState<string[]>([]);
   const agent = findAgent(items, path);
   const feed = useRef<HTMLDivElement>(null);
-  const follow = useFollow(feed, items, task.key);
+  const follow = useFollow(feed, items, task.key, items[0]?.key);
+  const earlier = useEarlierFeed({
+    history,
+    events,
+    complete,
+    ready: historyReady,
+    feed,
+    reset: task.key,
+  });
   // So the arrow and page keys scroll it at once.
   useEffect(() => feed.current?.focus({ preventScroll: true }), []);
   return (
@@ -207,6 +220,7 @@ function Record(props: {
           style={agent ? { display: 'none' } : undefined}
         >
           <div className="col">
+            <EarlierRow state={earlier} />
             <Blocks
               items={items}
               workdir={task.workdir}

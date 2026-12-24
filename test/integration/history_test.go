@@ -62,6 +62,28 @@ func TestEventStreamLeavesHistoryToPaging(t *testing.T) {
 		}
 	}
 
+	// The latest page and older pages before its first seq put the same events back together.
+	var backward []protocol.Event
+	for before := int64(0); ; {
+		var page []protocol.Event
+		if code := r.do("GET", fmt.Sprintf("/v1/tasks/%s/events?before=%d&limit=3", task.ID, before), nil, &page); code != 200 {
+			t.Fatalf("page before %d: %d", before, code)
+		}
+		backward = append(page, backward...)
+		if len(page) < 3 {
+			break
+		}
+		before = page[0].Seq
+	}
+	if len(backward) != len(all) {
+		t.Fatalf("backward paged %d, whole %d", len(backward), len(all))
+	}
+	for i, ev := range backward {
+		if ev.Seq != all[i].Seq || ev.Type == protocol.EventRaw {
+			t.Fatalf("backward event %d = %+v, want seq %d and no raw", i, ev, all[i].Seq)
+		}
+	}
+
 	mid := all[len(all)/2].Seq
 	resumed := streamFor(t, r, fmt.Sprintf("/v1/events?since=%s:%d", task.ID, mid), time.Second)
 	if want := strings.Count(resumed, "event: event"); want != len(all)-len(all)/2-1 {

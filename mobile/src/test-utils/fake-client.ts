@@ -1,5 +1,6 @@
 import type { Connection, Notice } from '@shared/notice';
 import type { Route } from '@shared/routes';
+import { EventCursor, type Page } from '@shared/sse';
 import type { Socket } from '@shared/terminal';
 import type {
   AccessibleDevice,
@@ -33,6 +34,8 @@ type Handlers = {
   resumed: number;
   // Tasks whose history was asked for, in order.
   loads: string[];
+  // Older pages asked for, as "id@before".
+  earlier: string[];
 };
 
 const blankTask: Task = {
@@ -87,8 +90,17 @@ export function fakeClient(devices: () => Promise<Device[]>) {
           running: false,
           resumed: 0,
           loads: [],
+          earlier: [],
         };
         streams.set(device, h);
+        const cursor = new EventCursor(onNotice);
+        const page: Page = async (task, before, limit) => {
+          const got = histories.get(`${device}/${task}`);
+          if (got instanceof Error) throw got;
+          const all = got ?? [];
+          const older = before > 0 ? all.filter((e) => e.seq < before) : all;
+          return older.slice(-limit);
+        };
         return {
           start: () => {
             h.running = true;
@@ -102,9 +114,11 @@ export function fakeClient(devices: () => Promise<Device[]>) {
           },
           loadHistory: async (id: string) => {
             h.loads.push(id);
-            const got = histories.get(`${device}/${id}`);
-            if (got instanceof Error) throw got;
-            onNotice({ kind: 'history', task_id: id, events: got ?? [] });
+            await cursor.loadHistory(id, page);
+          },
+          loadEarlier: async (id: string, before: number) => {
+            h.earlier.push(`${id}@${before}`);
+            await cursor.loadEarlier(id, before, page);
           },
         };
       },

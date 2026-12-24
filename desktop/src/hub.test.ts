@@ -10,6 +10,7 @@ function rig() {
       emit: (n: Notice) => void;
       conn: (c: Connection) => void;
       loads: string[];
+      earlier: string[];
       fresh: number;
     }
   >();
@@ -24,6 +25,7 @@ function rig() {
         emit: onNotice,
         conn: onConnection,
         loads: [] as string[],
+        earlier: [] as string[],
         fresh: 0,
       };
       streams.set(device, s);
@@ -37,6 +39,10 @@ function rig() {
         loadHistory: async (id: string) => {
           if (id === 'broken') throw new Error('设备不在线');
           s.loads.push(id);
+        },
+        loadEarlier: async (id: string, before: number) => {
+          if (id === 'broken') throw new Error('设备不在线');
+          s.earlier.push(`${id}@${before}`);
         },
       };
     },
@@ -103,6 +109,22 @@ describe('StreamHub', () => {
     expect(await hub.loadHistory('nB', 'broken')).toMatchObject({
       ok: false,
       error: '设备不在线',
+    });
+  });
+
+  it("loads an earlier page through its device's stream", async () => {
+    const { hub, streams } = rig();
+    hub.watch(['nB']);
+    hub.start();
+    expect(await hub.loadEarlier('nB', 't1', 51)).toMatchObject({ ok: true });
+    expect(streams.get('nB')!.earlier).toEqual(['t1@51']);
+    expect(await hub.loadEarlier('nB', 'broken', 51)).toMatchObject({
+      ok: false,
+      error: '设备不在线',
+    });
+    expect(await hub.loadEarlier('nX', 't1', 51)).toMatchObject({
+      ok: false,
+      error: '还没连上这台设备，请稍后重试',
     });
   });
 

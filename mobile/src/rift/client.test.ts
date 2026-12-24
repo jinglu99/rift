@@ -165,12 +165,22 @@ describe('httpClient', () => {
       )
       .loadHistory('t 1');
     expect(f.mock.calls[0][0]).toBe(
-      'http://x/v1/devices/n%2FA/v1/tasks/t%201/events?since=0&limit=5000',
+      'http://x/v1/devices/n%2FA/v1/tasks/t%201/events?before=0&limit=100',
     );
     expect(f.mock.calls[0][1]).toMatchObject({
       method: 'GET',
       headers: { Authorization: 'Local s' },
     });
+    await c
+      .events(
+        'n/A',
+        () => {},
+        () => {},
+      )
+      .loadEarlier('t 1', 42);
+    expect(f.mock.calls[1][0]).toBe(
+      'http://x/v1/devices/n%2FA/v1/tasks/t%201/events?before=42&limit=100',
+    );
     const denied = httpClient(
       'http://x',
       's',

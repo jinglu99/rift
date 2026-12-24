@@ -116,6 +116,29 @@ test('new task waits for approval, ⌘↵ approves, and it finishes', async () =
   await expect(page.getByText('ok: go test ./...')).toBeVisible();
 });
 
+test('a long conversation loads its latest page first and older pages on demand', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '[[many 60]]');
+  await expect(page.getByText('全部完成')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.side-list .ic.done')).toHaveCount(1);
+  await reloadToTasks(page);
+  await taskGroup(page, 'proj').getByText('[[many 60]]').click();
+  const feed = page.locator('.feed');
+  await expect(feed.getByText('全部完成')).toBeVisible();
+  // The prompt is older than the latest page, so it is not loaded until the reader asks for more.
+  await expect(feed.getByText('[[many 60]]')).toHaveCount(0);
+  await expect(
+    feed.getByRole('button', { name: '加载更早的消息' }),
+  ).toBeVisible();
+  // Scrolling to the top asks for the older page.
+  await feed.evaluate((el) => {
+    el.scrollTop = 0;
+    el.dispatchEvent(new Event('scroll'));
+  });
+  await expect(feed.getByText('[[many 60]]')).toBeVisible();
+});
+
 test('new tasks default to 自动: reading a file goes through, a command still asks', async () => {
   rig = await launch();
   const { page } = rig;

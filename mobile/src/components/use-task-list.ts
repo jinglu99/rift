@@ -30,7 +30,7 @@ export function useTaskList(p: {
   const { expanded = nothing } = p;
   const store = useTaskStore();
   const { state, decide, me, order, deviceName, deviceOnline, same } = store;
-  const { view, history, seen } = store;
+  const { view, history, earlierHistory, seen } = store;
   const hidden = hiddenProjects.useAll();
   const now = useNow();
   const openMenu = useTaskMenu();
@@ -113,8 +113,12 @@ export function useTaskList(p: {
       .filter(Boolean)
       .join('和'),
   };
-  const problem = (t: DeviceTask) =>
-    asks.has(t.key) ? history(t.device, t.id).error : '';
+  const problem = (t: DeviceTask) => {
+    if (!asks.has(t.key)) return '';
+    return (
+      history(t.device, t.id).error || earlierHistory(t.device, t.id).error
+    );
+  };
   return {
     list,
     top,

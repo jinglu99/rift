@@ -849,6 +849,17 @@ button.sec:hover {
   color: var(--color-ink);
   font-weight: 600;
 }
+.earlier {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font: 400 12.5px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.earlier.meta {
+  padding: 4px 0;
+}
 .feed {
   flex: 1;
   overflow-y: auto;

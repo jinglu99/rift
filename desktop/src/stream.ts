@@ -57,11 +57,20 @@ export class EventStream {
     return this.cursor.since();
   }
 
-  // loadHistory fetches a task's stored events and hands them on as one history notice.
+  // loadHistory fetches a task's latest page and hands it on as a history notice.
   loadHistory(taskId: string): Promise<void> {
+    return this.cursor.loadHistory(taskId, this.page());
+  }
+
+  // loadEarlier fetches the page before a seq and hands it on as an earlier notice.
+  loadEarlier(taskId: string, before: number): Promise<void> {
+    return this.cursor.loadEarlier(taskId, before, this.page());
+  }
+
+  private page() {
     const device = this.opt.device ?? '';
-    return this.cursor.loadHistory(taskId, async (id, since, limit) => {
-      const r = routes.taskEvents(device, id, since, limit);
+    return async (id: string, before: number, limit: number) => {
+      const r = routes.taskEventsBefore(device, id, before, limit);
       const res = await riftdRequest<Event[] | null>(
         r.method,
         r.path,
@@ -70,7 +79,7 @@ export class EventStream {
       );
       if (!res.ok) throw new Error(res.error);
       return res.data ?? [];
-    });
+    };
   }
 
   private connect() {

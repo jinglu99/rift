@@ -69,7 +69,7 @@ func TestForkCopiesHistoryAndResumesAtTheTurn(t *testing.T) {
 		t.Fatalf("fork = %+v", f)
 	}
 	srcEvents, forkEvents := e.events(t, src.ID), e.events(t, f.ID)
-	if len(forkEvents) == 0 || forkEvents[len(forkEvents)-1].Type != protocol.EventForked || forkEvents[len(forkEvents)-1].Text != "一" {
+	if len(forkEvents) == 0 || forkEvents[len(forkEvents)-1].Type != protocol.EventForked || forkEvents[len(forkEvents)-1].Text != "一" || forkEvents[len(forkEvents)-1].ForkedTurns != 2 {
 		t.Fatalf("fork events end with %+v", forkEvents[len(forkEvents)-1])
 	}
 	for i, ev := range forkEvents[:len(forkEvents)-1] {

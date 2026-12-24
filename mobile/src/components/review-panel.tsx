@@ -1,6 +1,6 @@
 import { type ReviewFile, reviewFiles } from '@shared/review';
 import { taskKey } from '@shared/state';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
@@ -28,13 +28,43 @@ export function ReviewPanel(props: {
 }) {
   const c = usePalette();
   const { device, id } = props;
-  const { state, history } = useTaskStore();
+  const {
+    state,
+    history,
+    earlierHistory,
+    openHistory,
+    retryHistory,
+    openEarlier,
+    retryEarlierHistory,
+  } = useTaskStore();
   const key = taskKey(device, id);
   const events = state.events[key];
   const workdir = state.tasks[key]?.workdir ?? '';
+  const complete = !!state.complete[key];
+  const earlier = earlierHistory(device, id);
+  const loading = history(device, id);
+  // The review needs the whole history: load what is left before showing the files.
+  useEffect(() => {
+    if (key === '') return;
+    if (!state.loaded[key]) {
+      openHistory(device, id);
+      return;
+    }
+    if (complete || (events?.length ?? 0) === 0) return;
+    openEarlier(device, id, events![0].seq);
+  }, [
+    key,
+    complete,
+    state.loaded,
+    events,
+    openHistory,
+    openEarlier,
+    device,
+    id,
+  ]);
   const files = useMemo(
-    () => reviewFiles(events ?? [], workdir),
-    [events, workdir],
+    () => (complete ? reviewFiles(events ?? [], workdir) : []),
+    [events, workdir, complete],
   );
   const [open, setOpen] = useState<ReadonlySet<string>>(
     () => new Set(props.file ? [props.file] : []),
@@ -59,11 +89,39 @@ export function ReviewPanel(props: {
         keyExtractor={(f) => f.path}
         contentContainerStyle={styles.body}
         ListEmptyComponent={
-          <Text style={[styles.p, { color: c.textTertiary }]}>
-            {history(device, id).loading
-              ? '正在加载对话记录…'
-              : '这个任务还没有改动文件。'}
-          </Text>
+          loading.error !== '' ? (
+            <View style={styles.failed}>
+              <Text
+                accessibilityRole="alert"
+                style={[styles.p, styles.grow, { color: c.textError }]}
+              >
+                没能加载对话记录：{loading.error}
+              </Text>
+              <TextButton
+                label="重试"
+                onPress={() => retryHistory(device, id)}
+              />
+            </View>
+          ) : earlier.error !== '' ? (
+            <View style={styles.failed}>
+              <Text
+                accessibilityRole="alert"
+                style={[styles.p, styles.grow, { color: c.textError }]}
+              >
+                没能加载全部改动：{earlier.error}
+              </Text>
+              <TextButton
+                label="重试"
+                onPress={() => retryEarlierHistory(device, id)}
+              />
+            </View>
+          ) : (
+            <Text style={[styles.p, { color: c.textTertiary }]}>
+              {loading.loading || !complete
+                ? '正在加载全部改动…'
+                : '这个任务还没有改动文件。'}
+            </Text>
+          )
         }
         renderItem={({ item }) => (
           <Changed
@@ -184,6 +242,8 @@ function Changed(props: { file: ReviewFile; open: boolean; onToggle(): void }) {
 const styles = StyleSheet.create({
   body: { paddingHorizontal: 20, paddingBottom: space.xl },
   p: { fontSize: 15, lineHeight: 22, paddingVertical: space.sm },
+  failed: { flexDirection: 'row', alignItems: 'center' },
+  grow: { flex: 1 },
   head: {
     flexDirection: 'row',
     alignItems: 'center',

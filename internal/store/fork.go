@@ -23,6 +23,8 @@ type Fork struct {
 	Attachments map[string]string
 	// Note is the text of the forked event that closes the copied history.
 	Note string
+	// Turns is the number of source turns before the fork, recorded on the forked event.
+	Turns int
 }
 
 // CreateFork inserts t with a copy of the source's events up to f.UpTo, its attachment records under
@@ -76,7 +78,7 @@ func (s *Store) CreateFork(ctx context.Context, t protocol.Task, f Fork) (protoc
 			return protocol.Task{}, fmt.Errorf("copy attachment %s: %w", old, ErrNotFound)
 		}
 	}
-	mark := protocol.Event{TaskID: t.ID, Seq: f.UpTo + 1, TS: s.stamp(), Type: protocol.EventForked, Text: f.Note}
+	mark := protocol.Event{TaskID: t.ID, Seq: f.UpTo + 1, TS: s.stamp(), Type: protocol.EventForked, Text: f.Note, ForkedTurns: f.Turns}
 	if err := insertEvent(ctx, tx, mark); err != nil {
 		return protocol.Task{}, err
 	}

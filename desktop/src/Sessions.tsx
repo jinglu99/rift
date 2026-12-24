@@ -74,6 +74,7 @@ export type SessionsProps = {
   bulk: Bulk;
   events: Record<string, Event[]>;
   loaded: Record<string, true>;
+  complete: Record<string, true>;
   onOpenTask: (key: string) => void;
 };
 
@@ -294,6 +295,7 @@ export function SessionsPage(props: SessionsProps) {
           task={record}
           events={props.events[reading]}
           loaded={!!props.loaded[reading]}
+          complete={!!props.complete[reading]}
           online={!!record && deviceOnline(record.device)}
           deviceName={record && manyDevices ? deviceName(record.device) : ''}
           project={record ? projectOf(record, same).name : ''}

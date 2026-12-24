@@ -319,8 +319,29 @@ func (s Services) mount(mux *http.ServeMux) {
 		reply(w, http.StatusOK, t, err)
 	}))
 	mux.HandleFunc("GET /v1/tasks/{id}/events", s.task(true, func(w http.ResponseWriter, r *http.Request) {
-		since, err1 := intParam(r, "since")
+		q := r.URL.Query()
 		limit, err2 := intParam(r, "limit")
+		if q.Has("before") {
+			if q.Has("since") {
+				writeError(w, http.StatusBadRequest, "since 和 before 不能同时使用")
+				return
+			}
+			before, err1 := strconv.ParseInt(q.Get("before"), 10, 64)
+			if err1 != nil || before < 0 {
+				writeError(w, http.StatusBadRequest, "before 必须是非负整数")
+				return
+			}
+			if err2 != nil || limit <= 0 {
+				writeError(w, http.StatusBadRequest, "使用 before 时 limit 必须是正整数")
+				return
+			}
+			evs, err := s.Tasks.EventsBefore(r.Context(), r.PathValue("id"), before, int(limit))
+			w, done := compressed(w, r)
+			defer done()
+			reply(w, http.StatusOK, evs, err)
+			return
+		}
+		since, err1 := intParam(r, "since")
 		if err := errors.Join(err1, err2); err != nil {
 			writeError(w, http.StatusBadRequest, "since 和 limit 必须是非负整数")
 			return

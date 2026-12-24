@@ -106,7 +106,7 @@ import { ForkDialog } from './ForkDialog';
 import { RewindDialog, type RewindKind } from './RewindDialog';
 import { hiddenSeqs, rewindTargets, visibleEvents } from '../../shared/rewind';
 import { reviewFiles } from '../../shared/review';
-import type { TaskHistory } from './history';
+import { type EarlierFeed, type TaskHistory, useEarlierFeed } from './history';
 import {
   type AgentCard,
   awaitingReply,
@@ -1166,6 +1166,37 @@ export function LoadingHistory() {
   );
 }
 
+// EarlierRow sits at the top of the feed: loading older pages, why that failed, or that the start is reached.
+export function EarlierRow(props: { state: EarlierFeed }) {
+  const e = props.state;
+  if (e.error)
+    return (
+      <div className="earlier" role="alert">
+        <span className="grow">没能加载更早的消息：{e.error}</span>
+        <button className="hbtn" onClick={e.retry}>
+          重试
+        </button>
+      </div>
+    );
+  if (e.loading)
+    return (
+      <div className="earlier" role="status">
+        <span className="spin" />
+        <span>正在加载更早的消息…</span>
+      </div>
+    );
+  if (e.canLoad)
+    return (
+      <div className="earlier">
+        <button className="hbtn" onClick={e.load}>
+          加载更早的消息
+        </button>
+      </div>
+    );
+  if (e.done) return <div className="earlier meta">已加载全部对话</div>;
+  return null;
+}
+
 export function TaskView(props: {
   task: DeviceTask;
   // Name of the device running the task; '本机' for this one.
@@ -1174,6 +1205,8 @@ export function TaskView(props: {
   agentHost: { name: string; info: Info | null; remote: boolean };
   events: Event[];
   history: TaskHistory;
+  // Whether the earliest stored event is already loaded: no older page is left to ask for.
+  complete: boolean;
   // Whether riftd answers (rift-server on the web), and whether the task's device is reachable through it.
   connected: boolean;
   deviceOnline: boolean;
@@ -1201,8 +1234,9 @@ export function TaskView(props: {
   // onNewTask opens a new task with a model this one cannot switch to, carrying what was typed.
   onNewTask: (pick: ModelPick, prompt: string) => void;
 }) {
-  const { task, events } = props;
+  const { task, events, complete } = props;
   const online = props.connected && props.deviceOnline;
+  const historyReady = !props.history.loading && !props.history.error;
   const models = modelsOf(props.agentHost.info, task.agent);
   const { text: modelText } = listModels(models, task.model || undefined);
   const [providers, setProviders] = useState<ProvidersView | null>(null);
@@ -1239,8 +1273,8 @@ export function TaskView(props: {
   );
   const hidden = useMemo(() => hiddenSeqs(events), [events]);
   const rewindable = useMemo(
-    () => rewindTargets(visibleEvents(events)),
-    [events],
+    () => rewindTargets(visibleEvents(events), complete),
+    [events, complete],
   );
   const items = useMemo(() => conversation(visible), [visible]);
   const turns = useMemo(() => turnTimes(visible), [visible]);
@@ -1258,13 +1292,18 @@ export function TaskView(props: {
   const pending = useMemo(() => pendingRequests(events), [events]);
   const queue = useMemo(() => queueOf(events), [events]);
   const files = useMemo(
-    () => reviewFiles(events, task.workdir),
-    [events, task.workdir],
+    () => (complete ? reviewFiles(events, task.workdir) : []),
+    [events, task.workdir, complete],
   );
   const agents = useMemo(() => agentList(items), [items]);
   const background = useMemo(() => backgroundList(items), [items]);
   const { panelsOnly = false, poppedOut = false } = props;
   const [panels, setPanels] = usePanels(task.device, task.id, poppedOut);
+  const reviewOpen = panels.open && panels.active === 'review';
+  useEffect(() => {
+    if (!reviewOpen || complete || !historyReady || events.length === 0) return;
+    props.history.ensureEarlier(events[0].seq, complete);
+  }, [reviewOpen, complete, historyReady, events, props.history]);
   const [full, setFull] = useState(false);
   const panelPlace = panelsOnly
     ? 'window'
@@ -1454,11 +1493,40 @@ export function TaskView(props: {
   const waitingReply = awaitingReply(items, task.status);
   const thinking = waitingReply || thinkingIn(last);
 
-  const follow = useFollow(feedRef, items, task.id);
+  const follow = useFollow(feedRef, items, task.id, items[0]?.key);
   const { stay } = follow;
+  const earlier = useEarlierFeed({
+    history: props.history,
+    events,
+    complete,
+    ready: historyReady,
+    feed: feedRef,
+    reset: task.key,
+  });
   const jumped = useRef(0);
 
-  const historyReady = !props.history.loading && !props.history.error;
+  // A waiting task whose approval request is on an older page keeps loading until it is found.
+  useEffect(() => {
+    if (!historyReady || complete || task.status !== 'waiting') return;
+    if (pending.length > 0 || events.length === 0) return;
+    props.history.ensureEarlier(events[0].seq, complete);
+  }, [
+    historyReady,
+    complete,
+    task.status,
+    pending.length,
+    events,
+    props.history,
+  ]);
+
+  // A search hit on an older page loads pages until the message it names is in view.
+  useEffect(() => {
+    const f = props.focus;
+    if (!f || !historyReady || complete || events.length === 0) return;
+    if (events[0].seq > f.seq)
+      props.history.ensureEarlier(events[0].seq, complete);
+  }, [props.focus, historyReady, complete, events, props.history]);
+
   // Only once the conversation is there: an agent or a step it should open is looked up in it.
   const canOpen = panelsOnly && historyReady && events.length > 0;
   useEffect(() => {
@@ -1841,6 +1909,7 @@ export function TaskView(props: {
                 )}
                 <div className={`feed${online ? '' : ' dim'}`} ref={feedRef}>
                   <div className="col">
+                    <EarlierRow state={earlier} />
                     <Detail.Provider value={detail}>
                       <Blocks
                         items={items}
@@ -2254,6 +2323,16 @@ export function TaskView(props: {
           panels={panels}
           onChange={setPanels}
           files={files}
+          reviewLoading={
+            reviewOpen &&
+            historyReady &&
+            !complete &&
+            !props.history.earlier.error
+          }
+          reviewError={
+            reviewOpen && !complete ? props.history.earlier.error : ''
+          }
+          onRetryReview={props.history.retryEarlier}
           agents={agents}
           agentDetail={
             agent && (

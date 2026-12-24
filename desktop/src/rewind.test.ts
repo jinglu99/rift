@@ -124,4 +124,17 @@ describe('rewindTargets', () => {
     const got = rewindTargets([...first, ...steer, ...afterCrash]);
     expect([...got]).toEqual(['1', '6', '12', '14']);
   });
+
+  it('does not take the first message of a partial window as opening a turn', () => {
+    seq = 0;
+    const steer = ev('user_message', { text: '窗口里的第一条' });
+    const rest = [
+      ev('user_message', { text: '插话' }),
+      ev('turn_done'),
+      ev('user_message', { text: '下一轮' }),
+      ev('turn_done'),
+    ];
+    const events = [steer, ...rest];
+    expect([...rewindTargets(events, false)]).toEqual([String(rest[2].seq)]);
+  });
 });

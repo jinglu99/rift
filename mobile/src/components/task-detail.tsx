@@ -97,6 +97,9 @@ export function TaskDetail(props: {
     history,
     openHistory,
     retryHistory,
+    earlierHistory,
+    openEarlier,
+    retryEarlierHistory,
   } = useTaskStore();
   // Outlives the approval card, which closes as soon as the request is settled anywhere.
   const [notice, setNotice] = useState('');
@@ -119,6 +122,17 @@ export function TaskDetail(props: {
     if (readable) openHistory(device, id);
   }, [readable, openHistory, device, id]);
   const loading = history(device, id);
+  const earlierLoading = earlierHistory(device, id);
+  const complete = !!state.complete[key];
+  const historyReady = !loading.loading && !loading.error;
+  const [hadMore, setHadMore] = useState(false);
+  useEffect(() => {
+    setHadMore(false);
+  }, [key]);
+  useEffect(() => {
+    if (task && state.loaded[key] && !complete && (events?.length ?? 0) > 0)
+      setHadMore(true);
+  }, [task, state.loaded, key, complete, events]);
   // Like the desktop, without what rewinds went back on (decision 0144).
   const [shown, setShown] = useState<ReadonlySet<number>>(new Set());
   const visible = useMemo(
@@ -127,8 +141,8 @@ export function TaskDetail(props: {
   );
   const hidden = useMemo(() => hiddenSeqs(events ?? []), [events]);
   const targets = useMemo(
-    () => rewindTargets(visibleEvents(events ?? [])),
-    [events],
+    () => rewindTargets(visibleEvents(events ?? []), complete),
+    [events, complete],
   );
   const times = useMemo(
     () => new Map((events ?? []).map((e) => [String(e.seq), e.ts])),
@@ -155,7 +169,11 @@ export function TaskDetail(props: {
     [events, task],
   );
   const step = useStepAction(device, id);
-  const follow = useFollow('end', visible.length);
+  const follow = useFollow('end', visible.length, visible[0]?.seq);
+  const loadEarlier = useCallback(() => {
+    if (!task || complete || (events?.length ?? 0) === 0) return;
+    openEarlier(device, id, events![0].seq);
+  }, [task, complete, events, openEarlier, device, id]);
   const git = useTaskGit(
     task,
     deviceOnline(device),
@@ -166,11 +184,21 @@ export function TaskDetail(props: {
     () => (props.at ? jumpTarget(items, Number(props.at)) : null),
     [items, props.at],
   );
-  const earlier = useTail(
+  const tail = useTail(
     items.length,
     follow.away,
     target ? items.findIndex((b) => b.key === target) : -1,
+    loadEarlier,
   );
+  // A search hit or notification on an older page loads pages until its message is in view.
+  useEffect(() => {
+    if (!props.at || !task || offline || !historyReady || complete) return;
+    const evs = events ?? [];
+    if (evs.length === 0) return;
+    const wanted = Number(props.at);
+    if (!Number.isFinite(wanted)) return;
+    if (evs[0].seq > wanted) loadEarlier();
+  }, [props.at, task, offline, historyReady, complete, events, loadEarlier]);
   const led = useRef<string>(undefined);
   // Once: what comes in after that moves nothing.
   const lead = useCallback(
@@ -333,7 +361,7 @@ export function TaskDetail(props: {
                 testID="feed"
                 onScroll={(e) => {
                   follow.props.onScroll(e);
-                  earlier.onScroll(e);
+                  tail.onScroll(e);
                 }}
                 // What is added above moves nothing under the reader.
                 maintainVisibleContentPosition={keepPlace}
@@ -347,15 +375,38 @@ export function TaskDetail(props: {
                       : '还没有内容。'}
                   </Text>
                 )}
-                {earlier.start > 0 && (
+                {earlierLoading.error !== '' ? (
+                  <View style={styles.failed}>
+                    <Text
+                      accessibilityRole="alert"
+                      style={[styles.note, styles.grow, loud]}
+                    >
+                      没能加载更早的消息：{earlierLoading.error}
+                    </Text>
+                    <TextButton
+                      label="重试"
+                      onPress={() => retryEarlierHistory(device, id)}
+                    />
+                  </View>
+                ) : earlierLoading.loading ? (
+                  <Text accessibilityRole="status" style={[styles.note, quiet]}>
+                    正在加载更早的消息…
+                  </Text>
+                ) : tail.start > 0 ? (
+                  <TextButton label="看更早的内容" quiet onPress={tail.more} />
+                ) : complete ? (
+                  hadMore ? (
+                    <Text style={[styles.note, quiet]}>已加载全部对话</Text>
+                  ) : null
+                ) : (events?.length ?? 0) > 0 ? (
                   <TextButton
-                    label="看更早的内容"
+                    label="加载更早的消息"
                     quiet
-                    onPress={earlier.more}
+                    onPress={loadEarlier}
                   />
-                )}
+                ) : null}
                 <Blocks
-                  items={items.slice(earlier.start)}
+                  items={items.slice(tail.start)}
                   ended={ended}
                   recent={recent}
                   asking={asking}

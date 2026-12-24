@@ -530,6 +530,13 @@ func (m *Manager) Events(ctx context.Context, id string, since int64, limit int)
 	return m.opt.Store.ClientEvents(ctx, id, since, limit)
 }
 
+func (m *Manager) EventsBefore(ctx context.Context, id string, before int64, limit int) ([]protocol.Event, error) {
+	if _, err := m.get(id); err != nil {
+		return nil, err
+	}
+	return m.opt.Store.ClientEventsBefore(ctx, id, before, limit)
+}
+
 // allowed checks p against the owner's whitelist, or for a shared user's task against what is shared with them now.
 func (m *Manager) allowed(createdBy, p, base string) bool {
 	if createdBy == "" {

@@ -173,29 +173,31 @@ it('says it starts over on the first connection, not on a resume', () => {
   expect(notices.map((n) => n.kind)).toEqual(['reset']);
 });
 
-it("loads a task's history and resumes after it", async () => {
+it("loads a task's latest page, an older page, and resumes after the latest", async () => {
   const asked: number[] = [];
-  const { s, xhrs, notices } = setup(async (task, since, limit) => {
-    asked.push(since);
-    return since > 0 || task !== 't1'
-      ? []
-      : [1, 2, 3]
-          .map((seq) => ({
-            task_id: task,
-            seq,
-            ts: '',
-            type: 'text_delta' as const,
-          }))
-          .slice(0, limit);
+  const { s, xhrs, notices } = setup(async (task, before, limit) => {
+    asked.push(before);
+    const all = Array.from({ length: 150 }, (_, i) => ({
+      task_id: task,
+      seq: i + 1,
+      ts: '',
+      type: 'text_delta' as const,
+    }));
+    const older = before > 0 ? all.filter((e) => e.seq < before) : all;
+    return older.slice(-limit);
   });
   s.start();
   xhrs[0].answer(200);
   await s.loadHistory('t1');
   expect(asked).toEqual([0]);
   const h = notices.find((n) => n.kind === 'history');
-  expect(h?.kind === 'history' && h.events.map((e) => e.seq)).toEqual([
-    1, 2, 3,
-  ]);
+  expect(h?.kind === 'history' && h.complete).toBe(false);
+  expect(h?.kind === 'history' && h.events[0].seq).toBe(51);
+  await s.loadEarlier('t1', 51);
+  expect(asked).toEqual([0, 51]);
+  const earlier = notices.find((n) => n.kind === 'earlier');
+  expect(earlier?.kind === 'earlier' && earlier.complete).toBe(true);
+  expect(earlier?.kind === 'earlier' && earlier.events[0].seq).toBe(1);
   s.resume();
-  expect(xhrs[1].url).toContain(`?since=${encodeURIComponent('t1:3')}`);
+  expect(xhrs[1].url).toContain(`?since=${encodeURIComponent('t1:150')}`);
 });

@@ -339,6 +339,8 @@ export type Event = {
   queue_paused?: boolean;
   // Lightweight metadata on user_message, init_script_start and tool_result events; bytes are fetched on demand.
   attachments?: AttachmentRef[];
+  // On forked: the number of source turns before the fork; absent on forks made before it existed.
+  forked_turns?: number;
 };
 
 export type AttachmentKind = 'image' | 'file';

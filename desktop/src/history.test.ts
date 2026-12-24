@@ -107,4 +107,92 @@ describe('HistoryLoader', () => {
     loader.ensure(t1, false);
     expect(calls).toHaveLength(2);
   });
+
+  it('loads earlier pages one at a time and remembers which page failed', async () => {
+    const calls: string[] = [];
+    const earlierReplies: ((r: LoadResult) => void)[] = [];
+    let changes = 0;
+    const loader = new HistoryLoader(
+      async () => ({ ok: true }),
+      () => changes++,
+      (_device, id, before) => {
+        calls.push(`${id}@${before}`);
+        return new Promise((r) => earlierReplies.push(r));
+      },
+    );
+    loader.ensure(t1, true);
+    loader.ensureEarlier(t1, 100, false);
+    loader.ensureEarlier(t1, 100, false);
+    expect(calls).toEqual(['t1@100']);
+    expect(loader.earlierStatus(t1.key)).toEqual({
+      loading: true,
+      error: '',
+    });
+    earlierReplies[0]({ ok: false, error: '超时' });
+    await settle();
+    expect(loader.earlierStatus(t1.key)).toEqual({
+      loading: false,
+      error: '超时',
+    });
+    loader.ensureEarlier(t1, 100, false);
+    expect(calls).toHaveLength(1);
+    loader.retryEarlier(t1);
+    expect(calls).toEqual(['t1@100', 't1@100']);
+    earlierReplies[1]({ ok: true });
+    await settle();
+    expect(loader.earlierStatus(t1.key)).toEqual({ loading: false, error: '' });
+  });
+
+  it('does not ask for an earlier page when the task is complete', () => {
+    let calls = 0;
+    const loader = new HistoryLoader(
+      async () => ({ ok: true }),
+      () => {},
+      async () => {
+        calls++;
+        return { ok: true };
+      },
+    );
+    loader.ensureEarlier(t1, 100, true);
+    expect(calls).toBe(0);
+  });
+
+  it('clears an earlier failure once the latest page loads', async () => {
+    let loads = 0;
+    const replies: ((r: LoadResult) => void)[] = [];
+    const loader = new HistoryLoader(
+      () => {
+        loads++;
+        return new Promise((r) => replies.push(r));
+      },
+      () => {},
+      async () => ({ ok: false, error: '超时' }),
+    );
+    loader.ensureEarlier(t1, 100, false);
+    await settle();
+    expect(loader.earlierStatus(t1.key).error).toBe('超时');
+    loader.ensure(t1, false);
+    replies[0]({ ok: true });
+    await settle();
+    expect(loader.status(t1.key)).toEqual({ loading: false, error: '' });
+    expect(loader.earlierStatus(t1.key).error).toBe('');
+    expect(loads).toBe(1);
+  });
+
+  it('asks again for a failed earlier page when its device answers again', async () => {
+    const calls: number[] = [];
+    const loader = new HistoryLoader(
+      async () => ({ ok: true }),
+      () => {},
+      async (_device, _id, before) => {
+        calls.push(before);
+        return { ok: false, error: '连不上' };
+      },
+    );
+    loader.ensureEarlier(t1, 100, false);
+    await settle();
+    loader.reconnected('nB');
+    await settle();
+    expect(calls).toEqual([100, 100]);
+  });
 });

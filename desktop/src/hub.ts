@@ -12,6 +12,7 @@ type Stream = {
   resume(): void;
   stop(): void;
   loadHistory(taskId: string): Promise<void>;
+  loadEarlier(taskId: string, before: number): Promise<void>;
 };
 
 type Options = {
@@ -68,13 +69,29 @@ export class StreamHub {
     this.parked.clear();
   }
 
-  // loadHistory loads a task's history through the stream that follows its device (decision 0095).
+  // loadHistory loads a task's latest page through the stream that follows its device (decision 0095).
   async loadHistory(device: string, id: string): Promise<Reply<null>> {
+    return this.run(device, (s) => s.loadHistory(id));
+  }
+
+  // loadEarlier loads the page before a seq through the stream that follows its device.
+  async loadEarlier(
+    device: string,
+    id: string,
+    before: number,
+  ): Promise<Reply<null>> {
+    return this.run(device, (s) => s.loadEarlier(id, before));
+  }
+
+  private async run(
+    device: string,
+    fn: (s: Stream) => Promise<void>,
+  ): Promise<Reply<null>> {
     const s = device ? this.remote.get(device) : this.local;
     if (!s)
       return { ok: false, status: 0, error: '还没连上这台设备，请稍后重试' };
     try {
-      await s.loadHistory(id);
+      await fn(s);
       return { ok: true, status: 200, data: null };
     } catch (e) {
       return { ok: false, status: 0, error: (e as Error).message };

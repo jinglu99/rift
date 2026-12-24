@@ -134,10 +134,15 @@ describe('WebEvents', () => {
     await flush();
     expect(await w.loadHistory('d1', 't1')).toMatchObject({ ok: true });
     expect(asked).toEqual([
-      '/v1/devices/d1/v1/tasks/t1/events?since=0&limit=5000',
+      '/v1/devices/d1/v1/tasks/t1/events?before=0&limit=100',
     ]);
     const h = seen.find((n) => n.kind === 'history');
-    expect(h).toMatchObject({ device: 'd1', task_id: 't1' });
+    expect(h).toMatchObject({ device: 'd1', task_id: 't1', complete: true });
+    expect(await w.loadEarlier('d1', 't1', 2)).toMatchObject({ ok: true });
+    expect(asked.at(-1)).toBe(
+      '/v1/devices/d1/v1/tasks/t1/events?before=2&limit=100',
+    );
+    expect(await w.loadEarlier('d9', 't1', 2)).toMatchObject({ ok: false });
     expect(await w.loadHistory('d1', 't2')).toMatchObject({
       ok: false,
       error: '没有权限查看这个任务',
