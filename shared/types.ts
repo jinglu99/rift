@@ -86,6 +86,34 @@ export type ProviderKeyPush = {
   base_url: string;
 };
 
+/** 每台设备（按编号）改过这条记忆几次。 */
+export type MemoryClock = Record<string, number>;
+
+/** Agent 记住的一条内容；删除后留一个空标记，离线设备上线后不会把它带回来。 */
+export type Memory = {
+  id: string;
+  scope: string;
+  title: string;
+  summary: string;
+  body: string;
+  deleted?: boolean;
+  clock: MemoryClock;
+  n: number;
+  by: string;
+  updated_at: string;
+  /** 用户在设置里写的没有任务。 */
+  task_id?: string;
+  task_title?: string;
+  /** 这台设备上还有一份同时修改的旧版本等用户看。 */
+  conflict?: boolean;
+};
+
+export type MemoryVersion = {
+  memory: Memory;
+  saved_at: string;
+  conflict?: boolean;
+};
+
 // What rift-server keeps about a variable: never its value (decision 0180).
 export type EnvVarMeta = {
   id: string;

@@ -35,6 +35,7 @@ var protocolTypes = []any{
 	PortMap{}, PortGrant{}, PortGrants{}, PortPerson{}, PutPortGrantRequest{}, CreatePreviewRequest{}, Preview{}, RenameDeviceRequest{}, ProviderKeyPush{}, ServiceInfo{}, DeviceAddress{},
 	ProviderConfig{}, ProviderDeviceRoute{}, ProvidersResponse{}, ProviderDeviceState{}, ProviderView{}, ProvidersView{}, SaveProviderRequest{},
 	EnvVarMeta{}, EnvVarsResponse{}, EnvVarHeld{}, EnvVarDevice{}, EnvVarPush{}, SaveEnvVarRequest{}, EnvVarDeviceState{}, EnvVarView{}, EnvVarsView{}, EnvVarRef{}, EnvVarsSole{}, AgentEnvRequest{}, AgentEnvResponse{}, AgentSaveEnvRequest{}, AgentEnvList{},
+	Memory{}, MemoryVersion{},
 	ModelRef{}, AgentPrefs{}, AgentPrefsResponse{}, SaveAgentPrefsRequest{},
 	ProbeProviderRequest{}, ProviderModelsResponse{}, ProviderTestResult{},
 	ContextUsage{}, ContextUsageCategory{}, ForkOptions{}, ForkTaskRequest{}, ForkWorktree{}, RewindInfo{}, RewindOptions{}, RewindRequest{},
