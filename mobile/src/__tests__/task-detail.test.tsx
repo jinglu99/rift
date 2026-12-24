@@ -474,6 +474,56 @@ describe('approval card', () => {
     });
   });
 
+  it('names the variables a command uses and saves', async () => {
+    await waiting(
+      { command: 'rift-env TOKEN AWAY -- sh x | rift-env --set NEW' },
+      {
+        env_vars: [
+          { name: 'TOKEN', note: '查数用', has_value: true },
+          { name: 'AWAY', note: '部署', has_value: false },
+        ],
+        env_saves: [
+          { name: 'NEW', has_value: false },
+          { name: 'OLD', note: '旧的', has_value: true },
+        ],
+      },
+    );
+    expect(
+      screen.getByText('会用到这些环境变量，批准后本任务内不再单独询问'),
+    ).toBeOnTheScreen();
+    expect(screen.getByText('查数用')).toBeOnTheScreen();
+    expect(screen.getAllByText('这台设备没有值')).toHaveLength(1);
+    expect(
+      screen.getByText('会把结果保存成环境变量，值不会进入对话'),
+    ).toBeOnTheScreen();
+    expect(screen.getByText('新变量，只保存在这台设备')).toBeOnTheScreen();
+    expect(screen.getAllByText('会替换现有的值')).toHaveLength(1);
+  });
+
+  it('says nothing of variables for other commands', async () => {
+    await waiting({ command: 'go test' });
+    expect(screen.queryByText(/环境变量/)).toBeNull();
+  });
+
+  it('sends the user to a computer to type in a variable', async () => {
+    const f = await waiting(
+      { name: 'BLOG_KEY', note: '部署博客' },
+      {
+        tool: 'mcp__rift__request_env',
+        env_vars: [{ name: 'BLOG_KEY', note: '部署博客', has_value: false }],
+      },
+    );
+    expect(screen.getByText('Agent 需要一个环境变量')).toBeOnTheScreen();
+    expect(screen.getByText('BLOG_KEY')).toBeOnTheScreen();
+    expect(screen.getByText('部署博客')).toBeOnTheScreen();
+    expect(screen.getByText(/值只能在电脑上填写/)).toBeOnTheScreen();
+    expect(screen.queryByText('批准')).toBeNull();
+    await fireEvent.press(screen.getByText('拒绝'));
+    expect(f.client.respond).toHaveBeenLastCalledWith('nA', 't1', 'r1', {
+      decision: 'deny',
+    });
+  });
+
   it('shows the edit it asks to make', async () => {
     await waiting(
       { file_path: '/w/rift/replay.go', old_string: 'a', new_string: 'b' },

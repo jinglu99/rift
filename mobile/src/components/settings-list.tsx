@@ -39,6 +39,7 @@ const icons: Record<SettingsCategory, IconName> = {
   devices: 'monitor',
   agents: 'tool',
   providers: 'cloud',
+  envvars: 'key',
   account: 'user',
   users: 'users',
   about: 'info',
@@ -178,7 +179,7 @@ export function SettingsList() {
                 <Icon name="chevron" size={17} color={c.textTertiary} />
               )}
             </Pressable>
-            {visibleCategories(admin)
+            {visibleCategories(admin, 'phone')
               .filter((s) => s.id !== 'account')
               .map((s, i, all) => (
                 <Pressable

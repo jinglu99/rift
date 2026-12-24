@@ -1,3 +1,4 @@
+import { asksForEnvVar } from '@shared/envvars';
 import { baseName } from '@shared/format';
 import { editDiff, permissionTitle, requestDetail } from '@shared/state';
 import type { Event } from '@shared/types';
@@ -15,6 +16,7 @@ import {
   useRespond,
   waitNote,
 } from '@/components/dock';
+import { EnvAsked, EnvOnCard } from '@/components/env-on-card';
 import { TextButton } from '@/components/text-button';
 import { radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
@@ -43,6 +45,8 @@ export function ApprovalCard(props: Props) {
   const prefix = request.suggested_prefix;
   const readDir = request.suggested_read_dir;
   const disabled = busy || !props.online;
+  // Its value is typed in on a computer, so there is nothing to approve here.
+  const asked = asksForEnvVar(request);
 
   return (
     <Dock>
@@ -55,12 +59,19 @@ export function ApprovalCard(props: Props) {
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled"
       >
-        <Text
-          selectable
-          style={[styles.code, { backgroundColor: c.bg, color: c.text }]}
-        >
-          {requestDetail(request, props.workdir)}
-        </Text>
+        {asked ? (
+          <EnvAsked ev={request} />
+        ) : (
+          <>
+            <Text
+              selectable
+              style={[styles.code, { backgroundColor: c.bg, color: c.text }]}
+            >
+              {requestDetail(request, props.workdir)}
+            </Text>
+            <EnvOnCard ev={request} />
+          </>
+        )}
         {diff && (
           <View style={[styles.diff, { borderColor: c.separator }]}>
             {diff.slice(0, MAX_DIFF).map((l, i) => (
@@ -103,15 +114,17 @@ export function ApprovalCard(props: Props) {
               label="拒绝"
               disabled={disabled}
               onPress={() => void respond({ decision: 'deny' })}
-              style={dockStyles.less}
+              style={asked ? dockStyles.more : dockStyles.less}
             />
-            <Button
-              label="批准"
-              primary
-              disabled={disabled}
-              onPress={() => void respond({ decision: 'allow' })}
-              style={dockStyles.more}
-            />
+            {!asked && (
+              <Button
+                label="批准"
+                primary
+                disabled={disabled}
+                onPress={() => void respond({ decision: 'allow' })}
+                style={dockStyles.more}
+              />
+            )}
           </View>
           <View style={dockStyles.small}>
             {prefix ? (
