@@ -25,6 +25,10 @@ class InputView(context: Context, appContext: AppContext) : ExpoView(context, ap
   // React Native places what is inside; the LinearLayout this is would move it back within its own bounds.
   override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {}
 
+  // It measures it too: the LinearLayout would let a message box be as wide as what is in it now, and what
+  // is written next would wrap there, in a box that stays one line high.
+  override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), MeasureSpec.getSize(h))
+
   private fun isEnter(e: KeyEvent) =
     takesEnter && (e.keyCode == KeyEvent.KEYCODE_ENTER || e.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) &&
       e.hasNoModifiers() && e.flags and KeyEvent.FLAG_SOFT_KEYBOARD == 0
