@@ -70,6 +70,8 @@
 | [unified-model-entry.md](plans/unified-model-entry.md) | 模型供应商统一从本机入口走，Agent 只认模型，任务中直接换供应商（已实现，决策 0137） |
 | [project-groups.md](plans/project-groups.md) | 项目组：一个文件夹里的多个仓库当成一个项目，新建任务时给每个仓库建 worktree（进行中，决策 0138） |
 | [appearance-and-layout.md](plans/appearance-and-layout.md) | 界面设置（字体、字号、背景、对话宽度、发送方式、默认权限）和可调布局（左侧栏收起拖宽、右侧栏全屏和独立窗口）（进行中，决策 0142、0143） |
+| [auto-update.md](plans/auto-update.md) | 自动更新：riftd 空闲时自己更新，Mac 桌面端和安卓下载好后点一下更新（进行中） |
+| [auto-update-step1.md](plans/auto-update-step1.md) | 自动更新第 1 步的实施计划：发布流程、检查和下载 |
 
 ## feedback
 
