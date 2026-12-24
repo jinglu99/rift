@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>退出登录提示</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pages/tokens.css">
+<link rel="stylesheet" href="./pages/desktop.css">
+<link rel="stylesheet" href="./pages/providers.css">
+<link rel="stylesheet" href="./pages/env.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="stage" style="width:560px;height:300px"><div class="dlg"><h2>退出登录？</h2><p>退出后，这台电脑不再和你的其他设备连通；本机的任务记录会保留。</p><p><b style="color:var(--color-text)">有 2 个环境变量的值只存在这台电脑上，退出后会删除，不能找回。</b></p><div class="acts"><button class="btn secondary">取消</button><button class="btn danger">删除并退出</button></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":560,"height":300}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>
