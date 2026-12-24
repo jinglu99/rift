@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { firstRows, recentRows } from '../../shared/recent';
 import { sessionList } from '../../shared/sessionlist';
 import { freshSeen } from '../../shared/seen';
 import { placeKey, placesOf, sameProjects } from '../../shared/sameproject';
 import type { DeviceTask } from '../../shared/state';
 import type { Task } from '../../shared/types';
-import { firstRows, recentRows } from './recentrows';
 import { aTask } from './testtask';
 
 const now = new Date('2026-12-22T17:00:00Z');

@@ -1,5 +1,6 @@
 import { relativeTime } from '@shared/format';
 import { isMuted } from '@shared/projectmenu';
+import { firstRows } from '@shared/recent';
 import { isUnseen } from '@shared/seen';
 import { activeAt, onlyBackground } from '@shared/state';
 import {
@@ -38,9 +39,6 @@ import { useTaskStore } from '@/rift/tasks';
 import { radius, shadow, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
-// How many there are at the top; the others are one tap away.
-const FIRST = 4;
-
 // Overview is the first page: what needs the user, what is going on, and then only the projects, each leading to its
 // tasks (decision 0148). Grouped by device it is the same with devices.
 export function Overview(props: {
@@ -74,8 +72,8 @@ export function Overview(props: {
         ))}
       </View>
     );
-  const { rows: now, name: nowName } = listing.top;
-  const first = now.slice(0, FIRST);
+  const now = listing.recent;
+  const first = firstRows(now, me);
   const more = now.length - first.length;
   const actions = (
     <>
@@ -83,7 +81,9 @@ export function Overview(props: {
       {more > 0 && (
         <More
           count={more}
-          unseen={now.slice(FIRST).some((r) => isUnseen(r.task, me, seen))}
+          unseen={now.some(
+            (r) => !first.includes(r) && isUnseen(r.task, me, seen),
+          )}
           onPress={props.onRecent}
         />
       )}
@@ -108,12 +108,12 @@ export function Overview(props: {
             {split ? (
               <>
                 {rows('等你处理', list.waiting, <AwaitingDot />)}
-                {rows(nowName, first, undefined, actions)}
+                {rows('最近', first, undefined, actions)}
               </>
             ) : (
               now.length > 0 && (
                 <View style={styles.part}>
-                  <Heading right={actions}>{nowName}</Heading>
+                  <Heading right={actions}>最近</Heading>
                   <ScrollView
                     horizontal
                     showsHorizontalScrollIndicator={false}

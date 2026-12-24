@@ -46,16 +46,15 @@ export function Home() {
   const ready = session.status === 'ready';
   const groups = listing.list.sections.filter((s) => s.total);
   // One that has lost its last task, or is not of the kind shown now, leads back to all of them.
-  const { top } = listing;
-  const recent: Section | undefined = top.rows.length
+  const recent: Section | undefined = listing.recent.length
     ? {
         key: RECENT,
         kind: 'day',
-        name: top.name,
+        name: '最近',
         devices: [],
-        rows: top.rows,
+        rows: listing.recent,
         more: 0,
-        total: top.rows.length,
+        total: listing.recent.length,
       }
     : undefined;
   const section =

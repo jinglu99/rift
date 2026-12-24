@@ -136,7 +136,7 @@ describe('pinning', () => {
       }),
     );
     await overview();
-    expect(listed()).toEqual(['# 置顶', '任务 t1', '# 项目', '> w，1 个任务']);
+    expect(listed()).toEqual(['# 最近', '任务 t1', '# 项目', '> w，1 个任务']);
     await enter('w');
     await pick('任务 t1', '取消置顶');
     expect(f.client.setPinned).toHaveBeenLastCalledWith('nA', 't1', false);

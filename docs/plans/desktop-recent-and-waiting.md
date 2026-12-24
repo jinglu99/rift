@@ -37,7 +37,7 @@ rift …（全部任务）
 
 | 功能点 | 手机端 | 不做的原因或差异 |
 |---|---|---|
-| DR-1～DR-4 | 不做 | 手机端已有（决策 0149）。差异：手机上置顶的仍排在“最近和置顶”的最后 |
+| DR-1～DR-4 | 不做 | 手机端已有（决策 0149）；置顶的排法随后改成和桌面端一样（决策 0170） |
 
 ### 不做的事
 
@@ -65,7 +65,7 @@ rift …（全部任务）
 |---|---|
 | `shared/state.ts` | `askText(ask: Event \| undefined): string`，从手机端 `waiting-card.tsx` 移来，两端共用 |
 | `shared/sessionlist.ts` | 不带 `whole` 时，置顶的不再从组里去掉，只去掉等你处理的 |
-| `desktop/src/recentrows.ts` | `recentRows(list, hidden)`、`firstRows(rows, me)` |
+| `shared/recent.ts` | `recentRows(list, hidden)`、`firstRows(rows, me)` |
 | `desktop/src/seen.ts` | `openSeen`、`changeSeen`、`useSeen(user)`、`useSeeing(task, seen, see)` |
 | `desktop/src/history.ts` | `useHistory` 改为 `useHistories(tasks, loaded)`，返回按任务取状态的函数 |
 | `desktop/src/Waiting.tsx` | “等你处理”段和卡片 |
@@ -97,13 +97,13 @@ rift …（全部任务）
 
 每步先写测试并看到它失败，再写实现，相关测试通过后提交。
 
-- [ ] 1. `shared/`：`askText` 移过来；组里保留置顶的
-- [ ] 2. `desktop/src/seen.ts`、`recent.ts` 的规则和测试
-- [ ] 3. `Waiting.tsx`、`Recent.tsx`、`SessionList.tsx` 和静态渲染测试
-- [ ] 4. `history.ts`、`App.tsx`、`Sidebar.tsx`、`app.css` 接上
-- [ ] 5. e2e：改现有断言，加新用例
-- [ ] 6. 决策 0161、需求第 7 节、索引、设计总览
-- [ ] 7. `make check`，`make e2e-ci`
+- [x] 1. `shared/`：`askText` 移过来；组里保留置顶的
+- [x] 2. `desktop/src/seen.ts`、`recent.ts` 的规则和测试
+- [x] 3. `Waiting.tsx`、`Recent.tsx`、`SessionList.tsx` 和静态渲染测试
+- [x] 4. `history.ts`、`App.tsx`、`Sidebar.tsx`、`app.css` 接上
+- [x] 5. e2e：改现有断言，加新用例
+- [x] 6. 决策 0161、需求第 7 节、索引、设计总览
+- [x] 7. `make check`，`make e2e-ci`
 
 ## 6. 风险与确认项
 
@@ -117,3 +117,4 @@ rift …（全部任务）
 
 | 日期 | 变更 |
 |---|---|
+| 2026-12-24 | 负责人要求手机端的置顶也按时间排：规则移到 `shared/recent.ts` 共用，见决策 0170 |

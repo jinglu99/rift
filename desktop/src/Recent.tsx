@@ -1,7 +1,7 @@
 import { useState } from 'react';
+import { firstRows } from '../../shared/recent';
 import type { Row } from '../../shared/sessionlist';
 import type { DeviceTask } from '../../shared/state';
-import { firstRows } from './recentrows';
 import { type RowContext, SessionRow, UnseenDot } from './SessionList';
 
 // Recent leads to the tasks at hand and the pinned ones, which are in their groups as well (decision 0161).

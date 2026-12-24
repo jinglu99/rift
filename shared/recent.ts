@@ -1,14 +1,14 @@
-import { placeKey, taskDir } from '../../shared/sameproject';
-import { isPinned, type Row, type SessionList } from '../../shared/sessionlist';
-import { activeAt, type DeviceTask } from '../../shared/state';
+import { placeKey, taskDir } from './sameproject';
+import { isPinned, type Row, type SessionList } from './sessionlist';
+import { activeAt, type DeviceTask } from './state';
 
 const FIRST = 4;
 
-// recentRows are the tasks at hand and the pinned ones together, the last active first (decision 0161). A project the
-// user hid shows here only what they pinned in it.
+// recentRows are the tasks at hand and the pinned ones together, the last active first (decision 0161). Of the
+// projects in hidden only what is pinned shows.
 export function recentRows(
   list: SessionList,
-  hidden: ReadonlySet<string>,
+  hidden: ReadonlySet<string> = new Set(),
 ): Row[] {
   const pinned = new Set(list.pinned.map((r) => r.task.key));
   const shows = (t: DeviceTask) =>

@@ -86,15 +86,19 @@ export function TaskList(props: {
     );
   if (list.pinned.length)
     parts.push(part({ key: 'pinned', name: '置顶', folds: true }, list.pinned));
-  // One whose tasks are all on top is left out: here its head has no menu to keep it for.
-  for (const s of list.sections)
-    if (s.total)
+  // Days are no place a task belongs in, as its project is, so what is pinned shows once here. One whose tasks are all on
+  // top is left out: here its head has no menu to keep it for.
+  const pinned = new Set(list.pinned.map((r) => r.task.key));
+  for (const s of list.sections) {
+    const rows = s.rows.filter((r) => !pinned.has(r.task.key));
+    if (rows.length)
       parts.push(
         part(
           { key: s.key, name: s.name, folds: s.kind !== 'day', section: s },
-          s.rows,
+          rows,
         ),
       );
+  }
   const toggleRest = (key: string) =>
     setExpanded((keys) => {
       const next = new Set(keys);

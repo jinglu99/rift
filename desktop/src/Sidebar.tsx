@@ -9,6 +9,7 @@ import {
   type SessionList,
   viewLabel,
 } from '../../shared/sessionlist';
+import { recentRows } from '../../shared/recent';
 import { isUnseen, type Seen } from '../../shared/seen';
 import type { DeviceTask } from '../../shared/state';
 import type { Device } from '../../shared/types';
@@ -25,7 +26,6 @@ import {
 } from './listview';
 import { Menu } from './Menu';
 import { Recent } from './Recent';
-import { recentRows } from './recentrows';
 import { isWeb } from './platform';
 import { isMuted, newIn, projectMenu } from '../../shared/projectmenu';
 import { DeviceTag, Group, type RowContext, SectionRows } from './SessionList';

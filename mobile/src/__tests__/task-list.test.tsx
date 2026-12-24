@@ -182,7 +182,7 @@ describe('what the list shows', () => {
     expect(f.stream('nA')?.loads).toEqual([]);
   });
 
-  it('puts what is going on, what has just ended and what was pinned above the projects, each once', async () => {
+  it('puts what is going on, what has just ended and what was pinned above the projects, each once and by time', async () => {
     const f = await openApp();
     const ago = (minutes: number) =>
       new Date(Date.now() - minutes * 60_000).toISOString();
@@ -195,28 +195,32 @@ describe('what the list shows', () => {
       task('t4', 'idle', { updated_at: ago(90) }),
       task('t5', 'error', { updated_at: ago(20) }),
       task('t6', 'idle', { updated_at: ago(130) }),
+      task('t7', 'idle', { updated_at: ago(60), pinned_at: at(4) }),
     );
     const top = () => listed().slice(0, listed().indexOf('# 项目'));
     expect(top()).toEqual([
       '# 1 件事等你',
       '任务 t3',
-      '# 最近和置顶',
+      '# 最近',
       '任务 t2',
       '任务 t5',
+      '任务 t7',
       '任务 t4',
+      // One that was pinned is not left to 更多.
       '任务 t1',
     ]);
     // Two hours after it ended one leaves by itself; what was pinned stays.
     await wait(31 * 60_000);
     expect(top().slice(2)).toEqual([
-      '# 最近和置顶',
+      '# 最近',
       '任务 t2',
       '任务 t5',
+      '任务 t7',
       '任务 t1',
     ]);
     // A project still has all of its tasks inside.
     await enter('w');
-    expect(listed()).toHaveLength(7);
+    expect(listed()).toHaveLength(8);
   });
 
   it('shows four at the top, and the others on a page of their own', async () => {
@@ -692,6 +696,21 @@ describe('grouping and sorting', () => {
     ]);
     await arrange('名称');
     expect(listed()).toEqual(['任务 t1', '任务 t2', '任务 t3']);
+  });
+
+  it('shows a pinned task of an ungrouped list on top only', async () => {
+    const f = await openApp();
+    await tell(
+      f,
+      'nA',
+      task('t1', 'idle', {
+        pinned_at: at(1),
+        updated_at: new Date().toISOString(),
+      }),
+      task('t2', 'idle', { updated_at: '2025-01-01T00:00:00Z' }),
+    );
+    await arrange('不分组');
+    expect(listed()).toEqual(['# 置顶', '任务 t1', '# 更早', '任务 t2']);
   });
 
   it('sorts by when a task was created, and shows that time', async () => {

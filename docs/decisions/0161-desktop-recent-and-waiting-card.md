@@ -15,8 +15,8 @@
 
 - 刚用过的任务在左侧栏里出现两次，正打开的会两处同时高亮。右键“重命名”只在点的那一处变成输入框。
 - 手机上看过的，电脑上仍标成没看过（同 0149），所以有“全部看过”。
-- 手机端没改：置顶的仍排在“最近和置顶”的最后。
+- 手机端的置顶随后也改成一起按时间排，见 [0170](0170-phone-pinned-by-time.md)。
 
 ## 影响
 
-`shared/sessionlist.ts`、`shared/state.ts`（`askText`）、`desktop/src/` 的 `Waiting`、`Recent`、`recentrows`、`seen`、`history`、`Sidebar`、`SessionList`、`App`。
+`shared/sessionlist.ts`、`shared/state.ts`（`askText`）、`desktop/src/` 的 `Waiting`、`Recent`、（和 `shared/recent.ts`）、`seen`、`history`、`Sidebar`、`SessionList`、`App`。
