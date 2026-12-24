@@ -56,7 +56,7 @@
 | [fork-and-context.md](plans/fork-and-context.md) | 分叉对话（可选新建 worktree）、上下文用量、消息时间和运行时长（已确认，开发中） |
 | [worktree-tasks.md](plans/worktree-tasks.md) | 新建任务开 worktree、归档删 worktree、worktree 位置可换、对话可分叉（已完成，决策 0122） |
 | [rewind.md](plans/rewind.md) | 回退对话和代码：像 Claude Code `/rewind` 一样回到之前某条消息（已完成，决策 0144） |
-| [env-vars.md](plans/env-vars.md) | 环境变量：凭证单独保存，Agent 用 `rift-env` 按需取值，每个变量自己选设备（开发完成，待合入，决策 0171；步骤见 [env-vars-tasks.md](plans/env-vars-tasks.md)） |
+| [env-vars.md](plans/env-vars.md) | 环境变量：凭证单独保存，Agent 用 `rift-env` 按需取值，每个变量自己选设备（开发完成，待合入，决策 0180；步骤见 [env-vars-tasks.md](plans/env-vars-tasks.md)） |
 | [memory.md](plans/memory.md) | 跨设备共享的记忆：Rift 自建记忆库，Agent 用工具存取，每个项目自己选设备（已确认，待开发） |
 | [test-edition.md](plans/test-edition.md) | 测试版和正式版装在同一台电脑上、数据互不影响；先停用 Tailscale 直连（进行中，决策 0156、0157） |
 | [remote-web-preview.md](plans/remote-web-preview.md) | 在其他设备上打开任务起的本地网页：端口映射、服务端转发、开放给被分享的人（进行中，决策 0167–0169） |
