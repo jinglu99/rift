@@ -108,7 +108,7 @@ func (a *envAccount) pick(on *riftd, devices ...*riftd) {
 }
 
 // TestEnvVarsFollowTheirDevices: a value is on the devices the user picked and on no others, whatever order they come and
-// go in, and never in rift-server's files or anyone's log (decision 0167).
+// go in, and never in rift-server's files or anyone's log (decision 0171).
 func TestEnvVarsFollowTheirDevices(t *testing.T) {
 	a := newEnvAccount(t)
 	const first, second = "acme-first-value", "acme-second-value"

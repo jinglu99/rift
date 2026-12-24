@@ -1,5 +1,5 @@
 // Package envvars keeps the credentials tasks use by name: which devices hold each one, how it travels between them, and
-// nothing of its value anywhere else (decision 0167).
+// nothing of its value anywhere else (decision 0171).
 package envvars
 
 import (

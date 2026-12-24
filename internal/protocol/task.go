@@ -176,7 +176,7 @@ type Event struct {
 	SuggestedPrefix string         `json:"suggested_prefix,omitempty"`
 	// SuggestedReadDir is set on a request to read outside the allowlist: the folder "always allow" would remember.
 	SuggestedReadDir string `json:"suggested_read_dir,omitempty"`
-	// EnvVars is set on a request to run a command that uses variables of the account (decision 0167).
+	// EnvVars is set on a request to run a command that uses variables of the account (decision 0171).
 	EnvVars []EnvVarRef `json:"env_vars,omitempty"`
 	// EnvSaves is set on a request to run a command that saves a variable; HasValue means it replaces the value here.
 	EnvSaves []EnvVarRef `json:"env_saves,omitempty"`
