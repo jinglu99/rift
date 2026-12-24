@@ -59,8 +59,10 @@ type Options struct {
 type Checker struct {
 	opt Options
 
-	mu      sync.Mutex
-	st      protocol.UpdateStatus
+	mu sync.Mutex
+	st protocol.UpdateStatus
+	// pkg is what the manifest says of st.File, while the package is ready.
+	pkg     File
 	running *check
 }
 
@@ -91,24 +93,48 @@ func New(opt Options) *Checker {
 
 // message is what the owner is told of err, on other devices too: no paths, those are only logged.
 func message(err error) string {
-	for _, known := range []error{errOffline, errNoPackage, ErrInvalid} {
+	for _, known := range []error{errOffline, errNoPackage, ErrInvalid, errDoesNotRun} {
 		if errors.Is(err, known) {
 			return known.Error()
 		}
 	}
+	what := errSave
+	if errors.Is(err, errReplace) {
+		what = errReplace
+	}
 	switch {
 	case errors.Is(err, syscall.ENOSPC):
-		return errSave.Error() + "：磁盘满了"
+		return what.Error() + "：磁盘满了"
 	case errors.Is(err, fs.ErrPermission), errors.Is(err, syscall.EROFS):
-		return errSave.Error() + "：没有写入权限"
+		return what.Error() + "：没有写入权限"
 	}
-	return errSave.Error()
+	return what.Error()
 }
 
 func (c *Checker) Status() protocol.UpdateStatus {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.st
+}
+
+// Package is the downloaded version, its file and what the manifest says of it; ok is false while there is none.
+func (c *Checker) Package() (version, path string, f File, ok bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.st.State != protocol.UpdateReady {
+		return "", "", File{}, false
+	}
+	return c.st.Latest, c.st.File, c.pkg, true
+}
+
+// drop throws away the package at path, which turned out to be damaged since it was downloaded.
+func (c *Checker) drop(path string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	_ = os.Remove(path)
+	if c.st.State == protocol.UpdateReady && c.st.File == path {
+		c.st = protocol.UpdateStatus{State: protocol.UpdateFailed, Latest: c.st.Latest, Size: c.st.Size, Error: ErrInvalid.Error()}
+	}
 }
 
 func (c *Checker) set(st protocol.UpdateStatus) {
@@ -191,9 +217,12 @@ func (c *Checker) check(ctx context.Context, download bool) error {
 	if before.State != protocol.UpdateReady {
 		c.set(protocol.UpdateStatus{State: protocol.UpdateChecking})
 	}
-	st, err := c.look(ctx, download)
+	st, pkg, err := c.look(ctx, download)
 	if err == nil {
-		c.set(st)
+		// Together: a newer package can have the same file name as the one before.
+		c.mu.Lock()
+		c.st, c.pkg = st, pkg
+		c.mu.Unlock()
 		return nil
 	}
 	// What was downloaded earlier is still good to install.
@@ -208,36 +237,36 @@ func (c *Checker) check(ctx context.Context, download bool) error {
 }
 
 // look returns the status after a check that went well; with an error, only the release it was about.
-func (c *Checker) look(ctx context.Context, download bool) (protocol.UpdateStatus, error) {
+func (c *Checker) look(ctx context.Context, download bool) (protocol.UpdateStatus, File, error) {
 	m, err := c.manifest(ctx)
 	if err != nil {
-		return protocol.UpdateStatus{}, err
+		return protocol.UpdateStatus{}, File{}, err
 	}
 	if !Newer(m.Version, c.opt.Version) {
 		c.clean("")
-		return protocol.UpdateStatus{State: protocol.UpdateCurrent}, nil
+		return protocol.UpdateStatus{State: protocol.UpdateCurrent}, File{}, nil
 	}
 	name := c.opt.Asset(m.Version)
 	f, ok := m.Files[name]
 	st := protocol.UpdateStatus{Latest: m.Version, Size: f.Size}
 	if !ok {
-		return st, errNoPackage
+		return st, f, errNoPackage
 	}
 	file := filepath.Join(c.opt.Dir, name)
 	if !matches(file, f) {
 		if !download {
 			st.State = protocol.UpdateAvailable
-			return st, nil
+			return st, f, nil
 		}
 		st.State = protocol.UpdateDownloading
 		c.set(st)
 		if err := c.download(ctx, m.Version, name, f); err != nil {
-			return st, err
+			return st, f, err
 		}
 	}
 	c.clean(name)
 	st.State, st.File = protocol.UpdateReady, file
-	return st, nil
+	return st, f, nil
 }
 
 func (c *Checker) manifest(ctx context.Context) (Manifest, error) {
