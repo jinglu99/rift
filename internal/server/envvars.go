@@ -80,54 +80,21 @@ func (s *Server) PutEnvVar(ctx context.Context, cred, id string, v protocol.EnvV
 	if err != nil {
 		return protocol.EnvVarMeta{}, err
 	}
-	v.ID, v.Note, v.Held = id, envvars.CleanNote(v.Note), nil
-	if !providerID(id) || !providerID(v.WriteID) || v.Revision < 0 {
-		return protocol.EnvVarMeta{}, badRequest("请求格式不对")
-	}
-	if err := envvars.CheckName(v.Name); err != nil {
-		return protocol.EnvVarMeta{}, badRequest(err.Error())
-	}
-	if len(v.DeviceIDs) == 0 {
-		return protocol.EnvVarMeta{}, badRequest("至少要选一台设备")
-	}
-	for i, d := range v.DeviceIDs {
-		if slices.Contains(v.DeviceIDs[:i], d) {
-			return protocol.EnvVarMeta{}, badRequest("同一台设备选了两次")
-		}
-	}
-	var before []string
-	if v.Revision > 0 {
-		if before, err = s.envVarDevices(ctx, c.userID, id); err != nil {
-			return protocol.EnvVarMeta{}, err
-		}
-	}
-	for _, d := range v.DeviceIDs {
-		// A device already picked may since have left the account; it goes when the person edits the list.
-		if slices.Contains(before, d) {
-			continue
-		}
-		if err := s.ownComputer(ctx, c.userID, d); err != nil {
-			return protocol.EnvVarMeta{}, err
-		}
-	}
-	if err := s.envVarNameFree(ctx, c.userID, id, v.Name); err != nil {
+	v.ID = id
+	if v, err = s.checkedEnvVar(ctx, c.userID, v, id); err != nil {
 		return protocol.EnvVarMeta{}, err
+	}
+	if v.Revision == 0 {
+		return s.insertEnvVar(ctx, s.db, c.userID, v)
 	}
 	ids, err := json.Marshal(v.DeviceIDs)
 	if err != nil {
 		return protocol.EnvVarMeta{}, fmt.Errorf("encode env var devices: %w", err)
 	}
 	v.UpdatedAt = s.stamp()
-	var res sql.Result
-	if v.Revision == 0 {
-		// A deleted id stays taken: some device may still hold the value filed under it.
-		res, err = s.db.ExecContext(ctx, `INSERT INTO account_env_vars (user_id, id, name, note, device_ids_json, revision, write_id, updated_at)
-			VALUES (?, ?, ?, ?, ?, 1, ?, ?) ON CONFLICT DO NOTHING`, c.userID, id, v.Name, v.Note, string(ids), v.WriteID, v.UpdatedAt)
-	} else {
-		res, err = s.db.ExecContext(ctx, `UPDATE OR IGNORE account_env_vars SET name = ?, note = ?, device_ids_json = ?, revision = revision + 1,
-			write_id = ?, updated_at = ? WHERE user_id = ? AND id = ? AND revision = ? AND deleted_at IS NULL`,
-			v.Name, v.Note, string(ids), v.WriteID, v.UpdatedAt, c.userID, id, v.Revision)
-	}
+	res, err := s.db.ExecContext(ctx, `UPDATE OR IGNORE account_env_vars SET name = ?, note = ?, device_ids_json = ?, revision = revision + 1,
+		write_id = ?, updated_at = ? WHERE user_id = ? AND id = ? AND revision = ? AND deleted_at IS NULL`,
+		v.Name, v.Note, string(ids), v.WriteID, v.UpdatedAt, c.userID, id, v.Revision)
 	if err != nil {
 		return protocol.EnvVarMeta{}, fmt.Errorf("store env var: %w", err)
 	}
@@ -135,6 +102,97 @@ func (s *Server) PutEnvVar(ctx context.Context, cred, id string, v protocol.EnvV
 		return protocol.EnvVarMeta{}, ErrEnvVarConflict
 	}
 	v.Revision++
+	return v, nil
+}
+
+// checkedEnvVar is v fit to be stored, or why it is not; its name may be that of variable except.
+func (s *Server) checkedEnvVar(ctx context.Context, userID string, v protocol.EnvVarMeta, except string) (protocol.EnvVarMeta, error) {
+	v.Note, v.Held = envvars.CleanNote(v.Note), nil
+	if !providerID(v.ID) || !providerID(v.WriteID) || v.Revision < 0 {
+		return v, badRequest("请求格式不对")
+	}
+	if err := envvars.CheckName(v.Name); err != nil {
+		return v, badRequest(err.Error())
+	}
+	if len(v.DeviceIDs) == 0 {
+		return v, badRequest("至少要选一台设备")
+	}
+	for i, d := range v.DeviceIDs {
+		if slices.Contains(v.DeviceIDs[:i], d) {
+			return v, badRequest("同一台设备选了两次")
+		}
+	}
+	var before []string
+	if v.Revision > 0 {
+		var err error
+		if before, err = s.envVarDevices(ctx, userID, v.ID); err != nil {
+			return v, err
+		}
+	}
+	for _, d := range v.DeviceIDs {
+		// A device already picked may since have left the account; it goes when the person edits the list.
+		if slices.Contains(before, d) {
+			continue
+		}
+		if err := s.ownComputer(ctx, userID, d); err != nil {
+			return v, err
+		}
+	}
+	return v, s.envVarNameFree(ctx, userID, except, v.Name)
+}
+
+// ReplaceEnvVar deletes variable old at the revision the caller last read and creates v in its place, both or neither.
+func (s *Server) ReplaceEnvVar(ctx context.Context, cred, old string, revision int64, v protocol.EnvVarMeta) (protocol.EnvVarMeta, error) {
+	c, err := s.authenticate(ctx, cred)
+	if err != nil {
+		return protocol.EnvVarMeta{}, err
+	}
+	v.Revision = 0
+	if v, err = s.checkedEnvVar(ctx, c.userID, v, old); err != nil {
+		return protocol.EnvVarMeta{}, err
+	}
+	if _, err := s.envVarDevices(ctx, c.userID, old); err != nil {
+		return protocol.EnvVarMeta{}, err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return protocol.EnvVarMeta{}, fmt.Errorf("begin: %w", err)
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE account_env_vars SET deleted_at = ?, revision = revision + 1, updated_at = ?
+		WHERE user_id = ? AND id = ? AND revision = ? AND deleted_at IS NULL`, s.now().Unix(), s.stamp(), c.userID, old, revision)
+	if err != nil {
+		return protocol.EnvVarMeta{}, fmt.Errorf("delete replaced env var: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return protocol.EnvVarMeta{}, ErrEnvVarConflict
+	}
+	if v, err = s.insertEnvVar(ctx, tx, c.userID, v); err != nil {
+		return protocol.EnvVarMeta{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return protocol.EnvVarMeta{}, fmt.Errorf("replace env var: %w", err)
+	}
+	return v, nil
+}
+
+// insertEnvVar creates a checked variable. A deleted id stays taken: some device may still hold the value filed under it.
+func (s *Server) insertEnvVar(ctx context.Context, db interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}, userID string, v protocol.EnvVarMeta) (protocol.EnvVarMeta, error) {
+	ids, err := json.Marshal(v.DeviceIDs)
+	if err != nil {
+		return protocol.EnvVarMeta{}, fmt.Errorf("encode env var devices: %w", err)
+	}
+	v.Revision, v.UpdatedAt = 1, s.stamp()
+	res, err := db.ExecContext(ctx, `INSERT INTO account_env_vars (user_id, id, name, note, device_ids_json, revision, write_id, updated_at)
+		VALUES (?, ?, ?, ?, ?, 1, ?, ?) ON CONFLICT DO NOTHING`, userID, v.ID, v.Name, v.Note, string(ids), v.WriteID, v.UpdatedAt)
+	if err != nil {
+		return protocol.EnvVarMeta{}, fmt.Errorf("store env var: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return protocol.EnvVarMeta{}, ErrEnvVarConflict
+	}
 	return v, nil
 }
 

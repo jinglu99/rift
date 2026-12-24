@@ -236,3 +236,44 @@ func TestLoggingOutForgetsWhatWasHeld(t *testing.T) {
 		t.Errorf("%d records of what it held stayed, %v", n, err)
 	}
 }
+
+func TestReplaceEnvVar(t *testing.T) {
+	r := newProviderRig(t)
+	ctx := context.Background()
+	for id, name := range map[string]string{"ev_1": "TOKEN", "ev_2": "TAKEN"} {
+		if _, err := r.s.PutEnvVar(ctx, r.mac.DeviceCredential, id, r.envVar(name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	names := func() string {
+		l, err := r.s.EnvVars(ctx, r.mac.DeviceCredential)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, v := range l.Vars {
+			out = append(out, v.ID+"="+v.Name)
+		}
+		return strings.Join(out, " ")
+	}
+	was := names()
+	bad := r.envVar("TAKEN", r.box.DeviceID)
+	bad.ID = "ev_3"
+	_, err := r.s.ReplaceEnvVar(ctx, r.box.DeviceCredential, "ev_1", 1, bad)
+	wantStatus(t, err, http.StatusConflict)
+	good := r.envVar("TOKEN", r.box.DeviceID)
+	good.ID = "ev_3"
+	_, err = r.s.ReplaceEnvVar(ctx, r.box.DeviceCredential, "ev_1", 7, good)
+	wantStatus(t, err, http.StatusConflict)
+	_, err = r.s.ReplaceEnvVar(ctx, r.laptop.DeviceCredential, "ev_1", 1, good)
+	if err == nil {
+		t.Error("another account replaced it")
+	}
+	if got := names(); got != was {
+		t.Fatalf("refused replacements left %s, was %s", got, was)
+	}
+	v, err := r.s.ReplaceEnvVar(ctx, r.box.DeviceCredential, "ev_1", 1, good)
+	if err != nil || v.Revision != 1 || names() != "ev_2=TAKEN ev_3=TOKEN" {
+		t.Errorf("replaced = %+v, %v, leaving %s", v, err, names())
+	}
+}

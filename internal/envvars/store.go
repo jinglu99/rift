@@ -24,6 +24,9 @@ type Record struct {
 	WriteID  string                  `json:"write_id"`
 	// Leaving is set once this device was taken off by its own user: the value goes when another device confirms having it.
 	Leaving bool `json:"leaving,omitempty"`
+	// Unconfirmed is set while Devices is what came with the value from another device: the user has not seen it here, so
+	// no value an agent saves may follow it.
+	Unconfirmed bool `json:"unconfirmed,omitempty"`
 	// Pending is set until the server is known to have taken this write; Prev is what was here before, nil for a new one.
 	Pending bool    `json:"pending,omitempty"`
 	Prev    *Record `json:"prev,omitempty"`

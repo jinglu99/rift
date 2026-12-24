@@ -145,6 +145,12 @@ export type EnvVarView = {
   // Whether the device answering holds the value.
   has_value: boolean;
   devices: EnvVarDeviceState[];
+  // Where the device answering itself recorded the value may go; an edit starts from it, never from var.device_ids.
+  picked?: string[];
+  // picked arrived with the value from another device and nobody has looked at it here.
+  unconfirmed?: boolean;
+  // The value there is not the latest.
+  behind?: boolean;
 };
 
 export type EnvVarsView = {
@@ -159,6 +165,8 @@ export type EnvVarRef = {
   note?: string;
   has_value: boolean;
   devices?: string[];
+  // The other devices a new value saved there goes to.
+  sends_to?: string[];
 };
 
 // How many values no other device is known to hold: logging out here loses them.

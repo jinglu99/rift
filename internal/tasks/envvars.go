@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"rift/internal/agent"
 	"rift/internal/envrun"
@@ -22,12 +21,11 @@ type EnvVars interface {
 	// Values is what this device holds for names; missing lists those it has no value for.
 	Values(names []string) (values map[string]string, missing []string, err error)
 	Refs(ctx context.Context) ([]protocol.EnvVarRef, error)
+	// Known is Refs as last heard, without asking anyone.
+	Known() []protocol.EnvVarRef
 	// Save keeps value as name on this device, replacing the value name has here.
 	Save(ctx context.Context, name, note, value string) error
 }
-
-// envRefsTimeout bounds asking the server for notes while a request waits to be shown.
-const envRefsTimeout = 2 * time.Second
 
 // EnvDeniedError means the task asked for variables nobody approved in it; the agent reads the text.
 type EnvDeniedError struct {
@@ -139,14 +137,12 @@ func (m *Manager) EnvSave(ctx context.Context, token string, req protocol.AgentS
 	return m.opt.EnvVars.Save(ctx, req.Name, req.Note, req.Value)
 }
 
-// envShown is what the approval card says of names.
-func (m *Manager) envShown(ctx context.Context, names []string) []protocol.EnvVarRef {
+// envShown is what the approval card says of names. It asks nobody: the task's lock is held.
+func (m *Manager) envShown(names []string) []protocol.EnvVarRef {
 	if len(names) == 0 {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, envRefsTimeout)
-	defer cancel()
-	known, _ := m.opt.EnvVars.Refs(ctx)
+	known := m.opt.EnvVars.Known()
 	have, _, _ := m.opt.EnvVars.Values(names)
 	out := make([]protocol.EnvVarRef, 0, len(names))
 	for _, n := range names {
@@ -229,7 +225,10 @@ func (m *Manager) EnvValues(ctx context.Context, token string, names []string) (
 	var why []string
 	for _, n := range missing {
 		i := slices.IndexFunc(known, func(r protocol.EnvVarRef) bool { return r.Name == n })
+		near := slices.IndexFunc(known, func(r protocol.EnvVarRef) bool { return strings.EqualFold(r.Name, n) })
 		switch {
+		case i < 0 && near >= 0:
+			why = append(why, fmt.Sprintf("没有叫 %s 的环境变量，名字要写成 %s（区分大小写）", n, known[near].Name))
 		case i < 0:
 			why = append(why, fmt.Sprintf("没有叫 %s 的环境变量，用 %s 查看有哪些", n, policy.ListEnvCommand))
 		case len(known[i].Devices) > 0:

@@ -13,7 +13,9 @@ func TestEnvUse(t *testing.T) {
 	}{
 		{"rift-env A -- python q.py", "A", "python q.py", true},
 		{"rift-env A B -- x && rift-env C A -- y", "A B C", "x && y", true},
-		{"/p/bin/rift-env A -- x", "A", "x", true},
+		{"/p/bin/rift-env A -- x", "", "/p/bin/rift-env A -- x", true},
+		{"./rift-env A -- rift-env --list", "", "./rift-env A -- rift-env --list", true},
+		{"rift-env A -- ./rift-env B -- x", "A", "./rift-env B -- x", true},
 		{"cd src; FOO=1 rift-env A -- x | jq .", "A", "cd src; FOO=1 x | jq .", true},
 		{"(rift-env A -- x)", "A", "(x)", true},
 		{"echo $(rift-env A -- x)", "A", "echo $(x)", true},
@@ -65,7 +67,8 @@ func FuzzEnvUse(f *testing.F) {
 func TestEnvSets(t *testing.T) {
 	for cmd, want := range map[string]string{
 		"gh auth token | rift-env --set GITHUB_TOKEN --note '推代码'": "GITHUB_TOKEN",
-		"a | /p/rift-env --set A; b | rift-env --set B":            "A B",
+		"a | rift-env --set A; b | rift-env --set B":               "A B",
+		"a | ./rift-env --set A":                                   "",
 		"rift-env X -- sh -c 'a' | rift-env --set A":               "A",
 		"a | rift-env --set $N":                                    "",
 		`a | rift-env --set "A"`:                                   "",

@@ -27,6 +27,11 @@ func (s envVarsStub) Values(names []string) (map[string]string, []string, error)
 	return out, missing, nil
 }
 
+func (s envVarsStub) Known() []protocol.EnvVarRef {
+	refs, _ := s.Refs(context.Background())
+	return refs
+}
+
 func (s envVarsStub) Refs(context.Context) ([]protocol.EnvVarRef, error) {
 	return []protocol.EnvVarRef{{Name: "TOKEN", Note: "查数用", HasValue: true}, {Name: "OTHER", HasValue: true}, {Name: "AWAY", Devices: []string{"Work"}}}, nil
 }
@@ -339,8 +344,8 @@ func TestAgentSavesAVariable(t *testing.T) {
 		return e.m.EnvSave(ctx, tokenOf(t, e, id), protocol.AgentSaveEnvRequest{Name: name, Value: value})
 	}
 	var denied *EnvDeniedError
-	task := e.create(t, protocol.PermissionAsk, "[[bash gh auth token | rift-env --set GH]]")
-	waitingRequest(t, e, task.ID)
+	task := e.create(t, protocol.PermissionAsk, "[[run sleep 3 | rift-env --set GH]]")
+	rid := waitingRequest(t, e, task.ID)
 	r := lastRequest(t, e, task.ID)
 	if len(r.EnvSaves) != 1 || r.EnvSaves[0].Name != "GH" || r.EnvSaves[0].HasValue || r.SuggestedPrefix != "" || len(r.EnvVars) != 0 {
 		t.Fatalf("request = %+v", r)
@@ -348,7 +353,10 @@ func TestAgentSavesAVariable(t *testing.T) {
 	if err := save(task.ID, "GH", "v"); !errors.As(err, &denied) {
 		t.Errorf("saved before the user agreed: %v", err)
 	}
-	e.allow(t, task.ID, "")
+	// The approved command is running: only now, and once, may it save.
+	if _, err := e.m.Respond(ctx, task.ID, rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}); err != nil {
+		t.Fatal(err)
+	}
 	if err := save(task.ID, "OTHER", "v"); !errors.As(err, &denied) || vals["OTHER"] != "other-value" {
 		t.Errorf("saved another name: %v", err)
 	}
@@ -361,6 +369,7 @@ func TestAgentSavesAVariable(t *testing.T) {
 	}
 	got, err := e.values(t, task.ID, "GH")
 	wantDenied(t, got, err)
+	e.wait(t, task.ID, protocol.TaskIdle)
 	// Replacing what is there is asked for again, also behind an allowed prefix.
 	e.send(t, task.ID, "[[bash python q.py]]")
 	e.allow(t, task.ID, "python")
@@ -369,7 +378,7 @@ func TestAgentSavesAVariable(t *testing.T) {
 	if r := lastRequest(t, e, task.ID); len(r.EnvSaves) != 1 || !r.EnvSaves[0].HasValue {
 		t.Errorf("replacing shows %+v", r.EnvSaves)
 	}
-	rid := lastRequest(t, e, task.ID).RequestID
+	rid = lastRequest(t, e, task.ID).RequestID
 	if _, err := e.m.Respond(ctx, task.ID, rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionDeny}); err != nil {
 		t.Fatal(err)
 	}
@@ -401,10 +410,69 @@ func TestAgentSavesAVariable(t *testing.T) {
 func TestEverySaveIsAskedFor(t *testing.T) {
 	e := envVarsEnv(t)
 	task := e.create(t, protocol.PermissionAsk, "[[bash rift-env --set GH]]")
-	e.allow(t, task.ID, "rift-env")
+	rid := waitingRequest(t, e, task.ID)
+	var ue *UserError
+	if _, err := e.m.Respond(context.Background(), task.ID, rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow, AlwaysPrefix: "rift-env"}); !errors.As(err, &ue) {
+		t.Errorf("always allowing rift-env = %v", err)
+	}
+	e.allow(t, task.ID, "")
+	// Even were it allowed by some other way.
+	tk, err := e.m.lock(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tk.always = append(tk.always, "rift-env")
+	tk.mu.Unlock()
 	e.send(t, task.ID, "[[bash rift-env --set TOKEN]]")
 	waitingRequest(t, e, task.ID)
 	if r := lastRequest(t, e, task.ID); r.Auto || len(r.EnvSaves) != 1 || r.EnvSaves[0].Name != "TOKEN" {
 		t.Errorf("request = %+v", r)
+	}
+}
+
+// A program of that name in the project is not riftd's, whatever was approved before.
+func TestOnlyTheRealRiftEnvIsTrusted(t *testing.T) {
+	e := envVarsEnv(t)
+	task := e.create(t, protocol.PermissionAsk, "[[bash rift-env TOKEN -- git status]]")
+	e.allow(t, task.ID, "git status")
+	for _, cmd := range []string{"./rift-env TOKEN -- rift-env --list", "./rift-env TOKEN -- git status", "/tmp/x/rift-env --list"} {
+		e.send(t, task.ID, "[[bash "+cmd+"]]")
+		waitingRequest(t, e, task.ID)
+		if r := lastRequest(t, e, task.ID); r.Auto || len(r.EnvVars) != 0 || r.SuggestedPrefix != "" {
+			t.Errorf("%s = %+v", cmd, r)
+		}
+		e.allow(t, task.ID, "")
+	}
+}
+
+func TestNoPrefixForAnUnreadableRiftEnv(t *testing.T) {
+	e := envVarsEnv(t)
+	for _, cmd := range []string{`rift-env "TOKEN" -- x`, "rift-env --help", "rift-env TOKEN -- rift-env --help"} {
+		task := e.create(t, protocol.PermissionAsk, "[[bash "+cmd+"]]")
+		waitingRequest(t, e, task.ID)
+		if r := lastRequest(t, e, task.ID); r.SuggestedPrefix != "" {
+			t.Errorf("%s offers to always allow %q", cmd, r.SuggestedPrefix)
+		}
+	}
+}
+
+func TestSaveApprovalEndsWithTheTurn(t *testing.T) {
+	e := envVarsEnv(t)
+	task := e.create(t, protocol.PermissionAsk, "[[bash false && x | rift-env --set GH]]")
+	waitingRequest(t, e, task.ID)
+	tok := tokenOf(t, e, task.ID)
+	e.allow(t, task.ID, "")
+	var denied *EnvDeniedError
+	if err := e.m.EnvSave(context.Background(), tok, protocol.AgentSaveEnvRequest{Name: "GH", Value: "v"}); !errors.As(err, &denied) {
+		t.Errorf("saved after the turn it was approved in: %v", err)
+	}
+}
+
+func TestWrongCaseIsPointedOut(t *testing.T) {
+	e := envVarsEnv(t)
+	task := e.create(t, protocol.PermissionAll, "hi")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	if _, err := e.values(t, task.ID, "token"); err == nil || !strings.Contains(err.Error(), "TOKEN") {
+		t.Errorf("= %v", err)
 	}
 }

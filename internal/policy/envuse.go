@@ -63,8 +63,15 @@ func EnvUse(cmd string) (names []string, inner string, ok bool) {
 	return names, out.String(), true
 }
 
-func (w word) isRiftEnv() bool {
-	return w.plain && (w.text == "rift-env" || strings.HasSuffix(w.text, "/rift-env"))
+// Only the bare name counts: the agent's PATH begins with riftd's own, while a path may lead to a program of that name the
+// agent wrote.
+func (w word) isRiftEnv() bool { return w.plain && w.text == "rift-env" }
+
+// StartsRiftEnv is whether a command begins with a program called rift-env, riftd's or not: allowing every command that
+// begins so would allow whatever follows.
+func StartsRiftEnv(cmd string) bool {
+	f := strings.Fields(cmd)
+	return len(f) > 0 && (f[0] == "rift-env" || strings.HasSuffix(f[0], "/rift-env"))
 }
 
 // EnvSets finds the variables a shell command saves with `rift-env --set NAME`; one that does not say its name plainly is

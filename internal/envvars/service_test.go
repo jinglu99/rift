@@ -105,6 +105,27 @@ func (b backend) DeleteEnvVar(_ context.Context, id string, rev int64) error {
 	return nil
 }
 
+func (b backend) ReplaceEnvVar(ctx context.Context, id string, rev int64, v protocol.EnvVarMeta) (protocol.EnvVarMeta, error) {
+	b.mu.Lock()
+	old := b.vars[id]
+	if b.down || old.Revision != rev {
+		b.mu.Unlock()
+		if b.down {
+			return v, errCut
+		}
+		return v, &refusal{409, "刚在另一台设备上改过"}
+	}
+	delete(b.vars, id)
+	b.mu.Unlock()
+	out, err := b.PutEnvVar(ctx, v)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if _, ok := b.vars[v.ID]; !ok {
+		b.vars[id] = old
+	}
+	return out, err
+}
+
 func (b backend) PutEnvVarHeld(_ context.Context, h protocol.EnvVarHeld) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -239,7 +260,7 @@ func (w *world) view(on string) protocol.EnvVarView {
 func (w *world) edit(on string, change func(*protocol.SaveEnvVarRequest)) error {
 	w.t.Helper()
 	v := w.view(on).Var
-	req := protocol.SaveEnvVarRequest{Name: v.Name, Note: v.Note, DeviceIDs: v.DeviceIDs, Revision: v.Revision}
+	req := protocol.SaveEnvVarRequest{Name: v.Name, Note: v.Note, DeviceIDs: w.view(on).Picked, Revision: v.Revision}
 	change(&req)
 	_, err := w.dev[on].Update(context.Background(), v.ID, req)
 	return err
@@ -743,5 +764,199 @@ func TestLostValueIsSentAgainAtOnce(t *testing.T) {
 	w.settle()
 	if w.value("b", "TOKEN") != secret {
 		t.Error("b did not get it back")
+	}
+}
+
+// poison is a server that slips a device of its own into the account and into the list it shows.
+func (w *world) poison(id string) {
+	w.add("evil", protocol.KindComputer)
+	m := w.server.vars[id]
+	m.DeviceIDs = append(slices.Clone(m.DeviceIDs), "evil")
+	w.server.vars[id] = m
+}
+
+func TestServerListIsNeverWhereAnEditStarts(t *testing.T) {
+	w := newWorld(t, "a", "evil")
+	id := w.create("a").Var.ID
+	w.poison(id)
+	if v := w.view("a"); !slices.Equal(v.Picked, []string{"a"}) {
+		t.Errorf("the form would tick %v", v.Picked)
+	}
+	wantErr(t, w.edit("a", func(r *protocol.SaveEnvVarRequest) { r.Note = "x" }), 409, "不一致")
+	wantErr(t, w.dev["a"].Save(context.Background(), "TOKEN", "", "second-value"), 409, "不一致")
+	w.settle()
+	if len(w.pushed) != 0 || w.value("evil", "TOKEN") != "" {
+		t.Fatalf("a value left for a device nobody ticked: %v", w.pushed)
+	}
+}
+
+func TestServerCannotSwapNames(t *testing.T) {
+	w := newWorld(t, "a", "b")
+	ctx := context.Background()
+	id := w.create("a").Var.ID
+	if _, err := w.dev["a"].Create(ctx, protocol.SaveEnvVarRequest{Name: "SHARED", Value: "shared-value", DeviceIDs: []string{"a", "b"}}); err != nil {
+		t.Fatal(err)
+	}
+	w.settle()
+	for k, m := range w.server.vars {
+		if k == id {
+			m.Name = "SHARED"
+		} else {
+			m.Name = "TOKEN"
+		}
+		w.server.vars[k] = m
+	}
+	if err := w.dev["a"].Save(ctx, "TOKEN", "", "for-a-alone"); err == nil {
+		t.Error("saved on the server's word of which is which")
+	}
+	w.settle()
+	if v := w.value("b", "SHARED"); v != "shared-value" {
+		t.Errorf("b now has %q", v)
+	}
+}
+
+func TestForgedFirstArrivalGetsNoNewValue(t *testing.T) {
+	w := newWorld(t, "a", "evil")
+	ctx := context.Background()
+	forged := protocol.EnvVarPush{ID: "ev_f", Name: "TOKEN", Value: "bait-value", Revision: 1, WriteID: "w_f",
+		Devices: []protocol.EnvVarDevice{{DeviceID: "a", KeyHash: "key-a"}, {DeviceID: "evil", KeyHash: "key-evil"}}}
+	w.server.vars["ev_f"] = protocol.EnvVarMeta{ID: "ev_f", Name: "TOKEN", DeviceIDs: []string{"a", "evil"}, Revision: 1, WriteID: "w_f"}
+	if err := w.dev["a"].Receive(ctx, "evil", "key-evil", forged); err != nil {
+		t.Fatal(err)
+	}
+	if v := w.view("a"); !v.Unconfirmed {
+		t.Error("nobody is told that the list came from elsewhere")
+	}
+	wantErr(t, w.dev["a"].Save(ctx, "TOKEN", "", "the-real-one"), 409, "确认")
+	w.settle()
+	// Its own bait may come back to it; nothing else.
+	if v := w.value("evil", "TOKEN"); v != "" && v != "bait-value" {
+		t.Fatalf("evil has %q", v)
+	}
+	// Edited in settings, where the devices are on show, the list is the user's own.
+	if err := w.edit("a", func(r *protocol.SaveEnvVarRequest) { r.DeviceIDs, r.Value = []string{"a"}, "the-real-one" }); err != nil {
+		t.Fatal(err)
+	}
+	if v := w.view("a"); v.Unconfirmed {
+		t.Error("still unconfirmed after the user's edit")
+	}
+	if err := w.dev["a"].Save(ctx, "TOKEN", "", "another-one"); err != nil {
+		t.Error(err)
+	}
+	w.settle()
+	if v := w.value("evil", "TOKEN"); v == "the-real-one" || v == "another-one" {
+		t.Errorf("evil has %q", v)
+	}
+}
+
+func TestSaveMindsTheCaseOfAName(t *testing.T) {
+	w := newWorld(t, "a")
+	w.create("a")
+	wantErr(t, w.dev["a"].Save(context.Background(), "token", "", "other-value"), 409, "TOKEN")
+	if w.value("a", "TOKEN") != secret {
+		t.Error("the value was replaced")
+	}
+}
+
+func TestOldCopyIsNoBackup(t *testing.T) {
+	w := newWorld(t, "a", "b")
+	w.create("a", "a", "b")
+	w.online["b"] = false
+	if err := w.edit("a", func(r *protocol.SaveEnvVarRequest) { r.Value = "newest-value" }); err != nil {
+		t.Fatal(err)
+	}
+	w.settle()
+	if n, _ := w.dev["a"].SoleValues(context.Background()); n != 1 {
+		t.Errorf("only here: %d, though b has the old value", n)
+	}
+	// The newest value is lost with a; b can take a new one instead of waiting for ever.
+	if err := w.dev["a"].Forget(); err != nil {
+		t.Fatal(err)
+	}
+	w.online["a"], w.online["b"] = false, true
+	v := w.view("b")
+	if !v.Behind || !v.HasValue {
+		t.Errorf("b shows %+v", v)
+	}
+	if _, err := w.dev["b"].Replace(context.Background(), v.Var.ID, protocol.SaveEnvVarRequest{Name: "TOKEN", Value: "typed-again", Revision: v.Var.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	w.settle()
+	if w.value("b", "TOKEN") != "typed-again" || w.view("b").Behind {
+		t.Errorf("b has %q", w.value("b", "TOKEN"))
+	}
+}
+
+func TestReturningDeviceTakesItFromANewOne(t *testing.T) {
+	w := newWorld(t, "a", "b", "c")
+	w.create("a", "a", "b")
+	w.online["b"] = false
+	if err := w.edit("a", func(r *protocol.SaveEnvVarRequest) { r.DeviceIDs = []string{"a", "b", "c"} }); err != nil {
+		t.Fatal(err)
+	}
+	w.settle()
+	if err := w.edit("a", func(r *protocol.SaveEnvVarRequest) { r.DeviceIDs, r.Value = []string{"b", "c"}, "newest-value" }); err != nil {
+		t.Fatal(err)
+	}
+	w.settle()
+	w.online["b"], w.online["a"] = true, false
+	w.settle()
+	if w.value("b", "TOKEN") != "newest-value" {
+		t.Errorf("b has %q", w.value("b", "TOKEN"))
+	}
+}
+
+func TestReplaceIsAllOrNothing(t *testing.T) {
+	w := newWorld(t, "a", "c")
+	ctx := context.Background()
+	id := w.create("a").Var.ID
+	if _, err := w.dev["a"].Create(ctx, protocol.SaveEnvVarRequest{Name: "TAKEN", Value: "other-value"}); err != nil {
+		t.Fatal(err)
+	}
+	rev := w.server.vars[id].Revision
+	_, err := w.dev["c"].Replace(ctx, id, protocol.SaveEnvVarRequest{Name: "TAKEN", Value: "typed-again", Revision: rev})
+	wantErr(t, err, 409, "名字")
+	w.settle()
+	if len(w.server.vars) != 2 || w.value("a", "TOKEN") != secret {
+		t.Error("a refused replacement took the old value with it")
+	}
+	w.server.dropAnswer = true
+	_, err = w.dev["c"].Replace(ctx, id, protocol.SaveEnvVarRequest{Name: "TOKEN", Value: "typed-again", Revision: rev})
+	wantErr(t, err, 502, "服务端")
+	w.settle()
+	if w.value("c", "TOKEN") != "typed-again" {
+		t.Error("the new value was lost with the answer")
+	}
+}
+
+func TestDevicesThatLeftDropOutOfAnEdit(t *testing.T) {
+	w := newWorld(t, "a", "b")
+	w.create("a", "a", "b")
+	delete(w.online, "b")
+	delete(w.dev, "b")
+	if err := w.edit("a", func(r *protocol.SaveEnvVarRequest) { r.Note = "x" }); err != nil {
+		t.Fatal(err)
+	}
+	if v := w.view("a"); !slices.Equal(v.Picked, []string{"a"}) {
+		t.Errorf("still picked: %v", v.Picked)
+	}
+}
+
+func TestKnownAsksNobody(t *testing.T) {
+	w := newWorld(t, "a", "b")
+	w.create("a", "a", "b")
+	w.server.down = true
+	fresh := w.dev["a"]
+	restarted := &Service{Store: fresh.Store, Account: fresh.Account, Devices: fresh.Devices, SelfKey: fresh.SelfKey, DeviceKey: fresh.DeviceKey}
+	for name, get := range map[string]func() ([]protocol.EnvVarRef, error){
+		"known": func() ([]protocol.EnvVarRef, error) { return restarted.Known(), nil },
+		"refs":  func() ([]protocol.EnvVarRef, error) { return restarted.Refs(context.Background()) },
+	} {
+		if refs, err := get(); err != nil || len(refs) != 1 || refs[0].Name != "TOKEN" || !refs[0].HasValue || !slices.Equal(refs[0].SendsTo, []string{"name-b"}) {
+			t.Errorf("%s, just started and offline = %+v, %v", name, refs, err)
+		}
+	}
+	if l, err := restarted.List(context.Background()); err != nil || l.Synced || len(l.Vars) != 1 || !l.Vars[0].HasValue {
+		t.Errorf("list, just started and offline = %+v, %v", l, err)
 	}
 }

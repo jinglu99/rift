@@ -216,3 +216,26 @@ func TestSet(t *testing.T) {
 		t.Errorf("refused = %d %q %q", code, out, errs)
 	}
 }
+
+// slowReader takes its time over each piece, as a loop reading lines does.
+type slowWriter struct {
+	bytes.Buffer
+	each time.Duration
+}
+
+func (w *slowWriter) Write(p []byte) (int, error) {
+	time.Sleep(w.each)
+	return w.Buffer.Write(p)
+}
+
+func TestSlowReaderGetsEverything(t *testing.T) {
+	defer func(d time.Duration) { pipeGrace = d }(pipeGrace)
+	pipeGrace = 300 * time.Millisecond
+	f := riftd(t, 200, protocol.AgentEnvResponse{Values: map[string]string{"TOKEN": value}})
+	out := &slowWriter{each: 200 * time.Millisecond}
+	var errs bytes.Buffer
+	code := Run(sh("head -c 300000 /dev/zero | tr '\\0' x"), Options{TaskFile: f, Environ: os.Environ(), Stdin: strings.NewReader(""), Stdout: out, Stderr: &errs})
+	if code != 0 || out.Len() != 300000 {
+		t.Errorf("= %d with %d of 300000 bytes, %q", code, out.Len(), errs.String())
+	}
+}

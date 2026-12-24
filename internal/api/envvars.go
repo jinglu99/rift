@@ -68,9 +68,8 @@ func (s Services) mountEnvVars(mux *http.ServeMux) {
 				return
 			}
 			v, err := do(r, req)
-			if err == nil {
-				carry(r)
-			}
+			// Also after a failure: the server may have taken the write, which only the next look at it tells.
+			carry(r)
 			envReply(w, v, err)
 		})
 	}

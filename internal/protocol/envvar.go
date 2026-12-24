@@ -72,6 +72,13 @@ type EnvVarView struct {
 	// HasValue is whether the device answering holds the value.
 	HasValue bool                `json:"has_value"`
 	Devices  []EnvVarDeviceState `json:"devices"`
+	// Picked is where this device itself recorded the value may go; an edit starts from it, never from Var.DeviceIDs,
+	// which is only the server's word.
+	Picked []string `json:"picked,omitempty"`
+	// Unconfirmed is set when Picked arrived with the value from another device and nobody has looked at it here.
+	Unconfirmed bool `json:"unconfirmed,omitempty"`
+	// Behind is set when the value here is not the latest.
+	Behind bool `json:"behind,omitempty"`
 }
 
 type EnvVarsView struct {
@@ -88,6 +95,8 @@ type EnvVarRef struct {
 	HasValue bool   `json:"has_value"`
 	// Devices names the devices that have the value.
 	Devices []string `json:"devices,omitempty"`
+	// SendsTo names the other devices a new value saved here goes to.
+	SendsTo []string `json:"sends_to,omitempty"`
 }
 
 // EnvVarsSole counts the values no other device is known to hold: logging out here loses them.

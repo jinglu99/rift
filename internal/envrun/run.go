@@ -18,6 +18,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -36,11 +38,14 @@ const (
 	exitCannotRun  = 126
 	exitNotFound   = 127
 	askTimeout     = 30 * time.Second
-	pipeGrace      = 5 * time.Second
 	maxAnswerBytes = 8 << 20
 	// maxPiped is past the longest value, so a longer one is refused rather than cut.
 	maxPiped = 64 << 10
 )
+
+// pipeGrace is how long, once the command has ended, its output may stay silent before what still holds it open is left
+// behind; tests shorten it.
+var pipeGrace = 5 * time.Second
 
 const usage = "用法：rift-env 变量名 [变量名…] -- 命令 [参数…]\n      rift-env --list\n      取得值的命令 | rift-env --set 变量名 [--note 说明]\n" +
 	"命令里要直接写变量时用单引号：rift-env TOKEN -- sh -c 'curl -H \"Authorization: $TOKEN\" 网址'"
@@ -155,13 +160,30 @@ func Run(args []string, o Options) int {
 func start(command, env []string, values map[string]string, o Options) int {
 	stdout, stderr := NewMasker(o.Stdout, values), NewMasker(o.Stderr, values)
 	cmd := exec.Command(command[0], command[1:]...)
-	cmd.Env, cmd.Stdin, cmd.Stdout, cmd.Stderr = env, o.Stdin, stdout, stderr
-	// Something the command left running may keep its output open; that must not keep the agent waiting.
+	cmd.Env, cmd.Stdin = env, o.Stdin
+	// The pipes are ours rather than exec's: its WaitDelay would drop output that a slow reader has not got to yet.
+	outR, outW, err := os.Pipe()
+	if err != nil {
+		fmt.Fprintln(o.Stderr, "rift-env: 没能运行 "+command[0])
+		return exitCannotRun
+	}
+	errR, errW, err := os.Pipe()
+	if err != nil {
+		_, _ = outR.Close(), outW.Close()
+		fmt.Fprintln(o.Stderr, "rift-env: 没能运行 "+command[0])
+		return exitCannotRun
+	}
+	defer outR.Close()
+	defer errR.Close()
+	cmd.Stdout, cmd.Stderr = outW, errW
+	// Stdin that is no file is copied by exec; it must not keep the agent waiting once the command has ended.
 	cmd.WaitDelay = pipeGrace
 	sigs := make(chan os.Signal, 4)
 	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(sigs)
-	if err := cmd.Start(); err != nil {
+	err = cmd.Start()
+	_, _ = outW.Close(), errW.Close()
+	if err != nil {
 		if errors.Is(err, exec.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
 			fmt.Fprintln(o.Stderr, "rift-env: 找不到命令 "+command[0])
 			return exitNotFound
@@ -180,13 +202,41 @@ func start(command, env []string, values map[string]string, o Options) int {
 			}
 		}
 	}()
+	var ended atomic.Bool
+	var copies sync.WaitGroup
+	copies.Go(func() { pass(outR, stdout, &ended) })
+	copies.Go(func() { pass(errR, stderr, &ended) })
 	_ = cmd.Wait()
 	close(done)
-	_, _ = stdout.Flush(), stderr.Flush()
+	ended.Store(true)
+	quiet := time.Now().Add(pipeGrace)
+	_, _ = outR.SetReadDeadline(quiet), errR.SetReadDeadline(quiet)
+	copies.Wait()
 	if ws, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
 		return 128 + int(ws.Signal())
 	}
 	return cmd.ProcessState.ExitCode()
+}
+
+// pass copies r to m until r ends, or, once the command has ended, until nothing has come for pipeGrace: something it
+// left running may hold r open for ever.
+func pass(r *os.File, m *Masker, ended *atomic.Bool) {
+	buf := make([]byte, 32<<10)
+	for {
+		if ended.Load() {
+			_ = r.SetReadDeadline(time.Now().Add(pipeGrace))
+		}
+		n, err := r.Read(buf)
+		if n > 0 {
+			if _, werr := m.Write(buf[:n]); werr != nil {
+				return
+			}
+		}
+		if err != nil {
+			_ = m.Flush()
+			return
+		}
+	}
 }
 
 // daemon is where the task's riftd listens and the token that says which task is asking.

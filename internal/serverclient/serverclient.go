@@ -355,6 +355,13 @@ func (c *Client) PutEnvVar(ctx context.Context, v protocol.EnvVarMeta) (protocol
 	return out, err
 }
 
+// ReplaceEnvVar puts v in the place of variable id at revision, both steps or neither.
+func (c *Client) ReplaceEnvVar(ctx context.Context, id string, revision int64, v protocol.EnvVarMeta) (protocol.EnvVarMeta, error) {
+	var out protocol.EnvVarMeta
+	err := c.do(ctx, http.MethodPost, "/v1/env-vars/"+url.PathEscape(id)+"/replace?revision="+strconv.FormatInt(revision, 10), v, &out)
+	return out, err
+}
+
 func (c *Client) DeleteEnvVar(ctx context.Context, id string, revision int64) error {
 	return c.do(ctx, http.MethodDelete, "/v1/env-vars/"+url.PathEscape(id)+"?revision="+strconv.FormatInt(revision, 10), nil, nil)
 }

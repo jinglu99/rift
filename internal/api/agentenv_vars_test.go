@@ -29,6 +29,8 @@ func (taskEnvVars) Values(names []string) (map[string]string, []string, error) {
 	return map[string]string{}, names, nil
 }
 
+func (taskEnvVars) Known() []protocol.EnvVarRef { return nil }
+
 func (taskEnvVars) Refs(context.Context) ([]protocol.EnvVarRef, error) {
 	return []protocol.EnvVarRef{{Name: "TOKEN", HasValue: true}}, nil
 }

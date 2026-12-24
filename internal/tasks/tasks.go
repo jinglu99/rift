@@ -1372,6 +1372,8 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		if t.killer != nil {
 			t.killer.Stop()
 		}
+		// What was approved for a command that never got to saving must not serve a later one.
+		t.envSaveOK = nil
 		// The agent has written the fork's own conversation by now; later starts resume it.
 		if t.forking {
 			if err := m.opt.Store.ClearPendingFork(ctx, t.t.ID); err != nil {
@@ -1454,14 +1456,19 @@ func (m *Manager) permissionRequest(ctx context.Context, t *task, sess agent.Ses
 		ev.SuggestedReadDir = policy.SuggestReadDir(p, home)
 	}
 	if names, inner := m.envUse(t, ev.Tool, ev.Input); len(names) > 0 {
-		ev.EnvVars, ev.SuggestedPrefix = m.envShown(ctx, names), policy.SuggestPrefix(inner)
+		ev.EnvVars, ev.SuggestedPrefix = m.envShown(names), policy.SuggestPrefix(inner)
+		if policy.StartsRiftEnv(inner) {
+			ev.SuggestedPrefix = ""
+		}
+	} else if policy.StartsRiftEnv(inner) {
+		ev.SuggestedPrefix = ""
 	}
 	if sets := m.envSets(t, ev.Tool, ev.Input); len(sets) > 0 {
 		// Each save is asked for, so there is nothing to allow from now on.
-		ev.EnvSaves, ev.SuggestedPrefix = m.envShown(ctx, sets), ""
+		ev.EnvSaves, ev.SuggestedPrefix = m.envShown(sets), ""
 	}
 	if name, _ := ev.Input["name"].(string); ev.Tool == policy.RequestEnv && outcome == policy.Ask {
-		ev.EnvVars = m.envShown(ctx, []string{name})
+		ev.EnvVars = m.envShown([]string{name})
 		if note, _ := ev.Input["note"].(string); ev.EnvVars[0].Note == "" {
 			ev.EnvVars[0].Note = envvars.CleanNote(note)
 		}
@@ -1523,7 +1530,7 @@ func (m *Manager) Respond(ctx context.Context, id, rid string, req protocol.Perm
 	}
 	if req.AlwaysPrefix != "" {
 		_, cmd := m.envUse(t, p.tool, p.input)
-		if p.tool != "Bash" || req.Decision != protocol.DecisionAllow || !policy.MatchPrefix(cmd, req.AlwaysPrefix) {
+		if p.tool != "Bash" || req.Decision != protocol.DecisionAllow || policy.StartsRiftEnv(req.AlwaysPrefix) || !policy.MatchPrefix(cmd, req.AlwaysPrefix) {
 			return protocol.PermissionDecisionResponse{}, &UserError{"“总是允许”只能用于这条命令开头的几个词"}
 		}
 	}

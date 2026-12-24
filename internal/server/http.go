@@ -201,6 +201,18 @@ func (s *Server) apiHandler() http.Handler {
 			reply(w, r, resp, err)
 		}
 	})
+	mux.HandleFunc("POST /v1/env-vars/{id}/replace", func(w http.ResponseWriter, r *http.Request) {
+		rev, err := strconv.ParseInt(r.URL.Query().Get("revision"), 10, 64)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, protocol.ErrorResponse{Error: "缺少 revision"})
+			return
+		}
+		var req protocol.EnvVarMeta
+		if readStrictJSON(w, r, &req, envVarStrictMsg) {
+			resp, err := s.ReplaceEnvVar(r.Context(), bearer(r), r.PathValue("id"), rev, req)
+			reply(w, r, resp, err)
+		}
+	})
 	mux.HandleFunc("DELETE /v1/env-vars/{id}", func(w http.ResponseWriter, r *http.Request) {
 		rev, err := strconv.ParseInt(r.URL.Query().Get("revision"), 10, 64)
 		if err != nil {

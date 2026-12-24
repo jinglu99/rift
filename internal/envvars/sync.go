@@ -30,7 +30,10 @@ type push struct {
 	took bool
 }
 
-var errTooOld = errors.New("its Rift does not take variables yet")
+var (
+	errTooOld   = errors.New("its Rift does not take variables yet")
+	errNoAnswer = errors.New("no answer")
+)
 
 // Sync lines this device up with the server's list, reports what it holds, and carries values to the picked devices that
 // lack them. It runs whenever the device saw the others anew and after a change; what fails is tried again later.
@@ -110,6 +113,8 @@ func (s *Service) carry(ctx context.Context, vars []protocol.EnvVarMeta, self st
 	if every <= 0 {
 		every = retryEvery
 	}
+	// down are the devices that did not answer this time: the other variables do not wait for them as well.
+	down := map[string]bool{}
 	for _, id := range slices.Sorted(maps.Keys(recs)) {
 		r := recs[id]
 		v, ok := find(vars, id)
@@ -127,7 +132,7 @@ func (s *Service) carry(ctx context.Context, vars []protocol.EnvVarMeta, self st
 			}
 			last := s.lastPush[at]
 			s.mu.Unlock()
-			if d.DeviceID == self || !mine || !dev.Online || held && !r.Leaving {
+			if d.DeviceID == self || !mine || !dev.Online || down[d.DeviceID] || held && !r.Leaving {
 				continue
 			}
 			wait := every
@@ -138,6 +143,7 @@ func (s *Service) carry(ctx context.Context, vars []protocol.EnvVarMeta, self st
 				continue
 			}
 			err := s.send(ctx, d, r)
+			down[d.DeviceID] = errors.Is(err, errNoAnswer)
 			s.mu.Lock()
 			if s.lastPush == nil {
 				s.lastPush, s.outdated = map[string]push{}, map[string]bool{}
@@ -189,7 +195,7 @@ func (s *Service) send(ctx context.Context, d protocol.EnvVarDevice, r Record) e
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := rt.RoundTrip(req)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %v", errNoAnswer, err)
 	}
 	defer resp.Body.Close()
 	switch {
@@ -225,8 +231,8 @@ func (s *Service) report(ctx context.Context, b Backend, vars []protocol.EnvVarM
 
 // Receive takes a variable from another device of the account: this device must be among those picked for it, and once it
 // is here only one of the devices already picked, by the key it had then, may change it.
-func (s *Service) Receive(_ context.Context, fromDevice, fromKeyHash string, p protocol.EnvVarPush) error {
-	_, self, err := s.account()
+func (s *Service) Receive(ctx context.Context, fromDevice, fromKeyHash string, p protocol.EnvVarPush) error {
+	b, self, err := s.account()
 	if err != nil {
 		return err
 	}
@@ -238,18 +244,31 @@ func (s *Service) Receive(_ context.Context, fromDevice, fromKeyHash string, p p
 	if fromDevice == "" || fromKeyHash == "" {
 		return errNotPicked
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	recs, err := s.Store.All()
 	if err != nil {
 		return stored(err)
 	}
+	// This device may have been away while the one it knew handed the variable to another and left. What it has is outdated
+	// then, and the newcomer's copy is taken as a first arrival.
+	outdated := false
+	if old, have := recs[p.ID]; have && !slices.Contains(old.Devices, sender) {
+		if vars, synced, ferr := s.fetch(ctx, b); ferr == nil && synced {
+			v, ok := find(vars, p.ID)
+			outdated = ok && v.Revision > old.Revision && v.Revision == p.Revision && v.WriteID == p.WriteID
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if recs, err = s.Store.All(); err != nil {
+		return stored(err)
+	}
 	old, have := recs[p.ID]
+	first := !have || outdated
 	if !slices.Contains(p.Devices, protocol.EnvVarDevice{DeviceID: self, KeyHash: s.SelfKey()}) {
 		return errNotPicked
 	}
 	// A device handing the variable over as it leaves is not on the new list, so a first arrival is checked by key when it is.
-	if have && !slices.Contains(old.Devices, sender) || !have && standIn(p.Devices, sender) {
+	if !first && !slices.Contains(old.Devices, sender) || first && standIn(p.Devices, sender) {
 		return errNotPicked
 	}
 	switch {
@@ -258,7 +277,8 @@ func (s *Service) Receive(_ context.Context, fromDevice, fromKeyHash string, p p
 	case have && p.Revision <= old.Revision:
 		return nil
 	}
-	return stored(s.Store.Put(Record{ID: p.ID, Name: p.Name, Note: CleanNote(p.Note), Value: value, Devices: p.Devices, Revision: p.Revision, WriteID: p.WriteID}))
+	return stored(s.Store.Put(Record{ID: p.ID, Name: p.Name, Note: CleanNote(p.Note), Value: value, Devices: p.Devices, Revision: p.Revision, WriteID: p.WriteID,
+		Unconfirmed: first || old.Unconfirmed}))
 }
 
 // standIn is whether the list names sender's device with another key.
