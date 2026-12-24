@@ -73,6 +73,12 @@ var updateURL = ""
 // updateKey stands in for the built-in release key in integration tests; there is no way to change it at run time.
 var updateKey = ""
 
+// updateEvery shortens the time between looks at whether the device is idle, also only for integration tests.
+var updateEvery = "1m"
+
+// errRestart is how up asks to go on as the program that has just been put in this one's place.
+var errRestart = errors.New("restart into the new version")
+
 func main() {
 	v, err := variant.Named(variantName)
 	if err != nil {
@@ -88,7 +94,11 @@ func main() {
 	}
 	switch os.Args[1] {
 	case "up":
-		if err := up(v, os.Args[2:]); err != nil {
+		err := up(v, os.Args[2:])
+		if errors.Is(err, errRestart) {
+			err = goOnAsNew()
+		}
+		if err != nil {
 			log.Fatal(err)
 		}
 	case "login":
@@ -631,7 +641,23 @@ func up(v variant.Variant, args []string) error {
 	}
 	// How riftd was installed only changes with a restart: registering the service starts it afresh.
 	installed := service.Info(v, runtime.GOOS, home, self)
-	updates := newUpdates(installed.ManagedBy, filepath.Join(*dataDir, "update"))
+	var restarting atomic.Bool
+	updates, err := newUpdates(installed.ManagedBy, filepath.Join(*dataDir, "update"), update.InstallOptions{
+		Program: self,
+		Busy: func() (protocol.UpdateBusy, error) {
+			b, err := tm.Busy(ctx)
+			b.Hosted, b.Relays, b.Installs, b.Terminals = agentHost.Running(), provSvc.Relaying(), installer.Running(), terms.Running()
+			return b, err
+		},
+		Auto: devSettings.AutoUpdate,
+		Restart: func() {
+			// Whoever asked for it over the API still gets an answer.
+			time.AfterFunc(time.Second, func() { restarting.Store(true); stop() })
+		},
+	})
+	if err != nil {
+		return err
+	}
 	// Remotely the directory is what tells the account's own computers from everything else (decision 0107).
 	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true, RemoteAgent: agentHost.Handler(), Providers: provSvc, EnvVars: envSvc,
 		Installer: installer, LoginDone: forgetDetect, Joined: sess.services, Extensions: extSvc, DeviceSettings: devSettings, Ports: ports,
@@ -782,7 +808,21 @@ func up(v variant.Variant, args []string) error {
 		log.Printf("dev API on http://%s", *devListen)
 	}
 	<-ctx.Done()
+	if restarting.Load() {
+		return errRestart
+	}
 	return nil
+}
+
+// goOnAsNew replaces this process with the program now at its path, once up has closed everything. The service manager
+// sees neither an end nor a start, so it does not matter which one it is or how it was told to restart riftd.
+func goOnAsNew() error {
+	self, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("find my own program: %w", err)
+	}
+	// Only returns when it fails; the service manager then starts the new program.
+	return fmt.Errorf("start the new version: %w", syscall.Exec(self, os.Args, os.Environ()))
 }
 
 // serveRemote starts discovery and the mutual-TLS-1.3 listener (tailnet + relay) for a session; every remote request goes through auth.Remote.
@@ -938,7 +978,12 @@ func svc(v variant.Variant, args []string) error {
 }
 
 // newUpdates follows the releases of the package this riftd came in; it stays off when no release has one to replace it.
-func newUpdates(managedBy, dir string) *update.Checker {
+// Only a riftd from the install script replaces itself: the desktop app replaces its own.
+func newUpdates(managedBy, dir string, install update.InstallOptions) (*update.Installer, error) {
+	every, err := time.ParseDuration(updateEvery)
+	if err != nil {
+		return nil, fmt.Errorf("updateEvery: %w", err)
+	}
 	opt := update.Options{URL: updateURL, Version: version, Dir: dir, Asset: func(v string) string {
 		return update.Asset(managedBy, runtime.GOOS, runtime.GOARCH, v)
 	}}
@@ -953,7 +998,11 @@ func newUpdates(managedBy, dir string) *update.Checker {
 		}
 		opt.Key = key
 	}
-	return update.New(opt)
+	install.Checker, install.Every = update.New(opt), every
+	if managedBy != protocol.ManagedByScript {
+		install.Program = ""
+	}
+	return update.NewInstaller(install), nil
 }
 
 func load(ctx context.Context, tm *tasks.Manager, s *sysload.Sampler) protocol.Load {

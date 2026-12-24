@@ -2,13 +2,16 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"rift/internal/auth"
 	"rift/internal/protocol"
+	"rift/internal/update"
 )
 
 type fakeUpdates struct {
@@ -16,6 +19,15 @@ type fakeUpdates struct {
 	started chan bool
 	release chan struct{}
 	ctx     context.Context
+	// installs counts how often it was asked to install, answering err.
+	installs int
+	err      error
+}
+
+func (f *fakeUpdates) Install(ctx context.Context) error {
+	f.installs++
+	f.ctx = ctx
+	return f.err
 }
 
 func (f *fakeUpdates) Status() protocol.UpdateStatus {
@@ -84,6 +96,9 @@ func TestUpdatesAreTheOwners(t *testing.T) {
 		if rec := call(true, who, http.MethodPost, "/v1/update/check"); rec.Code != http.StatusForbidden {
 			t.Errorf("%s checks %d %s", name, rec.Code, rec.Body)
 		}
+		if rec := call(true, who, http.MethodPost, "/v1/update/install"); rec.Code != http.StatusForbidden || f.installs != 0 {
+			t.Errorf("%s installs %d %s", name, rec.Code, rec.Body)
+		}
 	}
 	select {
 	case <-f.started:
@@ -108,6 +123,36 @@ func TestCheckAnswersThatItIsChecking(t *testing.T) {
 		var got protocol.UpdateStatus
 		if into(rec, &got) != http.StatusAccepted || got != (protocol.UpdateStatus{State: c.want}) {
 			t.Errorf("%s: %d %s", c.before, rec.Code, rec.Body)
+		}
+	}
+}
+
+func TestInstallAnswers(t *testing.T) {
+	for name, c := range map[string]struct {
+		err  error
+		code int
+		says string
+	}{
+		"in place":                {nil, http.StatusAccepted, `"state":"installing"`},
+		"nothing downloaded":      {update.ErrNotReady, http.StatusConflict, "还没有下载好的新版本"},
+		"part of the desktop app": {update.ErrNotHere, http.StatusConflict, "这台设备随桌面端更新"},
+		"does not work out":       {errors.New("open /home/me/.local/bin/x: permission denied"), http.StatusInternalServerError, "没能替换程序：没有写入权限"},
+	} {
+		f := &fakeUpdates{err: c.err, st: protocol.UpdateStatus{State: protocol.UpdateInstalling, Latest: "0.1.5"}}
+		if c.code == http.StatusInternalServerError {
+			f.st = protocol.UpdateStatus{State: protocol.UpdateFailed, Error: "没能替换程序：没有写入权限"}
+		}
+		h := Handler(infoOnly, Services{Remote: true, Updates: f})
+		ctx, cancel := context.WithCancel(auth.WithPrincipal(context.Background(), auth.Principal{UserID: "u_me", Owner: true, Device: "nA"}))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/update/install", nil).WithContext(ctx))
+		cancel()
+		if rec.Code != c.code || !strings.Contains(rec.Body.String(), c.says) || strings.Contains(rec.Body.String(), "/home/me") {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
+		}
+		// Whoever asked may be gone before it is done.
+		if f.installs != 1 || f.ctx.Err() != nil {
+			t.Errorf("%s: %d installs, ctx %v", name, f.installs, f.ctx.Err())
 		}
 	}
 }

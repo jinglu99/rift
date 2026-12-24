@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"rift/internal/protocol"
 	"rift/internal/service"
@@ -73,6 +74,163 @@ func registerService(t *testing.T, r *riftd) {
 	}
 }
 
+// buildUpdating builds riftd as version, following url and looking every so often whether it is idle.
+func buildUpdating(t *testing.T, b riftdBuild, version, url string, pub ed25519.PublicKey, every string) riftdBuild {
+	t.Helper()
+	b.bin = filepath.Join(t.TempDir(), "riftd")
+	flags := "-X main.version=" + version + " -X main.updateURL=" + url + " -X main.updateEvery=" + every + " -X main.updateKey=" + base64.StdEncoding.EncodeToString(pub)
+	if msg, err := exec.Command("go", "build", "-ldflags", flags, "-o", b.bin, "rift/cmd/riftd").CombinedOutput(); err != nil {
+		t.Fatalf("build riftd: %v\n%s", err, msg)
+	}
+	return b
+}
+
+// installedRiftd starts version 0.1.4 as the install script leaves it, with package as the riftd of release 0.1.5.
+func installedRiftd(t *testing.T, content func(b riftdBuild, pub ed25519.PublicKey) string) *riftd {
+	t.Helper()
+	pub, priv, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := buildRiftd(t, "")
+	url, _ := releasesPage(t, priv, "0.1.5", content(b, pub))
+	r := prepareRiftd(t, buildUpdating(t, b, "0.1.4", url, pub, "100ms"), nil)
+	registerService(t, r)
+	return r
+}
+
+func realRelease(t *testing.T) func(b riftdBuild, pub ed25519.PublicKey) string {
+	return func(b riftdBuild, pub ed25519.PublicKey) string {
+		t.Helper()
+		next := buildUpdating(t, b, "0.1.5", "", pub, "1h")
+		// macOS scans a new program before its first run; not within riftd's own limit (decision 0132).
+		if v := runVersion(t, next.bin); v != "0.1.5" {
+			t.Fatalf("built %s", v)
+		}
+		content, err := os.ReadFile(next.bin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(content)
+	}
+}
+
+// patiently is eventually for what has to run a new program first, which a busy Mac takes its time to scan.
+func patiently(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for end := time.Now().Add(time.Minute); !ok(); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("timed out waiting: %s", what)
+		}
+	}
+}
+
+// answers asks without failing the test, since riftd is away for a moment while it restarts.
+func (r *riftd) answers(path string, out any) bool {
+	resp, err := r.client.Get("http://riftd" + path)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	return resp.StatusCode == http.StatusOK && json.NewDecoder(resp.Body).Decode(out) == nil
+}
+
+func (r *riftd) becomes(version string) {
+	r.t.Helper()
+	patiently(r.t, "riftd "+version, func() bool {
+		var info protocol.Info
+		return r.answers("/v1/info", &info) && info.RiftdVersion == version
+	})
+	// No service manager runs here, so that something answers at all means riftd went on as the new program by itself.
+	if v := runVersion(r.t, r.bin); v != version {
+		r.t.Errorf("the installed program is %s", v)
+	}
+}
+
+func (r *riftd) taskIs(id string, want protocol.TaskStatus) {
+	r.t.Helper()
+	eventually(r.t, "task "+string(want), func() bool {
+		var task protocol.Task
+		return r.answers("/v1/tasks/"+id, &task) && task.Status == want
+	})
+}
+
+func TestRiftdUpdatesItselfOnceItsTaskIsDone(t *testing.T) {
+	r := installedRiftd(t, realRelease(t))
+	r.start()
+	proj := t.TempDir()
+	if code := r.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: proj}, nil); code != http.StatusOK {
+		t.Fatalf("add project = %d", code)
+	}
+	var task protocol.Task
+	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: proj, Agent: protocol.AgentClaudeCode, Prompt: "[[bash go test ./...]]", PermissionMode: protocol.PermissionAsk, ClientMsgID: "c1"}, &task); code != http.StatusCreated && code != http.StatusOK {
+		t.Fatalf("create = %d", code)
+	}
+	r.taskIs(task.ID, protocol.TaskWaiting)
+	var st protocol.UpdateStatus
+	eventually(t, "the update waits for the task", func() bool {
+		return r.answers("/v1/update", &st) && st.State == protocol.UpdateWaiting && st.Busy != nil && st.Busy.Tasks == 1
+	})
+	time.Sleep(time.Second)
+	var info protocol.Info
+	if !r.answers("/v1/info", &info) || info.RiftdVersion != "0.1.4" {
+		t.Fatalf("cut its task off: %+v", info)
+	}
+	if code := r.do("POST", "/v1/tasks/"+task.ID+"/interrupt", nil, nil); code >= 300 {
+		t.Fatalf("interrupt = %d", code)
+	}
+	r.becomes("0.1.5")
+	r.taskIs(task.ID, protocol.TaskInterrupted)
+	var dirs []string
+	if !r.answers("/v1/workdirs", &dirs) || len(dirs) != 1 {
+		t.Fatalf("projects after the update = %v", dirs)
+	}
+}
+
+func TestRiftdUpdatesOnRequest(t *testing.T) {
+	r := installedRiftd(t, realRelease(t))
+	if err := os.MkdirAll(filepath.Join(r.home(), ".rift"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(r.home(), ".rift", "device-settings.json"), []byte(`{"auto_update":false}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.start()
+	var st protocol.UpdateStatus
+	eventually(t, "the new release is ready", func() bool { return r.answers("/v1/update", &st) && st.State == protocol.UpdateReady })
+	time.Sleep(time.Second)
+	if v := runVersion(t, r.bin); v != "0.1.4" {
+		t.Fatalf("set to manual, updated to %s", v)
+	}
+	if code := r.do("POST", "/v1/update/install", nil, &st); code != http.StatusAccepted || st.State != protocol.UpdateInstalling || st.Latest != "0.1.5" {
+		t.Fatalf("install = %d %+v", code, st)
+	}
+	r.becomes("0.1.5")
+	var set protocol.DeviceSettings
+	if !r.answers("/v1/device-settings", &set) || set.AutoUpdate == nil || *set.AutoUpdate {
+		t.Fatalf("settings after the update = %+v", set)
+	}
+}
+
+func TestRiftdStaysWhenTheNewOneDoesNotRun(t *testing.T) {
+	r := installedRiftd(t, func(riftdBuild, ed25519.PublicKey) string { return "#!/bin/sh\nexit 1\n" })
+	r.start()
+	var st protocol.UpdateStatus
+	patiently(t, "the update fails", func() bool { return r.answers("/v1/update", &st) && st.State == protocol.UpdateFailed })
+	if st.Error != "新版本在这台设备上运行不了" {
+		t.Fatalf("status = %+v", st)
+	}
+	if v := runVersion(t, r.bin); v != "0.1.4" {
+		t.Fatalf("the program is now %s", v)
+	}
+	if code := r.do("POST", "/v1/update/install", nil, nil); code != http.StatusInternalServerError {
+		t.Fatalf("install = %d", code)
+	}
+	if code := r.do("GET", "/v1/info", nil, nil); code != http.StatusOK {
+		t.Fatalf("info = %d", code)
+	}
+}
+
 func TestRiftdDownloadsANewRelease(t *testing.T) {
 	pub, priv, err := ed25519.GenerateKey(nil)
 	if err != nil {
@@ -80,17 +238,8 @@ func TestRiftdDownloadsANewRelease(t *testing.T) {
 	}
 	b := buildRiftd(t, "")
 	url, hits := releasesPage(t, priv, "0.1.5", "the new riftd")
-	build := func(url string) riftdBuild {
-		t.Helper()
-		out := b
-		out.bin = filepath.Join(t.TempDir(), "riftd")
-		flags := "-X main.version=0.1.4 -X main.updateURL=" + url + " -X main.updateKey=" + base64.StdEncoding.EncodeToString(pub)
-		if msg, err := exec.Command("go", "build", "-ldflags", flags, "-o", out.bin, "rift/cmd/riftd").CombinedOutput(); err != nil {
-			t.Fatalf("build riftd: %v\n%s", err, msg)
-		}
-		return out
-	}
-	released, local := build(url), build("")
+	// Never looks at whether it is idle, so what it downloaded stays where it is.
+	released, local := buildUpdating(t, b, "0.1.4", url, pub, "1h"), buildUpdating(t, b, "0.1.4", "", pub, "1h")
 
 	for name, c := range map[string]struct {
 		b          riftdBuild
@@ -115,7 +264,7 @@ func TestRiftdDownloadsANewRelease(t *testing.T) {
 	r.start()
 	var st protocol.UpdateStatus
 	eventually(t, "the new release is downloaded", func() bool {
-		return r.do("GET", "/v1/update", nil, &st) == 200 && st.State == protocol.UpdateReady
+		return r.do("GET", "/v1/update", nil, &st) == 200 && st.State == protocol.UpdateWaiting
 	})
 	if st.Latest != "0.1.5" || filepath.Dir(st.File) != filepath.Join(r.home(), ".rift", "update") {
 		t.Fatalf("status = %+v", st)

@@ -636,6 +636,8 @@ func TestForwardableUpdateRoutes(t *testing.T) {
 		{http.MethodPost, "/v1/update", false},
 		{http.MethodPost, "/v1/update/check", true},
 		{http.MethodGet, "/v1/update/check", false},
+		{http.MethodPost, "/v1/update/install", true},
+		{http.MethodGet, "/v1/update/install", false},
 		{http.MethodPost, "/v1/update/other", false},
 	} {
 		if got := forwardable(tc.method, tc.path); got != tc.want {

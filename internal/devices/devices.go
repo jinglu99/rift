@@ -195,7 +195,7 @@ func forwardable(method, path string) bool {
 	case path == "/v1/update":
 		// Keeping that device up to date from here; the peer lets only its owner through.
 		return method == http.MethodGet
-	case path == "/v1/update/check":
+	case path == "/v1/update/check", path == "/v1/update/install":
 		return method == http.MethodPost
 	case path == "/v1/projects":
 		return method == http.MethodGet || method == http.MethodPut
