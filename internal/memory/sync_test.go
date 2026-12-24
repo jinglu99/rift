@@ -1014,8 +1014,11 @@ func TestDevicesThatLeftTheAccount(t *testing.T) {
 		t.Errorf("c decided by itself: %+v", v)
 	}
 	// Its user can keep it here. That does not make a and b any the less each other's.
-	l.share("c", "c")
+	l.share("c", "a", "b", "c") // as the settings ask: a and b are still ticked there
 	l.want("c", "只在丙上")
+	if v := l.state("c", "c"); v.State != protocol.MemoryDeviceSelf {
+		t.Errorf("c is still %s", v.State)
+	}
 	l.remove("a", false)
 	l.remove("b", false)
 	l.settle()

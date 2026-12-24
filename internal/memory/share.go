@@ -115,6 +115,14 @@ func (s *Service) setDevices(ctx context.Context, req protocol.SetMemoryDevicesR
 		// Nobody is left to hand over to, so the user may keep it here: as something new, for the others may yet be back
 		// and are none of this device's business any more.
 		from = share{}
+		own := s.own()
+		req.DeviceIDs = slices.DeleteFunc(slices.Clone(req.DeviceIDs), func(id string) bool {
+			_, mine := own[id]
+			return id != self && !mine
+		})
+		if len(req.DeviceIDs) == 0 {
+			return resp, errLeaving
+		}
 	}
 	next, added, err := s.pick(from, req.DeviceIDs, self)
 	if err != nil {
