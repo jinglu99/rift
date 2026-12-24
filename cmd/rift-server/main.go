@@ -15,7 +15,6 @@ import (
 
 	"rift/internal/prompt"
 	"rift/internal/server"
-	"rift/internal/server/tsapi"
 )
 
 // version is set by `make build` from the VERSION file.
@@ -28,9 +27,7 @@ func usage() {
 	fmt.Fprintln(os.Stderr, `usage:
   rift-server init --admin <登录名> [--data-dir dir]       创建管理员账号，在终端里设置密码
   rift-server serve [--addr :8080] [--data-dir dir] [--public-url url] [--download-url url] [--relay on|off]
-  rift-server version
-
-Tailscale OAuth client 从环境变量 TS_OAUTH_CLIENT_ID、TS_OAUTH_CLIENT_SECRET 读取；TS_API_URL 可改 API 地址。`)
+  rift-server version`)
 	os.Exit(2)
 }
 
@@ -79,20 +76,11 @@ func run(cmd string, args []string) error {
 		}
 		opts.PasswordIterations = n
 	}
-	var ts *tsapi.Client
-	if id, secret := os.Getenv("TS_OAUTH_CLIENT_ID"), os.Getenv("TS_OAUTH_CLIENT_SECRET"); id != "" && secret != "" {
-		base := os.Getenv("TS_API_URL")
-		if base == "" {
-			base = tsapi.DefaultBase
-		}
-		ts = tsapi.New(base, id, secret, nil)
+	ts := tailscale()
+	if ts != nil {
 		opts.Tailnet = ts
-	} else if cmd == "serve" {
-		if relayOff {
-			log.Printf("没有设置 TS_OAUTH_CLIENT_ID / TS_OAUTH_CLIENT_SECRET 且已关闭中转，设备暂时无法登录")
-		} else {
-			log.Printf("没有设置 TS_OAUTH_CLIENT_ID / TS_OAUTH_CLIENT_SECRET，设备将只经服务端中转连接")
-		}
+	} else if relayOff && cmd == "serve" {
+		log.Printf("已关闭中转，设备之间没有连接方式，设备暂时无法登录")
 	}
 	s, err := server.Open(ctx, opts)
 	if err != nil {

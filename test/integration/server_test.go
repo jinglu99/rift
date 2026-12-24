@@ -23,10 +23,10 @@ import (
 
 const testVersion = "0.0.0-it"
 
-func buildVersioned(t *testing.T, pkg, name string) string {
+func buildVersioned(t *testing.T, pkg, name string, tags ...string) string {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), name)
-	if out, err := exec.Command("go", "build", "-ldflags", "-X main.version="+testVersion, "-o", bin, pkg).CombinedOutput(); err != nil {
+	if out, err := exec.Command("go", "build", "-tags", strings.Join(tags, ","), "-ldflags", "-X main.version="+testVersion, "-o", bin, pkg).CombinedOutput(); err != nil {
 		t.Fatalf("build %s: %v\n%s", name, err, out)
 	}
 	return bin
@@ -45,7 +45,7 @@ func runVersion(t *testing.T, bin string) string {
 }
 
 func TestRiftServerVersionAndHealth(t *testing.T) {
-	bin := buildVersioned(t, "rift/cmd/rift-server", "rift-server")
+	bin := buildVersioned(t, "rift/cmd/rift-server", "rift-server", "rifttest")
 
 	if got := runVersion(t, bin); got != testVersion {
 		t.Fatalf("version = %q, want %q", got, testVersion)

@@ -114,7 +114,7 @@ type Options struct {
 	Kind string
 	// Home expands "~/" in shared workdirs.
 	Home string
-	// NewNetwork returns a fresh tailnet whose state lives in stateDir; may be nil for relay-only runs.
+	// NewNetwork returns a fresh tailnet whose state lives in stateDir; nil in builds that have none (decision 0157).
 	NewNetwork func(stateDir string) tailnet.Network
 	// NoTailnet disables tailnet for this run (--no-tailnet).
 	NoTailnet bool
@@ -212,8 +212,8 @@ func Open(ctx context.Context, opt Options) (*Manager, error) {
 	if opt.Kind == "" {
 		opt.Kind = protocol.KindComputer
 	}
-	tryDirect := !opt.NoTailnet
-	if !opt.NoTailnet {
+	tryDirect := !opt.NoTailnet && opt.NewNetwork != nil
+	if tryDirect {
 		var pref directPref
 		if err := serverclient.LoadJSON(filepath.Join(opt.DataDir, "direct.json"), &pref); err == nil {
 			tryDirect = pref.TryDirect
@@ -262,6 +262,7 @@ func Open(ctx context.Context, opt Options) (*Manager, error) {
 		_, statErr := os.Stat(m.path("tailnet"))
 		si = protocol.ServerInfo{Tailnet: statErr == nil, Relay: true}
 	}
+	si = m.usable(si)
 
 	var nw tailnet.Network
 	registered := false
@@ -310,6 +311,12 @@ func (m *Manager) wantTailnet() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return !m.opt.NoTailnet && m.tryDirect
+}
+
+// usable leaves out what this build cannot use of what the server offers.
+func (m *Manager) usable(si protocol.ServerInfo) protocol.ServerInfo {
+	si.Tailnet = si.Tailnet && m.opt.NewNetwork != nil
+	return si
 }
 
 func (m *Manager) network() tailnet.Network {
@@ -387,6 +394,9 @@ func (m *Manager) TryDirect() bool {
 func (m *Manager) SetTryDirect(ctx context.Context, on bool) error {
 	m.op.Lock()
 	defer m.op.Unlock()
+	if m.opt.NewNetwork == nil && on {
+		return &Error{Status: http.StatusConflict, Msg: "这个版本不支持直连，设备之间经服务端中转"}
+	}
 	if m.opt.NoTailnet && on {
 		return &Error{Status: http.StatusConflict, Msg: "当前启动参数已关闭直连（--no-tailnet）"}
 	}
@@ -590,6 +600,7 @@ func (m *Manager) RefreshNow(sess *Session) {
 		}
 	}
 	if si, err := sess.Client.ServerInfo(ctx); err == nil {
+		si = m.usable(si)
 		sess.setServerInfo(si)
 		if !si.Tailnet {
 			if nw := sess.Network(); nw != nil {
@@ -859,8 +870,9 @@ func (m *Manager) Login(ctx context.Context, req protocol.LocalLoginRequest) err
 
 	si, siErr := client.ServerInfo(ctx)
 	if siErr != nil {
-		si = protocol.ServerInfo{Tailnet: authKey != "", Relay: authKey == ""}
+		si = protocol.ServerInfo{Tailnet: authKey != "", Relay: authKey == "" || m.opt.NewNetwork == nil}
 	}
+	si = m.usable(si)
 
 	m.clearFiles()
 	if err := peerlink.SaveKey(m.path("device.key"), key); err != nil {

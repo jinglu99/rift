@@ -12,8 +12,6 @@ import (
 	"time"
 
 	"rift/internal/mobilenode"
-	"rift/internal/tailnet"
-	"rift/internal/tailnet/ts"
 )
 
 // Node is the app's single embedded node; the native module keeps one for the process lifetime.
@@ -49,10 +47,10 @@ func (b *Node) Start() (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	n, err := mobilenode.Start(ctx, mobilenode.Options{
-		DataDir:    b.dir,
-		Name:       b.name,
-		Platform:   runtime.GOOS + "/" + runtime.GOARCH,
-		NewNetwork: func(state string) tailnet.Network { return ts.New(state) },
+		DataDir:  b.dir,
+		Name:     b.name,
+		Platform: runtime.GOOS + "/" + runtime.GOARCH,
+		// No NewNetwork: Tailscale is off until it is redesigned (decision 0157).
 	})
 	if err != nil {
 		return "", err

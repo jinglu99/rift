@@ -9,12 +9,11 @@ import (
 	"rift/internal/agentinstall"
 
 	"rift/internal/tailnet"
-	"rift/internal/tailnet/ts"
 )
 
-func networkFlag(*flag.FlagSet) func(stateDir string) tailnet.Network {
-	return func(state string) tailnet.Network { return ts.New(state) }
-}
+// networkFlag gives no tailnet: Tailscale is off until it is redesigned (decision 0157). To turn it back on, return
+// ts.New from internal/tailnet/ts here, in mobile/native/riftbind and in cmd/rift-server/tailscale.go.
+func networkFlag(*flag.FlagSet) func(stateDir string) tailnet.Network { return nil }
 
 func refreshFlag(*flag.FlagSet) *time.Duration { return new(time.Duration) }
 

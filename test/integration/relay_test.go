@@ -24,6 +24,19 @@ func startRelayOnlyServer(t *testing.T) string {
 // startRelayOnlyServerDir is startRelayOnlyServer for a test that also needs the server's files and what it logged.
 func startRelayOnlyServerDir(t *testing.T) (base, data string, logged *lockedBuffer) {
 	t.Helper()
+	// Strip any TS_OAUTH_* env vars from parent environment to prove zero Tailscale dependency.
+	var env []string
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "TS_OAUTH_") && !strings.HasPrefix(kv, "TS_API_URL=") {
+			env = append(env, kv)
+		}
+	}
+	return startReleaseServer(t, env)
+}
+
+// startReleaseServer runs the rift-server people run, with env as its environment.
+func startReleaseServer(t *testing.T, env []string) (base, data string, logged *lockedBuffer) {
+	t.Helper()
 	bin := buildVersioned(t, "rift/cmd/rift-server", "rift-server")
 	data = t.TempDir()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -41,14 +54,7 @@ func startRelayOnlyServerDir(t *testing.T) (base, data string, logged *lockedBuf
 		t.Fatalf("init: %v\n%s", err, out)
 	}
 	cmd := exec.Command(bin, "serve", "--addr", addr, "--data-dir", data, "--public-url", base)
-	// Strip any TS_OAUTH_* env vars from parent environment to prove zero Tailscale dependency.
-	var env []string
-	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "TS_OAUTH_") && !strings.HasPrefix(kv, "TS_API_URL=") {
-			env = append(env, kv)
-		}
-	}
-	cmd.Env = append(env, testIters)
+	cmd.Env = append(slices.Clone(env), testIters)
 	logged = &lockedBuffer{}
 	cmd.Stdout, cmd.Stderr = logged, logged
 	if err := cmd.Start(); err != nil {

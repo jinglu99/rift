@@ -32,7 +32,7 @@ const (
 // startRiftServer runs init and serve against a fake Tailscale API and returns the base URL.
 func startRiftServer(t *testing.T) string {
 	t.Helper()
-	bin := buildVersioned(t, "rift/cmd/rift-server", "rift-server")
+	bin := buildVersioned(t, "rift/cmd/rift-server", "rift-server", "rifttest")
 	ts := tsapitest.New(`{}`)
 	t.Cleanup(ts.Close)
 	data := t.TempDir()

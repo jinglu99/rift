@@ -413,6 +413,34 @@ func TestSetTryDirectAndNoTailnet(t *testing.T) {
 	}
 }
 
+// A build without a tailnet (decision 0157) must not ask for join keys or offer direct connections, even when an older
+// server still has Tailscale, and it must come back up over the relay after a restart.
+func TestBuildWithoutTailnetUsesOnlyTheRelay(t *testing.T) {
+	r := newRig(t)
+	r.opt.NewNetwork = nil
+	m := r.open(t)
+	ctx := context.Background()
+	check := func(when string, m *Manager) {
+		t.Helper()
+		m.RefreshNow(m.Session())
+		if st := m.Status(); !st.LoggedIn || st.Tailnet || st.TryDirect || st.ServerTailnet || !st.ServerRelay {
+			t.Fatalf("%s: status = %+v", when, st)
+		}
+		if e := asError(t, m.SetTryDirect(ctx, true)); e.Status != http.StatusConflict || strings.Contains(e.Msg, "--no-tailnet") {
+			t.Fatalf("%s: turning direct on = %+v", when, e)
+		}
+	}
+	if m.TryDirect() {
+		t.Fatal("logged out: direct is on")
+	}
+	if err := m.Login(ctx, r.login("admin", servertest.AdminPassword)); err != nil {
+		t.Fatal(err)
+	}
+	check("after login", m)
+	m.Close()
+	check("after restart", r.open(t))
+}
+
 func TestRelayTrustChangedTriggersImmediateRefresh(t *testing.T) {
 	r := newRig(t)
 	r.srv = servertest.NewRelayOnly(t)
