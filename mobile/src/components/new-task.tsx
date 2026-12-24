@@ -30,6 +30,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/button';
 import { CommandList } from '@/components/command-list';
 import { DockError } from '@/components/dock';
+import { drafting, PastedStrip } from '@/components/pasted';
 import { AttachButton, DraftStrip } from '@/components/draft-strip';
 import { Icon, type IconName } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
@@ -110,6 +111,7 @@ function Token(props: {
 
 export type Form = {
   prompt: string;
+  pastes: string[];
   device: string;
   workdir: string;
   // Once the user picks, the choice is kept instead of following the default.
@@ -124,6 +126,7 @@ export type Form = {
 
 export const blank: Form = {
   prompt: '',
+  pastes: [],
   device: '',
   workdir: '',
   touched: false,
@@ -145,6 +148,10 @@ export function NewTask(props: { device?: string; dir?: string }) {
   const { devices, reloadProjects, state } = useTaskStore();
   const [form, change] = useKept<Form>(FORM, () => blank);
   const set = (part: Partial<Form>) => change((f) => ({ ...f, ...part }));
+  const draft = drafting(
+    { text: form.prompt, pastes: form.pastes },
+    ({ text, pastes }) => set({ prompt: text, pastes }),
+  );
   // Asked for by where this was opened from, until the user picks another.
   const [given, setGiven] = useState(props.device);
   const picked = given || form.device;
@@ -251,8 +258,9 @@ export function NewTask(props: { device?: string; dir?: string }) {
   });
 
   const start = async () => {
-    const prompt = form.prompt.trim();
+    const prompt = draft.message;
     if (!client || !device || busy) return;
+    if (draft.problem) return setError(draft.problem);
     if (!prompt && !files.ready) return setError('先写下要做的事');
     if (files.uploading) return setError('附件还在上传，等它传完');
     if (!workdir) return setError('先选一个项目');
@@ -347,7 +355,7 @@ export function NewTask(props: { device?: string; dir?: string }) {
               autoFocus
               multiline
               value={form.prompt}
-              onChangeText={(prompt) => set({ prompt })}
+              onChangeText={draft.type}
               placeholder="要做什么"
               placeholderTextColor={c.textTertiary}
               style={[
@@ -362,6 +370,15 @@ export function NewTask(props: { device?: string; dir?: string }) {
               <CommandList
                 items={commands.items}
                 onPick={(x) => set({ prompt: commands.complete(x) })}
+              />
+            </View>
+          )}
+          {form.pastes.length > 0 && (
+            <View style={styles.files}>
+              <PastedStrip
+                pastes={form.pastes}
+                onRemove={draft.remove}
+                onOpen={draft.open}
               />
             </View>
           )}

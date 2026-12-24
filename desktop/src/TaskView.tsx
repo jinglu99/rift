@@ -72,6 +72,7 @@ import {
   imageLoader,
 } from '../../shared/mdimage';
 import { Menu } from './Menu';
+import { joinMessage, messageProblem, splitMessage } from '../../shared/pasted';
 import { existsLoader } from '../../shared/pathlinks';
 import { isLocalUrl } from './panels/browser';
 import { isWeb } from './platform';
@@ -90,6 +91,7 @@ import { usePanels } from './panels/usePanels';
 import { PickMenu, type PickItem } from './PickMenu';
 import { AgentModelPicker } from './AgentModelPicker';
 import { PlanCard, PlanStepBody } from './PlanCard';
+import { PastedCards, PastedStrip, typed, usePastes } from './Pasted';
 import { clearSent, composerMode, QueueList } from './Queue';
 import { RunStatus } from './RunStatus';
 import { breakLine, enterDoes, sendHint, SendKeys } from './sendkey';
@@ -942,6 +944,7 @@ function BlockView({
     case 'user': {
       const ts = times?.get(b.key) ?? '';
       const at = clockTime(ts, now);
+      const said = splitMessage(b.text);
       const rewind =
         onRewind && rewindable?.has(b.key) && !hidden?.has(Number(b.key));
       return (
@@ -983,7 +986,8 @@ function BlockView({
                 onOpen={onOpenAttachment}
               />
             )}
-          {b.text && <div className="me-text">{b.text}</div>}
+          <PastedCards pastes={said.pastes} />
+          {said.text && <div className="me-text">{said.text}</div>}
         </div>
       );
     }
@@ -1340,6 +1344,8 @@ export function TaskView(props: {
     [task.device, task.id],
   );
   const att = useDraftAttachments(task.device, task.id, setError);
+  const pasted = usePastes(att.onPaste);
+  const setPastes = pasted.set;
   const feedRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const req = pending[0];
@@ -1362,6 +1368,7 @@ export function TaskView(props: {
 
   useEffect(() => {
     setText('');
+    setPastes([]);
     setError('');
     setRewindAt(null);
     setUnfolded(new Set());
@@ -1528,9 +1535,12 @@ export function TaskView(props: {
       if (ok && decision === 'deny') setText(clearSent(extra.message ?? ''));
     });
 
+  const message = joinMessage({ text, pastes: pasted.pastes });
   const send = async (mode?: SendMode) => {
-    const t = text.trim();
+    const t = message;
     const ids = readyAttachmentIds(att.drafts);
+    const problem = messageProblem(t);
+    if (problem) return setError(problem);
     if (hasUploading(att.drafts) || (!t && ids.length === 0)) return;
     const ok = await run(() =>
       window.rift.send(task.device, task.id, {
@@ -1542,7 +1552,8 @@ export function TaskView(props: {
     );
     // The reply can come after the next message has been typed or attached: clear only what was sent.
     if (ok) {
-      setText(clearSent(t));
+      setText(clearSent(text.trim()));
+      pasted.sent(pasted.pastes);
       att.removeSent(ids);
       follow.toBottom();
     }
@@ -1570,8 +1581,8 @@ export function TaskView(props: {
   // While a permission waits, typed text is the reason for denying it, not a new message.
   const readyIds = readyAttachmentIds(att.drafts);
   const uploading = hasUploading(att.drafts);
-  const hasInput = text.trim() !== '' || readyIds.length > 0;
-  const canSend = canSendMessage(text, att.drafts);
+  const hasInput = message !== '' || readyIds.length > 0;
+  const canSend = canSendMessage(message, att.drafts);
   const mode =
     req && text.trim()
       ? 'send'
@@ -1661,7 +1672,9 @@ export function TaskView(props: {
     if (!talk) return;
     // The message goes back into the composer, to be changed and sent again.
     const msg = events.find((e) => e.seq === seq);
-    setText(msg?.text ?? '');
+    const said = splitMessage(msg?.text ?? '');
+    setText(said.text);
+    setPastes(said.pastes);
     if (msg?.attachments?.length) att.addRefs(msg.attachments);
     inputRef.current?.focus();
   };
@@ -2059,6 +2072,12 @@ export function TaskView(props: {
                           disabled={disabled}
                           onRemove={att.remove}
                         />
+                        <PastedStrip
+                          pastes={pasted.pastes}
+                          disabled={disabled}
+                          onChange={setPastes}
+                          onType={(p) => setText(typed(p))}
+                        />
                         <textarea
                           ref={inputRef}
                           value={text}
@@ -2076,7 +2095,7 @@ export function TaskView(props: {
                           }
                           aria-label="消息"
                           onChange={(e) => setText(e.target.value)}
-                          onPaste={req ? undefined : att.onPaste}
+                          onPaste={req ? undefined : pasted.onPaste}
                           onKeyDown={onKeyDown}
                         />
                         <div className="bar">
@@ -2121,7 +2140,7 @@ export function TaskView(props: {
                                 )
                               }
                               onManage={props.onManageAgent}
-                              onNewTask={(p) => props.onNewTask(p, text)}
+                              onNewTask={(p) => props.onNewTask(p, message)}
                             />
                             <PickMenu
                               label="权限模式"

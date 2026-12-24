@@ -104,6 +104,16 @@ func TestSearchTasks(t *testing.T) {
 	}
 }
 
+func TestSearchSnippetLeavesOutPasteTags(t *testing.T) {
+	ctx := context.Background()
+	s := open(t, filepath.Join(t.TempDir(), "riftd.db"))
+	seed(t, s, "log", "日志", "/a", user("看下\n\n<pasted_text>\npanic: 空指针\n</pasted_text>"))
+	hits, err := s.SearchTasks(ctx, "", "空指针", nil, 10)
+	if err != nil || len(hits) != 1 || hits[0].Snippet != "看下 panic: 空指针" {
+		t.Fatalf("hits = %+v, %v", hits, err)
+	}
+}
+
 func TestSnippet(t *testing.T) {
 	long := strings.Repeat("前", 50) + "关键词" + strings.Repeat("后", 50)
 	for _, c := range []struct{ text, q, want string }{

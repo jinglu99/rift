@@ -212,3 +212,52 @@ test('shows an image the agent delivered with send_image and opens it large', as
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 });
+
+test('a long pasted text is a card in the composer and in the message, and reaches the agent whole', async () => {
+  rig = await launch();
+  const { page } = rig;
+  const paste = (selector: string, text: string) =>
+    page.locator(selector).evaluate((el, t) => {
+      const dt = new DataTransfer();
+      dt.setData('text/plain', t);
+      el.dispatchEvent(
+        new ClipboardEvent('paste', {
+          bubbles: true,
+          cancelable: true,
+          clipboardData: dt,
+        }),
+      );
+    }, text);
+  const long = Array.from({ length: 30 }, (_, i) => `日志 ${i + 1}`).join('\n');
+  const cards = page.getByRole('list', { name: '复制的文本' });
+  const card = page.getByRole('button', { name: '查看复制的文本，30 行' });
+  const dialog = page.getByRole('dialog', { name: '复制的文本' });
+
+  await openNewTask(page);
+  await page.getByLabel('要做的事').fill('看下这段日志');
+  await paste('.big textarea', long);
+  await expect(cards).toContainText('30 行');
+  await expect(page.getByLabel('要做的事')).toHaveValue('看下这段日志');
+  await page.getByRole('button', { name: '开始' }).click();
+
+  await expect(page.locator('.head .title:visible')).toHaveText('看下这段日志');
+  await expect(page.locator('.me')).toContainText('看下这段日志');
+  await expect(page.locator('.me')).not.toContainText('日志 30');
+  // The fake agent says back what it was told.
+  await expect(page.locator('.say')).toContainText('日志 30');
+  await card.click();
+  await expect(dialog).toContainText('日志 30');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  // It can be changed after all, or left out.
+  await paste('.box textarea >> visible=true', long);
+  await cards.getByRole('button', { name: /^查看/ }).click();
+  await dialog.getByRole('button', { name: '放进输入框修改' }).click();
+  await expect(cards).toHaveCount(0);
+  await expect(page.getByLabel('消息', { exact: true })).toHaveValue(long);
+  await page.getByLabel('消息', { exact: true }).fill('');
+  await paste('.box textarea >> visible=true', long);
+  await cards.getByRole('button', { name: '移除复制的文本' }).click();
+  await expect(cards).toHaveCount(0);
+});

@@ -2,6 +2,7 @@ import { askTool, enterPlanTool, planOf, planTool } from '@shared/ask';
 import { chatReadOnly, chatReadOnlyNote } from '@shared/chat';
 import { agentName } from '@shared/format';
 import { reposLabel } from '@shared/groupworktree';
+import { splitMessage } from '@shared/pasted';
 import { projectLabels } from '@shared/projects';
 import { fileGeneration } from '@shared/mdimage';
 import { routes } from '@shared/routes';
@@ -189,6 +190,7 @@ export function TaskDetail(props: {
   const [forkAt, setForkAt] = useState<number | null>(null);
   // What went back into the message box: written again there, by its count.
   const [, setDraft] = useKept(`draft:${key}`, () => '');
+  const [, setPastes] = useKept<string[]>(`pastes:${key}`, () => []);
   const [restore, setRestore] = useState<{ n: number; refs: AttachmentRef[] }>({
     n: 0,
     refs: [],
@@ -515,7 +517,9 @@ export function TaskDetail(props: {
             setRewindAt(null);
             if (!talk) return;
             const said = events?.find((e) => e.seq === rewindAt);
-            setDraft(said?.text ?? '');
+            const { text, pastes } = splitMessage(said?.text ?? '');
+            setDraft(text);
+            setPastes(pastes);
             setRestore((r) => ({ n: r.n + 1, refs: said?.attachments ?? [] }));
           }}
           onClose={() => setRewindAt(null)}

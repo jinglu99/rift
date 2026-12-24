@@ -1,3 +1,9 @@
+import {
+  joinMessage,
+  messageLine,
+  plainMessage,
+  splitMessage,
+} from '@shared/pasted';
 import type { Queue } from '@shared/state';
 import type { AttachmentRef } from '@shared/types';
 import { useState } from 'react';
@@ -64,7 +70,10 @@ export function QueueList({ queue, disabled, onOp, onResume }: Props) {
               style={[styles.text, { color: c.textSecondary }]}
             >
               {i === 0 ? `排队 ${n} 条：` : ''}
-              {[q.text, ...(q.attachments ?? []).map((a) => a.name)]
+              {[
+                messageLine(q.text),
+                ...(q.attachments ?? []).map((a) => a.name),
+              ]
                 .filter(Boolean)
                 .join('、')}
             </Text>
@@ -84,7 +93,7 @@ export function QueueList({ queue, disabled, onOp, onResume }: Props) {
         >
           {shown.text !== '' && (
             <Text style={[styles.whole, { color: c.textSecondary }]}>
-              {shown.text}
+              {plainMessage(shown.text)}
             </Text>
           )}
           {shown.files.length > 0 && (
@@ -113,12 +122,15 @@ export function QueueList({ queue, disabled, onOp, onResume }: Props) {
           title="编辑排队的消息"
           label="消息内容"
           multiline
-          initial={shown.text}
-          onSave={(t) =>
-            t.trim() || shown.files.length
-              ? onOp(shown.id, { edit: t.trim() })
-              : Promise.resolve('消息不能为空')
-          }
+          // The pasted texts stay as they are.
+          initial={splitMessage(shown.text).text}
+          onSave={(typed) => {
+            const { pastes } = splitMessage(shown.text);
+            const t = joinMessage({ text: typed, pastes });
+            return t || shown.files.length
+              ? onOp(shown.id, { edit: t })
+              : Promise.resolve('消息不能为空');
+          }}
           onClose={() => setShown(null)}
         />
       )}

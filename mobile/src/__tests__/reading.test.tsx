@@ -1,3 +1,4 @@
+import { joinMessage } from '@shared/pasted';
 import type { Event, Task } from '@shared/types';
 import { act, fireEvent, screen, within } from 'expo-router/testing-library';
 import { BackHandler } from 'react-native';
@@ -385,7 +386,7 @@ describe('going back', () => {
       ...turn('第一件', '做完了', '10:00'),
       ev({
         type: 'user_message',
-        text: '第二件',
+        text: joinMessage({ text: '第二件', pastes: ['日志\n一行'] }),
         ts: at('10:10:00'),
         attachments: [
           {
@@ -418,6 +419,9 @@ describe('going back', () => {
       }),
     );
     expect(screen.getByLabelText('消息')).toHaveDisplayValue('第二件');
+    expect(
+      within(screen.getByLabelText('要发送的复制的文本')).getByText('2 行'),
+    ).toBeOnTheScreen();
     expect(
       within(screen.getByLabelText('要发送的附件')).getByText('a.png'),
     ).toBeOnTheScreen();

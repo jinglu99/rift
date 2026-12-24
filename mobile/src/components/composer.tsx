@@ -9,6 +9,7 @@ import { CommandList } from '@/components/command-list';
 import { DraftStrip } from '@/components/draft-strip';
 import { Icon } from '@/components/icon';
 import { EnterSends } from '@/components/input-view';
+import { drafting, PastedStrip } from '@/components/pasted';
 import { Planning, TaskOptions } from '@/components/task-options';
 import { useKept } from '@/rift/kept';
 import { useAttachments } from '@/rift/use-attachments';
@@ -59,6 +60,11 @@ export function Composer({
   const c = usePalette();
   const sized = useSized();
   const [text, setText] = useKept(`draft:${task.key}`, () => '');
+  const [pastes, setPastes] = useKept<string[]>(`pastes:${task.key}`, () => []);
+  const draft = drafting({ text, pastes }, (to) => {
+    setText(to.text);
+    setPastes(to.pastes);
+  });
   const { device, id: taskId } = task;
   const files = useAttachments({ key: task.key, device, taskId });
   const back = useRef(files.restore);
@@ -86,7 +92,8 @@ export function Composer({
   };
 
   const send = async (mode?: SendMode) => {
-    const t = text.trim();
+    const t = draft.message;
+    if (draft.problem) return setError(draft.problem);
     if (!hasText || files.uploading || busy || blocked) return;
     let ids: string[] = [];
     const sent = await run(async () => {
@@ -97,15 +104,16 @@ export function Composer({
     });
     if (!sent) return;
     // More may have been written while it was on its way.
-    setText((now) => (now.trim() === t ? '' : now));
+    setText((now) => (now.trim() === text.trim() ? '' : now));
+    setPastes((now) => now.filter((p) => !pastes.includes(p)));
     files.sent(ids);
   };
 
   // A file alone is a message too.
-  const hasText = text.trim() !== '' || files.drafts.length > 0;
+  const hasText = draft.message !== '' || files.drafts.length > 0;
   const mode = composerMode(active || (firstPending && hasText), hasText);
   const canSend =
-    (text.trim() !== '' || files.ready) &&
+    (draft.message !== '' || files.ready) &&
     !files.uploading &&
     !busy &&
     !blocked;
@@ -118,6 +126,11 @@ export function Composer({
       />
       <Planning task={task} disabled={!!blocked} />
       <DraftStrip files={files} device={device} taskId={taskId} />
+      <PastedStrip
+        pastes={pastes}
+        onRemove={draft.remove}
+        onOpen={draft.open}
+      />
       <View style={styles.row}>
         <TaskOptions
           task={task}
@@ -125,7 +138,8 @@ export function Composer({
           disabled={!!blocked}
           takeDraft={() => {
             setText('');
-            return text;
+            setPastes([]);
+            return { text, pastes };
           }}
         />
         <EnterSends
@@ -141,7 +155,7 @@ export function Composer({
             editable={!blocked}
             multiline
             value={text}
-            onChangeText={setText}
+            onChangeText={draft.type}
             placeholder={
               blocked ?? (active ? '插话，或者排到这一轮后面' : '继续说')
             }

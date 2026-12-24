@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { joinMessage } from '../../shared/pasted';
 import { queueOf } from '../../shared/state';
 import type { Event } from '../../shared/types';
 import { clearSent, composerMode, QueueList } from './Queue';
@@ -114,6 +115,19 @@ describe('QueueList', () => {
       />,
     );
     expect(out).toContain('shot.png');
+  });
+
+  it('names pasted texts instead of showing all of them', () => {
+    const text = joinMessage({ text: '看下', pastes: ['a\nb\nc'] });
+    const out = renderToStaticMarkup(
+      <QueueList
+        queue={{ items: [msg('q1', text)], paused: false }}
+        disabled={false}
+        actions={actions}
+      />,
+    );
+    expect(out).toContain('看下 [复制的文本，3 行]');
+    expect(out).not.toContain('pasted_text');
   });
 });
 

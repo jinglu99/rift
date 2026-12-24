@@ -1,4 +1,5 @@
 import { clockTime, duration } from '@shared/format';
+import { plainMessage, splitMessage } from '@shared/pasted';
 import type { TurnEnd } from '@shared/turns';
 import {
   askTool,
@@ -47,6 +48,7 @@ import { Icon, type IconName } from '@/components/icon';
 import { RightClick } from '@/components/input-view';
 import { Attached } from '@/components/media';
 import type { Held } from '@/components/message-menu';
+import { PastedCards } from '@/components/pasted';
 import { Spinner } from '@/components/spinner';
 import { Markdown } from '@/markdown/markdown';
 import type { StepAction } from '@/rift/client';
@@ -254,25 +256,27 @@ function BlockRow({
     ctx.onHold && (() => ctx.onHold!({ text, rewind: back }));
   const sent = clockTime(ctx.times?.get(b.key) ?? '', new Date());
   switch (b.kind) {
-    case 'user':
+    case 'user': {
+      const said = splitMessage(b.text);
       return (
-        <RightClick onMenu={hold(b.text) || undefined}>
+        <RightClick onMenu={hold(plainMessage(b.text)) || undefined}>
           <Pressable
             accessible={false}
-            onLongPress={hold(b.text)}
+            onLongPress={hold(plainMessage(b.text))}
             style={styles.mine}
           >
             {!!b.attachments?.length && <Attached list={b.attachments} own />}
-            {b.text !== '' && (
+            <PastedCards pastes={said.pastes} />
+            {said.text !== '' && (
               <Text
-                onLongPress={hold(b.text)}
+                onLongPress={hold(plainMessage(b.text))}
                 style={[
                   styles.me,
                   sized(16, 24),
                   { backgroundColor: c.fill, color: c.text },
                 ]}
               >
-                {b.text}
+                {said.text}
               </Text>
             )}
             {!!sent && (
@@ -283,6 +287,7 @@ function BlockRow({
           </Pressable>
         </RightClick>
       );
+    }
     case 'say':
       return (
         <RightClick

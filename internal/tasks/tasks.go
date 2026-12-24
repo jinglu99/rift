@@ -1987,8 +1987,12 @@ func (m *Manager) closeSessions() {
 }
 
 func taskTitle(prompt string, staged []store.AttachmentRecord) string {
-	if prompt != "" {
-		return title(prompt)
+	text, pastes := protocol.SplitMessage(prompt)
+	if text != "" {
+		return title(text)
+	}
+	if len(pastes) > 0 {
+		return title("复制的文本：" + strings.TrimSpace(pastes[0]))
 	}
 	if len(staged) > 0 {
 		prefix := "附件："

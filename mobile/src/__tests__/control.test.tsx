@@ -122,6 +122,11 @@ it('moves between model providers, and says what an old device lacks', async () 
 it('starts a new task with what this one cannot be switched to, and with what was written', async () => {
   const f = await open();
   await fireEvent.changeText(screen.getByLabelText('消息'), '接着做');
+  await fireEvent.changeText(
+    screen.getByLabelText('消息'),
+    `接着做${'长'.repeat(2000)}`,
+  );
+  await screen.findByLabelText('查看复制的文本，2000 字');
   await settings('模型');
   await pick('m1');
   expect(asked(f)).toEqual([]);
@@ -131,11 +136,13 @@ it('starts a new task with what this one cannot be switched to, and with what wa
   await button('用「Claude Code · m1 · 网关一」新开任务');
   expect(screen).toHavePathname('/new');
   expect(screen.getByLabelText('要做的事')).toHaveDisplayValue('接着做');
+  expect(screen.getByLabelText('查看复制的文本，2000 字')).toBeOnTheScreen();
   expect(
     screen.getByLabelText('模型：Claude Code · m1 · 网关一'),
   ).toBeOnTheScreen();
   expect(screen.getByLabelText('设备：mbp')).toBeOnTheScreen();
   await press('取消');
+  expect(screen.queryByLabelText(/^查看复制的文本/)).toBeNull();
   expect(screen.getByLabelText('消息')).toHaveDisplayValue('');
 });
 

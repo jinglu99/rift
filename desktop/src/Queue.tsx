@@ -1,6 +1,13 @@
 import { useContext, useState } from 'react';
+import {
+  joinMessage,
+  messageLine,
+  plainMessage,
+  splitMessage,
+} from '../../shared/pasted';
 import type { Queue } from '../../shared/state';
 import { Icon } from './Icon';
+import { PastedStrip } from './Pasted';
 import { breakLine, enterDoes, SendKeys } from './sendkey';
 
 // What the composer's right-hand buttons do: an empty box during a turn stops it, text during a
@@ -37,12 +44,14 @@ export function QueueList(props: {
   const [editing, setEditing] = useState<{
     id: string;
     text: string;
+    pastes: string[];
     hasAtts: boolean;
   } | null>(null);
   if (queue.items.length === 0) return null;
+  const filled = !!editing && (joinMessage(editing) !== '' || editing.hasAtts);
   const save = async () => {
-    if (!editing || (!editing.text.trim() && !editing.hasAtts)) return;
-    if (await actions.edit(editing.id, editing.text)) setEditing(null);
+    if (!editing || !filled) return;
+    if (await actions.edit(editing.id, joinMessage(editing))) setEditing(null);
   };
   return (
     <div className="queue" role="region" aria-label="排队的消息">
@@ -66,33 +75,36 @@ export function QueueList(props: {
         editing?.id === q.id ? (
           <div key={q.id} className="qrow editing">
             <span className="qn tnum">{i + 1}</span>
-            <textarea
-              className="qedit"
-              aria-label="编辑排队的消息"
-              value={editing.text}
-              rows={2}
-              autoFocus
-              onChange={(e) =>
-                setEditing({
-                  id: q.id,
-                  text: e.target.value,
-                  hasAtts: editing.hasAtts,
-                })
-              }
-              onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing) return;
-                const does = enterDoes(e.nativeEvent, sendKey);
-                if (does === 'newline') breakLine(e);
-                else if (does) {
-                  e.preventDefault();
-                  void save();
-                } else if (e.key === 'Escape') setEditing(null);
-              }}
-            />
+            <div className="qwords">
+              <PastedStrip
+                pastes={editing.pastes}
+                disabled={disabled}
+                onChange={(pastes) => setEditing({ ...editing, pastes })}
+              />
+              <textarea
+                className="qedit"
+                aria-label="编辑排队的消息"
+                value={editing.text}
+                rows={2}
+                autoFocus
+                onChange={(e) =>
+                  setEditing({ ...editing, text: e.target.value })
+                }
+                onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return;
+                  const does = enterDoes(e.nativeEvent, sendKey);
+                  if (does === 'newline') breakLine(e);
+                  else if (does) {
+                    e.preventDefault();
+                    void save();
+                  } else if (e.key === 'Escape') setEditing(null);
+                }}
+              />
+            </div>
             <button
               className="btn primary sm"
               onClick={save}
-              disabled={disabled || (!editing.text.trim() && !editing.hasAtts)}
+              disabled={disabled || !filled}
             >
               保存
             </button>
@@ -103,8 +115,8 @@ export function QueueList(props: {
         ) : (
           <div key={q.id} className="qrow">
             <span className="qn tnum">{i + 1}</span>
-            <span className="qt grow" title={q.text}>
-              {q.text}
+            <span className="qt grow" title={plainMessage(q.text)}>
+              {messageLine(q.text)}
               {q.attachments && q.attachments.length > 0 && (
                 <span className="qatt">
                   <Icon name="paperclip" size={11} />
@@ -119,7 +131,7 @@ export function QueueList(props: {
               onClick={() =>
                 setEditing({
                   id: q.id,
-                  text: q.text,
+                  ...splitMessage(q.text),
                   hasAtts: (q.attachments?.length ?? 0) > 0,
                 })
               }

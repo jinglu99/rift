@@ -41,7 +41,7 @@ export function TaskOptions(props: {
   files: Attachments;
   disabled: boolean;
   // Gives away what is written, for a new task to begin with.
-  takeDraft(): string;
+  takeDraft(): { text: string; pastes: string[] };
 }) {
   const c = usePalette();
   const [at, setAt] = useState<'' | 'more' | 'model' | 'mode'>('');
@@ -117,9 +117,11 @@ function Options(
       }
     });
   const newTask = (pick: ModelPick) => {
+    const draft = props.takeDraft();
     keep(FORM, {
       ...blank,
-      prompt: props.takeDraft(),
+      prompt: draft.text,
+      pastes: draft.pastes,
       device,
       workdir: task.chat ? CHAT : taskDir(task),
       touched: true,

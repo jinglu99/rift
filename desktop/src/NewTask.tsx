@@ -33,6 +33,7 @@ import { isWeb, noDeviceOnline } from './platform';
 import { ProjectIcon } from './ProjectIcon';
 import { SlashMenu, useSlash } from './SlashMenu';
 import { newId } from './uuid';
+import { joinMessage, messageProblem, splitMessage } from '../../shared/pasted';
 import { projectLabels, sortProjects } from '../../shared/projects';
 import { CHAT, defaultPick } from '../../shared/chat';
 import {
@@ -52,6 +53,7 @@ import {
 } from '../../shared/groupworktree';
 import { NewGroupDialog } from './NewGroupDialog';
 import { useDownloads } from './ProjectRepos';
+import { PastedStrip, typed, usePastes } from './Pasted';
 import type { DeviceTask } from '../../shared/state';
 import type {
   AgentKind,
@@ -280,7 +282,8 @@ export function NewTask(props: {
   onManageAgent: (agent: AgentKind) => void;
 }) {
   const { initial } = props;
-  const [prompt, setPrompt] = useState(initial.prompt ?? '');
+  const [begun] = useState(() => splitMessage(initial.prompt ?? ''));
+  const [prompt, setPrompt] = useState(begun.text);
   const [device, setDevice] = useState(initial.device ?? '');
   const [workdir, setWorkdir] = useState(initial.workdir ?? '');
   // Once set (by the user or the opener), the choice is kept instead of following the default.
@@ -318,6 +321,8 @@ export function NewTask(props: {
     options[0] ?? { id: '', name: '', info: null, mine: false };
   const hosts = agentHosts(chosen.id, props.info, props.devices);
   const att = useDraftAttachments(chosen.id, '', setError);
+  const pasted = usePastes(att.onPaste, begun.pastes);
+  const message = joinMessage({ text: prompt, pastes: pasted.pastes });
 
   // A device that went offline falls back to this one.
   const target = chosen.id;
@@ -468,9 +473,11 @@ export function NewTask(props: {
   );
 
   const start = async () => {
-    const p = prompt.trim();
+    const p = message;
     const ids = readyAttachmentIds(att.drafts);
     if (busy || hasUploading(att.drafts) || (!p && ids.length === 0)) return;
+    const problem = messageProblem(p);
+    if (problem) return setError(problem);
     if (none) {
       setError(noDeviceOnline);
       return;
@@ -573,13 +580,19 @@ export function NewTask(props: {
                 disabled={busy || !props.online}
                 onRemove={att.remove}
               />
+              <PastedStrip
+                pastes={pasted.pastes}
+                disabled={busy || !props.online}
+                onChange={pasted.set}
+                onType={(p) => setPrompt(typed(p))}
+              />
               <textarea
                 ref={ref}
                 value={prompt}
                 aria-label="要做的事"
                 placeholder={`描述要做的事，可粘贴或拖入图片和文件，${sendHint(sendKey)}`}
                 onChange={(e) => setPrompt(e.target.value)}
-                onPaste={att.onPaste}
+                onPaste={pasted.onPaste}
                 onKeyDown={(e) => {
                   if (slash.onKeyDown(e)) return;
                   const does = enterDoes(e.nativeEvent, sendKey);
@@ -702,7 +715,7 @@ export function NewTask(props: {
                     busy ||
                     !props.online ||
                     !pick ||
-                    !canSendMessage(prompt, att.drafts)
+                    !canSendMessage(message, att.drafts)
                   }
                 >
                   <Icon name="up" size={16} />

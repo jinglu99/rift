@@ -4,7 +4,7 @@ import {
 } from '@shared/attachments';
 import { sizeText } from '@shared/files';
 import { Image, type ImageSource } from 'expo-image';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import {
   Modal,
   ScrollView,
@@ -37,6 +37,7 @@ export type Viewed = {
   size?: number;
 } & (
   | { kind: 'image'; source: ImageSource }
+  | { kind: 'text'; text: string }
   | {
       kind: 'file';
       // Reads all of it.
@@ -44,8 +45,16 @@ export type Viewed = {
     }
 );
 
-// Viewer shows one file over everything else.
-export function Viewer({ of, onClose }: { of: Viewed; onClose(): void }) {
+// Viewer shows one file or text over everything else; children are what can be done with it.
+export function Viewer({
+  of,
+  onClose,
+  children,
+}: {
+  of: Viewed;
+  onClose(): void;
+  children?: ReactNode;
+}) {
   const c = usePalette();
   return (
     <Modal
@@ -72,9 +81,12 @@ export function Viewer({ of, onClose }: { of: Viewed; onClose(): void }) {
                 {sizeText(of.size)}
               </Text>
             )}
+            {children}
           </View>
           {of.kind === 'image' ? (
             <Zoom source={of.source} name={of.name} />
+          ) : of.kind === 'text' ? (
+            <Plain text={of.text} />
           ) : (
             <Read {...of} />
           )}
@@ -162,6 +174,17 @@ function Zoom({ source, name }: { source: ImageSource; name: string }) {
   );
 }
 
+function Plain({ text }: { text: string }) {
+  const c = usePalette();
+  return (
+    <ScrollView contentContainerStyle={styles.text}>
+      <Text selectable style={[styles.mono, { color: c.text }]}>
+        {text}
+      </Text>
+    </ScrollView>
+  );
+}
+
 function Read(props: Extract<Viewed, { kind: 'file' }>) {
   const c = usePalette();
   const { name, read } = props;
@@ -203,15 +226,10 @@ function Read(props: Extract<Viewed, { kind: 'file' }>) {
     case 'image':
       return <Zoom source={{ uri: got.src }} name={name} />;
     case 'text':
+      if (!got.markdown) return <Plain text={got.text} />;
       return (
         <ScrollView contentContainerStyle={styles.text}>
-          {got.markdown ? (
-            <Markdown text={got.text} />
-          ) : (
-            <Text selectable style={[styles.mono, { color: c.text }]}>
-              {got.text}
-            </Text>
-          )}
+          <Markdown text={got.text} />
         </ScrollView>
       );
     case 'binary':

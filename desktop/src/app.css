@@ -3818,8 +3818,39 @@ button.dch > svg:last-child {
   flex-direction: column;
   gap: 8px;
 }
-.me-atts + .me-text {
+.me-atts + .me-text,
+.me-atts + .me-pastes,
+.me-pastes + .me-text {
   margin-top: 8px;
+}
+.me-pastes {
+  white-space: normal;
+}
+.paste-open {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.paste-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 400 12px/1.6 var(--font-mono);
+}
+.qwords {
+  flex: 1;
+  min-width: 0;
+}
+.qwords .qedit {
+  width: 100%;
 }
 .me-imgs {
   display: flex;
