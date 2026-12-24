@@ -210,6 +210,25 @@ export type ServiceInfo = {
   managed_by: ManagedBy;
 };
 
+// off: never updates itself; available: waits for the user to allow the download.
+export type UpdateState =
+  | 'off'
+  | 'current'
+  | 'available'
+  | 'downloading'
+  | 'ready'
+  | 'failed';
+
+export type UpdateStatus = {
+  state: UpdateState;
+  // The newer release's version, and its package's size in bytes.
+  latest?: string;
+  size?: number;
+  error?: string;
+  // The downloaded package; other devices are never told it.
+  file?: string;
+};
+
 // Where a device address comes from: its tailnet, or one of its network interfaces.
 export type AddressKind = 'lan' | 'tailnet';
 
