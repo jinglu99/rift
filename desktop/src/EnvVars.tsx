@@ -312,8 +312,13 @@ function EnvVarForm(props: {
   );
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // Where the value can be edited: not a device it is about to go from.
   const holders = v
-    ? rows.filter((r) => (v.var.held?.[r.id] ?? 0) > 0).map((r) => r.name)
+    ? rows
+        .filter((r) =>
+          v.devices.some((d) => d.device_id === r.id && d.state === 'ready'),
+        )
+        .map((r) => r.name)
     : [];
 
   const save = async () => {
