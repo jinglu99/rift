@@ -314,7 +314,7 @@ const ListEnv = "mcp__rift__list_env" // internal/policy，自动放行
 
 - [ ] **Step 1: 先查 agy**：在能登录 agy 的设备上确认三件事并写进 `docs/research/agent-integration.md`：命令行工具能否找到 `rift-env`；用户 `settings.json` 能否让命令不经审批就运行；是否使用 MCP 的 `instructions`。没有可用设备时写明“未验证”，不猜；这时行为是取值被拒绝，不会泄露。能跳过审批时，在 `prepareHome` 复制 `settings.json` 时去掉对应的放行项。
 - [ ] **Step 2: 写失败的测试**
-  - `instructions`：没有变量时没有这个字段；有变量时含名字、说明、“这台设备没有这个值，Work 上有”、`rift-env 名字 -- 命令`、单引号写法、“不要把凭证的值写进记忆、文件或回复，写变量名”；51 个变量时只有 50 个并提示 `list_env`；取列表失败时照常初始化。
+  - `instructions`：没有变量时没有这个字段；有变量时含名字、说明、“这台设备没有这个值，Work 上有”、`rift-env 名字 -- 命令`、单引号写法、“不要把凭证的值写进记忆、文件或回复，写变量名”；变量很多时总长不超过 3500 字、用法完整保留、写明还有几个并提示 `list_env`；取列表失败时照常初始化。
   - `tools/list`：默认两个工具；`--only list_env` 时只有一个，调用 `send_image` 报未知工具。
   - agy：`ToolsConfig` 里的服务带 `--only list_env` 传给 `session/new` 和 `session/load`；`call_mcp_tool`（`ServerName: rift`、`ToolName: list_env`）归一成 `mcp__rift__list_env` 并自动放行；其他服务的同名工具照常询问。
   - 集成 `TestVariableAddedMidTask`：任务运行后再加变量，`list_env` 能看到，`rift-env` 经批准能用；riftd 重启、任务恢复后也能用，但要重新批准。
