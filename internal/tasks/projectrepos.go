@@ -111,6 +111,17 @@ func (m *Manager) forgetRepo(dir string) {
 	}
 }
 
+// repoArrived has the project list show a repository just downloaded into dir, whatever it last read there.
+func (m *Manager) repoArrived(dir, name string) {
+	m.repoMu.Lock()
+	defer m.repoMu.Unlock()
+	if r := m.repoCache[dir]; r != nil {
+		r.arrived = append(r.arrived, name)
+		r.take(*r)
+		r.expires = time.Time{}
+	}
+}
+
 // repoAddress checks a git address and says what folder it goes into. The address is kept in the config file and shown,
 // so one with a login in it is refused.
 func repoAddress(raw string) (workdirs.Clone, error) {
@@ -341,8 +352,12 @@ func (m *Manager) runClone(dir string, c workdirs.Clone) {
 		case <-ctx.Done():
 			err = ctx.Err()
 		}
-		// Before cloneMu, which the project list takes while it holds repoMu.
-		m.forgetRepo(dir)
+		// Before cloneMu, which the project list takes while it holds repoMu: until the job goes, the list has it.
+		if err == nil {
+			m.repoArrived(dir, c.Name)
+		} else {
+			m.forgetRepo(dir)
+		}
 		m.cloneMu.Lock()
 		defer m.cloneMu.Unlock()
 		// Stopping riftd leaves the rest for its next start; a job taken off the list has nobody left to tell.

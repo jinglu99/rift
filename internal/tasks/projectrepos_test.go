@@ -139,6 +139,29 @@ func TestNewProjectGroupDownloadsItsRepositories(t *testing.T) {
 	}
 }
 
+func TestDownloadedRepositoryIsNeverMissing(t *testing.T) {
+	e, _ := groupEnv(t, "a")
+	dir := e.workdir
+	listed := func() string {
+		p := protocol.Project{Path: dir, MultiRepo: true}
+		e.m.repoMu.Lock()
+		defer e.m.repoMu.Unlock()
+		e.m.addGroupRepos(&p, e.m.repoCache[dir])
+		return states(p)
+	}
+	// The folder is being read, and was looked at before b got its name there.
+	before := projectRepo{repos: []string{"a"}}
+	e.m.repoCache[dir] = &projectRepo{repos: []string{"a"}}
+	e.m.repoArrived(dir, "b")
+	if got := listed(); got != "a=ready b=ready" {
+		t.Errorf("while the folder is read: %s", got)
+	}
+	e.m.repoCache[dir].take(before)
+	if got := listed(); got != "a=ready b=ready" {
+		t.Errorf("once it is read: %s", got)
+	}
+}
+
 func TestRetryAndRemoveAFailedRepository(t *testing.T) {
 	e, urls := groupEnv(t, "a")
 	ctx := context.Background()

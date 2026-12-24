@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,8 +23,10 @@ const (
 type projectRepo struct {
 	remote, dir string
 	// repos are the repositories in a folder that is in none itself; inRepo tells such a folder from an empty one.
-	repos   []string
-	inRepo  bool
+	repos  []string
+	inRepo bool
+	// arrived are those downloaded into it since the last read began, which may have looked before they were there.
+	arrived []string
 	expires time.Time
 	// reading is there while git is asked, and closed once its time is up: a git that cannot be ended, as on a network
 	// disk that is gone, must not hold up every list from then on.
@@ -66,6 +69,7 @@ func (m *Manager) startRead(dir string, r *projectRepo, slots chan struct{}) {
 	ctx, cancel := context.WithTimeout(context.Background(), m.repoTimeout)
 	r.reading = ctx.Done()
 	r.expires = m.now().Add(repoTTL)
+	r.arrived = nil
 	go func() {
 		defer cancel()
 		var got projectRepo
@@ -79,10 +83,20 @@ func (m *Manager) startRead(dir string, r *projectRepo, slots chan struct{}) {
 		m.repoMu.Lock()
 		defer m.repoMu.Unlock()
 		if answered {
-			r.remote, r.dir, r.repos, r.inRepo = got.remote, got.dir, got.repos, got.inRepo
+			r.take(got)
 		}
 		r.reading = nil
 	}()
+}
+
+// take keeps what was read, and what has arrived meanwhile.
+func (r *projectRepo) take(got projectRepo) {
+	r.remote, r.dir, r.repos, r.inRepo = got.remote, got.dir, got.repos, got.inRepo
+	for _, name := range r.arrived {
+		if !slices.Contains(r.repos, name) {
+			r.repos = append(r.repos, name)
+		}
+	}
 }
 
 // readRepo asks git which repository dir is in; answered is false when that cannot be told now. The address may hold a
