@@ -601,6 +601,12 @@ func normalizeTool(name, kind string, args map[string]any) (string, map[string]a
 	maps.Copy(out, args)
 	lower := strings.ToLower(name)
 	switch {
+	// Before the kinds: agy gives MCP calls the same kind as shell commands, and they have no command to show.
+	case lower == "call_mcp_tool":
+		if tool, _ := out["ToolName"].(string); out["ServerName"] == agenttools.ServerName {
+			return "mcp__" + agenttools.ServerName + "__" + tool, argumentsOf(out)
+		}
+		return name, out
 	case lower == "run_command" || lower == "bash" || lower == "shell" || lower == "execute_command" || kind == "execute":
 		if _, ok := out["command"]; !ok {
 			for _, k := range []string{"CommandLine", "commandLine", "cmd"} {
@@ -629,15 +635,20 @@ func normalizeTool(name, kind string, args map[string]any) (string, map[string]a
 	case lower == "find_by_name" || lower == "glob":
 		copyFirstString(out, "path", "SearchDirectory", "Path")
 		return "Glob", out
-	case lower == "call_mcp_tool" && out["ServerName"] == agenttools.ServerName:
-		tool, _ := out["ToolName"].(string)
-		return "mcp__" + agenttools.ServerName + "__" + tool, out
 	default:
 		if name == "" {
 			return kind, out
 		}
 		return name, out
 	}
+}
+
+// argumentsOf is what an MCP call passes its tool, as the tool itself would name it.
+func argumentsOf(call map[string]any) map[string]any {
+	if args, ok := call["Arguments"].(map[string]any); ok {
+		return args
+	}
+	return map[string]any{}
 }
 
 func copyFirstString(m map[string]any, dst string, srcs ...string) {

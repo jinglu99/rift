@@ -318,14 +318,25 @@ func TestStartListsVariables(t *testing.T) {
 	}
 }
 
+func TestOwnToolGetsItsArguments(t *testing.T) {
+	tool, input := normalizeTool("call_mcp_tool", "execute", map[string]any{"ServerName": "rift", "ToolName": "request_env",
+		"Arguments": map[string]any{"name": "KEY", "note": "部署"}})
+	if tool != policy.RequestEnv || input["name"] != "KEY" || input["note"] != "部署" {
+		t.Errorf("= %q %v", tool, input)
+	}
+}
+
 func TestOwnToolIsNamedLikeClaudes(t *testing.T) {
 	call := func(server string) map[string]any {
 		return map[string]any{"ServerName": server, "ToolName": "list_env", "Arguments": map[string]any{}}
 	}
-	if tool, _ := normalizeTool("call_mcp_tool", "", call("rift")); tool != policy.ListEnv {
-		t.Errorf("rift's own = %q", tool)
-	}
-	if tool, _ := normalizeTool("call_mcp_tool", "", call("other")); tool != "call_mcp_tool" {
-		t.Errorf("another server's = %q", tool)
+	// agy 1.6.4 sends MCP calls with the kind it gives to shell commands.
+	for _, kind := range []string{"execute", "other", ""} {
+		if tool, _ := normalizeTool("call_mcp_tool", kind, call("rift")); tool != policy.ListEnv {
+			t.Errorf("rift's own, kind %q = %q", kind, tool)
+		}
+		if tool, _ := normalizeTool("call_mcp_tool", kind, call("other")); tool != "call_mcp_tool" {
+			t.Errorf("another server's, kind %q = %q", kind, tool)
+		}
 	}
 }

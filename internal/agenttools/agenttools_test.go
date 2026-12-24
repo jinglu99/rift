@@ -245,7 +245,7 @@ func TestAgentsAreToldOfTheVariables(t *testing.T) {
 	two := refs(protocol.EnvVarRef{Name: "TOKEN", Note: "查数用", HasValue: true}, protocol.EnvVarRef{Name: "AWAY", Devices: []string{"Work"}})
 	r := sessionWith(t, Tools{EnvRefs: two}, hello, list, names)
 	told, _ := r[0]["result"].(map[string]any)["instructions"].(string)
-	for _, want := range []string{"rift-env 变量名 -- 命令", "sh -c '", "- TOKEN：查数用", "- AWAY（这台设备没有值，Work 上有）", "不要把凭证的值写进记忆"} {
+	for _, want := range []string{"rift-env 变量名 -- 命令", "sh -c '", "- TOKEN：查数用", "- AWAY（这台设备没有值，Work 上有）", "不要把凭证的值写进记忆", "不要先查看", "cat 文件 | rift-env --set"} {
 		if !strings.Contains(told, want) {
 			t.Errorf("the instructions lack %q:\n%s", want, told)
 		}

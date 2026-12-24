@@ -174,6 +174,14 @@ func TestInstall(t *testing.T) {
 	}
 }
 
+func TestHelp(t *testing.T) {
+	for _, arg := range []string{"--help", "-h"} {
+		if code, out, errs := run(t, "", "", arg); code != 0 || !strings.Contains(out, "用法") || !strings.Contains(out, "--set") || errs != "" {
+			t.Errorf("%s = %d %q %q", arg, code, out, errs)
+		}
+	}
+}
+
 func TestSet(t *testing.T) {
 	var got protocol.AgentSaveEnvRequest
 	saving := func(status int, body any) string {

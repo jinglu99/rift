@@ -107,6 +107,10 @@ func Run(args []string, o Options) int {
 		fmt.Fprintln(o.Stderr, "rift-env: "+msg)
 		return exitRefused
 	}
+	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
+		fmt.Fprintln(o.Stdout, usage)
+		return 0
+	}
 	if len(args) > 0 && args[0] == "--set" {
 		return save(args, o, refuse)
 	}

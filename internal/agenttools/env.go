@@ -37,7 +37,10 @@ const guide = `Rift 环境变量：用户把凭证存在 Rift 里，你只知道
   rift-env TOKEN -- sh -c 'curl -H "Authorization: $TOKEN" 网址'
 - 第一次用某个变量时会请用户批准。把 rift-env 直接写在要运行的命令里，不要藏进脚本。
 - 不要把凭证的值写进记忆、文件或回复，写变量名。命令输出里的值会显示成 [变量名]。
-- 用户让你把这台设备上已有的凭证存进来时，用管道直接传，不要先打印出来：取得值的命令 | rift-env --set 变量名 --note "用途"。每次保存都会请用户批准。
+- 把这台设备上已有的凭证存进来，用管道直接传：
+  gh auth token | rift-env --set GITHUB_TOKEN --note "推代码"
+  cat 文件 | rift-env --set 变量名 --note "用途"
+  不要先查看、打印或检查这个文件或命令的输出，你看到的内容都会留在对话里。只需要文件里的一部分时，用 jq、sed、cut 在管道里取。每次保存都会请用户批准。
 - 需要的凭证还没有时，用 request_env 工具申请，写清名字和用途，用户会在 Rift 里填值。不要让用户把值发到对话里。`
 
 // FormatEnv is one line per variable: its name, whether it can be used on this device, and its note.
