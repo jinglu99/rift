@@ -25,6 +25,7 @@ const row = (over: Partial<Task>, offline = false) =>
         deviceOnline: () => !offline,
         deleting: new Set(),
         forkedFrom: () => undefined,
+        unseen: () => false,
         onSelect: none,
         onMenu: none,
         onRename: none,
