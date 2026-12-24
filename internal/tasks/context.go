@@ -23,7 +23,7 @@ func (m *Manager) Context(ctx context.Context, id string) (protocol.ContextUsage
 		return protocol.ContextUsage{}, ErrContextUnsupported
 	}
 	if r, ok := sess.(agent.ContextReader); ok {
-		if u, err := m.readContext(ctx, t, r); err == nil {
+		if u, err := m.readContext(ctx, snap.ID, t, r); err == nil {
 			return u, nil
 		}
 	}
@@ -35,12 +35,12 @@ func (m *Manager) Context(ctx context.Context, id string) (protocol.ContextUsage
 }
 
 // readContext asks the agent and keeps the numbers on the task; a failed read leaves the last ones in place.
-func (m *Manager) readContext(ctx context.Context, t *task, r agent.ContextReader) (protocol.ContextUsage, error) {
+func (m *Manager) readContext(ctx context.Context, id string, t *task, r agent.ContextReader) (protocol.ContextUsage, error) {
 	ctx, cancel := context.WithTimeout(ctx, m.opt.StepTimeout)
 	u, err := r.ContextUsage(ctx)
 	cancel()
 	if err != nil {
-		log.Printf("task %s: read context usage: %v", t.t.ID, err)
+		log.Printf("task %s: read context usage: %v", id, err)
 		return u, err
 	}
 	if err := t.lock(); err != nil {
@@ -52,7 +52,7 @@ func (m *Manager) readContext(ctx context.Context, t *task, r agent.ContextReade
 	}
 	saved, err := m.opt.Store.SetContext(context.Background(), t.t.ID, u.Tokens, u.MaxTokens)
 	if err != nil {
-		log.Printf("task %s: save context usage: %v", t.t.ID, err)
+		log.Printf("task %s: save context usage: %v", id, err)
 		return u, nil
 	}
 	t.t.ContextTokens, t.t.ContextMaxTokens = saved.ContextTokens, saved.ContextMaxTokens

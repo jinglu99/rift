@@ -1386,7 +1386,8 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		}
 		m.armIdle(t, sess)
 		if r, ok := sess.(agent.ContextReader); ok {
-			m.pumps.Go(func() { _, _ = m.readContext(context.Background(), t, r) })
+			id := t.t.ID
+			m.pumps.Go(func() { _, _ = m.readContext(context.Background(), id, t, r) })
 		}
 		if err := m.setStatus(ctx, t, next, lastErr); err != nil {
 			return err
