@@ -7,7 +7,7 @@ import type {
   SaveEnvVarRequest,
 } from './types';
 
-// The tool an agent asks the user for a variable with; approving it means the value is there (decision 0160).
+// The tool an agent asks the user for a variable with; approving it means the value is there (decision 0162).
 export const requestEnvTool = 'mcp__rift__request_env';
 
 export const asksForEnvVar = (ev: Event | undefined) =>

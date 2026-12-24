@@ -16,7 +16,7 @@ import (
 	"rift/internal/protocol"
 )
 
-// EnvVars is the account's variables as this device has them (decision 0160).
+// EnvVars is the account's variables as this device has them (decision 0162).
 type EnvVars interface {
 	// Values is what this device holds for names; missing lists those it has no value for.
 	Values(names []string) (values map[string]string, missing []string, err error)

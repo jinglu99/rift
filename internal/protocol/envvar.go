@@ -1,6 +1,6 @@
 package protocol
 
-// EnvVarMeta is all rift-server keeps about a variable: never its value (decision 0160).
+// EnvVarMeta is all rift-server keeps about a variable: never its value (decision 0162).
 type EnvVarMeta struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`

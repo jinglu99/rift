@@ -1,5 +1,5 @@
 // Package envrun is rift-env: it runs one command with the values of the variables it names, asked of riftd with the
-// task's token, and hides those values in what the command prints (decision 0160).
+// task's token, and hides those values in what the command prints (decision 0162).
 package envrun
 
 import (

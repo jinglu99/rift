@@ -12,7 +12,7 @@ import (
 	"rift/internal/protocol"
 )
 
-// EnvToolName lists the names of the account's variables; agents get their values through rift-env (decision 0160).
+// EnvToolName lists the names of the account's variables; agents get their values through rift-env (decision 0162).
 const EnvToolName = "list_env"
 
 // RequestEnvName asks the user for a variable: the agent gives its name and purpose, the user types the value into Rift.

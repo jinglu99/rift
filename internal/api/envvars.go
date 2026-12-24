@@ -14,7 +14,7 @@ import (
 	"rift/internal/tasks"
 )
 
-// EnvVars is the account's variables as this device manages them (decision 0160); nothing it returns holds a value.
+// EnvVars is the account's variables as this device manages them (decision 0162); nothing it returns holds a value.
 type EnvVars interface {
 	List(ctx context.Context) (protocol.EnvVarsView, error)
 	Create(ctx context.Context, req protocol.SaveEnvVarRequest) (protocol.EnvVarView, error)
