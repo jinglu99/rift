@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { type AgentCard, conversation } from '../../shared/state';
+import {
+  type AgentCard,
+  awaitingReply,
+  conversation,
+} from '../../shared/state';
 import {
   agentRecentRows,
   agentStepsEnded,
@@ -268,7 +272,7 @@ describe('recentRows', () => {
     ...recentRows(conversation(events), turnTimes(events)),
   ];
 
-  it('is the newest five steps and thoughts, counted across the replies between them', () => {
+  it('is the newest steps and thoughts, counted across the replies between them, with a place left for the next', () => {
     seq = 0;
     const events = [
       ev('user_message', 0, { text: '查' }),
@@ -279,14 +283,40 @@ describe('recentRows', () => {
       ev('assistant_text', 2, { text: '查到了' }),
       ...cmd('u4'), // 10
     ];
-    expect(recent(events)).toEqual(['10', '7', '6', '4', '2']);
-    expect(recent([...events, ...cmd('u5')])).toEqual([
-      '12',
-      '10',
-      '7',
-      '6',
-      '4',
-    ]);
+    expect(recent(events)).toEqual(['10', '7', '6', '4']);
+    const [call] = cmd('u5'); // 12
+    expect(recent([...events, call])).toEqual(['12', '10', '7', '6', '4']);
+  });
+
+  // What is on screen: the rows, and the line that says the agent thinks when no row does.
+  const shown = (events: Event[], count: number) => {
+    const items = conversation(events);
+    return (
+      recentRows(items, turnTimes(events), count).size +
+      (awaitingReply(items, 'running') ? 1 : 0)
+    );
+  };
+
+  it.each([5, 3])('never goes over %i lines, nor back and forth', (count) => {
+    seq = 0;
+    const events = [ev('user_message', 0, { text: '查' })];
+    const seen = [shown(events, count)];
+    const add = (e: Event) => {
+      events.push(e);
+      seen.push(shown(events, count));
+    };
+    for (let i = 0; i < 8; i++) {
+      add(ev('thinking_delta', 1, { text: '想' }));
+      add(ev('thinking', 1, { text: '想好了' }));
+      const call = { tool: 'Bash', input: {} };
+      add(ev('tool_call', 1, { ...call, tool_use_id: `a${i}` }));
+      add(ev('tool_call', 1, { ...call, tool_use_id: `b${i}` }));
+      // The later one is done first.
+      add(ev('tool_result', 1, { tool_use_id: `b${i}`, text: 'ok' }));
+      add(ev('tool_result', 1, { tool_use_id: `a${i}`, text: 'ok' }));
+    }
+    expect(Math.max(...seen)).toBe(count);
+    expect(seen).toEqual([...seen].sort((a, b) => a - b));
   });
 
   it('counts a thought that has no step yet', () => {

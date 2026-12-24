@@ -814,6 +814,11 @@ export function thinkingIn(b: Block | undefined): boolean {
   return last?.kind === 'think' && last.streaming;
 }
 
+// atRow says the newest block has a row for what the agent does right now: a thought or a step.
+export const atRow = (b: Block | undefined): boolean =>
+  thinkingIn(b) ||
+  (b?.kind === 'steps' && b.steps.some((s) => s.state === 'running'));
+
 // awaitingReply: the agent is working on its answer and nothing on screen shows it yet: no reply
 // or thought streaming, no step, sub-agent or init script running, no request waiting for the user.
 export function awaitingReply(items: Block[], status: Task['status']): boolean {
@@ -821,12 +826,10 @@ export function awaitingReply(items: Block[], status: Task['status']): boolean {
   const last = items[items.length - 1];
   switch (last?.kind) {
     case 'say':
-    case 'think':
       return !last.streaming;
+    case 'think':
     case 'steps':
-      return (
-        !thinkingIn(last) && !last.steps.some((s) => s.state === 'running')
-      );
+      return !atRow(last);
     case 'agent':
     case 'init':
       return last.state !== 'running';

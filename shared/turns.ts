@@ -1,4 +1,4 @@
-import { type AgentCard, type Block, isLive, standalone } from './state';
+import { type AgentCard, atRow, type Block, isLive, standalone } from './state';
 import type { Event } from './types';
 
 // TurnEnd is how one turn ended: a turn runs from the message (or init script) that started it
@@ -124,7 +124,8 @@ function newestRows(items: Block[], after: number, count: number): Set<string> {
 }
 
 // recentRows lists the newest steps and thoughts of the turn that is running, across the replies between them; none
-// once it is over.
+// once it is over. What the agent is at takes one of the places, also while no row shows it yet: a row that came and
+// went as each step ends and the next begins would move everything (decision 0154).
 export function recentRows(
   items: Block[],
   turns: TurnTimes,
@@ -134,7 +135,7 @@ export function recentRows(
   return newestRows(
     items,
     turns.ended[turns.ended.length - 1]?.endSeq ?? -1,
-    count,
+    atRow(items[items.length - 1]) ? count : count - 1,
   );
 }
 

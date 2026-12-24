@@ -236,6 +236,9 @@ export function TaskDetail(props: {
     [],
   );
   const loud = { color: c.textAttention };
+  const last = items.at(-1);
+  const stepping =
+    last?.kind === 'steps' && last.rows.some((r) => recent.has(r.key));
 
   return (
     <Page beside={props.beside}>
@@ -391,7 +394,9 @@ export function TaskDetail(props: {
                     />
                   </View>
                 )}
-                {!offline && awaitingReply(items, task.status) && <Thinking />}
+                {!offline && awaitingReply(items, task.status) && (
+                  <Thinking next={stepping} />
+                )}
                 {active && !!turns.running && <Elapsed since={turns.running} />}
                 {firstPending && !active && (
                   <View style={styles.rerun}>

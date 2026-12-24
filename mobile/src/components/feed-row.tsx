@@ -447,13 +447,18 @@ function ThinkRow({
   );
 }
 
-// Thinking is the last line while the agent works on its answer and nothing else shows it.
-export function Thinking() {
+// Thinking is the last line while the agent works on its answer and nothing else shows it. After steps that are in sight
+// it is where the next one comes, so that nothing moves when that takes its place.
+export function Thinking({ next }: { next?: boolean }) {
+  const c = usePalette();
   return (
     <View
       accessibilityRole="text"
       accessibilityLabel="Agent 正在思考"
-      style={styles.head}
+      style={[
+        styles.head,
+        next && [styles.lined, styles.next, { borderLeftColor: c.separator }],
+      ]}
     >
       <Spinner />
       <Working style={styles.toolName}>思考中</Working>
@@ -1055,6 +1060,8 @@ const styles = StyleSheet.create({
   tool: { gap: space.xs },
   rows: {},
   lined: { marginLeft: space.sm, paddingLeft: 18, borderLeftWidth: 1.5 },
+  // Takes back the gap between the blocks of a conversation.
+  next: { marginTop: -space.md },
   head: {
     flexDirection: 'row',
     alignItems: 'center',
