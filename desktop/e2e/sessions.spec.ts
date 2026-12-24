@@ -286,7 +286,7 @@ test('deleting a chat takes its folder along, and asks again while something run
   await page.getByLabel('消息').press('Enter');
   await expect(page.getByText('已在后台启动')).toBeVisible();
   const chats = taskGroup(page, '对话');
-  await expect(chats.locator('.ic.done')).toHaveCount(1);
+  await expect(chats.getByText('后台运行中')).toBeVisible();
   await chats.getByText('[[pwd]]').click({ button: 'right' });
   await taskMenu(page).getByRole('menuitem', { name: '删除' }).click();
   const dialog = page.getByRole('alertdialog');
