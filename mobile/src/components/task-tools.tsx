@@ -8,6 +8,12 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useOpenPanel, type PanelKind } from '@/components/panels';
 import { Sheet, SheetItem } from '@/components/sheet';
+import {
+  nameOf,
+  TaskActions,
+  TaskOffline,
+  useTaskAction,
+} from '@/components/task-menu';
 import { copy } from '@/components/toast';
 import { useRiftClient } from '@/rift/context';
 import { useTaskStore } from '@/rift/tasks';
@@ -19,7 +25,8 @@ export const contextPercent = (t: DeviceTask) =>
     ? ((t.context_tokens ?? 0) * 100) / t.context_max_tokens
     : undefined;
 
-// TaskTools says where a task works and how full its context is, and leads to what can be seen beside it.
+// TaskTools leads to what can be seen beside a task, offers what can be done with it, and says where it works and how
+// full its context is.
 export function TaskTools(props: {
   task: DeviceTask;
   git: TaskGit | null;
@@ -31,6 +38,7 @@ export function TaskTools(props: {
   const { task, git } = props;
   const { deviceName, me } = useTaskStore();
   const open = useOpenPanel();
+  const act = useTaskAction();
   const client = useRiftClient();
   const [live, setLive] = useState<ContextUsage | null>(null);
   const [repos, setRepos] = useState(false);
@@ -76,7 +84,7 @@ export function TaskTools(props: {
   // The terminal and the project's files are for the device's owner only; riftd refuses anybody else.
   const own = !task.created_by || task.created_by === me;
   return (
-    <Sheet label="任务的工具" onClose={props.onClose}>
+    <Sheet label={`${nameOf(task)} 的操作`} onClose={props.onClose}>
       <SheetItem label="看改动" icon="diff" onPress={to('review')} />
       <SheetItem label="浏览文件" icon="folder" onPress={to('files')} />
       {own && (
@@ -106,7 +114,17 @@ export function TaskTools(props: {
           props.fork.go();
         }}
       />
-      <View style={[styles.about, { borderTopColor: c.separator }]}>
+      <View style={[styles.group, { borderTopColor: c.separator }]}>
+        <TaskOffline task={task} />
+        <TaskActions
+          task={task}
+          onPick={(a) => {
+            props.onClose();
+            void act(task, a);
+          }}
+        />
+      </View>
+      <View style={[styles.group, { borderTopColor: c.separator }]}>
         {fact('设备', deviceName(device))}
         {fact(
           task.chat ? '对话文件夹' : tree ? '工作区' : '项目目录',
@@ -187,7 +205,7 @@ export function TaskTools(props: {
 }
 
 const styles = StyleSheet.create({
-  about: {
+  group: {
     marginTop: space.sm,
     paddingTop: space.sm,
     borderTopWidth: StyleSheet.hairlineWidth,

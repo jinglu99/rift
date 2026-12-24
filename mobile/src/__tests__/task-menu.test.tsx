@@ -587,3 +587,66 @@ it('says on an open task’s page that it was deleted, and leads back', async ()
   await press('返回');
   expect(listed()).toEqual(['# w', '任务 t2']);
 });
+
+describe('on the task’s own page', () => {
+  const onPage = async (t: Task) => {
+    const f = await openInW();
+    await tell(f, 'nA', t);
+    await fireEvent.press(screen.getByText(t.title));
+    return f;
+  };
+
+  it('is in one drawer with what can be seen beside the task', async () => {
+    const f = await onPage(task('t1', 'idle'));
+    expect(screen.queryByLabelText('任务的工具')).toBeNull();
+    await press('更多操作');
+    expect(items('任务 t1')).toEqual(['置顶', '重命名', '归档', '删除']);
+    expect(screen.getByRole('button', { name: '看改动' })).toBeOnTheScreen();
+    expect(screen.getByLabelText('设备：mbp')).toBeOnTheScreen();
+    await press('置顶');
+    expect(f.client.setPinned).toHaveBeenLastCalledWith('nA', 't1', true);
+    expect(screen.queryByLabelText('任务 t1 的操作')).toBeNull();
+    await press('更多操作');
+    await press('归档');
+    expect(f.client.archive).toHaveBeenCalledWith('nA', 't1', false);
+  });
+
+  it('closes the drawer and asks before anything is lost', async () => {
+    const f = await onPage(inWorktree('t1'));
+    await press('更多操作');
+    await press('归档');
+    expect(screen.queryByLabelText('任务 t1 的操作')).toBeNull();
+    expect(f.client.archive).not.toHaveBeenCalled();
+    await press('取消');
+    await press('更多操作');
+    await press('删除');
+    expect(f.client.deleteTask).not.toHaveBeenCalled();
+    await press('删除');
+    expect(f.client.deleteTask).toHaveBeenCalledTimes(1);
+  });
+
+  it('says why it failed once the drawer is closed', async () => {
+    const f = await onPage(task('t1', 'idle'));
+    f.client.setPinned.mockRejectedValueOnce(new RiftError(500, '磁盘满了'));
+    await press('更多操作');
+    await press('置顶');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '没能置顶「任务 t1」：磁盘满了',
+    );
+    await press('知道了');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('cannot be done while the device is offline', async () => {
+    const f = await onPage(task('t1', 'idle'));
+    await f.setDevices([dev('nA', 'mbp', false)]);
+    await press('更多操作');
+    expect(items('任务 t1')).toEqual([
+      '置顶 ×',
+      '重命名 ×',
+      '归档 ×',
+      '删除 ×',
+    ]);
+    expect(screen.getByText('设备离线，现在不能操作')).toBeOnTheScreen();
+  });
+});

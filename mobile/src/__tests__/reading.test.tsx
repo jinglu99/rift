@@ -221,7 +221,7 @@ describe('the tools of a task', () => {
     expect(
       screen.getByText('w · fix/b，在 mbp 上，Claude Code'),
     ).toBeOnTheScreen();
-    await press('任务的工具');
+    await press('更多操作');
     const usage = within(screen.getByLabelText('上下文用量'));
     expect(usage.getByText(/^已用 86%/)).toBeOnTheScreen();
     expect(usage.getByText(/快满了/)).toBeOnTheScreen();
@@ -246,7 +246,7 @@ describe('the tools of a task', () => {
       }),
     );
     await wait(1000);
-    await press('任务的工具');
+    await press('更多操作');
     await button('分支 2 个仓库 · 分支不同');
     expect(screen.getByLabelText('api：dev')).toBeOnTheScreen();
     expect(
@@ -332,7 +332,7 @@ describe('what runs in the background', () => {
       return { remove: () => (gone = gone.filter((g) => g !== fn)) };
     });
     await open(background());
-    await press('任务的工具');
+    await press('更多操作');
     await button('后台任务');
     await button(/^服务 b2，/);
     expect(screen.getByText('serve b2')).toBeOnTheScreen();
@@ -513,7 +513,7 @@ describe('forking', () => {
       worktree_reason: '不是 git 仓库',
     });
     f.reply('POST', `${on}/fork`, new RiftError(409, '这一轮不能分叉'));
-    await press('任务的工具');
+    await press('更多操作');
     await button(/^分叉/);
     expect(screen.getByRole('radio', { name: /不是 git 仓库/ })).toBeDisabled();
     await button('分叉');
@@ -524,7 +524,7 @@ describe('forking', () => {
   it('is only for Claude Code on the device itself', async () => {
     await open(turn('第一件', '做完了'), { agent: 'agy' });
     expect(screen.queryByLabelText('从这一轮分叉')).toBeNull();
-    await press('任务的工具');
+    await press('更多操作');
     expect(
       screen.getByRole('button', { name: /^分叉（只有在这台设备上/ }),
     ).toBeDisabled();

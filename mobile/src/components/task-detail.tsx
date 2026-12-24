@@ -50,7 +50,6 @@ import { type Held, MessageMenu } from '@/components/message-menu';
 import { QueueList } from '@/components/queue-list';
 import { RenameTask } from '@/components/rename-task';
 import { RewindSheet } from '@/components/rewind-sheet';
-import { useTaskMenu } from '@/components/task-menu';
 import { TaskTools } from '@/components/task-tools';
 import { TextButton } from '@/components/text-button';
 import { ToLatest } from '@/components/to-latest';
@@ -99,7 +98,6 @@ export function TaskDetail(props: {
     openHistory,
     retryHistory,
   } = useTaskStore();
-  const menu = useTaskMenu();
   // Outlives the approval card, which closes as soon as the request is settled anywhere.
   const [notice, setNotice] = useState('');
   const [renaming, setRenaming] = useState(false);
@@ -267,18 +265,11 @@ export function TaskDetail(props: {
           onLongPress={task ? () => setRenaming(true) : undefined}
           right={
             task && (
-              <>
-                <IconButton
-                  icon="panel"
-                  label="任务的工具"
-                  onPress={() => setTools(true)}
-                />
-                <IconButton
-                  icon="more"
-                  label="更多操作"
-                  onPress={() => menu(task)}
-                />
-              </>
+              <IconButton
+                icon="more"
+                label="更多操作"
+                onPress={() => setTools(true)}
+              />
             )
           }
         />

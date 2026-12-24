@@ -16,6 +16,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useReducer,
   useRef,
   useState,
@@ -68,7 +69,7 @@ function line(q: Ask[], m: Move): Ask[] {
   return open ? q.map((a) => (a.id === ask.id ? ask : a)) : [...q, ask];
 }
 
-const nameOf = (t: DeviceTask) => t.title || '未命名任务';
+export const nameOf = (t: DeviceTask) => t.title || '未命名任务';
 
 const verbs: Record<TaskAction, string> = {
   pin: '置顶',
@@ -88,26 +89,114 @@ const icons: Record<TaskAction, IconName> = {
   delete: 'trash',
 };
 
-const MenuContext = createContext<(task: DeviceTask) => void>(() => {});
+// What needs an answer before it is done; the rest is done at once.
+const asksFirst = (
+  task: DeviceTask,
+  act: TaskAction,
+): act is 'rename' | 'archive' | 'delete' =>
+  act === 'rename' ||
+  act === 'delete' ||
+  (act === 'archive' && (!!task.chat || !!task.worktree_of));
+
+const doNow = (
+  store: ReturnType<typeof useTaskStore>,
+  { device, id }: DeviceTask,
+  act: TaskAction,
+) =>
+  act === 'archive'
+    ? store.archive(device, id, false)
+    : act === 'unarchive'
+      ? store.unarchive(device, id)
+      : store.setPinned(device, id, act === 'pin');
+
+const MenuContext = createContext<{
+  ask(task: DeviceTask, at: Ask['at']): Ask;
+  move: Dispatch<Move>;
+}>({ ask: (task, at) => ({ id: 0, task, at }), move: () => {} });
 
 // useTaskMenu opens what a long press on a task offers, which asks first where something is lost.
-export const useTaskMenu = () => useContext(MenuContext);
+export function useTaskMenu() {
+  const { ask, move } = useContext(MenuContext);
+  return useCallback(
+    (task: DeviceTask) => move({ type: 'show', ask: ask(task, 'menu') }),
+    [ask, move],
+  );
+}
+
+// useTaskAction does one thing of that menu for a sheet that has closed: what it asks or why it failed comes up alone.
+export function useTaskAction() {
+  const { ask, move } = useContext(MenuContext);
+  const store = useTaskStore();
+  return async (task: DeviceTask, act: TaskAction) => {
+    if (asksFirst(task, act)) {
+      move({ type: 'show', ask: ask(task, act) });
+      return;
+    }
+    const error = await doNow(store, task, act);
+    if (error)
+      move({ type: 'failed', ask: ask(task, 'menu'), what: verbs[act], error });
+  };
+}
 
 // TaskMenuProvider shows one at a time for the whole app: what comes of a task of the page below must not cover a
 // question asked on this one.
 export function TaskMenuProvider({ children }: { children: ReactNode }) {
   const [asks, move] = useReducer(line, []);
   const last = useRef(0);
-  const open = useCallback(
-    (task: DeviceTask) =>
-      move({ type: 'show', ask: { id: ++last.current, task, at: 'menu' } }),
+  const menu = useMemo(
+    () => ({
+      ask: (task: DeviceTask, at: Ask['at']): Ask => ({
+        id: ++last.current,
+        task,
+        at,
+      }),
+      move,
+    }),
     [],
   );
   return (
-    <MenuContext.Provider value={open}>
+    <MenuContext.Provider value={menu}>
       {children}
       {asks.length > 0 && <TaskSheet ask={asks[0]} move={move} />}
     </MenuContext.Provider>
+  );
+}
+
+// TaskActions lists what can be done with a task now, and why not.
+export function TaskActions(props: {
+  task: DeviceTask;
+  busy?: boolean;
+  onPick(act: TaskAction): void;
+}) {
+  const { task } = props;
+  const store = useTaskStore();
+  const online = store.deviceOnline(task.device);
+  return taskChoices(task, store.me, online).map(({ act, label, off }) => (
+    <SheetItem
+      key={act}
+      label={label}
+      icon={icons[act]}
+      note={
+        act === 'delete' && !task.chat
+          ? '删了不能恢复，项目里的文件不动'
+          : undefined
+      }
+      why={online ? off : undefined}
+      disabled={props.busy || off !== undefined}
+      danger={act === 'delete'}
+      onPress={() => props.onPick(act)}
+    />
+  ));
+}
+
+// TaskOffline says that nothing can be done with a task while its device is away.
+export function TaskOffline({ task }: { task: DeviceTask }) {
+  const c = usePalette();
+  if (useTaskStore().deviceOnline(task.device)) return null;
+  return (
+    <Text style={[styles.note, { color: c.textTertiary }]}>
+      设备离线，现在不能操作
+    </Text>
   );
 }
 
@@ -150,17 +239,13 @@ function TaskSheet({ ask, move }: { ask: Ask; move: Dispatch<Move> }) {
       return { error: got.error };
     });
   const pick = (act: TaskAction) => {
-    if (act === 'pin' || act === 'unpin')
-      plain(act, () => store.setPinned(device, id, act === 'pin'));
-    else if (act === 'unarchive') plain(act, () => store.unarchive(device, id));
-    else if (act === 'archive' && !task.chat && !task.worktree_of) archive();
-    else move({ type: 'show', ask: { ...ask, at: act } });
+    if (asksFirst(task, act)) move({ type: 'show', ask: { ...ask, at: act } });
+    else plain(act, () => doNow(store, task, act));
   };
 
   const tasks = () => Object.values(store.state.tasks);
   switch (ask.at) {
-    case 'menu': {
-      const online = store.deviceOnline(device);
+    case 'menu':
       return (
         <Sheet label={`${nameOf(task)} 的操作`} onClose={close}>
           <View style={[styles.head, { borderBottomColor: c.separator }]}>
@@ -175,30 +260,12 @@ function TaskSheet({ ask, move }: { ask: Ask; move: Dispatch<Move> }) {
               {task.chat ? '对话' : dirName(taskDir(task))}，在{' '}
               {store.deviceName(device)} 上
             </Text>
-            {!online && (
-              <Text style={[styles.note, quiet]}>设备离线，现在不能操作</Text>
-            )}
+            <TaskOffline task={task} />
           </View>
           <SheetError>{ask.error ?? ''}</SheetError>
-          {taskChoices(task, store.me, online).map(({ act, label, off }) => (
-            <SheetItem
-              key={act}
-              label={label}
-              icon={icons[act]}
-              note={
-                act === 'delete' && !task.chat
-                  ? '删了不能恢复，项目里的文件不动'
-                  : undefined
-              }
-              why={online ? off : undefined}
-              disabled={ask.busy || off !== undefined}
-              danger={act === 'delete'}
-              onPress={() => pick(act)}
-            />
-          ))}
+          <TaskActions task={task} busy={ask.busy} onPick={pick} />
         </Sheet>
       );
-    }
     case 'rename':
       return (
         <RenameTask

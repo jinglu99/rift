@@ -62,7 +62,7 @@ const press = (name: string | RegExp) =>
 const button = (name: string | RegExp) =>
   fireEvent.press(screen.getByRole('button', { name }));
 const tool = async (name: string | RegExp) => {
-  await press('任务的工具');
+  await press('更多操作');
   await button(name);
 };
 const on = '/v1/devices/nA/v1/tasks/t1';
@@ -296,7 +296,7 @@ describe('asking beside the task', () => {
 
   it('is not offered for an agent that cannot', async () => {
     await open([], { agent: 'agy' });
-    await press('任务的工具');
+    await press('更多操作');
     expect(screen.queryByRole('button', { name: /侧边追问/ })).toBeNull();
   });
 });
@@ -469,7 +469,7 @@ describe('the terminal', () => {
 
   it('is only for the owner of the task', async () => {
     await open([], { created_by: 'u2', created_by_name: '小陈' });
-    await press('任务的工具');
+    await press('更多操作');
     expect(screen.queryByRole('button', { name: '终端' })).toBeNull();
   });
 });
