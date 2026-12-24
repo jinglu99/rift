@@ -1,10 +1,5 @@
 import { accountDeviceFor } from '@shared/account';
-import {
-  relayAllowed,
-  serviceLabel,
-  pagesAllowed,
-  terminalAllowed,
-} from '@shared/devices';
+import { relayAllowed, pagesAllowed, terminalAllowed } from '@shared/devices';
 import { projectLabels } from '@shared/projects';
 import { routeLabel } from '@shared/providers';
 import { type Route, routes } from '@shared/routes';
@@ -15,11 +10,12 @@ import type {
   ProvidersView,
   ReadDirs,
 } from '@shared/types';
+import type { Updating } from '@shared/update';
 import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { ProjectIcon } from '@/components/project-icon';
-import { Entry, Fact, Group, Note, Problem } from '@/components/setting-page';
+import { Entry, Group, Note, Problem } from '@/components/setting-page';
 import { projectHref, settingsHref } from '@/components/settings/at';
 import { Confirm } from '@/components/settings/confirm';
 import { FolderPicker } from '@/components/settings/folder-picker';
@@ -28,6 +24,7 @@ import { AddProject } from '@/components/settings/projects-page';
 import { RoutePick } from '@/components/settings/route-pick';
 import { OpenedPages } from '@/components/settings/opened-pages';
 import { ShareDevice } from '@/components/settings/share-device';
+import { UpdateGroup } from '@/components/settings/update-group';
 import { SheetSwitch } from '@/components/sheet';
 import { TextButton } from '@/components/text-button';
 import { goBack } from '@/layout/go';
@@ -127,7 +124,12 @@ function ReadOnly({ device }: { device: string }) {
 }
 
 // DeviceSettings are what lives on one of the user's own devices (decision 0111).
-export function DeviceSettingsPart({ d }: { d: Device }) {
+export function DeviceSettingsPart(props: {
+  d: Device;
+  updating: Updating | null;
+  onUpdating(u: Updating): void;
+}) {
+  const { d } = props;
   const id = d.info.device_id;
   const ask = useAsk();
   const { projects, deviceName, devices } = useTaskStore();
@@ -234,12 +236,13 @@ export function DeviceSettingsPart({ d }: { d: Device }) {
         <Problem>{error || settings.error}</Problem>
       </Group>
       <OpenedPages device={id} />
-      <Group title="后台服务">
-        <Fact name="版本" value={d.info.riftd_version} />
-        {d.info.service && (
-          <Fact name="运行方式" value={serviceLabel(d.info.service)} />
-        )}
-      </Group>
+      <UpdateGroup
+        d={d}
+        settings={settings.data}
+        updating={props.updating}
+        onUpdating={props.onUpdating}
+        onSettings={save}
+      />
     </>
   );
 }

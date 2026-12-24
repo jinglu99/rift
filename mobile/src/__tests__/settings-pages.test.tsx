@@ -7,6 +7,7 @@ import type {
   ProvidersView,
   ProviderView,
   Share,
+  UpdateStatus,
 } from '@shared/types';
 import { act, fireEvent, screen } from 'expo-router/testing-library';
 
@@ -653,6 +654,111 @@ describe('a device', () => {
     expect(f.sent(`PUT ${at('nA', '/device-settings')}`)).toEqual([
       { remote_terminal: false },
     ]);
+  });
+
+  describe('its background service', () => {
+    const served = (
+      managed_by: 'script' | 'desktop',
+      version = '0.1.4',
+      online = true,
+    ) => ({
+      ...full,
+      online,
+      info: {
+        ...full.info,
+        riftd_version: version,
+        service: { installed: true, managed_by },
+      },
+    });
+    const update =
+      (over: Partial<UpdateStatus>) => (f: Parameters<NonNullable<Prep>>[0]) =>
+        f.reply('GET', at('nA', '/update'), { latest: '0.1.5', ...over });
+
+    it('says what is new and can be told to update by hand', async () => {
+      const f = await open((f) => {
+        update({ state: 'waiting', busy: { tasks: 1 } })(f);
+        f.reply('PUT', at('nA', '/device-settings'), { auto_update: false });
+      }, served('script'));
+      expect(
+        screen.getByText('0.1.4，0.1.5 已准备好，等手上的事做完'),
+      ).toBeOnTheScreen();
+      await button('更新方式，空闲时自动更新');
+      await fireEvent.press(screen.getByRole('radio', { name: '手动更新' }));
+      expect(f.sent(`PUT ${at('nA', '/device-settings')}`)).toEqual([
+        { auto_update: false },
+      ]);
+      expect(
+        screen.getByRole('button', { name: '更新方式，手动更新' }),
+      ).toBeOnTheScreen();
+    });
+
+    it('asks before cutting something off, and does not call it offline then', async () => {
+      const f = await open((f) => {
+        update({ state: 'ready', busy: { tasks: 2, terminals: 1 } })(f);
+        f.reply('POST', at('nA', '/update/install'), {
+          state: 'installing',
+          latest: '0.1.5',
+        });
+      }, served('script'));
+      await button('立即更新');
+      expect(
+        screen.getByText('2 个任务没做完，1 个终端开着。'),
+      ).toBeOnTheScreen();
+      expect(f.sent(`POST ${at('nA', '/update/install')}`)).toHaveLength(0);
+      await button('仍然更新');
+      expect(f.sent(`POST ${at('nA', '/update/install')}`)).toHaveLength(1);
+      expect(screen.getByText('0.1.4，正在更新到 0.1.5')).toBeOnTheScreen();
+      expect(screen.queryByRole('button', { name: '立即更新' })).toBeNull();
+
+      await f.setDevices([served('script', '0.1.4', false)]);
+      expect(
+        screen.getByText('正在更新到 0.1.5，马上回来。'),
+      ).toBeOnTheScreen();
+      update({ state: 'current' })(f);
+      await f.setDevices([served('script', '0.1.5')]);
+      expect(screen.getByText('0.1.5，已是最新')).toBeOnTheScreen();
+    });
+
+    it('updates right away when there is nothing to cut off, and says why it could not', async () => {
+      const f = await open((f) => {
+        update({ state: 'waiting' })(f);
+        f.reply(
+          'POST',
+          at('nA', '/update/install'),
+          new Error('没能替换程序：没有写入权限'),
+        );
+      }, served('script'));
+      await button('立即更新');
+      expect(f.sent(`POST ${at('nA', '/update/install')}`)).toHaveLength(1);
+      expect(alert()).toHaveTextContent('没能替换程序：没有写入权限');
+    });
+
+    it('checks again when asked', async () => {
+      const f = await open((f) => {
+        update({ state: 'failed', error: '连不上 GitHub，稍后会再试' })(f);
+        f.reply('POST', at('nA', '/update/check'), { state: 'checking' });
+      }, served('script'));
+      expect(
+        screen.getByText('0.1.4，连不上 GitHub，稍后会再试'),
+      ).toBeOnTheScreen();
+      await button('重试');
+      expect(f.sent(`POST ${at('nA', '/update/check')}`)).toHaveLength(1);
+      expect(screen.getByText('0.1.4，正在检查')).toBeOnTheScreen();
+    });
+
+    it('is left alone where the desktop app or nobody looks after it', async () => {
+      const f = await open(update({ state: 'ready' }), served('desktop'));
+      expect(screen.getByText('0.1.4，随桌面端更新')).toBeOnTheScreen();
+      expect(screen.queryByText(/更新方式/)).toBeNull();
+      expect(f.sent(`GET ${at('nA', '/update')}`)).toHaveLength(0);
+    });
+
+    it('shows only the version of a riftd too old to say', async () => {
+      await open(() => {}, served('script'));
+      expect(screen.getByText('0.1.4')).toBeOnTheScreen();
+      expect(screen.queryByText(/更新方式/)).toBeNull();
+      expect(screen.queryByRole('button', { name: /更新/ })).toBeNull();
+    });
   });
 
   it('has its pages closed to other devices', async () => {

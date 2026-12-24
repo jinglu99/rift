@@ -10,6 +10,7 @@ import { projectLabels } from '@shared/projects';
 import { routes } from '@shared/routes';
 import { taskDir } from '@shared/sameproject';
 import { activeAt, askText, dirName, pendingRequests } from '@shared/state';
+import { stillUpdating, type Updating } from '@shared/update';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -51,6 +52,9 @@ export function DeviceDetail(props: {
   const menu = useTaskMenu();
   const ask = useAsk();
   const [renaming, setRenaming] = useState(false);
+  // Of the device it was started on: beside the list this page goes from one to the next.
+  const [update, setUpdate] = useState<{ id: string; u: Updating }>();
+  const updating = update?.id === id ? update.u : null;
   const now = useNow();
   const d = devices?.find((x) => x.info.device_id === id);
   const labels = projectLabels(projects[id] ?? []);
@@ -211,7 +215,14 @@ export function DeviceDetail(props: {
                 />
               )}
             </Group>
-            {mine && <DeviceSettingsPart key={id} d={d} />}
+            {mine && (
+              <DeviceSettingsPart
+                key={id}
+                d={d}
+                updating={updating}
+                onUpdating={(u) => setUpdate({ id, u })}
+              />
+            )}
             {!mine && d.online && (
               <PagesForMe key={`pages ${id}`} device={id} />
             )}
@@ -219,7 +230,9 @@ export function DeviceDetail(props: {
         )}
         {d && mine && !d.online && (
           <Note>
-            这台设备不在线，上线后才能修改它的项目、模型供应商和其他设置。
+            {updating && stillUpdating(updating, undefined, now.getTime())
+              ? `正在更新到 ${updating.to}，马上回来。`
+              : '这台设备不在线，上线后才能修改它的项目、模型供应商和其他设置。'}
           </Note>
         )}
         {d && !mine && (
