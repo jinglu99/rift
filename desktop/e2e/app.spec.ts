@@ -121,7 +121,7 @@ test('a long conversation loads its latest page first and older pages on demand'
   const { page } = rig;
   await newTask(rig, '[[many 60]]');
   await expect(page.getByText('全部完成')).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator('.side-list .ic.done')).toHaveCount(1);
+  await expect(taskGroup(page, 'proj').locator('.ic.done')).toHaveCount(1);
   await reloadToTasks(page);
   await taskGroup(page, 'proj').getByText('[[many 60]]').click();
   const feed = page.locator('.feed');
