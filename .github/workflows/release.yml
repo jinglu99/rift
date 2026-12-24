@@ -29,6 +29,37 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+  # The dev test packages are the test edition (decision 0156), so the release Mac app comes only from here.
+  # Built as in dev-build.yml: on Linux, ad-hoc signed with rcodesign (decision 0075).
+  desktop-mac:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: make setup-desktop
+      - name: Install rcodesign
+        run: |
+          f=apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz
+          gh release download apple-codesign/0.29.0 --repo indygreg/apple-platform-rs --pattern "$f*"
+          echo "$(cut -d' ' -f1 "$f.sha256")  $f" | sha256sum -c
+          tar xzf "$f"
+          sudo install apple-codesign-*/rcodesign /usr/local/bin/
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: make desktop-mac-zip
+      - run: gh release upload "$GITHUB_REF_NAME" bin/rift-*-macos-arm64.zip --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   android:
     needs: release
     runs-on: ubuntu-latest

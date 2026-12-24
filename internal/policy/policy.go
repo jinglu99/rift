@@ -90,7 +90,7 @@ func ToolPath(tool string, input map[string]any) (string, bool) {
 
 // credentialDirs, relative to home, are folders of keys and tokens. Remembering one with a single click would
 // let every later task read all of it, so they are never offered (decision 0126).
-const credentialDirs = ".ssh .gnupg .aws .azure .kube .docker .claude .gemini .rift .config/gh .config/gcloud Library/Keychains"
+const credentialDirs = ".ssh .gnupg .aws .azure .kube .docker .claude .gemini .rift .rift-test .config/gh .config/gcloud Library/Keychains"
 
 // inCredentialDirs reports whether rel, slash-separated and relative to home, is one of them or lies inside one.
 func inCredentialDirs(rel string) bool {

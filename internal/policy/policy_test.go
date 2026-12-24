@@ -88,7 +88,7 @@ func TestDecideOwnTaskOutside(t *testing.T) {
 func TestSuggestReadDir(t *testing.T) {
 	root := t.TempDir()
 	home := filepath.Join(root, "home")
-	hidden := []string{".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".claude", ".gemini", ".rift", ".config/gh"}
+	hidden := []string{".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".claude", ".gemini", ".rift", ".rift-test", ".config/gh"}
 	mixed := []string{"Library/Keychains", "Library/Preferences", ".config/app"}
 	for _, d := range []string{"home/.hotspot_doc/repos", "srv/data"} {
 		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {

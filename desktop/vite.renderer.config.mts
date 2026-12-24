@@ -22,6 +22,9 @@ const csp: Plugin = {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), csp],
+  define: {
+    __RIFT_VARIANT__: JSON.stringify(process.env.RIFT_APP_VARIANT ?? ''),
+  },
   // shared/ sits outside the desktop project; the dev server refuses it otherwise.
   server: {
     fs: {

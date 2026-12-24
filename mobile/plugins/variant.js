@@ -8,6 +8,7 @@ module.exports = function applyVariant(config, variant) {
     ...config,
     name: `${config.name} 测试版`,
     scheme: `${config.scheme}-test`,
+    extra: { ...config.extra, variant },
     ios: {
       ...config.ios,
       bundleIdentifier: `${config.ios.bundleIdentifier}.test`,

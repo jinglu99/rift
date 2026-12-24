@@ -92,6 +92,14 @@ const designs = {
     `${blur('shadow', 2)}<rect x="10.5" y="12" width="79" height="79" rx="18" fill="#000" opacity="0.35" filter="url(#shadow)"/>
      <g transform="translate(9.8 9.8) scale(0.805)">${rounded}</g>`,
   ),
+  // The test edition sits beside the release one in the Dock (decision 0156); the band still reads at 16 px.
+  'macos-test': svg(
+    1024,
+    `${blur('shadow', 2)}<rect x="10.5" y="12" width="79" height="79" rx="18" fill="#000" opacity="0.35" filter="url(#shadow)"/>
+     <g transform="translate(9.8 9.8) scale(0.805)">${rounded}
+       <g clip-path="url(#tile)"><rect y="66" width="100" height="34" fill="#f59e0b"/>
+         <text x="50" y="91" font-family="PingFang SC, sans-serif" font-weight="600" font-size="24" letter-spacing="3" text-anchor="middle" fill="#1b1204">测试</text></g></g>`,
+  ),
   'android-background': svg(1024, stone),
   'android-foreground': svg(1024, inSafeZone(lightning)),
   'android-monochrome': svg(1024, inSafeZone(`<polygon points="${bolt}" fill="#ffffff"/>`)),
@@ -105,10 +113,16 @@ const outputs = [
   ['rounded', 'mobile/assets/images/splash-icon.png', 512],
   ['rounded', 'mobile/assets/images/favicon.png', 48],
   ['macos', 'desktop/assets/icon.png', 1024],
-  ...[16, 32, 128, 256, 512].flatMap((s) => [
-    ['macos', `desktop/assets/icon.iconset/icon_${s}x${s}.png`, s],
-    ['macos', `desktop/assets/icon.iconset/icon_${s}x${s}@2x.png`, s * 2],
-  ]),
+  ['macos-test', 'desktop/assets/icon-test.png', 1024],
+  ...[
+    ['macos', 'icon'],
+    ['macos-test', 'icon-test'],
+  ].flatMap(([design, set]) =>
+    [16, 32, 128, 256, 512].flatMap((s) => [
+      [design, `desktop/assets/${set}.iconset/icon_${s}x${s}.png`, s],
+      [design, `desktop/assets/${set}.iconset/icon_${s}x${s}@2x.png`, s * 2],
+    ]),
+  ),
 ];
 const icoSizes = [16, 24, 32, 48, 64, 128, 256];
 
@@ -153,7 +167,7 @@ app.whenReady().then(async () => {
     const win = new BrowserWindow({ show: false });
     await win.loadURL('about:blank');
     fs.mkdirSync(path.join(root, 'assets/icon'), { recursive: true });
-    fs.mkdirSync(path.join(root, 'desktop/assets/icon.iconset'), { recursive: true });
+    for (const set of ['icon', 'icon-test']) fs.mkdirSync(path.join(root, `desktop/assets/${set}.iconset`), { recursive: true });
     for (const [name, body] of Object.entries(designs)) fs.writeFileSync(path.join(root, `assets/icon/${name}.svg`), body);
     for (const [design, file, size] of outputs) {
       const [data] = await rasterize(win, design, [size]);

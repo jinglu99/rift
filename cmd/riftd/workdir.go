@@ -14,10 +14,11 @@ import (
 	"time"
 
 	"rift/internal/protocol"
+	"rift/internal/variant"
 )
 
 // workdirCmd edits the allowlist through the local socket, which is how a headless server's owner does it.
-func workdirCmd(args []string) error {
+func workdirCmd(v variant.Variant, args []string) error {
 	if len(args) == 0 {
 		usage()
 	}
@@ -39,7 +40,7 @@ func workdirCmd(args []string) error {
 	}
 	fs := flag.NewFlagSet("workdir", flag.ExitOnError)
 	home, _ := os.UserHomeDir()
-	socket := fs.String("socket", filepath.Join(home, ".rift", "riftd.sock"), "riftd's local socket")
+	socket := fs.String("socket", filepath.Join(home, v.DataDir, "riftd.sock"), "riftd's local socket")
 	_ = fs.Parse(rest)
 
 	method := map[string]string{"list": "GET", "add": "POST", "remove": "DELETE"}[verb]

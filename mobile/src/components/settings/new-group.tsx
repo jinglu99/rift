@@ -9,6 +9,7 @@ import { Entry, Field, Note, Problem } from '@/components/setting-page';
 import { FolderPicker } from '@/components/settings/folder-picker';
 import { Sheet } from '@/components/sheet';
 import { useAsk } from '@/rift/use-ask';
+import { variant } from '@/rift/variant';
 import { space } from '@/theme/tokens';
 
 // NewGroup makes a project group from git addresses: the device makes the folder and downloads into it (decision 0138).
@@ -72,7 +73,7 @@ export function NewGroup(props: {
       />
       <Entry
         label="放在哪个文件夹"
-        note={parent || '~/Rift/projects'}
+        note={parent || `~/${variant.filesDir}/projects`}
         mono
         onPress={() => setPicking(true)}
       />

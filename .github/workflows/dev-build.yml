@@ -18,6 +18,8 @@ concurrency:
 env:
   GH_TOKEN: ${{ github.token }}
   TAG: dev-build
+  # Test packages install beside the release ones and keep their own data (decision 0156).
+  RIFT_APP_VARIANT: test
 
 jobs:
   page:
@@ -29,7 +31,7 @@ jobs:
         run: |
           gh release delete "$TAG" --cleanup-tag --yes || true
           gh release create "$TAG" --prerelease --target "$GITHUB_SHA" --title "dev 测试包" \
-            --notes "dev 分支 ${GITHUB_SHA::7} 的测试包（$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M')），和 CI 同时打出，可能没通过测试。各平台的包打好一个传一个，一时缺的稍后再看。安卓测试版用专用测试密钥签名，包名和正式版不同，可以同时安装。"
+            --notes "dev 分支 ${GITHUB_SHA::7} 的测试包（$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M')），和 CI 同时打出，可能没通过测试。各平台的包打好一个传一个，一时缺的稍后再看。这里都是测试版，和正式版同时安装、数据互不影响：Mac 上是「Rift 测试版」，Linux 上的命令是 riftd-test，安卓用专用测试密钥签名。"
 
   binaries:
     needs: page
@@ -106,7 +108,6 @@ jobs:
       - run: make mobile-native
       - name: Build signed test APK
         env:
-          RIFT_APP_VARIANT: test
           SIGNING_PREFIX: ANDROID_TEST
           SIGNING_KEYSTORE_BASE64: ${{ secrets.ANDROID_TEST_KEYSTORE_BASE64 }}
           SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_TEST_STORE_PASSWORD }}

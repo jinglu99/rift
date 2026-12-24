@@ -197,7 +197,7 @@ describe('labels and share directories', () => {
     ]).toEqual(['电脑', '服务器', '手机', '电脑']);
   });
   it('suggests a directory named after the person', () => {
-    expect(defaultShareDir('amy')).toBe('~/Rift/amy');
+    expect(defaultShareDir('amy', 'Rift')).toBe('~/Rift/amy');
   });
   it('reads one directory per line', () => {
     expect(shareDirs(' ~/Rift/amy \n\n/srv/data\n~/Rift/amy')).toEqual([

@@ -1,3 +1,4 @@
+import { variant } from './variant';
 import { isWeb } from './platform';
 import {
   type FormEvent,
@@ -143,7 +144,7 @@ export function LoginPage({ onDone }: { onDone: (switched: boolean) => void }) {
         aria-label={invite ? '用邀请链接注册' : '登录'}
         onSubmit={submit}
       >
-        <h1>{invite ? '用邀请链接注册' : '登录 Rift'}</h1>
+        <h1>{invite ? '用邀请链接注册' : `登录 ${variant.title}`}</h1>
         <p className="meta">
           {invite
             ? '粘贴管理员发给你的邀请链接，设置你的登录名和密码，账号创建后这台电脑同时登录。'
@@ -462,7 +463,7 @@ function SharePanel({ device, me }: { device: AccountDevice; me: Account }) {
   const pick = (id: string) => {
     setUser(id);
     const u = users.find((x) => x.user_id === id);
-    setDirs(u ? defaultShareDir(u.login) : '');
+    setDirs(u ? defaultShareDir(u.login, variant.filesDir) : '');
   };
   const save = async (userID: string, text: string) => {
     setError('');

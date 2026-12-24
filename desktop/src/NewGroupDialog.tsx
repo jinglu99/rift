@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Project } from '../../shared/types';
 import { FolderPicker } from './FolderPicker';
+import { variant } from './variant';
 import { addresses } from '../../shared/groupworktree';
 
 // Where riftd puts a group when no folder is picked.
-const usualPlace = '~/Rift/projects';
+const usualPlace = `~/${variant.filesDir}/projects`;
 
 // Makes a project group from git addresses on a device: riftd makes the folder and downloads into it (decision 0138).
 export function NewGroupDialog(props: {

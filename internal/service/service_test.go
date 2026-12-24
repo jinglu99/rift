@@ -13,7 +13,18 @@ import (
 	"time"
 
 	"rift/internal/protocol"
+	"rift/internal/variant"
 )
+
+var rel, testEdition = named(""), named("test")
+
+func named(name string) variant.Variant {
+	v, err := variant.Named(name)
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
 
 func plistStrings(t *testing.T, b []byte) []string {
 	t.Helper()
@@ -44,9 +55,9 @@ func plistStrings(t *testing.T, b []byte) []string {
 
 func TestLaunchdPlist(t *testing.T) {
 	s := Spec{Binary: "/Users/a b/<rift>&d", Args: []string{"up", "--name", "Tom's Mac"}, Path: "/opt/homebrew/bin:/usr/bin", Home: "/Users/a b"}
-	b := LaunchdPlist(s)
+	b := LaunchdPlist(rel, s)
 	got := plistStrings(t, b)
-	want := []string{Label, s.Binary, "up", "--name", "Tom's Mac", s.Path, "/Users/a b/.rift/riftd.log", "/Users/a b/.rift/riftd.log"}
+	want := []string{"dev.rift.riftd", s.Binary, "up", "--name", "Tom's Mac", s.Path, "/Users/a b/.rift/riftd.log", "/Users/a b/.rift/riftd.log"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("plist strings = %q\nwant %q", got, want)
 	}
@@ -61,7 +72,7 @@ func TestLaunchdPlist(t *testing.T) {
 }
 
 func TestSystemdUnit(t *testing.T) {
-	u := string(SystemdUnit(Spec{Binary: "/home/u/my bin/riftd", Args: []string{"up", "--name", `50% "box" $HOME`}, Path: "/home/u/.local/bin:/usr/bin"}))
+	u := string(SystemdUnit(rel, Spec{Binary: "/home/u/my bin/riftd", Args: []string{"up", "--name", `50% "box" $HOME`}, Path: "/home/u/.local/bin:/usr/bin"}))
 	for _, line := range []string{
 		`ExecStart="/home/u/my bin/riftd" up --name "50%% \"box\" $$HOME"`,
 		`Environment=PATH=/home/u/.local/bin:/usr/bin`,
@@ -109,7 +120,7 @@ func TestInstallAndUninstall(t *testing.T) {
 			spec.Home = home
 			file := filepath.Join(home, c.file)
 			rec := &recorder{}
-			o := Options{GOOS: c.goos, UID: 501, Run: rec.run}
+			o := Options{Variant: rel, GOOS: c.goos, UID: 501, Run: rec.run}
 			steps, err := o.InstallSteps(spec)
 			if err != nil {
 				t.Fatal(err)
@@ -153,10 +164,67 @@ func TestInstallAndUninstall(t *testing.T) {
 	}
 }
 
+// Installing, stopping or removing the test edition must not touch the release one's service (decision 0156).
+func TestTestEditionHasItsOwnService(t *testing.T) {
+	for goos, c := range map[string]struct{ file, stop, start string }{
+		"darwin": {"Library/LaunchAgents/dev.rift.riftd.test.plist", "launchctl bootout gui/501/dev.rift.riftd.test", "launchctl bootstrap gui/501 "},
+		"linux":  {".config/systemd/user/riftd-test.service", "systemctl --user disable --now riftd-test.service", "systemctl --user restart riftd-test.service"},
+	} {
+		t.Run(goos, func(t *testing.T) {
+			home := t.TempDir()
+			self := plain(home)
+			write(self, "#!/bin/sh\n")
+			register := launchd
+			if goos == "linux" {
+				register = systemd
+			}
+			register(home, self)
+			if got := Info(testEdition, goos, home, self); got.Installed {
+				t.Fatalf("the release service counts as the test edition's: %+v", got)
+			}
+
+			rec := &recorder{}
+			o := Options{Variant: testEdition, GOOS: goos, UID: 501, Run: rec.run}
+			steps, err := o.InstallSteps(Spec{Binary: self, Args: []string{"up"}, Home: home})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := o.Apply(context.Background(), steps); err != nil {
+				t.Fatal(err)
+			}
+			b, err := os.ReadFile(filepath.Join(home, c.file))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if goos == "darwin" && (!strings.Contains(string(b), "<string>dev.rift.riftd.test</string>") || !strings.Contains(string(b), "/.rift-test/riftd.log")) {
+				t.Fatalf("plist:\n%s", b)
+			}
+			if got := Info(testEdition, goos, home, self); !got.Installed {
+				t.Fatalf("not registered: %+v", got)
+			}
+			steps, _ = o.UninstallSteps(home)
+			if err := o.Apply(context.Background(), steps); err != nil {
+				t.Fatal(err)
+			}
+			var ran []string
+			for _, call := range rec.calls {
+				ran = append(ran, strings.Join(call, " "))
+			}
+			all := strings.Join(ran, "\n") + "\n"
+			if !strings.Contains(all, c.start) || !strings.Contains(all, c.stop+"\n") || strings.Contains(all, "dev.rift.riftd\n") || strings.Contains(all, " riftd.service") {
+				t.Fatalf("ran:\n%s", all)
+			}
+			if got := Info(rel, goos, home, self); !got.Installed {
+				t.Fatal("the release service is gone")
+			}
+		})
+	}
+}
+
 func TestStartFailureIsReported(t *testing.T) {
 	for goos, verb := range map[string]string{"darwin": "launchctl bootstrap", "linux": "systemctl --user enable"} {
 		rec := &recorder{fail: map[string]error{verb: errors.New("boom")}}
-		o := Options{GOOS: goos, UID: 1, Run: rec.run, Sleep: func(time.Duration) {}}
+		o := Options{Variant: rel, GOOS: goos, UID: 1, Run: rec.run, Sleep: func(time.Duration) {}}
 		steps, _ := o.InstallSteps(Spec{Binary: "/bin/riftd", Home: t.TempDir()})
 		if err := o.Apply(context.Background(), steps); err == nil || !strings.Contains(err.Error(), "boom") {
 			t.Fatalf("%s: %v", goos, err)
@@ -165,7 +233,7 @@ func TestStartFailureIsReported(t *testing.T) {
 }
 
 func TestUnsupported(t *testing.T) {
-	o := Options{GOOS: "windows"}
+	o := Options{Variant: rel, GOOS: "windows"}
 	if _, err := o.InstallSteps(Spec{}); !errors.Is(err, ErrUnsupported) {
 		t.Fatal(err)
 	}
@@ -179,7 +247,7 @@ func TestBootstrapWaitsForOldJob(t *testing.T) {
 	failures := 2
 	var calls int
 	var slept time.Duration
-	o := Options{GOOS: "darwin", UID: 501,
+	o := Options{Variant: rel, GOOS: "darwin", UID: 501,
 		Sleep: func(d time.Duration) { slept += d },
 		Run: func(_ context.Context, name string, args ...string) error {
 			if name == "launchctl" && args[0] == "bootstrap" {
@@ -264,16 +332,16 @@ func TestInfo(t *testing.T) {
 		{name: "launchd points elsewhere", goos: "darwin", self: plain, register: func(home, self string) { launchd(home, filepath.Join(home, "elsewhere", "riftd")) }, want: manual},
 		{name: "launchd through a symlink", goos: "darwin", self: plain, register: func(home, self string) { launchd(home, filepath.Join(home, "bin", "current")) }, want: protocol.ServiceInfo{Installed: true, ManagedBy: protocol.ManagedByScript}},
 		{name: "launchd plist says nothing", goos: "darwin", self: plain, register: func(home, _ string) {
-			write(plistPath(home), "<plist><dict><key>ProgramArguments</key><array/></dict></plist>")
+			write(plistPath(rel, home), "<plist><dict><key>ProgramArguments</key><array/></dict></plist>")
 		}, want: manual},
-		{name: "launchd plist is not XML", goos: "darwin", self: plain, register: func(home, _ string) { write(plistPath(home), "oops") }, want: manual},
+		{name: "launchd plist is not XML", goos: "darwin", self: plain, register: func(home, _ string) { write(plistPath(rel, home), "oops") }, want: manual},
 		{name: "moved after registering", goos: "darwin", self: func(home string) string { return filepath.Join(home, "bin2", "riftd") }, register: func(home, _ string) { launchd(home, filepath.Join(home, "bin", "riftd")) }, want: manual},
 		{name: "systemd points here through its quoting", goos: "linux", self: odd, register: systemd, want: protocol.ServiceInfo{Installed: true, ManagedBy: protocol.ManagedByScript}},
 		{name: "systemd points here", goos: "linux", self: plain, register: systemd, want: protocol.ServiceInfo{Installed: true, ManagedBy: protocol.ManagedByScript}},
 		{name: "systemd points here with a quote and a backslash in the path", goos: "linux", self: func(home string) string { return filepath.Join(home, `weird\q"x`, "riftd") },
 			register: systemd, want: protocol.ServiceInfo{Installed: true, ManagedBy: protocol.ManagedByScript}},
 		{name: "systemd points elsewhere", goos: "linux", self: plain, register: func(home, self string) { systemd(home, filepath.Join(home, "elsewhere", "riftd")) }, want: manual},
-		{name: "systemd unit says nothing", goos: "linux", self: plain, register: func(home, _ string) { write(unitPath(home), "[Service]\nExecStart=\n") }, want: manual},
+		{name: "systemd unit says nothing", goos: "linux", self: plain, register: func(home, _ string) { write(unitPath(rel, home), "[Service]\nExecStart=\n") }, want: manual},
 		{name: "bundled with the desktop app on macOS", goos: "darwin", self: func(home string) string { return filepath.Join(home, "Rift.app", "Contents", "Resources", "riftd") }, want: protocol.ServiceInfo{ManagedBy: protocol.ManagedByDesktop}},
 		{name: "desktop app that registered its riftd", goos: "darwin", self: bundledMac, register: launchd, want: protocol.ServiceInfo{Installed: true, ManagedBy: protocol.ManagedByDesktop}},
 		{name: "bundled with the desktop app on Linux", goos: "linux", self: func(home string) string { return filepath.Join(home, "apps", "rift", "resources", "riftd") }, want: protocol.ServiceInfo{ManagedBy: protocol.ManagedByDesktop}},
@@ -295,7 +363,7 @@ func TestInfo(t *testing.T) {
 			if c.register != nil {
 				c.register(home, self)
 			}
-			if got := Info(c.goos, home, self); got != c.want {
+			if got := Info(rel, c.goos, home, self); got != c.want {
 				t.Fatalf("Info = %+v, want %+v", got, c.want)
 			}
 		})
@@ -320,9 +388,9 @@ func write(path, text string) {
 }
 
 func launchd(home, binary string) {
-	write(plistPath(home), string(LaunchdPlist(Spec{Binary: binary, Args: []string{"up"}, Home: home})))
+	write(plistPath(rel, home), string(LaunchdPlist(rel, Spec{Binary: binary, Args: []string{"up"}, Home: home})))
 }
 
 func systemd(home, binary string) {
-	write(unitPath(home), string(SystemdUnit(Spec{Binary: binary, Args: []string{"up"}, Home: home})))
+	write(unitPath(rel, home), string(SystemdUnit(rel, Spec{Binary: binary, Args: []string{"up"}, Home: home})))
 }

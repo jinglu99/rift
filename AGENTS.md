@@ -1,6 +1,6 @@
 # Rift 项目规范
 
-Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备跑一个 `riftd`，经 tailnet（内置 tsnet）互相发现；手机和桌面端在任意设备上发起、操作任务；用户可以把设备和 Agent 额度分享给信任的人，或借用别人分享的额度（按 Cindy 的 provider 设计）。
+Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备跑一个 `riftd`，经服务端互相发现、由服务端中转端到端加密的流量（Tailscale 直连已停用，代码保留，决策 0157）；手机和桌面端在任意设备上发起、操作任务；用户可以把设备和 Agent 额度分享给信任的人，或借用别人分享的额度（按 Cindy 的 provider 设计）。
 
 动手前先读和任务相关的设计文档，文档和代码冲突时以文档为准，并在回复里指出冲突：
 
@@ -12,7 +12,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `docs/decisions/` | 开发决策记录，是开发规范的一部分 |
 | `docs/product/requirements.md` | 需求、迭代计划、决策记录（第 7 节是已定事项，不要推翻） |
 | `docs/design/accounts-and-devices.md` | 账号、登录、我的设备、分享、任意组合 |
-| `docs/design/relay-and-connectivity.md` | 服务端中转、可选 tailnet、设备密钥双向 TLS 1.3 |
+| `docs/design/relay-and-connectivity.md` | 服务端中转、可选 tailnet（已停用，决策 0157）、设备密钥双向 TLS 1.3 |
 | `docs/design/sharing-and-server.md` | 用户、邀请、分享规则、身份令牌、rift-server 职责 |
 | `docs/design/device-discovery.md` | tailnet 加入、访问规则、发现、握手、鉴权 |
 | `docs/design/subnet-devices.md` | 子网服务器（V1.1） |
@@ -39,7 +39,8 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `internal/auth` | 判断请求来自谁：本地连接 = 设备主人；远程 = 双向 TLS 设备公钥 + 身份令牌 + 信任快照（走 tailnet 时额外检查标签） |
 | `internal/peerlink` | 设备 Ed25519 密钥、双向 TLS 1.3 加固与公钥固定、tsnet / 中转选路拨号、监听合并（决策 0048、0051） |
 | `internal/relay` | 服务端中转中心与设备中转客户端（控制连接 + 每流 WebSocket，决策 0050、0052） |
-| `internal/tailnet` | tailnet 接口（可选）；`ts/` 是 tsnet 实现，`fake/` 是测试用假实现 |
+| `internal/tailnet` | tailnet 接口；`ts/` 是 tsnet 实现，正式编译不接入（决策 0157）；`fake/` 是测试用假实现 |
+| `internal/variant` | 正式版和测试版各自的数据目录、默认文件夹、后台服务名；桌面端和手机端的对应部分在 `shared/variant.ts`（决策 0156） |
 | `internal/discovery` | 监听 tailnet 成员和服务端设备列表 |
 | `internal/devices` | 本机设备目录 |
 | `internal/mobilenode` | 手机里的 Rift 节点：加入、发现、转发，经带密钥的回环接口给 App 用（决策 0025） |
@@ -68,7 +69,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 
 ## 命令
 
-所有操作走 `Makefile`，不要自己拼等价命令：
+所有操作走 `Makefile`，不要自己拼等价命令。加上环境变量 `RIFT_APP_VARIANT=test` 时，riftd、桌面端、安卓包和 `install.sh` 打出来的都是测试版，可以和正式版装在同一台设备上，数据互不影响；不设就是正式版（决策 0156）：
 
 | 命令 | 作用 |
 |---|---|
@@ -176,7 +177,7 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 
 1. 在自己的开发分支上完成开发并提交，先 `git fetch origin` 再变基到最新的 `origin/dev`。
 2. 用 `make e2e-ci`（或推送开发分支）跑完整 CI；全部通过才能进下一步。`make e2e-ci` 发现 dev 上有新提交会直接停下（决策 0091），回第 1 步变基；改用推送开发分支跑 CI 时，推送前自己确认 `git log HEAD..origin/dev` 为空。
-3. 推送前再 `git fetch origin`，然后快进推送到远端 `dev`（`git push origin HEAD:dev`，不强推；dev 动过时这条推送会被拒绝）。CI 期间 dev 进了新提交：变基到新的 `origin/dev`，没有冲突就直接推，不重跑开发分支 CI，由第 4 步兜底；有冲突，解完回第 2 步重跑完整 CI（决策 0091，负责人确认）。`dev` 是专用的集成分支。推送后 GitHub Actions 同时把测试包发到 Releases 的 `dev-build` 预发布页（决策 0075）。
+3. 推送前再 `git fetch origin`，然后快进推送到远端 `dev`（`git push origin HEAD:dev`，不强推；dev 动过时这条推送会被拒绝）。CI 期间 dev 进了新提交：变基到新的 `origin/dev`，没有冲突就直接推，不重跑开发分支 CI，由第 4 步兜底；有冲突，解完回第 2 步重跑完整 CI（决策 0091，负责人确认）。`dev` 是专用的集成分支。推送后 GitHub Actions 同时把测试包（全部是测试版，决策 0156）发到 Releases 的 `dev-build` 预发布页（决策 0075）。
 4. `dev` 上的这次推送再跑一遍完整 CI（`make ci-watch BRANCH=dev`），验证合到一起之后的结果。
 5. `dev` 通过后跑完整测试 `make ci-watch BRANCH=dev FULL=1`（要求 macOS e2e 通过，GitHub 超过 15 分钟分不到 Mac 时由局域网测试 Mac 代跑），把结果报告负责人，**负责人确认后**才把 `dev` 快进推送到 `main`；不从开发分支直接推 `main`。
 

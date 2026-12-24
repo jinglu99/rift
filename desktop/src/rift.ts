@@ -75,7 +75,7 @@ export type Rift = {
   retryService(): Promise<ServiceState>;
   // Tells the startup page what the service is doing right now, then each change; returns an unsubscribe.
   onService(cb: (s: ServiceState) => void): () => void;
-  // Opens ~/.rift/riftd.log in the system's viewer; nothing on the web.
+  // Opens riftd.log in the system's viewer; nothing on the web.
   openLog(): Promise<void>;
   info(): Promise<Reply<Info>>;
   account(): Promise<Reply<LocalAccount>>;

@@ -16,7 +16,8 @@ for d in bin/*-*/; do
 		cp "$d$b" "$out/$b-$platform"
 	done
 done
-sed "s/^RIFT_VERSION=latest$/RIFT_VERSION=$tag/" deploy/install.sh >"$out/install.sh"
+sed -e "s/^RIFT_VERSION=latest$/RIFT_VERSION=$tag/" -e "s/^RIFT_VARIANT=$/RIFT_VARIANT=${RIFT_APP_VARIANT:-}/" deploy/install.sh >"$out/install.sh"
+grep -q "^RIFT_VARIANT=${RIFT_APP_VARIANT:-}$" "$out/install.sh" || { echo "install.sh 里没找到 RIFT_VARIANT=" >&2; exit 1; }
 grep -q "^RIFT_VERSION=$tag$" "$out/install.sh" || { echo "install.sh 里没找到 RIFT_VERSION=latest" >&2; exit 1; }
 cd "$out"
 if command -v sha256sum >/dev/null 2>&1; then

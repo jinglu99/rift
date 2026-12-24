@@ -42,8 +42,10 @@ var allowedShadowFiles = map[string]bool{
 
 // HostOptions configures the remote-agent host running on the Agent device (B).
 type HostOptions struct {
-	DataDir     string
-	Home        string
+	DataDir string
+	Home    string
+	// FilesDir is the folder under Home where shared users' files go.
+	FilesDir    string
 	Adapters    []agent.Adapter
 	IdleTimeout time.Duration
 	// Extensions hides what the agents installed on this device from hosted runs; nil leaves them loaded.
@@ -286,7 +288,7 @@ func safeSegment(s string) string {
 // shadowPath is stable per conversation so a resumed Claude Code session finds its project again.
 func (h *Host) shadowPath(p auth.Principal, sessionID string) string {
 	if !p.Owner && h.opt.Home != "" {
-		return filepath.Join(h.opt.Home, "Rift", safeSegment(p.UserID), ".agent", sessionID)
+		return filepath.Join(h.opt.Home, h.opt.FilesDir, safeSegment(p.UserID), ".agent", sessionID)
 	}
 	if !p.Owner {
 		return filepath.Join(h.opt.DataDir, "remote-runs", "shared", safeSegment(p.UserID), sessionID)

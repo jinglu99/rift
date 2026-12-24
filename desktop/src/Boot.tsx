@@ -3,6 +3,7 @@ import icon from '../../assets/icon/rounded.svg';
 import type { Boot } from './startup';
 import { Icon } from './Icon';
 import { isWeb } from './platform';
+import { variant } from './variant';
 
 // The whole window while this device's background service starts, and when it does not (decision 0081).
 export function BootPage({
@@ -38,7 +39,9 @@ export function BootPage({
         {boot.detail && (
           <div className="boot-detail">
             <p>{boot.detail}</p>
-            {!isWeb() && <p className="mono">日志：~/.rift/riftd.log</p>}
+            {!isWeb() && (
+              <p className="mono">日志：~/{variant.dataDir}/riftd.log</p>
+            )}
           </div>
         )}
         {boot.failed && (

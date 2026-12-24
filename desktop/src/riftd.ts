@@ -2,10 +2,12 @@ import crypto from 'node:crypto';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { variant } from './variant';
 
 export function defaultSocketPath(): string {
   return (
-    process.env.RIFTD_SOCKET ?? path.join(os.homedir(), '.rift', 'riftd.sock')
+    process.env.RIFTD_SOCKET ??
+    path.join(os.homedir(), variant.dataDir, 'riftd.sock')
   );
 }
 

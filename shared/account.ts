@@ -6,7 +6,8 @@ export function checkNewPassword(next: string, again: string): string | null {
   return null;
 }
 
-export const defaultShareDir = (login: string) => `~/Rift/${login}`;
+export const defaultShareDir = (login: string, filesDir: string) =>
+  `~/${filesDir}/${login}`;
 
 // shareDirs reads one directory per line, dropping blanks and repeats.
 export function shareDirs(text: string): string[] {

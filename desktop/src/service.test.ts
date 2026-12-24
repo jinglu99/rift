@@ -14,6 +14,9 @@ import {
   systemdBinary,
   systemDeps,
 } from './service';
+import { variantNamed } from '../../shared/variant';
+
+const release = variantNamed('');
 import type { Reply } from './riftd';
 import type { Info } from '../../shared/types';
 
@@ -120,13 +123,23 @@ describe('service file parsing', () => {
   });
 
   it('knows where each system keeps the service', () => {
-    expect(serviceFile('darwin', '/Users/me')?.path).toBe(
+    expect(serviceFile('darwin', '/Users/me', release)?.path).toBe(
       '/Users/me/Library/LaunchAgents/dev.rift.riftd.plist',
     );
-    expect(serviceFile('linux', '/home/me')?.path).toBe(
+    expect(serviceFile('linux', '/home/me', release)?.path).toBe(
       '/home/me/.config/systemd/user/riftd.service',
     );
-    expect(serviceFile('win32', 'C:\\Users\\me')).toBeNull();
+    expect(serviceFile('win32', 'C:\\Users\\me', release)).toBeNull();
+  });
+
+  it("never looks at the release edition's service from the test edition", () => {
+    const v = variantNamed('test');
+    expect(serviceFile('darwin', '/Users/me', v)?.path).toBe(
+      '/Users/me/Library/LaunchAgents/dev.rift.riftd.test.plist',
+    );
+    expect(serviceFile('linux', '/home/me', v)?.path).toBe(
+      '/home/me/.config/systemd/user/riftd-test.service',
+    );
   });
 });
 
@@ -310,7 +323,7 @@ describe('systemDeps', () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rift-service-home-'));
     process.env.HOME = home;
     try {
-      const file = serviceFile(process.platform, home);
+      const file = serviceFile(process.platform, home, release);
       const missing = systemDeps({
         bundled: path.join(home, 'nowhere', 'riftd'),
         appVersion: '1.2.3',

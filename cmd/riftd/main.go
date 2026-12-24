@@ -49,36 +49,44 @@ import (
 	"rift/internal/tailnet"
 	"rift/internal/tasks"
 	"rift/internal/terminal"
+	"rift/internal/variant"
 	"rift/internal/workdirs"
 )
 
 // version is set by `make build` from the VERSION file.
 var version = "dev"
 
+// variantName is the edition this build is, set by make from RIFT_APP_VARIANT (decision 0156).
+var variantName = ""
+
 func main() {
+	v, err := variant.Named(variantName)
+	if err != nil {
+		log.Fatal(err)
+	}
 	if len(os.Args) < 2 {
 		usage()
 	}
 	switch os.Args[1] {
 	case "up":
-		if err := up(os.Args[2:]); err != nil {
+		if err := up(v, os.Args[2:]); err != nil {
 			log.Fatal(err)
 		}
 	case "login":
-		if err := loginCmd(os.Args[2:]); err != nil {
+		if err := loginCmd(v, os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
 	case "workdir":
-		if err := workdirCmd(os.Args[2:]); err != nil {
+		if err := workdirCmd(v, os.Args[2:]); err != nil {
 			log.Fatal(err)
 		}
 	case "service":
-		if err := svc(os.Args[2:]); err != nil {
+		if err := svc(v, os.Args[2:]); err != nil {
 			log.Fatal(err)
 		}
 	case "mcp":
-		if err := mcpCmd(os.Args[2:]); err != nil {
+		if err := mcpCmd(v, os.Args[2:]); err != nil {
 			log.Fatal(err)
 		}
 	case "version":
@@ -143,11 +151,11 @@ func platform() string { return runtime.GOOS + "/" + runtime.GOARCH }
 
 // loginCmd logs in through the running riftd if there is one, otherwise on its own so an installer can log in first
 // and register the background service afterwards. It always logs in as a server (decision 0061).
-func loginCmd(args []string) error {
+func loginCmd(v variant.Variant, args []string) error {
 	fs := flag.NewFlagSet("login", flag.ExitOnError)
 	home, _ := os.UserHomeDir()
-	socket := fs.String("socket", filepath.Join(home, ".rift", "riftd.sock"), "local socket of a running riftd")
-	dataDir := fs.String("data-dir", filepath.Join(home, ".rift"), "where the task database and config live")
+	socket := fs.String("socket", filepath.Join(home, v.DataDir, "riftd.sock"), "local socket of a running riftd")
+	dataDir := fs.String("data-dir", filepath.Join(home, v.DataDir), "where the task database and config live")
 	host, _ := os.Hostname()
 	name := fs.String("name", host, "device name shown to you on other devices")
 	confirm := fs.Bool("switch", false, "log in as another account than last time, clearing this device's task history")
@@ -217,10 +225,10 @@ func agentTools(socket string) *tasks.AgentTools {
 }
 
 // mcpCmd is the MCP server an agent starts over stdio; it reaches riftd through the local socket with its task's token.
-func mcpCmd(args []string) error {
+func mcpCmd(v variant.Variant, args []string) error {
 	fs := flag.NewFlagSet("mcp", flag.ExitOnError)
 	home, _ := os.UserHomeDir()
-	socket := fs.String("socket", filepath.Join(home, ".rift", "riftd.sock"), "local socket of the running riftd")
+	socket := fs.String("socket", filepath.Join(home, v.DataDir, "riftd.sock"), "local socket of the running riftd")
 	_ = fs.Parse(args)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -282,12 +290,12 @@ func loginAlone(ctx context.Context, dataDir, name string, noTailnet bool, newNe
 	return m.Status(), nil
 }
 
-func up(args []string) error {
+func up(v variant.Variant, args []string) error {
 	fs := flag.NewFlagSet("up", flag.ExitOnError)
 	home, _ := os.UserHomeDir()
-	socket := fs.String("socket", filepath.Join(home, ".rift", "riftd.sock"), "local socket for the desktop app")
+	socket := fs.String("socket", filepath.Join(home, v.DataDir, "riftd.sock"), "local socket for the desktop app")
 	devListen := fs.String("dev-listen", "", "also serve the API on this TCP address as the local owner (development only)")
-	dataDir := fs.String("data-dir", filepath.Join(home, ".rift"), "where the task database and config live")
+	dataDir := fs.String("data-dir", filepath.Join(home, v.DataDir), "where the task database and config live")
 	host, _ := os.Hostname()
 	name := fs.String("name", host, "device name shown to you on other devices")
 	noTailnet := fs.Bool("no-tailnet", false, "do not join tailnet; use server relay only")
@@ -414,7 +422,7 @@ func up(args []string) error {
 	iopt.OnDone = forgetDetect
 	installer := agentinstall.New(iopt)
 	defer installer.Close()
-	agentHost := remoteagent.NewHost(remoteagent.HostOptions{DataDir: *dataDir, Home: home, Adapters: adapters,
+	agentHost := remoteagent.NewHost(remoteagent.HostOptions{DataDir: *dataDir, Home: home, FilesDir: v.FilesDir, Adapters: adapters,
 		// Whoever borrows this device's agent gets neither the owner's library nor what the agents installed here.
 		Extensions: func(context.Context) *agent.Extensions { return extensions.HostOnly(home) },
 		PrepareEnv: func(ctx context.Context, kind protocol.AgentKind, dir string) ([]string, error) {
@@ -433,10 +441,10 @@ func up(args []string) error {
 		}
 		return ""
 	}
-	tm, err := tasks.New(ctx, tasks.Options{Store: st, Workdirs: wd, Adapters: adapters, DataDir: *dataDir, AgentTools: agentTools(*socket), ChatRoot: filepath.Join(home, "Rift", "chats"),
+	tm, err := tasks.New(ctx, tasks.Options{Store: st, Workdirs: wd, Adapters: adapters, DataDir: *dataDir, AgentTools: agentTools(*socket), ChatRoot: filepath.Join(home, v.FilesDir, "chats"),
 		Extensions:   extSvc.Provider,
-		WorktreeRoot: filepath.Join(home, "Rift", "worktrees"),
-		GroupRoot:    filepath.Join(home, "Rift", "projects"),
+		WorktreeRoot: filepath.Join(home, v.FilesDir, "worktrees"),
+		GroupRoot:    filepath.Join(home, v.FilesDir, "projects"),
 		Shared: func(uid string) ([]string, bool) {
 			t, ok := trust()
 			sh, shared := t.Shares[uid]
@@ -496,7 +504,7 @@ func up(args []string) error {
 		return fmt.Errorf("find my own program: %w", err)
 	}
 	// How riftd was installed only changes with a restart: registering the service starts it afresh.
-	installed := service.Info(runtime.GOOS, home, self)
+	installed := service.Info(v, runtime.GOOS, home, self)
 	// Remotely the directory is what tells the account's own computers from everything else (decision 0107).
 	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true, RemoteAgent: agentHost.Handler(), Providers: provSvc,
 		Installer: installer, LoginDone: forgetDetect, Joined: sess.services, Extensions: extSvc, DeviceSettings: devSettings}
@@ -730,7 +738,7 @@ func serveRemote(s *account.Session, sess *sessionHolder, trust func() (auth.Tru
 }
 
 // svc registers `riftd up` as a per-user background service that starts at login.
-func svc(args []string) error {
+func svc(v variant.Variant, args []string) error {
 	if len(args) == 0 || args[0] != "install" && args[0] != "uninstall" {
 		usage()
 	}
@@ -742,7 +750,7 @@ func svc(args []string) error {
 	if err != nil {
 		return err
 	}
-	o := service.Options{GOOS: runtime.GOOS, UID: os.Getuid(), Run: func(ctx context.Context, name string, args ...string) error {
+	o := service.Options{Variant: v, GOOS: runtime.GOOS, UID: os.Getuid(), Run: func(ctx context.Context, name string, args ...string) error {
 		if out, err := exec.CommandContext(ctx, name, args...).CombinedOutput(); err != nil {
 			return fmt.Errorf("%w: %s", err, bytes.TrimSpace(out))
 		}
@@ -781,9 +789,9 @@ func svc(args []string) error {
 	case args[0] == "uninstall":
 		fmt.Println("已移除 riftd 后台服务")
 	case runtime.GOOS == "darwin":
-		fmt.Println("riftd 已在后台运行，登录后自动启动；日志在 ~/.rift/riftd.log")
+		fmt.Println("riftd 已在后台运行，登录后自动启动；日志在 ~/" + v.DataDir + "/riftd.log")
 	default:
-		fmt.Println("riftd 已在后台运行，登录后自动启动；查看日志：journalctl --user -u riftd")
+		fmt.Println("riftd 已在后台运行，登录后自动启动；查看日志：journalctl --user -u " + strings.TrimSuffix(v.Unit, ".service"))
 		fmt.Println("如果要在没有登录时也运行（例如服务器），再执行：loginctl enable-linger " + os.Getenv("USER"))
 	}
 	return nil

@@ -36,6 +36,7 @@ import { PanelWindows } from './panelwindows';
 import { type DeleteOptions, type Route, routes } from '../../shared/routes';
 import { checkNote, electronNotifier, type Notifier } from './notifier';
 import { fileNotifier } from './filenotifier';
+import { variant } from './variant';
 import { ensureService, type ServiceState, systemDeps } from './service';
 import type {
   AttachmentRef,
@@ -215,7 +216,7 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('rift:service-now', () => service);
   ipcMain.handle('rift:open-log', async () => {
-    const log = path.join(app.getPath('home'), '.rift', 'riftd.log');
+    const log = path.join(app.getPath('home'), variant.dataDir, 'riftd.log');
     if (fs.existsSync(log)) await shell.openPath(log);
     else shell.showItemInFolder(path.dirname(log));
   });

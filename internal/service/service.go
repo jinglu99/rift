@@ -13,11 +13,7 @@ import (
 	"time"
 
 	"rift/internal/protocol"
-)
-
-const (
-	Label = "dev.rift.riftd"
-	unit  = "riftd.service"
+	"rift/internal/variant"
 )
 
 // Spec is what the service runs. Only PATH is carried over from the installing shell so Agent CLIs can be found;
@@ -33,9 +29,10 @@ type Spec struct {
 type Runner func(ctx context.Context, name string, args ...string) error
 
 type Options struct {
-	GOOS string
-	UID  int
-	Run  Runner
+	Variant variant.Variant
+	GOOS    string
+	UID     int
+	Run     Runner
 	// Sleep waits between bootstrap retries; nil means time.Sleep.
 	Sleep func(time.Duration)
 }
@@ -64,20 +61,20 @@ var ErrUnsupported = errors.New("这个系统暂不支持注册后台服务，�
 func (o Options) InstallSteps(spec Spec) ([]Step, error) {
 	switch o.GOOS {
 	case "darwin":
-		path := plistPath(spec.Home)
+		path := plistPath(o.Variant, spec.Home)
 		return []Step{
-			{File: path, Content: LaunchdPlist(spec)},
+			{File: path, Content: LaunchdPlist(o.Variant, spec)},
 			// bootout fails when nothing is loaded yet; Run tolerates it (see Apply).
-			{Command: []string{"launchctl", "bootout", o.domain() + "/" + Label}},
+			{Command: []string{"launchctl", "bootout", o.domain() + "/" + o.Variant.Label}},
 			{Command: []string{"launchctl", "bootstrap", o.domain(), path}},
 		}, nil
 	case "linux":
 		return []Step{
-			{File: unitPath(spec.Home), Content: SystemdUnit(spec)},
+			{File: unitPath(o.Variant, spec.Home), Content: SystemdUnit(o.Variant, spec)},
 			{Command: []string{"systemctl", "--user", "daemon-reload"}},
-			{Command: []string{"systemctl", "--user", "enable", unit}},
+			{Command: []string{"systemctl", "--user", "enable", o.Variant.Unit}},
 			// restart rather than enable --now, so reinstalling after an upgrade runs the new binary.
-			{Command: []string{"systemctl", "--user", "restart", unit}},
+			{Command: []string{"systemctl", "--user", "restart", o.Variant.Unit}},
 		}, nil
 	}
 	return nil, ErrUnsupported
@@ -87,13 +84,13 @@ func (o Options) UninstallSteps(home string) ([]Step, error) {
 	switch o.GOOS {
 	case "darwin":
 		return []Step{
-			{Command: []string{"launchctl", "bootout", o.domain() + "/" + Label}},
-			{Remove: plistPath(home)},
+			{Command: []string{"launchctl", "bootout", o.domain() + "/" + o.Variant.Label}},
+			{Remove: plistPath(o.Variant, home)},
 		}, nil
 	case "linux":
 		return []Step{
-			{Command: []string{"systemctl", "--user", "disable", "--now", unit}},
-			{Remove: unitPath(home)},
+			{Command: []string{"systemctl", "--user", "disable", "--now", o.Variant.Unit}},
+			{Remove: unitPath(o.Variant, home)},
 			{Command: []string{"systemctl", "--user", "daemon-reload"}},
 		}, nil
 	}
@@ -150,11 +147,11 @@ func (o Options) domain() string { return fmt.Sprintf("gui/%d", o.UID) }
 
 // Info says how the program at self runs on its device (decision 0111): the desktop app's own copy, even when that
 // app has registered it as the login service; registered by the install script; or started by hand.
-func Info(goos, home, self string) protocol.ServiceInfo {
+func Info(v variant.Variant, goos, home, self string) protocol.ServiceInfo {
 	switch {
 	case bundled(goos, self):
-		return protocol.ServiceInfo{Installed: registered(goos, home, self), ManagedBy: protocol.ManagedByDesktop}
-	case registered(goos, home, self):
+		return protocol.ServiceInfo{Installed: registered(v, goos, home, self), ManagedBy: protocol.ManagedByDesktop}
+	case registered(v, goos, home, self):
 		return protocol.ServiceInfo{Installed: true, ManagedBy: protocol.ManagedByScript}
 	}
 	return protocol.ServiceInfo{ManagedBy: protocol.ManagedByManual}
@@ -170,16 +167,16 @@ func bundled(goos, self string) bool {
 }
 
 // registered reports whether this user's login service runs self.
-func registered(goos, home, self string) bool {
+func registered(v variant.Variant, goos, home, self string) bool {
 	switch goos {
 	case "darwin":
-		b, err := os.ReadFile(plistPath(home))
+		b, err := os.ReadFile(plistPath(v, home))
 		if err != nil {
 			return false
 		}
 		return sameProgram(launchdBinary(b), self)
 	case "linux":
-		b, err := os.ReadFile(unitPath(home))
+		b, err := os.ReadFile(unitPath(v, home))
 		if err != nil {
 			return false
 		}
@@ -263,15 +260,15 @@ func execStart(unit string) string {
 	return ""
 }
 
-func plistPath(home string) string {
-	return filepath.Join(home, "Library", "LaunchAgents", Label+".plist")
+func plistPath(v variant.Variant, home string) string {
+	return filepath.Join(home, "Library", "LaunchAgents", v.Label+".plist")
 }
 
-func unitPath(home string) string {
-	return filepath.Join(home, ".config", "systemd", "user", unit)
+func unitPath(v variant.Variant, home string) string {
+	return filepath.Join(home, ".config", "systemd", "user", v.Unit)
 }
 
-func LaunchdPlist(s Spec) []byte {
+func LaunchdPlist(v variant.Variant, s Spec) []byte {
 	var b bytes.Buffer
 	str := func(indent, v string) {
 		b.WriteString(indent + "<string>")
@@ -283,7 +280,7 @@ func LaunchdPlist(s Spec) []byte {
 <plist version="1.0">
 <dict>
 	<key>Label</key>
-	<string>` + Label + `</string>
+	<string>` + v.Label + `</string>
 	<key>ProgramArguments</key>
 	<array>
 `)
@@ -291,7 +288,7 @@ func LaunchdPlist(s Spec) []byte {
 	for _, a := range s.Args {
 		str("\t\t", a)
 	}
-	log := filepath.Join(s.Home, ".rift", "riftd.log")
+	log := filepath.Join(s.Home, v.DataDir, "riftd.log")
 	b.WriteString("\t</array>\n\t<key>EnvironmentVariables</key>\n\t<dict>\n\t\t<key>PATH</key>\n")
 	str("\t\t", s.Path)
 	b.WriteString("\t</dict>\n\t<key>RunAtLoad</key>\n\t<true/>\n\t<key>KeepAlive</key>\n\t<true/>\n\t<key>StandardOutPath</key>\n")
@@ -302,13 +299,13 @@ func LaunchdPlist(s Spec) []byte {
 	return b.Bytes()
 }
 
-func SystemdUnit(s Spec) []byte {
+func SystemdUnit(v variant.Variant, s Spec) []byte {
 	args := []string{systemdQuote(s.Binary, true)}
 	for _, a := range s.Args {
 		args = append(args, systemdQuote(a, true))
 	}
 	return []byte(`[Unit]
-Description=Rift 设备服务
+Description=` + v.Title + ` 设备服务
 After=network-online.target
 
 [Service]

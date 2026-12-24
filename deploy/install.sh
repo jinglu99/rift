@@ -5,6 +5,8 @@ set -eu
 
 # make release pins this to the release the script ships in.
 RIFT_VERSION=latest
+# "test" in the scripts of test packages: that edition is installed beside the release one (decision 0156).
+RIFT_VARIANT=
 
 login=""
 name=""
@@ -17,6 +19,12 @@ while [ $# -gt 0 ]; do
 done
 
 fail() { echo "安装失败：$*" >&2; exit 1; }
+
+case "$RIFT_VARIANT" in
+"") cmd=riftd data=.rift ;;
+test) cmd=riftd-test data=.rift-test ;;
+*) fail "未知的版本 $RIFT_VARIANT" ;;
+esac
 
 case "$(uname -s)" in
 Linux) os=linux ;;
@@ -64,29 +72,29 @@ fi
 dir="${RIFT_INSTALL_DIR:-$HOME/.local/bin}"
 mkdir -p "$dir"
 chmod 755 "$tmp/riftd"
-mv "$tmp/riftd" "$dir/riftd"
-echo "已安装 $dir/riftd（$("$dir/riftd" version)）"
+mv "$tmp/riftd" "$dir/$cmd"
+echo "已安装 $dir/$cmd（$("$dir/$cmd" version)）"
 
 if [ -n "$login" ]; then
 	if [ -n "$name" ]; then
-		"$dir/riftd" login "$login" --name "$name"
+		"$dir/$cmd" login "$login" --name "$name"
 	else
-		"$dir/riftd" login "$login"
+		"$dir/$cmd" login "$login"
 	fi
-elif [ ! -f "$HOME/.rift/account.json" ]; then
-	echo "这台设备还没有登录 Rift：在桌面端“我的设备”里点“添加服务器”拿到安装命令，再到这里运行；也可以运行 riftd login <服务端地址> 登录。"
+elif [ ! -f "$HOME/$data/account.json" ]; then
+	echo "这台设备还没有登录 Rift：在桌面端“我的设备”里点“添加服务器”拿到安装命令，再到这里运行；也可以运行 $cmd login <服务端地址> 登录。"
 	exit 0
 fi
 
 if [ -z "${RIFT_NO_SERVICE:-}" ]; then
 	if [ -n "$name" ]; then
-		"$dir/riftd" service install --name "$name"
+		"$dir/$cmd" service install --name "$name"
 	else
-		"$dir/riftd" service install
+		"$dir/$cmd" service install
 	fi
 fi
 
 case ":$PATH:" in
 *":$dir:"*) ;;
-*) echo "提示：$dir 不在 PATH 里，可以把它加进 shell 配置文件，之后就能直接运行 riftd。" ;;
+*) echo "提示：$dir 不在 PATH 里，可以把它加进 shell 配置文件，之后就能直接运行 $cmd。" ;;
 esac

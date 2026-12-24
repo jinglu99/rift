@@ -11,6 +11,7 @@ import { TextButton } from '@/components/text-button';
 import { kindLabel } from '@/rift/account';
 import { useUser } from '@/rift/session';
 import { useAsk, useRead } from '@/rift/use-ask';
+import { variant } from '@/rift/variant';
 
 const nameOf = (s: { display_name: string; login: string }) =>
   s.display_name || s.login;
@@ -95,7 +96,11 @@ export function ShareDevice({ device }: { device: AccountDevice }) {
               on={false}
               onPress={() => {
                 setPicking(false);
-                open(u.user_id, nameOf(u), defaultShareDir(u.login));
+                open(
+                  u.user_id,
+                  nameOf(u),
+                  defaultShareDir(u.login, variant.filesDir),
+                );
               }}
             />
           ))}

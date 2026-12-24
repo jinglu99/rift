@@ -13,6 +13,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   define: {
     __RIFT_VERSION__: JSON.stringify(process.env.VERSION || pkg.version),
+    __RIFT_VARIANT__: JSON.stringify(process.env.RIFT_APP_VARIANT ?? ''),
   },
   build: {
     outDir: 'out/web',

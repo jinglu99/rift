@@ -4,7 +4,8 @@ PUBLIC_NPM := https://registry.npmjs.org
 VERSION := $(shell cat VERSION)
 # Only the release workflow builds from a version tag; every other build is a dev build (decision 0094).
 RELEASE_TAG ?= dev-build
-LDFLAGS := -X main.version=$(VERSION) -X main.releaseTag=$(RELEASE_TAG)
+# RIFT_APP_VARIANT=test builds the test edition, which runs beside the release one (decision 0156); unset is the release.
+LDFLAGS := -X main.version=$(VERSION) -X main.releaseTag=$(RELEASE_TAG) -X main.variantName=$(RIFT_APP_VARIANT)
 
 .PHONY: setup setup-desktop setup-mobile build web dist release check go-check desktop-check mobile-check mobile-native mobile-native-ios mobile-apk e2e e2e-ci e2e-lan lan-ci-install ci-watch desktop-riftd desktop-package desktop-mac-zip icons fmt dev-riftd dev-desktop dev-mobile clean
 
@@ -97,8 +98,8 @@ ci-watch:
 # App icons for desktop and mobile from the design in scripts/icons.cjs; macOS only (iconutil).
 icons:
 	cd desktop && node_modules/.bin/electron ../scripts/icons.cjs
-	iconutil -c icns desktop/assets/icon.iconset -o desktop/assets/icon.icns
-	rm -rf desktop/assets/icon.iconset
+	for i in icon icon-test; do iconutil -c icns desktop/assets/$$i.iconset -o desktop/assets/$$i.icns || exit 1; done
+	rm -rf desktop/assets/icon.iconset desktop/assets/icon-test.iconset
 
 fmt:
 	gofmt -w $(GO_DIRS)

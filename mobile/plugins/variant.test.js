@@ -12,6 +12,7 @@ describe('applyVariant', () => {
     expect(out.ios.bundleIdentifier).toBe('wang.jinglu.rift.test');
     expect(out.name).toBe('Rift 测试版');
     expect(out.scheme).toBe('rift-test');
+    expect(out.extra.variant).toBe('test');
     expect(out.android.adaptiveIcon).toEqual(expo.android.adaptiveIcon);
     expect(out.version).toBe(expo.version);
   });

@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import type { Reply } from './riftd';
 import type { Info } from '../../shared/types';
+import type { Variant } from '../../shared/variant';
+import { variant } from './variant';
 
 // What the renderer is told about this device's background service (decision 0029).
 export type InstallReason = 'missing' | 'moved' | 'stopped' | 'outdated';
@@ -82,16 +84,17 @@ export function systemdBinary(unit: string): string | null {
 export function serviceFile(
   platform: string,
   home: string,
+  v: Variant,
 ): { path: string; parse: (text: string) => string | null } | null {
   switch (platform) {
     case 'darwin':
       return {
-        path: `${home}/Library/LaunchAgents/dev.rift.riftd.plist`,
+        path: `${home}/Library/LaunchAgents/${v.label}.plist`,
         parse: launchdBinary,
       };
     case 'linux':
       return {
-        path: `${home}/.config/systemd/user/riftd.service`,
+        path: `${home}/.config/systemd/user/${v.unit}`,
         parse: systemdBinary,
       };
   }
@@ -200,7 +203,7 @@ export function systemDeps(o: {
   info: () => Promise<Reply<Info>>;
 }): Deps {
   const home = os.homedir();
-  const file = serviceFile(process.platform, home);
+  const file = serviceFile(process.platform, home, variant);
   let bundled: string | null = null;
   if (file && o.bundled && fs.existsSync(o.bundled))
     bundled = fs.realpathSync(o.bundled);

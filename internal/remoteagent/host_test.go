@@ -70,7 +70,7 @@ func newPair(t *testing.T, caller auth.Principal, tweak ...func(*HostOptions, *t
 	// The hosted fake claude writes its argv log under HOME, i.e. on device B.
 	t.Setenv("HOME", p.bHome)
 	p.caller.Store(&caller)
-	hopt := HostOptions{DataDir: p.bData, Home: p.bHome, Adapters: []agent.Adapter{&claude.Adapter{Bin: fakeBin}}}
+	hopt := HostOptions{DataDir: p.bData, Home: p.bHome, FilesDir: "Rift", Adapters: []agent.Adapter{&claude.Adapter{Bin: fakeBin}}}
 	var topt tasks.Options
 	for _, f := range tweak {
 		f(&hopt, &topt)
