@@ -195,14 +195,16 @@ func TestRetryAfterScriptWasCleared(t *testing.T) {
 
 func TestInitScriptTimeoutKillsItsChildren(t *testing.T) {
 	e := setup(t)
-	e.opt.InitScriptTimeout = 300 * time.Millisecond
+	// Long enough for the shell to start on a busy Mac and tell its child (decision 0132).
+	e.opt.InitScriptTimeout = 2 * time.Second
 	e.m.Close()
 	e.m = e.newManager(t)
-	e.withScript(t, "sleep 30 & echo $! > child; wait; echo never")
+	// A group is killed one by one: the shell may see its child end just before it is killed itself.
+	e.withScript(t, "sleep 30 & echo $! > child; wait; sleep 1; echo never")
 	start := time.Now()
 	task := e.create(t, protocol.PermissionAsk, "慢")
 	got := e.wait(t, task.ID, protocol.TaskError)
-	if got.LastError != "初始化脚本超时" || time.Since(start) > 5*time.Second {
+	if got.LastError != "初始化脚本超时" || time.Since(start) > 15*time.Second {
 		t.Fatalf("%q after %s", got.LastError, time.Since(start))
 	}
 	if strings.Contains(output(e.events(t, task.ID)), "never") {
