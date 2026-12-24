@@ -169,10 +169,10 @@ func (l *lan) mix(on string, ids ...string) protocol.SetMemoryDevicesResponse {
 }
 
 // remove takes a device out of the account: nobody sees or reaches it any more.
-func (l *lan) remove(name string) {
+func (l *lan) remove(name string, gone bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.removed[name], l.off[name] = true, true
+	l.removed[name], l.off[name] = gone, gone
 }
 
 // titles is what a device remembers of the project, sorted.
@@ -778,7 +778,7 @@ func TestMergeMembers(t *testing.T) {
 
 func TestDevicesAgreeInTheEnd(t *testing.T) {
 	names := []string{"a", "b", "c", "d"}
-	for seed := range uint64(6) {
+	for seed := range uint64(400) {
 		r := rand.New(rand.NewPCG(seed, 7))
 		l := newLan(t, names...)
 		l.share("a", "a", "b", "c", "d")
@@ -822,7 +822,7 @@ func TestDevicesAgreeInTheEnd(t *testing.T) {
 func TestNothingIsLostWhilePickingAndRemoving(t *testing.T) {
 	ctx := context.Background()
 	names := []string{"a", "b", "c", "d"}
-	for seed := range uint64(20) {
+	for seed := range uint64(2500) {
 		r := rand.New(rand.NewPCG(seed, 11))
 		l := newLan(t, names...)
 		var saved, did []string
@@ -994,28 +994,100 @@ func TestAgreeingCoversOnlyWhatWasShown(t *testing.T) {
 }
 
 func TestDevicesThatLeftTheAccount(t *testing.T) {
+	ctx := context.Background()
 	l := newLan(t, "a", "b", "c")
 	l.share("a", "a", "b", "c")
 	l.settle()
 	l.online("c", false)
 	l.at("c").save("project", "只在丙上", "")
-	l.share("a", "a")
+	l.share("a", "a", "b")
 	l.online("c", true)
-	l.devs["a"].Sync(context.Background()) // c hears that it is out,
-	l.remove("a")                          // and then a is taken out of the account, and b too.
-	l.remove("b")
+	l.devs["a"].Sync(ctx) // c hears that it is out,
+	if _, err := l.devs["c"].SetDevices(ctx, protocol.SetMemoryDevicesRequest{Scope: projA, DeviceIDs: []string{"c"}}); err == nil {
+		t.Error("c went back on it while a can take everything")
+	}
+	l.remove("a", true) // and then both that stay leave the account, or its list does not come through.
+	l.remove("b", true)
 	l.settle()
 	l.want("c", "只在丙上")
-	if v := l.state("c", "c"); v.State != protocol.MemoryDeviceSelf {
-		t.Errorf("c waits for ever: %+v", v)
+	if v := l.state("c", "c"); v.State != protocol.MemoryDeviceRemoving {
+		t.Errorf("c decided by itself: %+v", v)
 	}
+	// Its user can keep it here. That does not make a and b any the less each other's.
 	l.share("c", "c")
+	l.want("c", "只在丙上")
+	l.remove("a", false)
+	l.remove("b", false)
+	l.settle()
+	l.mix("c", "c", "b")
+	l.settle()
+	l.at("a").save("project", "甲后来的", "")
+	l.settle()
+	l.want("b", "只在丙上 甲后来的")
+}
 
-	l = newLan(t, "a", "b")
+// Logging out takes a device off the list for a while; the user has not taken it off the project.
+func TestADeviceNotInTheAccountStaysPicked(t *testing.T) {
+	l := newLan(t, "a", "b", "c")
+	l.at("a").save("project", "甲", "")
 	l.share("a", "a", "b")
 	l.settle()
-	l.remove("b")
-	if v := l.state("a", "b"); v.State != "" {
-		t.Errorf("a still shows a device that is no longer the user's: %+v", v)
+	l.remove("b", true)
+	if s := l.state("a", "b").State; s != protocol.MemoryDeviceAbsent {
+		t.Errorf("b is %q", s)
 	}
+	l.share("a", "a", "b", "c")
+	l.settle()
+	l.remove("b", false)
+	l.settle()
+	l.want("b", "甲")
+	l.want("c", "甲")
+	l.remove("b", true)
+	l.share("a", "a", "c")
+	if s := l.state("a", "b").State; s != "" {
+		t.Errorf("taken off, b is still shown as %s", s)
+	}
+}
+
+// What the user once agreed to is over when the device has left since.
+func TestAgreementEndsWhenADeviceLeaves(t *testing.T) {
+	l := newLan(t, "a", "b", "c")
+	l.at("b").save("project", "乙", "")
+	l.at("a").save("project", "甲", "")
+	l.mix("a", "a", "b", "c")
+	l.settle()
+	l.want("b", "乙 甲")
+	l.share("c", "a", "c") // taken off on c, not where the user agreed
+	l.settle()
+	l.want("b", "")
+	l.at("b").save("project", "乙私下记的", "private-body")
+	l.online("b", false)
+	l.share("c", "a", "b", "c")
+	l.settle()
+	l.online("b", true)
+	l.settle()
+	if l.heard("a", "private-body") || l.heard("c", "private-body") {
+		t.Error("the old agreement let new memories out")
+	}
+	l.want("b", "乙私下记的")
+}
+
+func TestTwoDevicesToMixAreAskedOnceEach(t *testing.T) {
+	l := newLan(t, "a", "b", "c")
+	l.at("b").save("project", "乙", "")
+	l.at("c").save("project", "丙", "")
+	l.online("b", false)
+	l.share("a", "a", "b")
+	l.online("b", true)
+	l.settle()
+	first := l.share("a", "a", "b", "c")
+	if len(first.Unmerged) != 1 || first.Unmerged[0].DeviceID != "c" {
+		t.Fatalf("asked %+v", first.Unmerged)
+	}
+	if again := l.agree("a", first, "a", "b", "c"); len(again.Unmerged) != 0 {
+		t.Errorf("asked about another one now: %+v", again.Unmerged)
+	}
+	l.settle()
+	l.want("a", "丙")
+	l.want("b", "乙")
 }

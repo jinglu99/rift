@@ -62,6 +62,8 @@ export function memoryDeviceText(d: MemoryDevice, online: boolean): string {
         : '等你决定是否合并';
     case 'outdated':
       return '需要更新 Rift';
+    case 'absent':
+      return '现在不在账号里';
     default:
       return '';
   }
@@ -70,9 +72,20 @@ export function memoryDeviceText(d: MemoryDevice, online: boolean): string {
 export const memoryDeviceDot = (d: MemoryDevice): '' | 'wait' | 'warn' =>
   d.state === 'unmerged' || d.state === 'outdated'
     ? 'warn'
-    : d.state === 'waiting' || d.state === 'removing'
+    : d.state === 'waiting' || d.state === 'removing' || d.state === 'absent'
       ? 'wait'
       : '';
+
+// shareRows are the devices to tick for a scope: the account's, and those that share it but are not in the account now.
+export const shareRows = (
+  rows: EnvDevice[],
+  v: MemoryScopeView,
+): EnvDevice[] => [
+  ...rows,
+  ...v.devices
+    .filter((d) => d.state === 'absent')
+    .map((d) => ({ id: d.device_id, name: '另一台设备', online: false })),
+];
 
 // pickedDevices are those that share a scope, or are to: not the ones on their way out.
 export const pickedDevices = (v: MemoryScopeView) =>

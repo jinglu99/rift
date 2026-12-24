@@ -52,9 +52,10 @@ func (s *Service) Scope(ctx context.Context, scope string) (protocol.MemoryScope
 		d := protocol.MemoryDevice{DeviceID: id, State: protocol.MemoryDeviceWaiting}
 		_, mine := own[id]
 		switch {
-		case id == self || !mine || !m.In && m.Gone:
-			// One that left the account cannot be reached any more; the next change of the devices takes it out.
+		case id == self || !m.In && (m.Gone || !mine):
 			continue
+		case !mine:
+			d.State = protocol.MemoryDeviceAbsent
 		case !m.In:
 			d.State = protocol.MemoryDeviceRemoving
 		case last.tooOld:
@@ -106,18 +107,20 @@ func (s *Service) setDevices(ctx context.Context, req protocol.SetMemoryDevicesR
 	if err != nil {
 		return resp, err
 	}
+	from := before
 	if before.active(self) && !before.members[self].In {
-		return resp, errLeaving
+		if s.keeperKnown(before) {
+			return resp, errLeaving
+		}
+		// Nobody is left to hand over to, so the user may keep it here: as something new, for the others may yet be back
+		// and are none of this device's business any more.
+		from = share{}
 	}
-	next, added, err := s.pick(before, req.DeviceIDs, self)
+	next, added, err := s.pick(from, req.DeviceIDs, self)
 	if err != nil {
 		return resp, err
 	}
-	ask := added
-	if len(req.Agreed) > 0 {
-		ask = s.toAsk(req.Scope, next, added, self)
-	}
-	for _, id := range ask {
+	for _, id := range s.toAsk(req.Scope, next, added, req.Agreed) {
 		r, ok := s.probe(ctx, req.Scope, next, id)
 		if !ok {
 			continue
@@ -185,13 +188,25 @@ func (s *Service) pick(sh share, ids []string, self string) (next share, added [
 	return next, added, nil
 }
 
-// toAsk are the devices that may have memories of their own: those just added, and those found to have some since.
-func (s *Service) toAsk(scope string, next share, added []string, self string) []string {
+// keeperKnown is whether a device that stays is among the account's now.
+func (s *Service) keeperKnown(sh share) bool {
+	own := s.own()
+	for id, m := range sh.members {
+		if _, mine := own[id]; mine && m.In {
+			return true
+		}
+	}
+	return false
+}
+
+// toAsk are the devices that may have memories of their own: those just added, and of those found to have some since the
+// ones the user has agreed about now. The others go on waiting.
+func (s *Service) toAsk(scope string, next share, added, agreed []string) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := slices.Clone(added)
 	for _, id := range slices.Sorted(maps.Keys(next.members)) {
-		if m := next.members[id]; id != self && m.In && !slices.Contains(out, id) && s.met[meetingKey(scope, id)].apart != nil {
+		if m := next.members[id]; m.In && slices.Contains(agreed, id) && !slices.Contains(out, id) && s.met[meetingKey(scope, id)].apart != nil {
 			out = append(out, id)
 		}
 	}

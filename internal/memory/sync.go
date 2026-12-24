@@ -114,7 +114,12 @@ func (sh share) join(group string, list []protocol.MemoryMember) (next share, ch
 			continue
 		}
 		if ok {
-			old.MemoryMember = newer(old.MemoryMember, m)
+			now := newer(old.MemoryMember, m)
+			// The user agreed to what the device had then, not to what it brings when it comes again.
+			if now.N != old.N || now.In != old.In {
+				old.agreed = ""
+			}
+			old.MemoryMember = now
 		} else {
 			old.MemoryMember = m
 		}
@@ -587,9 +592,6 @@ func (s *Service) Sync(ctx context.Context) {
 			continue
 		}
 		staying := members[self].In
-		if !staying && !s.keeperLeft(ctx, scope, members, online) {
-			continue
-		}
 		for _, id := range slices.Sorted(maps.Keys(members)) {
 			m := members[id]
 			// Whoever is leaving hands over to one that stays; whoever stays reminds the ones leaving.
@@ -599,52 +601,6 @@ func (s *Service) Sync(ctx context.Context) {
 			down[id] = errors.Is(s.meet(ctx, scope, id), errNoAnswer)
 		}
 	}
-}
-
-// keeperLeft is whether, of a scope this device is leaving, any device that stays is still the account's. With none for a
-// while there is nobody to hand over to, so this one stays after all.
-func (s *Service) keeperLeft(ctx context.Context, scope string, members map[string]member, own map[string]bool) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for id, m := range members {
-		if _, mine := own[id]; mine && m.In {
-			delete(s.lost, scope)
-			return true
-		}
-	}
-	if s.lost == nil {
-		s.lost = map[string]time.Time{}
-	}
-	since, seen := s.lost[scope]
-	if !seen {
-		// The directory may only not be there yet.
-		s.lost[scope] = time.Now()
-		return false
-	}
-	wait := retryEvery
-	if s.RetryEvery > 0 {
-		wait = s.RetryEvery
-	}
-	if time.Since(since) < wait {
-		return false
-	}
-	sh, err := s.Store.Share(ctx, scope)
-	if err != nil {
-		return false
-	}
-	var list []protocol.MemoryMember
-	for id, m := range sh.members {
-		if m.In {
-			m.In, m.Gone, m.N = false, true, m.N+1
-			sh.members[id] = m
-			list = append(list, m.MemoryMember)
-		}
-	}
-	delete(s.lost, scope)
-	if _, err := s.adopt(ctx, scope, share{sh.group, maps.Clone(sh.members)}, sh.group, list); err != nil {
-		log.Printf("memory: could not stay with a scope nobody else has: %v", err)
-	}
-	return false
 }
 
 // due is whether there is a reason to talk to a device now.

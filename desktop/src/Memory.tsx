@@ -26,6 +26,7 @@ import {
   projectScopes,
   scopeName,
   searchMemories,
+  shareRows,
   userScope,
 } from '../../shared/memory';
 import type {
@@ -372,7 +373,8 @@ function ShareDevices(props: {
   nameOf: (id: string) => string;
   onChanged: (v: MemoryScopeView) => void;
 }) {
-  const { v, rows } = props;
+  const { v } = props;
+  const rows = shareRows(props.rows, v);
   const [merging, setMerging] = useState<{
     ids: string[];
     unmerged: MemoryDevice[];

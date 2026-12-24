@@ -37,6 +37,11 @@ var secretSamples = map[string]string{
 	"url without user":   "redis://:" + "Abc12345xyz@host:6379",
 	"url letters only":   "postgres://root:" + "supersecret@db/app",
 	"brackets inside":    "password: " + "Abc(123)45xyz",
+	"with a remark":      "密码（测试环境）：" + "Abc12345xyz",
+	"chinese quotes":     "密码：“" + "Abc12345xyz”",
+	"plural":             "passwords: " + "Abc12345xyz",
+	"weak":               "密码：" + "admin-123",
+	"eight digits":       "密码：" + "86753091",
 	"known value":        "连接时填 blue-horse-battery 就行",
 	"known value inside": "https://x.example/?k=blue-horse-battery&v=1",
 }
@@ -94,6 +99,16 @@ func TestOrdinaryTextIsNoSecret(t *testing.T) {
 		"| 变量 | 说明 |\n|---|---|\n| 密码 | 见 1Password |",
 		"mongodb://user:password@localhost 是示例",
 		"token: getToken(user1)",
+		"凭证：1Password 里的条目",
+		"密钥是 RSA-2048 位",
+		"密钥：AES-256-GCM",
+		"获取 token：http://localhost:8080/v1/token",
+		"token：cl100k_base",
+		"token := cfg.Auth.Token2",
+		"密码是 20261224 那天改的",
+		"postgres://postgres:postgres@localhost",
+		"| 模型 | token 上限 |\n|---|---|\n| mini | 128k-input |",
+		"| case | pass |\n|---|---|\n| login | 12ms-ok1 |",
 		"凭证是 2026-12-24 换的",
 	} {
 		if why := Secret(text, knownValues); why != "" {

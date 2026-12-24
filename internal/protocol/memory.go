@@ -191,6 +191,8 @@ const (
 	// MemoryDeviceRemoving is taken out, but has not confirmed that it dropped the scope.
 	MemoryDeviceRemoving MemoryDeviceState = "removing"
 	MemoryDeviceOutdated MemoryDeviceState = "outdated"
+	// MemoryDeviceAbsent is not among the account's devices now: logged out, or removed for good.
+	MemoryDeviceAbsent MemoryDeviceState = "absent"
 )
 
 type MemoryDevice struct {

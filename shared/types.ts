@@ -231,7 +231,8 @@ export type MemoryDeviceState =
   | 'waiting'
   | 'unmerged'
   | 'removing'
-  | 'outdated';
+  | 'outdated'
+  | 'absent';
 
 export type MemoryDevice = {
   device_id: string;

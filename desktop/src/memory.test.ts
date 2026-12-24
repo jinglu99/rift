@@ -12,6 +12,7 @@ import {
   projectScopes,
   scopeName,
   searchMemories,
+  shareRows,
 } from '../../shared/memory';
 import { routes } from '../../shared/routes';
 import { conversation, feed, toolLabel } from '../../shared/state';
@@ -92,6 +93,19 @@ describe('memory settings', () => {
         }),
       ),
     ).toEqual(['a', 'c']);
+  });
+
+  it('keeps a device that is not in the account now, for the user to take off', () => {
+    const v = view({
+      devices: [
+        { device_id: 'a', state: 'self' },
+        { device_id: 'z', state: 'absent' },
+      ],
+    });
+    const rows = [{ id: 'a', name: 'Work（本机）', online: true }];
+    expect(shareRows(rows, v).map((r) => r.id)).toEqual(['a', 'z']);
+    expect(pickedDevices(v)).toEqual(['a', 'z']);
+    expect(memoryDeviceText(v.devices[1], false)).toBe('现在不在账号里');
   });
 
   it('tells before a merge how much there is and where all of it goes', () => {
