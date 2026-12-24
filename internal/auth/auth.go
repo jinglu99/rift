@@ -23,6 +23,8 @@ type Principal struct {
 	Owner bool
 	// Device is the caller's server device ID; empty for local requests.
 	Device string
+	// KeyHash is token.KeyHash of the key the calling device proved to hold; empty for local requests.
+	KeyHash string
 	// Workdirs limits a shared user to the directories shared with them; unused for the owner.
 	Workdirs []string
 	// Delegated means Device acts for UserID under a rift-server delegation; such callers reach only /v1/remote-agent (decision 0072).
@@ -143,7 +145,7 @@ func check(cfg RemoteConfig, r *http.Request) (Principal, bool) {
 		return delegated(trust, r, claims, dt, now())
 	}
 	if claims.User == trust.Owner {
-		return Principal{UserID: claims.User, Owner: true, Device: claims.Device}, true
+		return Principal{UserID: claims.User, Owner: true, Device: claims.Device, KeyHash: claims.Key}, true
 	}
 	sh, ok := trust.Shares[claims.User]
 	if !ok || len(sh.Workdirs) == 0 {

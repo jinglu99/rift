@@ -199,6 +199,19 @@ func (d *Dialer) CheckPin(deviceID, pubkey string) (ed25519.PublicKey, error) {
 	return DecodePubkey(pubkey)
 }
 
+// PeerKey is the public key deviceID is known by here, pinned the first time it is asked for.
+func (d *Dialer) PeerKey(deviceID string) (ed25519.PublicKey, error) {
+	d.mu.Lock()
+	ps := d.peers[deviceID]
+	if ps == nil {
+		d.mu.Unlock()
+		return nil, fmt.Errorf("未知设备 %s", deviceID)
+	}
+	pubkey := ps.target.Pubkey
+	d.mu.Unlock()
+	return d.CheckPin(deviceID, pubkey)
+}
+
 func (d *Dialer) canTryTailnetLocked(ps *peerState) bool {
 	return d.serverTailnet && d.localTailnet && d.tryDirect && d.opt.DialTailnet != nil &&
 		ps.target.NodeID != "" && ps.target.TailnetOnline

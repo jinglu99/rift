@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -36,6 +37,7 @@ import (
 	"rift/internal/devices"
 	"rift/internal/devicesettings"
 	"rift/internal/discovery"
+	"rift/internal/envvars"
 	"rift/internal/extensions"
 	"rift/internal/peerlink"
 	"rift/internal/portmap"
@@ -51,6 +53,7 @@ import (
 	"rift/internal/tailnet"
 	"rift/internal/tasks"
 	"rift/internal/terminal"
+	"rift/internal/token"
 	"rift/internal/update"
 	"rift/internal/variant"
 	"rift/internal/workdirs"
@@ -395,6 +398,34 @@ func up(v variant.Variant, args []string) error {
 		}
 		return nil
 	}
+	envSvc := &envvars.Service{Store: envvars.NewStore(filepath.Join(*dataDir, "env-vars.json")), Devices: provSvc.Devices, Dial: provSvc.Dial,
+		Account: func() (envvars.Backend, string, bool) {
+			if m := acct.Load(); m != nil {
+				if s := m.Session(); s != nil {
+					return s.Client, s.Client.Saved().DeviceID, true
+				}
+			}
+			return nil, "", false
+		},
+		SelfKey: func() string {
+			if m := acct.Load(); m != nil {
+				if s := m.Session(); s != nil {
+					return token.KeyHash(s.Key.Public().(ed25519.PublicKey))
+				}
+			}
+			return ""
+		},
+		DeviceKey: func(deviceID string) (string, error) {
+			rm := sess.cur.Load()
+			if rm == nil {
+				return "", errors.New("not connected")
+			}
+			pub, err := rm.dialer.PeerKey(deviceID)
+			if err != nil {
+				return "", err
+			}
+			return token.KeyHash(pub), nil
+		}}
 	// The device's own settings are the same whoever asks, over the local socket or from another device (decision 0116).
 	devSettings, err := devicesettings.Open(filepath.Join(*dataDir, "device-settings.json"))
 	if err != nil {
@@ -568,7 +599,7 @@ func up(v variant.Variant, args []string) error {
 	installed := service.Info(v, runtime.GOOS, home, self)
 	updates := newUpdates(installed.ManagedBy, filepath.Join(*dataDir, "update"))
 	// Remotely the directory is what tells the account's own computers from everything else (decision 0107).
-	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true, RemoteAgent: agentHost.Handler(), Providers: provSvc,
+	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true, RemoteAgent: agentHost.Handler(), Providers: provSvc, EnvVars: envSvc,
 		Installer: installer, LoginDone: forgetDetect, Joined: sess.services, Extensions: extSvc, DeviceSettings: devSettings, Ports: ports,
 		PortGrants: grants, SharedWith: sharedWith, Updates: updates}
 	sampler := sysload.New(*dataDir)
@@ -611,7 +642,7 @@ func up(v variant.Variant, args []string) error {
 		DataDir: *dataDir, Name: *name, Platform: platform(), Kind: protocol.KindComputer, Home: home,
 		NewNetwork: newNetwork, NoTailnet: *noTailnet, Refresh: *refresh,
 		Switch: func(ctx context.Context) error {
-			return errors.Join(tm.Purge(ctx), provSvc.Forget())
+			return errors.Join(tm.Purge(ctx), provSvc.Forget(), envSvc.Forget())
 		},
 		OnTailnetUp: func(nw tailnet.Network) {
 			rm := sess.cur.Load()
@@ -646,6 +677,9 @@ func up(v variant.Variant, args []string) error {
 			// Keys belong to the account that typed them in; logout and removal drop them with the login.
 			if err := provSvc.Forget(); err != nil {
 				log.Printf("清除模型供应商密钥失败：%v", err)
+			}
+			if err := envSvc.Forget(); err != nil {
+				log.Printf("清除环境变量失败：%v", err)
 			}
 			tm.InterruptOthers(context.Background(), func(string) bool { return true })
 			agentHost.Revalidate(func(string, string, bool) bool { return false })
@@ -685,7 +719,7 @@ func up(v variant.Variant, args []string) error {
 	acct.Store(m)
 	defer m.Close()
 
-	svc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Joined: sess.services, Account: m, Providers: provSvc, Installer: installer, LoginDone: forgetDetect,
+	svc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Joined: sess.services, Account: m, Providers: provSvc, EnvVars: envSvc, Installer: installer, LoginDone: forgetDetect,
 		Extensions: extSvc, DeviceSettings: devSettings, PortMaps: portMaps, PortReach: sess.ports,
 		PortGrants: grants, SharedWith: sharedWith, Updates: updates}
 	local := auth.Local(api.Handler(info, svc))
@@ -799,7 +833,10 @@ func serveRemote(s *account.Session, sess *sessionHolder, trust func() (auth.Tru
 		Heartbeat: heartbeat,
 		Client:    &http.Client{Transport: rt, Timeout: 30 * time.Second},
 		// Each refresh is when a device that came back can take a key, or one that could not be tried again.
-		Refreshed: func(ctx context.Context) { go svc.Providers.SyncKeys(ctx) },
+		Refreshed: func(ctx context.Context) {
+			go svc.Providers.SyncKeys(ctx)
+			go svc.EnvVars.Sync(ctx)
+		},
 	}
 	go d.Run(s.Ctx)
 	sess.cur.Store(rm)

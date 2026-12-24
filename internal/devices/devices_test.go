@@ -166,6 +166,7 @@ func TestProxy(t *testing.T) {
 		{http.MethodGet, "/v1/agents/claude-code/login"},
 		// New tasks read the providers as the execution device sees them (decision 0073).
 		{http.MethodGet, "/v1/providers"},
+		{http.MethodGet, "/v1/env-vars"},
 		// The owner picks a folder there and adds it as a project (decision 0105).
 		{http.MethodGet, "/v1/folders"},
 		{http.MethodPost, "/v1/workdirs"},
@@ -611,6 +612,14 @@ func TestForwardableAgentEnvRoutes(t *testing.T) {
 		{http.MethodDelete, "/v1/agent-env", false},
 		{http.MethodPost, "/v1/agent-env/test", true},
 		{http.MethodGet, "/v1/agent-env/test", false},
+		{http.MethodGet, "/v1/env-vars", true},
+		{http.MethodPost, "/v1/env-vars", false},
+		{http.MethodPut, "/v1/env-vars/ev_1", false},
+		{http.MethodDelete, "/v1/env-vars/ev_1", false},
+		{http.MethodPost, "/v1/env-vars/ev_1/replace", false},
+		{http.MethodPut, "/v1/env-var/ev_1", false},
+		{http.MethodGet, "/v1/env-vars-sole", false},
+		{http.MethodPost, "/v1/agent/env", false},
 	} {
 		if got := forwardable(tc.method, tc.path); got != tc.want {
 			t.Errorf("forwardable(%s, %s) = %v, want %v", tc.method, tc.path, got, tc.want)

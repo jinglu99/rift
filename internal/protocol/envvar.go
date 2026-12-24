@@ -90,6 +90,11 @@ type EnvVarRef struct {
 	Devices []string `json:"devices,omitempty"`
 }
 
+// EnvVarsSole counts the values no other device is known to hold: logging out here loses them.
+type EnvVarsSole struct {
+	Count int `json:"count"`
+}
+
 type AgentEnvRequest struct {
 	Names []string `json:"names"`
 }

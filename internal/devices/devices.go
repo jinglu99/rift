@@ -161,6 +161,9 @@ func forwardable(method, path string) bool {
 	case path == "/v1/providers":
 		// Only the read goes on: adding a provider needs a key, typed in on the device itself (decisions 0073, 0110).
 		return method == http.MethodGet
+	case path == "/v1/env-vars":
+		// Only the read: values are typed in on the device that keeps them (decision 0160).
+		return method == http.MethodGet
 	case path == "/v1/providers/test", path == "/v1/providers/models":
 		// A probe of a saved provider with the key kept there; the peer refuses one that carries a key (decision 0110).
 		return method == http.MethodPost

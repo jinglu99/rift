@@ -161,6 +161,11 @@ export type EnvVarRef = {
   devices?: string[];
 };
 
+// How many values no other device is known to hold: logging out here loses them.
+export type EnvVarsSole = {
+  count: number;
+};
+
 export type AgentEnvRequest = {
   names: string[];
 };

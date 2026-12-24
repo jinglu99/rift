@@ -50,6 +50,8 @@ type Services struct {
 	RemoteAgent http.Handler
 	// Providers serves /v1/providers; nil leaves it unmounted. Remotely it is read-only.
 	Providers Providers
+	// EnvVars serves /v1/env-vars; nil leaves it unmounted. Remotely the list is read-only and devices push to each other.
+	EnvVars EnvVars
 	// Installer serves /v1/agents/{kind}/install for the owner, locally and from the account's other devices.
 	Installer Installer
 	// Extensions serves the skill and MCP library and device settings to the owner; nil leaves them unmounted.
@@ -127,6 +129,9 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 	}
 	if svc.Providers != nil {
 		svc.mountProviders(mux)
+	}
+	if svc.EnvVars != nil {
+		svc.mountEnvVars(mux)
 	}
 	if svc.Extensions != nil {
 		svc.mountExtensions(mux)
