@@ -607,6 +607,24 @@ func (s *Service) Values(names []string) (values map[string]string, missing []st
 	return values, missing, nil
 }
 
+// AllValues maps every value held here, one on its way out too, to its name: for keeping them out of other records.
+func (s *Service) AllValues() (map[string]string, error) {
+	recs, err := s.Store.All()
+	if err != nil {
+		return nil, stored(err)
+	}
+	out := map[string]string{}
+	for _, r := range recs {
+		if r.Prev != nil {
+			out[r.Prev.Value] = r.Prev.Name
+		}
+	}
+	for _, r := range recs {
+		out[r.Value] = r.Name
+	}
+	return out, nil
+}
+
 // Refs is what agents on this device are told about the account's variables; nothing while logged out.
 func (s *Service) Refs(ctx context.Context) ([]protocol.EnvVarRef, error) {
 	l, err := s.List(ctx)

@@ -960,3 +960,20 @@ func TestKnownAsksNobody(t *testing.T) {
 		t.Errorf("list, just started and offline = %+v, %v", l, err)
 	}
 }
+
+func TestAllValuesCoversWhatIsOnItsWayOut(t *testing.T) {
+	s := &Service{Store: NewStore(filepath.Join(t.TempDir(), "env-vars.json"))}
+	for _, r := range []Record{
+		{ID: "1", Name: "A", Value: "new-value", Prev: &Record{Name: "A", Value: "old-value"}},
+		{ID: "2", Name: "B", Value: "leaving-value", Leaving: true},
+	} {
+		if err := s.Store.Put(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.AllValues()
+	want := map[string]string{"new-value": "A", "old-value": "A", "leaving-value": "B"}
+	if err != nil || !maps.Equal(got, want) {
+		t.Errorf("got %v, %v; want %v", got, err, want)
+	}
+}

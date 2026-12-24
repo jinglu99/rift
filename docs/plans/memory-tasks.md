@@ -79,7 +79,7 @@ func (s *Store) Get / List(scope, deleted bool) / Put(m, prev *Memory, conflict 
 
 **Files:** Create `internal/memory/secret.go`、`secret_test.go`
 
-**Interfaces — Produces:** `func Secret(text string, known []string) (why string)`：没有疑似凭证返回空串；`why` 是给用户看的原因，不含内容。`known` 是本机环境变量的值，短于 8 个字符的跳过。`internal/envvars.Service` 加 `AllValues() []string`。
+**Interfaces — Produces:** `func Secret(text string, known map[string]string) (why string)`：没有疑似凭证返回空串；`why` 是给用户看的原因，不含内容。`known` 把本机环境变量的值对应到名字，短于 8 个字符的跳过。`internal/envvars.Service` 加 `AllValues() (map[string]string, error)`。
 
 - [ ] **Step 1: 写失败的测试**：`TestSecrets`（私钥头、`sk-…`、`AKIA…`、`ghp_…`、`xoxb-…`、JWT、`https://u:p@host`、`password = 长串`、`密码：长串`、已知值）；`TestOrdinaryTextIsNoSecret`（提交号、UUID、sha256、`token 放在环境变量 GITHUB_TOKEN`、`密码要用 PBKDF2`、`$TOKEN`、`密码：见 1Password`、中文长句）。
 - [ ] **Step 2–5:** 确认失败 → 实现 → 通过 → 提交 `feat(riftd): 记忆里不存疑似凭证的内容`
