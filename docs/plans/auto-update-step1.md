@@ -81,7 +81,7 @@ func PublicKey(key string) (ed25519.PublicKey, error)
 func Asset(managedBy, goos, goarch, version string) string
 ```
 
-- [ ] **步骤 1：写失败的测试**
+- [x] **步骤 1：写失败的测试**
 
 `TestParse` 表驱动，每个失败用例都断言 `errors.Is(err, ErrInvalid)`：
 
@@ -124,10 +124,10 @@ func TestNewer(t *testing.T) {
 
 `TestPublicKey`：传入的 base64 公钥能用；长度不对报错；空字符串且 `release.pub` 为空时报错。
 
-- [ ] **步骤 2：** 运行 `go test ./internal/update/`，因函数不存在而失败。
-- [ ] **步骤 3：实现。** `Parse` 先验签、后解析 JSON。`release.pub` 用 `go:embed`，内容是一行 base64 公钥。
-- [ ] **步骤 4：** 再跑，通过。把 `Parse` 里的验签临时去掉，确认篡改用例失败，再改回来。
-- [ ] **步骤 5：提交** `feat(riftd): 更新清单的签名和校验`
+- [x] **步骤 2：** 运行 `go test ./internal/update/`，因函数不存在而失败。
+- [x] **步骤 3：实现。** `Parse` 先验签、后解析 JSON。`release.pub` 用 `go:embed`，内容是一行 base64 公钥。
+- [x] **步骤 4：** 再跑，通过。把 `Parse` 里的验签临时去掉，确认篡改用例失败，再改回来。
+- [x] **步骤 5：提交** `feat(riftd): 更新清单的签名和校验`
 
 ---
 
@@ -148,15 +148,15 @@ rift-release manifest --version 0.1.5 --dir <附件目录>
 
 `cmd/` 放得下这个命令：它要用 `internal/update`，写成 shell 会让签名和验签各有一份实现。它不进 `make dist`，不随 Release 发布。
 
-- [ ] **步骤 1：写失败的测试**
+- [x] **步骤 1：写失败的测试**
   - `TestKeygenThenManifest`：生成密钥 → 在临时目录放好五个包 → 生成清单 → 用打印的公钥 `Parse` 成功，大小和哈希与文件一致。
   - `TestManifestNeedsEveryPackage`：五个包各缺一次、各为空文件一次，都报错且错误里有文件名，不留下 `update.json`。五个包是 `riftd-linux-amd64`、`riftd-linux-arm64`、`riftd-darwin-arm64`、`rift-<版本>-macos-arm64.zip`、`rift-<版本>-android-arm64.apk`。
   - `TestManifestRefusesAKeyTheAppsDoNotTrust`：私钥与内置公钥不配对时报错。为了能测，把主体写成 `writeManifest(dir, version, seed string, trusted ed25519.PublicKey) error`，`main` 传 `PublicKey("")` 的结果。
   - `TestKeygenKeepsAnExistingKey`：目标文件已存在时报错，内容不变，且权限是 0600。
   - 任何错误文本里都不含私钥内容。
-- [ ] **步骤 2：** 运行 `go test ./cmd/rift-release/`，失败。
-- [ ] **步骤 3：实现**，再跑，通过。
-- [ ] **步骤 4：改 `Makefile`**，让 riftd 带上更新地址：
+- [x] **步骤 2：** 运行 `go test ./cmd/rift-release/`，失败。
+- [x] **步骤 3：实现**，再跑，通过。
+- [x] **步骤 4：改 `Makefile`**，让 riftd 带上更新地址：
 
 ```make
 # Where installed apps look for new releases; only the release workflow sets it, so no other build updates itself.
@@ -164,7 +164,7 @@ UPDATE_URL ?=
 LDFLAGS := -X main.version=$(VERSION) -X main.releaseTag=$(RELEASE_TAG) -X main.variantName=$(RIFT_APP_VARIANT) -X main.updateURL=$(UPDATE_URL)
 ```
 
-- [ ] **步骤 5：改 `release.yml`**
+- [x] **步骤 5：改 `release.yml`**
   - 工作流顶层加 `env: UPDATE_URL: https://github.com/jinglu99/rift/releases`，`release` 和 `desktop-mac` 两个任务都会编译 riftd。
   - `gh release create` 加 `--draft`。
   - `release` 任务在打包前检查 `UPDATE_SIGNING_KEY` 不为空，缺了立即失败。
@@ -191,8 +191,8 @@ LDFLAGS := -X main.version=$(VERSION) -X main.releaseTag=$(RELEASE_TAG) -X main.
       - run: gh release edit "$GITHUB_REF_NAME" --draft=false --latest
 ```
 
-- [ ] **步骤 6：核对流水线。** 在 `cmd/rift-release/main_test.go` 加 `TestReleaseStaysADraftUntilSigned`：读 `release.yml`，断言创建时带 `--draft`，`publish` 依赖三个任务，`--draft=false` 只出现一次且在 `rift-release manifest` 之后。草稿的上传和下载只能等第一次正式发版验证。
-- [ ] **步骤 7：提交** `feat(riftd): 正式 Release 传齐并签名后才公开`
+- [x] **步骤 6：核对流水线。** 在 `cmd/rift-release/main_test.go` 加 `TestReleaseStaysADraftUntilSigned`：读 `release.yml`，断言创建时带 `--draft`，`publish` 依赖三个任务，`--draft=false` 只出现一次且在 `rift-release manifest` 之后。草稿的上传和下载只能等第一次正式发版验证。
+- [x] **步骤 7：提交** `feat(riftd): 正式 Release 传齐并签名后才公开`
 
 **需要负责人做一次（不阻塞任务 3、4，发版前必须完成）：** 在自己电脑上运行，私钥不发到对话里：
 
@@ -219,6 +219,7 @@ type UpdateState string
 
 const (
 	UpdateOff         UpdateState = "off"
+	UpdateChecking    UpdateState = "checking"
 	UpdateCurrent     UpdateState = "current"
 	UpdateAvailable   UpdateState = "available"
 	UpdateDownloading UpdateState = "downloading"
@@ -255,7 +256,7 @@ func (c *Checker) Status() protocol.UpdateStatus
 
 `waiting`、`installing` 和 `busy` 等第 2 步有了安装再加。
 
-- [ ] **步骤 1：写失败的测试。** `httptest` 假发布源提供 `/latest/download/update.json`、`.sig` 和 `/download/v<版本>/<文件>`，记录每个路径被请求的次数。
+- [x] **步骤 1：写失败的测试。** `httptest` 假发布源提供 `/latest/download/update.json`、`.sig` 和 `/download/v<版本>/<文件>`，记录每个路径被请求的次数。
 
 | 测试 | 断言 |
 |---|---|
@@ -273,14 +274,14 @@ func (c *Checker) Status() protocol.UpdateStatus
 | `TestNoPackageForThisDevice` | `Asset` 返回空或清单里没有：`failed`，错误“新版本没有适合这台设备的安装包” |
 | `TestLeavesFoldersAlone` | 清理旧包时，`Dir` 里的子目录不动（第 4 步放解压结果和旧应用） |
 
-- [ ] **步骤 2：** 运行 `go test ./internal/update/ ./internal/protocol/`，失败。
-- [ ] **步骤 3：实现**
+- [x] **步骤 2：** 运行 `go test ./internal/update/ ./internal/protocol/`，失败。
+- [x] **步骤 3：实现**
   - 先写 `<文件名>.part`，大小和哈希都对才改名。
-  - 清单和签名各最多读 64 KiB。请求头等 30 秒，一次检查总共最多 1 小时。
+  - 清单和签名各最多读 64 KiB。连接一分钟没有动静就放弃，不限总时长。
   - 连不上时错误为“连不上 GitHub，稍后会再试”；写文件失败为“没能保存更新包：<原因>”。
   - 并发的 `Check` 等正在进行的那次，返回同一个结果。
-- [ ] **步骤 4：** 用 `go test -race ./internal/update/` 再跑，通过。把哈希比较临时去掉，确认 `TestRefusesABadPackage` 失败，再改回来。
-- [ ] **步骤 5：提交** `feat(riftd): 检查新版本并下载校验`
+- [x] **步骤 4：** 用 `go test -race ./internal/update/` 再跑，通过。把哈希比较临时去掉，确认 `TestRefusesABadPackage` 失败，再改回来。
+- [x] **步骤 5：提交** `feat(riftd): 检查新版本并下载校验`
 
 ---
 
@@ -309,19 +310,19 @@ var updateKey = "" // 只有集成测试写入；空表示用内置公钥
 - `POST /v1/update/check` 在后台开始检查，立即返回 202 和当前状态；下载可能要几分钟，不占着请求。检查用 riftd 自己的 `ctx`，不跟着请求取消。
 - 两个接口本地和远程都挂，用 `ownerGuard("只有设备主人能更新这台设备")`。`Remote` 时去掉 `File`。
 
-- [ ] **步骤 1：写失败的单测**
+- [x] **步骤 1：写失败的单测**
   - 设备主人本地能读，带 `file`；从自己的其他设备能读，不带 `file`。
   - 被分享的用户和代办请求，两个接口都是 403，且没有触发检查。
   - `POST` 在假的 `Check` 还没返回时就已经回了 202。
   - `forwardable`：放行 `GET /v1/update`、`POST /v1/update/check`；不放行 `POST /v1/update`、`GET /v1/update/check`。
-- [ ] **步骤 2：写失败的集成测试** `TestRiftdDownloadsANewRelease`
+- [x] **步骤 2：写失败的集成测试** `TestRiftdDownloadsANewRelease`
   - 用 `-X main.version=0.1.4 -X main.updateURL=<假发布源> -X main.updateKey=<测试公钥>` 编译 riftd，写好指向它的服务文件，让 `managed_by` 是 `script`。启动后等到 `ready`，核对下载的文件。
   - 手动启动的同一个程序，以及没有写入地址的程序：状态 `off`，假发布源零请求。
   - 测试 `HOME` 用临时目录，只写服务文件，不调用 `launchctl` 或 `systemctl`。
-- [ ] **步骤 3：** 运行 `go test ./internal/api/ ./internal/devices/` 和 `go test -count=1 -run TestRiftdDownloadsANewRelease ./test/integration/`，失败。
-- [ ] **步骤 4：实现。** `cmd/riftd` 在得到 `installed` 之后建 `Checker`；`update.Asset` 为空时把 `URL` 置空。公钥无效时记日志并关闭更新，不影响 riftd 启动。`go checker.Run(ctx)`。
-- [ ] **步骤 5：** 再跑步骤 3 的命令，通过。
-- [ ] **步骤 6：提交** `feat(riftd): 报告有没有新版本，下载好等着安装`
+- [x] **步骤 3：** 运行 `go test ./internal/api/ ./internal/devices/` 和 `go test -count=1 -run TestRiftdDownloadsANewRelease ./test/integration/`，失败。
+- [x] **步骤 4：实现。** `cmd/riftd` 在得到 `installed` 之后建 `Checker`；`update.Asset` 为空时把 `URL` 置空。公钥无效时记日志并关闭更新，不影响 riftd 启动。`go checker.Run(ctx)`。
+- [x] **步骤 5：** 再跑步骤 3 的命令，通过。
+- [x] **步骤 6：提交** `feat(riftd): 报告有没有新版本，下载好等着安装`
 
 ---
 
@@ -329,12 +330,12 @@ var updateKey = "" // 只有集成测试写入；空表示用内置公钥
 
 **文件：** 新建两条决策记录（编号取当时的下一个）；修改 `docs/decisions/README.md`、`docs/product/requirements.md`、`docs/plans/device-settings.md`、`docs/README.md`、`AGENTS.md`
 
-- [ ] **步骤 1：写决策记录**
+- [x] **步骤 1：写决策记录**
   - “正式 Release 传齐并签名后才公开，客户端只认签名清单”：清单格式、密钥存放、丢失的后果、防不住 GitHub 账号被盗。
   - “各端怎么更新”：以 GitHub 最新正式 Release 为准；riftd 空闲时自动更新，可设成手动；Mac 不买账号、自己替换；测试版不更新。写明取代 DS-4b。
-- [ ] **步骤 2：同步文档。** `requirements.md` 第 4、7 节的自动更新改成新方案，旧说法标明已被取代；DS-4b 指向 `auto-update.md`；`AGENTS.md` 的目录表加 `internal/update` 和 `cmd/rift-release`，`make release` 一行说明清单由流水线生成。
-- [ ] **步骤 3：** 运行 `make fmt` 和这一步涉及的测试，全部通过。
-- [ ] **步骤 4：提交** `docs(docs): 记录自动更新的决策`
+- [x] **步骤 2：同步文档。** `requirements.md` 第 4、7 节的自动更新改成新方案，旧说法标明已被取代；DS-4b 指向 `auto-update.md`；`AGENTS.md` 的目录表加 `internal/update` 和 `cmd/rift-release`，`make release` 一行说明清单由流水线生成。
+- [x] **步骤 3：** 运行 `make fmt` 和这一步涉及的测试，全部通过。
+- [x] **步骤 4：提交** `docs(docs): 记录自动更新的决策`
 - [ ] **步骤 5：** 变基到最新的 `dev`，用 `make e2e-ci` 跑完整 CI。用 `make land` 推到 `dev` 前先问负责人。
 - [ ] **步骤 6：** 写第 2 步（riftd 安装和更新方式）的实施计划。
 
