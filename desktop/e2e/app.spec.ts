@@ -1035,10 +1035,10 @@ test('forks into a new git worktree that carries the uncommitted changes and sit
   await page.getByLabel('消息').fill('[[pwd]]');
   await page.getByLabel('消息').press('Enter');
   const cwd = feed.getByText(/^cwd: /);
-  await expect(cwd).toBeVisible({ timeout: 15_000 });
+  // The reply is streamed: wait for the whole path.
+  await expect(cwd).toHaveText(/rift-try$/, { timeout: 15_000 });
   const dir = (await cwd.textContent())!.slice('cwd: '.length);
   expect(dir).toContain(path.join('Rift', 'worktrees'));
-  expect(dir.endsWith('rift-try')).toBe(true);
   expect(fs.readFileSync(path.join(dir, 'draft.txt'), 'utf8')).toBe('draft\n');
   expect(git('status', '--porcelain').toString()).toBe('?? draft.txt\n');
 });
