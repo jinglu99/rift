@@ -61,6 +61,8 @@ import {
   hasUploading,
   readyAttachmentIds,
 } from '../../shared/attachments';
+import { EnvOnCard, EnvRequestCard } from './EnvVars';
+import { asksForEnvVar } from '../../shared/envvars';
 import { EnterPlanCard } from './EnterPlanCard';
 import { Icon, type IconName } from './Icon';
 import { useFollow } from './follow';
@@ -1402,7 +1404,9 @@ export function TaskView(props: {
         ? 'plan'
         : req?.tool === enterPlanTool
           ? 'enter'
-          : 'perm';
+          : asksForEnvVar(req)
+            ? 'env'
+            : 'perm';
   const active = task.status === 'running' || task.status === 'waiting';
   // Until the first message reaches the agent only queueing works (decision 0040).
   const firstPending = useMemo(() => initPending(events), [events]);
@@ -1692,7 +1696,7 @@ export function TaskView(props: {
 
   // With the commit as well: a permission card can be on the task page the moment it first shows.
   useLayoutEffect(() => {
-    if (!req || card === 'ask') return;
+    if (!req || card === 'ask' || card === 'env') return;
     const onKey = (e: KeyboardEvent) => {
       if (
         e.key === 'Enter' &&
@@ -2057,6 +2061,22 @@ export function TaskView(props: {
                           }
                         />
                       )}
+                      {req && card === 'env' && (
+                        <EnvRequestCard
+                          key={req.request_id}
+                          ev={req}
+                          device={task.device}
+                          more={pending.length - 1}
+                          disabled={disabled}
+                          onReady={() => void respond('allow')}
+                          onDecline={() =>
+                            void respond(
+                              'deny',
+                              text.trim() ? { message: text.trim() } : {},
+                            )
+                          }
+                        />
+                      )}
                       {req && card === 'perm' && (
                         <div
                           className="dock-perm"
@@ -2081,6 +2101,7 @@ export function TaskView(props: {
                             <div className="code">
                               {requestDetail(req, task.workdir)}
                             </div>
+                            <EnvOnCard ev={req} />
                             <div className="acts">
                               <button
                                 className="btn primary"

@@ -16,6 +16,7 @@ import { modeDesc } from '../../shared/defaultmode';
 import { modeName } from '../../shared/format';
 import { sendDesc, type SendKey, sendKeys } from './sendkey';
 import { Segmented, SettingRow } from './SettingRow';
+import { EnvVarPage, EnvVarsSection } from './EnvVars';
 import { Icon, type IconName } from './Icon';
 import { type ProjectRef, ProjectSettings, ProjectsSection } from './Projects';
 import { ProviderEditorPage, ProvidersSection } from './Providers';
@@ -261,6 +262,7 @@ const icons: Record<SettingsCategory, IconName> = {
   devices: 'monitor',
   agents: 'tool',
   providers: 'bot',
+  envvars: 'key',
   account: 'user',
   users: 'users',
   about: 'info',
@@ -272,6 +274,7 @@ const ownHead = new Set<SettingsCategory>([
   'devices',
   'agents',
   'providers',
+  'envvars',
 ]);
 
 // The settings view takes the place of the task sidebar: category navigation on the left, the category on the right.
@@ -376,6 +379,7 @@ export function SettingsView(props: {
 
   // Provider pages name themselves once riftd has answered.
   const [providerTitle, setProviderTitle] = useState('');
+  const [envVarTitle, setEnvVarTitle] = useState('');
   const user = me?.user_id ?? '';
   let crumb: { label: string; to: SettingsAt; sep?: boolean } | null = null;
   let title = categoryLabel(at.cat);
@@ -418,6 +422,18 @@ export function SettingsView(props: {
         devices={props.devices}
         onTitle={setProviderTitle}
         onDone={() => props.onGo({ cat: 'providers' })}
+      />
+    );
+  } else if ('envvar' in at) {
+    crumb = { label: '环境变量', to: { cat: 'envvars' }, sep: true };
+    title = envVarTitle || '环境变量';
+    page = (
+      <EnvVarPage
+        key={at.envvar}
+        id={at.envvar}
+        devices={props.devices}
+        onTitle={setEnvVarTitle}
+        onDone={() => props.onGo({ cat: 'envvars' })}
       />
     );
   } else if ('device' in at && device) {
@@ -563,6 +579,13 @@ export function SettingsView(props: {
         onOpen={(id) => props.onGo({ cat: 'providers', provider: id })}
       />
     );
+  else if (at.cat === 'envvars')
+    page = (
+      <EnvVarsSection
+        devices={props.devices}
+        onOpen={(id) => props.onGo({ cat: 'envvars', envvar: id })}
+      />
+    );
   else if (at.cat === 'account')
     page = (
       <AccountSection acct={props.account} onChanged={props.onAccountChanged} />
@@ -669,7 +692,7 @@ export function SettingsView(props: {
           </div>
         ) : (
           <nav className="snav-list" aria-label="设置分类">
-            {visibleCategories(admin).map((c) => {
+            {visibleCategories(admin, clientKind()).map((c) => {
               const sep = c.group !== group;
               group = c.group;
               return (

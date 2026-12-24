@@ -1,3 +1,4 @@
+import { envVarsLead } from './envvars';
 import type { AgentKind } from './types';
 
 // Which app settings is open in: some settings are only in some of them.
@@ -11,6 +12,7 @@ export type SettingsCategory =
   | 'devices'
   | 'agents'
   | 'providers'
+  | 'envvars'
   | 'account'
   | 'users'
   | 'about';
@@ -27,6 +29,8 @@ export type SettingsAt =
     }
   // 'new' adds a provider; otherwise the provider ID to edit.
   | { cat: 'providers'; provider: string }
+  // 'new' adds a variable; otherwise the variable ID to edit.
+  | { cat: 'envvars'; envvar: string }
   // One agent's settings; host is the device whose environment and library show ('' this one), absent for the default.
   | { cat: 'agents'; agent: AgentKind; host?: string };
 
@@ -42,6 +46,7 @@ export const categories: {
   { id: 'devices', label: '设备', group: 0 },
   { id: 'agents', label: 'Agent 配置', group: 0 },
   { id: 'providers', label: '模型供应商', group: 0 },
+  { id: 'envvars', label: '环境变量', group: 0 },
   { id: 'account', label: '账号', group: 1 },
   // Only admins see it.
   { id: 'users', label: '用户', group: 1 },
@@ -76,6 +81,8 @@ export function categoryDesc(c: SettingsCategory, client: Client): string {
       return '每个 Agent 的模型、启动环境、技能和 MCP。对话时在输入框里随时换 Agent 和模型。';
     case 'providers':
       return '除了设备上登录的 Agent 账号，还可以接入第三方 API 或电脑上的本地模型。密钥会自动同步到你的电脑和服务器，不经过服务端；默认经设置它的设备转发，可以按设备改成本机直连。';
+    case 'envvars':
+      return envVarsLead;
     case 'account':
       return '你登录的账号和连接的服务端。';
     case 'users':
@@ -85,9 +92,12 @@ export function categoryDesc(c: SettingsCategory, client: Client): string {
   }
 }
 
-// visibleCategories hides 用户 from everyone but admins.
-export const visibleCategories = (admin: boolean) =>
-  categories.filter((c) => admin || c.id !== 'users');
+// visibleCategories hides 用户 from everyone but admins, and 环境变量 on the phone, where values cannot be typed in.
+export const visibleCategories = (admin: boolean, client: Client) =>
+  categories.filter(
+    (c) =>
+      (admin || c.id !== 'users') && (client !== 'phone' || c.id !== 'envvars'),
+  );
 
 // firstSettings is where settings opens before the user has been anywhere in it this run.
 export function firstSettings(): SettingsAt {
@@ -242,6 +252,12 @@ const entries: {
     cat: 'providers',
     label: '设备怎么使用供应商',
     words: '本机直连 转发 不使用 路由 其他设备',
+  },
+  {
+    cat: 'envvars',
+    label: '环境变量',
+    words: '环境变量 变量 凭证 密钥 token 令牌 api key secret env',
+    on: ['desktop', 'web'],
   },
   {
     cat: 'account',

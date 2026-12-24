@@ -27,7 +27,7 @@ describe('firstSettings', () => {
 
 describe('categories', () => {
   it('shows users only to admins', () => {
-    expect(visibleCategories(false).map((c) => c.label)).toEqual([
+    expect(visibleCategories(false, 'desktop').map((c) => c.label)).toEqual([
       '通用',
       '界面',
       '项目',
@@ -35,10 +35,11 @@ describe('categories', () => {
       '设备',
       'Agent 配置',
       '模型供应商',
+      '环境变量',
       '账号',
       '关于',
     ]);
-    expect(visibleCategories(true).map((c) => c.label)).toEqual([
+    expect(visibleCategories(true, 'web').map((c) => c.label)).toEqual([
       '通用',
       '界面',
       '项目',
@@ -46,9 +47,24 @@ describe('categories', () => {
       '设备',
       'Agent 配置',
       '模型供应商',
+      '环境变量',
       '账号',
       '用户',
       '关于',
+    ]);
+  });
+});
+
+describe('on the phone', () => {
+  it('leaves out variables, whose values are typed in on a computer', () => {
+    expect(visibleCategories(true, 'phone').map((c) => c.label)).not.toContain(
+      '环境变量',
+    );
+    expect(
+      searchSettings('凭证', { ...ctx, client: 'phone' }).map((r) => r.label),
+    ).toEqual([]);
+    expect(searchSettings('凭证', ctx).map((r) => r.label)).toEqual([
+      '环境变量',
     ]);
   });
 });

@@ -1,0 +1,680 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  checkEnvName,
+  deviceStateText,
+  type EnvDevice,
+  envVarRows,
+  envVarsLead,
+  isShortValue,
+  maxNoteLength,
+  nobodyHolds,
+  pickedByDefault,
+  requestSave,
+  waitForValue,
+} from '../../shared/envvars';
+import type {
+  Device,
+  EnvVarRef,
+  EnvVarsView,
+  EnvVarView,
+  Event,
+} from '../../shared/types';
+import { ConfirmDialog } from './ConfirmDialog';
+import { Icon } from './Icon';
+import { PageHead } from './PageHead';
+import { isWeb } from './platform';
+
+function Err({ text }: { text: string }) {
+  return text ? (
+    <div className="form-err" role="alert">
+      {text}
+    </div>
+  ) : null;
+}
+
+const refreshEvery = 5000;
+
+// useEnvVars keeps the list as this device sees it, asked for again while the page is open: values arrive and go by
+// themselves.
+function useEnvVars() {
+  const [list, setList] = useState<EnvVarsView | null>(null);
+  const [error, setError] = useState('');
+  const load = useCallback(async () => {
+    const r = await window.rift.envVars('');
+    if (r.ok) setList(r.data);
+    setError(r.ok ? '' : r.error);
+  }, []);
+  useEffect(() => {
+    void load();
+    const t = setInterval(() => void load(), refreshEvery);
+    return () => clearInterval(t);
+  }, [load]);
+  return { list, error, load };
+}
+
+function DeviceStates({ v, rows }: { v: EnvVarView; rows: EnvDevice[] }) {
+  if (nobodyHolds(v))
+    return <div className="ev-ds none">没有设备保存着这个值</div>;
+  return (
+    <div className="ev-ds">
+      {v.devices.map((d) => {
+        const row = rows.find((r) => r.id === d.device_id);
+        const text = deviceStateText(d, row?.online ?? false);
+        const dot = d.needs_update ? 'warn' : text ? 'wait' : '';
+        return (
+          <span key={d.device_id}>
+            <i className={`nd ${dot}`} />
+            {row?.name ?? '另一台设备'}
+            {text && <em>{text}</em>}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+// EnvVarsSection is the list page. The web shows the same list and changes nothing: values are typed in on the device
+// that keeps them (decision 0160).
+export function EnvVarsSection(props: {
+  devices: Device[];
+  onOpen: (id: string) => void;
+}) {
+  const { list, error, load } = useEnvVars();
+  const [deleting, setDeleting] = useState<EnvVarView | null>(null);
+  const [problem, setProblem] = useState('');
+  const web = isWeb();
+  const rows = envVarRows(props.devices);
+  const remove = async (v: EnvVarView) => {
+    setDeleting(null);
+    const r = await window.rift.deleteEnvVar(v.var.id, v.var.revision);
+    setProblem(r.ok ? '' : r.error);
+    await load();
+  };
+  const away = deleting?.devices
+    .map((d) => rows.find((r) => r.id === d.device_id))
+    .filter((r) => r && !r.online)
+    .map((r) => r!.name);
+  const add = !web && (
+    <button className="btn primary" onClick={() => props.onOpen('new')}>
+      <Icon name="plus" size={14} />
+      添加变量
+    </button>
+  );
+  const empty = list?.vars.length === 0;
+  return (
+    <section aria-label="环境变量">
+      <PageHead title="环境变量" desc={empty ? undefined : envVarsLead}>
+        {!empty && add}
+      </PageHead>
+      {web && (
+        <div className="gh-note pv-note">
+          网页版只能查看，请在桌面端添加和修改。
+        </div>
+      )}
+      {list && !list.synced && (
+        <div className="gh-note pv-note">
+          暂时连不上服务端，显示的是上次同步的内容。
+        </div>
+      )}
+      <Err text={problem || error} />
+      {empty && (
+        <div className="grp ev-empty">
+          <Icon name="key" size={26} />
+          <b>还没有环境变量</b>
+          <span>{envVarsLead}</span>
+          {add}
+        </div>
+      )}
+      {list && !empty && (
+        <div className="grp">
+          {list.vars.map((v) => (
+            <div
+              key={v.var.id}
+              className="ev-row"
+              role="group"
+              aria-label={v.var.name}
+            >
+              <div className="ev-body">
+                <div className="ev-name">{v.var.name}</div>
+                {v.var.note && <div className="ev-note">{v.var.note}</div>}
+                <DeviceStates v={v} rows={rows} />
+              </div>
+              {!web && (
+                <div className="ev-acts">
+                  <button
+                    className="btn ghost"
+                    onClick={() => props.onOpen(v.var.id)}
+                  >
+                    {v.has_value ? '编辑' : '重新填写'}
+                  </button>
+                  <button
+                    className="btn ghost"
+                    aria-label={`删除 ${v.var.name}`}
+                    onClick={() => setDeleting(v)}
+                  >
+                    删除
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {deleting && (
+        <ConfirmDialog
+          danger
+          title={`删除 ${deleting.var.name}？`}
+          body={
+            <>
+              所有设备上的值都会删除，用到它的任务会取不到值。
+              {away && away.length > 0 && (
+                <>
+                  <br />
+                  {away.join('、')}{' '}
+                  现在离线，上线后才会删除。如果设备丢了，请到对应的平台作废这个凭证。
+                </>
+              )}
+            </>
+          }
+          confirmLabel="删除"
+          onConfirm={() => void remove(deleting)}
+          onCancel={() => setDeleting(null)}
+        />
+      )}
+    </section>
+  );
+}
+
+function ValueInput(props: {
+  value: string;
+  placeholder: string;
+  disabled?: boolean;
+  onChange: (value: string) => void;
+}) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="pv-fi pv-keybox">
+      {/* Several lines, such as a private key, would lose their breaks in an input. */}
+      <textarea
+        id="ev-value"
+        className={`mono ev-value${show ? '' : ' hide'}`}
+        rows={1}
+        autoComplete="off"
+        spellCheck={false}
+        value={props.value}
+        disabled={props.disabled}
+        placeholder={props.placeholder}
+        onChange={(e) => props.onChange(e.target.value)}
+      />
+      <button
+        type="button"
+        className="pv-eye"
+        aria-label={show ? '隐藏值' : '显示值'}
+        onClick={() => setShow((s) => !s)}
+      >
+        <Icon name={show ? 'eye-off' : 'eye'} size={14} />
+      </button>
+    </div>
+  );
+}
+
+// DevicePicks is where the value goes. note says what a tick means for a device beyond being online or not.
+function DevicePicks(props: {
+  rows: EnvDevice[];
+  picked: string[];
+  note?: (row: EnvDevice, on: boolean) => string;
+  // Devices that cannot be unticked here.
+  fixed?: string[];
+  onChange: (picked: string[]) => void;
+}) {
+  return (
+    <div className="pv-mbox" role="group" aria-label="保存到哪些设备">
+      {props.rows.map((r) => {
+        const on = props.picked.includes(r.id);
+        return (
+          <label key={r.id} className="pv-mrow ev-pick">
+            <input
+              type="checkbox"
+              className="pv-cbin"
+              checked={on}
+              disabled={props.fixed?.includes(r.id)}
+              onChange={() =>
+                props.onChange(
+                  on
+                    ? props.picked.filter((x) => x !== r.id)
+                    : [...props.picked, r.id],
+                )
+              }
+            />
+            <span className={`pv-cb${on ? ' on' : ''}`}>
+              {on && <Icon name="check" size={11} />}
+            </span>
+            {r.name}
+            <span className="pv-tag">
+              {props.note?.(r, on) || (r.online ? '在线' : '离线')}
+            </span>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
+// EnvVarPage adds a variable (id 'new'), edits one whose value is here, or takes a new value for one that is elsewhere.
+export function EnvVarPage(props: {
+  id: string;
+  devices: Device[];
+  onTitle: (title: string) => void;
+  onDone: () => void;
+}) {
+  const [list, setList] = useState<EnvVarsView | null>(null);
+  const [error, setError] = useState('');
+  const { id, onTitle } = props;
+  useEffect(() => {
+    void window.rift.envVars('').then((r) => {
+      if (r.ok) setList(r.data);
+      else setError(r.error);
+    });
+  }, []);
+  const v = list?.vars.find((x) => x.var.id === id);
+  const title = id === 'new' ? '添加变量' : (v?.var.name ?? '');
+  useEffect(() => onTitle(title), [title, onTitle]);
+  if (error) return <Err text={error} />;
+  if (!list) return null;
+  if (id !== 'new' && !v) return <Err text="找不到这个环境变量" />;
+  return (
+    <EnvVarForm
+      v={v}
+      self={list.self_device_id}
+      devices={props.devices}
+      onDone={props.onDone}
+    />
+  );
+}
+
+function EnvVarForm(props: {
+  v?: EnvVarView;
+  self: string;
+  devices: Device[];
+  onDone: () => void;
+}) {
+  const { v, self } = props;
+  const editing = v?.has_value ?? false;
+  const rows = envVarRows(props.devices);
+  const [name, setName] = useState(v?.var.name ?? '');
+  const [note, setNote] = useState(v?.var.note ?? '');
+  const [value, setValue] = useState('');
+  const [picked, setPicked] = useState(
+    // Devices that left the account are not shown, and go with this edit.
+    editing
+      ? v!.var.device_ids.filter((x) => rows.some((r) => r.id === x))
+      : [self],
+  );
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const holders = v
+    ? rows.filter((r) => (v.var.held?.[r.id] ?? 0) > 0).map((r) => r.name)
+    : [];
+
+  const save = async () => {
+    const problem =
+      checkEnvName(name.trim()) ||
+      (!editing && !value.trim() ? '请填写值' : '') ||
+      (picked.length === 0
+        ? '至少要选一台设备'
+        : !editing && !picked.includes(self)
+          ? '新填的值要先保存在这台电脑上，请勾选本机'
+          : '');
+    setError(problem);
+    if (problem) return;
+    setBusy(true);
+    const req = {
+      name: name.trim(),
+      note,
+      value,
+      device_ids: picked,
+      revision: v?.var.revision ?? 0,
+    };
+    const r = !v
+      ? await window.rift.createEnvVar(req)
+      : editing
+        ? await window.rift.updateEnvVar(v.var.id, req)
+        : await window.rift.replaceEnvVar(v.var.id, req);
+    setBusy(false);
+    if (!r.ok) return setError(r.error);
+    setValue('');
+    props.onDone();
+  };
+
+  const stateNote = (r: EnvDevice, on: boolean) => {
+    const st = v?.devices.find((d) => d.device_id === r.id);
+    if (!editing || !st) return '';
+    if (!on) return '保存后会删除那台上的值';
+    return deviceStateText(st, r.online) || '已就绪';
+  };
+
+  return (
+    <form
+      className="grp"
+      aria-label={!v ? '添加变量' : editing ? '编辑变量' : '重新填写变量'}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <div className="pv-form">
+        {v && !editing && (
+          <div className="pv-banner" role="note">
+            <Icon name="info" size={15} />
+            <div>
+              {holders.length > 0
+                ? `值保存在 ${holders.join('、')} 上，这台电脑没有。只想改说明或设备，请到那里改。在这里重新填写会替换掉旧的，旧值会被删除。`
+                : '没有设备保存着这个值，请重新填写。'}
+            </div>
+          </div>
+        )}
+        <div className="pv-f">
+          <label htmlFor="ev-name">名字</label>
+          <input
+            id="ev-name"
+            className="pv-fi mono"
+            value={name}
+            maxLength={64}
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(e) => setName(e.target.value)}
+          />
+          <div className="pv-help">
+            英文字母、数字和下划线，例如 GITHUB_TOKEN。
+          </div>
+        </div>
+        <div className="pv-f">
+          <label htmlFor="ev-note">说明</label>
+          <input
+            id="ev-note"
+            className="pv-fi"
+            value={note}
+            maxLength={maxNoteLength}
+            onChange={(e) => setNote(e.target.value)}
+          />
+          <div className="pv-help">
+            告诉 Agent
+            这是做什么用的。说明会存到你的服务端，不要把凭证写在这里。
+          </div>
+        </div>
+        <div className="pv-f">
+          <label htmlFor="ev-value">值</label>
+          <ValueInput
+            value={value}
+            placeholder={editing ? '已保存。要替换就填新的值' : '填写值'}
+            onChange={setValue}
+          />
+          <div className="pv-help">
+            {isShortValue(value)
+              ? '这个值少于 8 个字符，不会在命令输出里自动打码。'
+              : editing
+                ? '留空表示不改。'
+                : '保存后不再显示，只能替换。'}
+          </div>
+        </div>
+        <div className="pv-f">
+          <div className="pv-lb">保存到哪些设备</div>
+          <DevicePicks
+            rows={rows}
+            picked={picked}
+            note={stateNote}
+            onChange={setPicked}
+          />
+          <div className="pv-help">
+            值只送到勾选的设备，设备之间加密直传，服务端不保存。公司的凭证建议只留在公司电脑上。
+          </div>
+        </div>
+        <Err text={error} />
+      </div>
+      <div className="pv-foot">
+        <button type="submit" className="btn primary" disabled={busy}>
+          {v && !editing ? '替换' : '保存'}
+        </button>
+        <button
+          type="button"
+          className="btn secondary"
+          disabled={busy}
+          onClick={props.onDone}
+        >
+          取消
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function Uses({ vars, away }: { vars: EnvVarRef[]; away: string }) {
+  return (
+    <div className="ev-uses">
+      {vars.map((v) => (
+        <div key={v.name}>
+          <b>{v.name}</b>
+          <span>{v.note}</span>
+          {away === 'missing'
+            ? !v.has_value && <em>这台设备没有值</em>
+            : v.has_value && <em>会替换现有的值</em>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// EnvOnCard is what an approval card adds for a command that uses or saves variables.
+export function EnvOnCard({ ev }: { ev: Event }) {
+  return (
+    <>
+      {ev.env_vars && ev.env_vars.length > 0 && (
+        <>
+          <div className="ev-usesh">
+            会用到这些环境变量，批准后本任务内不再单独询问
+          </div>
+          <Uses vars={ev.env_vars} away="missing" />
+        </>
+      )}
+      {ev.env_saves && ev.env_saves.length > 0 && (
+        <>
+          <div className="ev-usesh">会把结果保存成环境变量，值不会进入对话</div>
+          <Uses
+            vars={ev.env_saves.map((v) => ({
+              ...v,
+              note: v.note || (v.has_value ? '' : '新变量，只保存在这台设备'),
+            }))}
+            away="replaces"
+          />
+        </>
+      )}
+    </>
+  );
+}
+
+const pause = () => new Promise<void>((done) => setTimeout(done, 500));
+// How often a device is asked whether the value has arrived: for some 20 seconds.
+const arriveTries = 40;
+
+// EnvRequestCard is the agent asking for a variable. The value typed here goes to this computer's riftd and from there to
+// the device the task runs on; only once it is there is the request approved.
+export function EnvRequestCard(props: {
+  ev: Event;
+  // The device the task runs on; '' is this one.
+  device: string;
+  more: number;
+  disabled: boolean;
+  onReady: () => void;
+  onDecline: () => void;
+}) {
+  const name = String(props.ev.input?.name ?? '');
+  const note = props.ev.env_vars?.[0]?.note ?? '';
+  const [devices, setDevices] = useState<Device[]>([]);
+  const [list, setList] = useState<EnvVarsView | null>(null);
+  const [value, setValue] = useState('');
+  const [picked, setPicked] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const web = isWeb();
+  const { device } = props;
+
+  const load = useCallback(async () => {
+    const [ds, l] = await Promise.all([
+      window.rift.devices(),
+      window.rift.envVars(''),
+    ]);
+    if (ds.ok) setDevices(ds.data);
+    if (!l.ok) return setError(l.error);
+    setList(l.data);
+    setPicked((p) =>
+      p.length > 0 ? p : pickedByDefault(l.data.self_device_id, device),
+    );
+  }, [device]);
+  useEffect(() => {
+    if (!web) void load();
+  }, [load, web]);
+
+  const rows = envVarRows(devices);
+  const have = list?.vars.find((v) => v.var.name === name);
+  const here = have?.has_value ?? false;
+  const self = list?.self_device_id ?? '';
+  const host = rows.find((r) => r.id === device)?.name ?? '那台设备';
+
+  const save = async () => {
+    setError('');
+    setBusy(true);
+    try {
+      const todo = requestSave(have, { name, note, value, picked });
+      if (todo) {
+        const r =
+          todo.do === 'create'
+            ? await window.rift.createEnvVar(todo.req)
+            : todo.do === 'replace'
+              ? await window.rift.replaceEnvVar(todo.id, todo.req)
+              : await window.rift.updateEnvVar(todo.id, todo.req);
+        if (!r.ok) return setError(r.error);
+        setValue('');
+        await load();
+      }
+      if (
+        device &&
+        !(await waitForValue(
+          () => window.rift.envVars(device),
+          name,
+          pause,
+          arriveTries,
+        ))
+      )
+        return setError(
+          `已经保存，但还没送到 ${host}。等它在线并更新到最新的 Rift 后，再点一次“保存并继续”。`,
+        );
+      props.onReady();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      className="dock-perm dock-card"
+      role="region"
+      aria-label="申请环境变量"
+    >
+      <span className="ic" style={{ height: 20 }}>
+        <i className="aw" />
+      </span>
+      <form
+        style={{ minWidth: 0 }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <div className="h">
+          Agent 需要一个环境变量
+          <small>
+            任务暂停中，等你决定
+            {props.more > 0 ? `（还有 ${props.more} 个）` : ''}
+          </small>
+        </div>
+        <div className="card-body ev-ask">
+          {note && <div className="ev-why">{note}</div>}
+          <div className="pv-f">
+            <div className="pv-lb">名字</div>
+            <div className="ev-name">{name}</div>
+          </div>
+          {web ? (
+            <div className="pv-help">
+              值只能在电脑上填写。请打开电脑上的
+              Rift，在这个任务里填好后会自动继续。
+            </div>
+          ) : (
+            <>
+              <div className="pv-f">
+                <label htmlFor="ev-value">值</label>
+                <ValueInput
+                  value={value}
+                  disabled={busy}
+                  placeholder={
+                    here
+                      ? '这台电脑上已有这个值，可以不填'
+                      : '在这里填写，不会进入对话'
+                  }
+                  onChange={setValue}
+                />
+                {have && !here && (
+                  <div className="pv-help">
+                    别的设备上已有同名的变量，在这里填写会替换掉它，旧值会被删除。
+                  </div>
+                )}
+                {isShortValue(value) && (
+                  <div className="pv-help">
+                    这个值少于 8 个字符，不会在命令输出里自动打码。
+                  </div>
+                )}
+              </div>
+              <div className="pv-f">
+                <div className="pv-lb">保存到哪些设备</div>
+                <DevicePicks
+                  rows={rows}
+                  picked={[
+                    ...new Set([
+                      ...picked,
+                      ...(here ? have!.var.device_ids : []),
+                    ]),
+                  ]}
+                  fixed={[self, device, ...(here ? have!.var.device_ids : [])]}
+                  note={(r) => (r.id === device ? '任务在这台设备上' : '')}
+                  onChange={setPicked}
+                />
+              </div>
+            </>
+          )}
+          <Err text={error} />
+        </div>
+        <div className="acts">
+          {!web && (
+            <button
+              type="submit"
+              className="btn primary"
+              disabled={props.disabled || busy || !list}
+            >
+              {busy ? '正在保存…' : '保存并继续'}
+            </button>
+          )}
+          <span style={{ flex: 1 }} />
+          <button
+            type="button"
+            className="btn ghost"
+            disabled={props.disabled || busy}
+            onClick={props.onDecline}
+          >
+            拒绝并说明
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

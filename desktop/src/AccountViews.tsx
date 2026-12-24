@@ -342,6 +342,8 @@ export function AccountSection({
   const [pw, setPw] = useState(false);
   const [saved, setSaved] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  // Values of variables that no other device has: logging out here loses them.
+  const [sole, setSole] = useState(0);
   const [busy, setBusy] = useState(false);
   const [directBusy, setDirectBusy] = useState(false);
   const [error, setError] = useState('');
@@ -355,6 +357,11 @@ export function AccountSection({
       return;
     }
     onChanged();
+  };
+  const askLeave = async () => {
+    const r = await window.rift.envVarsSole();
+    setSole(r.ok ? r.data.count : 0);
+    setLeaving(true);
   };
   const logout = async () => {
     setBusy(true);
@@ -415,19 +422,19 @@ export function AccountSection({
               text={
                 isWeb()
                   ? '退出后，这个浏览器要重新登录才能使用 Rift；你的设备和任务不受影响。'
-                  : '退出后，这台电脑不再和你的其他设备连通，也不能被别人使用；本机的任务记录会保留。用同一个账号重新登录后，设备名和分享会恢复，在这台电脑上填的模型供应商密钥要重新填或从其他设备同步。'
+                  : '退出后，这台电脑不再和你的其他设备连通，也不能被别人使用；本机的任务记录会保留。用同一个账号重新登录后，设备名和分享会恢复，在这台电脑上填的模型供应商密钥要重新填或从其他设备同步。' +
+                    (sole > 0
+                      ? `有 ${sole} 个环境变量的值只存在这台电脑上，退出后会删除，不能找回。`
+                      : '')
               }
-              action="退出登录"
+              action={sole > 0 ? '删除并退出' : '退出登录'}
               busy={busy}
               onYes={() => void logout()}
               onNo={() => setLeaving(false)}
             />
           ) : (
             <div>
-              <button
-                className="btn secondary"
-                onClick={() => setLeaving(true)}
-              >
+              <button className="btn secondary" onClick={() => void askLeave()}>
                 退出登录
               </button>
             </div>

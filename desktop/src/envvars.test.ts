@@ -1,0 +1,201 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  asksForEnvVar,
+  checkEnvName,
+  deviceStateText,
+  envVarRows,
+  isShortValue,
+  nobodyHolds,
+  pickedByDefault,
+  requestSave,
+  waitForValue,
+} from '../../shared/envvars';
+import type { Device, EnvVarView, Event } from '../../shared/types';
+
+const dev = (id: string, extra: Partial<Device> = {}): Device =>
+  ({
+    info: { device_id: id, name: `n-${id}` },
+    online: true,
+    local: false,
+    mine: true,
+    kind: 'computer',
+    ...extra,
+  }) as Device;
+
+const view = (extra: Partial<EnvVarView> = {}): EnvVarView => ({
+  var: {
+    id: 'ev_1',
+    name: 'TOKEN',
+    note: '查数用',
+    device_ids: ['a'],
+    revision: 3,
+    write_id: 'w',
+    held: { a: 3 },
+  },
+  has_value: true,
+  devices: [{ device_id: 'a', state: 'ready' }],
+  ...extra,
+});
+
+describe('checkEnvName', () => {
+  // The same names as TestCheckName in internal/envvars.
+  it.each([
+    'ACME_APP_KEY',
+    '_x',
+    'a1',
+    'PATHS',
+    'HOMEPAGE',
+    'LDAP_PASSWORD',
+    'MY_ANTHROPIC_KEY',
+    'A'.repeat(64),
+  ])('takes %s', (n) => expect(checkEnvName(n)).toBe(''));
+  it.each([
+    '',
+    '1A',
+    'A-B',
+    'A B',
+    'A=B',
+    '变量',
+    'A\n',
+    'A'.repeat(65),
+    'PATH',
+    'path',
+    'HOME',
+    'SHELL',
+    'LD_PRELOAD',
+    'DYLD_INSERT_LIBRARIES',
+    'ANTHROPIC_BASE_URL',
+    'anthropic_base_url',
+    'CLAUDE_CODE_OAUTH_TOKEN',
+    'RIFT_TASK_FILE',
+  ])('refuses %j', (n) => expect(checkEnvName(n)).not.toBe(''));
+});
+
+it('knows which values are too short to be hidden in output', () => {
+  expect(isShortValue('1234567')).toBe(true);
+  expect(isShortValue(' 1234567\n')).toBe(true);
+  expect(isShortValue('12345678')).toBe(false);
+  expect(isShortValue('')).toBe(false);
+});
+
+it('says how each device stands', () => {
+  const text = (state: 'ready' | 'waiting' | 'removing', online: boolean) =>
+    deviceStateText({ device_id: 'a', state }, online);
+  expect(text('ready', false)).toBe('');
+  expect(text('waiting', true)).toBe('正在送达');
+  expect(text('waiting', false)).toBe('上线后送达');
+  expect(text('removing', true)).toBe('正在删除');
+  expect(text('removing', false)).toBe('上线后删除');
+  expect(
+    deviceStateText(
+      { device_id: 'a', state: 'waiting', needs_update: true },
+      true,
+    ),
+  ).toBe('需要更新 Rift');
+});
+
+it('notices a variable whose value is nowhere', () => {
+  expect(nobodyHolds(view())).toBe(false);
+  const gone = view({ has_value: false });
+  expect(nobodyHolds(gone)).toBe(false);
+  gone.var.held = {};
+  expect(nobodyHolds(gone)).toBe(true);
+  expect(nobodyHolds({ ...gone, has_value: true })).toBe(false);
+});
+
+it('offers the account’s own computers and servers, this one first', () => {
+  const rows = envVarRows([
+    dev('b'),
+    dev('p', { kind: 'phone' }),
+    dev('s', { mine: false }),
+    dev('off', { online: false, kind: 'server' }),
+    dev('me', { local: true }),
+  ]);
+  expect(rows.map((r) => r.id)).toEqual(['me', 'b', 'off']);
+  expect(rows[0].name).toBe('n-me（本机）');
+  expect(rows[2].online).toBe(false);
+});
+
+it('ticks this device, and the one the task runs on', () => {
+  expect(pickedByDefault('me', '')).toEqual(['me']);
+  expect(pickedByDefault('me', 'box')).toEqual(['me', 'box']);
+  expect(pickedByDefault('me', 'me')).toEqual(['me']);
+});
+
+describe('requestSave', () => {
+  const ask = { name: 'TOKEN', note: '部署', value: 'v', picked: ['me'] };
+  it('creates one there is none of', () => {
+    expect(requestSave(undefined, ask)).toEqual({
+      do: 'create',
+      req: {
+        name: 'TOKEN',
+        note: '部署',
+        value: 'v',
+        device_ids: ['me'],
+        revision: 0,
+      },
+    });
+  });
+  it('types a value anew when it is on another device only', () => {
+    expect(requestSave(view({ has_value: false }), ask)).toMatchObject({
+      do: 'replace',
+      id: 'ev_1',
+      req: { note: '查数用', revision: 3, value: 'v' },
+    });
+  });
+  it('sends a value this computer has on to the task’s device', () => {
+    expect(
+      requestSave(view(), { ...ask, value: '', picked: ['a', 'box'] }),
+    ).toEqual({
+      do: 'update',
+      id: 'ev_1',
+      req: {
+        name: 'TOKEN',
+        note: '查数用',
+        value: '',
+        device_ids: ['a', 'box'],
+        revision: 3,
+      },
+    });
+  });
+  it('saves nothing when it is all there', () => {
+    expect(
+      requestSave(view(), { ...ask, value: '', picked: ['a'] }),
+    ).toBeNull();
+  });
+  it('wants a value when there is none here', () => {
+    expect(() => requestSave(undefined, { ...ask, value: ' ' })).toThrow('值');
+    expect(() =>
+      requestSave(view({ has_value: false }), { ...ask, value: '' }),
+    ).toThrow('值');
+  });
+});
+
+describe('waitForValue', () => {
+  const wait = vi.fn(async () => {});
+  it('returns once the device has it', async () => {
+    let n = 0;
+    const list = async () => ({
+      ok: true as const,
+      data: { vars: [view({ has_value: ++n > 2 })] },
+    });
+    expect(await waitForValue(list, 'TOKEN', wait, 5)).toBe(true);
+    expect(n).toBe(3);
+  });
+  it('gives up, also on a device that does not answer', async () => {
+    const list = async () => ({ ok: false as const });
+    expect(await waitForValue(list, 'TOKEN', wait, 3)).toBe(false);
+  });
+});
+
+it('recognises the agent asking for a variable', () => {
+  const ev = (tool: string): Event =>
+    ({
+      type: 'permission_request',
+      tool,
+      input: { name: 'A' },
+    }) as unknown as Event;
+  expect(asksForEnvVar(ev('mcp__rift__request_env'))).toBe(true);
+  expect(asksForEnvVar(ev('Bash'))).toBe(false);
+  expect(asksForEnvVar(undefined)).toBe(false);
+});

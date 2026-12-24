@@ -573,6 +573,12 @@ describe('approval card', () => {
     ]).toEqual(['网址', 'https://x']);
     expect(requestField('mcp__x')).toBe('参数');
     expect(requestDetail(req('mcp__x', { a: 1 }), '/w')).toBe('{\n  "a": 1\n}');
+    expect(
+      requestDetail(
+        req('mcp__rift__request_env', { name: 'TOKEN', note: '部署博客' }),
+        '/w',
+      ),
+    ).toBe('TOKEN：部署博客');
   });
 
   it('heads the card with what the agent wants to do', () => {
@@ -606,6 +612,9 @@ describe('approval card', () => {
       '想访问网络',
     ]);
     expect(permissionTitle('mcp__gh__search')).toBe('想使用 mcp__gh__search');
+    expect(permissionTitle('mcp__rift__request_env')).toBe(
+      'Agent 需要一个环境变量',
+    );
   });
 
   it('says how a request was settled by someone else', () => {

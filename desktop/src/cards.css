@@ -114,3 +114,143 @@
   margin-top: 8px;
   color: var(--color-ink-2);
 }
+
+/* Variables: the settings list, the value field, and what approval cards say of them (artboard env-vars). */
+.ev-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 14px 16px;
+}
+.ev-row + .ev-row {
+  border-top: 0.5px solid var(--color-separator);
+}
+.ev-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.ev-name {
+  font: 600 13.5px/20px var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.ev-note {
+  font: 400 13px/18px var(--font-sans);
+  color: var(--color-ink-2);
+  overflow-wrap: anywhere;
+}
+.ev-acts {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+.ev-ds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.ev-ds.none {
+  color: var(--color-error);
+}
+.ev-ds span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ev-ds em {
+  font-style: normal;
+  color: var(--color-ink-3);
+}
+.ev-ds .nd.wait {
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--color-border-strong);
+  background: transparent;
+}
+.ev-ds .nd.warn {
+  background: var(--color-attention);
+}
+.ev-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 56px 24px;
+  text-align: center;
+  font: 400 13px/20px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.ev-empty b {
+  font: 600 15px/20px var(--font-sans);
+  color: var(--color-ink);
+}
+.ev-empty > span {
+  max-width: 420px;
+}
+.pv-keybox .ev-value {
+  flex: 1;
+  min-width: 0;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: inherit;
+}
+.ev-value.hide {
+  -webkit-text-security: disc;
+}
+.pv-mrow.ev-pick {
+  height: 40px;
+  padding: 0 12px;
+}
+.ev-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ev-ask .form-err {
+  margin: 0;
+}
+.ev-why {
+  font: 400 13px/19px var(--font-sans);
+  color: var(--color-ink-2);
+  overflow-wrap: anywhere;
+}
+.ev-usesh {
+  margin-top: 12px;
+  font: 600 12px/16px var(--font-sans);
+  color: var(--color-ink-3);
+}
+.ev-uses {
+  margin-top: 8px;
+  border: 0.5px solid var(--color-separator);
+  border-radius: 8px;
+}
+.ev-uses > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 8px 10px;
+  font: 400 13px/18px var(--font-sans);
+  color: var(--color-ink-2);
+}
+.ev-uses > div + div {
+  border-top: 0.5px solid var(--color-separator);
+}
+.ev-uses b {
+  font: 600 12.5px/18px var(--font-mono);
+  color: var(--color-ink);
+}
+.ev-uses em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 12px;
+  color: var(--color-attention);
+}

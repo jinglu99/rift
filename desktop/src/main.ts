@@ -53,6 +53,7 @@ import type {
   ProbeProviderRequest,
   ProviderDeviceRoute,
   PutPortGrantRequest,
+  SaveEnvVarRequest,
   SaveProviderRequest,
   SendMessageRequest,
   Task,
@@ -383,6 +384,26 @@ app.whenReady().then(() => {
   ipcMain.handle('riftd:providers', (_e, device: string) =>
     call(routes.providers(device)),
   );
+  ipcMain.handle('riftd:env-vars', (_e, device: string) =>
+    call(routes.envVars(device)),
+  );
+  ipcMain.handle('riftd:create-env-var', (_e, req: SaveEnvVarRequest) =>
+    call(routes.createEnvVar(req)),
+  );
+  ipcMain.handle(
+    'riftd:update-env-var',
+    (_e, id: unknown, req: SaveEnvVarRequest) =>
+      call(routes.updateEnvVar(id, req)),
+  );
+  ipcMain.handle(
+    'riftd:replace-env-var',
+    (_e, id: unknown, req: SaveEnvVarRequest) =>
+      call(routes.replaceEnvVar(id, req)),
+  );
+  ipcMain.handle('riftd:delete-env-var', (_e, id: unknown, revision: unknown) =>
+    call(routes.deleteEnvVar(id, revision)),
+  );
+  ipcMain.handle('riftd:env-vars-sole', () => call(routes.envVarsSole()));
   ipcMain.handle('riftd:extensions', (_e, device: string) =>
     call(routes.extensions(device)),
   );

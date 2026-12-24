@@ -97,6 +97,15 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:test-agent-env', device, req),
   showInFolder: (path) => ipcRenderer.invoke('rift:show-in-folder', path),
   providers: (device) => ipcRenderer.invoke('riftd:providers', device),
+  envVars: (device) => ipcRenderer.invoke('riftd:env-vars', device),
+  createEnvVar: (req) => ipcRenderer.invoke('riftd:create-env-var', req),
+  updateEnvVar: (id, req) =>
+    ipcRenderer.invoke('riftd:update-env-var', id, req),
+  replaceEnvVar: (id, req) =>
+    ipcRenderer.invoke('riftd:replace-env-var', id, req),
+  deleteEnvVar: (id, revision) =>
+    ipcRenderer.invoke('riftd:delete-env-var', id, revision),
+  envVarsSole: () => ipcRenderer.invoke('riftd:env-vars-sole'),
   extensions: (device) => ipcRenderer.invoke('riftd:extensions', device),
   scanExtensions: (device) =>
     ipcRenderer.invoke('riftd:scan-extensions', device),

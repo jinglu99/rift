@@ -282,6 +282,14 @@ export function createWebRift(d: WebDeps): Rift {
         data: serverViews(pick.kept),
       };
     },
+    // Read through one of the account's devices; values are typed in on the desktop app only (decision 0160).
+    envVars: (device) =>
+      device ? call(routes.envVars(device)) : through((d) => routes.envVars(d)),
+    createEnvVar: async () => noLocal,
+    updateEnvVar: async () => noLocal,
+    replaceEnvVar: async () => noLocal,
+    deleteEnvVar: async () => noLocal,
+    envVarsSole: async () => noLocal,
     // The browser has no device of its own: each device's library is managed through the gateway.
     extensions: (device) => call(device ? routes.extensions(device) : null),
     scanExtensions: (device) =>

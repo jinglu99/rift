@@ -15,6 +15,7 @@ import type {
   ProviderDeviceRoute,
   PutPortGrantRequest,
   RemoveRepoRequest,
+  SaveEnvVarRequest,
   SaveProviderRequest,
   SendMessageRequest,
   TestAgentEnvRequest,
@@ -223,6 +224,19 @@ export const routes = {
     r('POST', devicePath(s(device), '/v1/providers/models'), req),
   testProvider: (device: unknown, req: ProbeProviderRequest) =>
     r('POST', devicePath(s(device), '/v1/providers/test'), req),
+  envVars: (device: unknown) => r('GET', devicePath(s(device), '/v1/env-vars')),
+  // Values are typed in on the device that keeps them, so every edit goes to this device's socket (decision 0160).
+  createEnvVar: (req: SaveEnvVarRequest) => r('POST', '/v1/env-vars', req),
+  updateEnvVar: (id: unknown, req: SaveEnvVarRequest) =>
+    r('PUT', `/v1/env-vars/${enc(id)}`, req),
+  replaceEnvVar: (id: unknown, req: SaveEnvVarRequest) =>
+    r('POST', `/v1/env-vars/${enc(id)}/replace`, req),
+  deleteEnvVar: (id: unknown, revision: unknown) =>
+    r(
+      'DELETE',
+      `/v1/env-vars/${enc(id)}?revision=${Math.trunc(Number(revision) || 0)}`,
+    ),
+  envVarsSole: () => r('GET', '/v1/env-vars-sole'),
   extensions: (device: unknown) => r('GET', ext(device, '')),
   scanExtensions: (device: unknown) => r('GET', ext(device, '/scan')),
   importExtensions: (device: unknown, list: unknown) =>

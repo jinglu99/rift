@@ -49,6 +49,10 @@ import type {
   ProviderTestResult,
   ProviderView,
   ProvidersView,
+  EnvVarsSole,
+  EnvVarsView,
+  EnvVarView,
+  SaveEnvVarRequest,
   SaveProviderRequest,
   SendMessageRequest,
   SideQuestion,
@@ -184,6 +188,13 @@ export type Rift = {
   showInFolder(path: string): Promise<void>;
   // Model providers as that device sees them; '' is this device.
   providers(device: string): Promise<Reply<ProvidersView>>;
+  // The account's variables as that device sees them, never a value; '' is this device. Edits are this device's own.
+  envVars(device: string): Promise<Reply<EnvVarsView>>;
+  createEnvVar(req: SaveEnvVarRequest): Promise<Reply<EnvVarView>>;
+  updateEnvVar(id: string, req: SaveEnvVarRequest): Promise<Reply<EnvVarView>>;
+  replaceEnvVar(id: string, req: SaveEnvVarRequest): Promise<Reply<EnvVarView>>;
+  deleteEnvVar(id: string, revision: number): Promise<Reply<unknown>>;
+  envVarsSole(): Promise<Reply<EnvVarsSole>>;
   // A device's skill and MCP library and its switch for the agents' own; '' is this device.
   extensions(device: string): Promise<Reply<ExtensionsResponse>>;
   scanExtensions(device: string): Promise<Reply<ScanExtensionsResponse>>;

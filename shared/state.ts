@@ -1,3 +1,4 @@
+import { asksForEnvVar, requestEnvTool } from './envvars';
 import { askTool, enterPlanTool, planTool } from './ask';
 import type { Connection, DeviceNotice } from './notice';
 import { rewoundText } from './rewind';
@@ -1128,6 +1129,8 @@ export function permissionTitle(tool: string): string {
     case 'Grep':
     case 'LS':
       return '想读取文件';
+    case requestEnvTool:
+      return 'Agent 需要一个环境变量';
     case 'WebFetch':
     case 'WebSearch':
       return '想访问网络';
@@ -1169,6 +1172,8 @@ export function requestDetail(ev: Event, workdir: string): string {
   if (ev.tool === 'Bash') return String(input.command ?? '');
   const p = input.file_path ?? input.notebook_path ?? input.path;
   if (typeof p === 'string') return relative(p, workdir);
+  if (asksForEnvVar(ev))
+    return [input.name, input.note].filter(Boolean).map(String).join('：');
   if (typeof input.url === 'string') return input.url;
   return JSON.stringify(input, null, 2);
 }
