@@ -13,6 +13,7 @@ import { recentRows } from '../../shared/recent';
 import { isUnseen, type Seen } from '../../shared/seen';
 import type { DeviceTask } from '../../shared/state';
 import type { Device } from '../../shared/types';
+import { UpdateBanner } from './AppUpdate';
 import { ConfirmDialog } from './ConfirmDialog';
 import { DeviceFilter } from './DeviceFilter';
 import { Icon } from './Icon';
@@ -456,6 +457,7 @@ export function Sidebar(props: {
         />
       )}
       <div className="side-foot">
+        <UpdateBanner />
         {(archivedCount > 0 || archived) && (
           <button
             className={`foot-row${archived ? ' on' : ''}`}

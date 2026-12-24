@@ -6,10 +6,12 @@ import {
   dialog,
   ipcMain,
   Notification,
+  powerMonitor,
   session,
   shell,
   type WebContents,
 } from 'electron';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import started from 'electron-squirrel-startup';
@@ -38,6 +40,7 @@ import { checkNote, electronNotifier, type Notifier } from './notifier';
 import { fileNotifier } from './filenotifier';
 import { variant } from './variant';
 import { ensureService, type ServiceState, systemDeps } from './service';
+import { Updater } from './updater';
 import type {
   AttachmentRef,
   CreateTaskRequest,
@@ -58,6 +61,7 @@ import type {
   SendMessageRequest,
   Task,
   TestAgentEnvRequest,
+  UpdateStatus,
   AddReposRequest,
   RemoveRepoRequest,
   UpdateProjectRequest,
@@ -187,31 +191,87 @@ const setService = (s: ServiceState) => {
   for (const w of BrowserWindow.getAllWindows())
     w.webContents.send('rift:service-state', s);
 };
+const serviceDeps = systemDeps({
+  bundled: app.isPackaged ? path.join(process.resourcesPath, 'riftd') : null,
+  appVersion: app.getVersion(),
+  info: () => riftdRequest<Info>('GET', routes.info().path),
+});
 const startService = () => {
   if (ensuring) return ensuring;
   setService({ state: 'starting' });
-  ensuring = ensureService({
-    ...systemDeps({
-      bundled: app.isPackaged
-        ? path.join(process.resourcesPath, 'riftd')
-        : null,
-      appVersion: app.getVersion(),
-      info: () => riftdRequest<Info>('GET', routes.info().path),
-    }),
-    onProgress: setService,
-  })
-    .then(setService)
+  ensuring = ensureService({ ...serviceDeps, onProgress: setService })
+    .then((s) => {
+      setService(s);
+      // This version is up, with its own riftd: the one before is not needed any more.
+      if (s.state === 'ready' && s.managed) void updater.cleanup().then(follow);
+    })
     .finally(() => {
       ensuring = null;
     });
   return ensuring;
 };
 
+// Only a packaged Mac app is replaced, and never one that was told to use another riftd (development, e2e).
+const updater = new Updater({
+  bundle:
+    app.isPackaged && process.platform === 'darwin' && !process.env.RIFTD_SOCKET
+      ? path.resolve(process.execPath, '../../..')
+      : null,
+  appId: variant.appId,
+  appVersion: app.getVersion(),
+  dir: path.join(app.getPath('home'), variant.dataDir, 'update'),
+  riftd: {
+    status: () => call(routes.update('')) as Promise<Reply<UpdateStatus>>,
+    check: () => call(routes.checkUpdate('')) as Promise<Reply<UpdateStatus>>,
+  },
+  run: (cmd, args) =>
+    new Promise((resolve, reject) =>
+      execFile(cmd, args, { timeout: 120_000 }, (err, stdout, stderr) =>
+        err
+          ? reject(new Error(`${err.message}\n${stderr}`))
+          : resolve(String(stdout)),
+      ),
+    ),
+  installService: async () =>
+    serviceDeps.runRiftd(['service', 'install'], await serviceDeps.loginPath()),
+  relaunch: () => {
+    app.relaunch();
+    app.exit(0);
+  },
+  onChange: (s) => {
+    for (const w of BrowserWindow.getAllWindows())
+      w.webContents.send('rift:app-update-state', s);
+  },
+});
+
+// follow keeps up with riftd, closely while something is on its way.
+let following: ReturnType<typeof setTimeout> | undefined;
+const follow = async () => {
+  clearTimeout(following);
+  await updater.poll();
+  const { state } = updater.status();
+  if (state === 'off') return;
+  const soon = state === 'checking' || state === 'downloading';
+  clearTimeout(following);
+  following = setTimeout(() => void follow(), soon ? 2_000 : 60_000);
+};
+
+// A new version goes in when the user quits. Holding up a shutdown for it would call the shutdown off.
+let leaving = false;
+app.on('before-quit', (e) => {
+  if (leaving || !updater.readyToQuit()) return;
+  e.preventDefault();
+  leaving = true;
+  for (const w of BrowserWindow.getAllWindows()) w.hide();
+  void updater.installOnQuit().finally(() => app.exit(0));
+});
+
 app.on('web-contents-created', (_e, wc) => {
   if (wc.getType() === 'webview') guardGuest(wc);
 });
 
 app.whenReady().then(() => {
+  powerMonitor.on('shutdown', () => (leaving = true));
   void startService();
   ipcMain.handle('rift:service', async () => {
     await ensuring;
@@ -262,6 +322,15 @@ app.whenReady().then(() => {
       call(routes.removePortGrant(device, port, user)),
   );
   ipcMain.handle('rift:app-version', () => app.getVersion());
+  ipcMain.handle('rift:app-update', () => updater.status());
+  ipcMain.handle('rift:app-update-check', async () => {
+    const s = await updater.check();
+    void follow();
+    return s;
+  });
+  ipcMain.handle('rift:app-update-install', (_e, force: unknown) =>
+    updater.install(force === true),
+  );
   ipcMain.handle('rift:copy', (_e, text: string) => {
     clipboard.writeText(String(text));
   });

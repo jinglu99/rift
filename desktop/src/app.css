@@ -567,6 +567,25 @@ button.sec:hover {
   padding: 8px 12px 12px;
   border-top: 0.5px solid var(--color-separator);
 }
+.up-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--color-fill);
+  font: 400 12px/16px var(--font-sans);
+  color: var(--color-ink);
+}
+.up-t {
+  flex: 1;
+  min-width: 0;
+}
+.up-e {
+  display: block;
+  color: var(--color-error);
+}
 .foot-row {
   display: flex;
   align-items: center;

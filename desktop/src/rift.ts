@@ -8,6 +8,7 @@ import type { Connection } from './stream';
 import type { DeleteOptions } from '../../shared/routes';
 import type { PanelCommand } from './panels/command';
 import type { ServiceState } from './service';
+import type { AppUpdate } from './updater';
 import type { TerminalEvent } from '../../shared/terminal';
 import type {
   AgentInstallState,
@@ -26,6 +27,7 @@ import type {
   Device,
   DeviceAgentEnv,
   DeviceSettings,
+  UpdateBusy,
   UpdateStatus,
   ReadDirs,
   Extension,
@@ -167,6 +169,13 @@ export type Rift = {
     device: string,
     change: DeviceSettings,
   ): Promise<Reply<DeviceSettings>>;
+  // This app's own updates; installing first answers with what it would cut off unless forced, and ends the app.
+  appUpdate(): Promise<AppUpdate>;
+  checkAppUpdate(): Promise<AppUpdate>;
+  installAppUpdate(
+    force: boolean,
+  ): Promise<{ busy?: UpdateBusy; error?: string }>;
+  onAppUpdate(cb: (s: AppUpdate) => void): () => void;
   // What that device knows of a newer riftd; checking and installing answer with how it stands then.
   update(device: string): Promise<Reply<UpdateStatus>>;
   checkUpdate(device: string): Promise<Reply<UpdateStatus>>;

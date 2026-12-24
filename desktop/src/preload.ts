@@ -83,6 +83,15 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:device-settings', device),
   setDeviceSettings: (device, settings) =>
     ipcRenderer.invoke('riftd:set-device-settings', device, settings),
+  appUpdate: () => ipcRenderer.invoke('rift:app-update'),
+  checkAppUpdate: () => ipcRenderer.invoke('rift:app-update-check'),
+  installAppUpdate: (force) =>
+    ipcRenderer.invoke('rift:app-update-install', force),
+  onAppUpdate: (cb) => {
+    const h = (_e: IpcRendererEvent, s: Parameters<typeof cb>[0]) => cb(s);
+    ipcRenderer.on('rift:app-update-state', h);
+    return () => ipcRenderer.off('rift:app-update-state', h);
+  },
   update: (device) => ipcRenderer.invoke('riftd:update', device),
   checkUpdate: (device) => ipcRenderer.invoke('riftd:check-update', device),
   installUpdate: (device) => ipcRenderer.invoke('riftd:install-update', device),

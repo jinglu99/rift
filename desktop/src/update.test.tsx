@@ -9,7 +9,9 @@ import {
   updateAction,
   updateText,
 } from '../../shared/update';
+import { AppVersionView, UpdateBannerView } from './AppUpdate';
 import { UpdateRows } from './UpdateBlock';
+import type { AppUpdate } from './updater';
 import { createWebRift } from './web/webrift';
 
 const u = (over: Partial<UpdateStatus>): UpdateStatus => ({
@@ -212,5 +214,61 @@ describe('the requests', () => {
       ['/web/api/v1/devices/n1/v1/update/check', 'POST'],
       ['/web/api/v1/devices/n1/v1/update/install', 'POST'],
     ]);
+  });
+});
+
+describe("this app's own update", () => {
+  const banner = (status: AppUpdate, error = '') =>
+    renderToStaticMarkup(
+      <UpdateBannerView status={status} error={error} onInstall={() => {}} />,
+    );
+  const about = (status: AppUpdate) =>
+    renderToStaticMarkup(
+      <AppVersionView
+        name="桌面端"
+        version="0.1.4"
+        status={status}
+        error=""
+        onInstall={() => {}}
+        onCheck={() => {}}
+        onPage={() => {}}
+      />,
+    );
+
+  it('is told of beside the tasks once it only takes a restart', () => {
+    expect(banner({ state: 'ready', latest: '0.1.5' })).toMatch(
+      /新版本 0\.1\.5 已准备好.*<button[^>]*>重启更新<\/button>/,
+    );
+    expect(banner({ state: 'ready', latest: '0.1.5' }, '没能换上')).toContain(
+      '没能换上',
+    );
+    const now = banner({ state: 'installing', latest: '0.1.5' });
+    expect(now).toContain('正在更新到 0.1.5');
+    expect(now).not.toContain('<button');
+    for (const state of [
+      'off',
+      'checking',
+      'current',
+      'downloading',
+      'failed',
+    ] as const)
+      expect(banner({ state })).toBe('');
+  });
+
+  it.each([
+    [{ state: 'off' }, '>0.1.4<', null],
+    [{ state: 'current' }, '0.1.4 · 已是最新', '检查更新'],
+    [{ state: 'ready', latest: '0.1.5' }, '0.1.5 已准备好', '重启更新'],
+    [{ state: 'failed', error: '不行' }, '0.1.4 · 不行', '重试'],
+    [
+      { state: 'failed', error: '先拖进去', manual: true },
+      '先拖进去',
+      '打开下载页',
+    ],
+  ] as const)('is in the settings: %j', (status, text, button) => {
+    const html = about(status);
+    expect(html).toContain(text);
+    if (button) expect(html).toContain(`>${button}</button>`);
+    else expect(html).not.toContain('<button');
   });
 });

@@ -257,6 +257,11 @@ export function createWebRift(d: WebDeps): Rift {
       call(device ? routes.deviceSettings(device) : null),
     setDeviceSettings: (device, settings) =>
       call(device ? routes.setDeviceSettings(device, settings) : null),
+    // The page is as new as the server that serves it.
+    appUpdate: async () => ({ state: 'off' }),
+    checkAppUpdate: async () => ({ state: 'off' }),
+    installAppUpdate: async () => ({}),
+    onAppUpdate: () => () => {},
     update: (device) => call(device ? routes.update(device) : null),
     checkUpdate: (device) => call(device ? routes.checkUpdate(device) : null),
     installUpdate: (device) =>

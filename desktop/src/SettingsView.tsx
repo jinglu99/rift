@@ -18,6 +18,7 @@ import { sendDesc, type SendKey, sendKeys } from './sendkey';
 import { Segmented, SettingRow } from './SettingRow';
 import { EnvVarPage, EnvVarsSection } from './EnvVars';
 import { Icon, type IconName } from './Icon';
+import { AppVersion } from './AppUpdate';
 import { type ProjectRef, ProjectSettings, ProjectsSection } from './Projects';
 import { ProviderEditorPage, ProvidersSection } from './Providers';
 import { PageHead } from './PageHead';
@@ -218,10 +219,7 @@ function AboutSection({ info }: { info: Info | null }) {
         </div>
       </div>
       <div className="grp">
-        <div className="gr">
-          {isWeb() ? '网页版' : '桌面端'}
-          <span className="v mono">{version}</span>
-        </div>
+        <AppVersion name={isWeb() ? '网页版' : '桌面端'} version={version} />
         {!isWeb() && (
           <div className="gr">
             本机后台服务
