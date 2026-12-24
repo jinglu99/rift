@@ -122,7 +122,7 @@
 | [0071](0071-model-providers-and-cross-machine-agent.md) | 模型供应商与跨机本地 Agent 的安全边界和分阶段路线（M4.6 → M5-A → M5-B） | 生效（第 2 条里的 6 位确认码被 0108 取代） |
 | [0072](0072-cross-user-agent-delegation.md) | 跨人组合的身份委托：发起人登记、服务端签发 5 分钟委托令牌（绑定发起人、执行设备公钥、Agent 设备），撤销随信任快照立即失效 | 生效 |
 | [0073](0073-model-provider-implementation.md) | 模型供应商的实现选择：订阅不入库、home 设备推导默认路由、乐观锁与严格解码、只支持 Claude Code 且只给设备主人、启动时剔除 OAuth、via 只传 ID、改动只走本机 | 部分被 0078、0083、0104、0107、0108、0110 取代 |
-| [0074](0074-e2e-lan-fallback.md) | e2e 同时在 Linux 和 macOS 上跑；macOS 分不到机器不阻塞开发分支和 dev，进 main 前必须通过，GitHub 分不到时用局域网测试 Mac 的队列；不用自托管 runner | 生效 |
+| [0074](0074-e2e-lan-fallback.md) | e2e 同时在 Linux 和 macOS 上跑；macOS 分不到机器不阻塞开发分支和 dev，进 main 前必须通过，GitHub 分不到时用局域网测试 Mac 的队列；不用自托管 runner | 生效（0164 修改：开发分支不跑 macOS e2e） |
 | [0075](0075-dev-test-builds.md) | 推送到 dev 后和 CI 同时打测试包（riftd/rift-server、Mac 桌面端、安卓测试版），发布到固定的 `dev-build` 预发布页；安卓测试版独立包名、用调试密钥签（部分取代 0026） | 部分被 0117 取代 |
 | [0076](0076-web-gateway.md) | 网页版由 rift-server 托管，服务端以隐藏的网页网关替浏览器连设备（经网页版的内容服务端可见），网页登录不进“我的设备”，只和本机有关的功能不做 | 生效 |
 | [0077](0077-web-implementation.md) | 网页版的实现选择：网关密钥只在内存、进程内中转拨号、会话 Cookie 防跨站、网页随二进制 embed、界面同一份代码靠 `platform` 区分 | 生效（“模型供应商：网页上只显示说明、不能查看或修改”已被 0103、0110 取代） |
@@ -139,7 +139,7 @@
 | [0088](0088-web-cookie-lan-http.md) | 网页版会话 Cookie 在明文 HTTP 访问回环、私有网段（10/8、172.16/12、192.168/16、fc00::/7）和 tailnet（100.64/10）地址时不设 `Secure`；公网 IP、域名、HTTPS、反向代理仍然 `Secure`（负责人确认） | 生效 |
 | [0089](0089-thinking-display.md) | 对话页显示“思考中”和可折叠的思考原文（新增 `thinking_delta` / `thinking` 事件，官方模型无原文只有状态）；桌面端步骤可在右侧栏看详情，终止和转到后台改为图标按钮 | 生效 |
 | [0090](0090-agent-profiles.md) | Agent 配置：设置里管理“Agent + 额度 + 模型 + 默认推理强度”，跟账号同步；输入框只有一个配置选择器，菜单里可改本次推理强度；Claude Code 传 `--effort`、运行中用 `apply_flag_settings`（部分取代 0082） | 已被 0123 取代 |
-| [0091](0091-ci-on-latest-dev.md) | `make e2e-ci` 推送前检查当前提交是否包含最新 `origin/dev`，不包含就列出新提交并停下，不自动变基，`STALE=1` 绕过；快进推 dev 前 dev 又动了，变基无冲突就直接推、靠 dev 上的 CI 兜底，有冲突解完重跑完整 CI；dev 上 CI 失败由触发的推送者在开发分支上修（负责人 2026-12-16 确认） | 生效 |
+| [0091](0091-ci-on-latest-dev.md) | `make e2e-ci` 推送前检查当前提交是否包含最新 `origin/dev`，不包含就列出新提交并停下，不自动变基，`STALE=1` 绕过；快进推 dev 前 dev 又动了，变基无冲突就直接推、靠 dev 上的 CI 兜底，有冲突解完重跑完整 CI；dev 上 CI 失败由触发的推送者在开发分支上修（负责人 2026-12-16 确认） | 生效（0164 补充） |
 | [0092](0092-token-refused-logs-out.md) | 服务端拒绝给设备签发身份令牌（401，例如没有设备公钥的旧记录）时，riftd 通知服务端移除这条记录、清掉本机凭证并显示登录页，不再显示“已登录”却谁都连不上；服务端出错或连不上不退出 | 生效 |
 | [0093](0093-stream-skips-raw.md) | `/v1/events` 重放和实时推送都不发 `raw` 事件（仍保存，`GET /v1/tasks/{id}/events` 照常返回）；Claude Code 的 `system/thinking_tokens` 解析时直接丢弃，不再保存 | 生效 |
 | [0094](0094-server-download-by-release-tag.md) | rift-server 生成的安装命令按构建时的发布标签（`RELEASE_TAG`，默认 `dev-build`，正式版流水线传 `v<版本>`）选下载地址，不再按版本号拼，dev 版服务端不会再指向旧正式版（部分取代 0020） | 生效 |
@@ -211,3 +211,4 @@
 | [0161](0161-desktop-recent-and-waiting-card.md) | 桌面端左侧栏：“等你处理”里直接批准或拒绝；最近和置顶合成一段按时间排；项目组里始终是全部任务（修改 0130，扩展 0149） | 生效 |
 | [0162](0162-background-running-in-lists.md) | 一轮结束后后台还有命令或子 agent 在跑，列表转圈并写“后台运行中”；任务加 `background_running` 字段，状态仍是 `idle`（补充 0038、0130） | 生效 |
 | [0163](0163-lazy-history-window.md) | 大对话分页懒加载：`/events` 支持 `before` 取最新/更早一页，打开只拉最近 100 条可见事件、向上滚动加载更早；搜索/审批/审查按需补页；分叉事件带 `forked_turns`；`protocol.Version` 4（负责人 2026-12-24 确认，部分取代 0095、0135） | 生效 |
+| [0164](0164-make-land.md) | `make land` 自动变基并推送到 `dev`，只推通过了 `make e2e-ci` 的改动（按改动内容的哈希认，变基后仍有效）；`make e2e-ci` 不再重复触发 CI；开发分支不跑 macOS e2e（补充 0091，修改 0074；负责人 2026-12-24 确认） | 生效 |

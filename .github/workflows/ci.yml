@@ -50,7 +50,8 @@ jobs:
       - run: make mobile-check
 
   # Packaged app + real riftd + fake agents (decision 0074): Linux must pass; the macOS job often waits
-  # for a runner, so scripts/ci-watch.sh only requires it on the way into main.
+  # for a runner, so scripts/ci-watch.sh only requires it on the way into main, and no branch but dev and
+  # main runs it (decision 0164).
   e2e-linux:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -78,6 +79,7 @@ jobs:
           retention-days: 7
 
   e2e-macos:
+    if: ${{ !startsWith(github.ref, 'refs/heads/') || github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' }}
     runs-on: macos-latest
     timeout-minutes: 30
     steps:

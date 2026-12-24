@@ -9,7 +9,7 @@ import (
 )
 
 // e2eCIRepo is a throwaway clone whose origin is a local bare repo with a dev branch, set up to run
-// scripts/e2e-ci.sh against a stub gh and a stub ci-watch.sh.
+// scripts/e2e-ci.sh and scripts/land.sh against a stub gh and a stub ci-watch.sh.
 type e2eCIRepo struct {
 	t       *testing.T
 	root    string
@@ -42,13 +42,16 @@ func newE2ECIRepo(t *testing.T) *e2eCIRepo {
 		"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com",
 	)
 
-	src, err := os.ReadFile("../../scripts/e2e-ci.sh")
-	if err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"e2e-ci.sh", "land.sh", "ci-change.sh"} {
+		src, err := os.ReadFile(filepath.Join("../../scripts", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeExec(t, filepath.Join(r.scripts, name), string(src))
 	}
-	writeExec(t, filepath.Join(r.scripts, "e2e-ci.sh"), string(src))
-	writeExec(t, filepath.Join(r.scripts, "ci-watch.sh"), "#!/bin/sh\necho \"watch $1 $2\"\n")
-	writeExec(t, filepath.Join(bin, "gh"), "#!/bin/sh\nexit 0\n")
+	writeExec(t, filepath.Join(r.scripts, "ci-watch.sh"), "#!/bin/sh\necho \"watch $1 $2\"\nexit ${STUB_CI_EXIT:-0}\n")
+	writeExec(t, filepath.Join(bin, "gh"), stubGH)
+	r.env = append(r.env, "STUB_GH_LOG="+filepath.Join(root, "gh.log"), "RIFT_CI_POLL=0.02", "RIFT_CI_PUSH_WAIT=1")
 
 	r.git(root, "init", "-q", "--bare", r.origin)
 	// Records every ref pushed to origin, so a run that was stopped can be shown to have pushed nothing.
@@ -61,6 +64,15 @@ func newE2ECIRepo(t *testing.T) *e2eCIRepo {
 	r.commit(r.work, "feature work")
 	return r
 }
+
+// stubGH logs its calls; STUB_GH_RUN is the run every list finds and STUB_GH_JOBS the jobs of that run.
+const stubGH = `#!/bin/sh
+echo "$*" >> "$STUB_GH_LOG"
+case "$1 $2" in
+"run list") echo "$STUB_GH_RUN" ;;
+"run view") echo "$STUB_GH_JOBS" ;;
+esac
+`
 
 func writeExec(t *testing.T, path, body string) {
 	t.Helper()
@@ -86,6 +98,25 @@ func (r *e2eCIRepo) commit(dir, msg string) {
 	r.git(dir, "commit", "-q", "--allow-empty", "-m", msg)
 }
 
+func (r *e2eCIRepo) write(dir, file, body string) {
+	r.t.Helper()
+	path := filepath.Join(dir, file)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		r.t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// commitFile commits body as the content of file.
+func (r *e2eCIRepo) commitFile(dir, file, body string) {
+	r.t.Helper()
+	r.write(dir, file, body)
+	r.git(dir, "add", "-A")
+	r.git(dir, "commit", "-q", "-m", "change "+file)
+}
+
 // advanceDev pushes a commit to origin's dev from another clone, as a parallel task would.
 func (r *e2eCIRepo) advanceDev(msg string) {
 	r.t.Helper()
@@ -97,7 +128,12 @@ func (r *e2eCIRepo) advanceDev(msg string) {
 
 func (r *e2eCIRepo) run(extraEnv ...string) (string, error) {
 	r.t.Helper()
-	cmd := exec.Command(filepath.Join(r.scripts, "e2e-ci.sh"))
+	return r.script("e2e-ci.sh", extraEnv...)
+}
+
+func (r *e2eCIRepo) script(name string, extraEnv ...string) (string, error) {
+	r.t.Helper()
+	cmd := exec.Command(filepath.Join(r.scripts, name))
 	cmd.Dir = r.work
 	cmd.Env = append(append([]string{}, r.env...), extraEnv...)
 	out, err := cmd.CombinedOutput()
@@ -160,6 +196,37 @@ func TestE2ECIScriptChecksDevBase(t *testing.T) {
 			}
 			if left := r.git(r.work, "ls-remote", "origin", "refs/heads/ci-e2e/*"); left != "" {
 				t.Errorf("temporary branch not deleted: %s", left)
+			}
+		})
+	}
+}
+
+// GitHub starts a run by itself when the push brings code it has not seen; a second one started by hand would
+// only compete with it for machines (decision 0164).
+func TestE2ECIScriptStartsARunOnlyWhenThePushStartedNone(t *testing.T) {
+	tests := []struct {
+		name         string
+		uncommitted  bool
+		pushRun      string
+		wantDispatch bool
+	}{
+		{name: "everything committed, the push started a run", pushRun: "501"},
+		{name: "everything committed, the push started none", wantDispatch: true},
+		{name: "the snapshot itself changes code", uncommitted: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newE2ECIRepo(t)
+			if tt.uncommitted {
+				r.write(r.work, "code.txt", "x\n")
+			}
+			out, err := r.run("STUB_GH_RUN=" + tt.pushRun)
+			if err != nil {
+				t.Fatalf("e2e-ci: %v\n%s", err, out)
+			}
+			log, _ := os.ReadFile(filepath.Join(r.root, "gh.log"))
+			if got := strings.Contains(string(log), "workflow run ci.yml"); got != tt.wantDispatch {
+				t.Errorf("started a run by hand = %v, want %v. gh calls:\n%s", got, tt.wantDispatch, log)
 			}
 		})
 	}

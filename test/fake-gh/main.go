@@ -4,7 +4,8 @@
 // FAKE_GH_RUNS names a JSON file of the CI runs so far: [{"id": 501, "commit": "<sha>", "branch": "dev",
 // "conclusion": "success"}]. A run without a conclusion is still running; one with a conclusion has ci.yml's five
 // jobs, each ending the way the run did. "cancelling": true is a run GitHub is cancelling: its jobs have ended
-// cancelled and the run has no conclusion yet. The file is read on every call, so a test can add or cancel runs
+// cancelled and the run has no conclusion yet. "mac_skipped": true is a run whose e2e-macos the workflow left out,
+// as on every branch but dev and main (decision 0164). The file is read on every call, so a test can add or cancel runs
 // while the script runs, and each call is appended to FAKE_GH_LOG when it is set.
 //
 // Only the calls ci-watch.sh makes are answered. Another call, or another jq expression, is an error: the script
@@ -52,6 +53,7 @@ type run struct {
 	Branch     string `json:"branch"`
 	Conclusion string `json:"conclusion"`
 	Cancelling bool   `json:"cancelling"`
+	MacSkipped bool   `json:"mac_skipped"`
 }
 
 func main() {
@@ -198,6 +200,10 @@ func view(words []string, flags map[string]string) error {
 			status, end, steps = "in_progress", "-", 1
 		}
 		for _, name := range ciJobs {
+			if name == "e2e-macos" && r.MacSkipped {
+				fmt.Println(name, "completed skipped 0")
+				continue
+			}
 			fmt.Printf("%s %s %s %d\n", name, status, end, steps)
 		}
 	case len(words) == 2 && len(flags) == 1:

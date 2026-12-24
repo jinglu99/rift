@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Waits for the CI run of <branch> at <commit> and reports it (decision 0074). Every job must pass except
-# e2e-macos: it counts only if GitHub gives it a Mac before the rest finish. With RIFT_CI_FULL=1 (the gate
-# into main) e2e-macos is required too; if GitHub cannot get a Mac (queued past RIFT_E2E_QUEUE_MINUTES,
-# default 15, or dropped unstarted) it runs on the LAN test Mac's queue instead.
+# e2e-macos: only dev and main run it (decision 0164), and it counts only if GitHub gives it a Mac before the rest
+# finish. With RIFT_CI_FULL=1 (the gate into main) e2e-macos is required too; if GitHub cannot get a Mac (queued past
+# RIFT_E2E_QUEUE_MINUTES, default 15, or dropped unstarted) it runs on the LAN test Mac's queue instead.
 # RIFT_CI_POLL is the seconds between two looks for the run (default 5; a run in progress is looked at every six)
 # and RIFT_CI_WAIT how long to keep looking for it (default 300). The tests shorten both.
 set -euo pipefail
@@ -182,6 +182,8 @@ if [ -n "$lan_status" ]; then
   tail -40 "$lan_log"
   echo "  macOS e2e 由局域网测试 Mac 代跑：$([ "$lan_status" = 0 ] && echo 通过 || echo 失败)"
   [ "$lan_status" = 0 ] || failed=1
+elif [ "$mac_conclusion" = skipped ]; then
+  echo "  开发分支不跑 macOS e2e（推到 dev 后跑）"
 elif [ -n "$mac_skipped" ]; then
   echo "  macOS e2e 没分到机器，未跑（不阻塞；进 main 前用 make ci-watch BRANCH=dev FULL=1 补跑）"
 elif [ "$mac_conclusion" != success ]; then

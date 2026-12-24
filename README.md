@@ -22,6 +22,7 @@
 make setup        # 安装桌面端和手机端依赖（setup-desktop / setup-mobile 只装一端）
 make check        # 格式、静态检查、单测和集成测试、类型检查
 make e2e-ci       # 把当前工作区推到临时分支，在 GitHub Actions 上跑 check 和 e2e（e2e 不在本机跑）
+make land         # CI 通过后变基到最新的 dev 并推上去
 make dev-riftd    # 本机启动 riftd（本地 socket + 127.0.0.1:17443 调试端口）
 make dev-desktop  # 启动桌面端（需要先启动 riftd）
 make dev-mobile   # 启动 Expo 开发服务器

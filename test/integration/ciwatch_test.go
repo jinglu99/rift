@@ -137,6 +137,7 @@ type ciRun struct {
 	Branch     string `json:"branch"`
 	Conclusion string `json:"conclusion"`
 	Cancelling bool   `json:"cancelling,omitempty"`
+	MacSkipped bool   `json:"mac_skipped,omitempty"`
 }
 
 // runSpec names a run by the commit it ran on, counted from the first commit.
@@ -146,6 +147,7 @@ type runSpec struct {
 	branch     string
 	conclusion string
 	cancelling bool
+	macSkipped bool
 }
 
 // passed is a run that ended well.
@@ -158,7 +160,7 @@ func (r *ciWatchRepo) setRuns(specs ...runSpec) {
 	runs := make([]ciRun, 0, len(specs))
 	for _, s := range specs {
 		runs = append(runs, ciRun{ID: s.id, Commit: r.shas[s.commit-1], Branch: s.branch, Conclusion: s.conclusion,
-			Cancelling: s.cancelling})
+			Cancelling: s.cancelling, MacSkipped: s.macSkipped})
 	}
 	b, err := json.Marshal(runs)
 	if err != nil {
@@ -406,5 +408,19 @@ func TestCiWatchExactWaitsForTheTipItself(t *testing.T) {
 				t.Errorf("want the earlier commit's run refused, err=%v:\n%s", err, out)
 			}
 		})
+	}
+}
+
+// Only dev and main run e2e-macos (decision 0164): elsewhere GitHub reports it as skipped, which holds nothing up.
+func TestCiWatchPassesWithoutMacOSWhereItIsNotRun(t *testing.T) {
+	r := newCiWatchRepo(t, buildFakeGH(t))
+	r.push("c")
+	r.setRuns(runSpec{id: 401, commit: 1, branch: "dev", conclusion: "success", macSkipped: true})
+	out, err := r.start().finish()
+	if err != nil {
+		t.Fatalf("ci-watch: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "开发分支不跑 macOS e2e") || strings.Contains(out, "没分到机器") {
+		t.Errorf("want macOS e2e reported as left out, not as short of a machine:\n%s", out)
 	}
 }
