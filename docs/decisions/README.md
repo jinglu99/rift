@@ -122,7 +122,7 @@
 | [0071](0071-model-providers-and-cross-machine-agent.md) | 模型供应商与跨机本地 Agent 的安全边界和分阶段路线（M4.6 → M5-A → M5-B） | 生效（第 2 条里的 6 位确认码被 0108 取代） |
 | [0072](0072-cross-user-agent-delegation.md) | 跨人组合的身份委托：发起人登记、服务端签发 5 分钟委托令牌（绑定发起人、执行设备公钥、Agent 设备），撤销随信任快照立即失效 | 生效 |
 | [0073](0073-model-provider-implementation.md) | 模型供应商的实现选择：订阅不入库、home 设备推导默认路由、乐观锁与严格解码、只支持 Claude Code 且只给设备主人、启动时剔除 OAuth、via 只传 ID、改动只走本机 | 部分被 0078、0083、0104、0107、0108、0110 取代 |
-| [0074](0074-e2e-lan-fallback.md) | e2e 同时在 Linux 和 macOS 上跑；macOS 分不到机器不阻塞开发分支和 dev，进 main 前必须通过，GitHub 分不到时用局域网测试 Mac 的队列；不用自托管 runner | 生效（0164 修改：开发分支不跑 macOS e2e） |
+| [0074](0074-e2e-lan-fallback.md) | e2e 同时在 Linux 和 macOS 上跑；macOS 分不到机器不阻塞开发分支和 dev，进 main 前必须通过，GitHub 分不到时用局域网测试 Mac 的队列；不用自托管 runner | 生效（0164、0173 修改） |
 | [0075](0075-dev-test-builds.md) | 推送到 dev 后和 CI 同时打测试包（riftd/rift-server、Mac 桌面端、安卓测试版），发布到固定的 `dev-build` 预发布页；安卓测试版独立包名、用调试密钥签（部分取代 0026） | 部分被 0117 取代 |
 | [0076](0076-web-gateway.md) | 网页版由 rift-server 托管，服务端以隐藏的网页网关替浏览器连设备（经网页版的内容服务端可见），网页登录不进“我的设备”，只和本机有关的功能不做 | 生效 |
 | [0077](0077-web-implementation.md) | 网页版的实现选择：网关密钥只在内存、进程内中转拨号、会话 Cookie 防跨站、网页随二进制 embed、界面同一份代码靠 `platform` 区分 | 生效（“模型供应商：网页上只显示说明、不能查看或修改”已被 0103、0110 取代） |
@@ -219,3 +219,4 @@
 | [0170](0170-phone-pinned-by-time.md) | 手机端首页上方只叫“最近”，置顶的一起按时间排、不会被折起来，规则和桌面端共用（修改 0149） | 生效 |
 | [0171](0171-signed-releases.md) | 正式 Release 传齐并签名后才公开，客户端只认 Ed25519 签名的 `update.json` | 生效 |
 | [0172](0172-how-devices-update.md) | 各端怎么自动更新：riftd 空闲时自动更新（可改成手动），Mac 应用自己替换、不买苹果账号，安卓点一下安装 | 生效 |
+| [0173](0173-keep-dev-runs-under-way.md) | `dev` 有新推送时只取消开始不到 2 分钟的旧 CI，更早开始的和新的一轮同时跑完；其他分支照旧立即取消（修改 0074；负责人 2026-12-24 提出） | 生效 |

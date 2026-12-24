@@ -1,0 +1,33 @@
+name: dev-ci-cancel
+
+# A push to dev cancels the CI runs of older pushes that started less than two minutes ago; one that got further
+# goes on beside the new run, so it can still tell which push broke dev (decision 0173). GitHub's concurrency
+# setting cannot look at how long a run has been going. Not a job of ci.yml, whose jobs scripts/ci-watch.sh all
+# requires to pass. paths-ignore is that of ci.yml: a push that starts no CI must not cancel any.
+on:
+  push:
+    branches: [dev]
+    paths-ignore: ['docs/**', 'design/**', '**/*.md']
+
+permissions:
+  actions: write
+
+jobs:
+  cancel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # Run ids only grow: a smaller one belongs to an older push, however late this job gets its machine.
+      - run: |
+          gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?branch=dev&event=push&per_page=20" --jq '
+            .workflow_runs[]
+            | select(.status != "completed" and .id < (env.GITHUB_RUN_ID | tonumber) and .head_sha != env.GITHUB_SHA)
+            | select(now - (.run_started_at | fromdate) < 120)
+            | .id' |
+            while read -r id; do
+              echo "取消 $id"
+              gh run cancel "$id" || true
+            done

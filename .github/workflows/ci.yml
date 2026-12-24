@@ -7,9 +7,10 @@ on:
     paths-ignore: ['docs/**', 'design/**', '**/*.md']
   workflow_dispatch:
 
-# A newer push to the same branch makes the older run pointless.
+# A newer push to the same branch makes the older run pointless. Not on dev, where every push has a group of its own
+# and dev-ci-cancel.yml cancels only the runs that have just started (decision 0173).
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref == 'refs/heads/dev' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
