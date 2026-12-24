@@ -38,8 +38,8 @@ Rift 让用户在任何地方使用自己所有的设备和 Agent：每台设备
 | `internal/portmap` | 在其他设备上打开本机网页：执行侧只连回环地址，发起侧在本机监听并按连接转发；riftd 和手机节点共用（决策 0167） |
 | `internal/devicesettings` | 本机的设备设置（是否加载宿主机的技能和 MCP、按供应商是否替其他设备转发、是否允许从其他设备打开终端和本机网页），存 `device-settings.json`，修改只改发来的字段（决策 0116） |
 | `internal/devicesettings` | 本机的设备设置（是否加载宿主机的技能和 MCP、按供应商是否替其他设备转发、是否允许从其他设备打开终端），存 `device-settings.json`，修改只改发来的字段（决策 0116） |
-| `internal/envvars` | 环境变量：名字规则、本机保存的值、按勾选的设备在设备之间送达（决策 0162） |
-| `internal/envrun` | `rift-env`：按需取值运行一条命令并给输出打码，也用来保存已有的凭证（决策 0162） |
+| `internal/envvars` | 环境变量：名字规则、本机保存的值、按勾选的设备在设备之间送达（决策 0167） |
+| `internal/envrun` | `rift-env`：按需取值运行一条命令并给输出打码，也用来保存已有的凭证（决策 0167） |
 | `internal/deviceaddr` | 设备上报的自己的地址：tailnet 地址在前，然后是各网卡和 VPN 的 IPv4 地址（决策 0121） |
 | `internal/auth` | 判断请求来自谁：本地连接 = 设备主人；远程 = 双向 TLS 设备公钥 + 身份令牌 + 信任快照（走 tailnet 时额外检查标签） |
 | `internal/peerlink` | 设备 Ed25519 密钥、双向 TLS 1.3 加固与公钥固定、tsnet / 中转选路拨号、监听合并（决策 0048、0051） |

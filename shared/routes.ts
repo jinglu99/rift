@@ -225,7 +225,7 @@ export const routes = {
   testProvider: (device: unknown, req: ProbeProviderRequest) =>
     r('POST', devicePath(s(device), '/v1/providers/test'), req),
   envVars: (device: unknown) => r('GET', devicePath(s(device), '/v1/env-vars')),
-  // Values are typed in on the device that keeps them, so every edit goes to this device's socket (decision 0162).
+  // Values are typed in on the device that keeps them, so every edit goes to this device's socket (decision 0167).
   createEnvVar: (req: SaveEnvVarRequest) => r('POST', '/v1/env-vars', req),
   updateEnvVar: (id: unknown, req: SaveEnvVarRequest) =>
     r('PUT', `/v1/env-vars/${enc(id)}`, req),

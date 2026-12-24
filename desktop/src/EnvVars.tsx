@@ -78,7 +78,7 @@ function DeviceStates({ v, rows }: { v: EnvVarView; rows: EnvDevice[] }) {
 }
 
 // EnvVarsSection is the list page. The web shows the same list and changes nothing: values are typed in on the device
-// that keeps them (decision 0162).
+// that keeps them (decision 0167).
 export function EnvVarsSection(props: {
   devices: Device[];
   onOpen: (id: string) => void;

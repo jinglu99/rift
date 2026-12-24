@@ -86,7 +86,7 @@ export type ProviderKeyPush = {
   base_url: string;
 };
 
-// What rift-server keeps about a variable: never its value (decision 0162).
+// What rift-server keeps about a variable: never its value (decision 0167).
 export type EnvVarMeta = {
   id: string;
   name: string;
@@ -434,7 +434,7 @@ export type Event = {
   reason?: ResolveReason;
   suggested_prefix?: string;
   suggested_read_dir?: string;
-  // permission_request to run a command that uses variables of the account (decision 0162).
+  // permission_request to run a command that uses variables of the account (decision 0167).
   env_vars?: EnvVarRef[];
   // permission_request to run a command that saves variables; has_value means it replaces the value here.
   env_saves?: EnvVarRef[];

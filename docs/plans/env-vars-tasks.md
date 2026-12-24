@@ -21,7 +21,7 @@
 - `protocol.Version` 不变；`shared/types.ts` 和 `internal/protocol` 同步改。
 - 界面文案用中文，用词“设备”，不说“节点”；不能写成“Agent 看不到凭证”。
 - 每个提交前 `make check` 通过；e2e 只用 `make e2e-ci`。新测试都要亲眼看到失败过。
-- 决策编号 0162（开工时再确认没被占用）。
+- 决策编号 0167（开工时再确认没被占用）。
 
 ## Review Focus
 
@@ -352,7 +352,7 @@ const ListEnv = "mcp__rift__list_env" // internal/policy，自动放行
 
 ### Task 11: 文档、真实验证、合入
 
-- [ ] **Step 1:** 写 `docs/decisions/0162-env-vars.md`（重要，负责人 2026-12-24 确认）并登记；更新方案第 7 节列出的文档和 `AGENTS.md` 目录表；画板并入 `design-overview`，`check` 通过。
+- [ ] **Step 1:** 写 `docs/decisions/0167-env-vars.md`（重要，负责人 2026-12-24 确认）并登记；更新方案第 7 节列出的文档和 `AGENTS.md` 目录表；画板并入 `design-overview`，`check` 通过。
 - [ ] **Step 2:** 真实 Claude Code 跑一次方案第 1 节的演示，用假凭证；能用 agy 时也跑一次。结果写进回复，没跑的明说。
 - [ ] **Step 3:** 变基到最新 `origin/dev`，`make check`、`make e2e-ci`，贴结果。
 - [ ] **Step 4:** 推送 `dev` 和之后进 `main` 按 `AGENTS.md`“分支与集成”，进 `main` 前要负责人确认。rift-server 要先于各设备更新，升级和重启由负责人执行，我准备命令。

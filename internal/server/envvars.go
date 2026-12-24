@@ -19,7 +19,7 @@ var (
 	ErrEnvVarConflict = &Error{http.StatusConflict, "这个环境变量刚在另一台设备上改过，收到最新内容后请重试"}
 )
 
-// EnvVars lists the caller's account variables; values are never stored here (decision 0162).
+// EnvVars lists the caller's account variables; values are never stored here (decision 0167).
 func (s *Server) EnvVars(ctx context.Context, cred string) (protocol.EnvVarsResponse, error) {
 	out := protocol.EnvVarsResponse{Vars: []protocol.EnvVarMeta{}}
 	c, err := s.authenticate(ctx, cred)

@@ -282,7 +282,7 @@ export function createWebRift(d: WebDeps): Rift {
         data: serverViews(pick.kept),
       };
     },
-    // Read through one of the account's devices; values are typed in on the desktop app only (decision 0162).
+    // Read through one of the account's devices; values are typed in on the desktop app only (decision 0167).
     envVars: (device) =>
       device ? call(routes.envVars(device)) : through((d) => routes.envVars(d)),
     createEnvVar: async () => noLocal,
