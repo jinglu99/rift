@@ -1,3 +1,4 @@
+import { saveMark, saveNote } from '@shared/envvars';
 import type { EnvVarRef, Event } from '@shared/types';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -64,11 +65,8 @@ export function EnvOnCard({ ev }: { ev: Event }) {
       {!!ev.env_saves?.length && (
         <Vars
           title="会把结果保存成环境变量，值不会进入对话"
-          vars={ev.env_saves.map((v) => ({
-            ...v,
-            note: v.note || (v.has_value ? '' : '新变量，只保存在这台设备'),
-          }))}
-          mark={(v) => (v.has_value ? '会替换现有的值' : '')}
+          vars={ev.env_saves.map((v) => ({ ...v, note: saveNote(v) }))}
+          mark={saveMark}
         />
       )}
     </>

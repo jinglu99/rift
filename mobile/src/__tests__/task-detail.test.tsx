@@ -484,7 +484,7 @@ describe('approval card', () => {
         ],
         env_saves: [
           { name: 'NEW', has_value: false },
-          { name: 'OLD', note: '旧的', has_value: true },
+          { name: 'OLD', note: '旧的', has_value: true, sends_to: ['Astra'] },
         ],
       },
     );
@@ -497,7 +497,7 @@ describe('approval card', () => {
       screen.getByText('会把结果保存成环境变量，值不会进入对话'),
     ).toBeOnTheScreen();
     expect(screen.getByText('新变量，只保存在这台设备')).toBeOnTheScreen();
-    expect(screen.getAllByText('会替换现有的值')).toHaveLength(1);
+    expect(screen.getAllByText('会替换现有的值，并送到 Astra')).toHaveLength(1);
   });
 
   it('says nothing of variables for other commands', async () => {

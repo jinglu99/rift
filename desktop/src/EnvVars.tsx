@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  canEdit,
   checkEnvName,
   deviceStateText,
   type EnvDevice,
@@ -10,6 +11,8 @@ import {
   nobodyHolds,
   pickedByDefault,
   requestSave,
+  saveMark,
+  saveNote,
   waitForValue,
 } from '../../shared/envvars';
 import type {
@@ -138,6 +141,11 @@ export function EnvVarsSection(props: {
                 <div className="ev-name">{v.var.name}</div>
                 {v.var.note && <div className="ev-note">{v.var.note}</div>}
                 <DeviceStates v={v} rows={rows} />
+                {v.behind && (
+                  <div className="ev-old">
+                    这台电脑上还是旧的值，正在等别的设备送来最新的
+                  </div>
+                )}
               </div>
               {!web && (
                 <div className="ev-acts">
@@ -145,7 +153,7 @@ export function EnvVarsSection(props: {
                     className="btn ghost"
                     onClick={() => props.onOpen(v.var.id)}
                   >
-                    {v.has_value ? '编辑' : '重新填写'}
+                    {canEdit(v) ? '编辑' : '重新填写'}
                   </button>
                   <button
                     className="btn ghost"
@@ -260,7 +268,7 @@ function DevicePicks(props: {
   );
 }
 
-// EnvVarPage adds a variable (id 'new'), edits one whose value is here, or takes a new value for one that is elsewhere.
+// EnvVarPage adds a variable (id 'new'), edits one whose latest value is here, or takes a new value for any other.
 export function EnvVarPage(props: {
   id: string;
   devices: Device[];
@@ -269,24 +277,48 @@ export function EnvVarPage(props: {
 }) {
   const [list, setList] = useState<EnvVarsView | null>(null);
   const [error, setError] = useState('');
+  // The typed value and why it was not saved outlive the form, which starts over when the variable turns out changed.
+  const [value, setValue] = useState('');
+  const [problem, setProblem] = useState('');
   const { id, onTitle } = props;
-  useEffect(() => {
-    void window.rift.envVars('').then((r) => {
-      if (r.ok) setList(r.data);
-      else setError(r.error);
-    });
+  const load = useCallback(async () => {
+    const r = await window.rift.envVars('');
+    if (r.ok) setList(r.data);
+    else setError(r.error);
+    return r.ok ? r.data : null;
   }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
   const v = list?.vars.find((x) => x.var.id === id);
   const title = id === 'new' ? '添加变量' : (v?.var.name ?? '');
   useEffect(() => onTitle(title), [title, onTitle]);
   if (error) return <Err text={error} />;
   if (!list) return null;
   if (id !== 'new' && !v) return <Err text="找不到这个环境变量" />;
+  // A save that failed may have gone through all the same, or met somebody else's: look again before the next try.
+  const failed = async (why: string, name: string) => {
+    const now = await load();
+    const saved = now?.vars.find(
+      (x) =>
+        x.var.name === name &&
+        x.has_value &&
+        !list.vars.some((o) => o.var.id === x.var.id),
+    );
+    if (saved) return props.onDone();
+    setProblem(why);
+  };
   return (
     <EnvVarForm
+      key={`${id}:${v?.var.revision ?? 0}`}
       v={v}
       self={list.self_device_id}
       devices={props.devices}
+      value={value}
+      onValue={setValue}
+      problem={problem}
+      onProblem={setProblem}
+      onFailed={failed}
       onDone={props.onDone}
     />
   );
@@ -296,23 +328,22 @@ function EnvVarForm(props: {
   v?: EnvVarView;
   self: string;
   devices: Device[];
+  value: string;
+  onValue: (value: string) => void;
+  problem: string;
+  onProblem: (why: string) => void;
+  onFailed: (why: string, name: string) => Promise<void>;
   onDone: () => void;
 }) {
-  const { v, self } = props;
-  const editing = v?.has_value ?? false;
+  const { v, self, value } = props;
+  const editing = !!v && canEdit(v);
   const rows = envVarRows(props.devices);
   const [name, setName] = useState(v?.var.name ?? '');
   const [note, setNote] = useState(v?.var.note ?? '');
-  const [value, setValue] = useState('');
-  const [picked, setPicked] = useState(
-    // Devices that left the account are not shown, and go with this edit.
-    editing
-      ? v!.var.device_ids.filter((x) => rows.some((r) => r.id === x))
-      : [self],
-  );
-  const [error, setError] = useState('');
+  // What this computer recorded, never the server's list: that could name a device the user did not tick.
+  const [picked, setPicked] = useState(editing ? (v.picked ?? []) : [self]);
   const [busy, setBusy] = useState(false);
-  // Where the value can be edited: not a device it is about to go from.
+  // Where the latest value is: not a device it is about to go from.
   const holders = v
     ? rows
         .filter((r) =>
@@ -330,7 +361,7 @@ function EnvVarForm(props: {
         : !editing && !picked.includes(self)
           ? '新填的值要先保存在这台电脑上，请勾选本机'
           : '');
-    setError(problem);
+    props.onProblem(problem);
     if (problem) return;
     setBusy(true);
     const req = {
@@ -345,9 +376,10 @@ function EnvVarForm(props: {
       : editing
         ? await window.rift.updateEnvVar(v.var.id, req)
         : await window.rift.replaceEnvVar(v.var.id, req);
+    if (!r.ok) await props.onFailed(r.error, req.name);
     setBusy(false);
-    if (!r.ok) return setError(r.error);
-    setValue('');
+    if (!r.ok) return;
+    props.onValue('');
     props.onDone();
   };
 
@@ -372,9 +404,19 @@ function EnvVarForm(props: {
           <div className="pv-banner" role="note">
             <Icon name="info" size={15} />
             <div>
-              {holders.length > 0
-                ? `值保存在 ${holders.join('、')} 上，这台电脑没有。只想改说明或设备，请到那里改。在这里重新填写会替换掉旧的，旧值会被删除。`
-                : '没有设备保存着这个值，请重新填写。'}
+              {v.behind
+                ? '这台电脑上还是旧的值，正在等别的设备送来最新的。等不到的话，可以在这里重新填写，所有设备上的旧值都会被删除。'
+                : holders.length > 0
+                  ? `值保存在 ${holders.join('、')} 上，这台电脑没有。只想改说明或设备，请到那里改。在这里重新填写会替换掉旧的，旧值会被删除。`
+                  : '没有设备保存着这个值，请重新填写。'}
+            </div>
+          </div>
+        )}
+        {editing && v.unconfirmed && (
+          <div className="pv-banner" role="note">
+            <Icon name="info" size={15} />
+            <div>
+              这个变量是从别的设备送来的，会送到哪些设备也是那边选的。换新的值之前，请确认下面勾选的都是你要的。
             </div>
           </div>
         )}
@@ -412,7 +454,7 @@ function EnvVarForm(props: {
           <ValueInput
             value={value}
             placeholder={editing ? '已保存。要替换就填新的值' : '填写值'}
-            onChange={setValue}
+            onChange={props.onValue}
           />
           <div className="pv-help">
             {isShortValue(value)
@@ -434,7 +476,7 @@ function EnvVarForm(props: {
             值只送到勾选的设备，设备之间加密直传，服务端不保存。公司的凭证建议只留在公司电脑上。
           </div>
         </div>
-        <Err text={error} />
+        <Err text={props.problem} />
       </div>
       <div className="pv-foot">
         <button type="submit" className="btn primary" disabled={busy}>
@@ -453,16 +495,18 @@ function EnvVarForm(props: {
   );
 }
 
-function Uses({ vars, away }: { vars: EnvVarRef[]; away: string }) {
+function Uses(props: {
+  vars: EnvVarRef[];
+  note: (v: EnvVarRef) => string;
+  mark: (v: EnvVarRef) => string;
+}) {
   return (
     <div className="ev-uses">
-      {vars.map((v) => (
+      {props.vars.map((v) => (
         <div key={v.name}>
           <b>{v.name}</b>
-          <span>{v.note}</span>
-          {away === 'missing'
-            ? !v.has_value && <em>这台设备没有值</em>
-            : v.has_value && <em>会替换现有的值</em>}
+          <span>{props.note(v)}</span>
+          {props.mark(v) && <em>{props.mark(v)}</em>}
         </div>
       ))}
     </div>
@@ -478,19 +522,17 @@ export function EnvOnCard({ ev }: { ev: Event }) {
           <div className="ev-usesh">
             会用到这些环境变量，批准后本任务内不再单独询问
           </div>
-          <Uses vars={ev.env_vars} away="missing" />
+          <Uses
+            vars={ev.env_vars}
+            note={(v) => v.note ?? ''}
+            mark={(v) => (v.has_value ? '' : '这台设备没有值')}
+          />
         </>
       )}
       {ev.env_saves && ev.env_saves.length > 0 && (
         <>
           <div className="ev-usesh">会把结果保存成环境变量，值不会进入对话</div>
-          <Uses
-            vars={ev.env_saves.map((v) => ({
-              ...v,
-              note: v.note || (v.has_value ? '' : '新变量，只保存在这台设备'),
-            }))}
-            away="replaces"
-          />
+          <Uses vars={ev.env_saves} note={saveNote} mark={saveMark} />
         </>
       )}
     </>
@@ -541,7 +583,8 @@ export function EnvRequestCard(props: {
 
   const rows = envVarRows(devices);
   const have = list?.vars.find((v) => v.var.name === name);
-  const here = have?.has_value ?? false;
+  const here = !!have && canEdit(have);
+  const already = here ? (have.picked ?? []) : [];
   const self = list?.self_device_id ?? '';
   const host = rows.find((r) => r.id === device)?.name ?? '那台设备';
 
@@ -557,9 +600,10 @@ export function EnvRequestCard(props: {
             : todo.do === 'replace'
               ? await window.rift.replaceEnvVar(todo.id, todo.req)
               : await window.rift.updateEnvVar(todo.id, todo.req);
+        // Also after a failure: the server may have taken it, and the next try must start from what is there now.
+        await load();
         if (!r.ok) return setError(r.error);
         setValue('');
-        await load();
       }
       if (
         device &&
@@ -644,13 +688,8 @@ export function EnvRequestCard(props: {
                 <div className="pv-lb">保存到哪些设备</div>
                 <DevicePicks
                   rows={rows}
-                  picked={[
-                    ...new Set([
-                      ...picked,
-                      ...(here ? have!.var.device_ids : []),
-                    ]),
-                  ]}
-                  fixed={[self, device, ...(here ? have!.var.device_ids : [])]}
+                  picked={[...new Set([...picked, ...already])]}
+                  fixed={[self, device, ...already]}
                   note={(r) => (r.id === device ? '任务在这台设备上' : '')}
                   onChange={setPicked}
                 />

@@ -156,6 +156,10 @@
 .ev-ds.none {
   color: var(--color-error);
 }
+.ev-old {
+  font: 400 12px/18px var(--font-sans);
+  color: var(--color-attention);
+}
 .ev-ds span {
   display: inline-flex;
   align-items: center;

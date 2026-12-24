@@ -8,9 +8,11 @@ import {
   nobodyHolds,
   pickedByDefault,
   requestSave,
+  saveMark,
+  saveNote,
   waitForValue,
 } from '../../shared/envvars';
-import type { Device, EnvVarView, Event } from '../../shared/types';
+import type { Device, EnvVarRef, EnvVarView, Event } from '../../shared/types';
 
 const dev = (id: string, extra: Partial<Device> = {}): Device =>
   ({
@@ -34,6 +36,7 @@ const view = (extra: Partial<EnvVarView> = {}): EnvVarView => ({
   },
   has_value: true,
   devices: [{ device_id: 'a', state: 'ready' }],
+  picked: ['a'],
   ...extra,
 });
 
@@ -158,6 +161,19 @@ describe('requestSave', () => {
       },
     });
   });
+  it('goes by what this computer recorded, not by the server’s list', () => {
+    const v = view();
+    v.var.device_ids = ['a', 'evil'];
+    expect(
+      requestSave(v, { ...ask, value: 'new', picked: ['a'] })?.req.device_ids,
+    ).toEqual(['a']);
+  });
+  it('types it anew when the value here is outdated', () => {
+    expect(requestSave(view({ behind: true }), ask)?.do).toBe('replace');
+    expect(() =>
+      requestSave(view({ behind: true }), { ...ask, value: '' }),
+    ).toThrow('值');
+  });
   it('saves nothing when it is all there', () => {
     expect(
       requestSave(view(), { ...ask, value: '', picked: ['a'] }),
@@ -186,6 +202,21 @@ describe('waitForValue', () => {
     const list = async () => ({ ok: false as const });
     expect(await waitForValue(list, 'TOKEN', wait, 3)).toBe(false);
   });
+});
+
+it('says where a saved value goes', () => {
+  const ref = (x: Partial<EnvVarRef>): EnvVarRef => ({
+    name: 'A',
+    has_value: false,
+    ...x,
+  });
+  expect(saveNote(ref({}))).toBe('新变量，只保存在这台设备');
+  expect(saveNote(ref({ has_value: true, note: '旧' }))).toBe('旧');
+  expect(saveMark(ref({}))).toBe('');
+  expect(saveMark(ref({ has_value: true }))).toBe('会替换现有的值');
+  expect(saveMark(ref({ has_value: true, sends_to: ['Astra', 'Air'] }))).toBe(
+    '会替换现有的值，并送到 Astra、Air',
+  );
 });
 
 it('recognises the agent asking for a variable', () => {

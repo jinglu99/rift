@@ -1,6 +1,7 @@
 import type {
   Device,
   EnvVarDeviceState,
+  EnvVarRef,
   EnvVarView,
   Event,
   SaveEnvVarRequest,
@@ -73,6 +74,20 @@ export function envVarRows(devices: Device[]): EnvDevice[] {
 export const pickedByDefault = (self: string, taskDevice: string) =>
   taskDevice && taskDevice !== self ? [self, taskDevice] : [self];
 
+// canEdit is whether the value here is the latest: any other is typed in anew.
+export const canEdit = (v: EnvVarView) => v.has_value && !v.behind;
+
+// saveNote and saveMark are what an approval card says of a variable a command saves.
+export const saveNote = (v: EnvVarRef) =>
+  v.note || (v.has_value ? '' : '新变量，只保存在这台设备');
+
+export const saveMark = (v: EnvVarRef) =>
+  !v.has_value
+    ? ''
+    : v.sends_to?.length
+      ? `会替换现有的值，并送到 ${v.sends_to.join('、')}`
+      : '会替换现有的值';
+
 export type EnvSave =
   | { do: 'create'; req: SaveEnvVarRequest }
   | { do: 'update' | 'replace'; id: string; req: SaveEnvVarRequest };
@@ -84,7 +99,8 @@ export function requestSave(
   ask: { name: string; note: string; value: string; picked: string[] },
 ): EnvSave | null {
   const typed = ask.value.trim() !== '';
-  if (!have?.has_value && !typed) throw new Error('请填写值');
+  const latest = !!have && canEdit(have);
+  if (!latest && !typed) throw new Error('请填写值');
   const req: SaveEnvVarRequest = {
     name: have?.var.name ?? ask.name,
     note: have?.var.note || ask.note,
@@ -93,11 +109,12 @@ export function requestSave(
     revision: have?.var.revision ?? 0,
   };
   if (!have) return { do: 'create', req };
-  if (!have.has_value) return { do: 'replace', id: have.var.id, req };
-  // Devices ticked here are added: the card is no place to take the value off one.
-  req.device_ids = [...new Set([...have.var.device_ids, ...ask.picked])];
-  if (!typed && req.device_ids.length === have.var.device_ids.length)
-    return null;
+  if (!latest) return { do: 'replace', id: have.var.id, req };
+  // Devices ticked here are added: the card is no place to take the value off one. Where it goes already is what this
+  // computer recorded; the server's list is not asked.
+  const now = have.picked ?? [];
+  req.device_ids = [...new Set([...now, ...ask.picked])];
+  if (!typed && req.device_ids.length === now.length) return null;
   return { do: 'update', id: have.var.id, req };
 }
 
