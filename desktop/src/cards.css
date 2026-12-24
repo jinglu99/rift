@@ -461,7 +461,7 @@
   line-height: 20px;
   resize: vertical;
 }
-.mm-del {
+.btn.mm-del {
   margin-left: auto;
   color: var(--color-error);
 }
