@@ -492,7 +492,7 @@ func TestTaskOutputRefused(t *testing.T) {
 
 func TestSideQuestionDuringTurn(t *testing.T) {
 	s := start(t, t.TempDir(), agent.SessionSpec{})
-	send(t, s, "[[slow]]")
+	send(t, s, "[[slow 2000]]")
 	until(t, s, protocol.EventTextDelta)
 	got, err := s.(agent.SideAsker).SideQuestion(context.Background(), "现在在做什么", []agent.SideExchange{{Question: "上一个", Answer: "回答"}})
 	if err != nil {
