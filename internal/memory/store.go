@@ -40,6 +40,11 @@ var migrations = []string{
 		memory_id TEXT NOT NULL REFERENCES memories (id) ON DELETE CASCADE,
 		n INTEGER NOT NULL, by_device TEXT NOT NULL, data TEXT NOT NULL, conflict INTEGER NOT NULL, saved_at TEXT NOT NULL,
 		PRIMARY KEY (memory_id, n, by_device));
+	CREATE TABLE shares (scope TEXT PRIMARY KEY, group_id TEXT NOT NULL);
+	CREATE TABLE share_members (
+		scope TEXT NOT NULL REFERENCES shares (scope) ON DELETE CASCADE, device_id TEXT NOT NULL, key_hash TEXT NOT NULL,
+		is_in INTEGER NOT NULL, n INTEGER NOT NULL, gone INTEGER NOT NULL, merge INTEGER NOT NULL,
+		PRIMARY KEY (scope, device_id));
 	CREATE TABLE legacy_done (dir TEXT PRIMARY KEY);
 	CREATE TABLE local (id TEXT NOT NULL);
 	INSERT INTO local (id) VALUES ('local_' || lower(hex(randomblob(9))));`,
@@ -179,6 +184,14 @@ func (s *Store) Put(ctx context.Context, m protocol.Memory, prev *protocol.Memor
 	return nil
 }
 
+// Settle has nothing about a memory wait for the user any more.
+func (s *Store) Settle(ctx context.Context, id string) error {
+	if _, err := s.db.ExecContext(ctx, "UPDATE memory_versions SET conflict = 0 WHERE memory_id = ?", id); err != nil {
+		return fmt.Errorf("settle a conflict: %w", err)
+	}
+	return nil
+}
+
 // Versions returns what a memory said before, newest first.
 func (s *Store) Versions(ctx context.Context, id string) ([]protocol.MemoryVersion, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT data, conflict, saved_at FROM memory_versions
@@ -202,20 +215,124 @@ func (s *Store) Versions(ctx context.Context, id string) ([]protocol.MemoryVersi
 	return out, rows.Err()
 }
 
-// Wipe removes a scope from this device, markers and old versions included, as if it had never been here.
+// Wipe removes a scope from this device, markers, old versions and who shares it included, as if it had never been here.
 func (s *Store) Wipe(ctx context.Context, scope string) error {
-	if _, err := s.db.ExecContext(ctx, "DELETE FROM memories WHERE scope = ?", scope); err != nil {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("wipe memories: %w", err)
+	}
+	defer tx.Rollback()
+	for _, q := range []string{"DELETE FROM memories WHERE scope = ?", "DELETE FROM shares WHERE scope = ?"} {
+		if _, err := tx.ExecContext(ctx, q, scope); err != nil {
+			return fmt.Errorf("wipe memories: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("wipe memories: %w", err)
 	}
 	return nil
 }
 
+// Untouched is whether scope never held a memory and never was shared on this device.
+func (s *Store) Untouched(ctx context.Context, scope string) (bool, error) {
+	var none bool
+	if err := s.db.QueryRowContext(ctx, `SELECT NOT EXISTS (SELECT 1 FROM memories WHERE scope = ?)
+		AND NOT EXISTS (SELECT 1 FROM shares WHERE scope = ?)`, scope, scope).Scan(&none); err != nil {
+		return false, fmt.Errorf("look for memories: %w", err)
+	}
+	return none, nil
+}
+
 // Rescope moves what a folder remembered to the repository it has become part of.
-func (s *Store) Rescope(ctx context.Context, from, to string) error {
-	if _, err := s.db.ExecContext(ctx, "UPDATE memories SET scope = ? WHERE scope = ?", to, from); err != nil {
-		return fmt.Errorf("move memories: %w", err)
+func (s *Store) Rescope(ctx context.Context, from, to string) (moved bool, err error) {
+	res, err := s.db.ExecContext(ctx, "UPDATE memories SET scope = ? WHERE scope = ?", to, from)
+	if err != nil {
+		return false, fmt.Errorf("move memories: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// member is one device of a share as kept here. merge is only this device's: its user agreed to mix what the two have.
+type member struct {
+	protocol.MemoryMember
+	merge bool
+}
+
+// share is who has a scope; one without members is only here.
+type share struct {
+	group   string
+	members map[string]member
+}
+
+func (sh share) shared() bool { return len(sh.members) > 0 }
+
+// Shares are the scopes that are not only here.
+func (s *Store) Shares(ctx context.Context) (map[string]share, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT s.scope, s.group_id, m.device_id, m.key_hash, m.is_in, m.n, m.gone, m.merge
+		FROM shares s JOIN share_members m ON m.scope = s.scope`)
+	if err != nil {
+		return nil, fmt.Errorf("list shares: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]share{}
+	for rows.Next() {
+		var scope, group string
+		var m member
+		if err := rows.Scan(&scope, &group, &m.DeviceID, &m.KeyHash, &m.In, &m.N, &m.Gone, &m.merge); err != nil {
+			return nil, fmt.Errorf("list shares: %w", err)
+		}
+		if out[scope].members == nil {
+			out[scope] = share{group, map[string]member{}}
+		}
+		out[scope].members[m.DeviceID] = m
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) Share(ctx context.Context, scope string) (share, error) {
+	all, err := s.Shares(ctx)
+	return all[scope], err
+}
+
+func (s *Store) PutShare(ctx context.Context, scope string, sh share) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("save share: %w", err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "DELETE FROM shares WHERE scope = ?", scope); err != nil {
+		return fmt.Errorf("save share: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO shares (scope, group_id) VALUES (?, ?)", scope, sh.group); err != nil {
+		return fmt.Errorf("save share: %w", err)
+	}
+	for _, m := range sh.members {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO share_members (scope, device_id, key_hash, is_in, n, gone, merge) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			scope, m.DeviceID, m.KeyHash, m.In, m.N, m.Gone, m.merge); err != nil {
+			return fmt.Errorf("save share: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("save share: %w", err)
 	}
 	return nil
+}
+
+// Everything is a scope's memories and the markers of its deleted ones, by id.
+func (s *Store) Everything(ctx context.Context, scope string) (map[string]protocol.Memory, error) {
+	out := map[string]protocol.Memory{}
+	for _, deleted := range []bool{false, true} {
+		ms, err := s.List(ctx, scope, deleted)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range ms {
+			m.Conflict = false
+			out[m.ID] = m
+		}
+	}
+	return out, nil
 }
 
 // LegacyDone is whether the user has decided about what Claude Code keeps in dir.
@@ -244,7 +361,7 @@ func (s *Store) LocalID(ctx context.Context) (string, error) {
 }
 
 func (s *Store) DeleteAll(ctx context.Context) error {
-	if _, err := s.db.ExecContext(ctx, "DELETE FROM memories; DELETE FROM legacy_done"); err != nil {
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM memories; DELETE FROM shares; DELETE FROM legacy_done"); err != nil {
 		return fmt.Errorf("delete memories: %w", err)
 	}
 	return nil

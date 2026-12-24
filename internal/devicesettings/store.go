@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"rift/internal/protocol"
@@ -17,6 +18,7 @@ import (
 const (
 	maxRelaySwitches = 200
 	maxSwitchIDLen   = 64
+	maxMemoryDevices = 100
 )
 
 // ValidationError is a user-facing reason a change was refused.
@@ -113,7 +115,7 @@ func (s *Store) update(change protocol.DeviceSettings) (protocol.DeviceSettings,
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next := protocol.DeviceSettings{RemoteTerminal: s.cur.RemoteTerminal, RemotePorts: s.cur.RemotePorts, AutoUpdate: s.cur.AutoUpdate, Memory: s.cur.Memory}
+	next := protocol.DeviceSettings{RemoteTerminal: s.cur.RemoteTerminal, RemotePorts: s.cur.RemotePorts, AutoUpdate: s.cur.AutoUpdate, Memory: s.cur.Memory, MemoryDevices: s.cur.MemoryDevices}
 	host := map[protocol.AgentKind]bool{}
 	if change.HostExtensions != nil {
 		host = allOn(*change.HostExtensions)
@@ -152,6 +154,16 @@ func (s *Store) update(change protocol.DeviceSettings) (protocol.DeviceSettings,
 	}
 	if next.Memory != nil && *next.Memory {
 		next.Memory = nil
+	}
+	if ids := change.MemoryDevices; ids != nil {
+		if len(*ids) > maxMemoryDevices || slices.ContainsFunc(*ids, func(id string) bool { return id == "" || len(id) > maxSwitchIDLen }) {
+			return protocol.DeviceSettings{}, &ValidationError{Msg: "选的设备太多，或者设备编号不对"}
+		}
+		next.MemoryDevices = nil
+		if len(*ids) > 0 {
+			picked := slices.Clone(*ids)
+			next.MemoryDevices = &picked
+		}
 	}
 	off := maps.Clone(s.cur.RelayProviders)
 	if off == nil {
@@ -226,6 +238,16 @@ func (s *Store) Memory() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.cur.Memory == nil || *s.cur.Memory
+}
+
+// MemoryDevices are the other devices a new project shares its memories with.
+func (s *Store) MemoryDevices() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cur.MemoryDevices == nil {
+		return nil
+	}
+	return slices.Clone(*s.cur.MemoryDevices)
 }
 
 // RemotePorts says whether other devices and the web may open pages served on this device.

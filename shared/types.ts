@@ -107,6 +107,8 @@ export type Memory = {
   task_title?: string;
   /** 这台设备上还有一份同时修改的旧版本等用户看。 */
   conflict?: boolean;
+  /** 改这条记忆时要带上，只有给界面的接口才有。 */
+  version?: string;
 };
 
 export type MemoryAction = 'save' | 'read' | 'search' | 'delete';
@@ -134,6 +136,23 @@ export type MemoryNote = {
   scope: string;
   title: string;
   change: MemoryChange;
+  /** 撤销时带上。 */
+  version: string;
+};
+
+/** 没有 id 是新增；not_a_secret 是用户确认“这不是凭证”。 */
+export type SaveMemoryRequest = {
+  id?: string;
+  version?: string;
+  scope: string;
+  title: string;
+  summary: string;
+  body: string;
+  not_a_secret?: boolean;
+};
+
+export type MemoryVersionRequest = {
+  version: string;
 };
 
 /** Claude Code 自己以前记下的一条；problem 不为空时不能导入，内容是原因。 */
@@ -161,6 +180,85 @@ export type ImportMemoriesRequest = {
 export type ImportMemoriesResponse = {
   imported: number;
   refused: LegacyMemory[];
+};
+
+export type MemoryMember = {
+  device_id: string;
+  key_hash: string;
+  in: boolean;
+  n: number;
+  gone?: boolean;
+};
+
+export type MemoryMark = {
+  id: string;
+  clock: MemoryClock;
+  n: number;
+  by: string;
+};
+
+// POST /v1/memory-sync，只在同账号的电脑和服务器之间传。
+export type MemorySync = {
+  scope: string;
+  group: string;
+  members: MemoryMember[];
+  merge?: boolean;
+  probe?: boolean;
+  compare?: boolean;
+  have?: MemoryMark[];
+  memories?: Memory[];
+};
+
+export type MemorySyncReply = {
+  group: string;
+  members: MemoryMember[];
+  want?: string[];
+  memories?: Memory[];
+  more?: boolean;
+  unmerged?: boolean;
+  count?: number;
+  keeps?: boolean;
+  gone?: boolean;
+};
+
+/** unmerged：那台设备自己已有记忆，用户同意合并前两边都不传；removing：已取消勾选，还没确认删完。 */
+export type MemoryDeviceState =
+  | 'self'
+  | 'synced'
+  | 'waiting'
+  | 'unmerged'
+  | 'removing'
+  | 'outdated';
+
+export type MemoryDevice = {
+  device_id: string;
+  state: MemoryDeviceState;
+  /** 只用于 unmerged：它有几条，合并后还会送到哪些设备。 */
+  count?: number;
+  others?: string[];
+};
+
+/** 一个项目的记忆，或用户的偏好；本机没有对应项目时 name、path 为空。 */
+export type MemoryScopeView = {
+  scope: string;
+  name?: string;
+  path?: string;
+  count: number;
+  conflicts: number;
+  shareable: boolean;
+  devices: MemoryDevice[];
+};
+
+export type SetMemoryDevicesRequest = {
+  scope: string;
+  device_ids: string[];
+  merge?: boolean;
+};
+
+/** unmerged 不为空时什么都没改，要用户先同意合并。 */
+export type SetMemoryDevicesResponse = {
+  scope: MemoryScopeView;
+  unmerged?: MemoryDevice[];
 };
 
 export type MemoryVersion = {
@@ -1179,6 +1277,8 @@ export type DeviceSettings = {
   auto_update?: boolean;
   // Absent means on.
   memory?: boolean;
+  // The other devices a new project shares its memories with; absent means none.
+  memory_devices?: string[];
 };
 
 // A port of another device made reachable on this one (decision 0167).

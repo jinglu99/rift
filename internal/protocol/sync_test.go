@@ -36,6 +36,7 @@ var protocolTypes = []any{
 	ProviderConfig{}, ProviderDeviceRoute{}, ProvidersResponse{}, ProviderDeviceState{}, ProviderView{}, ProvidersView{}, SaveProviderRequest{},
 	EnvVarMeta{}, EnvVarsResponse{}, EnvVarHeld{}, EnvVarDevice{}, EnvVarPush{}, SaveEnvVarRequest{}, EnvVarDeviceState{}, EnvVarView{}, EnvVarsView{}, EnvVarRef{}, EnvVarsSole{}, AgentEnvRequest{}, AgentEnvResponse{}, AgentSaveEnvRequest{}, AgentEnvList{},
 	Memory{}, MemoryVersion{}, AgentMemoryRequest{}, AgentMemoryResponse{}, MemoryNote{}, LegacyMemory{}, LegacyProject{}, ImportMemoriesRequest{}, ImportMemoriesResponse{},
+	SaveMemoryRequest{}, MemoryVersionRequest{}, MemoryMember{}, MemoryMark{}, MemorySync{}, MemorySyncReply{}, MemoryDevice{}, MemoryScopeView{}, SetMemoryDevicesRequest{}, SetMemoryDevicesResponse{},
 	ModelRef{}, AgentPrefs{}, AgentPrefsResponse{}, SaveAgentPrefsRequest{},
 	ProbeProviderRequest{}, ProviderModelsResponse{}, ProviderTestResult{},
 	ContextUsage{}, ContextUsageCategory{}, ForkOptions{}, ForkTaskRequest{}, ForkWorktree{}, RewindInfo{}, RewindOptions{}, RewindRequest{},

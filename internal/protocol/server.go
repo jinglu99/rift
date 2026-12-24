@@ -88,6 +88,8 @@ type DeviceSettings struct {
 	AutoUpdate *bool `json:"auto_update,omitempty"`
 	// Memory has the owner's agents here remember with Rift's tools instead of their own; nil means yes.
 	Memory *bool `json:"memory,omitempty"`
+	// MemoryDevices are the other devices a project here shares its memories with from its first one on; nil means none.
+	MemoryDevices *[]string `json:"memory_devices,omitempty"`
 }
 
 // OpenPortRequest asks this device to make a port of another device reachable here (decision 0167).

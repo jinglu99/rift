@@ -125,7 +125,7 @@ func (s *Service) readLegacy(dir string) ([]legacyMemory, error) {
 			m.Scope = protocol.MemoryScopeUser
 		}
 		m.Title, m.Summary = cut(oneLine(m.Title), maxTitle), cut(oneLine(head["description"]), maxSummary)
-		err = s.check(protocol.Memory{Title: m.Title, Summary: m.Summary, Body: m.body})
+		err = s.check(protocol.Memory{Title: m.Title, Summary: m.Summary, Body: m.body}, false)
 		if said := (*Error)(nil); errors.As(err, &said) {
 			m.Problem = said.Msg
 		}

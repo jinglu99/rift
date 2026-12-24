@@ -22,6 +22,8 @@ type Memory struct {
 	TaskTitle string `json:"task_title,omitempty"`
 	// Conflict is set on a device holding another version, written at the same time, that the user has not looked at.
 	Conflict bool `json:"conflict,omitempty"`
+	// Version names this content in requests that change it; set for the user interface only.
+	Version string `json:"version,omitempty"`
 }
 
 type MemoryAction string
@@ -71,6 +73,25 @@ type MemoryNote struct {
 	Scope  string       `json:"scope"`
 	Title  string       `json:"title"`
 	Change MemoryChange `json:"change"`
+	// Version is what the change made, for taking it back.
+	Version string `json:"version"`
+}
+
+// SaveMemoryRequest is the user adding a memory to Scope, or changing the one named by ID as of Version. NotASecret
+// says that what looks like a credential is none.
+type SaveMemoryRequest struct {
+	ID         string `json:"id,omitempty"`
+	Version    string `json:"version,omitempty"`
+	Scope      string `json:"scope"`
+	Title      string `json:"title"`
+	Summary    string `json:"summary"`
+	Body       string `json:"body"`
+	NotASecret bool   `json:"not_a_secret,omitempty"`
+}
+
+// MemoryVersionRequest names a version to restore, or whose making to take back.
+type MemoryVersionRequest struct {
+	Version string `json:"version"`
 }
 
 // LegacyMemory is one Claude Code kept by itself before Rift did. Problem, when set, says why it cannot be imported.
@@ -100,6 +121,104 @@ type ImportMemoriesRequest struct {
 type ImportMemoriesResponse struct {
 	Imported int            `json:"imported"`
 	Refused  []LegacyMemory `json:"refused"`
+}
+
+// MemoryMember is a device in, or taken out of, those that share a scope. The entry with the higher N holds; between
+// equals, the one taking the device out.
+type MemoryMember struct {
+	DeviceID string `json:"device_id"`
+	KeyHash  string `json:"key_hash"`
+	In       bool   `json:"in"`
+	N        int64  `json:"n"`
+	// Gone is set once a device taken out has handed over what only it had, and dropped the scope.
+	Gone bool `json:"gone,omitempty"`
+}
+
+// MemoryMark says which content of a memory a device has, without the text.
+type MemoryMark struct {
+	ID    string      `json:"id"`
+	Clock MemoryClock `json:"clock"`
+	N     int64       `json:"n"`
+	By    string      `json:"by"`
+}
+
+// MemorySync goes from one device of the account to another, over mutual TLS only. With Have the other compares, with
+// Memories it stores.
+type MemorySync struct {
+	Scope string `json:"scope"`
+	// Group is the same on all devices that share a scope; two that began to share it apart have different ones.
+	Group   string         `json:"group"`
+	Members []MemoryMember `json:"members"`
+	// Merge is set once the user has agreed to mix the memories of two groups.
+	Merge bool `json:"merge,omitempty"`
+	// Probe only asks what a merge would mix; nothing changes.
+	Probe    bool         `json:"probe,omitempty"`
+	Compare  bool         `json:"compare,omitempty"`
+	Have     []MemoryMark `json:"have,omitempty"`
+	Memories []Memory     `json:"memories,omitempty"`
+}
+
+type MemorySyncReply struct {
+	Group   string         `json:"group"`
+	Members []MemoryMember `json:"members"`
+	// Want are the memories the sender should send; Memories are those it lacks, and More that some did not fit.
+	Want     []string `json:"want,omitempty"`
+	Memories []Memory `json:"memories,omitempty"`
+	More     bool     `json:"more,omitempty"`
+	// Unmerged says this device has Count memories of its own in the scope that the user has not agreed to mix.
+	Unmerged bool `json:"unmerged,omitempty"`
+	Count    int  `json:"count,omitempty"`
+	// Keeps says that this device stays and, once it wants nothing, has all the sender has: one that leaves may drop it.
+	Keeps bool `json:"keeps,omitempty"`
+	// Gone says this device has no part in the scope.
+	Gone bool `json:"gone,omitempty"`
+}
+
+type MemoryDeviceState string
+
+const (
+	MemoryDeviceSelf   MemoryDeviceState = "self"
+	MemoryDeviceSynced MemoryDeviceState = "synced"
+	// MemoryDeviceWaiting has not taken everything yet: offline, or about to.
+	MemoryDeviceWaiting MemoryDeviceState = "waiting"
+	// MemoryDeviceUnmerged has memories of its own, and nothing goes either way until the user agrees to mix them.
+	MemoryDeviceUnmerged MemoryDeviceState = "unmerged"
+	// MemoryDeviceRemoving is taken out, but has not confirmed that it dropped the scope.
+	MemoryDeviceRemoving MemoryDeviceState = "removing"
+	MemoryDeviceOutdated MemoryDeviceState = "outdated"
+)
+
+type MemoryDevice struct {
+	DeviceID string            `json:"device_id"`
+	State    MemoryDeviceState `json:"state"`
+	// Count is, of an unmerged device, how many memories it has, and Others which more devices they would all go to.
+	Count  int      `json:"count,omitempty"`
+	Others []string `json:"others,omitempty"`
+}
+
+// MemoryScopeView is a project's or the user's own memories as the settings show them.
+type MemoryScopeView struct {
+	Scope string `json:"scope"`
+	// Name and Path are of the project here; both are empty when this device has none for the scope.
+	Name      string         `json:"name,omitempty"`
+	Path      string         `json:"path,omitempty"`
+	Count     int            `json:"count"`
+	Conflicts int            `json:"conflicts"`
+	Shareable bool           `json:"shareable"`
+	Devices   []MemoryDevice `json:"devices"`
+}
+
+// SetMemoryDevicesRequest picks the devices that share a scope. Merge agrees to mix what they had apart.
+type SetMemoryDevicesRequest struct {
+	Scope     string   `json:"scope"`
+	DeviceIDs []string `json:"device_ids"`
+	Merge     bool     `json:"merge,omitempty"`
+}
+
+// SetMemoryDevicesResponse is the scope afterwards. With Unmerged, nothing was changed: the user has to agree first.
+type SetMemoryDevicesResponse struct {
+	Scope    MemoryScopeView `json:"scope"`
+	Unmerged []MemoryDevice  `json:"unmerged,omitempty"`
 }
 
 // MemoryVersion is what a memory said before.

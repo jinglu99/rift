@@ -36,10 +36,8 @@ var (
 // Secret says why text should not be remembered, in words that do not repeat it; empty when nothing stands out. known
 // maps values of this device's variables to their names. It is a safety net, not a guarantee.
 func Secret(text string, known map[string]string) (why string) {
-	for v, name := range known {
-		if len(v) >= minKnown && strings.Contains(text, v) {
-			return "里面有环境变量 " + name + " 的值，请改成只写变量名"
-		}
+	if why := knownValue(text, known); why != "" {
+		return why
 	}
 	const found = "里面有像密码或密钥的内容。凭证请存成环境变量，记忆里只写变量名"
 	if secretFormats.MatchString(text) || passwordDigits.MatchString(text) {
@@ -50,6 +48,15 @@ func Secret(text string, known map[string]string) (why string) {
 			if plausible(m[1]) {
 				return found
 			}
+		}
+	}
+	return ""
+}
+
+func knownValue(text string, known map[string]string) (why string) {
+	for v, name := range known {
+		if len(v) >= minKnown && strings.Contains(text, v) {
+			return "里面有环境变量 " + name + " 的值，请改成只写变量名"
 		}
 	}
 	return ""

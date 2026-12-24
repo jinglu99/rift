@@ -268,6 +268,33 @@ func TestAutoUpdateSwitch(t *testing.T) {
 	}
 }
 
+func TestMemoryDevices(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "device-settings.json")
+	s, err := Open(path)
+	if err != nil || len(s.MemoryDevices()) != 0 {
+		t.Fatalf("default %v, %v", s.MemoryDevices(), err)
+	}
+	set := func(ids ...string) error {
+		_, err := s.Update(protocol.DeviceSettings{MemoryDevices: &ids})
+		return err
+	}
+	if err := set("d_1", "d_2"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Update(protocol.DeviceSettings{Memory: ptr(false)}); err != nil || len(s.MemoryDevices()) != 2 {
+		t.Errorf("another change dropped them: %v, %v", s.MemoryDevices(), err)
+	}
+	if err := set(""); err == nil {
+		t.Error("took a device without an id")
+	}
+	if again, err := Open(path); err != nil || len(again.MemoryDevices()) != 2 {
+		t.Errorf("a restart forgot them: %v", err)
+	}
+	if err := set(); err != nil || len(s.MemoryDevices()) != 0 {
+		t.Errorf("none = %v, %v", s.MemoryDevices(), err)
+	}
+}
+
 func TestMemorySwitch(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "device-settings.json")
 	s, err := Open(path)

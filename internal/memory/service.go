@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"rift/internal/protocol"
 )
@@ -67,8 +68,29 @@ type Service struct {
 	// Home is the user's home directory, where Claude Code keeps its own memories.
 	Home string
 
-	// mu covers every read-then-write of Store.
-	mu sync.Mutex
+	// Devices is this device's directory of the others.
+	Devices func() []protocol.Device
+	// DeviceKey is the hash of the public key this device has pinned for another; SelfKey is its own.
+	DeviceKey func(deviceID string) (string, error)
+	SelfKey   func() string
+	// Dial reaches the other devices' riftd over mutual TLS 1.3; nil while logged out.
+	Dial func() http.RoundTripper
+	// Nudge is called after a change other devices may want, to have Sync run; nil leaves that to whoever runs it.
+	Nudge func()
+	// Usual are the devices a project starts to share with when it gets its first memory; nil means none.
+	Usual func() []string
+	// RetryEvery is how long to wait before trying a device again that could not be reached; 0 is a minute.
+	RetryEvery time.Duration
+
+	// syncMu keeps two runs of Sync from saying the same thing twice.
+	syncMu sync.Mutex
+
+	// starting are the new projects being given to the usual devices.
+	starting sync.WaitGroup
+	// mu covers what follows and every read-then-write of Store. It is never held while talking to anyone.
+	mu   sync.Mutex
+	revs map[string]int64 // by scope: local changes since riftd started
+	met  map[string]meeting
 }
 
 // Agent does what a task's agent asks for. It reaches the memories of project, "" for a chat, and the user's own.
@@ -142,7 +164,7 @@ func (s *Service) save(ctx context.Context, project string, req protocol.AgentMe
 		}
 	}
 	next.Title, next.Summary, next.Body = oneLine(req.Title), oneLine(req.Summary), strings.TrimSpace(req.Body)
-	if err := s.check(next); err != nil {
+	if err := s.check(next, false); err != nil {
 		return "", nil, err
 	}
 	next, err := s.write(ctx, next, prev, w)
@@ -164,8 +186,9 @@ func (s *Service) room(ctx context.Context, scope string) error {
 	return nil
 }
 
-// check refuses what must not be kept: too long, or with something in it that looks like a credential.
-func (s *Service) check(m protocol.Memory) error {
+// check refuses what must not be kept: too long, or with something in it that is, or unless sure says otherwise looks
+// like, a credential.
+func (s *Service) check(m protocol.Memory, sure bool) error {
 	if err := Validate(m); err != nil {
 		return &Error{http.StatusBadRequest, err.Error() + "。没有保存"}
 	}
@@ -173,7 +196,12 @@ func (s *Service) check(m protocol.Memory) error {
 	if err != nil {
 		return &Error{http.StatusConflict, "没有保存：暂时不能检查里面有没有环境变量的值"}
 	}
-	if why := Secret(m.Title+"\n"+m.Summary+"\n"+m.Body, known); why != "" {
+	text := m.Title + "\n" + m.Summary + "\n" + m.Body
+	why := knownValue(text, known)
+	if why == "" && !sure {
+		why = Secret(text, nil)
+	}
+	if why != "" {
 		return &Error{http.StatusUnprocessableEntity, "没有保存：" + why}
 	}
 	return nil
@@ -189,8 +217,22 @@ func (s *Service) write(ctx context.Context, m protocol.Memory, prev *protocol.M
 		}
 	}
 	m.TaskID, m.TaskTitle, m.UpdatedAt = w.TaskID, w.TaskTitle, s.Store.now().UTC().Format(timeFormat)
-	m = Stamp(m, device)
-	return m, s.Store.Put(ctx, m, prev, false)
+	m, m.Conflict, m.Version = Stamp(m, device), false, ""
+	first := false
+	if prev == nil {
+		var err error
+		if first, err = s.Store.Untouched(ctx, m.Scope); err != nil {
+			return m, err
+		}
+	}
+	if err := s.Store.Put(ctx, m, prev, false); err != nil {
+		return m, err
+	}
+	s.touched(m.Scope)
+	if first {
+		s.starting.Go(func() { s.startSharing(m.Scope) })
+	}
+	return m, nil
 }
 
 func (s *Service) remove(ctx context.Context, project, id string, w Writer) (string, *protocol.MemoryNote, error) {
@@ -200,16 +242,22 @@ func (s *Service) remove(ctx context.Context, project, id string, w Writer) (str
 	if err != nil {
 		return "", nil, err
 	}
-	gone := m
-	gone.Title, gone.Summary, gone.Body, gone.Deleted = "", "", "", true
-	if gone, err = s.write(ctx, gone, &m, w); err != nil {
+	gone, err := s.erase(ctx, m, w)
+	if err != nil {
 		return "", nil, err
 	}
 	return "已删除：" + m.Title, noteOf(gone, m.Title, protocol.MemoryDeleted), nil
 }
 
+// erase leaves the marker of m. Caller holds s.mu.
+func (s *Service) erase(ctx context.Context, m protocol.Memory, w Writer) (protocol.Memory, error) {
+	gone := m
+	gone.Title, gone.Summary, gone.Body, gone.Deleted = "", "", "", true
+	return s.write(ctx, gone, &m, w)
+}
+
 func noteOf(m protocol.Memory, title string, change protocol.MemoryChange) *protocol.MemoryNote {
-	return &protocol.MemoryNote{ID: m.ID, Scope: m.Scope, Title: title, Change: change}
+	return &protocol.MemoryNote{ID: m.ID, Scope: m.Scope, Title: title, Change: change, Version: version(m)}
 }
 
 // search finds the memories with every word of query in them, those with it in the title first. No words find all.
@@ -297,7 +345,11 @@ func randomID() string {
 func (s *Service) Adopt(ctx context.Context, folder, repo string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.Store.Rescope(ctx, folder, repo)
+	moved, err := s.Store.Rescope(ctx, folder, repo)
+	if moved {
+		s.touched(repo)
+	}
+	return err
 }
 
 // Forget drops everything: another account is taking over this device.
