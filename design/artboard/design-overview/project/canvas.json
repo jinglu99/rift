@@ -1703,6 +1703,142 @@
       "h": 1240,
       "title": "左侧栏 · 默认按项目分组：等你处理的可以直接批准；最近和置顶在一段里按时间排，项目组里照样列出",
       "page": "desktop"
+    },
+    "ev-list.dc.html": {
+      "x": 0,
+      "y": 21104,
+      "w": 1280,
+      "h": 800,
+      "title": "列表：各种设备状态",
+      "page": "settings"
+    },
+    "ev-empty.dc.html": {
+      "x": 1360,
+      "y": 21104,
+      "w": 1280,
+      "h": 800,
+      "title": "还没有变量",
+      "page": "settings"
+    },
+    "ev-add.dc.html": {
+      "x": 2720,
+      "y": 21104,
+      "w": 1280,
+      "h": 800,
+      "title": "添加：默认只勾当前设备",
+      "page": "settings"
+    },
+    "ev-edit.dc.html": {
+      "x": 4080,
+      "y": 21104,
+      "w": 1280,
+      "h": 800,
+      "title": "修改：不显示原来的值",
+      "page": "settings"
+    },
+    "ev-replace.dc.html": {
+      "x": 5440,
+      "y": 21104,
+      "w": 1280,
+      "h": 800,
+      "title": "值不在这台电脑上：重新填写",
+      "page": "settings"
+    },
+    "ev-del.dc.html": {
+      "x": 6800,
+      "y": 21104,
+      "w": 560,
+      "h": 300,
+      "title": "删除确认",
+      "page": "settings"
+    },
+    "ev-logout.dc.html": {
+      "x": 7440,
+      "y": 21104,
+      "w": 560,
+      "h": 300,
+      "title": "退出登录提示",
+      "page": "settings"
+    },
+    "ev-ask1.dc.html": {
+      "x": 0,
+      "y": 23068,
+      "w": 760,
+      "h": 400,
+      "title": "桌面端：一个变量",
+      "page": "desktop"
+    },
+    "ev-ask3.dc.html": {
+      "x": 840,
+      "y": 23068,
+      "w": 760,
+      "h": 400,
+      "title": "桌面端：多个变量，有一个这台没有值",
+      "page": "desktop"
+    },
+    "ev-req.dc.html": {
+      "x": 1680,
+      "y": 23068,
+      "w": 760,
+      "h": 520,
+      "title": "桌面端：Agent 申请，你来填值",
+      "page": "desktop"
+    },
+    "ev-req-remote.dc.html": {
+      "x": 2520,
+      "y": 23068,
+      "w": 760,
+      "h": 520,
+      "title": "桌面端：任务在 Astra 上",
+      "page": "desktop"
+    },
+    "ev-save.dc.html": {
+      "x": 3360,
+      "y": 23068,
+      "w": 760,
+      "h": 400,
+      "title": "桌面端：Agent 保存已有的凭证",
+      "page": "desktop"
+    },
+    "ev-save-replace.dc.html": {
+      "x": 4200,
+      "y": 23068,
+      "w": 760,
+      "h": 400,
+      "title": "桌面端：会替换现有的值",
+      "page": "desktop"
+    },
+    "ev-phone1.dc.html": {
+      "x": 0,
+      "y": 7637,
+      "w": 390,
+      "h": 760,
+      "title": "手机端：一个变量",
+      "page": "mobile"
+    },
+    "ev-phone3.dc.html": {
+      "x": 470,
+      "y": 7637,
+      "w": 390,
+      "h": 760,
+      "title": "手机端：多个变量",
+      "page": "mobile"
+    },
+    "ev-phone-req.dc.html": {
+      "x": 940,
+      "y": 7637,
+      "w": 390,
+      "h": 760,
+      "title": "手机端：提醒到电脑上填",
+      "page": "mobile"
+    },
+    "ev-phone-save.dc.html": {
+      "x": 1410,
+      "y": 7637,
+      "w": 390,
+      "h": 760,
+      "title": "手机端：Agent 保存已有的凭证",
+      "page": "mobile"
     }
   },
   "order": [
@@ -1914,7 +2050,24 @@
     "phone-t-task.dc.html",
     "phone-t-term.dc.html",
     "phone-t-agents.dc.html",
-    "phone-t-dark.dc.html"
+    "phone-t-dark.dc.html",
+    "ev-list.dc.html",
+    "ev-empty.dc.html",
+    "ev-add.dc.html",
+    "ev-edit.dc.html",
+    "ev-replace.dc.html",
+    "ev-del.dc.html",
+    "ev-logout.dc.html",
+    "ev-ask1.dc.html",
+    "ev-ask3.dc.html",
+    "ev-req.dc.html",
+    "ev-req-remote.dc.html",
+    "ev-save.dc.html",
+    "ev-save-replace.dc.html",
+    "ev-phone1.dc.html",
+    "ev-phone3.dc.html",
+    "ev-phone-req.dc.html",
+    "ev-phone-save.dc.html"
   ],
   "notes": {
     "g-g-docs": {
@@ -2408,6 +2561,33 @@
       "w": 4800,
       "h": 780,
       "name": "平板横屏：三栏",
+      "page": "mobile"
+    },
+    "ev-settings": {
+      "kind": "section",
+      "x": -40,
+      "y": 21064,
+      "w": 8080,
+      "h": 880,
+      "name": "环境变量（决策 0160）",
+      "page": "settings"
+    },
+    "ev-desktop": {
+      "kind": "section",
+      "x": -40,
+      "y": 23028,
+      "w": 5040,
+      "h": 600,
+      "name": "环境变量：审批、Agent 申请和保存（决策 0160）",
+      "page": "desktop"
+    },
+    "ev-mobile": {
+      "kind": "section",
+      "x": -40,
+      "y": 7597,
+      "w": 1880,
+      "h": 840,
+      "name": "环境变量（决策 0160）",
       "page": "mobile"
     }
   },

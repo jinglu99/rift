@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>删除确认</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pages/envvars/tokens.css">
+<link rel="stylesheet" href="./pages/envvars/desktop.css">
+<link rel="stylesheet" href="./pages/envvars/providers.css">
+<link rel="stylesheet" href="./pages/envvars/env.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="stage" style="width:560px;height:300px"><div class="dlg"><h2>删除 GITHUB_TOKEN？</h2><p>所有设备上的值都会删除，用到它的任务会取不到值。</p><p>MacbookAir 现在离线，上线后才会删除。如果这台设备丢了，请到 GitHub 作废这个凭证。</p><div class="acts"><button class="btn secondary">取消</button><button class="btn danger">删除</button></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":560,"height":300}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

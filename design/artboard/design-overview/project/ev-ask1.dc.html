@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>桌面端审批：一个变量</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pages/envvars/tokens.css">
+<link rel="stylesheet" href="./pages/envvars/desktop.css">
+<link rel="stylesheet" href="./pages/envvars/providers.css">
+<link rel="stylesheet" href="./pages/envvars/env.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="stage" style="width:760px;height:400px"><div class="perm" style="width:680px"><span class="ic" style="height:20px"><i class="aw"></i></span><div style="min-width:0"><div class="h">想运行命令<small>任务暂停中，等你决定</small></div><div class="code">rift-env ACME_APP_KEY -- python query.py --date 2026-12-23</div><div class="useh">会用到这些环境变量，批准后本任务内不再单独询问</div><div class="uses"><div class="use"><b>ACME_APP_KEY</b><span>ACME 查数用</span></div></div><div class="acts"><button class="btn primary">批准<span class="kbd">⌘↵</span></button><button class="btn secondary">本任务内总是允许 python</button><span style="flex:1"></span><button class="btn ghost">拒绝并说明</button></div></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":760,"height":400}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>
