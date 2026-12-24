@@ -617,3 +617,20 @@ func TestForwardableAgentEnvRoutes(t *testing.T) {
 		}
 	}
 }
+
+func TestForwardableUpdateRoutes(t *testing.T) {
+	for _, tc := range []struct {
+		method, path string
+		want         bool
+	}{
+		{http.MethodGet, "/v1/update", true},
+		{http.MethodPost, "/v1/update", false},
+		{http.MethodPost, "/v1/update/check", true},
+		{http.MethodGet, "/v1/update/check", false},
+		{http.MethodPost, "/v1/update/other", false},
+	} {
+		if got := forwardable(tc.method, tc.path); got != tc.want {
+			t.Errorf("forwardable(%s, %s) = %v, want %v", tc.method, tc.path, got, tc.want)
+		}
+	}
+}

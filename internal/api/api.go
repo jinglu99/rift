@@ -66,6 +66,8 @@ type Services struct {
 	// PortMaps holds the ports of other devices opened here, reached through PortReach; never mounted when Remote.
 	PortMaps  *portmap.Mapper
 	PortReach func() PortReach
+	// Updates tells the owner of newer releases; nil leaves /v1/update unmounted.
+	Updates Updates
 }
 
 // DeviceSettings is this device's own settings that the owner may change from the device itself, from another of their
@@ -137,6 +139,9 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 		if svc.Terminals != nil {
 			mux.Handle("GET /v1/agents/{kind}/login", ownerGuard(loginOwnerOnly, svc.agentLogin))
 		}
+	}
+	if svc.Updates != nil {
+		svc.mountUpdate(mux)
 	}
 	if svc.DeviceSettings != nil {
 		d := svc.DeviceSettings

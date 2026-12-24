@@ -51,6 +51,7 @@ import (
 	"rift/internal/tailnet"
 	"rift/internal/tasks"
 	"rift/internal/terminal"
+	"rift/internal/update"
 	"rift/internal/variant"
 	"rift/internal/workdirs"
 )
@@ -60,6 +61,13 @@ var version = "dev"
 
 // variantName is the edition this build is, set by make from RIFT_APP_VARIANT (decision 0156).
 var variantName = ""
+
+// updateURL is the releases page this build looks for newer versions on, set only by the release workflow; without it
+// riftd never updates itself.
+var updateURL = ""
+
+// updateKey stands in for the built-in release key in integration tests; there is no way to change it at run time.
+var updateKey = ""
 
 func main() {
 	v, err := variant.Named(variantName)
@@ -558,10 +566,11 @@ func up(v variant.Variant, args []string) error {
 	}
 	// How riftd was installed only changes with a restart: registering the service starts it afresh.
 	installed := service.Info(v, runtime.GOOS, home, self)
+	updates := newUpdates(installed.ManagedBy, filepath.Join(*dataDir, "update"))
 	// Remotely the directory is what tells the account's own computers from everything else (decision 0107).
 	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true, RemoteAgent: agentHost.Handler(), Providers: provSvc,
 		Installer: installer, LoginDone: forgetDetect, Joined: sess.services, Extensions: extSvc, DeviceSettings: devSettings, Ports: ports,
-		PortGrants: grants, SharedWith: sharedWith}
+		PortGrants: grants, SharedWith: sharedWith, Updates: updates}
 	sampler := sysload.New(*dataDir)
 	info := func(r *http.Request) protocol.Info {
 		in := protocol.Info{
@@ -678,7 +687,7 @@ func up(v variant.Variant, args []string) error {
 
 	svc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Joined: sess.services, Account: m, Providers: provSvc, Installer: installer, LoginDone: forgetDetect,
 		Extensions: extSvc, DeviceSettings: devSettings, PortMaps: portMaps, PortReach: sess.ports,
-		PortGrants: grants, SharedWith: sharedWith}
+		PortGrants: grants, SharedWith: sharedWith, Updates: updates}
 	local := auth.Local(api.Handler(info, svc))
 
 	if err := os.MkdirAll(filepath.Dir(*socket), 0o700); err != nil {
@@ -694,6 +703,7 @@ func up(v variant.Variant, args []string) error {
 	}
 	go serve(ctx, ln, local)
 	log.Printf("riftd %s listening on %s", version, *socket)
+	go updates.Run(ctx)
 
 	if *devListen != "" {
 		dl, err := net.Listen("tcp", *devListen)
@@ -854,6 +864,25 @@ func svc(v variant.Variant, args []string) error {
 		fmt.Println("如果要在没有登录时也运行（例如服务器），再执行：loginctl enable-linger " + os.Getenv("USER"))
 	}
 	return nil
+}
+
+// newUpdates follows the releases of the package this riftd came in; it stays off when no release has one to replace it.
+func newUpdates(managedBy, dir string) *update.Checker {
+	opt := update.Options{URL: updateURL, Version: version, Dir: dir, Asset: func(v string) string {
+		return update.Asset(managedBy, runtime.GOOS, runtime.GOARCH, v)
+	}}
+	if opt.Asset(version) == "" {
+		opt.URL = ""
+	}
+	if opt.URL != "" {
+		key, err := update.PublicKey(updateKey)
+		if err != nil {
+			log.Printf("不检查更新：%v", err)
+			opt.URL = ""
+		}
+		opt.Key = key
+	}
+	return update.New(opt)
 }
 
 func load(ctx context.Context, tm *tasks.Manager, s *sysload.Sampler) protocol.Load {
