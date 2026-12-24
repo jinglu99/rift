@@ -1608,11 +1608,6 @@ button.sec:hover {
     display: none;
   }
 }
-@container opts (max-width: 180px) {
-  .pick .hide-tiny {
-    display: none;
-  }
-}
 .pick {
   display: inline-flex;
   flex: none;

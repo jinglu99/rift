@@ -96,7 +96,7 @@ export function ModelMenuBody(
                   })
                 }
               >
-                <Icon name={open ? 'down' : 'chevron'} size={11} />
+                <Icon name={open ? 'chevron-down' : 'chevron'} size={11} />
                 <span className="mi-label">
                   {g.title}
                   {!g.usable.ok && (
@@ -236,9 +236,6 @@ export function AgentModelPicker(
           {props.current
             ? pickLabel(props.current, props.place)
             : props.fallback}
-        </span>
-        <span className="hide-tiny">
-          <Icon name="down" size={11} />
         </span>
       </button>
       {at && (
