@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 
+import { UpdateBanner } from '@/components/app-update';
 import { Button } from '@/components/button';
 import { GroupView, RECENT, startIn } from '@/components/group-view';
 import { Icon } from '@/components/icon';
@@ -68,6 +69,12 @@ export function Home() {
     (s: Section) => setGroup({ key: s.key, task: s.rows[0].task.key }),
     [setGroup],
   );
+  const top = (
+    <>
+      <OfflineBanner />
+      <UpdateBanner />
+    </>
+  );
   const path = usePathname();
   const inside = !!section && path === '/';
   useEffect(() => {
@@ -92,11 +99,11 @@ export function Home() {
               onBack={() => setGroup(undefined)}
             />
           ) : view.group === 'none' ? (
-            <TaskList only={only} top={<OfflineBanner />} />
+            <TaskList only={only} top={top} />
           ) : (
             <Overview
               listing={listing}
-              top={<OfflineBanner />}
+              top={top}
               onGroup={enter}
               onRecent={() => setGroup({ key: RECENT, task: '' })}
             />

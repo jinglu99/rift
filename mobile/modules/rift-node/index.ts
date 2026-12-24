@@ -18,6 +18,11 @@ type RiftNodeModule = {
   mayRunFreely?(): boolean;
   askToRunFreely?(): void;
   openNotificationSettings(): void | Promise<void>;
+  // Android only: whether the user lets the app install apps, and the system's page to allow it.
+  mayInstall?(): boolean;
+  askToInstall?(): void;
+  // Installs the downloaded version, which ends the app; resolves with false when the user said no to the system.
+  installUpdate?(): Promise<boolean>;
 };
 
 export default requireNativeModule<RiftNodeModule>('RiftNode');

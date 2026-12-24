@@ -9,6 +9,16 @@ export type RiftNode = {
   start(): Promise<NodeAddress>;
   resume(): void;
   notifier?: Notifier;
+  updater?: Updater;
+};
+
+// Updater installs the version of the app the node has downloaded; only Android lets an app do that.
+export type Updater = {
+  mayInstall(): boolean;
+  // Opens the system's page to allow it.
+  askToInstall(): void;
+  // Ends the app when it works. Resolves when the user said no to the system, rejects with why it did not work.
+  install(): Promise<void>;
 };
 
 export type WatchSettings = {
@@ -73,6 +83,11 @@ export function nativeNode(): RiftNode {
       mayRunFreely: () => mod.mayRunFreely?.() ?? true,
       askToRunFreely: () => mod.askToRunFreely?.(),
       openSettings: () => void mod.openNotificationSettings(),
+    },
+    updater: mod.installUpdate && {
+      mayInstall: () => mod.mayInstall?.() ?? false,
+      askToInstall: () => mod.askToInstall?.(),
+      install: async () => void (await mod.installUpdate?.()),
     },
   };
 }

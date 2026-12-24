@@ -1,6 +1,7 @@
 import { categoryDesc } from '@shared/settingsnav';
 import { Linking } from 'react-native';
 
+import { AppVersion } from '@/components/app-update';
 import {
   Entry,
   Fact,
@@ -8,7 +9,6 @@ import {
   Note,
   SettingPage,
 } from '@/components/setting-page';
-import { appVersion } from '@/components/settings-list';
 import { toast } from '@/components/toast';
 import { useAccount } from '@/rift/session';
 
@@ -23,7 +23,7 @@ export function AboutPage() {
     <SettingPage title="关于">
       <Note>{categoryDesc('about', 'phone')}</Note>
       <Group>
-        <Fact name="手机端版本" value={appVersion} />
+        <AppVersion />
         <Fact name="服务端" value={account?.server_url ?? '—'} />
       </Group>
       <Group title="帮助" note="会用浏览器打开。">

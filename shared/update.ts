@@ -15,7 +15,7 @@ export function updateText(version: string, u: UpdateStatus): string {
     off: '',
     checking: '正在检查',
     current: '已是最新',
-    available: `有新版本 ${u.latest}`,
+    available: `有新版本 ${u.latest}${u.size ? `（${Math.max(1, Math.round(u.size / 1e6))} MB）` : ''}`,
     downloading: `正在下载 ${u.latest}`,
     waiting: u.busy
       ? `${u.latest} 已准备好，等手上的事做完`
@@ -27,10 +27,12 @@ export function updateText(version: string, u: UpdateStatus): string {
   return rest ? `${version} · ${rest}` : version;
 }
 
-export type UpdateAction = 'check' | 'install' | 'retry';
+// Only a phone asks before it downloads, on a network where that costs the user data.
+export type UpdateAction = 'check' | 'download' | 'install' | 'retry';
 
 export const actionLabel: Record<UpdateAction, string> = {
   check: '检查更新',
+  download: '下载',
   install: '立即更新',
   retry: '重试',
 };
@@ -38,8 +40,9 @@ export const actionLabel: Record<UpdateAction, string> = {
 export function updateAction(u: UpdateStatus): UpdateAction | null {
   switch (u.state) {
     case 'current':
-    case 'available':
       return 'check';
+    case 'available':
+      return 'download';
     case 'waiting':
     case 'ready':
       return 'install';

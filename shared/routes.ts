@@ -177,8 +177,13 @@ export const routes = {
       settingsChange(change),
     ),
   update: (device: unknown) => r('GET', devicePath(s(device), '/v1/update')),
-  checkUpdate: (device: unknown) =>
-    r('POST', devicePath(s(device), '/v1/update/check')),
+  // download is the user's word that it may cost data, which only the phone's own app asks for.
+  checkUpdate: (device: unknown, download = false) =>
+    r(
+      'POST',
+      devicePath(s(device), '/v1/update/check'),
+      download ? { download } : undefined,
+    ),
   installUpdate: (device: unknown) =>
     r('POST', devicePath(s(device), '/v1/update/install')),
   projects: (device: unknown) =>

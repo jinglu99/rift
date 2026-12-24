@@ -23,7 +23,12 @@ describe('what an update says', () => {
     [u({ state: 'off' }), '0.1.4', null],
     [u({ state: 'checking' }), '0.1.4 · 正在检查', null],
     [u({ state: 'current' }), '0.1.4 · 已是最新', 'check'],
-    [u({ state: 'available' }), '0.1.4 · 有新版本 0.1.5', 'check'],
+    [u({ state: 'available' }), '0.1.4 · 有新版本 0.1.5', 'download'],
+    [
+      u({ state: 'available', size: 52_012_559 }),
+      '0.1.4 · 有新版本 0.1.5（52 MB）',
+      'download',
+    ],
     [u({ state: 'downloading' }), '0.1.4 · 正在下载 0.1.5', null],
     [
       u({ state: 'waiting', busy: { tasks: 1 } }),

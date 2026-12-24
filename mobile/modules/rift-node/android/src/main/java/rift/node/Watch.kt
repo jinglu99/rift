@@ -29,6 +29,7 @@ object SharedNode {
     // filesDir is private to the app, so the login and tailnet state are not readable by other apps.
     node ?: Riftbind.newNode(ctx.filesDir.absolutePath + "/rift", Build.MODEL).also {
       it.watchPages(Pages(ctx.applicationContext))
+      it.watchNetwork(Unmetered(ctx.applicationContext))
       node = it
     }
 }
@@ -40,6 +41,10 @@ object Watch {
 
   // The scheme of the app's links, which the test version has another of; the service has to know it without the screens.
   fun setScheme(ctx: Context, scheme: String) = kept(ctx).edit().putString("scheme", scheme).apply()
+
+  // Whether the service is to run while the app is put away, for when nobody but the system can start it.
+  fun setInBackground(ctx: Context, on: Boolean) = kept(ctx).edit().putBoolean("background", on).apply()
+  fun inBackground(ctx: Context) = kept(ctx).getBoolean("background", false)
 
   private fun open(ctx: Context, path: String): PendingIntent {
     val uri = Uri.parse("${kept(ctx).getString("scheme", "rift")}://$path")
@@ -74,13 +79,17 @@ object Watch {
 
   fun dismiss(ctx: Context, key: String) = manager(ctx).cancel(key, 0)
 
-  fun standing(ctx: Context): Notification = Notification.Builder(ctx, LINK)
-    .setSmallIcon(R.drawable.rift_notify)
+  fun standing(ctx: Context): Notification = quiet(ctx)
     .setContentTitle("Rift 在后台保持连接")
     .setContentText("任务要你处理、做完或出错时会通知你")
     .setOngoing(true)
-    .setContentIntent(open(ctx, ""))
     .build()
+
+  // One that makes no sound and opens the app.
+  fun quiet(ctx: Context): Notification.Builder {
+    channels(ctx)
+    return Notification.Builder(ctx, LINK).setSmallIcon(R.drawable.rift_notify).setContentIntent(open(ctx, ""))
+  }
 }
 
 // WatchService keeps the process and its connections alive while the app is put away.

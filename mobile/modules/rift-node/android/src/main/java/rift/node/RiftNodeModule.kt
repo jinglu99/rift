@@ -5,9 +5,11 @@ import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.File
 
 class RiftNodeModule : Module() {
   private fun ctx() = appContext.reactContext!!.applicationContext
@@ -30,6 +32,7 @@ class RiftNodeModule : Module() {
 
     AsyncFunction("watch") { scheme: String, background: Boolean ->
       Watch.setScheme(ctx(), scheme)
+      Watch.setInBackground(ctx(), background)
       if (background) {
         ctx().startForegroundService(service())
       } else {
@@ -38,6 +41,7 @@ class RiftNodeModule : Module() {
       }
     }
     AsyncFunction("unwatch") {
+      Watch.setInBackground(ctx(), false)
       ctx().stopService(service())
       node().stopWatch()
     }
@@ -51,6 +55,21 @@ class RiftNodeModule : Module() {
     }
     Function("askToRunFreely") {
       show(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx().packageName)))
+    }
+    Function("mayInstall") { Update.mayInstall(ctx()) }
+    Function("askToInstall") {
+      show(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx().packageName)))
+    }
+    AsyncFunction("installUpdate") { promise: Promise ->
+      val file = try {
+        File(node().updatePackage())
+      } catch (e: Exception) {
+        promise.reject(CodedException("ERR_RIFT_UPDATE", e.message ?: Update.REFUSED, e))
+        return@AsyncFunction
+      }
+      Update.install(ctx(), file) { ok, error ->
+        if (error != null) promise.reject(CodedException("ERR_RIFT_UPDATE", error, null)) else promise.resolve(ok)
+      }
     }
     View(InputView::class) {
       Events("onEnter", "onSecondary")
