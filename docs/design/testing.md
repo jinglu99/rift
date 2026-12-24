@@ -45,7 +45,7 @@
 - **socket 路径**：macOS 上 unix socket 路径不能超过 104 字节，`t.TempDir()` 太深，用 `os.MkdirTemp("", "rift")`。
 - **Agent 会话**：假 Agent 输出的消息格式以 `test/fake-agents/fixtures/` 里的录制和手写素材为准（录制来源是真实 CLI 的输出，录制时去掉其中的令牌和个人路径）；适配器的解析单测直接回放这些素材。
 - **tailnet**：鉴权逻辑的单测注入 WhoIs 结果。多设备集成测试用 `-tags rifttest` 编译 riftd，经 `--fake-tailnet <目录>` 接入假 tailnet（决策 0014，正式构建不含它，由 `TestReleaseBuildHasNoFakeTailnet` 检查）。
-- **rift-server**：集成测试启动真实的 `rift-server` 二进制（`init` 从标准输入读两次管理员密码），Tailscale API 用 `internal/server/tsapi/tsapitest` 假冒，加入密钥里带着标签，假 tailnet 据此给设备打标签。`RIFT_TEST_PASSWORD_ITERATIONS` 降低密码哈希次数；riftd 的 `--trust-refresh`（只在 `rifttest` 构建里）缩短拉信任快照和设备列表的间隔（决策 0061）。Go 单测用 `internal/server/servertest` 在进程内起服务端。
+- **rift-server**：集成测试启动真实的 `rift-server` 二进制（要用假 Tailscale API 的用 `-tags rifttest` 编译，正式编译不读 Tailscale 配置，决策 0157；`init` 从标准输入读两次管理员密码），Tailscale API 用 `internal/server/tsapi/tsapitest` 假冒，加入密钥里带着标签，假 tailnet 据此给设备打标签。`RIFT_TEST_PASSWORD_ITERATIONS` 降低密码哈希次数；riftd 的 `--trust-refresh`（只在 `rifttest` 构建里）缩短拉信任快照和设备列表的间隔（决策 0061）。Go 单测用 `internal/server/servertest` 在进程内起服务端。
 - **网页版**：`TestWebGateway` 起真实 rift-server 和 riftd，像浏览器一样带 Cookie、`Origin` 和 `X-Rift-Web` 调 `/web/api/`：登录、设备在线、事件流、建任务和审批、终端 WebSocket（没有 `Origin` 被拒）、分享用户只能用分享目录、撤销分享后断开、退出后 401。服务端单测（`internal/server/web_test.go`）覆盖会话、防跨站、转发白名单、网关令牌和网页托管。
 - **多设备**：`TestTwoDevicesOverFakeTailnet` 覆盖同一账号两台设备登录、互相发现、经 A 转发在 B 上建任务和审批、事件流、tailnet 端口的令牌和来源检查、重复登录、B 下线与重新上线。`TestLoginCLI` / `TestLoginWhileRunning` 覆盖命令行和本地接口登录（登录码、错误密码、http 地址、并发登录、重启后保持、退出保留任务）；`TestSharedDevice` 覆盖邀请注册、分享设备、分享目录限制、主人看不到别人任务的事件、撤销后中断任务并拒绝访问。不在测试里连真实 tailnet。
 - **CI 脚本**：`scripts/e2e-ci.sh` 在临时仓库里用桩 `gh` 和桩 `ci-watch.sh` 跑（`TestE2ECIScriptChecksDevBase`）；`scripts/ci-watch.sh` 用假的 GitHub CLI `test/fake-gh`（零依赖的 Go 程序，按提交和分支找 CI 运行、看一轮里各任务的状态；运行记录是测试写的一份 JSON，脚本运行中也能改，一轮可以停在“正在取消”：各任务已结束为取消，整轮还没有结论。脚本没有用到的调用和 jq 表达式一律报错，改脚本时要一起改它）。`TestCiWatchFindsTheRunThatAnswersForTheTip` 覆盖 CI 无论落在哪个提交上都能找到：最新提交改了代码、一次推送改了代码但最新提交只改文档、纯文档推送、只改 `design/` 的推送、文档压着文档、同一个提交在别的分支上跑过、最新提交自己那一轮优先；`TestCiWatchGivesUpWhenNoRunAnswers` 覆盖等不到时的报错，包括下面提交的那一轮被取消过时不再当成分支有新提交而绕圈；`TestCiWatchFollowsANewerPush` 覆盖等的那一轮被新推送取消后改等新的，包括 GitHub 已把各任务结束为取消、整轮还没标出取消的那一刻（脚本按同一份任务列表判断是否被取消和是否跑完，不会把这一刻当成失败）；`TestCiWatchExactWaitsForTheTipItself` 覆盖 `make e2e-ci` 只等快照自己的运行。
@@ -75,7 +75,7 @@
 
 - [ ] 本机 riftd 检测到真实的 Claude Code、agy，版本和登录状态正确
 - [ ] 桌面端用真实 Claude Code 跑一个任务：发消息、审批一次、中断一次
-- [ ] 两台真实设备经 tailnet 互相发现；在 A 上让 B 执行任务
+- [ ] 两台真实设备经服务端中转互相发现；在 A 上让 B 执行任务
 - [ ] 借用另一台设备的额度跑一个任务（MVP 只要求 Claude Code）
 - [ ] 分享给另一个用户后，对方能看到并使用；取消分享后立即不可用
 - [ ] Windows：双击安装包安装、riftd 作为服务启动、重启电脑后自动运行
@@ -86,6 +86,7 @@
 - [ ] Android 真机通知：打开“后台保持连接”并允许后台不受限制，锁屏后让任务做完，30 秒内收到，点开直达任务；划掉 App 后再试一次
 - [ ] 折叠屏：合上、展开各看一遍首页、对话、设置；没发出去的文字和附件还在
 - [ ] 平板：横竖屏各看一遍；接键盘时回车发送、⇧回车换行，鼠标右键出菜单
+- [ ] 同一台 Mac 上装着正式版和测试版，各登录一个服务端：任务、设备列表互不出现，升级或退出其中一个不影响另一个（决策 0156）
 - [ ] riftd 和桌面端自动更新从上一个版本升级成功
 - [ ] macOS：清空 `~/Library/LaunchAgents/dev.rift.riftd.plist` 后首次打开桌面端，自动注册后台服务；换成新版本安装包再打开，服务换成新版本；关掉窗口、退出桌面端后任务继续跑
 

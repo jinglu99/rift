@@ -1,6 +1,7 @@
 # 设备自动发现与零配置组网
 
 > 更新：2026-12-17（3.6 节补充连接方式开始时间和往返耗时；2026-12-15 标注被 relay-and-connectivity.md 取代的部分；此前已按多人分享方案改写，服务端设计见 [sharing-and-server.md](./sharing-and-server.md)；子网服务器见 [subnet-devices.md](./subnet-devices.md)）
+> **Tailscale 已停用（2026-12-24，决策 0157）**：设备经服务端发现和中转，本文的 tailnet 部分暂不适用。
 > **部分已被取代（2026-12-15）**：第 1 节的设计原则和 3.2–3.6 节（tailnet 是唯一的连接层、鉴权第一关是 tailnet 标签、设备目录取 tailnet 与服务端的交集）已被 [relay-and-connectivity.md](./relay-and-connectivity.md) 取代：设备之间先试 tsnet、不通经服务端中转；每条连接跑 TLS 1.3 双向认证，鉴权第一关是对端公钥和令牌里的公钥哈希；设备目录以服务端为准；tsnet 和访问规则只在服务端配了 Tailscale 凭证时存在（决策 0047–0051）。登录和加入部分另见 accounts-and-devices.md。下面正文保留作历史。
 > 目标：一台设备加入之后，自动发现并连上其他设备；不需要在任何设备上手动填写其他设备的地址、端口或密钥。
 

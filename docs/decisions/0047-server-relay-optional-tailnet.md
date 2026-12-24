@@ -1,6 +1,6 @@
 # 0047 服务端中转，tsnet 变成可选
 
-> 日期：2026-12-15 ｜ 状态：生效 ｜ 级别：重要（负责人确认 2026-12-15）｜ 来源：反馈 2026-12-15 #28，设计 [relay-and-connectivity.md](../design/relay-and-connectivity.md)
+> 日期：2026-12-15 ｜ 状态：tsnet 部分被 0157 暂停，其余生效 ｜ 级别：重要（负责人确认 2026-12-15）｜ 来源：反馈 2026-12-15 #28，设计 [relay-and-connectivity.md](../design/relay-and-connectivity.md)
 
 ## 背景
 

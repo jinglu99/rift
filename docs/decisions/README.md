@@ -96,11 +96,11 @@
 | [0044](0044-settings-nav.md) | 设置页改成左侧导航 + 右侧设置项：通用 / 项目 / 设备 / 账号 / 关于，搜索设置，⌘, 打开，本次运行内记住位置 | 生效 |
 | [0045](0045-sidebar-project-menu.md) | 左侧栏项目分组的悬停按钮和“更多操作”菜单；隐藏项目只存在桌面端 localStorage | 生效（项目菜单改为作用于整组，见 0130） |
 | [0046](0046-plan-mode.md) | 先出计划：新建任务和输入框可以让 Claude 进入计划模式，计划中一律逐个确认；EnterPlanMode 有专门的确认卡片 | 生效（新建任务的勾选框一条被 0082 取代；“先出计划开关仅 Claude Code”被 0120 取代） |
-| [0047](0047-server-relay-optional-tailnet.md) | 服务端中转，tsnet 变成可选 | 生效 |
+| [0047](0047-server-relay-optional-tailnet.md) | 服务端中转，tsnet 变成可选 | tsnet 部分被 0157 暂停 |
 | [0048](0048-device-key-mutual-tls.md) | 设备密钥与端到端双向 TLS 1.3（含加固项） | 生效 |
 | [0049](0049-token-binds-device-key.md) | 身份令牌绑定设备公钥 | 生效 |
 | [0050](0050-relay-wire-protocol.md) | 中转协议：控制连接 + 每条流一条 WebSocket | 生效 |
-| [0051](0051-path-selection.md) | 选路、切换和设备目录以服务端为准 | 生效 |
+| [0051](0051-path-selection.md) | 选路、切换和设备目录以服务端为准 | tsnet 部分被 0157 暂停 |
 | [0052](0052-relay-limits.md) | 中转默认开启、不限流量，防滥用上限和按天统计 | 生效 |
 | [0053](0053-desktop-notifications.md) | 桌面端系统通知：渲染进程判断、主进程发送；项目免打扰和总开关只存在桌面端 localStorage | 生效 |
 | [0054](0054-task-search.md) | 搜索任务：每台设备用 FTS5 trigram 查自己的标题和对话（`GET /v1/tasks/search`），桌面端 ⌘K 汇总 | 生效（可带多个目录、搜得到 worktree，见 0130） |
@@ -203,3 +203,5 @@
 | [0153](0153-pasted-text.md) | 粘贴的长文本（超过 20 行或 1500 字）收成“复制的文本”卡片，全文随消息发送，不做成附件；各端一致（补充 0064） | 生效 |
 | [0154](0154-place-for-current-step.md) | 运行中最多显示 5 行步骤（手机端 3 行），正在做的和“思考中”占其中一行，不再多一行又少一行（修改 0141、0147） | 生效 |
 | [0155](0155-phone-model-in-composer.md) | 手机端任务页输入框下面一行直接显示当前模型和推理强度，点一下就换；列表里不能直接换的整组标“要新开任务” | 生效 |
+| [0156](0156-test-edition-beside-release.md) | 电脑端也有独立的测试版，和正式版同时使用；dev-build 发布的全部是测试版（扩展 0075） | 生效 |
+| [0157](0157-tailscale-off.md) | 先停用 Tailscale 直连，设备之间只经服务端中转；代码和测试保留（暂停 0047、0051 的 tailnet 部分） | 生效 |
