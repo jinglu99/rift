@@ -79,6 +79,12 @@ var migrations = []string{
 		updated_at TEXT NOT NULL, PRIMARY KEY (user_id, agent));`,
 	`DROP TABLE account_agent_profiles;`,
 	`ALTER TABLE devices ADD COLUMN logged_out INTEGER NOT NULL DEFAULT 0;`,
+	`CREATE TABLE account_env_vars (user_id TEXT NOT NULL REFERENCES users(id), id TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE,
+		note TEXT NOT NULL, device_ids_json TEXT NOT NULL, revision INTEGER NOT NULL, write_id TEXT NOT NULL, updated_at TEXT NOT NULL,
+		deleted_at INTEGER, PRIMARY KEY (user_id, id));
+	CREATE UNIQUE INDEX account_env_vars_name ON account_env_vars(user_id, name) WHERE deleted_at IS NULL;
+	CREATE TABLE account_env_var_devices (user_id TEXT NOT NULL REFERENCES users(id), var_id TEXT NOT NULL, device_id TEXT NOT NULL,
+		revision INTEGER NOT NULL, PRIMARY KEY (user_id, var_id, device_id));`,
 }
 
 // Tailnet issues auth keys and deletes nodes: the Tailscale API client in production, a fake in tests.

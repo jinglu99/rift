@@ -1,0 +1,104 @@
+package protocol
+
+// EnvVarMeta is all rift-server keeps about a variable: never its value (decision 0160).
+type EnvVarMeta struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Note string `json:"note"`
+	// DeviceIDs is for showing and for a device to see it was taken off; the devices holding the value go by their own list.
+	DeviceIDs []string `json:"device_ids"`
+	Revision  int64    `json:"revision"`
+	// WriteID is random per write, so a device whose write got no answer can tell whether it went through.
+	WriteID string `json:"write_id"`
+	// Held maps a device to the revision it last reported holding.
+	Held      map[string]int64 `json:"held,omitempty"`
+	UpdatedAt string           `json:"updated_at,omitempty"`
+}
+
+type EnvVarsResponse struct {
+	Vars []EnvVarMeta `json:"vars"`
+}
+
+// EnvVarHeld replaces what the calling device reported before: variable ID to the revision it holds.
+type EnvVarHeld struct {
+	Held map[string]int64 `json:"held"`
+}
+
+// EnvVarDevice is a device the user picked, with the hash of its public key at that time.
+type EnvVarDevice struct {
+	DeviceID string `json:"device_id"`
+	KeyHash  string `json:"key_hash"`
+}
+
+// EnvVarPush carries a variable with its value from one device holding it to another the user picked.
+type EnvVarPush struct {
+	ID       string         `json:"id"`
+	Name     string         `json:"name"`
+	Note     string         `json:"note"`
+	Value    string         `json:"value"`
+	Devices  []EnvVarDevice `json:"devices"`
+	Revision int64          `json:"revision"`
+	WriteID  string         `json:"write_id"`
+}
+
+// SaveEnvVarRequest creates or edits a variable; an empty Value on an edit keeps the one there is.
+type SaveEnvVarRequest struct {
+	Name      string   `json:"name"`
+	Note      string   `json:"note"`
+	Value     string   `json:"value,omitempty"`
+	DeviceIDs []string `json:"device_ids"`
+	Revision  int64    `json:"revision"`
+}
+
+type EnvVarState string
+
+const (
+	EnvVarReady EnvVarState = "ready"
+	// EnvVarWaiting is a picked device that has not received the current value.
+	EnvVarWaiting EnvVarState = "waiting"
+	// EnvVarRemoving is a device taken off that has not yet reported its value gone.
+	EnvVarRemoving EnvVarState = "removing"
+)
+
+type EnvVarDeviceState struct {
+	DeviceID string      `json:"device_id"`
+	State    EnvVarState `json:"state"`
+	// NeedsUpdate is set when that device's Rift is too old to receive variables.
+	NeedsUpdate bool `json:"needs_update,omitempty"`
+}
+
+type EnvVarView struct {
+	Var EnvVarMeta `json:"var"`
+	// HasValue is whether the device answering holds the value.
+	HasValue bool                `json:"has_value"`
+	Devices  []EnvVarDeviceState `json:"devices"`
+}
+
+type EnvVarsView struct {
+	Vars []EnvVarView `json:"vars"`
+	// Synced is false when rift-server could not be asked and this is the last known list.
+	Synced       bool   `json:"synced"`
+	SelfDeviceID string `json:"self_device_id"`
+}
+
+// EnvVarRef is what an agent and an approval card see of a variable.
+type EnvVarRef struct {
+	Name     string `json:"name"`
+	Note     string `json:"note,omitempty"`
+	HasValue bool   `json:"has_value"`
+	// Devices names the devices that have the value.
+	Devices []string `json:"devices,omitempty"`
+}
+
+type AgentEnvRequest struct {
+	Names []string `json:"names"`
+}
+
+// AgentEnvResponse is the only answer of riftd that carries values: to a running task, for names approved in it.
+type AgentEnvResponse struct {
+	Values map[string]string `json:"values"`
+}
+
+type AgentEnvList struct {
+	Vars []EnvVarRef `json:"vars"`
+}

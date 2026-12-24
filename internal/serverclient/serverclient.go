@@ -341,6 +341,29 @@ func (c *Client) DeleteProvider(ctx context.Context, id string, revision int64) 
 	return c.do(ctx, http.MethodDelete, "/v1/providers/"+url.PathEscape(id)+"?revision="+strconv.FormatInt(revision, 10), nil, nil)
 }
 
+// EnvVars fetches what the server knows of the account's variables; there are never values in it.
+func (c *Client) EnvVars(ctx context.Context) (protocol.EnvVarsResponse, error) {
+	var out protocol.EnvVarsResponse
+	err := c.do(ctx, http.MethodGet, "/v1/env-vars", nil, &out)
+	return out, err
+}
+
+// PutEnvVar creates (Revision 0) or updates what the server knows of one variable.
+func (c *Client) PutEnvVar(ctx context.Context, v protocol.EnvVarMeta) (protocol.EnvVarMeta, error) {
+	var out protocol.EnvVarMeta
+	err := c.do(ctx, http.MethodPut, "/v1/env-vars/"+url.PathEscape(v.ID), v, &out)
+	return out, err
+}
+
+func (c *Client) DeleteEnvVar(ctx context.Context, id string, revision int64) error {
+	return c.do(ctx, http.MethodDelete, "/v1/env-vars/"+url.PathEscape(id)+"?revision="+strconv.FormatInt(revision, 10), nil, nil)
+}
+
+// PutEnvVarHeld reports which revisions this device holds, for the other devices to show.
+func (c *Client) PutEnvVarHeld(ctx context.Context, h protocol.EnvVarHeld) error {
+	return c.do(ctx, http.MethodPut, "/v1/env-vars-held", h, nil)
+}
+
 // PutProviderRoute sets one device's route; an empty Mode returns it to the derived default.
 func (c *Client) PutProviderRoute(ctx context.Context, r protocol.ProviderDeviceRoute) error {
 	return c.do(ctx, http.MethodPut, "/v1/provider-routes", r, nil)

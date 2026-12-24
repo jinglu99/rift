@@ -86,6 +86,93 @@ export type ProviderKeyPush = {
   base_url: string;
 };
 
+// What rift-server keeps about a variable: never its value (decision 0160).
+export type EnvVarMeta = {
+  id: string;
+  name: string;
+  note: string;
+  device_ids: string[];
+  revision: number;
+  write_id: string;
+  // Device ID to the revision it last reported holding.
+  held?: Record<string, number>;
+  updated_at?: string;
+};
+
+export type EnvVarsResponse = {
+  vars: EnvVarMeta[];
+};
+
+export type EnvVarHeld = {
+  held: Record<string, number>;
+};
+
+export type EnvVarDevice = {
+  device_id: string;
+  key_hash: string;
+};
+
+// PUT /v1/env-var/{id}, from one device holding the value to another the user picked.
+export type EnvVarPush = {
+  id: string;
+  name: string;
+  note: string;
+  value: string;
+  devices: EnvVarDevice[];
+  revision: number;
+  write_id: string;
+};
+
+// An empty value on an edit keeps the one there is.
+export type SaveEnvVarRequest = {
+  name: string;
+  note: string;
+  value?: string;
+  device_ids: string[];
+  revision: number;
+};
+
+export type EnvVarState = 'ready' | 'waiting' | 'removing';
+
+export type EnvVarDeviceState = {
+  device_id: string;
+  state: EnvVarState;
+  needs_update?: boolean;
+};
+
+export type EnvVarView = {
+  var: EnvVarMeta;
+  // Whether the device answering holds the value.
+  has_value: boolean;
+  devices: EnvVarDeviceState[];
+};
+
+export type EnvVarsView = {
+  vars: EnvVarView[];
+  synced: boolean;
+  self_device_id: string;
+};
+
+// What an agent and an approval card see of a variable; devices are the names of those that have the value.
+export type EnvVarRef = {
+  name: string;
+  note?: string;
+  has_value: boolean;
+  devices?: string[];
+};
+
+export type AgentEnvRequest = {
+  names: string[];
+};
+
+export type AgentEnvResponse = {
+  values: Record<string, string>;
+};
+
+export type AgentEnvList = {
+  vars: EnvVarRef[];
+};
+
 export type ProviderDeviceRoute = {
   provider_id: string;
   device_id: string;
@@ -326,6 +413,8 @@ export type Event = {
   reason?: ResolveReason;
   suggested_prefix?: string;
   suggested_read_dir?: string;
+  // permission_request to run a command that uses variables of the account (decision 0160).
+  env_vars?: EnvVarRef[];
   // permission_request riftd settles itself: nobody is asked.
   auto?: boolean;
   // permission_resolved of an answered AskUserQuestion.

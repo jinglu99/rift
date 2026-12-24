@@ -17,7 +17,7 @@ func accountForwardable(method, rest string) bool {
 	case rest == "account", rest == "users", rest == "accessible-devices":
 		return method == http.MethodGet
 	// What the server keeps about the providers, for when no device of the account is online to ask (decision 0110).
-	case rest == "providers":
+	case rest == "providers", rest == "env-vars":
 		return method == http.MethodGet
 	case rest == "password":
 		return method == http.MethodPut

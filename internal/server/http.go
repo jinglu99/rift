@@ -190,6 +190,31 @@ func (s *Server) apiHandler() http.Handler {
 			reply(w, r, resp, err)
 		}
 	})
+	mux.HandleFunc("GET /v1/env-vars", func(w http.ResponseWriter, r *http.Request) {
+		resp, err := s.EnvVars(r.Context(), bearer(r))
+		reply(w, r, resp, err)
+	})
+	mux.HandleFunc("PUT /v1/env-vars/{id}", func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.EnvVarMeta
+		if readStrictJSON(w, r, &req, envVarStrictMsg) {
+			resp, err := s.PutEnvVar(r.Context(), bearer(r), r.PathValue("id"), req)
+			reply(w, r, resp, err)
+		}
+	})
+	mux.HandleFunc("DELETE /v1/env-vars/{id}", func(w http.ResponseWriter, r *http.Request) {
+		rev, err := strconv.ParseInt(r.URL.Query().Get("revision"), 10, 64)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, protocol.ErrorResponse{Error: "缺少 revision"})
+			return
+		}
+		reply(w, r, struct{}{}, s.DeleteEnvVar(r.Context(), bearer(r), r.PathValue("id"), rev))
+	})
+	mux.HandleFunc("PUT /v1/env-vars-held", func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.EnvVarHeld
+		if readStrictJSON(w, r, &req, envVarStrictMsg) {
+			reply(w, r, struct{}{}, s.PutEnvVarHeld(r.Context(), bearer(r), req))
+		}
+	})
 	mux.HandleFunc("GET /v1/agent-prefs", func(w http.ResponseWriter, r *http.Request) {
 		resp, err := s.AgentPrefs(r.Context(), bearer(r))
 		reply(w, r, resp, err)
@@ -244,6 +269,8 @@ func bearer(r *http.Request) string {
 	v, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	return strings.TrimSpace(v)
 }
+
+const envVarStrictMsg = "请求格式不对，环境变量的值不能发到服务端"
 
 const providerStrictMsg = "请求格式不对，供应商配置里不能带密钥字段"
 
