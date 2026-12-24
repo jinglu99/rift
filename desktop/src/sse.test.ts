@@ -36,6 +36,18 @@ const synced = 'event: synced\ndata: {}\n\n';
 const removed = (task: string) => `event: removed\ndata: {"id":"${task}"}\n\n`;
 
 describe('EventCursor', () => {
+  it('does not count what a page carried towards its length', async () => {
+    const { c, got } = cursor();
+    const [old, ...rest] = stored('t1', 4);
+    await c.loadHistory(
+      't1',
+      async () => [{ ...old, carried: true }, ...rest.slice(1)],
+      3,
+    );
+    expect(got).toMatchObject([{ kind: 'history', complete: true }]);
+    expect(c.since()).toBe('t1:4');
+  });
+
   it('decodes frames split across chunks', () => {
     const { c, got } = cursor();
     const all = `: keepalive\n\nevent: task\ndata: {"id":"t1","last_seq":0}\n\n${ev('t1', 1)}`;

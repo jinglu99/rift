@@ -652,6 +652,7 @@ export function App(props: { onAppearance: () => void }) {
       events={state.events[task.key] ?? []}
       history={history}
       complete={!!state.complete[task.key]}
+      carried={state.carried[task.key]}
       connected={online}
       deviceOnline={taskOnline}
       everConnected={state.everConnected}

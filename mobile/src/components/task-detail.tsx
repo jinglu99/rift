@@ -17,6 +17,7 @@ import {
   queueOf,
   retryNotice,
   taskKey,
+  withCarried,
 } from '@shared/state';
 import { hiddenSeqs, rewindTargets, visibleEvents } from '@shared/rewind';
 import {
@@ -149,6 +150,14 @@ export function TaskDetail(props: {
     [events],
   );
   const items = useMemo(() => conversation(visible), [visible]);
+  const now = useMemo(
+    () => withCarried(state.carried[key], events ?? []),
+    [state.carried, key, events],
+  );
+  const nowItems = useMemo(
+    () => (now === events ? items : conversation(visibleEvents(now, shown))),
+    [now, events, items, shown],
+  );
   const turns = useMemo(() => turnTimes(visible), [visible]);
   const ends = useMemo(() => turnEnds(items, turns.ended), [items, turns]);
   const ended = useMemo(() => endedSteps(items, turns.ended), [items, turns]);
@@ -162,7 +171,7 @@ export function TaskDetail(props: {
     [pending],
   );
   const ask = pending[0];
-  const queue = useMemo(() => queueOf(events ?? []), [events]);
+  const queue = useMemo(() => queueOf(now), [now]);
   const firstPending = useMemo(() => initPending(events ?? []), [events]);
   const retry = useMemo(
     () => (task ? retryNotice(events ?? [], task.status) : ''),
@@ -476,7 +485,7 @@ export function TaskDetail(props: {
               />
             </View>
             <BackgroundBar
-              items={items}
+              items={nowItems}
               disabled={!!blocked}
               onStep={step.run}
             />

@@ -197,7 +197,7 @@ func TestClientEventsBefore(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			got, err := s.ClientEventsBefore(ctx, "a", tc.before, tc.limit)
+			got, err := s.ClientEventsBefore(ctx, "a", tc.before, tc.limit, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -251,7 +251,7 @@ func TestClientEventsBeforeJoinsDeltas(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			evs, err := s.ClientEventsBefore(ctx, "a", tc.before, tc.limit)
+			evs, err := s.ClientEventsBefore(ctx, "a", tc.before, tc.limit, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -261,6 +261,73 @@ func TestClientEventsBeforeJoinsDeltas(t *testing.T) {
 			}
 			if !slices.Equal(page, tc.want) {
 				t.Fatalf("got %v, want %v", page, tc.want)
+			}
+		})
+	}
+}
+
+// What still holds from before the page comes with it, marked: the queue, and what started the runs in the background.
+func TestClientEventsBeforeCarries(t *testing.T) {
+	type ev = protocol.Event
+	call := func(id, parent string) ev {
+		return ev{Type: protocol.EventToolCall, ToolUseID: id, ParentToolUseID: parent}
+	}
+	started := func(id string, bg bool) ev {
+		return ev{Type: protocol.EventTaskStarted, ToolUseID: id, Background: bg}
+	}
+	finished := func(id string) ev { return ev{Type: protocol.EventTaskFinished, ToolUseID: id} }
+	queue := func(texts ...string) ev {
+		e := ev{Type: protocol.EventQueue}
+		for _, q := range texts {
+			e.Queue = append(e.Queue, protocol.QueuedMessage{ID: q, Text: q})
+		}
+		return e
+	}
+	say := ev{Type: protocol.EventAssistantText, Text: "答"}
+	cases := []struct {
+		name  string
+		evs   []ev
+		carry bool
+		want  []int64
+	}{
+		{"queue", []ev{queue("a"), queue("a", "b"), say, say, say}, true, []int64{2}},
+		{"queue on the page", []ev{queue("a"), say, say, queue("b")}, true, nil},
+		{"emptied queue", []ev{queue("a"), queue(), say, say, say}, true, nil},
+		{"background run", []ev{call("s", ""), started("s", true), say, say, say}, true, []int64{1, 2}},
+		{"moved to the background on the page", []ev{call("s", ""), started("s", false), say, say, started("s", true)}, true, []int64{1}},
+		{"over", []ev{call("s", ""), started("s", true), finished("s"), say, say, say}, true, nil},
+		{"over on the page", []ev{call("s", ""), started("s", true), say, say, finished("s")}, true, nil},
+		{"not in the background", []ev{call("s", ""), started("s", false), say, say, say}, true, nil},
+		{"with the sub-agents it is part of", []ev{call("a", ""), call("x", ""), call("b", "a"), call("s", "b"), started("s", true), say, say, say}, true, []int64{1, 3, 4, 5}},
+		{"not asked for", []ev{queue("a"), call("s", ""), started("s", true), say, say, say}, false, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			s := open(t, filepath.Join(t.TempDir(), "riftd.db"))
+			if _, err := s.CreateTask(ctx, newTask("a")); err != nil {
+				t.Fatal(err)
+			}
+			for _, e := range tc.evs {
+				e.TaskID = "a"
+				if _, err := s.AppendEvent(ctx, e); err != nil {
+					t.Fatal(err)
+				}
+			}
+			evs, err := s.ClientEventsBefore(ctx, "a", 0, 3, tc.carry)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var carried, page []int64
+			for _, e := range evs {
+				if e.Carried {
+					carried = append(carried, e.Seq)
+				} else {
+					page = append(page, e.Seq)
+				}
+			}
+			if n := int64(len(tc.evs)); !slices.Equal(carried, tc.want) || !slices.Equal(page, []int64{n - 2, n - 1, n}) {
+				t.Fatalf("carried %v with page %v, want %v", carried, page, tc.want)
 			}
 		})
 	}

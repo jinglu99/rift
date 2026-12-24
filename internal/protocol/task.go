@@ -212,6 +212,9 @@ type Event struct {
 	Attachments []AttachmentRef `json:"attachments,omitempty"`
 	// ForkedTurns is the number of source turns before a fork; absent on forks made before it existed.
 	ForkedTurns int `json:"forked_turns,omitempty"`
+	// Carried marks an event from before the latest page that came with it because it still holds: the queue, and what
+	// started each run still in the background (decision 0176). It is never stored.
+	Carried bool `json:"carried,omitempty"`
 	// Images hands a tool result's images from the agent adapter to the task manager, which stores
 	// them as attachments; never serialized (decision 0065).
 	Images []InlineImage `json:"-"`

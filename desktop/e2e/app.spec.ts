@@ -139,6 +139,26 @@ test('a long conversation loads its latest page first and older pages on demand'
   await expect(feed.getByText('[[many 60]]')).toBeVisible();
 });
 
+test('a command in the background stays in sight when it began before the latest page', async () => {
+  rig = await launch();
+  const { page } = rig;
+  await newTask(rig, '[[longtask bash 300000 bg]]');
+  const bar = page.getByLabel('正在运行的后台任务');
+  await expect(page.getByText('已在后台启动')).toBeVisible();
+  await expect(bar).toBeVisible();
+  await page.getByLabel('消息').fill('[[many 60]]');
+  await page.getByLabel('消息').press('Enter');
+  await expect(page.getByText('全部完成')).toBeVisible({ timeout: 30_000 });
+  await reloadToTasks(page);
+  await taskGroup(page, 'proj').getByText('[[longtask').first().click();
+  const feed = page.locator('.feed');
+  await expect(feed.getByText('全部完成')).toBeVisible();
+  await expect(feed.getByText('[[longtask bash 300000 bg]]')).toHaveCount(0);
+  await expect(bar).toBeVisible();
+  await bar.getByRole('button', { name: '终止' }).click();
+  await expect(bar).toHaveCount(0);
+});
+
 test('new tasks default to 自动: reading a file goes through, a command still asks', async () => {
   rig = await launch();
   const { page } = rig;

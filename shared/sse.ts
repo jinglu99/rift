@@ -60,7 +60,7 @@ export class EventCursor {
       kind: 'history',
       task_id: taskId,
       events,
-      complete: events.length < size,
+      complete: events.filter((e) => !e.carried).length < size,
     });
   }
 

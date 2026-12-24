@@ -473,6 +473,9 @@ export type Event = {
   attachments?: AttachmentRef[];
   // On forked: the number of source turns before the fork; absent on forks made before it existed.
   forked_turns?: number;
+  // From before the latest page, which it came with because it still holds: the queue, and what started each run still
+  // in the background (decision 0176).
+  carried?: boolean;
 };
 
 export type AttachmentKind = 'image' | 'file';

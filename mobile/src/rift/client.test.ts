@@ -165,7 +165,7 @@ describe('httpClient', () => {
       )
       .loadHistory('t 1');
     expect(f.mock.calls[0][0]).toBe(
-      'http://x/v1/devices/n%2FA/v1/tasks/t%201/events?before=0&limit=100',
+      'http://x/v1/devices/n%2FA/v1/tasks/t%201/events?before=0&limit=100&carry=1',
     );
     expect(f.mock.calls[0][1]).toMatchObject({
       method: 'GET',

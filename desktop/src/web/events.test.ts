@@ -134,7 +134,7 @@ describe('WebEvents', () => {
     await flush();
     expect(await w.loadHistory('d1', 't1')).toMatchObject({ ok: true });
     expect(asked).toEqual([
-      '/v1/devices/d1/v1/tasks/t1/events?before=0&limit=100',
+      '/v1/devices/d1/v1/tasks/t1/events?before=0&limit=100&carry=1',
     ]);
     const h = seen.find((n) => n.kind === 'history');
     expect(h).toMatchObject({ device: 'd1', task_id: 't1', complete: true });

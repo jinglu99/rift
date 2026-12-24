@@ -8,6 +8,7 @@ import {
   runText,
   type Step,
   taskKey,
+  withCarried,
 } from '@shared/state';
 import type { StepOutput } from '@shared/types';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
@@ -67,10 +68,14 @@ export function ThoughtDetail(props: {
   const task = state.tasks[key];
   const known = !!task;
   const events = state.events[key];
+  const carried = state.carried[key];
   useEffect(() => {
     if (known) openHistory(device, id);
   }, [known, openHistory, device, id]);
-  const items = useMemo(() => conversation(events ?? []), [events]);
+  const items = useMemo(
+    () => conversation(withCarried(carried, events ?? [])),
+    [carried, events],
+  );
   const found = findDetail(items, props.thought);
   const loading = history(device, id);
   const page = { onBack: props.onBack, onClose: props.onClose };

@@ -91,6 +91,53 @@ func TestEventStreamLeavesHistoryToPaging(t *testing.T) {
 	}
 }
 
+// A command that began in the background before the latest page comes with it as long as it runs (decision 0176).
+func TestLatestPageCarriesWhatRunsInTheBackground(t *testing.T) {
+	r := newRiftd(t)
+	workdir := filepath.Join(r.home(), "proj")
+	if err := os.Mkdir(workdir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if code := r.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: workdir}, nil); code != 200 {
+		t.Fatalf("add workdir: %d", code)
+	}
+	var task protocol.Task
+	if code := r.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: workdir, Agent: protocol.AgentClaudeCode,
+		PermissionMode: protocol.PermissionAuto, Prompt: "[[longtask bash 60000 bg]]", ClientMsgID: "c1"}, &task); code != 200 {
+		t.Fatalf("create: %d", code)
+	}
+	r.wait(task.ID, protocol.TaskIdle)
+	if code := r.do("POST", "/v1/tasks/"+task.ID+"/messages", protocol.SendMessageRequest{Text: "[[many 5]]", ClientMsgID: "c2"}, nil); code != 202 {
+		t.Fatalf("send: %d", code)
+	}
+	r.wait(task.ID, protocol.TaskIdle)
+	carried := func(query string) (ids []string) {
+		t.Helper()
+		var page []protocol.Event
+		if code := r.do("GET", "/v1/tasks/"+task.ID+"/events?before=0&limit=3"+query, nil, &page); code != 200 {
+			t.Fatalf("latest page: %d", code)
+		}
+		for _, ev := range page {
+			if ev.Carried {
+				ids = append(ids, string(ev.Type)+" "+ev.ToolUseID)
+			}
+		}
+		return ids
+	}
+	got := carried("&carry=1")
+	if len(got) != 2 || !strings.HasPrefix(got[0], "tool_call ") || got[1] != "task_started "+strings.TrimPrefix(got[0], "tool_call ") {
+		t.Fatalf("carried %q, want the command and its start", got)
+	}
+	if got := carried(""); got != nil {
+		t.Fatalf("carried %q without being asked", got)
+	}
+	id := strings.TrimPrefix(got[0], "tool_call ")
+	if code := r.do("POST", "/v1/tasks/"+task.ID+"/steps/"+id+"/stop", nil, nil); code != 200 {
+		t.Fatalf("stop: %d", code)
+	}
+	eventually(t, "the stopped command is no longer carried", func() bool { return carried("&carry=1") == nil })
+}
+
 // streamFor reads /v1/events for a while and returns what arrived.
 func streamFor(t *testing.T, r *riftd, path string, d time.Duration) string {
 	t.Helper()

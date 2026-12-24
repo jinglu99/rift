@@ -1,5 +1,11 @@
 import { backgroundList, startTime } from '@shared/background';
-import { conversation, isLive, runText, taskKey } from '@shared/state';
+import {
+  conversation,
+  isLive,
+  runText,
+  taskKey,
+  withCarried,
+} from '@shared/state';
 import { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -21,10 +27,12 @@ export function BackgroundPanel(props: {
   const c = usePalette();
   const { device, id } = props;
   const { state } = useTaskStore();
-  const events = state.events[taskKey(device, id)];
+  const key = taskKey(device, id);
+  const events = state.events[key];
+  const carried = state.carried[key];
   const list = useMemo(
-    () => backgroundList(conversation(events ?? [])),
-    [events],
+    () => backgroundList(conversation(withCarried(carried, events ?? []))),
+    [carried, events],
   );
   const open = useOpenEntry();
   const step = useStepAction(device, id);

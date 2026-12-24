@@ -290,6 +290,46 @@ const background = (): Event[] => [
 const output = (id: string) => `${on}/steps/${id}/output`;
 
 describe('what runs in the background', () => {
+  it('is there with what is queued also when it began before the latest page', async () => {
+    const f = await open(
+      [
+        ...background(),
+        ev({
+          type: 'queue',
+          queue: [{ id: 'q1', text: '再看看日志', created_at: '' }],
+        }),
+      ]
+        .map((e) => ({
+          ...e,
+          carried: ['tool_call', 'task_started', 'queue'].includes(e.type),
+        }))
+        .concat(
+          Array.from({ length: 150 }, (_, i) => ({
+            ...ev({ type: 'user_message', text: `问 ${i}` }),
+            carried: false,
+          })),
+        ),
+    );
+    expect(screen.queryByText('起服务')).toBeNull();
+    expect(screen.getByText('排队 1 条：再看看日志')).toBeOnTheScreen();
+    // The conversation goes on from the page, without the steps that came along.
+    expect(screen.queryByText(/条命令/)).toBeNull();
+    await button('2 个后台任务在运行');
+    await button('服务 b1，后台运行中，10:01 开始');
+    expect(screen.getByText('serve b1')).toBeOnTheScreen();
+    await more(
+      f,
+      ev({
+        type: 'task_finished',
+        tool_use_id: 'b1',
+        step_status: 'completed',
+      }),
+      ev({ type: 'queue' }),
+    );
+    expect(screen.queryByText('2 个后台任务在运行')).toBeNull();
+    expect(screen.queryByText(/再看看日志/)).toBeNull();
+  });
+
   it('stays in sight, can be ended, and its output followed', async () => {
     const f = await open(background());
     await button('2 个后台任务在运行');

@@ -356,14 +356,18 @@ func (s *Store) ClientEvents(ctx context.Context, taskID string, since int64, li
 }
 
 // ClientEventsBefore returns the latest limit client-visible events before seq (no upper bound when before <= 0), oldest first;
-// a run of deltas counts as one of them. It filters the whole task first, because a reply's whole text after the page still replaces the deltas in it.
-func (s *Store) ClientEventsBefore(ctx context.Context, taskID string, before int64, limit int) ([]protocol.Event, error) {
+// a run of deltas counts as one of them. With carry, what still holds from before them comes first. It filters the whole task first, because a reply's whole text after the page still replaces the deltas in it.
+func (s *Store) ClientEventsBefore(ctx context.Context, taskID string, before int64, limit int, carry bool) ([]protocol.Event, error) {
 	var h history
 	err := s.eachEvent(ctx, `SELECT data FROM events WHERE task_id=? AND seq>=? AND json_extract(data, '$.type') != 'raw' ORDER BY seq LIMIT ?`, taskID, 0, -1, h.add)
 	if err != nil {
 		return nil, err
 	}
-	return h.tailBefore(before, limit), nil
+	page := h.tailBefore(before, limit)
+	if !carry || len(page) == 0 {
+		return page, nil
+	}
+	return append(h.carried(page[0].Seq), page...), nil
 }
 
 func (s *Store) events(ctx context.Context, query, taskID string, since int64, limit int) ([]protocol.Event, error) {

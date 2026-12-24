@@ -6,6 +6,7 @@ import {
   runText,
   taskKey,
   toolLabel,
+  withCarried,
 } from '@shared/state';
 import {
   agentRecentRows,
@@ -44,12 +45,16 @@ export function AgentDetail(props: {
   const key = taskKey(device, id);
   const task = state.tasks[key];
   const events = state.events[key];
+  const carried = state.carried[key];
   const shown = !!task;
   useEffect(() => {
     if (shown) openHistory(device, id);
   }, [shown, openHistory, device, id]);
   const loading = history(device, id);
-  const items = useMemo(() => conversation(events ?? []), [events]);
+  const items = useMemo(
+    () => conversation(withCarried(carried, events ?? [])),
+    [carried, events],
+  );
   const asking = useMemo(
     () =>
       new Set(pendingRequests(events ?? []).map((p) => p.tool_use_id ?? '')),

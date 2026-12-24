@@ -227,7 +227,7 @@ export function httpClient(
             'GET',
             devicePath(
               device,
-              `/v1/tasks/${enc(taskId)}/events?before=${before}&limit=${limit}`,
+              `/v1/tasks/${enc(taskId)}/events?before=${before}&limit=${limit}${before ? '' : '&carry=1'}`,
             ),
           )) ?? [],
         onNotice,

@@ -57,6 +57,8 @@ export type State = {
   loaded: Record<string, true>;
   // Tasks whose earliest stored event has been loaded: no older page is left to ask for.
   complete: Record<string, true>;
+  // What came along with a task's latest page from before it, because it still held; see withCarried.
+  carried: Record<string, Event[]>;
   // Tasks deleted since this client started, for one that was open at the time.
   gone: Record<string, true>;
   // Devices that have answered since this client started: what they say goes before what was last seen of them.
@@ -70,6 +72,7 @@ export const initialState: State = {
   events: {},
   loaded: {},
   complete: {},
+  carried: {},
   gone: {},
   heard: {},
 };
@@ -94,6 +97,17 @@ function merge(page: Event[], held: Event[]): Event[] {
   ];
 }
 
+// withCarried puts what a task's latest page carried before the events held, for what says how things are now: the queue
+// and what runs in the background. The conversation itself goes without, as it has a gap there.
+export function withCarried(
+  carried: Event[] | undefined,
+  events: Event[],
+): Event[] {
+  const from = events[0]?.seq ?? 0;
+  const older = (carried ?? []).filter((e) => e.seq < from);
+  return older.length ? [...older, ...events] : events;
+}
+
 // drop takes tasks out of the list with everything kept about them.
 function drop(s: State, keys: string[]): State {
   if (keys.length === 0) return s;
@@ -106,6 +120,7 @@ function drop(s: State, keys: string[]): State {
     events: rest(s.events),
     loaded: rest(s.loaded),
     complete: rest(s.complete),
+    carried: rest(s.carried),
   };
 }
 
@@ -175,6 +190,7 @@ export function reduce(s: State, a: Action): State {
       events: without(s.events, n.device),
       loaded: without(s.loaded, n.device),
       complete: without(s.complete, n.device),
+      carried: without(s.carried, n.device),
       heard: { ...s.heard, [n.device]: true },
     };
   }
@@ -197,9 +213,14 @@ export function reduce(s: State, a: Action): State {
       const { [key]: _, ...rest } = complete;
       complete = rest;
     }
+    const page = n.events.filter((e) => !e.carried);
     return {
       ...s,
-      events: { ...s.events, [key]: merge(n.events, s.events[key] ?? []) },
+      events: { ...s.events, [key]: merge(page, s.events[key] ?? []) },
+      carried:
+        n.kind === 'history'
+          ? { ...s.carried, [key]: n.events.filter((e) => e.carried) }
+          : s.carried,
       loaded: n.kind === 'history' ? { ...s.loaded, [key]: true } : s.loaded,
       complete,
     };

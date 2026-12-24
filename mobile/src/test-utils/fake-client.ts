@@ -70,7 +70,8 @@ export const loggedIn: LocalAccount = {
 // A RiftClient whose device list and event streams the test drives directly.
 export function fakeClient(devices: () => Promise<Device[]>) {
   const streams = new Map<string, Handlers>();
-  // What loading a task's history gives, by "device/id": its stored events or the error it fails with.
+  // What loading a task's history gives, by "device/id": its stored events or the error it fails with. The latest page
+  // brings those before it that are marked carried.
   const histories = new Map<string, Event[] | Error>();
   // What other requests give, by "METHOD /path": a value, an error, or what works one out.
   const replies = new Map<string, unknown>([
@@ -98,8 +99,17 @@ export function fakeClient(devices: () => Promise<Device[]>) {
           const got = histories.get(`${device}/${task}`);
           if (got instanceof Error) throw got;
           const all = got ?? [];
-          const older = before > 0 ? all.filter((e) => e.seq < before) : all;
-          return older.slice(-limit);
+          if (before > 0)
+            return all
+              .filter((e) => e.seq < before)
+              .slice(-limit)
+              .map((e) => ({ ...e, carried: undefined }));
+          const latest = all.slice(-limit);
+          const from = latest[0]?.seq ?? 0;
+          return [
+            ...all.filter((e) => e.carried && e.seq < from),
+            ...latest.map((e) => ({ ...e, carried: undefined })),
+          ];
         };
         return {
           start: () => {

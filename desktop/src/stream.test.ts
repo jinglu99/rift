@@ -189,7 +189,7 @@ describe('EventStream', () => {
     );
     expect(h?.kind === 'history' && h.complete).toBe(false);
     expect(urls.find((u) => u.includes('/v1/tasks/t1/events'))).toBe(
-      '/v1/devices/nB/v1/tasks/t1/events?before=0&limit=100',
+      '/v1/devices/nB/v1/tasks/t1/events?before=0&limit=100&carry=1',
     );
     await s.loadEarlier('t1', 51);
     const older = notices.find((n) => n.kind === 'earlier');

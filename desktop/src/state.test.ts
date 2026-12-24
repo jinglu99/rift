@@ -10,6 +10,7 @@ import {
   initialState,
   isLive,
   pendingRequests,
+  queueOf,
   permissionTitle,
   reduce,
   runText,
@@ -23,6 +24,7 @@ import {
   stepsSummary,
   thoughtLine,
   toolLabel,
+  withCarried,
   type State,
   type AgentCard,
   type Block,
@@ -254,6 +256,47 @@ describe('reduce', () => {
       },
     });
     expect(s.events.t1.map((e) => e.text).join('')).toBe('abcde');
+  });
+
+  it('keeps what the latest page carried apart, until it is loaded or out of date', () => {
+    const at = (seq: number, over: Partial<Event> = {}): Event => ({
+      task_id: 't1',
+      seq,
+      ts: '',
+      type: 'assistant_text',
+      ...over,
+    });
+    const queue = at(3, {
+      type: 'queue',
+      carried: true,
+      queue: [{ id: 'q1', text: '再看看', created_at: '' }],
+    });
+    const load = (kind: 'history' | 'earlier', events: Event[]) =>
+      ({
+        type: 'notice',
+        notice: { kind, task_id: 't1', events, complete: false, device: '' },
+      }) as const;
+    const queued = (s: typeof initialState) =>
+      queueOf(withCarried(s.carried.t1, s.events.t1)).items.map((q) => q.id);
+    let s = reduce(initialState, load('history', [queue, at(7), at(8)]));
+    expect(s.events.t1.map((e) => e.seq)).toEqual([7, 8]);
+    expect(queued(s)).toEqual(['q1']);
+    s = reduce(s, load('earlier', [at(5), at(6)]));
+    expect(queued(s)).toEqual(['q1']);
+    const older = reduce(
+      s,
+      load('earlier', [{ ...queue, carried: undefined }]),
+    );
+    expect(withCarried(older.carried.t1, older.events.t1)).toBe(
+      older.events.t1,
+    );
+    s = reduce(s, {
+      type: 'notice',
+      notice: { kind: 'event', event: at(9, { type: 'queue' }), device: '' },
+    });
+    expect(queued(s)).toEqual([]);
+    s = reduce(s, { type: 'notice', notice: { kind: 'reset', device: '' } });
+    expect(s.carried.t1).toBeUndefined();
   });
 
   it('marks a task without history as loaded', () => {

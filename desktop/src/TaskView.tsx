@@ -122,6 +122,7 @@ import {
   pendingRequests,
   permissionTitle,
   queueOf,
+  withCarried,
   relative,
   requestDetail,
   retryNotice,
@@ -1210,6 +1211,8 @@ export function TaskView(props: {
   history: TaskHistory;
   // Whether the earliest stored event is already loaded: no older page is left to ask for.
   complete: boolean;
+  // What came along with the latest page from before it.
+  carried?: Event[];
   // Whether riftd answers (rift-server on the web), and whether the task's device is reachable through it.
   connected: boolean;
   deviceOnline: boolean;
@@ -1280,6 +1283,14 @@ export function TaskView(props: {
     [events, complete],
   );
   const items = useMemo(() => conversation(visible), [visible]);
+  const now = useMemo(
+    () => withCarried(props.carried, events),
+    [props.carried, events],
+  );
+  const nowItems = useMemo(
+    () => (now === events ? items : conversation(visibleEvents(now, unfolded))),
+    [now, events, items, unfolded],
+  );
   const turns = useMemo(() => turnTimes(visible), [visible]);
   const ends = useMemo(() => turnEnds(items, turns.ended), [items, turns]);
   const ended = useMemo(() => endedSteps(items, turns.ended), [items, turns]);
@@ -1293,13 +1304,13 @@ export function TaskView(props: {
       ? turns.running
       : undefined;
   const pending = useMemo(() => pendingRequests(events), [events]);
-  const queue = useMemo(() => queueOf(events), [events]);
+  const queue = useMemo(() => queueOf(now), [now]);
   const files = useMemo(
     () => (complete ? reviewFiles(events, task.workdir) : []),
     [events, task.workdir, complete],
   );
-  const agents = useMemo(() => agentList(items), [items]);
-  const background = useMemo(() => backgroundList(items), [items]);
+  const agents = useMemo(() => agentList(nowItems), [nowItems]);
+  const background = useMemo(() => backgroundList(nowItems), [nowItems]);
   const { panelsOnly = false, poppedOut = false } = props;
   const [panels, setPanels] = usePanels(task.device, task.id, poppedOut);
   const reviewOpen = panels.open && panels.active === 'review';
@@ -1318,12 +1329,12 @@ export function TaskView(props: {
   const [detailKey, setDetailKey] = useState<string | null>(null);
   const [reviewFocus, setReviewFocus] = useState<string | null>(null);
   const detailItem = useMemo(
-    () => (detailKey === null ? null : findDetail(items, detailKey)),
-    [items, detailKey],
+    () => (detailKey === null ? null : findDetail(nowItems, detailKey)),
+    [nowItems, detailKey],
   );
   const sideWidth = useSideWidth(props.leftWidth);
   const sendKey = useContext(SendKeys);
-  const agent = findAgent(items, agentPath);
+  const agent = findAgent(nowItems, agentPath);
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);

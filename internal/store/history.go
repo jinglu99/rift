@@ -114,3 +114,51 @@ func sameRun(a, b *protocol.Event) bool {
 	return a.Type == b.Type && a.ParentToolUseID == b.ParentToolUseID &&
 		(a.Type == protocol.EventThinkingDelta || a.Type == protocol.EventTextDelta)
 }
+
+// carried are the events before seq that still say how things are: the newest queue if a message waits in it, and what
+// started each run still in the background, along with the sub-agents it is part of.
+func (h *history) carried(seq int64) []protocol.Event {
+	var queue *protocol.Event
+	calls, running := map[string]*protocol.Event{}, map[string]*protocol.Event{}
+	over := map[string]bool{}
+	for _, ev := range h.evs {
+		if ev == nil {
+			continue
+		}
+		switch ev.Type {
+		case protocol.EventQueue:
+			queue = ev
+		case protocol.EventToolCall:
+			calls[ev.ToolUseID] = ev
+		case protocol.EventTaskStarted:
+			if ev.Background {
+				running[ev.ToolUseID] = ev
+			}
+		case protocol.EventTaskFinished:
+			over[ev.ToolUseID] = true
+		}
+	}
+	keep := map[*protocol.Event]bool{}
+	if queue != nil && len(queue.Queue) > 0 {
+		keep[queue] = true
+	}
+	for id, start := range running {
+		if over[id] {
+			continue
+		}
+		keep[start] = true
+		for id != "" && calls[id] != nil && !keep[calls[id]] {
+			keep[calls[id]] = true
+			id = calls[id].ParentToolUseID
+		}
+	}
+	out := []protocol.Event{}
+	for _, ev := range h.evs {
+		if ev != nil && ev.Seq < seq && keep[ev] {
+			e := *ev
+			e.Carried = true
+			out = append(out, e)
+		}
+	}
+	return out
+}

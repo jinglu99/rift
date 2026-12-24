@@ -368,7 +368,7 @@ func (s Services) mount(mux *http.ServeMux) {
 				writeError(w, http.StatusBadRequest, "使用 before 时 limit 必须是正整数")
 				return
 			}
-			evs, err := s.Tasks.EventsBefore(r.Context(), r.PathValue("id"), before, int(limit))
+			evs, err := s.Tasks.EventsBefore(r.Context(), r.PathValue("id"), before, int(limit), q.Get("carry") == "1")
 			w, done := compressed(w, r)
 			defer done()
 			reply(w, http.StatusOK, evs, err)
