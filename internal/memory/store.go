@@ -40,6 +40,7 @@ var migrations = []string{
 		memory_id TEXT NOT NULL REFERENCES memories (id) ON DELETE CASCADE,
 		n INTEGER NOT NULL, by_device TEXT NOT NULL, data TEXT NOT NULL, conflict INTEGER NOT NULL, saved_at TEXT NOT NULL,
 		PRIMARY KEY (memory_id, n, by_device));
+	CREATE TABLE legacy_done (dir TEXT PRIMARY KEY);
 	CREATE TABLE local (id TEXT NOT NULL);
 	INSERT INTO local (id) VALUES ('local_' || lower(hex(randomblob(9))));`,
 }
@@ -217,6 +218,22 @@ func (s *Store) Rescope(ctx context.Context, from, to string) error {
 	return nil
 }
 
+// LegacyDone is whether the user has decided about what Claude Code keeps in dir.
+func (s *Store) LegacyDone(ctx context.Context, dir string) (bool, error) {
+	var done bool
+	if err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM legacy_done WHERE dir = ?)", dir).Scan(&done); err != nil {
+		return false, fmt.Errorf("read imported memories: %w", err)
+	}
+	return done, nil
+}
+
+func (s *Store) SettleLegacy(ctx context.Context, dir string) error {
+	if _, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO legacy_done (dir) VALUES (?)", dir); err != nil {
+		return fmt.Errorf("note imported memories: %w", err)
+	}
+	return nil
+}
+
 // LocalID stands for this device where it has no account to name it. It is random, so no two devices share one.
 func (s *Store) LocalID(ctx context.Context) (string, error) {
 	var id string
@@ -227,7 +244,7 @@ func (s *Store) LocalID(ctx context.Context) (string, error) {
 }
 
 func (s *Store) DeleteAll(ctx context.Context) error {
-	if _, err := s.db.ExecContext(ctx, "DELETE FROM memories"); err != nil {
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM memories; DELETE FROM legacy_done"); err != nil {
 		return fmt.Errorf("delete memories: %w", err)
 	}
 	return nil

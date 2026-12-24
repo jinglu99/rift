@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -24,7 +25,7 @@ func memoryEnv(t *testing.T) *env {
 	}
 	t.Cleanup(func() { st.Close() })
 	e.opt.AgentTools = &AgentTools{Command: "/opt/rift/riftd", Socket: "/s/riftd.sock"}
-	e.opt.Memory = &memory.Service{Store: st, Self: func() string { return "d_a" }, Known: func() (map[string]string, error) { return nil, nil }}
+	e.opt.Memory = &memory.Service{Store: st, Home: os.Getenv("HOME"), Self: func() string { return "d_a" }, Known: func() (map[string]string, error) { return nil, nil }}
 	e.opt.Shared = func(uid string) ([]string, bool) { return []string{e.workdir}, uid == "u_alice" }
 	e.opt.ChatRoot = filepath.Join(e.opt.DataDir, "chats")
 	e.opt.WorktreeRoot = filepath.Join(e.opt.DataDir, "trees")
@@ -118,6 +119,18 @@ func TestWorktreeRemembersWithItsProject(t *testing.T) {
 	e.remember(t, tree, "在工作树里记的")
 	if !e.recalls(t, e.startIn(t, protocol.CreateTaskRequest{Workdir: dir}), "在工作树里记的") {
 		t.Error("what a worktree's task remembered stayed with the worktree")
+	}
+}
+
+func TestSubfolderRemembersWithItsProject(t *testing.T) {
+	e := memoryEnv(t)
+	sub := filepath.Join(e.workdir, "pkg")
+	if err := os.Mkdir(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e.remember(t, e.startIn(t, protocol.CreateTaskRequest{Workdir: sub}), "在子文件夹里记的")
+	if !e.recalls(t, e.startIn(t, protocol.CreateTaskRequest{Workdir: e.workdir}), "在子文件夹里记的") {
+		t.Error("a task in a subfolder keeps its memories from the project")
 	}
 }
 
@@ -229,6 +242,60 @@ func TestMemorySwitchedOff(t *testing.T) {
 	}
 	if _, err := e.memory(t, id, protocol.AgentMemoryRequest{Action: protocol.MemorySearch}); !errors.Is(err, ErrAgentToken) {
 		t.Errorf("its agent still remembers: %v", err)
+	}
+}
+
+func TestClaudesOwnMemoriesComeFirst(t *testing.T) {
+	e := memoryEnv(t)
+	home := os.Getenv("HOME")
+	ctx := context.Background()
+	repo := e.project(t, "old", "https://example.com/a/old.git")
+	sub := filepath.Join(repo, "sub")
+	if err := os.Mkdir(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.wd.Add(sub); err != nil {
+		t.Fatal(err)
+	}
+	real, _ := filepath.EvalSymlinks(repo)
+	own := filepath.Join(home, ".claude", "projects", regexp.MustCompile("[^a-zA-Z0-9]").ReplaceAllString(real, "-"), "memory")
+	if err := os.MkdirAll(own, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(own, "a.md"), "---\nname: 以前记的\n---\n\n以前的正文")
+
+	notices := func(id string) int { return len(find(e.events(t, id), protocol.EventNotice)) }
+	first := e.startIn(t, protocol.CreateTaskRequest{Workdir: repo})
+	if s := told(t); s != "" || notices(first) != 1 {
+		t.Errorf("told %q, %d notices; want Claude's own memory and one notice", s, notices(first))
+	}
+	for _, req := range []protocol.CreateTaskRequest{{Workdir: sub}, {Workdir: repo, Worktree: &protocol.NewWorktree{Branch: "side", Base: "main"}}} {
+		if id := e.startIn(t, req); told(t) != "" || notices(id) != 1 {
+			t.Errorf("%+v does not go on with Claude's own memory", req)
+		}
+	}
+	for _, req := range []protocol.CreateTaskRequest{{Workdir: e.workdir}, {Chat: true}} {
+		if id := e.startIn(t, req); told(t) == "" || notices(id) != 0 {
+			t.Errorf("%+v is held up by another project's", req)
+		}
+	}
+
+	list, err := e.m.LegacyMemories(ctx)
+	if err != nil || len(list) != 2 || list[0].Done || list[0].Memories[0].Title != "以前记的" || list[0].Name == "" {
+		t.Fatalf("legacy %+v, %v", list, err)
+	}
+	if _, err := e.m.ImportMemories(ctx, protocol.ImportMemoriesRequest{Path: "/etc", Files: []string{"a.md"}}); err == nil {
+		t.Error("imported for a folder that is no project")
+	}
+	if resp, err := e.m.ImportMemories(ctx, protocol.ImportMemoriesRequest{Path: repo, Files: []string{"a.md"}}); err != nil || resp.Imported != 1 {
+		t.Fatalf("import %+v, %v", resp, err)
+	}
+	e.m.Close()
+	e.m = e.newManager(t)
+	e.send(t, first, "继续")
+	e.wait(t, first, protocol.TaskIdle)
+	if s := told(t); !strings.Contains(s, "以前记的") || notices(first) != 1 {
+		t.Errorf("after the import told %q, %d notices", s, notices(first))
 	}
 }
 

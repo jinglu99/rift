@@ -563,7 +563,7 @@ func up(v variant.Variant, args []string) error {
 		return err
 	}
 	defer memStore.Close()
-	memSvc := &memory.Service{Store: memStore, Self: selfID, Known: envSvc.AllValues}
+	memSvc := &memory.Service{Store: memStore, Self: selfID, Known: envSvc.AllValues, Home: home}
 	tm, err := tasks.New(ctx, tasks.Options{Store: st, Workdirs: wd, Adapters: adapters, DataDir: *dataDir, AgentTools: agentTools(*socket), ChatRoot: filepath.Join(home, v.FilesDir, "chats"),
 		Extensions:   extSvc.Provider,
 		EnvVars:      envSvc,

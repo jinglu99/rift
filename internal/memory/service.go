@@ -64,6 +64,8 @@ type Service struct {
 	Self func() string
 	// Known maps the values of this device's variables to their names: none may be remembered.
 	Known func() (map[string]string, error)
+	// Home is the user's home directory, where Claude Code keeps its own memories.
+	Home string
 
 	// mu covers every read-then-write of Store.
 	mu sync.Mutex
@@ -135,12 +137,8 @@ func (s *Service) save(ctx context.Context, project string, req protocol.AgentMe
 		default:
 			next.Scope = project
 		}
-		all, err := s.Store.List(ctx, next.Scope, false)
-		if err != nil {
+		if err := s.room(ctx, next.Scope); err != nil {
 			return "", nil, err
-		}
-		if len(all) >= maxPerScope {
-			return "", nil, &Error{http.StatusConflict, fmt.Sprintf("这里已经有 %d 条记忆，存不下了。请先合并相近的或删掉过时的", maxPerScope)}
 		}
 	}
 	next.Title, next.Summary, next.Body = oneLine(req.Title), oneLine(req.Summary), strings.TrimSpace(req.Body)
@@ -152,6 +150,18 @@ func (s *Service) save(ctx context.Context, project string, req protocol.AgentMe
 		return "", nil, err
 	}
 	return fmt.Sprintf("已记住：%s（编号：%s，版本：%s）", next.Title, next.ID, version(next)), noteOf(next, next.Title, change), nil
+}
+
+// room refuses one more memory in a scope that is full.
+func (s *Service) room(ctx context.Context, scope string) error {
+	all, err := s.Store.List(ctx, scope, false)
+	if err != nil {
+		return err
+	}
+	if len(all) >= maxPerScope {
+		return &Error{http.StatusConflict, fmt.Sprintf("这里已经有 %d 条记忆，存不下了。请先合并相近的或删掉过时的", maxPerScope)}
+	}
+	return nil
 }
 
 // check refuses what must not be kept: too long, or with something in it that looks like a credential.

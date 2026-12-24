@@ -200,6 +200,8 @@ type task struct {
 	steps  map[string]*stepRun // by tool_use_id
 	// remembers is whether the agent running now was given Rift's memory.
 	remembers bool
+	// keepsOwnMemory is set when it was not because Claude Code has memories of its own to decide about.
+	keepsOwnMemory bool
 	// firstPrompt and firstAttachments hold the first message while it waits for the init script.
 	firstPending     bool
 	firstPrompt      string
@@ -750,6 +752,7 @@ func (m *Manager) CreateAs(ctx context.Context, by Creator, req protocol.CreateT
 	snap := t.t
 	m.broadcast(Notice{Task: &snap})
 	m.noteSkipped(ctx, t, spec.Extensions)
+	m.noteLegacy(ctx, t)
 	m.attach(t, sess, release)
 	if err := m.send(ctx, t, prompt, refs); err != nil {
 		return protocol.Task{}, err
@@ -914,6 +917,9 @@ func (m *Manager) start(ctx context.Context, t *task, resume bool) (agent.Sessio
 	}
 	t.forking = from != ""
 	m.noteSkipped(ctx, t, spec.Extensions)
+	if !resume {
+		m.noteLegacy(ctx, t)
+	}
 	if adoptSessionID(t, sess) || spec.AgentHome != home {
 		if err := m.saveTask(ctx, t); err != nil {
 			_ = sess.Close()
@@ -953,7 +959,7 @@ func (m *Manager) providerUsable(ctx context.Context, by Creator, kind protocol.
 // spec is the session spec for the next start and what to release once its process is gone; a provider task reads its
 // route again, since keys and routes may change between turns.
 func (m *Manager) spec(ctx context.Context, t *task, resume bool) (agent.SessionSpec, func(), error) {
-	t.remembers = m.remembers(t)
+	t.remembers = m.remembers(ctx, t)
 	spec, release, err := m.routedSpec(ctx, t, resume)
 	if err != nil {
 		return spec, nothing, err

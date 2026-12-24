@@ -73,6 +73,35 @@ type MemoryNote struct {
 	Change MemoryChange `json:"change"`
 }
 
+// LegacyMemory is one Claude Code kept by itself before Rift did. Problem, when set, says why it cannot be imported.
+type LegacyMemory struct {
+	File    string `json:"file"`
+	Title   string `json:"title"`
+	Summary string `json:"summary"`
+	// Scope is where it would go: MemoryScopeProject or MemoryScopeUser.
+	Scope   string `json:"scope"`
+	Problem string `json:"problem,omitempty"`
+}
+
+// LegacyProject is a project with such memories; Done is set once the user has imported or skipped them.
+type LegacyProject struct {
+	Path     string         `json:"path"`
+	Name     string         `json:"name"`
+	Done     bool           `json:"done"`
+	Memories []LegacyMemory `json:"memories"`
+}
+
+// ImportMemoriesRequest settles the legacy memories of the project at Path: Files are copied, the others skipped.
+type ImportMemoriesRequest struct {
+	Path  string   `json:"path"`
+	Files []string `json:"files"`
+}
+
+type ImportMemoriesResponse struct {
+	Imported int            `json:"imported"`
+	Refused  []LegacyMemory `json:"refused"`
+}
+
 // MemoryVersion is what a memory said before.
 type MemoryVersion struct {
 	Memory   Memory `json:"memory"`

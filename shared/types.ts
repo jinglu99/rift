@@ -136,6 +136,33 @@ export type MemoryNote = {
   change: MemoryChange;
 };
 
+/** Claude Code 自己以前记下的一条；problem 不为空时不能导入，内容是原因。 */
+export type LegacyMemory = {
+  file: string;
+  title: string;
+  summary: string;
+  scope: string;
+  problem?: string;
+};
+
+export type LegacyProject = {
+  path: string;
+  name: string;
+  done: boolean;
+  memories: LegacyMemory[];
+};
+
+/** files 是要导入的，其余的跳过。 */
+export type ImportMemoriesRequest = {
+  path: string;
+  files: string[];
+};
+
+export type ImportMemoriesResponse = {
+  imported: number;
+  refused: LegacyMemory[];
+};
+
 export type MemoryVersion = {
   memory: Memory;
   saved_at: string;

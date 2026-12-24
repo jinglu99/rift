@@ -6,12 +6,14 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"rift/internal/agent"
 	"rift/internal/memory"
 	"rift/internal/policy"
 	"rift/internal/protocol"
+	"rift/internal/workdirs"
 )
 
 // Memory is what this device remembers for its owner's agents (memory.Service in production).
@@ -22,6 +24,11 @@ type Memory interface {
 	Adopt(ctx context.Context, folder, repo string) error
 	// Brief is what an agent in project is told at its start.
 	Brief(ctx context.Context, project string) (string, error)
+	// LegacyPending is whether Claude Code has memories of its own of the project at paths, not decided about yet.
+	LegacyPending(ctx context.Context, paths []string) (bool, error)
+	Legacy(ctx context.Context, paths []string, project string) (protocol.LegacyProject, error)
+	// ImportLegacy copies files of those into project and settles the rest.
+	ImportLegacy(ctx context.Context, paths []string, project string, files []string) (protocol.ImportMemoriesResponse, error)
 }
 
 // memoryElsewhere stands in a conversation's record for text of a memory: deleting the memory must delete all of it.
@@ -63,10 +70,100 @@ func (m *Manager) AgentMemory(ctx context.Context, token string, req protocol.Ag
 	return text, nil
 }
 
-// remembers is whether the task's next agent gets Rift's memory: only the owner's own, running here. Caller holds t.mu
-// or owns t.
-func (m *Manager) remembers(t *task) bool {
-	return m.opt.Memory != nil && (m.opt.MemoryOn == nil || m.opt.MemoryOn()) && m.ownAgent(t)
+// remembers is whether the task's next agent gets Rift's memory: only the owner's own, running here. Claude Code goes
+// on with its own in a project where that has something the user has not decided about: switched over, it would seem to
+// have forgotten everything. Caller holds t.mu or owns t.
+func (m *Manager) remembers(ctx context.Context, t *task) bool {
+	t.keepsOwnMemory = false
+	if m.opt.Memory == nil || m.opt.MemoryOn != nil && !m.opt.MemoryOn() || !m.ownAgent(t) {
+		return false
+	}
+	if t.t.Agent != protocol.AgentClaudeCode || t.t.Chat {
+		return true
+	}
+	pending, err := m.opt.Memory.LegacyPending(ctx, m.legacyPaths(ctx, m.projectDir(t)))
+	if err != nil {
+		log.Printf("task %s: look for Claude Code's own memories: %v", t.t.ID, err)
+	}
+	t.keepsOwnMemory = pending
+	return !pending
+}
+
+// projectDir is the project a task is in: it may work in a folder inside, in a worktree, or name it by a link. Caller
+// holds t.mu or owns t.
+func (m *Manager) projectDir(t *task) string {
+	dir := t.t.Workdir
+	if t.t.WorktreeOf != "" {
+		dir = t.t.WorktreeOf
+	}
+	if p, ok := m.opt.Workdirs.ProjectFor(dir); ok {
+		return p.Path
+	}
+	return dir
+}
+
+// legacyPaths are the folders Claude Code may have filed the memories of the project in dir under: its own, and that of
+// the repository's first checkout, which all worktrees and subfolders share.
+func (m *Manager) legacyPaths(ctx context.Context, dir string) []string {
+	paths := []string{dir}
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return paths
+	}
+	if real != dir {
+		paths = append(paths, real)
+	}
+	if !inRepo(real) {
+		return paths
+	}
+	ctx, cancel := context.WithTimeout(ctx, m.repoTimeout)
+	defer cancel()
+	common, err := git(ctx, real, nil, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if root, ok := strings.CutSuffix(common, string(filepath.Separator)+".git"); err == nil && ok && !slices.Contains(paths, root) {
+		paths = append(paths, root)
+	}
+	return paths
+}
+
+// noteLegacy tells the user, in a new task, why its agent does not share its memories yet. Caller holds t.mu.
+func (m *Manager) noteLegacy(ctx context.Context, t *task) {
+	if t.keepsOwnMemory {
+		_ = m.emit(ctx, t, protocol.Event{Type: protocol.EventNotice,
+			Text: "这个项目有 Claude Code 以前记下的内容，还没有放进 Rift 的记忆，所以这个任务仍用它自己的记忆。请到设置的“记忆”里选择导入或跳过"})
+	}
+}
+
+// LegacyMemories lists what Claude Code itself remembers of each project here.
+func (m *Manager) LegacyMemories(ctx context.Context) ([]protocol.LegacyProject, error) {
+	projects, err := m.Projects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []protocol.LegacyProject{}
+	for _, p := range projects {
+		l, err := m.opt.Memory.Legacy(ctx, m.legacyPaths(ctx, p.Path), "")
+		if err != nil {
+			return nil, err
+		}
+		if len(l.Memories) > 0 {
+			l.Path, l.Name = p.Path, p.Name
+			out = append(out, l)
+		}
+	}
+	return out, nil
+}
+
+// ImportMemories copies what Claude Code remembers of the project at req.Path into Rift's memory.
+func (m *Manager) ImportMemories(ctx context.Context, req protocol.ImportMemoriesRequest) (protocol.ImportMemoriesResponse, error) {
+	p, ok := m.opt.Workdirs.ProjectFor(req.Path)
+	if !ok {
+		return protocol.ImportMemoriesResponse{}, workdirs.ErrNotProject
+	}
+	scope, err := m.memoryScope(ctx, p.Path)
+	if err != nil {
+		return protocol.ImportMemoriesResponse{}, err
+	}
+	return m.opt.Memory.ImportLegacy(ctx, m.legacyPaths(ctx, p.Path), scope, req.Files)
 }
 
 // memoryProject finds the scope of t's project, "" for a chat, without t's lock. Caller holds t.mu or owns t.
@@ -74,10 +171,7 @@ func (m *Manager) memoryProject(t *task) func(context.Context) (string, error) {
 	if t.t.Chat {
 		return func(context.Context) (string, error) { return "", nil }
 	}
-	dir := t.t.Workdir
-	if t.t.WorktreeOf != "" {
-		dir = t.t.WorktreeOf
-	}
+	dir := m.projectDir(t)
 	return func(ctx context.Context) (string, error) { return m.memoryScope(ctx, dir) }
 }
 
