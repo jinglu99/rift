@@ -452,3 +452,44 @@ test('对话文件夹 shows where new chats go, follows a change, goes back to t
   await expect(sec).toContainText('/Rift/chats', { timeout: 30_000 });
   await expect(sec.getByRole('alert')).toHaveCount(0);
 });
+
+test('a device says what is new, how it updates, and asks before an update cuts something off', async () => {
+  const r = await launch({ fake: true });
+  rig = r;
+  const { page } = r;
+  const fake = r.fake!;
+  fake.info.service = { installed: true, managed_by: 'script' };
+  fake.info.riftd_version = '0.1.4';
+  fake.update = {
+    state: 'waiting',
+    latest: '0.1.5',
+    busy: { tasks: 2, terminals: 1 },
+  };
+  const form = page.getByRole('form', { name: '登录' });
+  await form.getByLabel('服务端地址').fill(fakeServer);
+  await form.getByLabel('登录名').fill('jinglu');
+  await form.getByLabel('密码').fill(fakePassword);
+  await form.getByRole('button', { name: '登录' }).click();
+  await openSettings(page, '设备');
+  await page.getByRole('button', { name: '打开 desk' }).click();
+
+  const block = page
+    .getByRole('region', { name: '设备详情' })
+    .getByRole('region', { name: '后台服务' });
+  await expect(block).toContainText('0.1.5 已准备好，等手上的事做完');
+  const way = block.getByLabel('更新方式');
+  await expect(way).toHaveValue('auto');
+  await way.selectOption('手动更新');
+  await expect.poll(() => fake.settings.auto_update).toBe(false);
+
+  await block.getByRole('button', { name: '立即更新' }).click();
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toContainText('2 个任务没做完，1 个终端开着');
+  await ask.getByRole('button', { name: '取消' }).click();
+  expect(fake.updates).toEqual([]);
+  await block.getByRole('button', { name: '立即更新' }).click();
+  await ask.getByRole('button', { name: '仍然更新' }).click();
+  await expect(block).toContainText('正在更新到 0.1.5');
+  expect(fake.updates).toEqual(['POST /v1/update/install']);
+  await expect(block.getByRole('button')).toHaveCount(0);
+});

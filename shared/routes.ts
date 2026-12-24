@@ -71,6 +71,7 @@ function settingsChange(v: unknown): DeviceSettings {
   if (typeof c.remote_terminal === 'boolean')
     out.remote_terminal = c.remote_terminal;
   if (typeof c.remote_ports === 'boolean') out.remote_ports = c.remote_ports;
+  if (typeof c.auto_update === 'boolean') out.auto_update = c.auto_update;
   if (c.relay_providers && typeof c.relay_providers === 'object') {
     const relay: Record<string, boolean> = {};
     for (const [id, on] of Object.entries(c.relay_providers)) {
@@ -175,6 +176,11 @@ export const routes = {
       devicePath(s(device), '/v1/device-settings'),
       settingsChange(change),
     ),
+  update: (device: unknown) => r('GET', devicePath(s(device), '/v1/update')),
+  checkUpdate: (device: unknown) =>
+    r('POST', devicePath(s(device), '/v1/update/check')),
+  installUpdate: (device: unknown) =>
+    r('POST', devicePath(s(device), '/v1/update/install')),
   projects: (device: unknown) =>
     r('GET', devicePath(s(device), '/v1/projects')),
   updateProject: (device: unknown, req: UpdateProjectRequest) =>

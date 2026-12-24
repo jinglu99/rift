@@ -257,6 +257,10 @@ export function createWebRift(d: WebDeps): Rift {
       call(device ? routes.deviceSettings(device) : null),
     setDeviceSettings: (device, settings) =>
       call(device ? routes.setDeviceSettings(device, settings) : null),
+    update: (device) => call(device ? routes.update(device) : null),
+    checkUpdate: (device) => call(device ? routes.checkUpdate(device) : null),
+    installUpdate: (device) =>
+      call(device ? routes.installUpdate(device) : null),
     projects: (device) => call(routes.projects(device)),
     updateProject: (device, req) => call(routes.updateProject(device, req)),
     addRepos: (device, req) =>

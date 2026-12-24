@@ -344,6 +344,15 @@ app.whenReady().then(() => {
     (_e, device: string, settings: DeviceSettings) =>
       call(routes.setDeviceSettings(device, settings)),
   );
+  ipcMain.handle('riftd:update', (_e, device: string) =>
+    call(routes.update(device)),
+  );
+  ipcMain.handle('riftd:check-update', (_e, device: string) =>
+    call(routes.checkUpdate(device)),
+  );
+  ipcMain.handle('riftd:install-update', (_e, device: string) =>
+    call(routes.installUpdate(device)),
+  );
   ipcMain.handle('riftd:projects', (_e, device: string) =>
     call(routes.projects(device)),
   );

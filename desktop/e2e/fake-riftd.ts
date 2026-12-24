@@ -1,9 +1,11 @@
 import http from 'node:http';
 import type {
   Device,
+  DeviceSettings,
   Info,
   LocalAccount,
   LocalLoginRequest,
+  UpdateStatus,
 } from '../../shared/types';
 
 // A stand-in for the local riftd's account routes, so the login page's error, account-switch and
@@ -16,6 +18,11 @@ export type FakeRiftd = {
   previous: string;
   // Server routes the window reached, as "METHOD rest".
   server: string[];
+  info: Info;
+  settings: DeviceSettings;
+  // What GET /v1/update answers; without it riftd is one that has no such route. POST requests go to updates.
+  update?: UpdateStatus;
+  updates: string[];
   close: () => Promise<void>;
 };
 
@@ -40,6 +47,9 @@ export function startFakeRiftd(socket: string): Promise<FakeRiftd> {
     account: { logged_in: false, server_online: true },
     previous: '',
     server: [],
+    info,
+    settings: {},
+    updates: [],
   };
   const json = (res: http.ServerResponse, status: number, body: unknown) => {
     res.writeHead(status, { 'Content-Type': 'application/json' });
@@ -94,6 +104,21 @@ export function startFakeRiftd(socket: string): Promise<FakeRiftd> {
     if (route === 'GET /v1/devices') {
       const me: Device = { info, online: true, local: true, mine: true };
       return json(res, 200, [me]);
+    }
+    if (route === 'GET /v1/device-settings')
+      return json(res, 200, fake.settings);
+    if (route === 'PUT /v1/device-settings')
+      return read(req, (b) => {
+        Object.assign(fake.settings, b);
+        json(res, 200, fake.settings);
+      });
+    if (route === 'GET /v1/update' && fake.update)
+      return json(res, 200, fake.update);
+    if (route.startsWith('POST /v1/update/') && fake.update) {
+      fake.updates.push(route);
+      if (route.endsWith('/install'))
+        fake.update = { ...fake.update, state: 'installing' };
+      return json(res, 202, fake.update);
     }
     if (route === 'GET /v1/account') return json(res, 200, fake.account);
     if (route === 'POST /v1/login')

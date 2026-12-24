@@ -26,6 +26,7 @@ import type {
   Device,
   DeviceAgentEnv,
   DeviceSettings,
+  UpdateStatus,
   ReadDirs,
   Extension,
   ExtensionsResponse,
@@ -166,6 +167,10 @@ export type Rift = {
     device: string,
     change: DeviceSettings,
   ): Promise<Reply<DeviceSettings>>;
+  // What that device knows of a newer riftd; checking and installing answer with how it stands then.
+  update(device: string): Promise<Reply<UpdateStatus>>;
+  checkUpdate(device: string): Promise<Reply<UpdateStatus>>;
+  installUpdate(device: string): Promise<Reply<UpdateStatus>>;
   projects(device: string): Promise<Reply<Project[]>>;
   updateProject(
     device: string,

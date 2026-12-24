@@ -7,11 +7,11 @@ import {
   pathDetail,
   pathName,
   relayAllowed,
-  serviceLabel,
   pagesAllowed,
   terminalAllowed,
 } from '../../shared/devices';
 import { projectLabels } from '../../shared/projects';
+import { stillUpdating, type Updating } from '../../shared/update';
 import { routeLabel } from '../../shared/providers';
 import type {
   AgentKind,
@@ -30,6 +30,7 @@ import { Icon } from './Icon';
 import { isWeb } from './platform';
 import { ProjectIcon } from './ProjectIcon';
 import { ReadDirsSection } from './ReadDirs';
+import { UpdateBlock } from './UpdateBlock';
 import { RouteRow } from './Providers';
 import { editKey } from './rename';
 import type { Reply } from './riftd';
@@ -494,6 +495,7 @@ export function DeviceDetail(props: {
 
   const [settings, setSettings] = useState<DeviceSettings | null>(null);
   const [settingsError, setSettingsError] = useState('');
+  const [updating, setUpdating] = useState<Updating | null>(null);
   const ownOnline = mine && d.online;
 
   useEffect(() => {
@@ -624,7 +626,9 @@ export function DeviceDetail(props: {
 
       {mine && !d.online && (
         <p className="dblk-hint dblk-off">
-          这台设备不在线，上线后才能修改它的项目、模型供应商和其他设置。
+          {stillUpdating(updating, undefined, props.now.getTime())
+            ? `正在更新到 ${updating?.to}，马上回来。`
+            : '这台设备不在线，上线后才能修改它的项目、模型供应商和其他设置。'}
         </p>
       )}
 
@@ -647,19 +651,14 @@ export function DeviceDetail(props: {
           <ChatFolderBlock d={d} device={device} />
           <WorktreeFolderBlock d={d} device={device} />
           <Block title="后台服务">
-            <div className="gr">
-              <Icon name="server" size={16} />
-              <div className="pv-dev">
-                <span className="pv-dn">后台服务 {d.info.riftd_version}</span>
-                {d.info.service && (
-                  <span className="pv-dm">{serviceLabel(d.info.service)}</span>
-                )}
-              </div>
-              <span className="grow" />
-              {d.info.service?.managed_by === 'desktop' && (
-                <span className="meta">随桌面端更新</span>
-              )}
-            </div>
+            <UpdateBlock
+              d={d}
+              device={device}
+              settings={settings}
+              updating={updating}
+              onUpdating={setUpdating}
+              onSettings={saveSettings}
+            />
           </Block>
           <Block title="终端和网页">
             <div className="gr">
