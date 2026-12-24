@@ -23,6 +23,7 @@
 - 子 agent 归属用事件字段而不是界面猜测：Claude Code 已经在每条消息上给出 `parent_tool_use_id`，并发的多个子 agent 只能靠它区分。
 - 归并放 `shared/` 是为了手机端以后复用同一套规则；`shared/` 不能引用 npm 包，所以 Markdown 渲染留在 desktop。
 - Markdown 库选 `react-markdown`：直接产出 React 元素，不需要 `innerHTML`，默认不执行原始 HTML，和渲染进程的 CSP 兼容；`remark-gfm` 提供表格。自己写解析器覆盖不了表格、嵌套列表等边界情况。
+- 加 `remark-cjk-friendly`（2026-12-24）：标准 Markdown 里，加粗的结尾标记前面是标点、后面紧跟文字时不算结束，`**要不要修？**我会先查` 会原样露出星号，而中文句子之间没有空格，很常见。这个插件只放宽中日韩文字旁边的判断，英文不变。
 - 单步组不折叠：折叠成“运行了 1 条命令”反而多点一次，信息也更少。
 
 ## 影响

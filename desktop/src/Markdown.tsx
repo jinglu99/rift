@@ -11,6 +11,7 @@ import ReactMarkdown, {
   defaultUrlTransform,
   type UrlTransform,
 } from 'react-markdown';
+import remarkCjkFriendly from 'remark-cjk-friendly';
 import remarkGfm from 'remark-gfm';
 import { externalUrl, remarkTrimAddresses } from './links';
 import {
@@ -182,8 +183,13 @@ export function Markdown(props: { text: string; open?: Open }) {
   const plugins = useMemo(
     () =>
       workdir
-        ? [remarkGfm, remarkTrimAddresses, remarkPathLinks(workdir)]
-        : [remarkGfm, remarkTrimAddresses],
+        ? [
+            remarkGfm,
+            remarkCjkFriendly,
+            remarkTrimAddresses,
+            remarkPathLinks(workdir),
+          ]
+        : [remarkGfm, remarkCjkFriendly, remarkTrimAddresses],
     [workdir],
   );
   const components = useMemo<Components>(

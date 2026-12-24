@@ -18,6 +18,19 @@ describe('Markdown', () => {
     expect(out).toContain('<pre><code class="language-go">func main() {}');
   });
 
+  it('reads emphasis that touches Chinese text and punctuation', () => {
+    expect(html('提交。**要不要我接着修这两处？**我会先查')).toContain(
+      '提交。<strong>要不要我接着修这两处？</strong>我会先查',
+    );
+    expect(html('请看**“说明”**这一节')).toContain(
+      '请看<strong>“说明”</strong>这一节',
+    );
+    expect(html('这是*重点。*然后')).toContain('这是<em>重点。</em>然后');
+    // Marks with a space inside, and English text, follow the usual rules.
+    expect(html('结果 ** 不是加粗。** 后面')).not.toContain('<strong>');
+    expect(html('a**"b"**c')).not.toContain('<strong>');
+  });
+
   it('ends a bare address in Chinese text where the address ends', () => {
     const out = html(
       '见 https://a.dev/x。还有（https://a.dev）和 https://a.dev/x，请看；地址 https://a.dev/a_(b)。',
