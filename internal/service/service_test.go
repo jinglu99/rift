@@ -263,8 +263,14 @@ func TestBootstrapWaitsForOldJob(t *testing.T) {
 		t.Fatalf("Apply = %v after %d bootstraps, slept %v", err, calls, slept)
 	}
 
-	calls, failures = 0, 1000
-	if err := o.Apply(context.Background(), steps); err == nil || slept > 30*time.Second {
+	// One that does not stop is killed by launchd, 20 seconds after it was told to. Giving up before leaves no service.
+	calls, failures, slept = 0, int(21*time.Second/(500*time.Millisecond)), 0
+	if err := o.Apply(context.Background(), steps); err != nil {
+		t.Fatalf("Apply while launchd still has to kill the old job = %v after %v", err, slept)
+	}
+
+	calls, failures, slept = 0, 1000, 0
+	if err := o.Apply(context.Background(), steps); err == nil || slept > 40*time.Second {
 		t.Fatalf("Apply with a stuck job = %v after %d bootstraps, slept %v", err, calls, slept)
 	}
 }

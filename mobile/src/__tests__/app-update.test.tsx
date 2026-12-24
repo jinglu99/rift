@@ -2,6 +2,7 @@ import type { UpdateStatus } from '@shared/types';
 import { act, fireEvent, screen } from 'expo-router/testing-library';
 
 import type { Updater } from '@/rift/node';
+import { fakeAppState } from '@/test-utils/app-state';
 import { later, openApp } from '@/test-utils/open-app';
 import { foldable } from '@/test-utils/pages';
 
@@ -82,6 +83,21 @@ describe('on the first page', () => {
     jest.mocked(u.mayInstall).mockReturnValue(true);
     await button('安装');
     expect(u.install).toHaveBeenCalledTimes(1);
+  });
+
+  it('can be tried again when the system never says what came of it', async () => {
+    const app = fakeAppState();
+    const u = updater({ install: jest.fn(() => new Promise<void>(() => {})) });
+    await open(u, ready);
+    await button('安装');
+    expect(screen.getByRole('button', { name: '安装' })).toBeBusy();
+    // The user has left the system's question for the home screen, and comes back.
+    await app.set('background');
+    await app.set('active');
+    expect(screen.getByRole('button', { name: '安装' })).not.toBeBusy();
+    await button('安装');
+    expect(u.install).toHaveBeenCalledTimes(2);
+    app.restore();
   });
 
   it('says why it did not work', async () => {

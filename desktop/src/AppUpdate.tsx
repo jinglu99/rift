@@ -40,6 +40,7 @@ function useAppUpdate() {
       setError('');
       void window.rift.checkAppUpdate().then(setStatus);
     },
+    page: () => void window.rift.openExternal(PAGE),
     dialog: asking && (
       <ConfirmDialog
         title={cutOffTitle}
@@ -56,34 +57,41 @@ const restart = '重启更新';
 
 export function UpdateBannerView(props: {
   status: AppUpdate;
+  // What came of pressing the button, if it did not work.
   error: string;
   onInstall: () => void;
+  onCheck: () => void;
+  onPage: () => void;
 }) {
-  const { status } = props;
-  if (status.state !== 'ready' && status.state !== 'installing') return null;
-  const busy = status.state === 'installing';
+  const { status, error } = props;
+  const { state, latest, manual } = status;
+  // Trouble the user has no part in is only told in the settings.
+  if (state !== 'ready' && state !== 'installing' && !manual && !error)
+    return null;
+  const [text, label, act] = manual
+    ? [`有新版本 ${latest}`, '打开下载页', props.onPage]
+    : state === 'installing'
+      ? [`正在更新到 ${latest}`, '', undefined]
+      : state === 'ready'
+        ? [`新版本 ${latest} 已准备好`, restart, props.onInstall]
+        : ['', '重试', props.onCheck];
+  const why = manual ? status.error : error;
   return (
     <div className="up-note" role="status">
       <span className="up-t">
-        {busy
-          ? `正在更新到 ${status.latest}`
-          : `新版本 ${status.latest} 已准备好`}
-        {props.error && <span className="up-e">{props.error}</span>}
+        {text}
+        {why && <span className={manual ? 'up-w' : 'up-e'}>{why}</span>}
       </span>
-      {!busy && (
-        <button
-          type="button"
-          className="btn primary sm"
-          onClick={props.onInstall}
-        >
-          {restart}
+      {label && (
+        <button type="button" className="btn primary sm" onClick={act}>
+          {label}
         </button>
       )}
     </div>
   );
 }
 
-// UpdateBanner tells of a new version once it only takes a restart.
+// UpdateBanner tells of a new version once there is something for the user to do about it.
 export function UpdateBanner() {
   const u = useAppUpdate();
   return (
@@ -92,6 +100,8 @@ export function UpdateBanner() {
         status={u.status}
         error={u.error}
         onInstall={u.install}
+        onCheck={u.check}
+        onPage={u.page}
       />
       {u.dialog}
     </>
@@ -156,7 +166,7 @@ export function AppVersion(props: { name: string; version: string }) {
         error={u.error}
         onInstall={u.install}
         onCheck={u.check}
-        onPage={() => void window.rift.openExternal(PAGE)}
+        onPage={u.page}
       />
       {u.dialog}
     </>

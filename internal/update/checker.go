@@ -69,6 +69,8 @@ type Checker struct {
 type check struct {
 	done chan struct{}
 	err  error
+	// dropped is set when whoever asked for it gave it up.
+	dropped bool
 }
 
 func New(opt Options) *Checker {
@@ -207,6 +209,7 @@ func (c *Checker) Check(ctx context.Context, download bool) error {
 			c.running = r
 			c.mu.Unlock()
 			r.err = c.check(ctx, download)
+			r.dropped = r.err != nil && ctx.Err() != nil
 			c.mu.Lock()
 			c.running = nil
 			c.mu.Unlock()
@@ -219,8 +222,8 @@ func (c *Checker) Check(ctx context.Context, download bool) error {
 			return ctx.Err()
 		case <-r.done:
 		}
-		// Given up by whoever asked for it, which says nothing about this one.
-		if errors.Is(r.err, context.Canceled) {
+		// That says nothing about this one.
+		if r.dropped {
 			continue
 		}
 		// The other check may have been one that was not allowed to download.

@@ -6,8 +6,8 @@ import {
   type UpdateAction,
   updateText,
 } from '@shared/update';
-import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { AppState, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
@@ -31,6 +31,14 @@ function useAppUpdate(every: number) {
   const [allowing, setAllowing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  // The system does not always say what came of an install it asks the user about. Back in the app, it can be tried again.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') setBusy(false);
+    });
+    return () => sub.remove();
+  }, []);
 
   const act = async (a: UpdateAction) => {
     setError('');

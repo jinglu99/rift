@@ -12,6 +12,7 @@ import android.os.Build
 import android.util.Log
 import riftbind.Network
 import java.io.File
+import java.io.IOException
 
 private const val UPDATED_ID = 3
 
@@ -25,50 +26,60 @@ class Unmetered(private val ctx: Context) : Network {
 
 // Update hands a downloaded version to the system, which alone can install it, and ends the app when it has.
 object Update {
-  // Settles the install the user is waiting for: true never comes, since the app has ended by then.
-  @Volatile private var answer: ((Boolean, String?) -> Unit)? = null
+  private class Waiting(val session: Int, val answer: (Boolean, String?) -> Unit)
+
+  // The install the user is waiting for. One that works has no answer: the app has ended by then.
+  @Volatile private var waiting: Waiting? = null
 
   private fun kept(ctx: Context) = ctx.getSharedPreferences("rift.update", Context.MODE_PRIVATE)
 
-  fun mayInstall(ctx: Context) = ctx.packageManager.canRequestPackageInstalls()
+  // Before Android 8 this was one switch for the whole phone, which the system asks about itself.
+  fun mayInstall(ctx: Context) = Build.VERSION.SDK_INT < 26 || ctx.packageManager.canRequestPackageInstalls()
 
   // done gets false when the user said no, or why it did not work.
   fun install(ctx: Context, file: File, done: (Boolean, String?) -> Unit) {
     val installer = ctx.packageManager.packageInstaller
     // Left by an install that was cut off; the system keeps their copies of the app.
     for (s in installer.mySessions) runCatching { installer.abandonSession(s.sessionId) }
-    val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-    params.setAppPackageName(ctx.packageName)
-    params.setSize(file.length())
-    // The user has just said so in the app; where the system still asks, it sends STATUS_PENDING_USER_ACTION.
-    if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-    val id = installer.createSession(params)
+    // The system's copy, and what it makes of it.
+    if (ctx.filesDir.usableSpace < file.length() * 2) return done(false, FULL)
+    var id = -1
     try {
+      val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+      params.setAppPackageName(ctx.packageName)
+      params.setSize(file.length())
+      // The user has just said so in the app; where the system still asks, it sends STATUS_PENDING_USER_ACTION.
+      if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+      id = installer.createSession(params)
       installer.openSession(id).use { session ->
         session.openWrite("rift.apk", 0, file.length()).use { out ->
           file.inputStream().use { it.copyTo(out) }
           session.fsync(out)
         }
-        answer = done
+        waiting = Waiting(id, done)
         // Kept, so that only an update the app asked for is told of afterwards.
         kept(ctx).edit().putBoolean("asked", true).commit()
         // Mutable: the system adds the outcome to it. It names this very receiver, which takes nothing from other apps.
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-        session.commit(PendingIntent.getBroadcast(ctx, id, Intent(ctx, InstallReceiver::class.java), flags).intentSender)
+        val told = Intent(ctx, InstallReceiver::class.java).putExtra(SESSION, id)
+        session.commit(PendingIntent.getBroadcast(ctx, id, told, flags).intentSender)
       }
     } catch (e: Exception) {
       Log.w("Rift", "install: ${e.message}")
-      runCatching { installer.abandonSession(id) }
-      answer = done
-      settle(ctx, false, if (e.message?.contains("ENOSPC") == true) FULL else REFUSED)
+      if (id >= 0) runCatching { installer.abandonSession(id) }
+      waiting = Waiting(id, done)
+      // A session that cannot be made at all is one there is no room for.
+      settle(ctx, id, false, if (id < 0 && e is IOException) FULL else REFUSED)
     }
   }
 
-  fun settle(ctx: Context, ok: Boolean, error: String?) {
+  // Word of another install than the one the user waits for comes late, and changes nothing.
+  fun settle(ctx: Context, session: Int, ok: Boolean, error: String?) {
+    val w = waiting
+    if (w == null || w.session != session) return
+    waiting = null
     if (!ok) kept(ctx).edit().remove("asked").apply()
-    val a = answer
-    answer = null
-    a?.invoke(ok, error)
+    w.answer(ok, error)
   }
 
   // Whether the version that runs now came from an install the app asked for; only told once.
@@ -78,6 +89,7 @@ object Update {
     return asked
   }
 
+  const val SESSION = "session"
   const val FULL = "手机空间不够，清理一些再试"
   const val REFUSED = "系统没有装上新版本，当前版本照常可用"
 }
@@ -85,6 +97,7 @@ object Update {
 // InstallReceiver hears from the system how an install goes.
 class InstallReceiver : BroadcastReceiver() {
   override fun onReceive(ctx: Context, i: Intent) {
+    val session = i.getIntExtra(Update.SESSION, -1)
     when (val status = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
       PackageInstaller.STATUS_PENDING_USER_ACTION -> {
         @Suppress("DEPRECATION")
@@ -92,14 +105,14 @@ class InstallReceiver : BroadcastReceiver() {
         try {
           ctx.startActivity(ask!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: Exception) {
-          Update.settle(ctx, false, Update.REFUSED)
+          Update.settle(ctx, session, false, Update.REFUSED)
         }
       }
-      PackageInstaller.STATUS_SUCCESS -> Update.settle(ctx, true, null)
-      PackageInstaller.STATUS_FAILURE_ABORTED -> Update.settle(ctx, false, null)
+      PackageInstaller.STATUS_SUCCESS -> Update.settle(ctx, session, true, null)
+      PackageInstaller.STATUS_FAILURE_ABORTED -> Update.settle(ctx, session, false, null)
       else -> {
         Log.w("Rift", "install: $status ${i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
-        Update.settle(ctx, false, if (status == PackageInstaller.STATUS_FAILURE_STORAGE) Update.FULL else Update.REFUSED)
+        Update.settle(ctx, session, false, if (status == PackageInstaller.STATUS_FAILURE_STORAGE) Update.FULL else Update.REFUSED)
       }
     }
   }

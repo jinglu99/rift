@@ -260,11 +260,14 @@ const follow = async () => {
 
 // A new version goes in when the user quits. Holding up a shutdown for it would call the shutdown off.
 let leaving = false;
+let shuttingDown = false;
 app.on('before-quit', (e) => {
-  if (leaving || !updater.readyToQuit()) return;
+  if (leaving || shuttingDown || !updater.readyToQuit()) return;
   e.preventDefault();
   leaving = true;
   for (const w of BrowserWindow.getAllWindows()) w.hide();
+  // Two tries at the service, each as long as launchd may take to end the old one, are the most it can come to.
+  setTimeout(() => app.exit(0), 90_000);
   void updater.installOnQuit().finally(() => app.exit(0));
 });
 
@@ -273,7 +276,11 @@ app.on('web-contents-created', (_e, wc) => {
 });
 
 app.whenReady().then(() => {
-  powerMonitor.on('shutdown', () => (leaving = true));
+  powerMonitor.on('shutdown', () => {
+    shuttingDown = true;
+    // Another app may have called it off, which nobody is told.
+    setTimeout(() => (shuttingDown = false), 120_000);
+  });
   void startService();
   ipcMain.handle('rift:service', async () => {
     await ensuring;

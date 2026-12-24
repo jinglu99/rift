@@ -114,8 +114,9 @@ func (o Options) Apply(ctx context.Context, steps []Step) error {
 			}
 		default:
 			err := o.Run(ctx, s.Command[0], s.Command[1:]...)
-			// bootout returns before the old job is gone; bootstrap fails with EIO until it is.
-			for i := 0; err != nil && bootstrapping(s.Command) && i < 10; i++ {
+			// bootout returns before the old job is gone; bootstrap fails with EIO until it is. launchd kills one that
+			// does not stop after 20 seconds, and giving up before that would leave the device without its service.
+			for i := 0; err != nil && bootstrapping(s.Command) && i < 60; i++ {
 				o.sleep(500 * time.Millisecond)
 				err = o.Run(ctx, s.Command[0], s.Command[1:]...)
 			}

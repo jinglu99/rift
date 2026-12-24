@@ -27,9 +27,17 @@ export type UpdaterDeps = {
   // Opens the app that is now at this one's place, and ends this one.
   relaunch: () => void;
   onChange: (s: AppUpdate) => void;
+  // How long riftd may take to say how it is, in ms; without it five seconds.
+  patience?: number;
 };
 
 const BAD = '新版本检查没通过，没有安装';
+const FULL = '磁盘满了，没能准备新版本';
+const REPLACED = 'Rift 已经换成了别的版本，退出后重新打开就是它';
+const gone = (previous: string) =>
+  `没能换上新版本。原来的 Rift 在 ${previous}，请把它拖回“应用程序”文件夹`;
+// What was turned down is looked at again after as long as riftd takes between two looks for a newer version.
+const AGAIN = 6 * 3600_000;
 const NOT_READY = '还没有准备好的新版本';
 const NOT_IN = '没能换上新版本，Rift 还是原来的版本';
 
@@ -56,11 +64,12 @@ export class Updater {
   private told: AppUpdate;
   // The version that waits in next/, checked and complete.
   private prepared = '';
-  // The version that was looked at and turned down; not looked at again by itself.
-  private refused: AppUpdate | null = null;
+  // The version that was looked at and turned down.
+  private refused: { status: AppUpdate; at: number } | null = null;
   private installing: Promise<{ busy?: UpdateBusy; error?: string }> | null =
     null;
   private polling: Promise<void> | null = null;
+  private last: Promise<unknown> = Promise.resolve();
 
   constructor(private d: UpdaterDeps) {
     this.told = { state: d.bundle ? 'checking' : 'off' };
@@ -76,19 +85,48 @@ export class Updater {
     this.d.onChange(s);
   }
 
+  private refuse(status: AppUpdate) {
+    this.refused = { status, at: Date.now() };
+    this.tell(status);
+  }
+
   private at(...p: string[]) {
     return path.join(this.d.dir, ...p);
   }
 
+  // alone runs one thing at a time: getting a version ready clears the place that putting one in takes it from.
+  private alone<T>(f: () => Promise<T>): Promise<T> {
+    const mine = this.last.then(f);
+    this.last = mine.catch(() => {});
+    return mine;
+  }
+
+  private async ask(): Promise<Reply<UpdateStatus>> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<Reply<UpdateStatus>>((r) => {
+      timer = setTimeout(
+        () => r({ ok: false, status: 0, error: '后台服务没有响应' }),
+        this.d.patience ?? 5_000,
+      );
+    });
+    try {
+      return await Promise.race([this.d.riftd.status(), late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   // poll reads how riftd is doing, and gets a version it has downloaded ready to be put in place.
   poll(): Promise<void> {
-    this.polling ??= this.look().finally(() => (this.polling = null));
+    this.polling ??= this.alone(() => this.look()).finally(
+      () => (this.polling = null),
+    );
     return this.polling;
   }
 
   private async look() {
-    if (!this.d.bundle || this.installing) return;
-    const r = await this.d.riftd.status();
+    if (!this.d.bundle) return;
+    const r = await this.ask();
     // Away for a moment, as when it restarts; what was known still holds.
     if (!r.ok) return;
     const { state, latest = '', size, error, file } = r.data;
@@ -100,24 +138,42 @@ export class Updater {
         ...(error && { error }),
       });
     if (this.prepared === latest) return this.tell({ state: 'ready', latest });
-    if (this.refused?.latest === latest) return this.tell(this.refused);
+    if (
+      this.refused?.status.latest === latest &&
+      Date.now() - this.refused.at < AGAIN
+    )
+      return this.tell(this.refused.status);
     const why = cannotReplace(this.d.bundle, this.d.dir);
     if (why)
-      this.refused = { state: 'failed', latest, error: why, manual: true };
-    else {
-      // To the user this is still part of getting it.
-      this.tell({ state: 'downloading', latest });
-      try {
-        await this.prepare(file, latest);
-        this.prepared = latest;
-        return this.tell({ state: 'ready', latest });
-      } catch (e) {
-        console.error('update', e);
-        this.d.fs.rmSync(this.at('next'), { recursive: true, force: true });
-        this.refused = { state: 'failed', latest, error: BAD };
-      }
+      return this.refuse({
+        state: 'failed',
+        latest,
+        error: why,
+        manual: true,
+      });
+    // To the user this is still part of getting it.
+    this.tell({ state: 'downloading', latest });
+    try {
+      await this.prepare(file, latest);
+      this.prepared = latest;
+      this.tell({ state: 'ready', latest });
+    } catch (e) {
+      console.error('update', e);
+      this.d.fs.rmSync(this.at('next'), { recursive: true, force: true });
+      const full = /ENOSPC|No space left/.test(String(e));
+      this.refuse({ state: 'failed', latest, error: full ? FULL : BAD });
     }
-    this.tell(this.refused);
+  }
+
+  private async info(app: string, key: string): Promise<string> {
+    const plist = path.join(app, 'Contents', 'Info.plist');
+    const out = await this.d.run('/usr/bin/plutil', [
+      '-extract',
+      key,
+      'raw',
+      plist,
+    ]);
+    return out.trim();
   }
 
   private async prepare(zip: string, version: string) {
@@ -130,17 +186,8 @@ export class Updater {
     const app = this.unpacked();
     if (!app) throw new Error('no app in the package');
     await run('/usr/bin/codesign', ['--verify', '--deep', '--strict', app]);
-    const info = async (key: string) =>
-      (
-        await run('/usr/bin/plutil', [
-          '-extract',
-          key,
-          'raw',
-          path.join(app, 'Contents', 'Info.plist'),
-        ])
-      ).trim();
-    const id = await info('CFBundleIdentifier');
-    const v = await info('CFBundleShortVersionString');
+    const id = await this.info(app, 'CFBundleIdentifier');
+    const v = await this.info(app, 'CFBundleShortVersionString');
     if (id !== this.d.appId || v !== version)
       throw new Error(`the package has ${id} ${v}`);
     // Only riftd is tried out: the app itself would take over the background service at once (decision 0029).
@@ -151,7 +198,7 @@ export class Updater {
 
   private unpacked(): string | null {
     try {
-      const app = fs
+      const app = this.d.fs
         .readdirSync(this.at('next'))
         .find((f) => f.endsWith('.app'));
       return app ? this.at('next', app) : null;
@@ -174,7 +221,7 @@ export class Updater {
 
   // install puts the new version in place and opens it. Without force it first says what that would cut off, if anything.
   install(force: boolean): Promise<{ busy?: UpdateBusy; error?: string }> {
-    this.installing ??= this.replace(force).finally(
+    this.installing ??= this.alone(() => this.replace(force)).finally(
       () => (this.installing = null),
     );
     return this.installing;
@@ -183,15 +230,22 @@ export class Updater {
   private async replace(force: boolean) {
     if (!this.prepared) return { error: NOT_READY };
     if (!force) {
-      const r = await this.d.riftd.status();
+      const r = await this.ask();
       if (r.ok && r.data.busy) return { busy: r.data.busy };
     }
     const latest = this.prepared;
     this.tell({ state: 'installing', latest });
-    if (!this.swap()) {
-      this.refused = { state: 'failed', latest, error: NOT_IN };
-      this.tell(this.refused);
-      return { error: NOT_IN };
+    const previous = this.at('previous.app');
+    const lost =
+      !this.d.fs.existsSync(this.d.bundle!) && this.d.fs.existsSync(previous);
+    const error = lost
+      ? gone(previous)
+      : (await this.stillMine())
+        ? this.swap()
+        : REPLACED;
+    if (error) {
+      this.refuse({ state: 'failed', latest, error });
+      return { error };
     }
     await this.service();
     this.d.relaunch();
@@ -203,47 +257,76 @@ export class Updater {
   }
 
   // installOnQuit does it on the way out, but never at the cost of something that runs.
-  async installOnQuit(): Promise<void> {
-    if (!this.readyToQuit()) return;
-    const r = await this.d.riftd.status();
-    if (!r.ok || r.data.busy) return;
-    if (this.swap()) await this.service();
+  installOnQuit(): Promise<void> {
+    return this.alone(async () => {
+      if (!this.prepared) return;
+      const r = await this.ask();
+      if (!r.ok || r.data.busy || !(await this.stillMine())) return;
+      if (!this.swap()) await this.service();
+    });
   }
 
-  private swap(): boolean {
-    const app = this.unpacked();
-    const bundle = this.d.bundle;
-    this.prepared = '';
-    if (!app || !bundle) return false;
-    const previous = this.at('previous.app');
+  // stillMine is whether the app in place is the one that runs, and not a version somebody has put there since.
+  private async stillMine(): Promise<boolean> {
     try {
-      this.d.fs.rmSync(previous, { recursive: true, force: true });
-      this.d.fs.renameSync(bundle, previous);
+      const v = await this.info(this.d.bundle!, 'CFBundleShortVersionString');
+      return v === this.d.appVersion;
     } catch (e) {
       console.error('update', e);
       return false;
     }
+  }
+
+  // swap returns why it did not work, or '' when the new version is in place.
+  private swap(): string {
+    const { fs } = this.d;
+    const app = this.unpacked();
+    const bundle = this.d.bundle!;
+    const previous = this.at('previous.app');
+    this.prepared = '';
+    if (!app) return NOT_IN;
     try {
-      this.d.fs.renameSync(app, bundle);
-      return true;
+      // Only once there is another one in place, which stillMine has just seen.
+      fs.rmSync(previous, { recursive: true, force: true });
+      fs.renameSync(bundle, previous);
     } catch (e) {
       console.error('update', e);
-      this.d.fs.renameSync(previous, bundle);
-      return false;
+      return NOT_IN;
+    }
+    try {
+      fs.renameSync(app, bundle);
+      return '';
+    } catch (e) {
+      console.error('update', e);
+    }
+    try {
+      fs.renameSync(previous, bundle);
+      return NOT_IN;
+    } catch (e) {
+      console.error('update', e);
+      return gone(previous);
     }
   }
 
   private async service() {
-    // The app sees to its service on every start, so a failure here is put right then.
-    await this.d.installService().catch((e) => console.error('update', e));
+    for (let i = 0; i < 2; i++)
+      try {
+        return await this.d.installService();
+      } catch (e) {
+        // The app sees to its service on every start as well (decision 0029), but that may be a while after quitting.
+        console.error('update', e);
+      }
   }
 
   // cleanup removes what an update left, once the version it put in place is up.
-  async cleanup(): Promise<void> {
-    if (!this.d.bundle) return;
-    for (const f of ['previous.app', 'next'])
-      await this.d.fs.promises
-        .rm(this.at(f), { recursive: true, force: true })
-        .catch((e) => console.error('update', e));
+  cleanup(): Promise<void> {
+    return this.alone(async () => {
+      if (!this.d.bundle) return;
+      this.prepared = '';
+      for (const f of ['previous.app', 'next'])
+        await this.d.fs.promises
+          .rm(this.at(f), { recursive: true, force: true })
+          .catch((e) => console.error('update', e));
+    });
   }
 }

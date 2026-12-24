@@ -220,7 +220,13 @@ describe('the requests', () => {
 describe("this app's own update", () => {
   const banner = (status: AppUpdate, error = '') =>
     renderToStaticMarkup(
-      <UpdateBannerView status={status} error={error} onInstall={() => {}} />,
+      <UpdateBannerView
+        status={status}
+        error={error}
+        onInstall={() => {}}
+        onCheck={() => {}}
+        onPage={() => {}}
+      />,
     );
   const about = (status: AppUpdate) =>
     renderToStaticMarkup(
@@ -239,9 +245,21 @@ describe("this app's own update", () => {
     expect(banner({ state: 'ready', latest: '0.1.5' })).toMatch(
       /新版本 0\.1\.5 已准备好.*<button[^>]*>重启更新<\/button>/,
     );
-    expect(banner({ state: 'ready', latest: '0.1.5' }, '没能换上')).toContain(
-      '没能换上',
-    );
+    // What came of pressing it is said where it was pressed.
+    expect(
+      banner(
+        { state: 'failed', latest: '0.1.5', error: '没能换上' },
+        '没能换上',
+      ),
+    ).toMatch(/没能换上.*<button[^>]*>重试<\/button>/);
+    expect(
+      banner({
+        state: 'failed',
+        latest: '0.1.5',
+        error: '先把 Rift 拖进“应用程序”文件夹',
+        manual: true,
+      }),
+    ).toMatch(/有新版本 0\.1\.5.*先把 Rift.*<button[^>]*>打开下载页<\/button>/);
     const now = banner({ state: 'installing', latest: '0.1.5' });
     expect(now).toContain('正在更新到 0.1.5');
     expect(now).not.toContain('<button');

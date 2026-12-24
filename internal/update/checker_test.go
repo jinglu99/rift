@@ -384,6 +384,27 @@ func TestAWaitingCheckOutlivesTheOneItWaitsFor(t *testing.T) {
 	wantReady(t, c, "0.1.5", "new riftd")
 }
 
+// Nor does it start over a check that failed for a reason of its own, like a connection that went silent.
+func TestAWaitingCheckSharesARealFailure(t *testing.T) {
+	s := newSource(t)
+	s.release("0.1.5", []byte("new riftd"))
+	c := New(Options{URL: s.URL, Key: s.pub, Version: "0.1.4", Dir: t.TempDir(), Stall: 300 * time.Millisecond, Asset: func(string) string { return pkg }})
+	started := make(chan struct{})
+	s.hold = func(r *http.Request) { close(started); <-r.Context().Done() }
+	errs := make(chan error, 2)
+	go func() { errs <- c.Check(context.Background(), true) }()
+	<-started
+	go func() { errs <- c.Check(context.Background(), true) }()
+	for range 2 {
+		if err := <-errs; err == nil {
+			t.Error("no error")
+		}
+	}
+	if n := s.count(path("0.1.5")); n != 1 {
+		t.Fatalf("downloaded %d times", n)
+	}
+}
+
 func TestStoppedDownloadLeavesNothingUsable(t *testing.T) {
 	s := newSource(t)
 	s.release("0.1.5", []byte("new riftd"))

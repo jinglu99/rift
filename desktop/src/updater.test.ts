@@ -31,6 +31,9 @@ function app(at: string, version: string, id = 'wang.jinglu.rift') {
 const versionAt = (at: string) =>
   fs.readFileSync(path.join(at, 'Contents', 'version'), 'utf8');
 
+// What changed something, leaving out what only looked.
+const done = (calls: string[]) => calls.filter((c) => c !== 'plutil');
+
 type Over = Partial<UpdaterDeps> & {
   status?: UpdateStatus;
   // What the zip unpacks to.
@@ -231,7 +234,7 @@ describe('putting it in place', () => {
     expect(await u.install(false)).toEqual({});
     expect(versionAt(bundle)).toBe('0.1.5');
     expect(versionAt(path.join(dir, 'previous.app'))).toBe('0.1.4');
-    expect(calls).toEqual(['service', 'relaunch']);
+    expect(done(calls)).toEqual(['service', 'relaunch']);
   });
 
   it('asks first when riftd has something to do now', async () => {
@@ -255,7 +258,7 @@ describe('putting it in place', () => {
       error: '没能换上新版本，Rift 还是原来的版本',
     });
     expect(versionAt(bundle)).toBe('0.1.4');
-    expect(calls).toEqual([]);
+    expect(done(calls)).toEqual([]);
     expect(u.status().state).toBe('failed');
   });
 
@@ -280,6 +283,166 @@ describe('putting it in place', () => {
   });
 });
 
+// Another version can turn up at any moment, and is unpacked where the one before waited.
+describe('while a newer version is being unpacked', () => {
+  // half unpacks 0.1.6 in two parts, stopping in between until told to go on.
+  function half() {
+    let goOn = () => {};
+    const reached = { yes: false };
+    const s = setup();
+    const run = s.d.run;
+    let version = '0.1.5';
+    s.d.run = async (cmd, args) => {
+      const name = path.basename(cmd);
+      if (name === 'ditto' && version === '0.1.6') {
+        const at = path.join(args.at(-1)!, 'Rift.app');
+        fs.mkdirSync(path.join(at, 'Contents'), { recursive: true });
+        reached.yes = true;
+        await new Promise<void>((r) => (goOn = r));
+        app(at, '0.1.6');
+        return '';
+      }
+      return name === 'riftd' ? version : run(cmd, args);
+    };
+    const newer = () => {
+      version = '0.1.6';
+      s.now.st = { ...s.now.st!, latest: version };
+    };
+    return { ...s, newer, reached, goOn: () => goOn() };
+  }
+
+  it.each(['install', 'installOnQuit'] as const)(
+    '%s waits for all of it',
+    async (how) => {
+      const { u, newer, reached, goOn } = half();
+      await u.poll();
+      newer();
+      const polling = u.poll();
+      await vi.waitFor(() => expect(reached.yes).toBe(true));
+      const installing =
+        how === 'install' ? u.install(true) : u.installOnQuit();
+      await new Promise((r) => setTimeout(r, 20));
+      expect(versionAt(bundle)).toBe('0.1.4');
+      goOn();
+      await Promise.all([polling, installing]);
+      expect(versionAt(bundle)).toBe('0.1.6');
+    },
+  );
+
+  it.each(['install', 'installOnQuit'] as const)(
+    '%s keeps what it is about to put in place',
+    async (how) => {
+      const { u, d, now, newer, goOn } = half();
+      await u.poll();
+      // riftd answers late, and the next look at it comes in between.
+      let answer = () => {};
+      const status = d.riftd.status;
+      d.riftd.status = async () => {
+        d.riftd.status = status;
+        await new Promise<void>((r) => (answer = r));
+        return { ok: true, status: 200, data: { ...now.st!, latest: '0.1.5' } };
+      };
+      const installing =
+        how === 'install' ? u.install(false) : u.installOnQuit();
+      newer();
+      void u.poll();
+      await new Promise((r) => setTimeout(r, 20));
+      answer();
+      await installing;
+      expect(versionAt(bundle)).toBe('0.1.5');
+      goOn();
+    },
+  );
+});
+
+describe('an app that is not what it was', () => {
+  it('is left alone once somebody has put another version there', async () => {
+    const { u, calls } = setup();
+    await u.poll();
+    app(bundle, '0.1.7');
+    calls.length = 0;
+    await u.installOnQuit();
+    expect(versionAt(bundle)).toBe('0.1.7');
+    await u.poll();
+    expect(await u.install(true)).toEqual({
+      error: 'Rift 已经换成了别的版本，退出后重新打开就是它',
+    });
+    expect(versionAt(bundle)).toBe('0.1.7');
+    expect(calls).not.toContain('service');
+  });
+
+  it('says where the old one is when it cannot be put back', async () => {
+    const { u, d } = setup();
+    await u.poll();
+    const real = d.fs.renameSync;
+    let n = 0;
+    d.fs = {
+      ...fs,
+      renameSync: ((a: string, b: string) => {
+        if (++n > 1) throw new Error('EIO');
+        real(a, b);
+      }) as typeof fs.renameSync,
+    };
+    const r = await u.install(true);
+    expect(r.error).toContain(path.join(dir, 'previous.app'));
+    expect(u.status()).toMatchObject({ state: 'failed', error: r.error });
+    // Trying again must not take away the only one left.
+    d.fs = fs;
+    await u.check();
+    await u.poll();
+    await u.install(true);
+    expect(versionAt(path.join(dir, 'previous.app'))).toBe('0.1.4');
+  });
+});
+
+describe('getting ready again', () => {
+  it('says when the disk is full, and tries again some hours later', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      let full = true;
+      const { u, calls } = setup({
+        zip: (t) => {
+          if (full) throw new Error('ditto: No space left on device');
+          app(path.join(t, 'Rift.app'), '0.1.5');
+        },
+      });
+      await u.poll();
+      expect(u.status().error).toBe('磁盘满了，没能准备新版本');
+      await u.poll();
+      expect(calls.filter((c) => c === 'ditto')).toHaveLength(1);
+      full = false;
+      vi.setSystemTime(Date.now() + 6 * 3600_000 + 1);
+      await u.poll();
+      expect(u.status().state).toBe('ready');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not wait for ever for a riftd that hangs', async () => {
+    const { u, d } = setup();
+    await u.poll();
+    d.riftd.status = () => new Promise(() => {});
+    d.patience = 10;
+    await u.installOnQuit();
+    expect(versionAt(bundle)).toBe('0.1.4');
+    expect(await u.install(false)).toEqual({});
+    expect(versionAt(bundle)).toBe('0.1.5');
+  });
+
+  it('tries the background service twice before it leaves it to the next start', async () => {
+    let n = 0;
+    const { u } = setup({
+      installService: async () => {
+        if (++n === 1) throw new Error('launchctl');
+      },
+    });
+    await u.poll();
+    await u.installOnQuit();
+    expect(n).toBe(2);
+  });
+});
+
 describe('when the user quits', () => {
   it('replaces the app without starting it again', async () => {
     const { u, calls } = setup();
@@ -288,7 +451,7 @@ describe('when the user quits', () => {
     calls.length = 0;
     await u.installOnQuit();
     expect(versionAt(bundle)).toBe('0.1.5');
-    expect(calls).toEqual(['service']);
+    expect(done(calls)).toEqual(['service']);
   });
 
   it.each([

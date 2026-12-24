@@ -582,6 +582,10 @@ button.sec:hover {
   flex: 1;
   min-width: 0;
 }
+.up-w {
+  display: block;
+  color: var(--color-ink-2);
+}
 .up-e {
   display: block;
   color: var(--color-error);
