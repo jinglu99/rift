@@ -81,17 +81,17 @@ const ofDevice = (key: string, device: string) =>
 const without = <T>(rec: Record<string, T>, device: string) =>
   Object.fromEntries(Object.entries(rec).filter(([k]) => !ofDevice(k, device)));
 
-// merge joins two seq-ordered event lists, keeping one of each seq.
-function merge(a: Event[], b: Event[]): Event[] {
-  const out: Event[] = [];
-  let i = 0;
-  let j = 0;
-  while (i < a.length || j < b.length) {
-    const next =
-      j >= b.length || (i < a.length && a[i].seq <= b[j].seq) ? a[i++] : b[j++];
-    if (out.length === 0 || out[out.length - 1].seq < next.seq) out.push(next);
-  }
-  return out;
+// merge puts a loaded page among the events held. It stands for all from its first seq to its last: deltas that came in
+// live may be joined into one of it.
+function merge(page: Event[], held: Event[]): Event[] {
+  if (page.length === 0) return held;
+  const from = page[0].seq;
+  const to = page[page.length - 1].seq;
+  return [
+    ...held.filter((e) => e.seq < from),
+    ...page,
+    ...held.filter((e) => e.seq > to),
+  ];
 }
 
 // drop takes tasks out of the list with everything kept about them.

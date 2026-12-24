@@ -176,7 +176,7 @@ func TestClientEventsBefore(t *testing.T) {
 	}{
 		{"latest with raw and deltas", []ev{
 			{Type: text}, {Type: protocol.EventRaw, Raw: []byte(`{"type":"system"}`)}, {Type: text}, {Type: text}, {Type: text}, {Type: text},
-		}, 0, 2, []int64{5, 6}},
+		}, 0, 2, []int64{1, 6}},
 		{"before a seq excludes it", []ev{{Type: think}, {Type: think}, {Type: wholeThk}, {Type: text}, {Type: text}, {Type: wholeText}, {Type: protocol.EventTurnDone}}, 6, 2, []int64{3, 4}},
 		{"page ends at the whole reply", []ev{{Type: think}, {Type: think}, {Type: wholeThk}, {Type: text}, {Type: text}, {Type: wholeText}, {Type: protocol.EventTurnDone}}, 0, 2, []int64{6, 7}},
 		{"before the whole reply keeps only the first delta", []ev{{Type: think}, {Type: think}, {Type: wholeThk}, {Type: text}, {Type: text}, {Type: wholeText}, {Type: protocol.EventTurnDone}}, 5, 10, []int64{1, 3, 4}},
@@ -207,6 +207,60 @@ func TestClientEventsBefore(t *testing.T) {
 			}
 			if !slices.Equal(seqs, tc.want) {
 				t.Fatalf("got %v, want %v", seqs, tc.want)
+			}
+		})
+	}
+}
+
+// A reply or thought still being written counts as one event of a page however many deltas it came in, or a page would be
+// a few words of it.
+func TestClientEventsBeforeJoinsDeltas(t *testing.T) {
+	const text, think = protocol.EventTextDelta, protocol.EventThinkingDelta
+	type ev = protocol.Event
+	type got struct {
+		Seq  int64
+		Text string
+	}
+	long := []ev{{Type: protocol.EventUserMessage, Text: "问"}, {Type: think, Text: "a"}, {Type: think, Text: "b"}, {Type: think, Text: "c"},
+		{Type: text, Text: "d"}, {Type: text, Text: "e"}, {Type: text, Text: "f"}, {Type: text, Text: "g"}}
+	cases := []struct {
+		name   string
+		evs    []ev
+		before int64
+		limit  int
+		want   []got
+	}{
+		{"latest", long, 0, 1, []got{{5, "d"}, {8, "efg"}}},
+		{"page before the run", long, 5, 1, []got{{2, "a"}, {4, "bc"}}},
+		{"runs count as one each", long, 0, 3, []got{{1, "问"}, {2, "a"}, {4, "bc"}, {5, "d"}, {8, "efg"}}},
+		{"only what is before", long, 7, 1, []got{{5, "d"}, {6, "e"}}},
+		{"each agent on its own", []ev{{Type: protocol.EventToolCall, ToolUseID: "s"}, {Type: think, Text: "a"}, {Type: think, Text: "b"},
+			{Type: think, Text: "x", ParentToolUseID: "s"}, {Type: think, Text: "y", ParentToolUseID: "s"}, {Type: think, Text: "z", ParentToolUseID: "s"}},
+			0, 2, []got{{2, "a"}, {3, "b"}, {4, "x"}, {6, "yz"}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			s := open(t, filepath.Join(t.TempDir(), "riftd.db"))
+			if _, err := s.CreateTask(ctx, newTask("a")); err != nil {
+				t.Fatal(err)
+			}
+			for _, e := range tc.evs {
+				e.TaskID = "a"
+				if _, err := s.AppendEvent(ctx, e); err != nil {
+					t.Fatal(err)
+				}
+			}
+			evs, err := s.ClientEventsBefore(ctx, "a", tc.before, tc.limit)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var page []got
+			for _, e := range evs {
+				page = append(page, got{e.Seq, e.Text})
+			}
+			if !slices.Equal(page, tc.want) {
+				t.Fatalf("got %v, want %v", page, tc.want)
 			}
 		})
 	}

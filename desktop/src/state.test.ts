@@ -229,6 +229,33 @@ describe('reduce', () => {
     expect(s.events['nB/t1'].map((e) => e.seq)).toEqual([1, 2, 3, 7, 8, 9]);
   });
 
+  it('takes what a page joined in place of the pieces that came in live', () => {
+    const piece = (seq: number, text: string) => ({
+      task_id: 't1',
+      seq,
+      ts: '',
+      type: 'thinking_delta' as const,
+      text,
+    });
+    let s = initialState;
+    for (const e of [piece(3, 'c'), piece(4, 'd'), piece(5, 'e')])
+      s = reduce(s, {
+        type: 'notice',
+        notice: { kind: 'event', event: e, device: '' },
+      });
+    s = reduce(s, {
+      type: 'notice',
+      notice: {
+        kind: 'history',
+        task_id: 't1',
+        events: [piece(1, 'a'), piece(4, 'bcd')],
+        complete: true,
+        device: '',
+      },
+    });
+    expect(s.events.t1.map((e) => e.text).join('')).toBe('abcde');
+  });
+
   it('marks a task without history as loaded', () => {
     const s = reduce(initialState, {
       type: 'notice',

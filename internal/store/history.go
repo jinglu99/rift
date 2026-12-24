@@ -2,6 +2,7 @@ package store
 
 import (
 	"slices"
+	"strings"
 
 	"rift/internal/protocol"
 )
@@ -69,15 +70,47 @@ func (h *history) events(limit int) []protocol.Event {
 	return out
 }
 
+// tailBefore takes the latest limit events before seq. A run of deltas counts as one: a thought being written would fill
+// page after page otherwise. It comes as its first delta, whose seq clients know the block by, and one with the rest of
+// the text at the seq of its last, where the event stream goes on.
 func (h *history) tailBefore(before int64, limit int) []protocol.Event {
 	out := []protocol.Event{}
-	for i := len(h.evs) - 1; i >= 0 && (limit <= 0 || len(out) < limit); i-- {
-		ev := h.evs[i]
+	var run []*protocol.Event // the oldest run, latest delta first
+	n := 0
+	flush := func() {
+		if len(run) > 1 {
+			rest := *run[0]
+			var text strings.Builder
+			for _, ev := range slices.Backward(run[:len(run)-1]) {
+				text.WriteString(ev.Text)
+			}
+			rest.Text = text.String()
+			out = append(out, rest)
+		}
+		if len(run) > 0 {
+			out = append(out, *run[len(run)-1])
+		}
+		run = run[:0]
+	}
+	for _, ev := range slices.Backward(h.evs) {
 		if ev == nil || before > 0 && ev.Seq >= before {
 			continue
 		}
-		out = append(out, *ev)
+		if len(run) == 0 || !sameRun(ev, run[0]) {
+			if limit > 0 && n == limit {
+				break
+			}
+			flush()
+			n++
+		}
+		run = append(run, ev)
 	}
+	flush()
 	slices.Reverse(out)
 	return out
+}
+
+func sameRun(a, b *protocol.Event) bool {
+	return a.Type == b.Type && a.ParentToolUseID == b.ParentToolUseID &&
+		(a.Type == protocol.EventThinkingDelta || a.Type == protocol.EventTextDelta)
 }
