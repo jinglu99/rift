@@ -48,6 +48,7 @@ function setup(o: Over = {}) {
   };
   const calls: string[] = [];
   const d: UpdaterDeps = {
+    fs,
     bundle,
     appId: 'wang.jinglu.rift',
     appVersion: '0.1.4',

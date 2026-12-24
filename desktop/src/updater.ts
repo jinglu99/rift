@@ -8,6 +8,8 @@ import type { Reply } from './riftd';
 export type AppUpdate = UpdateStatus & { manual?: boolean };
 
 export type UpdaterDeps = {
+  // Not Electron's own, which takes the .asar in an app for a folder and then cannot delete it.
+  fs: typeof fs;
   // The .app this runs from; null where there is none to replace.
   bundle: string | null;
   appId: string;
@@ -111,7 +113,7 @@ export class Updater {
         return this.tell({ state: 'ready', latest });
       } catch (e) {
         console.error('update', e);
-        fs.rmSync(this.at('next'), { recursive: true, force: true });
+        this.d.fs.rmSync(this.at('next'), { recursive: true, force: true });
         this.refused = { state: 'failed', latest, error: BAD };
       }
     }
@@ -122,8 +124,8 @@ export class Updater {
     const { run } = this.d;
     const next = this.at('next');
     this.prepared = '';
-    fs.rmSync(next, { recursive: true, force: true });
-    fs.mkdirSync(next, { recursive: true, mode: 0o700 });
+    this.d.fs.rmSync(next, { recursive: true, force: true });
+    this.d.fs.mkdirSync(next, { recursive: true, mode: 0o700 });
     await run('/usr/bin/ditto', ['-x', '-k', zip, next]);
     const app = this.unpacked();
     if (!app) throw new Error('no app in the package');
@@ -215,18 +217,18 @@ export class Updater {
     if (!app || !bundle) return false;
     const previous = this.at('previous.app');
     try {
-      fs.rmSync(previous, { recursive: true, force: true });
-      fs.renameSync(bundle, previous);
+      this.d.fs.rmSync(previous, { recursive: true, force: true });
+      this.d.fs.renameSync(bundle, previous);
     } catch (e) {
       console.error('update', e);
       return false;
     }
     try {
-      fs.renameSync(app, bundle);
+      this.d.fs.renameSync(app, bundle);
       return true;
     } catch (e) {
       console.error('update', e);
-      fs.renameSync(previous, bundle);
+      this.d.fs.renameSync(previous, bundle);
       return false;
     }
   }
@@ -240,7 +242,7 @@ export class Updater {
   async cleanup(): Promise<void> {
     if (!this.d.bundle) return;
     for (const f of ['previous.app', 'next'])
-      await fs.promises
+      await this.d.fs.promises
         .rm(this.at(f), { recursive: true, force: true })
         .catch((e) => console.error('update', e));
   }

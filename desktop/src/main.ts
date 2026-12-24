@@ -14,6 +14,7 @@ import {
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import originalFs from 'original-fs';
 import started from 'electron-squirrel-startup';
 import WebSocket from 'ws';
 import {
@@ -213,6 +214,7 @@ const startService = () => {
 
 // Only a packaged Mac app is replaced, and never one that was told to use another riftd (development, e2e).
 const updater = new Updater({
+  fs: originalFs,
   bundle:
     app.isPackaged && process.platform === 'darwin' && !process.env.RIFTD_SOCKET
       ? path.resolve(process.execPath, '../../..')

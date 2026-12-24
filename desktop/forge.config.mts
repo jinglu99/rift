@@ -80,7 +80,9 @@ const config: ForgeConfig = {
         resetAdHocDarwinSignature: false,
       }),
       [FuseV1Options.RunAsNode]: false,
-      [FuseV1Options.EnableCookieEncryption]: true,
+      // Its key is kept in the login keychain, which asks for the password after every update: ad-hoc signed, each
+      // version is a stranger to it (decision 0172).
+      [FuseV1Options.EnableCookieEncryption]: false,
       [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
       [FuseV1Options.EnableNodeCliInspectArguments]: false,
       [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true,
