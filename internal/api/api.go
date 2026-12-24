@@ -20,6 +20,7 @@ import (
 	"rift/internal/deviceaddr"
 	"rift/internal/devices"
 	"rift/internal/devicesettings"
+	"rift/internal/portmap"
 	"rift/internal/protocol"
 	"rift/internal/tasks"
 	"rift/internal/terminal"
@@ -57,6 +58,14 @@ type Services struct {
 	LoginDone func(protocol.AgentKind)
 	// DeviceSettings is this device's own settings; nil leaves /v1/device-settings unmounted.
 	DeviceSettings DeviceSettings
+	// Ports connects other devices to services here; mounted only when Remote.
+	Ports *portmap.Host
+	// PortGrants are the ports opened to people the device is shared with, who SharedWith names by user ID.
+	PortGrants *portmap.Grants
+	SharedWith func() map[string]string
+	// PortMaps holds the ports of other devices opened here, reached through PortReach; never mounted when Remote.
+	PortMaps  *portmap.Mapper
+	PortReach func() PortReach
 }
 
 // DeviceSettings is this device's own settings that the owner may change from the device itself, from another of their
@@ -67,6 +76,8 @@ type DeviceSettings interface {
 	Update(change protocol.DeviceSettings) (protocol.DeviceSettings, error)
 	// RemoteTerminal says whether the account's other devices and the web may open terminals here.
 	RemoteTerminal() bool
+	// RemotePorts says whether other devices and the web may open pages served on this device.
+	RemotePorts() bool
 }
 
 // Joined is what exists only after this device has logged in; the zero value means logged out.
@@ -97,7 +108,16 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 	if svc.Remote && svc.RemoteAgent != nil {
 		mux.Handle("POST /v1/remote-agent", svc.RemoteAgent)
 	}
+	if svc.Remote && svc.Ports != nil {
+		svc.mountPorts(mux)
+	}
+	if svc.PortGrants != nil {
+		svc.mountPortGrants(mux)
+	}
 	if !svc.Remote {
+		if svc.PortMaps != nil {
+			MountPortMaps(mux, svc.PortMaps, svc.PortReach)
+		}
 		svc.mountDevices(mux, info)
 		if svc.Account != nil {
 			MountAccount(mux, svc.Account)

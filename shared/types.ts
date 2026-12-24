@@ -932,6 +932,60 @@ export type DeviceSettings = {
   relay_providers?: Record<string, boolean>;
   // Absent means allowed.
   remote_terminal?: boolean;
+  // Absent means allowed.
+  remote_ports?: boolean;
+};
+
+// A port of another device made reachable on this one (decision 0167).
+export type OpenPortRequest = {
+  device_id: string;
+  port: number;
+};
+
+// A port opened to someone the device is shared with (decision 0169).
+export type PortGrant = {
+  port: number;
+  user_id: string;
+  user_name: string;
+  expires_at: string;
+};
+
+export type PortPerson = {
+  user_id: string;
+  name: string;
+};
+
+export type PortGrants = {
+  grants: PortGrant[];
+  // Only for the owner: who a port can be opened to.
+  people?: PortPerson[];
+};
+
+export type PutPortGrantRequest = {
+  port: number;
+  user_id: string;
+};
+
+// A page served on a device, shown by rift-server under its own address (decision 0168).
+export type CreatePreviewRequest = {
+  device_id: string;
+  port: number;
+  // Where to begin, with its query; starts with a slash.
+  path: string;
+};
+
+export type Preview = {
+  // Goes after the server's address. Whoever has it can open the page until it ends.
+  path: string;
+  expires_at: string;
+};
+
+export type PortMap = {
+  id: string;
+  device_id: string;
+  port: number;
+  // Differs from port when that was taken here.
+  local_port: number;
 };
 
 // Accounts (internal/protocol/account.go, accounts-and-devices.md).

@@ -36,6 +36,9 @@ func (f *fakeSettings) Update(d protocol.DeviceSettings) (protocol.DeviceSetting
 	if d.RemoteTerminal != nil {
 		f.cur.RemoteTerminal = d.RemoteTerminal
 	}
+	if d.RemotePorts != nil {
+		f.cur.RemotePorts = d.RemotePorts
+	}
 	if d.HostExtensions != nil {
 		f.cur.HostExtensions = d.HostExtensions
 	}
@@ -46,6 +49,10 @@ func (f *fakeSettings) Update(d protocol.DeviceSettings) (protocol.DeviceSetting
 		f.cur.RelayProviders[id] = on
 	}
 	return f.cur, nil
+}
+
+func (f *fakeSettings) RemotePorts() bool {
+	return f.cur.RemotePorts == nil || *f.cur.RemotePorts
 }
 
 func (f *fakeSettings) RemoteTerminal() bool {

@@ -216,3 +216,31 @@ func TestHostSwitchPerAgent(t *testing.T) {
 		t.Fatal("unknown agent accepted")
 	}
 }
+
+func TestRemotePortsSwitch(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "device-settings.json")
+	s, err := Open(path)
+	if err != nil || !s.RemotePorts() {
+		t.Fatalf("default: %v", err)
+	}
+	// Whoever is told of a change reads the settings to see what it was.
+	var told []bool
+	s.Changed = func() { told = append(told, s.RemotePorts()) }
+	defer func() {
+		if len(told) != 3 || told[0] || told[1] || !told[2] {
+			t.Errorf("told %v", told)
+		}
+	}()
+	if got, err := s.Update(protocol.DeviceSettings{RemotePorts: ptr(false)}); err != nil || got.RemotePorts == nil || *got.RemotePorts {
+		t.Fatalf("off = %+v %v", got, err)
+	}
+	if _, err := s.Update(protocol.DeviceSettings{RemoteTerminal: ptr(false)}); err != nil || s.RemotePorts() {
+		t.Fatalf("another switch turned it back on: %v", err)
+	}
+	if again, err := Open(path); err != nil || again.RemotePorts() || again.RemoteTerminal() {
+		t.Fatalf("a restart forgot it: %v", err)
+	}
+	if _, err := s.Update(protocol.DeviceSettings{RemotePorts: ptr(true)}); err != nil || !s.RemotePorts() || s.RemoteTerminal() {
+		t.Fatalf("on again: %v", err)
+	}
+}

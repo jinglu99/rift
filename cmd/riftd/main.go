@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -37,6 +38,7 @@ import (
 	"rift/internal/discovery"
 	"rift/internal/extensions"
 	"rift/internal/peerlink"
+	"rift/internal/portmap"
 	"rift/internal/prompt"
 	"rift/internal/protocol"
 	"rift/internal/providers"
@@ -145,6 +147,25 @@ func (s *sessionHolder) services() api.Joined {
 		return api.Joined{}
 	}
 	return api.Joined{Devices: rm.dir, Proxy: rm.proxy}
+}
+
+// ports is how port mappings reach other devices; empty while logged out.
+func (s *sessionHolder) ports() api.PortReach {
+	rm := s.cur.Load()
+	if rm == nil {
+		return api.PortReach{}
+	}
+	return api.PortReach{Devices: rm.dir, Dial: portmap.DialVia(rm.agents.Transport)}
+}
+
+// portOf is the port in a listen address, 0 when there is none.
+func portOf(addr string) int {
+	_, p, err := net.SplitHostPort(addr)
+	if err != nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(p)
+	return n
 }
 
 func platform() string { return runtime.GOOS + "/" + runtime.GOARCH }
@@ -488,7 +509,39 @@ func up(v variant.Variant, args []string) error {
 	defer terms.Close()
 
 	extSvc.Changed = tm.ForgetCommands
-	devSettings.Changed = tm.ForgetCommands
+	portMaps := portmap.NewMapper()
+	defer portMaps.CloseAll()
+	ports := portmap.NewHost(func(port int) bool {
+		return portMaps.Owns(port) || port == portOf(*devListen)
+	})
+	defer ports.CloseAll()
+	grants, err := portmap.OpenGrants(filepath.Join(*dataDir, "port-grants.json"), time.Now)
+	if err != nil {
+		return err
+	}
+	// keepGrants ends what is open to people keep says no to.
+	keepGrants := func(keep func(userID string) bool) {
+		if err := grants.Keep(func(g protocol.PortGrant) bool { return keep(g.UserID) }); err != nil {
+			log.Printf("没能收回开放的网页：%v", err)
+		}
+		ports.CloseUnless(func(user string, _ int) bool { return user == "" || keep(user) })
+	}
+	sharedWith := func() map[string]string {
+		t, _ := trust()
+		out := map[string]string{}
+		for id, sh := range t.Shares {
+			if !t.Disabled[id] {
+				out[id] = sh.Name
+			}
+		}
+		return out
+	}
+	devSettings.Changed = func() {
+		tm.ForgetCommands()
+		if !devSettings.RemotePorts() {
+			ports.CloseAll()
+		}
+	}
 	// Logged in and listed on rift-server, this device goes by the name it has there (decision 0109).
 	selfName := func() string {
 		if rm := sess.cur.Load(); rm != nil {
@@ -507,7 +560,8 @@ func up(v variant.Variant, args []string) error {
 	installed := service.Info(v, runtime.GOOS, home, self)
 	// Remotely the directory is what tells the account's own computers from everything else (decision 0107).
 	remoteSvc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Remote: true, RemoteAgent: agentHost.Handler(), Providers: provSvc,
-		Installer: installer, LoginDone: forgetDetect, Joined: sess.services, Extensions: extSvc, DeviceSettings: devSettings}
+		Installer: installer, LoginDone: forgetDetect, Joined: sess.services, Extensions: extSvc, DeviceSettings: devSettings, Ports: ports,
+		PortGrants: grants, SharedWith: sharedWith}
 	sampler := sysload.New(*dataDir)
 	info := func(r *http.Request) protocol.Info {
 		in := protocol.Info{
@@ -577,6 +631,9 @@ func up(v variant.Variant, args []string) error {
 		},
 		Stopped: func(bool) {
 			sess.cur.Store(nil)
+			portMaps.CloseAll()
+			ports.CloseAll()
+			keepGrants(func(string) bool { return false })
 			// Keys belong to the account that typed them in; logout and removal drop them with the login.
 			if err := provSvc.Forget(); err != nil {
 				log.Printf("清除模型供应商密钥失败：%v", err)
@@ -593,6 +650,7 @@ func up(v variant.Variant, args []string) error {
 				delete(keep, id)
 			}
 			tm.InterruptOthers(context.Background(), func(uid string) bool { return !keep[uid] })
+			keepGrants(func(uid string) bool { return keep[uid] })
 			delegated := map[string]bool{}
 			for _, g := range now.Delegations {
 				delegated[auth.DelegationKey(g.UserID, g.ExecDeviceID)] = true
@@ -619,7 +677,8 @@ func up(v variant.Variant, args []string) error {
 	defer m.Close()
 
 	svc := api.Services{Tasks: tm, Workdirs: wd, Terminals: terms, Joined: sess.services, Account: m, Providers: provSvc, Installer: installer, LoginDone: forgetDetect,
-		Extensions: extSvc, DeviceSettings: devSettings}
+		Extensions: extSvc, DeviceSettings: devSettings, PortMaps: portMaps, PortReach: sess.ports,
+		PortGrants: grants, SharedWith: sharedWith}
 	local := auth.Local(api.Handler(info, svc))
 
 	if err := os.MkdirAll(filepath.Dir(*socket), 0o700); err != nil {

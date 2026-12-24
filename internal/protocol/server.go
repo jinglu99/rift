@@ -82,4 +82,60 @@ type DeviceSettings struct {
 	RelayProviders map[string]bool `json:"relay_providers,omitempty"`
 	// RemoteTerminal allows the account's other devices and the web to open terminals here; nil means yes.
 	RemoteTerminal *bool `json:"remote_terminal,omitempty"`
+	// RemotePorts allows other devices and the web to open pages served on this device's loopback addresses; nil means yes.
+	RemotePorts *bool `json:"remote_ports,omitempty"`
+}
+
+// OpenPortRequest asks this device to make a port of another device reachable here (decision 0167).
+type OpenPortRequest struct {
+	DeviceID string `json:"device_id"`
+	Port     int    `json:"port"`
+}
+
+// PortGrant lets someone the device is shared with open the pages on one of its ports (decision 0169).
+type PortGrant struct {
+	Port      int    `json:"port"`
+	UserID    string `json:"user_id"`
+	UserName  string `json:"user_name"`
+	ExpiresAt string `json:"expires_at"`
+}
+
+// PortGrants is all of them for the owner, together with who one can be given to, even when that is
+// nobody; anyone else gets their own.
+type PortGrants struct {
+	Grants []PortGrant  `json:"grants"`
+	People []PortPerson `json:"people,omitzero"`
+}
+
+type PortPerson struct {
+	UserID string `json:"user_id"`
+	Name   string `json:"name"`
+}
+
+type PutPortGrantRequest struct {
+	Port   int    `json:"port"`
+	UserID string `json:"user_id"`
+}
+
+// CreatePreviewRequest asks rift-server to show a page served on a device under its own address (decision 0168).
+type CreatePreviewRequest struct {
+	DeviceID string `json:"device_id"`
+	Port     int    `json:"port"`
+	// Path is where on the page's server to begin, with its query; it starts with a slash.
+	Path string `json:"path"`
+}
+
+// Preview is where that page is: Path goes after the address the person reaches rift-server at. Whoever has it can open
+// the page until it ends.
+type Preview struct {
+	Path      string `json:"path"`
+	ExpiresAt string `json:"expires_at"`
+}
+
+// PortMap is a port of another device reachable here on LocalPort, which differs from Port when that was taken.
+type PortMap struct {
+	ID        string `json:"id"`
+	DeviceID  string `json:"device_id"`
+	Port      int    `json:"port"`
+	LocalPort int    `json:"local_port"`
 }

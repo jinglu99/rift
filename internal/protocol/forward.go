@@ -21,7 +21,7 @@ func accountForwardable(method, rest string) bool {
 		return method == http.MethodGet
 	case rest == "password":
 		return method == http.MethodPut
-	case rest == "login-codes":
+	case rest == "login-codes", rest == "previews":
 		return method == http.MethodPost
 	case rest == "devices":
 		return method == http.MethodGet

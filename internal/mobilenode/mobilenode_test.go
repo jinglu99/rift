@@ -154,10 +154,16 @@ func TestLoginListForwardRestartLogout(t *testing.T) {
 		t.Fatalf("url = %q secret len = %d", n.URL(), len(n.Secret()))
 	}
 	auth := "Local " + n.Secret()
+	if code, body := get(t, n.URL()+"/v1/port-maps", auth); code != http.StatusOK || strings.TrimSpace(body) != "[]" {
+		t.Fatalf("port maps = %d %s", code, body)
+	}
+	if code, _ := call(t, "POST", n.URL()+"/v1/port-maps", auth, `{"device_id":"box","port":3000}`); code != http.StatusConflict {
+		t.Fatalf("open a port logged out = %d", code)
+	}
 	// Resuming before the first login has nothing to refresh and must not fail.
 	n.Resume()
 	for _, bad := range []string{"", "Local wrong", "Rift " + n.Secret(), auth + "x"} {
-		for _, path := range []string{"/v1/devices", "/v1/account", "/v1/account/server/devices"} {
+		for _, path := range []string{"/v1/devices", "/v1/account", "/v1/account/server/devices", "/v1/port-maps"} {
 			if code, _ := get(t, n.URL()+path, bad); code != http.StatusUnauthorized {
 				t.Fatalf("auth %q %s code = %d", bad, path, code)
 			}

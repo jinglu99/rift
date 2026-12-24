@@ -21,6 +21,7 @@ import (
 	"rift/internal/devices"
 	"rift/internal/discovery"
 	"rift/internal/peerlink"
+	"rift/internal/portmap"
 	"rift/internal/protocol"
 	"rift/internal/relay"
 	"rift/internal/tailnet"
@@ -54,6 +55,9 @@ type Node struct {
 	secret string
 	acct   *account.Manager
 	srv    *http.Server
+	ports  *portmap.Mapper
+	// telling makes WatchPorts hear of changes one at a time, so the last word is the latest.
+	telling sync.Mutex
 
 	mu  sync.Mutex
 	cur *online
@@ -65,12 +69,12 @@ func Start(ctx context.Context, o Options) (*Node, error) {
 	if err != nil {
 		return nil, err
 	}
-	n := &Node{secret: secret}
+	n := &Node{secret: secret, ports: portmap.NewMapper()}
 	acct, err := account.Open(ctx, account.Options{
 		DataDir: o.DataDir, Name: o.Name, Platform: o.Platform, Kind: protocol.KindPhone,
 		NewNetwork: o.NewNetwork, HTTP: o.HTTP,
 		Start:   n.online,
-		Stopped: func(bool) { n.set(nil) },
+		Stopped: func(bool) { n.set(nil); n.ports.CloseAll() },
 	})
 	if err != nil {
 		return nil, err
@@ -175,10 +179,40 @@ func (n *Node) Resume() {
 	}
 }
 
+// WatchPorts tells what pages of other devices are open here, now and on every change, before the app hears that its page
+// is open; "" means none. The system lets the app work on behind the browser only while it says so (decision 0167).
+func (n *Node) WatchPorts(tell func(text string)) {
+	n.ports.Changed = func() {
+		n.telling.Lock()
+		defer n.telling.Unlock()
+		tell(n.openPages())
+	}
+	n.ports.Changed()
+}
+
+// ClosePorts closes every page of other devices open here.
+func (n *Node) ClosePorts() { n.ports.CloseAll() }
+
+func (n *Node) openPages() string {
+	var out []string
+	o := n.get()
+	for _, m := range n.ports.List() {
+		name := "其他设备"
+		if o != nil {
+			if d, ok := o.dir.Get(m.DeviceID); ok && d.Info.Name != "" {
+				name = d.Info.Name
+			}
+		}
+		out = append(out, fmt.Sprintf("%s · %d", name, m.Port))
+	}
+	return strings.Join(out, "，")
+}
+
 // Close stops serving and leaves the tailnet, keeping the login for the next start.
 func (n *Node) Close() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
+	n.ports.CloseAll()
 	err := n.srv.Shutdown(ctx)
 	n.acct.Close()
 	return err
@@ -188,6 +222,13 @@ func (n *Node) Close() error {
 func (n *Node) handler() http.Handler {
 	mux := http.NewServeMux()
 	api.MountAccount(mux, n.acct)
+	api.MountPortMaps(mux, n.ports, func() api.PortReach {
+		o := n.get()
+		if o == nil {
+			return api.PortReach{}
+		}
+		return api.PortReach{Devices: o.dir, Dial: portmap.DialVia(o.rt)}
+	})
 	mux.HandleFunc("GET /v1/devices", func(w http.ResponseWriter, r *http.Request) {
 		o := n.get()
 		if o == nil {
@@ -214,7 +255,7 @@ func (n *Node) handler() http.Handler {
 			return
 		}
 		p := r.URL.Path
-		if strings.HasPrefix(p, "/v1/devices") || strings.HasPrefix(p, "/v1/account") || p == "/v1/login" || p == "/v1/logout" {
+		if strings.HasPrefix(p, "/v1/devices") || strings.HasPrefix(p, "/v1/account") || strings.HasPrefix(p, "/v1/port-maps") || p == "/v1/login" || p == "/v1/logout" {
 			mux.ServeHTTP(w, r)
 			return
 		}

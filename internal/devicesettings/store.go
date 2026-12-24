@@ -56,7 +56,7 @@ func Open(path string) (*Store, error) {
 }
 
 // Get is the settings with HostExtensions spelled out; a provider missing from RelayProviders and a nil RemoteTerminal
-// mean allowed.
+// or RemotePorts mean allowed.
 func (s *Store) Get() protocol.DeviceSettings {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -89,6 +89,15 @@ func (s *Store) view() protocol.DeviceSettings {
 
 // Update applies change: a missing field stays as it is, and RelayProviders changes only the providers it names.
 func (s *Store) Update(change protocol.DeviceSettings) (protocol.DeviceSettings, error) {
+	next, err := s.update(change)
+	// Out of the lock: whoever listens may read the settings.
+	if err == nil && s.Changed != nil {
+		s.Changed()
+	}
+	return next, err
+}
+
+func (s *Store) update(change protocol.DeviceSettings) (protocol.DeviceSettings, error) {
 	if len(change.RelayProviders) > maxRelaySwitches {
 		return protocol.DeviceSettings{}, &ValidationError{Msg: fmt.Sprintf("要关闭转发的供应商太多，最多 %d 个", maxRelaySwitches)}
 	}
@@ -104,7 +113,7 @@ func (s *Store) Update(change protocol.DeviceSettings) (protocol.DeviceSettings,
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next := protocol.DeviceSettings{RemoteTerminal: s.cur.RemoteTerminal}
+	next := protocol.DeviceSettings{RemoteTerminal: s.cur.RemoteTerminal, RemotePorts: s.cur.RemotePorts}
 	host := map[protocol.AgentKind]bool{}
 	if change.HostExtensions != nil {
 		host = allOn(*change.HostExtensions)
@@ -125,6 +134,12 @@ func (s *Store) Update(change protocol.DeviceSettings) (protocol.DeviceSettings,
 	}
 	if next.RemoteTerminal != nil && *next.RemoteTerminal {
 		next.RemoteTerminal = nil
+	}
+	if change.RemotePorts != nil {
+		next.RemotePorts = change.RemotePorts
+	}
+	if next.RemotePorts != nil && *next.RemotePorts {
+		next.RemotePorts = nil
 	}
 	off := maps.Clone(s.cur.RelayProviders)
 	if off == nil {
@@ -147,9 +162,6 @@ func (s *Store) Update(change protocol.DeviceSettings) (protocol.DeviceSettings,
 		return protocol.DeviceSettings{}, err
 	}
 	s.cur = next
-	if s.Changed != nil {
-		s.Changed()
-	}
 	return s.view(), nil
 }
 
@@ -195,4 +207,11 @@ func (s *Store) RemoteTerminal() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.cur.RemoteTerminal == nil || *s.cur.RemoteTerminal
+}
+
+// RemotePorts says whether other devices and the web may open pages served on this device.
+func (s *Store) RemotePorts() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cur.RemotePorts == nil || *s.cur.RemotePorts
 }

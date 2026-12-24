@@ -6,8 +6,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -142,5 +145,88 @@ func TestPhoneAndDesktopApproveOnce(t *testing.T) {
 	}
 	if n != 1 {
 		t.Fatalf("%d permission_resolved events for one request, want 1", n)
+	}
+}
+
+// The phone opens a page of a computer on its own loopback, and hears of it in time to go on running (decision 0167).
+func TestPhoneOpensAPage(t *testing.T) {
+	base := startRiftServer(t)
+	b := buildRiftd(t, "rifttest")
+	tn, err := os.MkdirTemp("", "tn")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(tn) })
+	desk := prepareRiftd(t, b, []string{"--fake-tailnet", tn, "--name", "desk"})
+	desk.start()
+	login(t, desk, base)
+	var info protocol.Info
+	desk.do("GET", "/v1/info", nil, &info)
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	phone, err := mobilenode.Start(ctx, mobilenode.Options{
+		DataDir: t.TempDir(), Name: "phone", Platform: "android/arm64",
+		NewNetwork: func(dir string) tailnet.Network { return fake.New(tn, dir) },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { phone.Close() })
+	said := make(chan string, 8)
+	phone.WatchPorts(func(text string) { said <- text })
+	if first := <-said; first != "" {
+		t.Fatalf("open before anything was = %q", first)
+	}
+	local := "Local " + phone.Secret()
+	if a := post(http.DefaultClient, phone.URL()+"/v1/login", local,
+		protocol.LocalLoginRequest{ServerURL: base, Login: adminLogin, Password: adminPassword}); a.code != 200 {
+		t.Fatalf("phone login = %d", a.code)
+	}
+
+	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "hello") }))
+	defer page.Close()
+	port := page.Listener.Addr().(*net.TCPAddr).Port
+	open := func(authz string) (int, protocol.PortMap) {
+		raw, _ := json.Marshal(protocol.OpenPortRequest{DeviceID: info.DeviceID, Port: port})
+		req, _ := http.NewRequest(http.MethodPost, phone.URL()+"/v1/port-maps", bytes.NewReader(raw))
+		req.Header.Set("Authorization", authz)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return 0, protocol.PortMap{}
+		}
+		defer resp.Body.Close()
+		var pm protocol.PortMap
+		_ = json.NewDecoder(resp.Body).Decode(&pm)
+		return resp.StatusCode, pm
+	}
+	if code, _ := open("Local wrong"); code != http.StatusUnauthorized {
+		t.Fatalf("another app opened a port: %d", code)
+	}
+	var pm protocol.PortMap
+	eventually(t, "the phone opens desk's page", func() bool {
+		var code int
+		code, pm = open(local)
+		return code == 200
+	})
+	if want, got := fmt.Sprintf("desk · %d", port), <-said; got != want {
+		t.Fatalf("said %q, want %q", got, want)
+	}
+	resp, err := http.Get(fmt.Sprintf("http://localhost:%d/", pm.LocalPort))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if string(body) != "hello" {
+		t.Fatalf("page = %q", body)
+	}
+	phone.ClosePorts()
+	if got := <-said; got != "" {
+		t.Fatalf("after closing said %q", got)
+	}
+	if c, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", pm.LocalPort), time.Second); err == nil {
+		c.Close()
+		t.Fatal("the port is still open")
 	}
 }

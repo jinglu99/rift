@@ -184,6 +184,11 @@ func forwardable(method, path string) bool {
 	case strings.HasPrefix(path, "/v1/extensions/") && !strings.Contains(strings.TrimPrefix(path, "/v1/extensions/"), "/"):
 		// Never .../export: a copy carries MCP secrets and goes device to device only.
 		return method == http.MethodPatch || method == http.MethodDelete
+	case path == "/v1/port-grants":
+		// Which pages are open to whom; the peer lets only its owner change it, and shows others their own (decision 0169).
+		return method == http.MethodGet || method == http.MethodPut
+	case strings.HasPrefix(path, "/v1/port-grants/"):
+		return method == http.MethodDelete
 	case path == "/v1/projects":
 		return method == http.MethodGet || method == http.MethodPut
 	case path == "/v1/agent-env":
