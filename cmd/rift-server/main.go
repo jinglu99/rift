@@ -26,7 +26,7 @@ var releaseTag = ""
 func usage() {
 	fmt.Fprintln(os.Stderr, `usage:
   rift-server init --admin <登录名> [--data-dir dir]       创建管理员账号，在终端里设置密码
-  rift-server serve [--addr :8080] [--data-dir dir] [--public-url url] [--download-url url] [--relay on|off]
+  rift-server serve [--addr :8080] [--data-dir dir] [--public-url url] [--download-url url] [--relay on|off] [--web on|off] [--preview on|off]
   rift-server version`)
 	os.Exit(2)
 }
@@ -56,6 +56,7 @@ func run(cmd string, args []string) error {
 	downloadURL := fs.String("download-url", server.DefaultDownloadURL(releaseTag), "release directory new devices download install.sh and riftd from")
 	relayMode := fs.String("relay", "on", "enable server relay (on or off)")
 	webMode := fs.String("web", "on", "serve the web app and its gateway (on or off)")
+	previewMode := fs.String("preview", "on", "show pages served on devices under /preview/ (on or off)")
 	_ = fs.Parse(args)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -67,7 +68,10 @@ func run(cmd string, args []string) error {
 	if *webMode != "on" && *webMode != "off" {
 		return fmt.Errorf("--web 只能是 on 或 off，收到 %q", *webMode)
 	}
-	opts := server.Options{DataDir: *dataDir, PublicURL: *publicURL, DownloadURL: *downloadURL, RelayDisabled: relayOff, WebDisabled: *webMode == "off"}
+	if *previewMode != "on" && *previewMode != "off" {
+		return fmt.Errorf("--preview 只能是 on 或 off，收到 %q", *previewMode)
+	}
+	opts := server.Options{DataDir: *dataDir, PublicURL: *publicURL, DownloadURL: *downloadURL, RelayDisabled: relayOff, WebDisabled: *webMode == "off", PreviewDisabled: *previewMode == "off"}
 	if v := os.Getenv("RIFT_TEST_PASSWORD_ITERATIONS"); v != "" {
 		// Integration tests only: 600k iterations per login would make them slow.
 		n, err := strconv.Atoi(v)

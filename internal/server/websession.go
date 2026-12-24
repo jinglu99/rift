@@ -72,6 +72,17 @@ func (s *Server) webSession(ctx context.Context, secret string) (caller, error) 
 	return c, nil
 }
 
+// webSessionLives fails once the session with this hash ended; asking does not extend it.
+func (s *Server) webSessionLives(ctx context.Context, hash string) error {
+	var one int
+	err := s.db.QueryRowContext(ctx, `SELECT 1 FROM web_sessions w JOIN users u ON u.id = w.user_id
+		WHERE w.hash = ? AND w.expires_at > ? AND u.disabled_at IS NULL`, hash, s.now().Unix()).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrWebSession
+	}
+	return err
+}
+
 // WebLogout ends one browser session.
 func (s *Server) WebLogout(ctx context.Context, secret string) error {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM web_sessions WHERE hash = ?`, hash(secret)); err != nil {

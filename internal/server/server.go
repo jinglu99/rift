@@ -21,6 +21,7 @@ import (
 	"rift/internal/peerlink"
 	"rift/internal/protocol"
 	"rift/internal/relay"
+	"rift/internal/server/preview"
 	"rift/internal/store"
 )
 
@@ -102,6 +103,8 @@ type Options struct {
 	RelayOptions func(*relay.HubOptions)
 	// WebDisabled turns off the web app and its gateway (decision 0076).
 	WebDisabled bool
+	// PreviewDisabled turns off showing pages served on devices through this server (decision 0168).
+	PreviewDisabled bool
 }
 
 type Server struct {
@@ -113,6 +116,8 @@ type Server struct {
 	tailnet   Tailnet
 	relay     *relay.Hub
 	gateway   *gateway
+	web       bool
+	previews  *preview.Manager
 	stopGW    context.CancelFunc
 	now       func() time.Time
 	iter      int
@@ -197,7 +202,8 @@ func Open(ctx context.Context, o Options) (*Server, error) {
 		}
 		s.relay = relay.NewHub(ropt)
 	}
-	if !o.WebDisabled {
+	s.web = !o.WebDisabled
+	if s.web || !o.PreviewDisabled {
 		gw, err := newGateway(s)
 		if err != nil {
 			db.Close()
@@ -206,6 +212,10 @@ func Open(ctx context.Context, o Options) (*Server, error) {
 		gctx, cancel := context.WithCancel(context.Background())
 		s.gateway, s.stopGW = gw, cancel
 		go gw.run(gctx)
+		if !o.PreviewDisabled {
+			s.previews = preview.New(o.Now)
+			go s.previews.Run(gctx)
+		}
 	}
 	return s, nil
 }
@@ -213,6 +223,9 @@ func Open(ctx context.Context, o Options) (*Server, error) {
 func (s *Server) Close() error {
 	if s.gateway != nil {
 		s.stopGW()
+		if s.previews != nil {
+			s.previews.Close()
+		}
 		s.gateway.close()
 	}
 	if s.relay != nil {

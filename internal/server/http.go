@@ -9,13 +9,29 @@ import (
 	"strings"
 
 	"rift/internal/protocol"
+	"rift/internal/server/preview"
 	"rift/internal/server/web"
 )
 
 // Handler serves the rift-server HTTP API, the browser invite page and, unless turned off, the web app and its API.
 func (s *Server) Handler() http.Handler {
+	h := s.ownHandler()
+	if s.previews == nil {
+		return h
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// First, whatever the path: a page asks its own server for /v1/x or /web/api/y, and gets its own server's answer.
+		if preview.Match(r) {
+			s.previews.ServeHTTP(w, r)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) ownHandler() http.Handler {
 	api := s.apiHandler()
-	if s.gateway == nil {
+	if !s.web {
 		return api
 	}
 	webAPI := s.webAPI(api)
@@ -132,6 +148,13 @@ func (s *Server) apiHandler() http.Handler {
 		var req protocol.CreateDelegationRequest
 		if readJSON(w, r, &req) {
 			reply(w, r, struct{}{}, s.CreateDelegation(r.Context(), bearer(r), req))
+		}
+	})
+	mux.HandleFunc("POST /v1/previews", func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.CreatePreviewRequest
+		if readJSON(w, r, &req) {
+			resp, err := s.CreatePreview(r.Context(), bearer(r), req)
+			reply(w, r, resp, err)
 		}
 	})
 	mux.HandleFunc("POST /v1/delegation-token", func(w http.ResponseWriter, r *http.Request) {
