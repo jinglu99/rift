@@ -6,10 +6,12 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"rift/internal/auth"
 	"rift/internal/envvars"
 	"rift/internal/protocol"
+	"rift/internal/tasks"
 )
 
 // EnvVars is the account's variables as this device manages them (decision 0160); nothing it returns holds a value.
@@ -96,6 +98,46 @@ func (s Services) mountEnvVars(mux *http.ServeMux) {
 		n, err := e.SoleValues(r.Context())
 		envReply(w, protocol.EnvVarsSole{Count: n}, err)
 	}))
+}
+
+// agentEnv hands a running task the values of names approved in it; the local socket only, and only by the task's token.
+func (s Services) agentEnv(w http.ResponseWriter, r *http.Request) {
+	var req protocol.AgentEnvRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	vals, err := s.Tasks.EnvValues(r.Context(), bearerToken(r), req.Names)
+	agentEnvReply(w, protocol.AgentEnvResponse{Values: vals}, err)
+}
+
+func (s Services) agentEnvList(w http.ResponseWriter, r *http.Request) {
+	refs, err := s.Tasks.EnvRefs(r.Context(), bearerToken(r))
+	agentEnvReply(w, protocol.AgentEnvList{Vars: append([]protocol.EnvVarRef{}, refs...)}, err)
+}
+
+func bearerToken(r *http.Request) string {
+	tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok {
+		return ""
+	}
+	return tok
+}
+
+func agentEnvReply(w http.ResponseWriter, v any, err error) {
+	var (
+		denied  *tasks.EnvDeniedError
+		missing *tasks.EnvMissingError
+	)
+	switch {
+	case errors.Is(err, tasks.ErrAgentToken):
+		writeError(w, http.StatusNotFound, "这个任务不能使用环境变量")
+	case errors.As(err, &denied):
+		writeError(w, http.StatusForbidden, denied.Error())
+	case errors.As(err, &missing):
+		writeError(w, http.StatusNotFound, missing.Error())
+	default:
+		envReply(w, v, err)
+	}
 }
 
 // envReply passes on what is meant for the user and keeps the rest to the log.

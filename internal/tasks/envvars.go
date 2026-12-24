@@ -1,0 +1,146 @@
+package tasks
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"rift/internal/policy"
+	"rift/internal/protocol"
+)
+
+// EnvVars is the account's variables as this device has them (decision 0160).
+type EnvVars interface {
+	// Values is what this device holds for names; missing lists those it has no value for.
+	Values(names []string) (values map[string]string, missing []string, err error)
+	Refs(ctx context.Context) ([]protocol.EnvVarRef, error)
+}
+
+// envRefsTimeout bounds asking the server for notes while a request waits to be shown.
+const envRefsTimeout = 2 * time.Second
+
+// EnvDeniedError means the task asked for variables nobody approved in it; the agent reads the text.
+type EnvDeniedError struct{ Names []string }
+
+func (e *EnvDeniedError) Error() string {
+	return fmt.Sprintf("用户还没有批准这个任务使用 %s。请把“rift-env %s -- 命令”直接写在要运行的命令里（不要放在脚本、引号或变量里），这样会请用户批准。",
+		strings.Join(e.Names, "、"), strings.Join(e.Names, " "))
+}
+
+// EnvMissingError means a variable has no value on this device; the agent reads the text.
+type EnvMissingError struct{ Msg string }
+
+func (e *EnvMissingError) Error() string { return e.Msg }
+
+// envUse is which variables a command of the task uses and the command inside; none where the task gets no variables.
+// Caller holds t.mu.
+func (m *Manager) envUse(t *task, tool string, input map[string]any) (names []string, inner string) {
+	cmd, _ := input["command"].(string)
+	if tool != "Bash" || m.opt.EnvVars == nil || !m.ownAgent(t) {
+		return nil, cmd
+	}
+	names, inner, _ = policy.EnvUse(cmd)
+	return names, inner
+}
+
+// envUnapproved is which of names the user has not approved in this task. Caller holds t.mu.
+func (m *Manager) envUnapproved(t *task, names []string) []string {
+	if t.t.PermissionMode == protocol.PermissionAll && !t.t.PlanMode {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(names), func(n string) bool { return t.envOK[n] })
+}
+
+// approveEnv remembers, for this run of riftd, that the user approved names in the task. Caller holds t.mu.
+func (t *task) approveEnv(names []string) {
+	if t.envOK == nil {
+		t.envOK = map[string]bool{}
+	}
+	for _, n := range names {
+		t.envOK[n] = true
+	}
+}
+
+// envShown is what the approval card says of names.
+func (m *Manager) envShown(ctx context.Context, names []string) []protocol.EnvVarRef {
+	if len(names) == 0 {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, envRefsTimeout)
+	defer cancel()
+	known, _ := m.opt.EnvVars.Refs(ctx)
+	have, _, _ := m.opt.EnvVars.Values(names)
+	out := make([]protocol.EnvVarRef, 0, len(names))
+	for _, n := range names {
+		if i := slices.IndexFunc(known, func(r protocol.EnvVarRef) bool { return r.Name == n }); i >= 0 {
+			out = append(out, known[i])
+			continue
+		}
+		_, ok := have[n]
+		out = append(out, protocol.EnvVarRef{Name: n, HasValue: ok})
+	}
+	return out
+}
+
+// envTask is the task of token if it may use variables: the owner's own, its agent here and running.
+func (m *Manager) envTask(token string) (*task, error) {
+	t := m.taskByToken(token)
+	if token == "" || t == nil || m.opt.EnvVars == nil {
+		return nil, ErrAgentToken
+	}
+	if err := t.lock(); err != nil {
+		return nil, ErrAgentToken
+	}
+	if !m.ownAgent(t) || t.sess == nil {
+		t.mu.Unlock()
+		return nil, ErrAgentToken
+	}
+	return t, nil
+}
+
+// EnvValues hands the values of names to a command of the token's task: all of them, or none and why.
+func (m *Manager) EnvValues(ctx context.Context, token string, names []string) (map[string]string, error) {
+	t, err := m.envTask(token)
+	if err != nil {
+		return nil, err
+	}
+	denied := m.envUnapproved(t, names)
+	t.mu.Unlock()
+	if len(denied) > 0 {
+		return nil, &EnvDeniedError{denied}
+	}
+	vals, missing, err := m.opt.EnvVars.Values(names)
+	if err != nil {
+		return nil, err
+	}
+	if len(missing) == 0 {
+		return maps.Clone(vals), nil
+	}
+	known, _ := m.EnvRefs(ctx, token)
+	var why []string
+	for _, n := range missing {
+		i := slices.IndexFunc(known, func(r protocol.EnvVarRef) bool { return r.Name == n })
+		switch {
+		case i < 0:
+			why = append(why, fmt.Sprintf("没有叫 %s 的环境变量，用 %s 查看有哪些", n, policy.ListEnvCommand))
+		case len(known[i].Devices) > 0:
+			why = append(why, fmt.Sprintf("这台设备没有 %s 的值，%s 上有", n, strings.Join(known[i].Devices, "、")))
+		default:
+			why = append(why, fmt.Sprintf("这台设备没有 %s 的值", n))
+		}
+	}
+	return nil, &EnvMissingError{strings.Join(why, "；")}
+}
+
+// EnvRefs is what the agent of the token's task is told about the account's variables, never a value.
+func (m *Manager) EnvRefs(ctx context.Context, token string) ([]protocol.EnvVarRef, error) {
+	t, err := m.envTask(token)
+	if err != nil {
+		return nil, err
+	}
+	t.mu.Unlock()
+	return m.opt.EnvVars.Refs(ctx)
+}

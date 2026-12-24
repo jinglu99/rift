@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -96,6 +97,8 @@ type Options struct {
 	Provider func(ctx context.Context, taskID, providerID string, env []string) (ProviderRoute, error)
 	// Extensions supplies the skills and MCP servers local tasks load; nil leaves the agents' own setup alone.
 	Extensions Extensions
+	// EnvVars are the variables the owner's tasks may use by name; nil offers none.
+	EnvVars EnvVars
 }
 
 // ProviderRoute is how a task's process reaches its model provider: straight there, or through another device by
@@ -199,6 +202,8 @@ type task struct {
 	sideBusy bool
 	// toolToken authenticates this task's MCP server to riftd; only in memory and the 0600 config file.
 	toolToken string
+	// envOK holds the variables the user approved in this task; only in memory, so a restart of riftd asks again.
+	envOK map[string]bool
 	// forking is set while the agent runs from a fork's copied conversation that no turn has finished in yet.
 	forking bool
 	// switchTo is how the running process gets a model of another provider; nil when it uses none.
@@ -1417,6 +1422,18 @@ func (m *Manager) decide(t *task, tool string, input map[string]any) (policy.Out
 	if t.t.PlanMode {
 		mode = protocol.PermissionAsk
 	}
+	names, inner := m.envUse(t, tool, input)
+	if len(m.envUnapproved(t, names)) > 0 {
+		return policy.Ask, ""
+	}
+	if tool == "Bash" && m.opt.EnvVars != nil && m.ownAgent(t) && strings.TrimSpace(inner) == policy.ListEnvCommand {
+		return policy.Allow, ""
+	}
+	if len(names) > 0 {
+		// With its variables approved, the command inside goes by the rules it would without them.
+		input = maps.Clone(input)
+		input["command"] = inner
+	}
 	return policy.Decide(mode, tool, input, func(p string) bool { return m.toolAllows(t, tool, p) }, m.ownAgent(t), t.always)
 }
 
@@ -1428,6 +1445,9 @@ func (m *Manager) permissionRequest(ctx context.Context, t *task, sess agent.Ses
 		}
 		home, _ := os.UserHomeDir()
 		ev.SuggestedReadDir = policy.SuggestReadDir(p, home)
+	}
+	if names, inner := m.envUse(t, ev.Tool, ev.Input); len(names) > 0 {
+		ev.EnvVars, ev.SuggestedPrefix = m.envShown(ctx, names), policy.SuggestPrefix(inner)
 	}
 	ev.Auto = outcome != policy.Ask
 	if err := m.emit(ctx, t, ev); err != nil {
@@ -1482,7 +1502,7 @@ func (m *Manager) Respond(ctx context.Context, id, rid string, req protocol.Perm
 		return protocol.PermissionDecisionResponse{}, m.settled(ctx, id, rid)
 	}
 	if req.AlwaysPrefix != "" {
-		cmd, _ := p.input["command"].(string)
+		_, cmd := m.envUse(t, p.tool, p.input)
 		if p.tool != "Bash" || req.Decision != protocol.DecisionAllow || !policy.MatchPrefix(cmd, req.AlwaysPrefix) {
 			return protocol.PermissionDecisionResponse{}, &UserError{"“总是允许”只能用于这条命令开头的几个词"}
 		}
@@ -1503,6 +1523,11 @@ func (m *Manager) Respond(ctx context.Context, id, rid string, req protocol.Perm
 		if _, err := m.opt.Workdirs.AddReadDir(req.AlwaysReadDir); err != nil {
 			return protocol.PermissionDecisionResponse{}, &UserError{err.Error()}
 		}
+	}
+	// Before the agent hears of it: the command may ask for its values at once.
+	if req.Decision == protocol.DecisionAllow {
+		names, _ := m.envUse(t, p.tool, p.input)
+		t.approveEnv(names)
 	}
 	if err := t.sess.Respond(ctx, rid, req.Decision, req.Message, updated); err != nil {
 		return protocol.PermissionDecisionResponse{}, err

@@ -175,6 +175,8 @@ func Handler(info InfoFunc, svc Services) http.Handler {
 		if !svc.Remote {
 			// Agents' MCP servers call back here; the tailnet never gets this route.
 			mux.HandleFunc("POST /v1/agent/images", svc.publishImage)
+			mux.HandleFunc("POST /v1/agent/env", svc.agentEnv)
+			mux.HandleFunc("GET /v1/agent/env", svc.agentEnvList)
 		}
 	}
 	return svc.requireCaller(mux)

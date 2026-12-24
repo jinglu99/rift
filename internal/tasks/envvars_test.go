@@ -1,0 +1,223 @@
+package tasks
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"rift/internal/protocol"
+)
+
+// envVarsStub is the device's variables: TOKEN and OTHER have values here, AWAY is on another device only.
+type envVarsStub struct{ vals map[string]string }
+
+func (s envVarsStub) Values(names []string) (map[string]string, []string, error) {
+	out, missing := map[string]string{}, []string(nil)
+	for _, n := range names {
+		if v, ok := s.vals[n]; ok {
+			out[n] = v
+		} else {
+			missing = append(missing, n)
+		}
+	}
+	return out, missing, nil
+}
+
+func (s envVarsStub) Refs(context.Context) ([]protocol.EnvVarRef, error) {
+	return []protocol.EnvVarRef{{Name: "TOKEN", Note: "查数用", HasValue: true}, {Name: "OTHER", HasValue: true}, {Name: "AWAY", Devices: []string{"Work"}}}, nil
+}
+
+func envVarsEnv(t *testing.T) *env {
+	t.Helper()
+	e := setup(t)
+	e.opt.AgentTools = &AgentTools{Command: "/opt/rift/riftd", Socket: "/s/riftd.sock"}
+	e.opt.EnvVars = envVarsStub{map[string]string{"TOKEN": "token-value", "OTHER": "other-value"}}
+	e.opt.Shared = func(uid string) ([]string, bool) { return []string{e.workdir}, uid == "u_alice" }
+	e.m.Close()
+	e.m = e.newManager(t)
+	return e
+}
+
+func (e *env) values(t *testing.T, id string, names ...string) (map[string]string, error) {
+	t.Helper()
+	return e.m.EnvValues(context.Background(), tokenOf(t, e, id), names)
+}
+
+func (e *env) allow(t *testing.T, id string, prefix string) {
+	t.Helper()
+	rid := waitingRequest(t, e, id)
+	if _, err := e.m.Respond(context.Background(), id, rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow, AlwaysPrefix: prefix}); err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, id, protocol.TaskIdle)
+}
+
+func wantDenied(t *testing.T, vals map[string]string, err error) {
+	t.Helper()
+	var d *EnvDeniedError
+	if !errors.As(err, &d) || len(vals) != 0 {
+		t.Errorf("values = %v, %v, want them denied", vals, err)
+	}
+}
+
+func TestEnvAskedOncePerTask(t *testing.T) {
+	e := envVarsEnv(t)
+	task := e.create(t, protocol.PermissionAsk, "[[bash rift-env TOKEN -- python q.py]]")
+	rid := waitingRequest(t, e, task.ID)
+	req := lastRequest(t, e, task.ID)
+	if len(req.EnvVars) != 1 || req.EnvVars[0].Name != "TOKEN" || req.EnvVars[0].Note != "查数用" || !req.EnvVars[0].HasValue || req.SuggestedPrefix != "python" {
+		t.Fatalf("request = %+v", req)
+	}
+	vals, err := e.values(t, task.ID, "TOKEN")
+	wantDenied(t, vals, err)
+	if _, err := e.m.Respond(context.Background(), task.ID, rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow, AlwaysPrefix: "python"}); err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	if vals, err := e.values(t, task.ID, "TOKEN"); err != nil || vals["TOKEN"] != "token-value" {
+		t.Fatalf("approved, yet values = %v, %v", vals, err)
+	}
+	vals, err = e.values(t, task.ID, "TOKEN", "OTHER")
+	wantDenied(t, vals, err)
+
+	// The same variable again: the command inside goes by the usual rules, here an allowed prefix.
+	e.send(t, task.ID, "[[bash rift-env TOKEN -- python r.py]]")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	if r := lastRequest(t, e, task.ID); !r.Auto {
+		t.Errorf("asked again: %+v", r)
+	}
+	e.send(t, task.ID, "[[bash rift-env TOKEN -- rm x]]")
+	e.allow(t, task.ID, "")
+	// Another variable is asked for though the prefix is allowed.
+	e.send(t, task.ID, "[[bash rift-env TOKEN OTHER -- python r.py]]")
+	e.allow(t, task.ID, "")
+	if vals, err := e.values(t, task.ID, "TOKEN", "OTHER"); err != nil || len(vals) != 2 {
+		t.Errorf("both approved, yet values = %v, %v", vals, err)
+	}
+	// Another task starts from nothing.
+	other := e.create(t, protocol.PermissionAuto, "[[bash rift-env TOKEN -- python q.py]]")
+	waitingRequest(t, e, other.ID)
+	vals, err = e.values(t, other.ID, "TOKEN")
+	wantDenied(t, vals, err)
+}
+
+func TestEnvDenied(t *testing.T) {
+	e := envVarsEnv(t)
+	task := e.create(t, protocol.PermissionAsk, "[[bash rift-env TOKEN -- python q.py]]")
+	rid := waitingRequest(t, e, task.ID)
+	for _, p := range []string{"rift-env", "rift-env TOKEN"} {
+		var ue *UserError
+		if _, err := e.m.Respond(context.Background(), task.ID, rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow, AlwaysPrefix: p}); !errors.As(err, &ue) {
+			t.Errorf("always allowing %q = %v", p, err)
+		}
+	}
+	if _, err := e.m.Respond(context.Background(), task.ID, rid, protocol.PermissionDecisionRequest{Decision: protocol.DecisionDeny}); err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	vals, err := e.values(t, task.ID, "TOKEN")
+	wantDenied(t, vals, err)
+	if err != nil && !strings.Contains(err.Error(), "rift-env TOKEN --") {
+		t.Errorf("the agent is not told what to do: %v", err)
+	}
+	// A name that cannot be read off the command is approved as a command, never as a variable.
+	e.send(t, task.ID, "[[bash N=TOKEN; rift-env $N -- python q.py]]")
+	waitingRequest(t, e, task.ID)
+	if r := lastRequest(t, e, task.ID); len(r.EnvVars) != 0 {
+		t.Errorf("request = %+v", r)
+	}
+	e.allow(t, task.ID, "")
+	vals, err = e.values(t, task.ID, "TOKEN")
+	wantDenied(t, vals, err)
+}
+
+func TestEnvFullAccess(t *testing.T) {
+	e := envVarsEnv(t)
+	task := e.create(t, protocol.PermissionAll, "[[bash rift-env TOKEN -- python q.py]]")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	if r := lastRequest(t, e, task.ID); !r.Auto || len(r.EnvVars) != 1 {
+		t.Errorf("request = %+v", r)
+	}
+	if vals, err := e.values(t, task.ID, "OTHER"); err != nil || vals["OTHER"] != "other-value" {
+		t.Errorf("values = %v, %v", vals, err)
+	}
+	if _, err := e.m.SetPermissionMode(context.Background(), task.ID, protocol.PermissionAsk); err != nil {
+		t.Fatal(err)
+	}
+	vals, err := e.values(t, task.ID, "OTHER")
+	wantDenied(t, vals, err)
+}
+
+func TestEnvPlanMode(t *testing.T) {
+	e := envVarsEnv(t)
+	task := e.create(t, protocol.PermissionAll, "hi")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	if _, err := e.m.SetPlanMode(context.Background(), task.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	e.send(t, task.ID, "[[bash rift-env TOKEN -- python q.py]]")
+	waitingRequest(t, e, task.ID)
+	vals, err := e.values(t, task.ID, "TOKEN")
+	wantDenied(t, vals, err)
+}
+
+func TestEnvValueErrors(t *testing.T) {
+	e := envVarsEnv(t)
+	task := e.create(t, protocol.PermissionAll, "hi")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	if _, err := e.m.EnvValues(context.Background(), "not-a-token", []string{"TOKEN"}); !errors.Is(err, ErrAgentToken) {
+		t.Errorf("a made-up token = %v", err)
+	}
+	if _, err := e.m.EnvRefs(context.Background(), "not-a-token"); !errors.Is(err, ErrAgentToken) {
+		t.Errorf("a made-up token lists = %v", err)
+	}
+	for name, says := range map[string]string{"AWAY": "Work", "NOPE": "没有叫 NOPE"} {
+		vals, err := e.values(t, task.ID, "TOKEN", name)
+		var m *EnvMissingError
+		if !errors.As(err, &m) || len(vals) != 0 || !strings.Contains(err.Error(), says) || strings.Contains(err.Error(), "token-value") {
+			t.Errorf("%s = %v, %v", name, vals, err)
+		}
+	}
+	refs, err := e.m.EnvRefs(context.Background(), tokenOf(t, e, task.ID))
+	if err != nil || len(refs) != 3 {
+		t.Errorf("refs = %v, %v", refs, err)
+	}
+	tok := tokenOf(t, e, task.ID)
+	e.m.Close()
+	if _, err := e.m.EnvValues(context.Background(), tok, []string{"TOKEN"}); !errors.Is(err, ErrAgentToken) {
+		t.Errorf("after its process ended = %v", err)
+	}
+}
+
+func TestEnvSharedUser(t *testing.T) {
+	e := envVarsEnv(t)
+	task, err := e.m.CreateAs(context.Background(), Creator{UserID: "u_alice", Name: "Alice"}, protocol.CreateTaskRequest{Workdir: e.workdir,
+		Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAll, Prompt: "[[bash rift-env TOKEN -- python q.py]]", ClientMsgID: "envshared"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, task.ID, protocol.TaskIdle)
+	res := find(e.events(t, task.ID), protocol.EventPermissionResolved)
+	if r := lastRequest(t, e, task.ID); len(res) != 1 || res[0].Decision != protocol.DecisionDeny || len(r.EnvVars) != 0 {
+		t.Errorf("a shared user's command = %+v, %+v", r, res)
+	}
+	if vals, err := e.values(t, task.ID, "TOKEN"); err == nil || len(vals) != 0 {
+		t.Errorf("a shared user's task got %v", vals)
+	}
+	if refs, err := e.m.EnvRefs(context.Background(), tokenOf(t, e, task.ID)); err == nil || len(refs) != 0 {
+		t.Errorf("a shared user's task lists %v", refs)
+	}
+}
+
+func TestEnvListNeedsNoApproval(t *testing.T) {
+	e := envVarsEnv(t)
+	task := e.create(t, protocol.PermissionAsk, "[[bash rift-env --list]]")
+	e.wait(t, task.ID, protocol.TaskIdle)
+	if slices.Contains(e.types(t, task.ID), "status:waiting") {
+		t.Error("listing the names asked the user")
+	}
+	e.send(t, task.ID, "[[bash rift-env --list; rm x]]")
+	waitingRequest(t, e, task.ID)
+}

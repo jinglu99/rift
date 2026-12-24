@@ -503,6 +503,7 @@ func up(v variant.Variant, args []string) error {
 	}
 	tm, err := tasks.New(ctx, tasks.Options{Store: st, Workdirs: wd, Adapters: adapters, DataDir: *dataDir, AgentTools: agentTools(*socket), ChatRoot: filepath.Join(home, v.FilesDir, "chats"),
 		Extensions:   extSvc.Provider,
+		EnvVars:      envSvc,
 		WorktreeRoot: filepath.Join(home, v.FilesDir, "worktrees"),
 		GroupRoot:    filepath.Join(home, v.FilesDir, "projects"),
 		Shared: func(uid string) ([]string, bool) {
