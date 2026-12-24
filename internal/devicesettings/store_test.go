@@ -244,3 +244,26 @@ func TestRemotePortsSwitch(t *testing.T) {
 		t.Fatalf("on again: %v", err)
 	}
 }
+
+func TestAutoUpdateSwitch(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "device-settings.json")
+	s, err := Open(path)
+	if err != nil || !s.AutoUpdate() {
+		t.Fatalf("default: %v", err)
+	}
+	if got, err := s.Update(protocol.DeviceSettings{AutoUpdate: ptr(false)}); err != nil || got.AutoUpdate == nil || *got.AutoUpdate {
+		t.Fatalf("off = %+v %v", got, err)
+	}
+	if _, err := s.Update(protocol.DeviceSettings{RemoteTerminal: ptr(false)}); err != nil || s.AutoUpdate() {
+		t.Fatalf("another switch turned it back on: %v", err)
+	}
+	if again, err := Open(path); err != nil || again.AutoUpdate() {
+		t.Fatalf("a restart forgot it: %v", err)
+	}
+	if _, err := s.Update(protocol.DeviceSettings{AutoUpdate: ptr(true)}); err != nil || !s.AutoUpdate() {
+		t.Fatalf("on again: %v", err)
+	}
+	if b, err := os.ReadFile(path); err != nil || strings.Contains(string(b), "auto_update") {
+		t.Fatalf("the default is written down: %s %v", b, err)
+	}
+}

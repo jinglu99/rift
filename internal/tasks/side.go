@@ -79,7 +79,7 @@ func (m *Manager) AskSide(ctx context.Context, id, question string) (protocol.Si
 	switch {
 	case !ok:
 		return none, &UserError{"这个 Agent 不支持侧边追问"}
-	case t.sideBusy:
+	case t.sideBusy.Load():
 		return none, ErrSideBusy
 	}
 	past, err := m.opt.Store.SideQuestions(ctx, id)
@@ -97,7 +97,7 @@ func (m *Manager) AskSide(ctx context.Context, id, question string) (protocol.Si
 	if err != nil {
 		return none, err
 	}
-	t.sideBusy = true
+	t.sideBusy.Store(true)
 	m.pumps.Go(func() { m.answerSide(t, asker, q, history) })
 	return q, nil
 }
@@ -126,6 +126,6 @@ func (m *Manager) answerSide(t *task, asker agent.SideAsker, q protocol.SideQues
 		log.Printf("task %s: finish side question: %v", t.t.ID, err)
 	}
 	t.mu.Lock()
-	t.sideBusy = false
+	t.sideBusy.Store(false)
 	t.mu.Unlock()
 }

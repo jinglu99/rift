@@ -411,11 +411,20 @@ func TestHostCallIsIdempotent(t *testing.T) {
 
 func TestRevokedShareStopsHostedRun(t *testing.T) {
 	p := newPair(t, auth.Principal{UserID: "u_amy", Device: "dev-a"})
+	if n := p.host.Running(); n != 0 {
+		t.Fatalf("%d hosted before anything ran", n)
+	}
 	task := p.create(t, protocol.PermissionAsk, "[[slow]]")
 	p.wait(t, task.ID, protocol.TaskRunning)
 	p.onlyRun(t)
+	if n := p.host.Running(); n != 1 {
+		t.Fatalf("%d hosted, want 1", n)
+	}
 	p.host.Revalidate(func(userID, device string, delegated bool) bool { return userID != "u_amy" })
 	got := p.wait(t, task.ID, protocol.TaskError)
+	if n := p.host.Running(); n != 0 {
+		t.Fatalf("%d hosted after it was revoked", n)
+	}
 	if !strings.Contains(got.LastError, "授权已被收回") {
 		t.Fatalf("last error = %q", got.LastError)
 	}

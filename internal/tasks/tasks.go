@@ -199,8 +199,8 @@ type task struct {
 	scriptCancel     context.CancelFunc
 	// checkInit is set on tasks loaded from the store until restoreInit has looked at their events.
 	checkInit bool
-	// sideBusy is set while the agent answers a side question; one at a time per task.
-	sideBusy bool
+	// sideBusy is set while the agent answers a side question; one at a time per task. Busy reads it without mu.
+	sideBusy atomic.Bool
 	// toolToken authenticates this task's MCP server to riftd; only in memory and the 0600 config file.
 	toolToken string
 	// envOK holds the variables the user approved in this task; only in memory, so a restart of riftd asks again.
@@ -1500,7 +1500,7 @@ func (m *Manager) armIdle(t *task, sess agent.Session) {
 		t.mu.Lock()
 		quiet := t.sess == sess && t.t.Status != protocol.TaskRunning && t.t.Status != protocol.TaskWaiting
 		// Closing the process would also kill the steps still running in the background, or a side question.
-		reap := quiet && !t.backgroundRunning() && !t.sideBusy
+		reap := quiet && !t.backgroundRunning() && !t.sideBusy.Load()
 		if quiet && !reap {
 			m.armIdle(t, sess)
 		}

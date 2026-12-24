@@ -84,6 +84,8 @@ type DeviceSettings struct {
 	RemoteTerminal *bool `json:"remote_terminal,omitempty"`
 	// RemotePorts allows other devices and the web to open pages served on this device's loopback addresses; nil means yes.
 	RemotePorts *bool `json:"remote_ports,omitempty"`
+	// AutoUpdate lets riftd install a new version by itself once the device has nothing to do; nil means yes.
+	AutoUpdate *bool `json:"auto_update,omitempty"`
 }
 
 // OpenPortRequest asks this device to make a port of another device reachable here (decision 0167).

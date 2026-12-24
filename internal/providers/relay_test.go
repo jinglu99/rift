@@ -400,3 +400,40 @@ func TestRelayRefusesOnceTheOwnerTurnedItOff(t *testing.T) {
 		t.Fatalf("a refused request reached the provider: %q", bodies)
 	}
 }
+
+func TestRelayingCountsUntilTheAnswerIsOver(t *testing.T) {
+	up := newFakeProvider(t)
+	a, _, id := relayService(t, up, "key")
+	if n := a.Relaying(); n != 0 {
+		t.Fatalf("relaying %d before anything was asked", n)
+	}
+	for _, end := range []string{"answered", "caller gone"} {
+		ctx, cancel := context.WithCancel(context.Background())
+		rec, done := newStreamRecorder(), make(chan struct{})
+		go func() {
+			defer close(done)
+			a.Relay(rec, relayRequest("/v1/messages", relayBody).WithContext(ctx), id, "/v1/messages")
+		}()
+		waitWritten(t, rec, "the first part")
+		if n := a.Relaying(); n != 1 {
+			t.Errorf("%s: relaying %d while the answer streams", end, n)
+		}
+		if end == "caller gone" {
+			cancel()
+			<-done
+			// The provider itself still holds its answer.
+			up.release <- struct{}{}
+		} else {
+			up.release <- struct{}{}
+			<-done
+		}
+		cancel()
+		if n := a.Relaying(); n != 0 {
+			t.Errorf("%s: relaying %d after it", end, n)
+		}
+	}
+	a.Relay(newStreamRecorder(), relayRequest("/v1/files", relayBody), id, "/v1/files")
+	if n := a.Relaying(); n != 0 {
+		t.Errorf("relaying %d after a refusal", n)
+	}
+}

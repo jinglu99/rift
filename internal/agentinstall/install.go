@@ -114,6 +114,19 @@ func (m *Manager) Close() {
 	m.wg.Wait()
 }
 
+// Running is how many agents are being installed right now.
+func (m *Manager) Running() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for _, st := range m.states {
+		if st.Status == protocol.InstallRunning {
+			n++
+		}
+	}
+	return n
+}
+
 // State is the latest install of kind; idle when none ran since riftd started.
 func (m *Manager) State(kind protocol.AgentKind) protocol.AgentInstallState {
 	m.mu.Lock()

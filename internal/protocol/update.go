@@ -12,9 +12,27 @@ const (
 	// UpdateAvailable waits for the user to allow the download.
 	UpdateAvailable   UpdateState = "available"
 	UpdateDownloading UpdateState = "downloading"
-	UpdateReady       UpdateState = "ready"
-	UpdateFailed      UpdateState = "failed"
+	// UpdateReady waits for the user; UpdateWaiting installs by itself once the device has nothing to do.
+	UpdateReady      UpdateState = "ready"
+	UpdateWaiting    UpdateState = "waiting"
+	UpdateInstalling UpdateState = "installing"
+	UpdateFailed     UpdateState = "failed"
 )
+
+// UpdateBusy counts what restarting riftd would cut off.
+type UpdateBusy struct {
+	// Tasks are running, or waiting for the user.
+	Tasks int `json:"tasks,omitempty"`
+	// Background is what the agents of tasks that are done with their turn still run.
+	Background    int `json:"background,omitempty"`
+	SideQuestions int `json:"side_questions,omitempty"`
+	// Hosted are agents other devices borrow, and Relays model requests forwarded for them.
+	Hosted    int `json:"hosted,omitempty"`
+	Relays    int `json:"relays,omitempty"`
+	Installs  int `json:"installs,omitempty"`
+	Clones    int `json:"clones,omitempty"`
+	Terminals int `json:"terminals,omitempty"`
+}
 
 // UpdateStatus is the answer of GET /v1/update.
 type UpdateStatus struct {
@@ -25,4 +43,6 @@ type UpdateStatus struct {
 	Error  string `json:"error,omitempty"`
 	// File is the downloaded package; other devices are never told it.
 	File string `json:"file,omitempty"`
+	// Busy says what a package that is ready is waiting for; absent when nothing is.
+	Busy *UpdateBusy `json:"busy,omitempty"`
 }

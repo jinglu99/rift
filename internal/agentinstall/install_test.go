@@ -130,6 +130,9 @@ func TestInstallOneAtATime(t *testing.T) {
 	if err != nil || again.Status != protocol.InstallRunning {
 		t.Fatalf("same agent again = %+v, %v", again, err)
 	}
+	if n := r.m.Running(); n != 1 {
+		t.Fatalf("%d running", n)
+	}
 	var busy *BusyError
 	if _, err := r.m.Start(context.Background(), protocol.AgentAntigravity); !errors.As(err, &busy) || busy.Running != claude {
 		t.Fatalf("other agent = %v", err)
@@ -138,6 +141,9 @@ func TestInstallOneAtATime(t *testing.T) {
 		t.Fatalf("busy says %q", busy.Error())
 	}
 	r.wait(t, claude)
+	if n := r.m.Running(); n != 0 {
+		t.Fatalf("%d running after it ended", n)
+	}
 	if st := r.m.State(protocol.AgentAntigravity); st.Status != protocol.InstallIdle || st.Agent != protocol.AgentAntigravity {
 		t.Fatalf("agy = %+v", st)
 	}

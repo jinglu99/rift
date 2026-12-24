@@ -130,6 +130,13 @@ func (m *Manager) attach(taskID string, argv, baseEnv, env []string, dir string,
 	return nil, Hello{}, nil, ErrClosed
 }
 
+// Running is how many terminals have a program running, whether or not a window shows them.
+func (m *Manager) Running() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.m)
+}
+
 // CloseTask ends the task's terminal, if any; it returns once the shell has been told to hang up.
 func (m *Manager) CloseTask(taskID string) {
 	m.mu.Lock()

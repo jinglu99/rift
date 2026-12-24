@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"rift/internal/protocol"
@@ -78,6 +79,8 @@ type Service struct {
 	entry *Entry
 	// creating holds IDs whose key is saved before the server has the provider, so a sync in between keeps the key.
 	creating map[string]bool
+	// relaying counts the model requests being forwarded for other devices.
+	relaying atomic.Int32
 }
 
 // Launch is how a task on this device reaches a provider.

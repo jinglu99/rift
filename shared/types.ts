@@ -326,7 +326,24 @@ export type UpdateState =
   | 'available'
   | 'downloading'
   | 'ready'
+  | 'waiting'
+  | 'installing'
   | 'failed';
+
+// What restarting riftd would cut off; a missing count is none.
+export type UpdateBusy = {
+  // Running, or waiting for the user.
+  tasks?: number;
+  // Still run by agents whose turn is over.
+  background?: number;
+  side_questions?: number;
+  // Agents other devices borrow, and model requests forwarded for them.
+  hosted?: number;
+  relays?: number;
+  installs?: number;
+  clones?: number;
+  terminals?: number;
+};
 
 export type UpdateStatus = {
   state: UpdateState;
@@ -336,6 +353,8 @@ export type UpdateStatus = {
   error?: string;
   // The downloaded package; other devices are never told it.
   file?: string;
+  // What a package that is ready is waiting for; absent when nothing is.
+  busy?: UpdateBusy;
 };
 
 // Where a device address comes from: its tailnet, or one of its network interfaces.
@@ -1069,6 +1088,8 @@ export type DeviceSettings = {
   remote_terminal?: boolean;
   // Absent means allowed.
   remote_ports?: boolean;
+  // Missing means yes: riftd installs a new version by itself once the device has nothing to do.
+  auto_update?: boolean;
 };
 
 // A port of another device made reachable on this one (decision 0167).

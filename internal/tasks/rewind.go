@@ -134,7 +134,7 @@ func rewindable(by Creator, t *task) error {
 		return ErrRewindBusy
 	case t.backgroundRunning():
 		return ErrRewindBackground
-	case t.sideBusy:
+	case t.sideBusy.Load():
 		return ErrSideBusy
 	}
 	return initBlocked(t)

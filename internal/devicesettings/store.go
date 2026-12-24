@@ -56,7 +56,7 @@ func Open(path string) (*Store, error) {
 }
 
 // Get is the settings with HostExtensions spelled out; a provider missing from RelayProviders and a nil RemoteTerminal
-// or RemotePorts mean allowed.
+// or RemotePorts mean allowed, a nil AutoUpdate that riftd updates itself.
 func (s *Store) Get() protocol.DeviceSettings {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -113,7 +113,7 @@ func (s *Store) update(change protocol.DeviceSettings) (protocol.DeviceSettings,
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next := protocol.DeviceSettings{RemoteTerminal: s.cur.RemoteTerminal, RemotePorts: s.cur.RemotePorts}
+	next := protocol.DeviceSettings{RemoteTerminal: s.cur.RemoteTerminal, RemotePorts: s.cur.RemotePorts, AutoUpdate: s.cur.AutoUpdate}
 	host := map[protocol.AgentKind]bool{}
 	if change.HostExtensions != nil {
 		host = allOn(*change.HostExtensions)
@@ -140,6 +140,12 @@ func (s *Store) update(change protocol.DeviceSettings) (protocol.DeviceSettings,
 	}
 	if next.RemotePorts != nil && *next.RemotePorts {
 		next.RemotePorts = nil
+	}
+	if change.AutoUpdate != nil {
+		next.AutoUpdate = change.AutoUpdate
+	}
+	if next.AutoUpdate != nil && *next.AutoUpdate {
+		next.AutoUpdate = nil
 	}
 	off := maps.Clone(s.cur.RelayProviders)
 	if off == nil {
@@ -214,4 +220,11 @@ func (s *Store) RemotePorts() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.cur.RemotePorts == nil || *s.cur.RemotePorts
+}
+
+// AutoUpdate says whether riftd installs a new version by itself once the device has nothing to do.
+func (s *Store) AutoUpdate() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cur.AutoUpdate == nil || *s.cur.AutoUpdate
 }

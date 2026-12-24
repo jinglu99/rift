@@ -445,3 +445,26 @@ func TestAttachCommandWithBaseEnvReplacesBaseAndKeepsExtras(t *testing.T) {
 	r := newReader(a, Hello{}, replay)
 	r.until(t, `P=http://127\.0\.0\.1:7890 E=1 D= T=xterm-256color`)
 }
+
+func TestRunningCountsOpenTerminals(t *testing.T) {
+	m, _ := newManager(t, Options{})
+	if n := m.Running(); n != 0 {
+		t.Fatalf("%d running before any was opened", n)
+	}
+	a, _, _ := attach(t, m, "t_1", dir(t))
+	attach(t, m, "t_2", dir(t))
+	if n := m.Running(); n != 2 {
+		t.Fatalf("%d running, want 2", n)
+	}
+	// Closing the window leaves the shell and what it runs; only its end counts.
+	a.Detach()
+	if n := m.Running(); n != 2 {
+		t.Fatalf("%d running after a window closed, want 2", n)
+	}
+	m.CloseTask("t_1")
+	for end := time.Now().Add(30 * time.Second); m.Running() != 1; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("%d running, want 1", m.Running())
+		}
+	}
+}

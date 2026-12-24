@@ -90,6 +90,8 @@ func (s *Service) Relay(w http.ResponseWriter, r *http.Request, id, path string)
 		relayError(w, errRelayPath)
 		return
 	}
+	s.relaying.Add(1)
+	defer s.relaying.Add(-1)
 	p, key, err := s.relayKey(r.Context(), id)
 	if err != nil {
 		relayError(w, err)
@@ -109,6 +111,9 @@ func (s *Service) Relay(w http.ResponseWriter, r *http.Request, id, path string)
 	defer resp.Body.Close()
 	answer(w, resp)
 }
+
+// Relaying is how many model requests are being forwarded for other devices right now.
+func (s *Service) Relaying() int { return int(s.relaying.Load()) }
 
 // toProvider sends r's model request to p as Claude Code made it, but with key as its credentials.
 func toProvider(r *http.Request, client *http.Client, p protocol.ProviderConfig, key, path string, body io.Reader, size int64) (*http.Response, error) {

@@ -194,6 +194,13 @@ func (h *Host) Revalidate(allowed func(userID, device string, delegated bool) bo
 	}
 }
 
+// Running is how many agents other devices have open here, those between two turns included.
+func (h *Host) Running() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.runs)
+}
+
 // Close shuts down every active hosted run.
 func (h *Host) Close() {
 	h.mu.Lock()
