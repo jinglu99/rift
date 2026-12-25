@@ -3,6 +3,7 @@ package integration
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -420,5 +421,90 @@ func TestCodesMatchOnBothDevices(t *testing.T) {
 	}
 	if l.Codes[a.id[a.desk]] == "" || l.Codes[a.id[a.desk]] == l.Codes[a.id[a.box]] {
 		t.Errorf("codes = %v", l.Codes)
+	}
+}
+
+// TestPlainVariables: a plain variable reaches every computer without being picked, agents start with it, and the server
+// keeps nothing of its value.
+func TestPlainVariables(t *testing.T) {
+	a := newEnvAccount(t)
+	const first, second = "db-one.test.example.com", "db-two.test.example.com"
+	a.rack.kill()
+	var made protocol.EnvVarView
+	if code, body := a.desk.doRaw("POST", "/v1/env-vars", protocol.SaveEnvVarRequest{Name: "DB_HOST", Note: "测试库", Kind: protocol.EnvVarPlain, Value: first}, &made); code != 200 || made.Value != first {
+		t.Fatalf("create = %d %s", code, body)
+	}
+	eventually(t, "box holds it", func() bool { return envHeldBy(a.box, "DB_HOST") == first })
+	a.rack.start()
+	eventually(t, "rack holds it once it is back", func() bool { return envHeldBy(a.rack, "DB_HOST") == first })
+
+	v := a.list(a.box)[0]
+	if v.Value != first || v.Var.Kind != protocol.EnvVarPlain || len(v.Var.DeviceIDs) != 0 {
+		t.Fatalf("box shows %+v", v)
+	}
+	if code, body := a.box.doRaw("PUT", "/v1/env-vars/"+v.Var.ID, protocol.SaveEnvVarRequest{Name: "DB_HOST", Kind: protocol.EnvVarPlain, Value: second, Revision: v.Var.Revision}, nil); code != 200 {
+		t.Fatalf("box edits = %d %s", code, body)
+	}
+	eventually(t, "both others hold the new value", func() bool { return envHeldBy(a.desk, "DB_HOST") == second && envHeldBy(a.rack, "DB_HOST") == second })
+
+	proj := filepath.Join(a.rack.home(), "proj")
+	if err := os.Mkdir(proj, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	a.rack.do("POST", "/v1/workdirs", protocol.WorkdirRequest{Path: proj}, nil)
+	var task protocol.Task
+	if code := a.rack.do("POST", "/v1/tasks", protocol.CreateTaskRequest{Workdir: proj, Agent: protocol.AgentClaudeCode, PermissionMode: protocol.PermissionAsk, Prompt: "[[env:DB_HOST]]", ClientMsgID: "plain1"}, &task); code/100 != 2 {
+		t.Fatalf("create task = %d", code)
+	}
+	a.rack.wait(task.ID, protocol.TaskIdle)
+	if !slices.ContainsFunc(a.rack.events(task.ID), func(e protocol.Event) bool { return strings.Contains(e.Text, "DB_HOST="+second) }) {
+		t.Errorf("the agent on rack does not see it: %+v", a.rack.events(task.ID))
+	}
+
+	v = a.list(a.desk)[0]
+	if code := a.desk.do("DELETE", fmt.Sprintf("/v1/env-vars/%s?revision=%d", v.Var.ID, v.Var.Revision), nil, nil); code/100 != 2 {
+		t.Fatalf("delete = %d", code)
+	}
+	eventually(t, "gone everywhere", func() bool {
+		return envHeldBy(a.desk, "DB_HOST") == "" && envHeldBy(a.box, "DB_HOST") == "" && envHeldBy(a.rack, "DB_HOST") == ""
+	})
+	if where := holdsAny(a.serverData, first, second); where != "" {
+		t.Errorf("rift-server's files hold a value: %s", where)
+	}
+	for _, l := range append(a.logs, a.serverLog) {
+		if s := l.String(); strings.Contains(s, first) || strings.Contains(s, second) {
+			t.Errorf("a log holds a value:\n%s", s)
+		}
+	}
+}
+
+// TestSecretCannotBeReadByMakingItPlain: agents reach the local socket too, and it must not turn a secret into something
+// they can read.
+func TestSecretCannotBeReadByMakingItPlain(t *testing.T) {
+	a := newEnvAccount(t)
+	const secret = "stays-a-secret-1"
+	var made protocol.EnvVarView
+	if code := a.desk.do("POST", "/v1/env-vars", protocol.SaveEnvVarRequest{Name: "TOKEN", Value: secret}, &made); code != 200 {
+		t.Fatalf("create = %d", code)
+	}
+	req := protocol.SaveEnvVarRequest{Name: "TOKEN", Kind: protocol.EnvVarPlain, Revision: made.Var.Revision, DeviceIDs: made.Var.DeviceIDs, PlainOK: true}
+	for _, c := range [][2]string{{"PUT", ""}, {"POST", "/replace"}} {
+		if code, body := a.desk.doRaw(c[0], "/v1/env-vars/"+made.Var.ID+c[1], req, nil); code != 400 || strings.Contains(body, secret) {
+			t.Errorf("%s%s = %d %s", c[0], c[1], code, body)
+		}
+	}
+	if _, body := a.desk.doRaw("GET", "/v1/env-vars", nil, nil); strings.Contains(body, secret) || !strings.Contains(body, "TOKEN") {
+		t.Errorf("the list = %s", body)
+	}
+	if envHeldBy(a.desk, "TOKEN") != secret || envHeldBy(a.box, "TOKEN") != "" {
+		t.Error("the secret moved")
+	}
+	// Its value under another name is asked about, and nothing is kept of it.
+	var refused protocol.ErrorResponse
+	if code := a.desk.do("POST", "/v1/env-vars", protocol.SaveEnvVarRequest{Name: "COPY", Kind: protocol.EnvVarPlain, Value: secret}, &refused); code != 409 || refused.Code != protocol.ErrorLooksSecret {
+		t.Errorf("a copy = %d %+v", code, refused)
+	}
+	if len(a.list(a.desk)) != 1 {
+		t.Error("the copy was kept")
 	}
 }

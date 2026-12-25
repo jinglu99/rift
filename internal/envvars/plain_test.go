@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"rift/internal/protocol"
 )
@@ -393,5 +394,41 @@ func TestWhileBecomingSecretItIsNoLongerPlain(t *testing.T) {
 	}
 	if p, _ := s.Plain(); len(p) != 0 {
 		t.Errorf("plain = %v", p)
+	}
+}
+
+type oldServer struct{ backend }
+
+func (oldServer) PutEnvVar(_ context.Context, v protocol.EnvVarMeta) (protocol.EnvVarMeta, error) {
+	return v, &refusal{400, "请求里有不能保存的内容"}
+}
+
+func TestOldServerKeepsNoPlain(t *testing.T) {
+	w := newWorld(t, "a")
+	w.dev["a"].Account = func() (Backend, string, bool) { return oldServer{backend{w.server, "a"}}, "a", true }
+	_, err := w.dev["a"].Create(context.Background(), plainReq("DB_HOST", host))
+	wantErr(t, err, 502, "升级服务端")
+	if w.value("a", "DB_HOST") != "" {
+		t.Error("it was kept here all the same")
+	}
+}
+
+func TestADeviceThatComesBackIsNotKeptWaiting(t *testing.T) {
+	w := newWorld(t, "a", "b")
+	w.dev["a"].RetryEvery = time.Hour
+	// b is just gone, which a does not know yet.
+	w.answer["b"] = 500
+	w.createPlain("a")
+	delete(w.answer, "b")
+	w.settle()
+	if w.value("b", "DB_HOST") != "" {
+		t.Fatal("it was sent again without waiting")
+	}
+	w.online["b"] = false
+	w.settle()
+	w.online["b"] = true
+	w.settle()
+	if w.value("b", "DB_HOST") != host {
+		t.Error("b is back and still waits")
 	}
 }

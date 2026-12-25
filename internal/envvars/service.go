@@ -41,6 +41,7 @@ var (
 	errNoValue   = &Error{http.StatusConflict, "这个环境变量的值不在这台设备上，请到有它的设备上修改，或者重新填写"}
 	errOffline   = &Error{http.StatusBadGateway, "暂时连不上服务端，请稍后再试"}
 	errNobody    = &Error{http.StatusConflict, "要先有另一台选中的设备在线，收到最新内容后才能从这台设备上移除"}
+	errOldServer = &Error{http.StatusBadGateway, "服务端版本太旧，还不支持普通变量，请先升级服务端"}
 	errKind      = &Error{http.StatusBadRequest, "不能直接改变量的类型，要重新填写一个同名的"}
 	errMismatch  = &Error{http.StatusConflict, "服务端的记录和这台电脑上的不一致，没有保存。可以删除这个环境变量后重新添加"}
 	errSeeFirst  = &Error{http.StatusConflict, "这个环境变量是从别的设备送来的，要送到哪些设备还没有在这台电脑上确认过。请用户先在 Rift 设置里编辑它"}
@@ -503,6 +504,11 @@ func (s *Service) write(ctx context.Context, self string, r Record,
 					}
 				}
 			}
+		}
+		var said interface{ HTTPStatus() int }
+		if r.Kind == protocol.EnvVarPlain && errors.As(err, &said) && said.HTTPStatus() == http.StatusBadRequest {
+			// All it could object to was checked here: what is left is a server that does not know kinds.
+			return protocol.EnvVarView{}, errOldServer
 		}
 		return protocol.EnvVarView{}, told(err)
 	}

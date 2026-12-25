@@ -14,7 +14,7 @@ import (
 	"rift/internal/tasks"
 )
 
-// EnvVars is the account's variables as this device manages them (decision 0180); nothing it returns holds a value.
+// EnvVars is the account's variables as this device manages them (decision 0180); nothing it returns holds the value of a secret.
 type EnvVars interface {
 	List(ctx context.Context) (protocol.EnvVarsView, error)
 	Create(ctx context.Context, req protocol.SaveEnvVarRequest) (protocol.EnvVarView, error)
@@ -33,7 +33,7 @@ const (
 )
 
 // mountEnvVars serves the list to the owner everywhere. Values are typed in on the device itself, so every edit stays on
-// the local socket, which offers no way to read one back: agents on this device can reach it too.
+// the local socket, which offers no way to read a secret back: agents on this device can reach it too.
 func (s Services) mountEnvVars(mux *http.ServeMux) {
 	e := s.EnvVars
 	mux.Handle("GET /v1/env-vars", ownerGuard(envVarsOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
@@ -154,6 +154,8 @@ func envReply(w http.ResponseWriter, v any, err error) {
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusOK, v)
+	case errors.Is(err, envvars.ErrLooksSecret):
+		writeJSON(w, http.StatusConflict, protocol.ErrorResponse{Error: envvars.ErrLooksSecret.Msg, Code: protocol.ErrorLooksSecret})
 	case errors.As(err, &said):
 		writeError(w, said.Status, said.Msg)
 	default:

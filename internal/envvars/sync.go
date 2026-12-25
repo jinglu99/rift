@@ -126,8 +126,9 @@ func (s *Service) carry(ctx context.Context, vars []protocol.EnvVarMeta, self st
 			at := id + " " + d.DeviceID
 			held := v.Held[d.DeviceID] == r.Revision
 			s.mu.Lock()
-			if held {
-				// It arrived. Should the device lose it later, by logging out, there is nothing to wait for.
+			if held || mine && !dev.Online {
+				// It arrived. Should the device lose it later, by logging out, there is nothing to wait for; nor when one that
+				// was away comes back.
 				delete(s.lastPush, at)
 			}
 			last := s.lastPush[at]

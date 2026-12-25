@@ -187,3 +187,15 @@ func TestEnvVarPushOnlyFromOwnComputers(t *testing.T) {
 		t.Errorf("a refused push reached the service: %+v", f.got)
 	}
 }
+
+func TestLooksSecretHasACode(t *testing.T) {
+	f := &fakeEnvVars{err: envvars.ErrLooksSecret}
+	rec := send(auth.Local(Handler(noInfo, Services{EnvVars: f})), nil, "POST", "/v1/env-vars", `{"name":"A","kind":"plain","value":"x"}`)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"code":"looks_secret"`) {
+		t.Errorf("= %d %s", rec.Code, rec.Body)
+	}
+	f.err = &envvars.Error{Status: 409, Msg: "别的"}
+	if rec := send(auth.Local(Handler(noInfo, Services{EnvVars: f})), nil, "POST", "/v1/env-vars", `{"name":"A"}`); strings.Contains(rec.Body.String(), "code") {
+		t.Errorf("another refusal = %s", rec.Body)
+	}
+}
