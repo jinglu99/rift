@@ -216,7 +216,8 @@ test('a plain variable is seen, edited and on every device, and the agent just h
     ).vars?.find((v) => v.var.name === 'DB_HOST')?.value;
   };
   await expect.poll(onBox, { timeout: 30_000 }).toBe('db.test.example.com');
-  await expect(row).toContainText('所有设备');
+  // box reports the value just after taking it, and the page asks again every 5 s: it may see that only the second time.
+  await expect(row).toContainText('所有设备', { timeout: 15_000 });
 
   await row.getByRole('button', { name: '编辑' }).click();
   const edit = page.getByRole('form', { name: '编辑变量' });
