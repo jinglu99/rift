@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -914,5 +915,24 @@ func TestRenamedAndTalk(t *testing.T) {
 	}
 	if err != nil || strings.Join(got, " ") != "user_message assistant_text turn_done rewound" {
 		t.Fatalf("talk = %v %v", got, err)
+	}
+}
+
+func TestOpenKeepsToAFolderWithOddCharacters(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "a#b?c%20d 中")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(context.Background(), filepath.Join(dir, "x.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := os.Stat(filepath.Join(dir, "x.db")); err != nil {
+		t.Fatalf("the database is not where it was asked for: %v", err)
+	}
+	if es, _ := os.ReadDir(root); len(es) != 1 {
+		t.Fatalf("something was written beside the folder: %v", es)
 	}
 }

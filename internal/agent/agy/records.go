@@ -14,6 +14,8 @@ import (
 	"strings"
 
 	_ "modernc.org/sqlite"
+
+	"rift/internal/store"
 )
 
 const (
@@ -79,7 +81,7 @@ func deleteSummaries(ctx context.Context, cli *os.Root, path, id string) ([]stri
 		return ids, fmt.Errorf("agy summaries: %w", err)
 	}
 	// agy may have it open. The journal mode is left as agy chose it.
-	db, err := sql.Open("sqlite", "file:"+path+"?mode=rw&_pragma=busy_timeout(2000)&_pragma=secure_delete(1)")
+	db, err := sql.Open("sqlite", store.FileURI(path)+"?mode=rw&_pragma=busy_timeout(2000)&_pragma=secure_delete(1)")
 	if err != nil {
 		return ids, fmt.Errorf("agy summaries: %w", err)
 	}

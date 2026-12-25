@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"reflect"
 	"strings"
 	"time"
@@ -118,9 +119,12 @@ func Open(ctx context.Context, path string) (*Store, error) {
 func (s *Store) Close() error { return s.db.Close() }
 
 // OpenSQLite opens a WAL database, with pragmas such as "secure_delete(1)" set on every connection, and applies
+// FileURI names the database at path; written as it is, a # or ? in a folder's name would cut it short.
+func FileURI(path string) string { return "file:" + (&url.URL{Path: path}).EscapedPath() }
+
 // append-only migrations tracked by user_version.
 func OpenSQLite(ctx context.Context, path string, migrations []string, program string, pragmas ...string) (*sql.DB, error) {
-	dsn := "file:" + path + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)"
+	dsn := FileURI(path) + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)"
 	for _, p := range pragmas {
 		dsn += "&_pragma=" + p
 	}
