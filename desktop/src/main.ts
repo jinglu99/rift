@@ -576,9 +576,10 @@ app.whenReady().then(() => {
   ipcMain.handle('riftd:remove-read-dir', (_e, device: string, dir: unknown) =>
     call(routes.removeReadDir(device, dir)),
   );
-  // Adding stays on the local socket: the request carries a key, and riftd keeps keys on the device it was typed on.
-  ipcMain.handle('riftd:create-provider', (_e, req: SaveProviderRequest) =>
-    call(routes.createProvider(req)),
+  ipcMain.handle(
+    'riftd:create-provider',
+    (_e, device: string, req: SaveProviderRequest) =>
+      call(routes.createProvider(device, req)),
   );
   ipcMain.handle(
     'riftd:update-provider',

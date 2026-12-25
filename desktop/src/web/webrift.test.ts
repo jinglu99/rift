@@ -44,7 +44,7 @@ describe('createWebRift', () => {
       await rift.setDeviceSettings('', {}),
       await rift.folders('', ''),
       await rift.addWorkdirAt('', '/x'),
-      await rift.createProvider({} as never),
+      await rift.createProvider('', {} as never),
       await rift.setProviderRoute('', 'p_1', {} as never),
       await rift.listProviderModels('', {} as never),
       await rift.testProvider('', {} as never),
@@ -273,7 +273,9 @@ describe('createWebRift', () => {
       fetch: gateway({ '/web/api/v1/devices': [own('lap')] }),
     });
     expect(
-      await createWebRift(d).createProvider({ kind: 'local_model' } as never),
+      await createWebRift(d).createProvider('', {
+        kind: 'local_model',
+      } as never),
     ).toMatchObject({ ok: false, status: 404 });
     expect(d.fetch).not.toHaveBeenCalled();
   });

@@ -36,6 +36,8 @@ const providersOwnerOnly = "只有设备主人能查看和修改模型供应商"
 
 const relayOwnerOnly = "只有同账号的电脑和服务器能转发模型请求"
 
+const setupOwnerOnly = "只有同账号的电脑和服务器能给这台设备添加模型供应商"
+
 const keyOwnerOnly = "只有同账号的电脑和服务器能同步模型供应商的密钥"
 
 const (
@@ -45,12 +47,24 @@ const (
 	savedProviderOnly = "从其他设备或网页版只能获取或测试已添加的供应商"
 )
 
-// mountProviders serves the list to the owner everywhere (the phone reads it remotely). Adding a provider needs a key
-// typed in, so it stays on the local socket. What is saved about a provider can be edited, and a saved provider probed
-// with the key kept here, from the device itself, from the owner's other devices and from the web alike; a request from
-// elsewhere that carries a key is refused (decision 0110).
+// mountProviders serves the list to the owner everywhere (the phone reads it remotely). The account's own computers and
+// servers add a provider here and probe one with a typed key as if at this device (decision 0199). What is saved about a
+// provider can be edited, and a saved provider probed with the key kept here, from the phone and the web too; a request
+// of theirs that carries a key is refused (decision 0110).
 func (s Services) mountProviders(mux *http.ServeMux) {
 	p := s.Providers
+	add := func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.SaveProviderRequest
+		dec := decode
+		if s.Remote {
+			dec = decodeStrict
+		}
+		if dec(w, r, &req) {
+			v, err := p.Create(r.Context(), req)
+			s.carryKeys(r, req, err)
+			providerReply(w, v, err)
+		}
+	}
 	mux.Handle("GET /v1/providers", ownerGuard(providersOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
 		v, err := p.List(r.Context())
 		providerReply(w, v, err)
@@ -71,15 +85,9 @@ func (s Services) mountProviders(mux *http.ServeMux) {
 			}
 			w.WriteHeader(http.StatusNoContent)
 		}))
+		mux.Handle("POST /v1/providers", s.ownComputer(setupOwnerOnly, add))
 	} else {
-		mux.Handle("POST /v1/providers", ownerGuard(providersOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
-			var req protocol.SaveProviderRequest
-			if decode(w, r, &req) {
-				v, err := p.Create(r.Context(), req)
-				s.carryKeys(r, req, err)
-				providerReply(w, v, err)
-			}
-		}))
+		mux.Handle("POST /v1/providers", ownerGuard(providersOwnerOnly, add))
 	}
 	// From elsewhere the body must leave keys out, and a field this riftd does not know means the sender means
 	// something else by it.
@@ -88,18 +96,25 @@ func (s Services) mountProviders(mux *http.ServeMux) {
 		dec, guard = decodeStrict, withoutKey
 	}
 	probe := func(h func(context.Context, protocol.ProbeProviderRequest) (any, error)) http.HandlerFunc {
-		return guard(func(w http.ResponseWriter, r *http.Request) {
+		run := func(w http.ResponseWriter, r *http.Request) {
 			var req protocol.ProbeProviderRequest
 			if !dec(w, r, &req) {
 				return
 			}
-			if s.Remote && req.ProviderID == "" {
+			if s.Remote && req.ProviderID == "" && !s.fromOwnComputer(r) {
 				writeError(w, http.StatusBadRequest, savedProviderOnly)
 				return
 			}
 			v, err := h(r.Context(), req)
 			providerReply(w, v, err)
-		})
+		}
+		return func(w http.ResponseWriter, r *http.Request) {
+			if s.Remote && s.fromOwnComputer(r) {
+				run(w, r)
+				return
+			}
+			guard(run)(w, r)
+		}
 	}
 	mux.Handle("PUT /v1/providers/{id}", ownerGuard(providersOwnerOnly, guard(func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.SaveProviderRequest

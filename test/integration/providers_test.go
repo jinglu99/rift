@@ -329,7 +329,7 @@ func TestProvidersEditedFromAnotherDevice(t *testing.T) {
 		t.Fatalf("B saves a key on A = %d %+v", code, e)
 	}
 	if code := bd.do("POST", viaB+"/v1/providers/models", protocol.ProbeProviderRequest{Kind: protocol.ProviderAnthropic, BaseURL: up, Model: "m"}, &e); code != 400 ||
-		e.Error != "从其他设备或网页版只能获取或测试已添加的供应商" {
+		!strings.Contains(e.Error, "密钥") {
 		t.Fatalf("B probes nothing saved = %d %+v", code, e)
 	}
 	probe.BaseURL = up + "/elsewhere"
@@ -348,5 +348,82 @@ func TestProvidersEditedFromAnotherDevice(t *testing.T) {
 	a.do("GET", "/v1/providers", nil, &cur)
 	if len(cur.Providers) != 0 || keyHeldBy(a, id) != "" {
 		t.Fatalf("A still has the provider B deleted: %+v key=%q", cur, keyHeldBy(a, id))
+	}
+}
+
+// TestProviderSetUpOnAnotherDevice: desk (A) sets up a provider on box (B) with a key typed on A. B lists its models and
+// tests it before anything is saved, becomes its home, and hands the key on; A reaches it through B by default because
+// the address is a loopback one, and can test it there (decision 0199).
+func TestProviderSetUpOnAnotherDevice(t *testing.T) {
+	const key = "sk-typed-on-desk"
+	b := buildRiftd(t, "rifttest")
+	base := startRelayOnlyServer(t)
+	start := func(name string) (*riftd, protocol.Info) {
+		r := prepareRiftd(t, b, []string{"--name", name, "--trust-refresh=200ms"})
+		r.start()
+		login(t, r, base)
+		var info protocol.Info
+		r.do("GET", "/v1/info", nil, &info)
+		return r, info
+	}
+	a, aInfo := start("desk")
+	bd, bInfo := start("box")
+	sees := func(r *riftd, id string) func() bool {
+		return func() bool {
+			var list []protocol.Device
+			r.do("GET", "/v1/devices", nil, &list)
+			d, ok := device(list, id)
+			return ok && d.Online
+		}
+	}
+	eventually(t, "A sees B online", sees(a, bInfo.DeviceID))
+	eventually(t, "B sees A online", sees(bd, aInfo.DeviceID))
+	up, seen := startFakeAnthropic(t, key, "claude-sonnet-fake")
+	onB := "/v1/devices/" + bInfo.DeviceID
+
+	probe := protocol.ProbeProviderRequest{Kind: protocol.ProviderAnthropic, BaseURL: up, APIKey: key}
+	var list protocol.ProviderModelsResponse
+	if code := a.do("POST", onB+"/v1/providers/models", probe, &list); code != 200 || len(list.Models) != 1 {
+		t.Fatalf("B lists models with the typed key = %d %+v", code, list)
+	}
+	probe.Model = "claude-sonnet-fake"
+	var res protocol.ProviderTestResult
+	if code := a.do("POST", onB+"/v1/providers/test", probe, &res); code != 200 || !res.OK {
+		t.Fatalf("B tests with the typed key = %d %+v", code, res)
+	}
+	if got, err := os.ReadFile(seen); err != nil || !strings.Contains(string(got), key) {
+		t.Fatalf("keys the provider saw = %q %v", got, err)
+	}
+
+	var made protocol.ProviderView
+	if code := a.do("POST", onB+"/v1/providers", protocol.SaveProviderRequest{Kind: protocol.ProviderAnthropic, Name: "box-gateway", BaseURL: up,
+		Models: []protocol.ModelInfo{{ID: "claude-sonnet-fake"}}, APIKey: key}, &made); code != 200 || made.Provider.HomeDeviceID != bInfo.DeviceID {
+		t.Fatalf("A adds a provider on B = %d %+v", code, made)
+	}
+	id := made.Provider.ID
+	if keyHeldBy(bd, id) != key {
+		t.Fatal("B does not hold the key it was sent")
+	}
+	eventually(t, "the key reaches A by itself", func() bool { return keyHeldBy(a, id) == key })
+	var mine protocol.ProvidersView
+	a.do("GET", "/v1/providers", nil, &mine)
+	if len(mine.Providers) != 1 || mine.Providers[0].Self.Mode != protocol.RouteVia || mine.Providers[0].Self.ViaDeviceID != bInfo.DeviceID || !mine.Providers[0].Self.Ready {
+		t.Fatalf("the provider as A sees it = %+v", mine)
+	}
+	saved := protocol.ProbeProviderRequest{ProviderID: id, Kind: protocol.ProviderAnthropic, BaseURL: up, Model: "claude-sonnet-fake"}
+	if code := a.do("POST", onB+"/v1/providers/test", saved, &res); code != 200 || !res.OK {
+		t.Fatalf("A tests it on B = %d %+v", code, res)
+	}
+
+	bd.kill()
+	eventually(t, "A sees B gone", func() bool { return !sees(a, bInfo.DeviceID)() })
+	var e protocol.ErrorResponse
+	if code := a.do("POST", onB+"/v1/providers", protocol.SaveProviderRequest{Kind: protocol.ProviderAnthropic, Name: "x", BaseURL: up,
+		Models: []protocol.ModelInfo{{ID: "m"}}, APIKey: key}, &e); code != 502 || e.Error != "这台设备现在离线" {
+		t.Fatalf("adding on an offline device = %d %+v", code, e)
+	}
+	a.do("GET", "/v1/providers", nil, &mine)
+	if len(mine.Providers) != 1 {
+		t.Fatalf("a failed add left something behind: %+v", mine)
 	}
 }

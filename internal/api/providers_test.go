@@ -120,7 +120,8 @@ var remoteProviderEdits = []struct{ method, path, body string }{
 
 // From another of the owner's devices and from the web, the owner edits what is saved about a provider and probes it with
 // the key kept here. A request that carries a key, even an empty one or under another spelling of the name, and a probe
-// of nothing saved are refused before the service sees them; adding a provider needs a key typed in here (decision 0110).
+// of nothing saved are refused before the service sees them (decision 0110); the owner's own computers may do more
+// (TestProvidersSetUpFromOwnComputers).
 func TestProvidersRemoteEditsCarryNoKey(t *testing.T) {
 	f := &fakeProviders{}
 	h := Handler(infoOnly, Services{Remote: true, Providers: f})
@@ -168,8 +169,7 @@ func TestProvidersRemoteEditsCarryNoKey(t *testing.T) {
 	}
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, asOwner(httptest.NewRequest("POST", "/v1/providers", strings.NewReader(`{"kind":"api_anthropic","api_key":"sk-1"}`))))
-	// The path exists for the read only, so ServeMux says so.
-	if rec.Code != http.StatusMethodNotAllowed {
+	if rec.Code != http.StatusForbidden || f.calls != 5 {
 		t.Fatalf("adding a provider from elsewhere = %d %s", rec.Code, rec.Body)
 	}
 	rec = httptest.NewRecorder()
@@ -200,6 +200,81 @@ func TestProvidersRemoteEditsCarryNoKey(t *testing.T) {
 	}
 	if f.calls != 7 {
 		t.Fatalf("calls = %d, want the five edits and the web's", f.calls)
+	}
+}
+
+// The account's own computers and servers set up a provider here as if at this device, key included (decision 0199): the
+// web gateway, a phone, a shared user and a delegated request do not.
+func TestProvidersSetUpFromOwnComputers(t *testing.T) {
+	f := &fakeProviders{syncs: make(chan struct{}, 1)}
+	dir := devices.NewDirectory(nil)
+	dir.Offline(protocol.Info{DeviceID: "nA", Name: "nA"}, devices.Meta{Kind: protocol.KindComputer, Mine: true}, "")
+	dir.Offline(protocol.Info{DeviceID: "nPhone", Name: "nPhone"}, devices.Meta{Kind: protocol.KindPhone, Mine: true}, "")
+	h := Handler(infoOnly, Services{Remote: true, Providers: f, Joined: fixed(Joined{Devices: dir})})
+	call := func(p auth.Principal, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("POST", path, strings.NewReader(body))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req.WithContext(auth.WithPrincipal(req.Context(), p)))
+		return rec
+	}
+	const (
+		add   = `{"kind":"api_anthropic","name":"n","base_url":"http://127.0.0.1:1","api_key":"sk-1"}`
+		probe = `{"kind":"api_anthropic","base_url":"http://127.0.0.1:1","api_key":"sk-1","model":"m"}`
+		local = `{"kind":"local_model","base_url":"http://127.0.0.1:1","model":"m"}`
+	)
+	own := auth.Principal{UserID: "u_me", Owner: true, Device: "nA"}
+	for _, c := range []struct{ path, body string }{
+		{"/v1/providers", add},
+		{"/v1/providers/models", probe}, {"/v1/providers/test", probe},
+		{"/v1/providers/models", local}, {"/v1/providers/test", local},
+	} {
+		if rec := call(own, c.path, c.body); rec.Code != http.StatusOK {
+			t.Fatalf("own computer POST %s %s = %d %s", c.path, c.body, rec.Code, rec.Body)
+		}
+	}
+	if len(f.saved) != 1 || f.saved[0].APIKey != "sk-1" || len(f.probed) != 4 || f.probed[0].APIKey != "sk-1" || f.probed[1].APIKey != "sk-1" {
+		t.Fatalf("saved = %+v probed = %+v", f.saved, f.probed)
+	}
+	select {
+	case <-f.syncs:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the new key was not carried to the other devices")
+	}
+	if rec := call(own, "/v1/providers", `{"kind":"api_anthropic","passphrase":"x"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("adding with an unknown field = %d %s", rec.Code, rec.Body)
+	}
+	// Changing a saved key stays with the device it is typed on, which carries it on by itself.
+	put := httptest.NewRequest("PUT", "/v1/providers/p_1", strings.NewReader(`{"api_key":"sk-1"}`))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, put.WithContext(auth.WithPrincipal(put.Context(), own)))
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), keyStaysOnDevice) {
+		t.Fatalf("own computer PUT with a key = %d %s", rec.Code, rec.Body)
+	}
+
+	calls := f.calls
+	for name, c := range map[string]struct {
+		p     auth.Principal
+		probe int
+	}{
+		"web":       {auth.Principal{UserID: "u_me", Owner: true, Device: protocol.WebGatewayDeviceID}, 400},
+		"phone":     {auth.Principal{UserID: "u_me", Owner: true, Device: "nPhone"}, 400},
+		"unknown":   {auth.Principal{UserID: "u_me", Owner: true, Device: "nNew"}, 400},
+		"delegated": {auth.Principal{UserID: "u_me", Owner: true, Device: "nA", Delegated: true}, 403},
+		"shared":    {auth.Principal{UserID: "u_amy", Device: "nAmy"}, 403},
+	} {
+		if rec := call(c.p, "/v1/providers", add); rec.Code != http.StatusForbidden {
+			t.Fatalf("%s adds a provider = %d %s", name, rec.Code, rec.Body)
+		}
+		for _, path := range []string{"/v1/providers/models", "/v1/providers/test"} {
+			for _, body := range []string{probe, local} {
+				if rec := call(c.p, path, body); rec.Code != c.probe {
+					t.Fatalf("%s POST %s %s = %d %s, want %d", name, path, body, rec.Code, rec.Body, c.probe)
+				}
+			}
+		}
+	}
+	if f.calls != calls {
+		t.Fatalf("refused requests reached the service: calls = %d, were %d", f.calls, calls)
 	}
 }
 

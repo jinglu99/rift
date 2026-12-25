@@ -226,9 +226,9 @@ export const routes = {
     r('POST', devicePath(s(device), '/v1/agent-env/test'), req),
   providers: (device: unknown) =>
     r('GET', devicePath(s(device), '/v1/providers')),
-  // Adding a provider needs a key typed in, so it never leaves this device's socket (decision 0110); the rest go
-  // through a device, this one when device is ''.
-  createProvider: (req: SaveProviderRequest) => r('POST', '/v1/providers', req),
+  // Each goes through a device, this one when device is ''; a new provider's home is the device it goes through.
+  createProvider: (device: unknown, req: SaveProviderRequest) =>
+    r('POST', devicePath(s(device), '/v1/providers'), req),
   updateProvider: (device: unknown, id: unknown, req: SaveProviderRequest) =>
     r('PUT', devicePath(s(device), provider(id)), req),
   deleteProvider: (device: unknown, id: unknown, revision: unknown) =>

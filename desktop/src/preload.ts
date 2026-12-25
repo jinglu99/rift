@@ -157,7 +157,8 @@ const rift: Rift = {
   readDirs: (device) => ipcRenderer.invoke('riftd:read-dirs', device),
   removeReadDir: (device, dir) =>
     ipcRenderer.invoke('riftd:remove-read-dir', device, dir),
-  createProvider: (req) => ipcRenderer.invoke('riftd:create-provider', req),
+  createProvider: (device, req) =>
+    ipcRenderer.invoke('riftd:create-provider', device, req),
   updateProvider: (device, id, req) =>
     ipcRenderer.invoke('riftd:update-provider', device, id, req),
   deleteProvider: (device, id, revision) =>

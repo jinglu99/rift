@@ -7,7 +7,9 @@ import {
   emptyProviderForm,
   filterRows,
   modelRows,
+  onLoopback,
   pickFetched,
+  probeDevice,
   probeReady,
   probeRequest,
   probesHere,
@@ -31,6 +33,7 @@ import {
   routeOf,
   routeValue,
   serverViews,
+  setupProblem,
 } from '../../shared/providers';
 import type {
   Device,
@@ -460,6 +463,61 @@ describe('probing a provider', () => {
         }),
       ),
     ).toBe(true);
+  });
+
+  it('probes on the device that reaches the provider', () => {
+    const self = (over: Partial<ProviderView['self']>) =>
+      view({
+        self: {
+          device_id: 'd_a',
+          mode: 'direct',
+          explicit: true,
+          ready: true,
+          ...over,
+        },
+      });
+    expect(probeDevice(self({}))).toBe('');
+    // Its home, but told to go through another device: the home's own 127.0.0.1 is the wrong one.
+    expect(probeDevice(self({ mode: 'via', via_device_id: 'd_b' }))).toBe(
+      'd_b',
+    );
+    expect(probeDevice(self({ mode: 'off' }))).toBe('');
+    expect(probeDevice(self({ device_id: 'd_b', mode: 'off' }))).toBe('d_a');
+  });
+
+  it('names the device a request to it failed on, and tells an old riftd', () => {
+    const old = '从其他设备或网页版只能获取或测试已添加的供应商';
+    for (const r of [
+      { status: 405, error: 'x' },
+      { status: 400, error: '密钥只能在设备上填写' },
+      { status: 400, error: old },
+    ])
+      expect(setupProblem('gpu-box', r)).toEqual({
+        old: true,
+        error: 'gpu-box 上的 Rift 版本太旧，升级后才能在这里给它设置供应商。',
+      });
+    expect(
+      setupProblem('gpu-box', { status: 502, error: '这台设备现在离线' }),
+    ).toEqual({ old: false, error: 'gpu-box 现在离线' });
+    expect(
+      setupProblem('gpu-box', { status: 502, error: '密钥被拒绝' }),
+    ).toEqual({ old: false, error: '密钥被拒绝' });
+  });
+
+  it('knows an address that means the device itself', () => {
+    expect(onLoopback('http://127.0.0.1:8080')).toBe(true);
+    expect(onLoopback(' http://localhost:1/v1 ')).toBe(true);
+    expect(onLoopback('https://a.example.com')).toBe(false);
+    expect(onLoopback('127.0.0.1')).toBe(false);
+  });
+
+  it('says which other device ran a test', () => {
+    expect(testSummary('m', { ok: true, latency_ms: 800 }, 'gpu-box')).toBe(
+      'm 可用 · 0.8 秒 · 由 gpu-box 测试',
+    );
+    expect(testSummary('m', { ok: false, message: '连不上' }, 'gpu-box')).toBe(
+      'm 测试失败：连不上 · 由 gpu-box 测试',
+    );
   });
 
   it('splits the sentence from the provider’s words and summarises a test', () => {

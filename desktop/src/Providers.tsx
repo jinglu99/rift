@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { KeptNote } from './KeptSettings';
 import { PageHead } from './PageHead';
 import { categoryDesc } from '../../shared/settingsnav';
+import { ownDevices } from './AgentSettings';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
 import { clientKind, isWeb } from './platform';
@@ -25,7 +26,9 @@ import {
   probeReady,
   probeRequest,
   keptHere,
-  probesHere,
+  onLoopback,
+  probeDevice,
+  setupProblem,
   shownFetch,
   startFetch,
   type ModelFetch,
@@ -157,14 +160,14 @@ export function ProviderCard(props: {
   const [testing, setTesting] = useState(false);
   const [result, setResult] = useState<{
     model: string;
+    by: string;
     r: ProviderTestResult;
   } | null>(null);
-  const here = probesHere(v);
+  const at = probeDevice(v);
   const model = p.models[0]?.id ?? '';
-  const home = plainName(props.devices, p.home_device_id);
   const test = async () => {
     setTesting(true);
-    const r = await window.rift.testProvider('', {
+    const r = await window.rift.testProvider(at, {
       provider_id: p.id,
       kind: p.kind,
       base_url: p.base_url,
@@ -174,12 +177,18 @@ export function ProviderCard(props: {
     setTesting(false);
     setResult({
       model,
-      r: r.ok ? r.data : { ok: false, message: r.error },
+      by: at && name(at),
+      r: r.ok
+        ? r.data
+        : {
+            ok: false,
+            message: at ? setupProblem(name(at), r).error : r.error,
+          },
     });
   };
   const kind =
-    p.kind === 'local_model' && !here
-      ? `${providerKindTag[p.kind]} · 在 ${home} 上`
+    p.kind === 'local_model' && at
+      ? `${providerKindTag[p.kind]} · 在 ${name(at)} 上`
       : providerKindTag[p.kind];
   return (
     <div className="grp pv-card" aria-label={`供应商 ${p.name}`}>
@@ -194,8 +203,8 @@ export function ProviderCard(props: {
             <span className="grow" />
             <button
               className="btn ghost"
-              disabled={props.off || !here || testing || !model}
-              title={here ? undefined : `请在 ${home} 上测试`}
+              disabled={props.off || testing || !model}
+              title={at ? `由 ${name(at)} 测试` : undefined}
               onClick={() => void test()}
             >
               {testing ? '测试中…' : '测试'}
@@ -222,7 +231,7 @@ export function ProviderCard(props: {
               role="status"
             >
               <i className="nd" />
-              {testSummary(result.model, result.r)}
+              {testSummary(result.model, result.r, result.by)}
               <span className="pv-when">· 刚刚测试</span>
             </div>
           )}
@@ -422,6 +431,9 @@ function ProviderEditor(props: {
     model: string;
     r: ProviderTestResult;
   } | null>(null);
+  // Where a new provider is set up, '' for this device; a saved one is probed on the device that reaches it.
+  const [target, setTarget] = useState('');
+  const [tooOld, setTooOld] = useState('');
   // Only the latest request's answer counts; lastProbe skips refetching what was just fetched.
   const seq = useRef(0);
   const lastProbe = useRef('');
@@ -429,33 +441,44 @@ function ProviderEditor(props: {
   chosen.current = f.models;
   const opened = useRef(false);
 
-  const here = !editing || probesHere(editing);
+  const at = editing ? probeDevice(editing) : target;
+  const atName = at && plainName(props.devices, at);
+  const where = useRef(at);
+  where.current = at;
   const saved: SavedProvider | null = editing
     ? {
         id: editing.provider.id,
         baseUrl: editing.provider.base_url,
-        hasKey: editing.has_key,
+        // Another device knows best whether it has the key.
+        hasKey: editing.has_key || !!at,
       }
     : null;
   const ready = probeReady(f, saved);
-  const canProbe = here && ready === 'ok';
-  const home = editing
-    ? plainName(props.devices, editing.provider.home_device_id)
-    : '';
+  const canProbe = ready === 'ok';
+  const problem = (r: { status: number; error: string }, device: string) => {
+    if (!device) return r.error;
+    const p = setupProblem(plainName(props.devices, device), r);
+    if (p.old) setTooOld(p.error);
+    return p.error;
+  };
 
-  const fetchModels = async (form: ProviderForm, force: boolean) => {
-    if (!here || probeReady(form, saved) !== 'ok') return;
+  const fetchModels = async (
+    form: ProviderForm,
+    force: boolean,
+    device = at,
+  ) => {
+    if (probeReady(form, saved) !== 'ok') return;
     const full = probeRequest(form, saved);
     const req = web ? keyless(full) : full;
-    const sig = JSON.stringify(req);
+    const sig = device + JSON.stringify(req);
     if (!force && sig === lastProbe.current) return;
     lastProbe.current = sig;
     const n = ++seq.current;
     setFetch((p) => startFetch(p, hostOf(form.baseUrl)));
-    const r = await window.rift.listProviderModels('', req);
+    const r = await window.rift.listProviderModels(device, req);
     if (n !== seq.current) return;
     if (!r.ok) {
-      setFetch({ state: 'error', message: r.error });
+      setFetch({ state: 'error', message: problem(r, device) });
       return;
     }
     if (r.data.unsupported) {
@@ -482,6 +505,25 @@ function ProviderEditor(props: {
       setTest(null);
   };
 
+  // What the last device listed means nothing on the next one; names typed in by hand stay.
+  const move = (device: string) => {
+    const listed = new Set(
+      fetching.state === 'done' ? fetching.models.map((m) => m.id) : [],
+    );
+    const next = { ...f, models: f.models.filter((m) => !listed.has(m)) };
+    seq.current++;
+    lastProbe.current = '';
+    chosen.current = next.models;
+    setTarget(device);
+    setTooOld('');
+    setError('');
+    setTest(null);
+    setCapped(false);
+    setFetch({ state: 'idle' });
+    setF(next);
+    void fetchModels(next, true, device);
+  };
+
   const save = async () => {
     const msg = checkProviderForm(f, !editing);
     if (msg) {
@@ -494,10 +536,10 @@ function ProviderEditor(props: {
     const req = web ? keyless(full) : full;
     const r = editing
       ? await window.rift.updateProvider('', editing.provider.id, req)
-      : await window.rift.createProvider(req);
+      : await window.rift.createProvider(target, req);
     setBusy(false);
     if (!r.ok) {
-      setError(r.error);
+      setError(problem(r, editing ? '' : target));
       return;
     }
     props.onDone();
@@ -523,11 +565,13 @@ function ProviderEditor(props: {
     if (!chosenModel) return;
     setTesting(true);
     const full = probeRequest(f, saved, chosenModel);
-    const r = await window.rift.testProvider('', web ? keyless(full) : full);
+    const r = await window.rift.testProvider(at, web ? keyless(full) : full);
     setTesting(false);
+    // Moved to another device meanwhile.
+    if (where.current !== at) return;
     setTest({
       model: chosenModel,
-      r: r.ok ? r.data : { ok: false, message: r.error },
+      r: r.ok ? r.data : { ok: false, message: problem(r, at) },
     });
   };
 
@@ -539,6 +583,11 @@ function ProviderEditor(props: {
       setTyped('');
     }
   };
+
+  // The user's own computers and servers a new provider can be set up on; only this one while logged out.
+  const choices = editing || web || props.kept ? [] : ownDevices(props.devices);
+  const setupName =
+    atName || (choices.find((c) => !c.id)?.d.info.name ?? '本机');
 
   const local = f.kind === 'local_model';
   const fetch = shownFetch(fetching);
@@ -570,9 +619,9 @@ function ProviderEditor(props: {
         : '填好后会自动同步到你的电脑和服务器'
       : editing.has_key
         ? '这台设备已有密钥（留空不改）'
-        : here
-          ? '这台设备还没有密钥'
-          : `还没收到密钥（留空，继续经 ${home} 转发）`;
+        : at
+          ? `还没收到密钥（留空，继续经 ${atName} 转发）`
+          : '这台设备还没有密钥';
 
   const row = (r: (typeof rows)[number]) => (
     <label key={r.id} className={`pv-mrow${r.manual ? ' manual' : ''}`}>
@@ -625,7 +674,9 @@ function ProviderEditor(props: {
         <span className="pv-spin" />
         <div>
           正在获取模型列表…
-          <div className="pv-sub">从 {fetch.host} 读取，通常一两秒</div>
+          <div className="pv-sub">
+            {at && `由 ${atName} `}从 {fetch.host} 读取，通常一两秒
+          </div>
         </div>
       </div>
     );
@@ -705,6 +756,7 @@ function ProviderEditor(props: {
           <span className="pv-stat ok">
             <i className="nd" />
             可用 · {test.model} 回复用时 {latencyText(test.r.latency_ms ?? 0)}
+            {at && ` · 由 ${atName} 测试`}
           </span>
         </div>
       );
@@ -741,15 +793,14 @@ function ProviderEditor(props: {
       }}
     >
       <div className="pv-form">
-        {editing && !here && (
+        {editing && at && (
           <div className="pv-banner" role="note">
             <Icon name="info" size={15} />
             <div>
-              {local
-                ? `这个本地模型在 ${home} 上，`
-                : `这个供应商的密钥填在 ${home} 上，`}
-              这台设备不直接连它：模型请求经 {home} 转发，Agent 在本机运行。
-              获取模型列表和测试连接请在 {home} 上操作；名称和模型在这里也能改。
+              {editing.self.mode === 'off'
+                ? '这台设备不使用它。'
+                : `这台设备不直接连它：模型请求经 ${atName} 转发，Agent 在本机运行。`}
+              获取模型列表和测试连接都在 {atName} 上进行。
             </div>
           </div>
         )}
@@ -780,6 +831,36 @@ function ProviderEditor(props: {
             </div>
           </div>
         </div>
+        {choices.length > 1 && (
+          <div className="pv-f">
+            <label htmlFor="pv-device">在哪台设备上设置</label>
+            <select
+              id="pv-device"
+              className="pv-fi"
+              value={target}
+              disabled={busy}
+              onChange={(e) => move(e.target.value)}
+            >
+              {choices.map((c) => (
+                <option key={c.id} value={c.id} disabled={!c.d.online}>
+                  {c.name}
+                  {c.d.online ? '' : '（离线）'}
+                </option>
+              ))}
+            </select>
+            {tooOld ? (
+              <div className="pv-help err" role="alert">
+                {tooOld}
+              </div>
+            ) : (
+              target && (
+                <div className="pv-help">
+                  获取模型列表和测试连接都在 {atName} 上进行。
+                </div>
+              )
+            )}
+          </div>
+        )}
         <div className="pv-two">
           <div className="pv-f">
             <label htmlFor="pv-name">名称</label>
@@ -805,6 +886,12 @@ function ProviderEditor(props: {
               onChange={(e) => set({ baseUrl: e.target.value })}
               onBlur={() => void fetchModels(f, false)}
             />
+            {choices.length > 1 && onLoopback(f.baseUrl) && (
+              <div className="pv-help">
+                {new URL(f.baseUrl.trim()).hostname} 指 {setupName}{' '}
+                自己；保存后，其他设备经 {setupName} 转发。
+              </div>
+            )}
           </div>
         </div>
         <div className="pv-f">
@@ -938,7 +1025,11 @@ function ProviderEditor(props: {
         <Err text={error} />
       </div>
       <div className="pv-foot">
-        <button type="submit" className="btn primary" disabled={busy}>
+        <button
+          type="submit"
+          className="btn primary"
+          disabled={busy || (!editing && !!tooOld)}
+        >
           保存
         </button>
         <button

@@ -192,6 +192,8 @@ func TestProxy(t *testing.T) {
 		{http.MethodGet, "/v1/worktree-branches"},
 		{http.MethodPost, "/v1/project-repos"},
 		{http.MethodDelete, "/v1/project-repos"},
+		// The owner sets up a provider there from another computer (decision 0199).
+		{http.MethodPost, "/v1/providers"},
 		// The owner edits a saved provider there and probes it with the key kept there (decision 0110).
 		{http.MethodPut, "/v1/providers/p_1"},
 		{http.MethodDelete, "/v1/providers/p_1"},
@@ -238,8 +240,7 @@ func TestProxy(t *testing.T) {
 		{http.MethodPost, "/v1/devices/d_B/v1/agents/claude-code/login", 404},
 		{http.MethodDelete, "/v1/devices/d_B/v1/agents/claude-code/install", 404},
 		{http.MethodGet, "/v1/devices/d_B/v1/agents/claude-code/other", 404},
-		// Adding a provider needs a key typed in on the device itself (decisions 0073, 0110).
-		{http.MethodPost, "/v1/devices/d_B/v1/providers", 404},
+		{http.MethodPut, "/v1/devices/d_B/v1/providers", 404},
 		{http.MethodPost, "/v1/devices/d_B/v1/providers/p_1", 404},
 		{http.MethodGet, "/v1/devices/d_B/v1/providers/p_1", 404},
 		// An export carries MCP secrets; it goes device to device only, never through a client's proxy.

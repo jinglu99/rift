@@ -392,9 +392,18 @@ describe('routes', () => {
       },
     ],
     [
-      'add a provider, on this device only',
-      routes.createProvider({ kind: 'local_model' } as never),
+      'add a provider',
+      routes.createProvider('', { kind: 'local_model' } as never),
       { method: 'POST', path: '/v1/providers', body: { kind: 'local_model' } },
+    ],
+    [
+      'add a provider on another device',
+      routes.createProvider('n/1', { kind: 'local_model' } as never),
+      {
+        method: 'POST',
+        path: '/v1/devices/n%2F1/v1/providers',
+        body: { kind: 'local_model' },
+      },
     ],
     [
       'edit a provider through a device',

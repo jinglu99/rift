@@ -275,8 +275,11 @@ export type Rift = {
   removeExtension(device: string, id: string): Promise<Reply<unknown>>;
   readDirs(device: string): Promise<Reply<ReadDirs>>;
   removeReadDir(device: string, dir: string): Promise<Reply<ReadDirs>>;
-  // Adding a provider goes to this device's riftd only: it needs a key typed in here (decision 0110).
-  createProvider(req: SaveProviderRequest): Promise<Reply<ProviderView>>;
+  // Sets the provider up on device, which keeps the key typed in and becomes its home (decision 0199); not on the web.
+  createProvider(
+    device: string,
+    req: SaveProviderRequest,
+  ): Promise<Reply<ProviderView>>;
   // The other edits go through device ('' is this device) and carry no key on the web; on the desktop a key typed
   // in stays on this device. Probes run on that device, which sends its key straight to the provider (decision 0084).
   updateProvider(

@@ -88,4 +88,27 @@ describe('ProviderCard', () => {
     expect(buttons).toHaveLength(2);
     for (const b of buttons) expect(b).toContain('disabled');
   });
+
+  it('can be tested here although another device reaches it', () => {
+    const html = renderToStaticMarkup(
+      <ProviderCard
+        v={view({
+          self: {
+            device_id: 'd_a',
+            mode: 'via',
+            via_device_id: 'd_b',
+            explicit: true,
+            ready: true,
+          },
+        })}
+        name={name}
+        devices={[]}
+        off={false}
+        onEdit={noop}
+        onChanged={noop}
+        onError={noop}
+      />,
+    );
+    expect(html).toContain('title="由 gpu-box 测试">测试</button>');
+  });
 });

@@ -272,6 +272,47 @@ export const keptHere = (l: ProvidersView | null | undefined) =>
 export const probesHere = (v: ProviderView) =>
   v.provider.home_device_id === v.self.device_id || v.self.mode === 'direct';
 
+// probeDevice is the device to fetch models and test on, '' for this one: whichever reaches the provider for this one, or
+// its home while this one does not use it. A 127.0.0.1 address only answers there.
+export function probeDevice(v: ProviderView): string {
+  const at =
+    v.self.mode === 'direct'
+      ? v.self.device_id
+      : v.self.mode === 'via' && v.self.via_device_id
+        ? v.self.via_device_id
+        : v.provider.home_device_id;
+  return at === v.self.device_id ? '' : at;
+}
+
+// onLoopback: the address means whichever device uses it.
+export function onLoopback(url: string): boolean {
+  try {
+    return isLoopbackHost(new URL(url.trim()).hostname);
+  } catch {
+    return false;
+  }
+}
+
+// setupProblem words a failed request to another device; old means its riftd predates being set up from elsewhere
+// (decision 0199): it has no such route, or still refuses a typed key.
+export function setupProblem(
+  device: string,
+  r: { status: number; error: string },
+): { old: boolean; error: string } {
+  if (
+    r.status === 405 ||
+    r.error === '密钥只能在设备上填写' ||
+    r.error === '从其他设备或网页版只能获取或测试已添加的供应商'
+  )
+    return {
+      old: true,
+      error: `${device} 上的 Rift 版本太旧，升级后才能在这里给它设置供应商。`,
+    };
+  if (r.error === '这台设备现在离线')
+    return { old: false, error: `${device} 现在离线` };
+  return { old: false, error: r.error };
+}
+
 // splitMessage parts riftd's message into the sentence and the provider's own words on the next line.
 export function splitMessage(msg: string): { main: string; detail: string } {
   const i = msg.indexOf('\n');
@@ -282,10 +323,15 @@ export function splitMessage(msg: string): { main: string; detail: string } {
 
 export const latencyText = (ms: number) => `${(ms / 1000).toFixed(1)} 秒`;
 
-// testSummary is the card's one line after a test.
-export function testSummary(model: string, r: ProviderTestResult): string {
-  if (r.ok) return `${model} 可用 · ${latencyText(r.latency_ms ?? 0)}`;
-  return `${model} 测试失败：${splitMessage(r.message ?? '').main}`;
+// testSummary is the card's one line after a test; by names the device that ran it, when that was another one.
+export function testSummary(
+  model: string,
+  r: ProviderTestResult,
+  by = '',
+): string {
+  const on = by && ` · 由 ${by} 测试`;
+  if (r.ok) return `${model} 可用 · ${latencyText(r.latency_ms ?? 0)}${on}`;
+  return `${model} 测试失败：${splitMessage(r.message ?? '').main}${on}`;
 }
 
 // routeLabel says how a device reaches a provider; name looks up device names.
