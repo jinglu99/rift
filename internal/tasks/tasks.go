@@ -213,6 +213,8 @@ type task struct {
 	checkInit bool
 	// sideBusy is set while the agent answers a side question; one at a time per task. Busy reads it without mu.
 	sideBusy atomic.Bool
+	// titling is held while the agent finds the task a title; it is taken without mu.
+	titling sync.Mutex
 	// toolToken authenticates this task's MCP server to riftd; only in memory and the 0600 config file.
 	toolToken string
 	// envOK holds the variables the user approved in this task; only in memory, so a restart of riftd asks again.
@@ -1245,7 +1247,11 @@ func (m *Manager) send(ctx context.Context, t *task, text string, refs []protoco
 			return fmt.Errorf("send to agent: %w", err)
 		}
 	}
+	first := !t.started
 	t.started = true
+	if first {
+		m.autoTitle(t, t.sess, false)
+	}
 	return nil
 }
 
@@ -1371,6 +1377,8 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		return m.permissionRequest(ctx, t, sess, ev)
 	case protocol.EventPlanMode:
 		return m.setPlan(ctx, t, ev.PlanMode)
+	case protocol.EventTitle:
+		return m.pushedTitle(ctx, t, ev.Text)
 	case protocol.EventPermissionResolved:
 		if _, ok := t.pending[ev.RequestID]; !ok {
 			return nil
@@ -1435,6 +1443,7 @@ func (m *Manager) handle(ctx context.Context, t *task, sess agent.Session, ev pr
 		if next != protocol.TaskIdle {
 			return m.pauseQueue(ctx, t)
 		}
+		m.autoTitle(t, sess, true)
 		return m.advance(ctx, t)
 	default:
 		return m.emit(ctx, t, ev)
