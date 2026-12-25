@@ -4267,6 +4267,11 @@ button.dch > svg:last-child {
   font: 400 13px/18px var(--font-sans);
   color: var(--color-ink);
 }
+/* Each row's options differ, and a select is as wide as its longest one. */
+.pv-card .pv-sel {
+  width: min(240px, 50%);
+  text-overflow: ellipsis;
+}
 .pv-stat {
   display: inline-flex;
   align-items: center;
