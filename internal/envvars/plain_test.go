@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"net/http"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -532,6 +533,64 @@ func TestRetriesSpreadOut(t *testing.T) {
 	for _, p := range w.dev["a"].lastPush {
 		if p.fails < 2 {
 			t.Errorf("failures are not counted: %+v", p)
+		}
+	}
+}
+
+func TestFailedDeliveryIsTriedAgainByItself(t *testing.T) {
+	w := newWorld(t, "a", "b")
+	a := w.dev["a"]
+	a.RetryEvery = time.Minute
+	type later struct {
+		in  time.Duration
+		run func()
+	}
+	var asked []later
+	a.Later = func(d time.Duration, run func()) { asked = append(asked, later{d, run}) }
+	w.answer["b"] = 500
+	if _, err := a.Create(context.Background(), plainReq("DB_HOST", host)); err != nil {
+		t.Fatal(err)
+	}
+	a.Sync(context.Background())
+	a.Sync(context.Background())
+	if len(asked) != 1 || asked[0].in <= 0 || asked[0].in > 5*time.Second {
+		t.Fatalf("asked for %+v", asked)
+	}
+	// Once run, it asks for the next while it still fails.
+	asked[0].run()
+	if len(asked) != 2 {
+		t.Fatalf("after another failure %d were asked for", len(asked))
+	}
+	delete(w.answer, "b")
+	clear(a.lastPush)
+	asked[1].run()
+	if w.value("b", "DB_HOST") != host || len(asked) != 2 {
+		t.Errorf("b has %q, %d were asked for", w.value("b", "DB_HOST"), len(asked))
+	}
+}
+
+func TestADeviceThatHangsHoldsNobodyUp(t *testing.T) {
+	w := newWorld(t, "a", "b", "c")
+	a := w.dev["a"]
+	hang, done := make(chan struct{}), make(chan struct{})
+	usual := a.Dial
+	a.Dial = func() http.RoundTripper {
+		return wire(func(r *http.Request) (*http.Response, error) {
+			if r.URL.Hostname() == "b" {
+				<-hang
+				return nil, errCut
+			}
+			return usual().RoundTrip(r)
+		})
+	}
+	if _, err := a.Create(context.Background(), plainReq("DB_HOST", host)); err != nil {
+		t.Fatal(err)
+	}
+	go func() { a.Sync(context.Background()); close(done) }()
+	defer func() { close(hang); <-done }()
+	for deadline := time.Now().Add(5 * time.Second); w.value("c", "DB_HOST") != host; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("c waits for b")
 		}
 	}
 }

@@ -151,9 +151,10 @@ type world struct {
 	online map[string]bool
 	keys   map[string]string
 	kind   map[string]string
-	// pushed lists "from>to" for every push sent; answer overrides what a device replies.
-	pushed []string
-	answer map[string]int
+	// pushed lists "from>to" for every push sent, several at once; answer overrides what a device replies.
+	pushing sync.Mutex
+	pushed  []string
+	answer  map[string]int
 }
 
 func newWorld(t *testing.T, ids ...string) *world {
@@ -199,7 +200,9 @@ func (w *world) wire(from string) http.RoundTripper {
 		if !w.online[to] || !w.online[from] {
 			return nil, errCut
 		}
+		w.pushing.Lock()
 		w.pushed = append(w.pushed, from+">"+to)
+		w.pushing.Unlock()
 		status := http.StatusNoContent
 		if w.answer[to] != 0 {
 			status = w.answer[to]

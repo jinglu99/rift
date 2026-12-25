@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"sync"
 	"time"
 
 	"rift/internal/protocol"
@@ -64,8 +65,26 @@ func (s *Service) Sync(ctx context.Context) {
 		log.Printf("envvars: the variables file could not be updated: %v", err)
 		return
 	}
-	s.carry(ctx, vars, self)
+	retry := s.carry(ctx, vars, self)
 	s.report(ctx, b, vars, self)
+	s.later(ctx, retry)
+}
+
+// later has Sync run once more after d, unless that is arranged already.
+func (s *Service) later(ctx context.Context, d time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if d <= 0 || s.Later == nil || s.arranged {
+		return
+	}
+	s.arranged = true
+	ctx = context.WithoutCancel(ctx)
+	s.Later(d, func() {
+		s.mu.Lock()
+		s.arranged = false
+		s.mu.Unlock()
+		s.Sync(ctx)
+	})
 }
 
 // reconcile settles writes the server never answered and drops what was deleted or taken off this device. Only records
@@ -109,19 +128,29 @@ func (s *Service) reconcile(before map[string]Record, vars []protocol.EnvVarMeta
 }
 
 // carry sends each value this device holds at the account's revision to the devices picked for it here. What the server
-// says of who holds it only decides whether to send again, never to whom.
-func (s *Service) carry(ctx context.Context, vars []protocol.EnvVarMeta, self string) {
+// says of who holds it only decides whether to send again, never to whom. What failed is to be tried again after retry, 0
+// when nothing did.
+func (s *Service) carry(ctx context.Context, vars []protocol.EnvVarMeta, self string) (retry time.Duration) {
 	recs, err := s.Store.All()
 	if err != nil {
-		return
+		return 0
 	}
 	own := s.own()
 	every := s.RetryEvery
 	if every <= 0 {
 		every = retryEvery
 	}
-	// down are the devices that did not answer this time: the other variables do not wait for them as well.
-	down := map[string]bool{}
+	due := map[string][]Record{}
+	var again time.Duration
+	soonest := func(d time.Duration) {
+		if again == 0 || d < again {
+			again = d
+		}
+	}
+	s.mu.Lock()
+	if s.lastPush == nil {
+		s.lastPush, s.outdated = map[string]push{}, map[tooOld]bool{}
+	}
 	for _, id := range slices.Sorted(maps.Keys(recs)) {
 		r := recs[id]
 		v, ok := find(vars, id)
@@ -130,9 +159,8 @@ func (s *Service) carry(ctx context.Context, vars []protocol.EnvVarMeta, self st
 		}
 		for _, d := range goesTo(r, own) {
 			dev, mine := own[d.DeviceID]
-			at := id + " " + d.DeviceID
+			at := pushKey(id, d.DeviceID)
 			held := v.Held[d.DeviceID] == r.Revision
-			s.mu.Lock()
 			if held {
 				delete(s.outdated, tooOld{d.DeviceID, r.Kind})
 			}
@@ -141,42 +169,75 @@ func (s *Service) carry(ctx context.Context, vars []protocol.EnvVarMeta, self st
 				// was away comes back.
 				delete(s.lastPush, at)
 			}
-			last := s.lastPush[at]
-			s.mu.Unlock()
-			if d.DeviceID == self || !mine || !dev.Online || down[d.DeviceID] || held && !r.Leaving {
+			if d.DeviceID == self || !mine || !dev.Online || held && !r.Leaving {
 				continue
 			}
-			if last.rev != r.Revision {
-				last = push{}
-			}
-			if !last.at.IsZero() && time.Since(last.at) < last.wait(every) {
-				continue
-			}
-			err := s.send(ctx, d, r)
-			down[d.DeviceID] = errors.Is(err, errNoAnswer)
-			s.mu.Lock()
-			if s.lastPush == nil {
-				s.lastPush, s.outdated = map[string]push{}, map[tooOld]bool{}
-			}
-			sent := push{rev: r.Revision, at: time.Now(), took: err == nil}
-			if err != nil {
-				sent.fails = last.fails + 1
-			}
-			s.lastPush[at] = sent
-			s.outdated[tooOld{d.DeviceID, r.Kind}] = errors.Is(err, errTooOld)
-			// Only the device's own answer counts here: the server's word must not make the last copy go.
-			if now, aerr := s.Store.All(); err == nil && r.Leaving && aerr == nil && now[id].WriteID == r.WriteID {
-				if derr := s.Store.Delete(id); derr != nil {
-					log.Printf("envvars: %s could not be dropped here: %v", id, derr)
+			if last := s.lastPush[at]; last.rev == r.Revision && time.Since(last.at) < last.wait(every) {
+				if last.fails > 0 && !s.outdated[tooOld{d.DeviceID, r.Kind}] {
+					soonest(last.wait(every) - time.Since(last.at))
 				}
-				r.Leaving = false
+				continue
 			}
-			s.mu.Unlock()
-			if err != nil {
-				log.Printf("envvars: %s did not reach %s: %v", id, d.DeviceID, err)
-			}
+			due[d.DeviceID] = append(due[d.DeviceID], r)
 		}
 	}
+	s.mu.Unlock()
+
+	// One that hangs holds up nothing but what is for itself.
+	var wg sync.WaitGroup
+	for id, list := range due {
+		wg.Go(func() {
+			for _, r := range list {
+				last, err := s.deliver(ctx, id, r)
+				if err != nil && !errors.Is(err, errTooOld) {
+					s.mu.Lock()
+					soonest(last.wait(every))
+					s.mu.Unlock()
+				}
+				if errors.Is(err, errNoAnswer) {
+					// The rest would wait for it as long.
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+	return again
+}
+
+func pushKey(id, device string) string { return id + " " + device }
+
+// deliver sends r to a device it goes to and notes how that went.
+func (s *Service) deliver(ctx context.Context, device string, r Record) (push, error) {
+	to := protocol.EnvVarDevice{DeviceID: device}
+	if i := slices.IndexFunc(r.Devices, func(d protocol.EnvVarDevice) bool { return d.DeviceID == device }); i >= 0 {
+		to = r.Devices[i]
+	}
+	err := s.send(ctx, to, r)
+	at := pushKey(r.ID, device)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.lastPush == nil {
+		// Logged out meanwhile.
+		return push{}, err
+	}
+	sent := push{rev: r.Revision, at: time.Now(), took: err == nil}
+	if err != nil {
+		if last := s.lastPush[at]; last.rev == r.Revision {
+			sent.fails = last.fails
+		}
+		sent.fails++
+		log.Printf("envvars: %s did not reach %s: %v", r.ID, device, err)
+	}
+	s.lastPush[at] = sent
+	s.outdated[tooOld{device, r.Kind}] = errors.Is(err, errTooOld)
+	// Only the device's own answer counts here: the server's word must not make the last copy go.
+	if now, aerr := s.Store.All(); err == nil && r.Leaving && aerr == nil && now[r.ID].WriteID == r.WriteID {
+		if derr := s.Store.Delete(r.ID); derr != nil {
+			log.Printf("envvars: %s could not be dropped here: %v", r.ID, derr)
+		}
+	}
+	return sent, err
 }
 
 // goesTo is where r may go: the devices picked for a secret, all the account's computers and servers for a plain variable.

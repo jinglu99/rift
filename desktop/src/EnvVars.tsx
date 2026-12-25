@@ -893,6 +893,8 @@ export function EnvRequestCard(props: {
                 {have && !here && (
                   <div className="pv-help">
                     别的设备上已有同名的变量，在这里填写会替换掉它，旧值会被删除。
+                    {isPlain(have) &&
+                      '它原来是普通变量，会变成秘密，只留在下面勾选的设备上。'}
                   </div>
                 )}
                 {isShortValue(value) && (

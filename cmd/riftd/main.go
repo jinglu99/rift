@@ -458,6 +458,13 @@ func up(v variant.Variant, args []string) error {
 		return nil
 	}
 	envSvc := &envvars.Service{Store: envvars.NewStore(filepath.Join(*dataDir, "env-vars.json")), Devices: provSvc.Devices, Dial: provSvc.Dial, Secret: memory.Secret,
+		Later: func(d time.Duration, run func()) {
+			time.AfterFunc(d, func() {
+				if ctx.Err() == nil {
+					run()
+				}
+			})
+		},
 		Account: func() (envvars.Backend, string, bool) {
 			if m := acct.Load(); m != nil {
 				if s := m.Session(); s != nil {

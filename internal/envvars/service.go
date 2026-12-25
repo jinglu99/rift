@@ -68,6 +68,9 @@ type Service struct {
 	// RetryEvery is the longest to wait before sending a device the same revision again; 0 is a minute.
 	RetryEvery time.Duration
 
+	// Later runs a function once d has passed; nil leaves what failed to the next Sync somebody else asks for.
+	Later func(d time.Duration, run func())
+
 	// syncMu keeps two runs of Sync from pushing the same thing twice.
 	syncMu sync.Mutex
 	// mu guards what follows and every read-then-write of Store. It is never held while talking to anyone.
@@ -78,6 +81,8 @@ type Service struct {
 	cached   bool
 	lastPush map[string]push
 	outdated map[tooOld]bool
+	// arranged is whether Later is to run Sync.
+	arranged bool
 }
 
 // tooOld is a device whose Rift does not take variables of a kind.
