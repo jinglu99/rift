@@ -722,7 +722,9 @@ export type HubAction =
   | 'status'
   | 'ways'
   | 'ask'
-  | 'hand_over';
+  | 'hand_over'
+  | 'claim'
+  | 'release';
 
 // A call of a tool with which an agent sees and reaches other tasks.
 export type AgentHubRequest = {

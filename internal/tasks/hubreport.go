@@ -34,11 +34,18 @@ func (m *Manager) settle(ctx context.Context, id string) {
 	if err != nil {
 		return
 	}
-	parent, err := m.report(ctx, t)
+	done, err := m.finished(ctx, t)
+	var parent string
+	if err == nil && done {
+		parent, err = m.report(ctx, t)
+	}
 	if err == nil {
 		err = m.tell(ctx, t)
 	}
 	t.mu.Unlock()
+	if done {
+		m.letGo(ctx, id)
+	}
 	if err != nil {
 		log.Printf("task %s: pass on what became of its work: %v", id, err)
 	}
@@ -55,16 +62,24 @@ func (m *Manager) settle(ctx context.Context, id string) {
 	}
 }
 
-// report writes down what became of the work t was given, once it is really done with it, and returns whom to tell.
-// Caller holds t.mu.
-func (m *Manager) report(ctx context.Context, t *task) (parent string, err error) {
-	if t.kin.parent == "" || active(t) || t.firstPending && t.t.Status == protocol.TaskIdle || t.backgroundRunning() {
-		return "", nil
+// finished is whether t is really done with what it was at, with nothing going on in the background and nothing left to
+// start on. Caller holds t.mu.
+func (m *Manager) finished(ctx context.Context, t *task) (bool, error) {
+	if active(t) || t.firstPending && t.t.Status == protocol.TaskIdle || t.backgroundRunning() {
+		return false, nil
 	}
 	if t.t.Status == protocol.TaskIdle && !t.paused {
-		if q, err := m.opt.Store.Queue(ctx, t.t.ID); err != nil || len(q) > 0 {
-			return "", err
-		}
+		q, err := m.opt.Store.Queue(ctx, t.t.ID)
+		return err == nil && len(q) == 0, err
+	}
+	return true, nil
+}
+
+// report writes down what became of the work t was given and is finished with, and returns whom to tell. Caller holds
+// t.mu.
+func (m *Manager) report(ctx context.Context, t *task) (parent string, err error) {
+	if t.kin.parent == "" {
+		return "", nil
 	}
 	from := protocol.MessageFrom{TaskID: t.t.ID, Title: t.t.Title, Kind: protocol.MessageDone}
 	talk, err := m.opt.Store.Talk(ctx, t.t.ID)

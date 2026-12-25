@@ -185,6 +185,9 @@ type Manager struct {
 	// kins is each task's kin; see kinship.
 	kinMu sync.Mutex
 	kins  map[string]kin
+	// claims has, by project, the task whose turn it is at what the project has only one of.
+	claimMu sync.Mutex
+	claims  map[string]*claim
 	// handMu is held while a task gives work away, over the count of how much it has given already.
 	handMu sync.Mutex
 	// bossMu is held while a category gets its boss.
@@ -336,7 +339,7 @@ func New(ctx context.Context, opt Options) (*Manager, error) {
 	}
 	m := &Manager{opt: opt, adapters: map[protocol.AgentKind]agent.Adapter{}, tasks: map[string]*task{}, subs: map[chan Notice]struct{}{},
 		cmdCache: map[string]cachedCommands{}, cmdWait: map[string]chan struct{}{}, now: time.Now, commandsTimeout: commandsTimeout, stopClean: make(chan struct{}),
-		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, agentTemp: claudeTempDirs()}
+		repoCache: map[string]*projectRepo{}, repoTimeout: repoTimeout, clones: map[string]map[string]*cloneJob{}, cloneSlot: make(chan struct{}, maxClones), tokens: map[string]*task{}, kins: map[string]kin{}, claims: map[string]*claim{}, agentTemp: claudeTempDirs()}
 	m.cloneCtx, m.stopClone = context.WithCancel(context.Background())
 	if opt.DataDir != "" {
 		_, _ = m.CleanStaging(ctx)

@@ -106,6 +106,8 @@ func (m *Manager) hubToolsOf(t *task) string {
 	names := []string{agenttools.ListTasksName, agenttools.ReadTaskName, agenttools.MessageTaskName, agenttools.UpdateStatusName}
 	if t.kin.role == protocol.RoleBoss {
 		names = append(names, agenttools.ChangeWaysName, agenttools.AskTaskName)
+	} else {
+		names = append(names, agenttools.ClaimSharedName, agenttools.ReleaseSharedName)
 	}
 	if m.mayStart(t.kin) {
 		names = append(names, agenttools.StartTaskName, agenttools.StopTaskName)
@@ -121,7 +123,7 @@ func (m *Manager) decideHub(t *task, req protocol.AgentHubRequest) policy.Outcom
 	}
 	isBoss := t.kin.role == protocol.RoleBoss
 	switch req.Action {
-	case protocol.HubList, protocol.HubRead, protocol.HubStatus, protocol.HubAsk:
+	case protocol.HubList, protocol.HubRead, protocol.HubStatus, protocol.HubAsk, protocol.HubClaim, protocol.HubRelease:
 		return policy.Allow
 	case protocol.HubWays:
 		// Refused below, whatever the user would say: nobody but the user brings this up.
@@ -234,6 +236,10 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 		return m.hubStop(ctx, from, me, req.TaskID)
 	case protocol.HubStatus:
 		return m.hubStatus(ctx, from.ID, req)
+	case protocol.HubClaim:
+		return m.hubClaim(from, me, req.Text)
+	case protocol.HubRelease:
+		return m.hubRelease(ctx, from.ID)
 	case protocol.HubWays:
 		if byOthers && req.Ways != nil && *req.Ways != (protocol.WaysChange{}) {
 			return "", &UserError{"这一轮不是用户说的话引起的，不能改你的做法。觉得该改就向用户提议"}
@@ -298,6 +304,9 @@ func (m *Manager) hubList(ctx context.Context, from protocol.Task, me kin, req p
 			b.WriteString("；你派出的")
 		default:
 			fmt.Fprintf(&b, "；由 %s 派出", k.parent)
+		}
+		if w := m.claimed(t.ID); w != "" {
+			fmt.Fprintf(&b, "；正占着合并和完整检查：%s", w)
 		}
 		fmt.Fprintf(&b, "；%s\n", m.ago(t.ActiveAt))
 		c, err := m.opt.Store.Card(ctx, t.ID)
@@ -577,7 +586,13 @@ func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, me kin, said
 		}
 	}
 	body := fmt.Sprintf("【来自 Rift 里的任务「%s」（%s），不是用户直接说的】\n\n%s", from.Title, from.ID, quoted(said, text))
-	if _, err := m.opt.Store.EnqueueFrom(ctx, o.t.ID, "q_"+randHex(8), body, []protocol.MessageFrom{{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote}}); err != nil {
+	return m.pass(ctx, o, protocol.MessageFrom{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote}, body)
+}
+
+// pass puts a message the user did not write in o's queue, has o start on it if it can, and says which it was. Caller
+// holds o.mu.
+func (m *Manager) pass(ctx context.Context, o *task, from protocol.MessageFrom, body string) (string, error) {
+	if _, err := m.opt.Store.EnqueueFrom(ctx, o.t.ID, "q_"+randHex(8), body, []protocol.MessageFrom{from}); err != nil {
 		return "", err
 	}
 	if err := m.emitQueue(ctx, o); err != nil {

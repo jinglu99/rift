@@ -54,6 +54,9 @@ const (
 	HubMessage HubAction = "message"
 	HubStop    HubAction = "stop"
 	HubStatus  HubAction = "status"
+	// HubClaim takes the turn at what a project has only one of, such as merging; HubRelease ends it.
+	HubClaim   HubAction = "claim"
+	HubRelease HubAction = "release"
 	// HubWays reads or changes how the calling boss works.
 	HubWays HubAction = "ways"
 	// HubAsk has another task answer the user; HubHandOver gives a boss what was settled beside its conversation.
@@ -69,7 +72,7 @@ type AgentHubRequest struct {
 	// Query and Project narrow list down; Project also says where start works.
 	Query   string `json:"query,omitempty"`
 	Project string `json:"project,omitempty"`
-	// Text is the message, or what the new task is to do.
+	// Text is the message, what the new task is to do, or what the turn is for.
 	Text  string    `json:"text,omitempty"`
 	Agent AgentKind `json:"agent,omitempty"`
 	Model string    `json:"model,omitempty"`

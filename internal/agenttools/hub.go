@@ -16,15 +16,17 @@ import (
 
 // The tools with which an agent sees and reaches the user's other tasks. riftd decides which tasks those are.
 const (
-	ListTasksName    = "list_tasks"
-	ReadTaskName     = "read_task"
-	StartTaskName    = "start_task"
-	MessageTaskName  = "message_task"
-	StopTaskName     = "stop_task"
-	UpdateStatusName = "update_status"
-	ChangeWaysName   = "change_my_ways"
-	AskTaskName      = "ask_task"
-	HandOverName     = "hand_over"
+	ListTasksName     = "list_tasks"
+	ReadTaskName      = "read_task"
+	StartTaskName     = "start_task"
+	MessageTaskName   = "message_task"
+	StopTaskName      = "stop_task"
+	UpdateStatusName  = "update_status"
+	ChangeWaysName    = "change_my_ways"
+	AskTaskName       = "ask_task"
+	HandOverName      = "hand_over"
+	ClaimSharedName   = "claim_shared"
+	ReleaseSharedName = "release_shared"
 )
 
 // Hub sends one call of such a tool to riftd and returns the text for the agent.
@@ -34,6 +36,7 @@ var hubActions = map[string]protocol.HubAction{
 	ListTasksName: protocol.HubList, ReadTaskName: protocol.HubRead, StartTaskName: protocol.HubStart,
 	MessageTaskName: protocol.HubMessage, StopTaskName: protocol.HubStop, UpdateStatusName: protocol.HubStatus,
 	ChangeWaysName: protocol.HubWays, AskTaskName: protocol.HubAsk, HandOverName: protocol.HubHandOver,
+	ClaimSharedName: protocol.HubClaim, ReleaseSharedName: protocol.HubRelease,
 }
 
 // HubActionOf is the action of a tool named as agents know it, mcp__rift__start_task; empty for any other tool.
@@ -75,6 +78,10 @@ var hubTools = []map[string]any{
 	tool(HandOverName, "Give your main conversation what you and the user settled here, to be arranged. The user confirms the text with a click, so write exactly what holds: "+
 		"for each point what is to be done and where it goes (to do next, not for now, to a task at work, how you work).",
 		map[string]any{"text": text("What was settled")}, "text"),
+	tool(ClaimSharedName, "Take the turn at what this project has only one of: merging branches together, pushing to the branch everyone shares, the full check, the build. Call it before you start on any of these. "+
+		"If another task has the turn you are told so, and Rift wakes you when it is free: do not wait or look again. It is not needed for work on your own branch or for the few tests of your own change.",
+		map[string]any{"text": text("What you are about to do, in one line the user understands, such as merging the login fix and the new greeting and checking both")}, "text"),
+	tool(ReleaseSharedName, "End your turn at it as soon as you are done, so that others can go on. It also ends by itself when you stop working.", map[string]any{}),
 	tool(StopTaskName, "Stop the current turn of another task. Its conversation and files stay.", map[string]any{"task_id": taskID}, "task_id"),
 	tool(UpdateStatusName, "Say how your own work stands, for the user and for other agents. Call it when you start, change course and finish, not at every step. "+
 		"Write one or two plain sentences someone who does not read code understands; what you leave out stays as it is.",
