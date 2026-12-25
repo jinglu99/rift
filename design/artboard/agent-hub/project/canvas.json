@@ -79,6 +79,27 @@
       "w": 1200,
       "h": 680,
       "title": "5A 按事情拆开：工作、个人、全部"
+    },
+    "cards.dc.html": {
+      "x": 0,
+      "y": 4132,
+      "w": 1280,
+      "h": 860,
+      "title": "5 卡片样子：等你、正在做、接下来"
+    },
+    "cards-open.dc.html": {
+      "x": 1360,
+      "y": 4132,
+      "w": 1280,
+      "h": 860,
+      "title": "5 卡片样子：点开就能聊"
+    },
+    "cards-phone.dc.html": {
+      "x": 2720,
+      "y": 4132,
+      "w": 390,
+      "h": 844,
+      "title": "5 手机：卡片样子"
     }
   },
   "order": [
@@ -91,7 +112,10 @@
     "board-phone-list.dc.html",
     "board-phone-talk.dc.html",
     "board-b.dc.html",
-    "board-split.dc.html"
+    "board-split.dc.html",
+    "cards.dc.html",
+    "cards-open.dc.html",
+    "cards-phone.dc.html"
   ],
   "notes": {},
   "designSystems": []
