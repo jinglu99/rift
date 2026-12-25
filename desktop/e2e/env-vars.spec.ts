@@ -179,6 +179,78 @@ test('the agent asks for a variable and goes on once it is typed in, also on ano
   ).toBe(true);
 });
 
+test('a plain variable is seen, edited and on every device, and the agent just has it', async () => {
+  const rig = await launch();
+  close = rig.close;
+  const { page } = rig;
+  const box = await rig.network!.addDevice('box');
+  await openSettings(page, '环境变量');
+  await section(page).getByRole('button', { name: '添加变量' }).click();
+  const form = page.getByRole('form', { name: '添加变量' });
+  await expect(form.getByRole('radio', { name: '秘密' })).toBeChecked();
+  await form.getByRole('radio', { name: '普通' }).click();
+  await expect(form.getByRole('checkbox')).toHaveCount(0);
+
+  // Something like a password is asked about first, and nothing is saved until the user has decided.
+  await form.getByLabel('名字').fill('DB_PASSWORD');
+  await form.getByLabel('值', { exact: true }).fill('hunter2-hunter2');
+  await form.getByRole('button', { name: '保存' }).click();
+  const doubt = page.getByRole('alertdialog', { name: '像是密码或密钥' });
+  await doubt.getByRole('button', { name: '改为秘密' }).click();
+  await expect(form.getByRole('radio', { name: '秘密' })).toBeChecked();
+  await expect(form.getByRole('checkbox', { name: /desk/ })).toBeChecked();
+  await form.getByRole('radio', { name: '普通' }).click();
+  await form.getByLabel('名字').fill('DB_HOST');
+  await form.getByLabel('值', { exact: true }).fill('db.test.example.com');
+  await form.getByRole('button', { name: '保存' }).click();
+
+  const plain = section(page).getByRole('group', { name: '普通' });
+  const row = section(page).getByRole('group', { name: 'DB_HOST' });
+  await expect(plain.getByText('db.test.example.com')).toBeVisible();
+  const onBox = async () => {
+    const { data } = await riftdCall(box.socket, 'GET', '/v1/env-vars');
+    return (
+      data as { vars?: { var: { name: string }; value?: string }[] }
+    ).vars?.find((v) => v.var.name === 'DB_HOST')?.value;
+  };
+  await expect.poll(onBox, { timeout: 30_000 }).toBe('db.test.example.com');
+  await expect(row).toContainText('所有设备');
+
+  await row.getByRole('button', { name: '编辑' }).click();
+  const edit = page.getByRole('form', { name: '编辑变量' });
+  const field = edit.getByLabel('值', { exact: true });
+  await expect(field).toHaveValue('db.test.example.com');
+  await field.fill('db2.test.example.com');
+  await edit.getByRole('button', { name: '保存' }).click();
+  await expect.poll(onBox, { timeout: 30_000 }).toBe('db2.test.example.com');
+
+  await newTask(rig, '[[env:DB_HOST]]');
+  await expect(
+    page.locator('.say').getByText('DB_HOST=db2.test.example.com'),
+  ).toBeVisible();
+  await expect(page.getByRole('region', { name: '权限确认' })).toHaveCount(0);
+
+  // Made a secret it keeps its value, which is then neither shown nor on the device that was not picked.
+  await openSettings(page, '环境变量');
+  await row.getByRole('button', { name: '编辑' }).click();
+  await edit.getByRole('radio', { name: '秘密' }).click();
+  await edit.getByRole('button', { name: '保存' }).click();
+  await expect(
+    section(page)
+      .getByRole('group', { name: '秘密' })
+      .getByRole('group', { name: 'DB_HOST' }),
+  ).toBeVisible();
+  await expect(section(page).getByText('db2.test.example.com')).toHaveCount(0);
+  await expect.poll(onBox, { timeout: 30_000 }).toBeUndefined();
+
+  // The other way takes the value anew.
+  await row.getByRole('button', { name: '编辑' }).click();
+  await edit.getByRole('radio', { name: '普通' }).click();
+  await expect(edit.getByLabel('值', { exact: true })).toHaveValue('');
+  await edit.getByRole('button', { name: '保存' }).click();
+  await expect(edit.getByRole('alert')).toHaveText('请填写值');
+});
+
 test('the web app shows the variables and changes nothing', async () => {
   const rig = await launchWeb();
   close = rig.close;
@@ -191,8 +263,19 @@ test('the web app shows the variables and changes nothing', async () => {
     revision: 0,
   });
   expect(status).toBe(200);
+  const plain = await riftdCall(rig.box.socket, 'POST', '/v1/env-vars', {
+    name: 'DB_HOST',
+    kind: 'plain',
+    value: 'db.test.example.com',
+    device_ids: [],
+    revision: 0,
+  });
+  expect(plain.status).toBe(200);
   await loginWeb(page);
   await openSettings(page, '环境变量');
+  await expect(section(page).getByText('db.test.example.com')).toBeVisible({
+    timeout: 20_000,
+  });
   const row = section(page).getByRole('group', { name: 'TOKEN' });
   await expect(row).toContainText('查数用', { timeout: 20_000 });
   await expect(row).toContainText('box');

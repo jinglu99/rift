@@ -11,6 +11,8 @@ export function ConfirmDialog(props: {
   danger?: boolean;
   // Extra controls shown between the body and the buttons.
   children?: ReactNode;
+  // Another way to go on, beside the one that confirmLabel names.
+  other?: { label: string; onClick: () => void };
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -52,6 +54,11 @@ export function ConfirmDialog(props: {
         </div>
         {props.children}
         <div className="dialog-acts">
+          {props.other && (
+            <button className="btn ghost" onClick={props.other.onClick}>
+              {props.other.label}
+            </button>
+          )}
           <button
             ref={props.danger ? first : undefined}
             className="btn ghost"

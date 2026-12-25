@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   canEdit,
-  checkEnvName,
   codeToCheck,
   deviceStateText,
   type EnvDevice,
   envVarRows,
   envVarsLead,
+  everywhere,
+  formSave,
+  isPlain,
   isShortValue,
+  keepsValue,
+  looksSecret,
   maxNoteLength,
   nobodyHolds,
   pickedByDefault,
@@ -18,6 +22,7 @@ import {
 } from '../../shared/envvars';
 import type {
   Device,
+  EnvVarKind,
   EnvVarRef,
   EnvVarsView,
   EnvVarView,
@@ -59,6 +64,15 @@ function useEnvVars() {
 function DeviceStates({ v, rows }: { v: EnvVarView; rows: EnvDevice[] }) {
   if (nobodyHolds(v))
     return <div className="ev-ds none">没有设备保存着这个值</div>;
+  if (everywhere(v))
+    return (
+      <div className="ev-ds">
+        <span>
+          <i className="nd" />
+          所有设备
+        </span>
+      </div>
+    );
   return (
     <div className="ev-ds">
       {v.devices.map((d) => {
@@ -73,6 +87,60 @@ function DeviceStates({ v, rows }: { v: EnvVarView; rows: EnvDevice[] }) {
           </span>
         );
       })}
+    </div>
+  );
+}
+
+const groups: { kind?: EnvVarKind; title: string; desc: string }[] = [
+  {
+    kind: 'plain',
+    title: '普通',
+    desc: '所有电脑和服务器上都有，Agent 能直接看到和使用',
+  },
+  { title: '秘密', desc: '只在勾选的设备上，Agent 使用前会先问你' },
+];
+
+function Row(props: {
+  v: EnvVarView;
+  rows: EnvDevice[];
+  onOpen?: () => void;
+  onDelete: () => void;
+}) {
+  const { v } = props;
+  return (
+    <div className="ev-row" role="group" aria-label={v.var.name}>
+      <div className="ev-body">
+        <div className="ev-name">{v.var.name}</div>
+        {v.value && <div className="ev-val">{v.value}</div>}
+        {v.var.note && <div className="ev-note">{v.var.note}</div>}
+        <DeviceStates v={v} rows={props.rows} />
+        {v.behind ? (
+          <div className="ev-old">
+            这台电脑上还是旧的值，正在等别的设备送来最新的
+          </div>
+        ) : (
+          props.onOpen &&
+          isPlain(v) &&
+          !v.has_value &&
+          !nobodyHolds(v) && (
+            <div className="ev-old">这台电脑还没有值，正在等别的设备送来</div>
+          )
+        )}
+      </div>
+      {props.onOpen && (
+        <div className="ev-acts">
+          <button className="btn ghost" onClick={props.onOpen}>
+            {canEdit(v) ? '编辑' : '重新填写'}
+          </button>
+          <button
+            className="btn ghost"
+            aria-label={`删除 ${v.var.name}`}
+            onClick={props.onDelete}
+          >
+            删除
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -129,46 +197,30 @@ export function EnvVarsSection(props: {
           {add}
         </div>
       )}
-      {list && !empty && (
-        <div className="grp">
-          {list.vars.map((v) => (
-            <div
-              key={v.var.id}
-              className="ev-row"
-              role="group"
-              aria-label={v.var.name}
-            >
-              <div className="ev-body">
-                <div className="ev-name">{v.var.name}</div>
-                {v.var.note && <div className="ev-note">{v.var.note}</div>}
-                <DeviceStates v={v} rows={rows} />
-                {v.behind && (
-                  <div className="ev-old">
-                    这台电脑上还是旧的值，正在等别的设备送来最新的
-                  </div>
-                )}
+      {groups.map((g) => {
+        const vars = list?.vars.filter((v) => v.var.kind === g.kind) ?? [];
+        return (
+          vars.length > 0 && (
+            <div key={g.title} role="group" aria-label={g.title}>
+              <div className="ev-gh">
+                <b>{g.title}</b>
+                {g.desc}
               </div>
-              {!web && (
-                <div className="ev-acts">
-                  <button
-                    className="btn ghost"
-                    onClick={() => props.onOpen(v.var.id)}
-                  >
-                    {canEdit(v) ? '编辑' : '重新填写'}
-                  </button>
-                  <button
-                    className="btn ghost"
-                    aria-label={`删除 ${v.var.name}`}
-                    onClick={() => setDeleting(v)}
-                  >
-                    删除
-                  </button>
-                </div>
-              )}
+              <div className="grp">
+                {vars.map((v) => (
+                  <Row
+                    key={v.var.id}
+                    v={v}
+                    rows={rows}
+                    onOpen={web ? undefined : () => props.onOpen(v.var.id)}
+                    onDelete={() => setDeleting(v)}
+                  />
+                ))}
+              </div>
             </div>
-          ))}
-        </div>
-      )}
+          )
+        );
+      })}
       {!web && list?.codes?.[list.self_device_id] && (
         <div className="ev-self">
           这台电脑的核对码 <b>{list.codes[list.self_device_id]}</b>
@@ -185,8 +237,9 @@ export function EnvVarsSection(props: {
               {away && away.length > 0 && (
                 <>
                   <br />
-                  {away.join('、')}{' '}
-                  现在离线，上线后才会删除。如果设备丢了，请到对应的平台作废这个凭证。
+                  {away.join('、')} 现在离线，上线后才会删除。
+                  {!isPlain(deleting) &&
+                    '如果设备丢了，请到对应的平台作废这个凭证。'}
                 </>
               )}
             </>
@@ -291,6 +344,51 @@ function DevicePicks(props: {
   );
 }
 
+const kinds: { kind?: EnvVarKind; label: string; desc: string }[] = [
+  {
+    label: '秘密',
+    desc: '密码、token、密钥。只在你勾选的设备上，Agent 使用前先问你。',
+  },
+  {
+    kind: 'plain',
+    label: '普通',
+    desc: '地址、账号名、地区。所有设备都有，Agent 能直接看到和使用。',
+  },
+];
+
+function Kinds(props: {
+  kind?: EnvVarKind;
+  onChange: (kind: EnvVarKind | undefined) => void;
+}) {
+  return (
+    <div className="pv-f">
+      <div className="pv-lb" id="ev-kind">
+        类型
+      </div>
+      <div className="ev-kinds" role="radiogroup" aria-labelledby="ev-kind">
+        {kinds.map((k) => (
+          <label
+            key={k.label}
+            className={`ev-kind${props.kind === k.kind ? ' on' : ''}`}
+          >
+            <input
+              type="radio"
+              name="ev-kind"
+              aria-label={k.label}
+              checked={props.kind === k.kind}
+              onChange={() => props.onChange(k.kind)}
+            />
+            <span>
+              <b>{k.label}</b>
+              {k.desc}
+            </span>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // EnvVarPage adds a variable (id 'new'), edits one whose latest value is here, or takes a new value for any other.
 export function EnvVarPage(props: {
   id: string;
@@ -300,8 +398,10 @@ export function EnvVarPage(props: {
 }) {
   const [list, setList] = useState<EnvVarsView | null>(null);
   const [error, setError] = useState('');
-  // The typed value and why it was not saved outlive the form, which starts over when the variable turns out changed.
-  const [value, setValue] = useState('');
+  // The typed value, the kind it was typed for and why it was not saved outlive the form, which starts over when the
+  // variable turns out changed. null is not touched yet.
+  const [value, setValue] = useState<string | null>(null);
+  const [kind, setKind] = useState<'secret' | 'plain' | null>(null);
   const [problem, setProblem] = useState('');
   const { id, onTitle } = props;
   const load = useCallback(async () => {
@@ -340,6 +440,8 @@ export function EnvVarPage(props: {
       devices={props.devices}
       value={value}
       onValue={setValue}
+      kind={(kind ?? v?.var.kind) === 'plain' ? 'plain' : undefined}
+      onKind={(k) => setKind(k ?? 'secret')}
       problem={problem}
       onProblem={setProblem}
       onFailed={failed}
@@ -353,21 +455,30 @@ function EnvVarForm(props: {
   self: string;
   codes?: Record<string, string>;
   devices: Device[];
-  value: string;
-  onValue: (value: string) => void;
+  value: string | null;
+  onValue: (value: string | null) => void;
+  kind?: EnvVarKind;
+  onKind: (kind: EnvVarKind | undefined) => void;
   problem: string;
   onProblem: (why: string) => void;
   onFailed: (why: string, name: string) => Promise<void>;
   onDone: () => void;
 }) {
-  const { v, self, value } = props;
-  const editing = !!v && canEdit(v);
+  const { v, self, kind } = props;
+  const plain = kind === 'plain';
+  // The kind stays and the latest value is here.
+  const editing = !!v && canEdit(v) && v.var.kind === kind;
+  const turning = !!v && v.var.kind !== kind;
+  const value = props.value ?? (editing ? (v.value ?? '') : '');
   const rows = envVarRows(props.devices);
   const [name, setName] = useState(v?.var.name ?? '');
   const [note, setNote] = useState(v?.var.note ?? '');
   // What this computer recorded, never the server's list: that could name a device the user did not tick.
-  const [picked, setPicked] = useState(editing ? (v.picked ?? []) : [self]);
+  const [picked, setPicked] = useState(
+    v && canEdit(v) && !isPlain(v) ? (v.picked ?? []) : [self],
+  );
   const [busy, setBusy] = useState(false);
+  const [doubt, setDoubt] = useState(false);
   // Where the latest value is: not a device it is about to go from.
   const holders = v
     ? rows
@@ -377,40 +488,35 @@ function EnvVarForm(props: {
         .map((r) => r.name)
     : [];
 
-  const save = async () => {
-    const problem =
-      checkEnvName(name.trim()) ||
-      (!editing && !value.trim() ? '请填写值' : '') ||
-      (picked.length === 0
-        ? '至少要选一台设备'
-        : !editing && !picked.includes(self)
-          ? '新填的值要先保存在这台电脑上，请勾选本机'
-          : '');
-    props.onProblem(problem);
-    if (problem) return;
+  const save = async (plainOK = false) => {
+    setDoubt(false);
+    const todo = formSave(v, { name, note, value, kind, picked, self });
+    props.onProblem(typeof todo === 'string' ? todo : '');
+    if (typeof todo === 'string') return;
+    if (plainOK) todo.req.plain_ok = true;
     setBusy(true);
-    const req = {
-      name: name.trim(),
-      note,
-      value,
-      device_ids: picked,
-      revision: v?.var.revision ?? 0,
-    };
-    const r = !v
-      ? await window.rift.createEnvVar(req)
-      : editing
-        ? await window.rift.updateEnvVar(v.var.id, req)
-        : await window.rift.replaceEnvVar(v.var.id, req);
-    if (!r.ok) await props.onFailed(r.error, req.name);
+    const r =
+      todo.do === 'create'
+        ? await window.rift.createEnvVar(todo.req)
+        : todo.do === 'update'
+          ? await window.rift.updateEnvVar(todo.id, todo.req)
+          : await window.rift.replaceEnvVar(todo.id, todo.req);
+    if (looksSecret(r)) setDoubt(true);
+    else if (!r.ok) await props.onFailed(r.error, todo.req.name);
     setBusy(false);
     if (!r.ok) return;
-    props.onValue('');
+    props.onValue(null);
     props.onDone();
   };
 
   const stateNote = (r: EnvDevice, on: boolean) => {
     const st = v?.devices.find((d) => d.device_id === r.id);
-    if (!editing || !st) return '';
+    if (!st) return '';
+    if (turning && isPlain(v))
+      return on || st.state !== 'ready'
+        ? ''
+        : `${r.online ? '保存' : '上线'}后会删除那台上的值`;
+    if (!editing) return '';
     if (!on) return '保存后会删除那台上的值';
     return deviceStateText(st, r.online) || '已就绪';
   };
@@ -418,22 +524,24 @@ function EnvVarForm(props: {
   return (
     <form
       className="grp"
-      aria-label={!v ? '添加变量' : editing ? '编辑变量' : '重新填写变量'}
+      aria-label={!v ? '添加变量' : canEdit(v) ? '编辑变量' : '重新填写变量'}
       onSubmit={(e) => {
         e.preventDefault();
         void save();
       }}
     >
       <div className="pv-form">
-        {v && !editing && (
+        {v && !canEdit(v) && (
           <div className="pv-banner" role="note">
             <Icon name="info" size={15} />
             <div>
               {v.behind
                 ? '这台电脑上还是旧的值，正在等别的设备送来最新的。等不到的话，可以在这里重新填写，所有设备上的旧值都会被删除。'
-                : holders.length > 0
-                  ? `值保存在 ${holders.join('、')} 上，这台电脑没有。只想改说明或设备，请到那里改。在这里重新填写会替换掉旧的，旧值会被删除。`
-                  : '没有设备保存着这个值，请重新填写。'}
+                : isPlain(v) && holders.length > 0
+                  ? '这台电脑还没有值，正在等别的设备送来。等不到的话，可以在这里重新填写。'
+                  : holders.length > 0
+                    ? `值保存在 ${holders.join('、')} 上，这台电脑没有。只想改说明或设备，请到那里改。在这里重新填写会替换掉旧的，旧值会被删除。`
+                    : '没有设备保存着这个值，请重新填写。'}
             </div>
           </div>
         )}
@@ -443,6 +551,14 @@ function EnvVarForm(props: {
             <div>
               这个变量是从别的设备送来的，会送到哪些设备也是那边选的。换新的值之前，请确认下面勾选的都是你要的。
             </div>
+          </div>
+        )}
+        <Kinds kind={kind} onChange={props.onKind} />
+        {turning && canEdit(v) && (
+          <div className="ev-turn" role="note">
+            {plain
+              ? '秘密保存后不能再显示，要改成普通，请重新填一次值。'
+              : '改成秘密后，没勾选的设备上会删除这个值。之前的值可能已经留在对话里，要保密请换一个新的。'}
           </div>
         )}
         <div className="pv-f">
@@ -476,39 +592,62 @@ function EnvVarForm(props: {
         </div>
         <div className="pv-f">
           <label htmlFor="ev-value">值</label>
-          <ValueInput
-            value={value}
-            placeholder={editing ? '已保存。要替换就填新的值' : '填写值'}
-            onChange={props.onValue}
-          />
+          {plain ? (
+            <textarea
+              id="ev-value"
+              className="pv-fi mono ev-plain"
+              rows={Math.min(value.split('\n').length, 6)}
+              autoComplete="off"
+              spellCheck={false}
+              value={value}
+              placeholder={turning ? '重新填写值' : '填写值'}
+              onChange={(e) => props.onValue(e.target.value)}
+            />
+          ) : (
+            <ValueInput
+              value={value}
+              placeholder={
+                editing
+                  ? '已保存。要替换就填新的值'
+                  : keepsValue(v, kind)
+                    ? '沿用现在的值。要换就填新的'
+                    : '填写值'
+              }
+              onChange={props.onValue}
+            />
+          )}
           <div className="pv-help">
-            {isShortValue(value)
-              ? '这个值少于 8 个字符，不会在命令输出里自动打码。'
-              : editing
-                ? '留空表示不改。'
-                : '保存后不再显示，只能替换。'}
+            {plain
+              ? `会自动存到你所有的电脑和服务器，以后新加的设备也会有。值会出现在对话里，不要填密码或密钥。${editing ? '已经在运行的任务，下次启动 Agent 后才会用上新值。' : ''}`
+              : isShortValue(value)
+                ? '这个值少于 8 个字符，不会在命令输出里自动打码。'
+                : editing
+                  ? '留空表示不改。'
+                  : '保存后不再显示，只能替换。'}
           </div>
         </div>
-        <div className="pv-f">
-          <div className="pv-lb">保存到哪些设备</div>
-          <DevicePicks
-            rows={rows}
-            picked={picked}
-            note={stateNote}
-            codes={props.codes}
-            self={self}
-            known={v?.picked ?? []}
-            onChange={setPicked}
-          />
-          <div className="pv-help">
-            值只送到勾选的设备，设备之间加密直传，服务端不保存。公司的凭证建议只留在公司电脑上。
+        {!plain && (
+          <div className="pv-f">
+            <div className="pv-lb">保存到哪些设备</div>
+            <DevicePicks
+              rows={rows}
+              picked={picked}
+              note={stateNote}
+              codes={props.codes}
+              self={self}
+              known={v?.picked ?? []}
+              onChange={setPicked}
+            />
+            <div className="pv-help">
+              值只送到勾选的设备，设备之间加密直传，服务端不保存。公司的凭证建议只留在公司电脑上。
+            </div>
           </div>
-        </div>
+        )}
         <Err text={props.problem} />
       </div>
       <div className="pv-foot">
         <button type="submit" className="btn primary" disabled={busy}>
-          {v && !editing ? '替换' : '保存'}
+          {v && !canEdit(v) ? '替换' : '保存'}
         </button>
         <button
           type="button"
@@ -519,6 +658,28 @@ function EnvVarForm(props: {
           取消
         </button>
       </div>
+      {doubt && (
+        <ConfirmDialog
+          title="这个值像是密码或密钥"
+          body={
+            <>
+              存成普通后，所有设备上都会有它，Agent
+              能直接看到，也会出现在对话里。
+              <br />
+              建议存成秘密：只留在你勾选的设备上，使用前先问你。
+            </>
+          }
+          other={{ label: '仍然存为普通', onClick: () => void save(true) }}
+          confirmLabel="改为秘密"
+          onConfirm={() => {
+            setDoubt(false);
+            // What was typed stays; the devices are picked next.
+            props.onValue(value);
+            props.onKind(undefined);
+          }}
+          onCancel={() => setDoubt(false)}
+        />
+      )}
     </form>
   );
 }
@@ -712,19 +873,26 @@ export function EnvRequestCard(props: {
                   </div>
                 )}
               </div>
-              <div className="pv-f">
-                <div className="pv-lb">保存到哪些设备</div>
-                <DevicePicks
-                  rows={rows}
-                  picked={[...new Set([...picked, ...already])]}
-                  fixed={[self, device, ...already]}
-                  codes={list?.codes}
-                  self={self}
-                  known={already}
-                  note={(r) => (r.id === device ? '任务在这台设备上' : '')}
-                  onChange={setPicked}
-                />
-              </div>
+              {isPlain(have) ? (
+                <div className="pv-help">
+                  这是一个普通变量，会自动存到你所有的电脑和服务器，Agent
+                  能直接看到。
+                </div>
+              ) : (
+                <div className="pv-f">
+                  <div className="pv-lb">保存到哪些设备</div>
+                  <DevicePicks
+                    rows={rows}
+                    picked={[...new Set([...picked, ...already])]}
+                    fixed={[self, device, ...already]}
+                    codes={list?.codes}
+                    self={self}
+                    known={already}
+                    note={(r) => (r.id === device ? '任务在这台设备上' : '')}
+                    onChange={setPicked}
+                  />
+                </div>
+              )}
             </>
           )}
           <Err text={error} />

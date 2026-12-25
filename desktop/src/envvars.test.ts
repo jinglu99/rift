@@ -5,7 +5,11 @@ import {
   codeToCheck,
   deviceStateText,
   envVarRows,
+  everywhere,
+  formSave,
   isShortValue,
+  keepsValue,
+  looksSecret,
   nobodyHolds,
   pickedByDefault,
   requestSave,
@@ -74,6 +78,145 @@ describe('checkEnvName', () => {
     'CLAUDE_CODE_OAUTH_TOKEN',
     'RIFT_TASK_FILE',
   ])('refuses %j', (n) => expect(checkEnvName(n)).not.toBe(''));
+});
+
+describe('the name of a plain variable', () => {
+  // The same names as TestCheckPlainName in internal/envvars.
+  it.each([
+    'HTTP_PROXY',
+    'https_proxy',
+    'ALL_PROXY',
+    'no_proxy',
+    'NODE_OPTIONS',
+    'NODE_EXTRA_CA_CERTS',
+    'SSL_CERT_FILE',
+    'GEMINI_API_KEY',
+    'BASH_ENV',
+    'ENV',
+    'TMPDIR',
+    'USER',
+    'LOGNAME',
+    'PATH',
+    '1A',
+  ])('refuses %s', (n) => expect(checkEnvName(n, 'plain')).not.toBe(''));
+  it.each(['DB_HOST', 'ENVIRONMENT', 'USER_NAME', 'REGION', 'PROXY_HOST'])(
+    'takes %s',
+    (n) => expect(checkEnvName(n, 'plain')).toBe(''),
+  );
+  it('leaves secrets alone and says where a proxy goes', () => {
+    expect(checkEnvName('HTTP_PROXY')).toBe('');
+    expect(checkEnvName('HTTP_PROXY', 'plain')).toContain('启动环境');
+  });
+});
+
+describe('what saving the form does', () => {
+  const form = {
+    name: ' DB_HOST ',
+    note: '测试库',
+    value: 'db.example.com',
+    picked: ['me', 'b'],
+    self: 'me',
+  };
+  const plain = (extra: Partial<EnvVarView> = {}) => {
+    const v = view({ value: 'old', picked: undefined, ...extra });
+    v.var = { ...v.var, kind: 'plain', device_ids: [] };
+    return v;
+  };
+  it('creates a plain one without devices, and a secret as before', () => {
+    expect(formSave(undefined, { ...form, kind: 'plain' })).toEqual({
+      do: 'create',
+      req: {
+        name: 'DB_HOST',
+        note: '测试库',
+        kind: 'plain',
+        value: 'db.example.com',
+        device_ids: [],
+        revision: 0,
+      },
+    });
+    const made = formSave(undefined, form);
+    expect(made).toEqual({
+      do: 'create',
+      req: {
+        name: 'DB_HOST',
+        note: '测试库',
+        value: 'db.example.com',
+        device_ids: ['me', 'b'],
+        revision: 0,
+      },
+    });
+    // An older server refuses a field it does not know.
+    expect(made).not.toHaveProperty('req.kind');
+  });
+  it('edits one of the same kind and replaces one of the other', () => {
+    expect(formSave(plain(), { ...form, kind: 'plain' })).toMatchObject({
+      do: 'update',
+      id: 'ev_1',
+      req: { kind: 'plain', revision: 3 },
+    });
+    expect(formSave(view(), { ...form, value: '' })).toMatchObject({
+      do: 'update',
+      req: { value: '' },
+    });
+    expect(formSave(view(), { ...form, kind: 'plain' })).toMatchObject({
+      do: 'replace',
+      req: { kind: 'plain', device_ids: [] },
+    });
+    expect(
+      formSave(plain({ behind: true }), { ...form, kind: 'plain' }),
+    ).toMatchObject({ do: 'replace' });
+  });
+  it('keeps the value only of a plain one that becomes a secret', () => {
+    expect(formSave(plain(), { ...form, value: '' })).toMatchObject({
+      do: 'replace',
+      req: { value: '', device_ids: ['me', 'b'] },
+    });
+    expect(keepsValue(plain(), undefined)).toBe(true);
+    expect(keepsValue(view(), undefined)).toBe(true);
+    expect(keepsValue(view(), 'plain')).toBe(false);
+    expect(keepsValue(plain({ behind: true }), undefined)).toBe(false);
+    for (const [v, kind] of [
+      [view(), 'plain'],
+      [plain(), 'plain'],
+      [plain({ has_value: false }), undefined],
+      [undefined, undefined],
+    ] as const)
+      expect(formSave(v, { ...form, value: ' ', kind })).toBe('请填写值');
+  });
+  it('minds the devices of a secret only', () => {
+    expect(formSave(undefined, { ...form, picked: [] })).toContain('一台');
+    expect(formSave(undefined, { ...form, picked: ['b'] })).toContain('本机');
+    expect(formSave(plain(), { ...form, picked: ['b'] })).toContain('本机');
+    expect(formSave(view(), { ...form, picked: ['b'] })).toMatchObject({
+      do: 'update',
+    });
+    expect(
+      formSave(undefined, { ...form, kind: 'plain', picked: [] }),
+    ).toMatchObject({ do: 'create' });
+  });
+});
+
+it('sums up a plain variable that is everywhere', () => {
+  const v = view({
+    devices: [
+      { device_id: 'a', state: 'ready' },
+      { device_id: 'b', state: 'ready' },
+    ],
+  });
+  expect(everywhere(v)).toBe(false);
+  v.var.kind = 'plain';
+  expect(everywhere(v)).toBe(true);
+  v.devices[1].state = 'waiting';
+  expect(everywhere(v)).toBe(false);
+});
+
+it('knows riftd asking about a value that looks like a credential', () => {
+  const said = (data: unknown) =>
+    looksSecret({ ok: false, status: 409, error: 'x', data });
+  expect(said({ error: 'x', code: 'looks_secret' })).toBe(true);
+  expect(said({ error: 'x' })).toBe(false);
+  expect(said(undefined)).toBe(false);
+  expect(looksSecret({ ok: true, status: 200, data: {} })).toBe(false);
 });
 
 it('knows which values are too short to be hidden in output', () => {
@@ -190,6 +333,21 @@ describe('requestSave', () => {
   it('saves nothing when it is all there', () => {
     expect(
       requestSave(view(), { ...ask, value: '', picked: ['a'] }),
+    ).toBeNull();
+  });
+  it('leaves a plain variable plain', () => {
+    const v = view({ has_value: false });
+    v.var.kind = 'plain';
+    const typed = requestSave(v, ask);
+    expect(typed).toMatchObject({
+      do: 'replace',
+      req: { kind: 'plain', device_ids: [] },
+    });
+    // What an agent asks for is a credential more often than not.
+    expect(typed).not.toHaveProperty('req.plain_ok');
+    v.has_value = true;
+    expect(
+      requestSave(v, { ...ask, value: '', picked: ['a', 'box'] }),
     ).toBeNull();
   });
   it('wants a value when there is none here', () => {

@@ -1,8 +1,10 @@
 import type {
   Device,
   EnvVarDeviceState,
+  EnvVarKind,
   EnvVarRef,
   EnvVarView,
+  ErrorResponse,
   Event,
   SaveEnvVarRequest,
 } from './types';
@@ -15,15 +17,19 @@ export const asksForEnvVar = (ev: Event | undefined) =>
   ev?.tool === requestEnvTool;
 
 export const envVarsLead =
-  '存放 token、密钥这类凭证。Agent 平时只知道名字和说明，运行某条命令时才用到值，第一次用会先问你。';
+  '任务要用到的值存在这里，Agent 按名字使用。密码和密钥存成“秘密”，地址、账号名这类不保密的存成“普通”。';
 
 export const maxNoteLength = 200;
 
 const reserved = ['PATH', 'HOME', 'SHELL'];
 const reservedPrefixes = ['LD_', 'DYLD_', 'ANTHROPIC_', 'CLAUDE_', 'RIFT_'];
 
+const proxies = ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY'];
+const plainReserved = ['BASH_ENV', 'ENV', 'TMPDIR', 'USER', 'LOGNAME'];
+const plainReservedPrefixes = ['NODE_', 'SSL_CERT_', 'GEMINI_'];
+
 // checkEnvName is '' for a name riftd takes, else why not; the same rules as internal/envvars.
-export function checkEnvName(name: string): string {
+export function checkEnvName(name: string, kind?: EnvVarKind): string {
   if (!name) return '请填写名字';
   if (name.length > 64) return '名字最长 64 个字符';
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || name.endsWith('\n'))
@@ -31,8 +37,30 @@ export function checkEnvName(name: string): string {
   const upper = name.toUpperCase();
   if (reserved.includes(upper)) return `${name} 是系统要用的名字，请换一个`;
   const p = reservedPrefixes.find((x) => upper.startsWith(x));
-  return p ? `${p} 开头的名字是系统或 Agent 要用的，请换一个` : '';
+  if (p) return `${p} 开头的名字是系统或 Agent 要用的，请换一个`;
+  if (kind !== 'plain') return '';
+  if (proxies.includes(upper))
+    return `${name} 不能存成普通变量：每台设备的代理往往不同。请在设备的“启动环境”里设置`;
+  if (plainReserved.includes(upper))
+    return `${name} 会影响 Agent 自己的运行，不能存成普通变量，请换一个名字`;
+  const q = plainReservedPrefixes.find((x) => upper.startsWith(x));
+  return q
+    ? `${q} 开头的名字会影响 Agent 自己的运行，不能存成普通变量，请换一个`
+    : '';
 }
+
+export const isPlain = (v: EnvVarView | undefined) => v?.var.kind === 'plain';
+
+// everywhere is whether a plain variable has reached every device, which then need no naming.
+export const everywhere = (v: EnvVarView) =>
+  isPlain(v) && v.devices.every((d) => d.state === 'ready');
+
+// looksSecret is riftd asking about a plain variable whose value looks like a credential.
+export const looksSecret = (
+  r:
+    | { ok: true; [k: string]: unknown }
+    | { ok: false; data?: unknown; [k: string]: unknown },
+) => !r.ok && (r.data as ErrorResponse | undefined)?.code === 'looks_secret';
 
 // isShortValue is whether a value is too short to be hidden in what commands print.
 export const isShortValue = (value: string) => {
@@ -102,6 +130,49 @@ export type EnvSave =
   | { do: 'create'; req: SaveEnvVarRequest }
   | { do: 'update' | 'replace'; id: string; req: SaveEnvVarRequest };
 
+// keepsValue is whether saving v as kind may leave the value out to keep the one there is. That of a secret never becomes
+// visible, so making one plain takes a new value.
+export const keepsValue = (
+  v: EnvVarView | undefined,
+  kind: EnvVarKind | undefined,
+) => !!v && canEdit(v) && kind !== 'plain';
+
+// formSave is what saving the settings form does, or why it cannot be saved. A variable never changes its kind: one of the
+// same name takes its place.
+export function formSave(
+  v: EnvVarView | undefined,
+  f: {
+    name: string;
+    note: string;
+    value: string;
+    kind?: EnvVarKind;
+    picked: string[];
+    self: string;
+  },
+): EnvSave | string {
+  const name = f.name.trim();
+  const editing = !!v && canEdit(v) && v.var.kind === f.kind;
+  const problem =
+    checkEnvName(name, f.kind) ||
+    (!f.value.trim() && !keepsValue(v, f.kind) ? '请填写值' : '');
+  if (problem) return problem;
+  if (f.kind !== 'plain') {
+    if (f.picked.length === 0) return '至少要选一台设备';
+    if (!editing && !f.picked.includes(f.self))
+      return '新填的值要先保存在这台电脑上，请勾选本机';
+  }
+  const req: SaveEnvVarRequest = {
+    name,
+    note: f.note,
+    ...(f.kind && { kind: f.kind }),
+    value: f.value.trim() ? f.value : '',
+    device_ids: f.kind === 'plain' ? [] : f.picked,
+    revision: v?.var.revision ?? 0,
+  };
+  if (!v) return { do: 'create', req };
+  return { do: editing ? 'update' : 'replace', id: v.var.id, req };
+}
+
 // requestSave is what to do for an agent that asks for a variable, given the one of that name there may be already; null
 // when nothing is missing. It throws, in words for the user, when a value has to be typed in first.
 export function requestSave(
@@ -114,12 +185,15 @@ export function requestSave(
   const req: SaveEnvVarRequest = {
     name: have?.var.name ?? ask.name,
     note: have?.var.note || ask.note,
+    ...(isPlain(have) && { kind: 'plain' }),
     value: typed ? ask.value : '',
-    device_ids: ask.picked,
+    device_ids: isPlain(have) ? [] : ask.picked,
     revision: have?.var.revision ?? 0,
   };
   if (!have) return { do: 'create', req };
   if (!latest) return { do: 'replace', id: have.var.id, req };
+  if (isPlain(have))
+    return typed ? { do: 'update', id: have.var.id, req } : null;
   // Devices ticked here are added: the card is no place to take the value off one. Where it goes already is what this
   // computer recorded; the server's list is not asked.
   const now = have.picked ?? [];
