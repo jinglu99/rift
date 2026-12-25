@@ -1,5 +1,10 @@
+import { createElement, createRef } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { HistoryLoader, type LoadResult } from '../../shared/history';
+import type { DeviceTask } from '../../shared/state';
+import type { Event } from '../../shared/types';
+import { type EarlierFeed, useEarlierFeed, useHistory } from './history';
 
 const t1 = { key: 'nB/t1', device: 'nB', id: 't1' };
 
@@ -194,5 +199,33 @@ describe('HistoryLoader', () => {
     loader.reconnected('nB');
     await settle();
     expect(calls).toEqual([100, 100]);
+  });
+});
+
+describe('useEarlierFeed', () => {
+  // The first render of an opened task that already holds an event.
+  function opened(loaded: boolean, complete: boolean): EarlierFeed {
+    const seen: EarlierFeed[] = [];
+    const task = { key: 'nB/t1', device: 'nB', id: 't1' } as DeviceTask;
+    const events = [{ seq: 1, type: 'user_message', text: 'hi' }] as Event[];
+    const feed = createRef<HTMLElement>();
+    function Probe() {
+      const history = useHistory(task, loaded);
+      seen.push(
+        useEarlierFeed({ history, events, complete, feed, reset: task.key }),
+      );
+      return null;
+    }
+    renderToStaticMarkup(createElement(Probe));
+    return seen[0];
+  }
+
+  it('does not take a new task for one with older messages before its history is loaded', () => {
+    expect(opened(false, false).canLoad).toBe(false);
+  });
+
+  it('offers older messages once the latest page is loaded and is not all', () => {
+    expect(opened(true, false).canLoad).toBe(true);
+    expect(opened(true, true).canLoad).toBe(false);
   });
 });

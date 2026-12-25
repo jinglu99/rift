@@ -1294,7 +1294,7 @@ export function TaskView(props: {
 }) {
   const { task, events, complete } = props;
   const online = props.connected && props.deviceOnline;
-  const historyReady = !props.history.loading && !props.history.error;
+  const historyReady = props.history.ready;
   const models = modelsOf(props.agentHost.info, task.agent);
   const { text: modelText } = listModels(models, task.model || undefined);
   const [providers, setProviders] = useState<ProvidersView | null>(null);
@@ -1576,7 +1576,6 @@ export function TaskView(props: {
     history: props.history,
     events,
     complete,
-    ready: historyReady,
     feed: feedRef,
     reset: task.key,
   });

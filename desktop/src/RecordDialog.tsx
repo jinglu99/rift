@@ -152,7 +152,6 @@ function Record(props: {
 }) {
   const { task, events, complete, onImage } = props;
   const history = useHistory(props.online ? task : undefined, props.loaded);
-  const historyReady = !history.loading && !history.error;
   const items = useMemo(() => conversation(events), [events]);
   const turns = useMemo(() => turnTimes(events), [events]);
   const ends = useMemo(() => turnEnds(items, turns.ended), [items, turns]);
@@ -175,7 +174,6 @@ function Record(props: {
     history,
     events,
     complete,
-    ready: historyReady,
     feed,
     reset: task.key,
   });

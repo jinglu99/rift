@@ -11,6 +11,8 @@ import type { DeviceTask } from '../../shared/state';
 import type { Event } from '../../shared/types';
 
 export type TaskHistory = HistoryStatus & {
+  // The latest page is in memory. A new task holds live events before that, while nothing is loading yet.
+  ready: boolean;
   earlier: HistoryStatus;
   retry: () => void;
   retryEarlier: () => void;
@@ -42,8 +44,10 @@ export function useHistories(
   return (key) => {
     const t = tasks.find((x) => x.key === key);
     const target = t ? { key: t.key, device: t.device, id: t.id } : null;
+    const status = key ? loader.status(key) : { loading: false, error: '' };
     return {
-      ...(key ? loader.status(key) : { loading: false, error: '' }),
+      ...status,
+      ready: !!key && loaded(key) && !status.loading && !status.error,
       earlier: key ? loader.earlierStatus(key) : { loading: false, error: '' },
       retry: () => {
         if (target) loader.retry(target);
@@ -82,11 +86,11 @@ export function useEarlierFeed(args: {
   history: TaskHistory;
   events: Event[];
   complete: boolean;
-  ready: boolean;
   feed: RefObject<HTMLElement | null>;
   reset: string;
 }): EarlierFeed {
-  const { history, events, complete, ready, feed, reset } = args;
+  const { history, events, complete, feed, reset } = args;
+  const { ready } = history;
   const first = events[0]?.seq;
   const [hadMore, setHadMore] = useState(false);
   const prev = useRef<{
@@ -139,7 +143,7 @@ export function useEarlierFeed(args: {
 
   return {
     complete,
-    canLoad: first !== undefined && !complete,
+    canLoad: ready && first !== undefined && !complete,
     loading: history.earlier.loading,
     error: history.earlier.error,
     done: complete && hadMore,

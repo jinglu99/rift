@@ -137,6 +137,24 @@ test('a long conversation loads its latest page first and older pages on demand'
     el.dispatchEvent(new Event('scroll'));
   });
   await expect(feed.getByText('[[many 60]]')).toBeVisible();
+  await expect(feed.getByText('已加载全部对话')).toBeVisible();
+});
+
+test('a new conversation never speaks of older messages', async () => {
+  rig = await launch();
+  const { page } = rig;
+  // A line that shows for a moment and goes away counts too.
+  const lines = await page.evaluateHandle(() => {
+    const seen = { count: 0 };
+    new MutationObserver(() => {
+      if (document.querySelector('.feed .earlier')) seen.count++;
+    }).observe(document.body, { childList: true, subtree: true });
+    return seen;
+  });
+  await newTask(rig, 'hi');
+  await expect(page.locator('.feed').getByText('hi').first()).toBeVisible();
+  await expect(taskGroup(page, 'proj').locator('.ic.done')).toHaveCount(1);
+  expect(await lines.evaluate((s) => s.count)).toBe(0);
 });
 
 test('a command in the background stays in sight when it began before the latest page', async () => {
