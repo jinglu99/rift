@@ -748,8 +748,8 @@
       "x": 1360,
       "y": 9496,
       "w": 1280,
-      "h": 980,
-      "title": "A 勾选列表为主，手填作为补充",
+      "h": 1040,
+      "title": "添加供应商：选在哪台设备上设置、谁能用，勾选模型",
       "page": "settings"
     },
     "pv-st-fetching.dc.html": {
@@ -1051,9 +1051,9 @@
     "s-agents.dc.html": {
       "x": 0,
       "y": 7764,
-      "w": 1280,
+      "w": 1600,
       "h": 1300,
-      "title": "设置 · Agent 配置：左边 Agent 列表，右边一个 Agent 的模型（跟账号走）和所选设备上的启动环境、技能和 MCP",
+      "title": "设置 · Agent 配置：Agent 列表在正文左侧，默认模型和推理强度各占一行，模型按三列排",
       "page": "settings"
     },
     "doc-agent-settings.dc.html": {
@@ -2199,6 +2199,30 @@
       "h": 844,
       "title": "任务板：卡片",
       "page": "mobile"
+    },
+    "s-agents-v1.dc.html": {
+      "x": 5440,
+      "y": 6900,
+      "w": 1280,
+      "h": 1300,
+      "title": "设置 · Agent 配置：第一版左右分栏（2026-12-25 重新排版）",
+      "page": "history"
+    },
+    "s-agents-tabs.dc.html": {
+      "x": 1680,
+      "y": 7764,
+      "w": 1280,
+      "h": 1352,
+      "title": "设置 · Agent 配置：窗口放不下左侧列表时，改成标题下方的标签",
+      "page": "settings"
+    },
+    "pv-share.dc.html": {
+      "x": 0,
+      "y": 9496,
+      "w": 1280,
+      "h": 980,
+      "title": "列表：每个供应商选谁能用，自定义才逐台设置",
+      "page": "settings"
     }
   },
   "order": [
@@ -2290,8 +2314,10 @@
     "d-ap-list.dc.html",
     "d-ap-edit.dc.html",
     "d-ap-empty.dc.html",
+    "s-agents-v1.dc.html",
     "pv-list.dc.html",
     "pv-edit-list.dc.html",
+    "pv-share.dc.html",
     "pv-st-fetching.dc.html",
     "pv-st-rejected.dc.html",
     "pv-st-unsupported.dc.html",
@@ -2332,6 +2358,7 @@
     "doc-worktree-tasks.dc.html",
     "d-am-menu.dc.html",
     "s-agents.dc.html",
+    "s-agents-tabs.dc.html",
     "doc-agent-settings.dc.html",
     "d-list-recent.dc.html",
     "d-list-project.dc.html",
@@ -2632,9 +2659,9 @@
       "kind": "section",
       "x": -40,
       "y": 7724,
-      "w": 1360,
-      "h": 1380,
-      "name": "Agent 配置（按 Agent，决策 0123）",
+      "w": 3040,
+      "h": 1432,
+      "name": "Agent 配置（按 Agent，决策 0123；2026-12-25 重新排版）",
       "page": "settings"
     },
     "g-s-pv": {
@@ -2643,7 +2670,7 @@
       "y": 9456,
       "w": 6380,
       "h": 2120,
-      "name": "模型供应商",
+      "name": "模型供应商（谁能用，决策 0199、0200）",
       "page": "settings"
     },
     "g-h-alt": {
@@ -2713,7 +2740,7 @@
       "kind": "section",
       "x": -40,
       "y": 6860,
-      "w": 5440,
+      "w": 6800,
       "h": 2180,
       "name": "旧版 Agent 配置组合、设备页上的启动环境和技能库（已被按 Agent 配置取代，决策 0123）",
       "page": "history"
