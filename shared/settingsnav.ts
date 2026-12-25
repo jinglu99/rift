@@ -19,18 +19,21 @@ export type SettingsCategory =
   | 'users'
   | 'about';
 
+export type AgentSetupAt = {
+  device: string;
+  agent: AgentKind;
+  need: 'install' | 'login';
+};
+
 // SettingsAt is where settings is open: a category and, for projects, devices and providers, an optional sub-page.
 export type SettingsAt =
   | { cat: SettingsCategory }
   | { cat: 'projects'; project: { device: string; path: string } }
-  // setup opens the device with that agent's install started or its login terminal open.
-  | {
-      cat: 'devices';
-      device: string;
-      setup?: { agent: AgentKind; need: 'install' | 'login' };
-    }
+  | { cat: 'devices'; device: string }
   // 'new' adds a provider; otherwise the provider ID to edit.
   | { cat: 'providers'; provider: string }
+  // setup opens the list with that agent's install started on the device, or its login terminal open.
+  | { cat: 'providers'; setup: AgentSetupAt }
   // 'new' adds a variable; otherwise the variable ID to edit.
   | { cat: 'envvars'; envvar: string }
   | ({ cat: 'memory' } & MemoryAt)
@@ -84,7 +87,7 @@ export function categoryDesc(c: SettingsCategory, client: Client): string {
     case 'agents':
       return '每个 Agent 的模型、启动环境、技能和 MCP。对话时在输入框里随时换 Agent 和模型。';
     case 'providers':
-      return '除了设备上登录的 Agent 账号，还可以接入第三方 API 或电脑上的本地模型。每个供应商可以选谁能用：只给设置它的设备，或者给你的所有电脑和服务器。密钥只在你的设备之间传送，不经过服务端。';
+      return 'Agent 用哪里的模型：各台设备上登录的 Agent 账号，或者你添加的第三方 API 和电脑上的本地模型。添加的每个供应商可以选谁能用：只给设置它的设备，或者给你的所有电脑和服务器。密钥只在你的设备之间传送，不经过服务端。';
     case 'envvars':
       return envVarsLead;
     case 'memory':
@@ -234,11 +237,6 @@ const entries: {
   { cat: 'devices', label: '分享设备', words: '分享 共享 家人 目录 撤销' },
   { cat: 'devices', label: '移除设备', words: '移除 删除 踢出 设备' },
   {
-    cat: 'devices',
-    label: 'Agent 登录状态',
-    words: 'agent claude code agy 安装 登录 token 过期 额度',
-  },
-  {
     cat: 'agents',
     label: 'Agent 默认模型',
     words:
@@ -253,6 +251,11 @@ const entries: {
     cat: 'agents',
     label: 'Agent 技能和 MCP',
     words: 'agent 技能 skill mcp 插件 plugin 导入 扫描',
+  },
+  {
+    cat: 'providers',
+    label: 'Agent 登录状态',
+    words: 'agent claude code agy 安装 登录 token 过期 额度',
   },
   {
     cat: 'providers',

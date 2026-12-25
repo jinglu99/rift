@@ -183,7 +183,7 @@ export function DevicesSection({
         </div>
         {rows(mine)}
         <div className="gh-note">
-          点一台设备查看它的 Agent、项目和分享，也可以在那里改名。
+          点一台设备查看它的状态、项目和分享，也可以在那里改名。
         </div>
         {children}
         {shared.length > 0 && (

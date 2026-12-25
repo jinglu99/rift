@@ -58,7 +58,7 @@ export function ShareDevice({ device }: { device: AccountDevice }) {
   return (
     <Group
       title="分享"
-      note={`被分享的人可以在这台${kindLabel(device.kind)}上、用上面已登录的 Agent 跑任务，只能用给他的目录；审批由他自己做。`}
+      note={`被分享的人可以在这台${kindLabel(device.kind)}上、用它登录好的 Agent 跑任务，只能用给他的目录；审批由他自己做。`}
     >
       <Problem>{shares.error}</Problem>
       {shares.data?.length === 0 && <Note>还没有分享给任何人。</Note>}

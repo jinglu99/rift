@@ -487,7 +487,6 @@ export function SettingsView(props: {
         now={props.now}
         devices={props.devices}
         projects={props.projects[at.device]}
-        setup={at.setup}
         onProject={(path) =>
           props.onGo({ cat: 'projects', project: { device: at.device, path } })
         }
@@ -622,7 +621,7 @@ export function SettingsView(props: {
           props.onGo({ cat: 'projects', project: { device, path } })
         }
         onSetup={(device, agent, need) =>
-          props.onGo({ cat: 'devices', device, setup: { agent, need } })
+          props.onGo({ cat: 'providers', setup: { device, agent, need } })
         }
       />
     );
@@ -631,6 +630,7 @@ export function SettingsView(props: {
       <ProvidersSection
         info={props.info}
         devices={props.devices}
+        setup={'setup' in at ? at.setup : undefined}
         onOpen={(id) => props.onGo({ cat: 'providers', provider: id })}
       />
     );

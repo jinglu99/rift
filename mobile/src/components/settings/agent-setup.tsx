@@ -15,17 +15,18 @@ import { useAsk, useRead } from '@/rift/use-ask';
 import { radius, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
-// AgentSetup is an agent on a device: how it is, and for the owner the way to install it and sign it in there
-// (decision 0099).
+// AgentSetup is an agent on one of the user's own devices: how it is there, and the way to install it and sign it in
+// (decisions 0099, 0201).
 export function AgentSetup(props: {
   device: string;
+  // The device's name.
+  label: string;
   a: AgentInfo;
-  mine: boolean;
   // What the user asked for elsewhere: done on arrival.
   start?: 'install' | 'login';
 }) {
   const c = usePalette();
-  const { device, mine, start } = props;
+  const { device, start } = props;
   const ask = useAsk();
   // The device's own answer, read while the list's copy is known to lag behind.
   const [fresh, setFresh] = useState<{ of: AgentInfo; a: AgentInfo }>();
@@ -37,14 +38,14 @@ export function AgentSetup(props: {
   const [error, setError] = useState('');
   const [polling, setPolling] = useState(false);
   const install = useRead<AgentInstallState>(
-    mine ? routes.installState(device, a.kind) : null,
+    routes.installState(device, a.kind),
     polling ? 1000 : undefined,
   );
   const st = install.data;
   if ((st?.status === 'running') !== polling)
     setPolling(st?.status === 'running');
 
-  const watch = mine && watchAgent(device, a, st, login);
+  const watch = watchAgent(device, a, st, login);
   const latest = useRef(props.a);
   latest.current = props.a;
   useEffect(() => {
@@ -71,11 +72,11 @@ export function AgentSetup(props: {
   useEffect(() => {
     if (arrived.current) return;
     arrived.current = true;
-    if (mine && start === 'install' && !a.installed) void run();
+    if (start === 'install' && !a.installed) void run();
   });
 
   const status = agentStatus(a);
-  const act = agentAction(a, st, mine);
+  const act = agentAction(a, st);
   const name = agentLabel(a);
   const said = 'output' in act ? act.output : '';
   const path = routes.agentLogin(device, a.kind);
@@ -86,7 +87,7 @@ export function AgentSetup(props: {
   return (
     <>
       <Entry
-        label={name}
+        label={props.label}
         note={
           act.type === 'installing'
             ? act.text
@@ -149,7 +150,7 @@ export function AgentSetup(props: {
                   accessibilityRole="header"
                   style={[styles.title, { color: c.text }]}
                 >
-                  登录 {name}
+                  {`在 ${props.label} 上登录 ${name}`}
                 </Text>
                 <Text style={[styles.under, { color: c.textTertiary }]}>
                   点下面的“打开链接”完成授权，再把授权码粘贴进来按回车

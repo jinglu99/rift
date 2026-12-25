@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react';
 import { agentAction, watchAgent } from '../../shared/agentinstall';
-import { agentLabel, agentStatus } from '../../shared/devices';
+import { agentStatus } from '../../shared/devices';
 import type { AgentInfo, AgentInstallState } from '../../shared/types';
 import { TerminalPanel } from './panels/TerminalPanel';
 
-// AgentSetup is an agent's row in device detail: its status, and for the owner the way to install it, sign it in, or configure its startup env (decisions 0099, 0118).
+// AgentSetup is an agent on one of the user's own devices: its status there, and the way to install it and sign it in
+// (decisions 0099, 0201).
 export function AgentSetup(props: {
   device: string;
+  // The device's name.
+  name: string;
   a: AgentInfo;
-  mine: boolean;
-  // start is what the user asked for elsewhere (the Agent profiles list): do it on arrival.
+  // start is what the user asked for elsewhere (the Agent settings): do it on arrival.
   start?: 'install' | 'login';
 }) {
-  const { device, mine, start } = props;
+  const { device, name, start } = props;
   // fresh is the device's own answer, read while the device list's copy is known to lag behind.
   const [fresh, setFresh] = useState<AgentInfo>();
   const a = fresh ?? props.a;
@@ -25,7 +27,6 @@ export function AgentSetup(props: {
 
   // Asks once on open, so an install started from another window shows up; then follows it while it runs.
   useEffect(() => {
-    if (!mine) return;
     let live = true;
     const load = () =>
       void window.rift.installState(device, a.kind).then((r) => {
@@ -37,9 +38,9 @@ export function AgentSetup(props: {
       live = false;
       clearInterval(t);
     };
-  }, [device, a.kind, mine, running]);
+  }, [device, a.kind, running]);
 
-  const watch = mine && watchAgent(device, a, st, login);
+  const watch = watchAgent(device, a, st, login);
   useEffect(() => {
     if (!watch) return;
     let live = true;
@@ -65,13 +66,12 @@ export function AgentSetup(props: {
   };
 
   useEffect(() => {
-    if (mine && start === 'install' && !a.installed) void install();
+    if (start === 'install' && !a.installed) void install();
     // Only on arrival; a later poll of the device must not install again.
   }, []);
 
   const status = agentStatus(a);
-  const act = agentAction(a, st, mine);
-  const name = agentLabel(a);
+  const act = agentAction(a, st);
   return (
     <>
       <div className="gr" aria-label={name}>

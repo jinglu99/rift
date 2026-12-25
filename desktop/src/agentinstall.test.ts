@@ -64,14 +64,7 @@ describe('agentAction', () => {
       { type: 'none' },
     ],
   ])('%s', (_name, a, st, want) => {
-    expect(agentAction(a, st, true)).toEqual(want);
-  });
-
-  it('offers nothing on a device shared with me', () => {
-    expect(agentAction(claude(), undefined, false)).toEqual({ type: 'none' });
-    expect(agentAction(claude({ installed: true }), undefined, false)).toEqual({
-      type: 'none',
-    });
+    expect(agentAction(a, st)).toEqual(want);
   });
 });
 

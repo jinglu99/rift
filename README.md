@@ -40,7 +40,7 @@ Rift 把你的 Mac、Linux 服务器和手机连在一起。Claude Code、Antigr
 1. 从[最新版](https://github.com/jinglu99/rift/releases/latest)下载 `rift-<版本>-macos-arm64.dmg`，打开后把 Rift 拖进“应用程序”。
 2. 从“应用程序”里打开 Rift。它没有苹果开发者签名，第一次会被系统拦下：到“系统设置 → 隐私与安全性”里点“仍要打开”。
 3. 在登录页选“先在这台电脑上使用”。后台服务由应用自动安装和启动。
-4. 还没有 Claude Code 或 agy 的话，在“设置 → 设备”里点开这台 Mac，就能安装并登录。
+4. 还没有 Claude Code 或 agy 的话，在“设置 → 模型供应商”里就能给这台 Mac 安装并登录。
 
 ### 连接多台设备
 

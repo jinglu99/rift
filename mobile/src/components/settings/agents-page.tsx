@@ -20,7 +20,7 @@ import type {
   Project,
   SaveAgentPrefsRequest,
 } from '@shared/types';
-import { type Href, router } from 'expo-router';
+import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { Button } from '@/components/button';
@@ -34,12 +34,11 @@ import {
   SettingPage,
 } from '@/components/setting-page';
 import { EnvTest } from '@/components/settings/agent-env';
-import { projectHref } from '@/components/settings/at';
+import { projectHref, settingsHref } from '@/components/settings/at';
 import { Extensions } from '@/components/settings/extensions';
 import { Pick } from '@/components/settings/pick';
 import { Segments, SheetSwitch } from '@/components/sheet';
 import { toast } from '@/components/toast';
-import { deviceHref } from '@/rift/routes';
 import { useTaskStore } from '@/rift/tasks';
 import { useAsk, useRead } from '@/rift/use-ask';
 import { usePrefs } from '@/rift/use-prefs';
@@ -100,12 +99,11 @@ export function AgentsPage(props: { agent?: AgentKind; device?: string }) {
                       ? 'login'
                       : undefined;
                 router.push(
-                  (need
-                    ? {
-                        pathname: '/devices/[id]',
-                        params: { id, setup: agent, need },
-                      }
-                    : deviceHref(id)) as Href,
+                  settingsHref(
+                    need
+                      ? { cat: 'providers', setup: { device: id, agent, need } }
+                      : { cat: 'providers' },
+                  ),
                 );
               }}
             />

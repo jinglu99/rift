@@ -21,7 +21,6 @@ import type {
   ProvidersView,
 } from '../../shared/types';
 import { AddressChips } from './Addresses';
-import { AgentSetup } from './AgentSetup';
 import { ConfirmDialog } from './ConfirmDialog';
 import { deviceIcon, Meters } from './Devices';
 import { FolderPicker } from './FolderPicker';
@@ -469,7 +468,7 @@ function WorktreeFolderBlock(props: { d: Device; device: string }) {
   );
 }
 
-// DeviceDetail is one device's page: its name, status and agents, then, for the owner's own devices, the settings
+// DeviceDetail is one device's page: its name and status, then, for the owner's own devices, the settings
 // that live on it (decision 0111).
 export function DeviceDetail(props: {
   d: Device;
@@ -481,7 +480,6 @@ export function DeviceDetail(props: {
   onProviders: () => void;
   onAgentSettings: (agent: AgentKind) => void;
   onRenamed: () => void;
-  setup?: { agent: AgentKind; need: 'install' | 'login' };
   // Account actions for this device (sharing, removing); absent for devices shared with me.
   children?: ReactNode;
 }) {
@@ -592,34 +590,18 @@ export function DeviceDetail(props: {
         </Block>
       )}
 
-      {d.online && (
+      {mine && d.online && agents.length > 0 && (
         <Block title="Agent">
-          {agents.length === 0 && (
-            <div className="gr meta">没有检查到 Agent</div>
-          )}
-          {agents.map((a) => (
-            <AgentSetup
-              key={a.kind}
-              device={device}
-              a={a}
-              mine={mine}
-              start={
-                props.setup?.agent === a.kind ? props.setup.need : undefined
-              }
-            />
-          ))}
-          {mine && agents.length > 0 && (
-            <div className="gr meta">
-              启动环境、技能和 MCP 在 Agent 配置里设置
-              <button
-                type="button"
-                className="sbtn"
-                onClick={() => props.onAgentSettings(agents[0].kind)}
-              >
-                去 Agent 配置
-              </button>
-            </div>
-          )}
+          <div className="gr meta">
+            启动环境、技能和 MCP 在 Agent 配置里设置
+            <button
+              type="button"
+              className="sbtn"
+              onClick={() => props.onAgentSettings(agents[0].kind)}
+            >
+              去 Agent 配置
+            </button>
+          </div>
         </Block>
       )}
 

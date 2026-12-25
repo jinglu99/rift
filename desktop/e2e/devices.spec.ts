@@ -247,7 +247,6 @@ test('a task runs on another device, chosen as the execution device, and its ter
   await expect(pageTitle(page)).toHaveText('box');
   const detail = page.getByRole('region', { name: '设备详情' });
   await expect(detail).toContainText('在线');
-  await expect(detail).toContainText('Claude Code');
   await detail.getByRole('button', { name: /^proj/ }).click();
   await expect(page.locator('.head .title:visible')).toHaveText('proj');
   await expect(page.locator('.head .head-sub')).toHaveText('box');

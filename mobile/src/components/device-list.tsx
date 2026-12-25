@@ -53,7 +53,6 @@ export function DeviceList() {
   const row = (d: Device) => {
     const id = d.info.device_id;
     const color = d.online ? c.text : c.textTertiary;
-    const warn = d.online && deviceStatus(d).tone === 'warn';
     return (
       <Pressable
         key={id}
@@ -82,10 +81,7 @@ export function DeviceList() {
           </Text>
           <Text
             numberOfLines={1}
-            style={[
-              styles.meta,
-              { color: warn ? c.textAttention : c.textTertiary },
-            ]}
+            style={[styles.meta, { color: c.textTertiary }]}
           >
             {about(d, now)}
           </Text>

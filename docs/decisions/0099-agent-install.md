@@ -1,6 +1,6 @@
 # 0099 一键安装 Agent：riftd 执行写死的官方脚本，登录走只跑登录命令的终端
 
-> 日期：2026-12-16 ｜ 状态：生效 ｜ 级别：重要（负责人批准设计 2026-12-16）｜ 来源：负责人需求，设计 `.artideck/artifacts/document/agent-install/doc.xml`
+> 日期：2026-12-16 ｜ 状态：生效（安装和登录的入口改到“设置 → 模型供应商”，见 [0201](0201-agent-sign-in-with-providers.md)） ｜ 级别：重要（负责人批准设计 2026-12-16）｜ 来源：负责人需求，设计 `.artideck/artifacts/document/agent-install/doc.xml`
 
 ## 背景
 

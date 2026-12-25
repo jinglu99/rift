@@ -108,8 +108,8 @@ describe('searchSettings', () => {
     {
       query: 'CLAUDE',
       labels: [
-        'Agent 登录状态',
         'Agent 默认模型',
+        'Agent 登录状态',
         '导入 Claude Code 以前的记忆',
       ],
     },

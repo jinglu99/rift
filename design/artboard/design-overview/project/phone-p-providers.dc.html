@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>模型供应商</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="./pages/settings-a/tokens.css">
+<style>
+body{margin:0}
+.ph{width:400px;height:889px;overflow:hidden;background:var(--color-bg);color:var(--color-ink);font:400 16px/22px var(--font-sans);box-sizing:border-box;padding:44px 20px 0}
+.top{display:flex;align-items:center;gap:16px;height:56px;font-size:20px;font-weight:600}
+.note{font-size:13px;line-height:19px;color:var(--color-ink-3);padding:6px 0}
+.h{font-size:14px;line-height:20px;font-weight:600;color:var(--color-ink-2);padding:18px 0 2px}
+.row{display:flex;align-items:center;min-height:60px;border-bottom:1px solid var(--color-separator)}
+.row .w{flex:1;min-width:0}
+.s{font-size:13px;line-height:18px;color:var(--color-ink-3)}
+.s.warn{color:var(--color-attention)}
+.b{font-size:15px;font-weight:600;padding:0 12px}
+</style>
+</helmet>
+<div class="ph">
+<div class="top"><span aria-hidden="true">‹</span>模型供应商</div>
+<div class="note">Agent 用哪里的模型：各台设备上登录的 Agent 账号，或者你添加的第三方 API 和电脑上的本地模型。</div>
+<div class="h">Claude Code 账号</div>
+<div class="row"><div class="w"><div class="n">mbp</div><div class="s">已登录，2.1.3</div></div></div><div class="row"><div class="w"><div class="n">gpu-box</div><div class="s warn">未登录，2.1.3</div></div><div class="b">登录</div></div>
+<div class="h">Antigravity 账号</div>
+<div class="row"><div class="w"><div class="n">mbp</div><div class="s">已登录，1.0.4</div></div></div><div class="row"><div class="w"><div class="n">gpu-box</div><div class="s">未安装</div></div><div class="b">安装</div></div>
+<div class="note">air 不在线，上线后才能看到那里的 Agent 有没有登录。</div>
+<div class="note">手机上可以查看、修改和测试，添加供应商和填写密钥请在电脑上操作。</div>
+<div class="h">公司网关</div>
+<div class="row"><div class="w"><div class="n">第三方 API</div><div class="s">https://gw.example.com<br>1 个模型：claude-sonnet</div></div><div class="b">测试</div></div><div class="row"><div class="w"><div class="n">编辑</div><div class="s"></div></div><div class="b">›</div></div><div class="row"><div class="w"><div class="n">谁能用</div><div class="s">只有 mbp 能用；密钥不同步到其他设备</div></div><div class="b">私有</div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":400,"height":889}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

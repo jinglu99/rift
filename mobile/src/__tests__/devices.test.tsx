@@ -67,6 +67,17 @@ describe('the list', () => {
     expect(screen.getByText('小林的，空闲')).toBeOnTheScreen();
   });
 
+  it('does not say that no agent is signed in', async () => {
+    const out = dev('box', { path: 'server_relay' });
+    out.info.load.running_tasks = 0;
+    out.info.agents = [
+      { kind: 'claude-code', installed: true, logged_in: false },
+      { kind: 'agy', installed: true, logged_in: false },
+    ];
+    await openApp({ devices: [out], url: '/devices' });
+    expect(screen.getByText('经服务端中转，空闲')).toBeOnTheScreen();
+  });
+
   it('keeps the last list and shows the error when a refresh fails', async () => {
     const f = await openApp({ devices: [box], url: '/devices' });
     f.devices.mockRejectedValue(
@@ -96,7 +107,7 @@ describe('the list', () => {
 });
 
 describe('one device', () => {
-  it('shows its load, its agents and what they are at', async () => {
+  it('shows its load and what is running on it', async () => {
     const f = await openApp({ devices: [box], url: '/devices' });
     await act(async () => {
       f.emit('n-box', { kind: 'task', task: task('t1', 'running') });
@@ -107,8 +118,9 @@ describe('one device', () => {
     expect(screen.getByText('Linux，服务端中转')).toBeOnTheScreen();
     expect(screen.getByLabelText('CPU 91%')).toBeOnTheScreen();
     expect(screen.getByLabelText('内存 18/36G')).toBeOnTheScreen();
-    expect(screen.getByText('已登录，2.3.1')).toBeOnTheScreen();
-    expect(screen.getByText('未登录')).toBeOnTheScreen();
+    // Whether its agents are signed in is said with the model providers (decision 0201).
+    expect(screen.queryByText(/已登录|未登录/)).toBeNull();
+    expect(screen.queryByText('Antigravity')).toBeNull();
     expect(screen.queryByText('任务 t2')).toBeNull();
     await fireEvent.press(screen.getByText('任务 t1'));
     expect(screen).toHavePathname('/task/n-box/t1');

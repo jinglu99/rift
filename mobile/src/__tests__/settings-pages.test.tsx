@@ -849,32 +849,6 @@ describe('a device', () => {
     expect(screen.queryByText('localhost:3000 开放给 阿明')).toBeNull();
   });
 
-  it('gives an agent, following how far that is', async () => {
-    let state: object = { agent: 'agy', status: 'idle' };
-    const f = await open((f) => {
-      f.reply('GET', at('nA', '/agents/agy/install'), () => state);
-      f.reply('GET', at('nA', '/agents/claude-code/install'), () => state);
-      f.reply('POST', at('nA', '/agents/agy/install'), () => {
-        state = { agent: 'agy', status: 'running', output: '下载中' };
-        return state;
-      });
-    });
-    await text('安装');
-    expect(screen.getByText('正在安装…')).toBeOnTheScreen();
-    state = {
-      agent: 'agy',
-      status: 'failed',
-      error: '没有网络',
-      manual_command: 'curl x | sh',
-    };
-    await wait(1500);
-    expect(alert()).toHaveTextContent('没有网络');
-    expect(screen.getByText('curl x | sh')).toBeOnTheScreen();
-    expect(f.sent(`POST ${at('nA', '/agents/agy/install')}`)).toHaveLength(1);
-    await text('重试');
-    expect(f.sent(`POST ${at('nA', '/agents/agy/install')}`)).toHaveLength(2);
-  });
-
   it('is shared with somebody by folders, and taken back after confirming', async () => {
     const f = await open((f) => {
       f.reply('PUT', server('devices/nA/shares'), {});
@@ -903,12 +877,20 @@ describe('a device', () => {
     ).toHaveLength(1);
   });
 
+  it('leads to the settings of its agents, without saying whether they are signed in', async () => {
+    await open();
+    expect(screen.queryByText(/未安装|已登录/)).toBeNull();
+    expect(screen.queryByText('Antigravity')).toBeNull();
+    await button('模型、启动环境、技能和 MCP');
+    expect(screen).toHavePathname('/settings/agents');
+  });
+
   it('lets nobody but its owner see or change what is on it', async () => {
     await open(() => {}, { ...full, mine: false, owner_name: '小林' });
     expect(screen.getByText(/只有设备主人能看到和修改/)).toBeOnTheScreen();
-    for (const t of ['改名', '安装', '分享', '移除设备', '对话文件夹'])
+    for (const t of ['改名', '分享', '移除设备', '对话文件夹'])
       expect(screen.queryByLabelText(t)).toBeNull();
-    expect(screen.queryByText('安装')).toBeNull();
+    expect(screen.queryByText('模型、启动环境、技能和 MCP')).toBeNull();
   });
 
   it('can only be shared or removed while it is away', async () => {
@@ -1109,6 +1091,110 @@ describe('model providers', () => {
         more(f);
       },
     });
+
+  describe('and the accounts agents are signed in with', () => {
+    const agent = (
+      kind: 'claude-code' | 'agy',
+      installed: boolean,
+      logged_in: boolean,
+    ) => ({
+      kind,
+      installed,
+      logged_in,
+      ...(installed ? { version: '2' } : {}),
+    });
+    const having = (d: Device, ...agents: ReturnType<typeof agent>[]) => ({
+      ...d,
+      info: { ...d.info, agents },
+    });
+    const idle: Prep = (f) => {
+      for (const d of ['nA', 'nB'])
+        for (const a of ['claude-code', 'agy'])
+          f.reply('GET', at(d, `/agents/${a}/install`), {
+            agent: a,
+            status: 'idle',
+          });
+    };
+
+    it('say how each is on the own devices that are online', async () => {
+      await open('/settings/providers', idle, [
+        having(mbp, agent('claude-code', true, true)),
+        having(box, agent('claude-code', true, false)),
+        own('nC', 'air', { online: false }),
+        having(own('nD', 'mei', { mine: false }), agent('agy', true, false)),
+      ]);
+      expect(screen.getByText('Claude Code 账号')).toBeOnTheScreen();
+      expect(screen.queryByText('Antigravity 账号')).toBeNull();
+      expect(screen.getByText('已登录，2')).toBeOnTheScreen();
+      expect(screen.getByText('未登录，2')).toBeOnTheScreen();
+      expect(screen.getByText('登录')).toBeOnTheScreen();
+      expect(screen.getByText(/^air 不在线/)).toBeOnTheScreen();
+      expect(screen.queryByText('mei')).toBeNull();
+    });
+
+    it('open the sign-in of the one that was asked for', async () => {
+      const devices = [
+        having(mbp, agent('claude-code', true, false)),
+        having(box, agent('claude-code', true, false)),
+      ];
+      await open(
+        '/settings/agents?device=nB',
+        (f) => {
+          idle(f);
+          f.reply('GET', server('agent-prefs'), { prefs: [] });
+          f.reply('GET', at('nB', '/providers'), {
+            providers: [],
+            synced: true,
+          });
+          f.reply('GET', at('nB', '/projects'), []);
+          f.reply('GET', at('nB', '/device-settings'), {});
+          f.reply('GET', at('nB', '/agent-env'), { agents: {} });
+          f.reply('GET', at('nB', '/extensions'), { items: [] });
+        },
+        devices,
+      );
+      await button(/^Claude Code 在这台设备上/);
+      expect(screen).toHavePathname('/settings/providers');
+      expect(screen.getByText('在 box 上登录 Claude Code')).toBeOnTheScreen();
+      expect(screen.queryByText('在 mbp 上登录 Claude Code')).toBeNull();
+    });
+
+    it('have a missing agent installed, following how far that is', async () => {
+      let state: object = { agent: 'agy', status: 'idle' };
+      const f = await open(
+        '/settings/providers',
+        (f) => {
+          f.reply('GET', at('nA', '/agents/agy/install'), () => state);
+          f.reply('GET', at('nA', '/agents/claude-code/install'), () => state);
+          f.reply('POST', at('nA', '/agents/agy/install'), () => {
+            state = { agent: 'agy', status: 'running', output: '下载中' };
+            return state;
+          });
+        },
+        [
+          having(
+            mbp,
+            agent('claude-code', true, true),
+            agent('agy', false, false),
+          ),
+        ],
+      );
+      await text('安装');
+      expect(screen.getByText('正在安装…')).toBeOnTheScreen();
+      state = {
+        agent: 'agy',
+        status: 'failed',
+        error: '没有网络',
+        manual_command: 'curl x | sh',
+      };
+      await wait(1500);
+      expect(alert()).toHaveTextContent('没有网络');
+      expect(screen.getByText('curl x | sh')).toBeOnTheScreen();
+      expect(f.sent(`POST ${at('nA', '/agents/agy/install')}`)).toHaveLength(1);
+      await text('重试');
+      expect(f.sent(`POST ${at('nA', '/agents/agy/install')}`)).toHaveLength(2);
+    });
+  });
 
   it('have the way each device uses them changed', async () => {
     const f = await open('/settings/providers', (f) =>

@@ -1,6 +1,6 @@
 import type { AgentInfo, AgentInstallState } from './types';
 
-// What an agent's row in device detail offers its owner (decision 0099).
+// What an agent's row for one of the user's own devices offers (decisions 0099, 0201).
 export type AgentAction =
   | { type: 'none' }
   | { type: 'install' }
@@ -8,13 +8,11 @@ export type AgentAction =
   | { type: 'failed'; error: string; manual: string; output: string }
   | { type: 'login' };
 
-// agentAction maps an agent's detected state and its latest install to the row's action; mine is false for shared devices.
+// agentAction maps an agent's detected state and its latest install to the row's action.
 export function agentAction(
   a: AgentInfo,
   st: AgentInstallState | undefined,
-  mine: boolean,
 ): AgentAction {
-  if (!mine) return { type: 'none' };
   if (st?.status === 'running')
     return { type: 'installing', text: '正在安装…', output: st.output ?? '' };
   if (a.installed) return a.logged_in ? { type: 'none' } : { type: 'login' };

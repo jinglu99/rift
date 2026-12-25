@@ -22,6 +22,8 @@ export function settingsHref(at: SettingsAt): Href {
       pathname: '/settings/provider',
       params: { id: at.provider },
     } as Href;
+  if ('setup' in at)
+    return { pathname: '/settings/providers', params: at.setup } as Href;
   if (at.cat === 'memory' && 'on' in at) {
     const { on, scope, memory, legacy } = at;
     const inside = !!scope || !!legacy;

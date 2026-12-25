@@ -2695,12 +2695,6 @@ section:first-child > .gh:first-child {
 .drow-st.off {
   color: var(--color-ink-3);
 }
-.drow-st.warn {
-  color: var(--color-attention);
-}
-.drow-st.warn .nd {
-  background: var(--color-attention);
-}
 .dlist + .gh-note {
   margin: 10px 4px 0;
 }

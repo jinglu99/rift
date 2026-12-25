@@ -14,7 +14,7 @@ import {
   testSummary,
 } from '@shared/providers';
 import { routes } from '@shared/routes';
-import { categoryDesc } from '@shared/settingsnav';
+import { type AgentSetupAt, categoryDesc } from '@shared/settingsnav';
 import type { ProviderTestResult, ProviderView } from '@shared/types';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -27,6 +27,7 @@ import {
   Problem,
   SettingPage,
 } from '@/components/setting-page';
+import { AgentAccounts } from '@/components/settings/agent-accounts';
 import { settingsHref } from '@/components/settings/at';
 import { Pick } from '@/components/settings/pick';
 import { RoutePick } from '@/components/settings/route-pick';
@@ -45,11 +46,16 @@ export function useDeviceNamer() {
       : '另一台设备';
 }
 
-export function ProvidersPage() {
+// ProvidersPage is where models come from: the agents' own accounts on each device, then the providers the user added.
+export function ProvidersPage(props: {
+  // An agent the user came to install or sign in.
+  setup?: AgentSetupAt;
+}) {
   const all = useProviderView();
   return (
     <SettingPage title="模型供应商">
       <Note>{categoryDesc('providers', 'phone')}</Note>
+      <AgentAccounts setup={props.setup} />
       <Note>
         手机上可以查看、修改和测试，添加供应商和填写密钥请在电脑上操作。
       </Note>
@@ -57,7 +63,7 @@ export function ProvidersPage() {
       {!all.synced && <Note>暂时连不上服务端，显示的是上次同步的内容。</Note>}
       <Problem>{all.error}</Problem>
       {!all.list && !all.error && <Note>正在读取…</Note>}
-      {all.list?.length === 0 && <Note>还没有模型供应商。</Note>}
+      {all.list?.length === 0 && <Note>还没有添加模型供应商。</Note>}
       {all.list?.map((v) => (
         <Card
           key={v.provider.id}

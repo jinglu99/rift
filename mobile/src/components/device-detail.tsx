@@ -17,7 +17,6 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { IconButton } from '@/components/icon-button';
 import { Entry, Group, Note } from '@/components/setting-page';
-import { AgentSetup } from '@/components/settings/agent-setup';
 import { settingsHref } from '@/components/settings/at';
 import { PagesForMe } from '@/components/settings/opened-pages';
 import {
@@ -38,14 +37,8 @@ import { useNow } from '@/rift/use-now';
 import { colors, shadow, space } from '@/theme/tokens';
 import { usePalette } from '@/theme/use-palette';
 
-// DeviceDetail is how one device is doing: its load, its agents and what they are at.
-export function DeviceDetail(props: {
-  id: string;
-  // An agent the user came to install or sign in.
-  setup?: string;
-  need?: 'install' | 'login';
-}) {
-  const { id } = props;
+// DeviceDetail is how one device is doing: its load, its settings and what is running on it.
+export function DeviceDetail({ id }: { id: string }) {
   const c = usePalette();
   const { split } = usePanes();
   const { devices, state, projects, me, deviceName } = useTaskStore();
@@ -189,18 +182,8 @@ export function DeviceDetail(props: {
                 />
               ))}
             </Group>
-            <Group title="Agent">
-              {!agents.length && <Note>没有检查到 Agent</Note>}
-              {agents.map((a) => (
-                <AgentSetup
-                  key={a.kind}
-                  device={id}
-                  a={a}
-                  mine={mine}
-                  start={props.setup === a.kind ? props.need : undefined}
-                />
-              ))}
-              {mine && agents.length > 0 && (
+            {mine && agents.length > 0 && (
+              <Group title="Agent">
                 <Entry
                   label="模型、启动环境、技能和 MCP"
                   onPress={() =>
@@ -213,8 +196,8 @@ export function DeviceDetail(props: {
                     )
                   }
                 />
-              )}
-            </Group>
+              </Group>
+            )}
             {mine && (
               <DeviceSettingsPart
                 key={id}

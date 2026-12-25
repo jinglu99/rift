@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  agentAccounts,
   agentLabel,
+  agentsAwayNote,
   agentStatus,
   ago,
   connectionText,
@@ -247,7 +249,7 @@ describe('device rows', () => {
         agent('claude-code', true, false),
         agent('agy', false, false),
       ]),
-      { text: 'Claude Code 未登录', tone: 'warn' },
+      { text: '空闲', tone: 'on' },
     ],
     [
       'every agent signed out',
@@ -255,7 +257,7 @@ describe('device rows', () => {
         agent('claude-code', true, false),
         agent('agy', true, false),
       ]),
-      { text: 'Agent 都未登录', tone: 'warn' },
+      { text: '空闲', tone: 'on' },
     ],
     [
       'no agent installed',
@@ -264,6 +266,43 @@ describe('device rows', () => {
     ],
   ] as const)('status when %s', (_, d, want) => {
     expect(deviceStatus(d)).toEqual(want);
+  });
+
+  it('lists where each agent can be signed in: the own devices that are online', () => {
+    const at = (
+      id: string,
+      over: Partial<Device>,
+      ...a: Parameters<typeof agent>[]
+    ) =>
+      dev({
+        ...over,
+        info: {
+          ...dev().info,
+          device_id: id,
+          name: id,
+          agents: a.map((x) => agent(...x)),
+        },
+      });
+    const { accounts, away } = agentAccounts([
+      at('box', {}, ['agy', true, false], ['claude-code', true, true]),
+      at('desk', { local: true }, ['claude-code', false, false]),
+      at('old', {}),
+      at('air', { online: false }, ['claude-code', true, true]),
+      at('mei', { mine: false }, ['claude-code', true, true]),
+      at('phone', { kind: 'phone' }, ['claude-code', true, true]),
+    ]);
+    expect(
+      accounts.map((x) => [x.kind, x.on.map(({ d }) => d.info.name)]),
+    ).toEqual([
+      ['claude-code', ['desk', 'box']],
+      ['agy', ['box']],
+    ]);
+    expect(accounts[0].on[1].a.logged_in).toBe(true);
+    expect(away.map((d) => d.info.name)).toEqual(['air']);
+    expect(agentsAwayNote(away)).toBe(
+      'air 不在线，上线后才能看到那里的 Agent 有没有登录。',
+    );
+    expect(agentAccounts([])).toEqual({ accounts: [], away: [] });
   });
 
   it.each([

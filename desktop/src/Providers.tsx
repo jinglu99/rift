@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { KeptNote } from './KeptSettings';
 import { PageHead } from './PageHead';
-import { categoryDesc } from '../../shared/settingsnav';
+import { type AgentSetupAt, categoryDesc } from '../../shared/settingsnav';
+import { AgentAccounts } from './AgentAccounts';
 import { ownDevices } from './AgentSettings';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
@@ -108,7 +109,7 @@ function keyHelp(s: Sharing, away: string) {
 }
 const keptKeyHelp = '还没有登录，密钥只保存在这台电脑上。';
 const keptDesc =
-  '除了设备上登录的 Agent 账号，还可以接入第三方 API 或电脑上的本地模型。还没有登录，供应商和密钥只保存在这台电脑上，登录后可以加入账号。';
+  'Agent 用哪里的模型：这台电脑上登录的 Agent 账号，或者你添加的第三方 API 和电脑上的本地模型。还没有登录 Rift 账号，供应商和密钥只保存在这台电脑上，登录后可以加入账号。';
 
 // webKeyNote is said where a key would be typed: keys are typed in on a device, never in the browser (decision 0110).
 const webKeyNote = '网页版不能填写密钥，请在桌面端填写。';
@@ -345,6 +346,8 @@ export function ProviderCard(props: {
 export function ProvidersSection(props: {
   info: Info | null;
   devices: Device[];
+  // An agent the user came to install or sign in.
+  setup?: AgentSetupAt;
   onOpen: (id: string) => void;
 }) {
   const [list, setList] = useState<ProvidersView | null>(null);
@@ -418,6 +421,8 @@ export function ProvidersSection(props: {
       {!web && list && !keptHere(list) && (
         <KeptNote onAdded={() => void load()} />
       )}
+      <AgentAccounts devices={props.devices} setup={props.setup} />
+      {!!list?.providers.length && <div className="gh">添加的供应商</div>}
       {list?.providers.map((v) => (
         <ProviderCard
           key={v.provider.id}

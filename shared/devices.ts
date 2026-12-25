@@ -1,6 +1,8 @@
+import { AGENT_ENV_KINDS } from './agentenv';
 import { agentName } from './format';
 import type {
   AgentInfo,
+  AgentKind,
   ConnectionPath,
   Device,
   DeviceAddress,
@@ -92,6 +94,34 @@ export function sortDevices(list: Device[]): Device[] {
 export const ownMachines = (list: Device[]): Device[] =>
   sortDevices(list).filter((d) => d.mine !== false && d.kind !== 'phone');
 
+export type AgentAccount = {
+  kind: AgentKind;
+  on: { d: Device; a: AgentInfo }[];
+};
+
+// agentAccounts are the agents of the user's own devices that are online, each with the devices it can be signed in on;
+// away are the devices that cannot be asked now (decision 0201).
+export function agentAccounts(list: Device[]): {
+  accounts: AgentAccount[];
+  away: Device[];
+} {
+  const own = ownMachines(list);
+  const accounts = AGENT_ENV_KINDS.map(({ kind }) => ({
+    kind,
+    on: own.flatMap((d) => {
+      const a = d.online && d.info.agents?.find((x) => x.kind === kind);
+      return a ? [{ d, a }] : [];
+    }),
+  }));
+  return {
+    accounts: accounts.filter((x) => x.on.length > 0),
+    away: own.filter((d) => !d.online),
+  };
+}
+
+export const agentsAwayNote = (away: Device[]) =>
+  `${away.map((d) => d.info.name || d.info.device_id).join('、')} 不在线，上线后才能看到那里的 Agent 有没有登录。`;
+
 // deviceOrder is the devices tasks can be on, in the order of the device list, this one first; known are those the list
 // does not have yet.
 export function deviceOrder(
@@ -123,22 +153,15 @@ export function deviceCounts(list: Device[]): {
   };
 }
 
-export type DeviceStatus = { text: string; tone: 'on' | 'off' | 'warn' };
+export type DeviceStatus = { text: string; tone: 'on' | 'off' };
 
-// The one thing worth knowing about a device at a glance, shown at the end of its row.
+// The one thing worth knowing about a device at a glance, shown at the end of its row. Whether its agents are signed in
+// is said with the model providers instead (decision 0201).
 export function deviceStatus(d: Device): DeviceStatus {
   if (!d.online) return { text: '离线', tone: 'off' };
   const n = d.info.load.running_tasks;
   if (n > 0) return { text: `${n} 个任务运行中`, tone: 'on' };
   if (d.kind === 'phone') return { text: '在线', tone: 'on' };
-  const installed = (d.info.agents ?? []).filter((a) => a.installed);
-  if (installed.length > 0 && !installed.some((a) => a.logged_in)) {
-    const text =
-      installed.length === 1
-        ? `${agentLabel(installed[0])} 未登录`
-        : 'Agent 都未登录';
-    return { text, tone: 'warn' };
-  }
   return { text: '空闲', tone: 'on' };
 }
 

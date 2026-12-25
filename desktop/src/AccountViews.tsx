@@ -526,7 +526,7 @@ function SharePanel({ device, me }: { device: AccountDevice; me: Account }) {
   return (
     <div className="gr stack" aria-label={`分享 ${device.name}`}>
       <div className="meta">
-        被分享的人可以在这台{kindLabel(device.kind)}上、用上面已登录的 Agent
+        被分享的人可以在这台{kindLabel(device.kind)}上、用它登录好的 Agent
         跑任务，只能用下面给他的目录；审批由他自己做。撤销后他正在跑的任务会被中断。
       </div>
       {shares?.length === 0 && <div className="meta">还没有分享给任何人。</div>}
