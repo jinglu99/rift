@@ -54,6 +54,19 @@ func TestHubTools(t *testing.T) {
 	}
 }
 
+// An agent only knows the names the tools tell it, so those must be the ones riftd takes.
+func TestToolsNameTheAgentsAsRiftdDoes(t *testing.T) {
+	b, err := json.Marshal(hubTools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []protocol.AgentKind{protocol.AgentClaudeCode, protocol.AgentAntigravity} {
+		if n := strings.Count(string(b), string(k)); n < 2 {
+			t.Errorf("the tools name %q %d times, want it where work is given away and where the default is set", k, n)
+		}
+	}
+}
+
 func TestHubActionOf(t *testing.T) {
 	for tool, want := range map[string]protocol.HubAction{"mcp__rift__start_task": protocol.HubStart, "start_task": "", "mcp__other__start_task": "", "mcp__rift__save_memory": "", "Bash": ""} {
 		if got := HubActionOf(tool); got != want {

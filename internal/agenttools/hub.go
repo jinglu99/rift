@@ -43,6 +43,8 @@ func HubActionOf(tool string) protocol.HubAction {
 	return hubActions[name]
 }
 
+var agentNames = []string{string(protocol.AgentClaudeCode), string(protocol.AgentAntigravity)}
+
 var taskID = text("The task's id, such as t_1a2b, as list_tasks shows it")
 
 var hubTools = []map[string]any{
@@ -59,7 +61,7 @@ var hubTools = []map[string]any{
 			"project": text("The project to work in, by name or path; without it, the project of this task"),
 			"branch":  text("Name of a new branch: the agent then works in a worktree of its own, so tasks that change files do not get in each other's way"),
 			"base":    text("The branch the new one starts from, such as origin/dev; without it, what the project has checked out"),
-			"agent":   text("claude_code or antigravity; without it, the same agent as you"),
+			"agent":   map[string]any{"type": "string", "enum": agentNames, "description": "claude-code is Claude Code, agy is Antigravity; without it, the usual one"},
 			"model":   text("Only when the user asked for a certain model"),
 		}, "text"),
 	tool(MessageTaskName, "Write to another task: something to add to its work, or something it should know. It sees the message once its current turn ends, marked as coming from this task. "+
@@ -81,7 +83,7 @@ var hubTools = []map[string]any{
 			"style":       map[string]any{"type": "string", "enum": []string{string(protocol.StyleQuiet), string(protocol.StyleSteady), string(protocol.StyleClose)}, "description": "quiet: settle what is ordinary, sum up once a day; steady: tell of each batch, ask when unsure; close: ask before handing out work or merging"},
 			"talk":        text("How to write to the user"),
 			"batch":       text("How much to gather before checking and merging it at once"),
-			"worker":      text("Which agent work goes to when nobody said: claude_code or antigravity"),
+			"worker":      map[string]any{"type": "string", "enum": agentNames, "description": "Which agent work goes to when nobody said"},
 			"hands":       map[string]any{"type": "integer", "description": "How many tasks at work at a time, 1 to 8"},
 			"quiet":       text("When only what is major may disturb the user, as 22:00-09:00; empty ends it"),
 			"add_wish":    text("One thing the user wants from now on, in the user's words"),
