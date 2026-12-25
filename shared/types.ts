@@ -42,6 +42,7 @@ export type EventType =
   | 'thinking'
   | 'forked'
   | 'rewound'
+  | 'answer'
   | 'notice'
   | 'memory_saved'
   | 'legacy_memory';
@@ -678,16 +679,23 @@ export type Task = {
   worktree_base?: string;
   // The repositories with a worktree in workdir when worktree_of is a project group (decision 0138).
   worktree_repos?: TaskRepo[];
-  // The task whose agent started this one, and what the task is for (plan agent-hub).
+  // The task whose agent started this one, and what the task is for (decision 0204).
   parent_task_id?: string;
   role?: TaskRole;
   // The category a boss looks after.
   category_id?: string;
 };
 
-export type TaskRole = 'boss';
+export type TaskRole = 'boss' | 'boss_chat';
 
-export type MessageKind = 'note' | 'done' | 'failed' | 'stopped' | 'gone';
+export type MessageKind =
+  | 'note'
+  | 'done'
+  | 'failed'
+  | 'stopped'
+  | 'gone'
+  | 'answer'
+  | 'agreed';
 
 // The task a message comes from, on messages the user did not write.
 export type MessageFrom = {
@@ -712,7 +720,9 @@ export type HubAction =
   | 'message'
   | 'stop'
   | 'status'
-  | 'ways';
+  | 'ways'
+  | 'ask'
+  | 'hand_over';
 
 // A call of a tool with which an agent sees and reaches other tasks.
 export type AgentHubRequest = {
@@ -847,6 +857,8 @@ export type Event = {
   memory?: MemoryNote;
   // user_message the user did not write: the tasks it comes from.
   from?: MessageFrom[];
+  // On answer events.
+  question?: string;
 };
 
 export type AttachmentKind = 'image' | 'file';

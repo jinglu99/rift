@@ -78,7 +78,7 @@ type Task struct {
 	// BackgroundRunning is how many commands and sub-agents run in the background, also after a turn ended; Status
 	// does not follow it (decision 0162). It is not stored: they end with the agent's process.
 	BackgroundRunning int `json:"background_running,omitempty"`
-	// ParentTaskID is the task whose agent started this one; Role is what the task is for (plan agent-hub).
+	// ParentTaskID is the task whose agent started this one; Role is what the task is for (decision 0204).
 	ParentTaskID string   `json:"parent_task_id,omitempty"`
 	Role         TaskRole `json:"role,omitempty"`
 	// CategoryID is the category a boss looks after; empty for any other task, whose project says it.
@@ -137,6 +137,8 @@ const (
 	EventForked EventType = "forked"
 	// EventRewound records a rewind to the user_message Rewind.ToSeq; Text is that message's text.
 	EventRewound EventType = "rewound"
+	// EventAnswer is another task's own answer, From it, to the user's Question in this conversation.
+	EventAnswer EventType = "answer"
 	// EventNotice is a line riftd adds to the task's log for the user, such as a skill that could not be loaded; Text says it.
 	EventNotice EventType = "notice"
 	// EventMemory: the agent changed what it remembers.
@@ -229,6 +231,8 @@ type Event struct {
 	Memory *MemoryNote `json:"memory,omitempty"`
 	// From is set on a user_message the user did not write: the tasks it comes from.
 	From []MessageFrom `json:"from,omitempty"`
+	// Question is set on answer events.
+	Question string `json:"question,omitempty"`
 	// Carried marks an event from before the latest page that came with it because it still holds: the queue, and what
 	// started each run still in the background (decision 0176). It is never stored.
 	Carried bool `json:"carried,omitempty"`

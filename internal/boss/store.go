@@ -1,5 +1,5 @@
 // Package boss keeps the categories of the user's business on this device and how the boss of each works, and says it
-// in words to the boss (plan agent-hub).
+// in words to the boss (decision 0204).
 package boss
 
 import (

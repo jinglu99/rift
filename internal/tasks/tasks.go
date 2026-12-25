@@ -250,6 +250,9 @@ type task struct {
 	wakes int
 	// byOthers is set while the turn is about something the user did not write.
 	byOthers bool
+	// said is what the user last wrote here; heard what others answered them here that the agent does not know of yet.
+	said  string
+	heard []string
 	// stale has the agent start anew at the next message, to be told how it works now.
 	stale bool
 	// apiOK is set once the user let the agent call riftd's own interface for the rest of the task; only in memory too.
@@ -1092,7 +1095,7 @@ func (m *Manager) specOf(t *task, resume bool) agent.SessionSpec {
 	if t.t.AgentDeviceID == "" {
 		spec.ToolsConfig = m.toolsConfig(t)
 	}
-	if t.kin.role == protocol.RoleBoss {
+	if t.kin.bossy() {
 		spec.DisallowedTools = bossNever
 	}
 	return spec
@@ -1301,7 +1304,10 @@ func (m *Manager) send(ctx context.Context, t *task, text string, refs []protoco
 	if t.idle != nil {
 		t.idle.Stop()
 	}
-	t.turnErr, t.byOthers = "", len(from) > 0
+	t.turnErr, t.byOthers = "", !byUser(from)
+	if len(from) == 0 {
+		t.said = text
+	}
 	atts, err := m.agentAttachments(ctx, t.t.ID, refs)
 	if err != nil {
 		return err
@@ -1317,7 +1323,7 @@ func (m *Manager) send(ctx context.Context, t *task, text string, refs []protoco
 	if err := m.setStatus(ctx, t, protocol.TaskRunning, ""); err != nil {
 		return err
 	}
-	if err := t.sess.Send(ctx, agent.UserInput{ID: ev.AgentMsgID, Text: text, Attachments: atts}); err != nil {
+	if err := t.sess.Send(ctx, agent.UserInput{ID: ev.AgentMsgID, Text: t.withHeard(text), Attachments: atts}); err != nil {
 		// A process that exited before this write reports its exit through the pump, which ends the turn;
 		// failing the send too would make the outcome depend on which happened first.
 		if !errors.Is(err, agent.ErrClosed) {
@@ -1555,7 +1561,7 @@ func (m *Manager) decide(t *task, tool string, input map[string]any) (policy.Out
 	if req, ok := agenttools.HubRequestOf(tool, input); ok {
 		return m.decideHub(t, req), ""
 	}
-	if t.kin.role == protocol.RoleBoss {
+	if t.kin.bossy() {
 		return m.decideBoss(t, tool, input)
 	}
 	mode := t.t.PermissionMode
@@ -1908,7 +1914,7 @@ func (m *Manager) SetPermissionMode(ctx context.Context, id string, mode protoco
 		return protocol.Task{}, err
 	}
 	defer t.mu.Unlock()
-	if t.kin.role == protocol.RoleBoss {
+	if t.kin.bossy() {
 		return protocol.Task{}, &UserError{"总管没有权限档位，它怎么做事在总管的设置里改"}
 	}
 	t.t.PermissionMode = mode

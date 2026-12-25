@@ -40,6 +40,10 @@ func (s Services) mountCategories(mux *http.ServeMux) {
 			categoryReply(w, t, err)
 		}
 	}))
+	mux.Handle("POST /v1/categories/{id}/chats", ownerGuard(categoriesOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
+		t, err := s.Tasks.StartBossChat(r.Context(), r.PathValue("id"))
+		categoryReply(w, t, err)
+	}))
 }
 
 func categoryReply(w http.ResponseWriter, v any, err error) {

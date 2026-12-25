@@ -311,7 +311,7 @@ func (m *Manager) memoryReach(t *task) func(context.Context) (memory.Reach, stri
 			c, _ = m.opt.Bosses.Get(id)
 			r.Category, name = memory.CategoryScope(id), c.Name
 		}
-		if me.role != protocol.RoleBoss {
+		if !me.bossy() {
 			r.Project, err = m.memoryScope(ctx, dir)
 			return r, name, err
 		}

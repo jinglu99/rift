@@ -3,8 +3,11 @@ package protocol
 // TaskRole says what a task is for; empty is an ordinary one.
 type TaskRole string
 
-// RoleBoss is a task that hands work to others, sees to what they need and tells the user how it goes (plan agent-hub).
+// RoleBoss is a task that hands work to others, sees to what they need and tells the user how it goes (decision 0204).
 const RoleBoss TaskRole = "boss"
+
+// RoleBossChat is a conversation of the user with a boss about one thing, beside the boss's own.
+const RoleBossChat TaskRole = "boss_chat"
 
 // MessageKind is why one task writes to another.
 type MessageKind string
@@ -17,6 +20,10 @@ const (
 	MessageFailed  MessageKind = "failed"
 	MessageStopped MessageKind = "stopped"
 	MessageGone    MessageKind = "gone"
+	// MessageAnswer is a task's own answer to the user, on an answer event.
+	MessageAnswer MessageKind = "answer"
+	// MessageAgreed is what the user settled with a boss in a conversation beside its own, and confirmed.
+	MessageAgreed MessageKind = "agreed"
 )
 
 // MessageFrom is the task a message comes from, on messages the user did not write.
@@ -49,6 +56,9 @@ const (
 	HubStatus  HubAction = "status"
 	// HubWays reads or changes how the calling boss works.
 	HubWays HubAction = "ways"
+	// HubAsk has another task answer the user; HubHandOver gives a boss what was settled beside its conversation.
+	HubAsk      HubAction = "ask"
+	HubHandOver HubAction = "hand_over"
 )
 
 // AgentHubRequest is a call of such a tool (POST /v1/agent/hub); which fields apply depends on Action.

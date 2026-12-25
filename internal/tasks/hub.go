@@ -46,7 +46,7 @@ type kin struct {
 func kinOf(t protocol.Task) kin {
 	k := kin{parent: t.ParentTaskID, role: t.Role, owner: t.CreatedBy == "", category: t.CategoryID}
 	switch {
-	case t.Chat || t.Role == protocol.RoleBoss:
+	case t.Chat || t.Role != "":
 	case t.WorktreeOf != "":
 		k.place = t.WorktreeOf
 	default:
@@ -54,6 +54,9 @@ func kinOf(t protocol.Task) kin {
 	}
 	return k
 }
+
+// bossy is whether the task is a boss speaking, in its own conversation or beside it.
+func (k kin) bossy() bool { return k.role == protocol.RoleBoss || k.role == protocol.RoleBossChat }
 
 // know keeps t's kin for others to look up.
 func (m *Manager) know(t *task) {
@@ -94,12 +97,15 @@ func (m *Manager) mayStart(k kin) bool {
 // hubToolsOf are the tools to reach other tasks that t's agent is given. For now only a boss and those it works with
 // get them. Caller holds t.mu or owns t.
 func (m *Manager) hubToolsOf(t *task) string {
-	if !m.ownAgent(t) || t.kin.role != protocol.RoleBoss && t.kin.parent == "" {
+	if !m.ownAgent(t) || !t.kin.bossy() && t.kin.parent == "" {
 		return ""
+	}
+	if t.kin.role == protocol.RoleBossChat {
+		return strings.Join([]string{agenttools.ListTasksName, agenttools.ReadTaskName, agenttools.AskTaskName, agenttools.HandOverName, agenttools.ChangeWaysName}, ",")
 	}
 	names := []string{agenttools.ListTasksName, agenttools.ReadTaskName, agenttools.MessageTaskName, agenttools.UpdateStatusName}
 	if t.kin.role == protocol.RoleBoss {
-		names = append(names, agenttools.ChangeWaysName)
+		names = append(names, agenttools.ChangeWaysName, agenttools.AskTaskName)
 	}
 	if m.mayStart(t.kin) {
 		names = append(names, agenttools.StartTaskName, agenttools.StopTaskName)
@@ -115,7 +121,7 @@ func (m *Manager) decideHub(t *task, req protocol.AgentHubRequest) policy.Outcom
 	}
 	isBoss := t.kin.role == protocol.RoleBoss
 	switch req.Action {
-	case protocol.HubList, protocol.HubRead, protocol.HubStatus:
+	case protocol.HubList, protocol.HubRead, protocol.HubStatus, protocol.HubAsk:
 		return policy.Allow
 	case protocol.HubWays:
 		// Refused below, whatever the user would say: nobody but the user brings this up.
@@ -162,6 +168,9 @@ func hubKey(req protocol.AgentHubRequest) string {
 		return string(req.Action) + " " + req.TaskID
 	case protocol.HubWays:
 		return string(req.Action) + " " + waysKey(req.Ways)
+	case protocol.HubHandOver:
+		// The yes is for these very words.
+		return string(req.Action) + " " + req.Text
 	}
 	return string(req.Action)
 }
@@ -203,7 +212,10 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 		// One yes is for one new task, or for stopping once.
 		delete(t.hubOK, hubKey(req))
 	}
-	from, me, byOthers := t.t, t.kin, t.byOthers
+	from, me, byOthers, said := t.t, t.kin, t.byOthers, ""
+	if me.role == protocol.RoleBoss && !byOthers {
+		said = t.said
+	}
 	t.mu.Unlock()
 	switch req.Action {
 	case protocol.HubList:
@@ -211,9 +223,13 @@ func (m *Manager) AgentHub(ctx context.Context, token string, req protocol.Agent
 	case protocol.HubRead:
 		return m.hubRead(ctx, me, req.TaskID)
 	case protocol.HubStart:
-		return m.hubStart(ctx, from, me, req)
+		return m.hubStart(ctx, from, me, said, req)
 	case protocol.HubMessage:
-		return m.hubWrite(ctx, from, me, req)
+		return m.hubWrite(ctx, from, me, said, req)
+	case protocol.HubAsk:
+		return m.hubAsk(ctx, from, me, req)
+	case protocol.HubHandOver:
+		return m.hubHandOver(ctx, from, req)
 	case protocol.HubStop:
 		return m.hubStop(ctx, from, me, req.TaskID)
 	case protocol.HubStatus:
@@ -440,6 +456,14 @@ func (m *Manager) findProject(want string, list []protocol.Project) (string, err
 	return "", &UserError{"有几个项目都叫这个名字，请写路径：" + strings.Join(found, "、")}
 }
 
+// theirWords goes after the work a boss gives away: first what is to be done, by which the task is named.
+func theirWords(said string) string {
+	if said == "" {
+		return ""
+	}
+	return "\n\n## 用户的原话\n" + clipped(said, reportLen)
+}
+
 func known(names []string) string {
 	if len(names) == 0 {
 		return "现在没有归你管的项目，请用户说明哪些项目归你管"
@@ -447,7 +471,7 @@ func known(names []string) string {
 	return "现有：" + strings.Join(names, "、")
 }
 
-func (m *Manager) hubStart(ctx context.Context, from protocol.Task, me kin, req protocol.AgentHubRequest) (string, error) {
+func (m *Manager) hubStart(ctx context.Context, from protocol.Task, me kin, said string, req protocol.AgentHubRequest) (string, error) {
 	if !m.mayStart(me) {
 		return "", &UserError{"你是被派来做这件事的，不能再派给别人。需要帮手时告诉派你来的任务"}
 	}
@@ -490,7 +514,7 @@ func (m *Manager) hubStart(ctx context.Context, from protocol.Task, me kin, req 
 		return "", &UserError{fmt.Sprintf("你派出的任务已经有 %d 个在做，最多同时 %d 个。等有的做完再派", busy, limit)}
 	}
 	cr := protocol.CreateTaskRequest{Workdir: dir, Agent: req.Agent, PermissionMode: from.PermissionMode, Model: req.Model, ClientMsgID: "hub_" + randHex(12),
-		Prompt: text + "\n\n（这件事由 Rift 里的任务「" + from.Title + "」派给你。做完后直接写出结论，Rift 会转告它；做的过程中用 update_status 说明进展。）"}
+		Prompt: text + theirWords(said) + "\n\n（这件事由 Rift 里的任务「" + from.Title + "」派给你。做完后直接写出结论，Rift 会转告它；做的过程中用 update_status 说明进展。）"}
 	if cr.Agent == "" || cr.Agent == from.Agent {
 		cr.Agent, cr.ProviderID, cr.Effort = from.Agent, from.ProviderID, from.Effort
 		if cr.Model == "" {
@@ -526,7 +550,7 @@ func (m *Manager) hands(ctx context.Context, id string, me kin) (int, error) {
 	return n, nil
 }
 
-func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, me kin, req protocol.AgentHubRequest) (string, error) {
+func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, me kin, said string, req protocol.AgentHubRequest) (string, error) {
 	text := strings.TrimSpace(req.Text)
 	switch {
 	case text == "":
@@ -552,7 +576,7 @@ func (m *Manager) hubWrite(ctx context.Context, from protocol.Task, me kin, req 
 			return "", err
 		}
 	}
-	body := fmt.Sprintf("【来自 Rift 里的任务「%s」（%s），不是用户直接说的】\n\n%s", from.Title, from.ID, text)
+	body := fmt.Sprintf("【来自 Rift 里的任务「%s」（%s），不是用户直接说的】\n\n%s", from.Title, from.ID, quoted(said, text))
 	if _, err := m.opt.Store.EnqueueFrom(ctx, o.t.ID, "q_"+randHex(8), body, []protocol.MessageFrom{{TaskID: from.ID, Title: from.Title, Kind: protocol.MessageNote}}); err != nil {
 		return "", err
 	}

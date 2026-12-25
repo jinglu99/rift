@@ -37,7 +37,7 @@ var bossNever = []string{"Bash", "BashOutput", "KillShell", "Write", "Edit", "Mu
 
 // categoryOf is the category a task belongs to; empty when it is in none.
 func (m *Manager) categoryOf(k kin) string {
-	if k.role == protocol.RoleBoss {
+	if k.bossy() {
 		return k.category
 	}
 	if m.opt.Bosses == nil {
@@ -134,12 +134,15 @@ func (m *Manager) StartBoss(ctx context.Context, category string, fresh bool) (p
 
 // guide is what t's agent is told about its place among the others; empty for most tasks. Caller holds t.mu or owns t.
 func (m *Manager) guide(t *task) string {
-	if t.kin.role != protocol.RoleBoss || m.opt.Bosses == nil {
+	if !t.kin.bossy() || m.opt.Bosses == nil {
 		return ""
 	}
 	c, ok := m.opt.Bosses.Get(t.kin.category)
 	if !ok {
 		return ""
+	}
+	if t.kin.role == protocol.RoleBossChat {
+		return boss.ChatGuide(c)
 	}
 	var unsorted []string
 	for _, p := range m.opt.Workdirs.Projects() {

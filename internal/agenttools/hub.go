@@ -23,6 +23,8 @@ const (
 	StopTaskName     = "stop_task"
 	UpdateStatusName = "update_status"
 	ChangeWaysName   = "change_my_ways"
+	AskTaskName      = "ask_task"
+	HandOverName     = "hand_over"
 )
 
 // Hub sends one call of such a tool to riftd and returns the text for the agent.
@@ -31,7 +33,7 @@ type Hub func(ctx context.Context, req protocol.AgentHubRequest) (string, error)
 var hubActions = map[string]protocol.HubAction{
 	ListTasksName: protocol.HubList, ReadTaskName: protocol.HubRead, StartTaskName: protocol.HubStart,
 	MessageTaskName: protocol.HubMessage, StopTaskName: protocol.HubStop, UpdateStatusName: protocol.HubStatus,
-	ChangeWaysName: protocol.HubWays,
+	ChangeWaysName: protocol.HubWays, AskTaskName: protocol.HubAsk, HandOverName: protocol.HubHandOver,
 }
 
 // HubActionOf is the action of a tool named as agents know it, mcp__rift__start_task; empty for any other tool.
@@ -67,6 +69,12 @@ var hubTools = []map[string]any{
 	tool(MessageTaskName, "Write to another task: something to add to its work, or something it should know. It sees the message once its current turn ends, marked as coming from this task. "+
 		"Pass on what the user said in their own words.",
 		map[string]any{"task_id": taskID, "text": text("The message")}, "task_id", "text"),
+	tool(AskTaskName, "Have the task that did something answer the user's question about it. The user reads its answer here as it is, so do not retell it. "+
+		"Use this instead of explaining from what you have read.",
+		map[string]any{"task_id": taskID, "text": text("The question, in the user's words")}, "task_id", "text"),
+	tool(HandOverName, "Give your main conversation what you and the user settled here, to be arranged. The user confirms the text with a click, so write exactly what holds: "+
+		"for each point what is to be done and where it goes (to do next, not for now, to a task at work, how you work).",
+		map[string]any{"text": text("What was settled")}, "text"),
 	tool(StopTaskName, "Stop the current turn of another task. Its conversation and files stay.", map[string]any{"task_id": taskID}, "task_id"),
 	tool(UpdateStatusName, "Say how your own work stands, for the user and for other agents. Call it when you start, change course and finish, not at every step. "+
 		"Write one or two plain sentences someone who does not read code understands; what you leave out stays as it is.",
