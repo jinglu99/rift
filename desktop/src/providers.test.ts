@@ -197,6 +197,9 @@ describe('who can use a provider', () => {
     expect(sharingNote('private', 'api_anthropic', 'gpu-box')).toBe(
       '只有 gpu-box 能用；密钥不同步到其他设备',
     );
+    expect(sharingNote('private', 'local_model', '这台电脑')).toBe(
+      '只有这台电脑能用',
+    );
     expect(sharingNote('relay', 'local_model', 'gpu-box')).toBe(
       '你的电脑和服务器都能用，其他设备经 gpu-box 转发',
     );

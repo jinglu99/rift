@@ -38,6 +38,7 @@ import {
   sharingLabel,
   sharingNote,
   sharingShown,
+  sharingUse,
   shownFetch,
   startFetch,
   type ModelFetch,
@@ -1051,7 +1052,7 @@ function ProviderEditor(props: {
               />
             </div>
             <div className="pv-help">
-              {sharingNote(f.sharing, f.kind, homeName)}。
+              {sharingUse(f.sharing, homeName)}。
               {perDevice(f.sharing) &&
                 (editing && perDevice(editing.provider.sharing)
                   ? '在供应商列表里逐台设置。'

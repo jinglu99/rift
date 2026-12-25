@@ -332,27 +332,38 @@ export const canShare = (kind: ProviderKind, url: string) =>
 
 export const noShareNote = '服务地址是本机地址，其他设备连不上';
 
-// sharingNote says who can use a provider and where its key goes; home names the device it was set up on.
-export function sharingNote(
+// spaced sets a name into a sentence: a space only next to Latin letters and digits.
+const spaced = (name: string) =>
+  `${/^[\x21-\x7e]/.test(name) ? ' ' : ''}${name}${/[\x21-\x7e]$/.test(name) ? ' ' : ''}`;
+
+// sharingUse says who can use a provider; home names the device it was set up on.
+export function sharingUse(s: Sharing | undefined, home: string): string {
+  return {
+    private: `只有${spaced(home)}能用`,
+    shared: '你的电脑和服务器都能用，各自直接连接',
+    relay: `你的电脑和服务器都能用，其他设备经${spaced(home)}转发`,
+    custom: '逐台选择怎么用，以后新加入的设备不使用',
+    '': '逐台选择怎么用',
+  }[s ?? ''];
+}
+
+const sharingKey: Record<Sharing, string> = {
+  private: '密钥不同步到其他设备',
+  shared: '密钥会同步过去',
+  relay: '密钥不同步到其他设备',
+  custom: '密钥同步到选了本机直连的设备',
+  '': '密钥会同步到你的电脑和服务器',
+};
+
+// sharingNote adds where the key goes; a local model has none.
+export const sharingNote = (
   s: Sharing | undefined,
   kind: ProviderKind,
   home: string,
-): string {
-  const [use, key] = {
-    private: [`只有 ${home} 能用`, '密钥不同步到其他设备'],
-    shared: ['你的电脑和服务器都能用，各自直接连接', '密钥会同步过去'],
-    relay: [
-      `你的电脑和服务器都能用，其他设备经 ${home} 转发`,
-      '密钥不同步到其他设备',
-    ],
-    custom: [
-      '逐台选择怎么用，以后新加入的设备不使用',
-      '密钥同步到选了本机直连的设备',
-    ],
-    '': ['逐台选择怎么用', '密钥会同步到你的电脑和服务器'],
-  }[s ?? ''];
-  return kind === 'local_model' ? use : `${use}；${key}`;
-}
+): string =>
+  kind === 'local_model'
+    ? sharingUse(s, home)
+    : `${sharingUse(s, home)}；${sharingKey[s ?? '']}`;
 
 // forwards: other devices may go through v's home, which can still refuse to.
 export const forwards = (v: ProviderView) =>

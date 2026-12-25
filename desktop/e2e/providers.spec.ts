@@ -101,7 +101,7 @@ test('add a model provider with fetched models and a test, then run a new task o
   await expect(who.getByRole('radio', { name: '私有' })).toBeChecked();
   await expect(who.getByRole('radio', { name: '共享' })).toBeDisabled();
   await expect(saved).toContainText(
-    '只有 desk（本机） 能用；密钥不同步到其他设备 · 这台已有密钥',
+    '只有 desk（本机）能用；密钥不同步到其他设备 · 这台已有密钥',
   );
   await expect(saved.getByLabel('desk（本机） 怎么使用')).toHaveCount(0);
   // The card tests the first model with the saved key; the result is only shown.
@@ -243,7 +243,7 @@ test('a provider is opened to another device, shared, and kept from it again', a
     await expect(who.getByRole('radio', { name })).toBeChecked();
   };
   await choose('转发');
-  await expect(card).toContainText('其他设备经 desk（本机） 转发');
+  await expect(card).toContainText('其他设备经 desk（本机）转发');
   expect(await onBox()).toBe('via key=false ready=true');
 
   // Switching to 自定义 keeps box going through desk until it is told otherwise.
