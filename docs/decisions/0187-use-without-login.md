@@ -1,6 +1,6 @@
 # 0187 不登录也能在本机使用；供应商和模型偏好先存本机，登录后由用户决定是否加入账号
 
-> 日期：2026-12-25 ｜ 状态：生效 ｜ 级别：重要（负责人确认 2026-12-25）｜ 来源：负责人提问；修改 [accounts-and-devices.md](../design/accounts-and-devices.md) 第 7 节
+> 日期：2026-12-25 ｜ 状态：生效（加入账号后供应商默认私有，密钥不再同步到其他设备，见 [0200](0200-who-can-use-a-provider.md)） ｜ 级别：重要（负责人确认 2026-12-25）｜ 来源：负责人提问；修改 [accounts-and-devices.md](../design/accounts-and-devices.md) 第 7 节
 
 ## 背景
 

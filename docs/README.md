@@ -69,7 +69,7 @@
 | [device-settings.md](plans/device-settings.md) | 在设备页修改其他设备的设置、连接拓扑；远程更新为第二步（第一步已完成，远程更新没做，决策 0111） |
 | [device-addresses.md](plans/device-addresses.md) | 设备信息和拓扑图展示 IP 地址：设备上报自己的地址，网卡地址只给设备主人看，直连时标出对端地址（已完成，决策 0121） |
 | [provider-proxy-and-key-sync.md](plans/provider-proxy-and-key-sync.md) | 模型供应商：转发模型请求、自动同步密钥、网页版与桌面端一致（已完成，决策 0107、0108、0110） |
-| [provider-remote-setup.md](plans/provider-remote-setup.md) | 在一台电脑上给其他设备添加模型供应商，获取模型和测试由目标设备执行（草稿，待确认） |
+| [provider-remote-setup.md](plans/provider-remote-setup.md) | 在一台电脑上给其他设备添加模型供应商，获取模型和测试由目标设备执行；选择谁能用（PR-1 至 PR-7 已开发，PR-8 至 PR-10 未开始） |
 | [agent-extensions.md](plans/agent-extensions.md) | 技能和 MCP：Agent 默认只加载 Rift 为设备配置的，扫描本机各 Agent 全局装的一键导入，可从其他设备复制（已完成开发，待合入） |
 | [session-management.md](plans/session-management.md) | 会话管理：删除、置顶、换分组和排序，同一个项目跨设备放在一起，设置里批量管理（已完成，决策 0129、0130） |
 | [desktop-recent-and-waiting.md](plans/desktop-recent-and-waiting.md) | 桌面端左侧栏：最近会话（含置顶）和可以直接批准的操作卡片（进行中，决策 0161） |
