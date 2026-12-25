@@ -211,6 +211,12 @@ func final(err error) bool {
 }
 
 func (c *Controller) call(ctx context.Context, req Request) error {
+	_, err := c.ask(ctx, req)
+	return err
+}
+
+func (c *Controller) ask(ctx context.Context, req Request) (Response, error) {
+	var none Response
 	req.Op = OpCall
 	req.RunID = c.runID
 	req.CallID = "call_" + randHex(8)
@@ -219,26 +225,26 @@ func (c *Controller) call(ctx context.Context, req Request) error {
 		resp, err := c.rpc(ctx, req)
 		if err == nil {
 			if resp.OK {
-				return nil
+				return resp, nil
 			}
 			if resp.Refused {
-				return &agent.RefusedError{Msg: resp.Error}
+				return none, &agent.RefusedError{Msg: resp.Error}
 			}
 			if resp.Error != "" {
-				return errors.New(resp.Error)
+				return none, errors.New(resp.Error)
 			}
-			return errors.New("远端 Agent 执行控制命令失败")
+			return none, errors.New("远端 Agent 执行控制命令失败")
 		}
 		lastErr = err
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return none, ctx.Err()
 		}
 		if final(err) {
-			return err
+			return none, err
 		}
 		time.Sleep(150 * time.Millisecond)
 	}
-	return lastErr
+	return none, lastErr
 }
 
 // Send lists attachments by path: they stay on this device, and the agent's file tools read them here.
@@ -248,6 +254,23 @@ func (c *Controller) Send(ctx context.Context, in agent.UserInput) error {
 
 func (c *Controller) Interrupt(ctx context.Context) error {
 	return c.call(ctx, Request{Method: MethodInterrupt})
+}
+
+// Title has the agent device name the conversation; one from before titles refuses. It ends with the session.
+func (c *Controller) Title(ctx context.Context, content string) (string, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(c.ctx, cancel)()
+	resp, err := c.ask(ctx, Request{Method: MethodTitle, Text: content})
+	switch {
+	case c.ctx.Err() != nil:
+		return "", agent.ErrClosed
+	case err != nil:
+		return "", err
+	case resp.Text == "":
+		return "", agent.ErrNoAnswer
+	}
+	return resp.Text, nil
 }
 
 func (c *Controller) SetModel(ctx context.Context, model string) error {

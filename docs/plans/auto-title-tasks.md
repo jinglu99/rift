@@ -62,7 +62,7 @@
 
 **Files:** `internal/remoteagent/{wire,host,controller}.go` 及测试
 
-**Produces:** `MethodTitle = "title"`，`Response.Text`；`Controller` 实现 `Titler`；托管端不转发 `EventTitle`。
+**Produces:** `MethodTitle = "title"`，`Response.Text`；`Controller` 实现 `Titler`。跨设备目前只能用 Claude Code，不涉及 agy 的推送。
 
 - [ ] 测试：标题经两台设备返回；对方不支持时返回错误、会话照常；别人的会话被拒
 - [ ] 看到失败，实现，通过，提交

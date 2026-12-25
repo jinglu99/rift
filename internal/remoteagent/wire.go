@@ -21,6 +21,8 @@ const (
 	MethodSetEffort         = "set_effort"
 	MethodSetPlanMode       = "set_plan_mode"
 	MethodRespondPermission = "respond_permission"
+	// MethodTitle names the conversation Text is taken from; the answer is in Response.Text, empty for none.
+	MethodTitle = "title"
 )
 
 const (
@@ -71,6 +73,7 @@ type Response struct {
 	NextCursor int64                `json:"next_cursor,omitempty"`
 	Closed     bool                 `json:"closed,omitempty"`
 	Refused    bool                 `json:"refused,omitempty"`
+	Text       string               `json:"text,omitempty"`
 }
 
 // LogEntry is one line in the run's append-only NDJSON eventlog.

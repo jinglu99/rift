@@ -54,10 +54,14 @@ type HostOptions struct {
 	PrepareEnv func(ctx context.Context, kind protocol.AgentKind, dir string) ([]string, error)
 }
 
+// titleTimeout bounds a title whose caller may be gone by now.
+const titleTimeout = time.Minute
+
 type callResult struct {
 	ok      bool
 	errMsg  string
 	refused bool
+	text    string
 }
 
 // callEntry makes call ops idempotent: a retry with the same call_id waits for and reuses the first result.
@@ -517,12 +521,13 @@ func (h *Host) handleCall(w http.ResponseWriter, r *http.Request, p auth.Princip
 		case <-r.Context().Done():
 			return
 		}
-		writeJSONResp(w, http.StatusOK, Response{OK: entry.res.ok, Error: entry.res.errMsg, Refused: entry.res.refused})
+		writeJSONResp(w, http.StatusOK, Response{OK: entry.res.ok, Error: entry.res.errMsg, Refused: entry.res.refused, Text: entry.res.text})
 		return
 	}
 	// The first attempt runs to completion even if A disconnects, so its retry gets the real result.
 	ctx := context.WithoutCancel(r.Context())
 	var err error
+	text := ""
 	switch req.Method {
 	case MethodSend:
 		err = run.sess.Send(ctx, agent.UserInput{Text: req.Text})
@@ -554,10 +559,22 @@ func (h *Host) handleCall(w http.ResponseWriter, r *http.Request, p auth.Princip
 		}
 	case MethodRespondPermission:
 		err = run.sess.Respond(ctx, req.RequestID, req.Decision, req.Message, req.UpdatedInput)
+	case MethodTitle:
+		tl, ok := run.sess.(agent.Titler)
+		if !ok {
+			err = &agent.RefusedError{Msg: "当前引擎不支持起标题"}
+			break
+		}
+		tctx, cancel := context.WithTimeout(ctx, titleTimeout)
+		text, err = tl.Title(tctx, req.Text)
+		cancel()
+		if errors.Is(err, agent.ErrNoAnswer) {
+			err = nil
+		}
 	default:
 		err = fmt.Errorf("不支持的控制方法：%s", req.Method)
 	}
-	res := callResult{ok: err == nil}
+	res := callResult{ok: err == nil, text: text}
 	if err != nil {
 		res.errMsg = err.Error()
 		var refused *agent.RefusedError
@@ -565,7 +582,7 @@ func (h *Host) handleCall(w http.ResponseWriter, r *http.Request, p auth.Princip
 	}
 	entry.res = res
 	close(entry.done)
-	writeJSONResp(w, http.StatusOK, Response{OK: res.ok, Error: res.errMsg, Refused: res.refused})
+	writeJSONResp(w, http.StatusOK, Response{OK: res.ok, Error: res.errMsg, Refused: res.refused, Text: res.text})
 }
 
 func (h *Host) handleReply(w http.ResponseWriter, r *http.Request, p auth.Principal, req Request) {

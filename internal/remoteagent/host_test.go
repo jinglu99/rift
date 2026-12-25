@@ -625,3 +625,58 @@ func TestHostAppliesDeviceStartupEnvAndFailsOnError(t *testing.T) {
 		t.Fatalf("failed host open left %d runs", n)
 	}
 }
+
+func TestRemoteTaskIsTitledByItsAgentDevice(t *testing.T) {
+	p := newPair(t, auth.Principal{UserID: "u_me", Owner: true})
+	task := p.create(t, protocol.PermissionAsk, "[[title 修登录]]")
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		got, err := p.m.Task(context.Background(), task.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Title == "修登录" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("title = %q", got.Title)
+		}
+	}
+	p.wait(t, task.ID, protocol.TaskIdle)
+	run := p.onlyRun(t)
+	if code, resp := p.raw(t, Request{Op: OpCall, RunID: run, CallID: "t1", Method: MethodTitle, Text: "没有标题"}); code != 200 || !resp.OK || resp.Text != "" {
+		t.Fatalf("no title = %d %+v", code, resp)
+	}
+	other := auth.Principal{UserID: "u_other"}
+	p.caller.Store(&other)
+	if code, resp := p.raw(t, Request{Op: OpCall, RunID: run, CallID: "t2", Method: MethodTitle, Text: "[[title 偷看]]"}); code == 200 || resp.Text != "" {
+		t.Fatalf("another user's title = %d %+v", code, resp)
+	}
+}
+
+// An agent device from before titles refuses, and the task keeps the title it has.
+func TestTitleFromAnOldAgentDevice(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req Request
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		switch {
+		case req.Op == OpPoll:
+			<-r.Context().Done()
+		case req.Op == OpCall && req.Method != MethodSend:
+			_ = json.NewEncoder(w).Encode(Response{Error: "不支持的控制方法：" + req.Method})
+		default:
+			_ = json.NewEncoder(w).Encode(Response{OK: true, RunID: req.RunID})
+		}
+	}))
+	defer srv.Close()
+	sess, err := (&Adapter{Client: srv.Client(), Endpoint: srv.URL, Engine: protocol.AgentClaudeCode}).Start(context.Background(), agentSpec(t.TempDir()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sess.Close()
+	if got, err := sess.(agent.Titler).Title(context.Background(), "用户：看下这个"); err == nil || got != "" {
+		t.Fatalf("title = %q %v", got, err)
+	}
+	if err := sess.Send(context.Background(), agent.UserInput{Text: "hi"}); err != nil {
+		t.Fatalf("the session did not go on: %v", err)
+	}
+}
