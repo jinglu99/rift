@@ -17,20 +17,6 @@
       "h": 800,
       "title": "1 小北（工作总管）：说要做什么，它派出去"
     },
-    "talk.dc.html": {
-      "x": 1360,
-      "y": 0,
-      "w": 1280,
-      "h": 800,
-      "title": "1 单独聊：别的事不进来"
-    },
-    "talk-done.dc.html": {
-      "x": 2720,
-      "y": 0,
-      "w": 1280,
-      "h": 800,
-      "title": "1 单独聊：聊完把结论交回"
-    },
     "phone.dc.html": {
       "x": 4080,
       "y": 0,
@@ -38,12 +24,47 @@
       "h": 844,
       "title": "1 手机：小北"
     },
+    "new.dc.html": {
+      "x": 0,
+      "y": -1040,
+      "w": 1280,
+      "h": 800,
+      "title": "0 新建会话：选和谁聊"
+    },
+    "new-agent.dc.html": {
+      "x": 1360,
+      "y": -1040,
+      "w": 1280,
+      "h": 800,
+      "title": "0 新建会话：直接开一个 Agent"
+    },
+    "phone-new.dc.html": {
+      "x": 4080,
+      "y": -1040,
+      "w": 390,
+      "h": 844,
+      "title": "0 手机：新建会话"
+    },
+    "talk.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "1 和小北聊一个话题：别的事不进来"
+    },
+    "talk-done.dc.html": {
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "1 聊完把结论交回"
+    },
     "phone-talk.dc.html": {
       "x": 4550,
       "y": 0,
       "w": 390,
       "h": 844,
-      "title": "1 手机：单独聊完"
+      "title": "1 手机：聊完"
     },
     "cards.dc.html": {
       "x": 0,
@@ -139,9 +160,12 @@
   },
   "order": [
     "Main.dc.html",
+    "phone.dc.html",
+    "new.dc.html",
+    "new-agent.dc.html",
+    "phone-new.dc.html",
     "talk.dc.html",
     "talk-done.dc.html",
-    "phone.dc.html",
     "phone-talk.dc.html",
     "cards.dc.html",
     "cards-open.dc.html",
