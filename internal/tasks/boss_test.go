@@ -58,7 +58,7 @@ func newBossed(t *testing.T) *bossed {
 			t.Fatal(err)
 		}
 	}
-	if b.boss, err = e.m.StartBoss(ctx, "work", false); err != nil {
+	if b.boss, err = e.m.StartBoss(ctx, "work", protocol.StartBossRequest{}); err != nil {
 		t.Fatal(err)
 	}
 	b.send(t, b.boss.ID, "你好")
@@ -91,14 +91,14 @@ func TestBossIsKeptAndNamed(t *testing.T) {
 	if b.boss.Title != "小北" || b.boss.Role != protocol.RoleBoss || b.boss.CategoryID != "work" {
 		t.Fatalf("%+v", b.boss)
 	}
-	again, err := b.m.StartBoss(context.Background(), "work", false)
+	again, err := b.m.StartBoss(context.Background(), "work", protocol.StartBossRequest{})
 	if err != nil || again.ID != b.boss.ID {
 		t.Fatalf("a second one: %v %v", again.ID, err)
 	}
 	if _, err := b.m.SetPermissionMode(context.Background(), b.boss.ID, protocol.PermissionAll); !isUserError(err) {
 		t.Errorf("full access for a boss: %v", err)
 	}
-	if _, err := b.m.StartBoss(context.Background(), "nope", false); !errors.Is(err, boss.ErrNotFound) {
+	if _, err := b.m.StartBoss(context.Background(), "nope", protocol.StartBossRequest{}); !errors.Is(err, boss.ErrNotFound) {
 		t.Errorf("no such category: %v", err)
 	}
 }
@@ -177,12 +177,37 @@ func TestBossesOwnLimitAndStyleHold(t *testing.T) {
 	}
 }
 
+func TestWorkGoesOutWithTheModeTheUserChose(t *testing.T) {
+	b := newBossed(t)
+	give := func(want protocol.PermissionMode, n int) {
+		t.Helper()
+		b.must(t, b.boss.ID, protocol.AgentHubRequest{Action: protocol.HubStart, Text: "一件事", Project: "app"})
+		told := b.waitTold(t, b.boss.ID, n)
+		child, err := b.m.Task(context.Background(), told[n-1].From[0].TaskID)
+		if err != nil || child.PermissionMode != want {
+			t.Errorf("it runs as %q, want %q: %v", child.PermissionMode, want, err)
+		}
+	}
+	freer := protocol.WaysChange{WorkerMode: ptr(protocol.PermissionAll)}
+	if _, err := b.call(b.boss.ID, protocol.AgentHubRequest{Action: protocol.HubWays, Ways: &freer}); !isUserError(err) || !strings.Contains(err.Error(), "批准") {
+		t.Errorf("the boss freed its tasks by itself: %v", err)
+	}
+	give(protocol.PermissionAuto, 1)
+	if _, err := b.m.UpdateCategory(context.Background(), "work", protocol.CategoryChange{Ways: &freer}); err != nil {
+		t.Fatal(err)
+	}
+	give(protocol.PermissionAll, 2)
+	if boss, _ := b.m.Task(context.Background(), b.boss.ID); boss.PermissionMode != protocol.PermissionAuto {
+		t.Errorf("the boss itself runs as %q", boss.PermissionMode)
+	}
+}
+
 func TestAnotherBossTakesOver(t *testing.T) {
 	b := newBossed(t)
 	b.workdir = b.app
 	child := b.begin(t, protocol.PermissionAuto, "[[slow 1200]]", lineage{parent: b.boss.ID})
 	old := b.boss
-	next, err := b.m.StartBoss(context.Background(), "work", true)
+	next, err := b.m.StartBoss(context.Background(), "work", protocol.StartBossRequest{Fresh: true})
 	if err != nil || next.ID == old.ID || next.Title != "小北" {
 		t.Fatalf("%+v %v", next, err)
 	}
@@ -323,7 +348,7 @@ func TestCategoryRemembersAcrossBosses(t *testing.T) {
 	b := newBossed(t)
 	b.withMemory(t)
 	ctx := context.Background()
-	home, err := b.m.StartBoss(ctx, "personal", false)
+	home, err := b.m.StartBoss(ctx, "personal", protocol.StartBossRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -346,7 +371,7 @@ func TestCategoryRemembersAcrossBosses(t *testing.T) {
 			t.Errorf("the personal boss knows %s", title)
 		}
 	}
-	next, err := b.m.StartBoss(ctx, "work", true)
+	next, err := b.m.StartBoss(ctx, "work", protocol.StartBossRequest{Fresh: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -361,5 +386,50 @@ func TestCategoryRemembersAcrossBosses(t *testing.T) {
 	}
 	if b.knows(t, work.ID, "周五不合并") || !b.knows(t, work.ID, "登录的坑") {
 		t.Error("the category's memories followed the project")
+	}
+}
+
+func TestBossRunsOnTheProviderChosen(t *testing.T) {
+	b := newBossed(t)
+	ctx := context.Background()
+	b.opt.Provider = func(_ context.Context, _, id string, _ []string) (ProviderRoute, error) {
+		if id != "p_1" {
+			return ProviderRoute{}, errors.New("找不到这个模型供应商")
+		}
+		return ProviderRoute{Env: []string{"ANTHROPIC_BASE_URL=http://127.0.0.1:1", "ANTHROPIC_API_KEY=k"}}, nil
+	}
+	b.m.Close()
+	b.m = b.newManager(t)
+	for name, req := range map[string]protocol.StartBossRequest{
+		"no such provider":            {Fresh: true, ProviderID: "p_2", Model: "m"},
+		"a provider without a model":  {Fresh: true, ProviderID: "p_1"},
+		"an effort that is not there": {Fresh: true, Effort: "wild"},
+	} {
+		if _, err := b.m.StartBoss(ctx, "work", req); !isUserError(err) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if c, _ := b.cats.Get("work"); c.BossTaskID != b.boss.ID {
+		t.Fatal("a refused change replaced the boss")
+	}
+	next, err := b.m.StartBoss(ctx, "work", protocol.StartBossRequest{Fresh: true, ProviderID: "p_1", Model: "glm"})
+	if err != nil || next.ProviderID != "p_1" || next.Model != "glm" {
+		t.Fatalf("%+v %v", next, err)
+	}
+	// The one after goes on with it, and so does the work given away and a talk aside.
+	again, err := b.m.StartBoss(ctx, "work", protocol.StartBossRequest{Fresh: true})
+	if err != nil || again.ProviderID != "p_1" || again.Model != "glm" {
+		t.Fatalf("%+v %v", again, err)
+	}
+	b.boss = again
+	b.send(t, again.ID, "你好")
+	b.wait(t, again.ID, protocol.TaskIdle)
+	b.must(t, again.ID, protocol.AgentHubRequest{Action: protocol.HubStart, Text: "一件事", Project: "app"})
+	got := b.waitTold(t, again.ID, 1)[0]
+	if child, _ := b.m.Task(ctx, got.From[0].TaskID); child.ProviderID != "p_1" || child.Model != "glm" {
+		t.Errorf("the work runs on %q %q", child.ProviderID, child.Model)
+	}
+	if chat, err := b.m.StartBossChat(ctx, "work"); err != nil || chat.ProviderID != "p_1" {
+		t.Errorf("the talk aside runs on %q: %v", chat.ProviderID, err)
 	}
 }

@@ -36,7 +36,7 @@ func (s Services) mountCategories(mux *http.ServeMux) {
 	mux.Handle("POST /v1/categories/{id}/boss", ownerGuard(categoriesOwnerOnly, func(w http.ResponseWriter, r *http.Request) {
 		var req protocol.StartBossRequest
 		if decode(w, r, &req) {
-			t, err := s.Tasks.StartBoss(r.Context(), r.PathValue("id"), req.Fresh)
+			t, err := s.Tasks.StartBoss(r.Context(), r.PathValue("id"), req)
 			categoryReply(w, t, err)
 		}
 	}))

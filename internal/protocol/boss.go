@@ -20,6 +20,8 @@ type BossWays struct {
 	Batch string `json:"batch"`
 	// Worker is the agent work goes to when nobody said which.
 	Worker AgentKind `json:"worker"`
+	// WorkerMode is what the tasks it gives work to may do without asking the user.
+	WorkerMode PermissionMode `json:"worker_mode"`
 	// Hands is how many tasks may be at work at a time.
 	Hands int `json:"hands"`
 	// QuietFrom and QuietTo, such as 22:00 and 09:00, are when only what is major may disturb the user; empty means never.
@@ -31,16 +33,19 @@ type BossWays struct {
 
 // WaysChange changes some of a boss's ways; what is missing stays.
 type WaysChange struct {
-	Name   *string    `json:"name,omitempty"`
-	Style  *BossStyle `json:"style,omitempty"`
-	Talk   *string    `json:"talk,omitempty"`
-	Batch  *string    `json:"batch,omitempty"`
-	Worker *AgentKind `json:"worker,omitempty"`
-	Hands  *int       `json:"hands,omitempty"`
+	Name       *string         `json:"name,omitempty"`
+	Style      *BossStyle      `json:"style,omitempty"`
+	Talk       *string         `json:"talk,omitempty"`
+	Batch      *string         `json:"batch,omitempty"`
+	Worker     *AgentKind      `json:"worker,omitempty"`
+	WorkerMode *PermissionMode `json:"worker_mode,omitempty"`
+	Hands      *int            `json:"hands,omitempty"`
 	// Quiet is the time as 22:00-09:00; empty ends it.
-	Quiet    *string `json:"quiet,omitempty"`
-	AddWish  string  `json:"add_wish,omitempty"`
-	DropWish string  `json:"drop_wish,omitempty"`
+	Quiet   *string `json:"quiet,omitempty"`
+	AddWish string  `json:"add_wish,omitempty"`
+	// WishAsksLess means that with AddWish the boss will no longer ask about something it asks about now.
+	WishAsksLess bool   `json:"wish_asks_less,omitempty"`
+	DropWish     string `json:"drop_wish,omitempty"`
 	// AddProject puts a project, by its path, into the category.
 	AddProject string `json:"add_project,omitempty"`
 }
@@ -67,7 +72,11 @@ type CategoryChange struct {
 }
 
 // StartBossRequest opens the conversation of a category's boss (POST /v1/categories/{id}/boss). Fresh has a new one
-// take over from the one there is.
+// take over from the one there is. ProviderID, Model and Effort are for a new one; without them it goes on with those of
+// the old one, or the agent's own login.
 type StartBossRequest struct {
-	Fresh bool `json:"fresh,omitempty"`
+	Fresh      bool   `json:"fresh,omitempty"`
+	ProviderID string `json:"provider_id,omitempty"`
+	Model      string `json:"model,omitempty"`
+	Effort     Effort `json:"effort,omitempty"`
 }

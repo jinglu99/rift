@@ -53,7 +53,7 @@ type Store struct {
 }
 
 func steady(name string) protocol.BossWays {
-	return protocol.BossWays{Name: name, Style: protocol.StyleSteady, Talk: "简短，说人话", Batch: "由你判断", Worker: protocol.AgentClaudeCode, Hands: 4, Wishes: []string{}}
+	return protocol.BossWays{Name: name, Style: protocol.StyleSteady, Talk: "简短，说人话", Batch: "由你判断", Worker: protocol.AgentClaudeCode, WorkerMode: protocol.PermissionAuto, Hands: 4, Wishes: []string{}}
 }
 
 // Open reads the categories at path; without the file there are two, work and personal, that hold no project yet.
@@ -80,6 +80,10 @@ func view(k kept) protocol.Category {
 	c := k.Category
 	c.Projects, c.Ways.Wishes = append([]string{}, c.Projects...), append([]string{}, c.Ways.Wishes...)
 	c.CanUndo = len(k.Before) > 0
+	// One kept before there was such a setting.
+	if c.Ways.WorkerMode == "" {
+		c.Ways.WorkerMode = protocol.PermissionAuto
+	}
 	return c
 }
 
@@ -300,6 +304,12 @@ func Apply(w protocol.BossWays, ch protocol.WaysChange) (protocol.BossWays, erro
 		}
 		w.Worker = *ch.Worker
 	}
+	if ch.WorkerMode != nil {
+		if !ch.WorkerMode.Valid() {
+			return w, &ValidationError{"派出去的权限只能是 ask、auto 或 all"}
+		}
+		w.WorkerMode = *ch.WorkerMode
+	}
 	if ch.Hands != nil {
 		if *ch.Hands < 1 || *ch.Hands > MaxHands {
 			return w, &ValidationError{fmt.Sprintf("同时做的件数要在 1 到 %d 之间", MaxHands)}
@@ -335,6 +345,9 @@ func Apply(w protocol.BossWays, ch protocol.WaysChange) (protocol.BossWays, erro
 	return w, nil
 }
 
+// freer has the permission modes from the strictest on.
+var freer = []protocol.PermissionMode{protocol.PermissionAsk, protocol.PermissionAuto, protocol.PermissionAll}
+
 // Loosens is whether ch lets the boss do more without asking, spend more, reach more or disturb the user more: only the
 // user may say so, with a click.
 func Loosens(c protocol.Category, ch protocol.WaysChange) bool {
@@ -343,6 +356,10 @@ func Loosens(c protocol.Category, ch protocol.WaysChange) bool {
 	case ch.AddProject != "" && !slices.Contains(c.Projects, ch.AddProject):
 		return true
 	case ch.Hands != nil && *ch.Hands > w.Hands:
+		return true
+	case ch.WorkerMode != nil && slices.Index(freer, *ch.WorkerMode) > slices.Index(freer, w.WorkerMode):
+		return true
+	case ch.AddWish != "" && ch.WishAsksLess:
 		return true
 	case ch.Style != nil && w.Style == protocol.StyleClose && *ch.Style != protocol.StyleClose:
 		return true

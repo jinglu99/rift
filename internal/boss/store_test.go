@@ -85,6 +85,7 @@ func TestChangingWays(t *testing.T) {
 		"an empty name":      {Name: p(" ")},
 		"the other's name":   {Name: p("阿满")},
 		"a wish not there":   {DropWish: "没有这条"},
+		"a mode not known":   {WorkerMode: p(protocol.PermissionMode("wild"))},
 		"an agent not known": {Worker: p(protocol.AgentKind("x"))},
 		"too long a wish":    {AddWish: strings.Repeat("长", maxWishes+1)},
 	} {
@@ -106,14 +107,32 @@ func TestChangingWays(t *testing.T) {
 	}
 }
 
+func TestKeptBeforeThereWasAWorkerMode(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "categories.json")
+	if err := os.WriteFile(path, []byte(`[{"id":"work","name":"工作","projects":[],"ways":{"name":"小北","style":"steady","talk":"简短","batch":"由你判断","worker":"claude-code","hands":4,"wishes":[]}}]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := s.Get("work"); c.Ways.WorkerMode != protocol.PermissionAuto {
+		t.Errorf("work goes out with %q", c.Ways.WorkerMode)
+	}
+}
+
 func TestWhatNeedsTheUsersClick(t *testing.T) {
-	c := protocol.Category{Projects: []string{"/w/app"}, Ways: protocol.BossWays{Name: "小北", Style: protocol.StyleClose, Hands: 4, QuietFrom: "22:00", QuietTo: "09:00"}}
+	c := protocol.Category{Projects: []string{"/w/app"}, Ways: protocol.BossWays{Name: "小北", Style: protocol.StyleClose, WorkerMode: protocol.PermissionAuto, Hands: 4, QuietFrom: "22:00", QuietTo: "09:00"}}
 	for _, x := range []struct {
 		ch   protocol.WaysChange
 		want bool
 	}{
 		{protocol.WaysChange{Hands: p(5)}, true},
 		{protocol.WaysChange{Hands: p(2)}, false},
+		{protocol.WaysChange{WorkerMode: p(protocol.PermissionAll)}, true},
+		{protocol.WaysChange{WorkerMode: p(protocol.PermissionAuto)}, false},
+		{protocol.WaysChange{WorkerMode: p(protocol.PermissionAsk)}, false},
+		{protocol.WaysChange{AddWish: "合进主分支不用问我", WishAsksLess: true}, true},
 		{protocol.WaysChange{Style: p(protocol.StyleQuiet)}, true},
 		{protocol.WaysChange{Style: p(protocol.StyleClose)}, false},
 		{protocol.WaysChange{Quiet: p("")}, true},
@@ -133,9 +152,9 @@ func TestWhatNeedsTheUsersClick(t *testing.T) {
 }
 
 func TestGuideSaysWhatHolds(t *testing.T) {
-	c := protocol.Category{Name: "工作", Projects: []string{"/w/app"}, Ways: protocol.BossWays{Name: "小北", Style: protocol.StyleQuiet, Talk: "简短", Hands: 3, Wishes: []string{"周五不要合并"}}}
+	c := protocol.Category{Name: "工作", Projects: []string{"/w/app"}, Ways: protocol.BossWays{Name: "小北", Style: protocol.StyleQuiet, Talk: "简短", WorkerMode: protocol.PermissionAll, Hands: 3, Wishes: []string{"周五不要合并"}}}
 	g := Guide(c, []string{"/w/new"})
-	for _, want := range []string{"小北", "工作总管", "少打扰", "周五不要合并", "/w/app", "/w/new", "3 件", "不替用户批准"} {
+	for _, want := range []string{"小北", "工作总管", "少打扰", "周五不要合并", "/w/app", "/w/new", "3 件", "完全放行：", "不替用户批准"} {
 		if !strings.Contains(g, want) {
 			t.Errorf("lacks %q", want)
 		}

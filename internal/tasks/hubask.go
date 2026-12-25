@@ -204,7 +204,7 @@ func quoted(said, text string) string {
 // StartBossChat opens a conversation with the category's boss about one thing, beside its own: nothing else comes up in
 // it, and it hands nothing out. It knows what the boss knew when it began.
 func (m *Manager) StartBossChat(ctx context.Context, category string) (protocol.Task, error) {
-	main, err := m.StartBoss(ctx, category, false)
+	main, err := m.StartBoss(ctx, category, protocol.StartBossRequest{})
 	if err != nil {
 		return protocol.Task{}, err
 	}
@@ -244,7 +244,7 @@ func (m *Manager) hubHandOver(ctx context.Context, from protocol.Task, req proto
 	if text == "" || utf8.RuneCountInString(text) > hubMessage {
 		return "", &UserError{fmt.Sprintf("请写 1 到 %d 字的结论", hubMessage)}
 	}
-	main, err := m.StartBoss(ctx, from.CategoryID, false)
+	main, err := m.StartBoss(ctx, from.CategoryID, protocol.StartBossRequest{})
 	if err != nil {
 		return "", err
 	}

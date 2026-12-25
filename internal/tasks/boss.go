@@ -78,7 +78,7 @@ func (m *Manager) bossDir(category string) string {
 
 // StartBoss opens the conversation of the category's boss and returns it. With fresh a new one takes over: it hears of
 // everything the old one gave away, and goes on in the same ways.
-func (m *Manager) StartBoss(ctx context.Context, category string, fresh bool) (protocol.Task, error) {
+func (m *Manager) StartBoss(ctx context.Context, category string, req protocol.StartBossRequest) (protocol.Task, error) {
 	if m.opt.Bosses == nil || m.opt.DataDir == "" {
 		return protocol.Task{}, errNoBosses
 	}
@@ -94,10 +94,25 @@ func (m *Manager) StartBoss(ctx context.Context, category string, fresh bool) (p
 		old = protocol.Task{}
 	case err != nil:
 		return protocol.Task{}, err
-	case !fresh:
+	case !req.Fresh:
 		return old, nil
 	case old.Status == protocol.TaskRunning || old.Status == protocol.TaskWaiting:
 		return protocol.Task{}, &UserError{"「" + c.Ways.Name + "」还在处理事情，先停下它再换"}
+	}
+	providerID, model, effort := old.ProviderID, old.Model, old.Effort
+	if req.ProviderID != "" || req.Model != "" || req.Effort != "" {
+		providerID, model, effort = strings.TrimSpace(req.ProviderID), strings.TrimSpace(req.Model), req.Effort
+	}
+	if err := checkEffort(protocol.AgentClaudeCode, effort); err != nil {
+		return protocol.Task{}, err
+	}
+	if providerID != "" {
+		if model == "" {
+			return protocol.Task{}, &UserError{"请选择一个供应商的模型"}
+		}
+		if err := m.providerUsable(ctx, Creator{}, protocol.AgentClaudeCode, providerID); err != nil {
+			return protocol.Task{}, err
+		}
 	}
 	dir := m.bossDir(category)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -106,7 +121,7 @@ func (m *Manager) StartBoss(ctx context.Context, category string, fresh bool) (p
 	t := &task{pending: map[string]pendingReq{}, t: protocol.Task{
 		ID: "t_" + randHex(12), Title: c.Ways.Name, Agent: protocol.AgentClaudeCode, Workdir: dir, PermissionMode: protocol.PermissionAuto,
 		Status: protocol.TaskIdle, AgentSessionID: newUUID(), Role: protocol.RoleBoss, CategoryID: category,
-		Model: old.Model, ProviderID: old.ProviderID, Effort: old.Effort,
+		Model: model, ProviderID: providerID, Effort: effort,
 	}}
 	if t.t, err = m.opt.Store.CreateTask(ctx, t.t); err != nil {
 		return protocol.Task{}, err
@@ -224,7 +239,7 @@ func changed(ch protocol.WaysChange) string {
 	for _, f := range []struct {
 		on   bool
 		name string
-	}{{ch.Name != nil, "名字"}, {ch.Style != nil, "做事风格"}, {ch.Talk != nil, "说话方式"}, {ch.Batch != nil, "攒批合并"}, {ch.Worker != nil, "默认派给谁"},
+	}{{ch.Name != nil, "名字"}, {ch.Style != nil, "做事风格"}, {ch.Talk != nil, "说话方式"}, {ch.Batch != nil, "攒批合并"}, {ch.Worker != nil, "默认派给谁"}, {ch.WorkerMode != nil, "派出去的权限"},
 		{ch.Hands != nil, "同时做几件"}, {ch.Quiet != nil, "免打扰"}, {ch.AddWish != "", "记下要求「" + ch.AddWish + "」"}, {ch.DropWish != "", "去掉要求「" + ch.DropWish + "」"},
 		{ch.AddProject != "", "加入项目 " + filepath.Base(ch.AddProject)}} {
 		if f.on {

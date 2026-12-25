@@ -496,11 +496,11 @@ func (m *Manager) hubStart(ctx context.Context, from protocol.Task, me kin, said
 	// One at a time, so that two calls at once cannot both take the last place.
 	m.handMu.Lock()
 	defer m.handMu.Unlock()
-	limit := taskHands
+	limit, mode := taskHands, from.PermissionMode
 	if me.role == protocol.RoleBoss {
 		limit = boss.MaxHands
 		if c, ok := m.bossOf(me); ok {
-			limit = c.Ways.Hands
+			limit, mode = c.Ways.Hands, c.Ways.WorkerMode
 			if req.Agent == "" {
 				req.Agent = c.Ways.Worker
 			}
@@ -513,7 +513,7 @@ func (m *Manager) hubStart(ctx context.Context, from protocol.Task, me kin, said
 	if busy >= limit {
 		return "", &UserError{fmt.Sprintf("你派出的任务已经有 %d 个在做，最多同时 %d 个。等有的做完再派", busy, limit)}
 	}
-	cr := protocol.CreateTaskRequest{Workdir: dir, Agent: req.Agent, PermissionMode: from.PermissionMode, Model: req.Model, ClientMsgID: "hub_" + randHex(12),
+	cr := protocol.CreateTaskRequest{Workdir: dir, Agent: req.Agent, PermissionMode: mode, Model: req.Model, ClientMsgID: "hub_" + randHex(12),
 		Prompt: text + theirWords(said) + "\n\n（这件事由 Rift 里的任务「" + from.Title + "」派给你。做完后直接写出结论，Rift 会转告它；做的过程中用 update_status 说明进展。）"}
 	if cr.Agent == "" || cr.Agent == from.Agent {
 		cr.Agent, cr.ProviderID, cr.Effort = from.Agent, from.ProviderID, from.Effort

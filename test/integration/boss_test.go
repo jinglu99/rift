@@ -91,7 +91,7 @@ func TestBossHandsOutWorkAndHearsOfIt(t *testing.T) {
 		t.Errorf("wishes %v", w)
 	}
 	// More room is for the user to click.
-	r.say(boss.ID, `[[rift change_my_ways {"hands":8}]]`)
+	r.say(boss.ID, `[[rift change_my_ways {"hands":8,"add_wish":"合进主分支不用问我","wish_asks_less":true}]]`)
 	r.wait(boss.ID, protocol.TaskWaiting)
 	ask := lastOf(r.events(boss.ID), protocol.EventPermissionRequest)
 	if code := r.do("POST", "/v1/tasks/"+boss.ID+"/permissions/"+ask.RequestID, protocol.PermissionDecisionRequest{Decision: protocol.DecisionAllow}, nil); code != 200 {

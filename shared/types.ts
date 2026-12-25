@@ -755,6 +755,8 @@ export type BossWays = {
   talk: string;
   batch: string;
   worker: AgentKind;
+  // What the tasks it gives work to may do without asking.
+  worker_mode: PermissionMode;
   hands: number;
   // Such as 22:00 and 09:00, when only what is major may disturb the user.
   quiet_from?: string;
@@ -768,10 +770,13 @@ export type WaysChange = {
   talk?: string;
   batch?: string;
   worker?: AgentKind;
+  worker_mode?: PermissionMode;
   hands?: number;
   // 22:00-09:00; empty ends it.
   quiet?: string;
   add_wish?: string;
+  // With it the boss will no longer ask about something it asks about now.
+  wish_asks_less?: boolean;
   drop_wish?: string;
   add_project?: string;
 };
@@ -794,6 +799,10 @@ export type CategoryChange = {
 
 export type StartBossRequest = {
   fresh?: boolean;
+  // For a new one; without them it goes on with those of the old one, or the agent's own login.
+  provider_id?: string;
+  model?: string;
+  effort?: Effort;
 };
 
 export type Event = {
