@@ -18,14 +18,14 @@ import (
 
 // Memory is what this device remembers for its owner's agents (memory.Service in production).
 type Memory interface {
-	// Agent does what an agent asks for in project, a scope, or "" for a chat; note is set when something changed.
-	Agent(ctx context.Context, project string, req protocol.AgentMemoryRequest, w memory.Writer) (text string, note *protocol.MemoryNote, err error)
+	// Agent does what an agent asks for within r; note is set when something changed.
+	Agent(ctx context.Context, r memory.Reach, req protocol.AgentMemoryRequest, w memory.Writer) (text string, note *protocol.MemoryNote, err error)
 	// Adopt gives what a folder remembered to the repository it has become part of.
 	Adopt(ctx context.Context, folder, repo string) error
 	// Join is Adopt also where other devices share the repository's: the user has seen where the memories go.
 	Join(ctx context.Context, folder, repo string) error
-	// Brief is what an agent in project is told at its start.
-	Brief(ctx context.Context, project string) (string, error)
+	// Brief is what an agent with reach r, in the category of that name, is told at its start.
+	Brief(ctx context.Context, r memory.Reach, category string) (string, error)
 	Scope(ctx context.Context, scope string) (protocol.MemoryScopeView, error)
 	// Undo takes back the change that made version, unless there has been another since.
 	Undo(ctx context.Context, id, version string) error
@@ -53,17 +53,17 @@ func (m *Manager) AgentMemory(ctx context.Context, token string, req protocol.Ag
 		return "", ErrAgentToken
 	}
 	own := t.remembers && t.sess != nil
-	projectOf := m.memoryProject(t)
+	reachOf := m.memoryReach(t)
 	w := memory.Writer{TaskID: t.t.ID, TaskTitle: t.t.Title}
 	t.mu.Unlock()
 	if !own {
 		return "", ErrAgentToken
 	}
-	project, err := projectOf(ctx)
+	reach, _, err := reachOf(ctx)
 	if err != nil {
 		return "", err
 	}
-	text, note, err := m.opt.Memory.Agent(ctx, project, req, w)
+	text, note, err := m.opt.Memory.Agent(ctx, reach, req, w)
 	if err != nil || note == nil {
 		return text, err
 	}
@@ -178,6 +178,11 @@ func (m *Manager) MemoryScopes(ctx context.Context) ([]protocol.MemoryScopeView,
 	for _, scope := range rest {
 		before := len(out)
 		p, into := folderProject(projects, scope)
+		if id, ok := memory.CategoryOf(scope); ok && m.opt.Bosses != nil {
+			if c, ok := m.opt.Bosses.Get(id); ok {
+				p.Name = "「" + c.Name + "」这一类"
+			}
+		}
 		if err := add(scope, p.Project); err != nil {
 			return nil, err
 		}
@@ -293,13 +298,31 @@ func (m *Manager) ImportMemories(ctx context.Context, req protocol.ImportMemorie
 	return m.opt.Memory.ImportLegacy(ctx, m.legacyPaths(ctx, p.Path), scope, req.Files)
 }
 
-// memoryProject finds the scope of t's project, "" for a chat, without t's lock. Caller holds t.mu or owns t.
-func (m *Manager) memoryProject(t *task) func(context.Context) (string, error) {
+// memoryReach finds whose memories t's agent gets at, and the name of its category, without t's lock. Caller holds t.mu
+// or owns t.
+func (m *Manager) memoryReach(t *task) func(context.Context) (memory.Reach, string, error) {
 	if t.t.Chat {
-		return func(context.Context) (string, error) { return "", nil }
+		return func(context.Context) (memory.Reach, string, error) { return memory.Reach{}, "", nil }
 	}
-	dir := m.projectDir(t)
-	return func(ctx context.Context) (string, error) { return m.memoryScope(ctx, dir) }
+	me, dir := t.kin, m.projectDir(t)
+	return func(ctx context.Context) (r memory.Reach, name string, err error) {
+		var c protocol.Category
+		if id := m.categoryOf(me); id != "" {
+			c, _ = m.opt.Bosses.Get(id)
+			r.Category, name = memory.CategoryScope(id), c.Name
+		}
+		if me.role != protocol.RoleBoss {
+			r.Project, err = m.memoryScope(ctx, dir)
+			return r, name, err
+		}
+		for _, p := range c.Projects {
+			// One whose repository cannot be told now is left out until it can.
+			if scope, err := m.memoryScope(ctx, p); err == nil {
+				r.Others = append(r.Others, memory.Named{Name: filepath.Base(p), Scope: scope})
+			}
+		}
+		return r, name, nil
+	}
 }
 
 // briefFiles matches what offerBrief writes in the folder of toolsConfig.
@@ -339,12 +362,12 @@ func (m *Manager) offerBrief(ctx context.Context, t *task, spec *agent.SessionSp
 
 // memoryBrief is how to remember and what there is; empty when it cannot be read, which t then notes.
 func (m *Manager) memoryBrief(ctx context.Context, t *task) string {
-	project, err := m.memoryProject(t)(ctx)
+	reach, category, err := m.memoryReach(t)(ctx)
 	if err != nil {
 		log.Printf("task %s: starts without its project's memories: %v", t.t.ID, err)
 		t.memoryMissing = true
 	}
-	text, err := m.opt.Memory.Brief(ctx, project)
+	text, err := m.opt.Memory.Brief(ctx, reach, category)
 	if err != nil {
 		log.Printf("task %s: starts without memories: %v", t.t.ID, err)
 		t.memoryMissing = true

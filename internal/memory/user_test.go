@@ -221,7 +221,7 @@ func TestTaskTitlesHoldNoSecret(t *testing.T) {
 		"用 blue-horse-battery 连一下":  "",
 		"修登录":                       "修登录",
 	} {
-		_, note, err := s.Agent(ctx, projA, protocol.AgentMemoryRequest{Action: protocol.MemorySave, Scope: "project", Title: "x"}, Writer{TaskID: "t", TaskTitle: title})
+		_, note, err := s.Agent(ctx, Reach{Project: projA}, protocol.AgentMemoryRequest{Action: protocol.MemorySave, Scope: "project", Title: "x"}, Writer{TaskID: "t", TaskTitle: title})
 		if err != nil {
 			t.Fatal(err)
 		}

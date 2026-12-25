@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"rift/internal/boss"
+	"rift/internal/memory"
 	"rift/internal/policy"
 	"rift/internal/protocol"
 )
@@ -281,5 +282,84 @@ func TestNewWaysReachTheAgent(t *testing.T) {
 	})
 	if last := lastAnswer(b.events(t, b.boss.ID)); !strings.Contains(last, "你好") {
 		t.Errorf("it forgot the conversation: %q", last)
+	}
+}
+
+// withMemory gives the env a memory of its own.
+func (b *bossed) withMemory(t *testing.T) {
+	t.Helper()
+	st, err := memory.Open(context.Background(), filepath.Join(t.TempDir(), "memory.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	b.opt.Memory = &memory.Service{Store: st, Home: os.Getenv("HOME"), Self: func() string { return "d_a" }, Known: func() (map[string]string, error) { return nil, nil }}
+	b.m.Close()
+	b.m = b.newManager(t)
+	b.send(t, b.boss.ID, "在吗")
+	b.wait(t, b.boss.ID, protocol.TaskIdle)
+}
+
+func (b *bossed) mem(id string, req protocol.AgentMemoryRequest) (string, error) {
+	x, err := b.m.lock(id)
+	if err != nil {
+		return "", err
+	}
+	token := x.toolToken
+	x.mu.Unlock()
+	return b.m.AgentMemory(context.Background(), token, req)
+}
+
+func (b *bossed) knows(t *testing.T, id, title string) bool {
+	t.Helper()
+	text, err := b.mem(id, protocol.AgentMemoryRequest{Action: protocol.MemorySearch, Query: title})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Contains(text, "] "+title)
+}
+
+func TestCategoryRemembersAcrossBosses(t *testing.T) {
+	b := newBossed(t)
+	b.withMemory(t)
+	ctx := context.Background()
+	home, err := b.m.StartBoss(ctx, "personal", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.send(t, home.ID, "你好")
+	b.wait(t, home.ID, protocol.TaskIdle)
+	for _, r := range []protocol.AgentMemoryRequest{
+		{Action: protocol.MemorySave, Scope: "category", Title: "周五不合并", Body: "怕周末没人看"},
+		{Action: protocol.MemorySave, Scope: "project", Project: "app", Title: "登录的坑", Body: "一小时到期"},
+	} {
+		if _, err := b.mem(b.boss.ID, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	work := b.in(t, b.app, "工作的事")
+	for _, title := range []string{"周五不合并", "登录的坑"} {
+		if !b.knows(t, work.ID, title) {
+			t.Errorf("a task of the category does not know %s", title)
+		}
+		if b.knows(t, home.ID, title) {
+			t.Errorf("the personal boss knows %s", title)
+		}
+	}
+	next, err := b.m.StartBoss(ctx, "work", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.send(t, next.ID, "你好")
+	b.wait(t, next.ID, protocol.TaskIdle)
+	if !b.knows(t, next.ID, "周五不合并") || !b.knows(t, next.ID, "登录的坑") {
+		t.Error("the new boss has forgotten")
+	}
+	// A project that changes category takes its own memories along, and leaves the category's behind.
+	if _, err := b.m.UpdateCategory(ctx, "personal", protocol.CategoryChange{Projects: &[]string{b.blog, b.app}}); err != nil {
+		t.Fatal(err)
+	}
+	if b.knows(t, work.ID, "周五不合并") || !b.knows(t, work.ID, "登录的坑") {
+		t.Error("the category's memories followed the project")
 	}
 }

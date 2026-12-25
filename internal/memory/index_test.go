@@ -58,7 +58,7 @@ func TestBrief(t *testing.T) {
 	a.save(protocol.MemoryScopeProject, "甲的事", "正文不进目录")
 	a.save(protocol.MemoryScopeUser, "喜欢简短", "")
 	b.save(protocol.MemoryScopeProject, "乙的事", "")
-	text, err := s.Brief(context.Background(), projA)
+	text, err := s.Brief(context.Background(), Reach{Project: projA}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

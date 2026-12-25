@@ -35,10 +35,12 @@ const (
 	MemoryDelete MemoryAction = "delete"
 )
 
-// Where an agent may save: its project's memories, or its user's own, which every project gets.
+// Where an agent may save: its project's memories, those of the category the project is in, or its user's own, which
+// every project gets.
 const (
-	MemoryScopeProject = "project"
-	MemoryScopeUser    = "user"
+	MemoryScopeProject  = "project"
+	MemoryScopeCategory = "category"
+	MemoryScopeUser     = "user"
 )
 
 // AgentMemoryRequest is one call of a memory tool, sent with the task's token. Changing a memory takes the Version it
@@ -48,10 +50,12 @@ type AgentMemoryRequest struct {
 	ID      string       `json:"id,omitempty"`
 	Version string       `json:"version,omitempty"`
 	Scope   string       `json:"scope,omitempty"`
-	Title   string       `json:"title,omitempty"`
-	Summary string       `json:"summary,omitempty"`
-	Body    string       `json:"body,omitempty"`
-	Query   string       `json:"query,omitempty"`
+	// Project names the project to save for, by a boss, who is in none itself.
+	Project string `json:"project,omitempty"`
+	Title   string `json:"title,omitempty"`
+	Summary string `json:"summary,omitempty"`
+	Body    string `json:"body,omitempty"`
+	Query   string `json:"query,omitempty"`
 }
 
 // AgentMemoryResponse is what the agent reads.

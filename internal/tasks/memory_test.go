@@ -368,7 +368,9 @@ func TestUndoIsNotedInItsConversation(t *testing.T) {
 // unreadable cannot say what there is.
 type unreadable struct{ Memory }
 
-func (unreadable) Brief(context.Context, string) (string, error) { return "", errors.New("disk") }
+func (unreadable) Brief(context.Context, memory.Reach, string) (string, error) {
+	return "", errors.New("disk")
+}
 
 func TestStartingWithoutMemoriesIsSaid(t *testing.T) {
 	e := memoryEnv(t)

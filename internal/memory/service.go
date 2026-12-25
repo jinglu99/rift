@@ -25,8 +25,9 @@ const (
 const UserScope = "user"
 
 const (
-	repoPrefix   = "repo:"
-	folderPrefix = "dir:"
+	repoPrefix     = "repo:"
+	folderPrefix   = "dir:"
+	categoryPrefix = "cat:"
 )
 
 // RepoScope is the project in dir of the repository at remote, the same on every device that has it.
@@ -35,6 +36,74 @@ func RepoScope(remote, dir string) string { return repoPrefix + remote + "#" + d
 // FolderScope is a project that is in no repository with an address. Nothing says which folder of another device would
 // be the same project, so it stays here.
 func FolderScope(path string) string { return folderPrefix + path }
+
+// CategoryScope holds what applies to all projects of a category. It stays on this device until categories say on which
+// devices their business may be.
+func CategoryScope(id string) string { return categoryPrefix + id }
+
+// CategoryOf is the category whose scope this is.
+func CategoryOf(scope string) (id string, ok bool) { return strings.CutPrefix(scope, categoryPrefix) }
+
+// Reach is whose memories an agent gets at besides the user's own; nothing else exists for it.
+type Reach struct {
+	// Project and Category are scopes; empty when it is in none.
+	Project  string
+	Category string
+	// Others are the projects a boss looks after.
+	Others []Named
+}
+
+// Named is a project's scope with the name the agent knows it by.
+type Named struct {
+	Name  string
+	Scope string
+}
+
+func (r Reach) scopes() []string {
+	var out []string
+	for _, s := range []string{r.Project, r.Category} {
+		if s != "" {
+			out = append(out, s)
+		}
+	}
+	for _, o := range r.Others {
+		out = append(out, o.Scope)
+	}
+	return append(out, UserScope)
+}
+
+// place is the scope a new memory goes to.
+func (r Reach) place(req protocol.AgentMemoryRequest) (string, error) {
+	bad := func(msg string) (string, error) { return "", &Error{http.StatusBadRequest, msg} }
+	switch req.Scope {
+	case protocol.MemoryScopeUser:
+		return UserScope, nil
+	case protocol.MemoryScopeCategory:
+		if r.Category == "" {
+			return bad("这个任务不属于任何分类，scope 用 project 或 user")
+		}
+		return r.Category, nil
+	case protocol.MemoryScopeProject:
+		switch {
+		case r.Project != "":
+			return r.Project, nil
+		case r.Category == "":
+			return bad("对话不属于任何项目，只能存用户的偏好（scope 用 user）")
+		}
+		var names []string
+		for _, o := range r.Others {
+			if strings.EqualFold(o.Name, req.Project) {
+				return o.Scope, nil
+			}
+			names = append(names, o.Name)
+		}
+		return bad("请用 project 写明是哪个项目：" + strings.Join(names, "、"))
+	}
+	if r.Category == "" {
+		return bad("scope 只能是 project 或 user")
+	}
+	return bad("scope 只能是 project、category 或 user")
+}
 
 // Shareable is whether other devices can have the scope too.
 func Shareable(scope string) bool {
@@ -93,50 +162,43 @@ type Service struct {
 	met  map[string]meeting
 }
 
-// Agent does what a task's agent asks for. It reaches the memories of project, "" for a chat, and the user's own.
+// Agent does what a task's agent asks for, within r and the user's own memories.
 // note is set when something changed.
-func (s *Service) Agent(ctx context.Context, project string, req protocol.AgentMemoryRequest, w Writer) (text string, note *protocol.MemoryNote, err error) {
+func (s *Service) Agent(ctx context.Context, r Reach, req protocol.AgentMemoryRequest, w Writer) (text string, note *protocol.MemoryNote, err error) {
 	switch req.Action {
 	case protocol.MemorySave:
-		return s.save(ctx, project, req, w)
+		return s.save(ctx, r, req, w)
 	case protocol.MemoryRead:
-		m, err := s.get(ctx, project, req.ID)
+		m, err := s.get(ctx, r, req.ID)
 		if err != nil {
 			return "", nil, err
 		}
 		return describe(m), nil, nil
 	case protocol.MemorySearch:
-		text, err := s.search(ctx, project, req.Query)
+		text, err := s.search(ctx, r, req.Query)
 		return text, nil, err
 	case protocol.MemoryDelete:
-		return s.remove(ctx, project, req.ID, w)
+		return s.remove(ctx, r, req.ID, w)
 	}
 	return "", nil, &Error{http.StatusBadRequest, "不认识的操作"}
 }
 
-func scopesOf(project string) []string {
-	if project == "" {
-		return []string{UserScope}
-	}
-	return []string{project, UserScope}
-}
-
-// get answers the same for a memory of another project as for one that does not exist.
-func (s *Service) get(ctx context.Context, project, id string) (protocol.Memory, error) {
+// get answers the same for a memory out of reach as for one that does not exist.
+func (s *Service) get(ctx context.Context, r Reach, id string) (protocol.Memory, error) {
 	m, err := s.Store.Get(ctx, id)
-	if errors.Is(err, ErrNotFound) || err == nil && (m.Deleted || !slices.Contains(scopesOf(project), m.Scope)) {
+	if errors.Is(err, ErrNotFound) || err == nil && (m.Deleted || !slices.Contains(r.scopes(), m.Scope)) {
 		return protocol.Memory{}, errGone
 	}
 	return m, err
 }
 
-func (s *Service) save(ctx context.Context, project string, req protocol.AgentMemoryRequest, w Writer) (string, *protocol.MemoryNote, error) {
+func (s *Service) save(ctx context.Context, r Reach, req protocol.AgentMemoryRequest, w Writer) (string, *protocol.MemoryNote, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var prev *protocol.Memory
 	next, change := protocol.Memory{ID: "m_" + randomID()}, protocol.MemoryCreated
 	if req.ID != "" {
-		m, err := s.get(ctx, project, req.ID)
+		m, err := s.get(ctx, r, req.ID)
 		if err != nil {
 			return "", nil, err
 		}
@@ -149,15 +211,9 @@ func (s *Service) save(ctx context.Context, project string, req protocol.AgentMe
 		}
 		prev, next, change = &m, m, protocol.MemoryUpdated
 	} else {
-		switch {
-		case req.Scope == protocol.MemoryScopeUser:
-			next.Scope = UserScope
-		case req.Scope != protocol.MemoryScopeProject:
-			return "", nil, &Error{http.StatusBadRequest, "scope 只能是 project 或 user"}
-		case project == "":
-			return "", nil, &Error{http.StatusBadRequest, "对话不属于任何项目，只能存用户的偏好（scope 用 user）"}
-		default:
-			next.Scope = project
+		var err error
+		if next.Scope, err = r.place(req); err != nil {
+			return "", nil, err
 		}
 		if err := s.room(ctx, next.Scope); err != nil {
 			return "", nil, err
@@ -241,10 +297,10 @@ func (s *Service) write(ctx context.Context, m protocol.Memory, prev *protocol.M
 	return m, nil
 }
 
-func (s *Service) remove(ctx context.Context, project, id string, w Writer) (string, *protocol.MemoryNote, error) {
+func (s *Service) remove(ctx context.Context, r Reach, id string, w Writer) (string, *protocol.MemoryNote, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	m, err := s.get(ctx, project, id)
+	m, err := s.get(ctx, r, id)
 	if err != nil {
 		return "", nil, err
 	}
@@ -267,14 +323,14 @@ func noteOf(m protocol.Memory, title string, change protocol.MemoryChange) *prot
 }
 
 // search finds the memories with every word of query in them, those with it in the title first. No words find all.
-func (s *Service) search(ctx context.Context, project, query string) (string, error) {
+func (s *Service) search(ctx context.Context, r Reach, query string) (string, error) {
 	words := strings.Fields(strings.ToLower(query))
 	type hit struct {
 		m     protocol.Memory
 		place int
 	}
 	var hits []hit
-	for _, scope := range scopesOf(project) {
+	for _, scope := range r.scopes() {
 		all, err := s.Store.List(ctx, scope, false)
 		if err != nil {
 			return "", err

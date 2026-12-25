@@ -30,7 +30,7 @@ func newService(t *testing.T) *Service {
 }
 
 func (c caller) try(req protocol.AgentMemoryRequest) (string, *protocol.MemoryNote, error) {
-	return c.s.Agent(context.Background(), c.project, req, Writer{TaskID: "t_1", TaskTitle: "修登录"})
+	return c.s.Agent(context.Background(), Reach{Project: c.project}, req, Writer{TaskID: "t_1", TaskTitle: "修登录"})
 }
 
 func (c caller) do(req protocol.AgentMemoryRequest) (string, *protocol.MemoryNote) {

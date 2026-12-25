@@ -69,7 +69,7 @@ func (s *Service) Save(ctx context.Context, req protocol.SaveMemoryRequest) (pro
 		}
 		prev, next = &m, m
 	} else {
-		if !Shareable(req.Scope) && !strings.HasPrefix(req.Scope, folderPrefix) {
+		if _, category := CategoryOf(req.Scope); !Shareable(req.Scope) && !category && !strings.HasPrefix(req.Scope, folderPrefix) {
 			return next, &Error{http.StatusBadRequest, "请选择记到哪里"}
 		}
 		if err := s.room(ctx, req.Scope); err != nil {

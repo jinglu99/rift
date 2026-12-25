@@ -130,6 +130,8 @@ export type AgentMemoryRequest = {
   id?: string;
   version?: string;
   scope?: string;
+  // The project to save for, by a boss.
+  project?: string;
   title?: string;
   summary?: string;
   body?: string;

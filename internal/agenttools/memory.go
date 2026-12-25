@@ -33,13 +33,14 @@ func tool(name, desc string, props map[string]any, required ...string) map[strin
 }
 
 var memoryTools = []map[string]any{
-	tool(SaveMemoryName, "Remember something for later conversations in this project (scope project) or about the user everywhere (scope user). "+
+	tool(SaveMemoryName, "Remember something for later conversations in this project (scope project) about everything in this kind of business (scope category, where there is one) or about the user everywhere (scope user). "+
 		"To change a memory, pass its id and the version read_memory showed. Never include a password, key or token: they are refused.",
 		map[string]any{
 			"title":   text("What it is about, up to 60 characters"),
 			"summary": text("One sentence that tells whether it is worth reading, up to 150 characters"),
 			"body":    text("The whole memory, up to 8000 characters, with the reason behind it"),
-			"scope":   map[string]any{"type": "string", "enum": []string{protocol.MemoryScopeProject, protocol.MemoryScopeUser}},
+			"scope":   map[string]any{"type": "string", "enum": []string{protocol.MemoryScopeProject, protocol.MemoryScopeCategory, protocol.MemoryScopeUser}},
+			"project": text("Only for one who looks after several projects: the name of the one it is about"),
 			"id":      text("Only when changing a memory: its id"),
 			"version": text("Only when changing a memory: the version you read"),
 		}, "title", "summary", "body", "scope"),
