@@ -57,7 +57,7 @@
 | [worktree-tasks.md](plans/worktree-tasks.md) | 新建任务开 worktree、归档删 worktree、worktree 位置可换、对话可分叉（已完成，决策 0122） |
 | [rewind.md](plans/rewind.md) | 回退对话和代码：像 Claude Code `/rewind` 一样回到之前某条消息（已完成，决策 0144） |
 | [env-vars.md](plans/env-vars.md) | 环境变量：凭证单独保存，Agent 用 `rift-env` 按需取值，每个变量自己选设备（已完成，决策 0180；步骤见 [env-vars-tasks.md](plans/env-vars-tasks.md)） |
-| [env-vars-plain.md](plans/env-vars-plain.md) | 环境变量的“普通”类型：自动存到自己的所有电脑和服务器，Agent 直接使用（草稿，等负责人确认界面） |
+| [env-vars-plain.md](plans/env-vars-plain.md) | 环境变量的“普通”类型：自动存到自己的所有电脑和服务器，Agent 直接使用（决策 0186） |
 | [memory.md](plans/memory.md) | 跨设备共享的记忆：Rift 自建记忆库，Agent 用工具存取，每个项目自己选设备（开发完成，待合入，决策 0185；步骤见 [memory-tasks.md](plans/memory-tasks.md)） |
 | [local-mode.md](plans/local-mode.md) | 不登录也能在本机使用：供应商和模型偏好先存本机，登录后可加入账号（决策 0187） |
 | [test-edition.md](plans/test-edition.md) | 测试版和正式版装在同一台电脑上、数据互不影响；先停用 Tailscale 直连（进行中，决策 0156、0157） |

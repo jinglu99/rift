@@ -1,6 +1,6 @@
 # 0180 环境变量：凭证单独保存，Agent 用名字按需取值
 
-> 日期：2026-12-24 ｜ 状态：生效 ｜ 级别：重要（负责人 2026-12-24 确认）｜ 来源：[环境变量方案](../plans/env-vars.md)；参考 [0108](0108-provider-key-sync.md)、[0110](0110-web-edits-providers.md)、[0118](0118-agent-startup-env.md)
+> 日期：2026-12-24 ｜ 状态：生效（本条写的是“秘密”；不保密的“普通”变量见 [0186](0186-plain-env-vars.md)） ｜ 级别：重要（负责人 2026-12-24 确认）｜ 来源：[环境变量方案](../plans/env-vars.md)；参考 [0108](0108-provider-key-sync.md)、[0110](0110-web-edits-providers.md)、[0118](0118-agent-startup-env.md)
 
 ## 背景
 
