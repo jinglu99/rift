@@ -60,6 +60,7 @@ import type { ProjectRef } from './Projects';
 import type { ServiceState } from './rift';
 import { useHistories } from './history';
 import { useSeeing, useSeen } from './seen';
+import { seenTeller } from '../../shared/seen';
 import type { Asked, Decide } from './Waiting';
 import { Icon } from './Icon';
 import { departed, unlisted } from '../../shared/lastseen';
@@ -401,6 +402,16 @@ export function App(props: { onAppearance: () => void }) {
     [devices],
   );
   const tasks = useMemo(() => Object.values(state.tasks), [state.tasks]);
+  const [tellSeen] = useState(() =>
+    seenTeller(async (t, req) => {
+      const r = await window.rift.setSeen(t.device, t.id, req);
+      return r.ok || (r.status > 0 && r.status < 500);
+    }),
+  );
+  useEffect(() => {
+    if (looked.seen && panelsFor === null)
+      tellSeen(tasks, me, looked.seen, deviceOnline);
+  }, [tellSeen, tasks, me, looked.seen, deviceOnline, panelsFor]);
   const order = useMemo(
     () => deviceOrder(devices, unlisted(state.tasks, listed, devices), isWeb()),
     [devices, state.tasks, listed],

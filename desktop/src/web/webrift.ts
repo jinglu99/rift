@@ -469,6 +469,7 @@ export function createWebRift(d: WebDeps): Rift {
     worktreeStatus: (device, id) => call(routes.worktreeStatus(device, id)),
     setPinned: (device, id, pinned) =>
       call(routes.setPinned(device, id, pinned)),
+    setSeen: (device, id, req) => call(routes.setSeen(device, id, req)),
     deleteTask: (device, id, opt) => call(routes.deleteTask(device, id, opt)),
     commands: (device, agent, workdir) =>
       call(routes.commands(device, agent, workdir)),

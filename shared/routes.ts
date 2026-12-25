@@ -23,6 +23,7 @@ import type {
   SetMemoryDevicesRequest,
   TestAgentEnvRequest,
   UpdateProjectRequest,
+  SetSeenRequest,
 } from './types';
 
 // How each Rift call reaches riftd; the desktop main process and the web app both build requests here,
@@ -423,6 +424,11 @@ export const routes = {
     r('GET', `${taskPath(device, id)}/worktree-status`),
   setPinned: (device: unknown, id: unknown, pinned: unknown) =>
     r('PUT', `${taskPath(device, id)}/pinned`, { pinned: pinned === true }),
+  setSeen: (device: unknown, id: unknown, req?: SetSeenRequest) =>
+    r('PUT', `${taskPath(device, id)}/seen`, {
+      ...(req?.seen_at ? { seen_at: s(req.seen_at) } : {}),
+      ...(req?.opened_at ? { opened_at: s(req.opened_at) } : {}),
+    }),
   deleteTask: (device: unknown, id: unknown, opt?: DeleteOptions) => {
     const params = new URLSearchParams();
     if (opt?.worktree === true) params.set('delete_worktree', '1');

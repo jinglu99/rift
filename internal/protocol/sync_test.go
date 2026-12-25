@@ -19,7 +19,7 @@ import (
 var protocolTypes = []any{
 	Info{}, ModelInfo{}, AgentInfo{}, Load{}, Task{}, Event{}, CreateTaskRequest{}, SendMessageRequest{},
 	PermissionDecisionRequest{}, PermissionDecisionResponse{}, ReadDirs{}, SetPermissionModeRequest{}, SetPlanModeRequest{}, SetModelRequest{}, SetEffortRequest{}, AgentInstallState{}, SetTitleRequest{}, ArchiveTaskRequest{}, ArchiveTasksRequest{}, ArchiveTasksResponse{}, SlashCommand{},
-	SetPinnedRequest{}, FolderOutcome{}, DeleteTaskResponse{}, TaskRemoved{}, ProjectGroup{},
+	SetPinnedRequest{}, SetSeenRequest{}, FolderOutcome{}, DeleteTaskResponse{}, TaskRemoved{}, ProjectGroup{},
 	Project{}, UpdateProjectRequest{}, AgentStartupEnv{}, DeviceAgentEnv{}, TestAgentEnvRequest{}, TestAgentEnvResponse{}, ChatRoot{}, SetChatRootRequest{}, WorktreeRoot{}, SetWorktreeRootRequest{}, NewWorktree{}, WorktreeOptions{}, WorktreeStatus{}, TaskGit{}, TaskRepo{}, NewWorktreeRepo{}, WorktreeRepoOption{}, WorktreeBranches{}, WorktreeBranch{}, RepoGit{}, RepoWorktreeStatus{}, ProjectRepo{}, AddReposRequest{}, RemoveRepoRequest{}, SetTaskProviderRequest{}, WorkdirRequest{}, FolderList{}, Folder{}, ErrorResponse{}, RegisterDeviceRequest{}, TokenResponse{}, PubkeyResponse{}, Device{},
 	QueuedMessage{}, SendMessageResponse{}, EditQueuedRequest{}, StepOutput{}, SideQuestion{}, AskSideQuestionRequest{},
 	AttachmentRef{}, PublishImageRequest{}, PublishImageResponse{},

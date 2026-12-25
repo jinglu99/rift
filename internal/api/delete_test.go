@@ -157,6 +157,7 @@ func TestSharedUserDeletesAndPinsOnlyTheirOwn(t *testing.T) {
 	}
 	mine, amys, hers := create("owner", r.workdir, "o1"), create("amy", r.share, "a1"), create("amy", r.share, "a2")
 	pin := protocol.SetPinnedRequest{Pinned: true}
+	seen := protocol.SetSeenRequest{SeenAt: "2026-12-24T08:00:00Z"}
 	for _, c := range []struct {
 		name, as, method, path string
 		body                   any
@@ -166,6 +167,11 @@ func TestSharedUserDeletesAndPinsOnlyTheirOwn(t *testing.T) {
 		{"amy deletes the owner's", "amy", "DELETE", "/v1/tasks/" + mine, nil, 404},
 		{"amy pins the owner's", "amy", "PUT", "/v1/tasks/" + mine + "/pinned", pin, 404},
 		{"the owner pins amy's", "owner", "PUT", "/v1/tasks/" + amys + "/pinned", pin, 403},
+		{"amy looks at the owner's", "amy", "PUT", "/v1/tasks/" + mine + "/seen", seen, 404},
+		{"the owner looks at amy's", "owner", "PUT", "/v1/tasks/" + amys + "/seen", seen, 403},
+		{"amy looks at her own", "amy", "PUT", "/v1/tasks/" + amys + "/seen", seen, 200},
+		{"no time", "amy", "PUT", "/v1/tasks/" + amys + "/seen", protocol.SetSeenRequest{SeenAt: "x"}, 400},
+		{"nobody looks", "blank", "PUT", "/v1/tasks/" + mine + "/seen", seen, 403},
 		{"amy deletes a worktree", "amy", "DELETE", "/v1/tasks/" + amys + "?delete_worktree=1", nil, 403},
 		{"amy pins her own", "amy", "PUT", "/v1/tasks/" + amys + "/pinned", pin, 200},
 		{"amy deletes her own", "amy", "DELETE", "/v1/tasks/" + amys, nil, 200},

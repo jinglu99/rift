@@ -565,6 +565,14 @@ func (s Services) mount(mux *http.ServeMux) {
 		t, err := s.Tasks.SetPinned(r.Context(), r.PathValue("id"), req.Pinned)
 		reply(w, http.StatusOK, t, err)
 	}))
+	mux.HandleFunc("PUT /v1/tasks/{id}/seen", s.task(true, func(w http.ResponseWriter, r *http.Request) {
+		var req protocol.SetSeenRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		t, err := s.Tasks.SetSeen(r.Context(), r.PathValue("id"), req)
+		reply(w, http.StatusOK, t, err)
+	}))
 	mux.HandleFunc("DELETE /v1/tasks/{id}", s.task(false, func(w http.ResponseWriter, r *http.Request) {
 		id, q := r.PathValue("id"), r.URL.Query()
 		opt := tasks.DeleteOptions{Worktree: q.Get("delete_worktree") == "1", KeepDirty: q.Get("keep_dirty") == "1",

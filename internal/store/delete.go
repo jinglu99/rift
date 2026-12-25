@@ -125,3 +125,15 @@ func (s *Store) SetPinned(ctx context.Context, id string, pinned bool) (protocol
 	}
 	return s.Task(ctx, id)
 }
+
+// SetSeen records what the task's creator has looked at, leaving updated_at alone so the task keeps its place.
+func (s *Store) SetSeen(ctx context.Context, id, seenAt, openedAt string) (protocol.Task, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE tasks SET seen_at=?, opened_at=? WHERE id=?`, seenAt, openedAt, id)
+	if err != nil {
+		return protocol.Task{}, fmt.Errorf("mark task seen: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return protocol.Task{}, ErrNotFound
+	}
+	return s.Task(ctx, id)
+}

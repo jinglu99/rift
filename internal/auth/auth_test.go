@@ -57,6 +57,7 @@ var routes = []struct{ method, path string }{
 	{http.MethodPost, "/v1/tasks/t_1/plan"},
 	{http.MethodPut, "/v1/tasks/t_1/title"},
 	{http.MethodPut, "/v1/tasks/t_1/pinned"},
+	{http.MethodPut, "/v1/tasks/t_1/seen"},
 	{http.MethodDelete, "/v1/tasks/t_1"},
 	{http.MethodGet, "/v1/events"},
 	{http.MethodGet, "/v1/workdirs"},

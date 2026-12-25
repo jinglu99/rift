@@ -18,6 +18,7 @@ import type {
   ProvidersView,
   Task,
   WorktreeStatus,
+  SetSeenRequest,
 } from '@shared/types';
 
 import {
@@ -168,6 +169,10 @@ export function fakeClient(devices: () => Promise<Device[]>) {
           id,
           ...(pinned ? { pinned_at: '2026-12-22T00:00:00Z' } : {}),
         }),
+    ),
+    setSeen: jest.fn(
+      (_device: string, id: string, req: SetSeenRequest): Promise<Task> =>
+        Promise.resolve({ ...blankTask, id, ...req }),
     ),
     deleteTask: jest.fn(
       (

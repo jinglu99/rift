@@ -225,6 +225,34 @@ test('the recent tasks show four, the others on demand, and can all be marked as
   await recent.getByLabel('任务名称').press('Enter');
   await expect(tasks(page).getByText('改了名')).toHaveCount(2);
   await expect(dots).toHaveCount(0);
+
+  // The device knows for the user's other clients, and what they looked at there is not marked here.
+  type Listed = { id: string; updated_at: string; seen_at?: string };
+  const listed = async () =>
+    (await riftdCall(socket, 'GET', '/v1/tasks')).data as Listed[];
+  await expect
+    .poll(async () => (await listed()).every((t) => t.seen_at === t.updated_at))
+    .toBe(true);
+  const made = await riftdCall(socket, 'POST', '/v1/tasks', {
+    agent: 'claude-code',
+    permission_mode: 'ask',
+    workdir,
+    prompt: '在别处看',
+    client_msg_id: 'elsewhere',
+  });
+  await expect(recent.getByRole('img', { name: '还没看过' })).toHaveCount(1, {
+    timeout: 20_000,
+  });
+  const { id } = made.data as Listed;
+  // Its turn may still have something to say after its end.
+  await expect(async () => {
+    const t = (await listed()).find((t) => t.id === id)!;
+    const seen = await riftdCall(socket, 'PUT', `/v1/tasks/${id}/seen`, {
+      seen_at: t.updated_at,
+    });
+    expect(seen.status).toBe(200);
+    await expect(dots).toHaveCount(0, { timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
 });
 
 test('deletes a task after asking, and says so when it is deleted somewhere else', async () => {

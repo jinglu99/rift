@@ -10,6 +10,7 @@ import { unlisted } from '@shared/lastseen';
 import type { ListedProject } from '@shared/projects';
 import type { DeleteOptions, Route } from '@shared/routes';
 import { placesOf, type SameProject, sameProjects } from '@shared/sameproject';
+import { seenTeller } from '@shared/seen';
 import {
   asRecentHours,
   asView,
@@ -192,6 +193,21 @@ export function TasksProvider({ children }: { children: ReactNode }) {
     (id: string) => !!devices?.some((d) => d.info.device_id === id && d.online),
     [devices],
   );
+  const tellSeen = useMemo(
+    () =>
+      client &&
+      seenTeller((t, req) =>
+        client.setSeen(t.device, t.id, req).then(
+          () => true,
+          (e: unknown) =>
+            e instanceof RiftError && e.status > 0 && e.status < 500,
+        ),
+      ),
+    [client],
+  );
+  useEffect(() => {
+    if (seen) tellSeen?.(Object.values(state.tasks), me, seen, deviceOnline);
+  }, [tellSeen, state.tasks, me, seen, deviceOnline]);
   const order = useMemo(() => {
     const known = devices ?? [];
     return deviceOrder(known, unlisted(state.tasks, projects, known), true);

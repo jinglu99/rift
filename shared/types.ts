@@ -646,6 +646,10 @@ export type Task = {
   pinned_at?: string;
   // When the user last sent something or a turn last ended (decision 0150); riftd before it omits the field.
   active_at?: string;
+  // The updated_at of the task as its creator last looked at it, and when they last had it open, on whichever client
+  // (decision 0191); riftd before it omits both.
+  seen_at?: string;
+  opened_at?: string;
   // How many commands and sub-agents run in the background, also after a turn ended (decision 0162); riftd omits 0, and
   // riftd before it always does.
   background_running?: number;
@@ -1020,6 +1024,11 @@ export type SetTitleRequest = {
 
 export type SetPinnedRequest = {
   pinned: boolean;
+};
+
+export type SetSeenRequest = {
+  seen_at?: string;
+  opened_at?: string;
 };
 
 // Optional body of POST /v1/tasks/{id}/archive; riftd archives a chat only with delete_chat_folder.

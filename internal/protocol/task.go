@@ -71,6 +71,10 @@ type Task struct {
 	PinnedAt string `json:"pinned_at,omitempty"`
 	// ActiveAt is when the user last sent something or a turn last ended, which task lists go by (decision 0150).
 	ActiveAt string `json:"active_at,omitempty"`
+	// SeenAt is the UpdatedAt of the task as its creator last looked at it, and OpenedAt when they last had it open, on
+	// whichever client (decision 0191).
+	SeenAt   string `json:"seen_at,omitempty"`
+	OpenedAt string `json:"opened_at,omitempty"`
 	// BackgroundRunning is how many commands and sub-agents run in the background, also after a turn ended; Status
 	// does not follow it (decision 0162). It is not stored: they end with the agent's process.
 	BackgroundRunning int `json:"background_running,omitempty"`
@@ -456,6 +460,12 @@ type SetTitleRequest struct {
 // SetPinnedRequest pins a task to the top of task lists or takes it down again (decision 0130).
 type SetPinnedRequest struct {
 	Pinned bool `json:"pinned"`
+}
+
+// SetSeenRequest says what the task's creator has looked at; an empty time leaves its field alone (decision 0191).
+type SetSeenRequest struct {
+	SeenAt   string `json:"seen_at,omitempty"`
+	OpenedAt string `json:"opened_at,omitempty"`
 }
 
 // ArchiveTaskRequest is the optional body of POST /v1/tasks/{id}/archive. A chat is archived only with

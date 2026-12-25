@@ -19,6 +19,7 @@ import type {
   ProvidersView,
   SendMessageRequest,
   SetPinnedRequest,
+  SetSeenRequest,
   Task,
   WorktreeStatus,
 } from '@shared/types';
@@ -58,6 +59,7 @@ export type RiftClient = {
   ): Promise<Task>;
   unarchive(device: string, taskId: string): Promise<Task>;
   setPinned(device: string, taskId: string, pinned: boolean): Promise<Task>;
+  setSeen(device: string, taskId: string, req: SetSeenRequest): Promise<Task>;
   deleteTask(
     device: string,
     taskId: string,
@@ -273,6 +275,8 @@ export function httpClient(
       call<Task>('PUT', devicePath(device, `/v1/tasks/${enc(taskId)}/pinned`), {
         pinned,
       } satisfies SetPinnedRequest),
+    setSeen: (device, taskId, req) =>
+      run<Task>(routes.setSeen(device, taskId, req)),
     deleteTask: (device, taskId, opt) =>
       run<DeleteTaskResponse>(routes.deleteTask(device, taskId, opt)),
     worktreeStatus: (device, taskId) =>

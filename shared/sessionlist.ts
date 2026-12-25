@@ -340,7 +340,7 @@ export function sessionList<T extends DeviceTask>(
           ? online(t.device)
           : t.status !== 'waiting' &&
             (isUnseen(t, me, p.seen) ||
-              p.now.getTime() - lastOpened(t, p.seen) <
+              p.now.getTime() - lastOpened(t, me, p.seen) <
                 p.recentHours * 60 * 60 * 1000),
       )
       .sort((a, b) => newest(activeAt(a), activeAt(b)))

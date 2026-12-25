@@ -345,6 +345,12 @@ func TestTwoDevicesOverFakeTailnet(t *testing.T) {
 	if code := a.do("PUT", viaA+"/v1/tasks/"+long.ID+"/pinned", protocol.SetPinnedRequest{Pinned: true}, &pinned); code != 200 || pinned.PinnedAt == "" {
 		t.Fatalf("pin via A: %d %+v", code, pinned)
 	}
+	// What was looked at on A is told by B to every client.
+	var seen protocol.Task
+	if code := a.do("PUT", viaA+"/v1/tasks/"+long.ID+"/seen", protocol.SetSeenRequest{SeenAt: pinned.UpdatedAt}, &seen); code != 200 || seen.SeenAt != pinned.UpdatedAt {
+		t.Fatalf("seen via A: %d %+v", code, seen)
+	}
+	waitLine(t, stream, `"seen_at":"`+seen.SeenAt+`"`)
 	if code := a.do("DELETE", viaA+"/v1/tasks/"+long.ID, nil, nil); code != 200 {
 		t.Fatalf("delete via A: %d", code)
 	}

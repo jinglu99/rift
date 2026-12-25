@@ -513,6 +513,51 @@ describe('what the list shows', () => {
       expect(top()).toEqual([]);
     });
 
+    it('is not marked once it was looked at on another device', async () => {
+      const f = await running();
+      await wait(60_000);
+      const ended = ago(0);
+      await f.end({ updated_at: ended });
+      expect(marks()).toBe(2);
+      await f.end({ updated_at: ended, seen_at: ended, opened_at: ended });
+      expect(marks()).toBe(0);
+      expect(f.client.setSeen).not.toHaveBeenCalled();
+      await hours(1.5);
+      expect(top()).toContain('任务 t1');
+      await hours(1);
+      expect(top()).toEqual([]);
+    });
+
+    it('is told to its device when it is looked at here, or once the device is back', async () => {
+      const f = await running();
+      await wait(60_000);
+      const ended = ago(0);
+      await f.end({ updated_at: ended });
+      const look = async () => {
+        await fireEvent.press(screen.getAllByText('任务 t1')[0]);
+        await fireEvent.press(screen.getByLabelText('返回'));
+      };
+      await f.setDevices([dev('nA', 'mbp', false)]);
+      await look();
+      expect(marks()).toBe(0);
+      expect(f.client.setSeen).not.toHaveBeenCalled();
+      await f.setDevices([dev('nA', 'mbp', true)]);
+      expect(f.client.setSeen).toHaveBeenCalledWith('nA', 't1', {
+        seen_at: ended,
+        opened_at: expect.any(String),
+      });
+      // An older riftd has no such route: it is not asked over and over.
+      f.client.setSeen.mockRejectedValue(new RiftError(404, '太旧'));
+      f.client.setSeen.mockClear();
+      await look();
+      expect(marks()).toBe(0);
+      const asked = f.client.setSeen.mock.calls.length;
+      expect(asked).toBeGreaterThan(0);
+      await tell(f, 'nA', task('t3', 'idle'));
+      await wait(60_000);
+      expect(f.client.setSeen).toHaveBeenCalledTimes(asked);
+    });
+
     it('is not what ended before the eyes of the user, but what did with the app put away', async () => {
       const app = fakeAppState();
       const f = await running();

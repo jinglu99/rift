@@ -621,6 +621,20 @@ describe('routes', () => {
       { method: 'PUT', path: `${T}/pinned`, body: { pinned: true } },
     ],
     [
+      'looked at and opened',
+      routes.setSeen('n/1', 't 1', { seen_at: '1', opened_at: '2' }),
+      {
+        method: 'PUT',
+        path: `${T}/seen`,
+        body: { seen_at: '1', opened_at: '2' },
+      },
+    ],
+    [
+      'only looked at',
+      routes.setSeen('n/1', 't 1', { seen_at: '1' }),
+      { method: 'PUT', path: `${T}/seen`, body: { seen_at: '1' } },
+    ],
+    [
       'delete, asking for nothing else to go',
       routes.deleteTask('n/1', 't 1'),
       { method: 'DELETE', path: T },

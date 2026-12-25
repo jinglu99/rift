@@ -1,6 +1,6 @@
 # 0161 桌面端左侧栏：“等你处理”可以直接批准，最近和置顶合成一段，项目组里始终是全部任务
 
-> 日期：2026-12-24 ｜ 状态：生效（第 2 条的 2 小时由 [0190](0190-recent-hours.md) 改成可选） ｜ 级别：重要（负责人确认）｜ 方案：[plans/desktop-recent-and-waiting.md](../plans/desktop-recent-and-waiting.md)；修改 [0130](0130-session-list-and-same-project.md) 第 1 条，把 [0149](0149-recent-tasks-on-top.md) 的规则用到桌面端和网页版
+> 日期：2026-12-24 ｜ 状态：生效（第 2 条的 2 小时由 [0190](0190-recent-hours.md) 改成可选，“看过”由 [0191](0191-seen-sync.md) 改成各端互通） ｜ 级别：重要（负责人确认）｜ 方案：[plans/desktop-recent-and-waiting.md](../plans/desktop-recent-and-waiting.md)；修改 [0130](0130-session-list-and-same-project.md) 第 1 条，把 [0149](0149-recent-tasks-on-top.md) 的规则用到桌面端和网页版
 
 ## 决定
 

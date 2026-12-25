@@ -230,6 +230,8 @@ const rift: Rift = {
     ipcRenderer.invoke('riftd:worktree-status', device, id),
   setPinned: (device, id, pinned) =>
     ipcRenderer.invoke('riftd:pinned', device, id, pinned),
+  setSeen: (device, id, req) =>
+    ipcRenderer.invoke('riftd:seen', device, id, req),
   deleteTask: (device, id, opt) =>
     ipcRenderer.invoke('riftd:delete-task', device, id, opt),
   commands: (device, agent, workdir) =>

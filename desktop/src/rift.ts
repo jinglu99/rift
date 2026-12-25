@@ -82,6 +82,7 @@ import type {
   PortGrants,
   PortMap,
   PutPortGrantRequest,
+  SetSeenRequest,
 } from '../../shared/types';
 
 export type { Connection, DeviceNotice, Reply, ServiceState, TerminalEvent };
@@ -428,6 +429,11 @@ export type Rift = {
   openTaskFolder(id: string): Promise<Reply<null>>;
   worktreeStatus(device: string, id: string): Promise<Reply<WorktreeStatus>>;
   setPinned(device: string, id: string, pinned: boolean): Promise<Reply<Task>>;
+  setSeen(
+    device: string,
+    id: string,
+    req: SetSeenRequest,
+  ): Promise<Reply<Task>>;
   // Deletes a task for good; a 409 whose data has code background_running asks first (decision 0129).
   deleteTask(
     device: string,

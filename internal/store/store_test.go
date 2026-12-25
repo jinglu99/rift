@@ -702,6 +702,7 @@ func TestAClosedStoreReportsErrors(t *testing.T) {
 		"delete tasks": func() error { return s.DeleteAll(ctx) },
 		"delete task":  func() error { return s.DeleteTask(ctx, "t_1", KeptDir{}) },
 		"pin task":     func() error { _, err := s.SetPinned(ctx, "t_1", true); return err },
+		"seen task":    func() error { _, err := s.SetSeen(ctx, "t_1", "", ""); return err },
 		"fork init":    func() error { _, err := s.ForkInit(ctx, "t_1"); return err },
 		"kept folders": func() error { _, err := s.KeptDirs(ctx); return err },
 		"drop kept":    func() error { return s.DropKeptDir(ctx, "/x") },

@@ -91,6 +91,8 @@ var migrations = []string{
 		WHERE task_id = tasks.id AND json_extract(data, '$.type') IN ('user_message', 'turn_done')
 			AND coalesce(json_extract(data, '$.parent_tool_use_id'), '') = ''
 		ORDER BY seq DESC LIMIT 1), updated_at);`,
+	`ALTER TABLE tasks ADD COLUMN seen_at TEXT NOT NULL DEFAULT '';
+	ALTER TABLE tasks ADD COLUMN opened_at TEXT NOT NULL DEFAULT '';`,
 }
 
 const (
@@ -165,7 +167,7 @@ func migrate(ctx context.Context, db *sql.DB, migrations []string, program strin
 
 func (s *Store) stamp() string { return s.now().UTC().Format(time.RFC3339Nano) }
 
-const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived, plan_mode, created_by, created_by_name, chat, agent_device_id, provider_id, effort, forked_from_task_id, forked_from_seq, worktree_of, branch, context_tokens, context_max_tokens, agent_home, pinned_at, worktree_base, worktree_repos, active_at`
+const taskCols = `id, title, agent, workdir, permission_mode, status, agent_session_id, model, created_at, updated_at, last_seq, last_error, archived, plan_mode, created_by, created_by_name, chat, agent_device_id, provider_id, effort, forked_from_task_id, forked_from_seq, worktree_of, branch, context_tokens, context_max_tokens, agent_home, pinned_at, worktree_base, worktree_repos, active_at, seen_at, opened_at`
 
 // taskFields are t's fields in taskCols order, for scanning and inserting.
 func taskFields(t *protocol.Task) []any {
@@ -173,7 +175,7 @@ func taskFields(t *protocol.Task) []any {
 		&t.Model, &t.CreatedAt, &t.UpdatedAt, &t.LastSeq, &t.LastError, &t.Archived, &t.PlanMode, &t.CreatedBy, &t.CreatedByName, &t.Chat,
 		&t.AgentDeviceID, &t.ProviderID, &t.Effort, &t.ForkedFromTaskID, &t.ForkedFromSeq, &t.WorktreeOf, &t.Branch,
 		&t.ContextTokens, &t.ContextMaxTokens, &t.AgentHome, &t.PinnedAt,
-		&t.WorktreeBase, &taskRepos{&t.WorktreeRepos}, &t.ActiveAt}
+		&t.WorktreeBase, &taskRepos{&t.WorktreeRepos}, &t.ActiveAt, &t.SeenAt, &t.OpenedAt}
 }
 
 // taskRepos stores a task's repositories as JSON in one column, empty when it has none.

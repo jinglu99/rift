@@ -69,6 +69,7 @@ import type {
   AddReposRequest,
   RemoveRepoRequest,
   UpdateProjectRequest,
+  SetSeenRequest,
 } from '../../shared/types';
 
 if (started) {
@@ -848,6 +849,11 @@ app.whenReady().then(() => {
     'riftd:pinned',
     (_e, device: string, id: string, pinned: boolean) =>
       call(routes.setPinned(device, id, pinned)),
+  );
+  ipcMain.handle(
+    'riftd:seen',
+    (_e, device: string, id: string, req: SetSeenRequest) =>
+      call(routes.setSeen(device, id, req)),
   );
   ipcMain.handle(
     'riftd:delete-task',
